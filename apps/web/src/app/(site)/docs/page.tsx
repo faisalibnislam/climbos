@@ -87,7 +87,7 @@ export default function Docs() {
   "id": "3e0b7c52-…",
   "website": "example.com",
   "status": "finished",            // waiting, running, paused, finished, interrupted, failed
-  "paused_because": null,          // owner, limit, credit
+  "paused_because": null,          // owner, limit, credit, month
   "visitors": 10,
   "visitors_done": 10,
   "score": 71,
@@ -150,7 +150,7 @@ export default function Docs() {
 
 { "error": { "code": "credit", "message": "…" } }`}</Code>
           <Table head={["Status", "Meaning"]} rows={[
-            ["400", "Something in the request can’t be used. The message says what"], ["401", "The key is missing, wrong or turned off"], ["402", "Not enough credit"],
+            ["400", "Something in the request can’t be used. The message says what"], ["401", "The key is missing, wrong or turned off"], ["402", "Not enough credit, or climbOS has reached its own limit for the month"],
             ["403", "The key doesn’t have that permission, or the team is suspended"], ["404", "Not found"], ["409", "Already taken or already done"],
             ["429", <>Too many requests. Wait for the number of seconds in <C>Retry-After</C></>], ["500, 503", "A problem on our side. Try again"],
           ]} />

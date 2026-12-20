@@ -6,7 +6,7 @@ import type { Answer } from "@/lib/call";
 export type Me = Extract<Answer<"auth.me">, { stage: "full" }>;
 export type TeamId = NonNullable<Me["team"]>;
 export type Role = Me["teams"][number]["role"];
-export type App = { me: Me; team: TeamId; role: Role; switchTeam: (id: TeamId) => Promise<void> };
+export type App = { me: Me; team: TeamId; role: Role; switchTeam: (id: TeamId, /** Where to go after. */ to?: string) => Promise<void> };
 export const AppContext = createContext<App | null>(null);
 export const useApp = () => useContext(AppContext)!;
 export const manages = (r: Role) => r !== "member";

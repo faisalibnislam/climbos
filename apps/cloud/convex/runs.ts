@@ -6,13 +6,15 @@ import { caller, limit, member, type Scope } from "./access";
 import { folderOf } from "./folders";
 import { announce } from "./hooks";
 import { DAY, fail, MINUTE, randomToken, text } from "./lib";
+import { monthLimit } from "./models";
 import { DOLLAR } from "./money";
+import { monthNow, spentIn } from "./months";
 import * as problems from "./problems";
 import { earlierOf } from "./same";
 import { tellAfter } from "./schedules";
 import { command, pauseReason, relation, runKind, runStatus } from "./schema";
 import * as signIns from "./signIns";
-import { eraseRun } from "./teams";
+import { eraseRun, payer } from "./teams";
 
 const teamArg = v.union(v.id("teams"), v.null());
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
@@ -34,13 +36,16 @@ const summary = (r: Doc<"runs">) => ({
   kind: r.kind ?? "full" as const, folder: r.folder ?? null, schedule: r.schedule ?? null, pair: r.pair ?? null, side: r.side ?? 0, relation: r.relation ?? null, retest: r.retest ?? null, retestOf: r.retestOf ?? null, condition: r.condition ?? null,
 });
 
+/** What Anthropic charged, for climbOS staff, and whether climbOS paid. */
+const costOf = (r: Doc<"runs">, who: { user?: Doc<"users">; program: boolean }) => ({ cost: !who.program && who.user?.staff ? (r.cost ?? 0) : null, house: Boolean(r.house) });
+
 export const list = internalQuery({
   args: { token: v.string(), team: teamArg, before: v.optional(v.number()), limit: v.optional(v.number()) },
   handler: async (ctx, args) => {
-    const { team } = await caller(ctx, args.token, args.team, "runs:read");
+    const who = await caller(ctx, args.token, args.team, "runs:read"), { team } = who;
     const rows = await ctx.db.query("runs").withIndex("by_team_date", (q) => q.eq("team", team._id).eq("deletedAt", undefined).lt("date", args.before ?? Number.MAX_SAFE_INTEGER))
       .order("desc").take(Math.min(200, Math.max(1, args.limit ?? 100)));
-    return rows.map(summary);
+    return rows.map((r) => ({ ...summary(r), ...costOf(r, who) }));
   },
 });
 
@@ -48,8 +53,8 @@ export const list = internalQuery({
 export const get = internalQuery({
   args: { token: v.string(), team: teamArg, uuid: v.string(), since: v.optional(v.number()) },
   handler: async (ctx, args) => {
-    const { run, user } = await find(ctx, args.token, args.team, args.uuid, "runs:read");
-    return { ...(await whole(ctx, run, args.since)), mine: Boolean(user && run.by === user._id), /** Something is playing it right now. */ held: Boolean(run.lease && (run.leaseUntil ?? 0) > Date.now()) };
+    const { run, user, program } = await find(ctx, args.token, args.team, args.uuid, "runs:read");
+    return { ...(await whole(ctx, run, args.since)), ...costOf(run, { user, program }), mine: Boolean(user && run.by === user._id), /** Something is playing it right now. */ held: Boolean(run.lease && (run.leaseUntil ?? 0) > Date.now()) };
   },
 });
 export async function whole(ctx: QueryCtx, run: Doc<"runs">, since = 0) {
@@ -86,7 +91,12 @@ type New = {
 export async function startRuns(ctx: MutationCtx, team: Doc<"teams">, user: Id<"users"> | undefined, news: New[]) {
   for (const r of news) if (!UUID.test(r.uuid) || r.body.length > BODY || r.visitors < 1 || r.visitors > 50 || !r.host) fail("invalid", "That test can’t be read.");
   if (news[0]!.place === "cloud" || news[0]!.source !== "chat") {
-    if (!team.customKey && team.balance - team.held <= 0) fail("credit", "This team is out of credit. Add a credit pack first.");
+    const pays = await payer(ctx, team, user);
+    if (pays === "credit" && team.balance - team.held <= 0) fail("credit", "This team has no credit left. Ask climbOS for more.");
+    if (pays !== "key") {
+      const now = await spentIn(ctx, monthNow());
+      if ((now?.cost ?? 0) + (now?.held ?? 0) >= monthLimit(await ctx.db.query("settings").first())) fail("month", "climbOS has reached its limit for this month, so new tests have to wait.");
+    }
     const waiting = await ctx.db.query("runs").withIndex("by_team_status", (q) => q.eq("team", team._id).eq("place", "cloud").eq("status", "queued")).take(20);
     if (waiting.length + news.length > 20) fail("slow_down", "20 tests are waiting already. Let some finish first.");
     for (const _ of news) await limit(ctx, `runs:${team._id}`, 100, DAY, "This team has started 100 tests today. Try again tomorrow.");

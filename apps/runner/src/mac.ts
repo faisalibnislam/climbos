@@ -32,7 +32,7 @@ export const paid = (gateway: string, test: Pick<Claimed, "uuid" | "lease">): Br
   async send(request, signal) {
     const r = await fetch(`${gateway}/v1/messages`, { method: "POST", signal, body: JSON.stringify(request), headers: { authorization: `Bearer ${test.lease}`, "x-climbos-run": test.uuid, "content-type": "application/json" } })
       .catch((e: unknown) => { signal.throwIfAborted(); throw new ClaudeError("climbOS couldn’t be reached. Check this Mac’s internet connection.", { stopsRun: true }); });
-    const fail = (e?: { code: string; message: string }) => new ClaudeError(e?.message ?? "climbOS had a problem. Try again in a minute.", e?.code === "credit" || e?.code === "limit" ? { needs: e.code } : { stopsRun: e?.code !== "claude" });
+    const fail = (e?: { code: string; message: string }) => new ClaudeError(e?.message ?? "climbOS had a problem. Try again in a minute.", e?.code === "credit" || e?.code === "limit" || e?.code === "month" ? { needs: e.code } : { stopsRun: e?.code !== "claude" });
     if (!r.ok || !r.body) throw fail(((await r.json().catch(() => null)) as { error?: { code: string; message: string } } | null)?.error);
     const reader = new StreamReader();
     let cost: number | undefined;

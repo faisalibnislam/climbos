@@ -6,8 +6,11 @@ import { internalAction, internalMutation, internalQuery, type MutationCtx } fro
 import { internal } from "./_generated/api";
 import { caller, limit, member, note } from "./access";
 import { DAY, env, fail, MINUTE, unseal } from "./lib";
+import { monthLimit, SEALED_FOR } from "./models";
 import { charge, cost, DOLLAR, MODELS, PACKS } from "./money";
-import { customKeyAllowed } from "./teams";
+import { addTo, monthNow, spentIn } from "./months";
+import { job } from "./schema";
+import { payer } from "./teams";
 import { topUpIfLow, topUpPaid } from "./topUp";
 
 /** Adds one line to the ledger. A repeated ref changes nothing. */
@@ -29,10 +32,10 @@ export const history = internalQuery({
     const runs = await ctx.db.query("runs").withIndex("by_team_date", (q) => q.eq("team", team._id).eq("deletedAt", undefined)).order("desc").take(50);
     const emails = await ctx.db.query("emailLists").withIndex("by_team_date", (q) => q.eq("team", team._id)).order("desc").take(50);
     return {
-      balance: team.balance, held: team.held, packs: PACKS.map((p) => p * DOLLAR),
+      balance: team.balance, held: team.held, packs: PACKS.map((p) => p * DOLLAR), /** Nobody can buy until Polar is set up. */ buying: Boolean(process.env.POLAR_TOKEN && Object.keys(products()).length),
       topUp: team.topUp ? { on: team.topUp.on, pack: team.topUp.pack, below: team.topUp.below, monthLimit: team.topUp.monthLimit, problem: team.topUp.problem ?? null, payUrl: team.topUp.payUrl ?? null } : null,
       entries: entries.map((e) => ({ kind: e.kind, amount: e.amount, note: e.note, at: e.at })),
-      runs: runs.filter((r) => r.charged > 0).map((r) => ({ uuid: r.uuid, host: r.host, charged: r.charged, at: r.date })),
+      runs: runs.filter((r) => r.charged > 0 && !r.house).map((r) => ({ uuid: r.uuid, host: r.host, charged: r.charged, at: r.date })),
       emails: emails.filter((l) => l.charged > 0 && !l.deletedAt).map((l) => ({ uuid: l.uuid, name: l.name, single: l.single, charged: l.charged, at: l.date })),
     };
   },
@@ -60,18 +63,21 @@ export const reserve = internalMutation({
     run: v.union(v.string(), v.null()), ref: v.string(), model: v.string(), estimate: v.number(),
     /** The report may go past the run's limit: the person chose to finish, and the visits are paid for. */
     pastLimit: v.boolean(),
+    job: v.optional(job),
   },
   handler: async (ctx, args) => {
     if (!MODELS[args.model]) fail("invalid", "That model isn’t available.");
     if (!Number.isFinite(args.estimate) || args.estimate < 0) fail("invalid", "Bad estimate.");
     const run = args.run ? await ctx.db.query("runs").withIndex("by_uuid", (q) => q.eq("uuid", args.run!)).unique() : null;
-    let team: Doc<"teams"> | null;
+    let team: Doc<"teams"> | null, person: Id<"users"> | undefined;
     if ("lease" in args.by) {
       if (!run || run.lease !== args.by.lease) fail("lost_lease", "Another runner has this test.");
       team = await ctx.db.get(run.team);
+      person = run.by;
     } else {
       const who = await caller(ctx, args.by.token, args.by.team, "runs:write");
       team = who.team;
+      person = who.user?._id;
       if (args.run) fail("not_found", "That test isn’t running.");
       // Writing visitors, questions to them and translations have no run. Keep them to what a person could ask for.
       await limit(ctx, `write:${team._id}`, 120, 60 * MINUTE);
@@ -82,24 +88,30 @@ export const reserve = internalMutation({
     const owner = await ctx.db.get(team.owner);
     if (!owner || owner.suspended) fail("suspended", "This account is suspended. Contact climbOS support.");
 
-    const own = team.customKey && (await customKeyAllowed(ctx, team)) ? team.customKey : null;
-    const spend = Math.ceil(args.estimate);
-    const amount = own ? 0 : charge(spend);
-    if (!own && (team.balance <= 0 || team.balance - team.held < amount)) return { ok: false as const, reason: "credit" as const };
-    // On its own key, the run's limit counts Anthropic's price.
-    const counted = own ? spend : amount;
+    const pays = await payer(ctx, team, person), spend = Math.ceil(args.estimate);
+    // With credit, the run's limit counts credit. Otherwise it counts Anthropic's price.
+    const counted = pays === "credit" ? charge(spend) : spend;
+    if (pays === "credit" && (team.balance <= 0 || team.balance - team.held < counted)) return { ok: false as const, reason: "credit" as const };
     if (run && !args.pastLimit && run.charged + run.held + counted > run.limit) return { ok: false as const, reason: "limit" as const };
+    const settings = pays === "key" ? null : await ctx.db.query("settings").first(), month = pays === "key" ? undefined : monthNow();
+    if (month) {
+      const now = await spentIn(ctx, month);
+      if ((now?.cost ?? 0) + (now?.held ?? 0) + spend > monthLimit(settings)) return { ok: false as const, reason: "month" as const };
+      await addTo(ctx, month, 0, spend);
+    }
 
-    await ctx.db.insert("holds", { team: team._id, run: run?._id, ref: args.ref, amount: counted, customKey: Boolean(own), expiresAt: Date.now() + 35 * MINUTE }); // a reply may stream for 30
-    if (!own) await ctx.db.patch(team._id, { held: team.held + amount });
+    await ctx.db.insert("holds", { team: team._id, run: run?._id, ref: args.ref, amount: counted, customKey: pays === "key", house: pays === "climbos" || undefined, job: args.job, month, cost: month ? spend : undefined, expiresAt: Date.now() + 35 * MINUTE }); // a reply may stream for 30
+    if (pays === "credit") await ctx.db.patch(team._id, { held: team.held + counted });
     if (run) await ctx.db.patch(run._id, { held: run.held + counted });
-    return { ok: true as const, key: own ? await unseal(own.sealed, team._id) : null };
+    const key = pays === "key" ? await unseal(team.customKey!.sealed, team._id) : settings?.key ? await unseal(settings.key.sealed, SEALED_FOR) : null;
+    return { ok: true as const, key, /** The team's own key, not climbOS's. */ own: pays === "key" };
   },
 });
 
 async function release(ctx: MutationCtx, hold: Doc<"holds">) {
   await ctx.db.delete(hold._id);
-  if (!hold.customKey) {
+  if (hold.month) await addTo(ctx, hold.month, 0, -(hold.cost ?? 0));
+  if (!hold.customKey && !hold.house) {
     const team = await ctx.db.get(hold.team);
     if (team) await ctx.db.patch(team._id, { held: Math.max(0, team.held - hold.amount) });
   }
@@ -115,13 +127,14 @@ export const settle = internalMutation({
     if (!hold) return null; // settled already, or the hold ran out and the call is ours to pay
     await release(ctx, hold);
     if (!args.usage) return null;
-    const spent = cost(args.model, args.usage), paid = hold.customKey ? 0 : charge(spent);
-    await ctx.db.insert("usage", { team: hold.team, run: hold.run, ref: args.ref, model: args.model, ...args.usage, cost: spent, charge: paid, customKey: hold.customKey, at: Date.now() });
+    const spent = cost(args.model, args.usage), free = hold.customKey || hold.house, paid = free ? 0 : charge(spent);
+    if (hold.month) await addTo(ctx, hold.month, spent, 0);
+    await ctx.db.insert("usage", { team: hold.team, run: hold.run, ref: args.ref, model: args.model, ...args.usage, cost: spent, charge: paid, customKey: hold.customKey, house: hold.house, job: hold.job, at: Date.now() });
     const team = await ctx.db.get(hold.team);
     if (team && paid) { await ctx.db.patch(team._id, { balance: team.balance - paid }); await topUpIfLow(ctx, { ...team, balance: team.balance - paid }); }
     const run = hold.run ? await ctx.db.get(hold.run) : null;
-    const counted = hold.customKey ? spent : paid;
-    if (run) await ctx.db.patch(run._id, { charged: run.charged + counted });
+    const counted = free ? spent : paid;
+    if (run) await ctx.db.patch(run._id, { charged: run.charged + counted, cost: (run.cost ?? 0) + spent, ...(hold.house ? { house: true } : {}) });
     return { charged: counted, total: (run?.charged ?? 0) + counted };
   },
 });

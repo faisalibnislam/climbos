@@ -9,7 +9,7 @@ import { pairName } from "./pair";
 import { call, Problem, proof, refresh, useAct, useData } from "@/lib/call";
 import { day, initials, money } from "@/lib/format";
 import { onCommand, startForChat, useMac } from "@/lib/mac";
-import { Button, cx, Field, Grade, Icon, IconButton, Menu, Notice, Search, Select, Sheet, textLink, type IconName } from "@/ui/kit";
+import { Button, cx, Field, Grade, Icon, IconButton, Menu, Notice, Search, Select, Sheet, textLink, type IconName, Empty } from "@/ui/kit";
 import { Logo } from "@/ui/logo";
 import { AppContext, type App, type Me, type TeamId, useApp } from "./app";
 import { useSets } from "./sets";
@@ -73,7 +73,7 @@ function EmailNav() {
 }
 function Sidebar() {
   const { me, team, switchTeam } = useApp(), path = usePathname(), router = useRouter(), tool = useTool(), [naming, setNaming] = useState(false);
-  const { data: credit } = useData("credits.balance", { team }, 20_000), here = me.teams.find((t) => t.id === team)!;
+  const { data: credit } = useData("credits.balance", { team }, 20_000), { data: t } = useData("teams.get", { team }), free = t && t.pays !== "credit", here = me.teams.find((t) => t.id === team)!;
   return (
     <div className="flex h-full flex-col gap-3 px-3 pb-3">
       <div className="px-2.5 pb-1 pt-5 in-data-mac:pt-11"><Logo size={18} /></div>
@@ -82,18 +82,18 @@ function Sidebar() {
       {tool.id === "email" ? <EmailNav /> : <AuditNav />}
       <div className="flex flex-col gap-0.5 border-t border-line-2 pt-3">
         {me.staff && <NavRow href="/app/admin" icon="shield-exclamation" title="Admin" active={path === "/app/admin"} />}
-        <Link href="/app/settings/credits" className="flex h-8 items-center gap-2.5 rounded-control px-2.5 text-fg-2 hover:bg-hover hover:text-fg"><Icon name="circle-dollar" size={14} /><span className="flex-1">Credit</span>{credit && <span className={cx("tabular-nums", credit.balance <= 0 && "text-amber")}>{money(credit.balance)}</span>}</Link>
+        <Link href="/app/settings/credits" className="flex h-8 items-center gap-2.5 rounded-control px-2.5 text-fg-2 hover:bg-hover hover:text-fg"><Icon name="circle-dollar" size={14} /><span className="flex-1">{free ? "Cost" : "Credit"}</span>{credit && !free && <span className={cx("tabular-nums", credit.balance <= 0 && "text-amber")}>{money(credit.balance)}</span>}</Link>
         <NavRow href="/app/settings/account" icon="gear" title="Settings" active={path.startsWith("/app/settings")} />
         <Menu align="start" trigger={<button type="button" className="flex h-11 w-full items-center gap-2.5 rounded-control px-2 text-left hover:bg-hover">
           <span className="grid size-7 shrink-0 place-items-center rounded-full bg-lime-soft text-caption text-sage">{initials(me.name)}</span>
           <span className="min-w-0 flex-1"><span className="block truncate font-medium">{here.name}</span><span className="block truncate text-caption font-normal text-fg-2">{me.email}</span></span><Icon name="angles-up-down" size={11} className="text-fg-3" />
         </button>} items={[
           ...me.teams.map((t) => ({ title: t.name, icon: (t.id === team ? "check" : "users") as IconName, onClick: () => void switchTeam(t.id) })),
-          { title: "New team…", icon: "plus", onClick: () => setNaming(true) }, null,
+          ...(me.staff ? [{ title: "New team…", icon: "plus" as IconName, onClick: () => setNaming(true) }] : []), null,
           { title: "Sign out", icon: "arrow-right-from-bracket", onClick: () => void call("auth.signOut", {}).then(() => location.assign("/sign-in")) },
         ]} />
       </div>
-      {naming && <NewTeam onClose={() => setNaming(false)} onDone={async (id) => { setNaming(false); await switchTeam(id); router.push("/app/settings/team"); }} />}
+      {naming && <NewTeam onClose={() => setNaming(false)} onDone={async (id) => { setNaming(false); await switchTeam(id, "/app/settings/team"); }} />}
     </div>
   );
 }
@@ -158,10 +158,10 @@ export function Shell({ first, children }: { first: Me; children: ReactNode }) {
   const team = me.teams.find((t) => t.id === chosen) ?? me.teams[0], tool = useTool();
   useEffect(() => { void call("auth.seen", {}).catch(() => {}); }, []);
   useEffect(() => setMenu(false), [path]);
-  if (!team) return <NoTeam />;
+  if (!team) return <NoTeam me={me} />;
   const app: App = {
     me, team: team.id, role: team.role,
-    switchTeam: async (id) => { await call("auth.chooseTeam", { team: id }); const fresh = await call("auth.me", {}); if (fresh.stage === "full" && fresh.teams.some((t) => t.id === id)) { refresh("auth.me"); setTimeout(() => { setChosen(id); router.push(tool.home); }, 0); } },
+    switchTeam: async (id, to) => { await call("auth.chooseTeam", { team: id }); const fresh = await call("auth.me", {}); if (fresh.stage === "full" && fresh.teams.some((t) => t.id === id)) { refresh("auth.me"); setTimeout(() => { setChosen(id); router.push(to ?? tool.home); }, 0); } },
   };
   return (
     <AppContext value={app}><Tooltip.Provider delay={400}>
@@ -178,7 +178,18 @@ export function Shell({ first, children }: { first: Me; children: ReactNode }) {
     </Tooltip.Provider></AppContext>
   );
 }
-/** Someone who left or was removed from every team. */
-function NoTeam() {
-  return <div className="grid h-dvh place-items-center bg-shell"><NewTeam onClose={() => void call("auth.signOut", {}).then(() => location.assign("/sign-in"))} onDone={async () => location.assign("/app")} /></div>;
+/** Someone who left or was removed from every team, or hasn’t answered an invitation yet. */
+function NoTeam({ me }: { me: Me }) {
+  const [naming, setNaming] = useState(false), { busy, error, act } = useAct(), out = () => void call("auth.signOut", {}).then(() => location.assign("/sign-in"));
+  return (
+    <div className="grid h-dvh place-items-center bg-shell">
+      <Empty icon="users" title="You aren’t in a team" text={me.invites.length ? "Join a team to see its tests." : me.staff ? "Make a team to run tests and invite people." : "climbOS is invite only. Ask the person who runs your team to invite you."}>
+        {error && <Notice text={error} />}
+        {me.invites.map((i) => <Button key={i.id} kind="primary" disabled={busy} onClick={() => void act(async () => { await call("teams.answerInvite", { id: i.id, accept: true }); location.assign("/app"); })}>Join {i.team}</Button>)}
+        {me.staff && <Button kind="primary" onClick={() => setNaming(true)}>New team…</Button>}
+        <Button onClick={out}>Sign out</Button>
+      </Empty>
+      {naming && <NewTeam onClose={() => setNaming(false)} onDone={async () => location.assign("/app")} />}
+    </div>
+  );
 }

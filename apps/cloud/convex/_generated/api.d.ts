@@ -24,6 +24,7 @@ import type * as lib from "../lib.js";
 import type * as mail from "../mail.js";
 import type * as models from "../models.js";
 import type * as money from "../money.js";
+import type * as months from "../months.js";
 import type * as problems from "../problems.js";
 import type * as runs from "../runs.js";
 import type * as same from "../same.js";
@@ -56,6 +57,7 @@ declare const fullApi: ApiFromModules<{
   mail: typeof mail;
   models: typeof models;
   money: typeof money;
+  months: typeof months;
   problems: typeof problems;
   runs: typeof runs;
   same: typeof same;

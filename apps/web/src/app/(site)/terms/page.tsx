@@ -33,6 +33,7 @@ export default function Terms() {
 
       <h2 id="credit">Credit and payment</h2>
       <ul>
+        <li>climbOS is invite only, and credit isn’t on sale yet. We may give a team credit, or pay for its tests ourselves, and can stop doing so. What follows about buying applies once credit is on sale.</li>
         <li>Tests are paid for with credit. Each test takes credit as it runs. You see an estimate before you start, and the test shows what it took. A test can take more or less than the estimate, up to the limit you set.</li>
         <li>While a test runs we set some credit aside. What isn’t used goes back to your balance.</li>
         <li>If a test fails because of a fault of ours, write to us and we will return the credit it used.</li>

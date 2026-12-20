@@ -1,24 +1,47 @@
 "use client";
 // Which Claude model does which job, and what each costs. Only climbOS staff and the teams they allow see this.
 import type { ReactNode } from "react";
-import { estimate, estimateJob, jobs, model, models, type ModelUse } from "@climbos/engine";
-import { Card, Row, Select } from "@/ui/kit";
+import { estimate, estimateJob, inTest, jobs, model, models, type Job, type ModelUse } from "@climbos/engine";
+import { Card, Pad, Row, Select } from "@/ui/kit";
 
-const usd = (v: number) => `$${v < 0.1 ? v.toFixed(3) : v.toFixed(2)}`;
+const usd = (v: number) => `$${v > 0 && v < 0.001 ? "0.001" : v < 0.1 ? v.toFixed(3) : v.toFixed(2)}`;
 const perMillion = (v: number) => `$${v < 1 ? v.toFixed(2) : v}`;
+export const allOn = (id: string) => Object.fromEntries(jobs.map((j) => [j.id, id])) as ModelUse;
 
-export function ModelJobs({ use, onChange, disabled, note, share, visitors }: { use: ModelUse; onChange: (use: ModelUse) => void; disabled: boolean; note: ReactNode; share: number; visitors: number }) {
-  const total = estimate(use, visitors);
+const haiku = "claude-haiku-5-5", sonnet = "claude-sonnet-5-5", opus = "claude-opus-5-5";
+/** Starting points. Every job can be changed after. */
+const PRESETS: { title: string; note: string; use: ModelUse }[] = [
+  { title: "Lowest cost", note: "Haiku plays the visitors. Expect it to miss more.", use: { ...allOn(haiku), prepare: sonnet, report: sonnet, check: sonnet } },
+  { title: "Balanced", note: "Sonnet plays the visitors, and Opus writes the report.", use: { ...allOn(sonnet), people: haiku, situations: haiku, report: opus } },
+  { title: "Recommended", note: "Opus where judgement matters, and cheaper models for the rest.", use: { ...allOn(opus), people: haiku, situations: haiku, prepare: sonnet, questions: sonnet, translate: sonnet } },
+];
+const sameUse = (a: ModelUse, b: ModelUse) => jobs.every((j) => a[j.id] === b[j.id]);
+
+type Spent = Partial<Record<string, { cost: number; calls: number }>>;
+export function ModelJobs({ use, onChange, disabled, note, share, visitors, spent }: { use: ModelUse; onChange: (use: ModelUse) => void; disabled: boolean; note: ReactNode; share: number; visitors: number; /** What each job really cost in 30 days, in micro-dollars. */ spent?: Spent }) {
+  const total = estimate(use, visitors), rows = (list: Job[]) => list.map((id) => {
+    const j = jobs.find((x) => x.id === id)!, was = spent?.[id];
+    return (
+      <Row key={id} title={j.title} note={<>{j.note} <span className="whitespace-nowrap">{j.suits}.</span></>}>
+        {spent && <span className="w-20 text-right tabular-nums text-fg-2" title={was ? `${was.calls.toLocaleString()} requests` : undefined}>{was ? usd(was.cost / 1e6) : "–"}</span>}
+        <span className="w-16 text-right tabular-nums">{usd(estimateJob(id, use, visitors))}</span>
+        <Select label={j.title} className="w-44" disabled={disabled} value={use[id]} options={models.map((m) => m.id)} title={(x) => model(x).title} onChange={(x) => onChange({ ...use, [id]: x })} />
+      </Row>
+    );
+  });
+  const head = <div className="flex items-center justify-end gap-2 px-4 py-2 text-meta text-fg-2">{spent && <span className="w-20 text-right">Last 30 days</span>}<span className="w-16 text-right">Estimate</span><span className="w-44" /></div>;
   return (
-    <Card title="Which model does what" note={note}>
-      {jobs.map((j) => (
-        <Row key={j.id} title={j.title} note={j.note}>
-          <span className="w-16 text-right tabular-nums text-fg-2">{usd(estimateJob(j.id, use, visitors))}</span>
-          <Select label={j.title} className="w-50" disabled={disabled} value={use[j.id]} options={models.map((m) => m.id)} title={(id) => model(id).title} onChange={(id) => onChange({ ...use, [j.id]: id })} />
-        </Row>
-      ))}
-      <Row title={`A test with ${visitors} visitors`} note="An estimate, without creating visitors. A long or slow site takes more."><span className="text-right tabular-nums">{usd(total)} at Anthropic{share > 1 && <span className="block text-fg-2">{usd(total * share)} of credit</span>}</span></Row>
-    </Card>
+    <>
+      <Card title="Which model does what" note={note}>
+        <Pad className="flex flex-col gap-2 sm:flex-row">
+          {PRESETS.map((p) => { const on = sameUse(p.use, use); return <button key={p.title} type="button" aria-pressed={on} disabled={disabled} onClick={() => onChange(p.use)} className={`flex flex-1 flex-col gap-0.5 rounded-control border p-3 text-left disabled:opacity-45 ${on ? "border-leaf bg-lime-soft" : "border-line-2 hover:border-line-3 hover:bg-surface-2"}`}><span className="flex justify-between gap-2 font-medium">{p.title}<span className="tabular-nums">{usd(estimate(p.use, visitors))}</span></span><span className="text-meta text-fg-2">{p.note}</span></button>; })}
+        </Pad>
+        {head}
+        {rows(inTest)}
+        <Row title={`A test with ${visitors} visitors`} note="An estimate. A long or slow site takes more."><span className="text-right tabular-nums">{usd(total)} at Anthropic{share > 1 && <span className="block text-fg-2">{usd(total * share)} of credit</span>}</span></Row>
+      </Card>
+      <Card title="Before and after a test" note="Estimates are for ten new visitors, one question and one translated report.">{rows(jobs.map((j) => j.id).filter((id) => !inTest.includes(id)))}</Card>
+    </>
   );
 }
 
@@ -28,7 +51,7 @@ export function ModelPrices() {
     <Card title="All the models" note="Anthropic’s prices for a million tokens, checked on December 20, 2026. Older models cost the same or more, so they aren’t offered.">
       <div className="overflow-x-auto"><table className="w-full min-w-160 text-left text-ui">
         <thead><tr className="border-b border-line-2 text-meta text-fg-2"><th className="px-4 py-2.5 font-medium">Model</th>{["Speed", "Input", "Read again", "Output", "10 visits"].map((h) => <th key={h} className="px-4 py-2.5 text-right font-medium">{h}</th>)}</tr></thead>
-        <tbody>{models.map((m) => <tr key={m.id} className="border-b border-line last:border-0"><th scope="row" className="px-4 py-3 align-top font-medium">{m.title}<span className="block max-w-84 font-normal text-fg-2">{m.note}</span></th><td className={cell}>{m.speed}</td><td className={cell}>{perMillion(m.input)}</td><td className={cell}>{perMillion(m.cacheRead)}</td><td className={cell}>{perMillion(m.output)}</td><td className={cell}>{usd(estimateJob("visitors", { people: m.id, prepare: m.id, visitors: m.id, report: m.id }, 10))}</td></tr>)}</tbody>
+        <tbody>{models.map((m) => <tr key={m.id} className="border-b border-line last:border-0"><th scope="row" className="px-4 py-3 align-top font-medium">{m.title}<span className="block max-w-84 font-normal text-fg-2">{m.note}</span></th><td className={cell}>{m.speed}</td><td className={cell}>{perMillion(m.input)}</td><td className={cell}>{perMillion(m.cacheRead)}</td><td className={cell}>{perMillion(m.output)}</td><td className={cell}>{usd(estimateJob("visitors", allOn(m.id), 10))}</td></tr>)}</tbody>
       </table></div>
     </Card>
   );

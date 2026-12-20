@@ -32,13 +32,13 @@ export function firstTime(repeat: Repeat, day: number, hour: number, now = new D
 }
 
 export function NewTest() {
-  const { team } = useApp(), router = useRouter(), q = useSearchParams(), { sets } = useSets(), { data: t } = useData("teams.get", { team }), { data: credit } = useData("credits.balance", { team });
+  const { team, me } = useApp(), router = useRouter(), q = useSearchParams(), { sets } = useSets(), { data: t } = useData("teams.get", { team }), { data: credit } = useData("credits.balance", { team });
   const [d, setD] = useState<Draft>(() => { if (q.get("repeat") === "week" && draft.now.repeat === "once") draft.now = { ...draft.now, repeat: "week" }; return draft.now; }), { data: folders } = useData("folders.list", { team }), { busy, error, setError, act } = useAct();
   const set = (part: Partial<Draft>) => { draft.now = { ...draft.now, ...part }; setD(draft.now); setError(null); };
-  const people = sets.find((s) => s.id === d.set) ?? sets[0]!, most = people.people.length, own = Boolean(t?.customKey.tail);
+  const people = sets.find((s) => s.id === d.set) ?? sets[0]!, most = people.people.length, own = t !== undefined && t.pays !== "credit", real = own || me.staff;
   const quick = d.kind === "quick", two = d.kind === "competitor" || d.kind === "versions", repeat = two ? "once" : d.repeat, scheduled = repeat !== "once", usual = t ? t.defaults.spendLimit / DOLLAR : 20;
   const count = quick ? quickPeople(people.people).length : Math.min(d.count ?? t?.defaults.visitorCount ?? 10, most), limit = d.limit ?? (quick ? Math.min(usual, 4) : usual);
-  const cost = t ? estimate(t.use, count) * (own ? 1 : 1.5) * (two ? 2 : 1) : null, second = two ? webAddress(d.other) : null;
+  const cost = t ? estimate(t.use, count) * (real ? 1 : 1.5) * (two ? 2 : 1) : null, second = two ? webAddress(d.other) : null;
   const url = webAddress(d.address), mac = useMac(), here = mac && !two && !scheduled && d.place === "mac", macSignIns = useMacSignIns(), local = url !== null && isPrivate(url) && !here, broke = credit !== undefined && !own && credit.balance <= 0;
   const host = url ? hostOf(url) : "", { data: kept } = useData("signIns.list", { team }), saved = here ? Boolean(macSignIns.hosts?.includes(host)) : Boolean(kept?.some((k) => k.host === host)), needs = !two && d.signedIn && !saved, held = !url || local || needs || (two && (!second || isPrivate(second) || second === url)) || (d.mode === "task" && !d.task.trim()), [signing, setSigning] = useState(false);
   const start = () => act(async () => {
@@ -59,7 +59,7 @@ export function NewTest() {
       <Scroll width="max-w-[768px]">
         <form className="flex flex-col gap-6" onSubmit={(e) => { e.preventDefault(); if (!held && !busy && (!broke || scheduled)) void start(); }}>
           {error && <Notice text={error} />}
-          {broke && <Notice tone="amber" text="This team has no credit yet. Add a pack to run a test."><Link href="/app/settings/credits" className="font-medium underline underline-offset-2">Add credit</Link></Notice>}
+          {broke && <Notice tone="amber" text={me.staff ? "This team has no credit. Give it some in Admin, or choose that climbOS pays." : "This team has no credit left. Ask climbOS for more."}>{me.staff && <Link href="/app/admin" className="font-medium underline underline-offset-2">Open Admin</Link>}</Notice>}
           <Card title="Kind of test"><Pad><Radios<Kind> label="Kind of test" value={d.kind} onChange={(kind) => set({ kind, limit: null })} options={KINDS} /></Pad></Card>
           <section className="flex flex-col gap-2">
             <h2 className="text-section-title">{d.kind === "competitor" ? "Your website" : d.kind === "versions" ? "Version A" : "Website"}</h2>
@@ -103,7 +103,7 @@ export function NewTest() {
           {d.kind === "full" && !scheduled && <Card title="Trial conditions" note="Experimental. They show problems an ordinary visit hides. Such a test gets no grade and isn’t compared with others.">
             <Row title="Make it harder" note={d.condition ? conditions[d.condition].plans : "Visitors browse as usual."}><Select label="Trial conditions" value={d.condition} options={CONDITIONS} title={(id) => (id ? conditions[id].title : "None")} onChange={(condition) => set({ condition })} /></Row>
           </Card>}
-          <Card title="Cost" note={t && <>{own ? "Anthropic charges your own API key." : "Tests use your team’s credit. You pay for what the test used, not the estimate."}{t.models && <> Visitors play on {model(t.use.visitors).title}; change that in <Link href="/app/settings/testing" className={textLink}>Settings</Link>.</>}</>}>
+          <Card title="Cost" note={t && <>{t.pays === "key" ? "Anthropic charges your own API key." : t.pays === "climbos" ? "climbOS pays for this test. This is what Anthropic charges for it." : real ? "This is what Anthropic charges. The team’s credit pays 1.5 times as much, and the limit below counts credit." : "Tests use your team’s credit. You pay for what the test used, not the estimate."}{t.models && <> Visitors play on {model(t.use.visitors).title}; change that in <Link href="/app/settings/testing" className={textLink}>Settings</Link>.</>}</>}>
             <Row title={scheduled ? "Estimate for each test" : two ? "Estimate for both" : "Estimate"}><span className="tabular-nums text-fg-2">{cost === null ? "…" : quick ? `About ${money(cost * DOLLAR)}` : about(cost)}</span></Row>
             <Row title="Pause and ask at" note={two ? "For each website" : undefined}><NumberField label="Pause and ask at" prefix="$" min={1} max={500} value={limit} onChange={(n) => set({ limit: n })} /></Row>
           </Card>

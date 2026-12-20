@@ -2,7 +2,7 @@ import { v } from "convex/values";
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internalMutation, internalQuery, type MutationCtx, type QueryCtx } from "./_generated/server";
-import { limit, member, membership, note, person, proved, roleIn } from "./access";
+import { limit, member, membership, note, person, proved, roleIn, staff } from "./access";
 import { eraseList } from "./emails";
 import { DAY, fail, HOUR, isEmail, normEmail, seal, text } from "./lib";
 import { send } from "./mail";
@@ -23,19 +23,26 @@ export async function createTeam(ctx: MutationCtx, owner: Id<"users">, name: str
   return team;
 }
 
-/** Whether climbOS staff let this team use its own Anthropic key, for the team itself or through its owner. */
 /** Off until climbOS staff turn it on for the team or for its owner. */
 export async function fixesAllowed(ctx: QueryCtx | MutationCtx, team: Doc<"teams">) {
   return Boolean(team.fixesAllowed || (await ctx.db.get(team.owner))?.fixesAllowed);
 }
+/** Whether climbOS staff let this team use its own Anthropic key, for the team itself or through its owner. */
 export async function customKeyAllowed(ctx: QueryCtx | MutationCtx, team: Doc<"teams">) {
   return Boolean(team.customKeyAllowed || (await ctx.db.get(team.owner))?.customKeyAllowed);
 }
 
+/** Who pays for what this person does in the team: its own Anthropic key, climbOS, or its credit. Staff choose climbOS for a team or a person. */
+export async function payer(ctx: QueryCtx | MutationCtx, team: Doc<"teams">, user: Id<"users"> | undefined): Promise<"key" | "climbos" | "credit"> {
+  if (team.customKey && (await customKeyAllowed(ctx, team))) return "key";
+  return team.house || (user && (await ctx.db.get(user))?.house) ? "climbos" : "credit";
+}
+
+/** climbOS is invite only, so staff make the teams. */
 export const create = internalMutation({
   args: { token: v.string(), name: v.string() },
   handler: async (ctx, { token, name }) => {
-    const { user } = await person(ctx, token);
+    const { user } = await staff(ctx, token);
     await limit(ctx, `team:${user._id}`, 10, DAY, "You’ve made 10 teams today. Try again tomorrow.");
     const id = await createTeam(ctx, user._id, name);
     await ctx.db.patch(user._id, { lastTeam: id });
@@ -57,7 +64,7 @@ export const get = internalQuery({
     const allowed = await customKeyAllowed(ctx, team);
     return {
       id: team._id, name: team.name, role, balance: team.balance, held: team.held, defaults: team.defaults, people, invites,
-      ...(await modelsOf(ctx, team)),
+      ...(await modelsOf(ctx, team)), pays: await payer(ctx, team, user._id),
       customKey: { allowed, tail: allowed ? (team.customKey?.tail ?? null) : null },
       branding: team.branding ? { ...team.branding, logo: team.branding.logo ? await ctx.storage.getUrl(team.branding.logo) : null } : null,
       domain: team.domain ?? null,
@@ -108,7 +115,7 @@ export const invite = internalMutation({
     await note(ctx, `Invited ${email} as ${args.role}`, { team: team._id, user: user._id });
     // Names come from people, so keep links and line breaks out of the message.
     const plain = (s: string) => s.replace(/[\r\n]+/g, " ").replace(/(https?:\/\/|www\.)\S*/gi, "").replace(/\./g, " ");
-    await send(ctx, email, "You’re invited to a climbOS team", `${plain(user.name)} invited you to join the team “${plain(team.name)}” on climbOS.\n\nSign in with this email address to accept: ${SITE()}/sign-in\n\nThe invitation ends in 14 days.`);
+    await send(ctx, email, "You’re invited to a climbOS team", `${plain(user.name)} invited you to join the team “${plain(team.name)}” on climbOS.\n\nclimbOS is invite only, and this address has a place. Open ${SITE()}/sign-in and sign in. If you’re new, choose “Set your password” there first, using this email address.\n\nThe invitation ends in 14 days.`);
   },
 });
 export const cancelInvite = internalMutation({

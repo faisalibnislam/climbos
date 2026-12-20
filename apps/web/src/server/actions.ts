@@ -15,7 +15,7 @@ import { assemble, people, prepare, retest, startTest, type StartInput } from ".
 import { type Act, actIn, closeWindow, keepWindow, lookAt, openWindow } from "./window";
 
 export const direct = [
-  "auth.beginTotp", "auth.confirmTotp", "auth.checkSecond", "auth.renewRecovery", "auth.me", "auth.seen", "auth.sessions", "auth.endSession", "auth.rename", "auth.chooseTeam",
+  "auth.changePassword", "auth.beginTotp", "auth.confirmTotp", "auth.checkSecond", "auth.renewRecovery", "auth.me", "auth.seen", "auth.sessions", "auth.endSession", "auth.rename", "auth.chooseTeam",
   "teams.create", "teams.get", "teams.rename", "teams.setDefaults", "teams.invite", "teams.cancelInvite", "teams.answerInvite", "teams.setRole", "teams.remove", "teams.handOver", "teams.destroy",
   "teams.setBranding", "teams.setDomain", "teams.history", "credits.history", "credits.balance", "credits.checkout",
   "runs.list", "runs.get", "runs.pair", "runs.file", "runs.control", "runs.remove", "runs.sets",
@@ -23,7 +23,7 @@ export const direct = [
   "emails.lists", "emails.get", "emails.rows", "emails.control", "emails.remove",
   "problems.list", "problems.mark", "afterwards.questions", "afterwards.languages", "fixes.connect", "fixes.disconnect", "fixes.of",
   "signIns.list", "signIns.remove", "shares.create", "shares.remove", "shares.of", "keys.create", "keys.remove", "keys.list", "keys.client", "keys.approve", "keys.disconnect", "hooks.add", "hooks.remove", "hooks.list",
-  "models.get", "models.set", "models.setForTeam", "admin.overview", "admin.search", "admin.allowCustomKey", "admin.allowFixes", "admin.grant", "admin.suspend", "admin.resetSecond",
+  "models.get", "models.set", "models.account", "models.removeKey", "models.setMonthLimit", "admin.payFor", "models.setForTeam", "admin.overview", "admin.search", "admin.allowCustomKey", "admin.allowFixes", "admin.grant", "admin.suspend", "admin.resetSecond",
 ] as const;
 export type Direct = (typeof direct)[number];
 
@@ -46,16 +46,25 @@ async function serveDomain(host: string) {
   return r !== null && (r.ok || r.status === 409);
 }
 
+const from = (a: Ask) => ({ ip: ipOf(a.request.headers), client: isMacApp(a.request.headers) ? ("mac" as const) : ("web" as const), device: deviceName(a.request.headers.get("user-agent") ?? "") });
+/** Keeps the session in a cookie. The page only hears which step comes next. */
+async function opened(a: Ask, r: Result<"web", "auth.enter">) {
+  if (!r.ok) return r;
+  await keep(r.token, isMacApp(a.request.headers) ? 180 : 30);
+  return { ok: true as const, stage: r.stage };
+}
+/** Asks Anthropic whether the key works, which is free. */
+async function works(key: string) {
+  if (!/^sk-ant-[\w-]{20,200}$/.test(key)) throw new CloudError("invalid", "That isn’t an Anthropic API key.");
+  const r = await fetch("https://api.anthropic.com/v1/models?limit=1", { headers: { "x-api-key": key, "anthropic-version": "2023-06-01" }, signal: AbortSignal.timeout(15_000) }).catch(() => null);
+  if (!r) throw new CloudError("offline", "Anthropic couldn’t be reached. Try again in a minute.");
+  if (r.status === 401 || r.status === 403) throw new CloudError("invalid", "Anthropic doesn’t accept this key.");
+}
+
 export const custom = {
   "auth.start": async (a: Ask, p: { email: string }) => { await cloud("auth.start", { email: String(p.email), ip: ipOf(a.request.headers) }); },
-  "auth.checkEmail": async (a: Ask, p: { email: string; code: string }) => {
-    const mac = isMacApp(a.request.headers), r = await cloud("auth.checkEmail", {
-      email: String(p.email), code: String(p.code), ip: ipOf(a.request.headers), client: mac ? "mac" : "web", device: deviceName(a.request.headers.get("user-agent") ?? ""),
-    });
-    if (!r.ok) return r;
-    await keep(r.token, mac ? 180 : 30);
-    return { ok: true as const, stage: r.stage };
-  },
+  "auth.enter": async (a: Ask, p: { email: string; password: string }) => await opened(a, await cloud("auth.enter", { email: String(p.email), password: String(p.password), ...from(a) })),
+  "auth.choose": async (a: Ask, p: { email: string; code: string; password: string }) => await opened(a, await cloud("auth.choose", { email: String(p.email), code: String(p.code), password: String(p.password), ...from(a) })),
   "auth.signOut": async (a: Ask, _: object) => {
     if (a.token) await cloud("auth.signOut", { token: a.token });
     await forget();
@@ -79,7 +88,7 @@ export const custom = {
     if (!question.success) throw new CloudError("invalid", question.error.issues[0]!.message);
     const [stored, before, { use }] = await Promise.all([cloud("runs.get", which), cloud("afterwards.questions", which), cloud("teams.get", { token, team: p.team })]), run = assemble(stored), visit = run.visits.find((v) => v.id === p.visit);
     if (!visit || !isComplete(visit)) throw new CloudError("invalid", "This visitor didn’t finish the visit, so there is nobody to ask.");
-    const answer = await answerOf(token, p.team, use.visitors, run, visit, before.filter((q) => q.visit === visit.id), question.data, a.request.signal);
+    const answer = await answerOf(token, p.team, use.questions, run, visit, before.filter((q) => q.visit === visit.id), question.data, a.request.signal);
     await cloud("afterwards.answered", { ...which, visit: visit.id, question: question.data, answer });
     return answer;
   },
@@ -88,8 +97,8 @@ export const custom = {
     const token = signedIn(a), which = { token, team: p.team, uuid: String(p.uuid) }, language = String(p.language), { known, missing } = await textsOf({ token, team: p.team }, which.uuid, language);
     if (!missing.length) return { ready: true, cost: 0 };
     const t = await cloud("teams.get", { token, team: p.team });
-    if (!p.go) return { ready: false, cost: estimateTranslation(missing, t.use.prepare) * (t.customKey.tail ? 1 : 1.5) };
-    await translateAll(token, p.team, t.use.prepare, missing, language, a.request.signal, async (words) => { await cloud("afterwards.keep", { ...which, key: `language:${language}`, body: JSON.stringify({ ...known, ...words }) }); });
+    if (!p.go) return { ready: false, cost: estimateTranslation(missing, t.use.translate) * (t.pays === "credit" ? 1.5 : 1) };
+    await translateAll(token, p.team, t.use.translate, missing, language, a.request.signal, async (words) => { await cloud("afterwards.keep", { ...which, key: `language:${language}`, body: JSON.stringify({ ...known, ...words }) }); });
     return { ready: true, cost: 0 };
   },
   "fixes.send": async (a: Ask, p: { team: Team; uuid: string; finding: string; tracker: string }) => {
@@ -120,17 +129,21 @@ export const custom = {
     await cloud("runs.saveSet", { token: signedIn(a), team: p.team, id: p.id, name: p.name, people: list && JSON.stringify(list), count: list?.length ?? 0 });
   },
 
-  /** Asks Anthropic whether the key works, which is free, and keeps it sealed. */
+  /** The team's own key, kept sealed. */
   "key.save": async (a: Ask, p: { team: Team; key: string | null }) => {
     const token = signedIn(a), key = p.key === null ? null : String(p.key).trim();
     if (key !== null) {
-      if (!/^sk-ant-[\w-]{20,200}$/.test(key)) throw new CloudError("invalid", "That isn’t an Anthropic API key.");
       if (!(await cloud("teams.get", { token, team: p.team })).customKey.allowed) throw new CloudError("forbidden", "This team uses climbOS credits.");
-      const r = await fetch("https://api.anthropic.com/v1/models?limit=1", { headers: { "x-api-key": key, "anthropic-version": "2023-06-01" }, signal: AbortSignal.timeout(15_000) }).catch(() => null);
-      if (!r) throw new CloudError("offline", "Anthropic couldn’t be reached. Try again in a minute.");
-      if (r.status === 401 || r.status === 403) throw new CloudError("invalid", "Anthropic doesn’t accept this key.");
+      await works(key);
     }
     await cloud("teams.setCustomKey", { token, team: p.team, key });
+  },
+  /** climbOS's own key, which pays for everyone else. Staff only. */
+  "models.saveKey": async (a: Ask, p: { key: string }) => {
+    const token = signedIn(a), key = String(p.key).trim();
+    await cloud("models.account", { token });
+    await works(key);
+    await cloud("models.setKey", { token, key });
   },
 
   "logo.save": async (a: Ask, p: { team: Team; /** Base64. */ picture: string | null }) => {

@@ -5,7 +5,7 @@ import { REASONS, VERDICTS } from "@climbos/email";
 export const role = v.union(v.literal("owner"), v.literal("admin"), v.literal("member"));
 export const runStatus = v.union(v.literal("queued"), v.literal("running"), v.literal("paused"), v.literal("finished"), v.literal("interrupted"), v.literal("failed"));
 export const command = v.union(v.literal("pause"), v.literal("resume"), v.literal("finish"), v.literal("cancel"));
-export const pauseReason = v.union(v.literal("owner"), v.literal("limit"), v.literal("credit"));
+export const pauseReason = v.union(v.literal("owner"), v.literal("limit"), v.literal("credit"), /** climbOS reached its own monthly limit at Anthropic. */ v.literal("month"));
 export const scope = v.union(v.literal("runs:read"), v.literal("runs:write"), v.literal("branding:read"), v.literal("emails:read"), v.literal("emails:write"));
 export const webhookEvent = v.union(v.literal("run.finished"), v.literal("run.paused"), v.literal("run.failed"), v.literal("grade.dropped"), v.literal("emails.finished"));
 /** The same words as in packages/email. */
@@ -16,18 +16,33 @@ export const relation = v.union(v.literal("competitor"), v.literal("versions"));
 export const every = v.union(v.literal("week"), v.literal("month"), v.literal("update"));
 export const trackerKind = v.union(v.literal("github"), v.literal("linear"), v.literal("jira"));
 
-/** Which Claude model does which job: writing visitors, preparing a test, playing the visitors, writing the report. */
-export const modelUse = v.object({ people: v.string(), prepare: v.string(), visitors: v.string(), report: v.string() });
+/** Every job Claude does. Choices stored before the last four existed follow the job they were part of; see models.ts. */
+export const job = v.union(v.literal("people"), v.literal("prepare"), v.literal("visitors"), v.literal("report"), v.literal("situations"), v.literal("check"), v.literal("questions"), v.literal("translate"));
+export const modelUse = v.object({
+  people: v.string(), prepare: v.string(), visitors: v.string(), report: v.string(),
+  situations: v.optional(v.string()), check: v.optional(v.string()), questions: v.optional(v.string()), translate: v.optional(v.string()),
+});
 
 export default defineSchema({
   /** climbOS's own choices, which staff make. One row. */
-  settings: defineTable({ use: modelUse, by: v.id("users"), updatedAt: v.number() }),
+  settings: defineTable({
+    use: v.optional(modelUse),
+    /** climbOS's own Anthropic key, sealed. */
+    key: v.optional(v.object({ sealed: v.string(), tail: v.string(), addedAt: v.number() })),
+    /** The most that key may spend in a calendar month (UTC), in micro-dollars. */
+    monthLimit: v.optional(v.number()),
+    by: v.id("users"), updatedAt: v.number(),
+  }),
+  /** What climbOS's own key spent in a month, and what is set aside for calls in progress. */
+  months: defineTable({ /** Such as 2026-12. */ month: v.string(), cost: v.number(), held: v.number() }).index("by_month", ["month"]),
 
   users: defineTable({
     email: v.string(),
     name: v.string(),
     staff: v.boolean(),
     suspended: v.optional(v.boolean()),
+    /** Made by hashPassword. Missing until the person has chosen one. */
+    password: v.optional(v.string()),
     /** The authenticator secret, sealed. Set once the first code has been accepted. */
     totp: v.optional(v.string()),
     /** The last 30-second step whose code was used, so a code works once. */
@@ -35,6 +50,8 @@ export default defineSchema({
     recovery: v.array(v.string()),
     /** Staff let this person's own teams use a custom Anthropic key. */
     customKeyAllowed: v.optional(v.boolean()),
+    /** climbOS pays for the tests this person starts, in any team. */
+    house: v.optional(v.boolean()),
     /** Staff let this person's own teams send findings to a task tracker or a coding tool. */
     fixesAllowed: v.optional(v.boolean()),
     lastTeam: v.optional(v.id("teams")),
@@ -77,6 +94,8 @@ export default defineSchema({
     held: v.number(),
     customKeyAllowed: v.optional(v.boolean()),
     fixesAllowed: v.optional(v.boolean()),
+    /** climbOS pays for everything this team runs. */
+    house: v.optional(v.boolean()),
     /** Buys a pack when credit runs low, up to a monthly limit. */
     topUp: v.optional(v.object({
       on: v.boolean(), /** Dollars. */ pack: v.number(), /** Micro-dollars. */ below: v.number(), monthLimit: v.number(), by: v.id("users"),
@@ -132,11 +151,15 @@ export default defineSchema({
     cost: v.number(),
     charge: v.number(),
     customKey: v.boolean(),
+    /** climbOS paid. */
+    house: v.optional(v.boolean()),
+    job: v.optional(job),
     at: v.number(),
   }).index("by_ref", ["ref"]).index("by_team", ["team", "at"]).index("by_time", ["at"]),
 
   holds: defineTable({
-    team: v.id("teams"), run: v.optional(v.id("runs")), ref: v.string(), amount: v.number(), customKey: v.boolean(), expiresAt: v.number(),
+    team: v.id("teams"), run: v.optional(v.id("runs")), ref: v.string(), amount: v.number(), customKey: v.boolean(), house: v.optional(v.boolean()), job: v.optional(job),
+    /** Set aside in `months` too: the month and the cost, when it is climbOS's own key. */ month: v.optional(v.string()), cost: v.optional(v.number()), expiresAt: v.number(),
   }).index("by_ref", ["ref"]).index("by_expiry", ["expiresAt"]).index("by_run", ["run"]),
 
   /** Paid Polar orders, so refunds can be matched to their credit. */
@@ -188,6 +211,7 @@ export default defineSchema({
     visitors: v.number(),
     done: v.number(),
     /** What it has cost the team so far, the limit, and what is set aside. Micro-dollars. */
+    /** What Anthropic charged, whoever paid. Only climbOS staff see it. */ cost: v.optional(v.number()), /** climbOS paid for calls in it, so `charged` is that cost. */ house: v.optional(v.boolean()),
     charged: v.number(),
     held: v.number(),
     limit: v.number(),

@@ -23,18 +23,35 @@ const start = () => convexTest(schema, modules);
 type T = ReturnType<typeof start>;
 const code = async (reply: Promise<unknown>) => reply.then(() => "ok", (e) => { const d = e.data; return (typeof d === "string" ? JSON.parse(d) : d)?.code ?? String(e); });
 
-/** Signs someone up through every step, the way the app does. */
-async function join(t: T, email: string, name = "Ann Lee") {
+const PASSWORD = "three plain copper spoons";
+const codeFor = (t: T, email: string) => t.run(async (c) => (await c.db.query("outbox").collect()).filter((m) => m.to === email.toLowerCase() && /^\d{6}/.test(m.subject)).at(-1)?.subject.slice(0, 6) ?? null);
+const enter = (t: T, email: string, password = PASSWORD, client: "web" | "mac" = "web") => t.action(i.auth.enter, { email, password, ip: "1", client, device: "Test" });
+/** Sets a password with an emailed code, as someone invited does. */
+async function choose(t: T, email: string, password = PASSWORD, client: "web" | "mac" = "web") {
   await t.mutation(i.auth.start, { email, ip: "1" });
-  const mail = await t.run(async (c) => (await c.db.query("outbox").collect()).filter((m) => m.to === email.toLowerCase()).at(-1)!);
-  const r = await t.mutation(i.auth.checkEmail, { email, code: mail.subject.slice(0, 6), ip: "1", client: "web", device: "Test" });
+  return await t.action(i.auth.choose, { email, code: (await codeFor(t, email)) ?? "000000", password, ip: "1", client, device: "Test" });
+}
+async function finish(t: T, token: string, name: string) {
+  const { secret } = await t.mutation(i.auth.beginTotp, { token });
+  const done = await t.mutation(i.auth.confirmTotp, { token, code: await totpAt(secret, Math.floor(Date.now() / 30_000)), name });
+  if (!done.ok) throw new Error(done.message);
+  return { secret, recovery: done.recovery };
+}
+/** Signs someone up through every step and gives them a team of their own, or signs them in again with their password. */
+async function join(t: T, email: string, name = "Ann Lee") {
+  const kept = await t.run(async (c) => {
+    const u = await c.db.query("users").withIndex("by_email", (q) => q.eq("email", email.toLowerCase())).unique();
+    if (!u) await c.db.insert("users", { email: email.toLowerCase(), name: "", staff: false, recovery: [], createdAt: Date.now() });
+    return Boolean(u?.totp);
+  });
+  const r = kept ? await enter(t, email) : await choose(t, email);
   if (!r.ok) throw new Error(r.message);
   if (r.stage !== "setup") return { token: r.token, secret: "", team: "" as Id<"teams">, recovery: [] as string[] };
-  const { secret } = await t.mutation(i.auth.beginTotp, { token: r.token });
-  const done = await t.mutation(i.auth.confirmTotp, { token: r.token, code: await totpAt(secret, Math.floor(Date.now() / 30_000)), name });
-  if (!done.ok) throw new Error(done.message);
+  const done = await finish(t, r.token, name);
+  const { createTeam } = await import("../convex/teams");
+  await t.run(async (c) => { const u = await c.db.query("users").withIndex("by_email", (q) => q.eq("email", email.toLowerCase())).unique(); if (!u!.lastTeam) await c.db.patch(u!._id, { lastTeam: await createTeam(c, u!._id, `${name.split(" ")[0]}’s team`) }); });
   const me = await t.query(i.auth.me, { token: r.token });
-  return { token: r.token, secret, team: me.team as Id<"teams">, recovery: done.recovery };
+  return { token: r.token, team: me.team as Id<"teams">, ...done };
 }
 /** Tests that play on a Mac need someone who works for climbOS. */
 const hire = (t: T, email: string) => t.run(async (c) => { const u = await c.db.query("users").withIndex("by_email", (q) => q.eq("email", email)).unique(); await c.db.patch(u!._id, { staff: true }); });
@@ -95,21 +112,68 @@ describe("signing in", () => {
   });
   test("five wrong email codes end the code", async () => {
     const t = start();
+    await join(t, "x@example.com");
     await t.mutation(i.auth.start, { email: "x@example.com", ip: "1" });
-    const right = await t.run(async (c) => (await c.db.query("outbox").first())!.subject.slice(0, 6));
-    const wrong = right === "000000" ? "111111" : "000000";
-    const attempt = (c: string) => t.mutation(i.auth.checkEmail, { email: "x@example.com", code: c, ip: "1", client: "web", device: "" });
+    const right = (await codeFor(t, "x@example.com"))!, wrong = right === "000000" ? "111111" : "000000";
+    const attempt = (c: string) => t.action(i.auth.choose, { email: "x@example.com", code: c, password: PASSWORD, ip: "1", client: "web", device: "" });
     for (let n = 0; n < 5; n++) expect((await attempt(wrong)).ok).toBe(false);
     expect((await attempt(right)).ok).toBe(false);
   });
   test("codes expire and are limited per address", async () => {
     const t = start();
+    await join(t, "x@example.com");
     await t.mutation(i.auth.start, { email: "x@example.com", ip: "1" });
-    const right = await t.run(async (c) => (await c.db.query("outbox").first())!.subject.slice(0, 6));
+    const right = (await codeFor(t, "x@example.com"))!;
     later(11 * 60_000);
-    expect((await t.mutation(i.auth.checkEmail, { email: "x@example.com", code: right, ip: "1", client: "web", device: "" })).ok).toBe(false);
-    for (let n = 0; n < 4; n++) await t.mutation(i.auth.start, { email: "x@example.com", ip: "1" });
+    expect((await t.action(i.auth.choose, { email: "x@example.com", code: right, password: PASSWORD, ip: "1", client: "web", device: "" })).ok).toBe(false);
+    for (let n = 0; n < 3; n++) await t.mutation(i.auth.start, { email: "x@example.com", ip: "1" });
     expect(await code(t.mutation(i.auth.start, { email: "x@example.com", ip: "1" }))).toBe("slow_down");
+  });
+  test("only invited people get in, and an uninvited address learns nothing", async () => {
+    const t = start(), boss = await join(t, "boss@climbos.test", "Boss");
+    expect((await choose(t, "eve@example.com")).ok).toBe(false);
+    expect(await codeFor(t, "eve@example.com")).toBeNull();
+    expect(await t.run(async (c) => (await c.db.query("users").collect()).length)).toBe(1);
+    await t.mutation(i.teams.invite, { token: boss.token, team: boss.team, email: "ann@example.com", role: "member" });
+    const r = await choose(t, "Ann@Example.com"); if (!r.ok) throw new Error(r.message);
+    await finish(t, r.token, "Ann Lee");
+    const me = await t.query(i.auth.me, { token: r.token });
+    expect(me).toMatchObject({ stage: "full", staff: false, team: boss.team, teams: [{ role: "member" }], invites: [] });
+    expect(await code(t.mutation(i.teams.create, { token: r.token, name: "Mine" }))).not.toBe("ok");
+    expect(await code(t.mutation(i.teams.create, { token: boss.token, name: "Second" }))).toBe("ok");
+    // An invitation that was withdrawn before its code was used
+    await t.mutation(i.teams.invite, { token: boss.token, team: boss.team, email: "bo@example.com", role: "member" });
+    await t.mutation(i.auth.start, { email: "bo@example.com", ip: "1" });
+    await t.run(async (c) => { for (const x of await c.db.query("invites").collect()) await c.db.delete(x._id); });
+    expect((await t.action(i.auth.choose, { email: "bo@example.com", code: (await codeFor(t, "bo@example.com"))!, password: PASSWORD, ip: "1", client: "web", device: "" })).ok).toBe(false);
+  });
+  test("a password opens only the second step, and wrong ones are limited", async () => {
+    const t = start(), a = await join(t, "ann@example.com");
+    const r = await enter(t, " ANN@example.com "); if (!r.ok) throw new Error(r.message);
+    expect(r.stage).toBe("second");
+    expect(await code(t.query(i.runs.list, { token: r.token, team: a.team }))).not.toBe("ok");
+    const wrong = await enter(t, "ann@example.com", "three plain copper spoon"), nobody = await enter(t, "nobody@example.com");
+    expect(wrong).toEqual(nobody);
+    expect(wrong.ok).toBe(false);
+    for (let n = 0; n < 8; n++) await enter(t, "ann@example.com", "wrong wrong wrong");
+    expect(await enter(t, "ann@example.com").then(() => "ok", (e) => String(e))).toContain("slow_down");
+    later(16 * 60_000); expect((await enter(t, "ann@example.com")).ok).toBe(true);
+    const kept = await t.run(async (c) => (await c.db.query("users").first())!.password!);
+    expect(kept).toMatch(/^600000\.[\w-]{22}\.[\w-]{43}$/);
+  });
+  test("a new password signs out other devices and must be a good one", async () => {
+    const t = start(), a = await join(t, "ann@example.com"), refuses = (password: string) => t.action(i.auth.changePassword, { token: a.token, password }).then(() => "ok", (e) => String(e));
+    for (const p of ["short", "aaaaaaaaaaaa", "x".repeat(201)]) expect(await refuses(p)).toContain("invalid");
+    const b = await join(t, "ann@example.com");
+    await t.mutation(i.auth.checkSecond, { token: b.token, code: a.recovery[0]! });
+    expect(await refuses("seven green paper boats")).toBe("ok");
+    expect(await code(t.query(i.auth.me, { token: b.token }))).toBe("signed_out");
+    expect(await t.query(i.auth.me, { token: a.token })).toMatchObject({ stage: "full" });
+    expect((await enter(t, "ann@example.com")).ok).toBe(false);
+    expect((await enter(t, "ann@example.com", "seven green paper boats")).ok).toBe(true);
+    later(11 * 60_000); expect(await refuses("nine yellow wooden doors")).toContain("prove");
+    expect((await choose(t, "ann@example.com", "nine yellow wooden doors")).ok).toBe(true); // forgotten
+    expect(await code(t.query(i.auth.me, { token: a.token }))).toBe("signed_out");
   });
   test("a recovery code works once", async () => {
     const t = start();
@@ -167,7 +231,7 @@ describe("teams", () => {
     const r = runArgs(a.token, a.team, "mac");
     await t.mutation(i.runs.create, r);
     const { lease } = await t.mutation(i.runs.take, { token: a.token, team: a.team, uuid: r.uuid }), hold = { by: { lease }, run: r.uuid, model: "claude-opus-5-5", estimate: 1000, pastLimit: false };
-    expect(await t.mutation(i.credits.reserve, { ...hold, ref: "1" })).toEqual({ ok: true, key });
+    expect(await t.mutation(i.credits.reserve, { ...hold, ref: "1" })).toEqual({ ok: true, key, own: true });
     await t.mutation(i.credits.settle, { ref: "1", model: "claude-opus-5-5", usage: { input: 1000, output: 0, cacheRead: 0, cacheWrite: 0 } });
     expect(await t.query(i.credits.balance, { token: a.token, team: a.team })).toEqual({ balance: 0, held: 0 });
     await t.mutation(i.admin.allowCustomKey, { token: boss.token, team: a.team, allowed: false });
@@ -195,15 +259,12 @@ describe("teams", () => {
   });
   test("the Mac app is only for staff", async () => {
     const t = start(), a = await join(t, "ann@example.com");
-    const signIn = async (email: string) => {
-      await t.mutation(i.auth.start, { email, ip: "1" });
-      const mail = await t.run(async (c) => (await c.db.query("outbox").collect()).filter((m) => m.to === email).at(-1)!);
-      return await t.mutation(i.auth.checkEmail, { email, code: mail.subject.slice(0, 6), ip: "1", client: "mac", device: "Mac" });
-    };
+    await join(t, "boss@climbos.test", "Boss");
+    const signIn = (email: string) => enter(t, email, PASSWORD, "mac");
     expect(await signIn("ann@example.com")).toMatchObject({ ok: false, message: expect.stringContaining("only for climbOS admins") });
     expect(await code(t.mutation(i.runs.create, runArgs(a.token, a.team, "mac")))).toBe("forbidden");
     const boss = await signIn("boss@climbos.test"); if (!boss.ok) throw new Error(boss.message);
-    expect(await t.query(i.auth.me, { token: boss.token })).toMatchObject({ stage: "setup" });
+    expect(await t.query(i.auth.me, { token: boss.token })).toMatchObject({ stage: "second" });
     await t.run(async (c) => { const u = await c.db.query("users").withIndex("by_email", (q) => q.eq("email", "boss@climbos.test")).unique(); await c.db.patch(u!._id, { staff: false }); });
     expect(await code(t.query(i.auth.me, { token: boss.token }))).toBe("signed_out"); // the day someone leaves, their Mac stops working
   });
@@ -222,9 +283,56 @@ describe("credit", () => {
       t.mutation(i.credits.reserve, { by: { lease }, run: r.uuid, ref, model: "claude-opus-5-5", estimate, pastLimit });
     return { a, r, reserve, balance: () => t.query(i.credits.balance, { token: a.token, team: a.team }) };
   }
+  test("climbOS's key is sealed, staff-only and pays when an admin says so", async () => {
+    const t = start(), a = await join(t, "ann@example.com"), boss = await join(t, "boss@climbos.test", "Boss"), key = `sk-ant-${"k".repeat(30)}WXYZ`;
+    expect(await code(t.mutation(i.models.setKey, { token: a.token, key }))).toBe("not_found");
+    expect(await code(t.query(i.models.account, { token: a.token }))).toBe("not_found");
+    await t.mutation(i.models.setKey, { token: boss.token, key });
+    expect(await t.query(i.models.account, { token: boss.token })).toMatchObject({ key: { tail: "WXYZ" }, monthLimit: 100 * DOLLAR, spent: 0, held: 0 });
+    expect(await t.run(async (c) => JSON.stringify([await c.db.query("settings").collect(), await c.db.query("log").collect()]))).not.toContain(key);
+    expect(await code(t.mutation(i.runs.create, runArgs(a.token, a.team)))).toBe("credit");
+    await t.mutation(i.admin.payFor, { token: boss.token, team: a.team, on: true });
+    expect(await t.query(i.teams.get, { token: a.token, team: a.team })).toMatchObject({ pays: "climbos" });
+    const r = runArgs(a.token, a.team); await t.mutation(i.runs.create, r);
+    const lease = (await t.mutation(i.runs.claim, {}))!.lease;
+    const hold = (ref: string, estimate = 600_000) => t.mutation(i.credits.reserve, { by: { lease }, run: r.uuid, ref, model: "claude-opus-5-5", estimate, pastLimit: false, job: "visitors" });
+    expect(await hold("1")).toEqual({ ok: true, key, own: false });
+    expect(await t.query(i.models.account, { token: boss.token })).toMatchObject({ spent: 0, held: 600_000 });
+    expect(await t.mutation(i.credits.settle, { ref: "1", model: "claude-opus-5-5", usage })).toEqual({ charged: 600_000, total: 600_000 });
+    expect(await t.query(i.models.account, { token: boss.token })).toMatchObject({ spent: 600_000, held: 0 });
+    expect(await t.query(i.credits.balance, { token: a.token, team: a.team })).toMatchObject({ balance: 0, held: 0 });
+    // The customer never sees what Anthropic charged; an admin does.
+    expect((await t.query(i.runs.list, { token: a.token, team: a.team }))[0]).toMatchObject({ cost: null, house: true });
+    expect(await t.query(i.admin.overview, { token: boss.token })).toMatchObject({ jobs: { visitors: { cost: 600_000, calls: 1 } }, free: 600_000, teams: [{ cost: 600_000 }] });
+    await t.mutation(i.admin.payFor, { token: boss.token, team: a.team, on: false });
+    expect(await hold("2")).toEqual({ ok: false, reason: "credit" });
+    const ann = (await t.run((c) => c.db.query("users").withIndex("by_email", (q) => q.eq("email", "ann@example.com")).unique()))!._id;
+    await t.mutation(i.admin.payFor, { token: boss.token, user: ann, on: true });
+    expect((await hold("3")).ok).toBe(true);
+  });
+  /** Staff again after a month away. */
+  async function signedIn(t: T, secret: string) { const r = await enter(t, "boss@climbos.test"); if (!r.ok) throw new Error(r.message); await t.mutation(i.auth.checkSecond, { token: r.token, code: await totpAt(secret, Math.floor(Date.now() / 30_000)) }); return r.token; }
+  test("the month's limit stops calls and new tests, and the next month starts over", async () => {
+    const t = start(), a = await join(t, "ann@example.com"), boss = await join(t, "boss@climbos.test", "Boss");
+    await credit(t, a.team, 20); await t.mutation(i.models.setMonthLimit, { token: boss.token, dollars: 1 });
+    expect(await code(t.mutation(i.models.setMonthLimit, { token: boss.token, dollars: 0 }))).toBe("invalid");
+    const r = runArgs(a.token, a.team); await t.mutation(i.runs.create, r);
+    const lease = (await t.mutation(i.runs.claim, {}))!.lease;
+    const hold = (ref: string, estimate: number) => t.mutation(i.credits.reserve, { by: { lease }, run: r.uuid, ref, model: "claude-opus-5-5", estimate, pastLimit: true });
+    expect((await hold("1", 600_000)).ok).toBe(true);
+    expect(await hold("2", 600_000)).toEqual({ ok: false, reason: "month" });
+    expect((await hold("3", 400_000)).ok).toBe(true);
+    expect(await code(t.mutation(i.runs.create, runArgs(a.token, a.team)))).toBe("month");
+    await t.mutation(i.credits.settle, { ref: "3", model: "claude-opus-5-5", usage: null });
+    expect(await t.query(i.models.account, { token: boss.token })).toMatchObject({ held: 600_000 });
+    await t.mutation(i.credits.settle, { ref: "1", model: "claude-opus-5-5", usage: { ...usage, input: 200_000 } });
+    expect(await code(t.mutation(i.runs.create, runArgs(a.token, a.team)))).toBe("month");
+    later(32 * 86_400_000);
+    expect((await t.query(i.models.account, { token: await signedIn(t, boss.secret) })).spent).toBe(0);
+  });
   test("holds money, then charges the real cost once", async () => {
     const t = start(), x = await macRun(t, 5);
-    expect(await x.reserve("1", 1_000_000)).toEqual({ ok: true, key: null });
+    expect(await x.reserve("1", 1_000_000)).toEqual({ ok: true, key: null, own: false });
     expect(await x.balance()).toEqual({ balance: 5 * DOLLAR, held: 1.5 * DOLLAR });
     await t.mutation(i.credits.settle, { ref: "1", model: "claude-opus-5-5", usage });
     await t.mutation(i.credits.settle, { ref: "1", model: "claude-opus-5-5", usage });

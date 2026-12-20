@@ -239,24 +239,52 @@
   },
   "jobs" : [
     {
-      "id" : "people",
-      "note" : "Writes a new set of people from a description of the audience.",
-      "title" : "Create visitors"
+      "id": "people",
+      "title": "Create visitors",
+      "note": "Writes a new set of people from a description of the audience.",
+      "suits": "Haiku is enough"
     },
     {
-      "id" : "prepare",
-      "note" : "Reads the website and gives every visitor a reason to come.",
-      "title" : "Prepare the test"
+      "id": "prepare",
+      "title": "Read the website",
+      "note": "Works out what the website is for and what it offers. Visitors’ understanding is graded against it.",
+      "suits": "Sonnet or better"
     },
     {
-      "id" : "visitors",
-      "note" : "Looks at each page and decides every step. Most of the cost.",
-      "title" : "Play the visitors"
+      "id": "situations",
+      "title": "Reasons to visit",
+      "note": "Gives every visitor a reason in their own life to open the website.",
+      "suits": "Haiku is enough"
     },
     {
-      "id" : "report",
-      "note" : "Reads all the visits, finds the problems and suggests fixes.",
-      "title" : "Write the report"
+      "id": "visitors",
+      "title": "Play the visitors",
+      "note": "Looks at each page and decides every step. Most of the cost.",
+      "suits": "Opus notices the most"
+    },
+    {
+      "id": "report",
+      "title": "Write the report",
+      "note": "Reads all the visits, finds the problems and suggests fixes.",
+      "suits": "Opus"
+    },
+    {
+      "id": "check",
+      "title": "Check the findings",
+      "note": "Compares each finding with the screens it names and drops what they don’t show.",
+      "suits": "Sonnet or better"
+    },
+    {
+      "id": "questions",
+      "title": "Answer as a visitor",
+      "note": "Answers questions people ask a visitor after the test.",
+      "suits": "Sonnet"
+    },
+    {
+      "id": "translate",
+      "title": "Translate reports",
+      "note": "Puts a finished report into another language.",
+      "suits": "Sonnet"
     }
   ],
   "mcp" : {

@@ -31,7 +31,7 @@ export class Budget {
         const most = a.estimate! / 1_000_000;
         if (most > this.left) return { ok: false, reason: "limit" };
         this.held.set(a.ref, most);
-        return { ok: true, key: null };
+        return { ok: true, key: null, own: false };
       }
       if (name !== "credits.settle") throw new Error(`The practice run doesn't know ${name}`);
       const most = this.held.get(a.ref) ?? 0;

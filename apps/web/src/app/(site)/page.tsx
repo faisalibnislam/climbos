@@ -7,14 +7,13 @@ import { ButtonLink } from "@/ui/kit";
 import { Player } from "@/site/player";
 
 const wrap = "mx-auto w-full max-w-[72rem] px-5 sm:px-8", big = "font-display text-site-display text-balance", lede = "text-site-lede text-fg-2", link = "rounded-tiny text-sage underline underline-offset-2 hover:text-fg";
-const start = "/sign-in?new=1";
 const price = (visitors: number, use: ModelUse) => `$${(charge(estimate(use, visitors) * DOLLAR) / DOLLAR).toFixed(2)}`;
 export const revalidate = 3600;
 const SIZES = [[5, "A quick look at one page or flow"], [10, "What a new test starts with"], [25, "Enough to compare groups"], [50, "Everyone in the everyday set"]] as const;
 
 export default async function Home() {
   // climbOS's current choice of models decides the estimate. Only the credit is shown.
-  const use = await cloud("models.current", {}).catch((): ModelUse => ({ people: "claude-haiku-5-5", prepare: "claude-sonnet-5-5", visitors: "claude-opus-5-5", report: "claude-opus-5-5" }));
+  const use = await cloud("models.current", {}).catch((): ModelUse => ({ people: "claude-haiku-5-5", prepare: "claude-sonnet-5-5", situations: "claude-haiku-5-5", visitors: "claude-opus-5-5", report: "claude-opus-5-5", check: "claude-opus-5-5", questions: "claude-sonnet-5-5", translate: "claude-sonnet-5-5" }));
   const emails = await cloud("emails.available", {}).catch(() => false);
   return (
     <>
@@ -22,7 +21,7 @@ export default async function Home() {
         <h1 className="max-w-[13ch] font-display text-site-hero">See why people leave your website</h1>
         <div className="mt-7 flex flex-col gap-8 lg:flex-row lg:items-end lg:justify-between">
           <p className={`${lede} max-w-[38rem]`}>climbOS sends simulated visitors to your site in a real browser. They read, click, say what they’re thinking and leave when their patience runs out. You get a graded report with the fixes, worst first.</p>
-          <div className="flex shrink-0 flex-wrap gap-2"><ButtonLink href={start} kind="primary" size="large">Test your website</ButtonLink><a href="/sample" className="inline-flex h-10 items-center rounded-control border border-line-2 px-4 text-ui font-medium shadow-xs hover:border-line-3">Read an example report</a></div>
+          <div className="shrink-0"><div className="flex flex-wrap gap-2"><a href="/sample" className="inline-flex h-10 items-center rounded-control bg-fg px-4 text-ui font-medium text-surface hover:opacity-90">Read an example report</a><ButtonLink href="/sign-in" size="large">Sign in</ButtonLink></div><p className="mt-3 text-ui text-fg-2">climbOS is invite only for now.</p></div>
         </div>
       </section>
 
@@ -148,7 +147,7 @@ export default async function Home() {
             <p className={`${lede} mt-5 max-w-[34rem]`}>There’s no subscription. Each test takes credit as it runs, and you see an estimate before you start. Your team shares the balance.</p>
             <ul className="mt-8 flex flex-wrap gap-2">{PACKS.map((p) => <li key={p} className="rounded-control border border-line-2 px-5 py-3 text-title tabular-nums shadow-xs">${p}</li>)}</ul>
             <p className="mt-4 text-ui text-fg-2">Sales tax is added at checkout where it applies. Team members, the API and your own branding cost nothing extra.</p>
-            <div className="mt-8"><ButtonLink href={start} kind="primary" size="large">Create an account</ButtonLink></div>
+            <p className="mt-4 text-ui text-fg-2">climbOS is invite only for now, so packs aren’t on sale yet.</p>
           </div>
           <div>
             <h3 className="text-title">What a test is likely to take</h3>
@@ -162,7 +161,7 @@ export default async function Home() {
       </section>
 
       <section className="bg-[linear-gradient(180deg,var(--surface),var(--lime)_58%,#5f7f3a_80%,#171f13)] pb-40 pt-20 text-center">
-        <div className={wrap}><h2 className={`mx-auto max-w-[16ch] ${big}`}>Find out what they’d say about yours</h2><div className="mt-8"><ButtonLink href={start} size="large">Test your website</ButtonLink></div></div>
+        <div className={wrap}><h2 className={`mx-auto max-w-[16ch] ${big}`}>Find out what they’d say about yours</h2><div className="mt-8"><a href="/sample" className="inline-flex h-10 items-center rounded-control border border-line-2 bg-surface px-4 text-ui font-medium shadow-xs hover:border-line-3">Read an example report</a></div></div>
       </section>
     </>
   );

@@ -168,7 +168,7 @@ export async function playVisit(start: Visit, t: VisitTools): Promise<Visit> {
     const ask = async <T>(tool: "act" | "interview"): Promise<{ id: string; input: T }> => {
       let limit = 6000;
       for (let n = 0; n < 4; n++) {
-        const reply = await t.brain.send({ model: t.setup.visitorModel, system, messages, tools, schema: null, effort: "low", maxTokens: limit }, t.signal);
+        const reply = await t.brain.send({ model: t.setup.visitorModel, job: "visitors", system, messages, tools, schema: null, effort: "low", maxTokens: limit }, t.signal);
         if (reply.stopReason === "refusal") throw declined();
         if (reply.stopReason === "max_tokens") { limit *= 2; continue; }
         if (!reply.content.length) continue;

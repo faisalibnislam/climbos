@@ -1,7 +1,7 @@
 // The parts of a test where Claude works as a researcher rather than a visitor. The wording is tested against ClimbOSKit's.
 import { spreadTraits } from "./spread.ts";
 import { LOOKS, withFaces, type Look } from "./faces.ts";
-import { type Block, type Brain, cutOff, declined, replyText, unreadable } from "./claude.ts";
+import { type Block, type Brain, type Job, cutOff, declined, replyText, unreadable } from "./claude.ts";
 import { array, boolean, choice, integer, object, problem, string, type Schema } from "./schema.ts";
 import { completed, type Analysis, type Audit, type Effort, type Finding, type FindingArea, type Persona, type Run, type Severity, type Site, type Visit, ids, patienceBand, skillBand, title, TRAITS } from "./types.ts";
 import { imageBlock, textBlock } from "./visitor.ts";
@@ -13,10 +13,10 @@ const plain = (title: string) => title.toLowerCase().replace(/[^\p{L}\p{N}]+/gu,
 export class Analyst {
   constructor(private brain: Brain, private model: string, private signal: AbortSignal, private pastLimit = false) {}
 
-  private async ask<T>(system: string, content: Block[], schema: Schema, effort: "low" | "medium" | "high"): Promise<T> {
+  private async ask<T>(system: string, content: Block[], schema: Schema, effort: "low" | "medium" | "high", job: Job): Promise<T> {
     let limit = 32_000;
     for (let n = 0; n < 2; n++) {
-      const reply = await this.brain.send({ model: this.model, system: [textBlock(system)], messages: [{ role: "user", content: content as never }], tools: [], schema, effort, maxTokens: limit, pastLimit: this.pastLimit }, this.signal);
+      const reply = await this.brain.send({ model: this.model, system: [textBlock(system)], messages: [{ role: "user", content: content as never }], tools: [], schema, effort, maxTokens: limit, pastLimit: this.pastLimit, job }, this.signal);
       if (reply.stopReason === "refusal") throw declined();
       if (reply.stopReason === "max_tokens") { limit = 96_000; continue; }
       let value: unknown;
@@ -35,7 +35,7 @@ export class Analyst {
       object({
         name: string("The site's name"), purpose: string("What the site is for, in one sentence"), audience: string("Who it is for, in one sentence"),
         features: array(object({ name: string("A short name, such as 'Compare plans'"), primary: boolean("True for the one to three things the site most wants visitors to find") }), "The 4 to 8 things a visitor can do or learn on the site, most important first"),
-      }), "medium");
+      }), "medium", "prepare");
   }
 
   /** A personal reason to visit, by visitor. */
@@ -46,7 +46,7 @@ export class Analyst {
       + "Don't name the site's features, pages or wording, and don't tell them what to do: that would give the answer away. "
       + "Vary how strong the need is. For some people the site should be only loosely relevant, and one or two should be there by mistake.",
       [textBlock(`The site: ${site.purpose} It is meant for: ${site.audience}\n\nThe visitors:\n${people}`)],
-      object({ items: array(object({ visitor: string("The visitor's ID, such as V01"), situation: string("Two or three sentences addressed to the visitor as 'you'") }), "One for every visitor") }), "low");
+      object({ items: array(object({ visitor: string("The visitor's ID, such as V01"), situation: string("Two or three sentences addressed to the visitor as 'you'") }), "One for every visitor") }), "low", "situations");
     return new Map(r.items.map((i) => [i.visitor, i.situation]));
   }
 
@@ -67,7 +67,7 @@ export class Analyst {
       + "Vary only what the description leaves open. Include about one person in five with an access need unless the description rules that out. "
       + "When education matters, let it show in the job or habits. "
       + "You get the numbers for each person. Use them, and write habits that fit them, the extreme ones most of all. Change a number only when the audience description rules it out.",
-      [textBlock(`Write exactly ${count} people for this audience: ${audience}\n\nTheir numbers, in order:\n${targets}`)], object({ people: array(object(fields), `Exactly ${count} people`) }), "medium");
+      [textBlock(`Write exactly ${count} people for this audience: ${audience}\n\nTheir numbers, in order:\n${targets}`)], object({ people: array(object(fields), `Exactly ${count} people`) }), "medium", "people");
     const keep = (v: unknown, low: number, high: number) => Math.min(high, Math.max(low, Math.round(Number(v))));
     const drafts = r.people.slice(0, count);
     return withFaces(drafts.map((d) => ({
@@ -120,7 +120,7 @@ EARLIER PROBLEMS
 ${earlier || "None"}
 
 VISITS
-${completed(run).map(transcript).join("\n\n")}`)], schema, "high");
+${completed(run).map(transcript).join("\n\n")}`)], schema, "high", "report");
     return clean(r, run, site, previous);
   }
 
@@ -154,7 +154,7 @@ ${completed(run).map(transcript).join("\n\n")}`)], schema, "high");
 - A final button that the recorder stopped is how the study works. A finding that only complains about that isn't a problem with the site.
 - Judge the evidence, not the writing. ${PAGE_RULE}`,
       [...content, textBlock("Answer for every finding.")],
-      object({ items: array(object({ finding: { type: "string", enum: ids }, shown: { type: "string", enum: ["yes", "partly", "no"] }, why: string("One plain sentence for the site's owner: what the screens show"), same_as: integer(old.length ? "The number of the problem from the last test that this is, or 0" : "0") }), "One for each finding") }), "low");
+      object({ items: array(object({ finding: { type: "string", enum: ids }, shown: { type: "string", enum: ["yes", "partly", "no"] }, why: string("One plain sentence for the site's owner: what the screens show"), same_as: integer(old.length ? "The number of the problem from the last test that this is, or 0" : "0") }), "One for each finding") }), "low", "check");
     const look = new Map(r.items.map((i) => [i.finding, i])), same = new Map<string, number>();
     const claim = (f: Finding, n: number) => { if (n >= 0 && old[n] && !same.has(f.id) && ![...same.values()].includes(n)) same.set(f.id, n); };
     // The second look says which earlier problem this is. The same title on the same website is the same problem even when it doesn't say.

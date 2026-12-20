@@ -1,12 +1,12 @@
 // Carries out one test: checks the site, sends the visitors, then writes the report.
 import { Analyst, problemId } from "./analyst.ts";
 import { measuredBy } from "./insight.ts";
-import { type Brain, ClaudeError, dollars, type Reply, type Request } from "./claude.ts";
+import { type Brain, ClaudeError, type Waits, dollars, type Reply, type Request } from "./claude.ts";
 import { ENGINE_VERSION, promptsMark } from "./prompts.ts";
 import { completed, isComplete, type Analysis, type Audit, type Run, type Visit } from "./types.ts";
 import { playVisit, type Browsers } from "./visitor.ts";
 
-export type Pause = "owner" | "limit" | "credit";
+export type Pause = "owner" | Waits;
 export type Progress = { stage: "checking" | "understanding" | "visiting" | "writing"; detail?: string };
 export type Store = {
   /** Everything but the visits. */
@@ -106,9 +106,9 @@ export class RunEngine {
       void this.queue(() => this.tools.store.image("home-desktop.jpg", found.homeDesktop));
       void this.queue(() => this.tools.store.image("home-phone.jpg", found.homePhone));
       await this.at({ stage: "understanding" });
-      const analyst = new Analyst(this.brain, run.setup.prepareModel ?? run.setup.reportModel, signal), site = await analyst.profile(found.audit, found.homeDesktop, found.homePhone);
+      const prepares = run.setup.prepareModel ?? run.setup.reportModel, site = await new Analyst(this.brain, prepares, signal).profile(found.audit, found.homeDesktop, found.homePhone);
       if (run.setup.mode === "motivation") {
-        const ready = run.setup.situations, reasons = ready && run.visits.every((v) => ready[v.id]) ? new Map(Object.entries(ready)) : await analyst.situations(run.visits, site);
+        const ready = run.setup.situations, reasons = ready && run.visits.every((v) => ready[v.id]) ? new Map(Object.entries(ready)) : await new Analyst(this.brain, run.setup.situationModel ?? prepares, signal).situations(run.visits, site);
         for (const v of run.visits) { v.situation = reasons.get(v.id) ?? "A link to this website caught your eye while you were online."; this.keep(v); }
       }
       run.site = site;
@@ -158,7 +158,7 @@ export class RunEngine {
     if (store.picture && !run.setup.quick) {
       await this.at({ stage: "writing", detail: "Checking the findings against the screens" });
       // The report is already there. A second look that fails takes nothing away from it.
-      try { run.analysis = await new Analyst(this.brain, run.setup.reportModel, this.all.signal, true).secondLook(run, run.analysis, (name) => store.picture!(name), previous); }
+      try { run.analysis = await new Analyst(this.brain, run.setup.checkModel ?? run.setup.reportModel, this.all.signal, true).secondLook(run, run.analysis, (name) => store.picture!(name), previous); }
       catch (e) { this.all.signal.throwIfAborted(); console.error("second look", e instanceof Error ? e.message : e); }
     }
     for (const f of run.analysis.findings) { f.problem ??= problemId(run, f); const check = measuredBy(run, f); if (check) f.check = check.id; }

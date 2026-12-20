@@ -2,7 +2,7 @@
 import { createHash, timingSafeEqual } from "node:crypto";
 import http, { type IncomingMessage, type ServerResponse } from "node:http";
 import { cloud, CloudError } from "@climbos/cloud/client";
-import { ClaudeError, type Request } from "@climbos/engine";
+import { ClaudeError, jobs, type Request } from "@climbos/engine";
 import { chromium, type Browser } from "playwright";
 import { EmailWorker, servicesOf } from "./emails.ts";
 import { send, type Gateway } from "./gateway.ts";
@@ -27,7 +27,7 @@ function parse(raw: string): Request {
   const ok = b && typeof b.model === "string" && Array.isArray(b.system) && Array.isArray(b.messages) && b.messages.length > 0 && Array.isArray(b.tools) && ["low", "medium", "high"].includes(b.effort ?? "")
     && Number.isInteger(b.maxTokens) && b.maxTokens! > 0 && b.maxTokens! <= 96_000 && (b.schema === null || typeof b.schema === "object") && (b.tools.length > 0 || b.schema);
   if (!ok) throw new Bad(400, "invalid", "That request can’t be read.");
-  return { model: b.model!, system: b.system!, messages: b.messages!, tools: b.tools!, schema: b.schema ?? null, effort: b.effort!, maxTokens: b.maxTokens!, pastLimit: b.pastLimit === true };
+  return { model: b.model!, system: b.system!, messages: b.messages!, tools: b.tools!, schema: b.schema ?? null, effort: b.effort!, maxTokens: b.maxTokens!, pastLimit: b.pastLimit === true, job: jobs.some((j) => j.id === b.job) ? b.job : undefined };
 }
 
 async function messages(g: Gateway, req: IncomingMessage, res: ServerResponse) {
@@ -48,7 +48,7 @@ async function messages(g: Gateway, req: IncomingMessage, res: ServerResponse) {
     if (!error) { console.error("gateway", e instanceof Error ? e.message : e); }
     const shown = error ?? { code: "server", message: "climbOS had a problem. Try again in a minute." };
     if (res.headersSent) res.end(line({ type: "climbos_error", ...shown } as { type: string }));
-    else json(res, { credit: 402, limit: 402, signed_out: 401, forbidden: 403, suspended: 403, not_found: 404, invalid: 400, slow_down: 429 }[shown.code] ?? 503, { error: shown });
+    else json(res, { credit: 402, limit: 402, month: 402, signed_out: 401, forbidden: 403, suspended: 403, not_found: 404, invalid: 400, slow_down: 429 }[shown.code] ?? 503, { error: shown });
   }
 }
 
@@ -107,7 +107,7 @@ export function serve(g: Gateway, worker: Worker | null, secret: string, port: n
 async function main() {
   const need = (name: string) => { const v = process.env[name]; if (!v) throw new Error(`${name} is not set`); return v; };
   const c = cloud("runner", need("CLOUD_URL"), need("RUNNER_SECRET")), reach: Reach = { allowPrivate: process.env.ALLOW_PRIVATE === "for-tests-only" && process.env.NODE_ENV !== "production" };
-  const gateway: Gateway = { cloud: c, key: need("ANTHROPIC_API_KEY"), baseURL: process.env.ANTHROPIC_BASE_URL };
+  const gateway: Gateway = { cloud: c, key: process.env.ANTHROPIC_API_KEY, baseURL: process.env.ANTHROPIC_BASE_URL };
   const proxy = await startProxy(reach), worker = new Worker({ cloud: c, gateway, proxy, reach, atOnce: Number(process.env.RUNS_AT_ONCE ?? 2), parallel: Number(process.env.VISITORS_AT_ONCE ?? 4) });
   const windows = new Windows(proxy), server = await serve(gateway, worker, need("RENDER_SECRET"), Number(process.env.PORT ?? 8080), windows);
   const services = servicesOf(process.env), emails = services && new EmailWorker({ cloud: c, services, atOnce: Number(process.env.EMAILS_AT_ONCE ?? 10), gap: Number(process.env.MAIL_GAP_MS ?? 500) });

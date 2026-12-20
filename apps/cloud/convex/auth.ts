@@ -1,9 +1,10 @@
-// Sign-in: a code by email, then a code from an authenticator app. Sign-up is the same path with a name at the end.
+// Sign-in: email and password, then a code from an authenticator app. Only invited people get an account.
 import { v } from "convex/values";
+import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
-import { internalMutation, internalQuery, type MutationCtx } from "./_generated/server";
+import { internalAction, internalMutation, internalQuery, type MutationCtx } from "./_generated/server";
 import { anyStage, limit, membership, note, person, proved } from "./access";
-import { base32, bytes, DAY, fail, hmac, HOUR, isEmail, MINUTE, normEmail, plainRecovery, randomToken, recoveryCode, same, seal, sha256, sixDigits, text, totpStep, unseal } from "./lib";
+import { base32, bytes, checkPassword, DAY, fail, hashPassword, hmac, HOUR, isEmail, MINUTE, normEmail, plainRecovery, randomToken, recoveryCode, same, seal, sha256, sixDigits, text, totpStep, unseal } from "./lib";
 import { CODE_LIFE, send } from "./mail";
 import { createTeam } from "./teams";
 import { forget } from "./signIns";
@@ -11,7 +12,71 @@ import { forget } from "./signIns";
 const client = v.union(v.literal("web"), v.literal("mac"));
 const LIFE = { web: 30 * DAY, mac: 180 * DAY };
 
-/** Sends a code. The answer is the same for every address, known or not. */
+/** climbOS is invite only: an address needs an account, an invitation that still holds, or a place among the staff. */
+async function welcome(ctx: MutationCtx, email: string) {
+  if (isStaff(email) || (await ctx.db.query("users").withIndex("by_email", (q) => q.eq("email", email)).unique())) return true;
+  return (await invitesOf(ctx, email)).length > 0;
+}
+const isStaff = (email: string) => (process.env.STAFF_EMAILS ?? "").split(",").map(normEmail).includes(email);
+async function invitesOf(ctx: MutationCtx, email: string) {
+  const found = [];
+  for (const i of await ctx.db.query("invites").withIndex("by_email", (q) => q.eq("email", email)).take(50)) {
+    const team = await ctx.db.get(i.team);
+    if (team && !team.deletedAt && i.expiresAt > Date.now()) found.push(i);
+  }
+  return found;
+}
+/** Opens a session that can only go on to the second step. */
+async function open(ctx: MutationCtx, user: Doc<"users">, at: { client: "web" | "mac"; device: string }) {
+  const staffNow = isStaff(user.email);
+  if (user.staff !== staffNow) await ctx.db.patch(user._id, { staff: staffNow });
+  if (at.client === "mac" && !staffNow) return { ok: false as const, message: "The Mac app is only for climbOS admins. Sign in at climbos.app instead." };
+  if (user.suspended) return { ok: false as const, message: "This account is suspended. Contact climbOS support." };
+  const token = randomToken(), now = Date.now(), stage = user.totp ? ("second" as const) : ("setup" as const);
+  await ctx.db.insert("sessions", { hash: await sha256(token), user: user._id, stage, client: at.client, device: at.device.slice(0, 80), createdAt: now, seenAt: now, expiresAt: now + 30 * MINUTE });
+  return { ok: true as const, token, stage };
+}
+type Opened = { ok: true; token: string; stage: "setup" | "second" } | { ok: false; message: string };
+
+// The password. Hashing takes a moment on purpose, so it happens in actions.
+
+const LEAST = 10, MOST = 200;
+function usable(password: string, email = "") {
+  if (password.length < LEAST) fail("invalid", `Use at least ${LEAST} characters.`);
+  if (password.length > MOST) fail("invalid", `Use at most ${MOST} characters.`);
+  const name = email.split("@")[0]!;
+  if (new Set(password).size < 5 || (name.length > 3 && password.length < 20 && password.toLowerCase().includes(name))) fail("invalid", "That password is too easy to guess. Try a few unrelated words.");
+}
+
+/** Counts the try and hands over what the password is compared with. */
+export const door = internalMutation({
+  args: { email: v.string(), ip: v.string() },
+  handler: async (ctx, { email, ip }) => {
+    await limit(ctx, `password-ip:${ip}`, 60, HOUR);
+    await limit(ctx, `password:${email}`, 10, 15 * MINUTE, "Too many tries. Wait 15 minutes, or set a new password.");
+    const user = await ctx.db.query("users").withIndex("by_email", (q) => q.eq("email", email)).unique();
+    return user?.password ? { user: user._id, password: user.password } : null;
+  },
+});
+export const opened = internalMutation({
+  args: { user: v.id("users"), client, device: v.string() },
+  handler: async (ctx, args): Promise<Opened> => {
+    const user = await ctx.db.get(args.user);
+    return user ? await open(ctx, user, args) : { ok: false, message: "That account was deleted." };
+  },
+});
+/** The first step: email and password. Takes as long and answers the same for an address without an account. */
+export const enter = internalAction({
+  args: { email: v.string(), password: v.string(), ip: v.string(), client, device: v.string() },
+  handler: async (ctx, args): Promise<Opened> => {
+    const found = await ctx.runMutation(internal.auth.door, { email: normEmail(args.email), ip: args.ip });
+    const right = await checkPassword(args.password.slice(0, MOST), found?.password ?? null);
+    if (!found || !right) return { ok: false, message: "That email and password don’t match. If you’re new or forgot it, set your password below." };
+    return await ctx.runMutation(internal.auth.opened, { user: found.user, client: args.client, device: args.device });
+  },
+});
+
+/** Sends a code for choosing a password, the first one or a new one. The answer is the same for every address, invited or not. */
 export const start = internalMutation({
   args: { email: v.string(), ip: v.string() },
   handler: async (ctx, args) => {
@@ -19,18 +84,18 @@ export const start = internalMutation({
     if (!isEmail(email)) fail("invalid", "That isn’t an email address.");
     await limit(ctx, `start:${email}`, 5, 15 * MINUTE, "Too many codes sent to this address. Try again in 15 minutes.");
     await limit(ctx, `start-ip:${args.ip}`, 30, HOUR);
+    if (!(await welcome(ctx, email))) return;
     const code = sixDigits();
     for (const old of await ctx.db.query("emailCodes").withIndex("by_email", (q) => q.eq("email", email)).take(20)) await ctx.db.delete(old._id);
     await ctx.db.insert("emailCodes", { email, hash: await hmac(`${email}:${code}`), tries: 0, expiresAt: Date.now() + CODE_LIFE });
-    await send(ctx, email, `${code} is your climbOS code`, `Your climbOS code is ${code}. It works for 10 minutes.\n\nclimbOS never asks for this code by phone, chat or email. If you didn’t try to sign in, ignore this message.`);
+    await send(ctx, email, `${code} is your climbOS code`, `Your climbOS code is ${code}. Use it to set your password. It works for 10 minutes.\n\nclimbOS never asks for this code by phone, chat or email. If you didn’t ask for it, ignore this message.`);
   },
 });
-
-/** Checks the emailed code and opens a session that can only go on to the second step. */
-export const checkEmail = internalMutation({
-  args: { email: v.string(), code: v.string(), ip: v.string(), client, device: v.string() },
-  handler: async (ctx, args) => {
-    const email = normEmail(args.email), code = args.code.replace(/\D/g, "");
+/** Checks the emailed code and keeps the password. A new one signs out everywhere else. */
+export const redeem = internalMutation({
+  args: { email: v.string(), code: v.string(), password: v.string(), ip: v.string(), client, device: v.string() },
+  handler: async (ctx, args): Promise<Opened> => {
+    const { email } = args, code = args.code.replace(/\D/g, "");
     await limit(ctx, `code-ip:${args.ip}`, 60, HOUR);
     const row = await ctx.db.query("emailCodes").withIndex("by_email", (q) => q.eq("email", email)).first();
     // A refusal is returned, not thrown: a throw would undo the count of wrong tries.
@@ -41,19 +106,40 @@ export const checkEmail = internalMutation({
       return wrong;
     }
     await ctx.db.delete(row._id);
-    const isStaff = (process.env.STAFF_EMAILS ?? "").split(",").map(normEmail).includes(email);
-    if (args.client === "mac" && !isStaff) return { ok: false as const, message: "The Mac app is only for climbOS admins. Sign in at climbos.app instead." };
-    let user = await ctx.db.query("users").withIndex("by_email", (q) => q.eq("email", email)).unique();
-    if (!user) {
-      const id = await ctx.db.insert("users", { email, name: "", staff: isStaff, recovery: [], createdAt: Date.now() });
-      user = (await ctx.db.get(id))!;
-    } else if (user.staff !== isStaff) await ctx.db.patch(user._id, { staff: isStaff });
-    if (user.suspended) return { ok: false as const, message: "This account is suspended. Contact climbOS support." };
-    const token = randomToken(), now = Date.now(), stage = user.totp ? ("second" as const) : ("setup" as const);
-    await ctx.db.insert("sessions", {
-      hash: await sha256(token), user: user._id, stage, client: args.client, device: args.device.slice(0, 80), createdAt: now, seenAt: now, expiresAt: now + 30 * MINUTE,
-    });
-    return { ok: true as const, token, stage };
+    if (!(await welcome(ctx, email))) return { ok: false, message: "climbOS is invite only, and this invitation has ended. Ask for a new one." };
+    const old = await ctx.db.query("users").withIndex("by_email", (q) => q.eq("email", email)).unique();
+    const id = old?._id ?? (await ctx.db.insert("users", { email, name: "", staff: isStaff(email), recovery: [], createdAt: Date.now() }));
+    await setPassword(ctx, id, args.password);
+    return await open(ctx, (await ctx.db.get(id))!, args);
+  },
+});
+async function setPassword(ctx: MutationCtx, id: Id<"users">, password: string, keep?: Id<"sessions">) {
+  const user = (await ctx.db.get(id))!;
+  await ctx.db.patch(id, { password });
+  if (!user.password) return;
+  for (const s of await ctx.db.query("sessions").withIndex("by_user", (q) => q.eq("user", id)).take(200)) if (s._id !== keep) await ctx.db.delete(s._id);
+  await note(ctx, "Changed the password", { user: id });
+  await send(ctx, user.email, "Your climbOS password was changed", "A new password was set for your climbOS account, and your other devices were signed out.\n\nIf this wasn’t you, set a new password at climbos.app right away and reply to this email.");
+}
+export const choose = internalAction({
+  args: { email: v.string(), code: v.string(), password: v.string(), ip: v.string(), client, device: v.string() },
+  handler: async (ctx, args): Promise<Opened> => {
+    const email = normEmail(args.email);
+    usable(args.password, email);
+    return await ctx.runMutation(internal.auth.redeem, { ...args, email, password: await hashPassword(args.password) });
+  },
+});
+export const replacePassword = internalMutation({
+  args: { token: v.string(), password: v.string() },
+  handler: async (ctx, args) => { const { session, user } = await proved(ctx, args.token); await setPassword(ctx, user._id, args.password, session._id); },
+});
+/** Changes the password of someone signed in, who has just typed a code from the authenticator app. */
+export const changePassword = internalAction({
+  args: { token: v.string(), password: v.string() },
+  handler: async (ctx, args): Promise<null> => {
+    usable(args.password);
+    await ctx.runMutation(internal.auth.replacePassword, { token: args.token, password: await hashPassword(args.password) });
+    return null;
   },
 });
 
@@ -84,7 +170,7 @@ async function newRecovery(ctx: MutationCtx, user: Id<"users">) {
   return codes;
 }
 
-/** Turns the authenticator on with its first code. New people also give their name, and get a team. */
+/** Turns the authenticator on with its first code. New people also give their name, and join the teams that invited them. */
 export const confirmTotp = internalMutation({
   args: { token: v.string(), code: v.string(), name: v.optional(v.string()) },
   handler: async (ctx, args) => {
@@ -106,8 +192,15 @@ export const confirmTotp = internalMutation({
     }
     await note(ctx, replacing ? "Changed the authenticator app" : "Set up the authenticator app", { user: user._id });
     if (!(await ctx.db.query("members").withIndex("by_user", (q) => q.eq("user", user._id)).first())) {
-      const team = await createTeam(ctx, user._id, `${name.split(" ")[0]}’s team`);
-      await ctx.db.patch(user._id, { lastTeam: team });
+      let team: Id<"teams"> | undefined;
+      for (const i of await invitesOf(ctx, user.email)) {
+        team = i.team;
+        await ctx.db.delete(i._id);
+        await ctx.db.insert("members", { team, user: user._id, role: i.role, joinedAt: Date.now() });
+        await note(ctx, "Joined the team", { team, user: user._id });
+      }
+      if (!team && isStaff(user.email)) team = await createTeam(ctx, user._id, `${name.split(" ")[0]}’s team`);
+      if (team) await ctx.db.patch(user._id, { lastTeam: team });
     }
     return { ok: true as const, recovery };
   },

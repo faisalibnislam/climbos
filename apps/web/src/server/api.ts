@@ -11,7 +11,7 @@ import { pairOf } from "./report";
 import { assemble, retest, startTest, summaryOf, type StartInput } from "./tests";
 
 export type Who = { token: string; source: "api" | "mcp" };
-type Summary = Result<"web", "runs.list">[number];
+type Summary = Omit<Result<"web", "runs.list">[number], "cost" | "house">;
 const dollars = (micro: number) => Math.round(micro / 10_000) / 100;
 
 /** One test as programs see it. Money is in dollars of credit. */
@@ -32,7 +32,7 @@ export async function ask(w: Who, uuid: string, visitor: string, question: strin
   const which = { ...all(w), uuid }, [stored, before, { use, team }] = await Promise.all([cloud("runs.get", which), cloud("afterwards.questions", which), cloud("models.ofTeam", all(w))]);
   const run = assemble(stored), name = visitor.trim().toLowerCase(), visit = run.visits.find((v) => v.id.toLowerCase() === name || v.persona.name.toLowerCase() === name);
   if (!visit || !isComplete(visit)) throw new CloudError("not_found", "No visitor of this test with that name finished the visit.");
-  const answer = await answerOf(w.token, team, use.visitors, run, visit, before.filter((q) => q.visit === visit.id), asked, signal);
+  const answer = await answerOf(w.token, team, use.questions, run, visit, before.filter((q) => q.visit === visit.id), asked, signal);
   await cloud("afterwards.answered", { ...which, visit: visit.id, question: asked, answer });
   return { visitor: visit.persona.name, answer };
 }

@@ -80,7 +80,7 @@ export async function prepare(who: Who, input: StartInput, { defaults, use, mode
   const setup: Setup = {
     url, mode: i.mode, task: i.mode === "task" ? i.task.trim() : "", devices: i.devices, personas: withFaces(i.quick ? quickPeople(all) : all.slice(0, i.count ?? defaults.visitorCount)), signedIn: who.signedIn === true, spendLimit: limit,
     ...(who.chat ? { visitorModel: `chat/${who.chat}`, reportModel: `chat/${who.chat}`, prepareModel: `chat/${who.chat}`, parallelVisitors: 1 }
-      : { visitorModel: i.visitorModel ?? use.visitors, reportModel: i.reportModel ?? use.report, prepareModel: use.prepare, parallelVisitors: i.parallel ?? defaults.parallel }),
+      : { visitorModel: i.visitorModel ?? use.visitors, reportModel: i.reportModel ?? use.report, prepareModel: use.prepare, situationModel: use.situations, checkModel: i.reportModel ?? use.check, parallelVisitors: i.parallel ?? defaults.parallel }),
     ...(i.quick ? { quick: true } : {}), ...(i.ownLanguage ? { ownLanguage: true } : {}), ...(goal ? { goal } : {}), ...(i.condition ? { condition: i.condition } : {}),
   };
   return { setup, limit: Math.round(limit * DOLLAR), kind: i.quick ? ("quick" as const) : ("full" as const), folder: i.folder, other: other ? { url: other, relation: i.other!.relation } : undefined };
@@ -102,7 +102,7 @@ export async function retest(who: { token: string; team: TeamId; source: Source;
   if (stored.status !== "finished" || !f) return bad("That finding doesn’t exist.");
   const hit = before.visits.filter((v) => f.visitors.includes(v.id)).slice(0, 10), others = before.visits.filter((v) => !hit.includes(v)), chosen = [...hit, ...others.slice(0, Math.max(0, 3 - hit.length))];
   // A chat app that played the visitors last time isn't there now, so climbOS plays them.
-  const use = chatApp(before.setup.visitorModel) ? (await cloud("models.ofTeam", { token: who.token, team: who.team })).use : null, models = use && { visitorModel: use.visitors, reportModel: use.report, prepareModel: use.prepare };
+  const use = chatApp(before.setup.visitorModel) ? (await cloud("models.ofTeam", { token: who.token, team: who.team })).use : null, models = use && { visitorModel: use.visitors, reportModel: use.report, situationModel: use.situations, checkModel: use.check, prepareModel: use.prepare };
   const setup: Setup = { ...before.setup, ...models, quick: undefined, condition: undefined, situations: undefined, personas: chosen.map((v) => v.persona) }, id = randomUUID(), limit = stored.limit;
   return await cloud("runs.create", {
     token: who.token, team: who.team, uuid: id, host: stored.host, body: JSON.stringify({ ...newRun(id, setup), visits: [] }), visitors: setup.personas.length, limit, date: Date.now(), source: who.source, place: stored.place, // a website only a Mac can reach is tested from a Mac again

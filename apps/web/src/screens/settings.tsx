@@ -46,7 +46,7 @@ function useAutosave<T>(save: (v: T) => Promise<unknown>) {
 
 function Account() {
   const { me } = useApp(), { data: sessions } = useData("auth.sessions", {}), [name, setName] = useState(me.name), { busy, error, act } = useAct();
-  const [codes, setCodes] = useState<string[] | null>(null), [secret, setSecret] = useState<{ secret: string; uri: string } | null>(null), [deletes, setDeletes] = useState(false), [theme, setTheme] = useState("system");
+  const [codes, setCodes] = useState<string[] | null>(null), [secret, setSecret] = useState<{ secret: string; uri: string } | null>(null), [deletes, setDeletes] = useState(false), [changes, setChanges] = useState(false), [theme, setTheme] = useState("system");
   const saved = useAutosave<string>(async (n) => { if (n.trim()) { await call("auth.rename", { name: n }); refresh("auth.me"); } });
   useEffect(() => setTheme(document.documentElement.dataset.theme ?? "system"), []);
   const look = (t: string) => { setTheme(t); document.cookie = `theme=${t}; path=/; max-age=31536000; samesite=lax`; if (t === "system") delete document.documentElement.dataset.theme; else document.documentElement.dataset.theme = t; };
@@ -58,7 +58,8 @@ function Account() {
         <Row title="Email"><span className="text-fg-2">{me.email}</span></Row>
         <Row title="Appearance"><Select label="Appearance" value={theme} options={["system", "light", "dark"]} title={(v) => ({ system: "Same as your device", light: "Light", dark: "Dark" })[v]!} onChange={look} /></Row>
       </Card>
-      <Card title="Sign-in" note="You sign in with a code from your email and a code from your authenticator app. climbOS has no passwords.">
+      <Card title="Sign-in" note="You sign in with your password and a code from your authenticator app.">
+        <Row title="Password" note="A new one signs out your other devices."><Button onClick={() => setChanges(true)}>Change…</Button></Row>
         <Row title="Authenticator app" note="A new one signs out your other devices."><Button disabled={busy} onClick={() => void act(async () => setSecret(await call("auth.beginTotp", {})))}>Change…</Button></Row>
         <Row title="Recovery codes" note={<span className={me.recoveryLeft < 4 ? "text-amber" : undefined}>{plural(me.recoveryLeft, "code")} left</span>}><Button disabled={busy} onClick={() => void act(async () => { setCodes(await call("auth.renewRecovery", {})); refresh("auth.me"); })}>Make new codes…</Button></Row>
       </Card>
@@ -66,10 +67,19 @@ function Account() {
         {sessions?.map((s) => <Row key={s.id} title={s.device} note={s.current ? "This device" : `Last used ${when(s.seenAt)}`}>{!s.current && <Button disabled={busy} onClick={() => void act(async () => { await call("auth.endSession", { id: s.id }); refresh("auth.sessions"); })}>Sign out</Button>}</Row>)}
       </Card>
       <Card><Row title="Delete your account" note="Teams you own must be handed over or deleted first."><Button onClick={() => setDeletes(true)}>Delete…</Button></Row></Card>
+      {changes && <NewPassword onClose={() => setChanges(false)} />}
       {codes && <Sheet open title="Your new recovery codes" onClose={() => setCodes(null)} footer={<Button kind="primary" onClick={() => setCodes(null)}>I’ve saved them</Button>}><div className="flex flex-col gap-3"><p className="text-fg-2">The old codes no longer work. Each of these works once, and we won’t show them again.</p><Codes codes={codes} /></div></Sheet>}
       {secret && <NewAuthenticator secret={secret} onClose={() => setSecret(null)} onDone={(c) => { setSecret(null); setCodes(c); refresh("auth.me", "auth.sessions"); }} />}
       <Confirm open={deletes} title="Delete your account?" text="You leave every team and can’t sign in any more. Reports stay with their teams. This can’t be undone." actions={[{ title: "Delete account", danger: true, onClick: () => void act(async () => { await call("auth.deleteAccount", {}); location.assign("/"); }) }]} onClose={() => setDeletes(false)} />
     </>
+  );
+}
+function NewPassword({ onClose }: { onClose: () => void }) {
+  const { me } = useApp(), [password, setPassword] = useState(""), { busy, error, act } = useAct();
+  return (
+    <Sheet open title="Change your password" width="max-w-[420px]" onClose={onClose} onSubmit={() => void act(async () => { await call("auth.changePassword", { password }); refresh("auth.sessions"); onClose(); })} footer={<><Button onClick={onClose}>Cancel</Button><Button kind="primary" type="submit" disabled={busy || password.length < 10}>{busy ? "Saving…" : "Change"}</Button></>}>
+      <div className="flex flex-col gap-3"><input type="email" name="email" autoComplete="username" value={me.email} readOnly hidden /><Field focus label="New password" type="password" name="new-password" autoComplete="new-password" maxLength={200} height="h-10" value={password} onChange={setPassword} /><p className="text-meta text-fg-2">At least 10 characters. A few unrelated words work well.</p>{error && <Notice text={error} />}</div>
+    </Sheet>
   );
 }
 function NewAuthenticator({ secret, onClose, onDone }: { secret: { secret: string; uri: string }; onClose: () => void; onDone: (codes: string[]) => void }) {
@@ -111,7 +121,7 @@ function TeamPage({ t }: { t: Team }) {
         {can && <Pad><form className="flex flex-wrap gap-2" onSubmit={(e) => { e.preventDefault(); change(async () => { await call("teams.invite", { team, email, role: as }); setEmail(""); }); }}><Field label="Email to invite" type="email" placeholder="colleague@example.com" value={email} onChange={setEmail} className="!w-auto min-w-50 flex-1" /><Select label="Role" className="w-28" value={as} options={["admin", "member"] as const} title={(r) => roleName[r]} onChange={setAs} /><Button type="submit" kind="primary" disabled={busy || !email.includes("@")}>Invite</Button></form></Pad>}
       </Card>
       {log && log.length > 0 && <Card title="History"><ul className="max-h-72 divide-y divide-line overflow-y-auto">{log.map((l, n) => <li key={n} className="flex flex-wrap justify-between gap-x-4 px-4 py-2.5"><span>{l.what}</span><span className="text-meta text-fg-2">{l.who}, {when(l.at)}</span></li>)}</ul></Card>}
-      {role === "owner" && <Card><Row title="Delete this team" note={me.teams.length > 1 ? "Its reports and credit go with it." : "This is your only team. You can make a new one after."}><Button onClick={() => setAsks({ kind: "delete" })}>Delete…</Button></Row></Card>}
+      {role === "owner" && <Card><Row title="Delete this team" note={me.teams.length > 1 ? "Its reports and credit go with it." : "This is your only team."}><Button onClick={() => setAsks({ kind: "delete" })}>Delete…</Button></Row></Card>}
       <Confirm open={Boolean(asks)} title={words?.title ?? ""} text={words?.text ?? ""} actions={[{ title: words?.go ?? "", danger: asks?.kind !== "hand", onClick: () => change(go) }]} onClose={() => setAsks(null)} />
     </>
   );
@@ -130,16 +140,19 @@ function Credits({ t }: { t: Team }) {
     <>
       {error && <Notice text={error} />}
       {paid && (arrived ? <Notice tone="sage" text="Your credit is here." /> : <Waiting now text="Waiting for the payment to arrive. This usually takes a few seconds." />)}
-      <Card title="Balance" note={t.customKey.tail ? "This team uses its own Anthropic key, so tests don’t use credit. Email checks do." : "Tests and email checks use credit as they run. Your card is only charged when you buy a pack or turn on automatic top-up."}>
+      <Card title="Balance" note={{ key: "This team uses its own Anthropic key, so tests don’t use credit.", climbos: "climbOS pays for your tests, so they don’t use credit.", credit: c.buying ? "Tests use credit as they run. Your card is only charged when you buy a pack or turn on automatic top-up." : "Tests use credit as they run. climbOS adds credit for you while it’s invite only." }[t.pays]}>
         <Pad className="flex items-baseline gap-3"><span className={cx("text-figure tabular-nums", c.balance <= 0 && "text-amber")}>{money(c.balance)}</span>{c.held > 0 && <span className="text-fg-2">{money(c.held)} set aside for tests that are running</span>}</Pad>
       </Card>
-      <Card title="Add credit" note="Payments are handled by Polar, which adds sales tax or VAT where it applies. Credit doesn’t expire.">
+      {!c.buying && t.pays === "credit" && <Card title="Credit packs" note="Packs aren’t on sale yet. Ask climbOS when you need more credit.">
+        <Pad className="flex flex-wrap gap-2">{c.packs.map((p) => <span key={p} className="grid h-10 min-w-16 place-items-center rounded-control border border-line-2 px-3 tabular-nums text-fg-2">${p / DOLLAR}</span>)}</Pad>
+      </Card>}
+      {c.buying && <Card title="Add credit" note="Payments are handled by Polar, which adds sales tax or VAT where it applies. Credit doesn’t expire.">
         <Pad className="flex flex-wrap items-center gap-2">
           <div role="radiogroup" aria-label="Credit pack" className="flex flex-1 flex-wrap gap-2">{c.packs.map((p) => <button key={p} type="button" role="radio" aria-checked={p === chosen} onClick={() => setPack(p)} className={cx("h-10 min-w-16 rounded-control border px-3 text-section-title tabular-nums", p === chosen ? "border-leaf bg-lime-soft text-sage" : "border-line-2 hover:border-line-3 hover:bg-surface-2")}>${p / DOLLAR}</button>)}</div>
           <Button kind="primary" size="large" disabled={busy} onClick={() => void act(async () => { location.assign((await call("credits.checkout", { team, pack: chosen / DOLLAR })).url); await new Promise((r) => setTimeout(r, 5000)); })}>{busy ? "Opening…" : `Buy $${chosen / DOLLAR} of credit`}</Button>
         </Pad>
-      </Card>
-      <TopUp c={c} can={manages(role)} />
+      </Card>}
+      {c.buying && <TopUp c={c} can={manages(role)} />}
       {t.customKey.allowed && <CustomKey t={t} can={manages(role)} />}
       {c.runs.length > 0 && <Card title="Tests">{c.runs.map((r) => <Row key={r.uuid} title={<a href={`/app/tests/${r.uuid}`} className="hover:underline">{r.host}</a>} note={when(r.at)}><span className="tabular-nums">{money(r.charged)}</span></Row>)}</Card>}
       {c.emails.length > 0 && <Card title="Email checks"><EmailSpend lists={c.emails} /></Card>}
@@ -207,7 +220,7 @@ function TeamModels({ t, can }: { t: Team; can: boolean }) {
   return (
     <>
       {error && <Notice text={error} />}
-      <ModelJobs use={t.use} disabled={!can || busy} onChange={change} note={t.ownModels ? <>Your team’s own choice. {can && <button type="button" className={textLink} disabled={busy} onClick={() => change(null)}>Use climbOS’s choice</button>}</> : "climbOS’s choice. Change one to make your own."} share={t.customKey.tail ? 1 : 1.5} visitors={t.defaults.visitorCount} />
+      <ModelJobs use={t.use} disabled={!can || busy} onChange={change} note={t.ownModels ? <>Your team’s own choice. {can && <button type="button" className={textLink} disabled={busy} onClick={() => change(null)}>Use climbOS’s choice</button>}</> : "climbOS’s choice. Change one to make your own."} share={t.pays === "credit" ? 1.5 : 1} visitors={t.defaults.visitorCount} />
       <ModelPrices />
     </>
   );

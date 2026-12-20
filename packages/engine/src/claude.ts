@@ -5,10 +5,10 @@ import type { Json, Schema } from "./schema.ts";
 export type Model = { id: string; title: string; /** Dollars per million tokens. */ input: number; output: number; cacheRead: number; /** For whoever chooses: what it is good at here. */ note?: string; speed?: string };
 export const models = shared.models as Model[];
 const OPUS = models.find((m) => m.id === "claude-opus-5-5")!;
-/** The four jobs Claude does. Each can have its own model. */
-export type Job = "people" | "prepare" | "visitors" | "report";
+/** The jobs Claude does. Each can have its own model. */
+export type Job = "people" | "prepare" | "situations" | "visitors" | "report" | "check" | "questions" | "translate";
 export type ModelUse = Record<Job, string>;
-export const jobs = shared.jobs as { id: Job; title: string; note: string }[];
+export const jobs = shared.jobs as { id: Job; title: string; note: string; /** For whoever chooses. */ suits: string }[];
 /** A chat app plays the visitors on its own plan, so climbOS counts no cost. */
 export const chatApp = (id: string) => (id.startsWith("chat/") ? id.slice(5) : null);
 /** An unknown model (such as a fallback) is priced as Opus, so the spend meter errs high. */
@@ -24,27 +24,39 @@ export function perVisitor(id: string) {
   const m = model(id), steps = 12, fresh = 2000, reply = 450, history = (fresh * steps * (steps - 1)) / 2;
   return (steps * fresh * m.input * 1.25 + history * m.cacheRead + steps * reply * m.output) / 1_000_000;
 }
-/** A rough cost in dollars of one job. Creating visitors happens outside a test and is for a set of ten. */
+/** A rough cost in dollars of one job. Creating visitors is for a set of ten, questions for one, and a translation for one report. */
 export function estimateJob(job: Job, use: ModelUse, visitors: number) {
   const m = model(use[job]), cost = (input: number, output: number) => (input * m.input + output * m.output) / 1_000_000;
-  return job === "people" ? cost(2000, 5000) : job === "prepare" ? cost(12_000, 3000) : job === "visitors" ? visitors * perVisitor(m.id) : cost(visitors * 2500 + 8000, 11_000);
+  switch (job) {
+    case "people": return cost(2000, 5000);
+    case "prepare": return cost(11_000, 1500);
+    case "situations": return cost(500 + visitors * 60, visitors * 130);
+    case "visitors": return visitors * perVisitor(m.id);
+    case "report": return cost(visitors * 2500 + 8000, 9000);
+    case "check": return cost(4000 + visitors * 1500, 2000); // up to three screens for each finding
+    case "questions": return cost(5000, 300);
+    case "translate": return cost(9000, 12_000);
+  }
 }
-/** A whole test: reading the site, the visits and the report. */
-export const estimate = (use: ModelUse, visitors: number) => estimateJob("prepare", use, visitors) + estimateJob("visitors", use, visitors) + estimateJob("report", use, visitors);
+/** The jobs that make up a test. The others happen before or after it. */
+export const inTest: Job[] = ["prepare", "situations", "visitors", "report", "check"];
+export const estimate = (use: ModelUse, visitors: number) => inTest.reduce((n, j) => n + estimateJob(j, use, visitors), 0);
 
 export type Block = { type: string; [key: string]: Json | undefined };
 export type Message = { role: "user" | "assistant"; content: Json };
-export type Request = { model: string; system: Block[]; messages: Message[]; tools: Schema[]; schema: Schema | null; effort: "low" | "medium" | "high"; maxTokens: number; /** The report may pass the test's spending limit. */ pastLimit?: boolean };
+export type Request = { model: string; system: Block[]; messages: Message[]; tools: Schema[]; schema: Schema | null; effort: "low" | "medium" | "high"; maxTokens: number; /** The report may pass the test's spending limit. */ pastLimit?: boolean; /** For the books. Claude never sees it. */ job?: Job };
 export type Reply = { content: Block[]; stopReason: string; usage: Usage; model: string; /** Dollars charged for it, when that isn't Anthropic's price. */ cost?: number };
 /** Whoever answers for the visitors and the analyst. */
 export interface Brain { send(request: Request, signal: AbortSignal): Promise<Reply> }
 
 export const replyText = (r: Reply) => r.content.filter((b) => b.type === "text").map((b) => String(b.text ?? "")).join("");
 
+/** More credit, a higher limit for the test, or a higher monthly limit at climbOS. */
+export type Waits = "credit" | "limit" | "month";
 /** `stopsRun`: every other visitor would hit this too. `needs`: the run waits for the person instead of failing. */
 export class ClaudeError extends Error {
-  stopsRun: boolean; needs: "credit" | "limit" | null;
-  constructor(message: string, how: { stopsRun?: boolean; needs?: "credit" | "limit" } = {}) { super(message); this.name = "ClaudeError"; this.stopsRun = how.stopsRun ?? false; this.needs = how.needs ?? null; }
+  stopsRun: boolean; needs: Waits | null;
+  constructor(message: string, how: { stopsRun?: boolean; needs?: Waits } = {}) { super(message); this.name = "ClaudeError"; this.stopsRun = how.stopsRun ?? false; this.needs = how.needs ?? null; }
 }
 export const declined = () => new ClaudeError("Claude declined this request.");
 export const cutOff = () => new ClaudeError("Claude’s answer was cut off.");

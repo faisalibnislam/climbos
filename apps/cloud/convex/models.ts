@@ -2,24 +2,31 @@
 // Everyone else never sees a model or its price, only credit.
 import { v } from "convex/values";
 import { internalMutation, internalQuery, type MutationCtx, type QueryCtx } from "./_generated/server";
-import type { Doc } from "./_generated/dataModel";
+import type { Doc, Id } from "./_generated/dataModel";
 import { caller, member, note, provedStaff, staff } from "./access";
-import { fail } from "./lib";
-import { MODELS } from "./money";
+import { fail, seal } from "./lib";
+import { monthNow, spentIn } from "./months";
+import { DOLLAR, MODELS } from "./money";
 import { modelUse } from "./schema";
 import { customKeyAllowed } from "./teams";
+import type { Infer } from "convex/values";
 
-export type Use = { people: string; prepare: string; visitors: string; report: string };
-const START: Use = { people: "claude-haiku-5-5", prepare: "claude-sonnet-5-5", visitors: "claude-opus-5-5", report: "claude-opus-5-5" };
-const usual = async (ctx: QueryCtx | MutationCtx): Promise<Use> => (await ctx.db.query("settings").first())?.use ?? START;
+type Stored = Infer<typeof modelUse>;
+export type Use = Required<Stored>;
+const haiku = "claude-haiku-5-5", sonnet = "claude-sonnet-5-5", opus = "claude-opus-5-5";
+const START: Use = { people: haiku, prepare: sonnet, situations: haiku, visitors: opus, report: opus, check: opus, questions: sonnet, translate: sonnet };
+/** A choice made before a job could be chosen on its own keeps the model that did it then. */
+const full = (s: Stored): Use => ({ situations: s.prepare, check: s.report, questions: s.visitors, translate: s.prepare, ...s });
+const usual = async (ctx: QueryCtx | MutationCtx): Promise<Use> => { const s = (await ctx.db.query("settings").first())?.use; return s ? full(s) : START; };
 
 /** What this team's tests use now, and whether the team may choose. */
 export async function modelsOf(ctx: QueryCtx | MutationCtx, team: Doc<"teams">) {
   const allowed = await customKeyAllowed(ctx, team);
-  return { models: allowed, ownModels: Boolean(allowed && team.use), use: (allowed && team.use) || (await usual(ctx)) };
+  return { models: allowed, ownModels: Boolean(allowed && team.use), use: allowed && team.use ? full(team.use) : await usual(ctx) };
 }
-const checked = (use: Use) => { for (const id of Object.values(use)) if (!MODELS[id]) fail("invalid", "Choose one of the listed models."); return use; };
-const listed = (use: Use) => `creating visitors ${MODELS[use.people]!.title}, preparing ${MODELS[use.prepare]!.title}, visitors ${MODELS[use.visitors]!.title}, report ${MODELS[use.report]!.title}`;
+const checked = (use: Stored) => { for (const id of Object.values(use)) if (!MODELS[id]) fail("invalid", "Choose one of the listed models."); return use; };
+const names: Record<keyof Use, string> = { people: "creating visitors", prepare: "reading the website", situations: "reasons to visit", visitors: "visitors", report: "report", check: "checking findings", questions: "questions", translate: "translations" };
+const listed = (use: Stored) => (Object.entries(full(use)) as [keyof Use, string][]).map(([job, id]) => `${names[job]} ${MODELS[id]!.title}`).join(", ");
 
 /** For the estimates on the website. The web server turns it into credit and never sends it on. */
 export const current = internalQuery({ args: {}, handler: async (ctx) => await usual(ctx) });
@@ -34,12 +41,60 @@ export const ofTeam = internalQuery({
 });
 
 export const get = internalQuery({ args: { token: v.string() }, handler: async (ctx, { token }) => { await staff(ctx, token); return await usual(ctx); } });
+
+/** Changes climbOS's one row of choices. */
+async function change(ctx: MutationCtx, by: Id<"users">, part: Partial<Omit<Doc<"settings">, "_id" | "_creationTime">>) {
+  const row = await ctx.db.query("settings").first(), next = { ...part, by, updatedAt: Date.now() };
+  if (row) await ctx.db.patch(row._id, next); else await ctx.db.insert("settings", next);
+}
 export const set = internalMutation({
   args: { token: v.string(), use: modelUse },
   handler: async (ctx, { token, use }) => {
-    const me = await provedStaff(ctx, token), row = await ctx.db.query("settings").first(), next = { use: checked(use), by: me.user._id, updatedAt: Date.now() };
-    if (row) await ctx.db.patch(row._id, next); else await ctx.db.insert("settings", next);
+    const me = await provedStaff(ctx, token);
+    await change(ctx, me.user._id, { use: checked(use) });
     await note(ctx, `climbOS staff (${me.user.email}) chose the models: ${listed(use)}`, { user: me.user._id });
+  },
+});
+
+// climbOS's own Anthropic key, which pays for everyone who has no key of their own
+
+const MONTH = 100 * DOLLAR;
+export const monthLimit = (s: Doc<"settings"> | null) => s?.monthLimit ?? MONTH;
+export const SEALED_FOR = "climbos";
+
+export const account = internalQuery({
+  args: { token: v.string() },
+  handler: async (ctx, { token }) => {
+    await staff(ctx, token);
+    const s = await ctx.db.query("settings").first(), now = await spentIn(ctx, monthNow());
+    return { key: s?.key ? { tail: s.key.tail, addedAt: s.key.addedAt } : null, monthLimit: monthLimit(s), spent: now?.cost ?? 0, held: now?.held ?? 0 };
+  },
+});
+/** The web server has asked Anthropic whether the key works. */
+export const setKey = internalMutation({
+  args: { token: v.string(), key: v.string() },
+  handler: async (ctx, args) => {
+    const me = await provedStaff(ctx, args.token), key = args.key.trim();
+    if (!/^sk-ant-[\w-]{20,200}$/.test(key)) fail("invalid", "That isn’t an Anthropic API key.");
+    await change(ctx, me.user._id, { key: { sealed: await seal(key, SEALED_FOR), tail: key.slice(-4), addedAt: Date.now() } });
+    await note(ctx, `climbOS staff (${me.user.email}) changed climbOS’s Anthropic key to one ending in ${key.slice(-4)}`, { user: me.user._id });
+  },
+});
+export const removeKey = internalMutation({
+  args: { token: v.string() },
+  handler: async (ctx, { token }) => {
+    const me = await provedStaff(ctx, token);
+    await change(ctx, me.user._id, { key: undefined });
+    await note(ctx, `climbOS staff (${me.user.email}) removed climbOS’s Anthropic key`, { user: me.user._id });
+  },
+});
+export const setMonthLimit = internalMutation({
+  args: { token: v.string(), dollars: v.number() },
+  handler: async (ctx, { token, dollars }) => {
+    const me = await provedStaff(ctx, token);
+    if (!Number.isFinite(dollars) || dollars < 1 || dollars > 100_000) fail("invalid", "Use an amount from $1 to $100,000.");
+    await change(ctx, me.user._id, { monthLimit: Math.round(dollars * DOLLAR) });
+    await note(ctx, `climbOS staff (${me.user.email}) set the monthly limit at Anthropic to $${Math.round(dollars * 100) / 100}`, { user: me.user._id });
   },
 });
 

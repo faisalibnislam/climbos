@@ -2,7 +2,7 @@
 import { internal as i } from "./convex/_generated/api";
 
 export const web = {
-  "auth.start": ["mutation", i.auth.start], "auth.checkEmail": ["mutation", i.auth.checkEmail], "auth.beginTotp": ["mutation", i.auth.beginTotp],
+  "auth.start": ["mutation", i.auth.start], "auth.enter": ["action", i.auth.enter], "auth.choose": ["action", i.auth.choose], "auth.changePassword": ["action", i.auth.changePassword], "auth.beginTotp": ["mutation", i.auth.beginTotp],
   "auth.confirmTotp": ["mutation", i.auth.confirmTotp], "auth.checkSecond": ["mutation", i.auth.checkSecond], "auth.renewRecovery": ["mutation", i.auth.renewRecovery],
   "auth.me": ["query", i.auth.me], "auth.seen": ["mutation", i.auth.seen], "auth.signOut": ["mutation", i.auth.signOut], "auth.sessions": ["query", i.auth.sessions],
   "auth.endSession": ["mutation", i.auth.endSession], "auth.rename": ["mutation", i.auth.rename], "auth.chooseTeam": ["mutation", i.auth.chooseTeam], "auth.deleteAccount": ["mutation", i.auth.deleteAccount],
@@ -22,7 +22,7 @@ export const web = {
   "keys.create": ["mutation", i.keys.create], "keys.remove": ["mutation", i.keys.remove], "keys.list": ["query", i.keys.list], "keys.touch": ["mutation", i.keys.touch], "keys.whoami": ["query", i.keys.whoami],
   "keys.register": ["mutation", i.keys.register], "keys.client": ["query", i.keys.client], "keys.approve": ["mutation", i.keys.approve], "keys.exchange": ["mutation", i.keys.exchange], "keys.disconnect": ["mutation", i.keys.disconnect],
   "hooks.add": ["mutation", i.hooks.add], "hooks.remove": ["mutation", i.hooks.remove], "hooks.list": ["query", i.hooks.list],
-  "models.current": ["query", i.models.current], "models.ofTeam": ["query", i.models.ofTeam], "models.get": ["query", i.models.get], "models.set": ["mutation", i.models.set], "models.setForTeam": ["mutation", i.models.setForTeam],
+  "models.current": ["query", i.models.current], "models.ofTeam": ["query", i.models.ofTeam], "models.get": ["query", i.models.get], "models.set": ["mutation", i.models.set], "models.account": ["query", i.models.account], "models.setKey": ["mutation", i.models.setKey], "models.removeKey": ["mutation", i.models.removeKey], "models.setMonthLimit": ["mutation", i.models.setMonthLimit], "models.setForTeam": ["mutation", i.models.setForTeam],
   "topUp.set": ["action", i.topUp.set], "topUp.stop": ["mutation", i.topUp.stop], "topUp.again": ["mutation", i.topUp.again],
   "folders.list": ["query", i.folders.list], "folders.save": ["mutation", i.folders.save], "folders.remove": ["mutation", i.folders.remove], "folders.sendReport": ["mutation", i.folders.sendReport],
   "folders.mailing": ["query", i.folders.mailing], "folders.stopMail": ["mutation", i.folders.stopMail],
@@ -31,7 +31,7 @@ export const web = {
   "emails.create": ["mutation", i.emails.create], "emails.lists": ["query", i.emails.lists], "emails.available": ["query", i.emails.available], "emails.get": ["query", i.emails.get], "emails.rows": ["query", i.emails.rows], "emails.control": ["mutation", i.emails.control], "emails.remove": ["mutation", i.emails.remove],
   "problems.list": ["query", i.problems.list], "problems.mark": ["mutation", i.problems.mark],
   "fixes.connect": ["action", i.fixes.connect], "fixes.disconnect": ["mutation", i.fixes.disconnect], "fixes.of": ["query", i.fixes.of], "fixes.send": ["action", i.fixes.send],
-  "admin.allowFixes": ["mutation", i.admin.allowFixes],
+  "admin.allowFixes": ["mutation", i.admin.allowFixes], "admin.payFor": ["mutation", i.admin.payFor],
   "admin.overview": ["query", i.admin.overview], "admin.search": ["query", i.admin.search], "admin.allowCustomKey": ["mutation", i.admin.allowCustomKey],
   "admin.grant": ["mutation", i.admin.grant], "admin.suspend": ["mutation", i.admin.suspend], "admin.resetSecond": ["mutation", i.admin.resetSecond],
 } as const;

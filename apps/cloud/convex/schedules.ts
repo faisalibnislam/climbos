@@ -115,7 +115,7 @@ async function begin(ctx: MutationCtx, s: Doc<"schedules">): Promise<string | nu
     if (setup.signedIn && !(await signIns.has(ctx, s.team, s.by, s.host))) return await stop("The saved sign-in has ended. Sign in to the website again and make a new schedule.", true);
     const { use } = await modelsOf(ctx, team), b = [...bytes(16)].map((x, n) => (n === 6 ? (x & 15) | 64 : n === 8 ? (x & 63) | 128 : x).toString(16).padStart(2, "0")).join("");
     const uuid = `${b.slice(0, 8)}-${b.slice(8, 12)}-${b.slice(12, 16)}-${b.slice(16, 20)}-${b.slice(20)}`;
-    const run = { id: uuid, date: new Date(now).toISOString().replace(/\.\d+Z$/, "Z"), setup: { ...setup, visitorModel: use.visitors, reportModel: use.report, prepareModel: use.prepare }, status: "running", visits: [], spent: 0 };
+    const run = { id: uuid, date: new Date(now).toISOString().replace(/\.\d+Z$/, "Z"), setup: { ...setup, visitorModel: use.visitors, reportModel: use.report, prepareModel: use.prepare, situationModel: use.situations, checkModel: use.check }, status: "running", visits: [], spent: 0 };
     await startRuns(ctx, team, s.by, [{ uuid, body: JSON.stringify(run), host: s.host, visitors: s.visitors, limit: s.limit, date: now, source: "schedule", place: "cloud", signedIn: setup.signedIn, kind: s.kind, folder: s.folder, schedule: s._id }]);
     await ctx.db.patch(s._id, { lastAt: now, problem: undefined, waiting: undefined });
     return null;

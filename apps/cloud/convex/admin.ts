@@ -5,6 +5,7 @@ import { note, provedStaff, staff } from "./access";
 import { post } from "./credits";
 import { DAY, fail, normEmail, randomToken, text } from "./lib";
 import { DOLLAR } from "./money";
+import type { Doc } from "./_generated/dataModel";
 
 export const overview = internalQuery({
   args: { token: v.string() },
@@ -15,7 +16,13 @@ export const overview = internalQuery({
     const own = usage.filter((u) => !u.customKey);
     const running = await ctx.db.query("runs").withIndex("by_status", (q) => q.eq("place", "cloud").eq("status", "running")).take(200);
     const queued = await ctx.db.query("runs").withIndex("by_status", (q) => q.eq("place", "cloud").eq("status", "queued")).take(200);
+    // What each job and each team cost at Anthropic, on climbOS's own key.
+    const claude = own.filter((u) => u.model !== "email"), jobs: Record<string, { cost: number; calls: number }> = {}, teams = new Map<Doc<"teams">["_id"], number>();
+    for (const u of claude) { const j = (jobs[u.job ?? "other"] ??= { cost: 0, calls: 0 }); j.cost += u.cost; j.calls++; teams.set(u.team, (teams.get(u.team) ?? 0) + u.cost); }
+    const most = [...teams].sort((a, b) => b[1] - a[1]).slice(0, 10);
     return {
+      jobs, teams: await Promise.all(most.map(async ([id, cost]) => ({ id, name: (await ctx.db.get(id))?.name ?? "Deleted team", cost }))),
+      free: own.filter((u) => u.house).reduce((n, u) => n + u.cost, 0),
       calls: usage.length, partial: usage.length === 8000, cost: own.reduce((n, u) => n + u.cost, 0), charge: own.reduce((n, u) => n + u.charge, 0),
       running: running.length, queued: queued.length,
     };
@@ -34,9 +41,9 @@ export const search = internalQuery({
     const teams = new Map(named.map((t) => [t._id, t]));
     for (const u of users) for (const t of await ctx.db.query("teams").withIndex("by_owner", (x) => x.eq("owner", u._id)).take(10)) teams.set(t._id, t);
     return {
-      users: users.map((u) => ({ id: u._id, email: u.email, name: u.name, staff: u.staff, suspended: Boolean(u.suspended), customKeyAllowed: Boolean(u.customKeyAllowed), fixesAllowed: Boolean(u.fixesAllowed), createdAt: u.createdAt })),
+      users: users.map((u) => ({ id: u._id, email: u.email, name: u.name, staff: u.staff, suspended: Boolean(u.suspended), customKeyAllowed: Boolean(u.customKeyAllowed), fixesAllowed: Boolean(u.fixesAllowed), house: Boolean(u.house), createdAt: u.createdAt })),
       teams: await Promise.all([...teams.values()].filter((t) => !t.deletedAt).map(async (t) => ({
-        id: t._id, name: t.name, owner: (await ctx.db.get(t.owner))?.email ?? "", balance: t.balance, customKeyAllowed: Boolean(t.customKeyAllowed), fixesAllowed: Boolean(t.fixesAllowed), hasKey: Boolean(t.customKey),
+        id: t._id, name: t.name, owner: (await ctx.db.get(t.owner))?.email ?? "", balance: t.balance, customKeyAllowed: Boolean(t.customKeyAllowed), fixesAllowed: Boolean(t.fixesAllowed), house: Boolean(t.house), hasKey: Boolean(t.customKey),
       }))),
     };
   },
@@ -58,6 +65,16 @@ export const allowFixes = internalMutation({
     const what = `climbOS staff (${me.user.email}) turned “Send the fix” ${args.allowed ? "on" : "off"}`;
     if (args.team) { await ctx.db.patch(args.team, { fixesAllowed: args.allowed }); await note(ctx, what, { team: args.team }); }
     if (args.user) { await ctx.db.patch(args.user, { fixesAllowed: args.allowed }); await note(ctx, what, { user: args.user }); }
+  },
+});
+
+/** climbOS pays for a team, or for the tests a person starts, instead of their credit. */
+export const payFor = internalMutation({
+  args: { token: v.string(), team: v.optional(v.id("teams")), user: v.optional(v.id("users")), on: v.boolean() },
+  handler: async (ctx, args) => {
+    const me = await provedStaff(ctx, args.token), what = `climbOS staff (${me.user.email}) chose that ${args.on ? "climbOS pays" : "credit pays"} for tests`, house = args.on || undefined;
+    if (args.team) { await ctx.db.patch(args.team, { house }); await note(ctx, what, { team: args.team }); }
+    if (args.user) { await ctx.db.patch(args.user, { house }); await note(ctx, what, { user: args.user }); }
   },
 });
 

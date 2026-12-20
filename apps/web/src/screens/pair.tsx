@@ -42,7 +42,7 @@ export function Pair({ id }: { id: string }) {
               <p className="text-fg-2">The comparison appears here when both tests have a report. You can close this page.</p>
               <div className="grid gap-3.5 md:grid-cols-2">{sides.map((s, n) => <section key={s.uuid} className="flex flex-col gap-3 rounded-card border border-line-2 p-4">
                 <div><h2 className="text-section-title">{name(s, n)}</h2><p className="text-fg-2">{{ queued: "Waiting to start", running: s.done ? `${s.done} of ${plural(s.visitors, "visitor")} done` : "Getting ready", paused: "Paused. Open it to continue.", finished: "The report is ready", failed: "It didn’t finish", interrupted: "It was stopped" }[s.status]}</p></div>
-                <Meter value={s.status === "finished" ? s.visitors : s.done} total={s.visitors} label={`Progress of ${name(s, n)}`} /><p className="text-meta tabular-nums text-fg-2">{money(s.charged)} used</p>
+                <Meter value={s.status === "finished" ? s.visitors : s.done} total={s.visitors} label={`Progress of ${name(s, n)}`} /><p className="text-meta tabular-nums text-fg-2">{money(s.cost ?? s.charged)} used</p>
               </section>)}</div>
             </>}
         </div>

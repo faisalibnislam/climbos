@@ -31,8 +31,8 @@ group("numbers", () => {
   test("costs", () => {
     for (const c of x.cost) expect(E.dollars(c.model, c)).toBeCloseTo(c.dollars, 8);
     for (const c of x.estimate) {
-      const use = { people: c.model, prepare: "claude-sonnet-5-5", visitors: c.model, report: "claude-opus-5-5" };
-      expect(E.estimate(use, 10)).toBeCloseTo(c.ten, 8);
+      const use: E.ModelUse = { people: c.model, prepare: c.model, situations: c.model, visitors: c.model, report: c.model, check: c.model, questions: c.model, translate: c.model };
+      expect(E.estimateJob("visitors", use, 10)).toBeCloseTo(10 * E.perVisitor(c.model), 8);
       expect(E.estimateJob("people", use, 10)).toBeCloseTo(c.people, 8);
     }
   });

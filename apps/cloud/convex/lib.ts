@@ -144,3 +144,17 @@ export function text(value: string, name: string, max: number, min = 1): string 
   if (t.length > max) fail("invalid", `${name} is too long. Use ${max} characters or fewer.`);
   return t;
 }
+
+// Passwords: PBKDF2 with the number of rounds OWASP recommends, then HMAC with a key that isn't in the database.
+const ROUNDS = 600_000;
+async function stretch(password: string, salt: Uint8Array<ArrayBuffer>, rounds: number) {
+  const key = await crypto.subtle.importKey("raw", enc.encode(password.normalize("NFKC")), "PBKDF2", false, ["deriveBits"]);
+  return await hmac(`password:${b64url(new Uint8Array(await crypto.subtle.deriveBits({ name: "PBKDF2", hash: "SHA-256", salt, iterations: rounds }, key, 256)))}`);
+}
+export async function hashPassword(password: string) { const salt = bytes(16); return `${ROUNDS}.${b64url(salt)}.${await stretch(password, salt, ROUNDS)}`; }
+/** Does the same work when there is nothing to compare with, so the time taken says nothing. */
+export async function checkPassword(password: string, kept: string | null) {
+  const [rounds, salt, hash] = kept?.split(".") ?? [];
+  const now = await stretch(password, salt ? fromB64(salt) : bytes(16), Number(rounds) || ROUNDS);
+  return Boolean(hash) && same(now, hash!);
+}

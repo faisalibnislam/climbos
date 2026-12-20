@@ -32,7 +32,7 @@ export type Persona = {
 export type Setup = {
   url: string; mode: Mode; task: string; devices: Devices; personas: Persona[]; signedIn: boolean;
   /** Dollars. */
-  spendLimit: number; visitorModel: string; reportModel: string; /** Reads the site before the visits. Without one, the report’s model does. */ prepareModel?: string; parallelVisitors: number;
+  spendLimit: number; visitorModel: string; reportModel: string; /** Reads the site before the visits. Without one, the report’s model does. */ prepareModel?: string; /** Writes the reasons to visit. Without one, whoever prepares does. */ situationModel?: string; /** Checks the findings. Without one, the report’s model does. */ checkModel?: string; parallelVisitors: number;
   /** Three visitors and a one-page answer. */
   quick?: boolean;
   /** Visitors whose first language isn't English think in it, and get the site in it when the site has one. */

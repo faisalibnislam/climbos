@@ -19,14 +19,14 @@ export default function Privacy() {
 
       <h2>What we collect</h2>
       <ul>
-        <li><strong>Your account:</strong> name, email address, the secret your authenticator app uses (encrypted), recovery codes (stored so we can check them but not read them), and the browsers you are signed in on. There is no password.</li>
+        <li><strong>Your account:</strong> name, email address, the secret your authenticator app uses (encrypted), your password and recovery codes (stored so we can check them but not read them), and the browsers you are signed in on.</li>
         <li><strong>Your team:</strong> its name, who belongs to it, their roles and the people you invite.</li>
         <li><strong>Your tests:</strong> the address you test, the task you write, pictures and text of the pages visitors see, what the simulated visitors did and said, the measurements and the report. If a page shows personal data, it can appear in those pictures.</li>
         <li><strong>Your visitors:</strong> the simulated people you write or have written. Don’t describe real people.</li>
         <li><strong>Email addresses you check:</strong> the addresses, the names you give the lists, and the result for each one. To get it we ask the address’s mail server whether the mailbox exists. We send no email to it.</li>
         <li><strong>Websites you sign in to for a test:</strong> if you use the sign-in window on climbos.app, the website’s cookies and site data, encrypted, for 90 days or until you remove them. Only your own tests use them. What you type in that window passes through our server to the website and isn’t stored.</li>
         <li><strong>Your branding and connections:</strong> logo, company name, your own domain, webhook addresses, and API keys, which we store so we can check them but not read them back. If we have turned on an Anthropic key of your own, it is encrypted.</li>
-        <li><strong>Money:</strong> what you bought, what each test used and what is left. Polar takes the payment and we never see your card number.</li>
+        <li><strong>Money:</strong> the credit you were given, what each test used and what is left. Nothing is on sale yet. When credit goes on sale, Polar will take the payment and we will never see your card number.</li>
         <li><strong>Records of use:</strong> who did what and when for changes that matter to security or money. Our hosts also keep short-lived technical logs, which can include IP addresses.</li>
       </ul>
       <p>We use two cookies of our own: one keeps you signed in and one remembers light or dark. There are no advertising or analytics cookies on climbos.app.</p>
@@ -53,8 +53,8 @@ export default function Privacy() {
         <li><strong>Vercel:</strong> hosts climbos.app, the API and shared reports. The requests you make. Global network, with functions in the United States.</li>
         <li><strong>Anthropic:</strong> plays the visitors and writes reports. The data in each AI request. United States.</li>
         <li><strong>MillionVerifier:</strong> checks an email address when our own server can’t get a clear answer. The address only, without your name or your team’s.</li>
-        <li><strong>Resend:</strong> sends sign-in codes, invitations and notices. Your email address and the message. United States.</li>
-        <li><strong>Polar:</strong> sells the credit as merchant of record. Your billing name, email, address and payment details.</li>
+        <li><strong>Resend:</strong> sends codes for setting a password, invitations and notices. Your email address and the message. United States.</li>
+        <li><strong>Polar:</strong> will sell the credit as merchant of record once it’s on sale, and gets nothing until then. Your billing name, email, address and payment details.</li>
       </ul>
       <p>We will update this list before a new company processes personal data for us.</p>
 
@@ -66,7 +66,7 @@ export default function Privacy() {
         <li>Your account, team and reports: until you delete them.</li>
         <li>A deleted test or team: erased for good after 30 days.</li>
         <li>Email addresses you checked and their results: 90 days, or until you delete them. They are then erased at once.</li>
-        <li>Sign-in codes: 10 minutes, then removed within hours. Webhook deliveries: 30 days.</li>
+        <li>Codes for setting a password: 10 minutes, then removed within hours. Webhook deliveries: 30 days.</li>
         <li>The record of security and money changes: 400 days.</li>
         <li>Billing records: as long as tax law requires, kept by Polar and by us.</li>
       </ul>
@@ -76,7 +76,7 @@ export default function Privacy() {
       <p>You can also complain to the UK Information Commissioner’s Office (<a href="https://ico.org.uk">ico.org.uk</a>) or to the authority where you live. We’d like the chance to put things right first.</p>
 
       <h2>Security</h2>
-      <p>Data is encrypted on its way and where it is stored. Everyone signs in with an emailed code and an authenticator app. Authenticator secrets and Anthropic keys are encrypted a second time by us. Our own access is limited and recorded.</p>
+      <p>Data is encrypted on its way and where it is stored. Everyone signs in with a password and an authenticator app. Authenticator secrets and Anthropic keys are encrypted a second time by us. Our own access is limited and recorded.</p>
 
       <h2>Children</h2>
       <p>climbOS is for businesses and isn’t meant for anyone under 18.</p>

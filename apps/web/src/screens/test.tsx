@@ -70,7 +70,7 @@ export const moodIcon: Record<Mood, IconName> = { delighted: "star", interested:
 export const isNegative = (m: Mood) => ["confused", "frustrated", "suspicious", "bored"].includes(m);
 
 function Live({ run, info, again }: { run: Run; info: Stored; again: () => void }) {
-  const { team } = useApp(), [asks, setAsks] = useState(false), [ending, setEnding] = useState(false), [extra, setExtra] = useState(10), { busy, error, act } = useAct();
+  const { team, me } = useApp(), [asks, setAsks] = useState(false), [ending, setEnding] = useState(false), [extra, setExtra] = useState(10), { busy, error, act } = useAct();
   // A command reaches the runner within a few seconds. Until then the screen says what was asked.
   const [waiting, setWaiting] = useState<{ word: string; from: string } | null>(null), on = waiting?.from === info.status ? waiting.word : null;
   useEffect(() => { if (!waiting) return; const t = setTimeout(() => setWaiting(null), 20_000); return () => clearTimeout(t); }, [waiting]);
@@ -82,6 +82,7 @@ function Live({ run, info, again }: { run: Run; info: Stored; again: () => void 
   return (
     <>
       <PageHeader title={info.host} subtitle={stage}>
+        {info.cost !== null && !chat && <Tip text="What Anthropic charged so far. Only climbOS admins see this"><span className="tabular-nums text-fg-2" tabIndex={0}>{money(info.cost)} at Anthropic</span></Tip>}
         <Tip text="Spent so far, and the amount at which climbOS pauses and asks"><span className="tabular-nums text-fg-2" tabIndex={0}>{chat ? `Played by ${chat}` : `${money(info.charged)} of ${money(info.limit)}`}</span></Tip>
         {idle && mac && info.mine && <Button kind="primary" icon="play" disabled={busy} onClick={() => void act(async () => { await playHere(team, info.uuid); again(); })}>Play on this Mac</Button>}
         {idle ? null : paused ? info.pause === "owner" && <Button icon="play" disabled={busy || ending || on !== null} onClick={() => void control("resume")}>{on ?? "Resume"}</Button> : <Button icon="pause" disabled={busy || ending || on !== null} onClick={() => void control("pause")}>{on ?? "Pause"}</Button>}
@@ -94,10 +95,10 @@ function Live({ run, info, again }: { run: Run; info: Stored; again: () => void 
           {paused && (
             <div className="flex flex-wrap items-center gap-3 rounded-card bg-amber-soft px-4 py-3">
               <Icon name={info.pause === "owner" ? "circle-pause" : "circle-dollar"} size={18} className="text-amber" />
-              <div className="min-w-0 flex-1 basis-50"><p className="font-semibold">{{ owner: "Paused", limit: "The spending limit is reached", credit: "The team is out of credit" }[info.pause ?? "owner"]}</p><p className="text-fg-2">{{ owner: "Visitors wait where they are.", limit: `${done} of ${plural(all, "visitor")} are done. The report itself costs a little more.`, credit: "Add a credit pack, then continue. Visitors wait where they are." }[info.pause ?? "owner"]}</p></div>
-              {info.pause !== "owner" && done > 0 && <Button disabled={busy} onClick={() => void control("finish")}>Finish with {done}</Button>}
+              <div className="min-w-0 flex-1 basis-50"><p className="font-semibold">{{ owner: "Paused", limit: "The spending limit is reached", credit: "The team is out of credit", month: "climbOS has reached its limit for this month" }[info.pause ?? "owner"]}</p><p className="text-fg-2">{{ owner: "Visitors wait where they are.", limit: `${done} of ${plural(all, "visitor")} are done. The report itself costs a little more.`, credit: "Ask climbOS for more credit, then continue. Visitors wait where they are.", month: me.staff ? "Raise the limit in Admin, then continue. Visitors wait where they are." : "Visitors wait where they are. Continue when climbOS has raised its limit." }[info.pause ?? "owner"]}</p></div>
+              {info.pause === "limit" && done > 0 && <Button disabled={busy} onClick={() => void control("finish")}>Finish with {done}</Button>}
               {info.pause === "limit" && <Select label="Add" value={extra} options={[5, 10, 20, 50]} title={(n) => `$${n} more`} onChange={setExtra} className="w-28" />}
-              {info.pause === "credit" && <ButtonLink href="/app/settings/credits">Add credit</ButtonLink>}
+              {(info.pause === "credit" || info.pause === "month") && me.staff && <ButtonLink href="/app/admin">Open Admin</ButtonLink>}
               <Button kind="primary" disabled={busy || on !== null} onClick={() => void control("resume", info.pause === "limit" ? Math.max(info.limit, info.charged) + extra * DOLLAR : undefined)}>{info.pause === "owner" ? "Resume" : "Continue"}</Button>
             </div>
           )}

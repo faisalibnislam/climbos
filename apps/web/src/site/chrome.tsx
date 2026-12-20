@@ -16,8 +16,7 @@ export function Header() {
         {LINKS.map(([name, to]) => to === "/sample" ? <a key={to} href={to} className="rounded-tiny text-fg-2 hover:text-fg">{name}</a> : <Link key={to} href={to} className="rounded-tiny text-fg-2 hover:text-fg">{name}</Link>)}
       </nav>
       <div className="ml-auto flex items-center gap-2">
-        <ButtonLink href="/sign-in" kind="ghost" className="hidden! sm:inline-flex!">Sign in</ButtonLink>
-        <ButtonLink href="/sign-in?new=1" kind="primary">Test a website</ButtonLink>
+        <ButtonLink href="/sign-in" kind="primary">Sign in</ButtonLink>
         <span className="md:hidden"><Menu trigger={<IconButton name="bars" title="Menu" />} items={[...LINKS.map(([title, to]) => ({ title, onClick: () => go(to) })), null, { title: "Sign in", onClick: () => go("/sign-in") }]} /></span>
       </div>
     </header>

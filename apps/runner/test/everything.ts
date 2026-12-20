@@ -42,12 +42,17 @@ const shot = async (p: Page, name: string) => {
   if (shots) { await wait(600); await p.screenshot({ path: `${shots}/${name}.png` }); } };
 const button = (p: Page, name: string | RegExp) => p.getByRole("button", { name, exact: typeof name === "string" });
 const field = (p: Page, name: string) => p.getByRole("textbox", { name, exact: true });
-async function email(p: Page, address: string, from = "/sign-in") {
-  await p.goto(base + from); await field(p, "Email").fill(address); await button(p, "Email me a code").click();
-  const code = field(p, "Code from your email"); await code.waitFor(); await code.fill(mailed(address));
+const password = "three plain copper spoons";
+/** Signs in with the password, up to the second step. */
+async function enter(p: Page, address: string) { await p.goto(`${base}/sign-in`); await field(p, "Email").fill(address); await p.getByLabel("Password", { exact: true }).last().fill(password); await button(p, "Continue").click(); }
+/** Sets a password with an emailed code, as someone invited or forgetful does. */
+async function choose(p: Page, address: string) {
+  await p.goto(`${base}/sign-in?new=1`); await p.getByText("climbOS is invite only").first().waitFor(); await button(p, "I was invited. Set my password").click();
+  await field(p, "Email").fill(address); await button(p, "Email me a code").click();
+  const code = field(p, "Code from your email"); await code.waitFor(); await code.fill(mailed(address)); await p.getByLabel("New password").last().fill(password); await button(p, "Set password and continue").click();
 }
 async function signUp(p: Page, address: string, name: string) {
-  await email(p, address, "/sign-in?new=1");
+  await choose(p, address);
   await button(p, /Type a key instead/).click(); const key = await p.locator("code").innerText();
   await field(p, "Your name").fill(name); await field(p, "Code from the app").fill("000000");
   await p.waitForFunction(() => (document.querySelector("[aria-label='Code from the app']") as HTMLInputElement).value === "");
@@ -63,26 +68,38 @@ const owner = await person(), colleague = await person(), staff = await person()
 const a = `owner-${run}@climbos.test`, b = `colleague-${run}@climbos.test`, client = `client-${run}@climbos.test`, fresh = `Ada’s test team ${run}`;
 let mine = { key: "", codes: [] as string[] }, report = "", link = "", key = "";
 
-await step("signs up with an emailed code and an authenticator app", async () => { mine = await signUp(owner, a, "Ada Owner"); must(mine.codes.length >= 8, "too few recovery codes"); });
+await step("nobody gets in without an invitation", async () => {
+  const p = await person(), no = `stranger-${run}@climbos.test`; await p.goto(base); must(!(await p.getByText(/create an account|sign up/i).count()), "the site offers an account"); await p.goto(`${base}/sign-in?new=1`); await shot(p, "invite-only"); await button(p, "I was invited. Set my password").click();
+  await field(p, "Email").fill(no); await button(p, "Email me a code").click(); await field(p, "Code from your email").waitFor(); await shot(p, "set-password"); must(!outbox().some((r) => r.to === no), "a stranger was emailed");
+  await p.context().close();
+});
+await step("staff sign in, make a team and invite its admin", async () => {
+  await enter(staff, process.env.STAFF_EMAIL!);
+  if (await staff.getByText("don’t match").waitFor({ timeout: 4000 }).then(() => true, () => false)) await choose(staff, process.env.STAFF_EMAIL!); // the first time here
+  await field(staff, "Code from your authenticator app").fill(await totp(process.env.STAFF_KEY!)); await staff.waitForURL(/\/app/);
+  await button(staff, /boss@climbos\.test/).click(); await staff.getByRole("menuitem", { name: "New team…" }).click(); await field(staff, "Team name").fill(`Team ${run}`); await button(staff, "Create team").click(); await staff.waitForURL(/settings\/team/);
+  await staff.getByRole("textbox", { name: "Email to invite" }).fill(a); await staff.getByRole("combobox", { name: "Role" }).click(); await staff.getByRole("option", { name: "Admin" }).click(); await button(staff, "Invite").click(); await staff.getByText(/Invited as/).waitFor();
+  must(letter(a).includes("invite only") || letter(a).includes("password"), "the invitation doesn’t say how to get in");
+});
+await step("signs up with the invitation, a password and an authenticator app", async () => { mine = await signUp(owner, a, "Ada Owner"); must(mine.codes.length >= 8, "too few recovery codes"); });
 await step("can’t start a test without credit", async () => {
-  await owner.goto(`${base}/app`); await field(owner, "Website").fill("practice.example"); await owner.getByText("This team has no credit yet").waitFor();
+  await owner.goto(`${base}/app`); await field(owner, "Website").fill("practice.example"); await owner.getByText("This team has no credit left").waitFor();
   must(await button(owner, "Start test").isDisabled(), "a test can start without credit");
 });
 await step("renames the team", async () => {
   await owner.goto(`${base}/app/settings/team`); await field(owner, "Team name").fill(fresh); await wait(1500); await owner.reload();
   await owner.waitForFunction((n) => (document.querySelector("[aria-label='Team name']") as HTMLInputElement | null)?.value === n, fresh);
 });
-await step("staff sign in and give the team $20", async () => {
-  await email(staff, process.env.STAFF_EMAIL!); await field(staff, "Code from your authenticator app").fill(await totp(process.env.STAFF_KEY!)); await staff.waitForURL(/\/app/);
-  await staff.goto(`${base}/app/admin`); await staff.getByPlaceholder("Email or team name").fill(fresh); await button(staff, "Credit…").first().click();
+await step("staff give the team $20", async () => {
+  await staff.goto(`${base}/app/admin`); await staff.getByPlaceholder("Email or team name").fill(fresh); await wait(1500); await button(staff, "Credit…").first().click();
   const sheet = staff.getByRole("dialog"); await sheet.getByRole("textbox", { name: "Amount" }).fill("20"); await sheet.getByRole("textbox", { name: "Reason" }).fill("Local test"); await sheet.getByRole("button").last().click();
-  await staff.getByText("$20.00").first().waitFor();
+  await staff.getByText("$20.00").first().waitFor(); await wait(500); await shot(staff, "admin-people"); await button(staff, "Claude and cost").click(); await staff.getByText("Which model does what").waitFor(); await shot(staff, "admin-claude");
 });
-await step("someone else can’t open the staff page", async () => { const r = await owner.goto(`${base}/app/admin`); must(r!.status() === 404 || !(await owner.getByText("Accounts, teams and credit").count()), "the staff page opened"); });
+await step("someone else can’t open the staff page", async () => { const r = await owner.goto(`${base}/app/admin`); must(r!.status() === 404 || !(await owner.getByText("Teams and people").count()), "the staff page opened"); });
 await step("runs a test with 3 visitors and gets a report", async () => {
   await owner.goto(`${base}/app`); await field(owner, "Website").fill(`http://${practice}`);
   await owner.getByRole("combobox", { name: "Number of visitors" }).click(); await owner.getByRole("option", { name: "3", exact: true }).click();
-  await button(owner, "Start test").click(); await owner.waitForURL(/\/app\/tests\//).catch(async () => { throw new Error(`the test didn’t start: ${await owner.locator("main").innerText()}`); }); report = new URL(owner.url()).pathname;
+  await shot(owner, "new-test"); await button(owner, "Start test").click(); await owner.waitForURL(/\/app\/tests\//).catch(async () => { throw new Error(`the test didn’t start: ${await owner.locator("main").innerText()}`); }); report = new URL(owner.url()).pathname;
   await button(owner, "Share").waitFor({ timeout: 240_000 });
 });
 await step("shares the report; a stranger on a phone reads it with its pictures", async () => {
@@ -145,13 +162,12 @@ await step("schedules a weekly test and starts it once by hand", async () => {
   await button(owner, "Schedule tests").click(); await owner.waitForURL(/\/app\/schedules/); await owner.getByText("Every week").waitFor(); await button(owner, "Test now").click(); await button(owner, "Started").waitFor(); await shot(owner, "schedules");
   await owner.getByRole("switch", { name: /Schedule for/ }).click(); await owner.getByText("It starts no tests while it is off.").waitFor();
 });
-await step("asks for a card before automatic top-up", async () => {
-  await owner.goto(`${base}/app/settings/credits`); await owner.getByRole("switch", { name: "Automatic top-up" }).click(); await shot(owner, "topup"); await button(owner, "Turn on").click();
-  await owner.getByRole("dialog").getByRole("alert").or(owner.getByText(/buy credit once|saved card|no card/i)).first().waitFor(); await button(owner, "Cancel").click();
+await step("shows the prices and sells nothing", async () => {
+  await owner.goto(`${base}/app/settings/credits`); await owner.getByText("Packs aren’t on sale yet").waitFor(); await shot(owner, "credit"); must(!(await owner.getByRole("button", { name: /^(Add|Buy) \$/ }).count()) && !(await owner.getByRole("switch", { name: "Automatic top-up" }).count()), "credit can be bought");
 });
 await step("sends a fix only after staff allow it", async () => {
   await owner.goto(`${base}${report}?tab=findings`); await owner.getByText("Link it.").first().waitFor(); must(!(await button(owner, "Send the fix").count()), "Send the fix is on by default");
-  await staff.reload(); await staff.getByPlaceholder("Email or team name").fill(fresh); await staff.getByRole("switch", { name: `Send the fix for ${fresh}` }).click(); await wait(1500);
+  await staff.reload(); await staff.getByPlaceholder("Email or team name").fill(fresh); await button(staff, `Extras for ${fresh}`).click(); await staff.getByRole("menuitem", { name: /Send the fix/ }).click(); await wait(1500);
   await owner.reload(); await button(owner, "Send the fix").first().click(); await shot(owner, "fix"); await owner.getByRole("menuitem", { name: /Copy a prompt/ }).waitFor(); await owner.getByRole("menuitem", { name: /Connect GitHub/ }).click(); await owner.waitForURL(/connections/); await button(owner, "Connect").click(); await owner.getByText("fine-grained personal access token", { exact: false }).waitFor(); await shot(owner, "tracker"); await shot(staff, "admin"); await button(owner, "Cancel").click();
 });
 await step("signs in to a website in the cloud window and sends visitors there", async () => {
@@ -204,7 +220,7 @@ await step("checks email addresses through the API and a chat app", async () => 
 });
 await step("invites a colleague, who signs up, joins and sees the report", async () => {
   await owner.goto(`${base}/app/settings/team`); await owner.getByRole("textbox", { name: "Email to invite" }).fill(b); await button(owner, "Invite").click(); await owner.getByText(/Invited as/).waitFor();
-  await signUp(colleague, b, "Ben Colleague"); await button(colleague, "Join").click(); await colleague.getByText(/localtest\.me/).first().waitFor();
+  await signUp(colleague, b, "Ben Colleague"); await colleague.getByText(/localtest\.me/).first().waitFor();
   await colleague.waitForURL(/\/app$/); await colleague.waitForLoadState("networkidle");
   await colleague.goto(base + report); await button(colleague, "Share").waitFor();
   await colleague.goto(`${base}/app/settings/connections`); await wait(1500); must(!(await button(colleague, "New key").count()), "a member can make keys");
@@ -215,7 +231,7 @@ await step("removes the colleague, who loses access at once", async () => {
 });
 await step("gets back in with a recovery code, once", async () => {
   for (const good of [true, false]) {
-    const p = await person(); await email(p, a); await button(p, "Use a recovery code").click(); await field(p, "Recovery code").fill(mine.codes[0]!); await button(p, "Sign in").click();
+    const p = await person(); await enter(p, a); await button(p, "Use a recovery code").click(); await field(p, "Recovery code").fill(mine.codes[0]!); await button(p, "Sign in").click();
     if (good) await p.waitForURL(/\/app/); else { await wait(2500); must(p.url().includes("sign-in"), "a recovery code worked twice"); }
     await p.context().close();
   }

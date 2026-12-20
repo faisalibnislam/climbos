@@ -9,7 +9,8 @@ import { body, ClaudeError, StreamReader, type Request, type Usage } from "@clim
 export type Cloud = ReturnType<typeof cloud<"runner">>;
 export type Payer = { lease: string } | { token: string; team: string };
 export type Charge = { charged: number; total: number } | null;
-export type Gateway = { cloud: Cloud; key: string; baseURL?: string };
+/** The key comes from the backend with each call. `key` is only for tests, when the backend has none. */
+export type Gateway = { cloud: Cloud; key?: string; baseURL?: string };
 
 /** A cautious guess at what a call costs, in micro-dollars before the markup. Cached text is counted at full price. */
 export function estimate(r: Pick<Request, "model" | "system" | "messages" | "tools" | "schema" | "maxTokens">): number {
@@ -25,7 +26,7 @@ export function estimate(r: Pick<Request, "model" | "system" | "messages" | "too
 }
 
 const problems: Record<string, string> = {
-  credit: "The team is out of credit.", limit: "This test reached its spending limit.",
+  credit: "The team is out of credit.", month: "climbOS has reached its limit for this month.", limit: "This test reached its spending limit.",
   key: "Anthropic didn’t accept the team’s own API key. Check it in Team settings.", service: "climbOS can’t reach Claude right now. Try again in a few minutes.",
 };
 /** Turns a failed call into words for the person, and says whether every other visitor would hit it too. */
@@ -46,12 +47,13 @@ type Event = Parameters<StreamReader["read"]>[0];
 export async function send(g: Gateway, r: Request, by: Payer, run: string | null, signal: AbortSignal, onEvent?: (e: Event) => void): Promise<{ reader: StreamReader; charge: Charge }> {
   if (!Object.hasOwn(MODELS, r.model)) throw new ClaudeError("That model isn’t available.");
   for (let attempt = 0; ; attempt++) {
-    const ref = randomUUID(), held = await g.cloud("credits.reserve", { by: by as never, run, ref, model: r.model, estimate: estimate(r), pastLimit: r.pastLimit ?? false });
+    const ref = randomUUID(), held = await g.cloud("credits.reserve", { by: by as never, run, ref, model: r.model, estimate: estimate(r), pastLimit: r.pastLimit ?? false, job: r.job });
     if (!held.ok) throw new ClaudeError(problems[held.reason]!, { needs: held.reason });
-    const reader = new StreamReader();
+    const key = held.key ?? g.key, reader = new StreamReader();
+    if (!key) { await settle(g, ref, r.model, null); throw new ClaudeError("climbOS isn’t connected to Claude yet. An admin can add the key under Admin.", { stopsRun: true }); }
     let written = 0, failure: unknown = null;
     try {
-      const claude = new Anthropic({ apiKey: held.key ?? g.key, authToken: null, baseURL: g.baseURL, maxRetries: 5, timeout: 10 * 60_000 });
+      const claude = new Anthropic({ apiKey: key, authToken: null, baseURL: g.baseURL, maxRetries: 5, timeout: 10 * 60_000 });
       const { stream: _, ...rest } = body(r);
       const events = (await claude.beta.messages.create({ ...rest, stream: true, betas: r.model === "claude-haiku-5-5" ? [] : ["server-side-fallback-2026-07-01"] } as never, { signal })) as unknown as AsyncIterable<Event>;
       for await (const e of events) {
@@ -67,7 +69,7 @@ export async function send(g: Gateway, r: Request, by: Payer, run: string | null
     if (!failure) return { reader, charge };
     signal.throwIfAborted();
     const again = !onEvent && attempt < 2 && read > 0; // broke off midway; the SDK has retried everything else
-    if (!again) throw explain(failure, held.key !== null);
+    if (!again) throw explain(failure, held.own);
     await new Promise((go) => setTimeout(go, 2000 * (attempt + 1)));
   }
 }

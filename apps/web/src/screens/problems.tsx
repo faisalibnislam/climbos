@@ -22,8 +22,8 @@ function standing(p: Problem) {
 
 /** Asks before it spends: the same visitors look for one problem again. */
 export function Retest({ uuid, finding, visitors, onClose }: { uuid: string; finding: string; visitors?: number; onClose: () => void }) {
-  const { team } = useApp(), router = useRouter(), { data: t } = useData("teams.get", { team }), { busy, error, act } = useAct(), count = Math.min(10, Math.max(3, visitors ?? 3));
-  const cost = t && estimate(t.use, count) * (t.customKey.tail ? 1 : 1.5);
+  const { team, me } = useApp(), router = useRouter(), { data: t } = useData("teams.get", { team }), { busy, error, act } = useAct(), count = Math.min(10, Math.max(3, visitors ?? 3));
+  const cost = t && estimate(t.use, count) * (t.pays === "credit" && !me.staff ? 1.5 : 1);
   const start = () => act(async () => { const r = await call("tests.retest", { team, uuid, finding }); refresh("runs.list"); router.push(`/app/tests/${r.uuid}`); });
   return (
     <Sheet open title="Retest this problem" onClose={onClose} onSubmit={() => void start()} footer={<><Button onClick={onClose}>Cancel</Button><Button kind="primary" type="submit" icon="play" disabled={busy || !t}>{busy ? "Starting…" : "Start retest"}</Button></>}>

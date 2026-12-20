@@ -21,12 +21,15 @@ const code = async (reply: Promise<unknown>) => reply.then(() => "ok", (e) => { 
 const settled = (t: T) => t.finishAllScheduledFunctions(vi.runAllTimers);
 
 async function join(t: T, email: string) {
+  await t.run(async (c) => { await c.db.insert("users", { email, name: "", staff: false, recovery: [], createdAt: Date.now() }); });
   await t.mutation(i.auth.start, { email, ip: email });
   const mail = await t.run(async (c) => (await c.db.query("outbox").collect()).filter((m) => m.to === email).at(-1)!);
-  const r = await t.mutation(i.auth.checkEmail, { email, code: mail.subject.slice(0, 6), ip: email, client: "web", device: "Test" });
+  const r = await t.action(i.auth.choose, { email, code: mail.subject.slice(0, 6), password: "three plain copper spoons", ip: email, client: "web", device: "Test" });
   if (!r.ok) throw new Error(r.message);
   const { secret } = await t.mutation(i.auth.beginTotp, { token: r.token });
   await t.mutation(i.auth.confirmTotp, { token: r.token, code: await totpAt(secret, Math.floor(Date.now() / 30_000)), name: "Ann Lee" });
+  const { createTeam } = await import("../convex/teams");
+  await t.run(async (c) => { const u = await c.db.query("users").withIndex("by_email", (q) => q.eq("email", email)).unique(); if (!u!.lastTeam) await c.db.patch(u!._id, { lastTeam: await createTeam(c, u!._id, "Ann’s team") }); });
   return { token: r.token, team: (await t.query(i.auth.me, { token: r.token })).team as Id<"teams"> };
 }
 async function credit(t: T, team: Id<"teams">, dollars: number) {
@@ -113,7 +116,7 @@ describe("folders and schedules", () => {
     await t.mutation(i.schedules.create, weekly(a));
     for (let n = 0; n < 2; n++) { vi.setSystemTime(Date.now() + 7 * 86_400_000 + 60_000); await t.mutation(i.schedules.tick, {}); await settled(t); }
     expect((await mails(t)).map((m) => m.subject)).toEqual(["A scheduled test of example.com couldn’t start"]);
-    expect((await t.query(i.schedules.list, a))[0]).toMatchObject({ on: true, problem: "This team is out of credit. Add a credit pack first." });
+    expect((await t.query(i.schedules.list, a))[0]).toMatchObject({ on: true, problem: "This team has no credit left. Ask climbOS for more." });
   });
   test("a website update starts one test, however often the host calls", async () => {
     const t = start(), a = await join(t, "ann@example.com");
