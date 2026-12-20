@@ -17,9 +17,9 @@ December 20, 2026. Build from this together with `docs/PLATFORM-PLAN.md`, which 
 | # | Principle | How to check it on a screen |
 | --- | --- | --- |
 | 1 | One record for each customer | Wherever a person, company or deal is named, the name is a link that opens the same Peek. No screen draws its own version of a person. |
-| 2 | The list stays, the detail opens beside it | Clicking a row opens a Peek and the list keeps its scroll, filters and selection. ↑ and ↓ move to the next record while the Peek is open. |
+| 2 | The list stays, the detail opens beside it | Clicking a person, company, deal or task in a list opens a Peek, and the list keeps its scroll, filters and selection. ↑ and ↓ move to the next record while the Peek is open. Segments, campaigns, automations and forms are things to work in, so their rows open the page. |
 | 3 | One way to do each thing | There is one table, one filter builder, one date picker and one approval sheet. A page that builds its own fails review. |
-| 4 | A clear yes before anything leaves | Every send, spend, share and permanent delete passes through `ApprovalSheet` or the kit's `Confirm`. It shows what, to whom and the cost, and the button names the act and the count ("Send to 1,204 people"). |
+| 4 | A clear yes before anything leaves | Every send, spend, share and permanent delete passes through `ApprovalSheet` or the kit's `Confirm`. It shows what, to whom and the cost, and the button names the act and the count ("Send to 1,166 people"). |
 | 5 | Always say what is happening | Any wait over 0.5 s shows a bar and a sentence. Every page has its waiting, empty, error, no-permission and offline states drawn. |
 | 6 | Start from something ready | No page opens on a blank canvas. Automations start from a recipe, segments from a starting point, emails from a layout, and every empty page has one button that begins the work. |
 | 7 | Undo for edits, a dialog only for what can't be undone | Editing a cell, moving a card, a bulk change and a delete to the bin all happen at once and show an undo toast. A dialog appears only when the act can't be reversed or reaches someone outside the team. |
@@ -107,7 +107,7 @@ Home is `/app`. It answers "what needs me today" and nothing else. It has no cha
 
 1. **Waiting for a yes.** Campaigns and automations that need approval, growth ideas that need a decision. Admins get the approve button. Members see who was asked.
 2. **Today.** My tasks due today or overdue, and my meetings today.
-3. **New since yesterday.** Form answers, bookings, replies, unsubscribes over the usual, deals that moved, tests that finished.
+3. **New since yesterday.** Notes that name me, form answers, bookings, replies, unsubscribes over the usual, deals that moved, tests that finished.
 4. **This week.** Four numbers: new people, open deals (count and value), emails clicked, latest website grade.
 5. **Finish setting up.** A short list of connections not yet made. It disappears when all are done or when an admin hides it.
 
@@ -125,7 +125,7 @@ Settings stays at `/app/settings/[section]`. With ten sections the tab strip no 
 | Email | Sending (`sending`) | Sending domain, from name, reply address, limits | Admins |
 | Email | Consent (`consent`) | Email topics, postal address, how agreement is recorded, visitor consent | Admins |
 | Website | Testing (`testing`) | What new tests start with | Admins |
-| Connect | Connections (`connections`) | CRM, Livoform, Meetrao, Influaincer, Involets, Google Sheets, issue trackers, connected chat apps | Admins |
+| Connect | Connections (`connections`) | The customer list, Livoform, Meetrao, Influaincer, Involets, issue trackers, connected chat apps | Admins |
 | Connect | API (`api`) | Chat app address, API keys, webhooks | Admins |
 
 Members can open every section and read it. Controls they can't use are disabled, and the existing amber notice sits at the top: "Only the team’s owner and admins can change {what}."
@@ -229,7 +229,7 @@ New packages, all MIT: `@tanstack/react-virtual`, `@xyflow/react` (automation ca
 
 - **Waiting.** Under 0.5 s nothing shows. After that, kit `Waiting` with a sentence that names the thing ("Loading people"). Work with a known size uses `Job` (3.15). No skeletons and no spinners.
 - **Errors.** Kit `Notice` (red) with the server's sentence and a "Try again" button. The page keeps whatever it already showed.
-- **Offline.** `OfflineBar` (3.16) sits at the top of the main panel. Pages keep showing what they loaded. Controls that change something are disabled, with the tooltip "You’re offline". Nothing is queued.
+- **Offline.** `OfflineBar` (3.16) sits at the top of the main panel. Pages keep showing what they loaded. Controls that change something are disabled, with the tooltip "You’re offline". Nothing is queued, except inside the email editor (4.18).
 - **No permission.** Controls a Member can't use are disabled and say why in a `Tip`. A page a person can't open shows `Blocked`.
 - **Focus.** Everything is reachable by Tab in reading order and shows the existing 2px sage focus ring. A popup returns focus to what opened it.
 - **Touch.** Every target is at least 32px high on desktop and 44px on phone widths (`max-md:min-h-11`).
@@ -305,6 +305,8 @@ function DataTable<R extends { id: string }>(p: {
 | member | 20px avatar and name |
 | yes | A check icon, or nothing |
 | place | City, country |
+
+**Opening.** The value in the first column is a link. A click on it opens the Peek (`onOpen`). A click anywhere else in a row selects that cell.
 
 **Editing in place.** A click selects a cell. Typing, Enter or F2 starts the edit. A second click on a selected cell also starts it. Enter saves and moves down, Tab saves and moves right, Escape puts the old value back. The value changes at once, the save runs behind it, and `undoable()` shows "Changed {field} for {name}. Undo". A failed save puts the old value back and shows the reason in a red toast. Fields with `fixed: true` can't be edited.
 
@@ -585,7 +587,7 @@ function Composer(p: { about: Ref[]; onDone: () => void; start?: "note" | "task"
 - Notes and tasks are the contract's `note` and `task` kinds, with `about` set to the record.
 - A draft is kept for each record in `sessionStorage` and comes back if the Peek was closed by mistake.
 - States: saving disables the button and reads "Saving…". Failure keeps the text and shows a kit `Notice`. Offline: the button is off with "You’re offline".
-- There is no email tab. One-to-one email isn't in this build (see "Choices I made").
+- There is no email tab. One-to-one email isn't in this build (see "What the design shows the plan is missing").
 
 ### 3.8 Stepper
 
@@ -654,8 +656,8 @@ Each part exports its commands from its own file (`screens/{part}.commands.ts`),
 function ApprovalSheet(p: { open: boolean; onClose: () => void;
   title: string;                                   // "Send this campaign?"
   what: ReactNode;                                 // one or two lines
-  to?: { count: number; noun: string; who: string; // "1,204 people in Newsletter readers"
-         left?: { count: number; why: string }[];  // "38 haven’t agreed to email"
+  to?: { count: number; noun: string; who: string; // "1,166 people in Newsletter readers"
+         left?: { count: number; why: string }[];  // "26 haven’t agreed to email"
          onSee?: () => void };
   cost?: { amount: number | null; note?: string }; // micro-dollars; null means free
   when?: string;                                   // "Now" or "Tue 23 Dec at 09:00, Dhaka time"
@@ -669,9 +671,10 @@ function ApprovalSheet(p: { open: boolean; onClose: () => void;
 ┌ Send this campaign? ───────────────────────────────────┐
 │ What     December news                                 │
 │          “Three fixes that raised sign-ups”            │
-│ To       1,204 people in Newsletter readers   See them │
-│          38 left out: haven’t agreed to email          │
-│          12 left out: unsubscribed                     │
+│ To       1,166 people in Newsletter readers   See them │
+│          26 left out: haven’t agreed to email          │
+│          8 left out: unsubscribed                      │
+│          4 left out: turned off this topic             │
 │ From     Faisal at climbOS <news@mail.climbos.app>     │
 │ When     Tue 23 Dec at 09:00, Dhaka time               │
 │ Cost     Free                                          │
@@ -680,7 +683,7 @@ function ApprovalSheet(p: { open: boolean; onClose: () => void;
 │ ✓ Unsubscribe link is in the email                     │
 │ ! 214 addresses haven’t been checked      Check them   │
 ├────────────────────────────────────────────────────────┤
-│                         [Cancel] [Schedule for 1,204]  │
+│                  [Cancel] [Schedule for 1,166 people]  │
 └────────────────────────────────────────────────────────┘
 ```
 
@@ -703,17 +706,16 @@ type Link = { id: string; name: string; icon: IconName; does: string;   // "Form
   trouble?: string };
 function ConnectionCard(p: { link: Link; canChange: boolean;
   onConnect: () => void; onDisconnect: () => void; onPause?: (on: boolean) => void;
-  children?: ReactNode }): ReactNode      // children: rows for "what to follow", "match fields"
+  children?: ReactNode }): ReactNode      // children: rows such as "Forms to follow"
 ```
 
 ```
 ┌──────────────────────────────────────────────────────────────┐
 │ ▣ Livoform                              ● Connected  [⋯]     │
 │   Form answers arrive on the right person                    │
-│   faisal@airlystudio.com · 4 forms followed · last answer 14:02 │
+│   hello@climbos.app · 4 forms followed · last answer 14:02   │
 ├──────────────────────────────────────────────────────────────┤
 │   Forms to follow                               [Choose]     │
-│   Fields                          3 of 5 matched [Match]     │
 └──────────────────────────────────────────────────────────────┘
 ```
 
@@ -809,13 +811,13 @@ function JobsRow(): ReactNode             // sidebar row; lists jobs.running for
 ```
 Importing people                                         640 of 2,000
 ▓▓▓▓▓▓▓▓▓▓░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░
-Checking each one against the people already here. You can close this page.   [Stop]
+Each one is compared with the people already here. You can close this page.   [Stop]
 ```
 
 - The bar is kit `Meter` (6px, `bg-leaf`). The count is `tabular-nums` and right-aligned. With `total` null it is the moving bar of kit `Waiting`.
 - `text` names the work in the "-ing" form. `slow` is one sentence on what takes the time. `canLeave` adds "You can close this page."
 - Every job over 10 s runs on the server and is listed by `jobs.running`. `JobsRow` shows the newest in the sidebar: a 14px ring, its name, its percent. A click opens a popover with all running jobs and those finished in the last hour, each linking to its page.
-- When a job finishes while the person is elsewhere, a toast says so with an "Open" action: "Imported 1,962 people. Open".
+- When a job finishes while the person is elsewhere, a toast says so with an "Open" action: "Imported 1,984 people. Open".
 - Kit `Waiting` stays for waits of unknown length under about 10 s.
 
 ### 3.16 Empty and blocked states
@@ -841,7 +843,7 @@ function Workspace(p: { title: ReactNode; back: string; state?: string;    // "S
 The frame for the email editor and the automation canvas. It covers the whole window (`fixed inset-0 z-30 bg-shell`) and hides the sidebar.
 
 ```
-┌ ‹ Back │ December news · Saved        [Phone|Desktop] [Send a test] [Done] ┐ 48px, in-data-mac:pl-21
+┌ ‹ Back │ December news · Saved        [Desktop|Phone] [Send a test] [Done] ┐ 48px, in-data-mac:pl-21
 ├ left 240 ─┬────────────── children ─────────────────────┬ right 320 ──────┤
 ```
 
@@ -859,7 +861,7 @@ Added to `kit.tsx` in step 0:
 | --- | --- |
 | `Avatar({ name, src?, size = 24, square? })` | Initials or picture. `square` uses `rounded-control`, for companies. |
 | `Box({ on, mixed?, onChange, label })` | The 16px checkbox alone, for tables. Same look as `Check`. |
-| `Segmented({ label, value, options, onChange })` | Two to four choices in one 32px control (`rounded-control bg-press p-0.5`, the chosen one `bg-surface shadow-xs`). Board or Table, Phone or Desktop. Arrow keys move. |
+| `Segmented({ label, value, options, onChange })` | Two to four choices in one 32px control (`rounded-control bg-press p-0.5`, the chosen one `bg-surface shadow-xs`). Board or Table, Desktop or Phone. Arrow keys move. |
 | `Popover({ trigger, children, width, align })` | Base UI `Popover` in the kit's popup style |
 | `Kbd({ keys })` | Key hints: `text-caption text-fg-3 border border-line-2 rounded-tiny px-1` |
 | `Tabs` | Gains `href` (a tab can be a link) and `count` (a `tabular-nums text-fg-3` number after the title) |
@@ -888,7 +890,7 @@ Added to `kit.tsx` in step 0:
 
 **Phone** means under 640px unless a width is given. Every page header wraps its buttons under the title, and more than two buttons fold into one `⋯` menu.
 
-### 4.1 Home — `/app`
+### 4.1 Home: `/app`
 
 **Purpose.** Shows what needs me today.
 
@@ -896,7 +898,7 @@ Added to `kit.tsx` in step 0:
 Home                                                        [New ▾]
 Saturday 20 December
 ┌ Waiting for a yes · 2 ─────────────────────────────────────────────┐
-│ ✉ December news · to 1,204 people · asked by Rima         [Review] │
+│ ✉ December news · to 1,166 people · asked by Rima         [Review] │
 │ ⚙ Follow up after a form · automation · asked by Rima     [Review] │
 └────────────────────────────────────────────────────────────────────┘
 ┌ Today · 3 ───────────────────────┐ ┌ New since yesterday ─────────┐
@@ -908,7 +910,7 @@ Saturday 20 December
 ┌ This week ─────────────────────────────────────────────────────────┐
 │ New people 42 ▲8 │ Open deals 17 · $48,200 │ Clicked 312 │ Grade B │
 └────────────────────────────────────────────────────────────────────┘
-┌ Finish setting up · 2 of 5 done ──────────────────────────── Hide ┐
+┌ Finish setting up · 2 of 6 done ──────────────────────────── Hide ┐
 ```
 
 - **Content, in order.** Waiting for a yes; Today; New since yesterday; This week; Finish setting up. Each is a kit `Card`. An empty section is left out. The subtitle is today's date.
@@ -920,7 +922,7 @@ Saturday 20 December
 - **Phone.** One column in the same order. This week becomes a 2 × 2 grid.
 - **Data.** `home.get` every 30 s: `asks`, `tasks`, `meetings`, `news`, `week`, `setup`. `tasks.done`, `approvals.withdraw`, `teams.hideSetup`.
 
-### 4.2 People — `/app/people`
+### 4.2 People: `/app/people`
 
 **Purpose.** Find, sort and change the people you know.
 
@@ -940,14 +942,14 @@ All people │ My people │ Agreed to email │ +     [⌕ Find] [Filter] [Colu
 - **Content.** `PageHeader` with the view strip in `tabs`, then `DataTable` (3.1) filling the rest. Starting columns: Name, Email, Company, Job title, Phone, LinkedIn, Consent, Assigned to, Last happened, Added. With email checks open, an "Email check" column (the existing `VerdictTag`) is offered in Columns.
 - **Main action.** "New person" (primary). A kit `Sheet`: First name, Last name, Email, Company (`Combobox` with create), Phone. Button "Add person". If the email is already known, a line under the field reads "Ann Lee already has this address." with "Open Ann Lee", and the button is off.
 - **Other actions.** "Import" goes to `/app/import`. Header `⋯`: Merge duplicates (with the count), Bin, Export all people. A click on a name opens the Peek. Selection bar: Add to segment (`Combobox` with create, in a popover), Change a field, Assign, Export, and under `⋯` Merge, Check emails, Move to bin.
-- **Built-in views.** All people; My people (Assigned to is me); Agreed to email (Consent is any of Agreed).
+- **Views to start with.** All people and My people (Assigned to is me) are built in. Agreed to email (Consent is any of Agreed) is a shared view made for the team, and can be changed or deleted.
 - **Consent column.** A kit `Tag`: green "Agreed", gray "Not agreed", red "Stopped". It can't be edited in the cell. It changes only on the person (4.3).
 - **States.** Waiting: "Loading people". Empty: users icon, "No people yet", "Bring in a sheet of contacts, or add the first person by hand.", buttons "Import people" (primary) and "New person". No match: as 3.1.
 - **Confirmations.** Move to bin, up to 50: no dialog, toast "Moved 12 people to the bin. Undo". Over 50: `ApprovalSheet`, title "Move 240 people to the bin?", what "They leave lists, segments and campaigns. You can put them back for 30 days.", button "Move 240 to the bin".
 - **Phone.** List rows: name, then email · company. The header keeps "New person"; Import moves under `⋯`.
 - **Data.** `people.fields`, `people.list` (a contract `Query`), `people.create`, `people.change`, `people.remove`, `people.totals`, `people.export`, `views.list`, `views.save`, `views.remove`, `segments.add`.
 
-### 4.3 A person — `/app/people/[id]`
+### 4.3 A person: `/app/people/[id]`
 
 **Purpose.** Everything about one person, and the place to write what happened.
 
@@ -991,7 +993,7 @@ All people │ My people │ Agreed to email │ +     [⌕ Find] [Filter] [Colu
 - **Phone.** The header stacks, each contact value on its own line with its copy button. Tabs as above. The composer sticks to the bottom as a one-line field.
 - **Data.** `people.get`, `people.change`, `happenings.list`, `notes.create`, `tasks.create`, `consent.get`, `consent.record`, `consent.stop`, `people.related`, `people.exportOne`, `people.remove`, `people.erase`, `people.merge`.
 
-### 4.4 Companies — `/app/companies`
+### 4.4 Companies: `/app/companies`
 
 **Purpose.** The organisations your people work for, including clients.
 
@@ -1003,7 +1005,7 @@ All people │ My people │ Agreed to email │ +     [⌕ Find] [Filter] [Colu
 - **Phone.** List rows: name, then website · people count.
 - **Data.** `companies.fields`, `companies.list`, `companies.create`, `companies.change`, `companies.remove`, `companies.totals`, `companies.export`, `views.*`.
 
-### 4.5 A company — `/app/companies/[id]`
+### 4.5 A company: `/app/companies/[id]`
 
 **Purpose.** One client or prospect: its people, its deals, its invoices and its website.
 
@@ -1033,7 +1035,7 @@ All people │ My people │ Agreed to email │ +     [⌕ Find] [Filter] [Colu
 - **Narrower and phone.** As 4.3.
 - **Data.** `companies.get`, `companies.change`, `happenings.list`, `companies.related`, `runs.list` (by host), `problems.list` (by host).
 
-### 4.6 Deals — `/app/deals`
+### 4.6 Deals: `/app/deals`
 
 **Purpose.** See all work you're trying to win, and move it along.
 
@@ -1060,7 +1062,7 @@ All deals │ My deals │ +                     [⌕ Find] [Filter] [⋯]
 - **Phone.** Board, one column at a time (3.2). The `Segmented` control moves into the `⋯` menu.
 - **Data.** `deals.fields`, `deals.list` (one call for each column on the board, 50 a time), `deals.totals` (by stage, sum of amount), `deals.create`, `deals.change`, `deals.move`, `deals.remove`, `views.*`.
 
-### 4.7 A deal — `/app/deals/[id]`
+### 4.7 A deal: `/app/deals/[id]`
 
 **Purpose.** One piece of work, from first talk to invoice.
 
@@ -1084,7 +1086,7 @@ All deals │ My deals │ +                     [⌕ Find] [Filter] [⋯]
 - **Narrower and phone.** As 4.3. The stage bar scrolls sideways and keeps the current stage in view.
 - **Data.** `deals.get`, `deals.change`, `deals.move`, `happenings.list`, `deals.related`, `invoices.forDeal`.
 
-### 4.8 Tasks — `/app/tasks`
+### 4.8 Tasks: `/app/tasks`
 
 **Purpose.** What to do next, for me and for the team.
 
@@ -1111,7 +1113,7 @@ No date · 0
 - **Phone.** Rows become two lines: title, then what it is about · due day.
 - **Data.** `tasks.list` (mine, everyone, done), `tasks.create`, `tasks.change`, `tasks.done`, `tasks.remove`.
 
-### 4.9 Import — `/app/import` and `/app/import/[id]`
+### 4.9 Import: `/app/import` and `/app/import/[id]`
 
 **Purpose.** Bring a sheet of people, companies or deals into climbOS without making duplicates.
 
@@ -1139,7 +1141,7 @@ New import │ Earlier imports
 | --- | --- |
 | ① Add | "What is in the sheet?" `Segmented`: People, Companies, Deals. Then one card with three ways in: drop a file or "Choose a file" (CSV or Excel, up to 10 MB and 10,000 rows, read by `lib/sheet.ts`); paste rows into a kit `TextArea`; or paste a link to a Google Sheet that anyone with the link can view. A kit `Check`, "The first row has column names", starts ticked. Once the sheet is read, step ② opens by itself. |
 | ② Match columns | One row for each column: its name and three sample values on the left, a `Combobox` of fields on the right ("Don’t import" is the first choice; Admins also get "New field…"). climbOS matches what it can. A sure match shows a green "Matched". A guess shows an amber "Check" until someone touches it. To continue, people need Email or Name, companies need Name or Website, and deals need Name. |
-| ③ Already here | A sentence: "214 of these people are already in climbOS, by their email address." Kit `Radios`, "What should happen to them?": "Fill in what is empty" (start), "Replace with the sheet", "Skip them". Then "Add everyone to a segment" (`Combobox` with create; starts as a new one named "Import 20 Dec") and "Assign to" (`Combobox`; starts empty). Then **Email**, kit `Radios`: "They haven’t agreed to email yet" (start) or "They agreed to get email from us". The second is for Admins only and unfolds "How did they agree?" (the `Select` of 4.3) and a required note. |
+| ③ Already here | A sentence: "198 of these people are already in climbOS, by their email address." Kit `Radios`, "What should happen to them?": "Fill in what is empty" (start), "Replace with the sheet", "Skip them". Then "Add everyone to a segment" (`Combobox` with create; starts as a new one named "Import 20 Dec") and "Assign to" (`Combobox`; starts empty). Then **Email**, kit `Radios`: "They haven’t agreed to email yet" (start) or "They agreed to get email from us". The second is for Admins only and unfolds "How did they agree?" (the `Select` of 4.3) and a required note. |
 | ④ Check | Three numbers: 1,786 new, 198 to update, 16 left out. Under "left out", the reasons with counts ("9 have no email or name", "7 emails are written wrong") and "Download these rows". Then the first 20 rows as they will be saved, in a read-only `DataTable`. Then the email check step (4.34) when checks are open. The button names the act: "Import 1,984 people". |
 | ⑤ Import | `Job`: "Importing people", "640 of 2,000", "Each one is compared with the people already here. You can close this page." with "Stop". Then the result. |
 
@@ -1158,7 +1160,7 @@ New import │ Earlier imports
 - **Phone.** Each column to match becomes a card: name and samples, then the `Combobox` under them. The preview in step ④ shows as list rows.
 - **Data.** `imports.read` (rows and guessed matches), `imports.preview`, `imports.start`, `imports.get` (every 1.5 s while running), `imports.stop`, `imports.undo`, `imports.list`, `imports.skipped`.
 
-### 4.10 Merge duplicates — `/app/duplicates`
+### 4.10 Merge duplicates: `/app/duplicates`
 
 **Purpose.** Join records that are the same person or company.
 
@@ -1188,7 +1190,7 @@ People 34 │ Companies 6
 - **Phone.** The two records stack. Each field shows both values with a radio beside each.
 - **Data.** `duplicates.list` (by kind), `duplicates.merge`, `duplicates.dismiss`, `duplicates.mergeSure`, `duplicates.scan`.
 
-### 4.11 Bin — `/app/bin`
+### 4.11 Bin: `/app/bin`
 
 **Purpose.** Put back what was deleted by mistake.
 
@@ -1199,7 +1201,7 @@ People 34 │ Companies 6
 - **Phone.** List rows: name, then kind · deleted on.
 - **Data.** `bin.list` (a `Query` with `deleted: true`), `bin.restore`, `bin.erase`.
 
-### 4.12 Forms — `/app/forms` and `/app/forms/[id]`
+### 4.12 Forms: `/app/forms` and `/app/forms/[id]`
 
 **Purpose.** Choose which Livoform forms matter, and see each answer land on the right person.
 
@@ -1231,7 +1233,7 @@ Answers from your forms, on the right person
 - **Phone.** Rows wrap: name and switch on line one, counts on line two. The Fields tab uses the card form of 4.9.
 - **Data.** `forms.connection`, `forms.connect`, `forms.disconnect`, `forms.list`, `forms.follow`, `forms.get`, `forms.answers`, `forms.fields`, `forms.match`, `forms.settings`, `forms.save`.
 
-### 4.13 Meetings — `/app/meetings`
+### 4.13 Meetings: `/app/meetings`
 
 **Purpose.** See who booked time with the team, and what to do before and after.
 
@@ -1254,7 +1256,7 @@ Bookings │ Meeting types
 - **Phone.** List rows: when · type, then person · with.
 - **Data.** `meetings.connection`, `meetings.connect`, `meetings.types`, `meetings.follow`, `meetings.bookings`, `meetings.settings`, `meetings.save`.
 
-### 4.14 Segments — `/app/segments`
+### 4.14 Segments: `/app/segments`
 
 **Purpose.** Keep groups of people that campaigns and automations can use.
 
@@ -1265,14 +1267,14 @@ Bookings │ Meeting types
 - **Phone.** List rows: name, then kind · people.
 - **Data.** `segments.list`, `segments.create`, `segments.rename`, `segments.remove`.
 
-### 4.15 A segment — `/app/segments/[id]`
+### 4.15 A segment: `/app/segments/[id]`
 
 **Purpose.** Say who is in a group, and see them.
 
 ```
 ‹ Segments
 Newsletter readers  ● Live                 [Email these people] [⋯]
-1,204 people · 1,166 agreed to email · changed today by Faisal
+1,204 people · 1,170 agreed to email · changed today by Faisal
 ┌ Who is in it ─────────────────────────────────────────── [Edit] ┐
 │ [Consent: Agreed] [Filled in Newsletter sign-up, ever]          │
 └─────────────────────────────────────────────────────────────────┘
@@ -1290,7 +1292,7 @@ People │ Used in 3 │ Size
 - **Phone.** The card's chips wrap. The builder stacks (3.6).
 - **Data.** `segments.get`, `segments.count`, `segments.save`, `segments.people`, `segments.uses`, `segments.size`, `segments.addPeople`, `segments.removePeople`, `segments.copy`.
 
-### 4.16 Campaigns — `/app/campaigns`
+### 4.16 Campaigns: `/app/campaigns`
 
 **Purpose.** Every email sent to a group, and how each did.
 
@@ -1302,7 +1304,7 @@ People │ Used in 3 │ Size
 - **Phone.** List rows: name and state, then segment · when.
 - **Data.** `campaigns.list`, `campaigns.create`, `campaigns.copy`, `campaigns.remove`, `sending.state`.
 
-### 4.17 A campaign, before it is sent — `/app/campaigns/[id]`
+### 4.17 A campaign, before it is sent: `/app/campaigns/[id]`
 
 **Purpose.** Five things to settle before an email can go.
 
@@ -1324,7 +1326,7 @@ Saved at 14:02
 
 | Row | Controls when unfolded |
 | --- | --- |
-| To | `Combobox` of segments, with "New segment…". Under it: "1,166 of 1,204 can be emailed. 38 haven’t agreed or have stopped." Then "Topic" (kit `Select` of the email topics in 4.35). People who turned that topic off are left out. |
+| To | `Combobox` of segments, with "New segment…". Under it: "1,166 of 1,204 can be emailed. 38 haven’t agreed, have stopped or turned this topic off." Then "Topic" (kit `Select` of the email topics in 4.35). People who turned that topic off are left out. |
 | From | Name (`Field`), address (kit `Select` of addresses on the verified domain), "Replies go to" (`Field`). |
 | Subject | `Field`, 150 characters at most. A counter appears from 60: "Long subjects get cut off on phones." Then "Preview text" (`Field`) and "Insert a field". |
 | Email | A 160px picture of the email once written, with "Edit the email". |
@@ -1338,7 +1340,7 @@ Saved at 14:02
 - **Phone.** Rows stack: label, value, then the button under them.
 - **Data.** `campaigns.get`, `campaigns.save`, `segments.list`, `segments.count`, `sending.addresses`, `consent.topics`, `campaigns.unschedule`, `approvals.withdraw`.
 
-### 4.18 The email editor — `/app/campaigns/[id]/edit`
+### 4.18 The email editor: `/app/campaigns/[id]/edit`
 
 **Purpose.** Write and lay out one email.
 
@@ -1371,7 +1373,7 @@ Saved at 14:02
 - **Phone and narrow (under 900px).** The email fills the width. "Add" and the block's settings are sheets that rise from the bottom. Blocks reorder with "Move up" and "Move down".
 - **Data.** `campaigns.get`, `campaigns.saveEmail`, `campaigns.upload`, `campaigns.test`, `people.fields`, `teams.get` (branding, people).
 
-### 4.19 Review and send — `/app/campaigns/[id]/review`
+### 4.19 Review and send: `/app/campaigns/[id]/review`
 
 **Purpose.** See exactly who gets what, then give the yes.
 
@@ -1410,7 +1412,7 @@ Review and send                   [Send a test] [Schedule for 1,166 people…]
 - **Phone.** One column: Who gets it, Checks, When, then the email. The main button is fixed to the bottom of the screen.
 - **Data.** `campaigns.review` (counts, reasons, checks), `campaigns.preview`, `campaigns.approve`, `approvals.ask`, `campaigns.test`, `campaigns.leftOut`.
 
-### 4.20 Campaign results — `/app/campaigns/[id]` once sending starts
+### 4.20 Campaign results: `/app/campaigns/[id]` once sending starts
 
 **Purpose.** Did people get it, did they act, and who.
 
@@ -1441,7 +1443,7 @@ Opened: at least 610. Mail apps hide many opens, so go by clicks.
 - **Phone.** Tiles in a 2-column grid. Charts stack.
 - **Data.** `campaigns.results`, `campaigns.people`, `campaigns.links`, `campaigns.stop`, `campaigns.export`.
 
-### 4.21 The pages people outside see — `/u/[token]` and `/u/[token]/preferences`
+### 4.21 The pages people outside see: `/u/[token]` and `/u/[token]/preferences`
 
 **Purpose.** Let anyone who gets our email stop it, or choose what they get, without signing in.
 
@@ -1483,7 +1485,7 @@ Opened: at least 610. Mail apps hide many opens, so go by clicks.
 - **Access.** One `h1`. The address is plain text. Tick boxes are real inputs styled like kit `Check`. Contrast is AA in both themes.
 - **Data.** Server-rendered from the signed token: `public.subscription` (address, team branding, topics, state), `public.unsubscribe`, `public.resubscribe`, `public.savePreferences`, `public.reason`. All are limited per address and per network.
 
-### 4.22 Automations — `/app/automations`
+### 4.22 Automations: `/app/automations`
 
 **Purpose.** See what runs by itself, and whether it is on.
 
@@ -1496,7 +1498,7 @@ Opened: at least 610. Mail apps hide many opens, so go by clicks.
 - **Phone.** List rows: name and state, then what starts it.
 - **Data.** `automations.list`, `automations.pause`, `automations.resume`, `automations.copy`, `automations.remove`.
 
-### 4.23 Recipes — `/app/automations/recipes`
+### 4.23 Recipes: `/app/automations/recipes`
 
 **Purpose.** Ready-made automations to start from.
 
@@ -1532,7 +1534,7 @@ Automations │ Recipes │ Standing instructions
 - **Phone.** One card to a row.
 - **Data.** `recipes.list` (with what each needs and whether the team has it), `recipes.use`.
 
-### 4.24 The automation canvas — `/app/automations/[id]`
+### 4.24 The automation canvas: `/app/automations/[id]`
 
 **Purpose.** See and change what an automation does, step by step.
 
@@ -1591,13 +1593,13 @@ Cost     Free
 ```
 
   A change since the last test shows the amber check "Not tested since the last change", with "Test run". Members get "Ask for approval".
-- **While it is on.** The canvas is read only. A line under the bar reads "This automation is on. Pause it to change it." with "Pause". Each step shows how many people are at it now ("37 here"). Pausing reads "Paused. 12 people are inside and wait where they are." with "Resume".
+- **While it is on.** The canvas is read only. A line under the bar reads "This automation is on. Pause it to change it." with "Pause". Each step shows how many people are at it now ("37 here"). Pausing reads "Paused. 12 people are inside and wait where they are." with "Resume". After a change to who can enter or to a step that sends email, "Resume" becomes "Turn on…" and needs the yes again.
 - **Other actions.** Bar `⋯`: Rename, Duplicate, Delete…. Zoom: −, +, Fit (also the keys `-`, `+`, `0`). Space and drag pans.
 - **States.** Opening: "Opening the automation". Saving: the bar reads "Saving…", then "Saved". Waiting for approval: an amber line, "Rima asked Faisal to turn this on.", with "Review" for Admins.
 - **Phone and narrow (under 900px).** The canvas is hidden. The Steps panel is the page. Selecting a step opens its settings as a full-screen sheet. Test run, Turn on and Pause stay in the bar.
 - **Data.** `automations.get`, `automations.save`, `automations.approve`, `approvals.ask`, `automations.pause`, `automations.resume`, `automations.estimate` (how many would enter), `segments.list`, `forms.list`, `meetings.types`.
 
-### 4.25 Test run — inside the canvas
+### 4.25 Test run: inside the canvas
 
 **Purpose.** See what an automation would do to one person, with nothing sent.
 
@@ -1629,7 +1631,7 @@ Cost     Free
 - **Phone.** A full-screen sheet with the same lines.
 - **Data.** `automations.test` (person, which way out of each check), `automations.testSend`.
 
-### 4.26 Run history — `/app/automations/[id]?tab=runs`
+### 4.26 Run history: `/app/automations/[id]?tab=runs`
 
 **Purpose.** What an automation did to each person, and why.
 
@@ -1660,7 +1662,7 @@ Cost     Free
 - **Phone.** Tiles in a 2-column grid. List rows: person, then state.
 - **Data.** `automations.runs`, `automations.run`, `automations.eject`, `automations.retry`, `automations.counts`.
 
-### 4.27 Visits — `/app/visits`
+### 4.27 Visits: `/app/visits`
 
 **Purpose.** What real people do on your websites, and which of them you know.
 
@@ -1691,7 +1693,7 @@ People you know who visited
 - **Phone.** Tiles in a 2-column grid. Cards stack. The table becomes list rows.
 - **Data.** `visits.sites`, `visits.addSite`, `visits.check`, `visits.summary`, `visits.days`, `visits.pages`, `visits.sources`, `visits.people`.
 
-### 4.28 Reports — `/app/reports`
+### 4.28 Reports: `/app/reports`
 
 **Purpose.** Whether the work paid off, across every part.
 
@@ -1726,7 +1728,7 @@ Overview │ Marketing │ Sales │ Website
 - **Phone.** Tiles in a 2-column grid. One chart to a row. Tables become list rows.
 - **Data.** `reports.overview`, `reports.marketing`, `reports.sales`, `reports.website`, `reports.export`. Each takes the dates and whether to compare.
 
-### 4.29 Social — `/app/social`
+### 4.29 Social: `/app/social`
 
 **Purpose.** See what is planned to post and how posts did. Writing and publishing stay in Influaincer.
 
@@ -1748,7 +1750,7 @@ Tue 23 Dec
 - **Phone.** Planned rows wrap to two lines. Published becomes list rows.
 - **Data.** `social.connection`, `social.connect`, `social.planned`, `social.published`.
 
-### 4.30 Invoices — `/app/invoices`
+### 4.30 Invoices: `/app/invoices`
 
 **Purpose.** Bill for won work and see what has been paid.
 
@@ -1784,7 +1786,7 @@ Note      [                                        ]
 - **Phone.** List rows: number · company, then amount and state. The sheet's lines stack.
 - **Data.** `invoices.connection`, `invoices.connect`, `invoices.list`, `invoices.totals`, `invoices.create`, `invoices.send`, `invoices.get`, `invoices.remind`, `invoices.markPaid`, `invoices.cancel`, `invoices.forDeal`.
 
-### 4.31 Growth — `/app/growth`
+### 4.31 Growth: `/app/growth`
 
 **Purpose.** What to change next, and whether it worked. The page that exists today, widened beyond the website.
 
@@ -1824,7 +1826,7 @@ Suggested
 - **Phone.** As today.
 - **Data.** `growth.list`, `growth.plan`, `growth.decide`, `growth.measure` (existing), `growth.make` (turns an approved idea into its draft).
 
-### 4.32 Ask climbOS — a panel on every page
+### 4.32 Ask climbOS: a panel on every page
 
 **Purpose.** Say what you want done, in words.
 
@@ -1858,7 +1860,7 @@ Suggested
 - **Never shown.** Model names, model prices, or which model answered. Costs are in dollars of credit.
 - **Data.** `assistant.step` (existing).
 
-### 4.33 Standing instructions — `/app/assistant`
+### 4.33 Standing instructions: `/app/assistant`
 
 **Purpose.** Things the assistant does on a schedule. The page stays as it is.
 
@@ -1899,7 +1901,7 @@ One component, `EmailCheckStep` (`screens/email-check.tsx`), built from the exis
 - **Phone.** The card's foot stacks its buttons.
 - **Data.** `emails.lists` (for `open`), `emails.estimate` (how many are new, the price), `emails.start`, `emails.get`, `emails.rows` (existing).
 
-### 4.35 Settings — `/app/settings/[section]`
+### 4.35 Settings: `/app/settings/[section]`
 
 **Purpose.** Set the team up once. Everything saves by itself.
 
@@ -2020,7 +2022,7 @@ States for the whole section: waiting "Checking your connections". The amber and
 
 A click is a click, a tap, a drag or a key press that acts. Typing isn't counted. Each target is the most it may take when nothing goes wrong.
 
-### 5.1 Our team's first day — target: 30 clicks, under an hour at the screen
+### 5.1 Our team's first day (target: 30 clicks, under an hour at the screen)
 
 | # | Step | Where | Clicks |
 | --- | --- | --- | --- |
@@ -2036,7 +2038,7 @@ A click is a click, a tap, a drag or a key press that acts. Typing isn't counted
 
 The visits script (the sixth row) waits for whoever can edit the website. The DNS records can take an hour to be found; nothing else waits on them.
 
-### 5.2 Import 2,000 contacts from a sheet — target: 5 clicks
+### 5.2 Import 2,000 contacts from a sheet (target: 5 clicks)
 
 | # | Step | Clicks |
 | --- | --- | --- |
@@ -2047,7 +2049,7 @@ The visits script (the sixth row) waits for whoever can edit the website. The DN
 | 5 | Step ④: read the three numbers. "Import 1,984 people". | 1 |
 |   | The bar runs. "See them" opens People on the new segment. | (1) |
 
-### 5.3 A form answer becomes a follow-up automation — target: 11 clicks
+### 5.3 A form answer becomes a follow-up automation (target: 12 clicks)
 
 | # | Step | Clicks |
 | --- | --- | --- |
@@ -2060,7 +2062,7 @@ The visits script (the sixth row) waits for whoever can edit the website. The DN
 
 From then on, each answer shows on the person's history, and each run shows under Runs with every step.
 
-### 5.4 The first campaign — target: 12 clicks
+### 5.4 The first campaign (target: 12 clicks)
 
 | # | Step | Clicks |
 | --- | --- | --- |
@@ -2074,7 +2076,7 @@ From then on, each answer shows on the person's history, and each run shows unde
 | 8 | The 30 s hold passes. The results page fills in. | 0 |
 |   | Optional: "Send a test" first. | (2) |
 
-### 5.5 A website problem becomes a fix and a measured result — target: 8 clicks
+### 5.5 A website problem becomes a fix and a measured result (target: 8 clicks)
 
 | # | Step | Where | Clicks |
 | --- | --- | --- | --- |
@@ -2088,7 +2090,7 @@ From then on, each answer shows on the person's history, and each run shows unde
 
 With the recipe "Tell a client their problem is fixed" on, a task to pass the result on appears by itself.
 
-### 5.6 A deal, from first contact to invoice — target: 8 clicks
+### 5.6 A deal, from first contact to invoice (target: 8 clicks)
 
 | # | Step | Where | Clicks |
 | --- | --- | --- | --- |
@@ -2353,7 +2355,7 @@ Never a pie, a ring, a 3D shape, two scales on one chart, or bars standing uprig
 
 ### 7.6 Colour by part
 
-Series and history icons take the colour of the part the number belongs to. These six are new tokens in `packages/design-tokens/src/tokens.json`. Each has at least 3:1 against `surface` in its own theme, which is the level for graphics. They are for marks only: bars, lines, dots and icon circles. Labels and values stay `text-fg`.
+Series and history icons take the colour of the part the number belongs to: `type Part = "customers" | "deals" | "marketing" | "incoming" | "website" | "other"`. These six are new tokens in `packages/design-tokens/src/tokens.json`. Each has at least 3:1 against `surface` in its own theme, which is the level for graphics. They are for marks only: bars, lines, dots and icon circles. Labels and values stay `text-fg`.
 
 | Token | Covers | Light | On white | Dark | On `#171a15` | Icon |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -2396,7 +2398,7 @@ Agents are the ones in `docs/PLATFORM-PLAN.md`. "Step 0" is the coordinator. A f
 | --- | --- | --- | --- | --- | --- |
 | Shell and shared base | Sidebar, Tests list, route stubs | `DataTable`, `Board`, `Peek`, `RecordHeader`, `FieldList`, `CopyValue`, `FilterBuilder`, `FilterChips`, `Combobox`, `MultiCombobox`, `DateField`, `TimeField`, `DateRange`, `Toasts`, `Job`, `JobsRow`, `Blocked`, `OfflineBar`, `Stale`, `Failed`, `ApprovalSheet`, `Stepper`, `Workspace`, `Stat`, `Bars`, `Line`, `Funnel`, `Split`, kit additions | all | `ui/kit.tsx`, `ui/icons.ts`, `ui/table.tsx`, `ui/board.tsx`, `ui/peek.tsx`, `ui/record.tsx`, `ui/filters.tsx`, `ui/combobox.tsx`, `ui/date.tsx`, `ui/toast.tsx`, `ui/progress.tsx`, `ui/states.tsx`, `ui/approval.tsx`, `ui/stepper.tsx`, `ui/workspace.tsx`, `ui/chart.tsx`, `screens/shell.tsx`, `screens/tests.tsx`, `screens/commands.ts`, `screens/automation-tabs.tsx`, `proxy.ts`, `packages/design-tokens/src/tokens.json`, every `app/(app)/app/**/page.tsx` | Step 0 |
 | CRM server | none | none | none | Server files for people, companies, deals, tasks, notes, views, import, merge, export, bin | A |
-| CRM screens | 4.2 to 4.11 | `Timeline`, `Composer`, deal card, stage bar, import steps, merge compare | `PageHeader`, `Tabs`, `Sheet`, `Confirm`, `Card`, `Row`, `Field`, `Radios`, `Check`, `Select`, `Tag`, `Empty`, `Notice`, `Waiting`, `Menu`, `Copy` | `ui/timeline.tsx`, `ui/composer.tsx`, `screens/people.tsx`, `screens/person.tsx`, `screens/companies.tsx`, `screens/company.tsx`, `screens/deals.tsx`, `screens/deal.tsx`, `screens/tasks.tsx`, `screens/import.tsx`, `screens/duplicates.tsx`, `screens/bin.tsx`, `screens/crm.commands.ts` | B |
+| CRM screens | 4.2 to 4.11 | `Timeline`, `Composer`, deal card, stage bar, import steps, merge compare | `PageHeader`, `Tabs`, `Sheet`, `Confirm`, `Card`, `Row`, `Field`, `Radios`, `Check`, `Select`, `Tag`, `Empty`, `Notice`, `Waiting`, `Menu`, `Copy` | `ui/timeline.tsx`, `ui/composer.tsx`, `screens/people.tsx`, `screens/person.tsx`, `screens/companies.tsx`, `screens/company.tsx`, `screens/deals.tsx`, `screens/deal.tsx`, `screens/tasks.tsx`, `screens/import.tsx`, `screens/duplicates.tsx`, `screens/bin.tsx`, `screens/record-peek.tsx`, `screens/crm.commands.ts` | B |
 | Forms and meetings | 4.12, 4.13 | `ConnectionCard`, field match table | `Card`, `Row`, `Switch`, `Tabs`, `Sheet`, `Select`, `Tag`, `Empty` | `ui/connection.tsx`, `screens/forms.tsx`, `screens/meetings.tsx`, `screens/match.tsx`, `screens/incoming.commands.ts` | C |
 | Segments and campaigns | 4.14 to 4.21 | `EmailEditor`, campaign checklist, review page, results, public pages | `Card`, `Row`, `Radios`, `Select`, `Field`, `Tabs`, `Tag`, `Notice`, `Sheet`, `Confirm` | `screens/segments.tsx`, `screens/segment.tsx`, `screens/campaigns.tsx`, `screens/campaign.tsx`, `screens/editor.tsx`, `screens/review.tsx`, `screens/results.tsx`, `screens/marketing.commands.ts`, `app/u/[token]/page.tsx`, `app/u/[token]/preferences/page.tsx` | D |
 | Automation | 4.22 to 4.26 | Canvas, step cards, steps panel, step settings, test run, run Peek | `Radios`, `Check`, `NumberField`, `Select`, `Menu`, `Tag`, `Sheet`, `Confirm` | `screens/automations.tsx`, `screens/recipes.tsx`, `screens/canvas.tsx`, `screens/steps.tsx`, `screens/test-run.tsx`, `screens/runs.tsx`, `screens/automation.commands.ts` | E |
@@ -2414,6 +2416,7 @@ Agents are the ones in `docs/PLATFORM-PLAN.md`. "Step 0" is the coordinator. A f
 | Commands | each part's `*.commands.ts` | I (`ui/command.tsx`) | `export const commands: Command[]` (3.9) |
 | Field matching | C (`screens/match.tsx`) | B (import step ②) | `MatchTable({ columns, fields, value, onChange, canCreate })` |
 | Invoice from a deal | G (`screens/invoices.tsx`) | B (deal page, Won toast) | `InvoiceSheet({ deal, onClose }: { deal: string; onClose: () => void })` |
+| The record Peek | B (`screens/record-peek.tsx`) | Everyone; step 0 mounts it once in the shell | `RecordPeek()` reads `?peek=kind:id` and draws the Peek for a person, company, deal, task or note. Other things (an invoice, a booking, a run, a form answer, a post) draw their own Peek on their own page. |
 | New deal, new person | B | C, G, I | `DealSheet({ person?, company?, stage?, onClose })`, `PersonSheet({ company?, onClose })` |
 
 **Shared data the base must have,** beyond what the platform plan lists for step 0: saved views (`views`), approval requests (`approvals`), running jobs (`jobs`), email topics, and the stop list.
@@ -2476,11 +2479,11 @@ A page is done when every line is ticked, in light and dark.
 
 Where the plan left something open, this is what was chosen.
 
-1. **One sidebar, no tool dropdown.** Three labelled groups that fold, 17 rows, no second level.
+1. **One sidebar, no tool dropdown.** Three labelled groups that fold, 17 rows (18 while email checks are open), no second level.
 2. **Home is `/app`.** The test form moved to `/app/tests/new`, and `/app?…` redirects there.
 3. **Growth and Reports sit at the top level,** beside Home and Tasks, because they span every part.
 4. **No client switcher.** A client is a company. Its page gathers its people, deals, invoices and website tests.
-5. **Lists open a Peek; links from elsewhere open the page.** Tasks, notes, invoices, bookings, runs and form answers have no page of their own.
+5. **A record in a list opens a Peek; a link from elsewhere opens its page.** That covers people, companies and deals. Tasks, notes, invoices, bookings, runs and form answers have no page of their own. Segments, campaigns, automations and forms always open as pages.
 6. **Views save by themselves.** A Member's change to a shared view stays theirs until an admin saves it for the team.
 7. **One sort, groups one level deep.** Both match the contract, and both are enough.
 8. **The canvas lays itself out.** Steps can't be dragged to free positions. The Steps panel is the keyboard path and the phone layout.
@@ -2513,4 +2516,4 @@ Where the plan left something open, this is what was chosen.
 7. **Sending an invoice is a send.** The plan's approval rule names campaigns and automations only. Here an invoice needs an admin's yes too.
 8. **Involets must report paid and overdue,** not only make invoices, or the invoice list and the "Chase an unpaid invoice" recipe can't work.
 9. **Agents D and E share the email editor in the same step.** Its signature is fixed in 8.1 so neither waits.
-10. **New test must accept an address in its link,** so a company page can start a test of that company's website.
+10. **New test and Problems must read an address from their link.** A company page starts a test of that company's website, and Visits links to the problems of one page. Both screens belong to step 0.
