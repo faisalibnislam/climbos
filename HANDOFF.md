@@ -196,12 +196,12 @@ Only the owner can do 1 to 4. The Resend key is in place since 2026-12-21.
 3. Have the terms and privacy texts reviewed.
 4. Before selling credit: a Polar organization for Space Cherries LLC. Ask Polar first whether AI credit and simulated visitors are allowed.
 5. A plan waiting for the owner: [docs/LOCAL-AI-PLAN.md](docs/LOCAL-AI-PLAN.md) (models on the Mac).
-6. Remove the old settings from the Vercel project, the old folders and the empty Convex projects, if the owner agrees.
-7. Settle the license: the repository says AGPL-3.0, the apps say "All rights reserved".
-8. Renew both Developer ID certificates before 2027-02-01.
+6. Settle the license: the repository says AGPL-3.0, the apps say "All rights reserved".
+7. Renew both Developer ID certificates before 2027-02-01.
 
 ## Change log
 
+- 2026-12-21: Cleanup. The Vercel project keeps only the 7 settings the website reads (CLOUD_URL, WEB_SECRET, RUNNER_URL, RENDER_SECRET, SITE_URL, GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET); 24 old Supabase and leads-app settings were deleted. The two empty Convex projects named climbos-auth were deleted. The local Twenty folders are gone.
 - 2026-12-21: Google sign-in uses the OAuth client "climbOS web sign-in" in the Google Cloud project climbOS Desktop (the old client had been deleted). Its ID and secret are in Vercel.
 - 2026-12-21: Sign-in with Google, in browsers only (Google refuses sign-in inside the Mac app's window). It replaces the password step only: the address must have an invitation or an account, and the authenticator code still follows. The web server trades Google's code itself (PKCE and state), so the secret stays in Vercel. Needs `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` in Vercel and the redirect address `https://climbos.app/auth/google/callback` on that Google client; without them the button doesn't show.
 - 2026-12-21: No trial run before launch. The owner will do the first real sign-in and website test on the live site later.
