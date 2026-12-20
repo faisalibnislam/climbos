@@ -192,7 +192,7 @@ To bring email verification back, revert the commit that removed it.
 Only the owner can do 1 to 5.
 
 1. Make a Resend key that may only send from climbos.app, and save it as `RESEND_API_KEY` in the Convex project `climbos-cloud`. No email goes out without it, so nobody can sign in for the first time.
-2. Sign in at climbos.app with the admin address, then save the Anthropic key in Admin, Claude and cost.
+2. Sign in at climbos.app with the admin address, then save the Anthropic key in Admin, Claude and cost. The owner will try the first real test on the live site later; there is no separate trial run first.
 3. Put an Anthropic key in `apps/runner/.env.bench` for the practice bench. The owner approved up to $100.
 4. Have the terms and privacy texts reviewed.
 5. Before selling credit: a Polar organization for Space Cherries LLC. Ask Polar first whether AI credit and simulated visitors are allowed.
@@ -203,6 +203,7 @@ Only the owner can do 1 to 5.
 
 ## Change log
 
+- 2026-12-21: No trial run before launch. The owner will do the first real sign-in and website test on the live site later.
 - 2026-12-20: climbOS is website testing only, and that version is live. GitHub's automatic checks work again: they get their browsers and placeholder settings, and no longer test the retired app. Email verification, the dropdown between tools, the old relay and the old documents were removed, and the platform was archived. The Mac release script now takes `wrangler` from the repository root.
 - 2026-12-20: climbos.app went live with the new product, invite only. One Claude key with a monthly limit, a choice of who pays, and a model for each of eight jobs. The server's firewall was fixed on its first real run: it had blocked IPv6 neighbour discovery. Mac 1.6.0 (26) was published.
 - 2026-12-20: Email verification, the second tool, with the dropdown that switches tools. It's in the app, the API, the chat apps, the docs and the privacy policy.
