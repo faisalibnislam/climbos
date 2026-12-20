@@ -14,9 +14,9 @@ import type { Infer } from "convex/values";
 type Stored = Infer<typeof modelUse>;
 export type Use = Required<Stored>;
 const haiku = "claude-haiku-5-5", sonnet = "claude-sonnet-5-5", opus = "claude-opus-5-5";
-const START: Use = { people: haiku, prepare: sonnet, situations: haiku, visitors: opus, report: opus, check: opus, questions: sonnet, translate: sonnet };
+const START: Use = { people: haiku, prepare: sonnet, situations: haiku, visitors: opus, report: opus, check: opus, questions: sonnet, translate: sonnet, growth: opus, assistant: haiku };
 /** A choice made before a job could be chosen on its own keeps the model that did it then. */
-const full = (s: Stored): Use => ({ situations: s.prepare, check: s.report, questions: s.visitors, translate: s.prepare, ...s });
+const full = (s: Stored): Use => ({ situations: s.prepare, check: s.report, questions: s.visitors, translate: s.prepare, growth: s.report, assistant: haiku, ...s });
 const usual = async (ctx: QueryCtx | MutationCtx): Promise<Use> => { const s = (await ctx.db.query("settings").first())?.use; return s ? full(s) : START; };
 
 /** What this team's tests use now, and whether the team may choose. */
@@ -25,7 +25,7 @@ export async function modelsOf(ctx: QueryCtx | MutationCtx, team: Doc<"teams">) 
   return { models: allowed, ownModels: Boolean(allowed && team.use), use: allowed && team.use ? full(team.use) : await usual(ctx) };
 }
 const checked = (use: Stored) => { for (const id of Object.values(use)) if (!MODELS[id]) fail("invalid", "Choose one of the listed models."); return use; };
-const names: Record<keyof Use, string> = { people: "creating visitors", prepare: "reading the website", situations: "reasons to visit", visitors: "visitors", report: "report", check: "checking findings", questions: "questions", translate: "translations" };
+const names: Record<keyof Use, string> = { people: "creating visitors", prepare: "reading the website", situations: "reasons to visit", visitors: "visitors", report: "report", check: "checking findings", questions: "questions", translate: "translations", growth: "growth ideas", assistant: "assistant" };
 const listed = (use: Stored) => (Object.entries(full(use)) as [keyof Use, string][]).map(([job, id]) => `${names[job]} ${MODELS[id]!.title}`).join(", ");
 
 /** For the estimates on the website. The web server turns it into credit and never sends it on. */

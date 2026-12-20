@@ -3,7 +3,7 @@ import { completed, title, type Finding, type Run } from "./types.ts";
 
 /** A name after @ would notify somebody in a tracker, and text from a website can hold one. */
 const quiet = (s: string) => s.replace(/\s+/g, " ").replace(/@(?=[\w-])/g, "@\u200b").replace(/#(?=\d)/g, "#\u200b").replace(/<(?=[!/a-z])/gi, "&lt;").trim();
-function proof(run: Run, f: Finding) {
+export function proof(run: Run, f: Finding) {
   return f.evidence.flatMap((e) => {
     const v = run.visits.find((x) => x.id === e.visitor), step = v?.steps[e.step];
     if (!v || !step) return [];

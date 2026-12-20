@@ -6,7 +6,7 @@ export type Model = { id: string; title: string; /** Dollars per million tokens.
 export const models = shared.models as Model[];
 const OPUS = models.find((m) => m.id === "claude-opus-5-5")!;
 /** The jobs Claude does. Each can have its own model. */
-export type Job = "people" | "prepare" | "situations" | "visitors" | "report" | "check" | "questions" | "translate";
+export type Job = "people" | "prepare" | "situations" | "visitors" | "report" | "check" | "questions" | "translate" | "growth" | "assistant";
 export type ModelUse = Record<Job, string>;
 export const jobs = shared.jobs as { id: Job; title: string; note: string; /** For whoever chooses. */ suits: string }[];
 /** A chat app plays the visitors on its own plan, so climbOS counts no cost. */
@@ -36,6 +36,8 @@ export function estimateJob(job: Job, use: ModelUse, visitors: number) {
     case "check": return cost(4000 + visitors * 1500, 2000); // up to three screens for each finding
     case "questions": return cost(5000, 300);
     case "translate": return cost(9000, 12_000);
+    case "growth": return cost(9000, 3500);
+    case "assistant": return cost(3 * 7000, 900); // one request, usually three steps
   }
 }
 /** The jobs that make up a test. The others happen before or after it. */

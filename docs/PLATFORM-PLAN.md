@@ -1,109 +1,125 @@
-# climbOS as a growth platform: the plan
+# climbOS platform: the final plan
 
-Written December 20, 2026. Licences, prices and limits were read that day from each project's own pages. Sources are linked where a decision rests on them. Nothing here is built yet.
+December 20, 2026. This replaces the plan written earlier the same day. It includes what the owner decided since then and what I found by reading Twenty's source (commit `e9f8331a`).
 
-## Recommendation
+## What we're building
 
-Build one customer record inside climbOS and keep it on Convex. Bring in your own Livoform, Meetrao and Involets, which already run on Convex. Use open-source libraries for the hard parts of the screens, and separate open-source services only where a job is too big for Convex.
+climbOS finds why a website loses customers, helps fix it, and follows up with the people who were interested. It's for agencies first, then for small companies that run their own site.
 
-I would not run Twenty, Mautic, Unomi, Activepieces and Chatwoot side by side with a shared skin. ChatGPT is right about one product and one customer record, and right to drop ERP. But each of those apps keeps its own contacts, users and permissions, so most of the work would go into keeping copies in step. Several also rule themselves out:
+People see one product with one sign-in, one team and one record per customer. These are its parts:
 
-| Suggested | Problem | Use instead |
+| Part | Built from | State |
 | --- | --- | --- |
-| Twenty | The best open CRM, but one install allows [5 workspaces](https://docs.twenty.com/developers/self-host/capabilities/setup) without a paid key. climbOS needs one per customer team | Our own CRM, with TanStack Table. Ask Twenty for a price first (see Decisions) |
-| Mautic, ERPNext, Frappe | Frappe and ERPNext need one site per customer. I found no multi-customer mode for Mautic either | Our own segments and campaigns |
-| Dittofeed | The closest fit for journeys, but multi-tenancy and white label are in a closed edition | Our own automation, drawn with React Flow |
-| Activepieces | Embedding it starts at [$36,000 a year](https://www.activepieces.com/pricing) | The same |
-| n8n, NocoDB, RudderStack, Tracardi, Invoice Ninja | Their licences restrict selling a hosted product built on them | Not used |
-| Cal.com | [Closed its source in April 2026](https://cal.com/blog/cal-diy-open-source-to-closed-source) | Meetrao |
-| Formbricks | Contacts, segments and hiding its name need a paid key | Livoform |
-| PostHog | Self-hosting is [officially unsupported](https://posthog.com/docs/self-host) and wants 16 GB | Our own events, then ClickHouse |
-| Grist, Baserow | Good products, but a second database and login | CRM tables with custom fields |
+| Website tests | climbOS | Live |
+| Growth agent and "Ask climbOS" | climbOS | Written and passing its unit tests; not checked in a browser |
+| Email verification | climbOS | Built, paused by the owner |
+| CRM | Twenty, used through its API, with our own screens | To build |
+| Forms | Livoform, through its API | To build |
+| Meetings | Meetrao, through its API | To build |
+| Segments and campaigns | Our own | To build |
+| Automation | Our own builder on React Flow | To build |
+| Website visits and reports | Our own | To build |
+| Social posts | Influaincer, through its API | To build |
+| Invoices | Involets, which needs a small API first | To build |
 
-## The open-source foundation
+**Left out, as decided:** a database of people to contact, phone dialer, call recording, landing pages, full ERP, full spreadsheet app, n8n code. A support inbox waits until customers ask for it.
 
-| Part | Licence | What it does for us |
+**Stays as it is:** Convex, the website test engine, credits, invite only, nothing for sale.
+
+## One decision has to change: how we use Twenty
+
+The decision was to fork Twenty and raise its 5-workspace limit. The limit itself is in open code. The trouble is what surrounds it.
+
+- **880 of Twenty's server files carry its commercial licence.** They include the permissions engine as well as billing and single sign-on. 367 open files import from them, so they can't simply be deleted.
+- Those files may be copied and changed for **development and testing**. Using them in **production** needs a paid agreement, and publishing them in our own fork is forbidden.
+- Twenty also grants an exception: a product that only talks to Twenty through its API isn't covered by the AGPL. **climbOS's own code can stay private.**
+
+So I'd do it in this order:
+
+1. **Build against Twenty unmodified**, through its API. No fork and nothing to publish.
+2. **Start with up to 5 teams** on one unmodified install. That fits an invite-only start.
+3. **Get Twenty's written answer before any outside team uses it**: may we run it behind our own screens, and what do more than 5 workspaces cost? This is one email.
+4. **Keep the CRM behind one contract** (`packages/crm`). Screens, campaigns and automations never call Twenty directly. If Twenty's price is wrong, we replace what is behind the contract and keep everything else.
+
+This is my reading, not legal advice. A lawyer should confirm it before customers use it.
+
+## How it fits together
+
+```
+Browser and Mac app
+        │
+climbOS web server (Vercel) ──── ChatGPT, Claude, API
+        │
+climbOS on Convex: people, teams, credit, tests, consent, history,
+segments, campaigns, automations, visits
+        │
+        ├── packages/crm ── Twenty (Postgres, Redis): people, companies, deals, tasks, notes
+        ├── Livoform, Meetrao, Influaincer, Involets: API and signed webhooks
+        ├── Amazon SES or Resend: campaign email
+        └── Runner on Fly: Claude, browsers, email checks
+```
+
+**Who owns what.** Twenty is the only place people, companies, deals, tasks and notes are stored. Convex holds everything climbOS adds, keyed by Twenty's record id. Email addresses are the second key, so a form answer finds the right person.
+
+**One history.** Every module writes to one `happenings` table: form filled, meeting booked, email opened, deal moved, website problem fixed. The contact page, segments, automations and reports all read from it.
+
+**Consent comes first.** Each address has a state: agreed, not agreed or stopped. Imported people start as *not agreed*. Campaigns and automations can't send marketing email to anyone who hasn't agreed, and the check runs at the moment of sending.
+
+## What each part does in this build
+
+1. **CRM.** People, companies, deals, tasks and notes. Tables that edit in place, a deal board, filters, saved views, custom fields, history, duplicate checks and merging. Import from CSV, Excel, paste or Google Sheets, with column matching, a preview, "fill in, replace or skip" for people already there, and undo. Export at any time.
+2. **Forms and meetings.** Connect Livoform and Meetrao, choose which forms and meeting types matter, and match their fields once. Answers and bookings arrive on the right person within seconds.
+3. **Segments and campaigns.** Segments from any field or happening, live or fixed. An email editor, test sends, a schedule, unsubscribe in one click, a page where people choose what they get, and results for each campaign.
+4. **Automation.** When this happens, wait, check, then act. People start from a ready-made recipe, such as "Follow up after a form", and can open it on a canvas. Each one gets a test run and a person's approval before it goes live, and stops when someone replies or unsubscribes. Every run shows what it did and why. It connects to other apps by webhook first; Activepieces' MIT connectors come after that.
+5. **Website visits and reports.** A small script of our own, off until the visitor agrees. Reports join visits, forms, campaigns and deals.
+6. **Social and invoices.** See planned posts and results from Influaincer. Make an invoice from a deal with Involets.
+7. **Growth agent.** It starts from website tests, as written today. Once the other parts exist it also reads visits, forms, campaigns and deals, and proposes a segment, email or automation to approve.
+8. **Ask climbOS, API and MCP.** Every part adds its actions to the shared tool list, so the assistant, ChatGPT and Claude can all use them. Dropping a sheet and typing "add these to contacts" works once import exists.
+9. **Email verification** joins import, forms and campaigns, behind its existing switch.
+
+## Build order and who does what
+
+Three Opus 5.5 agents at medium effort run at a time, because twelve at once froze this Mac in December. Each owns its own files. Only I touch the shared ones.
+
+| Step | Work | Owner |
 | --- | --- | --- |
-| [TanStack Table](https://github.com/TanStack/table) | MIT | Contact, company and deal tables, with saved views |
-| [React Email](https://github.com/resend/react-email) and its editor | MIT | The email designer and emails that look right everywhere |
-| [React Flow](https://github.com/xyflow/xyflow) | MIT | The canvas for automations |
-| [GrapesJS](https://github.com/GrapesJS/grapesjs) | BSD-3 | The landing page builder, later |
-| [Atomic CRM](https://github.com/marmelab/atomic-crm) | MIT | A CRM whose pipeline code we may read and reuse, with credit |
-| [ClickHouse](https://github.com/ClickHouse/ClickHouse) | Apache-2.0 | Website and product events, once there are many |
-| [Chatwoot](https://github.com/chatwoot/chatwoot) | MIT, apart from its `enterprise` folder | The support inbox, later, as a separate service |
+| 0 | Shared base: tables, function list, navigation, the `packages/crm` contract, `happenings`, consent, and the table, board and side panel components | Me |
+| 1 | **A** CRM server: Twenty client, import, merge, export. **B** CRM screens. **C** Forms and meetings | 3 agents |
+| 2 | **D** Segments and campaigns. **E** Automation. **F** Visits and reports | 3 agents |
+| 3 | **G** Social and invoices. **H** Growth agent, assistant, API and MCP. **I** Home page, settings, search and email checks | 3 agents |
+| 4 | Join, full tests, a walkthrough in a real browser, security and licence check, handoff | Me |
 
-One rule keeps climbOS yours: never copy code from an AGPL or GPL project into this repository. Running such a project unchanged and calling it over its API is usually fine. Check every licence again at each upgrade. Cal.com, NocoDB and HyperFormula all tightened theirs this year.
+**Each part is done when** its types and tests pass, the walkthrough uses it from start to finish, every wait shows progress, every empty page says what to do next, and a member of another team can't read it.
 
-## Your own apps
+Tests run against stand-ins, as they do today, so nothing outside is contacted. That includes a stand-in that answers like Twenty's API. Twenty itself gets its own check once it runs on this Mac.
 
-I only read their files; I didn't run them.
+## Safety
 
-| App | State | How it joins |
-| --- | --- | --- |
-| Livoform (forms) | The most complete: live, about 157,000 lines, 1,268 unit tests recorded | Connect it through its existing API and sign-in. It is too big to merge first |
-| Meetrao (scheduling) | Live, about 82,000 lines. The new Google Calendar work sits on a branch and waits for Google's approval | Share its booking code. The easiest to merge |
-| Involets (invoices) | Live, but an older interface and only two test files | Reuse its invoice data and PDF code, and rebuild the screens |
+- Each team has its own Twenty workspace and key. Keys are stored encrypted and never reach the browser.
+- Nothing is sent, spent, shared or deleted without a person's yes. Automations get that yes once, when they go live, with a limit on emails per person.
+- Incoming webhooks are signed, and a repeated delivery does nothing.
+- A person can be exported or erased from climbOS and Twenty in one step.
+- Only code under MIT, Apache or BSD licences goes into climbOS. Twenty's code is never copied.
 
-## Convex or Cloudflare
+## What stays off until the owner acts
 
-Stay on Convex. These are estimates with a year of events kept, and could be off by a factor of two. Vercel, Fly and email cost the same either way and are left out.
+| Needed | For |
+| --- | --- |
+| OK to install Node 26, Redis and Twenty's packages on this Mac | Trying the real Twenty |
+| Twenty's written answer | Any outside team using the CRM |
+| A server for Twenty with Postgres and Redis (monthly cost, not measured yet) | The CRM going live |
+| Amazon SES account, or Resend's OK to send for customers | Campaigns that really send |
+| API keys from Livoform, Meetrao and Influaincer | Real forms, meetings and posts |
+| Social network app reviews for Influaincer | Publishing posts |
+| Port-25 server and MillionVerifier account | Email checks |
+| Updated privacy policy | Holding customers' contacts |
+| Who owns Livoform | Selling it as part of climbOS |
 
-| | 10 teams, 50,000 contacts, 1M events a month | 200 teams, 2M contacts, 50M events a month |
-| --- | --- | --- |
-| Convex only | about $25 | about $435 |
-| Cloudflare with its D1 database | $5 to $15 | about $830 |
-| Cloudflare with Durable Objects | not worked out | $335 or more, with some charges not counted |
-| Convex for records, ClickHouse for events | about $38 | about $330 |
-
-Cloudflare saves about $10 to $20 a month while we're small. In return we would rewrite the data model, every function, live updates, sign-in, schedules, file storage and the tests, here and in your three apps. Those apps alone hold about 73,000 lines of Convex code.
-
-Convex does have a weak spot: it can't scan a large contact list on the fly. One transaction reads [at most 32,000 rows or 16 MB](https://docs.convex.dev/production/state/limits). That's why events and large segments move to ClickHouse when they outgrow it. Cloudflare stays for DNS, files and receiving events.
-
-## What climbOS does that HubSpot doesn't start from
-
-climbOS already visits a website, finds what puts people off and follows each problem until it's gone. Everything new should feed that loop:
-
-1. **Notice.** A test or the numbers show a problem, such as fewer sign-ups from phones.
-2. **Explain.** climbOS looks at the visits, the forms, the campaigns and the deals behind it.
-3. **Propose.** It suggests a fix, a segment, an email or a landing page, with the reason.
-4. **Approve.** A person sees exactly what will be sent or changed, to whom, and what it costs. Nothing goes out without a yes.
-5. **Do and measure.** climbOS carries it out and reports what changed.
-
-## Build order
-
-Each stage is useful by itself and ships before the next one starts. New tools sit in the switcher at the top, like Email verification. I haven't put dates on these, because stage 1 will show how fast it really goes.
-
-1. **CRM.** People, companies, deals, notes and tasks. Custom fields, saved views, pipeline board, import with duplicate checks, full history on each record. Consent and "do not email" are stored from the first day.
-   *Done when:* you can import your own contacts and run your sales from it for two weeks.
-2. **Forms and meetings.** Livoform answers and Meetrao bookings land on the right person. The email checker cleans addresses on the way in.
-   *Done when:* a form on a live page creates a contact and a booked meeting shows in their history.
-3. **Segments and email.** Segments from any field or action, an email designer, test sends, one-click unsubscribe, a page where people choose what they get, and results per campaign.
-   *Done when:* a real campaign to people who agreed to it arrives, and one who unsubscribes is never emailed again.
-4. **Automation.** When this happens, wait, check, then act. Every run shows what it did and why.
-   *Done when:* a form starts a three-step follow-up that stops as soon as the person replies.
-5. **Website events and reports.** Our own small script, with consent, and dashboards that join visits, campaigns and deals. This is when ClickHouse arrives if we need it.
-6. **Growth agent.** The five steps above, working across all of it.
-7. **Later.** Support inbox, landing pages, quotes and invoices, social posts. ERP stays an integration.
-
-## Sending email properly
-
-- Gmail and Yahoo expect SPF, DKIM, DMARC, one-click unsubscribe and few complaints from [bulk senders](https://support.google.com/a/answer/81126). Each team sends from its own verified domain.
-- US law needs a postal address and a working opt-out, for business addresses too. The EU generally needs consent first.
-- Resend [doesn't allow](https://resend.com/legal/acceptable-use) cold email or bought lists. This tool is for people who agreed to hear from you.
-- For customer campaigns I'd use Amazon SES, about [$10 for 100,000 emails](https://aws.amazon.com/ses/pricing/) against $35 at Resend. It can also keep each customer's reputation apart. Resend keeps sending climbOS's own mail.
+**Later:** one sign-in across all five products. It needs changes in each of the other four apps, so this build connects them with keys instead.
 
 ## Risks
 
-- **Size.** This is several products. If stage 1 isn't good enough to use every day, the later stages won't save it.
-- **Building our own CRM.** Twenty has years of work in custom objects, permissions and mailbox sync. Using it could be faster if its price is right. We would then live with a second copy of every contact and depend on its pricing.
-- **Holding customers' contacts.** climbOS becomes responsible for far more personal data. The privacy policy, export and deletion must be ready before outside customers join stage 1.
-
-## Decisions for you
-
-1. **Is stage 1 the CRM?** I'd say yes, because every other part needs the customer record.
-2. **Shall we ask Twenty for a price** for more than 5 workspaces before building? It's one email, and the answer is the strongest argument either way.
-3. **Who owns Livoform?** Its notes name a US company as operator. That should be settled before it becomes part of climbOS.
-
-## Not verified
-
-Twenty's price, whether your three apps run today, whether their code includes copied open-source parts, how Convex bills index writes, and whether Resend allows sending on behalf of our customers. This is also not legal advice.
+- **Size.** This is several products. The CRM gets used by our own team for two weeks before anyone else sees it.
+- **Twenty's terms.** If the answer is no or too expensive, we need our own CRM store behind the same contract.
+- **Two databases.** Twenty can be slow or down. climbOS shows the last known record with a note and retries. It never drops a form answer.
+- **Email reputation.** One careless team can hurt delivery for all. That's why we need consent checks, sending limits and a verified domain for each team.

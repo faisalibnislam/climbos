@@ -7,7 +7,9 @@ import sharp from "sharp";
 import type { Args, Result } from "@climbos/cloud/client";
 import { estimateTranslation, fixTask, fixTitle, hostOf, isComplete, withFaces, type Persona, type Run } from "@climbos/engine";
 import { z } from "zod";
+import { step, type Told } from "./assistant";
 import { cloud, CloudError, env, site } from "./cloud";
+import { checkPrice, measure, plan, priceOf } from "./growth";
 import { answerOf, translateAll, writePeople } from "./people";
 import { textsOf } from "./report";
 import { deviceName, forget, ipOf, isMacApp, keep } from "./session";
@@ -21,6 +23,7 @@ export const direct = [
   "runs.list", "runs.get", "runs.pair", "runs.file", "runs.control", "runs.remove", "runs.sets",
   "folders.list", "folders.save", "folders.remove", "folders.sendReport", "schedules.list", "schedules.change", "schedules.remove", "topUp.set", "topUp.stop", "topUp.again",
   "emails.lists", "emails.get", "emails.rows", "emails.control", "emails.remove",
+  "growth.list", "growth.decide", "standing.list", "standing.create", "standing.change", "standing.remove",
   "problems.list", "problems.mark", "afterwards.questions", "afterwards.languages", "fixes.connect", "fixes.disconnect", "fixes.of",
   "signIns.list", "signIns.remove", "shares.create", "shares.remove", "shares.of", "keys.create", "keys.remove", "keys.list", "keys.client", "keys.approve", "keys.disconnect", "hooks.add", "hooks.remove", "hooks.list",
   "models.get", "models.set", "models.account", "models.removeKey", "models.setMonthLimit", "admin.payFor", "models.setForTeam", "admin.overview", "admin.search", "admin.allowCustomKey", "admin.allowFixes", "admin.grant", "admin.suspend", "admin.resetSecond",
@@ -106,6 +109,19 @@ export const custom = {
     if (!finding) throw new CloudError("not_found", "That finding doesn’t exist.");
     return await cloud("fixes.send", { ...which, finding: finding.id, tracker: p.tracker as Args<"web", "fixes.send">["tracker"], title: fixTitle(finding), markdown: fixTask(run, finding, `${site()}/app/tests/${which.uuid}?tab=findings`) });
   },
+  /** Without `go`: what it would cost, in dollars of credit, or null when no open problem needs an idea. */
+  "growth.plan": async (a: Ask, p: { team: Team; host: string; go: boolean }) => {
+    const w = { token: signedIn(a), team: p.team, source: "web" as const }, host = String(p.host);
+    if (p.go) { await plan(w, host, a.request.signal); return { cost: 0 }; }
+    return { cost: await priceOf(w, host, (await cloud("teams.get", { token: w.token, team: p.team })).pays === "credit" ? 1.5 : 1) };
+  },
+  "growth.measure": async (a: Ask, p: { team: Team; id: string; go: boolean }) => {
+    const w = { token: signedIn(a), team: p.team, source: "web" as const }, id = String(p.id);
+    if (p.go) return { uuid: (await measure(w, id)).uuid, visitors: 0, cost: 0, limit: 0 };
+    const { visitors, cost, limit } = await checkPrice(w, id, (await cloud("teams.get", { token: w.token, team: p.team })).pays === "credit" ? 1.5 : 1);
+    return { uuid: null, visitors, cost, limit };
+  },
+  "assistant.step": async (a: Ask, p: Told) => await step(signedIn(a), p, a.request.signal),
   "window.open": async (a: Ask, p: { team: Team; url: string }) => await openWindow(signedIn(a), p.team, String(p.url)),
   "window.act": async (a: Ask, p: { id: string; acts: Act[] }) => await actIn(signedIn(a), String(p.id), p.acts),
   "window.look": async (a: Ask, p: { id: string; seen: string }) => await lookAt(signedIn(a), String(p.id), String(p.seen)),

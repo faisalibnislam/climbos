@@ -97,13 +97,14 @@ export async function startTest(who: Who & { source: Source; key?: string }, inp
  * Looks for one problem again: the visitors who hit it, and others until there are three, on the same site with the same setup.
  * The report then says whether they saw it. Not seeing it isn't proof, and the report says that too.
  */
-export async function retest(who: { token: string; team: TeamId; source: Source; signedIn?: boolean }, uuid: string, findingId: string) {
+export async function retest(who: { token: string; team: TeamId; source: Source; signedIn?: boolean }, uuid: string, findingId: string, /** Dollars. Never more than this, whatever the first test was allowed. */ most?: number) {
   const stored = await cloud("runs.get", { token: who.token, team: who.team, uuid }), before = assemble(stored), f = before.analysis?.findings.find((x) => x.id === findingId);
   if (stored.status !== "finished" || !f) return bad("That finding doesn’t exist.");
   const hit = before.visits.filter((v) => f.visitors.includes(v.id)).slice(0, 10), others = before.visits.filter((v) => !hit.includes(v)), chosen = [...hit, ...others.slice(0, Math.max(0, 3 - hit.length))];
   // A chat app that played the visitors last time isn't there now, so climbOS plays them.
   const use = chatApp(before.setup.visitorModel) ? (await cloud("models.ofTeam", { token: who.token, team: who.team })).use : null, models = use && { visitorModel: use.visitors, reportModel: use.report, situationModel: use.situations, checkModel: use.check, prepareModel: use.prepare };
-  const setup: Setup = { ...before.setup, ...models, quick: undefined, condition: undefined, situations: undefined, personas: chosen.map((v) => v.persona) }, id = randomUUID(), limit = stored.limit;
+  const setup: Setup = { ...before.setup, ...models, quick: undefined, condition: undefined, situations: undefined, personas: chosen.map((v) => v.persona) }, id = randomUUID(), limit = Math.min(stored.limit, most === undefined ? Infinity : Math.round(most * DOLLAR));
+  if (most !== undefined) setup.spendLimit = limit / DOLLAR;
   return await cloud("runs.create", {
     token: who.token, team: who.team, uuid: id, host: stored.host, body: JSON.stringify({ ...newRun(id, setup), visits: [] }), visitors: setup.personas.length, limit, date: Date.now(), source: who.source, place: stored.place, // a website only a Mac can reach is tested from a Mac again
     signedIn: setup.signedIn || undefined, folder: stored.folder ?? undefined, retest: f.problem ?? problemId(before, f), retestOf: uuid,

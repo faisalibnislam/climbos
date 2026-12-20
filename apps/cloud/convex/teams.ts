@@ -1,8 +1,9 @@
+import { eraseOrders } from "./standing";
 import { v } from "convex/values";
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internalMutation, internalQuery, type MutationCtx, type QueryCtx } from "./_generated/server";
-import { limit, member, membership, note, person, proved, roleIn, staff } from "./access";
+import { acting, limit, member, membership, note, person, proved, roleIn, staff } from "./access";
 import { eraseList } from "./emails";
 import { DAY, fail, HOUR, isEmail, normEmail, seal, text } from "./lib";
 import { send } from "./mail";
@@ -53,7 +54,7 @@ export const create = internalMutation({
 export const get = internalQuery({
   args: { token: v.string(), team: v.id("teams") },
   handler: async (ctx, args) => {
-    const { team, role, user } = await member(ctx, args.token, args.team);
+    const { team, role, user } = await acting(ctx, args.token, args.team);
     const people = [];
     for (const m of await ctx.db.query("members").withIndex("by_team", (q) => q.eq("team", team._id)).take(500)) {
       const u = await ctx.db.get(m.user);
@@ -76,7 +77,7 @@ export const get = internalQuery({
 export const rename = internalMutation({
   args: { token: v.string(), team: v.id("teams"), name: v.string() },
   handler: async (ctx, args) => {
-    const { team } = await member(ctx, args.token, args.team, "admin");
+    const { team } = await acting(ctx, args.token, args.team, "admin");
     await ctx.db.patch(team._id, { name: text(args.name, "The team’s name", 60), updatedAt: Date.now() });
   },
 });
@@ -101,7 +102,7 @@ export const setDefaults = internalMutation({
 export const invite = internalMutation({
   args: { token: v.string(), team: v.id("teams"), email: v.string(), role: grantable },
   handler: async (ctx, args) => {
-    const { team, user } = await member(ctx, args.token, args.team, "admin");
+    const { team, user } = await acting(ctx, args.token, args.team, "admin");
     const email = normEmail(args.email);
     if (!isEmail(email)) fail("invalid", "That isn’t an email address.");
     await limit(ctx, `invite:${team._id}`, 50, DAY, "This team has sent 50 invitations today. Try again tomorrow.");
@@ -308,9 +309,11 @@ export const purge = internalMutation({
         ...(await ctx.db.query("clients").withIndex("by_team", (q) => q.eq("team", team._id)).take(1000)),
         ...(await ctx.db.query("schedules").withIndex("by_team", (q) => q.eq("team", team._id)).take(200)),
         ...(await ctx.db.query("problems").withIndex("by_site", (q) => q.eq("team", team._id)).take(500)),
+        ...(await ctx.db.query("moves").withIndex("by_site", (q) => q.eq("team", team._id)).take(500)),
         ...(await ctx.db.query("trackers").withIndex("by_team", (q) => q.eq("team", team._id)).take(50)),
       ];
       for (const r of rows) await ctx.db.delete(r._id);
+      await eraseOrders(ctx, team._id);
       if (team.branding?.logo) await ctx.storage.delete(team.branding.logo);
       await ctx.db.delete(team._id); // payments and usage stay: the books need them
     }
