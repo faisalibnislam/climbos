@@ -1,7 +1,7 @@
 # Build from the repository root: docker build -f apps/runner/Dockerfile .
 # Keep this tag and the "playwright" version in package.json the same. Update both before each deploy, for WebKit's security fixes.
 FROM mcr.microsoft.com/playwright:v1.66.1-noble
-RUN apt-get update && apt-get install -y --no-install-recommends iptables && rm -rf /var/lib/apt/lists/* && corepack enable
+RUN apt-get update && apt-get install -y --no-install-recommends iptables && rm -rf /var/lib/apt/lists/* && npm install -g pnpm@10.34.5
 WORKDIR /app
 COPY pnpm-workspace.yaml pnpm-lock.yaml package.json ./
 COPY packages/engine packages/engine
