@@ -127,7 +127,7 @@ export const propose = internalAction({
     const email = (i: { name: string; segment: string; subject: string; preview: string; paragraphs: string[]; button: string; link: string }): Draft | null => {
       const s = k.segments.find((x) => x.id === i.segment), lines = i.paragraphs.map((p) => p.trim()).filter(Boolean);
       const doc = docOf({ ...PLAIN, blocks: [{ id: "p1", type: "text", lines: lines.map((text) => ({ spans: [{ text }] })) }, ...(i.button.trim() || i.link.trim() ? [{ id: "p2", type: "button", text: i.button.trim(), link: i.link.trim() }] : [])] });
-      if (!s || !doc || !lines.length || !short(i.name, 100) || !short(i.subject, 150) || i.preview.length > 200 || /[\r\n]/.test(i.subject + i.preview) || letterProblems(doc).some((p) => p.stops)) return null;
+      if (!s?.can_be_emailed || !doc || !lines.length || !short(i.name, 100) || !short(i.subject, 150) || i.preview.length > 200 || /[\r\n]/.test(i.subject + i.preview) || letterProblems(doc).some((p) => p.stops)) return null;
       if (![...linksOf(doc), ...(lines.join(" ").match(WEB) ?? [])].every((l) => ours(k.hosts, l)) || ![...fieldsOf(doc, i.subject, i.preview).keys()].every(keyOk)) return null;
       return { kind: "email", name: i.name.trim(), segment: s.id, segmentName: s.name, subject: i.subject.trim(), preview: i.preview.trim(), lines: lines.slice(0, 3).map((l) => l.slice(0, 300)), doc };
     };

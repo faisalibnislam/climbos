@@ -44,6 +44,8 @@ async function ready() {
   const t = start(), a = await join(t), crm = await crmFor(t, a), by = await userOf(t, a);
   await crm.create("person", [{ values: { firstName: "Bo", lastName: "Quill", emails: ["bo@people.test"], jobTitle: "Buyer" } }, { values: { firstName: "Cy", lastName: "Quill", emails: ["cy@people.test"], jobTitle: "Buyer" } }]);
   const segment = (await t.action(i.segments.create, { ...a, name: "Buyers of bo@people.test", kind: "live", filter: AGREED })).id as string; await settled(t);
+  // An idea for an email needs someone in the segment who may get it.
+  await t.run(async (c) => { const id = c.db.normalizeId("segments", segment)!; await c.db.patch(id, { tally: { all: 3, may: 2 } }); });
   await t.run(async (c) => { await c.db.insert("reportTests", { team: a.team, uuid: "u1", host: "example.test", date: NOW, finishedAt: NOW, full: true, score: 70 }); });
   const seg = { ...base, kind: "segment", name: "Buyers", filter: AGREED }, email = { ...base, kind: "email", name: "News for buyers", segment, subject: "What is new", preview: "Two short things", paragraphs: ["Hi {{firstName|there}},", "We made two things better."], button: "See them", link: "https://example.test/new" };
   const auto = { ...base, kind: "automation", name: "Follow up", graph: { trigger: { kind: "happening", what: "segment.joined", details: [segment] }, first: "a", again: null, steps: [{ id: "a", kind: "wait", amount: 1, unit: "days", next: "b" }, { id: "b", kind: "email", subject: "Hello", text: "Hi {{firstName|there}},\n\nWelcome.", next: "c" }, { id: "c", kind: "task", title: "Call {{name|them}}", days: 1, for: "owner", next: null }] } };

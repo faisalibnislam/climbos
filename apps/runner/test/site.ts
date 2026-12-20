@@ -73,6 +73,16 @@ export function fakeClaude(o: { script?: Any[]; usage?: Any; before?: (r: Seen) 
     return { type: "text/event-stream", body: s + line({ type: "message_delta", delta: { stop_reason: stop }, usage: { output_tokens: 100 } }) + line({ type: "message_stop" }) };
   };
   const answer = (keys: Any, asked: string): Any => {
+    if ((keys.ideas as { items?: { properties?: Any } } | undefined)?.items?.properties?.kind) {
+      // Ideas for the whole team. One has a step that doesn’t exist, so the backend has to drop it.
+      const none = { problem: "", change: "", before: "", after: "", name: "", filter: "", segment: "", subject: "", preview: "", paragraphs: [], button: "", link: "", graph: "", expect: "More people answer.", source: "the people and segments you have" }, at = asked.indexOf('"segments"'), id = /"id":"([^"]+)"[^}]*"can_be_emailed":[1-9]/.exec(at < 0 ? "" : asked.slice(at))?.[1] ?? "";
+      return { ideas: [
+        { ...none, kind: "segment", title: "Keep people with an open deal together", why: "They are the closest to buying.", name: "Open deals, agreed", filter: JSON.stringify({ match: "all", rules: [{ field: "openDeal", op: "is", value: true }, { field: "consent", op: "any", value: ["agreed"] }] }) },
+        { ...none, kind: "email", title: "Tell your newest segment what is new", why: "They agreed to email and got nothing yet.", name: "What is new", segment: id, subject: "What is new at the pottery", preview: "Three new pots", paragraphs: ["Hi {{firstName|there}},", "We made three new pots this month."] },
+        { ...none, kind: "automation", title: "Answer everyone who fills in a form", why: "Nothing happens after a form today.", name: "Thank you for writing", graph: JSON.stringify({ trigger: { kind: "happening", what: "form.filled", details: [] }, first: "a", again: null, steps: [{ id: "a", kind: "email", subject: "Thanks for writing", text: "Hi {{firstName|there}},\n\nWe read every message.", next: "b" }, { id: "b", kind: "task", title: "Call them", body: "", days: 1, for: "owner", next: null }] }) },
+        { ...none, kind: "automation", title: "Broken", why: "It has a step that does not exist.", name: "Broken", graph: JSON.stringify({ trigger: { kind: "happening", what: "form.filled", details: [] }, first: "zz", again: null, steps: [] }) },
+      ] };
+    }
     if (keys.ideas) return { ideas: [{ problem: "P1", title: "Make the button do something", why: "Visitors pressed it and nothing happened.", change: "Link the button to the prices page.", before: "Learn more", after: "See prices", expect: "The button opens the prices." }] };
     if (keys.answer) return { answer: "A delivery date. I couldn’t find one anywhere." };
     if ((keys.items as { items?: Any } | undefined)?.items?.type === "string") return { items: (JSON.parse(asked.slice(asked.indexOf("\n\n"))) as string[]).map((t) => `ES ${t}`) };
@@ -100,6 +110,8 @@ export function fakeClaude(o: { script?: Any[]; usage?: Any; before?: (r: Seen) 
       // The assistant: one tool for each kind of wish, then a sentence about what came back.
       const use = (name: string, input: Any) => stream([{ type: "text", text: "One moment." }, { type: "tool_use", id: `use_${b.messages.length}`, name, input }], "tool_use"), say = (text: string) => stream([{ type: "text", text }], "end_turn");
       if (typeof last !== "string") { const r = (last as unknown as { content: string; is_error?: boolean }[])[0]!; return say(r.is_error ? `That didn’t work: ${r.content}` : /declined/.test(r.content) ? "Fine, I left it." : `Done. ${r.content.length > 2 ? "I have what I need." : ""}`); }
+      if (/^Remove (\S+)/.test(last)) return use("remove_records", { kind: "person", ids: [/^Remove (\S+)/.exec(last)![1]] });
+      if (/^Add .+@/.test(last)) return use("add_record", { kind: "person", values: { firstName: /^Add (\S+)/.exec(last)![1], emails: [/\S+@\S+/.exec(last)![0]] } });
       if (/folder/.test(last)) return use("save_folder", { name: "Made by prompt" });
       if (/delete the test/i.test(last)) return use("delete_test", { id: /[\da-f-]{36}/.exec(last)![0] });
       if (/dropped in/.test(last)) return use("check_file_emails", { file: /“(.+?)”/.exec(last)![1], column: "Email" });

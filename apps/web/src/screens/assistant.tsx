@@ -10,6 +10,7 @@ import { readSheet, type Sheet as Dropped } from "@/lib/sheet";
 import { Button, ButtonLink, Card, Confirm, cx, Empty, Icon, IconButton, look, Notice, NumberField, Pad, PageHeader, Scroll, Select, Sheet, Switch, Tag, TextArea, Waiting } from "@/ui/kit";
 import { useOnline } from "@/ui/states";
 import { useApp } from "./app";
+import { crmChanged } from "./crm/data";
 import { AutomationsTabs } from "./automations-tabs";
 
 type Step = Answer<"assistant.step">;
@@ -82,7 +83,7 @@ export function Assistant() {
         if (r.state === "ask") { setCard(r.card); return; }
         if (r.state === "done") { refresh("credits.balance"); return; }
         if (r.sheets) setFiles(held = [...held, ...r.sheets].slice(-5));
-        if (r.did) refresh("runs.list", "problems.list", "growth.list", "folders.list", "schedules.list", "standing.list", "teams.get", "emails.lists", "crm.list", "crm.get", "segments.list", "segments.get", "campaigns.list", "campaigns.get", "automations.list", "automations.get", "home.get", "imports.list");
+        if (r.did) { crmChanged(); refresh("runs.list", "problems.list", "growth.list", "folders.list", "schedules.list", "standing.list", "teams.get", "emails.lists", "segments.list", "segments.get", "campaigns.list", "campaigns.get", "automations.list", "automations.get", "home.get", "imports.list"); }
         if (r.open) router.push(r.open);
       }
     } catch (e) { if (!now.signal.aborted) { setPoor(e instanceof Problem && e.code === "credit"); setError(e instanceof Problem ? e.message : "Something went wrong. Try again."); } } finally { if (stop.current === now) { stop.current = null; setBusy(false); } }
