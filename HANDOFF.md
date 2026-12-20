@@ -173,7 +173,7 @@ There is one engine, in TypeScript. Prompts, people and prices are in `packages/
 - Production secrets are in `.env.production.local` in `apps/cloud` and `apps/runner`, ignored by git. Keep a copy of `SEAL_KEY` somewhere safe: without it nobody can sign in again.
 - Everyone has an assistant: a button at the bottom right of every app page opens a chat. It runs on Claude Haiku, on the team's credit (a cent or so a message). It reads tests, groups, folders and problems, opens pages and makes folders by itself; starting a test, writing visitors, asking a visitor, retesting, sharing, deleting and inviting show a card to approve first. It asks short questions with clickable answers when something is unclear. Chats are kept per person and team, 50 at most, and go when the person leaves the team. Code: `apps/web/src/server/assistant.ts`, `apps/web/src/screens/assistant.tsx`, `apps/cloud/convex/chats.ts`.
 - Visitor groups can be made, renamed, described (200 characters, or written by Claude) and switched on the Visitors page. Fourteen built-in groups: Everyday people, Everyday people 2, and twelve groups of Americans (`packages/engine/shared/us.json`, 4 of 50, 4 of 20, 4 of 10).
-- The Mac app 1.6.0 (build 26) is published on the update feed, and every installed copy updates itself. It is for admins only and never mentioned on the website.
+- The Mac app 1.6.1 (build 27) is published on the update feed (since 2026-12-21; it adds Google sign-in), and every installed copy updates itself. It is for admins only and never mentioned on the website.
 - The Convex project `climbos` holds an older product's data. Nothing here uses it.
 - The version with website testing only went live on 2026-12-20: backend, test server and website. All tests, the browser walkthrough (26 steps) and the production build passed first. The live pages answer, and nobody has signed in yet.
 - Not tried yet: a test on the real Claude, emails from production, a webhook to a real server, the update from 1.5.14 to 1.6.0, and the MCP servers inside Claude Desktop and ChatGPT.
@@ -206,6 +206,8 @@ Only the owner can do 1 to 4. The Resend key is in place since 2026-12-21.
 7. Renew both Developer ID certificates before 2027-02-01.
 
 ## Change log
+
+- 2026-12-21: Mac 1.6.1 (27) published: Google sign-in in the app.
 
 - 2026-12-21: An assistant in the web app (Haiku, team credit, asks before anything that costs, sends or deletes). Admin is a dark console of its own with an Invites tab: invite to an existing team or a new one they will own, with optional starting credit, and a list of open invitations. Visitor groups can be made, renamed, described and switched, and twelve groups of Americans are built in. Empty pages are centred. The visitor count offers 5, 10, 15, 25, 50 or any number. New test shows an overview of the chosen group with a link to it. Google sign-in works in the Mac app from 1.6.1: the app opens Google in a system sign-in window and trades a two-minute ticket, sealed for that app, for its session.
 
