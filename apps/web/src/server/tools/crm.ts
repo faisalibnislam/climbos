@@ -1,6 +1,6 @@
 // The CRM: people, companies, deals, tasks, notes, import, merge and export. What the assistant, ChatGPT, Claude and standing instructions may do with it.
 import "server-only";
-import type { Result } from "@climbos/cloud/client";
+import type { Args, Result } from "@climbos/cloud/client";
 import { OPS, OP_WORDS, type Field, type Op, type Value } from "@climbos/crm";
 import { textOf } from "@climbos/crm/sheet";
 import { z } from "zod";
@@ -33,6 +33,13 @@ const rowsInput = {
   rows: z.array(z.array(z.string().max(5000)).max(100)).min(1).max(1000).describe("The cells of each row, in the order of the columns"), already_there: z.enum(["fill", "replace", "skip"]).optional().describe("What to do with those already in the CRM. fill: only what is empty (default). replace: the new values win. skip: leave them alone"),
 };
 const THERE = { fill: "get their empty fields filled in", replace: "get the new values in place of the old ones", skip: "stay as they are" };
+
+/** Starts an import and sends its rows. Without `auto` it waits on its own page until a person has checked the columns. */
+export async function loadRows(w: Worker, i: { kind: "person" | "company"; name: string; columns: string[]; rows: string[][] }, auto?: Args<"web", "imports.create">["auto"]) {
+  const made = await cloud("imports.create", { ...at(w), kind: i.kind, name: i.name, columns: i.columns, total: i.rows.length, auto });
+  for (let from = 0; from < i.rows.length; from += 500) await cloud("imports.addRows", { ...at(w), import: made, from, rows: i.rows.slice(from, from + 500) });
+  return made;
+}
 
 export const crmTools: Tool[] = [
   tool({ name: "list_crm_fields", title: "List the CRM’s fields", kind: "read", description: "The fields of people, companies, deals, tasks or notes, with their keys, types and choices. Deal stages are the choices of 'stage'. Read it before filtering, adding or changing.", input: { kind: anyKind }, run: async (w, a) => (await fieldsOf(w, a.kind)).map((f) => ({ key: f.key, label: f.label, type: f.type, choices: f.choices?.map((c) => ({ value: c.value, label: c.label })), points_to: f.to, read_only: f.fixed || undefined, operators: OPS[f.type] })) }),
@@ -67,7 +74,7 @@ export const crmTools: Tool[] = [
     run: (w, a) => add(w, "task", { title: a.title, body: a.details ?? null, due: a.due ?? null, ...(a.owner ? { owner: a.owner } : {}) }, a.about),
   }),
   tool({
-    name: "import_rows", title: "Import rows", kind: "big", description: "Brings up to 1,000 people or companies into the CRM from a table, such as a sheet the person dropped in. Columns are matched to fields by themselves. It can be undone for 30 days. Nobody brought in this way counts as having agreed to email.", input: rowsInput,
+    name: "import_rows", title: "Import rows", kind: "big", description: "Brings up to 1,000 people or companies into the CRM from a table you have in full, such as a short list someone typed. Columns are matched to fields by themselves. It can be undone for 30 days. Nobody brought in this way counts as having agreed to email.", input: rowsInput,
     ask: async (w, a) => {
       const p = await cloud("imports.preview", { ...at(w), kind: a.kind, columns: a.columns, rows: a.rows }), out = p.matched.filter((m) => !m.field).map((m) => m.column), use = p.fresh + p.known;
       if (!use) throw new CloudError("invalid", `None of these rows can be used. ${p.problems[0] ? `Row ${p.problems[0].row}: ${p.problems[0].why}` : ""}`.trim());
@@ -82,8 +89,7 @@ export const crmTools: Tool[] = [
       };
     },
     run: async (w, a) => {
-      const p = await cloud("imports.preview", { ...at(w), kind: a.kind, columns: a.columns, rows: a.rows }), made = await cloud("imports.create", { ...at(w), kind: a.kind, name: a.name, columns: a.columns, total: a.rows.length, auto: { matching: p.matching, mode: a.already_there ?? "fill", dayFirst: p.dayFirst ?? undefined } });
-      for (let from = 0; from < a.rows.length; from += 500) await cloud("imports.addRows", { ...at(w), import: made, from, rows: a.rows.slice(from, from + 500) });
+      const p = await cloud("imports.preview", { ...at(w), kind: a.kind, columns: a.columns, rows: a.rows }), made = await loadRows(w, a, { matching: p.matching, mode: a.already_there ?? "fill", dayFirst: p.dayFirst ?? undefined });
       return { id: made, state: "It runs in the background. Open the link to follow it or to undo it.", new: p.fresh, already_there: p.known, left_out: p.repeated + p.bad, link: `${site()}/app/import/${made}` };
     },
   }),

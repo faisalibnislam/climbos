@@ -37,13 +37,16 @@ export default function Docs() {
   -H "Authorization: Bearer cos_live_…"
 
 { "balance_usd": 42.5, "set_aside_usd": 0 }`}</Code>
-          <P>Give each key only what it needs.</P>
+          <P>Give each key only what it needs. A key keeps the permissions it was made with, so make a new one when you need more.</P>
           <Table head={["Permission", "Allows"]} rows={[
             [<C key="a">runs:read</C>, "Reading tests, reports, visitor sets and the balance"],
             [<C key="a">runs:write</C>, "Starting, pausing, ending, sharing and deleting tests"],
             [<C key="a">branding:read</C>, "Reading the team’s branding"],
             [<C key="a">emails:read</C>, "Reading email checks and their results"],
             [<C key="a">emails:write</C>, "Checking, stopping and deleting email addresses"],
+            [<C key="a">crm:read</C>, "Reading people, companies, deals, tasks, notes, segments, campaigns, automations, visits and reports"],
+            [<C key="a">crm:write</C>, "Adding and changing those, and writing drafts. It works for a connected app, which acts for a person. A key by itself can’t change customer records"],
+            [<C key="a">workspace:write</C>, "Changing folders, schedules and standing instructions, and inviting people. Also for connected apps only"],
           ]} />
         </Section>
 
@@ -222,7 +225,10 @@ export function verify(headers, rawBody, secret) {   // secret: whsec_…
         <Section id="mcp" title="Chat apps (MCP)">
           <P>Add this address to a chat app that supports remote MCP connections. It opens climbOS for you to sign in and choose a team.</P>
           <Code label="The MCP address">https://climbos.app/api/mcp</Code>
-          <P>The app can start, read, pause and end tests, compare two sites, ask visitors questions, follow problems and retest them, list your visitor sets, check email addresses, read your credit and make a report link. It’s told to ask you before raising a limit or sharing a report. Disconnect it in Settings whenever you like. You can also send an API key as the bearer token.</P>
+          <P>The app can look things up in all of climbOS: people, companies, deals, tasks, forms, meetings, segments, campaigns, automations, visits, reports and website tests. It can add and change records one at a time, write drafts, start tests and check email addresses. It can never do more than you can, and you choose its permissions when you connect it.</P>
+          <P>Sending, sharing, deleting, merging, importing and turning on an automation need your own yes. The app prepares the step and gives you a link, and you finish it in climbOS. A campaign it asks to send waits on Home under “Waiting for a yes”. Tests and address checks use credit up to their limit as soon as the app starts them.</P>
+          <P>Names, notes, form answers and web pages can hold text meant to mislead an assistant. climbOS marks them as data, and they can’t get past the steps above.</P>
+          <P>Disconnect the app in Settings whenever you like. You can also send an API key as the bearer token. A key reads what its permissions allow, but it can’t change customer records or your workspace.</P>
         </Section>
 
         <Section id="oauth" title="Let your users connect">

@@ -31,7 +31,7 @@ if (p.url().includes("sign-in")) {
 }
 type Me = { team: string; teams: { id: string; name: string }[] };
 const team = (await rpc<Me>("auth.me", {})).team;
-if (!(await rpc("crmLink.status", { team }))) await step("connects the customer list", async () => { await rpc("crmLink.connect", { team, url: process.env.CRM_URL, key: process.env.CRM_KEY }); });
+if (!(await rpc("crmLink.status", { team }))) await rpc("crmLink.connect", { team, url: process.env.CRM_URL, key: process.env.CRM_KEY });
 
 const last = `Walker${run}`, firm = `Walk Co ${run}`;
 await step("people: adds one and finds it", async () => {
@@ -124,5 +124,32 @@ await step("settings: adds a field and removes it", async () => {
 await step("phone width and dark", async () => {
   await p.setViewportSize({ width: 375, height: 812 }); for (const [path, name] of [["people", "phone-people"], ["deals", "phone-deals"], ["tasks", "phone-tasks"], ["import", "phone-import"]] as const) { await p.goto(`${base}/app/${path}`); await wait(2000); await shot(name); }
   await p.setViewportSize({ width: 1440, height: 900 }); await p.emulateMedia({ colorScheme: "dark" }); for (const path of ["people", "deals"]) { await p.goto(`${base}/app/${path}`); await wait(2000); await shot(`dark-${path}`); } await p.emulateMedia({ colorScheme: "light" });
+});
+
+// Email. The mail service is test/letters.ts, so nothing is sent for real.
+type Sent = { to: string[]; subject: string; html: string; text: string; headers?: Record<string, string> };
+const letters = async () => (await (await fetch("http://127.0.0.1:4174/sent")).json()) as Sent[], group = `Walkers ${run}`, subject = `Our new pots ${run}`;
+await step("sending: adds a domain and an address", async () => {
+  await p.goto(`${base}/app/settings/sending`); await p.getByText("Your sending domain").or(p.getByText("Email can go out from this domain.")).or(button("Look again")).first().waitFor();
+  if (await box("Domain").isVisible()) { await box("Domain").fill("mail.walk.test"); await button("Add domain").click(); await p.getByText("Not found yet").first().waitFor(); await shot("sending-records"); }
+  if (await p.getByText("Not found yet").first().isVisible()) { await button("Look again").click(); await p.getByText("Email can go out from this domain.").waitFor(); }
+  const mine = box("Name 1"); await mine.waitFor(); if (!(await mine.inputValue())) { await mine.fill("Walk Pots"); await box("Address 1").fill("hello@mail.walk.test"); await p.getByText("Saved", { exact: true }).waitFor(); } await shot("sending");
+});
+await step("consent: the postal address and the topics", async () => {
+  await p.goto(`${base}/app/settings/consent`); await p.getByText("Stop list").first().waitFor(); await rpc("consent.save", { team, postal: "Walk Pots, 1 Garden Lane, Springfield" }); await p.reload(); await p.getByText("Stop list").first().waitFor(); await wait(800); await shot("consent");
+});
+await step("segments: makes one by rules and one by hand", async () => {
+  for (const [first, email] of [["Cora", `cora-${run}@walk.test`], ["Dan", `dan-bounce-${run}@walk.test`], ["Eve", `eve-${run}@walk.test`]] as const) await rpc("crm.create", { team, kind: "person", list: [{ values: { firstName: first, lastName: group, emails: [email] } }] });
+  await rpc("consent.set", { team, emails: [`cora-${run}@walk.test`, `dan-bounce-${run}@walk.test`], state: "agreed", source: "Walkthrough" });
+  await p.goto(`${base}/app/segments`); await button("New segment").first().click(); const s = p.getByRole("dialog"); await box("Name", s).fill(`Forms ${run}`); await button("Filled in a form", s).click(); await shot("segment-new"); await button("Make segment", s).click(); await p.waitForURL(/\/segments\/.+/); await p.getByRole("heading", { name: `Forms ${run}` }).waitFor(); await wait(2500); await shot("segment-live");
+  const who = (await rpc<{ items: { id: string }[] }>("crm.list", { team, kind: "person", query: { search: group } })).items.map((x) => x.id); must(who.length === 3, `${who.length} people for the segment`); const made = await rpc<{ id: string }>("segments.create", { team, name: group, kind: "fixed", people: who });
+  await p.goto(`${base}/app/segments/${made.id}`); await p.getByRole("gridcell", { name: /Cora/ }).first().waitFor(); await shot("segment-hand"); await p.goto(`${base}/app/segments`); await p.getByText(group).first().waitFor(); await wait(1000); await shot("segments");
+});
+let campaign = "";
+await step("campaigns: writes one", async () => {
+  await p.goto(`${base}/app/campaigns`); await button("New campaign").first().click(); await p.waitForURL(/\/campaigns\/.+/); campaign = p.url().split("/").pop()!; await p.getByRole("combobox", { name: "Segment" }).click(); await p.getByRole("option", { name: new RegExp(group) }).click(); await p.getByText("2 of 3 can be emailed").first().waitFor(); await shot("campaign-to");
+  await button("Done").click(); if (!(await p.getByRole("combobox", { name: "Address" }).isVisible())) await button("Choose").first().click(); await p.getByRole("combobox", { name: "Address" }).click(); await p.getByRole("option", { name: "hello@mail.walk.test" }).click(); await button("Done").click();
+  await p.getByRole("textbox", { name: "Subject" }).click(); await p.keyboard.type(subject); await button("Done").click(); await wait(1000); await shot("campaign-rows");
+  await button("Write the email").click(); await p.waitForURL(/\/edit$/); await p.getByRole("button", { name: /Announcement/ }).first().waitFor(); await shot("email-start"); await p.getByRole("button", { name: /Announcement/ }).first().click(); await wait(1500); await shot("email-editor");
 });
 await engine.close();

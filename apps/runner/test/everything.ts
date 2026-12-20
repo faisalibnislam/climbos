@@ -83,7 +83,7 @@ await step("staff sign in, make a team and invite its admin", async () => {
 });
 await step("signs up with the invitation, a password and an authenticator app", async () => { mine = await signUp(owner, a, "Ada Owner"); must(mine.codes.length >= 8, "too few recovery codes"); });
 await step("can’t start a test without credit", async () => {
-  await owner.goto(`${base}/app`); await field(owner, "Website").fill("practice.example"); await owner.getByText("This team has no credit left").waitFor();
+  await owner.goto(`${base}/app/tests/new`); await field(owner, "Website").fill("practice.example"); await owner.getByText("This team has no credit left").waitFor();
   must(await button(owner, "Start test").isDisabled(), "a test can start without credit");
 });
 await step("renames the team", async () => {
@@ -97,7 +97,7 @@ await step("staff give the team $20", async () => {
 });
 await step("someone else can’t open the staff page", async () => { const r = await owner.goto(`${base}/app/admin`); must(r!.status() === 404 || !(await owner.getByText("Teams and people").count()), "the staff page opened"); });
 await step("runs a test with 3 visitors and gets a report", async () => {
-  await owner.goto(`${base}/app`); await field(owner, "Website").fill(`http://${practice}`);
+  await owner.goto(`${base}/app/tests/new`); await field(owner, "Website").fill(`http://${practice}`);
   await owner.getByRole("combobox", { name: "Number of visitors" }).click(); await owner.getByRole("option", { name: "3", exact: true }).click();
   await shot(owner, "new-test"); await button(owner, "Start test").click(); await owner.waitForURL(/\/app\/tests\//).catch(async () => { throw new Error(`the test didn’t start: ${await owner.locator("main").innerText()}`); }); report = new URL(owner.url()).pathname;
   await button(owner, "Share").waitFor({ timeout: 240_000 });
@@ -111,13 +111,13 @@ await step("shares the report; a stranger on a phone reads it with its pictures"
 });
 await step("turns the link off", async () => { await owner.getByRole("switch", { name: "Share with a link" }).click(); await wait(1500); must((await reader.goto(link))!.status() === 404, "the link still opens"); await button(owner, "Done").click(); });
 await step("runs a quick check and gets a one-page answer", async () => {
-  await owner.goto(`${base}/app`); await owner.getByRole("radio", { name: /Quick check/ }).click(); await field(owner, "Website").fill(`http://${practice}`);
+  await owner.goto(`${base}/app/tests/new`); await owner.getByRole("radio", { name: /Quick check/ }).click(); await field(owner, "Website").fill(`http://${practice}`);
   must(!(await owner.getByRole("combobox", { name: "Number of visitors" }).count()), "a quick check asks for a number of visitors");
   await button(owner, "Start quick check").click(); await owner.waitForURL(/\/app\/tests\//); await owner.getByText("Want the full picture?").waitFor({ timeout: 240_000 });
   must(!(await owner.getByRole("button", { name: "Findings" }).count()), "a quick check has the full report’s tabs"); await shot(owner, "quick");
 });
 await step("compares with a competitor", async () => {
-  await owner.goto(`${base}/app`); await owner.getByRole("radio", { name: /Compare with a competitor/ }).click(); await field(owner, "Website").fill(`http://${practice}`);
+  await owner.goto(`${base}/app/tests/new`); await owner.getByRole("radio", { name: /Compare with a competitor/ }).click(); await field(owner, "Website").fill(`http://${practice}`);
   must(await button(owner, "Start both tests").isDisabled(), "a comparison starts with one address"); await field(owner, "Competitor").fill(`http://${rival}`); await shot(owner, "new-compare");
   await owner.getByRole("combobox", { name: "Number of visitors" }).click(); await owner.getByRole("option", { name: "3", exact: true }).click();
   await button(owner, "Start both tests").click(); await owner.waitForURL(/\/app\/compare\//); await button(owner, "Export").waitFor({ timeout: 300_000 }); await shot(owner, "compare");
@@ -154,7 +154,7 @@ await step("works on a standing instruction alone, and leaves what needs a perso
   await owner.goto(`${base}/app/settings/team`); await owner.getByRole("textbox", { name: "Email to invite" }).waitFor(); await wait(1500); must(!(await owner.getByText("someone@example.com").count()), "it invited someone alone");
 });
 await step("tries a task with a goal, on a slow connection, and gets a report without a grade", async () => {
-  await owner.goto(`${base}/app`); await owner.getByRole("radio", { name: /Full test/ }).click(); await field(owner, "Website").fill(`http://${practice}`); await owner.getByRole("radio", { name: /task/i }).click(); await owner.getByRole("textbox", { name: "Task" }).fill("Find out how to get in touch");
+  await owner.goto(`${base}/app/tests/new`); await owner.getByRole("radio", { name: /Full test/ }).click(); await field(owner, "Website").fill(`http://${practice}`); await owner.getByRole("radio", { name: /task/i }).click(); await owner.getByRole("textbox", { name: "Task" }).fill("Find out how to get in touch");
   await field(owner, "Page they reach").fill("/contact"); await owner.getByRole("combobox", { name: "Trial conditions" }).click(); await owner.getByRole("option", { name: "Slow connection" }).click(); await shot(owner, "new-goal");
   await owner.getByRole("combobox", { name: "Who visits" }).click(); await owner.getByRole("option", { name: "Everyday people 2" }).click(); await owner.getByRole("combobox", { name: "Number of visitors" }).click(); await owner.getByRole("option", { name: "3", exact: true }).click();
   await button(owner, "Start test").click(); await owner.waitForURL(/\/app\/tests\//); await button(owner, "Share").waitFor({ timeout: 240_000 }); await owner.getByText(/no grade/i).first().waitFor(); await owner.getByText("Found the right page").first().waitFor(); await shot(owner, "trial");
@@ -193,7 +193,7 @@ await step("sends a fix only after staff allow it", async () => {
   await owner.reload(); await button(owner, "Send the fix").first().click(); await shot(owner, "fix"); await owner.getByRole("menuitem", { name: /Copy a prompt/ }).waitFor(); await owner.getByRole("menuitem", { name: /Connect GitHub/ }).click(); await owner.waitForURL(/connections/); await button(owner, "Connect").click(); await owner.getByText("fine-grained personal access token", { exact: false }).waitFor(); await shot(owner, "tracker"); await shot(staff, "admin"); await button(owner, "Cancel").click();
 });
 await step("signs in to a website in the cloud window and sends visitors there", async () => {
-  await owner.goto(`${base}/app`, { waitUntil: "networkidle" }); await field(owner, "Website").fill(`http://${practice}/login`); await owner.getByRole("switch", { name: "Visit while signed in" }).click();
+  await owner.goto(`${base}/app/tests/new`, { waitUntil: "networkidle" }); await field(owner, "Website").fill(`http://${practice}/login`); await owner.getByRole("switch", { name: "Visit while signed in" }).click();
   must(await button(owner, "Start test").isDisabled(), "a signed-in test can start without a sign-in"); await button(owner, "Sign in…").click();
   const glass = owner.getByRole("textbox", { name: /Click and type here/ }); await glass.waitFor({ timeout: 40_000 });
   const tap = async (x: number, y: number) => { const b = (await glass.boundingBox())!; await owner.mouse.click(b.x + (x * b.width) / 1120, b.y + (y * b.height) / 700); };
@@ -214,8 +214,8 @@ await step("makes an API key after confirming with a fresh code", async () => {
   const found = await (await fetch(`${base}/api/v1/problems?website=localtest.me`, { headers: { authorization: `Bearer ${key}` } })).json() as { data: { state: string; finding: string }[] };
   must(found.data?.length > 0 && found.data.every((p) => p.state === "open" || p.state === "fixed"), `the API doesn’t show the problems: ${JSON.stringify(found).slice(0, 200)}`);
 });
-await step("switches to email verification, checks one address and then a list", async () => {
-  await owner.goto(`${base}/app`); await button(owner, "Tool: Website audit").click(); await owner.getByRole("menuitem", { name: "Email verification" }).click(); await owner.waitForURL(/\/app\/email$/);
+await step("opens email checks, checks one address and then a list", async () => {
+  await owner.goto(`${base}/app`); await owner.getByRole("link", { name: "Email checks" }).click(); await owner.waitForURL(/\/app\/email$/);
   await owner.getByRole("textbox", { name: "Email address", exact: true }).fill("gone@gmial.com"); await button(owner, "Check").click();
   await owner.getByText("Email to this address will bounce").waitFor(); await owner.getByText("gone@gmail.com").waitFor(); await shot(owner, "email-one");
   await owner.getByRole("textbox", { name: "Email addresses", exact: true }).fill("ann@acme.com, gone@acme.com, catchall@shop.com, unsure@corp.com, broken@"); await owner.getByRole("textbox", { name: "Name of the list" }).fill("Walkthrough");

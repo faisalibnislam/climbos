@@ -1,5 +1,5 @@
 import { convexTest } from "convex-test";
-import { beforeEach, describe, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import type { Id } from "../convex/_generated/dataModel";
 import { internal as i } from "../convex/_generated/api";
 import schema from "../convex/schema";
@@ -19,7 +19,10 @@ beforeEach(() => {
   });
 });
 const later = (ms: number) => vi.setSystemTime(Date.now() + ms);
-const start = () => convexTest(schema, modules);
+let last: ReturnType<typeof convexTest<typeof schema>> | null = null;
+const start = () => (last = convexTest(schema, modules));
+// What a test started in the background ends with it.
+afterEach(async () => { await new Promise((r) => setTimeout(r, 1)); await last?.finishInProgressScheduledFunctions(); last = null; });
 type T = ReturnType<typeof start>;
 const code = async (reply: Promise<unknown>) => reply.then(() => "ok", (e) => { const d = e.data; return (typeof d === "string" ? JSON.parse(d) : d)?.code ?? String(e); });
 

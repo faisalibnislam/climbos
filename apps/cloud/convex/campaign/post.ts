@@ -3,12 +3,14 @@
 import { env } from "../lib";
 
 /** CAMPAIGN_MAIL_KEY sends and manages domains. CAMPAIGN_WEBHOOK_SECRET proves what Resend tells us; without it nobody would hear of a bounce, so nothing is sent either. */
-export const isReady = () => process.env.MAIL !== "off" && Boolean(process.env.CAMPAIGN_MAIL_KEY && process.env.CAMPAIGN_WEBHOOK_SECRET);
+/** A stand-in on this computer, for trying it out (apps/runner/test/letters.ts). No other address counts. */
+const standIn = () => { const u = process.env.CAMPAIGN_MAIL_URL ?? ""; return /^http:\/\/127\.0\.0\.1:\d+$/.test(u) ? u : null; };
+export const isReady = () => (process.env.MAIL !== "off" || standIn() !== null) && Boolean(process.env.CAMPAIGN_MAIL_KEY && process.env.CAMPAIGN_WEBHOOK_SECRET);
 export const NOT_READY = "Email can’t be sent yet: sending isn’t set up on climbOS’s side. You can still write and plan.";
 
 type Json = Record<string, any>;
 async function ask(path: string, method: string, body?: object, key?: string): Promise<{ status: number; body: Json; wait: number } | null> {
-  const r = await fetch(`https://api.resend.com${path}`, { method, headers: { authorization: `Bearer ${env("CAMPAIGN_MAIL_KEY")}`, "content-type": "application/json", ...(key ? { "idempotency-key": key } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}), signal: AbortSignal.timeout(20_000) }).catch(() => null);
+  const r = await fetch(`${standIn() ?? "https://api.resend.com"}${path}`, { method, headers: { authorization: `Bearer ${env("CAMPAIGN_MAIL_KEY")}`, "content-type": "application/json", ...(key ? { "idempotency-key": key } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}), signal: AbortSignal.timeout(20_000) }).catch(() => null);
   return r && { status: r.status, body: ((await r.json().catch(() => null)) as Json | null) ?? {}, wait: Number(r.headers.get("retry-after")) * 1000 || 0 };
 }
 

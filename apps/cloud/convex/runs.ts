@@ -9,6 +9,7 @@ import { DAY, fail, MINUTE, randomToken, text } from "./lib";
 import { monthLimit } from "./models";
 import { DOLLAR } from "./money";
 import { monthNow, spentIn } from "./months";
+import { happen } from "./happenings";
 import * as problems from "./problems";
 import * as growth from "./growth";
 import * as reports from "./reports";
@@ -259,7 +260,7 @@ export const save = internalMutation({
     if (args.status && args.status !== run.status && !run.deletedAt) {
       const event = args.status === "finished" ? "run.finished" : args.status === "paused" ? "run.paused" : args.status === "failed" || args.status === "interrupted" ? "run.failed" : null;
       if (event) await announce(ctx, run.team, event, { ...summary({ ...run, ...change }), id: run.uuid });
-      if (event === "run.finished") { await problems.note(ctx, { ...run, ...change }); await growth.note(ctx, { ...run, ...change }); await reports.tested(ctx, { ...run, ...change }); }
+      if (event === "run.finished") { await problems.note(ctx, { ...run, ...change }); await growth.note(ctx, { ...run, ...change }); await reports.tested(ctx, { ...run, ...change }); await happen(ctx, run.team, { kind: "site.tested", title: `Tested ${run.host}`, key: `run:${run.uuid}:tested`, host: run.host, about: run.uuid, data: { run: run.uuid, score: change.score ?? run.score ?? null } }); }
       if (event) await standing.note(ctx, run.uuid);
       if (event === "run.finished") await tellAfter(ctx, { ...run, ...change });
     }

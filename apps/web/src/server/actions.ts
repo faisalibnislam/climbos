@@ -32,7 +32,7 @@ export const direct = [
   "runs.list", "runs.get", "runs.pair", "runs.file", "runs.control", "runs.remove", "runs.sets",
   "folders.list", "folders.save", "folders.remove", "folders.sendReport", "schedules.list", "schedules.change", "schedules.remove", "topUp.set", "topUp.stop", "topUp.again",
   "emails.lists", "emails.get", "emails.rows", "emails.control", "emails.remove",
-  "growth.list", "growth.decide", "standing.list", "standing.create", "standing.change", "standing.remove",
+  "growth.list", "growth.decide", "growth.make", "standing.list", "standing.create", "standing.change", "standing.remove",
   "problems.list", "problems.mark", "afterwards.questions", "afterwards.languages", "fixes.connect", "fixes.disconnect", "fixes.of",
   "signIns.list", "signIns.remove", "shares.create", "shares.remove", "shares.of", "keys.create", "keys.remove", "keys.list", "keys.client", "keys.approve", "keys.disconnect", "hooks.add", "hooks.remove", "hooks.list",
   "models.get", "models.set", "models.account", "models.removeKey", "models.setMonthLimit", "admin.payFor", "models.setForTeam", "admin.overview", "admin.search", "admin.allowCustomKey", "admin.allowFixes", "admin.grant", "admin.suspend", "admin.resetSecond",
@@ -116,7 +116,7 @@ export const custom = {
     if (!finding) throw new CloudError("not_found", "That finding doesn’t exist.");
     return await cloud("fixes.send", { ...which, finding: finding.id, tracker: p.tracker as Args<"web", "fixes.send">["tracker"], title: fixTitle(finding), markdown: fixTask(run, finding, `${site()}/app/tests/${which.uuid}?tab=findings`) });
   },
-  /** Without `go`: what it would cost, in dollars of credit, or null when no open problem needs an idea. */
+  /** Without `go`: what it would cost, in dollars of credit, or null when there is nothing to go on. An empty host is everything. */
   "growth.plan": async (a: Ask, p: { team: Team; host: string; go: boolean }) => {
     const w = { token: signedIn(a), team: p.team, source: "web" as const }, host = String(p.host);
     if (p.go) { await plan(w, host, a.request.signal); return { cost: 0 }; }

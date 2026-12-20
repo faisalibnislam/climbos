@@ -8,9 +8,11 @@ import { nextStep, toolOf, toolResult, wordsOf, type Helped, type Message, type 
 import { z } from "zod";
 import * as api from "./api";
 import { cloud, CloudError } from "./cloud";
+import { handed } from "./doors";
 import { gateway, plainly } from "./people";
 import { readable } from "./tests";
 import { tools, type Ask, type Tool, type Worker } from "./tools";
+import { loadRows } from "./tools/crm";
 
 type TeamId = Args<"web", "teams.get">["team"];
 /** A spreadsheet somebody dropped in. Its first row has the names of the columns. */
@@ -18,6 +20,8 @@ export type Sheet = { name: string; rows: string[][] };
 const ROWS = 10_000, MOST = 400_000, STEPS = 30, SHOWN = 24_000;
 const sheet = z.object({ name: z.string().trim().min(1).max(200), rows: z.array(z.array(z.string().max(2000)).max(100)).min(1).max(ROWS + 1) });
 const pages = {
+  home: ["/app", "Home"], people: ["/app/people", "People"], companies: ["/app/companies", "Companies"], deals: ["/app/deals", "Deals"], tasks: ["/app/tasks", "Tasks"], import: ["/app/import", "Import"], duplicates: ["/app/duplicates", "Duplicates"], bin: ["/app/bin", "Bin"],
+  segments: ["/app/segments", "Segments"], campaigns: ["/app/campaigns", "Campaigns"], automations: ["/app/automations", "Automations"], automation_recipes: ["/app/automations/recipes", "Recipes"], forms: ["/app/forms", "Forms"], meetings: ["/app/meetings", "Meetings"], social: ["/app/social", "Social"], invoices: ["/app/invoices", "Invoices"], visits: ["/app/visits", "Visits"], reports: ["/app/reports", "Reports"],
   new_test: ["/app/tests/new", "New test"], visitors: ["/app/visitors", "Visitors"], problems: ["/app/problems", "Problems"], growth: ["/app/growth", "Growth"], schedules: ["/app/schedules", "Schedules"], folders: ["/app/folders", "Folders"], standing_instructions: ["/app/assistant", "Standing instructions"],
   check_emails: ["/app/email", "New check"], email_lists: ["/app/email/lists", "Email lists"], account_password_and_devices: ["/app/settings/account", "Account"], team_and_roles: ["/app/settings/team", "Team"], credit_and_payments: ["/app/settings/credits", "Credit"], branding_and_domain: ["/app/settings/branding", "Branding"], connections_to_other_tools: ["/app/settings/connections", "Connections"], api_keys: ["/app/settings/api", "API and chat apps"],
 } as const;
@@ -57,12 +61,13 @@ async function googleSheet(link: string, signal: AbortSignal): Promise<Sheet> {
 type Hands = { sheets: Sheet[]; opened: (path: string) => void; added: (s: Sheet) => void };
 /** Tools that make sense only inside a conversation on climbOS itself. */
 const inside = (h: Hands): Tool[] => [
+  { name: "import_file", title: "Open the import", kind: "change", description: "Loads a dropped spreadsheet or an opened Google Sheet of people or companies into Import and opens it there. Nothing is added to the CRM until the person has checked the columns on that page.", input: { file: z.string().max(200), kind: z.enum(["person", "company"]).describe("What each row is") }, run: async (w, a: { file: string; kind: "person" | "company" }) => { const s = sheetOf(h.sheets, a.file), [head, ...rows] = s.rows, wide = head!.length; if (!rows.length) throw new CloudError("invalid", "That sheet has no rows under its first line."); const id = await loadRows(w, { kind: a.kind, name: s.name, columns: head!, rows: rows.map((r) => Array.from({ length: wide }, (_, n) => r[n] ?? "")) }); h.opened(`/app/import/${id}`); return { opened: "Import", rows: rows.length, say: "Nothing was added yet. The person checks the columns there." }; } },
   { name: "open_page", title: "Open a page", kind: "change", description: "Opens a page of climbOS for the person. Use it for what only they may do, such as passwords, keys, payments, roles and branding, or with a test's id to show its report.", input: { page: z.enum(Object.keys(pages) as [keyof typeof pages]).optional(), test: z.string().uuid().optional() }, run: async (_, a: { page?: keyof typeof pages; test?: string }) => { const path = a.test ? `/app/tests/${a.test}` : a.page ? pages[a.page][0] : null; if (!path) throw new CloudError("invalid", "Give a page or a test."); h.opened(path); return { opened: a.page ? pages[a.page][1] : "The report" }; } },
   { name: "look_at_file", title: "Look at a file", kind: "read", description: "The columns of a spreadsheet the person dropped in, with a few examples.", input: { file: z.string().max(200) }, run: async (_, a: { file: string }) => describe(sheetOf(h.sheets, a.file)) },
   { name: "open_google_sheet", title: "Open a Google Sheet", kind: "read", outside: true, description: "Reads a Google Sheet from a link the person gave. It must be open to anyone with the link. Afterwards use it like a dropped file.", input: { link: z.string().max(500) }, run: async (w, a: { link: string }) => { const s = await googleSheet(a.link, w.signal); h.added(s); return describe(s); } },
   {
     name: "check_file_emails", title: "Check the addresses in a file", kind: "big", outside: true, description: "Checks every email address in a dropped spreadsheet. Uses $6 of the team's credit for 1,000 answers.", input: { file: z.string().max(200), column: z.string().max(200).optional().describe("Only this column") },
-    ask: async (_, a: { file: string; column?: string }) => { const n = addressesIn(sheetOf(h.sheets, a.file), a.column).length; return { title: `Check ${n.toLocaleString("en")} ${n === 1 ? "address" : "addresses"}?`, lines: [`From “${a.file}”. No email is sent.`, `It uses up to $${((n * EMAIL) / 1e6).toFixed(2)} of credit. Checks without an answer are free.`], button: "Check addresses" }; },
+    ask: async (_, a: { file: string; column?: string }) => { const n = addressesIn(sheetOf(h.sheets, a.file), a.column).length; return { title: `Check ${n.toLocaleString("en")} ${n === 1 ? "address" : "addresses"}?`, lines: [`From “${a.file}”. No email is sent.`, "Checks without an answer are free."], cost: `Up to $${((n * EMAIL) / 1e6).toFixed(2)} of credit`, button: "Check addresses" }; },
     run: async (w, a: { file: string; column?: string }) => await api.checkEmails(w, a.file.replace(/\.\w+$/, "").slice(0, 120), addressesIn(sheetOf(h.sheets, a.file), a.column)),
   },
 ] as Tool[];
@@ -90,7 +95,7 @@ const trimmed = (messages: Message[]): Message[] => messages.map((m, n) => (n < 
 
 const zoneOf = (z?: string) => { try { return new Intl.DateTimeFormat("en", { timeZone: String(z) }).resolvedOptions().timeZone; } catch { return "UTC"; } };
 const todayIn = (timeZone: string) => `${new Intl.DateTimeFormat("en", { dateStyle: "full", timeStyle: "short", timeZone }).format(Date.now())} (${timeZone}; ${new Date().toISOString().slice(0, 16)}Z)`;
-export type Told = { team: TeamId; page?: string; zone?: string; messages: Message[]; sheets?: Sheet[]; /** Their click on the card. */ yes?: boolean };
+export type Told = { team: TeamId; page?: string; /** What is open on that page, in words. */ about?: string; zone?: string; messages: Message[]; sheets?: Sheet[]; /** Their click on the card. */ yes?: boolean };
 export async function step(token: string, p: Told, signal: AbortSignal): Promise<Step> {
   const read = conversation.safeParse(p.messages), files = z.array(sheet).max(5).safeParse(p.sheets ?? []);
   if (!read.success || JSON.stringify(p.messages).length > MOST) throw new CloudError("invalid", "This conversation is too long. Start a new one.");
@@ -99,7 +104,7 @@ export async function step(token: string, p: Told, signal: AbortSignal): Promise
   const since = messages.length - messages.findLastIndex((m) => m.role === "user" && typeof m.content === "string");
   if (since > STEPS * 2) throw new CloudError("invalid", "This took more steps than expected, so climbOS stopped. Say what is still missing.");
   let open: string | undefined; const more: Sheet[] = [], zone = zoneOf(p.zone), w: Worker = { token, team: p.team, source: "web", signal, zone };
-  const all = [...tools, ...inside({ sheets: files.data, opened: (x) => { open = x; }, added: (s) => { more.push(s); } })], call = last.role === "assistant" ? toolOf(last.content) : null;
+  const opened = (x: string) => { open = x; }, all = [...handed(tools, opened), ...inside({ sheets: files.data, opened, added: (s) => { more.push(s); } })], call = last.role === "assistant" ? toolOf(last.content) : null;
   if (call) {
     const t = all.find((x) => x.name === call.name);
     if (t?.kind === "big" && p.yes === false) return { state: "go", add: [toolResult(call.id, "The person declined this.")] };
@@ -113,7 +118,7 @@ export async function step(token: string, p: Told, signal: AbortSignal): Promise
   }
   if (last.role !== "user") throw new CloudError("invalid", "Type a message.");
   const t = await cloud("teams.get", { token, team: p.team }), me = t.people.find((x) => x.you);
-  const who: Helped = { name: (me?.name ?? "").slice(0, 80), team: t.name, role: t.role, today: todayIn(zone), page: p.page && /^\/app[\w/-]{0,100}$/.test(p.page) ? p.page : undefined };
+  const who: Helped = { name: (me?.name ?? "").slice(0, 80), team: t.name, role: t.role, today: todayIn(zone), page: p.page && /^\/app[\w/-]{0,100}$/.test(p.page) ? p.page : undefined, about: typeof p.about === "string" && p.about.trim() ? p.about.replace(/\s+/g, " ").trim().slice(0, 120) : undefined };
   const reply = await plainly(() => nextStep(gateway(token, p.team), t.use.assistant, who, trimmed(messages), all.map(schemaOf), signal)), add: Message[] = [{ role: "assistant", content: reply.content as Message["content"] }];
   return { state: toolOf(reply.content) ? "go" : "done", add };
 }

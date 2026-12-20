@@ -75,7 +75,7 @@ export const campaignsTools: Tool[] = [
   }),
   tool({
     name: "test_campaign", title: "Send yourself a test", kind: "big", outside: true, description: "Sends a campaign to the person themself, to see how it looks.", input: { id },
-    ask: async (w, a) => { const c = await cloud("campaigns.get", { ...at(w), id: a.id }); return { title: "Send yourself a test?", lines: [`“${c.name}” goes to your own address only.`], button: "Send test" }; },
+    ask: async (w, a) => { const c = await cloud("campaigns.get", { ...at(w), id: a.id }); return { title: "Send yourself a test?", lines: [`“${c.name}” goes to your own address only.`], to: "You", button: "Send test" }; },
     run: (w, a) => cloud("campaigns.test", { ...at(w), id: a.id }),
   }),
   tool({

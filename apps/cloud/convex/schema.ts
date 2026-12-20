@@ -207,6 +207,11 @@ export default defineSchema({
     result: v.optional(v.union(v.literal("fixed"), v.literal("unseen"), v.literal("still"))),
     /** The test that looks whether it worked. */
     check: v.optional(v.string()),
+    /** What it makes. Missing means it changes the website. The others have no host, problem or report. */
+    kind: v.optional(v.union(v.literal("segment"), v.literal("email"), v.literal("automation"))),
+    /** What it was read from, in words. */ source: v.optional(v.string()),
+    /** The checked draft as JSON text, see Draft in growthPlan.ts. */ draft: v.optional(v.string()),
+    /** The segment, campaign or automation made from it, and when someone began making it. */ made: v.optional(v.string()), making: v.optional(v.number()),
     by: v.optional(v.id("users")), at: v.number(), changed: v.number(),
   }).index("by_site", ["team", "host"]).index("by_check", ["check"]),
 

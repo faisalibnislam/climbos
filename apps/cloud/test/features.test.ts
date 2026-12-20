@@ -299,12 +299,14 @@ describe("problems", () => {
     expect((await list()).map((p) => [p.key, p.state, p.times])).toEqual([[key, "open", 1], [other, "open", 1]]);
     expect(await t.query(i.problems.list, b)).toEqual([]);
     expect(await code(t.mutation(i.problems.mark, { ...b, key, fixed: true }))).toBe("not_found");
+    const told = async () => (await t.run(async (ctx) => await ctx.db.query("happenings").collect())).filter((h) => h.kind.startsWith("problem.") || h.kind === "site.tested").map((h) => h.kind);
+    const before = await told(); expect(before.filter((k) => k === "problem.found")).toHaveLength(2); expect(before).toContain("site.tested");
     // The next test sees the first one again, and doesn't see the second. That alone fixes nothing.
     await t.mutation(i.runs.create, runOf(a));
     await report(t, [finding("F1", { problem: key })], { earlier: [{ title: "Problem F2", stillPresent: false }] });
     expect((await list()).find((p) => p.key === other)).toMatchObject({ state: "open", missed: 1 });
     expect((await list()).find((p) => p.key === key)).toMatchObject({ times: 2, missed: 0 });
-    await t.mutation(i.problems.mark, { ...a, key, fixed: true });
+    await t.mutation(i.problems.mark, { ...a, key, fixed: true }); await t.mutation(i.problems.mark, { ...a, key, fixed: true }); expect((await told()).filter((k) => k === "problem.fixed")).toHaveLength(1);
     expect((await list()).find((p) => p.key === key)).toMatchObject({ state: "fixed", how: "person" });
     // Seen again: open, and it says so. The other one is measured, and passes now.
     await t.mutation(i.runs.create, runOf(a));

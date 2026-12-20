@@ -11,7 +11,9 @@ import { EmailSpend } from "./emails";
 import { manages, type Role, useApp } from "./app";
 import { ModelJobs, ModelPrices } from "./models";
 import { ConnectionsTop } from "./settings/connections";
+import { Consent } from "./settings/consent";
 import { Fields } from "./settings/fields";
+import { Sending } from "./settings/sending";
 import { Authenticator, CodeField, Codes } from "./sign-in";
 
 type Team = Answer<"teams.get">;
@@ -21,6 +23,8 @@ const SECTIONS: { id: string; group: string; title: string; icon: IconName; subt
   { id: "credits", group: "Team", title: "Credit", icon: "circle-dollar", subtitle: "What you used and what is left", page: Credits },
   { id: "branding", group: "Team", title: "Branding", icon: "image", subtitle: "Your name on reports you share", page: Branding },
   { id: "fields", group: "Customers", title: "Custom fields", icon: "table", subtitle: "What you keep about people, companies and deals", page: Fields },
+  { id: "sending", group: "Marketing", title: "Sending", icon: "paper-plane", subtitle: "The domain and addresses your email comes from", page: Sending },
+  { id: "consent", group: "Marketing", title: "Consent", icon: "circle-check", subtitle: "Who may be emailed, and about what", page: Consent },
   { id: "testing", group: "Website", title: "Testing", icon: "play", subtitle: "What new tests start with", page: Testing },
   { id: "connections", group: "Connect", title: "Connections", icon: "link", subtitle: "Your customer list and your other tools", page: ConnectionsPage },
   { id: "api", group: "Connect", title: "API and chat apps", icon: "plug", subtitle: "Use climbOS from other services", page: Connections },
@@ -320,7 +324,7 @@ function Domain({ t, can }: { t: Team; can: boolean }) {
 
 // API and apps
 
-const scopes = [["runs:read", "Read tests and reports"], ["runs:write", "Start, pause and delete tests, using the team’s credit"], ["branding:read", "Read the branding"], ["emails:read", "Read email checks and their results"], ["emails:write", "Check, stop and delete email addresses, using the team’s credit"]] as const;
+const scopes = [["runs:read", "Read tests and reports"], ["runs:write", "Start, pause and delete tests, using the team’s credit"], ["branding:read", "Read the branding"], ["emails:read", "Read email checks and their results"], ["emails:write", "Check, stop and delete email addresses, using the team’s credit"], ["crm:read", "Read people, companies, deals, campaigns and reports"], ["crm:write", "Add and change people, companies and deals. Keys can’t do this yet, only connected apps"]] as const;
 const events = [["run.finished", "A report is ready"], ["run.paused", "A test paused"], ["run.failed", "A test stopped without a report"], ["grade.dropped", "A scheduled test’s grade dropped"], ["emails.finished", "An email list is checked"]] as const;
 const trackers = { github: "GitHub", linear: "Linear", jira: "Jira" } as const;
 type Kind = keyof typeof trackers;
@@ -392,7 +396,7 @@ function Connections({ t }: { t: Team }) {
   );
 }
 function NewKey({ onClose, onDone }: { onClose: () => void; onDone: (key: string) => void }) {
-  const { team } = useApp(), [name, setName] = useState(""), [on, setOn] = useState<string[]>(scopes.map(([s]) => s)), { busy, error, act } = useAct();
+  const { team } = useApp(), [name, setName] = useState(""), [on, setOn] = useState<string[]>(scopes.map(([s]) => s).filter((s) => !s.startsWith("crm:"))), { busy, error, act } = useAct();
   return (
     <Sheet open title="New API key" onClose={onClose} onSubmit={() => void act(async () => onDone((await call("keys.create", { team, name, scopes: on as never })).key))} footer={<><Button onClick={onClose}>Cancel</Button><Button kind="primary" type="submit" disabled={busy || !name.trim() || !on.length}>Make key</Button></>}>
       <div className="flex flex-col gap-4"><Field focus label="Name" placeholder="What it’s for" maxLength={60} value={name} onChange={setName} /><div>{scopes.map(([id, note]) => <Check key={id} label={note} note={id} on={on.includes(id)} onChange={(v) => setOn(v ? [...on, id] : on.filter((x) => x !== id))} />)}</div>{error && <Notice text={error} />}</div>

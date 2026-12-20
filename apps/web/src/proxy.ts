@@ -7,15 +7,15 @@ export function proxy(request: NextRequest) {
   headers.delete("x-report-host");
   const own = host === home || host === `www.${home}` || host.startsWith("localhost") || host.startsWith("127.0.0.1") || host.endsWith(".vercel.app");
   if (!own) {
-    // Only reports and the link that stops emailed ones answer here, so an unknown address never shows the app or a sign-in page.
-    if (/^\/stop\/[\w-]+$/.test(path)) return NextResponse.next({ request: { headers } });
+    // Only reports and the links that stop email answer here, so an unknown address never shows the app or a sign-in page.
+    if (/^\/stop\/[\w-]+$/.test(path) || /^\/u\/[\w.-]+(\/preferences)?$/.test(path)) return NextResponse.next({ request: { headers } });
     headers.set("x-report-host", host.replace(/:\d+$/, ""));
     const url = request.nextUrl.clone();
     url.pathname = `/r${path === "/" ? "/none" : path}`;
     return NextResponse.rewrite(url, { request: { headers } });
   }
   const dev = process.env.NODE_ENV !== "production", response = NextResponse.next({ request: { headers } });
-  if (!/^\/(r|stop)\//.test(path)) response.headers.set("content-security-policy", [
+  if (!/^\/(r|stop|u)\//.test(path)) response.headers.set("content-security-policy", [
     "default-src 'self'", `script-src 'self' 'unsafe-inline'${dev ? " 'unsafe-eval'" : ""}`, "style-src 'self' 'unsafe-inline'", `img-src 'self' data: blob: https:${dev ? " http://127.0.0.1:*" : ""}`, "font-src 'self'", `connect-src 'self'${dev ? " ws:" : ""}`,
     "object-src 'none'", "base-uri 'none'", "form-action 'self'", "frame-ancestors 'none'",
   ].join("; "));

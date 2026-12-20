@@ -4,12 +4,16 @@ import { v } from "convex/values";
 import type { Doc } from "./_generated/dataModel";
 import { internalMutation, internalQuery, type MutationCtx } from "./_generated/server";
 import { caller } from "./access";
+import { happen } from "./happenings";
 import { fail } from "./lib";
 
 const teamArg = v.union(v.id("teams"), v.null());
 type Found = { id: string; title: string; area: string; severity: string; recommendation: string; visitors: string[]; problem?: string; check?: string };
 type Body = { id: string; analysis?: { findings: Found[]; earlier?: { title: string; stillPresent: boolean }[] }; audit?: { checks: { id: string; result: string }[] }; setup?: { condition?: string } };
 
+/** For timelines, reports and automations. `n` keeps the same problem's turns apart. */
+const tell = async (ctx: MutationCtx, p: { team: Doc<"problems">["team"]; host: string; key: string; title: string; severity: string; run: string }, kind: "problem.found" | "problem.fixed", n: string | number, at: number, by?: Doc<"users">["_id"]) =>
+  await happen(ctx, p.team, { kind, title: p.title, key: `problem:${p.key}:${kind === "problem.found" ? "found" : "fixed"}:${n}`, host: p.host, about: p.run, by, at, data: { problem: p.key, severity: p.severity, run: p.run } });
 /** Called once, when a report is finished. */
 export async function note(ctx: MutationCtx, run: Doc<"runs">) {
   if (run.kind === "quick" || run.relation) return;
@@ -25,11 +29,13 @@ export async function note(ctx: MutationCtx, run: Doc<"runs">) {
     // One that was called fixed and is back is open again, and says so.
     if (old) await ctx.db.patch(old._id, { ...seen, times: old.times + 1, state: "open", back: old.state === "fixed" ? true : old.back, ...(old.state === "fixed" ? { by: undefined, how: undefined } : {}) });
     else if (known.length + now.size <= 500) await ctx.db.insert("problems", { team: run.team, host: run.host, key, first: run.date, times: 1, state: "open", ...seen });
+    else continue;
+    if (!old || old.state === "fixed") await tell(ctx, { team: run.team, host: run.host, key, ...seen }, "problem.found", run.uuid, Date.now());
   }
   const gone = new Set(body.analysis.earlier?.filter((e) => !e.stillPresent).map((e) => e.title));
   for (const p of known) {
     if (now.has(p.key) || p.state === "fixed" || (run.retest !== undefined && run.retest !== p.key)) continue;
-    if (p.check && body.audit?.checks.find((c) => c.id === p.check)?.result === "pass") await ctx.db.patch(p._id, { state: "fixed", how: "measured", changed: run.date });
+    if (p.check && body.audit?.checks.find((c) => c.id === p.check)?.result === "pass") { await ctx.db.patch(p._id, { state: "fixed", how: "measured", changed: run.date }); await tell(ctx, { ...p, run: run.uuid }, "problem.fixed", run.uuid, Date.now()); }
     else if (gone.has(p.title)) await ctx.db.patch(p._id, { missed: p.missed + 1, missedAt: run.date });
   }
 }
@@ -52,6 +58,7 @@ export const mark = internalMutation({
     const { team, user } = await caller(ctx, token, id, "runs:write");
     const p = await ctx.db.query("problems").withIndex("by_key", (q) => q.eq("team", team._id).eq("key", key)).unique();
     if (!p) fail("not_found", "That problem doesn’t exist.");
+    if (fixed && p.state !== "fixed") await tell(ctx, p, "problem.fixed", Date.now(), Date.now(), user?._id);
     await ctx.db.patch(p._id, fixed ? { state: "fixed", how: "person", by: user?._id, changed: Date.now(), back: undefined } : { state: "open", how: undefined, by: undefined, changed: Date.now() });
     return shape((await ctx.db.get(p._id))!);
   },

@@ -6,7 +6,7 @@ import type * as api from "../api";
 type TeamId = Args<"web", "teams.get">["team"];
 export type Worker = api.Who & { team: TeamId; signal: AbortSignal; /** Dollars left for someone who works alone. */ left?: number; /** The person's time zone, such as Europe/Berlin. */ zone?: string };
 /** What a person reads before they say yes. Made here from the real values, never from the model's words. */
-export type Ask = { title: string; lines: string[]; button: string; danger?: boolean };
+export type Ask = { title: string; /** What happens. */ lines: string[]; /** Who gets it, when someone does. */ to?: string; /** Left out when it's free. */ cost?: string; button: string; danger?: boolean };
 /** read: changes nothing. change: small and easy to undo. big: spends, sends, shares, deletes or changes the team. */
 type Kind = "read" | "change" | "big";
 export type Tool = {

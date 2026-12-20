@@ -8,7 +8,7 @@ import { signedIn, type Ask, type Team } from "./shared";
 // The preferences pages call preferences.* from the server, so they aren't here.
 export const campaignsDirect = [
   "segments.list", "segments.get", "segments.uses", "segments.size", "segments.ofPerson", "segments.count", "segments.people", "segments.exportPiece", "segments.create", "segments.save", "segments.rename", "segments.refresh", "segments.copy", "segments.remove", "segments.addPeople", "segments.removePeople",
-  "campaigns.list", "campaigns.get", "campaigns.asks", "campaigns.create", "campaigns.copy", "campaigns.remove", "campaigns.save", "campaigns.saveEmail", "campaigns.review", "campaigns.preview", "campaigns.test", "campaigns.leftOut",
+  "campaigns.list", "campaigns.get", "campaigns.asks", "campaigns.create", "campaigns.copy", "campaigns.remove", "campaigns.save", "campaigns.saveEmail", "campaigns.pictures", "campaigns.review", "campaigns.preview", "campaigns.test", "campaigns.leftOut",
   "campaigns.ask", "campaigns.withdraw", "campaigns.approve", "campaigns.unschedule", "campaigns.pause", "campaigns.resume", "campaigns.stop", "campaigns.results", "campaigns.people", "campaigns.links", "campaigns.after", "campaigns.exportPiece",
   "sending.get", "sending.state", "sending.addresses", "sending.addDomain", "sending.check", "sending.removeDomain", "sending.save", "sending.resume", "sending.test",
   "consent.topics", "consent.settings", "consent.save", "consent.addTopic", "consent.changeTopic", "consent.removeTopic", "consent.turnOff", "consent.log", "consent.stopList", "consent.addStops",
