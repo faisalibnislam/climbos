@@ -6,7 +6,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { call, Problem, proof, refresh, useAct, useData } from "@/lib/call";
 import { day, money } from "@/lib/format";
-import { chatSeen, chatTool, onCommand, startForChat, useMac } from "@/lib/mac";
+import { chatCheck, chatSeen, chatTool, onCommand, startForChat, useMac } from "@/lib/mac";
 import { Button, cx, Field, Grade, Icon, IconButton, Menu, Notice, Search, Select, Sheet, textLink, type IconName, Empty } from "@/ui/kit";
 import { Logo } from "@/ui/logo";
 import { currentTheme, setTheme, THEMES, themeTitle, type Theme } from "@/ui/theme";
@@ -111,7 +111,7 @@ function MacApp() {
   useEffect(() => {
     (window as unknown as { climbOS: object }).climbOS = { startForChat: async (app: string, args: object) => { const r = await startForChat(now.current.team, now.current.sets, app, args); if ("uuid" in r) { refresh("runs.list"); router.push(`/app/tests/${r.uuid}`); } return r; },
       chatTool: async (app: string, tool: string, args: Record<string, unknown>) => { const r = await chatTool(now.current.team, app, tool, args); if (r.played) { refresh("runs.list"); router.push(`/app/tests/${r.played}`); } return r; },
-      chatSeen: (app: string) => chatSeen(now.current.team, app), open: (path: string) => router.push(path) };
+      chatSeen: (app: string) => chatSeen(now.current.team, app), chatCheck: (app: string) => chatCheck(now.current.team, app), open: (path: string) => router.push(path) };
     return onCommand((c) => {
       const press = document.querySelector<HTMLButtonElement>(`[data-command="${c}"]`);
       if (c === "new") router.push("/app");

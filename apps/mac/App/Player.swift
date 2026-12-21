@@ -41,6 +41,17 @@ import Foundation
         }
     }
 
+    /// What the test a chat app plays waits for, from the helper. Nil when no helper runs.
+    func status() async -> JSONValue? {
+        guard let helper, helper.isRunning else { return nil }
+        count += 1
+        let id = count
+        return await withCheckedContinuation { c in
+            asked[id] = c
+            helper.send(["do": "status", "id": .int(id)])
+        }
+    }
+
     /// Gives the test back to the website, so it can go on later.
     func stop() async {
         guard let helper else { return }
