@@ -137,8 +137,11 @@ export class RunEngine {
     delete confirm.failed;
     await this.at({ stage: "visiting", detail: `A second group of ${confirm.visits.length} checks the findings` });
     try {
+      // Finished already: nobody in the second group would play, so their reasons to read aren't paid for.
+      if (this.ending) throw new Stopped();
       if (setup.mode === "motivation" && confirm.visits.some((v) => !v.situation)) {
-        const reasons = await new Analyst(this.brain, setup.situationModel ?? setup.prepareModel ?? setup.reportModel, signal).situations(confirm.visits, run.site!, kind);
+        // On the visitors' signal, so Finish stops this call too.
+        const reasons = await new Analyst(this.brain, setup.situationModel ?? setup.prepareModel ?? setup.reportModel, this.visitors.signal).situations(confirm.visits, run.site!, kind);
         for (const v of confirm.visits) v.situation ||= reasons.get(v.id) ?? `A link to this ${kind.noun} caught your eye while you were online.`;
         await this.save();
       }
@@ -146,7 +149,8 @@ export class RunEngine {
       await this.sendVisitors(confirm.visits, () => {});
     } catch (e) {
       signal.throwIfAborted();
-      if (!(e instanceof Stopped)) confirm.failed = e instanceof Error ? e.message : String(e);
+      // Finish stopped it: the comparison says so in its own words.
+      if (!(e instanceof Stopped) && !this.ending) confirm.failed = e instanceof Error ? e.message : String(e);
     }
     await this.save();
   }

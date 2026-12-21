@@ -176,6 +176,33 @@ describe("the comparison is fair and keeps to the limit", () => {
     expect(played.confirm!.failed).toBe("The test was finished before the groups could be compared.");
   });
 
+  it("Finish just before the second group's reasons to read asks for none", async () => {
+    let engine: E.RunEngine | undefined;
+    const brain = new Fake(), { played } = await play(true, brain, (e) => {
+      engine = e;
+      const store = (e as unknown as { tools: { store: E.Store } }).tools.store, saved = store.run;
+      store.run = async (r, pause, progress) => { if (progress?.detail === "A second group of 3 checks the findings") engine!.finishNow(); await saved(r, pause, progress); };
+    });
+    expect(brain.asked.filter((r) => r.job === "situations" || r.job === "visitors")).toEqual([]);
+    expect(played.status).toBe("finished");
+    expect(played.confirm!.failed).toBe("The test was finished before the groups could be compared.");
+  });
+
+  it("Finish during the second group's reasons to read stops that call, and nobody in it plays", async () => {
+    let engine: E.RunEngine | undefined;
+    const fake = new Fake(), brain: E.Brain = {
+      send: async (r, signal) => {
+        if (r.job === "situations") { engine!.finishNow(); signal?.throwIfAborted(); }
+        return await fake.send(r);
+      },
+    };
+    const { played } = await play(true, brain, (e) => { engine = e; });
+    expect(fake.asked.filter((r) => r.job === "situations" || r.job === "visitors")).toEqual([]);
+    expect(played.confirm!.visits.every((v) => !v.situation)).toBe(true);
+    expect(played.status).toBe("finished");
+    expect(played.confirm!.failed).toBe("The test was finished before the groups could be compared.");
+  });
+
   it("each finding of the second group confirms at most one of the first", async () => {
     const brain = new Fake((r) => (r.job === "check" ? { seen: [{ finding: "F1", same_as: "S1" }, { finding: "F2", same_as: "S1" }] } : undefined));
     const { played } = await play(true, brain);
