@@ -24,7 +24,7 @@ const steps = [
   ),
   ["web build", async () => run("npx", ["next", "build"], {
     cwd: join(root, "apps/web"),
-    env: { CLOUD_URL: "http://127.0.0.1:9", WEB_SECRET: "ci-placeholder", NEXT_DIST_DIR: ".next-check" },
+    env: { CLOUD_URL: "http://127.0.0.1:9", WEB_SECRET: "ci-placeholder", NEXT_DIST_DIR: ".next-check", SENTRY_AUTH_TOKEN: "" },
   })],
   ["Mac helper", async () => {
     const tmp = await mkdtemp(join(tmpdir(), "climbos-check-"));
