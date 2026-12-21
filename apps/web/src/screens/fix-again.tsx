@@ -43,12 +43,26 @@ const kept = new Map<string, { got: Got; drafts: Draft[] }>();
 export const written = {
   get: (team: unknown, uuid: string, finding: string) => kept.get(`${String(team)} ${uuid} ${finding}`),
   set: (team: unknown, uuid: string, finding: string, w: { got: Got; drafts: Draft[] }) => void kept.set(`${String(team)} ${uuid} ${finding}`, w),
+  drop: (team: unknown, uuid: string, finding: string) => void kept.delete(`${String(team)} ${uuid} ${finding}`),
 };
+/** How long the sheet waits for the comparison's page before Cancel can be pressed again. */
+export const STUCK_AFTER = 10_000;
+
+/**
+ * Starts the comparison, forgets the kept options so opening the sheet again writes new ones instead of starting the same paid
+ * comparison twice, then goes to it. A start that fails keeps them to try again.
+ */
+export async function startComparison(w: { team: unknown; uuid: string; finding: string; drafts: Draft[]; chat?: string | null }, go: (to: string) => void) {
+  const r = await call("tests.compareSubjects", { team: w.team as never, uuid: w.uuid, finding: w.finding, options: w.drafts.map((d) => ({ subject: oneLine(d.subject), preview: oneLine(d.preview) })), credit: Boolean(w.chat) });
+  written.drop(w.team, w.uuid, w.finding);
+  refresh("runs.list");
+  go(`/app/compare/${r.pair ?? r.uuid}`);
+}
 
 /** Writes the options as soon as it opens, then starts the comparison and goes to it. `chat` is the chat app that made the report, if one did. */
 export function FixAgain({ uuid, finding, chat, onClose }: { uuid: string; finding: Finding; chat?: string | null; onClose: () => void }) {
   const { team } = useApp(), router = useRouter(), had = written.get(team, uuid, finding.id);
-  const [got, setGot] = useState<Got | null>(had?.got ?? null), [drafts, setDrafts] = useState<Draft[]>(had?.drafts ?? []), [failed, setFailed] = useState<string | null>(null), [started, setStarted] = useState(false);
+  const [got, setGot] = useState<Got | null>(had?.got ?? null), [drafts, setDrafts] = useState<Draft[]>(had?.drafts ?? []), [failed, setFailed] = useState<string | null>(null), [started, setStarted] = useState(false), [stuck, setStuck] = useState(false);
   const { busy, error, act } = useAct(), asked = useRef<AbortController | null>(null), part: Part = finding.part === "preview" ? "preview" : "subject";
   const write = () => {
     const stop = new AbortController();
@@ -60,28 +74,31 @@ export function FixAgain({ uuid, finding, chat, onClose }: { uuid: string; findi
   };
   // Once per opening, even when React runs effects twice while developing: writing options costs credit.
   useEffect(() => { if (!asked.current && !had) write(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { if (got) written.set(team, uuid, finding.id, { got, drafts }); }, [team, uuid, finding.id, got, drafts]);
+  useEffect(() => { if (got && !started) written.set(team, uuid, finding.id, { got, drafts }); }, [team, uuid, finding.id, got, drafts, started]);
+  // A page that hasn't opened after a while leaves the person a way out; Start stays off, since the comparison has started.
+  useEffect(() => { if (!started) return; const wait = setTimeout(() => setStuck(true), STUCK_AFTER); return () => clearTimeout(wait); }, [started]);
   // While the comparison starts, and after, until the page changes, the sheet stays open.
-  const locked = busy || started, close = () => { if (locked) return; asked.current?.abort(); onClose(); };
+  const locked = busy || (started && !stuck), close = () => { if (locked) return; asked.current?.abort(); onClose(); };
   const ready = startable(got, drafts, part);
-  const start = () => act(async () => {
-    const r = await call("tests.compareSubjects", { team, uuid, finding: finding.id, options: drafts.map((d) => ({ subject: oneLine(d.subject), preview: oneLine(d.preview) })), credit: Boolean(chat) });
-    setStarted(true); refresh("runs.list"); router.push(`/app/compare/${r.pair ?? r.uuid}`);
-  });
+  const start = () => act(() => startComparison({ team, uuid, finding: finding.id, drafts, chat }, (to) => { setStarted(true); router.push(to); }));
   return (
-    <Sheet open title="Fix and test again" width="max-w-[560px]" onClose={close} onSubmit={() => { if (ready && !locked) void start(); }}
-      footer={<FixAgainFooter ready={ready} busy={busy} started={started} failed={Boolean(failed)} onCancel={close} onRetry={write} />}>
+    <Sheet open title="Fix and test again" width="max-w-[560px]" onClose={close} onSubmit={() => { if (ready && !locked && !started) void start(); }}
+      footer={<FixAgainFooter ready={ready} busy={busy} started={started} stuck={stuck} failed={Boolean(failed)} onCancel={close} onRetry={write} />}>
       {(got || !failed) && <FixAgainView part={part} got={got} drafts={drafts} busy={locked} chat={chat} edit={(n, d) => setDrafts((all) => all.map((x, i) => (i === n ? { ...x, ...d } : x)))} />}
       {(failed ?? error) && <div className="mt-4"><Notice text={(failed ?? error)!} /></div>}
+      {stuck && <div className="mt-4"><Notice tone="amber" text="The comparison has started. If its page doesn’t open, find it in Tests." /></div>}
     </Sheet>
   );
 }
 /** Whether the comparison can start: the options are written, every one can be tested, and the limit splits between the sides. */
 export const startable = (got: Got | null, drafts: Draft[], part: Part) => Boolean(got && !got.limit.low && drafts.length && drafts.every((d, n) => !optionTrouble(d, part, got.original, drafts[n - 1])));
-/** Cancel and Start, or Try again. `started` is a comparison already started, on its way to its page. */
-export function FixAgainFooter({ ready, busy, started = false, failed, onCancel, onRetry }: { ready: boolean; busy: boolean; started?: boolean; failed: boolean; onCancel: () => void; onRetry: () => void }) {
+/**
+ * Cancel and Start, or Try again. `started` is a comparison already started, on its way to its page, so Start stays off;
+ * `stuck` is one whose page hasn't opened after a while, so Cancel can close the sheet.
+ */
+export function FixAgainFooter({ ready, busy, started = false, stuck = false, failed, onCancel, onRetry }: { ready: boolean; busy: boolean; started?: boolean; stuck?: boolean; failed: boolean; onCancel: () => void; onRetry: () => void }) {
   const locked = busy || started;
-  return <><Button disabled={locked} onClick={onCancel}>Cancel</Button>{failed ? <Button kind="primary" onClick={onRetry}>Try again</Button> : <Button kind="primary" type="submit" disabled={!ready || locked}>{locked ? "Starting…" : "Start"}</Button>}</>;
+  return <><Button disabled={busy || (started && !stuck)} onClick={onCancel}>Cancel</Button>{failed ? <Button kind="primary" onClick={onRetry}>Try again</Button> : <Button kind="primary" type="submit" disabled={!ready || locked}>{locked ? "Starting…" : "Start"}</Button>}</>;
 }
 
 /** The dialog's body: a progress bar until the options come, then the original and each option to edit. */

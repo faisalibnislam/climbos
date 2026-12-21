@@ -8,7 +8,8 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
 vi.mock("./app", async (orig) => ({ ...(await orig<typeof import("./app")>()), useApp: () => ({ team: "t", role: app.role }) }));
 vi.mock("@/lib/call", async (orig) => ({ ...(await orig<typeof import("@/lib/call")>()), useData: () => ({ data: undefined }), call: vi.fn(), refresh: vi.fn() }));
 
-const { FixAgainButton, FixAgainFooter, FixAgainView, optionTrouble, startable, written } = await import("./fix-again");
+const { FixAgainButton, FixAgainFooter, FixAgainView, optionTrouble, startComparison, startable, STUCK_AFTER, written } = await import("./fix-again");
+const { call } = await import("@/lib/call");
 const { pairHtml, pairName, sideName } = await import("./pair");
 const example = (await import("@climbos/engine/shared/examples.json", { with: { type: "json" } })).default as unknown as { run: Run };
 
@@ -93,6 +94,28 @@ describe("the dialog", () => {
     const html = renderToStaticMarkup(<FixAgainFooter ready busy={false} started failed={false} onCancel={() => {}} onRetry={() => {}} />);
     expect(start(html)).toBe("disabled");
     expect(html).toMatch(/<button[^>]*\sdisabled=""[^>]*>Cancel<\/button>/);
+  });
+  test("if its page hasn't opened after a while, Cancel can be pressed again but Start still can't", () => {
+    expect(STUCK_AFTER).toBe(10_000);
+    const html = renderToStaticMarkup(<FixAgainFooter ready busy={false} started stuck failed={false} onCancel={() => {}} onRetry={() => {}} />);
+    expect(start(html)).toBe("disabled");
+    expect(html).toMatch(/<button[^>]*>Cancel<\/button>/);
+    expect(html).not.toMatch(/<button[^>]*\sdisabled=""[^>]*>Cancel<\/button>/);
+  });
+  test("starting the comparison forgets the kept options, so opening the sheet again can't start the same one twice", async () => {
+    written.set("t", "r1", "F1", { got, drafts });
+    vi.mocked(call).mockResolvedValueOnce({ uuid: "n1", pair: "p1" } as never);
+    const went: string[] = [];
+    await startComparison({ team: "t", uuid: "r1", finding: "F1", drafts, chat: null }, (to) => went.push(to));
+    expect(vi.mocked(call)).toHaveBeenCalledWith("tests.compareSubjects", expect.objectContaining({ uuid: "r1", finding: "F1", credit: false }));
+    expect(written.get("t", "r1", "F1")).toBeUndefined();
+    expect(went).toEqual(["/app/compare/p1"]);
+  });
+  test("a comparison that fails to start keeps the options to try again", async () => {
+    written.set("t", "r1", "F1", { got, drafts });
+    vi.mocked(call).mockRejectedValueOnce(new Error("no"));
+    await expect(startComparison({ team: "t", uuid: "r1", finding: "F1", drafts, chat: null }, () => {})).rejects.toThrow();
+    expect(written.get("t", "r1", "F1")).toEqual({ got, drafts });
   });
   test("written options are kept for the session, per test and finding, with the person's edits", () => {
     written.set("t", "r1", "F1", { got, drafts: [{ subject: "Edited", preview: "" }] });
