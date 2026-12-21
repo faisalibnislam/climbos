@@ -15,6 +15,7 @@ const RANGE_NAME: Record<Range, string> = { month: "This month", last: "Last mon
 const TYPES = ["all", "test", "visitors", "questions", "translate", "assistant", "search", "rewrite", "results", "credit"] as const;
 type Type = (typeof TYPES)[number];
 const TYPE_NAME: Record<Type, string> = { all: "Everything", test: "Tests", visitors: "People", questions: "Questions to people", translate: "Translations", assistant: "Assistant", search: "Searches", rewrite: "Subject lines and headlines", results: "Results pages", credit: "Credit added" };
+/** The cloud can know a kind before this page does, so each lookup has a fallback. */
 const ICON: Record<Kind, IconName> = { test: "globe", visitors: "users", questions: "message-question", translate: "language", assistant: "sparkles", search: "magnifying-glass", rewrite: "pen", results: "file-lines", credit: "circle-dollar" };
 
 const DAY = 86_400_000;
@@ -36,7 +37,7 @@ const spent = (lines: Line[], from: number, to: number) => lines.reduce((s, l) =
 
 function csv(lines: Line[]) {
   const cell = (v: string | number) => (/[",\n]/.test(String(v)) ? `"${String(v).replaceAll('"', '""')}"` : String(v));
-  const rows = [["Date", "Action", "Type", "By", "Amount (USD)", "Shown as"], ...lines.map((l) => [new Date(l.at).toISOString(), l.label, TYPE_NAME[l.kind], l.by ?? "", ((l.kind === "credit" ? 1 : -1) * l.amount / 1_000_000).toFixed(4), l.kind === "credit" ? "Credit added" : l.real ? "Anthropic cost" : "Credit"])];
+  const rows = [["Date", "Action", "Type", "By", "Amount (USD)", "Shown as"], ...lines.map((l) => [new Date(l.at).toISOString(), l.label, TYPE_NAME[l.kind] ?? "Other", l.by ?? "", ((l.kind === "credit" ? 1 : -1) * l.amount / 1_000_000).toFixed(4), l.kind === "credit" ? "Credit added" : l.real ? "Anthropic cost" : "Credit"])];
   const url = URL.createObjectURL(new Blob([rows.map((r) => r.map(cell).join(",")).join("\n")], { type: "text/csv" }));
   const a = document.createElement("a");
   a.href = url; a.download = `climbos-spending-${new Date().toISOString().slice(0, 10)}.csv`; a.click();
@@ -81,7 +82,7 @@ function Item({ line: l, open, onToggle }: { line: Line; open: boolean; onToggle
   return (
     <div>
       <div className="flex min-h-13 items-center gap-3 px-4 py-2.5">
-        <span className={cx("grid size-8 shrink-0 place-items-center rounded-control border border-line-2", credit ? "bg-lime-soft/50 text-sage" : "text-fg-2")}><Icon name={ICON[l.kind]} size={14} /></span>
+        <span className={cx("grid size-8 shrink-0 place-items-center rounded-control border border-line-2", credit ? "bg-lime-soft/50 text-sage" : "text-fg-2")}><Icon name={ICON[l.kind] ?? "bolt"} size={14} /></span>
         <div className="min-w-0 flex-1">
           <div className="truncate">{l.run ? <Link href={`/app/tests/${l.run}`} className="hover:underline">{l.label}</Link> : l.study ? <Link href={`/app/studies/${l.study}`} className="hover:underline">{l.label}</Link> : l.label}</div>
           <div className="truncate text-meta text-fg-2">{note}</div>

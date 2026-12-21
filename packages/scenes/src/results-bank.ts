@@ -43,7 +43,7 @@ const bare = (host: string) => host.trim().toLowerCase().replace(/^www\./, "");
 /** Whether a host or a name is the tested advertiser's own. */
 function isOwn(own: Own, host: string, name: string): boolean {
   const mine = bare(own.host), theirs = bare(host), called = own.business.trim().toLowerCase();
-  return (mine !== "" && (theirs.endsWith(mine) || mine.endsWith(`.${theirs}`))) || (called !== "" && name.trim().toLowerCase() === called);
+  return (mine !== "" && (theirs === mine || theirs.endsWith(`.${mine}`) || mine.endsWith(`.${theirs}`))) || (called !== "" && name.trim().toLowerCase() === called);
 }
 
 const spaced = (text: string) => ` ${text.normalize("NFKC").replace(/[\u00AD\u200C\u200D]/g, "").replace(/[^\p{L}\p{N}]+/gu, " ").trim()} `;
@@ -54,9 +54,15 @@ function namesBrand(text: string, term: string): boolean {
   return REAL_BRANDS.some((b) => said.includes(words(b)) && !asked.includes(words(b))
     && (!ORDINARY.has(b) || written.some((w) => w.toLowerCase() === b.toLowerCase() && w[0] !== w[0]!.toLowerCase())));
 }
-/** The same for a web address, which has no capitals: apple.com is the brand, apple-pie-notes.com isn't. */
+/**
+ * The same for a web address, which has no capitals or spaces: apple.com and homedepot.com are the brand, apple-pie-notes.com isn't.
+ * A brand with a longer name of one unusual word counts inside another word too (googleplumbers.com). A short one would find "bing" in "plumbing".
+ */
 const hostNamesBrand = (host: string, term: string) =>
-  namesBrand(host, term) || host.split(".").some((part) => [...ORDINARY].some((b) => b.toLowerCase() === part) && !words(term).includes(` ${part} `));
+  namesBrand(host, term) || REAL_BRANDS.some((b) => {
+    const name = b.toLowerCase().replace(/ /g, ""), inside = name.length >= 6 && !ORDINARY.has(b) && !b.includes(" ");
+    return !words(term).includes(words(b)) && !words(term).includes(` ${name} `) && host.split(".").some((part) => part === name || (inside && part.includes(name)));
+  });
 
 /**
  * A written results page made safe to show, or null when it can't be used: the wrong shape, too few results, the tested

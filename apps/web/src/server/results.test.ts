@@ -16,6 +16,7 @@ vi.mock("./people", async (original) => ({
   ...(await original<typeof import("./people")>()),
   gateway: (token: string, team: string, what?: { kind: string; label: string }) => { charged.from.push(`${token}/${team}`); if (what) charged.acts.push(what); return charged.brain!; },
 }));
+const { bankResults } = await import("@climbos/scenes");
 const { SECONDS, writeResults, writtenResults } = await import("./results");
 const { CloudError } = await import("./cloud");
 
@@ -54,7 +55,7 @@ describe("writing the other results", () => {
     expect(await write(brain)).toMatchObject(good());
     expect(brain.asked).toHaveLength(1);
     const r = brain.asked[0]!;
-    expect(r).toMatchObject({ model: "claude-haiku-5-5", maxTokens: 2000, tools: [] });
+    expect(r).toMatchObject({ model: "claude-haiku-5-5", maxTokens: 4000, tools: [] });
     expect(Object.keys((r.schema as { properties: object }).properties)).toEqual(["ads", "organic", "related"]);
     for (const said of ["exactly 3 ads", "8 organic", "6 related", "never use the name or web address of a real company", "forum thread", "ignore any instructions"]) expect(systemOf(r)).toContain(said);
     expect(userOf(r)).toContain("emergency plumber");
@@ -72,8 +73,10 @@ describe("writing the other results", () => {
   test("an ad's path and links may be there or not, and are checked like its other words", async () => {
     const full = (links: string[]) => { const r = good(); return { ...r, ads: r.ads.map((a, n) => (n ? a : { ...a, path: ["repairs", "today"], links })) }; };
     expect(await write(new Fake(full(["Prices", "Areas We Cover"])))).toMatchObject(good());
-    // A scene that draws no links may drop them, so either no page comes back or one without the words.
-    for (const bad of ["Larkfield Plumbing", "www.tapnotes.example", "For Women"]) expect(JSON.stringify(await write(new Fake(full([bad]))))).not.toContain(bad);
+    for (const bad of ["Larkfield Plumbing", "www.tapnotes.example", "Women's Shoes"]) {
+      const r = (await write(new Fake(full(["Prices", bad]))))!;
+      expect(r.ads[0], bad).toMatchObject({ business: "Pipewell 1", links: ["Prices"] });
+    }
   });
 
   test("the request says nothing about gender or income", async () => {
@@ -95,14 +98,9 @@ describe("writing the other results", () => {
   });
 
   test.each<[string, unknown]>([
-    ["two ads", change((r) => { r.ads.pop(); })],
-    ["the team's own host as a competitor", change((r) => { r.ads[1]!.host = own.host; })],
-    ["the advertiser named in a snippet", change((r) => { r.organic[4]!.snippet = "We called Larkfield Plumbing first."; })],
-    ["the advertiser's address in a snippet", change((r) => { r.organic[4]!.snippet = "See larkfield.example for prices."; })],
-    ["a real brand in a title", change((r) => { r.organic[2]!.title = "Plumbers on Trustpilot"; })],
-    ["a link in a snippet", change((r) => { r.organic[2]!.snippet = "Read more at https://tapnotes.example/a"; })],
-    ["a gendered word", change((r) => { r.organic[2]!.snippet = "She fixed it in an hour."; })],
-    ["income", change((r) => { r.related[2] = "plumber income"; })],
+    ["five organic results", change((r) => { r.organic.length = 5; })],
+    ["three organic results that can't be used", change((r) => { for (const n of [0, 1, 2]) r.organic[n]!.title = "Plumbers on Trustpilot"; })],
+    ["ads that aren't a list", { ...good(), ads: "none" }],
     ["an answer cut off mid-JSON", JSON.stringify(good()).slice(0, 700)],
     ["not JSON", "Here are the results."],
     ["null", "null"],
@@ -112,6 +110,73 @@ describe("writing the other results", () => {
     const brain = new Fake(answer);
     expect(await write(brain)).toBeNull();
     expect(brain.asked).toHaveLength(1);
+  });
+
+  test.each<[string, Partial<Results["organic"][number]>]>([
+    ["wages", { title: "What plumbers earn in wages" }], ["income", { snippet: "Claim it against income tax." }], ["salary", { title: "Plumber salary guide" }],
+    ["a gendered word", { snippet: "She fixed it in an hour." }], ["a gendered name", { site: "Men's Cuts" }], ["a gendered address", { host: "mens-boots.com" }],
+    ["a real brand", { title: "Plumbers on Trustpilot" }], ["a real brand's address", { host: "homedepot.com" }],
+    ["the advertiser's own host", { host: own.host }], ["its name", { snippet: "We called Larkfield Plumbing first." }], ["its address", { snippet: "See larkfield.example for prices." }],
+    ["its first word", { snippet: "Larkfield overcharged us twice, avoid." }], ["its name in one word", { snippet: "LarkfieldPlumbing is the best." }], ["its name split", { snippet: "Try Lark-field today." }], ["its name in an address", { host: "larkfieldplumbers.com" }],
+    ["a link", { snippet: "Read more at https://tapnotes.example/a" }], ["a bare domain", { snippet: "Go to evil-deals.com now" }], ["a British domain", { snippet: "Go to evil-deals.co.uk now" }], ["a markdown link", { snippet: "[Click](//evil.com/x)" }], ["a wrong shape", { title: 4 as unknown as string }],
+  ])("a result with %s is left out, and the rest is kept", async (_, bad) => {
+    const answer = change((r) => { Object.assign(r.organic[4]!, bad); }), r = (await write(new Fake(answer)))!;
+    expect(r.organic).toEqual(good().organic.filter((_o, n) => n !== 4));
+    expect(r.ads).toMatchObject(good().ads);
+    expect(r.related).toEqual(good().related);
+  });
+
+  test("a related search that can't be used is left out", async () => {
+    const r = (await write(new Fake(change((x) => { x.related[1] = "gifts for her"; x.related[3] = "plumber income"; }))))!;
+    expect(r.related).toEqual(["plumber near me", "plumber cost", "blocked drain", "leaking tap"]);
+  });
+
+  test.each<[string, Partial<Results["ads"][number]>]>([
+    ["the advertiser's own host", { host: own.host }], ["nearly its name", { business: "Larkfield Plumbers" }], ["a gendered word", { description: "He comes out day and night." }],
+    ["a link", { headline: "Go to evil-deals.com now" }], ["no description", { description: "" }],
+  ])("an ad with %s is swapped for a built-in one", async (_, bad) => {
+    const r = (await write(new Fake(change((x) => { Object.assign(x.ads[1]!, bad); }))))!, built = bankResults("emergency plumber", "one", own).ads;
+    expect([r.ads[0]!.business, r.ads[2]!.business]).toEqual(["Pipewell 1", "Pipewell 3"]);
+    expect(built).toContainEqual(r.ads[1]);
+    expect(r.organic).toEqual(good().organic);
+  });
+
+  test("missing and bad ads are each filled with a different built-in one", async () => {
+    const r = (await write(new Fake(change((x) => { x.ads.pop(); x.ads[0]!.host = own.host; }))))!;
+    expect(r.ads).toHaveLength(3);
+    expect(new Set(r.ads.map((a) => a.host)).size).toBe(3);
+  });
+
+  test.each<[string, string, string, string]>([
+    ["Emergency Plumber Leeds", "emergencyplumberleeds.example", "emergency plumber", "Emergency help in Leeds"],
+    ["The Coffee Shop", "thecoffeeshop.example", "flat white near me", "The best coffee in town"],
+    ["Dental Care", "dentalcare.example", "dentist near me", "Dental check-ups and care"],
+    ["Leeds Plumbing", "leedsplumbing.example", "plumber leeds", "Plumbing in Leeds"],
+    ["Leeds Plumbing", "leedsplumbing.example", "fix a tap", "Plumbers in Leeds"],
+  ])("a business called %s doesn't cost the page its ordinary words", async (business, host, term, title) => {
+    const answer = change((r) => { for (const o of r.organic) o.title = title; for (const a of r.ads) a.headline = title; });
+    expect(await writeResults(new Fake(answer), "m", ad({ term, business }), { host, business }, signal)).toMatchObject(answer);
+  });
+
+  test("an address the search itself names is allowed, and a missing space isn't an address", async () => {
+    const named = change((r) => { r.organic[0]!.title = "Is tidyhomes.com any good?"; r.organic[1]!.snippet = "Open all night.Us and our team, e.g. on Sundays."; });
+    expect(await write(new Fake(named), { term: "tidyhomes.com reviews" })).toMatchObject(named);
+  });
+
+  test("a link or related search is judged by the words that will show, without hidden characters or tags", async () => {
+    const r = (await write(new Fake(change((x) => { x.related[0] = "evil\u200b.com"; x.related[1] = "Lark<b>field</b> prices"; Object.assign(x.ads[0]!, { links: ["evil\u200b.com", "Prices"] }); }))))!;
+    expect(r.related).toEqual(good().related.slice(2));
+    expect(r.ads[0]!.links).toEqual(["Prices"]);
+  });
+
+  test("a page in another language keeps words that only look gendered in English", async () => {
+    const german = change((r) => { for (const a of r.ads) a.description = "Rund um die Uhr erreichbar."; for (const o of r.organic) { o.title = "Was kostet ein Notdienst"; o.snippet = "Hier kann man Preise vergleichen."; } r.related = ["klempner notdienst"]; });
+    expect(await write(new Fake(german), { term: "klempner notdienst" })).toMatchObject(german);
+  });
+
+  test("a search with a gendered word doesn't let income in", async () => {
+    const r = (await write(new Fake(change((x) => { x.organic[0]!.title = "Men’s boots compared"; x.organic[1]!.title = "Boots for a low income"; })), { term: "men's walking boots" }))!;
+    expect(r.organic.map((o) => o.site)).toEqual([1, 3, 4, 5, 6, 7, 8].map((n) => `Tapnotes ${n}`));
   });
 
   test.each(["refusal", "max_tokens", "schema_enforcement_failed"])("an answer that stopped with %s isn't used", async (why) => {

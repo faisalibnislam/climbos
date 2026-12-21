@@ -224,6 +224,16 @@ describe("a written results page", () => {
     expect(fitResults(withAd({ host: "apple-pie-notes.com" }), own)).not.toBeNull();
     expect(fitResults(withAd({ host: "slack.com" }), own, "slack alternatives")).not.toBeNull();
   });
+  it("is refused for a brand's address written as one word", () => {
+    for (const host of ["homedepot.com", "bestbuy.com", "googleplumbers.com", "my-ikea.com", "ebay.co.uk"]) expect(fitResults(withAd({ host }), own), host).toBeNull();
+    for (const host of ["leedsplumbing.com", "metalroofs.com", "changingrooms.com", "bestbuyersguide.com", "canvasprints.com"]) expect(fitResults(withAd({ host }), own), host).not.toBeNull();
+    expect(fitResults(withAd({ host: "homedepot.com" }), own, "home depot hours")).not.toBeNull();
+  });
+  it("is kept when a rival's address only ends in the same letters", () => {
+    const air = { host: "air.com", business: "Air" };
+    expect(fitResults(withAd({ host: "repair.com" }), air)).not.toBeNull();
+    for (const host of ["air.com", "shop.air.com"]) expect(fitResults(withAd({ host }), air)).toBeNull();
+  });
   it("loses tags, control characters and extra length", () => {
     const r = fitResults(withAd({ headline: "x".repeat(400), description: "One\u0000 \n\t <b>bold</b>\u202e word < > 5" }), own)!;
     expect([...r.ads[1]!.headline]).toHaveLength(90);
