@@ -39,6 +39,7 @@ export type Draft = Pick<Setup, "mode" | "task" | "devices"> & { address: string
   /** Two or more groups make an audience test, one test each. Empty means just `set`. */ sets: string[]; /** Visitors for one audience, when it differs from `count`. */ counts: Record<string, number>;
   /** The type of test shown. None is a website test. */ type?: SubjectType;
   /** What a test of another type is about, such as a page. Kept while Website is shown, so nothing typed is lost. */ subject?: DraftSubject;
+  /** What was typed for the other types, one each, put aside while `subject` is shown. */ others?: Partial<Record<DraftSubject["type"], DraftSubject>>;
   /** Whether 3 more people check the findings. Null or missing: the type's usual choice. */ confirm?: boolean | null; /** The template the form was filled from. */ template?: string;
   /** For a search ad: the people who click go on to its landing page, as a second test. */ landing?: boolean };
 /** Whether 3 more people confirm the findings when the form doesn't say: only a quick check of an email, where three readers are few to go on. */

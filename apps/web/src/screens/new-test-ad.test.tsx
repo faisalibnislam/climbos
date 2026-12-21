@@ -17,7 +17,7 @@ const html = (node: React.ReactElement) => renderToStaticMarkup(node);
 const FIELDS = { headlines: "Plumber Within the Hour\nFixed Prices\nOpen All Night", descriptions: "We come out day and night.\nNo call-out fee.", finalUrl: "larkfield.example/emergency" };
 const ad = (fields: Record<string, string> = {}, more: Partial<Draft> = {}, title = "emergency plumber"): Draft & { subject: DraftSubject } =>
   ({ ...pickType(blank(), "searchAd"), address: "larkfield.example", subject: { type: "searchAd", title, text: "", files: [], fields: { ...FIELDS, ...fields } }, ...more }) as Draft & { subject: DraftSubject };
-const form = (d: Draft, here = false) => html(<AdForm d={d} set={() => {}} here={here} />);
+const form = (d: Draft, here = false) => html(<AdForm d={d} set={() => {}} here={here} landing={testsLanding(d, here)} />);
 const field = (value: string, limit = 30, most = 15) => html(<LinesField label="Headlines" value={value} onChange={() => {}} limit={limit} most={most} note="One per line." />);
 const switchOf = (out: string, label: string) => out.match(new RegExp(`<[^>]*aria-label="${label}"[^>]*>`))![0];
 
@@ -117,6 +117,14 @@ describe("why a search ad test can't start yet", () => {
       expect(() => checkedAd({ url: d.address }, subject as Parameters<typeof checkedAd>[1])).toThrow(why);
     }
     expect(adWhy(ad({}, { address: "" }))).toBe("Type the website this is for.");
+  });
+
+  test("a pasted search term over 80 characters is kept and refused with a reason", () => {
+    const d = ad({}, {}, "x".repeat(81));
+    expect(adWhy(d)).toBe("Keep the search term to 80 characters. It has 81.");
+    expect(form(d)).toContain("x".repeat(81));
+    expect(form(d)).not.toContain('maxLength="80"');
+    expect(adWhy(ad({}, {}, "👍🏽".repeat(80)))).toBeNull();
   });
 
   test("a good ad can start, long lines and subdomains included", () => {

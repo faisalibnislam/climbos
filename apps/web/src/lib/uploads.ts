@@ -3,7 +3,7 @@
 // Uploads keep going while the person looks at other pages. Each change goes into the draft, and the New test page listens.
 import { useEffect } from "react";
 import { call } from "@/lib/call";
-import { draft, type DraftFile, type TeamId } from "@/screens/app";
+import { draft, type DraftFile, type DraftSubject, type TeamId } from "@/screens/app";
 import { refuseFile } from "@/lib/test-types";
 import { mimeOf as mimeByName } from "@climbos/cloud/uploads";
 
@@ -14,13 +14,16 @@ export const mimeOf = (file: File): string => mimeByName(file.name, file.type);
 export type Job = { file: File; cancelled: boolean; request?: XMLHttpRequest };
 const jobs = new Map<string, Job>(), listeners = new Set<() => void>();
 
-function patchFiles(change: (files: DraftFile[]) => DraftFile[]) {
-  const s = draft.now.subject;
-  if (!s) return;
-  draft.now = { ...draft.now, subject: { ...s, files: change(s.files) } };
+/** Changes the files of the subject shown, or with a key, of whichever subject has that file: it may be put aside while another type is shown. */
+function patchFiles(change: (files: DraftFile[]) => DraftFile[], key?: string) {
+  const { subject, others } = draft.now, has = (s?: DraftSubject) => Boolean(s?.files.some((f) => f.key === key));
+  const aside = key === undefined || has(subject) ? undefined : Object.values(others ?? {}).find(has);
+  if (aside) draft.now = { ...draft.now, others: { ...others, [aside.type]: { ...aside, files: change(aside.files) } } };
+  else if (subject) draft.now = { ...draft.now, subject: { ...subject, files: change(subject.files) } };
+  else return;
   listeners.forEach((l) => l());
 }
-const patch = (key: string, part: Partial<DraftFile>) => patchFiles((files) => files.map((f) => (f.key === key ? { ...f, ...part } : f)));
+const patch = (key: string, part: Partial<DraftFile>) => patchFiles((files) => files.map((f) => (f.key === key ? { ...f, ...part } : f)), key);
 
 /** Calls back whenever an upload moves on. */
 export function useDraftChanges(changed: () => void) {
@@ -97,7 +100,7 @@ export const canRetry = (key: string) => jobs.has(key);
 export function removeFile(key: string) {
   const job = jobs.get(key);
   if (job) { job.cancelled = true; job.request?.abort(); jobs.delete(key); }
-  patchFiles((files) => files.filter((f) => f.key !== key));
+  patchFiles((files) => files.filter((f) => f.key !== key), key);
 }
 /** Stops every upload, when the page they were for is put away. */
 export function stopUploads() {

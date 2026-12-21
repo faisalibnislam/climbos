@@ -1,7 +1,8 @@
 // Fix and test again: climbOS writes two sets of headlines and descriptions for a finding about a search ad's words, from what the ad and
 // its landing page say. The person edits them and tests them beside the original with the same searchers (`adVersions`).
 import "server-only";
-import { AD_LIMITS, AD_SUPERLATIVES, adChecks, adLength, array, ClaudeError, declined, mainWords, object, problem, readAd, replyText, string, unreadable, type Brain, type Finding, type Json, type Message, type SearchAd } from "@climbos/engine";
+import { createHash } from "node:crypto";
+import { AD_LIMITS, AD_SUPERLATIVES, adChecks, adLength, array, ClaudeError, declined, estimateText, mainWords, object, problem, readAd, replyText, string, unreadable, type Brain, type Finding, type Json, type Message, type SearchAd } from "@climbos/engine";
 import { namesBrand } from "@climbos/scenes";
 import type { Args } from "@climbos/cloud/client";
 import { DOLLAR } from "@climbos/cloud/money";
@@ -69,7 +70,7 @@ function invented(text: string, source: string): string | null {
   return namesBrand(text, source) ? "it names a real company the ad doesn't" : null;
 }
 
-type Input = { ad: SearchAd; /** The landing page's title and text, as the test kept them. */ landingText: string; finding: Finding; quotes: string[]; audience: string };
+type Input = { ad: SearchAd; /** The landing page's title and text, as the test kept them. */ landingText: string; finding: Finding; quotes: string[]; audience: string; /** Options written before, when the person asked for others. */ before?: AdOption[] };
 const sourceOf = ({ ad, landingText }: Input) => [...ad.headlines, ...ad.descriptions, ...ad.sitelinks, ...ad.path, ad.business, landingText].join("\n");
 /** Whether the search has a word the ad may use at all. One that is only a real brand or a claim, such as “free”, needn't be in a headline. */
 const sayable = (term: string, source: string) => mainWords(term).some((w) => !invented(w[0]!.toUpperCase() + w.slice(1), source));
@@ -91,6 +92,7 @@ function wrong(o: AdOption, input: Input, kept: AdOption[]): string[] {
     why.push(`the ${finding.part === "description" ? "descriptions" : "headlines"} are the same as the original`);
   if (new Set(lines.descriptions.map(plain)).size < lines.descriptions.length) why.push("two of its descriptions are the same");
   if (kept.some((k) => sameLines(k.headlines, lines.headlines) && sameLines(k.descriptions, lines.descriptions))) why.push("it is the same as the other option");
+  if (input.before?.some((k) => sameLines(k.headlines, lines.headlines) && sameLines(k.descriptions, lines.descriptions))) why.push("it is the same as one written before");
   why.push(...all.flatMap((t) => invented(t, source) ?? []));
   // The free checks on these words alone: a long path or a sitelink isn't theirs to mend.
   const free = adChecks({ type: "searchAd", title: ad.term, files: [], fields: { headlines: lines.headlines.join("\n"), descriptions: lines.descriptions.join("\n"), business: ad.business } });
@@ -124,11 +126,12 @@ export async function writeAds(brain: Brain, model: string, input: Input, signal
     "Headlines now:", ...list(ad.headlines), "", "Descriptions now:", ...list(ad.descriptions), "",
     `The finding, about the ${f.part === "description" ? "descriptions" : "headlines"}: ${line(f.title)}`, line(f.detail, 1500), `Recommended: ${line(f.recommendation, 1500)}`,
     ...(quotes.length ? ["", "What searchers said:", ...list(quotes)] : []), "",
+    ...(input.before?.length ? ["Written before, so take other approaches than these:", ...input.before.flatMap((o) => list([...o.headlines, ...o.descriptions])), ""] : []),
     "The landing page says:", line(input.landingText, MOST_PAGE) || "(It wasn't read, so keep to what the ad says.)", "</material>",
   ].join("\n");
   const messages: Message[] = [{ role: "user", content: asked }];
   const ask = async () => {
-    const reply = await brain.send({ model, system: [{ type: "text", text: SYSTEM }], messages, tools: [], schema: ANSWER, effort: "medium", maxTokens: 6000 }, signal);
+    const reply = await brain.send({ model, system: [{ type: "text", text: SYSTEM }], messages, tools: [], schema: ANSWER, effort: "medium", maxTokens: MOST_OUT }, signal);
     if (reply.stopReason === "refusal") throw declined();
     // Cut off, or outside the schema.
     if (reply.stopReason !== "end_turn") throw unreadable();
@@ -148,6 +151,12 @@ export async function writeAds(brain: Brain, model: string, input: Input, signal
   return kept;
 }
 
+/** The most one answer may have, and more tokens than one request reads. A set takes two requests at most, and the second reads the first's answer too. */
+const MOST_OUT = 6000, MOST_IN = 9000;
+/** The most writing one set can cost, in dollars of credit. It usually costs far less. */
+const writingCost = (t: { use: { prepare: string }; pays: string | null }) => estimateText(t.use.prepare, 2 * MOST_IN + MOST_OUT, 2 * MOST_OUT) * (t.pays && t.pays !== "credit" ? 1 : 1.5);
+/** A name for a set of options, so asking for others says which set they replace. */
+const setOf = (options: AdOption[]) => createHash("sha256").update(JSON.stringify(options)).digest("hex").slice(0, 16);
 /** The options an earlier try of this wrote and paid for, whose answer may never have arrived. */
 function keptOptions(page: string | null): AdOption[] | null {
   try { const { options } = JSON.parse(page ?? "null") as { options: AdOption[] }; return options.length ? options : null; } catch { return null; }
@@ -159,8 +168,10 @@ type Team = Args<"web", "teams.get">["team"];
  * team's prepare model and charged as "Subject lines and headlines" in Spending. Members and up. Asked twice at once, it pays once, and options
  * already written come back for half an hour. `note` and `page` are there when the earlier results page can't be read, so a new one has to be
  * written: `page` is the most it can cost in dollars, and both totals have it in them.
+ * `fresh` is the `set` of options the person has and wants others than: only that set is replaced, so the same ask twice still pays once.
+ * `kept` says these were written before, and `more` is the most two others can cost in dollars.
  */
-export async function adOptions(who: { token: string; team: Team }, uuid: string, findingId: string, signal: AbortSignal) {
+export async function adOptions(who: { token: string; team: Team }, uuid: string, findingId: string, signal: AbortSignal, fresh?: string) {
   const t = await cloud("teams.get", { token: who.token, team: who.team });
   if (t.role === "viewer") throw new CloudError("forbidden", "Viewers can’t write headlines. Ask a member to do it.");
   const team = who.team ?? (await cloud("models.ofTeam", { token: who.token, team: null })).team;
@@ -169,21 +180,21 @@ export async function adOptions(who: { token: string; team: Team }, uuid: string
   if (!f || !canRewriteAd(run, f)) throw new CloudError("invalid", NOT_REWRITABLE_AD);
   const subject = run.setup.subject!, ad = readAd(subject), people = run.setup.personas.length;
   const once = new AdRun({ token: who.token, team }, { options: uuid, finding: findingId });
-  const options = await once.whole(async () => {
+  const { options, kept } = await once.whole(async () => {
     await once.ready({ host: stored.host, tests: 3 }).catch((e: CloudError) => { throw e.code === "slow_down" && e.message.startsWith("This test is already starting") ? new CloudError("slow_down", WRITING) : e; });
     const before = keptOptions(once.page);
-    if (before) return before;
+    if (before && setOf(before) !== fresh) return { options: before, kept: true };
     const written = await plainly(() => writeAds(gateway(who.token, team, act("rewrite", "Wrote ad headlines")), t.use.prepare, {
-      ad, landingText: [subject.fields.landingTitle, subject.fields.landingText].filter(Boolean).join("\n"), finding: f, quotes: quotesOf(run, f), audience: run.setup.audience?.name ?? "",
+      ad, landingText: [subject.fields.landingTitle, subject.fields.landingText].filter(Boolean).join("\n"), finding: f, quotes: quotesOf(run, f), audience: run.setup.audience?.name ?? "", ...(before ? { before } : {}),
     }, signal));
     await once.keep(JSON.stringify({ options: written })).catch(() => {});
-    return written;
+    return { options: written, kept: false };
   });
   await once.release();
   // The original and each option is a whole test with the same people. Each may spend what `adVersions` will give it.
   const sides = options.length + 1, cost = sideCost(t, people), each = sideLimit(stored.limit / DOLLAR, sides, cost), page = pageFits(subject) ? 0 : pageCost(t);
   return {
-    original: { headlines: ad.headlines, descriptions: ad.descriptions }, options, people, limit: { each, total: Math.ceil((each * sides + page) * 100 - 1e-6) / 100, low: !(each >= MIN_LIMIT) }, estimate: sides * cost + page,
+    original: { headlines: ad.headlines, descriptions: ad.descriptions }, options, set: setOf(options), kept, more: writingCost(t), people, limit: { each, total: Math.ceil((each * sides + page) * 100 - 1e-6) / 100, low: !(each >= MIN_LIMIT) }, estimate: sides * cost + page,
     ...(page ? { page, note: OTHER_PAGE_VERSIONS } : {}),
   };
 }

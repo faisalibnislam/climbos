@@ -5,6 +5,7 @@ import type { Doc, Id } from "./_generated/dataModel";
 import { internalQuery, type MutationCtx, type QueryCtx } from "./_generated/server";
 import { member } from "./access";
 import { DAY } from "./lib";
+import { landing } from "./same";
 
 /** The newest tests read, the visits read across them, and how many of each kind go back. */
 const RUNS = 120, VISITS = 300, RUNS_WITH_VISITS = 20, EACH = 40;
@@ -54,7 +55,7 @@ export async function find(ctx: QueryCtx | MutationCtx, teamId: Id<"teams">, arg
     const site = (host: string) => !hosts.length || hosts.some((h) => norm(host).includes(h));
 
     const runs = (only ?? await ctx.db.query("runs").withIndex("by_team_date", (q) => q.eq("team", team._id).eq("deletedAt", undefined).gte("date", since)).order("desc").take(RUNS))
-      .filter((r) => !r.side && r.status === "finished" && site(r.host));
+      .filter((r) => (!r.side || landing(r)) && r.status === "finished" && site(r.host));
     const out: Item[] = [], seen = new Set<string>(), add = (i: Omit<Item, "id">) => out.push({ ...i, id: `${i.type[0]}${out.length + 1}` });
     const scored: { run: Doc<"runs">; body: Body; tech: number | null; hit: number }[] = [];
     for (const r of runs) {
@@ -67,8 +68,8 @@ export async function find(ctx: QueryCtx | MutationCtx, teamId: Id<"teams">, arg
     const filtered = args.minScore !== undefined || args.maxScore !== undefined || args.maxTechnical !== undefined;
 
     if (types.has("reports")) {
-      for (const { run: r, body, tech, hit } of scored.filter((x) => (x.hit > 0 || filtered) && scoreOk(x.run.score) && techOk(x.tech)).sort((a, b) => b.hit - a.hit).slice(0, EACH)) {
-        add({ type: "reports", title: r.headline ?? body.site?.name ?? r.host, detail: clip([body.analysis?.summary ?? "", tech === null ? "" : `Technical checks: ${tech} of 100.`].join(" ")), host: r.host, date: r.date, score: r.score ?? null, href: r.pair ? `/app/compare/${r.pair}` : `/app/tests/${r.uuid}`, hits: hit });
+      for (const { run: r, body, tech, hit } of scored.filter((x) => !x.run.side && (x.hit > 0 || filtered) && scoreOk(x.run.score) && techOk(x.tech)).sort((a, b) => b.hit - a.hit).slice(0, EACH)) {
+        add({ type: "reports", title: r.headline ?? body.site?.name ?? r.host, detail: clip([r.relation === "adToPage" ? "Ad to page." : "", body.analysis?.summary ?? "", tech === null ? "" : `Technical checks: ${tech} of 100.`].join(" ")), host: r.host, date: r.date, score: r.score ?? null, href: r.pair ? `/app/compare/${r.pair}` : `/app/tests/${r.uuid}`, hits: hit });
       }
     }
     if (types.has("findings")) {

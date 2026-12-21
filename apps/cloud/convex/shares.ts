@@ -6,6 +6,7 @@ import { caller } from "./access";
 import { textOf } from "./afterwards";
 import { fail, randomToken } from "./lib";
 import { imageUrl, whole } from "./runs";
+import { landing } from "./same";
 import { findStudy, gradeOf } from "./studies";
 
 const teamArg = v.union(v.id("teams"), v.null());
@@ -127,7 +128,7 @@ export const view = internalQuery({
     const words = args.language ? await textOf(ctx, found.run._id, `language:${args.language}`) : null;
     // Readers of a link see the report, not what it cost or who runs the team.
     const { charged: _c, limit: _l, source: _s, folder: _f, schedule: _t, pair: _p, side: _d, relation: _r, ...report } = await whole(ctx, found.run);
-    return { ...report, study: null, words, brand: await brandOf(ctx, found.team), parts: found.parts };
+    return { ...report, /** Its visitors are the people who clicked an ad under test. */ fromAd: landing(found.run), study: null, words, brand: await brandOf(ctx, found.team), parts: found.parts };
   },
 });
 /** One audience's finished report on a combined link. The link must be that study's, and the test one of its audiences. */

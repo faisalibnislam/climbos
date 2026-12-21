@@ -46,24 +46,28 @@ export function TypePicker({ value, onChange }: { value: SubjectType; onChange: 
 /** The page being prepared, when the form shows one. A draft with no type is a website test. */
 export const pageOf = (d: Draft): DraftSubject | undefined => (d.type && d.type !== "website" && d.subject?.type === d.type ? d.subject : undefined);
 
-/** The draft with another type of test. A page keeps what was typed while the person looks at Website and comes back. */
+/** The draft with another type of test. Each type keeps what was typed for it while the person looks at the others and comes back. */
 export function pickType(d: Draft, type: SubjectType): Draft {
   if (type === "website") return { ...d, type: "website" };
-  const subject: DraftSubject = d.subject?.type === type ? d.subject : { type: type as DraftSubject["type"], title: "", text: "", files: [] };
+  const id = type as DraftSubject["type"], kept = d.subject && d.subject.type !== id ? { ...d.others, [d.subject.type]: d.subject } : { ...d.others };
+  const subject: DraftSubject = d.subject?.type === id ? d.subject : (kept[id] ?? { type: id, title: "", text: "", files: [] });
+  delete kept[id];
   // Only a website can be compared with another, or visited signed in.
-  return { ...d, type, subject, kind: d.kind === "competitor" || d.kind === "versions" ? "full" : d.kind, signedIn: false };
+  return { ...d, type, subject, others: Object.keys(kept).length ? kept : undefined, kind: d.kind === "competitor" || d.kind === "versions" ? "full" : d.kind, signedIn: false };
 }
 
-/** A link that asks to compare two versions opens the Website form; a page left from before is put away. */
+/** A link that asks to compare two versions opens the Website form; whatever was typed for other types is cleared. */
 export function fromLink(d: Draft, live: string, preview: string): Draft {
-  if (d.subject) stopUploads();
-  return { ...d, type: "website", subject: undefined, kind: "versions", address: live.slice(0, 2000), other: preview.slice(0, 2000), more: [] };
+  if (d.subject || d.others) stopUploads();
+  return { ...d, type: "website", subject: undefined, others: undefined, kind: "versions", address: live.slice(0, 2000), other: preview.slice(0, 2000), more: [] };
 }
 
-/** The form after a test starts. After a page it goes back to Website with that project's website kept; the page is done with. */
+/** The form after a test starts. After a page it goes back to Website with that project's website kept; the page is done with, and so is what was typed for other types. */
 export function afterStart(d: Draft): Draft {
   const reset = { other: "", more: [], task: "", repeat: "once" as const };
-  return pageOf(d) ? { ...d, ...reset, type: "website", subject: undefined, landing: undefined } : { ...d, ...reset, address: "" };
+  // Start waited for this test's own files, so any upload left is for a type that is cleared.
+  if (pageOf(d) && d.others) stopUploads();
+  return pageOf(d) ? { ...d, ...reset, type: "website", subject: undefined, others: undefined, landing: undefined } : { ...d, ...reset, address: "" };
 }
 
 /** Why a Page test can't start yet, or null. */

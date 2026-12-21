@@ -38,6 +38,17 @@ const LIVE_WORDS: Partial<Record<SubjectType, typeof WEBSITE_WORDS>> = {
   searchAd: { steps: ["Checking the ad", "Reasons to search", "Searching"], seen: "Pages seen", now: "Searching now", arriving: "Opening the results page.", left: "Left the results page", doing: "searching" },
 };
 export const liveWords = (setup: Pick<Setup, "subject">) => LIVE_WORDS[kindOf(setup as Setup).type] ?? WEBSITE_WORDS;
+/** What the runner says it is doing. Its fixed texts are a website's, so a test of something else puts them in its own words. */
+export function stageOf(setup: Pick<Setup, "subject">, stage: string | null): string | null {
+  if (!setup.subject || !stage) return stage;
+  const w = liveWords(setup), first = w.steps[0]!;
+  return ({ "Checking the site": first, "Reading the site": first, "Visitors are browsing": `${wordsOf(setup).Many} are ${w.doing}` } as Record<string, string>)[stage] ?? stage;
+}
+/** Why a test has no report, and how many of its people finished. */
+export function unfinishedText(run: Run, done: number): string {
+  const who = wordsOf(run.setup), why = run.failure ?? (done ? "It was stopped before the report was written." : `It was stopped before any ${who.one} finished.`);
+  return done ? `${why} ${done} of ${plural(run.visits.length, who.one, who.many)} finished.` : why;
+}
 function phaseOf(run: Run) {
   const v = run.visits, done = completed(run).length;
   if (!run.site) return 0;

@@ -134,7 +134,7 @@ export function ModelAgreement() {
   const best = data && bestModels(data), title = (id: string) => models.find((m) => m.id === id)?.title ?? id;
   return (
     <Card title="Which model agreed most often" note="Counts how often the test that did better with simulated people also did better for real, over every team. This isn’t a forecast.">
-      {error ? <Pad><Notice text={error.message} /></Pad> : !best ? <Pad><Waiting text="Counting real results" /></Pad> : best.length ? best.map(({ subject, best: b }) => <Row key={subject} title={typesName(subject)}><span className={cx("tabular-nums", !b && "text-fg-2")}>{b ? `${title(b.model)}, ${b.agreed} of ${b.pairs} pairs` : none}</span></Row>) : <Row title={none} />}
+      {error ? <Pad><Notice text={error.message} /></Pad> : !best ? <Pad><Waiting text="Counting real results" /></Pad> : best.length ? best.map(({ subject, best: b, most: m }) => <Row key={subject} title={typesName(subject)}><span className={cx("tabular-nums", !b && "text-fg-2")}>{b ? `${title(b.model)}, ${b.agreed} of ${b.pairs} pairs` : m ? `${title(m.model)}, ${m.agreed} of ${m.pairs} pairs, too few pairs to compare models` : none}</span></Row>) : <Row title={none} />}
     </Card>
   );
 }

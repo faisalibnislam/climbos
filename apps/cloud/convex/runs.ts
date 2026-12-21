@@ -333,7 +333,7 @@ export const pair = internalQuery({
     const { team, user } = await caller(ctx, args.token, args.team, "runs:read");
     const rows = (await ctx.db.query("runs").withIndex("by_pair", (q) => q.eq("pair", args.pair)).take(4)).filter((r) => r.team === team._id && !r.deletedAt).sort((a, b) => (a.side ?? 0) - (b.side ?? 0));
     if (!rows.length) fail("not_found", "That comparison doesn’t exist.");
-    return await Promise.all(rows.map(async (r) => ({ ...(await whole(ctx, r)), mine: user !== undefined && r.by === user._id })));
+    return await Promise.all(rows.map(async (r) => ({ ...(await whole(ctx, r)), mine: user !== undefined && r.by === user._id, /** Its counts were kept, so an email comparison goes by opens. */ counted: r.signals !== undefined })));
   },
 });
 
@@ -477,37 +477,72 @@ export const addImage = internalMutation({
 
 // Runners
 
-/** `ad` is for the landing page of an ad-to-page test: the ad side's report and visits, which say who clicked. */
-async function hand(ctx: MutationCtx, run: Doc<"runs">, situations: Record<string, string> | null = null, ad: { body: string; visits: string[] } | null = null) {
-  const lease = randomToken(16), now = Date.now();
-  await ctx.db.patch(run._id, { status: "running", lease, leaseUntil: now + LEASE, attempts: run.attempts + 1, updatedAt: now });
-  // What a person signed in to on their Mac stays there, so a Mac test gets nothing from here.
-  return { lease, ...(await whole(ctx, run)), command: run.command ?? null, previous: await previousReport(ctx, run), signIn: run.place === "cloud" ? await signIns.open(ctx, run) : null, situations, ad, leanings: await leaningsOf(ctx, run.team) };
+/**
+ * What one claim has read, in bytes. Convex stops a function that reads 16 MiB, and a claim that is stopped gives no runner any test.
+ * A test left out for now stays in line and comes up again once there is room. So everything a claim reads shares one budget, and each part ends once the claim has read this much in all. The last row of a part goes
+ * over by 0.7 MB at most. The rest, up to about 14 MB, is for the test that is handed out: its own visits and its ad side's are never cut.
+ */
+type Spent = { read: number };
+const READ = { running: 2_000_000, paused: 3_000_000, line: 8_000_000, earlier: 12_000_000 };
+/** The most waiting tests one claim looks at. */
+const MOST_LOOK = 500;
+const count = (spent: Spent, ...docs: (Parameters<typeof getDocumentSize>[0] | null)[]) => { for (const d of docs) if (d) spent.read += getDocumentSize(d); };
+const hidden = (what: string, after: number, spent: Spent) => console.warn(`A claim left out ${what} after ${after}: it had read ${(spent.read / 1e6).toFixed(1)} MB.`);
+/** Rows read one by one until the claim has read `most` bytes in all, or has seen `rows` of them. Says so when that leaves some out. */
+async function* within(query: AsyncIterable<Doc<"runs">>, spent: Spent, most: number, what: string, rows = Infinity) {
+  let n = 0;
+  for await (const run of query) {
+    const full = n >= rows || spent.read > most;
+    count(spent, run);
+    if (full) return hidden(what, n, spent);
+    n++;
+    yield run;
+  }
 }
 
-/** One claim always looks at the oldest 100 waiting tests. It goes on past tests that can't start yet until it has looked at 500, or read 6 MB of them. */
-const LOOK = 100, MOST_LOOK = 500, MOST_READ = 6_000_000;
+/** `ad` is for the landing page of an ad-to-page test: the ad side's report and visits, which say who clicked. */
+async function hand(ctx: MutationCtx, run: Doc<"runs">, situations: Record<string, string> | null = null, ad: { body: string; visits: string[] } | null = null, spent: Spent = { read: 0 }) {
+  const lease = randomToken(16), now = Date.now();
+  await ctx.db.patch(run._id, { status: "running", lease, leaseUntil: now + LEASE, attempts: run.attempts + 1, updatedAt: now });
+  // The test itself comes first. The report to compare it with gets what is left.
+  const test = await whole(ctx, run);
+  count(spent, run, ...test.visits);
+  // What a person signed in to on their Mac stays there, so a Mac test gets nothing from here.
+  return { lease, ...test, command: run.command ?? null, previous: await previousReport(ctx, run, spent), signIn: run.place === "cloud" ? await signIns.open(ctx, run) : null, situations, ad, leanings: await leaningsOf(ctx, run.team) };
+}
+
 /** Lost tests first, then the line, read one by one so a claim stops at the first test it can hand out. */
-async function* inLine(ctx: MutationCtx, lost: Doc<"runs">[], spent: { read: number }) {
-  yield* lost;
-  let looked = 0;
-  for await (const run of ctx.db.query("runs").withIndex("by_status", (q) => q.eq("place", "cloud").eq("status", "queued"))) {
-    spent.read += getDocumentSize(run);
-    yield run;
-    if (++looked >= MOST_LOOK || (looked >= LOOK && spent.read > MOST_READ)) return;
-  }
+async function* inLine(ctx: MutationCtx, lost: Doc<"runs">[], spent: Spent) {
+  for (const [n, run] of lost.entries()) { if (spent.read > READ.line) return hidden("lost tests", n, spent); yield run; }
+  yield* within(ctx.db.query("runs").withIndex("by_status", (q) => q.eq("place", "cloud").eq("status", "queued")), spent, READ.line, "waiting tests", MOST_LOOK);
 }
 
 /** Hands the oldest waiting test to a runner, or one whose runner went silent. */
 export const claim = internalMutation({
   args: {},
   handler: async (ctx) => {
-    const now = Date.now();
-    const busy = await ctx.db.query("runs").withIndex("by_status", (q) => q.eq("place", "cloud").eq("status", "running")).take(200);
-    const paused = await ctx.db.query("runs").withIndex("by_status", (q) => q.eq("place", "cloud").eq("status", "paused")).take(200);
+    const now = Date.now(), spent: Spent = { read: 0 }, MOST = 200;
+    const all = async (status: "running" | "paused") => {
+      const rows: Doc<"runs">[] = [];
+      for await (const run of within(ctx.db.query("runs").withIndex("by_status", (q) => q.eq("place", "cloud").eq("status", status)), spent, READ[status], `${status} tests`, MOST)) rows.push(run);
+      return rows;
+    };
+    const busy = await all("running"), allBusy = busy.length < MOST && spent.read <= READ.running, paused = await all("paused");
     const lost = [...busy, ...paused].filter((r) => r.lease && (r.leaseUntil ?? 0) < now);
     // Tests known to be unfinished, so a landing page whose ad side is one of them waits without another read. An ad side is in line before its page.
-    const open = new Set([...busy, ...paused].filter((r) => !r.deletedAt).map((r) => r.uuid)), spent = { read: 0 };
+    const open = new Set([...busy, ...paused].filter((r) => !r.deletedAt).map((r) => r.uuid));
+    // When `busy` may have left some out, a team below its limit there is asked about once by itself.
+    const full = new Map<Id<"teams">, boolean>();
+    const atLimit = async (team: Id<"teams">) => {
+      if (busy.filter((b) => b.team === team).length >= AT_ONCE) return true;
+      if (allBusy) return false;
+      if (!full.has(team)) {
+        const own = await ctx.db.query("runs").withIndex("by_team_status", (q) => q.eq("team", team).eq("place", "cloud").eq("status", "running")).take(AT_ONCE);
+        count(spent, ...own);
+        full.set(team, own.length >= AT_ONCE);
+      }
+      return full.get(team)!;
+    };
     for await (const run of inLine(ctx, lost, spent)) {
       if (run.deletedAt) { await ctx.db.patch(run._id, { status: "failed", lease: undefined }); continue; }
       if (run.status === "paused") { await ctx.db.patch(run._id, { lease: undefined, leaseUntil: undefined }); continue; } // waits for its owner, not for a runner
@@ -520,21 +555,22 @@ export const claim = internalMutation({
       // A landing page waits for its ad side, and ends with it even while its team is at its limit.
       if (run.relation === "adToPage" && run.side === 1 && run.pair && open.has(run.pair)) continue;
       const first = await adSide(ctx, run);
-      if (first?.ad) spent.read += getDocumentSize(first.ad);
+      count(spent, first?.ad ?? null);
       if (first?.says === "wait") continue;
       if (first?.says === "end") { await endPage(ctx, run, run.done ? AD_DELETED : AD_UNFINISHED); continue; }
-      if (run.status === "queued" && busy.filter((b) => b.team === run.team).length >= AT_ONCE) continue;
+      if (run.status === "queued" && (await atLimit(run.team))) continue;
       if (first?.says === "play") {
         // A lost page asks again, so its next runner gets the same people.
         const { ad, clicked } = await whoClicked(ctx, first.ad);
+        for (const body of ad.visits) count(spent, { body });
         if (!clicked) { await endPage(ctx, run, NOBODY); continue; }
         const people = { visitors: clicked, second: undefined };
         await ctx.db.patch(run._id, people);
-        return await hand(ctx, { ...run, ...people }, null, ad);
+        return await hand(ctx, { ...run, ...people }, null, ad, spent);
       }
-      const situations = (run.side ?? 0) >= 1 ? await reasons(ctx, run) : null;
+      const situations = (run.side ?? 0) >= 1 ? await reasons(ctx, run, spent) : null;
       if (situations === "wait") continue;
-      return await hand(ctx, run, situations);
+      return await hand(ctx, run, situations, null, spent);
     }
     return null;
   },
@@ -550,10 +586,9 @@ async function endPage(ctx: MutationCtx, run: Doc<"runs">, why: string) {
 }
 
 /** The last finished report of the same kind on the same website, to compare with. */
-async function previousReport(ctx: MutationCtx | QueryCtx, run: Doc<"runs">) {
+async function previousReport(ctx: MutationCtx | QueryCtx, run: Doc<"runs">, spent: Spent) {
   if (alone(run)) return null; // before a hundred reports are read for nothing
-  const earlier = await ctx.db.query("runs").withIndex("by_team_date", (q) => q.eq("team", run.team).eq("deletedAt", undefined).lt("date", run.date)).order("desc").take(100);
-  const match = earlierOf(run, earlier);
+  const match = await earlier(ctx, run, spent);
   if (!match) return null;
   if (!run.retest) return { uuid: match.uuid, body: match.body };
   // A retest looks for one problem, so it is told about that one only.
@@ -562,13 +597,34 @@ async function previousReport(ctx: MutationCtx | QueryCtx, run: Doc<"runs">) {
   return { uuid: match.uuid, body: JSON.stringify(body) };
 }
 
+/** Follows `earlierOf` one report at a time, newest first, over the website's newest 100. */
+async function earlier(ctx: MutationCtx | QueryCtx, run: Doc<"runs">, spent: Spent) {
+  if (run.retestOf) {
+    const old = await ctx.db.query("runs").withIndex("by_uuid", (q) => q.eq("uuid", run.retestOf!)).unique();
+    count(spent, old);
+    return old && old.team === run.team && !old.deletedAt ? earlierOf(run, [old]) : undefined;
+  }
+  let match: Doc<"runs"> | undefined, seen = 0;
+  const list = ctx.db.query("runs").withIndex("by_team_host", (q) => q.eq("team", run.team).eq("host", run.host).eq("deletedAt", undefined).lt("date", run.date)).order("desc");
+  for await (const old of within(list, spent, READ.earlier, "earlier reports")) {
+    if (earlierOf(run, [old])) {
+      match ??= old;
+      // An older report by the same audience is better than a newer one from before audiences were recorded.
+      if (!run.audience || old.audience) return old;
+    }
+    if (++seen >= 100) break;
+  }
+  return match;
+}
+
 /** In a comparison, visitors need the same reason to visit on every side. The other sides take the first's, and wait until they are written. */
-async function reasons(ctx: MutationCtx, run: Doc<"runs">): Promise<Record<string, string> | "wait" | null> {
+async function reasons(ctx: MutationCtx, run: Doc<"runs">, spent: Spent): Promise<Record<string, string> | "wait" | null> {
   if ((JSON.parse(run.body) as { setup?: { mode?: string } }).setup?.mode !== "motivation") return null;
-  const first = (await ctx.db.query("runs").withIndex("by_pair", (q) => q.eq("pair", run.pair)).take(4)).find((r) => !r.side);
+  let first: Doc<"runs"> | undefined;
+  for await (const r of ctx.db.query("runs").withIndex("by_pair", (q) => q.eq("pair", run.pair))) { count(spent, r); if (!r.side) { first = r; break; } }
   if (!first || first.deletedAt) return null;
   const found: Record<string, string> = {};
-  for (const x of await ctx.db.query("visits").withIndex("by_run", (q) => q.eq("run", first._id)).take(60)) { const s = (JSON.parse(x.body) as { situation?: string }).situation; if (s) found[x.visit] = s; }
+  for (const x of await ctx.db.query("visits").withIndex("by_run", (q) => q.eq("run", first._id)).take(60)) { count(spent, x); const s = (JSON.parse(x.body) as { situation?: string }).situation; if (s) found[x.visit] = s; }
   if (Object.keys(found).length >= run.visitors) return found;
   return ["queued", "running", "paused"].includes(first.status) ? "wait" : null;
 }

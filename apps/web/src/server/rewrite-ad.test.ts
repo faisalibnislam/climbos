@@ -393,8 +393,40 @@ describe("asking for the options", () => {
     charged.brain = brain;
     const [got, second] = await Promise.all([adOptions(me, "r1", "F1", signal), failure(adOptions(me, "r1", "F1", signal))]);
     expect(second).toMatch(/writing these headlines already/);
-    expect(await adOptions(me, "r1", "F1", signal)).toEqual(got);
+    expect(await adOptions(me, "r1", "F1", signal)).toEqual({ ...got, kept: true });
     expect(brain.asked).toHaveLength(1);
+  });
+
+  test("two more are written only instead of the set they replace, so asking twice pays once", async () => {
+    const C = option(["Plumber Tonight", "Fixed Prices First", "Book in a Minute"]), D = option(["Emergency Plumber Help", "Prices Fixed", "Open Day and Night"]);
+    const brain = new Fake([two(A, B), two(C, D)]);
+    charged.brain = brain;
+    const got = await adOptions(me, "r1", "F1", signal);
+    expect(got.kept).toBe(false);
+    expect(got.more).toBeGreaterThan(0);
+    expect(got.more).toBeLessThan(0.2);
+    const [more, twice] = await Promise.all([adOptions(me, "r1", "F1", signal, got.set), failure(adOptions(me, "r1", "F1", signal, got.set))]);
+    expect(twice).toMatch(/writing these headlines already/);
+    expect(more.options).toEqual([C, D]);
+    expect(more.set).not.toBe(got.set);
+    // The same click again, after its answer was lost.
+    expect(await adOptions(me, "r1", "F1", signal, got.set)).toEqual({ ...more, kept: true });
+    expect(brain.asked).toHaveLength(2);
+    expect(charged.acts).toHaveLength(2);
+    expect(said(brain.asked[1]!)).toContain("Plumber in 45 Minutes");
+  });
+  test("two more that fail leave the earlier two", async () => {
+    charged.brain = new Fake([two(A, B)]);
+    const got = await adOptions(me, "r1", "F1", signal);
+    charged.brain = new Fake([]);
+    expect(await failure(adOptions(me, "r1", "F1", signal, got.set))).toBeTruthy();
+    expect((await adOptions(me, "r1", "F1", signal)).options).toEqual([A, B]);
+  });
+  test("an option that repeats an earlier one is not offered as new", async () => {
+    charged.brain = new Fake([two(A, B)]);
+    const got = await adOptions(me, "r1", "F1", signal), C = option(["Plumber Tonight", "Fixed Prices First", "Book in a Minute"]);
+    charged.brain = new Fake([two(A, C), two(A, B)]);
+    expect((await adOptions(me, "r1", "F1", signal, got.set)).options).toEqual([C]);
   });
 
   test("a failed try can be made again at once", async () => {

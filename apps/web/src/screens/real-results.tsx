@@ -2,7 +2,8 @@
 import { useState } from "react";
 import type { SubjectType } from "@climbos/engine";
 import { call, refresh, useAct, useData } from "@/lib/call";
-import { isRate, measureName, measuresFor, namesOfSides, simLine, simMissing, type Measure } from "@/lib/measures";
+import { isRate, measureName, measuresFor, simLine, simMissing, type Measure } from "@/lib/measures";
+import { namesOfSides } from "@/lib/side-names";
 import { useWords } from "@/lib/test-types";
 import { Button, Card, Field, IconButton, Notice, NumberField, Row, Select, Waiting } from "@/ui/kit";
 import { spends, useApp } from "./app";
