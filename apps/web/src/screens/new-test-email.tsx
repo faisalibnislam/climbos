@@ -3,9 +3,10 @@
 // the brand's website and the quick check. An added .eml fills in what is still empty; the server reads the email again when it starts.
 import { KINDS, webAddress, type SubjectType } from "@climbos/engine";
 import { refuseFile } from "@/lib/test-types";
+import { applyTemplate, templatesFor } from "@/lib/templates";
 import { canRetry, mimeOf } from "@/lib/uploads";
 import { FileDrop } from "@/ui/file-drop";
-import { Card, Field, Icon, Row, Segmented, Switch, TextArea } from "@/ui/kit";
+import { Card, Field, Icon, Row, Segmented, Switch, TextArea, Tiles } from "@/ui/kit";
 import { draft, type Draft, type DraftSubject } from "./app";
 import { PageForm, pageOf, pageWhy } from "./new-test-types";
 
@@ -97,8 +98,16 @@ export function EmailForm({ d, set, add, remove, retry }: FormProps) {
   };
   // The website, from the sender, once the address is typed in full.
   const site = () => { const from = draft.now.subject?.fields?.fromAddress ?? ""; if (!draft.now.address.trim() && ADDRESS.test(from.trim())) set({ address: senderSite(from) }); };
+  const templates = templatesFor(s.type), picked = templates.find((t) => t.id === d.template);
+  // A template only sets who reads and how; the email, the website and the sender stay as typed.
+  const start = (id: string) => { const t = templates.find((x) => x.id === id); if (t) { const { set: group, sets, count, devices, kind, limit, confirm, template } = applyTemplate(d, t); set({ set: group, sets, count, devices, kind, limit, confirm, template }); } };
   return (
     <>
+      {templates.length > 0 && <section className="flex flex-col gap-2">
+        <h2 className="text-section-title">Start from a template</h2>
+        <p className="text-meta text-fg-2">Sets who reads it and how. Your email stays as typed.</p>
+        <Tiles<string> label="Start from a template" value={picked?.id ?? ""} onChange={start} options={templates.map((t) => ({ id: t.id, title: t.title, note: t.note, icon: t.quick ? "bolt" : s.type === "newsletter" ? "newspaper" : "paper-plane" }))} />
+      </section>}
       <section className="flex flex-col gap-3">
         <h2 className="text-section-title">The email</h2>
         <Labelled title="Subject line"><Field label="Subject line" placeholder="Such as Our spring sale starts today" maxLength={200} height="h-10" value={s.title} onChange={(title) => change({ title })} /></Labelled>

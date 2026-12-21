@@ -186,3 +186,21 @@ describe("the paste choice", () => {
     expect(segmentTo("Enter", 1, 3)).toBeNull();
   });
 });
+
+describe("templates on the email form", () => {
+  test("a newsletter shows its four templates and a cold email four others", () => {
+    const news = form(email());
+    for (const t of ["Monthly newsletter", "Sale or promotion", "Product update", "Quick subject check"]) expect(news).toContain(`>${t}<`);
+    expect(news).not.toContain(">First cold email<");
+    const cold = form(email({}, "coldEmail"));
+    for (const t of ["First cold email", "Follow-up email", "To small-business owners", "Quick check"]) expect(cold).toContain(`>${t}<`);
+    expect(cold).not.toContain(">Monthly newsletter<");
+    expect(news).toContain("Start from a template");
+    expect(news.indexOf("Start from a template")).toBeLessThan(news.indexOf("The email<"));
+  });
+
+  test("the picked template is marked, and with none picked the first tile can still be reached by keyboard", () => {
+    expect(form({ ...email(), template: "sale-newsletter" })).toMatch(/aria-checked="true"[^>]*>(?:(?!<button).)*Sale or promotion/s);
+    expect(form(email())).toMatch(/role="radio" aria-checked="false" tabindex="0"/);
+  });
+});

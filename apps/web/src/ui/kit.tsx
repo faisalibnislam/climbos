@@ -186,7 +186,7 @@ export function Tiles<T extends string>({ label, value, options, onChange, colum
       {options.map((o, n) => {
         const on = o.id === value;
         return (
-          <button key={o.id} ref={(e) => { refs.current[n] = e; }} type="button" role="radio" aria-checked={on} tabIndex={on ? 0 : -1} onClick={() => onChange(o.id)}
+          <button key={o.id} ref={(e) => { refs.current[n] = e; }} type="button" role="radio" aria-checked={on} tabIndex={on || (n === 0 && !options.some((x) => x.id === value)) ? 0 : -1} onClick={() => onChange(o.id)}
             onKeyDown={(e) => { const by = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[e.key]; if (by) { e.preventDefault(); move(by); } }}
             className={cx("relative flex items-start gap-3 rounded-card border p-3.5 text-left transition-[border-color,background-color,box-shadow] duration-150", on ? "border-leaf bg-lime-soft/40 shadow-[0_0_0_1px_var(--leaf)]" : "border-line-2 bg-surface hover:border-line-3 hover:bg-surface-2")}>
             <span className={cx("grid size-8 shrink-0 place-items-center rounded-control", on ? "bg-leaf text-white" : "bg-hover text-fg-2")}><Icon name={o.icon} size={15} /></span>
