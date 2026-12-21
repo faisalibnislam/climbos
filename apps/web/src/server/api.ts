@@ -16,7 +16,7 @@ const dollars = (micro: number) => Math.round(micro / 10_000) / 100;
 export const shape = (r: Summary) => ({
   id: r.uuid, website: r.host, status: r.status, paused_because: r.pause ?? null, created_at: new Date(r.date).toISOString(), updated_at: new Date(r.updatedAt).toISOString(),
   visitors: r.visitors, visitors_done: r.done, score: r.score === null ? null : Math.round(r.score), headline: r.headline, charged_usd: dollars(r.charged), spend_limit_usd: dollars(r.limit),
-  kind: r.kind, folder: r.folder, schedule: r.schedule, comparison: r.pair && { id: r.pair, side: r.side === 0 ? "yours" : "other", what: r.relation },
+  kind: r.kind, schedule: r.schedule, comparison: r.pair && { id: r.pair, side: r.side === 0 ? "yours" : "other", what: r.relation },
 });
 const all = (w: Who) => ({ token: w.token, team: null });
 
@@ -41,7 +41,6 @@ export async function compare(w: Who, id: string) {
     visitors_who_finished_both: v.people.length, rated_first_higher: v.preferred[0], rated_second_higher: v.preferred[1], problems: { first: a.analysis!.findings.map((f) => f.title), second: b.analysis!.findings.map((f) => f.title) },
   };
 }
-export async function folders(w: Who) { return (await cloud("folders.list", all(w))).map((f) => ({ id: f.id, name: f.name })); }
 export async function list(w: Who, o: { before?: number; limit?: number }) { return (await cloud("runs.list", { ...all(w), ...o })).map(shape); }
 export async function get(w: Who, uuid: string) {
   const r = await cloud("runs.get", { ...all(w), uuid });

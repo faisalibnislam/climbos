@@ -4,7 +4,7 @@ import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internalAction, internalMutation, internalQuery, type MutationCtx } from "./_generated/server";
 import { atLeast, limit, member, membership } from "./access";
-import { folderOf, mailReport } from "./folders";
+import { folderOf } from "./folders";
 import { announce, checkUrl } from "./hooks";
 import { bytes, DAY, fail, HOUR, MINUTE, randomToken } from "./lib";
 import { send } from "./mail";
@@ -140,12 +140,12 @@ async function begin(ctx: MutationCtx, s: Doc<"schedules">): Promise<string | nu
     if (s.audiences && s.audiences.length > 1) {
       // Every audience: one test each, linked as an audience test.
       const tests = s.audiences.map((a) => { const id = newId(); return { uuid: id, body: JSON.stringify({ id, date: new Date(now).toISOString().replace(/\.\d+Z$/, "Z"), setup: { ...(JSON.parse(a.setup) as object), ...models }, status: "running", visits: [], spent: 0 }), visitors: a.visitors, limit: a.limit, audience: { set: a.set, name: a.name } }; });
-      await startStudy(ctx, team, s.by, newId(), s.host, tests, { kind: s.kind, folder: s.folder, schedule: s._id, signedIn: setup.signedIn });
+      await startStudy(ctx, team, s.by, newId(), s.host, tests, { kind: s.kind, schedule: s._id, signedIn: setup.signedIn });
       await ctx.db.patch(s._id, { lastAt: now, problem: undefined, waiting: undefined });
       return null;
     }
     const run = { id: uuid, date: new Date(now).toISOString().replace(/\.\d+Z$/, "Z"), setup: { ...setup, ...models }, status: "running", visits: [], spent: 0 };
-    await startRuns(ctx, team, s.by, [{ uuid, body: JSON.stringify(run), host: s.host, visitors: s.visitors, limit: s.limit, date: now, source: "schedule", place: "cloud", signedIn: setup.signedIn, kind: s.kind, folder: s.folder, schedule: s._id }]);
+    await startRuns(ctx, team, s.by, [{ uuid, body: JSON.stringify(run), host: s.host, visitors: s.visitors, limit: s.limit, date: now, source: "schedule", place: "cloud", signedIn: setup.signedIn, kind: s.kind, schedule: s._id }]);
     await ctx.db.patch(s._id, { lastAt: now, problem: undefined, waiting: undefined });
     return null;
   } catch (e) {
@@ -217,7 +217,7 @@ export const looked = internalMutation({
   },
 });
 
-/** After a scheduled test: tells the person when the grade fell, and the clients that their report is ready. */
+/** After a scheduled test: tells the person when the grade fell. Folders, and the client emails they sent, were removed on 2026-12-21. */
 export async function tellAfter(ctx: MutationCtx, run: Doc<"runs">) {
   const s = run.schedule ? await ctx.db.get(run.schedule) : null;
   if (!run.schedule) return;
@@ -227,6 +227,4 @@ export async function tellAfter(ctx: MutationCtx, run: Doc<"runs">) {
     if (person) await send(ctx, person.email, `${run.host} dropped from ${was} to ${is}`, `The last scheduled test of ${run.host} graded it ${is}. The one before it was ${was}.\n\n${(run.headline ?? "").replace(/\s+/g, " ")}\n\nSee what changed: ${site()}/app/tests/${run.uuid}\n\nGrades move a little between tests of the same website. The report shows which problems are new.`);
     await announce(ctx, run.team, "grade.dropped", { id: run.uuid, host: run.host, before: Math.round(before.score!), after: Math.round(run.score), previous: before.uuid });
   }
-  const folder = run.folder ? await ctx.db.get(run.folder) : null;
-  if (folder?.send) try { await mailReport(ctx, folder, run); } catch (e) { if (!(e instanceof ConvexError)) throw e; } // the day's limit: the report is still in the folder
 }

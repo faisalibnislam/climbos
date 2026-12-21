@@ -50,7 +50,7 @@ export function Test({ id }: { id: string }) {
   const { run, info } = state;
   const testAgain = () => {
     const s = run.setup;
-    draft.now = { ...blank(), kind: s.quick ? "quick" : "full", ownLanguage: s.ownLanguage === true, folder: info.folder ?? "", address: s.url, mode: s.mode, task: s.task, devices: s.devices, set: s.audience?.set ?? builtIn.find((b) => b.people.some((p) => p.id === s.personas[0]?.id))?.id ?? EVERYDAY, sets: [], count: s.personas.length, limit: s.spendLimit, signedIn: s.signedIn, place: info.place, goalPage: s.goal?.page ?? "", goalText: s.goal?.text ?? "", condition: s.condition ?? "" };
+    draft.now = { ...blank(), kind: s.quick ? "quick" : "full", ownLanguage: s.ownLanguage === true, address: s.url, mode: s.mode, task: s.task, devices: s.devices, set: s.audience?.set ?? builtIn.find((b) => b.people.some((p) => p.id === s.personas[0]?.id))?.id ?? EVERYDAY, sets: [], count: s.personas.length, limit: s.spendLimit, signedIn: s.signedIn, place: info.place, goalPage: s.goal?.page ?? "", goalText: s.goal?.text ?? "", condition: s.condition ?? "" };
     router.push("/app");
   };
   if (info.status === "finished") return <Report run={run} info={info} testAgain={testAgain} testFully={() => { testAgain(); draft.now = { ...draft.now, kind: "full", count: null, limit: null }; }} />;

@@ -26,14 +26,14 @@ export const direct = [
   "runs.list", "runs.get", "runs.pair", "runs.file", "runs.control", "runs.remove", "runs.sets",
   "projects.list", "projects.tests", "projects.set", "projects.reorder", "projects.remove", "projects.setAudiences",
   "studies.get", "studies.ofHost", "studies.setWeight", "shares.createStudy", "shares.removeStudy", "shares.ofStudy",
-  "folders.list", "folders.save", "folders.remove", "folders.sendReport", "schedules.list", "schedules.change", "schedules.remove", "topUp.set", "topUp.stop", "topUp.again",
+  "schedules.list", "schedules.change", "schedules.remove", "topUp.set", "topUp.stop", "topUp.again",
   "problems.list", "problems.mark", "problems.assign", "afterwards.questions", "afterwards.languages", "fixes.connect", "fixes.disconnect", "fixes.of",
   "signIns.list", "signIns.remove", "shares.create", "shares.remove", "shares.of", "keys.create", "keys.remove", "keys.list", "keys.client", "keys.approve", "keys.disconnect", "hooks.add", "hooks.remove", "hooks.list",
   "models.get", "models.set", "models.account", "models.removeKey", "models.setMonthLimit", "models.setLiveView", "admin.payFor", "models.setForTeam", "admin.overview", "admin.search", "admin.allowCustomKey", "admin.allowFixes", "admin.grant", "admin.suspend", "admin.resetSecond", "admin.invite", "admin.invites", "admin.teams", "admin.resendInvite", "admin.cancelInvite", "chats.list", "chats.remove",
   "admin.deleteTeam",
   "insights.site", "insights.addNote", "insights.removeNote", "digest.of", "digest.set",
   "comments.of", "comments.start", "comments.reply", "comments.edit", "comments.remove", "comments.resolve", "comments.assign", "comments.inbox", "comments.read",
-  "checks.history", "shares.setParts", "portals.of", "portals.create", "portals.revoke",
+  "checks.history", "shares.setParts",
   "savedSearches.list", "savedSearches.save", "savedSearches.change", "savedSearches.remove", "savedSearches.results",
   "channels.list", "channels.add", "channels.change", "channels.remove", "channels.test",
   "localMcp.status", "localMcp.list", "localMcp.cancel", "localMcp.seen", "localMcp.adminOf", "localMcp.adminSet",
@@ -109,9 +109,9 @@ export const custom = {
   "schedules.create": async (a: Ask, p: StartInput & { team: Team; signedIn?: boolean; every: "week" | "month" | "update"; firstAt: number; drop: number }) => {
     const token = signedIn(a), who = { token, team: p.team, signedIn: p.signedIn === true }, start = await cloud("teams.get", { token, team: p.team }), sets = audiencesOf(p);
     // Every audience at once: the schedule keeps one setup per audience and starts them as an audience test.
-    const parts = sets ? await prepareAudiences(who, p, start, sets) : null, { setup, limit, kind, folder, other } = parts ? parts[0]! : await prepare(who, { ...p, sets: undefined, counts: undefined }, start);
+    const parts = sets ? await prepareAudiences(who, p, start, sets) : null, { setup, limit, kind, other } = parts ? parts[0]! : await prepare(who, { ...p, sets: undefined, counts: undefined }, start);
     if (other) throw new CloudError("invalid", "A comparison can’t be scheduled. Schedule a test of your own website.");
-    return await cloud("schedules.create", { ...who, url: setup.url, host: hostOf(setup.url), setup: JSON.stringify(setup), visitors: setup.personas.length, limit, kind, folder, every: p.every, firstAt: Number(p.firstAt), drop: Number(p.drop),
+    return await cloud("schedules.create", { ...who, url: setup.url, host: hostOf(setup.url), setup: JSON.stringify(setup), visitors: setup.personas.length, limit, kind, every: p.every, firstAt: Number(p.firstAt), drop: Number(p.drop),
       ...(parts ? { audiences: parts.map((x) => ({ set: x.audience.set, name: x.audience.name, setup: JSON.stringify(x.setup), visitors: x.setup.personas.length, limit: x.limit })) } : {}) });
   },
   /** Smart search, in two steps so the page can say what is happening: the question as filters, then the best matches. Both are one action in Spending. */

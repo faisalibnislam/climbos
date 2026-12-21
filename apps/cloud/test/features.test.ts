@@ -83,10 +83,10 @@ describe("kinds of test", () => {
 });
 
 describe("folders and schedules", () => {
-  test("a scheduled test starts, warns when the grade drops, and emails the client under the team's name", async () => {
+  test("a scheduled test starts and warns when the grade drops; an old folder no longer emails its clients", async () => {
     const t = start(), a = await join(t, "ann@example.com");
     await credit(t, a.team, 50);
-    await t.mutation(i.teams.setBranding, { ...a, on: true, company: "Northwind", color: "#123456", website: "", footer: "" } as never);
+    // A folder made before folders were removed, with a client who still gets nothing.
     const folder = await t.mutation(i.folders.save, { ...a, name: "Acme" });
     await t.mutation(i.folders.save, { ...a, id: folder, send: true, clients: ["Client@Acme.com"] });
     await t.mutation(i.schedules.create, weekly(a, { folder }));
@@ -94,23 +94,18 @@ describe("folders and schedules", () => {
     expect(await t.mutation(i.runs.claim, {})).toBeNull(); // not yet
     vi.setSystemTime(Date.now() + 5 * 60_000);
     await t.mutation(i.schedules.tick, {}); await settled(t);
-    expect(await play(t, 85)).toMatchObject({ source: "schedule", folder });
-    const [mail] = await mails(t, "client@acme.com");
-    expect(mail).toMatchObject({ name: "Northwind", replyTo: "ann@example.com", subject: "Website report for example.com" });
-    expect(mail!.text).toMatch(/Grade B, 85 of 100[\s\S]*Prices are hard to find[\s\S]*https:\/\/climbos\.test\/r\/[\w-]{20,}/);
+    expect(await play(t, 85)).toMatchObject({ source: "schedule", folder: null });
+    expect(await mails(t, "client@acme.com")).toHaveLength(0);
     expect(await mails(t, "ann@example.com")).toHaveLength(0);
-    // The client stops the emails.
-    const stop = /stop\/([\w-]+)/.exec(mail!.text)![1]!;
-    expect(await t.query(i.folders.mailing, { client: stop })).toEqual({ from: "Northwind", stopped: false });
-    await t.mutation(i.folders.stopMail, { client: stop });
     // A week later the grade is worse.
     vi.setSystemTime(Date.now() + 7 * 86_400_000);
     await t.mutation(i.schedules.tick, {}); await settled(t);
     await play(t, 74);
     expect((await mails(t, "ann@example.com")).map((m) => m.subject)).toEqual(["example.com dropped from B (85) to C (74)"]);
-    expect(await mails(t, "client@acme.com")).toHaveLength(1);
+    expect(await mails(t, "client@acme.com")).toHaveLength(0);
     expect((await t.query(i.schedules.list, a))[0]!.grades.map((g) => g.score)).toEqual([85, 74]);
   });
+
   test("a schedule without credit says so once and tries again", async () => {
     const t = start(), a = await join(t, "ann@example.com");
     await t.mutation(i.schedules.create, weekly(a));

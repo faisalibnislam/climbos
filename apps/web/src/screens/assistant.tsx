@@ -36,7 +36,7 @@ function Chat() {
   }, [open]);
 
   const after = (s: Said) => {
-    setChat(s); localStorage.setItem(keptKey, s.id); refresh("chats.list", "runs.list", "runs.sets", "folders.list", "credits.balance", "teams.get");
+    setChat(s); localStorage.setItem(keptKey, s.id); refresh("chats.list", "runs.list", "runs.sets", "credits.balance", "teams.get");
     if (s.go && s.go !== path) router.push(s.go);
   };
   const run = async (what: string, work: () => Promise<Said>) => {

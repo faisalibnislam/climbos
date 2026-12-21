@@ -27,7 +27,7 @@ type Tab = (typeof TABS)[number][0];
 export type Go = (tab: Tab, visitor?: string, step?: number) => void;
 
 export function Report({ run, info, testAgain, testFully }: { run: Run; info: Stored; testAgain: () => void; testFully: () => void }) {
-  const tabs = run.setup.quick ? TABS.filter(([t]) => t === "overview" || t === "visitors") : TABS, [sheet, setSheet] = useState<"language" | "folder" | "export" | null>(null);
+  const tabs = run.setup.quick ? TABS.filter(([t]) => t === "overview" || t === "visitors") : TABS, [sheet, setSheet] = useState<"language" | "export" | null>(null);
   const { team, role } = useApp(), router = useRouter(), q = useSearchParams(), [shares, setShares] = useState(false), [deletes, setDeletes] = useState(false), { busy, error, act } = useAct(), [exporting, setExporting] = useState(false);
   const asked = q.get("tab") as Tab, tab = tabs.some(([t]) => t === asked) ? asked : "overview";
   const go: Go = (t, visitor, step) => { const p = new URLSearchParams(t === "overview" ? {} : { tab: t }); if (visitor) { p.set("visitor", visitor); p.set("step", String(step ?? 0)); } history.replaceState(null, "", `${location.pathname}${p.size ? `?${p}` : ""}`); };
@@ -59,7 +59,7 @@ export function Report({ run, info, testAgain, testFully }: { run: Run; info: St
         <Menu trigger={<Button data-command="export" icon="arrow-up-from-bracket" disabled={busy}>Export</Button>} items={[{ title: "PDF", onClick: () => void download("pdf") }, { title: "Web page", onClick: () => void download("html") }, { title: "Slides or chosen parts…", onClick: () => setSheet("export") }, { title: "In another language…", onClick: () => setSheet("language") }]} />
         {info.pair && <ButtonLink icon="code-compare" href={`/app/compare/${info.pair}`}>Comparison</ButtonLink>}
         {spends(role) && <Button data-command="again" icon="arrows-rotate" onClick={testAgain}>Test again</Button>}
-        {spends(role) && <Menu trigger={<IconButton name="ellipsis" title="More" />} items={[{ title: "Folder and email…", onClick: () => setSheet("folder") }, ...(info.mine || manages(role) ? [{ title: "Delete report…", danger: true, onClick: () => setDeletes(true) }] : [])]} />}
+        {spends(role) && <Menu trigger={<IconButton name="ellipsis" title="More" />} items={[...(info.mine || manages(role) ? [{ title: "Delete report…", danger: true, onClick: () => setDeletes(true) }] : [])]} />}
       </PageHeader>
       {info.study && <AudienceBar study={info.study} current={info.uuid} />}
       {(exporting || error) && <div className="shrink-0 px-gutter pt-4">{exporting ? <Waiting text="Preparing the file" /> : <Notice text={error!} />}</div>}
@@ -73,7 +73,6 @@ export function Report({ run, info, testAgain, testFully }: { run: Run; info: St
       </div>
       <TextComments root={body} tab={tab} />
       {sheet === "language" && <Translate uuid={info.uuid} host={info.host} onClose={() => setSheet(null)} />}
-      {sheet === "folder" && <InFolder info={info} onClose={() => setSheet(null)} />}
       {sheet === "export" && <ExportSheet uuid={info.uuid} host={info.host} onClose={() => setSheet(null)} />}
       {shares && <Share uuid={info.uuid} onClose={() => setShares(false)} />}
       <Confirm open={deletes} title="Delete this report?" text="It goes away for the whole team, and shared links stop working. It can’t be brought back." actions={[{ title: "Delete", danger: true, onClick: () => void act(async () => { await call("runs.remove", { team, uuid: info.uuid }); refresh("runs.list"); router.push("/app"); }) }]} onClose={() => setDeletes(false)} />
@@ -89,19 +88,6 @@ function TextComments({ root, tab }: { root: RefObject<HTMLDivElement | null>; t
 function QuickNext({ onClick }: { onClick: () => void }) {
   return <div className="mt-8 flex flex-wrap items-center gap-4 rounded-card bg-lime-soft p-4"><div className="min-w-0 flex-1 basis-72"><p className="font-semibold">Want the full picture?</p><p>A full test has more visitors, grades for five areas, replays, groups and technical checks.</p></div><Button kind="primary" icon="play" onClick={onClick}>Set up a full test</Button></div>;
 }
-function InFolder({ info, onClose }: { info: Stored; onClose: () => void }) {
-  const { team } = useApp(), { data: folders } = useData("folders.list", { team }), [folder, setFolder] = useState(info.folder ?? ""), [sent, setSent] = useState<number | null>(null), { busy, error, act } = useAct(), here = folders?.find((f) => f.id === folder), to = here?.clients.filter((c) => !c.stopped) ?? [];
-  return (
-    <Sheet open title="Folder and email" onClose={onClose} footer={<Button kind="primary" onClick={onClose}>Done</Button>}>
-      {!folders ? <Waiting text="Loading folders" /> : !folders.length ? <p>Folders keep each client’s reports together and can email them. <ButtonLinkText href="/app/folders">Make a folder</ButtonLinkText></p> : <div className="flex flex-col gap-4">
-        <div className="flex items-center justify-between gap-4">Folder<Select label="Folder" value={here ? folder : ""} disabled={busy} options={["", ...folders.map((f) => f.id)]} title={(id) => folders.find((f) => f.id === id)?.name ?? "No folder"} onChange={(id) => { setFolder(id); setSent(null); void act(async () => { await call("runs.file", { team, uuid: info.uuid, folder: id || null }); refresh("runs.list"); }); }} /></div>
-        {here && (to.length ? <div className="flex flex-wrap items-center justify-between gap-3"><p className="min-w-0 flex-1 break-words text-fg-2">{sent ? `Sent to ${plural(sent, "address", "addresses")}.` : `Emails a link to ${to.map((c) => c.email).join(", ")}. Anyone with the link can read the report.`}</p><Button icon="envelope" disabled={busy || sent !== null} onClick={() => void act(async () => { setSent(await call("folders.sendReport", { team, uuid: info.uuid })); refresh("shares.of"); })}>{busy ? "Sending…" : sent !== null ? "Sent" : "Email report"}</Button></div> : <p className="text-fg-2">Nobody in this folder gets emails yet. <ButtonLinkText href="/app/folders">Add an address</ButtonLinkText></p>)}
-        {error && <Notice text={error} />}
-      </div>}
-    </Sheet>
-  );
-}
-
 function Share({ uuid, onClose }: { uuid: string; onClose: () => void }) {
   const { team } = useApp(), { data } = useData("shares.of", { team, uuid }), { data: t } = useData("teams.get", { team }), { busy, error, act } = useAct();
   const link = data ? (data.host ? `https://${data.host}/${data.share}` : `${location.origin}/r/${data.share}`) : null;

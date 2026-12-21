@@ -22,7 +22,7 @@ async function answer(request: Request, path: string[]): Promise<Response> {
     }
     if (m === "POST") {
       const b = (await request.json()) as Record<string, unknown>;
-      const input = { url: b.url, mode: b.mode, task: b.task, devices: b.devices, set: b.visitor_set, count: b.visitors, spendLimit: b.spend_limit_usd, visitorModel: b.visitor_model, reportModel: b.report_model, parallel: b.parallel, quick: b.quick_check, goal: b.goal, condition: b.trial_condition, ownLanguage: b.own_language, folder: b.folder,
+      const input = { url: b.url, mode: b.mode, task: b.task, devices: b.devices, set: b.visitor_set, count: b.visitors, spendLimit: b.spend_limit_usd, visitorModel: b.visitor_model, reportModel: b.report_model, parallel: b.parallel, quick: b.quick_check, goal: b.goal, condition: b.trial_condition, ownLanguage: b.own_language,
         other: b.compare_with === undefined ? undefined : { url: b.compare_with, relation: b.compare_as ?? "competitor" } } as StartInput;
       return json(await api.start(who, input, request.headers.get("idempotency-key") ?? undefined), 201);
     }
@@ -63,7 +63,6 @@ async function answer(request: Request, path: string[]): Promise<Response> {
     return json(await api.markProblem(who, String(b.id ?? ""), b.fixed));
   }
   if (path.length === 1 && m === "GET") {
-    if (kind === "folders") return json({ data: await api.folders(who) });
     if (kind === "credit") return json(await api.balance(who));
     if (kind === "visitor-sets") return json({ data: await api.sets(who) });
     if (kind === "branding") return json(await api.branding(who));

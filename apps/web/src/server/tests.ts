@@ -37,7 +37,6 @@ export const startInput = z.object({
   quick: z.boolean().optional(),
   /** Visitors who grew up with another language think in it. */
   ownLanguage: z.boolean().optional(),
-  folder: z.string().max(64).optional(),
   /** What counts as success in a task. climbOS then sees for itself who got there. */
   goal: z.object({ page: z.string().trim().max(500).optional(), text: z.string().trim().max(200).optional() }).optional(),
   /** Makes one thing harder for every visitor. Such a test gets no grade. */
@@ -96,7 +95,7 @@ export async function prepare(who: Who, input: StartInput, { defaults, use, mode
     ...(i.quick ? { quick: true } : {}), ...(i.ownLanguage ? { ownLanguage: true } : {}), ...(goal ? { goal } : {}), ...(i.condition ? { condition: i.condition } : {}), audience,
     ...(i.pages && !i.quick && i.pages !== USUAL_PAGES ? { pages: i.pages } : {}),
   };
-  return { setup, limit: Math.round(limit * DOLLAR), kind: i.quick ? ("quick" as const) : ("full" as const), folder: i.folder, other: other ? { url: other, relation: i.other!.relation, more } : undefined, audience };
+  return { setup, limit: Math.round(limit * DOLLAR), kind: i.quick ? ("quick" as const) : ("full" as const), other: other ? { url: other, relation: i.other!.relation, more } : undefined, audience };
 }
 /** The groups of an audience test, or null for a test of one group. */
 export function audiencesOf(input: StartInput) {
@@ -127,15 +126,15 @@ export async function startAudiences(who: Who & { source: "web" | "api" | "mcp" 
   if (who.chat && who.signedIn) return bad("A chat app never signs in to the website.");
   const parts = await prepareAudiences(who, input, start, sets), first = parts[0]!;
   return await cloud("studies.create", {
-    token: who.token, team: who.team, uuid: randomUUID(), host: hostOf(first.setup.url), date: Date.now(), source: who.chat ? "chat" : who.source, signedIn: who.signedIn, kind: first.kind, folder: first.folder, ...(who.chat ? { chat: who.chat } : {}),
+    token: who.token, team: who.team, uuid: randomUUID(), host: hostOf(first.setup.url), date: Date.now(), source: who.chat ? "chat" : who.source, signedIn: who.signedIn, kind: first.kind, ...(who.chat ? { chat: who.chat } : {}),
     tests: parts.map((p) => { const uuid = randomUUID(); return { uuid, body: JSON.stringify({ ...newRun(uuid, p.setup), visits: [] }), visitors: p.setup.personas.length, limit: p.limit, audience: p.audience }; }),
   });
 }
 export async function startTest(who: Who & { source: Source; key?: string }, input: StartInput, start: Start) {
-  const { setup, limit, kind, folder, other } = await prepare(who, { ...input, sets: undefined, counts: undefined }, start);
+  const { setup, limit, kind, other } = await prepare(who, { ...input, sets: undefined, counts: undefined }, start);
   const body = (url: string) => { const uuid = randomUUID(); return { uuid, host: hostOf(url), body: JSON.stringify({ ...newRun(uuid, { ...setup, url }), visits: [] }) }; };
   return await cloud("runs.create", {
-    token: who.token, team: who.team, ...body(setup.url), visitors: setup.personas.length, limit, date: Date.now(), source: who.source, place: who.place ?? "cloud", ...(who.chat ? { chat: who.chat } : {}), key: who.key, signedIn: who.signedIn, kind, folder, condition: setup.condition, audience: setup.audience,
+    token: who.token, team: who.team, ...body(setup.url), visitors: setup.personas.length, limit, date: Date.now(), source: who.source, place: who.place ?? "cloud", ...(who.chat ? { chat: who.chat } : {}), key: who.key, signedIn: who.signedIn, kind, condition: setup.condition, audience: setup.audience,
     other: other && { ...body(other.url), relation: other.relation }, more: other?.more.length ? other.more.map(body) : undefined,
   });
 }
@@ -164,7 +163,7 @@ export async function retest(who: { token: string; team: TeamId; source: Source;
     token: who.token, team: who.team, uuid: id, host: stored.host, body: JSON.stringify({ ...newRun(id, setup), visits: [] }), visitors: setup.personas.length, limit, date: Date.now(),
     // A website only a Mac can reach is tested from a Mac again; a chat app always plays on the Mac.
     ...(chat ? { source: "chat" as const, place: "mac" as const, chat } : { source: who.source, place: stored.place }),
-    signedIn: setup.signedIn || undefined, folder: stored.folder ?? undefined, retest: f.problem ?? problemId(before, f), retestOf: uuid, audience: before.setup.audience,
+    signedIn: setup.signedIn || undefined, retest: f.problem ?? problemId(before, f), retestOf: uuid, audience: before.setup.audience,
   });
 }
 /** The names programs use for a test's settings, where they differ from ours. */

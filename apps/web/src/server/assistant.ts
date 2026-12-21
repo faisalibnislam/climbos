@@ -21,14 +21,12 @@ const oneOf = (values: string[], description: string): Schema => ({ type: "strin
 
 /** What it may do without asking. */
 const FREE: Tool[] = [
-  tool("list_tests", "The team's newest tests: id, website, status, score out of 100, headline, folder.", { limit: n("How many, 1 to 30. Default 10.") }),
+  tool("list_tests", "The team's newest tests: id, website, status, score out of 100, headline.", { limit: n("How many, 1 to 30. Default 10.") }),
   tool("get_test", "One test's result: findings, scores, what visitors did and said. Use for questions about a test.", { id: s("The test's id") }, ["id"]),
   tool("list_groups", "The team's visitor groups: id, name, how many people, description.", {}),
-  tool("list_folders", "The team's folders (usually one per client): id and name.", {}),
   tool("list_problems", "Problems found on a website, followed from test to test: open, fixed or back again.", { website: s("A website, such as example.com. Leave out for all.") }),
   tool("get_team", "The team's credit balance, defaults for new tests and the person's role.", {}),
-  tool("open_page", "Opens a page of climbOS for the person, such as /app/tests/<id>, /app/visitors, /app/folders, /app/problems, /app/schedules or /app/settings.", { path: s("A path that starts with /app") }, ["path"]),
-  tool("create_folder", "Makes a folder.", { name: s("The folder's name, up to 80 characters") }, ["name"]),
+  tool("open_page", "Opens a page of climbOS for the person, such as /app/tests/<id>, /app/visitors, /app/projects, /app/problems, /app/schedules or /app/settings.", { path: s("A path that starts with /app") }, ["path"]),
   tool("ask_user", "Asks the person one question, with 2 to 4 answers to click. Use it whenever something that matters is unclear, and before starting anything when the person hasn't said what they want. Don't ask what you already know or can look up.", {
     question: s("One short question"), options: { type: "array", items: { type: "string" }, minItems: 2, maxItems: 4, description: "Short answers to click, the best first" },
   }, ["question", "options"]),
@@ -40,7 +38,7 @@ const ASKS: Tool[] = [
     task: s("For motivation or task: the reason or the task, in a sentence"), devices: oneOf(["mixed", "desktop", "phone"], "Default mixed"),
     group_id: s("A visitor group's id from list_groups. Default: Everyday people"), visitors: n("How many visitors, 1 to 50. Default: the team's"),
     quick: { type: "boolean", description: "A quick check: three visitors and a one-page answer, a few dollars at most" },
-    folder_id: s("A folder's id"), compare_with: s("A second website for the same visitors"), compare_kind: oneOf(["competitor", "versions"], "What the second website is to the first"),
+    compare_with: s("A second website for the same visitors"), compare_kind: oneOf(["competitor", "versions"], "What the second website is to the first"),
     spend_limit_usd: { type: "number", description: "The most it may spend, in dollars. Default: the team's" },
   }, ["website", "mode"]),
   tool("control_test", "Pauses, resumes, finishes early (report from the visits so far) or cancels a running test.", { id: s("The test's id"), command: oneOf(["pause", "resume", "finish", "cancel"], "What to do") }, ["id", "command"]),
@@ -61,7 +59,7 @@ What you know:
 - A test has a website, a mode (blind: look around; motivation: arrive with a reason; task: try to do something), devices (mixed, desktop or phone), a visitor group and a number of visitors (up to 50), and a spending limit. A quick check uses three visitors and gives a one-page answer.
 - A test can compare two websites with the same visitors: a competitor, or two versions of the same site.
 - Visitor groups: Everyday people (50 from around the world), Everyday people 2, twelve groups of Americans, and any the team writes. Visitors may fill in forms but never submit, pay, sign up or change an account.
-- Credit pays for tests, at Claude's price plus 50%. Folders keep a client's tests together; schedules repeat a test weekly, monthly or after an update; problems are followed from test to test.
+- Credit pays for tests, at Claude's price plus 50%. schedules repeat a test weekly, monthly or after an update; problems are followed from test to test.
 - Simulated visitors don't predict sales. Say so if someone treats a score as a forecast.
 
 How you work:
@@ -128,19 +126,17 @@ async function run(w: Who, name: string, i: Record<string, unknown>): Promise<{ 
     case "list_tests": return { result: (await cloud("runs.list", { ...at, limit: int(i.limit, 1, 30) ?? 10 })).map((r) => ({ id: r.uuid, website: r.host, status: r.status, score: r.score === null ? null : Math.round(r.score), headline: r.headline, date: new Date(r.date).toISOString().slice(0, 10), folder: r.folder, visitors: r.visitors, kind: r.kind })) };
     case "get_test": { const r = await cloud("runs.get", { ...at, uuid: String(i.id) }); return { result: { id: r.uuid, website: r.host, status: r.status, page: `/app/tests/${r.uuid}`, ...summaryOf(assemble(r)) } }; }
     case "list_groups": return { result: (await groups(w)).map((g) => ({ id: g.id, name: g.name, people: g.count, about: g.about })) };
-    case "list_folders": return { result: (await cloud("folders.list", at)).map((f) => ({ id: f.id, name: f.name })) };
     case "list_problems": return { result: (await cloud("problems.list", { ...at, host: str(i.website, 200).toLowerCase().replace(/^https?:\/\//, "").replace(/^www\./, "").replace(/\/.*$/, "") || undefined })).slice(0, 60).map((p) => ({ id: p.key, website: p.host, title: p.title, severity: p.severity, state: p.state, fix: p.fix, last_seen: new Date(p.last).toISOString().slice(0, 10) })) };
     case "get_team": {
       const [t, b] = await Promise.all([cloud("teams.get", at), cloud("credits.balance", at)]);
       return { result: { team: t.name, your_role: t.role, credit_usd: b.balance / 1e6, default_visitors: t.defaults.visitorCount, default_spend_limit_usd: t.defaults.spendLimit / 1e6 } };
     }
     case "open_page": { const path = str(i.path, 300); if (!/^\/app(\/[\w\-./?=&%]*)?$/.test(path)) throw new CloudError("invalid", "Only climbOS's own pages can be opened."); return { result: "Opened.", go: path }; }
-    case "create_folder": { const id = await cloud("folders.save", { ...at, name: str(i.name, 80) }); return { result: { id, name: str(i.name, 80) } }; }
     case "start_test": {
       const start = await cloud("teams.get", at);
       const r = await startTest(w.chat ? { token, team, source: "chat", place: "mac", chat: w.chat } : { token, team, source: "web", place: "cloud" }, {
         url: str(i.website), mode: (["blind", "motivation", "task"].includes(String(i.mode)) ? i.mode : "motivation") as "motivation", task: str(i.task, 1000), devices: (["mixed", "desktop", "phone"].includes(String(i.devices)) ? i.devices : "mixed") as "mixed",
-        set: str(i.group_id, 64) || undefined, count: i.quick ? undefined : int(i.visitors, 1, 50), quick: i.quick === true, folder: str(i.folder_id, 64) || undefined,
+        set: str(i.group_id, 64) || undefined, count: i.quick ? undefined : int(i.visitors, 1, 50), quick: i.quick === true,
         spendLimit: typeof i.spend_limit_usd === "number" ? Math.min(500, Math.max(0.1, i.spend_limit_usd)) : undefined,
         other: i.compare_with ? { url: str(i.compare_with), relation: i.compare_kind === "versions" ? "versions" : "competitor" } : undefined,
       }, start);
@@ -210,8 +206,8 @@ async function turns(w: Who, body: Body, page: string, asked: string): Promise<s
 }
 
 const DID: Record<string, string> = {
-  list_tests: "Looked at your tests", get_test: "Read a test", list_groups: "Looked at visitor groups", list_folders: "Looked at folders", list_problems: "Looked at problems", get_team: "Checked the team",
-  open_page: "Opened a page", create_folder: "Made a folder", start_test: "Started a test", control_test: "Changed a test", write_visitors: "Wrote visitors", ask_visitor: "Asked a visitor",
+  list_tests: "Looked at your tests", get_test: "Read a test", list_groups: "Looked at visitor groups", list_problems: "Looked at problems", get_team: "Checked the team",
+  open_page: "Opened a page", start_test: "Started a test", control_test: "Changed a test", write_visitors: "Wrote visitors", ask_visitor: "Asked a visitor",
   retest_problem: "Started a retest", share_test: "Made a share link", delete_test: "Deleted a test", invite_teammate: "Sent an invitation",
 };
 /** The conversation as the person sees it: their words, the answers, and one line for each thing done. */

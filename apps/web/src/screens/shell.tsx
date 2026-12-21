@@ -40,8 +40,6 @@ function Sidebar() {
         <NavRow href="/app/visitors" icon="users" title="Visitors" active={path === "/app/visitors"} />
         <NavRow href="/app/problems" icon="circle-exclamation" title="Problems" active={path === "/app/problems"} />
         <NavRow href="/app/schedules" icon="calendar-clock" title="Schedules" active={path === "/app/schedules"} />
-        <NavRow href="/app/projects" icon="globe" title="Projects" active={path === "/app/projects"} />
-        <NavRow href="/app/folders" icon="folder" title="Folders" active={path === "/app/folders"} />
         {me.staff && <NavRow href="/app/admin" icon="shield-exclamation" title="Admin" active={path === "/app/admin"} />}
       </nav>
       <ProjectList find={find} />

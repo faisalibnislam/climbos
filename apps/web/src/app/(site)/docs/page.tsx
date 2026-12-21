@@ -60,7 +60,6 @@ export default function Docs() {
             [<C key="a">trial_condition</C>, <>Makes one thing harder for everyone: <C>slow</C> connection, <C>largeText</C>, <C>returning</C> for a second visit, or <C>interrupted</C> halfway. Such a test gets no grade</>],
             [<C key="a">compare_with</C>, <>A second website for the same visitors, at twice the cost. <C>compare_as</C> is <C>competitor</C> (the default) or <C>versions</C> of one design</>],
             [<C key="a">own_language</C>, <><C>true</C> lets visitors who grew up with another language think in it, and see the site in it when it has one</>],
-            [<C key="a">folder</C>, <>An id from <C>GET /folders</C></>],
             [<C key="a">visitors</C>, "1 to 50"],
             [<C key="a">visitor_set</C>, <>An id from <C>GET /visitor-sets</C>. Without one, climbOS uses its fifty everyday people</>],
             [<C key="a">devices</C>, <><C>mixed</C> (the default), <C>desktop</C> or <C>phone</C></>],
@@ -138,7 +137,6 @@ export default function Docs() {
             [<C key="a">DELETE /tests/:id/share</C>, "Turns the link off"],
             [<C key="a">GET /branding</C>, "The branding these carry, or null"],
             [<C key="a">GET /visitor-sets</C>, "Your team’s own visitors"],
-            [<C key="a">GET /folders</C>, "Your team’s folders"],
           ]} />
           <P>Once your team has branding, reports carry your logo, color and name and don’t mention climbOS. Set it up in <Link className={link} href="/app/settings/branding">Settings, Branding</Link>.</P>
         </Section>

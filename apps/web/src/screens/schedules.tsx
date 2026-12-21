@@ -24,8 +24,8 @@ function Grades({ grades }: { grades: Schedule["grades"] }) {
 }
 
 function One({ s }: { s: Schedule }) {
-  const { team, role } = useApp(), { data: folders } = useData("folders.list", { team }), { busy: working, error, act } = useAct(), [deletes, setDeletes] = useState(false), [started, setStarted] = useState(false), busy = working || !spends(role);
-  const change = (part: { on?: boolean; drop?: number; folder?: string | null; now?: boolean }) => act(async () => { await call("schedules.change", { team, id: s.id, ...part }); refresh("schedules.list", "runs.list"); });
+  const { team, role } = useApp(), { busy: working, error, act } = useAct(), [deletes, setDeletes] = useState(false), [started, setStarted] = useState(false), busy = working || !spends(role);
+  const change = (part: { on?: boolean; drop?: number; now?: boolean }) => act(async () => { await call("schedules.change", { team, id: s.id, ...part }); refresh("schedules.list", "runs.list"); });
   return (
     <Card title={s.host} action={<span className="flex items-center gap-2.5 text-fg-2">{s.on ? "On" : "Off"}<Switch label={`Schedule for ${s.host}`} on={s.on} disabled={busy} onChange={(on) => void change({ on })} /></span>}>
       <Pad className="flex flex-wrap items-center justify-between gap-4">
@@ -35,7 +35,6 @@ function One({ s }: { s: Schedule }) {
       {(error ?? s.problem) && <Pad><Notice text={(error ?? s.problem)!} tone={error ? undefined : "amber"}>{!error && /credit/i.test(s.problem!) && <ButtonLink size="small" href="/app/settings/credits">Add credit</ButtonLink>}</Notice></Pad>}
       {s.every === "update" && <Row title="Tell climbOS about an update" note={`Add this address as a deploy hook or webhook with your website’s host, sent as POST. Without it, climbOS looks for changed words once a day. Tests start at most once in 20 hours.`}><Copy text={s.hook} label="Copy address" /></Row>}
       <Row title="Email me when the grade drops by" note="Grades move a few points between tests of the same website."><NumberField label="Points the grade drops" min={1} max={50} value={s.drop} onChange={(drop) => void change({ drop })} /><span className="text-fg-2">points</span></Row>
-      <Row title="Folder">{folders && <Select label="Folder" value={s.folder ?? ""} options={["", ...folders.map((f) => f.id)]} title={(id) => folders.find((f) => f.id === id)?.name ?? "No folder"} onChange={(id) => void change({ folder: id || null })} />}</Row>
       <Pad className="flex justify-end gap-2"><Button disabled={busy} onClick={() => setDeletes(true)}>Delete…</Button><Button icon="play" disabled={busy || started} onClick={() => void change({ now: true }).then((ok) => { if (ok) setStarted(true); })}>{started ? "Started" : "Test now"}</Button></Pad>
       <Confirm open={deletes} title="Delete this schedule?" text="No more tests start from it. Its reports stay." actions={[{ title: "Delete", danger: true, onClick: () => void act(async () => { await call("schedules.remove", { team, id: s.id }); refresh("schedules.list"); }) }]} onClose={() => setDeletes(false)} />
     </Card>
