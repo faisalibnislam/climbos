@@ -4,6 +4,8 @@ climbOS 1.5.14 and older were a different app for leads and outreach. They are i
 
 ## 1.7.1
 
+- Test a page, a PDF or a picture, not only a website: readers read it and the report says what they understood and where they stopped. Page tests can play on this Mac too.
+- New people can carry a work and media profile, and a group can be written from your customers' notes.
 - Back and forward buttons sit next to the window buttons, and ⌘[ and ⌘] go back and forward.
 - Projects in the sidebar open the project page, and every report links back to its project.
 - Connect climbOS to Claude Desktop, Claude Code or ChatGPT in one click, for each of your Claude profiles too. climbOS now appears in them as "climbos-local", so it can't be mixed up with the climbos.app connector.
