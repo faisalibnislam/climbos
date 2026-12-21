@@ -56,10 +56,10 @@ group("analyst", () => {
   const bytes = (s: string) => new TextEncoder().encode(s);
   test("asks the same", async () => {
     const site = recorder({ name: "", purpose: "", audience: "", features: [] });
-    await site.analyst.profile(run.audit!, bytes("a"), bytes("b"));
+    await site.analyst.profile(run.audit!, bytes("a"), bytes("b"), E.KINDS.website!);
     expect(site.asked[0]).toEqual(x.asked.profile);
     const why = recorder({ items: [] });
-    await why.analyst.situations(run.visits, run.site!);
+    await why.analyst.situations(run.visits, run.site!, E.KINDS.website!);
     expect(why.asked[0]).toEqual(x.asked.situations);
     const who = recorder({ people: [] });
     await who.analyst.people("Nurses in Spain", 7, () => "");

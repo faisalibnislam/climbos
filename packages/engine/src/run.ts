@@ -80,7 +80,7 @@ export class RunEngine {
     const { run } = this;
     try {
       run.status = "running";
-      run.engine = { version: ENGINE_VERSION, prompts: promptsMark(), models: { visitors: run.setup.visitorModel, report: run.setup.reportModel, prepare: run.setup.prepareModel ?? run.setup.reportModel } };
+      run.engine = { version: ENGINE_VERSION, prompts: promptsMark(run.setup), models: { visitors: run.setup.visitorModel, report: run.setup.reportModel, prepare: run.setup.prepareModel ?? run.setup.reportModel } };
       if (!this.ending) await this.visit();
       await this.report();
       run.status = "finished";
@@ -102,8 +102,9 @@ export class RunEngine {
   private async visit() {
     const { run } = this, { signal } = this.all;
     if (!run.audit || !run.site) {
-      await this.at({ stage: "checking", detail: "Opening the site" });
-      const kind = kindOf(run.setup), found = await this.tools.audit(run.setup, (detail) => void this.at({ stage: "checking", detail }), signal);
+      const kind = kindOf(run.setup);
+      await this.at({ stage: "checking", detail: kind.type === "website" ? "Opening the site" : `Opening the ${kind.noun}` });
+      const found = await this.tools.audit(run.setup, (detail) => void this.at({ stage: "checking", detail }), signal);
       run.audit = found.audit;
       void this.queue(() => this.tools.store.image("home-desktop.jpg", found.homeDesktop));
       void this.queue(() => this.tools.store.image("home-phone.jpg", found.homePhone));

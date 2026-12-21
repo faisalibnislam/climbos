@@ -24,10 +24,22 @@ export type RunStatus = "running" | "finished" | "interrupted" | "failed";
 /** Traits from 0 to 100. */
 export const TRAITS = ["techSkill", "patience", "priceSensitivity", "trustThreshold", "curiosity", "attention", "riskTolerance", "impulsiveness", "reading", "frustrationTolerance"] as const;
 export type Trait = (typeof TRAITS)[number];
+export const WORK_LEVELS = ["individual", "manager", "director", "executive", "owner"] as const;
+export const COMPANY_SIZES = ["1-10", "11-50", "51-200", "201-1000", "1000+"] as const;
+/** Their say in what their company buys. */
+export const BUYS = ["decides", "influences", "uses", "none"] as const;
+export const NETWORKS = ["linkedin", "x", "instagram", "facebook", "tiktok", "youtube", "threads"] as const;
+export const INBOXES = ["light", "busy", "overflowing"] as const;
+export type Work = { level: (typeof WORK_LEVELS)[number]; industry: string; companySize: (typeof COMPANY_SIZES)[number]; buys: (typeof BUYS)[number] };
+export type Media = { networks: (typeof NETWORKS)[number][]; inbox: (typeof INBOXES)[number]; adBlocker: boolean };
 export type Persona = {
   id: string; name: string; age: number; gender: string; country: string; language: string; english: English; occupation: string; income: Income; temperament: string; device: Device; need: Need;
   /** Their picture, see faces.ts. */
   face?: string;
+  /** Their place at work. Told to a reader only when the test's kind asks for it. */
+  work?: Work;
+  /** Their social networks and inbox. Told to a reader only when the test's kind asks for it. */
+  media?: Media;
 } & Record<Trait, number>;
 
 export type Setup = {

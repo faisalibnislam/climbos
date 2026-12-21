@@ -1,4 +1,5 @@
-import type { Check, Setup, Subject, SubjectType } from "../types.ts";
+import type { Check, Setup, Subject, SubjectType, text } from "../types.ts";
+import type { Says, Want } from "../prompts.ts";
 import { website } from "./website.ts";
 import { page } from "./page.ts";
 
@@ -7,6 +8,14 @@ export type Kind = {
   type: SubjectType; noun: string; plural: string; reader: string; readers: string;
   /** The study brief every reader gets. */
   study: string;
+  /** What the study is called, such as "usability study". */
+  studyName: string;
+  /** The tool a reader acts with, and the closing questions. A website's are the engine's own. */
+  act: typeof text.act; interview: typeof text.interview;
+  /** A reader's habits in this kind's words. Without them, a website's. */
+  says?: Says;
+  /** What a reader is told about their work and media habits, beyond who they are. */
+  wants: Want[];
   opening(setup: Setup, situation: string): string;
   /** The analyst's first line. */
   describe: string;

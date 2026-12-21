@@ -20,11 +20,14 @@ const interview = run.visits.find((v) => v.interview)!.interview!;
 const browsers: E.Browsers = async (device) => ({ device, crashed: false, open: async () => 1, picture: async () => ({ jpeg: new Uint8Array([1]), grey: new Uint8Array(1) }), state: async () => ({ url: "https://a.com/", title: "A", y: 0, height: 1, view: 1, textLength: 1 }), close: async () => {} }) as unknown as E.Browser;
 
 /** Every request one visitor makes: the first look, then the closing questions. */
-const visit = async (setup: E.Setup) => {
-  const brain = new Fake((_r, n) => [{ type: "tool_use", id: `t${n}`, name: n === 1 ? "act" : "interview", input: n === 1 ? act : interview }]);
-  await E.playVisit({ ...run.visits[0]!, steps: [] }, { setup, brain, browsers, signal, save: async () => {}, update: () => {} });
+const visitAs = async (setup: E.Setup, persona = run.visits[0]!.persona) => {
+  const brain = new Fake((r, n) => [{ type: "tool_use", id: `t${n}`, name: n === 1 ? "act" : "interview", input: n === 1 ? { ...act, ...(JSON.stringify(r.tools[0]).includes("own_words") ? { own_words: "No es para mí" } : {}) } : interview }]);
+  await E.playVisit({ ...run.visits[0]!, persona, steps: [] }, { setup, brain, browsers, signal, save: async () => {}, update: () => {} });
   return brain.asked;
 };
+const visit = (setup: E.Setup) => visitAs(setup);
+/** "website" or "site", as whole words. */
+const siteWord = /\bweb ?sites?\b|\bsites?\b|\bsite's\b/i;
 /** The analyst's first request for a piece of work. The answer doesn't matter. */
 const asked = async (work: (a: E.Analyst) => Promise<unknown>) => {
   const brain = new Fake(() => { throw new Error("recorded"); });
@@ -52,9 +55,11 @@ describe("a website test asks what it always asked", () => {
     expect(json(await asked((a) => a.secondLook(run, run.analysis!, async () => new Uint8Array([3]), old)))).toEqual(recorded.secondLook);
   });
 
-  it("without a kind the analyst still speaks of websites", async () => {
-    expect(json(await asked((a) => a.profile(run.audit!, new Uint8Array([1]), new Uint8Array([2]))))).toEqual(recorded.profile);
-    expect(json(await asked((a) => a.situations(run.visits, run.site!)))).toEqual(recorded.situations);
+  it("visitors who think in their own language get the same words", async () => {
+    const spanish = { ...run.visits[0]!.persona, language: "Spanish", english: "intermediate" as const };
+    const [first] = await visitAs({ ...run.setup, ownLanguage: true }, spanish);
+    expect(first!.system[1]!.text).toBe(E.person(spanish, run.visits[0]!.device) + E.thinking(spanish));
+    expect((first!.tools[0] as { description: string }).description).toBe(E.text.act.description);
   });
 });
 
@@ -72,6 +77,44 @@ describe("a page test speaks of pages", () => {
     }
   });
 
+  it("a reader is never told about a website or a site", async () => {
+    const spanish = { ...run.visits[0]!.persona, language: "Spanish", english: "intermediate" as const };
+    for (const mode of modes) for (const persona of [run.visits[0]!.persona, spanish]) {
+      const asked = await visitAs({ ...run.setup, mode, task: "buy a mug", ownLanguage: true, subject: pageSubject }, persona);
+      for (const r of asked) {
+        expect(JSON.stringify(r.system)).not.toMatch(siteWord);
+        expect(JSON.stringify(descriptions(r.tools))).not.toMatch(siteWord);
+        expect(JSON.stringify(r.messages)).not.toMatch(siteWord);
+      }
+      expect(String(asked[0]!.system[1]!.text)).toBe(E.person(persona, run.visits[0]!.device, page.wants, page) + (persona === spanish ? E.thinking(persona, page) : ""));
+    }
+  });
+  it("the page kind's own words never mention a website or a site", () => {
+    expect(page.study).not.toMatch(siteWord);
+    expect(JSON.stringify(descriptions([page.act, page.interview]))).not.toMatch(siteWord);
+    // The first line holds the person's own habits, which are data the team wrote and may well mention websites.
+    for (const p of E.personas) {
+      expect(E.person(p, "phone", [], page).split("\n").slice(1).join("\n")).not.toMatch(siteWord);
+      expect(E.thinking(p, page)).not.toMatch(siteWord);
+    }
+    expect(Object.keys(page.act.input_schema.properties)).toEqual(Object.keys(E.text.act.input_schema.properties));
+    expect(Object.keys(page.interview.input_schema.properties)).toEqual(Object.keys(E.text.interview.input_schema.properties));
+    expect(page.studyName).toBe("reading study");
+    expect(E.KINDS.website!.studyName).toBe("usability study");
+  });
+  it("the website kind's words are the engine's own", () => {
+    const site = E.KINDS.website!;
+    expect(site.act).toBe(E.text.act);
+    expect(site.interview).toBe(E.text.interview);
+    for (const p of E.personas) {
+      expect(E.person(p, "desktop", [], site)).toBe(E.person(p, "desktop"));
+      expect(E.thinking(p, site)).toBe(E.thinking(p));
+    }
+  });
+  it("the report's owner is not called the reader", async () => {
+    const r = await asked((a) => a.analyse(withPage(run), run.site!, run.audit!, old.analysis));
+    expect(String(r.system[0]!.text)).toContain("The person reading this report owns the page and will act on your findings.");
+  });
   it("the analyst describes a page", async () => {
     const profile = await asked((a) => a.profile(run.audit!, new Uint8Array([1]), new Uint8Array([2]), page));
     expect(String(profile.system[0]!.text).startsWith(page.describe)).toBe(true);
@@ -82,6 +125,7 @@ describe("a page test speaks of pages", () => {
       await asked((a) => a.secondLook(withPage(run), run.analysis!, async () => new Uint8Array([3]), old)),
     ];
     for (const r of all) {
+      expect(told(r)).not.toMatch(siteWord);
       expect(descriptions(r.schema).length).toBeGreaterThan(0);
       expect(told(r)).not.toMatch(/website|visitor|\bsite\b/i);
       expect(told(r)).toMatch(/\bpage\b/);
@@ -93,14 +137,14 @@ describe("a page test speaks of pages", () => {
 describe("a run follows its kind", () => {
   /** Plays a run until the analyst is first asked something, and keeps what the auditor was given. */
   const start = async (setup: E.Setup) => {
-    const given: E.Setup[] = [], brain = new Fake(() => { throw new Error("stop here"); });
+    const given: E.Setup[] = [], said: string[] = [], marks: string[] = [], brain = new Fake(() => { throw new Error("stop here"); });
     const fresh: E.Run = { ...structuredClone(run), setup, audit: undefined, site: undefined, analysis: undefined };
     await new E.RunEngine(fresh, {
       brain, browsers,
       audit: async (s, _progress, _signal) => { given.push(s); return { audit: run.audit!, homeDesktop: new Uint8Array([1]), homePhone: new Uint8Array([2]) }; },
-      store: { run: async () => {}, visit: async () => {}, image: async () => {} },
+      store: { run: async (r, _pause, progress) => { if (progress?.detail) said.push(progress.detail); if (r.engine) marks.push(r.engine.prompts); }, visit: async () => {}, image: async () => {} },
     }).play();
-    return { given, profile: brain.asked[0]! };
+    return { given, said, marks, profile: brain.asked[0]! };
   };
 
   it("the auditor gets the whole setup", async () => {
@@ -113,6 +157,15 @@ describe("a run follows its kind", () => {
     expect(json([profile.system, profile.messages, profile.schema])).toEqual(json([recorded.profile.system, recorded.profile.messages, recorded.profile.schema]));
   });
 
+  it("a run says what it opens, and marks the words its kind uses", async () => {
+    const site = await start(run.setup), paged = await start({ ...run.setup, subject: pageSubject });
+    expect(site.said).toContain("Opening the site");
+    expect(paged.said).toContain("Opening the page");
+    expect(paged.said.join(" ")).not.toMatch(siteWord);
+    expect(site.marks[0]).toBe(E.promptsMark());
+    expect(paged.marks[0]).toBe(E.promptsMark({ ...run.setup, subject: pageSubject }));
+    expect(paged.marks[0]).not.toBe(site.marks[0]);
+  });
   it("a page run's analyst starts from the page kind's description", async () => {
     const { profile } = await start({ ...run.setup, subject: pageSubject });
     expect(String(profile.system[0]!.text).startsWith(page.describe)).toBe(true);

@@ -134,7 +134,7 @@ async function perform(act: Act, b: Browser, p: Persona, step: number): Promise<
 }
 
 /** The act tool with one more field, which comes first so the thought is in the visitor's language before it is in English. */
-const ownWords = { ...text.act, input_schema: { ...text.act.input_schema, properties: { own_words: { type: "string", description: "What they mutter, in their own language" }, ...text.act.input_schema.properties }, required: ["own_words", ...text.act.input_schema.required] } };
+const ownWords = (act: typeof text.act) => ({ ...act, input_schema: { ...act.input_schema, properties: { own_words: { type: "string", description: "What they mutter, in their own language" }, ...act.input_schema.properties }, required: ["own_words", ...act.input_schema.required] } });
 
 export type VisitTools = {
   setup: Setup; brain: Brain; browsers: Browsers; signal: AbortSignal;
@@ -160,8 +160,8 @@ export async function playVisit(start: Visit, t: VisitTools): Promise<Visit> {
     await arrived(page.url, 0);
     const patience = new Patience(p);
     // The first block is the same for every visitor, so they share its cached copy.
-    const system: Block[] = [{ ...textBlock(kind.study), cache_control: { type: "ephemeral" } }, textBlock(person(p, visit.device) + (own ? thinking(p) : ""))];
-    const acts = own ? ownWords : text.act, tools = [acts, text.interview] as unknown as Schema[];
+    const system: Block[] = [{ ...textBlock(kind.study), cache_control: { type: "ephemeral" } }, textBlock(person(p, visit.device, kind.wants, kind) + (own ? thinking(p, kind) : ""))];
+    const acts = own ? ownWords(kind.act) : kind.act, tools = [acts, kind.interview] as unknown as Schema[];
     // This conversation is only ever added to: Claude's thinking blocks are valid only with their exact history.
     const messages: Message[] = [{ role: "user", content: [textBlock(`${kind.opening(t.setup, visit.situation)}${circumstance(t.setup, t.purpose)}\n\n${describe(page, load, patience)}`), imageBlock(picture.jpeg)] as Json }];
     const answer = (id: string, content: Json, wrong = false) => messages.push({ role: "user", content: [{ type: "tool_result", tool_use_id: id, ...(wrong ? { is_error: true } : {}), content }] });
@@ -177,7 +177,7 @@ export async function playVisit(start: Visit, t: VisitTools): Promise<Visit> {
         const use = reply.content.find((c) => c.type === "tool_use");
         if (!use) { messages.push({ role: "user", content: `Use the ${tool} tool now.` }); continue; }
         if (use.name !== tool) { answer(String(use.id), `Use the ${tool} tool now.`, true); continue; }
-        if (problem(use.input, (tool === "act" ? acts : text.interview).input_schema as unknown as Schema, tool)) throw unreadable();
+        if (problem(use.input, (tool === "act" ? acts : kind.interview).input_schema as unknown as Schema, tool)) throw unreadable();
         return { id: String(use.id), input: use.input as T };
       }
       throw unreadable();

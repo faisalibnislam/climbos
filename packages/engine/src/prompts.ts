@@ -1,24 +1,48 @@
 // What each visitor is told. Behaviour traits lead, and gender and income are never mentioned. The wording is tested against ClimbOSKit's.
-import { text, type Condition, type Device, type Persona, type Setup } from "./types.ts";
+import { text, type Condition, type Device, type Media, type Persona, type Setup, type Work } from "./types.ts";
+import { kindOf, type Kind } from "./kinds/index.ts";
 
 const level = (value: number, words: string[]) => words[Math.min(words.length - 1, Math.floor((Math.max(0, value) * words.length) / 101))]!;
 
-/** For a visitor who thinks in their own language: how they read, and what goes in `own_words`. Nothing else they are told changes. */
-export const thinking = (p: Persona) => `\n- Thinking: you think in ${p.language} and read it as easily as anyone who grew up with it. When this site can be read in ${p.language}, you would rather have that. In own_words, write what you mutter in ${p.language}, the way you'd really say it. In comment, put the same thing in plain English.`;
+/** The habits that depend on what is tested. A kind without its own words gets a website's. */
+export type Says = { technology: string[]; trust: string[]; /** What they are looking at, such as "this site". */ it: string };
+const site: Says = {
+  technology: ["You find websites hard and don't know many common symbols, such as a three-line menu icon.", "You manage familiar sites, but unusual layouts and jargon slow you down.", "You use websites every day without trouble.", "You know how sites are built and try shortcuts and hidden menus."],
+  trust: ["You trust sites easily.", "You trust a site that looks decent.", "You want signs that a company is real before you trust it.", "You are suspicious until a site proves itself."],
+  it: "this site",
+};
+/** What a kind of test is told about a person, beyond who they are. */
+export type Want = "work" | "media";
 
-export function person(p: Persona, device: Device): string {
+/** For a visitor who thinks in their own language: how they read, and what goes in `own_words`. Nothing else they are told changes. */
+export const thinking = (p: Persona, kind?: Pick<Kind, "says">) => `\n- Thinking: you think in ${p.language} and read it as easily as anyone who grew up with it. When ${(kind?.says ?? site).it} can be read in ${p.language}, you would rather have that. In own_words, write what you mutter in ${p.language}, the way you'd really say it. In comment, put the same thing in plain English.`;
+
+const sizes: Record<Work["companySize"], string> = { "1-10": "1 to 10", "11-50": "11 to 50", "51-200": "51 to 200", "201-1000": "201 to 1,000", "1000+": "more than 1,000" };
+const buying: Record<Work["buys"], string> = { decides: "You decide what your company buys.", influences: "You have a say in what your company buys.", uses: "You use what your company buys, but others choose it.", none: "You have no part in what your company buys." };
+const roles: Record<Work["level"], string> = { individual: "an employee", manager: "a manager", director: "a director", executive: "an executive", owner: "" };
+const networks: Record<Media["networks"][number], string> = { linkedin: "LinkedIn", x: "X", instagram: "Instagram", facebook: "Facebook", tiktok: "TikTok", youtube: "YouTube", threads: "Threads" };
+const inboxes: Record<Media["inbox"], string> = { light: "You get few emails and read most of them.", busy: "Your inbox is busy, so you skim it.", overflowing: "Your inbox is overflowing, and most emails go unread." };
+const list = (words: string[]) => (words.length > 1 ? `${words.slice(0, -1).join(", ")} and ${words.at(-1)}` : words[0] ?? "");
+const workLine = (w: Work) => `- Work: ${w.level === "owner" ? `You own a business in ${w.industry} with ${sizes[w.companySize]} people.` : `You work as ${roles[w.level]} in ${w.industry}, at a company of ${sizes[w.companySize]} people.`} ${buying[w.buys]}`;
+const mediaLine = (m: Media) => `- Media: ${m.networks.length ? `You use ${list(m.networks.map((n) => networks[n]))}.` : "You don't use social networks."} ${inboxes[m.inbox]} ${m.adBlocker ? "You use an ad blocker, so you see few ads." : "You don't block ads."}`;
+
+/** Who a visitor is and how they behave. Work and media lines come only when the kind of test `wants` them and the person has them. */
+export function person(p: Persona, device: Device, wants: readonly Want[] = [], kind?: Pick<Kind, "says">): string {
+  const says = kind?.says ?? site;
   const lines = [
     `You are ${p.name}, ${p.age}, from ${p.country}. You work as: ${p.occupation}. ${p.temperament}`, "", "How you behave",
-    "- Technology: " + level(p.techSkill, ["You find websites hard and don't know many common symbols, such as a three-line menu icon.", "You manage familiar sites, but unusual layouts and jargon slow you down.", "You use websites every day without trouble.", "You know how sites are built and try shortcuts and hidden menus."]),
+    "- Technology: " + level(p.techSkill, says.technology),
     "- Reading: " + level(p.reading, ["You read headlines and buttons only.", "You skim, and read a paragraph only when it matters.", "You read a fair amount before deciding.", "You read carefully, small print included."]),
     "- Attention: " + level(p.attention, ["You are easily distracted and forget what you saw a screen ago.", "Your attention drifts after a few screens.", "You stay focused for a while.", "You stay focused and remember details."]),
     "- Curiosity: " + level(p.curiosity, ["You look only at what you need.", "You look around a little.", "You click things that look interesting.", "You like to poke into everything."]),
-    "- Trust: " + level(p.trustThreshold, ["You trust sites easily.", "You trust a site that looks decent.", "You want signs that a company is real before you trust it.", "You are suspicious until a site proves itself."]),
+    "- Trust: " + level(p.trustThreshold, says.trust),
     "- Risk: " + level(p.riskTolerance, ["You avoid anything you're unsure about.", "You are careful.", "You'll try things.", "You click first and think later."]),
     "- Impulse: " + level(p.impulsiveness, ["You never decide on the spot.", "You usually think it over.", "You sometimes act on a whim.", "You act at once when something appeals."]),
     "- Price: " + level(p.priceSensitivity, ["Price hardly matters to you.", "You notice price.", "You look for the price early and compare.", "Anything that isn't free or cheap needs a very good reason."]),
     "- Frustration: " + level(p.frustrationTolerance, ["Small annoyances make you leave.", "You put up with one or two problems.", "You try again when something fails.", "You stay calm and keep trying."]),
   ];
+  if (p.work && wants.includes("work")) lines.push(workLine(p.work));
+  if (p.media && wants.includes("media")) lines.push(mediaLine(p.media));
   if (p.english === "fluent") lines.push(`- Language: ${p.language} is your first language. Your English is fluent, though wordplay and local references can pass you by.`);
   if (p.english === "intermediate") lines.push(`- Language: ${p.language} is your first language. You follow plain English, but idioms, jargon and long sentences lose you.`);
   if (p.english === "basic") lines.push(`- Language: ${p.language} is your first language. You know common English words only. You skip what you don't understand and lean on pictures, numbers and familiar icons.`);
@@ -59,9 +83,13 @@ export const study = text.study;
 
 /** Goes up when the engine changes in a way that can change results. 1 is WebGrade's own. */
 export const ENGINE_VERSION = 2;
-/** A short name for the exact words visitors and the report are given. It changes when any of them do. */
-export function promptsMark(): string {
-  const everyone = text.personas[0] as unknown as Persona, words = JSON.stringify([text.study, text.act, text.interview, person(everyone, "desktop"), thinking(everyone), opening({ mode: "blind" } as Setup, ""), over("")]);
+/** A short name for the exact words visitors and the report are given. It changes when any of them do. A website test keeps the mark it always had; another kind marks its own words. */
+export function promptsMark(setup?: Setup): string {
+  const everyone = text.personas[0] as unknown as Persona, kind = setup && kindOf(setup), blind = { mode: "blind" } as Setup;
+  const busy: Persona = { ...everyone, work: { level: "director", industry: "retail", companySize: "51-200", buys: "decides" }, media: { networks: ["linkedin", "x"], inbox: "busy", adBlocker: true } };
+  const words = !kind || kind.type === "website"
+    ? JSON.stringify([text.study, text.act, text.interview, person(everyone, "desktop"), thinking(everyone), opening(blind, ""), over("")])
+    : JSON.stringify([kind.study, kind.act, kind.interview, person(busy, "desktop", kind.wants, kind), thinking(everyone, kind), kind.opening(blind, ""), over("")]);
   let a = 0xdeadbeef, b = 0x41c6ce57;
   for (let n = 0; n < words.length; n++) { const c = words.charCodeAt(n); a = Math.imul(a ^ c, 2654435761); b = Math.imul(b ^ c, 1597334677); }
   return (a >>> 0).toString(16).padStart(8, "0") + (b >>> 0).toString(16).padStart(8, "0");

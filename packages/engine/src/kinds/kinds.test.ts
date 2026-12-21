@@ -32,6 +32,22 @@ describe("kinds", () => {
   it("website prompts are unchanged", () => {
     expect(promptsMark()).toBe("1b556a5b8b6d6533");
   });
+  it("a website setup has the website mark, and a page setup a mark of its own words", () => {
+    const paged = { ...site, subject: pageSubject }, page = KINDS.page!, mark = promptsMark(paged);
+    expect(promptsMark(site)).toBe("1b556a5b8b6d6533");
+    expect(mark).toMatch(/^[0-9a-f]{16}$/);
+    expect(mark).not.toBe("1b556a5b8b6d6533");
+    const study = page.study, act = page.act;
+    try {
+      page.study = `${study} `;
+      expect(promptsMark(paged)).not.toBe(mark);
+      page.study = study;
+      page.act = { ...act, description: `${act.description} ` };
+      expect(promptsMark(paged)).not.toBe(mark);
+    } finally { page.study = study; page.act = act; }
+    expect(promptsMark(paged)).toBe(mark);
+    expect(promptsMark(site)).toBe("1b556a5b8b6d6533");
+  });
 
   it("the page kind reads a page", () => {
     const k = KINDS.page!;
