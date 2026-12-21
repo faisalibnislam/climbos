@@ -395,7 +395,7 @@ Being honest`);
 
   it("the five mark their own words, and the others keep theirs", () => {
     const marks = FIVE.map((type) => promptsMark({ ...site, subject: subjectOf(type) })), pinned = ["1b556a5b8b6d6533", "7136afd0365bde2c", "97b5ef5a602ee94a", "ac038b97024b3893", "e1ab6bc03d6c94c0"];
-    expect(marks).toEqual(["PIN"]);
+    expect(marks).toEqual(["d9ae87c85dd31034", "5b3ce265ffa2703d", "9c0140d9ec4dde59", "1466252c12f58744", "17db937b8ce0b5e7"]);
     expect(new Set([...marks, ...pinned]).size).toBe(10);
     // The mark covers the closing message as it reads when the name is known.
     for (const type of ["socialAd", "socialPost", "banner"] as const) {
