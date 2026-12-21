@@ -82,7 +82,7 @@ export const over = (reason: string) =>
 export const study = text.study;
 
 /** Goes up when the engine changes in a way that can change results. 1 is WebGrade's own. */
-export const ENGINE_VERSION = 2;
+export const ENGINE_VERSION = 3;
 /** A short name for the exact words visitors and the report are given. It changes when any of them do. A website test keeps the mark it always had; another kind marks its own words. */
 export function promptsMark(setup?: Setup): string {
   const everyone = text.personas[0] as unknown as Persona, kind = setup && kindOf(setup), blind = { mode: "blind" } as Setup;

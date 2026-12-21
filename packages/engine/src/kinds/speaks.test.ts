@@ -167,6 +167,26 @@ describe("a run follows its kind", () => {
     expect(paged.marks[0]).toBe(E.promptsMark({ ...run.setup, subject: pageSubject }));
     expect(paged.marks[0]).not.toBe(site.marks[0]);
   });
+  it("a played run's finding without a quote and a screen ends up under Check with people", async () => {
+    const draft = {
+      headline: "Most found the shop.", summary: "They found it.", understood: ["V02"], features: run.site!.features.map((f) => ({ feature: f.name, visitors: ["V02"] })),
+      findings: [
+        { title: "Shown", area: run.analysis!.findings[0]!.area, severity: "high", detail: "d", recommendation: "r", effort: "small", visitors: ["V02"], evidence: [{ visitor: "V02", step: 1 }] },
+        { title: "Unproven", area: run.analysis!.findings[0]!.area, severity: "medium", detail: "d", recommendation: "r", effort: "small", visitors: ["V03"], evidence: [] },
+      ],
+      strengths: [], group_notes: [], earlier: [], check_with_people: [],
+    };
+    const fresh: E.Run = { ...structuredClone(run), analysis: undefined, engine: undefined };
+    const played = await new E.RunEngine(fresh, {
+      brain: new Fake(() => [{ type: "text", text: JSON.stringify(draft) }]), browsers,
+      audit: async () => { throw new Error("already checked"); },
+      store: { run: async () => {}, visit: async () => {}, image: async () => {} },
+    }).play();
+    expect(played.failure).toBeUndefined();
+    expect(played.analysis!.findings.map((f) => [f.id, f.title])).toEqual([["F1", "Shown"]]);
+    expect(played.analysis!.unsure!.map((f) => [f.id, f.title, f.shownWhy])).toEqual([["U1", "Unproven", "No quote and screen back this up."]]);
+    expect(played.engine!.version).toBe(3);
+  });
   it("a page run's analyst starts from the page kind's description", async () => {
     const { profile } = await start({ ...run.setup, subject: pageSubject });
     expect(String(profile.system[0]!.text).startsWith(page.describe)).toBe(true);

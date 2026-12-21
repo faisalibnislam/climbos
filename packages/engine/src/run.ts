@@ -4,6 +4,7 @@ import { measuredBy } from "./insight.ts";
 import { kindOf } from "./kinds/index.ts";
 import { type Brain, ClaudeError, type Waits, dollars, type Reply, type Request } from "./claude.ts";
 import { ENGINE_VERSION, promptsMark } from "./prompts.ts";
+import { settle } from "./settle.ts";
 import { completed, isComplete, type Analysis, type Audit, type Run, type Setup, type Visit } from "./types.ts";
 import { playVisit, type Browsers } from "./visitor.ts";
 
@@ -164,6 +165,8 @@ export class RunEngine {
       try { run.analysis = await new Analyst(this.brain, run.setup.checkModel ?? run.setup.reportModel, this.all.signal, true).secondLook(run, run.analysis, (name) => store.picture!(name), previous); }
       catch (e) { this.all.signal.throwIfAborted(); console.error("second look", e instanceof Error ? e.message : e); }
     }
+    // Findings without a quote and a screen move to "Check with people".
+    run.analysis = settle(run, run.analysis);
     for (const f of run.analysis.findings) { f.problem ??= problemId(run, f); const check = measuredBy(run, f); if (check) f.check = check.id; }
   }
 }

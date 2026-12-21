@@ -28,3 +28,4 @@ export * from "./breakdown.ts";
 export * from "./kinds/index.ts";
 export * from "./evidence.ts";
 export * from "./sameness.ts";
+export * from "./settle.ts";

@@ -70,7 +70,7 @@ export const fakeAnswer = (keys: Any, asked: string): Any => {
   }
   return {
     headline: "Learn more does nothing", summary: "Visitors liked it.", understood: ["V01", "V02", "V99"], features: [{ feature: "see prices", visitors: ["V02"] }, { feature: "Invented", visitors: ["V01"] }],
-    findings: [{ title: "Dead <button>", area: "navigation", severity: "critical", detail: "It does nothing.", recommendation: "Link it.", effort: "small", visitors: ["V01", "V77"], evidence: [{ visitor: "V02", step: 1 }, { visitor: "V01", step: 400 }] }],
+    findings: [{ title: "Dead <button>", area: "navigation", severity: "critical", detail: "It does nothing.", recommendation: "Link it.", effort: "small", visitors: ["V01", "V77"], evidence: [{ visitor: "V02", step: 1 }, { visitor: "V01", step: 1 }, { visitor: "V01", step: 400 }] }],
     strengths: [{ title: "Clear", detail: "It is.", visitors: ["V01"] }], group_notes: ["Both tried the button."], earlier: [{ number: 1, still_present: false }], check_with_people: ["Would they pay?"],
   };
 };
