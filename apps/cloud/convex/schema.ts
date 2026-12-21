@@ -287,7 +287,7 @@ export default defineSchema({
     team: v.id("teams"), /** Without "www.", as tests store it. */ host: v.string(), name: v.string(),
     /** The engine's people as JSON, exactly as they were saved. Never changed. */ people: v.string(), size: v.number(),
     by: v.id("users"), at: v.number(), /** No new test can use it. */ retiredAt: v.optional(v.number()),
-  }).index("by_team_host", ["team", "host", "retiredAt"]),
+  }).index("by_team_host", ["team", "host", "retiredAt"]).index("by_maker", ["team", "host", "by"]),
   /** What one person of a panel remembers of one test, whose uuid is `run`. */
   panelNotes: defineTable({ panel: v.id("panels"), person: v.string(), run: v.string(), at: v.number(), line: v.string() })
     .index("by_panel_person", ["panel", "person", "at"]).index("by_run", ["run"]),

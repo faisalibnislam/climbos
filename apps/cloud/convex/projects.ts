@@ -7,7 +7,7 @@ import { internalMutation, internalQuery, type MutationCtx, type QueryCtx } from
 import { atLeast, member } from "./access";
 import { forget } from "./outcomes";
 import { fail, normHost } from "./lib";
-import { dropPanels, forgetMemories } from "./panels";
+import { dropPanels, forgetMemories, othersPanel } from "./panels";
 import { folderOf } from "./folders";
 import { shownPeople } from "./runs";
 import { landing } from "./same";
@@ -201,7 +201,10 @@ export const remove = internalMutation({
   handler: async (ctx, args) => {
     const m = await member(ctx, args.token, args.team), { team } = m, now = Date.now(), hosts = cleanHosts(args.hosts), piece = newPiece();
     // Anyone may delete their own tests. Someone else's need the owner or an admin, as for one test.
-    if (!atLeast(m.role, "admin")) for (const host of hosts) if (await othersTest(ctx, team._id, host, m.user._id)) await member(ctx, args.token, team._id, "admin");
+    if (!atLeast(m.role, "admin")) for (const host of hosts) {
+      if (await othersTest(ctx, team._id, host, m.user._id)) await member(ctx, args.token, team._id, "admin");
+      if (await othersPanel(ctx, team._id, host, m.user._id)) fail("forbidden", "Someone else made this website’s panel. Ask the owner or an admin to delete the website.");
+    }
     const left: string[] = [];
     for (const host of hosts) {
       await dropPanels(ctx, team._id, host, now);

@@ -168,6 +168,11 @@ async function erasePiece(ctx: MutationCtx, panel: Doc<"panels">) {
   if (notes.length < 1000) await ctx.db.delete(panel._id);
 }
 
+/** Whether someone else made one of the website's panels, in use or retired. */
+export async function othersPanel(ctx: QueryCtx, team: Id<"teams">, host: string, me: Id<"users">) {
+  const of = () => ctx.db.query("panels");
+  return Boolean((await of().withIndex("by_maker", (q) => q.eq("team", team).eq("host", host).lt("by", me)).first()) ?? (await of().withIndex("by_maker", (q) => q.eq("team", team).eq("host", host).gt("by", me)).first()));
+}
 /** A deleted website's panels: none can be used from now on, and they are erased right after with all they remember. */
 export async function dropPanels(ctx: MutationCtx, team: Id<"teams">, host: string, now: number) {
   const panel = await inUse(ctx, team, host);

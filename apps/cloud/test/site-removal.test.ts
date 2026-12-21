@@ -92,6 +92,7 @@ describe("deleting a website with many large reports", () => {
 });
 
 describe("who may delete a website", () => {
+  const panel = (t: T, who: Who, more: Partial<Doc<"panels">> = {}) => t.run(async (c) => c.db.insert("panels", { team: who.team, host: HOST, name: "R", people: "[]", size: 0, by: who.user, at: 1, ...more }));
   test("a member deletes only their own tests; someone else's, or a program's, need an admin, however far back", async () => {
     const t = start(), ann = await join(t, "ann@x.test"), bo = await join(t, "bo@x.test", ann);
     await put(t, bo, 3); await put(t, ann, 1, { host: "anns.example" }); await put(t, bo, 1, { host: "key.example", by: undefined }); await put(t, bo, 2, { host: "key.example" });
@@ -100,5 +101,21 @@ describe("who may delete a website", () => {
     // The other side of someone else's comparison is no test of this website.
     await put(t, ann, 1, { pair: "q", side: 1, relation: "competitor" });
     expect(await remove(bo, t)).toBe(3);
+  });
+  test("a panel someone else made needs an admin, also a retired one; your own doesn't", async () => {
+    const t = start(), ann = await join(t, "ann@x.test"), bo = await join(t, "bo@x.test", ann), cy = await join(t, "cy@x.test", ann, "admin");
+    const refused = { code: "forbidden", message: "Someone else made this website’s panel. Ask the owner or an admin to delete the website." };
+    await put(t, bo, 1);
+    const theirs = await panel(t, ann, { retiredAt: 5 }), own = await panel(t, bo);
+    expect(await problem(remove(bo, t))).toEqual(refused);
+    expect(await t.run(async (c) => [(await c.db.get(own))!.retiredAt ?? null, (await c.db.get(theirs))!.retiredAt])).toEqual([null, 5]);
+    await t.run(async (c) => { await c.db.delete(theirs); });
+    expect((await problem(remove(bo, t))).code).toBe("ok");
+    await settle(t);
+    await put(t, bo, 1); await panel(t, ann);
+    expect(await problem(remove(bo, t))).toEqual(refused);
+    expect((await problem(remove(cy, t))).code).toBe("ok");
+    await settle(t);
+    expect(await t.run(async (c) => c.db.query("panels").collect())).toEqual([]);
   });
 });
