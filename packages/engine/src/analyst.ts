@@ -3,13 +3,14 @@ import { spreadTraits } from "./spread.ts";
 import { LOOKS, withFaces, type Look } from "./faces.ts";
 import { type Block, type Brain, type Job, cutOff, declined, replyText, unreadable } from "./claude.ts";
 import { array, boolean, choice, integer, object, problem, string, type Schema } from "./schema.ts";
-import { completed, type Analysis, type Audit, type Effort, type Finding, type FindingArea, type Leaning, type Media, type Part, type Persona, type Run, type Severity, type Site, type Visit, type Work, BUYS, COMPANY_SIZES, ids, INBOXES, NETWORKS, patienceBand, skillBand, title, TRAITS, WORK_LEVELS } from "./types.ts";
+import { completed, type Analysis, type Audit, type Effort, type Finding, type FindingArea, type Leaning, type Media, type Part, type Persona, type Run, type Severity, type Site, type Subject, type Visit, type Work, BUYS, COMPANY_SIZES, ids, INBOXES, NETWORKS, patienceBand, skillBand, title, TRAITS, WORK_LEVELS } from "./types.ts";
 import { imageBlock, textBlock } from "./visitor.ts";
 import { USUAL_PAGES } from "./audit.ts";
 import { outOfCharacter } from "./character.ts";
 import { kindOf, type Kind } from "./kinds/index.ts";
 import { website } from "./kinds/website.ts";
 import { inboxActs, type InboxActs } from "./inbox.ts";
+import { adActs, adShown, type AdActs, type Shown } from "./ad.ts";
 
 /** The words the analyst uses for what is tested and the people testing it. A website stays "the site", as it always was. */
 const wordsOf = (k: Kind) => ({
@@ -17,8 +18,8 @@ const wordsOf = (k: Kind) => ({
   study: k.studyName,
   /** The study with its article, such as "a usability study" or "an inbox study". */
   aStudy: `${/^[aeio]/i.test(k.studyName) ? "an" : "a"} ${k.studyName}`,
-  /** What people's habits are about: websites, email, or reading. */
-  uses: k.type === "website" ? "use websites" : k.inbox ? "deal with email" : `read ${k.plural}`,
+  /** What people's habits are about: websites, email, searching, or reading. */
+  uses: k.type === "website" ? "use websites" : k.serp ? "use search engines" : k.inbox ? "deal with email" : `read ${k.plural}`,
   /** Who reads the report. In a website test "the reader" always meant the site's owner. */
   Owner: k.type === "website" ? "The reader" : "The person reading this report",
   /** Who an email belongs to is its sender. Anything else has an owner. */
@@ -59,15 +60,15 @@ export class Analyst {
       }), "medium", "prepare");
   }
 
-  /** A personal reason to visit, by visitor. */
-  async situations(visits: Visit[], site: Site, kind: Kind): Promise<Map<string, string>> {
-    const w = wordsOf(kind);
+  /** A personal reason to visit, by visitor. With a `subject` of a kind that says how its readers arrive, they are reasons to search and never mention an ad. */
+  async situations(visits: Visit[], site: Site, kind: Kind, subject?: Subject): Promise<Map<string, string>> {
+    const w = wordsOf(kind), arrives = subject && kind.arrives?.(subject);
     const people = visits.map((v) => `${v.id}: ${v.persona.name}, ${v.persona.age}, ${v.persona.occupation}, ${v.persona.country}. ${v.persona.temperament}`).join("\n");
-    const r = await this.ask<{ items: { visitor: string; situation: string }[] }>(`You write realistic starting situations for ${w.aStudy}. Each gives a person a reason in their own life to open this ${w.site}, `
-      + "how they came across it (a search, a friend, an ad, a link), and a budget if money could matter. "
+    const r = await this.ask<{ items: { visitor: string; situation: string }[] }>(`You write realistic starting situations for ${w.aStudy}. Each gives a person a reason in their own life to ${arrives ? "make this search" : `open this ${w.site}`}, `
+      + `${arrives ? "" : "how they came across it (a search, a friend, an ad, a link), "}and a budget if money could matter. `
       + `Don't name the ${w.site}'s features, pages or wording, and don't tell them what to do: that would give the answer away. `
-      + `Vary how strong the need is. For some people the ${w.site} should be only loosely relevant, and one or two should be there by mistake.`,
-      [textBlock(`The ${w.site}: ${site.purpose} It is meant for: ${site.audience}\n\nThe ${w.readers}:\n${people}`)],
+      + `Vary how strong the need is. For some people the ${w.site} should be only loosely relevant, and one or two should be ${arrives ? "looking for something else" : "there by mistake"}.`,
+      [textBlock(`The ${w.site}: ${site.purpose} It is meant for: ${site.audience}\n\nThe ${w.readers}:\n${people}${arrives ? `\n\n${arrives}` : ""}`)],
       object({ items: array(object({ visitor: string(`The ${w.reader}'s ID, such as V01`), situation: string(`Two or three sentences addressed to the ${w.reader} as 'you'`) }), `One for every ${w.reader}`) }), "low", "situations");
     return new Map(r.items.map((i) => [i.visitor, i.situation]));
   }
@@ -133,8 +134,8 @@ export class Analyst {
 
   async analyse(run: Run, site: Site, audit: Audit, previous?: Analysis, leanings: Leaning[] = []): Promise<Analysis> {
     const kind = kindOf(run.setup), w = wordsOf(kind), who = array(NAMES, `${w.Reader} IDs, such as V01. Only ${w.readers} whose record shows it`);
-    // An email's findings each say which part of the email they are about. Other kinds have no parts.
-    const part: Record<string, Schema> = kind.parts ? { part: { type: "string", enum: [...kind.parts], description: `Which part of the ${kind.inbox ? "email" : kind.noun} it is about` } } : {};
+    // An email's or an ad's findings each say which part of it they are about. Other kinds have no parts.
+    const part: Record<string, Schema> = kind.parts ? { part: { type: "string", enum: [...kind.parts], description: `Which part of the ${kind.inbox ? "email" : kind.serp ? "ad" : kind.noun} it is about` } } : {};
     const schema = object({
       headline: string("The most important result in one plain sentence"),
       summary: string(`Three to five sentences for the ${w.site}'s ${w.owner}: what ${w.readers} understood, where they struggled, what to fix first. No counts or percentages; the report adds them`),
@@ -182,7 +183,7 @@ EARLIER PROBLEMS
 ${earlier || "None"}
 ${heard}
 VISITS
-${completed(run).map((v) => transcript(v, odd.get(v.id), kind.inbox ? inboxActs(v) : undefined)).join("\n\n")}`)], schema, "high", "report");
+${completed(run).map((v) => transcript(v, odd.get(v.id), kind.inbox ? inboxActs(v) : undefined, kind.serp ? { acts: adActs(v), shown: adShown(run.setup, v.persona.id, v.device) } : undefined)).join("\n\n")}`)], schema, "high", "report");
     return clean(r, run, site, previous);
   }
 
@@ -267,8 +268,19 @@ const inboxLine = (v: Visit, a: InboxActs) => {
   ].join(", ");
 };
 
-/** One visit as the analyst reads it. A note, when there is one, says why to trust this visit less. `inbox`, for an email test, is what the reader did there. */
-export function transcript(v: Visit, note?: string, inbox?: InboxActs): string {
+/** What a searcher was shown and did on the results page, a line each. Only what happened is said. */
+const adLines = (v: Visit, { acts: a, shown }: { acts: AdActs; shown: Shown }) => {
+  const list = (name: string, all: string[]) => (all.length ? [`${name} ${all.map((t) => `“${t}”`).join(" | ")}`] : []);
+  const happened = [
+    ...(a.clicked ? [`clicked your ad at step ${v.steps[a.clickedAt ?? 0]?.index ?? a.clickedAt}`] : []),
+    ...(a.competitors ? [`clicked ${a.competitors} competitor ${a.competitors === 1 ? "ad" : "ads"}`] : []), ...(a.organic ? [`clicked ${a.organic} other ${a.organic === 1 ? "result" : "results"}`] : []),
+    ...(a.searchedAgain ? ["searched again"] : []),
+  ];
+  return [`  saw: ${[...list("headlines", shown.headlines), ...list("descriptions", shown.descriptions)].join("; ")}`, `  results page: ${happened.join(", ") || "clicked nothing"}`];
+};
+
+/** One visit as the analyst reads it. A note, when there is one, says why to trust this visit less. `inbox`, for an email test, is what the reader did there, and `ad`, for a search ad test, what the searcher was shown and did. */
+export function transcript(v: Visit, note?: string, inbox?: InboxActs, ad?: { acts: AdActs; shown: Shown }): string {
   const p = v.persona;
   const out = [`${v.id} ${p.name}, ${p.age}, ${p.country}, ${p.occupation}. Device: ${title("device", v.device)}. English: ${title("english", p.english)}. Access need: ${title("need", p.need)}. Technology: ${skillBand(p)}. Patience: ${patienceBand(p)}.`];
   if (v.situation) out.push(`Situation: ${v.situation}`);
@@ -286,6 +298,7 @@ export function transcript(v: Visit, note?: string, inbox?: InboxActs): string {
   }
   out.push(`  left: ${title("leave", v.leaveReason)}`);
   if (inbox) out.push(`  inbox: ${inboxLine(v, inbox)}`);
+  if (ad) out.push(...adLines(v, ad));
   if (note) out.push(`  note: acted out of character (${note}) Trust this visit less.`);
   const i = v.interview;
   if (i) out.push(`  interview: purpose “${i.purpose}”; could do: ${i.could_do.join(", ")}; clarity ${i.clarity}/5, ease ${i.ease}/5, trust ${i.trust}/5 (${i.trust_reason}), return ${i.would_return}/5, intent ${i.intent}, task ${i.task_outcome}; worst: ${i.worst}; best: ${i.best}; confusing words: ${i.confusing_words.join(", ")}; would change: ${i.one_change}`);

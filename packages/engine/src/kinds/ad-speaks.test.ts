@@ -1,6 +1,7 @@
 // What a searcher is told, and when: nothing gives the ad away before the visit is over.
 import { describe, expect, it } from "vitest";
 import raw from "../../shared/examples.json" with { type: "json" };
+import recorded from "./website-request.json" with { type: "json" };
 import * as E from "../index.ts";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -51,5 +52,125 @@ describe("a searcher and the ad", () => {
     expect([E.promptsMark(), mark("page"), mark("newsletter"), mark("coldEmail")]).toEqual(["1b556a5b8b6d6533", "7136afd0365bde2c", "97b5ef5a602ee94a", "ac038b97024b3893"]);
     const k = E.KINDS.searchAd!, before = mark("searchAd"), closing = k.closing;
     try { k.closing = () => "Something else"; expect(mark("searchAd")).not.toBe(before); } finally { k.closing = closing; }
+  });
+});
+
+const signal = new AbortController().signal, scene = "https://scene.climbos.invalid", searchAd = E.KINDS.searchAd!;
+const fullAd: E.Subject = { ...ad, fields: { ...ad.fields, descriptions: "A plumber within the hour\nNo call-out fee", finalUrl: "https://larkfield.example/", seed: "s1" } };
+/** The examples run as a search ad test. Its first searcher clicked the ad; the others never saw a results page. */
+const searched = ((): E.Run => {
+  const copy = structuredClone(run), first = copy.visits.find((v) => v.interview)!;
+  first.steps = first.steps.map((s, i) => ({ ...s, url: `${scene}${i ? "/ad/own" : "/"}` }));
+  return { ...copy, setup: { ...setupOf(fullAd), personas: copy.visits.map((v) => v.persona) } };
+})();
+/** The analyst's first request for a piece of work. The answer doesn't matter. */
+const analyst = async (work: (a: E.Analyst) => Promise<unknown>) => {
+  const asked: E.Request[] = [], brain: E.Brain = { send: async (r) => { asked.push(structuredClone(r)); throw new Error("recorded"); } };
+  await work(new E.Analyst(brain, "m", signal)).catch(() => {});
+  return asked[0]!;
+};
+const userText = (r: E.Request) => (r.messages[0]!.content as { text?: string }[]).map((b) => b.text ?? "").join("");
+
+describe("the reasons to search", () => {
+  it("ask why someone searches, never how they came across an ad", async () => {
+    const r = await analyst((a) => a.situations(run.visits, run.site!, searchAd, fullAd)), system = String(r.system[0]!.text);
+    expect(userText(r).endsWith(`\n\n${searchAd.arrives!(fullAd)}`)).toBe(true);
+    expect(system).toContain("a reason in their own life to make this search, and a budget if money could matter.");
+    expect(system).not.toMatch(/open this|came across|an ad,|by mistake/);
+  });
+  it("every other kind asks what it asked, with or without its subject", async () => {
+    const plain = await analyst((a) => a.situations(run.visits, run.site!, E.KINDS.website!, fullAd));
+    expect(JSON.parse(JSON.stringify(plain))).toEqual(recorded.situations);
+    for (const type of ["page", "newsletter", "coldEmail"] as const) {
+      const kind = E.KINDS[type]!, before = await analyst((a) => a.situations(run.visits, run.site!, kind));
+      expect(await analyst((a) => a.situations(run.visits, run.site!, kind, { ...ad, type }))).toEqual(before);
+      expect(String(before.system[0]!.text)).toContain(`to open this ${kind.noun}, how they came across it (a search, a friend, an ad, a link), and a budget`);
+    }
+  });
+  /** Plays a run whose analyst writes no reasons, and returns the request for them and what each visitor was given. */
+  const reasons = async (subject: E.Subject | undefined, confirm = false) => {
+    const asked: E.Request[] = [], brain: E.Brain = { send: async (r) => {
+      if (r.job !== "situations") throw new Error("stop here");
+      asked.push(structuredClone(r));
+      return { content: [{ type: "text", text: JSON.stringify({ items: [] }) }] as unknown as E.Block[], stopReason: "end_turn", usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }, model: r.model };
+    } };
+    const personas = run.visits.slice(0, 3).map((v, i) => ({ ...v.persona, id: `second-${i}` }));
+    const fresh: E.Run = { ...structuredClone(run), setup: { ...setupOf(subject), situations: undefined, ...(confirm ? { confirm: { personas } } : {}) }, analysis: undefined, ...(confirm ? {} : { site: undefined, visits: structuredClone(run.visits).map((v) => ({ ...v, situation: "" })) }) };
+    const site = { name: "n", purpose: "p", audience: "a", features: [] };
+    const answering: E.Brain = { send: async (r, s) => (r.job === "prepare" ? { content: [{ type: "text", text: JSON.stringify(site) }] as unknown as E.Block[], stopReason: "end_turn", usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }, model: r.model } : brain.send(r, s)) };
+    const done = await new E.RunEngine(fresh, {
+      brain: answering, browsers: async () => { throw new Error("no browser"); },
+      audit: async () => ({ audit: run.audit!, homeDesktop: new Uint8Array([1]), homePhone: new Uint8Array([2]) }),
+      store: { run: async () => {}, visit: async () => {}, image: async () => {} },
+    }).play();
+    return { asked, given: (confirm ? done.confirm!.visits : done.visits).map((v) => v.situation) };
+  };
+  it("a run gives the analyst its ad, for both groups, and a searcher without a reason gets a plain one", async () => {
+    for (const confirm of [false, true]) {
+      const { asked, given } = await reasons(fullAd, confirm);
+      expect(asked).toHaveLength(1);
+      expect(userText(asked[0]!).endsWith(searchAd.arrives!(fullAd))).toBe(true);
+      expect(new Set(given)).toEqual(new Set(["You need an answer to this today."]));
+    }
+  });
+  it("a website visitor without a reason gets the one they always got", async () => {
+    for (const confirm of [false, true]) expect(new Set((await reasons(undefined, confirm)).given)).toEqual(new Set(["A link to this website caught your eye while you were online."]));
+  });
+});
+
+describe("the analyst of a search ad", () => {
+  const analyse = (r: E.Run) => analyst((a) => a.analyse(r, run.site!, run.audit!));
+  it("places each finding in a part of the ad", async () => {
+    const f = ((await analyse(searched)).schema as { properties: { findings: { items: { properties: Record<string, unknown>; required: string[] } } } }).properties.findings.items;
+    expect(f.properties.part).toEqual({ type: "string", enum: ["headline", "description", "address", "sitelink"], description: "Which part of the ad it is about" });
+    expect(f.required).toContain("part");
+  });
+  it("reads what each searcher was shown and did", async () => {
+    const text = userText(await analyse(searched)), n = E.completed(searched).length, first = searched.visits.find((v) => v.interview)!;
+    const shown = E.adShown(searched.setup, first.persona.id, first.device);
+    expect(text).toContain(`  saw: headlines ${shown.headlines.map((h) => `“${h}”`).join(" | ")}; descriptions ${shown.descriptions.map((d) => `“${d}”`).join(" | ")}\n  results page: clicked your ad at step 1\n`);
+    expect(text.match(/\n  saw: headlines “/g)).toHaveLength(n);
+    expect(text.match(/\n  results page: clicked nothing/g)).toHaveLength(n - 1);
+  });
+  it("a website's records say nothing of a results page", async () => {
+    expect(userText(await analyse(run))).not.toMatch(/\n  (?:saw|results page):/);
+  });
+  it("the two lines follow the reason they left, with only what happened", () => {
+    const v = run.visits.find((x) => x.interview)!, shown: E.Shown = { headlines: ["A", "B", "C"], descriptions: ["D", "E"], sitelinks: [] };
+    const none: E.AdActs = { clicked: false, clickedAt: null, sitelink: false, competitors: 0, organic: 0, searchedAgain: false, first: null };
+    const lines = (acts: Partial<E.AdActs>, s = shown) => { const all = E.transcript(v, undefined, undefined, { acts: { ...none, ...acts }, shown: s }).split("\n"), left = all.findIndex((l) => l.startsWith("  left: ")); return all.slice(left + 1, left + 3); };
+    expect(lines({ clicked: true, clickedAt: 2, competitors: 1, organic: 1, searchedAgain: true, first: "own" })).toEqual(["  saw: headlines “A” | “B” | “C”; descriptions “D” | “E”", "  results page: clicked your ad at step 2, clicked 1 competitor ad, clicked 1 other result, searched again"]);
+    expect(lines({ competitors: 2, organic: 3, first: "competitor" })[1]).toBe("  results page: clicked 2 competitor ads, clicked 3 other results");
+    expect(lines({})[1]).toBe("  results page: clicked nothing");
+    expect(lines({}, { ...shown, descriptions: [] })[0]).toBe("  saw: headlines “A” | “B” | “C”");
+  });
+  it("writes about people who use search engines", async () => {
+    expect(JSON.stringify(await analyst((a) => a.people("Nurses in Spain", 3, () => "id", undefined, searchAd)))).toContain("how they use search engines");
+  });
+});
+
+describe("the browser is told which searcher it is for", () => {
+  /** The arguments the browser factory was called with. */
+  const opened = async (subject?: E.Subject) => {
+    const calls: unknown[][] = [];
+    await E.playVisit({ ...start, steps: [] }, { setup: setupOf(subject), brain: { send: async () => { throw new Error("stop here"); } }, signal, save: async () => {}, update: () => {},
+      browsers: async (...args: unknown[]) => { calls.push(args); throw new Error("no browser"); } }).catch(() => {});
+    return calls[0]!;
+  };
+  it("only for a kind whose readers each see their own version", async () => {
+    const adArgs = await opened(fullAd);
+    expect(adArgs).toHaveLength(5);
+    expect(adArgs[4]).toEqual({ reader: start.persona.id });
+    expect((await opened({ type: "newsletter", title: "Hi", files: [], fields: {} }))[4]).toEqual({ dark: E.prefersDark(start.persona) });
+    expect(await opened()).toHaveLength(4);
+    expect(await opened({ type: "page", title: "Hi", files: [], fields: {} })).toHaveLength(4);
+  });
+});
+
+describe("the export of a search ad test", () => {
+  it("says what simulated searchers can't tell, and nothing of sales", () => {
+    const html = E.reportHtml(searched);
+    expect(html).toContain(E.escapeHtml(searchAd.caveat!));
+    expect(html).not.toContain("sign up or buy");
   });
 });

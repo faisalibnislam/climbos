@@ -1,6 +1,6 @@
 // Carries out one test: checks the site, sends the visitors, then writes the report.
 import { Analyst, problemId } from "./analyst.ts";
-import { kindOf } from "./kinds/index.ts";
+import { kindOf, type Kind } from "./kinds/index.ts";
 import { type Brain, ClaudeError, type Waits, dollars, type Reply, type Request } from "./claude.ts";
 import { ENGINE_VERSION, promptsMark } from "./prompts.ts";
 import { settle } from "./settle.ts";
@@ -20,6 +20,8 @@ export type Store = {
 /** Checks what is tested before anyone sees it. A website auditor reads `setup.url`. */
 export type Auditor = (setup: Setup, progress: (text: string) => void, signal: AbortSignal) => Promise<{ audit: Audit; homeDesktop: Uint8Array; homePhone: Uint8Array }>;
 export class Stopped extends Error {}
+/** The reason a visitor gets when none was written for them. Someone who searched is never told of a link or an ad. */
+export const usualReason = (kind: Kind) => (kind.arrives ? "You need an answer to this today." : `A link to this ${kind.noun} caught your eye while you were online.`);
 
 export class RunEngine {
   pause: Pause | null = null;
@@ -115,8 +117,8 @@ export class RunEngine {
       await this.at({ stage: "understanding" });
       const prepares = run.setup.prepareModel ?? run.setup.reportModel, site = await new Analyst(this.brain, prepares, signal).profile(found.audit, found.homeDesktop, found.homePhone, kind);
       if (run.setup.mode === "motivation") {
-        const ready = run.setup.situations, reasons = ready && run.visits.every((v) => ready[v.id]) ? new Map(Object.entries(ready)) : await new Analyst(this.brain, run.setup.situationModel ?? prepares, signal).situations(run.visits, site, kind);
-        for (const v of run.visits) { v.situation = reasons.get(v.id) ?? `A link to this ${kind.noun} caught your eye while you were online.`; this.keep(v); }
+        const ready = run.setup.situations, reasons = ready && run.visits.every((v) => ready[v.id]) ? new Map(Object.entries(ready)) : await new Analyst(this.brain, run.setup.situationModel ?? prepares, signal).situations(run.visits, site, kind, run.setup.subject);
+        for (const v of run.visits) { v.situation = reasons.get(v.id) ?? usualReason(kind); this.keep(v); }
       }
       run.site = site;
     }
@@ -141,8 +143,8 @@ export class RunEngine {
       if (this.ending) throw new Stopped();
       if (setup.mode === "motivation" && confirm.visits.some((v) => !v.situation)) {
         // On the visitors' signal, so Finish stops this call too.
-        const reasons = await new Analyst(this.brain, setup.situationModel ?? setup.prepareModel ?? setup.reportModel, this.visitors.signal).situations(confirm.visits, run.site!, kind);
-        for (const v of confirm.visits) v.situation ||= reasons.get(v.id) ?? `A link to this ${kind.noun} caught your eye while you were online.`;
+        const reasons = await new Analyst(this.brain, setup.situationModel ?? setup.prepareModel ?? setup.reportModel, this.visitors.signal).situations(confirm.visits, run.site!, kind, run.setup.subject);
+        for (const v of confirm.visits) v.situation ||= reasons.get(v.id) ?? usualReason(kind);
         await this.save();
       }
       // Stored with the rest of the run once each visit ends, rather than one visit at a time.

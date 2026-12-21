@@ -75,7 +75,7 @@ export interface Browser {
   crashed: boolean;
   close(): Promise<void>;
 }
-export type Browsers = (device: Device, need: Need, signal: AbortSignal, /** The language it asks websites for, such as es-MX. */ locale?: string, /** How the screen looks. Only kinds read in dark mode by some readers pass it. */ look?: { dark: boolean }) => Promise<Browser>;
+export type Browsers = (device: Device, need: Need, signal: AbortSignal, /** The language it asks websites for, such as es-MX. */ locale?: string, /** Whether the screen is dark, and which reader this is. Only kinds that some read in dark mode, or that show each reader their own version, pass it. */ look?: { dark?: boolean; reader?: string }) => Promise<Browser>;
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 export const base64 = (b: Uint8Array) => (typeof Buffer === "undefined" ? btoa(Array.from(b, (c) => String.fromCharCode(c)).join("")) : Buffer.from(b).toString("base64"));
@@ -148,8 +148,9 @@ export async function playVisit(start: Visit, t: VisitTools): Promise<Visit> {
   // A visit cut short by a restart begins again: its browser is gone.
   const visit: Visit = { ...start, steps: [], leaveReason: "not_leaving", interview: undefined, reachedAt: undefined, patienceLeft: 100, status: { browsing: {} } };
   const p = visit.persona, kind = kindOf(t.setup), place = kind.place ?? kind.noun, own = speaksOwn(t.setup, p), locale = own ? localeOf(p) : undefined;
-  // Only a kind some read in dark mode asks for a look, so a website or page browser is opened exactly as before.
-  const b = await (kind.dark ? t.browsers(visit.device, p.need, t.signal, locale, { dark: prefersDark(p) }) : t.browsers(visit.device, p.need, t.signal, locale));
+  // Only a kind with a look or a version per reader says so, so a website or page browser is opened exactly as before.
+  const seenAs = { ...(kind.dark ? { dark: prefersDark(p) } : {}), ...(kind.rotates ? { reader: p.id } : {}) };
+  const b = await (kind.dark || kind.rotates ? t.browsers(visit.device, p.need, t.signal, locale, seenAs) : t.browsers(visit.device, p.need, t.signal, locale));
   const show = () => t.update(structuredClone(visit));
   try {
     show();
