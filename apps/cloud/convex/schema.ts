@@ -280,7 +280,7 @@ export default defineSchema({
     deletedAt: v.optional(v.number()),
   }).index("by_uuid", ["uuid"]).index("by_team_date", ["team", "deletedAt", "date"]).index("by_team_updated", ["team", "updatedAt"])
     .index("by_status", ["place", "status", "date"]).index("by_team_status", ["team", "place", "status"]).index("by_deleted", ["deletedAt"])
-    .index("by_pair", ["pair"]).index("by_folder", ["folder", "date"]).index("by_schedule", ["schedule", "date"]).index("by_team_host", ["team", "host", "deletedAt", "date"]).index("by_study", ["study"]).index("by_panel", ["panel"]),
+    .index("by_pair", ["pair"]).index("by_folder", ["folder", "date"]).index("by_schedule", ["schedule", "date"]).index("by_team_host", ["team", "host", "deletedAt", "date"]).index("by_site_side", ["team", "host", "deletedAt", "side", "by"]).index("by_study", ["study"]).index("by_panel", ["panel"]),
 
   /** A fixed group of people for one website, who remember its earlier tests. */
   panels: defineTable({
@@ -312,6 +312,7 @@ export default defineSchema({
     folder: v.optional(v.id("folders")), /** Hidden from the sidebar until restored or tested again. */ archivedAt: v.optional(v.number()), updatedAt: v.number(),
     /** The visitor groups this site is tested with, in order. "Test all audiences" starts them together. */
     audiences: v.optional(v.array(audience)),
+    /** The website was deleted then, and its tests from before are being deleted in pieces. Lists leave them out already. */ removedAt: v.optional(v.number()),
   }).index("by_team", ["team"]).index("by_team_host", ["team", "host"]).index("by_folder", ["folder"]),
 
   /** What a team changed on a website and when, such as "New pricing page". Shown on the grade over time and in Compare. */

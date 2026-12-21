@@ -1,9 +1,10 @@
 // A project is one website: every test of it, side 0 of comparisons included. The tests themselves say what a project is;
 // a row here only keeps how the team arranges it (pinned, order, folder, archived) and is made when that first changes.
-import { v } from "convex/values";
+import { getDocumentSize, v } from "convex/values";
+import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internalMutation, internalQuery, type MutationCtx, type QueryCtx } from "./_generated/server";
-import { member } from "./access";
+import { atLeast, member } from "./access";
 import { forget } from "./outcomes";
 import { fail, normHost } from "./lib";
 import { dropPanels, forgetMemories } from "./panels";
@@ -41,6 +42,8 @@ async function testsOf(ctx: QueryCtx | MutationCtx, team: Id<"teams">, host: str
   const rows = await ctx.db.query("runs").withIndex("by_team_host", (q) => q.eq("team", team).eq("host", host).eq("deletedAt", undefined)).order("desc").take(most);
   return rows.filter((r) => !r.side);
 }
+/** A test of a deleted site that is still waiting to be deleted. */
+const leaving = (p: Doc<"projects"> | null | undefined, r: Doc<"runs">) => p?.removedAt !== undefined && r._creationTime <= p.removedAt;
 const hostsArg = v.array(v.string());
 function cleanHosts(hosts: string[]) {
   const out = [...new Set(hosts.map(normHost).filter(Boolean))];
@@ -64,10 +67,10 @@ export const list = internalQuery({
     // The other site of a comparison: its first competitor, whichever sides are left.
     const others = new Map(recent.filter((r) => r.pair && r.side).sort((a, b) => b.side! - a.side!).map((r) => [r.pair!, r.host]));
     const pages = new Map(recent.filter((r) => r.pair && r.side && landing(r)).map((r) => [r.pair!, r])), pageOf = (r: Doc<"runs">) => (r.pair ? pages.get(r.pair) : undefined);
-    const byHost = new Map<string, Doc<"runs">[]>();
-    for (const r of recent) if (!r.side) { const h = normHost(r.host); byHost.set(h, [...(byHost.get(h) ?? []), r]); }
     const rows = await rowsOf(ctx, team._id), meta = new Map(rows.map((p) => [p.host, p]));
-    for (const p of rows) if (!byHost.has(p.host)) { const older = await testsOf(ctx, team._id, p.host, 12); if (older.length) byHost.set(p.host, older); }
+    const byHost = new Map<string, Doc<"runs">[]>();
+    for (const r of recent) if (!r.side) { const h = normHost(r.host); if (!leaving(meta.get(h), r)) byHost.set(h, [...(byHost.get(h) ?? []), r]); }
+    for (const p of rows) if (!byHost.has(p.host)) { const older = (await testsOf(ctx, team._id, p.host, 12)).filter((r) => !leaving(p, r)); if (older.length) byHost.set(p.host, older); }
     const folders = new Set((await ctx.db.query("folders").withIndex("by_team", (q) => q.eq("team", team._id)).take(300)).map((f) => f._id as string));
     const open = new Map<string, number>();
     for (const p of await ctx.db.query("problems").withIndex("by_site", (q) => q.eq("team", team._id)).take(4000)) if (p.state === "open") open.set(normHost(p.host), (open.get(normHost(p.host)) ?? 0) + 1);
@@ -101,8 +104,8 @@ export const tests = internalQuery({
   args: { token: v.string(), team: v.id("teams"), host: v.string() },
   handler: async (ctx, args) => {
     const { team } = await member(ctx, args.token, args.team, "viewer"), host = normHost(args.host);
-    const rows = await testsOf(ctx, team._id, host, 200);
     const p = await ctx.db.query("projects").withIndex("by_team_host", (q) => q.eq("team", team._id).eq("host", host)).unique();
+    const rows = (await testsOf(ctx, team._id, host, 200)).filter((r) => !leaving(p, r));
     const sides = await Promise.all(rows.map(async (r) => (r.pair ? (await ctx.db.query("runs").withIndex("by_pair", (q) => q.eq("pair", r.pair)).take(4)).filter((x) => x.side && !x.deletedAt).sort((a, b) => a.side! - b.side!)[0] : undefined)));
     const folder = (p?.folder as string | undefined) ?? rows.find((r) => r.folder)?.folder ?? null;
     // Each saved audience with its newest grade and the trend of its last eight.
@@ -159,27 +162,92 @@ export const reorder = internalMutation({
   },
 });
 
-/** Deletes every test of the sites, as deleting one test does, what was followed about them and their panels. Schedules stay. */
+/** One step rewrites at most this many bytes of tests, or this many tests. The comparison that crosses it is still deleted whole. */
+const PIECE = 2_000_000, PIECE_TESTS = 100;
+/** Wait between two steps, so a website with a lot of large reports never takes the whole backend's writes. */
+const PAUSE = 1000;
+type Piece = { bytes: number; tests: number; studies: Set<string> };
+/** Deletes a site's own tests and every other side of their comparisons, as deleting one test does, until the piece is full. True once none are left. */
+async function deleteTests(ctx: MutationCtx, team: Id<"teams">, host: string, before: number, piece: Piece): Promise<boolean> {
+  const full = () => piece.bytes >= PIECE || piece.tests >= PIECE_TESTS, now = Date.now();
+  if (full()) return false;
+  for (const side of [undefined, 0]) {
+    for await (const r of ctx.db.query("runs").withIndex("by_site_side", (q) => q.eq("team", team).eq("host", host).eq("deletedAt", undefined).eq("side", side))) {
+      if (r._creationTime > before) continue; // started after the site was deleted
+      if (full()) return false;
+      const both = r.pair ? await ctx.db.query("runs").withIndex("by_pair", (q) => q.eq("pair", r.pair)).take(4) : [r];
+      for (const x of both) {
+        piece.bytes += getDocumentSize(x);
+        if (x.deletedAt) continue;
+        await ctx.db.patch(x._id, { deletedAt: now, updatedAt: now, command: "cancel" });
+        await forget(ctx, x);
+        if (x.panel) await forgetMemories(ctx, [x.uuid]);
+        piece.tests++;
+      }
+      if (r.study) piece.studies.add(r.study);
+    }
+  }
+  return true;
+}
+const newPiece = (): Piece => ({ bytes: 0, tests: 0, studies: new Set() });
+
+/**
+ * Deletes every test of the sites, as deleting one test does, what was followed about them and their panels. Schedules stay.
+ * What doesn't fit in one step follows in pieces; until then `removedAt` keeps it out of the lists. Says how many tests went at once.
+ */
 export const remove = internalMutation({
   args: { token: v.string(), team: v.id("teams"), hosts: hostsArg },
+  returns: v.number(),
   handler: async (ctx, args) => {
-    const m = await member(ctx, args.token, args.team), { team } = m, now = Date.now(), hosts = cleanHosts(args.hosts);
-    const all = (await Promise.all(hosts.map((h) => testsOf(ctx, team._id, h, 500)))).flat();
+    const m = await member(ctx, args.token, args.team), { team } = m, now = Date.now(), hosts = cleanHosts(args.hosts), piece = newPiece();
     // Anyone may delete their own tests. Someone else's need the owner or an admin, as for one test.
-    if (all.some((r) => r.by !== m.user._id)) await member(ctx, args.token, team._id, "admin");
-    let count = 0;
-    for (const r of all) {
-      const both = r.pair ? await ctx.db.query("runs").withIndex("by_pair", (q) => q.eq("pair", r.pair)).take(4) : [r];
-      for (const x of both) if (!x.deletedAt) { await ctx.db.patch(x._id, { deletedAt: now, updatedAt: now, command: "cancel" }); await forget(ctx, x); count += 1; }
-    }
-    await forgetMemories(ctx, all.filter((r) => r.panel).map((r) => r.uuid));
-    for (const study of new Set(all.map((r) => r.study))) await endIfEmpty(ctx, study);
+    if (!atLeast(m.role, "admin")) for (const host of hosts) if (await othersTest(ctx, team._id, host, m.user._id)) await member(ctx, args.token, team._id, "admin");
+    const left: string[] = [];
     for (const host of hosts) {
-      for (const p of await ctx.db.query("problems").withIndex("by_site", (q) => q.eq("team", team._id).eq("host", host)).take(1000)) await ctx.db.delete(p._id);
       await dropPanels(ctx, team._id, host, now);
+      const done = await deleteTests(ctx, team._id, host, Infinity, piece);
+      for (const p of await ctx.db.query("problems").withIndex("by_site", (q) => q.eq("team", team._id).eq("host", host)).take(1000)) await ctx.db.delete(p._id);
       const p = await ctx.db.query("projects").withIndex("by_team_host", (q) => q.eq("team", team._id).eq("host", host)).unique();
       if (p) await ctx.db.delete(p._id);
+      if (done) continue;
+      left.push(host);
+      await ctx.db.insert("projects", { team: team._id, host, removedAt: now, updatedAt: now });
+      await ctx.scheduler.runAfter(PAUSE * left.length, internal.projects.removeRest, { team: team._id, host, before: now });
     }
-    return count;
+    // Ending a study reads its tests again, so after a full piece each study has a step of its own.
+    for (const study of piece.studies) if (left.length) await ctx.scheduler.runAfter(0, internal.projects.endStudy, { study }); else await endIfEmpty(ctx, study);
+    return piece.tests;
   },
+});
+/** Whether someone else, or a program, started one of the site's own tests. Opens no test of the caller's own, however many there are. */
+async function othersTest(ctx: QueryCtx, team: Id<"teams">, host: string, me: Id<"users">) {
+  for (const side of [undefined, 0]) {
+    const own = () => ctx.db.query("runs");
+    if (await own().withIndex("by_site_side", (q) => q.eq("team", team).eq("host", host).eq("deletedAt", undefined).eq("side", side).lt("by", me)).first()) return true;
+    if (await own().withIndex("by_site_side", (q) => q.eq("team", team).eq("host", host).eq("deletedAt", undefined).eq("side", side).gt("by", me)).first()) return true;
+  }
+  return false;
+}
+/** The next piece of a deleted site, until none of its tests from before are left. */
+export const removeRest = internalMutation({
+  args: { team: v.id("teams"), host: v.string(), before: v.number() },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    const piece = newPiece(), done = await deleteTests(ctx, args.team, args.host, args.before, piece);
+    for (const study of piece.studies) await ctx.scheduler.runAfter(0, internal.projects.endStudy, { study });
+    if (!done) { await ctx.scheduler.runAfter(PAUSE, internal.projects.removeRest, args); return null; }
+    // A test that finished in between may have noted its problems again.
+    for (const p of await ctx.db.query("problems").withIndex("by_site", (q) => q.eq("team", args.team).eq("host", args.host)).take(1000)) if (p.first <= args.before) await ctx.db.delete(p._id);
+    const p = await ctx.db.query("projects").withIndex("by_team_host", (q) => q.eq("team", args.team).eq("host", args.host)).unique();
+    if (p?.removedAt !== args.before) return null; // deleted again since: that one finishes it
+    // What someone set since, such as a pin, stays.
+    if ([p.pinned, p.order, p.folder, p.archivedAt, p.audiences].every((x) => x === undefined)) await ctx.db.delete(p._id);
+    else await ctx.db.patch(p._id, { removedAt: undefined });
+    return null;
+  },
+});
+export const endStudy = internalMutation({
+  args: { study: v.string() },
+  returns: v.null(),
+  handler: async (ctx, { study }) => { await endIfEmpty(ctx, study); return null; },
 });
