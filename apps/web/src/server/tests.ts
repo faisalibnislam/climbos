@@ -161,7 +161,7 @@ export async function prepare(who: Who, input: StartInput, { defaults, use, mode
   const original = builtIn.find((b) => b.id === id);
   if ((!original && !chosen) || chosen?.hidden) return bad("That group of visitors doesn’t exist.");
   const all = chosen ? readPeople(chosen.people) : original!.people;
-  if (!all.length) return bad(`${chosen?.name || original?.name || "That group"} has no visitors yet. Add some on the Visitors page.`);
+  if (!all.length) return bad(`${chosen?.name || original?.name || "That group"} has no visitors yet. Add some on the People page.`);
   const subject = i.subject ? (resolved ?? (await subjectOf(who, input))) : undefined;
   const audience = { set: id, name: (chosen?.name || original?.name || "Visitors").slice(0, 80) };
   const usual = defaults.spendLimit / DOLLAR, limit = i.spendLimit ?? (i.quick ? Math.min(usual, QUICK_LIMIT) : usual);

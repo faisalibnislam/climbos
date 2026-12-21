@@ -40,23 +40,23 @@ export function Visitors() {
   const put = (p: Persona) => save(set, { people: set.people.some((x) => x.id === p.id) ? set.people.map((x) => (x.id === p.id ? p : x)) : [...set.people, p] });
   return (
     <>
-      <PageHeader width="max-w-[1180px]" title="Visitors" subtitle={`${plural(set.people.length, "person", "people")} in ${set.name}`}>
-        <Button icon="sparkles" disabled={!loaded} onClick={() => setWriting(true)}>Create visitors</Button>
-        {set.people.length >= 50 ? <Tip text="A group holds up to 50 people. Delete one first."><span tabIndex={0}><Button kind="primary" icon="plus" disabled>Add visitor</Button></span></Tip> : <Button kind="primary" icon="plus" disabled={!loaded} onClick={() => setEditing(blank())}>Add visitor</Button>}
+      <PageHeader width="max-w-[1180px]" title="People" subtitle={`${plural(set.people.length, "person", "people")} in ${set.name}`}>
+        <Button icon="sparkles" disabled={!loaded} onClick={() => setWriting(true)}>Create people</Button>
+        {set.people.length >= 50 ? <Tip text="A group holds up to 50 people. Delete one first."><span tabIndex={0}><Button kind="primary" icon="plus" disabled>Add a person</Button></span></Tip> : <Button kind="primary" icon="plus" disabled={!loaded} onClick={() => setEditing(blank())}>Add a person</Button>}
       </PageHeader>
       <div className="relative min-h-0 flex-1 overflow-y-auto px-gutter pb-12"><div className="mx-auto w-full max-w-[1180px]">
       <div className="flex flex-wrap items-center gap-2 py-3">
-        <Select label="Visitor group" value={set.id} options={sets.map((s) => s.id)} title={(id) => sets.find((s) => s.id === id)?.name ?? ""} onChange={setChosen} className="w-60" />
+        <Select label="Group" value={set.id} options={sets.map((s) => s.id)} title={(id) => sets.find((s) => s.id === id)?.name ?? ""} onChange={setChosen} className="w-60" />
         <Button icon="plus" disabled={!loaded} onClick={() => setMaking(true)}>New group</Button>
         <Button kind="ghost" disabled={!loaded || sets.length < 2} onClick={() => setAsks("delete")}>Delete group…</Button>
-        <Search value={find} onChange={setFind} placeholder="Search visitors" className="w-full sm:ml-auto sm:w-55" />
+        <Search value={find} onChange={setFind} placeholder="Search people" className="w-full sm:ml-auto sm:w-55" />
       </div>
-      {ready && !loaded && <div className="pb-3"><Notice tone="amber" text="Viewers can see visitors but can’t create or change them." /></div>}
+      {ready && !loaded && <div className="pb-3"><Notice tone="amber" text="Viewers can see people but can’t create or change them." /></div>}
       <Details key={set.id} set={set} ready={loaded} onSave={(name, about) => save(set, { name, about })} />
       <div className="pt-1">
         {error && <div className="pb-3"><Notice text={error} /></div>}
-        {!set.people.length ? <Empty icon="users" title="Nobody in this group yet" text="Let Claude create people from the description, or add them one by one."><Button kind="primary" icon="sparkles" onClick={() => setWriting(true)}>Create visitors</Button><Button icon="plus" onClick={() => setEditing(blank())}>Add visitor</Button></Empty>
-          : !shown.length && <Empty icon="magnifying-glass" title={`No visitor matches “${find}”`}><Button onClick={() => setFind("")}>Clear search</Button></Empty>}
+        {!set.people.length ? <Empty icon="users" title="Nobody in this group yet" text="Let Claude create people from the description, or add them one by one."><Button kind="primary" icon="sparkles" onClick={() => setWriting(true)}>Create people</Button><Button icon="plus" onClick={() => setEditing(blank())}>Add a person</Button></Empty>
+          : !shown.length && <Empty icon="magnifying-glass" title={`No one matches “${find}”`}><Button onClick={() => setFind("")}>Clear search</Button></Empty>}
         {!find.trim() && set.people.length > 1 && <Differences people={set.people} />}
         <ul className="grid grid-cols-[repeat(auto-fill,minmax(250px,1fr))] gap-3">
           {shown.map((p) => (
@@ -75,7 +75,7 @@ export function Visitors() {
       {editing && <Editor person={editing} others={set.people.filter((p) => p.id !== editing.id).flatMap((p) => p.face ?? [])} isNew={!set.people.some((p) => p.id === editing.id)} onClose={() => setEditing(null)} onSave={async (p) => { if (await put(p)) setEditing(null); }} />}
       {writing && <Write set={set} onClose={() => setWriting(false)} onDone={(id) => { setWriting(false); setChosen(id); }} />}
       {making && <NewGroup from={set} onClose={() => setMaking(false)} onDone={(id) => { setMaking(false); setFind(""); setChosen(id); }} />}
-      <Confirm open={asks === "delete"} title={`Delete “${set.name}”?`} text="The whole team loses this group. Reports keep the visitors they were made with." actions={[{ title: "Delete", danger: true, onClick: () => { setChosen(sets.find((s) => s.id !== set.id)!.id); void save(set, isBuiltIn(set.id) ? { people: [], hidden: true } : { people: null }); } }]} onClose={() => setAsks(null)} />
+      <Confirm open={asks === "delete"} title={`Delete “${set.name}”?`} text="The whole team loses this group. Reports keep the people they were made with." actions={[{ title: "Delete", danger: true, onClick: () => { setChosen(sets.find((s) => s.id !== set.id)!.id); void save(set, isBuiltIn(set.id) ? { people: [], hidden: true } : { people: null }); } }]} onClose={() => setAsks(null)} />
     </>
   );
 }
@@ -144,8 +144,8 @@ function Editor({ person, others, isNew, onClose, onSave }: { person: Persona; o
   const words = (label: string, key: "name" | "occupation" | "country" | "language" | "gender", placeholder?: string) => <Row title={label}><Field label={label} value={p[key]} placeholder={placeholder} maxLength={key === "gender" ? 40 : 80} onChange={(v) => set({ [key]: v })} className="!w-70" /></Row>;
   const help = title("simulation", p.need);
   return (
-    <Sheet open title={isNew ? "Add a visitor" : `Edit ${person.name}`} width="max-w-[600px]" onClose={onClose} onSubmit={() => { setBusy(true); void onSave({ ...p, name: p.name.trim(), occupation: p.occupation.trim(), country: p.country.trim(), ...(p.work ? { work: { ...p.work, industry: p.work.industry.trim() } } : {}) }).finally(() => setBusy(false)); }}
-      footer={<><Button onClick={onClose}>Cancel</Button><Button kind="primary" type="submit" disabled={busy || [p.name, p.occupation, p.country, ...(p.work ? [p.work.industry] : [])].some((v) => !v.trim())}>{isNew ? "Add visitor" : "Save"}</Button></>}>
+    <Sheet open title={isNew ? "Add a person" : `Edit ${person.name}`} width="max-w-[600px]" onClose={onClose} onSubmit={() => { setBusy(true); void onSave({ ...p, name: p.name.trim(), occupation: p.occupation.trim(), country: p.country.trim(), ...(p.work ? { work: { ...p.work, industry: p.work.industry.trim() } } : {}) }).finally(() => setBusy(false)); }}
+      footer={<><Button onClick={onClose}>Cancel</Button><Button kind="primary" type="submit" disabled={busy || [p.name, p.occupation, p.country, ...(p.work ? [p.work.industry] : [])].some((v) => !v.trim())}>{isNew ? "Add a person" : "Save"}</Button></>}>
       <div className="flex flex-col gap-6">
         <div className="flex items-center gap-3.5"><Badge person={p} size={88} /><div className="flex flex-col items-start gap-2"><p className="text-meta text-fg-2">Made by AI. Only for your reports: Claude never sees it.</p><Button onClick={() => setSkip(skip + 1)}>Another picture</Button></div></div>
         <Card title="Who they are" note={p.need !== "none" && help}>
@@ -207,7 +207,7 @@ function Write({ set, onClose, onDone }: { set: Set; onClose: () => void; onDone
   });
   const close = () => { work.current?.abort(); onClose(); };
   return (
-    <Sheet open title="Create visitors" onClose={close} onSubmit={() => { if (ok) void write(); }} footer={<><Button onClick={close}>Cancel</Button><Button kind="primary" icon="sparkles" type="submit" disabled={busy || !ok || job !== null}>{busy ? "Creating…" : chat ? `Hand to ${chat}` : `Create ${plural(n, "visitor", "visitors")}`}</Button></>}>
+    <Sheet open title="Create people" onClose={close} onSubmit={() => { if (ok) void write(); }} footer={<><Button onClick={close}>Cancel</Button><Button kind="primary" icon="sparkles" type="submit" disabled={busy || !ok || job !== null}>{busy ? "Creating…" : chat ? `Hand to ${chat}` : `Create ${plural(n, "person", "people")}`}</Button></>}>
       <div className={cx("flex flex-col gap-4", busy && "[&_input]:opacity-55 [&_textarea]:opacity-55")}>
         <label className="flex flex-col gap-1.5"><span className="font-medium">Who they are</span>
           <TextArea autoFocus label="Audience" disabled={busy} maxLength={2000} placeholder={noted ? "Optional with notes: people like the customers in them" : "Independent café owners in Spain and Portugal who do their own bookkeeping"} value={audience} onChange={setAudience} />
@@ -226,7 +226,7 @@ function Write({ set, onClose, onDone }: { set: Set; onClose: () => void; onDone
         {picker && !job && <div className="flex items-center justify-between gap-3"><span className="font-medium">Done by</span>{picker}</div>}
         {job && <ChatJob uuid={job} done={(j) => { if (j.status !== "done") return; refresh("runs.sets"); onDone((JSON.parse(j.result ?? "{}") as { set?: string }).set ?? set.id); }} />}
         {error && <Notice text={error} />}
-        {busy && <Waiting now text={noted ? `Claude is reading your notes and creating ${plural(n, "visitor", "visitors")}. This can take a minute.` : `Claude is creating ${plural(n, "visitor", "visitors")}. This can take a minute.`} />}
+        {busy && <Waiting now text={noted ? `Claude is reading your notes and creating ${plural(n, "person", "people")}. This can take a minute.` : `Claude is creating ${plural(n, "person", "people")}. This can take a minute.`} />}
       </div>
     </Sheet>
   );
@@ -266,7 +266,7 @@ function NewGroup({ from, onClose, onDone }: { from: Set; onClose: () => void; o
   const { busy, error, act } = useAct(), work = useRef<AbortController | null>(null), [step, setStep] = useState("");
   const make = () => act(async () => {
     const stop = (work.current = new AbortController()), id = crypto.randomUUID(), text = about.trim();
-    setStep(fill === "write" ? `Claude is creating ${plural(count, "visitor", "visitors")}. This can take a minute.` : "Making the group");
+    setStep(fill === "write" ? `Claude is creating ${plural(count, "person", "people")}. This can take a minute.` : "Making the group");
     const people = fill === "write" ? (await call("people.write", { team, audience: text, count }, stop.signal)).people : fill === "copy" ? from.people : [];
     let described = text;
     if (!described && people.length) { setStep("Claude is describing the group"); described = await call("people.describe", { team, people }, stop.signal).catch(() => ""); }
@@ -277,12 +277,12 @@ function NewGroup({ from, onClose, onDone }: { from: Set; onClose: () => void; o
   const close = () => { work.current?.abort(); onClose(); };
   const choices: { id: typeof fill; title: string; note: string }[] = [
     { id: "write", title: "Claude creates them", note: "Everyone fits the description. Claude varies the rest." },
-    { id: "empty", title: "Start empty", note: "Add people yourself, or with Create visitors later." },
+    { id: "empty", title: "Start empty", note: "Add people yourself, or with Create people later." },
     { id: "copy", title: `Copy ${from.name}`, note: `Starts with its ${plural(from.people.length, "person", "people")}, to change as you like.` },
   ];
   const ok = name.trim() && (fill !== "write" || about.trim());
   return (
-    <Sheet open title="New visitor group" onClose={close} onSubmit={() => { if (ok) void make(); }} footer={<><Button onClick={close}>Cancel</Button><Button kind="primary" type="submit" disabled={busy || !ok}>Make group</Button></>}>
+    <Sheet open title="New group" onClose={close} onSubmit={() => { if (ok) void make(); }} footer={<><Button onClick={close}>Cancel</Button><Button kind="primary" type="submit" disabled={busy || !ok}>Make group</Button></>}>
       <div className={cx("flex flex-col gap-4", busy && "opacity-55")}>
         <label className="flex flex-col gap-1.5"><span className="font-medium">Name</span><Field autoFocus label="Group name" value={name} maxLength={80} disabled={busy} placeholder="Café owners in Iberia" onChange={setName} /></label>
         <label className="flex flex-col gap-1.5">
@@ -313,7 +313,7 @@ export function Glance({ set }: { set: Set }) {
         <span className="text-meta text-fg-2">{facts.join(" · ")}</span>
         {set.about && <p className="text-fg">{set.about}</p>}
       </div>
-      <Link href={`/app/visitors?set=${encodeURIComponent(set.id)}`} className={cx(textLink, "shrink-0 pt-0.5 text-meta")}>See visitors</Link>
+      <Link href={`/app/visitors?set=${encodeURIComponent(set.id)}`} className={cx(textLink, "shrink-0 pt-0.5 text-meta")}>See people</Link>
     </div>
   );
 }

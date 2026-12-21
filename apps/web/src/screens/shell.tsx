@@ -23,6 +23,14 @@ function NavRow({ href, icon, title, active }: { href: string; icon: IconName; t
   return <Link href={href} aria-current={active ? "page" : undefined} className={cx("flex h-8 items-center gap-2.5 rounded-control px-2.5 text-ui", active ? "bg-press font-medium text-fg" : "text-fg-2 hover:bg-hover hover:text-fg")}><Icon name={icon} size={14} />{title}</Link>;
 }
 
+/** The rows under the search box. The People row opens /app/visitors, which keeps its address. */
+export const NAV: { href: string; icon: IconName; title: string }[] = [
+  { href: "/app", icon: "plus", title: "New test" },
+  { href: "/app/visitors", icon: "users", title: "People" },
+  { href: "/app/problems", icon: "circle-exclamation", title: "Problems" },
+  { href: "/app/schedules", icon: "calendar-clock", title: "Schedules" },
+];
+
 function Sidebar() {
   const { me, team, switchTeam } = useApp(), path = usePathname(), router = useRouter();
   const [find, setFind] = useState(""), field = useRef<HTMLDivElement>(null), [naming, setNaming] = useState(false);
@@ -40,10 +48,7 @@ function Sidebar() {
       <div className="px-2.5 pb-1 pt-5 in-data-mac:pt-11"><Logo size={18} /></div>
       <div ref={field} data-find><SmartFind value={find} onChange={setFind} /></div>
       <nav className="flex flex-col gap-0.5">
-        <NavRow href="/app" icon="plus" title="New test" active={path === "/app"} />
-        <NavRow href="/app/visitors" icon="users" title="Visitors" active={path === "/app/visitors"} />
-        <NavRow href="/app/problems" icon="circle-exclamation" title="Problems" active={path === "/app/problems"} />
-        <NavRow href="/app/schedules" icon="calendar-clock" title="Schedules" active={path === "/app/schedules"} />
+        {NAV.map((r) => <NavRow key={r.href} {...r} active={path === r.href} />)}
       </nav>
       <ProjectList find={find} />
       <div className="flex flex-col gap-0.5 border-t border-line-2 pt-3">
