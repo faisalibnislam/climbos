@@ -15,6 +15,18 @@ import WebKit
         #expect(info["pages"] as? Bool == true)
         #expect(info["version"] as? String == AboutView.version)
         #expect(info["chatHelper"] as? String == Shell.chatHelper)
+        #expect(info["goMenu"] as? Bool == true)
+    }
+
+    @Test func aSavedFrameOnAMissingDisplayComesBackToTheMainScreen() {
+        let screens = [NSRect(x: 0, y: 0, width: 1512, height: 982)]
+        let usual = NSSize(width: 1180, height: 780)
+        let gone = WindowFrame.fitted(NSRect(x: 4000, y: 100, width: 900, height: 600), screens: screens, usual: usual)
+        #expect(gone == NSRect(x: 166, y: 101, width: 1180, height: 780))
+        let here = NSRect(x: 100, y: 80, width: 1000, height: 700)
+        #expect(WindowFrame.fitted(here, screens: screens, usual: usual) == here)
+        let sliver = NSRect(x: 1462, y: 932, width: 900, height: 600)  // only 50 × 50 points show
+        #expect(WindowFrame.fitted(sliver, screens: screens, usual: usual) == gone)
     }
 
     @Test func onlyTheAppsOwnPagesOpenInTheWindow() {

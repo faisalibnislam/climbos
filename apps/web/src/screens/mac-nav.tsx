@@ -2,6 +2,10 @@
 // Back and forward for the Mac app, beside the window's traffic-light buttons. A browser has its own.
 import { useEffect, useState } from "react";
 import { IconButton } from "@/ui/kit";
+import { useMacInfo } from "@/lib/mac";
+
+/** The page binds ⌘[ and ⌘] itself unless the Mac app has a Go menu, which takes them first. */
+export const wantsKeys = (info: { goMenu?: boolean } | null | undefined): boolean => info?.goMenu !== true;
 
 type Nav = { canGoBack: boolean; canGoForward: boolean; addEventListener(t: "currententrychange", l: () => void): void; removeEventListener(t: "currententrychange", l: () => void): void };
 const nav = () => (window as unknown as { navigation?: Nav }).navigation;
@@ -21,15 +25,16 @@ function useReach() {
 }
 
 export function MacNav() {
-  const { back, forward } = useReach();
+  const { back, forward } = useReach(), keys = wantsKeys(useMacInfo());
   useEffect(() => {
+    if (!keys) return;
     const key = (e: KeyboardEvent) => {
       if (!e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
       if (e.key === "[") { e.preventDefault(); history.back(); } else if (e.key === "]") { e.preventDefault(); history.forward(); }
     };
     addEventListener("keydown", key);
     return () => removeEventListener("keydown", key);
-  }, []);
+  }, [keys]);
   // The traffic lights sit at x 12 to 70 and about 18 px down; these line up with their middle.
   return (
     <div className="absolute left-[80px] top-[6px] z-10 flex gap-0.5">

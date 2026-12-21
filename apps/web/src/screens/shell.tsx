@@ -17,6 +17,8 @@ import { Bell } from "./comments";
 import { useSets } from "./sets";
 import { CodeField } from "./sign-in";
 import { MacNav } from "./mac-nav";
+import { SidebarResizer } from "./sidebar-resizer";
+import { useSidebarWidth } from "@/lib/sidebar-width";
 import { ProjectList, SmartFind } from "./sidebar-projects";
 
 function NavRow({ href, icon, title, active }: { href: string; icon: IconName; title: string; active: boolean }) {
@@ -131,7 +133,7 @@ function MacApp() {
 
 export function Shell({ first, children }: { first: Me; children: ReactNode }) {
   const { data } = useData("auth.me", {}, 60_000), me = data?.stage === "full" ? data : first;
-  const [chosen, setChosen] = useState<TeamId | null>(first.team), [menu, setMenu] = useState(false), path = usePathname(), router = useRouter(), mac = useMac();
+  const [chosen, setChosen] = useState<TeamId | null>(first.team), [menu, setMenu] = useState(false), path = usePathname(), router = useRouter(), mac = useMac(), [width, setWidth] = useSidebarWidth();
   const team = me.teams.find((t) => t.id === chosen) ?? me.teams[0];
   useEffect(() => { void call("auth.seen", {}).catch(() => {}); }, []);
   useEffect(() => setMenu(false), [path]);
@@ -145,7 +147,7 @@ export function Shell({ first, children }: { first: Me; children: ReactNode }) {
   return (
     <AppContext value={app}><Tooltip.Provider delay={400}>
       <div className="flex h-dvh bg-shell">
-        <aside className="relative hidden w-60 shrink-0 md:block">{mac && <MacNav />}<Sidebar /></aside>
+        <aside className="relative hidden shrink-0 md:block" style={{ width }}>{mac && <MacNav />}<Sidebar /><SidebarResizer width={width} onChange={setWidth} /></aside>
         <div className="flex min-w-0 flex-1 flex-col p-2 md:pl-0">
           <div className="flex h-10 shrink-0 items-center gap-2 px-1 pb-2 md:hidden"><IconButton name="bars" title="Menu" kind="ghost" onClick={() => setMenu(true)} /><Logo size={16} /></div>
           <main className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-panel border border-line-2 bg-surface"><Invites /><div key={team.id} className="flex min-h-0 flex-1 flex-col">{children}</div></main>

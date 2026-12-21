@@ -82,6 +82,7 @@ private struct MainView: View {
         }
         .ignoresSafeArea()
         .frame(minWidth: 900, minHeight: 600)
+        .background(WindowFrame(name: "climbOS main window"))
     }
 }
 
@@ -109,6 +110,10 @@ private struct ClimbOSCommands: Commands {
             Button("Zoom In") { shell.view.pageZoom = min(2, shell.view.pageZoom + 0.1) }.keyboardShortcut("+")
             Button("Zoom Out") { shell.view.pageZoom = max(0.7, shell.view.pageZoom - 0.1) }.keyboardShortcut("-")
             Divider()
+        }
+        CommandMenu("Go") {
+            Button("Back") { shell.back() }.keyboardShortcut("[").disabled(!shell.canGoBack)
+            Button("Forward") { shell.forward() }.keyboardShortcut("]").disabled(!shell.canGoForward)
         }
         CommandMenu("Report") {
             Group {

@@ -10,6 +10,9 @@ final class Shell: NSObject {
     private(set) var state = State.opening
     /// A report or a running test is on screen, so the Report menu has something to act on.
     private(set) var showsTest = false
+    /// Whether the page has anywhere to go, for the Go menu.
+    private(set) var canGoBack = false
+    private(set) var canGoForward = false
 
     @ObservationIgnored let view: PageView
     @ObservationIgnored let player = Player()
@@ -42,7 +45,10 @@ final class Shell: NSObject {
         #if DEBUG
         view.isInspectable = true
         #endif
-        watchers = [view.observe(\.url) { [weak self] v, _ in MainActor.assumeIsolated { self?.showsTest = v.url?.path().hasPrefix("/app/tests/") == true } }]
+        watchers = [
+            view.observe(\.canGoBack, options: [.initial, .new]) { [weak self] v, _ in MainActor.assumeIsolated { self?.canGoBack = v.canGoBack } },
+            view.observe(\.canGoForward, options: [.initial, .new]) { [weak self] v, _ in MainActor.assumeIsolated { self?.canGoForward = v.canGoForward } },
+            view.observe(\.url) { [weak self] v, _ in MainActor.assumeIsolated { self?.showsTest = v.url?.path().hasPrefix("/app/tests/") == true } }]
         player.ended = { [weak self] in self?.announce($0, status: $1) }
     }
 
@@ -64,6 +70,8 @@ final class Shell: NSObject {
         }
     }
     func retry() { state = .opening; view.load(URLRequest(url: view.url.flatMap { Site.place($0) == .here ? $0 : nil } ?? Self.home)) }
+    func back() { if view.canGoBack { view.goBack() } }
+    func forward() { if view.canGoForward { view.goForward() } }
     func reload() { if state == .failed { retry() } else { view.reload() } }
 
     /// A menu item, carried out by the page.
@@ -139,7 +147,7 @@ final class Shell: NSObject {
 
     /// What the page asks of this build. `pages` says its helper plays Page tests (a PDF, a picture or text drawn as a page);
     /// the web offers This Mac and chat apps for them only when it is true, whatever the version says.
-    static var info: [String: Any] { ["version": AboutView.version, "chatHelper": chatHelper, "pages": true] }
+    static var info: [String: Any] { ["version": AboutView.version, "chatHelper": chatHelper, "pages": true, "goMenu": true] }
     static var chatHelper: String { Bundle.main.bundleURL.appending(path: "Contents/Helpers/climbos-mcp").path(percentEncoded: false) }
     @ObservationIgnored private var lastSeen = Date.distantPast
     /// The last call from each chat app since climbOS opened, and how many of its calls are being answered now.

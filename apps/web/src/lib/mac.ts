@@ -12,7 +12,7 @@ type Asks = {
   signIns: { args: object; answer: string[] };
   removeSignIn: { args: { host: string }; answer: null };
   /** `pages` only from builds whose helper plays Page tests. */
-  info: { args: object; answer: { version: string; chatHelper: string; pages?: boolean } };
+  info: { args: object; answer: { version: string; chatHelper: string; pages?: boolean; /** The app has a Go menu with Back and Forward, so the page leaves ⌘[ and ⌘] to it. */ goMenu?: boolean } };
   /** Adds climbOS to a chat app's own settings on this Mac. 1.7.0 answers true and knows only `{ app: "claude" }`. */
   connectChat: { args: { app: "claude" } | { target: string }; answer: boolean | { path: string; backup: string | null; label: string; how?: "cli" | "file" | "unchanged"; state?: ChatTarget["state"] } };
   /** Every chat app settings file on this Mac, and whether climbOS is in it. From 1.7.1. */
