@@ -15,7 +15,7 @@ const host = (u: string): string | null => {
 const isWeb = (u: string) => /^https?:\/\//i.test(u);
 const underHost = (h: string, base: string) => h === base || h.endsWith("." + base);
 // The part of a domain someone owns: the last two labels, three under a country code such as co.uk.
-const registrable = (d: string) => {
+export const registrable = (d: string) => {
   const l = d.split(".");
   return l.length > 2 && l.at(-1)!.length === 2 && /^(?:co|com|org|net|gov|ac|edu)$/.test(l.at(-2)!) ? l.slice(-3).join(".") : l.slice(-2).join(".");
 };

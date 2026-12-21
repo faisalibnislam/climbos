@@ -1,0 +1,178 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { authChecks, orgDomain, type Dns } from "../src/auth.ts";
+import type { Email } from "../src/index.ts";
+
+const mk = (o: Partial<Email> = {}): Email => ({
+  subject: "Hi", preview: "", fromName: "Ada", fromAddress: "ada@news.example.com", replyTo: null, html: "<p>x</p>", text: null, source: "eml",
+  parts: { html: true, text: false }, dkim: [], listUnsubscribe: null, listUnsubscribePost: null, authResults: [], inline: [], size: 10, droppedInline: 0, htmlCut: false, ...o,
+});
+type Ans = string[] | Error;
+type Mx = { exchange: string; priority: number }[] | Error;
+// A fake resolver: names missing from the maps answer [] (no such record). Every lookup is logged.
+const fake = (txt: Record<string, Ans> = {}, mx: Record<string, Mx> = {}) => {
+  const calls: string[] = [];
+  const dns: Dns = {
+    async txt(n) { calls.push("txt " + n); const a = txt[n] ?? []; if (a instanceof Error) throw a; return a; },
+    async mx(n) { calls.push("mx " + n); const a = mx[n] ?? []; if (a instanceof Error) throw a; return a; },
+  };
+  return { dns, calls };
+};
+const run = (e: Email, dns: Dns, type: "newsletter" | "coldEmail" = "newsletter") => authChecks(e, { dns, type });
+const get = async (e: Email, dns: Dns, id: string) => (await run(e, dns)).find((c) => c.id === id)!;
+afterEach(() => vi.useRealTimers());
+
+describe("orgDomain", () => {
+  it("takes two labels, three under co.uk, lower-cased and punycoded", () => {
+    expect(orgDomain("Mail.Example.COM")).toBe("example.com");
+    expect(orgDomain("news.shop.co.uk")).toBe("shop.co.uk");
+    expect(orgDomain("bücher.example")).toBe("xn--bcher-kva.example");
+    expect(orgDomain("example.com")).toBe("example.com");
+  });
+});
+
+describe("shape", () => {
+  it("gives four checks in the sending area with weights 3, 3, 3, 2", async () => {
+    const cs = await run(mk(), fake().dns);
+    expect(cs.map((c) => [c.id, c.area, c.weight])).toEqual([["spf", "sending", 3], ["dkim", "sending", 3], ["dmarc", "sending", 3], ["mx", "sending", 2]]);
+  });
+});
+
+describe("spf", () => {
+  const spf = (txt: Ans) => get(mk(), fake({ "news.example.com": txt }).dns, "spf");
+  it("passes with -all or ~all", async () => {
+    expect((await spf(["v=spf1 include:_spf.x.com -all"])).result).toBe("pass");
+    expect((await spf(["v=spf1 ip4:1.2.3.4 ~all"])).result).toBe("pass");
+  });
+  it("warns with ?all, +all or no all", async () => {
+    for (const r of ["v=spf1 ?all", "v=spf1 +all", "v=spf1 ip4:1.2.3.4"]) expect((await spf([r])).result).toBe("warning");
+  });
+  it("fails with none, or two records", async () => {
+    expect((await spf([])).result).toBe("fail");
+    expect((await spf(["v=spf1 -all", "v=spf1 ~all"])).result).toBe("fail");
+    expect((await spf(["google-site-verification=abc"])).result).toBe("fail");
+  });
+  it("is notChecked when the lookup fails, and keeps the record as an example", async () => {
+    const c = await spf(new Error("SERVFAIL"));
+    expect(c.result).toBe("notChecked");
+    expect(c.detail).toBe("The DNS lookup didn’t answer. Try the test again later.");
+    expect((await spf(["v=spf1 -all"])).examples[0]).toBe("v=spf1 -all");
+  });
+  it("follows redirect= for the all rule", async () => {
+    const c = await get(mk(), fake({ "news.example.com": ["v=spf1 redirect=_spf.x.com"], "_spf.x.com": ["v=spf1 -all"] }).dns, "spf");
+    expect(c.result).toBe("pass");
+  });
+  it("counts include lookups and fails past 10, without fetching beyond the limit", async () => {
+    const inc = Array.from({ length: 14 }, (_, i) => `include:i${i}.x.com`).join(" ");
+    const f = fake({ "news.example.com": [`v=spf1 ${inc} -all`] });
+    const c = await get(mk(), f.dns, "spf");
+    expect(c.result).toBe("fail");
+    expect(c.detail).toMatch(/limit is 10/);
+    expect(f.calls.filter((x) => x.startsWith("txt i")).length).toBeLessThanOrEqual(10);
+  });
+  it("survives an include that fails and a loop", async () => {
+    const f = fake({ "news.example.com": ["v=spf1 include:a.x.com include:bad.x.com -all"], "a.x.com": ["v=spf1 include:news.example.com -all"], "bad.x.com": new Error("timeout") });
+    expect((await get(mk(), f.dns, "spf")).result).toBe("pass");
+  });
+});
+
+describe("dkim", () => {
+  const key = "v=DKIM1; k=rsa; p=MIGfMA0GCS";
+  it("passes when the key is there and aligned", async () => {
+    const e = mk({ dkim: [{ domain: "example.com", selector: "s1" }] });
+    expect((await get(e, fake({ "s1._domainkey.example.com": [key] }).dns, "dkim")).result).toBe("pass");
+  });
+  it("warns when the key is found but signed by another domain", async () => {
+    const e = mk({ dkim: [{ domain: "mailer.net", selector: "s1" }] });
+    expect((await get(e, fake({ "s1._domainkey.mailer.net": [key] }).dns, "dkim")).result).toBe("warning");
+  });
+  it("passes when any one signature is aligned", async () => {
+    const e = mk({ dkim: [{ domain: "mailer.net", selector: "a" }, { domain: "example.com", selector: "b" }] });
+    const dns = fake({ "a._domainkey.mailer.net": [key], "b._domainkey.example.com": [key] }).dns;
+    expect((await get(e, dns, "dkim")).result).toBe("pass");
+  });
+  it("fails for an .eml with no signature, a missing key or an empty key", async () => {
+    expect((await get(mk(), fake().dns, "dkim")).result).toBe("fail");
+    const e = mk({ dkim: [{ domain: "example.com", selector: "s1" }] });
+    expect((await get(e, fake().dns, "dkim")).result).toBe("fail");
+    expect((await get(e, fake({ "s1._domainkey.example.com": ["v=DKIM1; p="] }).dns, "dkim")).result).toBe("fail");
+  });
+  it("is notChecked when the lookup fails", async () => {
+    const e = mk({ dkim: [{ domain: "example.com", selector: "s1" }] });
+    expect((await get(e, fake({ "s1._domainkey.example.com": new Error("x") }).dns, "dkim")).result).toBe("notChecked");
+  });
+  it("without an .eml tries the common selectors: found warns, none is notChecked", async () => {
+    const e = mk({ source: "html" });
+    const c = await get(e, fake({ "selector1._domainkey.news.example.com": [key] }).dns, "dkim");
+    expect(c.result).toBe("warning");
+    expect(c.detail).toMatch(/selector1/);
+    expect(c.detail).toMatch(/upload the \.eml/);
+    expect((await get(e, fake().dns, "dkim")).result).toBe("notChecked");
+  });
+  it("only asks for the eight fallback selectors", async () => {
+    const f = fake();
+    await get(mk({ source: "text" }), f.dns, "dkim");
+    const names = f.calls.filter((c) => c.includes("_domainkey")).map((c) => c.split(".")[0]!.replace("txt ", "")).sort();
+    expect(names).toEqual(["dkim", "default", "google", "k1", "mail", "s1", "selector1", "selector2"].sort());
+  });
+  it("shows Authentication-Results lines for an .eml", async () => {
+    const c = await get(mk({ authResults: ["mx.google.com; dkim=pass"] }), fake().dns, "dkim");
+    expect(c.examples).toContain("mx.google.com; dkim=pass");
+  });
+});
+
+describe("dmarc", () => {
+  const d = (txt: Record<string, Ans>) => get(mk(), fake(txt).dns, "dmarc");
+  it("passes with quarantine or reject, warns with none, fails with no record", async () => {
+    expect((await d({ "_dmarc.news.example.com": ["v=DMARC1; p=reject"] })).result).toBe("pass");
+    expect((await d({ "_dmarc.news.example.com": ["v=DMARC1; p=quarantine; pct=100"] })).result).toBe("pass");
+    expect((await d({ "_dmarc.news.example.com": ["v=DMARC1; p=none"] })).result).toBe("warning");
+    expect((await d({})).result).toBe("fail");
+  });
+  it("falls back to the organisation's domain", async () => {
+    const e = mk({ fromAddress: "a@news.shop.co.uk" });
+    const f = fake({ "_dmarc.shop.co.uk": ["v=DMARC1; p=reject"] });
+    expect((await get(e, f.dns, "dmarc")).result).toBe("pass");
+    expect(f.calls).toContain("txt _dmarc.news.shop.co.uk");
+  });
+  it("is notChecked when the lookup fails", async () => {
+    expect((await d({ "_dmarc.news.example.com": new Error("x") })).result).toBe("notChecked");
+  });
+});
+
+describe("mx", () => {
+  const m = (mx: Record<string, Mx>) => get(mk(), fake({}, mx).dns, "mx");
+  it("passes with mail servers, fails with none or a null MX", async () => {
+    expect((await m({ "news.example.com": [{ exchange: "mx.example.com", priority: 10 }] })).result).toBe("pass");
+    expect((await m({})).result).toBe("fail");
+    expect((await m({ "news.example.com": [{ exchange: ".", priority: 0 }] })).result).toBe("fail");
+    expect((await m({ "news.example.com": new Error("x") })).result).toBe("notChecked");
+  });
+});
+
+describe("names and budget", () => {
+  it("looks up lower-case punycode names", async () => {
+    const f = fake();
+    await run(mk({ fromAddress: "A@Mail.Example.COM" }), f.dns);
+    await run(mk({ fromAddress: "a@bücher.example" }), f.dns);
+    expect(f.calls).toContain("txt mail.example.com");
+    expect(f.calls).toContain("txt _dmarc.mail.example.com");
+    expect(f.calls).toContain("mx xn--bcher-kva.example");
+  });
+  it("asks each name once", async () => {
+    const f = fake();
+    await run(mk(), f.dns);
+    expect(new Set(f.calls).size).toBe(f.calls.length);
+  });
+  it("gives notChecked for everything when no lookup ever answers, within 15 s", async () => {
+    vi.useFakeTimers();
+    const dns: Dns = { txt: () => new Promise(() => {}), mx: () => new Promise(() => {}) };
+    const p = run(mk({ dkim: [{ domain: "example.com", selector: "s1" }] }), dns);
+    await vi.advanceTimersByTimeAsync(15_001);
+    const cs = await p;
+    expect(cs.map((c) => c.result)).toEqual(["notChecked", "notChecked", "notChecked", "notChecked"]);
+  });
+  it("is notChecked, not a crash, without a sender address", async () => {
+    const cs = await run(mk({ fromAddress: "" }), fake().dns);
+    expect(cs.every((c) => c.result === "notChecked")).toBe(true);
+  });
+});
