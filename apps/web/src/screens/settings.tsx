@@ -10,6 +10,7 @@ import { manages, type Role, roleName, roleNote, spends, useApp, VIEWER_NOTE } f
 import { Avatar, squarePicture } from "@/ui/avatar";
 import { ModelJobs, ModelPrices } from "./models";
 import { Spending } from "./spending";
+import { Channels } from "./settings-channels";
 import { Authenticator, CodeField, Codes } from "./sign-in";
 
 type Team = Answer<"teams.get">;
@@ -400,6 +401,7 @@ function Connections({ t }: { t: Team }) {
       <Card title="Claude, ChatGPT and other chat apps" note="Add this as a connector in your chat app and sign in. It can then start tests with the team’s credit and read reports."><Row title={<span className="font-mono">{site}/api/mcp</span>}><Copy text={`${site}/api/mcp`} label="Copy address" /></Row></Card>
       <MacChat />
       {t.fixes && <Trackers t={t} can={can} />}
+      <Channels />
       {!can ? <OnlyAdmins what="API keys and webhooks" /> : <>
         {k && k.apps.length > 0 && <Card title="Connected apps">{k.apps.map((a) => <Row key={a.family} title={a.name} note={`Connected by ${a.person}, ${day(a.at)}`}><Button disabled={busy} onClick={() => void act(async () => { await call("keys.disconnect", { team, family: a.family }); refresh("keys.list"); })}>Disconnect</Button></Row>)}</Card>}
         <Card title="API keys" action={<Button size="small" icon="plus" onClick={() => setMakes("key")}>New key</Button>} note={<>Use a key from your own server to run tests and fetch white-label reports. <a href="/docs" className={textLink}>API documentation</a></>}>
