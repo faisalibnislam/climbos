@@ -349,6 +349,18 @@ describe("hidden characters, the shown preview and a limit too small to split", 
     expect(created).toHaveLength(1);
   });
 
+  test("why is one clean line of 160 characters at most", async () => {
+    const long = `Says what is inside.\nIt\u202e names the boots\u200b and ${"the jackets ".repeat(30)}`;
+    const brain = new Fake([two(option("Spring jackets are in", "Three new jackets", long), option("Boots you asked for", "And two new jackets", "  Short\tand\r\nplain. "))]);
+    const [a, b] = await writeSubjects(brain, "m", input(), signal);
+    const lines = await import("@/lib/subject-lines");
+    expect(lines.charCount(a!.why)).toBeLessThanOrEqual(160);
+    expect(a!.why).toMatch(/^Says what is inside\. It names the boots and the jackets/);
+    expect(a!.why.endsWith("…")).toBe(true);
+    expect(lines.HIDDEN.test(a!.why) || lines.CONTROL.test(a!.why)).toBe(false);
+    expect(b!.why).toBe("Short and plain.");
+  });
+
   test("an option without a preview goes back for a preview finding", async () => {
     const brain = new Fake([two(option("Spring jackets are in", ""), option("Boots you asked for", "Boots and jackets for spring")), two(option("Act now"), option("Act now"))]);
     expect(await writeSubjects(brain, "m", input({ finding: finding("preview") }), signal)).toEqual([option("Boots you asked for", "Boots and jackets for spring")]);

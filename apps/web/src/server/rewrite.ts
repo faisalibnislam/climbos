@@ -7,13 +7,23 @@ import type { Args } from "@climbos/cloud/client";
 import { DOLLAR } from "@climbos/cloud/money";
 import { cloud, CloudError } from "./cloud";
 import { act, gateway, plainly } from "./people";
-import { canRewrite, charCount, CONTROL, HIDDEN, MIN_LIMIT, MOST_PREVIEW, MOST_SUBJECT, NOT_REWRITABLE, same, sideLimit } from "@/lib/subject-lines";
+import { canRewrite, charCount, CONTROL, HIDDEN, MIN_LIMIT, MOST_PREVIEW, MOST_SUBJECT, NOT_REWRITABLE, oneLine, same, sideLimit } from "@/lib/subject-lines";
 import { assemble, emailOfTest, sideCost } from "./tests";
 
 export type SubjectOption = { subject: string; preview: string; why: string };
 export const NO_OPTIONS = "climbOS couldn’t write better subject lines this time. Try again.";
 /** How much of the email Claude reads. */
 const MOST_TEXT = 3000;
+/** The longest "why" the dialog shows under an option. */
+const MOST_WHY = 160;
+const letters = new Intl.Segmenter("en", { granularity: "grapheme" });
+/** Claude's reason for an option as one line without hidden characters, cut at 160 characters with "…". */
+function cleanWhy(why: string): string {
+  const line = oneLine(why.replace(new RegExp(HIDDEN.source, "g"), ""));
+  if (charCount(line) <= MOST_WHY) return line;
+  const kept = [...letters.segment(line)].slice(0, MOST_WHY - 1).map((s) => s.segment).join("");
+  return `${kept.replace(/\s+\S*$/, "")}…`;
+}
 
 export { canRewrite, NOT_REWRITABLE, rewritable } from "@/lib/subject-lines";
 
@@ -59,7 +69,7 @@ function wrong(o: SubjectOption, input: Input, kept: SubjectOption[]): string | 
 const read = (value: unknown): SubjectOption[] => {
   if (problem(value, ANSWER, "answer")) throw unreadable();
   const v = value as { first: SubjectOption; second: SubjectOption };
-  return [v.first, v.second].map((o) => ({ subject: o.subject.trim(), preview: o.preview.trim(), why: o.why.trim() }));
+  return [v.first, v.second].map((o) => ({ subject: o.subject.trim(), preview: o.preview.trim(), why: cleanWhy(o.why) }));
 };
 
 type Input = { subject: string; preview: string; /** The email's text; only the first 3,000 characters are read. */ text: string; finding: Finding; quotes: string[]; audience: string };
