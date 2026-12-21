@@ -114,6 +114,19 @@ function scan(html: string): Scan {
 // What a reader sees: no style, script, head or hidden boxes.
 export const textOf = (html: string): string => scan(html).text;
 
+// A page's title: its first <title> outside a drawing.
+export function titleOf(html: string): string {
+  let title = "", drawing = 0, state: "before" | "in" | "after" = "before";
+  const p = new Parser({
+    onopentag(tag) { if (tag === "svg") drawing++; else if (tag === "title" && !drawing && state === "before") state = "in"; },
+    ontext(t) { if (state === "in") title += t; },
+    onclosetag(tag) { if (tag === "svg") drawing--; else if (tag === "title" && state === "in") state = "after"; },
+  }, { decodeEntities: true });
+  p.write(html);
+  p.end();
+  return squash(title);
+}
+
 // The first hidden box with words in it: the preheader.
 export const preheaderOf = (html: string): string => scan(html).preheader;
 

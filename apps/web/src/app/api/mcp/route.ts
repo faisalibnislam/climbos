@@ -25,11 +25,11 @@ function server(token: string) {
     inputSchema: {
       url: z.string().describe("The website, such as example.com. For a test of something else, the brand's website"),
       subject: z.object({
-        type: z.enum(["page", "newsletter", "coldEmail"]).describe("What is tested when it isn't the website itself: page is pasted text, or a PDF or picture shown as a plain page; newsletter and coldEmail are an email readers find in an inbox among other mail"),
-        title: z.string().max(200).optional().describe("A page's name (needed for a page), or an email's subject line"),
+        type: z.enum(["page", "newsletter", "coldEmail", "searchAd"]).describe("What is tested when it isn't the website itself: page is pasted text, or a PDF or picture shown as a plain page; newsletter and coldEmail are an email readers find in an inbox among other mail; searchAd is an ad searchers meet on a results page among other ads and results"),
+        title: z.string().max(200).optional().describe("A page's name (needed for a page), an email's subject line, or the search term people type before they see a search ad"),
         text: z.string().max(100_000).optional().describe("The text itself, shown as plain text. For an email: its text, or its HTML with fields.format html"), link: z.string().max(2000).optional().describe("A public link to a PDF, picture or plain text file (text becomes the page's text), or to an email's web version. Other kinds of file can't be shown. Left out if it needs a sign-in"),
-        fields: z.record(z.string().max(60), z.string().max(2000)).optional().describe("For an email: fromAddress (needed), fromName, preview (the words inboxes show after the subject) and format (text or html)"),
-      }).optional().describe("Test this instead of the website's pages. Give text or a link"),
+        fields: z.record(z.string().max(60), z.string().max(2000)).optional().describe("For an email: fromAddress (needed), fromName, preview (the words inboxes show after the subject) and format (text or html). For a search ad: headlines (3 to 15, one per line), descriptions (2 to 4, one per line) and finalUrl (the address it opens, on the website) are needed; sitelinks (up to 4, one per line), path1, path2 and business are not"),
+      }).optional().describe("Test this instead of the website's pages. Give text or a link, or for a search ad its fields"),
       mode: z.enum(["blind", "motivation", "task"]).optional().describe("motivation: each gets a personal reason to visit (default). blind: visitors know nothing. task: all try the task. Page tests use reasons to read; task and blind modes are for websites."),
       task: z.string().max(1000).optional().describe("What visitors try to do, for mode task"), visitors: z.number().int().min(1).max(50).optional(), devices: z.enum(["mixed", "desktop", "phone"]).optional(),
       spend_limit_usd: z.number().min(0.1).max(500).optional().describe("Pause at this much credit. The team's own limit when left out"), visitor_set: z.string().optional().describe("The id of a set from list_visitor_sets"),

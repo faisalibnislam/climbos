@@ -168,6 +168,19 @@ function fitsPeople(body: string, visitors: number): boolean {
   if (!Array.isArray(first) || !Array.isArray(second) || !first.length || !second.length) return false;
   return first.length <= MOST_PEOPLE && second.length <= MOST_CONFIRM && visitors === first.length + second.length;
 }
+/** The most tests one team may have waiting, and start in a day. */
+const MOST_WAITING = 20, MOST_A_DAY = 100, TOO_MANY_TODAY = "This team has started 100 tests today. Try again tomorrow.";
+/** Refuses when the team can't pay, climbOS's month is spent or too many of the team's tests are waiting. Changes nothing. */
+async function hasRoom(ctx: QueryCtx | MutationCtx, team: Doc<"teams">, user: Id<"users"> | undefined, tests: number) {
+  const pays = await payer(ctx, team, user);
+  if (pays === "credit" && team.balance - team.held <= 0) fail("credit", "This team has no credit left. Ask climbOS for more.");
+  if (pays !== "key") {
+    const now = await spentIn(ctx, monthNow());
+    if ((now?.cost ?? 0) + (now?.held ?? 0) >= monthLimit(await ctx.db.query("settings").first())) fail("month", "climbOS has reached its limit for this month, so new tests have to wait.");
+  }
+  const waiting = await ctx.db.query("runs").withIndex("by_team_status", (q) => q.eq("team", team._id).eq("place", "cloud").eq("status", "queued")).take(MOST_WAITING);
+  if (waiting.length + tests > MOST_WAITING) fail("slow_down", "20 tests are waiting already. Let some finish first.");
+}
 /** Puts tests in line once the team's credit and limits have been checked: one, or a pair that starts together or not at all. */
 export async function startRuns(ctx: MutationCtx, team: Doc<"teams">, user: Id<"users"> | undefined, news: New[]) {
   for (const r of news) if (!UUID.test(r.uuid) || tooBig(r.body) || !fitsPeople(r.body, r.visitors) || !r.host) fail("invalid", "That test can’t be read.");
@@ -182,15 +195,8 @@ export async function startRuns(ctx: MutationCtx, team: Doc<"teams">, user: Id<"
   for (const r of news) if (r.audience) r.audience = { set: r.audience.set.slice(0, 64), name: r.audience.name.slice(0, 80) };
   for (const r of news) if (r.chat !== undefined) r.chat = r.chat.trim().slice(0, 40) || "Chat app";
   if (news[0]!.place === "cloud" || news[0]!.source !== "chat") {
-    const pays = await payer(ctx, team, user);
-    if (pays === "credit" && team.balance - team.held <= 0) fail("credit", "This team has no credit left. Ask climbOS for more.");
-    if (pays !== "key") {
-      const now = await spentIn(ctx, monthNow());
-      if ((now?.cost ?? 0) + (now?.held ?? 0) >= monthLimit(await ctx.db.query("settings").first())) fail("month", "climbOS has reached its limit for this month, so new tests have to wait.");
-    }
-    const waiting = await ctx.db.query("runs").withIndex("by_team_status", (q) => q.eq("team", team._id).eq("place", "cloud").eq("status", "queued")).take(20);
-    if (waiting.length + news.length > 20) fail("slow_down", "20 tests are waiting already. Let some finish first.");
-    for (const _ of news) await limit(ctx, `runs:${team._id}`, 100, DAY, "This team has started 100 tests today. Try again tomorrow.");
+    await hasRoom(ctx, team, user, news.length);
+    for (const _ of news) await limit(ctx, `runs:${team._id}`, MOST_A_DAY, DAY, TOO_MANY_TODAY);
   }
   const now = Date.now(), ids: Id<"runs">[] = [];
   for (const { date, limit: most, signedIn, ...r } of news) ids.push(await ctx.db.insert("runs", {
@@ -255,6 +261,34 @@ export const create = internalMutation({
         ...more.map((m, n) => ({ ...first, uuid: m.uuid, body: m.body, host: m.host, pair: args.uuid, side: n + 2, relation: other.relation }))] : [first]);
     if (key) await ctx.db.insert("idempotency", { team: team._id, key, run: run._id, at: Date.now() });
     return summary(run);
+  },
+});
+
+/**
+ * Asked before a start pays for something of its own, such as a search ad's results page: refuses what `create` would refuse the team
+ * for, so nobody pays for a test that can't start. `once` stands for this very start: a second one within two minutes is refused, so a
+ * double click or a program that tries again doesn't pay twice. False when the key's test exists already; `create` then answers with it.
+ */
+export const ready = internalMutation({
+  args: {
+    token: v.string(), team: teamArg, host: v.string(), tests: v.number(), place: v.union(v.literal("cloud"), v.literal("mac")),
+    signedIn: v.optional(v.boolean()), key: v.optional(v.string()), once: v.string(),
+  },
+  returns: v.boolean(),
+  handler: async (ctx, args) => {
+    const { team, user, program } = await caller(ctx, args.token, args.team, "runs:write");
+    if (args.place === "mac") await mayPlayOnMac(ctx, args.token, user, team, false);
+    const key = args.key ? text(args.key, "The Idempotency-Key", 200) : null;
+    if (key) {
+      const old = await ctx.db.query("idempotency").withIndex("by_team_key", (q) => q.eq("team", team._id).eq("key", key)).unique();
+      if (old && (await ctx.db.get(old.run))) return false;
+    }
+    if (args.signedIn && (program || !user || (args.place === "cloud" && !(await signIns.has(ctx, team._id, user._id, args.host))))) fail("invalid", "Sign in to the website first.");
+    await hasRoom(ctx, team, user?._id, args.tests);
+    const today = await ctx.db.query("limits").withIndex("by_key", (q) => q.eq("key", `runs:${team._id}`)).unique();
+    if (today && today.resetsAt > Date.now() && today.count + args.tests > MOST_A_DAY) fail("slow_down", TOO_MANY_TODAY);
+    await limit(ctx, `starting:${team._id}:${args.once.slice(0, 64)}`, 1, 2 * MINUTE, "This test is already starting. Look for it in your tests, or try again in two minutes.");
+    return true;
   },
 });
 

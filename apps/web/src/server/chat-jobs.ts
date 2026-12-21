@@ -28,7 +28,7 @@ export type JobInput =
   | { kind: "askAll"; uuid: string; question: string }
   | { kind: "search"; query: string; today: string }
   | { kind: "match"; study: string }
-  | { kind: "assistant"; chat: string; page: string; /** The Mac app said it plays Page tests. */ macPages?: boolean; /** The Mac app said it plays newsletter and cold email tests. */ macEmails?: boolean };
+  | { kind: "assistant"; chat: string; page: string; /** The Mac app said it plays Page tests. */ macPages?: boolean; /** The Mac app said it plays newsletter and cold email tests. */ macEmails?: boolean; /** The Mac app said it plays search ad tests. */ macAds?: boolean };
 type Kind = JobInput["kind"];
 const MOST_PEOPLE = 50;
 /** The longest answer a chat app may submit at once, as JSON. The biggest real one, 50 written visitors, is well under it. */
@@ -149,7 +149,7 @@ export function readInput(raw: unknown): JobInput {
     case "askAll": return { kind: "askAll", uuid: str(i.uuid, 64, "the test"), question: str(i.question, 500, "a question") };
     case "search": return { kind: "search", query: str(i.query, 300, "what you’re looking for"), today: new Date().toISOString().slice(0, 10) };
     case "match": return { kind: "match", study: str(i.study, 64, "the audience test") };
-    case "assistant": return { kind: "assistant", chat: str(i.chat, 64, "the chat"), page: String(i.page ?? "/app").slice(0, 300), ...(i.macPages === true ? { macPages: true } : {}), ...(i.macEmails === true ? { macEmails: true } : {}) };
+    case "assistant": return { kind: "assistant", chat: str(i.chat, 64, "the chat"), page: String(i.page ?? "/app").slice(0, 300), ...(i.macPages === true ? { macPages: true } : {}), ...(i.macEmails === true ? { macEmails: true } : {}), ...(i.macAds === true ? { macAds: true } : {}) };
     default: throw new CloudError("invalid", "climbOS can’t hand that to a chat app.");
   }
 }
@@ -175,7 +175,7 @@ const parse = <T>(s: string | null, fallback: T): T => { try { return s ? (JSON.
 async function advance(who: Who, uuid: string, input: JobInput, answers: Answers, step: number, reply: Reply | null, app?: string) {
   if (input.kind === "assistant") {
     try {
-      const said = await goOn({ ...who, signal: new AbortController().signal, brain: once(reply), chat: app ?? "Chat app", queue: queueFor(who, app), macPages: input.macPages === true, macEmails: input.macEmails === true }, input.chat, input.page);
+      const said = await goOn({ ...who, signal: new AbortController().signal, brain: once(reply), chat: app ?? "Chat app", queue: queueFor(who, app), macPages: input.macPages === true, macEmails: input.macEmails === true, macAds: input.macAds === true }, input.chat, input.page);
       const { result, text } = await apply(who, input, { go: said.go, pending: said.pending ?? null });
       return { saved: await cloud("localMcp.save", { ...who, uuid, answers: "{}", step, result: JSON.stringify(result), ...(app ? { app } : {}) }), text };
     } catch (e) {
@@ -217,11 +217,11 @@ export async function queue(who: Who, raw: unknown, app: string) {
   }
 }
 /** Starts a conversation turn of the assistant on the chat app: the person's words or their yes or no, then a job for Claude's turn. */
-export async function queueAssistant(who: Who, app: string, a: { id: string | null; text?: string; yes?: boolean; page: string; macPages?: boolean; macEmails?: boolean }) {
-  const w = { ...who, signal: new AbortController().signal, brain: once(null), chat: app, queue: queueFor(who, app), macPages: a.macPages === true, macEmails: a.macEmails === true };
+export async function queueAssistant(who: Who, app: string, a: { id: string | null; text?: string; yes?: boolean; page: string; macPages?: boolean; macEmails?: boolean; macAds?: boolean }) {
+  const w = { ...who, signal: new AbortController().signal, brain: once(null), chat: app, queue: queueFor(who, app), macPages: a.macPages === true, macEmails: a.macEmails === true, macAds: a.macAds === true };
   const { id, said, waiting: request } = await sayOrDecide(w, a);
   if (!request) return { id, job: null, said }; // nothing for Claude to do
-  const uuid = await cloud("localMcp.create", { ...who, kind: "assistant", label: "Asked the assistant", app, input: JSON.stringify({ kind: "assistant", chat: id, page: a.page, ...(a.macPages ? { macPages: true } : {}), ...(a.macEmails ? { macEmails: true } : {}) }), steps: 1 });
+  const uuid = await cloud("localMcp.create", { ...who, kind: "assistant", label: "Asked the assistant", app, input: JSON.stringify({ kind: "assistant", chat: id, page: a.page, ...(a.macPages ? { macPages: true } : {}), ...(a.macEmails ? { macEmails: true } : {}), ...(a.macAds ? { macAds: true } : {}) }), steps: 1 });
   await cloud("localMcp.save", { ...who, uuid, answers: "{}", step: 0, question: JSON.stringify(request) });
   return { id, job: uuid, said: null };
 }
