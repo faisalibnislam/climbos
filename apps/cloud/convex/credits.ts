@@ -27,7 +27,7 @@ export async function post(ctx: MutationCtx, entry: { team: Id<"teams">; ref: st
 export const history = internalQuery({
   args: { token: v.string(), team: v.id("teams") },
   handler: async (ctx, args) => {
-    const { team } = await member(ctx, args.token, args.team);
+    const { team } = await member(ctx, args.token, args.team, "viewer");
     const entries = await ctx.db.query("ledger").withIndex("by_team", (q) => q.eq("team", team._id)).order("desc").take(50);
     const runs = await ctx.db.query("runs").withIndex("by_team_date", (q) => q.eq("team", team._id).eq("deletedAt", undefined)).order("desc").take(50);
     return {
@@ -152,7 +152,8 @@ export const products = () => JSON.parse(process.env.POLAR_PRODUCTS ?? "{}") as 
 export const buyer = internalMutation({
   args: { token: v.string(), team: v.id("teams") },
   handler: async (ctx, args) => {
-    const { team, user } = await member(ctx, args.token, args.team, "admin");
+    // Admins spend credit; only the owner buys it.
+    const { team, user } = await member(ctx, args.token, args.team, "owner");
     await limit(ctx, `buy:${team._id}`, 20, 60 * MINUTE);
     return { team: team._id, email: user.email };
   },

@@ -6,7 +6,7 @@ import { call, refresh, useAct } from "@/lib/call";
 import { initials, plural } from "@/lib/format";
 import Link from "next/link";
 import { Button, Card, Confirm, cx, Empty, Field, Icon, Menu, Notice, NumberField, Pad, PageHeader, Radios, Row, Search, Select, Sheet, Slider, TextArea, textLink, Tip, Waiting } from "@/ui/kit";
-import { EVERYDAY, useApp, type Set } from "./app";
+import { EVERYDAY, useApp, type Set, spends } from "./app";
 import { isBuiltIn, useSets } from "./sets";
 
 /** A visitor's picture, made by AI. It only ever stands beside the name. Initials show when it can't load. */
@@ -25,7 +25,7 @@ const blank = (): Persona => ({
 });
 
 export function Visitors() {
-  const { team } = useApp(), { sets, loaded } = useSets(), asked = useSearchParams().get("set");
+  const { team, role } = useApp(), { sets, loaded: ready } = useSets(), loaded = ready && spends(role), asked = useSearchParams().get("set");
   const [chosen, setChosen] = useState(asked ?? EVERYDAY), [find, setFind] = useState(""), [editing, setEditing] = useState<Persona | null>(null), [writing, setWriting] = useState(false), [making, setMaking] = useState(false), [asks, setAsks] = useState<"delete" | null>(null);
   const { error, act } = useAct(), set = sets.find((s) => s.id === chosen) ?? sets[0]!;
   const shown = useMemo(() => { const q = find.trim().toLowerCase(); return set.people.filter((p) => !q || `${p.name} ${summary(p)} ${p.language} ${title("need", p.need)} ${title("device", p.device)}`.toLowerCase().includes(q)); }, [set, find]);
@@ -48,6 +48,7 @@ export function Visitors() {
         <Button kind="ghost" disabled={!loaded || sets.length < 2} onClick={() => setAsks("delete")}>Delete group…</Button>
         <Search value={find} onChange={setFind} placeholder="Search visitors" className="w-full sm:ml-auto sm:w-55" />
       </div>
+      {ready && !loaded && <div className="pb-3"><Notice tone="amber" text="Viewers can see visitors but can’t create or change them." /></div>}
       <Details key={set.id} set={set} ready={loaded} onSave={(name, about) => save(set, { name, about })} />
       <div className="pt-1">
         {error && <div className="pb-3"><Notice text={error} /></div>}

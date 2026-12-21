@@ -2,7 +2,7 @@
 import { v } from "convex/values";
 import type { Doc } from "./_generated/dataModel";
 import { internalMutation, internalQuery, type MutationCtx, type QueryCtx } from "./_generated/server";
-import { caller, limit, member, membership, note, person, proved } from "./access";
+import { caller, limit, member, membership, note, person, proved, atLeast } from "./access";
 import { DAY, fail, HOUR, MINUTE, randomToken, same, sha256, text } from "./lib";
 import { scope } from "./schema";
 
@@ -150,7 +150,7 @@ export const disconnect = internalMutation({
   handler: async (ctx, args) => {
     const { team, role, user } = await member(ctx, args.token, args.team);
     const g = await ctx.db.query("oauthGrants").withIndex("by_family", (q) => q.eq("family", args.family)).first();
-    if (g?.team !== team._id || (role === "member" && g.user !== user._id)) return;
+    if (g?.team !== team._id || (!atLeast(role, "admin") && g.user !== user._id)) return;
     await revoke(ctx, args.family);
   },
 });

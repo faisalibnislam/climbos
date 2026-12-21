@@ -3,7 +3,7 @@ import { ConvexError, v } from "convex/values";
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internalAction, internalMutation, internalQuery, type MutationCtx } from "./_generated/server";
-import { limit, member, membership } from "./access";
+import { atLeast, limit, member, membership } from "./access";
 import { folderOf, mailReport } from "./folders";
 import { announce, checkUrl } from "./hooks";
 import { bytes, DAY, fail, HOUR, MINUTE, randomToken } from "./lib";
@@ -22,7 +22,7 @@ const site = () => process.env.SITE_URL ?? "https://climbos.app";
 export const list = internalQuery({
   args: { token: v.string(), team: v.id("teams") },
   handler: async (ctx, args) => {
-    const { team } = await member(ctx, args.token, args.team);
+    const { team } = await member(ctx, args.token, args.team, "viewer");
     const rows = await ctx.db.query("schedules").withIndex("by_team", (q) => q.eq("team", team._id)).take(MOST);
     return await Promise.all(rows.map(async (s) => ({
       id: s._id as string, host: s.host, url: s.url, every: s.every, on: s.on, nextAt: s.nextAt, lastAt: s.lastAt ?? null, visitors: s.visitors, limit: s.limit, kind: s.kind, drop: s.drop, folder: (s.folder ?? null) as string | null,
@@ -55,10 +55,10 @@ export const create = internalMutation({
 const points = (n: number) => Math.min(50, Math.max(1, Math.round(n) || 10));
 
 async function own(ctx: MutationCtx, token: string, team: Id<"teams">, id: string) {
-  await member(ctx, token, team);
+  const { user } = await member(ctx, token, team);
   const known = ctx.db.normalizeId("schedules", id), s = known && (await ctx.db.get(known));
   if (!s || s.team !== team) fail("not_found", "That schedule doesn’t exist.");
-  return s;
+  return Object.assign(s, { caller: user._id });
 }
 export const change = internalMutation({
   args: { token: v.string(), team: v.id("teams"), id: v.string(), on: v.optional(v.boolean()), drop: v.optional(v.number()), folder: v.optional(v.union(v.string(), v.null())), /** Starts the next one now. */ now: v.optional(v.boolean()) },
@@ -66,8 +66,12 @@ export const change = internalMutation({
     const s = await own(ctx, args.token, args.team, args.id);
     if (args.drop !== undefined) await ctx.db.patch(s._id, { drop: points(args.drop) });
     if (args.folder !== undefined) await ctx.db.patch(s._id, { folder: args.folder ? (await folderOf(ctx, s.team, args.folder))._id : undefined });
-    if (args.on !== undefined) await ctx.db.patch(s._id, { on: args.on, problem: undefined, nextAt: args.on ? next(s, Date.now()) : s.nextAt });
-    if (args.now) { const why = await begin(ctx, s); if (why) fail("invalid", why); }
+    if (args.on !== undefined) {
+      // Turned on again by someone else while its maker can't start tests: it runs as the person who turned it on.
+      const seat = args.on ? await membership(ctx, s.by, s.team) : null, takeOver = args.on && (!seat || !atLeast(seat.role, "member"));
+      await ctx.db.patch(s._id, { on: args.on, problem: undefined, nextAt: args.on ? next(s, Date.now()) : s.nextAt, ...(takeOver ? { by: s.caller } : {}) });
+    }
+    if (args.now) { const why = await begin(ctx, (await ctx.db.get(s._id))!); if (why) fail("invalid", why); }
   },
 });
 export const remove = internalMutation({ args: { token: v.string(), team: v.id("teams"), id: v.string() }, handler: async (ctx, args) => { await ctx.db.delete((await own(ctx, args.token, args.team, args.id))._id); } });
@@ -109,7 +113,10 @@ async function begin(ctx: MutationCtx, s: Doc<"schedules">): Promise<string | nu
     if (to && s.problem !== why) await send(ctx, to.email, `A scheduled test of ${s.host} couldn’t start`, `${why}\n\n${off ? "The schedule is off now." : "climbOS will try again at the next time."}\n\n${site()}/app/schedules`);
     return why;
   };
-  if (!person || person.suspended || !owner || owner.suspended || !(await membership(ctx, s.by, s.team))) return await stop("The person who set it up isn’t in the team any more.", true);
+  const seat = await membership(ctx, s.by, s.team);
+  if (!person || person.suspended || !owner || owner.suspended || !seat) return await stop("The person who set it up isn’t in the team any more.", true);
+  // Someone made a Viewer since can't start tests, so neither can their schedules.
+  if (!atLeast(seat.role, "member")) return await stop("The person who set it up is a Viewer now, and Viewers can’t start tests. A member can turn the schedule on again to run it as their own.", true);
   try {
     const setup = JSON.parse(s.setup) as { signedIn?: boolean };
     if (setup.signedIn && !(await signIns.has(ctx, s.team, s.by, s.host))) return await stop("The saved sign-in has ended. Sign in to the website again and make a new schedule.", true);

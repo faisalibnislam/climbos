@@ -7,12 +7,12 @@ import { member } from "./access";
 import { DAY, fail } from "./lib";
 import { charge } from "./money";
 
-type Kind = "test" | "visitors" | "questions" | "translate" | "assistant" | "credit";
+type Kind = "test" | "visitors" | "questions" | "translate" | "assistant" | "search" | "credit";
 export type Line = { id: string; kind: Kind; label: string; by: string | null; at: number; amount: number; real: boolean; calls: number; run: string | null };
 
 /** Older calls have no action: they are told apart by their job, a few minutes at a time. */
 const OLD: Record<string, [Kind, string]> = { people: ["visitors", "Created or described visitors"], questions: ["questions", "Asked a visitor a question"], translate: ["translate", "Translated a report"] };
-const KINDS = new Set<Kind>(["test", "visitors", "questions", "translate", "assistant"]);
+const KINDS = new Set<Kind>(["test", "visitors", "questions", "translate", "assistant", "search"]);
 const CREDIT: Record<Doc<"ledger">["kind"], string> = { purchase: "Bought credit", refund: "Refund", grant: "Credit from climbOS" };
 
 /** Anthropic's price, or the credit it is worth. A call on climbOS's own account or the team's key charged no credit. */
@@ -27,7 +27,7 @@ async function names(ctx: QueryCtx, ids: (Id<"users"> | undefined)[]) {
 export const list = internalQuery({
   args: { token: v.string(), team: v.id("teams"), from: v.number(), to: v.number() },
   handler: async (ctx, args) => {
-    const m = await member(ctx, args.token, args.team), team = m.team, staff = Boolean(m.user?.staff);
+    const m = await member(ctx, args.token, args.team, "viewer"), team = m.team, staff = Boolean(m.user?.staff);
     if (!(args.to > args.from) || args.to - args.from > 400 * DAY) fail("invalid", "Choose up to a year at a time.");
     const inRange = (at: number) => at >= args.from && at < args.to;
     const lines: Line[] = [], who: (Id<"users"> | undefined)[] = [];
@@ -70,7 +70,7 @@ const JOB: Record<string, string> = { prepare: "Reading the website", situations
 export const steps = internalQuery({
   args: { token: v.string(), team: v.id("teams"), uuid: v.string() },
   handler: async (ctx, args) => {
-    const m = await member(ctx, args.token, args.team), staff = Boolean(m.user?.staff);
+    const m = await member(ctx, args.token, args.team, "viewer"), staff = Boolean(m.user?.staff);
     const run = await ctx.db.query("runs").withIndex("by_uuid", (q) => q.eq("uuid", args.uuid)).unique();
     if (!run || run.team !== m.team._id) fail("not_found", "That test doesn’t exist.");
     const rows = await ctx.db.query("usage").withIndex("by_run", (q) => q.eq("run", run._id)).take(8000);

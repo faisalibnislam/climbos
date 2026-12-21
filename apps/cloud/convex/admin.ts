@@ -1,12 +1,15 @@
 // climbOS staff only. Every function checks `staff`, and every change is written down.
+// Staff do support work; keys, limits, who pays and large amounts of credit belong to the platform owner (`platformOwner`).
 import { v } from "convex/values";
-import { internalMutation, internalQuery } from "./_generated/server";
-import { membership, note, provedStaff, staff } from "./access";
+import { internalMutation, internalQuery, type MutationCtx } from "./_generated/server";
+import { isPlatformOwner, membership, note, platformOwner, provedStaff, staff, STAFF_GRANT_MOST } from "./access";
+import { forget } from "./signIns";
+import { pictureOf } from "./pictures";
 import { post } from "./credits";
 import { DAY, fail, isEmail, normEmail, randomToken, text } from "./lib";
 import { createTeam, inviteMail } from "./teams";
 import { DOLLAR } from "./money";
-import type { Doc } from "./_generated/dataModel";
+import type { Doc, Id } from "./_generated/dataModel";
 
 export const overview = internalQuery({
   args: { token: v.string() },
@@ -42,7 +45,7 @@ export const search = internalQuery({
     const teams = new Map(named.map((t) => [t._id, t]));
     for (const u of users) for (const t of await ctx.db.query("teams").withIndex("by_owner", (x) => x.eq("owner", u._id)).take(10)) teams.set(t._id, t);
     return {
-      users: users.map((u) => ({ id: u._id, email: u.email, name: u.name, staff: u.staff, suspended: Boolean(u.suspended), customKeyAllowed: Boolean(u.customKeyAllowed), fixesAllowed: Boolean(u.fixesAllowed), house: Boolean(u.house), createdAt: u.createdAt })),
+      users: users.map((u) => ({ id: u._id, email: u.email, name: u.name, picture: pictureOf(u), staff: u.staff, suspended: Boolean(u.suspended), customKeyAllowed: Boolean(u.customKeyAllowed), fixesAllowed: Boolean(u.fixesAllowed), house: Boolean(u.house), createdAt: u.createdAt })),
       teams: await Promise.all([...teams.values()].filter((t) => !t.deletedAt).map(async (t) => ({
         id: t._id, name: t.name, owner: (await ctx.db.get(t.owner))?.email ?? "", balance: t.balance, customKeyAllowed: Boolean(t.customKeyAllowed), fixesAllowed: Boolean(t.fixesAllowed), house: Boolean(t.house), hasKey: Boolean(t.customKey),
       }))),
@@ -53,7 +56,7 @@ export const search = internalQuery({
 export const allowCustomKey = internalMutation({
   args: { token: v.string(), team: v.optional(v.id("teams")), user: v.optional(v.id("users")), allowed: v.boolean() },
   handler: async (ctx, args) => {
-    const me = await provedStaff(ctx, args.token);
+    const me = await platformOwner(ctx, args.token);
     const what = `climbOS staff (${me.user.email}) turned their own API key and models ${args.allowed ? "on" : "off"}`;
     if (args.team) { await ctx.db.patch(args.team, { customKeyAllowed: args.allowed }); await note(ctx, what, { team: args.team }); }
     if (args.user) { await ctx.db.patch(args.user, { customKeyAllowed: args.allowed }); await note(ctx, what, { user: args.user }); }
@@ -73,7 +76,7 @@ export const allowFixes = internalMutation({
 export const payFor = internalMutation({
   args: { token: v.string(), team: v.optional(v.id("teams")), user: v.optional(v.id("users")), on: v.boolean() },
   handler: async (ctx, args) => {
-    const me = await provedStaff(ctx, args.token), what = `climbOS staff (${me.user.email}) chose that ${args.on ? "climbOS pays" : "credit pays"} for tests`, house = args.on || undefined;
+    const me = await platformOwner(ctx, args.token), what = `climbOS staff (${me.user.email}) chose that ${args.on ? "climbOS pays" : "credit pays"} for tests`, house = args.on || undefined;
     if (args.team) { await ctx.db.patch(args.team, { house }); await note(ctx, what, { team: args.team }); }
     if (args.user) { await ctx.db.patch(args.user, { house }); await note(ctx, what, { user: args.user }); }
   },
@@ -84,18 +87,27 @@ export const grant = internalMutation({
   args: { token: v.string(), team: v.id("teams"), dollars: v.number(), reason: v.string() },
   handler: async (ctx, args) => {
     const me = await provedStaff(ctx, args.token);
-    const amount = Math.round(args.dollars * DOLLAR);
-    if (!amount || Math.abs(amount) > 1000 * DOLLAR) fail("invalid", "Use an amount up to $1,000.");
+    const amount = Math.round(args.dollars * DOLLAR), most = grantMost(me.user.email);
+    if (!amount || Math.abs(amount) > most * DOLLAR) fail("invalid", `Use an amount up to $${most.toLocaleString("en-US")}.`);
     await post(ctx, { team: args.team, ref: `grant:${randomToken(12)}`, kind: "grant", amount, note: text(args.reason, "The reason", 200), by: me.user._id });
     await note(ctx, `climbOS staff (${me.user.email}) changed the credit by $${args.dollars}`, { team: args.team });
   },
 });
+
+/** The platform owner may give up to $1,000 at once; other staff up to STAFF_GRANT_MOST. */
+const grantMost = (email: string) => (isPlatformOwner(email) ? 1000 : STAFF_GRANT_MOST);
+/** Staff can't act on the platform owner's own account. */
+async function notOwner(ctx: MutationCtx, me: Doc<"users">, id: Id<"users">) {
+  const them = await ctx.db.get(id);
+  if (them && isPlatformOwner(them.email) && !isPlatformOwner(me.email)) fail("forbidden", "Only the platform owner can change this account.");
+}
 
 export const suspend = internalMutation({
   args: { token: v.string(), user: v.id("users"), suspended: v.boolean() },
   handler: async (ctx, args) => {
     const me = await provedStaff(ctx, args.token);
     if (args.user === me.user._id) fail("invalid", "You can’t suspend yourself.");
+    await notOwner(ctx, me.user, args.user);
     await ctx.db.patch(args.user, { suspended: args.suspended });
     if (args.suspended) for (const s of await ctx.db.query("sessions").withIndex("by_user", (q) => q.eq("user", args.user)).take(200)) await ctx.db.delete(s._id);
     await note(ctx, `${me.user.email} ${args.suspended ? "suspended" : "restored"} the account`, { user: args.user });
@@ -107,6 +119,7 @@ export const resetSecond = internalMutation({
   args: { token: v.string(), user: v.id("users") },
   handler: async (ctx, args) => {
     const me = await provedStaff(ctx, args.token);
+    await notOwner(ctx, me.user, args.user);
     await ctx.db.patch(args.user, { totp: undefined, totpStep: undefined, recovery: [] });
     for (const s of await ctx.db.query("sessions").withIndex("by_user", (q) => q.eq("user", args.user)).take(200)) await ctx.db.delete(s._id);
     await note(ctx, `${me.user.email} reset the authenticator app`, { user: args.user });
@@ -117,13 +130,14 @@ export const resetSecond = internalMutation({
 
 const INVITE_LIFE = 14 * DAY;
 export const invite = internalMutation({
-  args: { token: v.string(), email: v.string(), team: v.optional(v.id("teams")), role: v.optional(v.union(v.literal("admin"), v.literal("member"))), newTeam: v.optional(v.string()), dollars: v.optional(v.number()) },
+  args: { token: v.string(), email: v.string(), team: v.optional(v.id("teams")), role: v.optional(v.union(v.literal("admin"), v.literal("member"), v.literal("viewer"))), newTeam: v.optional(v.string()), dollars: v.optional(v.number()) },
   handler: async (ctx, args) => {
     const me = await provedStaff(ctx, args.token), email = normEmail(args.email);
     if (!isEmail(email)) fail("invalid", "That isn’t an email address.");
     if ((args.team ? 1 : 0) + (args.newTeam === undefined ? 0 : 1) !== 1) fail("invalid", "Choose a team, or name a new one.");
     const dollars = args.dollars ?? 0;
-    if (!(dollars >= 0 && dollars <= 1000)) fail("invalid", "Use an amount up to $1,000.");
+    const most = grantMost(me.user.email);
+    if (!(dollars >= 0 && dollars <= most)) fail("invalid", `Use an amount up to $${most.toLocaleString("en-US")}.`);
     let team = args.team ? await ctx.db.get(args.team) : null;
     if (args.team && (!team || team.deletedAt)) fail("not_found", "That team doesn’t exist.");
     const existing = await ctx.db.query("users").withIndex("by_email", (q) => q.eq("email", email)).unique();
@@ -179,5 +193,17 @@ export const teams = internalQuery({
   handler: async (ctx, args) => {
     await staff(ctx, args.token);
     return (await ctx.db.query("teams").order("desc").take(300)).filter((t) => !t.deletedAt).map((t) => ({ id: t._id, name: t.name }));
+  },
+});
+
+/** Deletes any team, as its owner could. Only the platform owner. A daily job erases its data after 30 days. */
+export const deleteTeam = internalMutation({
+  args: { token: v.string(), team: v.id("teams") },
+  handler: async (ctx, args) => {
+    const me = await platformOwner(ctx, args.token), team = await ctx.db.get(args.team);
+    if (!team || team.deletedAt) fail("not_found", "That team doesn’t exist.");
+    await ctx.db.patch(team._id, { deletedAt: Date.now(), domain: undefined, customKey: undefined });
+    await forget(ctx, team._id);
+    await note(ctx, `The platform owner (${me.user.email}) deleted the team`, { team: team._id });
   },
 });

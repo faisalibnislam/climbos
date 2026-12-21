@@ -97,7 +97,7 @@ export const disconnect = internalMutation({
 export const of = internalQuery({
   args: { token: v.string(), team: v.id("teams"), uuid: v.string() },
   handler: async (ctx, args) => {
-    const { team } = await member(ctx, args.token, args.team), run = await ctx.db.query("runs").withIndex("by_uuid", (q) => q.eq("uuid", args.uuid)).unique();
+    const { team } = await member(ctx, args.token, args.team, "viewer"), run = await ctx.db.query("runs").withIndex("by_uuid", (q) => q.eq("uuid", args.uuid)).unique();
     if (!run || run.team !== team._id) return [];
     return (await ctx.db.query("fixes").withIndex("by_run", (q) => q.eq("run", run._id)).take(500)).filter((f) => f.url).map((f) => ({ finding: f.finding, tracker: f.tracker as string, kind: f.kind, name: f.name, url: f.url }));
   },

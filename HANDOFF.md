@@ -2,7 +2,7 @@
 
 The owner's own notes on climbOS: what it does, where everything is and what is left. Not for customers. After every change, update "Current state", "Next steps" and "Change log", and commit it.
 
-Last updated: 2026-12-20
+Last updated: 2026-12-21
 
 ## What climbOS is
 
@@ -102,13 +102,31 @@ An admin is anyone whose address is in `STAFF_EMAILS` on the production Convex d
 - A model for each of eight jobs: create visitors, read the website, reasons to visit, play the visitors, write the report, check the findings, answer as a visitor, translate. Three presets set all of them: Lowest cost, Balanced and Recommended.
 - What each job cost in the last 30 days, and an estimate per test. Admins see the real Anthropic cost on every test; everyone else sees credit.
 
-## Who can do what in a team
+## User hierarchy
 
-| | Member | Admin | Owner |
-|---|---|---|---|
-| Run tests, see reports, edit visitors, share, export, connect a chat app | yes | yes | yes |
-| People, branding, credit, API keys, webhooks, test defaults | | yes | yes |
-| Hand over or delete the team | | | yes |
+climbOS itself:
+
+| | Platform owner | climbOS staff |
+|---|---|---|
+| Anthropic key, monthly limit, models and prices, live view, who pays, extras like own key | yes | sees, can't change |
+| Give or take credit | up to $1,000 at once | up to $100 at once (`STAFF_GRANT_MOST`) |
+| Invite, reset authenticators, suspend or restore people | yes | yes, but not the platform owner's account |
+| Delete any team | yes | |
+| Open a team's reports | only as a member of it | only as a member of it |
+| Who is staff | sets `STAFF_EMAILS` | |
+
+The platform owner is the address in `OWNER_EMAILS` (comma separated), or the first address in `STAFF_EMAILS` when `OWNER_EMAILS` isn't set. Code: `isPlatformOwner` and `platformOwner()` in `apps/cloud/convex/access.ts`.
+
+In a team:
+
+| | Viewer | Member | Admin | Owner |
+|---|---|---|---|---|
+| Read and share reports, export, change own picture | yes | yes | yes | yes |
+| Start tests, quick checks, comparisons, schedules, retests; create visitors; ask visitors; translate; assistant (spends credit) | | yes | yes | yes |
+| Invite and remove people, roles below admin, branding, connections, API keys, anyone's picture, let a test spend past its limit | | | yes | yes |
+| Make or change admins, buy credit, automatic top-up, hand over, delete the team | | | | yes |
+
+The backend enforces all of it: `member()` turns viewers away unless a function passes `"viewer"`, and `caller()` lets viewers read but not write. Profile pictures are 256-pixel WebP squares in Convex storage (`users.picture`), served by `/api/pictures/<user>` only to teammates and staff.
 
 ## Money
 
@@ -199,9 +217,9 @@ Owner decisions of 2026-12-21, in build order:
 1. **Live test screen.** Full width, header lined up with the content. A large stage follows one active visitor: latest screenshot, an animated pointer and click ripple at the click point, every thought in full, and a step feed. A roster of all visitors' avatars and statuses sits beside it; click one to watch them, otherwise it moves to the next active visitor. Extras: live counters (pages, clicks, left, still going), first impressions so far, and a timeline of the test's phases with a time estimate. An Admin setting turns the detailed view on for everyone, only climbOS staff, or nobody (others get the simple grid).
 2. **Projects.** A project is one website. The sidebar lists projects with the site's favicon, plus a small grade badge (a spinner ring while it runs; the first letter if there's no favicon). Sort (latest, name, grade, most problems), pin, drag to reorder, group into collapsible folders, archive. A Projects page with a card or table per site: favicon, latest grade and trend, open problems, last tested, next schedule; search, filters and bulk move/archive/delete.
 3. **Smart search.** Claude Haiku (not Gemini) turns a question such as "sites that failed Technical" into filters and terms. Convex search and filters find candidates across reports, findings, visitors' visits and technical checks; Haiku ranks the best. Charged as credit, shown in Spending as "Searched: …". Every result links to the exact report, finding or visitor.
-4. **Profile pictures.** Anyone uploads their own picture (Settings > Account); a team's Owner and Admins can upload or change any member's picture (Settings > Team). Shown wherever a person appears: sidebar, Spending, team list, assistant.
-5. **User hierarchy.** Platform owner (only the product owner: keys, limits, prices, who is staff) above climbOS staff (support work only). Teams: Owner (buys credit, hands over, deletes) > Admin (members, roles below Admin, branding, pictures, approves spending; spends but never buys) > Member > Viewer (new, read-only: sees and shares reports). Staff open a team's reports only when the team invites them.
-6. **Comments on reports.** Threads on each finding, on a visitor's step (a point in the replay or screenshot), one general thread per report, and on any highlighted text. @mentions (email + bell), resolve/reopen, assign to a teammate with done/not done, and a bell in the sidebar for replies and mentions. Everyone in the team comments, Viewers too.
+4. **Profile pictures.** Built 2026-12-21, not deployed. Anyone uploads their own picture (Settings > Account); a team's Owner and Admins can upload or change any member's picture (Settings > Team). Shown wherever a person appears: sidebar, Spending, team list, assistant.
+5. **User hierarchy.** Built 2026-12-21, not deployed (see [User hierarchy](#user-hierarchy)). Platform owner (only the product owner: keys, limits, prices, who is staff) above climbOS staff (support work only). Teams: Owner (buys credit, hands over, deletes) > Admin (members, roles below Admin, branding, pictures, approves spending; spends but never buys) > Member > Viewer (new, read-only: sees and shares reports). Staff open a team's reports only when the team invites them.
+6. **Comments on reports.** Built 2026-12-21, not deployed. Threads on each finding, on a visitor's step (a point in the replay or screenshot), one general thread per report, and on any highlighted text. @mentions (email + bell), resolve/reopen, assign to a teammate with done/not done, and a bell in the sidebar for replies and mentions. Everyone in the team comments, Viewers too.
 
 
 Only the owner can do 1 to 4. The Resend key is in place since 2026-12-21.
@@ -215,6 +233,12 @@ Only the owner can do 1 to 4. The Resend key is in place since 2026-12-21.
 7. Renew both Developer ID certificates before 2027-02-01.
 
 ## Change log
+
+- 2026-12-21: Comments on reports (convex/comments.ts, screens/comments.tsx). A Comments button in the report header opens a right-hand panel (filter by kind, Open / Resolved / All). Threads sit on a problem, a visitor's step (marks over the step slider, counts in the visitor list), the whole report, or any highlighted text (select text, press Comment; open quotes are marked with the browser's highlight layer). @mentions email and ring the bell; replies ring the thread's people; threads can be resolved, reopened and given to a teammate with done or not done. Everyone in the team comments, Viewers too; writers edit their own, owners and admins delete any. Notifications sit in the sidebar footer. Shared links show no comments. New tables: threads, comments, notifications (erased with the report). Also: a schedule whose maker became a Viewer turns off with a reason instead of starting; a member who turns it on again takes it over.
+
+- 2026-12-21: Projects and smart search. The sidebar lists projects (one per website) instead of reports: favicon (via /api/favicon, Google's icon service, letter on a tint when there is none), a grade badge or a turning ring while a test runs, sort (your order, latest, name, grade, most problems), pin, drag to reorder, folders that fold (drop a site on a folder to file it), archive. /app/projects lists every site with trend, open problems, last tested and next schedule, with search, folder and grade filters and bulk move, archive and delete; /app/projects/<site> lists its tests and starts a new one with the address filled in. New `projects` table (pinned, order, folder, archivedAt) and a `by_team_host` index on runs; filing a site files its tests and schedules too. Enter in the sidebar search (or Ask) opens /app/search: Haiku turns the question into filters (search.plan), the backend reads at most 120 recent reports and 300 visits (search.candidates), Haiku picks up to 12 with a reason (search.rank). Both calls are one "Searched: …" line in Spending, type Searches. Not deployed; not tried with real Claude.
+
+- 2026-12-21: Profile pictures and the user hierarchy. Anyone sets their own picture in Settings > Account; owners and admins change anyone's from the Team list. Pictures show in the sidebar (the team square shows its logo when it has one), the Team list and Admin. New Viewer role: reads and shares reports, can't start or spend anything (buttons hidden with a note, refused by the backend). Admins can't buy credit, set top-up, make admins or remove admins; only owners and admins let a test spend past its limit. Platform owner above staff: only they change keys, limits, models, live view and who pays, give more than $100 at once or delete a team (new Admin > team menu). Schema: `viewer` role and optional `users.picture`. New tests in `apps/cloud/test/cloud.test.ts` ("who can do what"). Not deployed; set `OWNER_EMAILS` in Convex if the platform owner isn't the first address in `STAFF_EMAILS`. Spending rows don't show pictures yet.
 
 - 2026-12-21: Live test screen built (screens/live.tsx): full width, phase timeline with time left, live counters, a stage following one visitor (screenshot, gliding pointer with ripple, full thoughts, step feed), roster, first impressions. Admin > Claude and cost has a "Live test view" switch (everyone, staff, nobody; settings.liveView; runs.get returns detail). Not yet seen with a real running test, not deployed.
 

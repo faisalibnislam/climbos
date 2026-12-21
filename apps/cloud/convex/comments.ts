@@ -1,0 +1,238 @@
+// Comments on reports: threads on a finding, a visitor's step, highlighted text, or the report as a whole.
+// Everyone in the team takes part, Viewers too: talking isn't spending. Shared links never see any of it.
+import { v } from "convex/values";
+import type { Doc, Id } from "./_generated/dataModel";
+import { internalMutation, internalQuery, type MutationCtx, type QueryCtx } from "./_generated/server";
+import { atLeast, limit, member, membership } from "./access";
+import { fail, MINUTE } from "./lib";
+import { send } from "./mail";
+import { pictureOf } from "./pictures";
+import { commentAnchor } from "./schema";
+
+type Ctx = QueryCtx | MutationCtx;
+type Anchor = Doc<"threads">["anchor"];
+/** The longest comment, in characters. */
+export const LONGEST = 4000;
+const THREADS = 300, COMMENTS = 2000, MENTIONS = 20, BELL = 40;
+const site = () => process.env.SITE_URL ?? "https://climbos.app";
+
+/** A comment as it is kept: no control characters but line breaks and tabs, no more than LONGEST characters. */
+export function cleanBody(body: string) {
+  // eslint-disable-next-line no-control-regex
+  const kept = body.replace(/\r\n?/g, "\n").replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, "").replace(/\n{4,}/g, "\n\n\n").trim();
+  if (!kept) fail("invalid", "Write something first.");
+  if (kept.length > LONGEST) fail("invalid", `Keep a comment under ${LONGEST.toLocaleString("en")} characters.`);
+  return kept;
+}
+const short = (s: string | undefined, most: number) => (s ?? "").replace(/\s+/g, " ").trim().slice(0, most);
+
+/** Checks where a thread goes, and gives the spot it shares with others there. */
+export function placeOf(a: Anchor): { anchor: Anchor; spot: string } {
+  if (a.kind === "report") return { anchor: { kind: "report" }, spot: "report" };
+  if (a.kind === "finding") {
+    const key = short(a.key, 100);
+    if (!key) fail("invalid", "Choose a problem.");
+    return { anchor: { kind: "finding", key }, spot: `finding:${key}` };
+  }
+  if (a.kind === "step") {
+    const visit = short(a.visit, 40), step = a.step ?? -1;
+    if (!visit || !Number.isInteger(step) || step < 0 || step > 10_000) fail("invalid", "Choose a step.");
+    return { anchor: { kind: "step", visit, step }, spot: `step:${visit}:${step}` };
+  }
+  const quote = short(a.quote, 500), tab = short(a.tab, 30);
+  if (quote.length < 2) fail("invalid", "Highlight some text first.");
+  return { anchor: { kind: "text", quote, ...(tab ? { tab } : {}) }, spot: "text" };
+}
+
+async function runOf(ctx: Ctx, team: Id<"teams">, uuid: string) {
+  const run = await ctx.db.query("runs").withIndex("by_uuid", (q) => q.eq("uuid", uuid)).unique();
+  if (!run || run.team !== team || run.deletedAt) fail("not_found", "That report doesn’t exist.");
+  return run;
+}
+async function threadOf(ctx: Ctx, team: Id<"teams">, id: string) {
+  const known = ctx.db.normalizeId("threads", id), t = known && (await ctx.db.get(known));
+  const run = t && (await ctx.db.get(t.run));
+  if (!t || t.team !== team || !run || run.deletedAt) fail("not_found", "That comment is gone.");
+  return { thread: t, run };
+}
+/** Only people in the team can be mentioned or given a thread. */
+async function teammates(ctx: Ctx, team: Id<"teams">, ids: string[]) {
+  const out: Id<"users">[] = [];
+  for (const id of [...new Set(ids)].slice(0, MENTIONS)) {
+    const user = ctx.db.normalizeId("users", id);
+    if (user && (await membership(ctx, user, team))) out.push(user);
+  }
+  return out;
+}
+
+/** Tells people: the bell for everyone named, and an email for each mention. Never the person who wrote it. */
+async function tell(ctx: MutationCtx, t: Doc<"threads">, run: Doc<"runs">, by: Doc<"users">, body: string, mentioned: Id<"users">[], kind: "reply" | "first") {
+  const now = Date.now(), told = new Set<string>([by._id]);
+  const ring = async (user: Id<"users">, what: "mention" | "reply" | "assigned") => {
+    if (told.has(user)) return false;
+    told.add(user);
+    await ctx.db.insert("notifications", { user, team: t.team, kind: what, thread: t._id, run: run._id, by: by._id, at: now });
+    return true;
+  };
+  for (const user of mentioned) {
+    if (!(await ring(user, "mention"))) continue;
+    const to = await ctx.db.get(user);
+    if (to && !to.suspended) await send(ctx, to.email, `${by.name || "A teammate"} mentioned you on the ${run.host} report`, `${by.name || "A teammate"} wrote:\n\n${short(body, 600)}\n\nOpen the comment: ${site()}/app/tests/${run.uuid}?thread=${t._id}`);
+  }
+  if (kind === "first") return;
+  // A reply rings for everyone already in the thread, and whoever it's assigned to.
+  const earlier = await ctx.db.query("comments").withIndex("by_thread", (q) => q.eq("thread", t._id)).take(200);
+  for (const user of [t.createdBy, ...(t.assignee ? [t.assignee] : []), ...earlier.filter((c) => !c.deletedAt).map((c) => c.by)]) if (await membership(ctx, user, t.team)) await ring(user, "reply");
+}
+
+/** Every thread on a report, with its comments and the people who can be mentioned. */
+export const of = internalQuery({
+  args: { token: v.string(), team: v.id("teams"), uuid: v.string() },
+  handler: async (ctx, args) => {
+    const { team, user, role } = await member(ctx, args.token, args.team, "viewer"), run = await runOf(ctx, team._id, args.uuid);
+    const threads = await ctx.db.query("threads").withIndex("by_run", (q) => q.eq("run", run._id)).order("desc").take(THREADS);
+    const comments = await ctx.db.query("comments").withIndex("by_run", (q) => q.eq("run", run._id)).take(COMMENTS);
+    const people = await Promise.all((await ctx.db.query("members").withIndex("by_team", (q) => q.eq("team", team._id)).take(200)).map(async (m) => {
+      const u = await ctx.db.get(m.user);
+      return u && { id: u._id as string, name: u.name || u.email.split("@")[0]!, picture: pictureOf(u) };
+    }));
+    const byThread = new Map<string, Doc<"comments">[]>();
+    for (const c of comments) byThread.set(c.thread, [...(byThread.get(c.thread) ?? []), c]);
+    return {
+      me: user._id as string, manages: atLeast(role, "admin"), people: people.filter((p) => p !== null),
+      threads: threads.map((t) => ({
+        id: t._id as string, anchor: t.anchor, resolvedAt: t.resolvedAt ?? null, resolvedBy: (t.resolvedBy ?? null) as string | null, assignee: (t.assignee ?? null) as string | null, done: Boolean(t.done),
+        createdBy: t.createdBy as string, createdAt: t.createdAt, updatedAt: t.updatedAt,
+        comments: (byThread.get(t._id) ?? []).map((c) => ({ id: c._id as string, by: c.by as string, body: c.deletedAt ? "" : c.body, mentions: c.deletedAt ? [] : (c.mentions as string[]), createdAt: c.createdAt, editedAt: c.editedAt ?? null, deleted: Boolean(c.deletedAt) })),
+      })),
+    };
+  },
+});
+
+/** Starts a thread, or adds to the one already there for a problem, a step or the report. */
+export const start = internalMutation({
+  args: { token: v.string(), team: v.id("teams"), uuid: v.string(), anchor: commentAnchor, body: v.string(), mentions: v.array(v.string()) },
+  handler: async (ctx, args) => {
+    const { team, user } = await member(ctx, args.token, args.team, "viewer"), run = await runOf(ctx, team._id, args.uuid);
+    await limit(ctx, `comment:${user._id}`, 60, 10 * MINUTE, "That’s a lot of comments. Wait a few minutes.");
+    const body = cleanBody(args.body), mentions = await teammates(ctx, team._id, args.mentions), { anchor, spot } = placeOf(args.anchor), now = Date.now();
+    const there = spot === "text" ? null : await ctx.db.query("threads").withIndex("by_spot", (q) => q.eq("run", run._id).eq("spot", spot)).first();
+    if (!there && (await ctx.db.query("threads").withIndex("by_run", (q) => q.eq("run", run._id)).take(THREADS)).length >= THREADS) fail("invalid", `A report can have ${THREADS} threads.`);
+    const id = there?._id ?? (await ctx.db.insert("threads", { team: team._id, run: run._id, spot, anchor, createdBy: user._id, createdAt: now, updatedAt: now }));
+    if (there) await ctx.db.patch(id, { updatedAt: now });
+    await ctx.db.insert("comments", { thread: id, team: team._id, run: run._id, by: user._id, body, mentions, createdAt: now });
+    await tell(ctx, (await ctx.db.get(id))!, run, user, body, mentions, there ? "reply" : "first");
+    return id as string;
+  },
+});
+
+export const reply = internalMutation({
+  args: { token: v.string(), team: v.id("teams"), thread: v.string(), body: v.string(), mentions: v.array(v.string()) },
+  handler: async (ctx, args) => {
+    const { team, user } = await member(ctx, args.token, args.team, "viewer"), { thread, run } = await threadOf(ctx, team._id, args.thread);
+    await limit(ctx, `comment:${user._id}`, 60, 10 * MINUTE, "That’s a lot of comments. Wait a few minutes.");
+    if ((await ctx.db.query("comments").withIndex("by_run", (q) => q.eq("run", run._id)).take(COMMENTS)).length >= COMMENTS) fail("invalid", "This report has as many comments as it can hold.");
+    const body = cleanBody(args.body), mentions = await teammates(ctx, team._id, args.mentions), now = Date.now();
+    const id = await ctx.db.insert("comments", { thread: thread._id, team: team._id, run: run._id, by: user._id, body, mentions, createdAt: now });
+    await ctx.db.patch(thread._id, { updatedAt: now });
+    await tell(ctx, thread, run, user, body, mentions, "reply");
+    return id as string;
+  },
+});
+
+async function commentOf(ctx: MutationCtx, team: Id<"teams">, id: string) {
+  const known = ctx.db.normalizeId("comments", id), c = known && (await ctx.db.get(known));
+  if (!c || c.team !== team || c.deletedAt) fail("not_found", "That comment is gone.");
+  return c;
+}
+
+/** Only the person who wrote it changes a comment. New mentions are told; earlier ones aren't told again. */
+export const edit = internalMutation({
+  args: { token: v.string(), team: v.id("teams"), comment: v.string(), body: v.string(), mentions: v.array(v.string()) },
+  handler: async (ctx, args) => {
+    const { team, user } = await member(ctx, args.token, args.team, "viewer"), c = await commentOf(ctx, team._id, args.comment);
+    if (c.by !== user._id) fail("forbidden", "Only the person who wrote a comment can change it.");
+    const body = cleanBody(args.body), mentions = await teammates(ctx, team._id, args.mentions), added = mentions.filter((m) => !c.mentions.includes(m));
+    await ctx.db.patch(c._id, { body, mentions, editedAt: Date.now() });
+    const { thread, run } = await threadOf(ctx, team._id, c.thread);
+    if (added.length) await tell(ctx, thread, run, user, body, added, "first");
+  },
+});
+
+/** The writer, or the team's Owner or an Admin. A thread with nothing left in it goes too. */
+export const remove = internalMutation({
+  args: { token: v.string(), team: v.id("teams"), comment: v.string() },
+  handler: async (ctx, args) => {
+    const { team, user, role } = await member(ctx, args.token, args.team, "viewer"), c = await commentOf(ctx, team._id, args.comment);
+    if (c.by !== user._id && !atLeast(role, "admin")) fail("forbidden", "Only the writer, the owner or an admin can delete a comment.");
+    await ctx.db.patch(c._id, { body: "", mentions: [], deletedAt: Date.now() });
+    const rest = await ctx.db.query("comments").withIndex("by_thread", (q) => q.eq("thread", c.thread)).take(500);
+    if (rest.some((x) => !x.deletedAt)) return { thread: true };
+    for (const x of rest) await ctx.db.delete(x._id);
+    for (const n of await ctx.db.query("notifications").withIndex("by_thread", (q) => q.eq("thread", c.thread)).take(500)) await ctx.db.delete(n._id);
+    await ctx.db.delete(c.thread);
+    return { thread: false };
+  },
+});
+
+/** Anyone in the team resolves or opens a thread again. */
+export const resolve = internalMutation({
+  args: { token: v.string(), team: v.id("teams"), thread: v.string(), resolved: v.boolean() },
+  handler: async (ctx, args) => {
+    const { team, user } = await member(ctx, args.token, args.team, "viewer"), { thread } = await threadOf(ctx, team._id, args.thread);
+    await ctx.db.patch(thread._id, args.resolved ? { resolvedAt: Date.now(), resolvedBy: user._id } : { resolvedAt: undefined, resolvedBy: undefined });
+  },
+});
+
+/** Gives a thread to a teammate, or to nobody, and marks it done or not. The new assignee hears about it. */
+export const assign = internalMutation({
+  args: { token: v.string(), team: v.id("teams"), thread: v.string(), assignee: v.optional(v.union(v.string(), v.null())), done: v.optional(v.boolean()) },
+  handler: async (ctx, args) => {
+    const { team, user } = await member(ctx, args.token, args.team, "viewer"), { thread, run } = await threadOf(ctx, team._id, args.thread);
+    if (args.assignee !== undefined) {
+      const to = args.assignee === null ? null : (await teammates(ctx, team._id, [args.assignee]))[0];
+      if (to === undefined) fail("invalid", "Choose someone in the team.");
+      await ctx.db.patch(thread._id, { assignee: to ?? undefined, done: false });
+      if (to && to !== thread.assignee && to !== user._id) await ctx.db.insert("notifications", { user: to, team: team._id, kind: "assigned", thread: thread._id, run: run._id, by: user._id, at: Date.now() });
+    }
+    if (args.done !== undefined) {
+      if (!(args.assignee !== undefined ? args.assignee : thread.assignee)) fail("invalid", "Give it to someone first.");
+      await ctx.db.patch(thread._id, { done: args.done });
+    }
+  },
+});
+
+/** The bell: the latest news for this person in this team, and how many are unread. */
+export const inbox = internalQuery({
+  args: { token: v.string(), team: v.id("teams") },
+  handler: async (ctx, args) => {
+    const { team, user } = await member(ctx, args.token, args.team, "viewer");
+    const unread = (await ctx.db.query("notifications").withIndex("by_unread", (q) => q.eq("user", user._id).eq("team", team._id).eq("readAt", undefined)).take(100)).length;
+    const rows = await ctx.db.query("notifications").withIndex("by_user", (q) => q.eq("user", user._id).eq("team", team._id)).order("desc").take(BELL);
+    const items = await Promise.all(rows.map(async (n) => {
+      const [run, thread, by] = [await ctx.db.get(n.run), await ctx.db.get(n.thread), await ctx.db.get(n.by)];
+      if (!run || run.deletedAt || !thread) return null;
+      const last = (await ctx.db.query("comments").withIndex("by_thread", (q) => q.eq("thread", n.thread).lte("createdAt", n.at)).order("desc").take(5)).find((c) => !c.deletedAt);
+      return {
+        id: n._id as string, kind: n.kind, at: n.at, read: Boolean(n.readAt), uuid: run.uuid, host: run.host, thread: n.thread as string, anchor: thread.anchor,
+        by: by ? { name: by.name || by.email.split("@")[0]!, picture: pictureOf(by) } : { name: "Someone", picture: null }, text: short(last?.body, 160),
+      };
+    }));
+    return { unread, items: items.filter((x) => x !== null) };
+  },
+});
+
+/** Marks some news read, or all of it. */
+export const read = internalMutation({
+  args: { token: v.string(), team: v.id("teams"), ids: v.optional(v.array(v.string())), thread: v.optional(v.string()) },
+  handler: async (ctx, args) => {
+    const { team, user } = await member(ctx, args.token, args.team, "viewer"), now = Date.now();
+    const unread = await ctx.db.query("notifications").withIndex("by_unread", (q) => q.eq("user", user._id).eq("team", team._id).eq("readAt", undefined)).take(500);
+    for (const n of unread) if ((!args.ids && !args.thread) || args.ids?.includes(n._id) || n.thread === args.thread) await ctx.db.patch(n._id, { readAt: now });
+  },
+});
+
+/** Someone left the team: their bell there goes. */
+export async function forgetBell(ctx: MutationCtx, team: Id<"teams">, user: Id<"users">) {
+  for (const n of await ctx.db.query("notifications").withIndex("by_user", (q) => q.eq("user", user).eq("team", team)).take(1000)) await ctx.db.delete(n._id);
+}

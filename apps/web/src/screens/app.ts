@@ -9,7 +9,18 @@ export type Role = Me["teams"][number]["role"];
 export type App = { me: Me; team: TeamId; role: Role; switchTeam: (id: TeamId, /** Where to go after. */ to?: string) => Promise<void> };
 export const AppContext = createContext<App | null>(null);
 export const useApp = () => useContext(AppContext)!;
-export const manages = (r: Role) => r !== "member";
+/** Owners and admins: people, branding, connections. */
+export const manages = (r: Role) => r === "owner" || r === "admin";
+/** Everyone but viewers may run tests and spend credit. */
+export const spends = (r: Role) => r !== "viewer";
+export const VIEWER_NOTE = "Viewers can read reports but can’t start tests.";
+export const roleName: Record<Role, string> = { owner: "Owner", admin: "Admin", member: "Member", viewer: "Viewer" };
+export const roleNote: Record<Role, string> = {
+  owner: "Everything, plus buying credit, handing over and deleting the team.",
+  admin: "People, roles below admin, branding and connections. Spends credit.",
+  member: "Runs tests, reads and shares reports.",
+  viewer: "Reads and shares reports. Can’t start tests or spend credit.",
+};
 
 /** The set everyone starts with. The Mac app uses the same id. */
 export const EVERYDAY = "built-in";

@@ -1,7 +1,7 @@
 // Who is asking, and what they may do. Every function that serves a person, an API key or an app goes through here.
 import type { Doc, Id } from "./_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
-import { fail, MINUTE, sha256 } from "./lib";
+import { fail, MINUTE, normEmail, sha256 } from "./lib";
 
 type Ctx = QueryCtx | MutationCtx;
 export type Role = Doc<"members">["role"];
@@ -35,13 +35,26 @@ export async function proved(ctx: Ctx, token: string) {
   return found;
 }
 
-const RANK: Record<Role, number> = { member: 0, admin: 1, owner: 2 };
+// A team's roles, lowest first. A viewer reads and shares reports; a member also runs tests and spends credit;
+// an admin manages people, roles below admin, branding and connections; the owner alone buys credit, hands over and deletes.
+const RANK: Record<Role, number> = { viewer: 0, member: 1, admin: 2, owner: 3 };
+export const atLeast = (role: Role, least: Role) => RANK[role] >= RANK[least];
+export const VIEWER_NOTE = "Viewers can read reports but can’t start tests.";
+const REFUSED: Record<Role, string> = {
+  viewer: "That team doesn’t exist, or you aren’t in it.",
+  member: `${VIEWER_NOTE} Ask an admin to make you a member.`,
+  admin: "Only the owner or an admin can do this.",
+  owner: "Only the team’s owner can do this.",
+};
 
 export async function membership(ctx: Ctx, user: Id<"users">, team: Id<"teams">) {
   return await ctx.db.query("members").withIndex("by_team_user", (q) => q.eq("team", team).eq("user", user)).unique();
 }
 
-/** A member of the team with at least this role. Someone outside it hears the same as for a team that doesn't exist. */
+/**
+ * A member of the team with at least this role. Someone outside it hears the same as for a team that doesn't exist.
+ * The default turns viewers away, so anything that changes or spends must not lower it; reads pass "viewer".
+ */
 export async function member(ctx: Ctx, token: string, team: Id<"teams">, least: Role = "member") {
   const found = await person(ctx, token);
   return { ...found, ...(await roleIn(ctx, found.user, team, least)) };
@@ -49,12 +62,12 @@ export async function member(ctx: Ctx, token: string, team: Id<"teams">, least: 
 export async function roleIn(ctx: Ctx, user: Doc<"users">, teamId: Id<"teams">, least: Role) {
   const [team, m] = [await ctx.db.get(teamId), await membership(ctx, user._id, teamId)];
   if (!team || team.deletedAt || !m) fail("not_found", "That team doesn’t exist, or you aren’t in it.");
-  if (RANK[m.role] < RANK[least]) fail("forbidden", least === "owner" ? "Only the team’s owner can do this." : "Only the owner or an admin can do this.");
+  if (!atLeast(m.role, least)) fail("forbidden", REFUSED[least]);
   return { team, role: m.role };
 }
 
-/** A person, an API key or a connected app: whichever the token belongs to. */
-export async function caller(ctx: Ctx, token: string, teamId: Id<"teams"> | null, scope: Scope): Promise<{ team: Doc<"teams">; user?: Doc<"users">; program: boolean }> {
+/** A person, an API key or a connected app: whichever the token belongs to. A person needs `least`; by default viewers may read but not write. */
+export async function caller(ctx: Ctx, token: string, teamId: Id<"teams"> | null, scope: Scope, least?: Role): Promise<{ team: Doc<"teams">; user?: Doc<"users">; program: boolean }> {
   if (token.startsWith("cos_")) {
     const hash = await sha256(token);
     const oauth = token.startsWith("cos_at_");
@@ -71,7 +84,7 @@ export async function caller(ctx: Ctx, token: string, teamId: Id<"teams"> | null
     return { team, user: grant ? owner : undefined, program: true };
   }
   if (!teamId) fail("invalid", "Choose a team.");
-  const m = await member(ctx, token, teamId);
+  const m = await member(ctx, token, teamId, least ?? (scope.endsWith(":read") ? "viewer" : "member"));
   return { team: m.team, user: m.user, program: false };
 }
 
@@ -84,6 +97,24 @@ export async function provedStaff(ctx: Ctx, token: string) {
   await proved(ctx, token);
   return await staff(ctx, token);
 }
+
+/**
+ * The platform owner: the product owner, above every other member of staff. Set by OWNER_EMAILS (comma separated);
+ * without it, the first address in STAFF_EMAILS. Only they change the Anthropic key, the monthly limit, the models,
+ * the live view, who pays, and give credit past STAFF_GRANT_MOST.
+ */
+export function isPlatformOwner(email: string) {
+  const listed = (name: string) => (process.env[name] ?? "").split(",").map(normEmail).filter(Boolean);
+  const owners = listed("OWNER_EMAILS").length ? listed("OWNER_EMAILS") : listed("STAFF_EMAILS").slice(0, 1);
+  return owners.includes(normEmail(email));
+}
+export async function platformOwner(ctx: Ctx, token: string) {
+  const found = await provedStaff(ctx, token);
+  if (!isPlatformOwner(found.user.email)) fail("forbidden", "Only the platform owner can change this.");
+  return found;
+}
+/** The most credit, in dollars, that staff other than the platform owner may give or take at once. */
+export const STAFF_GRANT_MOST = 100;
 
 /** Counts a try and refuses past the limit. */
 export async function limit(ctx: MutationCtx, key: string, most: number, per: number, message = "Too many tries. Wait a few minutes, then try again.") {

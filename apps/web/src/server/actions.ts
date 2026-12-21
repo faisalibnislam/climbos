@@ -9,7 +9,8 @@ import type { Args, Result } from "@climbos/cloud/client";
 import { estimateTranslation, fixTask, fixTitle, hostOf, isComplete, withFaces, type Persona, type Run } from "@climbos/engine";
 import { z } from "zod";
 import { cloud, CloudError, env, site } from "./cloud";
-import { answerOf, describePeople, translateAll, writePeople } from "./people";
+import { act, answerOf, describePeople, gateway, plainly, translateAll, writePeople } from "./people";
+import { plan as planSearch, rank as rankSearch, type Plan } from "./ask";
 import { textsOf } from "./report";
 import { deviceName, forget, ipOf, isMacApp, keep } from "./session";
 import { assemble, people, prepare, retest, startTest, type StartInput } from "./tests";
@@ -20,16 +21,29 @@ export const direct = [
   "teams.create", "teams.get", "teams.rename", "teams.setDefaults", "teams.invite", "teams.cancelInvite", "teams.answerInvite", "teams.setRole", "teams.remove", "teams.handOver", "teams.destroy",
   "teams.setBranding", "teams.setDomain", "teams.history", "credits.history", "credits.balance", "credits.checkout", "spending.list", "spending.steps",
   "runs.list", "runs.get", "runs.pair", "runs.file", "runs.control", "runs.remove", "runs.sets",
+  "projects.list", "projects.tests", "projects.set", "projects.reorder", "projects.remove",
   "folders.list", "folders.save", "folders.remove", "folders.sendReport", "schedules.list", "schedules.change", "schedules.remove", "topUp.set", "topUp.stop", "topUp.again",
   "problems.list", "problems.mark", "afterwards.questions", "afterwards.languages", "fixes.connect", "fixes.disconnect", "fixes.of",
   "signIns.list", "signIns.remove", "shares.create", "shares.remove", "shares.of", "keys.create", "keys.remove", "keys.list", "keys.client", "keys.approve", "keys.disconnect", "hooks.add", "hooks.remove", "hooks.list",
   "models.get", "models.set", "models.account", "models.removeKey", "models.setMonthLimit", "models.setLiveView", "admin.payFor", "models.setForTeam", "admin.overview", "admin.search", "admin.allowCustomKey", "admin.allowFixes", "admin.grant", "admin.suspend", "admin.resetSecond", "admin.invite", "admin.invites", "admin.teams", "admin.resendInvite", "admin.cancelInvite", "chats.list", "chats.remove",
+  "admin.deleteTeam",
+  "comments.of", "comments.start", "comments.reply", "comments.edit", "comments.remove", "comments.resolve", "comments.assign", "comments.inbox", "comments.read",
 ] as const;
 export type Direct = (typeof direct)[number];
 
 type Ask = { token: string | null; request: Request };
 const signedIn = (a: Ask): string => a.token ?? (() => { throw new CloudError("signed_out", "Sign in to continue."); })();
 type Team = Args<"web", "teams.get">["team"];
+type User = Args<"web", "pictures.set">["user"];
+function searchText(q: unknown) {
+  const r = z.string().trim().min(2, "Type what you’re looking for.").max(300, "Keep the search under 300 characters.").safeParse(q);
+  if (!r.success) throw new CloudError("invalid", r.error.issues[0]!.message);
+  return r.data;
+}
+const planShape = z.object({
+  types: z.array(z.enum(["reports", "findings", "visitors", "checks"])).max(4), hosts: z.array(z.string().max(253)).max(10), terms: z.array(z.string().max(80)).max(12),
+  minScore: z.number().optional(), maxScore: z.number().optional(), maxTechnical: z.number().optional(), severities: z.array(z.string().max(20)).max(4), leave: z.array(z.string().max(30)).max(13), days: z.number().optional(),
+});
 
 /** What to put in DNS so the address is known to be theirs. */
 const proof = (team: string, host: string) => `climbos-${createHmac("sha256", env("WEB_SECRET")).update(`domain:${team}:${host}`).digest("hex").slice(0, 32)}`;
@@ -81,6 +95,17 @@ export const custom = {
     const token = signedIn(a), who = { token, team: p.team, signedIn: p.signedIn === true }, { setup, limit, kind, folder, other } = await prepare(who, p, await cloud("teams.get", { token, team: p.team }));
     if (other) throw new CloudError("invalid", "A comparison can’t be scheduled. Schedule a test of your own website.");
     return await cloud("schedules.create", { ...who, url: setup.url, host: hostOf(setup.url), setup: JSON.stringify(setup), visitors: setup.personas.length, limit, kind, folder, every: p.every, firstAt: Number(p.firstAt), drop: Number(p.drop) });
+  },
+  /** Smart search, in two steps so the page can say what is happening: the question as filters, then the best matches. Both are one action in Spending. */
+  "search.plan": async (a: Ask, p: { team: Team; query: string }) => {
+    const token = signedIn(a), query = searchText(p.query), what = act("search", `Searched: ${query.length > 70 ? `${query.slice(0, 70)}…` : query}`);
+    return { act: what.id, plan: await plainly(() => planSearch(gateway(token, p.team, what), query, new Date().toISOString().slice(0, 10), a.request.signal)) };
+  },
+  "search.rank": async (a: Ask, p: { team: Team; query: string; act: string; plan: Plan }) => {
+    const token = signedIn(a), query = searchText(p.query), plan = planShape.parse(p.plan), id = z.uuid().parse(p.act);
+    const found = await cloud("search.candidates", { token, team: p.team, ...plan });
+    const what = { id, label: `Searched: ${query.length > 70 ? `${query.slice(0, 70)}…` : query}`, kind: "search" as const };
+    return { ...(await plainly(() => rankSearch(gateway(token, p.team, what), query, found.items, a.request.signal))), scanned: found.scanned, considered: found.items.length };
   },
   "tests.retest": async (a: Ask, p: { team: Team; uuid: string; finding: string }) => await retest({ token: signedIn(a), team: p.team, source: "web" }, String(p.uuid), String(p.finding)),
   "visitor.ask": async (a: Ask, p: { team: Team; uuid: string; visit: string; question: string }) => {
@@ -169,6 +194,22 @@ export const custom = {
     const sent = await fetch(url, { method: "POST", headers: { "content-type": "image/png" }, body: new Uint8Array(png) });
     if (!sent.ok) throw new CloudError("server", "The logo couldn’t be saved. Try again.");
     await cloud("teams.setLogo", { token, team, logo: ((await sent.json()) as { storageId: NonNullable<Args<"web", "teams.setLogo">["logo"]> }).storageId });
+  },
+  /** A person's own picture, or, with `team`, the picture of someone in a team the caller runs. The browser sends a square; it is drawn again here. */
+  "picture.save": async (a: Ask, p: { user: User; team?: Team; /** Base64, or null to remove it. */ picture: string | null }) => {
+    const token = signedIn(a), who = { token, user: p.user, ...(p.team ? { team: p.team } : {}) };
+    if (p.picture === null) { await cloud("pictures.set", { ...who, picture: null }); return; }
+    const raw = Buffer.from(String(p.picture), "base64");
+    if (raw.length > 2_000_000) throw new CloudError("invalid", "Use a picture under 2 MB.");
+    const url = await cloud("pictures.uploadUrl", who);
+    const webp = await (async () => {
+      const image = sharp(raw, { limitInputPixels: 40_000_000 }), { format } = await image.metadata();
+      if (!["png", "jpeg", "webp"].includes(format)) throw new Error("format");
+      return await image.rotate().resize({ width: 256, height: 256, fit: "cover", position: "centre" }).webp({ quality: 86 }).toBuffer();
+    })().catch(() => { throw new CloudError("invalid", "Use a PNG, JPEG or WebP picture."); });
+    const sent = await fetch(url, { method: "POST", headers: { "content-type": "image/webp" }, body: new Uint8Array(webp) });
+    if (!sent.ok) throw new CloudError("server", "The picture couldn’t be saved. Try again.");
+    await cloud("pictures.set", { ...who, picture: ((await sent.json()) as { storageId: NonNullable<Args<"web", "pictures.set">["picture"]> }).storageId });
   },
 
   "domain.records": async (a: Ask, p: { team: Team }) => {

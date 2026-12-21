@@ -3,7 +3,7 @@
 import { v } from "convex/values";
 import { internalMutation, internalQuery, type MutationCtx, type QueryCtx } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
-import { caller, member, note, provedStaff, staff } from "./access";
+import { caller, member, note, platformOwner, staff } from "./access";
 import { fail, seal } from "./lib";
 import { monthNow, spentIn } from "./months";
 import { DOLLAR, MODELS } from "./money";
@@ -50,7 +50,7 @@ async function change(ctx: MutationCtx, by: Id<"users">, part: Partial<Omit<Doc<
 export const set = internalMutation({
   args: { token: v.string(), use: modelUse },
   handler: async (ctx, { token, use }) => {
-    const me = await provedStaff(ctx, token);
+    const me = await platformOwner(ctx, token);
     await change(ctx, me.user._id, { use: checked(use) });
     await note(ctx, `climbOS staff (${me.user.email}) chose the models: ${listed(use)}`, { user: me.user._id });
   },
@@ -74,7 +74,7 @@ export const account = internalQuery({
 export const setKey = internalMutation({
   args: { token: v.string(), key: v.string() },
   handler: async (ctx, args) => {
-    const me = await provedStaff(ctx, args.token), key = args.key.trim();
+    const me = await platformOwner(ctx, args.token), key = args.key.trim();
     if (!/^sk-ant-[\w-]{20,200}$/.test(key)) fail("invalid", "That isn’t an Anthropic API key.");
     await change(ctx, me.user._id, { key: { sealed: await seal(key, SEALED_FOR), tail: key.slice(-4), addedAt: Date.now() } });
     await note(ctx, `climbOS staff (${me.user.email}) changed climbOS’s Anthropic key to one ending in ${key.slice(-4)}`, { user: me.user._id });
@@ -83,7 +83,7 @@ export const setKey = internalMutation({
 export const removeKey = internalMutation({
   args: { token: v.string() },
   handler: async (ctx, { token }) => {
-    const me = await provedStaff(ctx, token);
+    const me = await platformOwner(ctx, token);
     await change(ctx, me.user._id, { key: undefined });
     await note(ctx, `climbOS staff (${me.user.email}) removed climbOS’s Anthropic key`, { user: me.user._id });
   },
@@ -96,7 +96,7 @@ export async function liveViewFor(ctx: QueryCtx, user?: Doc<"users">) {
 export const setLiveView = internalMutation({
   args: { token: v.string(), to: v.union(v.literal("everyone"), v.literal("staff"), v.literal("nobody")) },
   handler: async (ctx, { token, to }) => {
-    const me = await provedStaff(ctx, token);
+    const me = await platformOwner(ctx, token);
     await change(ctx, me.user._id, { liveView: to });
     await note(ctx, `climbOS staff (${me.user.email}) showed the live test view to ${to}`, { user: me.user._id });
   },
@@ -104,7 +104,7 @@ export const setLiveView = internalMutation({
 export const setMonthLimit = internalMutation({
   args: { token: v.string(), dollars: v.number() },
   handler: async (ctx, { token, dollars }) => {
-    const me = await provedStaff(ctx, token);
+    const me = await platformOwner(ctx, token);
     if (!Number.isFinite(dollars) || dollars < 1 || dollars > 100_000) fail("invalid", "Use an amount from $1 to $100,000.");
     await change(ctx, me.user._id, { monthLimit: Math.round(dollars * DOLLAR) });
     await note(ctx, `climbOS staff (${me.user.email}) set the monthly limit at Anthropic to $${Math.round(dollars * 100) / 100}`, { user: me.user._id });

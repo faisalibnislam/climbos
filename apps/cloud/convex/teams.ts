@@ -2,14 +2,20 @@ import { v } from "convex/values";
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internalMutation, internalQuery, type MutationCtx, type QueryCtx } from "./_generated/server";
-import { limit, member, membership, note, person, proved, roleIn, staff } from "./access";
+import { atLeast, limit, member, membership, note, person, proved, roleIn, staff, type Role } from "./access";
+import { pictureOf } from "./pictures";
 import { DAY, fail, HOUR, isEmail, normEmail, seal, text } from "./lib";
 import { send } from "./mail";
 import { modelsOf } from "./models";
 import { DOLLAR } from "./money";
 import { forget } from "./signIns";
 
-const grantable = v.union(v.literal("admin"), v.literal("member"));
+const grantable = v.union(v.literal("admin"), v.literal("member"), v.literal("viewer"));
+/** Admins set roles below admin; only the owner makes or changes admins. */
+function mayGrant(mine: Role, theirs: Role | null, next: Role) {
+  if (theirs === "owner") fail("forbidden", "Hand the team over to change the owner.");
+  if (mine !== "owner" && (next === "admin" || theirs === "admin")) fail("forbidden", "Only the owner can make or change admins.");
+}
 const SITE = () => process.env.SITE_URL ?? "https://climbos.app";
 
 export async function createTeam(ctx: MutationCtx, owner: Id<"users">, name: string) {
@@ -69,13 +75,13 @@ export const create = internalMutation({
 export const get = internalQuery({
   args: { token: v.string(), team: v.id("teams") },
   handler: async (ctx, args) => {
-    const { team, role, user } = await member(ctx, args.token, args.team);
+    const { team, role, user } = await member(ctx, args.token, args.team, "viewer");
     const people = [];
     for (const m of await ctx.db.query("members").withIndex("by_team", (q) => q.eq("team", team._id)).take(500)) {
       const u = await ctx.db.get(m.user);
-      if (u) people.push({ id: u._id, name: u.name, email: u.email, role: m.role, you: u._id === user._id });
+      if (u) people.push({ id: u._id, name: u.name, email: u.email, role: m.role, you: u._id === user._id, picture: pictureOf(u) });
     }
-    const invites = role === "member" ? [] : (await ctx.db.query("invites").withIndex("by_team", (q) => q.eq("team", team._id)).take(200))
+    const invites = !atLeast(role, "admin") ? [] : (await ctx.db.query("invites").withIndex("by_team", (q) => q.eq("team", team._id)).take(200))
       .filter((i) => i.expiresAt > Date.now()).map((i) => ({ id: i._id, email: i.email, role: i.role, expiresAt: i.expiresAt }));
     const allowed = await customKeyAllowed(ctx, team);
     return {
@@ -117,7 +123,8 @@ export const setDefaults = internalMutation({
 export const invite = internalMutation({
   args: { token: v.string(), team: v.id("teams"), email: v.string(), role: grantable },
   handler: async (ctx, args) => {
-    const { team, user } = await member(ctx, args.token, args.team, "admin");
+    const { team, user, role } = await member(ctx, args.token, args.team, "admin");
+    mayGrant(role, null, args.role);
     const email = normEmail(args.email);
     if (!isEmail(email)) fail("invalid", "That isn’t an email address.");
     await limit(ctx, `invite:${team._id}`, 50, DAY, "This team has sent 50 invitations today. Try again tomorrow.");
@@ -169,10 +176,10 @@ async function drop(ctx: MutationCtx, team: Id<"teams">, user: Id<"users">) {
 export const setRole = internalMutation({
   args: { token: v.string(), team: v.id("teams"), user: v.id("users"), role: grantable },
   handler: async (ctx, args) => {
-    const { team, user } = await member(ctx, args.token, args.team, "admin");
+    const { team, user, role } = await member(ctx, args.token, args.team, "admin");
     const m = await membership(ctx, args.user, team._id);
     if (!m) fail("not_found", "That person isn’t in the team.");
-    if (m.role === "owner") fail("forbidden", "Hand the team over to change the owner.");
+    mayGrant(role, m.role, args.role);
     await ctx.db.patch(m._id, { role: args.role });
     await note(ctx, `Made ${(await ctx.db.get(args.user))?.email} ${args.role}`, { team: team._id, user: user._id });
   },
@@ -182,8 +189,9 @@ export const remove = internalMutation({
   handler: async (ctx, args) => {
     const me = await person(ctx, args.token);
     const leaving = args.user === me.user._id;
-    const { team } = await roleIn(ctx, me.user, args.team, leaving ? "member" : "admin");
+    const { team, role } = await roleIn(ctx, me.user, args.team, leaving ? "viewer" : "admin");
     if (args.user === team.owner) fail("forbidden", leaving ? "Hand the team over before you leave it." : "The owner can’t be removed.");
+    if (!leaving && role !== "owner" && (await membership(ctx, args.user, team._id))?.role === "admin") fail("forbidden", "Only the owner can remove an admin.");
     await drop(ctx, team._id, args.user);
     await note(ctx, leaving ? "Left the team" : `Removed ${(await ctx.db.get(args.user))?.email}`, { team: team._id, user: me.user._id });
   },
@@ -335,6 +343,6 @@ export async function eraseRun(ctx: MutationCtx, run: Doc<"runs">) {
   for (const i of await ctx.db.query("images").withIndex("by_run", (q) => q.eq("run", run._id)).take(2000)) { await ctx.storage.delete(i.file); await ctx.db.delete(i._id); }
   for (const x of await ctx.db.query("visits").withIndex("by_run", (q) => q.eq("run", run._id)).take(200)) await ctx.db.delete(x._id);
   for (const s of await ctx.db.query("shares").withIndex("by_run", (q) => q.eq("run", run._id)).take(200)) await ctx.db.delete(s._id);
-  for (const table of ["questions", "texts", "fixes"] as const) for (const x of await ctx.db.query(table).withIndex("by_run", (q) => q.eq("run", run._id)).take(500)) await ctx.db.delete(x._id);
+  for (const table of ["questions", "texts", "fixes", "comments", "threads", "notifications"] as const) for (const x of await ctx.db.query(table).withIndex("by_run", (q) => q.eq("run", run._id)).take(500)) await ctx.db.delete(x._id);
   await ctx.db.delete(run._id);
 }

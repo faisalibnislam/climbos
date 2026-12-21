@@ -1,7 +1,8 @@
 import { defineSchema, defineTable } from "convex/server";
 import { v } from "convex/values";
 
-export const role = v.union(v.literal("owner"), v.literal("admin"), v.literal("member"));
+/** A team's roles, highest first. A viewer only reads and shares reports. */
+export const role = v.union(v.literal("owner"), v.literal("admin"), v.literal("member"), v.literal("viewer"));
 export const runStatus = v.union(v.literal("queued"), v.literal("running"), v.literal("paused"), v.literal("finished"), v.literal("interrupted"), v.literal("failed"));
 export const command = v.union(v.literal("pause"), v.literal("resume"), v.literal("finish"), v.literal("cancel"));
 export const pauseReason = v.union(v.literal("owner"), v.literal("limit"), v.literal("credit"), /** climbOS reached its own monthly limit at Anthropic. */ v.literal("month"));
@@ -11,6 +12,11 @@ export const runKind = v.union(v.literal("full"), v.literal("quick"));
 export const relation = v.union(v.literal("competitor"), v.literal("versions"));
 export const every = v.union(v.literal("week"), v.literal("month"), v.literal("update"));
 export const trackerKind = v.union(v.literal("github"), v.literal("linear"), v.literal("jira"));
+/** Where a comment thread sits in a report. A step is a visit's id and the step's index; text is the quote and the tab it was on. */
+export const commentAnchor = v.object({
+  kind: v.union(v.literal("finding"), v.literal("step"), v.literal("report"), v.literal("text")),
+  key: v.optional(v.string()), visit: v.optional(v.string()), step: v.optional(v.number()), quote: v.optional(v.string()), tab: v.optional(v.string()),
+});
 
 /** Every job Claude does. Choices stored before the last four existed follow the job they were part of; see models.ts. */
 export const job = v.union(v.literal("people"), v.literal("prepare"), v.literal("visitors"), v.literal("report"), v.literal("situations"), v.literal("check"), v.literal("questions"), v.literal("translate"));
@@ -53,6 +59,8 @@ export default defineSchema({
     /** Staff let this person's own teams send findings to a task tracker or a coding tool. */
     fixesAllowed: v.optional(v.boolean()),
     lastTeam: v.optional(v.id("teams")),
+    /** Their profile picture: a 256-pixel square WebP. Served only to people who share a team with them, and to staff. */
+    picture: v.optional(v.id("_storage")),
     createdAt: v.number(),
   }).index("by_email", ["email"]),
 
@@ -232,7 +240,14 @@ export default defineSchema({
     deletedAt: v.optional(v.number()),
   }).index("by_uuid", ["uuid"]).index("by_team_date", ["team", "deletedAt", "date"]).index("by_team_updated", ["team", "updatedAt"])
     .index("by_status", ["place", "status", "date"]).index("by_team_status", ["team", "place", "status"]).index("by_deleted", ["deletedAt"])
-    .index("by_pair", ["pair"]).index("by_folder", ["folder"]).index("by_schedule", ["schedule", "date"]),
+    .index("by_pair", ["pair"]).index("by_folder", ["folder"]).index("by_schedule", ["schedule", "date"]).index("by_team_host", ["team", "host", "deletedAt", "date"]),
+
+  /** How a team keeps one website (a project) in its lists. Made the first time someone pins, files, orders or archives it. */
+  projects: defineTable({
+    team: v.id("teams"), /** Without "www.", as tests store it. */ host: v.string(),
+    pinned: v.optional(v.boolean()), /** Place in the team's own order, smallest first. */ order: v.optional(v.number()),
+    folder: v.optional(v.id("folders")), /** Hidden from the sidebar until restored or tested again. */ archivedAt: v.optional(v.number()), updatedAt: v.number(),
+  }).index("by_team", ["team"]).index("by_team_host", ["team", "host"]).index("by_folder", ["folder"]),
 
   /** A website someone signed in to for their visitors: its cookies and storage, sealed. Only that person's tests in that team use it. */
   signIns: defineTable({ team: v.id("teams"), user: v.id("users"), host: v.string(), sealed: v.string(), savedAt: v.number() })
@@ -308,6 +323,25 @@ export default defineSchema({
 
   idempotency: defineTable({ team: v.id("teams"), key: v.string(), run: v.id("runs"), at: v.number() })
     .index("by_team_key", ["team", "key"]).index("by_time", ["at"]),
+
+  /**
+   * Conversations on a report, inside the team. Never on shared links. `spot` groups what one thread is about:
+   * "report", "finding:<id>", "step:<visit>:<index>" (one thread each), or "text" (a thread per highlight).
+   */
+  threads: defineTable({
+    team: v.id("teams"), run: v.id("runs"), spot: v.string(), anchor: commentAnchor,
+    resolvedAt: v.optional(v.number()), resolvedBy: v.optional(v.id("users")), assignee: v.optional(v.id("users")), done: v.optional(v.boolean()),
+    createdBy: v.id("users"), createdAt: v.number(), updatedAt: v.number(),
+  }).index("by_run", ["run", "updatedAt"]).index("by_spot", ["run", "spot"]),
+  comments: defineTable({
+    thread: v.id("threads"), team: v.id("teams"), run: v.id("runs"), by: v.id("users"), body: v.string(), mentions: v.array(v.id("users")),
+    createdAt: v.number(), editedAt: v.optional(v.number()), deletedAt: v.optional(v.number()),
+  }).index("by_thread", ["thread", "createdAt"]).index("by_run", ["run", "createdAt"]),
+  /** The bell: replies, mentions and assignments for one person in one team. */
+  notifications: defineTable({
+    user: v.id("users"), team: v.id("teams"), kind: v.union(v.literal("mention"), v.literal("reply"), v.literal("assigned")),
+    thread: v.id("threads"), run: v.id("runs"), by: v.id("users"), at: v.number(), readAt: v.optional(v.number()),
+  }).index("by_user", ["user", "team", "at"]).index("by_unread", ["user", "team", "readAt"]).index("by_thread", ["thread"]).index("by_run", ["run"]),
 
   /** Security changes: who did what. */
   audit: defineTable({ team: v.optional(v.id("teams")), user: v.optional(v.id("users")), what: v.string(), at: v.number() })

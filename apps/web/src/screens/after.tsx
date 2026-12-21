@@ -7,28 +7,30 @@ import { call, refresh, useAct, useData } from "@/lib/call";
 import { download } from "@/lib/download";
 import { about, money, DOLLAR } from "@/lib/format";
 import { Button, Copy, Field, Icon, Menu, Notice, Select, Sheet, textLink, Waiting } from "@/ui/kit";
-import { useApp } from "./app";
+import { useApp, spends, VIEWER_NOTE } from "./app";
 import { Badge } from "./visitors";
 
 const IDEAS = ["What would have made you buy?", "What almost made you leave?", "What were you looking for and didn’t find?"];
 export function Ask({ id, visit: v }: { id: string; visit: Visit }) {
-  const { team } = useApp(), { data } = useData("afterwards.questions", { team, uuid: id }), [text, setText] = useState(""), [asked, setAsked] = useState(""), { busy, error, act } = useAct(), mine = (data ?? []).filter((q) => q.visit === v.id), first = v.persona.name.split(" ")[0]!;
+  const { team, role } = useApp(), { data } = useData("afterwards.questions", { team, uuid: id }), [text, setText] = useState(""), [asked, setAsked] = useState(""), { busy, error, act } = useAct(), mine = (data ?? []).filter((q) => q.visit === v.id), first = v.persona.name.split(" ")[0]!;
   if (!isComplete(v)) return null;
   const ask = (question: string) => { if (busy || !question.trim()) return; setAsked(question.trim()); void act(async () => { await call("visitor.ask", { team, uuid: id, visit: v.id, question }); setText(""); refresh("afterwards.questions", "credits.balance"); }); };
   return (
     <section className="flex flex-col gap-3 pt-2">
       <div><h2 className="text-section-title">Ask {first}</h2><p className="text-meta text-fg-2">{first} answers from this visit. Each question uses a few cents of credit.</p></div>
       {mine.length > 0 && <ul className="flex flex-col gap-4">{mine.map((q) => <li key={q.id} className="flex flex-col gap-1.5"><p className="font-semibold">{q.question}</p><div className="flex items-start gap-2.5"><Badge person={v.persona} size={26} /><p className="min-w-0 whitespace-pre-wrap">{q.answer}</p></div></li>)}</ul>}
+      {!spends(role) ? <p className="text-meta text-fg-2">{VIEWER_NOTE} Ask a member to put your question.</p> : <>
       {busy && <div className="flex flex-col gap-2"><p className="font-semibold">{asked}</p><Waiting text={`${first} is thinking. This usually takes a few seconds.`} /></div>}
       {!mine.length && !busy && <div className="flex flex-wrap gap-2">{IDEAS.map((q) => <Button key={q} size="small" onClick={() => ask(q)}>{q}</Button>)}</div>}
       <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); ask(text); }}><Field label={`Question for ${first}`} placeholder={`Ask ${first} anything about the visit`} maxLength={500} value={text} onChange={setText} /><Button kind="primary" type="submit" disabled={busy || !text.trim()}>Ask</Button></form>
+      </>}
       {error && <Notice text={error} />}
     </section>
   );
 }
 
 export function Translate({ uuid, host, onClose }: { uuid: string; host: string; onClose: () => void }) {
-  const { team } = useApp(), [language, setLanguage] = useState("es"), { data: done } = useData("afterwards.languages", { team, uuid }), { data: shared } = useData("shares.of", { team, uuid }), { data: state, error: failed } = useData("report.translate", { team, uuid, language, go: false }), { busy, error, act } = useAct(), [saving, setSaving] = useState(false);
+  const { team, role } = useApp(), [language, setLanguage] = useState("es"), { data: done } = useData("afterwards.languages", { team, uuid }), { data: shared } = useData("shares.of", { team, uuid }), { data: state, error: failed } = useData("report.translate", { team, uuid, language, go: false }), { busy, error, act } = useAct(), [saving, setSaving] = useState(false);
   const l = languages.find((x) => x.id === language)!, link = shared ? `${shared.host ? `https://${shared.host}/${shared.share}` : `${location.origin}/r/${shared.share}`}?lang=${language}` : null;
   const save = (format: "pdf" | "html") => { setSaving(true); void act(() => download(`/api/export/${uuid}?team=${team}&format=${format}&language=${language}`, `${host} report (${l.title}).${format}`)).finally(() => setSaving(false)); };
   return (
@@ -37,6 +39,7 @@ export function Translate({ uuid, host, onClose }: { uuid: string; host: string;
         <div className="flex items-center justify-between gap-4">Language<Select label="Language" value={language} disabled={busy} options={languages.map((x) => x.id)} title={(id) => { const x = languages.find((y) => y.id === id)!; return `${x.title}${done?.includes(id) ? ", translated" : ""}`; }} onChange={setLanguage} /></div>
         {busy ? <Waiting now text={saving ? "Preparing the file" : `Translating to ${l.title}. A long report takes a minute or two.`} /> : failed ? <Notice text={failed.message} /> : !state ? <Waiting text="Reading the report" />
           : state.ready ? <><p className="text-fg-2">The report is ready in {l.title}. Grades and numbers are the same.</p><div className="flex flex-wrap gap-2"><Button onClick={() => save("pdf")}>Download PDF</Button><Button onClick={() => save("html")}>Download web page</Button>{link ? <Copy text={link} label="Copy shared link" /> : null}</div>{!link && <p className="text-meta text-fg-2">Turn on sharing to get a link in this language.</p>}</>
+          : !spends(role) ? <p className="text-fg-2">Viewers can’t translate reports. Ask a member to do it.</p>
           : <><p className="text-fg-2">Findings, quotes and labels are translated. Grades and numbers stay as they are. {state.cost < 1 ? `It uses about ${money(Math.max(0.01, state.cost) * DOLLAR)} of credit.` : `It uses ${about(state.cost).toLowerCase()} of credit.`}</p><Button kind="primary" icon="language" className="self-start" onClick={() => void act(async () => { await call("report.translate", { team, uuid, language, go: true }); refresh("report.translate", "afterwards.languages", "credits.balance"); })}>Translate to {l.title}</Button></>}
         {error && <Notice text={error} />}
       </div>
@@ -47,8 +50,8 @@ export function Translate({ uuid, host, onClose }: { uuid: string; host: string;
 const named = { github: "GitHub", linear: "Linear", jira: "Jira" };
 /** Only for teams that climbOS staff have allowed. */
 export function Fix({ run, id, finding: f }: { run: Run; id: string; finding: Finding }) {
-  const { team } = useApp(), router = useRouter(), { data: t } = useData("teams.get", { team }), { data: made } = useData("fixes.of", t?.fixes ? { team, uuid: id } : null), { busy, error, act } = useAct(), [copied, setCopied] = useState(false);
-  if (!t?.fixes) return null;
+  const { team, role } = useApp(), router = useRouter(), { data: t } = useData("teams.get", { team }), { data: made } = useData("fixes.of", t?.fixes ? { team, uuid: id } : null), { busy, error, act } = useAct(), [copied, setCopied] = useState(false);
+  if (!t?.fixes || !spends(role)) return null;
   const tasks = (made ?? []).filter((m) => m.finding === f.id), left = t.fixes.filter((x) => !tasks.some((m) => m.tracker === x.id));
   return (
     <div className="flex flex-col gap-2 pt-1">

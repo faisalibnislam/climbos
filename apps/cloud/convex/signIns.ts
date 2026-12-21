@@ -14,7 +14,7 @@ const of = (ctx: QueryCtx | MutationCtx, team: Id<"teams">, user: Id<"users">, h
 export const list = internalQuery({
   args: { token: v.string(), team: v.id("teams") },
   handler: async (ctx, args) => {
-    const { team, user } = await member(ctx, args.token, args.team);
+    const { team, user } = await member(ctx, args.token, args.team, "viewer");
     const rows = await ctx.db.query("signIns").withIndex("by_team_user", (q) => q.eq("team", team._id).eq("user", user._id)).take(100);
     return rows.map((r) => ({ host: r.host, savedAt: r.savedAt }));
   },
@@ -36,7 +36,7 @@ export const save = internalMutation({
 export const remove = internalMutation({
   args: { token: v.string(), team: v.id("teams"), host: v.string() },
   handler: async (ctx, args) => {
-    const { team, user } = await member(ctx, args.token, args.team), row = await of(ctx, team._id, user._id, args.host);
+    const { team, user } = await member(ctx, args.token, args.team, "viewer"), row = await of(ctx, team._id, user._id, args.host);
     if (row) await ctx.db.delete(row._id);
   },
 });

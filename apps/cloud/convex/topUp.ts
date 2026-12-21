@@ -87,9 +87,9 @@ export async function topUpPaid(ctx: MutationCtx, id: Id<"teams">, order: string
   if (t?.order === order) await patch(ctx, id, { order: undefined, waitUntil: undefined, problem: undefined, payUrl: undefined });
 }
 
-// Settings. Only an admin who has just typed an authenticator code can let climbOS charge the card.
+// Settings. Only the owner, having just typed an authenticator code, can let climbOS charge the card.
 
-export const allowed = internalMutation({ args: { token: v.string(), team: v.id("teams") }, handler: async (ctx, args) => { await proved(ctx, args.token); return (await member(ctx, args.token, args.team, "admin")).user._id; } });
+export const allowed = internalMutation({ args: { token: v.string(), team: v.id("teams") }, handler: async (ctx, args) => { await proved(ctx, args.token); return (await member(ctx, args.token, args.team, "owner")).user._id; } });
 export const set = internalAction({
   args: { token: v.string(), team: v.id("teams"), pack: v.number(), below: v.number(), monthLimit: v.number() },
   handler: async (ctx, args) => {
@@ -107,7 +107,7 @@ export const set = internalAction({
 export const save = internalMutation({
   args: { token: v.string(), team: v.id("teams"), pack: v.number(), below: v.number(), monthLimit: v.number() },
   handler: async (ctx, { token, team: id, ...next }) => {
-    const { team, user } = await member(ctx, token, id, "admin"), t = team.topUp;
+    const { team, user } = await member(ctx, token, id, "owner"), t = team.topUp;
     // An order that hasn't been paid stays, so it can't be made twice.
     const topUp = { ...next, on: true, by: user._id, ...(t?.order ? { order: t.order, waitUntil: t.waitUntil } : {}) };
     await ctx.db.patch(team._id, { topUp });
@@ -118,7 +118,7 @@ export const save = internalMutation({
 export const stop = internalMutation({
   args: { token: v.string(), team: v.id("teams") },
   handler: async (ctx, args) => {
-    const { team, user } = await member(ctx, args.token, args.team, "admin");
+    const { team, user } = await member(ctx, args.token, args.team, "owner");
     await patch(ctx, team._id, { on: false, problem: undefined, payUrl: undefined });
     await note(ctx, "Turned off automatic top-up", { team: team._id, user: user._id });
   },
@@ -127,7 +127,7 @@ export const stop = internalMutation({
 export const again = internalMutation({
   args: { token: v.string(), team: v.id("teams") },
   handler: async (ctx, args) => {
-    const { team } = await member(ctx, args.token, args.team, "admin");
+    const { team } = await member(ctx, args.token, args.team, "owner");
     if (!team.topUp?.on) fail("invalid", "Automatic top-up is off.");
     const topUp = { ...team.topUp, problem: undefined, payUrl: undefined, waitUntil: undefined };
     await ctx.db.patch(team._id, { topUp });

@@ -1,0 +1,58 @@
+// Profile pictures of people. Anyone changes their own; a team's owner and admins change anyone's in that team.
+// The web server checks and redraws each picture as a 256-pixel WebP before it is stored. Only that server calls these.
+import { v } from "convex/values";
+import type { Doc, Id } from "./_generated/dataModel";
+import { internalMutation, internalQuery, type MutationCtx, type QueryCtx } from "./_generated/server";
+import { member, membership, note, person } from "./access";
+import { fail } from "./lib";
+
+/** Where the browser finds the picture. The route checks who asks; `v` changes with the picture, so it may be kept. */
+export const pictureOf = (u: Doc<"users">) => (u.picture ? `/api/pictures/${u._id}?v=${u.picture.slice(-10)}` : null);
+
+/** Whoever may change this person's picture: they themselves, or an owner or admin of a team they are in. */
+async function mayChange(ctx: QueryCtx | MutationCtx, token: string, team: Id<"teams"> | undefined, user: Id<"users">) {
+  const found = await person(ctx, token);
+  if (found.user._id === user) return found;
+  if (!team) fail("forbidden", "You can only change your own picture.");
+  const admin = await member(ctx, token, team, "admin");
+  if (!(await membership(ctx, user, team))) fail("not_found", "That person isn’t in the team.");
+  return admin;
+}
+
+const target = { token: v.string(), team: v.optional(v.id("teams")), user: v.id("users") };
+
+export const uploadUrl = internalMutation({
+  args: target,
+  handler: async (ctx, args) => { await mayChange(ctx, args.token, args.team, args.user); return await ctx.storage.generateUploadUrl(); },
+});
+
+/** Sets or removes the picture. The old file is deleted. */
+export const set = internalMutation({
+  args: { ...target, picture: v.union(v.id("_storage"), v.null()) },
+  handler: async (ctx, args) => {
+    const me = await mayChange(ctx, args.token, args.team, args.user), them = await ctx.db.get(args.user);
+    if (!them) fail("not_found", "That person doesn’t exist.");
+    if (args.picture) {
+      const file = await ctx.db.system.get(args.picture);
+      if (!file || (file.contentType !== undefined && file.contentType !== "image/webp") || file.size > 200_000) fail("invalid", "Use a PNG, JPEG or WebP picture.");
+    }
+    if (them.picture && them.picture !== args.picture) await ctx.storage.delete(them.picture);
+    await ctx.db.patch(them._id, { picture: args.picture ?? undefined });
+    if (me.user._id !== them._id) await note(ctx, `${args.picture ? "Changed" : "Removed"} the profile picture of ${them.email}`, { team: args.team, user: me.user._id });
+  },
+});
+
+/** The file behind a picture, for someone who shares a team with the person, or for climbOS staff. */
+export const file = internalQuery({
+  args: { token: v.string(), user: v.id("users") },
+  handler: async (ctx, args) => {
+    const { user: me } = await person(ctx, args.token), them = await ctx.db.get(args.user);
+    if (!them?.picture) return null;
+    if (me._id !== them._id && !me.staff && !(await together(ctx, me._id, them._id))) return null;
+    return await ctx.storage.getUrl(them.picture);
+  },
+});
+async function together(ctx: QueryCtx, a: Id<"users">, b: Id<"users">) {
+  for (const m of await ctx.db.query("members").withIndex("by_user", (q) => q.eq("user", a)).take(100)) if (await membership(ctx, b, m.team)) return true;
+  return false;
+}

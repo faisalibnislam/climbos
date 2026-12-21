@@ -3,7 +3,8 @@ import { v } from "convex/values";
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internalAction, internalMutation, internalQuery, type MutationCtx } from "./_generated/server";
-import { anyStage, limit, membership, note, person, proved } from "./access";
+import { anyStage, isPlatformOwner, limit, membership, note, person, proved } from "./access";
+import { pictureOf } from "./pictures";
 import { base32, bytes, checkPassword, DAY, fail, hashPassword, hmac, HOUR, isEmail, MINUTE, normEmail, plainRecovery, randomToken, recoveryCode, same, seal, sha256, sixDigits, text, totpStep, unseal } from "./lib";
 import { CODE_LIFE, send } from "./mail";
 import { createTeam, giveTeam } from "./teams";
@@ -273,7 +274,7 @@ export const me = internalQuery({
     const teams = [];
     for (const m of rows) {
       const t = await ctx.db.get(m.team);
-      if (t && !t.deletedAt) teams.push({ id: t._id, name: t.name, role: m.role });
+      if (t && !t.deletedAt) teams.push({ id: t._id, name: t.name, role: m.role, logo: t.branding?.logo ? await ctx.storage.getUrl(t.branding.logo) : null });
     }
     const invites = [];
     for (const i of await ctx.db.query("invites").withIndex("by_email", (q) => q.eq("email", user.email)).take(50)) {
@@ -281,7 +282,7 @@ export const me = internalQuery({
       if (t && !t.deletedAt && i.expiresAt > Date.now()) invites.push({ id: i._id, team: t.name, role: i.role });
     }
     const team = teams.find((t) => t.id === user.lastTeam) ?? teams[0] ?? null;
-    return { stage: "full" as const, email: user.email, name: user.name, staff: user.staff, recoveryLeft: user.recovery.length, team: team?.id ?? null, teams, invites };
+    return { stage: "full" as const, id: user._id, email: user.email, name: user.name, picture: pictureOf(user), staff: user.staff, /** The product owner, above other staff. */ platformOwner: user.staff && isPlatformOwner(user.email), recoveryLeft: user.recovery.length, team: team?.id ?? null, teams, invites };
   },
 });
 
@@ -348,6 +349,7 @@ export const deleteAccount = internalMutation({
     for (const m of await ctx.db.query("members").withIndex("by_user", (q) => q.eq("user", user._id)).take(100)) { await forget(ctx, m.team, user._id); await ctx.db.delete(m._id); }
     for (const s of await ctx.db.query("sessions").withIndex("by_user", (q) => q.eq("user", user._id)).take(200)) await ctx.db.delete(s._id);
     for (const g of await ctx.db.query("oauthGrants").withIndex("by_user", (q) => q.eq("user", user._id)).take(200)) await ctx.db.delete(g._id);
+    if (user.picture) await ctx.storage.delete(user.picture);
     await ctx.db.delete(user._id);
   },
 });

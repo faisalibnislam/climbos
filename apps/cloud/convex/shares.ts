@@ -12,7 +12,8 @@ const teamArg = v.union(v.id("teams"), v.null());
 export const create = internalMutation({
   args: { token: v.string(), team: teamArg, uuid: v.string() },
   handler: async (ctx, args) => {
-    const { team, user } = await caller(ctx, args.token, args.team, "runs:write");
+    // Viewers may share reports too.
+    const { team, user } = await caller(ctx, args.token, args.team, "runs:write", "viewer");
     const run = await ctx.db.query("runs").withIndex("by_uuid", (q) => q.eq("uuid", args.uuid)).unique();
     if (!run || run.team !== team._id || run.deletedAt) fail("not_found", "That test doesn’t exist.");
     if (run.status !== "finished") fail("invalid", "Share the report when the test has finished.");
@@ -31,7 +32,7 @@ export const linkOf = (team: Doc<"teams">, share: string) => (team.domain?.verif
 export const remove = internalMutation({
   args: { token: v.string(), team: teamArg, uuid: v.string() },
   handler: async (ctx, args) => {
-    const { team } = await caller(ctx, args.token, args.team, "runs:write");
+    const { team } = await caller(ctx, args.token, args.team, "runs:write", "viewer");
     const run = await ctx.db.query("runs").withIndex("by_uuid", (q) => q.eq("uuid", args.uuid)).unique();
     if (!run || run.team !== team._id) return;
     for (const s of await ctx.db.query("shares").withIndex("by_run", (q) => q.eq("run", run._id)).take(20)) await ctx.db.delete(s._id);

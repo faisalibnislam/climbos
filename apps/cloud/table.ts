@@ -26,6 +26,8 @@ export const web = {
   "topUp.set": ["action", i.topUp.set], "topUp.stop": ["mutation", i.topUp.stop], "topUp.again": ["mutation", i.topUp.again],
   "folders.list": ["query", i.folders.list], "folders.save": ["mutation", i.folders.save], "folders.remove": ["mutation", i.folders.remove], "folders.sendReport": ["mutation", i.folders.sendReport],
   "folders.mailing": ["query", i.folders.mailing], "folders.stopMail": ["mutation", i.folders.stopMail],
+  "projects.list": ["query", i.projects.list], "projects.tests": ["query", i.projects.tests], "projects.set": ["mutation", i.projects.set], "projects.reorder": ["mutation", i.projects.reorder], "projects.remove": ["mutation", i.projects.remove],
+  "search.candidates": ["query", i.search.candidates],
   "schedules.list": ["query", i.schedules.list], "schedules.create": ["mutation", i.schedules.create], "schedules.change": ["mutation", i.schedules.change], "schedules.remove": ["mutation", i.schedules.remove], "schedules.updated": ["mutation", i.schedules.updated],
   "afterwards.questions": ["query", i.afterwards.questions], "afterwards.answered": ["mutation", i.afterwards.answered], "afterwards.text": ["query", i.afterwards.text], "afterwards.keep": ["mutation", i.afterwards.keep], "afterwards.languages": ["query", i.afterwards.languages],
   "problems.list": ["query", i.problems.list], "problems.mark": ["mutation", i.problems.mark],
@@ -33,6 +35,9 @@ export const web = {
   "admin.allowFixes": ["mutation", i.admin.allowFixes], "admin.payFor": ["mutation", i.admin.payFor],
   "admin.overview": ["query", i.admin.overview], "admin.search": ["query", i.admin.search], "admin.allowCustomKey": ["mutation", i.admin.allowCustomKey],
   "admin.grant": ["mutation", i.admin.grant], "chats.list": ["query", i.chats.list], "chats.get": ["query", i.chats.get], "chats.save": ["mutation", i.chats.save], "chats.remove": ["mutation", i.chats.remove], "admin.invite": ["mutation", i.admin.invite], "admin.invites": ["query", i.admin.invites], "admin.teams": ["query", i.admin.teams], "admin.resendInvite": ["mutation", i.admin.resendInvite], "admin.cancelInvite": ["mutation", i.admin.cancelInvite], "admin.suspend": ["mutation", i.admin.suspend], "admin.resetSecond": ["mutation", i.admin.resetSecond],
+  "admin.deleteTeam": ["mutation", i.admin.deleteTeam], "pictures.uploadUrl": ["mutation", i.pictures.uploadUrl], "pictures.set": ["mutation", i.pictures.set], "pictures.file": ["query", i.pictures.file],
+  "comments.of": ["query", i.comments.of], "comments.start": ["mutation", i.comments.start], "comments.reply": ["mutation", i.comments.reply], "comments.edit": ["mutation", i.comments.edit], "comments.remove": ["mutation", i.comments.remove],
+  "comments.resolve": ["mutation", i.comments.resolve], "comments.assign": ["mutation", i.comments.assign], "comments.inbox": ["query", i.comments.inbox], "comments.read": ["mutation", i.comments.read],
 } as const;
 
 export const runner = {

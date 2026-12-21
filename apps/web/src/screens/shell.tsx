@@ -4,17 +4,18 @@ import { Tooltip } from "@base-ui/react/tooltip";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { letter } from "@climbos/engine";
-import { pairName } from "./pair";
 import { call, Problem, proof, refresh, useAct, useData } from "@/lib/call";
-import { day, initials, money } from "@/lib/format";
+import { day, money } from "@/lib/format";
 import { onCommand, startForChat, useMac } from "@/lib/mac";
 import { Button, cx, Field, Grade, Icon, IconButton, Menu, Notice, Search, Select, Sheet, textLink, type IconName, Empty } from "@/ui/kit";
 import { Logo } from "@/ui/logo";
+import { Avatar, TeamAvatar } from "@/ui/avatar";
 import { AppContext, type App, type Me, type TeamId, useApp } from "./app";
 import { Assistant } from "./assistant";
+import { Bell } from "./comments";
 import { useSets } from "./sets";
 import { CodeField } from "./sign-in";
+import { ProjectList, SmartFind } from "./sidebar-projects";
 
 function NavRow({ href, icon, title, active }: { href: string; icon: IconName; title: string; active: boolean }) {
   return <Link href={href} aria-current={active ? "page" : undefined} className={cx("flex h-8 items-center gap-2.5 rounded-control px-2.5 text-ui", active ? "bg-press font-medium text-fg" : "text-fg-2 hover:bg-hover hover:text-fg")}><Icon name={icon} size={14} />{title}</Link>;
@@ -22,51 +23,36 @@ function NavRow({ href, icon, title, active }: { href: string; icon: IconName; t
 
 function Sidebar() {
   const { me, team, switchTeam } = useApp(), path = usePathname(), router = useRouter();
-  const [find, setFind] = useState(""), field = useRef<HTMLDivElement>(null), [naming, setNaming] = useState(false), [folder, setFolder] = useState(""), { data: folders } = useData("folders.list", { team });
-  const { data: runs, error } = useData("runs.list", { team, limit: 200 }, 6000), { data: credit } = useData("credits.balance", { team }, 20_000), { data: t } = useData("teams.get", { team }), free = t && t.pays !== "credit";
+  const [find, setFind] = useState(""), field = useRef<HTMLDivElement>(null), [naming, setNaming] = useState(false);
+  const { data: credit } = useData("credits.balance", { team }, 20_000), { data: t } = useData("teams.get", { team }), free = t && t.pays !== "credit";
   useEffect(() => {
     const key = (e: KeyboardEvent) => { if ((e.metaKey || e.ctrlKey) && e.key === "k") { e.preventDefault(); field.current?.querySelector("input")?.focus(); } };
     addEventListener("keydown", key);
     return () => removeEventListener("keydown", key);
   }, []);
-  const other = useCallback((r: { pair: string | null }) => (r.pair ? runs?.find((x) => x.pair === r.pair && x.side === 1) : undefined), [runs]);
-  const shown = useMemo(() => { const q = find.trim().toLowerCase(); return (runs ?? []).filter((r) => r.side === 0 && (!folder || r.folder === folder) && (!q || `${r.host} ${other(r)?.host ?? ""} ${r.headline ?? ""}`.toLowerCase().includes(q))); }, [runs, find, folder, other]);
   const here = me.teams.find((t) => t.id === team)!;
   return (
     <div className="flex h-full flex-col gap-3 px-3 pb-3">
       <div className="px-2.5 pb-1 pt-5 in-data-mac:pt-11"><Logo size={18} /></div>
-      <div ref={field} data-find><Search value={find} onChange={setFind} placeholder="Find a report" /></div>
+      <div ref={field} data-find><SmartFind value={find} onChange={setFind} /></div>
       <nav className="flex flex-col gap-0.5">
         <NavRow href="/app" icon="plus" title="New test" active={path === "/app"} />
         <NavRow href="/app/visitors" icon="users" title="Visitors" active={path === "/app/visitors"} />
         <NavRow href="/app/problems" icon="circle-exclamation" title="Problems" active={path === "/app/problems"} />
         <NavRow href="/app/schedules" icon="calendar-clock" title="Schedules" active={path === "/app/schedules"} />
+        <NavRow href="/app/projects" icon="globe" title="Projects" active={path === "/app/projects"} />
         <NavRow href="/app/folders" icon="folder" title="Folders" active={path === "/app/folders"} />
         {me.staff && <NavRow href="/app/admin" icon="shield-exclamation" title="Admin" active={path === "/app/admin"} />}
       </nav>
-      <div className="flex min-h-0 flex-1 flex-col">
-        <div className="flex items-center justify-between gap-2 px-2.5 pb-1.5"><h2 className="text-meta font-medium text-fg-2">Reports</h2>{Boolean(folders?.length) && <Select label="Show reports in" value={folders!.some((f) => f.id === folder) ? folder : ""} options={["", ...folders!.map((f) => f.id)]} title={(id) => folders!.find((f) => f.id === id)?.name ?? "All"} onChange={setFolder} className="max-w-32" />}</div>
-        <ul className="-mx-1 relative min-h-0 flex-1 overflow-y-auto px-1">
-          {shown.map((r) => {
-            const pair = other(r), href = pair ? `/app/compare/${r.pair}` : `/app/tests/${r.uuid}`, active = path === href || (pair !== undefined && [r.uuid, pair.uuid].some((id) => path === `/app/tests/${id}`)), name = pair ? pairName(r, pair) : r.host, busy = ["queued", "running"].includes(r.status);
-            return (
-              <li key={r.uuid}><Link href={href} aria-current={active ? "page" : undefined} className={cx("flex items-center gap-2.5 rounded-control px-2.5 py-1.5", active ? "bg-press" : "hover:bg-hover")}>
-                {pair ? <span className="grid size-6.5 shrink-0 place-items-center rounded-chip bg-hover text-fg-2"><Icon name="code-compare" size={12} /></span> : r.score !== null && r.status === "finished" ? <Grade letter={letter(r.score)} size={26} /> : <span className="grid size-6.5 shrink-0 place-items-center rounded-chip bg-hover text-fg-2"><Icon name={busy ? "play" : r.status === "paused" ? "pause" : "circle-exclamation"} size={11} /></span>}
-                <span className="min-w-0"><span className={cx("block truncate", active && "font-medium")}>{name}</span><span className="block truncate text-caption font-normal text-fg-2">{{ queued: "Waiting to start", running: `${r.done} of ${r.visitors} done`, paused: "Paused", finished: day(r.date), failed: "Didn’t finish", interrupted: "Stopped" }[r.status]}</span></span>
-              </Link></li>
-            );
-          })}
-          {runs && !shown.length && <li className="px-2.5 py-1 text-meta text-fg-2">{find ? `No report matches “${find}”.` : folder ? "Nothing in this folder yet." : "Your reports will be listed here."}</li>}
-          {error && <li className="px-2.5 py-1 text-meta text-red">{error.message}</li>}
-        </ul>
-      </div>
+      <ProjectList find={find} />
       <div className="flex flex-col gap-0.5 border-t border-line-2 pt-3">
+        <Bell />
         <Link href="/app/settings/credits" className="flex h-8 items-center gap-2.5 rounded-control px-2.5 text-fg-2 hover:bg-hover hover:text-fg"><Icon name="circle-dollar" size={14} /><span className="flex-1">{free ? "Cost" : "Credit"}</span>{credit && !free && <span className={cx("tabular-nums", credit.balance <= 0 && "text-amber")}>{money(credit.balance)}</span>}</Link>
         <NavRow href="/app/settings/account" icon="gear" title="Settings" active={path.startsWith("/app/settings")} />
         <Menu align="start" trigger={<button type="button" className="flex h-11 w-full items-center gap-2.5 rounded-control px-2 text-left hover:bg-hover">
           <span className="relative mr-1 shrink-0">
-            <span aria-hidden className="grid size-8 place-items-center rounded-control bg-sage text-caption font-semibold text-white">{initials(here.name)}</span>
-            <span aria-hidden className="absolute -right-1.5 -bottom-1.5 grid size-5 place-items-center rounded-full border-2 border-surface-2 bg-lime-soft text-[9px] font-semibold text-sage">{initials(me.name || me.email)}</span>
+            <TeamAvatar name={here.name} logo={here.logo} />
+            <Avatar name={me.name || me.email} picture={me.picture} size="xs" className="absolute -right-1.5 -bottom-1.5 border-2 border-surface-2" />
           </span>
           <span className="min-w-0 flex-1"><span className="block truncate font-medium">{here.name}</span><span className="block truncate text-caption font-normal text-fg-2">{me.name || me.email}</span></span><Icon name="angles-up-down" size={11} className="text-fg-3" />
         </button>} items={[

@@ -1,6 +1,6 @@
 "use client";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import { changes, checks as squares, colorsOn, compare, completed, describe, faceUrl, figureCss, overview, everyVisit, groupKinds, groupRows, ids, isComplete, isFriction, isSmall, needsCaution, NOISE, one, scorecard, stats, technical, why, title, whole, about as summary, type Check, type CheckArea, type Finding, type GroupKind, type Run, type Severity, type Visit } from "@climbos/engine";
 import { earlierOf } from "@climbos/cloud/same";
 import { call, refresh, useAct, useData } from "@/lib/call";
@@ -8,7 +8,8 @@ import { download as fetchFile } from "@/lib/download";
 import { plural, when } from "@/lib/format";
 import { Button, ButtonLink, Card, Confirm, Copy, cx, Empty, Field, Grade, Icon, IconButton, type IconName, Menu, Meter, Notice, Pad, PageHeader, Scroll, Select, Sheet, Slider, Switch, Tabs, Tag, textLink, Tip, Waiting } from "@/ui/kit";
 import { Ask, Fix, Translate } from "./after";
-import { manages, useApp } from "./app";
+import { type Anchor, CommentButton, CommentsPanel, CommentsProvider, CommentsToggle, showQuote, useStepThreads, useTextComments, useVisitorCounts } from "./comments";
+import { manages, useApp, spends } from "./app";
 import { Follow, severity } from "./problems";
 import { Badge } from "./visitors";
 import { isNegative, moodIcon, StepPicture, type Stored } from "./test";
@@ -22,6 +23,19 @@ export function Report({ run, info, testAgain, testFully }: { run: Run; info: St
   const { team, role } = useApp(), router = useRouter(), q = useSearchParams(), [shares, setShares] = useState(false), [deletes, setDeletes] = useState(false), { busy, error, act } = useAct(), [exporting, setExporting] = useState(false);
   const asked = q.get("tab") as Tab, tab = tabs.some(([t]) => t === asked) ? asked : "overview";
   const go: Go = (t, visitor, step) => { const p = new URLSearchParams(t === "overview" ? {} : { tab: t }); if (visitor) { p.set("visitor", visitor); p.set("step", String(step ?? 0)); } history.replaceState(null, "", `${location.pathname}${p.size ? `?${p}` : ""}`); };
+  const body = useRef<HTMLDivElement>(null);
+  const label = useCallback((a: Anchor) => {
+    if (a.kind === "finding") return run.analysis?.findings.find((f) => f.id === a.key)?.title ?? "A problem";
+    if (a.kind === "step") { const v = run.visits.find((x) => x.id === a.visit); return `${v ? `${v.persona.name}, ` : ""}step ${(a.step ?? 0) + 1}`; }
+    if (a.kind === "text") return `Highlight in ${TABS.find(([t]) => t === a.tab)?.[1] ?? "Overview"}`;
+    return "The whole report";
+  }, [run]);
+  // Opens the part of the report a comment is about. The tab draws first, then the problem or the quote is found.
+  const jump = useCallback((a: Anchor) => {
+    if (a.kind === "step" && a.visit) return go("visitors", a.visit, a.step);
+    if (a.kind === "finding") { go("findings"); setTimeout(() => document.getElementById(a.key ?? "")?.scrollIntoView({ block: "start", behavior: "smooth" }), 120); }
+    if (a.kind === "text") { go((a.tab as Tab) ?? "overview"); setTimeout(() => showQuote(body.current, a.quote ?? ""), 350); }
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps -- `go` only writes the address
   const download = (format: "pdf" | "html") => act(async () => {
     setExporting(true);
     try {
@@ -29,25 +43,37 @@ export function Report({ run, info, testAgain, testFully }: { run: Run; info: St
     } finally { setExporting(false); }
   });
   return (
-    <>
+    <CommentsProvider uuid={info.uuid} label={label} jump={jump}>
       <PageHeader width="max-w-[1080px]" title={run.site?.name ?? info.host} subtitle={`${info.host} · ${when(info.date)}`} tabs={<Tabs tabs={tabs.map(([id, name]) => ({ id, title: name }))} value={tab} onChange={(t) => go(t)} />}>
         <Tip text="Open the website"><a href={run.setup.url} target="_blank" rel="noreferrer" aria-label="Open the website" className="grid size-8 place-items-center rounded-control border border-line-2 shadow-xs hover:bg-surface-2"><Icon name="arrow-up-right-from-square" size={13} /></a></Tip>
+        <CommentsToggle />
         <Button icon="globe" onClick={() => setShares(true)}>Share</Button>
         <Menu trigger={<Button data-command="export" icon="arrow-up-from-bracket" disabled={busy}>Export</Button>} items={[{ title: "PDF", onClick: () => void download("pdf") }, { title: "Web page", onClick: () => void download("html") }, { title: "In another language…", onClick: () => setSheet("language") }]} />
         {info.pair && <ButtonLink icon="code-compare" href={`/app/compare/${info.pair}`}>Comparison</ButtonLink>}
-        <Button data-command="again" icon="arrows-rotate" onClick={testAgain}>Test again</Button>
-        <Menu trigger={<IconButton name="ellipsis" title="More" />} items={[{ title: "Folder and email…", onClick: () => setSheet("folder") }, ...(info.mine || manages(role) ? [{ title: "Delete report…", danger: true, onClick: () => setDeletes(true) }] : [])]} />
+        {spends(role) && <Button data-command="again" icon="arrows-rotate" onClick={testAgain}>Test again</Button>}
+        {spends(role) && <Menu trigger={<IconButton name="ellipsis" title="More" />} items={[{ title: "Folder and email…", onClick: () => setSheet("folder") }, ...(info.mine || manages(role) ? [{ title: "Delete report…", danger: true, onClick: () => setDeletes(true) }] : [])]} />}
       </PageHeader>
       {(exporting || error) && <div className="shrink-0 px-gutter pt-4">{exporting ? <Waiting text="Preparing the file" /> : <Notice text={error!} />}</div>}
-      {tab === "visitors" ? <Replay run={run} id={info.uuid} visitor={q.get("visitor")} step={Number(q.get("step")) || 0} go={go} /> : (
-        <Scroll key={tab} width="max-w-[1080px]">{tab === "overview" ? <>{info.retest && <Retested run={run} info={info} />}<Overview run={run} id={info.uuid} go={go} />{run.setup.quick && <QuickNext onClick={testFully} />}</> : tab === "findings" ? <Findings run={run} id={info.uuid} go={go} /> : tab === "groups" ? <Groups run={run} /> : tab === "technical" ? <Technical run={run} place={info.place} /> : <Compare run={run} info={info} testAgain={testAgain} />}</Scroll>
-      )}
+      <div className="flex min-h-0 flex-1">
+        <div ref={body} className="flex min-h-0 min-w-0 flex-1 flex-col">
+          {tab === "visitors" ? <Replay run={run} id={info.uuid} visitor={q.get("visitor")} step={Number(q.get("step")) || 0} go={go} /> : (
+            <Scroll key={tab} width="max-w-[1080px]">{tab === "overview" ? <>{info.retest && <Retested run={run} info={info} />}<Overview run={run} id={info.uuid} go={go} />{run.setup.quick && <QuickNext onClick={testFully} />}</> : tab === "findings" ? <Findings run={run} id={info.uuid} go={go} /> : tab === "groups" ? <Groups run={run} /> : tab === "technical" ? <Technical run={run} place={info.place} /> : <Compare run={run} info={info} testAgain={testAgain} />}</Scroll>
+          )}
+        </div>
+        <CommentsPanel />
+      </div>
+      <TextComments root={body} tab={tab} />
       {sheet === "language" && <Translate uuid={info.uuid} host={info.host} onClose={() => setSheet(null)} />}
       {sheet === "folder" && <InFolder info={info} onClose={() => setSheet(null)} />}
       {shares && <Share uuid={info.uuid} onClose={() => setShares(false)} />}
       <Confirm open={deletes} title="Delete this report?" text="It goes away for the whole team, and shared links stop working. It can’t be brought back." actions={[{ title: "Delete", danger: true, onClick: () => void act(async () => { await call("runs.remove", { team, uuid: info.uuid }); refresh("runs.list"); router.push("/app"); }) }]} onClose={() => setDeletes(false)} />
-    </>
+    </CommentsProvider>
   );
+}
+/** Highlighted text on the report: the Comment button, and the quotes of open threads marked. */
+function TextComments({ root, tab }: { root: RefObject<HTMLDivElement | null>; tab: string }) {
+  const { button, style } = useTextComments(root, tab);
+  return <>{style}{button}</>;
 }
 
 function QuickNext({ onClick }: { onClick: () => void }) {
@@ -136,7 +162,7 @@ function FindingCard({ run, id, finding: f, go }: { run: Run; id: string; findin
   return (
     <article id={f.id} className="flex flex-wrap items-start gap-4.5 rounded-card border border-line-2 p-4">
       <div className="flex min-w-0 flex-1 basis-80 flex-col gap-2">
-        <div className="flex flex-wrap items-center gap-2"><Tag text={title("severity", f.severity)} icon={look.icon} tone={look.tone} /><span className="text-meta text-fg-2">{title("finding", f.area)} · {f.visitors.length} of {plural(completed(run).length, "visitor")}</span></div>
+        <div className="flex flex-wrap items-center gap-2"><Tag text={title("severity", f.severity)} icon={look.icon} tone={look.tone} /><span className="text-meta text-fg-2">{title("finding", f.area)} · {f.visitors.length} of {plural(completed(run).length, "visitor")}</span><CommentButton anchor={{ kind: "finding", key: f.id }} className="ml-auto" /></div>
         <h2 className="text-title">{f.title}</h2><p className="text-fg-2">{f.detail}</p><Why run={run} finding={f} />
         <div className="py-0.5"><p className="font-semibold">Fix ({f.effort} effort)</p><p>{f.recommendation}</p><Fix run={run} id={id} finding={f} /><Follow run={run} id={id} finding={f} /></div>
         {evidence.map((e, n) => <button key={n} type="button" onClick={() => go("visitors", e.visit.id, e.step.index)} className="flex items-start gap-2 rounded-chip text-left hover:bg-hover"><Badge person={e.visit.persona} size={24} /><span>{e.step.act.comment} <span className="text-fg-2">{e.visit.persona.name}, {e.visit.persona.age}</span></span></button>)}
@@ -148,7 +174,7 @@ function FindingCard({ run, id, finding: f, go }: { run: Run; id: string; findin
 
 function Replay({ run, id, visitor, step, go }: { run: Run; id: string; visitor: string | null; step: number; go: Go }) {
   const visits = run.visits.filter((v) => v.steps.length), v = visits.find((x) => x.id === visitor) ?? visits[0], list = useRef<HTMLUListElement>(null);
-  const i = v ? Math.min(Math.max(step, 0), v.steps.length - 1) : 0;
+  const i = v ? Math.min(Math.max(step, 0), v.steps.length - 1) : 0, counts = useVisitorCounts(), marks = useStepThreads(v?.id);
   useEffect(() => { list.current?.querySelector("[aria-current]")?.scrollIntoView({ block: "nearest" }); }, [v?.id]);
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
@@ -168,12 +194,13 @@ function Replay({ run, id, visitor, step, go }: { run: Run; id: string; visitor:
   return (
     <div className="flex min-h-0 flex-1 max-md:flex-col">
       <ul ref={list} className="flex shrink-0 gap-0.5 overflow-auto border-line-2 bg-surface-2 p-3 max-md:border-b md:w-54 md:flex-col md:border-r">
-        {visits.map((x) => <li key={x.id} className="shrink-0"><button type="button" aria-current={x === v || undefined} onClick={() => go("visitors", x.id, 0)} className={cx("flex h-11 w-full items-center gap-2 rounded-control px-2 text-left", x === v ? "bg-press" : "hover:bg-hover")}><Badge person={x.persona} size={30} /><span className="flex min-w-0 flex-1 flex-col"><span className={cx("w-full truncate", x === v && "font-medium")}>{x.persona.name}, {x.persona.age}</span><span className={cx("w-full truncate text-caption font-normal", isFriction(x.leaveReason) ? "text-amber" : "text-fg-2")}>{isComplete(x) ? title("leave", x.leaveReason) : "Didn’t finish"}</span></span></button></li>)}
+        {visits.map((x) => <li key={x.id} className="shrink-0"><button type="button" aria-current={x === v || undefined} onClick={() => go("visitors", x.id, 0)} className={cx("flex h-11 w-full items-center gap-2 rounded-control px-2 text-left", x === v ? "bg-press" : "hover:bg-hover")}><Badge person={x.persona} size={30} /><span className="flex min-w-0 flex-1 flex-col"><span className={cx("w-full truncate", x === v && "font-medium")}>{x.persona.name}, {x.persona.age}</span><span className={cx("w-full truncate text-caption font-normal", isFriction(x.leaveReason) ? "text-amber" : "text-fg-2")}>{isComplete(x) ? title("leave", x.leaveReason) : "Didn’t finish"}</span></span>{counts.get(x.id) ? <span className="flex items-center gap-1 text-caption tabular-nums text-sage" title={plural(counts.get(x.id)!, "open thread")}><Icon name="message" size={10} />{counts.get(x.id)}</span> : null}</button></li>)}
       </ul>
       <div className="relative min-h-0 flex-1 overflow-y-auto">
         <div className="mx-auto flex max-w-[808px] flex-col gap-3.5 p-gutter">
           <div className="flex items-start gap-3.5"><Badge person={v.persona} size={56} /><div className="min-w-0"><h2 className="text-title">{v.persona.name}</h2><p className="text-fg-2">{summary(v.persona)} · {title("device", v.device)}{v.persona.need !== "none" && ` · ${title("need", v.persona.need)}`}</p>{v.situation && <p className="pt-1 text-fg-2">{v.situation}</p>}</div></div>
           <StepPicture run={id} visit={v} step={s} className={cx("mx-auto rounded-control border border-line-3", v.device === "phone" ? "h-115" : "w-full max-w-[672px]")} />
+          {marks.length > 0 && <StepMarks marks={marks} count={v.steps.length} at={i} pick={(n) => go("visitors", v.id, n)} />}
           <div className="flex items-center gap-2.5">
             <IconButton name="chevron-left" title="Previous step (←)" disabled={i === 0} onClick={() => go("visitors", v.id, i - 1)} />
             <Slider label="Step" value={i} max={v.steps.length - 1} disabled={v.steps.length < 2} valueText={`${i + 1} of ${v.steps.length}`} onChange={(n) => go("visitors", v.id, n)} className="flex-1" />
@@ -181,7 +208,7 @@ function Replay({ run, id, visitor, step, go }: { run: Run; id: string; visitor:
             <span className="min-w-14 text-right tabular-nums text-fg-2">{i + 1} of {v.steps.length}</span>
           </div>
           <div className="flex flex-col gap-2 rounded-card border border-line-2 p-4">
-            <div className="flex items-start justify-between gap-3"><p className="min-w-0 break-words font-semibold">{describe(s.act)}</p><Tag text={title("mood", s.act.mood)} icon={moodIcon[s.act.mood]} tone={sad ? "amber" : "gray"} /></div>
+            <div className="flex items-start justify-between gap-3"><p className="min-w-0 break-words font-semibold">{describe(s.act)}</p><div className="flex shrink-0 items-center gap-1"><CommentButton anchor={{ kind: "step", visit: v.id, step: i }} /><Tag text={title("mood", s.act.mood)} icon={moodIcon[s.act.mood]} tone={sad ? "amber" : "gray"} /></div></div>
             <p>“{s.act.comment}”</p>
             {s.act.own_words && <p dir="auto" className="text-fg-2">{s.act.own_words}</p>}
             {s.act.issue && <p className="flex gap-2 text-amber"><Icon name="circle-exclamation" size={14} className="mt-0.5" />{s.act.issue}</p>}
@@ -193,6 +220,19 @@ function Replay({ run, id, visitor, step, go }: { run: Run; id: string; visitor:
           <Ask key={v.id} id={id} visit={v} />
         </div>
       </div>
+    </div>
+  );
+}
+/** Marks over the step slider where someone commented. */
+function StepMarks({ marks, count, at, pick }: { marks: ReturnType<typeof useStepThreads>; count: number; at: number; pick: (step: number) => void }) {
+  return (
+    <div className="relative mx-10 h-4" aria-label="Steps with comments">
+      {marks.map((t) => { const n = t.anchor.step ?? 0, open = !t.resolvedAt; return (
+        <Tip key={t.id} text={`Step ${n + 1}: ${plural(t.comments.filter((c) => !c.deleted).length, "comment")}${open ? "" : ", resolved"}`}>
+          <button type="button" aria-label={`Step ${n + 1} has comments`} onClick={() => pick(n)} style={{ left: `${count > 1 ? (n / (count - 1)) * 100 : 0}%` }}
+            className={cx("absolute top-0 grid size-4 -translate-x-1/2 place-items-center rounded-full", n === at ? "bg-sage text-white" : open ? "bg-lime-soft text-sage hover:bg-lime" : "bg-surface-2 text-fg-3")}><Icon name="message" size={8} /></button>
+        </Tip>
+      ); })}
     </div>
   );
 }

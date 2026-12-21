@@ -5,7 +5,7 @@ import { letter } from "@climbos/engine";
 import { call, refresh, useAct, useData, type Answer } from "@/lib/call";
 import { DOLLAR, money, plural, when } from "@/lib/format";
 import { Button, ButtonLink, Card, Confirm, Copy, Empty, Grade, Notice, NumberField, Pad, PageHeader, Row, Scroll, Select, Switch, Tag, Waiting } from "@/ui/kit";
-import { useApp } from "./app";
+import { useApp, spends, VIEWER_NOTE } from "./app";
 
 type Schedule = Answer<"schedules.list">[number];
 export const REPEATS = { week: "Every week", month: "Every month", update: "After each website update" } as const;
@@ -24,7 +24,7 @@ function Grades({ grades }: { grades: Schedule["grades"] }) {
 }
 
 function One({ s }: { s: Schedule }) {
-  const { team } = useApp(), { data: folders } = useData("folders.list", { team }), { busy, error, act } = useAct(), [deletes, setDeletes] = useState(false), [started, setStarted] = useState(false);
+  const { team, role } = useApp(), { data: folders } = useData("folders.list", { team }), { busy: working, error, act } = useAct(), [deletes, setDeletes] = useState(false), [started, setStarted] = useState(false), busy = working || !spends(role);
   const change = (part: { on?: boolean; drop?: number; folder?: string | null; now?: boolean }) => act(async () => { await call("schedules.change", { team, id: s.id, ...part }); refresh("schedules.list", "runs.list"); });
   return (
     <Card title={s.host} action={<span className="flex items-center gap-2.5 text-fg-2">{s.on ? "On" : "Off"}<Switch label={`Schedule for ${s.host}`} on={s.on} disabled={busy} onChange={(on) => void change({ on })} /></span>}>
@@ -43,10 +43,10 @@ function One({ s }: { s: Schedule }) {
 }
 
 export function Schedules() {
-  const { team } = useApp(), { data, error } = useData("schedules.list", { team }, 20_000), most = (data ?? []).filter((s) => s.on && s.every !== "update").reduce((n, s) => n + s.limit * (s.every === "week" ? 52 / 12 : 1), 0);
+  const { team, role } = useApp(), { data, error } = useData("schedules.list", { team }, 20_000), most = (data ?? []).filter((s) => s.on && s.every !== "update").reduce((n, s) => n + s.limit * (s.every === "week" ? 52 / 12 : 1), 0);
   return (
     <>
-      <PageHeader title="Schedules" subtitle="Tests that start by themselves, and an email when a grade drops"><ButtonLink kind="primary" icon="plus" href="/app?repeat=week">New schedule</ButtonLink></PageHeader>
+      <PageHeader title="Schedules" subtitle="Tests that start by themselves, and an email when a grade drops">{spends(role) ? <ButtonLink kind="primary" icon="plus" href="/app?repeat=week">New schedule</ButtonLink> : <span className="text-meta text-fg-2">{VIEWER_NOTE}</span>}</PageHeader>
       <Scroll center={!error && data?.length === 0}>
         {error ? <Notice text={error.message} /> : !data ? <Waiting text="Loading schedules" /> : !data.length ? <Empty icon="clock" title="No schedules yet" text="Test a website every week, every month or after each update, and hear about it when the grade drops."><ButtonLink kind="primary" href="/app?repeat=week">New schedule</ButtonLink></Empty>
           : <div className="flex flex-col gap-6">{most > 0 && <p className="text-fg-2">Weekly and monthly tests use at most {money(Math.round(most / DOLLAR) * DOLLAR)} of credit a month. Most use less than their limit.</p>}{data.map((s) => <One key={s.id} s={s} />)}</div>}

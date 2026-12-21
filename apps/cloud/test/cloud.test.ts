@@ -663,3 +663,312 @@ test("spending lists each action once, in credit for customers and at Anthropic'
   const b = await join(t, "bob@example.com", "Bob Ray");
   expect(await code(t.query(i.spending.list, { ...range, token: b.token }))).toBe("not_found");
 });
+
+describe("who can do what", () => {
+  /** Invites someone to a team in a role and has them accept. */
+  async function add(t: T, by: { token: string; team: Id<"teams"> }, email: string, role: "admin" | "member" | "viewer", name = "Kim Ito") {
+    await t.mutation(i.teams.invite, { token: by.token, team: by.team, email, role });
+    const p = await join(t, email, name), invite = (await t.query(i.auth.me, { token: p.token })).invites!.find((x) => x.role === role);
+    if (invite) await t.mutation(i.teams.answerInvite, { token: p.token, id: invite.id, accept: true }); // signing up may have joined already
+    const id = (await t.query(i.teams.get, { token: p.token, team: by.team })).people.find((x) => x.you)!.id;
+    return { ...p, id };
+  }
+
+  test("a viewer reads and shares reports but can't start, change or spend anything", async () => {
+    const t = start(), a = await join(t, "ann@example.com");
+    await credit(t, a.team, 50);
+    const r = runArgs(a.token, a.team); await t.mutation(i.runs.create, r);
+    await t.mutation(i.runs.save, { uuid: r.uuid, by: { lease: (await t.mutation(i.runs.claim, {}))!.lease }, visits: [], status: "finished" });
+    const v = await add(t, a, "vic@example.com", "viewer"), at = { token: v.token, team: a.team };
+    expect(await t.query(i.teams.get, at)).toMatchObject({ role: "viewer", invites: [] });
+    expect((await t.query(i.runs.list, at)).map((x) => x.uuid)).toEqual([r.uuid]);
+    expect(await t.query(i.runs.get, { ...at, uuid: r.uuid })).toMatchObject({ status: "finished" });
+    expect(await code(t.query(i.credits.history, at))).toBe("ok");
+    expect(await code(t.query(i.spending.list, { ...at, from: now - 1000, to: now + 1000 }))).toBe("ok");
+    expect(await code(t.query(i.schedules.list, at))).toBe("ok");
+    expect(await code(t.mutation(i.shares.create, { ...at, uuid: r.uuid }))).toBe("ok");
+    for (const change of [
+      () => t.mutation(i.runs.create, runArgs(v.token, a.team)),
+      () => t.mutation(i.credits.reserve, { by: at, run: null, ref: "v1", model: "claude-haiku-5-5", estimate: 1000, pastLimit: false }),
+      () => t.mutation(i.schedules.create, { ...at, url: "https://example.com", host: "example.com", setup: "{}", visitors: 3, limit: DOLLAR, kind: "full", every: "week", firstAt: now, drop: 10, signedIn: false }),
+      () => t.mutation(i.runs.saveSet, { ...at, id: "s1", name: "Mine", people: "[]", count: 0 }),
+      () => t.mutation(i.runs.control, { ...at, uuid: r.uuid, command: "pause" }),
+      () => t.mutation(i.runs.remove, { ...at, uuid: r.uuid }),
+      () => t.mutation(i.afterwards.keep, { ...at, uuid: r.uuid, key: "language:es", body: "{}" }),
+      () => t.mutation(i.afterwards.answered, { ...at, uuid: r.uuid, visit: "V01", question: "Why?", answer: "Because" }),
+      () => t.mutation(i.problems.mark, { ...at, key: "x", fixed: true }),
+      () => t.mutation(i.signIns.save, { ...at, host: "example.com", state: "{}" }),
+      () => t.mutation(i.chats.save, { ...at, title: "Hi", body: "[]" }),
+      () => t.mutation(i.teams.invite, { ...at, email: "x@example.com", role: "viewer" }),
+    ]) expect(await code(change())).toBe("forbidden");
+    // Viewers may leave.
+    await t.mutation(i.teams.remove, { ...at, user: v.id });
+    expect(await code(t.query(i.teams.get, at))).toBe("not_found");
+  });
+
+  test("admins manage roles below admin; only the owner makes admins, buys credit and sets top-up", async () => {
+    const t = start(), a = await join(t, "ann@example.com");
+    const ad = await add(t, a, "adi@example.com", "admin", "Adi Roy"), m = await add(t, a, "max@example.com", "member", "Max Bo"), other = await add(t, a, "ola@example.com", "admin", "Ola Fry");
+    const as = { token: ad.token, team: a.team };
+    await t.mutation(i.teams.setRole, { ...as, user: m.id, role: "viewer" });
+    await t.mutation(i.teams.setRole, { ...as, user: m.id, role: "member" });
+    await t.mutation(i.teams.invite, { ...as, email: "vee@example.com", role: "viewer" });
+    for (const change of [
+      () => t.mutation(i.teams.setRole, { ...as, user: m.id, role: "admin" }),
+      () => t.mutation(i.teams.setRole, { ...as, user: other.id, role: "member" }),
+      () => t.mutation(i.teams.invite, { ...as, email: "new@example.com", role: "admin" }),
+      () => t.mutation(i.teams.remove, { ...as, user: other.id }),
+      () => t.mutation(i.credits.buyer, as),
+      () => t.mutation(i.topUp.allowed, as),
+      () => t.mutation(i.topUp.stop, as),
+      () => t.mutation(i.teams.handOver, { ...as, user: m.id }),
+      () => t.mutation(i.teams.destroy, as),
+    ]) expect(await code(change())).toBe("forbidden");
+    // The owner can.
+    await t.mutation(i.teams.setRole, { token: a.token, team: a.team, user: m.id, role: "admin" });
+    expect(await code(t.mutation(i.credits.buyer, { token: a.token, team: a.team }))).toBe("ok");
+    expect(await code(t.mutation(i.teams.remove, { token: a.token, team: a.team, user: other.id }))).toBe("ok");
+  });
+
+  test("only an owner or admin lets a test spend past its limit", async () => {
+    const t = start(), a = await join(t, "ann@example.com");
+    await credit(t, a.team, 50);
+    const m = await add(t, a, "max@example.com", "member"), r = runArgs(m.token, a.team);
+    await t.mutation(i.runs.create, r);
+    expect(await code(t.mutation(i.runs.control, { token: m.token, team: a.team, uuid: r.uuid, command: "resume", limit: 40 * DOLLAR }))).toBe("forbidden");
+    expect(await code(t.mutation(i.runs.control, { token: m.token, team: a.team, uuid: r.uuid, command: "pause" }))).toBe("ok");
+    expect(await t.mutation(i.runs.control, { token: a.token, team: a.team, uuid: r.uuid, command: "resume", limit: 40 * DOLLAR })).toMatchObject({ limit: 40 * DOLLAR });
+  });
+
+  test("the platform owner alone changes keys, limits, models and who pays; staff give small amounts", async () => {
+    process.env.STAFF_EMAILS = "boss@climbos.test,help@climbos.test";
+    try {
+      const t = start(), a = await join(t, "ann@example.com"), boss = await join(t, "boss@climbos.test", "Boss"), help = await join(t, "help@climbos.test", "Hal Help");
+      expect(await t.query(i.auth.me, { token: boss.token })).toMatchObject({ staff: true, platformOwner: true });
+      expect(await t.query(i.auth.me, { token: help.token })).toMatchObject({ staff: true, platformOwner: false });
+      const key = `sk-ant-${"k".repeat(30)}WXYZ`, bossId = (await t.query(i.auth.me, { token: boss.token })).id;
+      for (const change of [
+        () => t.mutation(i.models.setKey, { token: help.token, key }),
+        () => t.mutation(i.models.removeKey, { token: help.token }),
+        () => t.mutation(i.models.setMonthLimit, { token: help.token, dollars: 50 }),
+        () => t.mutation(i.models.setLiveView, { token: help.token, to: "nobody" }),
+        () => t.mutation(i.admin.payFor, { token: help.token, team: a.team, on: true }),
+        () => t.mutation(i.admin.allowCustomKey, { token: help.token, team: a.team, allowed: true }),
+        () => t.mutation(i.admin.deleteTeam, { token: help.token, team: a.team }),
+        () => t.mutation(i.admin.suspend, { token: help.token, user: bossId, suspended: true }),
+        () => t.mutation(i.admin.resetSecond, { token: help.token, user: bossId }),
+      ]) expect(await code(change())).toBe("forbidden");
+      expect(await code(t.query(i.models.account, { token: help.token }))).toBe("ok"); // staff may look
+      expect(await code(t.mutation(i.admin.grant, { token: help.token, team: a.team, dollars: 150, reason: "Sorry" }))).toBe("invalid");
+      expect(await code(t.mutation(i.admin.grant, { token: help.token, team: a.team, dollars: 100, reason: "Sorry" }))).toBe("ok");
+      expect(await code(t.mutation(i.admin.invite, { token: help.token, email: "z@example.com", newTeam: "Z", dollars: 500 }))).toBe("invalid");
+      expect(await code(t.mutation(i.admin.grant, { token: boss.token, team: a.team, dollars: 500, reason: "Deal" }))).toBe("ok");
+      expect(await code(t.mutation(i.models.setLiveView, { token: boss.token, to: "staff" }))).toBe("ok");
+      // Staff can't open a team's reports unless they are in it.
+      expect(await code(t.query(i.runs.list, { token: help.token, team: a.team }))).toBe("not_found");
+      await t.mutation(i.admin.deleteTeam, { token: boss.token, team: a.team });
+      expect(await code(t.query(i.teams.get, { token: a.token, team: a.team }))).toBe("not_found");
+      // OWNER_EMAILS names the platform owner when it is set.
+      process.env.OWNER_EMAILS = "help@climbos.test";
+      expect(await code(t.mutation(i.models.setLiveView, { token: help.token, to: "everyone" }))).toBe("ok");
+      expect(await code(t.mutation(i.models.setLiveView, { token: boss.token, to: "everyone" }))).toBe("forbidden");
+    } finally { delete process.env.OWNER_EMAILS; }
+  });
+
+  test("profile pictures: your own, or anyone's in a team you run; seen only by teammates and staff", async () => {
+    const t = start(), a = await join(t, "ann@example.com"), m = await add(t, a, "max@example.com", "member"), out = await join(t, "out@example.com", "Out Side");
+    const annId = (await t.query(i.auth.me, { token: a.token })).id;
+    const store = () => t.run(async (c) => await c.storage.store(new Blob([new Uint8Array(500)], { type: "image/webp" })));
+    expect(await code(t.mutation(i.pictures.uploadUrl, { token: m.token, user: m.id }))).toBe("ok");
+    await t.mutation(i.pictures.set, { token: m.token, user: m.id, picture: await store() });
+    expect((await t.query(i.auth.me, { token: m.token })).picture).toMatch(new RegExp(`^/api/pictures/${m.id}\\?v=`));
+    expect(await code(t.mutation(i.pictures.set, { token: m.token, team: a.team, user: annId, picture: await store() }))).toBe("forbidden");
+    expect(await code(t.mutation(i.pictures.set, { token: out.token, team: a.team, user: m.id, picture: null }))).toBe("not_found");
+    const wrong = await t.run(async (c) => await c.storage.store(new Blob([new Uint8Array(300_000)], { type: "image/webp" })));
+    expect(await code(t.mutation(i.pictures.set, { token: m.token, user: m.id, picture: wrong }))).toBe("invalid");
+    expect(await t.query(i.pictures.file, { token: a.token, user: m.id })).toBeTruthy();
+    expect(await t.query(i.pictures.file, { token: out.token, user: m.id })).toBeNull();
+    await t.mutation(i.pictures.set, { token: a.token, team: a.team, user: m.id, picture: null });
+    expect((await t.query(i.teams.get, { token: a.token, team: a.team })).people.find((p) => p.id === m.id)?.picture).toBeNull();
+  });
+});
+
+describe("projects", () => {
+  async function site(t: T, token: string, team: Id<"teams">, host: string, score?: number, extra: object = {}) {
+    const r = await t.mutation(i.runs.create, { ...runArgs(token, team), host, ...extra });
+    await t.run(async (c) => { const row = (await c.db.query("runs").withIndex("by_uuid", (q) => q.eq("uuid", r.uuid)).unique())!; await c.db.patch(row._id, { status: "finished", score }); });
+    later(1000);
+    return r.uuid;
+  }
+  test("groups tests by website, keeps pins, folders, order and archive, and brings back a site tested again", async () => {
+    const t = start(), a = await join(t, "ann@example.com");
+    await credit(t, a.team, 50);
+    await site(t, a.token, a.team, "shop.com", 62);
+    await site(t, a.token, a.team, "shop.com", 81);
+    await site(t, a.token, a.team, "blog.com", 55, { other: { uuid: uuid(), body: "{}", host: "rival.com", relation: "competitor" } });
+    let list = await t.query(i.projects.list, { token: a.token, team: a.team });
+    expect(list.map((p) => p.host)).toEqual(["blog.com", "shop.com"]);
+    expect(list[1]).toMatchObject({ grade: 81, trend: [62, 81], tests: 2, pinned: false, archived: false, folder: null });
+    expect(list[0]!.latest.other).toBe("rival.com");
+    const folder = await t.mutation(i.folders.save, { token: a.token, team: a.team, name: "Client" });
+    await t.mutation(i.projects.set, { token: a.token, team: a.team, hosts: ["www.shop.com"], pinned: true, folder });
+    await t.mutation(i.projects.set, { token: a.token, team: a.team, hosts: ["blog.com"], archived: true });
+    await t.mutation(i.projects.reorder, { token: a.token, team: a.team, hosts: ["shop.com", "blog.com"] });
+    list = await t.query(i.projects.list, { token: a.token, team: a.team });
+    expect(list.find((p) => p.host === "shop.com")).toMatchObject({ pinned: true, folder, order: 0 });
+    expect(list.find((p) => p.host === "blog.com")).toMatchObject({ archived: true, order: 1 });
+    expect((await t.query(i.runs.list, { token: a.token, team: a.team })).filter((r) => r.host === "shop.com").every((r) => r.folder === folder)).toBe(true);
+    later(1000);
+    await site(t, a.token, a.team, "blog.com", 70);
+    expect((await t.query(i.projects.list, { token: a.token, team: a.team })).find((p) => p.host === "blog.com")!.archived).toBe(false);
+    await t.mutation(i.folders.remove, { token: a.token, team: a.team, id: folder });
+    expect((await t.query(i.projects.list, { token: a.token, team: a.team })).find((p) => p.host === "shop.com")!.folder).toBeNull();
+    const tests = await t.query(i.projects.tests, { token: a.token, team: a.team, host: "blog.com" });
+    expect(tests.tests.map((x) => x.score)).toEqual([70, 55]);
+  });
+  test("deleting a site deletes its tests, and someone else's need an admin", async () => {
+    const t = start(), a = await join(t, "ann@example.com"), b = await join(t, "bo@example.com", "Bo");
+    await credit(t, a.team, 50);
+    const bo = (await t.run(async (c) => (await c.db.query("users").collect()).find((u) => u.email === "bo@example.com")))!._id;
+    await t.run(async (c) => { await c.db.insert("members", { team: a.team, user: bo, role: "member", joinedAt: Date.now() }); });
+    await site(t, a.token, a.team, "shop.com", 80);
+    expect(await code(t.mutation(i.projects.remove, { token: b.token, team: a.team, hosts: ["shop.com"] }))).toBe("forbidden");
+    expect(await t.mutation(i.projects.remove, { token: a.token, team: a.team, hosts: ["shop.com"] })).toBe(1);
+    expect(await t.query(i.projects.list, { token: a.token, team: a.team })).toEqual([]);
+    expect(await code(t.query(i.projects.list, { token: (await join(t, "eve@example.com", "Eve")).token, team: a.team }))).toBe("not_found");
+  });
+});
+
+describe("smart search", () => {
+  test("finds reports, findings, technical checks and visitors by words and filters", async () => {
+    const t = start(), a = await join(t, "ann@example.com");
+    await credit(t, a.team, 50);
+    const body = (summary: string, checks: object[], findings: object[]) => JSON.stringify({ analysis: { summary, findings }, audit: { checks } });
+    const one = await t.mutation(i.runs.create, { ...runArgs(a.token, a.team), host: "shop.com" });
+    const two = await t.mutation(i.runs.create, { ...runArgs(a.token, a.team), host: "blog.com" });
+    await t.run(async (c) => {
+      const row = async (u: string) => (await c.db.query("runs").withIndex("by_uuid", (q) => q.eq("uuid", u)).unique())!;
+      const r1 = await row(one.uuid), r2 = await row(two.uuid);
+      await c.db.patch(r1._id, { status: "finished", score: 52, headline: "Prices scare people off", body: body("Visitors left at the price page.", [{ id: "links", area: "links", title: "Broken links", result: "fail", detail: "3 links lead nowhere", weight: 2 }, { id: "speed", area: "speed", title: "Fast pages", result: "pass", detail: "", weight: 1 }], [{ id: "F1", title: "Prices are hidden", area: "pricing", severity: "high", detail: "No prices", recommendation: "Show prices" }]) });
+      await c.db.patch(r2._id, { status: "finished", score: 91, headline: "A clear blog", body: body("Easy to read.", [{ id: "speed", area: "speed", title: "Fast pages", result: "pass", detail: "", weight: 1 }], []) });
+      await c.db.insert("visits", { run: r1._id, visit: "V01", updatedAt: 1, body: JSON.stringify({ id: "V01", persona: { name: "Mia Hart", occupation: "nurse" }, leaveReason: "too_expensive", steps: [{ act: { comment: "Looks nice" } }, { act: { comment: "Way too expensive for me" } }] }) });
+      await c.db.insert("visits", { run: r1._id, visit: "V02", updatedAt: 1, body: JSON.stringify({ id: "V02", persona: { name: "Tom Bell" }, leaveReason: "satisfied", steps: [{ act: { comment: "Fine" } }] }) });
+    });
+    const base = { token: a.token, team: a.team, types: [], hosts: [], terms: [], severities: [], leave: [] };
+    const priced = await t.query(i.search.candidates, { ...base, terms: ["price", "expensive"] });
+    expect(priced.items.map((x) => x.type).sort()).toEqual(["findings", "reports", "visitors"]);
+    expect(priced.items.find((x) => x.type === "visitors")).toMatchObject({ title: "Mia Hart, nurse", href: `/app/tests/${one.uuid}?tab=visitors&visitor=V01&step=1` });
+    const failed = await t.query(i.search.candidates, { ...base, types: ["reports", "checks"], maxTechnical: 59 });
+    expect(failed.items.map((x) => [x.type, x.host])).toEqual([["reports", "shop.com"], ["checks", "shop.com"]]);
+    expect(failed.items[1]).toMatchObject({ title: "Broken links", href: `/app/tests/${one.uuid}?tab=technical` });
+    const left = await t.query(i.search.candidates, { ...base, types: ["visitors"], leave: ["too_expensive"] });
+    expect(left.items.map((x) => x.title)).toEqual(["Mia Hart, nurse"]);
+    expect((await t.query(i.search.candidates, { ...base, hosts: ["www.blog.com"], minScore: 90, types: ["reports"] })).items.map((x) => x.host)).toEqual(["blog.com"]);
+  });
+});
+
+describe("comments", () => {
+  async function add(t: T, by: { token: string; team: Id<"teams"> }, email: string, role: "admin" | "member" | "viewer", name: string) {
+    await t.mutation(i.teams.invite, { token: by.token, team: by.team, email, role });
+    const p = await join(t, email, name), invite = (await t.query(i.auth.me, { token: p.token })).invites!.find((x) => x.role === role);
+    if (invite) await t.mutation(i.teams.answerInvite, { token: p.token, id: invite.id, accept: true });
+    const id = (await t.query(i.teams.get, { token: p.token, team: by.team })).people.find((x) => x.you)!.id;
+    return { ...p, team: by.team, id: id as string };
+  }
+  async function report(t: T) {
+    const a = await join(t, "ann@example.com", "Ann Lee");
+    await credit(t, a.team, 50);
+    const r = runArgs(a.token, a.team); await t.mutation(i.runs.create, r);
+    return { a: { ...a, id: (await t.query(i.teams.get, { token: a.token, team: a.team })).people.find((x) => x.you)!.id as string }, uuid: r.uuid };
+  }
+  const mails = (t: T, to: string) => t.run(async (c) => (await c.db.query("outbox").collect()).filter((m) => m.to === to && /mentioned you/.test(m.subject)));
+
+  test("everyone in the team comments, Viewers too; mentions ring the bell and send an email", async () => {
+    const t = start(), { a, uuid } = await report(t);
+    const v = await add(t, a, "vic@example.com", "viewer", "Vic Moe"), m = await add(t, a, "max@example.com", "member", "Max Bo");
+    const id = await t.mutation(i.comments.start, { token: v.token, team: a.team, uuid, anchor: { kind: "finding", key: "F1" }, body: "  Is this real, @Ann Lee?  ", mentions: [a.id, "not-an-id"] });
+    expect(await mails(t, "ann@example.com")).toHaveLength(1);
+    expect(await mails(t, "vic@example.com")).toHaveLength(0);
+    let bell = await t.query(i.comments.inbox, { token: a.token, team: a.team });
+    expect(bell).toMatchObject({ unread: 1, items: [{ kind: "mention", uuid, thread: id, text: "Is this real, @Ann Lee?" }] });
+    // A second comment on the same problem joins that thread, and the people in it hear about it.
+    expect(await t.mutation(i.comments.start, { token: m.token, team: a.team, uuid, anchor: { kind: "finding", key: "F1" }, body: "Yes.", mentions: [] })).toBe(id);
+    expect((await t.query(i.comments.inbox, { token: v.token, team: a.team })).items.map((x) => x.kind)).toEqual(["reply"]);
+    expect((await t.query(i.comments.inbox, { token: a.token, team: a.team })).unread).toBe(1); // mentioned, but not in the thread by writing
+    await t.mutation(i.comments.reply, { token: a.token, team: a.team, thread: id, body: "Thanks", mentions: [] });
+    bell = await t.query(i.comments.inbox, { token: v.token, team: a.team });
+    expect(bell.unread).toBe(2);
+    await t.mutation(i.comments.read, { token: v.token, team: a.team, ids: [bell.items[0]!.id] });
+    expect((await t.query(i.comments.inbox, { token: v.token, team: a.team })).unread).toBe(1);
+    await t.mutation(i.comments.read, { token: v.token, team: a.team });
+    expect((await t.query(i.comments.inbox, { token: v.token, team: a.team })).unread).toBe(0);
+    const seen = await t.query(i.comments.of, { token: v.token, team: a.team, uuid });
+    expect(seen.threads).toHaveLength(1);
+    expect(seen.threads[0]!.comments.map((c) => c.body)).toEqual(["Is this real, @Ann Lee?", "Yes.", "Thanks"]);
+    expect(seen.threads[0]!.comments[0]!.mentions).toEqual([a.id]);
+    expect(seen.people.map((p) => p.name).sort()).toEqual(["Ann Lee", "Max Bo", "Vic Moe"]);
+    // Text highlights each get a thread of their own.
+    const one = await t.mutation(i.comments.start, { token: v.token, team: a.team, uuid, anchor: { kind: "text", quote: "Visitors got lost", tab: "overview" }, body: "Where?", mentions: [] });
+    const two = await t.mutation(i.comments.start, { token: v.token, team: a.team, uuid, anchor: { kind: "text", quote: "Visitors got lost", tab: "overview" }, body: "Again", mentions: [] });
+    expect(one).not.toBe(two);
+  });
+
+  test("bodies are checked, and outsiders see nothing", async () => {
+    const t = start(), { a, uuid } = await report(t), o = await join(t, "oli@example.com", "Oli Pan");
+    const at = { token: a.token, team: a.team, uuid, anchor: { kind: "report" as const }, mentions: [] };
+    expect(await code(t.mutation(i.comments.start, { ...at, body: "   " }))).toBe("invalid");
+    expect(await code(t.mutation(i.comments.start, { ...at, body: "x".repeat(4001) }))).toBe("invalid");
+    expect(await code(t.mutation(i.comments.start, { ...at, anchor: { kind: "text", quote: " " }, body: "Hi" }))).toBe("invalid");
+    const id = await t.mutation(i.comments.start, { ...at, body: "<b>hi</b>\u0007" });
+    expect((await t.query(i.comments.of, { token: a.token, team: a.team, uuid })).threads[0]!.comments[0]!.body).toBe("<b>hi</b>");
+    // Mentioning someone outside the team does nothing.
+    await t.mutation(i.comments.reply, { token: a.token, team: a.team, thread: id, body: "@Oli", mentions: [(await t.query(i.teams.get, { token: o.token, team: o.team })).people[0]!.id] });
+    expect(await mails(t, "oli@example.com")).toHaveLength(0);
+    expect(await code(t.query(i.comments.of, { token: o.token, team: a.team, uuid }))).toBe("not_found");
+    expect(await code(t.mutation(i.comments.reply, { token: o.token, team: o.team, thread: id, body: "Hi", mentions: [] }))).toBe("not_found");
+    expect(await code(t.query(i.comments.of, { token: o.token, team: o.team, uuid }))).toBe("not_found");
+  });
+
+  test("writers edit their own comments; Owners and Admins delete anyone's; anyone resolves and assigns", async () => {
+    const t = start(), { a, uuid } = await report(t);
+    const v = await add(t, a, "vic@example.com", "viewer", "Vic Moe"), m = await add(t, a, "max@example.com", "member", "Max Bo"), ad = await add(t, a, "adi@example.com", "admin", "Adi Roy");
+    const id = await t.mutation(i.comments.start, { token: m.token, team: a.team, uuid, anchor: { kind: "step", visit: "V01", step: 3 }, body: "Stuck here", mentions: [] });
+    const [first] = (await t.query(i.comments.of, { token: m.token, team: a.team, uuid })).threads[0]!.comments;
+    expect(await code(t.mutation(i.comments.edit, { token: v.token, team: a.team, comment: first!.id, body: "Mine now", mentions: [] }))).toBe("forbidden");
+    await t.mutation(i.comments.edit, { token: m.token, team: a.team, comment: first!.id, body: "Stuck here, @Vic", mentions: [v.id] });
+    expect(await mails(t, "vic@example.com")).toHaveLength(1);
+    expect((await t.query(i.comments.of, { token: m.token, team: a.team, uuid })).threads[0]!.comments[0]).toMatchObject({ body: "Stuck here, @Vic", editedAt: now });
+    await t.mutation(i.comments.reply, { token: v.token, team: a.team, thread: id, body: "Me too", mentions: [] });
+    const reply = (await t.query(i.comments.of, { token: m.token, team: a.team, uuid })).threads[0]!.comments[1]!;
+    expect(await code(t.mutation(i.comments.remove, { token: m.token, team: a.team, comment: reply.id }))).toBe("forbidden");
+    expect(await t.mutation(i.comments.remove, { token: ad.token, team: a.team, comment: reply.id })).toEqual({ thread: true });
+    expect((await t.query(i.comments.of, { token: m.token, team: a.team, uuid })).threads[0]!.comments[1]).toMatchObject({ deleted: true, body: "" });
+    // A Viewer resolves, reopens and assigns.
+    await t.mutation(i.comments.resolve, { token: v.token, team: a.team, thread: id, resolved: true });
+    expect((await t.query(i.comments.of, { token: m.token, team: a.team, uuid })).threads[0]).toMatchObject({ resolvedAt: now, resolvedBy: v.id });
+    await t.mutation(i.comments.resolve, { token: v.token, team: a.team, thread: id, resolved: false });
+    expect(await code(t.mutation(i.comments.assign, { token: v.token, team: a.team, thread: id, done: true }))).toBe("invalid");
+    await t.mutation(i.comments.assign, { token: v.token, team: a.team, thread: id, assignee: ad.id });
+    expect((await t.query(i.comments.inbox, { token: ad.token, team: a.team })).items[0]).toMatchObject({ kind: "assigned", thread: id });
+    await t.mutation(i.comments.assign, { token: ad.token, team: a.team, thread: id, done: true });
+    expect((await t.query(i.comments.of, { token: m.token, team: a.team, uuid })).threads[0]).toMatchObject({ resolvedAt: null, assignee: ad.id, done: true });
+    // When the last comment goes, the thread and its news go with it.
+    await t.mutation(i.comments.remove, { token: m.token, team: a.team, comment: first!.id });
+    expect((await t.query(i.comments.of, { token: m.token, team: a.team, uuid })).threads).toEqual([]);
+    expect((await t.query(i.comments.inbox, { token: ad.token, team: a.team })).items).toEqual([]);
+  });
+
+  test("a schedule whose maker became a Viewer turns off instead of starting", async () => {
+    const t = start(), { a } = await report(t), m = await add(t, a, "max@example.com", "member", "Max Bo");
+    const s = { team: a.team, url: "https://example.com", host: "example.com", setup: "{}", visitors: 3, limit: DOLLAR, kind: "full" as const, every: "week" as const, firstAt: now + 60_000, drop: 10, signedIn: false };
+    const id = await t.mutation(i.schedules.create, { token: m.token, ...s });
+    await t.mutation(i.teams.setRole, { token: a.token, team: a.team, user: m.id as Id<"users">, role: "viewer" });
+    const before = (await t.query(i.runs.list, { token: a.token, team: a.team })).length;
+    await t.mutation(i.schedules.start, { id: id as Id<"schedules"> });
+    expect((await t.query(i.runs.list, { token: a.token, team: a.team })).length).toBe(before);
+    expect((await t.query(i.schedules.list, { token: a.token, team: a.team })).find((x) => x.id === id)).toMatchObject({ on: false, problem: expect.stringMatching(/Viewer/) });
+    // The owner turns it on again, and it runs as theirs.
+    await t.mutation(i.schedules.change, { token: a.token, team: a.team, id, on: true, now: true });
+    expect((await t.query(i.runs.list, { token: a.token, team: a.team })).length).toBe(before + 1);
+  });
+});

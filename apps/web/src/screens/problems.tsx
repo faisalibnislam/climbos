@@ -7,7 +7,7 @@ import { estimate, problemId, title, type Finding, type FindingArea, type Run, t
 import { call, refresh, useAct, useData, type Answer } from "@/lib/call";
 import { day, DOLLAR, money, plural } from "@/lib/format";
 import { Button, ButtonLink, Card, Empty, type IconName, Notice, Pad, PageHeader, Scroll, Select, Sheet, Tabs, Tag, Waiting } from "@/ui/kit";
-import { useApp } from "./app";
+import { useApp, spends } from "./app";
 
 type Problem = Answer<"problems.list">[number];
 export const severity: Record<Severity, { icon: IconName; tone: "red" | "amber" | "gray" }> = { critical: { icon: "octagon-exclamation", tone: "red" }, high: { icon: "triangle-exclamation", tone: "red" }, medium: { icon: "circle-exclamation", tone: "amber" }, low: { icon: "circle-info", tone: "gray" } };
@@ -39,15 +39,15 @@ export function Retest({ uuid, finding, visitors, onClose }: { uuid: string; fin
 
 /** Under a finding: what earlier tests said about it, and what can be done now. */
 export function Follow({ run, id, finding: f }: { run: Run; id: string; finding: Finding }) {
-  const { team } = useApp(), host = new URL(run.setup.url).hostname.replace(/^www\./, ""), { data } = useData("problems.list", { team, host }), { busy, error, act } = useAct(), [asks, setAsks] = useState(false), p = data?.find((x) => x.key === problemId(run, f));
+  const { team, role } = useApp(), host = new URL(run.setup.url).hostname.replace(/^www\./, ""), { data } = useData("problems.list", { team, host }), { busy, error, act } = useAct(), [asks, setAsks] = useState(false), p = data?.find((x) => x.key === problemId(run, f));
   if (run.setup.quick || run.setup.condition) return null;
   return (
     <div className="flex flex-col gap-2 pt-1">
       {p && (p.times > 1 || p.state === "fixed" || p.missed > 0) && <p className="text-meta text-fg-2">{standing(p)}</p>}
-      <div className="flex flex-wrap gap-2">
+      {spends(role) && <div className="flex flex-wrap gap-2">
         <Button size="small" icon="arrows-rotate" onClick={() => setAsks(true)}>Retest this</Button>
         {p && <Button size="small" icon={p.state === "fixed" ? undefined : "circle-check"} disabled={busy} onClick={() => void act(async () => { await call("problems.mark", { team, key: p.key, fixed: p.state !== "fixed" }); refresh("problems.list"); })}>{p.state === "fixed" ? "Not fixed" : "Mark as fixed"}</Button>}
-      </div>
+      </div>}
       {error && <Notice text={error} />}
       {asks && <Retest uuid={id} finding={f.id} visitors={f.visitors.length} onClose={() => setAsks(false)} />}
     </div>
@@ -55,7 +55,7 @@ export function Follow({ run, id, finding: f }: { run: Run; id: string; finding:
 }
 
 function One({ p }: { p: Problem }) {
-  const { team } = useApp(), { busy, error, act } = useAct(), [asks, setAsks] = useState(false), look = severity[p.severity as Severity] ?? severity.low;
+  const { team, role } = useApp(), { busy, error, act } = useAct(), [asks, setAsks] = useState(false), look = severity[p.severity as Severity] ?? severity.low;
   return (
     <Pad className="flex flex-wrap items-start gap-x-6 gap-y-3">
       <div className="flex min-w-0 flex-1 basis-80 flex-col gap-1.5">
@@ -64,10 +64,10 @@ function One({ p }: { p: Problem }) {
         <p className="text-meta text-fg-2">{standing(p)}</p>
         {error && <Notice text={error} />}
       </div>
-      <div className="flex gap-2">
+      {spends(role) && <div className="flex gap-2">
         {p.state === "open" && <Button size="small" icon="arrows-rotate" onClick={() => setAsks(true)}>Retest</Button>}
         <Button size="small" icon={p.state === "fixed" ? undefined : "circle-check"} disabled={busy} onClick={() => void act(async () => { await call("problems.mark", { team, key: p.key, fixed: p.state !== "fixed" }); refresh("problems.list"); })}>{p.state === "fixed" ? "Not fixed" : "Mark as fixed"}</Button>
-      </div>
+      </div>}
       {asks && <Retest uuid={p.run} finding={p.finding} onClose={() => setAsks(false)} />}
     </Pad>
   );

@@ -6,7 +6,12 @@ import { call, refresh, useAct, useData, type Answer } from "@/lib/call";
 import { day, DOLLAR, money } from "@/lib/format";
 import { Button, Card, Confirm, cx, Empty, Field, Icon, Menu, Meter, Notice, NumberField, Pad, Radios, Row, Scroll, Search, Select, Sheet, Switch, Tag, Waiting } from "@/ui/kit";
 import { Logo } from "@/ui/logo";
-import { useApp } from "./app";
+import { roleName, useApp } from "./app";
+import { Avatar } from "@/ui/avatar";
+
+/** Staff other than the platform owner give at most this much credit at once. The backend holds the same limit. */
+const STAFF_GRANT_MOST = 100;
+const OWNER_ONLY = "Only the platform owner changes this.";
 import { ModelJobs, ModelPrices } from "./models";
 
 type Found = Answer<"admin.search">;
@@ -45,17 +50,20 @@ export function Admin() {
               {data.teams.map((t) => (
                 <Row key={t.id} title={t.name} note={`${t.owner}${t.hasKey && t.customKeyAllowed ? ". Uses its own key" : ""}`}>
                   <span className="tabular-nums">{money(t.balance)}</span><Button onClick={() => setCredit(t)}>Credit…</Button>
-                  <Pays label={t.name} house={t.house} onChange={(on) => change(() => call("admin.payFor", { team: t.id, on }))} />
-                  <Extras label={t.name} of={t} change={(fn, allowed) => change(() => call(fn, { team: t.id, allowed }))} />
+                  <Pays label={t.name} house={t.house} owner={me.platformOwner} onChange={(on) => change(() => call("admin.payFor", { team: t.id, on }))} />
+                  <Extras label={t.name} of={t} owner={me.platformOwner} change={(fn, allowed) => change(() => call(fn, { team: t.id, allowed }))} />
+                  {me.platformOwner && <Menu trigger={<button type="button" aria-label={`More for ${t.name}`} className="grid size-8 place-items-center rounded-control text-fg-2 hover:bg-hover"><Icon name="ellipsis" size={14} /></button>} items={[
+                    { title: "Delete team…", danger: true, onClick: () => setAsks({ title: `Delete “${t.name}”?`, text: "Everyone in it loses its reports, visitors and credit. We erase the reports after 30 days.", go: "Delete team", run: () => call("admin.deleteTeam", { team: t.id }) }) },
+                  ]} />}
                 </Row>
               ))}
             </Card>
             <Card title="People" note="When climbOS pays for a person, it covers every test they start, in any team. Extras cover the teams they own.">
               {!data.users.length && <Row title={<span className="text-fg-2">No one matches</span>} />}
               {data.users.map((u) => (
-                <Row key={u.id} title={<span className="flex items-center gap-2">{u.name || "No name yet"}{u.staff && <Tag text="Admin" />}{u.suspended && <Tag text="Suspended" tone="red" />}</span>} note={`${u.email}, since ${day(u.createdAt)}`}>
-                  <Pays label={u.email} house={u.house} onChange={(on) => change(() => call("admin.payFor", { user: u.id, on }))} />
-                  <Extras label={u.email} of={u} change={(fn, allowed) => change(() => call(fn, { user: u.id, allowed }))} />
+                <Row key={u.id} title={<span className="flex items-center gap-2"><Avatar name={u.name || u.email} picture={u.picture} size="sm" />{u.name || "No name yet"}{u.staff && <Tag text="Staff" />}{u.suspended && <Tag text="Suspended" tone="red" />}</span>} note={`${u.email}, since ${day(u.createdAt)}`}>
+                  <Pays label={u.email} house={u.house} owner={me.platformOwner} onChange={(on) => change(() => call("admin.payFor", { user: u.id, on }))} />
+                  <Extras label={u.email} of={u} owner={me.platformOwner} change={(fn, allowed) => change(() => call(fn, { user: u.id, allowed }))} />
                   <Menu trigger={<button type="button" aria-label={`More for ${u.email}`} className="grid size-8 place-items-center rounded-control text-fg-2 hover:bg-hover"><Icon name="ellipsis" size={14} /></button>} items={[
                     { title: "Reset authenticator…", onClick: () => setAsks({ title: `Reset the authenticator for ${u.email}?`, text: "Check who they are first. They’re signed out everywhere and set up a new app the next time they sign in.", go: "Reset", run: () => call("admin.resetSecond", { user: u.id }) }) },
                     u.suspended ? { title: "Restore", onClick: () => change(() => call("admin.suspend", { user: u.id, suspended: false })) } : { title: "Suspend…", danger: true, onClick: () => setAsks({ title: `Suspend ${u.email}?`, text: "They’re signed out and can’t sign in. Teams they own can’t run tests.", go: "Suspend", run: () => call("admin.suspend", { user: u.id, suspended: true }) }) },
@@ -66,64 +74,65 @@ export function Admin() {
           </>}
         </div>
       </Scroll>
-      {credit && <Grant team={credit} onClose={() => setCredit(null)} onDone={() => { setCredit(null); refresh("admin.search", "credits.balance"); }} />}
+      {credit && <Grant team={credit} most={me.platformOwner ? 1000 : STAFF_GRANT_MOST} onClose={() => setCredit(null)} onDone={() => { setCredit(null); refresh("admin.search", "credits.balance"); }} />}
       <Confirm open={Boolean(asks)} title={asks?.title ?? ""} text={asks?.text ?? ""} actions={[{ title: asks?.go ?? "", danger: true, onClick: () => change(asks!.run) }]} onClose={() => setAsks(null)} />
     </>
   );
 }
 const PAYS = ["credit", "climbos"] as const;
-function Pays({ label, house, onChange }: { label: string; house: boolean; onChange: (on: boolean) => void }) {
+function Pays({ label, house, owner, onChange }: { label: string; house: boolean; owner: boolean; onChange: (on: boolean) => void }) {
+  if (!owner) return <span className="w-40 text-fg-2">{house ? "climbOS pays" : "Uses credit"}</span>;
   return <Select label={`Who pays for ${label}`} className="w-40" value={house ? "climbos" : "credit"} options={PAYS} title={(p) => (p === "climbos" ? "climbOS pays" : "Uses credit")} onChange={(p) => onChange(p === "climbos")} />;
 }
 /** What is off until an admin allows it. */
-function Extras({ label, of, change }: { label: string; of: { customKeyAllowed: boolean; fixesAllowed: boolean }; change: (fn: "admin.allowCustomKey" | "admin.allowFixes", allowed: boolean) => void }) {
+function Extras({ label, of, owner, change }: { label: string; of: { customKeyAllowed: boolean; fixesAllowed: boolean }; owner: boolean; change: (fn: "admin.allowCustomKey" | "admin.allowFixes", allowed: boolean) => void }) {
   const on = [of.customKeyAllowed && "own key", of.fixesAllowed && "send the fix"].filter(Boolean).length;
   return (
     <Menu wide trigger={<Button aria-label={`Extras for ${label}`}>Extras{on ? `: ${on}` : ""}</Button>} items={[
-      { title: "Own Anthropic key and models", on: of.customKeyAllowed, onClick: () => change("admin.allowCustomKey", !of.customKeyAllowed) },
+      { title: "Own Anthropic key and models", on: of.customKeyAllowed, disabled: !owner, onClick: () => change("admin.allowCustomKey", !of.customKeyAllowed) },
       { title: "Send the fix to GitHub, Linear or Jira", on: of.fixesAllowed, onClick: () => change("admin.allowFixes", !of.fixesAllowed) },
     ]} />
   );
 }
 /** climbOS's own Anthropic key and what it may spend. */
 function Account() {
-  const { data: a } = useData("models.account", {}, 15_000), [key, setKey] = useState(""), [edits, setEdits] = useState(false), [removes, setRemoves] = useState(false), [most, setMost] = useState<number | null>(null), { busy, error, act } = useAct();
+  const owner = useApp().me.platformOwner, { data: a } = useData("models.account", {}, 15_000), [key, setKey] = useState(""), [edits, setEdits] = useState(false), [removes, setRemoves] = useState(false), [most, setMost] = useState<number | null>(null), { busy, error, act } = useAct();
   if (!a) return <Waiting text="Opening the account" />;
   const limit = most ?? a.monthLimit / DOLLAR, share = Math.min(100, (a.spent / a.monthLimit) * 100), again = () => refresh("models.account");
   const form = <form className="flex flex-1 gap-2" onSubmit={(e) => { e.preventDefault(); void act(async () => { await call("models.saveKey", { key }); setKey(""); setEdits(false); again(); }); }}><Field focus={edits} label="Anthropic API key" type="password" autoComplete="off" placeholder="sk-ant-…" value={key} onChange={setKey} />{edits && <Button onClick={() => { setEdits(false); setKey(""); }}>Cancel</Button>}<Button kind="primary" type="submit" disabled={busy || !key.trim()}>{busy ? "Checking…" : "Check and save"}</Button></form>;
   return (
-    <Card title="Claude" note="One Anthropic key plays every test, unless a team uses its own. It’s kept encrypted and never shown again. The month is counted in UTC, and tests pause at the limit.">
-      {!a.key && <Pad className="flex flex-col gap-3"><Notice tone="amber" text="Tests can’t run until you add climbOS’s Anthropic key." />{form}</Pad>}
-      {a.key && (edits ? <Pad>{form}</Pad> : <Row title={`Key ending in ${a.key.tail}`} note={`Added ${day(a.key.addedAt)}`}><Button disabled={busy} onClick={() => setEdits(true)}>Replace…</Button><Button disabled={busy} onClick={() => setRemoves(true)}>Remove…</Button></Row>)}
+    <Card title="Claude" note={owner ? "One Anthropic key plays every test, unless a team uses its own. It’s kept encrypted and never shown again. The month is counted in UTC, and tests pause at the limit." : `${OWNER_ONLY} The month is counted in UTC, and tests pause at the limit.`}>
+      {!a.key && <Pad className="flex flex-col gap-3"><Notice tone="amber" text="Tests can’t run until climbOS’s Anthropic key is added." />{owner && form}</Pad>}
+      {a.key && (edits ? <Pad>{form}</Pad> : <Row title={`Key ending in ${a.key.tail}`} note={`Added ${day(a.key.addedAt)}`}>{owner && <><Button disabled={busy} onClick={() => setEdits(true)}>Replace…</Button><Button disabled={busy} onClick={() => setRemoves(true)}>Remove…</Button></>}</Row>)}
       <Row title="Spent this month" note={a.held > 0 ? `${money(a.held)} more is set aside for requests in progress` : undefined}><Meter value={share} label="Share of the monthly limit" className="w-40" /><span className={cx("tabular-nums", share >= 100 && "text-amber")}>{money(a.spent)} of {money(a.monthLimit)}</span></Row>
-      <Row title="Stop at"><NumberField label="Monthly limit" prefix="$" min={1} max={100_000} value={limit} onChange={setMost} /><Button disabled={busy || most === null || Math.round(limit * DOLLAR) === a.monthLimit} onClick={() => void act(async () => { await call("models.setMonthLimit", { dollars: limit }); setMost(null); again(); })}>Save</Button></Row>
+      <Row title="Stop at">{!owner ? <span className="tabular-nums text-fg-2">{money(a.monthLimit)}</span> : <><NumberField label="Monthly limit" prefix="$" min={1} max={100_000} value={limit} onChange={setMost} /><Button disabled={busy || most === null || Math.round(limit * DOLLAR) === a.monthLimit} onClick={() => void act(async () => { await call("models.setMonthLimit", { dollars: limit }); setMost(null); again(); })}>Save</Button></>}</Row>
       {error && <Pad><Notice text={error} /></Pad>}
       <Confirm open={removes} title="Remove climbOS’s key?" text="Every test that uses it stops, and new ones can’t run until you add another." actions={[{ title: "Remove", danger: true, onClick: () => void act(async () => { await call("models.removeKey", {}); again(); }) }]} onClose={() => setRemoves(false)} />
     </Card>
   );
 }
 function Models({ spent }: { spent?: Answer<"admin.overview">["jobs"] }) {
-  const { data: use } = useData("models.get", {}), { busy, error, act } = useAct();
+  const owner = useApp().me.platformOwner, { data: use } = useData("models.get", {}), { busy, error, act } = useAct();
   return (
     <>
       {error && <Notice text={error} />}
-      {use && <ModelJobs use={use} disabled={busy} share={1.5} visitors={10} spent={spent ?? {}} note="For every team that doesn’t choose its own. New tests use a change at once." onChange={(next) => void act(async () => { await call("models.set", { use: next }); refresh("models.get", "teams.get"); })} />}
+      {use && <ModelJobs use={use} disabled={busy || !owner} share={1.5} visitors={10} spent={spent ?? {}} note={owner ? "For every team that doesn’t choose its own. New tests use a change at once." : OWNER_ONLY} onChange={(next) => void act(async () => { await call("models.set", { use: next }); refresh("models.get", "teams.get"); })} />}
       <ModelPrices />
     </>
   );
 }
-function Grant({ team, onClose, onDone }: { team: Found["teams"][number]; onClose: () => void; onDone: () => void }) {
+function Grant({ team, most, onClose, onDone }: { team: Found["teams"][number]; most: number; onClose: () => void; onDone: () => void }) {
   const [dollars, setDollars] = useState(5), [takes, setTakes] = useState(false), [reason, setReason] = useState(""), { busy, error, act } = useAct();
   return (
     <Sheet open title={`Credit for ${team.name}`} onClose={onClose} onSubmit={() => void act(async () => { await call("admin.grant", { team: team.id, dollars: takes ? -dollars : dollars, reason }); onDone(); })} footer={<><Button onClick={onClose}>Cancel</Button><Button kind="primary" type="submit" disabled={busy || !reason.trim()}>{takes ? "Take" : "Give"} ${dollars}</Button></>}>
-      <div className="flex flex-col gap-4"><p className="text-fg-2">The balance is {money(team.balance)}. The team sees the reason.</p><div className="flex items-center justify-between">Amount<NumberField label="Amount" prefix="$" min={0.01} max={1000} value={dollars} onChange={setDollars} /></div><div className="flex items-center justify-between">Take it back instead<Switch label="Take it back instead" on={takes} onChange={setTakes} /></div><Field label="Reason" placeholder="Reason" maxLength={200} value={reason} onChange={setReason} />{error && <Notice text={error} />}</div>
+      <div className="flex flex-col gap-4"><p className="text-fg-2">The balance is {money(team.balance)}. The team sees the reason. Up to ${most.toLocaleString("en-US")} at once.</p><div className="flex items-center justify-between">Amount<NumberField label="Amount" prefix="$" min={0.01} max={most} value={dollars} onChange={setDollars} /></div><div className="flex items-center justify-between">Take it back instead<Switch label="Take it back instead" on={takes} onChange={setTakes} /></div><Field label="Reason" placeholder="Reason" maxLength={200} value={reason} onChange={setReason} />{error && <Notice text={error} />}</div>
     </Sheet>
   );
 }
 /** Invite someone to a team that exists, or make a team for them that they'll own. */
 function Invites() {
-  const { data: teams } = useData("admin.teams", {}), { data: open } = useData("admin.invites", {}, 30_000), { busy, error, act } = useAct();
-  const [email, setEmail] = useState(""), [where, setWhere] = useState<"new" | "team">("new"), [name, setName] = useState(""), [team, setTeam] = useState(""), [role, setRole] = useState<"member" | "admin">("member"), [dollars, setDollars] = useState(0), [sent, setSent] = useState(""), [cancels, setCancels] = useState<Answer<"admin.invites">[number] | null>(null);
+  const most = useApp().me.platformOwner ? 1000 : STAFF_GRANT_MOST, { data: teams } = useData("admin.teams", {}), { data: open } = useData("admin.invites", {}, 30_000), { busy, error, act } = useAct();
+  const [email, setEmail] = useState(""), [where, setWhere] = useState<"new" | "team">("new"), [name, setName] = useState(""), [team, setTeam] = useState(""), [role, setRole] = useState<"admin" | "member" | "viewer">("member"), [dollars, setDollars] = useState(0), [sent, setSent] = useState(""), [cancels, setCancels] = useState<Answer<"admin.invites">[number] | null>(null);
   const chosen = team || teams?.[0]?.id || "", again = () => refresh("admin.invites", "admin.teams", "admin.search");
   const ready = /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email.trim()) && (where === "new" ? name.trim().length > 0 : Boolean(chosen));
   const send = () => void act(async () => {
@@ -139,10 +148,10 @@ function Invites() {
           {where === "new" ? <Field label="Team name" placeholder="Team name" maxLength={60} value={name} onChange={setName} /> : (
             <div className="flex flex-wrap gap-3">
               {teams?.length ? <Select label="Team" className="w-64" value={chosen} options={teams.map((t) => t.id as string)} title={(id) => teams.find((t) => t.id === id)?.name ?? ""} onChange={setTeam} /> : <p className="text-fg-2">No teams yet.</p>}
-              <Select label="Role" className="w-40" value={role} options={["member", "admin"] as const} title={(r) => (r === "admin" ? "Admin" : "Member")} onChange={setRole} />
+              <Select label="Role" className="w-40" value={role} options={["admin", "member", "viewer"] as const} title={(r) => roleName[r]} onChange={setRole} />
             </div>
           )}
-          <div className="flex items-center justify-between gap-4"><span>Starting credit <span className="text-fg-2">(optional)</span></span><NumberField label="Starting credit" prefix="$" min={0} max={1000} value={dollars} onChange={setDollars} /></div>
+          <div className="flex items-center justify-between gap-4"><span>Starting credit <span className="text-fg-2">(optional)</span></span><NumberField label="Starting credit" prefix="$" min={0} max={most} value={dollars} onChange={setDollars} /></div>
           {error && <Notice text={error} />}
           {sent && <Notice tone="sage" text={`Invitation sent to ${sent}.`} />}
           <div className="flex justify-end"><Button kind="primary" disabled={busy || !ready} onClick={send}>{busy ? "Sending…" : "Send invitation"}</Button></div>
@@ -150,7 +159,7 @@ function Invites() {
       </Card>
       <Card title="Open invitations" note="Sent and not yet accepted. Each lasts 14 days; sending it again restarts the 14 days.">
         {!open ? <Waiting text="Loading invitations" /> : !open.length ? <Row title={<span className="text-fg-2">No open invitations</span>} /> : open.map((i) => (
-          <Row key={i.id} title={<span className="flex items-center gap-2">{i.email}<Tag text={i.role === "owner" ? "Owner" : i.role === "admin" ? "Admin" : "Member"} /></span>} note={`${i.team}. Sent by ${i.by || "climbOS"}, ends ${day(i.expiresAt)}`}>
+          <Row key={i.id} title={<span className="flex items-center gap-2">{i.email}<Tag text={roleName[i.role]} /></span>} note={`${i.team}. Sent by ${i.by || "climbOS"}, ends ${day(i.expiresAt)}`}>
             <Button disabled={busy} onClick={() => void act(async () => { await call("admin.resendInvite", { id: i.id }); again(); })}>Send again</Button>
             <Button disabled={busy} onClick={() => setCancels(i)}>Cancel…</Button>
           </Row>
@@ -164,12 +173,12 @@ function Invites() {
 const LIVE_TO = ["everyone", "staff", "nobody"] as const;
 /** Whether a running test shows each visitor step by step, and to whom. */
 function LiveView() {
-  const { data } = useData("models.account", {}), { error, act } = useAct();
+  const owner = useApp().me.platformOwner, { data } = useData("models.account", {}), { error, act } = useAct();
   if (!data) return null;
   return (
     <Card title="Live test view" note="Shows each visitor's screen, clicks and thoughts while a test runs. Anyone it's off for sees a simple card per visitor.">
       <Row title="Who sees it">
-        <Select label="Who sees the live test view" className="w-56" value={data.liveView} options={LIVE_TO} title={(w) => ({ everyone: "Everyone", staff: "Only climbOS staff", nobody: "Nobody" })[w]} onChange={(to) => void act(async () => { await call("models.setLiveView", { to }); refresh("models.account"); })} />
+        <Select label="Who sees the live test view" className="w-56" disabled={!owner} value={data.liveView} options={LIVE_TO} title={(w) => ({ everyone: "Everyone", staff: "Only climbOS staff", nobody: "Nobody" })[w]} onChange={(to) => void act(async () => { await call("models.setLiveView", { to }); refresh("models.account"); })} />
       </Row>
       {error && <Pad><Notice text={error} /></Pad>}
     </Card>

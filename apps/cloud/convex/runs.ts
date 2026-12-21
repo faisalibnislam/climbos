@@ -179,7 +179,9 @@ export const take = internalMutation({
 export const control = internalMutation({
   args: { token: v.string(), team: teamArg, uuid: v.string(), command, limit: v.optional(v.number()) },
   handler: async (ctx, args) => {
-    const { run } = await find(ctx, args.token, args.team, args.uuid, "runs:write");
+    const { run, team, program } = await find(ctx, args.token, args.team, args.uuid, "runs:write");
+    // Letting a test spend more than its limit is for the team's owner and admins.
+    if (args.limit !== undefined && args.limit > run.limit && !program) await member(ctx, args.token, team._id, "admin");
     const change: Partial<Doc<"runs">> = { updatedAt: Date.now() };
     if (args.limit !== undefined) change.limit = Math.min(500 * DOLLAR, Math.max(run.charged, Math.round(args.limit)));
     const live = run.lease && (run.leaseUntil ?? 0) > Date.now();

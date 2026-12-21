@@ -1,0 +1,247 @@
+"use client";
+// A project is one website and every test of it. The sidebar lists them; this page and each project's own page organise them.
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useEffect, useMemo, useState } from "react";
+import { letter } from "@climbos/engine";
+import { call, refresh, useAct, useData, type Answer } from "@/lib/call";
+import { day, plural, when } from "@/lib/format";
+import { Button, ButtonLink, Card, type Choice, Confirm, cx, Empty, Grade, Icon, IconButton, Menu, Notice, PageHeader, Row, Scroll, Search, Select, Sheet, Tabs, Tag, Waiting } from "@/ui/kit";
+import { blank, draft, useApp } from "./app";
+
+export type Site = Answer<"projects.list">[number];
+type Test = Answer<"projects.tests">["tests"][number];
+
+// Organising
+
+export const SORTS = ["custom", "latest", "name", "grade", "problems"] as const;
+export type Sort = (typeof SORTS)[number];
+export const SORT_NAME: Record<Sort, string> = { custom: "Your order", latest: "Latest", name: "Name", grade: "Grade", problems: "Most problems" };
+/** Pinned sites first, then the chosen order. */
+export function sortSites(sites: Site[], sort: Sort) {
+  const by: Record<Sort, (a: Site, b: Site) => number> = {
+    custom: (a, b) => (a.order ?? Infinity) - (b.order ?? Infinity) || b.latest.date - a.latest.date,
+    latest: (a, b) => b.latest.date - a.latest.date,
+    name: (a, b) => a.host.localeCompare(b.host),
+    grade: (a, b) => (b.grade ?? -1) - (a.grade ?? -1) || b.latest.date - a.latest.date,
+    problems: (a, b) => b.problems - a.problems || b.latest.date - a.latest.date,
+  };
+  return [...sites].sort((a, b) => Number(b.pinned) - Number(a.pinned) || by[sort](a, b));
+}
+/** A choice kept in this browser, read after the page has loaded so the server's first draw matches. */
+export function usePref<T>(key: string, start: T) {
+  const [value, setValue] = useState(start);
+  useEffect(() => { try { const kept = localStorage.getItem(key); if (kept !== null) setValue(JSON.parse(kept) as T); } catch { /* a private window keeps nothing */ } }, [key]);
+  const set = (v: T) => { setValue(v); try { localStorage.setItem(key, JSON.stringify(v)); } catch { /* as above */ } };
+  return [value, set] as const;
+}
+export const useSort = () => usePref<Sort>("climbos.projects.sort", "latest");
+/** Where a site's row leads: its newest test, or the comparison it was part of. */
+export const hrefOf = (s: Site) => (s.latest.pair ? `/app/compare/${s.latest.pair}` : `/app/tests/${s.latest.uuid}`);
+export const projectHref = (host: string) => `/app/projects/${encodeURIComponent(host)}`;
+
+// Pictures
+
+const hue = (host: string) => [...host].reduce((n, c) => (n * 31 + c.charCodeAt(0)) % 360, 7);
+/** The site's icon, or its first letter on a tint of its own when it has none. */
+export function Favicon({ host, size = 24 }: { host: string; size?: number }) {
+  const [missing, setMissing] = useState(false), h = hue(host), radius = Math.min(12, Math.round(size * 0.25));
+  if (missing) return <span aria-hidden className="grid shrink-0 place-items-center font-semibold uppercase" style={{ width: size, height: size, borderRadius: radius, fontSize: size * 0.46, background: `oklch(0.78 0.07 ${h} / 0.3)`, color: `oklch(0.48 0.1 ${h})` }}>{host.replace(/^www\./, "").charAt(0)}</span>;
+  return (
+    <span aria-hidden className="grid shrink-0 place-items-center overflow-hidden border border-line-2 bg-white" style={{ width: size, height: size, borderRadius: radius }}>
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src={`/api/favicon/${encodeURIComponent(host)}`} alt="" width={Math.round(size * 0.66)} height={Math.round(size * 0.66)} draggable={false} onError={() => setMissing(true)} />
+    </span>
+  );
+}
+/** The icon with the latest grade in its corner, or a turning ring while a test runs. */
+export function SiteIcon({ site, size = 26 }: { site: Site; size?: number }) {
+  return (
+    <span className="relative shrink-0" style={{ width: size, height: size }}>
+      <Favicon host={site.host} size={size} />
+      {site.running ? <span role="img" aria-label="A test is running" className="absolute -right-1 -bottom-1 size-3.5 animate-spin rounded-full border-2 border-leaf border-t-transparent bg-surface motion-reduce:animate-none" />
+        : site.grade !== null && <Badge letter={letter(site.grade)} />}
+    </span>
+  );
+}
+const BADGE: Record<string, string> = { A: "bg-leaf", B: "bg-leaf", C: "bg-amber", D: "bg-amber", F: "bg-red" };
+/** The grade letter in a site icon's corner, strong enough to read at this size. */
+function Badge({ letter: l }: { letter: string }) {
+  return <span role="img" aria-label={`Grade ${l}`} className={cx("absolute -right-1.5 -bottom-1.5 grid size-4 place-items-center rounded-[5px] text-[9.5px] font-bold leading-none text-white ring-2 ring-shell", BADGE[l] ?? "bg-fg-3")}>{l}</span>;
+}
+/** The last few grades as a line, oldest first. */
+export function Trend({ scores, className, w = 64, h = 20 }: { scores: number[]; className?: string; w?: number; h?: number }) {
+  if (scores.length < 2) return <span className={cx("text-fg-3", className)}>—</span>;
+  const step = w / (scores.length - 1), y = (s: number) => h - 2 - (Math.max(0, Math.min(100, s)) / 100) * (h - 4);
+  const up = scores.at(-1)! >= scores[0]!;
+  return <svg width={w} height={h} viewBox={`0 0 ${w} ${h}`} role="img" aria-label={`Grades: ${scores.map(Math.round).join(", ")}`} className={cx(up ? "text-leaf" : "text-amber", className)}><polyline fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" strokeLinecap="round" points={scores.map((s, n) => `${n * step},${y(s)}`).join(" ")} /></svg>;
+}
+
+// Changes
+
+/** Moves sites to a folder, or out of every folder. */
+export function MoveSheet({ hosts, current, onClose }: { hosts: string[]; current: string | null; onClose: () => void }) {
+  const { team } = useApp(), { data: folders } = useData("folders.list", { team }), [to, setTo] = useState(current ?? ""), { busy, error, act } = useAct();
+  return (
+    <Sheet open title={hosts.length === 1 ? `Move ${hosts[0]}` : `Move ${plural(hosts.length, "project")}`} onClose={onClose} onSubmit={() => void act(async () => { await call("projects.set", { team, hosts, folder: to || null }); refresh("projects.list", "projects.tests", "runs.list", "folders.list"); onClose(); })}
+      footer={<><Button onClick={onClose}>Cancel</Button><Button kind="primary" type="submit" disabled={busy || !folders}>{busy ? "Moving…" : "Move"}</Button></>}>
+      <div className="flex flex-col gap-3">
+        {!folders ? <Waiting text="Loading folders" /> : !folders.length ? <p className="text-fg-2">There are no folders yet. <Link href="/app/folders" className="text-sage hover:underline" onClick={onClose}>Make one on the Folders page</Link>.</p>
+          : <Select label="Folder" value={to} options={["", ...folders.map((f) => f.id)]} title={(id) => folders.find((f) => f.id === id)?.name ?? "No folder"} onChange={setTo} className="w-full" />}
+        <p className="text-meta text-fg-2">Its tests and schedules move too, so the folder’s report emails include them.</p>
+        {error && <Notice text={error} />}
+      </div>
+    </Sheet>
+  );
+}
+/** Asks before deleting every test of the sites. */
+export function DeleteConfirm({ hosts, tests, onClose, onDone }: { hosts: string[]; tests: number; onClose: () => void; onDone?: () => void }) {
+  const { team } = useApp(), [problem, setProblem] = useState<string | null>(null);
+  const name = hosts.length === 1 ? hosts[0]! : plural(hosts.length, "project");
+  return (
+    <>
+      <Confirm open={!problem} title={`Delete ${name}?`} text={`This deletes ${plural(tests, "test")} and ${tests === 1 ? "its report" : "their reports"} for the whole team, and the problems followed on ${hosts.length === 1 ? "this website" : "these websites"}. Schedules stay. It can’t be undone.`}
+        actions={[{ title: "Delete", danger: true, onClick: () => void call("projects.remove", { team, hosts }).then(() => { refresh("projects.list", "projects.tests", "runs.list", "problems.list"); onDone?.(); onClose(); }, (e: Error) => setProblem(e.message)) }]} onClose={() => { if (!problem) onClose(); }} />
+      {problem && <Confirm open title="Couldn’t delete" text={problem} actions={[]} cancel="Close" onClose={onClose} />}
+    </>
+  );
+}
+/** What can be done with one site, for its menu. */
+export function useSiteMenu(site: Pick<Site, "host" | "pinned" | "archived" | "folder">, open: (sheet: "move" | "delete") => void, project = true): Choice[] {
+  const { team } = useApp(), router = useRouter(), change = (part: { pinned?: boolean; archived?: boolean }) => void call("projects.set", { team, hosts: [site.host], ...part }).then(() => refresh("projects.list", "projects.tests"));
+  return [
+    ...(project ? [{ title: "Open project", icon: "globe" as const, onClick: () => router.push(projectHref(site.host)) }, null] : []),
+    { title: site.pinned ? "Unpin" : "Pin to top", icon: "star", onClick: () => change({ pinned: !site.pinned }) },
+    { title: "Move to folder…", icon: "folder", onClick: () => open("move") },
+    { title: site.archived ? "Restore" : "Archive", icon: site.archived ? "arrow-up-from-bracket" : "circle-minus", onClick: () => change({ archived: !site.archived }) },
+    null,
+    { title: "Delete…", danger: true, onClick: () => open("delete") },
+  ];
+}
+/** Starts the New test page with this address filled in. */
+export function useNewTest() {
+  const router = useRouter();
+  return (host: string, folder: string | null) => { draft.now = { ...blank(), address: `https://${host}`, folder: folder ?? "" }; router.push("/app"); };
+}
+
+// The Projects page
+
+const GRADES = ["", "A", "B", "C", "D", "F", "none"] as const;
+type GradeFilter = (typeof GRADES)[number];
+
+function SiteRow({ s, picked, onPick, folders }: { s: Site; picked: boolean; onPick: (on: boolean) => void; folders: Map<string, string> }) {
+  const [sheet, setSheet] = useState<"move" | "delete" | null>(null), items = useSiteMenu(s, setSheet, true);
+  return (
+    <div className={cx("group flex min-h-15 items-center gap-3 px-4 py-2.5", picked && "bg-lime-soft/40")}>
+      <button type="button" role="checkbox" aria-checked={picked} aria-label={`Select ${s.host}`} onClick={() => onPick(!picked)} className={cx("grid size-4 shrink-0 place-items-center rounded-tiny border", picked ? "border-leaf bg-leaf text-white" : "border-line-3 bg-surface")}>{picked && <Icon name="check" size={10} />}</button>
+      <SiteIcon site={s} size={30} />
+      <div className="min-w-0 flex-1">
+        <div className="flex min-w-0 items-center gap-2"><Link href={projectHref(s.host)} className="truncate font-medium hover:underline">{s.host}</Link>{s.pinned && <Icon name="star" size={11} label="Pinned" className="text-fg-3" />}{s.folder && folders.get(s.folder) && <Tag text={folders.get(s.folder)!} icon="folder" />}</div>
+        <div className="truncate text-meta text-fg-2">{s.running ? "Testing now" : `Last tested ${day(s.latest.date)}`}{` · ${plural(s.tests, "test")}`}{s.nextAt ? ` · Next ${day(s.nextAt)}` : ""}</div>
+      </div>
+      <Trend scores={s.trend} className="hidden sm:block" />
+      <span className="hidden w-24 text-right text-meta sm:block">{s.problems ? <Link href="/app/problems" className="text-fg-2 hover:underline">{plural(s.problems, "open problem")}</Link> : <span className="text-fg-3">No problems</span>}</span>
+      <Menu trigger={<IconButton name="ellipsis" kind="ghost" title={`More for ${s.host}`} />} items={items} />
+      {sheet === "move" && <MoveSheet hosts={[s.host]} current={s.folder} onClose={() => setSheet(null)} />}
+      {sheet === "delete" && <DeleteConfirm hosts={[s.host]} tests={s.tests} onClose={() => setSheet(null)} />}
+    </div>
+  );
+}
+
+export function Projects() {
+  const { team } = useApp(), { data, error } = useData("projects.list", { team }, 10_000), { data: folderList } = useData("folders.list", { team });
+  const [sort, setSort] = useSort(), [find, setFind] = useState(""), [view, setView] = useState<"active" | "archived">("active"), [folder, setFolder] = useState(""), [grade, setGrade] = useState<GradeFilter>("");
+  const [picked, setPicked] = useState<Set<string>>(new Set()), [sheet, setSheet] = useState<"move" | "delete" | null>(null), { busy, error: failed, act } = useAct();
+  const folders = useMemo(() => new Map((folderList ?? []).map((f) => [f.id, f.name])), [folderList]);
+  const counts = { active: (data ?? []).filter((s) => !s.archived).length, archived: (data ?? []).filter((s) => s.archived).length };
+  const shown = useMemo(() => {
+    const q = find.trim().toLowerCase();
+    return sortSites((data ?? []).filter((s) => (view === "archived") === s.archived && (!q || s.host.includes(q)) && (!folder || (folder === "none" ? !s.folder : s.folder === folder))
+      && (!grade || (grade === "none" ? s.grade === null : s.grade !== null && letter(s.grade) === grade))), sort);
+  }, [data, find, view, folder, grade, sort]);
+  const chosen = shown.filter((s) => picked.has(s.host)), hosts = chosen.map((s) => s.host);
+  const pick = (host: string, on: boolean) => setPicked((p) => { const n = new Set(p); if (on) n.add(host); else n.delete(host); return n; });
+  useEffect(() => setPicked(new Set()), [view, team]);
+  const archive = (archived: boolean) => act(async () => { await call("projects.set", { team, hosts, archived }); setPicked(new Set()); refresh("projects.list"); });
+  return (
+    <>
+      <PageHeader title="Projects" subtitle="Every website you test, with its latest grade" tabs={<Tabs tabs={[{ id: "active", title: `Active${data ? ` (${counts.active})` : ""}` }, { id: "archived", title: `Archived${data ? ` (${counts.archived})` : ""}` }]} value={view} onChange={setView} />}>
+        <ButtonLink kind="primary" icon="plus" href="/app">New test</ButtonLink>
+      </PageHeader>
+      <Scroll center={!error && !!data && !data.length}>
+        {error ? <Notice text={error.message} /> : !data ? <Waiting text="Loading projects" /> : !data.length ? <Empty icon="globe" title="No projects yet" text="Each website you test becomes a project, with all its tests together."><ButtonLink kind="primary" href="/app">New test</ButtonLink></Empty> : (
+          <div className="flex flex-col gap-4">
+            <div className="flex flex-wrap items-center gap-2">
+              <Search value={find} onChange={setFind} placeholder="Find a website" className="min-w-48 flex-1" />
+              {folders.size > 0 && <Select label="Folder" value={folder} options={["", "none", ...folders.keys()]} title={(id) => (id === "" ? "All folders" : id === "none" ? "No folder" : (folders.get(id) ?? ""))} onChange={setFolder} className="w-40" />}
+              <Select label="Grade" value={grade} options={GRADES} title={(g) => (g === "" ? "Any grade" : g === "none" ? "No grade yet" : `Grade ${g}`)} onChange={setGrade} className="w-36" />
+              <Select label="Sort" value={sort} options={SORTS} title={(s) => `Sort: ${SORT_NAME[s]}`} onChange={setSort} className="w-44" />
+            </div>
+            {chosen.length > 0 && (
+              <div className="flex flex-wrap items-center gap-2 rounded-card border border-line-2 bg-surface-2 px-3 py-2">
+                <span className="flex-1 font-medium">{plural(chosen.length, "project")} selected</span>
+                <Button size="small" icon="folder" disabled={busy} onClick={() => setSheet("move")}>Move to folder</Button>
+                <Button size="small" disabled={busy} onClick={() => void archive(view === "active")}>{view === "active" ? "Archive" : "Restore"}</Button>
+                <Button size="small" disabled={busy} onClick={() => setSheet("delete")}>Delete…</Button>
+                <Button size="small" kind="ghost" onClick={() => setPicked(new Set())}>Clear</Button>
+              </div>
+            )}
+            {failed && <Notice text={failed} />}
+            {!shown.length ? <Empty icon="globe" title={view === "archived" && !counts.archived ? "Nothing archived" : "No project matches"} text={view === "archived" && !counts.archived ? "Archived projects leave the sidebar and wait here until you restore them." : "Try other filters, or clear the search."} />
+              : <Card>
+                  <div className="flex items-center gap-3 px-4 py-2 text-meta text-fg-2"><button type="button" role="checkbox" aria-checked={chosen.length === shown.length} aria-label="Select all" onClick={() => setPicked(chosen.length === shown.length ? new Set() : new Set(shown.map((s) => s.host)))} className={cx("grid size-4 shrink-0 place-items-center rounded-tiny border", chosen.length === shown.length ? "border-leaf bg-leaf text-white" : "border-line-3 bg-surface")}>{chosen.length === shown.length && <Icon name="check" size={10} />}</button><span className="flex-1">{plural(shown.length, "website")}</span><span className="hidden w-16 sm:block">Trend</span><span className="hidden w-24 text-right sm:block">Problems</span><span className="w-8" /></div>
+                  {shown.map((s) => <SiteRow key={s.host} s={s} picked={picked.has(s.host)} onPick={(on) => pick(s.host, on)} folders={folders} />)}
+                </Card>}
+          </div>
+        )}
+      </Scroll>
+      {sheet === "move" && <MoveSheet hosts={hosts} current={null} onClose={() => { setSheet(null); setPicked(new Set()); }} />}
+      {sheet === "delete" && <DeleteConfirm hosts={hosts} tests={chosen.reduce((n, s) => n + s.tests, 0)} onClose={() => setSheet(null)} onDone={() => setPicked(new Set())} />}
+    </>
+  );
+}
+
+// One project
+
+const kindOf = (t: Test) => (t.pair ? `${t.relation === "versions" ? "Two versions" : "Compared"}${t.other ? ` with ${t.other}` : ""}` : t.retest ? "Retest of a problem" : t.condition ? "Trial conditions" : t.kind === "quick" ? "Quick check" : "Full test");
+const STATUS: Record<Test["status"], string> = { queued: "Waiting to start", running: "Running", paused: "Paused", finished: "", failed: "Didn’t finish", interrupted: "Stopped" };
+
+export function Project({ host }: { host: string }) {
+  const { team } = useApp(), { data, error } = useData("projects.tests", { team, host }, 10_000), { data: list } = useData("projects.list", { team }), { data: folderList } = useData("folders.list", { team });
+  const [sheet, setSheet] = useState<"move" | "delete" | null>(null), router = useRouter(), start = useNewTest(), site = list?.find((s) => s.host === data?.host);
+  const items = useSiteMenu({ host: data?.host ?? host, pinned: data?.pinned ?? false, archived: data?.archived ?? false, folder: data?.folder ?? null }, setSheet, false);
+  const folderName = data?.folder ? folderList?.find((f) => f.id === data.folder)?.name : undefined, graded = (data?.tests ?? []).filter((t) => t.score !== null);
+  if (error) return <Empty fill icon="circle-exclamation" title="This project can’t be opened" text={error.message}><ButtonLink href="/app/projects">All projects</ButtonLink></Empty>;
+  if (!data) return <div className="p-gutter"><Waiting text="Opening the project" /></div>;
+  if (!data.tests.length) return <Empty fill icon="globe" title={`No tests of ${data.host}`} text="Its tests were deleted, or it was never tested in this team."><Button kind="primary" onClick={() => start(data.host, null)}>New test</Button></Empty>;
+  return (
+    <>
+      <PageHeader title={data.host} subtitle={[plural(data.tests.length, "test"), site ? plural(site.problems, "open problem") : null, folderName ? `In ${folderName}` : null, data.archived ? "Archived" : null].filter(Boolean).join(" · ")}>
+        <Menu trigger={<IconButton name="ellipsis" title={`More for ${data.host}`} />} items={items} />
+        <Button kind="primary" icon="plus" onClick={() => start(data.host, data.folder)}>New test</Button>
+      </PageHeader>
+      <Scroll>
+        <div className="flex flex-col gap-6">
+          <div className="grid gap-3 sm:grid-cols-3">
+            <Tile label="Latest grade">{graded[0] ? <span className="flex items-center gap-2.5"><Grade letter={letter(graded[0].score!)} size={30} /><span className="text-figure tabular-nums">{Math.round(graded[0].score!)}</span></span> : <span className="text-fg-3">—</span>}</Tile>
+            <Tile label="Trend"><Trend scores={graded.slice(0, 8).map((t) => t.score!).reverse()} w={180} h={32} /></Tile>
+            <Tile label="Open problems" href="/app/problems"><span className="text-figure tabular-nums">{site?.problems ?? 0}</span></Tile>
+          </div>
+          <Card title="Tests" note={site?.nextAt ? <>The next scheduled test is on {day(site.nextAt)}. <Link href="/app/schedules" className="text-sage hover:underline">Schedules</Link></> : undefined}>
+            {data.tests.map((t) => (
+              <Row key={t.uuid} title={<Link href={t.pair ? `/app/compare/${t.pair}` : `/app/tests/${t.uuid}`} className="font-medium hover:underline">{t.headline ?? kindOf(t)}</Link>} note={`${when(t.date)} · ${kindOf(t)}${STATUS[t.status] ? ` · ${t.status === "running" ? `${t.done} of ${t.visitors} done` : STATUS[t.status]}` : ""}`}>
+                {t.score !== null ? <Grade letter={letter(t.score)} size={26} /> : ["queued", "running"].includes(t.status) ? <span role="img" aria-label="Running" className="size-4 animate-spin rounded-full border-2 border-leaf border-t-transparent motion-reduce:animate-none" /> : null}
+              </Row>
+            ))}
+          </Card>
+        </div>
+      </Scroll>
+      {sheet === "move" && <MoveSheet hosts={[data.host]} current={data.folder} onClose={() => setSheet(null)} />}
+      {sheet === "delete" && <DeleteConfirm hosts={[data.host]} tests={data.tests.length} onClose={() => setSheet(null)} onDone={() => router.push("/app/projects")} />}
+    </>
+  );
+}
+function Tile({ label, children, href }: { label: string; children: React.ReactNode; href?: string }) {
+  const body = <><span className="text-meta text-fg-2">{label}</span><span className="flex min-h-8 items-center">{children}</span></>;
+  return href ? <Link href={href} className="flex flex-col gap-1.5 rounded-card border border-line-2 bg-surface p-4 hover:border-line-3 hover:bg-surface-2">{body}</Link> : <div className="flex flex-col gap-1.5 rounded-card border border-line-2 bg-surface p-4">{body}</div>;
+}

@@ -59,6 +59,7 @@ export const remove = internalMutation({
     const { team } = await member(ctx, args.token, args.team), folder = await folderOf(ctx, team._id, args.id);
     for (const c of await ctx.db.query("clients").withIndex("by_folder", (q) => q.eq("folder", folder._id)).take(50)) await ctx.db.delete(c._id);
     for (const s of await ctx.db.query("schedules").withIndex("by_folder", (q) => q.eq("folder", folder._id)).take(500)) await ctx.db.patch(s._id, { folder: undefined });
+    for (const p of await ctx.db.query("projects").withIndex("by_folder", (q) => q.eq("folder", folder._id)).take(1000)) await ctx.db.patch(p._id, { folder: undefined, updatedAt: Date.now() });
     // A dead folder id on a very old test does no harm: lists only show folders that exist.
     for (const r of await ctx.db.query("runs").withIndex("by_folder", (q) => q.eq("folder", folder._id)).take(500)) await ctx.db.patch(r._id, { folder: undefined, updatedAt: Date.now() });
     await ctx.db.delete(folder._id);

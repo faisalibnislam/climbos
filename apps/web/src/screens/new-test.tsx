@@ -6,8 +6,8 @@ import { conditions, estimate, hostOf, quickPeople, ids, isPrivate, model, title
 import { call, refresh, useAct, useData } from "@/lib/call";
 import { about, DOLLAR, money } from "@/lib/format";
 import { askMac, playHere, useMac, useMacSignIns } from "@/lib/mac";
-import { Button, Card, Field, Icon, NumberField, Pad, PageHeader, Row, Scroll, Select, Switch, TextArea, Tiles, textLink, Notice, type IconName } from "@/ui/kit";
-import { draft, type Draft, type Kind, type Repeat, useApp } from "./app";
+import { Button, Card, Field, Icon, NumberField, Pad, PageHeader, Row, Scroll, Select, Switch, TextArea, Tiles, textLink, Notice, Empty, type IconName } from "@/ui/kit";
+import { draft, type Draft, type Kind, type Repeat, useApp, spends, VIEWER_NOTE } from "./app";
 import { REPEATS } from "./schedules";
 import { useSets } from "./sets";
 import { Glance } from "./visitors";
@@ -37,6 +37,11 @@ export function firstTime(repeat: Repeat, day: number, hour: number, now = new D
 }
 
 export function NewTest() {
+  const { role } = useApp();
+  if (!spends(role)) return <><PageHeader title="New test" /><Scroll center><Empty icon="eye" title="You can read this team’s reports" text={`${VIEWER_NOTE} Ask an admin to make you a member.`} /></Scroll></>;
+  return <Starting />;
+}
+function Starting() {
   const { team, me } = useApp(), router = useRouter(), q = useSearchParams(), { sets } = useSets(), { data: t } = useData("teams.get", { team }), { data: credit } = useData("credits.balance", { team });
   const [d, setD] = useState<Draft>(() => { if (q.get("repeat") === "week" && draft.now.repeat === "once") draft.now = { ...draft.now, repeat: "week" }; return draft.now; }), { data: folders } = useData("folders.list", { team }), { busy, error, setError, act } = useAct();
   const [custom, setCustom] = useState(false);

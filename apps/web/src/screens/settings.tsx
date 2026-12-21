@@ -6,7 +6,8 @@ import { call, Problem, refresh, useAct, useData, type Answer } from "@/lib/call
 import { day, DOLLAR, money, plural, when } from "@/lib/format";
 import { askMac, useMac, useMacSignIns } from "@/lib/mac";
 import { Button, Card, Check, Confirm, Copy, cx, Field, Icon, type IconName, Menu, Notice, NumberField, Pad, PageHeader, Row, Scroll, Select, Sheet, Switch, Tag, TextArea, textLink, Waiting } from "@/ui/kit";
-import { manages, type Role, useApp } from "./app";
+import { manages, type Role, roleName, roleNote, spends, useApp, VIEWER_NOTE } from "./app";
+import { Avatar, squarePicture } from "@/ui/avatar";
 import { ModelJobs, ModelPrices } from "./models";
 import { Spending } from "./spending";
 import { Authenticator, CodeField, Codes } from "./sign-in";
@@ -20,7 +21,28 @@ const SECTIONS: { id: string; title: string; icon: IconName; subtitle: string; p
   { id: "branding", title: "Branding", icon: "image", subtitle: "Your name on reports you share", page: Branding },
   { id: "connections", title: "API and apps", icon: "plug", subtitle: "Use climbOS from other services", page: Connections },
 ];
-const roleName = { owner: "Owner", admin: "Admin", member: "Member" } satisfies Record<Role, string>;
+
+/** Choose, change or remove a person's picture. A team's owner and admins pass `team` to change someone else's. */
+function PictureEdit({ user, name, picture, team }: { user: Team["people"][number]["id"]; name: string; picture: string | null; team?: Team["id"] }) {
+  const file = useRef<HTMLInputElement>(null), { busy, error, act } = useAct();
+  const save = (data: string | null) => act(async () => { await call("picture.save", { user, team, picture: data }); refresh("auth.me", "teams.get"); });
+  const pick = (f: File | undefined) => f && void act(async () => {
+    const data = await squarePicture(f).catch((e: Error) => { throw new Problem("invalid", e.message); });
+    await call("picture.save", { user, team, picture: data }); refresh("auth.me", "teams.get");
+  });
+  return (
+    <div className="flex flex-col items-end gap-2">
+      <div className="flex items-center gap-2">
+        <Avatar name={name} picture={picture} size="md" />
+        <input ref={file} type="file" accept="image/png,image/jpeg,image/webp" hidden onChange={(e) => { pick(e.target.files?.[0]); e.target.value = ""; }} />
+        <Button disabled={busy} onClick={() => file.current?.click()}>{picture ? "Change…" : "Choose…"}</Button>
+        {picture && <Button kind="ghost" disabled={busy} onClick={() => void save(null)}>Remove</Button>}
+      </div>
+      {busy && <Waiting text="Saving the picture…" className="w-48" />}
+      {error && <p className="text-meta text-red">{error}</p>}
+    </div>
+  );
+}
 
 export function Settings({ section }: { section: string }) {
   const { team } = useApp(), router = useRouter(), { data: t, error } = useData("teams.get", { team }), here = SECTIONS.find((s) => s.id === section) ?? SECTIONS[0]!, Page = here.page;
@@ -54,6 +76,7 @@ function Account() {
     <>
       {(error ?? saved.error) && <Notice text={(error ?? saved.error)!} />}
       <Card title="You">
+        <Row title="Picture" note="PNG, JPEG or WebP, up to 2 MB. Cut to a square."><PictureEdit user={me.id} name={me.name || me.email} picture={me.picture} /></Row>
         <Row title="Name"><Field label="Name" maxLength={80} value={name} onChange={(v) => { setName(v); saved.later(v); }} className="!w-70" /></Row>
         <Row title="Email"><span className="text-fg-2">{me.email}</span></Row>
         <Row title="Appearance"><Select label="Appearance" value={theme} options={["system", "light", "dark"]} title={(v) => ({ system: "Same as your device", light: "Light", dark: "Dark" })[v]!} onChange={look} /></Row>
@@ -95,7 +118,7 @@ function NewAuthenticator({ secret, onClose, onDone }: { secret: { secret: strin
 // Team
 
 function TeamPage({ t }: { t: Team }) {
-  const { team, role, me } = useApp(), can = manages(role), [name, setName] = useState(t.name), [email, setEmail] = useState(""), [as, setAs] = useState<"admin" | "member">("member"), { busy, error, act } = useAct();
+  const { team, role, me } = useApp(), can = manages(role), [name, setName] = useState(t.name), [email, setEmail] = useState(""), [as, setAs] = useState<Grantable>("member"), [pictures, setPictures] = useState<Team["people"][number] | null>(null), { busy, error, act } = useAct();
   const [asks, setAsks] = useState<{ kind: "remove" | "leave" | "hand" | "delete"; id?: Team["people"][number]["id"]; name?: string } | null>(null), { data: log } = useData("teams.history", can ? { team } : null);
   const saved = useAutosave<string>(async (n) => { if (n.trim()) { await call("teams.rename", { team, name: n }); refresh("teams.get", "auth.me"); } });
   const change = (work: () => Promise<unknown>) => void act(async () => { await work(); refresh("teams.get", "teams.history", "auth.me"); });
@@ -110,22 +133,36 @@ function TeamPage({ t }: { t: Team }) {
     <>
       {(error ?? saved.error) && <Notice text={(error ?? saved.error)!} />}
       <Card title="Team"><Row title="Name">{can ? <Field label="Team name" maxLength={60} value={name} onChange={(v) => { setName(v); saved.later(v); }} className="!w-70" /> : <span className="text-fg-2">{t.name}</span>}</Row></Card>
-      <Card title="People" note="Everyone in the team sees its reports and can run tests with its credit. Admins also manage people, branding and connections.">
-        {t.people.map((p) => (
-          <Row key={p.id} title={<>{p.name || p.email}{p.you && <span className="text-fg-2"> (you)</span>}</>} note={p.email}>
-            {can && p.role !== "owner" && !p.you ? <Select label={`Role of ${p.name}`} className="w-28" value={p.role as "admin" | "member"} options={["admin", "member"] as const} title={(r) => roleName[r]} onChange={(r) => change(() => call("teams.setRole", { team, user: p.id, role: r }))} /> : <span className="text-fg-2">{roleName[p.role]}</span>}
-            {((can && p.role !== "owner") || (p.you && p.role !== "owner")) && <Menu trigger={<button type="button" aria-label={`More for ${p.name}`} className="grid size-8 place-items-center rounded-control text-fg-2 hover:bg-hover"><Icon name="ellipsis" size={14} /></button>} items={[...(role === "owner" && !p.you ? [{ title: "Make owner…", onClick: () => setAsks({ kind: "hand", id: p.id, name: p.name }) }] : []), { title: p.you ? "Leave team…" : "Remove…", danger: true, onClick: () => setAsks({ kind: p.you ? "leave" : "remove", id: p.id, name: p.name }) }]} />}
-          </Row>
-        ))}
+      <Card title="People" note="Owners buy credit. Admins manage people and branding. Members run tests. Viewers only read.">
+        {t.people.map((p) => {
+          // Admins set roles below admin; only the owner makes or changes admins.
+          const sets = can && !p.you && p.role !== "owner" && (role === "owner" || p.role !== "admin"), removes = can && p.role !== "owner" && (role === "owner" || p.role !== "admin");
+          return (
+            <Row key={p.id} title={<span className="flex items-center gap-2.5"><Avatar name={p.name || p.email} picture={p.picture} size="sm" /><span className="min-w-0 truncate">{p.name || p.email}{p.you && <span className="text-fg-2"> (you)</span>}</span></span>} note={p.email}>
+              {sets ? <Select label={`Role of ${p.name}`} className="w-28" value={p.role as Grantable} options={grantableBy(role)} title={(r) => roleName[r]} note={(r) => roleNote[r]} onChange={(r) => change(() => call("teams.setRole", { team, user: p.id, role: r }))} /> : <span className="text-fg-2">{roleName[p.role]}</span>}
+              {(can || p.you) && <Menu trigger={<button type="button" aria-label={`More for ${p.name}`} className="grid size-8 place-items-center rounded-control text-fg-2 hover:bg-hover"><Icon name="ellipsis" size={14} /></button>} items={[
+                ...(can && !p.you ? [{ title: "Change picture…", onClick: () => setPictures(p) }] : []),
+                ...(role === "owner" && !p.you ? [{ title: "Make owner…", onClick: () => setAsks({ kind: "hand", id: p.id, name: p.name }) }] : []),
+                ...((p.you && p.role !== "owner") || (!p.you && removes) ? [{ title: p.you ? "Leave team…" : "Remove…", danger: true, onClick: () => setAsks({ kind: p.you ? "leave" : "remove", id: p.id, name: p.name }) }] : []),
+              ]} />}
+            </Row>
+          );
+        })}
         {t.invites.map((i) => <Row key={i.id} title={i.email} note={`Invited as ${roleName[i.role].toLowerCase()}, until ${day(i.expiresAt)}`}><Button disabled={busy} onClick={() => change(() => call("teams.cancelInvite", { team, id: i.id }))}>Cancel invitation</Button></Row>)}
-        {can && <Pad><form className="flex flex-wrap gap-2" onSubmit={(e) => { e.preventDefault(); change(async () => { await call("teams.invite", { team, email, role: as }); setEmail(""); }); }}><Field label="Email to invite" type="email" placeholder="colleague@example.com" value={email} onChange={setEmail} className="!w-auto min-w-50 flex-1" /><Select label="Role" className="w-28" value={as} options={["admin", "member"] as const} title={(r) => roleName[r]} onChange={setAs} /><Button type="submit" kind="primary" disabled={busy || !email.includes("@")}>Invite</Button></form></Pad>}
+        {can && <Pad><form className="flex flex-wrap gap-2" onSubmit={(e) => { e.preventDefault(); change(async () => { await call("teams.invite", { team, email, role: as }); setEmail(""); }); }}><Field label="Email to invite" type="email" placeholder="colleague@example.com" value={email} onChange={setEmail} className="!w-auto min-w-50 flex-1" /><Select label="Role" className="w-28" value={as} options={grantableBy(role)} title={(r) => roleName[r]} note={(r) => roleNote[r]} onChange={setAs} /><Button type="submit" kind="primary" disabled={busy || !email.includes("@")}>Invite</Button></form></Pad>}
       </Card>
       {log && log.length > 0 && <Card title="History"><ul className="max-h-72 divide-y divide-line overflow-y-auto">{log.map((l, n) => <li key={n} className="flex flex-wrap justify-between gap-x-4 px-4 py-2.5"><span>{l.what}</span><span className="text-meta text-fg-2">{l.who}, {when(l.at)}</span></li>)}</ul></Card>}
       {role === "owner" && <Card><Row title="Delete this team" note={me.teams.length > 1 ? "Its reports and credit go with it." : "This is your only team."}><Button onClick={() => setAsks({ kind: "delete" })}>Delete…</Button></Row></Card>}
       <Confirm open={Boolean(asks)} title={words?.title ?? ""} text={words?.text ?? ""} actions={[{ title: words?.go ?? "", danger: asks?.kind !== "hand", onClick: () => change(go) }]} onClose={() => setAsks(null)} />
+      {pictures && <Sheet open title={`Picture of ${pictures.name || pictures.email}`} width="max-w-[420px]" onClose={() => setPictures(null)} footer={<Button kind="primary" onClick={() => setPictures(null)}>Done</Button>}>
+        <div className="flex flex-col gap-3"><p className="text-fg-2">PNG, JPEG or WebP, up to 2 MB. Cut to a square.</p><PictureEdit user={pictures.id} name={pictures.name || pictures.email} picture={t.people.find((x) => x.id === pictures.id)?.picture ?? null} team={team} /></div>
+      </Sheet>}
     </>
   );
 }
+type Grantable = Exclude<Role, "owner">;
+/** The roles someone may give: the owner any below owner, an admin those below admin. */
+const grantableBy = (r: Role): readonly Grantable[] => (r === "owner" ? ["admin", "member", "viewer"] : ["member", "viewer"]);
 
 // Credit
 
@@ -146,13 +183,14 @@ function Credits({ t }: { t: Team }) {
       {!c.buying && t.pays === "credit" && <Card title="Credit packs" note="Packs aren’t on sale yet. Ask climbOS when you need more credit.">
         <Pad className="flex flex-wrap gap-2">{c.packs.map((p) => <span key={p} className="grid h-10 min-w-16 place-items-center rounded-control border border-line-2 px-3 tabular-nums text-fg-2">${p / DOLLAR}</span>)}</Pad>
       </Card>}
-      {c.buying && <Card title="Add credit" note="Payments are handled by Polar, which adds sales tax or VAT where it applies. Credit doesn’t expire.">
+      {c.buying && role !== "owner" && <Card title="Add credit"><Pad className="text-fg-2">Only the team’s owner buys credit. Ask them when you need more.</Pad></Card>}
+      {c.buying && role === "owner" && <Card title="Add credit" note="Payments are handled by Polar, which adds sales tax or VAT where it applies. Credit doesn’t expire.">
         <Pad className="flex flex-wrap items-center gap-2">
           <div role="radiogroup" aria-label="Credit pack" className="flex flex-1 flex-wrap gap-2">{c.packs.map((p) => <button key={p} type="button" role="radio" aria-checked={p === chosen} onClick={() => setPack(p)} className={cx("h-10 min-w-16 rounded-control border px-3 text-section-title tabular-nums", p === chosen ? "border-leaf bg-lime-soft text-sage" : "border-line-2 hover:border-line-3 hover:bg-surface-2")}>${p / DOLLAR}</button>)}</div>
           <Button kind="primary" size="large" disabled={busy} onClick={() => void act(async () => { location.assign((await call("credits.checkout", { team, pack: chosen / DOLLAR })).url); await new Promise((r) => setTimeout(r, 5000)); })}>{busy ? "Opening…" : `Buy $${chosen / DOLLAR} of credit`}</Button>
         </Pad>
       </Card>}
-      {c.buying && <TopUp c={c} can={manages(role)} />}
+      {c.buying && <TopUp c={c} can={role === "owner"} />}
       {t.customKey.allowed && <CustomKey t={t} can={manages(role)} />}
       <Spending />
     </>
@@ -163,7 +201,7 @@ function TopUp({ c, can }: { c: Answer<"credits.history">; can: boolean }) {
   const save = () => act(async () => { await call("topUp.set", { team, pack, below: below * DOLLAR, monthLimit: most * DOLLAR }); setEdits(false); refresh("credits.history"); }), stop = () => act(async () => { await call("topUp.stop", { team }); refresh("credits.history"); });
   return (
     <Card title="Automatic top-up" note="Uses the card you paid with last. Each top-up is in the list below, and Polar emails a receipt.">
-      <Row title="Buy credit when it runs low" note={u?.on ? `$${u.pack} when credit is under ${money(u.below)}, at most ${money(u.monthLimit)} a month` : can ? "Tests don’t pause because the credit ran out." : "The owner or an admin can turn this on."}>{can && <>{u?.on && <Button disabled={busy} onClick={() => setEdits(true)}>Change…</Button>}<Switch label="Automatic top-up" on={Boolean(u?.on)} disabled={busy} onChange={(on) => { if (on) setEdits(true); else void stop(); }} /></>}</Row>
+      <Row title="Buy credit when it runs low" note={u?.on ? `$${u.pack} when credit is under ${money(u.below)}, at most ${money(u.monthLimit)} a month` : can ? "Tests don’t pause because the credit ran out." : "Only the team’s owner can turn this on."}>{can && <>{u?.on && <Button disabled={busy} onClick={() => setEdits(true)}>Change…</Button>}<Switch label="Automatic top-up" on={Boolean(u?.on)} disabled={busy} onChange={(on) => { if (on) setEdits(true); else void stop(); }} /></>}</Row>
       {u?.on && u.problem && <Pad><Notice tone="amber" text={u.problem}>{can && <span className="flex gap-2">{u.payUrl && <a href={u.payUrl} target="_blank" rel="noreferrer" className={textLink}>Pay or confirm</a>}<Button size="small" disabled={busy} onClick={() => void act(async () => { await call("topUp.again", { team }); refresh("credits.history"); })}>Try again</Button></span>}</Notice></Pad>}
       {error && !edits && <Pad><Notice text={error} /></Pad>}
       <Sheet open={edits} title="Automatic top-up" onClose={() => setEdits(false)} onSubmit={() => void save()} footer={<><Button onClick={() => setEdits(false)}>Cancel</Button><Button kind="primary" type="submit" disabled={busy || most < pack}>{busy ? "Saving…" : u?.on ? "Save" : "Turn on"}</Button></>}>

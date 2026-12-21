@@ -1,0 +1,112 @@
+// Smart search: the web server turns a question into filters and words (with Claude), and this finds the candidates
+// in reports, findings, visitors' visits and technical checks. Reads are bounded, so a search costs the same on a big team.
+import { v } from "convex/values";
+import type { Doc } from "./_generated/dataModel";
+import { internalQuery } from "./_generated/server";
+import { member } from "./access";
+import { DAY } from "./lib";
+
+/** The newest tests read, the visits read across them, and how many of each kind go back. */
+const RUNS = 120, VISITS = 300, RUNS_WITH_VISITS = 20, EACH = 40;
+const kind = v.union(v.literal("reports"), v.literal("findings"), v.literal("visitors"), v.literal("checks"));
+export type Kind = "reports" | "findings" | "visitors" | "checks";
+export type Item = { id: string; type: Kind; title: string; detail: string; host: string; date: number; score: number | null; href: string; hits: number };
+
+type Check = { id: string; area: string; title: string; result: string; detail: string; weight: number };
+type Found = { id: string; title: string; area: string; severity: string; detail: string; recommendation: string; problem?: string };
+type Body = { analysis?: { summary?: string; findings?: Found[] }; audit?: { checks?: Check[] }; site?: { name?: string; purpose?: string } };
+type Said = { comment?: string; own_words?: string };
+type VisitBody = { id: string; persona?: { name?: string; occupation?: string; country?: string }; leaveReason?: string; steps?: { act?: Said }[]; interview?: { worst?: string; best?: string; trust_reason?: string; one_change?: string; confusing_words?: string[] } };
+
+const norm = (h: string) => h.trim().toLowerCase().replace(/^www\./, "");
+const clip = (s: string, n = 220) => { const t = s.replace(/\s+/g, " ").trim(); return t.length > n ? `${t.slice(0, n - 1)}…` : t; };
+/** 0 to 100, as the engine counts it: passes in full, warnings half. */
+export function technical(checks: Check[]) {
+  const used = checks.filter((c) => c.result !== "notChecked"), total = used.reduce((n, c) => n + c.weight, 0);
+  return total > 0 ? Math.round((used.reduce((n, c) => n + c.weight * (c.result === "pass" ? 1 : c.result === "warning" ? 0.5 : 0), 0) / total) * 100) : null;
+}
+const parse = <T>(s: string): T | null => { try { return JSON.parse(s) as T; } catch { return null; } };
+
+export const candidates = internalQuery({
+  args: {
+    token: v.string(), team: v.id("teams"), types: v.array(kind), hosts: v.array(v.string()), terms: v.array(v.string()),
+    minScore: v.optional(v.number()), maxScore: v.optional(v.number()), maxTechnical: v.optional(v.number()),
+    severities: v.array(v.string()), leave: v.array(v.string()), days: v.optional(v.number()),
+  },
+  handler: async (ctx, args) => {
+    const { team } = await member(ctx, args.token, args.team);
+    const terms = [...new Set(args.terms.map((t) => t.trim().toLowerCase()).filter((t) => t.length >= 2))].slice(0, 12);
+    const hosts = args.hosts.map(norm).filter(Boolean).slice(0, 10), types = new Set<Kind>(args.types.length ? args.types : ["reports", "findings", "visitors", "checks"]);
+    const since = args.days && args.days > 0 ? Date.now() - args.days * DAY : 0;
+    /** How many of the words a text has. With no words, everything counts once. */
+    const hits = (...texts: (string | undefined)[]) => { if (!terms.length) return 1; const t = texts.filter(Boolean).join(" ").toLowerCase(); return terms.filter((w) => t.includes(w)).length; };
+    const site = (host: string) => !hosts.length || hosts.some((h) => norm(host).includes(h));
+
+    const runs = (await ctx.db.query("runs").withIndex("by_team_date", (q) => q.eq("team", team._id).eq("deletedAt", undefined).gte("date", since)).order("desc").take(RUNS))
+      .filter((r) => r.side !== 1 && r.status === "finished" && site(r.host));
+    const out: Item[] = [], seen = new Set<string>(), add = (i: Omit<Item, "id">) => out.push({ ...i, id: `${i.type[0]}${out.length + 1}` });
+    const scored: { run: Doc<"runs">; body: Body; tech: number | null; hit: number }[] = [];
+    for (const r of runs) {
+      const body = parse<Body>(r.body) ?? {}, tech = body.audit?.checks ? technical(body.audit.checks) : null;
+      scored.push({ run: r, body, tech, hit: hits(r.host, r.headline, body.analysis?.summary, body.site?.name, body.site?.purpose) });
+    }
+    const scoreOk = (s: number | undefined) => (args.minScore === undefined || (s !== undefined && s >= args.minScore)) && (args.maxScore === undefined || (s !== undefined && s <= args.maxScore));
+    const techOk = (t: number | null) => args.maxTechnical === undefined || (t !== null && t <= args.maxTechnical);
+    /** A grade or a technical limit is enough on its own: the words then only rank. */
+    const filtered = args.minScore !== undefined || args.maxScore !== undefined || args.maxTechnical !== undefined;
+
+    if (types.has("reports")) {
+      for (const { run: r, body, tech, hit } of scored.filter((x) => (x.hit > 0 || filtered) && scoreOk(x.run.score) && techOk(x.tech)).sort((a, b) => b.hit - a.hit).slice(0, EACH)) {
+        add({ type: "reports", title: r.headline ?? body.site?.name ?? r.host, detail: clip([body.analysis?.summary ?? "", tech === null ? "" : `Technical checks: ${tech} of 100.`].join(" ")), host: r.host, date: r.date, score: r.score ?? null, href: r.pair ? `/app/compare/${r.pair}` : `/app/tests/${r.uuid}`, hits: hit });
+      }
+    }
+    if (types.has("findings")) {
+      const found: Omit<Item, "id">[] = [];
+      for (const { run: r, body } of scored) for (const f of body.analysis?.findings ?? []) {
+        const key = `${norm(r.host)}:${f.problem ?? f.title.toLowerCase()}`;
+        if (seen.has(key) || (args.severities.length && !args.severities.includes(f.severity))) continue;
+        const h = hits(f.title, f.detail, f.recommendation, f.area);
+        if (!h) continue;
+        seen.add(key);
+        found.push({ type: "findings", title: f.title, detail: clip(`${f.severity}, ${f.area}. ${f.detail}`), host: r.host, date: r.date, score: null, href: `/app/tests/${r.uuid}?tab=findings#${f.id}`, hits: h });
+      }
+      for (const i of found.sort((a, b) => b.hits - a.hits || b.date - a.date).slice(0, EACH)) add(i);
+    }
+    if (types.has("checks")) {
+      const found: Omit<Item, "id">[] = [];
+      for (const { run: r, body, tech } of scored) {
+        if (!techOk(tech)) continue;
+        for (const c of body.audit?.checks ?? []) {
+          const key = `${norm(r.host)}:${c.id}`;
+          if (seen.has(key) || (c.result !== "fail" && c.result !== "warning")) continue;
+          const h = hits(c.title, c.detail, c.area);
+          if (!h && args.maxTechnical === undefined) continue;
+          seen.add(key);
+          found.push({ type: "checks", title: c.title, detail: clip(`${c.result === "fail" ? "Failed" : "Warning"}, ${c.area}. ${c.detail}`), host: r.host, date: r.date, score: tech, href: `/app/tests/${r.uuid}?tab=technical`, hits: h + (c.result === "fail" ? 1 : 0) });
+        }
+      }
+      for (const i of found.sort((a, b) => b.hits - a.hits || b.date - a.date).slice(0, EACH)) add(i);
+    }
+    let visits = 0;
+    if (types.has("visitors")) {
+      const found: Omit<Item, "id">[] = [];
+      // The reports that match best first, so the visits read are the likeliest ones.
+      for (const { run: r } of [...scored].sort((a, b) => b.hit - a.hit || b.run.date - a.run.date).slice(0, RUNS_WITH_VISITS)) {
+        if (visits >= VISITS) break;
+        const rows = await ctx.db.query("visits").withIndex("by_run", (q) => q.eq("run", r._id)).take(Math.min(50, VISITS - visits));
+        visits += rows.length;
+        for (const row of rows) {
+          const x = parse<VisitBody>(row.body);
+          if (!x?.persona || (args.leave.length && !args.leave.includes(x.leaveReason ?? ""))) continue;
+          const said = (x.steps ?? []).map((s, n) => ({ n, text: s.act?.comment ?? "" })), i = x.interview;
+          const quotes = [...said, ...[i?.worst, i?.trust_reason, i?.one_change, i?.best, ...(i?.confusing_words ?? [])].map((text) => ({ n: said.length - 1, text: text ?? "" }))].filter((q) => q.text);
+          const best = quotes.map((q) => ({ ...q, h: hits(q.text) })).sort((a, b) => b.h - a.h)[0], h = Math.max(best?.h ?? 0, hits(x.leaveReason?.replaceAll("_", " ")), args.leave.length ? 1 : 0);
+          if (!h) continue;
+          found.push({ type: "visitors", title: `${x.persona.name ?? "A visitor"}${x.persona.occupation ? `, ${x.persona.occupation}` : ""}`, detail: clip(`${x.leaveReason ? `Left: ${x.leaveReason.replaceAll("_", " ")}. ` : ""}${best?.text ? `“${best.text}”` : ""}`), host: r.host, date: r.date, score: null, href: `/app/tests/${r.uuid}?tab=visitors&visitor=${encodeURIComponent(x.id ?? row.visit)}&step=${Math.max(0, best?.n ?? 0)}`, hits: h });
+        }
+      }
+      for (const i of found.sort((a, b) => b.hits - a.hits || b.date - a.date).slice(0, EACH)) add(i);
+    }
+    return { items: out, scanned: { reports: scored.length, visits } };
+  },
+});

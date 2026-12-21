@@ -5,13 +5,17 @@ import { useEffect, useRef, useState } from "react";
 import { call, Problem, refresh, useData, type Answer } from "@/lib/call";
 import { day } from "@/lib/format";
 import { Button, cx, Icon, IconButton, Menu, Notice, Waiting } from "@/ui/kit";
-import { useApp } from "./app";
+import { spends, useApp } from "./app";
 
 type Said = Answer<"assistant.say">;
 const KEPT = "climbos-chat";
 const STARTERS = ["Test a website for me", "How did my last test go?", "What should I fix first?", "Create visitors for my audience"];
 
+/** Viewers don't get it: answers use the team's credit. */
 export function Assistant() {
+  return spends(useApp().role) ? <Chat /> : null;
+}
+function Chat() {
   const { team } = useApp(), path = usePathname(), router = useRouter();
   const [open, setOpen] = useState(false), [chat, setChat] = useState<Said | null>(null), [text, setText] = useState(""), [busy, setBusy] = useState<string | null>(null), [error, setError] = useState<string | null>(null);
   const { data: chats } = useData("chats.list", open ? { team } : null), end = useRef<HTMLDivElement>(null), box = useRef<HTMLTextAreaElement>(null);
