@@ -30,7 +30,7 @@ export function Report({ run, info, testAgain, testFully }: { run: Run; info: St
   });
   return (
     <>
-      <PageHeader width={tab === "overview" ? "max-w-[1080px]" : undefined} title={run.site?.name ?? info.host} subtitle={`${info.host} · ${when(info.date)}`} tabs={<Tabs tabs={tabs.map(([id, name]) => ({ id, title: name }))} value={tab} onChange={(t) => go(t)} />}>
+      <PageHeader width="max-w-[1080px]" title={run.site?.name ?? info.host} subtitle={`${info.host} · ${when(info.date)}`} tabs={<Tabs tabs={tabs.map(([id, name]) => ({ id, title: name }))} value={tab} onChange={(t) => go(t)} />}>
         <Tip text="Open the website"><a href={run.setup.url} target="_blank" rel="noreferrer" aria-label="Open the website" className="grid size-8 place-items-center rounded-control border border-line-2 shadow-xs hover:bg-surface-2"><Icon name="arrow-up-right-from-square" size={13} /></a></Tip>
         <Button icon="globe" onClick={() => setShares(true)}>Share</Button>
         <Menu trigger={<Button data-command="export" icon="arrow-up-from-bracket" disabled={busy}>Export</Button>} items={[{ title: "PDF", onClick: () => void download("pdf") }, { title: "Web page", onClick: () => void download("html") }, { title: "In another language…", onClick: () => setSheet("language") }]} />
@@ -40,7 +40,7 @@ export function Report({ run, info, testAgain, testFully }: { run: Run; info: St
       </PageHeader>
       {(exporting || error) && <div className="shrink-0 px-gutter pt-4">{exporting ? <Waiting text="Preparing the file" /> : <Notice text={error!} />}</div>}
       {tab === "visitors" ? <Replay run={run} id={info.uuid} visitor={q.get("visitor")} step={Number(q.get("step")) || 0} go={go} /> : (
-        <Scroll key={tab} width={tab === "overview" ? "max-w-[1080px]" : undefined}>{tab === "overview" ? <>{info.retest && <Retested run={run} info={info} />}<Overview run={run} id={info.uuid} go={go} />{run.setup.quick && <QuickNext onClick={testFully} />}</> : tab === "findings" ? <Findings run={run} id={info.uuid} go={go} /> : tab === "groups" ? <Groups run={run} /> : tab === "technical" ? <Technical run={run} place={info.place} /> : <Compare run={run} info={info} testAgain={testAgain} />}</Scroll>
+        <Scroll key={tab} width="max-w-[1080px]">{tab === "overview" ? <>{info.retest && <Retested run={run} info={info} />}<Overview run={run} id={info.uuid} go={go} />{run.setup.quick && <QuickNext onClick={testFully} />}</> : tab === "findings" ? <Findings run={run} id={info.uuid} go={go} /> : tab === "groups" ? <Groups run={run} /> : tab === "technical" ? <Technical run={run} place={info.place} /> : <Compare run={run} info={info} testAgain={testAgain} />}</Scroll>
       )}
       {sheet === "language" && <Translate uuid={info.uuid} host={info.host} onClose={() => setSheet(null)} />}
       {sheet === "folder" && <InFolder info={info} onClose={() => setSheet(null)} />}

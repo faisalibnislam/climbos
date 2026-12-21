@@ -7,7 +7,7 @@ import { MODELS } from "@climbos/cloud/money";
 import { body, ClaudeError, StreamReader, type Request, type Usage } from "@climbos/engine";
 
 export type Cloud = ReturnType<typeof cloud<"runner">>;
-export type Payer = { lease: string } | { token: string; team: string };
+export type Payer = { lease: string } | { token: string; team: string; act?: { id: string; label: string; kind: string } };
 export type Charge = { charged: number; total: number } | null;
 /** The key comes from the backend with each call. `key` is only for tests, when the backend has none. */
 export type Gateway = { cloud: Cloud; key?: string; baseURL?: string };

@@ -18,7 +18,7 @@ import { type Act, actIn, closeWindow, keepWindow, lookAt, openWindow } from "./
 export const direct = [
   "auth.changePassword", "auth.beginTotp", "auth.confirmTotp", "auth.checkSecond", "auth.renewRecovery", "auth.me", "auth.seen", "auth.sessions", "auth.endSession", "auth.rename", "auth.chooseTeam",
   "teams.create", "teams.get", "teams.rename", "teams.setDefaults", "teams.invite", "teams.cancelInvite", "teams.answerInvite", "teams.setRole", "teams.remove", "teams.handOver", "teams.destroy",
-  "teams.setBranding", "teams.setDomain", "teams.history", "credits.history", "credits.balance", "credits.checkout",
+  "teams.setBranding", "teams.setDomain", "teams.history", "credits.history", "credits.balance", "credits.checkout", "spending.list", "spending.steps",
   "runs.list", "runs.get", "runs.pair", "runs.file", "runs.control", "runs.remove", "runs.sets",
   "folders.list", "folders.save", "folders.remove", "folders.sendReport", "schedules.list", "schedules.change", "schedules.remove", "topUp.set", "topUp.stop", "topUp.again",
   "problems.list", "problems.mark", "afterwards.questions", "afterwards.languages", "fixes.connect", "fixes.disconnect", "fixes.of",

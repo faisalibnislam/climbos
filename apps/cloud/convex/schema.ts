@@ -152,11 +152,14 @@ export default defineSchema({
     /** climbOS paid. */
     house: v.optional(v.boolean()),
     job: v.optional(job),
+    /** The action a call belongs to, such as one Create visitors, and who started it. Older rows have none. */
+    act: v.optional(v.string()), label: v.optional(v.string()), kind: v.optional(v.string()), by: v.optional(v.id("users")),
     at: v.number(),
-  }).index("by_ref", ["ref"]).index("by_team", ["team", "at"]).index("by_time", ["at"]),
+  }).index("by_ref", ["ref"]).index("by_team", ["team", "at"]).index("by_time", ["at"]).index("by_team_run", ["team", "run", "at"]).index("by_run", ["run", "at"]),
 
   holds: defineTable({
     team: v.id("teams"), run: v.optional(v.id("runs")), ref: v.string(), amount: v.number(), customKey: v.boolean(), house: v.optional(v.boolean()), job: v.optional(job),
+    act: v.optional(v.string()), label: v.optional(v.string()), kind: v.optional(v.string()), by: v.optional(v.id("users")),
     /** Set aside in `months` too: the month and the cost, when it is climbOS's own key. */ month: v.optional(v.string()), cost: v.optional(v.number()), expiresAt: v.number(),
   }).index("by_ref", ["ref"]).index("by_expiry", ["expiresAt"]).index("by_run", ["run"]),
 

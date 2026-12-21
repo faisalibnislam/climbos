@@ -6,7 +6,7 @@ import { randomUUID } from "node:crypto";
 import type { Args } from "@climbos/cloud/client";
 import { builtIn, estimate, replyText, withFaces, type Block, type Message, type Persona, type Schema } from "@climbos/engine";
 import { cloud, CloudError, site } from "./cloud";
-import { answerOf, describePeople, gateway, writePeople } from "./people";
+import { act, answerOf, describePeople, gateway, writePeople } from "./people";
 import { assemble, retest, startTest, summaryOf } from "./tests";
 
 type Team = Args<"web", "teams.get">["team"];
@@ -170,9 +170,9 @@ async function run(w: Who, name: string, i: Record<string, unknown>): Promise<{ 
 }
 
 /** Plays Claude's turns until it answers, asks or proposes something. */
-async function turns(w: Who, body: Body, page: string): Promise<string | null> {
+async function turns(w: Who, body: Body, page: string, asked: string): Promise<string | null> {
   let go: string | null = null;
-  const brain = gateway(w.token, w.team as string), system: Block[] = [{ type: "text", text: SYSTEM }, { type: "text", text: `The person is on ${page || "/app"}${/^\/app\/tests\/[\w-]+/.test(page) ? ` (that test's id is ${page.split("/")[3]!.split("?")[0]})` : ""}. Today is ${new Date().toISOString().slice(0, 10)}.` }];
+  const brain = gateway(w.token, w.team as string, act("assistant", `Asked the assistant: ${asked.length > 70 ? `${asked.slice(0, 70)}…` : asked}`)), system: Block[] = [{ type: "text", text: SYSTEM }, { type: "text", text: `The person is on ${page || "/app"}${/^\/app\/tests\/[\w-]+/.test(page) ? ` (that test's id is ${page.split("/")[3]!.split("?")[0]})` : ""}. Today is ${new Date().toISOString().slice(0, 10)}.` }];
   for (let k = 0; k < TURNS; k++) {
     const reply = await brain.send({ model: MODEL, system, messages: body.messages, tools: TOOLS as unknown as Schema[], schema: null, effort: "low", maxTokens: 2048 }, w.signal);
     body.messages.push({ role: "assistant", content: reply.content as never });
@@ -247,7 +247,7 @@ export async function say(w: Who, id: string | null, text: string, page: string)
     chat.body.messages.push({ role: "user", content: [...chat.body.results, answer, ...(p.kind === "approve" ? [{ type: "text", text: words }] : [])] as never });
     chat.body.pending = null; chat.body.results = [];
   } else chat.body.messages.push({ role: "user", content: [{ type: "text", text: words }] as never });
-  const go = await turns(w, chat.body, page).catch(async (e: unknown) => { await keep(w, chat).catch(() => {}); throw e; });
+  const go = await turns(w, chat.body, page, words).catch(async (e: unknown) => { await keep(w, chat).catch(() => {}); throw e; });
   return said(await keep(w, chat), chat.title, chat.body, go);
 }
 /** Yes or no to the waiting proposal. */
@@ -262,7 +262,7 @@ export async function decide(w: Who, id: string, yes: boolean, page: string): Pr
   }
   chat.body.messages.push({ role: "user", content: [...chat.body.results, answer] as never });
   chat.body.pending = null; chat.body.results = [];
-  const later = await turns(w, chat.body, page).catch(async (e: unknown) => { await keep(w, chat).catch(() => {}); throw e; });
+  const later = await turns(w, chat.body, page, chat.title).catch(async (e: unknown) => { await keep(w, chat).catch(() => {}); throw e; });
   return said(await keep(w, chat), chat.title, chat.body, later ?? go);
 }
 export async function open(w: Who, id: string): Promise<Said> { const chat = await load(w, id); return said(chat.id!, chat.title, chat.body, null); }

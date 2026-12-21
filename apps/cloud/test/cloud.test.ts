@@ -642,3 +642,24 @@ describe("websites someone signed in to", () => {
     expect(await left()).toBe(0);
   });
 });
+
+test("spending lists each action once, in credit for customers and at Anthropic's cost for staff", async () => {
+  const t = start();
+  const a = await join(t, "ann@example.com");
+  await credit(t, a.team, 10);
+  const act = { id: "act-1", label: "Created 5 visitors", kind: "visitors" }, usage = { input: 200_000, output: 10_000, cacheRead: 0, cacheWrite: 0 };
+  for (const ref of ["s1", "s2"]) {
+    expect((await t.mutation(i.credits.reserve, { by: { token: a.token, team: a.team, act }, run: null, ref, model: "claude-haiku-5-5", estimate: 1000, pastLimit: false })).ok).toBe(true);
+    await t.mutation(i.credits.settle, { ref, model: "claude-haiku-5-5", usage });
+  }
+  const one = cost("claude-haiku-5-5", usage), range = { token: a.token, team: a.team, from: now - 1000, to: now + 1000 };
+  const seen = await t.query(i.spending.list, range);
+  expect(seen.staff).toBe(false);
+  expect(seen.lines.find((l) => l.kind === "visitors")).toMatchObject({ label: "Created 5 visitors", by: "Ann Lee", calls: 2, amount: 2 * charge(one), real: false });
+  expect(seen.lines.find((l) => l.kind === "credit")).toMatchObject({ amount: 10 * DOLLAR });
+  await hire(t, "ann@example.com");
+  expect((await t.query(i.spending.list, range)).lines.find((l) => l.kind === "visitors")).toMatchObject({ amount: 2 * one, real: true });
+  expect(await code(t.query(i.spending.list, { ...range, from: now - 500 * 86_400_000 }))).toBe("invalid");
+  const b = await join(t, "bob@example.com", "Bob Ray");
+  expect(await code(t.query(i.spending.list, { ...range, token: b.token }))).toBe("not_found");
+});

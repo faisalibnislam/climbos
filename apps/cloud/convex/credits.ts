@@ -57,7 +57,7 @@ const usage = v.object({ input: v.number(), output: v.number(), cacheRead: v.num
 export const reserve = internalMutation({
   args: {
     /** A person or program, for what isn’t a test; or the lease of a test. */
-    by: v.union(v.object({ token: v.string(), team: v.id("teams") }), v.object({ lease: v.string() })),
+    by: v.union(v.object({ token: v.string(), team: v.id("teams"), /** What the person is doing, so the calls show as one action. */ act: v.optional(v.object({ id: v.string(), label: v.string(), kind: v.string() })) }), v.object({ lease: v.string() })),
     run: v.union(v.string(), v.null()), ref: v.string(), model: v.string(), estimate: v.number(),
     /** The report may go past the run's limit: the person chose to finish, and the visits are paid for. */
     pastLimit: v.boolean(),
@@ -98,7 +98,7 @@ export const reserve = internalMutation({
       await addTo(ctx, month, 0, spend);
     }
 
-    await ctx.db.insert("holds", { team: team._id, run: run?._id, ref: args.ref, amount: counted, customKey: pays === "key", house: pays === "climbos" || undefined, job: args.job, month, cost: month ? spend : undefined, expiresAt: Date.now() + 35 * MINUTE }); // a reply may stream for 30
+    await ctx.db.insert("holds", { team: team._id, run: run?._id, ref: args.ref, amount: counted, customKey: pays === "key", house: pays === "climbos" || undefined, job: args.job, ...("act" in args.by && args.by.act ? { act: args.by.act.id.slice(0, 80), label: args.by.act.label.slice(0, 160), kind: args.by.act.kind.slice(0, 20) } : {}), by: person, month, cost: month ? spend : undefined, expiresAt: Date.now() + 35 * MINUTE }); // a reply may stream for 30
     if (pays === "credit") await ctx.db.patch(team._id, { held: team.held + counted });
     if (run) await ctx.db.patch(run._id, { held: run.held + counted });
     const key = pays === "key" ? await unseal(team.customKey!.sealed, team._id) : settings?.key ? await unseal(settings.key.sealed, SEALED_FOR) : null;
@@ -127,7 +127,7 @@ export const settle = internalMutation({
     if (!args.usage) return null;
     const spent = cost(args.model, args.usage), free = hold.customKey || hold.house, paid = free ? 0 : charge(spent);
     if (hold.month) await addTo(ctx, hold.month, spent, 0);
-    await ctx.db.insert("usage", { team: hold.team, run: hold.run, ref: args.ref, model: args.model, ...args.usage, cost: spent, charge: paid, customKey: hold.customKey, house: hold.house, job: hold.job, at: Date.now() });
+    await ctx.db.insert("usage", { team: hold.team, run: hold.run, ref: args.ref, model: args.model, ...args.usage, cost: spent, charge: paid, customKey: hold.customKey, house: hold.house, job: hold.job, act: hold.act, label: hold.label, kind: hold.kind, by: hold.by, at: Date.now() });
     const team = await ctx.db.get(hold.team);
     if (team && paid) { await ctx.db.patch(team._id, { balance: team.balance - paid }); await topUpIfLow(ctx, { ...team, balance: team.balance - paid }); }
     const run = hold.run ? await ctx.db.get(hold.run) : null;

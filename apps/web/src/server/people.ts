@@ -4,11 +4,14 @@ import { randomUUID } from "node:crypto";
 import { Analyst, askVisitor, batches, ClaudeError, StreamReader, translate, type Asked, type Brain, type Persona, type Run, type Visit } from "@climbos/engine";
 import { CloudError, env } from "./cloud";
 
-export function gateway(token: string, team: string): Brain {
+/** `what` groups the calls of one thing a person did, for the Spending list. */
+export type Act = { id: string; label: string; kind: "visitors" | "questions" | "translate" | "assistant" };
+export const act = (kind: Act["kind"], label: string): Act => ({ id: randomUUID(), label, kind });
+export function gateway(token: string, team: string, what?: Act): Brain {
   return {
     async send(request, signal) {
       const response = await fetch(`${env("RUNNER_URL")}/v1/messages`, {
-        method: "POST", signal, body: JSON.stringify(request), headers: { authorization: `Bearer ${token}`, "x-climbos-team": team, "content-type": "application/json" },
+        method: "POST", signal, body: JSON.stringify(request), headers: { authorization: `Bearer ${token}`, "x-climbos-team": team, "content-type": "application/json", ...(what ? { "x-climbos-act": encodeURIComponent(JSON.stringify(what)) } : {}) },
       }).catch((e: unknown) => { if (signal.aborted) throw e; throw new CloudError("offline", "climbOS couldn’t be reached. Try again in a minute."); });
       if (!response.ok || !response.body) {
         const e = ((await response.json().catch(() => null)) as { error?: { code: string; message: string } } | null)?.error;
@@ -39,21 +42,21 @@ async function plainly<T>(work: () => Promise<T>): Promise<T> {
     throw e;
   }
 }
-export const answerOf = (token: string, team: string, model: string, run: Run, visit: Visit, before: Asked[], question: string, signal: AbortSignal) => plainly(() => askVisitor(gateway(token, team), model, run, visit, before, question, signal));
+export const answerOf = (token: string, team: string, model: string, run: Run, visit: Visit, before: Asked[], question: string, signal: AbortSignal) => plainly(() => askVisitor(gateway(token, team, act("questions", "Asked a visitor a question")), model, run, visit, before, question, signal));
 /** Four requests at a time. `keep` is called after each, so a cut-off translation goes on from there. */
 export async function translateAll(token: string, team: string, model: string, texts: string[], language: string, signal: AbortSignal, keep: (words: Record<string, string>) => Promise<void>) {
-  const waiting = batches(texts), done: Record<string, string> = {};
+  const waiting = batches(texts), done: Record<string, string> = {}, what = act("translate", `Translated a report into ${language}`);
   let last = Promise.resolve();
   await plainly(async () => { await Promise.all(Array.from({ length: 4 }, async () => {
-    for (let b = waiting.shift(); b; b = waiting.shift()) { Object.assign(done, await translate(gateway(token, team), model, b, language, signal)); last = last.then(() => keep({ ...done })); await last; }
+    for (let b = waiting.shift(); b; b = waiting.shift()) { Object.assign(done, await translate(gateway(token, team, what), model, b, language, signal)); last = last.then(() => keep({ ...done })); await last; }
   })); });
 }
 export async function describePeople(token: string, team: string, people: Persona[], model: string, signal: AbortSignal) {
-  return await plainly(async () => await new Analyst(gateway(token, team), model, signal).describe(people));
+  return await plainly(async () => await new Analyst(gateway(token, team, act("visitors", "Described a visitor group")), model, signal).describe(people));
 }
 export async function writePeople(token: string, team: string, audience: string, count: number, model: string, signal: AbortSignal) {
   return await plainly(async () => {
-    const people = await new Analyst(gateway(token, team), model, signal).people(audience, count, randomUUID);
+    const people = await new Analyst(gateway(token, team, act("visitors", `Created ${count === 1 ? "1 visitor" : `${count} visitors`}`)), model, signal).people(audience, count, randomUUID);
     return people.map((p) => ({ ...p, name: p.name.slice(0, 80), gender: p.gender.slice(0, 40), country: p.country.slice(0, 80), language: p.language.slice(0, 80), occupation: p.occupation.slice(0, 120), temperament: p.temperament.slice(0, 600) }));
   });
 }

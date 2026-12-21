@@ -8,6 +8,7 @@ import { askMac, useMac, useMacSignIns } from "@/lib/mac";
 import { Button, Card, Check, Confirm, Copy, cx, Field, Icon, type IconName, Menu, Notice, NumberField, Pad, PageHeader, Row, Scroll, Select, Sheet, Switch, Tag, TextArea, textLink, Waiting } from "@/ui/kit";
 import { manages, type Role, useApp } from "./app";
 import { ModelJobs, ModelPrices } from "./models";
+import { Spending } from "./spending";
 import { Authenticator, CodeField, Codes } from "./sign-in";
 
 type Team = Answer<"teams.get">;
@@ -153,8 +154,7 @@ function Credits({ t }: { t: Team }) {
       </Card>}
       {c.buying && <TopUp c={c} can={manages(role)} />}
       {t.customKey.allowed && <CustomKey t={t} can={manages(role)} />}
-      {c.runs.length > 0 && <Card title="Tests">{c.runs.map((r) => <Row key={r.uuid} title={<a href={`/app/tests/${r.uuid}`} className="hover:underline">{r.host}</a>} note={when(r.at)}><span className="tabular-nums">{money(r.charged)}</span></Row>)}</Card>}
-      {c.entries.length > 0 && <Card title="Credit added">{c.entries.map((e, n) => <Row key={n} title={entryName[e.kind] ?? e.note} note={`${when(e.at)}${e.kind === "grant" && e.note ? `. ${e.note}` : ""}`}><span className={cx("tabular-nums", e.amount < 0 && "text-amber")}>{e.amount > 0 && "+"}{money(e.amount)}</span></Row>)}</Card>}
+      <Spending />
     </>
   );
 }

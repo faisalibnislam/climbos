@@ -31,6 +31,7 @@ import type * as same from "../same.js";
 import type * as schedules from "../schedules.js";
 import type * as shares from "../shares.js";
 import type * as signIns from "../signIns.js";
+import type * as spending from "../spending.js";
 import type * as teams from "../teams.js";
 import type * as topUp from "../topUp.js";
 
@@ -64,6 +65,7 @@ declare const fullApi: ApiFromModules<{
   schedules: typeof schedules;
   shares: typeof shares;
   signIns: typeof signIns;
+  spending: typeof spending;
   teams: typeof teams;
   topUp: typeof topUp;
 }>;

@@ -29,10 +29,18 @@ function parse(raw: string): Request {
   return { model: b.model!, system: b.system!, messages: b.messages!, tools: b.tools!, schema: b.schema ?? null, effort: b.effort!, maxTokens: b.maxTokens!, pastLimit: b.pastLimit === true, job: jobs.some((j) => j.id === b.job) ? b.job : undefined };
 }
 
+/** What the person is doing, such as one Create visitors, so its calls show as one line in Spending. */
+function action(header: string | string[] | undefined) {
+  try {
+    const a = JSON.parse(decodeURIComponent(String(header ?? ""))) as Record<string, unknown>;
+    return typeof a.id === "string" && typeof a.label === "string" && typeof a.kind === "string" ? { act: { id: a.id.slice(0, 80), label: a.label.slice(0, 160), kind: a.kind.slice(0, 20) } } : {};
+  } catch { return {}; }
+}
+
 async function messages(g: Gateway, req: IncomingMessage, res: ServerResponse) {
   const token = /^Bearer (.+)$/.exec(req.headers.authorization ?? "")?.[1], team = String(req.headers["x-climbos-team"] ?? ""), run = String(req.headers["x-climbos-run"] ?? "") || null;
   // A test played on a Mac pays with its lease. The web server pays for a person, and then there is no test.
-  const by = run ? { lease: token ?? "" } : { token: token ?? "", team };
+  const by = run ? { lease: token ?? "" } : { token: token ?? "", team, ...action(req.headers["x-climbos-act"]) };
   if (!token || (!run && !team)) throw new Bad(401, "signed_out", "Sign in to climbOS first.");
   const request = parse(await read(req, 32_000_000)), gone = new AbortController();
   res.on("close", () => { if (!res.writableEnded) gone.abort(); });

@@ -11,7 +11,7 @@ export const web = {
   "teams.setRole": ["mutation", i.teams.setRole], "teams.remove": ["mutation", i.teams.remove], "teams.handOver": ["mutation", i.teams.handOver], "teams.destroy": ["mutation", i.teams.destroy],
   "teams.setCustomKey": ["mutation", i.teams.setCustomKey], "teams.setBranding": ["mutation", i.teams.setBranding], "teams.logoUploadUrl": ["mutation", i.teams.logoUploadUrl], "teams.setLogo": ["mutation", i.teams.setLogo],
   "teams.setDomain": ["mutation", i.teams.setDomain], "teams.markDomain": ["mutation", i.teams.markDomain], "teams.history": ["query", i.teams.history],
-  "credits.history": ["query", i.credits.history], "credits.balance": ["query", i.credits.balance], "credits.checkout": ["action", i.credits.checkout],
+  "credits.history": ["query", i.credits.history], "credits.balance": ["query", i.credits.balance], "credits.checkout": ["action", i.credits.checkout], "spending.list": ["query", i.spending.list], "spending.steps": ["query", i.spending.steps],
   "runs.list": ["query", i.runs.list], "runs.get": ["query", i.runs.get], "runs.image": ["query", i.runs.image], "runs.create": ["mutation", i.runs.create], "runs.control": ["mutation", i.runs.control],
   "runs.remove": ["mutation", i.runs.remove], "runs.take": ["mutation", i.runs.take], "runs.beat": ["mutation", i.runs.beat], "runs.letGo": ["mutation", i.runs.letGo], "runs.picture": ["query", i.runs.picture],
   "runs.save": ["mutation", i.runs.save], "runs.uploadUrl": ["mutation", i.runs.uploadUrl], "runs.addImage": ["mutation", i.runs.addImage],
