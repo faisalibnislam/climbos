@@ -44,7 +44,7 @@ const brain: Brain = {
 };
 const pictures = new Map<string, Uint8Array>();
 const done = await new RunEngine(run, {
-  brain, audit: auditor(engine, proxy, reach), browsers: async (device, need, signal) => (open = await CloudBrowser.open(engine, device, need, proxy, signal)),
+  brain, audit: (setup, progress, signal) => auditor(engine, proxy, reach)(setup.url, progress, signal), browsers: async (device, need, signal) => (open = await CloudBrowser.open(engine, device, need, proxy, signal)),
   store: { run: async () => {}, visit: async (v) => { console.log(v.id, Object.keys(v.status)[0], v.steps.length, "failed" in v.status ? v.status.failed._0 : ""); }, image: async (name, jpeg) => { pictures.set(name, jpeg); } },
 }).play();
 await engine.close(); await proxy.close(); web.close();

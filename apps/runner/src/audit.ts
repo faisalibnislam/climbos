@@ -23,7 +23,10 @@ async function within<T>(ms: number, work: Promise<T>): Promise<T> {
 
 type Speed = { load: number | null; fcp: number | null; lcp: number | null; cls: number | null };
 
-export const auditor = (engine: Engine, proxy: Proxy, reach: Reach = {}, signIn: string | null = null, maxPages = USUAL_PAGES, speedKey = process.env.CRUX_KEY): Auditor => async (url, progress, signal) => {
+/** Checks a website at an address. The engine hands it the whole setup; pass it `setup.url`. */
+export type SiteAuditor = (url: string, progress: (text: string) => void, signal: AbortSignal) => ReturnType<Auditor>;
+
+export const auditor = (engine: Engine, proxy: Proxy, reach: Reach = {}, signIn: string | null = null, maxPages = USUAL_PAGES, speedKey = process.env.CRUX_KEY): SiteAuditor => async (url, progress, signal) => {
   const desktop = await CloudBrowser.open(engine, "desktop", "none", proxy, signal, signIn), phone = await CloudBrowser.open(engine, "phone", "none", proxy, signal, signIn);
   const most = pagesOf(maxPages), speed: PageSpeed[] = [];
   const timed = async (b: CloudBrowser, at: string, device: PageSpeed["device"]) => { const s = await b.run<Speed>(speedScript); if (s) speed.push({ url: at, device, ...s }); };

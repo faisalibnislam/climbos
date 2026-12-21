@@ -6,6 +6,7 @@ export const page: Kind = {
   type: "page", noun: "page", plural: "pages", reader: "reader", readers: "readers",
   study: text.study
     .replace("looking at a website", "looking at a page someone sent you")
+    .replace("for a usability study", "for a reading study")
     .replace("How real people use websites", "How real people read")
     .replace("typical website structure", "typical layout")
     .replace("The website is only", "The page is only"),

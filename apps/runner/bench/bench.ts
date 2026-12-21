@@ -59,7 +59,7 @@ async function play(g: Gateway, budget: Budget) {
     const run = newRun(randomUUID(), setup), started = Date.now();
     budget.purpose = `play ${o.tag}`;
     const player: RunEngine = new RunEngine(run, {
-      brain: brainOf(g), audit: auditor(engine, proxy, reach), browsers: (device, need, signal, locale) => CloudBrowser.open(engine, device, need, proxy, signal, null, locale),
+      brain: brainOf(g), audit: (setup, progress, signal) => auditor(engine, proxy, reach)(setup.url, progress, signal), browsers: (device, need, signal, locale) => CloudBrowser.open(engine, device, need, proxy, signal, null, locale),
       store: { run: async (_, pause) => { if (pause) { console.log("The practice money is used up. Stopping."); player.cancel(); } }, visit: async () => {}, image: async (name, jpeg) => writeFileSync(`${RUNS}${id}/${name}`, jpeg), picture: async (name) => new Uint8Array(readFileSync(`${RUNS}${id}/${name}`)) },
     });
     await player.play();

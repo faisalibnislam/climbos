@@ -1,7 +1,8 @@
 // Plays one visitor from the first screen to the closing questions.
 import { type Block, type Brain, type Message, declined, unreadable } from "./claude.ts";
 import { localeOf } from "./locale.ts";
-import { CALLED_AWAY_AFTER, calledAway, circumstance, opening, over, person, SLOWER, study, thinking } from "./prompts.ts";
+import { kindOf } from "./kinds/index.ts";
+import { CALLED_AWAY_AFTER, calledAway, circumstance, over, person, SLOWER, thinking } from "./prompts.ts";
 import { problem, type Json, type Schema } from "./schema.ts";
 import { type Act, type Device, type Interview, type Mood, type Need, type Persona, type Setup, type Step, type Visit, imageScale, speaksOwn, text, viewport } from "./types.ts";
 
@@ -145,7 +146,7 @@ export type VisitTools = {
 export async function playVisit(start: Visit, t: VisitTools): Promise<Visit> {
   // A visit cut short by a restart begins again: its browser is gone.
   const visit: Visit = { ...start, steps: [], leaveReason: "not_leaving", interview: undefined, reachedAt: undefined, patienceLeft: 100, status: { browsing: {} } };
-  const p = visit.persona, own = speaksOwn(t.setup, p), b = await t.browsers(visit.device, p.need, t.signal, own ? localeOf(p) : undefined);
+  const p = visit.persona, kind = kindOf(t.setup), own = speaksOwn(t.setup, p), b = await t.browsers(visit.device, p.need, t.signal, own ? localeOf(p) : undefined);
   const show = () => t.update(structuredClone(visit));
   try {
     show();
@@ -159,10 +160,10 @@ export async function playVisit(start: Visit, t: VisitTools): Promise<Visit> {
     await arrived(page.url, 0);
     const patience = new Patience(p);
     // The first block is the same for every visitor, so they share its cached copy.
-    const system: Block[] = [{ ...textBlock(study), cache_control: { type: "ephemeral" } }, textBlock(person(p, visit.device) + (own ? thinking(p) : ""))];
+    const system: Block[] = [{ ...textBlock(kind.study), cache_control: { type: "ephemeral" } }, textBlock(person(p, visit.device) + (own ? thinking(p) : ""))];
     const acts = own ? ownWords : text.act, tools = [acts, text.interview] as unknown as Schema[];
     // This conversation is only ever added to: Claude's thinking blocks are valid only with their exact history.
-    const messages: Message[] = [{ role: "user", content: [textBlock(`${opening(t.setup, visit.situation)}${circumstance(t.setup, t.purpose)}\n\n${describe(page, load, patience)}`), imageBlock(picture.jpeg)] as Json }];
+    const messages: Message[] = [{ role: "user", content: [textBlock(`${kind.opening(t.setup, visit.situation)}${circumstance(t.setup, t.purpose)}\n\n${describe(page, load, patience)}`), imageBlock(picture.jpeg)] as Json }];
     const answer = (id: string, content: Json, wrong = false) => messages.push({ role: "user", content: [{ type: "tool_result", tool_use_id: id, ...(wrong ? { is_error: true } : {}), content }] });
 
     const ask = async <T>(tool: "act" | "interview"): Promise<{ id: string; input: T }> => {
@@ -192,7 +193,7 @@ export async function playVisit(start: Visit, t: VisitTools): Promise<Visit> {
       if (act.action === "leave") {
         visit.steps.push(step);
         visit.leaveReason = act.leave_reason === "not_leaving" ? "satisfied" : act.leave_reason;
-        ending = "You closed the website.";
+        ending = `You closed the ${kind.noun}.`;
         break;
       }
       const before = { picture, page }, started = Date.now();
@@ -222,7 +223,7 @@ export async function playVisit(start: Visit, t: VisitTools): Promise<Visit> {
       if (condition === "interrupted" && visit.steps.length === CALLED_AWAY_AFTER) notes.push(calledAway);
       if (patience.isGone || b.crashed || visit.steps.length >= 30) {
         visit.leaveReason = b.crashed ? "broken" : "ran_out_of_patience";
-        ending = [...notes, b.crashed ? "You closed the website." : "You've had enough and closed the website."].join(" ");
+        ending = [...notes, b.crashed ? `You closed the ${kind.noun}.` : `You've had enough and closed the ${kind.noun}.`].join(" ");
       } else {
         notes.push(describe(page, moved ? load : null, patience));
         answer(id, [textBlock(notes.join(" ")), imageBlock(picture.jpeg)] as Json);

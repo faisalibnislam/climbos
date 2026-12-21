@@ -1,9 +1,10 @@
 // Carries out one test: checks the site, sends the visitors, then writes the report.
 import { Analyst, problemId } from "./analyst.ts";
 import { measuredBy } from "./insight.ts";
+import { kindOf } from "./kinds/index.ts";
 import { type Brain, ClaudeError, type Waits, dollars, type Reply, type Request } from "./claude.ts";
 import { ENGINE_VERSION, promptsMark } from "./prompts.ts";
-import { completed, isComplete, type Analysis, type Audit, type Run, type Visit } from "./types.ts";
+import { completed, isComplete, type Analysis, type Audit, type Run, type Setup, type Visit } from "./types.ts";
 import { playVisit, type Browsers } from "./visitor.ts";
 
 export type Pause = "owner" | Waits;
@@ -16,7 +17,8 @@ export type Store = {
   /** A stored picture, for the second look at the findings. Without it that step is left out. */
   picture?(name: string): Promise<Uint8Array | null>;
 };
-export type Auditor = (url: string, progress: (text: string) => void, signal: AbortSignal) => Promise<{ audit: Audit; homeDesktop: Uint8Array; homePhone: Uint8Array }>;
+/** Checks what is tested before anyone sees it. A website auditor reads `setup.url`. */
+export type Auditor = (setup: Setup, progress: (text: string) => void, signal: AbortSignal) => Promise<{ audit: Audit; homeDesktop: Uint8Array; homePhone: Uint8Array }>;
 export class Stopped extends Error {}
 
 export class RunEngine {
@@ -101,15 +103,15 @@ export class RunEngine {
     const { run } = this, { signal } = this.all;
     if (!run.audit || !run.site) {
       await this.at({ stage: "checking", detail: "Opening the site" });
-      const found = await this.tools.audit(run.setup.url, (detail) => void this.at({ stage: "checking", detail }), signal);
+      const kind = kindOf(run.setup), found = await this.tools.audit(run.setup, (detail) => void this.at({ stage: "checking", detail }), signal);
       run.audit = found.audit;
       void this.queue(() => this.tools.store.image("home-desktop.jpg", found.homeDesktop));
       void this.queue(() => this.tools.store.image("home-phone.jpg", found.homePhone));
       await this.at({ stage: "understanding" });
-      const prepares = run.setup.prepareModel ?? run.setup.reportModel, site = await new Analyst(this.brain, prepares, signal).profile(found.audit, found.homeDesktop, found.homePhone);
+      const prepares = run.setup.prepareModel ?? run.setup.reportModel, site = await new Analyst(this.brain, prepares, signal).profile(found.audit, found.homeDesktop, found.homePhone, kind);
       if (run.setup.mode === "motivation") {
-        const ready = run.setup.situations, reasons = ready && run.visits.every((v) => ready[v.id]) ? new Map(Object.entries(ready)) : await new Analyst(this.brain, run.setup.situationModel ?? prepares, signal).situations(run.visits, site);
-        for (const v of run.visits) { v.situation = reasons.get(v.id) ?? "A link to this website caught your eye while you were online."; this.keep(v); }
+        const ready = run.setup.situations, reasons = ready && run.visits.every((v) => ready[v.id]) ? new Map(Object.entries(ready)) : await new Analyst(this.brain, run.setup.situationModel ?? prepares, signal).situations(run.visits, site, kind);
+        for (const v of run.visits) { v.situation = reasons.get(v.id) ?? `A link to this ${kind.noun} caught your eye while you were online.`; this.keep(v); }
       }
       run.site = site;
     }

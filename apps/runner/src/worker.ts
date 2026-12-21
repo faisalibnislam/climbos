@@ -93,9 +93,9 @@ export class Worker {
     };
     const engine = new RunEngine(run, {
       brain, store, previous: c.previous ? (JSON.parse(c.previous.body) as Run) : undefined,
-      audit: async (url, progress, signal) => {
+      audit: async (setup, progress, signal) => {
         if (run.setup.signedIn && !c.signIn) throw new CannotOpen("The saved sign-in is gone. Sign in to the website again, then start a new test.");
-        return await auditor(await engineOf(), proxy, reach, c.signIn, run.setup.pages)(url, progress, signal);
+        return await auditor(await engineOf(), proxy, reach, c.signIn, run.setup.pages)(setup.url, progress, signal);
       },
       browsers: async (device, need, signal, locale) => await CloudBrowser.open(await engineOf(), device, need, proxy, signal, run.setup.signedIn ? c.signIn : null, locale),
     });
