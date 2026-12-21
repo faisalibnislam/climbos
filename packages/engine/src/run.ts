@@ -4,7 +4,7 @@ import { kindOf } from "./kinds/index.ts";
 import { type Brain, ClaudeError, type Waits, dollars, type Reply, type Request } from "./claude.ts";
 import { ENGINE_VERSION, promptsMark } from "./prompts.ts";
 import { settle } from "./settle.ts";
-import { completed, deviceFor, isComplete, newVisit, type Analysis, type Audit, type Leaning, type Run, type Setup, type Visit } from "./types.ts";
+import { completed, deviceFor, isComplete, newVisit, slimVisit, type Analysis, type Audit, type Leaning, type Run, type Setup, type Visit } from "./types.ts";
 import { playVisit, type Browsers } from "./visitor.ts";
 
 export type Pause = "owner" | Waits;
@@ -86,6 +86,8 @@ export class RunEngine {
       await this.report();
       run.status = "finished";
       delete run.failure;
+      // Compared now, so the second group's steps are only counted from here on.
+      if (run.confirm) run.confirm.visits = run.confirm.visits.map(slimVisit);
     } catch (e) {
       run.status = completed(run).length ? "interrupted" : "failed";
       if (!(e instanceof Stopped)) run.failure = e instanceof Error ? e.message : String(e);

@@ -94,6 +94,21 @@ describe("a second group of three checks the findings", () => {
     expect(E.seenNote(played)).toBe("1 of 2 findings was seen by a second group of 3 people too.");
   });
 
+  it("a finished report keeps the second group's visits without each step's long text", async () => {
+    const { played } = await play(true);
+    const c = played.confirm!;
+    expect(c.visits.map((v) => [v.id, v.persona.id, Object.keys(v.status)[0], Boolean(v.interview)])).toEqual(others.map((p, n) => [`C0${n + 1}`, p.id, "finished", true]));
+    for (const v of c.visits) for (const s of v.steps) {
+      expect(s.act).toMatchObject({ comment: "", issue: "", target: "", text: "", action: "leave", mood: "bored", leave_reason: "not_for_me" });
+      expect(s.act.own_words).toBeUndefined();
+      expect(s.screenshot).toMatch(/^C0\d-00\.jpg$/);
+    }
+    expect(c.findings.map((f) => f.id)).toEqual(["F1"]);
+    expect(E.seenNote(played)).toBe("1 of 2 findings was seen by a second group of 3 people too.");
+    // The first group's visits are untouched.
+    expect(played.visits.flatMap((v) => v.steps).some((s) => s.act.comment)).toBe(true);
+  });
+
   it("a comparison that fails leaves the findings unmarked and the report standing", async () => {
     const brain = new Fake((r) => { if (r.job === "check") throw new E.ClaudeError("Claude’s answer couldn’t be read."); });
     const { played } = await play(true, brain);

@@ -21,10 +21,11 @@ import * as signIns from "./signIns";
 import { eraseRun, payer } from "./teams";
 import { mayPlayOnMac } from "./localMcp";
 import { FETCHED_MIMES, FETCHED_SIZE, MOST_FETCHED, MOST_FILES } from "./uploads";
+import { MOST_BODY } from "./sizes";
 
 const teamArg = v.union(v.id("teams"), v.null());
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
-const BODY = 700_000; // Convex documents hold 1 MB
+const BODY = MOST_BODY;
 /** Bytes, as Convex counts them: a character of Chinese or Japanese text is three. */
 const tooBig = (body: string) => body.length > BODY || new TextEncoder().encode(body).byteLength > BODY;
 const LEASE = 60_000;

@@ -165,6 +165,13 @@ export const isFriction = (l: Leave) => FRICTION.includes(l);
 export const is = (s: VisitStatus, kind: "waiting" | "browsing" | "interview" | "finished" | "stopped" | "failed") => kind in s;
 export const isComplete = (v: Visit) => "finished" in v.status && v.interview != null;
 export const completed = (r: Run) => r.visits.filter(isComplete);
+/**
+ * A second-group visit as a finished report keeps it: who, how it went and the interview, with only each step's short fields.
+ * The report counts these visits and never quotes them, and the run's body has to stay under the cloud's size limit.
+ */
+export function slimVisit(v: Visit): Visit {
+  return { ...v, steps: v.steps.map((s) => { const { own_words: _, ...act } = s.act; return { ...s, act: { ...act, comment: "", issue: "", target: "", text: "" } }; }) };
+}
 /** True for a report made by this version of the engine or a later one. Older reports have no version. */
 export const madeSince = (r: Pick<Run, "engine">, version: number) => (r.engine?.version ?? 0) >= version;
 export const hostOf = (url: string) => new URL(url).hostname.replace(/^www\./, "");

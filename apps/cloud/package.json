@@ -8,7 +8,8 @@
     "./money": "./convex/money.ts",
     "./same": "./convex/same.ts",
     "./audiences": "./convex/audiences.ts",
-    "./uploads": "./convex/uploads.ts"
+    "./uploads": "./convex/uploads.ts",
+    "./sizes": "./convex/sizes.ts"
   },
   "scripts": {
     "dev": "convex dev",
