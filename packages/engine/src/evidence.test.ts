@@ -41,6 +41,25 @@ describe("cleanEvidence", () => {
     expect(long[r.text.length]).toMatch(/\s/);
   });
 
+  it("clips text without spaces to exactly 60,000 characters", () => {
+    const r = E.cleanEvidence("顾客说送货太慢了".repeat(10_000));
+    expect(r.text.length).toBe(60_000);
+  });
+
+  it("cleans a 200,000-character single token quickly", () => {
+    for (const token of ["a".repeat(200_000), `https://x.com/${"a".repeat(200_000)}`, `${"a".repeat(200_000)}@`, "1".repeat(200_000) + "x", `www.${"a.".repeat(100_000)}`]) {
+      const t0 = performance.now();
+      E.cleanEvidence(token);
+      expect(performance.now() - t0, token.slice(0, 20)).toBeLessThan(200);
+    }
+  });
+
+  it("still finds long links and addresses within their limits", () => {
+    const r = E.cleanEvidence(`See https://shop.example.com/${"p/".repeat(500)}?id=1 and ${"a".repeat(64)}@mail.example.co.uk today`);
+    expect(r.removed).toBe(2);
+    expect(r.text).toBe("See [removed] and [removed] today");
+  });
+
   it("leaves short text as it is, trimmed", () => {
     expect(E.cleanEvidence("  They wanted it cheaper.  ")).toEqual({ text: "They wanted it cheaper.", removed: 0 });
   });
