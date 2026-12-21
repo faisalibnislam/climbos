@@ -92,6 +92,16 @@ describe("assets", () => {
     expect(await code(t.query(i.runs.asset, { uuid: id, lease: "wrong", asset }))).toBe("lost_lease");
   });
 
+  test("lists name a subject test by its type and title; a website test has neither", async () => {
+    const t = start(), ann = await join(t, "ann@x.test");
+    await credit(t, ann.team);
+    await create(t, ann, bodyWith(), { host: "shop.com" });
+    await create(t, ann, JSON.stringify({ setup: { url: "https://shop.com/" } }), { host: "shop.com", date: Date.now() - 1000 });
+    expect((await t.query(i.runs.list, ann)).map((r) => [r.subject, r.title])).toEqual([["page", "Brief"], [null, null]]);
+    expect((await t.query(i.projects.tests, { ...ann, host: "shop.com" })).tests.map((r) => [r.subject, r.title])).toEqual([["page", "Brief"], [null, null]]);
+    expect((await t.query(i.projects.list, ann))[0]!.latest).toMatchObject({ subject: "page", title: "Brief" });
+  });
+
   test("an asset from another team is null", async () => {
     const t = start(), ann = await join(t, "ann@x.test"), bob = await join(t, "bob@x.test"), theirs = await upload(t, bob);
     const { id, lease } = await started(t, ann, theirs);

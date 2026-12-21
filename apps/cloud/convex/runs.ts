@@ -38,7 +38,7 @@ const summary = (r: Doc<"runs">) => ({
   uuid: r.uuid, host: r.host, status: r.status, pause: r.pause ?? null, stage: r.stage ?? null, place: r.place, source: r.source, date: r.date,
   score: r.score ?? null, headline: r.headline ?? null, visitors: r.visitors, done: r.done, charged: r.charged, limit: r.limit, updatedAt: r.updatedAt,
   kind: r.kind ?? "full" as const, folder: r.folder ?? null, schedule: r.schedule ?? null, pair: r.pair ?? null, side: r.side ?? 0, relation: r.relation ?? null, retest: r.retest ?? null, retestOf: r.retestOf ?? null, condition: r.condition ?? null,
-  study: r.study ?? null, audience: r.audience ?? null, chat: r.chat ?? null,
+  study: r.study ?? null, audience: r.audience ?? null, chat: r.chat ?? null, subject: r.subject ?? null, title: subjectTitle(r),
 });
 
 /** What Anthropic charged, for climbOS staff, and whether climbOS paid. */
@@ -105,6 +105,11 @@ export function subjectAssets(body: string): string[] {
 }
 function subjectType(body: string): string | undefined {
   try { const t = (JSON.parse(body) as { setup?: { subject?: { type?: unknown } } }).setup?.subject?.type; return typeof t === "string" ? t.slice(0, 40) : undefined; } catch { return undefined; }
+}
+/** What a subject test is called, for lists. Only read for tests that have a subject. */
+export function subjectTitle(r: Pick<Doc<"runs">, "subject" | "body">): string | null {
+  if (!r.subject) return null;
+  try { const t = (JSON.parse(r.body) as { setup?: { subject?: { title?: unknown } } }).setup?.subject?.title; return typeof t === "string" ? t.slice(0, 200) : null; } catch { return null; }
 }
 export async function imageUrl(ctx: QueryCtx, run: Id<"runs">, name: string) {
   const row = await ctx.db.query("images").withIndex("by_run", (q) => q.eq("run", run).eq("name", name)).unique();
