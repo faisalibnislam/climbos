@@ -19,7 +19,7 @@ const run = (cmd, args, { cwd = root, env = {}, clean = false } = {}) =>
 const tests = (dir) => ["npx", ["vitest", "run", "--exclude", "**/preview.harness*"], { cwd: join(root, dir) }];
 const steps = [
   ["typecheck", async () => run("pnpm", ["-r", "--if-present", "typecheck"])],
-  ...[["engine", "packages/engine"], ["scenes", "packages/scenes"], ["errors", "packages/errors"], ["cloud", "apps/cloud"], ["runner", "apps/runner"], ["web", "apps/web"]].map(
+  ...[["engine", "packages/engine"], ["scenes", "packages/scenes"], ["email", "packages/email"], ["errors", "packages/errors"], ["cloud", "apps/cloud"], ["runner", "apps/runner"], ["web", "apps/web"]].map(
     ([name, dir]) => [`${name} tests`, async () => run(...tests(dir))],
   ),
   ["web build", async () => run("npx", ["next", "build"], {

@@ -1,0 +1,11 @@
+{
+  "name": "@climbos/email",
+  "version": "1.6.0",
+  "private": true,
+  "type": "module",
+  "license": "AGPL-3.0-or-later",
+  "exports": { ".": "./src/index.ts", "./clean": "./src/clean.ts", "./node": "./src/node.ts" },
+  "scripts": { "typecheck": "tsc --noEmit", "test": "vitest run" },
+  "dependencies": { "@climbos/engine": "workspace:*", "htmlparser2": "12.0.0", "postal-mime": "4.2.2" },
+  "devDependencies": { "@types/node": "20.19.43", "typescript": "5.9.3", "vitest": "5.1.2" }
+}

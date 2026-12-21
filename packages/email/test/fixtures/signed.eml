@@ -1,0 +1,19 @@
+From: Shop <shop@mail.example.com>
+To: you@example.org
+Subject: Signed offer
+DKIM-Signature: v=1; a=rsa-sha256; c=relaxed/relaxed; d=mail.example.com; s=s1; h=from:to:subject; bh=abc=; b=def=
+List-Unsubscribe: <https://mail.example.com/u/1>, <mailto:unsub@mail.example.com>
+List-Unsubscribe-Post: List-Unsubscribe=One-Click
+Authentication-Results: mx.example.org; spf=pass smtp.mailfrom=mail.example.com; dkim=pass header.d=mail.example.com
+MIME-Version: 1.0
+Content-Type: multipart/alternative; boundary="B2"
+
+--B2
+Content-Type: text/plain; charset=utf-8
+
+Signed offer text
+--B2
+Content-Type: text/html; charset=utf-8
+
+<p>Signed offer html</p>
+--B2--

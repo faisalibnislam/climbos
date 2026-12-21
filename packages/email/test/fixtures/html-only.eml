@@ -1,0 +1,8 @@
+From: Newsy <news@example.com>
+To: you@example.org
+Subject: HTML only
+Reply-To: Support <help@example.com>
+MIME-Version: 1.0
+Content-Type: text/html; charset=utf-8
+
+<html><body><p>Hello <b>world</b></p><a href="https://example.com/x">Read more</a></body></html>
