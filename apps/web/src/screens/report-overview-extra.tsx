@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { benchmark, letter, scorecard, type Run } from "@climbos/engine";
 import { useData } from "@/lib/call";
+import { useWords } from "@/lib/test-types";
 import { day } from "@/lib/format";
 import { Button, cx } from "@/ui/kit";
 import { spends, useApp } from "./app";
@@ -34,7 +35,7 @@ export function SiteContext({ run, info }: { run: Run; info: Stored }) {
 type Point = { uuid: string; date: number; score: number };
 /** One axis: grade from the lowest band shown to 100. Dates are spaced by time, so a long gap looks long. */
 function Trend({ points, notes, current }: { points: Point[]; notes: Note[]; current: string }) {
-  const W = 720, H = 210, left = 34, right = 16, top = 26, bottom = 30, low = Math.max(0, Math.min(60, Math.floor((Math.min(...points.map((p) => p.score)) - 5) / 10) * 10));
+  const w = useWords(), W = 720, H = 210, left = 34, right = 16, top = 26, bottom = 30, low = Math.max(0, Math.min(60, Math.floor((Math.min(...points.map((p) => p.score)) - 5) / 10) * 10));
   const sorted = [...notes].sort((a, b) => a.at - b.at), first = Math.min(points[0]!.date, ...sorted.map((n) => n.at)), last = Math.max(points.at(-1)!.date, ...sorted.map((n) => n.at)), span = Math.max(1, last - first);
   const x = (t: number) => left + ((t - first) / span) * (W - left - right), y = (g: number) => top + (1 - (g - low) / (100 - low)) * (H - top - bottom);
   const lines = [low, ...[60, 70, 80, 90].filter((g) => g > low), 100];
@@ -55,18 +56,18 @@ function Trend({ points, notes, current }: { points: Point[]; notes: Note[]; cur
         <text x={left} y={H - bottom + 14} fontSize={11} className="fill-fg-3">{day(first)}</text>
         <text x={W - right} y={H - bottom + 14} textAnchor="end" fontSize={11} className="fill-fg-3">{day(last)}</text>
       </svg>
-      <figcaption className="pt-1 text-meta text-fg-2">Out of 100. Grades from simulated visitors move a few points between tests even when nothing changed.{notes.length ? " Numbered lines are changes your team marked." : ""}</figcaption>
+      <figcaption className="pt-1 text-meta text-fg-2">Out of 100. Grades from simulated {w.many} move a few points between tests even when nothing changed.{notes.length ? " Numbered lines are changes your team marked." : ""}</figcaption>
     </figure>
   );
 }
 
 const MOST = 8;
 function Benchmarks({ host, grade, others }: { host: string; grade: number; others: { host: string; grade: number }[] }) {
-  const b = benchmark(grade, others), rows = [...b.others.map((o) => ({ ...o, me: false })), { host, grade, me: true }].sort((x, y) => y.grade - x.grade);
+  const w = useWords(), b = benchmark(grade, others), rows = [...b.others.map((o) => ({ ...o, me: false })), { host, grade, me: true }].sort((x, y) => y.grade - x.grade);
   const shown = rows.slice(0, MOST), all = shown.some((r) => r.me) ? shown : [...shown.slice(0, MOST - 1), rows.find((r) => r.me)!];
   const gap = b.median === null ? 0 : Math.round(grade) - Math.round(b.median), ordinal = new Intl.PluralRules("en", { type: "ordinal" }), suffix = { one: "st", two: "nd", few: "rd", other: "th" } as Record<string, string>;
   return (
-    <Block heading="Against your other sites" note="The newest grade of each website your team has tested. Different visitors or settings move a grade, so read it as a guide.">
+    <Block heading="Against your other sites" note={`The newest grade of each website your team has tested. Different ${w.many} or settings move a grade, so read it as a guide.`}>
       {!b.others.length ? <p className="text-fg-2">Test another website and its grade shows here beside this one.</p> : <>
         <p>This site is <b className="tabular-nums">{b.rank}{suffix[ordinal.select(b.rank)]}</b> of {rows.length}{b.median !== null && <>, {gap === 0 ? "level with" : <><b className="tabular-nums">{Math.abs(gap)}</b> points {gap > 0 ? "above" : "below"}</>} the middle of your other sites (<span className="tabular-nums">{Math.round(b.median)}</span>)</>}.</p>
         <ul className="flex flex-col gap-1.5" aria-label="Grades of your sites">

@@ -21,7 +21,7 @@ import { TechnicalExtra } from "./report-technical-extra";
 import { ExportSheet, ShareParts } from "./report-sharing";
 import { Badge } from "./visitors";
 import { isNegative, moodIcon, StepPicture, type Stored } from "./test";
-import { reportTabs, RunHost, typeLook, type Tab as ReportTab } from "@/lib/test-types";
+import { KindWords, reportTabs, RunHost, typeLook, wordsOf, type Tab as ReportTab } from "@/lib/test-types";
 
 type Tab = ReportTab;
 export type Go = (tab: Tab, visitor?: string, step?: number) => void;
@@ -51,7 +51,7 @@ export function Report({ run, info, testAgain, testFully }: { run: Run; info: St
     } finally { setExporting(false); }
   });
   return (
-    <RunHost.Provider value={info.host}>
+    <RunHost.Provider value={info.host}><KindWords.Provider value={wordsOf(run.setup)}>
     <CommentsProvider uuid={info.uuid} label={label} jump={jump}>
       <PageHeader width="max-w-[1080px]" project={info.host} title={subject?.title ?? run.site?.name ?? info.host} subtitle={`${subject ? `${typeLook(subject.type).title} for ` : ""}${info.host} · ${when(info.date)}${chatApp(run.setup.visitorModel) ? ` · Made with ${chatApp(run.setup.visitorModel)}` : ""}`} tabs={<Tabs tabs={tabs} value={tab} onChange={(t) => go(t)} />}>
         {/* A page plays on a private scene address: the link opens the brand's own website. */}
@@ -68,7 +68,7 @@ export function Report({ run, info, testAgain, testFully }: { run: Run; info: St
       <div className="flex min-h-0 flex-1">
         <div ref={body} className="flex min-h-0 min-w-0 flex-1 flex-col">
           {tab === "visitors" ? <VisitorsTab run={run} id={info.uuid} visitor={q.get("visitor")} step={Number(q.get("step")) || 0} go={go} /> : (
-            <Scroll key={tab} width="max-w-[1080px]"><div data-selectable>{tab === "overview" ? <>{info.retest && <><Retested run={run} info={info} /><BeforeAfter run={run} info={info} /></>}<Overview run={run} id={info.uuid} info={info} go={go} />{run.setup.quick && <QuickNext onClick={testFully} />}</> : tab === "findings" ? <Findings run={run} id={info.uuid} go={go} /> : tab === "groups" ? <Groups run={run} /> : tab === "technical" ? <Technical run={run} place={info.place} uuid={info.uuid} /> : <CompareTab run={run} info={info} testAgain={testAgain} />}</div></Scroll>
+            <Scroll key={tab} width="max-w-[1080px]"><div data-selectable>{tab === "overview" ? <>{info.retest && <><Retested run={run} info={info} /><BeforeAfter run={run} info={info} /></>}<Overview run={run} id={info.uuid} info={info} go={go} />{run.setup.quick && <QuickNext run={run} onClick={testFully} />}</> : tab === "findings" ? <Findings run={run} id={info.uuid} go={go} /> : tab === "groups" ? <Groups run={run} /> : tab === "technical" ? <Technical run={run} place={info.place} uuid={info.uuid} /> : <CompareTab run={run} info={info} testAgain={testAgain} />}</div></Scroll>
           )}
         </div>
         <CommentsPanel />
@@ -79,7 +79,7 @@ export function Report({ run, info, testAgain, testFully }: { run: Run; info: St
       {shares && <Share uuid={info.uuid} onClose={() => setShares(false)} />}
       <Confirm open={deletes} title="Delete this report?" text="It goes away for the whole team, and shared links stop working. It can’t be brought back." actions={[{ title: "Delete", danger: true, onClick: () => void act(async () => { await call("runs.remove", { team, uuid: info.uuid }); refresh("runs.list"); router.push("/app"); }) }]} onClose={() => setDeletes(false)} />
     </CommentsProvider>
-    </RunHost.Provider>
+    </KindWords.Provider></RunHost.Provider>
   );
 }
 /** Highlighted text on the report: the Comment button, and the quotes of open threads marked. */
@@ -88,8 +88,9 @@ function TextComments({ root, tab }: { root: RefObject<HTMLDivElement | null>; t
   return <>{style}{button}</>;
 }
 
-function QuickNext({ onClick }: { onClick: () => void }) {
-  return <div className="mt-8 flex flex-wrap items-center gap-4 rounded-card bg-lime-soft p-4"><div className="min-w-0 flex-1 basis-72"><p className="font-semibold">Want the full picture?</p><p>A full test has more visitors, grades for five areas, replays, groups and technical checks.</p></div><Button kind="primary" icon="play" onClick={onClick}>Set up a full test</Button></div>;
+function QuickNext({ run, onClick }: { run: Run; onClick: () => void }) {
+  const w = wordsOf(run.setup), site = !run.setup.subject;
+  return <div className="mt-8 flex flex-wrap items-center gap-4 rounded-card bg-lime-soft p-4"><div className="min-w-0 flex-1 basis-72"><p className="font-semibold">Want the full picture?</p><p>A full test has more {w.many}, grades for five areas, replays, groups and {site ? "technical checks" : "checks"}.</p></div><Button kind="primary" icon="play" onClick={onClick}>Set up a full test</Button></div>;
 }
 function Share({ uuid, onClose }: { uuid: string; onClose: () => void }) {
   const { team } = useApp(), { data } = useData("shares.of", { team, uuid }), { data: t } = useData("teams.get", { team }), { busy, error, act } = useAct();
@@ -143,7 +144,7 @@ function Parts({ html, run, info }: { html: string; run: Run; info: Stored }) {
 function Findings({ run, id, go }: { run: Run; id: string; go: Go }) {
   const all = run.analysis?.findings ?? [];
   useEffect(() => { if (location.hash) document.getElementById(decodeURIComponent(location.hash.slice(1)))?.scrollIntoView(); }, []); // a link from the Problems page
-  if (!all.length) return <><Empty icon="circle-check" title="No problems stood out" text="Visitors got around without trouble." /><Unsure run={run} /></>;
+  if (!all.length) return <><Empty icon="circle-check" title="No problems stood out" text={`${wordsOf(run.setup).Many} got around without trouble.`} /><Unsure run={run} /></>;
   return <div className="flex flex-col gap-3"><FindingsView run={run} id={id} all={all} card={(f) => <FindingCard key={f.id} run={run} id={id} finding={f} go={go} />} /><Unsure run={run} /></div>;
 }
 /** Findings a second look at the screens couldn't confirm. */
@@ -158,9 +159,9 @@ function Why({ run, finding: f }: { run: Run; finding: Finding }) {
 /** The answer to a retest, before everything else the visitors found. */
 function Retested({ run, info }: { run: Run; info: Stored }) {
   const { team } = useApp(), { data } = useData("problems.list", { team, host: info.host }), p = data?.find((x) => x.key === info.retest), seen = run.analysis?.findings.find((f) => f.problem === info.retest), check = p?.measured && p.state === "fixed" && p.how === "measured";
-  const [icon, box, head, text]: [IconName, string, string, string] = seen ? ["triangle-exclamation", "bg-amber-soft", "The problem is still there", `${seen.visitors.length} of ${plural(completed(run).length, "visitor")} hit it again.`]
-    : check ? ["circle-check", "bg-lime-soft", "The problem is fixed", "climbOS measured it, and no visitor hit it this time."]
-    : ["circle-question", "bg-surface-2", "No visitor saw the problem this time", `${plural(completed(run).length, "visitor")} isn’t proof that it’s gone. If you fixed it, mark it as fixed on the Problems page.`];
+  const w = wordsOf(run.setup), [icon, box, head, text]: [IconName, string, string, string] = seen ? ["triangle-exclamation", "bg-amber-soft", "The problem is still there", `${seen.visitors.length} of ${plural(completed(run).length, w.one)} hit it again.`]
+    : check ? ["circle-check", "bg-lime-soft", "The problem is fixed", `climbOS measured it, and no ${w.one} hit it this time.`]
+    : ["circle-question", "bg-surface-2", `No ${w.one} saw the problem this time`, `${plural(completed(run).length, w.one)} isn’t proof that it’s gone. If you fixed it, mark it as fixed on the Problems page.`];
   return <div className={cx("mb-8 flex items-start gap-3 rounded-card p-4", box)}><Icon name={icon} size={18} className="mt-0.5" /><div className="min-w-0"><p className="font-semibold">{head}</p><p>{p ? `“${p.title}” ` : ""}{text}</p></div><ButtonLink size="small" href="/app/problems" className="ml-auto">Problems</ButtonLink></div>;
 }
 function FindingCard({ run, id, finding: f, go }: { run: Run; id: string; finding: Finding; go: Go }) {
@@ -168,7 +169,7 @@ function FindingCard({ run, id, finding: f, go }: { run: Run; id: string; findin
   return (
     <article id={f.id} className="flex flex-wrap items-start gap-4.5 rounded-card border border-line-2 p-4">
       <div className="flex min-w-0 flex-1 basis-80 flex-col gap-2">
-        <div className="flex flex-wrap items-center gap-2"><Tag text={title("severity", f.severity)} icon={look.icon} tone={look.tone} /><span className="text-meta text-fg-2">{title("finding", f.area)} · {f.visitors.length} of {plural(completed(run).length, "visitor")}</span><CommentButton anchor={{ kind: "finding", key: f.id }} className="ml-auto" /></div>
+        <div className="flex flex-wrap items-center gap-2"><Tag text={title("severity", f.severity)} icon={look.icon} tone={look.tone} /><span className="text-meta text-fg-2">{title("finding", f.area)} · {f.visitors.length} of {plural(completed(run).length, wordsOf(run.setup).one)}</span><CommentButton anchor={{ kind: "finding", key: f.id }} className="ml-auto" /></div>
         <h2 className="text-title">{f.title}</h2><p className="text-fg-2">{f.detail}</p><Why run={run} finding={f} />
         <div className="py-0.5"><p className="font-semibold">Fix ({f.effort} effort)</p><p>{f.recommendation}</p><Fix run={run} id={id} finding={f} /><Follow run={run} id={id} finding={f} /></div>
         {evidence.map((e, n) => <button key={n} type="button" onClick={() => go("visitors", e.visit.id, e.step.index)} className="flex items-start gap-2 rounded-chip text-left hover:bg-hover"><Badge person={e.visit.persona} size={24} /><span>{e.step.act.comment} <span className="text-fg-2">{e.visit.persona.name}, {e.visit.persona.age}</span></span></button>)}
@@ -256,14 +257,14 @@ const head = "border-b border-line-2 pb-2 text-meta font-medium text-fg-2";
 const groupName = (k: GroupKind) => (k === "audience" ? "Audience" : title("group", k));
 /** In a combined report `kinds` starts with "audience", and `named` keeps the audiences in their order. */
 export function Groups({ run, kinds = groupKinds, named }: { run: Run; kinds?: GroupKind[]; named?: string[] }) {
-  const [kind, setKind] = useState<GroupKind>(kinds[0]!), rows = groupRows(kind, run, kind === "audience" ? named : undefined), notes = run.analysis?.groupNotes ?? [];
+  const w = wordsOf(run.setup), [kind, setKind] = useState<GroupKind>(kinds[0]!), rows = groupRows(kind, run, kind === "audience" ? named : undefined), notes = run.analysis?.groupNotes ?? [];
   return (
     <div className="flex flex-col gap-5">
       {notes.length > 0 && <Section heading="Differences that stood out"><ul className="flex flex-col gap-2">{notes.map((n) => <Point key={n} icon="arrow-right-arrow-left">{n}</Point>)}</ul></Section>}
       <div className="flex items-center gap-2.5"><span className="text-fg-2">Compare by</span><Select label="Compare by" value={kind} options={kinds} title={groupName} onChange={setKind} /></div>
-      <div className="overflow-x-auto rounded-card border border-line-2 p-4"><table className="w-full tabular-nums"><thead><tr><th className={cx(head, "text-left")}>{groupName(kind)}</th>{["Visitors", "Understood", "Problem exits", "Clarity", "Ease", "Trust"].map((h) => <th key={h} className={cx(head, "pl-4.5 text-right")}>{h}</th>)}</tr></thead>
+      <div className="overflow-x-auto rounded-card border border-line-2 p-4"><table className="w-full tabular-nums"><thead><tr><th className={cx(head, "text-left")}>{groupName(kind)}</th>{[w.Many, "Understood", "Problem exits", "Clarity", "Ease", "Trust"].map((h) => <th key={h} className={cx(head, "pl-4.5 text-right")}>{h}</th>)}</tr></thead>
         <tbody>{rows.map((r) => <tr key={r.name} className={cx("[&>td]:pt-2", isSmall(r) && "text-fg-2")}><td>{r.name}</td>{[r.count, r.understood, r.friction, one(r.clarity), one(r.ease), one(r.trust)].map((v, n) => <td key={n} className="text-right">{v}</td>)}</tr>)}</tbody></table></div>
-      <div className="flex flex-col gap-1 text-meta text-fg-2"><p>Ratings are out of 5. Problem exits are visitors who left because something was hard, slow or broken.</p>{rows.some(isSmall) && <p>Gray rows have one or two visitors. They describe those individuals, not a group.</p>}{needsCaution(kind) && <p>Read this one with care: differences here can come from the AI model’s assumptions about people.</p>}</div>
+      <div className="flex flex-col gap-1 text-meta text-fg-2"><p>Ratings are out of 5. Problem exits are {w.many} who left because something was hard, slow or broken.</p>{rows.some(isSmall) && <p>Gray rows have one or two {w.many}. They describe those individuals, not a group.</p>}{needsCaution(kind) && <p>Read this one with care: differences here can come from the AI model’s assumptions about people.</p>}</div>
       {kinds.length > 1 && <GroupsExtra run={run} kinds={kinds} named={named} />}
     </div>
   );

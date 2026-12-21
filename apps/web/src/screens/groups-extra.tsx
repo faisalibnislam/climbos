@@ -4,6 +4,7 @@
 import { useMemo, useState } from "react";
 import { cellKey, crossed, FEW, ids, needsCaution, one, split, struggled, title, TOO_FEW, TRAIT_NAMES, TRAITS, type GroupKind, type Run, type Tally, type Trait } from "@climbos/engine";
 import { cx, Select, Slider } from "@/ui/kit";
+import { wordsOf } from "@/lib/test-types";
 
 const head = "border-b border-line-2 pb-2 text-meta font-medium text-fg-2";
 const ORDER: Partial<Record<GroupKind, string[]>> = { age: ["18–29", "30–44", "45–59", "60+"], skill: ["Low", "Medium", "High"], patience: ["Low", "Medium", "High"], language: ids("english").map((x) => title("english", x)), need: ids("need").map((x) => title("need", x)) };
@@ -20,11 +21,12 @@ export function GroupsExtra({ run, kinds, named }: { run: Run; kinds: GroupKind[
 }
 
 function TwoWay({ run, kinds, named }: { run: Run; kinds: GroupKind[]; named?: string[] }) {
+  const w = wordsOf(run.setup);
   const [rows, setRows] = useState<GroupKind>(kinds.includes("device") ? "device" : kinds[0]!), [columns, setColumns] = useState<GroupKind>(kinds.includes("age") ? "age" : kinds[1] ?? kinds[0]!);
   const c = useMemo(() => crossed(run, rows, columns, (k) => (k === "audience" ? (named ?? []) : (ORDER[k] ?? []))), [run, rows, columns, named]);
   return (
     <section className="flex flex-col gap-3">
-      <Heading title="Two traits at once" note="Each cell: visitors, and how many left because something was hard." />
+      <Heading title="Two traits at once" note={`Each cell: ${w.many}, and how many left because something was hard.`} />
       <div className="flex flex-wrap items-center gap-2.5"><Select label="Rows" value={rows} options={kinds} title={name} onChange={(k) => { setRows(k); if (k === columns) setColumns(kinds.find((x) => x !== k)!); }} /><span className="text-fg-2">by</span><Select label="Columns" value={columns} options={kinds.filter((k) => k !== rows)} title={name} onChange={setColumns} /></div>
       {rows === columns ? null : (
         <div className="overflow-x-auto rounded-card border border-line-2 p-4">
@@ -35,7 +37,7 @@ function TwoWay({ run, kinds, named }: { run: Run; kinds: GroupKind[]; named?: s
         </div>
       )}
       <div className="flex flex-col gap-1 text-meta text-fg-2">
-        <p>Gray cells have fewer than {FEW} visitors. They describe those individuals, not a group.</p>
+        <p>Gray cells have fewer than {FEW} {w.many}. They describe those individuals, not a group.</p>
         {(needsCaution(rows) || needsCaution(columns)) && <p>Read this one with care: differences here can come from the AI model’s assumptions about people.</p>}
       </div>
     </section>
@@ -44,23 +46,25 @@ function TwoWay({ run, kinds, named }: { run: Run; kinds: GroupKind[]; named?: s
 
 const STEP = 5, LOW = 10;
 function HighLow({ run }: { run: Run }) {
+  const w = wordsOf(run.setup);
   const [trait, setTrait] = useState<Trait>("patience"), [at, setAt] = useState(50), { low, high } = useMemo(() => split(run, trait, at), [run, trait, at]);
   const row = (label: string, t: Tally) => <tr className={cx("[&>td]:pt-2", t.count < FEW && "text-fg-2")}><td>{label}</td>{[t.count, t.understood, t.friction, percent(t.friction, t.count), t.count ? one(t.clarity) : "–", t.count ? one(t.ease) : "–", t.count ? one(t.trust) : "–"].map((v, n) => <td key={n} className="pl-4.5 text-right">{v}</td>)}</tr>;
   return (
     <section className="flex flex-col gap-3">
-      <Heading title="High against low" note="Split visitors on one trait, from 0 to 100, and compare the two sides." />
+      <Heading title="High against low" note={`Split ${w.many} on one trait, from 0 to 100, and compare the two sides.`} />
       <div className="flex flex-wrap items-center gap-4">
         <Select label="Trait" value={trait} options={TRAITS} title={(t) => TRAIT_NAMES[t]} onChange={setTrait} />
         <div className="flex min-w-60 flex-1 items-center gap-3"><span className="text-fg-2">Split at</span><Slider label="Split at" value={(at - LOW) / STEP} max={(90 - LOW) / STEP} valueText={String(at)} onChange={(n) => setAt(LOW + n * STEP)} className="flex-1" /><span className="w-8 text-right tabular-nums">{at}</span></div>
       </div>
-      <div className="overflow-x-auto rounded-card border border-line-2 p-4"><table className="w-full tabular-nums"><thead><tr><th className={cx(head, "text-left")}>{TRAIT_NAMES[trait]}</th>{["Visitors", "Understood", "Problem exits", "Share", "Clarity", "Ease", "Trust"].map((h) => <th key={h} className={cx(head, "pl-4.5 text-right")}>{h}</th>)}</tr></thead>
+      <div className="overflow-x-auto rounded-card border border-line-2 p-4"><table className="w-full tabular-nums"><thead><tr><th className={cx(head, "text-left")}>{TRAIT_NAMES[trait]}</th>{[w.Many, "Understood", "Problem exits", "Share", "Clarity", "Ease", "Trust"].map((h) => <th key={h} className={cx(head, "pl-4.5 text-right")}>{h}</th>)}</tr></thead>
         <tbody>{row(`Below ${at}`, low)}{row(`${at} and above`, high)}</tbody></table></div>
-      <p className="text-meta text-fg-2">Ratings are out of 5.{(low.count < FEW || high.count < FEW) ? ` One side has fewer than ${FEW} visitors, so it describes individuals.` : ""} The traits are the ones each visitor was given, not measured.</p>
+      <p className="text-meta text-fg-2">Ratings are out of 5.{(low.count < FEW || high.count < FEW) ? ` One side has fewer than ${FEW} ${w.many}, so it describes individuals.` : ""} The traits are the ones each {w.one} was given, not measured.</p>
     </section>
   );
 }
 
 function Struggled({ run }: { run: Run }) {
+  const w = wordsOf(run.setup);
   const links = useMemo(() => struggled(run), [run]), shown = links.filter((l) => l.gap > 0).slice(0, 6), ranked = shown.filter((l) => !l.small);
   return (
     <section className="flex flex-col gap-3">
@@ -76,7 +80,7 @@ function Struggled({ run }: { run: Run }) {
           ))}
         </ol>
       )}
-      <p className="text-meta text-fg-2">{ranked.length ? "“A clear gap” means it is larger than chance would usually give with this many visitors. " : ""}These are links in simulated visits, not causes: a trait can travel with another one, and simulated visitors don’t predict what real people will do. Gender and income are left out.</p>
+      <p className="text-meta text-fg-2">{ranked.length ? `“A clear gap” means it is larger than chance would usually give with this many ${w.many}. ` : ""}These are links in simulated visits, not causes: a trait can travel with another one, and simulated {w.many} don’t predict what real people will do. Gender and income are left out.</p>
     </section>
   );
 }

@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { reachOf, type Weight } from "@climbos/cloud/audiences";
-import { changes, compare, completed, everyVisit, groupKinds, letter, title, whole, type GroupKind, type Run, type Visit } from "@climbos/engine";
+import { changes, compare, completed, everyVisit, groupKinds, letter, title, whole, type GroupKind, type Run, type Setup, type Visit } from "@climbos/engine";
 import { call, refresh, useAct, useData, type Answer } from "@/lib/call";
 import { download as fetchFile } from "@/lib/download";
 import { plural, when } from "@/lib/format";
@@ -12,7 +12,9 @@ import { colorOf, differences, everyone, findingsOf, gradeOf, lead, leaving, mat
 import { ChatJob, queueChat, useLocalMcp } from "./chat-app";
 import { StudySummary } from "./study-summary";
 import { Button, Copy, cx, Empty, Field, Grade, Icon, Menu, Meter, Notice, PageHeader, Scroll, Select, Sheet, Switch, Tabs, Tag, Waiting } from "@/ui/kit";
-import { blank, draft, spends, useApp } from "./app";
+import { blank, draft, spends, useApp, type Draft } from "./app";
+import { againOf } from "./new-test-types";
+import { KindWords, reportTabs, RunHost, typeLook, wordsOf, type Tab as ReportTab } from "@/lib/test-types";
 import { severity } from "./problems";
 import { ButtonLinkText, Chart, Groups, Point, Section, Technical, type Entry, type Go } from "./report";
 import { VisitorsTab } from "./visitors-extra";
@@ -21,12 +23,18 @@ import { CommentButton, CommentsPanel, CommentsProvider, CommentsToggle, type An
 import { Badge } from "./visitors";
 
 type Study = Answer<"studies.get">;
-const TABS = [["overview", "Overview"], ["findings", "Findings"], ["visitors", "Visitors"], ["groups", "Groups"], ["technical", "Technical"], ["compare", "Compare"]] as const;
-type Tab = (typeof TABS)[number][0];
+type Tab = ReportTab;
 const LIVE = ["queued", "running", "paused"], WIDTH = "max-w-[1080px]";
 const WEIGHTS: Weight[] = ["equal", "visitors"];
 const WEIGHT_NAME: Record<Weight, string> = { equal: "Each audience counts the same", visitors: "By number of visitors" };
 const STATUS: Record<string, string> = { queued: "Waiting to start", running: "Running", paused: "Paused. Open it to continue.", finished: "Finished", failed: "Didn’t finish", interrupted: "Stopped" };
+
+/** "Test again" on an audience study: the same audiences, and for a page, the same page for the brand's website. */
+export function studyAgain(study: { host: string; audiences: { set: string }[] }, parts: { set: string; setup: Setup }[]): Draft {
+  const s = parts[0]!.setup;
+  return { ...blank(), ...againOf(s, study.host), mode: s.mode, task: s.task, devices: s.devices, set: study.audiences[0]!.set, sets: study.audiences.map((a) => a.set), count: s.personas.length, signedIn: s.signedIn, ownLanguage: s.ownLanguage === true, goalPage: s.goal?.page ?? "", goalText: s.goal?.text ?? "",
+    counts: Object.fromEntries(parts.map((p) => [p.set, p.setup.personas.length])) };
+}
 
 const assemble = (d: Answer<"runs.get">): Run => { const r = JSON.parse(d.body) as Run; return { ...r, visits: everyVisit(r.setup, d.visits.map((v) => JSON.parse(v.body) as Visit)) }; };
 /** Finished reports, each fetched once. */
@@ -76,14 +84,13 @@ function Combined({ study, running }: { study: Study; running: boolean }) {
   const [chosen, setChosen] = useState<Weight | null>(null), weight = chosen ?? study.weight;
   const over = !running, loading = parts.length < finished.length, done = over && !loading && study.audiences.every((a) => !a.test || a.test.status === "finished");
   const matching = useMatching(study, over && !loading && parts.length > 1);
-  const asked = q.get("tab") as Tab, tab = TABS.some(([t]) => t === asked) ? asked : "overview";
+  const setup = parts[0]?.run.setup, subject = setup?.subject, tabs = reportTabs({ subject }), words = wordsOf({ subject });
+  const asked = q.get("tab") as Tab, tab = tabs.some((t) => t.id === asked) ? asked : "overview";
   const go: Go = (t, visitor, step) => { const p = new URLSearchParams(t === "overview" ? {} : { tab: t }); if (visitor) { p.set("visitor", visitor); p.set("step", String(step ?? 0)); } history.replaceState(null, "", `${location.pathname}${p.size ? `?${p}` : ""}`); };
   const weigh = (w: Weight) => { setChosen(w); if (spends(role)) void call("studies.setWeight", { team, uuid: study.uuid, weight: w }).then(() => refresh("studies.get", "projects.list")).catch(() => {}); };
   const testAgain = () => {
-    const s = parts[0]?.run.setup;
-    if (!s) return;
-    draft.now = { ...blank(), address: s.url, mode: s.mode, task: s.task, devices: s.devices, set: study.audiences[0]!.set, sets: study.audiences.map((a) => a.set), count: s.personas.length, signedIn: s.signedIn, ownLanguage: s.ownLanguage === true, goalPage: s.goal?.page ?? "", goalText: s.goal?.text ?? "",
-      counts: Object.fromEntries(parts.map((p) => [p.set, p.run.setup.personas.length])) };
+    if (!parts.length) return;
+    draft.now = studyAgain(study, parts.map((p) => ({ set: p.set, setup: p.run.setup })));
     router.push("/app");
   };
   const download = (format: "pdf" | "html") => act(async () => {
@@ -93,7 +100,7 @@ function Combined({ study, running }: { study: Study; running: boolean }) {
   const body = !parts.length ? null : tab === "overview" ? <Overview parts={parts} color={color} weight={weight} weigh={weigh} merged={findingsOf(parts, weight, matching.groups)} />
     : tab === "findings" ? <Findings parts={parts} color={color} weight={weight} merged={findingsOf(parts, weight, matching.groups)} matching={matching} go={go} />
     : tab === "groups" ? <Groups key="audience" run={mergedRun(parts)} kinds={["audience", ...groupKinds] as GroupKind[]} named={parts.map((p) => p.name)} />
-    : tab === "technical" ? <><p className="mb-4 text-fg-2">Checked once, from {parts[0]!.name}’s test: the site’s own checks don’t depend on who visits.</p><Technical run={parts[0]!.run} place="cloud" /></>
+    : tab === "technical" ? <><p className="mb-4 text-fg-2">Checked once, from {parts[0]!.name}’s test: {subject ? `the ${typeLook(subject.type).title.toLowerCase()}’s own checks don’t depend on who reads it.` : "the site’s own checks don’t depend on who visits."}</p><Technical run={parts[0]!.run} place="cloud" /></>
     : tab === "compare" ? <Compare study={study} parts={parts} color={color} /> : null;
   // Comments on the combined report sit with its first remaining test, apart from that test's own threads.
   const home = study.audiences.find((a) => a.test)?.run;
@@ -101,7 +108,7 @@ function Combined({ study, running }: { study: Study; running: boolean }) {
   const jump = useCallback((a: Anchor) => { if (a.kind === "finding") { go("findings"); setTimeout(() => document.getElementById(`m-${a.key}`)?.scrollIntoView({ block: "start", behavior: "smooth" }), 120); } }, []); // eslint-disable-line react-hooks/exhaustive-deps -- `go` only writes the address
   const page = (
     <>
-      <PageHeader width={WIDTH} title={study.host} subtitle={`${plural(study.audiences.length, "audience")} · ${when(study.createdAt)}`} tabs={<Tabs tabs={TABS.map(([i, name]) => ({ id: i, title: name }))} value={tab} onChange={(t) => go(t)} />}>
+      <PageHeader width={WIDTH} title={subject?.title ?? study.host} subtitle={`${subject ? `${typeLook(subject.type).title} for ${study.host} · ` : ""}${plural(study.audiences.length, "audience")} · ${when(study.createdAt)}`} tabs={<Tabs tabs={tabs} value={tab} onChange={(t) => go(t)} />}>
         {home && <CommentsToggle />}
         {done && <Button icon="globe" onClick={() => setShares(true)}>Share</Button>}
         {done && <Menu trigger={<Button icon="arrow-up-from-bracket" disabled={busy}>Export</Button>} items={[{ title: "PDF", onClick: () => void download("pdf") }, { title: "Web page", onClick: () => void download("html") }]} />}
@@ -118,7 +125,7 @@ function Combined({ study, running }: { study: Study; running: boolean }) {
             {!loading && !parts.length && !running && <Empty icon="circle-exclamation" title="No audience finished" text="Open an audience above to see why its test stopped." />}
             {!loading && !parts.length && running && <p className="text-fg-2">The combined report fills in as each audience finishes. You can close this page.</p>}
             {body}
-            {parts.length > 0 && <p className="text-meta text-fg-2">Visitors are simulated. They are good for finding problems, not for predicting sales or sign-ups, and differences between audiences can come from the AI model’s assumptions about people.</p>}
+            {parts.length > 0 && <p className="text-meta text-fg-2">{words.Many} are simulated. They are good for finding problems, not for predicting sales or sign-ups, and differences between audiences can come from the AI model’s assumptions about people.</p>}
           </div>
         </div></Scroll>
       )}
@@ -126,7 +133,7 @@ function Combined({ study, running }: { study: Study; running: boolean }) {
       {shares && <ShareStudy uuid={study.uuid} onClose={() => setShares(false)} />}
     </>
   );
-  return home ? <CommentsProvider uuid={home} study={study.uuid} label={label} jump={jump}>{page}</CommentsProvider> : page;
+  return <RunHost.Provider value={study.host}><KindWords.Provider value={words}>{home ? <CommentsProvider uuid={home} study={study.uuid} label={label} jump={jump}>{page}</CommentsProvider> : page}</KindWords.Provider></RunHost.Provider>;
 }
 
 /**

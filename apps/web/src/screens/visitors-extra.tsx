@@ -4,6 +4,7 @@
 import { useMemo, useState } from "react";
 import { hardest, isComplete, quotesOf, title, type Leave, type Mood, type Need, type QuoteKind, type Run, type TaskOutcome, type Visit } from "@climbos/engine";
 import { call, refresh, useAct, useData } from "@/lib/call";
+import { useWords } from "@/lib/test-types";
 import { DOLLAR, money, plural, when } from "@/lib/format";
 import { useMac } from "@/lib/mac";
 import { cardOf, cardsHtml } from "@/lib/visitor-cards";
@@ -68,11 +69,12 @@ export function VisitorsTab({ run, id, entries: given, visitor, step, go }: { ru
 
 /** The hardest moments across the visitors shown, played one after another. */
 function Reel({ entries, open }: { entries: Entry[]; open: (key: string, step: number) => void }) {
+  const w = useWords();
   const moments = useMemo(() => hardest(entries, 15), [entries]), frames = useMemo<Frame[]>(() => moments.map((m) => ({ uuid: m.item.uuid, visit: m.item.visit, step: m.step, who: who(m.item.visit) })), [moments]), [at, setAt] = useState(0);
   if (!moments.length) return <Empty icon="circle-check" title="No hard moments" text="Nobody shown here was confused, frustrated or stuck." />;
   return (
     <div className="flex flex-col gap-5">
-      <div><h2 className="text-section-title">The hardest moments</h2><p className="text-meta text-fg-2">{plural(moments.length, "moment")} where visitors were confused, frustrated or stuck, at most two each. Hardest first.</p></div>
+      <div><h2 className="text-section-title">The hardest moments</h2><p className="text-meta text-fg-2">{plural(moments.length, "moment")} where {w.many} were confused, frustrated or stuck, at most two each. Hardest first.</p></div>
       <Player frames={frames} autoPlay name="Hardest moments" onFrame={setAt} />
       <ol className="flex flex-col gap-1">
         {moments.map((m, n) => (
@@ -90,13 +92,14 @@ const KINDS: Record<QuoteKind, string> = { complaint: "Complaints", praise: "Pra
 const KIND: Record<QuoteKind, string> = { complaint: "Complaint", praise: "Praise", suggestion: "Suggestion", thought: "On trust" };
 /** Every strong quote, to read or copy into slides. */
 function Quotes({ entries, open }: { entries: Entry[]; open: (key: string, step: number) => void }) {
+  const w = useWords();
   const [kind, setKind] = useState<QuoteKind | "">(""), [words, setWords] = useState("");
   const all = useMemo(() => entries.flatMap((e) => quotesOf(e.visit).map((q) => ({ ...q, e }))), [entries]);
   const shown = all.filter((q) => (!kind || q.kind === kind) && (!words.trim() || q.text.toLowerCase().includes(words.trim().toLowerCase())));
-  const text = shown.map((q) => `“${q.text}” (${who(q.e.visit)}, simulated visitor)`).join("\n\n");
+  const text = shown.map((q) => `“${q.text}” (${who(q.e.visit)}, simulated ${w.one})`).join("\n\n");
   return (
     <div className="flex flex-col gap-4">
-      <div><h2 className="text-section-title">Quotes</h2><p className="text-meta text-fg-2">What visitors said when something stood out, and their answers afterwards.</p></div>
+      <div><h2 className="text-section-title">Quotes</h2><p className="text-meta text-fg-2">What {w.many} said when something stood out, and their answers afterwards.</p></div>
       <div className="flex flex-wrap items-center gap-2.5">
         <div className="min-w-48 flex-1"><Field label="Words in the quote" placeholder="Find words in the quotes" value={words} onChange={setWords} /></div>
         <Select label="Kind" value={kind} options={["", ...(Object.keys(KINDS) as QuoteKind[])]} title={(k) => (k ? KINDS[k] : "Every kind")} onChange={setKind} className="w-44" />
@@ -113,19 +116,20 @@ function Quotes({ entries, open }: { entries: Entry[]; open: (key: string, step:
                   <span className="truncate text-meta">{who(q.e.visit)}</span>
                   {q.step !== undefined ? <button type="button" onClick={() => open(q.e.key, q.step!)} className="w-fit truncate text-left text-caption text-fg-2 hover:text-fg hover:underline">{KIND[q.kind]} · step {q.step + 1}</button> : <span className="truncate text-caption text-fg-2">{KIND[q.kind]} · afterwards</span>}
                 </div>
-                <Copy text={`“${q.text}” (${who(q.e.visit)}, simulated visitor)`} label="Copy" />
+                <Copy text={`“${q.text}” (${who(q.e.visit)}, simulated ${w.one})`} label="Copy" />
               </div>
             </li>
           ))}
         </ul>
       )}
-      <p className="text-meta text-fg-2">These visitors are simulated. Quote them as what a simulated visitor said, not as customers.</p>
+      <p className="text-meta text-fg-2">These {w.many} are simulated. Quote them as what a simulated {w.one} said, not as customers.</p>
     </div>
   );
 }
 
 /** One question to everyone who finished, charged as one line of Spending, and the answers together. */
 function AskEveryone({ uuid, entries, filtered }: { uuid: string; entries: Entry[]; filtered: boolean }) {
+  const w = useWords();
   const { team, role } = useApp(), { data: asked } = useData("afterwards.questions", { team, uuid }), { data: quote } = useData("visitor.askAll", { team, uuid, question: "", go: false });
   const [text, setText] = useState(""), [pending, setPending] = useState(""), [note, setNote] = useState(""), { busy, error, act } = useAct(), { chat, picker } = useChatChoice(), [job, setJob] = useState<string | null>(null);
   const byVisit = useMemo(() => new Map(entries.map((e) => [e.visit.id, e])), [entries]), rounds = useMemo(() => {
@@ -133,24 +137,24 @@ function AskEveryone({ uuid, entries, filtered }: { uuid: string; entries: Entry
     return [...groups.values()].map((qs) => ({ question: qs[0]!.question, at: qs[0]!.at, answers: qs.filter((q) => byVisit.has(q.visit)) })).sort((a, b) => b.at - a.at);
   }, [asked, byVisit]);
   const ask = () => { const q = text.trim(); if (!q || busy || job) return; setPending(q); setNote(""); void act(async () => {
-    if (chat) { setJob(await queueChat(team, chat, { kind: "askAll", uuid, question: q })); setText(""); return; } const r = await call("visitor.askAll", { team, uuid, question: q, go: true }); setText(""); if (r.failed) setNote(`${plural(r.failed, "visitor")} couldn’t answer. Nothing was charged for them.`); refresh("afterwards.questions", "credits.balance"); }); };
+    if (chat) { setJob(await queueChat(team, chat, { kind: "askAll", uuid, question: q })); setText(""); return; } const r = await call("visitor.askAll", { team, uuid, question: q, go: true }); setText(""); if (r.failed) setNote(`${plural(r.failed, w.one)} couldn’t answer. Nothing was charged for them.`); refresh("afterwards.questions", "credits.balance"); }); };
   return (
     <div className="flex flex-col gap-5">
-      <div><h2 className="text-section-title">Ask everyone</h2><p className="text-meta text-fg-2">One question to every visitor who finished. Each answers from their own visit.</p></div>
+      <div><h2 className="text-section-title">Ask everyone</h2><p className="text-meta text-fg-2">One question to every {w.one} who finished. Each answers from their own visit.</p></div>
       {!spends(role) ? <p className="text-meta text-fg-2">{VIEWER_NOTE} Ask a member to put your question.</p> : (
         <form className="flex flex-col gap-2" onSubmit={(e) => { e.preventDefault(); ask(); }}>
           <div className="flex gap-2"><Field label="Question for everyone" placeholder="What almost made you leave?" maxLength={500} value={text} onChange={setText} disabled={busy} /><Button kind="primary" type="submit" disabled={busy || !text.trim() || !quote?.count}>Ask everyone</Button></div>
-          <p className="text-meta text-fg-2">{!quote ? "Working out the cost…" : !quote.count ? "Nobody finished this test, so there is nobody to ask." : `Asks all ${plural(quote.count, "visitor")} who finished${filtered ? ", not only those shown" : ""}. ${chat ? `${chat} answers for each of them, with no credit.` : `About ${money(Math.max(0.01, quote.cost) * DOLLAR)} of credit, shown as one line in Spending.`}`}</p>
+          <p className="text-meta text-fg-2">{!quote ? "Working out the cost…" : !quote.count ? "Nobody finished this test, so there is nobody to ask." : `Asks all ${plural(quote.count, w.one)} who finished${filtered ? ", not only those shown" : ""}. ${chat ? `${chat} answers for each of them, with no credit.` : `About ${money(Math.max(0.01, quote.cost) * DOLLAR)} of credit, shown as one line in Spending.`}`}</p>
           {picker && <div className="flex items-center gap-3"><span className="text-meta text-fg-2">Done by</span>{picker}</div>}
         </form>
       )}
-      {busy && <div className="flex flex-col gap-2"><p className="font-semibold">{pending}</p><Waiting now text={`Asking ${quote ? plural(quote.count, "visitor") : "everyone"}. A few answer at a time, so this takes up to a minute.`} /></div>}
+      {busy && <div className="flex flex-col gap-2"><p className="font-semibold">{pending}</p><Waiting now text={`Asking ${quote ? plural(quote.count, w.one) : "everyone"}. A few answer at a time, so this takes up to a minute.`} /></div>}
       {job && <div className="flex flex-col gap-2"><p className="font-semibold">{pending}</p><ChatJob uuid={job} done={() => { setJob(null); refresh("afterwards.questions"); }} /></div>}
       {error && <Notice text={error} />}
       {note && <Notice tone="amber" text={note} />}
       {!asked ? <Waiting text="Loading earlier answers" /> : !rounds.length ? (!busy && <p className="text-fg-2">Nothing asked of everyone yet. Try “What would have made you stay?” or “What did you expect to find first?”</p>) : rounds.map((r) => (
         <section key={`${r.at}-${r.question}`} className="flex flex-col gap-3 rounded-card border border-line-2 p-4">
-          <div className="flex items-start gap-3"><div className="min-w-0 flex-1"><p className="font-semibold">{r.question}</p><p className="text-meta text-fg-2">{when(r.at)} · {plural(r.answers.length, "answer")}{filtered ? " from visitors shown" : ""}</p></div><Copy text={r.answers.map((a) => `${who(byVisit.get(a.visit)!.visit)}: ${a.answer}`).join("\n\n")} label="Copy answers" /></div>
+          <div className="flex items-start gap-3"><div className="min-w-0 flex-1"><p className="font-semibold">{r.question}</p><p className="text-meta text-fg-2">{when(r.at)} · {plural(r.answers.length, "answer")}{filtered ? ` from ${w.many} shown` : ""}</p></div><Copy text={r.answers.map((a) => `${who(byVisit.get(a.visit)!.visit)}: ${a.answer}`).join("\n\n")} label="Copy answers" /></div>
           <ul className="flex flex-col gap-3">{r.answers.map((a) => { const e = byVisit.get(a.visit)!; return <li key={a.id} className="flex items-start gap-2.5"><Badge person={e.visit.persona} size={26} /><div className="min-w-0"><p className="text-meta font-medium">{who(e.visit)}</p><p className="whitespace-pre-wrap">{a.answer}</p></div></li>; })}</ul>
         </section>
       ))}
@@ -160,8 +164,9 @@ function AskEveryone({ uuid, entries, filtered }: { uuid: string; entries: Entry
 
 /** A card per visitor, to print or keep. */
 function Cards({ entries, site }: { entries: Entry[]; site: string }) {
+  const w = useWords();
   const mac = useMac(), visits = entries.map((e) => e.visit);
-  const file = () => { const url = URL.createObjectURL(new Blob([cardsHtml(visits, site)], { type: "text/html" })), a = document.createElement("a"); a.href = url; a.download = `${site} visitors.html`; a.click(); setTimeout(() => URL.revokeObjectURL(url), 1000); };
+  const file = () => { const url = URL.createObjectURL(new Blob([cardsHtml(visits, site)], { type: "text/html" })), a = document.createElement("a"); a.href = url; a.download = `${site} ${w.many}.html`; a.click(); setTimeout(() => URL.revokeObjectURL(url), 1000); };
   const print = () => {
     const frame = document.createElement("iframe");
     frame.style.cssText = "position:fixed;width:0;height:0;border:0;visibility:hidden";
@@ -171,7 +176,7 @@ function Cards({ entries, site }: { entries: Entry[]; site: string }) {
   };
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-center gap-2.5"><div className="mr-auto"><h2 className="text-section-title">Visitor cards</h2><p className="text-meta text-fg-2">Who each visitor is, what they did and what they said.</p></div>{!mac && <Button onClick={print}>Print</Button>}<Button icon="arrow-up-from-bracket" onClick={file}>Download</Button></div>
+      <div className="flex flex-wrap items-center gap-2.5"><div className="mr-auto"><h2 className="text-section-title">{w.One} cards</h2><p className="text-meta text-fg-2">Who each {w.one} is, what they did and what they said.</p></div>{!mac && <Button onClick={print}>Print</Button>}<Button icon="arrow-up-from-bracket" onClick={file}>Download</Button></div>
       <div className="grid gap-3 sm:grid-cols-2">
         {visits.map((v) => { const c = cardOf(v); return (
           <article key={v.id} className="flex flex-col gap-3 rounded-card border border-line-2 p-4">
@@ -183,7 +188,7 @@ function Cards({ entries, site }: { entries: Entry[]; site: string }) {
           </article>
         ); })}
       </div>
-      <p className="text-meta text-fg-2">These visitors and their pictures are made by AI. What they did doesn’t predict what real people will do or buy.</p>
+      <p className="text-meta text-fg-2">These {w.many} and their pictures are made by AI. What they did doesn’t predict what real people will do or buy.</p>
     </div>
   );
 }

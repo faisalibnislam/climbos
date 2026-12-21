@@ -114,6 +114,14 @@ describe("a test about something other than a website", () => {
     expect(startInputOf({ website: "shop.example.com", mode: "blind" }).subject).toBeUndefined();
   });
 
+  test("the assistant's approval card counts readers for a page and visitors for a website", async () => {
+    const { cloud } = await import("./cloud");
+    vi.mocked(cloud).mockImplementation((async (name: string) => (name === "teams.get" ? { defaults: { visitorCount: 5, spendLimit: 20 * DOLLAR }, use: start.use } : name === "runs.sets" ? [] : null)) as never);
+    const { summary } = await import("./assistant"), w = { token: "t", team: "team1" as never };
+    expect(await summary(w as never, "start_test", { website: "shop.com", mode: "blind", visitors: 4, subject: { type: "page", title: "Menu" } })).toMatch(/4 readers/);
+    expect(await summary(w as never, "start_test", { website: "shop.com", mode: "blind", visitors: 4 })).toMatch(/4 visitors/);
+  });
+
   test("a website test is unchanged", async () => {
     const { prepare } = await import("./tests");
     const prepared = await prepare(who, { url: "https://shop.example.com" }, start);

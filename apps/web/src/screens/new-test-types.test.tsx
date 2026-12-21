@@ -2,10 +2,12 @@
 import { describe, expect, test } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { Setup } from "@climbos/engine";
-import { reportTabs, rowLook, RunHost, useRunHost } from "@/lib/test-types";
+import { reportTabs, rowLook, RunHost, useRunHost, wordsOf } from "@/lib/test-types";
+import { Icon } from "@/ui/kit";
+import { FileDrop } from "@/ui/file-drop";
 import type { Run } from "@climbos/engine";
 import { blank, type Draft, type DraftSubject } from "./app";
-import { againOf, PageForm, pageWhy, pickType, refuseFile, subjectStart, TypePicker } from "./new-test-types";
+import { afterStart, againOf, fromLink, PageForm, pageOf, pageWhy, pickType, refuseFile, subjectStart, TypePicker } from "./new-test-types";
 
 const html = (node: React.ReactElement) => renderToStaticMarkup(node);
 const page = (part: Partial<DraftSubject> = {}): Draft & { subject: DraftSubject } => ({ ...pickType(blank(), "page"), address: "https://shop.com", subject: { type: "page", title: "", text: "", files: [], ...part } });
@@ -20,10 +22,34 @@ describe("the type picker", () => {
     expect(out).toMatch(/aria-checked="true"[^>]*>(?:(?!<button).)*>Page</);
   });
 
-  test("choosing Page starts an empty page, and Website takes it away", () => {
+  test("choosing Page starts an empty page; Website keeps it for coming back", () => {
     const d = pickType(blank(), "page");
+    expect(d.type).toBe("page");
     expect(d.subject).toEqual({ type: "page", title: "", text: "", files: [] });
-    expect(pickType(d, "website").subject).toBeUndefined();
+    expect(pageOf(d)).toBe(d.subject);
+    const typed = { ...d, subject: { ...d.subject!, text: "Hi" } }, site = pickType(typed, "website");
+    expect(site.type).toBe("website");
+    expect(pageOf(site)).toBeUndefined();
+    expect(site.subject?.text).toBe("Hi");
+    expect(pickType(site, "page").subject?.text).toBe("Hi");
+    // An old draft with no type is a website test.
+    expect(pageOf({ ...blank(), subject: d.subject })).toBeUndefined();
+  });
+
+  test("a link to compare two versions opens the Website form, without a page left over", () => {
+    const d = fromLink({ ...page({ text: "Hi" }) }, "https://live.com", "https://preview.live.com");
+    expect(d).toMatchObject({ type: "website", kind: "versions", address: "https://live.com", other: "https://preview.live.com", more: [] });
+    expect(d.subject).toBeUndefined();
+  });
+
+  test("after a page test the form goes back to Website, with that project's website kept", () => {
+    const after = afterStart(page({ text: "Hi" }));
+    expect(after).toMatchObject({ type: "website", address: "https://shop.com", task: "", repeat: "once" });
+    expect(after.subject).toBeUndefined();
+    // After a website test the address empties as before, and a page put aside stays.
+    const site = afterStart({ ...pickType(page({ text: "Kept" }), "website"), address: "https://a.com" });
+    expect(site.address).toBe("");
+    expect(site.subject?.text).toBe("Kept");
   });
 });
 
@@ -52,7 +78,8 @@ describe("the Page form", () => {
     expect(pageWhy(page({ text: "Our new prices" }))).toBeNull();
     expect(pageWhy(page({ files: [file()] }))).toBeNull();
     expect(pageWhy(page({ files: [file({ id: undefined, progress: 0.5 })] }))).toBe("Wait for the files to finish uploading.");
-    expect(pageWhy(page({ text: "Hi", files: [file({ id: undefined, error: "Files can be 25 MB at most." })] }))).toBe("Remove the files that didn’t upload.");
+    expect(pageWhy(page({ text: "Hi", files: [file({ id: undefined, error: "Files can be 25 MB at most.", refused: true })] }))).toBe("Remove the files that can’t be used.");
+    expect(pageWhy(page({ text: "Hi", files: [file({ id: undefined, error: "The upload didn’t finish. Try again." })] }))).toBe("Try the failed uploads again, or remove them.");
     expect(pageWhy({ ...page({ text: "Hi" }), address: "" })).toBe("Type the website this is for.");
   });
 
@@ -73,7 +100,7 @@ describe("the Page form", () => {
 
   test("testing again keeps the subject and the brand's website", () => {
     const s = setup({ url: "https://scene.climbos.invalid/", subject: { type: "page", title: "Menu", text: "Soups", files: [{ name: "a.pdf", mime: "application/pdf", size: 9, asset: "as1" }], fields: {} } });
-    expect(againOf(s, "shop.com")).toEqual({ address: "https://shop.com", subject: { type: "page", title: "Menu", text: "Soups", files: [{ key: "as1", id: "as1", name: "a.pdf", mime: "application/pdf", size: 9, progress: 1 }] } });
+    expect(againOf(s, "shop.com")).toEqual({ address: "https://shop.com", type: "page", subject: { type: "page", title: "Menu", text: "Soups", files: [{ key: "as1", id: "as1", name: "a.pdf", mime: "application/pdf", size: 9, progress: 1 }] } });
     // An old test without a subject is a website test, as before.
     expect(againOf(setup(), "shop.com")).toEqual({ address: "https://shop.com/", subject: undefined });
   });
@@ -100,5 +127,23 @@ describe("report words", () => {
     expect(rowLook({ subject: null, title: null })).toEqual({ icon: "globe", type: null, title: null });
     // A type this version doesn't know yet still shows, under its own name.
     expect(rowLook({ subject: "deck", title: "Pitch" })).toMatchObject({ type: "Deck", title: "Pitch" });
+  });
+
+  test("report sentences use the type's own words: readers for a page, visitors for a website", () => {
+    expect(wordsOf(setup())).toEqual({ one: "visitor", many: "visitors", One: "Visitor", Many: "Visitors" });
+    expect(wordsOf(setup({ subject: { type: "page", title: "Menu", text: "x", files: [], fields: {} } }))).toEqual({ one: "reader", many: "readers", One: "Reader", Many: "Readers" });
+    // The audience study has no setup until a test finishes: it reads as a website until then.
+    expect(reportTabs({}).map((t) => t.title)).toContain("Visitors");
+  });
+});
+
+describe("the file list", () => {
+  const row = { key: "a", size: 2048, progress: 1, done: true };
+  test("pictures get the picture icon; a failed upload can be tried again", () => {
+    const retried: string[] = [];
+    const out = html(<FileDrop label="Files" accept={[]} limits="" onAdd={() => {}} onRemove={() => {}} onRetry={(k) => retried.push(k)}
+      files={[{ ...row, name: "photo.png", mime: "image/png" }, { ...row, key: "b", name: "brief.pdf", mime: "application/pdf", done: false, error: "The upload didn’t finish. Try again.", retry: true }]} />);
+    expect(out).toContain(html(<Icon name="image" size={14} className="shrink-0 text-fg-3" />));
+    expect(out).toContain('aria-label="Try brief.pdf again"');
   });
 });

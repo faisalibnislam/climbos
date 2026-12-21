@@ -16,8 +16,9 @@ import { Glance } from "./visitors";
 import { SignInWindow } from "./window";
 import { MoreCompetitors } from "./compare-extra";
 import { ChatPrompt, RunOn, useChatApp, useLocalMcp } from "./chat-app";
-import { addFiles, PageForm, pageWhy, pickType, removeFile, subjectStart, TypePicker, useDraftChanges } from "./new-test-types";
-import { typeLook } from "@/lib/test-types";
+import { afterStart, fromLink, PageForm, pageOf, pageWhy, pickType, subjectStart, TypePicker } from "./new-test-types";
+import { addFiles, removeFile, retryFile, useDraftChanges } from "@/lib/uploads";
+import { typeLook, wordsOf } from "@/lib/test-types";
 
 const KINDS: { id: Kind; title: string; note: string; icon: IconName }[] = [
   { id: "full", title: "Full test", note: "A graded report with problems, replays and groups", icon: "users" },
@@ -51,14 +52,14 @@ export function NewTest() {
 }
 function Starting() {
   const { team, me } = useApp(), router = useRouter(), q = useSearchParams(), { sets } = useSets(), { data: t } = useData("teams.get", { team }), { data: credit } = useData("credits.balance", { team });
-  const [d, setD] = useState<Draft>(() => { if (q.get("repeat") === "week" && draft.now.repeat === "once") draft.now = { ...draft.now, repeat: "week" }; const live = q.get("versions"), preview = q.get("with"); if (live && preview) draft.now = { ...draft.now, kind: "versions", address: live.slice(0, 2000), other: preview.slice(0, 2000), more: [] }; return draft.now; }), { busy, error, setError, act } = useAct();
+  const [d, setD] = useState<Draft>(() => { if (q.get("repeat") === "week" && draft.now.repeat === "once") draft.now = { ...draft.now, repeat: "week" }; const live = q.get("versions"), preview = q.get("with"); if (live && preview) draft.now = fromLink(draft.now, live, preview); return draft.now; }), { busy, error, setError, act } = useAct();
   const [custom, setCustom] = useState(false), [adjusting, setAdjusting] = useState(false), mcp = useLocalMcp(), [chatApp, setChatApp] = useChatApp(), [byChat, setByChat] = useState(false);
   const set = (part: Partial<Draft>) => { draft.now = { ...draft.now, ...part }; setD(draft.now); setError(null); };
   // Files keep uploading while the person is elsewhere; the form follows them here.
   useDraftChanges(useCallback(() => setD(draft.now), []));
   // A page belongs to a website: the project tested last, unless the person came from another project's page.
   const { data: projects } = useData("projects.list", { team }), lastProject = projects?.filter((p) => !p.archived).sort((a, b) => b.latest.date - a.latest.date)[0]?.host;
-  const page = d.subject, words = page ? { one: "reader", many: "readers", Many: "Readers" } : { one: "visitor", many: "visitors", Many: "Visitors" };
+  const page = pageOf(d), words = wordsOf({ subject: page && { type: page.type, title: "", files: [], fields: {} } });
   const quick = d.kind === "quick", two = !page && (d.kind === "competitor" || d.kind === "versions"), repeat = two || page ? "once" : d.repeat, scheduled = repeat !== "once", usual = t ? t.defaults.spendLimit / DOLLAR : 20;
   // Several groups make an audience test: one test per group. Quick checks and comparisons use one.
   const ticked = (d.sets.length ? d.sets : [d.set]).flatMap((id) => sets.filter((x) => x.id === id)), picked = ticked.length ? ticked : [sets[0]!];
@@ -82,7 +83,7 @@ function Starting() {
       ...(page ? { ...subjectStart({ ...d, subject: page }), mode: "motivation" as const, task: "", signedIn: false, goal: undefined, condition: undefined } : {}) };
     const run = scheduled ? await call("schedules.create", { ...test, every: repeat, firstAt: repeat === "update" ? 0 : firstTime(repeat, d.day, d.hour), drop: d.drop }).then(() => null)
       : many ? await call("tests.startAudiences", { ...test, ...(chat ? { chat, signedIn: false } : {}) }) : await call("tests.start", { ...test, place: here ? "mac" : undefined, ...(chat ? { chat, signedIn: false } : {}), other: two ? { url: d.other, relation: d.kind as "competitor" | "versions", ...(typed.length ? { more: typed } : {}) } : undefined });
-    draft.now = { ...draft.now, address: "", other: "", more: [], task: "", repeat: "once", subject: page && { type: page.type, title: "", text: "", files: [] } };
+    draft.now = afterStart(draft.now);
     refresh("runs.list", "schedules.list", "projects.list");
     if (run && "runs" in run) { if (chat) await playHere(team, run.runs[0]!).catch(() => undefined); router.push(`/app/studies/${run.study}`); return; }
     if (run && here) await playHere(team, run.uuid).catch((e: unknown) => { router.push(`/app/tests/${run.uuid}`); throw e; });
@@ -90,7 +91,7 @@ function Starting() {
   });
   return (
     <>
-      <PageHeader width={WIDE} title="New test" subtitle={page ? "Simulated readers read your page and tell you what they think" : "Simulated visitors explore your website and tell you what they think"}>
+      <PageHeader width={WIDE} title="New test" subtitle={page ? `Simulated ${words.many} read your ${typeLook(page.type).title.toLowerCase()} and tell you what they think` : "Simulated visitors explore your website and tell you what they think"}>
         <Button kind="primary" className="xl:hidden" icon={scheduled ? "calendar-clock" : "play"} disabled={busy || held || (broke && !scheduled)} onClick={() => void start()}>{busy ? (scheduled ? "Saving…" : "Starting…") : scheduled ? "Schedule tests" : two ? (sites > 2 ? `Start ${sites} tests` : "Start both tests") : quick ? "Start quick check" : many ? `Start ${picked.length} tests` : "Start test"}</Button>
       </PageHeader>
       <Scroll width={WIDE}>
@@ -99,7 +100,7 @@ function Starting() {
           {error && <Notice text={error} />}
           {broke && <Notice tone="amber" text={me.staff ? "This team has no credit. Give it some in Admin, or choose that climbOS pays." : "This team has no credit left. Ask climbOS for more."}>{me.staff && <Link href="/app/admin" className="font-medium underline underline-offset-2">Open Admin</Link>}</Notice>}
           <section className="flex flex-col gap-2"><h2 className="text-section-title">What to test</h2><TypePicker value={page?.type ?? "website"} onChange={(type) => set({ ...pickType(draft.now, type), ...(type !== "website" && !draft.now.address.trim() && lastProject ? { address: `https://${lastProject}` } : {}) })} /></section>
-          {page ? <PageForm d={d} set={set} add={(files) => addFiles(team, files)} remove={removeFile} /> : <>
+          {page ? <PageForm d={d} set={set} add={(files) => addFiles(team, files)} remove={removeFile} retry={(key) => retryFile(team, key)} /> : <>
           <section className="flex flex-col gap-2"><h2 className="text-section-title">Kind of test</h2><Tiles<Kind> label="Kind of test" value={d.kind} onChange={(kind) => set({ kind, limit: null })} options={KINDS} /></section>
           <section className="flex flex-col gap-2">
             <h2 className="text-section-title">{d.kind === "competitor" ? "Your website" : d.kind === "versions" ? "Version A" : "Website"}</h2>
@@ -137,7 +138,7 @@ function Starting() {
             </Pad> : !quick && <Pad><Glance set={people} /></Pad>}
             {!quick && <Row title={many ? `${words.Many} per audience` : `Number of ${words.many}`} note={many ? "The same for each, unless you adjust one" : `Up to ${most} in this group`}>{(custom || !COUNTS.includes(count)) && <NumberField label="Number of visitors" min={1} max={most} value={count} onChange={(n) => set({ count: n })} />}<Select label="Number of visitors" value={custom || !COUNTS.includes(count) ? CUSTOM : count} options={[...COUNTS.filter((n) => n <= most), CUSTOM]} title={(n) => (n === CUSTOM ? "Custom" : String(n))} onChange={(n) => { setCustom(n === CUSTOM); if (n !== CUSTOM) set({ count: n }); }} /></Row>}
             <Row title="Devices"><Select label="Devices" value={d.devices} options={ids<Devices>("devices")} title={(id) => title("devices", id)} onChange={(devices) => set({ devices })} /></Row>
-            <Row title="Think in their own language" note={page ? "Readers who grew up with another language think in it. Reports stay in English." : "Visitors who grew up with another language think in it, and get your site in it if it has one. Reports stay in English."}><Switch label="Think in their own language" on={d.ownLanguage} onChange={(ownLanguage) => set({ ownLanguage })} /></Row>
+            <Row title="Think in their own language" note={page ? `${words.Many} who grew up with another language think in it. Reports stay in English.` : "Visitors who grew up with another language think in it, and get your site in it if it has one. Reports stay in English."}><Switch label="Think in their own language" on={d.ownLanguage} onChange={(ownLanguage) => set({ ownLanguage })} /></Row>
             {!quick && !page && <Row title="Pages to check" note={(d.pages ?? 5) > 5 ? "Speed, accessibility and links on more of the site. Respects robots.txt." : "Speed, accessibility and links on the home page and its menu."}><Select label="Pages to check" value={d.pages ?? 5} options={PAGE_COUNTS} title={(n) => (n === 5 ? "5 (usual)" : `Up to ${n}`)} onChange={(pages) => set({ pages })} /></Row>}
           </Card>
           {!two && !page && <Card note={d.signedIn && "Use a test account if you can. Visitors act inside this account, and what it shows goes to Anthropic in screenshots. climbOS stops buttons and requests that would change the account, but a website can work in ways it doesn’t recognize."}>

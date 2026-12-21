@@ -5,6 +5,7 @@ import { useMemo, useState } from "react";
 import { changes, colorsOn, compare, everyVisit, figureCss, NOISE, type Finding, type Run, type Visit } from "@climbos/engine";
 import { earlierOf } from "@climbos/cloud/same";
 import { call, refresh, useAct, useData } from "@/lib/call";
+import { useWords } from "@/lib/test-types";
 import { day, plural, when } from "@/lib/format";
 import { Button, ButtonLink, Empty, Field, Icon, IconButton, type IconName, Notice, Select, Sheet, Waiting } from "@/ui/kit";
 import { manages, spends, useApp } from "./app";
@@ -71,7 +72,7 @@ const list = (heading: string, items: string[], icon: IconName, color: string) =
 
 /** Any two finished tests of the same site, the last one by default, with what the team changed in between. */
 export function CompareTab({ run, info, testAgain }: { run: Run; info: Stored; testAgain: () => void }) {
-  const { team, role } = useApp(), { data: site, error: lost } = useData("projects.tests", { team, host: info.host }), { data: runs } = useData("runs.list", { team, limit: 200 });
+  const { team, role } = useApp(), w = useWords(), { data: site, error: lost } = useData("projects.tests", { team, host: info.host }), { data: runs } = useData("runs.list", { team, limit: 200 });
   const { data: context } = useData("insights.site", { team, host: info.host }), [picked, setPicked] = useState<string | null>(null), [marking, setMarking] = useState(false);
   const usual = runs ? (earlierOf(info, runs)?.uuid ?? null) : undefined;
   const choices = useMemo(() => ((site?.tests ?? []) as Test[]).filter((t) => t.uuid !== info.uuid && t.status === "finished" && t.score !== null && !t.condition && !t.retest && t.relation !== "versions" && t.kind === (info.kind ?? "full")
@@ -81,7 +82,7 @@ export function CompareTab({ run, info, testAgain }: { run: Run; info: Stored; t
   const them = useMemo(() => (data ? { ...(JSON.parse(data.body) as Run), visits: everyVisit((JSON.parse(data.body) as Run).setup, data.visits.map((v) => JSON.parse(v.body) as Visit)) } : null), [data]);
   if (error ?? lost) return <Notice text={(error ?? lost)!.message} />;
   if (!site || usual === undefined || (other && !them)) return <Waiting text="Finding the tests of this website" />;
-  if (!other || !them) return <Empty icon="arrow-right-arrow-left" title="Nothing to compare yet" text="Fix something, then test this website again with the same visitors.">{spends(role) && <Button kind="primary" onClick={testAgain}>Test again</Button>}</Empty>;
+  if (!other || !them) return <Empty icon="arrow-right-arrow-left" title="Nothing to compare yet" text={`Fix something, then test this ${run.setup.subject ? "page" : "website"} again with the same ${w.many}.`}>{spends(role) && <Button kind="primary" onClick={testAgain}>Test again</Button>}</Empty>;
   const later = data!.date > info.date, [newer, older] = later ? [them, run] : [run, them], [newDate, oldDate] = later ? [data!.date, info.date] : [info.date, data!.date], c = compare(newer, older);
   // The report's own list is Claude's reading of the test it was compared with; for any other pair, problems are matched by their key.
   const own = other === usual && !later, was = new Set((older.analysis?.findings ?? []).map(key)), now = new Set((newer.analysis?.findings ?? []).map(key));
@@ -94,7 +95,7 @@ export function CompareTab({ run, info, testAgain }: { run: Run; info: Stored; t
     <div className="flex flex-col gap-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div className="flex min-w-0 flex-col items-start gap-1.5"><h2 className="text-title">{later ? `From this test to ${day(newDate)}` : `Since ${when(oldDate)}`}</h2>
-          {c && <p className="text-fg-2">{c.differences.length ? `Not like for like: ${later ? "the later" : "this"} test had ${new Intl.ListFormat("en").format(c.differences)}.` : `Same visitors and settings. AI models don’t behave identically twice, so changes of up to ${NOISE} points are within normal variation.`}</p>}
+          {c && <p className="text-fg-2">{c.differences.length ? `Not like for like: ${later ? "the later" : "this"} test had ${new Intl.ListFormat("en").format(c.differences)}.` : `Same ${w.many} and settings. AI models don’t behave identically twice, so changes of up to ${NOISE} points are within normal variation.`}</p>}
           <ButtonLink kind="ghost" size="small" href={`/app/tests/${other}`} className="-ml-2.5 !text-sage">Open the other report</ButtonLink></div>
         {choices.length > 1 && <div className="flex items-center gap-2.5"><span className="text-fg-2">Compare with</span><Select label="Compare with" value={other} options={choices.map((t) => t.uuid)} title={(u) => label(choices.find((t) => t.uuid === u)!)} onChange={setPicked} /></div>}
       </div>

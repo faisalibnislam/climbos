@@ -2,6 +2,7 @@
 // A running test, step by step: one visitor on the stage, everyone else in the roster.
 import { useEffect, useMemo, useState } from "react";
 import { completed, is, isFriction, title, viewport, type Act, type Run, type Visit } from "@climbos/engine";
+import { wordsOf } from "@/lib/test-types";
 import { lower, plural } from "@/lib/format";
 import { cx, Icon, type IconName, Meter } from "@/ui/kit";
 import { isNegative, moodIcon, StepPicture, type Stored } from "./test";
@@ -155,10 +156,10 @@ function Stage({ run, visit: v, following, onFollow }: { run: string; visit: Vis
 
 function Roster({ run, watched, onPick }: { run: Run; watched?: string; onPick: (id: string) => void }) {
   const order = (v: Visit) => (is(v.status, "browsing") ? 0 : is(v.status, "interview") ? 1 : is(v.status, "waiting") ? 3 : 2);
-  const list = useMemo(() => [...run.visits].sort((a, b) => order(a) - order(b)), [run]);
+  const list = useMemo(() => [...run.visits].sort((a, b) => order(a) - order(b)), [run]), w = wordsOf(run.setup);
   return (
-    <section aria-label="Visitors" className="flex flex-col overflow-hidden rounded-panel border border-line-2 bg-surface lg:sticky lg:top-0 lg:max-h-[calc(100dvh-200px)]">
-      <h2 className="border-b border-line px-4 py-3 text-section-title">Visitors <span className="font-normal text-fg-2 tabular-nums">{completed(run).length} of {run.visits.length} done</span></h2>
+    <section aria-label={w.Many} className="flex flex-col overflow-hidden rounded-panel border border-line-2 bg-surface lg:sticky lg:top-0 lg:max-h-[calc(100dvh-200px)]">
+      <h2 className="border-b border-line px-4 py-3 text-section-title">{w.Many} <span className="font-normal text-fg-2 tabular-nums">{completed(run).length} of {run.visits.length} done</span></h2>
       <ul className="min-h-0 flex-1 overflow-y-auto p-1.5">
         {list.map((v) => {
           const s = v.status, step = v.steps.at(-1), on = v.id === watched;

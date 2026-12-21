@@ -96,7 +96,7 @@ async function groups(w: Who) {
 }
 
 /** What the card says, so the person knows exactly what they approve. */
-async function summary(w: Who, name: string, i: Record<string, unknown>) {
+export async function summary(w: Who, name: string, i: Record<string, unknown>) {
   switch (name) {
     case "start_test": {
       const team = await cloud("teams.get", { token: w.token, team: w.team }), all = await groups(w), g = all.find((x) => x.id === i.group_id) ?? all[0]!;
@@ -104,7 +104,7 @@ async function summary(w: Who, name: string, i: Record<string, unknown>) {
       const how = { blind: "looking around", motivation: `arriving with a reason: ${str(i.task, 200)}`, task: `trying to ${str(i.task, 200)}` }[String(i.mode)] ?? "looking around";
       const cost = estimate(team.use, count) * 1.5 * (i.compare_with ? 2 : 1);
       const page = i.subject && typeof i.subject === "object" ? str((i.subject as Record<string, unknown>).title, 200) || "a page" : null;
-      return `Test ${page ? `the page “${page}” for ${str(i.website, 200)}` : str(i.website, 200)}${i.compare_with ? ` against ${str(i.compare_with, 200)}` : ""}${i.quick ? " as a quick check" : ""}: ${count} visitor${count === 1 ? "" : "s"} from “${g.name}”, ${i.devices === "phone" ? "on phones" : i.devices === "desktop" ? "on computers" : "on phones and computers"}, ${how}. About ${money(cost)} of credit; it stops at ${money(limit)}.`;
+      return `Test ${page ? `the page “${page}” for ${str(i.website, 200)}` : str(i.website, 200)}${i.compare_with ? ` against ${str(i.compare_with, 200)}` : ""}${i.quick ? " as a quick check" : ""}: ${count} ${page ? "reader" : "visitor"}${count === 1 ? "" : "s"} from “${g.name}”, ${i.devices === "phone" ? "on phones" : i.devices === "desktop" ? "on computers" : "on phones and computers"}, ${how}. About ${money(cost)} of credit; it stops at ${money(limit)}.`;
     }
     case "control_test": return `${({ pause: "Pause", resume: "Resume", finish: "Finish early, with a report from the visits so far,", cancel: "Cancel" } as Record<string, string>)[String(i.command)] ?? "Change"} the test ${await testName(w, String(i.id))}.`;
     case "write_visitors": {

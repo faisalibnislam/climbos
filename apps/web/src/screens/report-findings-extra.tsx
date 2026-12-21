@@ -4,7 +4,7 @@
 import { useMemo, type ReactNode } from "react";
 import { completed, everyVisit, quadrantOf, title, WIDE_REACH, type Finding, type Quadrant, type Run, type Visit } from "@climbos/engine";
 import { useData, type Answer } from "@/lib/call";
-import { useRunHost } from "@/lib/test-types";
+import { useWords, useRunHost } from "@/lib/test-types";
 import { findingsCsv, groupFindings, pairOf, type By, type Pair } from "@/lib/findings";
 import { day, plural } from "@/lib/format";
 import { Button, cx, Icon, Notice, Select, Waiting } from "@/ui/kit";
@@ -19,14 +19,14 @@ const BY: Record<By, string> = { rank: "Worst first", page: "Page", area: "Area"
 
 /** The findings tab: a bar to choose how to see them, then the list in groups or the board. */
 export function FindingsView({ run, id, all, card }: { run: Run; id: string; all: Finding[]; card: (f: Finding) => ReactNode }) {
-  const [view, setView] = usePref<View>("climbos.findings.view", "list"), [by, setBy] = usePref<By>("climbos.findings.by", "rank"), { team } = useApp();
+  const [view, setView] = usePref<View>("climbos.findings.view", "list"), [by, setBy] = usePref<By>("climbos.findings.by", "rank"), { team } = useApp(), w = useWords();
   const host = useRunHost(run), { data: problems } = useData("problems.list", host ? { team, host } : null), { data: t } = useData("teams.get", { team });
   const groups = useMemo(() => groupFindings(run, all, by), [run, all, by]);
   const open = (f: Finding) => { setView("list"); requestAnimationFrame(() => document.getElementById(f.id)?.scrollIntoView({ block: "start", behavior: "smooth" })); };
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center gap-2.5">
-        <p className="mr-auto text-fg-2">{all.length === 1 ? "One problem." : `${all.length} problems.`} A problem only one visitor hit can still be real.</p>
+        <p className="mr-auto text-fg-2">{all.length === 1 ? "One problem." : `${all.length} problems.`} A problem only one {w.one} hit can still be real.</p>
         <Select label="View" value={view} options={["list", "board"] as View[]} title={(v) => (v === "list" ? "List" : "Impact vs effort")} onChange={setView} className="w-44" />
         {view === "list" && <Select label="Group by" value={by} options={Object.keys(BY) as By[]} title={(b) => (b === "rank" ? BY.rank : `By ${BY[b].toLowerCase()}`)} onChange={setBy} className="w-40" />}
         <Button icon="arrow-up-from-bracket" onClick={() => saveCsv(`${host ?? run.setup.subject?.title ?? "Report"} findings.csv`, findingsCsv(run, id, all, problems ?? [], t?.people ?? [], location.origin))}>CSV</Button>
@@ -49,7 +49,7 @@ const QUADRANTS: { id: Quadrant; name: string; note: string }[] = [
 ];
 /** Reach against effort, two by two. Each quadrant is named in words, so nothing rests on colour. */
 function Board({ run, all, open }: { run: Run; all: Finding[]; open: (f: Finding) => void }) {
-  const n = completed(run).length, share = `${Math.round(WIDE_REACH * 100)}%`;
+  const n = completed(run).length, share = `${Math.round(WIDE_REACH * 100)}%`, w = useWords();
   return (
     <div className="flex flex-col gap-2">
       <div className="grid grid-cols-[auto_1fr_1fr] gap-2">
@@ -78,7 +78,7 @@ function Board({ run, all, open }: { run: Run; all: Finding[]; open: (f: Finding
           </div>
         ))}
       </div>
-      <p className="text-meta text-fg-2">Reach is the share of visitors who hit a problem. Effort is the report’s estimate of the fix. Click a problem to read it.</p>
+      <p className="text-meta text-fg-2">Reach is the share of {w.many} who hit a problem. Effort is the report’s estimate of the fix. Click a problem to read it.</p>
     </div>
   );
 }
@@ -100,7 +100,7 @@ export function statusLine(p: Problem) {
 
 /** In a retest's report: before and after, side by side. */
 export function BeforeAfter({ run, info }: { run: Run; info: Stored }) {
-  const { team } = useApp(), { data, error } = useData("runs.get", info.retestOf ? { team, uuid: info.retestOf } : null);
+  const { team } = useApp(), w = useWords(), { data, error } = useData("runs.get", info.retestOf ? { team, uuid: info.retestOf } : null);
   const pair = useMemo(() => {
     if (!data || !info.retest) return null;
     const before = { ...(JSON.parse(data.body) as Run) };
@@ -114,7 +114,7 @@ export function BeforeAfter({ run, info }: { run: Run; info: Stored }) {
   const side = (label: string, s: Pair["before"] | null) => (
     <figure className="flex min-w-0 flex-col gap-1.5">
       <figcaption className="text-meta text-fg-2"><span className="font-semibold text-fg">{label}</span>{s && ` · ${day(s.date)} · ${s.visit.persona.name}`}</figcaption>
-      {s ? <StepPicture run={s.uuid} visit={s.visit} step={s.step} className={cx("rounded-control border border-line-2", s.visit.device === "phone" ? "mx-auto h-90" : "w-full")} /> : <div className="grid aspect-[16/10] place-items-center rounded-control border border-dashed border-line-2 p-4 text-center text-meta text-fg-2">No visitor in the retest reached this page.</div>}
+      {s ? <StepPicture run={s.uuid} visit={s.visit} step={s.step} className={cx("rounded-control border border-line-2", s.visit.device === "phone" ? "mx-auto h-90" : "w-full")} /> : <div className="grid aspect-[16/10] place-items-center rounded-control border border-dashed border-line-2 p-4 text-center text-meta text-fg-2">No {w.one} in the retest reached this page.</div>}
       {s?.step.act.comment && <p className="text-meta">“{s.step.act.comment}”</p>}
     </figure>
   );
