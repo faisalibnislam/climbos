@@ -1,6 +1,6 @@
 // Takes waiting tests from the cloud and plays them.
 import { CloudError } from "@climbos/cloud/client";
-import { completed, everyVisit, kindOf, RunEngine, scorecard, Stopped, type Brain, type Device, type Leaning, type Progress, type Run, type Store, type Visit } from "@climbos/engine";
+import { completed, everyVisit, isComplete, kindOf, RunEngine, scorecard, Stopped, type Brain, type Device, type Leaning, type Progress, type Run, type Store, type Visit } from "@climbos/engine";
 import { nodeDns, type Dns } from "@climbos/email/node";
 import { reportError } from "@climbos/errors/node";
 import type { Scene } from "@climbos/scenes";
@@ -22,6 +22,8 @@ async function steady<T>(work: () => Promise<T>): Promise<T> {
   }
 }
 
+/** Visitors who finished, the second group that confirms the findings included, as the cloud counts them against `visitors`. */
+const doneIn = (r: Run) => completed(r).length + (r.confirm?.visits.filter(isComplete).length ?? 0);
 export class Worker {
   private playing = new Map<string, { engine: RunEngine; lease: string; done: Promise<void> }>();
   private stopping = false;
@@ -102,11 +104,11 @@ export class Worker {
         const { visits: _, ...rest } = r, full = engine.run, card = r.analysis ? scorecard(full) : null;
         await steady(() => cloud("runs.save", {
           uuid, by, body: JSON.stringify({ ...rest, visits: [] }), status: r.status === "running" && pause ? "paused" : r.status, pause,
-          stage: progress ? (progress.detail ?? words[progress.stage]) : "", done: completed(full).length, visits: [],
+          stage: progress ? (progress.detail ?? words[progress.stage]) : "", done: doneIn(full), visits: [],
           ...(card ? { score: card.overall } : {}), ...(r.analysis ? { headline: r.analysis.headline } : r.failure ? { headline: r.failure } : {}),
         }));
       },
-      visit: async (v) => { await steady(() => cloud("runs.save", { uuid, by, done: completed(engine.run).length, visits: [{ visit: v.id, body: JSON.stringify(v) }] })); },
+      visit: async (v) => { await steady(() => cloud("runs.save", { uuid, by, done: doneIn(engine.run), visits: [{ visit: v.id, body: JSON.stringify(v) }] })); },
       image: async (name, jpeg) => {
         kept.set(name, jpeg);
         await steady(async () => {

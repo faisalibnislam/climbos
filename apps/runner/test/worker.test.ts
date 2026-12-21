@@ -16,9 +16,9 @@ vi.mock("@climbos/errors/node", () => errors);
 
 type Any = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 /** The parts of the cloud a runner sees, in memory. Money works as in apps/cloud. */
-async function fakeCloud(o: { leanings?: { area: string; useful: number; notUseful: number }[]; balance?: number; limit?: number; visitors?: number; model?: string; url: string }) {
-  const people = personas.filter((p) => p.need === "none").slice(0, o.visitors ?? 1);
-  const who = o.model ?? "claude-opus-5-5", run = newRun("0D9F2C4E-1111-4222-8333-000000000001", { url: o.url, mode: "blind", task: "", devices: "desktop", personas: people, signedIn: false, spendLimit: 5, visitorModel: who, reportModel: who, prepareModel: o.model, parallelVisitors: 2 });
+async function fakeCloud(o: { leanings?: { area: string; useful: number; notUseful: number }[]; balance?: number; limit?: number; visitors?: number; /** People in a second group that confirms the findings. */ confirm?: number; model?: string; url: string }) {
+  const everyone = personas.filter((p) => p.need === "none"), people = everyone.slice(0, o.visitors ?? 1), second = o.confirm ? everyone.slice(people.length, people.length + o.confirm) : [];
+  const who = o.model ?? "claude-opus-5-5", run = newRun("0D9F2C4E-1111-4222-8333-000000000001", { url: o.url, mode: "blind", task: "", devices: "desktop", personas: people, signedIn: false, spendLimit: 5, visitorModel: who, reportModel: who, prepareModel: o.model, parallelVisitors: 2, ...(second.length ? { confirm: { personas: second } } : {}) });
   const files = await server(() => ({ type: "application/json", body: '{"storageId":"f1"}' }));
   const db = {
     body: JSON.stringify({ ...run, visits: [] }), visits: new Map<string, string>(), status: "queued", pause: null as string | null, lease: "", command: null as string | null, stage: "", score: null as number | null, done: 0, images: [] as string[],
@@ -83,6 +83,18 @@ async function setUp(o: Partial<Parameters<typeof fakeCloud>[0]> & { claude?: Pa
 const until = async (ok: () => boolean, seconds = 30) => { const end = Date.now() + seconds * 1000; while (!ok()) { if (Date.now() > end) throw new Error("Waited too long"); await new Promise((r) => setTimeout(r, 20)); } };
 
 describe("cloud tests", () => {
+  test("a second group's finished visits count in done, so the list doesn't stop short", async () => {
+    const { db, worker } = await setUp({ visitors: 2, confirm: 2 }), w = worker();
+    expect(await w.look()).toBe(1);
+    await w.idle();
+    const run = db.run();
+    expect(run.status).toBe("finished");
+    expect(run.confirm!.visits.filter((v) => "finished" in v.status)).toHaveLength(2);
+    expect(db.done).toBe(4);
+    // The second group's visits stay in the run's body, out of the first group's rows.
+    expect([...db.visits.keys()].sort()).toEqual(["V01", "V02"]);
+  });
+
   test("plays a test from start to report", async () => {
     const { db, worker, claude } = await setUp({ visitors: 2 }), w = worker();
     expect(await w.look()).toBe(1);

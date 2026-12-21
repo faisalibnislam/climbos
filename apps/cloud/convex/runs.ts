@@ -135,11 +135,23 @@ type New = {
   kind?: "quick" | "full"; folder?: Id<"folders">; schedule?: Id<"schedules">; pair?: string; side?: number; relation?: "competitor" | "versions"; retest?: string; retestOf?: string; condition?: string;
   study?: string; audience?: { set: string; name: string }; chat?: string;
 };
-/** The most people one test sends: 50, and a second group of 3 that confirms the findings. */
-const MOST_PEOPLE = 50 + 3;
+/** The most people in a test's first group, and in a second group that confirms the findings. */
+const MOST_PEOPLE = 50, MOST_CONFIRM = 3;
+/**
+ * Whether `visitors` fits what a stored test names. Without a second group it is 50 at most, as always.
+ * With one, the body must name both groups, the second of 3 at most, and `visitors` counts them both.
+ */
+function fitsPeople(body: string, visitors: number): boolean {
+  let setup: { personas?: unknown; confirm?: { personas?: unknown } } | undefined;
+  try { setup = (JSON.parse(body) as { setup?: typeof setup }).setup; } catch { return false; }
+  if (!setup?.confirm) return visitors >= 1 && visitors <= MOST_PEOPLE;
+  const first = setup.personas, second = setup.confirm.personas;
+  if (!Array.isArray(first) || !Array.isArray(second) || !first.length || !second.length) return false;
+  return first.length <= MOST_PEOPLE && second.length <= MOST_CONFIRM && visitors === first.length + second.length;
+}
 /** Puts tests in line once the team's credit and limits have been checked: one, or a pair that starts together or not at all. */
 export async function startRuns(ctx: MutationCtx, team: Doc<"teams">, user: Id<"users"> | undefined, news: New[]) {
-  for (const r of news) if (!UUID.test(r.uuid) || tooBig(r.body) || r.visitors < 1 || r.visitors > MOST_PEOPLE || !r.host) fail("invalid", "That test can’t be read.");
+  for (const r of news) if (!UUID.test(r.uuid) || tooBig(r.body) || !fitsPeople(r.body, r.visitors) || !r.host) fail("invalid", "That test can’t be read.");
   for (const r of news) if (ownFiles(r.body).length > MOST_FILES) fail("invalid", `A test can have at most ${MOST_FILES} files.`);
   for (const r of news) if (fetchedFiles(r.body).length > MOST_FETCHED) fail("invalid", `A test can have at most ${MOST_FETCHED} pictures from the email.`);
   // A fetched picture is only ever a small picture, so own files can't pass as fetched ones.

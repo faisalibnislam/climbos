@@ -24,6 +24,7 @@ const created: Record<string, unknown>[] = [];
 
 beforeEach(() => {
   created.length = 0;
+  vi.mocked(cloud).mockClear();
   vi.mocked(cloud).mockImplementation((async (name: string, args: Record<string, unknown>) => {
     if (name === "runs.sets") return [];
     if (name === "models.ofTeam") return { team: "team1", use };
@@ -72,6 +73,13 @@ describe("a test that confirms its findings", () => {
     expect(body.setup.confirm!.personas).toHaveLength(3);
     await startTest({ ...who, source: "web" }, newsletter, start);
     expect(created[1]!.visitors).toBe(3);
+  });
+
+  test("a schedule refuses it before anything is looked up", async () => {
+    const { custom } = await import("./actions");
+    const asked = { url: "https://shop.example.com", confirm: true, team: null, every: "week", firstAt: 0, drop: 10 };
+    expect(await failure(custom["schedules.create"]({ token: "t" } as never, asked as never))).toBe("Confirming findings works with a test started now.");
+    expect(vi.mocked(cloud)).not.toHaveBeenCalled();
   });
 
   test("a retest of a confirmed test looks for its one problem without a second group", async () => {

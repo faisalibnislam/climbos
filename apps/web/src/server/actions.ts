@@ -110,6 +110,8 @@ export const custom = {
   /** The same choices as a test, started by the clock or by an update. */
   "schedules.create": async (a: Ask, p: StartInput & { team: Team; signedIn?: boolean; every: "week" | "month" | "update"; firstAt: number; drop: number }) => {
     if (p.subject) throw new CloudError("invalid", "A test of something other than a website can’t be scheduled yet.");
+    // The second group would be left out of the schedule's count of people, and the New test page doesn't offer it.
+    if (p.confirm) throw new CloudError("invalid", "Confirming findings works with a test started now.");
     const token = signedIn(a), who = { token, team: p.team, signedIn: p.signedIn === true }, start = await cloud("teams.get", { token, team: p.team }), sets = audiencesOf(p);
     // Every audience at once: the schedule keeps one setup per audience and starts them as an audience test.
     const parts = sets ? await prepareAudiences(who, p, start, sets) : null, { setup, limit, kind, other } = parts ? parts[0]! : await prepare(who, { ...p, sets: undefined, counts: undefined }, start);

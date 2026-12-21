@@ -17,8 +17,8 @@ describe("the seen tag in an exported report", () => {
   it("follows the severity of each finding, with the note under Findings", () => {
     const html = E.reportHtml(marked([2, 1]));
     const first = html.slice(html.indexOf('id="F1"'), html.indexOf('id="F2"')), second = html.slice(html.indexOf('id="F2"'));
-    expect(first).toMatch(new RegExp(`${E.title("severity", run.analysis!.findings[0]!.severity)} · <span[^>]*>Seen twice</span> · `));
-    expect(second).toMatch(/ · <span[^>]*>Seen once<\/span> · /);
+    expect(first).toMatch(new RegExp(`${E.title("severity", run.analysis!.findings[0]!.severity)} · <span[^>]*>Seen twice<span class=rf-sr>[^<]*</span></span> · `));
+    expect(second).toMatch(/ · <span[^>]*>Seen once<span class=rf-sr>[^<]*<\/span><\/span> · /);
     expect(first).toContain("A second group of 3 people ran into it too.");
     expect(second).toContain("Only the first group ran into it. Rare problems can still be real.");
     expect(html).toContain("1 of 2 findings was seen by a second group of 3 people too.");
@@ -26,17 +26,20 @@ describe("the seen tag in an exported report", () => {
 
   it("a quick check marks its fixes and carries the note", () => {
     const html = E.reportHtml(marked([2, 1, 2], true));
-    expect(html.match(/>Seen twice</g)).toHaveLength(2);
-    expect(html.match(/>Seen once</g)).toHaveLength(1);
+    expect(html.match(/>Seen twice<span/g)).toHaveLength(2);
+    expect(html.match(/>Seen once<span/g)).toHaveLength(1);
     expect(html).toContain("2 of 3 findings were seen by a second group of 3 people too.");
-    // The overview on screen draws the same quick check.
-    expect(E.overview(marked([2, 1, 2], true))).toContain(">Seen twice<");
+    // The overview on screen draws the same quick check: a green or gray tag, its reason read out by screen readers.
+    const shown = E.overview(marked([2, 1, 2], true));
+    expect(shown).toMatch(/<span [^>]*style="[^"]*var\(--good\)[^"]*">Seen twice<span class=rf-sr>: A second group of 3 people ran into it too\.<\/span><\/span>/);
+    expect(shown).toMatch(/<span [^>]*style="[^"]*var\(--muted\)[^"]*">Seen once<span class=rf-sr>: Only the first group ran into it\. Rare problems can still be real\.<\/span><\/span>/);
   });
 
   it("says why nothing is marked when the groups couldn't be compared", () => {
-    const html = E.reportHtml(marked([], false, "No"));
+    // Even findings that somehow carry a mark show none.
+    const html = E.reportHtml(marked([2, 1], false, "No")) + E.reportHtml(marked([2, 1], true, "No"));
     expect(html).toContain("The second group couldn’t be compared, so findings aren’t marked.");
-    expect(html).not.toMatch(/>Seen (twice|once)</);
+    expect(html).not.toMatch(/Seen (twice|once)/);
   });
 
   it("a test without a second group reads exactly as before", () => {

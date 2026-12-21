@@ -3,7 +3,7 @@ import { describe, expect, test } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { Run } from "@climbos/engine";
 import { confirmDefault } from "./app";
-import { SeenFor, SeenNote, SeenTag } from "./seen-tag";
+import { confirmNote, SeenFor, SeenNote, SeenTag } from "./seen-tag";
 
 const example = (await import("@climbos/engine/shared/examples.json", { with: { type: "json" } })).default as unknown as { run: Run };
 const f = example.run.analysis!.findings[0]!;
@@ -16,6 +16,13 @@ describe("confirming findings by default", () => {
     expect(confirmDefault("page", "quick")).toBe(false);
     expect(confirmDefault("newsletter", "full")).toBe(false);
     expect(confirmDefault("coldEmail", "versions")).toBe(false);
+  });
+});
+
+describe("the Confirm findings note", () => {
+  test("says what the second group costs once it is known", () => {
+    expect(confirmNote(0.4213)).toBe("3 more people try it, and findings both groups hit are marked. About $0.42 more.");
+    expect(confirmNote(null)).toBe("3 more people try it, and findings both groups hit are marked. …");
   });
 });
 
@@ -35,6 +42,7 @@ describe("the seen tag", () => {
     // An older report, or one whose groups couldn't be compared, shows nothing.
     expect(renderToStaticMarkup(<SeenFor run={example.run} finding={{ ...f, seen: 2 }} />)).toBe("");
     expect(renderToStaticMarkup(<SeenFor run={{ ...example.run, confirm }} finding={f} />)).toBe("");
+    expect(renderToStaticMarkup(<SeenFor run={{ ...example.run, confirm: { ...confirm, failed: "No" } }} finding={{ ...f, seen: 2 }} />)).toBe("");
   });
 });
 

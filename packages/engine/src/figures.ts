@@ -35,8 +35,16 @@ export const SEEN = {
   2: { text: "Seen twice", why: "A second group of 3 people ran into it too." },
   1: { text: "Seen once", why: "Only the first group ran into it. Rare problems can still be real." },
 } as const;
-/** The words after a finding's severity, with the reason on hover. Empty without a second group, or when the two weren't compared. */
-export const seenTag = (run: Run, f: Finding) => (run.confirm && f.seen ? `<span title="${escapeHtml(SEEN[f.seen].why)}">${SEEN[f.seen].text}</span>` : "");
+/** Whether a finding's mark from the second group can be shown: there was one, and the two groups were compared. */
+export const showsSeen = (run: Run, f: Finding): f is Finding & { seen: 1 | 2 } => Boolean(run.confirm && !run.confirm.failed && f.seen);
+/** Green for seen twice, gray for once. Styled here rather than in the report's own CSS, so reports without a second group stay byte for byte the same. */
+const seenLook = { 2: "background:color-mix(in oklab,var(--good) 16%,transparent);color:var(--good)", 1: "background:color-mix(in oklab,var(--mid) 16%,transparent);color:var(--muted)" } as const;
+/** The tag after a finding's severity, with the reason on hover and for screen readers. Empty when `showsSeen` says no. */
+export const seenTag = (run: Run, f: Finding) => {
+  if (!showsSeen(run, f)) return "";
+  const { text, why } = SEEN[f.seen];
+  return `<span title="${escapeHtml(why)}" style="display:inline-block;padding:0 6px;border-radius:6px;font-size:12px;font-weight:500;line-height:18px;white-space:nowrap;${seenLook[f.seen]}">${text}<span class=rf-sr>: ${escapeHtml(why)}</span></span>`;
+};
 const decimal = new Intl.NumberFormat("en-US", { minimumFractionDigits: 1, maximumFractionDigits: 1, roundingMode: "halfEven" } as Intl.NumberFormatOptions);
 export const one = (v: number) => decimal.format(v);
 /** Rounds halves away from zero, as Swift does. */

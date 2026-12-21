@@ -32,13 +32,23 @@ async function join(t: T, email: string) {
 }
 
 describe("a test with a second group", () => {
-  test("50 people and the second group's 3 can start; one more can't", async () => {
+  test("only a test whose body names a second group of 3 at most may pass 50 people, and it counts both groups", async () => {
     const t = start(), ann = await join(t, "ann@x.test");
     const { post } = await import("../convex/credits");
     await t.run(async (c) => { await post(c, { team: ann.team, ref: "t:grant", kind: "grant", amount: 50 * DOLLAR, note: "test" }); });
-    const create = (visitors: number) => code(t.mutation(i.runs.create, { ...ann, uuid: crypto.randomUUID(), body: JSON.stringify({ setup: { url: "https://example.com" } }), host: "example.com", visitors, limit: 5 * DOLLAR, date: Date.now(), source: "web", place: "cloud" } as never));
-    expect(await create(53)).toBe("ok");
-    expect(await create(54)).toBe("invalid");
+    const people = (n: number) => Array.from({ length: n }, (_, k) => ({ id: `p${k}` }));
+    const create = (visitors: number, setup: Record<string, unknown>) => code(t.mutation(i.runs.create, { ...ann, uuid: crypto.randomUUID(), body: JSON.stringify({ setup: { url: "https://example.com", ...setup } }), host: "example.com", visitors, limit: 5 * DOLLAR, date: Date.now(), source: "web", place: "cloud" } as never));
+    expect(await create(53, { personas: people(50), confirm: { personas: people(3) } })).toBe("ok");
+    expect(await create(6, { personas: people(3), confirm: { personas: people(3) } })).toBe("ok");
+    // Without a second group the limit stays 50.
+    expect(await create(53, { personas: people(53) })).toBe("invalid");
+    expect(await create(51, {})).toBe("invalid");
+    expect(await create(50, { personas: people(50) })).toBe("ok");
+    // A second group has 3 people at most, and the count must be both groups'.
+    expect(await create(54, { personas: people(50), confirm: { personas: people(4) } })).toBe("invalid");
+    expect(await create(53, { personas: people(49), confirm: { personas: people(3) } })).toBe("invalid");
+    expect(await create(3, { personas: people(3), confirm: { personas: people(3) } })).toBe("invalid");
+    expect(await create(3, { personas: people(3), confirm: { personas: "three" } })).toBe("invalid");
   });
 });
 
