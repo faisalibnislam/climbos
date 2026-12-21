@@ -1,6 +1,6 @@
 // An ad-to-page test read by a program or exported: ready when the page's test is over, with or without visitors.
 import { beforeEach, describe, expect, test, vi } from "vitest";
-import { NOBODY } from "@climbos/cloud/journeys";
+import { AD_UNFINISHED, NOBODY, PAGE_LOST } from "@climbos/cloud/journeys";
 import type { Run } from "@climbos/engine";
 
 const cloud = vi.hoisted(() => ({ rows: [] as object[] }));
@@ -36,10 +36,22 @@ describe("an ad and its landing page", () => {
     expect(html).toContain("That is the finding");
     expect(html).not.toMatch(/graded higher|Too close to call/);
   });
+  test("a page that broke off says so in the export, with the reason and who did finish", async () => {
+    const half = { ...page, analysis: undefined, visits: page.visits.map((v, i) => (i ? { ...v, interview: undefined } : v)) } as Run;
+    cloud.rows = [row(0, "finished", ad(2)), row(1, "interrupted", half, { headline: PAGE_LOST, done: 1 })];
+    const { html } = await exportPair({ token: "t", team: null }, "ad");
+    expect(html).toContain(`The landing page test stopped before it had a report. ${PAGE_LOST} 1 of the 2 people who clicked didn’t finish the visit to the page.`);
+    cloud.rows = [row(0, "finished", ad(2)), row(1, "finished", page)];
+    expect((await exportPair({ token: "t", team: null }, "ad")).html).not.toContain("stopped before");
+  });
   test("isn't ready while either test goes on, when the ad test didn't finish, or when a side is gone", async () => {
-    for (const [a, b] of [["running", "queued"], ["finished", "queued"], ["finished", "running"], ["interrupted", "failed"]]) {
+    for (const [a, b] of [["running", "queued"], ["finished", "queued"], ["finished", "running"]]) {
       cloud.rows = [row(0, a!, ad(2)), row(1, b!, page)];
       await expect(exportPair({ token: "t", team: null }, "ad")).rejects.toThrow("The numbers are ready when");
+    }
+    for (const status of ["interrupted", "failed"]) {
+      cloud.rows = [row(0, status, ad(2)), row(1, "failed", page, { headline: AD_UNFINISHED })];
+      await expect(compare(who, "ad")).rejects.toThrow(AD_UNFINISHED);
     }
     cloud.rows = [row(0, "finished", ad(2))];
     await expect(compare(who, "ad")).rejects.toThrow("One of the two tests was deleted");

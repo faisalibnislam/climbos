@@ -65,12 +65,12 @@ export const messageMatch = (ad: Run) => ad.audit?.checks.find((c) => c.id === "
 /** Who is missing from the page's numbers. Null when everyone who clicked finished a visit. */
 export const missingNote = (j: Journey): string | null => (j.clicked > j.arrived ? `${j.clicked - j.arrived} of the ${j.clicked} ${j.clicked === 1 ? "person" : "people"} who clicked didn’t finish the visit to the page.` : null);
 
-/** The way from the ad to the page in one line, then the people who clicked, ending with what an ad test can't tell. */
-export function journeyFigures(ad: Run, page: Run | null, from?: FaceSource): string {
+/** The way from the ad to the page in one line, then the people who clicked, ending with what an ad test can't tell. `broke` says why the page's test ended without a report. */
+export function journeyFigures(ad: Run, page: Run | null, from?: FaceSource, broke?: string): string {
   const j = journey(ad, page);
   if (!j || !j.searchers) return "";
   const way = journeySteps(j).flatMap((s) => (s.n === null ? [] : s.id === "searched" ? [`<b>${s.n}</b> ${s.n === 1 ? "searcher" : "searchers"}`] : [`<b>${s.n} of ${s.of}</b> ${lower(s.title)}`]));
-  const note = !j.clicked ? `Nobody clicked the ad, so nobody reached the page. ${NO_CLICK}` : !j.arrived ? "Nobody has finished a visit to the page." : (missingNote(j) ?? "");
+  const note = !j.clicked ? `Nobody clicked the ad, so nobody reached the page. ${NO_CLICK}` : [broke, !j.arrived ? "Nobody has finished a visit to the page." : missingNote(j)].filter(Boolean).join(" ");
   const people = j.people.filter((p) => p.clicked).map((p) => {
     const words = p.firstWords ? `<span style="display:block;overflow-wrap:anywhere">“${e(p.firstWords)}”</span>` : "";
     return `<li>${portrait(p.persona, from, "rf-small-face")}<div><b>${e(p.persona.name)}</b> <small>${p.left ? e(title("leave", p.left)) : "Didn’t finish a visit to the page"}</small>${words}</div></li>`;
@@ -81,7 +81,7 @@ export function journeyFigures(ad: Run, page: Run | null, from?: FaceSource): st
 }
 const lower = (s: string) => s.charAt(0).toLowerCase() + s.slice(1);
 /** The journey as a file of its own. */
-export function journeyHtml(ad: Run, page: Run | null, o: { host: string; brand?: Brand | null; face?: FaceSource }): string {
+export function journeyHtml(ad: Run, page: Run | null, o: { host: string; brand?: Brand | null; face?: FaceSource; /** Why the page's test ended without a report. */ broke?: string }): string {
   const name = `${o.host}, ad to page`, { term } = readAd(ad.setup.subject!);
-  return pairFile(ad, `: ${name}`, `<header class=rf-versus><h1>${e(name)}</h1><p class=rf-lead>${e(`People searched for “${term}”. Whoever clicked the ad went on to the page it opens.`)}</p></header>${journeyFigures(ad, page, o.face)}`, o.brand);
+  return pairFile(ad, `: ${name}`, `<header class=rf-versus><h1>${e(name)}</h1><p class=rf-lead>${e(`People searched for “${term}”. Whoever clicked the ad went on to the page it opens.`)}</p></header>${journeyFigures(ad, page, o.face, o.broke)}`, o.brand);
 }

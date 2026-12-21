@@ -888,10 +888,32 @@ describe("smart search", () => {
     expect(items.filter((x) => x.type === "reports")).toMatchObject([{ title: "The ad hides its price", detail: "Ad to page. People saw a price.", href: `/app/compare/${ad.uuid}` }]);
     expect(items.filter((x) => x.type === "findings").map((x) => x.href).sort()).toEqual([`/app/tests/${ad.uuid}?tab=findings#f1`, `/app/tests/${page.uuid}?tab=findings#f1`].sort());
     const { lines } = await t.query(i.spending.list, { token: a.token, team: a.team, from: Date.now() - 60_000, to: Date.now() + 60_000 });
-    expect(lines.filter((l) => l.kind === "test").map((l) => l.label).sort()).toEqual(["Tested book.shop.com", "Tested shop.com"]);
+    expect(lines.filter((l) => l.kind === "test").map((l) => l.label).sort()).toEqual(["Tested the ad for shop.com", "Tested the landing page on book.shop.com"]);
     // A competitor's side is still left out.
     await patch("competitor");
     expect((await find()).items.filter((x) => x.type === "findings").map((x) => x.title)).toEqual(["No price in the ad"]);
+  });
+  test("a project is still being tested while the landing page is, once its ad test has finished", async () => {
+    const t = start(), a = await join(t, "ann@example.com"), who = { token: a.token, team: a.team };
+    await credit(t, a.team, 50);
+    const [ad, page] = [await t.mutation(i.runs.create, { ...runArgs(a.token, a.team), host: "shop.com" }), await t.mutation(i.runs.create, { ...runArgs(a.token, a.team), host: "book.shop.com" })];
+    const now = async (adStatus: "paused" | "finished", status: "queued" | "running" | "paused" | "finished", relation: "adToPage" | "competitor" = "adToPage") => {
+      await t.run(async (c) => {
+        const row = async (u: string) => (await c.db.query("runs").withIndex("by_uuid", (q) => q.eq("uuid", u)).unique())!;
+        await c.db.patch((await row(ad.uuid))._id, { pair: ad.uuid, relation, side: 0, subject: "searchAd", status: adStatus });
+        await c.db.patch((await row(page.uuid))._id, { pair: ad.uuid, relation, side: 1, status, done: 1, visitors: 2 });
+      });
+      const site = (await t.query(i.projects.list, who)).find((x) => x.host === "shop.com")!, [test] = (await t.query(i.projects.tests, { ...who, host: "shop.com" })).tests;
+      expect(test!.page).toEqual(site.latest.page);
+      return [site.running, site.latest.page];
+    };
+    expect(await now("finished", "running")).toEqual([true, { status: "running", done: 1, visitors: 2 }]);
+    expect((await now("finished", "queued"))[0]).toBe(true);
+    // A page held by a paused ad test isn't being tested, nor is a paused or finished one.
+    expect((await now("paused", "queued"))[0]).toBe(false);
+    expect((await now("finished", "paused"))[0]).toBe(false);
+    expect((await now("finished", "finished"))[0]).toBe(false);
+    expect(await now("finished", "running", "competitor")).toEqual([false, null]);
   });
 });
 

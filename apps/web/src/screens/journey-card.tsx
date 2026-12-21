@@ -2,7 +2,7 @@
 // An ad-to-page test on one page: where it stands, how many people got how far, and what those who clicked said on the page.
 import { journey, journeySteps, KINDS, messageMatch, missingNote, adNotes, title, type Run } from "@climbos/engine";
 import { plural } from "@/lib/format";
-import { isOver, journeyNow, type JourneySide } from "@/lib/journey";
+import { begun, isOver, journeyNow, type JourneySide } from "@/lib/journey";
 import { ButtonLink, Card, cx, Meter, Row, Tag, Waiting } from "@/ui/kit";
 import { Badge } from "./visitors";
 
@@ -13,7 +13,7 @@ const RESULT = { pass: { text: "Passed", tone: "green" }, warning: { text: "Coul
 /** How far one side is. A test that hasn't started shows an empty bar, not the people it was first planned for. */
 function Progress({ part, name, one }: { part: JourneyPart; name: string; one: string }) {
   const { status, done, visitors } = part.info, all = done >= visitors && visitors > 0;
-  const says = status === "queued" ? "Waiting to start" : status === "paused" ? `Paused with ${done} of ${plural(visitors, one)} done` : all ? "Writing the report" : done ? `${done} of ${plural(visitors, one)} done` : "Getting ready";
+  const says = status === "queued" ? (done ? `Waiting for a free spot with ${done} of ${plural(visitors, one)} done` : "Waiting to start") : status === "paused" ? `Paused with ${done} of ${plural(visitors, one)} done` : all ? "Writing the report" : done ? `${done} of ${plural(visitors, one)} done` : "Getting ready";
   return (
     <div className="flex flex-col gap-2 rounded-card border border-line-2 p-4">
       <div className="flex flex-wrap items-baseline justify-between gap-x-4"><h2 className="text-section-title">{name}</h2><p className="tabular-nums text-fg-2">{says}</p></div>
@@ -24,7 +24,7 @@ function Progress({ part, name, one }: { part: JourneyPart; name: string; one: s
 
 export function JourneyCard({ ad, page }: { ad: JourneyPart | null; page: JourneyPart | null }) {
   // Nothing is counted until every test that is over has been read, or people would look as if they never finished.
-  const loading = ad?.info.status === "finished" && (!ad.run || Boolean(page && isOver(page.info) && !page.run)), read = !loading && ad?.info.status === "finished" ? ad.run : null, j = read && journey(read, page?.run ?? null), now = journeyNow(ad?.info, page?.info, j ? j.clicked : null);
+  const loading = ad?.info.status === "finished" && (!ad.run || Boolean(page && isOver(page.info) && !page.run)), read = !loading && ad?.info.status === "finished" ? ad.run : null, j = read && journey(read, page?.run ?? null), now = journeyNow(ad?.info, page?.info, j ? j.clicked : null, Boolean(page?.run && begun(page.run.visits)));
   if (!now) return null;
   const { state } = now, live = (p: JourneyPart | null) => (p && !isOver(p.info) ? p : null), adLive = live(ad), pageLive = state === "playing" || (state === "alone" && page?.info.status !== "queued") ? live(page) : null;
   // The page's numbers wait until its people are done, so they never count half of them.

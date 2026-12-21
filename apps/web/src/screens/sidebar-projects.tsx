@@ -9,7 +9,7 @@ import { cx, Field, Icon, IconButton, Menu } from "@/ui/kit";
 import { useApp } from "./app";
 import { rowLook } from "@/lib/test-types";
 import { projectActive, projectHref, useBelonging } from "@/lib/where";
-import { DeleteConfirm, type Site, SiteIcon, SORT_NAME, SORTS, sortSites, useSiteMenu, useSort } from "./projects";
+import { DeleteConfirm, pageNow, type Site, SiteIcon, SORT_NAME, SORTS, sortSites, useSiteMenu, useSort } from "./projects";
 
 export const askHref = (q: string) => `/app/search?q=${encodeURIComponent(q.trim())}`;
 
@@ -31,7 +31,7 @@ export function SmartFind({ value, onChange }: { value: string; onChange: (v: st
 
 function SiteLine({ s, active, onDragStart, onDrop, dragging }: { s: Site; active: boolean; onDragStart: () => void; onDrop: () => void; dragging: boolean }) {
   const [sheet, setSheet] = useState<"delete" | null>(null), [over, setOver] = useState(false), items = useSiteMenu(s, setSheet);
-  const status = s.running ? (s.latest.status === "queued" ? "Waiting to start" : `Testing · ${s.latest.done} of ${s.latest.visitors}`) : s.latest.status === "paused" ? "Paused" : `${day(s.latest.date)}${s.latest.relation === "adToPage" ? " · Ad to page" : s.latest.other ? ` · vs ${s.latest.other}` : s.latest.title ? ` · ${s.latest.title}` : ""}`;
+  const status = pageNow(s.latest)?.text ?? (s.running ? (s.latest.status === "queued" ? "Waiting to start" : `Testing · ${s.latest.done} of ${s.latest.visitors}`) : s.latest.status === "paused" ? "Paused" : `${day(s.latest.date)}${s.latest.relation === "adToPage" ? " · Ad to page" : s.latest.other ? ` · vs ${s.latest.other}` : s.latest.title ? ` · ${s.latest.title}` : ""}`);
   return (
     <li draggable onDragStart={(e) => { e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", s.host); onDragStart(); }} onDragOver={(e) => { if (dragging) { e.preventDefault(); setOver(true); } }} onDragLeave={() => setOver(false)} onDrop={(e) => { e.preventDefault(); setOver(false); onDrop(); }}
       className={cx("group relative rounded-control", over && "shadow-[inset_0_2px_0_var(--leaf)]")}>

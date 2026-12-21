@@ -58,6 +58,26 @@ describe("before the page is tested", () => {
       expect(html).not.toContain('role="meter"');
     }
   });
+  test("a paused page won't start by itself, whether the ad test still runs or has finished", () => {
+    const early = card(bare(0, "running", { done: 2 }), bare(1, "paused", { pause: "owner" }));
+    expect(early.state).toBe("waiting");
+    expect(early.said).toContain("The landing page test is paused, so it won’t start until someone resumes it.");
+    expect(early.said).not.toContain("starts when");
+    expect(card(bare(0, "paused", { pause: "limit" }), bare(1, "paused", { pause: "owner" })).said).toContain("The ad test is paused at its spending limit.");
+    const none = { ...pageRun(0), visits: pageRun(0).visits.map((v) => ({ ...v, status: { waiting: {} }, steps: [] }) as unknown as Visit) };
+    const late = card(ended(2), { info: info(1, "paused", { pause: "owner" }), run: none });
+    expect(late.said).toContain("The landing page test is paused, so it won’t start until someone resumes it.");
+    expect(late.said).not.toContain("wait where they are");
+    // Someone is on the page, or has been.
+    const begun = { ...none, visits: none.visits.map((v, i) => (i ? v : ({ ...v, status: { browsing: {} } } as unknown as Visit))) };
+    expect(card(ended(2), { info: info(1, "paused", { pause: "owner" }), run: begun }).said).toContain("wait where they are");
+    expect(card(ended(2), bare(1, "paused", { pause: "limit", done: 1 })).said).toContain("wait where they are");
+  });
+  test("a page in line again after people finished doesn't say it hasn't started", () => {
+    const { said } = card(ended(2), bare(1, "queued", { done: 1, visitors: 2 }));
+    expect(said).toContain("Waiting for a free spot with 1 of 2 visitors done");
+    expect(said).not.toContain("Waiting to start");
+  });
   test("a page stopped while the ad test still runs isn't promised any more", () => {
     const { said, state } = card(bare(0, "running", { done: 1 }), bare(1, "failed"));
     expect(state).toBe("stopped");

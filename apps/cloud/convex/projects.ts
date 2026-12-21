@@ -8,6 +8,7 @@ import { forget } from "./outcomes";
 import { fail } from "./lib";
 import { folderOf } from "./folders";
 import { shownPeople } from "./runs";
+import { landing } from "./same";
 import { MOST_AUDIENCES } from "./audiences";
 import { audience } from "./schema";
 import { gradeOf } from "./studies";
@@ -47,10 +48,11 @@ function cleanHosts(hosts: string[]) {
   return out;
 }
 
-const brief = (r: Doc<"runs">, other: string | null) => ({
+/** `page` is the landing page test of an ad-to-page pair, whose people are the ad's clickers once it began. */
+const brief = (r: Doc<"runs">, other: string | null, page?: Doc<"runs">) => ({
   uuid: r.uuid, pair: r.pair ?? null, other, status: r.status, date: r.date, score: graded(r) ? r.score! : null, kind: r.kind ?? ("full" as const),
   ...shownPeople(r), relation: r.relation ?? null, retest: Boolean(r.retest), condition: r.condition ?? null, headline: r.headline ?? null,
-  study: r.study ?? null, audience: r.audience?.name ?? null, subject: r.subject ?? null, title: r.title ?? null,
+  study: r.study ?? null, audience: r.audience?.name ?? null, subject: r.subject ?? null, title: r.title ?? null, page: page ? { status: page.status, done: page.done, visitors: page.visitors } : null,
 });
 
 export const list = internalQuery({
@@ -60,6 +62,7 @@ export const list = internalQuery({
     const recent = await ctx.db.query("runs").withIndex("by_team_date", (q) => q.eq("team", team._id).eq("deletedAt", undefined)).order("desc").take(RECENT);
     // The other site of a comparison: its first competitor, whichever sides are left.
     const others = new Map(recent.filter((r) => r.pair && r.side).sort((a, b) => b.side! - a.side!).map((r) => [r.pair!, r.host]));
+    const pages = new Map(recent.filter((r) => r.pair && r.side && landing(r)).map((r) => [r.pair!, r])), pageOf = (r: Doc<"runs">) => (r.pair ? pages.get(r.pair) : undefined);
     const byHost = new Map<string, Doc<"runs">[]>();
     for (const r of recent) if (!r.side) { const h = norm(r.host); byHost.set(h, [...(byHost.get(h) ?? []), r]); }
     const rows = await rowsOf(ctx, team._id), meta = new Map(rows.map((p) => [p.host, p]));
@@ -81,10 +84,11 @@ export const list = internalQuery({
       return {
         host, pinned: Boolean(p?.pinned), order: p?.order ?? null, folder: folder && folders.has(folder) ? folder : null,
         /** A new test brings an archived site back. */ archived: p?.archivedAt !== undefined && latest.date <= p.archivedAt,
-        latest: brief(latest, latest.pair ? (others.get(latest.pair) ?? null) : null),
+        latest: brief(latest, latest.pair ? (others.get(latest.pair) ?? null) : null, pageOf(latest)),
         grade: combinedGrade ?? grades[0]?.score ?? null, gradeAt: grades[0]?.date ?? null, trend: grades.slice(0, 8).map((r) => r.score!).reverse(),
         /** The grade is the combined grade of the newest audience test. */ combined: combinedGrade !== null,
-        running: tests.some((t) => ["queued", "running"].includes(t.status)), tests: tests.length, problems: open.get(host) ?? 0, nextAt: next.get(host) ?? null,
+        /** A landing page waits for its ad test, so it counts once that has finished. */
+        running: tests.some((t) => ["queued", "running"].includes((t.status === "finished" ? (pageOf(t) ?? t) : t).status)), tests: tests.length, problems: open.get(host) ?? 0, nextAt: next.get(host) ?? null,
       };
     });
     return out.sort((a, b) => b.latest.date - a.latest.date);
@@ -98,14 +102,14 @@ export const tests = internalQuery({
     const { team } = await member(ctx, args.token, args.team, "viewer"), host = norm(args.host);
     const rows = await testsOf(ctx, team._id, host, 200);
     const p = await ctx.db.query("projects").withIndex("by_team_host", (q) => q.eq("team", team._id).eq("host", host)).unique();
-    const others = await Promise.all(rows.map(async (r) => (r.pair ? ((await ctx.db.query("runs").withIndex("by_pair", (q) => q.eq("pair", r.pair)).take(4)).filter((x) => x.side && !x.deletedAt).sort((a, b) => a.side! - b.side!)[0]?.host ?? null) : null)));
+    const sides = await Promise.all(rows.map(async (r) => (r.pair ? (await ctx.db.query("runs").withIndex("by_pair", (q) => q.eq("pair", r.pair)).take(4)).filter((x) => x.side && !x.deletedAt).sort((a, b) => a.side! - b.side!)[0] : undefined)));
     const folder = (p?.folder as string | undefined) ?? rows.find((r) => r.folder)?.folder ?? null;
     // Each saved audience with its newest grade and the trend of its last eight.
     const audiences = (p?.audiences ?? []).map((a) => {
       const own = rows.filter((r) => r.audience?.set === a.set && siteGraded(r));
       return { set: a.set, name: a.name, grade: own[0]?.score ?? null, gradeAt: own[0]?.date ?? null, run: own[0]?.uuid ?? null, trend: own.slice(0, 8).map((r) => r.score!).reverse() };
     });
-    return { host, pinned: Boolean(p?.pinned), folder: folder && (await ctx.db.get(folder as Id<"folders">)) ? folder : null, archived: p?.archivedAt !== undefined && (rows[0]?.date ?? 0) <= p.archivedAt, tests: rows.map((r, n) => brief(r, others[n] ?? null)), audiences };
+    return { host, pinned: Boolean(p?.pinned), folder: folder && (await ctx.db.get(folder as Id<"folders">)) ? folder : null, archived: p?.archivedAt !== undefined && (rows[0]?.date ?? 0) <= p.archivedAt, tests: rows.map((r, n) => brief(r, sides[n]?.host ?? null, sides[n] && landing(sides[n]) ? sides[n] : undefined)), audiences };
   },
 });
 

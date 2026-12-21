@@ -2,8 +2,9 @@
 import "server-only";
 import { earlierOf } from "@climbos/cloud/same";
 import type { Result } from "@climbos/cloud/client";
-import { faceOf, faceUrl, inLanguage, journeyHtml, languages, phrases, reportHtml, slidesHtml, versusHtml, type Brand, type ReportPart, type Run } from "@climbos/engine";
-import { isOver } from "@/lib/journey";
+import { faceOf, faceUrl, inLanguage, journey, journeyHtml, languages, phrases, reportHtml, slidesHtml, versusHtml, type Brand, type ReportPart, type Run } from "@climbos/engine";
+import { AD_UNFINISHED } from "@climbos/cloud/journeys";
+import { isOver, journeyNow } from "@/lib/journey";
 import { cloud, CloudError, env } from "./cloud";
 import { studyHtml } from "./study-html";
 import { assemble } from "./tests";
@@ -75,15 +76,21 @@ export async function pairOf(who: Who, pair: string) {
   const [a, b, ...more] = await cloud("runs.pair", { ...who, pair });
   if (a?.relation === "adToPage") {
     if (!b) throw new CloudError("invalid", "One of the two tests was deleted. Read the report of the other one instead.");
+    if (isOver(a) && a.status !== "finished") throw new CloudError("invalid", AD_UNFINISHED);
     if (a.status !== "finished" || !isOver(b)) throw new CloudError("invalid", "The numbers are ready when the ad test has finished and the landing page test is over.");
     return { a: assemble(a), b: assemble(b), more: [], relation: a.relation, host: a.host, sides: [a, b] as const };
   }
   if (!a?.relation || !b || [a, b, ...more].some((r) => r.status !== "finished")) throw new CloudError("invalid", "The comparison is ready when every test has finished.");
   return { a: assemble(a), b: assemble(b), more: more.map(assemble), relation: a.relation, host: a.host, sides: [a, b] as const };
 }
+/** Why the page's test ended without a report, though people clicked. */
+function brokeOff(ad: Run, page: Run, [a, b]: Awaited<ReturnType<typeof pairOf>>["sides"]) {
+  const now = journeyNow(a, b, journey(ad, page)?.clicked ?? null);
+  return now?.state === "stopped" ? [now.text, now.more].filter(Boolean).join(" ") : undefined;
+}
 export async function exportPair(who: Who, pair: string) {
-  const { a, b, more, relation, host } = await pairOf(who, pair), [brand, face] = await Promise.all([cloud("shares.brand", who).then(brandOf), facesOf(a)]);
-  return { html: relation === "adToPage" ? journeyHtml(a, b, { host, brand, face }) : versusHtml(a, b, relation, { brand, face, more }), host };
+  const { a, b, more, relation, host, sides } = await pairOf(who, pair), [brand, face] = await Promise.all([cloud("shares.brand", who).then(brandOf), facesOf(a)]);
+  return { html: relation === "adToPage" ? journeyHtml(a, b, { host, brand, face, broke: brokeOff(a, b, sides) }) : versusHtml(a, b, relation, { brand, face, more }), host };
 }
 export async function pdfOf(html: string) {
   const r = await fetch(`${env("RUNNER_URL")}/pdf`, { method: "POST", headers: { authorization: `Bearer ${env("RENDER_SECRET")}`, "content-type": "text/html" }, body: html, signal: AbortSignal.timeout(90_000) }).catch(() => null);

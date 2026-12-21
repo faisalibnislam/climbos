@@ -52,7 +52,7 @@ export const list = internalQuery({
         studies.set(r.study, line); who.push(r.by);
         continue;
       }
-      lines.push({ id: r.uuid, kind: "test", label: `${r.pair && r.relation !== "adToPage" ? "Compared" : r.kind === "quick" ? "Quick check of" : "Tested"} ${r.host}${r.deletedAt ? " (deleted)" : ""}`, by: r.by ?? null, at: r.date, amount, real, calls: 0, run: r.deletedAt ? null : r.uuid, ...(r.chat ? { chat: r.chat } : {}) });
+      lines.push({ id: r.uuid, kind: "test", label: `${r.relation === "adToPage" ? (r.side ? "Tested the landing page on" : "Tested the ad for") : r.pair ? "Compared" : r.kind === "quick" ? "Quick check of" : "Tested"} ${r.host}${r.deletedAt ? " (deleted)" : ""}`, by: r.by ?? null, at: r.date, amount, real, calls: 0, run: r.deletedAt ? null : r.uuid, ...(r.chat ? { chat: r.chat } : {}) });
       who.push(r.by);
     }
     const hosts = new Map([...live, ...gone].filter((r) => r.study).map((r) => [r.study!, r.host]));
