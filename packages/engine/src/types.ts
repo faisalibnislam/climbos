@@ -151,6 +151,10 @@ export const is = (s: VisitStatus, kind: "waiting" | "browsing" | "interview" | 
 export const isComplete = (v: Visit) => "finished" in v.status && v.interview != null;
 export const completed = (r: Run) => r.visits.filter(isComplete);
 export const hostOf = (url: string) => new URL(url).hostname.replace(/^www\./, "");
+/** What a report calls what was tested: a website's host, or a page's title. A page is played on the scene's address, which nobody should see. */
+export const nameOf = (run: Pick<Run, "setup">) => (run.setup.subject ? run.setup.subject.title.trim() || "Untitled page" : hostOf(run.setup.url));
+/** The address a report shows beside that name: the website's, the link a page came from, or none. */
+export const addressOf = (run: Pick<Run, "setup">) => (run.setup.subject ? (run.setup.subject.link ?? "") : run.setup.url);
 export const pagesSeen = (v: Visit) => new Set(v.steps.map((s) => s.url.split("#")[0])).size;
 
 /** True when this visitor thinks in a language other than English in this test. */

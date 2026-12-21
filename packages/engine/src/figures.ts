@@ -6,7 +6,7 @@ import { quickFigures } from "./quick.ts";
 import { compare, groupRows, scorecard, stats, technical, type GroupKind } from "./scoring.ts";
 import { faceOf } from "./faces.ts";
 import { conditions } from "./prompts.ts";
-import { completed, hostOf, ids, isFriction, title, type Act, type CheckArea, type Finding, type Leave, type Mood, type Persona, type Run, type Visit } from "./types.ts";
+import { completed, hostOf, ids, nameOf, isFriction, title, type Act, type CheckArea, type Finding, type Leave, type Mood, type Persona, type Run, type Visit } from "./types.ts";
 
 export const escapeHtml = (s: string) => s.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&#39;");
 const e = escapeHtml;
@@ -194,7 +194,7 @@ export function questions(run: Run) {
 /** The first thing anyone reads: the verdict, why, and the grade. */
 export function hero(run: Run, meta: string, caution: string) {
   const a = run.analysis, card = scorecard(run);
-  return `<header class=rf-hero><div><p class=rf-meta>${meta}</p><h1>${e(a?.headline ?? run.site?.name ?? hostOf(run.setup.url))}</h1>${a ? `<p class=rf-lead>${e(a.summary)}</p>` : ""}${run.setup.mode === "task" ? `<p><b>Their task:</b> ${e(run.setup.task)}</p>` : ""}<p class=rf-note>${e(caution)}</p></div>${card ? dial(card.letter, card.overall) : ""}</header>${run.setup.condition ? `<p class=rf-trial><b>Trial conditions, no grade.</b> ${e(conditions[run.setup.condition].says)} Don’t compare this test with ordinary ones.</p>` : ""}`;
+  return `<header class=rf-hero><div><p class=rf-meta>${meta}</p><h1>${e(a?.headline ?? run.site?.name ?? nameOf(run))}</h1>${a ? `<p class=rf-lead>${e(a.summary)}</p>` : ""}${run.setup.mode === "task" ? `<p><b>Their task:</b> ${e(run.setup.task)}</p>` : ""}<p class=rf-note>${e(caution)}</p></div>${card ? dial(card.letter, card.overall) : ""}</header>${run.setup.condition ? `<p class=rf-trial><b>Trial conditions, no grade.</b> ${e(conditions[run.setup.condition].says)} Don’t compare this test with ordinary ones.</p>` : ""}`;
 }
 
 /** The charts every version of the report shows, in reading order. `still` is for paper, where nothing can be pointed at. */

@@ -3,10 +3,10 @@
 import { block, dial, escapeHtml as e, figureCss, one, pct, portrait, vars, whole, type FaceSource } from "./figures.ts";
 import { pageCss, type Brand } from "./report.ts";
 import { scorecard, stats } from "./scoring.ts";
-import { completed, hostOf, title, type Run, type Visit } from "./types.ts";
+import { addressOf, completed, nameOf, title, type Run, type Visit } from "./types.ts";
 
 export type Relation = "competitor" | "versions";
-export const sideNames = (a: Run, b: Run, relation: Relation): [string, string] => (relation === "versions" ? ["Version A", "Version B"] : [hostOf(a.setup.url), hostOf(b.setup.url)]);
+export const sideNames = (a: Run, b: Run, relation: Relation): [string, string] => (relation === "versions" ? ["Version A", "Version B"] : [nameOf(a), nameOf(b)]);
 /** Grades move about this much between two tests of the same thing, so a smaller gap says nothing. */
 const CLOSE = 8;
 
@@ -37,7 +37,7 @@ export function versusFigures(a: Run, b: Run, relation: Relation, from?: FaceSou
   const [p, q] = sideNames(a, b, relation), key = `<ul class=rf-key><li><i class=rf-a></i>${e(p)}</li><li><i class=rf-b></i>${e(q)}</li></ul>`, [x, y] = [scorecard(a)!, scorecard(b)!], n = v.people.length;
   const verdict = v.close ? "Too close to call" : `${x.overall > y.overall ? p : q} graded higher`;
   const lead = n ? `${v.preferred[0]} of ${n} visitors rated ${p} higher, ${v.preferred[1]} rated ${q} higher, and ${n - v.preferred[0] - v.preferred[1]} saw little difference.` : "No visitor finished both sides.";
-  const side = (r: Run, name: string, c: typeof x) => `<div>${dial(c.letter, c.overall)}<div><h2>${e(name)}</h2><p class=rf-note>${e(r.setup.url)}</p><p>${e(r.analysis!.headline)}</p></div></div>`;
+  const side = (r: Run, name: string, c: typeof x) => `<div>${dial(c.letter, c.overall)}<div><h2>${e(name)}</h2><p class=rf-note>${e(addressOf(r))}</p><p>${e(r.analysis!.headline)}</p></div></div>`;
   const rows = v.rows.map((r) => `<div><span>${e(r.title)}</span><span class=rf-scale><i class="rf-span rf-mid" style="left:${pct(Math.min(r.a, r.b))};width:${pct(Math.abs(r.a - r.b))}"></i><i class=rf-a style="left:${pct(r.a)}"></i><i class=rf-b style="left:${pct(r.b)}"></i></span><span class=rf-score>${whole(r.a)} · ${whole(r.b)}</span></div>`).join("");
   const heads = `<tr><th></th><th>${e(p)}</th><th>${e(q)}</th></tr>`, counts = v.counts.map((c) => `<tr><th>${e(c.title)}</th><td>${c.a} of ${v.of[0]}</td><td>${c.b} of ${v.of[1]}</td></tr>`).join("");
   const people = v.people.map((r) => `<tr><th><span class=rf-who>${portrait(r.a.persona, from, "rf-small-face")}<span>${e(r.a.persona.name)}<small>${r.a.persona.age}, ${e(r.a.persona.occupation)}</small></span></span></th>${[r.a, r.b].map((o, i) => `<td${(i === 0 ? r.gap <= -0.5 : r.gap >= 0.5) ? " class=rf-more" : ""}><b>${one(mean(o))}</b><small>${e(title("leave", o.leaveReason))}</small></td>`).join("")}</tr>`).join("");
@@ -56,14 +56,14 @@ export const versusCss = `.rf-versus h1{font-size:30px;font-weight:700;line-heig
 export function versusHtml(a: Run, b: Run, relation: Relation, o: { brand?: Brand | null; face?: FaceSource; /** More competitors, in order. */ more?: Run[] } = {}) {
   const { brand } = o, color = brand && /^#[0-9a-fA-F]{6}$/.test(brand.color) ? `:root{--accent:light-dark(${brand.color},color-mix(in oklab,${brand.color} 55%,#fff));--wash:${brand.color}}` : "";
   const top = brand ? `<div class=brand>${brand.logo ? `<img alt="${e(brand.company)}" src="${e(brand.logo)}">` : `<b>${e(brand.company)}</b>`}</div>` : "", foot = brand ? [brand.footer || brand.company, brand.website].filter(Boolean).map(e).join(" · ") : `Made with climbOS · © ${new Date(a.date).getUTCFullYear()} Space Cherries LLC. All rights reserved.`;
-  return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'"><title>${e(`${brand?.company ?? "climbOS"} comparison: ${o.more?.length ? [a, b, ...o.more].map((r) => hostOf(r.setup.url)).join(", ") : sideNames(a, b, relation).join(" and ")}`)}</title><style>${vars}${figureCss}${pageCss}${versusCss}${versusManyCss}${color}</style></head><body><main class=rf>${top}${o.more?.length ? versusManyFigures([a, b, ...o.more], o.face) : versusFigures(a, b, relation, o.face)}<footer>${foot}</footer></main></body></html>`;
+  return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'"><title>${e(`${brand?.company ?? "climbOS"} comparison: ${o.more?.length ? [a, b, ...o.more].map(nameOf).join(", ") : sideNames(a, b, relation).join(" and ")}`)}</title><style>${vars}${figureCss}${pageCss}${versusCss}${versusManyCss}${color}</style></head><body><main class=rf>${top}${o.more?.length ? versusManyFigures([a, b, ...o.more], o.face) : versusFigures(a, b, relation, o.face)}<footer>${foot}</footer></main></body></html>`;
 }
 
 /** Three or four sites at once: your website first, then up to three competitors, seen by the same visitors. */
 export function versusMany(all: Run[]) {
   const cards = all.map((r) => scorecard(r));
   if (all.length < 2 || cards.some((c) => !c) || all.some((r) => !r.analysis)) return null;
-  const names = all.map((r) => hostOf(r.setup.url)), first = cards[0]!;
+  const names = all.map(nameOf), first = cards[0]!;
   const rows = [{ title: "Overall", values: cards.map((c) => c!.overall) }, ...first.scores.flatMap((s) => { const v = cards.map((c) => c!.scores.find((t) => t.id === s.id)?.value); return v.every((x) => x !== undefined) ? [{ title: s.title, values: v as number[] }] : []; })];
   const byPerson = all.map((r) => new Map(completed(r).map((v) => [v.persona.id, v])));
   const people = completed(all[0]!).flatMap((v) => { const each = byPerson.map((m) => m.get(v.persona.id)); return each.every(Boolean) ? [{ person: v.persona, visits: each as Visit[], means: (each as Visit[]).map(mean) }] : []; });
@@ -89,7 +89,7 @@ export function versusManyFigures(all: Run[], from?: FaceSource) {
   const grades = v.rows.map((r) => { const b = best(r.values); return `<tr><th>${e(r.title)}</th>${r.values.map((x, i) => cell(`<b>${whole(x)}</b>`, i === b)).join("")}</tr>`; }).join("");
   const counts = v.counts.map((c) => { const b = best(c.values, c.fewer); return `<tr><th>${e(c.title)}</th>${c.values.map((x, i) => cell(`${x} of ${v.of[i]}`, i === b)).join("")}</tr>`; }).join("");
   const people = v.people.map((p) => { const b = best(p.means); return `<tr><th><span class=rf-who>${portrait(p.person, from, "rf-small-face")}<span>${e(p.person.name)}<small>${p.person.age}, ${e(p.person.occupation)}</small></span></span></th>${p.visits.map((o, i) => cell(`<b>${one(p.means[i]!)}</b><small>${e(title("leave", o.leaveReason))}</small>`, i === b)).join("")}</tr>`; }).join("");
-  const sides = all.map((r, i) => `<div>${dial(cards[i]!.letter, cards[i]!.overall)}<div><h2>${e(v.names[i]!)}</h2><p class=rf-note>${e(r.setup.url)}</p><p>${e(r.analysis!.headline)}</p></div></div>`).join("");
+  const sides = all.map((r, i) => `<div>${dial(cards[i]!.letter, cards[i]!.overall)}<div><h2>${e(v.names[i]!)}</h2><p class=rf-note>${e(addressOf(r))}</p><p>${e(r.analysis!.headline)}</p></div></div>`).join("");
   return `<header class=rf-versus><h1>${e(verdict)}</h1><p class=rf-lead>${e(lead)}</p><div class=rf-sides>${sides}</div><p class=rf-note>The same visitors tried every website. They are simulated, and grades move a few points between tests, so treat a small gap as a tie. This shows what each site makes hard. It doesn’t say which would sell more.</p></header>`
     + block("Grades side by side", "From 0 to 100. The best in each row is marked.", `<div class=rf-wide><table class="rf-table rf-many">${heads}${grades}</table></div>`)
     + block("What visitors did", "", `<div class=rf-wide><table class="rf-table rf-many">${heads}${counts}</table></div>`)

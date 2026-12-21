@@ -4,7 +4,7 @@ import { badge, changes, checks as squares, describe, escapeHtml, figureCss, fig
 import { unsure, whyHtml } from "./insight.ts";
 import { compare, groupKinds, groupRows, isSmall, needsCaution, technical } from "./scoring.ts";
 import { quickFigures } from "./quick.ts";
-import { about, completed, hostOf, ids, title, viewport, type CheckArea, type Run, type Step, type Visit } from "./types.ts";
+import { about, addressOf, completed, ids, nameOf, title, viewport, type CheckArea, type Run, type Step, type Visit } from "./types.ts";
 
 /** A team's own name and look on its reports, instead of climbOS's. */
 export type Brand = { company: string; color: string; website: string; footer: string; /** The logo as a data: address. */ logo?: string };
@@ -35,7 +35,7 @@ export const resultWord = { pass: "Pass", warning: "Could be better", fail: "Pro
 
 export function reportHtml(run: Run, o: ReportOptions = {}): string {
   const { brand } = o, shows = (p: ReportPart) => !o.parts || o.parts.includes(p), a = run.analysis, done = completed(run), maker = brand?.company ?? "climbOS", still = Boolean(o.pdf);
-  const visit = (id: string) => run.visits.find((v) => v.id === id), name = run.site?.name ?? hostOf(run.setup.url);
+  const visit = (id: string) => run.visits.find((v) => v.id === id), name = run.site?.name ?? nameOf(run);
   const day = (iso: string, time: boolean) => new Intl.DateTimeFormat("en-US", { dateStyle: "long", ...(time ? { timeStyle: "short" as const } : {}), timeZone: o.timeZone ?? "UTC" }).format(new Date(iso));
   let b = "";
   const index: [string, string][] = [];
@@ -95,7 +95,7 @@ export function reportHtml(run: Run, o: ReportOptions = {}): string {
   if (!quick && shows("questions")) b += questions(run) + unsure(run);
   section("How this was made", `<p>${method(run, brand).map(e).join(" ")}</p>`);
 
-  const top = `${brand ? `<div class=brand>${brand.logo ? `<img alt="${e(brand.company)}" src="${e(brand.logo)}">` : `<b>${e(brand.company)}</b>`}</div>` : ""}${hero(run, `<b>${e(name)}</b> · ${e(run.setup.url)}<br>${day(run.date, true)} · ${plural(done.length, "simulated visitor")} · ${e(title("mode", run.setup.mode))}${!brand && chatApp(run.setup.visitorModel) ? ` · Made with ${e(chatApp(run.setup.visitorModel)!)}` : ""}`, `The visitors are simulations played by ${brand ? "an AI model" : chatApp(run.setup.visitorModel) ?? "Claude"}. They are good at finding problems and poor at predicting how many real people will sign up or buy. Check important decisions with real people.`)}`;
+  const top = `${brand ? `<div class=brand>${brand.logo ? `<img alt="${e(brand.company)}" src="${e(brand.logo)}">` : `<b>${e(brand.company)}</b>`}</div>` : ""}${hero(run, `<b>${e(name)}</b>${addressOf(run) ? ` · ${e(addressOf(run))}` : ""}<br>${day(run.date, true)} · ${plural(done.length, "simulated visitor")} · ${e(title("mode", run.setup.mode))}${!brand && chatApp(run.setup.visitorModel) ? ` · Made with ${e(chatApp(run.setup.visitorModel)!)}` : ""}`, `The visitors are simulations played by ${brand ? "an AI model" : chatApp(run.setup.visitorModel) ?? "Claude"}. They are good at finding problems and poor at predicting how many real people will sign up or buy. Check important decisions with real people.`)}`;
   const nav = still || index.length < 3 ? "" : `<nav aria-label="In this report">${index.map(([id, t]) => `<a href="#${id}">${e(t)}</a>`).join("")}</nav>`;
   const foot = brand ? [brand.footer || brand.company, brand.website].filter(Boolean).map(e).join(" · ") : `Made with climbOS · © ${new Date(run.date).getUTCFullYear()} Space Cherries LLC. All rights reserved.`;
   const color = brand && /^#[0-9a-fA-F]{6}$/.test(brand.color) ? `:root{--accent:light-dark(${brand.color},color-mix(in oklab,${brand.color} 55%,#fff));--wash:${brand.color}}` : "";
