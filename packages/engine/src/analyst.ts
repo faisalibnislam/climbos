@@ -3,7 +3,7 @@ import { spreadTraits } from "./spread.ts";
 import { LOOKS, withFaces, type Look } from "./faces.ts";
 import { type Block, type Brain, type Job, cutOff, declined, replyText, unreadable } from "./claude.ts";
 import { array, boolean, choice, integer, object, problem, string, type Schema } from "./schema.ts";
-import { completed, type Analysis, type Audit, type Effort, type Finding, type FindingArea, type Media, type Persona, type Run, type Severity, type Site, type Visit, type Work, BUYS, COMPANY_SIZES, ids, INBOXES, NETWORKS, patienceBand, skillBand, title, TRAITS, WORK_LEVELS } from "./types.ts";
+import { completed, type Analysis, type Audit, type Effort, type Finding, type FindingArea, type Leaning, type Media, type Persona, type Run, type Severity, type Site, type Visit, type Work, BUYS, COMPANY_SIZES, ids, INBOXES, NETWORKS, patienceBand, skillBand, title, TRAITS, WORK_LEVELS } from "./types.ts";
 import { imageBlock, textBlock } from "./visitor.ts";
 import { USUAL_PAGES } from "./audit.ts";
 import { outOfCharacter } from "./character.ts";
@@ -120,7 +120,7 @@ export class Analyst {
     return t.length <= 200 ? t : `${t.slice(0, 199).replace(/\s+\S*$/, "")}…`;
   }
 
-  async analyse(run: Run, site: Site, audit: Audit, previous?: Analysis): Promise<Analysis> {
+  async analyse(run: Run, site: Site, audit: Audit, previous?: Analysis, leanings: Leaning[] = []): Promise<Analysis> {
     const w = wordsOf(kindOf(run.setup)), who = array(NAMES, `${w.Reader} IDs, such as V01. Only ${w.readers} whose record shows it`);
     const schema = object({
       headline: string("The most important result in one plain sentence"),
@@ -142,6 +142,8 @@ export class Analyst {
     const odd = new Map(outOfCharacter(run).map((o) => [o.visit, o.why]));
     const failed = audit.checks.filter((c) => c.weight > 0).filter((c) => c.result === "fail" || c.result === "warning").map((c) => `- ${c.title}: ${c.detail}`).join("\n");
     const earlier = previous?.findings.map((f, n) => `${n + 1}. ${f.title}: ${f.detail}`).join("\n") ?? "";
+    // What the team found useful comes only as areas and counts, and only when there are enough. Without it the records read as before.
+    const heard = leanings.length ? `\nWHAT THIS TEAM FOUND USEFUL IN EARLIER REPORTS\n${leanings.map((l) => `- ${l.area}: ${l.useful} useful, ${l.notUseful} not useful`).join("\n")}\nUse this only to choose wording and order among findings of similar weight. Keep every serious problem.\n` : "";
     const r = await this.ask<Draft>(`You are a senior usability researcher writing up a study of simulated ${w.readers}. ${w.Owner} owns the ${w.site} and will act on your findings.
 
 - Every finding must rest on what ${w.readers} did or said in the records. Cite the ${w.readers} and steps that show it.
@@ -164,7 +166,7 @@ ${failed || "None"}
 
 EARLIER PROBLEMS
 ${earlier || "None"}
-
+${heard}
 VISITS
 ${completed(run).map((v) => transcript(v, odd.get(v.id))).join("\n\n")}`)], schema, "high", "report");
     return clean(r, run, site, previous);

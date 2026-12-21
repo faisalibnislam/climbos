@@ -83,4 +83,51 @@ describe("was this useful", () => {
     await t.run(async (c) => { const { eraseRun } = await import("../convex/teams"); await eraseRun(c, (await c.db.query("runs").withIndex("by_uuid", (q) => q.eq("uuid", a)).unique())!); });
     expect(await rows(t)).toHaveLength(1);
   });
+
+  describe("what the report writer hears", () => {
+    /** A report with findings in the given areas, and `n` members each voting on one of them. */
+    const vote = async (t: T, team: Id<"teams">, area: string, useful: boolean, count: number, o: { at?: number; team?: Id<"teams"> } = {}) => {
+      await t.run(async (c) => {
+        const user = await c.db.insert("users", { email: `v${++n}@example.com`, name: "", staff: false, recovery: [], createdAt: Date.now() });
+        const run = (await c.db.query("runs").first())!._id;
+        for (let k = 0; k < count; k++) await c.db.insert("findingVotes", { team: o.team ?? team, run, finding: `F${k + 1}`, area, useful, by: user, at: o.at ?? Date.now() });
+      });
+    };
+    const leanings = (t: T, team: Id<"teams">) => t.run(async (c) => (await import("../convex/votes")).leaningsOf(c, team));
+    test("4 votes in an area say nothing, 5 do, with exactly three keys", async () => {
+      const t = start(), owner = await join(t, "ann@example.com");
+      await report(t, owner.team);
+      await vote(t, owner.team, "navigation", true, 4);
+      expect(await leanings(t, owner.team)).toEqual([]);
+      await vote(t, owner.team, "navigation", false, 1);
+      const got = await leanings(t, owner.team);
+      expect(got).toEqual([{ area: "navigation", useful: 4, notUseful: 1 }]);
+      expect(Object.keys(got[0]!).sort()).toEqual(["area", "notUseful", "useful"]);
+    });
+    test("votes older than 180 days and another team's votes are ignored", async () => {
+      const t = start(), owner = await join(t, "ann@example.com"), other = await join(t, "bob@example.com");
+      await report(t, owner.team);
+      await vote(t, owner.team, "trust", true, 3);
+      await vote(t, owner.team, "trust", true, 3, { at: Date.now() - 181 * 86_400_000 });
+      await vote(t, owner.team, "trust", true, 3, { team: other.team });
+      expect(await leanings(t, owner.team)).toEqual([]);
+      await vote(t, owner.team, "trust", true, 2, { at: Date.now() - 179 * 86_400_000 });
+      expect(await leanings(t, owner.team)).toEqual([{ area: "trust", useful: 5, notUseful: 0 }]);
+    });
+    test("most votes first, at most nine areas", async () => {
+      const t = start(), owner = await join(t, "ann@example.com");
+      await report(t, owner.team);
+      const areas = ["clarity", "navigation", "trust", "content", "forms", "pricing", "accessibility", "performance", "visual", "extra"];
+      for (const [k, a] of areas.entries()) await vote(t, owner.team, a, true, 5 + k);
+      const got = await leanings(t, owner.team);
+      expect(got.map((l) => l.area)).toEqual(areas.slice().reverse().slice(0, 9));
+    });
+    test("runs.claim hands the leanings to the runner", async () => {
+      const t = start(), owner = await join(t, "ann@example.com"), uuid = await report(t, owner.team);
+      await vote(t, owner.team, "forms", true, 6);
+      await t.run(async (c) => { const r = await c.db.query("runs").withIndex("by_uuid", (q) => q.eq("uuid", uuid)).unique(); await c.db.patch(r!._id, { status: "queued" }); });
+      const claimed = await t.mutation(i.runs.claim, {});
+      expect(claimed!.leanings).toEqual([{ area: "forms", useful: 6, notUseful: 0 }]);
+    });
+  });
 });

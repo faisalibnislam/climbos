@@ -12,7 +12,7 @@ import { fakeClaude, server, site } from "./site.ts";
 
 type Any = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 /** The parts of the cloud a runner sees, in memory. Money works as in apps/cloud. */
-async function fakeCloud(o: { balance?: number; limit?: number; visitors?: number; model?: string; url: string }) {
+async function fakeCloud(o: { leanings?: { area: string; useful: number; notUseful: number }[]; balance?: number; limit?: number; visitors?: number; model?: string; url: string }) {
   const people = personas.filter((p) => p.need === "none").slice(0, o.visitors ?? 1);
   const who = o.model ?? "claude-opus-5-5", run = newRun("0D9F2C4E-1111-4222-8333-000000000001", { url: o.url, mode: "blind", task: "", devices: "desktop", personas: people, signedIn: false, spendLimit: 5, visitorModel: who, reportModel: who, prepareModel: o.model, parallelVisitors: 2 });
   const files = await server(() => ({ type: "application/json", body: '{"storageId":"f1"}' }));
@@ -27,7 +27,7 @@ async function fakeCloud(o: { balance?: number; limit?: number; visitors?: numbe
       Object.assign(db, { status: "running", lease: `lease${++db.leases}` });
       const command = db.command;
       db.command = null;
-      return { lease: db.lease, uuid: run.id, body: db.body, visits: [...db.visits].map(([visit, body]) => ({ visit, body })), command, previous: null };
+      return { lease: db.lease, uuid: run.id, body: db.body, visits: [...db.visits].map(([visit, body]) => ({ visit, body })), command, previous: null, leanings: o.leanings ?? [] };
     },
     "runs.beat": () => { const command = db.command; db.command = null; return { command, limit: db.limit, charged: db.charged }; },
     "runs.letGo": (a) => { Object.assign(db, { status: a.paused ? "paused" : "queued", lease: "" }); },
@@ -108,6 +108,17 @@ describe("cloud tests", () => {
     expect((await pdf(reportHtml(run, { pdf: true }))).subarray(0, 5).toString()).toBe("%PDF-");
   });
 
+  test("the report writer is told what the team found useful, and only when it is told", async () => {
+    const withLeaning = await setUp({ visitors: 1, leanings: [{ area: "forms", useful: 7, notUseful: 1 }] });
+    const a = withLeaning.worker(); await a.look(); await a.idle();
+    const bodies = (s: Awaited<ReturnType<typeof setUp>>) => s.claude.requests.map((r) => r.body).filter((b) => b.includes("EARLIER PROBLEMS"));
+    expect(bodies(withLeaning).length).toBe(1);
+    expect(bodies(withLeaning)[0]).toContain("WHAT THIS TEAM FOUND USEFUL");
+    expect(bodies(withLeaning)[0]).toContain("- forms: 7 useful, 1 not useful");
+    const without = await setUp({ visitors: 1 });
+    const b = without.worker(); await b.look(); await b.idle();
+    expect(bodies(without)[0]).not.toContain("WHAT THIS TEAM FOUND USEFUL");
+  });
   test("waits for credit, then goes on", async () => {
     const { db, worker } = await setUp({ balance: 0 }), w = worker();
     await w.look();

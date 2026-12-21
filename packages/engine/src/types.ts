@@ -18,6 +18,8 @@ export type CheckArea = "speed" | "accessibility" | "forms" | "links" | "mobile"
 export type CheckResult = "pass" | "warning" | "fail" | "notChecked";
 export type Severity = "critical" | "high" | "medium" | "low";
 export type FindingArea = "clarity" | "navigation" | "trust" | "content" | "forms" | "pricing" | "accessibility" | "performance" | "visual";
+/** How a team voted on one kind of finding: counts only, never names or text. */
+export type Leaning = { area: FindingArea; useful: number; notUseful: number };
 export type Effort = "small" | "medium" | "large";
 export type RunStatus = "running" | "finished" | "interrupted" | "failed";
 

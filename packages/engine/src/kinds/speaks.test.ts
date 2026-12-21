@@ -56,6 +56,19 @@ describe("a website test asks what it always asked", () => {
     expect(json(await asked((a) => a.secondLook(run, run.analysis!, async () => new Uint8Array([3]), old)))).toEqual(recorded.secondLook);
   });
 
+  it("the team's leanings add one block to what the analyst reads, and nothing else", async () => {
+    const leanings: E.Leaning[] = [{ area: "navigation", useful: 14, notUseful: 3 }];
+    const plain = await asked((a) => a.analyse(run, run.site!, run.audit!, old.analysis, []));
+    expect(json(plain)).toEqual(recorded.analyse);
+    expect(JSON.stringify(plain)).not.toContain("WHAT THIS TEAM FOUND USEFUL");
+    const heard = await asked((a) => a.analyse(run, run.site!, run.audit!, old.analysis, leanings));
+    expect(heard.system).toEqual(plain.system);
+    expect(heard.schema).toEqual(plain.schema);
+    const text = (r: E.Request) => String((r.messages[0]!.content as { text?: string }[]).map((b) => b.text ?? "").join(""));
+    expect(text(heard)).toContain("EARLIER PROBLEMS\n" + (text(plain).split("EARLIER PROBLEMS\n")[1]!.split("\n\nVISITS")[0]!) + "\n\nWHAT THIS TEAM FOUND USEFUL IN EARLIER REPORTS\n- navigation: 14 useful, 3 not useful\nUse this only to choose wording and order among findings of similar weight. Keep every serious problem.\n\nVISITS");
+    expect(text(heard).replace(/\n\nWHAT THIS TEAM[\s\S]*?Keep every serious problem\./, "")).toBe(text(plain));
+  });
+
   it("visitors who think in their own language get the same words", async () => {
     const spanish = { ...run.visits[0]!.persona, language: "Spanish", english: "intermediate" as const };
     const [first] = await visitAs({ ...run.setup, ownLanguage: true }, spanish);

@@ -4,6 +4,7 @@ import { afterFinish as searchesAfter } from "./savedSearches";
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internalMutation, internalQuery, type MutationCtx, type QueryCtx } from "./_generated/server";
+import { leaningsOf } from "./votes";
 import { atLeast, caller, limit, member, membership, type Scope } from "./access";
 import { folderOf } from "./folders";
 import { announce } from "./hooks";
@@ -348,7 +349,7 @@ async function hand(ctx: MutationCtx, run: Doc<"runs">, situations: Record<strin
   const lease = randomToken(16), now = Date.now();
   await ctx.db.patch(run._id, { status: "running", lease, leaseUntil: now + LEASE, attempts: run.attempts + 1, updatedAt: now });
   // What a person signed in to on their Mac stays there, so a Mac test gets nothing from here.
-  return { lease, ...(await whole(ctx, run)), command: run.command ?? null, previous: await previousReport(ctx, run), signIn: run.place === "cloud" ? await signIns.open(ctx, run) : null, situations };
+  return { lease, ...(await whole(ctx, run)), command: run.command ?? null, previous: await previousReport(ctx, run), signIn: run.place === "cloud" ? await signIns.open(ctx, run) : null, situations, leanings: await leaningsOf(ctx, run.team) };
 }
 
 /** Hands the oldest waiting test to a runner, or one whose runner went silent. */

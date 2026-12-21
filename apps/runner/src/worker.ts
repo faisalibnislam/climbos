@@ -1,6 +1,6 @@
 // Takes waiting tests from the cloud and plays them.
 import { CloudError } from "@climbos/cloud/client";
-import { completed, everyVisit, kindOf, RunEngine, scorecard, Stopped, type Brain, type Device, type Progress, type Run, type Store, type Visit } from "@climbos/engine";
+import { completed, everyVisit, kindOf, RunEngine, scorecard, Stopped, type Brain, type Device, type Leaning, type Progress, type Run, type Store, type Visit } from "@climbos/engine";
 import type { Scene } from "@climbos/scenes";
 import { auditor } from "./audit.ts";
 import { CannotOpen, CloudBrowser, launch } from "./browser.ts";
@@ -114,7 +114,7 @@ export class Worker {
       },
     };
     const engine = new RunEngine(run, {
-      brain, store, previous: c.previous ? (JSON.parse(c.previous.body) as Run) : undefined,
+      brain, store, previous: c.previous ? (JSON.parse(c.previous.body) as Run) : undefined, leanings: c.leanings as Leaning[],
       audit: async (setup, progress, signal) => {
         if (subject) {
           progress("Getting the files");

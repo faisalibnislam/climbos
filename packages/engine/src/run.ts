@@ -4,7 +4,7 @@ import { kindOf } from "./kinds/index.ts";
 import { type Brain, ClaudeError, type Waits, dollars, type Reply, type Request } from "./claude.ts";
 import { ENGINE_VERSION, promptsMark } from "./prompts.ts";
 import { settle } from "./settle.ts";
-import { completed, isComplete, type Analysis, type Audit, type Run, type Setup, type Visit } from "./types.ts";
+import { completed, isComplete, type Analysis, type Audit, type Leaning, type Run, type Setup, type Visit } from "./types.ts";
 import { playVisit, type Browsers } from "./visitor.ts";
 
 export type Pause = "owner" | Waits;
@@ -32,7 +32,7 @@ export class RunEngine {
   /** Set when the store stops taking writes, such as when another runner has the test. */
   private broken: unknown = null;
 
-  constructor(readonly run: Run, private tools: { brain: Brain; browsers: Browsers; audit: Auditor; store: Store; previous?: Run }) {}
+  constructor(readonly run: Run, private tools: { brain: Brain; browsers: Browsers; audit: Auditor; store: Store; previous?: Run; /** What the team found useful, by finding area. */ leanings?: Leaning[] }) {}
 
   // Control
 
@@ -155,7 +155,7 @@ export class RunEngine {
       throw new Error(`No visitor finished, so there is nothing to report.${why ? ` The first problem was: ${why}` : ""}`);
     }
     await this.at({ stage: "writing" });
-    run.analysis = await new Analyst(this.brain, run.setup.reportModel, this.all.signal, true).analyse(run, run.site, run.audit, this.tools.previous?.analysis as Analysis | undefined);
+    run.analysis = await new Analyst(this.brain, run.setup.reportModel, this.all.signal, true).analyse(run, run.site, run.audit, this.tools.previous?.analysis as Analysis | undefined, this.tools.leanings);
     const { previous, store } = this.tools;
     if (previous) run.previousRun = previous.id;
     if (store.picture && !run.setup.quick) {

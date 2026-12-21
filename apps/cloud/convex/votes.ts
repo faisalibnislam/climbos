@@ -1,11 +1,15 @@
 // "Was this useful?" on a finding. Anyone in the team votes, Viewers too. Only the finding's area and the counts are ever used elsewhere.
 import { v } from "convex/values";
-import { internalMutation, internalQuery } from "./_generated/server";
+import type { Id } from "./_generated/dataModel";
+import { internalMutation, internalQuery, type MutationCtx, type QueryCtx } from "./_generated/server";
 import { member } from "./access";
-import { fail } from "./lib";
+import { DAY, fail } from "./lib";
 
 type Body = { analysis?: { findings?: { id: string; area: string }[]; unsure?: { id: string; area: string }[] } };
 const MOST = 500;
+const ENOUGH = 5, SPAN = 180 * DAY, AREAS = 9;
+/** What a team found useful, by finding area: the newest 500 votes of the last 180 days, areas with 5 or more votes, most votes first. Counts only. */
+export type Leaning = { area: string; useful: number; notUseful: number };
 
 /** Vote, change the vote, or take it back (null). One row per person and finding. */
 export const set = internalMutation({
@@ -39,3 +43,15 @@ export const mine = internalQuery({
     return Object.fromEntries(rows.map((r) => [r.finding, r.useful]));
   },
 });
+
+/** The areas this team has voted on enough for the report writer to hear. No names and no finding text. */
+export async function leaningsOf(ctx: QueryCtx | MutationCtx, team: Id<"teams">): Promise<Leaning[]> {
+  const rows = await ctx.db.query("findingVotes").withIndex("by_team", (q) => q.eq("team", team).gte("at", Date.now() - SPAN)).order("desc").take(MOST);
+  const by = new Map<string, Leaning>();
+  for (const r of rows) {
+    const l = by.get(r.area) ?? { area: r.area, useful: 0, notUseful: 0 };
+    if (r.useful) l.useful++; else l.notUseful++;
+    by.set(r.area, l);
+  }
+  return [...by.values()].filter((l) => l.useful + l.notUseful >= ENOUGH).sort((a, b) => b.useful + b.notUseful - (a.useful + a.notUseful) || a.area.localeCompare(b.area)).slice(0, AREAS);
+}
