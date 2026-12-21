@@ -1,7 +1,7 @@
 "use client";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
-import { chatApp, checks as squares, colorsOn, CONTEXT, completed, describe, faceUrl, figureCss, overview, groupKinds, groupRows, ids, isComplete, isFriction, isSmall, needsCaution, one, scorecard, stats, technical, why, title, whole, about as summary, type Check, type CheckArea, type Finding, type GroupKind, type Run, type Severity, type Visit, characterTag, unsureNote } from "@climbos/engine";
+import { chatApp, checks as squares, colorsOn, CONTEXT, completed, describe, faceUrl, figureCss, overview, groupKinds, inboxSummary, reportWords, groupRows, ids, isComplete, isFriction, isSmall, needsCaution, one, scorecard, stats, technical, why, title, whole, about as summary, type Check, type CheckArea, type Finding, type GroupKind, type Run, type Severity, type Visit, characterTag, unsureNote } from "@climbos/engine";
 import { call, refresh, useAct, useData } from "@/lib/call";
 import { download as fetchFile } from "@/lib/download";
 import { plural, when } from "@/lib/format";
@@ -25,6 +25,7 @@ import { Badge } from "./visitors";
 import { CharacterTag } from "./character-tag";
 import { RealResults } from "./real-results";
 import { SeenFor, SeenNote } from "./seen-tag";
+import { InboxCard } from "./inbox-card";
 import { isNegative, moodIcon, StepPicture, type Stored } from "./test";
 import { KindWords, reportTabs, RunHost, typeLook, wordsOf, type Tab as ReportTab } from "@/lib/test-types";
 
@@ -142,10 +143,12 @@ function Overview({ run, id: uuid, info, go }: { run: Run; id: string; info: Sto
   );
 }
 
-/** The overview's charts, with the site's grade over time and benchmarks after the five-line summary. */
+/** The overview's charts, with the site's grade over time and benchmarks after the five-line summary. An email test's inbox card comes next, or right after the verdict in a quick check. */
 function Parts({ html, run, info }: { html: string; run: Run; info: Stored }) {
-  const [head, rest] = html.split(CONTEXT);
-  return rest === undefined ? <Chart html={html} /> : <><Chart html={`${head}</div>`} /><SiteContext run={run} info={info} /><Chart html={`<div class=rf>${rest}`} /></>;
+  const [head, rest] = html.split(CONTEXT), inbox = inboxSummary(run) && <InboxCard run={run} />;
+  if (rest !== undefined) return <><Chart html={`${head}</div>`} /><SiteContext run={run} info={info} />{inbox}<Chart html={`<div class=rf>${rest}`} /></>;
+  const end = html.indexOf("</header>"), cut = end + "</header>".length;
+  return inbox && end >= 0 ? <><Chart html={`${html.slice(0, cut)}</div>`} />{inbox}<Chart html={`<div class=rf>${html.slice(cut)}`} /></> : <Chart html={html} />;
 }
 
 function Findings({ run, id, go }: { run: Run; id: string; go: Go }) {
@@ -190,7 +193,7 @@ function FindingCard({ run, id, finding: f, go }: { run: Run; id: string; findin
 export type Entry = { key: string; uuid: string; visit: Visit; audience?: { name: string; color: string }; /** The test the visit came from, when it isn't the one on screen. */ run?: Run };
 export function Replay({ run, id, visitor, step, go, entries, only }: { run?: Run; id?: string; visitor: string | null; step: number; go: Go; entries?: Entry[]; /** Keeps only the visits that pass, such as the Visitors tab's filters. */ only?: (e: Entry) => boolean }) {
   const visits = useMemo<Entry[]>(() => (entries ?? run!.visits.map((x) => ({ key: x.id, uuid: id!, visit: x }))).filter((e) => e.visit.steps.length && (!only || only(e))), [entries, run, id, only]);
-  const e = visits.find((x) => x.key === visitor) ?? visits[0], v = e?.visit, list = useRef<HTMLUListElement>(null);
+  const e = visits.find((x) => x.key === visitor) ?? visits[0], v = e?.visit, list = useRef<HTMLUListElement>(null), owner = e?.run ?? run, left = owner && reportWords(owner).left;
   const i = v ? Math.min(Math.max(step, 0), v.steps.length - 1) : 0, counts = useVisitorCounts(), marks = useStepThreads(entries ? undefined : v?.id);
   useEffect(() => { list.current?.querySelector("[aria-current]")?.scrollIntoView({ block: "nearest" }); }, [e?.key]);
   useEffect(() => {
@@ -227,7 +230,7 @@ export function Replay({ run, id, visitor, step, go, entries, only }: { run?: Ru
             <span className="min-w-14 text-right tabular-nums text-fg-2">{i + 1} of {v.steps.length}</span>
           </div>
           <div className="flex flex-col gap-2 rounded-card border border-line-2 p-4">
-            <div className="flex items-start justify-between gap-3"><p className="min-w-0 break-words font-semibold">{describe(s.act)}</p><div className="flex shrink-0 items-center gap-1"><CommentButton anchor={{ kind: "step", visit: v.id, step: i }} /><Tag text={title("mood", s.act.mood)} icon={moodIcon[s.act.mood]} tone={sad ? "amber" : "gray"} /></div></div>
+            <div className="flex items-start justify-between gap-3"><p className="min-w-0 break-words font-semibold">{describe(s.act, left)}</p><div className="flex shrink-0 items-center gap-1"><CommentButton anchor={{ kind: "step", visit: v.id, step: i }} /><Tag text={title("mood", s.act.mood)} icon={moodIcon[s.act.mood]} tone={sad ? "amber" : "gray"} /></div></div>
             <p>“{s.act.comment}”</p>
             {s.act.own_words && <p dir="auto" className="text-fg-2">{s.act.own_words}</p>}
             {s.act.issue && <p className="flex gap-2 text-amber"><Icon name="circle-exclamation" size={14} className="mt-0.5" />{s.act.issue}</p>}

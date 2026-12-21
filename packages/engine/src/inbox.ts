@@ -74,12 +74,18 @@ export function inboxVersus(runs: Run[]): InboxVersus | null {
 
 const row = (name: string, n: number, of: number) => `<div><span>${e(name)}</span><span class=rf-marks aria-hidden=true>${of <= 25 ? mark("good").repeat(n) + mark("mid").repeat(of - n) : `<i class="rf-bar rf-good" style="width:${of ? Math.round((n / of) * 100) : 0}%"></i>`}</span><b>${n}</b></div>`;
 
-/** What the readers did, one figure per action, ending with what it can't tell. */
-export function inboxFigures(run: Run, _from?: FaceSource): string {
+/** What the readers did, one row per action, ending with what it can't tell. Null without an inbox or anyone who finished. */
+export function inboxPart(run: Run): { note: string; body: string } | null {
   const s = inboxSummary(run), kind = kindOf(run.setup);
-  if (!s || !s.readers) return "";
-  const rows = [["Opened it", s.opened], ["Started a reply", s.drafted], ["Replied", s.replied], ["Clicked a link", s.clicked], ["Unsubscribed", s.unsubscribed], ["Reported spam", s.spam], ["Deleted it", s.deleted]] as const;
-  return block("What readers did in the inbox", `${plural(s.readers, kind.reader)} saw it among ${INBOX_OTHERS} other emails.`, `<div class=rf-units>${rows.map(([name, n]) => row(name, n, s.readers)).join("")}</div><p class=rf-note>${e(kind.caveat ?? "")}</p>`);
+  if (!s || !s.readers) return null;
+  // Unsubscribing has its own row: it never counts as a clicked link.
+  const rows = [["Opened it", s.opened], ["Left it unopened", s.readers - s.opened], ["Started a reply", s.drafted], ["Replied", s.replied], ["Clicked a link", s.clicked], ["Unsubscribed", s.unsubscribed], ["Reported spam", s.spam], ["Deleted it", s.deleted]] as const;
+  return { note: `${plural(s.readers, kind.reader)} saw it among ${INBOX_OTHERS} other emails.`, body: `<div class=rf-units>${rows.map(([name, n]) => row(name, n, s.readers)).join("")}</div><p class=rf-note>${e(kind.caveat ?? "")}</p>` };
+}
+/** The same rows as a figure of their own. */
+export function inboxFigures(run: Run, _from?: FaceSource): string {
+  const part = inboxPart(run);
+  return part ? block("What readers did in the inbox", part.note, part.body) : "";
 }
 
 /** The sides side by side, on the people who finished every one. */

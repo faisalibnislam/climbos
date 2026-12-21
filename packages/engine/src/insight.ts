@@ -1,6 +1,6 @@
 // What the steps already say once they are counted: where people clicked, how far they got, who reached the goal, and why a problem ranks where it does.
 // No Claude here. Every number comes from the visit records.
-import { block, escapeHtml as e, mark, pct, plural, portrait, type FaceSource } from "./figures.ts";
+import { block, escapeHtml as e, mark, pct, plural, portrait, reportWords, type FaceSource } from "./figures.ts";
 import { outOfCharacter } from "./character.ts";
 import { dropOffs, dropText } from "./summary.ts";
 import { completed, hostOf, isFriction, madeSince, title, viewport, type Check, type CheckArea, type Device, type Finding, type FindingArea, type Run, type Step, type Visit } from "./types.ts";
@@ -94,7 +94,7 @@ function heat(m: PageMap) {
 
 export type PictureSource = (name: string) => string | undefined;
 function map(run: Run, m: PageMap, id: string, picture: PictureSource, o: { still: boolean; open: boolean }) {
-  const n = m.reach.length, place = (y: number) => pct((y / m.height) * 100), count = (k: Spot["kind"]) => m.spots.filter((s) => s.kind === k).length;
+  const n = m.reach.length, w = reportWords(run), place = (y: number) => pct((y / m.height) * 100), count = (k: Spot["kind"]) => m.spots.filter((s) => s.kind === k).length;
   const spot = (g: Spot[]) => {
     const s = g[0]!, says = `${KIND[s.kind]}: ${[...new Set(g.map((x) => x.visitor.persona.name))].join(", ")}`;
     const look = `class="rf-spot rf-${s.kind}${s.x > 55 ? " rf-late" : ""}" style="left:${pct(s.x)};top:${place(s.y)}"`, inside = g.length > 1 ? g.length : s.kind === "dead" ? "×" : "";
@@ -104,9 +104,9 @@ function map(run: Run, m: PageMap, id: string, picture: PictureSource, o: { stil
   const lines = reachLines(m), rest = m.full && m.full > m.height * 1.05 ? Math.round((1 - m.height / m.full) * 100) : 0;
   const body = `<div class="rf-sheet rf-${m.device}" style="aspect-ratio:${m.width}/${Math.round(m.height)}">${m.shots.map((s) => { const src = picture(s.name); return src ? `<img alt="" loading=lazy src="${e(src)}" style="top:${place(s.top)};height:${place(s.height)}">` : ""; }).join("")}${lines.map((l) => `<i class=rf-line style="top:${place(l.y)}"><span>${l.left} of ${l.of} got this far</span></i>`).join("")}${heat(m)}${gather(m.spots.filter((s) => s.kind !== "trouble"), m).map((g) => spot(g)).join("")}${gather(m.spots.filter((s) => s.kind === "trouble"), m).map((g) => spot(g)).join("")}</div>`;
   const name = `${title("device", m.device)}${m.zoomed ? ", page zoomed to 150%" : ""}`;
-  const note = `${plural(n, "visitor")} here, ${plural(count("click") + count("dead") + count("final"), "click")}${count("dead") ? `, ${count("dead")} did nothing` : ""}`;
+  const note = `${plural(n, w.one)} here, ${plural(count("click") + count("dead") + count("final"), "click")}${count("dead") ? `, ${count("dead")} did nothing` : ""}`;
   const pick = o.still ? "" : `<div class=rf-pick role=radiogroup aria-label="What to show"><label><input type=radio name="${id}" value=clicks checked>Clicks</label><label><input type=radio name="${id}" value=trouble>Trouble</label><label><input type=radio name="${id}" value=heat>Attention</label></div>`;
-  const tail = `<p class=rf-note>Where ${plural(completed(run).length, "simulated visitor")} clicked. Not real traffic.${rest ? ` Nobody saw the last ${rest}% of this page.` : ""}</p>`;
+  const tail = `<p class=rf-note>Where ${plural(completed(run).length, w.simulated)} clicked. Not real traffic.${rest ? ` Nobody saw the last ${rest}% of this page.` : ""}</p>`;
   const top = `<b>${e(m.title)}</b><small>${e(m.path)} · ${e(name)}</small><small>${note}</small>`;
   return o.still ? `<div class=rf-map><p class=rf-top>${top}</p>${body}${tail}</div>` : `<details class=rf-map name=rf-maps${o.open ? " open" : ""}><summary class=rf-top>${top}</summary>${pick}<div class=rf-window>${body}</div>${tail}</details>`;
 }
@@ -115,7 +115,7 @@ export function maps(run: Run, picture: PictureSource, o: { still?: boolean; mos
   const all = pageMaps(run).slice(0, o.most ?? 12);
   if (!all.length) return "";
   const old = completed(run).every((v) => v.steps.every((s) => s.scrolled === undefined)), key = `<ul class=rf-key><li><i class="rf-spot rf-click"></i>Click</li><li><i class="rf-spot rf-dead">×</i>Click that did nothing</li><li><i class="rf-spot rf-final"></i>Final button, stopped before it was sent</li><li><i class="rf-spot rf-trouble"></i>Confused or annoyed</li></ul>`;
-  return block("Where visitors clicked", `Each page is put together from the screens they saw.${o.still ? "" : " Point at a mark to read it, or click it to open that step. Attention shows where clicks and pauses gather, with how many fell there."}${old ? " This test is from before scroll positions were kept, so it shows the first screen of each page." : ""}`, `${key}<div class=rf-maps>${all.map((m, i) => map(run, m, `map${i}`, picture, { still: o.still ?? false, open: i === 0 })).join("")}</div>`);
+  return block(`Where ${reportWords(run).many} clicked`, `Each page is put together from the screens they saw.${o.still ? "" : " Point at a mark to read it, or click it to open that step. Attention shows where clicks and pauses gather, with how many fell there."}${old ? " This test is from before scroll positions were kept, so it shows the first screen of each page." : ""}`, `${key}<div class=rf-maps>${all.map((m, i) => map(run, m, `map${i}`, picture, { still: o.still ?? false, open: i === 0 })).join("")}</div>`);
 }
 
 // The path to the goal
@@ -126,7 +126,7 @@ export function goalPath(run: Run): GoalPath | null {
   if (run.setup.mode !== "task" || !done.length) return null;
   const pressed = done.filter((v) => v.steps.some((s) => s.stoppedAt != null)), form = done.filter((v) => v.steps.some((s) => s.act.action === "type" || s.act.action === "choose" || s.stoppedAt != null)), named = goal?.page || goal?.text;
   const reached = done.filter((v) => v.reachedAt !== undefined), got = named ? reached : pressed.length ? pressed : null;
-  const stages: GoalPath["stages"] = [{ title: "Opened the site", who: done }, { title: "Went past the first page", who: done.filter((v) => new Set(v.steps.map((s) => s.url.split("#")[0])).size > 1) }];
+  const w = reportWords(run), stages: GoalPath["stages"] = [{ title: w.site ? "Opened the site" : `Opened the ${w.thing}`, who: done }, { title: "Went past the first page", who: done.filter((v) => new Set(v.steps.map((s) => s.url.split("#")[0])).size > 1) }];
   if (named) stages.push({ title: goal!.page ? "Found the right page" : "Saw the right words", note: [goal!.page, goal!.text && `“${goal!.text}”`].filter(Boolean).join(", "), who: reached });
   if (form.length) stages.push({ title: "Used a form", who: form });
   if (pressed.length) stages.push({ title: "Pressed the last button", who: pressed });
@@ -158,13 +158,13 @@ export function measuredBy(run: Run, f: Finding): Check | null {
 export type Why = { points: string[]; confidence: string };
 export function why(run: Run, f: Finding): Why {
   const done = completed(run), n = done.length, who = done.filter((v) => f.visitors.includes(v.id)), left = who.filter((v) => isFriction(v.leaveReason)).length, home = hostOf(run.setup.url);
-  const m = f.measured;
+  const m = f.measured, w = reportWords(run);
   // In a measured report, a visit that stopped without leaving over a problem (it gave up, or missed the goal) must not follow "None of them left over a problem."
   const quiet = m && m.stopped > 0 ? null : who.length === 1 ? "They didn’t leave over it." : "None of them left over a problem.";
-  const points = [`${who.length} of ${plural(n, "visitor")} hit it.`, left ? `${left === who.length && left > 1 ? "All" : left} of them left because something was hard.` : quiet ?? ""].filter(Boolean);
+  const points = [`${who.length} of ${plural(n, w.one)} hit it.`, left ? `${left === who.length && left > 1 ? "All" : left} of them left because something was hard.` : quiet ?? ""].filter(Boolean);
   if (f.before?.length) points.push(`It was there in ${plural(f.before.length, "earlier test")} too.`);
   const at = f.evidence.flatMap((x) => { const s = run.visits.find((v) => v.id === x.visitor)?.steps[x.step]; return s ? [s] : []; }), page = at[0] && pathOf(at[0].url, home);
-  if (page) { const saw = done.filter((v) => v.steps.some((s) => pathOf(s.url, home) === page)).length; points.push(`It’s on a page ${saw === n && n > 1 ? `all ${n}` : `${saw} of ${n}`} ${n === 1 ? "visitor" : "visitors"} opened.`); }
+  if (page) { const saw = done.filter((v) => v.steps.some((s) => pathOf(s.url, home) === page)).length; points.push(`It’s on a page ${saw === n && n > 1 ? `all ${n}` : `${saw} of ${n}`} ${n === 1 ? w.one : w.many} opened.`); }
   const check = measuredBy(run, f), dead = at.some((s) => s.nothingHappened), proof = dead ? "a recorded click that did nothing" : check ? `a measurement: ${check.title.toLowerCase()}` : null;
   // Reports since engine 3 rank a finding by what happened. Older ones have no `measured`, so their text is as it was.
   if (m) {
@@ -172,7 +172,7 @@ export function why(run: Run, f: Finding): Why {
     if (few) points.push(few === 1 ? "1 of them acted out of character and counts half." : `${few} of them acted out of character and count half.`);
   }
   if (m) points.push(`Severity comes from what happened: ${m.hit} hit it and ${m.stopped} couldn’t go on.${m.writer !== f.severity ? ` The report’s writer rated it ${title("severity", m.writer).toLowerCase()}.` : ""}`);
-  return { points, confidence: `Seen by ${plural(who.length, "visitor")}${proof ? ` and confirmed by ${proof}` : ""}.` };
+  return { points, confidence: `Seen by ${plural(who.length, w.one)}${proof ? ` and confirmed by ${proof}` : ""}.` };
 }
 
 // Words and trust
@@ -191,10 +191,10 @@ export function confusingWords(run: Run): Word[] {
 }
 export const trustTitles = { contact: "A way to get in touch", company: "Who runs it: a legal name or copyright line", prices: "Prices", returns: "Returns or cancelling", reviews: "Reviews with a date" } as const;
 export function wordsAndTrust(run: Run) {
-  const words = confusingWords(run).slice(0, 12), trust = run.audit?.trust, done = completed(run);
-  const table = words.length ? `<div><h3>Words that confused people</h3><table class=rf-words><tr><th>Word</th><th>Visitors</th><th>Seen on</th></tr>${words.map((w) => `<tr><td><b>${e(w.word)}</b></td><td>${w.who.length}</td><td>${e(w.pages.slice(0, 2).join(", ") || "A page that wasn’t checked")}</td></tr>`).join("")}</table></div>` : "";
+  const words = confusingWords(run).slice(0, 12), trust = run.audit?.trust, done = completed(run), w = reportWords(run);
+  const table = words.length ? `<div><h3>Words that confused people</h3><table class=rf-words><tr><th>Word</th><th>${w.People}</th><th>Seen on</th></tr>${words.map((w) => `<tr><td><b>${e(w.word)}</b></td><td>${w.who.length}</td><td>${e(w.pages.slice(0, 2).join(", ") || "A page that wasn’t checked")}</td></tr>`).join("")}</table></div>` : "";
   const lows = done.filter((v) => v.interview!.trust <= 2 && v.interview!.trust_reason).slice(0, 3);
-  const signs = trust ? `<div><h3>Reasons to trust the site</h3><ul class=rf-signs>${trust.map((t) => `<li>${mark(t.page ? "good" : "mid")}<div><b>${trustTitles[t.id]}</b><small>${t.page ? `Found on ${e(t.page)}${t.example ? `: ${e(t.example)}` : ""}` : `Not found on the ${plural(run.audit!.pages.length, "page")} that ${run.audit!.pages.length === 1 ? "was" : "were"} checked`}</small></div></li>`).join("")}</ul>${lows.map((v) => `<blockquote>“${e(v.interview!.trust_reason)}” <small>${e(v.persona.name)}, trust ${v.interview!.trust} of 5</small></blockquote>`).join("")}</div>` : "";
+  const signs = trust ? `<div><h3>Reasons to trust the ${w.thing}</h3><ul class=rf-signs>${trust.map((t) => `<li>${mark(t.page ? "good" : "mid")}<div><b>${trustTitles[t.id]}</b><small>${t.page ? `Found on ${e(t.page)}${t.example ? `: ${e(t.example)}` : ""}` : `Not found on the ${plural(run.audit!.pages.length, "page")} that ${run.audit!.pages.length === 1 ? "was" : "were"} checked`}</small></div></li>`).join("")}</ul>${lows.map((v) => `<blockquote>“${e(v.interview!.trust_reason)}” <small>${e(v.persona.name)}, trust ${v.interview!.trust} of 5</small></blockquote>`).join("")}</div>` : "";
   return table || signs ? block("Words and trust", "", `<div class=rf-two>${table}${signs}</div>`) : "";
 }
 

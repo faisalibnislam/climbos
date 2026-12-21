@@ -1,4 +1,5 @@
 // Every number in a report is counted here from the visit records. Claude judges text; it never supplies totals.
+import { kindOf } from "./kinds/index.ts";
 import { ageBand, completed, ids, isFriction, pagesSeen, patienceBand, skillBand, title, type Audit, type CheckArea, type Intent, type Leave, type Run, type Visit } from "./types.ts";
 
 export type Score = { id: string; title: string; value: number; weight: number; basis: string; letter: string };
@@ -14,8 +15,11 @@ export function technical(a: Audit, area?: CheckArea): number | null {
   return total > 0 ? (used.reduce((n, c) => n + c.weight * (c.result === "pass" ? 1 : c.result === "warning" ? 0.5 : 0), 0) / total) * 100 : null;
 }
 
+/** Who took part, in the kind's words: visitors for a website. */
+const many = (run: Run) => { const k = kindOf(run.setup); return k.type === "website" ? "visitors" : k.readers; };
+
 export function scorecard(run: Run): Scorecard | null {
-  const done = completed(run), a = run.analysis;
+  const done = completed(run), a = run.analysis, who = many(run);
   // A test made harder on purpose says nothing about how the site usually does.
   if (!a || !done.length || run.setup.condition) return null;
   const n = done.length, answers = done.map((v) => v.interview!), s = stats(run);
@@ -25,15 +29,15 @@ export function scorecard(run: Run): Scorecard | null {
   const ease = percent(average(answers.map((i) => i.ease))), needs = done.filter((v) => v.persona.need !== "none").map((v) => v.interview!);
   const score = (id: string, name: string, value: number, weight: number, basis: string): Score => ({ id, title: name, value, weight, basis, letter: letter(value) });
   const scores = [
-    score("clarity", "Clarity", understood * 0.5 + percent(average(answers.map((i) => i.clarity))) * 0.5, 0.25, "Half: visitors who understood the purpose. Half: their clarity rating."),
-    score("navigation", "Navigation", discovery === null ? live : discovery * 0.6 + live * 0.4, 0.2, discovery === null ? "Clicks that did something." : "60%: visitors who found the main features. 40%: clicks that did something."),
-    score("trust", "Trust", percent(average(answers.map((i) => i.trust))), 0.2, "Visitors’ trust rating."),
-    score("ease", "Ease of use", ease * 0.6 + (100 - friction) * 0.4, 0.2, "60%: ease rating. 40%: visitors who didn’t leave because of a problem."),
+    score("clarity", "Clarity", understood * 0.5 + percent(average(answers.map((i) => i.clarity))) * 0.5, 0.25, `Half: ${who} who understood the purpose. Half: their clarity rating.`),
+    score("navigation", "Navigation", discovery === null ? live : discovery * 0.6 + live * 0.4, 0.2, discovery === null ? "Clicks that did something." : `60%: ${who} who found the main features. 40%: clicks that did something.`),
+    score("trust", "Trust", percent(average(answers.map((i) => i.trust))), 0.2, `${who[0]!.toUpperCase()}${who.slice(1)}’ trust rating.`),
+    score("ease", "Ease of use", ease * 0.6 + (100 - friction) * 0.4, 0.2, `60%: ease rating. 40%: ${who} who didn’t leave because of a problem.`),
   ];
   const measured = run.audit ? technical(run.audit, "accessibility") : null;
   if (measured !== null) {
     const people = needs.length ? percent(average(needs.map((i) => i.ease))) : null;
-    scores.push(score("accessibility", "Accessibility", people === null ? measured : measured * 0.7 + people * 0.3, 0.15, people === null ? "Measured checks." : "70%: measured checks. 30%: ease rating from visitors with access needs."));
+    scores.push(score("accessibility", "Accessibility", people === null ? measured : measured * 0.7 + people * 0.3, 0.15, people === null ? "Measured checks." : `70%: measured checks. 30%: ease rating from ${who} with access needs.`));
   }
   const overall = scores.reduce((t, x) => t + x.value * x.weight, 0) / scores.reduce((t, x) => t + x.weight, 0);
   return { scores, overall, letter: letter(overall) };
@@ -95,7 +99,7 @@ export function compare(run: Run, previous: Run) {
   if (a !== null && b !== null) changes.push({ title: "Technical checks", before: b, after: a });
   const people = (r: Run) => completed(r).map((v) => JSON.stringify(Object.entries(v.persona).sort(([x], [y]) => (x < y ? -1 : 1)))).sort().join();
   const differences: string[] = [], x = run.setup, y = previous.setup;
-  if (people(run) !== people(previous)) differences.push("different visitors");
+  if (people(run) !== people(previous)) differences.push(`different ${many(run)}`);
   if (x.mode !== y.mode || x.task !== y.task) differences.push("a different kind of test");
   if (x.devices !== y.devices) differences.push("different devices");
   if (x.visitorModel !== y.visitorModel) differences.push("a different AI model");

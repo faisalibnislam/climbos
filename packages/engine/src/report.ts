@@ -4,6 +4,8 @@ import { badge, changes, checks as squares, describe, escapeHtml, figureCss, fig
 import { unsure, whyHtml } from "./insight.ts";
 import { compare, groupKinds, groupRows, isSmall, needsCaution, technical } from "./scoring.ts";
 import { quickFigures } from "./quick.ts";
+import { inboxPart } from "./inbox.ts";
+import { kindOf } from "./kinds/index.ts";
 import { about, addressOf, completed, ids, nameOf, title, viewport, type CheckArea, type Run, type Step, type Visit } from "./types.ts";
 
 /** A team's own name and look on its reports, instead of climbOS's. */
@@ -34,7 +36,7 @@ const list = new Intl.ListFormat("en-US", { type: "conjunction" });
 export const resultWord = { pass: "Pass", warning: "Could be better", fail: "Problem", notChecked: "Not checked" } as const;
 
 export function reportHtml(run: Run, o: ReportOptions = {}): string {
-  const { brand } = o, shows = (p: ReportPart) => !o.parts || o.parts.includes(p), a = run.analysis, done = completed(run), maker = brand?.company ?? "climbOS", still = Boolean(o.pdf);
+  const { brand } = o, shows = (p: ReportPart) => !o.parts || o.parts.includes(p), a = run.analysis, done = completed(run), maker = brand?.company ?? "climbOS", still = Boolean(o.pdf), w = reportWords(run);
   const visit = (id: string) => run.visits.find((v) => v.id === id), name = run.site?.name ?? nameOf(run);
   const day = (iso: string, time: boolean) => new Intl.DateTimeFormat("en-US", { dateStyle: "long", ...(time ? { timeStyle: "short" as const } : {}), timeZone: o.timeZone ?? "UTC" }).format(new Date(iso));
   let b = "";
@@ -57,10 +59,13 @@ export function reportHtml(run: Run, o: ReportOptions = {}): string {
   };
 
   const quick = run.setup.quick === true && a !== undefined;
+  // An email test opens with what its readers did in the inbox, quick check or not.
+  const inbox = shows("overview") ? inboxPart(run) : null;
+  if (inbox) section("In the inbox", inbox.body, inbox.note);
   if (a && !quick && shows("findings")) {
     section("Findings", a.findings.length ? a.findings.map((f, i) => {
       const quotes = f.evidence.flatMap((ev) => { const v = visit(ev.visitor), step = v?.steps[ev.step]; return v && step ? [{ v, step }] : []; }), shot = quotes[0] ? picture(quotes[0].step, quotes[0].v, "finding") : "";
-      return `<article id="${e(f.id)}" class="finding${shot ? ` with ${quotes[0]!.v.device}` : ""}"><div><h3>${badge(f, i)}<span>${e(f.title)}</span></h3><p class=muted>${title("severity", f.severity)} · ${seenTag(run, f) && `${seenTag(run, f)} · `}${e(title("finding", f.area))} · ${f.effort[0]!.toUpperCase()}${f.effort.slice(1)} fix · ${f.visitors.length} of ${plural(done.length, "visitor")}: ${e(names(f.visitors))}</p><p>${e(f.detail)}</p>${whyHtml(run, f)}<p class=fix><b>Fix</b> ${e(f.recommendation)}</p>${quotes.map((q) => `<blockquote>“${e(q.step.act.comment)}” <span class=muted>${portrait(q.v.persona, o.face, "rf-small-face")}${e(q.v.persona.name)}, ${q.v.persona.age}, step ${q.step.index + 1}</span></blockquote>`).join("")}</div>${shot}</article>`;
+      return `<article id="${e(f.id)}" class="finding${shot ? ` with ${quotes[0]!.v.device}` : ""}"><div><h3>${badge(f, i)}<span>${e(f.title)}</span></h3><p class=muted>${title("severity", f.severity)} · ${seenTag(run, f) && `${seenTag(run, f)} · `}${e(title("finding", f.area))} · ${f.effort[0]!.toUpperCase()}${f.effort.slice(1)} fix · ${f.visitors.length} of ${plural(done.length, w.one)}: ${e(names(f.visitors))}</p><p>${e(f.detail)}</p>${whyHtml(run, f)}<p class=fix><b>Fix</b> ${e(f.recommendation)}</p>${quotes.map((q) => `<blockquote>“${e(q.step.act.comment)}” <span class=muted>${portrait(q.v.persona, o.face, "rf-small-face")}${e(q.v.persona.name)}, ${q.v.persona.age}, step ${q.step.index + 1}</span></blockquote>`).join("")}</div>${shot}</article>`;
     }).join("") : "<p>No problems stood out.</p>", seenNote(run) ?? "");
     b += strengths(run);
   }
@@ -74,14 +79,14 @@ export function reportHtml(run: Run, o: ReportOptions = {}): string {
       h += `<h3>${e(title("group", kind))}</h3>${needsCaution(kind) ? "<p class=muted>Read with care. Differences here can come from the AI’s assumptions about people.</p>" : ""}`;
       h += `<div class=wide><table><tr><th></th><th>Understood</th><th>Left over a problem</th><th>Clarity</th><th>Ease</th><th>Trust</th></tr>${rows.map((r) => `<tr${isSmall(r) ? " class=small" : ""}><th>${e(r.name)}</th><td>${share(r.understood, r.count, "good")}</td><td>${share(r.friction, r.count, "bad")}</td><td>${one(r.clarity)}</td><td>${one(r.ease)}</td><td>${one(r.trust)}</td></tr>`).join("")}</table></div>`;
     }
-    section("By age and other groups", h, "Ratings are out of 5. Groups of one or two visitors are gray: they describe those individuals, not a group.");
+    section("By age and other groups", h, `Ratings are out of 5. Groups of one or two ${w.many} are gray: they describe those individuals, not a group.`);
   }
-  if (!quick && shows("visitors")) section("Visitors", done.map((v) => {
+  if (!quick && shows("visitors")) section(w.People, done.map((v) => {
     const p = v.persona, i = v.interview!;
     let h = `<article class=visit><h3 class=who>${portrait(p, o.face, "rf-big-face")}<span>${e(p.name)} <span class=muted>${e(about(p))} · ${title("device", v.device)}${p.need === "none" ? "" : ` · ${e(title("need", p.need))}`}</span></span></h3>${v.situation ? `<p class=muted>${e(v.situation)}</p>` : ""}`;
     h += `<p>“${e(i.purpose)}”</p><dl class=marks>${([["Clarity", `${i.clarity} of 5`], ["Ease", `${i.ease} of 5`], ["Trust", `${i.trust} of 5`], ["Would return", `${i.would_return} of 5`], ["Would act", title("intent", i.intent)], ["Left", title("leave", v.leaveReason)]] as const).map(([k, x]) => `<div><dt>${k}</dt><dd>${e(x)}</dd></div>`).join("")}</dl>`;
     h += `<p><b>Best:</b> ${e(i.best)} <b>Worst:</b> ${e(i.worst)} <b>Would change:</b> ${e(i.one_change)}</p>`;
-    const steps = v.steps.map((x, n) => `<li id="${v.id}-${n + 1}">${still ? "" : picture(x, v, "step")}<div><b>${e(describe(x.act))}</b> “${e(x.act.comment)}”${x.act.own_words ? ` <span class=muted lang="und">${e(x.act.own_words)}</span>` : ""}${x.nothingHappened ? " <span class=muted>Nothing happened.</span>" : ""}${x.stoppedAt != null ? ` <span class=muted>${e(maker)} stopped “${e(x.stoppedAt)}” before it was sent.</span>` : ""}</div></li>`).join("");
+    const steps = v.steps.map((x, n) => `<li id="${v.id}-${n + 1}">${still ? "" : picture(x, v, "step")}<div><b>${e(describe(x.act, w.left))}</b> “${e(x.act.comment)}”${x.act.own_words ? ` <span class=muted lang="und">${e(x.act.own_words)}</span>` : ""}${x.nothingHappened ? " <span class=muted>Nothing happened.</span>" : ""}${x.stoppedAt != null ? ` <span class=muted>${e(maker)} stopped “${e(x.stoppedAt)}” before it was sent.</span>` : ""}</div></li>`).join("");
     return `${h}${still ? `<ol class=steps>${steps}</ol>` : `<details><summary>${plural(v.steps.length, "step")}</summary><ol class=steps>${steps}</ol></details>`}</article>`;
   }).join(""));
   if (run.audit && !quick && shows("technical")) {
@@ -90,13 +95,12 @@ export function reportHtml(run: Run, o: ReportOptions = {}): string {
       const all = run.audit!.checks.filter((x) => x.area === area).sort((x, y) => worst[x.result] - worst[y.result]);
       return all.length ? `<h3>${e(title("check", area))}</h3><table>${all.map((x) => `<tr><td class="res ${x.result}">${resultWord[x.result]}</td><td><b>${e(x.title)}</b>${x.weight ? "" : " <span class=muted>· Not graded</span>"}<br>${e(x.detail)}${x.examples.length ? `<ul class=examples>${x.examples.map((y) => `<li>${e(y)}</li>`).join("")}</ul>` : ""}</td></tr>`).join("")}</table>` : "";
     }).join("");
-    section("Technical checks", `${squares(run)}${still ? rows : `<details><summary>Every check in words</summary>${rows}</details>`}`, `Measured by ${maker} on ${plural(run.audit.pages.length, "page")}, separately from the visitors.${score === null ? "" : ` Technical score: ${whole(score)} of 100.`}`);
+    section("Technical checks", `${squares(run)}${still ? rows : `<details><summary>Every check in words</summary>${rows}</details>`}`, `Measured by ${maker} on ${plural(run.audit.pages.length, "page")}, separately from the ${w.many}.${score === null ? "" : ` Technical score: ${whole(score)} of 100.`}`);
   }
   if (!quick && shows("questions")) b += questions(run) + unsure(run);
   section("How this was made", `<p>${method(run, brand).map(e).join(" ")}</p>`);
 
-  const words = reportWords(run);
-  const top = `${brand ? `<div class=brand>${brand.logo ? `<img alt="${e(brand.company)}" src="${e(brand.logo)}">` : `<b>${e(brand.company)}</b>`}</div>` : ""}${hero(run, `<b>${e(name)}</b>${addressOf(run) ? ` · ${e(addressOf(run))}` : ""}<br>${day(run.date, true)} · ${plural(done.length, words.simulated)} · ${e(title("mode", run.setup.mode))}${!brand && chatApp(run.setup.visitorModel) ? ` · Made with ${e(chatApp(run.setup.visitorModel)!)}` : ""}`, `The ${words.People.toLowerCase()} are simulations played by ${brand ? "an AI model" : chatApp(run.setup.visitorModel) ?? "Claude"}. ${words.caveat ?? "They are good at finding problems and poor at predicting how many real people will sign up or buy."} Check important decisions with real people.`)}`;
+  const top = `${brand ? `<div class=brand>${brand.logo ? `<img alt="${e(brand.company)}" src="${e(brand.logo)}">` : `<b>${e(brand.company)}</b>`}</div>` : ""}${hero(run, `<b>${e(name)}</b>${addressOf(run) ? ` · ${e(addressOf(run))}` : ""}<br>${day(run.date, true)} · ${plural(done.length, w.simulated)} · ${e(title("mode", run.setup.mode))}${!brand && chatApp(run.setup.visitorModel) ? ` · Made with ${e(chatApp(run.setup.visitorModel)!)}` : ""}`, `The ${w.People.toLowerCase()} are simulations played by ${brand ? "an AI model" : chatApp(run.setup.visitorModel) ?? "Claude"}. ${w.caveat ?? "They are good at finding problems and poor at predicting how many real people will sign up or buy."} Check important decisions with real people.`)}`;
   const nav = still || index.length < 3 ? "" : `<nav aria-label="In this report">${index.map(([id, t]) => `<a href="#${id}">${e(t)}</a>`).join("")}</nav>`;
   const foot = brand ? [brand.footer || brand.company, brand.website].filter(Boolean).map(e).join(" · ") : `Made with climbOS · © ${new Date(run.date).getUTCFullYear()} Space Cherries LLC. All rights reserved.`;
   const color = brand && /^#[0-9a-fA-F]{6}$/.test(brand.color) ? `:root{--accent:light-dark(${brand.color},color-mix(in oklab,${brand.color} 55%,#fff));--wash:${brand.color}}` : "";
@@ -105,16 +109,16 @@ export function reportHtml(run: Run, o: ReportOptions = {}): string {
 
 /** How the test was done, in sentences. A branded report names neither climbOS nor Claude, and none names a model. */
 export function method(run: Run, brand?: Brand | null): string[] {
-  const maker = brand?.company ?? "climbOS", app = chatApp(run.setup.visitorModel) ?? "Claude";
+  const maker = brand?.company ?? "climbOS", app = chatApp(run.setup.visitorModel) ?? "Claude", w = reportWords(run), inbox = Boolean(kindOf(run.setup).inbox);
   return [
-    `${completed(run).length} of ${run.visits.length} visitors finished.`,
-    brand ? "AI models played the visitors and wrote the analysis." : `${app} played the visitors, and ${chatApp(run.setup.reportModel) ?? "Claude"} wrote the analysis.`,
-    `Pages ran in Safari’s engine. ${maker} stopped every final button, so nothing was bought, sent or signed up for.`,
+    `${completed(run).length} of ${run.visits.length} ${w.many} finished.`,
+    brand ? `AI models played the ${w.many} and wrote the analysis.` : `${app} played the ${w.many}, and ${chatApp(run.setup.reportModel) ?? "Claude"} wrote the analysis.`,
+    `${inbox ? "The inbox" : "Pages"} ran in Safari’s engine. ${maker} stopped every final button, so nothing was bought, sent or signed up for.`,
     "Their pictures are portraits made by AI, not photos of real people.",
-    ...(run.setup.ownLanguage ? ["Visitors thought in their own languages. Their words are shown in English, with the original beside each step."] : []),
-    ...(run.setup.quick ? ["This was a quick check. Three visitors find the obvious problems and miss others."] : []),
-    ...(run.setup.signedIn ? ["Visitors used the site signed in."] : []),
-    `${maker} counted the numbers and worked out the grades. ${brand ? "AI" : app} judged what visitors understood and wrote the findings.`,
+    ...(run.setup.ownLanguage ? [`${w.People} thought in their own languages. Their words are shown in English, with the original beside each step.`] : []),
+    ...(run.setup.quick ? [`This was a quick check. Three ${w.many} find the obvious problems and miss others.`] : []),
+    ...(run.setup.signedIn ? [w.site ? "Visitors used the site signed in." : `${w.People} were signed in.`] : []),
+    `${maker} counted the numbers and worked out the grades. ${brand ? "AI" : app} judged what ${w.many} understood and wrote the findings.`,
   ];
 }
 

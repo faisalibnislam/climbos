@@ -19,6 +19,13 @@ export const reportWords = (run: Run) => {
     simulated: site ? "simulated visitor" : `simulated ${k.reader}`, People: site ? "Visitors" : k.readers.charAt(0).toUpperCase() + k.readers.slice(1),
     /** Rated 4 or 5 on coming back. For an email, that is opening the sender's next one. */
     back: k.inbox ? "would open the next one" : "would come back",
+    /** A website test, whose words never change. */
+    site,
+    one: site ? "visitor" : k.reader, many: site ? "visitors" : k.readers,
+    /** A step that ends the visit. An email's readers leave the inbox it sits in. */
+    left: site ? "Left the site" : k.inbox ? "Left the inbox" : `Left the ${k.noun}`,
+    /** The fourth rating, the one on coming back. */
+    again: k.inbox ? "Would open the next one" : "Worth returning to",
     caveat: k.caveat,
   };
 };
@@ -51,7 +58,8 @@ export const one = (v: number) => decimal.format(v);
 export const whole = (v: number) => String(Math.sign(v) * Math.round(Math.abs(v)) || 0);
 export const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
-export function describe(a: Act): string {
+/** A step in words. `left` names leaving in the kind's words: a website's by default. */
+export function describe(a: Act, left = "Left the site"): string {
   const t = a.target ? ` “${a.target}”` : "";
   switch (a.action) {
     case "click": return `Clicked${t}`;
@@ -65,7 +73,7 @@ export function describe(a: Act): string {
     case "enter": return "Pressed Return";
     case "escape": return "Pressed Escape";
     case "wait": return "Waited";
-    case "leave": return "Left the site";
+    case "leave": return left;
   }
 }
 
@@ -108,22 +116,22 @@ const SEVERITY = ["critical", "high", "medium", "low"] as const, EFFORT = ["smal
 export const badge = (f: Finding, i: number) => `<span class="rf-no rf-${f.severity}">${i + 1}</span>`;
 /** Where each problem sits between how much it hurts and how much work it is. */
 function fixFirst(run: Run) {
-  const all = run.analysis?.findings ?? [], n = completed(run).length;
+  const all = run.analysis?.findings ?? [], n = completed(run).length, w = reportWords(run);
   if (!all.length) return "";
   const cell = (sev: string, effort: string) => all.map((f, i) => (f.severity === sev && f.effort === effort ? `<a href="#${e(f.id)}" aria-label="${e(`${i + 1}. ${f.title}`)}">${badge(f, i)}</a>` : "")).join("");
   const grid = `<div class=rf-grid><span></span>${EFFORT.map((x) => `<span class=rf-head>${x[0]!.toUpperCase()}${x.slice(1)} fix</span>`).join("")}${SEVERITY.map((sev, y) => `<span class=rf-side>${e(title("severity", sev))}</span>${EFFORT.map((x, i) => `<div class="rf-cell${y < 2 && i === 0 ? " rf-start" : ""}">${cell(sev, x)}</div>`).join("")}`).join("")}</div><p class=rf-note>The shaded corner is where a small fix removes a serious problem.</p>`;
-  const list = `<ol class=rf-list>${all.slice(0, 8).map((f, i) => `<li><a href="#${e(f.id)}">${badge(f, i)}<span><b>${e(f.title)}</b><small>${f.visitors.length} of ${n} visitors, ${f.effort} fix</small></span><span class=rf-reach aria-hidden=true><i style="width:${pct((f.visitors.length / Math.max(n, 1)) * 100)}"></i></span></a></li>`).join("")}</ol>${all.length > 8 ? `<p class=rf-note>${plural(all.length - 8, "smaller problem")} more under Findings.</p>` : ""}`;
+  const list = `<ol class=rf-list>${all.slice(0, 8).map((f, i) => `<li><a href="#${e(f.id)}">${badge(f, i)}<span><b>${e(f.title)}</b><small>${f.visitors.length} of ${n} ${w.many}, ${f.effort} fix</small></span><span class=rf-reach aria-hidden=true><i style="width:${pct((f.visitors.length / Math.max(n, 1)) * 100)}"></i></span></a></li>`).join("")}</ol>${all.length > 8 ? `<p class=rf-note>${plural(all.length - 8, "smaller problem")} more under Findings.</p>` : ""}`;
   return block("Fix these first", "", `<div class=rf-two>${list}<div>${grid}</div></div>`);
 }
 
 const LEVEL: Record<Mood, number> = { delighted: 0, interested: 0.5, neutral: 1.5, bored: 2.2, confused: 2.5, suspicious: 2.6, frustrated: 3 };
 const stepLink = (v: Visit, i: number) => `#${v.id}-${i + 1}`;
-function journey(v: Visit, most: number, still: boolean, from?: FaceSource) {
+function journey(v: Visit, most: number, still: boolean, from: FaceSource | undefined, left: string) {
   const x = (i: number) => ((i + 0.5) / most) * 100, y = (m: Mood) => (LEVEL[m] / 3) * 100, p = v.persona;
   const line = v.steps.map((s, i) => `${one(x(i))},${one(y(s.act.mood))}`).join(" ");
   const beads = v.steps.map((s, i) => {
     const inside = `${mark(toneOf(s.act.mood))}${s.stoppedAt != null ? "<i class=rf-flag></i>" : ""}${s.nothingHappened ? "<i class=rf-dead>×</i>" : ""}`, at = `left:${pct(x(i))};top:${pct(y(s.act.mood))}`;
-    const says = `Step ${i + 1}: ${describe(s.act)}`;
+    const says = `Step ${i + 1}: ${describe(s.act, left)}`;
     return still ? `<span class=rf-bead style="${at}">${inside}</span>` : `<a class="rf-bead${i >= most / 2 ? " rf-late" : ""}" href="${stepLink(v, i)}" style="${at}" aria-label="${e(`${p.name}, ${says}, ${s.act.mood}`)}">${inside}<span class=rf-tip><b>${e(says)}</b>${e(s.act.comment)}${s.nothingHappened ? "<em>Nothing visible happened.</em>" : ""}${s.stoppedAt != null ? "<em>Stopped before it was sent.</em>" : ""}</span></a>`;
   }).join("");
   const tone = leaveTone(v.leaveReason);
@@ -131,12 +139,12 @@ function journey(v: Visit, most: number, still: boolean, from?: FaceSource) {
 }
 /** Every visit as a line that rises and falls with the visitor's mood. */
 function journeys(run: Run, still: boolean, from?: FaceSource) {
-  const done = completed(run).filter((v) => v.steps.length), most = Math.max(1, ...done.map((v) => v.steps.length));
+  const done = completed(run).filter((v) => v.steps.length), most = Math.max(1, ...done.map((v) => v.steps.length)), w = reportWords(run), site = w.site;
   if (!done.length) return "";
-  const rows = done.map((v) => journey(v, most, still, from)), more = rows.slice(12);
+  const rows = done.map((v) => journey(v, most, still, from, w.left)), more = rows.slice(12);
   const key = `<ul class=rf-key><li>${mark("good")}Interested or delighted</li><li>${mark("mid")}Neutral</li><li>${mark("bad")}Confused, annoyed, bored or suspicious</li>${done.some((v) => v.steps.some((s) => s.nothingHappened)) ? "<li><i class=rf-dead>×</i>A click that did nothing</li>" : ""}${done.some((v) => v.steps.some((s) => s.stoppedAt != null)) ? `<li><span class=rf-bead>${mark("good")}<i class=rf-flag></i></span>Pressed a final button</li>` : ""}</ul>`;
-  return block("How each visit went", `Left to right, one mark for each action. The line climbs when the visitor likes what they see and drops when something goes wrong.${still ? "" : " Point at a mark to read what they thought, or click it to see the step."}`,
-    `${key}<div class="rf-journeys${most > 22 ? " rf-tight" : ""}">${rows.slice(0, 12).join("")}${more.length ? (still ? more.join("") : `<details><summary>${plural(more.length, "more visit")}</summary>${more.join("")}</details>`) : ""}</div>`);
+  return block(site ? "How each visit went" : `How each ${w.one} got on`, `Left to right, one mark for each action. The line climbs when the ${w.one} likes what they see and drops when something goes wrong.${still ? "" : " Point at a mark to read what they thought, or click it to see the step."}`,
+    `${key}<div class="rf-journeys${most > 22 ? " rf-tight" : ""}">${rows.slice(0, 12).join("")}${more.length ? (still ? more.join("") : `<details><summary>${plural(more.length, site ? "more visit" : `more ${w.one}`)}</summary>${more.join("")}</details>`) : ""}</div>`);
 }
 
 /** One mark for each visitor, in rows. */
@@ -150,7 +158,7 @@ function endings(run: Run) {
 
 /** Which pages lift people's mood and which spoil it. */
 function pages(run: Run) {
-  const home = hostOf(run.setup.url), found = new Map<string, { name: string; path: string; who: Set<string>; n: Record<Tone, number>; dead: number }>();
+  const w = reportWords(run), home = hostOf(run.setup.url), found = new Map<string, { name: string; path: string; who: Set<string>; n: Record<Tone, number>; dead: number }>();
   for (const v of completed(run)) for (const s of v.steps) {
     const at = /^[a-z]+:\/\/([^/?#]*)([^?#]*)/i.exec(s.url), host = (at?.[1] ?? "").replace(/^www\./, ""), path = (host.split(":")[0] === home ? "" : host) + (at?.[2] || "/");
     const p = found.get(path) ?? { name: s.pageTitle || path, path, who: new Set<string>(), n: { good: 0, mid: 0, bad: 0 }, dead: 0 };
@@ -161,26 +169,26 @@ function pages(run: Run) {
   if (all.length < 2) return "";
   const row = (p: (typeof all)[number]) => {
     const total = p.n.good + p.n.mid + p.n.bad;
-    return `<div><span class=rf-page><b>${e(p.name)}</b><small>${e(p.path)}</small></span><span class=rf-stack role=img aria-label="${p.n.good} good, ${p.n.mid} neutral and ${p.n.bad} bad moments">${(["good", "mid", "bad"] as const).map((t) => (p.n[t] ? `<i class="rf-${t}" style="flex:${p.n[t]}">${p.n[t] / total >= 0.08 ? p.n[t] : ""}</i>` : "")).join("")}</span><small>${plural(p.who.size, "visitor")}${p.dead ? `, ${plural(p.dead, "dead click")}` : ""}</small></div>`;
+    return `<div><span class=rf-page><b>${e(p.name)}</b><small>${e(p.path)}</small></span><span class=rf-stack role=img aria-label="${p.n.good} good, ${p.n.mid} neutral and ${p.n.bad} bad moments">${(["good", "mid", "bad"] as const).map((t) => (p.n[t] ? `<i class="rf-${t}" style="flex:${p.n[t]}">${p.n[t] / total >= 0.08 ? p.n[t] : ""}</i>` : "")).join("")}</span><small>${plural(p.who.size, w.one)}${p.dead ? `, ${plural(p.dead, "dead click")}` : ""}</small></div>`;
   };
-  return block("Mood on each page", "Every action counted by how the visitor felt: good on the left, neutral in the middle, bad on the right.", `<div class=rf-pages>${all.map(row).join("")}</div>`);
+  return block("Mood on each page", `Every action counted by how the ${w.one} felt: good on the left, neutral in the middle, bad on the right.`, `<div class=rf-pages>${all.map(row).join("")}</div>`);
 }
 
 function grades(run: Run) {
   const card = scorecard(run);
   if (!card) return "";
   const zones = `<span class=rf-zones aria-hidden=true><i style="flex:60"></i><i style="flex:10"></i><i style="flex:10"></i><i style="flex:10"></i><i style="flex:10"></i></span>`;
-  return block("Grades", "Counted from what visitors did and said, and from measured checks.", `<div class=rf-grades><div class=rf-axis aria-hidden=true><span></span><span class=rf-letters>${[["F", 60], ["D", 10], ["C", 10], ["B", 10], ["A", 10]].map(([l, w]) => `<i style="flex:${w}">${l}</i>`).join("")}</span><span></span></div>${card.scores.map((s) => `<div><span class=rf-name><b>${e(s.title)}</b><small>${e(s.basis)}</small></span><span class=rf-scale>${zones}<i class="rf-pin rf-${gradeTone(s.letter)}" style="left:${pct(Math.max(1.5, Math.min(98.5, s.value)))}"></i></span><span class=rf-score>${whole(s.value)} <b>${s.letter}</b></span></div>`).join("")}</div>`);
+  return block("Grades", `Counted from what ${reportWords(run).many} did and said, and from measured checks.`, `<div class=rf-grades><div class=rf-axis aria-hidden=true><span></span><span class=rf-letters>${[["F", 60], ["D", 10], ["C", 10], ["B", 10], ["A", 10]].map(([l, w]) => `<i style="flex:${w}">${l}</i>`).join("")}</span><span></span></div>${card.scores.map((s) => `<div><span class=rf-name><b>${e(s.title)}</b><small>${e(s.basis)}</small></span><span class=rf-scale>${zones}<i class="rf-pin rf-${gradeTone(s.letter)}" style="left:${pct(Math.max(1.5, Math.min(98.5, s.value)))}"></i></span><span class=rf-score>${whole(s.value)} <b>${s.letter}</b></span></div>`).join("")}</div>`);
 }
 
 function ratings(run: Run) {
-  const done = completed(run), kinds = [["clarity", "Clear"], ["ease", "Easy to use"], ["trust", "Trustworthy"], ["would_return", "Worth returning to"]] as const;
+  const done = completed(run), w = reportWords(run), kinds = [["clarity", "Clear"], ["ease", "Easy to use"], ["trust", "Trustworthy"], ["would_return", w.again]] as const;
   if (!done.length) return "";
   const each = kinds.map(([key, name]) => {
     const all = done.map((v) => v.interview![key]), counts = [1, 2, 3, 4, 5].map((r) => all.filter((x) => x === r).length), top = Math.max(...counts, 1);
     return `<div><p><b>${name}</b><span>${one(all.reduce((a, b) => a + b, 0) / all.length)}</span></p><div class=rf-hist role=img aria-label="${counts.map((c, i) => `${c} gave ${i + 1}`).join(", ")}">${counts.map((c, i) => `<span><em>${c || ""}</em><i style="height:${c ? Math.max(6, (c / top) * 64) : 2}px"${c ? "" : " class=rf-none"}></i><small>${i + 1}</small></span>`).join("")}</div></div>`;
   }).join("");
-  return block("How visitors rated it", "How many gave each mark, from 1 (poor) to 5 (excellent), with the average.", `<div class=rf-ratings>${each}</div>`);
+  return block(`How ${w.many} rated it`, "How many gave each mark, from 1 (poor) to 5 (excellent), with the average.", `<div class=rf-ratings>${each}</div>`);
 }
 
 function discovery(run: Run, from?: FaceSource) {
@@ -190,7 +198,8 @@ function discovery(run: Run, from?: FaceSource) {
   const body = done.length <= 12
     ? `<div class=rf-matrix style="--n:${done.length}"><div class=rf-cols><span></span>${done.map((v) => `<span><i>${e(v.persona.name.split(" ")[0]!)}</i>${portrait(v.persona, from, "rf-small-face")}</span>`).join("")}<span></span></div>${rows.map((f) => `<div>${name(f)}${done.map((v) => { const seen = f.visitors.includes(v.id); return `<span class=rf-seen>${mark(seen ? "good" : "mid")}<span class=rf-sr>${e(v.persona.name)} ${seen ? "noticed" : "missed"} it</span></span>`; }).join("")}<b>${f.visitors.length}</b></div>`).join("")}</div>`
     : `<div class=rf-units>${rows.map((f) => `<div>${name(f)}<span class=rf-marks><i class="rf-bar rf-good" style="width:${pct((f.visitors.length / done.length) * 100)}"></i></span><b>${f.visitors.length}</b></div>`).join("")}</div>`;
-  return block("Who noticed what", `What the site offers, and which of the ${done.length} visitors noticed it.`, body);
+  const w = reportWords(run);
+  return block("Who noticed what", `What the ${w.thing} offers, and which of the ${done.length} ${w.many} noticed it.`, body);
 }
 
 /** Points a score can move between two tests of an unchanged website. */
@@ -219,11 +228,11 @@ export const hasGroups = (run: Run, kinds: GroupKind[]) => kinds.some((k) => gro
 
 export function strengths(run: Run) {
   const all = run.analysis?.strengths ?? [], n = completed(run).length;
-  return all.length ? block("What works", "", `<ul class=rf-works>${all.map((s) => `<li>${mark("good")}<div><b>${e(s.title)}</b><p>${e(s.detail)}</p>${s.visitors.length ? `<small>${s.visitors.length} of ${n} visitors</small>` : ""}</div></li>`).join("")}</ul>`) : "";
+  return all.length ? block("What works", "", `<ul class=rf-works>${all.map((s) => `<li>${mark("good")}<div><b>${e(s.title)}</b><p>${e(s.detail)}</p>${s.visitors.length ? `<small>${s.visitors.length} of ${n} ${reportWords(run).many}</small>` : ""}</div></li>`).join("")}</ul>`) : "";
 }
 export function questions(run: Run) {
   const all = run.analysis?.checkWithPeople ?? [];
-  return all.length ? block("Ask real people", "Simulated visitors can’t settle these.", `<ul class=rf-ask>${all.map((q) => `<li>${e(q)}</li>`).join("")}</ul>`) : "";
+  return all.length ? block("Ask real people", `Simulated ${reportWords(run).many} can’t settle these.`, `<ul class=rf-ask>${all.map((q) => `<li>${e(q)}</li>`).join("")}</ul>`) : "";
 }
 
 /** The first thing anyone reads: the verdict, why, and the grade. */
