@@ -147,7 +147,7 @@ export type VisitTools = {
 export async function playVisit(start: Visit, t: VisitTools): Promise<Visit> {
   // A visit cut short by a restart begins again: its browser is gone.
   const visit: Visit = { ...start, steps: [], leaveReason: "not_leaving", interview: undefined, reachedAt: undefined, patienceLeft: 100, status: { browsing: {} } };
-  const p = visit.persona, kind = kindOf(t.setup), own = speaksOwn(t.setup, p), locale = own ? localeOf(p) : undefined;
+  const p = visit.persona, kind = kindOf(t.setup), place = kind.place ?? kind.noun, own = speaksOwn(t.setup, p), locale = own ? localeOf(p) : undefined;
   // Only a kind some read in dark mode asks for a look, so a website or page browser is opened exactly as before.
   const b = await (kind.dark ? t.browsers(visit.device, p.need, t.signal, locale, { dark: prefersDark(p) }) : t.browsers(visit.device, p.need, t.signal, locale));
   const show = () => t.update(structuredClone(visit));
@@ -196,7 +196,7 @@ export async function playVisit(start: Visit, t: VisitTools): Promise<Visit> {
       if (act.action === "leave") {
         visit.steps.push(step);
         visit.leaveReason = act.leave_reason === "not_leaving" ? "satisfied" : act.leave_reason;
-        ending = `You closed the ${kind.noun}.`;
+        ending = `You closed the ${place}.`;
         break;
       }
       const before = { picture, page }, started = Date.now();
@@ -226,7 +226,7 @@ export async function playVisit(start: Visit, t: VisitTools): Promise<Visit> {
       if (condition === "interrupted" && visit.steps.length === CALLED_AWAY_AFTER) notes.push(calledAway);
       if (patience.isGone || b.crashed || visit.steps.length >= 30) {
         visit.leaveReason = b.crashed ? "broken" : "ran_out_of_patience";
-        ending = [...notes, b.crashed ? `You closed the ${kind.noun}.` : `You've had enough and closed the ${kind.noun}.`].join(" ");
+        ending = [...notes, b.crashed ? `You closed the ${place}.` : `You've had enough and closed the ${place}.`].join(" ");
       } else {
         notes.push(describe(page, moved ? load : null, patience));
         answer(id, [textBlock(notes.join(" ")), imageBlock(picture.jpeg)] as Json);
@@ -235,7 +235,8 @@ export async function playVisit(start: Visit, t: VisitTools): Promise<Visit> {
     visit.status = { interview: {} };
     show();
     await b.close(); // the questions need no browser
-    answer(pending, over(ending));
+    const about = t.setup.subject && kind.closing?.(t.setup.subject);
+    answer(pending, over(ending) + (about ? `\n\n${about}` : ""));
     visit.interview = (await ask<Interview>("interview")).input;
     visit.status = { finished: {} };
     show();

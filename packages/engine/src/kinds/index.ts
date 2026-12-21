@@ -8,6 +8,8 @@ import { searchAd } from "./searchAd.ts";
 /** What a kind of test says and checks: its wording, and the free checks that need no reader. */
 export type Kind = {
   type: SubjectType; noun: string; plural: string; reader: string; readers: string;
+  /** Where a reader is, when that isn't the thing under test: what they close at the end. Without it, `noun`. */
+  place?: string;
   /** The study brief every reader gets. */
   study: string;
   /** What the study is called, such as "usability study". */
@@ -30,6 +32,8 @@ export type Kind = {
   serp?: boolean;
   /** Each reader sees their own combination, so their browser is told who they are. */
   rotates?: boolean;
+  /** What the closing questions are about, said only once the visit is over, so nobody is told beforehand what is being tested. */
+  closing?(subject: Subject): string;
   /** One more line for whoever writes the readers' reasons to come. */
   arrives?(subject: Subject): string;
   /** The parts the analyst places each finding in. */

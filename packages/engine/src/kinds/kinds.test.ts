@@ -186,8 +186,13 @@ Being honest`);
     expect(k.study).not.toContain("They glance.");
     // The reader isn't told that an advertiser is behind the study.
     expect(k.study).not.toMatch(/advertiser/i);
-    expect(asks.would_return.description).toBe("How likely they are to click an ad from this advertiser another time. 1 is never, 3 is maybe, 5 is certainly");
-    expect(asks.intent.description).toBe("Whether they would do what the ad asks, such as visit the page, sign up or buy");
+    // Both tools are sent from the first screen on, so neither may give the ad away.
+    for (const tool of [k.act, k.interview]) expect(JSON.stringify(tool)).not.toMatch(/\bads?\b|advert|sponsor/i);
+    expect(k.opening({ ...site, mode: "motivation", subject: ad }, "You need a plumber today")).not.toMatch(/\bads?\b|advert|sponsor/i);
+    expect(k.interview.description).toContain("That message says what “it” is.");
+    expect(JSON.stringify(k.interview)).not.toContain("results page");
+    expect(asks.purpose.description).toBe("What it is for, as this person understood it. Say if they aren't sure");
+    expect(asks.clarity.description).toBe("How clear it was what it offers. 1 is not at all, 3 is so-so, 5 is completely");
     expect(Object.keys(asks)).toEqual(Object.keys(text.interview.input_schema.properties));
     expect(k.act.input_schema.properties.action.enum).toEqual(text.act.input_schema.properties.action.enum);
     // The website's own words are untouched.
@@ -203,6 +208,21 @@ Being honest`);
     const none = "You typed a search into a search engine. This is the results page. Do what you normally would: click what you'd click, search again or leave.";
     expect(k.opening({ ...site, mode: "blind" }, "")).toBe(none);
     expect(k.opening({ ...s, subject: { ...ad, title: "  " } }, "")).toBe(none);
+  });
+
+  it("only the closing message asks about the ad, and is fair to someone who never noticed it", () => {
+    const k = KINDS.searchAd!, about = (fields: Record<string, string>) => k.closing!({ ...ad, fields });
+    const asked = about({ business: "Larkfield Plumbing", finalUrl: "https://www.larkfield.example/repairs", headlines: "Fast repairs" });
+    expect(asked).toContain("the ad from “Larkfield Plumbing”");
+    expect(asked).toContain("not about the results page or the search engine");
+    expect(asked).toContain("Not noticing it, skipping it and not clicking it are all normal.");
+    expect(asked).toContain("take the middle of any scale they saw too little to judge");
+    for (const name of ["purpose", "clarity", "trust", "would_return", "intent"]) expect(asked).toMatch(new RegExp(`^- ${name}: `, "m"));
+    // Everyone sees the address, but not everyone sees the same headline.
+    expect(about({ finalUrl: "www.larkfield.example/repairs", headlines: "Fast repairs" })).toContain("the ad from “larkfield.example”");
+    expect(about({ headlines: "1. Fast repairs\nOpen now" })).toContain("the ad “Fast repairs”");
+    expect(about({})).toContain("one ad on the results page");
+    for (const other of [KINDS.website!, KINDS.page!, KINDS.newsletter!, KINDS.coldEmail!]) expect([other.closing, other.place]).toEqual([undefined, undefined]);
   });
 
   it("whoever writes the reasons knows the search, and isn't to mention an ad", () => {

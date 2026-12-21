@@ -1,5 +1,6 @@
 import { adChecks } from "../adChecks.ts";
-import { text, type Subject } from "../types.ts";
+import { readAd } from "../ad.ts";
+import { hostOf, text, webAddress, type Subject } from "../types.ts";
 import type { Kind } from "./index.ts";
 
 /** A website's words, said of a results page. Names, choices and everything else stay as they are. */
@@ -20,20 +21,33 @@ const study = ofResults(text.study
   .replace("looking at a website, for a usability study", "using a search engine, for a search study")
   .replace(/How real people use websites\n[\s\S]*?\n\n(?=Being honest)/, habits));
 
-/** The closing questions, two of them asked the way they make sense of an ad. */
+/** The closing questions. A searcher can read them from the first screen on, so they ask about “it”, and only `closing` says that it is an ad. */
 const interview = () => {
   const tool = reworded(text.interview), asks = tool.input_schema.properties;
-  asks.would_return.description = "How likely they are to click an ad from this advertiser another time. 1 is never, 3 is maybe, 5 is certainly";
-  asks.intent.description = "Whether they would do what the ad asks, such as visit the page, sign up or buy";
+  tool.description += " That message says what “it” is.";
+  asks.purpose.description = "What it is for, as this person understood it. Say if they aren't sure";
+  asks.clarity.description = "How clear it was what it offers. 1 is not at all, 3 is so-so, 5 is completely";
+  asks.ease.description = "How easy it was to take in. 1 is very hard, 3 is so-so, 5 is very easy";
+  asks.could_do.description = "Things this person noticed it offers, in their own words. Only what they saw";
+  asks.confusing_words.description = "Words in it they didn't understand. Empty when none";
+  asks.one_change.description = "The one thing they would change about it";
+  asks.would_return.description = "How likely they are to choose it another time. 1 is never, 3 is maybe, 5 is certainly";
+  asks.intent.description = "Whether they would do what it asks, such as visit, sign up or buy";
   return tool;
 };
+
+/** The ad by a name every searcher could have seen: the business, or else the address. Headlines differ from one searcher to the next. */
+function named(subject: Subject): string {
+  const ad = readAd(subject), url = webAddress(ad.finalUrl), from = ad.business || (url && hostOf(url));
+  return from ? `the ad from “${from}”` : ad.headlines[0] ? `the ad “${ad.headlines[0]}”` : "one ad on the results page";
+}
 
 /** What was searched for, in quotation marks, or null when there is no search term. */
 const term = (subject?: Pick<Subject, "title">) => (subject?.title.trim() ? `“${subject.title.trim()}”` : null);
 
 /** An ad met on a results page, among other ads and results. */
 export const searchAd: Kind = {
-  type: "searchAd", noun: "search ad", plural: "search ads", reader: "searcher", readers: "searchers",
+  type: "searchAd", noun: "search ad", place: "results page", plural: "search ads", reader: "searcher", readers: "searchers",
   study, studyName: "search study", act: reworded(text.act), interview: interview(), wants: ["media"], serp: true, rotates: true,
   parts: ["headline", "description", "address", "sitelink"],
   caveat: "Simulated searchers are good at finding problems. They don’t predict click-through rate, cost per click or conversions.",
@@ -44,6 +58,12 @@ export const searchAd: Kind = {
   },
   // A blind searcher isn't told why they search, only what they typed.
   opening: (setup, situation) => `${setup.mode !== "blind" && situation.trim() ? `Your situation: ${situation}\n\n` : ""}You typed ${term(setup.subject) ?? "a search"} into a search engine. This is the results page. Do what you normally would: click what you'd click, search again or leave.`,
+  closing: (subject) => `The questions are about one thing on that page: ${named(subject)}. “It” in the questions means that ad, so answer about the ad and not about the results page or the search engine. Not noticing it, skipping it and not clicking it are all normal. If they didn't notice it, say so in purpose, and take the middle of any scale they saw too little to judge.
+- purpose: what the ad offers, as they understood it
+- clarity: how clear that was
+- trust: how much they trust the business behind the ad
+- would_return: how likely they are to click an ad from this business another time
+- intent: whether they would do what the ad asks, such as visit the page, sign up or buy`,
   arrives: (subject) => `Every one of them has just typed ${term(subject) ? `this into a search engine: ${term(subject)}` : "a search into a search engine"}. Give each a reason in their own life to search for it today. Don't mention an ad or an advertiser.`,
   describe: "You describe search ads for a search study.",
   checks: (subject) => adChecks(subject),

@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import raw from "../shared/examples.json" with { type: "json" };
-import { AD_LIMITS, adActs, adFigures, adLength, adPart, adPosition, adShown, adSummary, adVersus, adVersusFigures, completed, headlineTable, linesOf, personas, readAd, SERP, type Device, type Persona, type Run, type Setup, type Step, type Subject, type Visit } from "./index.ts";
+import { AD_LIMITS, adActs, adFigures, adLength, adPart, adPosition, adShown, adSummary, adVersus, adVersusFigures, completed, deviceFor, headlineTable, linesOf, personas, readAd, SERP, type Device, type Persona, type Run, type Setup, type Step, type Subject, type Visit } from "./index.ts";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const base = (raw as any).run as Run;
@@ -15,7 +15,7 @@ const ad = (headlines = 15, descriptions = 4, fields: Record<string, string> = {
   type: "searchAd", title: "emergency plumber", files: [],
   fields: { headlines: lines("Headline", headlines).join("\n"), descriptions: lines("Description", descriptions).join("\n"), sitelinks: lines("Link", 5).join("\n"), finalUrl: "https://larkfield.example/", business: "Larkfield Plumbing", seed: "one", ...fields },
 });
-const setup = (subject = ad(), who = people): Setup => ({ ...base.setup, subject, personas: who });
+const setup = (subject = ad(), who = people, devices: Setup["devices"] = "desktop"): Setup => ({ ...base.setup, subject, personas: who, devices });
 const blocks = (p: Persona, adBlocker: boolean): Persona => ({ ...p, media: { networks: [], inbox: "light", adBlocker } });
 /** Four searchers on desktop. Two click the ad, and the first blocks ads. */
 const four = people.slice(0, 4).map((p, i) => blocks(p, i === 0));
@@ -57,11 +57,22 @@ describe("adShown", () => {
     expect(counts(s, "desktop", lines("Headline", 15))).toEqual(Array(15).fill(2));
   });
   test("on a phone everyone sees 2 of 3 headlines and one description", () => {
-    const s = setup(ad(3));
+    const s = setup(ad(3), people, "phone");
     for (const p of people) expect(adShown(s, p.id, "phone")).toMatchObject({ headlines: { length: 2 }, descriptions: { length: 1 }, sitelinks: lines("Link", 2) });
     const n = counts(s, "phone", lines("Headline", 3));
     expect(n.reduce((a, b) => a + b)).toBe(20);
     for (const c of n) expect([6, 7]).toContain(c);
+  });
+  test.each([3, 10, 20])("phones and desktops together share out the words evenly among %i people", (size) => {
+    // Phone and desktop alternate in one order and come in blocks in the other.
+    const some = personas.slice(0, size).map((p, i): Persona => ({ ...p, device: i % 2 ? "phone" : "desktop" })), blocks = [...some].sort((a, b) => (a.device < b.device ? -1 : a.device > b.device ? 1 : 0));
+    for (const who of [some, blocks, personas.slice(0, size)]) for (let n = 1; n <= 15; n++) {
+      const s = setup(ad(n, n), who, "mixed"), shown = who.map((p) => adShown(s, p.id, deviceFor(s, p)));
+      for (const [key, word] of [["headlines", "Headline"], ["descriptions", "Description"]] as const) {
+        const counts = lines(word, n).map((t) => shown.filter((x) => x[key].includes(t)).length);
+        expect(Math.max(...counts) - Math.min(...counts), `${n} ${key}`).toBeLessThanOrEqual(1);
+      }
+    }
   });
   test("an unknown reader gets the first reader's, and the second group goes on from the first", () => {
     const s: Setup = { ...setup(ad(), people.slice(0, 2)), confirm: { personas: people.slice(2, 4) } };
@@ -132,6 +143,12 @@ describe("versions compared", () => {
     expect(v.people.map((p) => p.persona.id)).toEqual([four[0]!.id, four[2]!.id, four[3]!.id]);
     expect(v.people[0]!.clicked).toEqual([true, true, true]);
     expect(v.sides).toEqual(Array(3).fill({ clicked: 1, competitor: 0, organic: 1 }));
+  });
+  test("one plain sentence when nobody finished every side", () => {
+    const h = adVersusFigures([run([visit(["/ad/own"], four[0])]), run([failed(visit(["/"], four[0]))])], ["A", "B"]);
+    expect(h).toContain("Nobody finished every side, so there is nothing to compare.");
+    expect(h).not.toMatch(/<table|of 0/);
+    expect(h).toContain("don’t predict click-through rate");
   });
   test("null for one run or a website run", () => {
     expect(adVersus([run()])).toBeNull();

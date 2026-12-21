@@ -2,7 +2,7 @@
 import { block, escapeHtml as e, mark, plural, portrait, type FaceSource } from "./figures.ts";
 import { actionRow, fnv1a, scenePath, underPath } from "./inbox.ts";
 import { kindOf } from "./kinds/index.ts";
-import { completed, type Device, type Persona, type Run, type Setup, type Subject, type Visit } from "./types.ts";
+import { completed, deviceFor, type Device, type Persona, type Run, type Setup, type Subject, type Visit } from "./types.ts";
 
 /** Google's limits for a responsive search ad: characters, and how many of each. */
 export const AD_LIMITS = { headline: 30, description: 90, path: 15, sitelink: 25, business: 25, headlines: [3, 15], descriptions: [2, 4], sitelinks: 4 } as const;
@@ -29,15 +29,15 @@ export function readAd(subject: Subject): SearchAd {
 export const SERP = { list: "/", own: "/ad/own", sitelink: "/ad/own/site/", ad: "/ad/", result: "/result/", search: "/search" } as const;
 
 export type Shown = { headlines: string[]; descriptions: string[]; sitelinks: string[] };
-/** The words this reader is shown. Each reader takes the next few, so every headline is shown about as often. The second group goes on after the first. */
+/** The words this reader is shown. Each reader starts where the one before stopped, so no headline is shown more than once more than another, on phones and desktops alike. The second group goes on after the first. */
 export function adShown(setup: Setup, reader: string, device: Device): Shown {
-  const ad = readAd(setup.subject!), desktop = device === "desktop", start = fnv1a(ad.seed);
-  const i = Math.max(0, [...setup.personas, ...(setup.confirm?.personas ?? [])].findIndex((p) => p.id === reader));
-  const turn = (all: string[], most: number) => {
-    const n = Math.min(all.length, most);
-    return Array.from({ length: n }, (_, k) => all[(start + i * n + k) % all.length]!);
+  const ad = readAd(setup.subject!), start = fnv1a(ad.seed), people = [...setup.personas, ...(setup.confirm?.personas ?? [])];
+  const before = people.slice(0, Math.max(0, people.findIndex((p) => p.id === reader))).map((p) => deviceFor(setup, p));
+  const turn = (all: string[], most: Record<Device, number>) => {
+    const fits = (d: Device) => Math.min(all.length, most[d]), from = start + before.reduce((n, d) => n + fits(d), 0);
+    return Array.from({ length: fits(device) }, (_, k) => all[(from + k) % all.length]!);
   };
-  return { headlines: turn(ad.headlines, desktop ? 3 : 2), descriptions: turn(ad.descriptions, desktop ? 2 : 1), sitelinks: ad.sitelinks.slice(0, desktop ? 4 : 2) };
+  return { headlines: turn(ad.headlines, { desktop: 3, phone: 2 }), descriptions: turn(ad.descriptions, { desktop: 2, phone: 1 }), sitelinks: ad.sitelinks.slice(0, device === "desktop" ? 4 : 2) };
 }
 
 /** The ad's place among the four ads, from the top. */
@@ -154,11 +154,12 @@ export function adFigures(run: Run, _from?: FaceSource): string {
 export function adVersusFigures(runs: Run[], names: string[], from?: FaceSource): string {
   const same = together(runs), v = adVersus(runs);
   if (!same || !v) return "";
+  if (!v.people.length) return block(TITLE, "Nobody finished every side, so there is nothing to compare.", `<p class=rf-note>${e(kindOf(runs[0]!.setup).caveat ?? "")}</p>`);
   const n = v.people.length, sums = same.runs.map((r) => adSummary(r)!);
   const heads = `<tr><th></th>${names.map((x) => `<th>${e(x)}</th>`).join("")}</tr>`;
   const rows = ROWS.map(([name, key]) => `<tr><th>${e(name)}</th>${sums.map((s) => `<td><b>${s[key]}</b> of ${n}</td>`).join("")}</tr>`).join("");
   // A mark under each side whose ad the person clicked.
   const people = v.people.map((p) => `<tr><th><span class=rf-who>${portrait(p.persona, from, "rf-small-face")}<span>${e(p.persona.name)}</span></span></th>${p.clicked.map((c) => `<td>${c ? `${mark("good")}<span class=rf-sr>Clicked</span>` : "<span class=rf-sr>Not clicked</span>"}</td>`).join("")}</tr>`).join("");
   const note = v.dropped ? `${plural(v.dropped, "searcher")} left out, because they didn’t finish every side.` : "The same searchers saw every side.";
-  return block(TITLE, note, `<div class=rf-wide><table class="rf-table rf-many">${heads}${rows}${people}</table></div>${n ? same.runs.map((r, i) => words(r, names[i])).join("") : ""}${ending(same.runs[0]!, sums[0]!)}`);
+  return block(TITLE, note, `<div class=rf-wide><table class="rf-table rf-many">${heads}${rows}${people}</table></div>${same.runs.map((r, i) => words(r, names[i])).join("")}${ending(same.runs[0]!, sums[0]!)}`);
 }
