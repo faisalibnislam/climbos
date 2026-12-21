@@ -13,7 +13,8 @@ export const EMAIL_SHOWN = "An email test reads an .eml or .html file, pasted te
 export const shownFor = (kind: Pick<Kind, "inbox">) => (kind.inbox ? EMAIL_SHOWN : SHOWN);
 const NOT_OPENED = "That link didn’t open. Try again or upload the file.";
 const SIGN_IN = "That link needs a sign-in. Upload the file instead.";
-const refuse = (message: string): never => { throw new CloudError("invalid", message); };
+/** `status` is what the server answered, for a caller that treats some answers differently. */
+const refuse = (message: string, status?: number): never => { throw Object.assign(new CloudError("invalid", message), status === undefined ? {} : { status }); };
 const SECONDS = 30, MOST_HOPS = 5;
 
 /** An address only this network can reach: our own server, a router, a cloud's metadata service. */
@@ -70,8 +71,8 @@ export async function fetchPublic(typed: string, o: PublicFetch): Promise<{ byte
       ({ url, addresses } = await checked(new URL(next, url).toString(), signal));
       agent = pinned(addresses);
     }
-    if (response.status === 401 || response.status === 403) return refuse(SIGN_IN);
-    if (!response.ok) return refuse(NOT_OPENED);
+    if (response.status === 401 || response.status === 403) return refuse(SIGN_IN, response.status);
+    if (!response.ok) return refuse(NOT_OPENED, response.status);
     const mime = (response.headers.get("content-type") ?? "").split(";")[0]!.trim().toLowerCase();
     if (!o.allowed(mime)) return refuse(o.shown ?? SHOWN);
     const tooBig = () => refuse(`That file is over ${Math.round(o.most / 1024 / 1024)} MB. Upload a smaller one.`);

@@ -264,31 +264,61 @@ export const create = internalMutation({
   },
 });
 
+/** Where a start's lock and the page it paid for are kept. The team comes from the caller, so no team reaches another's. */
+const startKey = (what: "starting" | "page", team: Id<"teams">, once: string) => `${what}:${team}:${once.slice(0, 64)}`;
 /**
  * Asked before a start pays for something of its own, such as a search ad's results page: refuses what `create` would refuse the team
  * for, so nobody pays for a test that can't start. `once` stands for this very start: a second one within two minutes is refused, so a
- * double click or a program that tries again doesn't pay twice. False when the key's test exists already; `create` then answers with it.
+ * double click or a program that tries again doesn't pay twice. `page` is one an earlier try of this start paid for, to use again.
+ * `go` is false when the key's test exists already; `create` then answers with it.
  */
 export const ready = internalMutation({
   args: {
     token: v.string(), team: teamArg, host: v.string(), tests: v.number(), place: v.union(v.literal("cloud"), v.literal("mac")),
     signedIn: v.optional(v.boolean()), key: v.optional(v.string()), once: v.string(),
   },
-  returns: v.boolean(),
+  returns: v.object({ go: v.boolean(), page: v.union(v.string(), v.null()) }),
   handler: async (ctx, args) => {
     const { team, user, program } = await caller(ctx, args.token, args.team, "runs:write");
     if (args.place === "mac") await mayPlayOnMac(ctx, args.token, user, team, false);
     const key = args.key ? text(args.key, "The Idempotency-Key", 200) : null;
     if (key) {
       const old = await ctx.db.query("idempotency").withIndex("by_team_key", (q) => q.eq("team", team._id).eq("key", key)).unique();
-      if (old && (await ctx.db.get(old.run))) return false;
+      if (old && (await ctx.db.get(old.run))) return { go: false, page: null };
     }
     if (args.signedIn && (program || !user || (args.place === "cloud" && !(await signIns.has(ctx, team._id, user._id, args.host))))) fail("invalid", "Sign in to the website first.");
     await hasRoom(ctx, team, user?._id, args.tests);
     const today = await ctx.db.query("limits").withIndex("by_key", (q) => q.eq("key", `runs:${team._id}`)).unique();
     if (today && today.resetsAt > Date.now() && today.count + args.tests > MOST_A_DAY) fail("slow_down", TOO_MANY_TODAY);
-    await limit(ctx, `starting:${team._id}:${args.once.slice(0, 64)}`, 1, 2 * MINUTE, "This test is already starting. Look for it in your tests, or try again in two minutes.");
-    return true;
+    await limit(ctx, startKey("starting", team._id, args.once), 1, 2 * MINUTE, "This test is already starting. Look for it in your tests, or try again in two minutes.");
+    const kept = await ctx.db.query("limits").withIndex("by_key", (q) => q.eq("key", startKey("page", team._id, args.once))).unique();
+    return { go: true, page: kept && kept.resetsAt > Date.now() ? (kept.page ?? null) : null };
+  },
+});
+/** The longest results page kept. A written one is a third of it. */
+const MOST_PAGE = 20_000;
+/** Keeps the page a start has just paid for, for half an hour, so the same start tried again doesn't pay for another. */
+export const keepPage = internalMutation({
+  args: { token: v.string(), team: teamArg, once: v.string(), page: v.string() },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    const { team } = await caller(ctx, args.token, args.team, "runs:write");
+    if (args.page.length > MOST_PAGE) fail("invalid", "That results page is too long to keep.");
+    const key = startKey("page", team._id, args.once), row = await ctx.db.query("limits").withIndex("by_key", (q) => q.eq("key", key)).unique();
+    const kept = { count: 0, resetsAt: Date.now() + 30 * MINUTE, page: args.page };
+    if (row) await ctx.db.patch(row._id, kept); else await ctx.db.insert("limits", { key, ...kept });
+    return null;
+  },
+});
+/** Lets a start that made no test be tried again at once. Its page stays. */
+export const release = internalMutation({
+  args: { token: v.string(), team: teamArg, once: v.string() },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    const { team } = await caller(ctx, args.token, args.team, "runs:write");
+    const row = await ctx.db.query("limits").withIndex("by_key", (q) => q.eq("key", startKey("starting", team._id, args.once))).unique();
+    if (row) await ctx.db.delete(row._id);
+    return null;
   },
 });
 

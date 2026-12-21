@@ -9,7 +9,7 @@ import { emailOf, htmlInCharset, previewOf, textOf, TOO_BIG, type Email, type Em
 import { z } from "zod";
 import type { Args, Result } from "@climbos/cloud/client";
 import { MOST_AUDIENCES } from "@climbos/cloud/audiences";
-import { adSubject, checkedAd, mostCost } from "./ad-start";
+import { adSubject, checkedAd, mostCost, type AdStart, type Kept } from "./ad-start";
 import { cloud, CloudError } from "./cloud";
 import { fetchImages, picturesOf } from "./email-images";
 import { fetchLink, fetchPublic, SHOWN, shownFor } from "./link";
@@ -149,6 +149,11 @@ const MOST_EMAIL = 10 * 1024 * 1024;
 /** Seconds a link to an email's web version and the pictures it shows may take together. */
 const LINK_SECONDS = 30;
 const EXTENSIONS: Record<string, string> = { "image/png": "png", "image/jpeg": "jpg", "image/gif": "gif", "image/webp": "webp" };
+/** A search ad's subject, with what its results page cost and where it came from. */
+async function adStart(who: Who, input: StartInput, model: string | undefined, kept?: Kept): Promise<AdStart> {
+  const team = who.team ?? (await cloud("models.ofTeam", { token: who.token, team: null })).team;
+  return await adSubject({ token: who.token, team, ...(who.chat ? { chat: who.chat } : {}) }, input, subjectShape(input)!.s, model, kept);
+}
 /**
  * What the test is about: the team's own uploaded files, and a link fetched once now. Nothing here holds credit.
  * A text link becomes the page's own text; the kind refuses a file its scene can't show.
@@ -158,11 +163,11 @@ export async function subjectOf(who: Who, input: StartInput, o: { /** Writes a s
   const shape = subjectShape(input);
   if (!shape) return undefined;
   const { s, ids } = shape, kind = KINDS[s.type as Subject["type"]]!;
+  if (kind.serp) return (await adStart(who, input, o.model)).subject;
   let text = shape.text;
   // A test with no team named goes to the person's current one.
   const team = who.team ?? (await cloud("models.ofTeam", { token: who.token, team: null })).team, here = { token: who.token, team };
   if (kind.inbox) return await emailSubject(here, input, shape);
-  if (kind.serp) return await adSubject({ ...here, ...(who.chat ? { chat: who.chat } : {}) }, input, s, o.model);
   const own = ids.length ? await cloud("assets.info", { ...here, ids }) : [];
   if (own.length !== ids.length) return bad("One of those files isn’t available. Upload it again.");
   const files = ids.map((id) => { const f = own.find((o) => o.id === id)!; return { name: f.name, mime: f.mime, size: f.size, asset: id }; });
@@ -251,8 +256,10 @@ export async function emailOfTest(here: { token: string; team: NonNullable<TeamI
 }
 /** Checks what was asked for and turns it into the engine's setup. */
 type Who = { token: string; team: TeamId; signedIn?: boolean; /** Played by the Mac app, which can also reach websites on its own network. */ place?: "cloud" | "mac"; /** The chat app that plays the visitors. */ chat?: string; /** The Mac app said it plays the second group that confirms findings. */ macConfirm?: boolean } & MacPlays;
-/** Asked once every other check on a search ad has passed, before anything is fetched or paid for. False when its test exists already. */
-type Ready = (test: { host: string; tests: number }) => Promise<boolean>;
+/** `ready` is asked once every other check on a search ad has passed, before anything is fetched or paid for. False when its test exists already. */
+type Gate = Kept & { ready(test: { host: string; tests: number }): Promise<boolean> };
+/** Said with the answer when `resultsOf` named a test whose page couldn't be used, since the two ads then meet different others. */
+const OTHER_PAGE = "climbOS couldn’t reuse the earlier test’s results page, so this test shows a different one.";
 /**
  * One test's share of a search ad's spending limit, and the model that writes the results page. What writing it can cost comes off
  * the limit first, so the page and every test together stay under it. When that leaves too little, nothing is written.
@@ -265,9 +272,9 @@ function adShare(who: Who, { use, pays }: Pick<Start, "use" | "pays">, total: nu
 const isAd = (type?: string) => KINDS[type as Subject["type"]]?.serp === true;
 /**
  * `resolved` is a subject read already, or a stand-in when only the free checks are wanted; its caller also splits the limit.
- * A search ad is fetched and written last, after everything here has passed and `ready` has said yes.
+ * A search ad is fetched and written last, after everything here has passed and the gate has said yes.
  */
-export async function prepare(who: Who, input: StartInput, { defaults, use, models: chooses, pays }: Start, resolved?: Subject, ready?: Ready) {
+export async function prepare(who: Who, input: StartInput, { defaults, use, models: chooses, pays }: Start, resolved?: Subject, gate?: Gate) {
   const found = startInput.safeParse(input);
   if (!found.success) return bad(readable(found.error));
   const i = found.data, url = address(i.url, who.place === "mac");
@@ -305,7 +312,8 @@ export async function prepare(who: Who, input: StartInput, { defaults, use, mode
   const audience = { set: id, name: (chosen?.name || original?.name || "Visitors").slice(0, 80) };
   const usual = defaults.spendLimit / DOLLAR, total = i.spendLimit ?? (i.quick ? Math.min(usual, QUICK_LIMIT) : usual) + (i.confirm ? confirmLimit({ use, pays }) : 0);
   if (i.landing && !(splitLimit(total, 2) >= MIN_LIMIT)) return bad(`A spending limit of $${total.toFixed(2)} is too low for an ad and its landing page. Each needs at least $${MIN_LIMIT.toFixed(2)}.`);
-  const share = ad && !resolved ? adShare(who, { use, pays }, total, i.landing ? 2 : 1) : null, limit = share?.each ?? total;
+  const tests = i.landing ? 2 : 1, share = ad && !resolved ? adShare(who, { use, pays }, total, tests) : null;
+  let limit = share?.each ?? total, note: string | undefined;
   // Page tests use reasons to read; a task, a goal and blind mode are for websites.
   const mode = subject ? "motivation" : i.mode;
   const page = i.goal?.page, text = i.goal?.text, goal = mode === "task" && (page || text) ? { ...(page ? { page } : {}), ...(text ? { text } : {}) } : undefined;
@@ -319,10 +327,16 @@ export async function prepare(who: Who, input: StartInput, { defaults, use, mode
     ...(i.quick ? { quick: true } : {}), ...(i.ownLanguage ? { ownLanguage: true } : {}), ...(subject ? { subject } : {}), ...(goal ? { goal } : {}), ...(i.condition ? { condition: i.condition } : {}), audience,
     ...(i.pages && !i.quick && i.pages !== USUAL_PAGES ? { pages: i.pages } : {}), ...(second.length ? { confirm: { personas: faced.slice(first.length) } } : {}),
   };
-  if (share && (!ready || (await ready({ host: hostOf(url), tests: i.landing ? 2 : 1 })))) setup.subject = (await subjectOf(who, input, { model: share.model }))!;
+  if (share && (!gate || (await gate.ready({ host: hostOf(url), tests })))) {
+    const got = await adStart(who, input, share.model, gate);
+    setup.subject = got.subject;
+    // A page that was free leaves the whole limit to the tests.
+    if (!got.called) setup.spendLimit = limit = splitLimit(total, tests);
+    if (got.unread) note = OTHER_PAGE;
+  }
   const beside = i.landing ? { url: opens!, relation: "adToPage" as const, more: [] as string[] } : other ? { url: other, relation: i.other!.relation, more } : undefined;
   // A typed test is played on the scene address, but belongs to the brand's website.
-  return { setup, host: hostOf(url), limit: Math.round(limit * DOLLAR), kind: i.quick ? ("quick" as const) : ("full" as const), other: beside, audience };
+  return { setup, host: hostOf(url), limit: Math.round(limit * DOLLAR), kind: i.quick ? ("quick" as const) : ("full" as const), other: beside, audience, note };
 }
 /** The groups of an audience test, or null for a test of one group. */
 export function audiencesOf(input: StartInput) {
@@ -341,7 +355,7 @@ export function audiencesOf(input: StartInput) {
  * Prepares one test per audience with the same address and settings. The spending limit is split evenly;
  * each audience has the visitor count asked for, or its own from `counts`.
  */
-export async function prepareAudiences(who: Who, input: StartInput, start: Start, sets: string[], ready?: Ready) {
+export async function prepareAudiences(who: Who, input: StartInput, start: Start, sets: string[], gate?: Gate) {
   const total = input.spendLimit ?? start.defaults.spendLimit / DOLLAR, ad = isAd(input.subject?.type);
   const { each, model } = ad ? adShare(who, start, total, sets.length) : { each: splitLimit(total, sets.length), model: undefined };
   // Each audience's share is rounded down, so together they never pass the limit asked for.
@@ -351,42 +365,100 @@ export async function prepareAudiences(who: Who, input: StartInput, start: Start
   const parts = [];
   for (const set of sets) parts.push(await prepare(who, { ...input, sets: undefined, counts: undefined, set, count: input.counts?.[set] ?? input.count, spendLimit: each }, start, stand));
   if (stand) {
-    if (ad) await ready?.({ host: parts[0]!.host, tests: parts.length });
-    const subject = (await subjectOf(who, input, { model }))!;
-    for (const p of parts) p.setup.subject = subject;
+    if (ad) await gate?.ready({ host: parts[0]!.host, tests: parts.length });
+    const got = ad ? await adStart(who, input, model, gate) : { subject: (await subjectOf(who, input))!, called: false, unread: false };
+    for (const p of parts) {
+      p.setup.subject = got.subject;
+      if (got.unread) p.note = OTHER_PAGE;
+      if (ad && !got.called) { p.setup.spendLimit = splitLimit(total, sets.length); p.limit = Math.round(p.setup.spendLimit * DOLLAR); }
+    }
   }
   return parts;
 }
+/** No answer came, so the backend may have done what it was asked. Any other code is an answer: it did nothing. */
+const unanswered = (e: unknown) => ["offline", "server"].includes((e as { code?: string }).code ?? "");
 /**
- * Asks the backend whether it would take this start, and whether it is the first of its kind. It refuses what `runs.create` would, and a
- * second identical start while the first is on its way, so neither pays for a results page. False when this key's test exists already:
- * `runs.create` then answers with it. A chat app pays for nothing here, so its test is only checked when it is created.
+ * One search ad start, from the backend's yes to its test. The backend refuses what `create` would, and a second identical start while
+ * this one is on its way, so neither pays for a results page. A start that certainly made no test gives its place back, and its page is
+ * kept for the next try. A chat app pays for nothing here, so its test is only checked when it is created.
  */
-const readyFor = (who: Who & { key?: string }, input: StartInput): Ready => async ({ host, tests }) => {
-  if (who.chat) return true;
-  const once = createHash("sha256").update(JSON.stringify(who.key ? ["key", who.key] : ["input", input])).digest("hex");
-  return await cloud("runs.ready", { token: who.token, team: who.team, host, tests, place: who.place ?? "cloud", signedIn: who.signedIn, key: who.key, once });
-};
+class AdRun implements Gate {
+  page: string | null = null;
+  private held = false;
+  private unsure = false;
+  private readonly at: { token: string; team: TeamId; once: string };
+  constructor(private readonly who: Who & { key?: string }, input: StartInput) {
+    this.at = { token: who.token, team: who.team, once: createHash("sha256").update(JSON.stringify(who.key ? ["key", who.key] : ["input", input])).digest("hex") };
+  }
+  async ready({ host, tests }: { host: string; tests: number }) {
+    const { who } = this;
+    if (who.chat) return true;
+    const said = await cloud("runs.ready", { ...this.at, host, tests, place: who.place ?? "cloud", signedIn: who.signedIn, key: who.key });
+    this.held = said.go;
+    this.page = said.page;
+    return said.go;
+  }
+  async keep(page: string) { if (this.held) await cloud("runs.keepPage", { ...this.at, page }); }
+  /** Sends `create`, and once more when no answer came: the ids are the same, so the backend makes one test. `made` answers a second try that finds them taken. */
+  async create<T>(send: () => Promise<T>, made?: () => T): Promise<T> {
+    try { return await send(); } catch (e) { if (!unanswered(e)) throw e; }
+    try { return await send(); } catch (e) {
+      if (made && (e as { code?: string }).code === "taken") return made();
+      this.unsure = unanswered(e);
+      throw e;
+    }
+  }
+  /** Runs the whole start, and gives its place back when it failed for certain. */
+  async whole<T>(work: () => Promise<T>): Promise<T> {
+    try { return await work(); } catch (e) {
+      if (this.held && !this.unsure) await cloud("runs.release", this.at).catch(() => {});
+      throw e;
+    }
+  }
+}
+/** Something the person should know about how their test was started. */
+type Noted = { note?: string };
 /** Starts an audience test: one linked test per group. */
-export async function startAudiences(who: Who & { source: "web" | "api" | "mcp" | "chat" }, input: StartInput, start: Start, sets: string[]) {
+export async function startAudiences(who: Who & { source: "web" | "api" | "mcp" | "chat" }, input: StartInput, start: Start, sets: string[]): Promise<Result<"web", "studies.create"> & Noted> {
   if (who.place === "mac" && !who.chat) return bad("An audience test runs on climbOS servers, or with a chat app on your Mac.");
   if (who.chat && who.signedIn) return bad("A chat app never signs in to the website.");
-  const parts = await prepareAudiences(who, input, start, sets, readyFor(who, input)), first = parts[0]!;
-  return await cloud("studies.create", {
-    token: who.token, team: who.team, uuid: randomUUID(), host: first.host, date: Date.now(), source: who.chat ? "chat" : who.source, signedIn: who.signedIn, kind: first.kind, ...(who.chat ? { chat: who.chat } : {}),
-    tests: parts.map((p) => { const uuid = randomUUID(); return { uuid, body: JSON.stringify({ ...newRun(uuid, p.setup), visits: [] }), visitors: p.setup.personas.length, limit: p.limit, audience: p.audience }; }),
+  if (!isAd(input.subject?.type)) return await cloud("studies.create", studyOf(who, await prepareAudiences(who, input, start, sets)));
+  const run = new AdRun(who, input);
+  return await run.whole(async () => {
+    const parts = await prepareAudiences(who, input, start, sets, run), args = studyOf(who, parts), note = parts[0]!.note;
+    const made = await run.create(() => cloud("studies.create", args), () => ({ study: args.uuid, runs: args.tests.map((t) => t.uuid) }));
+    return { ...made, ...(note ? { note } : {}) };
   });
 }
-export async function startTest(who: Who & { source: Source; key?: string }, input: StartInput, start: Start) {
+/** What the backend is sent for an audience test. */
+function studyOf(who: Who & { source: "web" | "api" | "mcp" | "chat" }, parts: Awaited<ReturnType<typeof prepareAudiences>>): Args<"web", "studies.create"> {
+  const first = parts[0]!;
+  return {
+    token: who.token, team: who.team, uuid: randomUUID(), host: first.host, date: Date.now(), source: who.chat ? "chat" : who.source, signedIn: who.signedIn, kind: first.kind, ...(who.chat ? { chat: who.chat } : {}),
+    tests: parts.map((p) => { const uuid = randomUUID(); return { uuid, body: JSON.stringify({ ...newRun(uuid, p.setup), visits: [] }), visitors: p.setup.personas.length, limit: p.limit, audience: p.audience }; }),
+  };
+}
+export async function startTest(who: Who & { source: Source; key?: string }, input: StartInput, start: Start): Promise<Result<"web", "runs.create"> & Noted> {
+  if (!isAd(input.subject?.type)) return await cloud("runs.create", testOf(who, await prepareOne(who, input, start)));
+  const run = new AdRun(who, input);
+  return await run.whole(async () => {
+    const p = await prepareOne(who, input, start, run), args = testOf(who, p);
+    const made = await run.create(() => cloud("runs.create", args));
+    return { ...made, ...(p.note ? { note: p.note } : {}) };
+  });
+}
+const prepareOne = (who: Who, input: StartInput, start: Start, gate?: Gate) =>
   // One group, so `sets` is left out; an ad-to-page test keeps it, to say why it can't have several.
-  const { setup, host, limit, kind, other } = await prepare(who, { ...input, sets: input.landing ? input.sets : undefined, counts: undefined }, start, undefined, readyFor(who, input));
+  prepare(who, { ...input, sets: input.landing ? input.sets : undefined, counts: undefined }, start, undefined, gate);
+/** What the backend is sent for a test, or for two that belong together. */
+function testOf(who: Who & { source: Source; key?: string }, { setup, host, limit, kind, other }: Awaited<ReturnType<typeof prepare>>): Args<"web", "runs.create"> {
   // The page an ad opens is an ordinary website test: it has no subject.
   const { subject: _, ...site } = setup, beside: Setup = other?.relation === "adToPage" ? site : setup;
   const body = (url: string, of = beside) => { const uuid = randomUUID(); return { uuid, host: url === setup.url ? host : hostOf(url), body: JSON.stringify({ ...newRun(uuid, { ...of, url }), visits: [] }) }; };
-  return await cloud("runs.create", {
+  return {
     token: who.token, team: who.team, ...body(setup.url, setup), visitors: peopleIn(setup), limit, date: Date.now(), source: who.source, place: who.place ?? "cloud", ...(who.chat ? { chat: who.chat } : {}), key: who.key, signedIn: who.signedIn, kind, condition: setup.condition, audience: setup.audience,
     other: other && { ...body(other.url), relation: other.relation }, more: other?.more.length ? other.more.map((u) => body(u)) : undefined,
-  });
+  };
 }
 /**
  * Looks for one problem again: the visitors who hit it, and others until there are three, on the same site with the same setup.

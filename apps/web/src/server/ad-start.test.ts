@@ -53,10 +53,15 @@ const called = (name: string) => calls.filter((c) => c.name === name);
 /** The team's stored tests, and what the backend says before a start. */
 let stored: Record<string, { type: string; title: string; fields: Record<string, string> }> = {};
 let ready: () => boolean = () => true;
+/** The backend's locks and kept pages, by team and start, and what its next creates do before they answer. */
+const locks = new Set<string>(), pages = new Map<string, string>(), creates: (() => void)[] = [];
+const STARTING = "This test is already starting. Look for it in your tests, or try again in two minutes.";
+const lost = (code = "offline") => () => { throw new CloudError(code, "climbOS couldn’t be reached. Try again in a minute."); };
+const refused = () => { throw new CloudError("credit", "This team has no credit left. Ask climbOS for more."); };
 const untouched = () => { expect(web).not.toHaveBeenCalled(); expect(paid.calls).toBe(0); };
 
 beforeEach(() => {
-  calls.length = 0; stored = {}; ready = () => true; Object.assign(paid, { calls: 0, models: [], answer: good() });
+  calls.length = 0; stored = {}; locks.clear(); pages.clear(); creates.length = 0; ready = () => true; Object.assign(paid, { calls: 0, models: [], answer: good() });
   lookup.mockReset(); lookup.mockResolvedValue([{ address: "93.184.216.34", family: 4 }]);
   web.mockReset(); web.mockImplementation(async () => html("<html><head><title>Emergency  plumber &amp; heating</title></head><body><h1>Day or night</h1><script>no()</script></body></html>"));
   vi.stubGlobal("fetch", async (url: string | URL, init: RequestInit = {}) => await web(String(url), init));
@@ -64,9 +69,17 @@ beforeEach(() => {
     calls.push({ name, args });
     if (name === "runs.sets") return [];
     if (name === "models.ofTeam") return { team: "team1" };
-    if (name === "runs.ready") return ready();
-    if (name === "runs.create") return { uuid: args.uuid, status: "queued" };
-    if (name === "studies.create") return { study: args.uuid };
+    const at = `${args.team}:${args.once}`;
+    if (name === "runs.ready") {
+      if (!ready()) return { go: false, page: null };
+      if (locks.has(at)) throw new CloudError("slow_down", STARTING);
+      locks.add(at);
+      return { go: true, page: pages.get(at) ?? null };
+    }
+    if (name === "runs.keepPage") { pages.set(at, String(args.page)); return null; }
+    if (name === "runs.release") { locks.delete(at); return null; }
+    if (name === "runs.create") { creates.shift()?.(); return { uuid: args.uuid, status: "queued", date: 0, updatedAt: 0, limit: args.limit, charged: 0, score: null }; }
+    if (name === "studies.create") { creates.shift()?.(); return { study: args.uuid, runs: (args.tests as { uuid: string }[]).map((t) => t.uuid) }; }
     if (name === "runs.get") {
       const subject = stored[String(args.uuid)];
       if (!subject) throw new CloudError("not_found", "That test doesn’t exist.");
@@ -130,6 +143,7 @@ describe("a search ad test", () => {
 describe("a landing page that doesn't cooperate", () => {
   test.each<[string, () => Response]>([
     ["a redirect inside", () => new Response(null, { status: 302, headers: { location: "http://127.0.0.1/" } })],
+    ["a server error", () => html("Oops", { status: 500 })],
     ["5 MB", () => html("x".repeat(5 * 1024 * 1024))],
     ["a PDF", () => new Response("%PDF", { headers: { "content-type": "application/pdf" } })],
     ["a 404", () => html("Gone", { status: 404 })],
@@ -140,6 +154,14 @@ describe("a landing page that doesn't cooperate", () => {
     expect(f).not.toHaveProperty("landingText");
     expect(f.results).toBeTruthy();
     expect(web).toHaveBeenCalledTimes(1);
+  });
+
+  test.each([401, 403, 429])("a %i answer may only be for unknown readers, so the page counts as not opened", async (status) => {
+    web.mockImplementation(async () => html("No", { status }));
+    const f = (await prepare(who, ad(), start)).setup.subject!.fields;
+    expect(Object.keys(f).filter((k) => k.startsWith("landing"))).toEqual([]);
+    const { adChecks } = await import("@climbos/engine");
+    expect(adChecks({ type: "searchAd", title: "emergency plumber", files: [], fields: f }).find((c) => c.id === "landingOpens")).toMatchObject({ result: "notChecked" });
   });
 
   test("a host whose name leads inside is never connected to", async () => {
@@ -215,6 +237,114 @@ describe("the results page", () => {
   });
 });
 
+describe("a page that is reused", () => {
+  test("costs nothing, so the whole limit is the test's", async () => {
+    stored.before = { type: "searchAd", title: "emergency plumber", fields: { results: JSON.stringify(good()), seed: "0a1b2c3d" } };
+    const one = await prepare(who, ad({ resultsOf: "before" }, { spendLimit: 5 }), start);
+    expect(one).toMatchObject({ limit: 5 * DOLLAR, setup: { spendLimit: 5 } });
+    const parts = await prepareAudiences(who, ad({ resultsOf: "before" }, { spendLimit: 5 }), start, ["built-in", "us-professionals"]);
+    expect(parts.map((p) => [p.limit, p.setup.spendLimit])).toEqual([[2.5 * DOLLAR, 2.5], [2.5 * DOLLAR, 2.5]]);
+    expect(paid.calls).toBe(0);
+  });
+
+  test("an earlier test that can't be read is said in the answer, when a new page is paid for", async () => {
+    const said = "climbOS couldn’t reuse the earlier test’s results page, so this test shows a different one.", web1 = { ...who, source: "web" as const };
+    expect(await startTest(web1, ad({ resultsOf: "gone" }), start)).toMatchObject({ status: "queued", note: said });
+    expect(await startAudiences(web1, ad({ resultsOf: "gone", business: "Both" }), start, ["built-in", "us-professionals"])).toMatchObject({ note: said });
+    stored.before = { type: "searchAd", title: "emergency plumber", fields: { results: JSON.stringify(good()) } };
+    expect(await startTest(web1, ad({ resultsOf: "before" }), start)).not.toHaveProperty("note");
+    expect(await startTest(web1, ad(), start)).not.toHaveProperty("note");
+    const api = await import("./api");
+    vi.mocked(cloud).mockImplementationOnce((async () => start) as never);
+    expect(await api.start({ token: "t", source: "api" }, ad({ resultsOf: "gone", business: "New" }) as never)).toMatchObject({ note: said });
+  });
+});
+
+describe("a start that fails late", () => {
+  const web1 = { ...who, source: "web" as const }, SETS = ["built-in", "us-professionals"];
+  const both: [string, string, () => Promise<unknown>][] = [["one test", "runs.create", () => startTest(web1, ad(), start)], ["audiences", "studies.create", () => startAudiences(web1, ad(), start, SETS)]];
+  const pageIn = (name: string) => called(name).map((c) => (JSON.parse(name === "runs.create" ? String(c.args.body) : (c.args.tests as { body: string }[])[0]!.body) as Run).setup.subject!.fields.results);
+
+  test.each(both)("%s: a refusal frees the start and keeps the page, so an identical try starts at once with one call in all", async (_, name, go) => {
+    creates.push(refused);
+    expect(await failure(go())).toBe("This team has no credit left. Ask climbOS for more.");
+    expect(called(name)).toHaveLength(1);
+    await go();
+    expect(paid.calls).toBe(1);
+    const [first, again] = pageIn(name);
+    expect(first).toBeTruthy(); expect(again).toBe(first);
+    // Saved before the create that failed.
+    const order = calls.map((c) => c.name);
+    expect(order.indexOf("runs.keepPage")).toBeLessThan(order.indexOf(name));
+  });
+
+  test.each(both)("%s: a lost answer is asked for once more, with the same ids", async (_, name, go) => {
+    for (const code of ["offline", "server"]) {
+      calls.length = 0; locks.clear(); creates.push(lost(code));
+      await go();
+      const [a, b] = called(name);
+      expect(b!.args).toEqual(a!.args);
+      expect(called(name)).toHaveLength(2);
+      expect(called("runs.release")).toEqual([]);
+    }
+  });
+
+  test.each(both)("%s: two lost answers keep the lock and the page", async (_, name, go) => {
+    creates.push(lost(), lost("server"));
+    expect(await failure(go())).toMatch(/couldn’t be reached/);
+    expect(called(name)).toHaveLength(2);
+    expect(called("runs.release")).toEqual([]);
+    expect(await failure(go())).toBe(STARTING);
+    expect(pages.size).toBe(1);
+  });
+
+  test("audiences that were made by the lost try answer with their ids", async () => {
+    creates.push(lost(), () => { throw new CloudError("taken", "Use a new id."); });
+    const r = await startAudiences(web1, ad(), start, SETS), sent = called("studies.create")[0]!.args;
+    expect(r).toEqual({ study: sent.uuid, runs: (sent.tests as { uuid: string }[]).map((t) => t.uuid) });
+    // The first try has no earlier one to have made them.
+    locks.clear(); creates.push(() => { throw new CloudError("taken", "Use a new id."); });
+    expect(await failure(startAudiences(web1, ad(), start, SETS))).toBe("Use a new id.");
+  });
+
+  test("a failure before create was sent frees the start, whatever it is", async () => {
+    const usual = vi.mocked(cloud).getMockImplementation()!;
+    vi.mocked(cloud).mockImplementation((async (name: string, args: never) => { if (name === "models.ofTeam") lost()(); return await usual(name as never, args); }) as never);
+    expect(await failure(startTest(web1, ad(), start))).toMatch(/couldn’t be reached/);
+    expect(called("runs.release")).toHaveLength(1);
+    expect(locks.size).toBe(0);
+  });
+
+  test("a refused second start never frees the first one's lock", async () => {
+    await startTest(web1, ad(), start);
+    expect(await failure(startTest(web1, ad(), start))).toBe(STARTING);
+    expect(called("runs.release")).toEqual([]);
+  });
+
+  test("a kept page for another search, under the same key, isn't used", async () => {
+    const keyed = { ...web1, key: "k" };
+    creates.push(refused);
+    await failure(startTest(keyed, ad(), start));
+    const other = ad();
+    await startTest(keyed, { ...other, subject: { ...other.subject!, title: "boiler repair" } }, start);
+    expect(paid.calls).toBe(2);
+  });
+
+  test("a page that can't be kept doesn't stop the start", async () => {
+    const usual = vi.mocked(cloud).getMockImplementation()!;
+    vi.mocked(cloud).mockImplementation((async (name: string, args: never) => { if (name === "runs.keepPage") lost()(); return await usual(name as never, args); }) as never);
+    await startTest(web1, ad(), start);
+    expect(pageIn("runs.create")[0]).toBeTruthy();
+  });
+
+  test("a website start still sends create once and frees nothing", async () => {
+    creates.push(lost());
+    expect(await failure(startTest(web1, { url: "larkfield.example" }, start))).toMatch(/couldn’t be reached/);
+    expect(called("runs.create")).toHaveLength(1);
+    expect(called("runs.release")).toEqual([]);
+  });
+});
+
 describe("who pays, and how often", () => {
   const web1 = { ...who, source: "web" as const };
   test("the backend is asked before the page is fetched or written", async () => {
@@ -234,8 +364,8 @@ describe("who pays, and how often", () => {
   });
 
   test("the same start has the same mark, and another ad or key another", async () => {
-    await startTest(web1, ad(), start); await startTest(web1, ad(), start); await startTest(web1, ad({ business: "Other" }), start);
-    await startTest({ ...web1, key: "k" }, ad(), start); await startTest({ ...web1, key: "k" }, ad({ business: "Other" }), start);
+    await startTest(web1, ad(), start); locks.clear(); await startTest(web1, ad(), start); await startTest(web1, ad({ business: "Other" }), start);
+    await startTest({ ...web1, key: "k" }, ad(), start); locks.clear(); await startTest({ ...web1, key: "k" }, ad({ business: "Other" }), start);
     const [a, b, c, d, e] = called("runs.ready").map((x) => x.args.once);
     expect(b).toBe(a); expect(c).not.toBe(a); expect(d).not.toBe(a); expect(e).toBe(d);
   });

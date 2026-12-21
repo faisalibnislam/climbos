@@ -173,7 +173,7 @@ async function run(w: Who, name: string, i: Record<string, unknown>): Promise<{ 
     case "start_test": {
       const start = await cloud("teams.get", at);
       const r = await startTest(startWho(w), startInputOf(i), start);
-      return { result: { id: r.uuid, website: r.host, status: r.status, page: `/app/tests/${r.uuid}` }, go: `/app/tests/${r.uuid}` };
+      return { result: { id: r.uuid, website: r.host, status: r.status, page: `/app/tests/${r.uuid}`, ...(r.note ? { note: r.note } : {}) }, go: `/app/tests/${r.uuid}` };
     }
     case "control_test": { const r = await cloud("runs.control", { ...at, uuid: String(i.id), command: String(i.command) as "pause" }); return { result: { id: r.uuid, status: r.status } }; }
     case "write_visitors": {

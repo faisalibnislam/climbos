@@ -61,14 +61,16 @@ export function checkedAd(input: Pick<StartInput, "url">, s: Asked): Subject {
   };
 }
 
-/** What the landing page says, for the free checks. Nothing at all for an address only a Mac can reach. */
+/** Answers a site often gives to a reader it doesn't know, while visitors get in. They don't say the page is broken. */
+const UNKNOWN_READER = [401, 403, 429];
+/** What the landing page says, for the free checks. Nothing at all for an address only a Mac can reach, or a site that turned only us away. */
 async function landingOf(url: string): Promise<Record<string, string>> {
   if (isPrivate(url)) return {};
   try {
     const got = await fetchPublic(url, { allowed: (m) => m === "text/html", most: MOST_PAGE, seconds: PAGE_SECONDS, accept: "text/html" });
     const html = decodeHtml(htmlInCharset(got.bytes, got.charset));
     return { landing: "ok", landingTitle: titleOf(html).slice(0, MOST_TITLE), landingText: textOf(html).slice(0, MOST_TEXT) };
-  } catch { return { landing: "failed" }; }
+  } catch (e) { return UNKNOWN_READER.includes((e as { status?: number }).status ?? 0) ? {} : { landing: "failed" }; }
 }
 
 type Page = { results?: string; seed?: string };
@@ -88,18 +90,38 @@ async function earlierPage(here: Here, uuid: string | undefined, ad: SearchAd, o
   } catch { return null; }
 }
 
+/** Where a start keeps the page it paid for, and the one an earlier try of it kept. */
+export type Kept = { page: string | null; keep(page: string): Promise<unknown> };
+/** The written page in what an earlier try kept, when it was for this search and still fits. A reused Idempotency-Key can bring another ad's. */
+function keptPage(kept: string | null | undefined, ad: SearchAd, own: Own): string | null {
+  try {
+    const { term, results } = JSON.parse(kept ?? "null") as { term: string; results: string };
+    return term === ad.term && fitResults(JSON.parse(results), own, term) ? results : null;
+  } catch { return null; }
+}
+/** `called`: a page was asked of Claude, so its cost counts. `unread`: `resultsOf` named a test whose page couldn't be used. */
+export type AdStart = { subject: Subject; called: boolean; unread: boolean };
+
 /**
  * A search ad test's subject. Refuses first; then reads the landing page and writes the results page at the same time, since
  * nothing the landing page does can refuse the start. Both are over within WAIT_SECONDS.
  */
-export async function adSubject(here: Here, input: StartInput, s: Asked, model: string | undefined): Promise<Subject> {
+export async function adSubject(here: Here, input: StartInput, s: Asked, model: string | undefined, kept?: Kept): Promise<AdStart> {
   const subject = checkedAd(input, s), ad = readAd(subject), own: Own = { host: subject.fields.brand!, business: ad.business };
   const late = new AbortController(), timer = setTimeout(() => late.abort(new Error("timed out")), WAIT_SECONDS * 1000);
   const after = <T,>(value: T) => new Promise<T>((done) => late.signal.addEventListener("abort", () => done(value), { once: true }));
+  const from = s.fields?.resultsOf?.trim();
+  let called = false, unread = Boolean(from), keeping: Promise<unknown> | undefined;
   const page = async (): Promise<Page> => {
-    const earlier = await earlierPage(here, s.fields?.resultsOf?.trim(), ad, own);
-    if (earlier) return earlier;
-    const results = model && !late.signal.aborted ? await writtenResults(here, model, ad, own, late.signal) : null;
+    const earlier = await earlierPage(here, from, ad, own);
+    if (earlier) { unread = false; return earlier; }
+    const again = keptPage(kept?.page, ad, own);
+    if (again) return { results: again };
+    if (!model || here.chat || late.signal.aborted) return {};
+    called = true;
+    const results = await writtenResults(here, model, ad, own, late.signal);
+    // Kept at once, while the landing page may still be loading. Not being able to doesn't stop the start.
+    if (results) keeping = kept?.keep(JSON.stringify({ term: ad.term, results })).catch(() => {});
     return results ? { results } : {};
   };
   try {
@@ -107,7 +129,8 @@ export async function adSubject(here: Here, input: StartInput, s: Asked, model: 
       Promise.race([landingOf(ad.finalUrl), after<Record<string, string>>({ landing: "failed" })]),
       Promise.race([page().catch((): Page => ({})), after<Page>({})]),
     ]);
+    await keeping;
     // A seed that was asked for wins over the earlier test's.
-    return { ...subject, fields: { ...subject.fields, ...landing, ...shown, ...(s.fields?.seed ? { seed: s.fields.seed } : {}) } };
+    return { subject: { ...subject, fields: { ...subject.fields, ...landing, ...shown, ...(s.fields?.seed ? { seed: s.fields.seed } : {}) } }, called, unread };
   } finally { clearTimeout(timer); }
 }

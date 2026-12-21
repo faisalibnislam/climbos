@@ -21,7 +21,8 @@ export const shape = (r: Summary) => ({
 const all = (w: Who) => ({ token: w.token, team: null });
 
 export async function start(w: Who, input: StartInput, key?: string) {
-  return shape(await startTest({ ...all(w), source: w.source, key }, input, await cloud("models.ofTeam", all(w))));
+  const t = await startTest({ ...all(w), source: w.source, key }, input, await cloud("models.ofTeam", all(w)));
+  return { ...shape(t), ...(t.note ? { note: t.note } : {}) };
 }
 /** One question to one visitor of a finished test. */
 export async function ask(w: Who, uuid: string, visitor: string, question: string, signal: AbortSignal) {

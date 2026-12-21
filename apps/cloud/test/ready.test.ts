@@ -40,23 +40,24 @@ async function owner(t: T, credit = 50) {
 type Who = Awaited<ReturnType<typeof owner>>;
 const ask = (t: T, who: Who, extra: Record<string, unknown> = {}) => message(t.mutation(i.runs.ready, { ...who, host: "larkfield.example", tests: 1, place: "cloud", once: "one", ...extra } as never));
 const create = (t: T, who: Who, extra: Record<string, unknown> = {}) => t.mutation(i.runs.create, { ...who, uuid: crypto.randomUUID(), body: JSON.stringify({ setup: {} }), host: "larkfield.example", visitors: 5, limit: 5 * DOLLAR, date: Date.now(), source: "web", place: "cloud", ...extra } as never);
+const GO = { go: true, page: null };
 const STARTING = "This test is already starting. Look for it in your tests, or try again in two minutes.";
 
 test("the first start goes on, a second identical one within two minutes doesn't, and neither makes a test", async () => {
   const t = begin(), who = await owner(t);
-  expect(await ask(t, who)).toBe(true);
+  expect(await ask(t, who)).toEqual(GO);
   expect(await ask(t, who)).toBe(STARTING);
-  expect(await ask(t, who, { once: "two" })).toBe(true);
+  expect(await ask(t, who, { once: "two" })).toEqual(GO);
   vi.setSystemTime(Date.now() + 121_000);
-  expect(await ask(t, who)).toBe(true);
+  expect(await ask(t, who)).toEqual(GO);
   expect(await t.run(async (c) => (await c.db.query("runs").take(5)).length)).toBe(0);
 });
 
 test("a key whose test exists says so, even while the first start is fresh", async () => {
   const t = begin(), who = await owner(t);
-  expect(await ask(t, who, { key: "k" })).toBe(true);
+  expect(await ask(t, who, { key: "k" })).toEqual(GO);
   await create(t, who, { key: "k" });
-  expect(await ask(t, who, { key: "k" })).toBe(false);
+  expect(await ask(t, who, { key: "k" })).toEqual({ go: false, page: null });
 });
 
 test("viewers, keys that only read, and teams without credit are refused", async () => {
@@ -80,5 +81,43 @@ test("too many waiting, too many today and a sign-in nobody made are refused, fo
     await c.db.patch(row._id, { count: 99 });
   });
   expect(await ask(t, who, { tests: 2 })).toBe("This team has started 100 tests today. Try again tomorrow.");
-  expect(await ask(t, who)).toBe(true);
+  expect(await ask(t, who)).toEqual(GO);
+});
+
+const keep = (t: T, who: Who, page: string, once = "one") => message(t.mutation(i.runs.keepPage, { ...who, once, page }));
+const release = (t: T, who: Who, once = "one") => message(t.mutation(i.runs.release, { ...who, once }));
+
+test("a released start may go again at once, with the page it paid for, for 30 minutes", async () => {
+  const t = begin(), who = await owner(t);
+  await ask(t, who);
+  expect(await keep(t, who, "the page")).toBeNull();
+  expect(await ask(t, who)).toBe(STARTING);
+  expect(await release(t, who)).toBeNull();
+  expect(await ask(t, who)).toEqual({ go: true, page: "the page" });
+  expect(await ask(t, who, { once: "two" })).toEqual(GO);
+  await release(t, who);
+  await keep(t, who, "a later page");
+  vi.setSystemTime(Date.now() + 29 * 60_000);
+  expect(await ask(t, who)).toEqual({ go: true, page: "a later page" });
+  vi.setSystemTime(Date.now() + 2 * 60_000);
+  expect(await ask(t, who)).toEqual(GO);
+  expect(await keep(t, who, "x".repeat(20_001))).toBe("That results page is too long to keep.");
+});
+
+test("one team can't read or release another's start, and a viewer can do neither", async () => {
+  const t = begin(), who = await owner(t);
+  const { createTeam } = await import("../convex/teams"), { post } = await import("../convex/credits");
+  const other = await t.run(async (c) => {
+    const team = await createTeam(c, (await c.db.query("users").first())!._id, "Second team");
+    await post(c, { team, ref: "t:2", kind: "grant", amount: 5 * DOLLAR, note: "test" });
+    return { token: who.token, team: team as Id<"teams"> };
+  });
+  await ask(t, who); await keep(t, who, "private");
+  expect(await release(t, other)).toBeNull();
+  expect(await ask(t, who)).toBe(STARTING);
+  expect(await ask(t, other)).toEqual(GO);
+  await t.run(async (c) => { const m = (await c.db.query("members").withIndex("by_team", (q) => q.eq("team", who.team)).first())!; await c.db.patch(m._id, { role: "viewer" }); });
+  expect(await release(t, who)).toMatch(/^Viewers can read/);
+  expect(await keep(t, who, "x")).toMatch(/^Viewers can read/);
+  expect(await release(t, { ...who, token: "nobody" })).not.toBeNull();
 });
