@@ -2,7 +2,7 @@
 // The Overview's view past this one test: the site's grade over time with what the team changed on it, and how it stands against the team's other sites.
 import Link from "next/link";
 import { useState } from "react";
-import { benchmark, letter, scorecard, type Run } from "@climbos/engine";
+import { benchmark, kindOf, letter, scorecard, type Run } from "@climbos/engine";
 import { useData } from "@/lib/call";
 import { useWords } from "@/lib/test-types";
 import { day } from "@/lib/format";
@@ -17,16 +17,16 @@ function Block({ heading, note, action, children }: { heading: string; note: str
 
 /** Shown under the five-line summary of a graded test. */
 export function SiteContext({ run, info }: { run: Run; info: Stored }) {
-  const { team, role } = useApp(), { data } = useData("insights.site", { team, host: info.host, audience: info.audience?.set ?? undefined, subject: info.subject ?? undefined }), [marking, setMarking] = useState(false), card = scorecard(run);
+  const { team, role } = useApp(), { data } = useData("insights.site", { team, host: info.host, audience: info.audience?.set ?? undefined, subject: info.subject ?? undefined }), [marking, setMarking] = useState(false), card = scorecard(run), ad = Boolean(kindOf(run.setup).serp);
   if (!data || !card) return null;
   const history = data.history.some((h) => h.uuid === info.uuid) ? data.history : [...data.history, { uuid: info.uuid, date: info.date, score: card.overall, audience: info.audience?.name ?? null }].sort((a, b) => a.date - b.date);
   return (
     <div className="pb-2">
-      <Block heading="Grade over time" note={info.audience ? `Tests of ${info.host} with ${info.audience.name}, and older ones without an audience.` : `Every full test of ${info.host}, with the changes your team marked.`} action={spends(role) && <Button size="small" icon="plus" onClick={() => setMarking(true)}>Mark a change</Button>}>
-        {history.length > 1 ? <Trend points={history} notes={data.notes} current={info.uuid} /> : <p className="text-fg-2">The grade over time appears after the next test of this website.</p>}
+      <Block heading="Grade over time" note={info.audience ? `Tests of ${info.host} with ${info.audience.name}, and older ones without an audience.` : `Every full ${ad ? "search ad test for" : "test of"} ${info.host}, with the changes your team marked.`} action={spends(role) && <Button size="small" icon="plus" onClick={() => setMarking(true)}>Mark a change</Button>}>
+        {history.length > 1 ? <Trend points={history} notes={data.notes} current={info.uuid} /> : <p className="text-fg-2">{ad ? "The grade over time appears after your next search ad test." : "The grade over time appears after the next test of this website."}</p>}
         {data.notes.length > 0 && <NoteList numbered notes={[...data.notes].sort((a, b) => a.at - b.at)} />}
       </Block>
-      <Benchmarks host={info.host} grade={card.overall} others={data.others} />
+      <Benchmarks host={info.host} grade={card.overall} others={data.others} ad={ad} />
       {marking && <NoteSheet host={info.host} onClose={() => setMarking(false)} />}
     </div>
   );
@@ -62,15 +62,15 @@ function Trend({ points, notes, current }: { points: Point[]; notes: Note[]; cur
 }
 
 const MOST = 8;
-function Benchmarks({ host, grade, others }: { host: string; grade: number; others: { host: string; grade: number }[] }) {
+function Benchmarks({ host, grade, others, ad }: { host: string; grade: number; others: { host: string; grade: number }[]; /** The grades are of search ads. */ ad?: boolean }) {
   const w = useWords(), b = benchmark(grade, others), rows = [...b.others.map((o) => ({ ...o, me: false })), { host, grade, me: true }].sort((x, y) => y.grade - x.grade);
   const shown = rows.slice(0, MOST), all = shown.some((r) => r.me) ? shown : [...shown.slice(0, MOST - 1), rows.find((r) => r.me)!];
   const gap = b.median === null ? 0 : Math.round(grade) - Math.round(b.median), ordinal = new Intl.PluralRules("en", { type: "ordinal" }), suffix = { one: "st", two: "nd", few: "rd", other: "th" } as Record<string, string>;
   return (
-    <Block heading="Against your other sites" note={`The newest grade of each website your team has tested. Different ${w.many} or settings move a grade, so read it as a guide.`}>
-      {!b.others.length ? <p className="text-fg-2">Test another website and its grade shows here beside this one.</p> : <>
-        <p>This site is <b className="tabular-nums">{b.rank}{suffix[ordinal.select(b.rank)]}</b> of {rows.length}{b.median !== null && <>, {gap === 0 ? "level with" : <><b className="tabular-nums">{Math.abs(gap)}</b> points {gap > 0 ? "above" : "below"}</>} the middle of your other sites (<span className="tabular-nums">{Math.round(b.median)}</span>)</>}.</p>
-        <ul className="flex flex-col gap-1.5" aria-label="Grades of your sites">
+    <Block heading={ad ? "Against your other search ads" : "Against your other sites"} note={`The newest ${ad ? "search ad " : ""}grade of each ${ad ? "business" : "website"} your team has tested. Different ${w.many} or settings move a grade, so read it as a guide.`}>
+      {!b.others.length ? <p className="text-fg-2">{ad ? "Test a search ad for another business and its grade shows here beside this one." : "Test another website and its grade shows here beside this one."}</p> : <>
+        <p>This {ad ? "ad" : "site"} is <b className="tabular-nums">{b.rank}{suffix[ordinal.select(b.rank)]}</b> of {rows.length}{b.median !== null && <>, {gap === 0 ? "level with" : <><b className="tabular-nums">{Math.abs(gap)}</b> points {gap > 0 ? "above" : "below"}</>} the middle of your other {ad ? "ads" : "sites"} (<span className="tabular-nums">{Math.round(b.median)}</span>)</>}.</p>
+        <ul className="flex flex-col gap-1.5" aria-label={ad ? "Grades of your search ads" : "Grades of your sites"}>
           {all.map((r) => <li key={r.host} className={cx("grid grid-cols-[minmax(0,200px)_minmax(0,1fr)_64px] items-center gap-3", r.me && "font-semibold")}>
             <span className="truncate">{r.host}{r.me && <span className="font-normal text-fg-2"> · this test</span>}</span>
             <span className="h-2 overflow-hidden rounded-full bg-press"><span className={cx("block h-full rounded-full", r.me ? "bg-leaf" : "bg-line-3")} style={{ width: `${Math.max(1, r.grade)}%` }} /></span>

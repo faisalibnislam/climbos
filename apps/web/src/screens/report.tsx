@@ -1,7 +1,7 @@
 "use client";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
-import { chatApp, checks as squares, colorsOn, CONTEXT, completed, describe, faceUrl, figureCss, overview, groupKinds, inboxSummary, reportWords, groupRows, ids, isComplete, isFriction, isSmall, needsCaution, one, scorecard, stats, technical, why, title, whole, about as summary, type Check, type CheckArea, type Finding, type GroupKind, type Run, type Severity, type Visit, characterTag, unsureNote } from "@climbos/engine";
+import { adSummary, chatApp, checks as squares, colorsOn, CONTEXT, completed, describe, faceUrl, figureCss, overview, groupKinds, inboxSummary, reportWords, groupRows, ids, isComplete, isFriction, isSmall, needsCaution, one, scorecard, stats, technical, why, title, whole, about as summary, type Check, type CheckArea, type Finding, type GroupKind, type Run, type Severity, type Visit, characterTag, unsureNote } from "@climbos/engine";
 import { call, refresh, useAct, useData } from "@/lib/call";
 import { download as fetchFile } from "@/lib/download";
 import { plural, when } from "@/lib/format";
@@ -26,6 +26,7 @@ import { CharacterTag } from "./character-tag";
 import { RealResults } from "./real-results";
 import { SeenFor, SeenNote } from "./seen-tag";
 import { InboxCard } from "./inbox-card";
+import { AdCard } from "./ad-card";
 import { FixAgainButton } from "./fix-again";
 import { isNegative, moodIcon, StepPicture, type Stored } from "./test";
 import { KindWords, reportTabs, RunHost, typeLook, wordsOf, type Tab as ReportTab } from "@/lib/test-types";
@@ -144,12 +145,12 @@ function Overview({ run, id: uuid, info, go }: { run: Run; id: string; info: Sto
   );
 }
 
-/** The overview's charts, with the site's grade over time and benchmarks after the five-line summary. An email test's inbox card comes next, or right after the verdict in a quick check. */
+/** The overview's charts, with the site's grade over time and benchmarks after the five-line summary. An email test's inbox card or a search ad test's results-page card comes next, or right after the verdict in a quick check. */
 function Parts({ html, run, info }: { html: string; run: Run; info: Stored }) {
-  const [head, rest] = html.split(CONTEXT), inbox = inboxSummary(run) && <InboxCard run={run} />;
-  if (rest !== undefined) return <><Chart html={`${head}</div>`} /><SiteContext run={run} info={info} />{inbox}<Chart html={`<div class=rf>${rest}`} /></>;
+  const [head, rest] = html.split(CONTEXT), card = inboxSummary(run) ? <InboxCard run={run} /> : adSummary(run) && <AdCard run={run} />;
+  if (rest !== undefined) return <><Chart html={`${head}</div>`} /><SiteContext run={run} info={info} />{card}<Chart html={`<div class=rf>${rest}`} /></>;
   const end = html.indexOf("</header>"), cut = end + "</header>".length;
-  return inbox && end >= 0 ? <><Chart html={`${html.slice(0, cut)}</div>`} />{inbox}<Chart html={`<div class=rf>${html.slice(cut)}`} /></> : <Chart html={html} />;
+  return card && end >= 0 ? <><Chart html={`${html.slice(0, cut)}</div>`} />{card}<Chart html={`<div class=rf>${html.slice(cut)}`} /></> : <Chart html={html} />;
 }
 
 function Findings({ run, id, go }: { run: Run; id: string; go: Go }) {
@@ -239,7 +240,7 @@ export function Replay({ run, id, visitor, step, go, entries, only }: { run?: Ru
             {s.stoppedAt && <p className="flex gap-2 text-fg-2"><Icon name="hand" size={14} className="mt-0.5" />climbOS stopped “{s.stoppedAt}” before anything was sent.</p>}
             <p className="truncate text-meta text-fg-3">{s.url}</p>
           </div>
-          <Answers visit={v} />
+          <Answers visit={v} ad={owner && reportWords(owner).serp} />
           <Ask key={e.key} id={uuid} visit={v} />
         </div>
       </div>
@@ -259,10 +260,10 @@ function StepMarks({ marks, count, at, pick }: { marks: ReturnType<typeof useSte
     </div>
   );
 }
-function Answers({ visit: v }: { visit: Visit }) {
+function Answers({ visit: v, ad }: { visit: Visit; /** The questions were about a search ad. */ ad?: boolean }) {
   const a = v.interview;
   if (!a) return null;
-  const rows: [string, string][] = [["What the site is for", a.purpose], ["Ratings", `Clarity ${a.clarity} · Ease ${a.ease} · Trust ${a.trust} · Would return ${a.would_return}, out of 5`], ["Would act", title("intent", a.intent)], ["Best", a.best], ["Worst", a.worst], ["Trust", a.trust_reason], ["Confusing words", a.confusing_words.join(", ")], ["Would change", a.one_change], ["Left", title("leave", v.leaveReason)]];
+  const rows: [string, string][] = [[ad ? "What the ad offers" : "What the site is for", a.purpose], ["Ratings", `Clarity ${a.clarity} · Ease ${a.ease} · Trust ${a.trust} · ${ad ? "Would click its ads again" : "Would return"} ${a.would_return}, out of 5`], ["Would act", title("intent", a.intent)], ["Best", a.best], ["Worst", a.worst], ["Trust", a.trust_reason], ["Confusing words", a.confusing_words.join(", ")], ["Would change", a.one_change], ["Left", title("leave", v.leaveReason)]];
   return <div className="pt-2"><Section heading="After the visit"><dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2">{rows.filter(([, x]) => x).map(([k, x]) => <div key={k} className="contents"><dt className="text-fg-2">{k}</dt><dd>{x}</dd></div>)}</dl></Section></div>;
 }
 
@@ -289,7 +290,7 @@ export function Technical({ run, place, uuid }: { run: Run; place: string; /** S
   if (!a) return <Empty icon="circle-minus" title="No technical checks" />;
   return (
     <div className="flex flex-col gap-6">
-      <p className="text-fg-2">Measured by climbOS on {plural(a.pages.length, "page")} with Safari’s engine, from {place === "mac" ? "a Mac" : "a server in the United States"}.{score !== null && ` Technical score: ${whole(score)} of 100. Only the accessibility checks count toward the grade.`}</p>
+      <p className="text-fg-2">{reportWords(run).serp ? "Checked by climbOS: the ad’s words, the rules for ads and the landing page." : `Measured by climbOS on ${plural(a.pages.length, "page")} with Safari’s engine, from ${place === "mac" ? "a Mac" : "a server in the United States"}.`}{score !== null && ` Technical score: ${whole(score)} of 100. Only the accessibility checks count toward the grade.`}</p>
       <div className="rounded-card border border-line-2 p-4"><Chart html={`<div class=rf>${squares(run)}</div>`} /></div>
       {ids<CheckArea>("check").map((area) => { const checks = a.checks.filter((c) => c.area === area); return checks.length > 0 && <Card key={area} title={title("check", area)}>{checks.map((c) => { const [icon, color, word] = results[c.result]; return <Pad key={c.id} className="flex items-start gap-2.5"><Icon name={icon} label={word} className={cx("mt-0.5", color)} /><div className="min-w-0"><p className="font-semibold">{c.title}{c.weight === 0 && <span className="font-normal text-fg-3"> · Not graded</span>}</p><p className="text-fg-2">{c.detail}</p>{c.examples.length > 0 && <details className="group pt-1"><summary className="flex w-fit list-none items-center gap-1.5 rounded-tiny text-sage [&::-webkit-details-marker]:hidden"><Icon name="chevron-right" size={9} className="transition-transform group-open:rotate-90" />Examples</summary><ul className="flex flex-col gap-1 pt-1 text-meta text-fg-2">{c.examples.map((x) => <li key={x} className="line-clamp-3 break-all">{x}</li>)}</ul></details>}</div></Pad>; })}</Card>; })}
       <TechnicalExtra run={run} uuid={uuid} />

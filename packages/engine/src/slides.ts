@@ -14,7 +14,7 @@ export function slidesHtml(run: Run, o: SlideOptions = {}): string {
   const { brand } = o, a = run.analysis, done = completed(run), n = done.length, name = run.site?.name ?? nameOf(run), maker = brand?.company ?? "climbOS";
   const shows = (p: ReportPart) => !o.parts || o.parts.includes(p), card = scorecard(run), s = stats(run);
   const day = new Intl.DateTimeFormat("en-US", { dateStyle: "long", timeZone: o.timeZone ?? "UTC" }).format(new Date(run.date));
-  const slides: string[] = [], w = reportWords(run);
+  const slides: string[] = [], w = reportWords(run), who = w.serp ? w.many : "visitors";
   const slide = (heading: string, body: string, cls = "") => slides.push(`<section class="slide ${cls}"><h2>${e(heading)}</h2><div class=body>${body}</div></section>`);
   const logo = brand ? (brand.logo ? `<img class=logo alt="${e(brand.company)}" src="${e(brand.logo)}">` : `<b class=logo>${e(brand.company)}</b>`) : "";
 
@@ -22,16 +22,16 @@ export function slidesHtml(run: Run, o: SlideOptions = {}): string {
 
   if (a && shows("overview")) {
     const left = s.friction, understood = a.understood.length, returning = done.filter((v) => (v.interview?.would_return ?? 0) >= 4).length;
-    slide("The verdict", `<p class=lead>${e(a.headline)}</p><p>${e(a.summary)}</p><div class=figures>${[[`${understood} of ${n}`, `understood what the ${w.thing} is for`], [`${left} of ${n}`, "left because of a problem"], [`${returning} of ${n}`, w.back]].map(([v, t]) => `<div><b>${v}</b><span>${t}</span></div>`).join("")}</div>`);
-    if (card) slide("Grade by area", `<table class=grades>${card.scores.map((x) => `<tr><th>${e(x.title)}</th><td><span class=bar><i style="width:${Math.round(x.value)}%"></i></span></td><td class=num>${x.letter} · ${whole(x.value)}</td></tr>`).join("")}</table><p class=note>${e(maker)} counts the numbers from what visitors did and said.</p>`);
+    slide("The verdict", `<p class=lead>${e(a.headline)}</p><p>${e(a.summary)}</p><div class=figures>${[[`${understood} of ${n}`, w.got], [`${left} of ${n}`, "left because of a problem"], [`${returning} of ${n}`, w.back]].map(([v, t]) => `<div><b>${v}</b><span>${t}</span></div>`).join("")}</div>`);
+    if (card) slide("Grade by area", `<table class=grades>${card.scores.map((x) => `<tr><th>${e(x.title)}</th><td><span class=bar><i style="width:${Math.round(x.value)}%"></i></span></td><td class=num>${x.letter} · ${whole(x.value)}</td></tr>`).join("")}</table><p class=note>${e(maker)} counts the numbers from what ${who} did and said.</p>`);
   }
   if (a && shows("findings")) {
     const top = [...a.findings].sort((x, y) => (SEVERITY[x.severity] ?? 9) - (SEVERITY[y.severity] ?? 9) || y.visitors.length - x.visitors.length).slice(0, 5);
-    if (top.length) slide("Fix these first", `<ol class=fixes>${top.map((f) => `<li><b>${e(f.title)}</b><span class=muted>${title("severity", f.severity)} · ${f.visitors.length} of ${n} visitors · ${f.effort} fix</span><p>${e(f.recommendation)}</p></li>`).join("")}</ol>`);
+    if (top.length) slide("Fix these first", `<ol class=fixes>${top.map((f) => `<li><b>${e(f.title)}</b><span class=muted>${title("severity", f.severity)} · ${f.visitors.length} of ${n} ${who} · ${f.effort} fix</span><p>${e(f.recommendation)}</p></li>`).join("")}</ol>`);
     for (const f of top.slice(0, 3)) {
       const ev = f.evidence[0], v = ev && run.visits.find((x) => x.id === ev.visitor), step = v?.steps[ev!.step], src = step ? o.picture?.(step.screenshot) ?? "" : "";
       const quote = step && v ? `<blockquote>“${e(step.act.comment)}”<span>${portrait(v.persona, o.face, "face")}${e(v.persona.name)}, ${v.persona.age}</span></blockquote>` : "";
-      slide(f.title, `<div class="split${src ? "" : " alone"}"><div><p class=muted>${title("severity", f.severity)} · ${e(title("finding", f.area))} · ${f.visitors.length} of ${n} visitors</p><p>${e(f.detail)}</p><p class=fix><b>Fix</b> ${e(f.recommendation)}</p>${quote}</div>${src ? `<img class="shot ${v!.device}" alt="${e(`What ${v!.persona.name} saw`)}" src="${e(src)}">` : ""}</div>`);
+      slide(f.title, `<div class="split${src ? "" : " alone"}"><div><p class=muted>${title("severity", f.severity)} · ${e(title("finding", f.area))} · ${f.visitors.length} of ${n} ${who}</p><p>${e(f.detail)}</p><p class=fix><b>Fix</b> ${e(f.recommendation)}</p>${quote}</div>${src ? `<img class="shot ${v!.device}" alt="${e(`What ${v!.persona.name} saw`)}" src="${e(src)}">` : ""}</div>`);
     }
     if (a.strengths.length) slide("What works", `<ul class=works>${a.strengths.slice(0, 5).map((x) => `<li><b>${e(x.title)}</b><p>${e(x.detail)}</p></li>`).join("")}</ul>`);
   }
@@ -41,7 +41,7 @@ export function slidesHtml(run: Run, o: SlideOptions = {}): string {
   }
   if (run.audit && shows("technical")) {
     const score = technical(run.audit), bad = run.audit.checks.filter((c) => c.result === "fail" || (c.result === "warning" && c.weight > 0)).sort((x, y) => (x.result === "fail" ? 0 : 1) - (y.result === "fail" ? 0 : 1) || y.weight - x.weight).slice(0, 6);
-    slide("Technical checks", `${score === null ? "" : `<p class=lead>${whole(score)} of 100 on ${plural(run.audit.pages.length, "page")}</p>`}${bad.length ? `<ul class=checks>${bad.map((c) => `<li class=${c.result}><b>${e(c.title)}</b> ${e(c.detail)}</li>`).join("")}</ul>` : "<p>Every graded check passed.</p>"}`);
+    slide("Technical checks", `${score === null ? "" : `<p class=lead>${whole(score)} of 100${w.serp ? "" : ` on ${plural(run.audit.pages.length, "page")}`}</p>`}${bad.length ? `<ul class=checks>${bad.map((c) => `<li class=${c.result}><b>${e(c.title)}</b> ${e(c.detail)}</li>`).join("")}</ul>` : "<p>Every graded check passed.</p>"}`);
   }
   if (a?.checkWithPeople.length && shows("questions")) slide("Ask real people", `<ul class=works>${a.checkWithPeople.slice(0, 5).map((q) => `<li>${e(q)}</li>`).join("")}</ul>`);
   slide("How this was made", `<p>${method(run, brand).map(e).join(" ")}</p><p class=note>${e(w.caveat ?? "The visitors are simulations. They are good at finding problems and poor at predicting how many real people will sign up or buy.")}</p>`, "small");

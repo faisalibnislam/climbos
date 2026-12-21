@@ -94,7 +94,7 @@ function heat(m: PageMap) {
 
 export type PictureSource = (name: string) => string | undefined;
 function map(run: Run, m: PageMap, id: string, picture: PictureSource, o: { still: boolean; open: boolean }) {
-  const n = m.reach.length, w = reportWords(run), label = (k: Spot["kind"]) => (k === "final" && w.inbox ? "Pressed Send" : KIND[k]), place = (y: number) => pct((y / m.height) * 100), count = (k: Spot["kind"]) => m.spots.filter((s) => s.kind === k).length;
+  const n = m.reach.length, w = reportWords(run), label = (k: Spot["kind"]) => (k === "final" && w.inbox ? "Pressed Send" : k === "final" && w.serp ? "Pressed Search" : KIND[k]), place = (y: number) => pct((y / m.height) * 100), count = (k: Spot["kind"]) => m.spots.filter((s) => s.kind === k).length;
   const spot = (g: Spot[]) => {
     const s = g[0]!, says = `${label(s.kind)}: ${[...new Set(g.map((x) => x.visitor.persona.name))].join(", ")}`;
     const look = `class="rf-spot rf-${s.kind}${s.x > 55 ? " rf-late" : ""}" style="left:${pct(s.x)};top:${place(s.y)}"`, inside = g.length > 1 ? g.length : s.kind === "dead" ? "×" : "";
@@ -114,7 +114,7 @@ function map(run: Run, m: PageMap, id: string, picture: PictureSource, o: { stil
 export function maps(run: Run, picture: PictureSource, o: { still?: boolean; most?: number } = {}) {
   const all = pageMaps(run).slice(0, o.most ?? 12);
   if (!all.length) return "";
-  const old = completed(run).every((v) => v.steps.every((s) => s.scrolled === undefined)), key = `<ul class=rf-key><li><i class="rf-spot rf-click"></i>Click</li><li><i class="rf-spot rf-dead">×</i>Click that did nothing</li><li><i class="rf-spot rf-final"></i>${reportWords(run).inbox ? "Send" : "Final button"}, stopped before it was sent</li><li><i class="rf-spot rf-trouble"></i>Confused or annoyed</li></ul>`;
+  const old = completed(run).every((v) => v.steps.every((s) => s.scrolled === undefined)), key = `<ul class=rf-key><li><i class="rf-spot rf-click"></i>Click</li><li><i class="rf-spot rf-dead">×</i>Click that did nothing</li><li><i class="rf-spot rf-final"></i>${reportWords(run).inbox ? "Send" : reportWords(run).serp ? "Search" : "Final button"}, stopped before it was sent</li><li><i class="rf-spot rf-trouble"></i>Confused or annoyed</li></ul>`;
   return block(`Where ${reportWords(run).many} clicked`, `Each page is put together from the screens they saw.${o.still ? "" : " Point at a mark to read it, or click it to open that step. Attention shows where clicks and pauses gather, with how many fell there."}${old ? " This test is from before scroll positions were kept, so it shows the first screen of each page." : ""}`, `${key}<div class=rf-maps>${all.map((m, i) => map(run, m, `map${i}`, picture, { still: o.still ?? false, open: i === 0 })).join("")}</div>`);
 }
 
@@ -191,8 +191,8 @@ export function confusingWords(run: Run): Word[] {
 }
 export const trustTitles = { contact: "A way to get in touch", company: "Who runs it: a legal name or copyright line", prices: "Prices", returns: "Returns or cancelling", reviews: "Reviews with a date" } as const;
 export function wordsAndTrust(run: Run) {
-  const words = confusingWords(run).slice(0, 12), trust = run.audit?.trust, done = completed(run), w = reportWords(run);
-  const table = words.length ? `<div><h3>Words that confused people</h3><table class=rf-words><tr><th>Word</th><th>${w.People}</th><th>Seen on</th></tr>${words.map((w) => `<tr><td><b>${e(w.word)}</b></td><td>${w.who.length}</td><td>${e(w.pages.slice(0, 2).join(", ") || "A page that wasn’t checked")}</td></tr>`).join("")}</table></div>` : "";
+  const words = confusingWords(run).slice(0, 12), trust = run.audit?.trust, done = completed(run), w = reportWords(run), { serp } = w;
+  const table = words.length ? `<div><h3>Words that confused people</h3><table class=rf-words><tr><th>Word</th><th>${w.People}</th><th>Seen on</th></tr>${words.map((w) => `<tr><td><b>${e(w.word)}</b></td><td>${w.who.length}</td><td>${e(w.pages.slice(0, 2).join(", ") || (serp ? "Not in the ad’s own words" : "A page that wasn’t checked"))}</td></tr>`).join("")}</table></div>` : "";
   const lows = done.filter((v) => v.interview!.trust <= 2 && v.interview!.trust_reason).slice(0, 3);
   const signs = trust ? `<div><h3>Reasons to trust the ${w.thing}</h3><ul class=rf-signs>${trust.map((t) => `<li>${mark(t.page ? "good" : "mid")}<div><b>${trustTitles[t.id]}</b><small>${t.page ? `Found on ${e(t.page)}${t.example ? `: ${e(t.example)}` : ""}` : `Not found on the ${plural(run.audit!.pages.length, "page")} that ${run.audit!.pages.length === 1 ? "was" : "were"} checked`}</small></div></li>`).join("")}</ul>${lows.map((v) => `<blockquote>“${e(v.interview!.trust_reason)}” <small>${e(v.persona.name)}, trust ${v.interview!.trust} of 5</small></blockquote>`).join("")}</div>` : "";
   return table || signs ? block("Words and trust", "", `<div class=rf-two>${table}${signs}</div>`) : "";

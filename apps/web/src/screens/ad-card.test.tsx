@@ -1,0 +1,60 @@
+// The overview card of a search ad test: what searchers did on the results page, and which of the ad's words they were shown.
+import { describe, expect, test } from "vitest";
+import { renderToStaticMarkup } from "react-dom/server";
+import { headlineTable, overview, type Run, type Visit } from "@climbos/engine";
+import { AdCard } from "./ad-card";
+
+const example = (await import("@climbos/engine/shared/examples.json", { with: { type: "json" } })).default as unknown as { run: Run };
+const host = "https://scene.climbos.invalid";
+/** The first four people, who all finished: two click the ad, one of them after a competitor's, one clicks a result and one searches again. */
+const PATHS = [["/", "/ad/own"], ["/", "/ad/2", "/ad/own"], ["/", "/result/5"], ["/", "/search?q=x"]];
+const fields = { headlines: "Fast repairs\nOpen all night\nFixed prices\n<b>No call-out fee</b>", descriptions: "A plumber at your door today.\nPrices agreed before we start.", finalUrl: "https://larkfield.example/", business: "Larkfield Plumbing", seed: "one" };
+const run = (blockers = 0, paths = PATHS): Run => ({
+  ...example.run,
+  setup: { ...example.run.setup, devices: "desktop", subject: { type: "searchAd", title: "emergency plumber", files: [], fields } },
+  visits: example.run.visits.slice(0, paths.length).map((v, i): Visit => ({ ...v, device: "desktop", persona: { ...v.persona, media: { networks: [], inbox: "light", adBlocker: i < blockers } }, steps: paths[i]!.map((p, n) => ({ ...v.steps[0]!, index: n, url: host + p, stoppedAt: undefined })) })),
+});
+/** What a person reads, without tags. */
+const text = (html: string) => html.replace(/<!-- -->/g, "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+const said = (r: Run) => text(renderToStaticMarkup(<AdCard run={r} />));
+
+describe("the search ad card", () => {
+  test("counts each action out of everyone who finished", () => {
+    const s = said(run());
+    expect(s).toContain("On the results page");
+    expect(s).toContain("Shown to 4 searchers, among other ads and results. The ad’s place among the ads varied from person to person.");
+    expect(s).toMatch(/Clicked your ad 2 of 4/);
+    expect(s).toMatch(/Clicked a competitor’s ad 1 of 4/);
+    expect(s).toMatch(/Clicked another result 1 of 4/);
+    expect(s).toMatch(/Searched again 1 of 4/);
+  });
+  test("someone who didn't finish isn't counted", () => {
+    const r = run();
+    r.visits[0] = { ...r.visits[0]!, status: { failed: { _0: "x" } }, interview: undefined };
+    expect(said(r)).toMatch(/Clicked your ad 1 of 3/);
+  });
+  test("lists every headline and description with who was shown it and who clicked", () => {
+    const html = renderToStaticMarkup(<AdCard run={run()} />), s = text(html);
+    for (const name of ["Headlines", "Descriptions", "Shown to", "Clicked"]) expect(s).toContain(name);
+    expect(html).toContain("&lt;b&gt;No call-out fee&lt;/b&gt;");
+    for (const r of headlineTable(run()).filter((x) => !x.text.startsWith("<"))) expect(s).toContain(`${r.text} ${r.shown < 3 ? "Too few saw it to say " : ""}${r.shown} ${r.clicked}`);
+  });
+  test("a row fewer than 3 people were shown says so", () => {
+    const r = run(0, PATHS.slice(0, 2));
+    expect(said(r).match(/Too few saw it to say/g)).toHaveLength(headlineTable(r).filter((x) => x.shown < 3).length);
+    expect(said(run()).match(/Too few saw it to say/g)?.length ?? 0).toBe(headlineTable(run()).filter((x) => x.shown < 3).length);
+  });
+  test("says who blocks ads, only when someone does", () => {
+    expect(said(run(1))).toContain("1 of 4 searchers block ads. On a real results page they may never see yours.");
+    expect(said(run(2))).toContain("2 of 4 searchers block ads.");
+    expect(said(run())).not.toContain("ads. On a real results page");
+  });
+  test("leaves what it can't predict to the hero above, which says it once", () => {
+    expect(said(run())).not.toContain("predict");
+    for (const quick of [false, true]) expect(overview({ ...run(), setup: { ...run().setup, quick } }).split("They don’t predict click-through rate")).toHaveLength(2);
+  });
+  test("a website and a newsletter run have no card", () => {
+    expect(renderToStaticMarkup(<AdCard run={example.run} />)).toBe("");
+    expect(renderToStaticMarkup(<AdCard run={{ ...example.run, setup: { ...example.run.setup, subject: { type: "newsletter", title: "Spring news", files: [], fields: {} } } }} />)).toBe("");
+  });
+});

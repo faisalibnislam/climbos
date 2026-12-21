@@ -48,7 +48,7 @@ export function executiveHtml(run: Run) {
     ["Top problems", x.problems.length ? `<ol>${x.problems.map((p) => `<li>${link(p.id, p.title)} <small>${p.reach} of ${n}</small></li>`).join("")}</ol>` : "No problems stood out."],
     ["Best thing", x.best ? `${e(x.best.title)}. <small>${e(x.best.detail)}</small>` : "Nothing stood out."],
     ["Do first", x.first ? `${link(x.first.id, x.first.title)}. <small>${e(x.first.fix)}</small>` : "Nothing urgent."],
-    [w.People, `${x.people.understood} of ${n} understood what the ${w.thing} is for, ${x.people.friction} left because something was hard, and ${x.people.back} ${w.back}.`],
+    [w.People, `${x.people.understood} of ${n} ${w.got}, ${x.people.friction} left because something was hard, and ${x.people.back} ${w.back}.`],
   ];
   return `<section class="rf-block rf-exec" aria-label="Summary"><h2>In five lines</h2><dl>${rows.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join("")}</dl></section>`;
 }

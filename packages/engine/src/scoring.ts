@@ -29,7 +29,7 @@ export function scorecard(run: Run): Scorecard | null {
   const ease = percent(average(answers.map((i) => i.ease))), needs = done.filter((v) => v.persona.need !== "none").map((v) => v.interview!);
   const score = (id: string, name: string, value: number, weight: number, basis: string): Score => ({ id, title: name, value, weight, basis, letter: letter(value) });
   const scores = [
-    score("clarity", "Clarity", understood * 0.5 + percent(average(answers.map((i) => i.clarity))) * 0.5, 0.25, `Half: ${who} who understood the purpose. Half: their clarity rating.`),
+    score("clarity", "Clarity", understood * 0.5 + percent(average(answers.map((i) => i.clarity))) * 0.5, 0.25, kindOf(run.setup).serp ? `Half: ${who} who could say what the ad offers. Half: their clarity rating.` : `Half: ${who} who understood the purpose. Half: their clarity rating.`),
     score("navigation", "Navigation", discovery === null ? live : discovery * 0.6 + live * 0.4, 0.2, discovery === null ? "Clicks that did something." : `60%: ${who} who found the main features. 40%: clicks that did something.`),
     score("trust", "Trust", percent(average(answers.map((i) => i.trust))), 0.2, `${who[0]!.toUpperCase()}${who.slice(1)}’ trust rating.`),
     score("ease", "Ease of use", ease * 0.6 + (100 - friction) * 0.4, 0.2, `60%: ease rating. 40%: ${who} who didn’t leave because of a problem.`),

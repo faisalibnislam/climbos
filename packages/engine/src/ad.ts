@@ -122,7 +122,7 @@ export function adVersus(runs: Run[]): AdVersus | null {
 
 const TITLE = "What searchers did on the results page";
 /** Fewer people than this can't say anything about a headline. */
-const ENOUGH = 3;
+export const ENOUGH_SAW = 3;
 /** The ad's words, each with how many who saw it clicked the ad. */
 function words(run: Run, side?: string): string {
   const table = headlineTable(run);
@@ -130,25 +130,33 @@ function words(run: Run, side?: string): string {
     if (!rows.length) return "";
     const lines = rows.map((r) => {
       const marks = r.shown <= 25 ? mark("good").repeat(r.clicked) + mark("mid").repeat(r.shown - r.clicked) : `<i class="rf-bar rf-good" style="width:${Math.round((r.clicked / r.shown) * 100)}%"></i>`;
-      return `<div><span style="overflow-wrap:anywhere"><bdi>${e(r.text)}</bdi>${r.shown < ENOUGH ? "<br><small>Too few saw it to say</small>" : ""}</span><span class=rf-marks aria-hidden=true>${marks}</span><b>${r.clicked} of ${r.shown}</b></div>`;
+      return `<div><span style="overflow-wrap:anywhere"><bdi>${e(r.text)}</bdi>${r.shown < ENOUGH_SAW ? "<br><small>Too few saw it to say</small>" : ""}</span><span class=rf-marks aria-hidden=true>${marks}</span><b>${r.clicked} of ${r.shown}</b></div>`;
     }).join("");
     return `<h3>${e(side ? `${side}: ${name.toLowerCase()}` : name)}</h3><p class=rf-note>Clicked the ad, of the searchers who were shown each one.</p><div class=rf-units>${lines}</div>`;
   };
   return part("Headlines", table.filter((r) => r.part === "headline")) + part("Descriptions", table.filter((r) => r.part === "description"));
 }
-/** The last lines: who may never see a real ad, and what the figure can't tell. */
-const ending = (run: Run, s: AdSummary) => `${s.blockers ? `<p class=rf-note>${s.blockers} of ${plural(s.searchers, "searcher")} block${s.searchers === 1 ? "s" : ""} ads. On a real results page they may never see yours.</p>` : ""}<p class=rf-note>${e(kindOf(run.setup).caveat ?? "")}</p>`;
-
-/** What the searchers did, one row per action, then the ad's words, ending with what it can't tell. Null without a results page or anyone who finished. */
-export function adPart(run: Run): { note: string; body: string } | null {
+/** Who may never see a real ad. Null when nobody blocks ads. */
+const blocking = (s: AdSummary) => (s.blockers ? `${s.blockers} of ${plural(s.searchers, "searcher")} block${s.searchers === 1 ? "s" : ""} ads. On a real results page they may never see yours.` : null);
+/** What to know when reading the numbers: that the ad moved among the ads, and who blocks ads. */
+export function adNotes(run: Run): { place: string | null; blockers: string | null } {
   const s = adSummary(run);
-  if (!s || !s.searchers) return null;
-  return { note: `${plural(s.searchers, "searcher")} saw it among other ads and results. One person can be in several rows.`, body: `<div class=rf-units>${ROWS.map(([name, key]) => actionRow(name, s[key], s.searchers)).join("")}</div>${words(run)}${ending(run, s)}` };
+  if (!s) return { place: null, blockers: null };
+  const places = new Set(completed(run).map((v) => adShown(run.setup, v.persona.id, v.device).position));
+  return { place: places.size > 1 ? "The ad’s place among the ads varied from person to person." : null, blockers: blocking(s) };
 }
-/** The same rows as a figure of their own. */
+const asides = (all: (string | null | undefined)[]) => all.map((t) => (t ? `<p class=rf-note>${e(t)}</p>` : "")).join("");
+
+/** What the searchers did, one row per action, then the ad's words and how to read them. The report's top says what it can't tell. Null without a results page or anyone who finished. */
+export function adPart(run: Run): { note: string; body: string } | null {
+  const s = adSummary(run), { place, blockers } = adNotes(run);
+  if (!s || !s.searchers) return null;
+  return { note: `Shown to ${plural(s.searchers, "searcher")}, among other ads and results. One person can be in several rows.`, body: `<div class=rf-units>${ROWS.map(([name, key]) => actionRow(name, s[key], s.searchers)).join("")}</div>${words(run)}${asides([place, blockers])}` };
+}
+/** The same rows as a figure of their own, ending with what it can't tell. */
 export function adFigures(run: Run, _from?: FaceSource): string {
   const part = adPart(run);
-  return part ? block(TITLE, part.note, part.body) : "";
+  return part ? block(TITLE, part.note, part.body + asides([kindOf(run.setup).caveat])) : "";
 }
 
 /** The sides side by side, on the people who finished every one. */
@@ -162,5 +170,5 @@ export function adVersusFigures(runs: Run[], names: string[], from?: FaceSource)
   // A mark under each side whose ad the person clicked.
   const people = v.people.map((p) => `<tr><th><span class=rf-who>${portrait(p.persona, from, "rf-small-face")}<span>${e(p.persona.name)}</span></span></th>${p.clicked.map((c) => `<td>${c ? `${mark("good")}<span class=rf-sr>Clicked</span>` : "<span class=rf-sr>Not clicked</span>"}</td>`).join("")}</tr>`).join("");
   const note = v.dropped ? `${plural(v.dropped, "searcher")} left out, because they didn’t finish every side.` : "The same searchers saw every side.";
-  return block(TITLE, note, `<div class=rf-wide><table class="rf-table rf-many">${heads}${rows}${people}</table></div>${same.runs.map((r, i) => words(r, names[i])).join("")}${ending(same.runs[0]!, sums[0]!)}`);
+  return block(TITLE, note, `<div class=rf-wide><table class="rf-table rf-many">${heads}${rows}${people}</table></div>${same.runs.map((r, i) => words(r, names[i])).join("")}${asides([blocking(sums[0]!), kindOf(runs[0]!.setup).caveat])}`);
 }

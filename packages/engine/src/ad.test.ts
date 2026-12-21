@@ -1,6 +1,7 @@
+import { createHash } from "node:crypto";
 import { describe, expect, test } from "vitest";
 import raw from "../shared/examples.json" with { type: "json" };
-import { AD_LIMITS, adActs, adFigures, adLength, adPart, adPosition, adShown, adSummary, adVersus, adVersusFigures, completed, deviceFor, headlineTable, linesOf, personas, readAd, SERP, type Device, type Persona, type Run, type Setup, type Step, type Subject, type Visit } from "./index.ts";
+import { AD_LIMITS, adActs, adFigures, adLength, adPart, adPosition, adShown, adSummary, adVersus, adVersusFigures, completed, deviceFor, headlineTable, linesOf, method, overview, personas, readAd, reportHtml, slidesHtml, SERP, type Device, type Persona, type Run, type Setup, type Step, type Subject, type Visit } from "./index.ts";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const base = (raw as any).run as Run;
@@ -211,5 +212,66 @@ describe("figures", () => {
       expect(h).toContain("&lt;script&gt;alert(1)&lt;/script&gt;");
       expect(h).toContain("中文 שלום");
     }
+  });
+});
+
+describe("the report of a search ad test", () => {
+  /** The words people wrote stay as they were; only what the report says around them is checked. */
+  const scrub = <T>(x: T): T => JSON.parse(JSON.stringify(x), (_k, v: unknown) => (typeof v === "string" && !/^https?:/.test(v) ? v.replace(/visitor/gi, "person").replace(/\bpages?\b/gi, "place").replace(/\b(?:web)?sites?\b/gi, "place") : v)) as T;
+  const words = (html: string) => html.replace(/<style>[\s\S]*?<\/style>/g, "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+  /** The five people of the examples who finished, with a failed sixth, on a results page. Two click the ad and one stops the search button. */
+  const PATHS: Path[][] = [["/", "/ad/own"], ["/", "/ad/2", "/ad/own"], ["/", "/result/5"], ["/", ["/", "Search"]], ["/"], ["/"]];
+  const tested = (extra: Partial<Setup> = {}): Run => {
+    const r = scrub(structuredClone(base));
+    r.setup = { ...r.setup, url: "https://scene.climbos.invalid/", mode: "motivation", task: "", goal: undefined, subject: ad(), ...extra };
+    r.visits = r.visits.map((v, i) => ({ ...v, steps: PATHS[i % PATHS.length]!.map((p, n) => ({ ...v.steps[n % v.steps.length]!, index: n, url: step(p).url, stoppedAt: step(p).stoppedAt })) }));
+    return r;
+  };
+  const caveat = "They don’t predict click-through rate, cost per click or conversions.";
+  const all = (r: Run) => [reportHtml(r), reportHtml(r, { pdf: true }), overview(r)];
+
+  test("the export has an On the results page section, with every action and the ad's words", () => {
+    for (const r of [tested(), tested({ quick: true })]) {
+      const html = reportHtml(r), part = html.slice(html.indexOf("<h2>On the results page</h2>"));
+      expect(html).toContain("<h2>On the results page</h2>");
+      expect(part).toContain("Shown to 5 searchers, among other ads and results.");
+      for (const [name, n] of [["Clicked your ad", 2], ["Clicked a competitor’s ad", 1], ["Clicked another result", 1], ["Searched again", 1], ["Did none of these", 1]]) expect(part).toMatch(new RegExp(`<span>${name}</span>.*?<b>${n}</b>`));
+      expect(part).toContain("<h3>Headlines</h3>");
+      expect(part).toContain("<h3>Descriptions</h3>");
+      expect(part).toContain("The ad’s place among the ads varied from person to person.");
+    }
+    expect(reportHtml(tested(), { parts: ["findings"] })).not.toContain("On the results page");
+  });
+  test("says once what it can't predict", () => {
+    for (const r of [tested(), tested({ quick: true })]) for (const html of all(r)) expect(html.split(caveat)).toHaveLength(2);
+  });
+  test("says the place varied only when it did", () => {
+    expect(adPart(run([visit(["/ad/own"], four[0])]))!.body).not.toContain("varied");
+  });
+  test("speaks of searchers and the results page, never in a website's words", () => {
+    for (const r of [tested(), tested({ quick: true })]) for (const html of [...all(r), slidesHtml(r)]) {
+      const text = words(html);
+      expect(text).not.toMatch(/visitor/i);
+      expect(text).not.toMatch(/\b(?:web)?sites?\b/i);
+      expect(text).not.toMatch(/pages seen|final button|last button|come back|worth returning|would return|easy to use|left the search ad/i);
+      expect(text).not.toMatch(/\bCTR\b|click rate|will click/i);
+    }
+    const glance = words(overview(tested()));
+    expect(glance).toContain("other ads and results opened, on average 0.4");
+    expect(glance).toMatch(/searched again 1 of 5/);
+    expect(method(tested()).join(" ")).toContain("The results page ran in Safari’s engine, with other ads and results that are made up.");
+  });
+  test("a middle mark isn't shown as an unclear ad, because people who missed the ad give it too", () => {
+    const missed = "Searchers who didn’t notice the ad give a 3, so a 3 can mean they missed it, not that it was unclear.";
+    for (const r of [tested(), tested({ quick: true })]) for (const html of all(r)) {
+      expect(html).toContain(missed);
+      expect(html).toContain(r.setup.quick ? "ay what the ad offers" : "could say what the ad offers");
+      expect(html).not.toMatch(/understood what the|Didn’t understand/i);
+    }
+  });
+  test("a website's report has none of it and is byte for byte the same", () => {
+    const html = reportHtml(base);
+    expect(html).not.toMatch(/On the results page|searcher/);
+    expect(createHash("sha256").update(html).digest("hex")).toBe("9fc190a661f65cd7f1547bc560ff6ec562f7bf699f3680a884df21c3a81a58b6");
   });
 });
