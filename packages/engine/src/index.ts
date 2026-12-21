@@ -27,3 +27,4 @@ export * from "./slides.ts";
 export * from "./breakdown.ts";
 export * from "./kinds/index.ts";
 export * from "./evidence.ts";
+export * from "./sameness.ts";

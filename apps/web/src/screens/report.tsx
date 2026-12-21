@@ -17,6 +17,7 @@ import { VisitorsTab } from "./visitors-extra";
 import { AudienceBar } from "./study";
 import { CompareTab } from "./compare-extra";
 import { SiteContext } from "./report-overview-extra";
+import { SamenessNotice } from "./sameness-notice";
 import { TechnicalExtra } from "./report-technical-extra";
 import { ExportSheet, ShareParts } from "./report-sharing";
 import { Badge } from "./visitors";
@@ -130,6 +131,7 @@ function Overview({ run, id: uuid, info, go }: { run: Run; id: string; info: Sto
       const step = /^(V\d+)-(\d+)$/.exec(id);
       if (step) go("visitors", step[1], Number(step[2]) - 1); else { go("findings"); requestAnimationFrame(() => document.getElementById(id)?.scrollIntoView()); }
     }}>
+      <SamenessNotice run={run} />
       <Parts html={html} run={run} info={info} />
     </div>
   );
