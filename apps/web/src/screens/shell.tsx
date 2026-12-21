@@ -16,6 +16,7 @@ import { Assistant } from "./assistant";
 import { Bell } from "./comments";
 import { useSets } from "./sets";
 import { CodeField } from "./sign-in";
+import { MacNav } from "./mac-nav";
 import { ProjectList, SmartFind } from "./sidebar-projects";
 
 function NavRow({ href, icon, title, active }: { href: string; icon: IconName; title: string; active: boolean }) {
@@ -139,7 +140,7 @@ export function Shell({ first, children }: { first: Me; children: ReactNode }) {
   return (
     <AppContext value={app}><Tooltip.Provider delay={400}>
       <div className="flex h-dvh bg-shell">
-        <aside className="hidden w-60 shrink-0 md:block"><Sidebar /></aside>
+        <aside className="relative hidden w-60 shrink-0 md:block">{mac && <MacNav />}<Sidebar /></aside>
         <div className="flex min-w-0 flex-1 flex-col p-2 md:pl-0">
           <div className="flex h-10 shrink-0 items-center gap-2 px-1 pb-2 md:hidden"><IconButton name="bars" title="Menu" kind="ghost" onClick={() => setMenu(true)} /><Logo size={16} /></div>
           <main className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-panel border border-line-2 bg-surface"><Invites /><div key={team.id} className="flex min-h-0 flex-1 flex-col">{children}</div></main>
