@@ -70,7 +70,7 @@ export class Worker {
         return { ...reader.reply, ...(charge ? { cost: charge.charged / DOLLAR } : {}) };
       },
     };
-    // A test of something other than a website: its files come from the cloud once, and every browser shows the same scene.
+    // A test of something other than a website: its files come from the cloud once, and are drawn as a scene. A searcher gets their own version of it.
     const subject = run.setup.subject;
     const download = async (asset: string, signal: AbortSignal) => {
       // A file the cloud won't hand out is missing and the test goes on. Only a lost lease ends it.
@@ -85,11 +85,11 @@ export class Worker {
         throw new CloudError("offline", "A file couldn’t be read.");
       }).catch(() => null);
     };
-    let drawn: Promise<(device: Device) => Scene> | null = null;
+    let drawn: Promise<(device: Device, reader?: string) => Scene> | null = null;
     /** Drawn once. A drawing that was stopped or failed is tried again by the next caller. An email test reads its email from the files first. */
     const sceneOf = (signal: AbortSignal) => (drawn ??= (async () => {
       const files = await subjectFiles(subject!, download, { engine: await engineOf(), signal });
-      return scenes(subject!, files, kindOf(run.setup).inbox ? await emailFrom(subject!, files) : undefined);
+      return scenes(run.setup, files, kindOf(run.setup).inbox ? await emailFrom(subject!, files) : undefined);
     })().catch((e: unknown) => { drawn = null; throw e; }));
 
     // The second look at the findings needs the screens again. The cloud gives out the ones from before a restart.
@@ -130,9 +130,9 @@ export class Worker {
         if (run.setup.signedIn && !c.signIn) throw new CannotOpen("The saved sign-in is gone. Sign in to the website again, then start a new test.");
         return await auditor(await engineOf(), proxy, reach, c.signIn, run.setup.pages)(setup.url, progress, signal);
       },
-      // Only an email reader is given a look: their screen is in light or dark mode.
+      // `look` says whether an email reader's screen is dark, and which searcher this is.
       browsers: async (device, need, signal, locale, look) => subject
-        ? await CloudBrowser.open(await engineOf(), device, need, proxy, signal, null, locale, (await sceneOf(signal))(device), look && (look.dark ? "dark" : "light"))
+        ? await CloudBrowser.open(await engineOf(), device, need, proxy, signal, null, locale, (await sceneOf(signal))(device, look?.reader), look?.dark === undefined ? undefined : look.dark ? "dark" : "light")
         : await CloudBrowser.open(await engineOf(), device, need, proxy, signal, run.setup.signedIn ? c.signIn : null, locale),
     });
 

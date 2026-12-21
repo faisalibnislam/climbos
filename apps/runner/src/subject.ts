@@ -2,7 +2,7 @@
 import { readFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import path from "node:path";
-import { KINDS, type Auditor, type Check, type Device, type Kind, type Subject, type SubjectFile } from "@climbos/engine";
+import { adShown, KINDS, kindOf, type Auditor, type Check, type Device, type Kind, type Setup, type Subject, type SubjectFile } from "@climbos/engine";
 import { contentChecks, emailOf, type Email } from "@climbos/email";
 import { authChecks, type Dns } from "@climbos/email/node";
 import { scene as draw, SCENE_URL, type Scene, type SceneFile } from "@climbos/scenes";
@@ -97,10 +97,18 @@ export async function emailFrom(subject: Subject, files: SceneFile[]): Promise<E
   try { return await emailOf(subject, files.filter((f) => !f.late)); } catch { throw new Error(UNREAD_EMAIL); }
 }
 
-/** The scene for each device, drawn once. An email test passes the email read from its file. */
-export function scenes(subject: Subject, files: SceneFile[], email?: Email): (device: Device) => Scene {
-  const drawn = new Map<Device, Scene>();
-  return (device) => { let s = drawn.get(device); if (!s) drawn.set(device, (s = draw(subject, files, device, email))); return s; };
+/**
+ * The scene for each device, drawn once. An email test passes the email read from its file. A kind that shows each reader their own version
+ * has one scene per reader too, worked out from the setup as the report does, so a test taken over by another runner shows everyone the same page.
+ */
+export function scenes(setup: Setup, files: SceneFile[], email?: Email): (device: Device, reader?: string) => Scene {
+  const subject = setup.subject!, rotates = kindOf(setup).rotates, drawn = new Map<string, Scene>();
+  return (device, reader) => {
+    const own = rotates ? reader : undefined, key = own === undefined ? device : `${device} ${own}`;
+    let s = drawn.get(key);
+    if (!s) drawn.set(key, (s = draw(subject, files, device, email, own === undefined ? undefined : adShown(setup, own, device))));
+    return s;
+  };
 }
 
 // PDF pages, drawn by pdf.js inside WebKit. That needs nothing native besides the browser the runner already has, on a Mac and on Linux,
