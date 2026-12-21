@@ -30,6 +30,9 @@ for (const name of ["sharp-darwin-arm64", "sharp-libvips-darwin-arm64"]) copy(jo
 mkdirSync(join(out, "node_modules/axe-core"));
 const axe = dirname(from.resolve("axe-core/package.json"));
 for (const f of ["axe.min.js", "package.json", "LICENSE"]) cpSync(join(axe, f), join(out, "node_modules/axe-core", f));
+// pdf.js runs inside the test browser to draw a PDF's pages; the runner serves these parts of it to the page.
+const pdfjs = dirname(from.resolve("pdfjs-dist/package.json"));
+for (const f of ["package.json", "LICENSE", "build", "cmaps", "standard_fonts", "wasm", "iccs"]) if (existsSync(join(pdfjs, f))) cpSync(join(pdfjs, f), join(out, "node_modules/pdfjs-dist", f), { recursive: true, dereference: true, filter: (p) => !p.endsWith(".map") });
 
 const { browsers } = JSON.parse(readFileSync(join(playwright, "browsers.json"), "utf8")), webkit = `webkit-${browsers.find((b) => b.name === "webkit").revision}`;
 const kept = join(process.env.PLAYWRIGHT_BROWSERS_PATH ?? join(homedir(), "Library/Caches/ms-playwright"), webkit);

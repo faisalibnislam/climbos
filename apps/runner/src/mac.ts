@@ -9,6 +9,7 @@ import { ChatBrain, chatApp, chatSummary, ClaudeError, isPrivate, StreamReader, 
 import { launch } from "./browser.ts";
 import type { Cloud } from "./gateway.ts";
 import { isPublic, resolve, startProxy, type Reach } from "./net.ts";
+import { pdfPages } from "./subject.ts";
 import { Worker, type Claimed } from "./worker.ts";
 
 export type Play = { do: "play"; /** https://climbos.app */ server: string; gateway: string; test: Claimed; /** Cookies of a website the person signed in to on this Mac, as Playwright keeps them. */ signIn?: string };
@@ -153,12 +154,18 @@ export class Helper {
   async stop() { const now = this.now; await now?.worker.stop(); await now?.done; }
 }
 
+/** The smallest PDF pdf.js reads: one blank page. */
+const TINY_PDF = "%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj\n3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 200 100]>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF\n";
+
 async function main() {
   if (process.argv.includes("--check")) { // the release script asks whether everything the helper needs is in the app
     const proxy = await startProxy(), browser = await launch(proxy), page = await browser.newPage();
     await page.setContent("<title>climbOS</title>");
     const picture = await page.screenshot({ type: "jpeg" });
     console.log(`WebKit ${browser.version()}: ${await page.title()}, ${picture.length} bytes`);
+    // A one-page PDF drawn as a picture, so a helper packed without pdf.js fails here and not in a person's test.
+    const pdf = await pdfPages(new TextEncoder().encode(TINY_PDF), 1, browser);
+    console.log(`pdf.js: ${pdf.total} page, ${pdf.pages[0]?.length ?? 0} bytes`);
     await browser.close(); await proxy.close();
     return;
   }

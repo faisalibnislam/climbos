@@ -72,12 +72,14 @@ export function scenes(subject: Subject, files: SceneFile[]): (device: Device) =
 
 const PDF_HOST = "pdf.climbos.invalid", WIDTH = 1280, TALLEST = 8 * WIDTH;
 const PAGE_SECONDS = 30, OPEN_SECONDS = 60;
-const pdfjs = path.dirname(createRequire(import.meta.url).resolve("pdfjs-dist/package.json"));
+/** Where pdf.js is, found on first use: a helper packed without it can still play every test but one with a PDF. */
+let pdfjsFolder: string | undefined;
+const pdfjs = () => (pdfjsFolder ??= path.dirname(createRequire(import.meta.url).resolve("pdfjs-dist/package.json")));
 /** The parts of pdf.js the page may load. */
 const SHARED = ["build/", "cmaps/", "standard_fonts/", "wasm/", "iccs/"];
 const types: Record<string, string> = { ".mjs": "text/javascript", ".js": "text/javascript", ".wasm": "application/wasm", ".json": "application/json" };
 
-async function servePdf(route: Route, pdf: Uint8Array) {
+async function servePdf(route: Route, pdf: Uint8Array, folder: string) {
   const url = new URL(route.request().url());
   if (url.hostname !== PDF_HOST) return await route.abort("blockedbyclient");
   if (url.pathname === "/") return await route.fulfill({ contentType: "text/html", body: "<!doctype html><title>PDF</title>" });
@@ -85,7 +87,7 @@ async function servePdf(route: Route, pdf: Uint8Array) {
   let wanted = "";
   try { wanted = path.posix.normalize(decodeURIComponent(url.pathname)).replace(/^\/pdfjs\//, ""); } catch { /* not a file of ours */ }
   if (!url.pathname.startsWith("/pdfjs/") || wanted.includes("..") || !SHARED.some((d) => wanted.startsWith(d))) return await route.fulfill({ status: 404, body: "" });
-  const body = await readFile(path.join(pdfjs, wanted)).catch(() => null);
+  const body = await readFile(path.join(folder, wanted)).catch(() => null);
   return body ? await route.fulfill({ contentType: types[path.extname(wanted)] ?? "application/octet-stream", body }) : await route.fulfill({ status: 404, body: "" });
 }
 
@@ -121,10 +123,11 @@ const within = <T>(seconds: number, work: Promise<T>, signal?: AbortSignal) => P
  */
 export async function pdfPages(pdf: Uint8Array, most = MOST_PAGES, engine?: Engine, o: { signal?: AbortSignal; until?: number } = {}): Promise<{ pages: Uint8Array[]; total: number }> {
   o.signal?.throwIfAborted();
+  const folder = pdfjs();
   const own = engine ? null : await webkit.launch(), browser = engine ?? own!;
   const context = await browser.newContext({ viewport: { width: WIDTH, height: 800 }, acceptDownloads: false, serviceWorkers: "block" });
   try {
-    await context.route("**/*", (route) => servePdf(route, pdf));
+    await context.route("**/*", (route) => servePdf(route, pdf, folder));
     await context.routeWebSocket(/.*/, (ws) => void ws.close());
     const tab = await context.newPage();
     await tab.goto(`https://${PDF_HOST}/`);

@@ -21,6 +21,8 @@ License: https://webkit.org/licensing-webkit. Source: https://github.com/WebKit/
 
 **axe-core 4.14.1**, Mozilla Public License 2.0. Copyright © Deque Systems, Inc. Source: https://github.com/dequelabs/axe-core
 
+**pdf.js (pdfjs-dist 6.5.438)**, Apache License 2.0. Copyright © Mozilla Foundation and the pdf.js contributors. Source: https://github.com/mozilla/pdf.js
+
 **sharp 0.35.6**, Apache License 2.0. Copyright © Lovell Fuller and others.
 
 **libvips** and the libraries in it (sharp-libvips 1.3.5), GNU Lesser General Public License 3.0 or later, as a separate library that can be replaced. Source: https://github.com/lovell/sharp-libvips
