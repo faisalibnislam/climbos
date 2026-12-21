@@ -179,6 +179,20 @@ describe("three-side subject comparisons", () => {
     expect(await t.run(async (c) => (await c.db.query("runs").collect()).length)).toBe(0);
   });
 
+  test("two versions of an email must be the same kind of email too", async () => {
+    const t = start(), ann = await join(t, "ann@x.test"), site = JSON.stringify({ setup: { url: "https://shop.com/" } });
+    await credit(t, ann.team);
+    const two = (a: string, b: string) => create(t, ann, a, { other: { ...side(b), relation: "versions" } });
+    const mixed = "Each version must be the same kind of email.";
+    expect(await message(two(body("newsletter"), body("coldEmail")))).toBe(mixed);
+    expect(await message(two(body("coldEmail"), body("newsletter")))).toBe(mixed);
+    expect(await message(two(body("newsletter"), site))).toBe(mixed);
+    expect(await message(two(site, body("newsletter")))).toBe(mixed);
+    expect(await t.run(async (c) => (await c.db.query("runs").collect()).length)).toBe(0);
+    const run = await two(body("newsletter", [], "A"), body("newsletter", [], "B"));
+    expect((await t.query(i.runs.pair, { ...ann, pair: run.uuid })).map((r) => r.title)).toEqual(["A", "B"]);
+  });
+
   test("writing subject lines shows as its own line in Spending", async () => {
     const t = start(), ann = await join(t, "ann@x.test"), now = Date.now();
     await credit(t, ann.team);

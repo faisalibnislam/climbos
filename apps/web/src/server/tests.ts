@@ -12,7 +12,7 @@ import { MOST_AUDIENCES } from "@climbos/cloud/audiences";
 import { cloud, CloudError } from "./cloud";
 import { fetchImages, picturesOf } from "./email-images";
 import { fetchLink, fetchPublic, SHOWN, shownFor } from "./link";
-import { canRewrite, length, MOST_PREVIEW, MOST_SUBJECT, NOT_REWRITABLE, rewritable } from "./rewrite";
+import { canRewrite, charCount, CONTROL, MOST_PREVIEW, MOST_SUBJECT, NOT_REWRITABLE, rewritable, same } from "./rewrite";
 
 const bad = (message: string): never => { throw new CloudError("invalid", message); };
 const line = (most: number) => z.string().trim().min(1).max(most);
@@ -351,6 +351,8 @@ export async function retest(who: { token: string; team: TeamId; source: Source;
     signedIn: setup.signedIn || undefined, retest: f.problem ?? problemId(before, f), retestOf: uuid, audience: before.setup.audience,
   });
 }
+/** A spending limit split evenly between tests, in dollars rounded down to the cent, so together they never pass it. */
+export const splitLimit = (total: number, tests: number) => Math.floor((total / tests) * 100 + 1e-9) / 100; // the small amount keeps $0.30 for three at $0.10 each
 /**
  * Fix and test again: the original email and one or two new subject lines, as one comparison of "versions" with the same people.
  * Each side is a copy of the stored setup with only its subject line and preview changed: the same people, seed, files, models and
@@ -358,22 +360,32 @@ export async function retest(who: { token: string; team: TeamId; source: Source;
  * The original's spending limit is split evenly between the sides. A report a chat app made is tested again only on the team's credit.
  */
 export async function subjectVersions(who: { token: string; team: NonNullable<TeamId>; source: Source }, uuid: string, options: { subject: string; preview: string }[], by: { finding?: string; credit?: boolean } = {}) {
-  // A subject line and preview the person chose, from climbOS's options or typed.
-  const version = z.object({ subject: z.string().trim().min(1, "Type a subject line.").refine((t) => length(t) <= MOST_SUBJECT, `Keep each subject line to ${MOST_SUBJECT} characters.`), preview: z.string().trim().refine((t) => length(t) <= MOST_PREVIEW, `Keep each preview to ${MOST_PREVIEW} characters.`) });
+  // A subject line and preview the person chose, from climbOS's options or typed: one line each, with single spaces.
+  const oneLine = z.string().transform((t) => t.replace(new RegExp(CONTROL.source, "g"), " ").replace(/\s+/g, " ").trim());
+  const version = z.object({
+    subject: oneLine.pipe(z.string().min(1, "Type a subject line.").refine((t) => charCount(t) <= MOST_SUBJECT, `Keep each subject line to ${MOST_SUBJECT} characters.`)),
+    preview: oneLine.pipe(z.string().refine((t) => charCount(t) <= MOST_PREVIEW, `Keep each preview to ${MOST_PREVIEW} characters.`)),
+  });
   const asked = z.array(version).min(1, "Choose a subject line to test.").max(2, "Test at most two new subject lines.").safeParse(options);
   if (!asked.success) return bad(asked.error.issues[0]!.message);
-  if ((await cloud("teams.get", { token: who.token, team: who.team })).role === "viewer") return bad("Viewers can’t start tests. Ask a member to do it.");
+  if ((await cloud("teams.get", { token: who.token, team: who.team })).role === "viewer") throw new CloudError("forbidden", "Viewers can’t start tests. Ask a member to do it.");
   const stored = await cloud("runs.get", { token: who.token, team: who.team, uuid }), before = { ...assemble(stored), status: stored.status === "finished" ? "finished" as const : "running" as const };
   const f = by.finding === undefined ? undefined : before.analysis?.findings.find((x) => x.id === by.finding);
   if (!rewritable(before) || (by.finding !== undefined && !(f && canRewrite(before, f)))) return bad(NOT_REWRITABLE);
+  // Each side must change what the finding is about (the subject line unless it is about the preview), and the two must differ.
+  const subject = before.setup.subject!, previewOnly = f?.part === "preview";
+  const was = previewOnly ? (subject.fields.preview ?? (await emailOfTest({ token: who.token, team: who.team }, subject)).preview) : subject.title;
+  if (asked.data.some((o) => same(previewOnly ? o.preview : o.subject, was))) return bad(previewOnly ? "Change the preview in each option." : "Change the subject line in each option.");
+  const [a, b] = asked.data;
+  if (b && same(a!.subject, b.subject) && same(a!.preview, b.preview)) return bad("Make the two options different.");
   const made = chatApp(before.setup.visitorModel);
   if (made && !by.credit) return bad(`${made} made this report. Choose the team’s credit to test new subject lines.`);
   const use = made ? (await cloud("models.ofTeam", { token: who.token, team: who.team })).use : null;
   const models = use && { visitorModel: use.visitors, reportModel: use.report, situationModel: use.situations, checkModel: use.check, prepareModel: use.prepare };
-  const count = asked.data.length + 1, total = stored.limit / DOLLAR, each = Math.floor((total / count) * 100 + 1e-9) / 100;
+  const count = asked.data.length + 1, total = stored.limit / DOLLAR, each = splitLimit(total, count);
   if (!(each >= MIN_LIMIT)) return bad(`This test’s spending limit of $${total.toFixed(2)} is too low for ${count} versions. Each needs at least $${MIN_LIMIT.toFixed(2)}.`);
   // Every side gets the same filler emails in the same places, and the same reasons to read.
-  const subject = before.setup.subject!, seed = subject.fields.seed ?? randomBytes(4).toString("hex");
+  const seed = subject.fields.seed ?? randomBytes(4).toString("hex");
   // A reader who never got one has the engine's own fallback on every side, so no side writes new reasons.
   const situations = Object.fromEntries(before.visits.map((v) => [v.id, v.situation || `A link to this ${kindOf(before.setup).noun} caught your eye while you were online.`]));
   const base: Setup = { ...before.setup, ...models, spendLimit: each, condition: undefined, confirm: undefined, situations, subject: { ...subject, fields: { ...subject.fields, seed } } };
@@ -382,6 +394,8 @@ export async function subjectVersions(who: { token: string; team: NonNullable<Te
   if (sides.some((s) => s.subject?.type !== subject.type)) return bad(NOT_REWRITABLE);
   const body = (setup: Setup) => { const id = randomUUID(); return { uuid: id, host: stored.host, body: JSON.stringify({ ...newRun(id, setup), visits: [] }) }; };
   const [first, other, ...more] = sides.map(body);
+  // Always on climbOS servers, unlike a retest, which goes back to where the test was played: the inbox is climbOS's own scene,
+  // so no side needs a Mac's network, and every side must be played the same way to be compared.
   return await cloud("runs.create", {
     token: who.token, team: who.team, ...first!, visitors: peopleIn(base), limit: Math.round(each * DOLLAR), date: Date.now(), source: who.source, place: "cloud",
     kind: base.quick ? "quick" : "full", audience: base.audience, other: { ...other!, relation: "versions" }, more: more.length ? more : undefined,

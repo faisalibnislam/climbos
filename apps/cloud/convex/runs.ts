@@ -220,6 +220,9 @@ export const create = internalMutation({
     const kind = subjectType(args.body) ?? "";
     const emailVersions = other?.relation === "versions" && more.length === 1 && THREE_VERSIONS.includes(kind) && [other.body, more[0]!.body].every((b) => subjectType(b) === kind);
     if (more.length && !competitors && !emailVersions) fail("invalid", "Compare with up to three competitors.");
+    // Two versions too: when any side is an email, every side is the same kind of email.
+    const kinds = other?.relation === "versions" ? [args.body, other.body, ...more.map((m) => m.body)].map((b) => subjectType(b) ?? "") : [];
+    if (kinds.some((k) => THREE_VERSIONS.includes(k)) && kinds.some((k) => k !== kinds[0])) fail("invalid", "Each version must be the same kind of email.");
     const extra = [...(other ? [other.uuid] : []), ...more.map((m) => m.uuid)];
     if (new Set([args.uuid, ...extra]).size !== extra.length + 1) fail("taken", "Use a new id.");
     for (const u of extra) if (await ctx.db.query("runs").withIndex("by_uuid", (q) => q.eq("uuid", u)).unique()) fail("taken", "Use a new id.");
