@@ -153,9 +153,9 @@ function Findings({ run, id, go }: { run: Run; id: string; go: Go }) {
   return <div className="flex flex-col gap-3"><FindingsView run={run} id={id} all={all} card={(f) => <FindingCard key={f.id} run={run} id={id} finding={f} go={go} />} /><Unsure run={run} id={id} /></div>;
 }
 /** Findings a second look at the screens couldn't confirm, or that no quote and screen back up. */
-function Unsure({ run, id }: { run: Run; id: string }) {
+export function Unsure({ run, id }: { run: Run; id: string }) {
   const all = run.analysis?.unsure ?? [];
-  return all.length > 0 && <div className="pt-5"><Section heading="Check with people" note={unsureNote(run)}><ul className="flex flex-col gap-3">{all.map((f) => <li key={f.id} className="flex items-start gap-2"><ul className="min-w-0 flex-1"><Point icon="circle-question" head={f.title}>{f.shownWhy || f.detail}</Point></ul><UsefulVote uuid={id} finding={f.id} /></li>)}</ul></Section></div>;
+  return all.length > 0 && <div className="pt-5"><Section heading="Check with people" note={unsureNote(run)}><ul className="flex flex-col gap-3">{all.map((f) => <li key={f.id} className="flex items-start gap-2"><div className="flex min-w-0 flex-1 items-start gap-2.5"><Icon name="circle-question" size={14} className="mt-0.5 text-fg-3" /><div><p className="font-semibold">{f.title}</p><p className="text-fg-2">{f.detail}</p>{f.shownWhy && <p className="text-meta text-fg-3">{f.shownWhy}</p>}</div></div><UsefulVote uuid={id} finding={f.id} /></li>)}</ul></Section></div>;
 }
 function Why({ run, finding: f }: { run: Run; finding: Finding }) {
   const w = why(run, f);
