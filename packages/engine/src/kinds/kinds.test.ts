@@ -7,6 +7,7 @@ import { ids, newRun, text, title, type Setup, type Subject } from "../types.ts"
 
 const site = { url: "https://example.com", mode: "blind", task: "buy a mug", devices: "mixed", personas: [], signedIn: false, spendLimit: 5, visitorModel: "m", reportModel: "m", parallelVisitors: 2 } as Setup;
 const pageSubject: Subject = { type: "page", title: "Hello", text: "Some words", files: [], fields: {} };
+const ad: Subject = { type: "searchAd", title: "emergency plumber", files: [], fields: {} };
 
 describe("kinds", () => {
   it("a setup without a subject is a website test", () => {
@@ -42,6 +43,11 @@ describe("kinds", () => {
   });
   it("page prompts are unchanged", () => {
     expect(promptsMark({ ...site, subject: pageSubject })).toBe("7136afd0365bde2c");
+  });
+  it("email prompts are unchanged", () => {
+    const mail = (type: "newsletter" | "coldEmail") => promptsMark({ ...site, subject: { type, title: "Hi", files: [], fields: {} } });
+    expect(mail("newsletter")).toBe("97b5ef5a602ee94a");
+    expect(mail("coldEmail")).toBe("ac038b97024b3893");
   });
   it("a website setup has the website mark, and a page setup a mark of its own words", () => {
     const paged = { ...site, subject: pageSubject }, page = KINDS.page!, mark = promptsMark(paged);
@@ -149,7 +155,72 @@ describe("kinds", () => {
     expect(title("check", "content")).toBe("Subject and content");
     expect(title("check", "rules")).toBe("Unsubscribe and sender");
     expect(ids("check").slice(0, 8)).toEqual(["speed", "accessibility", "forms", "links", "mobile", "search", "privacy", "security"]);
-    expect(ids("check").slice(8)).toEqual(["sending", "content", "rules"]);
+    expect(ids("check").slice(8, 11)).toEqual(["sending", "content", "rules"]);
+  });
+
+  it("the search ad kind reads a results page", () => {
+    const k = KINDS.searchAd!;
+    expect(k).toMatchObject({ type: "searchAd", noun: "search ad", plural: "search ads", reader: "searcher", readers: "searchers", studyName: "search study", describe: "You describe search ads for a search study.", wants: ["media"], serp: true, rotates: true, parts: ["headline", "description", "address", "sitelink"] });
+    expect(k.caveat).toBe("Simulated searchers are good at finding problems. They don’t predict click-through rate, cost per click or conversions.");
+    expect(k.inbox).toBeUndefined();
+    expect(k.dark).toBeUndefined();
+    expect(k.says?.it).toBe("this results page");
+    expect(k.checks(ad)).toEqual([]);
+    for (const m of ["image/png", "text/html", "application/pdf"]) expect(k.shows(m)).toBe(false);
+    // Nobody else is drawn on a results page.
+    for (const other of [KINDS.website!, KINDS.page!, KINDS.newsletter!, KINDS.coldEmail!]) expect([other.serp, other.rotates, other.arrives]).toEqual([undefined, undefined, undefined]);
+  });
+
+  it("the search ad kind never speaks of a website", () => {
+    const k = KINDS.searchAd!, asks = k.interview.input_schema.properties;
+    for (const words of [k.study, JSON.stringify(k.act), JSON.stringify(k.interview), JSON.stringify(k.says), k.describe]) expect(words).not.toMatch(/website|\bsites?\b/i);
+    expect(k.study).toContain("using a search engine, for a search study");
+    expect(k.study).toContain(`How real people use a results page
+- They typed the search for a reason and want an answer fast. Most look at the first few results and little else.
+- Many skip anything marked as an ad without reading it. Others click the first thing that matches their words.
+- They judge a result by its headline, its address and a few words under it. They don't read every result.
+- Clicking an ad, clicking another result, searching again with other words and leaving are all normal.
+- They don't click a result to be polite, and they don't try to help the study.
+
+Being honest`);
+    expect(k.study).not.toContain("They glance.");
+    // The reader isn't told that an advertiser is behind the study.
+    expect(k.study).not.toMatch(/advertiser/i);
+    expect(asks.would_return.description).toBe("How likely they are to click an ad from this advertiser another time. 1 is never, 3 is maybe, 5 is certainly");
+    expect(asks.intent.description).toBe("Whether they would do what the ad asks, such as visit the page, sign up or buy");
+    expect(Object.keys(asks)).toEqual(Object.keys(text.interview.input_schema.properties));
+    expect(k.act.input_schema.properties.action.enum).toEqual(text.act.input_schema.properties.action.enum);
+    // The website's own words are untouched.
+    expect(text.interview.input_schema.properties.intent.description).toBe("Whether they would do what the site wants, such as buy, sign up or get in touch");
+  });
+
+  it("a searcher is told what they typed, and their situation except in a blind test", () => {
+    const k = KINDS.searchAd!, s = { ...site, subject: ad }, need = "You need a plumber today";
+    const typed = "You typed “emergency plumber” into a search engine. This is the results page. Do what you normally would: click what you'd click, search again or leave.";
+    expect(k.opening({ ...s, mode: "motivation" }, need)).toBe(`Your situation: ${need}\n\n${typed}`);
+    expect(k.opening({ ...s, mode: "blind" }, need)).toBe(typed);
+    expect(k.opening({ ...s, mode: "motivation" }, "  ")).toBe(typed);
+    const none = "You typed a search into a search engine. This is the results page. Do what you normally would: click what you'd click, search again or leave.";
+    expect(k.opening({ ...site, mode: "blind" }, "")).toBe(none);
+    expect(k.opening({ ...s, subject: { ...ad, title: "  " } }, "")).toBe(none);
+  });
+
+  it("whoever writes the reasons knows the search, and isn't to mention an ad", () => {
+    expect(KINDS.searchAd!.arrives!(ad)).toBe("Every one of them has just typed this into a search engine: “emergency plumber”. Give each a reason in their own life to search for it today. Don't mention an ad or an advertiser.");
+  });
+
+  it("a search ad marks its own words, and the others keep theirs", () => {
+    const mark = promptsMark({ ...site, subject: ad });
+    expect(mark).toMatch(/^[0-9a-f]{16}$/);
+    expect(["1b556a5b8b6d6533", "7136afd0365bde2c", "97b5ef5a602ee94a", "ac038b97024b3893"]).not.toContain(mark);
+  });
+
+  it("ad checks have their own areas, after the email's", () => {
+    expect(ids("check").slice(0, 11)).toEqual(["speed", "accessibility", "forms", "links", "mobile", "search", "privacy", "security", "sending", "content", "rules"]);
+    expect(ids("check").slice(11)).toEqual(["copy", "policy", "landing"]);
+    expect(title("check", "copy")).toBe("Headlines and descriptions");
+    expect(title("check", "policy")).toBe("Policy and style");
+    expect(title("check", "landing")).toBe("Landing page");
   });
 
   it("the analyst writes an email report for its sender, and a website report for its owner", async () => {

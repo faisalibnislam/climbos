@@ -27,6 +27,7 @@ export * from "./slides.ts";
 export * from "./breakdown.ts";
 export * from "./kinds/index.ts";
 export * from "./kinds/email.ts";
+export * from "./kinds/searchAd.ts";
 export * from "./evidence.ts";
 export * from "./sameness.ts";
 export * from "./settle.ts";

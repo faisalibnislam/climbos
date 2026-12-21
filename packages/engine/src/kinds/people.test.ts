@@ -24,6 +24,15 @@ describe("a person's work and media", () => {
     expect(text).not.toMatch(/income|low|middle|high income/i);
   });
 
+  it("a searcher is told their ad blocker, never gender or income", () => {
+    const p: E.Persona = { ...busy, gender: "Woman", income: "high" }, k = E.KINDS.searchAd!;
+    const text = E.person(p, "desktop", k.wants, k);
+    expect(text).toContain("You use an ad blocker");
+    expect(text).not.toContain("You work as a director");
+    expect(text).not.toMatch(new RegExp(`\\b${p.gender}\\b`, "i"));
+    expect(text).not.toMatch(/income/i);
+  });
+
   it("are left out unless the kind wants them", () => {
     expect(E.person(busy, "desktop")).toBe(E.person(hana, "desktop"));
     expect(E.person(busy, "phone", [])).toBe(E.person(hana, "phone"));

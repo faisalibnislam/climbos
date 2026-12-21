@@ -2562,6 +2562,18 @@
       {
         "id" : "rules",
         "title" : "Unsubscribe and sender"
+      },
+      {
+        "id" : "copy",
+        "title" : "Headlines and descriptions"
+      },
+      {
+        "id" : "policy",
+        "title" : "Policy and style"
+      },
+      {
+        "id" : "landing",
+        "title" : "Landing page"
       }
     ],
     "device" : [

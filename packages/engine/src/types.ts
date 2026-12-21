@@ -14,12 +14,12 @@ export type Action = "click" | "hover" | "type" | "choose" | "scroll_down" | "sc
 export type Leave = "not_leaving" | "satisfied" | "task_done" | "not_for_me" | "confused" | "lost_trust" | "too_expensive" | "bored" | "frustrated" | "too_slow" | "broken" | "bot_check" | "ran_out_of_patience";
 export type Intent = "act_now" | "maybe_later" | "unlikely" | "no";
 export type TaskOutcome = "not_applicable" | "completed" | "partly" | "gave_up";
-/** The last three are an email's own checks. */
-export type CheckArea = "speed" | "accessibility" | "forms" | "links" | "mobile" | "search" | "privacy" | "security" | "sending" | "content" | "rules";
+/** Sending, content and rules are an email's own checks; copy, policy and landing are a search ad's. */
+export type CheckArea = "speed" | "accessibility" | "forms" | "links" | "mobile" | "search" | "privacy" | "security" | "sending" | "content" | "rules" | "copy" | "policy" | "landing";
 export type CheckResult = "pass" | "warning" | "fail" | "notChecked";
 export type Severity = "critical" | "high" | "medium" | "low";
-/** Where in an email a finding is. */
-export type Part = "subject" | "preview" | "sender" | "body";
+/** Where in an email or a search ad a finding is. */
+export type Part = "subject" | "preview" | "sender" | "body" | "headline" | "description" | "address" | "sitelink";
 export type FindingArea = "clarity" | "navigation" | "trust" | "content" | "forms" | "pricing" | "accessibility" | "performance" | "visual";
 /** How a team voted on one kind of finding: counts only, never names or text. */
 export type Leaning = { area: FindingArea; useful: number; notUseful: number };
@@ -111,7 +111,7 @@ export type Finding = {
   check?: string;
   /** How many finished visits hit it and how many of those couldn't go on, which set its severity, and what the report's writer rated it. Older reports have none. */
   measured?: { hit: number; stopped: number; writer: Severity };
-  /** The part of an email it is in. */
+  /** The part of an email or a search ad it is in. */
   part?: Part;
   /** 2 when other people in the same test saw it again. */
   seen?: 1 | 2;
