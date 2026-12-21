@@ -1,6 +1,7 @@
 // What the steps already say once they are counted: where people clicked, how far they got, who reached the goal, and why a problem ranks where it does.
 // No Claude here. Every number comes from the visit records.
 import { block, escapeHtml as e, mark, pct, plural, portrait, type FaceSource } from "./figures.ts";
+import { outOfCharacter } from "./character.ts";
 import { dropOffs, dropText } from "./summary.ts";
 import { completed, hostOf, isFriction, madeSince, title, viewport, type Check, type CheckArea, type Device, type Finding, type FindingArea, type Run, type Step, type Visit } from "./types.ts";
 
@@ -157,13 +158,19 @@ export function measuredBy(run: Run, f: Finding): Check | null {
 export type Why = { points: string[]; confidence: string };
 export function why(run: Run, f: Finding): Why {
   const done = completed(run), n = done.length, who = done.filter((v) => f.visitors.includes(v.id)), left = who.filter((v) => isFriction(v.leaveReason)).length, home = hostOf(run.setup.url);
-  const points = [`${who.length} of ${plural(n, "visitor")} hit it.`, left ? `${left === who.length && left > 1 ? "All" : left} of them left because something was hard.` : who.length === 1 ? "They didn’t leave over it." : "None of them left over a problem."];
+  const m = f.measured;
+  // In a measured report, a visit that stopped without leaving over a problem (it gave up, or missed the goal) must not follow "None of them left over a problem."
+  const quiet = m && m.stopped > 0 ? null : who.length === 1 ? "They didn’t leave over it." : "None of them left over a problem.";
+  const points = [`${who.length} of ${plural(n, "visitor")} hit it.`, left ? `${left === who.length && left > 1 ? "All" : left} of them left because something was hard.` : quiet ?? ""].filter(Boolean);
   if (f.before?.length) points.push(`It was there in ${plural(f.before.length, "earlier test")} too.`);
   const at = f.evidence.flatMap((x) => { const s = run.visits.find((v) => v.id === x.visitor)?.steps[x.step]; return s ? [s] : []; }), page = at[0] && pathOf(at[0].url, home);
   if (page) { const saw = done.filter((v) => v.steps.some((s) => pathOf(s.url, home) === page)).length; points.push(`It’s on a page ${saw === n && n > 1 ? `all ${n}` : `${saw} of ${n}`} ${n === 1 ? "visitor" : "visitors"} opened.`); }
   const check = measuredBy(run, f), dead = at.some((s) => s.nothingHappened), proof = dead ? "a recorded click that did nothing" : check ? `a measurement: ${check.title.toLowerCase()}` : null;
   // Reports since engine 3 rank a finding by what happened. Older ones have no `measured`, so their text is as it was.
-  const m = f.measured;
+  if (m) {
+    const odd = new Set(outOfCharacter(run).map((o) => o.visit)), few = who.filter((v) => odd.has(v.id)).length;
+    if (few) points.push(few === 1 ? "1 of them acted out of character and counts half." : `${few} of them acted out of character and count half.`);
+  }
   if (m) points.push(`Severity comes from what happened: ${m.hit} hit it and ${m.stopped} couldn’t go on.${m.writer !== f.severity ? ` The report’s writer rated it ${title("severity", m.writer).toLowerCase()}.` : ""}`);
   return { points, confidence: `Seen by ${plural(who.length, "visitor")}${proof ? ` and confirmed by ${proof}` : ""}.` };
 }

@@ -188,6 +188,18 @@ describe("why it ranks here", () => {
     const [same] = settle(run, analysisOf(run, [hitBy(ids(1, 3), "critical")])).findings;
     expect(why(run, same!).points.at(-1)).toBe("Severity comes from what happened: 3 hit it and 2 couldn’t go on.");
   });
+  test("says when a hit visit was out of character, and doesn't contradict a visit that gave up", () => {
+    const run = crowd();
+    const [f] = settle(run, analysisOf(run, [hitBy(ids(1, 3), "low")])).findings;
+    expect(why(run, f!).points.join(" ")).not.toContain("out of character");
+    run.visits[0]!.persona.patience = 90; run.visits[0]!.leaveReason = "bored"; run.visits[0]!.steps.splice(2);
+    run.visits[1]!.interview!.task_outcome = "gave_up";
+    const [g] = settle(run, analysisOf(run, [hitBy(ids(1, 3), "low")])).findings;
+    const text = why(run, g!).points.join(" ");
+    expect(text).toContain("1 of them acted out of character and counts half.");
+    expect(text).toContain("couldn’t go on");
+    expect(text).not.toContain("None of them left over a problem.");
+  });
 });
 
 describe("what settle moved, in reports made since", () => {
