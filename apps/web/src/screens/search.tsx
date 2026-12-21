@@ -11,6 +11,7 @@ import { Button, ButtonLink, Card, Empty, Field, Grade, Notice, PageHeader, Row,
 import { useApp } from "./app";
 import { projectHref, SiteIcon } from "./projects";
 import { askHref } from "./sidebar-projects";
+import { KeepSearch, KeptSearches } from "./search-saved";
 
 type Planned = Answer<"search.plan">;
 type Ranked = Answer<"search.rank">;
@@ -65,10 +66,10 @@ export function SearchPage({ q }: { q: string }) {
         </form>
       </PageHeader>
       <Scroll center={q.length < 2}>
-        {q.length < 2 ? <Empty icon="sparkles" title="Ask about your tests" text="Such as “visitors who left because of price” or “reports with broken links”. A search uses a little credit." /> : (
+        {q.length < 2 ? <Empty icon="sparkles" title="Ask about your tests" text="Such as “visitors who left because of price” or “reports with broken links”. A search uses a little credit."><div className="w-full max-w-[560px] text-left"><KeptSearches /></div></Empty> : (
           <div className="flex flex-col gap-6">
             {quick.length > 0 && <Card title="Projects">{quick.map((s) => <Row key={s.host} title={<Link href={projectHref(s.host)} className="flex items-center gap-2.5 font-medium hover:underline"><SiteIcon site={s} size={22} />{s.host}</Link>} note={`${plural(s.tests, "test")} · last tested ${day(s.latest.date)}`} />)}</Card>}
-            {plan && <Understood plan={plan} />}
+            {plan && <div className="flex flex-wrap items-center justify-between gap-3"><Understood plan={plan} />{result && <KeepSearch query={q} plan={plan} />}</div>}
             {problem ? (
               <Notice text={problem.message}>
                 {problem.code === "credit" ? <ButtonLink size="small" href="/app/settings/credits">Add credit</ButtonLink> : <Button size="small" onClick={retry}>Try again</Button>}
