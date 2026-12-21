@@ -1,7 +1,7 @@
 "use client";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
-import { checks as squares, colorsOn, CONTEXT, completed, describe, faceUrl, figureCss, overview, groupKinds, groupRows, ids, isComplete, isFriction, isSmall, needsCaution, one, scorecard, stats, technical, why, title, whole, about as summary, type Check, type CheckArea, type Finding, type GroupKind, type Run, type Severity, type Visit } from "@climbos/engine";
+import { chatApp, checks as squares, colorsOn, CONTEXT, completed, describe, faceUrl, figureCss, overview, groupKinds, groupRows, ids, isComplete, isFriction, isSmall, needsCaution, one, scorecard, stats, technical, why, title, whole, about as summary, type Check, type CheckArea, type Finding, type GroupKind, type Run, type Severity, type Visit } from "@climbos/engine";
 import { call, refresh, useAct, useData } from "@/lib/call";
 import { download as fetchFile } from "@/lib/download";
 import { plural, when } from "@/lib/format";
@@ -52,7 +52,7 @@ export function Report({ run, info, testAgain, testFully }: { run: Run; info: St
   });
   return (
     <CommentsProvider uuid={info.uuid} label={label} jump={jump}>
-      <PageHeader width="max-w-[1080px]" title={run.site?.name ?? info.host} subtitle={`${info.host} · ${when(info.date)}`} tabs={<Tabs tabs={tabs.map(([id, name]) => ({ id, title: name }))} value={tab} onChange={(t) => go(t)} />}>
+      <PageHeader width="max-w-[1080px]" title={run.site?.name ?? info.host} subtitle={`${info.host} · ${when(info.date)}${chatApp(run.setup.visitorModel) ? ` · Made with ${chatApp(run.setup.visitorModel)}` : ""}`} tabs={<Tabs tabs={tabs.map(([id, name]) => ({ id, title: name }))} value={tab} onChange={(t) => go(t)} />}>
         <Tip text="Open the website"><a href={run.setup.url} target="_blank" rel="noreferrer" aria-label="Open the website" className="grid size-8 place-items-center rounded-control border border-line-2 shadow-xs hover:bg-surface-2"><Icon name="arrow-up-right-from-square" size={13} /></a></Tip>
         <CommentsToggle />
         <Button icon="globe" onClick={() => setShares(true)}>Share</Button>

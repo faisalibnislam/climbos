@@ -179,15 +179,20 @@ export async function queue(who: Who, raw: unknown, app: string) {
   }
   const uuid = await cloud("localMcp.create", { ...who, kind: input.kind, label, app, input: JSON.stringify(input), steps });
   try { return (await advance(who, uuid, input, {}, 0, null)).saved; }
-  catch (e) { await cloud("localMcp.save", { ...who, uuid, answers: "{}", step: 0, error: e instanceof Error ? e.message : "That couldn’t start." }).catch(() => {}); throw e; }
+  catch (e) {
+    await cloud("localMcp.save", { ...who, uuid, answers: "{}", step: 0, error: e instanceof Error ? e.message : "That couldn’t start." }).catch(() => {});
+    if (input.kind === "match") await cloud("studies.releaseMatching", { ...who, uuid: input.study, paid: false }).catch(() => undefined);
+    throw e;
+  }
 }
 /** Starts a conversation turn of the assistant on the chat app: the person's words or their yes or no, then a job for Claude's turn. */
 export async function queueAssistant(who: Who, app: string, a: { id: string | null; text?: string; yes?: boolean; page: string }) {
   const w = { ...who, signal: new AbortController().signal, brain: once(null), chat: app, queue: queueFor(who, app) };
-  const { id, waiting: request } = await sayOrDecide(w, a);
-  if (!request) return null; // nothing for Claude to do
+  const { id, said, waiting: request } = await sayOrDecide(w, a);
+  if (!request) return { id, job: null, said }; // nothing for Claude to do
   const uuid = await cloud("localMcp.create", { ...who, kind: "assistant", label: "Asked the assistant", app, input: JSON.stringify({ kind: "assistant", chat: id, page: a.page }), steps: 1 });
-  return await cloud("localMcp.save", { ...who, uuid, answers: "{}", step: 0, question: JSON.stringify(request) });
+  await cloud("localMcp.save", { ...who, uuid, answers: "{}", step: 0, question: JSON.stringify(request) });
+  return { id, job: uuid, said: null };
 }
 
 // What the chat app calls, through the Mac app

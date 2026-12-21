@@ -9,6 +9,7 @@ import { call, refresh, useAct, useData, type Answer } from "@/lib/call";
 import { download as fetchFile } from "@/lib/download";
 import { plural, when } from "@/lib/format";
 import { colorOf, differences, everyone, findingsOf, gradeOf, lead, leaving, matrix, mergedRun, onlyOne, overallOf, type MergedFinding, type Part } from "@/lib/study";
+import { ChatJob, queueChat, useLocalMcp } from "./chat-app";
 import { StudySummary } from "./study-summary";
 import { Button, Copy, cx, Empty, Field, Grade, Icon, Menu, Meter, Notice, PageHeader, Scroll, Select, Sheet, Switch, Tabs, Tag, Waiting } from "@/ui/kit";
 import { blank, draft, spends, useApp } from "./app";
@@ -134,16 +135,20 @@ function Combined({ study, running }: { study: Study; running: boolean }) {
  */
 function useMatching(study: Study, ready: boolean) {
   const { team, role } = useApp(), [state, setState] = useState<"idle" | "going" | "failed">("idle"), [error, setError] = useState<string | null>(null), started = useRef(false);
+  // Audiences a chat app played are matched by the same chat app, if it's on here. Elsewhere nobody pays for it: the page waits.
+  const mcp = useLocalMcp(), chat = study.audiences.find((a) => a.test?.chat)?.test?.chat ?? null, [job, setJob] = useState<string | null>(null);
   const run = useCallback((again: boolean) => {
     setState("going"); setError(null);
+    if (chat) { if (!mcp?.canStart) { setState("idle"); return; } void queueChat(team, chat, { kind: "match", study: study.uuid }).then(setJob, (e: Error) => { setState("failed"); setError(e.message); }); return; }
     call("studies.match", { team, uuid: study.uuid, ...(again ? { again: true } : {}) }).then((groups) => { setState(groups ? "idle" : "going"); refresh("studies.get"); if (!groups) setTimeout(() => refresh("studies.get"), 20_000); }, (e: Error) => { setState("failed"); setError(e.message); refresh("studies.get"); });
-  }, [team, study.uuid]);
+  }, [team, study.uuid, chat, mcp?.canStart]);
   useEffect(() => {
-    if (!ready || study.matching || !spends(role) || started.current) return;
+    if (!ready || study.matching || !spends(role) || started.current || (chat && !mcp)) return;
     started.current = true; run(false);
   }, [ready, study.matching, role, run]);
   const failed = state === "failed" || (state === "idle" && study.matchingFailed);
   return {
+    job: job && chat ? <ChatJob uuid={job} done={(j) => { setJob(null); setState(j.status === "done" ? "idle" : "failed"); if (j.status !== "done") setError(j.error ?? "The chat app couldn’t match the findings."); refresh("studies.get"); }} /> : null,
     groups: study.matching, going: state === "going" && (!study.matching || study.matchingFailed),
     error: failed ? (error ?? "Claude’s answer couldn’t be used.") : null, retry: failed && ready && spends(role) ? () => run(true) : null,
   };
@@ -231,7 +236,7 @@ function Findings({ parts, color, weight, merged, matching, go }: { parts: Part[
         <p className="text-fg-2">{merged.length ? `${plural(merged.length, "problem")}, the widest first. ${weight === "equal" ? "Each audience counts the same." : "Counted by number of visitors."}` : "No problems stood out."}</p>
         <Select label="Show" value={filter} options={options} title={name} onChange={setFilter} />
       </div>
-      {matching.going && <Waiting text="Matching findings across audiences" />}
+      {matching.job ?? (matching.going && <Waiting text="Matching findings across audiences" />)}
       {matching.error && <Notice text={`Findings couldn’t be matched across audiences: ${matching.error}`}>{matching.retry && <Button size="small" onClick={matching.retry}>Try again</Button>}</Notice>}
       {shown.map((m) => <MergedCard key={m.key} parts={parts} m={m} color={color} weight={weight} go={go} />)}
       {merged.length > 0 && !shown.length && <p className="text-fg-2">Nothing matches this filter.</p>}

@@ -7,21 +7,26 @@ import { call, refresh, useAct, useData } from "@/lib/call";
 import { download } from "@/lib/download";
 import { about, money, DOLLAR } from "@/lib/format";
 import { Button, Copy, Field, Icon, Menu, Notice, Select, Sheet, textLink, Waiting } from "@/ui/kit";
+import { ChatJob, queueChat, useChatChoice } from "./chat-app";
 import { useApp, spends, VIEWER_NOTE } from "./app";
 import { Badge } from "./visitors";
 
 const IDEAS = ["What would have made you buy?", "What almost made you leave?", "What were you looking for and didn’t find?"];
 export function Ask({ id, visit: v }: { id: string; visit: Visit }) {
   const { team, role } = useApp(), { data } = useData("afterwards.questions", { team, uuid: id }), [text, setText] = useState(""), [asked, setAsked] = useState(""), { busy, error, act } = useAct(), mine = (data ?? []).filter((q) => q.visit === v.id), first = v.persona.name.split(" ")[0]!;
+  const { chat, picker } = useChatChoice(), [job, setJob] = useState<string | null>(null);
   if (!isComplete(v)) return null;
-  const ask = (question: string) => { if (busy || !question.trim()) return; setAsked(question.trim()); void act(async () => { await call("visitor.ask", { team, uuid: id, visit: v.id, question }); setText(""); refresh("afterwards.questions", "credits.balance"); }); };
+  const ask = (question: string) => { if (busy || job || !question.trim()) return; setAsked(question.trim()); void act(async () => {
+    if (chat) { setJob(await queueChat(team, chat, { kind: "ask", uuid: id, visit: v.id, question: question.trim() })); setText(""); return; } await call("visitor.ask", { team, uuid: id, visit: v.id, question }); setText(""); refresh("afterwards.questions", "credits.balance"); }); };
   return (
     <section className="flex flex-col gap-3 pt-2">
       <div><h2 className="text-section-title">Ask {first}</h2><p className="text-meta text-fg-2">{first} answers from this visit. Each question uses a few cents of credit.</p></div>
       {mine.length > 0 && <ul className="flex flex-col gap-4">{mine.map((q) => <li key={q.id} className="flex flex-col gap-1.5"><p className="font-semibold">{q.question}</p><div className="flex items-start gap-2.5"><Badge person={v.persona} size={26} /><p className="min-w-0 whitespace-pre-wrap">{q.answer}</p></div></li>)}</ul>}
       {!spends(role) ? <p className="text-meta text-fg-2">{VIEWER_NOTE} Ask a member to put your question.</p> : <>
       {busy && <div className="flex flex-col gap-2"><p className="font-semibold">{asked}</p><Waiting text={`${first} is thinking. This usually takes a few seconds.`} /></div>}
-      {!mine.length && !busy && <div className="flex flex-wrap gap-2">{IDEAS.map((q) => <Button key={q} size="small" onClick={() => ask(q)}>{q}</Button>)}</div>}
+      {job && <div className="flex flex-col gap-2"><p className="font-semibold">{asked}</p><ChatJob uuid={job} done={() => { setJob(null); refresh("afterwards.questions"); }} /></div>}
+      {picker && <div className="flex items-center gap-3"><span className="text-meta text-fg-2">Done by</span>{picker}</div>}
+      {!mine.length && !busy && !job && <div className="flex flex-wrap gap-2">{IDEAS.map((q) => <Button key={q} size="small" onClick={() => ask(q)}>{q}</Button>)}</div>}
       <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); ask(text); }}><Field label={`Question for ${first}`} placeholder={`Ask ${first} anything about the visit`} maxLength={500} value={text} onChange={setText} /><Button kind="primary" type="submit" disabled={busy || !text.trim()}>Ask</Button></form>
       </>}
       {error && <Notice text={error} />}

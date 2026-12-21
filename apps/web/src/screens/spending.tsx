@@ -77,7 +77,7 @@ export function Spending() {
 
 function Item({ line: l, open, onToggle }: { line: Line; open: boolean; onToggle: () => void }) {
   const credit = l.kind === "credit", more = l.kind === "test" && (Boolean(l.run) || Boolean(l.parts?.length));
-  const note = [when(l.at), l.by, l.calls > 1 ? plural(l.calls, "request", "requests") : null].filter(Boolean).join(" · ");
+  const note = [when(l.at), l.by, l.chat ? `On ${l.chat}` : null, l.calls > 1 ? plural(l.calls, "request", "requests") : null].filter(Boolean).join(" · ");
   return (
     <div>
       <div className="flex min-h-13 items-center gap-3 px-4 py-2.5">
@@ -86,7 +86,7 @@ function Item({ line: l, open, onToggle }: { line: Line; open: boolean; onToggle
           <div className="truncate">{l.run ? <Link href={`/app/tests/${l.run}`} className="hover:underline">{l.label}</Link> : l.study ? <Link href={`/app/studies/${l.study}`} className="hover:underline">{l.label}</Link> : l.label}</div>
           <div className="truncate text-meta text-fg-2">{note}</div>
         </div>
-        <span className={cx("tabular-nums", credit && "text-sage")}>{credit && l.amount > 0 ? "+" : ""}{credit ? money(l.amount) : amount(l.amount)}</span>
+        <span className={cx("tabular-nums", credit && "text-sage")}>{credit && l.amount > 0 ? "+" : ""}{credit ? money(l.amount) : l.chat ? "$0" : amount(l.amount)}</span>
         {more ? <button type="button" aria-expanded={open} aria-label={`What ${l.label} cost`} onClick={onToggle} className="grid size-7 place-items-center rounded-control text-fg-2 hover:bg-hover"><Icon name={open ? "chevron-down" : "chevron-right"} size={12} /></button> : <span className="size-7 shrink-0" />}
       </div>
       {open && more && (l.parts ? <Audiences parts={l.parts} /> : <Steps uuid={l.run!} />)}
