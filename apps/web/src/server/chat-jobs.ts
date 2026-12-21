@@ -11,11 +11,17 @@ import { plan as planSearch, rank as rankSearch } from "./ask";
 import { looseFindings, MATCH_LABEL, matchFindings } from "./match";
 import { assemble, readPeople } from "./tests";
 import { goOn, sayOrDecide } from "./assistant";
+import { FROM_NOTES, gatherEvidence, MOST_PASTED, type Notes } from "./evidence";
+import { fitPeople } from "./people";
 
 type Team = Args<"web", "teams.get">["team"];
 export type Who = { token: string; team: Team };
 export type JobInput =
-  | { kind: "visitors"; audience: string; count: number; /** Add to this group; without it a new group is made. */ set?: string; name?: string }
+  | {
+    kind: "visitors"; audience: string; count: number; /** Add to this group; without it a new group is made. */ set?: string; name?: string;
+    /** Customer notes as given: read, cleaned and turned into `evidence` before the job is stored. */ notes?: Notes;
+    /** The cleaned notes, kept only while the job runs. */ evidence?: string; /** The one line the group keeps about them. */ basedOn?: string;
+  }
   | { kind: "describe"; set: string }
   | { kind: "ask"; uuid: string; visit: string; question: string }
   | { kind: "askAll"; uuid: string; question: string }
@@ -41,8 +47,7 @@ async function work(who: Who, input: JobInput, brain: Brain, signal: AbortSignal
   switch (input.kind) {
     case "visitors": {
       const { use } = await cloud("teams.get", at);
-      const fresh = await new Analyst(brain, use.people, signal).people(input.audience, input.count, randomUUID);
-      return fresh.map((p) => ({ ...p, name: p.name.slice(0, 80), gender: p.gender.slice(0, 40), country: p.country.slice(0, 80), language: p.language.slice(0, 80), occupation: p.occupation.slice(0, 120), temperament: p.temperament.slice(0, 600) }));
+      return fitPeople(await new Analyst(brain, use.people, signal).people(input.audience || FROM_NOTES, input.count, randomUUID, input.evidence));
     }
     case "describe": {
       const set = (await cloud("runs.sets", at)).find((s) => s.id === input.set);
@@ -80,7 +85,7 @@ async function apply(who: Who, input: JobInput, value: unknown): Promise<{ resul
     case "visitors": {
       const fresh = value as Persona[], all = await cloud("runs.sets", at), into = input.set ? all.find((s) => s.id === input.set) : undefined;
       const people = withFaces([...(into ? readPeople(into.people) : []), ...fresh].slice(0, MOST_PEOPLE)), id = into?.id ?? randomUUID(), name = into?.name || input.name?.slice(0, 60) || "New group";
-      await cloud("runs.saveSet", { ...at, id, name, people: JSON.stringify(people), count: people.length });
+      await cloud("runs.saveSet", { ...at, id, name, people: JSON.stringify(people), count: people.length, ...(input.basedOn ? { basedOn: input.basedOn } : {}) });
       return { result: { set: id, name, added: fresh.length }, text: `Wrote ${fresh.length} visitors into “${name}” in climbOS.` };
     }
     case "describe": {
@@ -130,7 +135,14 @@ export function readInput(raw: unknown): JobInput {
     return t;
   };
   switch (i.kind as Kind) {
-    case "visitors": { const count = Number(i.count); if (!Number.isInteger(count) || count < 1 || count > MOST_PEOPLE) throw new CloudError("invalid", "Write 1 to 50 visitors."); return { kind: "visitors", audience: str(i.audience, 2000, "who the visitors are"), count, ...(i.set ? { set: String(i.set).slice(0, 64) } : {}), ...(i.name ? { name: String(i.name).slice(0, 60) } : {}) }; }
+    case "visitors": {
+      const count = Number(i.count);
+      if (!Number.isInteger(count) || count < 1 || count > MOST_PEOPLE) throw new CloudError("invalid", "Write 1 to 50 visitors.");
+      const notes = readNotes(i.notes, i.files);
+      // With customer notes the description may be left empty: the people are like the customers in them.
+      const audience = notes && !(typeof i.audience === "string" && i.audience.trim()) ? "" : str(i.audience, 2000, "who the visitors are");
+      return { kind: "visitors", audience, count, ...(i.set ? { set: String(i.set).slice(0, 64) } : {}), ...(i.name ? { name: String(i.name).slice(0, 60) } : {}), ...(notes ? { notes } : {}) };
+    }
     case "describe": return { kind: "describe", set: str(i.set, 64, "the group") };
     case "ask": return { kind: "ask", uuid: str(i.uuid, 64, "the test"), visit: str(i.visit, 64, "the visitor"), question: str(i.question, 500, "a question") };
     case "askAll": return { kind: "askAll", uuid: str(i.uuid, 64, "the test"), question: str(i.question, 500, "a question") };
@@ -139,6 +151,14 @@ export function readInput(raw: unknown): JobInput {
     case "assistant": return { kind: "assistant", chat: str(i.chat, 64, "the chat"), page: String(i.page ?? "/app").slice(0, 300) };
     default: throw new CloudError("invalid", "climbOS can’t hand that to a chat app.");
   }
+}
+
+/** Pasted customer notes and uploaded note files, in the API path's limits. */
+export function readNotes(text: unknown, files: unknown): Notes | undefined {
+  const t = typeof text === "string" ? text.trim() : "", ids = Array.isArray(files) ? [...new Set(files.filter((f): f is string => typeof f === "string" && /^[\w-]{1,64}$/.test(f)))] : [];
+  if (t.length > MOST_PASTED) throw new CloudError("invalid", "Keep the pasted notes under 200,000 characters.");
+  if (ids.length > 10) throw new CloudError("invalid", "Add at most 10 files of notes.");
+  return t || ids.length ? { ...(t ? { text: t } : {}), ...(ids.length ? { files: ids } : {}) } : undefined;
 }
 
 const getJob = (who: Who, uuid: string) => cloud("localMcp.get", { ...who, uuid });
@@ -170,7 +190,12 @@ const queueFor = (who: Who, app?: string) => async (raw: unknown) => (await queu
 
 /** Queues work for the chat app and works out its first question. */
 export async function queue(who: Who, raw: unknown, app: string) {
-  const input = readInput(raw), { label, steps } = await describeJob(who, input);
+  let input = readInput(raw);
+  const { label, steps } = await describeJob(who, input);
+  if (input.kind === "visitors" && input.notes) {
+    const { notes, ...rest } = input, from = await gatherEvidence(who, notes);
+    input = { ...rest, evidence: from.text, basedOn: from.basedOn };
+  }
   if (input.kind === "askAll") {
     const before = await cloud("afterwards.questions", { ...who, uuid: input.uuid });
     if (new Set(before.flatMap((q) => (q.batch ? [q.batch] : []))).size >= MOST_ROUNDS) throw new CloudError("invalid", `This report has had ${MOST_ROUNDS} questions to everyone, the most it can take.`);

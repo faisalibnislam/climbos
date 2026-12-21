@@ -3,6 +3,7 @@ import "server-only";
 import { randomUUID } from "node:crypto";
 import { Analyst, askVisitor, batches, ClaudeError, StreamReader, translate, type Asked, type Brain, type Persona, type Run, type Visit } from "@climbos/engine";
 import { CloudError, env } from "./cloud";
+import { FROM_NOTES, gatherEvidence, hasNotes, type Notes } from "./evidence";
 
 /** `what` groups the calls of one thing a person did, for the Spending list. */
 export type Act = { id: string; label: string; kind: "visitors" | "questions" | "translate" | "assistant" | "search" | "matching" };
@@ -54,9 +55,13 @@ export async function translateAll(token: string, team: string, model: string, t
 export async function describePeople(token: string, team: string, people: Persona[], model: string, signal: AbortSignal) {
   return await plainly(async () => await new Analyst(gateway(token, team, act("visitors", "Described a visitor group")), model, signal).describe(people));
 }
-export async function writePeople(token: string, team: string, audience: string, count: number, model: string, signal: AbortSignal) {
+/** Keeps each written field within what a saved group allows. */
+export const fitPeople = (people: Persona[]) => people.map((p) => ({ ...p, name: p.name.slice(0, 80), gender: p.gender.slice(0, 40), country: p.country.slice(0, 80), language: p.language.slice(0, 80), occupation: p.occupation.slice(0, 120), temperament: p.temperament.slice(0, 600) }));
+/** Writes people for an audience. With customer notes, `basedOn` is the one line the group keeps about them. */
+export async function writePeople(token: string, team: string, audience: string, count: number, model: string, signal: AbortSignal, notes?: Notes): Promise<{ people: Persona[]; basedOn?: string }> {
+  const from = hasNotes(notes) ? await gatherEvidence({ token, team }, notes!, signal) : null;
   return await plainly(async () => {
-    const people = await new Analyst(gateway(token, team, act("visitors", `Created ${count === 1 ? "1 visitor" : `${count} visitors`}`)), model, signal).people(audience, count, randomUUID);
-    return people.map((p) => ({ ...p, name: p.name.slice(0, 80), gender: p.gender.slice(0, 40), country: p.country.slice(0, 80), language: p.language.slice(0, 80), occupation: p.occupation.slice(0, 120), temperament: p.temperament.slice(0, 600) }));
+    const people = await new Analyst(gateway(token, team, act("visitors", `Created ${count === 1 ? "1 visitor" : `${count} visitors`}`)), model, signal).people(audience.trim() || FROM_NOTES, count, randomUUID, from?.text);
+    return { people: fitPeople(people), ...(from ? { basedOn: from.basedOn } : {}) };
   });
 }

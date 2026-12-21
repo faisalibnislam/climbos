@@ -1,0 +1,80 @@
+// Customer notes for Create visitors: pasted text and uploaded .txt, .csv or .pdf files. Each file is read once, then deleted.
+// Contact details come out before anything reaches Claude, and the group keeps only one line on what it was based on.
+import "server-only";
+import { cleanEvidence, MOST_EVIDENCE } from "@climbos/engine";
+import type { Args } from "@climbos/cloud/client";
+import { cloud, CloudError } from "./cloud";
+
+type Team = Args<"web", "teams.get">["team"];
+/** What the person gave: pasted text and the ids of their uploaded files. */
+export type Notes = { text?: string; files?: string[] };
+/** The most of the pasted text that is read. */
+export const MOST_PASTED = 200_000;
+/** Reading stops after this much raw text: cleaning takes little out, so more would only be clipped. */
+const MOST_RAW = 2 * MOST_EVIDENCE;
+/** The audience when the person gave notes but no description. */
+export const FROM_NOTES = "People like the customers in these notes";
+
+export const hasNotes = (n?: Notes) => Boolean(n && (n.text?.trim() || n.files?.length));
+
+/** The text of a PDF, page by page, read in this process with pdf.js. Up to `most` characters. */
+async function pdfText(bytes: Uint8Array, most: number) {
+  // pdf.js looks for its worker here before it tries to load one. Loading it ourselves also lets the build see the file.
+  const g = globalThis as { pdfjsWorker?: unknown };
+  // @ts-expect-error pdf.js ships no types for its worker.
+  g.pdfjsWorker ??= await import("pdfjs-dist/legacy/build/pdf.worker.mjs");
+  const { getDocument } = await import("pdfjs-dist/legacy/build/pdf.mjs");
+  const task = getDocument({ data: bytes, useSystemFonts: false, verbosity: 0 });
+  try {
+    const doc = await task.promise, pages: string[] = [];
+    let length = 0;
+    for (let n = 1; n <= doc.numPages && length < most; n++) {
+      const items = (await (await doc.getPage(n)).getTextContent()).items as { str?: string; hasEOL?: boolean }[];
+      const text = items.map((i) => (i.str ?? "") + (i.hasEOL ? "\n" : " ")).join("").trim();
+      pages.push(text);
+      length += text.length;
+    }
+    return pages.filter(Boolean).join("\n\n");
+  } finally { await task.destroy(); }
+}
+
+/** Reads one uploaded file. A PDF that can't be read stops it all with a plain sentence. */
+async function readFile(f: { name: string; mime: string; url: string }, most: number, signal?: AbortSignal) {
+  const r = await fetch(f.url, { signal }).catch(() => null);
+  if (!r?.ok) throw new CloudError("not_found", "A file you added is gone. Add it again.");
+  const bytes = new Uint8Array(await r.arrayBuffer());
+  if (f.mime !== "application/pdf") return new TextDecoder().decode(bytes).slice(0, most);
+  return await pdfText(bytes, most).catch(() => { throw new CloudError("invalid", `climbOS couldn’t read the text in ${f.name}. Paste the text instead.`); });
+}
+
+const count = (n: number, one: string, many: string) => `${n.toLocaleString("en-US")} ${n === 1 ? one : many}`;
+
+/**
+ * The notes, cleaned and clipped, with one line on what they were. The uploaded files are deleted as soon as they are read,
+ * whether or not reading worked.
+ */
+export async function gatherEvidence(who: { token: string; team: string }, notes: Notes, signal?: AbortSignal) {
+  const at = { token: who.token, team: who.team as Team };
+  const pasted = (notes.text ?? "").trim().slice(0, MOST_PASTED), ids = [...new Set(notes.files ?? [])].slice(0, 10), parts = pasted ? [pasted] : [];
+  if (ids.length) {
+    try {
+      const found = await cloud("assets.evidence", { ...at, ids });
+      if (found.length < ids.length) throw new CloudError("not_found", "A file you added is gone. Add it again.");
+      let left = MOST_RAW - pasted.length;
+      for (const f of found) {
+        if (left <= 0) break;
+        const text = (await readFile(f, left, signal)).trim();
+        if (text) { parts.push(text); left -= text.length; }
+      }
+    } finally { await cloud("assets.drop", { ...at, ids }).catch(() => undefined); }
+  }
+  const all = parts.join("\n\n---\n\n"), { text, removed } = cleanEvidence(all);
+  // Cleaning changes the length a little, so a text that ends near the limit and came from more counts as clipped.
+  const clipped = all.length > MOST_EVIDENCE && text.length > MOST_EVIDENCE - 500;
+  if (!/[\p{L}\p{N}]/u.test(text.replaceAll("[removed]", ""))) throw new CloudError("invalid", "There is no text to read in what you added. A scanned PDF has none: paste the text instead.");
+  const from = [pasted ? "pasted notes" : "", ids.length ? count(ids.length, "file", "files") : ""].filter(Boolean).join(" and ");
+  const words = text.split(/\s+/).filter((w) => w && w !== "[removed]").length;
+  const basedOn = `Written from ${from}, about ${count(words, "word", "words")}${clipped ? " (the first 60,000 characters)" : ""}.`
+    + (removed ? ` ${count(removed, "contact detail", "contact details")} left out.` : "");
+  return { text, removed, basedOn };
+}

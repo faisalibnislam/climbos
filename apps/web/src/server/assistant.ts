@@ -163,7 +163,7 @@ async function run(w: Who, name: string, i: Record<string, unknown>): Promise<{ 
         const job = await w.queue({ kind: "visitors", audience: str(i.audience), count, ...(into ? { set: into.id } : { name: str(i.new_group_name, 60) || "New group" }) });
         return { result: { queued: job, note: `${w.chat} writes them next, as its own job. They appear in the group when it is done.` }, go: "/app/visitors" };
       }
-      const fresh = await writePeople(token, team, str(i.audience), count, use.people, w.signal), people = withFaces([...(into?.people ?? []), ...fresh]);
+      const { people: fresh } = await writePeople(token, team, str(i.audience), count, use.people, w.signal), people = withFaces([...(into?.people ?? []), ...fresh]);
       const id = into?.id ?? randomUUID(), name = into?.name ?? (str(i.new_group_name, 60) || "New group");
       const about = into ? undefined : await describePeople(token, team, people, use.people, w.signal).catch(() => undefined);
       await cloud("runs.saveSet", { ...at, id, name, ...(about ? { about } : {}), people: JSON.stringify(people), count: people.length });

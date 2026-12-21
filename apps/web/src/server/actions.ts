@@ -16,7 +16,7 @@ import { textsOf } from "./report";
 import { deviceName, forget, ipOf, isMacApp, keep } from "./session";
 import { assemble, audiencesOf, people, prepare, prepareAudiences, retest, startAudiences, startTest, type StartInput } from "./tests";
 import { looseFindings, MATCH_LABEL, matchFindings } from "./match";
-import { chatTool, queue as queueJob, queueAssistant } from "./chat-jobs";
+import { chatTool, queue as queueJob, queueAssistant, readNotes } from "./chat-jobs";
 import { type Act, actIn, closeWindow, keepWindow, lookAt, openWindow } from "./window";
 
 export const direct = [
@@ -36,7 +36,7 @@ export const direct = [
   "checks.history", "shares.setParts",
   "savedSearches.list", "savedSearches.save", "savedSearches.change", "savedSearches.remove", "savedSearches.results",
   "channels.list", "channels.add", "channels.change", "channels.remove", "channels.test",
-  "assets.uploadUrl", "assets.add", "localMcp.status", "localMcp.list", "localMcp.cancel", "localMcp.seen", "localMcp.adminOf", "localMcp.adminSet",
+  "assets.uploadUrl", "assets.add", "assets.drop", "localMcp.status", "localMcp.list", "localMcp.cancel", "localMcp.seen", "localMcp.adminOf", "localMcp.adminSet",
 ] as const;
 export type Direct = (typeof direct)[number];
 
@@ -224,10 +224,12 @@ export const custom = {
   "assistant.decide": async (a: Ask, p: { team: Team; id: string; yes: boolean; page: string }) => await decide({ token: signedIn(a), team: p.team, signal: a.request.signal }, String(p.id), p.yes === true, String(p.page ?? "").slice(0, 300)),
   "assistant.open": async (a: Ask, p: { team: Team; id: string }) => await openChat({ token: signedIn(a), team: p.team, signal: a.request.signal }, String(p.id)),
 
-  "people.write": async (a: Ask, p: { team: Team; audience: string; count: number }) => {
-    const token = signedIn(a), audience = z.string().trim().min(1).max(2000).parse(p.audience), count = z.number().int().min(1).max(50).parse(p.count);
+  /** People for an audience. With customer notes (pasted text, uploaded files) the description may be empty; the files are deleted once read. */
+  "people.write": async (a: Ask, p: { team: Team; audience: string; count: number; notes?: string; files?: string[] }) => {
+    const token = signedIn(a), notes = readNotes(p.notes, p.files), audience = z.string().trim().max(2000).parse(p.audience ?? ""), count = z.number().int().min(1).max(50).parse(p.count);
+    if (!audience && !notes) throw new CloudError("invalid", "Say who the visitors are, or add what you know about your customers.");
     const { use } = await cloud("teams.get", { token, team: p.team });
-    return await writePeople(token, p.team, audience, count, use.people, a.request.signal);
+    return await writePeople(token, p.team, audience, count, use.people, a.request.signal, notes);
   },
   /** A short description of a group, written by Claude from its people. */
   "people.describe": async (a: Ask, p: { team: Team; people: Persona[] }) => {
@@ -236,10 +238,12 @@ export const custom = {
     const { use } = await cloud("teams.get", { token, team: p.team });
     return await describePeople(token, p.team, list, use.people, a.request.signal);
   },
-  "people.save": async (a: Ask, p: { team: Team; id: string; name: string; about?: string; people: Persona[] | null; hidden?: boolean }) => {
+  "people.save": async (a: Ask, p: { team: Team; id: string; name: string; about?: string; people: Persona[] | null; hidden?: boolean; basedOn?: string }) => {
     const list = p.people === null ? null : withFaces(people.parse(p.people) as Persona[]);
     const about = z.string().trim().max(200, "Keep the description to 200 characters.").optional().parse(p.about);
-    await cloud("runs.saveSet", { token: signedIn(a), team: p.team, id: p.id, name: p.name, ...(about === undefined ? {} : { about }), people: list && JSON.stringify(list), count: list?.length ?? 0, hidden: p.hidden === true || undefined });
+    // The one line Create visitors gave about customer notes. Never the notes themselves.
+    const basedOn = z.string().trim().max(200).regex(/^[^\r\n]*$/).optional().parse(p.basedOn);
+    await cloud("runs.saveSet", { token: signedIn(a), team: p.team, id: p.id, name: p.name, ...(about === undefined ? {} : { about }), people: list && JSON.stringify(list), count: list?.length ?? 0, hidden: p.hidden === true || undefined, ...(basedOn ? { basedOn } : {}) });
   },
 
   /** The team's own key, kept sealed. */

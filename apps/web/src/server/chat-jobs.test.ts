@@ -5,6 +5,8 @@ import { completed, type Run } from "@climbos/engine";
 
 vi.mock("server-only", () => ({}));
 type Job = { uuid: string; kind: string; label: string; app: string; status: string; input: string; answers: string; question: string | null; result: string | null; error: string | null; step: number; steps: number; answering?: boolean };
+/** Uploaded customer notes, by id. */
+const notes = new Map<string, string>();
 const db = { jobs: new Map<string, Job>(), calls: [] as { fn: string; args: Record<string, unknown> }[], sets: [] as { id: string; name: string; people: string; count: number }[], next: null as null | { test: string; host: string } };
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const example = (raw as any).run as Run;
@@ -30,6 +32,8 @@ const fake: Record<string, (a: Record<string, unknown>) => unknown> = {
     return { question: j.question, answers: j.answers, input: j.input };
   },
   "search.candidates": () => ({ items: [], scanned: { reports: 3, visits: 9 } }),
+  "assets.evidence": (a) => (a.ids as string[]).flatMap((id) => (notes.has(id) ? [{ id, name: `${id}.txt`, mime: "text/plain", url: `https://files.invalid/${id}` }] : [])),
+  "assets.drop": (a) => (a.ids as string[]).filter((id) => notes.delete(id)).length,
   "localMcp.get": (a) => { const j = db.jobs.get(String(a.uuid)); if (!j) throw Object.assign(new Error("That job doesn’t exist."), { code: "not_found" }); return j; },
   "localMcp.next": () => { if (db.next) return db.next; const j = [...db.jobs.values()].find((x) => x.question && x.status !== "done"); if (!j) return { none: true }; j.status = "working"; return { job: shown(j) }; },
 };
@@ -52,7 +56,7 @@ const schemaOf = (text: string) => JSON.parse(/follows this schema exactly:\n(.+
 const numberOf = (text: string) => ({ job: /JOB ([0-9a-f-]{36})/.exec(text)![1]!, question: Number(/Question (\d+)/.exec(text)![1]) });
 
 let fetched = 0;
-beforeEach(() => { db.jobs.clear(); db.calls = []; db.sets = []; db.next = null; fetched = 0; vi.stubGlobal("fetch", async () => { fetched++; throw new Error("No network in tests"); }); });
+beforeEach(() => { db.jobs.clear(); db.calls = []; db.sets = []; db.next = null; fetched = 0; notes.clear(); vi.stubGlobal("fetch", async (url: string) => { const n = notes.get(String(url).split("/").at(-1)!); if (String(url).startsWith("https://files.invalid/") && n) return new Response(n); fetched++; throw new Error("No network in tests"); }); });
 afterEach(() => { vi.unstubAllGlobals(); });
 
 describe("chat-app jobs", () => {
@@ -90,6 +94,25 @@ describe("chat-app jobs", () => {
     expect(done.text).toContain("IS DONE");
     expect(db.sets).toEqual([expect.objectContaining({ name: "Bakers", count: 2 })]);
     expect(fetched).toBe(0);
+  });
+
+  test("Create visitors from customer notes: the chat app sees the cleaned notes, and the group keeps one line", async () => {
+    notes.set("n1", "Customers in Porto said delivery took three weeks. Write to ana@cafe.pt");
+    await queue(who, { kind: "visitors", audience: "", notes: "They pay by card.", files: ["n1"], count: 1, name: "Porto" }, "ChatGPT");
+    expect(notes.size).toBe(0); // read once, then deleted
+    const r = await chatTool(who, "ChatGPT", "next_job", {});
+    expect(r.text).toContain("delivery took three weeks");
+    expect(r.text).toContain("They pay by card.");
+    expect(r.text).not.toContain("ana@cafe.pt");
+    expect(r.text).toMatch(/Never copy a name/);
+    const schema = schemaOf(r.text) as { properties: { people: { items: Record<string, unknown> } } };
+    expect((await chatTool(who, "ChatGPT", "submit_job", { ...numberOf(r.text), answer: { people: [least(schema.properties.people.items)] } })).text).toContain("IS DONE");
+    expect(db.sets).toEqual([expect.objectContaining({ name: "Porto", count: 1, basedOn: expect.stringMatching(/^Written from pasted notes and 1 file, about \d+ words\. 1 contact detail left out\.$/) })]);
+    expect(JSON.stringify(db.sets)).not.toMatch(/three weeks|pay by card/);
+  });
+
+  test("Create visitors needs a description or notes", async () => {
+    await expect(queue(who, { kind: "visitors", audience: " ", count: 2 }, "ChatGPT")).rejects.toThrow(/who the visitors are/);
   });
 
   test("a test waiting for the chat app comes first, and bad work can't be queued", async () => {
