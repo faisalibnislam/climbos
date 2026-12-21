@@ -8,6 +8,8 @@
 set -euo pipefail
 ROOT=${0:A:h:h}
 FILE=${STAGING_ENV_FILE:-$ROOT/.env.staging}
+# The Vercel project link. Real runs use the repository's own .vercel/project.json; the tests point this at a fake.
+LINK=${STAGING_VERCEL_PROJECT:-$ROOT/.vercel/project.json}
 # The only names allowed. apps/runner/test/staging-names.ts keeps the same list.
 STAGING=staging.climbos.app RUNNER_APP=climbos-runner-staging RUNNER_HOST=climbos-runner-staging.fly.dev PROD_BACKEND=dynamic-jellyfish-88
 step() { print -P "%B$1%b"; }
@@ -64,7 +66,7 @@ if [[ "$command" == deploy ]]; then
 
   # The website goes up from a clean copy of HEAD: only committed files, so no env file, .claude or .superpowers
   # can be uploaded. .vercelignore is the second guard. The env file was read from outside the copy.
-  [[ -f "$ROOT/.vercel/project.json" ]] || fail "The Vercel project isn't linked here. Run vercel link at the repository root."
+  [[ -f "$LINK" ]] || fail "The Vercel project isn't linked here. Run vercel link at the repository root."
   src=$(mktemp -d "${TMPDIR:-/tmp}/climbos-staging.XXXXXX")
   rmdir "$src"
   cleanup() { git -C "$ROOT" worktree remove --force "$src" 2>/dev/null || rm -rf "$src"; git -C "$ROOT" worktree prune; }
@@ -73,7 +75,7 @@ if [[ "$command" == deploy ]]; then
   [[ -f "$src/.vercelignore" ]] || fail "HEAD has no .vercelignore. Commit it first."
   envs=$(cd "$src" && find . -name '.env*' ! -name '.env.example' -not -path './.git' | wc -l | tr -d ' ')
   (( envs == 0 )) || fail "The deploy source has $envs env files in it. Take them out of git first."
-  mkdir -p "$src/.vercel" && cp "$ROOT/.vercel/project.json" "$src/.vercel/"
+  mkdir -p "$src/.vercel" && cp "$LINK" "$src/.vercel/project.json"
   step "   Deploy source: a clean copy of HEAD at $src, $envs env files"
 
   # Pinned on the deployment itself, at build and at run time, so a Preview can never point at production

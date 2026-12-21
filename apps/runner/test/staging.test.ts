@@ -11,11 +11,13 @@ import { hostOf, refusal } from "./staging-names.ts";
 const root = fileURLToPath(new URL("../../..", import.meta.url)), script = join(root, "scripts/staging.sh"), dir = mkdtempSync(join(tmpdir(), "staging-test-"));
 const TOKEN = "eyJ2MiI6InRoaXNpc2Zha2UifQ";
 const good = { STAGING_HOST: "staging.climbos.app", CONVEX_DEPLOY_KEY: `prod:happy-otter-123|${TOKEN}`, STAGING_CLOUD_URL: "https://happy-otter-123.convex.site", STAGING_RUNNER_URL: "https://climbos-runner-staging.fly.dev" };
+const link = join(dir, "vercel-project.json"); // a fake link, so the tests never need this machine's .vercel folder
+writeFileSync(link, '{"projectId":"prj_fake","orgId":"team_fake"}\n');
 let n = 0;
 function run(args: string[], values?: Record<string, string>, eol = "\n") {
   const file = join(dir, `env-${++n}`);
   if (values) writeFileSync(file, Object.entries(values).map(([k, v]) => `${k}=${v}`).join(eol) + eol);
-  const r = spawnSync("zsh", [script, ...args], { encoding: "utf8", env: { PATH: process.env.PATH, HOME: process.env.HOME, STAGING_ENV_FILE: file } });
+  const r = spawnSync("zsh", [script, ...args], { encoding: "utf8", env: { PATH: process.env.PATH, HOME: process.env.HOME, STAGING_ENV_FILE: file, STAGING_VERCEL_PROJECT: link } });
   return { code: r.status, out: `${r.stdout}${r.stderr}` };
 }
 
