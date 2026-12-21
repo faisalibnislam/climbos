@@ -83,7 +83,7 @@ describe("making a panel", () => {
     expect(await message(make(t, ann))).toBe("This website already has a panel. Retire it first.");
     expect(await code(make(t, ann, { host: "other.example" }))).toBe("ok");
     expect(await code(make(t, bo))).toBe("ok"); // the same website in another team
-    expect(await t.query(i.panels.ofHost, { ...viewer, host: `www.${HOST}` })).toEqual({ id, name: "Regulars", size: 5, at: Date.now(), tests: 0, last: null });
+    expect(await t.query(i.panels.ofHost, { ...viewer, host: `www.${HOST}` })).toEqual({ id, name: "Regulars", size: 5, at: Date.now(), tests: 0, last: null, more: false });
     expect(await t.query(i.panels.ofHost, { ...viewer, host: "none.example" })).toBeNull();
   });
   test("nonsense is refused", async () => {
@@ -100,14 +100,19 @@ describe("making a panel", () => {
     for (const over of bad) expect(await code(make(t, ann, over)), JSON.stringify(over).slice(0, 80)).toBe("invalid");
     expect(await code(make(t, ann, { people: JSON.stringify(crowd(MOST_PANEL)) }))).toBe("ok");
   });
-  test("gender and income are never stored; everything else stays as it was saved", async () => {
-    const t = start(), ann = await join(t, "ann@x.test"), people = crowd(6).reverse();
-    const panel = await make(t, ann, { people: JSON.stringify(people.map((p) => ({ gender: "Woman", ...p, income: "low" }))) });
-    const kept = await t.run(async (c) => (await c.db.get(panel))!);
-    expect(kept.people).not.toMatch(/gender|income/i);
-    expect(JSON.parse(kept.people)).toEqual(people);
+  test("its people come back identical, character for character, before and after a test", async () => {
+    const t = start(), ann = await join(t, "ann@x.test"), people = JSON.stringify(crowd(6).reverse().map((p) => ({ ...p, gender: "Woman", income: "low", face: "w-12", 7: "x" })), null, 1);
+    const panel = await make(t, ann, { people });
+    expect(await begin(t, ann, panel)).toEqual({ host: HOST, name: "Regulars", people, remembers: {} });
     await play(t, ann, panel, [{ person: "p1", line: "You liked it." }]);
-    expect(await begin(t, ann, panel)).toMatchObject({ host: HOST, name: "Regulars", people: kept.people });
+    expect((await begin(t, ann, panel)).people).toBe(people);
+  });
+  test("no memory is built from a person's gender or income: only the line the runner sent is kept", async () => {
+    const t = start(), ann = await join(t, "ann@x.test"), panel = await make(t, ann, { people: JSON.stringify(crowd(5).map((p) => ({ ...p, gender: "zzgender", income: "zzincome" }))) });
+    await play(t, ann, panel, crowd(5).map((p) => ({ person: p.id, line: `${p.name} liked it.` })));
+    const kept = (await notes(t)).map(({ person, line }) => [person, line]);
+    expect(kept).toEqual(crowd(5).map((p) => [p.id, `${p.name} liked it.`]));
+    expect(JSON.stringify([await notes(t), (await begin(t, ann, panel)).remembers])).not.toMatch(/zz|gender|income/i);
   });
 });
 
@@ -143,7 +148,7 @@ describe("what a panel remembers", () => {
     await save(t, uuid, [{ person: "p1", line: "yes" }], "interrupted");
     expect((await begin(t, ann, panel)).remembers).toEqual({ p1: ["yes"] });
   });
-  test("deleting a test takes its memories at once, alone or with its website, and a late save brings none back", async () => {
+  test("deleting a test takes its memories at once, and a late save brings none back", async () => {
     const t = start(), ann = await join(t, "ann@x.test"), panel = await make(t, ann);
     const first = await play(t, ann, panel, [{ person: "p1", line: "one" }]);
     await play(t, ann, panel, [{ person: "p1", line: "two" }]);
@@ -151,9 +156,26 @@ describe("what a panel remembers", () => {
     expect((await begin(t, ann, panel)).remembers).toEqual({ p1: ["two"] });
     await save(t, first, [{ person: "p1", line: "back" }]);
     expect((await begin(t, ann, panel)).remembers).toEqual({ p1: ["two"] });
+  });
+  test("deleting a website removes its panels, old and new, and what they remember; nothing else, and not a panel made since", async () => {
+    const t = start(), ann = await join(t, "ann@x.test"), bo = await join(t, "bo@x.test"), old = await make(t, ann);
+    await play(t, ann, old, [{ person: "p1", line: "old" }]);
+    await t.mutation(i.panels.retire, { ...ann, panel: old });
+    const panel = await make(t, ann), other = await make(t, ann, { host: "other.example" }), theirs = await make(t, bo);
+    await play(t, ann, panel, [{ person: "p1", line: "one" }]);
+    await play(t, ann, other, [{ person: "p1", line: "elsewhere" }], { host: "other.example" });
+    // Left from tests the deletion doesn't reach, and more than one piece.
+    await t.run(async (c) => { for (let n = 0; n < 1200; n++) await c.db.insert("panelNotes", { panel, person: "p2", run: `far-${n}`, at: n, line: "x" }); });
+    vi.useRealTimers();
+    vi.useFakeTimers({ now: Date.UTC(2027, 0, 11, 10) });
     await t.mutation(i.projects.remove, { ...ann, hosts: [HOST] });
-    expect(await notes(t)).toEqual([]);
-    expect(await begin(t, ann, panel)).toMatchObject({ remembers: {}, people: JSON.stringify(crowd(5)) });
+    // At once, before the clean-up has run.
+    expect(await t.query(i.panels.ofHost, { ...ann, host: HOST })).toBeNull();
+    expect(await code(begin(t, ann, panel))).not.toBe("ok");
+    const since = await make(t, ann);
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+    expect(await t.run(async (c) => (await c.db.query("panels").collect()).map((p) => p._id))).toEqual([other, theirs, since]);
+    expect((await notes(t)).map((x) => x.line)).toEqual(["elsewhere"]);
   });
   test("a long list of tests is forgotten in pieces", async () => {
     vi.useRealTimers();
@@ -251,7 +273,7 @@ describe("the panel's earlier tests", () => {
     expect(await before(mail)).toBeNull();
     expect([await before(two), await before(open), await before(mail2)]).toEqual([one, one, mail]);
     expect(await before((await create(t, ann)).uuid)).toBeNull();
-    expect(await t.query(i.panels.ofHost, { ...ann, host: HOST })).toMatchObject({ tests: 4, last: (await row(t, mail2)).date });
+    expect(await t.query(i.panels.ofHost, { ...ann, host: HOST })).toMatchObject({ tests: 4, more: false, last: (await row(t, mail2)).date });
     await t.mutation(i.runs.remove, { ...ann, uuid: one });
     expect(await before(two)).toBeNull();
     expect(await t.query(i.panels.ofHost, { ...ann, host: HOST })).toMatchObject({ tests: 3 });
@@ -262,7 +284,8 @@ describe("the panel's earlier tests", () => {
     const finished = (uuid: string): Omit<Doc<"runs">, "_id" | "_creationTime"> => ({ team: ann.team, uuid, panel, host: HOST, body, status: "finished", visitors: 5, done: 5, charged: 0, held: 0, limit: DOLLAR, attempts: 0, place: "cloud", source: "web", subject: "page", date: 1, updatedAt: 1 });
     await t.run(async (c) => { await c.db.insert("runs", { ...finished("site"), subject: undefined }); for (let n = 0; n < 40; n++) await c.db.insert("runs", finished(`r${n}`)); });
     const { uuid } = await create(t, ann, { panel });
-    const seen = (await t.query(i.panels.ofHost, { ...ann, host: HOST }))!.tests;
+    const { tests: seen, more } = (await t.query(i.panels.ofHost, { ...ann, host: HOST }))!;
+    expect(more).toBe(true); // so the page can say older tests aren't counted
     expect(seen).toBeGreaterThan(10);
     expect(seen).toBeLessThan(24); // 24 of these are 14.4 MB
     expect(await t.query(i.panels.previous, { ...ann, uuid })).toBeNull(); // too far back to look

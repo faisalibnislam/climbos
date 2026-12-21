@@ -285,7 +285,7 @@ export default defineSchema({
   /** A fixed group of people for one website, who remember its earlier tests. */
   panels: defineTable({
     team: v.id("teams"), /** Without "www.", as tests store it. */ host: v.string(), name: v.string(),
-    /** The engine's people as JSON, without gender and income. Never changed. */ people: v.string(), size: v.number(),
+    /** The engine's people as JSON, exactly as they were saved. Never changed. */ people: v.string(), size: v.number(),
     by: v.id("users"), at: v.number(), /** No new test can use it. */ retiredAt: v.optional(v.number()),
   }).index("by_team_host", ["team", "host", "retiredAt"]),
   /** What one person of a panel remembers of one test, whose uuid is `run`. */

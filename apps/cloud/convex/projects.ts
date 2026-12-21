@@ -6,7 +6,7 @@ import { internalMutation, internalQuery, type MutationCtx, type QueryCtx } from
 import { member } from "./access";
 import { forget } from "./outcomes";
 import { fail, normHost } from "./lib";
-import { forgetMemories } from "./panels";
+import { dropPanels, forgetMemories } from "./panels";
 import { folderOf } from "./folders";
 import { shownPeople } from "./runs";
 import { landing } from "./same";
@@ -159,7 +159,7 @@ export const reorder = internalMutation({
   },
 });
 
-/** Deletes every test of the sites, as deleting one test does, and what was followed about them. Schedules stay. */
+/** Deletes every test of the sites, as deleting one test does, what was followed about them and their panels. Schedules stay. */
 export const remove = internalMutation({
   args: { token: v.string(), team: v.id("teams"), hosts: hostsArg },
   handler: async (ctx, args) => {
@@ -176,6 +176,7 @@ export const remove = internalMutation({
     for (const study of new Set(all.map((r) => r.study))) await endIfEmpty(ctx, study);
     for (const host of hosts) {
       for (const p of await ctx.db.query("problems").withIndex("by_site", (q) => q.eq("team", team._id).eq("host", host)).take(1000)) await ctx.db.delete(p._id);
+      await dropPanels(ctx, team._id, host, now);
       const p = await ctx.db.query("projects").withIndex("by_team_host", (q) => q.eq("team", team._id).eq("host", host)).unique();
       if (p) await ctx.db.delete(p._id);
     }

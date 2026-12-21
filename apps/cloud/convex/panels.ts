@@ -1,5 +1,5 @@
 // A panel: a fixed group of people for one website, who remember its earlier tests. Its people never change once saved.
-// Each finished test leaves one line per person (`panelNotes`). The lines go with the test they came from, and everything goes with the team.
+// Each finished test leaves one line per person (`panelNotes`). The lines go with the test they came from, and everything goes with the website or the team.
 import { getDocumentSize, v } from "convex/values";
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
@@ -11,8 +11,6 @@ import { LEAST_PANEL, MEMORY_LENGTH, MOST_MEMORIES, MOST_PANEL } from "./panelRu
 const MOST_PEOPLE_SIZE = 200_000;
 /** Convex uses the ids as the keys of what `start` returns: plain ASCII, not starting with $ or _. */
 const PERSON_ID = /^(?![$_])[\x21-\x7e]{1,80}$/;
-/** Never kept in a panel, as they are never told to anyone who plays a person. */
-const LEFT_OUT = /^(gender|income)$/i;
 
 async function panelOf(ctx: QueryCtx, team: Id<"teams">, id: Id<"panels">) {
   const panel = await ctx.db.get(id);
@@ -23,8 +21,8 @@ async function panelOf(ctx: QueryCtx, team: Id<"teams">, id: Id<"panels">) {
 const inUse = (ctx: QueryCtx, team: Id<"teams">, host: string) =>
   ctx.db.query("panels").withIndex("by_team_host", (q) => q.eq("team", team).eq("host", normHost(host)).eq("retiredAt", undefined)).first();
 
-/** The people as they are kept: who they are, without gender and income. */
-function readPeople(json: string): { people: string; size: number } {
+/** Refuses what isn't a panel's people, and counts them. They are stored exactly as they came. */
+function countPeople(json: string): number {
   const unread = (): never => fail("invalid", "Those people can’t be read.");
   if (json.length > MOST_PEOPLE_SIZE || new TextEncoder().encode(json).byteLength > MOST_PEOPLE_SIZE) unread();
   let list: unknown;
@@ -32,13 +30,12 @@ function readPeople(json: string): { people: string; size: number } {
   if (!Array.isArray(list)) return unread();
   if (list.length < LEAST_PANEL || list.length > MOST_PANEL) fail("invalid", `A panel has ${LEAST_PANEL} to ${MOST_PANEL} people.`);
   const ids = new Set<string>();
-  const people = list.map((p: unknown) => {
+  for (const p of list as unknown[]) {
     const id = p && typeof p === "object" && !Array.isArray(p) ? (p as { id?: unknown }).id : undefined;
     if (typeof id !== "string" || !PERSON_ID.test(id) || ids.has(id)) return unread();
     ids.add(id);
-    return Object.fromEntries(Object.entries(p as object).filter(([key]) => !LEFT_OUT.test(key)));
-  });
-  return { people: JSON.stringify(people), size: people.length };
+  }
+  return ids.size;
 }
 
 /** Makes a website's panel. A website has one in use at a time. */
@@ -48,35 +45,37 @@ export const create = internalMutation({
   handler: async (ctx, args) => {
     const { team, user } = await member(ctx, args.token, args.team), host = normHost(args.host);
     if (!host || host.length > 253) fail("invalid", "Choose a website first.");
-    const name = text(args.name, "The panel’s name", 60), kept = readPeople(args.people);
+    const name = text(args.name, "The panel’s name", 60), size = countPeople(args.people);
     if (await inUse(ctx, team._id, host)) fail("taken", "This website already has a panel. Retire it first.");
-    return await ctx.db.insert("panels", { team: team._id, host, name, ...kept, by: user._id, at: Date.now() });
+    return await ctx.db.insert("panels", { team: team._id, host, name, people: args.people, size, by: user._id, at: Date.now() });
   },
 });
 
-/** Bytes of tests one question about a panel may open. The row that crosses it is still read, and Convex lets a query read 16 MB. */
+/** Bytes of tests one question about a panel may open. The row that crosses it and one more are still read, and Convex lets a query read 16 MB. */
 const MOST_READ = 12_000_000;
-/** The panel's tests, newest first, until `rows` of them or enough bytes have been read. */
-async function* testsOf(ctx: QueryCtx, panel: Id<"panels">, rows: number, before = Infinity) {
+/** The panel's tests, newest first, until `rows` of them or enough bytes have been read. `left.more` says whether older ones were left out. */
+async function* testsOf(ctx: QueryCtx, panel: Id<"panels">, rows: number, before = Infinity, left = { more: false }) {
   let seen = 0, read = 0;
   for await (const run of ctx.db.query("runs").withIndex("by_panel", (q) => q.eq("panel", panel).lt("_creationTime", before)).order("desc")) {
-    yield run;
+    if (seen >= rows || read > MOST_READ) { left.more = true; return; }
+    seen++;
     read += getDocumentSize(run);
-    if (++seen >= rows || read > MOST_READ) return;
+    yield run;
   }
 }
 const finished = (r: Doc<"runs">) => r.status === "finished" && !r.deletedAt;
 
-/** The website's panel in use, how many finished tests it has (the newest 200, fewer when their reports are very large) and when the last one was. */
+/** The website's panel in use, how many finished tests it has and when the last one was. It counts the newest 200, fewer when their reports are very large: `more` says there are older ones it didn't count. */
 export const ofHost = internalQuery({
   args: { token: v.string(), team: v.id("teams"), host: v.string() },
-  returns: v.union(v.null(), v.object({ id: v.id("panels"), name: v.string(), size: v.number(), at: v.number(), tests: v.number(), last: v.union(v.number(), v.null()) })),
+  returns: v.union(v.null(), v.object({ id: v.id("panels"), name: v.string(), size: v.number(), at: v.number(), tests: v.number(), last: v.union(v.number(), v.null()), more: v.boolean() })),
   handler: async (ctx, args) => {
     const { team } = await caller(ctx, args.token, args.team, "runs:read"), panel = await inUse(ctx, team._id, args.host);
     if (!panel) return null;
+    const left = { more: false };
     let tests = 0, last: number | null = null;
-    for await (const run of testsOf(ctx, panel._id, 200)) if (finished(run)) { tests++; last ??= run.date; }
-    return { id: panel._id, name: panel.name, size: panel.size, at: panel.at, tests, last };
+    for await (const run of testsOf(ctx, panel._id, 200, Infinity, left)) if (finished(run)) { tests++; last ??= run.date; }
+    return { id: panel._id, name: panel.name, size: panel.size, at: panel.at, tests, last, more: left.more };
   },
 });
 
@@ -159,8 +158,33 @@ export const forget = internalMutation({
 export async function erasePanels(ctx: MutationCtx, team: Id<"teams">): Promise<boolean> {
   const panel = await ctx.db.query("panels").withIndex("by_team_host", (q) => q.eq("team", team)).first();
   if (!panel) return true;
+  await erasePiece(ctx, panel);
+  return false;
+}
+/** Up to 1,000 of a panel's memories, and the panel itself with the last of them. */
+async function erasePiece(ctx: MutationCtx, panel: Doc<"panels">) {
   const notes = await ctx.db.query("panelNotes").withIndex("by_panel_person", (q) => q.eq("panel", panel._id)).take(1000);
   for (const n of notes) await ctx.db.delete(n._id);
   if (notes.length < 1000) await ctx.db.delete(panel._id);
-  return false;
 }
+
+/** A deleted website's panels: none can be used from now on, and they are erased right after with all they remember. */
+export async function dropPanels(ctx: MutationCtx, team: Id<"teams">, host: string, now: number) {
+  const panel = await inUse(ctx, team, host);
+  if (panel) await ctx.db.patch(panel._id, { retiredAt: now });
+  if (panel || (await retiredBy(ctx, team, host, now))) await ctx.scheduler.runAfter(0, internal.panels.eraseSite, { team, host, before: now });
+}
+/** Only panels retired by then, so one made for the same website since is safe. */
+const retiredBy = (ctx: QueryCtx, team: Id<"teams">, host: string, before: number) =>
+  ctx.db.query("panels").withIndex("by_team_host", (q) => q.eq("team", team).eq("host", host).gt("retiredAt", 0).lte("retiredAt", before)).first();
+export const eraseSite = internalMutation({
+  args: { team: v.id("teams"), host: v.string(), before: v.number() },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    const panel = await retiredBy(ctx, args.team, args.host, args.before);
+    if (!panel) return null;
+    await erasePiece(ctx, panel);
+    await ctx.scheduler.runAfter(0, internal.panels.eraseSite, args);
+    return null;
+  },
+});
