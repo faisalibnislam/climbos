@@ -98,6 +98,32 @@ export function Select<T extends string | number>({ label, value, options, title
     </BaseSelect.Root>
   );
 }
+/** A list to tick several things in. It always keeps at least one, and at most `most`. */
+export function Picks<T extends string>({ label, value, options, title, note, onChange, most, className, disabled }: { label: string; value: readonly T[]; options: readonly T[]; title: (v: T) => string; note?: (v: T) => string; onChange: (v: T[]) => void; most?: number; className?: string; disabled?: boolean }) {
+  const shown = value.length === 1 ? title(value[0]!) : value.length === 2 ? `${title(value[0]!)} and ${title(value[1]!)}` : `${title(value[0]!)} and ${value.length - 1} more`;
+  return (
+    <BaseSelect.Root multiple value={[...value]} onValueChange={(v) => { const next = options.filter((o) => (v as T[]).includes(o)); if (next.length && (!most || next.length <= most)) onChange(next); }} disabled={disabled}>
+      <BaseSelect.Trigger aria-label={label} className={cx(look({}), "max-w-full !justify-between active:scale-100", className ?? "w-55")}>
+        <span className="truncate">{shown}</span><Icon name="chevron-down" size={10} className="text-fg-3" />
+      </BaseSelect.Trigger>
+      <BaseSelect.Portal>
+        <BaseSelect.Positioner sideOffset={4} alignItemWithTrigger={false} className="z-50">
+          <BaseSelect.Popup className={cx(popup, "min-w-(--anchor-width)", note && "w-80")}>
+            {options.map((o) => {
+              const on = value.includes(o), full = Boolean(most && !on && value.length >= most);
+              return (
+                <BaseSelect.Item key={o} value={o} disabled={full} className={cx(item, note && "!h-auto py-1.5")}>
+                  <span aria-hidden className={cx("grid size-4 shrink-0 place-items-center rounded-tiny border", on ? "border-leaf bg-leaf text-white" : "border-line-3 bg-surface")}>{on && <Icon name="check" size={10} />}</span>
+                  {note ? <span className="min-w-0 flex-1"><BaseSelect.ItemText className="block">{title(o)}</BaseSelect.ItemText><span className="block text-caption text-fg-2">{note(o)}</span></span> : <BaseSelect.ItemText className="flex-1">{title(o)}</BaseSelect.ItemText>}
+                </BaseSelect.Item>
+              );
+            })}
+          </BaseSelect.Popup>
+        </BaseSelect.Positioner>
+      </BaseSelect.Portal>
+    </BaseSelect.Root>
+  );
+}
 export type Choice = { title: string; icon?: IconName; /** The one in use now. */ on?: boolean; onClick: () => void; danger?: boolean; disabled?: boolean } | null;
 export function Menu({ trigger, items, align = "end", wide }: { trigger: React.ReactElement; items: Choice[]; align?: "start" | "end"; /** As wide as what opens it. */ wide?: boolean }) {
   return (

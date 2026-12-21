@@ -76,20 +76,38 @@ export function Spending() {
 }
 
 function Item({ line: l, open, onToggle }: { line: Line; open: boolean; onToggle: () => void }) {
-  const credit = l.kind === "credit", more = l.kind === "test" && Boolean(l.run);
+  const credit = l.kind === "credit", more = l.kind === "test" && (Boolean(l.run) || Boolean(l.parts?.length));
   const note = [when(l.at), l.by, l.calls > 1 ? plural(l.calls, "request", "requests") : null].filter(Boolean).join(" · ");
   return (
     <div>
       <div className="flex min-h-13 items-center gap-3 px-4 py-2.5">
         <span className={cx("grid size-8 shrink-0 place-items-center rounded-control border border-line-2", credit ? "bg-lime-soft/50 text-sage" : "text-fg-2")}><Icon name={ICON[l.kind]} size={14} /></span>
         <div className="min-w-0 flex-1">
-          <div className="truncate">{l.run ? <Link href={`/app/tests/${l.run}`} className="hover:underline">{l.label}</Link> : l.label}</div>
+          <div className="truncate">{l.run ? <Link href={`/app/tests/${l.run}`} className="hover:underline">{l.label}</Link> : l.study ? <Link href={`/app/studies/${l.study}`} className="hover:underline">{l.label}</Link> : l.label}</div>
           <div className="truncate text-meta text-fg-2">{note}</div>
         </div>
         <span className={cx("tabular-nums", credit && "text-sage")}>{credit && l.amount > 0 ? "+" : ""}{credit ? money(l.amount) : amount(l.amount)}</span>
         {more ? <button type="button" aria-expanded={open} aria-label={`What ${l.label} cost`} onClick={onToggle} className="grid size-7 place-items-center rounded-control text-fg-2 hover:bg-hover"><Icon name={open ? "chevron-down" : "chevron-right"} size={12} /></button> : <span className="size-7 shrink-0" />}
       </div>
-      {open && more && <Steps uuid={l.run!} />}
+      {open && more && (l.parts ? <Audiences parts={l.parts} /> : <Steps uuid={l.run!} />)}
+    </div>
+  );
+}
+
+/** An audience test: each audience's share, which opens into its own steps, and the matching pass. */
+function Audiences({ parts }: { parts: NonNullable<Line["parts"]> }) {
+  const [open, setOpen] = useState<string | null>(null);
+  return (
+    <div className="mx-4 mb-3 ml-15 flex flex-col gap-1">
+      {parts.map((p) => (
+        <div key={p.run ?? p.label}>
+          <div className="flex items-center justify-between gap-3 rounded-control px-3 py-1.5 text-meta hover:bg-hover/60">
+            <span className="min-w-0 truncate">{p.run ? <Link href={`/app/tests/${p.run}`} className="hover:underline">{p.label}</Link> : p.label}</span>
+            <span className="flex items-center gap-2"><span className="tabular-nums">{amount(p.amount)}</span>{p.run ? <button type="button" aria-expanded={open === p.run} aria-label={`What ${p.label} cost`} onClick={() => setOpen(open === p.run ? null : p.run)} className="grid size-6 place-items-center rounded-control text-fg-2 hover:bg-hover"><Icon name={open === p.run ? "chevron-down" : "chevron-right"} size={10} /></button> : <span className="size-6" />}</span>
+          </div>
+          {open === p.run && p.run && <div className="-ml-11"><Steps uuid={p.run} /></div>}
+        </div>
+      ))}
     </div>
   );
 }

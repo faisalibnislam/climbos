@@ -1,5 +1,5 @@
 import { CloudError } from "@/server/cloud";
-import { exportHtml, exportPair, pdfOf, reportResponse } from "@/server/report";
+import { exportHtml, exportPair, exportStudy, pdfOf, reportResponse } from "@/server/report";
 import { token } from "@/server/session";
 
 export const maxDuration = 120;
@@ -9,7 +9,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
   const zone = q.get("zone") ?? "UTC";
   try {
     new Intl.DateTimeFormat("en", { timeZone: zone });
-    const who = { token: t, team: team as never }, { html, host } = q.has("pair") ? await exportPair(who, id) : await exportHtml(who, id, { pdf: format === "pdf", timeZone: zone, language: q.get("language") ?? undefined });
+    const who = { token: t, team: team as never }, { html, host } = q.has("study") ? await exportStudy(who, id, zone) : q.has("pair") ? await exportPair(who, id) : await exportHtml(who, id, { pdf: format === "pdf", timeZone: zone, language: q.get("language") ?? undefined });
     return reportResponse(format === "pdf" ? await pdfOf(html) : html, host, format);
   } catch (e) {
     if (!(e instanceof CloudError)) console.error("export", e instanceof Error ? e.message : e);

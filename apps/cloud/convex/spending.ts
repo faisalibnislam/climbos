@@ -8,7 +8,11 @@ import { DAY, fail } from "./lib";
 import { charge } from "./money";
 
 type Kind = "test" | "visitors" | "questions" | "translate" | "assistant" | "search" | "credit";
-export type Line = { id: string; kind: Kind; label: string; by: string | null; at: number; amount: number; real: boolean; calls: number; run: string | null };
+/** A part of one action: an audience of an audience test, or its matching pass. */
+export type Part = { label: string; amount: number; run: string | null };
+export type Line = { id: string; kind: Kind; label: string; by: string | null; at: number; amount: number; real: boolean; calls: number; run: string | null; /** An audience test: its study and each audience's share. */ study?: string; parts?: Part[] };
+/** The action id the web app gives the matching pass of an audience test. */
+export const matchingAct = (study: string) => `study:${study}:match`;
 
 /** Older calls have no action: they are told apart by their job, a few minutes at a time. */
 const OLD: Record<string, [Kind, string]> = { people: ["visitors", "Created or described visitors"], questions: ["questions", "Asked a visitor a question"], translate: ["translate", "Translated a report"] };
@@ -35,24 +39,44 @@ export const list = internalQuery({
     // Tests, live and deleted: what they cost was spent either way.
     const live = await ctx.db.query("runs").withIndex("by_team_date", (q) => q.eq("team", team._id).eq("deletedAt", undefined).gte("date", args.from).lt("date", args.to)).order("desc").take(2000);
     const gone = (await ctx.db.query("runs").withIndex("by_team_date", (q) => q.eq("team", team._id).gt("deletedAt", args.from)).take(2000)).filter((r) => inRange(r.date));
+    // An audience test is one line, with each audience as a part.
+    const studies = new Map<string, Line>();
     for (const r of [...live, ...gone]) {
-      if (r.charged <= 0 && !r.cost) continue;
-      const cost = r.cost ?? Math.floor((r.charged * 2) / 3), own = !r.house && r.cost !== undefined && r.charged === r.cost, real = staff || own;
-      lines.push({ id: r.uuid, kind: "test", label: `${r.pair ? "Compared" : r.kind === "quick" ? "Quick check of" : "Tested"} ${r.host}${r.deletedAt ? " (deleted)" : ""}`, by: r.by ?? null, at: r.date, amount: real ? cost : r.house ? charge(cost) : r.charged, real, calls: 0, run: r.deletedAt ? null : r.uuid });
+      if (r.charged <= 0 && !r.cost && !r.study) continue;
+      const cost = r.cost ?? Math.floor((r.charged * 2) / 3), own = !r.house && r.cost !== undefined && r.charged === r.cost, real = staff || own, amount = real ? cost : r.house ? charge(cost) : r.charged;
+      if (r.study) {
+        const line = studies.get(r.study) ?? { id: r.study, kind: "test" as const, label: "", by: r.by ?? null, at: r.date, amount: 0, real, calls: 0, run: null, study: r.study, parts: [] };
+        line.amount += amount; line.at = Math.min(line.at, r.date); line.real ||= real;
+        line.parts!.push({ label: `${r.audience?.name ?? "Visitors"}${r.deletedAt ? " (deleted)" : ""}`, amount, run: r.deletedAt ? null : r.uuid });
+        studies.set(r.study, line); who.push(r.by);
+        continue;
+      }
+      lines.push({ id: r.uuid, kind: "test", label: `${r.pair ? "Compared" : r.kind === "quick" ? "Quick check of" : "Tested"} ${r.host}${r.deletedAt ? " (deleted)" : ""}`, by: r.by ?? null, at: r.date, amount, real, calls: 0, run: r.deletedAt ? null : r.uuid });
       who.push(r.by);
     }
+    const hosts = new Map([...live, ...gone].filter((r) => r.study).map((r) => [r.study!, r.host]));
+    for (const line of studies.values()) { line.parts!.reverse(); line.label = `Tested ${hosts.get(line.study!)} with ${line.parts!.length} audiences`; }
 
     // Everything else: creating visitors, questions, translations and the assistant.
     const loose = await ctx.db.query("usage").withIndex("by_team_run", (q) => q.eq("team", team._id).eq("run", undefined).gte("at", args.from).lt("at", args.to)).take(8000);
     const acts = new Map<string, Line>();
     for (const u of loose) {
+      // The matching pass of an audience test belongs to that test's line.
+      const study = /^study:([0-9a-f-]{36}):match$/.exec(u.act ?? "")?.[1];
+      if (study) {
+        const real = staff || u.customKey, line = studies.get(study) ?? { id: study, kind: "test" as const, label: u.label ?? "Matched findings across audiences", by: u.by ?? null, at: u.at, amount: 0, real, calls: 0, run: null, study, parts: [] };
+        const part = line.parts!.find((p) => p.run === null && p.label === "Matched findings across audiences") ?? (line.parts!.push({ label: "Matched findings across audiences", amount: 0, run: null }), line.parts!.at(-1)!);
+        part.amount += shown(real, u); line.amount += shown(real, u); line.calls += 1;
+        studies.set(study, line); who.push(u.by);
+        continue;
+      }
       const [oldKind, oldLabel] = OLD[u.job ?? ""] ?? ["assistant", "Asked the assistant"];
       const key = u.act ?? `old:${u.job ?? ""}:${Math.floor(u.at / (5 * 60_000))}`, real = staff || u.customKey, kind = KINDS.has(u.kind as Kind) ? (u.kind as Kind) : oldKind;
       const line = acts.get(key) ?? { id: key, kind, label: u.label ?? oldLabel, by: u.by ?? null, at: u.at, amount: 0, real, calls: 0, run: null };
       line.amount += shown(real, u); line.calls += 1; line.at = Math.min(line.at, u.at);
       acts.set(key, line); who.push(u.by);
     }
-    lines.push(...acts.values());
+    lines.push(...acts.values(), ...[...studies.values()].filter((l) => l.amount > 0));
 
     // Credit coming in, as plus amounts.
     const ledger = await ctx.db.query("ledger").withIndex("by_team", (q) => q.eq("team", team._id).gte("at", args.from).lt("at", args.to)).take(2000);

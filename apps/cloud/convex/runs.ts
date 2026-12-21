@@ -12,7 +12,7 @@ import { monthNow, spentIn } from "./months";
 import * as problems from "./problems";
 import { earlierOf } from "./same";
 import { tellAfter } from "./schedules";
-import { command, pauseReason, relation, runKind, runStatus } from "./schema";
+import { audience, command, pauseReason, relation, runKind, runStatus } from "./schema";
 import * as signIns from "./signIns";
 import { eraseRun, payer } from "./teams";
 
@@ -34,6 +34,7 @@ const summary = (r: Doc<"runs">) => ({
   uuid: r.uuid, host: r.host, status: r.status, pause: r.pause ?? null, stage: r.stage ?? null, place: r.place, source: r.source, date: r.date,
   score: r.score ?? null, headline: r.headline ?? null, visitors: r.visitors, done: r.done, charged: r.charged, limit: r.limit, updatedAt: r.updatedAt,
   kind: r.kind ?? "full" as const, folder: r.folder ?? null, schedule: r.schedule ?? null, pair: r.pair ?? null, side: r.side ?? 0, relation: r.relation ?? null, retest: r.retest ?? null, retestOf: r.retestOf ?? null, condition: r.condition ?? null,
+  study: r.study ?? null, audience: r.audience ?? null,
 });
 
 /** What Anthropic charged, for climbOS staff, and whether climbOS paid. */
@@ -86,10 +87,12 @@ export async function imageUrl(ctx: QueryCtx, run: Id<"runs">, name: string) {
 type New = {
   uuid: string; body: string; host: string; visitors: number; limit: number; date: number; source: Doc<"runs">["source"]; place: "cloud" | "mac"; signedIn?: boolean;
   kind?: "quick" | "full"; folder?: Id<"folders">; schedule?: Id<"schedules">; pair?: string; side?: number; relation?: "competitor" | "versions"; retest?: string; retestOf?: string; condition?: string;
+  study?: string; audience?: { set: string; name: string };
 };
 /** Puts tests in line once the team's credit and limits have been checked: one, or a pair that starts together or not at all. */
 export async function startRuns(ctx: MutationCtx, team: Doc<"teams">, user: Id<"users"> | undefined, news: New[]) {
   for (const r of news) if (!UUID.test(r.uuid) || r.body.length > BODY || r.visitors < 1 || r.visitors > 50 || !r.host) fail("invalid", "That test can’t be read.");
+  for (const r of news) if (r.audience) r.audience = { set: r.audience.set.slice(0, 64), name: r.audience.name.slice(0, 80) };
   if (news[0]!.place === "cloud" || news[0]!.source !== "chat") {
     const pays = await payer(ctx, team, user);
     if (pays === "credit" && team.balance - team.held <= 0) fail("credit", "This team has no credit left. Ask climbOS for more.");
@@ -118,6 +121,8 @@ export const create = internalMutation({
     token: v.string(), team: teamArg, uuid: v.string(), body: v.string(), host: v.string(), visitors: v.number(), limit: v.number(), date: v.number(),
     source: v.union(v.literal("web"), v.literal("mac"), v.literal("api"), v.literal("mcp"), v.literal("chat")),
     place: v.union(v.literal("cloud"), v.literal("mac")), key: v.optional(v.string()), signedIn: v.optional(v.boolean()), kind: v.optional(runKind), folder: v.optional(v.string()), condition: v.optional(v.string()), retest: v.optional(v.string()), retestOf: v.optional(v.string()),
+    /** The visitor group it uses. */
+    audience: v.optional(audience),
     /** The other side of a comparison, started with it. */
     other: v.optional(v.object({ uuid: v.string(), body: v.string(), host: v.string(), relation })),
   },

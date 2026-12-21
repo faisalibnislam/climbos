@@ -4,9 +4,11 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { conditions, estimate, hostOf, quickPeople, ids, isPrivate, model, title, webAddress, type Condition, type Devices, type Mode } from "@climbos/engine";
 import { call, refresh, useAct, useData } from "@/lib/call";
-import { about, DOLLAR, money } from "@/lib/format";
+import { about, DOLLAR, money, plural } from "@/lib/format";
 import { askMac, playHere, useMac, useMacSignIns } from "@/lib/mac";
-import { Button, Card, Field, Icon, NumberField, Pad, PageHeader, Row, Scroll, Select, Switch, TextArea, Tiles, textLink, Notice, Empty, type IconName } from "@/ui/kit";
+import { Button, Card, Field, Icon, NumberField, Pad, PageHeader, Picks, Row, Scroll, Select, Sheet, Switch, TextArea, Tiles, textLink, Notice, Empty, type IconName } from "@/ui/kit";
+import { MOST_AUDIENCES } from "@climbos/cloud/audiences";
+import { colorOf } from "@/lib/study";
 import { draft, type Draft, type Kind, type Repeat, useApp, spends, VIEWER_NOTE } from "./app";
 import { REPEATS } from "./schedules";
 import { useSets } from "./sets";
@@ -44,29 +46,35 @@ export function NewTest() {
 function Starting() {
   const { team, me } = useApp(), router = useRouter(), q = useSearchParams(), { sets } = useSets(), { data: t } = useData("teams.get", { team }), { data: credit } = useData("credits.balance", { team });
   const [d, setD] = useState<Draft>(() => { if (q.get("repeat") === "week" && draft.now.repeat === "once") draft.now = { ...draft.now, repeat: "week" }; return draft.now; }), { data: folders } = useData("folders.list", { team }), { busy, error, setError, act } = useAct();
-  const [custom, setCustom] = useState(false);
+  const [custom, setCustom] = useState(false), [adjusting, setAdjusting] = useState(false);
   const set = (part: Partial<Draft>) => { draft.now = { ...draft.now, ...part }; setD(draft.now); setError(null); };
-  const people = sets.find((s) => s.id === d.set) ?? sets[0]!, most = people.people.length, own = t !== undefined && t.pays !== "credit", real = own || me.staff;
   const quick = d.kind === "quick", two = d.kind === "competitor" || d.kind === "versions", repeat = two ? "once" : d.repeat, scheduled = repeat !== "once", usual = t ? t.defaults.spendLimit / DOLLAR : 20;
+  // Several groups make an audience test: one test per group. Quick checks and comparisons use one.
+  const ticked = (d.sets.length ? d.sets : [d.set]).flatMap((id) => sets.filter((x) => x.id === id)), picked = ticked.length ? ticked : [sets[0]!];
+  const single = d.kind !== "full", many = !single && picked.length > 1, people = picked[0]!, most = many ? Math.max(...picked.map((x) => x.people.length)) : people.people.length, own = t !== undefined && t.pays !== "credit", real = own || me.staff;
   const count = quick ? quickPeople(people.people).length : Math.min(d.count ?? t?.defaults.visitorCount ?? 10, most), limit = d.limit ?? (quick ? Math.min(usual, 4) : usual);
-  const cost = t ? estimate(t.use, count) * (real ? 1 : 1.5) * (two ? 2 : 1) : null, second = two ? webAddress(d.other) : null;
-  const url = webAddress(d.address), mac = useMac(), here = mac && !two && !scheduled && d.place === "mac", macSignIns = useMacSignIns(), local = url !== null && isPrivate(url) && !here, broke = credit !== undefined && !own && credit.balance <= 0;
+  /** Visitors from one audience: its own number from Adjust, or the shared one, at most the group's size. */
+  const countOf = (g: typeof people) => Math.min(d.counts[g.id] ?? count, g.people.length), counts = many ? picked.map(countOf) : [count], allSame = counts.every((n) => n === counts[0]);
+  const cost = t ? counts.reduce((sum, n) => sum + estimate(t.use, n), 0) * (real ? 1 : 1.5) * (two ? 2 : 1) : null, second = two ? webAddress(d.other) : null;
+  const url = webAddress(d.address), mac = useMac(), here = mac && !two && !scheduled && !many && d.place === "mac", macSignIns = useMacSignIns(), local = url !== null && isPrivate(url) && !here, broke = credit !== undefined && !own && credit.balance <= 0;
   const host = url ? hostOf(url) : "", { data: kept } = useData("signIns.list", { team }), saved = here ? Boolean(macSignIns.hosts?.includes(host)) : Boolean(kept?.some((k) => k.host === host)), needs = !two && d.signedIn && !saved, held = !url || local || needs || (two && (!second || isPrivate(second) || second === url)) || (d.mode === "task" && !d.task.trim()), [signing, setSigning] = useState(false);
   const why = !url ? "Type the website’s address." : local ? "That address isn’t open to the internet." : two && !second ? "Type the second address." : two && second && (isPrivate(second) || second === url) ? "Check the second address." : needs ? "Sign in to the website first." : d.mode === "task" && !d.task.trim() ? "Type the task for visitors." : broke && !scheduled ? "The team has no credit." : null;
   const start = () => act(async () => {
     const test = { team, url: d.address, mode: d.mode, task: d.task, devices: d.devices, set: people.id, count, spendLimit: limit, signedIn: !two && d.signedIn, quick: quick || undefined, ownLanguage: d.ownLanguage || undefined, folder: folders?.some((f) => f.id === d.folder) ? d.folder : undefined,
-      goal: d.mode === "task" && (d.goalPage.trim() || d.goalText.trim()) ? { page: d.goalPage.trim() || undefined, text: d.goalText.trim() || undefined } : undefined, condition: d.kind === "full" && !scheduled ? d.condition || undefined : undefined };
+      goal: d.mode === "task" && (d.goalPage.trim() || d.goalText.trim()) ? { page: d.goalPage.trim() || undefined, text: d.goalText.trim() || undefined } : undefined, condition: d.kind === "full" && !scheduled && !many ? d.condition || undefined : undefined,
+      ...(many ? { sets: picked.map((x) => x.id), counts: Object.fromEntries(picked.map((x) => [x.id, countOf(x)])) } : {}) };
     const run = scheduled ? await call("schedules.create", { ...test, every: repeat, firstAt: repeat === "update" ? 0 : firstTime(repeat, d.day, d.hour), drop: d.drop }).then(() => null)
-      : await call("tests.start", { ...test, place: here ? "mac" : undefined, other: two ? { url: d.other, relation: d.kind as "competitor" | "versions" } : undefined });
+      : many ? await call("tests.startAudiences", test) : await call("tests.start", { ...test, place: here ? "mac" : undefined, other: two ? { url: d.other, relation: d.kind as "competitor" | "versions" } : undefined });
     draft.now = { ...draft.now, address: "", other: "", task: "", repeat: "once" };
-    refresh("runs.list", "schedules.list");
+    refresh("runs.list", "schedules.list", "projects.list");
+    if (run && "runs" in run) { router.push(`/app/studies/${run.study}`); return; }
     if (run && here) await playHere(team, run.uuid).catch((e: unknown) => { router.push(`/app/tests/${run.uuid}`); throw e; });
     router.push(!run ? "/app/schedules" : run.pair ? `/app/compare/${run.pair}` : `/app/tests/${run.uuid}`);
   });
   return (
     <>
       <PageHeader width={WIDE} title="New test" subtitle="Simulated visitors explore your website and tell you what they think">
-        <Button kind="primary" className="xl:hidden" icon={scheduled ? "calendar-clock" : "play"} disabled={busy || held || (broke && !scheduled)} onClick={() => void start()}>{busy ? (scheduled ? "Saving…" : "Starting…") : scheduled ? "Schedule tests" : two ? "Start both tests" : quick ? "Start quick check" : "Start test"}</Button>
+        <Button kind="primary" className="xl:hidden" icon={scheduled ? "calendar-clock" : "play"} disabled={busy || held || (broke && !scheduled)} onClick={() => void start()}>{busy ? (scheduled ? "Saving…" : "Starting…") : scheduled ? "Schedule tests" : two ? "Start both tests" : quick ? "Start quick check" : many ? `Start ${picked.length} tests` : "Start test"}</Button>
       </PageHeader>
       <Scroll width={WIDE}>
         <div className="grid items-start gap-8 xl:grid-cols-[minmax(0,1fr)_300px]">
@@ -97,9 +105,16 @@ function Starting() {
             </Pad>
           </Card>}
           <Card title="Visitors" note={quick ? "Three people who know technology poorly, fairly well and well. They find the obvious problems and miss others." : undefined}>
-            <Row title="Who visits"><Select label="Who visits" value={people.id} options={sets.map((s) => s.id)} title={(id) => sets.find((s) => s.id === id)?.name ?? ""} onChange={(id) => set({ set: id })} /></Row>
-            {!quick && <Pad><Glance set={people} /></Pad>}
-            {!quick && <Row title="Number of visitors" note={`Up to ${most} in this group`}>{(custom || !COUNTS.includes(count)) && <NumberField label="Number of visitors" min={1} max={most} value={count} onChange={(n) => set({ count: n })} />}<Select label="Number of visitors" value={custom || !COUNTS.includes(count) ? CUSTOM : count} options={[...COUNTS.filter((n) => n <= most), CUSTOM]} title={(n) => (n === CUSTOM ? "Custom" : String(n))} onChange={(n) => { setCustom(n === CUSTOM); if (n !== CUSTOM) set({ count: n }); }} /></Row>}
+            <Row title="Who visits" note={single ? "Quick checks and comparisons use one group." : "Tick several groups to test each as its own audience."}>
+              {single ? <Select label="Who visits" value={people.id} options={sets.map((s) => s.id)} title={(id) => sets.find((s) => s.id === id)?.name ?? ""} onChange={(id) => set({ set: id, sets: [] })} />
+                : <Picks label="Who visits" value={picked.map((x) => x.id)} options={sets.map((s) => s.id)} most={MOST_AUDIENCES} title={(id) => sets.find((s) => s.id === id)?.name ?? ""} note={(id) => plural(sets.find((s) => s.id === id)?.people.length ?? 0, "person", "people")} onChange={(ids) => set({ set: ids[0]!, sets: ids })} />}
+            </Row>
+            {many ? <Pad className="flex flex-col gap-2">
+              <ul className="flex flex-col gap-1.5" aria-label="Audiences">{picked.map((g, n) => <li key={g.id} className="flex items-center gap-2.5"><span aria-hidden className="size-2.5 shrink-0 rounded-full" style={{ background: colorOf(n) }} /><span className="min-w-0 flex-1 truncate">{g.name}</span><span className="tabular-nums text-fg-2">{plural(countOf(g), "visitor")}</span></li>)}</ul>
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-1"><p className="text-fg-2">{picked.length} audiences · {allSame ? `${counts[0]} visitors each` : `${counts.reduce((a, b) => a + b, 0)} visitors in all`} · {cost === null ? "…" : `${about(cost).toLowerCase()} in all`}</p><Button size="small" onClick={() => setAdjusting(true)}>Adjust</Button></div>
+              <p className="text-meta text-fg-2">Each audience gets its own report, and a combined report puts them side by side.</p>
+            </Pad> : !quick && <Pad><Glance set={people} /></Pad>}
+            {!quick && <Row title={many ? "Visitors per audience" : "Number of visitors"} note={many ? "The same for each, unless you adjust one" : `Up to ${most} in this group`}>{(custom || !COUNTS.includes(count)) && <NumberField label="Number of visitors" min={1} max={most} value={count} onChange={(n) => set({ count: n })} />}<Select label="Number of visitors" value={custom || !COUNTS.includes(count) ? CUSTOM : count} options={[...COUNTS.filter((n) => n <= most), CUSTOM]} title={(n) => (n === CUSTOM ? "Custom" : String(n))} onChange={(n) => { setCustom(n === CUSTOM); if (n !== CUSTOM) set({ count: n }); }} /></Row>}
             <Row title="Devices"><Select label="Devices" value={d.devices} options={ids<Devices>("devices")} title={(id) => title("devices", id)} onChange={(devices) => set({ devices })} /></Row>
             <Row title="Think in their own language" note="Visitors who grew up with another language think in it, and get your site in it if it has one. Reports stay in English."><Switch label="Think in their own language" on={d.ownLanguage} onChange={(ownLanguage) => set({ ownLanguage })} /></Row>
           </Card>
@@ -109,19 +124,19 @@ function Starting() {
           </Card>}
           {(!two || Boolean(folders?.length)) && <Card title="When and where" note={here ? "This Mac can also reach websites that run on it or on your network. Keep it awake until the test is done." : repeat === "update" ? "climbOS looks at the page once a day. On the Schedules page you get an address your host can call after each update." : undefined}>
             {!two && <Row title="Repeat"><Select label="Repeat" value={repeat} options={["once", "week", "month", "update"] as Repeat[]} title={(r) => (r === "once" ? "Only once" : REPEATS[r])} onChange={(r) => set({ repeat: r, day: 1 })} /></Row>}
-            {mac && !two && !scheduled && <Row title="Runs on"><Select label="Runs on" value={d.place} options={["cloud", "mac"] as const} title={(p) => (p === "mac" ? "This Mac" : "climbOS servers")} onChange={(place) => set({ place })} /></Row>}
+            {mac && !two && !scheduled && !many && <Row title="Runs on"><Select label="Runs on" value={d.place} options={["cloud", "mac"] as const} title={(p) => (p === "mac" ? "This Mac" : "climbOS servers")} onChange={(place) => set({ place })} /></Row>}
             {(repeat === "week" || repeat === "month") && <Row title="On" note={`First test ${new Intl.DateTimeFormat(undefined, { dateStyle: "full", timeStyle: "short" }).format(firstTime(repeat, d.day, d.hour))}`}>
               <Select label="Day" value={d.day} options={repeat === "week" ? [1, 2, 3, 4, 5, 6, 0] : Array.from({ length: 31 }, (_, n) => n + 1)} title={(n) => (repeat === "week" ? DAYS[n]! : `Day ${n}`)} onChange={(day) => set({ day })} /><Select label="Hour" value={d.hour} options={Array.from({ length: 24 }, (_, n) => n)} title={hourName} onChange={(hour) => set({ hour })} />
             </Row>}
             {scheduled && <Row title="Email me when the grade drops by"><NumberField label="Points the grade drops" min={1} max={50} value={d.drop} onChange={(drop) => set({ drop })} /><span className="text-fg-2">points</span></Row>}
             {Boolean(folders?.length) && <Row title="Folder"><Select label="Folder" value={folders!.some((f) => f.id === d.folder) ? d.folder : ""} options={["", ...folders!.map((f) => f.id)]} title={(id) => folders!.find((f) => f.id === id)?.name ?? "No folder"} onChange={(folder) => set({ folder })} /></Row>}
           </Card>}
-          {d.kind === "full" && !scheduled && <Card title="Trial conditions" note="Experimental. They show problems an ordinary visit hides. Such a test gets no grade and isn’t compared with others.">
+          {d.kind === "full" && !scheduled && !many && <Card title="Trial conditions" note="Experimental. They show problems an ordinary visit hides. Such a test gets no grade and isn’t compared with others.">
             <Row title="Make it harder" note={d.condition ? conditions[d.condition].plans : "Visitors browse as usual."}><Select label="Trial conditions" value={d.condition} options={CONDITIONS} title={(id) => (id ? conditions[id].title : "None")} onChange={(condition) => set({ condition })} /></Row>
           </Card>}
           <Card title="Cost" note={t && <>{t.pays === "key" ? "Anthropic charges your own API key." : t.pays === "climbos" ? "climbOS pays for this test. This is what Anthropic charges for it." : real ? "This is what Anthropic charges. The team’s credit pays 1.5 times as much, and the limit below counts credit." : "Tests use your team’s credit. You pay for what the test used, not the estimate."}{t.models && <> Visitors play on {model(t.use.visitors).title}; change that in <Link href="/app/settings/testing" className={textLink}>Settings</Link>.</>}</>}>
-            <Row title={scheduled ? "Estimate for each test" : two ? "Estimate for both" : "Estimate"}><span className="tabular-nums text-fg-2">{cost === null ? "…" : quick ? `About ${money(cost * DOLLAR)}` : about(cost)}</span></Row>
-            <Row title="Pause and ask at" note={two ? "For each website" : undefined}><NumberField label="Pause and ask at" prefix="$" min={1} max={500} value={limit} onChange={(n) => set({ limit: n })} /></Row>
+            <Row title={scheduled ? (many ? "Estimate for each run of all audiences" : "Estimate for each test") : two ? "Estimate for both" : many ? "Estimate for all audiences" : "Estimate"}><span className="tabular-nums text-fg-2">{cost === null ? "…" : quick ? `About ${money(cost * DOLLAR)}` : about(cost)}</span></Row>
+            <Row title="Pause and ask at" note={two ? "For each website" : many ? `For all audiences together: $${(Math.floor((limit / picked.length) * 100) / 100).toFixed(2)} each` : undefined}><NumberField label="Pause and ask at" prefix="$" min={1} max={500} value={limit} onChange={(n) => set({ limit: n })} /></Row>
           </Card>
         </form>
         <aside aria-label="Summary" className="sticky top-0 hidden flex-col gap-3 xl:flex">
@@ -130,18 +145,18 @@ function Starting() {
             <dl className="grid grid-cols-[88px_minmax(0,1fr)] gap-x-3 gap-y-2 px-4 py-3 text-meta">
               <dt className="text-fg-2">Website</dt><dd className={url ? "truncate" : "text-fg-3"}>{url ? hostOf(url) : "Not chosen yet"}</dd>
               {two && <><dt className="text-fg-2">{d.kind === "competitor" ? "Competitor" : "Version B"}</dt><dd className={second ? "truncate" : "text-fg-3"}>{second ? hostOf(second) : "Not chosen yet"}</dd></>}
-              <dt className="text-fg-2">Visitors</dt><dd>{count} from {people.name}</dd>
+              <dt className="text-fg-2">{many ? "Audiences" : "Visitors"}</dt><dd>{many ? `${picked.length}, ${allSame ? `${counts[0]} visitors each` : `${counts.reduce((a, b) => a + b, 0)} visitors`}` : `${count} from ${people.name}`}</dd>
               <dt className="text-fg-2">Told</dt><dd>{title("mode", d.mode)}</dd>
               <dt className="text-fg-2">Devices</dt><dd>{title("devices", d.devices)}</dd>
               <dt className="text-fg-2">When</dt><dd>{repeat === "once" ? (here ? "Now, on this Mac" : "Now") : REPEATS[repeat as Exclude<Repeat, "once">]}</dd>
             </dl>
             <div className="border-t border-line px-4 py-3">
-              <p className="text-meta text-fg-2">{scheduled ? "Estimate for each test" : two ? "Estimate for both" : "Estimate"}</p>
+              <p className="text-meta text-fg-2">{scheduled ? "Estimate for each test" : two ? "Estimate for both" : many ? "Estimate for all audiences" : "Estimate"}</p>
               <p className="text-[22px] font-semibold tabular-nums leading-tight">{cost === null ? "…" : quick ? `About ${money(cost * DOLLAR)}` : about(cost)}</p>
-              <p className="mt-0.5 text-meta text-fg-2">Pauses and asks at ${limit}{two ? " for each website" : ""}</p>
+              <p className="mt-0.5 text-meta text-fg-2">Pauses and asks at ${limit}{two ? " for each website" : many ? " for all audiences" : ""}</p>
             </div>
             <div className="border-t border-line p-3">
-              <Button kind="primary" size="large" className="w-full" icon={scheduled ? "calendar-clock" : "play"} disabled={busy || held || (broke && !scheduled)} onClick={() => void start()}>{busy ? (scheduled ? "Saving…" : "Starting…") : scheduled ? "Schedule tests" : two ? "Start both tests" : quick ? "Start quick check" : "Start test"}</Button>
+              <Button kind="primary" size="large" className="w-full" icon={scheduled ? "calendar-clock" : "play"} disabled={busy || held || (broke && !scheduled)} onClick={() => void start()}>{busy ? (scheduled ? "Saving…" : "Starting…") : scheduled ? "Schedule tests" : two ? "Start both tests" : quick ? "Start quick check" : many ? `Start ${picked.length} tests` : "Start test"}</Button>
               {why && !busy && <p className="mt-2 text-center text-meta text-fg-2">{why}</p>}
             </div>
           </div>
@@ -149,6 +164,12 @@ function Starting() {
         </div>
       </Scroll>
       {signing && url && <SignInWindow address={url} host={host} onClose={() => setSigning(false)} />}
+      {adjusting && <Sheet open title="Visitors per audience" onClose={() => setAdjusting(false)} footer={<><Button onClick={() => set({ counts: {} })}>Use {count} for all</Button><Button kind="primary" onClick={() => setAdjusting(false)}>Done</Button></>}>
+        <div className="flex flex-col gap-3">
+          <p className="text-fg-2">A bigger audience gives steadier numbers, and costs more.</p>
+          {picked.map((g, n) => <div key={g.id} className="flex items-center gap-3"><span aria-hidden className="size-2.5 shrink-0 rounded-full" style={{ background: colorOf(n) }} /><span className="min-w-0 flex-1"><span className="block truncate">{g.name}</span><span className="block text-meta text-fg-2">Up to {g.people.length}</span></span><NumberField label={`Visitors from ${g.name}`} min={1} max={g.people.length} value={countOf(g)} onChange={(v) => set({ counts: { ...d.counts, [g.id]: v } })} /></div>)}
+        </div>
+      </Sheet>}
     </>
   );
 }

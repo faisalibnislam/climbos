@@ -1,0 +1,140 @@
+// A test of one website with several audiences: one run per audience, all with the same address and settings, linked by a study.
+// Each audience keeps its own report; the web app merges them into the combined report.
+import { v } from "convex/values";
+import type { Doc, Id } from "./_generated/dataModel";
+import { internalMutation, internalQuery, type MutationCtx, type QueryCtx } from "./_generated/server";
+import { combined, MOST_AUDIENCES, type Weight } from "./audiences";
+import { caller } from "./access";
+import { folderOf } from "./folders";
+import { fail } from "./lib";
+import { remember } from "./projects";
+import { audience, runKind } from "./schema";
+import * as signIns from "./signIns";
+import { startRuns } from "./runs";
+
+const teamArg = v.union(v.id("teams"), v.null());
+const weight = v.union(v.literal("equal"), v.literal("visitors"));
+const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
+/** A run counts toward a combined grade only when it is a finished, graded report. */
+const graded = (r: Doc<"runs">) => r.status === "finished" && r.score !== undefined && !r.condition;
+
+export async function findStudy(ctx: QueryCtx | MutationCtx, team: Id<"teams">, uuid: string) {
+  const s = await ctx.db.query("studies").withIndex("by_uuid", (q) => q.eq("uuid", uuid)).unique();
+  if (!s || s.team !== team || s.deletedAt) fail("not_found", "That audience test doesn’t exist.");
+  return s;
+}
+/** Each audience's test, in the study's order. A deleted one is null. */
+async function testsOf(ctx: QueryCtx | MutationCtx, s: Doc<"studies">) {
+  const rows = await ctx.db.query("runs").withIndex("by_study", (q) => q.eq("study", s.uuid)).take(MOST_AUDIENCES * 2);
+  return s.audiences.map((a) => rows.find((r) => r.uuid === a.run && !r.deletedAt) ?? null);
+}
+const brief = (r: Doc<"runs"> | null) => r && ({
+  uuid: r.uuid, status: r.status, pause: r.pause ?? null, stage: r.stage ?? null, done: r.done, visitors: r.visitors, date: r.date, score: graded(r) ? r.score! : null, headline: r.headline ?? null, charged: r.charged,
+});
+/** What the backend knows of a study's grade: every audience's grade, combined as the study is weighted. */
+export async function gradeOf(ctx: QueryCtx | MutationCtx, s: Doc<"studies">) {
+  const tests = await testsOf(ctx, s), parts = tests.map((r) => ({ score: r && graded(r) ? r.score! : null, visitors: r?.done ?? 0 }));
+  return { tests, score: tests.every((r) => r && r.status === "finished") ? combined(parts, s.weight) : null };
+}
+async function shape(ctx: QueryCtx, s: Doc<"studies">, user?: Doc<"users">) {
+  const { tests, score } = await gradeOf(ctx, s);
+  return {
+    uuid: s.uuid, host: s.host, weight: s.weight as Weight, createdAt: s.createdAt, score, mine: Boolean(user && s.by === user._id),
+    matching: s.matching ? (JSON.parse(s.matching) as string[][]) : null,
+    audiences: s.audiences.map((a, n) => ({ set: a.set, name: a.name, run: a.run, test: brief(tests[n]!) })),
+  };
+}
+
+/** One audience test with its audiences and how far each has got. */
+export const get = internalQuery({
+  args: { token: v.string(), team: teamArg, uuid: v.string() },
+  handler: async (ctx, args) => {
+    const { team, user } = await caller(ctx, args.token, args.team, "runs:read");
+    return await shape(ctx, await findStudy(ctx, team._id, args.uuid), user);
+  },
+});
+
+/** A website's audience tests, newest first. */
+export const ofHost = internalQuery({
+  args: { token: v.string(), team: teamArg, host: v.string() },
+  handler: async (ctx, args) => {
+    const { team, user } = await caller(ctx, args.token, args.team, "runs:read");
+    const rows = await ctx.db.query("studies").withIndex("by_team_host", (q) => q.eq("team", team._id).eq("host", args.host.trim().toLowerCase().replace(/^www\./, ""))).order("desc").take(20);
+    return await Promise.all(rows.filter((s) => !s.deletedAt).map((s) => shape(ctx, s, user)));
+  },
+});
+
+/** Starts one test per audience, all together or not at all. The web server has checked every body against the engine's format. */
+export const create = internalMutation({
+  args: {
+    token: v.string(), team: teamArg, uuid: v.string(), host: v.string(), date: v.number(),
+    source: v.union(v.literal("web"), v.literal("api"), v.literal("mcp")),
+    signedIn: v.optional(v.boolean()), kind: v.optional(runKind), folder: v.optional(v.string()),
+    tests: v.array(v.object({ uuid: v.string(), body: v.string(), visitors: v.number(), limit: v.number(), audience })),
+  },
+  handler: async (ctx, { token, team: teamId, folder, tests, ...args }) => {
+    const { team, user, program } = await caller(ctx, token, teamId, "runs:write");
+    if (!UUID.test(args.uuid)) fail("invalid", "That test can’t be read.");
+    if (tests.length < 2 || tests.length > MOST_AUDIENCES) fail("invalid", `Choose from 2 to ${MOST_AUDIENCES} audiences.`);
+    if (new Set(tests.map((t) => t.audience.set)).size !== tests.length) fail("invalid", "Choose each audience once.");
+    if (args.kind === "quick") fail("invalid", "A quick check uses one group of visitors.");
+    for (const id of [args.uuid, ...tests.map((t) => t.uuid)]) {
+      if ((await ctx.db.query("runs").withIndex("by_uuid", (q) => q.eq("uuid", id)).unique()) || (await ctx.db.query("studies").withIndex("by_uuid", (q) => q.eq("uuid", id)).unique())) fail("taken", "Use a new id.");
+    }
+    if (new Set(tests.map((t) => t.uuid)).size !== tests.length) fail("taken", "Use a new id.");
+    if (args.signedIn && (program || !user || !(await signIns.has(ctx, team._id, user._id, args.host)))) fail("invalid", "Sign in to the website first.");
+    const host = args.host.trim().toLowerCase().replace(/^www\./, "").slice(0, 253), into = folder ? (await folderOf(ctx, team._id, folder))._id : undefined;
+    await startRuns(ctx, team, user?._id, tests.map((t) => ({
+      uuid: t.uuid, body: t.body, visitors: t.visitors, limit: t.limit, host, date: args.date, source: args.source, place: "cloud" as const, signedIn: args.signedIn, kind: args.kind, folder: into, study: args.uuid, audience: t.audience,
+    })));
+    const audiences = tests.map((t) => ({ set: t.audience.set.slice(0, 64), name: t.audience.name.slice(0, 80), run: t.uuid }));
+    await ctx.db.insert("studies", { team: team._id, uuid: args.uuid, host, audiences, weight: "equal", by: user?._id, createdAt: Date.now() });
+    await remember(ctx, team._id, host, audiences);
+    return { study: args.uuid, runs: tests.map((t) => t.uuid) };
+  },
+});
+
+/** Starts a study from the backend itself, for a schedule. Credit and limits are checked as for any test. */
+export async function startStudy(ctx: MutationCtx, team: Doc<"teams">, by: Id<"users">, uuid: string, host: string, tests: { uuid: string; body: string; visitors: number; limit: number; audience: { set: string; name: string } }[], extra: { folder?: Id<"folders">; schedule?: Id<"schedules">; kind?: "full" | "quick"; signedIn?: boolean }) {
+  const now = Date.now();
+  await startRuns(ctx, team, by, tests.map((t) => ({ ...t, host, date: now, source: "schedule" as const, place: "cloud" as const, ...extra, study: uuid })));
+  const audiences = tests.map((t) => ({ set: t.audience.set, name: t.audience.name, run: t.uuid }));
+  await ctx.db.insert("studies", { team: team._id, uuid, host, audiences, weight: "equal", by, createdAt: now });
+}
+
+/** How the combined grade counts each audience. Viewers can switch it on their screen; this keeps it for everyone. */
+export const setWeight = internalMutation({
+  args: { token: v.string(), team: teamArg, uuid: v.string(), weight },
+  handler: async (ctx, args) => {
+    const { team } = await caller(ctx, args.token, args.team, "runs:write");
+    const s = await findStudy(ctx, team._id, args.uuid);
+    if (s.weight !== args.weight) await ctx.db.patch(s._id, { weight: args.weight });
+  },
+});
+
+/**
+ * Before the one matching pass after every audience has finished: says whether to run it, so two people opening the report pay once.
+ * "done" when a result is kept, "busy" while someone else's pass may still be going.
+ */
+export const claimMatching = internalMutation({
+  args: { token: v.string(), team: teamArg, uuid: v.string() },
+  handler: async (ctx, args) => {
+    const { team } = await caller(ctx, args.token, args.team, "runs:write");
+    const s = await findStudy(ctx, team._id, args.uuid), now = Date.now();
+    if (s.matching) return "done" as const;
+    if (s.matchingAt && now - s.matchingAt < 10 * 60_000) return "busy" as const;
+    const { tests } = await gradeOf(ctx, s);
+    if (!tests.every((r) => r === null || ["finished", "failed", "interrupted"].includes(r.status))) fail("invalid", "The audiences are still running.");
+    await ctx.db.patch(s._id, { matchingAt: now });
+    return "go" as const;
+  },
+});
+export const saveMatching = internalMutation({
+  args: { token: v.string(), team: teamArg, uuid: v.string(), groups: v.array(v.array(v.string())) },
+  handler: async (ctx, args) => {
+    const { team } = await caller(ctx, args.token, args.team, "runs:write");
+    const s = await findStudy(ctx, team._id, args.uuid);
+    const groups = args.groups.slice(0, 200).map((g) => [...new Set(g.map((k) => k.slice(0, 200)))].slice(0, MOST_AUDIENCES * 20)).filter((g) => g.length > 1);
+    await ctx.db.patch(s._id, { matching: JSON.stringify(groups), matchingAt: Date.now() });
+  },
+});

@@ -11,6 +11,7 @@
 import type * as access from "../access.js";
 import type * as admin from "../admin.js";
 import type * as afterwards from "../afterwards.js";
+import type * as audiences from "../audiences.js";
 import type * as auth from "../auth.js";
 import type * as chats from "../chats.js";
 import type * as comments from "../comments.js";
@@ -36,6 +37,7 @@ import type * as search from "../search.js";
 import type * as shares from "../shares.js";
 import type * as signIns from "../signIns.js";
 import type * as spending from "../spending.js";
+import type * as studies from "../studies.js";
 import type * as teams from "../teams.js";
 import type * as topUp from "../topUp.js";
 
@@ -49,6 +51,7 @@ declare const fullApi: ApiFromModules<{
   access: typeof access;
   admin: typeof admin;
   afterwards: typeof afterwards;
+  audiences: typeof audiences;
   auth: typeof auth;
   chats: typeof chats;
   comments: typeof comments;
@@ -74,6 +77,7 @@ declare const fullApi: ApiFromModules<{
   shares: typeof shares;
   signIns: typeof signIns;
   spending: typeof spending;
+  studies: typeof studies;
   teams: typeof teams;
   topUp: typeof topUp;
 }>;

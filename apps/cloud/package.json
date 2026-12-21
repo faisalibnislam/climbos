@@ -6,7 +6,8 @@
   "exports": {
     "./client": "./client.ts",
     "./money": "./convex/money.ts",
-    "./same": "./convex/same.ts"
+    "./same": "./convex/same.ts",
+    "./audiences": "./convex/audiences.ts"
   },
   "scripts": {
     "dev": "convex dev",

@@ -2,6 +2,7 @@
 import { inLanguage, languages, reportHtml } from "@climbos/engine";
 import { cloud } from "@/server/cloud";
 import { brandOf, facesOf } from "@/server/report";
+import { studyHtml } from "@/server/study-html";
 import { assemble } from "@/server/tests";
 
 const missing = () => new Response("<!doctype html><meta charset=utf-8><meta name=viewport content='width=device-width'><title>Not found</title><body style='font:16px system-ui;display:grid;place-items:center;min-height:90vh;margin:0;color:#333'><p>This report isn’t here. The link may have been turned off.", { status: 404, headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "x-robots-tag": "noindex" } });
@@ -15,9 +16,17 @@ export async function GET(request: Request, { params }: { params: Promise<{ shar
   }
   const asked = new URL(request.url).searchParams.get("lang"), language = languages.find((l) => l.id === asked)?.id, found = await cloud("shares.view", { share, host, language });
   if (!found) return missing();
+  if ("study" in found && found.study) {
+    const { study } = found, parts = study.parts.map((p) => ({ name: p.name, set: p.set, uuid: p.uuid, run: assemble(p) }));
+    return page(studyHtml(parts, { host: study.host, weight: study.weight, matching: study.matching, brand: await brandOf(found.brand), date: new Date(study.createdAt).toISOString() }));
+  }
+  if (!("body" in found)) return missing();
   const base = host ? `/${share}` : `/r/${share}`, run = assemble(found), [brand, face] = await Promise.all([brandOf(found.brand), facesOf(run)]), html = reportHtml(run, { brand, face, picture: (name) => `${base}/${name}`, ...(found.words ? { timeZone: "UTC" } : {}) })
     // A saved report carries its pictures inside, so its own rule allows nothing else. Here they come from this address.
     .replace("img-src data:", "img-src 'self' data:"), shown = found.words ? inLanguage(html, JSON.parse(found.words) as Record<string, string>, language!) : html;
+  return page(shown);
+}
+function page(shown: string) {
   return new Response(shown, { headers: {
     "content-type": "text/html; charset=utf-8", "cache-control": "private, no-store", "x-robots-tag": "noindex, nofollow", "referrer-policy": "no-referrer", "x-content-type-options": "nosniff",
     "content-security-policy": "default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",

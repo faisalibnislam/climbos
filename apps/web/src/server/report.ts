@@ -4,6 +4,7 @@ import { earlierOf } from "@climbos/cloud/same";
 import type { Result } from "@climbos/cloud/client";
 import { faceOf, faceUrl, inLanguage, languages, phrases, reportHtml, versusHtml, type Brand, type Run } from "@climbos/engine";
 import { cloud, CloudError, env } from "./cloud";
+import { studyHtml } from "./study-html";
 import { assemble } from "./tests";
 
 type StoredBrand = Result<"web", "shares.brand">;
@@ -79,4 +80,11 @@ export async function pdfOf(html: string) {
 export const fileName = (host: string, ext: string, what = "report") => `${host.replace(/[^\w.-]/g, "_")}-${what}.${ext}`;
 export function reportResponse(body: string | Uint8Array<ArrayBuffer>, host: string, format: "pdf" | "html") {
   return new Response(body, { headers: { "content-type": format === "pdf" ? "application/pdf" : "text/html; charset=utf-8", "content-disposition": `attachment; filename="${fileName(host, format)}"`, "cache-control": "private, no-store", "x-content-type-options": "nosniff" } });
+}
+/** The combined report of an audience test, once every audience has finished. */
+export async function exportStudy(who: Who, uuid: string, timeZone?: string) {
+  const study = await cloud("studies.get", { ...who, uuid });
+  if (study.audiences.some((a) => a.test && a.test.status !== "finished")) throw new CloudError("invalid", "The combined report is ready when every audience has finished.");
+  const [brand, parts] = await Promise.all([cloud("shares.brand", who).then(brandOf), Promise.all(study.audiences.filter((a) => a.test).map(async (a) => ({ name: a.name, set: a.set, uuid: a.run, run: assemble(await cloud("runs.get", { ...who, uuid: a.run })) })))]);
+  return { html: studyHtml(parts, { host: study.host, weight: study.weight, matching: study.matching, brand, date: new Date(study.createdAt).toISOString(), timeZone }), host: study.host };
 }

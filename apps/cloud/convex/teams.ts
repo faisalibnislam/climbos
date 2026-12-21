@@ -332,6 +332,7 @@ export const purge = internalMutation({
         ...(await ctx.db.query("schedules").withIndex("by_team", (q) => q.eq("team", team._id)).take(200)),
         ...(await ctx.db.query("problems").withIndex("by_site", (q) => q.eq("team", team._id)).take(500)),
         ...(await ctx.db.query("trackers").withIndex("by_team", (q) => q.eq("team", team._id)).take(50)),
+        ...(await ctx.db.query("studies").withIndex("by_team", (q) => q.eq("team", team._id)).take(500)),
       ];
       for (const r of rows) await ctx.db.delete(r._id);
       if (team.branding?.logo) await ctx.storage.delete(team.branding.logo);

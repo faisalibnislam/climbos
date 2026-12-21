@@ -13,7 +13,8 @@ import { act, answerOf, describePeople, gateway, plainly, translateAll, writePeo
 import { plan as planSearch, rank as rankSearch, type Plan } from "./ask";
 import { textsOf } from "./report";
 import { deviceName, forget, ipOf, isMacApp, keep } from "./session";
-import { assemble, people, prepare, retest, startTest, type StartInput } from "./tests";
+import { assemble, audiencesOf, people, prepare, prepareAudiences, retest, startAudiences, startTest, type StartInput } from "./tests";
+import { looseFindings, MATCH_LABEL, matchFindings } from "./match";
 import { type Act, actIn, closeWindow, keepWindow, lookAt, openWindow } from "./window";
 
 export const direct = [
@@ -21,7 +22,8 @@ export const direct = [
   "teams.create", "teams.get", "teams.rename", "teams.setDefaults", "teams.invite", "teams.cancelInvite", "teams.answerInvite", "teams.setRole", "teams.remove", "teams.handOver", "teams.destroy",
   "teams.setBranding", "teams.setDomain", "teams.history", "credits.history", "credits.balance", "credits.checkout", "spending.list", "spending.steps",
   "runs.list", "runs.get", "runs.pair", "runs.file", "runs.control", "runs.remove", "runs.sets",
-  "projects.list", "projects.tests", "projects.set", "projects.reorder", "projects.remove",
+  "projects.list", "projects.tests", "projects.set", "projects.reorder", "projects.remove", "projects.setAudiences",
+  "studies.get", "studies.ofHost", "studies.setWeight", "shares.createStudy", "shares.removeStudy", "shares.ofStudy",
   "folders.list", "folders.save", "folders.remove", "folders.sendReport", "schedules.list", "schedules.change", "schedules.remove", "topUp.set", "topUp.stop", "topUp.again",
   "problems.list", "problems.mark", "afterwards.questions", "afterwards.languages", "fixes.connect", "fixes.disconnect", "fixes.of",
   "signIns.list", "signIns.remove", "shares.create", "shares.remove", "shares.of", "keys.create", "keys.remove", "keys.list", "keys.client", "keys.approve", "keys.disconnect", "hooks.add", "hooks.remove", "hooks.list",
@@ -90,11 +92,20 @@ export const custom = {
     const mac = p.place === "mac", chat = mac && p.chat ? String(p.chat).slice(0, 40) : undefined;
     return await startTest({ token, team: p.team, source: chat ? "chat" : mac ? "mac" : "web", place: mac ? "mac" : "cloud", chat, signedIn: p.signedIn === true }, p, start);
   },
+  /** An audience test: the same choices as a test, with two groups or more in `sets`. One linked test per audience. */
+  "tests.startAudiences": async (a: Ask, p: StartInput & { team: Team; signedIn?: boolean }) => {
+    const token = signedIn(a), sets = audiencesOf(p);
+    if (!sets) throw new CloudError("invalid", "Choose two groups of visitors or more.");
+    return await startAudiences({ token, team: p.team, source: "web", signedIn: p.signedIn === true }, p, await cloud("teams.get", { token, team: p.team }), sets);
+  },
   /** The same choices as a test, started by the clock or by an update. */
   "schedules.create": async (a: Ask, p: StartInput & { team: Team; signedIn?: boolean; every: "week" | "month" | "update"; firstAt: number; drop: number }) => {
-    const token = signedIn(a), who = { token, team: p.team, signedIn: p.signedIn === true }, { setup, limit, kind, folder, other } = await prepare(who, p, await cloud("teams.get", { token, team: p.team }));
+    const token = signedIn(a), who = { token, team: p.team, signedIn: p.signedIn === true }, start = await cloud("teams.get", { token, team: p.team }), sets = audiencesOf(p);
+    // Every audience at once: the schedule keeps one setup per audience and starts them as an audience test.
+    const parts = sets ? await prepareAudiences(who, p, start, sets) : null, { setup, limit, kind, folder, other } = parts ? parts[0]! : await prepare(who, { ...p, sets: undefined, counts: undefined }, start);
     if (other) throw new CloudError("invalid", "A comparison can’t be scheduled. Schedule a test of your own website.");
-    return await cloud("schedules.create", { ...who, url: setup.url, host: hostOf(setup.url), setup: JSON.stringify(setup), visitors: setup.personas.length, limit, kind, folder, every: p.every, firstAt: Number(p.firstAt), drop: Number(p.drop) });
+    return await cloud("schedules.create", { ...who, url: setup.url, host: hostOf(setup.url), setup: JSON.stringify(setup), visitors: setup.personas.length, limit, kind, folder, every: p.every, firstAt: Number(p.firstAt), drop: Number(p.drop),
+      ...(parts ? { audiences: parts.map((x) => ({ set: x.audience.set, name: x.audience.name, setup: JSON.stringify(x.setup), visitors: x.setup.personas.length, limit: x.limit })) } : {}) });
   },
   /** Smart search, in two steps so the page can say what is happening: the question as filters, then the best matches. Both are one action in Spending. */
   "search.plan": async (a: Ask, p: { team: Team; query: string }) => {
@@ -106,6 +117,21 @@ export const custom = {
     const found = await cloud("search.candidates", { token, team: p.team, ...plan });
     const what = { id, label: `Searched: ${query.length > 70 ? `${query.slice(0, 70)}…` : query}`, kind: "search" as const };
     return { ...(await plainly(() => rankSearch(gateway(token, p.team, what), query, found.items, a.request.signal))), scanned: found.scanned, considered: found.items.length };
+  },
+  /**
+   * The one matching pass of an audience test, once every audience has finished: Haiku says which findings without a shared problem key
+   * are the same problem. Charged as credit and shown in Spending. Answers null while someone else's pass is going.
+   */
+  "studies.match": async (a: Ask, p: { team: Team; uuid: string }) => {
+    const token = signedIn(a), which = { token, team: p.team, uuid: String(p.uuid) }, study = await cloud("studies.get", which);
+    if (study.matching) return study.matching;
+    const claim = await cloud("studies.claimMatching", which);
+    if (claim === "busy") return null;
+    if (claim === "done") return (await cloud("studies.get", which)).matching ?? [];
+    const parts = await Promise.all(study.audiences.filter((x) => x.test?.status === "finished").map(async (x) => ({ uuid: x.run, run: assemble(await cloud("runs.get", { token, team: p.team, uuid: x.run })) })));
+    const groups = await plainly(() => matchFindings(gateway(token, p.team, { id: `study:${study.uuid}:match`, label: MATCH_LABEL, kind: "matching" }), looseFindings(parts), a.request.signal));
+    await cloud("studies.saveMatching", { ...which, groups });
+    return groups;
   },
   "tests.retest": async (a: Ask, p: { team: Team; uuid: string; finding: string }) => await retest({ token: signedIn(a), team: p.team, source: "web" }, String(p.uuid), String(p.finding)),
   "visitor.ask": async (a: Ask, p: { team: Team; uuid: string; visit: string; question: string }) => {

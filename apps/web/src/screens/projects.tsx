@@ -7,7 +7,10 @@ import { letter } from "@climbos/engine";
 import { call, refresh, useAct, useData, type Answer } from "@/lib/call";
 import { day, plural, when } from "@/lib/format";
 import { Button, ButtonLink, Card, type Choice, Confirm, cx, Empty, Grade, Icon, IconButton, Menu, Notice, PageHeader, Row, Scroll, Search, Select, Sheet, Tabs, Tag, Waiting } from "@/ui/kit";
-import { blank, draft, useApp } from "./app";
+import { MOST_AUDIENCES } from "@climbos/cloud/audiences";
+import { colorOf } from "@/lib/study";
+import { blank, draft, spends, useApp } from "./app";
+import { useSets } from "./sets";
 
 export type Site = Answer<"projects.list">[number];
 type Test = Answer<"projects.tests">["tests"][number];
@@ -227,9 +230,10 @@ export function Project({ host }: { host: string }) {
             <Tile label="Trend"><Trend scores={graded.slice(0, 8).map((t) => t.score!).reverse()} w={180} h={32} /></Tile>
             <Tile label="Open problems" href="/app/problems"><span className="text-figure tabular-nums">{site?.problems ?? 0}</span></Tile>
           </div>
+          <Audiences host={data.host} folder={data.folder} audiences={data.audiences} />
           <Card title="Tests" note={site?.nextAt ? <>The next scheduled test is on {day(site.nextAt)}. <Link href="/app/schedules" className="text-sage hover:underline">Schedules</Link></> : undefined}>
             {data.tests.map((t) => (
-              <Row key={t.uuid} title={<Link href={t.pair ? `/app/compare/${t.pair}` : `/app/tests/${t.uuid}`} className="font-medium hover:underline">{t.headline ?? kindOf(t)}</Link>} note={`${when(t.date)} · ${kindOf(t)}${STATUS[t.status] ? ` · ${t.status === "running" ? `${t.done} of ${t.visitors} done` : STATUS[t.status]}` : ""}`}>
+              <Row key={t.uuid} title={<Link href={t.pair ? `/app/compare/${t.pair}` : `/app/tests/${t.uuid}`} className="font-medium hover:underline">{t.headline ?? kindOf(t)}</Link>} note={`${when(t.date)} · ${kindOf(t)}${t.audience ? ` · ${t.audience}` : ""}${STATUS[t.status] ? ` · ${t.status === "running" ? `${t.done} of ${t.visitors} done` : STATUS[t.status]}` : ""}`}>
                 {t.score !== null ? <Grade letter={letter(t.score)} size={26} /> : ["queued", "running"].includes(t.status) ? <span role="img" aria-label="Running" className="size-4 animate-spin rounded-full border-2 border-leaf border-t-transparent motion-reduce:animate-none" /> : null}
               </Row>
             ))}
@@ -239,6 +243,37 @@ export function Project({ host }: { host: string }) {
       {sheet === "move" && <MoveSheet hosts={[data.host]} current={data.folder} onClose={() => setSheet(null)} />}
       {sheet === "delete" && <DeleteConfirm hosts={[data.host]} tests={data.tests.length} onClose={() => setSheet(null)} onDone={() => router.push("/app/projects")} />}
     </>
+  );
+}
+type Audience = Answer<"projects.tests">["audiences"][number];
+/** The groups of visitors this site is tested with. "Test all audiences" opens New test with all of them ticked. */
+function Audiences({ host, folder, audiences }: { host: string; folder: string | null; audiences: Audience[] }) {
+  const { team, role } = useApp(), router = useRouter(), { sets } = useSets(), [adding, setAdding] = useState(false), [pick, setPick] = useState(""), { busy, error, act } = useAct(), can = spends(role);
+  const save = (list: { set: string; name: string }[]) => act(async () => { await call("projects.setAudiences", { team, host, audiences: list }); refresh("projects.tests"); });
+  const left = sets.filter((x) => !audiences.some((a) => a.set === x.id)), full = audiences.length >= MOST_AUDIENCES;
+  const testAll = () => {
+    const ids = audiences.map((a) => a.set).filter((id) => sets.some((x) => x.id === id));
+    draft.now = { ...blank(), address: `https://${host}`, folder: folder ?? "", set: ids[0] ?? blank().set, sets: ids.length > 1 ? ids : [] };
+    router.push("/app");
+  };
+  return (
+    <Card title="Audiences" note={audiences.length ? "Each audience is tested by its own group of visitors." : "Test the site with two groups of visitors or more to compare how each one sees it."}
+      action={can ? <span className="flex gap-2">{!full && left.length > 0 && <Button size="small" icon="plus" onClick={() => { setPick(left[0]!.id); setAdding(true); }}>Add</Button>}{audiences.length > 1 && <Button size="small" kind="primary" onClick={testAll}>Test all audiences</Button>}</span> : undefined}>
+      {audiences.map((a, n) => (
+        <Row key={a.set} title={<span className="flex items-center gap-2"><span aria-hidden className="size-2.5 shrink-0 rounded-full" style={{ background: colorOf(n) }} />{a.name}</span>} note={a.gradeAt ? `Last graded ${day(a.gradeAt)}` : "Not tested yet"}>
+          <span className="flex items-center gap-3">
+            {a.trend.length > 1 && <Trend scores={a.trend} />}
+            {a.grade !== null ? (a.run ? <Link href={`/app/tests/${a.run}`} aria-label={`${a.name}’s latest report`}><Grade letter={letter(a.grade)} size={26} /></Link> : <Grade letter={letter(a.grade)} size={26} />) : <span className="text-fg-3">—</span>}
+            {can && <IconButton name="xmark" title={`Remove ${a.name}`} disabled={busy} onClick={() => void save(audiences.filter((x) => x.set !== a.set).map(({ set, name }) => ({ set, name })))} />}
+          </span>
+        </Row>
+      ))}
+      {error && <Notice text={error} />}
+      {adding && <Sheet open title="Add an audience" onClose={() => setAdding(false)} onSubmit={() => void save([...audiences.map(({ set, name }) => ({ set, name })), { set: pick, name: sets.find((x) => x.id === pick)?.name ?? "Visitors" }]).then((ok) => { if (ok) setAdding(false); })}
+        footer={<><Button onClick={() => setAdding(false)}>Cancel</Button><Button kind="primary" type="submit" disabled={busy || !pick}>{busy ? "Adding…" : "Add"}</Button></>}>
+        <Row title="Visitors from"><Select label="Visitors from" value={pick} options={left.map((x) => x.id)} title={(id) => sets.find((x) => x.id === id)?.name ?? ""} onChange={setPick} /></Row>
+      </Sheet>}
+    </Card>
   );
 }
 function Tile({ label, children, href }: { label: string; children: React.ReactNode; href?: string }) {

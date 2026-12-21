@@ -11,6 +11,8 @@ import { send } from "./mail";
 import { modelsOf } from "./models";
 import { startRuns } from "./runs";
 import { every, runKind } from "./schema";
+import { MOST_AUDIENCES } from "./audiences";
+import { startStudy } from "./studies";
 import * as signIns from "./signIns";
 
 /** Tests after updates start at most once in this time, however often a website changes. */
@@ -28,6 +30,7 @@ export const list = internalQuery({
       id: s._id as string, host: s.host, url: s.url, every: s.every, on: s.on, nextAt: s.nextAt, lastAt: s.lastAt ?? null, visitors: s.visitors, limit: s.limit, kind: s.kind, drop: s.drop, folder: (s.folder ?? null) as string | null,
       problem: s.problem ?? null, hook: `${site()}/api/updated/${s.hook}`, by: (await ctx.db.get(s.by))?.name ?? "",
       grades: (await ctx.db.query("runs").withIndex("by_schedule", (q) => q.eq("schedule", s._id)).order("desc").take(12)).filter((r) => !r.deletedAt && r.status === "finished").map((r) => ({ uuid: r.uuid, score: r.score ?? null, date: r.date })).reverse(),
+      /** The audiences it runs together, when it runs more than one. */ audiences: s.audiences?.map((a) => a.name) ?? null,
     })));
   },
 });
@@ -38,9 +41,13 @@ export const create = internalMutation({
     token: v.string(), team: v.id("teams"), url: v.string(), host: v.string(), setup: v.string(), visitors: v.number(), limit: v.number(), kind: runKind, every,
     /** The first start. The browser works it out, so the hour is the person's own. */
     firstAt: v.number(), drop: v.number(), folder: v.optional(v.string()), signedIn: v.boolean(),
+    /** Every audience at once: one test each, linked as an audience test. */
+    audiences: v.optional(v.array(v.object({ set: v.string(), name: v.string(), setup: v.string(), visitors: v.number(), limit: v.number() }))),
   },
   handler: async (ctx, { token, team: teamId, folder, firstAt, signedIn, ...args }) => {
     const { team, user } = await member(ctx, token, teamId), now = Date.now();
+    if (args.audiences && (args.audiences.length < 2 || args.audiences.length > MOST_AUDIENCES || args.kind === "quick")) fail("invalid", `A schedule runs one audience or 2 to ${MOST_AUDIENCES} of them, in a full test.`);
+    if (args.audiences?.some((a) => a.setup.length > 700_000 || a.visitors < 1 || a.visitors > 50)) fail("invalid", "That test can’t be read.");
     if ((await ctx.db.query("schedules").withIndex("by_team", (q) => q.eq("team", team._id)).take(MOST)).length >= MOST) fail("invalid", `A team can have ${MOST} schedules.`);
     if (args.setup.length > 700_000 || args.visitors < 1 || args.visitors > 50) fail("invalid", "That test can’t be read.");
     if (signedIn && !(await signIns.has(ctx, team._id, user._id, args.host))) fail("invalid", "Sign in to the website first.");
@@ -102,6 +109,11 @@ export const tick = internalMutation({
 });
 export const start = internalMutation({ args: { id: v.id("schedules") }, handler: async (ctx, { id }) => { const s = await ctx.db.get(id); if (s?.on) await begin(ctx, s); } });
 
+/** A random version 4 UUID. */
+function newId() {
+  const b = [...bytes(16)].map((x, n) => (n === 6 ? (x & 15) | 64 : n === 8 ? (x & 63) | 128 : x).toString(16).padStart(2, "0")).join("");
+  return `${b.slice(0, 8)}-${b.slice(8, 12)}-${b.slice(12, 16)}-${b.slice(16, 20)}-${b.slice(20)}`;
+}
 /** Starts the test, or says why it can't and tells the person who set it up. */
 async function begin(ctx: MutationCtx, s: Doc<"schedules">): Promise<string | null> {
   const team = await ctx.db.get(s.team), person = await ctx.db.get(s.by), now = Date.now();
@@ -120,9 +132,16 @@ async function begin(ctx: MutationCtx, s: Doc<"schedules">): Promise<string | nu
   try {
     const setup = JSON.parse(s.setup) as { signedIn?: boolean };
     if (setup.signedIn && !(await signIns.has(ctx, s.team, s.by, s.host))) return await stop("The saved sign-in has ended. Sign in to the website again and make a new schedule.", true);
-    const { use } = await modelsOf(ctx, team), b = [...bytes(16)].map((x, n) => (n === 6 ? (x & 15) | 64 : n === 8 ? (x & 63) | 128 : x).toString(16).padStart(2, "0")).join("");
-    const uuid = `${b.slice(0, 8)}-${b.slice(8, 12)}-${b.slice(12, 16)}-${b.slice(16, 20)}-${b.slice(20)}`;
-    const run = { id: uuid, date: new Date(now).toISOString().replace(/\.\d+Z$/, "Z"), setup: { ...setup, visitorModel: use.visitors, reportModel: use.report, prepareModel: use.prepare, situationModel: use.situations, checkModel: use.check }, status: "running", visits: [], spent: 0 };
+    const { use } = await modelsOf(ctx, team), uuid = newId();
+    const models = { visitorModel: use.visitors, reportModel: use.report, prepareModel: use.prepare, situationModel: use.situations, checkModel: use.check };
+    if (s.audiences && s.audiences.length > 1) {
+      // Every audience: one test each, linked as an audience test.
+      const tests = s.audiences.map((a) => { const id = newId(); return { uuid: id, body: JSON.stringify({ id, date: new Date(now).toISOString().replace(/\.\d+Z$/, "Z"), setup: { ...(JSON.parse(a.setup) as object), ...models }, status: "running", visits: [], spent: 0 }), visitors: a.visitors, limit: a.limit, audience: { set: a.set, name: a.name } }; });
+      await startStudy(ctx, team, s.by, newId(), s.host, tests, { kind: s.kind, folder: s.folder, schedule: s._id, signedIn: setup.signedIn });
+      await ctx.db.patch(s._id, { lastAt: now, problem: undefined, waiting: undefined });
+      return null;
+    }
+    const run = { id: uuid, date: new Date(now).toISOString().replace(/\.\d+Z$/, "Z"), setup: { ...setup, ...models }, status: "running", visits: [], spent: 0 };
     await startRuns(ctx, team, s.by, [{ uuid, body: JSON.stringify(run), host: s.host, visitors: s.visitors, limit: s.limit, date: now, source: "schedule", place: "cloud", signedIn: setup.signedIn, kind: s.kind, folder: s.folder, schedule: s._id }]);
     await ctx.db.patch(s._id, { lastAt: now, problem: undefined, waiting: undefined });
     return null;

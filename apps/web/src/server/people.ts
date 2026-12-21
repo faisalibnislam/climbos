@@ -5,7 +5,7 @@ import { Analyst, askVisitor, batches, ClaudeError, StreamReader, translate, typ
 import { CloudError, env } from "./cloud";
 
 /** `what` groups the calls of one thing a person did, for the Spending list. */
-export type Act = { id: string; label: string; kind: "visitors" | "questions" | "translate" | "assistant" | "search" };
+export type Act = { id: string; label: string; kind: "visitors" | "questions" | "translate" | "assistant" | "search" | "matching" };
 export const act = (kind: Act["kind"], label: string): Act => ({ id: randomUUID(), label, kind });
 export function gateway(token: string, team: string, what?: Act): Brain {
   return {

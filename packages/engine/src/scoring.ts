@@ -50,8 +50,9 @@ export function stats(run: Run) {
   };
 }
 
-export type GroupKind = "age" | "device" | "skill" | "patience" | "language" | "country" | "need" | "gender" | "income" | "job";
-export const groupKinds = ids<GroupKind>("group");
+export type GroupKind = "age" | "device" | "skill" | "patience" | "language" | "country" | "need" | "gender" | "income" | "job" | "audience";
+/** "audience" is left out: only a combined report of several audiences has it. */
+export const groupKinds = ids<GroupKind>("group").filter((k) => k !== "audience");
 /** Groups where a model's stereotypes could pass for results. */
 export const needsCaution = (k: GroupKind) => ["gender", "income", "country", "job"].includes(k);
 function groupOf(k: GroupKind, v: Visit): string {
@@ -67,6 +68,7 @@ function groupOf(k: GroupKind, v: Visit): string {
     case "gender": return p.gender;
     case "income": return title("income", p.income);
     case "job": return p.occupation.charAt(0).toUpperCase() + p.occupation.slice(1);
+    case "audience": return v.audience ?? "Unknown";
   }
 }
 const titles = (k: "english" | "need" | "income") => ids(k).map((i) => title(k, i));
@@ -75,8 +77,9 @@ const ORDER: Partial<Record<GroupKind, string[]>> = { age: ["18–29", "30–44"
 export type GroupRow = { name: string; count: number; understood: number; friction: number; clarity: number; ease: number; trust: number; wouldReturn: number };
 /** Below this, a difference says more about the individual than the group. */
 export const isSmall = (r: GroupRow) => r.count < 3;
-export function groupRows(k: GroupKind, run: Run): GroupRow[] {
-  const understood = new Set(run.analysis?.understood), groups = Map.groupBy(completed(run), (v) => groupOf(k, v)), order = ORDER[k] ?? [];
+/** `named` puts the groups in that order, such as audiences in the order they were added. */
+export function groupRows(k: GroupKind, run: Run, named?: string[]): GroupRow[] {
+  const understood = new Set(run.analysis?.understood), groups = Map.groupBy(completed(run), (v) => groupOf(k, v)), order = named ?? ORDER[k] ?? [];
   const place = (name: string) => (order.includes(name) ? order.indexOf(name) : 99);
   return [...groups].map(([name, visits]): GroupRow => {
     const of = (key: "clarity" | "ease" | "trust" | "would_return") => average(visits.map((v) => v.interview![key]));

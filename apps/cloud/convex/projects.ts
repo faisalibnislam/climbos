@@ -6,6 +6,9 @@ import { internalMutation, internalQuery, type MutationCtx, type QueryCtx } from
 import { member } from "./access";
 import { fail } from "./lib";
 import { folderOf } from "./folders";
+import { MOST_AUDIENCES } from "./audiences";
+import { audience } from "./schema";
+import { gradeOf } from "./studies";
 
 /** How many of the newest tests the list reads. Older sites with a row are looked up one by one. */
 const RECENT = 300;
@@ -20,6 +23,11 @@ async function rowOf(ctx: MutationCtx, team: Id<"teams">, host: string) {
   const found = await ctx.db.query("projects").withIndex("by_team_host", (q) => q.eq("team", team).eq("host", host)).unique();
   if (found) return found;
   return (await ctx.db.get(await ctx.db.insert("projects", { team, host, updatedAt: Date.now() })))!;
+}
+/** Keeps the audiences a site was last tested with, so "Test all audiences" starts the same set. */
+export async function remember(ctx: MutationCtx, team: Id<"teams">, host: string, list: { set: string; name: string }[]) {
+  const p = await rowOf(ctx, team, norm(host));
+  await ctx.db.patch(p._id, { audiences: list.slice(0, MOST_AUDIENCES).map((a) => ({ set: a.set, name: a.name })), updatedAt: Date.now() });
 }
 /** The site's own tests, newest first: not the other side of a comparison. */
 async function testsOf(ctx: QueryCtx | MutationCtx, team: Id<"teams">, host: string, most: number) {
@@ -37,6 +45,7 @@ function cleanHosts(hosts: string[]) {
 const brief = (r: Doc<"runs">, other: string | null) => ({
   uuid: r.uuid, pair: r.pair ?? null, other, status: r.status, date: r.date, score: graded(r) ? r.score! : null, kind: r.kind ?? ("full" as const),
   done: r.done, visitors: r.visitors, relation: r.relation ?? null, retest: Boolean(r.retest), condition: r.condition ?? null, headline: r.headline ?? null,
+  study: r.study ?? null, audience: r.audience?.name ?? null,
 });
 
 export const list = internalQuery({
@@ -54,13 +63,21 @@ export const list = internalQuery({
     for (const p of await ctx.db.query("problems").withIndex("by_site", (q) => q.eq("team", team._id)).take(4000)) if (p.state === "open") open.set(norm(p.host), (open.get(norm(p.host)) ?? 0) + 1);
     const next = new Map<string, number>();
     for (const s of await ctx.db.query("schedules").withIndex("by_team", (q) => q.eq("team", team._id)).take(300)) if (s.on) { const h = norm(s.host); next.set(h, Math.min(next.get(h) ?? Infinity, s.nextAt)); }
+    // When the newest graded test was part of an audience test, the site's grade is that test's combined grade.
+    const studied = new Map<string, number | null>();
+    for (const r of byHost.values()) {
+      const g = r.find(graded);
+      if (g?.study && !studied.has(g.study)) { const st = await ctx.db.query("studies").withIndex("by_uuid", (q) => q.eq("uuid", g.study!)).unique(); studied.set(g.study, st && !st.deletedAt ? (await gradeOf(ctx, st)).score : null); }
+    }
     const out = [...byHost].map(([host, tests]) => {
       const latest = tests[0]!, p = meta.get(host), grades = tests.filter(graded), folder = (p?.folder as string | undefined) ?? tests.find((t) => t.folder)?.folder;
+      const first = grades[0], combinedGrade = first?.study ? (studied.get(first.study) ?? null) : null;
       return {
         host, pinned: Boolean(p?.pinned), order: p?.order ?? null, folder: folder && folders.has(folder) ? folder : null,
         /** A new test brings an archived site back. */ archived: p?.archivedAt !== undefined && latest.date <= p.archivedAt,
         latest: brief(latest, latest.pair ? (others.get(latest.pair) ?? null) : null),
-        grade: grades[0]?.score ?? null, gradeAt: grades[0]?.date ?? null, trend: grades.slice(0, 8).map((r) => r.score!).reverse(),
+        grade: combinedGrade ?? grades[0]?.score ?? null, gradeAt: grades[0]?.date ?? null, trend: grades.slice(0, 8).map((r) => r.score!).reverse(),
+        /** The grade is the combined grade of the newest audience test. */ combined: combinedGrade !== null,
         running: tests.some((t) => ["queued", "running"].includes(t.status)), tests: tests.length, problems: open.get(host) ?? 0, nextAt: next.get(host) ?? null,
       };
     });
@@ -77,7 +94,12 @@ export const tests = internalQuery({
     const p = await ctx.db.query("projects").withIndex("by_team_host", (q) => q.eq("team", team._id).eq("host", host)).unique();
     const others = await Promise.all(rows.map(async (r) => (r.pair ? ((await ctx.db.query("runs").withIndex("by_pair", (q) => q.eq("pair", r.pair)).take(2)).find((x) => x.side === 1)?.host ?? null) : null)));
     const folder = (p?.folder as string | undefined) ?? rows.find((r) => r.folder)?.folder ?? null;
-    return { host, pinned: Boolean(p?.pinned), folder: folder && (await ctx.db.get(folder as Id<"folders">)) ? folder : null, archived: p?.archivedAt !== undefined && (rows[0]?.date ?? 0) <= p.archivedAt, tests: rows.map((r, n) => brief(r, others[n] ?? null)) };
+    // Each saved audience with its newest grade and the trend of its last eight.
+    const audiences = (p?.audiences ?? []).map((a) => {
+      const own = rows.filter((r) => r.audience?.set === a.set && graded(r));
+      return { set: a.set, name: a.name, grade: own[0]?.score ?? null, gradeAt: own[0]?.date ?? null, run: own[0]?.uuid ?? null, trend: own.slice(0, 8).map((r) => r.score!).reverse() };
+    });
+    return { host, pinned: Boolean(p?.pinned), folder: folder && (await ctx.db.get(folder as Id<"folders">)) ? folder : null, archived: p?.archivedAt !== undefined && (rows[0]?.date ?? 0) <= p.archivedAt, tests: rows.map((r, n) => brief(r, others[n] ?? null)), audiences };
   },
 });
 
@@ -102,6 +124,18 @@ export const set = internalMutation({
       }
       await ctx.db.patch(p._id, change);
     }
+  },
+});
+
+/** The audiences a site is tested with: add, remove or reorder them. Members and up. */
+export const setAudiences = internalMutation({
+  args: { token: v.string(), team: v.id("teams"), host: v.string(), audiences: v.array(audience) },
+  handler: async (ctx, args) => {
+    const { team } = await member(ctx, args.token, args.team), host = norm(args.host);
+    if (!host) fail("invalid", "Choose a website first.");
+    if (args.audiences.length > MOST_AUDIENCES) fail("invalid", `A site can have up to ${MOST_AUDIENCES} audiences.`);
+    const seen = new Set<string>(), list = args.audiences.filter((a) => a.set.trim() && !seen.has(a.set) && seen.add(a.set)).map((a) => ({ set: a.set.slice(0, 64), name: a.name.trim().slice(0, 80) || "Visitors" }));
+    await remember(ctx, team._id, host, list);
   },
 });
 

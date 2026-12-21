@@ -44,6 +44,8 @@ export type Setup = {
   goal?: { page?: string; text?: string };
   /** One thing made harder on purpose, for every visitor. Experimental: such a test gets no grade. */
   condition?: Condition;
+  /** The visitor group this test used. Tests of several audiences share a study and differ only here. */
+  audience?: { set: string; name: string };
 };
 export type Condition = "slow" | "largeText" | "returning" | "interrupted";
 export type Act = { comment: string; mood: Mood; issue: string; action: Action; target: string; x: number; y: number; text: string; count: number; /** The comment in the visitor’s own language. */ own_words?: string; leave_reason: Leave };
@@ -58,7 +60,8 @@ export type Interview = {
 };
 type None = Record<string, never>;
 export type VisitStatus = { waiting: None } | { browsing: None } | { interview: None } | { finished: None } | { stopped: None } | { failed: { _0: string } };
-export type Visit = { id: string; persona: Persona; device: Device; situation: string; status: VisitStatus; steps: Step[]; leaveReason: Leave; interview?: Interview; patienceLeft: number; /** How many steps it took to reach what counts as success. 0 is the first screen. */ reachedAt?: number };
+export type Visit = { id: string; persona: Persona; device: Device; situation: string; status: VisitStatus; steps: Step[]; leaveReason: Leave; interview?: Interview; patienceLeft: number; /** How many steps it took to reach what counts as success. 0 is the first screen. */ reachedAt?: number;
+  /** In a combined report of several audiences: whose visit this was. Never stored. */ audience?: string };
 
 export type Site = { name: string; purpose: string; audience: string; features: { name: string; primary: boolean }[] };
 export type Check = { id: string; area: CheckArea; title: string; result: CheckResult; detail: string; examples: string[]; /** 0 for checks that are shown but never graded. */ weight: number };

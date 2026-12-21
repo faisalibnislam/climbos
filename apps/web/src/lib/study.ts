@@ -1,0 +1,76 @@
+// The combined report of an audience test, counted from each audience's visits. The page and the exported file share it.
+import { combined, gap, merge, reached, type Gap, type Merged, type Weight } from "@climbos/cloud/audiences";
+import { completed, ids, isFriction, scorecard, title, type Finding, type Leave, type Run, type Visit } from "@climbos/engine";
+
+export type Part = { name: string; set: string; uuid: string; run: Run };
+/** Each audience's colour, in the order it was added. Always shown with its name. */
+export const AUDIENCE_COLORS = ["var(--sage)", "var(--blue)", "var(--amber)", "var(--leaf)", "var(--pine)", "var(--red)"];
+export const AUDIENCE_HEX = ["#4d6043", "#2f6670", "#a3470b", "#94c256", "#2f3c29", "#a12f4b"];
+export const colorOf = (n: number) => AUDIENCE_COLORS[n % AUDIENCE_COLORS.length]!;
+
+export const gradeOf = (p: Part) => scorecard(p.run)?.overall ?? null;
+export const overallOf = (parts: Part[], weight: Weight) => combined(parts.map((p) => ({ score: gradeOf(p), visitors: completed(p.run).length })), weight);
+
+type Measure = { id: string; title: string; /** Ratings show as "3.6 of 5"; the rest as "8 of 10". */ rating: boolean; /** Less is better. */ lower?: boolean; values: (run: Run) => number[]; applies?: (run: Run) => boolean };
+const rating = (key: "clarity" | "ease" | "trust" | "would_return") => (run: Run) => completed(run).map((v) => ((v.interview![key] - 1) / 4) * 100);
+const yes = (test: (v: Visit, run: Run) => boolean) => (run: Run) => completed(run).map((v) => (test(v, run) ? 100 : 0));
+export const MEASURES: Measure[] = [
+  { id: "understood", title: "Understood what the site is for", rating: false, values: yes((v, run) => run.analysis?.understood.includes(v.id) ?? false) },
+  { id: "task", title: "Finished the task", rating: false, values: yes((v) => v.interview?.task_outcome === "completed"), applies: (run) => run.setup.mode === "task" },
+  { id: "clarity", title: "Clarity", rating: true, values: rating("clarity") },
+  { id: "ease", title: "Ease", rating: true, values: rating("ease") },
+  { id: "trust", title: "Trust", rating: true, values: rating("trust") },
+  { id: "return", title: "Would come back", rating: true, values: rating("would_return") },
+  { id: "friction", title: "Left over a problem", rating: false, lower: true, values: yes((v) => isFriction(v.leaveReason)) },
+];
+const mean = (v: number[]) => (v.length ? v.reduce((a, b) => a + b, 0) / v.length : 0);
+/** A measure in words: "8 of 10" or "3.6 of 5". */
+export function said(m: Measure, values: number[]) {
+  if (!values.length) return "No visitors";
+  return m.rating ? `${(1 + (mean(values) / 100) * 4).toFixed(1)} of 5` : `${values.filter((x) => x === 100).length} of ${values.length}`;
+}
+export const measuresFor = (parts: Part[]) => MEASURES.filter((m) => !m.applies || parts.every((p) => m.applies!(p.run)));
+
+/** Audiences against measures, with the number in every cell. `good` is from 0 to 1, for the colour. */
+export function matrix(parts: Part[]) {
+  return measuresFor(parts).map((m) => ({ measure: m, cells: parts.map((p) => { const values = m.values(p.run), v = mean(values); return { text: said(m, values), value: v, n: values.length, good: values.length ? (m.lower ? 100 - v : v) / 100 : null }; }) }));
+}
+
+export type Difference = { measure: Measure; a: number; b: number; gap: Gap; text: string };
+/** The biggest gaps between two audiences: both with at least 5 visitors who finished, and more than 5 points apart. */
+export function differences(parts: Part[], most = 6): Difference[] {
+  const out: Difference[] = [];
+  for (const m of measuresFor(parts)) for (let a = 0; a < parts.length; a++) for (let b = a + 1; b < parts.length; b++) {
+    const x = m.values(parts[a]!.run), y = m.values(parts[b]!.run), g = gap(x, y);
+    if (!g) continue;
+    // The audience that did better first.
+    const [hi, lo] = (m.lower ? g.a < g.b : g.a > g.b) ? [a, b] : [b, a], [hv, lv] = hi === a ? [x, y] : [y, x];
+    out.push({ measure: m, a: hi, b: lo, gap: g, text: `${m.title}: ${parts[hi]!.name} ${said(m, hv)}, ${parts[lo]!.name} ${said(m, lv)}.` });
+  }
+  return out.sort((p, q) => q.gap.gap - p.gap.gap).slice(0, most);
+}
+
+export type MergedFinding = Merged<Finding>;
+/** One list of problems from every audience, matched by problem key and by the matching pass. */
+export function findingsOf(parts: Part[], weight: Weight, matching: string[][] | null): MergedFinding[] {
+  return merge(parts.map((p) => ({ run: p.uuid, finished: completed(p.run).length, findings: p.run.analysis?.findings ?? [] })), weight, matching ?? []);
+}
+/** The finding as one audience wrote it, the most serious first. */
+export const lead = (m: MergedFinding) => [...m.members].sort((a, b) => ["critical", "high", "medium", "low"].indexOf(a.finding.severity) - ["critical", "high", "medium", "low"].indexOf(b.finding.severity))[0]!;
+export const everyone = (m: MergedFinding) => m.reach.every((r) => r.of === 0 || r.hit > 0);
+export const onlyOne = (m: MergedFinding) => reached(m) === 1;
+
+/** Why visitors left, counted per audience. */
+export function leaving(parts: Part[]) {
+  return ids<Leave>("leave").map((reason) => ({ reason, title: title("leave", reason), counts: parts.map((p) => completed(p.run).filter((v) => v.leaveReason === reason).length) })).filter((r) => r.counts.some(Boolean)).sort((a, b) => b.counts.reduce((x, y) => x + y, 0) - a.counts.reduce((x, y) => x + y, 0));
+}
+
+/** Every visit of every audience in one run, for groups: ids become "<audience>-<id>" so none repeat. */
+export function mergedRun(parts: Part[]): Run {
+  const first = parts[0]!.run, key = (n: number, id: string) => `${n + 1}-${id}`;
+  return {
+    ...first,
+    visits: parts.flatMap((p, n) => p.run.visits.map((v) => ({ ...v, id: key(n, v.id), audience: p.name }))),
+    analysis: first.analysis && { ...first.analysis, understood: parts.flatMap((p, n) => (p.run.analysis?.understood ?? []).map((id) => key(n, id))), groupNotes: [] },
+  };
+}

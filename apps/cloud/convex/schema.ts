@@ -12,6 +12,8 @@ export const runKind = v.union(v.literal("full"), v.literal("quick"));
 export const relation = v.union(v.literal("competitor"), v.literal("versions"));
 export const every = v.union(v.literal("week"), v.literal("month"), v.literal("update"));
 export const trackerKind = v.union(v.literal("github"), v.literal("linear"), v.literal("jira"));
+/** The visitor group a test used: its id and its name at the time. */
+export const audience = v.object({ set: v.string(), name: v.string() });
 /** Where a comment thread sits in a report. A step is a visit's id and the step's index; text is the quote and the tab it was on. */
 export const commentAnchor = v.object({
   kind: v.union(v.literal("finding"), v.literal("step"), v.literal("report"), v.literal("text")),
@@ -213,6 +215,8 @@ export default defineSchema({
     condition: v.optional(v.string()),
     /** Two tests with the same visitors, on two websites or two versions of one. Side 0 is the team's own. */
     pair: v.optional(v.string()), side: v.optional(v.number()), relation: v.optional(relation),
+    /** Tests of one website with several audiences share a study (its uuid). Every test records its audience. */
+    study: v.optional(v.string()), audience: v.optional(audience),
     status: runStatus,
     /** The run as the engine writes it, without its visits: JSON text. */
     body: v.string(),
@@ -240,13 +244,26 @@ export default defineSchema({
     deletedAt: v.optional(v.number()),
   }).index("by_uuid", ["uuid"]).index("by_team_date", ["team", "deletedAt", "date"]).index("by_team_updated", ["team", "updatedAt"])
     .index("by_status", ["place", "status", "date"]).index("by_team_status", ["team", "place", "status"]).index("by_deleted", ["deletedAt"])
-    .index("by_pair", ["pair"]).index("by_folder", ["folder"]).index("by_schedule", ["schedule", "date"]).index("by_team_host", ["team", "host", "deletedAt", "date"]),
+    .index("by_pair", ["pair"]).index("by_folder", ["folder"]).index("by_schedule", ["schedule", "date"]).index("by_team_host", ["team", "host", "deletedAt", "date"]).index("by_study", ["study"]),
+
+  /** One test with several audiences: one run per audience, all with the same address and settings. */
+  studies: defineTable({
+    team: v.id("teams"), uuid: v.string(), host: v.string(),
+    /** In the order they were added, which also gives each its colour. `run` is the test's uuid. */
+    audiences: v.array(v.object({ set: v.string(), name: v.string(), run: v.string() })),
+    weight: v.union(v.literal("equal"), v.literal("visitors")),
+    /** Findings without a shared problem key that Claude found to be the same problem: groups of finding keys, as JSON. */
+    matching: v.optional(v.string()), matchingAt: v.optional(v.number()),
+    by: v.optional(v.id("users")), createdAt: v.number(), deletedAt: v.optional(v.number()),
+  }).index("by_uuid", ["uuid"]).index("by_team_host", ["team", "host", "createdAt"]).index("by_team", ["team", "createdAt"]),
 
   /** How a team keeps one website (a project) in its lists. Made the first time someone pins, files, orders or archives it. */
   projects: defineTable({
     team: v.id("teams"), /** Without "www.", as tests store it. */ host: v.string(),
     pinned: v.optional(v.boolean()), /** Place in the team's own order, smallest first. */ order: v.optional(v.number()),
     folder: v.optional(v.id("folders")), /** Hidden from the sidebar until restored or tested again. */ archivedAt: v.optional(v.number()), updatedAt: v.number(),
+    /** The visitor groups this site is tested with, in order. "Test all audiences" starts them together. */
+    audiences: v.optional(v.array(audience)),
   }).index("by_team", ["team"]).index("by_team_host", ["team", "host"]).index("by_folder", ["folder"]),
 
   /** A website someone signed in to for their visitors: its cookies and storage, sealed. Only that person's tests in that team use it. */
@@ -283,6 +300,8 @@ export default defineSchema({
     /** The words of the home page at the last look, and whether an update is waiting for its test. */
     print: v.optional(v.string()), waiting: v.optional(v.boolean()),
     lastAt: v.optional(v.number()), problem: v.optional(v.string()), createdAt: v.number(),
+    /** Runs every audience at once: each one's setup (JSON text) and visitor count. Without it, `setup` is the one test. */
+    audiences: v.optional(v.array(v.object({ set: v.string(), name: v.string(), setup: v.string(), visitors: v.number(), limit: v.number() }))),
   }).index("by_team", ["team"]).index("by_next", ["on", "nextAt"]).index("by_hook", ["hook"]).index("by_folder", ["folder"]),
 
   /** What someone asked a visitor after the test, and the answer. */
@@ -295,8 +314,8 @@ export default defineSchema({
   fixes: defineTable({ run: v.id("runs"), finding: v.string(), tracker: v.id("trackers"), kind: trackerKind, /** Empty until the tracker has answered. */ name: v.string(), url: v.string(), by: v.optional(v.id("users")), at: v.number() })
     .index("by_run", ["run", "finding"]),
 
-  shares: defineTable({ team: v.id("teams"), run: v.id("runs"), token: v.string(), by: v.optional(v.id("users")), createdAt: v.number() })
-    .index("by_token", ["token"]).index("by_run", ["run"]),
+  shares: defineTable({ team: v.id("teams"), run: v.id("runs"), token: v.string(), by: v.optional(v.id("users")), createdAt: v.number(), /** A link to the combined report of a study; `run` is its first test. */ study: v.optional(v.string()) })
+    .index("by_token", ["token"]).index("by_run", ["run"]).index("by_study", ["study"]),
 
   apiKeys: defineTable({
     team: v.id("teams"), name: v.string(), hash: v.string(), tail: v.string(), scopes: v.array(scope),

@@ -5,6 +5,7 @@ import { DOLLAR } from "@climbos/cloud/money";
 import { chatApp, completed, everyVisit, hostOf, isPrivate, models, newRun, builtIn, problemId, quickPeople, title, TRAITS, webAddress, withFaces, type Persona, type Run, type Setup, type Trait, type Visit } from "@climbos/engine";
 import { z } from "zod";
 import type { Args, Result } from "@climbos/cloud/client";
+import { MOST_AUDIENCES } from "@climbos/cloud/audiences";
 import { cloud, CloudError } from "./cloud";
 
 const bad = (message: string): never => { throw new CloudError("invalid", message); };
@@ -41,6 +42,9 @@ export const startInput = z.object({
   condition: z.enum(["slow", "largeText", "returning", "interrupted"]).optional(),
   /** A second website for the same visitors, and what it is to the first. */
   other: z.object({ url: z.string().max(2000), relation: z.enum(["competitor", "versions"]) }).optional(),
+  /** Two or more groups: an audience test, one test per group. `count` is visitors for each, unless `counts` has its own. */
+  sets: z.array(z.string().max(64)).max(MOST_AUDIENCES).optional(),
+  counts: z.record(z.string().max(64), z.number().int().min(1).max(50)).optional(),
 });
 /** What a quick check may use before it asks, in dollars. It usually takes about half. */
 const QUICK_LIMIT = 4;
@@ -69,27 +73,55 @@ export async function prepare(who: Who, input: StartInput, { defaults, use, mode
   if (other === url) return bad("Type two different addresses.");
   if (!chooses && (i.visitorModel || i.reportModel)) return bad("This team can’t choose the AI model. Leave visitor_model and report_model out.");
   if (i.mode === "task" && !i.task.trim()) return bad("Type the task for the visitors.");
-  const sets = await cloud("runs.sets", { token: who.token, team: who.team });
-  const chosen = sets.find((s) => s.id === (i.set ?? EVERYDAY));
-  const original = builtIn.find((b) => b.id === (i.set ?? EVERYDAY));
+  const sets = await cloud("runs.sets", { token: who.token, team: who.team }), id = i.set ?? EVERYDAY;
+  const chosen = sets.find((s) => s.id === id);
+  const original = builtIn.find((b) => b.id === id);
   if ((!original && !chosen) || chosen?.hidden) return bad("That group of visitors doesn’t exist.");
   const all = chosen ? readPeople(chosen.people) : original!.people;
-  if (!all.length) return bad("That group has no visitors yet. Add some on the Visitors page.");
+  if (!all.length) return bad(`${chosen?.name || original?.name || "That group"} has no visitors yet. Add some on the Visitors page.`);
+  const audience = { set: id, name: (chosen?.name || original?.name || "Visitors").slice(0, 80) };
   const usual = defaults.spendLimit / DOLLAR, limit = i.spendLimit ?? (i.quick ? Math.min(usual, QUICK_LIMIT) : usual);
   const page = i.goal?.page, text = i.goal?.text, goal = i.mode === "task" && (page || text) ? { ...(page ? { page } : {}), ...(text ? { text } : {}) } : undefined;
   const setup: Setup = {
     url, mode: i.mode, task: i.mode === "task" ? i.task.trim() : "", devices: i.devices, personas: withFaces(i.quick ? quickPeople(all) : all.slice(0, i.count ?? defaults.visitorCount)), signedIn: who.signedIn === true, spendLimit: limit,
     ...(who.chat ? { visitorModel: `chat/${who.chat}`, reportModel: `chat/${who.chat}`, prepareModel: `chat/${who.chat}`, parallelVisitors: 1 }
       : { visitorModel: i.visitorModel ?? use.visitors, reportModel: i.reportModel ?? use.report, prepareModel: use.prepare, situationModel: use.situations, checkModel: i.reportModel ?? use.check, parallelVisitors: i.parallel ?? defaults.parallel }),
-    ...(i.quick ? { quick: true } : {}), ...(i.ownLanguage ? { ownLanguage: true } : {}), ...(goal ? { goal } : {}), ...(i.condition ? { condition: i.condition } : {}),
+    ...(i.quick ? { quick: true } : {}), ...(i.ownLanguage ? { ownLanguage: true } : {}), ...(goal ? { goal } : {}), ...(i.condition ? { condition: i.condition } : {}), audience,
   };
-  return { setup, limit: Math.round(limit * DOLLAR), kind: i.quick ? ("quick" as const) : ("full" as const), folder: i.folder, other: other ? { url: other, relation: i.other!.relation } : undefined };
+  return { setup, limit: Math.round(limit * DOLLAR), kind: i.quick ? ("quick" as const) : ("full" as const), folder: i.folder, other: other ? { url: other, relation: i.other!.relation } : undefined, audience };
+}
+/** The groups of an audience test, or null for a test of one group. */
+export function audiencesOf(input: StartInput) {
+  const sets = [...new Set(input.sets ?? [])];
+  if (sets.length < 2) return null;
+  if (input.quick || input.other) return bad("Quick checks and comparisons use one group of visitors.");
+  if (input.condition) return bad("Trial conditions work with one group of visitors.");
+  return sets;
+}
+/**
+ * Prepares one test per audience with the same address and settings. The spending limit is split evenly;
+ * each audience has the visitor count asked for, or its own from `counts`.
+ */
+export async function prepareAudiences(who: Who, input: StartInput, start: Start, sets: string[]) {
+  const total = input.spendLimit ?? start.defaults.spendLimit / DOLLAR, each = Math.max(0.1, Math.floor((total / sets.length) * 100) / 100);
+  const parts = [];
+  for (const set of sets) parts.push(await prepare(who, { ...input, sets: undefined, counts: undefined, set, count: input.counts?.[set] ?? input.count, spendLimit: each }, start));
+  return parts;
+}
+/** Starts an audience test: one linked test per group. */
+export async function startAudiences(who: Who & { source: "web" | "api" | "mcp" }, input: StartInput, start: Start, sets: string[]) {
+  if (who.place === "mac") return bad("An audience test runs on climbOS servers.");
+  const parts = await prepareAudiences(who, input, start, sets), first = parts[0]!;
+  return await cloud("studies.create", {
+    token: who.token, team: who.team, uuid: randomUUID(), host: hostOf(first.setup.url), date: Date.now(), source: who.source, signedIn: who.signedIn, kind: first.kind, folder: first.folder,
+    tests: parts.map((p) => { const uuid = randomUUID(); return { uuid, body: JSON.stringify({ ...newRun(uuid, p.setup), visits: [] }), visitors: p.setup.personas.length, limit: p.limit, audience: p.audience }; }),
+  });
 }
 export async function startTest(who: Who & { source: Source; key?: string }, input: StartInput, start: Start) {
-  const { setup, limit, kind, folder, other } = await prepare(who, input, start);
+  const { setup, limit, kind, folder, other } = await prepare(who, { ...input, sets: undefined, counts: undefined }, start);
   const body = (url: string) => { const uuid = randomUUID(); return { uuid, host: hostOf(url), body: JSON.stringify({ ...newRun(uuid, { ...setup, url }), visits: [] }) }; };
   return await cloud("runs.create", {
-    token: who.token, team: who.team, ...body(setup.url), visitors: setup.personas.length, limit, date: Date.now(), source: who.source, place: who.place ?? "cloud", key: who.key, signedIn: who.signedIn, kind, folder, condition: setup.condition,
+    token: who.token, team: who.team, ...body(setup.url), visitors: setup.personas.length, limit, date: Date.now(), source: who.source, place: who.place ?? "cloud", key: who.key, signedIn: who.signedIn, kind, folder, condition: setup.condition, audience: setup.audience,
     other: other && { ...body(other.url), relation: other.relation },
   });
 }
@@ -106,7 +138,7 @@ export async function retest(who: { token: string; team: TeamId; source: Source;
   const setup: Setup = { ...before.setup, ...models, quick: undefined, condition: undefined, situations: undefined, personas: chosen.map((v) => v.persona) }, id = randomUUID(), limit = stored.limit;
   return await cloud("runs.create", {
     token: who.token, team: who.team, uuid: id, host: stored.host, body: JSON.stringify({ ...newRun(id, setup), visits: [] }), visitors: setup.personas.length, limit, date: Date.now(), source: who.source, place: stored.place, // a website only a Mac can reach is tested from a Mac again
-    signedIn: setup.signedIn || undefined, folder: stored.folder ?? undefined, retest: f.problem ?? problemId(before, f), retestOf: uuid,
+    signedIn: setup.signedIn || undefined, folder: stored.folder ?? undefined, retest: f.problem ?? problemId(before, f), retestOf: uuid, audience: before.setup.audience,
   });
 }
 /** The names programs use for a test's settings, where they differ from ours. */
