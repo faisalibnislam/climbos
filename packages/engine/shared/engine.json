@@ -2574,6 +2574,14 @@
       {
         "id" : "landing",
         "title" : "Landing page"
+      },
+      {
+        "id" : "creative",
+        "title" : "Picture and video"
+      },
+      {
+        "id" : "words",
+        "title" : "Words"
       }
     ],
     "device" : [

@@ -4,6 +4,10 @@ import { website } from "./website.ts";
 import { page } from "./page.ts";
 import { coldEmail, newsletter } from "./email.ts";
 import { searchAd } from "./searchAd.ts";
+import { socialAd, socialPost } from "./social.ts";
+import { banner } from "./banner.ts";
+import { profile } from "./profile.ts";
+import { prototype } from "./prototype.ts";
 
 /** What a kind of test says and checks: its wording, and the free checks that need no reader. */
 export type Kind = {
@@ -30,12 +34,18 @@ export type Kind = {
   inbox?: "personal" | "work";
   /** Drawn on a results page, among other ads and results. */
   serp?: boolean;
+  /** The scene that draws it: a feed, an article with ad places, a profile, or screens to click through. */
+  scene?: "feed" | "article" | "profile" | "screens";
+  /** Whether this subject is played on the open web, from its link, and not in a scene. */
+  live?(subject: Subject): boolean;
   /** Each reader sees their own combination, so their browser is told who they are. */
   rotates?: boolean;
   /** What the closing questions are about, said only once the visit is over, so nobody is told beforehand what is being tested. */
   closing?(subject: Subject): string;
   /** One more line for whoever writes the readers' reasons to come. */
   arrives?(subject: Subject): string;
+  /** What that reason is for, such as "to be scrolling right now". */
+  reason?: string;
   /** The parts the analyst places each finding in. */
   parts?: readonly Part[];
   /** The reports' line on what simulated readers can't tell. */
@@ -44,7 +54,7 @@ export type Kind = {
   dark?: boolean;
 };
 
-export const KINDS: Partial<Record<SubjectType, Kind>> = { website, page, newsletter, coldEmail, searchAd };
+export const KINDS: Partial<Record<SubjectType, Kind>> = { website, page, newsletter, coldEmail, searchAd, socialAd, socialPost, banner, profile, prototype };
 
 /** A setup with no subject is a website test, so older tests keep working. */
 export const kindOf = (setup: Setup): Kind => (setup.subject && KINDS[setup.subject.type]) || website;

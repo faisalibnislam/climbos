@@ -21,8 +21,8 @@ const study = ofResults(text.study
   .replace("looking at a website, for a usability study", "using a search engine, for a search study")
   .replace(/How real people use websites\n[\s\S]*?\n\n(?=Being honest)/, habits));
 
-/** The closing questions. A searcher can read them from the first screen on, so they ask about “it”, and only `closing` says that it is an ad. */
-const interview = () => {
+/** The closing questions of a kind that keeps what it tests to itself. People can read them from the first screen on, so they ask about “it”, and only `closing` says what it is. Each call gives a copy of its own. */
+export const askAboutIt = () => {
   const tool = reworded(text.interview), asks = tool.input_schema.properties;
   tool.description += " That message says what “it” is.";
   asks.purpose.description = "What it is for, as this person understood it. Say if they aren't sure";
@@ -50,7 +50,7 @@ const term = (subject?: Pick<Subject, "title">) => (subject?.title.trim() ? `“
 /** An ad met on a results page, among other ads and results. */
 export const searchAd: Kind = {
   type: "searchAd", noun: "search ad", place: "results page", plural: "search ads", reader: "searcher", readers: "searchers",
-  study, studyName: "search study", act: reworded(text.act), interview: interview(), wants: ["media"], serp: true, rotates: true,
+  study, studyName: "search study", act: reworded(text.act), interview: askAboutIt(), wants: ["media"], serp: true, rotates: true,
   parts: ["headline", "description", "address", "sitelink"],
   caveat: "Simulated searchers are good at finding problems. They don’t predict click-through rate, cost per click or conversions.",
   says: {

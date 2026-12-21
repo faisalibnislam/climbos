@@ -49,6 +49,9 @@ describe("kinds", () => {
     expect(mail("newsletter")).toBe("97b5ef5a602ee94a");
     expect(mail("coldEmail")).toBe("ac038b97024b3893");
   });
+  it("search ad prompts are unchanged", () => {
+    expect(promptsMark({ ...site, subject: ad })).toBe("e1ab6bc03d6c94c0");
+  });
   it("a website setup has the website mark, and a page setup a mark of its own words", () => {
     const paged = { ...site, subject: pageSubject }, page = KINDS.page!, mark = promptsMark(paged);
     expect(promptsMark(site)).toBe("1b556a5b8b6d6533");
@@ -241,10 +244,164 @@ Being honest`);
 
   it("ad checks have their own areas, after the email's", () => {
     expect(ids("check").slice(0, 11)).toEqual(["speed", "accessibility", "forms", "links", "mobile", "search", "privacy", "security", "sending", "content", "rules"]);
-    expect(ids("check").slice(11)).toEqual(["copy", "policy", "landing"]);
+    expect(ids("check").slice(11, 14)).toEqual(["copy", "policy", "landing"]);
     expect(title("check", "copy")).toBe("Headlines and descriptions");
     expect(title("check", "policy")).toBe("Policy and style");
     expect(title("check", "landing")).toBe("Landing page");
+  });
+
+  // Five kinds that are met in a scene: a feed, an article, a profile or a set of screens.
+  const FIVE = ["socialAd", "socialPost", "banner", "profile", "prototype"] as const;
+  const subjectOf = (type: Subject["type"], over: Partial<Subject> = {}): Subject => ({ type, title: "Larkfield", files: [], fields: {}, ...over });
+  const asked = (type: Subject["type"], mode: Setup["mode"], over: Partial<Subject> = {}, situation = "Your train is late") => KINDS[type]!.opening({ ...site, mode, subject: subjectOf(type, over) }, situation);
+
+  it("the five social kinds have their own names, people and scene", () => {
+    const media = ["image/png", "image/jpeg", "image/webp", "image/gif"], film = ["video/mp4", "video/quicktime"];
+    const shape = {
+      socialAd: { noun: "social ad", plural: "social ads", reader: "viewer", readers: "viewers", place: "feed", studyName: "feed study", describe: "You describe social ads for a feed study.", wants: ["media"], scene: "feed", parts: ["creative", "text", "headline", "button"], reason: "to be scrolling right now", caveat: "Simulated viewers are good at finding problems. They don’t predict reach, view rate, click-through rate or sales." },
+      socialPost: { noun: "social post", plural: "social posts", reader: "viewer", readers: "viewers", place: "feed", studyName: "feed study", describe: "You describe social posts for a feed study.", wants: ["media"], scene: "feed", parts: ["creative", "text"], reason: "to be scrolling right now", caveat: "Simulated viewers are good at finding problems. They don’t predict reach, likes, comments or shares." },
+      banner: { noun: "banner ad", plural: "banner ads", reader: "reader", readers: "readers", place: "article", studyName: "reading study", describe: "You describe banner ads for a reading study.", wants: [], scene: "article", reason: "to be reading the news right now", caveat: "Simulated readers are good at finding problems. They don’t predict viewability, click-through rate or sales." },
+      profile: { noun: "profile", plural: "profiles", reader: "visitor", readers: "visitors", studyName: "profile study", describe: "You describe social profiles for a profile study.", wants: ["media"], scene: "profile", parts: ["bio", "posts", "address"], caveat: "Simulated visitors are good at finding problems. They don’t predict follower growth." },
+      prototype: { noun: "prototype", plural: "prototypes", reader: "visitor", readers: "visitors", studyName: "usability study", describe: "You describe design prototypes for a usability study.", wants: [], scene: "screens", caveat: "Simulated visitors are good at finding problems in a design. They don’t predict how the finished product will do." },
+    } as const;
+    const shows = { socialAd: [...media, ...film], socialPost: [...media, ...film], banner: media, profile: media, prototype: [...media, "application/pdf"] };
+    for (const type of FIVE) {
+      const k = KINDS[type]!;
+      expect(k).toMatchObject({ type, ...shape[type] });
+      expect(k.checks(subjectOf(type))).toEqual([]);
+      for (const m of [...media, ...film, "application/pdf", "image/svg+xml", "text/html", "text/plain", "image/pngx"]) expect([type, m, k.shows(m)]).toEqual([type, m, shows[type].includes(m)]);
+    }
+    for (const other of ["website", "page", "newsletter", "coldEmail", "searchAd"] as const) expect([KINDS[other]!.scene, KINDS[other]!.live]).toEqual([undefined, undefined]);
+  });
+
+  it("only a prototype that is a link and nothing else plays on the open web", () => {
+    const live = KINDS.prototype!.live!, file = { name: "1.png", mime: "image/png", size: 1, asset: "a" };
+    expect(live(subjectOf("prototype", { link: "https://x.example/p" }))).toBe(true);
+    expect(live(subjectOf("prototype", { link: "https://x.example/p", files: [file] }))).toBe(false);
+    expect(live(subjectOf("prototype"))).toBe(false);
+    for (const type of ["socialAd", "socialPost", "banner", "profile"] as const) expect(KINDS[type]!.live).toBeUndefined();
+  });
+
+  it("the five never speak of a website, nor of a network by name", () => {
+    for (const type of FIVE) {
+      const k = KINDS[type]!, words = [k.study, JSON.stringify(k.act), JSON.stringify(k.interview), JSON.stringify(k.says)];
+      for (const w of [...words, k.describe]) expect(w).not.toMatch(/website|\bsites?\b/i);
+      const told = [...words, k.closing?.(subjectOf(type)) ?? "", ...(["blind", "motivation", "task"] as const).flatMap((mode) => ["photo", "work", "short", "video"].map((feed) => asked(type, mode, { fields: { feed, style: feed } }))), k.arrives?.(subjectOf(type)) ?? ""];
+      for (const w of told) { expect(w).not.toMatch(/instagram|facebook|tiktok|linkedin|twitter|threads/i); expect(w).not.toMatch(/\bX\b/); }
+      expect(k.act.input_schema.properties.action.enum).toEqual(text.act.input_schema.properties.action.enum);
+      expect(Object.keys(k.interview.input_schema.properties)).toEqual(expect.arrayContaining(Object.keys(text.interview.input_schema.properties)));
+      expect(k.study).toContain("\n\nBeing honest");
+      expect(k.study).not.toContain("They glance.");
+      expect(k.study).not.toMatch(/\ba article/);
+    }
+    // The website's own words are untouched.
+    expect(text.study).toContain("How real people use websites");
+    expect(text.interview.input_schema.properties.purpose.description).toBe("What this website is for, as this person understood it. Say if they aren't sure");
+  });
+
+  it("each study says how real people do it", () => {
+    const says = (type: Subject["type"], doing: string, habits: string) => { for (const w of [doing, `${habits}\n\nBeing honest`]) expect(KINDS[type]!.study).toContain(w); };
+    for (const type of ["socialAd", "socialPost"] as const) says(type, "scrolling a social feed, for a feed study.", `How real people use a feed
+- They are passing time, not looking for anything. Most posts get less than two seconds.
+- They scroll past almost every ad without reading it. A picture or a first line has to earn the stop.
+- Video starts silent. Most never turn the sound on, and most leave within three seconds.
+- Liking is cheap, commenting is rare and sharing is rarer. Tapping through to a page outside the feed is rarest.
+- They don't stop on a post to be polite, and they don't try to help the study.`);
+    says("banner", "reading an article, for a reading study.", `How real people read an article with ads
+- They came for the article. Their eyes skip the places where ads usually sit.
+- A banner gets a glance at most. It is noticed when it is clear at that size and about something they care about.
+- Almost nobody clicks a banner. Remembering who it was from is the usual best case.
+- They don't click an ad to be polite, and they don't try to help the study.`);
+    says("profile", "looking at a social profile, for a profile study.", `How real people look at a profile
+- They decide within a few seconds whether this is who they were looking for.
+- They read the name, the picture and the first line of the description, then glance at the latest posts.
+- They follow when it is clear what they would get. They leave when they can't tell what the account is for.
+- They don't follow to be polite, and they don't try to help the study.`);
+    says("prototype", "trying an early design, for a usability study.", `How real people use an early design
+- They use it like the real product and get confused when something doesn't respond.
+- They click what looks clickable. When nothing happens they try once more, then something else.
+- They judge it by whether they can tell what to do next.`);
+  });
+
+  it("nobody in a feed or an article is told what is being tested before the visit ends", () => {
+    const secret = { title: "Spring push", text: "Fresh words", fields: { name: "Larkfield Plumbing", brand: "larkfield.example", finalUrl: "https://larkfield.example/repairs", headline: "Fast repairs" } };
+    for (const type of ["socialAd", "socialPost", "banner"] as const) {
+      const k = KINDS[type]!;
+      // Both tools are sent from the first screen on.
+      for (const w of [JSON.stringify(k.act), JSON.stringify(k.interview)]) expect(w).not.toMatch(/\b(ads?|posts?|banners?)\b|advert|sponsor/i);
+      for (const mode of ["blind", "motivation", "task"] as const) expect(asked(type, mode, secret)).not.toMatch(/\b(ads?|posts?|banners?)\b|advert|sponsor|larkfield|spring|fresh|repairs/i);
+      expect(k.study).not.toMatch(/advertiser|under test|being tested/i);
+      expect(k.interview.description).toContain("That message says what “it” is.");
+      expect(Object.keys(k.interview.input_schema.properties)[0]).toBe("noticed");
+      expect(k.interview.input_schema.required).toEqual(["noticed", ...text.interview.input_schema.required]);
+    }
+    for (const type of ["profile", "prototype"] as const) {
+      expect(KINDS[type]!.interview.input_schema.properties).not.toHaveProperty("noticed");
+      expect(KINDS[type]!.closing).toBeUndefined();
+    }
+  });
+
+  it("only the closing message names it, and is fair to someone who never noticed it", () => {
+    const about = (type: Subject["type"], fields: Record<string, string>, over: Partial<Subject> = {}) => KINDS[type]!.closing!(subjectOf(type, { fields, ...over }));
+    const cases = [
+      [about("socialAd", { name: "Larkfield Plumbing" }), "the ad from “Larkfield Plumbing”"],
+      [about("socialAd", { brand: "larkfield.example" }), "the ad from “larkfield.example”"],
+      [about("socialPost", { name: "Larkfield Plumbing" }), "the post from “Larkfield Plumbing”"],
+      [about("socialAd", {}), "one ad in the feed"], [about("socialPost", {}), "one post in the feed"],
+      [about("banner", { finalUrl: "https://www.larkfield.example/repairs", brand: "other.example" }), "the ad from “larkfield.example”"],
+      [about("banner", { brand: "larkfield.example" }), "the ad from “larkfield.example”"], [about("banner", {}), "one ad in the article"],
+    ] as const;
+    for (const [said, name] of cases) {
+      expect(said).toContain(name);
+      expect(said).toMatch(/not noticing it/i);
+      expect(said).toContain("are all normal.");
+      expect(said).toContain("take the middle of any scale they saw too little to judge");
+      for (const q of ["noticed", "purpose", "clarity", "trust", "would_return", "intent"]) expect(said).toMatch(new RegExp(`^- ${q}: `, "m"));
+    }
+    const banner = { name: "b.png", mime: "image/png", size: 1, asset: "a" };
+    expect(about("banner", {}, { files: [banner, banner] })).toContain("may have been in more than one place");
+    expect(about("banner", {}, { files: [banner] })).not.toContain("more than one place");
+  });
+
+  it("people are told where they are, and their situation except in a blind test", () => {
+    const need = "Your train is late", feed = (place: string) => `You have a few minutes and you're scrolling ${place}. This is your feed. Do what you normally would: keep scrolling, stop on what interests you, or close it.`;
+    for (const type of ["socialAd", "socialPost"] as const) {
+      expect(asked(type, "motivation", { fields: { feed: "work" } })).toBe(`Your situation: ${need}\n\n${feed("a professional network")}`);
+      expect(asked(type, "blind", { fields: { feed: "video" } })).toBe(feed("a short-video app"));
+      expect(asked(type, "motivation", {}, "  ")).toBe(feed("a photo and video app"));
+      expect(KINDS[type]!.opening(site, "")).toBe(feed("a social app"));
+    }
+    expect(asked("banner", "motivation")).toBe(`Your situation: ${need}\n\nYou opened this article to read it. Do what you normally would.`);
+    expect(asked("banner", "blind")).toBe("You opened this article to read it. Do what you normally would.");
+    const looked = "You heard of “Larkfield” and looked them up on a professional network. This is their profile. Decide for yourself whether they are worth following or contacting.";
+    expect(asked("profile", "motivation", { fields: { style: "work" } })).toBe(`Your situation: ${need}\n\n${looked}`);
+    expect(asked("profile", "blind", { fields: { style: "work" } })).toBe(looked);
+    expect(KINDS.profile!.opening(site, "")).toBe("You heard of someone and looked them up on a social app. This is their profile. Decide for yourself whether they are worth following or contacting.");
+  });
+
+  it("a prototype opens as a website does, in its own words, and leaves what the owner typed alone", () => {
+    const early = "\n\nThis is an early design, not the finished product. Some things don't respond yet. Click where you would expect to.";
+    expect(asked("prototype", "motivation", {}, "Your website costs $& too much")).toBe(`Your situation: Your website costs $& too much\n\nYou've just opened this prototype. Decide for yourself whether it's worth your time.${early}`);
+    expect(asked("prototype", "blind")).toBe(`You've just landed on a prototype. Nobody told you what it is or what it does. Look at it the way you normally would, for as long as you'd care to.${early}`);
+    expect(KINDS.prototype!.opening({ ...site, mode: "task", task: "Find the site map" }, "")).toBe(`You've just opened this prototype because you want to do this: Find the site map\n\nGo about it your own way. Give up if you normally would. When you've done it, leave with the reason task_done.${early}`);
+  });
+
+  it("whoever writes the reasons isn't to mention an ad, a post or a brand", () => {
+    for (const type of ["socialAd", "socialPost"] as const) expect(KINDS[type]!.arrives!(subjectOf(type, { fields: { feed: "short" } }))).toBe("None of them went looking for this. Each is scrolling a short-post app with a few minutes to spare. Give each a moment in their own day for it, such as a break at work or the sofa in the evening. Don't mention an ad, a post or a brand.");
+    expect(KINDS.banner!.arrives!(subjectOf("banner"))).toBe("Each of them is reading a news article online. Give each a reason in their own day to be reading the news now. Don't mention an ad.");
+    for (const type of ["profile", "prototype"] as const) expect([KINDS[type]!.arrives, KINDS[type]!.reason]).toEqual([undefined, undefined]);
+  });
+
+  it("the five mark their own words, and the others keep theirs", () => {
+    const marks = FIVE.map((type) => promptsMark({ ...site, subject: subjectOf(type) })), pinned = ["1b556a5b8b6d6533", "7136afd0365bde2c", "97b5ef5a602ee94a", "ac038b97024b3893", "e1ab6bc03d6c94c0"];
+    for (const m of marks) expect(m).toMatch(/^[0-9a-f]{16}$/);
+    expect(new Set([...marks, ...pinned]).size).toBe(10);
+  });
+
+  it("social checks have their own areas, after the ad's", () => {
+    expect(ids("check").slice(14)).toEqual(["creative", "words"]);
+    expect(title("check", "creative")).toBe("Picture and video");
+    expect(title("check", "words")).toBe("Words");
   });
 
   it("the analyst writes an email report for its sender, and a website report for its owner", async () => {

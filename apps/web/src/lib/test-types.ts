@@ -1,5 +1,4 @@
-// What each type of test is called in the app, its icon, and the words its report uses. Website, Page, Newsletter, Cold email and Search ad so far;
-// later types come from the engine's KINDS and only need a line here.
+// What each type of test is called in the app, its icon, and the words its report uses. Later types come from the engine's KINDS and only need a line here.
 import { createContext, useContext } from "react";
 import { hostOf, kindOf, KINDS, type Run, type Setup, type SubjectType } from "@climbos/engine";
 import { EMAILS, MAX_SIZE, mimeOf, MOST_FILES } from "@climbos/cloud/uploads";
@@ -12,6 +11,11 @@ const LOOKS: Partial<Record<SubjectType, Look>> = {
   newsletter: { title: "Newsletter", note: "Readers find it in their inbox", icon: "newspaper", shows: ".eml or .html files, or pasted text" },
   coldEmail: { title: "Cold email", note: "The people you target find it in a busy work inbox", icon: "paper-plane", shows: ".eml or .html files, or pasted text" },
   searchAd: { title: "Search ad", note: "Searchers meet it on a results page among other ads", icon: "rectangle-ad" },
+  socialAd: { title: "Social ad", note: "Viewers meet it in a feed between other posts", icon: "bullhorn", shows: "pictures, or one MP4 or MOV video" },
+  socialPost: { title: "Social post", note: "Viewers scroll past it, stop, like, comment or share", icon: "hashtag", shows: "pictures, or one MP4 or MOV video" },
+  banner: { title: "Banners", note: "Readers meet them in the ad places of an article", icon: "image", shows: "pictures (PNG, JPEG, WebP or GIF)" },
+  profile: { title: "Profile", note: "Visitors decide whether to follow", icon: "circle-user", shows: "pictures (PNG, JPEG, WebP or GIF)" },
+  prototype: { title: "Prototype", note: "Visitors click through a design before it is built", icon: "pen-ruler", shows: "pictures or a PDF of the screens" },
 };
 const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 export const typeLook = (type: SubjectType): Look => LOOKS[type] ?? { title: capital(KINDS[type]?.noun ?? type), note: "", icon: "file-lines" };
