@@ -21,7 +21,8 @@ export const page: Kind = {
     trust: ["You trust what you read easily.", "You trust a page that looks decent.", "You want signs that the sender is real before you trust it.", "You are suspicious until a page proves itself."],
     it: "this page",
   },
-  opening: (_setup, situation) => `Your situation: ${situation}\n\nSomeone has sent you this page. Decide for yourself whether it's worth your time.`,
+  // A page is always read with a reason (see prepare in the web app). Without one written yet, the reader is still told what it is.
+  opening: (_setup, situation) => `${situation.trim() ? `Your situation: ${situation}\n\n` : ""}Someone has sent you this page. Decide for yourself whether it's worth your time.`,
   describe: "You describe a page for a reading study.",
   checks: () => [],
   shows: (mime) => mime === "application/pdf" || /^image\/(png|jpeg|webp|gif)$/.test(mime),

@@ -29,7 +29,7 @@ function server(token: string) {
         text: z.string().max(100_000).optional().describe("The text itself, shown as plain text"), link: z.string().max(2000).optional().describe("A public link to a PDF, picture or plain text file (text becomes the page's text). Other kinds of file can't be shown. Left out if it needs a sign-in"),
         fields: z.record(z.string().max(60), z.string().max(2000)).optional(),
       }).optional().describe("Test this instead of the website's pages. Give text or a link"),
-      mode: z.enum(["blind", "motivation", "task"]).optional().describe("motivation: each gets a personal reason to visit (default). blind: visitors know nothing. task: all try the task"),
+      mode: z.enum(["blind", "motivation", "task"]).optional().describe("motivation: each gets a personal reason to visit (default). blind: visitors know nothing. task: all try the task. Page tests use reasons to read; task and blind modes are for websites."),
       task: z.string().max(1000).optional().describe("What visitors try to do, for mode task"), visitors: z.number().int().min(1).max(50).optional(), devices: z.enum(["mixed", "desktop", "phone"]).optional(),
       spend_limit_usd: z.number().min(0.1).max(500).optional().describe("Pause at this much credit. The team's own limit when left out"), visitor_set: z.string().optional().describe("The id of a set from list_visitor_sets"),
       quick_check: z.boolean().optional().describe("Three visitors and a one-page answer, for a dollar or two. Finds only the obvious problems"),

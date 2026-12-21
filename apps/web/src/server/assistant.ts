@@ -34,7 +34,7 @@ const FREE: Tool[] = [
 /** What waits for a yes. Calling one shows the person a card; the result says whether they agreed. */
 const ASKS: Tool[] = [
   tool("start_test", "Starts a test of a website, or of a page (pasted text, or a link to a PDF, picture or text file) that belongs to a website. Costs credit. Ask first about anything unclear (which website, what visitors should do, which group, how many).", {
-    website: s("The address to test. For a page: the website of the brand it belongs to"), mode: oneOf(["blind", "motivation", "task"], "blind: visitors look around as they would; motivation: they arrive with a reason; task: they try to do something"),
+    website: s("The address to test. For a page: the website of the brand it belongs to"), mode: oneOf(["blind", "motivation", "task"], "blind: visitors look around as they would; motivation: they arrive with a reason; task: they try to do something. Page tests use reasons to read; task and blind modes are for websites."),
     task: s("For motivation or task: the reason or the task, in a sentence"), devices: oneOf(["mixed", "desktop", "phone"], "Default mixed"),
     group_id: s("A visitor group's id from list_groups. Default: Everyday people"), visitors: n("How many visitors, 1 to 50. Default: the team's"),
     quick: { type: "boolean", description: "A quick check: three visitors and a one-page answer, a few dollars at most" },
@@ -59,7 +59,7 @@ const TOOLS = [...FREE, ...ASKS], gated = new Set(ASKS.map((t) => t.name));
 const SYSTEM = `You are climbOS's assistant, inside the climbOS web app. climbOS tests websites with simulated visitors: Claude plays people from a visitor group who visit the site, and a report grades it out of 100, lists problems with fixes, and quotes what visitors thought.
 
 What you know:
-- A test has a website, a mode (blind: look around; motivation: arrive with a reason; task: try to do something), devices (mixed, desktop or phone), a visitor group and a number of visitors (up to 50), and a spending limit. A quick check uses three visitors and gives a one-page answer.
+- A test has a website, a mode (blind: look around; motivation: arrive with a reason; task: try to do something), devices (mixed, desktop or phone), a visitor group and a number of visitors (up to 50), and a spending limit. A quick check uses three visitors and gives a one-page answer. Page tests use reasons to read; task and blind modes are for websites.
 - A test can compare two websites with the same visitors: a competitor, or two versions of the same site.
 - A test can also be about a page instead of a website: pasted text, or a link to a PDF, picture or text file. Readers read it as a plain page, and the report is kept with the brand's website. A page can't be compared or scheduled.
 - Visitor groups: Everyday people (50 from around the world), Everyday people 2, twelve groups of Americans, and any the team writes. Visitors may fill in forms but never submit, pay, sign up or change an account.

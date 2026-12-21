@@ -53,7 +53,7 @@ export default function Docs() {
   -d '{ "url": "example.com", "visitors": 10, "spend_limit_usd": 6 }'`}</Code>
           <Table head={["Field", "Meaning"]} rows={[
             [<C key="a">url</C>, "The website. Required. It must be reachable from the internet"],
-            [<C key="a">mode</C>, <><C>blind</C>: visitors know nothing about the site (the default). <C>motivation</C>: each has a personal reason to visit. <C>task</C>: all try the same task</>],
+            [<C key="a">mode</C>, <><C>blind</C>: visitors know nothing about the site (the default). <C>motivation</C>: each has a personal reason to visit. <C>task</C>: all try the same task. Page tests use reasons to read; task and blind modes are for websites</>],
             [<C key="a">task</C>, <>What to try. Required with <C>mode: task</C></>],
             [<C key="a">goal</C>, <>With a task, how climbOS can see for itself who got there: <C>{"{ \"page\": \"/thank-you\" }"}</C>, <C>{"{ \"text\": \"Added to your cart\" }"}</C> or both</>],
             [<C key="a">quick_check</C>, <><C>true</C> sends three visitors and returns a one-page answer. It finds only the obvious problems</>],

@@ -154,6 +154,15 @@ describe("a test about something other than a website", () => {
     expect(await failure(prepare(who, { ...page, other: { url: "https://rival.example.com", relation: "competitor" } }, start))).toBe("Only a website can be compared with another.");
   });
 
+  test("a page is always read with reasons: a task, a goal or blind mode asked for are left out", async () => {
+    const { prepare } = await import("./tests");
+    for (const asked of [{ mode: "task" as const, task: "Find the price", goal: { page: "https://shop.example.com/buy" } }, { mode: "task" as const, task: "" }, { mode: "blind" as const }]) {
+      const { setup } = await prepare(who, { ...page, ...asked }, start);
+      expect(setup).toMatchObject({ mode: "motivation", task: "" });
+      expect(setup.goal).toBeUndefined();
+    }
+  });
+
   test("a link is fetched once and stored as a file", async () => {
     fetched.mockResolvedValue(reply(200, new Uint8Array([1, 2, 3]), "application/pdf; charset=binary"));
     const { prepare } = await import("./tests");

@@ -152,7 +152,7 @@ export async function prepare(who: Who, input: StartInput, { defaults, use, mode
   if (more.length && i.other?.relation !== "competitor") return bad("Two versions are compared on their own. Add more addresses to a competitor comparison.");
   if (new Set([url, other, ...more]).size !== more.length + 2) return bad("Type a different address for each website.");
   if (!chooses && (i.visitorModel || i.reportModel)) return bad("This team can’t choose the AI model. Leave visitor_model and report_model out.");
-  if (i.mode === "task" && !i.task.trim()) return bad("Type the task for the visitors.");
+  if (i.mode === "task" && !i.task.trim() && !i.subject) return bad("Type the task for the visitors.");
   const sets = await cloud("runs.sets", { token: who.token, team: who.team }), id = i.set ?? EVERYDAY;
   const chosen = sets.find((s) => s.id === id);
   const original = builtIn.find((b) => b.id === id);
@@ -162,9 +162,11 @@ export async function prepare(who: Who, input: StartInput, { defaults, use, mode
   const subject = i.subject ? (resolved ?? (await subjectOf(who, input))) : undefined;
   const audience = { set: id, name: (chosen?.name || original?.name || "Visitors").slice(0, 80) };
   const usual = defaults.spendLimit / DOLLAR, limit = i.spendLimit ?? (i.quick ? Math.min(usual, QUICK_LIMIT) : usual);
-  const page = i.goal?.page, text = i.goal?.text, goal = i.mode === "task" && (page || text) ? { ...(page ? { page } : {}), ...(text ? { text } : {}) } : undefined;
+  // Page tests use reasons to read; a task, a goal and blind mode are for websites.
+  const mode = subject ? "motivation" : i.mode;
+  const page = i.goal?.page, text = i.goal?.text, goal = mode === "task" && (page || text) ? { ...(page ? { page } : {}), ...(text ? { text } : {}) } : undefined;
   const setup: Setup = {
-    url: subject ? SCENE_URL : url, mode: i.mode, task: i.mode === "task" ? i.task.trim() : "", devices: i.devices, personas: withFaces(i.quick ? quickPeople(all) : all.slice(0, i.count ?? defaults.visitorCount)), signedIn: who.signedIn === true, spendLimit: limit,
+    url: subject ? SCENE_URL : url, mode, task: mode === "task" ? i.task.trim() : "", devices: i.devices, personas: withFaces(i.quick ? quickPeople(all) : all.slice(0, i.count ?? defaults.visitorCount)), signedIn: who.signedIn === true, spendLimit: limit,
     ...(who.chat ? { visitorModel: `chat/${who.chat}`, reportModel: `chat/${who.chat}`, prepareModel: `chat/${who.chat}`, parallelVisitors: 1 }
       : { visitorModel: i.visitorModel ?? use.visitors, reportModel: i.reportModel ?? use.report, prepareModel: use.prepare, situationModel: use.situations, checkModel: i.reportModel ?? use.check, parallelVisitors: i.parallel ?? defaults.parallel }),
     ...(i.quick ? { quick: true } : {}), ...(i.ownLanguage ? { ownLanguage: true } : {}), ...(subject ? { subject } : {}), ...(goal ? { goal } : {}), ...(i.condition ? { condition: i.condition } : {}), audience,

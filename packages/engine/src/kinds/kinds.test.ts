@@ -29,6 +29,12 @@ describe("kinds", () => {
     for (const m of ["video/mp4", "text/plain", "text/html", "message/rfc822", "image/svg+xml"]) expect(KINDS.page!.shows(m)).toBe(false);
   });
 
+  it("a page reader with no reason written is still told what the page is", () => {
+    const paged = { ...site, mode: "motivation" as const, subject: pageSubject };
+    expect(KINDS.page!.opening(paged, "Your manager asked you to check it")).toBe("Your situation: Your manager asked you to check it\n\nSomeone has sent you this page. Decide for yourself whether it's worth your time.");
+    for (const none of ["", "   "]) expect(KINDS.page!.opening(paged, none)).toBe("Someone has sent you this page. Decide for yourself whether it's worth your time.");
+  });
+
   it("website prompts are unchanged", () => {
     expect(promptsMark()).toBe("1b556a5b8b6d6533");
   });
