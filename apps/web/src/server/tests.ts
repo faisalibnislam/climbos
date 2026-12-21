@@ -2,7 +2,7 @@
 import "server-only";
 import { randomUUID } from "node:crypto";
 import { DOLLAR } from "@climbos/cloud/money";
-import { BUYS, COMPANY_SIZES, INBOXES, NETWORKS, WORK_LEVELS, chatApp, MOST_PAGES, USUAL_PAGES, completed, everyVisit, hostOf, isPrivate, models, newRun, builtIn, KINDS, problemId, quickPeople, title, TRAITS, webAddress, withFaces, type Persona, type Run, type Setup, type Subject, type Trait, type Visit } from "@climbos/engine";
+import { BUYS, COMPANY_SIZES, INBOXES, NETWORKS, WORK_LEVELS, chatApp, MOST_PAGES, USUAL_PAGES, completed, everyVisit, hostOf, isPrivate, models, newRun, builtIn, KINDS, problemId, testPeople, title, TRAITS, webAddress, withFaces, type Persona, type Run, type Setup, type Subject, type Trait, type Visit } from "@climbos/engine";
 import { SCENE_URL } from "@climbos/scenes";
 import { MOST_FILES } from "@climbos/cloud/uploads";
 import { z } from "zod";
@@ -169,7 +169,7 @@ export async function prepare(who: Who, input: StartInput, { defaults, use, mode
   const mode = subject ? "motivation" : i.mode;
   const page = i.goal?.page, text = i.goal?.text, goal = mode === "task" && (page || text) ? { ...(page ? { page } : {}), ...(text ? { text } : {}) } : undefined;
   const setup: Setup = {
-    url: subject ? SCENE_URL : url, mode, task: mode === "task" ? i.task.trim() : "", devices: i.devices, personas: withFaces(i.quick ? quickPeople(all) : all.slice(0, i.count ?? defaults.visitorCount)), signedIn: who.signedIn === true, spendLimit: limit,
+    url: subject ? SCENE_URL : url, mode, task: mode === "task" ? i.task.trim() : "", devices: i.devices, personas: withFaces(testPeople(all, i.count ?? defaults.visitorCount, i.quick === true)), signedIn: who.signedIn === true, spendLimit: limit,
     ...(who.chat ? { visitorModel: `chat/${who.chat}`, reportModel: `chat/${who.chat}`, prepareModel: `chat/${who.chat}`, parallelVisitors: 1 }
       : { visitorModel: i.visitorModel ?? use.visitors, reportModel: i.reportModel ?? use.report, prepareModel: use.prepare, situationModel: use.situations, checkModel: i.reportModel ?? use.check, parallelVisitors: i.parallel ?? defaults.parallel }),
     ...(i.quick ? { quick: true } : {}), ...(i.ownLanguage ? { ownLanguage: true } : {}), ...(subject ? { subject } : {}), ...(goal ? { goal } : {}), ...(i.condition ? { condition: i.condition } : {}), audience,

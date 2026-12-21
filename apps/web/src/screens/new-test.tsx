@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useState } from "react";
-import { conditions, estimate, hostOf, quickPeople, ids, isPrivate, model, title, webAddress, type Condition, type Devices, type Mode } from "@climbos/engine";
+import { conditions, estimate, hostOf, testPeople, ids, isPrivate, model, title, webAddress, type Condition, type Devices, type Mode } from "@climbos/engine";
 import { call, refresh, useAct, useData } from "@/lib/call";
 import { about, DOLLAR, money, plural } from "@/lib/format";
 import { askMac, playHere, useMac, useMacInfo, useMacSignIns } from "@/lib/mac";
@@ -13,6 +13,7 @@ import { draft, type Draft, type Kind, type Repeat, useApp, spends, VIEWER_NOTE 
 import { REPEATS } from "./schedules";
 import { useSets } from "./sets";
 import { Glance } from "./visitors";
+import { SpreadCard } from "./spread-card";
 import { SignInWindow } from "./window";
 import { MoreCompetitors } from "./compare-extra";
 import { ChatPrompt, RunOn, useChatApp, useLocalMcp } from "./chat-app";
@@ -64,9 +65,11 @@ function Starting() {
   // Several groups make an audience test: one test per group. Quick checks and comparisons use one.
   const ticked = (d.sets.length ? d.sets : [d.set]).flatMap((id) => sets.filter((x) => x.id === id)), picked = ticked.length ? ticked : [sets[0]!];
   const single = d.kind !== "full", many = !single && picked.length > 1, people = picked[0]!, most = many ? Math.max(...picked.map((x) => x.people.length)) : people.people.length, own = t !== undefined && t.pays !== "credit", real = own || me.staff;
-  const count = quick ? quickPeople(people.people).length : Math.min(d.count ?? t?.defaults.visitorCount ?? 10, most), limit = d.limit ?? (quick ? Math.min(usual, 4) : usual);
+  const count = quick ? testPeople(people.people, 0, true).length : Math.min(d.count ?? t?.defaults.visitorCount ?? 10, most), limit = d.limit ?? (quick ? Math.min(usual, 4) : usual);
   /** Visitors from one audience: its own number from Adjust, or the shared one, at most the group's size. */
   const countOf = (g: typeof people) => Math.min(d.counts[g.id] ?? count, g.people.length), counts = many ? picked.map(countOf) : [count], allSame = counts.every((n) => n === counts[0]);
+  // The people the test will use, the same ones the server picks when it starts.
+  const using = (many ? picked : [people]).flatMap((g) => testPeople(g.people, countOf(g), quick));
   // A competitor comparison takes up to two more websites. Blank boxes are left out.
   const typed = d.kind === "competitor" ? (d.more ?? []).filter((m) => m.trim()) : [], extras = typed.map((m) => webAddress(m)), sites = two ? 2 + typed.length : 1;
   const extraWrong = extras.some((x) => !x || isPrivate(x)) || new Set([webAddress(d.address), webAddress(d.other), ...extras]).size !== sites;
@@ -138,6 +141,7 @@ function Starting() {
               <div className="flex flex-wrap items-center justify-between gap-2 pt-1"><p className="text-fg-2">{picked.length} audiences · {allSame ? `${counts[0]} ${words.many} each` : `${counts.reduce((a, b) => a + b, 0)} ${words.many} in all`} · {cost === null ? "…" : `${about(cost).toLowerCase()} in all`}</p><Button size="small" onClick={() => setAdjusting(true)}>Adjust</Button></div>
               <p className="text-meta text-fg-2">Each audience gets its own report, and a combined report puts them side by side.</p>
             </Pad> : !quick && <Pad><Glance set={people} /></Pad>}
+            <Pad><SpreadCard people={using} devices={d.devices} audiences={many ? picked.length : undefined} words={words} /></Pad>
             {!quick && <Row title={many ? `${words.Many} per audience` : `Number of ${words.many}`} note={many ? "The same for each, unless you adjust one" : `Up to ${most} in this group`}>{(custom || !COUNTS.includes(count)) && <NumberField label="Number of visitors" min={1} max={most} value={count} onChange={(n) => set({ count: n })} />}<Select label="Number of visitors" value={custom || !COUNTS.includes(count) ? CUSTOM : count} options={[...COUNTS.filter((n) => n <= most), CUSTOM]} title={(n) => (n === CUSTOM ? "Custom" : String(n))} onChange={(n) => { setCustom(n === CUSTOM); if (n !== CUSTOM) set({ count: n }); }} /></Row>}
             <Row title="Devices"><Select label="Devices" value={d.devices} options={ids<Devices>("devices")} title={(id) => title("devices", id)} onChange={(devices) => set({ devices })} /></Row>
             <Row title="Think in their own language" note={page ? `${words.Many} who grew up with another language think in it. Reports stay in English.` : "Visitors who grew up with another language think in it, and get your site in it if it has one. Reports stay in English."}><Switch label="Think in their own language" on={d.ownLanguage} onChange={(ownLanguage) => set({ ownLanguage })} /></Row>

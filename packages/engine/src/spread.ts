@@ -1,5 +1,5 @@
 // How differently a set of visitors behaves, and traits for new ones that cover the whole range.
-import { TRAITS, type Persona, type Trait } from "./types.ts";
+import { ageBand, quickPeople, skillBand, TRAITS, type Devices, type Persona, type Trait } from "./types.ts";
 
 type Traits = Record<Trait, number>;
 /** From -1 to 1: whether two traits rise and fall together in this set. Near 0 is what a varied set has. */
@@ -31,4 +31,35 @@ export function spread(people: Persona[]): { traits: Spread[]; tied: { a: Trait;
   });
   const tied = people.length < 10 ? [] : TRAITS.flatMap((a, i) => TRAITS.slice(i + 1).filter((b) => Math.abs(together(people.map((p) => p[a]), people.map((p) => p[b]))) >= 0.6).map((b) => ({ a, b })));
   return { traits, tied };
+}
+
+/** The people a test gets from a group: three for a quick check, otherwise the first few. */
+export function testPeople(all: Persona[], count: number, quick: boolean): Persona[] {
+  return quick ? quickPeople(all) : all.slice(0, count);
+}
+
+export type SpreadPart = { name: string; count: number };
+export type GroupSpread = { total: number; ages: SpreadPart[]; countries: SpreadPart[]; devices: SpreadPart[]; skill: SpreadPart[]; lopsided: string[] };
+const tally = (names: string[]): SpreadPart[] => {
+  const by = new Map<string, number>();
+  for (const n of names) by.set(n, (by.get(n) ?? 0) + 1);
+  return [...by].map(([name, count]) => ({ name, count }));
+};
+const byCount = (a: SpreadPart, b: SpreadPart) => b.count - a.count || (a.name < b.name ? -1 : 1);
+/** How a group divides by age, country, device and technology skill. With 5 or more people, a part holding 70% or more is named. */
+export function groupSpread(people: Persona[], devices: Devices): GroupSpread {
+  const total = people.length, ageOrder = ["18–29", "30–44", "45–59", "60+"], skillOrder = ["Low", "Medium", "High"];
+  const inOrder = (parts: SpreadPart[], order: string[]) => order.flatMap((o) => parts.filter((p) => p.name === o));
+  const ages = inOrder(tally(people.map(ageBand)), ageOrder), skill = inOrder(tally(people.map(skillBand)), skillOrder);
+  const all = tally(people.map((p) => p.country)).sort(byCount), rest = all.slice(4).reduce((s, c) => s + c.count, 0);
+  const countries = all.length > 4 ? [...all.slice(0, 4), { name: "Other countries", count: rest }] : all;
+  const device = tally(people.map((p) => (devices === "mixed" ? p.device : devices) === "phone" ? "Phone" : "Desktop"));
+  const dev = inOrder(device, ["Phone", "Desktop"]);
+  const lopsided: string[] = [];
+  const big = (n: number) => total >= 5 && n / total >= 0.7, share = (n: number, rest: string) => (n === total ? `All ${total} ${rest}.` : `${n} of ${total} ${rest}.`);
+  for (const a of ages) if (big(a.count)) lopsided.push(share(a.count, `are ${a.name}`));
+  for (const c of all) if (big(c.count)) lopsided.push(share(c.count, `live in ${c.name}`));
+  for (const d of dev) if (big(d.count)) lopsided.push(share(d.count, d.name === "Phone" ? "are on phones" : "are on computers"));
+  for (const s of skill) if (big(s.count)) lopsided.push(share(s.count, `have ${s.name.toLowerCase()} technology skill`));
+  return { total, ages, countries, devices: dev, skill, lopsided };
 }
