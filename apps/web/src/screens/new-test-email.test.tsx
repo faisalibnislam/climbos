@@ -9,6 +9,9 @@ import { mimeOf } from "@/lib/uploads";
 import { blank, type Draft, type DraftSubject } from "./app";
 import { againOf, macPlays, offersMac, pickType, subjectStart, TypePicker, waitsForMac } from "./new-test-types";
 import { emailWhy, filled, prefill, senderSite, SubjectForm, subjectWhy } from "./new-test-email";
+import { draft } from "./app";
+import { forTest } from "./visitors";
+import { segmentTo } from "@/ui/kit";
 
 const html = (node: React.ReactElement) => renderToStaticMarkup(node);
 const email = (part: Partial<DraftSubject> = {}, type: "newsletter" | "coldEmail" = "newsletter"): Draft & { subject: DraftSubject } =>
@@ -36,6 +39,9 @@ describe("the type picker", () => {
     expect(out).toMatch(/aria-checked="true"[^>]*>Paste text</);
     expect(out).toContain('aria-label="Quick check"');
     expect(out).not.toContain('aria-label="Paste the text"');
+    // Each field is named once: the visible name is for the eye, the field's own label for screen readers.
+    expect(out).toContain('<span aria-hidden="true" class="text-ui font-medium">Subject line</span>');
+    expect(out).not.toMatch(/<label[^>]*>(?:(?!<\/label>).)*<span(?![^>]*aria-hidden)[^>]*>Subject line</);
     // The Page form still shows for a page.
     expect(form(pickType({ ...blank(), address: "https://shop.com" }, "page"))).toContain('aria-label="Paste the text"');
   });
@@ -60,8 +66,11 @@ describe("why an email test can't start yet", () => {
     expect(emailWhy(email({ ...ready, files: [file({ id: undefined, progress: 0.5 })] }))).toBe("Wait for the files to finish uploading.");
     expect(emailWhy(email({ ...ready, files: [file({ id: undefined, error: "x", refused: true })] }))).toBe("Remove the files that can’t be used.");
     expect(emailWhy(email({ ...ready, files: [file({ id: undefined, error: "The upload didn’t finish. Try again." })] }))).toBe("Try the failed uploads again, or remove them.");
-    // One email: a file and a link together are two.
-    expect(emailWhy(email({ ...ready, files: [file()], link: "https://shop.com/news" }))).toBe("Add one email: an .eml or .html file, pasted text or a link.");
+    // One email: a file, a link and pasted text are each one, and any two are too many.
+    const two = "Add one email: an .eml or .html file, pasted text or a link.";
+    expect(emailWhy(email({ ...ready, files: [file()], link: "https://shop.com/news" }))).toBe(two);
+    expect(emailWhy(email({ ...ready, text: "Hello", files: [file()] }))).toBe(two);
+    expect(emailWhy(email({ ...ready, text: "Hello", link: "https://shop.com/news" }))).toBe(two);
     expect(emailWhy(email({ ...ready, link: "not a link" }))).toBe("Check the link to the web version.");
   });
 
@@ -150,5 +159,30 @@ describe("where an email test may run", () => {
     expect(offersMac("newsletter", { pages: true })).toBe(false);
     expect(waitsForMac("coldEmail", undefined)).toBe(true);
     expect(waitsForMac("coldEmail", null)).toBe(false);
+  });
+});
+
+describe("people written on the People page", () => {
+  test("are a website's people even while an email test is being prepared; only a flow that names the type, for a new group, passes it", () => {
+    const before = draft.now;
+    try {
+      draft.now = email({ title: "Spring sale" });
+      expect(forTest(undefined, "new")).toEqual({});
+      expect(forTest(undefined, "here")).toEqual({});
+      // Adding people to a group that exists keeps that group's words.
+      expect(forTest("newsletter", "here")).toEqual({});
+      expect(forTest("website", "new")).toEqual({});
+      expect(forTest("coldEmail", "new")).toEqual({ type: "coldEmail" });
+    } finally { draft.now = before; }
+  });
+});
+
+describe("the paste choice", () => {
+  test("arrow keys wrap around, Home and End jump to the ends, other keys do nothing", () => {
+    expect(segmentTo("ArrowRight", 1, 2)).toBe(0);
+    expect(segmentTo("ArrowLeft", 0, 2)).toBe(1);
+    expect(segmentTo("End", 0, 3)).toBe(2);
+    expect(segmentTo("Home", 2, 3)).toBe(0);
+    expect(segmentTo("Enter", 1, 3)).toBeNull();
   });
 });

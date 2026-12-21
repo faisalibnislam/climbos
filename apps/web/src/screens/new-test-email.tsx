@@ -55,7 +55,8 @@ export function emailWhy(d: Draft): string | null {
   if (s.files.some((f) => f.refused)) return "Remove the files that can’t be used.";
   if (s.files.some((f) => f.error)) return "Try the failed uploads again, or remove them.";
   if (link && !webAddress(link)) return "Check the link to the web version.";
-  if (s.files.length + (link ? 1 : 0) > 1) return "Add one email: an .eml or .html file, pasted text or a link.";
+  // One email: pasted text, a file or a link, so nobody wonders which of two the readers get.
+  if ((s.text.trim() ? 1 : 0) + s.files.length + (link ? 1 : 0) > 1) return "Add one email: an .eml or .html file, pasted text or a link.";
   if (s.files.some((f) => !f.id)) return "Wait for the files to finish uploading.";
   if (!webAddress(d.address)) return "Type the website this is for.";
   return null;
@@ -76,8 +77,8 @@ export function SubjectForm(p: FormProps) {
 const LIMITS = ".eml or .html, up to 10 MB";
 const ACCEPT = [".eml", "message/rfc822", ".html", ".htm", "text/html"];
 const FORMATS = [{ id: "text", title: "Paste text" }, { id: "html", title: "Paste HTML" }] as const;
-/** A field with its name above it, as forms show them. */
-const Labelled = ({ title, children }: { title: string; children: React.ReactNode }) => <label className="flex min-w-0 flex-col gap-1"><span className="text-ui font-medium">{title}</span>{children}</label>;
+/** A field with its name above it, as forms show them. A click on the name focuses the field; screen readers hear the field's own label, once. */
+const Labelled = ({ title, children }: { title: string; children: React.ReactNode }) => <label className="flex min-w-0 flex-col gap-1"><span aria-hidden="true" className="text-ui font-medium">{title}</span>{children}</label>;
 
 /** What an email test shows its readers, which website it belongs to, and the quick check. */
 export function EmailForm({ d, set, add, remove, retry }: FormProps) {

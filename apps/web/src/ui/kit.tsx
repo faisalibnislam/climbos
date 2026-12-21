@@ -198,16 +198,23 @@ export function Tiles<T extends string>({ label, value, options, onChange, colum
     </div>
   );
 }
-/** Two to four views of the same thing, such as pasted text or HTML. The thumb slides to the one picked; arrow keys move it. */
+/** Where a key moves the pick among `n` choices from `at`: arrows wrap around, Home and End go to the ends, any other key is null. */
+export function segmentTo(key: string, at: number, n: number): number | null {
+  if (key === "Home") return 0;
+  if (key === "End") return n - 1;
+  const by = ({ ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 } as Record<string, number>)[key];
+  return by ? (at + by + n) % n : null;
+}
+/** Two to four views of the same thing, such as pasted text or HTML. The thumb slides to the one picked; arrow keys, Home and End move it. */
 export function Segmented<T extends string>({ label, value, options, onChange }: { label: string; value: T; options: { id: T; title: string }[]; onChange: (v: T) => void }) {
   const refs = useRef<(HTMLButtonElement | null)[]>([]), at = Math.max(0, options.findIndex((o) => o.id === value));
-  const move = (by: number) => { const n = (at + by + options.length) % options.length; onChange(options[n]!.id); refs.current[n]?.focus(); };
+  const move = (n: number) => { onChange(options[n]!.id); refs.current[n]?.focus(); };
   return (
     <div role="radiogroup" aria-label={label} className="relative grid w-fit rounded-control bg-surface-2 p-0.5" style={{ gridTemplateColumns: `repeat(${options.length}, minmax(0, 1fr))` }}>
       <span aria-hidden className="absolute inset-y-0.5 left-0.5 rounded-chip bg-surface shadow-sm transition-transform duration-200 ease-in-out" style={{ width: `calc((100% - 4px) / ${options.length})`, transform: `translateX(${at * 100}%)` }} />
       {options.map((o, n) => (
         <button key={o.id} ref={(e) => { refs.current[n] = e; }} type="button" role="radio" aria-checked={n === at} tabIndex={n === at ? 0 : -1} onClick={() => onChange(o.id)}
-          onKeyDown={(e) => { const by = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key]; if (by) { e.preventDefault(); move(by); } }}
+          onKeyDown={(e) => { const to = segmentTo(e.key, at, options.length); if (to !== null) { e.preventDefault(); move(to); } }}
           className={cx("relative h-7 whitespace-nowrap rounded-chip px-3 text-ui", n === at ? "font-medium text-fg" : "text-fg-2 hover:text-fg")}>{o.title}</button>
       ))}
     </div>
