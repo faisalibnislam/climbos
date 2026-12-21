@@ -2,6 +2,10 @@
 
 climbOS 1.5.14 and older were a different app for leads and outreach. They are in this repository's history up to the tag `mac-v1.5.14`.
 
+## Unreleased
+
+- Plays newsletter and cold email tests.
+
 ## 1.7.2
 
 - Back and Forward are in the Go menu, with ⌘[ and ⌘].

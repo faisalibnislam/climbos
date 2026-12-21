@@ -86,9 +86,11 @@ type Who = {
   brain?: Brain; chat?: string; queue?: (job: { kind: "visitors" | "ask"; [key: string]: unknown }) => Promise<string>;
   /** The Mac app said its helper plays Page tests, so a chat app may play one. */
   macPages?: boolean;
+  /** The Mac app said its helper plays newsletter and cold email tests. */
+  macEmails?: boolean;
 };
-/** Who a test the assistant starts is for: with a chat app it plays on the Mac, and a page needs that Mac app's word that it plays pages. */
-export const startWho = (w: Who) => (w.chat ? { token: w.token, team: w.team, source: "chat" as const, place: "mac" as const, chat: w.chat, macPages: w.macPages === true } : { token: w.token, team: w.team, source: "web" as const, place: "cloud" as const });
+/** Who a test the assistant starts is for: with a chat app it plays on the Mac, and a page or an email needs that Mac app's word that it plays it. */
+export const startWho = (w: Who) => (w.chat ? { token: w.token, team: w.team, source: "chat" as const, place: "mac" as const, chat: w.chat, macPages: w.macPages === true, macEmails: w.macEmails === true } : { token: w.token, team: w.team, source: "web" as const, place: "cloud" as const });
 
 const clip = (v: unknown) => { const t = JSON.stringify(v ?? null); return t.length > CLIP ? `${t.slice(0, CLIP)}… (cut short)` : t; };
 const money = (d: number) => `$${d < 10 ? d.toFixed(2) : Math.round(d)}`;

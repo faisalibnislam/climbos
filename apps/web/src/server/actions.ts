@@ -6,10 +6,10 @@ import { createHmac } from "node:crypto";
 import { promises as dns } from "node:dns";
 import sharp from "sharp";
 import type { Args, Result } from "@climbos/cloud/client";
-import { estimateQuestion, estimateTranslation, fixTask, fixTitle, hostOf, isComplete, withFaces, type Brain, type Persona, type Run } from "@climbos/engine";
+import { estimateQuestion, estimateTranslation, fixTask, fixTitle, hostOf, isComplete, withFaces, type Brain, type Persona, type Run, type SubjectType } from "@climbos/engine";
 import { z } from "zod";
 import { cloud, CloudError, env, site } from "./cloud";
-import { act, answerOf, describePeople, gateway, plainly, translateAll, writePeople } from "./people";
+import { act, answerOf, describePeople, gateway, plainly, testType, translateAll, writePeople } from "./people";
 import { plan as planSearch, rank as rankSearch, type Plan } from "./ask";
 import { askEveryone, askLabel, MOST_ROUNDS } from "./ask-all";
 import { textsOf } from "./report";
@@ -213,8 +213,8 @@ export const custom = {
   "window.keep": async (a: Ask, p: { team: Team; id: string; url: string }) => await keepWindow(signedIn(a), p.team, String(p.id), String(p.url)),
   /** Local MCP, in the Mac app only: work queued for a chat app, and what the chat app calls through the Mac app. The backend checks the switch and the Mac session. */
   "chat.queue": async (a: Ask, p: { team: Team; app: string; job: Record<string, unknown> }) => await queueJob({ token: signedIn(a), team: p.team }, p.job, String(p.app ?? "").slice(0, 40)),
-  "chat.assistant": async (a: Ask, p: { team: Team; app: string; id: string | null; text?: string; yes?: boolean; page: string; /** The Mac app said it plays Page tests. */ macPages?: boolean }) =>
-    await queueAssistant({ token: signedIn(a), team: p.team }, String(p.app ?? "").slice(0, 40), { id: p.id ? String(p.id) : null, ...(p.text !== undefined ? { text: String(p.text) } : { yes: p.yes === true }), page: String(p.page ?? "").slice(0, 300), macPages: p.macPages === true }),
+  "chat.assistant": async (a: Ask, p: { team: Team; app: string; id: string | null; text?: string; yes?: boolean; page: string; /** The Mac app said it plays Page tests. */ macPages?: boolean; /** And newsletter and cold email tests. */ macEmails?: boolean }) =>
+    await queueAssistant({ token: signedIn(a), team: p.team }, String(p.app ?? "").slice(0, 40), { id: p.id ? String(p.id) : null, ...(p.text !== undefined ? { text: String(p.text) } : { yes: p.yes === true }), page: String(p.page ?? "").slice(0, 300), macPages: p.macPages === true, macEmails: p.macEmails === true }),
   "chat.tool": async (a: Ask, p: { team: Team; app: string; tool: string; args: Record<string, unknown> }) => await chatTool({ token: signedIn(a), team: p.team }, String(p.app ?? "").slice(0, 40), String(p.tool), p.args ?? {}),
   "chat.job": async (a: Ask, p: { team: Team; uuid: string }) => { const { input: _, answers: __, ...job } = await cloud("localMcp.get", { token: signedIn(a), team: p.team, uuid: String(p.uuid) }); return job; },
   /** Hands a test to the Mac app, with the address it sends requests to Claude. From here on the test's lease is all it needs. */
@@ -226,18 +226,18 @@ export const custom = {
   "assistant.open": async (a: Ask, p: { team: Team; id: string }) => await openChat({ token: signedIn(a), team: p.team, signal: a.request.signal }, String(p.id)),
 
   /** People for an audience. With customer notes (pasted text, uploaded files) the description may be empty; the files are deleted once read. */
-  "people.write": async (a: Ask, p: { team: Team; audience: string; count: number; notes?: string; files?: string[] }) => {
+  "people.write": async (a: Ask, p: { team: Team; audience: string; count: number; notes?: string; files?: string[]; /** The type of test they are for, when it isn't a website. */ type?: SubjectType }) => {
     const token = signedIn(a), notes = readNotes(p.notes, p.files), audience = z.string().trim().max(2000).parse(p.audience ?? ""), count = z.number().int().min(1).max(50).parse(p.count);
     if (!audience && !notes) throw new CloudError("invalid", "Say who the visitors are, or add what you know about your customers.");
     const { use } = await cloud("teams.get", { token, team: p.team });
-    return await writePeople(token, p.team, audience, count, use.people, a.request.signal, notes);
+    return await writePeople(token, p.team, audience, count, use.people, a.request.signal, notes, testType(p.type));
   },
   /** A short description of a group, written by Claude from its people. */
-  "people.describe": async (a: Ask, p: { team: Team; people: Persona[] }) => {
+  "people.describe": async (a: Ask, p: { team: Team; people: Persona[]; /** The type of test they are for, when it isn't a website. */ type?: SubjectType }) => {
     const token = signedIn(a), list = people.parse(p.people) as Persona[];
     if (!list.length) throw new CloudError("invalid", "Add visitors first, then Claude can describe them.");
     const { use } = await cloud("teams.get", { token, team: p.team });
-    return await describePeople(token, p.team, list, use.people, a.request.signal);
+    return await describePeople(token, p.team, list, use.people, a.request.signal, testType(p.type));
   },
   "people.save": async (a: Ask, p: { team: Team; id: string; name: string; about?: string; people: Persona[] | null; hidden?: boolean; basedOn?: string }) => {
     const list = p.people === null ? null : withFaces(people.parse(p.people) as Persona[]);

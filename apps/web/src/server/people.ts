@@ -1,7 +1,7 @@
 // Writes visitors for an audience. The runner's gateway makes the call, so it is charged like any other.
 import "server-only";
 import { randomUUID } from "node:crypto";
-import { Analyst, askVisitor, batches, ClaudeError, StreamReader, translate, type Asked, type Brain, type Persona, type Run, type Visit } from "@climbos/engine";
+import { Analyst, askVisitor, batches, ClaudeError, KINDS, StreamReader, translate, type Asked, type Brain, type Persona, type Run, type SubjectType, type Visit } from "@climbos/engine";
 import { CloudError, env } from "./cloud";
 import { FROM_NOTES, gatherEvidence, hasNotes, type Notes } from "./evidence";
 
@@ -52,16 +52,23 @@ export async function translateAll(token: string, team: string, model: string, t
     for (let b = waiting.shift(); b; b = waiting.shift()) { Object.assign(done, await translate(gateway(token, team, what), model, b, language, signal)); last = last.then(() => keep({ ...done })); await last; }
   })); });
 }
-export async function describePeople(token: string, team: string, people: Persona[], model: string, signal: AbortSignal) {
-  return await plainly(async () => await new Analyst(gateway(token, team, act("visitors", "Described a visitor group")), model, signal).describe(people));
+/**
+ * The engine's kind for a test of something other than a website, so people are written and described for it. A website test passes no kind at all,
+ * so its requests stay exactly as they were.
+ */
+/** A type of test people may be written for, as asked: only one climbOS knows that isn't a website. */
+export const testType = (t: unknown): SubjectType | undefined => (typeof t === "string" && t !== "website" && Object.hasOwn(KINDS, t) ? (t as SubjectType) : undefined);
+export const kindArgs = (type?: SubjectType) => { const kind = type && type !== "website" ? KINDS[type] : undefined; return kind ? [kind] as const : ([] as const); };
+export async function describePeople(token: string, team: string, people: Persona[], model: string, signal: AbortSignal, type?: SubjectType) {
+  return await plainly(async () => await new Analyst(gateway(token, team, act("visitors", "Described a visitor group")), model, signal).describe(people, ...kindArgs(type)));
 }
 /** Keeps each written field within what a saved group allows. */
 export const fitPeople = (people: Persona[]) => people.map((p) => ({ ...p, name: p.name.slice(0, 80), gender: p.gender.slice(0, 40), country: p.country.slice(0, 80), language: p.language.slice(0, 80), occupation: p.occupation.slice(0, 120), temperament: p.temperament.slice(0, 600) }));
 /** Writes people for an audience. With customer notes, `basedOn` is the one line the group keeps about them. */
-export async function writePeople(token: string, team: string, audience: string, count: number, model: string, signal: AbortSignal, notes?: Notes): Promise<{ people: Persona[]; basedOn?: string }> {
+export async function writePeople(token: string, team: string, audience: string, count: number, model: string, signal: AbortSignal, notes?: Notes, type?: SubjectType): Promise<{ people: Persona[]; basedOn?: string }> {
   const from = hasNotes(notes) ? await gatherEvidence({ token, team }, notes!, signal) : null;
   return await plainly(async () => {
-    const people = await new Analyst(gateway(token, team, act("visitors", `Created ${count === 1 ? "1 visitor" : `${count} visitors`}`)), model, signal).people(audience.trim() || FROM_NOTES, count, randomUUID, from?.text);
+    const people = await new Analyst(gateway(token, team, act("visitors", `Created ${count === 1 ? "1 visitor" : `${count} visitors`}`)), model, signal).people(audience.trim() || FROM_NOTES, count, randomUUID, from?.text, ...kindArgs(type));
     return { people: fitPeople(people), ...(from ? { basedOn: from.basedOn } : {}) };
   });
 }

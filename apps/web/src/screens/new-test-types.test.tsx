@@ -154,28 +154,29 @@ describe("where a Page test may run", () => {
     for (const no of [{ version: "1.7.1" }, { version: "9.0.0", pages: false }, {}, undefined, null]) expect(macPlaysPages(no)).toBe(false);
     expect(macPlaysPages({ version: "1.7.1", pages: true })).toBe(true);
     // A website test runs on any Mac app; a Page test only on one that plays pages. Still asking counts as no.
-    expect(offersMac(false, { version: "1.6.0" })).toBe(true);
-    expect(offersMac(true, { version: "1.7.1" })).toBe(false);
-    expect(offersMac(true, undefined)).toBe(false);
-    expect(offersMac(true, { version: "1.7.1", pages: true })).toBe(true);
+    expect(offersMac("website", { version: "1.6.0" })).toBe(true);
+    expect(offersMac("page", { version: "1.7.1" })).toBe(false);
+    expect(offersMac("page", undefined)).toBe(false);
+    expect(offersMac("page", { version: "1.7.1", pages: true })).toBe(true);
   });
 });
 
 describe("a Page test in the Mac app", () => {
   test("waits to start until the Mac app has said whether it plays pages", async () => {
     const { waitsForMac } = await import("./new-test-types");
-    expect(waitsForMac(true, undefined)).toBe(true);
-    for (const known of [null, {}, { version: "1.7.1" }, { pages: true }]) expect(waitsForMac(true, known)).toBe(false);
-    expect(waitsForMac(false, undefined)).toBe(false);
+    expect(waitsForMac("page", undefined)).toBe(true);
+    for (const known of [null, {}, { version: "1.7.1" }, { pages: true }]) expect(waitsForMac("page", known)).toBe(false);
+    expect(waitsForMac("website", undefined)).toBe(false);
   });
 });
 
 describe("the retest sheet", () => {
-  test("tells the server whether this Mac app plays pages", async () => {
+  test("tells the server whether this Mac app plays pages and emails", async () => {
     const { retestArgs } = await import("./problems");
     const base = { team: "t1" as never, uuid: "r1", finding: "F1" };
-    expect(retestArgs({ ...base, chat: "Claude Desktop", info: { version: "1.7.1", pages: true } })).toEqual({ ...base, chat: "Claude Desktop", credit: false, macPages: true });
-    expect(retestArgs({ ...base, chat: null, info: null })).toEqual({ ...base, chat: null, credit: true, macPages: false });
+    expect(retestArgs({ ...base, chat: "Claude Desktop", info: { version: "1.7.1", pages: true } })).toEqual({ ...base, chat: "Claude Desktop", credit: false, macPages: true, macEmails: false });
+    expect(retestArgs({ ...base, chat: null, info: null })).toEqual({ ...base, chat: null, credit: true, macPages: false, macEmails: false });
+    expect(retestArgs({ ...base, chat: "Claude Desktop", info: { pages: true, emails: true } })).toMatchObject({ macPages: true, macEmails: true });
     expect(retestArgs({ ...base, chat: "Claude Desktop", info: undefined }).macPages).toBe(false);
   });
 });

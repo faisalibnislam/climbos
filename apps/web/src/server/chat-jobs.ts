@@ -3,7 +3,7 @@
 // Claude here, and nothing is charged: Spending shows the work as a $0 line "On <chat app>".
 import "server-only";
 import { randomUUID } from "node:crypto";
-import { Analyst, askVisitor, isComplete, jobQuestion, replay, replyFor, withFaces, WrongAnswer, type Answers, type Brain, type Persona, type Reply, type Request } from "@climbos/engine";
+import { Analyst, askVisitor, isComplete, jobQuestion, replay, replyFor, withFaces, WrongAnswer, type Answers, type Brain, type Persona, type Reply, type Request, type SubjectType } from "@climbos/engine";
 import type { Args } from "@climbos/cloud/client";
 import { cloud, CloudError } from "./cloud";
 import { askEveryone, askLabel, MOST_ROUNDS } from "./ask-all";
@@ -12,7 +12,7 @@ import { looseFindings, MATCH_LABEL, matchFindings } from "./match";
 import { assemble, readPeople } from "./tests";
 import { goOn, sayOrDecide } from "./assistant";
 import { FROM_NOTES, gatherEvidence, MOST_PASTED, type Notes } from "./evidence";
-import { fitPeople } from "./people";
+import { fitPeople, kindArgs, testType } from "./people";
 
 type Team = Args<"web", "teams.get">["team"];
 export type Who = { token: string; team: Team };
@@ -21,13 +21,14 @@ export type JobInput =
     kind: "visitors"; audience: string; count: number; /** Add to this group; without it a new group is made. */ set?: string; name?: string;
     /** Customer notes as given: read, cleaned and turned into `evidence` before the job is stored. */ notes?: Notes;
     /** The cleaned notes, kept only while the job runs. */ evidence?: string; /** The one line the group keeps about them. */ basedOn?: string;
+    /** The type of test they are for, when it isn't a website. */ type?: SubjectType;
   }
-  | { kind: "describe"; set: string }
+  | { kind: "describe"; set: string; /** The type of test they are for, when it isn't a website. */ type?: SubjectType }
   | { kind: "ask"; uuid: string; visit: string; question: string }
   | { kind: "askAll"; uuid: string; question: string }
   | { kind: "search"; query: string; today: string }
   | { kind: "match"; study: string }
-  | { kind: "assistant"; chat: string; page: string; /** The Mac app said it plays Page tests. */ macPages?: boolean };
+  | { kind: "assistant"; chat: string; page: string; /** The Mac app said it plays Page tests. */ macPages?: boolean; /** The Mac app said it plays newsletter and cold email tests. */ macEmails?: boolean };
 type Kind = JobInput["kind"];
 const MOST_PEOPLE = 50;
 /** The longest answer a chat app may submit at once, as JSON. The biggest real one, 50 written visitors, is well under it. */
@@ -47,13 +48,13 @@ async function work(who: Who, input: JobInput, brain: Brain, signal: AbortSignal
   switch (input.kind) {
     case "visitors": {
       const { use } = await cloud("teams.get", at);
-      return fitPeople(await new Analyst(brain, use.people, signal).people(input.audience || FROM_NOTES, input.count, randomUUID, input.evidence));
+      return fitPeople(await new Analyst(brain, use.people, signal).people(input.audience || FROM_NOTES, input.count, randomUUID, input.evidence, ...kindArgs(input.type)));
     }
     case "describe": {
       const set = (await cloud("runs.sets", at)).find((s) => s.id === input.set);
       if (!set) throw new CloudError("not_found", "That group doesn’t exist.");
       const { use } = await cloud("teams.get", at);
-      return await new Analyst(brain, use.people, signal).describe(readPeople(set.people));
+      return await new Analyst(brain, use.people, signal).describe(readPeople(set.people), ...kindArgs(input.type));
     }
     case "ask": {
       const which = { ...at, uuid: input.uuid }, [stored, before, { use }] = await Promise.all([cloud("runs.get", which), cloud("afterwards.questions", which), cloud("teams.get", at)]);
@@ -141,17 +142,20 @@ export function readInput(raw: unknown): JobInput {
       const notes = readNotes(i.notes, i.files);
       // With customer notes the description may be left empty: the people are like the customers in them.
       const audience = notes && !(typeof i.audience === "string" && i.audience.trim()) ? "" : str(i.audience, 2000, "who the visitors are");
-      return { kind: "visitors", audience, count, ...(i.set ? { set: String(i.set).slice(0, 64) } : {}), ...(i.name ? { name: String(i.name).slice(0, 60) } : {}), ...(notes ? { notes } : {}) };
+      return { kind: "visitors", audience, count, ...(i.set ? { set: String(i.set).slice(0, 64) } : {}), ...(i.name ? { name: String(i.name).slice(0, 60) } : {}), ...(notes ? { notes } : {}), ...typeOf(i.type) };
     }
-    case "describe": return { kind: "describe", set: str(i.set, 64, "the group") };
+    case "describe": return { kind: "describe", set: str(i.set, 64, "the group"), ...typeOf(i.type) };
     case "ask": return { kind: "ask", uuid: str(i.uuid, 64, "the test"), visit: str(i.visit, 64, "the visitor"), question: str(i.question, 500, "a question") };
     case "askAll": return { kind: "askAll", uuid: str(i.uuid, 64, "the test"), question: str(i.question, 500, "a question") };
     case "search": return { kind: "search", query: str(i.query, 300, "what you’re looking for"), today: new Date().toISOString().slice(0, 10) };
     case "match": return { kind: "match", study: str(i.study, 64, "the audience test") };
-    case "assistant": return { kind: "assistant", chat: str(i.chat, 64, "the chat"), page: String(i.page ?? "/app").slice(0, 300), ...(i.macPages === true ? { macPages: true } : {}) };
+    case "assistant": return { kind: "assistant", chat: str(i.chat, 64, "the chat"), page: String(i.page ?? "/app").slice(0, 300), ...(i.macPages === true ? { macPages: true } : {}), ...(i.macEmails === true ? { macEmails: true } : {}) };
     default: throw new CloudError("invalid", "climbOS can’t hand that to a chat app.");
   }
 }
+
+/** The type of test people are for, kept only when climbOS knows it and it isn't a website. */
+const typeOf = (t: unknown): { type?: SubjectType } => { const type = testType(t); return type ? { type } : {}; };
 
 /** Pasted customer notes and uploaded note files, in the API path's limits. */
 export function readNotes(text: unknown, files: unknown): Notes | undefined {
@@ -171,7 +175,7 @@ const parse = <T>(s: string | null, fallback: T): T => { try { return s ? (JSON.
 async function advance(who: Who, uuid: string, input: JobInput, answers: Answers, step: number, reply: Reply | null, app?: string) {
   if (input.kind === "assistant") {
     try {
-      const said = await goOn({ ...who, signal: new AbortController().signal, brain: once(reply), chat: app ?? "Chat app", queue: queueFor(who, app), macPages: input.macPages === true }, input.chat, input.page);
+      const said = await goOn({ ...who, signal: new AbortController().signal, brain: once(reply), chat: app ?? "Chat app", queue: queueFor(who, app), macPages: input.macPages === true, macEmails: input.macEmails === true }, input.chat, input.page);
       const { result, text } = await apply(who, input, { go: said.go, pending: said.pending ?? null });
       return { saved: await cloud("localMcp.save", { ...who, uuid, answers: "{}", step, result: JSON.stringify(result), ...(app ? { app } : {}) }), text };
     } catch (e) {
@@ -213,11 +217,11 @@ export async function queue(who: Who, raw: unknown, app: string) {
   }
 }
 /** Starts a conversation turn of the assistant on the chat app: the person's words or their yes or no, then a job for Claude's turn. */
-export async function queueAssistant(who: Who, app: string, a: { id: string | null; text?: string; yes?: boolean; page: string; macPages?: boolean }) {
-  const w = { ...who, signal: new AbortController().signal, brain: once(null), chat: app, queue: queueFor(who, app), macPages: a.macPages === true };
+export async function queueAssistant(who: Who, app: string, a: { id: string | null; text?: string; yes?: boolean; page: string; macPages?: boolean; macEmails?: boolean }) {
+  const w = { ...who, signal: new AbortController().signal, brain: once(null), chat: app, queue: queueFor(who, app), macPages: a.macPages === true, macEmails: a.macEmails === true };
   const { id, said, waiting: request } = await sayOrDecide(w, a);
   if (!request) return { id, job: null, said }; // nothing for Claude to do
-  const uuid = await cloud("localMcp.create", { ...who, kind: "assistant", label: "Asked the assistant", app, input: JSON.stringify({ kind: "assistant", chat: id, page: a.page, ...(a.macPages ? { macPages: true } : {}) }), steps: 1 });
+  const uuid = await cloud("localMcp.create", { ...who, kind: "assistant", label: "Asked the assistant", app, input: JSON.stringify({ kind: "assistant", chat: id, page: a.page, ...(a.macPages ? { macPages: true } : {}), ...(a.macEmails ? { macEmails: true } : {}) }), steps: 1 });
   await cloud("localMcp.save", { ...who, uuid, answers: "{}", step: 0, question: JSON.stringify(request) });
   return { id, job: uuid, said: null };
 }

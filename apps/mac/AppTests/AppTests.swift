@@ -10,9 +10,10 @@ import WebKit
         return url
     }
 
-    @Test func theInfoTheWebAsksForSaysThisBuildPlaysPageTests() {
+    @Test func theInfoTheWebAsksForSaysThisBuildPlaysPageAndEmailTests() {
         let info = Shell.info
         #expect(info["pages"] as? Bool == true)
+        #expect(info["emails"] as? Bool == true)
         #expect(info["version"] as? String == AboutView.version)
         #expect(info["chatHelper"] as? String == Shell.chatHelper)
         #expect(info["goMenu"] as? Bool == true)

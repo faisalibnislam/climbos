@@ -32,11 +32,13 @@ export type Repeat = "once" | "week" | "month" | "update";
 /** A file of a test about something other than a website. It uploads as soon as it is added; `id` is the upload once it has arrived. */
 export type DraftFile = { key: string; name: string; mime: string; size: number; /** 0 to 1. */ progress: number; id?: string; /** Why it didn't upload, in plain words. */ error?: string; /** Refused before uploading: it can only be removed. */ refused?: boolean };
 /** What a test is about when it isn't a website. The brand's website stays in `address`. */
-export type DraftSubject = { type: Exclude<SubjectType, "website">; title: string; text: string; files: DraftFile[] };
+export type DraftSubject = { type: Exclude<SubjectType, "website">; title: string; text: string; files: DraftFile[];
+  /** An email's other parts, such as its sender and preview text. */ fields?: Record<string, string>; /** The web version of an email, fetched when it starts. */ link?: string };
 /** The test being prepared. It stays while the person looks at other pages. */
 export type Draft = Pick<Setup, "mode" | "task" | "devices"> & { address: string; set: string; count: number | null; limit: number | null; signedIn: boolean; kind: Kind; other: string; /** Up to two more competitors. */ more: string[]; ownLanguage: boolean; repeat: Repeat; /** Where it plays. Only the Mac app offers this Mac. */ place: "cloud" | "mac"; /** Day of the week (0 is Sunday) or of the month. */ day: number; hour: number; drop: number; /** What counts as success in a task. */ goalPage: string; goalText: string; condition: Condition | ""; /** Pages the site’s own checks look at; five when missing. */ pages?: number;
   /** Two or more groups make an audience test, one test each. Empty means just `set`. */ sets: string[]; /** Visitors for one audience, when it differs from `count`. */ counts: Record<string, number>;
   /** The type of test shown. None is a website test. */ type?: SubjectType;
-  /** What a test of another type is about, such as a page. Kept while Website is shown, so nothing typed is lost. */ subject?: DraftSubject };
+  /** What a test of another type is about, such as a page. Kept while Website is shown, so nothing typed is lost. */ subject?: DraftSubject;
+  /** Whether 3 more people check the findings. Null or missing: the type's usual choice. */ confirm?: boolean | null; /** The template the form was filled from. */ template?: string };
 export const blank = (): Draft => ({ address: "", mode: "motivation", task: "", devices: "mixed", set: EVERYDAY, count: null, limit: null, signedIn: false, kind: "full", other: "", more: [], ownLanguage: false, repeat: "once", place: "cloud", day: 1, hour: 9, drop: 10, goalPage: "", goalText: "", condition: "", sets: [], counts: {} });
 export const draft = { now: blank() };

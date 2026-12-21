@@ -7,10 +7,13 @@ import { initials, plural } from "@/lib/format";
 import Link from "next/link";
 import { Button, Card, Check, Confirm, cx, Empty, Field, Icon, Menu, Notice, NumberField, Pad, PageHeader, Radios, Row, Search, Select, Sheet, Slider, Switch, TextArea, textLink, Tip, Waiting } from "@/ui/kit";
 import { ChatJob, queueChat, useChatChoice } from "./chat-app";
-import { EVERYDAY, useApp, type Set, spends } from "./app";
+import { draft, EVERYDAY, useApp, type Set, spends } from "./app";
 import { isBuiltIn, useSets } from "./sets";
 import { BasedOn, CustomerNotes } from "./visitors-notes";
 import { useNoteFiles } from "@/lib/notes";
+
+/** The type of test being prepared on the New test page, when it isn't a website: new people are written and described for it. */
+const forTest = (): { type?: Exclude<NonNullable<typeof draft.now.type>, "website"> } => { const t = draft.now.type; return t && t !== "website" && draft.now.subject?.type === t ? { type: t } : {}; };
 
 /** A visitor's picture, made by AI. It only ever stands beside the name. Initials show when it can't load. */
 export function Badge({ person, size = 32 }: { person: Persona; size?: number }) {
@@ -195,12 +198,12 @@ function Write({ set, onClose, onDone }: { set: Set; onClose: () => void; onDone
     const from = noted ? { notes: pasted.trim(), files: notes.ids() } : {};
     // The server deletes the files once it has read them, whether or not writing works.
     const read = <T,>(p: Promise<T>) => p.finally(() => { if (noted) notes.used(); });
-    if (chat) { setJob(await read(queueChat(team, chat, { kind: "visitors", audience: audience.trim(), count: n, ...from, ...(where === "here" ? { set: set.id } : { name: name.trim() }) }))); return; }
+    if (chat) { setJob(await read(queueChat(team, chat, { kind: "visitors", audience: audience.trim(), count: n, ...from, ...forTest(), ...(where === "here" ? { set: set.id } : { name: name.trim() }) }))); return; }
     const stop = (work.current = new AbortController());
-    const { people, basedOn } = await read(call("people.write", { team, audience: audience.trim(), count: n, ...from }, stop.signal));
+    const { people, basedOn } = await read(call("people.write", { team, audience: audience.trim(), count: n, ...from, ...forTest() }, stop.signal));
     const id = where === "here" ? set.id : crypto.randomUUID();
     // A new group from notes alone has no description yet: Claude writes one from its people, as New group does.
-    const about = audience.trim().slice(0, 200) || (where === "new" && people.length ? await call("people.describe", { team, people }, stop.signal).catch(() => "") : "");
+    const about = audience.trim().slice(0, 200) || (where === "new" && people.length ? await call("people.describe", { team, people, ...forTest() }, stop.signal).catch(() => "") : "");
     await call("people.save", where === "here" ? { team, id, name: set.name, people: [...set.people, ...people], ...(basedOn ? { basedOn } : {}) } : { team, id, name: name.trim(), about, people, ...(basedOn ? { basedOn } : {}) });
     refresh("runs.sets", "credits.balance");
     onDone(id);
@@ -267,9 +270,9 @@ function NewGroup({ from, onClose, onDone }: { from: Set; onClose: () => void; o
   const make = () => act(async () => {
     const stop = (work.current = new AbortController()), id = crypto.randomUUID(), text = about.trim();
     setStep(fill === "write" ? `Claude is creating ${plural(count, "person", "people")}. This can take a minute.` : "Making the group");
-    const people = fill === "write" ? (await call("people.write", { team, audience: text, count }, stop.signal)).people : fill === "copy" ? from.people : [];
+    const people = fill === "write" ? (await call("people.write", { team, audience: text, count, ...forTest() }, stop.signal)).people : fill === "copy" ? from.people : [];
     let described = text;
-    if (!described && people.length) { setStep("Claude is describing the group"); described = await call("people.describe", { team, people }, stop.signal).catch(() => ""); }
+    if (!described && people.length) { setStep("Claude is describing the group"); described = await call("people.describe", { team, people, ...forTest() }, stop.signal).catch(() => ""); }
     await call("people.save", { team, id, name: name.trim(), about: described, people });
     refresh("runs.sets", "credits.balance");
     onDone(id);

@@ -1,0 +1,130 @@
+"use client";
+// The New test form for a newsletter or a cold email: its subject line and sender, the email itself (pasted, a file or a link),
+// the brand's website and the quick check. An added .eml fills in what is still empty; the server reads the email again when it starts.
+import { KINDS, webAddress, type SubjectType } from "@climbos/engine";
+import { refuseFile } from "@/lib/test-types";
+import { canRetry, mimeOf } from "@/lib/uploads";
+import { FileDrop } from "@/ui/file-drop";
+import { Card, Field, Icon, Row, Segmented, Switch, TextArea } from "@/ui/kit";
+import { draft, type Draft, type DraftSubject } from "./app";
+import { PageForm, pageOf, pageWhy } from "./new-test-types";
+
+/** Whether readers find this type of test in an inbox. */
+export const isInbox = (type: SubjectType) => Boolean(KINDS[type]?.inbox);
+/** name@domain.tld, with letters of any language in the domain: the rule the server uses. */
+const ADDRESS = /^[^\s@<>()[\]",;:]+@(?:[\p{L}\p{N}](?:[\p{L}\p{N}-]*[\p{L}\p{N}])?\.)+(?:\p{L}{2,}|xn--[a-z0-9-]+)$/iu;
+/** Subdomains that only send mail, such as mail.shop.com: the website is the domain under them. */
+const SENDING = /^(?:mail|email|e|em|news|newsletters?|mailer|mg|send|marketing)\./;
+
+/** The website an address sends from, such as https://shop.com for news@mail.shop.com, or "" when it has no domain. */
+export function senderSite(from: string): string {
+  const t = from.trim().toLowerCase(), domain = t.slice(t.lastIndexOf("@") + 1);
+  if (!t.includes("@") || !domain.includes(".")) return "";
+  const under = domain.replace(SENDING, "");
+  return webAddress(under.includes(".") ? under : domain) ?? "";
+}
+
+/** What an added .eml fills in. */
+export type Prefill = { title?: string; preview?: string; fromName?: string; fromAddress?: string };
+/** Reads an .eml for its subject line, sender and first words. Anything it can't read gives nothing. */
+export async function prefill(bytes: Uint8Array): Promise<Prefill> {
+  try {
+    // Loaded only when an email is added, and without the cleaning code the server uses.
+    const { parseEml } = await import("@climbos/email/parse"), e = await parseEml(bytes);
+    const found: Prefill = { title: e.subject, preview: e.preview, fromName: e.fromName, fromAddress: e.fromAddress };
+    return Object.fromEntries(Object.entries(found).flatMap(([k, v]) => (v?.trim() ? [[k, v.trim().slice(0, 200)]] : [])));
+  } catch { return {}; }
+}
+/** The email with what an .eml found, only where nothing is typed yet; and the website from the sender when that is empty too. */
+export function filled(s: DraftSubject, found: Prefill, address: string): Partial<Draft> {
+  const fields = { ...s.fields };
+  for (const k of ["preview", "fromName", "fromAddress"] as const) if (found[k] && !fields[k]?.trim()) fields[k] = found[k];
+  const site = !address.trim() && fields.fromAddress ? senderSite(fields.fromAddress) : "";
+  return { subject: { ...s, title: s.title.trim() || !found.title ? s.title : found.title, fields }, ...(site ? { address: site } : {}) };
+}
+
+/** Why an email test can't start yet, or null. One thing at a time, in the order the form asks. */
+export function emailWhy(d: Draft): string | null {
+  const s = pageOf(d);
+  if (!s || !isInbox(s.type)) return null;
+  const from = s.fields?.fromAddress?.trim() ?? "", link = s.link?.trim() ?? "";
+  if (!s.title.trim()) return "Add the subject line.";
+  if (!from) return "Type the address this email is sent from.";
+  if (!ADDRESS.test(from)) return "Type the From address as name@example.com.";
+  if (!s.text.trim() && !s.files.length && !link) return "Paste the email or add an .eml or .html file.";
+  if (s.files.some((f) => f.refused)) return "Remove the files that can’t be used.";
+  if (s.files.some((f) => f.error)) return "Try the failed uploads again, or remove them.";
+  if (link && !webAddress(link)) return "Check the link to the web version.";
+  if (s.files.length + (link ? 1 : 0) > 1) return "Add one email: an .eml or .html file, pasted text or a link.";
+  if (s.files.some((f) => !f.id)) return "Wait for the files to finish uploading.";
+  if (!webAddress(d.address)) return "Type the website this is for.";
+  return null;
+}
+/** Why the test being prepared can't start because of its subject, or null: an email's question for an email, a page's for a page. */
+export function subjectWhy(d: Draft): string | null {
+  const s = pageOf(d);
+  return !s ? null : isInbox(s.type) ? emailWhy(d) : pageWhy(d);
+}
+
+type FormProps = { d: Draft; set: (part: Partial<Draft>) => void; add: (files: File[]) => void; remove: (key: string) => void; retry?: (key: string) => void };
+/** The form for the type of test picked: an email's or a page's. */
+export function SubjectForm(p: FormProps) {
+  const s = pageOf(p.d);
+  return s && isInbox(s.type) ? <EmailForm {...p} /> : <PageForm {...p} />;
+}
+
+const LIMITS = ".eml or .html, up to 10 MB";
+const ACCEPT = [".eml", "message/rfc822", ".html", ".htm", "text/html"];
+const FORMATS = [{ id: "text", title: "Paste text" }, { id: "html", title: "Paste HTML" }] as const;
+/** A field with its name above it, as forms show them. */
+const Labelled = ({ title, children }: { title: string; children: React.ReactNode }) => <label className="flex min-w-0 flex-col gap-1"><span className="text-ui font-medium">{title}</span>{children}</label>;
+
+/** What an email test shows its readers, which website it belongs to, and the quick check. */
+export function EmailForm({ d, set, add, remove, retry }: FormProps) {
+  const s = pageOf(d)!, fields = s.fields ?? {}, url = webAddress(d.address), html = fields.format === "html";
+  const change = (part: Partial<DraftSubject>) => set({ subject: { ...s, ...part } });
+  const field = (k: string, v: string) => change({ fields: { ...fields, [k]: v } });
+  // The latest draft, since an .eml is read after the person may have typed more.
+  const fill = async (file: File) => {
+    const found = await prefill(new Uint8Array(await file.arrayBuffer())), now = draft.now.subject;
+    if (now?.type === s.type && Object.keys(found).length) set(filled(now, found, draft.now.address));
+  };
+  const adding = (files: File[]) => {
+    const kept = s.files.filter((f) => !f.refused).length, eml = files.find((f, n) => mimeOf(f) === "message/rfc822" && refuseFile(f, kept + n, s.type) === null);
+    add(files);
+    if (eml) void fill(eml);
+  };
+  // The website, from the sender, once the address is typed in full.
+  const site = () => { const from = draft.now.subject?.fields?.fromAddress ?? ""; if (!draft.now.address.trim() && ADDRESS.test(from.trim())) set({ address: senderSite(from) }); };
+  return (
+    <>
+      <section className="flex flex-col gap-3">
+        <h2 className="text-section-title">The email</h2>
+        <Labelled title="Subject line"><Field label="Subject line" placeholder="Such as Our spring sale starts today" maxLength={200} height="h-10" value={s.title} onChange={(title) => change({ title })} /></Labelled>
+        <div className="flex flex-col gap-1">
+          <Labelled title="Preview text (optional)"><Field label="Preview text" placeholder="Such as Three days only, everything 20% off" maxLength={200} value={fields.preview ?? ""} onChange={(v) => field("preview", v)} /></Labelled>
+          <p className="text-meta text-fg-2">The words inboxes show after the subject. Leave empty to use the email’s first words.</p>
+        </div>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Labelled title="From name (optional)"><Field label="From name" placeholder="Such as Ann at Shop" maxLength={200} value={fields.fromName ?? ""} onChange={(v) => field("fromName", v)} /></Labelled>
+          <Labelled title="From address"><Field label="From address" placeholder="news@shop.com" inputMode="email" maxLength={200} autoCapitalize="none" spellCheck={false} value={fields.fromAddress ?? ""} onChange={(v) => field("fromAddress", v)} onBlur={site} /></Labelled>
+        </div>
+        <div className="flex flex-col gap-2 pt-1">
+          <Segmented label="What you paste" value={html ? "html" : "text"} options={[...FORMATS]} onChange={(format) => field("format", format)} />
+          <TextArea label="Paste the email" rows={8} maxLength={100_000} spellCheck={!html} placeholder={html ? "Paste the email’s HTML, from <html> to </html>." : "Paste the email’s text, as readers would see it."} value={s.text} onChange={(text) => change({ text })} />
+        </div>
+        <FileDrop label="Email file" files={s.files.map((f) => ({ key: f.key, name: f.name, mime: f.mime, size: f.size, progress: f.progress, done: Boolean(f.id), error: f.error, retry: Boolean(f.error && !f.refused && retry && canRetry(f.key)) }))} accept={ACCEPT} limits={LIMITS} onAdd={adding} onRemove={remove} onRetry={retry} />
+        <p className="text-meta text-fg-2">An .eml file gives the most checks: its headers show DKIM and List-Unsubscribe.</p>
+        <Labelled title="Or a link to the web version"><Field label="Link to the web version" inputMode="url" placeholder="Such as shop.com/news/spring" maxLength={2000} autoCapitalize="none" spellCheck={false} value={s.link ?? ""} onChange={(link) => change({ link })} /></Labelled>
+      </section>
+      <section className="flex flex-col gap-2">
+        <h2 className="text-section-title">Which website is this for?</h2>
+        <div className="relative"><Icon name="globe" size={15} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-fg-3" /><Field label="Which website is this for?" inputMode="url" placeholder="example.com" height="h-11" className="!pl-10 text-[15px]" value={d.address} onChange={(address) => set({ address })} autoCapitalize="none" spellCheck={false} /></div>
+        <p className="text-meta text-fg-2">{url ? "The report is kept with this website’s other tests." : "The brand the email is from. Readers never visit it."}</p>
+      </section>
+      <Card>
+        <Row title="Quick check" note="Three readers and a one-page answer, for a dollar or two"><Switch label="Quick check" on={d.kind === "quick"} onChange={(on) => set({ kind: on ? "quick" : "full", limit: null })} /></Row>
+      </Card>
+    </>
+  );
+}

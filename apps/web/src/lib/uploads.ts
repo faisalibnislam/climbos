@@ -1,12 +1,15 @@
 "use client";
-// A Page test's files upload as soon as they are added: a place to put each one, the file itself with its progress, then the cloud keeps it for the team.
+// A Page or email test's files upload as soon as they are added: a place to put each one, the file itself with its progress, then the cloud keeps it for the team.
 // Uploads keep going while the person looks at other pages. Each change goes into the draft, and the New test page listens.
 import { useEffect } from "react";
 import { call } from "@/lib/call";
 import { draft, type DraftFile, type TeamId } from "@/screens/app";
 import { refuseFile } from "@/lib/test-types";
+import { mimeOf as mimeByName } from "@climbos/cloud/uploads";
 
 const DIDNT_FINISH = "The upload didn’t finish. Try again.";
+/** A file's type: what the browser says, or for an .eml, .html or .htm it gives no real type, what its name says. */
+export const mimeOf = (file: File): string => mimeByName(file.name, file.type);
 /** A file on its way. Taking it away marks it cancelled, so a step that ends later does nothing. */
 export type Job = { file: File; cancelled: boolean; request?: XMLHttpRequest };
 const jobs = new Map<string, Job>(), listeners = new Set<() => void>();
@@ -56,7 +59,7 @@ export const uploadError = (e: unknown) => (e instanceof Error && e.message ? e.
 /** Sends the file of one job. Nothing more happens once it is cancelled: no upload, and nothing kept by the cloud. */
 async function send(team: TeamId, key: string, job: Job) {
   try {
-    const id = await uploadAsset(team, job, job.file.type, (progress) => patch(key, { progress }));
+    const id = await uploadAsset(team, job, mimeOf(job.file), (progress) => patch(key, { progress }));
     if (id === null) return;
     jobs.delete(key);
     patch(key, { id, progress: 1, error: undefined });
@@ -73,7 +76,7 @@ export function addFiles(team: TeamId, files: File[]) {
   const added = files.map((file) => {
     const error = refuseFile(file, count, s.type) ?? undefined;
     if (!error) count++;
-    const row: DraftFile = { key: `${Date.now()}-${Math.random().toString(36).slice(2)}`, name: file.name, mime: file.type, size: file.size, progress: 0, ...(error ? { error, refused: true } : {}) };
+    const row: DraftFile = { key: `${Date.now()}-${Math.random().toString(36).slice(2)}`, name: file.name, mime: mimeOf(file), size: file.size, progress: 0, ...(error ? { error, refused: true } : {}) };
     return { row, file };
   });
   patchFiles((old) => [...old, ...added.map((a) => a.row)]);

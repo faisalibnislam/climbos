@@ -198,6 +198,21 @@ export function Tiles<T extends string>({ label, value, options, onChange, colum
     </div>
   );
 }
+/** Two to four views of the same thing, such as pasted text or HTML. The thumb slides to the one picked; arrow keys move it. */
+export function Segmented<T extends string>({ label, value, options, onChange }: { label: string; value: T; options: { id: T; title: string }[]; onChange: (v: T) => void }) {
+  const refs = useRef<(HTMLButtonElement | null)[]>([]), at = Math.max(0, options.findIndex((o) => o.id === value));
+  const move = (by: number) => { const n = (at + by + options.length) % options.length; onChange(options[n]!.id); refs.current[n]?.focus(); };
+  return (
+    <div role="radiogroup" aria-label={label} className="relative grid w-fit rounded-control bg-surface-2 p-0.5" style={{ gridTemplateColumns: `repeat(${options.length}, minmax(0, 1fr))` }}>
+      <span aria-hidden className="absolute inset-y-0.5 left-0.5 rounded-chip bg-surface shadow-sm transition-transform duration-200 ease-in-out" style={{ width: `calc((100% - 4px) / ${options.length})`, transform: `translateX(${at * 100}%)` }} />
+      {options.map((o, n) => (
+        <button key={o.id} ref={(e) => { refs.current[n] = e; }} type="button" role="radio" aria-checked={n === at} tabIndex={n === at ? 0 : -1} onClick={() => onChange(o.id)}
+          onKeyDown={(e) => { const by = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key]; if (by) { e.preventDefault(); move(by); } }}
+          className={cx("relative h-7 whitespace-nowrap rounded-chip px-3 text-ui", n === at ? "font-medium text-fg" : "text-fg-2 hover:text-fg")}>{o.title}</button>
+      ))}
+    </div>
+  );
+}
 export function Meter({ value, total = 100, className, label }: { value: number; total?: number; className?: string; label?: string }) {
   const share = total > 0 ? Math.min(1, Math.max(0, value / total)) * 100 : 0;
   return <div role={label ? "meter" : undefined} aria-label={label} aria-valuenow={label ? Math.round(share) : undefined} aria-hidden={label ? undefined : true} className={cx("h-1.5 overflow-hidden rounded-full bg-press", className)}><div className="h-full rounded-full bg-leaf transition-[width] duration-500" style={{ width: `${share}%` }} /></div>;

@@ -1,7 +1,8 @@
 "use client";
 // The New test page's first choice, the type of test, and the form for a Page test: a title, pasted text, files and the brand's website.
+// The form for newsletters and cold emails is in new-test-email.tsx.
 // Files upload as soon as they are added (lib/uploads.ts), so Start only waits for the ones still on their way.
-import { webAddress, type Setup, type SubjectType } from "@climbos/engine";
+import { KINDS, webAddress, type Setup, type SubjectType } from "@climbos/engine";
 import { refuseFile, TYPES, typeLook } from "@/lib/test-types";
 import { canRetry, stopUploads } from "@/lib/uploads";
 import { FileDrop } from "@/ui/file-drop";
@@ -10,14 +11,22 @@ import type { Draft, DraftFile, DraftSubject } from "./app";
 
 export { refuseFile };
 
-/** What the Mac app says of itself. `pages` is set only by builds whose helper plays Page tests. */
-export type MacInfo = { version?: string; pages?: boolean } | null | undefined;
+/** What the Mac app says of itself. `pages` is set only by builds whose helper plays Page tests, `emails` by those that play newsletters and cold emails. */
+export type MacInfo = { version?: string; pages?: boolean; emails?: boolean } | null | undefined;
 /** Whether the Mac app plays Page tests, on this Mac or with a chat app. Only its own word counts: missing, older or still asking is no. */
 export const macPlaysPages = (info: MacInfo) => info?.pages === true;
-/** Whether This Mac and the chat app are offered: always for a website, for a page only by a Mac app that plays pages. */
-export const offersMac = (page: boolean, info: MacInfo) => !page || macPlaysPages(info);
-/** A Page test in the Mac app waits to start until the app has said whether it plays pages. In a browser `info` is null at once. */
-export const waitsForMac = (page: boolean, info: MacInfo) => page && info === undefined;
+/** Whether the Mac app plays newsletter and cold email tests, in the same way. */
+export const macPlaysEmails = (info: MacInfo) => info?.emails === true;
+/** Whether the Mac app plays this type of test: a website always, a page or an email only when it says so, anything newer not yet. */
+export function macPlays(type: SubjectType, info: MacInfo): boolean {
+  if (type === "website") return true;
+  if (type === "page") return macPlaysPages(info);
+  return KINDS[type]?.inbox ? macPlaysEmails(info) : false;
+}
+/** Whether This Mac and the chat app are offered for this type of test. */
+export const offersMac = (type: SubjectType, info: MacInfo) => macPlays(type, info);
+/** A test of anything but a website waits in the Mac app until the app has said what it plays. In a browser `info` is null at once. */
+export const waitsForMac = (type: SubjectType, info: MacInfo) => type !== "website" && info === undefined;
 
 /** Website first, then every other type the engine knows. */
 export function TypePicker({ value, onChange }: { value: SubjectType; onChange: (t: SubjectType) => void }) {
@@ -61,17 +70,34 @@ export function pageWhy(d: Draft): string | null {
 
 /** What the person typed, or the first file's name, or the first line of the text. */
 const titleOf = (s: DraftSubject) => (s.title.trim() || s.files[0]?.name || s.text.trim().split("\n")[0]!.trim() || typeLook(s.type).title).slice(0, 200);
-/** The parts of tests.start a Page test adds: the brand's website, the subject, and whether it is a quick check. */
+/** An email's other parts as typed, without blanks. Pasted text says whether it is plain text or HTML. */
+function fieldsOf(s: DraftSubject, text: string): Record<string, string> {
+  const kept = Object.entries(s.fields ?? {}).flatMap(([k, v]) => (k === "format" || !v.trim() ? [] : [[k, v.trim()] as const]));
+  return { ...Object.fromEntries(kept), ...(text ? { format: s.fields?.format === "html" ? "html" : "text" } : {}) };
+}
+/**
+ * The parts of tests.start a test of something else adds: the brand's website, the subject, and whether it is a quick check.
+ * An email is named by its subject line and sends its sender, preview text and link too.
+ */
 export function subjectStart(d: Draft & { subject: DraftSubject }) {
-  const s = d.subject, text = s.text.trim();
-  return { url: d.address, quick: d.kind === "quick" || undefined, subject: { type: s.type, title: titleOf(s), ...(text ? { text } : {}), files: s.files.flatMap((f) => (f.id ? [f.id] : [])) } };
+  const s = d.subject, text = s.text.trim(), files = s.files.flatMap((f) => (f.id ? [f.id] : []));
+  if (KINDS[s.type]?.inbox) {
+    const typed = s.link?.trim(), link = typed && (webAddress(typed) ?? typed);
+    return { url: d.address, quick: d.kind === "quick" || undefined, subject: { type: s.type, title: s.title.trim().slice(0, 200), ...(text ? { text } : {}), ...(link ? { link } : {}), files, fields: fieldsOf(s, text) } };
+  }
+  return { url: d.address, quick: d.kind === "quick" || undefined, subject: { type: s.type, title: titleOf(s), ...(text ? { text } : {}), files } };
 }
 
-/** "Test again": the website, or the page with its files and the brand's website. */
+/**
+ * "Test again": the website, or the subject with its files and the brand's website. An email keeps its fields and link;
+ * pictures fetched from it are left out, and so is the page its link was read from: both are fetched anew when it starts.
+ */
 export function againOf(s: Setup, host: string): Pick<Draft, "address" | "type" | "subject"> {
   if (!s.subject) return { address: s.url, type: undefined, subject: undefined };
-  const files = s.subject.files.map((f): DraftFile => ({ key: f.asset, id: f.asset, name: f.name, mime: f.mime, size: f.size, progress: 1 }));
-  return { address: `https://${host}`, type: s.subject.type, subject: { type: s.subject.type, title: s.subject.title, text: s.subject.text ?? "", files } };
+  // A page's link was read into its files when it started, and the Page form has no link: its files stay as they are.
+  const email = KINDS[s.subject.type]?.inbox, link = email ? s.subject.link : undefined, fields = email ? s.subject.fields : undefined;
+  const files = s.subject.files.filter((f) => !email || (!f.source && !link)).map((f): DraftFile => ({ key: f.asset, id: f.asset, name: f.name, mime: f.mime, size: f.size, progress: 1 }));
+  return { address: `https://${host}`, type: s.subject.type, subject: { type: s.subject.type, title: s.subject.title, text: s.subject.text ?? "", files, ...(link ? { link } : {}), ...(fields && Object.keys(fields).length ? { fields } : {}) } };
 }
 
 const LIMITS = "PDFs and pictures (PNG, JPEG, WebP or GIF), up to 25 MB each and 10 in all";
