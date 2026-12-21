@@ -797,6 +797,15 @@
       "impulsiveness" : 68,
       "income" : "low",
       "language" : "English",
+      "media" : {
+        "adBlocker" : true,
+        "inbox" : "busy",
+        "networks" : [
+          "instagram",
+          "tiktok",
+          "youtube"
+        ]
+      },
       "name" : "Maya Thompson",
       "need" : "none",
       "occupation" : "university student",
@@ -822,6 +831,14 @@
       "impulsiveness" : 15,
       "income" : "middle",
       "language" : "English",
+      "media" : {
+        "adBlocker" : false,
+        "inbox" : "light",
+        "networks" : [
+          "facebook",
+          "youtube"
+        ]
+      },
       "name" : "Robert Hayes",
       "need" : "lowVision",
       "occupation" : "retired bus driver",
@@ -847,6 +864,15 @@
       "impulsiveness" : 30,
       "income" : "high",
       "language" : "Malayalam",
+      "media" : {
+        "adBlocker" : true,
+        "inbox" : "busy",
+        "networks" : [
+          "linkedin",
+          "x",
+          "youtube"
+        ]
+      },
       "name" : "Priya Nair",
       "need" : "none",
       "occupation" : "software engineer",
@@ -872,6 +898,14 @@
       "impulsiveness" : 50,
       "income" : "middle",
       "language" : "Spanish",
+      "media" : {
+        "adBlocker" : false,
+        "inbox" : "busy",
+        "networks" : [
+          "facebook",
+          "instagram"
+        ]
+      },
       "name" : "Carlos Mendoza",
       "need" : "none",
       "occupation" : "restaurant owner",
@@ -897,6 +931,14 @@
       "impulsiveness" : 15,
       "income" : "high",
       "language" : "Norwegian",
+      "media" : {
+        "adBlocker" : false,
+        "inbox" : "overflowing",
+        "networks" : [
+          "facebook",
+          "linkedin"
+        ]
+      },
       "name" : "Ingrid Solberg",
       "need" : "none",
       "occupation" : "school principal",
@@ -922,6 +964,15 @@
       "impulsiveness" : 45,
       "income" : "low",
       "language" : "Twi",
+      "media" : {
+        "adBlocker" : false,
+        "inbox" : "light",
+        "networks" : [
+          "facebook",
+          "tiktok",
+          "youtube"
+        ]
+      },
       "name" : "Kwame Asante",
       "need" : "none",
       "occupation" : "delivery rider",
@@ -947,6 +998,15 @@
       "impulsiveness" : 18,
       "income" : "middle",
       "language" : "Japanese",
+      "media" : {
+        "adBlocker" : false,
+        "inbox" : "busy",
+        "networks" : [
+          "x",
+          "youtube",
+          "instagram"
+        ]
+      },
       "name" : "Hana Sato",
       "need" : "none",
       "occupation" : "office administrator",
@@ -972,6 +1032,14 @@
       "impulsiveness" : 28,
       "income" : "middle",
       "language" : "English",
+      "media" : {
+        "adBlocker" : true,
+        "inbox" : "overflowing",
+        "networks" : [
+          "linkedin",
+          "facebook"
+        ]
+      },
       "name" : "Daniel Brooks",
       "need" : "keyboardOnly",
       "occupation" : "accountant",
@@ -997,6 +1065,15 @@
       "impulsiveness" : 48,
       "income" : "high",
       "language" : "Arabic",
+      "media" : {
+        "adBlocker" : false,
+        "inbox" : "overflowing",
+        "networks" : [
+          "linkedin",
+          "instagram",
+          "x"
+        ]
+      },
       "name" : "Fatima Al-Zahra",
       "need" : "none",
       "occupation" : "marketing manager",
@@ -1022,6 +1099,16 @@
       "impulsiveness" : 62,
       "income" : "low",
       "language" : "English",
+      "media" : {
+        "adBlocker" : true,
+        "inbox" : "busy",
+        "networks" : [
+          "instagram",
+          "x",
+          "youtube",
+          "threads"
+        ]
+      },
       "name" : "Alex Rivera",
       "need" : "dyslexia",
       "occupation" : "illustrator",
@@ -1047,6 +1134,13 @@
       "impulsiveness" : 12,
       "income" : "middle",
       "language" : "English",
+      "media" : {
+        "adBlocker" : false,
+        "inbox" : "light",
+        "networks" : [
+          "facebook"
+        ]
+      },
       "name" : "Margaret O’Connell",
       "need" : "none",
       "occupation" : "retired nurse",
@@ -1072,6 +1166,14 @@
       "impulsiveness" : 35,
       "income" : "middle",
       "language" : "Polish",
+      "media" : {
+        "adBlocker" : false,
+        "inbox" : "light",
+        "networks" : [
+          "facebook",
+          "youtube"
+        ]
+      },
       "name" : "Tomasz Kowalski",
       "need" : "none",
       "occupation" : "electrician",
@@ -1097,6 +1199,11 @@
       "impulsiveness" : 58,
       "income" : "low",
       "language" : "Mandarin",
+      "media" : {
+        "adBlocker" : false,
+        "inbox" : "busy",
+        "networks" : []
+      },
       "name" : "Chen Wei",
       "need" : "none",
       "occupation" : "graduate student",
@@ -1122,6 +1229,15 @@
       "impulsiveness" : 40,
       "income" : "middle",
       "language" : "Yoruba",
+      "media" : {
+        "adBlocker" : false,
+        "inbox" : "busy",
+        "networks" : [
+          "instagram",
+          "facebook",
+          "x"
+        ]
+      },
       "name" : "Aisha Bello",
       "need" : "none",
       "occupation" : "boutique owner",
@@ -1147,6 +1263,15 @@
       "impulsiveness" : 38,
       "income" : "high",
       "language" : "English",
+      "media" : {
+        "adBlocker" : false,
+        "inbox" : "overflowing",
+        "networks" : [
+          "facebook",
+          "linkedin",
+          "youtube"
+        ]
+      },
       "name" : "William Grant",
       "need" : "colorBlind",
       "occupation" : "construction manager",
@@ -1172,6 +1297,14 @@
       "impulsiveness" : 55,
       "income" : "middle",
       "language" : "Italian",
+      "media" : {
+        "adBlocker" : false,
+        "inbox" : "busy",
+        "networks" : [
+          "instagram",
+          "facebook"
+        ]
+      },
       "name" : "Sofia Rossi",
       "need" : "none",
       "occupation" : "physiotherapist",
@@ -1197,6 +1330,15 @@
       "impulsiveness" : 80,
       "income" : "low",
       "language" : "English",
+      "media" : {
+        "adBlocker" : true,
+        "inbox" : "light",
+        "networks" : [
+          "tiktok",
+          "instagram",
+          "youtube"
+        ]
+      },
       "name" : "Arjun Patel",
       "need" : "none",
       "occupation" : "college student",
@@ -1222,6 +1364,14 @@
       "impulsiveness" : 28,
       "income" : "middle",
       "language" : "English",
+      "media" : {
+        "adBlocker" : false,
+        "inbox" : "overflowing",
+        "networks" : [
+          "facebook",
+          "linkedin"
+        ]
+      },
       "name" : "Linda Schwartz",
       "need" : "limitedMobility",
       "occupation" : "office manager",
@@ -1247,6 +1397,14 @@
       "impulsiveness" : 36,
       "income" : "middle",
       "language" : "Bengali",
+      "media" : {
+        "adBlocker" : false,
+        "inbox" : "busy",
+        "networks" : [
+          "facebook",
+          "youtube"
+        ]
+      },
       "name" : "Mohammed Rahman",
       "need" : "none",
       "occupation" : "import trader",
@@ -1272,6 +1430,14 @@
       "impulsiveness" : 20,
       "income" : "high",
       "language" : "French",
+      "media" : {
+        "adBlocker" : false,
+        "inbox" : "busy",
+        "networks" : [
+          "linkedin",
+          "facebook"
+        ]
+      },
       "name" : "Élodie Martin",
       "need" : "none",
       "occupation" : "pharmacist",
@@ -1297,6 +1463,15 @@
       "impulsiveness" : 52,
       "income" : "middle",
       "language" : "English",
+      "media" : {
+        "adBlocker" : false,
+        "inbox" : "light",
+        "networks" : [
+          "facebook",
+          "instagram",
+          "tiktok"
+        ]
+      },
       "name" : "Jamal Washington",
       "need" : "none",
       "occupation" : "nurse",
@@ -1322,6 +1497,15 @@
       "impulsiveness" : 40,
       "income" : "middle",
       "language" : "Japanese",
+      "media" : {
+        "adBlocker" : true,
+        "inbox" : "busy",
+        "networks" : [
+          "x",
+          "instagram",
+          "youtube"
+        ]
+      },
       "name" : "Yuki Tanaka",
       "need" : "none",
       "occupation" : "product designer",
@@ -1347,6 +1531,14 @@
       "impulsiveness" : 18,
       "income" : "middle",
       "language" : "Portuguese",
+      "media" : {
+        "adBlocker" : false,
+        "inbox" : "light",
+        "networks" : [
+          "facebook",
+          "youtube"
+        ]
+      },
       "name" : "Gustavo Lima",
       "need" : "none",
       "occupation" : "farmer",
@@ -1372,6 +1564,14 @@
       "impulsiveness" : 10,
       "income" : "high",
       "language" : "German",
+      "media" : {
+        "adBlocker" : false,
+        "inbox" : "overflowing",
+        "networks" : [
+          "linkedin",
+          "x"
+        ]
+      },
       "name" : "Hannah Fischer",
       "need" : "none",
       "occupation" : "lawyer",
@@ -1397,6 +1597,15 @@
       "impulsiveness" : 60,
       "income" : "high",
       "language" : "English",
+      "media" : {
+        "adBlocker" : false,
+        "inbox" : "busy",
+        "networks" : [
+          "instagram",
+          "facebook",
+          "tiktok"
+        ]
+      },
       "name" : "Olivia Chen",
       "need" : "none",
       "occupation" : "working parent",
@@ -1422,6 +1631,15 @@
       "impulsiveness" : 20,
       "income" : "middle",
       "language" : "Swahili",
+      "media" : {
+        "adBlocker" : false,
+        "inbox" : "busy",
+        "networks" : [
+          "facebook",
+          "x",
+          "youtube"
+        ]
+      },
       "name" : "Samuel Okafor",
       "need" : "none",
       "occupation" : "secondary school teacher",
@@ -1447,6 +1665,13 @@
       "impulsiveness" : 10,
       "income" : "low",
       "language" : "English",
+      "media" : {
+        "adBlocker" : false,
+        "inbox" : "light",
+        "networks" : [
+          "facebook"
+        ]
+      },
       "name" : "Dorothy Evans",
       "need" : "lowVision",
       "occupation" : "retired librarian",
@@ -1472,6 +1697,15 @@
       "impulsiveness" : 30,
       "income" : "high",
       "language" : "Swedish",
+      "media" : {
+        "adBlocker" : true,
+        "inbox" : "busy",
+        "networks" : [
+          "linkedin",
+          "youtube",
+          "threads"
+        ]
+      },
       "name" : "Lucas Bergström",
       "need" : "none",
       "occupation" : "data analyst",
@@ -1497,6 +1731,15 @@
       "impulsiveness" : 64,
       "income" : "low",
       "language" : "Arabic",
+      "media" : {
+        "adBlocker" : false,
+        "inbox" : "busy",
+        "networks" : [
+          "facebook",
+          "instagram",
+          "tiktok"
+        ]
+      },
       "name" : "Amira Haddad",
       "need" : "none",
       "occupation" : "nursing student",
@@ -1522,6 +1765,15 @@
       "impulsiveness" : 15,
       "income" : "middle",
       "language" : "English",
+      "media" : {
+        "adBlocker" : false,
+        "inbox" : "light",
+        "networks" : [
+          "linkedin",
+          "facebook",
+          "youtube"
+        ]
+      },
       "name" : "Patrick Murphy",
       "need" : "colorBlind",
       "occupation" : "retired engineer",
@@ -1547,6 +1799,15 @@
       "impulsiveness" : 30,
       "income" : "low",
       "language" : "Vietnamese",
+      "media" : {
+        "adBlocker" : false,
+        "inbox" : "light",
+        "networks" : [
+          "facebook",
+          "tiktok",
+          "youtube"
+        ]
+      },
       "name" : "Nguyen Thi Lan",
       "need" : "none",
       "occupation" : "tailor",
@@ -1572,6 +1833,15 @@
       "impulsiveness" : 85,
       "income" : "middle",
       "language" : "English",
+      "media" : {
+        "adBlocker" : false,
+        "inbox" : "busy",
+        "networks" : [
+          "instagram",
+          "tiktok",
+          "youtube"
+        ]
+      },
       "name" : "Jake Wilson",
       "need" : "none",
       "occupation" : "fitness coach",
@@ -1597,6 +1867,14 @@
       "impulsiveness" : 15,
       "income" : "high",
       "language" : "English",
+      "media" : {
+        "adBlocker" : false,
+        "inbox" : "overflowing",
+        "networks" : [
+          "linkedin",
+          "x"
+        ]
+      },
       "name" : "Rebecca Stone",
       "need" : "none",
       "occupation" : "procurement lead",
@@ -1622,6 +1900,14 @@
       "impulsiveness" : 28,
       "income" : "low",
       "language" : "Bulgarian",
+      "media" : {
+        "adBlocker" : false,
+        "inbox" : "light",
+        "networks" : [
+          "facebook",
+          "youtube"
+        ]
+      },
       "name" : "Viktor Petrov",
       "need" : "none",
       "occupation" : "taxi driver",
@@ -1647,6 +1933,15 @@
       "impulsiveness" : 60,
       "income" : "low",
       "language" : "Zulu",
+      "media" : {
+        "adBlocker" : false,
+        "inbox" : "busy",
+        "networks" : [
+          "facebook",
+          "instagram",
+          "tiktok"
+        ]
+      },
       "name" : "Zanele Dlamini",
       "need" : "none",
       "occupation" : "call centre agent",
@@ -1672,6 +1967,14 @@
       "impulsiveness" : 25,
       "income" : "high",
       "language" : "Danish",
+      "media" : {
+        "adBlocker" : false,
+        "inbox" : "busy",
+        "networks" : [
+          "linkedin",
+          "instagram"
+        ]
+      },
       "name" : "Henrik Larsen",
       "need" : "none",
       "occupation" : "architect",
@@ -1697,6 +2000,15 @@
       "impulsiveness" : 74,
       "income" : "low",
       "language" : "Korean",
+      "media" : {
+        "adBlocker" : true,
+        "inbox" : "overflowing",
+        "networks" : [
+          "instagram",
+          "youtube",
+          "x"
+        ]
+      },
       "name" : "Grace Kim",
       "need" : "none",
       "occupation" : "junior marketer",
@@ -1722,6 +2034,14 @@
       "impulsiveness" : 16,
       "income" : "middle",
       "language" : "Urdu",
+      "media" : {
+        "adBlocker" : false,
+        "inbox" : "busy",
+        "networks" : [
+          "facebook",
+          "youtube"
+        ]
+      },
       "name" : "Ahmed Khan",
       "need" : "limitedMobility",
       "occupation" : "civil servant",
@@ -1747,6 +2067,15 @@
       "impulsiveness" : 42,
       "income" : "low",
       "language" : "English",
+      "media" : {
+        "adBlocker" : true,
+        "inbox" : "busy",
+        "networks" : [
+          "x",
+          "linkedin",
+          "threads"
+        ]
+      },
       "name" : "Emily Carter",
       "need" : "none",
       "occupation" : "freelance writer",
@@ -1772,6 +2101,14 @@
       "impulsiveness" : 46,
       "income" : "high",
       "language" : "English",
+      "media" : {
+        "adBlocker" : false,
+        "inbox" : "busy",
+        "networks" : [
+          "facebook",
+          "instagram"
+        ]
+      },
       "name" : "Marcus Johnson",
       "need" : "none",
       "occupation" : "small business owner",
@@ -1797,6 +2134,14 @@
       "impulsiveness" : 20,
       "income" : "middle",
       "language" : "Spanish",
+      "media" : {
+        "adBlocker" : false,
+        "inbox" : "light",
+        "networks" : [
+          "facebook",
+          "youtube"
+        ]
+      },
       "name" : "Isabel Fernández",
       "need" : "none",
       "occupation" : "retired shopkeeper",
@@ -1822,6 +2167,15 @@
       "impulsiveness" : 42,
       "income" : "high",
       "language" : "Gujarati",
+      "media" : {
+        "adBlocker" : false,
+        "inbox" : "busy",
+        "networks" : [
+          "facebook",
+          "youtube",
+          "instagram"
+        ]
+      },
       "name" : "Ravi Shah",
       "need" : "none",
       "occupation" : "textile wholesaler",
@@ -1847,6 +2201,14 @@
       "impulsiveness" : 38,
       "income" : "middle",
       "language" : "French",
+      "media" : {
+        "adBlocker" : false,
+        "inbox" : "overflowing",
+        "networks" : [
+          "linkedin",
+          "facebook"
+        ]
+      },
       "name" : "Charlotte Dubois",
       "need" : "dyslexia",
       "occupation" : "HR consultant",
@@ -1872,6 +2234,14 @@
       "impulsiveness" : 66,
       "income" : "low",
       "language" : "English",
+      "media" : {
+        "adBlocker" : false,
+        "inbox" : "light",
+        "networks" : [
+          "instagram",
+          "tiktok"
+        ]
+      },
       "name" : "Noah Anderson",
       "need" : "none",
       "occupation" : "barista",
@@ -1897,6 +2267,13 @@
       "impulsiveness" : 14,
       "income" : "low",
       "language" : "Kikuyu",
+      "media" : {
+        "adBlocker" : false,
+        "inbox" : "busy",
+        "networks" : [
+          "facebook"
+        ]
+      },
       "name" : "Beatrice Mwangi",
       "need" : "lowVision",
       "occupation" : "church administrator",
@@ -1922,6 +2299,15 @@
       "impulsiveness" : 15,
       "income" : "middle",
       "language" : "German",
+      "media" : {
+        "adBlocker" : true,
+        "inbox" : "busy",
+        "networks" : [
+          "linkedin",
+          "youtube",
+          "x"
+        ]
+      },
       "name" : "Oliver Schmidt",
       "need" : "none",
       "occupation" : "IT administrator",
@@ -1947,6 +2333,14 @@
       "impulsiveness" : 18,
       "income" : "middle",
       "language" : "Persian",
+      "media" : {
+        "adBlocker" : true,
+        "inbox" : "busy",
+        "networks" : [
+          "instagram",
+          "youtube"
+        ]
+      },
       "name" : "Leila Hosseini",
       "need" : "none",
       "occupation" : "translator",
@@ -1972,6 +2366,16 @@
       "impulsiveness" : 70,
       "income" : "low",
       "language" : "English",
+      "media" : {
+        "adBlocker" : false,
+        "inbox" : "light",
+        "networks" : [
+          "instagram",
+          "youtube",
+          "facebook",
+          "tiktok"
+        ]
+      },
       "name" : "Andre Williams",
       "need" : "none",
       "occupation" : "musician",
@@ -1997,6 +2401,14 @@
       "impulsiveness" : 18,
       "income" : "middle",
       "language" : "Polish",
+      "media" : {
+        "adBlocker" : false,
+        "inbox" : "light",
+        "networks" : [
+          "facebook",
+          "youtube"
+        ]
+      },
       "name" : "Katarzyna Nowak",
       "need" : "none",
       "occupation" : "factory supervisor",
@@ -2022,6 +2434,14 @@
       "impulsiveness" : 25,
       "income" : "high",
       "language" : "Greek",
+      "media" : {
+        "adBlocker" : false,
+        "inbox" : "light",
+        "networks" : [
+          "facebook",
+          "youtube"
+        ]
+      },
       "name" : "George Papadopoulos",
       "need" : "none",
       "occupation" : "retired ship captain",

@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 import * as E from "../index.ts";
 
-const hana = E.personas[0]!;
+const hana: E.Persona = { ...E.personas[0]!, work: undefined, media: undefined };
 const work: E.Work = { level: "director", industry: "software", companySize: "51-200", buys: "decides" };
 const media: E.Media = { networks: ["linkedin", "x"], inbox: "overflowing", adBlocker: true };
 const busy: E.Persona = { ...hana, work, media };
