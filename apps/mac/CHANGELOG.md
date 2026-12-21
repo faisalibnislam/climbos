@@ -2,10 +2,15 @@
 
 climbOS 1.5.14 and older were a different app for leads and outreach. They are in this repository's history up to the tag `mac-v1.5.14`.
 
-## Next release
+## 1.7.2
 
 - Back and Forward are in the Go menu, with ⌘[ and ⌘].
 - climbOS remembers the window's size and the sidebar's width.
+- "Visitors" is now "People" wherever you meet them.
+- Before a test starts, you see a short summary of the group that will play it.
+- Each finding has "Was this useful?", so you can tell us which ones help.
+- A finding needs proof, such as a quote and a screen, to count as a problem. The rest move to "Check with people".
+- A problem's severity now comes from what happened to the people who hit it, and the report says why it ranks where it does.
 
 ## 1.7.1
 
