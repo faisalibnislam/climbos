@@ -5,7 +5,7 @@ import { kindOf, type Kind } from "./kinds/index.ts";
 const level = (value: number, words: string[]) => words[Math.min(words.length - 1, Math.floor((Math.max(0, value) * words.length) / 101))]!;
 
 /** The habits that depend on what is tested. A kind without its own words gets a website's. */
-export type Says = { technology: string[]; trust: string[]; /** What they are looking at, such as "this site". */ it: string };
+export type Says = { technology: string[]; trust: string[]; /** What they are looking at, such as "this site". */ it: string; /** Their media habits, where naming networks would say too much. Without it, their networks, inbox and ad blocker. */ media?: (m: Media) => string };
 const site: Says = {
   technology: ["You find websites hard and don't know many common symbols, such as a three-line menu icon.", "You manage familiar sites, but unusual layouts and jargon slow you down.", "You use websites every day without trouble.", "You know how sites are built and try shortcuts and hidden menus."],
   trust: ["You trust sites easily.", "You trust a site that looks decent.", "You want signs that a company is real before you trust it.", "You are suspicious until a site proves itself."],
@@ -42,7 +42,7 @@ export function person(p: Persona, device: Device, wants: readonly Want[] = [], 
     "- Frustration: " + level(p.frustrationTolerance, ["Small annoyances make you leave.", "You put up with one or two problems.", "You try again when something fails.", "You stay calm and keep trying."]),
   ];
   if (p.work && wants.includes("work")) lines.push(workLine(p.work));
-  if (p.media && wants.includes("media")) lines.push(mediaLine(p.media));
+  if (p.media && wants.includes("media")) lines.push(says.media ? `- Media: ${says.media(p.media)}` : mediaLine(p.media));
   if (p.english === "fluent") lines.push(`- Language: ${p.language} is your first language. Your English is fluent, though wordplay and local references can pass you by.`);
   if (p.english === "intermediate") lines.push(`- Language: ${p.language} is your first language. You follow plain English, but idioms, jargon and long sentences lose you.`);
   if (p.english === "basic") lines.push(`- Language: ${p.language} is your first language. You know common English words only. You skip what you don't understand and lean on pictures, numbers and familiar icons.`);
@@ -90,8 +90,8 @@ export function promptsMark(setup?: Setup): string {
   const words = !kind || kind.type === "website"
     ? JSON.stringify([text.study, text.act, text.interview, person(everyone, "desktop"), thinking(everyone), opening(blind, ""), over("")])
     : JSON.stringify([kind.study, kind.act, kind.interview, person(busy, "desktop", kind.wants, kind), thinking(everyone, kind), kind.opening(blind, ""), over(""),
-      // Only a kind with closing words of its own marks them, so the others keep their mark. The ad is a fixed one: the mark names the words, not the test.
-      ...(kind.closing ? [kind.place ?? kind.noun, kind.closing({ type: "searchAd", title: "", files: [], fields: { business: "Example" } })] : [])]);
+      // Only a kind with closing words of its own marks them, so the others keep their mark. What was tested is a fixed one, with the names each kind reads: the mark names the words, not the test.
+      ...(kind.closing ? [kind.place ?? kind.noun, kind.closing({ type: "searchAd", title: "", files: [], fields: { business: "Example", name: "Example", brand: "example.com" } })] : [])]);
   let a = 0xdeadbeef, b = 0x41c6ce57;
   for (let n = 0; n < words.length; n++) { const c = words.charCodeAt(n); a = Math.imul(a ^ c, 2654435761); b = Math.imul(b ^ c, 1597334677); }
   return (a >>> 0).toString(16).padStart(8, "0") + (b >>> 0).toString(16).padStart(8, "0");

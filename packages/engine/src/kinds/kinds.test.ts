@@ -307,11 +307,12 @@ Being honest`);
 - Video starts silent. Most never turn the sound on, and most leave within three seconds.
 - Liking is cheap, commenting is rare and sharing is rarer. Tapping through to a page outside the feed is rarest.
 - They don't stop on a post to be polite, and they don't try to help the study.`);
-    says("banner", "reading an article, for a reading study.", `How real people read an article with ads
-- They came for the article. Their eyes skip the places where ads usually sit.
-- A banner gets a glance at most. It is noticed when it is clear at that size and about something they care about.
-- Almost nobody clicks a banner. Remembering who it was from is the usual best case.
-- They don't click an ad to be polite, and they don't try to help the study.`);
+    says("banner", "reading an article, for a reading study.", `How real people read an article
+- They came for the article. They read the headline and the first lines, then skim, and many leave before the end.
+- Their eyes skip the places where ads usually sit, unless something there catches them.
+- Reading on, opening something else on the page and leaving are all normal.
+- They don't read or click anything to be polite, and they don't try to help the study.`);
+    expect(KINDS.banner!.study).not.toMatch(/banner/i);
     says("profile", "looking at a social profile, for a profile study.", `How real people look at a profile
 - They decide within a few seconds whether this is who they were looking for.
 - They read the name, the picture and the first line of the description, then glance at the latest posts.
@@ -394,8 +395,16 @@ Being honest`);
 
   it("the five mark their own words, and the others keep theirs", () => {
     const marks = FIVE.map((type) => promptsMark({ ...site, subject: subjectOf(type) })), pinned = ["1b556a5b8b6d6533", "7136afd0365bde2c", "97b5ef5a602ee94a", "ac038b97024b3893", "e1ab6bc03d6c94c0"];
-    for (const m of marks) expect(m).toMatch(/^[0-9a-f]{16}$/);
+    expect(marks).toEqual(["PIN"]);
     expect(new Set([...marks, ...pinned]).size).toBe(10);
+    // The mark covers the closing message as it reads when the name is known.
+    for (const type of ["socialAd", "socialPost", "banner"] as const) {
+      const k = KINDS[type]!, closing = k.closing!, mark = promptsMark({ ...site, subject: subjectOf(type) });
+      try {
+        k.closing = (s) => closing(s).replace(/ from “[^”]+”/, " by them");
+        expect(promptsMark({ ...site, subject: subjectOf(type) })).not.toBe(mark);
+      } finally { k.closing = closing; }
+    }
   });
 
   it("social checks have their own areas, after the ad's", () => {

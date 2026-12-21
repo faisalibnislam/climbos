@@ -33,13 +33,17 @@ describe("a person's work and media", () => {
     expect(text).not.toMatch(/income/i);
   });
 
-  it("a viewer is told their networks, never gender or income", () => {
-    const p: E.Persona = { ...busy, gender: "Woman", income: "high" }, k = E.KINDS.socialAd!;
-    const text = E.person(p, "phone", k.wants, k);
-    expect(text).toContain("You use LinkedIn and X.");
-    expect(text).not.toContain("You work as a director");
-    expect(text).not.toMatch(new RegExp(`\\b${p.gender}\\b`, "i"));
-    expect(text).not.toMatch(/income/i);
+  it("someone in a feed or on a profile is told how much they use social apps, never which, nor gender or income", () => {
+    for (const type of ["socialAd", "socialPost", "profile"] as const) {
+      const k = E.KINDS[type]!, lines = [0, 1, 3, E.NETWORKS.length].map((n) => {
+        const p: E.Persona = { ...busy, gender: "Woman", income: "high", media: { ...media, networks: E.NETWORKS.slice(0, n) } }, text = E.person(p, "phone", k.wants, k);
+        expect(text).not.toMatch(/linkedin|instagram|facebook|tiktok|youtube|threads|income|\bwoman\b/i);
+        expect(text).not.toMatch(/\bX\b|ad blocker|block ads|don't use social|You work as a director/);
+        return text.split("\n").filter((l) => l.startsWith("- Media: "));
+      });
+      for (const l of lines) expect(l).toHaveLength(1);
+      expect(lines.map((l) => l[0])).toEqual(["- Media: You seldom open social apps.", "- Media: You open a social app now and then.", "- Media: You use social apps most days.", "- Media: You are on social apps many times a day."]);
+    }
   });
 
   it("are left out unless the kind wants them", () => {

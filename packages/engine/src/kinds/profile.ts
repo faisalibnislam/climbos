@@ -1,7 +1,7 @@
 import { isPicture, PLACE, readProfile } from "../post.ts";
 import { socialChecks } from "../socialChecks.ts";
 import { text } from "../types.ts";
-import { reworded, situated, studyOf, wordsFor } from "./words.ts";
+import { reworded, situated, socialHabit, studyOf, wordsFor } from "./words.ts";
 import type { Kind } from "./index.ts";
 
 const ofProfile = wordsFor("profile", "on");
@@ -23,7 +23,7 @@ export const profile: Kind = {
   says: {
     technology: ["You find apps hard and don't know many common symbols, such as a three-line menu icon.", "You manage the apps you know, but unusual layouts and jargon slow you down.", "You use social apps every day without trouble.", "You know how social apps work and check who is behind an account."],
     trust: ["You trust accounts easily.", "You trust an account that looks decent.", "You want signs that an account is real before you trust it.", "You are suspicious of every account until it proves itself."],
-    it: "this profile",
+    it: "this profile", media: socialHabit,
   },
   opening: (setup, situation) => {
     const seen = setup.subject && readProfile(setup.subject);

@@ -21,7 +21,8 @@ export const MOST_PICTURES = 10, MOST_VIDEO_SECONDS = 60, MOST_FRAMES = 24, MOST
 
 /**
  * Each feed's limits: `cut` is how many characters show before "more", `most` how many it takes, then the headline, the hashtags and the picture shapes it shows whole.
- * Read on 2026-12-22 from the published specifications of the networks each feed stands for. No such page was found for the hashtags of work, short and video, or the headline of video.
+ * Read on 2026-12-22 from the published specifications of the networks each feed stands for. These weren't confirmed on a network's own page:
+ * photo's 1:1 and 1.91:1; work's hashtags; short's cut, most, headline, hashtags and 16:9; video's cut, headline, hashtags and 9:16.
  */
 export const POST_LIMITS: Record<FeedStyle, { cut: number; most: number; headline: number; tags: number; shapes: string[] }> = {
   photo: { cut: 125, most: 2200, headline: 40, tags: 30, shapes: ["1:1", "4:5", "1.91:1"] },
@@ -48,8 +49,11 @@ export function cutText(s: string, n: number): string {
   }
   return out;
 }
-/** The hashtags in a text. A number isn't one, and neither is the end of a web address. */
-export const tagsOf = (text: string): string[] => text.replace(/(?:https?:\/\/|www\.)\S+/gi, " ").match(/#\p{L}[\p{L}\p{M}\p{N}_]*/gu) ?? [];
+/** The hashtags in a text, also when several are written as one word. A number isn't one, and neither is the end of a word or of a web address. */
+export function tagsOf(text: string): string[] {
+  const plain = text.replace(/(?:https?:\/\/|www\.)\S+|[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)+\/\S*/giu, " ");
+  return (plain.match(/(?<![\p{L}\p{M}\p{N}_])(?:#\p{L}[\p{L}\p{M}\p{N}_]*)+/gu) ?? []).flatMap((run) => run.match(/#[^#]+/g)!);
+}
 
 const SHAPES: Record<string, number> = { "1:1": 1, "4:5": 4 / 5, "9:16": 9 / 16, "16:9": 16 / 9, "1.91:1": 1.91 };
 /** The shape a picture is nearest to, or null when none is within 3 percent. */

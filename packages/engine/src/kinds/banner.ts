@@ -19,11 +19,11 @@ function named(subject: Subject): string {
 /** Display ads in the ad places of a made-up article. */
 export const banner: Kind = {
   type: "banner", noun: "banner ad", plural: "banner ads", reader: "reader", readers: "readers", place: "article",
-  study: studyOf("reading an article, for a reading study", `How real people read an article with ads
-- They came for the article. Their eyes skip the places where ads usually sit.
-- A banner gets a glance at most. It is noticed when it is clear at that size and about something they care about.
-- Almost nobody clicks a banner. Remembering who it was from is the usual best case.
-- They don't click an ad to be polite, and they don't try to help the study.`, ofArticle),
+  study: studyOf("reading an article, for a reading study", `How real people read an article
+- They came for the article. They read the headline and the first lines, then skim, and many leave before the end.
+- Their eyes skip the places where ads usually sit, unless something there catches them.
+- Reading on, opening something else on the page and leaving are all normal.
+- They don't read or click anything to be polite, and they don't try to help the study.`, ofArticle),
   studyName: "reading study", act: reworded(text.act, ofArticle), interview, wants: [], scene: "article",
   caveat: "Simulated readers are good at finding problems. They don’t predict viewability, click-through rate or sales.",
   says: {

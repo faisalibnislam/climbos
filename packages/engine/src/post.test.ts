@@ -21,6 +21,7 @@ describe("words as a person sees them", () => {
     expect(tagsOf("#one two #3 #thr_ee")).toEqual(["#one", "#thr_ee"]);
     expect(tagsOf("#one#two, #café! #हिन्दी #a1")).toEqual(["#one", "#two", "#café", "#हिन्दी", "#a1"]);
     expect(tagsOf("See https://shop.example/page#top and www.shop.example/#more #sale")).toEqual(["#sale"]);
+    expect(tagsOf("abc#tag 9#tag shop.example/#more shop.example/a-#more shop.example#more (#ok) and/#fine")).toEqual(["#ok", "#fine"]);
     expect(tagsOf("")).toEqual([]);
   });
 });

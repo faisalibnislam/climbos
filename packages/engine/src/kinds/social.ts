@@ -2,7 +2,7 @@ import { isPicture, isVideo, PLACE, readPost } from "../post.ts";
 import { socialChecks } from "../socialChecks.ts";
 import { hostOf, text, webAddress, type Subject, type SubjectType } from "../types.ts";
 import { askAboutIt } from "./searchAd.ts";
-import { reworded, situated, studyOf, wordsFor } from "./words.ts";
+import { reworded, situated, socialHabit, studyOf, wordsFor } from "./words.ts";
 import type { Kind } from "./index.ts";
 
 const ofFeed = wordsFor("feed");
@@ -32,7 +32,7 @@ const feed = (type: Extract<SubjectType, "socialAd" | "socialPost">, noun: "ad" 
     says: {
       technology: ["You find apps hard and don't know many common symbols, such as a three-line menu icon.", "You manage the apps you know, but unusual layouts and jargon slow you down.", "You use social apps every day without trouble.", "You know how feeds work and why you are shown what you see."],
       trust: ["You trust what you see in a feed easily.", "You trust an account that looks decent.", "You want signs that an account is real before you trust it.", "You are suspicious of every account until it proves itself."],
-      it: "this feed",
+      it: "this feed", media: socialHabit,
     },
     opening: (setup, situation) => situated(setup.mode, situation, `You have a few minutes and you're scrolling ${place(setup.subject)}. This is your feed. Do what you normally would: keep scrolling, stop on what interests you, or close it.`),
     closing: (subject) => `The questions are about one thing in that feed: ${named(subject, noun)}. “It” in the questions means that ${noun}, so answer about the ${noun} and not about the feed or the other posts. Not noticing it, scrolling past it and not tapping it are all normal. If they didn't notice it, say so in purpose, and take the middle of any scale they saw too little to judge.
