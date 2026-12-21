@@ -92,13 +92,12 @@ export function OpenChat({ app, kind = "secondary" }: { app: string; kind?: "pri
     setOpened(typeof name === "string" ? name : o?.name ?? app);
   });
   const best = openers?.filter((o) => o.best) ?? [], label = (name: string) => (opened === name ? `${name} is open` : `Open ${name}`);
-  if (openers === undefined) return null;
-  if (openers !== null && !openers.length) return <Button kind={kind} disabled>{app === "ChatGPT" ? "ChatGPT" : "Claude"} isn’t installed</Button>;
+  if (!openers) return null;  // unknown yet, or a 1.7.0 Mac app, which can't open chat apps
+  if (!openers.length) return <Button kind={kind} disabled>{app === "ChatGPT" ? "ChatGPT" : "Claude"} isn’t installed</Button>;
   return (
     <>
       {error && <span className="text-meta text-red">{error}</span>}
-      {openers === null ? <Button kind={kind} icon="arrow-up-right-from-square" disabled={busy} onClick={() => open(null)}>Open {app === "Claude Code" ? "Claude" : app}</Button>
-        : best.length === 1 ? <Button kind={kind} icon="arrow-up-right-from-square" disabled={busy} onClick={() => open(best[0]!)}>{label(best[0]!.name)}</Button>
+      {best.length === 1 ? <Button kind={kind} icon="arrow-up-right-from-square" disabled={busy} onClick={() => open(best[0]!)}>{label(best[0]!.name)}</Button>
         : <Menu trigger={<Button kind={kind} icon="arrow-up-right-from-square" disabled={busy}>Open which Claude?</Button>} items={(best.length ? best : openers).map((o) => ({ title: label(o.name), onClick: () => open(o) }))} />}
     </>
   );
