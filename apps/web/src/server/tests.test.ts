@@ -99,6 +99,21 @@ describe("a test about something other than a website", () => {
     expect(JSON.parse(String(create.body)).setup.url).toBe(SCENE_URL);
   });
 
+  test("a quick Page test from the New test page prepares three readers", async () => {
+    const { prepare } = await import("./tests"), { subjectStart } = await import("../screens/new-test-types"), { blank } = await import("../screens/app");
+    const d = { ...blank(), kind: "quick" as const, address: "https://shop.example.com", subject: { type: "page" as const, title: "", text: "Spring menu", files: [] } };
+    const prepared = await prepare(who, subjectStart(d), start);
+    expect(prepared.setup.personas).toHaveLength(3);
+    expect(prepared.setup.quick).toBe(true);
+    expect(prepared.setup.subject).toMatchObject({ type: "page", title: "Spring menu", text: "Spring menu" });
+  });
+
+  test("the assistant's start_test passes a page on, with the brand's website", async () => {
+    const { startInputOf } = await import("./assistant");
+    expect(startInputOf({ website: "shop.example.com", mode: "blind", subject: { type: "page", title: "Menu", text: "Soups", link: " https://x.example.com/menu.pdf " } })).toMatchObject({ url: "shop.example.com", mode: "blind", subject: { type: "page", title: "Menu", text: "Soups", link: "https://x.example.com/menu.pdf" } });
+    expect(startInputOf({ website: "shop.example.com", mode: "blind" }).subject).toBeUndefined();
+  });
+
   test("a website test is unchanged", async () => {
     const { prepare } = await import("./tests");
     const prepared = await prepare(who, { url: "https://shop.example.com" }, start);

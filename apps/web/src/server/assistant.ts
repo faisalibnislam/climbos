@@ -7,7 +7,7 @@ import type { Args } from "@climbos/cloud/client";
 import { builtIn, estimate, replyText, withFaces, type Block, type Brain, type Message, type Persona, type Request, type Schema } from "@climbos/engine";
 import { cloud, CloudError, site } from "./cloud";
 import { act, answerOf, describePeople, gateway, writePeople } from "./people";
-import { assemble, retest, startTest, summaryOf } from "./tests";
+import { assemble, retest, startTest, summaryOf, type StartInput } from "./tests";
 
 type Team = Args<"web", "teams.get">["team"];
 const MODEL = "claude-haiku-5-5", TURNS = 10, CLIP = 12_000;
@@ -33,13 +33,16 @@ const FREE: Tool[] = [
 ];
 /** What waits for a yes. Calling one shows the person a card; the result says whether they agreed. */
 const ASKS: Tool[] = [
-  tool("start_test", "Starts a test of a website. Costs credit. Ask first about anything unclear (which website, what visitors should do, which group, how many).", {
-    website: s("The address to test"), mode: oneOf(["blind", "motivation", "task"], "blind: visitors look around as they would; motivation: they arrive with a reason; task: they try to do something"),
+  tool("start_test", "Starts a test of a website, or of a page (pasted text, or a link to a PDF, picture or text file) that belongs to a website. Costs credit. Ask first about anything unclear (which website, what visitors should do, which group, how many).", {
+    website: s("The address to test. For a page: the website of the brand it belongs to"), mode: oneOf(["blind", "motivation", "task"], "blind: visitors look around as they would; motivation: they arrive with a reason; task: they try to do something"),
     task: s("For motivation or task: the reason or the task, in a sentence"), devices: oneOf(["mixed", "desktop", "phone"], "Default mixed"),
     group_id: s("A visitor group's id from list_groups. Default: Everyday people"), visitors: n("How many visitors, 1 to 50. Default: the team's"),
     quick: { type: "boolean", description: "A quick check: three visitors and a one-page answer, a few dollars at most" },
     compare_with: s("A second website for the same visitors"), compare_kind: oneOf(["competitor", "versions"], "What the second website is to the first"),
     spend_limit_usd: { type: "number", description: "The most it may spend, in dollars. Default: the team's" },
+    subject: { type: "object", description: "Leave out to test the website itself. To test a page instead: readers read it as a plain page", additionalProperties: false, required: ["type", "title"], properties: {
+      type: oneOf(["page"], "page: pasted text, or a link to a PDF, picture or text file"), title: s("What the page is, in a few words"), text: s("The text to show, pasted in full"), link: s("A public link to a PDF, picture or text file"),
+    } },
   }, ["website", "mode"]),
   tool("control_test", "Pauses, resumes, finishes early (report from the visits so far) or cancels a running test.", { id: s("The test's id"), command: oneOf(["pause", "resume", "finish", "cancel"], "What to do") }, ["id", "command"]),
   tool("write_visitors", "Has Claude write new visitors for an audience, into a new group or added to an existing one. Costs a little credit.", {
@@ -58,6 +61,7 @@ const SYSTEM = `You are climbOS's assistant, inside the climbOS web app. climbOS
 What you know:
 - A test has a website, a mode (blind: look around; motivation: arrive with a reason; task: try to do something), devices (mixed, desktop or phone), a visitor group and a number of visitors (up to 50), and a spending limit. A quick check uses three visitors and gives a one-page answer.
 - A test can compare two websites with the same visitors: a competitor, or two versions of the same site.
+- A test can also be about a page instead of a website: pasted text, or a link to a PDF, picture or text file. Readers read it as a plain page, and the report is kept with the brand's website. A page can't be compared or scheduled.
 - Visitor groups: Everyday people (50 from around the world), Everyday people 2, twelve groups of Americans, and any the team writes. Visitors may fill in forms but never submit, pay, sign up or change an account.
 - Credit pays for tests, at Claude's price plus 50%. schedules repeat a test weekly, monthly or after an update; problems are followed from test to test.
 - Simulated visitors don't predict sales. Say so if someone treats a score as a forecast.
@@ -99,7 +103,8 @@ async function summary(w: Who, name: string, i: Record<string, unknown>) {
       const count = i.quick ? 3 : int(i.visitors, 1, 50) ?? team.defaults.visitorCount, limit = typeof i.spend_limit_usd === "number" ? i.spend_limit_usd : team.defaults.spendLimit / 1e6;
       const how = { blind: "looking around", motivation: `arriving with a reason: ${str(i.task, 200)}`, task: `trying to ${str(i.task, 200)}` }[String(i.mode)] ?? "looking around";
       const cost = estimate(team.use, count) * 1.5 * (i.compare_with ? 2 : 1);
-      return `Test ${str(i.website, 200)}${i.compare_with ? ` against ${str(i.compare_with, 200)}` : ""}${i.quick ? " as a quick check" : ""}: ${count} visitor${count === 1 ? "" : "s"} from “${g.name}”, ${i.devices === "phone" ? "on phones" : i.devices === "desktop" ? "on computers" : "on phones and computers"}, ${how}. About ${money(cost)} of credit; it stops at ${money(limit)}.`;
+      const page = i.subject && typeof i.subject === "object" ? str((i.subject as Record<string, unknown>).title, 200) || "a page" : null;
+      return `Test ${page ? `the page “${page}” for ${str(i.website, 200)}` : str(i.website, 200)}${i.compare_with ? ` against ${str(i.compare_with, 200)}` : ""}${i.quick ? " as a quick check" : ""}: ${count} visitor${count === 1 ? "" : "s"} from “${g.name}”, ${i.devices === "phone" ? "on phones" : i.devices === "desktop" ? "on computers" : "on phones and computers"}, ${how}. About ${money(cost)} of credit; it stops at ${money(limit)}.`;
     }
     case "control_test": return `${({ pause: "Pause", resume: "Resume", finish: "Finish early, with a report from the visits so far,", cancel: "Cancel" } as Record<string, string>)[String(i.command)] ?? "Change"} the test ${await testName(w, String(i.id))}.`;
     case "write_visitors": {
@@ -119,6 +124,18 @@ async function testName(w: Who, id: string) {
   return r ? `of ${r.host} from ${new Date(r.date).toLocaleDateString("en-US", { month: "short", day: "numeric" })}` : id;
 }
 
+/** What start_test asks for, as tests.start takes it. A page goes on as the test's subject; the website is then its brand's. */
+export function startInputOf(i: Record<string, unknown>): StartInput {
+  const p = i.subject && typeof i.subject === "object" ? (i.subject as Record<string, unknown>) : null;
+  return {
+    url: str(i.website), mode: (["blind", "motivation", "task"].includes(String(i.mode)) ? i.mode : "motivation") as "motivation", task: str(i.task, 1000), devices: (["mixed", "desktop", "phone"].includes(String(i.devices)) ? i.devices : "mixed") as "mixed",
+    set: str(i.group_id, 64) || undefined, count: i.quick ? undefined : int(i.visitors, 1, 50), quick: i.quick === true,
+    spendLimit: typeof i.spend_limit_usd === "number" ? Math.min(500, Math.max(0.1, i.spend_limit_usd)) : undefined,
+    other: i.compare_with ? { url: str(i.compare_with), relation: i.compare_kind === "versions" ? "versions" : "competitor" } : undefined,
+    subject: p ? { type: str(p.type, 40) || "page", title: str(p.title, 200), text: str(p.text, 100_000) || undefined, link: str(p.link) || undefined } : undefined,
+  };
+}
+
 /** Runs a tool. `go` is a page to open afterwards. */
 async function run(w: Who, name: string, i: Record<string, unknown>): Promise<{ result: unknown; go?: string }> {
   const { token, team } = w, at = { token, team };
@@ -134,12 +151,7 @@ async function run(w: Who, name: string, i: Record<string, unknown>): Promise<{ 
     case "open_page": { const path = str(i.path, 300); if (!/^\/app(\/[\w\-./?=&%]*)?$/.test(path)) throw new CloudError("invalid", "Only climbOS's own pages can be opened."); return { result: "Opened.", go: path }; }
     case "start_test": {
       const start = await cloud("teams.get", at);
-      const r = await startTest(w.chat ? { token, team, source: "chat", place: "mac", chat: w.chat } : { token, team, source: "web", place: "cloud" }, {
-        url: str(i.website), mode: (["blind", "motivation", "task"].includes(String(i.mode)) ? i.mode : "motivation") as "motivation", task: str(i.task, 1000), devices: (["mixed", "desktop", "phone"].includes(String(i.devices)) ? i.devices : "mixed") as "mixed",
-        set: str(i.group_id, 64) || undefined, count: i.quick ? undefined : int(i.visitors, 1, 50), quick: i.quick === true,
-        spendLimit: typeof i.spend_limit_usd === "number" ? Math.min(500, Math.max(0.1, i.spend_limit_usd)) : undefined,
-        other: i.compare_with ? { url: str(i.compare_with), relation: i.compare_kind === "versions" ? "versions" : "competitor" } : undefined,
-      }, start);
+      const r = await startTest(w.chat ? { token, team, source: "chat", place: "mac", chat: w.chat } : { token, team, source: "web", place: "cloud" }, startInputOf(i), start);
       return { result: { id: r.uuid, website: r.host, status: r.status, page: `/app/tests/${r.uuid}` }, go: `/app/tests/${r.uuid}` };
     }
     case "control_test": { const r = await cloud("runs.control", { ...at, uuid: String(i.id), command: String(i.command) as "pause" }); return { result: { id: r.uuid, status: r.status } }; }
