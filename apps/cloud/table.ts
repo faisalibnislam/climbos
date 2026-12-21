@@ -53,7 +53,7 @@ export const web = {
 
 export const runner = {
   "runs.claim": ["mutation", i.runs.claim], "runs.beat": ["mutation", i.runs.beat], "runs.letGo": ["mutation", i.runs.letGo], "runs.picture": ["query", i.runs.picture], "runs.save": ["mutation", i.runs.save],
-  "runs.uploadUrl": ["mutation", i.runs.uploadUrl], "runs.addImage": ["mutation", i.runs.addImage],
+  "runs.uploadUrl": ["mutation", i.runs.uploadUrl], "runs.addImage": ["mutation", i.runs.addImage], "runs.asset": ["query", i.runs.asset],
   "credits.reserve": ["mutation", i.credits.reserve], "credits.settle": ["mutation", i.credits.settle],
 } as const;
 

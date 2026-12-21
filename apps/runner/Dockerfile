@@ -5,6 +5,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends iptables && rm 
 WORKDIR /app
 COPY pnpm-workspace.yaml pnpm-lock.yaml package.json ./
 COPY packages/engine packages/engine
+COPY packages/scenes packages/scenes
 COPY apps/cloud apps/cloud
 COPY apps/runner apps/runner
 ENV NODE_ENV=production PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1

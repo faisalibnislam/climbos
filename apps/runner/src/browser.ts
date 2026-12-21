@@ -1,6 +1,7 @@
 // One visitor's private browser in the cloud: WebKit, with its own cookies and storage, gone when the visit ends.
 import { differs, extraScripts, imageScale, text, viewport, type Browser, type Device, type Need, type Page, type Picture, type Point } from "@climbos/engine";
-import { webkit, type Browser as Engine, type BrowserContext, type Page as Tab, type Request } from "playwright";
+import { SCENE_HOST, type Scene } from "@climbos/scenes";
+import { webkit, type Browser as Engine, type BrowserContext, type Page as Tab, type Request, type Route } from "playwright";
 import sharp from "sharp";
 import type { Proxy } from "./net.ts";
 
@@ -26,6 +27,20 @@ window.addEventListener('click', e => {
 
 export async function launch(proxy: Proxy): Promise<Engine> { return await webkit.launch({ proxy: { server: proxy.url } }); }
 
+/** Answers a scene's requests from memory. Anything else it asks for is refused, so a scene never reaches the network. */
+async function serveScene(route: Route, scene: Scene, blocked: string[]) {
+  const url = new URL(route.request().url());
+  if (url.protocol !== "https:" || url.hostname !== SCENE_HOST) {
+    if (blocked.length < 50) blocked.push(url.href.slice(0, 200));
+    return await route.abort("blockedbyclient");
+  }
+  const headers = { "cache-control": "no-store" };
+  if (url.pathname === "/") return await route.fulfill({ status: 200, contentType: "text/html; charset=utf-8", headers, body: scene.html });
+  const file = scene.files.get(url.pathname);
+  if (!file) return await route.fulfill({ status: 404, contentType: "text/plain", headers, body: "Not found" });
+  return await route.fulfill({ status: 200, contentType: file.mime, headers, body: Buffer.from(file.bytes) });
+}
+
 export class CloudBrowser implements Browser {
   crashed = false;
   /** The server's answer for the page on screen. */
@@ -39,9 +54,11 @@ export class CloudBrowser implements Browser {
   private zoom: number;
   private closed = false;
 
-  private constructor(readonly device: Device, private need: Need, private context: BrowserContext, private tab: Tab, private proxy: Proxy) { this.zoom = need === "lowVision" ? 1.5 : 1; }
+  private constructor(readonly device: Device, private need: Need, private context: BrowserContext, private tab: Tab, private proxy: Proxy, private scene: Scene | undefined,
+    /** In a scene: the addresses it asked for outside itself, all refused. */ readonly blocked: string[]) { this.zoom = need === "lowVision" ? 1.5 : 1; }
 
-  static async open(engine: Engine, device: Device, need: Need, proxy: Proxy, signal?: AbortSignal, signIn?: string | null, locale = "en-US"): Promise<CloudBrowser> {
+  /** With a scene, the browser shows that page on its private host and nothing else. */
+  static async open(engine: Engine, device: Device, need: Need, proxy: Proxy, signal?: AbortSignal, signIn?: string | null, locale = "en-US", scene?: Scene): Promise<CloudBrowser> {
     const size = viewport(device), zoom = need === "lowVision" ? 1.5 : 1;
     const context = await engine.newContext({
       // Zooming a browser makes the page's own window smaller and its pixels larger. This does the same.
@@ -53,8 +70,14 @@ export class CloudBrowser implements Browser {
       let browser: CloudBrowser | null = null;
       await context.exposeBinding("__climbPost", (_, m: { kind?: string; label?: string }) => browser?.received(String(m?.kind), String(m?.label ?? "")));
       await context.addInitScript(guard(device, Boolean(signIn)));
+      const blocked: string[] = [];
+      if (scene) {
+        // Before any other rule: a scene's requests never reach the proxy or the network.
+        await context.route("**/*", (route) => serveScene(route, scene, blocked));
+        await context.routeWebSocket(/.*/, (ws) => void ws.close());
+      }
       const tab = await context.newPage();
-      browser = new CloudBrowser(device, need, context, tab, proxy);
+      browser = new CloudBrowser(device, need, context, tab, proxy, scene, blocked);
       browser.listen();
       signal?.addEventListener("abort", () => void browser!.close().catch(() => {}), { once: true });
       signal?.throwIfAborted();
@@ -108,7 +131,7 @@ export class CloudBrowser implements Browser {
     this.loadError = null;
     this.status = 200;
     const host = new URL(url).hostname;
-    await this.proxy.check(host);
+    if (!this.scene) await this.proxy.check(host);
     if (this.proxy.refused.has(host)) throw new CannotOpen(this.explain(url, ""));
     try { await this.tab.goto(url, { waitUntil: "commit", timeout: 45_000 }); }
     catch (e) { throw new CannotOpen(this.loadError ?? this.explain(url, e instanceof Error ? e.message : "")); }
@@ -192,10 +215,11 @@ export class CloudBrowser implements Browser {
     if (!this.typed.length) {
       await this.context.route("**/*", (route) => {
         const r = route.request();
-        if (!r.isNavigationRequest()) return route.continue();
+        // Handing on reaches the scene's rule in a scene, and the network otherwise.
+        if (!r.isNavigationRequest()) return route.fallback();
         let address = r.url();
         try { address += ` ${decodeURIComponent(address.replace(/\+/g, " "))}`; } catch { /* keep it as it is */ }
-        if (!this.typed.some((t) => address.includes(t))) return route.continue();
+        if (!this.typed.some((t) => address.includes(t))) return route.fallback();
         this.received("stopped", "Submit");
         return route.abort("aborted");
       });

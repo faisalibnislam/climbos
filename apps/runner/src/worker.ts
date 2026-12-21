@@ -1,10 +1,12 @@
 // Takes waiting tests from the cloud and plays them.
 import { CloudError } from "@climbos/cloud/client";
-import { completed, everyVisit, RunEngine, scorecard, Stopped, type Brain, type Progress, type Run, type Store, type Visit } from "@climbos/engine";
+import { completed, everyVisit, kindOf, RunEngine, scorecard, Stopped, type Brain, type Device, type Progress, type Run, type Store, type Visit } from "@climbos/engine";
+import type { Scene } from "@climbos/scenes";
 import { auditor } from "./audit.ts";
 import { CannotOpen, CloudBrowser, launch } from "./browser.ts";
 import { send, type Cloud, type Gateway } from "./gateway.ts";
 import type { Proxy, Reach } from "./net.ts";
+import { scenes, subjectAuditor, subjectFiles } from "./subject.ts";
 
 export type Claimed = NonNullable<Awaited<ReturnType<typeof claim>>>;
 const claim = (c: Cloud) => c("runs.claim", {});
@@ -63,6 +65,22 @@ export class Worker {
         return { ...reader.reply, ...(charge ? { cost: charge.charged / DOLLAR } : {}) };
       },
     };
+    // A test of something other than a website: its files come from the cloud once, and every browser shows the same scene.
+    const subject = run.setup.subject;
+    const download = async (asset: string) => {
+      const url = await steady(() => cloud("runs.asset", { uuid, lease: c.lease, asset }));
+      if (!url) return null;
+      return await steady(async () => {
+        try {
+          const r = await fetch(url, { signal: AbortSignal.timeout(30_000) });
+          if (r.ok) return new Uint8Array(await r.arrayBuffer());
+        } catch { /* tried again below */ }
+        throw new CloudError("offline", "A file couldn’t be read.");
+      }).catch(() => null);
+    };
+    let drawn: Promise<(device: Device) => Scene> | null = null;
+    const sceneOf = () => (drawn ??= (async () => scenes(subject!, await subjectFiles(subject!, download, await engineOf())))());
+
     // The second look at the findings needs the screens again. The cloud gives out the ones from before a restart.
     const kept = new Map<string, Uint8Array>();
     const store: Store = {
@@ -94,10 +112,16 @@ export class Worker {
     const engine = new RunEngine(run, {
       brain, store, previous: c.previous ? (JSON.parse(c.previous.body) as Run) : undefined,
       audit: async (setup, progress, signal) => {
+        if (subject) {
+          progress("Getting the files");
+          return await subjectAuditor(await engineOf(), await sceneOf(), kindOf(setup), subject)(setup, progress, signal);
+        }
         if (run.setup.signedIn && !c.signIn) throw new CannotOpen("The saved sign-in is gone. Sign in to the website again, then start a new test.");
         return await auditor(await engineOf(), proxy, reach, c.signIn, run.setup.pages)(setup.url, progress, signal);
       },
-      browsers: async (device, need, signal, locale) => await CloudBrowser.open(await engineOf(), device, need, proxy, signal, run.setup.signedIn ? c.signIn : null, locale),
+      browsers: async (device, need, signal, locale) => subject
+        ? await CloudBrowser.open(await engineOf(), device, need, proxy, signal, null, locale, (await sceneOf())(device))
+        : await CloudBrowser.open(await engineOf(), device, need, proxy, signal, run.setup.signedIn ? c.signIn : null, locale),
     });
 
     const obey = (command: string | null | undefined) => {

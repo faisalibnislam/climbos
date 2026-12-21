@@ -57,6 +57,24 @@ export const contactScript = [
   act("click", "Let me see what these are <b>", { x: 80, y: 195, target: "Learn more", mood: "interested" }), act("click", "That did nothing. I'll ask them", { x: 220, y: 35, target: "Contact", mood: "confused", issue: "Learn more doesn't respond" }),
   act("type", "My email then", { x: 100, y: 195, target: "Email", text: "sam.reed@example.com" }), act("click", "Send it", { x: 80, y: 255, target: "Send message" }), act("leave", "Done here", { leave_reason: "satisfied" }),
 ];
+/** What the fake Claude answers when asked for structured output, by the keys the schema asks for. */
+export const fakeAnswer = (keys: Any, asked: string): Any => {
+  if (keys.answer) return { answer: "A delivery date. I couldn’t find one anywhere." };
+  if ((keys.items as { items?: Any } | undefined)?.items?.type === "string") return { items: (JSON.parse(asked.slice(asked.indexOf("\n\n"))) as string[]).map((t) => `ES ${t}`) };
+  if (keys.purpose) return { name: "Tidy Pots", purpose: "Sells pots for balconies.", audience: "People with balconies", features: [{ name: "See prices", primary: true }, { name: "Contact", primary: false }] };
+  if ((keys.items as { items?: { properties?: Any } } | undefined)?.items?.properties?.shown) return { items: [{ finding: "F1", shown: "yes", why: "The button is there and nothing follows.", same_as: 0 }] };
+  if (keys.items) return { items: [{ visitor: "V01", situation: "Your balcony looks bare." }] };
+  if (keys.people) {
+    const p = { name: "Ana Ruiz", gender: "Woman", country: "Spain", language: "Spanish", occupation: "nurse", temperament: "Quick.", age: 12, english: "fluent", income: "middle", device: "phone", need: "none", tech_skill: 140, patience: 10, price_sensitivity: 1, trust_threshold: 1, curiosity: 1, attention: 1, risk_tolerance: 1, impulsiveness: 1, reading: 1, frustration_tolerance: 1, look: "latino" };
+    return { people: [p, p, p] };
+  }
+  return {
+    headline: "Learn more does nothing", summary: "Visitors liked it.", understood: ["V01", "V02", "V99"], features: [{ feature: "see prices", visitors: ["V02"] }, { feature: "Invented", visitors: ["V01"] }],
+    findings: [{ title: "Dead <button>", area: "navigation", severity: "critical", detail: "It does nothing.", recommendation: "Link it.", effort: "small", visitors: ["V01", "V77"], evidence: [{ visitor: "V02", step: 1 }, { visitor: "V01", step: 400 }] }],
+    strengths: [{ title: "Clear", detail: "It is.", visitors: ["V01"] }], group_notes: ["Both tried the button."], earlier: [{ number: 1, still_present: false }], check_with_people: ["Would they pay?"],
+  };
+};
+export const interviewAnswer: Any = { purpose: "A shop for balcony pots", could_do: ["Buy pots"], clarity: 4, ease: 3, trust: 2, would_return: 3, intent: "maybe_later", task_outcome: "not_applicable", best: "Simple", worst: "Learn more did nothing", trust_reason: "No address", confusing_words: [], one_change: "Fix the button" };
 export function fakeClaude(o: { script?: Any[]; usage?: Any; before?: (r: Seen) => Answer | null } = {}) {
   const script = o.script ?? contactScript, usage = o.usage ?? { input_tokens: 1000, output_tokens: 100 };
   const line = (v: Any) => `event: ${String(v.type)}\ndata: ${JSON.stringify(v)}\n\n`;
@@ -72,30 +90,14 @@ export function fakeClaude(o: { script?: Any[]; usage?: Any; before?: (r: Seen) 
     });
     return { type: "text/event-stream", body: s + line({ type: "message_delta", delta: { stop_reason: stop }, usage: { output_tokens: 100 } }) + line({ type: "message_stop" }) };
   };
-  const answer = (keys: Any, asked: string): Any => {
-    if (keys.answer) return { answer: "A delivery date. I couldn’t find one anywhere." };
-    if ((keys.items as { items?: Any } | undefined)?.items?.type === "string") return { items: (JSON.parse(asked.slice(asked.indexOf("\n\n"))) as string[]).map((t) => `ES ${t}`) };
-    if (keys.purpose) return { name: "Tidy Pots", purpose: "Sells pots for balconies.", audience: "People with balconies", features: [{ name: "See prices", primary: true }, { name: "Contact", primary: false }] };
-    if ((keys.items as { items?: { properties?: Any } } | undefined)?.items?.properties?.shown) return { items: [{ finding: "F1", shown: "yes", why: "The button is there and nothing follows.", same_as: 0 }] };
-    if (keys.items) return { items: [{ visitor: "V01", situation: "Your balcony looks bare." }] };
-    if (keys.people) {
-      const p = { name: "Ana Ruiz", gender: "Woman", country: "Spain", language: "Spanish", occupation: "nurse", temperament: "Quick.", age: 12, english: "fluent", income: "middle", device: "phone", need: "none", tech_skill: 140, patience: 10, price_sensitivity: 1, trust_threshold: 1, curiosity: 1, attention: 1, risk_tolerance: 1, impulsiveness: 1, reading: 1, frustration_tolerance: 1, look: "latino" };
-      return { people: [p, p, p] };
-    }
-    return {
-      headline: "Learn more does nothing", summary: "Visitors liked it.", understood: ["V01", "V02", "V99"], features: [{ feature: "see prices", visitors: ["V02"] }, { feature: "Invented", visitors: ["V01"] }],
-      findings: [{ title: "Dead <button>", area: "navigation", severity: "critical", detail: "It does nothing.", recommendation: "Link it.", effort: "small", visitors: ["V01", "V77"], evidence: [{ visitor: "V02", step: 1 }, { visitor: "V01", step: 400 }] }],
-      strengths: [{ title: "Clear", detail: "It is.", visitors: ["V01"] }], group_notes: ["Both tried the button."], earlier: [{ number: 1, still_present: false }], check_with_people: ["Would they pay?"],
-    };
-  };
   return (r: Seen): Answer => {
     const early = o.before?.(r);
     if (early) return early;
     if (r.headers.authorization !== "Bearer good-key") return { status: 401, type: "application/json", body: '{"type":"error","error":{"type":"authentication_error","message":"invalid x-api-key"}}' };
     const b = JSON.parse(r.body) as { messages: Any[]; output_config?: { format?: { schema: { properties: Any } } } }, schema = b.output_config?.format?.schema;
-    if (schema) return stream([{ type: "text", text: JSON.stringify(answer(schema.properties, String(b.messages.at(-1)!.content))) }], "end_turn");
+    if (schema) return stream([{ type: "text", text: JSON.stringify(fakeAnswer(schema.properties, String(b.messages.at(-1)!.content))) }], "end_turn");
     const turn = b.messages.filter((m) => m.role === "assistant").length, over = JSON.stringify(b.messages.at(-1)).includes("interview");
-    const input = over ? { purpose: "A shop for balcony pots", could_do: ["Buy pots"], clarity: 4, ease: 3, trust: 2, would_return: 3, intent: "maybe_later", task_outcome: "not_applicable", best: "Simple", worst: "Learn more did nothing", trust_reason: "No address", confusing_words: [], one_change: "Fix the button" } : script[Math.min(turn, script.length - 1)];
+    const input = over ? interviewAnswer : script[Math.min(turn, script.length - 1)];
     return stream([{ type: "thinking", thinking: "", signature: `sig${turn}` }, { type: "tool_use", id: `tool_${turn}`, name: over ? "interview" : "act", input }], "tool_use");
   };
 }

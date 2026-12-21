@@ -1,0 +1,119 @@
+// Tests of something other than a website: the subject drawn as a page on a private host, which the visitor engine browses as it would a site.
+import { readFile } from "node:fs/promises";
+import { createRequire } from "node:module";
+import path from "node:path";
+import type { Auditor, Device, Kind, Subject } from "@climbos/engine";
+import { scene as draw, SCENE_HOST, type Scene, type SceneFile } from "@climbos/scenes";
+import { webkit, type Browser as Engine, type Route } from "playwright";
+import { CloudBrowser } from "./browser.ts";
+import type { Proxy } from "./net.ts";
+
+/** Where every subject test starts. */
+export const SCENE_URL = `https://${SCENE_HOST}/`;
+/** The most PDF pages a test shows, across all its files. The scene says how many more there were. */
+const MOST_PAGES = 30;
+
+/** A scene asks nothing of the network, so its browser needs no proxy. */
+const sealed: Proxy = { url: "", refused: new Set(), check: async () => {}, close: async () => {} };
+
+/** Checks a subject without Claude: the scene's text, the kind's free checks, and a picture on desktop and phone. */
+export const subjectAuditor = (engine: Engine, scene: Scene | ((device: Device) => Scene), kind: Kind, subject: Subject): Auditor => async (setup, progress, signal) => {
+  const of = (device: Device) => (typeof scene === "function" ? scene(device) : scene);
+  const desktop = await CloudBrowser.open(engine, "desktop", "none", sealed, signal, null, "en-US", of("desktop"));
+  const phone = await CloudBrowser.open(engine, "phone", "none", sealed, signal, null, "en-US", of("phone"));
+  try {
+    progress(`Opening the ${kind.noun}`);
+    const loadSeconds = await desktop.open(setup.url), homeDesktop = (await desktop.picture()).jpeg, { title } = await desktop.state(), words = await desktop.text();
+    await phone.open(setup.url);
+    const homePhone = (await phone.picture()).jpeg;
+    signal.throwIfAborted();
+    return { audit: { pages: [{ url: setup.url, title, text: words, loadSeconds }], checks: kind.checks(subject) }, homeDesktop, homePhone };
+  } finally { await Promise.allSettled([desktop.close(), phone.close()]); }
+};
+
+/**
+ * Gets the subject's files and turns each PDF into page pictures. A file the cloud can't hand out, or a PDF that can't be read, is left out:
+ * the scene then shows it as missing and the test goes on.
+ */
+export async function subjectFiles(subject: Subject, get: (asset: string) => Promise<Uint8Array | null>, engine?: Engine): Promise<SceneFile[]> {
+  const out: SceneFile[] = [];
+  let left = MOST_PAGES;
+  for (const f of subject.files) {
+    const bytes = await get(f.asset);
+    if (!bytes) continue;
+    if (f.mime !== "application/pdf" && !/\.pdf$/i.test(f.name)) { out.push({ name: f.name, mime: f.mime, bytes }); continue; }
+    const read = await pdfPages(bytes, left, engine).catch(() => null);
+    if (!read) continue;
+    left -= read.pages.length;
+    // Pages past the most are counted with no picture, so the scene can say they aren't shown.
+    for (let n = 1; n <= read.total; n++) out.push({ name: `page-${n}.png`, mime: "image/png", bytes: read.pages[n - 1] ?? new Uint8Array(0), from: f.name });
+  }
+  return out;
+}
+
+/** The scene for each device, drawn once. */
+export function scenes(subject: Subject, files: SceneFile[]): (device: Device) => Scene {
+  const drawn = new Map<Device, Scene>();
+  return (device) => { let s = drawn.get(device); if (!s) drawn.set(device, (s = draw(subject, files, device))); return s; };
+}
+
+// PDF pages, drawn by pdf.js inside WebKit. That needs nothing native besides the browser the runner already has, on a Mac and on Linux,
+// and keeps the reading of an uploaded file out of the runner's own process.
+
+const PDF_HOST = "pdf.climbos.invalid", WIDTH = 1280, TALLEST = 8 * WIDTH;
+const PAGE_SECONDS = 30, OPEN_SECONDS = 60;
+const pdfjs = path.dirname(createRequire(import.meta.url).resolve("pdfjs-dist/package.json"));
+/** The parts of pdf.js the page may load. */
+const SHARED = ["build/", "cmaps/", "standard_fonts/", "wasm/", "iccs/"];
+const types: Record<string, string> = { ".mjs": "text/javascript", ".js": "text/javascript", ".wasm": "application/wasm", ".json": "application/json" };
+
+async function servePdf(route: Route, pdf: Uint8Array) {
+  const url = new URL(route.request().url());
+  if (url.hostname !== PDF_HOST) return await route.abort("blockedbyclient");
+  if (url.pathname === "/") return await route.fulfill({ contentType: "text/html", body: "<!doctype html><title>PDF</title>" });
+  if (url.pathname === "/file.pdf") return await route.fulfill({ contentType: "application/pdf", body: Buffer.from(pdf) });
+  let wanted = "";
+  try { wanted = path.posix.normalize(decodeURIComponent(url.pathname)).replace(/^\/pdfjs\//, ""); } catch { /* not a file of ours */ }
+  if (!url.pathname.startsWith("/pdfjs/") || wanted.includes("..") || !SHARED.some((d) => wanted.startsWith(d))) return await route.fulfill({ status: 404, body: "" });
+  const body = await readFile(path.join(pdfjs, wanted)).catch(() => null);
+  return body ? await route.fulfill({ contentType: types[path.extname(wanted)] ?? "application/octet-stream", body }) : await route.fulfill({ status: 404, body: "" });
+}
+
+// Scripts for the page, kept as text: they run in WebKit, not here.
+const OPEN = `(async () => {
+  const lib = await import("/pdfjs/build/pdf.mjs");
+  lib.GlobalWorkerOptions.workerSrc = "/pdfjs/build/pdf.worker.mjs";
+  window.doc = await lib.getDocument({ url: "/file.pdf", cMapUrl: "/pdfjs/cmaps/", standardFontDataUrl: "/pdfjs/standard_fonts/", wasmUrl: "/pdfjs/wasm/", iccUrl: "/pdfjs/iccs/", enableXfa: false }).promise;
+  return window.doc.numPages;
+})()`;
+const DRAW = `async (n, width, tallest) => {
+  const page = await window.doc.getPage(n), plain = page.getViewport({ scale: 1 });
+  const view = page.getViewport({ scale: Math.min(width / plain.width, tallest / plain.height) });
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.round(view.width); canvas.height = Math.round(view.height);
+  const pen = canvas.getContext("2d");
+  pen.fillStyle = "#fff"; pen.fillRect(0, 0, canvas.width, canvas.height);
+  await page.render({ canvas, canvasContext: pen, viewport: view }).promise;
+  page.cleanup();
+  return canvas.toDataURL("image/png");
+}`;
+const within = <T>(seconds: number, work: Promise<T>) => Promise.race([work, new Promise<never>((_, no) => setTimeout(() => no(new Error("The PDF took too long to draw.")), seconds * 1000).unref())]);
+
+/** Draws a PDF's first `most` pages as PNGs 1280 pixels wide (narrower only for a very tall page), and counts all its pages. Throws for a file that isn't a readable PDF. */
+export async function pdfPages(pdf: Uint8Array, most = MOST_PAGES, engine?: Engine): Promise<{ pages: Uint8Array[]; total: number }> {
+  const own = engine ? null : await webkit.launch(), browser = engine ?? own!;
+  const context = await browser.newContext({ viewport: { width: WIDTH, height: 800 }, acceptDownloads: false, serviceWorkers: "block" });
+  try {
+    await context.route("**/*", (route) => servePdf(route, pdf));
+    await context.routeWebSocket(/.*/, (ws) => void ws.close());
+    const tab = await context.newPage();
+    await tab.goto(`https://${PDF_HOST}/`);
+    const total = await within(OPEN_SECONDS, tab.evaluate<number>(OPEN));
+    const pages: Uint8Array[] = [];
+    for (let n = 1; n <= Math.min(total, most); n++) {
+      const data = await within(PAGE_SECONDS, tab.evaluate<string>(`(${DRAW})(${n}, ${WIDTH}, ${TALLEST})`));
+      pages.push(new Uint8Array(Buffer.from(data.slice(data.indexOf(",") + 1), "base64")));
+    }
+    return { pages, total };
+  } finally { await context.close().catch(() => {}); await own?.close().catch(() => {}); }
+}

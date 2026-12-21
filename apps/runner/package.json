@@ -16,7 +16,9 @@
     "@anthropic-ai/sdk": "1.23.0",
     "@climbos/cloud": "workspace:*",
     "@climbos/engine": "workspace:*",
+    "@climbos/scenes": "workspace:*",
     "axe-core": "4.14.1",
+    "pdfjs-dist": "6.5.438",
     "playwright": "1.66.1",
     "sharp": "0.35.6",
     "tsx": "4.23.15"
