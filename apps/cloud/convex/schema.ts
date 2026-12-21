@@ -63,6 +63,8 @@ export default defineSchema({
     lastTeam: v.optional(v.id("teams")),
     /** Their profile picture: a 256-pixel square WebP. Served only to people who share a team with them, and to staff. */
     picture: v.optional(v.id("_storage")),
+    /** They asked not to get the Monday email about their teams' sites. */
+    digestOff: v.optional(v.boolean()),
     createdAt: v.number(),
   }).index("by_email", ["email"]),
 
@@ -269,6 +271,10 @@ export default defineSchema({
     /** The visitor groups this site is tested with, in order. "Test all audiences" starts them together. */
     audiences: v.optional(v.array(audience)),
   }).index("by_team", ["team"]).index("by_team_host", ["team", "host"]).index("by_folder", ["folder"]),
+
+  /** What a team changed on a website and when, such as "New pricing page". Shown on the grade over time and in Compare. */
+  notes: defineTable({ team: v.id("teams"), /** Without "www.", as tests store it. */ host: v.string(), /** When the change went live. */ at: v.number(), text: v.string(), by: v.optional(v.id("users")), createdAt: v.number() })
+    .index("by_team_host", ["team", "host", "at"]),
 
   /** A website someone signed in to for their visitors: its cookies and storage, sealed. Only that person's tests in that team use it. */
   signIns: defineTable({ team: v.id("teams"), user: v.id("users"), host: v.string(), sealed: v.string(), savedAt: v.number() })

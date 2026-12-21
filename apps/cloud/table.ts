@@ -40,6 +40,7 @@ export const web = {
   "admin.grant": ["mutation", i.admin.grant], "chats.list": ["query", i.chats.list], "chats.get": ["query", i.chats.get], "chats.save": ["mutation", i.chats.save], "chats.remove": ["mutation", i.chats.remove], "admin.invite": ["mutation", i.admin.invite], "admin.invites": ["query", i.admin.invites], "admin.teams": ["query", i.admin.teams], "admin.resendInvite": ["mutation", i.admin.resendInvite], "admin.cancelInvite": ["mutation", i.admin.cancelInvite], "admin.suspend": ["mutation", i.admin.suspend], "admin.resetSecond": ["mutation", i.admin.resetSecond],
   "admin.deleteTeam": ["mutation", i.admin.deleteTeam], "pictures.uploadUrl": ["mutation", i.pictures.uploadUrl], "pictures.set": ["mutation", i.pictures.set], "pictures.file": ["query", i.pictures.file],
   "comments.of": ["query", i.comments.of], "comments.start": ["mutation", i.comments.start], "comments.reply": ["mutation", i.comments.reply], "comments.edit": ["mutation", i.comments.edit], "comments.remove": ["mutation", i.comments.remove],
+  "insights.site": ["query", i.insights.site], "insights.addNote": ["mutation", i.insights.addNote], "insights.removeNote": ["mutation", i.insights.removeNote], "digest.of": ["query", i.digest.of], "digest.set": ["mutation", i.digest.set],
   "comments.resolve": ["mutation", i.comments.resolve], "comments.assign": ["mutation", i.comments.assign], "comments.inbox": ["query", i.comments.inbox], "comments.read": ["mutation", i.comments.read],
 } as const;
 

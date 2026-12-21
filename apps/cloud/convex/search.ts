@@ -43,7 +43,7 @@ export const candidates = internalQuery({
     const site = (host: string) => !hosts.length || hosts.some((h) => norm(host).includes(h));
 
     const runs = (await ctx.db.query("runs").withIndex("by_team_date", (q) => q.eq("team", team._id).eq("deletedAt", undefined).gte("date", since)).order("desc").take(RUNS))
-      .filter((r) => r.side !== 1 && r.status === "finished" && site(r.host));
+      .filter((r) => !r.side && r.status === "finished" && site(r.host));
     const out: Item[] = [], seen = new Set<string>(), add = (i: Omit<Item, "id">) => out.push({ ...i, id: `${i.type[0]}${out.length + 1}` });
     const scored: { run: Doc<"runs">; body: Body; tech: number | null; hit: number }[] = [];
     for (const r of runs) {

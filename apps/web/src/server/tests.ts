@@ -43,7 +43,7 @@ export const startInput = z.object({
   /** Makes one thing harder for every visitor. Such a test gets no grade. */
   condition: z.enum(["slow", "largeText", "returning", "interrupted"]).optional(),
   /** A second website for the same visitors, and what it is to the first. */
-  other: z.object({ url: z.string().max(2000), relation: z.enum(["competitor", "versions"]) }).optional(),
+  other: z.object({ url: z.string().max(2000), relation: z.enum(["competitor", "versions"]), /** Up to two more competitors. */ more: z.array(z.string().max(2000)).max(2, "Compare with up to three competitors.").optional() }).optional(),
   /** Two or more groups: an audience test, one test per group. `count` is visitors for each, unless `counts` has its own. */
   sets: z.array(z.string().max(64)).max(MOST_AUDIENCES).optional(),
   counts: z.record(z.string().max(64), z.number().int().min(1).max(50)).optional(),
@@ -73,6 +73,9 @@ export async function prepare(who: Who, input: StartInput, { defaults, use, mode
   const i = found.data, url = address(i.url, who.place === "mac"), other = i.other && address(i.other.url);
   if (i.condition && (i.quick || other)) return bad("Trial conditions work with a full test of one website.");
   if (other === url) return bad("Type two different addresses.");
+  const more = (i.other?.more ?? []).map((m) => m.trim()).filter(Boolean).map((m) => address(m));
+  if (more.length && i.other?.relation !== "competitor") return bad("Two versions are compared on their own. Add more addresses to a competitor comparison.");
+  if (new Set([url, other, ...more]).size !== more.length + 2) return bad("Type a different address for each website.");
   if (!chooses && (i.visitorModel || i.reportModel)) return bad("This team can’t choose the AI model. Leave visitor_model and report_model out.");
   if (i.mode === "task" && !i.task.trim()) return bad("Type the task for the visitors.");
   const sets = await cloud("runs.sets", { token: who.token, team: who.team }), id = i.set ?? EVERYDAY;
@@ -90,7 +93,7 @@ export async function prepare(who: Who, input: StartInput, { defaults, use, mode
       : { visitorModel: i.visitorModel ?? use.visitors, reportModel: i.reportModel ?? use.report, prepareModel: use.prepare, situationModel: use.situations, checkModel: i.reportModel ?? use.check, parallelVisitors: i.parallel ?? defaults.parallel }),
     ...(i.quick ? { quick: true } : {}), ...(i.ownLanguage ? { ownLanguage: true } : {}), ...(goal ? { goal } : {}), ...(i.condition ? { condition: i.condition } : {}), audience,
   };
-  return { setup, limit: Math.round(limit * DOLLAR), kind: i.quick ? ("quick" as const) : ("full" as const), folder: i.folder, other: other ? { url: other, relation: i.other!.relation } : undefined, audience };
+  return { setup, limit: Math.round(limit * DOLLAR), kind: i.quick ? ("quick" as const) : ("full" as const), folder: i.folder, other: other ? { url: other, relation: i.other!.relation, more } : undefined, audience };
 }
 /** The groups of an audience test, or null for a test of one group. */
 export function audiencesOf(input: StartInput) {
@@ -129,7 +132,7 @@ export async function startTest(who: Who & { source: Source; key?: string }, inp
   const body = (url: string) => { const uuid = randomUUID(); return { uuid, host: hostOf(url), body: JSON.stringify({ ...newRun(uuid, { ...setup, url }), visits: [] }) }; };
   return await cloud("runs.create", {
     token: who.token, team: who.team, ...body(setup.url), visitors: setup.personas.length, limit, date: Date.now(), source: who.source, place: who.place ?? "cloud", key: who.key, signedIn: who.signedIn, kind, folder, condition: setup.condition, audience: setup.audience,
-    other: other && { ...body(other.url), relation: other.relation },
+    other: other && { ...body(other.url), relation: other.relation }, more: other?.more.length ? other.more.map(body) : undefined,
   });
 }
 /**

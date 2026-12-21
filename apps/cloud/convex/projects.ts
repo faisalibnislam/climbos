@@ -33,7 +33,7 @@ export async function remember(ctx: MutationCtx, team: Id<"teams">, host: string
 /** The site's own tests, newest first: not the other side of a comparison. */
 async function testsOf(ctx: QueryCtx | MutationCtx, team: Id<"teams">, host: string, most: number) {
   const rows = await ctx.db.query("runs").withIndex("by_team_host", (q) => q.eq("team", team).eq("host", host).eq("deletedAt", undefined)).order("desc").take(most);
-  return rows.filter((r) => r.side !== 1);
+  return rows.filter((r) => !r.side);
 }
 const hostsArg = v.array(v.string());
 function cleanHosts(hosts: string[]) {
@@ -56,7 +56,7 @@ export const list = internalQuery({
     const recent = await ctx.db.query("runs").withIndex("by_team_date", (q) => q.eq("team", team._id).eq("deletedAt", undefined)).order("desc").take(RECENT);
     const others = new Map(recent.filter((r) => r.pair && r.side === 1).map((r) => [r.pair!, r.host]));
     const byHost = new Map<string, Doc<"runs">[]>();
-    for (const r of recent) if (r.side !== 1) { const h = norm(r.host); byHost.set(h, [...(byHost.get(h) ?? []), r]); }
+    for (const r of recent) if (!r.side) { const h = norm(r.host); byHost.set(h, [...(byHost.get(h) ?? []), r]); }
     const rows = await rowsOf(ctx, team._id), meta = new Map(rows.map((p) => [p.host, p]));
     for (const p of rows) if (!byHost.has(p.host)) { const older = await testsOf(ctx, team._id, p.host, 12); if (older.length) byHost.set(p.host, older); }
     const folders = new Set((await ctx.db.query("folders").withIndex("by_team", (q) => q.eq("team", team._id)).take(300)).map((f) => f._id as string));
@@ -93,7 +93,7 @@ export const tests = internalQuery({
     const { team } = await member(ctx, args.token, args.team, "viewer"), host = norm(args.host);
     const rows = await testsOf(ctx, team._id, host, 200);
     const p = await ctx.db.query("projects").withIndex("by_team_host", (q) => q.eq("team", team._id).eq("host", host)).unique();
-    const others = await Promise.all(rows.map(async (r) => (r.pair ? ((await ctx.db.query("runs").withIndex("by_pair", (q) => q.eq("pair", r.pair)).take(2)).find((x) => x.side === 1)?.host ?? null) : null)));
+    const others = await Promise.all(rows.map(async (r) => (r.pair ? ((await ctx.db.query("runs").withIndex("by_pair", (q) => q.eq("pair", r.pair)).take(4)).find((x) => x.side === 1)?.host ?? null) : null)));
     const folder = (p?.folder as string | undefined) ?? rows.find((r) => r.folder)?.folder ?? null;
     // Each saved audience with its newest grade and the trend of its last eight.
     const audiences = (p?.audiences ?? []).map((a) => {
@@ -118,7 +118,7 @@ export const set = internalMutation({
       if (folder !== undefined) {
         change.folder = folder ?? undefined;
         for (const r of await testsOf(ctx, team._id, host, 300)) {
-          const both = r.pair ? await ctx.db.query("runs").withIndex("by_pair", (q) => q.eq("pair", r.pair)).take(2) : [r];
+          const both = r.pair ? await ctx.db.query("runs").withIndex("by_pair", (q) => q.eq("pair", r.pair)).take(4) : [r];
           for (const x of both) if (x.folder !== (folder ?? undefined)) await ctx.db.patch(x._id, { folder: folder ?? undefined, updatedAt: now });
         }
         for (const s of schedules) if (norm(s.host) === host) await ctx.db.patch(s._id, { folder: folder ?? undefined });
@@ -159,7 +159,7 @@ export const remove = internalMutation({
     if (all.some((r) => r.by !== m.user._id)) await member(ctx, args.token, team._id, "admin");
     let count = 0;
     for (const r of all) {
-      const both = r.pair ? await ctx.db.query("runs").withIndex("by_pair", (q) => q.eq("pair", r.pair)).take(2) : [r];
+      const both = r.pair ? await ctx.db.query("runs").withIndex("by_pair", (q) => q.eq("pair", r.pair)).take(4) : [r];
       for (const x of both) if (!x.deletedAt) { await ctx.db.patch(x._id, { deletedAt: now, updatedAt: now, command: "cancel" }); count += 1; }
     }
     for (const study of new Set(all.map((r) => r.study))) await endIfEmpty(ctx, study);

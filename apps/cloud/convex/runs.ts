@@ -126,8 +126,10 @@ export const create = internalMutation({
     audience: v.optional(audience),
     /** The other side of a comparison, started with it. */
     other: v.optional(v.object({ uuid: v.string(), body: v.string(), host: v.string(), relation })),
+    /** Up to two more competitors, as sides 2 and 3. */
+    more: v.optional(v.array(v.object({ uuid: v.string(), body: v.string(), host: v.string() }))),
   },
-  handler: async (ctx, { token, team: teamId, key: given, folder, other, ...args }) => {
+  handler: async (ctx, { token, team: teamId, key: given, folder, other, more = [], ...args }) => {
     const { team, user, program } = await caller(ctx, token, teamId, "runs:write");
     if (args.place === "mac" && !user?.staff) fail("forbidden", "The Mac app is only for climbOS admins.");
     const key = given ? text(given, "The Idempotency-Key", 200) : null;
@@ -138,23 +140,27 @@ export const create = internalMutation({
     }
     const same = await ctx.db.query("runs").withIndex("by_uuid", (q) => q.eq("uuid", args.uuid)).unique();
     if (same) { if (same.team === team._id && !same.deletedAt) return summary(same); fail("taken", "Use a new id."); }
-    if (other && (other.uuid === args.uuid || (await ctx.db.query("runs").withIndex("by_uuid", (q) => q.eq("uuid", other.uuid)).unique()))) fail("taken", "Use a new id.");
+    if (more.length && (other?.relation !== "competitor" || more.length > 2)) fail("invalid", "Compare with up to three competitors.");
+    const extra = [...(other ? [other.uuid] : []), ...more.map((m) => m.uuid)];
+    if (new Set([args.uuid, ...extra]).size !== extra.length + 1) fail("taken", "Use a new id.");
+    for (const u of extra) if (await ctx.db.query("runs").withIndex("by_uuid", (q) => q.eq("uuid", u)).unique()) fail("taken", "Use a new id.");
     // Programs never act in someone's account. Only the person who signed in can send visitors there.
     if (args.signedIn && (other || program || !user || (args.place === "cloud" && !(await signIns.has(ctx, team._id, user._id, args.host))))) fail("invalid", "Sign in to the website first.");
     const first: New = { ...args, folder: folder ? (await folderOf(ctx, team._id, folder))._id : undefined };
     const run = await startRuns(ctx, team, user?._id, other
-      ? [{ ...first, pair: args.uuid, side: 0, relation: other.relation }, { ...first, uuid: other.uuid, body: other.body, host: other.host, pair: args.uuid, side: 1, relation: other.relation }] : [first]);
+      ? [{ ...first, pair: args.uuid, side: 0, relation: other.relation }, { ...first, uuid: other.uuid, body: other.body, host: other.host, pair: args.uuid, side: 1, relation: other.relation },
+        ...more.map((m, n) => ({ ...first, uuid: m.uuid, body: m.body, host: m.host, pair: args.uuid, side: n + 2, relation: other.relation }))] : [first]);
     if (key) await ctx.db.insert("idempotency", { team: team._id, key, run: run._id, at: Date.now() });
     return summary(run);
   },
 });
 
-/** Both tests of a comparison, the team's own first. */
+/** Every test of a comparison, the team's own first: two, or up to four with more competitors. */
 export const pair = internalQuery({
   args: { token: v.string(), team: teamArg, pair: v.string() },
   handler: async (ctx, args) => {
     const { team, user } = await caller(ctx, args.token, args.team, "runs:read");
-    const rows = (await ctx.db.query("runs").withIndex("by_pair", (q) => q.eq("pair", args.pair)).take(2)).filter((r) => r.team === team._id && !r.deletedAt).sort((a, b) => (a.side ?? 0) - (b.side ?? 0));
+    const rows = (await ctx.db.query("runs").withIndex("by_pair", (q) => q.eq("pair", args.pair)).take(4)).filter((r) => r.team === team._id && !r.deletedAt).sort((a, b) => (a.side ?? 0) - (b.side ?? 0));
     if (!rows.length) fail("not_found", "That comparison doesn’t exist.");
     return await Promise.all(rows.map(async (r) => ({ ...(await whole(ctx, r)), mine: user !== undefined && r.by === user._id })));
   },
@@ -165,7 +171,7 @@ export const file = internalMutation({
   args: { token: v.string(), team: teamArg, uuid: v.string(), folder: v.union(v.string(), v.null()) },
   handler: async (ctx, args) => {
     const { run, team } = await find(ctx, args.token, args.team, args.uuid, "runs:write"), folder = args.folder ? (await folderOf(ctx, team._id, args.folder))._id : undefined;
-    const both = run.pair ? await ctx.db.query("runs").withIndex("by_pair", (q) => q.eq("pair", run.pair)).take(2) : [run];
+    const both = run.pair ? await ctx.db.query("runs").withIndex("by_pair", (q) => q.eq("pair", run.pair)).take(4) : [run];
     for (const r of both) await ctx.db.patch(r._id, { folder, updatedAt: Date.now() });
   },
 });
@@ -316,7 +322,7 @@ export const claim = internalMutation({
         continue;
       }
       if (run.status === "queued" && busy.filter((b) => b.team === run.team).length >= AT_ONCE) continue;
-      const situations = run.side === 1 ? await reasons(ctx, run) : null;
+      const situations = (run.side ?? 0) >= 1 ? await reasons(ctx, run) : null;
       if (situations === "wait") continue;
       return await hand(ctx, run, situations);
     }
@@ -336,10 +342,10 @@ async function previousReport(ctx: MutationCtx | QueryCtx, run: Doc<"runs">) {
   return { uuid: match.uuid, body: JSON.stringify(body) };
 }
 
-/** In a comparison, visitors need the same reason to visit on both sides. The second side takes the first's, and waits until they are written. */
+/** In a comparison, visitors need the same reason to visit on every side. The other sides take the first's, and wait until they are written. */
 async function reasons(ctx: MutationCtx, run: Doc<"runs">): Promise<Record<string, string> | "wait" | null> {
   if ((JSON.parse(run.body) as { setup?: { mode?: string } }).setup?.mode !== "motivation") return null;
-  const first = (await ctx.db.query("runs").withIndex("by_pair", (q) => q.eq("pair", run.pair)).take(2)).find((r) => r.side === 0);
+  const first = (await ctx.db.query("runs").withIndex("by_pair", (q) => q.eq("pair", run.pair)).take(4)).find((r) => !r.side);
   if (!first || first.deletedAt) return null;
   const found: Record<string, string> = {};
   for (const x of await ctx.db.query("visits").withIndex("by_run", (q) => q.eq("run", first._id)).take(60)) { const s = (JSON.parse(x.body) as { situation?: string }).situation; if (s) found[x.visit] = s; }

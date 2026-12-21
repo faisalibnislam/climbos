@@ -1,0 +1,61 @@
+// What a report's Overview and Compare need beyond the test itself: the site's grade over time, what the team changed on it and when,
+// and how its grade stands against the team's other sites. Anyone in the team reads; members and above write notes.
+import { v } from "convex/values";
+import type { Doc, Id } from "./_generated/dataModel";
+import { internalMutation, internalQuery, type QueryCtx } from "./_generated/server";
+import { atLeast, member } from "./access";
+import { fail } from "./lib";
+import { norm } from "./projects";
+
+const graded = (r: Doc<"runs">) => r.status === "finished" && r.score !== undefined && !r.condition && !r.retestOf && !r.retest && !r.side && (r.kind ?? "full") === "full" && r.relation !== "versions";
+const MOST_NOTES = 200;
+const NOTE_LENGTH = 200;
+
+/** The site's graded full tests, oldest first. With an audience, that audience's tests and those from before audiences were recorded. */
+export async function historyOf(ctx: QueryCtx, team: Id<"teams">, host: string, audience?: string) {
+  const rows = await ctx.db.query("runs").withIndex("by_team_host", (q) => q.eq("team", team).eq("host", host).eq("deletedAt", undefined)).order("desc").take(200);
+  return rows.filter((r) => graded(r) && (!audience || !r.audience || r.audience.set === audience)).slice(0, 40).reverse()
+    .map((r) => ({ uuid: r.uuid, date: r.date, score: r.score!, audience: r.audience?.name ?? null }));
+}
+/** The newest grade of each of the team's other sites. */
+export async function othersOf(ctx: QueryCtx, team: Id<"teams">, host: string) {
+  const recent = await ctx.db.query("runs").withIndex("by_team_date", (q) => q.eq("team", team).eq("deletedAt", undefined)).order("desc").take(300), seen = new Map<string, number>();
+  for (const r of recent) { const h = norm(r.host); if (h !== host && graded(r) && !seen.has(h)) seen.set(h, r.score!); }
+  return [...seen].map(([h, grade]) => ({ host: h, grade }));
+}
+async function notesOf(ctx: QueryCtx, team: Id<"teams">, host: string, user: Id<"users">) {
+  const rows = await ctx.db.query("notes").withIndex("by_team_host", (q) => q.eq("team", team).eq("host", host)).take(MOST_NOTES);
+  return await Promise.all(rows.map(async (n) => ({ id: n._id, at: n.at, text: n.text, by: n.by ? ((await ctx.db.get(n.by))?.name ?? "") : "", mine: n.by === user })));
+}
+
+export const site = internalQuery({
+  args: { token: v.string(), team: v.id("teams"), host: v.string(), audience: v.optional(v.string()) },
+  handler: async (ctx, args) => {
+    const { team, user } = await member(ctx, args.token, args.team, "viewer"), host = norm(args.host);
+    return { history: await historyOf(ctx, team._id, host, args.audience), notes: await notesOf(ctx, team._id, host, user._id), others: await othersOf(ctx, team._id, host) };
+  },
+});
+
+export const addNote = internalMutation({
+  args: { token: v.string(), team: v.id("teams"), host: v.string(), at: v.number(), text: v.string() },
+  handler: async (ctx, args) => {
+    const { team, user } = await member(ctx, args.token, args.team), host = norm(args.host), text = args.text.trim().replace(/\s+/g, " ");
+    if (!host || host.length > 253) fail("invalid", "Choose a website first.");
+    if (!text) fail("invalid", "Say what changed.");
+    if (text.length > NOTE_LENGTH) fail("invalid", `Keep it under ${NOTE_LENGTH} characters.`);
+    if (!Number.isFinite(args.at) || args.at > Date.now() + 86_400_000 || args.at < Date.UTC(2000, 0, 1)) fail("invalid", "Choose a date up to today.");
+    if ((await ctx.db.query("notes").withIndex("by_team_host", (q) => q.eq("team", team._id).eq("host", host)).take(MOST_NOTES)).length >= MOST_NOTES) fail("invalid", `A website keeps up to ${MOST_NOTES} notes. Remove an old one first.`);
+    return await ctx.db.insert("notes", { team: team._id, host, at: args.at, text, by: user._id, createdAt: Date.now() });
+  },
+});
+
+/** Its author or an admin removes a note. */
+export const removeNote = internalMutation({
+  args: { token: v.string(), team: v.id("teams"), id: v.string() },
+  handler: async (ctx, args) => {
+    const { team, user, role } = await member(ctx, args.token, args.team), id = ctx.db.normalizeId("notes", args.id), note = id && (await ctx.db.get(id));
+    if (!note || note.team !== team._id) fail("not_found", "That note is gone.");
+    if (note.by !== user._id && !atLeast(role, "admin")) fail("forbidden", "Only whoever wrote it, or an admin, can remove a note.");
+    await ctx.db.delete(note._id);
+  },
+});
