@@ -14,7 +14,8 @@ const UNKNOWN = 0xffffffff;
 
 /** A box: its type, and where what is inside it starts and ends. */
 type Box = { type: string; from: number; to: number };
-type Track = { width: number; height: number; kind: string };
+/** `turned` is how the player shows the picture: as stored or on its head (false), a quarter turn (true), or some way we can't tell (null). */
+type Track = { width: number; height: number; turned: boolean | null; kind: string };
 
 const be32 = (b: Uint8Array, at: number) => ((b[at]! << 24) | (b[at + 1]! << 16) | (b[at + 2]! << 8) | b[at + 3]!) >>> 0;
 const type4 = (b: Uint8Array, at: number) => String.fromCharCode(b[at]!, b[at + 1]!, b[at + 2]!, b[at + 3]!);
@@ -61,7 +62,10 @@ function trackOf(b: Uint8Array, at: Box, left: { boxes: number }): Track | null 
   if (!head || !handler || handler.to - handler.from < 12) return null;
   const version = b[head.from]!, size = version === 1 ? 88 : 76;
   if (head.to - head.from < size + 8 || version > 1) return null;
-  return { width: be32(b, head.from + size) / 65536, height: be32(b, head.from + size + 4) / 65536, kind: type4(b, handler.from + 8) };
+  // The table before the size says how the picture is turned: [a, b, 0, c, d, 0, …]. Upright has only a and d, a quarter turn only b and c.
+  const set = (n: number) => be32(b, head.from + size - 36 + n * 4) !== 0, across = [set(0), set(4)], over = [set(1), set(3)];
+  const turned = across.every(Boolean) && !over.some(Boolean) ? false : over.every(Boolean) && !across.some(Boolean) ? true : null;
+  return { width: be32(b, head.from + size) / 65536, height: be32(b, head.from + size + 4) / 65536, turned, kind: type4(b, handler.from + 8) };
 }
 
 /**
@@ -69,6 +73,19 @@ function trackOf(b: Uint8Array, at: Box, left: { boxes: number }): Track | null 
  * or has a size or length that can't be shown. The width and height are as stored: a phone's upright video may be stored lying down.
  */
 export function videoInfo(bytes: Uint8Array): { seconds: number; width: number; height: number; audio: boolean } | null {
+  const found = read(bytes);
+  return found && { seconds: found.seconds, width: Math.round(found.picture.width), height: Math.round(found.picture.height), audio: found.audio };
+}
+
+/** A video's size the way it is shown, with a phone's quarter turn applied. Null when `videoInfo` refuses the file, or when its turn can't be read. */
+export function videoSize(bytes: Uint8Array): { width: number; height: number } | null {
+  const picture = read(bytes)?.picture;
+  if (!picture || picture.turned === null) return null;
+  const width = Math.round(picture.width), height = Math.round(picture.height);
+  return picture.turned ? { width: height, height: width } : { width, height };
+}
+
+function read(bytes: Uint8Array): { seconds: number; picture: Track; audio: boolean } | null {
   if (bytes.length < 16 || type4(bytes, 4) !== "ftyp" || be32(bytes, 0) < 16 || !BRANDS.has(type4(bytes, 8))) return null;
   const left = { boxes: MOST_BOXES }, all = boxes(bytes, 0, bytes.length, left, true), movie = only(all, "moov");
   // The pictures and sound themselves are in "mdat". Without any, there is nothing to play.
@@ -85,7 +102,7 @@ export function videoInfo(bytes: Uint8Array): { seconds: number; width: number; 
     if (Math.min(track.width, track.height) < LEAST_SIDE || Math.max(track.width, track.height) > MOST_SIDE) return null;
     picture ??= track;
   }
-  return picture && { seconds, width: Math.round(picture.width), height: Math.round(picture.height), audio };
+  return picture && { seconds, picture, audio };
 }
 
 /** Why a video can't be tested, when it is too long. The half second is for clips cut to a minute that run a few frames over. */

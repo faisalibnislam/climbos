@@ -84,6 +84,13 @@ describe("email files", () => {
     expect(await code(t.query(i.assets.sources, { token: bob.token, team: ann.team, ids: [eml] }))).toBe("not_found");
   });
 
+  test("sources also gives the team's own pictures and videos, whose sizes are read before a test starts", async () => {
+    const t = start(), ann = await join(t, "ann@x.test"), bob = await join(t, "bob@x.test"), viewer = await viewerOf(t, ann, "v@x.test");
+    const png = await upload(t, ann, "a.png", "image/png"), clip = await upload(t, ann, "a.mp4", "video/mp4"), notes = await upload(t, ann, "notes.txt", "text/plain"), theirs = await upload(t, bob, "b.png", "image/png");
+    expect((await t.query(i.assets.sources, { ...ann, ids: [png, clip, notes, theirs] })).map((s) => [s.id, s.mime])).toEqual([[png, "image/png"], [clip, "video/mp4"]]);
+    expect(await code(t.query(i.assets.sources, { ...viewer, ids: [png] }))).toBe("forbidden");
+  });
+
   test("a viewer gets no email file", async () => {
     const t = start(), ann = await join(t, "ann@x.test"), viewer = await viewerOf(t, ann, "v@x.test"), eml = await upload(t, ann, "spring.eml", "message/rfc822");
     expect(await code(t.query(i.assets.sources, { ...viewer, ids: [eml] }))).toBe("forbidden");

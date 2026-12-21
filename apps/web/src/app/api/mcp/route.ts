@@ -9,6 +9,16 @@ export const maxDuration = 120;
 const id = z.string().uuid().describe("The test's id");
 const reads = { readOnlyHint: true, openWorldHint: false } as const;
 
+/** What is tested when it isn't a website. */
+const subject = z.object({
+  type: z.enum(["page", "newsletter", "coldEmail", "searchAd", "socialAd", "socialPost", "banner", "profile", "prototype"]).describe("What is tested when it isn't the website itself: page is pasted text, or a PDF or picture shown as a plain page; newsletter and coldEmail are an email readers find in an inbox among other mail; searchAd is an ad searchers meet on a results page among other ads and results; socialAd and socialPost are met in a feed between made-up posts; banner is a set of banners in an article; profile is a social profile as its visitor sees it; prototype is a design clicked through"),
+  title: z.string().max(200).optional().describe("A page's name (needed for a page), an email's subject line, the search term people type before they see a search ad, the name a profile shows, or what to call a post, a set of banners or a prototype"),
+  text: z.string().max(100_000).optional().describe("The text itself, shown as plain text. For an email: its text, or its HTML with fields.format html. For a social ad or post: its text. For a profile: its description"), link: z.string().max(2000).optional().describe("A public link to a PDF, picture or plain text file (text becomes the page's text), to an email's web version, or a prototype's share link that anyone can view. Other kinds of file can't be shown. Left out if it needs a sign-in"),
+  fields: z.record(z.string().max(60), z.string().max(2000)).optional().describe("For an email: fromAddress (needed), fromName, preview (the words inboxes show after the subject) and format (text or html). For a search ad: headlines (3 to 15, one per line), descriptions (2 to 4, one per line) and finalUrl (the address it opens, on the website) are needed; sitelinks (up to 4, one per line), path1, path2 and business are not. "
+    + "For a socialAd or socialPost: feed (needed: photo, work, short or video), name, handle, captions and speech (what a video says); a socialAd also needs finalUrl and takes headline and button. For a banner: finalUrl (needed). For a profile: style (photo, work or short), handle, category, link, followers and posts (an empty line between them). For a prototype: device (phone or desktop)"),
+  files: z.array(z.string().max(100)).max(10).optional().describe("Ids of files the team has uploaded to climbOS. A socialAd needs pictures or a video and a banner needs pictures; without ids, ask the person to start that test on climbOS's New test page"),
+});
+
 function server(token: string) {
   const who = { token, source: "mcp" as const }, s = new McpServer({ name: "climbOS", version: "1.6.0" }, {
     instructions: "climbOS sends simulated visitors through a website and reports what they found hard. A test runs on climbOS's servers, uses the team's credit and takes 10 to 40 minutes, so start it, tell the person the link, and check back with get_test when they ask. "
@@ -24,13 +34,9 @@ function server(token: string) {
     title: "Start a website test", description: "Starts a test of a public website. Uses the team's credit, up to the limit.", annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: true },
     inputSchema: {
       url: z.string().describe("The website, such as example.com. For a test of something else, the brand's website"),
-      subject: z.object({
-        type: z.enum(["page", "newsletter", "coldEmail", "searchAd"]).describe("What is tested when it isn't the website itself: page is pasted text, or a PDF or picture shown as a plain page; newsletter and coldEmail are an email readers find in an inbox among other mail; searchAd is an ad searchers meet on a results page among other ads and results"),
-        title: z.string().max(200).optional().describe("A page's name (needed for a page), an email's subject line, or the search term people type before they see a search ad"),
-        text: z.string().max(100_000).optional().describe("The text itself, shown as plain text. For an email: its text, or its HTML with fields.format html"), link: z.string().max(2000).optional().describe("A public link to a PDF, picture or plain text file (text becomes the page's text), or to an email's web version. Other kinds of file can't be shown. Left out if it needs a sign-in"),
-        fields: z.record(z.string().max(60), z.string().max(2000)).optional().describe("For an email: fromAddress (needed), fromName, preview (the words inboxes show after the subject) and format (text or html). For a search ad: headlines (3 to 15, one per line), descriptions (2 to 4, one per line) and finalUrl (the address it opens, on the website) are needed; sitelinks (up to 4, one per line), path1, path2 and business are not"),
-      }).optional().describe("Test this instead of the website's pages. Give text or a link, or for a search ad its fields"),
-      mode: z.enum(["blind", "motivation", "task"]).optional().describe("motivation: each gets a personal reason to visit (default). blind: visitors know nothing. task: all try the task. Page tests use reasons to read; task and blind modes are for websites."),
+      subject: subject.optional().describe("Test this instead of the website's pages. Give text or a link, or for a search ad its fields"),
+      versions: z.array(subject).max(2).optional().describe("Up to two more versions of a socialAd, socialPost or banner, met by the same people. Each is a whole subject of the same type. The spending limit is shared between them"),
+      mode: z.enum(["blind", "motivation", "task"]).optional().describe("motivation: each gets a personal reason to visit (default). blind: visitors know nothing. task: all try the task. Page tests use reasons to read; task and blind modes are for websites and prototypes."),
       task: z.string().max(1000).optional().describe("What visitors try to do, for mode task"), visitors: z.number().int().min(1).max(50).optional(), devices: z.enum(["mixed", "desktop", "phone"]).optional(),
       spend_limit_usd: z.number().min(0.1).max(500).optional().describe("Pause at this much credit. The team's own limit when left out"), visitor_set: z.string().optional().describe("The id of a set from list_visitor_sets"),
       quick_check: z.boolean().optional().describe("Three visitors and a one-page answer, for a dollar or two. Finds only the obvious problems"),
@@ -40,7 +46,7 @@ function server(token: string) {
       goal: z.object({ page: z.string().max(500).optional(), text: z.string().max(200).optional() }).optional().describe("For mode task: the page visitors should reach, or words that should be on their screen. climbOS then checks for itself who got there"),
       trial_condition: z.enum(["slow", "largeText", "returning", "interrupted"]).optional().describe("Makes one thing harder for every visitor: a slow connection, large text, a second visit, or an interruption. Such a test gets no grade"),
     },
-  }, (a) => say(async () => { const t = await api.start(who, { url: a.url, subject: a.subject, mode: a.mode, task: a.task, count: a.visitors, devices: a.devices, spendLimit: a.spend_limit_usd, set: a.visitor_set, quick: a.quick_check, goal: a.goal, condition: a.trial_condition, ownLanguage: a.own_language, other: a.compare_with ? { url: a.compare_with, relation: a.compare_as ?? "competitor" } : undefined }); return { ...t, link: `${site()}/app/tests/${t.id}` }; }));
+  }, (a) => say(async () => { const t = await api.start(who, { url: a.url, subject: a.subject, versions: a.versions, mode: a.mode, task: a.task, count: a.visitors, devices: a.devices, spendLimit: a.spend_limit_usd, set: a.visitor_set, quick: a.quick_check, goal: a.goal, condition: a.trial_condition, ownLanguage: a.own_language, other: a.compare_with ? { url: a.compare_with, relation: a.compare_as ?? "competitor" } : undefined }); return { ...t, link: `${site()}/app/tests/${t.id}` }; }));
   s.registerTool("get_test", { title: "Read a test", description: "Progress, and the findings once it has finished.", annotations: reads, inputSchema: { id } }, (a) => say(() => api.get(who, a.id)));
   s.registerTool("list_tests", { title: "List tests", description: "The team's newest tests.", annotations: reads, inputSchema: { limit: z.number().int().min(1).max(50).optional() } }, (a) => say(() => api.list(who, { limit: a.limit ?? 20 })));
   s.registerTool("control_test", {

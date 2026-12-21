@@ -5,9 +5,11 @@ import { internal } from "./_generated/api";
 import { internalMutation, internalQuery } from "./_generated/server";
 import { caller, member } from "./access";
 import { DAY, fail } from "./lib";
-import { EMAILS, MAX_SIZE, MIMES, mimeOf, NOTES, UNKNOWN } from "./uploads";
+import { EMAILS, FETCHED_MIMES, MAX_SIZE, MIMES, mimeOf, NOTES, UNKNOWN } from "./uploads";
 
 export { MAX_SIZE, MIMES };
+/** What the web server reads itself before a test starts. A PDF is only ever read by the runner. */
+const READ_AT_START = [...EMAILS, ...FETCHED_MIMES, "video/mp4", "video/quicktime"];
 
 /** A place to send one file. Whoever may start a test: members and up, or a key or app with runs:write. */
 export const uploadUrl = internalMutation({
@@ -54,7 +56,8 @@ export const info = internalQuery({
 });
 
 /**
- * Links to the team's own email files (.eml or HTML), for the web server to read once when an email test starts.
+ * Links to the team's own email files (.eml or HTML), pictures and videos, for the web server to read once when a test starts:
+ * an email for its words, a picture or a video for its size.
  * Whoever may start a test asks. Any other file, or another team's, is left out.
  */
 export const sources = internalQuery({
@@ -65,7 +68,7 @@ export const sources = internalQuery({
     const found = [];
     for (const raw of new Set(args.ids.slice(0, 10))) {
       const id = ctx.db.normalizeId("assets", raw), row = id ? await ctx.db.get(id) : null;
-      if (!row || row.team !== args.team || !EMAILS.includes(row.mime)) continue;
+      if (!row || row.team !== args.team || !READ_AT_START.includes(row.mime)) continue;
       const url = await ctx.storage.getUrl(row.file);
       if (url) found.push({ id: row._id as string, mime: row.mime, url });
     }

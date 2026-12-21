@@ -61,7 +61,7 @@ export function checkedAd(input: Pick<StartInput, "url">, s: Asked): Subject {
 /** Answers a site often gives to a reader it doesn't know, while visitors get in. They don't say the page is broken. */
 const UNKNOWN_READER = [401, 403, 429];
 /** What the landing page says, for the free checks. Nothing at all for an address only a Mac can reach, or a site that turned only us away. */
-async function landingOf(url: string): Promise<Record<string, string>> {
+export async function landingFields(url: string): Promise<Record<string, string>> {
   if (isPrivate(url)) return {};
   try {
     const got = await fetchPublic(url, { allowed: (m) => m === "text/html", most: MOST_PAGE, seconds: PAGE_SECONDS, accept: "text/html" });
@@ -137,7 +137,7 @@ export async function adSubject(here: Here, input: StartInput, s: Asked, model: 
   };
   try {
     const [landing, shown] = await Promise.all([
-      Promise.race([landingOf(ad.finalUrl), after<Record<string, string>>({ landing: "failed" })]),
+      Promise.race([landingFields(ad.finalUrl), after<Record<string, string>>({ landing: "failed" })]),
       Promise.race([page().catch((): Page => ({})), after<Page>({})]),
     ]);
     await keeping;

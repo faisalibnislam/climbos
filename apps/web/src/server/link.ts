@@ -17,6 +17,14 @@ const SIGN_IN = "That link needs a sign-in. Upload the file instead.";
 const refuse = (message: string, status?: number): never => { throw Object.assign(new CloudError("invalid", message), status === undefined ? {} : { status }); };
 const SECONDS = 30, MOST_HOPS = 5;
 
+/** The address of something to test, as a full one. Refuses what isn't one and, unless a Mac plays the test, one that isn't open to the internet. */
+export const address = (typed: string, mac = false): string => {
+  const url = webAddress(typed);
+  if (!url) return refuse("That isn’t a web address.");
+  if (!mac && isPrivate(url)) return refuse("That address is only reachable from your own computer or network. climbOS can only test websites that are open to the internet.");
+  return url;
+};
+
 /** An address only this network can reach: our own server, a router, a cloud's metadata service. */
 function reserved(ip: string): boolean {
   const mapped = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/i.exec(ip);

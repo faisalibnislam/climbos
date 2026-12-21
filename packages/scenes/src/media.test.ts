@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Subject } from "@climbos/engine";
-import { cueAt, cuesOf, framesOf, frameTimes, scene, shown, speechOf, videoInfo, videoRefusal, VIDEO_MIMES, type Cue, type SceneFile } from "./index.ts";
+import { cueAt, cuesOf, framesOf, frameTimes, scene, shown, speechOf, videoInfo, videoRefusal, videoSize, VIDEO_MIMES, type Cue, type SceneFile } from "./index.ts";
 import { jpeg, png } from "./pictures.fixture.ts";
 
 // An MP4 built box by box: a size, a type, then what is inside.
@@ -25,6 +25,25 @@ const raw = (...boxes: Bytes[]) => new Uint8Array(boxes.flat());
 const mdat = box("mdat", zeros(4)), mp4 = (...boxes: Bytes[]) => raw(...boxes, mdat);
 const good = { seconds: 14.6, width: 1080, height: 1920, audio: false };
 const text = (s: string) => new TextEncoder().encode(s);
+
+describe("a video's upright size", () => {
+  const ONE = be32(0x10000), NONE = zeros(4), MINUS = be32(0xffff0000), END = be32(0x40000000);
+  const turned = (a: Bytes, b: Bytes, c: Bytes, d: Bytes, w = 1920, h = 1080, long = false) =>
+    mp4(ftyp(), moov(mvhd(), box("trak", box("tkhd", be32(long ? (1 << 24) | 7 : 7), zeros(long ? 48 : 36), a, b, NONE, c, d, NONE, zeros(8), END, be16(w), be16(0), be16(h), be16(0)), box("mdia", hdlr("vide")))));
+  it("turns a phone's clip the way it is shown", () => {
+    expect(videoSize(turned(ONE, NONE, NONE, ONE))).toEqual({ width: 1920, height: 1080 });
+    expect(videoSize(turned(MINUS, NONE, NONE, MINUS))).toEqual({ width: 1920, height: 1080 });
+    expect(videoSize(turned(NONE, ONE, MINUS, NONE))).toEqual({ width: 1080, height: 1920 });
+    expect(videoSize(turned(NONE, MINUS, ONE, NONE, 1920, 1080, true))).toEqual({ width: 1080, height: 1920 });
+    // What videoInfo says stays as stored.
+    expect(videoInfo(turned(NONE, ONE, MINUS, NONE))).toMatchObject({ width: 1920, height: 1080 });
+  });
+  it("says nothing when the turn can't be read, or it is no video", () => {
+    expect(videoSize(turned(NONE, NONE, NONE, NONE))).toBeNull();
+    expect(videoSize(turned(ONE, ONE, MINUS, ONE))).toBeNull();
+    expect(videoSize(png(640, 480))).toBeNull();
+  });
+});
 
 describe("a video's own header", () => {
   it("gives the length and size, wherever the header sits", () => {

@@ -2,7 +2,7 @@
 import "server-only";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { DOLLAR } from "@climbos/cloud/money";
-import { adSummary, BUYS, COMPANY_SIZES, INBOXES, NETWORKS, WORK_LEVELS, chatApp, MOST_PAGES, USUAL_PAGES, completed, confirmPeople, estimate, estimateConfirm, everyVisit, headlineTable, hostOf, inboxSummary, isPrivate, models, newRun, noGrade, builtIn, KINDS, problemId, kindOf, readAd, testPeople, title, TRAITS, usualReason, webAddress, withFaces, type Kind, type Persona, type Run, type Setup, type Subject, type SubjectFile, type Trait, type Visit } from "@climbos/engine";
+import { adSummary, BUYS, COMPANY_SIZES, INBOXES, NETWORKS, WORK_LEVELS, chatApp, MOST_PAGES, USUAL_PAGES, completed, confirmPeople, estimate, estimateConfirm, everyVisit, headlineTable, hostOf, inboxSummary, models, newRun, noGrade, builtIn, KINDS, problemId, kindOf, readAd, testPeople, title, TRAITS, usualReason, webAddress, withFaces, type Devices, type Kind, type Persona, type Run, type Setup, type Subject, type SubjectFile, type Trait, type Visit } from "@climbos/engine";
 import { SCENE_URL } from "@climbos/scenes";
 import { EMAILS, MOST_FILES, mimeOf } from "@climbos/cloud/uploads";
 import { emailOf, htmlInCharset, previewOf, textOf, TOO_BIG, type Email, type EmailFile } from "@climbos/email";
@@ -14,7 +14,9 @@ import { adShare, pageCost } from "@/lib/ad-limits";
 import { adLines, adTrouble, canRewriteAd, NOT_REWRITABLE_AD, rewritableAd, type AdLines } from "@/lib/ad-lines";
 import { cloud, CloudError } from "./cloud";
 import { fetchImages, picturesOf } from "./email-images";
-import { fetchLink, fetchPublic, SHOWN, shownFor } from "./link";
+import { anySize, apart, checkPagePictures } from "./files";
+import { address, fetchLink, fetchPublic, SHOWN, shownFor } from "./link";
+import { sharedDevices, socialChecked, socialFetched, socialSubject } from "./social-start";
 import { canRewrite, charCount, filled, HIDDEN, MIN_LIMIT, MOST_PREVIEW, MOST_SUBJECT, NOT_REWRITABLE, oneLine, rewritable, same, sideLimit, splitLimit } from "@/lib/subject-lines";
 
 const bad = (message: string): never => { throw new CloudError("invalid", message); };
@@ -78,11 +80,13 @@ export const startInput = z.object({
   confirm: z.boolean().optional(),
   /** For a search ad: the people who click go on to the page it opens, as a second test that waits for the first. */
   landing: z.boolean().optional(),
+  /** For a social ad, a post or a banner set: up to two more versions, met by the same people in the same place. */
+  versions: z.array(subjectInput).refine((v) => v.length <= 2, "Compare up to three versions.").optional(),
 });
 /** What a quick check may use before it asks, in dollars. It usually takes about half. */
 const QUICK_LIMIT = 4;
 export type StartInput = z.input<typeof startInput>;
-export type Start = Pick<Result<"web", "teams.get">, "defaults" | "use" | "models"> & Partial<Pick<Result<"web", "teams.get">, "pays">>;
+export type Start = Pick<Result<"web", "teams.get">, "defaults" | "use" | "models"> & Partial<Pick<Result<"web", "teams.get">, "pays" | "role">>;
 const ONE_GROUP = "Confirming findings works with one test of one group.";
 /** What a second group adds to the usual spending limit, in whole dollars rounded up. The limit counts credit, which costs half again. */
 const confirmLimit = (start: Pick<Start, "use" | "pays">) => Math.ceil(estimateConfirm(start.use) * (start.pays && start.pays !== "credit" ? 1 : 1.5));
@@ -95,12 +99,6 @@ type Source = Args<"web", "runs.create">["source"];
 export const EVERYDAY = "built-in";
 export const readPeople = (json: string): Persona[] => { try { return people.parse(JSON.parse(json)) as Persona[]; } catch { return []; } };
 
-const address = (typed: string, mac = false): string => {
-  const url = webAddress(typed);
-  if (!url) return bad("That isn’t a web address.");
-  if (!mac && isPrivate(url)) return bad("That address is only reachable from your own computer or network. climbOS can only test websites that are open to the internet.");
-  return url;
-};
 /** Keeps a file the web server holds, the way the browser would: a place to send it, the file, then the team's record of it. */
 async function keep(who: { token: string; team: NonNullable<TeamId> }, file: { bytes: Uint8Array; mime: string; name: string }): Promise<string> {
   const where = await cloud("assets.uploadUrl", { token: who.token, team: who.team });
@@ -109,39 +107,34 @@ async function keep(who: { token: string; team: NonNullable<TeamId> }, file: { b
   if (!stored) return bad("The file didn’t arrive. Try again.");
   return await cloud("assets.add", { token: who.token, team: who.team, file: stored as never, name: file.name, mime: file.mime, size: file.bytes.byteLength });
 }
-/** The subject as asked for, with every check that needs no network. */
-function subjectShape(input: StartInput) {
-  const found = startInput.shape.subject.safeParse(input.subject);
+/** A subject as asked for, with every check that needs no network. */
+function subjectShape(asked: StartInput["subject"]) {
+  const found = startInput.shape.subject.safeParse(asked);
   if (!found.success) return bad(readable(found.error));
   const s = found.data;
   if (!s) return undefined;
   const ids = [...new Set(s.files)], text = s.text?.trim();
-  // A search ad is all in its fields.
-  if (!KINDS[s.type as Subject["type"]]?.serp && !text && !ids.length && !s.link) return bad("Add some text, a file or a link to test.");
+  // A search ad is all in its fields, and the feed, article, profile and prototype say in their own words what they need.
+  const kind = KINDS[s.type as Subject["type"]];
+  if (!kind?.serp && !kind?.scene && !text && !ids.length && !s.link) return bad("Add some text, a file or a link to test.");
   if (ids.length + (s.link ? 1 : 0) > MOST_FILES) return bad(`A test can have at most ${MOST_FILES} files.`);
   return { s, ids, text };
-}
-/** Two files with one name stay apart: the second becomes "name (2).pdf". */
-function apart<T extends { name: string }>(files: T[]): T[] {
-  const seen = new Set<string>();
-  return files.map((f) => {
-    let name = f.name;
-    for (let n = 2; seen.has(name); n++) { const dot = f.name.lastIndexOf("."); name = dot > 0 ? `${f.name.slice(0, dot)} (${n})${f.name.slice(dot)}` : `${f.name} (${n})`; }
-    seen.add(name);
-    return { ...f, name };
-  });
 }
 const MOST_TEXT = 100_000;
 const NO_PAGES = "This Mac can’t play Page tests yet. Update climbOS, or run the test on climbOS servers.";
 const NO_EMAILS = "This Mac can’t play email tests yet. Update climbOS, or run the test on climbOS servers.";
 const NO_ADS = "This Mac can’t play search ad tests yet. Update climbOS, or run the test on climbOS servers.";
+const NO_SOCIAL = "This Mac can’t play this kind of test yet. Update climbOS, or run the test on climbOS servers.";
 const NO_CONFIRM = "This Mac can’t confirm findings yet. Update climbOS, or run the test on climbOS servers.";
 const LANDING_ONE_GROUP = "An ad-to-page test uses one group of people.";
+const VERSIONS_ONE_GROUP = "A comparison of versions uses one group of people and nothing else.";
+/** The types whose versions can be started together. The others are compared from their report, or as websites. */
+const VERSIONED = ["socialAd", "socialPost", "banner"];
 /** What the Mac app said its helper plays, one word for each kind of scene. */
-type MacPlays = { /** Page tests. */ macPages?: boolean; /** Newsletter and cold email tests. */ macEmails?: boolean; /** Search ad tests. */ macAds?: boolean };
+type MacPlays = { /** Page tests. */ macPages?: boolean; /** Newsletter and cold email tests. */ macEmails?: boolean; /** Search ad tests. */ macAds?: boolean; /** Social ad, post, banner, profile and prototype tests. */ macSocial?: boolean };
 /** Why a Mac or a chat app can't play this kind of test, or null when the Mac app said it can. */
-const macRefuses = (kind: Pick<Kind, "inbox" | "serp"> | undefined, by: MacPlays) =>
-  kind?.serp ? (by.macAds ? null : NO_ADS) : kind?.inbox ? (by.macEmails ? null : NO_EMAILS) : by.macPages ? null : NO_PAGES;
+const macRefuses = (kind: Pick<Kind, "inbox" | "serp" | "scene"> | undefined, by: MacPlays) =>
+  kind?.scene ? (by.macSocial ? null : NO_SOCIAL) : kind?.serp ? (by.macAds ? null : NO_ADS) : kind?.inbox ? (by.macEmails ? null : NO_EMAILS) : by.macPages ? null : NO_PAGES;
 /** What an email test may be told besides its subject line, text, files and link. `seed` and `brand` are set here when it starts. */
 const EMAIL_FIELDS = ["preview", "fromName", "fromAddress", "format", "seed", "brand"];
 /** name@domain.tld, with letters of any language in the domain. */
@@ -154,26 +147,47 @@ const EXTENSIONS: Record<string, string> = { "image/png": "png", "image/jpeg": "
 /** A search ad's subject, with what its results page cost and where it came from. */
 async function adStart(who: Who, input: StartInput, model: string | undefined, kept?: Kept): Promise<AdStart> {
   const team = who.team ?? (await cloud("models.ofTeam", { token: who.token, team: null })).team;
-  return await adSubject({ token: who.token, team, ...(who.chat ? { chat: who.chat } : {}) }, input, subjectShape(input)!.s, model, kept);
+  return await adSubject({ token: who.token, team, ...(who.chat ? { chat: who.chat } : {}) }, input, subjectShape(input.subject)!.s, model, kept);
 }
+/**
+ * A test with a scene of its own (a social ad, a post, banners, a profile, a prototype), or all versions of one, and the devices they play on.
+ * Every version is checked before the gate is asked, and nothing outside is opened before the gate has said yes. They share the first one's seed and feed.
+ */
+async function socialStart(who: Who, input: StartInput, gate: Gate | undefined, at: { host: string; tests: number }): Promise<{ subjects: Subject[]; devices: Devices }> {
+  const team = who.team ?? (await cloud("models.ofTeam", { token: who.token, team: null })).team, here = { token: who.token, team }, mac = who.place === "mac";
+  const [first, ...more] = [input.subject, ...(input.versions ?? [])].map((s) => subjectShape(s)!), feed = first!.s.fields.feed;
+  if (feed && more.some((v) => v.s.fields.feed && v.s.fields.feed !== feed)) return bad("Every version must be shown in the same feed.");
+  const seed = first!.s.fields.seed ?? randomBytes(4).toString("hex");
+  const checked = await Promise.allSettled([first!, ...more.map((v) => ({ ...v, s: { ...v.s, fields: { ...v.s.fields, ...(feed ? { feed } : {}) } } }))].map((shape) => socialChecked(here, input, shape, { mac, seed })));
+  // The first version's trouble is told first, whichever was read soonest.
+  const subjects = checked.map((c) => { if (c.status === "rejected") throw c.reason; return c.value; }), devices = sharedDevices(subjects, input.devices ?? "mixed");
+  // The gate says no when this start's test exists already: `create` then answers with that one.
+  if (gate && !(await gate.ready(at))) return { subjects, devices };
+  return { subjects: await Promise.all(subjects.map((s) => socialFetched(s, { mac }))), devices };
+}
+/** Puts a subject into its test. A live prototype is played at its own address, everything else on the scene's. */
+const placed = (setup: Setup, subject: Subject, devices: Devices): void => { Object.assign(setup, { subject, devices, url: KINDS[subject.type]?.live?.(subject) ? subject.link! : SCENE_URL }); };
 /**
  * What the test is about: the team's own uploaded files, and a link fetched once now. Nothing here holds credit.
  * A text link becomes the page's own text; the kind refuses a file its scene can't show.
  * Done once for an audience test, which then shares it between its groups.
  */
 export async function subjectOf(who: Who, input: StartInput, o: { /** Writes a search ad's results page. Without it the built-in one is used. */ model?: string } = {}): Promise<Subject | undefined> {
-  const shape = subjectShape(input);
+  const shape = subjectShape(input.subject);
   if (!shape) return undefined;
   const { s, ids } = shape, kind = KINDS[s.type as Subject["type"]]!;
   if (kind.serp) return (await adStart(who, input, o.model)).subject;
   let text = shape.text;
   // A test with no team named goes to the person's current one.
   const team = who.team ?? (await cloud("models.ofTeam", { token: who.token, team: null })).team, here = { token: who.token, team };
+  if (kind.scene) return await socialSubject(here, input, shape, { mac: who.place === "mac" });
   if (kind.inbox) return await emailSubject(here, input, shape);
   const own = ids.length ? await cloud("assets.info", { ...here, ids }) : [];
   if (own.length !== ids.length) return bad("One of those files isn’t available. Upload it again.");
   const files = ids.map((id) => { const f = own.find((o) => o.id === id)!; return { name: f.name, mime: f.mime, size: f.size, asset: id }; });
   if (files.some((f) => !kind.shows(f.mime))) return bad(SHOWN);
+  // Before a link is opened, and again with its picture before that is kept.
+  await checkPagePictures(here, files);
   if (s.link) {
     const got = await fetchLink(s.link, (m) => m === "text/plain" || kind.shows(m));
     if (got.mime === "text/plain") {
@@ -181,7 +195,10 @@ export async function subjectOf(who: Who, input: StartInput, o: { /** Writes a s
       text = [text, read.decode(got.bytes).trim()].filter(Boolean).join("\n\n");
       if (!text && !files.length) return bad("That link has no text in it. Upload a file or paste the text.");
       if (text.length > MOST_TEXT) return bad("That text is over 100,000 characters. Paste the part you want tested.");
-    } else files.push({ name: got.name, mime: got.mime, size: got.bytes.byteLength, asset: await keep(here, got) });
+    } else {
+      if (anySize(got.bytes) || got.mime.startsWith("image/")) await checkPagePictures(here, files, [got]);
+      files.push({ name: got.name, mime: got.mime, size: got.bytes.byteLength, asset: await keep(here, got) });
+    }
   }
   return { type: s.type as Subject["type"], title: s.title ?? "", ...(text ? { text } : {}), files: apart(files), ...(s.link ? { link: s.link } : {}), fields: s.fields };
 }
@@ -258,7 +275,7 @@ export async function emailOfTest(here: { token: string; team: NonNullable<TeamI
 }
 /** Checks what was asked for and turns it into the engine's setup. */
 type Who = { token: string; team: TeamId; signedIn?: boolean; /** Played by the Mac app, which can also reach websites on its own network. */ place?: "cloud" | "mac"; /** The chat app that plays the visitors. */ chat?: string; /** The Mac app said it plays the second group that confirms findings. */ macConfirm?: boolean } & MacPlays;
-/** `ready` is asked once every other check on a search ad has passed, before anything is fetched or paid for. False when its test exists already. */
+/** `ready` is asked once every other check on a search ad or a social test has passed, before anything is fetched or paid for. False when its test exists already. */
 type Gate = Kept & { ready(test: { host: string; tests: number }): Promise<boolean> };
 /** Said before “Fix and test again” starts, and with its answer, when the stored results page can't be shown again. */
 export const OTHER_PAGE_VERSIONS = "climbOS couldn’t read the earlier test’s results page, so every version shows the same new one.";
@@ -268,14 +285,24 @@ export { pageCost, pageFits };
 /** One test's share of a search ad's limit (lib/ad-limits.ts). A chat app has nothing written, so its tests share all of it. */
 const shareOf = (who: Who, start: Pick<Start, "use" | "pays">, total: number, tests: number): { each: number; model?: string } => (who.chat ? { each: splitLimit(total, tests) } : adShare(start, total, tests));
 const isAd = (type?: string) => KINDS[type as Subject["type"]]?.serp === true;
+/** A test drawn by a scene of its own: a social ad, a post, banners, a profile or a prototype. */
+const isSocial = (type?: string) => KINDS[type as Subject["type"]]?.scene !== undefined;
 /**
  * `resolved` is a subject read already, or a stand-in when only the free checks are wanted; its caller also splits the limit.
- * A search ad is fetched and written last, after everything here has passed and the gate has said yes.
+ * A search ad and a social test are read last, after everything here has passed; what they open outside waits for the gate's yes.
  */
-export async function prepare(who: Who, input: StartInput, { defaults, use, models: chooses, pays }: Start, resolved?: Subject, gate?: Gate) {
+export async function prepare(who: Who, input: StartInput, start: Start, resolved?: Subject, gate?: Gate) {
   const found = startInput.safeParse(input);
   if (!found.success) return bad(readable(found.error));
-  const i = found.data, url = address(i.url, who.place === "mac");
+  const { defaults, use, models: chooses, pays } = start, i = found.data, url = address(i.url, who.place === "mac"), social = isSocial(i.subject?.type), others = i.versions ?? [];
+  if (others.length) {
+    if (!VERSIONED.includes(i.subject?.type ?? "")) return bad("Only social ads, social posts and banners can be compared as versions here.");
+    if (others.some((v) => v.type !== i.subject!.type)) return bad("Each version must be the same kind of test.");
+    if (who.place === "mac" || who.chat) return bad("A comparison of versions runs on climbOS servers.");
+    if (i.confirm || i.landing || new Set(i.sets).size > 1) return bad(VERSIONS_ONE_GROUP);
+  }
+  if (social && start.role === "viewer") throw new CloudError("forbidden", "Viewers can’t start tests. Ask a member to do it.");
+  if (social && who.signedIn) return bad("Only a website test can sign in.");
   if (i.landing) {
     if (!isAd(i.subject?.type)) return bad("Only an ad test can go on to its landing page.");
     if (who.place === "mac" || who.chat) return bad("An ad-to-page test runs on climbOS servers. Test the ad here, then the page.");
@@ -299,22 +326,25 @@ export async function prepare(who: Who, input: StartInput, { defaults, use, mode
   if (more.length && i.other?.relation !== "competitor") return bad("Two versions are compared on their own. Add more addresses to a competitor comparison.");
   if (new Set([url, other, ...more]).size !== more.length + 2) return bad("Type a different address for each website.");
   if (!chooses && (i.visitorModel || i.reportModel)) return bad("This team can’t choose the AI model. Leave visitor_model and report_model out.");
-  if (i.mode === "task" && !i.task.trim() && !i.subject) return bad("Type the task for the visitors.");
+  // A prototype is tried like a website, with a task when there is one. Everything else is met for a reason.
+  const screens = KINDS[i.subject?.type as Subject["type"]]?.scene === "screens";
+  if (i.mode === "task" && !i.task.trim() && (!i.subject || screens)) return bad("Type the task for the visitors.");
   const sets = await cloud("runs.sets", { token: who.token, team: who.team }), id = i.set ?? EVERYDAY;
   const chosen = sets.find((s) => s.id === id);
   const original = builtIn.find((b) => b.id === id);
   if ((!original && !chosen) || chosen?.hidden) return bad("That group of visitors doesn’t exist.");
   const all = chosen ? readPeople(chosen.people) : original!.people;
   if (!all.length) return bad(`${chosen?.name || original?.name || "That group"} has no people yet. Add some on the People page.`);
-  const subject = i.subject ? (resolved ?? ad ?? (await subjectOf(who, input))) : undefined;
+  const subject = i.subject ? (resolved ?? ad ?? (social ? standIn(i.subject) : await subjectOf(who, input))) : undefined;
   const audience = { set: id, name: (chosen?.name || original?.name || "Visitors").slice(0, 80) };
-  const usual = defaults.spendLimit / DOLLAR, total = i.spendLimit ?? (i.quick ? Math.min(usual, QUICK_LIMIT) : usual) + (i.confirm ? confirmLimit({ use, pays }) : 0);
+  const usual = defaults.spendLimit / DOLLAR, total = i.spendLimit ?? (i.quick ? Math.min(usual, QUICK_LIMIT * (1 + others.length)) : usual) + (i.confirm ? confirmLimit({ use, pays }) : 0);
   if (i.landing && !(splitLimit(total, 2) >= MIN_LIMIT)) return bad(`A spending limit of $${total.toFixed(2)} is too low for an ad and its landing page. Each needs at least $${MIN_LIMIT.toFixed(2)}.`);
-  const tests = i.landing ? 2 : 1, share = ad && !resolved ? shareOf(who, { use, pays }, total, tests) : null;
-  let limit = share?.each ?? total, note: string | undefined;
+  const tests = i.landing ? 2 : 1 + others.length, share = ad && !resolved ? shareOf(who, { use, pays }, total, tests) : null;
+  if (others.length && !(splitLimit(total, tests) >= MIN_LIMIT)) return bad(`A spending limit of $${total.toFixed(2)} is too low for ${tests} versions. Each needs at least $${MIN_LIMIT.toFixed(2)}.`);
+  let limit = share?.each ?? (others.length ? splitLimit(total, tests) : total), note: string | undefined;
   // Page tests use reasons to read; a task, a goal and blind mode are for websites.
-  const mode = subject ? "motivation" : i.mode;
-  const page = i.goal?.page, text = i.goal?.text, goal = mode === "task" && (page || text) ? { ...(page ? { page } : {}), ...(text ? { text } : {}) } : undefined;
+  const mode = subject && !screens ? "motivation" : i.mode;
+  const page = i.goal?.page, text = i.goal?.text, goal = !subject && mode === "task" && (page || text) ? { ...(page ? { page } : {}), ...(text ? { text } : {}) } : undefined;
   // The second group is 3 others from the same set, with faces of their own.
   const first = testPeople(all, i.count ?? defaults.visitorCount, i.quick === true), second = i.confirm ? confirmPeople(all, first) : [], faced = withFaces([...first, ...second]);
   if (i.confirm && !second.length) return bad("Confirming findings needs 3 more people from this group who aren’t in the test already. Choose fewer visitors or a bigger group.");
@@ -332,10 +362,18 @@ export async function prepare(who: Who, input: StartInput, { defaults, use, mode
     if (!got.called) setup.spendLimit = limit = splitLimit(total, tests);
     if (got.unread) note = OTHER_PAGE;
   }
+  let versions: Subject[] = [];
+  if (social && !resolved) {
+    const { subjects: [own, ...rest], devices } = await socialStart(who, i, gate, { host: hostOf(url), tests });
+    placed(setup, own!, devices);
+    versions = rest;
+  }
   const beside = i.landing ? { url: opens!, relation: "adToPage" as const, more: [] as string[] } : other ? { url: other, relation: i.other!.relation, more } : undefined;
   // A typed test is played on the scene address, but belongs to the brand's website.
-  return { setup, host: hostOf(url), limit: Math.round(limit * DOLLAR), kind: i.quick ? ("quick" as const) : ("full" as const), other: beside, audience, note };
+  return { setup, host: hostOf(url), limit: Math.round(limit * DOLLAR), kind: i.quick ? ("quick" as const) : ("full" as const), other: beside, versions, audience, note };
 }
+/** Holds a subject's place while only the free checks run. */
+const standIn = (s: { type: string; title?: string }): Subject => ({ type: s.type as Subject["type"], title: s.title ?? "", files: [], fields: {} });
 /** The groups of an audience test, or null for a test of one group. */
 export function audiencesOf(input: StartInput) {
   // Checked here, before anything is looked up per group: the whole input is only checked later, once per group.
@@ -344,6 +382,7 @@ export function audiencesOf(input: StartInput) {
   const sets = [...new Set(asked.data ?? [])];
   if (sets.length < 2) return null;
   if (input.landing) return bad(LANDING_ONE_GROUP);
+  if (input.versions?.length) return bad(VERSIONS_ONE_GROUP);
   if (input.confirm) return bad(ONE_GROUP);
   if (input.quick || input.other) return bad("Quick checks and comparisons use one group of visitors.");
   if (input.condition) return bad("Trial conditions work with one group of visitors.");
@@ -355,14 +394,18 @@ export function audiencesOf(input: StartInput) {
  */
 export async function prepareAudiences(who: Who, input: StartInput, start: Start, sets: string[], gate?: Gate) {
   const total = input.spendLimit ?? start.defaults.spendLimit / DOLLAR, ad = isAd(input.subject?.type);
+  if (input.versions?.length) return bad(VERSIONS_ONE_GROUP);
   const { each, model } = ad ? shareOf(who, start, total, sets.length) : { each: splitLimit(total, sets.length), model: undefined };
   // Each audience's share is rounded down, so together they never pass the limit asked for.
   if (!(each >= MIN_LIMIT)) return bad(`A spending limit of $${total.toFixed(2)} is too low for ${sets.length} audiences. Each audience needs at least $${MIN_LIMIT.toFixed(2)}.`);
   // Everything else is checked first, with a stand-in for the subject, so a bad request never fetches or stores a link.
-  const shape = subjectShape(input), stand: Subject | undefined = shape && ad ? checkedAd(input, shape.s) : shape && { type: shape.s.type as Subject["type"], title: shape.s.title ?? "", files: [], fields: {} };
+  const shape = subjectShape(input.subject), stand: Subject | undefined = shape && ad ? checkedAd(input, shape.s) : shape && standIn(shape.s);
   const parts = [];
   for (const set of sets) parts.push(await prepare(who, { ...input, sets: undefined, counts: undefined, set, count: input.counts?.[set] ?? input.count, spendLimit: each }, start, stand));
-  if (stand) {
+  if (stand && isSocial(stand.type)) {
+    const { subjects: [own], devices } = await socialStart(who, input, gate, { host: parts[0]!.host, tests: parts.length });
+    for (const p of parts) placed(p.setup, own!, devices);
+  } else if (stand) {
     if (ad) await gate?.ready({ host: parts[0]!.host, tests: parts.length });
     const got = ad ? await adStart(who, input, model, gate) : { subject: (await subjectOf(who, input))!, called: false, unread: false };
     for (const p of parts) {
@@ -376,7 +419,7 @@ export async function prepareAudiences(who: Who, input: StartInput, start: Start
 /** No answer came, so the backend may have done what it was asked. Any other code is an answer: it did nothing. */
 const unanswered = (e: unknown) => ["offline", "server"].includes((e as { code?: string }).code ?? "");
 /**
- * One search ad start, from the backend's yes to its test. The backend refuses what `create` would, and a second identical start while
+ * One start of a search ad or a social test, from the backend's yes to its test. The backend refuses what `create` would, and a second identical start while
  * this one is on its way, so neither pays for a results page. A start that certainly made no test gives its place back, and its page is
  * kept for the next try. A chat app pays for nothing here, so its test is only checked when it is created.
  */
@@ -419,13 +462,15 @@ export class AdRun implements Gate {
   /** Gives the place back, so the same can be asked again at once. What was kept stays. */
   async release() { if (this.held) await cloud("runs.release", this.at).catch(() => {}); }
 }
+/** Whether a start asks something outside first, so a second identical one within two minutes is refused rather than made. */
+const guarded = (input: StartInput) => isAd(input.subject?.type) || isSocial(input.subject?.type);
 /** Something the person should know about how their test was started. */
 type Noted = { note?: string };
 /** Starts an audience test: one linked test per group. */
 export async function startAudiences(who: Who & { source: "web" | "api" | "mcp" | "chat" }, input: StartInput, start: Start, sets: string[]): Promise<Result<"web", "studies.create"> & Noted> {
   if (who.place === "mac" && !who.chat) return bad("An audience test runs on climbOS servers, or with a chat app on your Mac.");
   if (who.chat && who.signedIn) return bad("A chat app never signs in to the website.");
-  if (!isAd(input.subject?.type)) return await cloud("studies.create", studyOf(who, await prepareAudiences(who, input, start, sets)));
+  if (!guarded(input)) return await cloud("studies.create", studyOf(who, await prepareAudiences(who, input, start, sets)));
   const run = new AdRun(who, input);
   return await run.whole(async () => {
     const parts = await prepareAudiences(who, input, start, sets, run), args = studyOf(who, parts), note = parts[0]!.note;
@@ -442,7 +487,7 @@ function studyOf(who: Who & { source: "web" | "api" | "mcp" | "chat" }, parts: A
   };
 }
 export async function startTest(who: Who & { source: Source; key?: string }, input: StartInput, start: Start): Promise<Result<"web", "runs.create"> & Noted> {
-  if (!isAd(input.subject?.type)) return await cloud("runs.create", testOf(who, await prepareOne(who, input, start)));
+  if (!guarded(input)) return await cloud("runs.create", testOf(who, await prepareOne(who, input, start)));
   const run = new AdRun(who, input);
   return await run.whole(async () => {
     const p = await prepareOne(who, input, start, run), args = testOf(who, p);
@@ -451,16 +496,18 @@ export async function startTest(who: Who & { source: Source; key?: string }, inp
   });
 }
 const prepareOne = (who: Who, input: StartInput, start: Start, gate?: Gate) =>
-  // One group, so `sets` is left out; an ad-to-page test keeps it, to say why it can't have several.
-  prepare(who, { ...input, sets: input.landing ? input.sets : undefined, counts: undefined }, start, undefined, gate);
+  // One group, so `sets` is left out; an ad-to-page test and a comparison of versions keep it, to say why they can't have several.
+  prepare(who, { ...input, sets: input.landing || input.versions?.length ? input.sets : undefined, counts: undefined }, start, undefined, gate);
 /** What the backend is sent for a test, or for two that belong together. */
-function testOf(who: Who & { source: Source; key?: string }, { setup, host, limit, kind, other }: Awaited<ReturnType<typeof prepare>>): Args<"web", "runs.create"> {
+function testOf(who: Who & { source: Source; key?: string }, { setup, host, limit, kind, other, versions }: Awaited<ReturnType<typeof prepare>>): Args<"web", "runs.create"> {
   // The page an ad opens is an ordinary website test: it has no subject.
   const { subject: _, ...site } = setup, beside: Setup = other?.relation === "adToPage" ? site : setup;
   const body = (url: string, of = beside) => { const uuid = randomUUID(); return { uuid, host: url === setup.url ? host : hostOf(url), body: JSON.stringify({ ...newRun(uuid, { ...of, url }), visits: [] }) }; };
+  // Versions share the whole setup and differ only in what is tested.
+  const [second, ...third] = versions.map((subject) => body(setup.url, { ...setup, subject }));
   return {
     token: who.token, team: who.team, ...body(setup.url, setup), visitors: peopleIn(setup), limit, date: Date.now(), source: who.source, place: who.place ?? "cloud", ...(who.chat ? { chat: who.chat } : {}), key: who.key, signedIn: who.signedIn, kind, condition: setup.condition, audience: setup.audience,
-    other: other && { ...body(other.url), relation: other.relation }, more: other?.more.length ? other.more.map((u) => body(u)) : undefined,
+    other: second ? { ...second, relation: "versions" } : other && { ...body(other.url), relation: other.relation }, more: third.length ? third : other?.more.length ? other.more.map((u) => body(u)) : undefined,
   };
 }
 /**
@@ -475,8 +522,10 @@ export type RetestBy = { chat?: string; credit?: boolean } & MacPlays;
 export async function retest(who: { token: string; team: TeamId; source: Source; signedIn?: boolean }, uuid: string, findingId: string, by: RetestBy = {}) {
   const stored = await cloud("runs.get", { token: who.token, team: who.team, uuid }), before = assemble(stored), f = before.analysis?.findings.find((x) => x.id === findingId);
   if (stored.status !== "finished" || !f) return bad("That finding doesn’t exist.");
-  // Each searcher sees other headlines, so the few who hit a problem say little about whether it is gone.
-  if (kindOf(before.setup).rotates) return bad("A search ad’s findings are checked with Fix and test again, or a new test.");
+  // Each person sees it in other words or in another place, so the few who hit a problem say little about whether it is gone.
+  const tested = kindOf(before.setup);
+  // A banner is a picture, and climbOS writes no new pictures.
+  if (tested.rotates) return bad(`A ${tested.noun}’s findings are checked with ${tested.scene === "article" ? "" : "Fix and test again, or "}a new test.`);
   const made = chatApp(before.setup.visitorModel), chat = by.chat?.trim().slice(0, 40) || null;
   if (made && !chat && !by.credit) return bad(`${made} made this report. Choose ${made} again, or the team’s credit, for the retest.`);
   if (chat && before.setup.signedIn) return bad("A chat app never signs in to the website. Retest this one with the team’s credit.");
@@ -636,6 +685,6 @@ export function summaryOf(run: Run) {
   return {
     site: run.site ?? null, quick_check: run.setup.quick === true, mode: title("mode", run.setup.mode), task: run.setup.task || null, visitors: run.setup.personas.length, finished: completed(run).length,
     analysis: run.analysis ?? null, technical: run.audit?.checks ?? null, failure: run.failure ?? null,
-    ...(kind.serp ? { searchers: adSummary(run), headlines: headlineTable(run), no_grade: noGrade(run), note } : kind.inbox ? { readers: inboxSummary(run), note } : {}),
+    ...(kind.serp ? { searchers: adSummary(run), headlines: headlineTable(run), no_grade: noGrade(run), note } : kind.inbox ? { readers: inboxSummary(run), note } : kind.scene ? { no_grade: noGrade(run), note } : {}),
   };
 }

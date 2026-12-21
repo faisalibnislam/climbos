@@ -34,19 +34,22 @@ const FREE: Tool[] = [
 ];
 /** What waits for a yes. Calling one shows the person a card; the result says whether they agreed. */
 const ASKS: Tool[] = [
-  tool("start_test", "Starts a test of a website, or of something that belongs to a website: a page (pasted text, or a link to a PDF, picture or text file), a newsletter, a cold email or a search ad. Costs credit. Ask first about anything unclear (which website, what visitors should do, which group, how many).", {
-    website: s("The address to test. For a page: the website of the brand it belongs to"), mode: oneOf(["blind", "motivation", "task"], "blind: visitors look around as they would; motivation: they arrive with a reason; task: they try to do something. Page tests use reasons to read; task and blind modes are for websites."),
+  tool("start_test", "Starts a test of a website, or of something that belongs to a website: a page (pasted text, or a link to a PDF, picture or text file), a newsletter, a cold email, a search ad, a social ad or post, banners, a profile or a prototype. Costs credit. Ask first about anything unclear (which website, what visitors should do, which group, how many).", {
+    website: s("The address to test. For a page: the website of the brand it belongs to"), mode: oneOf(["blind", "motivation", "task"], "blind: visitors look around as they would; motivation: they arrive with a reason; task: they try to do something. Page tests use reasons to read; task and blind modes are for websites and prototypes."),
     task: s("For motivation or task: the reason or the task, in a sentence"), devices: oneOf(["mixed", "desktop", "phone"], "Default mixed"),
     group_id: s("A visitor group's id from list_groups. Default: Everyday people"), visitors: n("How many visitors, 1 to 50. Default: the team's"),
     quick: { type: "boolean", description: "A quick check: three visitors and a one-page answer, a few dollars at most" },
     compare_with: s("A second website for the same visitors"), compare_kind: oneOf(["competitor", "versions"], "What the second website is to the first"),
     spend_limit_usd: { type: "number", description: "The most it may spend, in dollars. Default: the team's" },
-    subject: { type: "object", description: "Leave out to test the website itself. A page is read as a plain page; a newsletter or cold email is found in an inbox among other mail; a search ad is met on a results page among other ads and results", additionalProperties: false, required: ["type"], properties: {
-      type: oneOf(["page", "newsletter", "coldEmail", "searchAd"], "page: pasted text, or a link to a PDF, picture or text file. newsletter or coldEmail: the email's text or HTML, or a link to its web version. searchAd: a search ad's headlines, descriptions and the address it opens"),
-      title: s("For a page: what it is, in a few words (needed). For an email: its subject line (needed). For a search ad: the search term people type (needed)"), text: s("The text to show, pasted in full. For an email: its text or HTML"), link: s("A public link to a PDF, picture or text file, or to an email's web version"),
+    subject: { type: "object", description: "Leave out to test the website itself. A page is read as a plain page; a newsletter or cold email is found in an inbox among other mail; a search ad is met on a results page among other ads and results; a social ad or post in a feed, banners in an article, a profile as its visitor sees it, and a prototype is clicked through", additionalProperties: false, required: ["type"], properties: {
+      type: oneOf(["page", "newsletter", "coldEmail", "searchAd", "socialAd", "socialPost", "banner", "profile", "prototype"], "page: pasted text, or a link to a PDF, picture or text file. newsletter or coldEmail: the email's text or HTML, or a link to its web version. searchAd: a search ad's headlines, descriptions and the address it opens. socialPost: a post's text. profile: a social profile's description. prototype: a public share link to a design. socialAd and banner need uploaded pictures or a video, which this chat can't add: open /app for the person instead, where New test takes them"),
+      title: s("For a page: what it is, in a few words (needed). For an email: its subject line (needed). For a search ad: the search term people type (needed). For a profile: the name it shows. For a post or a prototype: what to call it (needed)"), text: s("The text to show, pasted in full. For an email: its text or HTML. For a post: its text. For a profile: its description"), link: s("A public link to a PDF, picture or text file, to an email's web version, or to a prototype anyone with the link can view"),
       preview: s("For an email: the words inboxes show after the subject. Leave out to use its first words"), from_name: s("For an email: the sender's name"), from_address: s("For an email: the address it is sent from (needed)"),
       headlines: s("For a search ad: 3 to 15 headlines, one per line (needed)"), descriptions: s("For a search ad: 2 to 4 descriptions, one per line (needed)"), final_url: s("For a search ad: the address it opens, on the website or one of its subdomains (needed)"),
       business: s("For a search ad: the business name it shows"), path1: s("For a search ad: the first part of the display path"), path2: s("For a search ad: the second part of the display path"), sitelinks: s("For a search ad: up to 4 sitelinks, one per line"),
+      feed: oneOf(["photo", "work", "short", "video"], "For a social post (needed): photo, a photo and video app; work, a professional network; short, a short-post app; video, a short-video app"), name: s("For a social post: the account's name"), handle: s("For a social post or a profile: the account's handle"),
+      style: oneOf(["photo", "work", "short"], "For a profile: the kind of app it is on"), category: s("For a profile: what kind of account it is"), profile_link: s("For a profile: the web address it shows"), followers: s("For a profile: how many followers it shows"), posts: s("For a profile: its latest posts, with an empty line between them"),
+      device: oneOf(["phone", "desktop"], "For a prototype: what its screens are for"),
     } },
   }, ["website", "mode"]),
   tool("control_test", "Pauses, resumes, finishes early (report from the visits so far) or cancels a running test.", { id: s("The test's id"), command: oneOf(["pause", "resume", "finish", "cancel"], "What to do") }, ["id", "command"]),
@@ -64,10 +67,11 @@ const TOOLS = [...FREE, ...ASKS], gated = new Set(ASKS.map((t) => t.name));
 const SYSTEM = `You are climbOS's assistant, inside the climbOS web app. climbOS tests websites with simulated visitors: Claude plays people from a group of people who visit the site, and a report grades it out of 100, lists problems with fixes, and quotes what visitors thought.
 
 What you know:
-- A test has a website, a mode (blind: look around; motivation: arrive with a reason; task: try to do something), devices (mixed, desktop or phone), a group of people and a number of visitors (up to 50), and a spending limit. A quick check uses three visitors and gives a one-page answer. Page tests use reasons to read; task and blind modes are for websites.
+- A test has a website, a mode (blind: look around; motivation: arrive with a reason; task: try to do something), devices (mixed, desktop or phone), a group of people and a number of visitors (up to 50), and a spending limit. A quick check uses three visitors and gives a one-page answer. Page tests use reasons to read; task and blind modes are for websites and prototypes.
 - A test can compare two websites with the same visitors: a competitor, or two versions of the same site.
 - A test can also be about a page instead of a website: pasted text, or a link to a PDF, picture or text file. Readers read it as a plain page, and the report is kept with the brand's website. A page can't be compared or scheduled.
 - A test can be about a search ad: searchers type the search term and meet the ad on a results page among other ads and results. Ask for the search term, the headlines, the descriptions and the address it opens; never make them up without saying so.
+- A test can be about a social ad or post met in a feed, a set of banners in an article, a social profile, or a design prototype. You can start a post or profile from its text and a prototype from a public share link. Anything with pictures or a video needs uploads: open /app, where New test takes them.
 - Visitor groups: Everyday people (50 from around the world), Everyday people 2, twelve groups of Americans, and any the team writes. Visitors may fill in forms but never submit, pay, sign up or change an account.
 - Credit pays for tests, at Claude's price plus 50%. schedules repeat a test weekly, monthly or after an update; problems are followed from test to test.
 - Simulated visitors don't predict sales. Say so if someone treats a score as a forecast.
@@ -94,9 +98,11 @@ type Who = {
   macEmails?: boolean;
   /** The Mac app said its helper plays search ad tests. */
   macAds?: boolean;
+  /** The Mac app said its helper plays social ad, post, banner, profile and prototype tests. */
+  macSocial?: boolean;
 };
 /** Who a test the assistant starts is for: with a chat app it plays on the Mac, and a page, an email or an ad needs that Mac app's word that it plays it. */
-export const startWho = (w: Who) => (w.chat ? { token: w.token, team: w.team, source: "chat" as const, place: "mac" as const, chat: w.chat, macPages: w.macPages === true, macEmails: w.macEmails === true, macAds: w.macAds === true } : { token: w.token, team: w.team, source: "web" as const, place: "cloud" as const });
+export const startWho = (w: Who) => (w.chat ? { token: w.token, team: w.team, source: "chat" as const, place: "mac" as const, chat: w.chat, macPages: w.macPages === true, macEmails: w.macEmails === true, macAds: w.macAds === true, macSocial: w.macSocial === true } : { token: w.token, team: w.team, source: "web" as const, place: "cloud" as const });
 
 const clip = (v: unknown) => { const t = JSON.stringify(v ?? null); return t.length > CLIP ? `${t.slice(0, CLIP)}… (cut short)` : t; };
 const money = (d: number) => `$${d < 10 ? d.toFixed(2) : Math.round(d)}`;
@@ -119,7 +125,7 @@ export async function summary(w: Who, name: string, i: Record<string, unknown>) 
             const p = i.subject && typeof i.subject === "object" ? (i.subject as Record<string, unknown>) : null, kind = p ? KINDS[str(p.type, 40) as "page"] : undefined, named = p ? str(p.title, 200) : "";
       const cost = (estimate(team.use, count) * (i.compare_with ? 2 : 1) + (kind?.serp ? mostCost(team.use.prepare) : 0)) * 1.5;
       // A page reads as before; an email or an ad is named by its kind's own word.
-      const page = p ? (kind?.inbox || kind?.serp ? (named ? `the ${kind.noun} “${named}”` : `a ${kind.noun}`) : `the page “${named || "a page"}”`) : null;
+      const page = p ? (kind?.inbox || kind?.serp || kind?.scene ? (named ? `the ${kind.noun} “${named}”` : `a ${kind.noun}`) : `the page “${named || "a page"}”`) : null;
       return `Test ${page ? `${page} for ${str(i.website, 200)}` : str(i.website, 200)}${i.compare_with ? ` against ${str(i.compare_with, 200)}` : ""}${i.quick ? " as a quick check" : ""}: ${count} ${page ? (kind?.reader ?? "reader") : "visitor"}${count === 1 ? "" : "s"} from “${g.name}”, ${i.devices === "phone" ? "on phones" : i.devices === "desktop" ? "on computers" : "on phones and computers"}, ${how}. About ${money(cost)} of credit; it stops at ${money(limit)}.`;
     }
     case "control_test": return `${({ pause: "Pause", resume: "Resume", finish: "Finish early, with a report from the visits so far,", cancel: "Cancel" } as Record<string, string>)[String(i.command)] ?? "Change"} the test ${await testName(w, String(i.id))}.`;
@@ -140,9 +146,10 @@ async function testName(w: Who, id: string) {
   return r ? `of ${r.host} from ${new Date(r.date).toLocaleDateString("en-US", { month: "short", day: "numeric" })}` : id;
 }
 
-/** An email's From and preview or a search ad's words, under the names tests.start uses. Nothing for a page. */
+/** An email's From and preview, or what a search ad, a post, a profile or a prototype is told, under the names tests.start uses. Nothing for a page. */
 function subjectFields(p: Record<string, unknown>) {
-  const fields = Object.fromEntries(([["fromName", p.from_name, 200], ["fromAddress", p.from_address, 320], ["preview", p.preview, 200], ["headlines", p.headlines, 2000], ["descriptions", p.descriptions, 2000], ["sitelinks", p.sitelinks, 2000], ["finalUrl", p.final_url, 2000], ["business", p.business, 200], ["path1", p.path1, 200], ["path2", p.path2, 200]] as const).map(([k, v, most]) => [k, str(v, most)] as const).filter(([, v]) => v));
+  const fields = Object.fromEntries(([["fromName", p.from_name, 200], ["fromAddress", p.from_address, 320], ["preview", p.preview, 200], ["headlines", p.headlines, 2000], ["descriptions", p.descriptions, 2000], ["sitelinks", p.sitelinks, 2000], ["finalUrl", p.final_url, 2000], ["business", p.business, 200], ["path1", p.path1, 200], ["path2", p.path2, 200],
+    ["feed", p.feed, 20], ["name", p.name, 200], ["handle", p.handle, 200], ["style", p.style, 20], ["category", p.category, 200], ["link", p.profile_link, 2000], ["followers", p.followers, 40], ["posts", p.posts, 2000], ["device", p.device, 20]] as const).map(([k, v, most]) => [k, str(v, most)] as const).filter(([, v]) => v));
   return Object.keys(fields).length ? { fields } : {};
 }
 /** What start_test asks for, as tests.start takes it. A page goes on as the test's subject; the website is then its brand's. */

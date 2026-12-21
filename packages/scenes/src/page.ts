@@ -6,9 +6,9 @@ import type { Scene, SceneFile } from "./index.ts";
 
 const MAX_PAGES = 30;
 // A page takes a full-page screenshot or a phone's largest photo, which are bigger than an email or a post may show.
-const LIMIT = { side: 30_000, pixels: 64_000_000 };
+export const PAGE_PICTURE = { side: 30_000, pixels: 64_000_000 };
 // The most pixels all of a page's pictures have together: the test server has 4 GB, and every open page keeps its pictures there.
-const MOST_PIXELS = 128_000_000;
+export const PAGE_PIXELS = 128_000_000;
 
 const isPdf = (mime: string, name: string) => mime === "application/pdf" || /\.pdf$/i.test(name);
 const isImage = (mime: string) => /^image\/(png|jpeg|webp|gif)$/.test(mime);
@@ -35,7 +35,7 @@ export function pageScene(subject: Subject, files: SceneFile[], _device: Device)
         // A page with no picture was never drawn because it is past the most a test shows.
         if (counted > MAX_PAGES || p.bytes.length === 0) { firstOver ||= counted; lastOver = counted; continue; }
         shown++;
-        const size = pictureSize(p.bytes, p.mime, LIMIT);
+        const size = pictureSize(p.bytes, p.mime, PAGE_PICTURE);
         if (size) pixels += size.width * size.height;
         const path = `/f/page-${shown}.png`;
         out.set(path, p);
@@ -50,10 +50,10 @@ export function pageScene(subject: Subject, files: SceneFile[], _device: Device)
       if (!f) { body += missing(sf.name); continue; }
       if (f.late) { body += slow(sf.name); continue; }
       // A file that is no picture, or is far too big, is never served.
-      const size = pictureSize(f.bytes, f.mime, LIMIT);
+      const size = pictureSize(f.bytes, f.mime, PAGE_PICTURE);
       if (!size) { body += refused(sf.name); continue; }
       // Only the pictures that don't fit are left out, so a small one after them still shows. The reason is given once.
-      if (pixels + size.width * size.height > MOST_PIXELS) {
+      if (pixels + size.width * size.height > PAGE_PIXELS) {
         body += refused(sf.name);
         if (!tooLarge) body += `<div class="note">The pictures on this page are too large to show all of them.</div>`;
         tooLarge = true;
