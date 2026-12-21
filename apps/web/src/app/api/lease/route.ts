@@ -1,7 +1,7 @@
+import { LEASED as allowed } from "@climbos/cloud/client";
 import { cloud, CloudError } from "@/server/cloud";
 
-/** What the holder of a test's lease may do: the Mac app's helper, while it plays that test. The backend checks the lease. */
-const allowed = ["runs.save", "runs.uploadUrl", "runs.addImage", "runs.beat", "runs.letGo", "runs.picture"] as const;
+/** What the holder of a test's lease may do (the Mac app's helper, while it plays that test) is listed with the cloud's client. The backend checks the lease. */
 type Fn = (typeof allowed)[number];
 
 export async function POST(request: Request) {

@@ -2,7 +2,7 @@
 import { readFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import path from "node:path";
-import type { Auditor, Device, Kind, Subject } from "@climbos/engine";
+import type { Auditor, Device, Kind, Subject, SubjectFile, SubjectType } from "@climbos/engine";
 import { scene as draw, SCENE_HOST, type Scene, type SceneFile } from "@climbos/scenes";
 import { webkit, type Browser as Engine, type Route } from "playwright";
 import { CloudBrowser } from "./browser.ts";
@@ -12,12 +12,19 @@ import type { Proxy } from "./net.ts";
 export const SCENE_URL = `https://${SCENE_HOST}/`;
 /** The most PDF pages a test shows, across all its files. The scene says how many more there were. */
 const MOST_PAGES = 30;
+/** Getting and drawing the files never takes longer than this in all. */
+const FILES_SECONDS = 180;
+
+const isPdf = (f: SubjectFile) => f.mime === "application/pdf" || /\.pdf$/i.test(f.name);
+/** The files each kind's scene shows. The others aren't fetched. A kind not listed gets every file. */
+const SHOWS: Partial<Record<SubjectType, (f: SubjectFile) => boolean>> = { page: (f) => isPdf(f) || /^image\/(png|jpeg|webp|gif)$/.test(f.mime) };
 
 /** A scene asks nothing of the network, so its browser needs no proxy. */
 const sealed: Proxy = { url: "", refused: new Set(), check: async () => {}, close: async () => {} };
 
 /** Checks a subject without Claude: the scene's text, the kind's free checks, and a picture on desktop and phone. */
 export const subjectAuditor = (engine: Engine, scene: Scene | ((device: Device) => Scene), kind: Kind, subject: Subject): Auditor => async (setup, progress, signal) => {
+  if (setup.url !== SCENE_URL) throw new Error(`This ${kind.noun} couldn’t be opened. Start a new test.`);
   const of = (device: Device) => (typeof scene === "function" ? scene(device) : scene);
   const desktop = await CloudBrowser.open(engine, "desktop", "none", sealed, signal, null, "en-US", of("desktop"));
   const phone = await CloudBrowser.open(engine, "phone", "none", sealed, signal, null, "en-US", of("phone"));
@@ -32,21 +39,26 @@ export const subjectAuditor = (engine: Engine, scene: Scene | ((device: Device) 
 };
 
 /**
- * Gets the subject's files and turns each PDF into page pictures. A file the cloud can't hand out, or a PDF that can't be read, is left out:
- * the scene then shows it as missing and the test goes on.
+ * Gets the files the subject's scene shows and turns each PDF into page pictures. A file the cloud can't hand out, a PDF that can't be read,
+ * or a file not reached in time is left out: the scene then shows it as missing and the test goes on. Stopping the test stops this too.
  */
-export async function subjectFiles(subject: Subject, get: (asset: string) => Promise<Uint8Array | null>, engine?: Engine): Promise<SceneFile[]> {
-  const out: SceneFile[] = [];
+export async function subjectFiles(subject: Subject, get: (asset: string, signal: AbortSignal) => Promise<Uint8Array | null>, o: { engine?: Engine; signal?: AbortSignal; until?: number } = {}): Promise<SceneFile[]> {
+  const out: SceneFile[] = [], until = o.until ?? Date.now() + FILES_SECONDS * 1000, shows = SHOWS[subject.type] ?? (() => true);
   let left = MOST_PAGES;
-  for (const f of subject.files) {
-    const bytes = await get(f.asset);
+  for (const f of subject.files.filter(shows)) {
+    o.signal?.throwIfAborted();
+    const time = until - Date.now();
+    if (time <= 0) break;
+    const bytes = await get(f.asset, AbortSignal.any([...(o.signal ? [o.signal] : []), AbortSignal.timeout(time)]));
+    o.signal?.throwIfAborted();
     if (!bytes) continue;
-    if (f.mime !== "application/pdf" && !/\.pdf$/i.test(f.name)) { out.push({ name: f.name, mime: f.mime, bytes }); continue; }
-    const read = await pdfPages(bytes, left, engine).catch(() => null);
+    if (!isPdf(f)) { out.push({ name: f.name, mime: f.mime, bytes }); continue; }
+    const read = await pdfPages(bytes, left, o.engine, { signal: o.signal, until }).catch((e: unknown) => { if (o.signal?.aborted) throw e; return null; });
     if (!read) continue;
-    left -= read.pages.length;
-    // Pages past the most are counted with no picture, so the scene can say they aren't shown.
-    for (let n = 1; n <= read.total; n++) out.push({ name: `page-${n}.png`, mime: "image/png", bytes: read.pages[n - 1] ?? new Uint8Array(0), from: f.name });
+    const drawn = read.pages.length, cut = drawn < Math.min(read.total, left);
+    left -= drawn;
+    // Pages past the most are counted with no picture, so the scene can say they aren't shown. Pages the time ran out for are left out.
+    for (let n = 1; n <= (cut ? drawn : read.total); n++) out.push({ name: `page-${n}.png`, mime: "image/png", bytes: read.pages[n - 1] ?? new Uint8Array(0), from: f.name });
   }
   return out;
 }
@@ -83,7 +95,7 @@ async function servePdf(route: Route, pdf: Uint8Array) {
 const OPEN = `(async () => {
   const lib = await import("/pdfjs/build/pdf.mjs");
   lib.GlobalWorkerOptions.workerSrc = "/pdfjs/build/pdf.worker.mjs";
-  window.doc = await lib.getDocument({ url: "/file.pdf", cMapUrl: "/pdfjs/cmaps/", standardFontDataUrl: "/pdfjs/standard_fonts/", wasmUrl: "/pdfjs/wasm/", iccUrl: "/pdfjs/iccs/", enableXfa: false }).promise;
+  window.doc = await lib.getDocument({ url: "/file.pdf", cMapUrl: "/pdfjs/cmaps/", standardFontDataUrl: "/pdfjs/standard_fonts/", wasmUrl: "/pdfjs/wasm/", iccUrl: "/pdfjs/iccs/", enableXfa: false, isEvalSupported: false }).promise;
   return window.doc.numPages;
 })()`;
 const DRAW = `async (n, width, tallest) => {
@@ -97,10 +109,20 @@ const DRAW = `async (n, width, tallest) => {
   page.cleanup();
   return canvas.toDataURL("image/png");
 }`;
-const within = <T>(seconds: number, work: Promise<T>) => Promise.race([work, new Promise<never>((_, no) => setTimeout(() => no(new Error("The PDF took too long to draw.")), seconds * 1000).unref())]);
+class TimeUp extends Error {}
+/** Waits for the page's work, but not past `seconds` and not once the test stops. */
+const within = <T>(seconds: number, work: Promise<T>, signal?: AbortSignal) => Promise.race([work, new Promise<never>((_, no) => {
+  setTimeout(() => no(new TimeUp("The PDF took too long to draw.")), seconds * 1000).unref();
+  if (signal?.aborted) no(signal.reason);
+  signal?.addEventListener("abort", () => no(signal.reason), { once: true });
+})]);
 
-/** Draws a PDF's first `most` pages as PNGs 1280 pixels wide (narrower only for a very tall page), and counts all its pages. Throws for a file that isn't a readable PDF. */
-export async function pdfPages(pdf: Uint8Array, most = MOST_PAGES, engine?: Engine): Promise<{ pages: Uint8Array[]; total: number }> {
+/**
+ * Draws a PDF's first `most` pages as PNGs 1280 pixels wide (narrower only for a very tall page), and counts all its pages.
+ * Pages not drawn by `until` are left undrawn. Throws for a file that isn't a readable PDF, or when `signal` stops it.
+ */
+export async function pdfPages(pdf: Uint8Array, most = MOST_PAGES, engine?: Engine, o: { signal?: AbortSignal; until?: number } = {}): Promise<{ pages: Uint8Array[]; total: number }> {
+  o.signal?.throwIfAborted();
   const own = engine ? null : await webkit.launch(), browser = engine ?? own!;
   const context = await browser.newContext({ viewport: { width: WIDTH, height: 800 }, acceptDownloads: false, serviceWorkers: "block" });
   try {
@@ -108,10 +130,13 @@ export async function pdfPages(pdf: Uint8Array, most = MOST_PAGES, engine?: Engi
     await context.routeWebSocket(/.*/, (ws) => void ws.close());
     const tab = await context.newPage();
     await tab.goto(`https://${PDF_HOST}/`);
-    const total = await within(OPEN_SECONDS, tab.evaluate<number>(OPEN));
+    const left = () => ((o.until ?? Infinity) - Date.now()) / 1000;
+    // Counting the pages is quick, so it gets a few seconds even when the time is up.
+    const total = await within(Math.min(OPEN_SECONDS, Math.max(5, left())), tab.evaluate<number>(OPEN), o.signal);
     const pages: Uint8Array[] = [];
-    for (let n = 1; n <= Math.min(total, most); n++) {
-      const data = await within(PAGE_SECONDS, tab.evaluate<string>(`(${DRAW})(${n}, ${WIDTH}, ${TALLEST})`));
+    for (let n = 1; n <= Math.min(total, most) && left() > 0; n++) {
+      const data = await within(Math.min(PAGE_SECONDS, left()), tab.evaluate<string>(`(${DRAW})(${n}, ${WIDTH}, ${TALLEST})`), o.signal).catch((e: unknown) => { if (e instanceof TimeUp) return null; throw e; });
+      if (data === null) break;
       pages.push(new Uint8Array(Buffer.from(data.slice(data.indexOf(",") + 1), "base64")));
     }
     return { pages, total };

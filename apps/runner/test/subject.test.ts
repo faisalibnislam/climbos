@@ -1,11 +1,13 @@
-import { newRun, personas, type Block, type Brain, type Reply, type Request, type Run, type Subject } from "@climbos/engine";
-import { SCENE_HOST } from "@climbos/scenes";
+import { readFile } from "node:fs/promises";
+import { LEASED } from "@climbos/cloud/client";
+import { kindOf, newRun, personas, type Block, type Brain, type Reply, type Request, type Run, type Setup, type Subject } from "@climbos/engine";
+import { scene, SCENE_HOST } from "@climbos/scenes";
 import sharp from "sharp";
 import type { Browser } from "playwright";
 import { afterAll, afterEach, beforeAll, describe, expect, test } from "vitest";
 import { CloudBrowser, launch } from "../src/browser.ts";
 import { startProxy, type Proxy } from "../src/net.ts";
-import { pdfPages } from "../src/subject.ts";
+import { pdfPages, subjectAuditor, subjectFiles } from "../src/subject.ts";
 import { Worker, type Claimed } from "../src/worker.ts";
 import { act, fakeAnswer, interviewAnswer, server, site } from "./site.ts";
 
@@ -48,7 +50,8 @@ afterAll(async () => { await engine.close(); await proxy.close(); web.close(); }
 afterEach(() => { for (const o of open.splice(0)) o.close(); });
 
 /** The parts of the cloud a runner needs for a test of a page. `assets` are the uploaded files it can hand out. */
-async function cloudFor(subject: Subject, assets: Record<string, Uint8Array>) {
+const { CloudError } = await import("@climbos/cloud/client");
+async function cloudFor(subject: Subject, assets: Record<string, Uint8Array>, refuse: Record<string, string> = {}) {
   const run = newRun("0D9F2C4E-1111-4222-8333-000000000002", { url: SCENE, mode: "blind", task: "", devices: "desktop", personas: personas.filter((p) => p.need === "none").slice(0, 1), signedIn: false, spendLimit: 5, visitorModel: "claude-opus-5-5", reportModel: "claude-opus-5-5", parallelVisitors: 1, subject });
   const files = await server((r) => {
     const name = r.path.slice("/asset/".length), bytes = r.path.startsWith("/asset/") ? assets[name] : undefined;
@@ -61,9 +64,11 @@ async function cloudFor(subject: Subject, assets: Record<string, Uint8Array>) {
     "runs.beat": () => ({ command: null, limit: 10_000_000, charged: 0 }),
     "runs.save": (a) => { if (a.body) db.body = a.body; for (const v of a.visits ?? []) db.visits.set(v.visit, v.body); return { updatedAt: 0, deleted: false }; },
     "runs.uploadUrl": () => files.base, "runs.addImage": () => null, "runs.picture": () => null,
-    "runs.asset": (a) => { db.asked.push(a.asset); return assets[a.asset] ? `${files.base}/asset/${a.asset}` : null; },
+    "runs.asset": (a) => {
+      db.asked.push(a.asset);
+      if (refuse[a.asset]) throw new CloudError(refuse[a.asset]!, "No.");
+      return assets[a.asset] ? `${files.base}/asset/${a.asset}` : null; },
   };
-  const { CloudError } = await import("@climbos/cloud/client");
   const cloud = (async (fn: string, a: Any) => {
     if ((a.lease ?? a.by?.lease) !== lease) throw new CloudError("lost_lease", "Another runner has this test.");
     return table[fn]!(a);
@@ -108,6 +113,56 @@ describe("tests of a page", () => {
     expect(run.visits[0]!.interview).toBeTruthy();
   });
 
+  test("a file the cloud refuses is missing, but a lost lease stops the test", async () => {
+    const subject: Subject = { type: "page", title: "Flyer", files: [{ name: "a.png", mime: "image/png", size: 10, asset: "odd" }], fields: {} };
+    const refused = await cloudFor(subject, {}, { odd: "invalid" });
+    await new Worker({ cloud: refused.cloud, proxy, reach: { allowPrivate: true }, atOnce: 1, parallel: 1, beat: 100 }).play(refused.claimed, fakeBrain());
+    expect(refused.result().status).toBe("finished");
+    expect(refused.result().audit!.pages[0]!.text).toContain("This file is missing: a.png");
+    const lost = await cloudFor(subject, {}, { odd: "lost_lease" });
+    await new Worker({ cloud: lost.cloud, proxy, reach: { allowPrivate: true }, atOnce: 1, parallel: 1, beat: 100 }).play(lost.claimed, fakeBrain());
+    expect(lost.result().status).not.toBe("finished");
+    expect(lost.result().visits.every((v) => !v.interview)).toBe(true);
+  });
+
+  test("a Mac's helper may make every cloud call the worker makes", async () => {
+    // The Mac app plays tests through the website's lease route, which only passes the calls in LEASED.
+    const source = await readFile(new URL("../src/worker.ts", import.meta.url), "utf8");
+    const calls = new Set([...source.matchAll(/\bcloud\("([\w.]+)"/g)].map((m) => m[1]!));
+    expect(calls.has("runs.asset")).toBe(true);
+    expect([...calls].filter((f) => !(LEASED as readonly string[]).includes(f))).toEqual([]);
+  });
+
+  test("only files the scene shows are fetched", async () => {
+    const asked: string[] = [], subject: Subject = { type: "page", title: "Mixed", fields: {}, files: [
+      { name: "menu.pdf", mime: "application/pdf", size: 1, asset: "pdf" }, { name: "clip.mp4", mime: "video/mp4", size: 1, asset: "mp4" }, { name: "mail.eml", mime: "message/rfc822", size: 1, asset: "eml" },
+      { name: "notes.txt", mime: "text/plain", size: 1, asset: "txt" }, { name: "site.html", mime: "text/html", size: 1, asset: "html" }, { name: "dot.gif", mime: "image/gif", size: 1, asset: "gif" },
+    ] };
+    const files = await subjectFiles(subject, async (a) => { asked.push(a); return a === "pdf" ? makePdf(1) : new Uint8Array([1]); }, { engine });
+    expect(asked).toEqual(["pdf", "gif"]);
+    expect(files.map((f) => f.name)).toEqual(["page-1.png", "dot.gif"]);
+  });
+
+  test("past 30 pages the scene says how many aren't shown", async () => {
+    const subject: Subject = { type: "page", title: "Long", fields: {}, files: [{ name: "long.pdf", mime: "application/pdf", size: 1, asset: "a" }] };
+    const files = await subjectFiles(subject, async () => makePdf(35), { engine });
+    expect([files.length, files.filter((f) => f.bytes.length).length]).toEqual([35, 30]);
+    expect(scene(subject, files, "desktop").html).toContain("Pages 31 to 35 aren");
+  });
+
+  test("files that take too long are left out, and stopping stops the drawing", async () => {
+    const subject: Subject = { type: "page", title: "Slow", fields: {}, files: [{ name: "a.pdf", mime: "application/pdf", size: 1, asset: "a" }] };
+    expect(await subjectFiles(subject, async () => makePdf(1), { engine, until: Date.now() - 1 })).toEqual([]);
+    const stop = new AbortController();
+    setTimeout(() => stop.abort(new Error("Stopped")), 300);
+    await expect(subjectFiles(subject, async () => makePdf(35), { engine, signal: stop.signal })).rejects.toThrow("Stopped");
+  });
+
+  test("a subject test only opens its scene", async () => {
+    const subject: Subject = { type: "page", title: "Menu", fields: {}, files: [] }, setup = { url: "https://example.com/" } as Setup;
+    await expect(subjectAuditor(engine, scene(subject, [], "desktop"), kindOf({ subject } as Setup), subject)(setup, () => {}, new AbortController().signal)).rejects.toThrow("couldn’t be opened");
+  });
+
   test("a scene never reaches the network", async () => {
     // Every kind of request a page can make, to this computer and to a made-up outside site. None may leave the browser.
     const before = web.requests.length, out = "https://outside.example", png = await sharp({ create: { width: 40, height: 40, channels: 3, background: "#c33" } }).png().toBuffer();
@@ -149,6 +204,9 @@ describe("PDF pages", () => {
   test("works without a browser of its own", async () => {
     const { pages, total } = await pdfPages(makePdf(1));
     expect([pages.length, total]).toEqual([1, 1]);
+  });
+  test("pages past the time limit aren't drawn but are counted", async () => {
+    expect(await pdfPages(makePdf(3), 30, engine, { until: Date.now() })).toEqual({ pages: [], total: 3 });
   });
   test("a file that isn't a PDF fails", async () => {
     await expect(pdfPages(new TextEncoder().encode("not a pdf"), 30, engine)).rejects.toThrow();

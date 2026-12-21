@@ -67,19 +67,23 @@ export class Worker {
     };
     // A test of something other than a website: its files come from the cloud once, and every browser shows the same scene.
     const subject = run.setup.subject;
-    const download = async (asset: string) => {
-      const url = await steady(() => cloud("runs.asset", { uuid, lease: c.lease, asset }));
+    const download = async (asset: string, signal: AbortSignal) => {
+      // A file the cloud won't hand out is missing and the test goes on. Only a lost lease ends it.
+      const url = await steady(() => cloud("runs.asset", { uuid, lease: c.lease, asset })).catch((e: unknown) => { if (e instanceof CloudError && e.code === "lost_lease") throw e; return null; });
       if (!url) return null;
       return await steady(async () => {
+        signal.throwIfAborted();
         try {
-          const r = await fetch(url, { signal: AbortSignal.timeout(30_000) });
+          const r = await fetch(url, { signal: AbortSignal.any([signal, AbortSignal.timeout(30_000)]) });
           if (r.ok) return new Uint8Array(await r.arrayBuffer());
-        } catch { /* tried again below */ }
+        } catch { signal.throwIfAborted(); }
         throw new CloudError("offline", "A file couldn’t be read.");
       }).catch(() => null);
     };
     let drawn: Promise<(device: Device) => Scene> | null = null;
-    const sceneOf = () => (drawn ??= (async () => scenes(subject!, await subjectFiles(subject!, download, await engineOf())))());
+    /** Drawn once. A drawing that was stopped or failed is tried again by the next caller. */
+    const sceneOf = (signal: AbortSignal) => (drawn ??= (async () => scenes(subject!, await subjectFiles(subject!, download, { engine: await engineOf(), signal })))()
+      .catch((e: unknown) => { drawn = null; throw e; }));
 
     // The second look at the findings needs the screens again. The cloud gives out the ones from before a restart.
     const kept = new Map<string, Uint8Array>();
@@ -114,13 +118,13 @@ export class Worker {
       audit: async (setup, progress, signal) => {
         if (subject) {
           progress("Getting the files");
-          return await subjectAuditor(await engineOf(), await sceneOf(), kindOf(setup), subject)(setup, progress, signal);
+          return await subjectAuditor(await engineOf(), await sceneOf(signal), kindOf(setup), subject)(setup, progress, signal);
         }
         if (run.setup.signedIn && !c.signIn) throw new CannotOpen("The saved sign-in is gone. Sign in to the website again, then start a new test.");
         return await auditor(await engineOf(), proxy, reach, c.signIn, run.setup.pages)(setup.url, progress, signal);
       },
       browsers: async (device, need, signal, locale) => subject
-        ? await CloudBrowser.open(await engineOf(), device, need, proxy, signal, null, locale, (await sceneOf())(device))
+        ? await CloudBrowser.open(await engineOf(), device, need, proxy, signal, null, locale, (await sceneOf(signal))(device))
         : await CloudBrowser.open(await engineOf(), device, need, proxy, signal, run.setup.signedIn ? c.signIn : null, locale),
     });
 
