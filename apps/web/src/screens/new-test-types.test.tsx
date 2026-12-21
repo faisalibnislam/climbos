@@ -147,3 +147,16 @@ describe("the file list", () => {
     expect(out).toContain('aria-label="Try brief.pdf again"');
   });
 });
+
+describe("where a Page test may run", () => {
+  test("this Mac and a chat app need a Mac app from 1.7.1, which plays Page tests", async () => {
+    const { macPlaysPages, offersMac } = await import("./new-test-types");
+    for (const old of ["1.6.0", "1.7.0", "1.6.12", "0.9", undefined, null, "", "nonsense"]) expect(macPlaysPages(old)).toBe(false);
+    for (const fresh of ["1.7.1", "1.7.2", "1.8.0", "1.10.0", "2.0.0", "1.7.01"]) expect(macPlaysPages(fresh)).toBe(true);
+    // A website test runs on any Mac app; a Page test only on one that plays pages. Still asking counts as old.
+    expect(offersMac(false, "1.6.0")).toBe(true);
+    expect(offersMac(true, "1.7.0")).toBe(false);
+    expect(offersMac(true, undefined)).toBe(false);
+    expect(offersMac(true, "1.7.1")).toBe(true);
+  });
+});

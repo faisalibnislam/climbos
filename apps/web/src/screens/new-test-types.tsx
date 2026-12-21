@@ -10,6 +10,18 @@ import type { Draft, DraftFile, DraftSubject } from "./app";
 
 export { refuseFile };
 
+/** The first Mac app whose helper plays Page tests. */
+const PAGES_ON_MAC = [1, 7, 1];
+/** Whether a Mac app of this version plays Page tests, on this Mac or with a chat app. An unknown version counts as an older one. */
+export function macPlaysPages(version: string | null | undefined): boolean {
+  const parts = /^\d+(\.\d+)*$/.test(version ?? "") ? version!.split(".").map(Number) : null;
+  if (!parts) return false;
+  for (const [n, least] of PAGES_ON_MAC.entries()) { const have = parts[n] ?? 0; if (have !== least) return have > least; }
+  return true;
+}
+/** Whether This Mac and the chat app are offered: always for a website, for a page only by a Mac app that plays pages. */
+export const offersMac = (page: boolean, version: string | null | undefined) => !page || macPlaysPages(version);
+
 /** Website first, then every other type the engine knows. */
 export function TypePicker({ value, onChange }: { value: SubjectType; onChange: (t: SubjectType) => void }) {
   return <Tiles<SubjectType> label="Type of test" value={value} onChange={onChange} options={TYPES} columns={TYPES.length === 3 ? 3 : 2} />;

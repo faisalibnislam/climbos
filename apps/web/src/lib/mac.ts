@@ -32,6 +32,14 @@ const handler = () => (window as unknown as { webkit?: { messageHandlers?: { cli
 const never = () => () => {};
 export const useMac = () => useSyncExternalStore(never, () => handler() !== undefined, () => false);
 
+/** The Mac app's version, asked once per page load. Undefined until it answers, null in a browser or when it can't say. */
+let versionAsked: Promise<string | null> | null = null;
+export function useMacVersion() {
+  const mac = useMac(), [version, setVersion] = useState<string | null | undefined>(undefined);
+  useEffect(() => { if (!mac) return; versionAsked ??= askMac("info", {}).then((i) => i.version, () => null); void versionAsked.then(setVersion); }, [mac]);
+  return mac ? version : null;
+}
+
 export async function askMac<K extends keyof Asks>(name: K, args: Asks[K]["args"]): Promise<Asks[K]["answer"]> {
   const mac = handler();
   if (!mac) throw new Problem("mac", "Open climbOS on your Mac for this.");
