@@ -358,6 +358,12 @@ export async function eraseRun(ctx: MutationCtx, run: Doc<"runs">) {
   // A study's discussion isn't this test's to erase: it moves to the study's next remaining test first.
   await keepStudyTalk(ctx, run.study);
   for (const i of await ctx.db.query("images").withIndex("by_run", (q) => q.eq("run", run._id)).take(2000)) { await ctx.storage.delete(i.file); await ctx.db.delete(i._id); }
+  for (const link of await ctx.db.query("runAssets").withIndex("by_run", (q) => q.eq("run", run._id)).take(50)) {
+    await ctx.db.delete(link._id);
+    if (await ctx.db.query("runAssets").withIndex("by_asset", (q) => q.eq("asset", link.asset)).first()) continue; // another test still uses it
+    const asset = await ctx.db.get(link.asset);
+    if (asset) { await ctx.storage.delete(asset.file); await ctx.db.delete(asset._id); }
+  }
   for (const x of await ctx.db.query("visits").withIndex("by_run", (q) => q.eq("run", run._id)).take(200)) await ctx.db.delete(x._id);
   for (const s of await ctx.db.query("shares").withIndex("by_run", (q) => q.eq("run", run._id)).take(200)) await ctx.db.delete(s._id);
   for (const table of ["questions", "askRounds", "texts", "fixes", "comments", "threads", "notifications"] as const) for (const x of await ctx.db.query(table).withIndex("by_run", (q) => q.eq("run", run._id)).take(2500)) await ctx.db.delete(x._id);

@@ -44,6 +44,11 @@ const put = (t: T, size = 100) => t.run(async (c) => c.storage.store(new Blob([n
 const upload = async (t: T, who: { token: string; team: Id<"teams"> }, over: Partial<{ mime: string; size: number; name: string }> = {}) =>
   t.mutation(i.assets.add, { ...who, file: await put(t), name: "brief.pdf", mime: "application/pdf", size: 100, ...over });
 
+const links = (t: T, asset: Id<"assets">) => t.run(async (c) => (await c.db.query("runAssets").withIndex("by_asset", (q) => q.eq("asset", asset)).take(50)).length);
+const bodyWith = (...assets: Id<"assets">[]) => JSON.stringify({ setup: { subject: { type: "page", title: "Brief", files: assets.map((asset) => ({ name: "f.pdf", mime: "application/pdf", size: 100, asset })), fields: {} } } });
+const create = (t: T, who: { token: string; team: Id<"teams"> }, body: string, extra: Record<string, unknown> = {}) =>
+  t.mutation(i.runs.create, { ...who, uuid: crypto.randomUUID(), body, host: "scene.climbos.invalid", visitors: 3, limit: 5 * DOLLAR, date: Date.now(), source: "web", place: "cloud", ...extra } as never);
+
 describe("assets", () => {
   test("a member uploads; a viewer is refused", async () => {
     const t = start(), ann = await join(t, "ann@x.test"), viewer = await add(t, ann, "v@x.test", "viewer");
@@ -75,8 +80,8 @@ describe("assets", () => {
     const t = start(), ann = await join(t, "ann@x.test"), asset = await upload(t, ann), other = await upload(t, ann);
     const { id, lease } = await started(t, ann, asset);
     expect((await t.run(async (c) => c.db.query("runs").withIndex("by_uuid", (q) => q.eq("uuid", id)).unique()))?.subject).toBe("page");
-    expect((await t.run(async (c) => c.db.get(asset)))?.run).toBeTruthy();
-    expect((await t.run(async (c) => c.db.get(other)))?.run).toBeUndefined();
+    expect(await links(t, asset)).toBe(1);
+    expect(await links(t, other)).toBe(0);
     expect(typeof (await t.query(i.runs.asset, { uuid: id, lease, asset }))).toBe("string");
     expect(await t.query(i.runs.asset, { uuid: id, lease, asset: other })).toBeNull(); // not named by this test
     expect(await code(t.query(i.runs.asset, { uuid: id, lease: "wrong", asset }))).toBe("lost_lease");
@@ -86,17 +91,48 @@ describe("assets", () => {
     const t = start(), ann = await join(t, "ann@x.test"), bob = await join(t, "bob@x.test"), theirs = await upload(t, bob);
     const { id, lease } = await started(t, ann, theirs);
     expect(await t.query(i.runs.asset, { uuid: id, lease, asset: theirs })).toBeNull();
-    expect((await t.run(async (c) => c.db.get(theirs)))?.run).toBeUndefined();
+    expect(await links(t, theirs)).toBe(0);
   });
 
   test("the daily clean-up removes an old unlinked upload and keeps a linked one", async () => {
-    const t = start(), ann = await join(t, "ann@x.test"), lonely = await upload(t, ann), linked = await upload(t, ann), fresh = await upload(t, ann);
+    const t = start(), ann = await join(t, "ann@x.test"), lonely = await upload(t, ann), linked = await upload(t, ann), unlinkedToday = await upload(t, ann);
     await started(t, ann, linked);
     vi.setSystemTime(Date.now() + 25 * 3600_000);
     const later = await upload(t, ann);
     await t.mutation(i.assets.sweep, {});
     const left = await t.run(async (c) => (await c.db.query("assets").collect()).map((a) => a._id));
     expect(left).toContain(linked); expect(left).toContain(later);
-    expect(left).not.toContain(lonely); expect(left).not.toContain(fresh);
+    expect(left).not.toContain(lonely); expect(left).not.toContain(unlinkedToday);
+  });
+
+  test("erasing a test removes the file nothing else uses, and keeps a shared one", async () => {
+    const t = start(), ann = await join(t, "ann@x.test"), solo = await upload(t, ann), shared = await upload(t, ann);
+    await credit(t, ann.team);
+    const a = await create(t, ann, bodyWith(solo, shared)), b = await create(t, ann, bodyWith(shared));
+    const { eraseRun } = await import("../convex/teams");
+    const erase = (uuid: string) => t.run(async (c) => eraseRun(c, (await c.db.query("runs").withIndex("by_uuid", (q) => q.eq("uuid", uuid)).unique())!));
+    const file = (await t.run(async (c) => c.db.get(solo)))!.file;
+    await erase(a.uuid);
+    expect(await t.run(async (c) => c.db.get(solo))).toBeNull();
+    expect(await t.run(async (c) => c.db.system.get(file))).toBeNull();
+    expect(await t.run(async (c) => c.db.get(shared))).not.toBeNull();
+    expect(await links(t, shared)).toBe(1);
+    await erase(b.uuid);
+    expect(await t.run(async (c) => c.db.get(shared))).toBeNull();
+  });
+
+  test("a comparison links the files of every side", async () => {
+    const t = start(), ann = await join(t, "ann@x.test"), one = await upload(t, ann), two = await upload(t, ann), three = await upload(t, ann);
+    await credit(t, ann.team);
+    await create(t, ann, bodyWith(one), { other: { uuid: crypto.randomUUID(), body: bodyWith(two), host: "scene.climbos.invalid", relation: "competitor" }, more: [{ uuid: crypto.randomUUID(), body: bodyWith(three), host: "scene.climbos.invalid" }] });
+    for (const a of [one, two, three]) expect(await links(t, a)).toBe(1);
+  });
+
+  test("a test with 11 files is refused", async () => {
+    const t = start(), ann = await join(t, "ann@x.test"), ids: Id<"assets">[] = [];
+    for (let n = 0; n < 11; n++) ids.push(await upload(t, ann));
+    await credit(t, ann.team);
+    expect(await code(create(t, ann, bodyWith(...ids)))).toBe("invalid");
+    expect(await code(create(t, ann, bodyWith(...ids.slice(0, 10))))).toBe("ok");
   });
 });

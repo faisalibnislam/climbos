@@ -303,10 +303,12 @@ export default defineSchema({
 
   images: defineTable({ run: v.id("runs"), name: v.string(), file: v.id("_storage") }).index("by_run", ["run", "name"]),
 
-  /** A file a person uploaded for a test (a PDF, a picture). It belongs to a team; it joins its test when the test starts, and is removed after a day if no test took it. */
+  /** A file a person uploaded for a test (a PDF, a picture). It belongs to a team; it joins its tests when they start, and is removed after a day if no test took it. */
   assets: defineTable({
-    team: v.id("teams"), file: v.id("_storage"), name: v.string(), mime: v.string(), size: v.number(), by: v.id("users"), at: v.number(), run: v.optional(v.id("runs")),
-  }).index("by_team", ["team"]).index("by_run", ["run"]),
+    team: v.id("teams"), file: v.id("_storage"), name: v.string(), mime: v.string(), size: v.number(), by: v.id("users"), at: v.number(),
+  }).index("by_team", ["team"]),
+  /** Which tests use which uploaded file. A file with no test after a day is removed; erasing the last test that uses it removes it too. */
+  runAssets: defineTable({ run: v.id("runs"), asset: v.id("assets") }).index("by_run", ["run"]).index("by_asset", ["asset"]),
 
   /** Groups of visitors written for an audience, and changes to the built-in fifty. */
   visitorSets: defineTable({

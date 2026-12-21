@@ -119,6 +119,7 @@ type New = {
 /** Puts tests in line once the team's credit and limits have been checked: one, or a pair that starts together or not at all. */
 export async function startRuns(ctx: MutationCtx, team: Doc<"teams">, user: Id<"users"> | undefined, news: New[]) {
   for (const r of news) if (!UUID.test(r.uuid) || r.body.length > BODY || r.visitors < 1 || r.visitors > 50 || !r.host) fail("invalid", "That test can’t be read.");
+  for (const r of news) if (subjectAssets(r.body).length > 10) fail("invalid", "A test can have at most 10 files.");
   for (const r of news) if (r.audience) r.audience = { set: r.audience.set.slice(0, 64), name: r.audience.name.slice(0, 80) };
   for (const r of news) if (r.chat !== undefined) r.chat = r.chat.trim().slice(0, 40) || "Chat app";
   if (news[0]!.place === "cloud" || news[0]!.source !== "chat") {
@@ -137,6 +138,11 @@ export async function startRuns(ctx: MutationCtx, team: Doc<"teams">, user: Id<"
     ...r, subject: subjectType(r.body), team: team._id, by: user, host: r.host.slice(0, 253), status: "queued", kind: r.kind === "quick" ? "quick" : undefined,
     signedIn: signedIn || undefined, done: 0, charged: 0, held: 0, limit: Math.min(500 * DOLLAR, Math.max(DOLLAR / 10, Math.round(most))), attempts: 0, date: Math.min(date, now), updatedAt: now,
   }));
+  // Uploaded files join every test that names them, so the daily clean-up keeps them.
+  for (const [n, id] of ids.entries()) for (const a of new Set(subjectAssets(news[n]!.body))) {
+    const asset = ctx.db.normalizeId("assets", a), row = asset ? await ctx.db.get(asset) : null;
+    if (row && row.team === team._id) await ctx.db.insert("runAssets", { run: id, asset: row._id });
+  }
   return (await ctx.db.get(ids[0]!))!;
 }
 
@@ -181,11 +187,6 @@ export const create = internalMutation({
       ? [{ ...first, pair: args.uuid, side: 0, relation: other.relation }, { ...first, uuid: other.uuid, body: other.body, host: other.host, pair: args.uuid, side: 1, relation: other.relation },
         ...more.map((m, n) => ({ ...first, uuid: m.uuid, body: m.body, host: m.host, pair: args.uuid, side: n + 2, relation: other.relation }))] : [first]);
     if (key) await ctx.db.insert("idempotency", { team: team._id, key, run: run._id, at: Date.now() });
-    // Uploaded files join the test, so the daily clean-up keeps them.
-    for (const a of subjectAssets(args.body).slice(0, 10)) {
-      const id = ctx.db.normalizeId("assets", a), row = id ? await ctx.db.get(id) : null;
-      if (row && row.team === team._id && !row.run) await ctx.db.patch(row._id, { run: run._id });
-    }
     return summary(run);
   },
 });
