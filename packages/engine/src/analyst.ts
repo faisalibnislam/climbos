@@ -9,8 +9,9 @@ import { USUAL_PAGES } from "./audit.ts";
 import { outOfCharacter } from "./character.ts";
 import { kindOf, type Kind } from "./kinds/index.ts";
 import { website } from "./kinds/website.ts";
-import { inboxActs, type InboxActs } from "./inbox.ts";
-import { adActs, adShown, type AdActs, type Shown } from "./ad.ts";
+import { namedAd } from "./kinds/searchAd.ts";
+import { inboxActs, scenePath, type InboxActs } from "./inbox.ts";
+import { adActs, adShown, SERP, type AdActs, type Shown } from "./ad.ts";
 
 /** The words the analyst uses for what is tested and the people testing it. A website stays "the site", as it always was. */
 const wordsOf = (k: Kind) => ({
@@ -47,12 +48,12 @@ export class Analyst {
     throw cutOff();
   }
 
-  /** The answer key that visitors' understanding is compared with. */
-  async profile(audit: Audit, desktop: Uint8Array, phone: Uint8Array, kind: Kind): Promise<Site> {
+  /** The answer key that visitors' understanding is compared with. `subject` tells a results page's own ad from the others on it. */
+  async profile(audit: Audit, desktop: Uint8Array, phone: Uint8Array, kind: Kind, subject?: Subject): Promise<Site> {
     const w = wordsOf(kind);
     // Only the usual first pages: a longer crawl measures more, but reading it all would cost more and say little new.
     const read = audit.pages.slice(0, USUAL_PAGES), pages = read.map((p) => `PAGE ${p.url}\nTitle: ${p.title}\n${p.text}`).join("\n\n---\n\n");
-    return await this.ask<Site>(`${kind.describe} Your description is the answer key that ${w.readers}' understanding is compared with. Use only what the pages show. ${w.rule}`,
+    return await this.ask<Site>(`${kind.describe} Your description is the answer key that ${w.readers}' understanding is compared with. Use only what the pages show. ${kind.serp && subject ? `The ad under test is ${namedAd(subject)}. The other ads and results on the page aren't part of it, so leave them out. ` : ""}${w.rule}`,
       [imageBlock(desktop), imageBlock(phone), textBlock(`The home page on a laptop and a phone, then the text of ${read.length} pages.\n\n${pages}`)],
       object({
         name: string(`The ${w.site}'s name`), purpose: string(`What the ${w.site} is for, in one sentence`), audience: string("Who it is for, in one sentence"),
@@ -166,7 +167,7 @@ export class Analyst {
 - Keep unusual problems. A serious problem that one ${w.reader} hit belongs in the list, marked with that one ${w.reader}.
 - Describe groups only by what they did here. Don't explain results by stereotypes about age, gender, income or country, and don't generalise from one or two people.
 - These are simulations. Don't predict conversion rates or claim that real people will behave this way.
-- If the ${w.site} did well, say so and list few findings.
+${kind.serp ? "- The study made the results page, the other ads and results, and the page each click ends on. Don't report problems with them. Every click ends there, so stopping or going back afterwards isn't a problem. Skipping an ad is normal. Findings are about the ad only.\n" : ""}- If the ${w.site} did well, say so and list few findings.
 - Write in plain, short sentences. No marketing language.
 - ${w.rule}`, [textBlock(`ANSWER KEY
 The ${w.site}: ${site.name}. ${site.purpose} For: ${site.audience}
@@ -268,15 +269,20 @@ const inboxLine = (v: Visit, a: InboxActs) => {
   ].join(", ");
 };
 
+/** The step whose action led to the page at `at`: the one before it, where the person was when they clicked. */
+const stepBefore = (v: Visit, at: number) => v.steps[Math.max(0, at - 1)]?.index ?? Math.max(0, at - 1);
 /** What a searcher was shown and did on the results page, a line each. Only what happened is said. */
 const adLines = (v: Visit, { acts: a, shown }: { acts: AdActs; shown: Shown }) => {
   const list = (name: string, all: string[]) => (all.length ? [`${name} ${all.map((t) => `“${t}”`).join(" | ")}`] : []);
+  // The ad's link a step's page came from, if it was one, and the first click on one.
+  const link = (at: number) => { const path = scenePath(v.steps[at]?.url ?? ""), n = path.startsWith(SERP.sitelink) ? Number(path.slice(SERP.sitelink.length)) : 0; return n ? `its link${shown.sitelinks[n - 1] ? ` “${shown.sitelinks[n - 1]}”` : ""}` : null; };
+  const at = a.clickedAt ?? 0, through = link(at), later = v.steps.findIndex((_, i) => link(i) !== null);
   const happened = [
-    ...(a.clicked ? [`clicked your ad at step ${v.steps[a.clickedAt ?? 0]?.index ?? a.clickedAt}`] : []),
+    ...(a.clicked ? [`clicked your ad at step ${stepBefore(v, at)}${through ? ` through ${through}` : ""}`] : []), ...(a.sitelink && !through && later >= 0 ? [`clicked ${link(later)} at step ${stepBefore(v, later)}`] : []),
     ...(a.competitors ? [`clicked ${a.competitors} competitor ${a.competitors === 1 ? "ad" : "ads"}`] : []), ...(a.organic ? [`clicked ${a.organic} other ${a.organic === 1 ? "result" : "results"}`] : []),
     ...(a.searchedAgain ? ["searched again"] : []),
   ];
-  return [`  saw: ${[...list("headlines", shown.headlines), ...list("descriptions", shown.descriptions)].join("; ")}`, `  results page: ${happened.join(", ") || "clicked nothing"}`];
+  return [`  saw: ${[...list("headlines", shown.headlines), ...list("descriptions", shown.descriptions), ...list("links", shown.sitelinks), `place ${shown.position} of 4`].join("; ")}`, `  results page: ${happened.join(", ") || "clicked nothing"}`];
 };
 
 /** One visit as the analyst reads it. A note, when there is one, says why to trust this visit less. `inbox`, for an email test, is what the reader did there, and `ad`, for a search ad test, what the searcher was shown and did. */

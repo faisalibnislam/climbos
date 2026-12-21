@@ -37,7 +37,7 @@ const interview = () => {
 };
 
 /** The ad by a name every searcher could have seen: the business, or else the address. Headlines differ from one searcher to the next. */
-function named(subject: Subject): string {
+export function namedAd(subject: Subject): string {
   const ad = readAd(subject), url = webAddress(ad.finalUrl), from = ad.business || (url && hostOf(url));
   return from ? `the ad from “${from}”` : ad.headlines[0] ? `the ad “${ad.headlines[0]}”` : "one ad on the results page";
 }
@@ -58,7 +58,7 @@ export const searchAd: Kind = {
   },
   // A blind searcher isn't told why they search, only what they typed.
   opening: (setup, situation) => `${setup.mode !== "blind" && situation.trim() ? `Your situation: ${situation}\n\n` : ""}You typed ${term(setup.subject) ?? "a search"} into a search engine. This is the results page. Do what you normally would: click what you'd click, search again or leave.`,
-  closing: (subject) => `The questions are about one thing on that page: ${named(subject)}. “It” in the questions means that ad, so answer about the ad and not about the results page or the search engine. Not noticing it, skipping it and not clicking it are all normal. If they didn't notice it, say so in purpose, and take the middle of any scale they saw too little to judge.
+  closing: (subject) => `The questions are about one thing on that page: ${namedAd(subject)}. “It” in the questions means that ad, so answer about the ad and not about the results page or the search engine. Not noticing it, skipping it and not clicking it are all normal. If they didn't notice it, say so in purpose, and take the middle of any scale they saw too little to judge.
 - purpose: what the ad offers, as they understood it
 - clarity: how clear that was
 - trust: how much they trust the business behind the ad

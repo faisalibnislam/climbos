@@ -56,7 +56,7 @@ describe("a searcher and the ad", () => {
 });
 
 const signal = new AbortController().signal, scene = "https://scene.climbos.invalid", searchAd = E.KINDS.searchAd!;
-const fullAd: E.Subject = { ...ad, fields: { ...ad.fields, descriptions: "A plumber within the hour\nNo call-out fee", finalUrl: "https://larkfield.example/", seed: "s1" } };
+const fullAd: E.Subject = { ...ad, fields: { ...ad.fields, descriptions: "A plumber within the hour\nNo call-out fee", finalUrl: "https://larkfield.example/", sitelinks: "Prices\nAreas", seed: "s1" } };
 /** The examples run as a search ad test. Its first searcher clicked the ad; the others never saw a results page. */
 const searched = ((): E.Run => {
   const copy = structuredClone(run), first = copy.visits.find((v) => v.interview)!;
@@ -97,17 +97,18 @@ describe("the reasons to search", () => {
     const personas = run.visits.slice(0, 3).map((v, i) => ({ ...v.persona, id: `second-${i}` }));
     const fresh: E.Run = { ...structuredClone(run), setup: { ...setupOf(subject), situations: undefined, ...(confirm ? { confirm: { personas } } : {}) }, analysis: undefined, ...(confirm ? {} : { site: undefined, visits: structuredClone(run.visits).map((v) => ({ ...v, situation: "" })) }) };
     const site = { name: "n", purpose: "p", audience: "a", features: [] };
-    const answering: E.Brain = { send: async (r, s) => (r.job === "prepare" ? { content: [{ type: "text", text: JSON.stringify(site) }] as unknown as E.Block[], stopReason: "end_turn", usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }, model: r.model } : brain.send(r, s)) };
+    const prepared: string[] = [], answering: E.Brain = { send: async (r, s) => (r.job === "prepare" && prepared.push(String(r.system[0]!.text)), r.job === "prepare" ? { content: [{ type: "text", text: JSON.stringify(site) }] as unknown as E.Block[], stopReason: "end_turn", usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }, model: r.model } : brain.send(r, s)) };
     const done = await new E.RunEngine(fresh, {
       brain: answering, browsers: async () => { throw new Error("no browser"); },
       audit: async () => ({ audit: run.audit!, homeDesktop: new Uint8Array([1]), homePhone: new Uint8Array([2]) }),
       store: { run: async () => {}, visit: async () => {}, image: async () => {} },
     }).play();
-    return { asked, given: (confirm ? done.confirm!.visits : done.visits).map((v) => v.situation) };
+    return { asked, prepared, given: (confirm ? done.confirm!.visits : done.visits).map((v) => v.situation) };
   };
   it("a run gives the analyst its ad, for both groups, and a searcher without a reason gets a plain one", async () => {
     for (const confirm of [false, true]) {
-      const { asked, given } = await reasons(fullAd, confirm);
+      const { asked, prepared, given } = await reasons(fullAd, confirm);
+      if (!confirm) expect(prepared[0]).toContain("The ad under test is the ad from “Larkfield Plumbing”.");
       expect(asked).toHaveLength(1);
       expect(userText(asked[0]!).endsWith(searchAd.arrives!(fullAd))).toBe(true);
       expect(new Set(given)).toEqual(new Set(["You need an answer to this today."]));
@@ -128,21 +129,42 @@ describe("the analyst of a search ad", () => {
   it("reads what each searcher was shown and did", async () => {
     const text = userText(await analyse(searched)), n = E.completed(searched).length, first = searched.visits.find((v) => v.interview)!;
     const shown = E.adShown(searched.setup, first.persona.id, first.device);
-    expect(text).toContain(`  saw: headlines ${shown.headlines.map((h) => `“${h}”`).join(" | ")}; descriptions ${shown.descriptions.map((d) => `“${d}”`).join(" | ")}\n  results page: clicked your ad at step 1\n`);
+    expect(text).toContain(`  saw: headlines ${shown.headlines.map((h) => `“${h}”`).join(" | ")}; descriptions ${shown.descriptions.map((d) => `“${d}”`).join(" | ")}; links “Prices” | “Areas”; place ${shown.position} of 4\n  results page: clicked your ad at step 0\n`);
+    // The step it names is the click itself, on the results page.
+    expect(E.scenePath(first.steps[0]!.url)).toBe(E.SERP.list);
     expect(text.match(/\n  saw: headlines “/g)).toHaveLength(n);
     expect(text.match(/\n  results page: clicked nothing/g)).toHaveLength(n - 1);
+  });
+  it("is told what the study made and what is normal, for a search ad only", async () => {
+    const rule = "- The study made the results page, the other ads and results, and the page each click ends on. Don't report problems with them. Every click ends there, so stopping or going back afterwards isn't a problem. Skipping an ad is normal. Findings are about the ad only.\n";
+    expect(String((await analyse(searched)).system[0]!.text)).toContain(rule);
+    for (const subject of [undefined, ...(["page", "newsletter", "coldEmail"] as const).map((type) => ({ ...ad, type }))]) expect(String((await analyse({ ...run, setup: { ...run.setup, subject } })).system[0]!.text)).not.toContain("The study made");
+  });
+  it("describes only the ad under test, by its business or address", async () => {
+    const profile = (kind: E.Kind, subject?: E.Subject) => analyst((a) => a.profile(run.audit!, new Uint8Array([1]), new Uint8Array([2]), kind, subject));
+    const system = async (subject: E.Subject) => String((await profile(searchAd, subject)).system[0]!.text);
+    expect(await system(fullAd)).toContain("The ad under test is the ad from “Larkfield Plumbing”. The other ads and results on the page aren't part of it, so leave them out.");
+    expect(await system({ ...fullAd, fields: { ...fullAd.fields, business: "" } })).toContain("The ad under test is the ad from “larkfield.example”.");
+    expect(JSON.parse(JSON.stringify(await profile(E.KINDS.website!, fullAd)))).toEqual(recorded.profile);
+    for (const type of ["page", "newsletter", "coldEmail"] as const) expect(await profile(E.KINDS[type]!, { ...ad, type })).toEqual(await profile(E.KINDS[type]!));
   });
   it("a website's records say nothing of a results page", async () => {
     expect(userText(await analyse(run))).not.toMatch(/\n  (?:saw|results page):/);
   });
   it("the two lines follow the reason they left, with only what happened", () => {
-    const v = run.visits.find((x) => x.interview)!, shown: E.Shown = { headlines: ["A", "B", "C"], descriptions: ["D", "E"], sitelinks: [], position: 1 };
+    const step = run.visits.find((x) => x.interview)!.steps[0]!, on = (...paths: string[]): E.Visit => ({ ...run.visits.find((x) => x.interview)!, steps: paths.map((p, index) => ({ ...step, index, url: `${scene}${p}` })) });
+    const v = on("/ad/2", "/", "/ad/own", "/result/1", "/search"), shown: E.Shown = { headlines: ["A", "B", "C"], descriptions: ["D", "E"], sitelinks: ["F", "G"], position: 2 };
     const none: E.AdActs = { clicked: false, clickedAt: null, sitelink: false, competitors: 0, organic: 0, searchedAgain: false, first: null };
-    const lines = (acts: Partial<E.AdActs>, s = shown) => { const all = E.transcript(v, undefined, undefined, { acts: { ...none, ...acts }, shown: s }).split("\n"), left = all.findIndex((l) => l.startsWith("  left: ")); return all.slice(left + 1, left + 3); };
-    expect(lines({ clicked: true, clickedAt: 2, competitors: 1, organic: 1, searchedAgain: true, first: "own" })).toEqual(["  saw: headlines “A” | “B” | “C”; descriptions “D” | “E”", "  results page: clicked your ad at step 2, clicked 1 competitor ad, clicked 1 other result, searched again"]);
+    const lines = (acts: Partial<E.AdActs>, s = shown, visit = v) => { const all = E.transcript(visit, undefined, undefined, { acts: { ...none, ...acts }, shown: s }).split("\n"), left = all.findIndex((l) => l.startsWith("  left: ")); return all.slice(left + 1, left + 3); };
+    expect(lines({ clicked: true, clickedAt: 2, competitors: 1, organic: 1, searchedAgain: true, first: "own" })).toEqual(["  saw: headlines “A” | “B” | “C”; descriptions “D” | “E”; links “F” | “G”; place 2 of 4", "  results page: clicked your ad at step 1, clicked 1 competitor ad, clicked 1 other result, searched again"]);
     expect(lines({ competitors: 2, organic: 3, first: "competitor" })[1]).toBe("  results page: clicked 2 competitor ads, clicked 3 other results");
     expect(lines({})[1]).toBe("  results page: clicked nothing");
-    expect(lines({}, { ...shown, descriptions: [] })[0]).toBe("  saw: headlines “A” | “B” | “C”");
+    expect(lines({}, { ...shown, descriptions: [], sitelinks: [] })[0]).toBe("  saw: headlines “A” | “B” | “C”; place 2 of 4");
+    const clicked = (...paths: string[]) => { const x = on(...paths); return lines(E.adActs(x), shown, x)[1]; };
+    expect(clicked("/", "/ad/own/site/2")).toBe("  results page: clicked your ad at step 0 through its link “G”");
+    expect(clicked("/", "/ad/own", "/", "/ad/own/site/1")).toBe("  results page: clicked your ad at step 0, clicked its link “F” at step 2");
+    expect(clicked("/", "/ad/own", "/")).toBe("  results page: clicked your ad at step 0");
+    expect(clicked("/ad/own")).toBe("  results page: clicked your ad at step 0");
   });
   it("writes about people who use search engines", async () => {
     expect(JSON.stringify(await analyst((a) => a.people("Nurses in Spain", 3, () => "id", undefined, searchAd)))).toContain("how they use search engines");
