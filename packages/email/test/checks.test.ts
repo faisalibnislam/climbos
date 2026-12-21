@@ -60,6 +60,13 @@ describe("spamWords check", () => {
   });
 });
 
+describe("ordinary retail words", () => {
+  it("don't fail", () => {
+    expect(get(withBody("<p>Our discount code and a cheap, free trial. Money back, no cost.</p>"), "spamWords")!.result).toBe("pass");
+    expect(get(mk({ subject: "Start your free trial" }), "spamWords")!.result).toBe("pass");
+  });
+});
+
 describe("subjectLine", () => {
   it("passes a normal subject", () => expect(get(mk(), "subjectLine")!.result).toBe("pass"));
   it("warns on long, shouting or pushy", () => {
@@ -206,6 +213,12 @@ describe("tracking", () => {
   });
 });
 
+describe("tracking on own host", () => {
+  it("a /r/ or /click/ path on the brand's host isn't tracking", () => {
+    expect(get(withBody('<a href="https://www.example.com/r/42">x</a><a href="https://shop.example.com/click/9">y</a>'), "tracking")!.result).toBe("pass");
+  });
+});
+
 describe("unsubscribe", () => {
   it("passes on a link or a line", () => {
     expect(get(withBody('<a href="https://example.com/u">Unsubscribe</a>'), "unsubscribe")!.result).toBe("pass");
@@ -234,6 +247,13 @@ describe("fromAddress", () => {
     expect(get(mk({ fromAddress: "ada@other.test" }), "fromAddress")!.result).toBe("warning");
     expect(get(mk({ fromAddress: "ada@notexample.com" }), "fromAddress")!.result).toBe("warning");
   });
+  it("treats a brand subdomain and its parent as the same", () => {
+    const r = (from: string, brand: string) => contentChecks(mk({ fromAddress: from }), { type: "newsletter", brand }).find((c) => c.id === "fromAddress")!.result;
+    expect(r("a@example.com", "shop.example.com")).toBe("pass");
+    expect(r("a@shop.example.co.uk", "example.co.uk")).toBe("pass");
+    expect(r("a@other.co.uk", "example.co.uk")).toBe("warning");
+    expect(r("a@evil.co.uk", "example.co.uk")).toBe("warning");
+  });
   it("is notChecked without an address", () => {
     expect(get(mk({ fromAddress: "", fromName: "" }), "fromAddress")!.result).toBe("notChecked");
   });
@@ -251,8 +271,11 @@ describe("freeMailbox", () => {
 describe("address", () => {
   const has = (t: string) => get(withBody(`<p>${t}</p>`), "address")!.result;
   it("finds common postal address patterns", () => {
-    for (const t of ["12 Main Street, Springfield", "PO Box 4821", "P.O. Box 77", "Austin, TX 78701", "London SW1A 1AA", "Toronto ON M5V 3L9", "10115 Berlin", "Sydney NSW 2000"])
+    for (const t of ["12 Main Street, Springfield", "PO Box 4821", "P.O. Box 77", "Austin, TX 78701", "London SW1A 1AA", "Toronto ON M5V 3L9", "Hauptstraße 5, 10115 Berlin", "Sydney NSW 2000"])
       expect(has(t)).toBe("pass");
+  });
+  it("doesn't count look-alikes", () => {
+    for (const t of ["10000 Subscribers", "12345 Hello", "ACT 2020", "ZZ 12345", "We had 10115 Berlin readers"]) expect(has(t)).toBe("warning");
   });
   it("warns when none is found and says it can miss one", () => {
     const c = get(withBody("<p>Thanks for reading.</p>"), "address")!;

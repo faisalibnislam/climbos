@@ -14,6 +14,11 @@ const host = (u: string): string | null => {
 };
 const isWeb = (u: string) => /^https?:\/\//i.test(u);
 const underHost = (h: string, base: string) => h === base || h.endsWith("." + base);
+// The part of a domain someone owns: the last two labels, three under a country code such as co.uk.
+const registrable = (d: string) => {
+  const l = d.split(".");
+  return l.length > 2 && l.at(-1)!.length === 2 && /^(?:co|com|org|net|gov|ac|edu)$/.test(l.at(-2)!) ? l.slice(-3).join(".") : l.slice(-2).join(".");
+};
 const domainOf = (addr: string) => addr.slice(addr.lastIndexOf("@") + 1).toLowerCase();
 const few = (xs: string[]) => [...new Set(xs)].slice(0, 5);
 
@@ -32,11 +37,11 @@ const WORDS = {
 const ADDRESS: RegExp[] = [
   /\b\d{1,5}\s+(?:[\p{L}0-9.'-]+\s+){0,4}(?:street|st|avenue|ave|road|rd|boulevard|blvd|lane|ln|drive|dr|way|court|ct|place|pl|strasse|straße|str)\b/iu,
   /\bP\.?\s?O\.?\s+Box\s+\d+/i,
-  /\b[A-Z]{2}\s+\d{5}(?:-\d{4})?\b/,
+  /\b(?:A[LKZR]|C[AOT]|D[EC]|FL|GA|HI|I[ADLN]|K[SY]|LA|M[ADEINOST]|N[CDEHJMVY]|O[HKR]|PA|RI|S[CD]|T[NX]|UT|V[AT]|W[AIVY])\s+\d{5}(?:-\d{4})?\b/,
   /\b[A-Z]{1,2}\d[A-Z\d]?\s?\d[A-Z]{2}\b/,
   /\b[ABCEGHJ-NPRSTVXY]\d[ABCEGHJ-NPRSTV-Z]\s?\d[ABCEGHJ-NPRSTV-Z]\d\b/,
-  /\b\d{5}\s+[A-ZÄÖÜ][a-zäöüß]{2,}/,
-  /\b(?:NSW|VIC|QLD|SA|WA|TAS|ACT|NT)\s+\d{4}\b/,
+  /(?:stra(?:ß|ss)e|str\.|weg|platz|allee)\s*\d{1,4}\s?[a-z]?,?\s+\d{5}\s+[A-ZÄÖÜ][a-zäöüß]{2,}/i,
+  /(?:,\s*|\b[A-Z][a-z]{2,}\s+)(?:NSW|VIC|QLD|SA|WA|TAS|ACT|NT)\s+\d{4}\b/,
 ];
 // Click-tracking redirects: a tracking host word or a tracking path segment.
 const TRACK_HOST = /^(?:click|clicks|track|trk|tracking|email-?click|ct)\d*\./i;
@@ -175,6 +180,8 @@ export function contentChecks(email: Email, o: { type: Type; brand: string }): C
     const pixels = html ? imagesOf(html).filter((i) => i.pixel).map((i) => i.src) : [];
     const redirects = links.filter((l) => {
       if (!isWeb(l.href)) return false;
+      const own = host(l.href);
+      if (own && brand && underHost(own, brand)) return false;
       try { const u = new URL(l.href); return TRACK_HOST.test(u.hostname) || TRACK_PATH.test(u.pathname); } catch { return false; }
     }).map((l) => host(l.href) ?? l.href);
     const any = pixels.length + redirects.length > 0;
@@ -200,7 +207,7 @@ export function contentChecks(email: Email, o: { type: Type; brand: string }): C
       const dom = domainOf(a);
       if (!email.fromName.trim()) { r = "warning"; d = "The sender has no name."; }
       else if (WORDS.noReply.test(a)) { r = "warning"; d = "A no-reply address tells readers you won't listen."; }
-      else if (brand && !underHost(dom, brand)) { r = "warning"; d = `The address is on ${dom}, not ${brand}.`; }
+      else if (brand && registrable(dom) !== registrable(brand)) { r = "warning"; d = `The address is on ${dom}, not ${brand}.`; }
     }
     add("fromAddress", "rules", "From address", pick(1, 2), r, d, a && r === "warning" ? [a] : []);
   }
