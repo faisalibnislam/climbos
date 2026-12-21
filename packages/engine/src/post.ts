@@ -1,6 +1,6 @@
 // What a social ad, a post, a set of banners, a profile and a prototype are made of: what a stored subject holds, the limits of each feed, and the paths its scene uses.
 // It imports types only, so the kinds, their checks and the scenes can all read it.
-import type { Subject, SubjectFile } from "./types.ts";
+import type { Device, Subject, SubjectFile } from "./types.ts";
 
 /** The feeds a post can be met in. They look like no real network. */
 export const FEED_STYLES = ["photo", "work", "short", "video"] as const;
@@ -102,6 +102,61 @@ export function readBanner(subject: Subject): Banners {
   const field = fieldOf(subject);
   return { finalUrl: field("finalUrl"), seed: field("seed"), banners: picturesOf(subject).map((p) => ({ ...p, slot: p.size && slotOf(p.size) })) };
 }
+
+export type AdPlace = "top" | "side" | "third" | "sixth" | "low" | "foot";
+const WIDE = ["728x90", "970x250"], TALL = ["300x600", "160x600", "300x250"], BOX = ["300x250", "336x280"], SMALL = ["320x50", "320x100"];
+/** The article's ad places in reading order, and the sizes each one takes. "third" and "sixth" come after those paragraphs, "low" is at the bottom of the side column. */
+export const BANNER_PLACES: Record<Device, [AdPlace, string[]][]> = {
+  desktop: [["top", WIDE], ["side", TALL], ["third", BOX], ["sixth", BOX], ["low", TALL], ["foot", WIDE]],
+  phone: [["top", SMALL], ["third", BOX], ["sixth", BOX], ["foot", SMALL]],
+};
+/** Made-up ads always on the page, so a tested one never stands alone. */
+const OTHER_BANNERS = 2;
+
+/** Every way to put as many of these sizes as fit into the places: for each way, the place of each size, or -1 for one left out. */
+function ways(slots: string[], places: string[][]): number[][] {
+  const out: number[][] = [], most = places.length - OTHER_BANNERS, at: number[] = [];
+  let best = 0;
+  const go = (used: number) => {
+    if (used + slots.length - at.length < best) return;
+    if (at.length === slots.length) {
+      if (used > best) { best = used; out.length = 0; }
+      out.push([...at]);
+      return;
+    }
+    const slot = slots[at.length]!;
+    if (used < most) places.forEach((sizes, p) => { if (sizes.includes(slot) && !at.includes(p)) { at.push(p); go(used + 1); at.pop(); } });
+    at.push(-1); go(used); at.pop();
+  };
+  go(0);
+  return out;
+}
+/**
+ * The tested banners one reader is shown, and where. `n` is a banner's place among the subject's files, from 1. `turn` is which of the test's people it is, from 0 (adShown's).
+ * Each reader takes the way used least so far, so every banner is in each of its places equally often, and so are the ones left out when a set is too big for one page.
+ * A tie goes to what every second reader has had least, because computers and phones often take turns and only one of them shows a given size.
+ */
+export function bannersPlaced(subject: Subject, device: Device, turn = 0): { n: number; slot: string; place: AdPlace }[] {
+  const { banners, seed } = readBanner(subject), places = BANNER_PLACES[device], sizes = places.map(([, s]) => s);
+  const own = banners.flatMap((b) => (b.slot && sizes.some((s) => s.includes(b.slot!)) ? [{ n: subject.files.indexOf(b.file) + 1, slot: b.slot }] : []));
+  const all = ways(own.map((b) => b.slot), sizes), from = [...seed].reduce((h, c) => (h * 31 + c.codePointAt(0)!) % 9973, 7) % all.length;
+  // How often each banner has been in each place (0 is left out), for even turns and for odd ones.
+  const width = places.length + 1, counts = [0, 1].map(() => Array<number>(own.length * width).fill(0));
+  for (let t = 0; ; t++) {
+    const mine = counts[t % 2]!, others = counts[1 - (t % 2)]!;
+    let pick = all[from]!, least = Infinity;
+    for (let k = 0; k < all.length; k++) {
+      const way = all[(from + k) % all.length]!;
+      let cost = 0;
+      way.forEach((p, i) => { const at = i * width + p + 1; cost += 1001 * mine[at]! + 1000 * others[at]!; });
+      if (cost < least) { least = cost; pick = way; }
+    }
+    if (t >= turn) return own.flatMap((b, i) => (pick[i]! < 0 ? [] : [{ ...b, place: places[pick[i]!]![0] }]));
+    pick.forEach((p, i) => { mine[i * width + p + 1]!++; });
+  }
+}
+/** The numbers of the tested banners a reader on this device is shown, in the files' order. With more sizes than one page takes, it depends on whose `turn` it is. */
+export const bannersShown = (subject: Subject, device: Device, turn = 0): number[] => bannersPlaced(subject, device, turn).map((b) => b.n);
 
 const MOST_POSTS = 6, MOST_GRID = 9;
 export type Profile = { style: Exclude<FeedStyle, "video">; name: string; handle: string; category: string; bio: string; link: string; followers: string; avatar: SubjectFile | null; posts: string[]; pictures: SubjectFile[]; seed: string };
