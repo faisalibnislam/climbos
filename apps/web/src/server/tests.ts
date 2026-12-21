@@ -126,6 +126,7 @@ function apart<T extends { name: string }>(files: T[]): T[] {
 const MOST_TEXT = 100_000;
 const NO_PAGES = "This Mac can’t play Page tests yet. Update climbOS, or run the test on climbOS servers.";
 const NO_EMAILS = "This Mac can’t play email tests yet. Update climbOS, or run the test on climbOS servers.";
+const NO_CONFIRM = "This Mac can’t confirm findings yet. Update climbOS, or run the test on climbOS servers.";
 /** What an email test may be told besides its subject line, text, files and link. `seed` and `brand` are set here when it starts. */
 const EMAIL_FIELDS = ["preview", "fromName", "fromAddress", "format", "seed", "brand"];
 /** name@domain.tld, with letters of any language in the domain. */
@@ -231,7 +232,7 @@ export async function emailOfTest(here: { token: string; team: NonNullable<TeamI
   return { preview: previewOf(email), text: email.text ?? textOf(email.html ?? "") };
 }
 /** Checks what was asked for and turns it into the engine's setup. */
-type Who = { token: string; team: TeamId; signedIn?: boolean; /** Played by the Mac app, which can also reach websites on its own network. */ place?: "cloud" | "mac"; /** The chat app that plays the visitors. */ chat?: string; /** The Mac app said its helper plays Page tests. */ macPages?: boolean; /** The Mac app said its helper plays newsletter and cold email tests. */ macEmails?: boolean };
+type Who = { token: string; team: TeamId; signedIn?: boolean; /** Played by the Mac app, which can also reach websites on its own network. */ place?: "cloud" | "mac"; /** The chat app that plays the visitors. */ chat?: string; /** The Mac app said its helper plays Page tests. */ macPages?: boolean; /** The Mac app said its helper plays newsletter and cold email tests. */ macEmails?: boolean; /** The Mac app said it plays the second group that confirms findings. */ macConfirm?: boolean };
 export async function prepare(who: Who, input: StartInput, { defaults, use, models: chooses, pays }: Start, resolved?: Subject) {
   const found = startInput.safeParse(input);
   if (!found.success) return bad(readable(found.error));
@@ -241,6 +242,8 @@ export async function prepare(who: Who, input: StartInput, { defaults, use, mode
   // A Mac app's helper plays a page only when that app says so; a 1.7.1 build without it exists. Emails need their own word.
   const inbox = i.subject && KINDS[i.subject.type as Subject["type"]]?.inbox;
   if (i.subject && (who.place === "mac" || who.chat) && !(inbox ? who.macEmails : who.macPages)) return bad(inbox ? NO_EMAILS : NO_PAGES);
+  // A Mac app that doesn't say it confirms findings would play the first group and leave the second waiting.
+  if (i.confirm && (who.place === "mac" || who.chat) && !who.macConfirm) return bad(NO_CONFIRM);
   const other = i.other && address(i.other.url);
   // A condition is told in a website's words, such as "You looked around this site", so it stays with full website tests.
   if (i.condition && (i.quick || other || i.subject)) return bad("Trial conditions work with a full test of one website.");

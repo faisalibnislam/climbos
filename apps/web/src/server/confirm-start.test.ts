@@ -66,6 +66,16 @@ describe("a test that confirms its findings", () => {
     expect(audiencesOf({ url: "https://shop.example.com", confirm: true, sets: ["built-in"] })).toBeNull();
   });
 
+  test("on This Mac only when the Mac app says it confirms findings", async () => {
+    const NO_CONFIRM = "This Mac can’t confirm findings yet. Update climbOS, or run the test on climbOS servers.";
+    const site = { url: "https://shop.example.com", confirm: true };
+    expect(await failure(prepare({ ...who, place: "mac" }, site, start))).toBe(NO_CONFIRM);
+    expect(await failure(prepare({ ...who, place: "mac", macEmails: true }, { ...newsletter, confirm: true }, start))).toBe(NO_CONFIRM);
+    expect((await prepare({ ...who, place: "mac", macConfirm: true }, site, start)).setup.confirm!.personas).toHaveLength(3);
+    // On climbOS servers it always works.
+    expect((await prepare(who, site, start)).setup.confirm!.personas).toHaveLength(3);
+  });
+
   test("the cloud is told about the 3 extra people", async () => {
     await startTest({ ...who, source: "web" }, { ...newsletter, confirm: true }, start);
     expect(created[0]!.visitors).toBe(6);

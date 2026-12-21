@@ -96,10 +96,10 @@ export const custom = {
   },
   "auth.deleteAccount": async (a: Ask, _: object) => { await cloud("auth.deleteAccount", { token: signedIn(a) }); await forget(); },
 
-  "tests.start": async (a: Ask, p: StartInput & { team: Team; signedIn?: boolean; /** "mac" plays it in the Mac app, with `chat` by a chat app on that Mac. The backend lets only staff do that. */ place?: "cloud" | "mac"; chat?: string; /** The Mac app said it plays Page tests. */ macPages?: boolean; /** And newsletter and cold email tests. */ macEmails?: boolean }) => {
+  "tests.start": async (a: Ask, p: StartInput & { team: Team; signedIn?: boolean; /** "mac" plays it in the Mac app, with `chat` by a chat app on that Mac. The backend lets only staff do that. */ place?: "cloud" | "mac"; chat?: string; /** The Mac app said it plays Page tests. */ macPages?: boolean; /** And newsletter and cold email tests. */ macEmails?: boolean; /** And the second group that confirms findings. */ macConfirm?: boolean }) => {
     const token = signedIn(a), start = await cloud("teams.get", { token, team: p.team });
     const mac = p.place === "mac", chat = mac && p.chat ? String(p.chat).slice(0, 40) : undefined;
-    return await startTest({ token, team: p.team, source: chat ? "chat" : mac ? "mac" : "web", place: mac ? "mac" : "cloud", chat, signedIn: p.signedIn === true, macPages: p.macPages === true, macEmails: p.macEmails === true }, p, start);
+    return await startTest({ token, team: p.team, source: chat ? "chat" : mac ? "mac" : "web", place: mac ? "mac" : "cloud", chat, signedIn: p.signedIn === true, macPages: p.macPages === true, macEmails: p.macEmails === true, macConfirm: p.macConfirm === true }, p, start);
   },
   /** An audience test: the same choices as a test, with two groups or more in `sets`. One linked test per audience. */
   "tests.startAudiences": async (a: Ask, p: StartInput & { team: Team; signedIn?: boolean; /** A chat app on the Mac plays every audience, one after another. */ chat?: string; /** The Mac app said it plays Page tests. */ macPages?: boolean; /** And newsletter and cold email tests. */ macEmails?: boolean }) => {

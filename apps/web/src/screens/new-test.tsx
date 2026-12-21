@@ -18,7 +18,7 @@ import { SignInWindow } from "./window";
 import { confirmNote } from "./seen-tag";
 import { MoreCompetitors } from "./compare-extra";
 import { ChatPrompt, RunOn, useChatApp, useLocalMcp } from "./chat-app";
-import { afterStart, fromLink, macPlaysEmails, macPlaysPages, offersMac, waitsForMac, pageOf, pickType, subjectStart, TypePicker } from "./new-test-types";
+import { afterStart, fromLink, macPlaysConfirm, macPlaysEmails, macPlaysPages, offersConfirm, offersMac, waitsForMac, pageOf, pickType, subjectStart, TypePicker } from "./new-test-types";
 import { edited } from "@/lib/templates";
 import { isInbox, SubjectForm, subjectWhy } from "./new-test-email";
 import { addFiles, removeFile, retryFile, useDraftChanges } from "@/lib/uploads";
@@ -80,12 +80,14 @@ function Starting() {
   // Only a Mac app that says it plays Page tests (or emails) offers This Mac or a chat app for one. Until it has answered, such a test waits.
   const macInfo = useMacInfo(), type = page?.type ?? "website", inbox = isInbox(type), macPages = offersMac(type, macInfo), asking = waitsForMac(type, macInfo);
   const canChat = Boolean(mcp?.canStart) && !two && !scheduled && !quick && macPages, chat = canChat && byChat ? chatApp : null;
+  const mac = useMac(), here = (mac && macPages && !two && !scheduled && !many && d.place === "mac") || chat !== null;
   // 3 more people can confirm the findings of one test of one group on credit. A quick check of an email does unless switched off.
-  const confirms = !two && !many && !scheduled && !chat, confirm = confirms && (d.confirm ?? confirmDefault(type, d.kind)), extra = t ? estimateConfirm(t.use) : 0;
+  // On This Mac only when the Mac app says it plays the second group.
+  const confirms = !two && !many && !scheduled && !chat && offersConfirm(here, macInfo), confirm = confirms && (d.confirm ?? confirmDefault(type, d.kind)), extra = t ? estimateConfirm(t.use) : 0;
   const cost = t ? (counts.reduce((sum, n) => sum + estimate(t.use, n), 0) * sites + (confirm ? extra : 0)) * (real ? 1 : 1.5) : null;
   // The usual limit makes room for the second group. The limit counts credit, which costs half again.
   const limit = d.limit ?? (quick ? Math.min(usual, 4) : usual) + (confirm ? Math.ceil(extra * (own ? 1 : 1.5)) : 0);
-  const url = webAddress(d.address), mac = useMac(), here = (mac && macPages && !two && !scheduled && !many && d.place === "mac") || chat !== null, macSignIns = useMacSignIns(), local = url !== null && isPrivate(url) && !here, broke = credit !== undefined && !own && credit.balance <= 0 && !chat;
+  const url = webAddress(d.address), macSignIns = useMacSignIns(), local = url !== null && isPrivate(url) && !here, broke = credit !== undefined && !own && credit.balance <= 0 && !chat;
   const host = url ? hostOf(url) : "", { data: kept } = useData("signIns.list", { team }), saved = here ? Boolean(macSignIns.hosts?.includes(host)) : Boolean(kept?.some((k) => k.host === host)), needs = !two && !page && d.signedIn && !saved && !chat, held = !url || local || needs || asking || subjectWhy(d) !== null || (two && (!second || isPrivate(second) || second === url)) || (typed.length > 0 && extraWrong) || (!page && d.mode === "task" && !d.task.trim()), [signing, setSigning] = useState(false);
   const why = subjectWhy(d) ? subjectWhy(d) : asking ? "Checking what this Mac can play." : !url ? "Type the website’s address." : local ? "That address isn’t open to the internet." : two && !second ? "Type the second address." : two && second && (isPrivate(second) || second === url) ? "Check the second address." : needs ? "Sign in to the website first." : typed.length > 0 && extraWrong ? "Check the competitors’ addresses." : !page && d.mode === "task" && !d.task.trim() ? "Type the task for visitors." : broke && !scheduled ? "The team has no credit." : null;
   const start = () => act(async () => {
@@ -95,7 +97,7 @@ function Starting() {
       // A page: readers read it as it is, so there is no task, sign-in or trial condition, and the website only names the brand.
       ...(page ? { ...subjectStart({ ...d, subject: page }), mode: "motivation" as const, task: "", signedIn: false, goal: undefined, condition: undefined } : {}) };
     const run = scheduled ? await call("schedules.create", { ...test, every: repeat, firstAt: repeat === "update" ? 0 : firstTime(repeat, d.day, d.hour), drop: d.drop }).then(() => null)
-      : many ? await call("tests.startAudiences", { ...test, ...(chat ? { chat, signedIn: false } : {}), macPages: macPlaysPages(macInfo) || undefined, macEmails: macPlaysEmails(macInfo) || undefined }) : await call("tests.start", { ...test, place: here ? "mac" : undefined, macPages: macPlaysPages(macInfo) || undefined, macEmails: macPlaysEmails(macInfo) || undefined, ...(chat ? { chat, signedIn: false } : {}), other: two ? { url: d.other, relation: d.kind as "competitor" | "versions", ...(typed.length ? { more: typed } : {}) } : undefined });
+      : many ? await call("tests.startAudiences", { ...test, ...(chat ? { chat, signedIn: false } : {}), macPages: macPlaysPages(macInfo) || undefined, macEmails: macPlaysEmails(macInfo) || undefined }) : await call("tests.start", { ...test, place: here ? "mac" : undefined, macPages: macPlaysPages(macInfo) || undefined, macEmails: macPlaysEmails(macInfo) || undefined, macConfirm: macPlaysConfirm(macInfo) || undefined, ...(chat ? { chat, signedIn: false } : {}), other: two ? { url: d.other, relation: d.kind as "competitor" | "versions", ...(typed.length ? { more: typed } : {}) } : undefined });
     draft.now = afterStart(draft.now);
     refresh("runs.list", "schedules.list", "projects.list");
     if (run && "runs" in run) { if (chat) await playHere(team, run.runs[0]!).catch(() => undefined); router.push(`/app/studies/${run.study}`); return; }

@@ -161,6 +161,19 @@ describe("where a Page test may run", () => {
   });
 });
 
+describe("Confirm findings on This Mac", () => {
+  test("is offered only when the Mac app says it confirms findings; on climbOS servers always", async () => {
+    const { macPlaysConfirm, offersConfirm } = await import("./new-test-types");
+    for (const no of [{ version: "1.7.2", emails: true }, { confirm: false }, {}, undefined, null]) expect(macPlaysConfirm(no)).toBe(false);
+    expect(macPlaysConfirm({ confirm: true })).toBe(true);
+    expect(offersConfirm(true, { version: "1.7.2", emails: true })).toBe(false);
+    expect(offersConfirm(true, undefined)).toBe(false);
+    expect(offersConfirm(true, { confirm: true })).toBe(true);
+    expect(offersConfirm(false, { version: "1.7.2" })).toBe(true);
+    expect(offersConfirm(false, null)).toBe(true);
+  });
+});
+
 describe("a Page test in the Mac app", () => {
   test("waits to start until the Mac app has said whether it plays pages", async () => {
     const { waitsForMac } = await import("./new-test-types");

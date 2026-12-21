@@ -5,6 +5,7 @@ climbOS 1.5.14 and older were a different app for leads and outreach. They are i
 ## Unreleased
 
 - Plays newsletter and cold email tests.
+- Plays the second group of 3 people that confirms a test's findings, so New test offers Confirm findings on This Mac.
 
 ## 1.7.2
 

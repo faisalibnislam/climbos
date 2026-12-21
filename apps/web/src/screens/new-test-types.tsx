@@ -11,12 +11,19 @@ import type { Draft, DraftFile, DraftSubject } from "./app";
 
 export { refuseFile };
 
-/** What the Mac app says of itself. `pages` is set only by builds whose helper plays Page tests, `emails` by those that play newsletters and cold emails. */
-export type MacInfo = { version?: string; pages?: boolean; emails?: boolean } | null | undefined;
+/**
+ * What the Mac app says of itself. `pages` is set only by builds whose helper plays Page tests, `emails` by those that play newsletters
+ * and cold emails, `confirm` by those that play the second group that confirms findings.
+ */
+export type MacInfo = { version?: string; pages?: boolean; emails?: boolean; confirm?: boolean } | null | undefined;
 /** Whether the Mac app plays Page tests, on this Mac or with a chat app. Only its own word counts: missing, older or still asking is no. */
 export const macPlaysPages = (info: MacInfo) => info?.pages === true;
 /** Whether the Mac app plays newsletter and cold email tests, in the same way. */
 export const macPlaysEmails = (info: MacInfo) => info?.emails === true;
+/** Whether the Mac app plays the second group that confirms a test's findings. 1.7.2 and older ignore it. */
+export const macPlaysConfirm = (info: MacInfo) => info?.confirm === true;
+/** Whether Confirm findings is offered: on climbOS servers always, on This Mac only when the Mac app says it plays it. */
+export const offersConfirm = (here: boolean, info: MacInfo) => !here || macPlaysConfirm(info);
 /** Whether the Mac app plays this type of test: a website always, a page or an email only when it says so, anything newer not yet. */
 export function macPlays(type: SubjectType, info: MacInfo): boolean {
   if (type === "website") return true;
