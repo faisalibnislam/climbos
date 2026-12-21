@@ -3,7 +3,8 @@
 // the people who click go on to its landing page. Lengths are counted by the engine's own rule, so the form and the free checks agree.
 import { AD_LIMITS, adLength, hostOf, KINDS, linesOf, webAddress, type SubjectType } from "@climbos/engine";
 import { oneLine } from "@/lib/subject-lines";
-import { Card, cx, Field, Icon, Notice, Row, Switch, TextArea, Waiting } from "@/ui/kit";
+import { applyTemplate, templatesFor } from "@/lib/templates";
+import { Card, cx, Field, Icon, Notice, Row, Switch, TextArea, Tiles, Waiting } from "@/ui/kit";
 import { draft, type Draft, type DraftSubject } from "./app";
 import { pageOf } from "./new-test-types";
 
@@ -75,8 +76,16 @@ export function AdForm({ d, set, here = false }: { d: Draft; set: (part: Partial
   const change = (part: Partial<DraftSubject>) => set({ subject: { ...s, ...part } }), field = (k: string) => (v: string) => change({ fields: { ...fields, [k]: v } });
   // The website, from the address the ad opens, once that is typed in full.
   const site = () => { const opens = webAddress(draft.now.subject?.fields?.finalUrl ?? ""); if (opens && !draft.now.address.trim()) set({ address: `https://${hostOf(opens)}` }); };
+  const templates = templatesFor(s.type), picked = templates.find((t) => t.id === d.template);
+  // A template only sets who searches and how; the ad and the website stay as typed.
+  const start = (id: string) => { const t = templates.find((x) => x.id === id); if (t) { const { set: group, sets, count, devices, kind, limit, confirm, landing, template } = applyTemplate(d, t); set({ set: group, sets, count, devices, kind, limit, confirm, landing, template }); } };
   return (
     <>
+      <section className="flex flex-col gap-2">
+        <h2 className="text-section-title">Start from a template</h2>
+        <p className="text-meta text-fg-2">Sets who searches and how. Your ad stays as typed.</p>
+        <Tiles<string> label="Start from a template" value={picked?.id ?? ""} onChange={start} options={templates.map((t) => ({ id: t.id, title: t.title, note: t.note, icon: t.quick ? "bolt" : "rectangle-ad" }))} />
+      </section>
       <section className="flex flex-col gap-2">
         <h2 className="text-section-title">The search</h2>
         <Field label="Search term" placeholder="Such as emergency plumber" maxLength={80} height="h-10" value={s.title} onChange={(title) => change({ title })} />

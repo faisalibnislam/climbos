@@ -9,18 +9,19 @@ import { applyTemplate, edited, TEMPLATES, templatesFor } from "./templates";
 const byId = (id: string) => TEMPLATES.find((t) => t.id === id)!;
 
 describe("templates", () => {
-  test("there are eight, four for each email type, and each uses a group that exists", () => {
-    expect(TEMPLATES).toHaveLength(8);
+  test("there are twelve, four for each email type and search ads, and each uses a group that exists", () => {
+    expect(TEMPLATES).toHaveLength(12);
+    expect(templatesFor("searchAd").map((t) => t.id)).toEqual(["ad-local-service", "ad-online-shop", "ad-business-software", "ad-quick"]);
     expect(templatesFor("newsletter").map((t) => t.id)).toEqual(["monthly-newsletter", "sale-newsletter", "product-update", "newsletter-quick"]);
     expect(templatesFor("coldEmail").map((t) => t.id)).toEqual(["cold-first", "cold-follow-up", "cold-small-business", "cold-quick"]);
     expect(templatesFor("website")).toEqual([]);
-    expect(new Set(TEMPLATES.map((t) => t.id)).size).toBe(8);
+    expect(new Set(TEMPLATES.map((t) => t.id)).size).toBe(12);
     for (const t of TEMPLATES) expect(builtIn.some((b) => b.id === t.set), t.id).toBe(true);
   });
 
   test("the quick ones are the only ones with three readers", () => {
     for (const t of TEMPLATES) expect(t.quick).toBe(t.count === 3);
-    expect(TEMPLATES.filter((t) => t.quick).map((t) => t.id)).toEqual(["newsletter-quick", "cold-quick"]);
+    expect(TEMPLATES.filter((t) => t.quick).map((t) => t.id)).toEqual(["newsletter-quick", "cold-quick", "ad-quick"]);
   });
 
   test("a sale newsletter sets its audience and keeps the email as typed", () => {
@@ -57,6 +58,31 @@ describe("templates", () => {
     for (const part of [{ count: 5 }, { devices: "phone" as const }, { kind: "quick" as const }, { set: "built-in" }]) expect(edited(part)).toEqual({ ...part, template: undefined });
     expect(edited({ address: "x.com" })).toEqual({ address: "x.com" });
     expect(edited({ count: 3, template: "cold-quick" })).toEqual({ count: 3, template: "cold-quick" });
+  });
+
+  test("the ad templates are the ones agreed", () => {
+    expect(templatesFor("searchAd").map((t) => [t.title, t.note, t.set, t.count, t.devices, t.quick, t.confirm, Boolean(t.landing)])).toEqual([
+      ["Local service", "A mix of Americans, searching on phones", "us-mix-1", 10, "phone", false, false, true],
+      ["Online shop", "Shoppers in the US, on phones and computers", "us-shoppers", 10, "mixed", false, false, true],
+      ["Software for business", "Professionals in the US, on a computer", "us-professionals", 10, "desktop", false, false, true],
+      ["Quick headline check", "Three searchers, a mix of Americans", "us-mix-1", 3, "mixed", true, true, false],
+    ]);
+    // The server refuses the pair, so no template may ask for both.
+    for (const t of TEMPLATES) expect(Boolean(t.landing && t.confirm), t.id).toBe(false);
+  });
+
+  test("an ad template sets the landing page test, keeps the ad as typed and a limit the person set", () => {
+    const d = pickType(blank(), "searchAd");
+    d.subject = { ...d.subject!, title: "emergency plumber", fields: { headlines: "A\nB\nC" } };
+    const out = applyTemplate({ ...d, limit: 20, address: "larkfield.example" }, byId("ad-online-shop"));
+    expect(out).toMatchObject({ set: "us-shoppers", sets: [], count: 10, devices: "mixed", kind: "full", landing: true, limit: 20, address: "larkfield.example", template: "ad-online-shop" });
+    expect(out.subject).toBe(d.subject);
+    expect(applyTemplate({ ...d, landing: true }, byId("ad-quick")).landing).toBe(false);
+    expect(applyTemplate({ ...d, landing: true }, byId("sale-newsletter")).landing).toBe(false);
+  });
+
+  test("changing the landing page test or the confirming group by hand puts away the mark too", () => {
+    for (const part of [{ landing: true, place: "cloud" as const }, { confirm: false }]) expect(edited(part)).toStrictEqual({ ...part, template: undefined });
   });
 
   test("arrow keys on tiles with none picked go to the first or the last", () => {
