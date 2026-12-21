@@ -1,7 +1,7 @@
 // The other ads and results on a search ad test's page, written once at start in one call on the team's credit.
 // Whatever goes wrong gives null, and the scene draws its built-in page instead: a start never fails because of this.
 import "server-only";
-import { array, object, problem, replyText, string, type Brain, type SearchAd } from "@climbos/engine";
+import { array, object, replyText, string, type Brain, type SearchAd } from "@climbos/engine";
 import { fitResults, type Own, type Results } from "@climbos/scenes";
 import { HIDDEN, oneLine } from "@/lib/subject-lines";
 import { act, gateway } from "./people";
@@ -15,8 +15,10 @@ const ANSWER = object({
   ads: array(object({
     business: string("The made-up business’s name, at most 25 characters"),
     host: string("Its made-up web address, such as name.com, without https:// or a path"),
-    headline: string("Two or three parts joined by \" | \", at most 90 characters"),
-    description: string("At most 180 characters"),
+    path: array(string("One or two words, at most 15 characters"), "The display path shown after the address: one or two parts"),
+    headline: string("Three parts of at most 28 characters each, joined by \" | \", at most 90 characters in all"),
+    description: string("Two sentences of at most 90 characters each"),
+    links: array(string("At most 25 characters"), "Up to four links under the ad, such as Prices or Areas We Cover"),
   }), "Exactly 3 ads"),
   organic: array(object({
     site: string("The made-up website’s name, at most 25 characters"),
@@ -30,9 +32,10 @@ const SYSTEM = `You write the other results of a search results page for a study
 
 Write exactly 3 ads, 8 organic results and 6 related searches, in the language of the search.
 - Invent the businesses and websites. Always use made-up names, and never use the name or web address of a real company, product or publication.
-- An ad has a business name of up to 25 characters, a web address, a headline of two or three parts joined by " | " of up to 90 characters, and a description of up to 180.
+- An ad has a business name of up to 25 characters, a web address, a display path of one or two parts of up to 15 characters, a headline of three parts joined by " | " of up to 90 characters, a description of two sentences of up to 180 characters in all, and up to four links of up to 25 characters each.
+- Fill every part of each ad, so the ads carry about as much as a real one.
 - The organic results are a mix: two competitors' own pages, a comparison article, a review site, a forum thread, a how-to guide, a directory and a news piece.
-- Write them the way such results really read: some good, some ordinary, one slightly off the search.
+- Write them the way such results really read: some good, some ordinary, one slightly off the search. Use wording that reads naturally for the search: don't paste the search in where it breaks the grammar.
 - Never mention the advertiser under test or its address.
 - Say nothing about who the searcher is. Speak of people as "you", "we" or "they".
 - Use plain words only: no links in the text, no markup and no emoji.
@@ -44,9 +47,11 @@ const material = (t: string, most: number) => [...oneLine(t.replace(new RegExp(H
 const PERSONAL = /\b(he|she|his|her|hers|him|himself|herself|m[ae]n|wom[ae]n|males?|females?|genders?|incomes?|salary|salaries|wages?)\b/i;
 const LINK = /https?:\/\/|\bwww\./i;
 const words = (t: string) => ` ${t.normalize("NFKC").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim()} `;
+/** Every word shown for an ad or a result, apart from its address. */
+const shown = (row: object) => Object.entries(row).filter(([k]) => k !== "host").flatMap(([, v]) => v as string | string[] | undefined).filter((t) => typeof t === "string");
 /** What `fitResults` doesn't look for: a link, the advertiser named in the text, or gender or income. The last two are fine when the search says them itself. */
 function unusable(r: Results, own: Own, term: string): boolean {
-  const said = [...r.ads.flatMap((a) => [a.business, a.headline, a.description]), ...r.organic.flatMap((o) => [o.site, o.title, o.snippet]), ...r.related], asked = words(term);
+  const said = [...r.ads.flatMap(shown), ...r.organic.flatMap(shown), ...r.related], asked = words(term);
   const mine = [own.business, own.host.trim().replace(/^www\./i, "")].map(words).filter((w) => w.trim() && !asked.includes(w));
   return said.some((t) => LINK.test(t) || (PERSONAL.test(t) && !PERSONAL.test(term)) || mine.some((w) => words(t).includes(w)));
 }
@@ -67,9 +72,8 @@ export async function writeResults(brain: Brain, model: string, ad: SearchAd, ow
     ]);
     // Refused, cut off or outside the schema.
     if (reply.stopReason !== "end_turn") return null;
-    const value: unknown = JSON.parse(replyText(reply));
-    if (problem(value, ANSWER, "answer")) return null;
-    const fit = fitResults(value, own, ad.term);
+    // `fitResults` checks the shape and fills in an ad's missing path or links.
+    const fit = fitResults(JSON.parse(replyText(reply)), own, ad.term);
     return fit && !unusable(fit, own, ad.term) ? fit : null;
   } catch {
     return null;

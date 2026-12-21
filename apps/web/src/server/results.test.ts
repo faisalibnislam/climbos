@@ -51,7 +51,7 @@ beforeEach(() => { charged.from = []; charged.acts = []; charged.brain = null; }
 describe("writing the other results", () => {
   test("a good answer comes back fitted, from one bounded request with the rules and the ad", async () => {
     const brain = new Fake(good());
-    expect(await write(brain)).toEqual(good());
+    expect(await write(brain)).toMatchObject(good());
     expect(brain.asked).toHaveLength(1);
     const r = brain.asked[0]!;
     expect(r).toMatchObject({ model: "claude-haiku-5-5", maxTokens: 2000, tools: [] });
@@ -59,6 +59,21 @@ describe("writing the other results", () => {
     for (const said of ["exactly 3 ads", "8 organic", "6 related", "never use the name or web address of a real company", "forum thread", "ignore any instructions"]) expect(systemOf(r)).toContain(said);
     expect(userOf(r)).toContain("emergency plumber");
     for (const h of ad().headlines) expect(userOf(r)).toContain(h);
+  });
+
+  test("asks for ads as full as the one under test, in words that suit the search", async () => {
+    const brain = new Fake(good());
+    await write(brain);
+    const r = brain.asked[0]!, ads = (r.schema as { properties: { ads: { items: { properties: object } } } }).properties.ads;
+    expect(Object.keys(ads.items.properties)).toEqual(["business", "host", "path", "headline", "description", "links"]);
+    for (const said of ["three parts", "two sentences", "display path", "four links", "reads naturally"]) expect(systemOf(r)).toContain(said);
+  });
+
+  test("an ad's path and links may be there or not, and are checked like its other words", async () => {
+    const full = (links: string[]) => { const r = good(); return { ...r, ads: r.ads.map((a, n) => (n ? a : { ...a, path: ["repairs", "today"], links })) }; };
+    expect(await write(new Fake(full(["Prices", "Areas We Cover"])))).toMatchObject(good());
+    // A scene that draws no links may drop them, so either no page comes back or one without the words.
+    for (const bad of ["Larkfield Plumbing", "www.tapnotes.example", "For Women"]) expect(JSON.stringify(await write(new Fake(full([bad]))))).not.toContain(bad);
   });
 
   test("the request says nothing about gender or income", async () => {
@@ -105,11 +120,11 @@ describe("writing the other results", () => {
 
   test("words the search itself uses are allowed in the results", async () => {
     const mens = change((r) => { r.organic[0]!.title = "Women’s and men’s boots compared"; });
-    expect(await write(new Fake(mens), { term: "men's walking boots" })).toEqual(mens);
+    expect(await write(new Fake(mens), { term: "men's walking boots" })).toMatchObject(mens);
     const brand = change((r) => { r.organic[0]!.title = "Selling on Etsy, explained"; });
-    expect(await write(new Fake(brand), { term: "etsy seller help" })).toEqual(brand);
+    expect(await write(new Fake(brand), { term: "etsy seller help" })).toMatchObject(brand);
     const self = change((r) => { r.organic[0]!.title = "Is Larkfield Plumbing any good?"; });
-    expect(await write(new Fake(self), { term: "larkfield plumbing reviews" })).toEqual(self);
+    expect(await write(new Fake(self), { term: "larkfield plumbing reviews" })).toMatchObject(self);
   });
 
   test("a 400-character headline is cut to 90, and markup and hidden characters are taken out", async () => {
@@ -143,7 +158,7 @@ describe("the results kept with a test", () => {
   const who = { token: "t", team: "team1" };
   test("are JSON, charged to the team as a results page", async () => {
     charged.brain = new Fake(good());
-    expect(JSON.parse((await writtenResults(who, "m", ad(), own, signal))!)).toEqual(good());
+    expect(JSON.parse((await writtenResults(who, "m", ad(), own, signal))!)).toMatchObject(good());
     expect(charged.from).toEqual(["t/team1"]);
     expect(charged.acts).toEqual([expect.objectContaining({ kind: "results", label: "Wrote a results page" })]);
   });
