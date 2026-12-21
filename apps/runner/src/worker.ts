@@ -1,6 +1,8 @@
 // Takes waiting tests from the cloud and plays them.
 import { CloudError } from "@climbos/cloud/client";
 import { completed, everyVisit, kindOf, RunEngine, scorecard, Stopped, type Brain, type Device, type Leaning, type Progress, type Run, type Store, type Visit } from "@climbos/engine";
+import { emailOf } from "@climbos/email";
+import { nodeDns, type Dns } from "@climbos/email/node";
 import { reportError } from "@climbos/errors/node";
 import type { Scene } from "@climbos/scenes";
 import { auditor } from "./audit.ts";
@@ -24,7 +26,7 @@ async function steady<T>(work: () => Promise<T>): Promise<T> {
 export class Worker {
   private playing = new Map<string, { engine: RunEngine; lease: string; done: Promise<void> }>();
   private stopping = false;
-  constructor(private o: { cloud: Cloud; /** Pays for and sends requests to Claude. The Mac app gives a brain with each test instead. */ gateway?: Gateway; proxy: Proxy; reach?: Reach; atOnce: number; parallel: number; pauseLimit?: number; beat?: number }) {}
+  constructor(private o: { cloud: Cloud; /** Pays for and sends requests to Claude. The Mac app gives a brain with each test instead. */ gateway?: Gateway; proxy: Proxy; reach?: Reach; atOnce: number; parallel: number; pauseLimit?: number; beat?: number; /** Where an email's sender is looked up. Tests give a fake one. */ dns?: Dns }) {}
 
   get busy() { return this.playing.size; }
   /** Takes tests while there is room. Returns how many it took. */
@@ -82,9 +84,11 @@ export class Worker {
       }).catch(() => null);
     };
     let drawn: Promise<(device: Device) => Scene> | null = null;
-    /** Drawn once. A drawing that was stopped or failed is tried again by the next caller. */
-    const sceneOf = (signal: AbortSignal) => (drawn ??= (async () => scenes(subject!, await subjectFiles(subject!, download, { engine: await engineOf(), signal })))()
-      .catch((e: unknown) => { drawn = null; throw e; }));
+    /** Drawn once. A drawing that was stopped or failed is tried again by the next caller. An email test reads its email from the files first. */
+    const sceneOf = (signal: AbortSignal) => (drawn ??= (async () => {
+      const files = await subjectFiles(subject!, download, { engine: await engineOf(), signal });
+      return scenes(subject!, files, kindOf(run.setup).inbox ? await emailOf(subject!, files) : undefined);
+    })().catch((e: unknown) => { drawn = null; throw e; }));
 
     // The second look at the findings needs the screens again. The cloud gives out the ones from before a restart.
     const kept = new Map<string, Uint8Array>();
@@ -119,13 +123,14 @@ export class Worker {
       audit: async (setup, progress, signal) => {
         if (subject) {
           progress("Getting the files");
-          return await subjectAuditor(await engineOf(), await sceneOf(signal), kindOf(setup), subject)(setup, progress, signal);
+          return await subjectAuditor(await engineOf(), await sceneOf(signal), kindOf(setup), subject, { dns: this.o.dns ?? nodeDns() })(setup, progress, signal);
         }
         if (run.setup.signedIn && !c.signIn) throw new CannotOpen("The saved sign-in is gone. Sign in to the website again, then start a new test.");
         return await auditor(await engineOf(), proxy, reach, c.signIn, run.setup.pages)(setup.url, progress, signal);
       },
-      browsers: async (device, need, signal, locale) => subject
-        ? await CloudBrowser.open(await engineOf(), device, need, proxy, signal, null, locale, (await sceneOf(signal))(device))
+      // Only an email reader is given a look: their screen is in light or dark mode.
+      browsers: async (device, need, signal, locale, look) => subject
+        ? await CloudBrowser.open(await engineOf(), device, need, proxy, signal, null, locale, (await sceneOf(signal))(device), look && (look.dark ? "dark" : "light"))
         : await CloudBrowser.open(await engineOf(), device, need, proxy, signal, run.setup.signedIn ? c.signIn : null, locale),
     });
 

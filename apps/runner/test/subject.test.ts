@@ -143,6 +143,16 @@ describe("tests of a page", () => {
     expect(files.map((f) => f.name)).toEqual(["page-1.png", "dot.gif"]);
   });
 
+  test("an email test fetches its .eml or .html and its fetched pictures, and nothing else", async () => {
+    const asked: string[] = [], subject: Subject = { type: "newsletter", title: "Sale", fields: {}, files: [
+      { name: "mail.eml", mime: "message/rfc822", size: 1, asset: "eml" }, { name: "web.html", mime: "text/html", size: 1, asset: "html" },
+      { name: "remote-1.png", mime: "image/png", size: 1, asset: "png", source: "https://cdn.example/a.png" }, { name: "menu.pdf", mime: "application/pdf", size: 1, asset: "pdf" },
+    ] };
+    const files = await subjectFiles(subject, async (a) => { asked.push(a); return new Uint8Array([1]); }, { engine });
+    expect(asked).toEqual(["eml", "html", "png"]);
+    expect(files.map((f) => [f.name, f.mime])).toEqual([["mail.eml", "message/rfc822"], ["web.html", "text/html"], ["remote-1.png", "image/png"]]);
+  });
+
   test("past 30 pages the scene says how many aren't shown", async () => {
     const subject: Subject = { type: "page", title: "Long", fields: {}, files: [{ name: "long.pdf", mime: "application/pdf", size: 1, asset: "a" }] };
     const files = await subjectFiles(subject, async () => makePdf(35), { engine });

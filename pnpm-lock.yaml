@@ -48,6 +48,9 @@ importers:
       '@climbos/cloud':
         specifier: workspace:*
         version: link:../cloud
+      '@climbos/email':
+        specifier: workspace:*
+        version: link:../../packages/email
       '@climbos/engine':
         specifier: workspace:*
         version: link:../../packages/engine

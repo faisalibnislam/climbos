@@ -6,6 +6,7 @@ import { Readable } from "node:stream";
 import type { ReadableStream } from "node:stream/web";
 import { CloudError } from "@climbos/cloud/client";
 import { ChatBrain, chatApp, chatSummary, ClaudeError, isPrivate, StreamReader, WrongAnswer, type Brain, type Run } from "@climbos/engine";
+import { clean, parseEml } from "@climbos/email";
 import { startErrors } from "@climbos/errors/node";
 import { launch } from "./browser.ts";
 import type { Cloud } from "./gateway.ts";
@@ -160,6 +161,9 @@ export class Helper {
 /** The smallest PDF pdf.js reads: one blank page. */
 const TINY_PDF = "%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj\n3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 200 100]>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF\n";
 
+/** The smallest email with HTML and CSS: reading and cleaning it uses postal-mime, sanitize-html, htmlparser2 and postcss. */
+const TINY_EML = "From: Shop <shop@example.com>\r\nSubject: Packed\r\nMIME-Version: 1.0\r\nContent-Type: text/html; charset=utf-8\r\n\r\n<style>.a{color:red}</style><p class=\"a\">Hello <a href=\"https://example.com\">there</a></p>\r\n";
+
 async function main() {
   startErrors({ app: "helper" }); // off unless the Mac app passes SENTRY_DSN, which a release build only does when it has one
   if (process.argv.includes("--check")) { // the release script asks whether everything the helper needs is in the app
@@ -170,6 +174,9 @@ async function main() {
     // A one-page PDF drawn as a picture, so a helper packed without pdf.js fails here and not in a person's test.
     const pdf = await pdfPages(new TextEncoder().encode(TINY_PDF), 1, browser);
     console.log(`pdf.js: ${pdf.total} page, ${pdf.pages[0]?.length ?? 0} bytes`);
+    // An email read and cleaned, so a helper packed without the email libraries fails here too.
+    const email = await parseEml(new TextEncoder().encode(TINY_EML)), cleaned = clean(email, { image: () => null, link: () => "/" });
+    console.log(`email: ${email.subject}, ${cleaned.html.length + cleaned.css.length} characters`);
     await browser.close(); await proxy.close();
     return;
   }

@@ -111,6 +111,14 @@ describe("clean: details", () => {
     const q = clean(email(`<img src="https://x/y.png">`), { ...o, image: () => "//evil.example/x.png" });
     expect(q.html).not.toContain("evil.example");
   });
+  it("asks the caller about a relative picture too, so a web version's pictures can be found", () => {
+    const asked: string[] = [];
+    const r = clean(email(`<img src="img/hero.png" alt="Hero"><img src="data:image/png;base64,AAAA" alt="Data">`), { ...o, image: (src) => { asked.push(src); return src === "img/hero.png" ? "/f/r/1" : null; } });
+    expect(asked).toContain("img/hero.png");
+    expect(r.html).toContain(`src="/f/r/1"`);
+    expect(r.html).not.toContain("data:");
+    expect(r.blocked).toBe(1);
+  });
   it("shows a text-only email with links", () => {
     const r = clean(email(null, "Hi <you>\n\nSee https://a.example/x?y=1 now.\n"), o);
     expect(r.html).toContain("Hi &lt;you&gt;");

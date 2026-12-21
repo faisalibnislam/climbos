@@ -4,6 +4,7 @@ import { INBOX, type Device, type Subject } from "@climbos/engine";
 import { clean, previewOf, type Email } from "@climbos/email";
 import { escape } from "./html.ts";
 import { fillers, hash, mulberry32, timeAt, type InboxType } from "./fillers.ts";
+import { pictureSize } from "./picture.ts";
 import type { Scene, SceneFile } from "./index.ts";
 
 const PICTURE = /^image\/(png|jpeg|gif|webp)$/i;
@@ -156,9 +157,10 @@ export function inboxScene(subject: Subject, files: SceneFile[], device: Device,
   const time = rows[at]!.time;
 
   // Pictures: inline ones from the email itself, remote ones only when the web server fetched them at start.
+  // Each is shown only when its first bytes are the type it claims and its own header gives a sane size.
   const shown = new Map<string, string>();
   const picture = (key: string, folder: "cid" | "r", f: { mime: string; bytes: Uint8Array } | undefined) => {
-    if (!f || !PICTURE.test(f.mime) || !f.bytes.length) return null;
+    if (!f || !PICTURE.test(f.mime) || !pictureSize(f.bytes, f.mime)) return null;
     let path = shown.get(key);
     if (!path) {
       path = `/f/${folder}/${[...shown.keys()].filter((k) => k.startsWith(`${folder}:`)).length + 1}`;
@@ -174,7 +176,10 @@ export function inboxScene(subject: Subject, files: SceneFile[], device: Device,
       const part = email.inline.find((p) => p.cid === id) ?? email.inline.find((p) => p.cid.toLowerCase() === id.toLowerCase());
       return picture(`cid:${part?.cid}`, "cid", part);
     }
-    const sf = subject.files.find((f) => f.source === src);
+    // A web version's pictures were fetched by their full address, read against its link.
+    let full = src;
+    if (subject.link) try { full = new URL(src, subject.link).href; } catch { /* keep as written */ }
+    const sf = subject.files.find((f) => f.source !== undefined && (f.source === src || f.source === full));
     const f = sf && files.find((x) => x.name === sf.name && x.from === undefined && !x.late);
     return picture(`r:${src}`, "r", f);
   };

@@ -4,6 +4,7 @@ import { INBOX, INBOX_OTHERS as ENGINE_OTHERS, type Subject } from "@climbos/eng
 import { emailOf, type Email } from "@climbos/email";
 import { fillers, INBOX_OTHERS, scene, type Scene } from "./index.ts";
 import POOL from "./fillers.json" with { type: "json" };
+import { gif, jpeg as jpegOf, png as pngOf, webp } from "./pictures.fixture.ts";
 
 const subject = (over: Partial<Subject> = {}): Subject => ({ type: "newsletter", title: "Our winter sale starts now", files: [], fields: {}, ...over });
 const email = (over: Partial<Email> = {}): Email => ({
@@ -141,7 +142,7 @@ describe("the tested email's page", () => {
     expect(s.files.has("/email/link/3")).toBe(false);
   });
   it("serves a cid: picture at /f/cid/1", () => {
-    const png = new Uint8Array([137, 80, 78, 71]);
+    const png = pngOf(64, 32);
     const s = scene(subject(), [], "desktop", email({ html: `<img src="cid:logo@x" alt="Logo"><img src="cid:gone@x" alt="Gone">`, inline: [{ cid: "logo@x", mime: "image/png", bytes: png }] }));
     expect(page(s, INBOX.email)).toContain(`<img src="/f/cid/1" alt="Logo" />`);
     expect(page(s, INBOX.email)).toContain("Image not shown: Gone");
@@ -149,7 +150,7 @@ describe("the tested email's page", () => {
     expect(s.files.get("/f/cid/1")?.mime).toBe("image/png");
   });
   it("serves a fetched remote picture at /f/r/1 and boxes one that wasn't fetched", () => {
-    const jpg = new Uint8Array([255, 216, 255]);
+    const jpg = jpegOf(600, 300);
     const s = scene(
       subject({ files: [{ name: "remote-1.jpg", mime: "image/jpeg", size: 3, asset: "a", source: "https://cdn.example/hero.jpg" }] }),
       [{ name: "remote-1.jpg", mime: "image/jpeg", bytes: jpg }],
@@ -164,6 +165,35 @@ describe("the tested email's page", () => {
     const s = scene(subject(), [], "desktop", email({ html: `<img src="cid:a" alt="Vector">`, inline: [{ cid: "a", mime: "image/svg+xml", bytes: new Uint8Array([60]) }] }));
     expect(page(s, INBOX.email)).toContain("Image not shown: Vector");
     expect([...s.files.keys()].some((k) => k.startsWith("/f/"))).toBe(false);
+  });
+  it("a web version's relative pictures are matched to the ones fetched from its link", () => {
+    const jpg = jpegOf(600, 300);
+    const s = scene(
+      subject({ link: "https://news.example/issues/5.html", files: [{ name: "remote-1.jpg", mime: "image/jpeg", size: 3, asset: "a", source: "https://news.example/issues/img/hero.jpg" }] }),
+      [{ name: "remote-1.jpg", mime: "image/jpeg", bytes: jpg }],
+      "desktop",
+      email({ html: `<img src="img/hero.jpg" alt="Hero"><img src="/img/other.jpg" alt="Other">` }),
+    );
+    expect(page(s, INBOX.email)).toContain(`<img src="/f/r/1" alt="Hero" />`);
+    expect(page(s, INBOX.email)).toContain("Image not shown: Other");
+  });
+  it("never serves a picture whose bytes aren't its type, or one far too big", () => {
+    const svg = new TextEncoder().encode(`<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>`);
+    const html = new TextEncoder().encode("<!doctype html><script>alert(1)</script>");
+    const inline = [
+      { cid: "svg", mime: "image/png", bytes: svg }, { cid: "page", mime: "image/gif", bytes: html }, { cid: "huge", mime: "image/png", bytes: pngOf(9000, 100) },
+      { cid: "lie", mime: "image/jpeg", bytes: pngOf(10, 10) }, { cid: "ok", mime: "image/webp", bytes: webp(40, 40) },
+    ];
+    const fetched = { name: "remote-1.gif", mime: "image/gif", bytes: html };
+    const s = scene(
+      subject({ files: [{ name: "remote-1.gif", mime: "image/gif", size: 3, asset: "a", source: "https://cdn.example/a.gif" }, { name: "remote-2.gif", mime: "image/gif", size: 3, asset: "b", source: "https://cdn.example/b.gif" }] }),
+      [fetched, { name: "remote-2.gif", mime: "image/gif", bytes: gif(7000, 7000) }],
+      "desktop",
+      email({ html: `${inline.map((i) => `<img src="cid:${i.cid}" alt="${i.cid}">`).join("")}<img src="https://cdn.example/a.gif" alt="fetched"><img src="https://cdn.example/b.gif" alt="big">`, inline }),
+    );
+    for (const alt of ["svg", "page", "huge", "lie", "fetched", "big"]) expect(page(s, INBOX.email)).toContain(`Image not shown: ${alt}`);
+    expect([...s.files.keys()].filter((k) => k.startsWith("/f/"))).toEqual(["/f/cid/1"]);
+    expect(s.files.get("/f/cid/1")?.mime).toBe("image/webp");
   });
   it("Review focus 4: cid.eml read through emailOf shows its inline picture", async () => {
     const bytes = new Uint8Array(await readFile(new URL("../../email/test/fixtures/cid.eml", import.meta.url)));

@@ -16,6 +16,7 @@
   "dependencies": {
     "@anthropic-ai/sdk": "1.23.0",
     "@climbos/cloud": "workspace:*",
+    "@climbos/email": "workspace:*",
     "@climbos/engine": "workspace:*",
     "@climbos/errors": "workspace:*",
     "@climbos/scenes": "workspace:*",

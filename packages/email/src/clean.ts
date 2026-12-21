@@ -258,7 +258,8 @@ export function clean(email: Email, o: CleanOptions): Cleaned {
       },
       img: (tag, attribs) => {
         const src = (attribs.src ?? "").trim();
-        const mine = src && (/^cid:/i.test(src) || /^https?:\/\//i.test(src)) ? o.image(src) : null;
+        // Every address is the caller's to look up, relative ones too (a web version's). Only a scene path it gives back is kept.
+        const mine = src && !/^(?:data|javascript|vbscript|blob|file):/i.test(src) ? o.image(src) : null;
         const alt = (attribs.alt ?? "").trim();
         const link = open[open.length - 1];
         if (link != null && alt) links[link - 1]!.text += ` ${alt} `;

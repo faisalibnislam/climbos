@@ -2,7 +2,9 @@
 import { readFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import path from "node:path";
-import { KINDS, type Auditor, type Device, type Kind, type Subject, type SubjectFile } from "@climbos/engine";
+import { KINDS, type Auditor, type Check, type Device, type Kind, type Subject, type SubjectFile } from "@climbos/engine";
+import { contentChecks, type Email } from "@climbos/email";
+import { authChecks, type Dns } from "@climbos/email/node";
 import { scene as draw, SCENE_URL, type Scene, type SceneFile } from "@climbos/scenes";
 import { webkit, type Browser as Engine, type Route } from "playwright";
 import { CloudBrowser } from "./browser.ts";
@@ -22,21 +24,37 @@ const isPdf = (f: SubjectFile) => f.mime === "application/pdf" || /\.pdf$/i.test
 /** A scene asks nothing of the network, so its browser needs no proxy. */
 const sealed: Proxy = { url: "", refused: new Set(), check: async () => {}, close: async () => {} };
 
-/** Checks a subject without Claude: the scene's text, the kind's free checks, and a picture on desktop and phone. */
-export const subjectAuditor = (engine: Engine, scene: Scene | ((device: Device) => Scene), kind: Kind, subject: Subject): Auditor => async (setup, progress, signal) => {
+/**
+ * Checks a subject without Claude: the scene's text, the kind's free checks, and a picture on desktop and phone.
+ * An inbox scene is read on its email's own page, and an email also gets the email checks: its content, and with `dns` how its sender is set up.
+ */
+export const subjectAuditor = (engine: Engine, scene: Scene | ((device: Device) => Scene), kind: Kind, subject: Subject, o: { dns?: Dns } = {}): Auditor => async (setup, progress, signal) => {
   if (setup.url !== SCENE_URL) throw new Error(`This ${kind.noun} couldn’t be opened. Start a new test.`);
   const of = (device: Device) => (typeof scene === "function" ? scene(device) : scene);
+  const { read, email } = of("desktop"), at = read ? new URL(read, SCENE_URL).href : setup.url;
+  // The DNS lookups take their time (15 seconds at most), so they go on while the browsers work.
+  const sending = email && o.dns && isEmail(subject.type) ? authChecks(email, { dns: o.dns, type: subject.type }) : Promise.resolve([]);
+  sending.catch(() => {});
   const desktop = await CloudBrowser.open(engine, "desktop", "none", sealed, signal, null, "en-US", of("desktop"));
   const phone = await CloudBrowser.open(engine, "phone", "none", sealed, signal, null, "en-US", of("phone"));
   try {
     progress(`Opening the ${kind.noun}`);
-    const loadSeconds = await desktop.open(setup.url), homeDesktop = (await desktop.picture()).jpeg, { title } = await desktop.state(), words = await desktop.text();
-    await phone.open(setup.url);
+    const loadSeconds = await desktop.open(at), homeDesktop = (await desktop.picture()).jpeg, { title } = await desktop.state(), words = await desktop.text();
+    await phone.open(at);
     const homePhone = (await phone.picture()).jpeg;
     signal.throwIfAborted();
-    return { audit: { pages: [{ url: setup.url, title, text: words.slice(0, AUDIT_TEXT), loadSeconds }], checks: kind.checks(subject) }, homeDesktop, homePhone };
+    const checks = [...kind.checks(subject), ...(email ? await emailChecks(email, subject, sending) : [])];
+    signal.throwIfAborted();
+    return { audit: { pages: [{ url: at, title, text: words.slice(0, AUDIT_TEXT), loadSeconds }], checks }, homeDesktop, homePhone };
   } finally { await Promise.allSettled([desktop.close(), phone.close()]); }
 };
+
+const isEmail = (type: Subject["type"]): type is "newsletter" | "coldEmail" => type === "newsletter" || type === "coldEmail";
+/** The email's own checks. The brand is the website the test named, kept by the server when it started. */
+async function emailChecks(email: Email, subject: Subject, sending: Promise<Check[]>): Promise<Check[]> {
+  if (!isEmail(subject.type)) return [];
+  return [...contentChecks(email, { type: subject.type, brand: subject.fields.brand ?? "" }), ...(await sending.catch(() => []))];
+}
 
 /**
  * Gets the files the subject's scene shows and turns each PDF into page pictures. A file the cloud can't hand out or a PDF that can't be read
@@ -65,10 +83,10 @@ export async function subjectFiles(subject: Subject, get: (asset: string, signal
   return out;
 }
 
-/** The scene for each device, drawn once. */
-export function scenes(subject: Subject, files: SceneFile[]): (device: Device) => Scene {
+/** The scene for each device, drawn once. An email test passes the email read from its file. */
+export function scenes(subject: Subject, files: SceneFile[], email?: Email): (device: Device) => Scene {
   const drawn = new Map<Device, Scene>();
-  return (device) => { let s = drawn.get(device); if (!s) drawn.set(device, (s = draw(subject, files, device))); return s; };
+  return (device) => { let s = drawn.get(device); if (!s) drawn.set(device, (s = draw(subject, files, device, email))); return s; };
 }
 
 // PDF pages, drawn by pdf.js inside WebKit. That needs nothing native besides the browser the runner already has, on a Mac and on Linux,

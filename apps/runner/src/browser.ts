@@ -57,14 +57,14 @@ export class CloudBrowser implements Browser {
   private constructor(readonly device: Device, private need: Need, private context: BrowserContext, private tab: Tab, private proxy: Proxy, private scene: Scene | undefined,
     /** In a scene: the addresses it asked for outside itself, all refused. */ readonly blocked: string[]) { this.zoom = need === "lowVision" ? 1.5 : 1; }
 
-  /** With a scene, the browser shows that page on its private host and nothing else. */
-  static async open(engine: Engine, device: Device, need: Need, proxy: Proxy, signal?: AbortSignal, signIn?: string | null, locale = "en-US", scene?: Scene): Promise<CloudBrowser> {
+  /** With a scene, the browser shows that page on its private host and nothing else. `colorScheme` is the screen's light or dark mode, when the test asks for one. */
+  static async open(engine: Engine, device: Device, need: Need, proxy: Proxy, signal?: AbortSignal, signIn?: string | null, locale = "en-US", scene?: Scene, colorScheme?: "light" | "dark"): Promise<CloudBrowser> {
     const size = viewport(device), zoom = need === "lowVision" ? 1.5 : 1;
     const context = await engine.newContext({
       // Zooming a browser makes the page's own window smaller and its pixels larger. This does the same.
       viewport: { width: Math.round(size.width / zoom), height: Math.round(size.height / zoom) }, deviceScaleFactor: imageScale(device) * zoom,
       userAgent: text.agents[device], locale, timezoneId: "America/New_York", acceptDownloads: false, serviceWorkers: "block", hasTouch: false,
-      ...(signIn ? { storageState: JSON.parse(signIn) as never } : {}),
+      ...(signIn ? { storageState: JSON.parse(signIn) as never } : {}), ...(colorScheme ? { colorScheme } : {}),
     });
     try {
       let browser: CloudBrowser | null = null;
