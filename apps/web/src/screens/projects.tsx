@@ -190,7 +190,7 @@ export function Projects() {
 
 // One project
 
-const kindOf = (t: Test) => (t.pair ? `${t.relation === "versions" ? "Two versions" : "Compared"}${t.other ? ` with ${t.other}` : ""}` : t.retest ? "Retest of a problem" : t.condition ? "Trial conditions" : t.kind === "quick" ? "Quick check" : "Full test");
+const kindOf = (t: Test) => (t.pair ? t.relation === "adToPage" ? "Ad to page" : `${t.relation === "versions" ? "Two versions" : "Compared"}${t.other ? ` with ${t.other}` : ""}` : t.retest ? "Retest of a problem" : t.condition ? "Trial conditions" : t.kind === "quick" ? "Quick check" : "Full test");
 const STATUS: Record<Test["status"], string> = { queued: "Waiting to start", running: "Running", paused: "Paused", finished: "", failed: "Didn’t finish", interrupted: "Stopped" };
 
 /** A project's grade and trend come from its website tests. A page test keeps its grade on its own row in the list. */

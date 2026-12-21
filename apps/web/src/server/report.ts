@@ -2,7 +2,8 @@
 import "server-only";
 import { earlierOf } from "@climbos/cloud/same";
 import type { Result } from "@climbos/cloud/client";
-import { faceOf, faceUrl, inLanguage, languages, phrases, reportHtml, slidesHtml, versusHtml, type Brand, type ReportPart, type Run } from "@climbos/engine";
+import { faceOf, faceUrl, inLanguage, journeyHtml, languages, phrases, reportHtml, slidesHtml, versusHtml, type Brand, type ReportPart, type Run } from "@climbos/engine";
+import { isOver } from "@/lib/journey";
 import { cloud, CloudError, env } from "./cloud";
 import { studyHtml } from "./study-html";
 import { assemble } from "./tests";
@@ -69,15 +70,20 @@ export async function textsOf(who: Who, uuid: string, language: string) {
   const all = new Set([{ previous, pdf: true }, { previous, pdf: false }, {}].flatMap((o) => phrases(reportHtml(run, { brand, timeZone: "UTC", picture, ...o }), names)));
   return { known, missing: [...all].filter((t) => !Object.hasOwn(known, t)) };
 }
-/** Both sides of a comparison. */
+/** Both sides of a comparison. An ad and its page are ready once the ad test has finished and the page’s test is over, with or without a report: when nobody clicked, that is the result. */
 export async function pairOf(who: Who, pair: string) {
   const [a, b, ...more] = await cloud("runs.pair", { ...who, pair });
+  if (a?.relation === "adToPage") {
+    if (!b) throw new CloudError("invalid", "One of the two tests was deleted. Read the report of the other one instead.");
+    if (a.status !== "finished" || !isOver(b)) throw new CloudError("invalid", "The numbers are ready when the ad test has finished and the landing page test is over.");
+    return { a: assemble(a), b: assemble(b), more: [], relation: a.relation, host: a.host, sides: [a, b] as const };
+  }
   if (!a?.relation || !b || [a, b, ...more].some((r) => r.status !== "finished")) throw new CloudError("invalid", "The comparison is ready when every test has finished.");
-  return { a: assemble(a), b: assemble(b), more: more.map(assemble), relation: a.relation, host: a.host };
+  return { a: assemble(a), b: assemble(b), more: more.map(assemble), relation: a.relation, host: a.host, sides: [a, b] as const };
 }
 export async function exportPair(who: Who, pair: string) {
   const { a, b, more, relation, host } = await pairOf(who, pair), [brand, face] = await Promise.all([cloud("shares.brand", who).then(brandOf), facesOf(a)]);
-  return { html: versusHtml(a, b, relation, { brand, face, more }), host };
+  return { html: relation === "adToPage" ? journeyHtml(a, b, { host, brand, face }) : versusHtml(a, b, relation, { brand, face, more }), host };
 }
 export async function pdfOf(html: string) {
   const r = await fetch(`${env("RUNNER_URL")}/pdf`, { method: "POST", headers: { authorization: `Bearer ${env("RENDER_SECRET")}`, "content-type": "text/html" }, body: html, signal: AbortSignal.timeout(90_000) }).catch(() => null);

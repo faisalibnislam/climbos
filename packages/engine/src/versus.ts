@@ -10,11 +10,12 @@ import { addressOf, completed, nameOf, title, type Run, type Visit } from "./typ
 export type Relation = "competitor" | "versions" | "adToPage";
 /**
  * What each side is called. An email's versions are its original subject line and the options tested beside it (`more` is a third side);
- * a website's two versions are A and B, and competitors go by name.
+ * a website's two versions are A and B, and competitors go by name. An ad and the page it opens are two steps of one journey.
  */
 export function sideNames(a: Run, b: Run, relation: Relation, more: Run[] = []): [string, string, ...string[]] {
   const letter = (i: number) => String.fromCharCode(65 + i), others = [b, ...more];
   if (relation === "versions") return (reportWords(a).inbox ? ["Original", ...others.map((_, i) => `Option ${letter(i)}`)] : [a, ...others].map((_, i) => `Version ${letter(i)}`)) as [string, string, ...string[]];
+  if (relation === "adToPage") return ["The ad", "The landing page"];
   return [nameOf(a), nameOf(b), ...more.map(nameOf)];
 }
 /** The last thing counted on each side: a final button pressed, or for an email a reply's Send. */
@@ -84,11 +85,16 @@ export const versusCss = `.rf-versus h1{font-size:30px;font-weight:700;line-heig
 .rf-table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}.rf-table th,.rf-table td{text-align:left;padding:9px 14px 9px 0;border-bottom:1px solid var(--line);vertical-align:top;font-weight:400}.rf-table th:first-child{width:44%}.rf-table tr:first-child th{color:var(--muted);font-size:12.5px;overflow-wrap:anywhere}.rf-table small{display:block;color:var(--muted)}.rf-table b{font-weight:500}.rf-table .rf-more b{font-weight:750}.rf-table .rf-who{display:flex;gap:10px;align-items:center}
 .rf-lists h3{font-size:15px;margin:0 0 8px;overflow-wrap:anywhere}.rf-lists ol,.rf-lists ul{margin:0;padding:0 0 0 20px;display:grid;gap:10px}.rf-lists ol{list-style:decimal}.rf-lists ul{list-style:disc}.rf-lists small{display:block;color:var(--muted)}`;
 
+/** A page about two tests or more as a file of its own, with the team's branding. `named` is its title after climbOS or the company. */
+export function pairFile(a: Run, named: string, body: string, brand?: Brand | null) {
+  const color = brand && /^#[0-9a-fA-F]{6}$/.test(brand.color) ? `:root{--accent:light-dark(${brand.color},color-mix(in oklab,${brand.color} 55%,#fff));--wash:${brand.color}}` : "";
+  const top = brand ? `<div class=brand>${brand.logo ? `<img alt="${e(brand.company)}" src="${e(brand.logo)}">` : `<b>${e(brand.company)}</b>`}</div>` : "", foot = brand ? [brand.footer || brand.company, brand.website].filter(Boolean).map(e).join(" · ") : `Made with climbOS · © ${new Date(a.date).getUTCFullYear()} Space Cherries LLC. All rights reserved.`;
+  return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'"><title>${e(`${brand?.company ?? "climbOS"}${named}`)}</title><style>${vars}${figureCss}${pageCss}${versusCss}${versusManyCss}${color}</style></head><body><main class=rf>${top}${body}<footer>${foot}</footer></main></body></html>`;
+}
 /** The comparison as a file of its own. */
 export function versusHtml(a: Run, b: Run, relation: Relation, o: { brand?: Brand | null; face?: FaceSource; /** More competitors, in order. */ more?: Run[] } = {}) {
-  const { brand } = o, color = brand && /^#[0-9a-fA-F]{6}$/.test(brand.color) ? `:root{--accent:light-dark(${brand.color},color-mix(in oklab,${brand.color} 55%,#fff));--wash:${brand.color}}` : "";
-  const top = brand ? `<div class=brand>${brand.logo ? `<img alt="${e(brand.company)}" src="${e(brand.logo)}">` : `<b>${e(brand.company)}</b>`}</div>` : "", foot = brand ? [brand.footer || brand.company, brand.website].filter(Boolean).map(e).join(" · ") : `Made with climbOS · © ${new Date(a.date).getUTCFullYear()} Space Cherries LLC. All rights reserved.`;
-  return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'"><title>${e(`${brand?.company ?? "climbOS"} comparison: ${o.more?.length ? [a, b, ...o.more].map(nameOf).join(", ") : sideNames(a, b, relation).join(" and ")}`)}</title><style>${vars}${figureCss}${pageCss}${versusCss}${versusManyCss}${color}</style></head><body><main class=rf>${top}${o.more?.length ? versusManyFigures([a, b, ...o.more], o.face, relation) : versusFigures(a, b, relation, o.face)}<footer>${foot}</footer></main></body></html>`;
+  const all = o.more?.length ? [a, b, ...o.more] : null;
+  return pairFile(a, ` comparison: ${all ? all.map(nameOf).join(", ") : sideNames(a, b, relation).join(" and ")}`, all ? versusManyFigures(all, o.face, relation) : versusFigures(a, b, relation, o.face), o.brand);
 }
 
 /** Three or four sites at once: your website first, then up to three competitors, seen by the same visitors. Or an email's original subject line and two options. */

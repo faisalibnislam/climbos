@@ -67,7 +67,7 @@ export function Report({ run, info, testAgain, testFully }: { run: Run; info: St
         <CommentsToggle />
         <Button icon="globe" onClick={() => setShares(true)}>Share</Button>
         <Menu trigger={<Button data-command="export" icon="arrow-up-from-bracket" disabled={busy}>Export</Button>} items={[{ title: "PDF", onClick: () => void download("pdf") }, { title: "Web page", onClick: () => void download("html") }, { title: "Slides or chosen parts…", onClick: () => setSheet("export") }, { title: "In another language…", onClick: () => setSheet("language") }]} />
-        {info.pair && <ButtonLink icon="code-compare" href={`/app/compare/${info.pair}`}>Comparison</ButtonLink>}
+        {info.pair && <ButtonLink icon={info.relation === "adToPage" ? "arrow-right" : "code-compare"} href={`/app/compare/${info.pair}`}>{info.relation === "adToPage" ? "Ad to page" : "Comparison"}</ButtonLink>}
         {spends(role) && <Button data-command="again" icon="arrows-rotate" onClick={testAgain}>Test again</Button>}
         {spends(role) && <Menu trigger={<IconButton name="ellipsis" title="More" />} items={[...(info.mine || manages(role) ? [{ title: "Delete report…", danger: true, onClick: () => setDeletes(true) }] : [])]} />}
       </PageHeader>
