@@ -145,7 +145,8 @@ export async function prepare(who: Who, input: StartInput, { defaults, use, mode
   const i = found.data, url = address(i.url, who.place === "mac");
   if (i.subject && i.other) return bad("Only a website can be compared with another.");
   const other = i.other && address(i.other.url);
-  if (i.condition && (i.quick || other)) return bad("Trial conditions work with a full test of one website.");
+  // A condition is told in a website's words, such as "You looked around this site", so it stays with full website tests.
+  if (i.condition && (i.quick || other || i.subject)) return bad("Trial conditions work with a full test of one website.");
   if (other === url) return bad("Type two different addresses.");
   const more = (i.other?.more ?? []).map((m) => m.trim()).filter(Boolean).map((m) => address(m));
   if (more.length && i.other?.relation !== "competitor") return bad("Two versions are compared on their own. Add more addresses to a competitor comparison.");

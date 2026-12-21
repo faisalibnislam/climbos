@@ -99,6 +99,15 @@ describe("a test about something other than a website", () => {
     expect(JSON.parse(String(create.body)).setup.url).toBe(SCENE_URL);
   });
 
+  test("a trial condition is refused for a page test, as the API and MCP would send it, before anything is stored", async () => {
+    const { startTest } = await import("./tests");
+    // What /api/v1/tests and the MCP start_test tool pass on: trial_condition becomes condition.
+    for (const condition of ["slow", "largeText", "returning", "interrupted"] as const) {
+      expect(await failure(startTest({ ...who, source: "api" }, { ...page, mode: "blind", condition }, start))).toBe("Trial conditions work with a full test of one website.");
+    }
+    expect(started("runs.create")).toHaveLength(0);
+  });
+
   test("a quick Page test from the New test page prepares three readers", async () => {
     const { prepare } = await import("./tests"), { subjectStart } = await import("../screens/new-test-types"), { blank } = await import("../screens/app");
     const d = { ...blank(), kind: "quick" as const, address: "https://shop.example.com", subject: { type: "page" as const, title: "", text: "Spring menu", files: [] } };

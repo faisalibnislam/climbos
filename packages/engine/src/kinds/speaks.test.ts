@@ -2,6 +2,7 @@
 import { describe, expect, it } from "vitest";
 import raw from "../../shared/examples.json" with { type: "json" };
 import recorded from "./website-request.json" with { type: "json" };
+import askRecorded from "./ask-request.json" with { type: "json" };
 import * as E from "../index.ts";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -169,5 +170,24 @@ describe("a run follows its kind", () => {
   it("a page run's analyst starts from the page kind's description", async () => {
     const { profile } = await start({ ...run.setup, subject: pageSubject });
     expect(String(profile.system[0]!.text).startsWith(page.describe)).toBe(true);
+  });
+});
+
+describe("asking a visitor afterwards", () => {
+  /** The request for one question, after one earlier question. */
+  const question = async (r: E.Run) => {
+    const brain = new Fake(() => [{ type: "text", text: JSON.stringify({ answer: "Fine." }) }]);
+    await E.askVisitor(brain, "m", r, r.visits[0]!, [{ question: "Why?", answer: "Because." }], "What would change your mind?", signal);
+    return brain.asked[0]!;
+  };
+  it("a website visitor is asked what they were always asked", async () => {
+    expect(json(await question(run))).toEqual(askRecorded);
+  });
+  it("a page reader is asked about the page", async () => {
+    const r = withPage(run), asked = await question(r), system = asked.system.map((b) => String(b.text));
+    expect(JSON.stringify([system, descriptions(asked.schema)]).replace(E.transcript(r.visits[0]!), "")).not.toMatch(siteWord);
+    expect(system[0]).toContain("reading study of a page");
+    expect(system[1]!.startsWith(E.person(r.visits[0]!.persona, r.visits[0]!.device, page.wants, page))).toBe(true);
+    expect(system[1]).not.toContain(r.setup.url);
   });
 });

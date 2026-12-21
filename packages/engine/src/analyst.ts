@@ -92,10 +92,15 @@ export class Analyst {
       [textBlock(`Write exactly ${count} people for this audience: ${audience}\n\nTheir numbers, in order:\n${targets}`)], object({ people: array(object(fields), `Exactly ${count} people`) }), "medium", "people");
     const keep = (v: unknown, low: number, high: number) => Math.min(high, Math.max(low, Math.round(Number(v))));
     const drafts = r.people.slice(0, count);
-    const work = (d: Drafted): { work?: Work; media?: Media } => (atWork ? {
-      work: { level: d.work_level as Work["level"], industry: String(d.industry).trim().slice(0, 80), companySize: d.company_size as Work["companySize"], buys: d.buys as Work["buys"] },
-      media: { networks: [...new Set(d.networks as unknown as Media["networks"])], inbox: d.inbox as Media["inbox"], adBlocker: d.ad_blocker === true },
-    } : {});
+    // Without an industry the work part can't be saved, so it is left out rather than spoiling the group.
+    const work = (d: Drafted): { work?: Work; media?: Media } => {
+      if (!atWork) return {};
+      const industry = String(d.industry ?? "").trim().slice(0, 80);
+      return {
+        ...(industry ? { work: { level: d.work_level as Work["level"], industry, companySize: d.company_size as Work["companySize"], buys: d.buys as Work["buys"] } } : {}),
+        media: { networks: [...new Set(d.networks as unknown as Media["networks"])], inbox: d.inbox as Media["inbox"], adBlocker: d.ad_blocker === true },
+      };
+    };
     return withFaces(drafts.map((d) => ({
       id: newId(), name: d.name, age: keep(d.age, 18, 100), gender: d.gender, country: d.country, language: d.language, english: d.english, occupation: d.occupation, income: d.income, temperament: d.temperament,
       device: d.device, need: d.need, ...Object.fromEntries(TRAITS.map((t) => [t, keep(d[snake(t)], 0, 100)])), ...work(d),
@@ -205,7 +210,7 @@ ${completed(run).map(transcript).join("\n\n")}`)], schema, "high", "report");
 }
 /** Whether an audience is described by people's work, such as "IT managers at hospitals". Then Create visitors also writes their work and media habits. */
 export const aboutWork = (audience: string) =>
-  /\b(b2b|business(es)?|compan(y|ies)|firms?|employers?|employees|staff|managers?|directors?|executives?|founders?|(shop|store|restaurant|business) owners?|ceos?|ctos?|cfos?|cmos?|vps?|head of|buyers?|procurement|purchasing|decision[- ]makers?|professionals?|saas|enterprises?|startups?|agenc(y|ies)|corporate|industr(y|ies)|workplaces?|colleagues)\b/i.test(audience);
+  /\b(b2b|business(es)?|compan(y|ies)|firms?|employers?|employees|staff|managers?|directors?|executives?|founders?|(shop|store|restaurant|business) owners?|ceos?|ctos?|cfos?|cmos?|vps?|head of|procurement|purchasing|decision[- ]makers?|professionals?|saas|enterprises?|startups?|agenc(y|ies)|corporate|industr(y|ies)|workplaces?|colleagues)\b/i.test(audience);
 
 /** The same problem keeps this name from test to test. The first test that saw it gives it. */
 export const problemId = (run: Run, f: Finding) => f.problem ?? `${run.id}/${f.id}`;

@@ -68,6 +68,13 @@ describe("Create visitors", () => {
     expect(p!.media).toEqual({ networks: ["linkedin"], inbox: "busy", adBlocker: false });
   });
 
+  it("leaves work out when Claude gives no industry, so the group still saves", async () => {
+    const b = brain([{ ...drafted, work_level: "manager", industry: "   ", company_size: "11-50", buys: "uses", networks: ["x", "x"], inbox: "light", ad_blocker: true }]);
+    const [p] = await new E.Analyst(b, "m", signal).people("Office managers at law firms", 1, () => "id");
+    expect(p!.work).toBeUndefined();
+    expect(p!.media).toEqual({ networks: ["x"], inbox: "light", adBlocker: true });
+  });
+
   it("asks nothing new when it isn't", async () => {
     const b = brain([drafted]);
     const [p] = await new E.Analyst(b, "m", signal).people("Nurses in Spain", 1, () => "id");
@@ -78,7 +85,7 @@ describe("Create visitors", () => {
   });
 
   it("tells work audiences apart", () => {
-    for (const a of ["Small business owners in Ohio", "IT managers at hospitals", "B2B buyers of packaging", "Founders of SaaS startups", "Restaurant owners in Lyon", "Procurement leads in retail companies"]) expect(E.aboutWork(a)).toBe(true);
-    for (const a of ["Nurses in Spain", "Parents of toddlers", "Students who cook at home", "Retired gardeners", "Dog owners in Leeds"]) expect(E.aboutWork(a)).toBe(false);
+    for (const a of ["Small business owners in Ohio", "IT managers at hospitals", "B2B buyers of packaging", "Buyers at retail companies", "Founders of SaaS startups", "Restaurant owners in Lyon", "Procurement leads in retail companies"]) expect(E.aboutWork(a)).toBe(true);
+    for (const a of ["Nurses in Spain", "Parents of toddlers", "Students who cook at home", "Retired gardeners", "Dog owners in Leeds", "Home buyers in Texas", "First-time car buyers"]) expect(E.aboutWork(a)).toBe(false);
   });
 });
