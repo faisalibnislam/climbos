@@ -3,7 +3,7 @@
 import { v } from "convex/values";
 import type { Doc } from "./_generated/dataModel";
 import { internalMutation, internalQuery, type MutationCtx } from "./_generated/server";
-import { caller } from "./access";
+import { caller, membership } from "./access";
 import { fail } from "./lib";
 import { sameAudience } from "./same";
 
@@ -38,7 +38,7 @@ export async function note(ctx: MutationCtx, run: Doc<"runs">) {
 
 const shape = (p: Doc<"problems">) => ({
   key: p.key, host: p.host, title: p.title, area: p.area, severity: p.severity, fix: p.fix, first: p.first, last: p.last, times: p.times, run: p.run, finding: p.finding, measured: p.check !== undefined,
-  state: p.state, how: p.how ?? null, changed: p.changed ?? null, /** It was called fixed once, and a later test saw it again. */ back: p.back ?? false, /** Tests since that looked and didn't see it. */ missed: p.missed, missedAt: p.missedAt ?? null,
+  state: p.state, how: p.how ?? null, changed: p.changed ?? null, /** Who is fixing it and by when: the end of that day. */ owner: (p.owner as string | undefined) ?? null, due: p.due ?? null, /** It was called fixed once, and a later test saw it again. */ back: p.back ?? false, /** Tests since that looked and didn't see it. */ missed: p.missed, missedAt: p.missedAt ?? null,
 });
 export const list = internalQuery({
   args: { token: v.string(), team: teamArg, host: v.optional(v.string()) },
@@ -55,6 +55,37 @@ export const mark = internalMutation({
     const p = await ctx.db.query("problems").withIndex("by_key", (q) => q.eq("team", team._id).eq("key", key)).unique();
     if (!p) fail("not_found", "That problem doesn’t exist.");
     await ctx.db.patch(p._id, fixed ? { state: "fixed", how: "person", by: user?._id, changed: Date.now(), back: undefined } : { state: "open", how: undefined, by: undefined, changed: Date.now() });
+    return shape((await ctx.db.get(p._id))!);
+  },
+});
+
+const YEAR = 366 * 24 * 60 * 60 * 1000;
+/**
+ * Gives a problem to a teammate, or to nobody, and sets or clears its due date. Members and above; a viewer can't.
+ * A new owner hears about it on the bell, unless they gave it to themselves.
+ */
+export const assign = internalMutation({
+  args: { token: v.string(), team: teamArg, key: v.string(), owner: v.optional(v.union(v.string(), v.null())), due: v.optional(v.union(v.number(), v.null())) },
+  handler: async (ctx, { token, team: id, key, owner, due }) => {
+    const { team, user } = await caller(ctx, token, id, "runs:write");
+    const p = await ctx.db.query("problems").withIndex("by_key", (q) => q.eq("team", team._id).eq("key", key)).unique();
+    if (!p) fail("not_found", "That problem doesn’t exist.");
+    const change: Partial<Doc<"problems">> = {};
+    if (owner !== undefined) {
+      const to = owner === null ? null : ctx.db.normalizeId("users", owner);
+      if (to === undefined || (to !== null && !(await membership(ctx, to, team._id)))) fail("invalid", "Choose someone in the team.");
+      change.owner = to ?? undefined;
+      change.ownedBy = to ? user?._id : undefined;
+      if (to && to !== p.owner && user && to !== user._id) {
+        const run = await ctx.db.query("runs").withIndex("by_uuid", (q) => q.eq("uuid", p.run)).unique();
+        if (run && !run.deletedAt) await ctx.db.insert("notifications", { user: to, team: team._id, kind: "problem", problem: p.key, run: run._id, by: user._id, at: Date.now() });
+      }
+    }
+    if (due !== undefined) {
+      if (due !== null && (!Number.isFinite(due) || due < Date.now() - YEAR || due > Date.now() + YEAR)) fail("invalid", "Choose a date within a year.");
+      change.due = due ?? undefined;
+    }
+    await ctx.db.patch(p._id, change);
     return shape((await ctx.db.get(p._id))!);
   },
 });

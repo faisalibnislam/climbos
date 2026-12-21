@@ -55,7 +55,7 @@ export type GroupKind = "age" | "device" | "skill" | "patience" | "language" | "
 export const groupKinds = ids<GroupKind>("group").filter((k) => k !== "audience");
 /** Groups where a model's stereotypes could pass for results. */
 export const needsCaution = (k: GroupKind) => ["gender", "income", "country", "job"].includes(k);
-function groupOf(k: GroupKind, v: Visit): string {
+export function groupOf(k: GroupKind, v: Visit): string {
   const p = v.persona;
   switch (k) {
     case "age": return ageBand(p);

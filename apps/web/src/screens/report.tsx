@@ -10,6 +10,10 @@ import { Ask, Fix, Translate } from "./after";
 import { type Anchor, CommentButton, CommentsPanel, CommentsProvider, CommentsToggle, showQuote, useStepThreads, useTextComments, useVisitorCounts } from "./comments";
 import { manages, useApp, spends } from "./app";
 import { Follow, severity } from "./problems";
+import { BeforeAfter, FindingsView } from "./report-findings-extra";
+import { GroupsExtra } from "./groups-extra";
+import { SessionVideo } from "./visitor-player";
+import { VisitorsTab } from "./visitors-extra";
 import { AudienceBar } from "./study";
 import { CompareTab } from "./compare-extra";
 import { SiteContext } from "./report-overview-extra";
@@ -61,8 +65,8 @@ export function Report({ run, info, testAgain, testFully }: { run: Run; info: St
       {(exporting || error) && <div className="shrink-0 px-gutter pt-4">{exporting ? <Waiting text="Preparing the file" /> : <Notice text={error!} />}</div>}
       <div className="flex min-h-0 flex-1">
         <div ref={body} className="flex min-h-0 min-w-0 flex-1 flex-col">
-          {tab === "visitors" ? <Replay run={run} id={info.uuid} visitor={q.get("visitor")} step={Number(q.get("step")) || 0} go={go} /> : (
-            <Scroll key={tab} width="max-w-[1080px]">{tab === "overview" ? <>{info.retest && <Retested run={run} info={info} />}<Overview run={run} id={info.uuid} info={info} go={go} />{run.setup.quick && <QuickNext onClick={testFully} />}</> : tab === "findings" ? <Findings run={run} id={info.uuid} go={go} /> : tab === "groups" ? <Groups run={run} /> : tab === "technical" ? <Technical run={run} place={info.place} uuid={info.uuid} /> : <CompareTab run={run} info={info} testAgain={testAgain} />}</Scroll>
+          {tab === "visitors" ? <VisitorsTab run={run} id={info.uuid} visitor={q.get("visitor")} step={Number(q.get("step")) || 0} go={go} /> : (
+            <Scroll key={tab} width="max-w-[1080px]">{tab === "overview" ? <>{info.retest && <><Retested run={run} info={info} /><BeforeAfter run={run} info={info} /></>}<Overview run={run} id={info.uuid} info={info} go={go} />{run.setup.quick && <QuickNext onClick={testFully} />}</> : tab === "findings" ? <Findings run={run} id={info.uuid} go={go} /> : tab === "groups" ? <Groups run={run} /> : tab === "technical" ? <Technical run={run} place={info.place} uuid={info.uuid} /> : <CompareTab run={run} info={info} testAgain={testAgain} />}</Scroll>
           )}
         </div>
         <CommentsPanel />
@@ -151,7 +155,7 @@ function Findings({ run, id, go }: { run: Run; id: string; go: Go }) {
   const all = run.analysis?.findings ?? [];
   useEffect(() => { if (location.hash) document.getElementById(decodeURIComponent(location.hash.slice(1)))?.scrollIntoView(); }, []); // a link from the Problems page
   if (!all.length) return <><Empty icon="circle-check" title="No problems stood out" text="Visitors got around without trouble." /><Unsure run={run} /></>;
-  return <div className="flex flex-col gap-3"><p className="text-fg-2">{all.length === 1 ? "One problem." : `${all.length} problems, worst first.`} A problem only one visitor hit can still be real.</p>{all.map((f) => <FindingCard key={f.id} run={run} id={id} finding={f} go={go} />)}<Unsure run={run} /></div>;
+  return <div className="flex flex-col gap-3"><FindingsView run={run} id={id} all={all} card={(f) => <FindingCard key={f.id} run={run} id={id} finding={f} go={go} />} /><Unsure run={run} /></div>;
 }
 /** Findings a second look at the screens couldn't confirm. */
 function Unsure({ run }: { run: Run }) {
@@ -187,8 +191,8 @@ function FindingCard({ run, id, finding: f, go }: { run: Run; id: string; findin
 
 /** A visit in the replay. In a combined report it comes from one audience's test, under a key that doesn't repeat. */
 export type Entry = { key: string; uuid: string; visit: Visit; audience?: { name: string; color: string } };
-export function Replay({ run, id, visitor, step, go, entries }: { run?: Run; id?: string; visitor: string | null; step: number; go: Go; entries?: Entry[] }) {
-  const visits = useMemo<Entry[]>(() => (entries ?? run!.visits.map((x) => ({ key: x.id, uuid: id!, visit: x }))).filter((e) => e.visit.steps.length), [entries, run, id]);
+export function Replay({ run, id, visitor, step, go, entries, only }: { run?: Run; id?: string; visitor: string | null; step: number; go: Go; entries?: Entry[]; /** Keeps only the visits that pass, such as the Visitors tab's filters. */ only?: (e: Entry) => boolean }) {
+  const visits = useMemo<Entry[]>(() => (entries ?? run!.visits.map((x) => ({ key: x.id, uuid: id!, visit: x }))).filter((e) => e.visit.steps.length && (!only || only(e))), [entries, run, id, only]);
   const e = visits.find((x) => x.key === visitor) ?? visits[0], v = e?.visit, list = useRef<HTMLUListElement>(null);
   const i = v ? Math.min(Math.max(step, 0), v.steps.length - 1) : 0, counts = useVisitorCounts(), marks = useStepThreads(entries ? undefined : v?.id);
   useEffect(() => { list.current?.querySelector("[aria-current]")?.scrollIntoView({ block: "nearest" }); }, [e?.key]);
@@ -214,7 +218,7 @@ export function Replay({ run, id, visitor, step, go, entries }: { run?: Run; id?
       </ul>
       <div className="relative min-h-0 flex-1 overflow-y-auto">
         <div className="mx-auto flex max-w-[808px] flex-col gap-3.5 p-gutter">
-          <div className="flex items-start gap-3.5"><Badge person={v.persona} size={56} /><div className="min-w-0"><h2 className="text-title">{v.persona.name}</h2><p className="text-fg-2">{e.audience ? `${e.audience.name} · ` : ""}{summary(v.persona)} · {title("device", v.device)}{v.persona.need !== "none" && ` · ${title("need", v.persona.need)}`}</p>{v.situation && <p className="pt-1 text-fg-2">{v.situation}</p>}</div></div>
+          <div className="flex items-start gap-3.5"><Badge person={v.persona} size={56} /><div className="min-w-0"><h2 className="text-title">{v.persona.name}</h2><p className="text-fg-2">{e.audience ? `${e.audience.name} · ` : ""}{summary(v.persona)} · {title("device", v.device)}{v.persona.need !== "none" && ` · ${title("need", v.persona.need)}`}</p>{v.situation && <p className="pt-1 text-fg-2">{v.situation}</p>}<div className="pt-2"><SessionVideo uuid={uuid} visit={v} who={`${v.persona.name}, ${v.persona.age}`} /></div></div></div>
           <StepPicture run={uuid} visit={v} step={s} className={cx("mx-auto rounded-control border border-line-3", v.device === "phone" ? "h-115" : "w-full max-w-[672px]")} />
           {marks.length > 0 && <StepMarks marks={marks} count={v.steps.length} at={i} pick={(n) => go("visitors", e.key, n)} />}
           <div className="flex items-center gap-2.5">
@@ -271,6 +275,7 @@ export function Groups({ run, kinds = groupKinds, named }: { run: Run; kinds?: G
       <div className="overflow-x-auto rounded-card border border-line-2 p-4"><table className="w-full tabular-nums"><thead><tr><th className={cx(head, "text-left")}>{groupName(kind)}</th>{["Visitors", "Understood", "Problem exits", "Clarity", "Ease", "Trust"].map((h) => <th key={h} className={cx(head, "pl-4.5 text-right")}>{h}</th>)}</tr></thead>
         <tbody>{rows.map((r) => <tr key={r.name} className={cx("[&>td]:pt-2", isSmall(r) && "text-fg-2")}><td>{r.name}</td>{[r.count, r.understood, r.friction, one(r.clarity), one(r.ease), one(r.trust)].map((v, n) => <td key={n} className="text-right">{v}</td>)}</tr>)}</tbody></table></div>
       <div className="flex flex-col gap-1 text-meta text-fg-2"><p>Ratings are out of 5. Problem exits are visitors who left because something was hard, slow or broken.</p>{rows.some(isSmall) && <p>Gray rows have one or two visitors. They describe those individuals, not a group.</p>}{needsCaution(kind) && <p>Read this one with care: differences here can come from the AI model’s assumptions about people.</p>}</div>
+      {kinds.length > 1 && <GroupsExtra run={run} kinds={kinds} named={named} />}
     </div>
   );
 }

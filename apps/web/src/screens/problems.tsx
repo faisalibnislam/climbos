@@ -8,6 +8,8 @@ import { call, refresh, useAct, useData, type Answer } from "@/lib/call";
 import { day, DOLLAR, money, plural } from "@/lib/format";
 import { Button, ButtonLink, Card, Empty, type IconName, Notice, Pad, PageHeader, Scroll, Select, Sheet, Tabs, Tag, Waiting } from "@/ui/kit";
 import { useApp, spends } from "./app";
+import { Owner } from "./finding-owner";
+import { statusLine } from "./report-findings-extra";
 
 type Problem = Answer<"problems.list">[number];
 export const severity: Record<Severity, { icon: IconName; tone: "red" | "amber" | "gray" }> = { critical: { icon: "octagon-exclamation", tone: "red" }, high: { icon: "triangle-exclamation", tone: "red" }, medium: { icon: "circle-exclamation", tone: "amber" }, low: { icon: "circle-info", tone: "gray" } };
@@ -43,7 +45,8 @@ export function Follow({ run, id, finding: f }: { run: Run; id: string; finding:
   if (run.setup.quick || run.setup.condition) return null;
   return (
     <div className="flex flex-col gap-2 pt-1">
-      {p && (p.times > 1 || p.state === "fixed" || p.missed > 0) && <p className="text-meta text-fg-2">{standing(p)}</p>}
+      {p && <p className="text-meta text-fg-2">{p.state === "fixed" ? standing(p) : statusLine(p)}</p>}
+      {p && <Owner p={p} />}
       {spends(role) && <div className="flex flex-wrap gap-2">
         <Button size="small" icon="arrows-rotate" onClick={() => setAsks(true)}>Retest this</Button>
         {p && <Button size="small" icon={p.state === "fixed" ? undefined : "circle-check"} disabled={busy} onClick={() => void act(async () => { await call("problems.mark", { team, key: p.key, fixed: p.state !== "fixed" }); refresh("problems.list"); })}>{p.state === "fixed" ? "Not fixed" : "Mark as fixed"}</Button>}
@@ -62,6 +65,7 @@ function One({ p }: { p: Problem }) {
         <div className="flex flex-wrap items-center gap-2"><Tag text={title("severity", p.severity)} icon={look.icon} tone={look.tone} /><span className="text-meta text-fg-2">{title("finding", p.area as FindingArea)}</span></div>
         <Link href={`/app/tests/${p.run}?tab=findings#${p.finding}`} className="font-semibold hover:underline">{p.title}</Link>
         <p className="text-meta text-fg-2">{standing(p)}</p>
+        <Owner p={p} compact />
         {error && <Notice text={error} />}
       </div>
       {spends(role) && <div className="flex gap-2">
@@ -74,11 +78,13 @@ function One({ p }: { p: Problem }) {
 }
 
 export function Problems() {
-  const { team } = useApp(), { data, error } = useData("problems.list", { team }, 20_000), [state, setState] = useState<"open" | "fixed">("open"), [host, setHost] = useState("");
-  const count = (s: string) => (data ?? []).filter((p) => p.state === s).length, hosts = [...new Set((data ?? []).map((p) => p.host))].sort(), shown = (data ?? []).filter((p) => p.state === state && (!hosts.includes(host) || p.host === host));
+  const { team } = useApp(), { data, error } = useData("problems.list", { team }, 20_000), { data: t } = useData("teams.get", { team }), [state, setState] = useState<"open" | "fixed">("open"), [host, setHost] = useState(""), [whose, setWhose] = useState<"" | "mine" | "nobody">("");
+  const me = t?.people.find((x) => x.you)?.id, owned = (p: Problem) => (whose === "mine" ? p.owner === me : whose === "nobody" ? p.owner === null : true);
+  const count = (s: string) => (data ?? []).filter((p) => p.state === s).length, hosts = [...new Set((data ?? []).map((p) => p.host))].sort(), shown = (data ?? []).filter((p) => p.state === state && (!hosts.includes(host) || p.host === host) && owned(p));
   return (
     <>
       <PageHeader title="Problems" subtitle="What your tests found, followed until it is fixed" tabs={<Tabs tabs={[{ id: "open", title: `Open${data ? ` (${count("open")})` : ""}` }, { id: "fixed", title: `Fixed${data ? ` (${count("fixed")})` : ""}` }]} value={state} onChange={setState} />}>
+        {(data ?? []).some((p) => p.owner !== null) && <Select label="Owner" value={whose} options={["", "mine", "nobody"] as const} title={(w) => (w === "mine" ? "Mine" : w === "nobody" ? "No owner" : "Anyone’s")} onChange={setWhose} className="w-36" />}
         {hosts.length > 1 && <Select label="Website" value={hosts.includes(host) ? host : ""} options={["", ...hosts]} title={(h) => h || "All websites"} onChange={setHost} className="w-52" />}
       </PageHeader>
       <Scroll center={!error && !!data && !shown.length}>

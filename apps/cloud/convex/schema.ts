@@ -196,6 +196,8 @@ export default defineSchema({
     back: v.optional(v.boolean()), missed: v.number(), missedAt: v.optional(v.number()),
     /** The audience (visitor set) of the newest report that shows it. Only that audience's later tests can miss it. */
     audience: v.optional(v.string()),
+    /** Who is fixing it, by when (the end of that day), and who said so. */
+    owner: v.optional(v.id("users")), due: v.optional(v.number()), ownedBy: v.optional(v.id("users")),
   }).index("by_site", ["team", "host"]).index("by_key", ["team", "key"]),
 
   runs: defineTable({
@@ -315,7 +317,7 @@ export default defineSchema({
   }).index("by_team", ["team"]).index("by_next", ["on", "nextAt"]).index("by_hook", ["hook"]).index("by_folder", ["folder"]),
 
   /** What someone asked a visitor after the test, and the answer. */
-  questions: defineTable({ run: v.id("runs"), visit: v.string(), question: v.string(), answer: v.string(), by: v.optional(v.id("users")), at: v.number() }).index("by_run", ["run", "visit"]),
+  questions: defineTable({ run: v.id("runs"), visit: v.string(), question: v.string(), answer: v.string(), by: v.optional(v.id("users")), at: v.number(), /** Asked of the whole group at once: the same for every answer. */ batch: v.optional(v.string()) }).index("by_run", ["run", "visit"]),
   /** Texts written once for a report and kept, such as a translation. */
   texts: defineTable({ run: v.id("runs"), key: v.string(), body: v.string(), at: v.number() }).index("by_run", ["run", "key"]),
 
@@ -388,8 +390,8 @@ export default defineSchema({
   }).index("by_thread", ["thread", "createdAt"]).index("by_run", ["run", "createdAt"]),
   /** The bell: replies, mentions and assignments for one person in one team. */
   notifications: defineTable({
-    user: v.id("users"), team: v.id("teams"), kind: v.union(v.literal("mention"), v.literal("reply"), v.literal("assigned"), /** A kept search found something new. */ v.literal("search")),
-    /** Missing for news about a kept search. */ thread: v.optional(v.id("threads")), run: v.id("runs"), by: v.id("users"), at: v.number(), readAt: v.optional(v.number()),
+    user: v.id("users"), team: v.id("teams"), kind: v.union(v.literal("mention"), v.literal("reply"), v.literal("assigned"), /** A kept search found something new. */ v.literal("search"), v.literal("problem")),
+    /** Missing for news about a kept search or a problem. A "problem" one names the problem's key instead. */ thread: v.optional(v.id("threads")), problem: v.optional(v.string()), run: v.id("runs"), by: v.id("users"), at: v.number(), readAt: v.optional(v.number()),
     search: v.optional(v.id("savedSearches")), /** How many new matches. */ count: v.optional(v.number()),
   }).index("by_user", ["user", "team", "at"]).index("by_unread", ["user", "team", "readAt"]).index("by_thread", ["thread"]).index("by_run", ["run"]),
 

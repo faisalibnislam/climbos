@@ -13,7 +13,8 @@ import { StudySummary } from "./study-summary";
 import { Button, Copy, cx, Empty, Field, Grade, Icon, Menu, Meter, Notice, PageHeader, Scroll, Select, Sheet, Switch, Tabs, Tag, Waiting } from "@/ui/kit";
 import { blank, draft, spends, useApp } from "./app";
 import { severity } from "./problems";
-import { ButtonLinkText, Chart, Groups, Point, Replay, Section, Technical, type Entry, type Go } from "./report";
+import { ButtonLinkText, Chart, Groups, Point, Section, Technical, type Entry, type Go } from "./report";
+import { VisitorsTab } from "./visitors-extra";
 import { StepPicture } from "./test";
 import { CommentButton, CommentsPanel, CommentsProvider, CommentsToggle, type Anchor } from "./comments";
 import { Badge } from "./visitors";
@@ -266,7 +267,7 @@ function Visitors({ parts, color, go, visitor, step }: { parts: Part[]; color: (
         <button type="button" role="radio" aria-checked={only === null} onClick={() => setOnly(null)} className={chip(only === null)}>All audiences</button>
         {parts.map((p) => <button key={p.uuid} type="button" role="radio" aria-checked={only === p.uuid} onClick={() => setOnly(p.uuid)} className={chip(only === p.uuid)}><span aria-hidden className="size-2 rounded-full" style={{ background: color(p) }} />{p.name}</button>)}
       </div>
-      <Replay entries={entries} visitor={visitor} step={step} go={go} />
+      <VisitorsTab entries={entries} visitor={visitor} step={step} go={go} />
     </div>
   );
 }

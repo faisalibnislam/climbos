@@ -341,10 +341,7 @@ function Composer({ people, send, placeholder, small, focus, initial, label = "S
 
 // The bell
 
-const NEWS: Record<"mention" | "reply" | "assigned" | "search", string> = { mention: "mentioned you", reply: "replied", assigned: "gave you a thread", search: "" };
-/** Where a piece of news opens: the thread on its report or combined report, or a kept search's results. */
-const newsHref = (n: { kind: string; uuid: string; thread: string; study: string | null; search: { id: string } | null }) =>
-  n.kind === "search" ? (n.search ? `/app/search?saved=${n.search.id}` : `/app/tests/${n.uuid}`) : n.study ? `/app/studies/${n.study}?thread=${n.thread}` : `/app/tests/${n.uuid}?thread=${n.thread}`;
+const NEWS: Record<"mention" | "reply" | "assigned" | "search" | "problem", string> = { mention: "mentioned you", reply: "replied", assigned: "gave you a thread", search: "", problem: "gave you a problem to fix" };
 /** In the sidebar: replies, mentions and assignments, with the number not read yet. */
 export function Bell() {
   const { team } = useApp(), router = useRouter(), { data, error } = useData("comments.inbox", { team }, 30_000), [open, setOpen] = useState(false), { busy, act } = useAct();
@@ -359,8 +356,8 @@ export function Bell() {
       <Popover.Portal><Popover.Positioner side="right" align="end" sideOffset={8} className="z-50"><Popover.Popup className="pop flex max-h-[min(520px,var(--available-height))] w-[340px] flex-col rounded-card bg-surface text-ui shadow-md outline-none">
         <div className="flex h-11 shrink-0 items-center gap-2 border-b border-line-2 pl-3.5 pr-2"><Popover.Title className="flex-1 font-semibold">Notifications</Popover.Title><Button size="small" kind="ghost" disabled={busy || !unread} onClick={() => void read({})}>Mark all read</Button></div>
         <div className="min-h-0 flex-1 overflow-y-auto p-1">
-          {!data ? (error ? <p className="p-3 text-fg-2">{error.message}</p> : <Waiting text="Loading" className="p-3" />) : !data.items.length ? <p className="p-3 text-fg-2">Replies, mentions, threads given to you and news from kept searches show here.</p> : data.items.map((n) => (
-            <button key={n.id} type="button" onClick={() => { setOpen(false); if (!n.read) void read({ ids: [n.id] }); router.push(newsHref(n)); }} className="flex w-full items-start gap-2.5 rounded-control p-2.5 text-left hover:bg-hover">
+          {!data ? (error ? <p className="p-3 text-fg-2">{error.message}</p> : <Waiting text="Loading" className="p-3" />) : !data.items.length ? <p className="p-3 text-fg-2">Replies, mentions, threads given to you, given to you and news from kept searches show here.</p> : data.items.map((n) => (
+            <button key={n.id} type="button" onClick={() => { setOpen(false); if (!n.read) void read({ ids: [n.id] }); router.push(n.href); }} className="flex w-full items-start gap-2.5 rounded-control p-2.5 text-left hover:bg-hover">
               {n.kind === "search" ? <span className="grid size-6 shrink-0 place-items-center rounded-control bg-surface-2 text-fg-2"><Icon name="magnifying-glass" size={11} /></span> : <Avatar name={n.by.name} picture={n.by.picture} size="sm" />}
               <span className="flex min-w-0 flex-1 flex-col gap-0.5">
                 <span className="truncate">{n.kind === "search" ? <><span className="font-medium">{n.count === 1 ? "A new match" : `${n.count} new matches`}</span> for a kept search</> : <><span className="font-medium">{n.by.name}</span> {NEWS[n.kind]}</>}</span>

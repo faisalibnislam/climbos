@@ -235,14 +235,20 @@ export const inbox = internalQuery({
       if (n.kind === "search") {
         // News from a kept search: the search may have been deleted since.
         const kept = n.search ? await ctx.db.get(n.search) : null;
-        return { id: n._id as string, kind: n.kind, at: n.at, read: Boolean(n.readAt), uuid: run.uuid, host: run.host, thread: "", anchor: { kind: "report" as const }, study: null, search: kept ? { id: kept._id as string, query: kept.query } : null, count: n.count ?? 1, by: who, text: kept ? `“${short(kept.query, 120)}”` : "A kept search" };
+        return { id: n._id as string, kind: n.kind, at: n.at, read: Boolean(n.readAt), uuid: run.uuid, host: run.host, thread: "", anchor: { kind: "report" as const }, study: null, search: kept ? { id: kept._id as string, query: kept.query } : null, count: n.count ?? 1, by: who, text: kept ? `“${short(kept.query, 120)}”` : "A kept search", href: kept ? `/app/search?saved=${kept._id}` : `/app/tests/${run.uuid}` };
+      }
+      // A problem given to this person: it opens on its report.
+      if (n.kind === "problem") {
+        const p = n.problem === undefined ? null : await ctx.db.query("problems").withIndex("by_key", (q) => q.eq("team", team._id).eq("key", n.problem!)).unique();
+        if (!p) return null;
+        return { id: n._id as string, kind: n.kind, at: n.at, read: Boolean(n.readAt), uuid: p.run, host: p.host, thread: "", anchor: { kind: "finding" as const, key: p.finding }, study: null, search: null, count: 0, by: who, text: short(p.title, 160), href: `/app/tests/${p.run}?tab=findings#${encodeURIComponent(p.finding)}` };
       }
       const thread = n.thread ? await ctx.db.get(n.thread) : null;
       if (!thread) return null;
       const last = (await ctx.db.query("comments").withIndex("by_thread", (q) => q.eq("thread", thread._id).lte("createdAt", n.at)).order("desc").take(5)).find((c) => !c.deletedAt);
       return {
         id: n._id as string, kind: n.kind, at: n.at, read: Boolean(n.readAt), uuid: run.uuid, host: run.host, thread: thread._id as string, anchor: thread.anchor, study: thread.study ?? null, search: null, count: 0,
-        by: who, text: short(last?.body, 160),
+        by: who, text: short(last?.body, 160), href: thread.study ? `/app/studies/${thread.study}?thread=${thread._id}` : `/app/tests/${run.uuid}?thread=${thread._id}`,
       };
     }));
     return { unread, items: items.filter((x) => x !== null) };
