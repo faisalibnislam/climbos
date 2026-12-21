@@ -93,12 +93,19 @@ final class Shell: NSObject {
             return true
         case "signIns": return SignIns.hosts
         case "removeSignIn": SignIns.remove(a["host"]?.string ?? ""); return NSNull()
-        case "info": return ["version": AboutView.version, "chatHelper": Bundle.main.bundleURL.appending(path: "Contents/Helpers/climbos-mcp").path(percentEncoded: false)]
+        case "info": return ["version": AboutView.version, "chatHelper": Self.chatHelper]
+        case "connectChat":
+            guard a["app"]?.string == "claude" else { throw Problem("Copy the settings for that app instead.") }
+            try ChatApps.connectClaude(helper: Self.chatHelper)
+            return true
         default: throw Problem("This version of climbOS for Mac can’t do that. Check for updates.")
         }
     }
 
     // MARK: Chat apps
+
+    static var chatHelper: String { Bundle.main.bundleURL.appending(path: "Contents/Helpers/climbos-mcp").path(percentEncoded: false) }
+    @ObservationIgnored private var lastSeen = Date.distantPast
 
     func listenForChatApps() {
         do {
@@ -113,8 +120,26 @@ final class Shell: NSObject {
         #if DEBUG
         if !Site.isLive, let r = await debugCall(tool, arguments) { return r }
         #endif
+        if tool != "ping", Date.now.timeIntervalSince(lastSeen) > 60 {
+            lastSeen = .now
+            _ = try? await view.callAsyncJavaScript("window.climbOS?.chatSeen?.(app)", arguments: ["app": app], in: nil, contentWorld: .page)
+        }
         switch tool {
         case "ping": return MCPServer.result("ready")
+        case "next_job", "submit_job":
+            // A test in progress comes first: its questions come from the helper.
+            if tool == "next_job", let test = player.test { return test.isChat ? await player.chat("next", [:]) : MCPServer.result("climbOS is busy with another test. Wait for it to finish.", isError: true) }
+            do {
+                for _ in 0..<60 where state == .opening { try await Task.sleep(for: .milliseconds(250)) }
+                let js = """
+                    for (let i = 0; i < 60 && !window.climbOS && location.pathname.startsWith('/app'); i++) await new Promise(r => setTimeout(r, 250));
+                    return window.climbOS?.chatTool ? await window.climbOS.chatTool(app, tool, args) : { text: 'Sign in to climbOS first. Open climbOS on this Mac and sign in, then try again.', isError: true }
+                    """
+                let r = try await view.callAsyncJavaScript(js, arguments: ["app": app, "tool": tool, "args": arguments.any], in: nil, contentWorld: .page) as? [String: Any] ?? [:]
+                if r["played"] is String { return await player.chat("next", [:]) }
+                let images = (r["images"] as? [String] ?? []).compactMap { Data(base64Encoded: $0) }
+                return MCPServer.result(r["text"] as? String ?? "climbOS had a problem. Try again.", images: images, isError: r["isError"] as? Bool ?? false)
+            } catch { return MCPServer.result(error.localizedDescription, isError: true) }
         case "start_test":
             if let test = player.test { return MCPServer.result(test.isChat ? "A test is already running. Call next to go on with it." : "climbOS is busy with another test. Wait for it to finish.", isError: true) }
             do {
@@ -275,5 +300,23 @@ private final class Drag: NSObject, WKScriptMessageHandler {
         if message.body as? Int == 2 {
             switch UserDefaults.standard.string(forKey: "AppleActionOnDoubleClick") { case "None": break; case "Minimize": window.performMiniaturize(nil); default: window.performZoom(nil) }
         } else if NSEvent.pressedMouseButtons & 1 == 1, let click = view?.lastClick { window.performDrag(with: click) }
+    }
+}
+
+/// Adds climbOS's local MCP server to chat apps' own settings on this Mac.
+enum ChatApps {
+    /// Claude Desktop reads its servers from this file when it starts. Other settings in it stay as they are.
+    static func connectClaude(helper: String, home: URL = FileManager.default.homeDirectoryForCurrentUser) throws {
+        let file = home.appending(path: "Library/Application Support/Claude/claude_desktop_config.json")
+        var config: [String: Any] = [:]
+        if let data = try? Data(contentsOf: file) {
+            guard let read = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { throw Problem("Claude Desktop’s settings file couldn’t be read. Add climbOS by hand with the settings below.") }
+            config = read
+        }
+        var servers = config["mcpServers"] as? [String: Any] ?? [:]
+        servers["climbos"] = ["command": helper, "args": [String]()]
+        config["mcpServers"] = servers
+        try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try JSONSerialization.data(withJSONObject: config, options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]).write(to: file, options: .atomic)
     }
 }
