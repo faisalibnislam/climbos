@@ -10,20 +10,29 @@ enum ChatApps {
     static let name = "climbos-local"
     /// What older versions of climbOS wrote. Taken out only when it points at a climbOS helper, never when it is the climbos.app connector.
     static let oldName = "climbos"
+    /// Copies kept of each settings file, newest first.
+    static let backups = 3
 
     enum Format: String { case claudeDesktop, claudeCode, codex }
     /// One settings file of one chat app.
-    struct Target: Equatable {
+    struct Target: Equatable, Sendable {
         let app: String, label: String, file: URL, format: Format
+        /// Claude Desktop's data folder this file belongs to, so the right Claude can be opened (and seen running).
+        let dataFolder: URL?
+        /// For Claude Code: the CLAUDE_CONFIG_DIR its CLI needs for this file, or nil for the usual ~/.claude.json.
+        let configDir: URL?
         var id: String { file.path(percentEncoded: false) }
     }
     enum State: String { case connected, outdated, missing, unreadable }
+    /// How a connect was done, and the copy made first.
+    struct Connected: Sendable { let backup: URL?, how: String }
 
     /// Every place on this Mac where a chat app reads its MCP servers. Claude Desktop's own folder is listed even before it exists.
     static func targets(home: URL = FileManager.default.homeDirectoryForCurrentUser, environment: [String: String] = ProcessInfo.processInfo.environment) -> [Target] {
         let files = FileManager.default, support = home.appending(path: "Library/Application Support", directoryHint: .isDirectory)
         func exists(_ url: URL) -> Bool { files.fileExists(atPath: url.path(percentEncoded: false)) }
-        var out = [Target(app: "Claude Desktop", label: "Claude Desktop", file: support.appending(path: "Claude/claude_desktop_config.json"), format: .claudeDesktop)]
+        let usual = support.appending(path: "Claude", directoryHint: .isDirectory)
+        var out = [Target(app: "Claude Desktop", label: "Claude Desktop", file: usual.appending(path: "claude_desktop_config.json"), format: .claudeDesktop, dataFolder: usual, configDir: nil)]
         // Some people run several Claude accounts, each with its own folder of Claude Desktop data and its own Claude Code settings.
         let profiles = support.appending(path: "ClaudeProfiles", directoryHint: .isDirectory)
         let names = ((try? files.contentsOfDirectory(atPath: profiles.path(percentEncoded: false))) ?? []).filter { !$0.hasPrefix(".") }.sorted()
@@ -32,19 +41,19 @@ enum ChatApps {
             let folder = profiles.appending(path: name, directoryHint: .isDirectory)
             let desktop = folder.appending(path: "claude_desktop_config.json")
             if exists(desktop) || exists(folder.appending(path: "config.json")) {
-                out.append(Target(app: "Claude Desktop", label: "Claude Desktop, profile \(name)", file: desktop, format: .claudeDesktop))
+                out.append(Target(app: "Claude Desktop", label: "Claude Desktop, profile \(name)", file: desktop, format: .claudeDesktop, dataFolder: folder, configDir: nil))
             }
-            let cli = folder.appending(path: "claude-config/.claude.json")
-            if exists(cli) { code.append(Target(app: "Claude Code", label: "Claude Code, profile \(name)", file: cli, format: .claudeCode)) }
+            let dir = folder.appending(path: "claude-config", directoryHint: .isDirectory), cli = dir.appending(path: ".claude.json")
+            if exists(cli) { code.append(Target(app: "Claude Code", label: "Claude Code, profile \(name)", file: cli, format: .claudeCode, dataFolder: folder, configDir: dir)) }
         }
-        out.append(Target(app: "Claude Code", label: "Claude Code", file: home.appending(path: ".claude.json"), format: .claudeCode))
+        out.append(Target(app: "Claude Code", label: "Claude Code", file: home.appending(path: ".claude.json"), format: .claudeCode, dataFolder: usual, configDir: nil))
         if let dir = environment["CLAUDE_CONFIG_DIR"], !dir.isEmpty {
-            let file = URL(filePath: dir, directoryHint: .isDirectory).appending(path: ".claude.json")
-            if !(out + code).contains(where: { $0.file.standardizedFileURL == file.standardizedFileURL }) { code.append(Target(app: "Claude Code", label: "Claude Code, \(dir)", file: file, format: .claudeCode)) }
+            let folder = URL(filePath: dir, directoryHint: .isDirectory), file = folder.appending(path: ".claude.json")
+            if !(out + code).contains(where: { $0.file.standardizedFileURL == file.standardizedFileURL }) { code.append(Target(app: "Claude Code", label: "Claude Code, \(dir)", file: file, format: .claudeCode, dataFolder: nil, configDir: folder)) }
         }
         out += code
         let codex = environment["CODEX_HOME"].flatMap { $0.isEmpty ? nil : URL(filePath: $0, directoryHint: .isDirectory) } ?? home.appending(path: ".codex", directoryHint: .isDirectory)
-        out.append(Target(app: "ChatGPT", label: "ChatGPT and Codex", file: codex.appending(path: "config.toml"), format: .codex))
+        out.append(Target(app: "ChatGPT", label: "ChatGPT and Codex", file: codex.appending(path: "config.toml"), format: .codex, dataFolder: nil, configDir: nil))
         return out
     }
 
@@ -56,8 +65,8 @@ enum ChatApps {
         guard let data = try? Data(contentsOf: file) else { return .missing }
         if target.format == .codex {
             guard let text = String(data: data, encoding: .utf8) else { return .unreadable }
-            guard let table = TOML.table(text, name) else { return .missing }
-            return TOML.string(table, "command") == helper ? .connected : .outdated
+            let e = TOML.entry(text, name)
+            return !e.exists ? .missing : e.command == helper ? .connected : .outdated
         }
         guard let config = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return .unreadable }
         guard let server = (config["mcpServers"] as? [String: Any])?[name] as? [String: Any] else { return .missing }
@@ -72,21 +81,46 @@ enum ChatApps {
         if old["url"] != nil { return "Also has the climbos.app connector as “\(oldName)”. It stays, but only \(name) plays tests on this Mac." }
         return nil
     }
+    /// climbOS's own entry from before, under the old name, still there.
+    private static func hasOldEntry(_ target: Target) -> Bool {
+        guard target.format != .codex, let data = try? Data(contentsOf: target.file.resolvingSymlinksInPath()),
+              let old = ((try? JSONSerialization.jsonObject(with: data) as? [String: Any])?["mcpServers"] as? [String: Any])?[oldName] as? [String: Any] else { return false }
+        return isOurs(old)
+    }
     private static func isOurs(_ server: [String: Any]) -> Bool { (server["command"] as? String)?.hasSuffix("/Contents/Helpers/climbos-mcp") == true }
 
     // MARK: Writing
 
-    /// Adds or updates `climbos-local`. Returns the copy made of the file before it changed, if there was a file.
+    /// Adds or updates `climbos-local`. Claude Code's own CLI does it when there is one, since a running Claude Code rewrites its
+    /// file and would undo a change made behind its back; the file is written directly otherwise, or when the CLI didn't manage.
     @discardableResult
-    static func connect(_ target: Target, helper: String, now: Date = .now) throws -> URL? {
+    static func connect(_ target: Target, helper: String, now: Date = .now, claude: URL? = nil) throws -> Connected {
         // A settings file kept elsewhere through a link stays there: the link isn't replaced by a copy.
-        let file = target.file.resolvingSymlinksInPath(), files = FileManager.default
+        let file = target.file.resolvingSymlinksInPath()
         let old = try? Data(contentsOf: file)
-        let new: Data
+        if state(of: target, helper: helper) == .connected, !hasOldEntry(target) { return Connected(backup: nil, how: "unchanged") }
+        if target.format == .claudeCode, let claude {
+            let backup = try old.map { try copy($0, of: file, now: now) }
+            if runCLI(claude, target: target, helper: helper), state(of: target, helper: helper) == .connected { return Connected(backup: backup, how: "cli") }
+            return Connected(backup: backup, how: try write(target, file: file, old: (try? Data(contentsOf: file)) ?? old, helper: helper) ? "file" : "unchanged")
+        }
+        guard let new = try updated(target, old: old, helper: helper), new != old else { return Connected(backup: nil, how: "unchanged") }
+        let backup = try old.map { try copy($0, of: file, now: now) }
+        try save(new, to: file)
+        return Connected(backup: backup, how: "file")
+    }
+    /// Writes the file directly. False when nothing needed to change.
+    private static func write(_ target: Target, file: URL, old: Data?, helper: String) throws -> Bool {
+        guard let new = try updated(target, old: old, helper: helper), new != old else { return false }
+        try save(new, to: file)
+        return true
+    }
+    /// The file with `climbos-local` in it.
+    private static func updated(_ target: Target, old: Data?, helper: String) throws -> Data? {
         switch target.format {
         case .codex:
             guard let text = old.map({ String(data: $0, encoding: .utf8) }) ?? "" else { throw Problem("\(target.label)’s settings file couldn’t be read. Add climbOS by hand with the settings below.") }
-            new = Data(TOML.upsert(text, name, ["command": helper, "args": [String]()]).utf8)
+            return Data(TOML.upsert(text, name, ["command": helper, "args": [String]()]).utf8)
         case .claudeDesktop, .claudeCode:
             var config: [String: Any] = [:]
             if let old {
@@ -100,25 +134,94 @@ enum ChatApps {
             config["mcpServers"] = servers
             var options: JSONSerialization.WritingOptions = [.prettyPrinted, .withoutEscapingSlashes]
             if target.format == .claudeDesktop { options.insert(.sortedKeys) }
-            new = try JSONSerialization.data(withJSONObject: config, options: options)
+            return try JSONSerialization.data(withJSONObject: config, options: options)
         }
-        if new == old { return nil }
+    }
+    /// Replaces the file in one step. Claude Code's file can hold sign-in details: it keeps the permissions it had.
+    private static func save(_ data: Data, to file: URL) throws {
+        let files = FileManager.default, permissions = (try? files.attributesOfItem(atPath: file.path(percentEncoded: false)))?[.posixPermissions]
         try files.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
-        var backup: URL?
-        let permissions = (try? files.attributesOfItem(atPath: file.path(percentEncoded: false)))?[.posixPermissions]
-        if let old {
-            let stamp = DateFormatter(), copyName: String
-            stamp.locale = Locale(identifier: "en_US_POSIX"); stamp.dateFormat = "yyyyMMdd-HHmmss"
-            copyName = "\(file.lastPathComponent).climbos-backup-\(stamp.string(from: now))"
-            let copy = file.deletingLastPathComponent().appending(path: copyName)
-            try old.write(to: copy, options: .withoutOverwriting)
-            if let permissions { try? files.setAttributes([.posixPermissions: permissions], ofItemAtPath: copy.path(percentEncoded: false)) }
-            backup = copy
-        }
-        try new.write(to: file, options: .atomic)
-        // Claude Code's file can hold sign-in details: it keeps the permissions it had.
+        try data.write(to: file, options: .atomic)
         if let permissions { try? files.setAttributes([.posixPermissions: permissions], ofItemAtPath: file.path(percentEncoded: false)) }
-        return backup
+    }
+
+    /// Copies the file before it changes, readable only by this person from the first byte, under a name no other copy has.
+    /// Only the newest few copies of each file are kept.
+    static func copy(_ data: Data, of file: URL, now: Date) throws -> URL {
+        let stamp = DateFormatter()
+        stamp.locale = Locale(identifier: "en_US_POSIX"); stamp.dateFormat = "yyyyMMdd-HHmmss"
+        let folder = file.deletingLastPathComponent(), prefix = "\(file.lastPathComponent).climbos-backup-", base = prefix + stamp.string(from: now)
+        // After the newest copies of this second: a name freed by pruning is never used again, so the order stays true.
+        let taken = ((try? FileManager.default.contentsOfDirectory(atPath: folder.path(percentEncoded: false))) ?? []).filter { $0 == base || $0.hasPrefix(base + "-") }
+        let first = taken.map { $0 == base ? 1 : Int($0.dropFirst(base.count + 1)) ?? 1 }.max().map { $0 + 1 } ?? 1
+        for n in first..<(first + 99) {
+            let url = folder.appending(path: n == 1 ? base : "\(base)-\(n)")
+            let fd = Darwin.open(url.path(percentEncoded: false), O_WRONLY | O_CREAT | O_EXCL, 0o600)
+            if fd < 0 { if errno == EEXIST { continue }; throw Problem("A copy of \(file.lastPathComponent) couldn’t be made (\(String(cString: strerror(errno)))), so nothing was changed.") }
+            let handle = FileHandle(fileDescriptor: fd, closeOnDealloc: true)
+            do { try handle.write(contentsOf: data); try handle.close() } catch { try? FileManager.default.removeItem(at: url); throw error }
+            prune(folder, prefix)
+            return url
+        }
+        throw Problem("Too many copies of \(file.lastPathComponent) were made this second. Try again.")
+    }
+    private static func prune(_ folder: URL, _ prefix: String) {
+        let names = ((try? FileManager.default.contentsOfDirectory(atPath: folder.path(percentEncoded: false))) ?? []).filter { $0.hasPrefix(prefix) }
+        // yyyyMMdd-HHmmss, then -2, -3… for copies made in the same second.
+        func order(_ n: String) -> (String, Int) {
+            let rest = n.dropFirst(prefix.count), stamp = String(rest.prefix(15))
+            return (stamp, rest.count > 16 ? Int(rest.dropFirst(16)) ?? 0 : 1)
+        }
+        let old = names.sorted { order($0) < order($1) }.dropLast(backups)
+        for n in old { try? FileManager.default.removeItem(at: folder.appending(path: n)) }
+    }
+
+    // MARK: Claude Code's CLI
+
+    /// The `claude` command, where its installers put it: standalone, Homebrew, npm (through nvm too), or the copy inside Claude Desktop.
+    static func claudeCLI(home: URL = FileManager.default.homeDirectoryForCurrentUser) -> URL? {
+        let files = FileManager.default
+        func runnable(_ url: URL) -> Bool { files.isExecutableFile(atPath: url.path(percentEncoded: false)) }
+        func list(_ url: URL) -> [String] { ((try? files.contentsOfDirectory(atPath: url.path(percentEncoded: false))) ?? []).sorted { $0.compare($1, options: .numeric) == .orderedDescending } }
+        var found = [home.appending(path: ".local/bin/claude"), home.appending(path: ".claude/local/claude"), URL(filePath: "/opt/homebrew/bin/claude"), URL(filePath: "/usr/local/bin/claude")]
+        let nvm = home.appending(path: ".nvm/versions/node", directoryHint: .isDirectory)
+        found += list(nvm).map { nvm.appending(path: "\($0)/bin/claude") }
+        let support = home.appending(path: "Library/Application Support", directoryHint: .isDirectory)
+        for data in [support.appending(path: "Claude")] + list(support.appending(path: "ClaudeProfiles")).map({ support.appending(path: "ClaudeProfiles/\($0)") }) {
+            let versions = data.appending(path: "claude-code", directoryHint: .isDirectory)
+            for v in list(versions) { for build in list(versions.appending(path: v)) { found.append(versions.appending(path: "\(v)/\(build)/claude.app/Contents/MacOS/claude")) } }
+        }
+        return found.first(where: runnable)
+    }
+
+    /// `claude mcp add --scope user climbos-local -- <helper>`, for the right settings folder. False when it failed or took too long.
+    static func runCLI(_ claude: URL, target: Target, helper: String, timeout: TimeInterval = 30) -> Bool {
+        var environment = ProcessInfo.processInfo.environment
+        environment["PATH"] = [claude.deletingLastPathComponent().path(percentEncoded: false), "/opt/homebrew/bin", "/usr/local/bin", "/usr/bin", "/bin"].joined(separator: ":")
+        if let dir = target.configDir {
+            var path = dir.path(percentEncoded: false)
+            while path.count > 1, path.hasSuffix("/") { path.removeLast() }
+            environment["CLAUDE_CONFIG_DIR"] = path
+        } else {
+            environment["CLAUDE_CONFIG_DIR"] = nil
+            environment["HOME"] = target.file.deletingLastPathComponent().path(percentEncoded: false)
+        }
+        func run(_ arguments: [String]) -> Bool {
+            let p = Process()
+            p.executableURL = claude; p.arguments = arguments; p.environment = environment
+            p.standardInput = FileHandle.nullDevice; p.standardOutput = FileHandle.nullDevice; p.standardError = FileHandle.nullDevice
+            guard (try? p.run()) != nil else { return false }
+            let end = Date.now + timeout
+            while p.isRunning, Date.now < end { Thread.sleep(forTimeInterval: 0.05) }
+            if p.isRunning { p.terminate(); return false }
+            return p.terminationStatus == 0
+        }
+        // An older entry under either name goes first; `add` refuses a name that is taken. The climbos.app connector is never removed.
+        if let data = try? Data(contentsOf: target.file.resolvingSymlinksInPath()), let servers = (try? JSONSerialization.jsonObject(with: data) as? [String: Any])?["mcpServers"] as? [String: Any] {
+            if servers[name] != nil { _ = run(["mcp", "remove", "--scope", "user", name]) }
+            if let old = servers[oldName] as? [String: Any], isOurs(old) { _ = run(["mcp", "remove", "--scope", "user", oldName]) }
+        }
+        return run(["mcp", "add", "--scope", "user", name, "--", helper])
     }
 
     /// What connecting writes, for people who'd rather add it by hand.
@@ -130,70 +233,6 @@ enum ChatApps {
             let data = (try? JSONSerialization.data(withJSONObject: ["mcpServers": [name: entry]], options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes])) ?? Data()
             return String(decoding: data, as: UTF8.self)
         }
-    }
-
-    // MARK: Opening
-
-    /// Opens the chat app, when it is installed. Claude Code runs inside Claude Desktop (or in Terminal), so it opens Claude Desktop.
-    static func open(_ app: String) async -> Bool {
-        let ids = app == "ChatGPT" ? ["com.openai.chat", "com.openai.codex"] : ["com.anthropic.claudefordesktop"]
-        for id in ids {
-            guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: id) else { continue }
-            if (try? await NSWorkspace.shared.openApplication(at: url, configuration: NSWorkspace.OpenConfiguration())) != nil { return true }
-        }
-        return false
-    }
-}
-
-/// Just enough TOML for one `[mcp_servers.<name>]` table in Codex's config.toml. Everything else in the file stays as it was, comments included.
-enum TOML {
-    private static func header(_ line: Substring) -> String? {
-        let t = line.trimmingCharacters(in: .whitespaces)
-        guard t.hasPrefix("["), let end = t.firstIndex(of: "]") else { return nil }
-        return String(t[t.index(after: t.startIndex)..<end]).trimmingCharacters(in: CharacterSet(charactersIn: "[] "))
-    }
-    private static func isTable(_ header: String, _ name: String) -> Bool {
-        let keys = ["mcp_servers.\(name)", "mcp_servers.\"\(name)\""]
-        return keys.contains { header == $0 || header.hasPrefix($0 + ".") }
-    }
-    /// The lines of `[mcp_servers.<name>]` and its sub-tables, or nil when there is none.
-    static func table(_ text: String, _ name: String) -> [Substring]? {
-        var inside = false, found = false, out: [Substring] = []
-        for line in text.split(separator: "\n", omittingEmptySubsequences: false) {
-            if let h = header(line) { inside = isTable(h, name); found = found || inside }
-            if inside { out.append(line) }
-        }
-        return found ? out : nil
-    }
-    /// A plain string value of `key` in the table's own lines.
-    static func string(_ lines: [Substring], _ key: String) -> String? {
-        for line in lines {
-            let parts = line.split(separator: "=", maxSplits: 1)
-            guard parts.count == 2, parts[0].trimmingCharacters(in: .whitespaces) == key else { continue }
-            let value = parts[1].trimmingCharacters(in: .whitespaces)
-            guard value.hasPrefix("\""), let data = value.data(using: .utf8) else { return nil }
-            return (try? JSONDecoder().decode(String.self, from: data)) ?? (value.count >= 2 ? String(value.dropFirst().dropLast()) : nil)
-        }
-        return nil
-    }
-    private static func quoted(_ s: String) -> String {
-        let data = (try? JSONEncoder().encode(s)) ?? Data("\"\"".utf8)
-        return String(decoding: data, as: UTF8.self).replacingOccurrences(of: "\\/", with: "/")
-    }
-    /// Replaces the table, or adds it at the end.
-    static func upsert(_ text: String, _ name: String, _ values: [String: Any]) -> String {
-        var kept: [Substring] = [], inside = false
-        for line in text.split(separator: "\n", omittingEmptySubsequences: false) {
-            if let h = header(line) { inside = isTable(h, name) }
-            if !inside { kept.append(line) }
-        }
-        while kept.last?.trimmingCharacters(in: .whitespaces).isEmpty == true { kept.removeLast() }
-        var table = ["[mcp_servers.\(name)]"]
-        for key in values.keys.sorted() {
-            if let s = values[key] as? String { table.append("\(key) = \(quoted(s))") }
-            else if let a = values[key] as? [String] { table.append("\(key) = [\(a.map(quoted).joined(separator: ", "))]") }
-        }
-        return (kept.isEmpty ? "" : kept.joined(separator: "\n") + "\n\n") + table.joined(separator: "\n") + "\n"
     }
 }
 

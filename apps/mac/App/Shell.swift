@@ -96,17 +96,40 @@ final class Shell: NSObject {
         case "info": return ["version": AboutView.version, "chatHelper": Self.chatHelper]
         case "connectChat":
             // 1.7.0 and older pages ask for Claude Desktop's usual file only.
-            let all = ChatApps.targets(), id = a["target"]?.string
+            let all = ChatApps.targets(), id = a["target"]?.string, helper = Self.chatHelper
             guard let target = id.map({ id in all.first { $0.id == id } }) ?? (a["app"]?.string == "claude" ? all.first : nil) else { throw Problem("That chat app’s settings aren’t on this Mac.") }
-            let backup = try ChatApps.connect(target, helper: Self.chatHelper)
-            return ["path": target.file.path(percentEncoded: false), "backup": backup?.path(percentEncoded: false) ?? NSNull(), "label": target.label] as [String: Any]
+            // Claude Code's CLI can take a few seconds; the window stays responsive.
+            let done = try await Task.detached { try ChatApps.connect(target, helper: helper, claude: target.format == .claudeCode ? ChatApps.claudeCLI() : nil) }.value
+            return ["path": target.file.path(percentEncoded: false), "backup": done.backup?.path(percentEncoded: false) ?? NSNull(), "label": target.label, "how": done.how,
+                    "state": ChatApps.state(of: target, helper: helper).rawValue] as [String: Any]
         case "chatTargets":
-            return ChatApps.targets().map { t in
-                ["id": t.id, "app": t.app, "label": t.label, "path": t.file.path(percentEncoded: false), "state": ChatApps.state(of: t, helper: Self.chatHelper).rawValue,
-                 "note": ChatApps.note(of: t) ?? NSNull(), "snippet": ChatApps.snippet(t.format, helper: Self.chatHelper)] as [String: Any]
-            }
+            let helper = Self.chatHelper
+            let list: JSONValue = await Task.detached {
+                let running = ChatOpeners.runningClaude()
+                return .array(ChatApps.targets().map { t in
+                    let open = t.format == .claudeDesktop && t.dataFolder.map { running.contains($0.standardizedFileURL.path(percentEncoded: false)) } == true
+                    return ["id": .string(t.id), "app": .string(t.app), "label": .string(t.label), "path": .string(t.file.path(percentEncoded: false)), "state": .string(ChatApps.state(of: t, helper: helper).rawValue),
+                            "note": ChatApps.note(of: t).map(JSONValue.string) ?? .null, "snippet": .string(ChatApps.snippet(t.format, helper: helper)), "running": .bool(open)]
+                })
+            }.value
+            return list.any
         case "chatStatus": return await chatStatus()
-        case "openChat": return await ChatApps.open(a["app"]?.string ?? "")
+        case "chatOpeners":
+            // The launchers of the Claude profiles that have climbOS come first; the page lets the person pick when there are several.
+            let app = a["app"]?.string ?? "", helper = Self.chatHelper
+            let list: JSONValue = await Task.detached {
+                let all = ChatOpeners.list(app)
+                let connected = ChatApps.targets().filter { ($0.app == app || (app == "Claude Code" && $0.app == "Claude Desktop")) && ChatApps.state(of: $0, helper: helper) == .connected }.compactMap(\.dataFolder)
+                let best = Set(ChatOpeners.best(all, connected: connected).map(\.id))
+                return .array(all.map { ["id": .string($0.id), "name": .string($0.name), "best": .bool(best.contains($0.id))] })
+            }.value
+            return list.any
+        case "openChat":
+            if let id = a["opener"]?.string { return await ChatOpeners.open(a["app"]?.string ?? "", id: id) ?? NSNull() }
+            // 1.7.1 pages without a choice: the only opener, if there is just one.
+            let all = ChatOpeners.list(a["app"]?.string ?? "")
+            guard all.count == 1 else { return NSNull() }
+            return await ChatOpeners.open(a["app"]?.string ?? "", id: all[0].id) ?? NSNull()
         case "checkChat": return await checkChat()
         default: throw Problem("This version of climbOS for Mac can’t do that. Check for updates.")
         }
@@ -117,13 +140,14 @@ final class Shell: NSObject {
     static var chatHelper: String { Bundle.main.bundleURL.appending(path: "Contents/Helpers/climbos-mcp").path(percentEncoded: false) }
     @ObservationIgnored private var lastSeen = Date.distantPast
     /// The last call from each chat app since climbOS opened, and how many of its calls are being answered now.
-    private struct Call { var at: Date, tool: String, version: String?, open: Int }
+    private struct Call { var at: Date, tool: String, version: String?, open: Int, checked: Date? }
     @ObservationIgnored private var calls: [String: Call] = [:]
 
     /// What the page shows about chat apps on this Mac: who called and when, and what a test a chat app plays waits for.
     private func chatStatus() async -> [String: Any] {
         let apps = calls.sorted { $0.value.at > $1.value.at }.map { app, c in
-            ["app": app, "at": (c.at.timeIntervalSince1970 * 1000).rounded(), "tool": c.tool, "version": c.version ?? NSNull(), "busy": c.open > 0] as [String: Any]
+            ["app": app, "at": (c.at.timeIntervalSince1970 * 1000).rounded(), "tool": c.tool, "version": c.version ?? NSNull(), "busy": c.open > 0,
+             "checked": c.checked.map { ($0.timeIntervalSince1970 * 1000).rounded() } ?? NSNull()] as [String: Any]
         }
         let test = await player.status()
         return ["version": AboutView.version, "helper": Self.chatHelper, "apps": apps, "test": test?.any ?? NSNull()]
@@ -141,9 +165,9 @@ final class Shell: NSObject {
         let ping = try? JSONEncoder().encode(["tool": "ping"] as JSONValue)
         let reply = try? await LocalSocket.ask(LocalSocket.path, ping ?? Data())
         let answer = reply.flatMap { try? JSONDecoder().decode(JSONValue.self, from: $0) }
-        let other = answer?["app"]?.string
         out["listening"] = answer != nil
-        out["otherApp"] = other.flatMap { $0 == Bundle.main.bundlePath ? nil : $0 } ?? NSNull()
+        // 1.7.0 and older answer without saying which copy they are: that is another climbOS, never this one.
+        if let answer { out["otherApp"] = answer["app"]?.string.map { $0 == Bundle.main.bundlePath ? NSNull() : $0 as Any } ?? "an older copy of climbOS" } else { out["otherApp"] = NSNull() }
         return out
     }
 
@@ -159,7 +183,7 @@ final class Shell: NSObject {
     /// Notes each call a chat app makes, so the page can say it is connected and what it is doing.
     private func counted(app: String, tool: String, version: String?, _ arguments: JSONValue) async -> JSONValue {
         guard tool != "ping", !tool.hasPrefix("debug.") else { return await chatCall(app: app, tool: tool, arguments) }
-        calls[app] = Call(at: .now, tool: tool, version: version, open: (calls[app]?.open ?? 0) + 1)
+        calls[app] = Call(at: .now, tool: tool, version: version, open: (calls[app]?.open ?? 0) + 1, checked: tool == "check_connection" ? .now : calls[app]?.checked)
         defer { calls[app]?.open -= 1; calls[app]?.at = .now }
         return await chatCall(app: app, tool: tool, arguments)
     }
