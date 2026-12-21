@@ -4,8 +4,8 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { ModelUse } from "@climbos/engine";
 import { call, Problem, refresh, useAct, useData, type Answer } from "@/lib/call";
 import { day, DOLLAR, money, plural, when } from "@/lib/format";
-import { askMac, useMac, useMacSignIns } from "@/lib/mac";
-import { useLocalMcp } from "./chat-app";
+import { askMac, useMacSignIns } from "@/lib/mac";
+import { ChatApps, useLocalMcp } from "./chat-app";
 import { Button, Card, Check, Confirm, Copy, cx, Field, Icon, type IconName, Menu, Notice, NumberField, Pad, PageHeader, Row, Scroll, Select, Sheet, Switch, Tag, TextArea, textLink, Waiting } from "@/ui/kit";
 import { manages, type Role, roleName, roleNote, spends, useApp, VIEWER_NOTE } from "./app";
 import { Avatar, TeamAvatar, squarePicture } from "@/ui/avatar";
@@ -286,25 +286,6 @@ function TeamModels({ t, can }: { t: Team; can: boolean }) {
     </>
   );
 }
-/** Only in the Mac app, for people with local MCP: a chat app on this Mac does climbOS's AI work on its own plan. */
-function MacChat() {
-  const mac = useMac(), mcp = useLocalMcp(), [helper, setHelper] = useState(""), { busy, error, act } = useAct(), [connected, setConnected] = useState(false);
-  useEffect(() => { if (mac) void askMac("info", {}).then((i) => setHelper(i.chatHelper), () => {}); }, [mac]);
-  if (!helper || !mcp) return null;
-  const config = JSON.stringify({ mcpServers: { climbos: { command: helper } } }, null, 2), seen = mcp.seen;
-  return (
-    <Card title="Chat apps on this Mac" note="The chat app does the AI work on its own plan: tests, visitors, questions and the assistant. It uses no credit.">
-      {error && <Pad><Notice text={error} /></Pad>}
-      <Row title="Last seen" note={seen ? `${seen.app}, ${when(seen.at)}` : "No chat app has called climbOS yet."} />
-      <Row title="Claude Desktop" note={connected ? "Connected. Quit and reopen Claude Desktop to use it." : "Adds climbOS to Claude Desktop’s settings."}>
-        <Button kind="primary" disabled={busy || connected} onClick={() => void act(async () => { if (!(await askMac("connectChat", { app: "claude" }))) throw new Error("Update the Mac app to connect with one click."); setConnected(true); })}>{busy ? "Connecting…" : connected ? "Connected" : "Connect to Claude Desktop"}</Button>
-        <Copy text={config} label="Copy settings" />
-      </Row>
-      <Row title="ChatGPT" note="In ChatGPT’s settings, add a local MCP server with this command."><Copy text={helper} label="Copy command" /></Row>
-      <Row title="Claude Code" note="Run this once in Terminal."><Copy text={`claude mcp add climbos -- "${helper}"`} label="Copy command" /></Row>
-    </Card>
-  );
-}
 function MacSignIns() {
   const { hosts, again } = useMacSignIns(), { busy, error, act } = useAct();
   if (!hosts?.length) return null;
@@ -422,14 +403,15 @@ function NewTracker({ onClose }: { onClose: () => void }) {
 }
 
 function Connections({ t }: { t: Team }) {
+  const mcp = useLocalMcp();
   const { team, role } = useApp(), can = manages(role), { data: k } = useData("keys.list", can ? { team } : null), { data: hooks } = useData("hooks.list", can ? { team } : null), { busy, error, act } = useAct();
   const [makes, setMakes] = useState<"key" | "hook" | null>(null), [secret, setSecret] = useState<{ title: string; text: string; value: string } | null>(null), [removes, setRemoves] = useState<{ title: string; text: string; go: () => Promise<unknown> } | null>(null), [site, setSite] = useState("");
   useEffect(() => setSite(location.origin), []);
   return (
     <>
       {error && <Notice text={error} />}
-      <Card title="Claude, ChatGPT and other chat apps" note="Add this as a connector in your chat app and sign in. It can then start tests with the team’s credit and read reports."><Row title={<span className="font-mono">{site}/api/mcp</span>}><Copy text={`${site}/api/mcp`} label="Copy address" /></Row></Card>
-      <MacChat />
+      <Card title="Claude, ChatGPT and other chat apps" note={<>Add this as a connector in your chat app and sign in. It can then start tests with the team’s credit and read reports.{mcp && " It can’t play tests on your own plan: for that, connect climbos-local below."}</>}><Row title={<span className="font-mono">{site}/api/mcp</span>}><Copy text={`${site}/api/mcp`} label="Copy address" /></Row></Card>
+      <ChatApps />
       {t.fixes && <Trackers t={t} can={can} />}
       <Channels />
       {!can ? <OnlyAdmins what="API keys and webhooks" /> : <>

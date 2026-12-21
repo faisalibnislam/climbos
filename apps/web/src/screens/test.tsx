@@ -6,7 +6,7 @@ import { call, Problem, refresh, useAct, type Answer } from "@/lib/call";
 import { DOLLAR, lower, money, plural, when } from "@/lib/format";
 import { playHere, useMac } from "@/lib/mac";
 import { Button, ButtonLink, Confirm, cx, Empty, Icon, type IconName, Meter, Notice, PageHeader, Select, Tip, Waiting } from "@/ui/kit";
-import { ChatTestWaiting } from "./chat-app";
+import { ChatLink } from "./chat-app";
 import { blank, draft, EVERYDAY, type TeamId, useApp, manages, spends } from "./app";
 import { LiveDetail } from "./live";
 import { Report } from "./report";
@@ -94,7 +94,7 @@ function Live({ run, info, again }: { run: Run; info: Stored; again: () => void 
         <div className={cx("mx-auto flex w-full flex-col gap-4 pb-4", WIDE)}>
           {info.detail && visiting ? null : visiting && done < all ? <Meter value={done} total={all} label="Test progress" /> : paused || idle ? null : <div className="h-1.5 overflow-hidden rounded-full bg-press" role="progressbar" aria-label="Test progress"><div className="slide h-full w-[35%] rounded-full bg-leaf" /></div>}
           {error && <Notice text={error} />}
-          {idle && chat && mac && info.mine && <ChatTestWaiting app={chat} held={false} />}
+          {chat && mac && info.mine && !ending && <ChatLink app={chat} uuid={info.uuid} waitingSince={info.updatedAt} />}
           {paused && (
             <div className="flex flex-wrap items-center gap-3 rounded-card bg-amber-soft px-4 py-3">
               <Icon name={info.pause === "owner" ? "circle-pause" : "circle-dollar"} size={18} className="text-amber" />

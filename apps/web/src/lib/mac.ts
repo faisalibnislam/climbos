@@ -4,6 +4,7 @@ import { useEffect, useState, useSyncExternalStore } from "react";
 import { hostOf, type Run } from "@climbos/engine";
 import { call, Problem } from "./call";
 import type { TeamId } from "@/screens/app";
+import type { MacChatStatus } from "./chat-link";
 
 type Asks = {
   play: { args: { server: string; gateway: string; test: unknown; signInHost: string | null }; answer: null };
@@ -11,9 +12,19 @@ type Asks = {
   signIns: { args: object; answer: string[] };
   removeSignIn: { args: { host: string }; answer: null };
   info: { args: object; answer: { version: string; chatHelper: string } };
-  /** Adds climbOS to a chat app's own settings on this Mac. Older app versions don't know it. */
-  connectChat: { args: { app: "claude" }; answer: boolean };
+  /** Adds climbOS to a chat app's own settings on this Mac. 1.7.0 answers true and knows only `{ app: "claude" }`. */
+  connectChat: { args: { app: "claude" } | { target: string }; answer: boolean | { path: string; backup: string | null; label: string } };
+  /** Every chat app settings file on this Mac, and whether climbOS is in it. From 1.7.1. */
+  chatTargets: { args: object; answer: ChatTarget[] };
+  /** Which chat apps called and when, and what a chat test waits for. From 1.7.1. */
+  chatStatus: { args: object; answer: MacChatStatus };
+  /** Opens the chat app. False when it isn't installed. From 1.7.1. */
+  openChat: { args: { app: string }; answer: boolean };
+  /** Starts the helper as a chat app would, and checks that this copy of climbOS is the one listening. From 1.7.1. */
+  checkChat: { args: object; answer: ChatCheck };
 };
+export type ChatTarget = { id: string; app: string; label: string; path: string; state: "connected" | "outdated" | "missing" | "unreadable"; note: string | null; snippet: string };
+export type ChatCheck = { helper: string; helperOk: boolean; helperVersion?: string; tools?: string[]; problem?: string; listening: boolean; otherApp: string | null };
 type Handler = { postMessage(m: object): Promise<unknown> };
 const handler = () => (window as unknown as { webkit?: { messageHandlers?: { climbos?: Handler } } }).webkit?.messageHandlers?.climbos;
 const never = () => () => {};
@@ -70,3 +81,13 @@ export async function chatTool(team: TeamId, app: string, tool: string, args: Re
 }
 /** A chat app spoke to this Mac: Settings shows when. */
 export const chatSeen = (team: TeamId, app: string) => call("localMcp.seen", { team, app }).catch(() => undefined);
+/** check_connection from a chat app: proves the chain from the chat app through this Mac to climbOS's servers, and that the switches allow it. Starts nothing. */
+export async function chatCheck(team: TeamId, app: string): Promise<ChatAnswer> {
+  try {
+    const s = await call("localMcp.status", { team });
+    if (!s.on) return { text: "climbOS is open on this Mac and signed in, but local MCP isn’t on for you in this team. climbOS staff can turn it on in Admin.", isError: true };
+    await call("localMcp.seen", { team, app });
+    const waiting = s.waiting ? ` ${s.waiting === 1 ? "1 piece of work waits" : `${s.waiting} pieces of work wait`} for you: call next_job to do it.` : " Nothing is waiting right now.";
+    return { text: `CONNECTED. ${app} reaches climbOS on this Mac, which is signed in and may hand you work on the person’s own plan.${s.canStart ? "" : " They are a viewer in this team, so they can’t start tests."}${waiting} Nothing was started and no credit was used.` };
+  } catch (e) { return { text: `climbOS on this Mac couldn’t reach its servers: ${e instanceof Problem ? e.message : "try again in a minute."}`, isError: true }; }
+}
