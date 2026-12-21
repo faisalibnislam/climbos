@@ -199,7 +199,9 @@ function Write({ set, onClose, onDone }: { set: Set; onClose: () => void; onDone
     const stop = (work.current = new AbortController());
     const { people, basedOn } = await read(call("people.write", { team, audience: audience.trim(), count: n, ...from }, stop.signal));
     const id = where === "here" ? set.id : crypto.randomUUID();
-    await call("people.save", where === "here" ? { team, id, name: set.name, people: [...set.people, ...people], ...(basedOn ? { basedOn } : {}) } : { team, id, name: name.trim(), about: audience.trim().slice(0, 200), people, ...(basedOn ? { basedOn } : {}) });
+    // A new group from notes alone has no description yet: Claude writes one from its people, as New group does.
+    const about = audience.trim().slice(0, 200) || (where === "new" && people.length ? await call("people.describe", { team, people }, stop.signal).catch(() => "") : "");
+    await call("people.save", where === "here" ? { team, id, name: set.name, people: [...set.people, ...people], ...(basedOn ? { basedOn } : {}) } : { team, id, name: name.trim(), about, people, ...(basedOn ? { basedOn } : {}) });
     refresh("runs.sets", "credits.balance");
     onDone(id);
   });

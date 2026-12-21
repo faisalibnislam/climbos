@@ -23,10 +23,17 @@ test("on, it has a paste box and climbOS's own file drop, and says what happens 
   expect(out).toContain("Text, CSV or PDF, up to 25 MB each");
   expect(out).toContain("survey.csv");
   expect(out).toContain('role="meter"');
-  expect(out).toContain("Emails, phone numbers and tracking links come out first. Names and quotes are never copied, and the notes aren’t kept.");
+  expect(out).toContain("Emails, phone numbers and tracking links come out first. Claude is told not to copy names or quotes. The notes are deleted once the visitors are written.");
+  expect(out).not.toContain("won’t be read");
   // The browser's file input stays hidden; nothing native shows.
   expect(out).toMatch(/<input[^>]*type="file"[^>]*class="hidden"/);
   expect(out).not.toMatch(/<select/);
+});
+
+test("with a paste that fills what Claude reads, it says the files won't be read", () => {
+  const out = renderToStaticMarkup(<CustomerNotes on onTurn={() => {}} text={"x".repeat(120_000)} onText={() => {}} {...none}
+    files={[{ key: "k", name: "survey.csv", mime: "text/csv", size: 2048, progress: 1, done: true }]} />);
+  expect(out).toContain("With this much pasted text, the files won’t be read.");
 });
 
 test("a group written from notes shows the one line, and nothing without it", () => {

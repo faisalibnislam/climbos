@@ -7,6 +7,8 @@ import { NOTE_TYPES } from "@/lib/notes";
 
 /** The most pasted text, as on the server. */
 export const MOST_PASTED = 200_000;
+/** How much text the server reads in all, as on the server: past it, files aren't read. */
+const MOST_READ = 120_000;
 
 export function CustomerNotes({ on, onTurn, text, onText, files, onAdd, onRemove, onRetry, disabled }: {
   on: boolean; onTurn: (on: boolean) => void; text: string; onText: (t: string) => void;
@@ -21,7 +23,8 @@ export function CustomerNotes({ on, onTurn, text, onText, files, onAdd, onRemove
       {on && <>
         <TextArea label="Customer notes" rows={5} disabled={disabled} maxLength={MOST_PASTED} placeholder="Paste what customers said or wrote" value={text} onChange={onText} />
         <FileDrop label="Files of customer notes" files={files} accept={NOTE_TYPES} limits="Text, CSV or PDF, up to 25 MB each" onAdd={onAdd} onRemove={onRemove} onRetry={onRetry} disabled={disabled} />
-        <span className="text-meta text-fg-2">Emails, phone numbers and tracking links come out first. Names and quotes are never copied, and the notes aren’t kept.</span>
+        {files.length > 0 && text.trim().length >= MOST_READ && <span className="text-meta text-amber">With this much pasted text, the files won’t be read.</span>}
+        <span className="text-meta text-fg-2">Emails, phone numbers and tracking links come out first. Claude is told not to copy names or quotes. The notes are deleted once the visitors are written.</span>
       </>}
     </div>
   );

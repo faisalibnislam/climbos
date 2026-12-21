@@ -17,8 +17,11 @@ export const FROM_NOTES = "People like the customers in these notes";
 
 export const hasNotes = (n?: Notes) => Boolean(n && (n.text?.trim() || n.files?.length));
 
-/** The text of a PDF, page by page, read in this process with pdf.js. Up to `most` characters. */
-async function pdfText(bytes: Uint8Array, most: number) {
+/** The most PDF pages read: a report-sized file, not a book. */
+const MOST_PAGES = 300;
+
+/** The text of a PDF, page by page, read in this process with pdf.js. Up to `most` characters and 300 pages; a stopped request stops between pages. */
+async function pdfText(bytes: Uint8Array, most: number, signal?: AbortSignal) {
   // pdf.js looks for its worker here before it tries to load one. Loading it ourselves also lets the build see the file.
   const g = globalThis as { pdfjsWorker?: unknown };
   // @ts-expect-error pdf.js ships no types for its worker.
@@ -28,7 +31,8 @@ async function pdfText(bytes: Uint8Array, most: number) {
   try {
     const doc = await task.promise, pages: string[] = [];
     let length = 0;
-    for (let n = 1; n <= doc.numPages && length < most; n++) {
+    for (let n = 1; n <= Math.min(doc.numPages, MOST_PAGES) && length < most; n++) {
+      signal?.throwIfAborted();
       const items = (await (await doc.getPage(n)).getTextContent()).items as { str?: string; hasEOL?: boolean }[];
       const text = items.map((i) => (i.str ?? "") + (i.hasEOL ? "\n" : " ")).join("").trim();
       pages.push(text);
@@ -43,9 +47,15 @@ async function readFile(f: { name: string; mime: string; url: string }, most: nu
   const r = await fetch(f.url, { signal }).catch(() => null);
   if (!r?.ok) throw new CloudError("not_found", "A file you added is gone. Add it again.");
   const bytes = new Uint8Array(await r.arrayBuffer());
-  if (f.mime !== "application/pdf") return new TextDecoder().decode(bytes).slice(0, most);
-  return await pdfText(bytes, most).catch(() => { throw new CloudError("invalid", `climbOS couldn’t read the text in ${f.name}. Paste the text instead.`); });
+  if (f.mime !== "application/pdf") return decode(bytes).slice(0, most);
+  return await pdfText(bytes, most, signal).catch((e: unknown) => {
+    if (signal?.aborted) throw e;
+    throw new CloudError("invalid", `climbOS couldn’t read the text in ${f.name}. Paste the text instead.`);
+  });
 }
+
+/** Text in UTF-8, or UTF-16 when the file starts with its byte-order mark, as Excel and Notepad save it. */
+const decode = (b: Uint8Array) => new TextDecoder(b[0] === 0xff && b[1] === 0xfe ? "utf-16le" : b[0] === 0xfe && b[1] === 0xff ? "utf-16be" : "utf-8").decode(b);
 
 const count = (n: number, one: string, many: string) => `${n.toLocaleString("en-US")} ${n === 1 ? one : many}`;
 
@@ -56,18 +66,21 @@ const count = (n: number, one: string, many: string) => `${n.toLocaleString("en-
 export async function gatherEvidence(who: { token: string; team: string }, notes: Notes, signal?: AbortSignal) {
   const at = { token: who.token, team: who.team as Team };
   const pasted = (notes.text ?? "").trim().slice(0, MOST_PASTED), ids = [...new Set(notes.files ?? [])].slice(0, 10), parts = pasted ? [pasted] : [];
-  let read = 0; // files that gave text
+  let read = 0, skipped = 0; // files that gave text, and files left unread because the text was already long enough
   if (ids.length) {
+    // Only the files found as notes are deleted: the caller's own text, CSV or PDF uploads no test uses.
+    let found: { id: string; name: string; mime: string; url: string }[] = [];
     try {
-      const found = await cloud("assets.evidence", { ...at, ids });
+      found = await cloud("assets.evidence", { ...at, ids });
       if (found.length < ids.length) throw new CloudError("not_found", "A file you added is gone. Add it again.");
       let left = MOST_RAW - pasted.length;
       for (const f of found) {
-        if (left <= 0) break;
+        if (left <= 0) { skipped++; continue; }
+        signal?.throwIfAborted();
         const text = (await readFile(f, left, signal)).trim();
         if (text) { parts.push(text); left -= text.length; read++; }
       }
-    } finally { await cloud("assets.drop", { ...at, ids }).catch(() => undefined); }
+    } finally { if (found.length) await cloud("assets.drop", { ...at, ids: found.map((f) => f.id) }).catch(() => undefined); }
   }
   const all = parts.join("\n\n---\n\n"), { text, removed } = cleanEvidence(all);
   // Cleaning changes the length a little, so a text that ends near the limit and came from more counts as clipped.
@@ -76,6 +89,7 @@ export async function gatherEvidence(who: { token: string; team: string }, notes
   const from = [pasted ? "pasted notes" : "", read ? count(read, "file", "files") : ""].filter(Boolean).join(" and ");
   const words = text.split(/\s+/).filter((w) => w && w !== "[removed]").length;
   const basedOn = `Written from ${from}, about ${count(words, "word", "words")}${clipped ? " (the first 60,000 characters)" : ""}.`
-    + (removed ? ` ${count(removed, "contact detail", "contact details")} left out.` : "");
+    + (removed ? ` ${count(removed, "contact detail", "contact details")} left out.` : "")
+    + (skipped ? ` ${count(skipped, "file", "files")} not read: too much text.` : "");
   return { text, removed, basedOn };
 }

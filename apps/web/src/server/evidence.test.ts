@@ -21,10 +21,12 @@ const { gatherEvidence } = await import("./evidence");
 const { writePeople } = await import("./people");
 const who = { token: "t", team: "team1" as never };
 
-/** A one-page PDF with these lines of text. */
-function pdf(lines: string[]) {
-  const content = `BT /F1 12 Tf 72 720 Td ${lines.map((l, i) => `${i ? "0 -16 Td " : ""}(${l}) Tj`).join(" ")} ET`;
-  const objs = ["<< /Type /Catalog /Pages 2 0 R >>", "<< /Type /Pages /Kids [3 0 R] /Count 1 >>", "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>", `<< /Length ${content.length} >>\nstream\n${content}\nendstream`, "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"];
+/** A PDF with these lines of text: one page, or one page for each list of lines. */
+function pdf(lines: string[], pages: string[][] = [lines]) {
+  const stream = (ls: string[]) => { const c = `BT /F1 12 Tf 72 720 Td ${ls.map((l, i) => `${i ? "0 -16 Td " : ""}(${l}) Tj`).join(" ")} ET`; return `<< /Length ${c.length} >>\nstream\n${c}\nendstream`; };
+  // 1 catalog, 2 pages, 3 font, then a page and its text for each page.
+  const objs = ["<< /Type /Catalog /Pages 2 0 R >>", `<< /Type /Pages /Kids [${pages.map((_, n) => `${4 + 2 * n} 0 R`).join(" ")}] /Count ${pages.length} >>`, "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+    ...pages.flatMap((ls, n) => [`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents ${5 + 2 * n} 0 R /Resources << /Font << /F1 3 0 R >> >> >>`, stream(ls)])];
   let out = "%PDF-1.4\n";
   const at: number[] = [];
   objs.forEach((o, i) => { at.push(out.length); out += `${i + 1} 0 obj\n${o}\nendobj\n`; });
@@ -97,6 +99,40 @@ describe("customer notes", () => {
     await expect(gatherEvidence(who, { files: ["a2"] })).rejects.toThrow("climbOS couldn’t read the text in broken.pdf. Paste the text instead.");
     expect(db.notes.size).toBe(0);
     await expect(gatherEvidence(who, { text: "ann@x.com +1 415 555 0100" })).rejects.toThrow(/no text to read/i);
+  });
+
+  test("a long PDF is read to page 300 at most", async () => {
+    note("a1", "long.pdf", "application/pdf", pdf([], Array.from({ length: 305 }, (_, n) => [`Page ${n + 1} said quick setup matters.`])));
+    const r = await gatherEvidence(who, { files: ["a1"] });
+    expect(r.text).toContain("Page 300 said");
+    expect(r.text).not.toContain("Page 301 said");
+  });
+
+  test("a stopped request stops reading a PDF between pages", async () => {
+    note("a1", "long.pdf", "application/pdf", pdf([], Array.from({ length: 20 }, (_, n) => [`Page ${n + 1}`])));
+    const stop = new AbortController();
+    stop.abort();
+    await expect(gatherEvidence(who, { files: ["a1"] }, stop.signal)).rejects.toThrow();
+    expect(db.notes.size).toBe(0);
+  });
+
+  test("a text file saved as UTF-16 reads as text", async () => {
+    const text = "Clientes dizem: entrega lenta, preço justo.", le = new Uint8Array(2 + text.length * 2), be = new Uint8Array(2 + text.length * 2);
+    le.set([0xff, 0xfe]); be.set([0xfe, 0xff]);
+    for (let n = 0; n < text.length; n++) { const c = text.charCodeAt(n); le[2 + 2 * n] = c & 255; le[3 + 2 * n] = c >> 8; be[2 + 2 * n] = c >> 8; be[3 + 2 * n] = c & 255; }
+    note("a1", "le.txt", "text/plain", le); note("a2", "be.csv", "text/csv", be);
+    const r = await gatherEvidence(who, { files: ["a1", "a2"] });
+    expect(r.text).toBe(`${text}\n\n---\n\n${text}`);
+  });
+
+  test("only files found for notes are deleted, and files left unread are named in the line", async () => {
+    note("a1", "calls.txt", "text/plain", "Fine.");
+    await expect(gatherEvidence(who, { files: ["a1", "missing"] })).rejects.toThrow("gone");
+    expect(db.calls.find((c) => c.fn === "assets.drop")?.args.ids).toEqual(["a1"]);
+    note("a2", "survey.csv", "text/csv", "More notes.");
+    const r = await gatherEvidence(who, { text: "word ".repeat(30_000), files: ["a2"] });
+    expect(r.basedOn).toMatch(/^Written from pasted notes, about [\d,]+ words \(the first 60,000 characters\)\. 1 file not read: too much text\.$/);
+    expect(db.notes.size).toBe(0);
   });
 
   test("Create visitors sends the cleaned notes to Claude and gives back only the one line", async () => {
