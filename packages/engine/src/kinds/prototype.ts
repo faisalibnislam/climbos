@@ -28,6 +28,7 @@ export const prototype: Kind = {
     it: "this prototype",
   },
   opening: (setup, situation) => `${opened(setup, situation)}\n\nThis is an early design, not the finished product. Some things don't respond yet. Click where you would expect to.`,
+  reason: "to want something like this and try an early design of it",
   describe: "You describe design prototypes for a usability study.",
   checks: (subject) => socialChecks(subject),
   shows: (mime) => mime === "application/pdf" || isPicture(mime),

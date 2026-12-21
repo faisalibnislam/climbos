@@ -390,7 +390,7 @@ Being honest`);
   it("whoever writes the reasons isn't to mention an ad, a post or a brand", () => {
     for (const type of ["socialAd", "socialPost"] as const) expect(KINDS[type]!.arrives!(subjectOf(type, { fields: { feed: "short" } }))).toBe("None of them went looking for this. Each is scrolling a short-post app with a few minutes to spare. Give each a moment in their own day for it, such as a break at work or the sofa in the evening. Don't mention an ad, a post or a brand.");
     expect(KINDS.banner!.arrives!(subjectOf("banner"))).toBe("Each of them is reading a news article online. Give each a reason in their own day to be reading the news now. Don't mention an ad.");
-    for (const type of ["profile", "prototype"] as const) expect([KINDS[type]!.arrives, KINDS[type]!.reason]).toEqual([undefined, undefined]);
+    for (const type of ["profile", "prototype"] as const) { expect(KINDS[type]!.arrives).toBeUndefined(); expect(KINDS[type]!.reason).toMatch(/^to /); expect(KINDS[type]!.reason).not.toMatch(/\bads?\b|\bposts?\b/); }
   });
 
   it("the five mark their own words, and the others keep theirs", () => {

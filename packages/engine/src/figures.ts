@@ -6,37 +6,40 @@ import { quickFigures } from "./quick.ts";
 import { compare, groupRows, scorecard, stats, technical, type GroupKind } from "./scoring.ts";
 import { faceOf } from "./faces.ts";
 import { conditions } from "./prompts.ts";
-import { kindOf } from "./kinds/index.ts";
+import { hiddenAs, kindOf } from "./kinds/index.ts";
 import { inboxActs, inboxSummary } from "./inbox.ts";
-import { adActs, adSummary, grasped, judged, noGrade, noticedAd } from "./ad.ts";
+import { actedOnIt, adActs, adSummary, grasped, judged, noGrade, noticedAd } from "./ad.ts";
+import { mainAct } from "./social.ts";
 import { completed, hostOf, ids, isComplete, nameOf, isFriction, title, type Act, type CheckArea, type Finding, type Leave, type Mood, type Persona, type Run, type Visit } from "./types.ts";
 
 export const escapeHtml = (s: string) => s.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&#39;");
 const e = escapeHtml;
 /** The words a report uses for what was tested and who tested it. A website keeps the words it always had. */
 export const reportWords = (run: Run) => {
-  const k = kindOf(run.setup), site = k.type === "website";
+  const k = kindOf(run.setup), site = k.type === "website", it = hiddenAs(k), feed = k.scene === "feed", article = k.scene === "article";
   return {
     thing: site ? "site" : k.noun, Thing: site ? "Website" : k.noun.charAt(0).toUpperCase() + k.noun.slice(1),
     simulated: site ? "simulated visitor" : `simulated ${k.reader}`, People: site ? "Visitors" : k.readers.charAt(0).toUpperCase() + k.readers.slice(1),
     /** Rated 4 or 5 on coming back. For an email, that is opening the sender's next one. */
-    back: k.inbox ? "would open the next one" : k.serp ? "would click its ads again" : "would come back",
+    back: k.inbox ? "would open the next one" : k.serp ? "would click its ads again" : feed ? "would stop on its next one" : article ? "would notice its next ad" : "would come back",
     /** What the people who got it could do. Someone who never noticed an ad can't say what it offers, which isn't the same as not understanding it. */
-    got: k.serp ? "could say what the ad offers" : `understood what the ${site ? "site" : k.noun} is for`,
+    got: it ? (it === "ad" ? "could say what the ad offers" : "could say what the post was for") : `understood what the ${site ? "site" : k.noun} is for`,
     /** A website test, whose words never change. */
     site,
     /** Read in an inbox, where the one stopped button is a reply's Send. */
     inbox: Boolean(k.inbox),
     /** Met on a results page, where the one stopped button is the search button. */
     serp: Boolean(k.serp),
+    /** Kept from its readers until the visit is over, so some may never have noticed it, and what it is called: the ad or the post. */
+    hides: it !== null, it: it ?? "ad",
     /** How to read the marks when some never noticed the ad. A test from before that was asked can only say that a 3 may mean it. */
-    middle: !k.serp ? null : judged(run).length < completed(run).length ? `Only the ${plural(judged(run).length, "searcher")} who noticed the ad ${judged(run).length === 1 ? "is" : "are"} counted.`
-      : completed(run).some((v) => v.interview!.noticed === undefined && !adActs(v).clicked) ? "Searchers who didn’t notice the ad give a 3, so a 3 can mean they missed it, not that it was unclear." : null,
+    middle: !it ? null : judged(run).length < completed(run).length ? `Only the ${plural(judged(run).length, k.reader)} who noticed the ${it} ${judged(run).length === 1 ? "is" : "are"} counted.`
+      : completed(run).some((v) => v.interview!.noticed === undefined && !actedOnIt(v)) ? `${k.readers[0]!.toUpperCase()}${k.readers.slice(1)} who didn’t notice the ${it} give a 3, so a 3 can mean they missed it, not that it was unclear.` : null,
     one: site ? "visitor" : k.reader, many: site ? "visitors" : k.readers,
     /** A step that ends the visit. An email's readers leave the inbox it sits in. */
-    left: site ? "Left the site" : k.inbox ? "Left the inbox" : k.serp ? "Left the results page" : `Left the ${k.noun}`,
+    left: site ? "Left the site" : k.inbox ? "Left the inbox" : k.serp ? "Left the results page" : `Left the ${k.place ?? k.noun}`,
     /** The fourth rating, the one on coming back. */
-    again: k.inbox ? "Would open the next one" : k.serp ? "Would click its ads again" : "Worth returning to",
+    again: k.inbox ? "Would open the next one" : k.serp ? "Would click its ads again" : feed ? "Would stop on its next one" : article ? "Would notice its next ad" : "Worth returning to",
     caveat: k.caveat,
   };
 };
@@ -123,8 +126,8 @@ function glance(run: Run) {
   const mail = w.inbox ? inboxSummary(run) : null, others = done.reduce((sum, v) => sum + inboxActs(v).others, 0) / Math.max(n, 1);
   // An ad's searchers see one results page, and the only button stopped there is the search button.
   const ads = w.serp ? adSummary(run) : null, opened = done.reduce((sum, v) => { const a = w.serp ? adActs(v) : null; return sum + (a ? a.competitors + a.organic : 0); }, 0) / Math.max(n, 1);
-  const able = judged(run), m = able.length, again = able.filter((v) => v.interview!.would_return >= 4).length, plain: [string, string][] = [
-    mail ? [one(others), "other emails opened, on average"] : ads ? [one(opened), "other ads and results opened, on average"] : [one(t.averagePages), "pages seen, on average"], [one(t.averageSteps), "actions taken, on average"], [`${t.deadClicks} of ${t.clicks}`, "clicks seemed to do nothing"], mail ? [`${mail.replied} of ${n}`, "pressed Send on a reply"] : ads ? [`${ads.searchedAgain} of ${n}`, "searched again"] : [`${t.reachedFinal} of ${n}`, "pressed a final button, such as Sign up"],
+  const act = mainAct(run), able = judged(run), m = able.length, again = able.filter((v) => v.interview!.would_return >= 4).length, plain: [string, string][] = [
+    mail ? [one(others), "other emails opened, on average"] : ads ? [one(opened), "other ads and results opened, on average"] : [one(t.averagePages), "pages seen, on average"], [one(t.averageSteps), "actions taken, on average"], [`${t.deadClicks} of ${t.clicks}`, "clicks seemed to do nothing"], mail ? [`${mail.replied} of ${n}`, "pressed Send on a reply"] : ads ? [`${ads.searchedAgain} of ${n}`, "searched again"] : act ?? [`${t.reachedFinal} of ${n}`, "pressed a final button, such as Sign up"],
   ];
   return `<section class="rf-block rf-glance" aria-label="At a glance"><div class=rf-facts>${m ? people(grasped(run).length, m, w.got, "good", ofJudged(run)) : ""}${people(t.friction, n, "left because something was hard", "bad")}${m ? people(again, m, w.back, "good", ofJudged(run)) : ""}</div><dl class=rf-plain>${plain.map(([v, l]) => `<div><dt>${e(l)}</dt><dd>${v}</dd></div>`).join("")}</dl></section>`;
 }
@@ -169,7 +172,7 @@ function units(rows: [string, number, Tone][], of: number) {
   return `<div class=rf-units>${rows.map(([name, n, tone]) => `<div><span>${e(name)}</span><span class=rf-marks aria-hidden=true>${of <= 25 ? mark(tone).repeat(n) : `<i class="rf-bar rf-${tone}" style="width:${pct((n / of) * 100)}"></i>`}</span><b>${n}</b></div>`).join("")}</div>`;
 }
 function endings(run: Run) {
-  const t = stats(run), m = judged(run).length, note = m === t.visitors ? "" : m ? `${ofJudged(run)[0]!.toUpperCase()}${ofJudged(run).slice(1)}.` : "Nobody noticed the ad.";
+  const t = stats(run), m = judged(run).length, note = m === t.visitors ? "" : m ? `${ofJudged(run)[0]!.toUpperCase()}${ofJudged(run).slice(1)}.` : `Nobody noticed the ${reportWords(run).it}.`;
   return `<div class="rf-pair">${block("Why they left", "", units(t.leaveReasons.map((r) => [title("leave", r.reason), r.count, leaveTone(r.reason)]), t.visitors))}${block("Would they act?", note, m ? units(t.intents.map((r) => [title("intent", r.intent), r.count, r.intent === "act_now" ? "good" : r.intent === "no" ? "bad" : "mid"]), t.visitors) : "")}</div>`;
 }
 
@@ -199,7 +202,7 @@ function grades(run: Run) {
 }
 
 function ratings(run: Run) {
-  const done = judged(run), w = reportWords(run), kinds = [["clarity", "Clear"], ["ease", w.serp ? "Easy to take in" : "Easy to use"], ["trust", "Trustworthy"], ["would_return", w.again]] as const;
+  const done = judged(run), w = reportWords(run), kinds = [["clarity", "Clear"], ["ease", w.hides ? "Easy to take in" : "Easy to use"], ["trust", "Trustworthy"], ["would_return", w.again]] as const;
   if (!done.length) return "";
   const each = kinds.map(([key, name]) => {
     const all = done.map((v) => v.interview![key]), counts = [1, 2, 3, 4, 5].map((r) => all.filter((x) => x === r).length), top = Math.max(...counts, 1);
@@ -209,16 +212,16 @@ function ratings(run: Run) {
 }
 
 function discovery(run: Run, from?: FaceSource) {
-  const { serp } = reportWords(run), done = judged(run), ids = new Set(done.map((v) => v.id));
-  // An ad's features count only the searchers who noticed the ad.
-  const all = (run.analysis?.features ?? []).map((f) => (serp ? { ...f, visitors: f.visitors.filter((id) => ids.has(id)) } : f));
+  const { hides } = reportWords(run), done = judged(run), ids = new Set(done.map((v) => v.id));
+  // An ad's or a post's features count only the people who noticed it.
+  const all = (run.analysis?.features ?? []).map((f) => (hides ? { ...f, visitors: f.visitors.filter((id) => ids.has(id)) } : f));
   if (!all.length || !done.length) return "";
   const rows = [...all].sort((a, b) => Number(b.primary) - Number(a.primary) || b.visitors.length - a.visitors.length), name = (f: (typeof all)[number]) => `<span>${e(f.name)}${f.primary ? " <small>main</small>" : ""}</span>`;
   const body = done.length <= 12
     ? `<div class=rf-matrix style="--n:${done.length}"><div class=rf-cols><span></span>${done.map((v) => `<span><i>${e(v.persona.name.split(" ")[0]!)}</i>${portrait(v.persona, from, "rf-small-face")}</span>`).join("")}<span></span></div>${rows.map((f) => `<div>${name(f)}${done.map((v) => { const seen = f.visitors.includes(v.id); return `<span class=rf-seen>${mark(seen ? "good" : "mid")}<span class=rf-sr>${e(v.persona.name)} ${seen ? "noticed" : "missed"} it</span></span>`; }).join("")}<b>${f.visitors.length}</b></div>`).join("")}</div>`
     : `<div class=rf-units>${rows.map((f) => `<div>${name(f)}<span class=rf-marks><i class="rf-bar rf-good" style="width:${pct((f.visitors.length / done.length) * 100)}"></i></span><b>${f.visitors.length}</b></div>`).join("")}</div>`;
   const w = reportWords(run);
-  return block("Who noticed what", serp ? `What the ad offers, and which of the ${plural(done.length, "searcher")} who noticed the ad picked it up.` : `What the ${w.thing} offers, and which of the ${done.length} ${w.many} noticed it.`, body);
+  return block("Who noticed what", hides ? `What the ${w.it} offers, and which of the ${plural(done.length, w.one)} who noticed the ${w.it} picked it up.` : `What the ${w.thing} offers, and which of the ${done.length} ${w.many} noticed it.`, body);
 }
 
 /** Points a score can move between two tests of an unchanged website. */

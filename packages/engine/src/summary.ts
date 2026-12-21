@@ -25,7 +25,7 @@ export function doFirst(run: Run): Finding | null {
 export type Executive = {
   grade: { letter: string; value: number; weakest: { title: string; value: number } | null } | null;
   problems: { id: string; title: string; reach: number }[]; best: { title: string; detail: string } | null; first: { id: string; title: string; fix: string } | null;
-  people: { of: number; understood: number; friction: number; back: number; /** In a search ad test, how many noticed the ad: the ones `understood` and `back` are of. */ noticed?: number };
+  people: { of: number; understood: number; friction: number; back: number; /** When some may never notice what is tested, how many did: the ones `understood` and `back` are of. */ noticed?: number };
 };
 /** Five lines: the grade, the top three problems, the best thing, what to do first, and what visitors did. */
 export function executive(run: Run): Executive | null {
@@ -37,7 +37,7 @@ export function executive(run: Run): Executive | null {
     problems: a.findings.slice(0, 3).map((x) => ({ id: x.id, title: x.title, reach: x.visitors.length })),
     best: a.strengths[0] ? { title: a.strengths[0].title, detail: a.strengths[0].detail } : null,
     first: f && { id: f.id, title: f.title, fix: f.recommendation },
-    people: { of: done.length, understood: grasped(run).length, friction: s.friction, back: judged(run).filter((v) => v.interview!.would_return >= 4).length, ...(reportWords(run).serp ? { noticed: judged(run).length } : {}) },
+    people: { of: done.length, understood: grasped(run).length, friction: s.friction, back: judged(run).filter((v) => v.interview!.would_return >= 4).length, ...(reportWords(run).hides ? { noticed: judged(run).length } : {}) },
   };
 }
 export function executiveHtml(run: Run) {
@@ -49,7 +49,7 @@ export function executiveHtml(run: Run) {
     ["Top problems", x.problems.length ? `<ol>${x.problems.map((p) => `<li>${link(p.id, p.title)} <small>${p.reach} of ${n}</small></li>`).join("")}</ol>` : "No problems stood out."],
     ["Best thing", x.best ? `${e(x.best.title)}. <small>${e(x.best.detail)}</small>` : "Nothing stood out."],
     ["Do first", few ? few.advice : x.first ? `${link(x.first.id, x.first.title)}. <small>${e(x.first.fix)}</small>` : "Nothing urgent."],
-    [w.People, saw < n ? `${saw ? `${x.people.understood} ${ofJudged(run)} ${w.got}, and ${x.people.back} ${w.back}.` : "Nobody noticed the ad."} ${x.people.friction} of all ${n} ${hard}.` : `${x.people.understood} of ${n} ${w.got}, ${x.people.friction} ${hard}, and ${x.people.back} ${w.back}.`],
+    [w.People, saw < n ? `${saw ? `${x.people.understood} ${ofJudged(run)} ${w.got}, and ${x.people.back} ${w.back}.` : `Nobody noticed the ${w.it}.`} ${x.people.friction} of all ${n} ${hard}.` : `${x.people.understood} of ${n} ${w.got}, ${x.people.friction} ${hard}, and ${x.people.back} ${w.back}.`],
   ];
   return `<section class="rf-block rf-exec" aria-label="Summary"><h2>In five lines</h2><dl>${rows.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join("")}</dl></section>`;
 }

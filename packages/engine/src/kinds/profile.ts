@@ -29,6 +29,7 @@ export const profile: Kind = {
     const seen = setup.subject && readProfile(setup.subject);
     return situated(setup.mode, situation, `You heard of ${seen?.name ? `“${seen.name}”` : "someone"} and looked them up on ${seen ? PLACE[seen.style] : "a social app"}. This is their profile. Decide for yourself whether they are worth following or contacting.`);
   },
+  reason: "to have heard of this account and look it up",
   describe: "You describe social profiles for a profile study.",
   checks: (subject) => socialChecks(subject),
   shows: isPicture,

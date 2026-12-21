@@ -1,2 +1,195 @@
-// What people did in the feed, on the article, on the profile and through the screens. Nothing yet.
-export {};
+// What people did in the feed, on the article, on the profile and through the screens, read from the pages they stood on. No extra question is asked of them.
+import { block, escapeHtml as e, mark, plural, portrait, type FaceSource } from "./figures.ts";
+import { scenePath, stepBefore, underPath } from "./inbox.ts";
+import { kindOf, type Kind } from "./kinds/index.ts";
+import { ARTICLE, BANNER_SIZES, cutText, FEED, isPicture, MOST_SCREENS, PROFILE, readBanner, readPost, SCREENS } from "./post.ts";
+import { completed, type Persona, type Run, type Setup, type Visit } from "./types.ts";
+
+/** The scene a test is met in. Undefined for the other kinds, and for a prototype played on the open web. */
+function sceneOf(setup: Setup): Kind["scene"] {
+  const kind = kindOf(setup);
+  return setup.subject && !kind.live?.(setup.subject) ? kind.scene : undefined;
+}
+const pathsOf = (v: Visit) => v.steps.map((s) => scenePath(s.url));
+/** The number at the end of a path such as /post/3, or null for any other path. */
+const numberAt = (path: string, page: string) => (path.startsWith(page) && /^[1-9]\d*$/.test(path.slice(page.length)) ? Number(path.slice(page.length)) : null);
+const numbersAt = (paths: string[], page: string) => [...new Set(paths.flatMap((p) => numberAt(p, page) ?? []))];
+
+/** `stoppedAt` is the first step on a page that stopping led to. Hiding it isn't stopping on it. */
+export type FeedActs = { stopped: boolean; stoppedAt: number | null; more: boolean; watched: boolean; sound: boolean; slides: number; liked: boolean; commented: boolean; comment: string | null; shared: boolean; hid: boolean; profile: boolean; clicked: boolean; others: number };
+const MOST_COMMENT = 280;
+/** What a person typed, on one line and without characters nobody sees. */
+const typed = (text: string) => cutText(text.replace(/\s+/g, " ").replace(/\p{Cc}/gu, "").trim(), MOST_COMMENT);
+
+export function feedActs(v: Visit): FeedActs {
+  const paths = pathsOf(v), on = (page: string) => paths.includes(page), sound = on(FEED.sound);
+  // Opening the comment box is stopping too, posted or not.
+  const at = paths.findIndex((p) => underPath(p, FEED.go) || underPath(p, FEED.comment) || p.startsWith(FEED.slide) || ([FEED.more, FEED.watch, FEED.sound, FEED.like, FEED.share, FEED.profile] as string[]).includes(p));
+  const comment = v.steps.flatMap((s, i) => (paths[i] === FEED.comment && s.act.action === "type" && typed(s.act.text)) || []).at(-1) ?? null;
+  return {
+    stopped: at >= 0, stoppedAt: at < 0 ? null : at, more: on(FEED.more), watched: sound || on(FEED.watch), sound, slides: numbersAt(paths, FEED.slide).length, liked: on(FEED.like),
+    commented: on(FEED.sent) || v.steps.some((s, i) => paths[i] === FEED.comment && s.stoppedAt != null), comment,
+    shared: on(FEED.share), hid: on(FEED.hide), profile: on(FEED.profile), clicked: paths.some((p) => underPath(p, FEED.go)), others: numbersAt(paths, FEED.other).length,
+  };
+}
+const engaged = (a: FeedActs) => a.liked || a.commented || a.shared;
+
+export type FeedSummary = { viewers: number; stopped: number; more: number; watched: number; sound: number; liked: number; commented: number; shared: number; engaged: number; clicked: number; hid: number; video: boolean; comments: { persona: Persona; text: string }[] };
+/** How many of the finished viewers did each thing. Null when this kind of test has no feed. */
+export function feedSummary(run: Run): FeedSummary | null {
+  if (sceneOf(run.setup) !== "feed") return null;
+  const done = completed(run).map((v) => ({ persona: v.persona, acts: feedActs(v) })), n = (f: (a: FeedActs) => boolean) => done.filter((d) => f(d.acts)).length;
+  return {
+    viewers: done.length, stopped: n((a) => a.stopped), more: n((a) => a.more), watched: n((a) => a.watched), sound: n((a) => a.sound), liked: n((a) => a.liked), commented: n((a) => a.commented), shared: n((a) => a.shared),
+    engaged: n(engaged), clicked: n((a) => a.clicked), hid: n((a) => a.hid), video: readPost(run.setup.subject!).video !== null,
+    comments: done.flatMap(({ persona, acts }) => (acts.commented && acts.comment ? [{ persona, text: acts.comment }] : [])),
+  };
+}
+
+export type FeedVersus = { sides: { stopped: number; engaged: number; clicked: number }[]; people: { persona: Persona; stopped: boolean[] }[]; dropped: number };
+/** Sides compared on the same people. Anyone who didn't finish every side is left out, and counted. */
+export function feedVersus(runs: Run[]): FeedVersus | null {
+  if (runs.length < 2 || runs.some((r) => sceneOf(r.setup) !== "feed")) return null;
+  const finished = runs.map((r) => new Map(completed(r).map((v) => [v.persona.id, feedActs(v)]))), everyone = new Map(runs.flatMap((r) => r.visits.map((v) => [v.persona.id, v.persona] as const)));
+  const keep = [...everyone.keys()].filter((id) => finished.every((m) => m.has(id)));
+  return {
+    sides: finished.map((m) => { const acts = keep.map((id) => m.get(id)!); return { stopped: acts.filter((a) => a.stopped).length, engaged: acts.filter(engaged).length, clicked: acts.filter((a) => a.clicked).length }; }),
+    people: keep.map((id) => ({ persona: everyone.get(id)!, stopped: finished.map((m) => m.get(id)!.stopped) })),
+    dropped: everyone.size - keep.length,
+  };
+}
+
+/** The numbers of the banners under test that someone clicked, in the order they did. */
+export const bannerActs = (v: Visit): { clicked: number[] } => ({ clicked: numbersAt(pathsOf(v), ARTICLE.go) });
+/** Every banner under test with its number, which is its place among the subject's files. */
+function bannersOf(setup: Setup): { n: number; name: string; slot: string | null }[] {
+  const subject = setup.subject!, numbers = subject.files.flatMap((f, i) => (isPicture(f.mime) ? [i + 1] : []));
+  return readBanner(subject).banners.map((b, i) => ({ n: numbers[i]!, name: (b.slot && BANNER_SIZES[b.slot]) || (b.size ? b.size.join("x") : b.file.name), slot: b.slot }));
+}
+export type BannerSummary = { readers: number; clicked: number; sizes: { name: string; slot: string | null; clicked: number }[] };
+export function bannerSummary(run: Run): BannerSummary | null {
+  if (sceneOf(run.setup) !== "article") return null;
+  const acts = completed(run).map(bannerActs);
+  return { readers: acts.length, clicked: acts.filter((a) => a.clicked.length).length, sizes: bannersOf(run.setup).map(({ n, name, slot }) => ({ name, slot, clicked: acts.filter((a) => a.clicked.includes(n)).length })) };
+}
+
+export type ProfileActs = { more: boolean; linked: boolean; followed: boolean; messaged: boolean; posts: number };
+export function profileActs(v: Visit): ProfileActs {
+  const paths = pathsOf(v), on = (page: string) => paths.includes(page);
+  return { more: on(PROFILE.more), linked: on(PROFILE.link), followed: on(PROFILE.follow), messaged: on(PROFILE.message), posts: numbersAt(paths, PROFILE.post).length };
+}
+export type ProfileSummary = { visitors: number; followed: number; linked: number; messaged: number; opened: number; more: number; nothing: number };
+export function profileSummary(run: Run): ProfileSummary | null {
+  if (sceneOf(run.setup) !== "profile") return null;
+  const acts = completed(run).map(profileActs), n = (f: (a: ProfileActs) => boolean) => acts.filter(f).length;
+  return { visitors: acts.length, followed: n((a) => a.followed), linked: n((a) => a.linked), messaged: n((a) => a.messaged), opened: n((a) => a.posts > 0), more: n((a) => a.more), nothing: n((a) => !a.followed && !a.linked && !a.messaged && !a.posts && !a.more) };
+}
+
+/** The screen each step was on, in order. The page after the last screen isn't one. */
+const screensOf = (v: Visit) => pathsOf(v).flatMap((p) => { const n = p === SCREENS.first ? 1 : numberAt(p, SCREENS.screen); return n && n <= MOST_SCREENS ? [n] : []; });
+export type ScreenActs = { reached: number; finished: boolean; dead: number };
+export const screenActs = (v: Visit): ScreenActs => ({ reached: Math.max(1, ...screensOf(v)), finished: pathsOf(v).includes(SCREENS.end), dead: v.steps.filter((s) => s.act.action === "click" && s.nothingHappened).length });
+export type ScreensSummary = { visitors: number; finished: number; screens: { n: number; saw: number; leftHere: number }[] };
+/** One row per screen, up to the furthest anyone reached. Someone who got to the end left on no screen. */
+export function screensSummary(run: Run): ScreensSummary | null {
+  if (sceneOf(run.setup) !== "screens") return null;
+  const done = completed(run).map((v) => ({ ...screenActs(v), last: screensOf(v).at(-1) ?? 1 })), most = Math.max(0, ...done.map((d) => d.reached));
+  return { visitors: done.length, finished: done.filter((d) => d.finished).length, screens: Array.from({ length: most }, (_, i) => ({ n: i + 1, saw: done.filter((d) => d.reached > i).length, leftHere: done.filter((d) => !d.finished && d.last === i + 1).length })) };
+}
+
+const count = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
+/** What one person did, in a line for the analyst. Only what happened is said. Null for a kind without a scene of its own. */
+export function didLine(setup: Setup, v: Visit): string | null {
+  const scene = sceneOf(setup), said = (parts: (string | false)[], none: string) => parts.filter(Boolean).join(", ") || none;
+  if (scene === "feed") {
+    const a = feedActs(v), paths = pathsOf(v);
+    // The step named is the one where they acted, which is before the page it led to.
+    const did = said([
+      a.stopped && `stopped at step ${stepBefore(v, a.stoppedAt!)}`, a.more && "read the whole text", a.slides > 0 && `looked at ${count(a.slides, "other picture")}`, a.watched && "watched past 3 seconds", a.sound && "turned the sound on", a.liked && "liked it",
+      a.commented ? (a.comment ? `wrote “${a.comment}”` : "commented") : paths.includes(FEED.comment) && "started a comment and didn't post it",
+      a.shared && "shared it", a.profile && "opened the account's profile", a.clicked && `tapped through at step ${stepBefore(v, paths.findIndex((p) => underPath(p, FEED.go)))}`, a.hid && "hid it",
+    ], "scrolled past");
+    return `  in the feed: ${did}${a.others ? `, opened ${count(a.others, "other post")}` : ""}`;
+  }
+  if (scene === "article") {
+    const all = bannersOf(setup);
+    return `  on the article: ${said(bannerActs(v).clicked.map((n) => { const slot = all.find((b) => b.n === n)?.slot; return slot ? `clicked the ${slot} banner` : `clicked banner ${n}`; }), "clicked no banner")}`;
+  }
+  if (scene === "profile") {
+    const a = profileActs(v);
+    return `  on the profile: ${said([a.followed && "followed", a.linked && "opened the link", a.messaged && "opened a message", a.posts > 0 && `opened ${count(a.posts, "post")}`, a.more && "read the whole description"], "only looked")}`;
+  }
+  if (scene === "screens") {
+    const a = screenActs(v);
+    return `  in the prototype: ${said([`reached screen ${a.reached}`, a.finished && "reached the end", a.dead > 0 && `${count(a.dead, "click")} did nothing`], "")}`;
+  }
+  return null;
+}
+
+/** The one act that matters most in each scene, as a report's plain fact. Null for a kind without a scene of its own. */
+export function mainAct(run: Run): [string, string] | null {
+  const feed = feedSummary(run), article = bannerSummary(run), profile = profileSummary(run), screens = screensSummary(run);
+  if (feed) return [`${feed.clicked} of ${feed.viewers}`, "tapped through"];
+  if (article) return [`${article.clicked} of ${article.readers}`, "clicked a banner"];
+  if (profile) return [`${profile.followed} of ${profile.visitors}`, "followed"];
+  return screens && [`${screens.finished} of ${screens.visitors}`, "reached the last screen"];
+}
+
+/** One action: its name, a mark per person, and how many of whom. */
+const row = (name: string, n: number, of: number, says = `${n} of ${of}`) => `<div><span style="overflow-wrap:anywhere">${e(name)}</span><span class=rf-marks aria-hidden=true>${of <= 25 ? mark("good").repeat(n) + mark("mid").repeat(of - n) : `<i class="rf-bar rf-good" style="width:${Math.round((n / of) * 100)}%"></i>`}</span><b>${e(says)}</b></div>`;
+const rows = (all: [name: string, n: number][], of: number) => `<div class=rf-units>${all.map(([name, n]) => row(name, n, of)).join("")}</div>`;
+const note = (text?: string) => (text ? `<p class=rf-note>${e(text)}</p>` : "");
+const SEVERAL = "One person can be in several rows.";
+
+type Part = { title: string; note: string; body: string };
+function part(run: Run, from?: FaceSource): Part | null {
+  if (!completed(run).length) return null;
+  const caveat = note(kindOf(run.setup).caveat), feed = feedSummary(run), article = bannerSummary(run), profile = profileSummary(run), screens = screensSummary(run);
+  if (feed) {
+    const of = feed.viewers, passed = completed(run).map(feedActs).filter((a) => !a.stopped && !a.hid).length;
+    const table = rows([
+      ["Stopped on it", feed.stopped], ["Scrolled past", passed], ["Read the whole text", feed.more], ...(feed.video ? [["Watched past 3 seconds", feed.watched], ["Turned the sound on", feed.sound]] as [string, number][] : []),
+      ["Liked it", feed.liked], ["Commented", feed.commented], ["Shared it", feed.shared], ["Tapped through", feed.clicked], ["Hid it", feed.hid],
+    ], of);
+    const wrote = feed.comments.map((c) => `<blockquote><bdi>“${e(c.text)}”</bdi> <span class="rf-who muted">${portrait(c.persona, from, "rf-small-face")}<span>${e(c.persona.name)}</span></span></blockquote>`).join("");
+    return { title: "What viewers did in the feed", note: `Shown to ${plural(of, "viewer")}, among made-up posts. ${SEVERAL}`, body: `${feed.stopped ? "" : "<p><b>Nobody stopped on it. That is the finding.</b></p>"}${table}${wrote && `<h3>What they wrote</h3>${wrote}`}${caveat}` };
+  }
+  if (article) {
+    const names = article.sizes.map((s) => (s.slot ? `${s.name}, ${s.slot.replace("x", " × ")}` : s.name)), seen = new Map<string, number>();
+    // Two banners of one size are told apart by their order.
+    const named = names.map((name) => { const n = (seen.get(name) ?? 0) + 1; seen.set(name, n); return names.filter((x) => x === name).length > 1 ? `${name} (${n})` : name; });
+    return { title: "What readers did on the article", note: `Shown to ${plural(article.readers, "reader")}, beside made-up ads. A size only shows on a computer or phone it fits.`, body: `${rows([["Clicked a banner", article.clicked], ...article.sizes.map((s, i): [string, number] => [named[i]!, s.clicked])], article.readers)}${caveat}` };
+  }
+  if (profile) return {
+    title: "What visitors did on the profile", note: `Shown to ${plural(profile.visitors, "visitor")}. ${SEVERAL}`,
+    body: `${rows([["Followed", profile.followed], ["Opened the link", profile.linked], ["Sent a message", profile.messaged], ["Opened a post", profile.opened], ["Read the whole description", profile.more], ["Did none of these", profile.nothing]], profile.visitors)}${caveat}`,
+  };
+  if (screens) {
+    const of = screens.visitors;
+    return { title: "How far visitors got", note: `Shown to ${plural(of, "visitor")}, one screen after another.`, body: `<div class=rf-units>${screens.screens.map((s) => row(`Screen ${s.n}`, s.saw, of, `${s.saw} of ${of} saw it, ${s.leftHere} left here`)).join("")}${row("Reached the last screen", screens.finished, of)}</div>${caveat}` };
+  }
+  return null;
+}
+/** What people did, one row per action, ending with what it can't tell. Null without a scene of its own or anyone who finished. */
+export function socialPart(run: Run, from?: FaceSource): { note: string; body: string } | null {
+  const p = part(run, from);
+  return p && { note: p.note, body: p.body };
+}
+/** The same rows as a figure of their own. */
+export function socialFigures(run: Run, from?: FaceSource): string {
+  const p = part(run, from);
+  return p ? block(p.title, p.note, p.body) : "";
+}
+
+/** The sides side by side, on the people who finished every one. */
+export function feedVersusFigures(runs: Run[], names: string[], from?: FaceSource): string {
+  const v = feedVersus(runs);
+  if (!v) return "";
+  const n = v.people.length, title = "What viewers did in the feed", caveat = note(kindOf(runs[0]!.setup).caveat);
+  if (!n) return block(title, "Nobody finished every side, so there is nothing to compare.", caveat);
+  const heads = `<tr><th></th>${names.map((x) => `<th>${e(x)}</th>`).join("")}</tr>`;
+  const sums = ([["Stopped on it", "stopped"], ["Liked, commented or shared", "engaged"], ["Tapped through", "clicked"]] as const).map(([name, key]) => `<tr><th>${name}</th>${v.sides.map((s) => `<td><b>${s[key]}</b> of ${n}</td>`).join("")}</tr>`).join("");
+  // A mark under each side the person stopped on.
+  const people = v.people.map((p) => `<tr><th><span class=rf-who>${portrait(p.persona, from, "rf-small-face")}<span>${e(p.persona.name)}</span></span></th>${p.stopped.map((s) => `<td>${s ? `${mark("good")}<span class=rf-sr>Stopped</span>` : "<span class=rf-sr>Didn’t stop</span>"}</td>`).join("")}</tr>`).join("");
+  return block(title, v.dropped ? `${plural(v.dropped, "viewer")} left out, because they didn’t finish every side.` : "The same viewers saw every side.", `<div class=rf-wide><table class="rf-table rf-many">${heads}${sums}${people}</table></div>${caveat}`);
+}

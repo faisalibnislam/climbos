@@ -68,6 +68,7 @@ export const searchAd: Kind = {
 - would_return: how likely they are to click an ad from this business another time
 - intent: whether they would do what the ad asks, such as visit the page, sign up or buy`,
   arrives: (subject) => `Every one of them has just typed ${term(subject) ? `this into a search engine: ${term(subject)}` : "a search into a search engine"}. Give each a reason in their own life to search for it today. Don't mention an ad or an advertiser.`,
+  reason: "to make this search",
   describe: "You describe search ads for a search study.",
   checks: (subject) => adChecks(subject),
   shows: () => false,

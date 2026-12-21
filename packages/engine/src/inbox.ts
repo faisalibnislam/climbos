@@ -16,6 +16,9 @@ export const scenePath = (url: string) => (/^[a-z]+:\/\/[^/?#]*([^?#]*)/i.exec(u
 /** Whether a path is this page or one below it. */
 export const underPath = (path: string, page: string) => path === page || path.startsWith(`${page}/`);
 
+/** The step whose action led to the page at `at`: the one before it, where the person was when they clicked. */
+export const stepBefore = (v: Visit, at: number) => v.steps[Math.max(0, at - 1)]?.index ?? Math.max(0, at - 1);
+
 export function inboxActs(v: Visit): InboxActs {
   const acts: InboxActs = { opened: false, openedAt: null, drafted: false, replied: false, spam: false, deleted: false, unsubscribed: false, clicks: 0, others: 0 };
   const links = new Set<string>(), others = new Set<string>();

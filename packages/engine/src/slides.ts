@@ -15,7 +15,7 @@ export function slidesHtml(run: Run, o: SlideOptions = {}): string {
   const { brand } = o, a = run.analysis, done = completed(run), n = done.length, name = run.site?.name ?? nameOf(run), maker = brand?.company ?? "climbOS";
   const shows = (p: ReportPart) => !o.parts || o.parts.includes(p), card = scorecard(run), s = stats(run);
   const day = new Intl.DateTimeFormat("en-US", { dateStyle: "long", timeZone: o.timeZone ?? "UTC" }).format(new Date(run.date));
-  const slides: string[] = [], w = reportWords(run), who = w.serp || w.inbox ? w.many : "visitors";
+  const slides: string[] = [], w = reportWords(run), who = w.hides || w.inbox ? w.many : "visitors";
   const slide = (heading: string, body: string, cls = "") => slides.push(`<section class="slide ${cls}"><h2>${e(heading)}</h2><div class=body>${body}</div></section>`);
   const logo = brand ? (brand.logo ? `<img class=logo alt="${e(brand.company)}" src="${e(brand.logo)}">` : `<b class=logo>${e(brand.company)}</b>`) : "";
 

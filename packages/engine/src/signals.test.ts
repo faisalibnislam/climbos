@@ -24,6 +24,17 @@ describe("signals", () => {
     expect(signals(run(people, "searchAd"))).toEqual({ people: 2, acted: 1, clicked: 1 });
   });
 
+  test("a social ad or post adds who tapped through and who liked, commented or shared", () => {
+    const people = [visit("V01", "act_now", ["/", "/own/like", "/own/share"]), visit("V02", "maybe_later", ["/", "/own/like"]), visit("V03", "maybe_later", ["/", "/ad/own"]), visit("V04", "maybe_later"), visit("V05", "maybe_later", ["/post/1"])];
+    for (const type of ["socialAd", "socialPost"] as const) expect(signals(run(people, type))).toEqual({ people: 5, acted: 1, clicked: 1, engaged: 2 });
+  });
+
+  test("a banner test adds who clicked a banner, and a profile or a prototype adds nothing", () => {
+    const people = [visit("V01", "act_now", ["/", "/ad/own/1", "/ad/own/2"]), visit("V02", "maybe_later", ["/ad/2"])];
+    expect(signals(run(people, "banner"))).toEqual({ people: 2, acted: 1, clicked: 1 });
+    for (const type of ["profile", "prototype"] as const) expect(signals(run(people, type))).toEqual({ people: 2, acted: 1 });
+  });
+
   test("only the first group's finished people count, and counting twice gives the same", () => {
     const quiet: Visit = { ...visit("V03", "act_now", ["/ad/own"]), interview: undefined }, stopped: Visit = { ...visit("V04", "act_now", ["/ad/own"]), status: { stopped: {} } };
     const r = run([visit("V01", "maybe_later", ["/ad/own"]), newVisit("V02", one.persona, "desktop"), quiet, stopped], "searchAd");

@@ -35,7 +35,7 @@ const versusWords = (r: Run, relation: Relation = "versions") => {
   };
 };
 /** Whom a count of what people thought is of, when some never noticed the ad. Left out for every other kind, whose counts are of everyone who finished. */
-const among = <T extends Run[]>(all: T, of: number[]) => (reportWords(all[0]!).serp ? { of } : {});
+const among = <T extends Run[]>(all: T, of: number[]) => (reportWords(all[0]!).hides ? { of } : {});
 /** Grades move about this much between two tests of the same thing, so a smaller gap says nothing. */
 const CLOSE = 8;
 

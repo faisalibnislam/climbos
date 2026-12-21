@@ -1,6 +1,6 @@
 // Every number in a report is counted here from the visit records. Claude judges text; it never supplies totals.
 import { grasped, judged, noGrade } from "./ad.ts";
-import { kindOf } from "./kinds/index.ts";
+import { hiddenAs, kindOf } from "./kinds/index.ts";
 import { ageBand, completed, ids, isFriction, pagesSeen, patienceBand, skillBand, title, type Audit, type CheckArea, type Intent, type Leave, type Run, type Visit } from "./types.ts";
 
 export type Score = { id: string; title: string; value: number; weight: number; basis: string; letter: string };
@@ -23,18 +23,18 @@ export function scorecard(run: Run): Scorecard | null {
   const done = completed(run), a = run.analysis, who = many(run);
   // A test made harder on purpose says nothing about how the site usually does.
   if (!a || !done.length || run.setup.condition || noGrade(run)) return null;
-  // Someone who never noticed an ad can't say how clear or trustworthy it is. What they did still counts.
-  const n = done.length, able = judged(run), k = able.length, answers = able.map((v) => v.interview!), s = stats(run), ad = kindOf(run.setup).serp, saw = new Set(able.map((v) => v.id));
+  // Someone who never noticed an ad or a post can't say how clear or trustworthy it is. What they did still counts.
+  const n = done.length, able = judged(run), k = able.length, answers = able.map((v) => v.interview!), s = stats(run), it = hiddenAs(kindOf(run.setup)), saw = new Set(able.map((v) => v.id));
   const understood = (grasped(run).length / k) * 100, primary = a.features.filter((f) => f.primary);
-  const discovery = primary.length ? primary.reduce((t, f) => t + ((ad ? f.visitors.filter((id) => saw.has(id)) : f.visitors).length / k) * 100, 0) / primary.length : null;
+  const discovery = primary.length ? primary.reduce((t, f) => t + ((it ? f.visitors.filter((id) => saw.has(id)) : f.visitors).length / k) * 100, 0) / primary.length : null;
   const live = s.clicks ? (1 - s.deadClicks / s.clicks) * 100 : 100, friction = (s.friction / n) * 100;
   const ease = percent(average(answers.map((i) => i.ease))), needs = able.filter((v) => v.persona.need !== "none").map((v) => v.interview!);
   const score = (id: string, name: string, value: number, weight: number, basis: string): Score => ({ id, title: name, value, weight, basis, letter: letter(value) });
   const scores = [
-    score("clarity", "Clarity", understood * 0.5 + percent(average(answers.map((i) => i.clarity))) * 0.5, 0.25, ad ? "Half: searchers who noticed the ad and could say what it offers. Half: their clarity rating." : `Half: ${who} who understood the purpose. Half: their clarity rating.`),
-    score("navigation", ad ? "Picking up the offer" : "Navigation", discovery === null ? live : discovery * 0.6 + live * 0.4, 0.2, discovery === null ? "Clicks that did something." : `60%: ${ad ? "searchers who noticed the ad and what it mainly offers" : `${who} who found the main features`}. 40%: clicks that did something.`),
-    score("trust", "Trust", percent(average(answers.map((i) => i.trust))), 0.2, ad ? "The trust rating of searchers who noticed the ad." : `${who[0]!.toUpperCase()}${who.slice(1)}’ trust rating.`),
-    score("ease", ad ? "Ease of reading" : "Ease of use", ease * 0.6 + (100 - friction) * 0.4, 0.2, `60%: ease rating${ad ? " from searchers who noticed the ad" : ""}. 40%: ${who} who didn’t leave because of a problem.`),
+    score("clarity", "Clarity", understood * 0.5 + percent(average(answers.map((i) => i.clarity))) * 0.5, 0.25, it ? `Half: ${who} who noticed the ${it} and could say what it ${it === "ad" ? "offers" : "was for"}. Half: their clarity rating.` : `Half: ${who} who understood the purpose. Half: their clarity rating.`),
+    score("navigation", it ? (it === "ad" ? "Picking up the offer" : "Picking up the message") : "Navigation", discovery === null ? live : discovery * 0.6 + live * 0.4, 0.2, discovery === null ? "Clicks that did something." : `60%: ${it ? `${who} who noticed the ${it} and what it mainly offers` : `${who} who found the main features`}. 40%: clicks that did something.`),
+    score("trust", "Trust", percent(average(answers.map((i) => i.trust))), 0.2, it ? `The trust rating of ${who} who noticed the ${it}.` : `${who[0]!.toUpperCase()}${who.slice(1)}’ trust rating.`),
+    score("ease", it ? "Ease of reading" : "Ease of use", ease * 0.6 + (100 - friction) * 0.4, 0.2, `60%: ease rating${it ? ` from ${who} who noticed the ${it}` : ""}. 40%: ${who} who didn’t leave because of a problem.`),
   ];
   const measured = run.audit ? technical(run.audit, "accessibility") : null;
   if (measured !== null) {
@@ -80,16 +80,16 @@ export function groupOf(k: GroupKind, v: Visit): string {
 const titles = (k: "english" | "need" | "income") => ids(k).map((i) => title(k, i));
 const ORDER: Partial<Record<GroupKind, string[]>> = { age: ["18–29", "30–44", "45–59", "60+"], skill: ["Low", "Medium", "High"], patience: ["Low", "Medium", "High"], language: titles("english"), need: titles("need"), income: titles("income") };
 
-export type GroupRow = { name: string; count: number; understood: number; friction: number; clarity: number; ease: number; trust: number; wouldReturn: number; /** In a search ad test, how many of them noticed the ad: the ones the marks come from. */ noticed?: number };
-/** Below this, a difference says more about the individual than the group. In a search ad test, only those who noticed the ad count. */
+export type GroupRow = { name: string; count: number; understood: number; friction: number; clarity: number; ease: number; trust: number; wouldReturn: number; /** When some may never notice what is tested, how many did: the ones the marks come from. */ noticed?: number };
+/** Below this, a difference says more about the individual than the group. When some may never notice what is tested, only those who did count. */
 export const isSmall = (r: GroupRow) => (r.noticed ?? r.count) < 3;
 /** `named` puts the groups in that order, such as audiences in the order they were added. */
 export function groupRows(k: GroupKind, run: Run, named?: string[]): GroupRow[] {
-  const understood = new Set(grasped(run)), able = new Set(judged(run)), ad = kindOf(run.setup).serp, groups = Map.groupBy(completed(run), (v) => groupOf(k, v)), order = named ?? ORDER[k] ?? [];
+  const understood = new Set(grasped(run)), able = new Set(judged(run)), hides = hiddenAs(kindOf(run.setup)), groups = Map.groupBy(completed(run), (v) => groupOf(k, v)), order = named ?? ORDER[k] ?? [];
   const place = (name: string) => (order.includes(name) ? order.indexOf(name) : 99);
   return [...groups].map(([name, visits]): GroupRow => {
     const sure = visits.filter((v) => able.has(v)), of = (key: "clarity" | "ease" | "trust" | "would_return") => average(sure.map((v) => v.interview![key]));
-    return { name, count: visits.length, understood: visits.filter((v) => understood.has(v.id)).length, friction: visits.filter((v) => isFriction(v.leaveReason)).length, clarity: of("clarity"), ease: of("ease"), trust: of("trust"), wouldReturn: of("would_return"), ...(ad ? { noticed: sure.length } : {}) };
+    return { name, count: visits.length, understood: visits.filter((v) => understood.has(v.id)).length, friction: visits.filter((v) => isFriction(v.leaveReason)).length, clarity: of("clarity"), ease: of("ease"), trust: of("trust"), wouldReturn: of("would_return"), ...(hides ? { noticed: sure.length } : {}) };
   }).sort((a, b) => place(a.name) - place(b.name) || b.count - a.count || (a.name < b.name ? -1 : 1));
 }
 

@@ -2,21 +2,21 @@
 // the traits most linked to problem exits, findings by reach and effort, the hardest moments and the strongest quotes.
 // Everything is counted from the visit records. Nothing here claims a cause.
 import { grasped, judged } from "./ad.ts";
-import { kindOf } from "./kinds/index.ts";
+import { hiddenAs, kindOf } from "./kinds/index.ts";
 import { groupOf, type GroupKind } from "./scoring.ts";
 import { completed, isComplete, isFriction, TRAITS, type Finding, type Mood, type Run, type Step, type Trait, type Visit } from "./types.ts";
 
 const average = (v: number[]) => (v.length ? v.reduce((a, b) => a + b, 0) / v.length : 0);
 
 /** What a set of finished visitors did, in the same terms as a row of the Groups table. */
-export type Tally = { count: number; understood: number; friction: number; clarity: number; ease: number; trust: number; wouldReturn: number; /** In a search ad test, how many of them noticed the ad: the ones the marks come from. */ noticed?: number };
+export type Tally = { count: number; understood: number; friction: number; clarity: number; ease: number; trust: number; wouldReturn: number; /** When some may never notice what is tested, how many did: the ones the marks come from. */ noticed?: number };
 /** `able` is whose answers count, when that isn't everyone who finished. */
 export function tally(visits: Visit[], understood: Set<string>, able?: Set<Visit>): Tally {
   const done = visits.filter(isComplete), sure = able ? done.filter((v) => able.has(v)) : done, of = (k: "clarity" | "ease" | "trust" | "would_return") => average(sure.map((v) => v.interview![k]));
   return { count: done.length, understood: done.filter((v) => understood.has(v.id)).length, friction: done.filter((v) => isFriction(v.leaveReason)).length, clarity: of("clarity"), ease: of("ease"), trust: of("trust"), wouldReturn: of("would_return"), ...(able ? { noticed: sure.length } : {}) };
 }
-/** Whose answers count in a search ad test. Undefined for every other kind: everyone's do. */
-const ableIn = (run: Run) => (kindOf(run.setup).serp ? new Set(judged(run)) : undefined);
+/** Whose answers count when some may never notice what is tested. Undefined for every other kind: everyone's do. */
+const ableIn = (run: Run) => (hiddenAs(kindOf(run.setup)) ? new Set(judged(run)) : undefined);
 /** Below this many visitors a cell describes individuals, not a group. */
 export const FEW = 3;
 /** Below this many on either side, a gap in problem exits isn't worth ranking. */

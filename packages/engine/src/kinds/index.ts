@@ -56,5 +56,8 @@ export type Kind = {
 
 export const KINDS: Partial<Record<SubjectType, Kind>> = { website, page, newsletter, coldEmail, searchAd, socialAd, socialPost, banner, profile, prototype };
 
+/** What readers call what they may or may not have noticed. Null for a kind whose readers know from the start what they are looking at. */
+export const hiddenAs = (k: Kind): "ad" | "post" | null => (k.closing ? (k.type === "socialPost" ? "post" : "ad") : null);
+
 /** A setup with no subject is a website test, so older tests keep working. */
 export const kindOf = (setup: Setup): Kind => (setup.subject && KINDS[setup.subject.type]) || website;

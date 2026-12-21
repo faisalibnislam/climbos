@@ -3,15 +3,37 @@ import { spreadTraits } from "./spread.ts";
 import { LOOKS, withFaces, type Look } from "./faces.ts";
 import { type Block, type Brain, type Job, cutOff, declined, replyText, unreadable } from "./claude.ts";
 import { array, boolean, choice, integer, object, problem, string, type Schema } from "./schema.ts";
-import { completed, type Analysis, type Audit, type Effort, type Finding, type FindingArea, type Leaning, type Media, type Part, type Persona, type Run, type Severity, type Site, type Subject, type Visit, type Work, BUYS, COMPANY_SIZES, ids, INBOXES, NETWORKS, patienceBand, skillBand, title, TRAITS, WORK_LEVELS } from "./types.ts";
+import { completed, type Analysis, type Audit, type Effort, type Finding, type FindingArea, type Leaning, type Media, type Part, type Persona, type Run, type Severity, type Site, type Subject, type Visit, type Work, BUYS, COMPANY_SIZES, ids, hostOf, INBOXES, NETWORKS, patienceBand, skillBand, title, TRAITS, webAddress, WORK_LEVELS } from "./types.ts";
 import { imageBlock, textBlock } from "./visitor.ts";
 import { USUAL_PAGES } from "./audit.ts";
 import { outOfCharacter } from "./character.ts";
-import { kindOf, type Kind } from "./kinds/index.ts";
+import { hiddenAs, kindOf, type Kind } from "./kinds/index.ts";
 import { website } from "./kinds/website.ts";
 import { namedAd } from "./kinds/searchAd.ts";
-import { inboxActs, scenePath, type InboxActs } from "./inbox.ts";
+import { inboxActs, scenePath, stepBefore, type InboxActs } from "./inbox.ts";
 import { adActs, adShown, judged, noticedAd, SERP, unnoticed, type AdActs, type Shown } from "./ad.ts";
+import { didLine } from "./social.ts";
+
+const USES = { feed: "scroll social feeds", article: "read articles online", profile: "look up profiles", screens: "try out designs" } as const;
+/** Which of the things on the page is under test, so the answer key leaves the rest out. Empty when the page is the thing itself. */
+function underTest(kind: Kind, subject?: Subject): string {
+  const it = hiddenAs(kind);
+  if (!subject || !it) return "";
+  const url = webAddress(subject.fields.finalUrl?.trim() ?? ""), from = (kind.scene === "feed" && subject.fields.name?.trim()) || (url && hostOf(url)) || subject.fields.brand?.trim();
+  const [name, rest] = kind.serp ? [namedAd(subject), "The other ads and results on the page"] : [from ? `the ${it} from “${from}”` : `one ${it} on the page`, kind.scene === "feed" ? "The other posts in the feed" : "The article and the other ads"];
+  return `The ${it} under test is ${name}. ${rest} aren't part of it, so leave them out. `;
+}
+/** What the analyst is told about the parts climbOS made, and what is normal there. Empty for a website, a page and an email. */
+function ground(kind: Kind, subject?: Subject): string {
+  const it = hiddenAs(kind), forecast = "- Never forecast reach, views, clicks, likes, comments, shares or followers.\n";
+  const missed = `- Someone who didn't notice the ${it} can't judge it. Leave their ratings and answers about it out, and never take them as a sign that the ${it} is unclear or untrustworthy. Never say how many real people would miss the ${it}.\n`;
+  if (kind.serp) return `- The study made the results page, the other ads and results, and the page each click ends on. Don't report problems with them. Every click ends there, so stopping or going back afterwards isn't a problem. Skipping an ad is normal. Findings are about the ad only.\n${missed}`;
+  if (kind.scene === "feed") return `- The study made the feed, the other posts in it, and the pages a tap ends on. Don't report problems with them. Every tap, like, comment and share ends there, so stopping or going back afterwards isn't a problem. Scrolling past is normal. Findings are about the ${it} only.\n${missed}${forecast}`;
+  if (kind.scene === "article") return `- The study made the article, the other ads on it, and the page each click ends on. Don't report problems with them. Every click ends there, so stopping or going back afterwards isn't a problem. Skipping an ad is normal. Findings are about the ad only.\n${missed}${forecast}`;
+  if (kind.scene === "profile") return `- The study made the page around the profile and the pages its buttons end on. Don't report problems with them. Following, writing and opening the link all end there, so stopping or going back afterwards isn't a problem. Findings are about the profile's own words, pictures and posts.\n${forecast}`;
+  if (kind.scene === "screens" && !(subject && kind.live?.(subject))) return "- The study shows the design's screens one after another. A click anywhere on a screen goes to the next one. The study also made the line under each screen and the page after the last. Don't report problems with any of that, or with where a click leads. Findings are about the screens themselves.\n";
+  return "";
+}
 
 /** The words the analyst uses for what is tested and the people testing it. A website stays "the site", as it always was. */
 const wordsOf = (k: Kind) => ({
@@ -20,7 +42,7 @@ const wordsOf = (k: Kind) => ({
   /** The study with its article, such as "a usability study" or "an inbox study". */
   aStudy: `${/^[aeio]/i.test(k.studyName) ? "an" : "a"} ${k.studyName}`,
   /** What people's habits are about: websites, email, searching, or reading. */
-  uses: k.type === "website" ? "use websites" : k.serp ? "use search engines" : k.inbox ? "deal with email" : `read ${k.plural}`,
+  uses: k.type === "website" ? "use websites" : k.scene ? USES[k.scene] : k.serp ? "use search engines" : k.inbox ? "deal with email" : `read ${k.plural}`,
   /** Who reads the report. In a website test "the reader" always meant the site's owner. */
   Owner: k.type === "website" ? "The reader" : "The person reading this report",
   /** Who an email belongs to is its sender. Anything else has an owner. */
@@ -53,7 +75,7 @@ export class Analyst {
     const w = wordsOf(kind);
     // Only the usual first pages: a longer crawl measures more, but reading it all would cost more and say little new.
     const read = audit.pages.slice(0, USUAL_PAGES), pages = read.map((p) => `PAGE ${p.url}\nTitle: ${p.title}\n${p.text}`).join("\n\n---\n\n");
-    return await this.ask<Site>(`${kind.describe} Your description is the answer key that ${w.readers}' understanding is compared with. Use only what the pages show. ${kind.serp && subject ? `The ad under test is ${namedAd(subject)}. The other ads and results on the page aren't part of it, so leave them out. ` : ""}${w.rule}`,
+    return await this.ask<Site>(`${kind.describe} Your description is the answer key that ${w.readers}' understanding is compared with. Use only what the pages show. ${underTest(kind, subject)}${w.rule}`,
       [imageBlock(desktop), imageBlock(phone), textBlock(`The home page on a laptop and a phone, then the text of ${read.length} pages.\n\n${pages}`)],
       object({
         name: string(`The ${w.site}'s name`), purpose: string(`What the ${w.site} is for, in one sentence`), audience: string("Who it is for, in one sentence"),
@@ -61,14 +83,14 @@ export class Analyst {
       }), "medium", "prepare");
   }
 
-  /** A personal reason to visit, by visitor. With a `subject` of a kind that says how its readers arrive, they are reasons to search and never mention an ad. */
+  /** A personal reason to visit, by visitor. With a `subject` of a kind with a `reason` of its own, they are reasons for that, and never mention an ad or a post. */
   async situations(visits: Visit[], site: Site, kind: Kind, subject?: Subject): Promise<Map<string, string>> {
-    const w = wordsOf(kind), arrives = subject && kind.arrives?.(subject);
+    const w = wordsOf(kind), arrives = subject && kind.arrives?.(subject), reason = subject && kind.reason;
     const people = visits.map((v) => `${v.id}: ${v.persona.name}, ${v.persona.age}, ${v.persona.occupation}, ${v.persona.country}. ${v.persona.temperament}`).join("\n");
-    const r = await this.ask<{ items: { visitor: string; situation: string }[] }>(`You write realistic starting situations for ${w.aStudy}. Each gives a person a reason in their own life to ${arrives ? "make this search" : `open this ${w.site}`}, `
-      + `${arrives ? "" : "how they came across it (a search, a friend, an ad, a link), "}and a budget if money could matter. `
+    const r = await this.ask<{ items: { visitor: string; situation: string }[] }>(`You write realistic starting situations for ${w.aStudy}. Each gives a person a reason in their own life ${reason ?? `to open this ${w.site}`}, `
+      + `${reason ? "" : "how they came across it (a search, a friend, an ad, a link), "}and a budget if money could matter. `
       + `Don't name the ${w.site}'s features, pages or wording, and don't tell them what to do: that would give the answer away. `
-      + `Vary how strong the need is. For some people the ${w.site} should be only loosely relevant, and one or two should be ${arrives ? "looking for something else" : "there by mistake"}.`,
+      + `Vary how strong the need is. For some people the ${w.site} should be only loosely relevant, and one or two should be ${kind.scene && reason ? "not interested in it at all" : reason ? "looking for something else" : "there by mistake"}.`,
       [textBlock(`The ${w.site}: ${site.purpose} It is meant for: ${site.audience}\n\nThe ${w.readers}:\n${people}${arrives ? `\n\n${arrives}` : ""}`)],
       object({ items: array(object({ visitor: string(`The ${w.reader}'s ID, such as V01`), situation: string(`Two or three sentences addressed to the ${w.reader} as 'you'`) }), `One for every ${w.reader}`) }), "low", "situations");
     return new Map(r.items.map((i) => [i.visitor, i.situation]));
@@ -136,7 +158,7 @@ export class Analyst {
   async analyse(run: Run, site: Site, audit: Audit, previous?: Analysis, leanings: Leaning[] = []): Promise<Analysis> {
     const kind = kindOf(run.setup), w = wordsOf(kind), who = array(NAMES, `${w.Reader} IDs, such as V01. Only ${w.readers} whose record shows it`);
     // An email's or an ad's findings each say which part of it they are about. Other kinds have no parts.
-    const part: Record<string, Schema> = kind.parts ? { part: { type: "string", enum: [...kind.parts], description: `Which part of the ${kind.inbox ? "email" : kind.serp ? "ad" : kind.noun} it is about` } } : {};
+    const part: Record<string, Schema> = kind.parts ? { part: { type: "string", enum: [...kind.parts], description: `Which part of the ${kind.inbox ? "email" : kind.serp ? "ad" : kind.scene === "feed" ? "post" : kind.noun} it is about` } } : {};
     const schema = object({
       headline: string("The most important result in one plain sentence"),
       summary: string(`Three to five sentences for the ${w.site}'s ${w.owner}: what ${w.readers} understood, where they struggled, what to fix first. No counts or percentages; the report adds them`),
@@ -160,7 +182,9 @@ export class Analyst {
     // What the team found useful comes only as areas and counts, and only when there are enough. Without it the records read as before.
     const known = leanings.filter((l) => (AREAS as readonly string[]).includes(l.area));
     const heard = known.length ? `\nWHAT THIS TEAM FOUND USEFUL IN EARLIER REPORTS\n${known.map((l) => `- ${l.area}: ${l.useful} useful, ${l.notUseful} not useful`).join("\n")}\nUse this only to choose wording and order among findings of similar weight. Keep every serious problem. A low count never means leave a real problem out, and never add a finding only because its area is popular.\n` : "";
-    const few = unnoticed(run);
+    const few = unnoticed(run), it = hiddenAs(kind);
+    /** What someone did in a scene of its own, and whether they noticed what was tested. */
+    const did = (v: Visit) => { const line = didLine(run.setup, v); return line ? `${line}${it && !noticedAd(v) ? `, didn't notice the ${it}` : ""}` : undefined; };
     const r = await this.ask<Draft>(`You are a senior usability researcher writing up a study of simulated ${w.readers}. ${w.Owner} ${w.owns} the ${w.site} and will act on your findings.
 
 - Every finding must rest on what ${w.readers} did or said in the records. Cite the ${w.readers} and steps that show it.
@@ -168,7 +192,7 @@ export class Analyst {
 - Keep unusual problems. A serious problem that one ${w.reader} hit belongs in the list, marked with that one ${w.reader}.
 - Describe groups only by what they did here. Don't explain results by stereotypes about age, gender, income or country, and don't generalise from one or two people.
 - These are simulations. Don't predict conversion rates or claim that real people will behave this way.
-${kind.serp ? "- The study made the results page, the other ads and results, and the page each click ends on. Don't report problems with them. Every click ends there, so stopping or going back afterwards isn't a problem. Skipping an ad is normal. Findings are about the ad only.\n- Someone who didn't notice the ad can't judge it. Leave their ratings and answers about it out, and never take them as a sign that the ad is unclear or untrustworthy. Never say how many real people would miss the ad.\n" : ""}${few ? `- ${few.missed} of ${few.of} searchers didn't notice the ad. Lead with that and don't call the ad unclear.\n` : ""}- If the ${w.site} did well, say so and list few findings.
+${ground(kind, run.setup.subject)}${few ? `- ${few.missed} of ${few.of} ${w.readers} didn't notice the ${it}. Lead with that and don't call the ${it} unclear.\n` : ""}- If the ${w.site} did well, say so and list few findings.
 - Write in plain, short sentences. No marketing language.
 - ${w.rule}`, [textBlock(`ANSWER KEY
 The ${w.site}: ${site.name}. ${site.purpose} For: ${site.audience}
@@ -185,7 +209,7 @@ EARLIER PROBLEMS
 ${earlier || "None"}
 ${heard}
 VISITS
-${completed(run).map((v) => transcript(v, odd.get(v.id), kind.inbox ? inboxActs(v) : undefined, kind.serp ? { acts: adActs(v), shown: adShown(run.setup, v.persona.id, v.device) } : undefined)).join("\n\n")}`)], schema, "high", "report");
+${completed(run).map((v) => transcript(v, odd.get(v.id), kind.inbox ? inboxActs(v) : undefined, kind.serp ? { acts: adActs(v), shown: adShown(run.setup, v.persona.id, v.device) } : undefined, did(v))).join("\n\n")}`)], schema, "high", "report");
     return clean(r, run, site, previous);
   }
 
@@ -260,8 +284,6 @@ type Draft = {
   strengths: Analysis["strengths"]; group_notes: string[]; earlier: { number: number; still_present: boolean }[]; check_with_people: string[];
 };
 
-/** The step whose action led to the page at `at`: the one before it, where the person was when they clicked. */
-const stepBefore = (v: Visit, at: number) => v.steps[Math.max(0, at - 1)]?.index ?? Math.max(0, at - 1);
 /** What a reader did in the inbox, in a few words. Only what happened is said. */
 const inboxLine = (v: Visit, a: InboxActs) => {
   const n = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`;
@@ -287,8 +309,8 @@ const adLines = (v: Visit, { acts: a, shown }: { acts: AdActs; shown: Shown }) =
   return [`  saw: ${[...list("headlines", shown.headlines), ...list("descriptions", shown.descriptions), ...list("links", shown.sitelinks), `place ${shown.position} of 4`].join("; ")}`, `  results page: ${did}${noticedAd(v) ? "" : ", didn't notice the ad"}`];
 };
 
-/** One visit as the analyst reads it. A note, when there is one, says why to trust this visit less. `inbox`, for an email test, is what the reader did there, and `ad`, for a search ad test, what the searcher was shown and did. */
-export function transcript(v: Visit, note?: string, inbox?: InboxActs, ad?: { acts: AdActs; shown: Shown }): string {
+/** One visit as the analyst reads it. A note, when there is one, says why to trust this visit less. `inbox`, for an email test, is what the reader did there, and `ad`, for a search ad test, what the searcher was shown and did. `did` is a line on what someone did in a scene of its own. */
+export function transcript(v: Visit, note?: string, inbox?: InboxActs, ad?: { acts: AdActs; shown: Shown }, did?: string): string {
   const p = v.persona;
   const out = [`${v.id} ${p.name}, ${p.age}, ${p.country}, ${p.occupation}. Device: ${title("device", v.device)}. English: ${title("english", p.english)}. Access need: ${title("need", p.need)}. Technology: ${skillBand(p)}. Patience: ${patienceBand(p)}.`];
   if (v.situation) out.push(`Situation: ${v.situation}`);
@@ -307,6 +329,7 @@ export function transcript(v: Visit, note?: string, inbox?: InboxActs, ad?: { ac
   out.push(`  left: ${title("leave", v.leaveReason)}`);
   if (inbox) out.push(`  inbox: ${inboxLine(v, inbox)}`);
   if (ad) out.push(...adLines(v, ad));
+  if (did) out.push(did);
   if (note) out.push(`  note: acted out of character (${note}) Trust this visit less.`);
   const i = v.interview;
   if (i) out.push(`  interview: purpose “${i.purpose}”; could do: ${i.could_do.join(", ")}; clarity ${i.clarity}/5, ease ${i.ease}/5, trust ${i.trust}/5 (${i.trust_reason}), return ${i.would_return}/5, intent ${i.intent}, task ${i.task_outcome}; worst: ${i.worst}; best: ${i.best}; confusing words: ${i.confusing_words.join(", ")}; would change: ${i.one_change}`);
