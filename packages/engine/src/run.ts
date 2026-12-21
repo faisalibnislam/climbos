@@ -217,7 +217,7 @@ export class RunEngine {
     if (this.ending) { confirm.failed = "The test was finished before the groups could be compared."; return; }
     await this.at({ stage: "writing", detail: "Comparing with the second group" });
     try {
-      const second: Run = { ...run, visits: confirm.visits, setup: { ...run.setup, quick: true, confirm: undefined } };
+      const second: Run = { ...run, visits: confirm.visits, setup: { ...run.setup, quick: true } };
       if (!completed(second).length) throw new Error("Nobody in the second group finished.");
       // Without the measured problems, so a failed check, which both groups share, can't confirm itself. Only what the second group's own steps show counts.
       const audit = { ...run.audit!, checks: run.audit!.checks.filter((c) => c.result !== "fail" && c.result !== "warning") }, finished = new Set(completed(second).map((v) => v.id));

@@ -24,12 +24,15 @@ class Fake implements E.Brain {
     if (changed !== undefined) return reply(r, [{ type: "text", text: JSON.stringify(changed) }]);
     if (r.job === "visitors") {
       const first = r.messages.length === 1;
-      return reply(r, [{ type: "tool_use", id: `t${this.asked.length}`, name: first ? "act" : "interview", input: first ? act : interview }]);
+      return reply(r, [{ type: "tool_use", id: `t${this.asked.length}`, name: first ? "act" : "interview", input: first ? act : { ...interview, ...(JSON.stringify(r.tools).includes('"noticed"') ? { noticed: true } : {}) } }]);
     }
     const answer = r.job === "situations" ? { items: ["C01", "C02", "C03"].map((visitor) => ({ visitor, situation: `You are ${visitor}.` })) }
       : r.job === "check" ? { seen: [{ finding: "F1", same_as: "S1" }] }
       : said(r).includes("C01 ") ? draft([finding("Second saw it", "C01", 0), { ...finding("No step named", "C02", 0), evidence: [] }])
       : draft([finding("Hard to find", "V02", 1, "critical"), finding("Small text", "V03", 2, "low")]);
+    // Kinds whose findings name a part of the email or ad get the first one they allow.
+    const parts = (r.schema as { properties?: { findings?: { items?: { properties?: { part?: { enum?: string[] } } } } } } | undefined)?.properties?.findings?.items?.properties?.part?.enum;
+    if (parts && "findings" in answer) answer.findings = (answer.findings as object[]).map((f) => ({ ...f, part: parts[0] }));
     return reply(r, [{ type: "text", text: JSON.stringify(answer) }]);
   }
 }
@@ -59,6 +62,37 @@ describe("a second group of three checks the findings", () => {
     expect(played.analysis!.findings.every((f) => f.seen === undefined)).toBe(true);
     expect(images).toEqual([]);
     expect(stored).toEqual([]);
+  });
+
+  it("the analyst is told the ad each person of the second group saw, not the first searcher's", async () => {
+    const subject: E.Subject = { type: "searchAd", title: "emergency plumber", files: [], fields: { headlines: Array.from({ length: 15 }, (_, n) => `Headline ${n + 1}`).join("\n"), descriptions: "One\nTwo\nThree\nFour", business: "Larkfield Plumbing", finalUrl: "https://larkfield.example/", seed: "s" } };
+    const brain = new Fake(), { played } = await play(true, brain, undefined, { setup: { ...run.setup, devices: "mixed", subject, confirm: { personas: others } } });
+    expect(played.confirm!.failed).toBeUndefined();
+    const second = played.confirm!.visits, asked = brain.asked.filter((r) => r.job === "report" && said(r).includes("C01 "));
+    expect(second.map((v) => v.id)).toEqual(["C01", "C02", "C03"]);
+    expect(asked).toHaveLength(1);
+    const text = (asked[0]!.messages[0]!.content as { text?: string }[]).map((b) => b.text ?? "").join("\n");
+    const heads = second.map((v) => {
+      const line = text.slice(text.indexOf(`${v.id} ${v.persona.name}`)).split("\n").find((l) => l.startsWith("  saw: "))!, shown = E.adShown(played.setup, v.persona.id, v.device);
+      expect(line.match(/Headline \d+/g), v.id).toEqual(shown.headlines);
+      expect(line, v.id).toContain(`place ${shown.position} of 4`);
+      return shown.headlines.join();
+    });
+    expect(new Set(heads).size).toBe(3);
+  });
+
+  it("every other kind's request about the second group is the one a test without a second group would send", async () => {
+    for (const type of [undefined, "page", "newsletter", "coldEmail"] as const) {
+      const setup: E.Setup = { ...run.setup, ...(type ? { subject: { type, title: "Hi", files: [], fields: {} } } : {}) };
+      const brain = new Fake(), { played } = await play(true, brain, undefined, { setup: { ...setup, confirm: { personas: others } } }), alone = new Fake();
+      const audit = { ...run.audit!, checks: run.audit!.checks.filter((c) => c.result !== "fail" && c.result !== "warning") };
+      await new E.Analyst(alone, run.setup.reportModel, signal).analyse({ ...played, visits: played.confirm!.visits, setup: { ...setup, quick: true } }, run.site!, audit);
+      const now = brain.asked.filter((r) => r.job === "report" && said(r).includes("C01 "));
+      expect(now, type).toHaveLength(1);
+      // The visits' words are cut once the test is over, so everything but the visits themselves is compared.
+      const rest = (r: E.Request) => ({ ...r, messages: said(r).replace(/C01 [\s\S]*$/, "") });
+      expect(rest(now[0]!), type).toEqual(rest(alone.asked[0]!));
+    }
   });
 
   it("plays three more visits and keeps them out of every count", async () => {
