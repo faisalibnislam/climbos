@@ -69,9 +69,37 @@ describe("spf", () => {
     expect(c.detail).toMatch(/limit is 10/);
     expect(f.calls.filter((x) => x.startsWith("txt i")).length).toBeLessThanOrEqual(10);
   });
-  it("survives an include that fails and a loop", async () => {
-    const f = fake({ "news.example.com": ["v=spf1 include:a.x.com include:bad.x.com -all"], "a.x.com": ["v=spf1 include:news.example.com -all"], "bad.x.com": new Error("timeout") });
+  it("survives a loop", async () => {
+    const f = fake({ "news.example.com": ["v=spf1 include:a.x.com -all"], "a.x.com": ["v=spf1 include:news.example.com -all"] });
     expect((await get(mk(), f.dns, "spf")).result).toBe("pass");
+  });
+  const PARTLY = "The SPF record couldn’t be fully checked: a DNS lookup for part of it didn’t answer. Try the test again later.";
+  it("an include that fails means it couldn't be fully checked, never a pass", async () => {
+    const f = fake({ "news.example.com": ["v=spf1 include:a.x.com include:bad.x.com -all"], "a.x.com": ["v=spf1 include:news.example.com -all"], "bad.x.com": new Error("timeout") });
+    const c = await get(mk(), f.dns, "spf");
+    expect(c.result).toBe("notChecked");
+    expect(c.detail).toBe(PARTLY);
+    expect(c.examples[0]).toBe("v=spf1 include:a.x.com include:bad.x.com -all");
+  });
+  it("a redirect that fails means it couldn't be fully checked", async () => {
+    const c = await get(mk(), fake({ "news.example.com": ["v=spf1 redirect=_spf.x.com"], "_spf.x.com": new Error("SERVFAIL") }).dns, "spf");
+    expect([c.result, c.detail]).toEqual(["notChecked", PARTLY]);
+  });
+  it("running out of time while following includes means it couldn't be fully checked", async () => {
+    vi.useFakeTimers();
+    const dns: Dns = {
+      txt: async (n) => (n === "news.example.com" ? ["v=spf1 include:slow.x.com -all"] : new Promise(() => {})),
+      mx: async () => [],
+    };
+    const p = run(mk(), dns);
+    await vi.advanceTimersByTimeAsync(15_001);
+    const c = (await p).find((x) => x.id === "spf")!;
+    expect([c.result, c.detail]).toEqual(["notChecked", PARTLY]);
+  });
+  it("too many lookups still fails, even when an include didn't answer", async () => {
+    const inc = Array.from({ length: 14 }, (_, i) => `include:i${i}.x.com`).join(" ");
+    const c = await get(mk(), fake({ "news.example.com": [`v=spf1 ${inc} -all`], "i0.x.com": new Error("timeout") }).dns, "spf");
+    expect(c.result).toBe("fail");
   });
 });
 

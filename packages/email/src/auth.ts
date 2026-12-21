@@ -10,6 +10,7 @@ const BUDGET_MS = 15_000;
 const SPF_LIMIT = 10;
 const FALLBACK_SELECTORS = ["google", "selector1", "selector2", "k1", "s1", "default", "mail", "dkim"];
 const NO_ANSWER = "The DNS lookup didn’t answer. Try the test again later.";
+const PARTLY = "The SPF record couldn’t be fully checked: a DNS lookup for part of it didn’t answer. Try the test again later.";
 
 // Lower-case, IDN as punycode, no trailing dot.
 const clean = (d: string) => {
@@ -51,7 +52,8 @@ export async function authChecks(email: Email, o: { dns: Dns; type: "newsletter"
     if (recs.length === 0) return mkCheck("spf", T, 3, "fail", `${from} has no SPF record, so receivers can't tell which servers may send for it.`);
     if (recs.length > 1) return mkCheck("spf", T, 3, "fail", `${from} has ${recs.length} SPF records. There must be only one, or SPF fails.`, recs);
     // Walk include: and redirect=, counting every term that costs a DNS lookup.
-    let lookups = 0;
+    // `partly` says a lookup for an include or a redirect didn't answer, so whatever the rest says can't be a pass.
+    let lookups = 0, partly = false;
     const seen = new Set<string>([from]);
     const walk = async (rec: string, top: boolean): Promise<string | null> => {
       let all: string | null = null, redirect: string | null = null;
@@ -64,7 +66,7 @@ export async function authChecks(email: Email, o: { dns: Dns; type: "newsletter"
           const d = clean(t.slice(8));
           if (d && !seen.has(d) && lookups <= SPF_LIMIT) {
             seen.add(d);
-            try { const r = (await txt(d)).filter((x) => /^v=spf1(\s|$)/i.test(x.trim())); if (r.length === 1) await walk(r[0]!, false); } catch { /* a failed include doesn't stop the rest */ }
+            try { const r = (await txt(d)).filter((x) => /^v=spf1(\s|$)/i.test(x.trim())); if (r.length === 1) await walk(r[0]!, false); } catch { partly = true; }
           }
         } else if (/^(?:a|mx|ptr)(?:[:/]|$)/.test(t) || t.startsWith("exists:")) lookups++;
       }
@@ -72,13 +74,14 @@ export async function authChecks(email: Email, o: { dns: Dns; type: "newsletter"
         const d = clean(redirect);
         if (d && !seen.has(d) && lookups <= SPF_LIMIT) {
           seen.add(d);
-          try { const r = (await txt(d)).filter((x) => /^v=spf1(\s|$)/i.test(x.trim())); if (r.length === 1) all = await walk(r[0]!, true); } catch { /* keep going without it */ }
+          try { const r = (await txt(d)).filter((x) => /^v=spf1(\s|$)/i.test(x.trim())); if (r.length === 1) all = await walk(r[0]!, true); } catch { partly = true; }
         }
       }
       return all;
     };
     const all = await walk(recs[0]!, true);
     if (lookups > SPF_LIMIT) return mkCheck("spf", T, 3, "fail", `The SPF record needs ${lookups} DNS lookups. The limit is 10, so receivers can reject it.`, recs);
+    if (partly) return mkCheck("spf", T, 3, "notChecked", PARTLY, recs);
     if (all === "-" || all === "~") return mkCheck("spf", T, 3, "pass", "SPF is set up and ends in a rule that blocks other senders.", recs);
     return mkCheck("spf", T, 3, "warning", all ? "The SPF record allows any sender to pass. End it with -all or ~all." : "The SPF record has no closing -all or ~all rule.", recs);
   }
