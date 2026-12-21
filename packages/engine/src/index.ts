@@ -25,3 +25,4 @@ export * from "./chat-jobs.ts";
 export * from "./hints.ts";
 export * from "./slides.ts";
 export * from "./breakdown.ts";
+export * from "./kinds/index.ts";

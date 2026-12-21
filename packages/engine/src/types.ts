@@ -48,7 +48,14 @@ export type Setup = {
   audience?: { set: string; name: string };
   /** How many pages the site's own checks look at, home page included. Five when missing; at most MOST_PAGES. Past five, robots.txt is respected. */
   pages?: number;
+  /** What the test is about when it isn't a website. Missing means a website test. */
+  subject?: Subject;
 };
+/** What a test can be about. Only some have a kind module so far, see kinds/. */
+export type SubjectType = "website" | "page" | "newsletter" | "coldEmail" | "sequence" | "productEmail" | "searchAd" | "socialAd" | "banner" | "adToPage" | "socialPost" | "profile" | "deck" | "proposal" | "onePager" | "pressRelease" | "jobPost" | "appListing" | "youtube" | "aiAnswer" | "brandVoice" | "support" | "campaign";
+/** An uploaded file. `asset` is its id in the cloud. */
+export type SubjectFile = { name: string; mime: string; size: number; asset: string };
+export type Subject = { type: Exclude<SubjectType, "website">; title: string; text?: string; files: SubjectFile[]; link?: string; fields: Record<string, string> };
 export type Condition = "slow" | "largeText" | "returning" | "interrupted";
 export type Act = { comment: string; mood: Mood; issue: string; action: Action; target: string; x: number; y: number; text: string; count: number; /** The comment in the visitor’s own language. */ own_words?: string; leave_reason: Leave };
 export type Step = {
