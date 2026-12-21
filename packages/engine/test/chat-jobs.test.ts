@@ -29,6 +29,14 @@ describe("replay", () => {
     expect(r.done).toBe(false);
     expect(asked).toBe(1);
   });
+  test("a prompt with a little chance in it still finds its answer at the same turn", async () => {
+    let n = 0;
+    const work = async (brain: Brain, signal: AbortSignal) => JSON.parse(String((await brain.send(ask(`Write people, spread ${n++}`), signal)).content[0]!.text)).answer as string;
+    const answers: Answers = {}, first = await replay(answers, work);
+    if (first.done) throw new Error("should wait");
+    answers[first.key] = replyFor(first.request, { answer: "Ten people" });
+    expect(await replay(answers, work)).toEqual({ done: true, value: "Ten people" });
+  });
   test("a request is known by what it says", () => {
     expect(requestKey(ask("A"))).toBe(requestKey(ask("A")));
     expect(requestKey(ask("A"))).not.toBe(requestKey(ask("B")));

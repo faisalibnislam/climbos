@@ -7,8 +7,8 @@ import { WrongAnswer } from "./chat.ts";
 import { problem, type Schema } from "./schema.ts";
 
 type Value = Record<string, unknown>;
-/** Answers given so far, by the request they answer. */
-export type Answers = Record<string, Reply>;
+/** Answers given so far, by the request they answer, in the order they were given. */
+export type Answers = Record<string, Reply & { schemaKey?: string }>;
 /** What a chat app sees of one request. */
 export type JobQuestion = { key: string; text: string; /** JPEG or PNG, base64. */ images: string[]; schema: Schema | null; tools: { name: string; description: string; input_schema: Schema }[] };
 
@@ -19,21 +19,26 @@ export function requestKey(r: Pick<Request, "system" | "messages" | "tools" | "s
   for (let n = 0; n < text.length; n++) { const c = text.charCodeAt(n); h1 = Math.imul(h1 ^ c, 2654435761); h2 = Math.imul(h2 ^ c, 1597334677); }
   h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
   h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
-  return (h2 >>> 0).toString(16).padStart(8, "0") + (h1 >>> 0).toString(16).padStart(8, "0");
+  return "r" + (h2 >>> 0).toString(16).padStart(8, "0") + (h1 >>> 0).toString(16).padStart(8, "0");
 }
 
 /**
  * Runs `work` with answers given so far. Either it finishes, or it stops at the first request nobody has answered yet.
  * It never calls Claude: a request without an answer waits, and the work is left there.
+ * Some prompts hold a little chance (the spread of behaviour when writing visitors), so a request that comes back changed
+ * takes the answer given at the same turn, if that answer was for the same schema.
  */
 export async function replay<T>(answers: Answers, work: (brain: Brain, signal: AbortSignal) => Promise<T>): Promise<{ done: true; value: T } | { done: false; request: Request; key: string }> {
   const open: { request: Request; key: string }[] = [];
   let stuck!: (o: { request: Request; key: string }) => void;
   const waiting = new Promise<{ request: Request; key: string }>((go) => { stuck = go; });
+  const order = Object.keys(answers), used = new Set<string>();
+  let turn = 0;
   const brain: Brain = {
     send: async (request) => {
-      const key = requestKey(request), given = answers[key];
-      if (given) return { ...given, model: request.model };
+      const key = requestKey(request), at = order[turn++];
+      const found = answers[key] && !used.has(key) ? key : at && !used.has(at) && !answers[key] && answers[at]!.schemaKey === schemaKey(request) ? at : null;
+      if (found) { used.add(found); const { schemaKey: _, ...given } = answers[found]!; return { ...given, model: request.model }; }
       open.push({ request, key });
       // Other requests made at the same moment get in line first; the earliest is asked.
       setTimeout(() => stuck(open[0]!), 0);
@@ -42,6 +47,9 @@ export async function replay<T>(answers: Answers, work: (brain: Brain, signal: A
   };
   return await Promise.race([work(brain, new AbortController().signal).then((value) => ({ done: true as const, value })), waiting.then((o) => ({ done: false as const, ...o }))]);
 }
+
+/** Which shape of answer a request wants. */
+export const schemaKey = (r: Pick<Request, "schema" | "tools">) => requestKey({ system: [], messages: [], tools: r.tools, schema: r.schema });
 
 /** Everything a request says, written out for a chat app that starts from nothing. */
 export function jobQuestion(r: Request): JobQuestion {
@@ -67,7 +75,7 @@ export function jobQuestion(r: Request): JobQuestion {
 }
 
 /** Checks a chat app's answer against what the request asked for, and turns it into a reply as Claude's would look. */
-export function replyFor(r: Request, given: unknown): Reply {
+export function replyFor(r: Request, given: unknown): Reply & { schemaKey: string } {
   let value = given;
   if (typeof value === "string") try { value = JSON.parse(value) as unknown; } catch { value = { text: value }; }
   if (!value || typeof value !== "object" || Array.isArray(value)) throw new WrongAnswer("answer must be a JSON object.");
@@ -75,7 +83,7 @@ export function replyFor(r: Request, given: unknown): Reply {
   if (r.schema) {
     const wrong = problem(value, r.schema, "answer");
     if (wrong) throw new WrongAnswer(wrong);
-    return { content: [{ type: "text", text: JSON.stringify(value) }], stopReason: "end_turn", usage, model: r.model };
+    return { content: [{ type: "text", text: JSON.stringify(value) }], stopReason: "end_turn", usage, model: r.model, schemaKey: schemaKey(r) };
   }
   const v = value as Value, words = typeof v.text === "string" ? v.text.trim() : "";
   const tools = r.tools as unknown as { name: string; input_schema: Schema }[];
@@ -85,8 +93,8 @@ export function replyFor(r: Request, given: unknown): Reply {
     const input = v.input ?? {}, wrong = problem(input, tool.input_schema, "input");
     if (wrong) throw new WrongAnswer(wrong);
     const content: Block[] = [...(words ? [{ type: "text", text: words }] : []), { type: "tool_use", id: `chat_${requestKey(r).slice(0, 12)}`, name: tool.name, input: input as never }];
-    return { content, stopReason: "tool_use", usage, model: r.model };
+    return { content, stopReason: "tool_use", usage, model: r.model, schemaKey: schemaKey(r) };
   }
   if (!words) throw new WrongAnswer("answer needs \"text\" with your reply.");
-  return { content: [{ type: "text", text: words.slice(0, 20_000) }], stopReason: "end_turn", usage, model: r.model };
+  return { content: [{ type: "text", text: words.slice(0, 20_000) }], stopReason: "end_turn", usage, model: r.model, schemaKey: schemaKey(r) };
 }

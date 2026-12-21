@@ -4,7 +4,7 @@
 import "server-only";
 import { randomUUID } from "node:crypto";
 import type { Args } from "@climbos/cloud/client";
-import { builtIn, estimate, replyText, withFaces, type Block, type Message, type Persona, type Schema } from "@climbos/engine";
+import { builtIn, estimate, replyText, withFaces, type Block, type Brain, type Message, type Persona, type Request, type Schema } from "@climbos/engine";
 import { cloud, CloudError, site } from "./cloud";
 import { act, answerOf, describePeople, gateway, writePeople } from "./people";
 import { assemble, retest, startTest, summaryOf } from "./tests";
@@ -76,7 +76,11 @@ type Body = { messages: Message[]; pending: Pending | null; /** Results already 
 export type View = { role: "user" | "assistant"; text: string; did: string[] };
 export type Shown = { kind: "ask"; id: string; question: string; options: string[] } | { kind: "approve"; id: string; name: string; summary: string };
 export type Said = { id: string; title: string; view: View[]; pending: Shown | null; go: string | null };
-type Who = { token: string; team: Team; signal: AbortSignal };
+type Who = {
+  token: string; team: Team; signal: AbortSignal;
+  /** A chat app on the person's Mac takes Claude's turns (chat-jobs.ts), with its name. Then AI work the tools would pay for is queued for it too. */
+  brain?: Brain; chat?: string; queue?: (job: { kind: "visitors" | "ask"; [key: string]: unknown }) => Promise<string>;
+};
 
 const clip = (v: unknown) => { const t = JSON.stringify(v ?? null); return t.length > CLIP ? `${t.slice(0, CLIP)}… (cut short)` : t; };
 const money = (d: number) => `$${d < 10 ? d.toFixed(2) : Math.round(d)}`;
@@ -134,7 +138,7 @@ async function run(w: Who, name: string, i: Record<string, unknown>): Promise<{ 
     case "create_folder": { const id = await cloud("folders.save", { ...at, name: str(i.name, 80) }); return { result: { id, name: str(i.name, 80) } }; }
     case "start_test": {
       const start = await cloud("teams.get", at);
-      const r = await startTest({ token, team, source: "web", place: "cloud" }, {
+      const r = await startTest(w.chat ? { token, team, source: "chat", place: "mac", chat: w.chat } : { token, team, source: "web", place: "cloud" }, {
         url: str(i.website), mode: (["blind", "motivation", "task"].includes(String(i.mode)) ? i.mode : "motivation") as "motivation", task: str(i.task, 1000), devices: (["mixed", "desktop", "phone"].includes(String(i.devices)) ? i.devices : "mixed") as "mixed",
         set: str(i.group_id, 64) || undefined, count: i.quick ? undefined : int(i.visitors, 1, 50), quick: i.quick === true, folder: str(i.folder_id, 64) || undefined,
         spendLimit: typeof i.spend_limit_usd === "number" ? Math.min(500, Math.max(0.1, i.spend_limit_usd)) : undefined,
@@ -147,6 +151,10 @@ async function run(w: Who, name: string, i: Record<string, unknown>): Promise<{ 
       const { use } = await cloud("teams.get", at), count = int(i.count, 1, 50) ?? 10, all = await groups(w), into = i.group_id ? all.find((g) => g.id === i.group_id) : undefined;
       if (i.group_id && !into) throw new CloudError("not_found", "That group doesn’t exist.");
       if (into && into.count + count > 50) throw new CloudError("invalid", `“${into.name}” has room for ${50 - into.count} more. A group holds 50.`);
+      if (w.chat && w.queue) {
+        const job = await w.queue({ kind: "visitors", audience: str(i.audience), count, ...(into ? { set: into.id } : { name: str(i.new_group_name, 60) || "New group" }) });
+        return { result: { queued: job, note: `${w.chat} writes them next, as its own job. They appear in the group when it is done.` }, go: "/app/visitors" };
+      }
       const fresh = await writePeople(token, team, str(i.audience), count, use.people, w.signal), people = withFaces([...(into?.people ?? []), ...fresh]);
       const id = into?.id ?? randomUUID(), name = into?.name ?? (str(i.new_group_name, 60) || "New group");
       const about = into ? undefined : await describePeople(token, team, people, use.people, w.signal).catch(() => undefined);
@@ -157,11 +165,13 @@ async function run(w: Who, name: string, i: Record<string, unknown>): Promise<{ 
       const which = { ...at, uuid: String(i.test_id) }, [stored, before, { use }] = await Promise.all([cloud("runs.get", which), cloud("afterwards.questions", which), cloud("teams.get", at)]);
       const r = assemble(stored), who = str(i.visitor, 80).toLowerCase(), visit = r.visits.find((v) => v.persona.name.toLowerCase() === who || v.persona.name.toLowerCase().startsWith(who));
       if (!visit) throw new CloudError("not_found", "No visitor of that test has that name.");
+      if (w.chat && w.queue) { const job = await w.queue({ kind: "ask", uuid: String(i.test_id), visit: visit.id, question: str(i.question, 500) }); return { result: { queued: job, note: `${w.chat} answers as ${visit.persona.name} next, as its own job.` } }; }
       const question = str(i.question, 500), answer = await answerOf(token, team, use.questions, r, visit, before.filter((q) => q.visit === visit.id), question, w.signal);
       await cloud("afterwards.answered", { ...which, visit: visit.id, question, answer });
       return { result: { visitor: visit.persona.name, answer } };
     }
-    case "retest_problem": { const r = await retest({ token, team, source: "web" }, String(i.test_id), String(i.finding_id)); return { result: { id: r.uuid, status: r.status }, go: `/app/tests/${r.uuid}` }; }
+    case "retest_problem": {
+      if (w.chat) throw new CloudError("invalid", "A retest is played with climbOS credit. Start it from the report."); const r = await retest({ token, team, source: "web" }, String(i.test_id), String(i.finding_id)); return { result: { id: r.uuid, status: r.status }, go: `/app/tests/${r.uuid}` }; }
     case "share_test": { const x = await cloud("shares.create", { ...at, uuid: String(i.id) }); return { result: { link: x.host ? `https://${x.host}/${x.share}` : `${site()}/r/${x.share}` } }; }
     case "delete_test": { await cloud("runs.remove", { ...at, uuid: String(i.id) }); return { result: "Deleted." }; }
     case "invite_teammate": { await cloud("teams.invite", { ...at, email: str(i.email, 200), role: i.role === "admin" ? "admin" : "member" }); return { result: "Invitation sent." }; }
@@ -172,7 +182,7 @@ async function run(w: Who, name: string, i: Record<string, unknown>): Promise<{ 
 /** Plays Claude's turns until it answers, asks or proposes something. */
 async function turns(w: Who, body: Body, page: string, asked: string): Promise<string | null> {
   let go: string | null = null;
-  const brain = gateway(w.token, w.team as string, act("assistant", `Asked the assistant: ${asked.length > 70 ? `${asked.slice(0, 70)}…` : asked}`)), system: Block[] = [{ type: "text", text: SYSTEM }, { type: "text", text: `The person is on ${page || "/app"}${/^\/app\/tests\/[\w-]+/.test(page) ? ` (that test's id is ${page.split("/")[3]!.split("?")[0]})` : ""}. Today is ${new Date().toISOString().slice(0, 10)}.` }];
+  const brain = w.brain ?? gateway(w.token, w.team as string, act("assistant", `Asked the assistant: ${asked.length > 70 ? `${asked.slice(0, 70)}…` : asked}`)), system: Block[] = [{ type: "text", text: SYSTEM }, { type: "text", text: `The person is on ${page || "/app"}${/^\/app\/tests\/[\w-]+/.test(page) ? ` (that test's id is ${page.split("/")[3]!.split("?")[0]})` : ""}. Today is ${new Date().toISOString().slice(0, 10)}.` }];
   for (let k = 0; k < TURNS; k++) {
     const reply = await brain.send({ model: MODEL, system, messages: body.messages, tools: TOOLS as unknown as Schema[], schema: null, effort: "low", maxTokens: 2048 }, w.signal);
     body.messages.push({ role: "assistant", content: reply.content as never });
@@ -266,3 +276,21 @@ export async function decide(w: Who, id: string, yes: boolean, page: string): Pr
   return said(await keep(w, chat), chat.title, chat.body, later ?? go);
 }
 export async function open(w: Who, id: string): Promise<Said> { const chat = await load(w, id); return said(chat.id!, chat.title, chat.body, null); }
+
+/** Goes on with a chat after a chat app took Claude's turn: its reply comes from `w.brain`, which stops again at the next turn. */
+export async function goOn(w: Who, id: string, page: string): Promise<Said> {
+  const chat = await load(w, id);
+  const go = await turns(w, chat.body, page, chat.title).catch(async (e: unknown) => { await keep(w, chat).catch(() => {}); throw e; });
+  return said(await keep(w, chat), chat.title, chat.body, go);
+}
+/** The person's words, or their yes or no, in a chat whose Claude turns a chat app takes. `waiting` is the turn it is to take. */
+export async function sayOrDecide(w: Who, a: { id: string | null; text?: string; yes?: boolean; page: string }): Promise<{ id: string; said: Said | null; waiting: Request | null }> {
+  let id = a.id;
+  if (!id) {
+    const words = String(a.text ?? "").trim();
+    if (!words) throw new CloudError("invalid", "Write something first.");
+    id = await keep(w, { id: null, title: words.slice(0, 60), body: { messages: [], pending: null, results: [] } });
+  }
+  try { return { id, said: a.text !== undefined ? await say(w, id, a.text, a.page) : await decide(w, id, a.yes === true, a.page), waiting: null }; }
+  catch (e) { if (e instanceof Error && e.name === "Waiting") return { id, said: null, waiting: (e as Error & { request: Request }).request }; throw e; }
+}

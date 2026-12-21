@@ -94,7 +94,8 @@ export const get = internalQuery({
   args: { token: v.string(), team: teamArg, uuid: v.string() },
   handler: async (ctx, args) => {
     const { team } = await macPerson(ctx, args.token, args.team, "viewer");
-    return shown(await jobOf(ctx, team._id, args.uuid));
+    const j = await jobOf(ctx, team._id, args.uuid);
+    return { ...shown(j), input: j.input, answers: j.answers };
   },
 });
 

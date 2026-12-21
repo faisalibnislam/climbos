@@ -1,0 +1,227 @@
+// AI work done by a chat app on the person's own plan, through the Mac app's local MCP server. Each kind runs the very code
+// the API path runs, with a brain that only ever gives back answers the chat app submitted (`replay`). climbOS never calls
+// Claude here, and nothing is charged: Spending shows the work as a $0 line "On <chat app>".
+import "server-only";
+import { randomUUID } from "node:crypto";
+import { Analyst, askVisitor, isComplete, jobQuestion, replay, replyFor, withFaces, WrongAnswer, type Answers, type Brain, type Persona, type Reply, type Request } from "@climbos/engine";
+import type { Args } from "@climbos/cloud/client";
+import { cloud, CloudError } from "./cloud";
+import { askEveryone, askLabel, MOST_ROUNDS } from "./ask-all";
+import { plan as planSearch, rank as rankSearch } from "./ask";
+import { looseFindings, MATCH_LABEL, matchFindings } from "./match";
+import { assemble, readPeople } from "./tests";
+import { goOn, sayOrDecide } from "./assistant";
+
+type Team = Args<"web", "teams.get">["team"];
+export type Who = { token: string; team: Team };
+export type JobInput =
+  | { kind: "visitors"; audience: string; count: number; /** Add to this group; without it a new group is made. */ set?: string; name?: string }
+  | { kind: "describe"; set: string }
+  | { kind: "ask"; uuid: string; visit: string; question: string }
+  | { kind: "askAll"; uuid: string; question: string }
+  | { kind: "search"; query: string; today: string }
+  | { kind: "match"; study: string }
+  | { kind: "assistant"; chat: string; page: string };
+type Kind = JobInput["kind"];
+const MOST_PEOPLE = 50;
+
+/** Stops the conversation at Claude's next turn: the chat app takes that turn. */
+export class Waiting extends Error { constructor(public request: Request) { super("Waiting for the chat app"); this.name = "Waiting"; } }
+/** The assistant's turns: the submitted reply first, then a stop at the next turn. */
+const once = (reply: Reply | null): Brain => {
+  let given = reply;
+  return { send: async (request) => { if (given) { const r = given; given = null; return { ...r, model: request.model }; } throw new Waiting(request); } };
+};
+
+/** What a kind of work does with the chat app's answers. Reads only; `apply` keeps the result where the API path keeps it. */
+async function work(who: Who, input: JobInput, brain: Brain, signal: AbortSignal): Promise<unknown> {
+  const at = { token: who.token, team: who.team };
+  switch (input.kind) {
+    case "visitors": {
+      const { use } = await cloud("teams.get", at);
+      const fresh = await new Analyst(brain, use.people, signal).people(input.audience, input.count, randomUUID);
+      return fresh.map((p) => ({ ...p, name: p.name.slice(0, 80), gender: p.gender.slice(0, 40), country: p.country.slice(0, 80), language: p.language.slice(0, 80), occupation: p.occupation.slice(0, 120), temperament: p.temperament.slice(0, 600) }));
+    }
+    case "describe": {
+      const set = (await cloud("runs.sets", at)).find((s) => s.id === input.set);
+      if (!set) throw new CloudError("not_found", "That group doesn’t exist.");
+      const { use } = await cloud("teams.get", at);
+      return await new Analyst(brain, use.people, signal).describe(readPeople(set.people));
+    }
+    case "ask": {
+      const which = { ...at, uuid: input.uuid }, [stored, before, { use }] = await Promise.all([cloud("runs.get", which), cloud("afterwards.questions", which), cloud("teams.get", at)]);
+      const run = assemble(stored), visit = run.visits.find((v) => v.id === input.visit);
+      if (!visit || !isComplete(visit)) throw new CloudError("invalid", "This visitor didn’t finish the visit, so there is nobody to ask.");
+      return await askVisitor(brain, use.questions, run, visit, before.filter((q) => q.visit === visit.id).map((q) => ({ question: q.question, answer: q.answer })), input.question, signal);
+    }
+    case "askAll": {
+      const which = { ...at, uuid: input.uuid }, [stored, before, { use }] = await Promise.all([cloud("runs.get", which), cloud("afterwards.questions", which), cloud("teams.get", at)]);
+      return await askEveryone(brain, use.questions, assemble(stored), before, input.question, signal);
+    }
+    case "search": {
+      const plan = await planSearch(brain, input.query, input.today, signal), found = await cloud("search.candidates", { ...at, team: at.team!, ...plan });
+      return { ...(await rankSearch(brain, input.query, found.items, signal)), scanned: found.scanned, considered: found.items.length };
+    }
+    case "match": {
+      const study = await cloud("studies.get", { ...at, uuid: input.study });
+      const parts = await Promise.all(study.audiences.filter((x) => x.test?.status === "finished").map(async (x) => ({ uuid: x.run, run: assemble(await cloud("runs.get", { ...at, uuid: x.run })) })));
+      return await matchFindings(brain, looseFindings(parts), signal);
+    }
+    case "assistant": throw new Error("The assistant keeps its own turns.");
+  }
+}
+
+/** Keeps a finished job's result where the API path keeps it. Returns what the person and the chat app see. */
+async function apply(who: Who, input: JobInput, value: unknown): Promise<{ result: unknown; text: string }> {
+  const at = { token: who.token, team: who.team };
+  switch (input.kind) {
+    case "visitors": {
+      const fresh = value as Persona[], all = await cloud("runs.sets", at), into = input.set ? all.find((s) => s.id === input.set) : undefined;
+      const people = withFaces([...(into ? readPeople(into.people) : []), ...fresh].slice(0, MOST_PEOPLE)), id = into?.id ?? randomUUID(), name = into?.name || input.name?.slice(0, 60) || "New group";
+      await cloud("runs.saveSet", { ...at, id, name, people: JSON.stringify(people), count: people.length });
+      return { result: { set: id, name, added: fresh.length }, text: `Wrote ${fresh.length} visitors into “${name}” in climbOS.` };
+    }
+    case "describe": {
+      const set = (await cloud("runs.sets", at)).find((s) => s.id === input.set);
+      if (set) await cloud("runs.saveSet", { ...at, id: set.id, name: set.name, about: String(value), people: set.people, count: set.count });
+      return { result: { about: value }, text: "The group’s description is saved in climbOS." };
+    }
+    case "ask":
+      await cloud("afterwards.answered", { ...at, uuid: input.uuid, visit: input.visit, question: input.question, answer: String(value) });
+      return { result: { answer: value }, text: "The visitor’s answer is in climbOS." };
+    case "askAll": {
+      const all = value as { visit: string; answer?: string; error?: string }[], answers = all.flatMap((x) => (x.answer ? [{ visit: x.visit, answer: x.answer }] : []));
+      if (answers.length) await cloud("afterwards.answeredMany", { ...at, uuid: input.uuid, question: input.question, batch: randomUUID(), answers });
+      return { result: { answers, failed: all.length - answers.length }, text: `${answers.length} visitors answered. Their answers are in climbOS.` };
+    }
+    case "search": return { result: value, text: "The search results are in climbOS." };
+    case "match":
+      await cloud("studies.saveMatching", { ...at, uuid: input.study, groups: value as string[][] });
+      return { result: { groups: value }, text: "The audiences’ findings are matched in climbOS." };
+    case "assistant": return { result: value, text: "The assistant’s answer is in climbOS." };
+  }
+}
+
+/** What a kind of job is called in Spending, and about how many questions it takes. */
+async function describeJob(who: Who, input: JobInput): Promise<{ label: string; steps: number }> {
+  switch (input.kind) {
+    case "visitors": return { label: `Created ${input.count === 1 ? "1 visitor" : `${input.count} visitors`}`, steps: 1 };
+    case "describe": return { label: "Described a visitor group", steps: 1 };
+    case "ask": return { label: "Asked a visitor a question", steps: 1 };
+    case "askAll": {
+      const run = assemble(await cloud("runs.get", { token: who.token, team: who.team, uuid: input.uuid })), count = run.visits.filter(isComplete).length;
+      if (!count) throw new CloudError("invalid", "Nobody finished this test, so there is nobody to ask.");
+      return { label: askLabel(count, input.question), steps: count };
+    }
+    case "search": return { label: `Searched: ${input.query.length > 70 ? `${input.query.slice(0, 70)}…` : input.query}`, steps: 2 };
+    case "match": return { label: MATCH_LABEL, steps: 1 };
+    case "assistant": return { label: "Asked the assistant", steps: 1 };
+  }
+}
+
+/** Checks what was asked for, in the same limits as the API path. */
+export function readInput(raw: unknown): JobInput {
+  const i = (raw ?? {}) as Record<string, unknown>, str = (v: unknown, most: number, name: string) => {
+    const t = typeof v === "string" ? v.trim() : "";
+    if (!t) throw new CloudError("invalid", `Type ${name}.`);
+    if (t.length > most) throw new CloudError("invalid", `Keep ${name} under ${most} characters.`);
+    return t;
+  };
+  switch (i.kind as Kind) {
+    case "visitors": { const count = Number(i.count); if (!Number.isInteger(count) || count < 1 || count > MOST_PEOPLE) throw new CloudError("invalid", "Write 1 to 50 visitors."); return { kind: "visitors", audience: str(i.audience, 2000, "who the visitors are"), count, ...(i.set ? { set: String(i.set).slice(0, 64) } : {}), ...(i.name ? { name: String(i.name).slice(0, 60) } : {}) }; }
+    case "describe": return { kind: "describe", set: str(i.set, 64, "the group") };
+    case "ask": return { kind: "ask", uuid: str(i.uuid, 64, "the test"), visit: str(i.visit, 64, "the visitor"), question: str(i.question, 500, "a question") };
+    case "askAll": return { kind: "askAll", uuid: str(i.uuid, 64, "the test"), question: str(i.question, 500, "a question") };
+    case "search": return { kind: "search", query: str(i.query, 300, "what you’re looking for"), today: new Date().toISOString().slice(0, 10) };
+    case "match": return { kind: "match", study: str(i.study, 64, "the audience test") };
+    case "assistant": return { kind: "assistant", chat: str(i.chat, 64, "the chat"), page: String(i.page ?? "/app").slice(0, 300) };
+    default: throw new CloudError("invalid", "climbOS can’t hand that to a chat app.");
+  }
+}
+
+const getJob = (who: Who, uuid: string) => cloud("localMcp.get", { ...who, uuid });
+const parse = <T>(s: string | null, fallback: T): T => { try { return s ? (JSON.parse(s) as T) : fallback; } catch { return fallback; } };
+
+/**
+ * Runs the work as far as the answers go, then keeps either the next question or the result.
+ * `answers` already holds the new answer, checked against its question.
+ */
+async function advance(who: Who, uuid: string, input: JobInput, answers: Answers, step: number, reply: Reply | null, app?: string) {
+  if (input.kind === "assistant") {
+    try {
+      const said = await goOn({ ...who, signal: new AbortController().signal, brain: once(reply), chat: app ?? "Chat app", queue: queueFor(who, app) }, input.chat, input.page);
+      const { result, text } = await apply(who, input, { go: said.go, pending: said.pending ?? null });
+      return { saved: await cloud("localMcp.save", { ...who, uuid, answers: "{}", step, result: JSON.stringify(result), ...(app ? { app } : {}) }), text };
+    } catch (e) {
+      if (!(e instanceof Waiting)) throw e;
+      return { saved: await cloud("localMcp.save", { ...who, uuid, answers: "{}", step, question: JSON.stringify(e.request), ...(app ? { app } : {}) }), text: null };
+    }
+  }
+  const r = await replay(answers, (brain, signal) => work(who, input, brain, signal));
+  if (!r.done) return { saved: await cloud("localMcp.save", { ...who, uuid, answers: JSON.stringify(answers), step, question: JSON.stringify(r.request), ...(app ? { app } : {}) }), text: null };
+  const { result, text } = await apply(who, input, r.value);
+  return { saved: await cloud("localMcp.save", { ...who, uuid, answers: JSON.stringify(answers), step, result: JSON.stringify(result), ...(app ? { app } : {}) }), text };
+}
+
+/** Lets the assistant, when a chat app plays it, hand its own AI work to the chat app as more jobs. */
+const queueFor = (who: Who, app?: string) => async (raw: unknown) => (await queue(who, raw, app ?? "Chat app")).uuid;
+
+/** Queues work for the chat app and works out its first question. */
+export async function queue(who: Who, raw: unknown, app: string) {
+  const input = readInput(raw), { label, steps } = await describeJob(who, input);
+  if (input.kind === "askAll") {
+    const before = await cloud("afterwards.questions", { ...who, uuid: input.uuid });
+    if (new Set(before.flatMap((q) => (q.batch ? [q.batch] : []))).size >= MOST_ROUNDS) throw new CloudError("invalid", `This report has had ${MOST_ROUNDS} questions to everyone, the most it can take.`);
+  }
+  if (input.kind === "match") {
+    const claim = await cloud("studies.claimMatching", { ...who, uuid: input.study, again: true });
+    if (claim !== "go") throw new CloudError("invalid", claim === "busy" ? "The findings are being matched already." : "The findings are matched already.");
+  }
+  const uuid = await cloud("localMcp.create", { ...who, kind: input.kind, label, app, input: JSON.stringify(input), steps });
+  try { return (await advance(who, uuid, input, {}, 0, null)).saved; }
+  catch (e) { await cloud("localMcp.save", { ...who, uuid, answers: "{}", step: 0, error: e instanceof Error ? e.message : "That couldn’t start." }).catch(() => {}); throw e; }
+}
+/** Starts a conversation turn of the assistant on the chat app: the person's words or their yes or no, then a job for Claude's turn. */
+export async function queueAssistant(who: Who, app: string, a: { id: string | null; text?: string; yes?: boolean; page: string }) {
+  const w = { ...who, signal: new AbortController().signal, brain: once(null), chat: app, queue: queueFor(who, app) };
+  const { id, waiting: request } = await sayOrDecide(w, a);
+  if (!request) return null; // nothing for Claude to do
+  const uuid = await cloud("localMcp.create", { ...who, kind: "assistant", label: "Asked the assistant", app, input: JSON.stringify({ kind: "assistant", chat: id, page: a.page }), steps: 1 });
+  return await cloud("localMcp.save", { ...who, uuid, answers: "{}", step: 0, question: JSON.stringify(request) });
+}
+
+// What the chat app calls, through the Mac app
+
+export type ToolAnswer = { text: string; images?: string[]; isError?: boolean; /** The Mac app should play this test and pass on its first question. */ play?: string };
+const said = (j: { uuid: string; label: string; step: number; steps: number }, q: Request): ToolAnswer => {
+  const asked = jobQuestion(q), n = j.step + 1;
+  return { text: `JOB ${j.uuid}: ${j.label}. Question ${n}${j.steps > 1 ? ` of about ${j.steps}` : ""}.\n\n${asked.text}\n\nCall submit_job with job "${j.uuid}" and question ${n}.`, images: asked.images };
+};
+/** next_job and submit_job. Errors come back as words the chat app can act on, never as a switch to the paid API. */
+export async function chatTool(who: Who, app: string, tool: string, args: Record<string, unknown>): Promise<ToolAnswer> {
+  try {
+    if (tool === "next_job") {
+      const n = await cloud("localMcp.next", { ...who, app });
+      if ("test" in n) return { text: `A test of ${n.host} is waiting.`, play: n.test };
+      if ("none" in n) return { text: "Nothing is waiting in climbOS. Tell the person what you did, or ask what to test." };
+      return said(n.job, parse<Request>(n.job.question, null as never));
+    }
+    if (tool === "submit_job") {
+      const uuid = String(args.job ?? ""), j = await getJob(who, uuid).catch(() => { throw new WrongAnswer("There is no job with that id. Call next_job."); });
+      if (j.status === "cancelled") return { text: "The person cancelled this job in climbOS. Call next_job.", isError: true };
+      if (j.status === "done") return { text: "This job is finished already. Call next_job." };
+      if (!j.question) throw new WrongAnswer("This job has no open question. Call next_job.");
+      if (Number(args.question) !== j.step + 1) throw new WrongAnswer(`That isn’t the open question. Answer question ${j.step + 1} of job ${uuid}.`);
+      const q = parse<Request>(j.question, null as never), reply = replyFor(q, args.answer), answers = { ...parse<Answers>(j.answers, {}), [jobQuestion(q).key]: reply };
+      const input = parse<JobInput>(j.input, null as never), { saved, text } = await advance(who, uuid, input, answers, j.step + 1, reply, app);
+      if (saved.status === "done") return { text: `JOB ${uuid} IS DONE. ${text ?? ""} Call next_job: more work may be waiting.` };
+      return said(saved, parse<Request>(saved.question, null as never));
+    }
+    return { text: "climbOS doesn’t have that tool.", isError: true };
+  } catch (e) {
+    if (e instanceof WrongAnswer) return { text: `${e.message} Fix the answer and send it again.`, isError: true };
+    if (e instanceof CloudError) return { text: e.message, isError: true };
+    console.error("chat job", e instanceof Error ? e.message : e);
+    return { text: "climbOS had a problem with that job. Call next_job to try again.", isError: true };
+  }
+}
