@@ -1,6 +1,7 @@
 // Two tests side by side: a website and a competitor, or two versions of one website, seen by the same visitors.
 // Every number is counted from the visits. Only visitors who finished both sides are compared one to one.
 import { block, dial, escapeHtml as e, figureCss, one, pct, portrait, reportWords, vars, whole, type FaceSource } from "./figures.ts";
+import { grasped, judged } from "./ad.ts";
 import { inboxSummary, inboxVersusFigures } from "./inbox.ts";
 import { pageCss, type Brand } from "./report.ts";
 import { scorecard, stats } from "./scoring.ts";
@@ -33,6 +34,8 @@ const versusWords = (r: Run, relation: Relation = "versions") => {
     },
   };
 };
+/** Whom a count of what people thought is of, when some never noticed the ad. Left out for every other kind, whose counts are of everyone who finished. */
+const among = <T extends Run[]>(all: T, of: number[]) => (reportWords(all[0]!).serp ? { of } : {});
 /** Grades move about this much between two tests of the same thing, so a smaller gap says nothing. */
 const CLOSE = 8;
 
@@ -41,14 +44,15 @@ export function versus(a: Run, b: Run) {
   const [x, y] = [scorecard(a), scorecard(b)];
   if (!x || !y || !a.analysis || !b.analysis) return null;
   const rows = [{ title: "Overall", a: x.overall, b: y.overall }, ...x.scores.flatMap((s) => { const o = y.scores.find((t) => t.id === s.id); return o ? [{ title: s.title, a: s.value, b: o.value }] : []; })];
-  const others = new Map(completed(b).map((v) => [v.persona.id, v]));
-  const people = completed(a).flatMap((v) => { const o = others.get(v.persona.id); return o ? [{ a: v, b: o, gap: mean(o) - mean(v) }] : []; });
-  const s = stats(a), t = stats(b), back = (r: Run) => completed(r).filter((v) => v.interview!.would_return >= 4).length, [p, q] = [finalCount(a), finalCount(b)];
+  const others = new Map(judged(b).map((v) => [v.persona.id, v]));
+  const people = judged(a).flatMap((v) => { const o = others.get(v.persona.id); return o ? [{ a: v, b: o, gap: mean(o) - mean(v) }] : []; });
+  const s = stats(a), t = stats(b), back = (r: Run) => judged(r).filter((v) => v.interview!.would_return >= 4).length, [p, q] = [finalCount(a), finalCount(b)];
+  const sure: { of?: number[] } = among([a, b], [judged(a).length, judged(b).length]);
   return {
     rows, people, close: Math.abs(x.overall - y.overall) < CLOSE,
     counts: [
-      { title: "Understood what it is for", a: a.analysis.understood.length, b: b.analysis.understood.length }, { title: "Left because something was hard", a: s.friction, b: t.friction },
-      { title: versusWords(a).again, a: back(a), b: back(b) }, { title: p.title, a: p.n, b: q.n },
+      { title: "Understood what it is for", a: grasped(a).length, b: grasped(b).length, ...sure }, { title: "Left because something was hard", a: s.friction, b: t.friction },
+      { title: versusWords(a).again, a: back(a), b: back(b), ...sure }, { title: p.title, a: p.n, b: q.n },
     ], of: [s.visitors, t.visitors] as const, preferred: [people.filter((p) => p.gap <= -0.5).length, people.filter((p) => p.gap >= 0.5).length] as const,
   };
 }
@@ -65,7 +69,7 @@ export function versusFigures(a: Run, b: Run, relation: Relation, from?: FaceSou
   const lead = n ? `${v.preferred[0]} of ${n} ${w.many} rated ${p} higher, ${v.preferred[1]} rated ${q} higher, and ${n - v.preferred[0] - v.preferred[1]} saw little difference.` : `No ${w.one} finished both sides.`;
   const side = (r: Run, name: string, c: typeof x) => `<div>${dial(c.letter, c.overall)}<div><h2>${e(name)}</h2><p class=rf-note>${e(w.under(r))}</p><p>${e(r.analysis!.headline)}</p></div></div>`;
   const rows = v.rows.map((r) => `<div><span>${e(r.title)}</span><span class=rf-scale><i class="rf-span rf-mid" style="left:${pct(Math.min(r.a, r.b))};width:${pct(Math.abs(r.a - r.b))}"></i><i class=rf-a style="left:${pct(r.a)}"></i><i class=rf-b style="left:${pct(r.b)}"></i></span><span class=rf-score>${whole(r.a)} · ${whole(r.b)}</span></div>`).join("");
-  const heads = `<tr><th></th><th>${e(p)}</th><th>${e(q)}</th></tr>`, counts = v.counts.map((c) => `<tr><th>${e(c.title)}</th><td>${c.a} of ${v.of[0]}</td><td>${c.b} of ${v.of[1]}</td></tr>`).join("");
+  const heads = `<tr><th></th><th>${e(p)}</th><th>${e(q)}</th></tr>`, counts = v.counts.map((c) => `<tr><th>${e(c.title)}</th><td>${c.a} of ${(c.of ?? v.of)[0]}</td><td>${c.b} of ${(c.of ?? v.of)[1]}</td></tr>`).join("");
   const people = v.people.map((r) => `<tr><th><span class=rf-who>${portrait(r.a.persona, from, "rf-small-face")}<span>${e(r.a.persona.name)}<small>${r.a.persona.age}, ${e(r.a.persona.occupation)}</small></span></span></th>${[r.a, r.b].map((o, i) => `<td${(i === 0 ? r.gap <= -0.5 : r.gap >= 0.5) ? " class=rf-more" : ""}><b>${one(mean(o))}</b><small>${e(title("leave", o.leaveReason))}</small></td>`).join("")}</tr>`).join("");
   return `<header class=rf-versus><h1>${e(verdict)}</h1><p class=rf-lead>${e(lead)}</p><div class=rf-sides>${side(a, p, x)}${side(b, q, y)}</div><p class=rf-note>${w.note(2) ?? `The same visitors tried both${relation === "versions" ? " versions" : " websites"}. They are simulated, and grades move a few points between tests, so treat a small gap as a tie. This shows what each side makes hard. It doesn’t say which one real people will buy from.`}</p></header>`
     // An email's sides start with what its readers did in the inbox, which ends with what simulated readers can't tell.
@@ -93,14 +97,15 @@ export function versusMany(all: Run[], relation: Relation = "competitor") {
   if (all.length < 2 || cards.some((c) => !c) || all.some((r) => !r.analysis)) return null;
   const names = sideNames(all[0]!, all[1]!, relation, all.slice(2)), first = cards[0]!, finals = all.map(finalCount);
   const rows = [{ title: "Overall", values: cards.map((c) => c!.overall) }, ...first.scores.flatMap((s) => { const v = cards.map((c) => c!.scores.find((t) => t.id === s.id)?.value); return v.every((x) => x !== undefined) ? [{ title: s.title, values: v as number[] }] : []; })];
-  const byPerson = all.map((r) => new Map(completed(r).map((v) => [v.persona.id, v])));
-  const people = completed(all[0]!).flatMap((v) => { const each = byPerson.map((m) => m.get(v.persona.id)); return each.every(Boolean) ? [{ person: v.persona, visits: each as Visit[], means: (each as Visit[]).map(mean) }] : []; });
-  const order = cards.map((c, i) => ({ i, g: c!.overall })).sort((a, b) => b.g - a.g), back = (r: Run) => completed(r).filter((v) => v.interview!.would_return >= 4).length;
+  const byPerson = all.map((r) => new Map(judged(r).map((v) => [v.persona.id, v])));
+  const people = judged(all[0]!).flatMap((v) => { const each = byPerson.map((m) => m.get(v.persona.id)); return each.every(Boolean) ? [{ person: v.persona, visits: each as Visit[], means: (each as Visit[]).map(mean) }] : []; });
+  const order = cards.map((c, i) => ({ i, g: c!.overall })).sort((a, b) => b.g - a.g), back = (r: Run) => judged(r).filter((v) => v.interview!.would_return >= 4).length;
+  const sure: { of?: number[] } = among(all, all.map((r) => judged(r).length));
   return {
     names, rows, people, close: order.length > 1 && order[0]!.g - order[1]!.g < CLOSE, best: order[0]!.i, of: all.map((r) => completed(r).length),
     counts: [
-      { title: "Understood what it is for", values: all.map((r) => r.analysis!.understood.length) }, { title: "Left because something was hard", values: all.map((r) => stats(r).friction), fewer: true },
-      { title: versusWords(all[0]!, relation).again, values: all.map(back) }, { title: finals[0]!.title, values: finals.map((f) => f.n) },
+      { title: "Understood what it is for", values: all.map((r) => grasped(r).length), ...sure }, { title: "Left because something was hard", values: all.map((r) => stats(r).friction), fewer: true },
+      { title: versusWords(all[0]!, relation).again, values: all.map(back), ...sure }, { title: finals[0]!.title, values: finals.map((f) => f.n) },
     ],
     /** How many visitors rated each site the highest of all, by a clear half point. */
     favourite: all.map((_, i) => people.filter((p) => p.means.every((m, j) => j === i || p.means[i]! - m >= 0.5)).length),
@@ -116,7 +121,7 @@ export function versusManyFigures(all: Run[], from?: FaceSource, relation: Relat
   const heads = `<tr><th></th>${v.names.map((x, i) => `<th>${e(x)}${i || versions ? "" : " <small>yours</small>"}</th>`).join("")}</tr>`;
   const cell = (text: string, top: boolean) => `<td${top ? " class=rf-more" : ""}>${text}${top ? " <small>best</small>" : ""}</td>`;
   const grades = v.rows.map((r) => { const b = best(r.values); return `<tr><th>${e(r.title)}</th>${r.values.map((x, i) => cell(`<b>${whole(x)}</b>`, i === b)).join("")}</tr>`; }).join("");
-  const counts = v.counts.map((c) => { const b = best(c.values, c.fewer); return `<tr><th>${e(c.title)}</th>${c.values.map((x, i) => cell(`${x} of ${v.of[i]}`, i === b)).join("")}</tr>`; }).join("");
+  const counts = v.counts.map((c) => { const b = best(c.values, c.fewer); return `<tr><th>${e(c.title)}</th>${c.values.map((x, i) => cell(`${x} of ${(("of" in c && c.of) || v.of)[i]}`, i === b)).join("")}</tr>`; }).join("");
   const people = v.people.map((p) => { const b = best(p.means); return `<tr><th><span class=rf-who>${portrait(p.person, from, "rf-small-face")}<span>${e(p.person.name)}<small>${p.person.age}, ${e(p.person.occupation)}</small></span></span></th>${p.visits.map((o, i) => cell(`<b>${one(p.means[i]!)}</b><small>${e(title("leave", o.leaveReason))}</small>`, i === b)).join("")}</tr>`; }).join("");
   const sides = all.map((r, i) => `<div>${dial(cards[i]!.letter, cards[i]!.overall)}<div><h2>${e(v.names[i]!)}</h2><p class=rf-note>${e(w.under(r))}</p><p>${e(r.analysis!.headline)}</p></div></div>`).join("");
   return `<header class=rf-versus><h1>${e(verdict)}</h1><p class=rf-lead>${e(lead)}</p><div class=rf-sides>${sides}</div><p class=rf-note>${w.note(all.length) ?? "The same visitors tried every website. They are simulated, and grades move a few points between tests, so treat a small gap as a tie. This shows what each site makes hard. It doesn’t say which would sell more."}</p></header>`

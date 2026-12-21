@@ -72,6 +72,34 @@ export function adActs(v: Visit): AdActs {
   return acts;
 }
 
+/** Whether a finished searcher noticed the ad. Clicking it is noticing it, and a test that didn't ask counts everyone. */
+export const noticedAd = (v: Visit) => v.interview?.noticed !== false || adActs(v).clicked;
+/** The finished people whose answers are about what was tested: everyone, except searchers who never noticed the ad. */
+export const judged = (run: Run): Visit[] => (kindOf(run.setup).serp ? completed(run).filter(noticedAd) : completed(run));
+/** Whom the report says understood it, leaving out searchers who never noticed the ad. */
+export const grasped = (run: Run): string[] => {
+  const ids = run.analysis?.understood ?? [];
+  if (!kindOf(run.setup).serp) return ids;
+  const who = new Set(judged(run).map((v) => v.id));
+  return ids.filter((id) => who.has(id));
+};
+/** Why a search ad test has no grade, when too few searchers noticed the ad to judge it: under 3, or under half. Null for anything else. */
+export function noGrade(run: Run): string | null {
+  const of = completed(run).length, saw = judged(run).length;
+  return kindOf(run.setup).serp && of && (saw < 3 || saw * 2 < of) ? "No grade: too few searchers noticed the ad." : null;
+}
+/** What a report leads with when most searchers didn't notice the ad. Counted here, never written by the analyst. Null otherwise. */
+export function unnoticed(run: Run): { missed: number; of: number; headline: string; summary: string; advice: string } | null {
+  if (!kindOf(run.setup).serp) return null;
+  const of = completed(run).length, saw = judged(run).length, missed = of - saw;
+  if (missed * 2 <= of) return null;
+  return {
+    missed, of, headline: `${missed} of ${plural(of, "searcher")} didn’t notice your ad.`,
+    summary: `So this test says little about how clear or trustworthy it is.${saw ? ` What the ${saw === 1 ? "one" : saw} who noticed it thought is below.` : ""}`,
+    advice: "Put the words people search for at the start of your headlines, then test again.",
+  };
+}
+
 const did = {
   clicked: (a: AdActs) => a.clicked,
   competitor: (a: AdActs) => a.competitors > 0,
@@ -138,20 +166,21 @@ function words(run: Run, side?: string): string {
 }
 /** Who may never see a real ad. Null when nobody blocks ads. */
 const blocking = (s: AdSummary) => (s.blockers ? `${s.blockers} of ${plural(s.searchers, "searcher")} block${s.searchers === 1 ? "s" : ""} ads. On a real results page they may never see yours.` : null);
-/** What to know when reading the numbers: that the ad moved among the ads, and who blocks ads. */
-export function adNotes(run: Run): { place: string | null; blockers: string | null } {
+/** What to know when reading the numbers: how many didn't notice the ad, that it moved among the ads, and who blocks ads. */
+export function adNotes(run: Run): { missed: string | null; place: string | null; blockers: string | null } {
   const s = adSummary(run);
-  if (!s) return { place: null, blockers: null };
+  if (!s) return { missed: null, place: null, blockers: null };
+  const missed = s.searchers - judged(run).length;
   const places = new Set(completed(run).map((v) => adShown(run.setup, v.persona.id, v.device).position));
-  return { place: places.size > 1 ? "The ad’s place among the ads varied from person to person." : null, blockers: blocking(s) };
+  return { missed: missed ? `${missed} of ${plural(s.searchers, "searcher")} didn’t notice the ad.` : null, place: places.size > 1 ? "The ad’s place among the ads varied from person to person." : null, blockers: blocking(s) };
 }
 const asides = (all: (string | null | undefined)[]) => all.map((t) => (t ? `<p class=rf-note>${e(t)}</p>` : "")).join("");
 
 /** What the searchers did, one row per action, then the ad's words and how to read them. The report's top says what it can't tell. Null without a results page or anyone who finished. */
 export function adPart(run: Run): { note: string; body: string } | null {
-  const s = adSummary(run), { place, blockers } = adNotes(run);
+  const s = adSummary(run), { missed, place, blockers } = adNotes(run);
   if (!s || !s.searchers) return null;
-  return { note: `Shown to ${plural(s.searchers, "searcher")}, among other ads and results. One person can be in several rows.`, body: `<div class=rf-units>${ROWS.map(([name, key]) => actionRow(name, s[key], s.searchers)).join("")}</div>${words(run)}${asides([place, blockers])}` };
+  return { note: `Shown to ${plural(s.searchers, "searcher")}, among other ads and results. One person can be in several rows.`, body: `<div class=rf-units>${ROWS.map(([name, key]) => actionRow(name, s[key], s.searchers)).join("")}</div>${words(run)}${asides([missed, place, blockers])}` };
 }
 /** The same rows as a figure of their own, ending with what it can't tell. */
 export function adFigures(run: Run, _from?: FaceSource): string {

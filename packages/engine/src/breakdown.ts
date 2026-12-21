@@ -1,17 +1,22 @@
 // Ways to slice a finished test that go past one group at a time: two traits crossed, high against low on a trait,
 // the traits most linked to problem exits, findings by reach and effort, the hardest moments and the strongest quotes.
 // Everything is counted from the visit records. Nothing here claims a cause.
+import { grasped, judged } from "./ad.ts";
+import { kindOf } from "./kinds/index.ts";
 import { groupOf, type GroupKind } from "./scoring.ts";
 import { completed, isComplete, isFriction, TRAITS, type Finding, type Mood, type Run, type Step, type Trait, type Visit } from "./types.ts";
 
 const average = (v: number[]) => (v.length ? v.reduce((a, b) => a + b, 0) / v.length : 0);
 
 /** What a set of finished visitors did, in the same terms as a row of the Groups table. */
-export type Tally = { count: number; understood: number; friction: number; clarity: number; ease: number; trust: number; wouldReturn: number };
-export function tally(visits: Visit[], understood: Set<string>): Tally {
-  const done = visits.filter(isComplete), of = (k: "clarity" | "ease" | "trust" | "would_return") => average(done.map((v) => v.interview![k]));
-  return { count: done.length, understood: done.filter((v) => understood.has(v.id)).length, friction: done.filter((v) => isFriction(v.leaveReason)).length, clarity: of("clarity"), ease: of("ease"), trust: of("trust"), wouldReturn: of("would_return") };
+export type Tally = { count: number; understood: number; friction: number; clarity: number; ease: number; trust: number; wouldReturn: number; /** In a search ad test, how many of them noticed the ad: the ones the marks come from. */ noticed?: number };
+/** `able` is whose answers count, when that isn't everyone who finished. */
+export function tally(visits: Visit[], understood: Set<string>, able?: Set<Visit>): Tally {
+  const done = visits.filter(isComplete), sure = able ? done.filter((v) => able.has(v)) : done, of = (k: "clarity" | "ease" | "trust" | "would_return") => average(sure.map((v) => v.interview![k]));
+  return { count: done.length, understood: done.filter((v) => understood.has(v.id)).length, friction: done.filter((v) => isFriction(v.leaveReason)).length, clarity: of("clarity"), ease: of("ease"), trust: of("trust"), wouldReturn: of("would_return"), ...(able ? { noticed: sure.length } : {}) };
 }
+/** Whose answers count in a search ad test. Undefined for every other kind: everyone's do. */
+const ableIn = (run: Run) => (kindOf(run.setup).serp ? new Set(judged(run)) : undefined);
 /** Below this many visitors a cell describes individuals, not a group. */
 export const FEW = 3;
 /** Below this many on either side, a gap in problem exits isn't worth ranking. */
@@ -21,9 +26,9 @@ export type Cross = { rows: string[]; columns: string[]; cells: Map<string, Tall
 export const cellKey = (row: string, column: string) => `${row}\u0000${column}`;
 /** Two traits crossed, such as device by age. Rows and columns keep the order the Groups table uses. */
 export function crossed(run: Run, a: GroupKind, b: GroupKind, order: (k: GroupKind) => string[] = () => []): Cross {
-  const done = completed(run), understood = new Set(run.analysis?.understood), sort = (k: GroupKind, names: Set<string>) => { const o = order(k); return [...names].sort((x, y) => (o.includes(x) ? o.indexOf(x) : 99) - (o.includes(y) ? o.indexOf(y) : 99) || (x < y ? -1 : 1)); };
+  const done = completed(run), understood = new Set(grasped(run)), able = ableIn(run), sort = (k: GroupKind, names: Set<string>) => { const o = order(k); return [...names].sort((x, y) => (o.includes(x) ? o.indexOf(x) : 99) - (o.includes(y) ? o.indexOf(y) : 99) || (x < y ? -1 : 1)); };
   const rows = sort(a, new Set(done.map((v) => groupOf(a, v)))), columns = sort(b, new Set(done.map((v) => groupOf(b, v)))), cells = new Map<string, Tally>();
-  for (const r of rows) for (const c of columns) cells.set(cellKey(r, c), tally(done.filter((v) => groupOf(a, v) === r && groupOf(b, v) === c), understood));
+  for (const r of rows) for (const c of columns) cells.set(cellKey(r, c), tally(done.filter((v) => groupOf(a, v) === r && groupOf(b, v) === c), understood, able));
   return { rows, columns, cells };
 }
 
@@ -33,8 +38,8 @@ export const TRAIT_NAMES: Record<Trait, string> = {
 };
 /** Visitors below `at` on a trait against those at or above it. Traits run from 0 to 100. */
 export function split(run: Run, trait: Trait, at: number) {
-  const done = completed(run), understood = new Set(run.analysis?.understood);
-  return { low: tally(done.filter((v) => v.persona[trait] < at), understood), high: tally(done.filter((v) => v.persona[trait] >= at), understood) };
+  const done = completed(run), understood = new Set(grasped(run)), able = ableIn(run);
+  return { low: tally(done.filter((v) => v.persona[trait] < at), understood, able), high: tally(done.filter((v) => v.persona[trait] >= at), understood, able) };
 }
 
 /** One side against the other on problem exits. */

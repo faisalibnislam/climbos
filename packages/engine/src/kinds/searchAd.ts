@@ -33,7 +33,9 @@ const interview = () => {
   asks.one_change.description = "The one thing they would change about it";
   asks.would_return.description = "How likely they are to choose it another time. 1 is never, 3 is maybe, 5 is certainly";
   asks.intent.description = "Whether they would do what it asks, such as visit, sign up or buy";
-  return tool;
+  // Asked first, because the other answers mean little from someone who never noticed it.
+  const noticed = { type: "boolean", description: "Whether this person noticed it during the visit, before this message." };
+  return { ...tool, input_schema: { ...tool.input_schema, properties: { noticed, ...asks }, required: ["noticed", ...tool.input_schema.required] } };
 };
 
 /** The ad by a name every searcher could have seen: the business, or else the address. Headlines differ from one searcher to the next. */
@@ -59,6 +61,7 @@ export const searchAd: Kind = {
   // A blind searcher isn't told why they search, only what they typed.
   opening: (setup, situation) => `${setup.mode !== "blind" && situation.trim() ? `Your situation: ${situation}\n\n` : ""}You typed ${term(setup.subject) ?? "a search"} into a search engine. This is the results page. Do what you normally would: click what you'd click, search again or leave.`,
   closing: (subject) => `The questions are about one thing on that page: ${namedAd(subject)}. “It” in the questions means that ad, so answer about the ad and not about the results page or the search engine. Not noticing it, skipping it and not clicking it are all normal. If they didn't notice it, say so in purpose, and take the middle of any scale they saw too little to judge.
+- noticed: whether they noticed that ad during the visit, before this message
 - purpose: what the ad offers, as they understood it
 - clarity: how clear that was
 - trust: how much they trust the business behind the ad

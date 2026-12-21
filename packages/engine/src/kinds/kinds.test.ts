@@ -193,7 +193,10 @@ Being honest`);
     expect(JSON.stringify(k.interview)).not.toContain("results page");
     expect(asks.purpose.description).toBe("What it is for, as this person understood it. Say if they aren't sure");
     expect(asks.clarity.description).toBe("How clear it was what it offers. 1 is not at all, 3 is so-so, 5 is completely");
-    expect(Object.keys(asks)).toEqual(Object.keys(text.interview.input_schema.properties));
+    expect(Object.keys(asks)).toEqual(["noticed", ...Object.keys(text.interview.input_schema.properties)]);
+    expect(k.interview.input_schema.required).toEqual(["noticed", ...text.interview.input_schema.required]);
+    expect(asks).toMatchObject({ noticed: { type: "boolean", description: "Whether this person noticed it during the visit, before this message." } });
+    for (const other of [KINDS.website!, KINDS.page!, KINDS.newsletter!, KINDS.coldEmail!]) expect(other.interview.input_schema.properties).not.toHaveProperty("noticed");
     expect(k.act.input_schema.properties.action.enum).toEqual(text.act.input_schema.properties.action.enum);
     // The website's own words are untouched.
     expect(text.interview.input_schema.properties.intent.description).toBe("Whether they would do what the site wants, such as buy, sign up or get in touch");
@@ -217,7 +220,8 @@ Being honest`);
     expect(asked).toContain("not about the results page or the search engine");
     expect(asked).toContain("Not noticing it, skipping it and not clicking it are all normal.");
     expect(asked).toContain("take the middle of any scale they saw too little to judge");
-    for (const name of ["purpose", "clarity", "trust", "would_return", "intent"]) expect(asked).toMatch(new RegExp(`^- ${name}: `, "m"));
+    expect(asked.slice(asked.indexOf("\n- "))).toMatch(/^\n- noticed: /);
+    for (const name of ["noticed", "purpose", "clarity", "trust", "would_return", "intent"]) expect(asked).toMatch(new RegExp(`^- ${name}: `, "m"));
     // Everyone sees the address, but not everyone sees the same headline.
     expect(about({ finalUrl: "www.larkfield.example/repairs", headlines: "Fast repairs" })).toContain("the ad from “larkfield.example”");
     expect(about({ headlines: "1. Fast repairs\nOpen now" })).toContain("the ad “Fast repairs”");

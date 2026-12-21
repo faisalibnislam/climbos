@@ -37,7 +37,7 @@ function fakeBrain(...scripts: Any[][]): Brain & { asked: Request[] } {
       const turn = r.messages.filter((m) => m.role === "assistant").length, over = JSON.stringify(r.messages.at(-1)).includes("interview");
       const script = scripts[Math.min(playing, scripts.length - 1)]!;
       if (over) playing++;
-      return reply([{ type: "tool_use", id: `tool_${turn}`, name: over ? "interview" : "act", input: (over ? interviewAnswer : script[Math.min(turn, script.length - 1)]!) as never }], "tool_use");
+      return reply([{ type: "tool_use", id: `tool_${turn}`, name: over ? "interview" : "act", input: (over ? { ...interviewAnswer, noticed: true } : script[Math.min(turn, script.length - 1)]!) as never }], "tool_use");
     },
   };
 }

@@ -85,6 +85,8 @@ export type Step = {
 export type Interview = {
   purpose: string; could_do: string[]; clarity: number; ease: number; trust: number; would_return: number; intent: Intent; task_outcome: TaskOutcome;
   best: string; worst: string; trust_reason: string; confusing_words: string[]; one_change: string;
+  /** Whether they noticed the ad under test. Only a search ad's closing questions ask, and older tests didn't. */
+  noticed?: boolean;
 };
 type None = Record<string, never>;
 export type VisitStatus = { waiting: None } | { browsing: None } | { interview: None } | { finished: None } | { stopped: None } | { failed: { _0: string } };

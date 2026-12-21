@@ -1,4 +1,5 @@
-import { completed, type Interview, type Run } from "./types.ts";
+import { judged } from "./ad.ts";
+import { type Interview, type Run } from "./types.ts";
 
 /** How much the finished readers agreed. 0 is complete agreement, 100 is as spread as real people. Null under five finished. */
 export type Sameness = { score: number; flagged: boolean; why: string };
@@ -34,7 +35,7 @@ function repeats(answers: string[]) {
 
 /** Do the readers sound like one person? From finished interviews only; no AI call. */
 export function sameness(run: Run): Sameness | null {
-  const all: Interview[] = completed(run).map((v) => v.interview!);
+  const all: Interview[] = judged(run).map((v) => v.interview!);
   if (all.length < MIN) return null;
   const n = all.length;
   // How far the four scales (1 to 5) spread; a standard deviation of 1.5 is as wide as people get.

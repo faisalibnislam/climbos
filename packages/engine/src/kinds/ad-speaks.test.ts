@@ -15,7 +15,7 @@ const played = async (setup: E.Setup, acts: object[], over: Partial<E.Browser> =
   const brain: E.Brain = { send: async (r) => {
     asked.push(structuredClone(r));
     const n = asked.length, act = acts[n - 1];
-    return { content: [{ type: "tool_use", id: `t${n}`, name: act ? "act" : "interview", input: act ?? start.interview }] as unknown as E.Block[], stopReason: "end_turn", usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }, model: r.model };
+    return { content: [{ type: "tool_use", id: `t${n}`, name: act ? "act" : "interview", input: act ?? { ...start.interview, noticed: true } }] as unknown as E.Block[], stopReason: "end_turn", usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }, model: r.model };
   } };
   const browsers: E.Browsers = async (device) => ({
     device, crashed: false, open: async () => 1, picture: async () => ({ jpeg: new Uint8Array([1]), grey: new Uint8Array(1) }), state: async () => ({ url: "https://scene.climbos.invalid/", title: "emergency plumber", y: 0, height: 1, view: 1, textLength: 1 }),
@@ -150,6 +150,22 @@ describe("the analyst of a search ad", () => {
   });
   it("a website's records say nothing of a results page", async () => {
     expect(userText(await analyse(run))).not.toMatch(/\n  (?:saw|results page):/);
+  });
+  it("says who didn't notice the ad, and tells the writer how to treat them", async () => {
+    const copy = structuredClone(run);
+    copy.setup = { ...copy.setup, subject: fullAd };
+    copy.visits = copy.visits.map((v) => ({ ...v, steps: v.steps.map((s) => ({ ...s, url: `${scene}/` })) }));
+    const people = E.completed(copy);
+    people.forEach((v, i) => { v.interview!.noticed = i < 1; });
+    const text = userText(await analyse(copy));
+    expect(text.match(/results page: .*didn't notice the ad/g)).toHaveLength(people.length - 1);
+    const told = (await analyse(copy)).system;
+    expect(JSON.stringify(told)).toContain(`${people.length - 1} of ${people.length} searchers didn't notice the ad. Lead with that`);
+    people.forEach((v) => { v.interview!.noticed = true; });
+    const other = await analyse(copy);
+    expect(userText(other)).not.toContain("didn't notice the ad\n");
+    expect(JSON.stringify(other.system)).not.toContain("Lead with that");
+    expect(JSON.stringify(other.system)).toContain("Never say how many real people would miss the ad.");
   });
   it("the two lines follow the reason they left, with only what happened", () => {
     const step = run.visits.find((x) => x.interview)!.steps[0]!, on = (...paths: string[]): E.Visit => ({ ...run.visits.find((x) => x.interview)!, steps: paths.map((p, index) => ({ ...step, index, url: `${scene}${p}` })) });

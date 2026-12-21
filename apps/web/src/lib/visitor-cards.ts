@@ -1,32 +1,33 @@
 // Visitors as printable cards: who they are, what they did and what they said. One self-contained web page, so it prints
 // and opens anywhere. Everything from the test is escaped. Gender and income are left off, as everywhere a visitor is described.
-import { faceOf, faceUrl, isComplete, pagesSeen, title, TRAIT_NAMES, TRAITS, type Visit } from "@climbos/engine";
+import { faceOf, faceUrl, isComplete, noticedAd, pagesSeen, title, TRAIT_NAMES, TRAITS, type Visit } from "@climbos/engine";
 
 const escape = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 
-/** What a card says, as data. */
-export function cardOf(v: Visit) {
-  const p = v.persona, i = v.interview;
+/** What a card says, as data. `ad` for a search ad test, whose questions were about the ad. */
+export function cardOf(v: Visit, ad = false) {
+  const p = v.persona, i = v.interview, missed = ad && i !== undefined && !noticedAd(v);
   return {
     name: p.name, about: `${p.age}, ${p.occupation}, ${p.country}`, device: title("device", v.device), need: p.need === "none" ? "" : title("need", p.need), face: faceUrl(faceOf(p), 512),
     situation: v.situation, traits: TRAITS.map((t) => ({ name: TRAIT_NAMES[t], value: p[t] })),
     did: isComplete(v) ? `${v.steps.length} ${v.steps.length === 1 ? "step" : "steps"} on ${pagesSeen(v)} ${pagesSeen(v) === 1 ? "page" : "pages"}. Left: ${title("leave", v.leaveReason).toLowerCase()}.` : "Didn’t finish the visit.",
     task: i && i.task_outcome !== "not_applicable" ? title("task", i.task_outcome) : "",
-    ratings: i ? `Clarity ${i.clarity}, ease ${i.ease}, trust ${i.trust}, would return ${i.would_return}, out of 5` : "",
-    said: i ? [["Thought the site was for", i.purpose], ["Best", i.best], ["Worst", i.worst], ["Would change", i.one_change]].filter(([, x]) => x) as [string, string][] : [],
+    ratings: missed ? "Didn’t notice the ad." : i ? `Clarity ${i.clarity}, ease ${i.ease}, trust ${i.trust}, would ${ad ? "click its ads again" : "return"} ${i.would_return}, out of 5` : "",
+    said: i ? [[ad ? "What the ad offers" : "Thought the site was for", i.purpose], ["Best", i.best], ["Worst", i.worst], ["Would change", i.one_change]].filter(([, x]) => x) as [string, string][] : [],
   };
 }
 
-export function cardsHtml(visits: Visit[], site: string) {
+export function cardsHtml(visits: Visit[], site: string, ad = false) {
+  const one = ad ? "searcher" : "visitor";
   const cards = visits.map((v) => {
-    const c = cardOf(v);
+    const c = cardOf(v, ad);
     return `<article><header><img src="${escape(c.face)}" alt="" width="72" height="72"><div><h2>${escape(c.name)}</h2><p>${escape(c.about)}</p><p>${escape([c.device, c.need].filter(Boolean).join(" · "))}</p></div></header>
 ${c.situation ? `<p class=sit>${escape(c.situation)}</p>` : ""}
 <ul class=traits>${c.traits.map((t) => `<li><span>${escape(t.name)}</span><b style="--v:${Math.max(0, Math.min(100, t.value))}%"></b><i>${t.value}</i></li>`).join("")}</ul>
 <h3>What they did</h3><p>${escape(c.did)}${c.task ? ` Task: ${escape(c.task.toLowerCase())}.` : ""}</p>${c.ratings ? `<p class=soft>${escape(c.ratings)}</p>` : ""}
 ${c.said.length ? `<h3>What they said</h3><dl>${c.said.map(([k, x]) => `<dt>${escape(k)}</dt><dd>${escape(x)}</dd>`).join("")}</dl>` : ""}</article>`;
   }).join("\n");
-  return `<!doctype html><html lang=en><meta charset=utf-8><title>${escape(site)} visitors</title><meta name=viewport content="width=device-width,initial-scale=1">
+  return `<!doctype html><html lang=en><meta charset=utf-8><title>${escape(site)} ${one}s</title><meta name=viewport content="width=device-width,initial-scale=1">
 <style>
 body{font:14px/1.45 Inter,system-ui,-apple-system,sans-serif;color:#1d1d1b;margin:24px;background:#fff}
 h1{font-size:20px;margin:0 0 4px}.note{color:#66665f;margin:0 0 20px}
@@ -40,7 +41,7 @@ h3{font-size:13px;margin:12px 0 4px}p{margin:0}
 dl{margin:0}dt{font-size:12px;color:#66665f;margin-top:6px}dd{margin:0}
 @media print{body{margin:0}main{grid-template-columns:1fr 1fr}}
 </style>
-<h1>${escape(site)}: ${visits.length === 1 ? "1 visitor" : `${visits.length} visitors`}</h1>
-<p class=note>These visitors are simulated by AI, and so are their pictures. What they did doesn’t predict what real people will do or buy.</p>
+<h1>${escape(site)}: ${visits.length === 1 ? `1 ${one}` : `${visits.length} ${one}s`}</h1>
+<p class=note>These ${one}s are simulated by AI, and so are their pictures. What they did doesn’t predict what real people will do or buy.</p>
 <main>${cards}</main></html>`;
 }

@@ -11,7 +11,7 @@ import { kindOf, type Kind } from "./kinds/index.ts";
 import { website } from "./kinds/website.ts";
 import { namedAd } from "./kinds/searchAd.ts";
 import { inboxActs, scenePath, type InboxActs } from "./inbox.ts";
-import { adActs, adShown, SERP, type AdActs, type Shown } from "./ad.ts";
+import { adActs, adShown, judged, noticedAd, SERP, unnoticed, type AdActs, type Shown } from "./ad.ts";
 
 /** The words the analyst uses for what is tested and the people testing it. A website stays "the site", as it always was. */
 const wordsOf = (k: Kind) => ({
@@ -160,6 +160,7 @@ export class Analyst {
     // What the team found useful comes only as areas and counts, and only when there are enough. Without it the records read as before.
     const known = leanings.filter((l) => (AREAS as readonly string[]).includes(l.area));
     const heard = known.length ? `\nWHAT THIS TEAM FOUND USEFUL IN EARLIER REPORTS\n${known.map((l) => `- ${l.area}: ${l.useful} useful, ${l.notUseful} not useful`).join("\n")}\nUse this only to choose wording and order among findings of similar weight. Keep every serious problem. A low count never means leave a real problem out, and never add a finding only because its area is popular.\n` : "";
+    const few = unnoticed(run);
     const r = await this.ask<Draft>(`You are a senior usability researcher writing up a study of simulated ${w.readers}. ${w.Owner} ${w.owns} the ${w.site} and will act on your findings.
 
 - Every finding must rest on what ${w.readers} did or said in the records. Cite the ${w.readers} and steps that show it.
@@ -167,7 +168,7 @@ export class Analyst {
 - Keep unusual problems. A serious problem that one ${w.reader} hit belongs in the list, marked with that one ${w.reader}.
 - Describe groups only by what they did here. Don't explain results by stereotypes about age, gender, income or country, and don't generalise from one or two people.
 - These are simulations. Don't predict conversion rates or claim that real people will behave this way.
-${kind.serp ? "- The study made the results page, the other ads and results, and the page each click ends on. Don't report problems with them. Every click ends there, so stopping or going back afterwards isn't a problem. Skipping an ad is normal. Findings are about the ad only.\n" : ""}- If the ${w.site} did well, say so and list few findings.
+${kind.serp ? "- The study made the results page, the other ads and results, and the page each click ends on. Don't report problems with them. Every click ends there, so stopping or going back afterwards isn't a problem. Skipping an ad is normal. Findings are about the ad only.\n- Someone who didn't notice the ad can't judge it. Leave their ratings and answers about it out, and never take them as a sign that the ad is unclear or untrustworthy. Never say how many real people would miss the ad.\n" : ""}${few ? `- ${few.missed} of ${few.of} searchers didn't notice the ad. Lead with that and don't call the ad unclear.\n` : ""}- If the ${w.site} did well, say so and list few findings.
 - Write in plain, short sentences. No marketing language.
 - ${w.rule}`, [textBlock(`ANSWER KEY
 The ${w.site}: ${site.name}. ${site.purpose} For: ${site.audience}
@@ -282,7 +283,8 @@ const adLines = (v: Visit, { acts: a, shown }: { acts: AdActs; shown: Shown }) =
     ...(a.competitors ? [`clicked ${a.competitors} competitor ${a.competitors === 1 ? "ad" : "ads"}`] : []), ...(a.organic ? [`clicked ${a.organic} other ${a.organic === 1 ? "result" : "results"}`] : []),
     ...(a.searchedAgain ? ["searched again"] : []),
   ];
-  return [`  saw: ${[...list("headlines", shown.headlines), ...list("descriptions", shown.descriptions), ...list("links", shown.sitelinks), `place ${shown.position} of 4`].join("; ")}`, `  results page: ${happened.join(", ") || "clicked nothing"}`];
+  const did = happened.join(", ") || "clicked nothing";
+  return [`  saw: ${[...list("headlines", shown.headlines), ...list("descriptions", shown.descriptions), ...list("links", shown.sitelinks), `place ${shown.position} of 4`].join("; ")}`, `  results page: ${did}${noticedAd(v) ? "" : ", didn't notice the ad"}`];
 };
 
 /** One visit as the analyst reads it. A note, when there is one, says why to trust this visit less. `inbox`, for an email test, is what the reader did there, and `ad`, for a search ad test, what the searcher was shown and did. */
@@ -321,9 +323,10 @@ export function clean(r: Draft, run: Run, site: Site, previous?: Analysis): Anal
   }).sort((a, b) => rank.indexOf(a.severity) - rank.indexOf(b.severity) || b.visitors.length - a.visitors.length).map((f, n) => ({ ...f, id: `F${n + 1}` }));
   const found = new Map<string, string[]>();
   for (const f of r.features) found.set(f.feature.toLowerCase(), [...(found.get(f.feature.toLowerCase()) ?? []), ...f.visitors]);
-  const old = previous?.findings ?? [];
+  const old = previous?.findings ?? [], few = unnoticed(run), able = new Set(judged(run).map((v) => v.id));
   return {
-    headline: r.headline, summary: r.summary, understood: real(r.understood),
+    // When most searchers never noticed the ad, the report leads with that in counted words, whatever the writer wrote.
+    headline: few?.headline ?? r.headline, summary: few?.summary ?? r.summary, understood: real(r.understood).filter((id) => able.has(id)),
     features: site.features.map((f) => ({ name: f.name, primary: f.primary, visitors: real(found.get(f.name.toLowerCase()) ?? []) })),
     findings, strengths: r.strengths.slice(0, 5).map((s) => ({ title: s.title, detail: s.detail, visitors: real(s.visitors) })), groupNotes: r.group_notes,
     earlier: r.earlier.flatMap((e) => (old[e.number - 1] ? [{ title: old[e.number - 1]!.title, stillPresent: e.still_present }] : [])), checkWithPeople: r.check_with_people,

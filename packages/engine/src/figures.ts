@@ -8,7 +8,7 @@ import { faceOf } from "./faces.ts";
 import { conditions } from "./prompts.ts";
 import { kindOf } from "./kinds/index.ts";
 import { inboxActs, inboxSummary } from "./inbox.ts";
-import { adActs, adSummary } from "./ad.ts";
+import { adActs, adSummary, grasped, judged, noGrade, noticedAd } from "./ad.ts";
 import { completed, hostOf, ids, isComplete, nameOf, isFriction, title, type Act, type CheckArea, type Finding, type Leave, type Mood, type Persona, type Run, type Visit } from "./types.ts";
 
 export const escapeHtml = (s: string) => s.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&#39;");
@@ -29,8 +29,9 @@ export const reportWords = (run: Run) => {
     inbox: Boolean(k.inbox),
     /** Met on a results page, where the one stopped button is the search button. */
     serp: Boolean(k.serp),
-    /** How to read a middle mark, when people who missed the thing under test give it too. */
-    middle: k.serp ? "Searchers who didn’t notice the ad give a 3, so a 3 can mean they missed it, not that it was unclear." : null,
+    /** How to read the marks when some never noticed the ad. A test from before that was asked can only say that a 3 may mean it. */
+    middle: !k.serp ? null : judged(run).length < completed(run).length ? `Only the ${plural(judged(run).length, "searcher")} who noticed the ad ${judged(run).length === 1 ? "is" : "are"} counted.`
+      : completed(run).some((v) => v.interview!.noticed === undefined && !adActs(v).clicked) ? "Searchers who didn’t notice the ad give a 3, so a 3 can mean they missed it, not that it was unclear." : null,
     one: site ? "visitor" : k.reader, many: site ? "visitors" : k.readers,
     /** A step that ends the visit. An email's readers leave the inbox it sits in. */
     left: site ? "Left the site" : k.inbox ? "Left the inbox" : k.serp ? "Left the results page" : `Left the ${k.noun}`,
@@ -39,6 +40,8 @@ export const reportWords = (run: Run) => {
     caveat: k.caveat,
   };
 };
+/** "of 10", or for an ad that some never noticed, "of the 4 who noticed it". */
+export const ofJudged = (run: Run) => { const n = judged(run).length; return n === completed(run).length ? `of ${n}` : `of the ${n} who noticed it`; };
 /** What the second group confirmed, for the top of a report. Null when the test had no second group or nothing was marked. */
 export function seenNote(run: Run): string | null {
   const c = run.confirm;
@@ -111,8 +114,8 @@ export function dial(letter: string, value: number) {
 }
 
 /** One figure per visitor, so "2 of 6" looks like two people of six. */
-function people(n: number, of: number, label: string, tone: Tone) {
-  return `<div class="rf-fact rf-${tone}"><p class=rf-big>${n}<small> of ${of}</small></p><p>${e(label)}</p><div class="rf-people${of > 12 ? " rf-many" : ""}">${Array.from({ length: of }, (_, i) => person(i < n)).join("")}</div></div>`;
+function people(n: number, of: number, label: string, tone: Tone, said = `of ${of}`) {
+  return `<div class="rf-fact rf-${tone}"><p class=rf-big>${n}<small> ${said}</small></p><p>${e(label)}</p><div class="rf-people${of > 12 ? " rf-many" : ""}">${Array.from({ length: of }, (_, i) => person(i < n)).join("")}</div></div>`;
 }
 function glance(run: Run) {
   const t = stats(run), n = t.visitors, done = completed(run), w = reportWords(run);
@@ -120,10 +123,10 @@ function glance(run: Run) {
   const mail = w.inbox ? inboxSummary(run) : null, others = done.reduce((sum, v) => sum + inboxActs(v).others, 0) / Math.max(n, 1);
   // An ad's searchers see one results page, and the only button stopped there is the search button.
   const ads = w.serp ? adSummary(run) : null, opened = done.reduce((sum, v) => { const a = w.serp ? adActs(v) : null; return sum + (a ? a.competitors + a.organic : 0); }, 0) / Math.max(n, 1);
-  const again = done.filter((v) => v.interview!.would_return >= 4).length, plain: [string, string][] = [
+  const able = judged(run), m = able.length, again = able.filter((v) => v.interview!.would_return >= 4).length, plain: [string, string][] = [
     mail ? [one(others), "other emails opened, on average"] : ads ? [one(opened), "other ads and results opened, on average"] : [one(t.averagePages), "pages seen, on average"], [one(t.averageSteps), "actions taken, on average"], [`${t.deadClicks} of ${t.clicks}`, "clicks seemed to do nothing"], mail ? [`${mail.replied} of ${n}`, "pressed Send on a reply"] : ads ? [`${ads.searchedAgain} of ${n}`, "searched again"] : [`${t.reachedFinal} of ${n}`, "pressed a final button, such as Sign up"],
   ];
-  return `<section class="rf-block rf-glance" aria-label="At a glance"><div class=rf-facts>${people(run.analysis?.understood.length ?? 0, n, w.got, "good")}${people(t.friction, n, "left because something was hard", "bad")}${people(again, n, w.back, "good")}</div><dl class=rf-plain>${plain.map(([v, l]) => `<div><dt>${e(l)}</dt><dd>${v}</dd></div>`).join("")}</dl></section>`;
+  return `<section class="rf-block rf-glance" aria-label="At a glance"><div class=rf-facts>${m ? people(grasped(run).length, m, w.got, "good", ofJudged(run)) : ""}${people(t.friction, n, "left because something was hard", "bad")}${m ? people(again, m, w.back, "good", ofJudged(run)) : ""}</div><dl class=rf-plain>${plain.map(([v, l]) => `<div><dt>${e(l)}</dt><dd>${v}</dd></div>`).join("")}</dl></section>`;
 }
 
 const SEVERITY = ["critical", "high", "medium", "low"] as const, EFFORT = ["small", "medium", "large"] as const;
@@ -166,8 +169,8 @@ function units(rows: [string, number, Tone][], of: number) {
   return `<div class=rf-units>${rows.map(([name, n, tone]) => `<div><span>${e(name)}</span><span class=rf-marks aria-hidden=true>${of <= 25 ? mark(tone).repeat(n) : `<i class="rf-bar rf-${tone}" style="width:${pct((n / of) * 100)}"></i>`}</span><b>${n}</b></div>`).join("")}</div>`;
 }
 function endings(run: Run) {
-  const t = stats(run);
-  return `<div class="rf-pair">${block("Why they left", "", units(t.leaveReasons.map((r) => [title("leave", r.reason), r.count, leaveTone(r.reason)]), t.visitors))}${block("Would they act?", "", units(t.intents.map((r) => [title("intent", r.intent), r.count, r.intent === "act_now" ? "good" : r.intent === "no" ? "bad" : "mid"]), t.visitors))}</div>`;
+  const t = stats(run), m = judged(run).length, note = m === t.visitors ? "" : m ? `${ofJudged(run)[0]!.toUpperCase()}${ofJudged(run).slice(1)}.` : "Nobody noticed the ad.";
+  return `<div class="rf-pair">${block("Why they left", "", units(t.leaveReasons.map((r) => [title("leave", r.reason), r.count, leaveTone(r.reason)]), t.visitors))}${block("Would they act?", note, m ? units(t.intents.map((r) => [title("intent", r.intent), r.count, r.intent === "act_now" ? "good" : r.intent === "no" ? "bad" : "mid"]), t.visitors) : "")}</div>`;
 }
 
 /** Which pages lift people's mood and which spoil it. */
@@ -192,11 +195,11 @@ function grades(run: Run) {
   const card = scorecard(run);
   if (!card) return "";
   const zones = `<span class=rf-zones aria-hidden=true><i style="flex:60"></i><i style="flex:10"></i><i style="flex:10"></i><i style="flex:10"></i><i style="flex:10"></i></span>`;
-  return block("Grades", `Counted from what ${reportWords(run).many} did and said, and from measured checks.`, `<div class=rf-grades><div class=rf-axis aria-hidden=true><span></span><span class=rf-letters>${[["F", 60], ["D", 10], ["C", 10], ["B", 10], ["A", 10]].map(([l, w]) => `<i style="flex:${w}">${l}</i>`).join("")}</span><span></span></div>${card.scores.map((s) => `<div><span class=rf-name><b>${e(s.title)}</b><small>${e(s.basis)}</small></span><span class=rf-scale>${zones}<i class="rf-pin rf-${gradeTone(s.letter)}" style="left:${pct(Math.max(1.5, Math.min(98.5, s.value)))}"></i></span><span class=rf-score>${whole(s.value)} <b>${s.letter}</b></span></div>`).join("")}</div>`);
+  return block("Grades", `Counted from what ${reportWords(run).many} did and said${reportWords(run).serp ? "" : ", and from measured checks"}.`, `<div class=rf-grades><div class=rf-axis aria-hidden=true><span></span><span class=rf-letters>${[["F", 60], ["D", 10], ["C", 10], ["B", 10], ["A", 10]].map(([l, w]) => `<i style="flex:${w}">${l}</i>`).join("")}</span><span></span></div>${card.scores.map((s) => `<div><span class=rf-name><b>${e(s.title)}</b><small>${e(s.basis)}</small></span><span class=rf-scale>${zones}<i class="rf-pin rf-${gradeTone(s.letter)}" style="left:${pct(Math.max(1.5, Math.min(98.5, s.value)))}"></i></span><span class=rf-score>${whole(s.value)} <b>${s.letter}</b></span></div>`).join("")}</div>`);
 }
 
 function ratings(run: Run) {
-  const done = completed(run), w = reportWords(run), kinds = [["clarity", "Clear"], ["ease", w.serp ? "Easy to take in" : "Easy to use"], ["trust", "Trustworthy"], ["would_return", w.again]] as const;
+  const done = judged(run), w = reportWords(run), kinds = [["clarity", "Clear"], ["ease", w.serp ? "Easy to take in" : "Easy to use"], ["trust", "Trustworthy"], ["would_return", w.again]] as const;
   if (!done.length) return "";
   const each = kinds.map(([key, name]) => {
     const all = done.map((v) => v.interview![key]), counts = [1, 2, 3, 4, 5].map((r) => all.filter((x) => x === r).length), top = Math.max(...counts, 1);
@@ -206,14 +209,16 @@ function ratings(run: Run) {
 }
 
 function discovery(run: Run, from?: FaceSource) {
-  const all = run.analysis?.features ?? [], done = completed(run);
+  const { serp } = reportWords(run), done = judged(run), ids = new Set(done.map((v) => v.id));
+  // An ad's features count only the searchers who noticed the ad.
+  const all = (run.analysis?.features ?? []).map((f) => (serp ? { ...f, visitors: f.visitors.filter((id) => ids.has(id)) } : f));
   if (!all.length || !done.length) return "";
   const rows = [...all].sort((a, b) => Number(b.primary) - Number(a.primary) || b.visitors.length - a.visitors.length), name = (f: (typeof all)[number]) => `<span>${e(f.name)}${f.primary ? " <small>main</small>" : ""}</span>`;
   const body = done.length <= 12
     ? `<div class=rf-matrix style="--n:${done.length}"><div class=rf-cols><span></span>${done.map((v) => `<span><i>${e(v.persona.name.split(" ")[0]!)}</i>${portrait(v.persona, from, "rf-small-face")}</span>`).join("")}<span></span></div>${rows.map((f) => `<div>${name(f)}${done.map((v) => { const seen = f.visitors.includes(v.id); return `<span class=rf-seen>${mark(seen ? "good" : "mid")}<span class=rf-sr>${e(v.persona.name)} ${seen ? "noticed" : "missed"} it</span></span>`; }).join("")}<b>${f.visitors.length}</b></div>`).join("")}</div>`
     : `<div class=rf-units>${rows.map((f) => `<div>${name(f)}<span class=rf-marks><i class="rf-bar rf-good" style="width:${pct((f.visitors.length / done.length) * 100)}"></i></span><b>${f.visitors.length}</b></div>`).join("")}</div>`;
   const w = reportWords(run);
-  return block("Who noticed what", `What the ${w.thing} offers, and which of the ${done.length} ${w.many} noticed it.`, body);
+  return block("Who noticed what", serp ? `What the ad offers, and which of the ${plural(done.length, "searcher")} who noticed the ad picked it up.` : `What the ${w.thing} offers, and which of the ${done.length} ${w.many} noticed it.`, body);
 }
 
 /** Points a score can move between two tests of an unchanged website. */
@@ -252,7 +257,7 @@ export function questions(run: Run) {
 /** The first thing anyone reads: the verdict, why, and the grade. */
 export function hero(run: Run, meta: string, caution: string) {
   const a = run.analysis, card = scorecard(run);
-  return `<header class=rf-hero><div><p class=rf-meta>${meta}</p><h1>${e(a?.headline ?? run.site?.name ?? nameOf(run))}</h1>${a ? `<p class=rf-lead>${e(a.summary)}</p>` : ""}${run.setup.mode === "task" ? `<p><b>Their task:</b> ${e(run.setup.task)}</p>` : ""}<p class=rf-note>${e(caution)}</p></div>${card ? dial(card.letter, card.overall) : ""}</header>${run.setup.condition ? `<p class=rf-trial><b>Trial conditions, no grade.</b> ${e(conditions[run.setup.condition].says)} Don’t compare this test with ordinary ones.</p>` : ""}`;
+  return `<header class=rf-hero><div><p class=rf-meta>${meta}</p><h1>${e(a?.headline ?? run.site?.name ?? nameOf(run))}</h1>${a ? `<p class=rf-lead>${e(a.summary)}</p>` : ""}${run.setup.mode === "task" ? `<p><b>Their task:</b> ${e(run.setup.task)}</p>` : ""}<p class=rf-note>${e(caution)}</p></div>${card ? dial(card.letter, card.overall) : noGrade(run) ? `<p style="flex:none;max-width:11em;font-weight:600">${noGrade(run)}</p>` : ""}</header>${run.setup.condition ? `<p class=rf-trial><b>Trial conditions, no grade.</b> ${e(conditions[run.setup.condition].says)} Don’t compare this test with ordinary ones.</p>` : ""}`;
 }
 
 /** The charts every version of the report shows, in reading order. `still` is for paper, where nothing can be pointed at. */

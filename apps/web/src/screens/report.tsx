@@ -1,7 +1,7 @@
 "use client";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
-import { adSummary, chatApp, checks as squares, colorsOn, CONTEXT, completed, describe, faceUrl, figureCss, overview, groupKinds, inboxSummary, reportWords, groupRows, ids, isComplete, isFriction, isSmall, needsCaution, one, scorecard, stats, technical, why, title, whole, about as summary, type Check, type CheckArea, type Finding, type GroupKind, type Run, type Severity, type Visit, characterTag, unsureNote } from "@climbos/engine";
+import { adSummary, chatApp, checks as squares, colorsOn, CONTEXT, completed, describe, faceUrl, figureCss, overview, groupKinds, inboxSummary, reportWords, groupRows, ids, isComplete, isFriction, isSmall, needsCaution, noGrade, noticedAd, one, scorecard, stats, technical, why, title, whole, about as summary, type Check, type CheckArea, type Finding, type GroupKind, type Run, type Severity, type Visit, characterTag, unsureNote } from "@climbos/engine";
 import { call, refresh, useAct, useData } from "@/lib/call";
 import { download as fetchFile } from "@/lib/download";
 import { plural, when } from "@/lib/format";
@@ -129,7 +129,7 @@ export const Chart = ({ html }: { html: string }) => <><style>{look}</style><div
 /** The same charts a shared report shows. Their marks and findings open the tab that explains them. */
 function Overview({ run, id: uuid, info, go }: { run: Run; id: string; info: Stored; go: Go }) {
   const { team } = useApp(), html = useMemo(() => overview(run, (id) => faceUrl(id), (name) => `/api/images/${uuid}/${name}?team=${team}`), [run, uuid, team]);
-  if (!run.analysis || (!scorecard(run) && !run.setup.condition)) return null;
+  if (!run.analysis || (!scorecard(run) && !run.setup.condition && !noGrade(run))) return null;
   return (
     <div onClick={(e) => {
       const id = (e.target as HTMLElement).closest("a[href^='#']")?.getAttribute("href")?.slice(1);
@@ -263,22 +263,24 @@ function StepMarks({ marks, count, at, pick }: { marks: ReturnType<typeof useSte
 function Answers({ visit: v, ad }: { visit: Visit; /** The questions were about a search ad. */ ad?: boolean }) {
   const a = v.interview;
   if (!a) return null;
-  const rows: [string, string][] = [[ad ? "What the ad offers" : "What the site is for", a.purpose], ["Ratings", `Clarity ${a.clarity} · Ease ${a.ease} · Trust ${a.trust} · ${ad ? "Would click its ads again" : "Would return"} ${a.would_return}, out of 5`], ["Would act", title("intent", a.intent)], ["Best", a.best], ["Worst", a.worst], ["Trust", a.trust_reason], ["Confusing words", a.confusing_words.join(", ")], ["Would change", a.one_change], ["Left", title("leave", v.leaveReason)]];
-  return <div className="pt-2"><Section heading="After the visit"><dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2">{rows.filter(([, x]) => x).map(([k, x]) => <div key={k} className="contents"><dt className="text-fg-2">{k}</dt><dd>{x}</dd></div>)}</dl></Section></div>;
+  const rows: [string, string][] = [[ad ? "What the ad offers" : "What the site is for", a.purpose], ...(ad && !noticedAd(v) ? [["Noticed the ad", "No"] as [string, string]] : []), ["Ratings", `Clarity ${a.clarity} · Ease ${a.ease} · Trust ${a.trust} · ${ad ? "Would click its ads again" : "Would return"} ${a.would_return}, out of 5`], ["Would act", title("intent", a.intent)], ["Best", a.best], ["Worst", a.worst], ["Trust", a.trust_reason], ["Confusing words", a.confusing_words.join(", ")], ["Would change", a.one_change], ["Left", title("leave", v.leaveReason)]];
+  // Someone who never noticed the ad didn't judge it.
+  const empty = ad && !noticedAd(v) ? ["Ratings", "Would act", "Trust"] : [];
+  return <div className="pt-2"><Section heading="After the visit"><dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2">{rows.filter(([k, x]) => x && !empty.includes(k)).map(([k, x]) => <div key={k} className="contents"><dt className="text-fg-2">{k}</dt><dd>{x}</dd></div>)}</dl></Section></div>;
 }
 
 const head = "border-b border-line-2 pb-2 text-meta font-medium text-fg-2";
 const groupName = (k: GroupKind) => (k === "audience" ? "Audience" : title("group", k));
 /** In a combined report `kinds` starts with "audience", and `named` keeps the audiences in their order. */
 export function Groups({ run, kinds = groupKinds, named }: { run: Run; kinds?: GroupKind[]; named?: string[] }) {
-  const w = wordsOf(run.setup), [kind, setKind] = useState<GroupKind>(kinds[0]!), rows = groupRows(kind, run, kind === "audience" ? named : undefined), notes = run.analysis?.groupNotes ?? [];
+  const w = wordsOf(run.setup), ad = reportWords(run).serp, [kind, setKind] = useState<GroupKind>(kinds[0]!), rows = groupRows(kind, run, kind === "audience" ? named : undefined), notes = run.analysis?.groupNotes ?? [];
   return (
     <div className="flex flex-col gap-5">
       {notes.length > 0 && <Section heading="Differences that stood out"><ul className="flex flex-col gap-2">{notes.map((n) => <Point key={n} icon="arrow-right-arrow-left">{n}</Point>)}</ul></Section>}
       <div className="flex items-center gap-2.5"><span className="text-fg-2">Compare by</span><Select label="Compare by" value={kind} options={kinds} title={groupName} onChange={setKind} /></div>
-      <div className="overflow-x-auto rounded-card border border-line-2 p-4"><table className="w-full tabular-nums"><thead><tr><th className={cx(head, "text-left")}>{groupName(kind)}</th>{[w.Many, "Understood", "Problem exits", "Clarity", "Ease", "Trust"].map((h) => <th key={h} className={cx(head, "pl-4.5 text-right")}>{h}</th>)}</tr></thead>
-        <tbody>{rows.map((r) => <tr key={r.name} className={cx("[&>td]:pt-2", isSmall(r) && "text-fg-2")}><td>{r.name}</td>{[r.count, r.understood, r.friction, one(r.clarity), one(r.ease), one(r.trust)].map((v, n) => <td key={n} className="text-right">{v}</td>)}</tr>)}</tbody></table></div>
-      <div className="flex flex-col gap-1 text-meta text-fg-2"><p>Ratings are out of 5. Problem exits are {w.many} who left because something was hard, slow or broken.</p>{rows.some(isSmall) && <p>Gray rows have one or two {w.many}. They describe those individuals, not a group.</p>}{needsCaution(kind) && <p>Read this one with care: differences here can come from the AI model’s assumptions about people.</p>}</div>
+      <div className="overflow-x-auto rounded-card border border-line-2 p-4"><table className="w-full tabular-nums"><thead><tr><th className={cx(head, "text-left")}>{groupName(kind)}</th>{[w.Many, ...(ad ? ["Noticed the ad", "Could say what it offers"] : ["Understood"]), "Problem exits", "Clarity", "Ease", "Trust"].map((h) => <th key={h} className={cx(head, "pl-4.5 text-right")}>{h}</th>)}</tr></thead>
+        <tbody>{rows.map((r) => <tr key={r.name} className={cx("[&>td]:pt-2", isSmall(r) && "text-fg-2")}><td>{r.name}</td>{[r.count, ...(ad ? [r.noticed] : []), r.understood, r.friction, ...[r.clarity, r.ease, r.trust].map((x) => (r.noticed === 0 ? "–" : one(x)))].map((v, n) => <td key={n} className="text-right">{v}</td>)}</tr>)}</tbody></table></div>
+      <div className="flex flex-col gap-1 text-meta text-fg-2"><p>Ratings are out of 5{ad && " and come only from searchers who noticed the ad"}. Problem exits are {w.many} who left because something was hard, slow or broken.</p>{rows.some(isSmall) && <p>{ad ? "In gray rows, fewer than 3 noticed the ad." : `Gray rows have one or two ${w.many}.`} They describe those individuals, not a group.</p>}{needsCaution(kind) && <p>Read this one with care: differences here can come from the AI model’s assumptions about people.</p>}</div>
       {kinds.length > 1 && <GroupsExtra run={run} kinds={kinds} named={named} />}
     </div>
   );
@@ -290,7 +292,7 @@ export function Technical({ run, place, uuid }: { run: Run; place: string; /** S
   if (!a) return <Empty icon="circle-minus" title="No technical checks" />;
   return (
     <div className="flex flex-col gap-6">
-      <p className="text-fg-2">{reportWords(run).serp ? "Checked by climbOS: the ad’s words, the rules for ads and the landing page." : `Measured by climbOS on ${plural(a.pages.length, "page")} with Safari’s engine, from ${place === "mac" ? "a Mac" : "a server in the United States"}.`}{score !== null && ` Technical score: ${whole(score)} of 100. Only the accessibility checks count toward the grade.`}</p>
+      <p className="text-fg-2">{reportWords(run).serp ? "Checked by climbOS: the ad’s words, the rules for ads and the landing page." : `Measured by climbOS on ${plural(a.pages.length, "page")} with Safari’s engine, from ${place === "mac" ? "a Mac" : "a server in the United States"}.`}{score !== null && ` Technical score: ${whole(score)} of 100. ${reportWords(run).serp ? "These checks don’t count toward the grade." : "Only the accessibility checks count toward the grade."}`}</p>
       <div className="rounded-card border border-line-2 p-4"><Chart html={`<div class=rf>${squares(run)}</div>`} /></div>
       {ids<CheckArea>("check").map((area) => { const checks = a.checks.filter((c) => c.area === area); return checks.length > 0 && <Card key={area} title={title("check", area)}>{checks.map((c) => { const [icon, color, word] = results[c.result]; return <Pad key={c.id} className="flex items-start gap-2.5"><Icon name={icon} label={word} className={cx("mt-0.5", color)} /><div className="min-w-0"><p className="font-semibold">{c.title}{c.weight === 0 && <span className="font-normal text-fg-3"> · Not graded</span>}</p><p className="text-fg-2">{c.detail}</p>{c.examples.length > 0 && <details className="group pt-1"><summary className="flex w-fit list-none items-center gap-1.5 rounded-tiny text-sage [&::-webkit-details-marker]:hidden"><Icon name="chevron-right" size={9} className="transition-transform group-open:rotate-90" />Examples</summary><ul className="flex flex-col gap-1 pt-1 text-meta text-fg-2">{c.examples.map((x) => <li key={x} className="line-clamp-3 break-all">{x}</li>)}</ul></details>}</div></Pad>; })}</Card>; })}
       <TechnicalExtra run={run} uuid={uuid} />

@@ -12,7 +12,7 @@ export function StudySummary({ parts, merged, overall }: { parts: Part[]; merged
     ["Top problems", x.problems.length ? <ol className="m-0 flex list-decimal flex-col gap-1 pl-4">{x.problems.map((p) => <li key={p.key}>{p.title} <span className="text-meta tabular-nums text-fg-2">{p.hit} of {p.of}</span></li>)}</ol> : "No problems stood out."],
     ["Best thing", x.best ? <>{x.best.title}. <span className="text-fg-2">{x.best.detail}</span>{x.best.audience && <span className="text-meta text-fg-2"> ({x.best.audience})</span>}</> : "Nothing stood out."],
     ["Do first", x.first ? <>{x.first.title}. <span className="text-fg-2">{x.first.fix}</span></> : "Nothing urgent."],
-    ["Visitors", <><span className="tabular-nums">{x.people.understood} of {x.people.of}</span> understood what the site is for, <span className="tabular-nums">{x.people.friction}</span> left because something was hard, and <span className="tabular-nums">{x.people.back}</span> would come back.</>],
+    [x.people.who, <><span className="tabular-nums">{x.people.understood} of {x.people.noticed === null ? x.people.of : `the ${x.people.noticed} who noticed it`}</span> {x.people.got}, <span className="tabular-nums">{x.people.friction}</span> left because something was hard, and <span className="tabular-nums">{x.people.back}</span> {x.people.again}.</>],
   ];
   return (
     <section className="flex min-w-0 flex-col gap-3" aria-label="Summary">

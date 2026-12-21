@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { describe, expect, test } from "vitest";
 import raw from "../shared/examples.json" with { type: "json" };
-import { AD_LIMITS, adActs, adFigures, adLength, adPart, adPosition, adShown, adSummary, adVersus, adVersusFigures, completed, deviceFor, headlineTable, linesOf, method, overview, personas, readAd, reportHtml, slidesHtml, SERP, type Device, type Persona, type Run, type Setup, type Step, type Subject, type Visit } from "./index.ts";
+import { AD_LIMITS, adActs, adFigures, adLength, adNotes, adPart, adPosition, adShown, adSummary, adVersus, adVersusFigures, chatSummary, clean, completed, deviceFor, executive, groupRows, headlineTable, judged, linesOf, method, noGrade, overview, pageMaps, personas, readAd, reportHtml, scorecard, sameness, split, slidesHtml, stats, unnoticed, versus, SERP, type Device, type Persona, type Run, type Setup, type Step, type Subject, type Visit } from "./index.ts";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const base = (raw as any).run as Run;
@@ -261,7 +261,7 @@ describe("the report of a search ad test", () => {
     expect(glance).toMatch(/searched again 1 of 5/);
     expect(method(tested()).join(" ")).toContain("The results page ran in Safari’s engine, with other ads and results that are made up.");
   });
-  test("a middle mark isn't shown as an unclear ad, because people who missed the ad give it too", () => {
+  test("in an older test that didn't ask who noticed the ad, a middle mark isn't shown as an unclear ad", () => {
     const missed = "Searchers who didn’t notice the ad give a 3, so a 3 can mean they missed it, not that it was unclear.";
     for (const r of [tested(), tested({ quick: true })]) for (const html of all(r)) {
       expect(html).toContain(missed);
@@ -269,9 +269,132 @@ describe("the report of a search ad test", () => {
       expect(html).not.toMatch(/understood what the|Didn’t understand/i);
     }
   });
+  test("has no click map, because everyone saw the ad's words and place their own way", () => {
+    expect(pageMaps(tested())).toEqual([]);
+    for (const html of all(tested())) expect(html).not.toContain("Where searchers clicked");
+    expect(pageMaps(base).length).toBeGreaterThan(0);
+    expect(reportHtml(base)).toContain("Where visitors clicked");
+  });
   test("a website's report has none of it and is byte for byte the same", () => {
     const html = reportHtml(base);
     expect(html).not.toMatch(/On the results page|searcher/);
     expect(createHash("sha256").update(html).digest("hex")).toBe("9fc190a661f65cd7f1547bc560ff6ec562f7bf699f3680a884df21c3a81a58b6");
+  });
+});
+
+describe("searchers who didn't notice the ad", () => {
+  /** `saw` searchers who noticed the ad, the first `clicks` of whom clicked it, and `missed` who didn't and gave a 3 to everything. */
+  const group = (saw: number, missed: number, clicks = 0, o: Partial<Setup> = {}): Run => {
+    const who = personas.slice(0, saw + missed), marks = [5, 4, 5, 2, 4];
+    const visits = who.map((p, i): Visit => {
+      const noticed = i < saw, m = noticed ? marks[i % marks.length]! : 3;
+      return { ...visit(i < clicks ? ["/", "/ad/own"] : ["/", "/"], p), id: `V${String(i + 1).padStart(2, "0")}`, leaveReason: "satisfied", interview: { ...done[0]!.interview!, noticed: noticed && i >= clicks, clarity: m, ease: m, trust: m, would_return: m, intent: noticed ? "act_now" : "maybe_later" } };
+    });
+    const ids = visits.map((v) => v.id);
+    return {
+      ...base, audit: undefined, setup: { ...setup(ad(), who), ...o }, visits,
+      analysis: { ...base.analysis!, headline: "The ad is unclear", summary: "Nobody got it.", understood: ids, features: [{ name: "Repairs", primary: true, visitors: ids.slice(0, saw) }], findings: [], strengths: [], unsure: undefined },
+    };
+  };
+  const words = (html: string) => html.replace(/<style>[\s\S]*?<\/style>/g, "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+  const part = (r: Run, id: string) => scorecard(r)!.scores.find((x) => x.id === id)!.value;
+
+  test("a click counts as noticing it, and so does a test that didn't ask", () => {
+    const r = group(5, 3, 2);
+    expect(judged(r).map((v) => v.id)).toEqual(["V01", "V02", "V03", "V04", "V05"]);
+    expect(judged(run())).toEqual(completed(run()));
+    expect(judged(base)).toEqual(completed(base));
+    const site = structuredClone(base);
+    for (const v of completed(site)) v.interview!.noticed = false;
+    expect(judged(site)).toHaveLength(completed(site).length);
+  });
+  test("don't change any part of the grade, or what the others thought", () => {
+    const without = group(5, 0, 2), missed = group(5, 4, 2);
+    expect(scorecard(missed)!.scores.map((s) => [s.id, s.value])).toEqual(scorecard(without)!.scores.map((s) => [s.id, s.value]));
+    expect(scorecard(missed)!.overall).toBe(scorecard(without)!.overall);
+    expect(stats(missed).intents).toEqual(stats(without).intents);
+    expect(stats(missed).visitors).toBe(9);
+    expect(executive(missed)!.people).toMatchObject({ of: 9, noticed: 5, understood: 5, back: 4 });
+    expect(sameness(missed)).toEqual(sameness(without));
+  });
+  test("still count when they leave over a problem or click something dead", () => {
+    const r = group(5, 4, 2), ease = part(r, "ease"), live = part(r, "navigation");
+    const last = r.visits.at(-1)!;
+    last.leaveReason = "confused";
+    last.steps[0] = { ...last.steps[0]!, nothingHappened: true, act: { ...last.steps[0]!.act, action: "click" } };
+    expect(part(r, "ease")).toBeLessThan(ease);
+    expect(part(r, "navigation")).toBeLessThan(live);
+    expect(stats(r).friction).toBe(1);
+  });
+  test("are left out of the smaller numbers, which say who they are of", () => {
+    const r = group(5, 4, 2), html = words(reportHtml(r)), five = words(overview(r));
+    for (const text of [html, five]) {
+      expect(text).toContain("5 of the 5 who noticed it could say what the ad offers");
+      expect(text).toContain("4 of the 5 who noticed it would click its ads again");
+      expect(text).toContain("0 of all 9 left because something was hard");
+      expect(text).toContain("Only the 5 searchers who noticed the ad are counted.");
+      expect(text).not.toContain("a 3 can mean they missed it");
+    }
+    expect(html).toContain("4 of 9 searchers didn’t notice the ad.");
+    expect(adNotes(r).missed).toBe("4 of 9 searchers didn’t notice the ad.");
+    expect(words(slidesHtml(r))).toContain("5 of the 5 who noticed it could say what the ad offers");
+    expect(html).toContain("Noticed the ad No");
+    expect(words(reportHtml(group(5, 0, 2)))).not.toMatch(/didn’t notice the ad|who noticed it/);
+  });
+  test("are left out of a group's marks but not of its size", () => {
+    const r = group(5, 4, 2), rows = groupRows("device", r), sum = (f: (x: (typeof rows)[number]) => number) => rows.reduce((n, x) => n + f(x), 0);
+    expect(sum((x) => x.count)).toBe(9);
+    expect(sum((x) => x.noticed!)).toBe(5);
+    expect(sum((x) => x.understood)).toBe(5);
+    expect(rows[0]!.clarity).toBe(4);
+    expect(groupRows("device", base).every((x) => x.noticed === undefined)).toBe(true);
+    const { low, high } = split(r, "patience", 50);
+    expect([low.count + high.count, low.noticed! + high.noticed!, low.understood + high.understood]).toEqual([9, 5, 5]);
+  });
+  test("are left out of what a comparison says people thought", () => {
+    const a = group(5, 4, 2), b = group(4, 4, 1), v = versus(a, b)!;
+    expect(v.people).toHaveLength(4);
+    expect(v.counts[0]).toMatchObject({ a: 5, b: 4, of: [5, 4] });
+    expect(v.counts[1]).not.toHaveProperty("of");
+    expect(versus(base, base)!.counts.every((c) => !("of" in c))).toBe(true);
+  });
+  test("a quick check says so on their card, and never that they didn't understand", () => {
+    const text = words(overview(group(2, 1, 0, { quick: true })));
+    expect(text).toContain("Didn’t notice the ad");
+    expect(text).not.toContain("Couldn’t say what the ad offers");
+    expect(text.match(/of 5/g)).toHaveLength(2 * 3);
+  });
+  test("no grade with fewer than 3 who noticed, or fewer than half", () => {
+    const none = "No grade: too few searchers noticed the ad.";
+    for (const r of [group(2, 1), group(2, 0), group(4, 6), group(0, 3)]) {
+      expect(scorecard(r)).toBeNull();
+      expect(noGrade(r)).toBe(none);
+      for (const html of all(r)) expect(html).toContain(none);
+      for (const html of all(r)) expect(html).not.toMatch(/harder on purpose|NaN|of the 0/);
+      expect(slidesHtml(r)).toContain(none);
+      expect(slidesHtml(r)).not.toMatch(/NaN|of the 0/);
+    }
+    for (const r of [group(3, 3), group(3, 0), group(5, 4)]) { expect(scorecard(r)).not.toBeNull(); expect(noGrade(r)).toBeNull(); }
+    expect(noGrade(base)).toBeNull();
+  });
+  const all = (r: Run) => [reportHtml(r), reportHtml(r, { pdf: true }), overview(r), reportHtml({ ...r, setup: { ...r.setup, quick: true } })];
+  test("when most didn't, the report leads with it in counted words, whatever the writer wrote", () => {
+    const draft = { headline: "The ad is unclear", summary: "Nobody got it.", understood: ["V01", "V09"], features: [], findings: [], strengths: [], group_notes: [], earlier: [], check_with_people: [] };
+    const site = { name: "Larkfield", purpose: "", audience: "", features: [] };
+    const most = group(4, 6, 1), a = clean(draft, most, site);
+    expect(a.headline).toBe("6 of 10 searchers didn’t notice your ad.");
+    expect(a.summary).toBe("So this test says little about how clear or trustworthy it is. What the 4 who noticed it thought is below.");
+    expect(a.understood).toEqual(["V01"]);
+    expect(clean(draft, group(1, 9), site).summary).toContain("What the one who noticed it thought is below.");
+    expect(clean(draft, group(0, 9), site).summary).toBe("So this test says little about how clear or trustworthy it is.");
+    for (const r of [group(5, 5), group(2, 1), base]) expect(clean(draft, r, site).headline).toBe("The ad is unclear");
+    const advice = "Put the words people search for at the start of your headlines, then test again.";
+    for (const html of [...all(most), slidesHtml(most), chatSummary(most).text]) expect(html).toContain(advice);
+    for (const html of [...all(group(5, 5)), slidesHtml(group(5, 5)), chatSummary(group(5, 5)).text]) expect(html).not.toContain(advice);
+    expect(unnoticed(base)).toBeNull();
+  });
+  test("the parts of an ad's grade have an ad's names", () => {
+    expect(scorecard(group(5, 0))!.scores.map((s) => s.title)).toEqual(["Clarity", "Picking up the offer", "Trust", "Ease of reading"]);
+    expect(scorecard(base)!.scores.map((s) => s.title)).toEqual(expect.arrayContaining(["Navigation", "Ease of use"]));
   });
 });

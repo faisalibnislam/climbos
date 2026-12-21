@@ -1,5 +1,6 @@
 // Lets a chat app such as ChatGPT or Claude Desktop answer for the visitors and the analyst. The run's rules stay in the engine: this only swaps who replies.
 import shared from "../shared/engine.json" with { type: "json" };
+import { noGrade, unnoticed } from "./ad.ts";
 import { ClaudeError, type Brain, type Reply, type Request } from "./claude.ts";
 import { plural } from "./figures.ts";
 import { problem, type Schema } from "./schema.ts";
@@ -101,6 +102,7 @@ export function chatSummary(run: Run): { text: string; failed: boolean } {
     "THE TEST IS FINISHED. Call next_job once: climbOS may have more work waiting, such as the next audience. When nothing is waiting, tell the person the result in a few plain sentences. The full report, with every step, is open in climbOS.",
     `Website: ${run.setup.url}`, `From ${plural(completed(run).length, "simulated visitor")}`, a.headline, a.summary,
     ...(card ? [`Grade: ${card.letter} (${Math.round(card.overall)} of 100). ${card.scores.map((s) => `${s.title} ${s.letter}`).join(", ")}`] : []),
+    ...(noGrade(run) ? [noGrade(run)!] : []), ...(unnoticed(run) ? [`What to try: ${unnoticed(run)!.advice}`] : []),
     ...a.findings.slice(0, 8).map((f) => `- ${f.title} (${title("severity", f.severity)}). ${f.recommendation}`),
     "Simulated visitors point to problems. They don’t predict sales, and a few visitors can’t show how common a problem is.",
   ].join("\n") };

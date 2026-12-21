@@ -41,6 +41,7 @@ export function AdCard({ run }: { run: Run }) {
           </table>
         </div>
       )}
+      {notes.missed && <p className="text-meta text-fg-2">{notes.missed}</p>}
       {notes.blockers && <p className="text-meta text-fg-2">{notes.blockers}</p>}
     </section>
   );

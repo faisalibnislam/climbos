@@ -1,6 +1,6 @@
 // The combined report of an audience test, counted from each audience's visits. The page and the exported file share it.
 import { combined, gap, merge, reached, type Gap, type Merged, type Weight } from "@climbos/cloud/audiences";
-import { completed, ids, isFriction, scorecard, title, type Finding, type Leave, type Run, type Visit } from "@climbos/engine";
+import { completed, grasped, ids, isFriction, judged, reportWords, scorecard, title, type Finding, type Leave, type Run, type Visit } from "@climbos/engine";
 
 export type Part = { name: string; set: string; uuid: string; run: Run };
 /** Each audience's colour, in the order it was added. Always shown with its name. */
@@ -11,11 +11,11 @@ export const colorOf = (n: number) => AUDIENCE_COLORS[n % AUDIENCE_COLORS.length
 export const gradeOf = (p: Part) => scorecard(p.run)?.overall ?? null;
 export const overallOf = (parts: Part[], weight: Weight) => combined(parts.map((p) => ({ score: gradeOf(p), visitors: completed(p.run).length })), weight);
 
-type Measure = { id: string; title: string; /** Ratings show as "3.6 of 5"; the rest as "8 of 10". */ rating: boolean; /** Less is better. */ lower?: boolean; values: (run: Run) => number[]; applies?: (run: Run) => boolean };
-const rating = (key: "clarity" | "ease" | "trust" | "would_return") => (run: Run) => completed(run).map((v) => ((v.interview![key] - 1) / 4) * 100);
-const yes = (test: (v: Visit, run: Run) => boolean) => (run: Run) => completed(run).map((v) => (test(v, run) ? 100 : 0));
+type Measure = { id: string; title: string; /** Ratings show as "3.6 of 5"; the rest as "8 of 10". */ rating: boolean; /** Less is better. */ lower?: boolean; values: (run: Run) => number[]; /** Said without any values. */ none?: string; applies?: (run: Run) => boolean };
+const rating = (key: "clarity" | "ease" | "trust" | "would_return") => (run: Run) => judged(run).map((v) => ((v.interview![key] - 1) / 4) * 100);
+const yes = (test: (v: Visit, run: Run) => boolean, who: (run: Run) => Visit[] = completed) => (run: Run) => who(run).map((v) => (test(v, run) ? 100 : 0));
 export const MEASURES: Measure[] = [
-  { id: "understood", title: "Understood what the site is for", rating: false, values: yes((v, run) => run.analysis?.understood.includes(v.id) ?? false) },
+  { id: "understood", title: "Understood what the site is for", rating: false, values: yes((v, run) => grasped(run).includes(v.id), judged) },
   { id: "task", title: "Finished the task", rating: false, values: yes((v) => v.interview?.task_outcome === "completed"), applies: (run) => run.setup.mode === "task" },
   { id: "clarity", title: "Clarity", rating: true, values: rating("clarity") },
   { id: "ease", title: "Ease", rating: true, values: rating("ease") },
@@ -26,10 +26,15 @@ export const MEASURES: Measure[] = [
 const mean = (v: number[]) => (v.length ? v.reduce((a, b) => a + b, 0) / v.length : 0);
 /** A measure in words: "8 of 10" or "3.6 of 5". */
 export function said(m: Measure, values: number[]) {
-  if (!values.length) return "No visitors";
+  if (!values.length) return m.none ?? "No visitors";
   return m.rating ? `${(1 + (mean(values) / 100) * 4).toFixed(1)} of 5` : `${values.filter((x) => x === 100).length} of ${values.length}`;
 }
-export const measuresFor = (parts: Part[]) => MEASURES.filter((m) => !m.applies || parts.every((p) => m.applies!(p.run)));
+/** What two measures are called for a search ad, whose searchers were asked about the ad. */
+const AD_TITLES: Record<string, string> = { understood: "Could say what the ad offers", return: "Would click its ads again" };
+export const measuresFor = (parts: Part[]) => {
+  const all = MEASURES.filter((m) => !m.applies || parts.every((p) => m.applies!(p.run)));
+  return parts[0] && reportWords(parts[0].run).serp ? all.map((m) => ({ ...m, title: AD_TITLES[m.id] ?? m.title, none: "Nobody noticed the ad" })) : all;
+};
 
 /** Audiences against measures, with the number in every cell. `good` is from 0 to 1, for the colour. */
 export function matrix(parts: Part[]) {

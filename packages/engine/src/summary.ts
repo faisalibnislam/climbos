@@ -1,6 +1,7 @@
 // The parts of the Overview a manager reads first: five lines on the whole test, what each part of the grade lost and why,
 // who dropped out on the way to a goal, and where a site stands against the team's own other sites. Counted, never asked of Claude.
-import { block, escapeHtml as e, gradeTone, pct, plural, reportWords, whole } from "./figures.ts";
+import { grasped, judged, noGrade, unnoticed } from "./ad.ts";
+import { block, escapeHtml as e, gradeTone, ofJudged, pct, plural, reportWords, whole } from "./figures.ts";
 import type { GoalPath } from "./insight.ts";
 import { scorecard, stats } from "./scoring.ts";
 import { completed, title, type Effort, type Finding, type FindingArea, type Leave, type Run, type Severity, type Visit } from "./types.ts";
@@ -24,7 +25,7 @@ export function doFirst(run: Run): Finding | null {
 export type Executive = {
   grade: { letter: string; value: number; weakest: { title: string; value: number } | null } | null;
   problems: { id: string; title: string; reach: number }[]; best: { title: string; detail: string } | null; first: { id: string; title: string; fix: string } | null;
-  people: { of: number; understood: number; friction: number; back: number };
+  people: { of: number; understood: number; friction: number; back: number; /** In a search ad test, how many noticed the ad: the ones `understood` and `back` are of. */ noticed?: number };
 };
 /** Five lines: the grade, the top three problems, the best thing, what to do first, and what visitors did. */
 export function executive(run: Run): Executive | null {
@@ -36,19 +37,19 @@ export function executive(run: Run): Executive | null {
     problems: a.findings.slice(0, 3).map((x) => ({ id: x.id, title: x.title, reach: x.visitors.length })),
     best: a.strengths[0] ? { title: a.strengths[0].title, detail: a.strengths[0].detail } : null,
     first: f && { id: f.id, title: f.title, fix: f.recommendation },
-    people: { of: done.length, understood: a.understood.length, friction: s.friction, back: done.filter((v) => v.interview!.would_return >= 4).length },
+    people: { of: done.length, understood: grasped(run).length, friction: s.friction, back: judged(run).filter((v) => v.interview!.would_return >= 4).length, ...(reportWords(run).serp ? { noticed: judged(run).length } : {}) },
   };
 }
 export function executiveHtml(run: Run) {
   const x = executive(run);
   if (!x) return "";
-  const n = x.people.of, w = reportWords(run), link = (id: string, t: string) => `<a href="#${e(id)}">${e(t)}</a>`;
+  const n = x.people.of, w = reportWords(run), few = unnoticed(run), saw = x.people.noticed ?? n, hard = "left because something was hard", link = (id: string, t: string) => `<a href="#${e(id)}">${e(t)}</a>`;
   const rows: [string, string][] = [
-    ["Grade", x.grade ? `<b class="rf-${gradeTone(x.grade.letter)}-text">${x.grade.letter}</b>, ${whole(x.grade.value)} of 100.${x.grade.weakest ? ` Weakest part: ${e(x.grade.weakest.title.toLowerCase())}, ${whole(x.grade.weakest.value)}.` : ""}` : "No grade: this test was made harder on purpose."],
+    ["Grade", x.grade ? `<b class="rf-${gradeTone(x.grade.letter)}-text">${x.grade.letter}</b>, ${whole(x.grade.value)} of 100.${x.grade.weakest ? ` Weakest part: ${e(x.grade.weakest.title.toLowerCase())}, ${whole(x.grade.weakest.value)}.` : ""}` : noGrade(run) ?? "No grade: this test was made harder on purpose."],
     ["Top problems", x.problems.length ? `<ol>${x.problems.map((p) => `<li>${link(p.id, p.title)} <small>${p.reach} of ${n}</small></li>`).join("")}</ol>` : "No problems stood out."],
     ["Best thing", x.best ? `${e(x.best.title)}. <small>${e(x.best.detail)}</small>` : "Nothing stood out."],
-    ["Do first", x.first ? `${link(x.first.id, x.first.title)}. <small>${e(x.first.fix)}</small>` : "Nothing urgent."],
-    [w.People, `${x.people.understood} of ${n} ${w.got}, ${x.people.friction} left because something was hard, and ${x.people.back} ${w.back}.`],
+    ["Do first", few ? few.advice : x.first ? `${link(x.first.id, x.first.title)}. <small>${e(x.first.fix)}</small>` : "Nothing urgent."],
+    [w.People, saw < n ? `${saw ? `${x.people.understood} ${ofJudged(run)} ${w.got}, and ${x.people.back} ${w.back}.` : "Nobody noticed the ad."} ${x.people.friction} of all ${n} ${hard}.` : `${x.people.understood} of ${n} ${w.got}, ${x.people.friction} ${hard}, and ${x.people.back} ${w.back}.`],
   ];
   return `<section class="rf-block rf-exec" aria-label="Summary"><h2>In five lines</h2><dl>${rows.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join("")}</dl></section>`;
 }
@@ -69,7 +70,7 @@ export function breakdownHtml(run: Run) {
   const parts = breakdown(run), most = Math.max(0, ...parts.map((p) => p.share));
   if (!parts.length) return "";
   const lost = parts.reduce((t, p) => t + p.lost, 0);
-  const rows = parts.map((p) => `<div><span class=rf-name><b>${e(p.title)}</b><small>${whole(p.share * 100)}% of the grade</small></span><span class=rf-parts style="width:${pct((p.share / most) * 100)}" role=img aria-label="${e(`${p.title}: ${whole(p.earned)} points earned, ${whole(p.lost)} lost`)}"><i class=rf-earned style="width:${pct((p.value))}"></i></span><span class=rf-score>−${whole(p.lost)}</span><span class=rf-causes>${p.causes.length ? p.causes.slice(0, 3).map((f) => `<a href="#${e(f.id)}">${e(f.title)}</a>`).join("") : `<small>${p.lost < 5 ? "Little lost here." : "No single problem behind it. See the ratings and the measured checks."}</small>`}</span></div>`).join("");
+  const rows = parts.map((p) => `<div><span class=rf-name><b>${e(p.title)}</b><small>${whole(p.share * 100)}% of the grade</small></span><span class=rf-parts style="width:${pct((p.share / most) * 100)}" role=img aria-label="${e(`${p.title}: ${whole(p.earned)} points earned, ${whole(p.lost)} lost`)}"><i class=rf-earned style="width:${pct((p.value))}"></i></span><span class=rf-score>−${whole(p.lost)}</span><span class=rf-causes>${p.causes.length ? p.causes.slice(0, 3).map((f) => `<a href="#${e(f.id)}">${e(f.title)}</a>`).join("") : `<small>${p.lost < 5 ? "Little lost here." : reportWords(run).serp ? "No single problem behind it. See the ratings." : "No single problem behind it. See the ratings and the measured checks."}</small>`}</span></div>`).join("");
   return block("What moved the grade", `The grade lost ${whole(lost)} points. Each bar is one part, as long as its share; the filled part is what it earned. Biggest loss first, with the problems behind it.`, `<div class=rf-breakdown>${rows}</div><ul class=rf-key><li><i class=rf-earned></i>Earned</li><li><i class=rf-lostkey></i>Lost</li></ul>`);
 }
 
