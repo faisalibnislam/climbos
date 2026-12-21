@@ -12,6 +12,8 @@ export type Email = {
   size: number;
   // Inline pictures left out (more than 20, or over 2 MB each), and whether the HTML was cut at 2 MB.
   droppedInline: number; htmlCut: boolean;
+  /** An .eml that answers another email: it has In-Reply-To or References. Pasted and .html emails have none. */
+  isReply?: boolean;
 };
 
 export const MAX_EMAIL = 10 * 1024 * 1024;
@@ -59,5 +61,6 @@ export async function parseEml(bytes: Uint8Array): Promise<Email> {
     droppedInline: wanted.length - kept.length,
     htmlCut: capped.cut,
     size: bytes.length,
+    isReply: header("in-reply-to").length > 0 || header("references").length > 0,
   };
 }

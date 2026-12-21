@@ -78,7 +78,7 @@ export function contentChecks(email: Email, o: { type: Type; brand: string }): C
     let r: CheckResult = "pass";
     let d = "The subject line is a good length.";
     if (!s) { r = "fail"; d = "The email has no subject line."; }
-    else if (cold && /^(?:re|fwd?)\s*:/i.test(s)) { r = "fail"; d = "A Re: or Fwd: subject on an email that isn't a reply looks like a trick."; }
+    else if (cold && !email.isReply && /^(?:re|fwd?)\s*:/i.test(s)) { r = "warning"; d = "The subject starts with Re: or Fwd:, but this email isn't a reply. Readers who notice may feel tricked."; }
     else if (len > 60) { r = "warning"; d = `The subject is ${len} characters; phones cut it off.`; }
     else if (shout) { r = "warning"; d = "The subject is all capitals."; }
     else if (marks >= 2) { r = "warning"; d = "The subject has two or more ! or ? marks."; }

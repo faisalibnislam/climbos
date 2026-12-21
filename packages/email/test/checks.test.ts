@@ -76,11 +76,23 @@ describe("subjectLine", () => {
     expect(get(mk({ subject: "Wow! Really?" }), "subjectLine")!.result).toBe("warning");
     expect(get(mk({ subject: "One thing?" }), "subjectLine")!.result).toBe("pass");
   });
-  it("fails on empty, and on Re:/Fwd: for cold email only", () => {
+  it("fails on empty", () => {
     expect(get(mk({ subject: "" }), "subjectLine")!.result).toBe("fail");
-    expect(get(mk({ subject: "Re: your site" }), "subjectLine", "coldEmail")!.result).toBe("fail");
-    expect(get(mk({ subject: "Fwd: intro" }), "subjectLine", "coldEmail")!.result).toBe("fail");
+  });
+  it("warns, in plain words, on Re:/Fwd: for a cold email that isn't a reply, and lets a real reply or a newsletter be", () => {
+    for (const subject of ["Re: your site", "Fwd: intro"]) {
+      const c = get(mk({ subject }), "subjectLine", "coldEmail")!;
+      expect(c.result).toBe("warning");
+      expect(c.detail).toBe("The subject starts with Re: or Fwd:, but this email isn't a reply. Readers who notice may feel tricked.");
+    }
+    expect(get(mk({ subject: "Re: your site", isReply: true }), "subjectLine", "coldEmail")!.result).toBe("pass");
     expect(get(mk({ subject: "Re: your site" }), "subjectLine")!.result).toBe("pass");
+  });
+  it("an .eml with In-Reply-To or References is a reply; one without isn't", async () => {
+    const eml = (extra: string) => new TextEncoder().encode(`From: Ana <ana@shop.example.com>\r\nTo: sam@example.com\r\nSubject: Re: your site\r\n${extra}MIME-Version: 1.0\r\nContent-Type: text/plain\r\n\r\nHi Sam\r\n`);
+    expect((await parseEml(eml("In-Reply-To: <a1@example.com>\r\n"))).isReply).toBe(true);
+    expect((await parseEml(eml("References: <a1@example.com>\r\n"))).isReply).toBe(true);
+    expect((await parseEml(eml(""))).isReply).toBe(false);
   });
 });
 
