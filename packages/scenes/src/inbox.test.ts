@@ -189,11 +189,11 @@ describe("the tested email's page", () => {
     for (const alt of ["One", "Two", "Three"]) expect(page(s, INBOX.email)).toContain(`<img src="/f/r/1" alt="${alt}" />`);
     expect([...s.files.keys()].filter((k) => k.startsWith("/f/"))).toEqual(["/f/r/1"]);
   });
-  it("never serves a picture whose bytes aren't its type, or one far too big", () => {
+  it("serves a picture as what its bytes are, and never one that is no picture or far too big", () => {
     const svg = new TextEncoder().encode(`<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>`);
     const html = new TextEncoder().encode("<!doctype html><script>alert(1)</script>");
     const inline = [
-      { cid: "svg", mime: "image/png", bytes: svg }, { cid: "page", mime: "image/gif", bytes: html }, { cid: "huge", mime: "image/png", bytes: pngOf(9000, 100) },
+      { cid: "svg", mime: "image/png", bytes: svg }, { cid: "page", mime: "image/gif", bytes: html }, { cid: "huge", mime: "image/png", bytes: pngOf(9000, 100) }, { cid: "phone", mime: "image/png", bytes: pngOf(8064, 6048) },
       { cid: "lie", mime: "image/jpeg", bytes: pngOf(10, 10) }, { cid: "ok", mime: "image/webp", bytes: webp(40, 40) },
     ];
     const fetched = { name: "remote-1.gif", mime: "image/gif", bytes: html };
@@ -203,9 +203,9 @@ describe("the tested email's page", () => {
       "desktop",
       email({ html: `${inline.map((i) => `<img src="cid:${i.cid}" alt="${i.cid}">`).join("")}<img src="https://cdn.example/a.gif" alt="fetched"><img src="https://cdn.example/b.gif" alt="big">`, inline }),
     );
-    for (const alt of ["svg", "page", "huge", "lie", "fetched", "big"]) expect(page(s, INBOX.email)).toContain(`Image not shown: ${alt}`);
-    expect([...s.files.keys()].filter((k) => k.startsWith("/f/"))).toEqual(["/f/cid/1"]);
-    expect(s.files.get("/f/cid/1")?.mime).toBe("image/webp");
+    for (const alt of ["svg", "page", "huge", "phone", "fetched", "big"]) expect(page(s, INBOX.email)).toContain(`Image not shown: ${alt}`);
+    expect([...s.files.keys()].filter((k) => k.startsWith("/f/"))).toEqual(["/f/cid/1", "/f/cid/2"]);
+    expect(["/f/cid/1", "/f/cid/2"].map((p) => s.files.get(p)?.mime)).toEqual(["image/png", "image/webp"]);
   });
   it("Review focus 4: cid.eml read through emailOf shows its inline picture", async () => {
     const bytes = new Uint8Array(await readFile(new URL("../../email/test/fixtures/cid.eml", import.meta.url)));

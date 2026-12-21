@@ -1,8 +1,9 @@
-// Whether a picture may be shown: its first bytes must be the type it claims, and its own header must give a sane size.
-// Anything else (an SVG or a page labelled as a picture, a cut-off file, a picture far too big) shows as "Image not shown".
+// Whether a picture may be shown: its bytes must be a PNG, JPEG, GIF or WebP, and its own header must give a sane size.
+// Anything else (an SVG or a page labelled as a picture, a cut-off file, a picture far too big) is never served.
 
-/** The widest or tallest picture shown, and the most pixels in all. */
-const MOST_SIDE = 8000, MOST_PIXELS = 40_000_000;
+/** The widest or tallest picture shown, and the most pixels in one. */
+export type PictureLimit = { side: number; pixels: number };
+const LIMIT: PictureLimit = { side: 8000, pixels: 40_000_000 };
 
 type Size = { width: number; height: number };
 
@@ -59,14 +60,29 @@ function jpeg(b: Uint8Array): Size | null {
   return null;
 }
 
-const READERS: Record<string, (b: Uint8Array) => Size | null> = { "image/png": png, "image/jpeg": jpeg, "image/gif": gif, "image/webp": webp };
+const READERS = new Map<string, (b: Uint8Array) => Size | null>([["image/png", png], ["image/jpeg", jpeg], ["image/gif", gif], ["image/webp", webp]]);
 
-/** The picture's size, when its bytes are the type it claims and the size is sane. Null when it must not be shown. */
-export function pictureSize(bytes: Uint8Array, mime: string): Size | null {
-  const size = READERS[mime.toLowerCase()]?.(bytes) ?? null;
-  if (!size || size.width < 1 || size.height < 1 || size.width > MOST_SIDE || size.height > MOST_SIDE || size.width * size.height > MOST_PIXELS) return null;
+/** What a file's bytes are, whatever its name or type says: the picture type and size its own header gives. Null when no reader knows it. */
+function read(bytes: Uint8Array): { mime: string; size: Size } | null {
+  for (const [mime, reader] of READERS) {
+    const size = reader(bytes);
+    if (size) return { mime, size };
+  }
+  return null;
+}
+
+/** The picture's size, when its bytes are a PNG, JPEG, GIF or WebP and the size is sane. Null when it must not be shown. The type it claims doesn't matter, as in a browser. */
+export function pictureSize(bytes: Uint8Array, _mime: string, limit: PictureLimit = LIMIT): Size | null {
+  const size = read(bytes)?.size;
+  if (!size || size.width < 1 || size.height < 1 || size.width > limit.side || size.height > limit.side || size.width * size.height > limit.pixels) return null;
   return size;
 }
 
 /** Whether a file may be shown as a picture. */
-export const shown = (file: { bytes: Uint8Array; mime: string }): boolean => pictureSize(file.bytes, file.mime) !== null;
+export const shown = (file: { bytes: Uint8Array; mime: string }, limit?: PictureLimit): boolean => pictureSize(file.bytes, file.mime, limit) !== null;
+
+/** The file under the type its bytes are, so a JPEG saved as .png is served as a JPEG. A file that is no picture stays as it is. */
+export function typed<T extends { bytes: Uint8Array; mime: string }>(file: T): T {
+  const mime = read(file.bytes)?.mime;
+  return mime && mime !== file.mime ? { ...file, mime } : file;
+}

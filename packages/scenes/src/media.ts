@@ -70,7 +70,9 @@ function trackOf(b: Uint8Array, at: Box, left: { boxes: number }): Track | null 
  */
 export function videoInfo(bytes: Uint8Array): { seconds: number; width: number; height: number; audio: boolean } | null {
   if (bytes.length < 16 || type4(bytes, 4) !== "ftyp" || be32(bytes, 0) < 16 || !BRANDS.has(type4(bytes, 8))) return null;
-  const left = { boxes: MOST_BOXES }, movie = only(boxes(bytes, 0, bytes.length, left, true), "moov");
+  const left = { boxes: MOST_BOXES }, all = boxes(bytes, 0, bytes.length, left, true), movie = only(all, "moov");
+  // The pictures and sound themselves are in "mdat". Without any, there is nothing to play.
+  if (!all?.some((x) => x.type === "mdat" && x.to > x.from)) return null;
   const parts = movie && boxes(bytes, movie.from, movie.to, left), head = only(parts, "mvhd"), seconds = head && secondsOf(bytes, head);
   if (!parts || seconds === null) return null;
   let picture: Track | null = null, audio = false;

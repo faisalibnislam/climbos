@@ -48,15 +48,43 @@ describe("page scene", () => {
     expect(s.html).toContain('<img src="/f/i/photo%20one.png"');
     expect(s.files.has("/f/i/photo%20one.png")).toBe(true);
   });
-  it("shows an uploaded picture only when it is one, of a sane size", () => {
-    const text = (s: string) => new TextEncoder().encode(s), of = (bytes: Uint8Array, mime = "image/png") => scene(subject({ files: [{ ...photo, mime }] }), [{ name: "photo one.png", mime, bytes }], "desktop");
-    for (const bad of [text("<svg xmlns='http://www.w3.org/2000/svg'><script>alert(1)</script></svg>"), text("<!doctype html><script>alert(1)</script>"), picture(30_000, 30_000), jpeg(300, 200), new Uint8Array(0)]) {
-      const s = of(bad);
-      expect(s.html).toContain("This file is missing: photo one.png");
+  const uploads = (...all: Uint8Array[]) => scene(subject({ files: all.map((_, i) => ({ ...photo, name: `p${i + 1}.png` })) }), all.map((bytes, i) => ({ name: `p${i + 1}.png`, mime: "image/png", bytes })), "desktop");
+  it("never serves an uploaded file that is no picture, and says so", () => {
+    const text = (s: string) => new TextEncoder().encode(s);
+    for (const bad of [text("<svg xmlns='http://www.w3.org/2000/svg'><script>alert(1)</script></svg>"), text("<!doctype html><script>alert(1)</script>"), new Uint8Array(0)]) {
+      const s = uploads(bad);
+      expect(s.html).toContain("Picture not shown: p1.png");
+      expect(s.html).not.toContain("This file is missing");
       expect(s.html).not.toContain("<img ");
       expect(s.files.size).toBe(0);
     }
-    expect(of(jpeg(300, 200), "image/jpeg").files.size).toBe(1);
+  });
+  it("serves a JPEG saved as .png as the JPEG it is", () => {
+    const s = uploads(jpeg(300, 200));
+    expect(s.files.get("/f/i/p1.png")?.mime).toBe("image/jpeg");
+  });
+  it("shows a tall screenshot and a phone's largest photo, but nothing past that", () => {
+    for (const [w, h] of [[1280, 30_000], [8064, 6048], [8000, 8000]] as const) expect(uploads(picture(w, h)).files.size, `${w}x${h}`).toBe(1);
+    for (const [w, h] of [[30_001, 100], [8001, 8000], [30_000, 30_000]] as const) {
+      expect(uploads(picture(w, h)).files.size, `${w}x${h}`).toBe(0);
+      expect(uploads(picture(w, h)).html).toContain("Picture not shown: p1.png");
+    }
+  });
+  it("shows pictures up to 128 million pixels together, and says once why the rest aren't there", () => {
+    const why = "The pictures on this page are too large to show all of them.", big = picture(8000, 8000);
+    const full = uploads(big, big);
+    expect(full.files.size).toBe(2);
+    expect(full.html).not.toContain(why);
+    const s = uploads(big, picture(8000, 7999), picture(100, 100), big, picture(10, 10));
+    expect([...s.files.keys()]).toEqual(["/f/i/p1.png", "/f/i/p2.png"]);
+    for (const n of [3, 4, 5]) expect(s.html).toContain(`Picture not shown: p${n}.png`);
+    expect(s.html.split(why)).toHaveLength(2);
+  });
+  it("counts a PDF's pages towards that, and still shows every page", () => {
+    const pages = Array.from({ length: 12 }, (_, i) => ({ ...png(i + 1), bytes: picture(1280, 10_240) }));
+    const s = scene(subject({ files: [pdf, photo] }), [...pages, { name: "photo one.png", mime: "image/png", bytes: picture(10, 10) }], "desktop");
+    expect(s.html.match(/<img /g)?.length).toBe(12);
+    expect(s.html).toContain("Picture not shown: photo one.png");
   });
   it("shows a pdf with no pages as missing beside a good image", () => {
     const s = scene(subject({ files: [pdf, photo] }), [{ name: "photo one.png", mime: "image/png", bytes: picture(640, 480) }], "desktop");

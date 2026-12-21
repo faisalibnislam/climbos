@@ -4,10 +4,9 @@ import { INBOX, type Device, type Subject } from "@climbos/engine";
 import { clean, previewOf, type Email } from "@climbos/email";
 import { escape } from "./html.ts";
 import { fillers, hash, mulberry32, timeAt, type InboxType } from "./fillers.ts";
-import { pictureSize } from "./picture.ts";
+import { shown as isPicture, typed } from "./picture.ts";
 import type { Scene, SceneFile } from "./index.ts";
 
-const PICTURE = /^image\/(png|jpeg|gif|webp)$/i;
 const BLUE = "#1a5fd0";
 
 // Shared by both sizes. The message box (.box) is the scene's own: the email's classes all start with "m-" and its
@@ -173,15 +172,15 @@ export function inboxScene(subject: Subject, files: SceneFile[], device: Device,
   const time = rows[at]!.time;
 
   // Pictures: inline ones from the email itself, remote ones only when the web server fetched them at start.
-  // Each is shown only when its first bytes are the type it claims and its own header gives a sane size.
+  // Each is shown only when its bytes are a picture and its own header gives a sane size.
   const shown = new Map<string, string>();
   const picture = (key: string, folder: "cid" | "r", f: { mime: string; bytes: Uint8Array } | undefined) => {
-    if (!f || !PICTURE.test(f.mime) || !pictureSize(f.bytes, f.mime)) return null;
+    if (!f || !isPicture(f)) return null;
     let path = shown.get(key);
     if (!path) {
       path = `/f/${folder}/${[...shown.keys()].filter((k) => k.startsWith(`${folder}:`)).length + 1}`;
       shown.set(key, path);
-      out.set(path, { name: path.slice(3).replace("/", "-"), mime: f.mime.toLowerCase(), bytes: f.bytes });
+      out.set(path, { name: path.slice(3).replace("/", "-"), mime: typed(f).mime, bytes: f.bytes });
     }
     return path;
   };

@@ -20,7 +20,9 @@ const hdlr = (kind: string) => box("hdlr", zeros(8), word(kind), zeros(13));
 const trak = (kind: string, w = 0, h = 0) => box("trak", tkhd(w, h), box("mdia", box("mdhd", zeros(24)), hdlr(kind)));
 const film = trak("vide", 1080, 1920), sound = trak("soun");
 const moov = (...inside: Bytes[]) => box("moov", ...inside);
-const mp4 = (...boxes: Bytes[]) => new Uint8Array(boxes.flat());
+const raw = (...boxes: Bytes[]) => new Uint8Array(boxes.flat());
+// With something to play, as a real file has.
+const mdat = box("mdat", zeros(4)), mp4 = (...boxes: Bytes[]) => raw(...boxes, mdat);
 const good = { seconds: 14.6, width: 1080, height: 1920, audio: false };
 const text = (s: string) => new TextEncoder().encode(s);
 
@@ -39,8 +41,8 @@ describe("a video's own header", () => {
     expect(videoInfo(mp4(ftyp(), moov(mvhd1(600, be64(8760)), box("trak", tkhd1(1080, 1920), box("mdia", hdlr("vide"))))))).toEqual(good);
     const wide = [...be32(1), ...word("mdat"), ...be64(116), ...zeros(100)];
     expect(videoInfo(mp4(ftyp(), wide, moov(mvhd(), film)))).toEqual(good);
-    expect(videoInfo(mp4(ftyp(), moov(mvhd(), film), [...be32(0), ...word("mdat"), ...zeros(40)]))).toEqual(good);
-    expect(videoInfo(mp4(ftyp(), [...be32(0), ...moov(mvhd(), film).slice(4)]))).toEqual(good);
+    expect(videoInfo(raw(ftyp(), moov(mvhd(), film), [...be32(0), ...word("mdat"), ...zeros(40)]))).toEqual(good);
+    expect(videoInfo(raw(ftyp(), mdat, [...be32(0), ...moov(mvhd(), film).slice(4)]))).toEqual(good);
   });
   it("reads a file that sits inside a larger buffer", () => {
     const file = mp4(ftyp(), moov(mvhd(), film)), room = new Uint8Array(file.length + 200).fill(255);
@@ -54,15 +56,17 @@ describe("a video's own header", () => {
     expect(videoInfo(mp4(box("ftyp", word("iso")), moov(mvhd(), film)))).toBeNull();
     expect(videoInfo(mp4(ftyp()))).toBeNull();
   });
+  it("refuses a file with nothing in it to play", () => {
+    expect(videoInfo(raw(ftyp(), moov(mvhd(), film)))).toBeNull();
+    expect(videoInfo(raw(ftyp(), moov(mvhd(), film), box("mdat")))).toBeNull();
+    expect(videoInfo(raw(ftyp(), box("mdat"), moov(mvhd(), film), mdat))).toEqual(good);
+  });
   it("refuses a file cut off anywhere, and never throws", () => {
-    const whole = mp4(ftyp(), moov(mvhd(), film, sound), box("mdat", zeros(64)));
+    const whole = raw(ftyp(), moov(mvhd(), film, sound), box("mdat", zeros(64)));
     expect(videoInfo(whole)).toEqual({ ...good, audio: true });
-    const boundary = whole.length - 72;
-    for (let n = 0; n < whole.length; n++) {
-      // A few stray bytes after the last whole box are too short to be a box, so they are passed over.
-      if (n >= boundary && n < boundary + 8) continue;
-      expect(videoInfo(whole.subarray(0, n)), `${n} bytes`).toBeNull();
-    }
+    for (let n = 0; n < whole.length; n++) expect(videoInfo(whole.subarray(0, n)), `${n} bytes`).toBeNull();
+    // A few stray bytes after the last whole box are too short to be a box, so they are passed over.
+    expect(videoInfo(raw([...whole], zeros(7)))).toEqual({ ...good, audio: true });
   });
   it("refuses boxes that lie about their size", () => {
     const after = moov(mvhd(), film);
@@ -105,9 +109,9 @@ describe("a video's own header", () => {
     const many = (n: number) => { const b = new Uint8Array(n * 8); for (let i = 0; i < n; i++) b.set([0, 0, 0, 8, 102, 114, 101, 101], i * 8); return b; };
     const join = (...p: (Uint8Array | Bytes)[]) => { const out = new Uint8Array(p.reduce((n, x) => n + x.length, 0)); let at = 0; for (const x of p) { out.set(x, at); at += x.length; } return out; };
     const head = moov(mvhd(), film), few = many(9000), lots = many(3_000_000), began = performance.now();
-    expect(videoInfo(join(ftyp(), few, head))).toEqual(good);
-    expect(videoInfo(join(ftyp(), lots, head))).toBeNull();
-    expect(videoInfo(join(ftyp(), be32(lots.length + 8), word("moov"), lots))).toBeNull();
+    expect(videoInfo(join(ftyp(), few, head, mdat))).toEqual(good);
+    expect(videoInfo(join(ftyp(), lots, head, mdat))).toBeNull();
+    expect(videoInfo(join(ftyp(), be32(lots.length + 8), word("moov"), lots, mdat))).toBeNull();
     // Boxes nested far deeper than any video needs are never entered.
     let deep: Bytes = []; for (let i = 0; i < 2000; i++) deep = [...be32(deep.length + 8), ...word("moov"), ...deep];
     expect(videoInfo(mp4(ftyp(), deep))).toBeNull();
@@ -134,9 +138,9 @@ describe("the frames of a video", () => {
   });
   const frame = (at: number, over: Partial<SceneFile> = {}): SceneFile => ({ name: `frame-${at}.jpg`, mime: "image/jpeg", from: "clip.mp4", at, bytes: jpeg(300, 200), ...over });
   it("are given in order, only this video's and only those that can be shown", () => {
-    const files = [frame(9), frame(0), frame(2, { bytes: text("<svg/>") }), frame(1, { from: "other.mp4" }), frame(3, { bytes: new Uint8Array(0), late: true }), frame(10),
+    const files = [frame(9), frame(0), frame(2, { bytes: text("<svg/>") }), frame(4, { bytes: png(300, 200) }), frame(1, { from: "other.mp4" }), frame(3, { bytes: new Uint8Array(0), late: true }), frame(10),
       { name: "clip.mp4", mime: "video/mp4", bytes: new Uint8Array(4) }, { name: "a.jpg", mime: "image/jpeg", from: "clip.mp4", bytes: jpeg(9, 9) }];
-    expect(framesOf(files, "clip.mp4").map((f) => f.at)).toEqual([0, 9, 10]);
+    expect(framesOf(files, "clip.mp4").map((f) => f.at)).toEqual([0, 4, 9, 10]);
     expect(files[0]!.at).toBe(9);
     expect(framesOf([], "clip.mp4")).toEqual([]);
   });

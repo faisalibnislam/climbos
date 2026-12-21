@@ -4,6 +4,7 @@ import { articleScene } from "./article.ts";
 import { feedScene } from "./feed.ts";
 import { inboxScene } from "./inbox.ts";
 import { pageScene } from "./page.ts";
+import { typed } from "./picture.ts";
 import { profileScene } from "./profile.ts";
 import { resultsScene } from "./results.ts";
 import { screensScene } from "./screens.ts";
@@ -11,7 +12,7 @@ import { screensScene } from "./screens.ts";
 export { escape } from "./html.ts";
 export { fillers, type Filler } from "./fillers.ts";
 export { cueAt, cuesOf, framesOf, frameTimes, speechOf, videoInfo, videoRefusal, VIDEO_MIMES, type Cue } from "./media.ts";
-export { pictureSize, shown } from "./picture.ts";
+export { pictureSize, shown, type PictureLimit } from "./picture.ts";
 export { articleScene, feedScene, profileScene, screensScene };
 export { INBOX_OTHERS } from "@climbos/engine";
 export { bankResults, fitResults, namesBrand, REAL_BRANDS, type Organic, type OtherAd, type Own, type Results } from "./results-bank.ts";
@@ -36,7 +37,9 @@ export type Scene = { html: string; files: Map<string, SceneFile>; read?: string
 const DRAWN = { feed: feedScene, article: articleScene, profile: profileScene, screens: screensScene };
 
 // `shown` is the ad's words this searcher is given (adShown in the engine): the scene can't work them out, as they depend on the whole setup.
-export function scene(subject: Subject, files: SceneFile[], device: Device, email?: Email, shown?: Shown): Scene {
+export function scene(subject: Subject, given: SceneFile[], device: Device, email?: Email, shown?: Shown): Scene {
+  // Every scene serves a picture under the type its bytes are, not the one its name claims.
+  const files = given.map(typed);
   if (KINDS[subject.type]?.serp) return resultsScene(subject, device, shown);
   const own = KINDS[subject.type]?.scene;
   if (own) return DRAWN[own](subject, files, device);
