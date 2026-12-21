@@ -1,7 +1,7 @@
 // Which earlier test a new one is compared with. The web app uses the same rule.
 type Like = { host: string; status: string; date: number; kind?: string | null; relation?: string | null; uuid?: string; retestOf?: string | null; condition?: string | null; study?: string | null; audience?: { set: string } | null; subject?: string | null };
 /** The landing page of an ad-to-page test: only the people who clicked the ad played it, so it is never a website's past. */
-const landing = (r: Pick<Like, "relation" | "subject">) => r.relation === "adToPage" && !r.subject;
+export const landing = (r: Pick<Like, "relation" | "subject">) => r.relation === "adToPage" && !r.subject;
 /**
  * The newest earlier report of the same kind on the same website. A draft of a design is never the website's past. `list` is newest first.
  * A test of a page, an email or anything else that isn't the website is compared only with tests of the same type on that host.

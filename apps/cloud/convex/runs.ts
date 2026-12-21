@@ -10,6 +10,7 @@ import { atLeast, caller, limit, member, membership, type Scope } from "./access
 import { folderOf } from "./folders";
 import { announce } from "./hooks";
 import { journey } from "./journeys";
+import { forget } from "./outcomes";
 import { DAY, fail, MINUTE, randomToken, text } from "./lib";
 import { liveViewFor, monthLimit } from "./models";
 import { DOLLAR } from "./money";
@@ -390,6 +391,7 @@ export const remove = internalMutation({
     if (!program && run.by !== user?._id) await member(ctx, args.token, team._id, "admin");
     const now = Date.now();
     await ctx.db.patch(run._id, { deletedAt: now, updatedAt: now, command: "cancel" });
+    await forget(ctx, run);
     await endIfEmpty(ctx, run.study);
   },
 });

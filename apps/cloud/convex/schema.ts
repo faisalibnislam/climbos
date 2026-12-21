@@ -330,7 +330,10 @@ export default defineSchema({
     /** The compared test's pair, copied from its run so the score doesn't load the run. */ pair: v.optional(v.string()),
     /** Copied from the run when the result was added: its type ("website" for a run without one) and the model. Older rows have neither. */ subject: v.optional(v.string()), model: v.optional(v.string()),
     /** For a rate: the simulated people's own share, in percent, when the run had its counts. */ sim: v.optional(v.number()),
-  }).index("by_run", ["run"]).index("by_team_measure", ["team", "measure"]).index("by_team_subject", ["team", "subject", "measure"]).index("by_subject", ["subject", "measure"]),
+    /** For a winner: what every side had when it was added, once all were over, so the score doesn't open the tests. Older rows go by their runs. */
+    sides: v.optional(v.array(v.object({ side: v.number(), subject: v.optional(v.string()), score: v.optional(v.number()), signals: v.optional(signals) }))),
+    /** Its test was deleted. It stops counting at once, and is erased with the test. */ gone: v.optional(v.boolean()),
+  }).index("by_run", ["run"]).index("by_team_measure", ["team", "measure"]).index("by_team_subject", ["team", "subject", "measure"]).index("by_subject", ["subject", "measure"]).index("by_pair", ["pair"]),
 
   // "Was this useful?" on a finding: one vote per person and finding. Only the area and the counts ever reach a prompt.
   findingVotes: defineTable({

@@ -4,6 +4,7 @@ import { v } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internalMutation, internalQuery, type MutationCtx, type QueryCtx } from "./_generated/server";
 import { member } from "./access";
+import { forget } from "./outcomes";
 import { fail } from "./lib";
 import { folderOf } from "./folders";
 import { shownPeople } from "./runs";
@@ -164,7 +165,7 @@ export const remove = internalMutation({
     let count = 0;
     for (const r of all) {
       const both = r.pair ? await ctx.db.query("runs").withIndex("by_pair", (q) => q.eq("pair", r.pair)).take(4) : [r];
-      for (const x of both) if (!x.deletedAt) { await ctx.db.patch(x._id, { deletedAt: now, updatedAt: now, command: "cancel" }); count += 1; }
+      for (const x of both) if (!x.deletedAt) { await ctx.db.patch(x._id, { deletedAt: now, updatedAt: now, command: "cancel" }); await forget(ctx, x); count += 1; }
     }
     for (const study of new Set(all.map((r) => r.study))) await endIfEmpty(ctx, study);
     for (const host of hosts) {

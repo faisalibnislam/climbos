@@ -143,6 +143,11 @@ const oldRow = async (t: T, uuid: string, more: { measure: "clickRate" | "winner
 async function rising(t: T, who: Who, count: number, model = "claude-a", subject = "searchAd") {
   for (let k = 1; k <= count; k++) await rate(t, who, await typed(t, who.team, { subject, model, signals: { people: 10, clicked: k, acted: 0 } }), "clickRate", k / 2);
 }
+async function staffed(t: T) {
+  const boss = await join(t, "boss@climbos.test");
+  await t.run(async (c) => { const u = await c.db.query("users").withIndex("by_email", (q) => q.eq("email", "boss@climbos.test")).unique(); await c.db.patch(u!._id, { staff: true }); });
+  return boss;
+}
 async function versions(t: T, team: Id<"teams">, sides: More[], relation: "versions" | "adToPage" = "versions") {
   const pair = `typed-pair-${++n}`, uuids: string[] = [];
   for (const [side, more] of sides.entries()) uuids.push(await typed(t, team, { ...more, pair, side, relation }));
@@ -187,8 +192,7 @@ describe("real results by test type", () => {
     expect((await t.query(i.outcomes.byType, owner)).map((r) => [r.subject, r.measure, r.results])).toEqual([["newsletter", "clickRate", 5], ["searchAd", "clickRate", 5]]);
   });
   test("models is for climbOS staff only, and gives counts and nothing else", async () => {
-    const t = start(), owner = await join(t, "ann@example.com"), other = await join(t, "bo@example.com"), boss = await join(t, "boss@climbos.test");
-    await t.run(async (c) => { const u = await c.db.query("users").withIndex("by_email", (q) => q.eq("email", "boss@climbos.test")).unique(); await c.db.patch(u!._id, { staff: true }); });
+    const t = start(), owner = await join(t, "ann@example.com"), other = await join(t, "bo@example.com"), boss = await staffed(t);
     // Two teams, one model: pairs stay inside each team, so 3 + 1 of them and not 10.
     await rising(t, owner, 3); await rising(t, other, 2);
     await rising(t, owner, 4, "claude-b"); // too few
@@ -242,5 +246,93 @@ describe("runs.save keeps the counts", () => {
     await t.mutation(i.runs.save, { uuid, by: { lease }, visits: [] });
     await t.mutation(i.runs.save, { uuid, by: { lease }, visits: [], signals: { people: 2, acted: 9 } });
     expect(await runNamed(t, uuid)).toMatchObject({ signals, model: "m".repeat(80) });
+  });
+});
+
+describe("which results count", () => {
+  test("a landing page's people are only the ones who clicked, so its rates never count as a website's; its ad's do", async () => {
+    const t = start(), owner = await join(t, "ann@example.com"), boss = await staffed(t);
+    for (let k = 1; k <= 5; k++) {
+      const [ad, page] = await versions(t, owner.team, [{ subject: "searchAd", model: "claude-a", signals: { people: 10, clicked: k, acted: 0 } }, { model: "claude-a", signals: { people: 10, acted: k } }], "adToPage");
+      await rate(t, owner, ad!, "clickRate", k);
+      await rate(t, owner, page!, "conversionRate", k);
+    }
+    const pages = (await stored(t)).filter((o) => o.measure === "conversionRate");
+    expect(pages.map((o) => o.value)).toEqual([1, 2, 3, 4, 5]);
+    for (const o of pages) expect(o).not.toHaveProperty("sim");
+    const ads = { results: 5, pairs: 10, agreed: 10 };
+    expect(await t.query(i.outcomes.byType, owner)).toEqual([{ subject: "searchAd", measure: "clickRate", ...ads }]);
+    expect(await t.query(i.outcomes.models, { token: boss.token })).toEqual([{ subject: "searchAd", model: "claude-a", ...ads }]);
+  });
+  test("a deleted test's results stop counting at once, one by one or with its whole website", async () => {
+    const t = start(), owner = await join(t, "ann@example.com"), boss = await staffed(t);
+    await rising(t, owner, 6);
+    const first = (await t.run(async (c) => (await c.db.query("runs").collect())[0]!)).uuid;
+    await t.mutation(i.runs.remove, { ...owner, uuid: first });
+    expect(await t.query(i.outcomes.byType, owner)).toMatchObject([{ results: 5 }]);
+    expect(await t.query(i.outcomes.models, { token: boss.token })).toMatchObject([{ results: 5 }]);
+    await t.mutation(i.projects.remove, { ...owner, hosts: ["larkfield.example"] });
+    expect(await t.query(i.outcomes.byType, owner)).toEqual([]);
+    expect(await t.query(i.outcomes.models, { token: boss.token })).toEqual([]);
+  });
+  test("models counts tests, not rates, and needs two to compare", async () => {
+    const t = start(), owner = await join(t, "ann@example.com"), boss = await staffed(t), two = async (k: number, same: boolean) => {
+      const uuid = await typed(t, owner.team, { subject: same ? "coldEmail" : "newsletter", model: "claude-a", signals: { people: 10, opened: same ? 5 : k, clicked: same ? 5 : k, acted: 0 } });
+      await rate(t, owner, uuid, "openRate", k); await rate(t, owner, uuid, "clickRate", k);
+    };
+    for (let k = 1; k <= 4; k++) await two(k, false);
+    for (let k = 1; k <= 5; k++) await two(k, true); // every share is the same, so there is nothing to compare
+    expect(await t.query(i.outcomes.models, { token: boss.token })).toEqual([]);
+    await two(5, false);
+    expect(await t.query(i.outcomes.models, { token: boss.token })).toEqual([{ subject: "newsletter", model: "claude-a", results: 5, pairs: 20, agreed: 20 }]);
+  });
+  test("forRun counts only the sides that are still there", async () => {
+    const t = start(), owner = await join(t, "ann@example.com"), [a, , c] = await versions(t, owner.team, [{}, {}, {}]);
+    await t.mutation(i.runs.remove, { ...owner, uuid: c! });
+    expect(await t.query(i.outcomes.forRun, { ...owner, uuid: a! })).toMatchObject({ sides: 2 });
+  });
+});
+
+describe("the winner score reads little and compares what is there", () => {
+  const five = async (t: T, who: Who) => { for (let k = 0; k < 5; k++) { const [a] = await pair(t, who.team, [80, 60]); await winner(t, who, a, 0); } };
+  test("a winner that is deleted or has no grade is no disagreement: that comparison is skipped", async () => {
+    const t = start(), owner = await join(t, "ann@example.com");
+    await five(t, owner);
+    const [, , ungraded] = await versions(t, owner.team, [{ score: 80 }, { score: 60 }, {}]);
+    await winner(t, owner, ungraded!, 2);
+    const [kept, , gone] = await versions(t, owner.team, [{ score: 80 }, { score: 60 }, { score: 90 }]);
+    await winner(t, owner, kept!, 2);
+    expect(await score(t, owner)).toEqual({ pairs: 6, agreed: 6 });
+    await t.mutation(i.runs.remove, { ...owner, uuid: gone! });
+    expect(await score(t, owner)).toEqual({ pairs: 5, agreed: 5 });
+  });
+  test("a winner keeps what its sides had, so the score doesn't open the tests", async () => {
+    const t = start(), owner = await join(t, "ann@example.com"), signals = { people: 10, opened: 3, acted: 0 };
+    const [a] = await versions(t, owner.team, [{ subject: "newsletter", score: 80, signals }, { subject: "newsletter", score: 60, signals: { ...signals, opened: 6 } }]);
+    await winner(t, owner, a!, 1);
+    expect((await stored(t))[0]!.sides).toEqual([{ side: 0, subject: "newsletter", score: 80, signals }, { side: 1, subject: "newsletter", score: 60, signals: { ...signals, opened: 6 } }]);
+    await five(t, owner);
+    await t.run(async (c) => { for (const r of await c.db.query("runs").collect()) await c.db.patch(r._id, { score: undefined, signals: undefined }); });
+    expect(await score(t, owner)).toEqual({ pairs: 6, agreed: 6 });
+  });
+  test("a winner added before every side was over follows the tests until they are", async () => {
+    const t = start(), owner = await join(t, "ann@example.com");
+    await five(t, owner);
+    const [a, b] = await versions(t, owner.team, [{ score: 80 }, {}]);
+    await patch(t, b!, { status: "running" });
+    await winner(t, owner, a!, 0);
+    expect(await score(t, owner)).toEqual({ pairs: 5, agreed: 5 });
+    await patch(t, b!, { status: "finished", score: 90 });
+    expect(await score(t, owner)).toEqual({ pairs: 6, agreed: 5 });
+  });
+  test("older winners read the newest tests first and stop before they have read too much", async () => {
+    const t = start(), owner = await join(t, "ann@example.com"), body = JSON.stringify({ text: "x".repeat(900_000) });
+    for (let k = 0; k < 12; k++) {
+      const [a, b] = await versions(t, owner.team, [{ score: 80 }, { score: 60 }]);
+      for (const u of [a!, b!]) await patch(t, u, { body });
+      await oldRow(t, a!, { measure: "winner", winnerSide: k < 6 ? 1 : 0, pair: (await runNamed(t, a!)).pair });
+    }
+    // Two tests of 0.9 MB each time, up to 8 MB: the newest five, which all agreed.
+    expect(await score(t, owner)).toEqual({ pairs: 5, agreed: 5 });
   });
 });

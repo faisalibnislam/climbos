@@ -30,11 +30,17 @@ export function simOf(measure: string, signals: Signals | undefined): number | u
   return share === undefined ? undefined : Math.round(100 * share);
 }
 
-/** Of every two tests that differ in both, how often the one with the higher real rate also had the higher simulated share. */
-export function agreementOf(rows: { run: string; value: number; sim: number; at: number }[]): { results: number; pairs: number; agreed: number } {
-  const latest = new Map<string, (typeof rows)[number]>();
+type Row = { run: string; value: number; sim: number; at: number };
+/** The rows that count: each test's newest, for the newest tests. */
+export function newestOf(rows: Row[]): Row[] {
+  const latest = new Map<string, Row>();
   for (const r of rows) if (!latest.has(r.run) || r.at > latest.get(r.run)!.at) latest.set(r.run, r);
-  const list = [...latest.values()].sort((a, b) => b.at - a.at).slice(0, NEWEST);
+  return [...latest.values()].sort((a, b) => b.at - a.at).slice(0, NEWEST);
+}
+
+/** Of every two tests that differ in both, how often the one with the higher real rate also had the higher simulated share. */
+export function agreementOf(rows: Row[]): { results: number; pairs: number; agreed: number } {
+  const list = newestOf(rows);
   let pairs = 0, agreed = 0;
   list.forEach((a, n) => {
     for (const b of list.slice(n + 1)) {
@@ -48,14 +54,19 @@ export function agreementOf(rows: { run: string; value: number; sim: number; at:
 
 /** The signal that decides a comparison of each type. Every other type goes by the grade. */
 const DECIDES: Record<string, Signal> = { searchAd: "clicked", newsletter: "opened", coldEmail: "opened" };
+export type Side = { side: number; subject?: string; score?: number; signals?: Signals };
 /**
- * The side the simulated people preferred, or null without a single highest one. It compares shares of the people who finished.
+ * The sides that can be compared, with what decides: their share of the people who finished.
  * When any side lacks the counts, as every test from before they were saved does, all sides go by their grade.
  */
-export function preferredSide(sides: { side: number; subject?: string; score?: number; signals?: Signals }[]): number | null {
+export function comparedSides(sides: Side[]): { side: number; value: number }[] {
   const shares = sides.map((s) => { const key = DECIDES[s.subject ?? ""]; return key && s.subject === sides[0]!.subject ? shareOf(s.signals, key) : undefined; });
   const values = shares.includes(undefined) ? sides.map((s) => s.score) : shares;
-  const known = sides.flatMap((s, n) => (values[n] === undefined ? [] : [{ side: s.side, value: values[n]! }]));
+  return sides.flatMap((s, n) => (values[n] === undefined ? [] : [{ side: s.side, value: values[n]! }]));
+}
+/** The side the simulated people preferred, or null without a single highest one. */
+export function preferredSide(sides: Side[]): number | null {
+  const known = comparedSides(sides);
   if (known.length < 2) return null; // nothing to compare it with
   const most = Math.max(...known.map((k) => k.value)), top = known.filter((k) => k.value === most);
   return top.length === 1 ? top[0]!.side : null;
