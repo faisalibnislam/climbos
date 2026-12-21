@@ -356,6 +356,38 @@ describe("the line of waiting tests", () => {
     expect(got.left).toHaveLength(2);
     expect(got.mb).toBeLessThan(8);
   });
+  const SOCIAL = ["website", "page", "newsletter", "coldEmail", "searchAd", "socialAd", "socialPost", "panel"];
+  const panelOf = (t: T, who: Who) => t.run(async (c) => c.db.insert("panels", { team: who.team, host: "larkfield.example", name: "R", people: "[]", size: 0, by: (await c.db.query("users").first())!._id, at: 1 }));
+  test("an old runner passes over the kinds it doesn't know and panel tests, and takes the website behind them; a new one takes the oldest", async () => {
+    const t = start(), ann = await ready(t), panel = await panelOf(t, ann);
+    await inLine(t, ann, [{ uuid: "social-1", subject: "socialAd" }, ...Array.from({ length: 99 }, () => ({ subject: "socialPost" })), { uuid: "panel", panel }, { uuid: "site", date: 2 }]);
+    expect((await claim(t))?.uuid).toBe("site");
+    expect(await claim(t)).toBeNull();
+    expect((await t.mutation(i.runs.claim, { kinds: SOCIAL }))?.uuid).toBe("social-1");
+  });
+  test("every old kind goes to an old runner; a panel test needs its kind and the word panel", async () => {
+    const t = start(), ann = await ready(t), panel = await panelOf(t, ann), teams = await Promise.all(["A", "B"].map((n) => team(t, n)));
+    await inLine(t, ann, [{ subject: "page" }, { subject: "newsletter" }, { subject: "coldEmail", team: teams[0] }, { subject: "searchAd", team: teams[0] }, { uuid: "mix", subject: "socialAd", panel, team: teams[1], date: 2 }]);
+    for (const kind of ["page", "newsletter", "coldEmail", "searchAd"]) expect((await claim(t))?.subject).toBe(kind);
+    for (const kinds of [undefined, ["socialAd"], ["panel"]]) expect(await t.mutation(i.runs.claim, kinds ? { kinds } : {})).toBeNull();
+    expect((await t.mutation(i.runs.claim, { kinds: ["socialAd", "panel"] }))?.uuid).toBe("mix");
+  });
+  test("lost tests an old runner can't play go back in line, keep their tries and free their team's places at once", async () => {
+    const t = start(), ann = await ready(t), gone = { status: "running" as const, subject: "socialAd", lease: "x", leaseUntil: 1, attempts: 2 };
+    await inLine(t, ann, [{ uuid: "s1", ...gone }, { uuid: "s2", ...gone }, { uuid: "site", date: 2 }]);
+    expect((await claim(t))?.uuid).toBe("site");
+    const after = await t.run(async (c) => (await c.db.query("runs").collect()).filter((r) => r.subject));
+    expect(after.map((r) => [r.status, r.lease, r.leaseUntil, r.attempts])).toEqual([["queued", undefined, undefined, 2], ["queued", undefined, undefined, 2]]);
+    expect(await t.mutation(i.runs.claim, { kinds: SOCIAL })).toMatchObject({ uuid: "s1" });
+  });
+  test("tidying still happens for every runner, and a look cut off by tests it can't play is said", async () => {
+    const t = start(), ann = await ready(t), panel = await panelOf(t, ann);
+    await inLine(t, ann, [{ uuid: "tried", subject: "socialAd", attempts: 4 }, { uuid: "deleted", panel, deletedAt: 1 }]);
+    expect(await claim(t)).toBeNull();
+    expect((await t.run(async (c) => c.db.query("runs").collect())).map((r) => r.status)).toEqual(["failed", "failed"]);
+    await inLine(t, ann, [...Array.from({ length: 40 }, () => ({ subject: "socialAd", body: kb(400) })), { uuid: "site", date: 2 }]);
+    expect(await measured(t)).toMatchObject({ uuid: null, left: [expect.stringContaining("waiting tests")] });
+  });
   test("the earlier report is looked for within what is left, on this website only", async () => {
     const t = start(), ann = await ready(t), before = (count: number, size: number, o: Partial<Doc<"runs">> = {}) => Array.from({ length: count }, (_, n) => ({ status: "finished" as const, score: 50, body: kb(size), date: 10 + n, ...o }));
     // A quick check is never compared with a full test, so every one of these is read in vain.

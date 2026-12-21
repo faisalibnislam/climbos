@@ -538,10 +538,16 @@ async function* inLine(ctx: MutationCtx, lost: Doc<"runs">[], spent: Spent) {
   yield* within(ctx.db.query("runs").withIndex("by_status", (q) => q.eq("place", "cloud").eq("status", "queued")), spent, READ.line, "waiting tests", MOST_LOOK);
 }
 
-/** Hands the oldest waiting test to a runner, or one whose runner went silent. */
+/** What a runner that doesn't say what it can play can play: every kind from before runners said so. */
+const FIRST_KINDS = ["website", "page", "newsletter", "coldEmail", "searchAd"];
+/**
+ * Hands the oldest waiting test to a runner, or one whose runner went silent. `kinds` is what this runner can play: the types of test,
+ * "website" for one without a type, and "panel" for tests played by a panel. Any other test stays in line for a runner that can.
+ */
 export const claim = internalMutation({
-  args: {},
-  handler: async (ctx) => {
+  args: { kinds: v.optional(v.array(v.string())) },
+  handler: async (ctx, args) => {
+    const kinds = new Set(args.kinds ?? FIRST_KINDS), plays = (run: Doc<"runs">) => kinds.has(run.subject ?? "website") && (!run.panel || kinds.has("panel"));
     const now = Date.now(), spent: Spent = { read: 0 }, MOST = 200;
     const all = async (status: "running" | "paused") => {
       const rows: Doc<"runs">[] = [];
@@ -573,6 +579,14 @@ export const claim = internalMutation({
         continue;
       }
       if (run.status === "queued") open.add(run.uuid);
+      if (!plays(run)) {
+        // A lost one waits in line again, so it doesn't hold one of its team's places until a runner that can play it comes.
+        if (run.status === "running") {
+          await ctx.db.patch(run._id, { status: "queued", lease: undefined, leaseUntil: undefined, updatedAt: now });
+          busy.splice(busy.indexOf(run), 1);
+        }
+        continue;
+      }
       // A landing page waits for its ad side, and ends with it even while its team is at its limit.
       if (run.relation === "adToPage" && run.side === 1 && run.pair && open.has(run.pair)) continue;
       const first = await adSide(ctx, run);
