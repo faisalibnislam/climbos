@@ -5,6 +5,8 @@ import { completed, type Persona, type Run, type Visit } from "./types.ts";
 
 /** The scene's paths. The scene draws them and the engine counts them. */
 export const INBOX = { list: "/", email: "/email", reply: "/email/reply", sent: "/email/sent", spam: "/email/spam", deleted: "/email/deleted", link: "/email/link/", other: "/other/" } as const;
+/** How many other emails the inbox shows beside the one under test. The scene draws this many and the report says it. */
+export const INBOX_OTHERS = 8;
 
 export type InboxActs = { opened: boolean; openedAt: number | null; drafted: boolean; replied: boolean; spam: boolean; deleted: boolean; clicks: number; others: number };
 
@@ -75,7 +77,7 @@ export function inboxFigures(run: Run, _from?: FaceSource): string {
   const s = inboxSummary(run), kind = kindOf(run.setup);
   if (!s || !s.readers) return "";
   const rows = [["Opened it", s.opened], ["Started a reply", s.drafted], ["Replied", s.replied], ["Clicked a link", s.clicked], ["Reported spam", s.spam], ["Deleted it", s.deleted]] as const;
-  return block("What readers did in the inbox", `${plural(s.readers, kind.reader)} saw it among 8 other emails.`, `<div class=rf-units>${rows.map(([name, n]) => row(name, n, s.readers)).join("")}</div><p class=rf-note>${e(kind.caveat ?? "")}</p>`);
+  return block("What readers did in the inbox", `${plural(s.readers, kind.reader)} saw it among ${INBOX_OTHERS} other emails.`, `<div class=rf-units>${rows.map(([name, n]) => row(name, n, s.readers)).join("")}</div><p class=rf-note>${e(kind.caveat ?? "")}</p>`);
 }
 
 /** The sides side by side, on the people who finished every one. */

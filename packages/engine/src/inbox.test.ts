@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import raw from "../shared/examples.json" with { type: "json" };
-import { completed, INBOX, inboxActs, inboxFigures, inboxSummary, inboxVersus, inboxVersusFigures, personas, prefersDark, type Run, type Step, type Visit } from "./index.ts";
+import { completed, INBOX, INBOX_OTHERS, inboxActs, inboxFigures, inboxSummary, inboxVersus, inboxVersusFigures, personas, prefersDark, type Run, type Step, type Visit } from "./index.ts";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const base = (raw as any).run as Run;
@@ -89,6 +89,11 @@ describe("figures", () => {
     const r = mail("newsletter", done.map((v, i) => visit(`V${i}`, i % 2 ? ["/", "/email"] : ["/"], v)));
     expect(inboxFigures(r)).toContain("don’t predict open");
     expect(inboxFigures(base)).toBe("");
+  });
+  test("says how many other emails the scene drew beside it", () => {
+    const r = mail("newsletter", done.map((v) => visit(v.id, ["/"], v)));
+    expect(INBOX_OTHERS).toBe(8);
+    expect(inboxFigures(r)).toContain(`among ${INBOX_OTHERS} other emails`);
   });
   test("a versus says it too", () => {
     const r = mail("coldEmail", done.slice(0, 3).map((v) => visit(v.id, ["/", "/email"], v)));

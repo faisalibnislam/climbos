@@ -1,0 +1,253 @@
+import { readFile } from "node:fs/promises";
+import { describe, expect, it } from "vitest";
+import { INBOX, INBOX_OTHERS as ENGINE_OTHERS, type Subject } from "@climbos/engine";
+import { emailOf, type Email } from "@climbos/email";
+import { fillers, INBOX_OTHERS, scene, type Scene } from "./index.ts";
+import POOL from "./fillers.json" with { type: "json" };
+
+const subject = (over: Partial<Subject> = {}): Subject => ({ type: "newsletter", title: "Our winter sale starts now", files: [], fields: {}, ...over });
+const email = (over: Partial<Email> = {}): Email => ({
+  subject: "Our winter sale starts now", preview: "Thirty percent off every coat this week", fromName: "Pinecone Outfitters", fromAddress: "hello@pinecone.example", replyTo: null,
+  html: `<style>.hero{color:#123}</style><p class="hero">Hello there</p><p><a href="https://shop.example/coats">See the coats</a> or <a href="mailto:help@pinecone.example">write to us</a>.</p>`,
+  text: null, source: "html", parts: { html: true, text: false }, dkim: [], listUnsubscribe: null, listUnsubscribePost: null, authResults: [], inline: [], size: 100, droppedInline: 0, htmlCut: false,
+  ...over,
+});
+const page = (s: Scene, path: string) => {
+  const f = s.files.get(path);
+  if (!f) throw new Error(`no page at ${path}`);
+  expect(f.mime).toBe("text/html");
+  return new TextDecoder().decode(f.bytes);
+};
+const rows = (html: string) => [...html.matchAll(/<a class="row[^"]*" href="([^"]+)"/g)].map((m) => m[1]!);
+const BRANDS = /gmail|google|outlook|microsoft|apple|amazon|netflix|paypal|facebook|linkedin/i;
+
+describe("the inbox scene", () => {
+  it("lists the tested email among 8 others, once", () => {
+    for (const device of ["desktop", "phone"] as const) {
+      const s = scene(subject(), [], device, email());
+      expect(rows(s.html)).toHaveLength(9);
+      expect(rows(s.html).filter((r) => r === INBOX.email)).toHaveLength(1);
+      expect(s.html.split("Our winter sale starts now").length - 1).toBe(1);
+      expect(s.html.split("Thirty percent off every coat this week").length - 1).toBe(1);
+      expect(s.read).toBe("/email");
+      expect(s.email?.subject).toBe("Our winter sale starts now");
+    }
+  });
+  it("the filler count is the engine's, one number for both", () => {
+    expect(INBOX_OTHERS).toBe(8);
+    expect(INBOX_OTHERS).toBe(ENGINE_OTHERS);
+  });
+  it("draws the same seed byte for byte, and another seed differently", () => {
+    const a = scene(subject(), [], "desktop", email()), b = scene(subject(), [], "desktop", email());
+    expect(a.html).toBe(b.html);
+    expect([...a.files.keys()]).toEqual([...b.files.keys()]);
+    for (const [k, f] of a.files) expect(Buffer.from(f.bytes).equals(Buffer.from(b.files.get(k)!.bytes))).toBe(true);
+    const other = scene(subject({ fields: { seed: "another" } }), [], "desktop", email());
+    const at = (s: Scene) => rows(s.html).indexOf(INBOX.email);
+    expect(at(other) !== at(a) || other.html !== a.html).toBe(true);
+  });
+  it("puts the tested email at row 2 to 6, unread", () => {
+    const seen = new Set<number>();
+    for (let i = 0; i < 60; i++) {
+      const s = scene(subject({ fields: { seed: `s${i}` } }), [], "desktop", email());
+      const at = rows(s.html).indexOf(INBOX.email);
+      seen.add(at);
+      expect(s.html).toMatch(/<a class="row unread" href="\/email">/);
+    }
+    expect([...seen].sort()).toEqual([1, 2, 3, 4, 5]);
+  });
+  it("shows the unread count beside Inbox on desktop", () => {
+    const s = scene(subject(), [], "desktop", email());
+    expect(s.html).toMatch(/Inbox<span class="count">6<\/span>/);
+    for (const name of ["Starred", "Sent", "Drafts", "Spam", "Trash"]) expect(s.html).toContain(`>${name}<`);
+    expect(s.html).toContain(">Mail<");
+    expect(s.html).toMatch(/<input[^>]+placeholder="Search mail"/);
+  });
+  it("each filler opens on its own page with a Back link", () => {
+    const s = scene(subject(), [], "desktop", email());
+    const others = rows(s.html).filter((r) => r.startsWith(INBOX.other));
+    expect(others).toEqual(Array.from({ length: 8 }, (_, i) => `/other/${i + 1}`));
+    for (const o of others) expect(page(s, o)).toMatch(/<a class="back" href="\/">Back<\/a>/);
+  });
+});
+
+describe("fillers", () => {
+  it("are 8 from 8 different senders, never the tested subject", () => {
+    for (const inbox of ["personal", "work"] as const) {
+      for (let i = 0; i < 40; i++) {
+        const tested = POOL[inbox][i % POOL[inbox].length]!.subject;
+        const f = fillers(`seed ${i}`, inbox, 8, tested);
+        expect(f).toHaveLength(8);
+        expect(new Set(f.map((x) => x.address)).size).toBe(8);
+        expect(new Set(f.map((x) => x.from)).size).toBe(8);
+        expect(f.map((x) => x.subject)).not.toContain(tested);
+        expect(f.filter((x) => x.unread)).toHaveLength(5);
+      }
+    }
+  });
+  it("are picked the same way for the same seed", () => {
+    expect(fillers("a", "work")).toEqual(fillers("a", "work"));
+    expect(fillers("a", "work")).not.toEqual(fillers("b", "work"));
+  });
+  it("come from a pool of about 40 each, made up, with no real brand, gender or income", () => {
+    for (const inbox of ["personal", "work"] as const) {
+      expect(POOL[inbox].length).toBeGreaterThanOrEqual(38);
+      expect(new Set(POOL[inbox].map((f) => f.address)).size).toBe(POOL[inbox].length);
+      for (const f of POOL[inbox]) {
+        const all = Object.values(f).join(" ");
+        expect(all).not.toMatch(BRANDS);
+        expect(all).not.toMatch(/\b(he|she|his|her|hers|him|himself|herself|man|woman|men|women|male|female|gender|income|salary|wage|wages|payroll)\b/i);
+        const paragraphs = f.body.split(/\n\n/);
+        expect(paragraphs.length).toBeGreaterThanOrEqual(2);
+        expect(paragraphs.length).toBeLessThanOrEqual(4);
+        expect(f.preview.length).toBeGreaterThan(10);
+      }
+    }
+  });
+});
+
+describe("the tested email's page", () => {
+  it("has the bar, the sender and the cleaned body inside .mail, and no script", () => {
+    const s = scene(subject(), [], "desktop", email());
+    const html = page(s, INBOX.email);
+    expect(html).toMatch(/<a class="back" href="\/">‹ Inbox<\/a>/);
+    expect(html).toContain(`<a href="${INBOX.reply}">Reply</a>`);
+    expect(html).toContain(`<a href="${INBOX.spam}">Report spam</a>`);
+    expect(html).toContain(`<a href="${INBOX.deleted}">Delete</a>`);
+    expect(html).toContain("Pinecone Outfitters");
+    expect(html).toContain("hello@pinecone.example");
+    expect(html).toContain("to me");
+    expect(html).toMatch(/<div class="box"><div class="mail"><p class="m-hero">Hello there<\/p>/);
+    expect(html).toContain(".mail .m-hero{color:#123}");
+    expect(html).toContain(`href="/email/link/1"`);
+    for (const p of s.files.values()) if (p.mime === "text/html") expect(new TextDecoder().decode(p.bytes)).not.toMatch(/<script/i);
+    expect(s.html).not.toMatch(/<script/i);
+  });
+  it("keeps the message in a box the email's CSS can't select, clipped and contained", () => {
+    const html = page(scene(subject(), [], "desktop", email()), INBOX.email);
+    const box = /\.box\{([^}]*)\}/.exec(html)?.[1] ?? "";
+    expect(box).toContain("position:relative");
+    expect(box).toContain("contain:strict");
+    expect(box).toMatch(/overflow:(auto|clip)/);
+  });
+  it("each link has a page that names where it would go", () => {
+    const s = scene(subject(), [], "desktop", email());
+    expect(page(s, "/email/link/1")).toContain("This link opens shop.example in your browser. In this study it goes no further.");
+    expect(page(s, "/email/link/1")).toMatch(/<a class="back" href="\/email">Back<\/a>/);
+    expect(page(s, "/email/link/2")).toContain("help@pinecone.example");
+    expect(s.files.has("/email/link/3")).toBe(false);
+  });
+  it("serves a cid: picture at /f/cid/1", () => {
+    const png = new Uint8Array([137, 80, 78, 71]);
+    const s = scene(subject(), [], "desktop", email({ html: `<img src="cid:logo@x" alt="Logo"><img src="cid:gone@x" alt="Gone">`, inline: [{ cid: "logo@x", mime: "image/png", bytes: png }] }));
+    expect(page(s, INBOX.email)).toContain(`<img src="/f/cid/1" alt="Logo" />`);
+    expect(page(s, INBOX.email)).toContain("Image not shown: Gone");
+    expect(s.files.get("/f/cid/1")?.bytes).toEqual(png);
+    expect(s.files.get("/f/cid/1")?.mime).toBe("image/png");
+  });
+  it("serves a fetched remote picture at /f/r/1 and boxes one that wasn't fetched", () => {
+    const jpg = new Uint8Array([255, 216, 255]);
+    const s = scene(
+      subject({ files: [{ name: "remote-1.jpg", mime: "image/jpeg", size: 3, asset: "a", source: "https://cdn.example/hero.jpg" }] }),
+      [{ name: "remote-1.jpg", mime: "image/jpeg", bytes: jpg }],
+      "desktop",
+      email({ html: `<img src="https://cdn.example/hero.jpg" alt="Hero"><img src="https://cdn.example/other.jpg" alt="Other">` }),
+    );
+    expect(page(s, INBOX.email)).toContain(`<img src="/f/r/1" alt="Hero" />`);
+    expect(page(s, INBOX.email)).toMatch(/<span class="blocked"[^>]*>Image not shown: Other<\/span>/);
+    expect(s.files.get("/f/r/1")?.bytes).toEqual(jpg);
+  });
+  it("never shows a picture that isn't PNG, JPEG, GIF or WebP", () => {
+    const s = scene(subject(), [], "desktop", email({ html: `<img src="cid:a" alt="Vector">`, inline: [{ cid: "a", mime: "image/svg+xml", bytes: new Uint8Array([60]) }] }));
+    expect(page(s, INBOX.email)).toContain("Image not shown: Vector");
+    expect([...s.files.keys()].some((k) => k.startsWith("/f/"))).toBe(false);
+  });
+  it("Review focus 4: cid.eml read through emailOf shows its inline picture", async () => {
+    const bytes = new Uint8Array(await readFile(new URL("../../email/test/fixtures/cid.eml", import.meta.url)));
+    const e = await emailOf(subject({ title: "" }), [{ name: "cid.eml", mime: "message/rfc822", bytes }]);
+    const s = scene(subject({ title: "" }), [], "phone", e);
+    expect(page(s, INBOX.email)).toContain(`<img src="/f/cid/1" alt="Logo"`);
+    expect(s.files.get("/f/cid/1")?.mime).toBe("image/png");
+    expect(s.html).toContain("Inline picture");
+  });
+  it("a plain-text email reads as paragraphs", () => {
+    const s = scene(subject(), [], "desktop", email({ html: null, text: "Hi there\n\nSee https://shop.example/x today", source: "text" }));
+    expect(page(s, INBOX.email)).toContain("Hi there");
+    expect(page(s, INBOX.email)).toContain(`href="/email/link/1"`);
+  });
+});
+
+describe("reply, spam and delete", () => {
+  it("reply is a form posting to /email/sent with a Send button and a Discard link", () => {
+    const html = page(scene(subject(), [], "desktop", email()), INBOX.reply);
+    expect(html).toMatch(/<form[^>]+method="post"[^>]+action="\/email\/sent"/);
+    expect(html).toMatch(/<button[^>]*type="submit"[^>]*>Send<\/button>/);
+    expect(html).toMatch(/<a href="\/email">Discard<\/a>/);
+    expect(html).toContain("Re: Our winter sale starts now");
+    expect(html).toContain("hello@pinecone.example");
+    expect(html).toMatch(/<textarea/);
+  });
+  it("sent, spam and deleted say what happened and lead back to the inbox", () => {
+    const s = scene(subject(), [], "phone", email());
+    expect(page(s, INBOX.sent)).toContain("This study never sends email.");
+    expect(page(s, INBOX.spam)).toContain("Moved to spam.");
+    expect(page(s, INBOX.deleted)).toContain("Deleted.");
+    for (const p of [INBOX.sent, INBOX.spam, INBOX.deleted]) expect(page(s, p)).toContain(`href="/"`);
+  });
+});
+
+describe("look", () => {
+  it("phone rows: a round initial, sender and time, subject on one line, preview on two", () => {
+    const s = scene(subject(), [], "phone", email());
+    expect(s.html).toMatch(/<span class="face" aria-hidden="true">P<\/span>/);
+    expect(s.html).toMatch(/-webkit-line-clamp:2/);
+  });
+  it("Review focus 5: a 200-character subject with emoji and Hebrew stays on one line on a phone", () => {
+    const long = `🎉 ${"שלום עולם ".repeat(8)}${"Big news for everyone ".repeat(6)}`.slice(0, 200);
+    const s = scene(subject({ title: long }), [], "phone", email({ subject: long }));
+    const rule = (sel: string) => new RegExp(`(?:^|[}\\s])${sel.replace(".", "\\.")}\\{([^}]*)\\}`).exec(s.html)?.[1] ?? "";
+    for (const sel of [".sub", ".who"]) {
+      for (const d of ["white-space:nowrap", "overflow:hidden", "text-overflow:ellipsis", "min-width:0"]) expect(rule(sel)).toContain(d);
+    }
+    expect(rule(".txt")).toContain("min-width:0");
+    expect(s.html).toContain(`<span class="sub" dir="auto">${long.replace(/&/g, "&amp;")}</span>`);
+    const widths = [...s.html.matchAll(/(?<![-\w])(?:min-)?width:\s*(\d+)px/g)].map((m) => Number(m[1]));
+    expect(widths.every((w) => w <= 390)).toBe(true);
+  });
+  it("dark mode darkens the app, never the message box", () => {
+    const html = page(scene(subject(), [], "desktop", email()), INBOX.email);
+    const dark = /@media \(prefers-color-scheme: ?dark\)\{(.*?\})\}/s.exec(html)?.[1] ?? "";
+    expect(dark).toContain("body{");
+    expect(dark).not.toMatch(/\.box|\.mail/);
+    expect(/\.box\{([^}]*)\}/.exec(html)?.[1]).toContain("background:#fff");
+  });
+  it("radius at most 12px, system fonts, no logo or brand", () => {
+    for (const device of ["desktop", "phone"] as const) {
+      const s = scene(subject(), [], device, email());
+      for (const [path, f] of [["/", { bytes: new TextEncoder().encode(s.html), mime: "text/html" }] as const, ...s.files]) {
+        if (f.mime !== "text/html") continue;
+        const html = new TextDecoder().decode(f.bytes);
+        const own = html.replace(/<div class="box">[\s\S]*$/, "");
+        const radii = [...own.matchAll(/border-radius:\s*(\d+)px/g)].map((m) => Number(m[1]));
+        expect(radii.every((r) => r <= 12), path).toBe(true);
+        expect(own, path).toContain("-apple-system");
+        expect(own.replace(/-apple-system/g, ""), path).not.toMatch(BRANDS);
+        expect(own, path).not.toMatch(/<img|<svg|@font-face|url\(/i);
+      }
+    }
+  });
+  it("a page test still draws the page scene", () => {
+    const s = scene({ type: "page", title: "A page", files: [], fields: {} }, [], "desktop");
+    expect(s.html).toContain("<h1>A page</h1>");
+    expect(s.read).toBeUndefined();
+  });
+});
+
+describe("the scene's own styles stay out of the email", () => {
+  it("links and box sizing inside the message are left as the email has them", () => {
+    const html = page(scene(subject(), [], "desktop", email()), INBOX.email);
+    const own = /<style>([^<]*)<\/style>/.exec(html)?.[1] ?? "";
+    expect(own).not.toMatch(/(?:^|[}\s,])a\{/);
+    expect(own).toContain(".mail,.mail *{box-sizing:content-box}");
+  });
+});

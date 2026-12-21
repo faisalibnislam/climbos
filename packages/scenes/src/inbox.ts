@@ -1,0 +1,191 @@
+// An email under test, shown in a plain made-up mail app among other emails. The pages' paths say what each reader
+// did (INBOX in the engine), so nothing is asked of them. No script, no logo, system fonts, grey and one blue.
+import { INBOX, type Device, type Subject } from "@climbos/engine";
+import { clean, previewOf, type Email } from "@climbos/email";
+import { escape } from "./html.ts";
+import { fillers, hash, mulberry32, timeAt, type InboxType } from "./fillers.ts";
+import type { Scene, SceneFile } from "./index.ts";
+
+const PICTURE = /^image\/(png|jpeg|gif|webp)$/i;
+const BLUE = "#1a5fd0";
+
+// Shared by both sizes. The message box (.box) is the scene's own: the email's classes all start with "m-" and its
+// rules all sit under .mail, so none of them can reach it. It clips and contains everything inside, so nothing in
+// an email can cover the bar or the buttons, whatever its CSS does.
+const BASE = `*{box-sizing:border-box}
+.mail,.mail *{box-sizing:content-box}
+html{color-scheme:light dark}
+body{margin:0;background:#fff;color:#1d1f23;font:15px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;-webkit-text-size-adjust:100%}
+.side a,.row,.bar a,.btn{text-decoration:none}
+.full{height:100vh;display:flex;flex-direction:column;overflow:hidden}
+.search{display:flex;margin:0}
+.search input{width:100%;height:36px;border:1px solid #d9dce1;border-radius:8px;background:#f3f4f6;padding:0 12px;font:inherit;color:inherit}
+.row{display:flex;gap:12px;border-bottom:1px solid #eceef1;color:#3a3d42}
+.row:hover{background:#f6f7f9}
+.dot{flex:none;width:8px;height:8px;border-radius:50%}
+.unread .dot{background:${BLUE}}
+.who{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sub{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#1d1f23}
+.pre,.when,.addr,.to{color:#6b7078}
+.when{flex:none;font-size:13px;white-space:nowrap}
+.unread .who,.unread .sub,.unread .when{font-weight:600;color:#1d1f23}
+.face{flex:none;width:40px;height:40px;border-radius:50%;background:#e4e7ec;color:#3a3d42;display:flex;align-items:center;justify-content:center;font-weight:600}
+.bar{flex:none;display:flex;align-items:center;gap:4px;height:52px;padding:0 12px;border-bottom:1px solid #e4e6ea}
+.bar a,.bar button{display:inline-flex;align-items:center;height:34px;padding:0 12px;border:0;border-radius:8px;background:none;color:#1d1f23;font:inherit;white-space:nowrap;cursor:pointer}
+.bar a:hover{background:#f0f1f3}
+.bar .back{color:${BLUE};font-weight:600}
+.bar .send{background:${BLUE};color:#fff;font-weight:600}
+.acts{margin-left:auto;display:flex;gap:4px}
+.ttl{font-weight:600;padding:0 8px}
+.head{flex:none;padding:16px 20px 12px;min-width:0}
+.head h1{margin:0 0 12px;font-size:20px;line-height:1.3;font-weight:600;overflow-wrap:anywhere}
+.from{display:flex;align-items:center;gap:12px;min-width:0}
+.id{flex:1;min-width:0;overflow-wrap:anywhere}
+.addr,.to{font-size:13px}
+.box{flex:1 1 0;min-height:0;position:relative;overflow:auto;contain:strict;background:#fff;color:#1d1f23;color-scheme:light;border-top:1px solid #e4e6ea}
+.mail{padding:16px 20px;overflow-wrap:anywhere}
+.mail img{max-width:100%;height:auto}
+.mail .blocked{box-sizing:border-box;max-width:100%;padding:8px;background:#f1f2f4;border:1px dashed #cfd3d9;color:#6b7078;font-size:13px;text-align:center;vertical-align:middle}
+.empty{padding:16px 20px;color:#6b7078}
+.letter{flex:1 1 0;min-height:0;overflow:auto;padding:16px 20px;border-top:1px solid #e4e6ea}
+.letter p{margin:0 0 14px;overflow-wrap:anywhere}
+.done{padding:32px 20px;text-align:center}
+.done p{margin:0 0 16px;font-size:17px}
+.btn{display:inline-block;padding:8px 16px;border-radius:8px;background:${BLUE};color:#fff;font-weight:600}
+.compose{flex:1 1 0;min-height:0;display:flex;flex-direction:column;margin:0}
+.fld{flex:none;display:flex;gap:12px;padding:10px 20px;border-bottom:1px solid #eceef1;min-width:0;overflow-wrap:anywhere}
+.lbl{flex:none;width:64px;color:#6b7078}
+.compose textarea{flex:1 1 0;min-height:120px;width:100%;border:0;padding:16px 20px;font:inherit;color:inherit;background:none;resize:none;outline:none}
+`;
+
+const DESKTOP = `.top{flex:none;height:56px;display:flex;align-items:center;gap:24px;padding:0 20px;border-bottom:1px solid #e4e6ea}
+.name{flex:none;width:176px;font-size:18px;font-weight:600}
+.top .search{flex:1;max-width:560px}
+.app{flex:1;min-height:0;display:flex}
+.side{flex:none;width:200px;padding:12px 8px;border-right:1px solid #e4e6ea}
+.side a,.side .f{display:flex;align-items:center;justify-content:space-between;height:34px;padding:0 12px;border-radius:8px;color:#3a3d42}
+.side .on{background:#e8effc;color:${BLUE};font-weight:600}
+.count{font-size:13px}
+.main{flex:1;min-width:0;display:flex;flex-direction:column;overflow:auto}
+.row{align-items:center;height:44px;padding:0 16px 0 12px}
+.row .who{flex:0 0 184px}
+.what{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+`;
+
+// A phone: rows of a round initial, sender and time, the subject on one line and the preview on two. Nothing is wider than the screen.
+const PHONE = `.ptop{position:sticky;top:0;z-index:1;background:#fff;padding:12px 16px 10px;border-bottom:1px solid #e4e6ea}
+.ptop h1{margin:0 0 8px;font-size:28px;line-height:1.2}
+.row{align-items:flex-start;padding:12px 16px}
+.txt{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.line{display:flex;align-items:center;gap:8px;min-width:0}
+.line .who{flex:1}
+.pre{font-size:14px;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere}
+.bar{padding:0 6px}
+.bar a,.bar button{padding:0 10px}
+.acts{gap:0}
+.head{padding:14px 16px 10px}
+.mail,.letter,.empty{padding-left:16px;padding-right:16px}
+.fld,.compose textarea{padding-left:16px;padding-right:16px}
+`;
+
+// Dark mode darkens the mail app's own parts. The message box keeps the email's own colours.
+const DARK = `@media (prefers-color-scheme: dark){body{background:#16171a;color:#e6e7ea}.top,.side,.bar,.row,.ptop,.fld{border-color:#2a2c31}.ptop{background:#16171a}.search input{background:#222429;border-color:#34373d}.side a,.side .f,.row,.bar a,.bar button,.face{color:#d5d7db}.side .on{background:#1c2d4a;color:#8fb4f5}.bar .back{color:#8fb4f5}.bar .send,.btn{color:#fff}.pre,.when,.addr,.to,.lbl,.empty{color:#9a9fa7}.sub,.unread .who,.unread .sub,.unread .when{color:#f1f2f4}.face{background:#2a2d33}.row:hover,.bar a:hover{background:#1f2125}.letter{border-color:#2a2c31}}`;
+
+type Row = { from: string; address: string; subject: string; preview: string; time: string; unread: boolean; href: string };
+type Ctx = { device: Device; css: string; unread: number };
+
+const initial = (name: string) => escape(([...name.trim()][0] ?? "?").toUpperCase());
+
+function doc(c: Ctx, title: string, body: string, o: { full?: boolean; css?: string } = {}): string {
+  const style = `<style>${c.css}</style>${o.css ? `<style>${o.css}</style>` : ""}`;
+  const head = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><meta name="color-scheme" content="light dark"><title>${escape(title)}</title>${style}</head>`;
+  if (c.device === "phone") return `${head}<body${o.full ? ` class="full"` : ""}>${body}</body></html>`;
+  const folders = ["Starred", "Sent", "Drafts", "Spam", "Trash"].map((f) => `<span class="f">${f}</span>`).join("");
+  return `${head}<body class="full"><header class="top"><span class="name">Mail</span>${search()}</header><div class="app"><nav class="side"><a class="on" href="/">Inbox<span class="count">${c.unread}</span></a>${folders}</nav><main class="main">${body}</main></div></body></html>`;
+}
+const search = () => `<form class="search" action="/" method="get" role="search"><input name="q" type="text" placeholder="Search mail" aria-label="Search mail" autocomplete="off"></form>`;
+
+function list(c: Ctx, rows: Row[]): string {
+  const row = (r: Row) => {
+    const cls = `row${r.unread ? " unread" : ""}`;
+    if (c.device === "desktop") return `<a class="${cls}" href="${r.href}"><span class="dot"></span><span class="who" dir="auto">${escape(r.from)}</span><span class="what"><span class="sub" dir="auto">${escape(r.subject)}</span><span class="pre" dir="auto"> — ${escape(r.preview)}</span></span><span class="when">${r.time}</span></a>`;
+    return `<a class="${cls}" href="${r.href}"><span class="face" aria-hidden="true">${initial(r.from)}</span><span class="txt"><span class="line"><span class="who" dir="auto">${escape(r.from)}</span><span class="dot"></span><span class="when">${r.time}</span></span><span class="sub" dir="auto">${escape(r.subject)}</span><span class="pre" dir="auto">${escape(r.preview)}</span></span></a>`;
+  };
+  const body = `<div class="list">${rows.map(row).join("")}</div>`;
+  return doc(c, "Inbox", c.device === "phone" ? `<header class="ptop"><h1>Inbox</h1>${search()}</header>${body}` : body);
+}
+
+// The sender line under the subject, as a mail app shows it.
+const head = (subject: string, name: string, address: string, time: string) =>
+  `<div class="head"><h1 dir="auto">${escape(subject)}</h1><div class="from"><span class="face" aria-hidden="true">${initial(name)}</span><div class="id"><b dir="auto">${escape(name)}</b>${address ? ` <span class="addr">&lt;${escape(address)}&gt;</span>` : ""}<div class="to">to me</div></div><span class="when">${time}</span></div></div>`;
+const back = (href: string, label: string) => `<header class="bar"><a class="back" href="${href}">${label}</a></header>`;
+const done = (c: Ctx, title: string, words: string) => doc(c, title, `${back("/", "‹ Inbox")}<div class="done"><p>${words}</p><a class="btn" href="/">Back to Inbox</a></div>`, { full: true });
+
+/** Where a link in the email would have gone, said plainly. */
+function linkWords(href: string): string {
+  try {
+    const u = new URL(href);
+    if (/^https?:$/.test(u.protocol) && u.hostname) return `This link opens ${escape(u.hostname)} in your browser. In this study it goes no further.`;
+    if (u.protocol === "mailto:") return `This link writes a new email to ${escape(decodeURIComponent(u.pathname))}. In this study it goes no further.`;
+  } catch { /* not an address */ }
+  return "This link doesn't open anything. In this study it goes no further.";
+}
+
+const html = (bytes: string): SceneFile => ({ name: "page.html", mime: "text/html", bytes: new TextEncoder().encode(bytes) });
+
+/** The inbox for an email kind: a list of 9, the email itself, reply, spam, delete, each link, and each other email. */
+export function inboxScene(subject: Subject, files: SceneFile[], device: Device, email: Email, inbox: InboxType = "personal"): Scene {
+  const seed = subject.fields.seed ?? subject.title;
+  const title = email.subject.trim() || subject.title.trim() || "(no subject)";
+  const name = email.fromName.trim() || email.fromAddress.trim() || "Unknown sender";
+  const others = fillers(seed, inbox, undefined, title);
+  const at = Math.min(1 + Math.floor(mulberry32(hash(`row:${seed}`))() * 5), others.length);
+  const rows: Row[] = others.map((f, i) => ({ ...f, href: `${INBOX.other}${i + 1}` }));
+  rows.splice(at, 0, { from: name, address: email.fromAddress, subject: title, preview: previewOf(email), time: "", unread: true, href: INBOX.email });
+  rows.forEach((r, i) => { r.time = timeAt(inbox, i); });
+  const c: Ctx = { device, css: BASE + (device === "phone" ? PHONE : DESKTOP) + DARK, unread: rows.filter((r) => r.unread).length };
+  const out = new Map<string, SceneFile>();
+  const time = rows[at]!.time;
+
+  // Pictures: inline ones from the email itself, remote ones only when the web server fetched them at start.
+  const shown = new Map<string, string>();
+  const picture = (key: string, folder: "cid" | "r", f: { mime: string; bytes: Uint8Array } | undefined) => {
+    if (!f || !PICTURE.test(f.mime) || !f.bytes.length) return null;
+    let path = shown.get(key);
+    if (!path) {
+      path = `/f/${folder}/${[...shown.keys()].filter((k) => k.startsWith(`${folder}:`)).length + 1}`;
+      shown.set(key, path);
+      out.set(path, { name: path.slice(3).replace("/", "-"), mime: f.mime.toLowerCase(), bytes: f.bytes });
+    }
+    return path;
+  };
+  const image = (src: string) => {
+    if (/^cid:/i.test(src)) {
+      let id = src.slice(4).trim().replace(/^<|>$/g, "");
+      try { id = decodeURIComponent(id); } catch { /* keep as written */ }
+      const part = email.inline.find((p) => p.cid === id) ?? email.inline.find((p) => p.cid.toLowerCase() === id.toLowerCase());
+      return picture(`cid:${part?.cid}`, "cid", part);
+    }
+    const sf = subject.files.find((f) => f.source === src);
+    const f = sf && files.find((x) => x.name === sf.name && x.from === undefined && !x.late);
+    return picture(`r:${src}`, "r", f);
+  };
+  const cleaned = clean(email, { image, link: (n) => `${INBOX.link}${n}` });
+
+  const bar = `<header class="bar"><a class="back" href="/">‹ Inbox</a><span class="acts"><a href="${INBOX.reply}">Reply</a><a href="${INBOX.spam}">Report spam</a><a href="${INBOX.deleted}">Delete</a></span></header>`;
+  const body = cleaned.html.trim() ? `<div class="mail">${cleaned.html}</div>` : `<p class="empty">This email has no text.</p>`;
+  out.set(INBOX.email, html(doc(c, title, `${bar}${head(title, name, email.fromAddress, time)}<div class="box">${body}</div>`, { full: true, css: cleaned.css })));
+
+  const to = email.replyTo || email.fromAddress || name;
+  const re = /^re:/i.test(title) ? title : `Re: ${title}`;
+  out.set(INBOX.reply, html(doc(c, re, `<form class="compose" method="post" action="${INBOX.sent}"><header class="bar"><a href="${INBOX.email}">Discard</a><span class="ttl">Reply</span><span class="acts"><button class="send" type="submit">Send</button></span></header><div class="fld"><span class="lbl">To</span><span dir="auto">${escape(to)}</span></div><div class="fld"><span class="lbl">Subject</span><span dir="auto">${escape(re)}</span></div><textarea name="reply" aria-label="Your reply" placeholder="Write your reply"></textarea></form>`, { full: true })));
+  out.set(INBOX.sent, html(done(c, "Not sent", "This study never sends email.")));
+  out.set(INBOX.spam, html(done(c, "Spam", "Moved to spam.")));
+  out.set(INBOX.deleted, html(done(c, "Deleted", "Deleted.")));
+  cleaned.links.forEach((l, i) => out.set(`${INBOX.link}${i + 1}`, html(doc(c, "Link", `${back(INBOX.email, "Back")}<div class="done"><p>${linkWords(l.href)}</p></div>`, { full: true }))));
+  others.forEach((f, i) => {
+    const paragraphs = f.body.split(/\n\s*\n/).map((p) => `<p>${escape(p.trim()).replace(/\n/g, "<br>")}</p>`).join("");
+    out.set(`${INBOX.other}${i + 1}`, html(doc(c, f.subject, `${back("/", "Back")}${head(f.subject, f.from, f.address, rows.find((r) => r.href === `${INBOX.other}${i + 1}`)!.time)}<div class="letter">${paragraphs}</div>`, { full: true })));
+  });
+  return { html: list(c, rows), files: out, read: INBOX.email, email };
+}

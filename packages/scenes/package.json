@@ -6,6 +6,6 @@
   "license": "AGPL-3.0-or-later",
   "exports": { ".": "./src/index.ts" },
   "scripts": { "typecheck": "tsc --noEmit", "test": "vitest run" },
-  "dependencies": { "@climbos/engine": "workspace:*" },
+  "dependencies": { "@climbos/email": "workspace:*", "@climbos/engine": "workspace:*" },
   "devDependencies": { "@types/node": "20.19.43", "typescript": "5.9.3", "vitest": "5.1.2" }
 }

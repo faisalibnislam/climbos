@@ -235,6 +235,9 @@ importers:
 
   packages/scenes:
     dependencies:
+      '@climbos/email':
+        specifier: workspace:*
+        version: link:../email
       '@climbos/engine':
         specifier: workspace:*
         version: link:../engine

@@ -1,0 +1,573 @@
+{
+ "personal": [
+  {
+   "from": "Priya Raman",
+   "address": "priya.raman@postmeadow.net",
+   "subject": "Dinner on Saturday?",
+   "preview": "Are you still free on Saturday? We booked a table at the noodle place on Elm Street for 7. Let me know by Thursday so I can change the",
+   "body": "Are you still free on Saturday? We booked a table at the noodle place on Elm Street for 7.\n\nLet me know by Thursday so I can change the booking if needed. Bring Jo if they're around!\n\nPriya"
+  },
+  {
+   "from": "Hillcrest Elementary",
+   "address": "office@hillcrest-elementary.org",
+   "subject": "Picture day is next Tuesday",
+   "preview": "Class photos will be taken on Tuesday morning. Order forms went home in backpacks today. If your child is absent, retakes are on January",
+   "body": "Class photos will be taken on Tuesday morning. Order forms went home in backpacks today.\n\nIf your child is absent, retakes are on January 14. Please ask at the front desk if you need another form.\n\nHillcrest Elementary Office"
+  },
+  {
+   "from": "Ironside Fitness",
+   "address": "hello@ironsidefitness.co",
+   "subject": "Your booking: Spin, Thursday 6:30 PM",
+   "preview": "You're booked into Spin with Coach Dana on Thursday at 6:30 PM in Studio B. Can't make it? Cancel up to 2 hours before so someone on the",
+   "body": "You're booked into Spin with Coach Dana on Thursday at 6:30 PM in Studio B.\n\nCan't make it? Cancel up to 2 hours before so someone on the waitlist gets your spot.\n\nSee you there,\nIronside Fitness"
+  },
+  {
+   "from": "Northvale Water",
+   "address": "billing@northvalewater.com",
+   "subject": "Your water bill for November is ready",
+   "preview": "Your bill for November is $48.20, due on January 4. You can pay online, by phone or at the counter in the town hall. Thank you for saving",
+   "body": "Your bill for November is $48.20, due on January 4.\n\nYou can pay online, by phone or at the counter in the town hall. Thank you for saving water this autumn: your use was 6% lower than last year."
+  },
+  {
+   "from": "The Corner Bookshop",
+   "address": "news@cornerbookshop.shop",
+   "subject": "Signed copies just arrived",
+   "preview": "We have twenty signed copies of this month's book club pick on the counter, first come first served. Book club meets on the last Wednesday",
+   "body": "We have twenty signed copies of this month's book club pick on the counter, first come first served.\n\nBook club meets on the last Wednesday of the month at 7 PM, upstairs. Tea is on us.\n\nHappy reading,\nThe Corner Bookshop"
+  },
+  {
+   "from": "Leo Martins",
+   "address": "leo.m@postmeadow.net",
+   "subject": "Photos from the hike",
+   "preview": "Finally sorted the photos from Sunday. The one at the lookout came out really well. I've put them all in a shared album, the link is in the",
+   "body": "Finally sorted the photos from Sunday. The one at the lookout came out really well.\n\nI've put them all in a shared album, the link is in the group chat. Same trail in spring?"
+  },
+  {
+   "from": "Harbor Street Dental",
+   "address": "reminders@harborstreetdental.com",
+   "subject": "Reminder: check-up on Dec 29 at 10:15 AM",
+   "preview": "This is a reminder of your appointment on December 29 at 10:15 AM with Dr. Osei. Reply C to confirm or call us to move it. Please arrive",
+   "body": "This is a reminder of your appointment on December 29 at 10:15 AM with Dr. Osei.\n\nReply C to confirm or call us to move it. Please arrive five minutes early to fill in a short form."
+  },
+  {
+   "from": "Weekend Kitchen",
+   "address": "letters@weekendkitchen.news",
+   "subject": "Five soups for a cold week",
+   "preview": "This week: five soups that take under 40 minutes, plus the bread that goes with all of them. Reader question of the week: can you freeze",
+   "body": "This week: five soups that take under 40 minutes, plus the bread that goes with all of them.\n\nReader question of the week: can you freeze soup with cream in it? Short answer: freeze it without, and stir the cream in when you heat it.\n\nCook something warm,\nWeekend Kitchen"
+  },
+  {
+   "from": "Sam Okafor",
+   "address": "sam.okafor@kitebox.net",
+   "subject": "Re: borrowing the ladder",
+   "preview": "No rush at all, keep it till the weekend. Also, the gutter cleaner I mentioned is called Marco. I'll text you the number tonight.",
+   "body": "No rush at all, keep it till the weekend.\n\nAlso, the gutter cleaner I mentioned is called Marco. I'll text you the number tonight."
+  },
+  {
+   "from": "Maplewood Library",
+   "address": "notices@maplewoodlibrary.org",
+   "subject": "2 items due in 3 days",
+   "preview": "Two items on your card are due on December 26: The Lighthouse Year and Bread at Home. You can renew each one once online if nobody else is",
+   "body": "Two items on your card are due on December 26: The Lighthouse Year and Bread at Home.\n\nYou can renew each one once online if nobody else is waiting for it. The library is closed on December 25."
+  },
+  {
+   "from": "Greenline Transit",
+   "address": "alerts@greenline-transit.org",
+   "subject": "Holiday timetable from December 24",
+   "preview": "Buses run on the Sunday timetable on December 24, 25 and 31, and on January 1. Night routes N1 and N4 run all night on New Year's Eve, and",
+   "body": "Buses run on the Sunday timetable on December 24, 25 and 31, and on January 1.\n\nNight routes N1 and N4 run all night on New Year's Eve, and rides are free from 8 PM to 4 AM."
+  },
+  {
+   "from": "Ava Lindqvist",
+   "address": "ava.lindqvist@postmeadow.net",
+   "subject": "Book club: who's hosting in January?",
+   "preview": "I can't host in January, the kitchen is still half painted. Could someone swap with me? Also, I vote for something short this time.",
+   "body": "I can't host in January, the kitchen is still half painted. Could someone swap with me?\n\nAlso, I vote for something short this time. December's book nearly broke us."
+  },
+  {
+   "from": "Brightleaf Garden Centre",
+   "address": "offers@brightleafgarden.com",
+   "subject": "Winter bulbs, 20% off this weekend",
+   "preview": "Tulips, crocuses and daffodils are 20% off until Sunday, in store only. Not sure what grows where? Our planting table by the door has cards",
+   "body": "Tulips, crocuses and daffodils are 20% off until Sunday, in store only.\n\nNot sure what grows where? Our planting table by the door has cards for sun and shade.\n\nBrightleaf Garden Centre"
+  },
+  {
+   "from": "Parcelway",
+   "address": "tracking@parcelway-delivery.com",
+   "subject": "Your parcel is out for delivery",
+   "preview": "Your parcel from Thimble & Thread is out for delivery today between 1 PM and 5 PM. If nobody's home, we'll leave it in the safe place you",
+   "body": "Your parcel from Thimble & Thread is out for delivery today between 1 PM and 5 PM.\n\nIf nobody's home, we'll leave it in the safe place you chose. Tracking number PW 4471 0932 18."
+  },
+  {
+   "from": "Thimble & Thread",
+   "address": "orders@thimbleandthread.shop",
+   "subject": "Order 40217 is on its way",
+   "preview": "Thanks for your order of 3 skeins of merino yarn (forest green) and one set of bamboo needles. It left our workshop this morning. You'll",
+   "body": "Thanks for your order of 3 skeins of merino yarn (forest green) and one set of bamboo needles.\n\nIt left our workshop this morning. You'll get a note from Parcelway when it's out for delivery."
+  },
+  {
+   "from": "Oakridge Neighbours",
+   "address": "digest@oakridge-neighbours.org",
+   "subject": "This week on Oakridge Road",
+   "preview": "The grey cat from number 14 is home safe, thank you to everyone who looked. Street sweeping moves to Friday next week. Carol singing starts",
+   "body": "The grey cat from number 14 is home safe, thank you to everyone who looked.\n\nStreet sweeping moves to Friday next week. Carol singing starts at the corner of Oakridge and Pine at 6 PM on the 23rd, all welcome."
+  },
+  {
+   "from": "Tomás Rivera",
+   "address": "tomas.rivera@kitebox.net",
+   "subject": "Invitation: Jo's birthday drinks, Fri Dec 27, 8 PM",
+   "preview": "You're invited: Jo's birthday drinks, Friday December 27 from 8 PM at The Lantern, upstairs room. No presents please, just come. Reply yes,",
+   "body": "You're invited: Jo's birthday drinks, Friday December 27 from 8 PM at The Lantern, upstairs room.\n\nNo presents please, just come. Reply yes, no or maybe so I can tell the bar how many."
+  },
+  {
+   "from": "Riverbend Vet Clinic",
+   "address": "care@riverbendvet.com",
+   "subject": "Biscuit is due for a booster",
+   "preview": "Biscuit's yearly booster is due in January. We have appointments on weekday mornings and Saturdays. Book online or call the front desk. If",
+   "body": "Biscuit's yearly booster is due in January. We have appointments on weekday mornings and Saturdays.\n\nBook online or call the front desk. If anything has changed with Biscuit's health, let us know when you book."
+  },
+  {
+   "from": "Northvale Council",
+   "address": "updates@northvale-council.org",
+   "subject": "Bin collection changes over the holidays",
+   "preview": "Collections due on December 25 and 26 will happen two days later than usual. Trees can go out with garden waste in the first two weeks of",
+   "body": "Collections due on December 25 and 26 will happen two days later than usual.\n\nTrees can go out with garden waste in the first two weeks of January. Please take off lights and decorations first."
+  },
+  {
+   "from": "Rosa Delgado",
+   "address": "rosa.delgado@postmeadow.net",
+   "subject": "The recipe you asked for",
+   "preview": "Here it is, the lentil stew from Sunday. The secret is a spoon of smoked paprika right at the end. It keeps for three days in the fridge",
+   "body": "Here it is, the lentil stew from Sunday. The secret is a spoon of smoked paprika right at the end.\n\nIt keeps for three days in the fridge and tastes better on day two. Let me know how it turns out!"
+  },
+  {
+   "from": "Stillwater Yoga",
+   "address": "studio@stillwateryoga.co",
+   "subject": "New Year timetable",
+   "preview": "From January 6 we're adding a 7 AM class on Tuesdays and Thursdays, and gentle yoga on Sunday afternoons. Your class pass carries over.",
+   "body": "From January 6 we're adding a 7 AM class on Tuesdays and Thursdays, and gentle yoga on Sunday afternoons.\n\nYour class pass carries over. Mats are free to borrow, just wipe them down after."
+  },
+  {
+   "from": "The Monday Map",
+   "address": "hello@mondaymap.news",
+   "subject": "Three day trips by train",
+   "preview": "This week: three places you can reach by train in under two hours, with a walk, a lunch spot and the last train home for each. Our",
+   "body": "This week: three places you can reach by train in under two hours, with a walk, a lunch spot and the last train home for each.\n\nOur favourite is the harbour town at the end of the coast line. Go before the cafés close for winter."
+  },
+  {
+   "from": "Crestview Pharmacy",
+   "address": "rx@crestviewpharmacy.com",
+   "subject": "Your prescription is ready to collect",
+   "preview": "Your prescription is ready to collect at Crestview Pharmacy, 22 Market Street. We'll keep it for 10 days. Bring photo ID, or the reference",
+   "body": "Your prescription is ready to collect at Crestview Pharmacy, 22 Market Street.\n\nWe'll keep it for 10 days. Bring photo ID, or the reference number C-55812."
+  },
+  {
+   "from": "Fieldnote Weekly",
+   "address": "letters@fieldnoteweekly.org",
+   "subject": "Why birds fluff up in the cold",
+   "preview": "On frosty mornings small birds look twice their size. They're trapping warm air between their feathers, like a down jacket. Also this week:",
+   "body": "On frosty mornings small birds look twice their size. They're trapping warm air between their feathers, like a down jacket.\n\nAlso this week: how to set up a feeder that squirrels can't reach, and what to do with a pumpkin past its best."
+  },
+  {
+   "from": "Hana Sato",
+   "address": "hana.sato@postmeadow.net",
+   "subject": "Could you water the plants?",
+   "preview": "I'm away from the 28th to the 3rd. Could you water the plants once while I'm gone? The key is under the blue pot. The big fern is dramatic",
+   "body": "I'm away from the 28th to the 3rd. Could you water the plants once while I'm gone? The key is under the blue pot.\n\nThe big fern is dramatic but fine. I owe you a coffee!"
+  },
+  {
+   "from": "Lumen Energy",
+   "address": "account@lumenenergy.co",
+   "subject": "Time for a meter reading",
+   "preview": "Please send us a meter reading by December 31 so your next bill is exact rather than estimated. It takes a minute: sign in, choose Meter",
+   "body": "Please send us a meter reading by December 31 so your next bill is exact rather than estimated.\n\nIt takes a minute: sign in, choose Meter reading and type the number on the front of your meter."
+  },
+  {
+   "from": "Sunday Market Collective",
+   "address": "hello@sundaymarket.org",
+   "subject": "Last market of the year",
+   "preview": "Our last market of the year is this Sunday, 9 AM to 1 PM, in the school yard on Bell Street. There'll be mulled cider, wreaths, local honey",
+   "body": "Our last market of the year is this Sunday, 9 AM to 1 PM, in the school yard on Bell Street.\n\nThere'll be mulled cider, wreaths, local honey and the cheese stall that sold out last time. Bring a bag!"
+  },
+  {
+   "from": "Hillcrest PTA",
+   "address": "pta@hillcrest-elementary.org",
+   "subject": "Volunteers for the winter fair",
+   "preview": "We still need four people for the bake stall and two for the raffle on January 18. Even an hour helps. Reply to this email with the time",
+   "body": "We still need four people for the bake stall and two for the raffle on January 18.\n\nEven an hour helps. Reply to this email with the time that suits you and we'll sort the rest."
+  },
+  {
+   "from": "Theo Brandt",
+   "address": "theo.brandt@kitebox.net",
+   "subject": "Football on Sunday?",
+   "preview": "Five-a-side is back on Sunday at 10, same pitch as before. We're one short. Are you in? Bring a dark shirt and a light one, we never",
+   "body": "Five-a-side is back on Sunday at 10, same pitch as before. We're one short.\n\nAre you in? Bring a dark shirt and a light one, we never remember who's on which team."
+  },
+  {
+   "from": "Ridgeway Cinema",
+   "address": "programme@ridgewaycinema.co",
+   "subject": "This week's films",
+   "preview": "This week: a restored print of an old musical, two new dramas and Saturday morning cartoons for the little ones. Members get a free coffee",
+   "body": "This week: a restored print of an old musical, two new dramas and Saturday morning cartoons for the little ones.\n\nMembers get a free coffee with every ticket this month. Tuesday screenings are half price."
+  },
+  {
+   "from": "Owl & Lantern Games",
+   "address": "news@owlandlantern.shop",
+   "subject": "Board game night is back",
+   "preview": "Board game night is back every Thursday from 6 PM. Our library of 300 games is free to play. New this month: a cooperative space game for 2",
+   "body": "Board game night is back every Thursday from 6 PM. Our library of 300 games is free to play.\n\nNew this month: a cooperative space game for 2 to 4 players. We'll teach it at 7."
+  },
+  {
+   "from": "Coastline Insurance",
+   "address": "renewals@coastline-insurance.com",
+   "subject": "Your home cover renews on January 15",
+   "preview": "Your home insurance renews on January 15. Your new yearly price is $312, the same as last year. You don't need to do anything. If your home",
+   "body": "Your home insurance renews on January 15. Your new yearly price is $312, the same as last year.\n\nYou don't need to do anything. If your home has changed, update your details before the renewal date."
+  },
+  {
+   "from": "Daily Crossword Club",
+   "address": "streak@dailycrossword.club",
+   "subject": "Your streak: 41 days",
+   "preview": "Nice work, that's 41 days in a row. Today's puzzle has a holiday theme and one very sneaky clue at 14 across. Tip: if you get stuck, the",
+   "body": "Nice work, that's 41 days in a row. Today's puzzle has a holiday theme and one very sneaky clue at 14 across.\n\nTip: if you get stuck, the hint button costs you nothing but pride."
+  },
+  {
+   "from": "Mira Patel",
+   "address": "mira.patel@postmeadow.net",
+   "subject": "Running club this Saturday",
+   "preview": "We're doing the river loop on Saturday, 8 AM from the bandstand. About 6 km, easy pace, nobody gets left behind. Coffee after at the kiosk.",
+   "body": "We're doing the river loop on Saturday, 8 AM from the bandstand. About 6 km, easy pace, nobody gets left behind.\n\nCoffee after at the kiosk. Bring gloves, it's meant to be frosty."
+  },
+  {
+   "from": "Fernhill Bakery",
+   "address": "orders@fernhillbakery.co",
+   "subject": "Pre-order your holiday loaf",
+   "preview": "Our fruit loaf and seeded rye are back for the holidays. Pre-order by December 22 to be sure of one. Collect on the 23rd or 24th from 7 AM.",
+   "body": "Our fruit loaf and seeded rye are back for the holidays. Pre-order by December 22 to be sure of one.\n\nCollect on the 23rd or 24th from 7 AM. We're closed from the 25th to the 27th."
+  },
+  {
+   "from": "Wanderlight",
+   "address": "trips@wanderlight.travel",
+   "subject": "Off-season trips worth the cold",
+   "preview": "Quiet beaches, empty museums and hotel rooms at half the summer price. Here are five places that are better in January. Plus: how to pack",
+   "body": "Quiet beaches, empty museums and hotel rooms at half the summer price. Here are five places that are better in January.\n\nPlus: how to pack for four days in one small bag, and the one thing every winter traveller forgets."
+  },
+  {
+   "from": "Alder Street Garage",
+   "address": "service@alderstreetgarage.com",
+   "subject": "Your car is due a service",
+   "preview": "Our records show your car is due its yearly service this month. We have spaces from January 6. A service takes about three hours and we can",
+   "body": "Our records show your car is due its yearly service this month.\n\nWe have spaces from January 6. A service takes about three hours and we can drop you in town while you wait."
+  },
+  {
+   "from": "Jonah Weiss",
+   "address": "jonah.weiss@kitebox.net",
+   "subject": "Thanks for Sunday",
+   "preview": "Thanks again for lunch on Sunday, it was so good to catch up properly. Next one's on us. How about after the holidays, once everyone's back?",
+   "body": "Thanks again for lunch on Sunday, it was so good to catch up properly.\n\nNext one's on us. How about after the holidays, once everyone's back?"
+  },
+  {
+   "from": "Quiet Hours",
+   "address": "episodes@quiethours.fm",
+   "subject": "New episode: the history of the postcard",
+   "preview": "In this week's episode: how the postcard went from scandal to souvenir, and the collector who owns 40,000 of them. Listen wherever you get",
+   "body": "In this week's episode: how the postcard went from scandal to souvenir, and the collector who owns 40,000 of them.\n\nListen wherever you get your podcasts. Reply and tell us the best postcard you've ever had."
+  },
+  {
+   "from": "Lakeside Swim School",
+   "address": "bookings@lakesideswim.org",
+   "subject": "Term 2 places open on Monday",
+   "preview": "Booking for term 2 opens on Monday at 9 AM. Current swimmers keep their slot if you book before Friday. The pool is closed from December 24",
+   "body": "Booking for term 2 opens on Monday at 9 AM. Current swimmers keep their slot if you book before Friday.\n\nThe pool is closed from December 24 to January 2 for cleaning."
+  },
+  {
+   "from": "Inès Moreau",
+   "address": "ines.moreau@postmeadow.net",
+   "subject": "Invitation: Coffee catch-up, Sat Jan 4, 10 AM",
+   "preview": "Coffee catch-up on Saturday January 4 at 10 AM, at the café by the station. It's been too long. Say yes and I'll save us the table by the",
+   "body": "Coffee catch-up on Saturday January 4 at 10 AM, at the café by the station.\n\nIt's been too long. Say yes and I'll save us the table by the window."
+  }
+ ],
+ "work": [
+  {
+   "from": "Dana Whitfield",
+   "address": "dana.whitfield@corvelle.co",
+   "subject": "Q1 planning doc: comments by Friday",
+   "preview": "I've shared the Q1 planning doc with the team. Could you add your comments by Friday? The main open question is whether we move the launch",
+   "body": "I've shared the Q1 planning doc with the team. Could you add your comments by Friday?\n\nThe main open question is whether we move the launch to March. Section 3 has both options.\n\nThanks,\nDana"
+  },
+  {
+   "from": "Raj Mehta",
+   "address": "raj.mehta@corvelle.co",
+   "subject": "Re: notes from the client call",
+   "preview": "Thanks for the notes. One correction: they want the pilot to start in February, not January. I'll update the timeline and send it round",
+   "body": "Thanks for the notes. One correction: they want the pilot to start in February, not January.\n\nI'll update the timeline and send it round this afternoon."
+  },
+  {
+   "from": "Lucia Ferrante",
+   "address": "lucia.ferrante@corvelle.co",
+   "subject": "Invitation: Weekly team sync, Mondays 10:00",
+   "preview": "Weekly team sync, every Monday from 10:00 to 10:30, room 4B or video call. Agenda lives in the shared notes. Add your items by Friday",
+   "body": "Weekly team sync, every Monday from 10:00 to 10:30, room 4B or video call.\n\nAgenda lives in the shared notes. Add your items by Friday evening."
+  },
+  {
+   "from": "Ben Adeyemi",
+   "address": "ben.adeyemi@corvelle.co",
+   "subject": "Updated: design review moved to Thursday",
+   "preview": "The design review has moved from Wednesday to Thursday at 2 PM, same room. If Thursday doesn't work, tell me today and I'll find another",
+   "body": "The design review has moved from Wednesday to Thursday at 2 PM, same room.\n\nIf Thursday doesn't work, tell me today and I'll find another slot."
+  },
+  {
+   "from": "Grace Lin",
+   "address": "grace.lin@corvelle.co",
+   "subject": "Holiday cover rota",
+   "preview": "Here's the cover rota for December 23 to January 3. Please check your days and tell me if anything clashes. Whoever is on cover keeps the",
+   "body": "Here's the cover rota for December 23 to January 3. Please check your days and tell me if anything clashes.\n\nWhoever is on cover keeps the support inbox open from 9 to 5. Everyone else, enjoy the break!"
+  },
+  {
+   "from": "Finance Team",
+   "address": "finance@corvelle.co",
+   "subject": "Expense claims due December 30",
+   "preview": "Please send any expense claims for this year by December 30 so they're paid before the books close. Claims need a receipt for anything over",
+   "body": "Please send any expense claims for this year by December 30 so they're paid before the books close.\n\nClaims need a receipt for anything over $25. Questions go to this address."
+  },
+  {
+   "from": "Owen Price",
+   "address": "owen.price@corvelle.co",
+   "subject": "Welcome Felix to the team",
+   "preview": "Felix joins the product team on Monday as a designer. Felix has spent the last four years working on booking tools. Say hello if you see a",
+   "body": "Felix joins the product team on Monday as a designer. Felix has spent the last four years working on booking tools.\n\nSay hello if you see a new face by the kitchen, and invite Felix to lunch."
+  },
+  {
+   "from": "Facilities",
+   "address": "facilities@corvelle.co",
+   "subject": "Office closed December 25 and 26",
+   "preview": "The office will be closed on December 25 and 26. The building is open on the 27th, but heating will be low. Please take any food out of the",
+   "body": "The office will be closed on December 25 and 26. The building is open on the 27th, but heating will be low.\n\nPlease take any food out of the shared fridge by the 24th."
+  },
+  {
+   "from": "IT Desk",
+   "address": "itdesk@corvelle.co",
+   "subject": "Laptop updates tonight at 8 PM",
+   "preview": "We're installing security updates on all work laptops tonight from 8 PM. Leave your laptop plugged in and switched on. It may restart once.",
+   "body": "We're installing security updates on all work laptops tonight from 8 PM.\n\nLeave your laptop plugged in and switched on. It may restart once. Nothing to do on your side."
+  },
+  {
+   "from": "Taskloom",
+   "address": "notifications@taskloom.app",
+   "subject": "3 cards assigned to you",
+   "preview": "Dana Whitfield assigned you 3 cards on the board Q1 Launch: Write pricing page copy, Review onboarding emails, Check partner list. The",
+   "body": "Dana Whitfield assigned you 3 cards on the board Q1 Launch: Write pricing page copy, Review onboarding emails, Check partner list.\n\nThe first one is due on January 8."
+  },
+  {
+   "from": "Signdesk",
+   "address": "no-reply@signdesk.io",
+   "subject": "A contract is waiting for your signature",
+   "preview": "Raj Mehta sent you Services agreement, Harlow & Pike to sign. It has 4 pages and 2 places to sign. The link expires in 14 days.",
+   "body": "Raj Mehta sent you Services agreement, Harlow & Pike to sign.\n\nIt has 4 pages and 2 places to sign. The link expires in 14 days."
+  },
+  {
+   "from": "Shared Drive",
+   "address": "drive@corvelle.co",
+   "subject": "Lucia shared \"Brand guidelines v3\" with you",
+   "preview": "Lucia Ferrante shared a document with you: Brand guidelines v3. Lucia's note: Final version, please use this one from now on. The old one",
+   "body": "Lucia Ferrante shared a document with you: Brand guidelines v3.\n\nLucia's note: Final version, please use this one from now on. The old one is archived."
+  },
+  {
+   "from": "Martin Kowalski",
+   "address": "martin@brightdesk.io",
+   "subject": "Quick question about your onboarding",
+   "preview": "I was looking at how new customers sign up on your site and had a quick question. Would 15 minutes next week be useful? We help teams like",
+   "body": "I was looking at how new customers sign up on your site and had a quick question.\n\nWould 15 minutes next week be useful? We help teams like yours cut onboarding time without adding steps.\n\nBest,\nMartin"
+  },
+  {
+   "from": "Elena Varga",
+   "address": "elena.varga@ledgerline.co",
+   "subject": "Cut your month-end reporting time in half",
+   "preview": "Most finance teams we speak to spend three days a month on reports that could build themselves. I'd be glad to show you how in a 20-minute",
+   "body": "Most finance teams we speak to spend three days a month on reports that could build themselves.\n\nI'd be glad to show you how in a 20-minute call. Does Tuesday or Wednesday work?"
+  },
+  {
+   "from": "Kofi Mensah",
+   "address": "kofi@stackyard.dev",
+   "subject": "15 minutes next week?",
+   "preview": "I noticed your team is growing fast. Congratulations! We help growing teams keep their internal docs in one place. Could I show you a short",
+   "body": "I noticed your team is growing fast. Congratulations!\n\nWe help growing teams keep their internal docs in one place. Could I show you a short demo next week?\n\nKofi"
+  },
+  {
+   "from": "Nadia Haddad",
+   "address": "nadia.haddad@talentbridge.co",
+   "subject": "Saw your team is hiring",
+   "preview": "I saw you have three open roles on the product team. We place designers and engineers within three weeks. Happy to share a few profiles if",
+   "body": "I saw you have three open roles on the product team. We place designers and engineers within three weeks.\n\nHappy to share a few profiles if that would help. No commitment."
+  },
+  {
+   "from": "Lukas Berg",
+   "address": "lukas.berg@northpine.io",
+   "subject": "A partnership idea",
+   "preview": "Our customers keep asking for a tool like yours, and I think there's a fit worth exploring. Would you be open to a call in January? I can",
+   "body": "Our customers keep asking for a tool like yours, and I think there's a fit worth exploring.\n\nWould you be open to a call in January? I can share a one-page outline first."
+  },
+  {
+   "from": "Chloé Martin",
+   "address": "chloe.martin@pixelfold.co",
+   "subject": "Following up on my last note",
+   "preview": "Just following up on my email from last week about refreshing your product screenshots. If now isn't the right time, no problem. Should I",
+   "body": "Just following up on my email from last week about refreshing your product screenshots.\n\nIf now isn't the right time, no problem. Should I check back in the spring?"
+  },
+  {
+   "from": "The Ops Letter",
+   "address": "editor@opsletter.news",
+   "subject": "What we learned from 200 handovers",
+   "preview": "This week: what 200 project handovers taught us about writing things down, and the one-page template we now use everywhere. Also: a reader",
+   "body": "This week: what 200 project handovers taught us about writing things down, and the one-page template we now use everywhere.\n\nAlso: a reader asks how to say no to a meeting without upsetting anyone."
+  },
+  {
+   "from": "Founder Notes",
+   "address": "weekly@foundernotes.co",
+   "subject": "Pricing pages that don't scare people",
+   "preview": "Three teams rewrote their pricing pages this year. Here's what changed and what it did to sign-ups. Plus our list of the year's best",
+   "body": "Three teams rewrote their pricing pages this year. Here's what changed and what it did to sign-ups.\n\nPlus our list of the year's best small-company newsletters."
+  },
+  {
+   "from": "Meetup Desk",
+   "address": "events@citytechmeetup.org",
+   "subject": "Invitation: Product meetup, January 16",
+   "preview": "You're invited to the January product meetup, Thursday January 16 from 6:30 PM at the old print works. Two short talks, then drinks. Spaces",
+   "body": "You're invited to the January product meetup, Thursday January 16 from 6:30 PM at the old print works.\n\nTwo short talks, then drinks. Spaces are limited, so reply if you're coming."
+  },
+  {
+   "from": "Summit Events",
+   "address": "badges@buildsummit.events",
+   "subject": "Your conference badge",
+   "preview": "Your badge for Build Summit is ready. Show the code below at the front desk on March 4. The programme goes live next week. Workshops fill",
+   "body": "Your badge for Build Summit is ready. Show the code below at the front desk on March 4.\n\nThe programme goes live next week. Workshops fill up fast, so book them early."
+  },
+  {
+   "from": "Harlow & Pike",
+   "address": "accounts@harlowpike.com",
+   "subject": "Re: invoice 2291",
+   "preview": "Thanks for sending invoice 2291. Our finance team will pay it in the next run on January 10. Could you add our order number, HP-7714, to",
+   "body": "Thanks for sending invoice 2291. Our finance team will pay it in the next run on January 10.\n\nCould you add our order number, HP-7714, to future invoices? It makes approval quicker."
+  },
+  {
+   "from": "Desk Booking",
+   "address": "desks@corvelle.co",
+   "subject": "Book your desk for January",
+   "preview": "Desk booking for January is now open. Each team has its own zone on floor 2. Please book only the days you'll be in, and cancel if your",
+   "body": "Desk booking for January is now open. Each team has its own zone on floor 2.\n\nPlease book only the days you'll be in, and cancel if your plans change."
+  },
+  {
+   "from": "People Team",
+   "address": "people@corvelle.co",
+   "subject": "Fire safety refresher, 20 minutes",
+   "preview": "Everyone needs to complete the fire safety refresher by January 31. It takes about 20 minutes. You'll find it in the learning portal under",
+   "body": "Everyone needs to complete the fire safety refresher by January 31. It takes about 20 minutes.\n\nYou'll find it in the learning portal under Required. Thank you!"
+  },
+  {
+   "from": "Priyanka Shah",
+   "address": "priyanka.shah@corvelle.co",
+   "subject": "Can you look at slide 7?",
+   "preview": "Before I send the deck to the client, could you check slide 7? The numbers don't match the appendix. I'll be online until 6 if you want to",
+   "body": "Before I send the deck to the client, could you check slide 7? The numbers don't match the appendix.\n\nI'll be online until 6 if you want to go through it."
+  },
+  {
+   "from": "Marcus Hale",
+   "address": "marcus.hale@corvelle.co",
+   "subject": "Lunch and learn: writing clear emails",
+   "preview": "This Thursday's lunch and learn is about writing emails people actually read. 12:30 in the big room. Pizza is provided. Bring one email",
+   "body": "This Thursday's lunch and learn is about writing emails people actually read. 12:30 in the big room.\n\nPizza is provided. Bring one email you're proud of and one you regret."
+  },
+  {
+   "from": "Yuki Tanaka",
+   "address": "yuki.tanaka@corvelle.co",
+   "subject": "Re: customer interviews",
+   "preview": "I've booked five customer interviews for next week. Could you join the ones on Tuesday? The question list is in the research folder. Add",
+   "body": "I've booked five customer interviews for next week. Could you join the ones on Tuesday?\n\nThe question list is in the research folder. Add anything you'd like to ask."
+  },
+  {
+   "from": "Reportly",
+   "address": "digest@reportly.app",
+   "subject": "Your weekly numbers",
+   "preview": "Sign-ups were up 8% this week. The busiest day was Wednesday. Three reports changed more than usual. Open the dashboard to see which.",
+   "body": "Sign-ups were up 8% this week. The busiest day was Wednesday.\n\nThree reports changed more than usual. Open the dashboard to see which."
+  },
+  {
+   "from": "Sofia Rossi",
+   "address": "sofia@rossi-studio.design",
+   "subject": "Your logo files",
+   "preview": "Here are the final logo files in every size you asked for, plus a short guide on spacing. It was a pleasure working with you. Let me know",
+   "body": "Here are the final logo files in every size you asked for, plus a short guide on spacing.\n\nIt was a pleasure working with you. Let me know if anything needs a tweak."
+  },
+  {
+   "from": "Calendar",
+   "address": "calendar@corvelle.co",
+   "subject": "Reminder: 1:1 with Dana today at 3 PM",
+   "preview": "Your 1:1 with Dana Whitfield starts at 3 PM today in room 2A. Notes from last time are attached to the invite.",
+   "body": "Your 1:1 with Dana Whitfield starts at 3 PM today in room 2A.\n\nNotes from last time are attached to the invite."
+  },
+  {
+   "from": "Arjun Nair",
+   "address": "arjun.nair@corvelle.co",
+   "subject": "Office party photos",
+   "preview": "Photos from Friday are up in the shared folder. Some of them are very blurry. If there's one of you that you'd rather not be there, tell me",
+   "body": "Photos from Friday are up in the shared folder. Some of them are very blurry.\n\nIf there's one of you that you'd rather not be there, tell me and I'll take it down."
+  },
+  {
+   "from": "Helen Brooks",
+   "address": "helen@quillforms.io",
+   "subject": "Are your forms losing people?",
+   "preview": "On most sign-up forms, one in three people stops before the end. Often it's one field. We built a free check that shows which field. Want",
+   "body": "On most sign-up forms, one in three people stops before the end. Often it's one field.\n\nWe built a free check that shows which field. Want me to run it on your form?"
+  },
+  {
+   "from": "Tom Fischer",
+   "address": "tom.fischer@cloudharbor.io",
+   "subject": "Your hosting bill could be lower",
+   "preview": "Teams your size often pay for servers that sit idle at night. I'd like to send you a short review of where you could save, free. Who's the",
+   "body": "Teams your size often pay for servers that sit idle at night.\n\nI'd like to send you a short review of where you could save, free. Who's the best person to send it to?"
+  },
+  {
+   "from": "Leadwise",
+   "address": "hello@leadwise.co",
+   "subject": "Webinar: better cold emails in 2027",
+   "preview": "Join our free webinar on January 21 about writing cold emails people reply to. You'll get our checklist of 12 things to fix before you",
+   "body": "Join our free webinar on January 21 about writing cold emails people reply to.\n\nYou'll get our checklist of 12 things to fix before you press Send."
+  },
+  {
+   "from": "Isabel Ortiz",
+   "address": "isabel.ortiz@corvelle.co",
+   "subject": "Who's in on Friday?",
+   "preview": "We're trying to plan the team lunch. Who's in the office on Friday? Reply with yes or no, and any food you can't eat.",
+   "body": "We're trying to plan the team lunch. Who's in the office on Friday?\n\nReply with yes or no, and any food you can't eat."
+  },
+  {
+   "from": "Nordwind Logistics",
+   "address": "updates@nordwind-logistics.com",
+   "subject": "Holiday shipping cut-off",
+   "preview": "The last day to send parcels for delivery before the holidays is December 20. Our depots reopen on January 2. Parcels sent in between will",
+   "body": "The last day to send parcels for delivery before the holidays is December 20.\n\nOur depots reopen on January 2. Parcels sent in between will go out first that morning."
+  },
+  {
+   "from": "Ruth Adler",
+   "address": "ruth.adler@corvelle.co",
+   "subject": "Draft blog post for review",
+   "preview": "I've written a first draft of the post about our new reports. Could you read it before Wednesday? It's about 800 words. Be honest,",
+   "body": "I've written a first draft of the post about our new reports. Could you read it before Wednesday?\n\nIt's about 800 words. Be honest, especially about the opening."
+  },
+  {
+   "from": "Copperline Coffee",
+   "address": "office@copperline.coffee",
+   "subject": "Your office coffee order",
+   "preview": "Your monthly coffee order ships on January 3: 4 bags of house blend and 1 of decaf. Want to try our new winter roast? Reply and we'll add a",
+   "body": "Your monthly coffee order ships on January 3: 4 bags of house blend and 1 of decaf.\n\nWant to try our new winter roast? Reply and we'll add a bag for free."
+  },
+  {
+   "from": "Ana Costa",
+   "address": "ana.costa@fieldwise.io",
+   "subject": "Re: your question at the meetup",
+   "preview": "You asked a great question at the meetup about tracking feature use. I promised to send the article, so here it is. If it's useful, I'm",
+   "body": "You asked a great question at the meetup about tracking feature use. I promised to send the article, so here it is.\n\nIf it's useful, I'm happy to talk more. No sales pitch, promise."
+  }
+ ]
+}
