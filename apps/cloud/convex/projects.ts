@@ -5,7 +5,8 @@ import type { Doc, Id } from "./_generated/dataModel";
 import { internalMutation, internalQuery, type MutationCtx, type QueryCtx } from "./_generated/server";
 import { member } from "./access";
 import { forget } from "./outcomes";
-import { fail } from "./lib";
+import { fail, normHost } from "./lib";
+import { forgetMemories } from "./panels";
 import { folderOf } from "./folders";
 import { shownPeople } from "./runs";
 import { landing } from "./same";
@@ -17,7 +18,7 @@ import { endIfEmpty } from "./studyEnd";
 /** How many of the newest tests the list reads. Older sites with a row are looked up one by one. */
 const RECENT = 300;
 const MOST = 1000;
-export const norm = (host: string) => host.trim().toLowerCase().replace(/^www\./, "");
+export { normHost as norm };
 const graded = (r: Doc<"runs">) => r.status === "finished" && r.score !== undefined && !r.condition;
 /** A grade of the website itself. A page's grade stays on its own test in the list, never in the site's grade or trend. */
 const siteGraded = (r: Doc<"runs">) => graded(r) && !r.subject;
@@ -32,7 +33,7 @@ async function rowOf(ctx: MutationCtx, team: Id<"teams">, host: string) {
 }
 /** Keeps the audiences a site was last tested with, so "Test all audiences" starts the same set. */
 export async function remember(ctx: MutationCtx, team: Id<"teams">, host: string, list: { set: string; name: string }[]) {
-  const p = await rowOf(ctx, team, norm(host));
+  const p = await rowOf(ctx, team, normHost(host));
   await ctx.db.patch(p._id, { audiences: list.slice(0, MOST_AUDIENCES).map((a) => ({ set: a.set, name: a.name })), updatedAt: Date.now() });
 }
 /** The site's own tests, newest first: not the other side of a comparison. */
@@ -42,7 +43,7 @@ async function testsOf(ctx: QueryCtx | MutationCtx, team: Id<"teams">, host: str
 }
 const hostsArg = v.array(v.string());
 function cleanHosts(hosts: string[]) {
-  const out = [...new Set(hosts.map(norm).filter(Boolean))];
+  const out = [...new Set(hosts.map(normHost).filter(Boolean))];
   if (!out.length) fail("invalid", "Choose a website first.");
   if (out.length > 200) fail("invalid", "Choose up to 200 websites at a time.");
   return out;
@@ -64,14 +65,14 @@ export const list = internalQuery({
     const others = new Map(recent.filter((r) => r.pair && r.side).sort((a, b) => b.side! - a.side!).map((r) => [r.pair!, r.host]));
     const pages = new Map(recent.filter((r) => r.pair && r.side && landing(r)).map((r) => [r.pair!, r])), pageOf = (r: Doc<"runs">) => (r.pair ? pages.get(r.pair) : undefined);
     const byHost = new Map<string, Doc<"runs">[]>();
-    for (const r of recent) if (!r.side) { const h = norm(r.host); byHost.set(h, [...(byHost.get(h) ?? []), r]); }
+    for (const r of recent) if (!r.side) { const h = normHost(r.host); byHost.set(h, [...(byHost.get(h) ?? []), r]); }
     const rows = await rowsOf(ctx, team._id), meta = new Map(rows.map((p) => [p.host, p]));
     for (const p of rows) if (!byHost.has(p.host)) { const older = await testsOf(ctx, team._id, p.host, 12); if (older.length) byHost.set(p.host, older); }
     const folders = new Set((await ctx.db.query("folders").withIndex("by_team", (q) => q.eq("team", team._id)).take(300)).map((f) => f._id as string));
     const open = new Map<string, number>();
-    for (const p of await ctx.db.query("problems").withIndex("by_site", (q) => q.eq("team", team._id)).take(4000)) if (p.state === "open") open.set(norm(p.host), (open.get(norm(p.host)) ?? 0) + 1);
+    for (const p of await ctx.db.query("problems").withIndex("by_site", (q) => q.eq("team", team._id)).take(4000)) if (p.state === "open") open.set(normHost(p.host), (open.get(normHost(p.host)) ?? 0) + 1);
     const next = new Map<string, number>();
-    for (const s of await ctx.db.query("schedules").withIndex("by_team", (q) => q.eq("team", team._id)).take(300)) if (s.on) { const h = norm(s.host); next.set(h, Math.min(next.get(h) ?? Infinity, s.nextAt)); }
+    for (const s of await ctx.db.query("schedules").withIndex("by_team", (q) => q.eq("team", team._id)).take(300)) if (s.on) { const h = normHost(s.host); next.set(h, Math.min(next.get(h) ?? Infinity, s.nextAt)); }
     // When the newest graded test was part of an audience test, the site's grade is that test's combined grade.
     const studied = new Map<string, number | null>();
     for (const r of byHost.values()) {
@@ -99,7 +100,7 @@ export const list = internalQuery({
 export const tests = internalQuery({
   args: { token: v.string(), team: v.id("teams"), host: v.string() },
   handler: async (ctx, args) => {
-    const { team } = await member(ctx, args.token, args.team, "viewer"), host = norm(args.host);
+    const { team } = await member(ctx, args.token, args.team, "viewer"), host = normHost(args.host);
     const rows = await testsOf(ctx, team._id, host, 200);
     const p = await ctx.db.query("projects").withIndex("by_team_host", (q) => q.eq("team", team._id).eq("host", host)).unique();
     const sides = await Promise.all(rows.map(async (r) => (r.pair ? (await ctx.db.query("runs").withIndex("by_pair", (q) => q.eq("pair", r.pair)).take(4)).filter((x) => x.side && !x.deletedAt).sort((a, b) => a.side! - b.side!)[0] : undefined)));
@@ -130,7 +131,7 @@ export const set = internalMutation({
           const both = r.pair ? await ctx.db.query("runs").withIndex("by_pair", (q) => q.eq("pair", r.pair)).take(4) : [r];
           for (const x of both) if (x.folder !== (folder ?? undefined)) await ctx.db.patch(x._id, { folder: folder ?? undefined, updatedAt: now });
         }
-        for (const s of schedules) if (norm(s.host) === host) await ctx.db.patch(s._id, { folder: folder ?? undefined });
+        for (const s of schedules) if (normHost(s.host) === host) await ctx.db.patch(s._id, { folder: folder ?? undefined });
       }
       await ctx.db.patch(p._id, change);
     }
@@ -141,7 +142,7 @@ export const set = internalMutation({
 export const setAudiences = internalMutation({
   args: { token: v.string(), team: v.id("teams"), host: v.string(), audiences: v.array(audience) },
   handler: async (ctx, args) => {
-    const { team } = await member(ctx, args.token, args.team), host = norm(args.host);
+    const { team } = await member(ctx, args.token, args.team), host = normHost(args.host);
     if (!host) fail("invalid", "Choose a website first.");
     if (args.audiences.length > MOST_AUDIENCES) fail("invalid", `A site can have up to ${MOST_AUDIENCES} audiences.`);
     const seen = new Set<string>(), list = args.audiences.filter((a) => a.set.trim() && !seen.has(a.set) && seen.add(a.set)).map((a) => ({ set: a.set.slice(0, 64), name: a.name.trim().slice(0, 80) || "Visitors" }));
@@ -153,7 +154,7 @@ export const setAudiences = internalMutation({
 export const reorder = internalMutation({
   args: { token: v.string(), team: v.id("teams"), hosts: hostsArg },
   handler: async (ctx, args) => {
-    const { team } = await member(ctx, args.token, args.team), hosts = [...new Set(args.hosts.map(norm).filter(Boolean))].slice(0, MOST), now = Date.now();
+    const { team } = await member(ctx, args.token, args.team), hosts = [...new Set(args.hosts.map(normHost).filter(Boolean))].slice(0, MOST), now = Date.now();
     for (const [n, host] of hosts.entries()) { const p = await rowOf(ctx, team._id, host); if (p.order !== n) await ctx.db.patch(p._id, { order: n, updatedAt: now }); }
   },
 });
@@ -171,6 +172,7 @@ export const remove = internalMutation({
       const both = r.pair ? await ctx.db.query("runs").withIndex("by_pair", (q) => q.eq("pair", r.pair)).take(4) : [r];
       for (const x of both) if (!x.deletedAt) { await ctx.db.patch(x._id, { deletedAt: now, updatedAt: now, command: "cancel" }); await forget(ctx, x); count += 1; }
     }
+    await forgetMemories(ctx, all.filter((r) => r.panel).map((r) => r.uuid));
     for (const study of new Set(all.map((r) => r.study))) await endIfEmpty(ctx, study);
     for (const host of hosts) {
       for (const p of await ctx.db.query("problems").withIndex("by_site", (q) => q.eq("team", team._id).eq("host", host)).take(1000)) await ctx.db.delete(p._id);

@@ -166,6 +166,12 @@ describe("real results by test type", () => {
     expect(other).toMatchObject({ subject: "newsletter", model: "claude-a" });
     expect(other).not.toHaveProperty("sim");
   });
+  test("a post takes an engagement rate, beside the share who engaged", async () => {
+    const t = start(), owner = await join(t, "ann@example.com"), uuid = await typed(t, owner.team, { subject: "socialPost", signals: { people: 10, clicked: 1, engaged: 3, acted: 0 } });
+    await t.mutation(i.outcomes.add, { ...owner, uuid, measure: "engagementRate", value: 4.5, note: "" });
+    expect((await stored(t))[0]).toMatchObject({ subject: "socialPost", measure: "engagementRate", value: 4.5, sim: 30 });
+    expect(await code(t.mutation(i.outcomes.add, { ...owner, uuid, measure: "engagementRate", value: 101, note: "" }))).toBe("invalid");
+  });
   test("an older test without counts still takes a result, without a share", async () => {
     const t = start(), owner = await join(t, "ann@example.com");
     await rate(t, owner, await typed(t, owner.team), "clickRate", 3);
@@ -240,7 +246,7 @@ describe("runs.save keeps the counts", () => {
   test("signals and model are stored, a long model name is cut, and counts that can't be right are left out", async () => {
     const t = start(), owner = await join(t, "ann@example.com"), uuid = await typed(t, owner.team), lease = "lease";
     await patch(t, uuid, { lease, leaseUntil: Date.now() + 60_000, status: "running" });
-    const signals = { people: 10, clicked: 4, acted: 1 };
+    const signals = { people: 10, clicked: 4, engaged: 3, acted: 1 };
     await t.mutation(i.runs.save, { uuid, by: { lease }, visits: [], signals, model: "m".repeat(100) });
     expect(await runNamed(t, uuid)).toMatchObject({ signals, model: "m".repeat(80) });
     await t.mutation(i.runs.save, { uuid, by: { lease }, visits: [] });

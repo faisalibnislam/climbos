@@ -15,11 +15,12 @@ import { DAY, fail, MINUTE, randomToken, text } from "./lib";
 import { liveViewFor, monthLimit } from "./models";
 import { DOLLAR } from "./money";
 import { monthNow, spentIn } from "./months";
+import { checkPanel, forgetMemories, keepMemories } from "./panels";
 import * as problems from "./problems";
 import { alone, earlierOf } from "./same";
 import { endIfEmpty } from "./studyEnd";
 import { tellAfter } from "./schedules";
-import { audience, command, pauseReason, relation, runKind, runStatus, signals } from "./schema";
+import { audience, command, memory, pauseReason, relation, runKind, runStatus, signals } from "./schema";
 import * as signIns from "./signIns";
 import { eraseRun, payer } from "./teams";
 import { mayPlayOnMac } from "./localMcp";
@@ -130,8 +131,10 @@ export const ownFiles = (body: string): string[] => uniqueAssets(subjectFiles(bo
 export const fetchedFiles = (body: string): string[] => uniqueAssets(subjectFiles(body).filter((f) => f.source != null));
 /** The kinds of test whose pictures the web server fetches. */
 const EMAILS = ["newsletter", "coldEmail"];
-/** The kinds of test whose versions may be compared three at a time: "Fix and test again" tries two new subject lines or headlines beside the first. */
-const THREE_VERSIONS = [...EMAILS, "searchAd"];
+/** The kinds of test whose versions may be compared three at a time: "Fix and test again" tries two new subject lines, headlines or texts beside the first. */
+const THREE_VERSIONS = [...EMAILS, "searchAd", "socialAd", "socialPost", "banner"];
+/** The kinds of test that can show a video. */
+const PLAYS_VIDEO = ["socialAd", "socialPost"];
 /** Whether a body is a website test: it reads, and names no subject at all. */
 function isWebsite(body: string): boolean {
   try { const { setup } = JSON.parse(body) as { setup?: { subject?: unknown } }; return Boolean(setup) && setup!.subject === undefined; } catch { return false; }
@@ -153,7 +156,7 @@ export async function imageUrl(ctx: QueryCtx, run: Id<"runs">, name: string) {
 type New = {
   uuid: string; body: string; host: string; visitors: number; limit: number; date: number; source: Doc<"runs">["source"]; place: "cloud" | "mac"; signedIn?: boolean;
   kind?: "quick" | "full"; folder?: Id<"folders">; schedule?: Id<"schedules">; pair?: string; side?: number; relation?: Doc<"runs">["relation"]; retest?: string; retestOf?: string; condition?: string;
-  study?: string; audience?: { set: string; name: string }; chat?: string;
+  study?: string; audience?: { set: string; name: string }; chat?: string; panel?: Id<"panels">;
 };
 /** The most people in a test's first group, and in a second group that confirms the findings. */
 const MOST_PEOPLE = 50, MOST_CONFIRM = 3;
@@ -196,6 +199,17 @@ export async function startRuns(ctx: MutationCtx, team: Doc<"teams">, user: Id<"
     const asset = ctx.db.normalizeId("assets", a), row = asset ? await ctx.db.get(asset) : null;
     if (row && row.team === team._id && (!FETCHED_MIMES.includes(row.mime) || row.size > FETCHED_SIZE)) fail("invalid", "Pictures from an email must be PNG, JPEG, GIF or WebP, 2 MB at most.");
   }
+  // What a file is comes from its upload, not from what the test says it is.
+  for (const r of news) {
+    const files = subjectFiles(r.body);
+    let videos = 0;
+    for (const a of uniqueAssets(files)) {
+      const asset = ctx.db.normalizeId("assets", a), row = asset ? await ctx.db.get(asset) : null;
+      if (row && row.team === team._id && row.mime.startsWith("video/")) videos += files.filter((f) => f.asset === a).length;
+    }
+    if (videos && !PLAYS_VIDEO.includes(subjectType(r.body) ?? "")) fail("invalid", "Only a social ad or post can show a video.");
+    if (videos > 1) fail("invalid", "A test can show one video.");
+  }
   for (const r of news) if (r.audience) r.audience = { set: r.audience.set.slice(0, 64), name: r.audience.name.slice(0, 80) };
   for (const r of news) if (r.chat !== undefined) r.chat = r.chat.trim().slice(0, 40) || "Chat app";
   if (news[0]!.place === "cloud" || news[0]!.source !== "chat") {
@@ -228,9 +242,11 @@ export const create = internalMutation({
     audience: v.optional(audience),
     /** The chat app that plays it on the person's Mac, with source "chat". */
     chat: v.optional(v.string()),
+    /** The website's panel, whose people play it. Never in a comparison. */
+    panel: v.optional(v.id("panels")),
     /** The other side of a comparison, started with it. */
     other: v.optional(v.object({ uuid: v.string(), body: v.string(), host: v.string(), relation })),
-    /** Up to two more competitors, as sides 2 and 3; or, for an email or a search ad, a third version as side 2. */
+    /** Up to two more competitors, as sides 2 and 3; or a third version as side 2, for the kinds in THREE_VERSIONS. */
     more: v.optional(v.array(v.object({ uuid: v.string(), body: v.string(), host: v.string() }))),
   },
   handler: async (ctx, { token, team: teamId, key: given, folder, other, more = [], ...args }) => {
@@ -247,11 +263,12 @@ export const create = internalMutation({
     const same = await ctx.db.query("runs").withIndex("by_uuid", (q) => q.eq("uuid", args.uuid)).unique();
     if (same) { if (same.team === team._id && !same.deletedAt) return summary(same); fail("taken", "Use a new id."); }
     const competitors = other?.relation === "competitor" && more.length <= 2;
-    // Three versions of one email or search ad: the same kind on every side, so a newsletter is never set against a cold email.
+    if (args.panel) await checkPanel(ctx, args.panel, team._id, args.host, Boolean(other));
+    // Three versions of one email, ad, post or banner: the same kind on every side, so a newsletter is never set against a cold email.
     const kind = subjectType(args.body) ?? "";
     const threeVersions = other?.relation === "versions" && more.length === 1 && THREE_VERSIONS.includes(kind) && [other.body, more[0]!.body].every((b) => subjectType(b) === kind);
     if (more.length && !competitors && !threeVersions) fail("invalid", "Compare with up to three competitors.");
-    // Two versions too: when any side is an email or a search ad, every side is the same kind.
+    // Two versions too: when any side is one of those kinds, every side is the same kind.
     const kinds = other?.relation === "versions" ? [args.body, other.body, ...more.map((m) => m.body)].map((b) => subjectType(b) ?? "") : [];
     if (kinds.some((k) => THREE_VERSIONS.includes(k)) && kinds.some((k) => k !== kinds[0])) fail("invalid", "Each version must be the same kind of test.");
     const extra = [...(other ? [other.uuid] : []), ...more.map((m) => m.uuid)];
@@ -395,6 +412,7 @@ export const remove = internalMutation({
     const now = Date.now();
     await ctx.db.patch(run._id, { deletedAt: now, updatedAt: now, command: "cancel" });
     await forget(ctx, run);
+    await forgetMemories(ctx, [run.uuid]);
     await endIfEmpty(ctx, run.study);
   },
 });
@@ -423,6 +441,8 @@ export const save = internalMutation({
     body: v.optional(v.string()), status: v.optional(runStatus), stage: v.optional(v.string()), pause: v.optional(v.union(pauseReason, v.null())),
     done: v.optional(v.number()), score: v.optional(v.number()), headline: v.optional(v.string()),
     signals: v.optional(signals), model: v.optional(v.string()),
+    /** For a panel: what each person who finished remembers, with the finished report. */
+    memories: v.optional(v.array(memory)),
     visits: v.array(v.object({ visit: v.string(), body: v.string() })),
   },
   handler: async (ctx, args) => {
@@ -448,6 +468,7 @@ export const save = internalMutation({
     const over = args.status && ["finished", "failed", "interrupted"].includes(args.status);
     if (over) Object.assign(change, { lease: undefined, leaseUntil: undefined, command: undefined, pause: undefined, stage: undefined });
     await ctx.db.patch(run._id, change);
+    if (args.memories) await keepMemories(ctx, run, args.memories);
     if (args.status && args.status !== run.status && !run.deletedAt) {
       const event = args.status === "finished" ? "run.finished" : args.status === "paused" ? "run.paused" : args.status === "failed" || args.status === "interrupted" ? "run.failed" : null;
       if (event) await announce(ctx, run.team, event, { ...summary({ ...run, ...change }), id: run.uuid });

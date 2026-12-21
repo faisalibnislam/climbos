@@ -15,8 +15,8 @@ export const FETCHED_SIZE = 2 * 1024 * 1024;
 
 /** Types a browser or a mail app often gives an email file it doesn't know. */
 export const UNKNOWN = ["", "application/octet-stream"];
-const BY_NAME: [RegExp, string][] = [[/\.eml$/i, "message/rfc822"], [/\.html?$/i, "text/html"], [/\.txt$/i, "text/plain"]];
-/** A file's type, read from its name when it came without a real one: an .eml, .html, .htm or .txt. Any other file keeps what it says. */
+const BY_NAME: [RegExp, string][] = [[/\.eml$/i, "message/rfc822"], [/\.html?$/i, "text/html"], [/\.txt$/i, "text/plain"], [/\.mp4$/i, "video/mp4"], [/\.mov$/i, "video/quicktime"]];
+/** A file's type, read from its name when it came without a real one: an .eml, .html, .htm, .txt, .mp4 or .mov. Any other file keeps what it says. */
 export function mimeOf(name: string, mime: string): string {
   if (!UNKNOWN.includes(mime)) return mime;
   return BY_NAME.find(([end]) => end.test(name))?.[1] ?? mime;

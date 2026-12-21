@@ -10,6 +10,7 @@
     "./same": "./convex/same.ts",
     "./journeys": "./convex/journeys.ts",
     "./audiences": "./convex/audiences.ts",
+    "./panels": "./convex/panelRules.ts",
     "./uploads": "./convex/uploads.ts",
     "./sizes": "./convex/sizes.ts"
   },

@@ -2,7 +2,7 @@
 // Pure: no Convex imports, so the web app can use it too.
 
 /** What a finished test's people did, saved on its row by the runner. The engine has the same shape (its `signals.ts`). */
-export type Signals = { people: number; opened?: number; clicked?: number; replied?: number; acted: number };
+export type Signals = { people: number; opened?: number; clicked?: number; replied?: number; engaged?: number; acted: number };
 type Signal = Exclude<keyof Signals, "people">;
 
 /** Fewer results than this say too little to show how often they agreed. */
@@ -11,11 +11,11 @@ export const LEAST_RESULTS = 5;
 const NEWEST = 40;
 
 /** What the simulated people did that stands beside each real measure. */
-export const SIM_OF: Record<string, Signal | null> = { openRate: "opened", clickRate: "clicked", replyRate: "replied", conversionRate: "acted", winner: null, other: null };
+export const SIM_OF: Record<string, Signal | null> = { openRate: "opened", clickRate: "clicked", replyRate: "replied", conversionRate: "acted", engagementRate: "engaged", winner: null, other: null };
 
 /** Counts from 0 up to the number of people who finished. */
 export function soundSignals(s: Signals): boolean {
-  return Number.isFinite(s.people) && s.people >= 0 && [s.opened, s.clicked, s.replied, s.acted].every((n) => n === undefined || (n >= 0 && n <= s.people));
+  return Number.isFinite(s.people) && s.people >= 0 && [s.opened, s.clicked, s.replied, s.engaged, s.acted].every((n) => n === undefined || (n >= 0 && n <= s.people));
 }
 
 /** A count as a share of the people who finished, or undefined when the test doesn't say. */
@@ -53,7 +53,7 @@ export function agreementOf(rows: Row[]): { results: number; pairs: number; agre
 }
 
 /** The signal that decides a comparison of each type. Every other type goes by the grade. */
-const DECIDES: Record<string, Signal> = { searchAd: "clicked", newsletter: "opened", coldEmail: "opened" };
+const DECIDES: Record<string, Signal> = { searchAd: "clicked", newsletter: "opened", coldEmail: "opened", socialAd: "clicked", banner: "clicked", socialPost: "engaged" };
 export type Side = { side: number; subject?: string; score?: number; signals?: Signals };
 /**
  * The sides that can be compared, with what decides: their share of the people who finished.

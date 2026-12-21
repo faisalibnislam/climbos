@@ -275,6 +275,16 @@ describe("versions of a search ad", () => {
   });
 });
 
+test("social ads, posts and banners come in up to three versions of one kind", async () => {
+  const t = start(), ann = await ready(t), versions = (...bodies: string[]) => create(t, ann, bodies[0]!, { other: { ...side(bodies[1]!), relation: "versions" }, more: bodies.slice(2).map(side) });
+  for (const type of ["socialAd", "socialPost", "banner"]) {
+    const run = await versions(subject(type, "A"), subject(type, "B"), subject(type, "C"));
+    expect((await rows(t, run.uuid)).map((r) => [r.side, r.subject])).toEqual([[0, type], [1, type], [2, type]]);
+  }
+  expect(await message(versions(subject("socialAd"), subject("socialPost")))).toBe("Each version must be the same kind of test.");
+  expect(await message(versions(subject("profile"), subject("profile"), subject("profile")))).toBe("Compare with up to three competitors.");
+});
+
 test("only an email test may name fetched pictures", async () => {
   const t = start(), ann = await ready(t), file = (n: number) => ({ name: "p", mime: "image/png", size: 1, asset: `a${n}`, source: `https://img.test/${n}.png` });
   const no = "Only an email test can use pictures fetched from an email.";

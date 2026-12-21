@@ -3,8 +3,8 @@ import { KINDS, type SubjectType } from "@climbos/engine";
 import { SIM_OF, type Signals } from "@climbos/cloud/agreement";
 import { typeLook, type Words } from "./test-types";
 
-export type Measure = "winner" | "openRate" | "clickRate" | "replyRate" | "conversionRate" | "other";
-const NAME: Record<Measure, string> = { winner: "Which side won", openRate: "Open rate", clickRate: "Click rate", replyRate: "Reply rate", conversionRate: "Conversion rate", other: "Something else" };
+export type Measure = "winner" | "openRate" | "clickRate" | "replyRate" | "conversionRate" | "engagementRate" | "other";
+const NAME: Record<Measure, string> = { winner: "Which side won", openRate: "Open rate", clickRate: "Click rate", replyRate: "Reply rate", conversionRate: "Conversion rate", engagementRate: "Engagement rate", other: "Something else" };
 const RATES: Partial<Record<SubjectType, Measure[]>> = { newsletter: ["openRate", "clickRate"], coldEmail: ["openRate", "replyRate", "clickRate"], searchAd: ["clickRate", "conversionRate"] };
 export const isRate = (m: Measure) => m.endsWith("Rate");
 
@@ -17,7 +17,7 @@ export function simLine(m: Measure, signals: Signals | null, words: Words): stri
   const key = SIM_OF[m], count = key ? signals?.[key] : undefined;
   if (!signals || !key || count === undefined || signals.people < 1) return null;
   // Only an email's people open something first. Without that, the click was on the ad itself.
-  const did = { opened: "opened it", clicked: signals.opened === undefined ? "clicked the ad" : "clicked a link", replied: "replied", acted: "said they would act now" }[key];
+  const did = { opened: "opened it", clicked: signals.opened === undefined ? "clicked the ad" : "clicked a link", replied: "replied", engaged: "liked, commented or shared", acted: "said they would act now" }[key];
   return `In this test, ${count} of ${signals.people} ${signals.people === 1 ? words.one : words.many} ${did}.`;
 }
 /** Why a real rate has no simulated count beside it. */
