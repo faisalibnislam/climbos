@@ -1,6 +1,6 @@
 // Takes waiting tests from the cloud and plays them.
 import { CloudError } from "@climbos/cloud/client";
-import { completed, everyVisit, isComplete, kindOf, RunEngine, scorecard, Stopped, type Brain, type Device, type Leaning, type Progress, type Run, type Store, type Visit } from "@climbos/engine";
+import { completed, everyVisit, isComplete, kindOf, landingSetup, RunEngine, scorecard, Stopped, type Brain, type Device, type Leaning, type Progress, type Run, type Store, type Visit } from "@climbos/engine";
 import { nodeDns, type Dns } from "@climbos/email/node";
 import { reportError } from "@climbos/errors/node";
 import type { Scene } from "@climbos/scenes";
@@ -60,6 +60,8 @@ export class Worker {
     let browser: ReturnType<typeof launch> | null = null;
     const engineOf = () => (browser ??= launch(proxy));
     const run = { ...(JSON.parse(c.body) as Run) };
+    // The page an ad opens is visited by the people who clicked it, worked out from the ad test on every claim.
+    if (c.ad) run.setup = landingSetup(run.setup, { ...(JSON.parse(c.ad.body) as Run), visits: c.ad.visits.map((v) => JSON.parse(v) as Visit) });
     run.visits = everyVisit(run.setup, c.visits.map((v) => JSON.parse(v.body) as Visit));
     if (c.situations) run.setup = { ...run.setup, situations: c.situations };
     run.setup.parallelVisitors = Math.min(run.setup.parallelVisitors, parallel);

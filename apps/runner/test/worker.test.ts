@@ -1,6 +1,6 @@
 import http from "node:http";
 import type { AddressInfo } from "node:net";
-import { chatTools, everyVisit, newRun, personas, reportHtml, type Run, type Visit } from "@climbos/engine";
+import { adShown, chatTools, everyVisit, newRun, personas, reportHtml, type Run, type Setup, type Visit } from "@climbos/engine";
 import { afterEach, beforeAll, afterAll, expect, test, describe, vi } from "vitest";
 import { estimate, send, type Cloud, type Gateway } from "../src/gateway.ts";
 import { startProxy, type Proxy } from "../src/net.ts";
@@ -16,7 +16,7 @@ vi.mock("@climbos/errors/node", () => errors);
 
 type Any = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 /** The parts of the cloud a runner sees, in memory. Money works as in apps/cloud. */
-async function fakeCloud(o: { leanings?: { area: string; useful: number; notUseful: number }[]; balance?: number; limit?: number; visitors?: number; /** People in a second group that confirms the findings. */ confirm?: number; model?: string; url: string }) {
+async function fakeCloud(o: { /** The ad side of an ad-to-page test, as the cloud hands it over with every claim. */ ad?: { body: string; visits: string[] }; leanings?: { area: string; useful: number; notUseful: number }[]; balance?: number; limit?: number; visitors?: number; /** People in a second group that confirms the findings. */ confirm?: number; model?: string; url: string }) {
   const everyone = personas.filter((p) => p.need === "none"), people = everyone.slice(0, o.visitors ?? 1), second = o.confirm ? everyone.slice(people.length, people.length + o.confirm) : [];
   const who = o.model ?? "claude-opus-5-5", run = newRun("0D9F2C4E-1111-4222-8333-000000000001", { url: o.url, mode: "blind", task: "", devices: "desktop", personas: people, signedIn: false, spendLimit: 5, visitorModel: who, reportModel: who, prepareModel: o.model, parallelVisitors: 2, ...(second.length ? { confirm: { personas: second } } : {}) });
   const files = await server(() => ({ type: "application/json", body: '{"storageId":"f1"}' }));
@@ -31,7 +31,7 @@ async function fakeCloud(o: { leanings?: { area: string; useful: number; notUsef
       Object.assign(db, { status: "running", lease: `lease${++db.leases}` });
       const command = db.command;
       db.command = null;
-      return { lease: db.lease, uuid: run.id, body: db.body, visits: [...db.visits].map(([visit, body]) => ({ visit, body })), command, previous: null, leanings: o.leanings ?? [] };
+      return { lease: db.lease, uuid: run.id, body: db.body, visits: [...db.visits].map(([visit, body]) => ({ visit, body })), command, previous: null, ad: o.ad ?? null, leanings: o.leanings ?? [] };
     },
     "runs.beat": () => { const command = db.command; db.command = null; return { command, limit: db.limit, charged: db.charged }; },
     "runs.letGo": (a) => { Object.assign(db, { status: a.paused ? "paused" : "queued", lease: "" }); },
@@ -181,6 +181,39 @@ describe("cloud tests", () => {
     await next.idle();
     expect([db.status, db.done, db.leases]).toEqual(["finished", 2, 2]);
     expect(claude.requests.length - before).toBe(8); // the second visitor again, and the report
+  });
+
+  test("the page an ad opens is visited only by the people who clicked, who know the ad, and a restart sends the same people", async () => {
+    const everyone = personas.filter((p) => p.need === "none").slice(0, 3), scene = "https://scene.climbos.invalid";
+    const subject = { type: "searchAd" as const, title: "balcony pots", files: [], fields: { headlines: "Pots for balconies\nLight and small\nMade to last\nOrder today", descriptions: "Pots that fit.\nSmall shop.", seed: "s" } };
+    const ad = newRun("0D9F2C4E-1111-4222-8333-000000000009", { url: `${scene}/`, mode: "motivation", task: "", devices: "desktop", personas: everyone, signedIn: false, spendLimit: 5, visitorModel: "m", reportModel: "m", parallelVisitors: 2, subject } as Setup);
+    const visits = ad.visits.map((v, i): Visit => ({ ...v, situation: `Your balcony is bare, number ${i + 1}.`, status: { finished: {} }, interview: { intent: "no" } as Visit["interview"], steps: [{ url: `${scene}${i ? "/ad/own" : "/result/1"}` }] as Visit["steps"] }));
+    let hold = true;
+    const last = everyone[2]!.name, { db, worker, claude } = await setUp({
+      visitors: 3, confirm: 2, ad: { body: JSON.stringify({ ...ad, visits: [] }), visits: visits.map((v) => JSON.stringify(v)) },
+      claude: { before: (r) => { const b = JSON.parse(r.body || "{}"); return b.tools && JSON.stringify(b.system).includes(last) && hold ? { status: 200, body: "", wait: 60_000 } : null; } },
+    });
+    const w = worker();
+    await w.look();
+    await until(() => db.done === 1);
+    await w.stop();
+    hold = false;
+    const next = worker();
+    await next.look();
+    await next.idle();
+    const run = db.run(), asked = claude.requests.map((r) => JSON.parse(r.body)), playing = asked.filter((b) => b.tools);
+    expect([run.status, db.leases, db.done]).toEqual(["finished", 2, 2]);
+    expect(run.visits.map((v) => [v.id, v.persona.id])).toEqual([["V01", everyone[1]!.id], ["V02", everyone[2]!.id]]);
+    expect([...db.visits.keys()].sort()).toEqual(["V01", "V02"]);
+    expect(run.confirm).toBeUndefined();
+    expect(db.saves.at(-1)).toMatchObject({ done: 2, signals: { people: 2 } });
+    // Nobody else came, and nobody was asked for reasons to visit.
+    expect(playing.some((b) => JSON.stringify(b.system).includes(everyone[0]!.name))).toBe(false);
+    expect(asked.some((b) => b.output_config?.format?.schema?.properties?.items?.items?.properties?.situation)).toBe(false);
+    for (const [i, v] of run.visits.entries()) {
+      const first = JSON.stringify(playing.find((b) => JSON.stringify(b.system).includes(v.persona.name))!.messages[0]);
+      expect(first).toContain(`Your balcony is bare, number ${i + 2}. You typed “balcony pots” into a search engine and clicked this ad: “${adShown(ad.setup, v.persona.id, "desktop").headlines.join(" | ")}`);
+    }
   });
 
   test("puts a long pause down", async () => {
