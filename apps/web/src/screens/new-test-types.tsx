@@ -16,6 +16,8 @@ export type MacInfo = { version?: string; pages?: boolean } | null | undefined;
 export const macPlaysPages = (info: MacInfo) => info?.pages === true;
 /** Whether This Mac and the chat app are offered: always for a website, for a page only by a Mac app that plays pages. */
 export const offersMac = (page: boolean, info: MacInfo) => !page || macPlaysPages(info);
+/** A Page test in the Mac app waits to start until the app has said whether it plays pages. In a browser `info` is null at once. */
+export const waitsForMac = (page: boolean, info: MacInfo) => page && info === undefined;
 
 /** Website first, then every other type the engine knows. */
 export function TypePicker({ value, onChange }: { value: SubjectType; onChange: (t: SubjectType) => void }) {

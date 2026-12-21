@@ -16,7 +16,7 @@ import { Glance } from "./visitors";
 import { SignInWindow } from "./window";
 import { MoreCompetitors } from "./compare-extra";
 import { ChatPrompt, RunOn, useChatApp, useLocalMcp } from "./chat-app";
-import { afterStart, fromLink, macPlaysPages, offersMac, PageForm, pageOf, pageWhy, pickType, subjectStart, TypePicker } from "./new-test-types";
+import { afterStart, fromLink, macPlaysPages, offersMac, waitsForMac, PageForm, pageOf, pageWhy, pickType, subjectStart, TypePicker } from "./new-test-types";
 import { addFiles, removeFile, retryFile, useDraftChanges } from "@/lib/uploads";
 import { typeLook, wordsOf } from "@/lib/test-types";
 
@@ -72,7 +72,7 @@ function Starting() {
   const extraWrong = extras.some((x) => !x || isPrivate(x)) || new Set([webAddress(d.address), webAddress(d.other), ...extras]).size !== sites;
   const cost = t ? counts.reduce((sum, n) => sum + estimate(t.use, n), 0) * (real ? 1 : 1.5) * sites : null, second = two ? webAddress(d.other) : null;
   // Only a Mac app that says it plays Page tests offers This Mac or a chat app for one. Until it has answered, a Page test waits.
-  const macInfo = useMacInfo(), macPages = offersMac(page !== undefined, macInfo), asking = page !== undefined && macInfo === undefined;
+  const macInfo = useMacInfo(), macPages = offersMac(page !== undefined, macInfo), asking = waitsForMac(page !== undefined, macInfo);
   const canChat = Boolean(mcp?.canStart) && !two && !scheduled && !quick && macPages, chat = canChat && byChat ? chatApp : null;
   const url = webAddress(d.address), mac = useMac(), here = (mac && macPages && !two && !scheduled && !many && d.place === "mac") || chat !== null, macSignIns = useMacSignIns(), local = url !== null && isPrivate(url) && !here, broke = credit !== undefined && !own && credit.balance <= 0 && !chat;
   const host = url ? hostOf(url) : "", { data: kept } = useData("signIns.list", { team }), saved = here ? Boolean(macSignIns.hosts?.includes(host)) : Boolean(kept?.some((k) => k.host === host)), needs = !two && !page && d.signedIn && !saved && !chat, held = !url || local || needs || asking || (page ? pageWhy(d) !== null : false) || (two && (!second || isPrivate(second) || second === url)) || (typed.length > 0 && extraWrong) || (!page && d.mode === "task" && !d.task.trim()), [signing, setSigning] = useState(false);

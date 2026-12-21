@@ -160,3 +160,12 @@ describe("where a Page test may run", () => {
     expect(offersMac(true, { version: "1.7.1", pages: true })).toBe(true);
   });
 });
+
+describe("a Page test in the Mac app", () => {
+  test("waits to start until the Mac app has said whether it plays pages", async () => {
+    const { waitsForMac } = await import("./new-test-types");
+    expect(waitsForMac(true, undefined)).toBe(true);
+    for (const known of [null, {}, { version: "1.7.1" }, { pages: true }]) expect(waitsForMac(true, known)).toBe(false);
+    expect(waitsForMac(false, undefined)).toBe(false);
+  });
+});
