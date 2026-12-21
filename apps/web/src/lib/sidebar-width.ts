@@ -1,6 +1,6 @@
 "use client";
 // How wide the sidebar is, kept on this device.
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 
 export const SIDEBAR = { min: 200, max: 360, usual: 240 } as const;
 const KEY = "climbos.sidebarWidth";
@@ -14,12 +14,14 @@ export function readWidth(stored: string | null): number {
   const n = Number(stored);
   return Number.isFinite(n) ? clampWidth(n) : SIDEBAR.usual;
 }
-/** The width, and a way to change it. */
+/** What this device kept, or the usual width. */
+export function loadWidth(storage: Pick<Storage, "getItem"> | undefined): number {
+  try { return readWidth(storage?.getItem(KEY) ?? null); } catch { return SIDEBAR.usual; }
+}
+/** The width, and a way to change it. The first render is always the usual width, as on the server; the kept one is applied right after. */
 export function useSidebarWidth(): [number, (px: number) => void] {
-  const [width, set] = useState<number>(() => {
-    if (typeof window === "undefined") return SIDEBAR.usual;
-    try { return readWidth(localStorage.getItem(KEY)); } catch { return SIDEBAR.usual; }
-  });
+  const [width, set] = useState<number>(SIDEBAR.usual);
+  useEffect(() => { set(loadWidth(typeof localStorage === "undefined" ? undefined : localStorage)); }, []);
   const change = useCallback((px: number) => {
     const w = clampWidth(px);
     set(w);

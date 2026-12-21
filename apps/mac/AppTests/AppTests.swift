@@ -27,6 +27,12 @@ import WebKit
         #expect(WindowFrame.fitted(here, screens: screens, usual: usual) == here)
         let sliver = NSRect(x: 1462, y: 932, width: 900, height: 600)  // only 50 × 50 points show
         #expect(WindowFrame.fitted(sliver, screens: screens, usual: usual) == gone)
+        // Mostly on screen, but the title bar hangs above it: it can't be grabbed, so it comes home.
+        let hanging = NSRect(x: 100, y: 500, width: 1000, height: 600)
+        #expect(WindowFrame.fitted(hanging, screens: screens, usual: usual) == gone)
+        // A small screen gets a window that fits it.
+        let small = [NSRect(x: 0, y: 0, width: 1000, height: 700)]
+        #expect(WindowFrame.fitted(NSRect(x: 5000, y: 0, width: 900, height: 600), screens: small, usual: usual) == small[0])
     }
 
     @Test func onlyTheAppsOwnPagesOpenInTheWindow() {

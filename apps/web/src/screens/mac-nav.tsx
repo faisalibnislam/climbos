@@ -5,7 +5,8 @@ import { IconButton } from "@/ui/kit";
 import { useMacInfo } from "@/lib/mac";
 
 /** The page binds ⌘[ and ⌘] itself unless the Mac app has a Go menu, which takes them first. */
-export const wantsKeys = (info: { goMenu?: boolean } | null | undefined): boolean => info?.goMenu !== true;
+/** Not before the app has answered, so a key can never go back twice. In a browser (null) or an older app, the page binds them. */
+export const wantsKeys = (info: { goMenu?: boolean } | null | undefined): boolean => info !== undefined && info?.goMenu !== true;
 
 type Nav = { canGoBack: boolean; canGoForward: boolean; addEventListener(t: "currententrychange", l: () => void): void; removeEventListener(t: "currententrychange", l: () => void): void };
 const nav = () => (window as unknown as { navigation?: Nav }).navigation;
