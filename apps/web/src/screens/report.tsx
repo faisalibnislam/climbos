@@ -13,6 +13,7 @@ import { manages, useApp, spends } from "./app";
 import { Follow, severity } from "./problems";
 import { AudienceBar } from "./study";
 import { TechnicalExtra } from "./report-technical-extra";
+import { ExportSheet, ShareParts } from "./report-sharing";
 import { Badge } from "./visitors";
 import { isNegative, moodIcon, StepPicture, type Stored } from "./test";
 
@@ -21,7 +22,7 @@ type Tab = (typeof TABS)[number][0];
 export type Go = (tab: Tab, visitor?: string, step?: number) => void;
 
 export function Report({ run, info, testAgain, testFully }: { run: Run; info: Stored; testAgain: () => void; testFully: () => void }) {
-  const tabs = run.setup.quick ? TABS.filter(([t]) => t === "overview" || t === "visitors") : TABS, [sheet, setSheet] = useState<"language" | "folder" | null>(null);
+  const tabs = run.setup.quick ? TABS.filter(([t]) => t === "overview" || t === "visitors") : TABS, [sheet, setSheet] = useState<"language" | "folder" | "export" | null>(null);
   const { team, role } = useApp(), router = useRouter(), q = useSearchParams(), [shares, setShares] = useState(false), [deletes, setDeletes] = useState(false), { busy, error, act } = useAct(), [exporting, setExporting] = useState(false);
   const asked = q.get("tab") as Tab, tab = tabs.some(([t]) => t === asked) ? asked : "overview";
   const go: Go = (t, visitor, step) => { const p = new URLSearchParams(t === "overview" ? {} : { tab: t }); if (visitor) { p.set("visitor", visitor); p.set("step", String(step ?? 0)); } history.replaceState(null, "", `${location.pathname}${p.size ? `?${p}` : ""}`); };
@@ -50,7 +51,7 @@ export function Report({ run, info, testAgain, testFully }: { run: Run; info: St
         <Tip text="Open the website"><a href={run.setup.url} target="_blank" rel="noreferrer" aria-label="Open the website" className="grid size-8 place-items-center rounded-control border border-line-2 shadow-xs hover:bg-surface-2"><Icon name="arrow-up-right-from-square" size={13} /></a></Tip>
         <CommentsToggle />
         <Button icon="globe" onClick={() => setShares(true)}>Share</Button>
-        <Menu trigger={<Button data-command="export" icon="arrow-up-from-bracket" disabled={busy}>Export</Button>} items={[{ title: "PDF", onClick: () => void download("pdf") }, { title: "Web page", onClick: () => void download("html") }, { title: "In another language…", onClick: () => setSheet("language") }]} />
+        <Menu trigger={<Button data-command="export" icon="arrow-up-from-bracket" disabled={busy}>Export</Button>} items={[{ title: "PDF", onClick: () => void download("pdf") }, { title: "Web page", onClick: () => void download("html") }, { title: "Slides or chosen parts…", onClick: () => setSheet("export") }, { title: "In another language…", onClick: () => setSheet("language") }]} />
         {info.pair && <ButtonLink icon="code-compare" href={`/app/compare/${info.pair}`}>Comparison</ButtonLink>}
         {spends(role) && <Button data-command="again" icon="arrows-rotate" onClick={testAgain}>Test again</Button>}
         {spends(role) && <Menu trigger={<IconButton name="ellipsis" title="More" />} items={[{ title: "Folder and email…", onClick: () => setSheet("folder") }, ...(info.mine || manages(role) ? [{ title: "Delete report…", danger: true, onClick: () => setDeletes(true) }] : [])]} />}
@@ -68,6 +69,7 @@ export function Report({ run, info, testAgain, testFully }: { run: Run; info: St
       <TextComments root={body} tab={tab} />
       {sheet === "language" && <Translate uuid={info.uuid} host={info.host} onClose={() => setSheet(null)} />}
       {sheet === "folder" && <InFolder info={info} onClose={() => setSheet(null)} />}
+      {sheet === "export" && <ExportSheet uuid={info.uuid} host={info.host} onClose={() => setSheet(null)} />}
       {shares && <Share uuid={info.uuid} onClose={() => setShares(false)} />}
       <Confirm open={deletes} title="Delete this report?" text="It goes away for the whole team, and shared links stop working. It can’t be brought back." actions={[{ title: "Delete", danger: true, onClick: () => void act(async () => { await call("runs.remove", { team, uuid: info.uuid }); refresh("runs.list"); router.push("/app"); }) }]} onClose={() => setDeletes(false)} />
     </CommentsProvider>
@@ -103,6 +105,7 @@ function Share({ uuid, onClose }: { uuid: string; onClose: () => void }) {
       <div className="flex flex-col gap-4">
         {data === undefined ? <Waiting text="Looking for the link" /> : <div className="flex items-center justify-between gap-4"><div><p>Anyone with the link</p><p className="text-meta text-fg-2">They see the report, without its cost or your team.</p></div><Switch label="Share with a link" disabled={busy} on={Boolean(data)} onChange={(on) => void act(async () => { await call(on ? "shares.create" : "shares.remove", { team, uuid }); refresh("shares.of"); })} /></div>}
         {link && <div className="flex gap-2"><Field label="Link" value={link} onChange={() => {}} readOnly onFocus={(e) => e.currentTarget.select()} /><Copy text={link} label="Copy link" kind="primary" /></div>}
+        {data && <ShareParts key={data.share} uuid={uuid} parts={data.parts} />}
         {error && <Notice text={error} />}
         <p className="text-meta text-fg-2">{t?.branding?.on ? `The page carries the ${t.branding.company} branding.` : "You can put your own logo and address on shared reports."} <ButtonLinkText href="/app/settings/branding">Branding</ButtonLinkText></p>
       </div>

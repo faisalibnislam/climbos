@@ -2,7 +2,7 @@
 import "server-only";
 import { earlierOf } from "@climbos/cloud/same";
 import type { Result } from "@climbos/cloud/client";
-import { faceOf, faceUrl, inLanguage, languages, phrases, reportHtml, versusHtml, type Brand, type Run } from "@climbos/engine";
+import { faceOf, faceUrl, inLanguage, languages, phrases, reportHtml, slidesHtml, versusHtml, type Brand, type ReportPart, type Run } from "@climbos/engine";
 import { cloud, CloudError, env } from "./cloud";
 import { studyHtml } from "./study-html";
 import { assemble } from "./tests";
@@ -33,14 +33,22 @@ export async function facesOf(run: Run) {
   return (id: string) => found.get(id);
 }
 type Who = { token: string; team: Parameters<typeof cloud<"runs.get">>[1]["team"] };
-export async function exportHtml(who: Who, uuid: string, o: { pdf: boolean; timeZone?: string; language?: string }) {
+export async function exportHtml(who: Who, uuid: string, o: { pdf: boolean; timeZone?: string; language?: string; parts?: ReportPart[] }) {
   const stored = await cloud("runs.get", { ...who, uuid });
   if (stored.status !== "finished") throw new CloudError("invalid", "The report is ready when the test has finished.");
   const words = o.language ? await wordsOf(who, uuid, o.language) : null;
   const run = assemble(stored), [brand, face, list] = await Promise.all([cloud("shares.brand", who).then(brandOf), facesOf(run), cloud("runs.list", { ...who, before: stored.date, limit: 200 })]);
   const before = earlierOf(stored, list), previous: Run | undefined = before && assemble(await cloud("runs.get", { ...who, uuid: before.uuid }));
-  const html = await withPictures((pic) => reportHtml(run, { brand, face, previous, pdf: o.pdf, timeZone: words ? "UTC" : o.timeZone, picture: (name, use) => (o.pdf && use === "step" ? "" : (pic(name) ?? "")) }), (name) => cloud("runs.image", { ...who, uuid, name }));
+  const html = await withPictures((pic) => reportHtml(run, { brand, face, previous, pdf: o.pdf, timeZone: words ? "UTC" : o.timeZone, parts: o.parts, picture: (name, use) => (o.pdf && use === "step" ? "" : (pic(name) ?? "")) }), (name) => cloud("runs.image", { ...who, uuid, name }));
   return { html: words ? inLanguage(html, words, o.language!) : html, host: stored.host };
+}
+/** The report as a slide deck, with the team's branding. Each top finding brings its screenshot. */
+export async function exportSlides(who: Who, uuid: string, o: { timeZone?: string; parts?: ReportPart[] }) {
+  const stored = await cloud("runs.get", { ...who, uuid });
+  if (stored.status !== "finished") throw new CloudError("invalid", "The report is ready when the test has finished.");
+  const run = assemble(stored), [brand, face] = await Promise.all([cloud("shares.brand", who).then(brandOf), facesOf(run)]);
+  const html = await withPictures((pic) => slidesHtml(run, { brand, face, timeZone: o.timeZone, parts: o.parts, picture: (name) => pic(name) ?? "" }), (name) => cloud("runs.image", { ...who, uuid, name }));
+  return { html, host: stored.host };
 }
 async function wordsOf(who: Who, uuid: string, language: string) {
   const stored = await cloud("afterwards.text", { ...who, uuid, key: `language:${language}` });
@@ -78,8 +86,8 @@ export async function pdfOf(html: string) {
 }
 /** Safe in a download header, whatever the host contains. */
 export const fileName = (host: string, ext: string, what = "report") => `${host.replace(/[^\w.-]/g, "_")}-${what}.${ext}`;
-export function reportResponse(body: string | Uint8Array<ArrayBuffer>, host: string, format: "pdf" | "html") {
-  return new Response(body, { headers: { "content-type": format === "pdf" ? "application/pdf" : "text/html; charset=utf-8", "content-disposition": `attachment; filename="${fileName(host, format)}"`, "cache-control": "private, no-store", "x-content-type-options": "nosniff" } });
+export function reportResponse(body: string | Uint8Array<ArrayBuffer>, host: string, format: "pdf" | "html", what = "report") {
+  return new Response(body, { headers: { "content-type": format === "pdf" ? "application/pdf" : "text/html; charset=utf-8", "content-disposition": `attachment; filename="${fileName(host, format, what)}"`, "cache-control": "private, no-store", "x-content-type-options": "nosniff" } });
 }
 /** The combined report of an audience test, once every audience has finished. */
 export async function exportStudy(who: Who, uuid: string, timeZone?: string) {
