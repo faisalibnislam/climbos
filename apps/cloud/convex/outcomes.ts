@@ -146,6 +146,7 @@ const counted = (rows: Doc<"outcomes">[]) => rows.flatMap((o) => (o.gone || o.va
 
 /**
  * For each test type and rate: how often the simulated people pointed the same way as the real numbers, between two of the team's tests.
+ * A group with enough results but no pair is included, so the screen can say there is nothing to compare yet.
  * It reads the newest 400 results of each. Those that can't be counted (no share, or a deleted test) take up places among them.
  */
 export const byType = internalQuery({
@@ -158,7 +159,7 @@ export const byType = internalQuery({
       subject, measure,
       ...agreementOf(counted(await ctx.db.query("outcomes").withIndex("by_team_subject", (q) => q.eq("team", team._id).eq("subject", subject).eq("measure", measure)).order("desc").take(TEAM_ROWS))),
     }))));
-    return groups.filter((g) => g.results >= LEAST_RESULTS && g.pairs >= 1);
+    return groups.filter((g) => g.results >= LEAST_RESULTS);
   },
 });
 

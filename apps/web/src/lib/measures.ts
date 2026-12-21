@@ -46,10 +46,16 @@ export function typesName(type: string): string {
 }
 
 type Group = { subject: string; model: string; results: number; pairs: number; agreed: number };
-/** For each type, the model that agreed in the largest share of its pairs, or null while none has a pair. */
-export function bestModels(groups: Group[]): { subject: string; best: Group | null }[] {
+/** Fewer pairs than this say too little to call one model better than another. */
+const LEAST_PAIRS = 5;
+/** For each type: `best`, the model that agreed in the largest share of its pairs among those with enough of them, and `most`, the one with the most pairs. */
+export function bestModels(groups: Group[]): { subject: string; best: Group | null; most: Group | null }[] {
   const share = (g: Group) => g.agreed / g.pairs;
-  return [...new Set(groups.map((g) => g.subject))].map((subject) => ({
-    subject, best: groups.filter((g) => g.subject === subject && g.pairs > 0).sort((a, b) => share(b) - share(a) || b.pairs - a.pairs)[0] ?? null,
-  }));
+  return [...new Set(groups.map((g) => g.subject))].map((subject) => {
+    const own = groups.filter((g) => g.subject === subject && g.pairs > 0);
+    return {
+      subject, best: own.filter((g) => g.pairs >= LEAST_PAIRS).sort((a, b) => share(b) - share(a) || b.pairs - a.pairs)[0] ?? null,
+      most: own.sort((a, b) => b.pairs - a.pairs)[0] ?? null,
+    };
+  });
 }

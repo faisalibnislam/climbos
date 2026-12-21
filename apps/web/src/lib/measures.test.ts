@@ -64,10 +64,13 @@ describe("what a comparison's sides are called", () => {
 describe("the model that agreed most often", () => {
   const g = (subject: string, model: string, pairs: number, agreed: number) => ({ subject, model, results: 5, pairs, agreed });
   test("has the largest share of pairs, and more pairs between equals", () => {
-    expect(bestModels([g("searchAd", "a", 10, 8), g("searchAd", "b", 20, 9), g("page", "a", 2, 1), g("page", "b", 4, 2)])).toEqual([{ subject: "searchAd", best: g("searchAd", "a", 10, 8) }, { subject: "page", best: g("page", "b", 4, 2) }]);
+    expect(bestModels([g("searchAd", "a", 10, 8), g("searchAd", "b", 20, 9), g("page", "a", 5, 3), g("page", "b", 3, 3)])).toEqual([{ subject: "searchAd", best: g("searchAd", "a", 10, 8), most: g("searchAd", "b", 20, 9) }, { subject: "page", best: g("page", "a", 5, 3), most: g("page", "a", 5, 3) }]);
+  });
+  test("under 5 pairs no model is the best, and the one with the most pairs gives the count", () => {
+    expect(bestModels([g("page", "a", 1, 1), g("page", "b", 4, 2)])).toEqual([{ subject: "page", best: null, most: g("page", "b", 4, 2) }]);
   });
   test("no pairs is no model, never a division by zero", () => {
-    expect(bestModels([g("page", "a", 0, 0)])).toEqual([{ subject: "page", best: null }]);
-    expect(bestModels([g("page", "a", 0, 0), g("page", "b", 3, 0)])).toEqual([{ subject: "page", best: g("page", "b", 3, 0) }]);
+    expect(bestModels([g("page", "a", 0, 0)])).toEqual([{ subject: "page", best: null, most: null }]);
+    expect(bestModels([g("page", "a", 0, 0), g("page", "b", 3, 0)])).toEqual([{ subject: "page", best: null, most: g("page", "b", 3, 0) }]);
   });
 });

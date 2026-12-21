@@ -82,7 +82,13 @@ describe("how often climbOS pointed the same way", () => {
     expect(s).toContain("Search ads, click-through rate 10 of 15 pairs");
     expect(s).toContain("Which side won 3 of 5 comparisons");
     expect(s).not.toContain("Add real results");
-    expect(s).toContain("Two tests make a pair when their real results differ. This isn’t a forecast.");
+    expect(s).toContain("Two tests make a pair when both their real results and their simulated shares differ. This isn’t a forecast.");
+  });
+  test("enough results with nothing to compare says what is missing", () => {
+    answers["outcomes.byType"] = [{ subject: "searchAd", measure: "clickRate", results: 5, pairs: 0, agreed: 0 }]; answers["outcomes.score"] = null;
+    const s = card();
+    expect(s).toContain("Nothing to compare yet. This needs 5 newer tests of one type whose results differ.");
+    expect(s).not.toMatch(/0 of 0|Add real results/);
   });
 });
 
@@ -96,7 +102,7 @@ describe("the model row in Admin", () => {
   });
   test("an unknown model keeps its own id, and no data says so", () => {
     answers["outcomes.models"] = [{ subject: "page", model: "claude-new-9", results: 5, pairs: 2, agreed: 1 }];
-    expect(shown(<ModelAgreement />)).toContain("claude-new-9, 1 of 2 pairs");
+    expect(shown(<ModelAgreement />)).toContain("claude-new-9, 1 of 2 pairs, too few pairs to compare models");
     answers["outcomes.models"] = [];
     expect(shown(<ModelAgreement />)).toContain("Not enough real results yet.");
   });
