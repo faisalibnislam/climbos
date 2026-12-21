@@ -126,11 +126,35 @@ describe("email tests in the runner", () => {
     const other = /<title>([^<]+)<\/title>/.exec(new TextDecoder().decode(s.files.get("/other/1")!.bytes))![1]!;
     expect(audit.pages[0]!.text).not.toContain(other.replace(/&(amp|lt|gt|quot|#39);/g, (_, c: string) => ({ amp: "&", lt: "<", gt: ">", quot: '"', "#39": "'" })[c]!));
     expect(audit.pages[0]!.url).toBe(new URL("/email", SCENE_URL).href);
+    // Only the message: its subject line, sender and body, none of the mail app's own words.
+    expect(audit.pages[0]!.text).toContain("Signed offer");
+    expect(audit.pages[0]!.text).toContain("shop@mail.example.com");
+    for (const own of ["Starred", "Drafts", "Report spam", "Reply", "Search mail", "‹ Inbox"]) expect(audit.pages[0]!.text).not.toContain(own);
     const ids = audit.checks.map((c) => c.id);
     expect(ids).toEqual(expect.arrayContaining(["spf", "dkim", "dmarc", "mx", "spamWords"]));
     expect(Object.fromEntries(audit.checks.filter((c) => ["spf", "dkim", "dmarc", "mx"].includes(c.id)).map((c) => [c.id, c.result]))).toEqual({ spf: "pass", dkim: "pass", dmarc: "pass", mx: "pass" });
     expect(dns.asked).toContain("txt s1._domainkey.mail.example.com");
     expect(homeDesktop.length).toBeGreaterThan(1000);
+  });
+
+  test("an email file the cloud can't hand out fails the test before any reader, instead of playing a blank email", async () => {
+    for (const assets of [{}, { e1: new TextEncoder().encode("x".repeat(11 * 1024 * 1024)) }] as Record<string, Uint8Array>[]) {
+      const brain = fakeBrain([act("leave", "Nothing", { leave_reason: "satisfied" })]);
+      const { cloud, claimed, result } = await cloudFor(signed(), assets, reader(false));
+      await new Worker({ cloud, proxy, reach: { allowPrivate: true }, atOnce: 1, parallel: 1, beat: 100, dns: fakeDns() }).play(claimed, brain);
+      const run = result();
+      expect([run.status, run.failure]).toEqual(["failed", "The email couldn’t be read. Start a new test."]);
+      expect(brain.asked).toEqual([]);
+      expect(run.visits.every((v) => !v.steps.length)).toBe(true);
+    }
+  });
+
+  test("a pasted email with no file still plays", async () => {
+    const subject: Subject = { type: "coldEmail", title: "Quick question", text: "Hi Sam,\n\nWould a short call help?", files: [], fields: { fromAddress: "ana@mail.example.com", seed: "0a1b2c3d" } };
+    const { cloud, claimed, result } = await cloudFor(subject, {}, reader(false));
+    await new Worker({ cloud, proxy, reach: { allowPrivate: true }, atOnce: 1, parallel: 1, beat: 100, dns: fakeDns() }).play(claimed, fakeBrain([act("leave", "Nothing", { leave_reason: "satisfied" })]));
+    expect(result().status).toBe("finished");
+    expect(result().audit!.pages[0]!.text).toContain("Would a short call help?");
   });
 
   test("a website-style subject without an email gets only the kind's checks and no DNS", async () => {

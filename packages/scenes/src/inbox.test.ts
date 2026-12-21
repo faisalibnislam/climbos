@@ -177,6 +177,17 @@ describe("the tested email's page", () => {
     expect(page(s, INBOX.email)).toContain(`<img src="/f/r/1" alt="Hero" />`);
     expect(page(s, INBOX.email)).toContain("Image not shown: Other");
   });
+  it("serves one picture once, however its address is spelled", () => {
+    const jpg = jpegOf(600, 300);
+    const s = scene(
+      subject({ link: "https://news.example/issues/5.html", files: [{ name: "remote-1.jpg", mime: "image/jpeg", size: 3, asset: "a", source: "https://news.example/issues/img/hero.jpg" }] }),
+      [{ name: "remote-1.jpg", mime: "image/jpeg", bytes: jpg }],
+      "desktop",
+      email({ html: `<img src="img/hero.jpg" alt="One"><img src="https://news.example/issues/img/hero.jpg" alt="Two"><img src="/issues/img/hero.jpg" alt="Three">` }),
+    );
+    for (const alt of ["One", "Two", "Three"]) expect(page(s, INBOX.email)).toContain(`<img src="/f/r/1" alt="${alt}" />`);
+    expect([...s.files.keys()].filter((k) => k.startsWith("/f/"))).toEqual(["/f/r/1"]);
+  });
   it("never serves a picture whose bytes aren't its type, or one far too big", () => {
     const svg = new TextEncoder().encode(`<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>`);
     const html = new TextEncoder().encode("<!doctype html><script>alert(1)</script>");

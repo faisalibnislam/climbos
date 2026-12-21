@@ -1,7 +1,6 @@
 // Takes waiting tests from the cloud and plays them.
 import { CloudError } from "@climbos/cloud/client";
 import { completed, everyVisit, kindOf, RunEngine, scorecard, Stopped, type Brain, type Device, type Leaning, type Progress, type Run, type Store, type Visit } from "@climbos/engine";
-import { emailOf } from "@climbos/email";
 import { nodeDns, type Dns } from "@climbos/email/node";
 import { reportError } from "@climbos/errors/node";
 import type { Scene } from "@climbos/scenes";
@@ -9,7 +8,7 @@ import { auditor } from "./audit.ts";
 import { CannotOpen, CloudBrowser, launch } from "./browser.ts";
 import { send, type Cloud, type Gateway } from "./gateway.ts";
 import type { Proxy, Reach } from "./net.ts";
-import { scenes, subjectAuditor, subjectFiles } from "./subject.ts";
+import { emailFrom, scenes, subjectAuditor, subjectFiles } from "./subject.ts";
 
 export type Claimed = NonNullable<Awaited<ReturnType<typeof claim>>>;
 const claim = (c: Cloud) => c("runs.claim", {});
@@ -87,7 +86,7 @@ export class Worker {
     /** Drawn once. A drawing that was stopped or failed is tried again by the next caller. An email test reads its email from the files first. */
     const sceneOf = (signal: AbortSignal) => (drawn ??= (async () => {
       const files = await subjectFiles(subject!, download, { engine: await engineOf(), signal });
-      return scenes(subject!, files, kindOf(run.setup).inbox ? await emailOf(subject!, files) : undefined);
+      return scenes(subject!, files, kindOf(run.setup).inbox ? await emailFrom(subject!, files) : undefined);
     })().catch((e: unknown) => { drawn = null; throw e; }));
 
     // The second look at the findings needs the screens again. The cloud gives out the ones from before a restart.

@@ -18,7 +18,8 @@ export type SceneFile = { name: string; mime: string; bytes: Uint8Array; from?: 
 // html is the page; files are what it asks for, keyed by path under /f/ (PDF pages) and /f/i/ (uploaded pictures).
 // An inbox scene also has its other pages here (/email, /email/reply, /other/1, …) and its pictures under /f/cid/ and /f/r/.
 // `read` is the page the audit reads and pictures (/email in an inbox); `email` is the email under test.
-export type Scene = { html: string; files: Map<string, SceneFile>; read?: string; email?: Email };
+// `message` picks out the email itself on that page (its header and body), so the audit's text leaves out the mail app's own words.
+export type Scene = { html: string; files: Map<string, SceneFile>; read?: string; message?: string; email?: Email };
 
 export function scene(subject: Subject, files: SceneFile[], device: Device, email?: Email): Scene {
   const inbox = KINDS[subject.type]?.inbox;

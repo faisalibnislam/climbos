@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import path from "node:path";
 import { KINDS, type Auditor, type Check, type Device, type Kind, type Subject, type SubjectFile } from "@climbos/engine";
-import { contentChecks, type Email } from "@climbos/email";
+import { contentChecks, emailOf, type Email } from "@climbos/email";
 import { authChecks, type Dns } from "@climbos/email/node";
 import { scene as draw, SCENE_URL, type Scene, type SceneFile } from "@climbos/scenes";
 import { webkit, type Browser as Engine, type Route } from "playwright";
@@ -31,7 +31,7 @@ const sealed: Proxy = { url: "", refused: new Set(), check: async () => {}, clos
 export const subjectAuditor = (engine: Engine, scene: Scene | ((device: Device) => Scene), kind: Kind, subject: Subject, o: { dns?: Dns } = {}): Auditor => async (setup, progress, signal) => {
   if (setup.url !== SCENE_URL) throw new Error(`This ${kind.noun} couldn’t be opened. Start a new test.`);
   const of = (device: Device) => (typeof scene === "function" ? scene(device) : scene);
-  const { read, email } = of("desktop"), at = read ? new URL(read, SCENE_URL).href : setup.url;
+  const { read, message, email } = of("desktop"), at = read ? new URL(read, SCENE_URL).href : setup.url;
   // The DNS lookups take their time (15 seconds at most), so they go on while the browsers work.
   const sending = email && o.dns && isEmail(subject.type) ? authChecks(email, { dns: o.dns, type: subject.type }) : Promise.resolve([]);
   sending.catch(() => {});
@@ -39,7 +39,9 @@ export const subjectAuditor = (engine: Engine, scene: Scene | ((device: Device) 
   const phone = await CloudBrowser.open(engine, "phone", "none", sealed, signal, null, "en-US", of("phone"));
   try {
     progress(`Opening the ${kind.noun}`);
-    const loadSeconds = await desktop.open(at), homeDesktop = (await desktop.picture()).jpeg, { title } = await desktop.state(), words = await desktop.text();
+    const loadSeconds = await desktop.open(at), homeDesktop = (await desktop.picture()).jpeg, { title } = await desktop.state();
+    // In an inbox, only the email itself: its header and the message box, not the mail app around it.
+    const words = message ? ((await desktop.run<string>(MESSAGE_TEXT, { parts: message })) ?? "") : await desktop.text();
     await phone.open(at);
     const homePhone = (await phone.picture()).jpeg;
     signal.throwIfAborted();
@@ -49,6 +51,8 @@ export const subjectAuditor = (engine: Engine, scene: Scene | ((device: Device) 
   } finally { await Promise.allSettled([desktop.close(), phone.close()]); }
 };
 
+/** The text of the parts of the page a scene names. */
+const MESSAGE_TEXT = "return [...document.querySelectorAll(parts)].map((e) => e.innerText.trim()).filter(Boolean).join('\\n\\n');";
 const isEmail = (type: Subject["type"]): type is "newsletter" | "coldEmail" => type === "newsletter" || type === "coldEmail";
 /** The email's own checks. The brand is the website the test named, kept by the server when it started. */
 async function emailChecks(email: Email, subject: Subject, sending: Promise<Check[]>): Promise<Check[]> {
@@ -81,6 +85,16 @@ export async function subjectFiles(subject: Subject, get: (asset: string, signal
     for (let n = 1; n <= read.total; n++) out.push({ name: `page-${n}.png`, mime: "image/png", bytes: read.pages[n - 1] ?? new Uint8Array(0), from: f.name, ...(cut && n > drawn && n <= room ? { late: true } : {}) });
   }
   return out;
+}
+
+/** Said when an email test's email can't be read: its file is missing, came too late, or isn't an email. */
+export const UNREAD_EMAIL = "The email couldn’t be read. Start a new test.";
+const EMAIL_FILE = /\.(?:eml|html?|txt)$/i;
+/** The email under test, from its file or else its pasted text. A file that didn't arrive never plays as a blank email. */
+export async function emailFrom(subject: Subject, files: SceneFile[]): Promise<Email> {
+  const arrived = (name: string) => files.some((f) => f.name === name && f.from === undefined && !f.late && f.bytes.length > 0);
+  if (subject.files.some((f) => f.source === undefined && EMAIL_FILE.test(f.name) && !arrived(f.name))) throw new Error(UNREAD_EMAIL);
+  try { return await emailOf(subject, files.filter((f) => !f.late)); } catch { throw new Error(UNREAD_EMAIL); }
 }
 
 /** The scene for each device, drawn once. An email test passes the email read from its file. */

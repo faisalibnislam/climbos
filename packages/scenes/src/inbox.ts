@@ -181,7 +181,8 @@ export function inboxScene(subject: Subject, files: SceneFile[], device: Device,
     if (subject.link) try { full = new URL(src, subject.link).href; } catch { /* keep as written */ }
     const sf = subject.files.find((f) => f.source !== undefined && (f.source === src || f.source === full));
     const f = sf && files.find((x) => x.name === sf.name && x.from === undefined && !x.late);
-    return picture(`r:${src}`, "r", f);
+    // Keyed by the stored file, so two spellings of one picture share one address.
+    return picture(`r:${sf?.asset}`, "r", f);
   };
   // A first reading finds the links, so an unsubscribe link can go to its own page; the second draws the email.
   const found = clean(email, { image: () => null, link: () => "/" }).links;
@@ -208,5 +209,5 @@ export function inboxScene(subject: Subject, files: SceneFile[], device: Device,
     const paragraphs = f.body.split(/\n\s*\n/).map((p) => `<p>${escape(p.trim()).replace(/\n/g, "<br>")}</p>`).join("");
     out.set(`${INBOX.other}${i + 1}`, html(doc(c, f.subject, `${back("/", "Back")}${head(f.subject, f.from, f.address, rows.find((r) => r.href === `${INBOX.other}${i + 1}`)!.time)}<div class="letter">${paragraphs}</div>`, { full: true })));
   });
-  return { html: list(c, rows), files: out, read: INBOX.email, email };
+  return { html: list(c, rows), files: out, read: INBOX.email, message: ".head, .box", email };
 }
