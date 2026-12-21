@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { clean, type Email } from "../src/index.ts";
+import { clean, type Cleaned, type CleanOptions, type Email } from "../src/index.ts";
 
 const fixture = (n: string) => readFileSync(new URL(`./fixtures/${n}`, import.meta.url), "utf8");
 const email = (html: string | null, text: string | null = null): Email => ({
@@ -36,9 +36,9 @@ describe("clean: hostile email", () => {
   it("scopes styles and keeps media queries", () => {
     expect(r.css).toContain(".mail{background:#000}");
     expect(r.css).toMatch(/\.mail\s*\{\s*margin:0/);
-    expect(r.css).toMatch(/@media \(max-width:600px\)\s*\{\s*\.mail \.col\s*\{\s*width:100%/);
-    expect(r.css).toContain(".mail .sticky{");
-    expect(r.css).toMatch(/\.mail \.box\s*\{[^}]*position:\s*static/);
+    expect(r.css).toMatch(/@media \(max-width:600px\)\s*\{\s*\.mail \.m-col\s*\{\s*width:100%/);
+    expect(r.css).toContain(".mail .m-sticky{");
+    expect(r.css).toMatch(/\.mail \.m-box\s*\{[^}]*position:\s*static/);
     expect(r.css).toContain("color:red");
     expect(r.css).not.toMatch(/(^|[\s}])body\s*\{/);
     expect(r.css).not.toMatch(/url\s*\(/i);
@@ -68,7 +68,7 @@ describe("clean: hostile email", () => {
 describe("clean: details", () => {
   it("scopes comma lists, descendants and body/html chains", () => {
     const r = clean(email(`<style>html body .a, h1 > b{color:red} body>div{margin:0} *{box-sizing:border-box}</style><p>x</p>`), o);
-    expect(r.css).toContain(".mail .a");
+    expect(r.css).toContain(".mail .m-a");
     expect(r.css).toContain(".mail h1 > b");
     expect(r.css).toContain(".mail > div");
     expect(r.css).toMatch(/\.mail \*\s*\{/);
@@ -120,5 +120,68 @@ describe("clean: details", () => {
   });
   it("leaves an empty email empty", () => {
     expect(clean(email(null, null), o)).toMatchObject({ html: "", blocked: 0, links: [] });
+  });
+});
+
+describe("clean: fix round 1", () => {
+  const css = (c: string) => clean(email(`<style>${c}</style><p>x</p>`), o).css;
+  const inline = (st: string) => clean(email(`<div style="${st}">x</div>`), o).html;
+
+  it("keeps position only when it is plainly static, relative or absolute", () => {
+    for (const c of [".a{--p:fixed;position:var(--p);top:0}", ".a{position:env(nope, fixed)}", "body{--p:fixed;position:var(--p)}", ".a{position:sticky}", ".a{position:inherit}", ".a{position:var(--x,fixed)!important}"]) {
+      const out = css(c);
+      expect(out, c).toMatch(/position:static/);
+      expect(out, c).not.toMatch(/position:(?:var|env|fixed|sticky|inherit)/);
+    }
+    expect(inline("--q:fixed;position:var(--q)")).toMatch(/position:static/);
+    expect(inline("position:env(x,fixed)")).not.toMatch(/fixed|env/);
+    expect(css(".a{position:relative}")).toContain("position:relative");
+    expect(css(".a{position:ABSOLUTE !important}")).toMatch(/position:ABSOLUTE !important/i);
+  });
+  it("never lets a selector reach siblings of the message", () => {
+    const out = css("body ~ *{display:none} body + .bar{opacity:0} ~ .toolbar{visibility:hidden} + div{color:red} > p{x:y} html > body ~ i{a:b} .ok ~ .fine{color:red}");
+    expect(out).not.toMatch(/display:none|opacity:0|visibility|color:red}.*color:red/);
+    expect(out).not.toMatch(/\.mail\s*[~+]/);
+    expect(out).toContain(".mail .m-ok ~ .m-fine");
+  });
+  it("drops nested rules in CSS and inline styles", () => {
+    expect(css(".a{color:red; & ~ .b{color:blue} :root &{color:green}}")).toBe(".mail .m-a{color:red}");
+    const h = inline("color:red; .x{position:absolute}");
+    expect(h).toContain("color:red");
+    expect(h).not.toMatch(/undefined|\.x|absolute/);
+  });
+  it("prefixes classes and ids so the email can't reuse the scene's names", () => {
+    const r = clean(email(`<style>.reply-btn,#bar .x{background:red} [class~=reply]{a:b} .sm\\:w{c:d}</style><a href="https://a" class="reply-btn sm:w" id="bar">go</a>`), o);
+    expect(r.html).toContain('class="m-reply-btn m-sm:w"');
+    expect(r.html).toContain('id="m-bar"');
+    expect(r.css).toContain(".mail .m-reply-btn");
+    expect(r.css).toContain(".mail #m-bar .m-x");
+    expect(r.css).toContain(".m-sm\\:w");
+    expect(r.css).not.toMatch(/\.reply-btn|#bar /);
+  });
+  it("keeps link text with its link when anchors nest or stay open", () => {
+    const n = clean(email(`<a href="https://a">A<a href="https://b">B</a></a><a href="https://c">C</a>`), o);
+    expect(n.links.map((l) => [l.href, l.text])).toEqual([["https://a", "A"], ["https://b", "B"], ["https://c", "C"]]);
+    const u = clean(email(`<head><a href="https://h">Head</a></head><a href="https://one">One &amp; two</a><template><a href="https://t">T</a></template><a href="https://two">Two`), o);
+    expect(u.links.map((l) => [l.href, l.text])).toEqual(u.html.match(/\/email\/link\/\d+/g)!.map((p, i) => [u.links[i]!.href, expect.any(String)]));
+    const one = u.links.find((l) => l.href === "https://one");
+    expect(one?.text).toBe("One & two");
+    expect(u.links.find((l) => l.href === "https://two")?.text).toBe("Two");
+  });
+  it("prefixes keyframe names and the animations that use them", () => {
+    const r = clean(email(`<style>@keyframes spin{to{opacity:0}} .a{animation:spin 1s infinite;animation-name:spin}</style><i style="animation:spin 2s">x</i>`), o);
+    expect(r.css).toContain("@keyframes m-spin");
+    expect(r.css).toContain("animation:m-spin 1s infinite");
+    expect(r.css).toContain("animation-name:m-spin");
+    expect(r.html).toContain("animation:m-spin 2s");
+  });
+  it("keeps font names that contain the word binding", () => {
+    expect(css('.a{font-family:"Binding Sans";color:red}')).toContain('font-family:"Binding Sans"');
+    expect(css(".a{-moz-binding:url(x);behavior:foo}")).toBe("");
+  });
+  it("exports its types", () => {
+    const opts: CleanOptions = o;
+    const r: Cleaned = clean(email("<p>x</p>"), opts);
+    expect(r.html).toContain("x");
   });
 });

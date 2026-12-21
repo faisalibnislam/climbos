@@ -3,7 +3,7 @@
 import postcss, { type ChildNode, type Container, type Root } from "postcss";
 import sanitizeHtml from "sanitize-html";
 import { Parser } from "htmlparser2";
-import { linksOf, type Link } from "./html.ts";
+import type { Link } from "./html.ts";
 import type { Email } from "./parse.ts";
 
 export type CleanOptions = {
@@ -20,63 +20,84 @@ const TAGS = [
   "table", "tbody", "td", "tfoot", "th", "thead", "tr", "u", "ul", "section", "article", "header", "footer", "main", "nav", "aside",
   "figure", "figcaption",
 ];
-const GLOBAL = ["style", "class", "dir", "lang", "title", "align", "valign", "width", "height", "bgcolor", "border", "cellpadding", "cellspacing", "colspan", "rowspan", "color", "face", "size"];
+const GLOBAL = ["style", "class", "id", "dir", "lang", "title", "align", "valign", "width", "height", "bgcolor", "border", "cellpadding", "cellspacing", "colspan", "rowspan", "color", "face", "size"];
 // Tags whose words are never shown, even though the tag itself is dropped.
 const NO_TEXT = ["style", "script", "textarea", "option", "noscript", "title", "head", "template", "svg", "math", "iframe", "object", "embed", "select", "button"];
 
 // ---- CSS ----
 
 // Anything that can fetch or run something. Escapes (u\72l) are undone before the check.
-const BAD_VALUE = /(?:^|[^\w-])(?:url|src|image|image-set|-webkit-image-set|cross-fade|-webkit-cross-fade|element|paint|expression)\s*\(|@import|javascript:|binding/i;
+const BAD_VALUE = /(?:^|[^\w-])(?:url|src|image|image-set|-webkit-image-set|cross-fade|-webkit-cross-fade|element|paint|expression)\s*\(|@import|javascript:/i;
 const BAD_PROP = /^(?:behavior|-moz-binding|binding)$/i;
 const unescapeCss = (s: string) =>
   s.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\\([0-9a-f]{1,6})\s?/gi, (_, h: string) => String.fromCodePoint(Math.min(parseInt(h, 16) || 0xfffd, 0x10ffff))).replace(/\\(.)/gs, "$1");
 
-// A declaration is kept unless it could load or run something. Fixed and sticky boxes become static.
-function declOk(prop: string, value: string): string | null {
-  if (BAD_PROP.test(unescapeCss(prop).trim())) return null;
+// Every email class and id gets "m-" in front, so an email can't borrow the scene's own styles.
+const PREFIX = "m-";
+const prefixClasses = (v: string) => v.split(/\s+/).filter(Boolean).map((c) => PREFIX + c).join(" ");
+const IDENT = /("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\[[^\]]*\]|[.#](?:[\w-]|\\.|[^\x00-\x7f])+)/g;
+const prefixSelector = (sel: string) => sel.replace(IDENT, (t) => (t[0] === "." || t[0] === "#" ? t[0] + PREFIX + t.slice(1) : t));
+
+// Names used by @keyframes; they get the prefix too, and so do the animations that point at them.
+const keyframeNames = (css: string[]) => new Set(css.flatMap((c) => [...c.matchAll(/@(?:-[a-z]+-)?keyframes\s+([\w-]+)/gi)].map((m) => m[1]!)));
+type Names = Set<string>;
+
+// A declaration is kept unless it could load or run something. Position is only kept when it is
+// plainly static, relative or absolute: anything else (fixed, sticky, var(), env()) becomes static.
+function declOk(prop: string, value: string, names: Names): string | null {
+  const p = unescapeCss(prop).trim().toLowerCase();
+  if (BAD_PROP.test(p)) return null;
   const v = unescapeCss(value);
   if (BAD_VALUE.test(v)) return null;
-  if (unescapeCss(prop).trim().toLowerCase() === "position" && /^\s*(?:fixed|sticky|-webkit-sticky)\b/i.test(v)) return "static";
+  if (p === "position") return /^\s*(?:static|relative|absolute)\s*$/i.test(v) ? value : "static";
+  if (/^(?:-webkit-)?animation(?:-name)?$/.test(p)) return value.replace(/(?<![\w-])[\w-]+(?![\w-])/g, (t) => (names.has(t) ? PREFIX + t : t));
   return value;
 }
 
-// "html body .a" -> ".mail .a", "body" -> ".mail"
+// "html body .a" -> ".mail .a", "body" -> ".mail". Selectors that could reach the email's
+// neighbours (a leading or root-level ~ +) are dropped.
 const ROOTS = /^(?:(?:html|body|:root)(?![\w-])\s*(?:[>+~]\s*)?)+/i;
 function scope(sel: string): string {
   const s = sel.trim();
-  if (!s) return "";
+  if (!s || /^[>+~]/.test(s)) return "";
   const m = ROOTS.exec(s);
   if (!m) return `.mail ${s}`;
   const rest = s.slice(m[0].length).trim();
+  if (/^[>+~]/.test(rest)) return "";
+  const comb = /([>+~])\s*$/.exec(m[0])?.[1];
+  if (comb === "~" || comb === "+") return "";
   if (!rest) return ".mail";
   if (/^[.#[:]/.test(rest) && !/\s$/.test(m[0])) return `.mail${rest}`;
-  const comb = /([>+~])\s*$/.exec(m[0])?.[1];
   return comb ? `.mail ${comb} ${rest}` : `.mail ${rest}`;
 }
 
-function sweep(node: Container, scoped: boolean) {
+function sweep(node: Container, scoped: boolean, names: Names) {
   const kids: ChildNode[] = [];
   node.each((c) => { kids.push(c); });
+  const inRule = node.type === "rule";
   for (const c of kids) {
     if (c.type === "decl") {
-      const v = declOk(c.prop, c.value);
+      const v = declOk(c.prop, c.value, names);
       if (v === null) c.remove();
       else c.value = v;
     } else if (c.type === "rule") {
+      if (inRule) { c.remove(); continue; } // nested rules
       if (scoped) {
-        const sels = c.selectors.map(scope).filter(Boolean);
+        const sels = c.selectors.map((x) => scope(prefixSelector(x))).filter(Boolean);
         if (!sels.length) { c.remove(); continue; }
         c.selectors = [...new Set(sels)];
       }
-      sweep(c, scoped);
+      sweep(c, scoped, names);
       if (!c.nodes?.length) c.remove();
     } else if (c.type === "atrule") {
       const name = c.name.toLowerCase();
-      if (name === "media" || name === "supports") sweep(c, scoped);
-      else if (/keyframes$/.test(name)) sweep(c, false);
-      else { c.remove(); continue; }
-      if (!c.nodes?.length) c.remove(); // @import, @font-face, @charset, @page, @namespace, ...
+      if (inRule) { c.remove(); continue; }
+      if (name === "media" || name === "supports") sweep(c, scoped, names);
+      else if (/keyframes$/.test(name)) {
+        if (names.has(c.params.trim())) c.params = PREFIX + c.params.trim();
+        sweep(c, false, names);
+      } else { c.remove(); continue; } // @import, @font-face, @charset, @page, @namespace, ...
+      if (!c.nodes?.length) c.remove();
     } else c.remove(); // comments
   }
 }
@@ -92,22 +113,22 @@ function write(node: Container): string {
   return out;
 }
 
-function cssOf(raw: string): string {
+function cssOf(raw: string, names: Names): string {
   const text = raw.replace(/<!--|-->/g, "");
   let root: Root;
   try { root = postcss.parse(text); } catch { return ""; }
-  sweep(root, true);
+  sweep(root, true, names);
   // An opening angle bracket can only be inside a string here; this keeps "</style>" from ending the style box.
   return write(root).replace(/</g, "\\3c ");
 }
 
-// A style="..." value, cleaned the same way; "" when it can't be read as plain declarations.
-function inlineStyle(style: string): string {
+// A style="..." value, cleaned the same way; plain declarations only, "" when it can't be read.
+function inlineStyle(style: string, names: Names): string {
   let root: Root;
   try { root = postcss.parse(`a{${style}}`); } catch { return ""; }
   const only = root.nodes.length === 1 ? root.nodes[0] : undefined;
   if (!only || only.type !== "rule") return "";
-  sweep(only, false);
+  sweep(only, false, names);
   return write(only);
 }
 
@@ -153,10 +174,13 @@ export function clean(email: Email, o: CleanOptions): Cleaned {
 
   const blocks = [...source.matchAll(/<style\b[^>]*>([\s\S]*?)<\/style\s*>/gi)].map((m) => m[1]!);
   const body = bodyStyle(source);
-  const css = [body ? `body{${body}}` : "", ...blocks].filter(Boolean).map(cssOf).filter(Boolean).join("\n");
+  const sheets = [body ? `body{${body}}` : "", ...blocks].filter(Boolean);
+  const names = keyframeNames(sheets);
+  const css = sheets.map((c) => cssOf(c, names)).filter(Boolean).join("\n");
 
-  const text = linksOf(source);
   const links: Link[] = [];
+  // Link text is gathered while the HTML is cleaned, so it always belongs to the link number it sits in.
+  const open: (number | null)[] = [];
   let blocked = 0;
 
   const html = sanitizeHtml(source, {
@@ -166,10 +190,18 @@ export function clean(email: Email, o: CleanOptions): Cleaned {
     allowedSchemesByTag: { img: [] },
     allowProtocolRelative: false,
     nonTextTags: NO_TEXT,
+    onCloseTag: (name) => { if (name === "a") open.pop(); },
+    textFilter: (t) => {
+      const i = open[open.length - 1];
+      if (i != null) links[i - 1]!.text += t.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, "&");
+      return t;
+    },
     transformTags: {
       "*": (tag, attribs) => {
+        if (attribs.class !== undefined) attribs.class = prefixClasses(attribs.class);
+        if (attribs.id !== undefined) attribs.id = PREFIX + attribs.id;
         if (attribs.style !== undefined) {
-          const s = inlineStyle(attribs.style);
+          const s = inlineStyle(attribs.style, names);
           if (s) attribs.style = s;
           else delete attribs.style;
         }
@@ -178,8 +210,9 @@ export function clean(email: Email, o: CleanOptions): Cleaned {
       a: (tag, attribs) => {
         const href = (attribs.href ?? "").trim();
         delete attribs.href;
-        if (!href) return { tagName: tag, attribs };
-        links.push({ href, text: text[links.length]?.text ?? "" });
+        if (!href) { open.push(null); return { tagName: tag, attribs }; }
+        links.push({ href, text: "" });
+        open.push(links.length);
         attribs.href = o.link(links.length);
         return { tagName: tag, attribs };
       },
@@ -199,5 +232,6 @@ export function clean(email: Email, o: CleanOptions): Cleaned {
       },
     },
   });
+  for (const l of links) l.text = l.text.replace(/\s+/g, " ").trim();
   return { html, css, blocked, links };
 }
