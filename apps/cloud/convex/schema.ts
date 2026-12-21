@@ -238,6 +238,8 @@ export default defineSchema({
     status: runStatus,
     /** A chat app on the person's Mac plays it and writes the report, on their own plan: its name, such as Claude Desktop. */
     chat: v.optional(v.string()),
+    /** What the test is about when it isn't a website, such as "page". For lists. */
+    subject: v.optional(v.string()),
     /** The run as the engine writes it, without its visits: JSON text. */
     body: v.string(),
     /** For lists: the report's grade and headline. */
@@ -300,6 +302,11 @@ export default defineSchema({
     .index("by_run", ["run", "visit"]),
 
   images: defineTable({ run: v.id("runs"), name: v.string(), file: v.id("_storage") }).index("by_run", ["run", "name"]),
+
+  /** A file a person uploaded for a test (a PDF, a picture). It belongs to a team; it joins its test when the test starts, and is removed after a day if no test took it. */
+  assets: defineTable({
+    team: v.id("teams"), file: v.id("_storage"), name: v.string(), mime: v.string(), size: v.number(), by: v.id("users"), at: v.number(), run: v.optional(v.id("runs")),
+  }).index("by_team", ["team"]).index("by_run", ["run"]),
 
   /** Groups of visitors written for an audience, and changes to the built-in fifty. */
   visitorSets: defineTable({

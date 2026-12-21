@@ -83,6 +83,29 @@ export const picture = internalQuery({
     return await imageUrl(ctx, run._id, args.name);
   },
 });
+/** An uploaded file of a test, for the runner that is playing it. Only files the test's own subject names, and only from its own team. */
+export const asset = internalQuery({
+  args: { uuid: v.string(), lease: v.string(), asset: v.string() },
+  returns: v.union(v.string(), v.null()),
+  handler: async (ctx, args) => {
+    const run = await ctx.db.query("runs").withIndex("by_uuid", (q) => q.eq("uuid", args.uuid)).unique();
+    if (!run || run.lease !== args.lease) fail("lost_lease", "Another runner has this test.");
+    if (!subjectAssets(run.body).includes(args.asset)) return null;
+    const id = ctx.db.normalizeId("assets", args.asset), row = id ? await ctx.db.get(id) : null;
+    if (!row || row.team !== run.team) return null;
+    return await ctx.storage.getUrl(row.file);
+  },
+});
+/** The ids of the uploaded files a stored test's subject names. */
+export function subjectAssets(body: string): string[] {
+  try {
+    const files = (JSON.parse(body) as { setup?: { subject?: { files?: { asset?: unknown }[] } } }).setup?.subject?.files;
+    return Array.isArray(files) ? files.flatMap((f) => (typeof f?.asset === "string" ? [f.asset] : [])) : [];
+  } catch { return []; }
+}
+function subjectType(body: string): string | undefined {
+  try { const t = (JSON.parse(body) as { setup?: { subject?: { type?: unknown } } }).setup?.subject?.type; return typeof t === "string" ? t.slice(0, 40) : undefined; } catch { return undefined; }
+}
 export async function imageUrl(ctx: QueryCtx, run: Id<"runs">, name: string) {
   const row = await ctx.db.query("images").withIndex("by_run", (q) => q.eq("run", run).eq("name", name)).unique();
   return row ? await ctx.storage.getUrl(row.file) : null;
@@ -111,7 +134,7 @@ export async function startRuns(ctx: MutationCtx, team: Doc<"teams">, user: Id<"
   }
   const now = Date.now(), ids: Id<"runs">[] = [];
   for (const { date, limit: most, signedIn, ...r } of news) ids.push(await ctx.db.insert("runs", {
-    ...r, team: team._id, by: user, host: r.host.slice(0, 253), status: "queued", kind: r.kind === "quick" ? "quick" : undefined,
+    ...r, subject: subjectType(r.body), team: team._id, by: user, host: r.host.slice(0, 253), status: "queued", kind: r.kind === "quick" ? "quick" : undefined,
     signedIn: signedIn || undefined, done: 0, charged: 0, held: 0, limit: Math.min(500 * DOLLAR, Math.max(DOLLAR / 10, Math.round(most))), attempts: 0, date: Math.min(date, now), updatedAt: now,
   }));
   return (await ctx.db.get(ids[0]!))!;
@@ -158,6 +181,11 @@ export const create = internalMutation({
       ? [{ ...first, pair: args.uuid, side: 0, relation: other.relation }, { ...first, uuid: other.uuid, body: other.body, host: other.host, pair: args.uuid, side: 1, relation: other.relation },
         ...more.map((m, n) => ({ ...first, uuid: m.uuid, body: m.body, host: m.host, pair: args.uuid, side: n + 2, relation: other.relation }))] : [first]);
     if (key) await ctx.db.insert("idempotency", { team: team._id, key, run: run._id, at: Date.now() });
+    // Uploaded files join the test, so the daily clean-up keeps them.
+    for (const a of subjectAssets(args.body).slice(0, 10)) {
+      const id = ctx.db.normalizeId("assets", a), row = id ? await ctx.db.get(id) : null;
+      if (row && row.team === team._id && !row.run) await ctx.db.patch(row._id, { run: run._id });
+    }
     return summary(run);
   },
 });

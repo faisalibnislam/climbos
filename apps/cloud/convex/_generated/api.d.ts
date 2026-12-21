@@ -11,6 +11,7 @@
 import type * as access from "../access.js";
 import type * as admin from "../admin.js";
 import type * as afterwards from "../afterwards.js";
+import type * as assets from "../assets.js";
 import type * as audiences from "../audiences.js";
 import type * as auth from "../auth.js";
 import type * as channels from "../channels.js";
@@ -59,6 +60,7 @@ declare const fullApi: ApiFromModules<{
   access: typeof access;
   admin: typeof admin;
   afterwards: typeof afterwards;
+  assets: typeof assets;
   audiences: typeof audiences;
   auth: typeof auth;
   channels: typeof channels;
