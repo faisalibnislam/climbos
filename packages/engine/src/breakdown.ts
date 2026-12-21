@@ -38,7 +38,7 @@ export function split(run: Run, trait: Trait, at: number) {
 }
 
 /** One side against the other on problem exits. */
-export type Link = { id: string; name: string; high: string; low: string; highCount: number; highFriction: number; lowCount: number; lowFriction: number; gap: number; small: boolean; clear: boolean };
+export type TraitLink = { id: string; name: string; high: string; low: string; highCount: number; highFriction: number; lowCount: number; lowFriction: number; gap: number; small: boolean; clear: boolean };
 /** Two-proportion z test: true when the gap is past what chance alone would usually give (1.96, about 95%). */
 export function clearGap(a: number, n: number, b: number, m: number) {
   if (!n || !m) return false;
@@ -49,7 +49,7 @@ export function clearGap(a: number, n: number, b: number, m: number) {
  * The traits most linked to leaving because something was hard, largest gap first. Each trait splits its visitors in two:
  * numbers at 50, plus device, access needs and age. Gender and income are left out: there a model's stereotypes could pass for results.
  */
-export function struggled(run: Run): Link[] {
+export function struggled(run: Run): TraitLink[] {
   const done = completed(run);
   const sides: { id: string; name: string; high: string; low: string; is: (v: Visit) => boolean }[] = [
     ...TRAITS.map((t) => ({ id: t, name: TRAIT_NAMES[t], high: "high", low: "low", is: (v: Visit) => v.persona[t] >= 50 })),
@@ -57,7 +57,7 @@ export function struggled(run: Run): Link[] {
     { id: "need", name: "Access need", high: "with an access need", low: "without one", is: (v) => v.persona.need !== "none" },
     { id: "age", name: "Age", high: "45 and over", low: "under 45", is: (v) => v.persona.age >= 45 },
   ];
-  return sides.flatMap((s): Link[] => {
+  return sides.flatMap((s): TraitLink[] => {
     const yes = done.filter(s.is), no = done.filter((v) => !s.is(v));
     if (!yes.length || !no.length) return [];
     const a = yes.filter((v) => isFriction(v.leaveReason)).length, b = no.filter((v) => isFriction(v.leaveReason)).length;

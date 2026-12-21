@@ -11,6 +11,7 @@ import { Ask, Fix, Translate } from "./after";
 import { type Anchor, CommentButton, CommentsPanel, CommentsProvider, CommentsToggle, showQuote, useStepThreads, useTextComments, useVisitorCounts } from "./comments";
 import { manages, useApp, spends } from "./app";
 import { Follow, severity } from "./problems";
+import { BeforeAfter, FindingsView } from "./report-findings-extra";
 import { AudienceBar } from "./study";
 import { Badge } from "./visitors";
 import { isNegative, moodIcon, StepPicture, type Stored } from "./test";
@@ -59,7 +60,7 @@ export function Report({ run, info, testAgain, testFully }: { run: Run; info: St
       <div className="flex min-h-0 flex-1">
         <div ref={body} className="flex min-h-0 min-w-0 flex-1 flex-col">
           {tab === "visitors" ? <Replay run={run} id={info.uuid} visitor={q.get("visitor")} step={Number(q.get("step")) || 0} go={go} /> : (
-            <Scroll key={tab} width="max-w-[1080px]">{tab === "overview" ? <>{info.retest && <Retested run={run} info={info} />}<Overview run={run} id={info.uuid} go={go} />{run.setup.quick && <QuickNext onClick={testFully} />}</> : tab === "findings" ? <Findings run={run} id={info.uuid} go={go} /> : tab === "groups" ? <Groups run={run} /> : tab === "technical" ? <Technical run={run} place={info.place} /> : <Compare run={run} info={info} testAgain={testAgain} />}</Scroll>
+            <Scroll key={tab} width="max-w-[1080px]">{tab === "overview" ? <>{info.retest && <><Retested run={run} info={info} /><BeforeAfter run={run} info={info} /></>}<Overview run={run} id={info.uuid} go={go} />{run.setup.quick && <QuickNext onClick={testFully} />}</> : tab === "findings" ? <Findings run={run} id={info.uuid} go={go} /> : tab === "groups" ? <Groups run={run} /> : tab === "technical" ? <Technical run={run} place={info.place} /> : <Compare run={run} info={info} testAgain={testAgain} />}</Scroll>
           )}
         </div>
         <CommentsPanel />
@@ -140,7 +141,7 @@ function Findings({ run, id, go }: { run: Run; id: string; go: Go }) {
   const all = run.analysis?.findings ?? [];
   useEffect(() => { if (location.hash) document.getElementById(decodeURIComponent(location.hash.slice(1)))?.scrollIntoView(); }, []); // a link from the Problems page
   if (!all.length) return <><Empty icon="circle-check" title="No problems stood out" text="Visitors got around without trouble." /><Unsure run={run} /></>;
-  return <div className="flex flex-col gap-3"><p className="text-fg-2">{all.length === 1 ? "One problem." : `${all.length} problems, worst first.`} A problem only one visitor hit can still be real.</p>{all.map((f) => <FindingCard key={f.id} run={run} id={id} finding={f} go={go} />)}<Unsure run={run} /></div>;
+  return <div className="flex flex-col gap-3"><FindingsView run={run} id={id} all={all} card={(f) => <FindingCard key={f.id} run={run} id={id} finding={f} go={go} />} /><Unsure run={run} /></div>;
 }
 /** Findings a second look at the screens couldn't confirm. */
 function Unsure({ run }: { run: Run }) {

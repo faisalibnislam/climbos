@@ -6,11 +6,12 @@ import { createHmac } from "node:crypto";
 import { promises as dns } from "node:dns";
 import sharp from "sharp";
 import type { Args, Result } from "@climbos/cloud/client";
-import { estimateTranslation, fixTask, fixTitle, hostOf, isComplete, withFaces, type Brain, type Persona, type Run } from "@climbos/engine";
+import { estimateQuestion, estimateTranslation, fixTask, fixTitle, hostOf, isComplete, withFaces, type Brain, type Persona, type Run } from "@climbos/engine";
 import { z } from "zod";
 import { cloud, CloudError, env, site } from "./cloud";
 import { act, answerOf, describePeople, gateway, plainly, translateAll, writePeople } from "./people";
 import { plan as planSearch, rank as rankSearch, type Plan } from "./ask";
+import { askEveryone, askLabel, MOST_ROUNDS } from "./ask-all";
 import { textsOf } from "./report";
 import { deviceName, forget, ipOf, isMacApp, keep } from "./session";
 import { assemble, audiencesOf, people, prepare, prepareAudiences, retest, startAudiences, startTest, type StartInput } from "./tests";
@@ -25,7 +26,7 @@ export const direct = [
   "projects.list", "projects.tests", "projects.set", "projects.reorder", "projects.remove", "projects.setAudiences",
   "studies.get", "studies.ofHost", "studies.setWeight", "shares.createStudy", "shares.removeStudy", "shares.ofStudy",
   "folders.list", "folders.save", "folders.remove", "folders.sendReport", "schedules.list", "schedules.change", "schedules.remove", "topUp.set", "topUp.stop", "topUp.again",
-  "problems.list", "problems.mark", "afterwards.questions", "afterwards.languages", "fixes.connect", "fixes.disconnect", "fixes.of",
+  "problems.list", "problems.mark", "problems.assign", "afterwards.questions", "afterwards.languages", "fixes.connect", "fixes.disconnect", "fixes.of",
   "signIns.list", "signIns.remove", "shares.create", "shares.remove", "shares.of", "keys.create", "keys.remove", "keys.list", "keys.client", "keys.approve", "keys.disconnect", "hooks.add", "hooks.remove", "hooks.list",
   "models.get", "models.set", "models.account", "models.removeKey", "models.setMonthLimit", "models.setLiveView", "admin.payFor", "models.setForTeam", "admin.overview", "admin.search", "admin.allowCustomKey", "admin.allowFixes", "admin.grant", "admin.suspend", "admin.resetSecond", "admin.invite", "admin.invites", "admin.teams", "admin.resendInvite", "admin.cancelInvite", "chats.list", "chats.remove",
   "admin.deleteTeam",
@@ -151,6 +152,23 @@ export const custom = {
     const answer = await answerOf(token, p.team, use.questions, run, visit, before.filter((q) => q.visit === visit.id), question.data, a.request.signal);
     await cloud("afterwards.answered", { ...which, visit: visit.id, question: question.data, answer });
     return answer;
+  },
+  /** One question to every visitor who finished. Without `go`: how many would answer and what it would cost, in dollars of credit. */
+  "visitor.askAll": async (a: Ask, p: { team: Team; uuid: string; question: string; go: boolean }) => {
+    const token = signedIn(a), which = { token, team: p.team, uuid: String(p.uuid) };
+    const [stored, before, t] = await Promise.all([cloud("runs.get", which), cloud("afterwards.questions", which), cloud("teams.get", { token, team: p.team })]), run = assemble(stored), count = run.visits.filter(isComplete).length;
+    const cost = estimateQuestion(t.use.questions) * count * (t.pays === "credit" ? 1.5 : 1);
+    if (!p.go) return { count, cost, answers: [] as { visit: string; answer: string }[], failed: 0 };
+    if (t.role === "viewer") throw new CloudError("forbidden", "Viewers can’t ask visitors. Ask a member to do it.");
+    const question = z.string().trim().min(1, "Type a question.").max(500, "Keep the question under 500 characters.").safeParse(p.question);
+    if (!question.success) throw new CloudError("invalid", question.error.issues[0]!.message);
+    if (!count) throw new CloudError("invalid", "Nobody finished this test, so there is nobody to ask.");
+    if (new Set(before.flatMap((q) => (q.batch ? [q.batch] : []))).size >= MOST_ROUNDS) throw new CloudError("invalid", `This report has had ${MOST_ROUNDS} questions to everyone, the most it can take.`);
+    const brain = gateway(token, p.team, act("questions", askLabel(count, question.data)));
+    const all = await plainly(() => askEveryone(brain, t.use.questions, run, before, question.data, a.request.signal)), answers = all.flatMap((x) => ("answer" in x ? [x] : []));
+    if (!answers.length) { const first = all.find((x) => "error" in x); throw new CloudError("claude", first && "error" in first ? first.error : "Nobody could answer. Try again in a minute."); }
+    await cloud("afterwards.answeredMany", { ...which, question: question.data, batch: crypto.randomUUID(), answers });
+    return { count, cost, answers, failed: all.length - answers.length };
   },
   /** Without `go`: what the translation would cost, in dollars of credit. */
   "report.translate": async (a: Ask, p: { team: Team; uuid: string; language: string; go: boolean }) => {
