@@ -94,12 +94,12 @@ function heat(m: PageMap) {
 
 export type PictureSource = (name: string) => string | undefined;
 function map(run: Run, m: PageMap, id: string, picture: PictureSource, o: { still: boolean; open: boolean }) {
-  const n = m.reach.length, w = reportWords(run), place = (y: number) => pct((y / m.height) * 100), count = (k: Spot["kind"]) => m.spots.filter((s) => s.kind === k).length;
+  const n = m.reach.length, w = reportWords(run), label = (k: Spot["kind"]) => (k === "final" && w.inbox ? "Pressed Send" : KIND[k]), place = (y: number) => pct((y / m.height) * 100), count = (k: Spot["kind"]) => m.spots.filter((s) => s.kind === k).length;
   const spot = (g: Spot[]) => {
-    const s = g[0]!, says = `${KIND[s.kind]}: ${[...new Set(g.map((x) => x.visitor.persona.name))].join(", ")}`;
+    const s = g[0]!, says = `${label(s.kind)}: ${[...new Set(g.map((x) => x.visitor.persona.name))].join(", ")}`;
     const look = `class="rf-spot rf-${s.kind}${s.x > 55 ? " rf-late" : ""}" style="left:${pct(s.x)};top:${place(s.y)}"`, inside = g.length > 1 ? g.length : s.kind === "dead" ? "×" : "";
     if (o.still) return `<span ${look}>${inside}</span>`;
-    return `<a ${look} href="#${s.visitor.id}-${s.step.index + 1}" aria-label="${e(says)}">${inside}<span class=rf-tip><b>${e(KIND[s.kind])}</b>${g.slice(0, 3).map((x) => `<span>${e(first(x.visitor))}: ${e(s.kind === "trouble" ? x.step.act.issue || x.step.act.comment : x.step.act.target || x.step.act.comment)}</span>`).join("")}${g.length > 3 ? `<span>and ${g.length - 3} more</span>` : ""}</span></a>`;
+    return `<a ${look} href="#${s.visitor.id}-${s.step.index + 1}" aria-label="${e(says)}">${inside}<span class=rf-tip><b>${e(label(s.kind))}</b>${g.slice(0, 3).map((x) => `<span>${e(first(x.visitor))}: ${e(s.kind === "trouble" ? x.step.act.issue || x.step.act.comment : x.step.act.target || x.step.act.comment)}</span>`).join("")}${g.length > 3 ? `<span>and ${g.length - 3} more</span>` : ""}</span></a>`;
   };
   const lines = reachLines(m), rest = m.full && m.full > m.height * 1.05 ? Math.round((1 - m.height / m.full) * 100) : 0;
   const body = `<div class="rf-sheet rf-${m.device}" style="aspect-ratio:${m.width}/${Math.round(m.height)}">${m.shots.map((s) => { const src = picture(s.name); return src ? `<img alt="" loading=lazy src="${e(src)}" style="top:${place(s.top)};height:${place(s.height)}">` : ""; }).join("")}${lines.map((l) => `<i class=rf-line style="top:${place(l.y)}"><span>${l.left} of ${l.of} got this far</span></i>`).join("")}${heat(m)}${gather(m.spots.filter((s) => s.kind !== "trouble"), m).map((g) => spot(g)).join("")}${gather(m.spots.filter((s) => s.kind === "trouble"), m).map((g) => spot(g)).join("")}</div>`;
@@ -114,7 +114,7 @@ function map(run: Run, m: PageMap, id: string, picture: PictureSource, o: { stil
 export function maps(run: Run, picture: PictureSource, o: { still?: boolean; most?: number } = {}) {
   const all = pageMaps(run).slice(0, o.most ?? 12);
   if (!all.length) return "";
-  const old = completed(run).every((v) => v.steps.every((s) => s.scrolled === undefined)), key = `<ul class=rf-key><li><i class="rf-spot rf-click"></i>Click</li><li><i class="rf-spot rf-dead">×</i>Click that did nothing</li><li><i class="rf-spot rf-final"></i>Final button, stopped before it was sent</li><li><i class="rf-spot rf-trouble"></i>Confused or annoyed</li></ul>`;
+  const old = completed(run).every((v) => v.steps.every((s) => s.scrolled === undefined)), key = `<ul class=rf-key><li><i class="rf-spot rf-click"></i>Click</li><li><i class="rf-spot rf-dead">×</i>Click that did nothing</li><li><i class="rf-spot rf-final"></i>${reportWords(run).inbox ? "Send" : "Final button"}, stopped before it was sent</li><li><i class="rf-spot rf-trouble"></i>Confused or annoyed</li></ul>`;
   return block(`Where ${reportWords(run).many} clicked`, `Each page is put together from the screens they saw.${o.still ? "" : " Point at a mark to read it, or click it to open that step. Attention shows where clicks and pauses gather, with how many fell there."}${old ? " This test is from before scroll positions were kept, so it shows the first screen of each page." : ""}`, `${key}<div class=rf-maps>${all.map((m, i) => map(run, m, `map${i}`, picture, { still: o.still ?? false, open: i === 0 })).join("")}</div>`);
 }
 
@@ -129,7 +129,7 @@ export function goalPath(run: Run): GoalPath | null {
   const w = reportWords(run), stages: GoalPath["stages"] = [{ title: w.site ? "Opened the site" : `Opened the ${w.thing}`, who: done }, { title: "Went past the first page", who: done.filter((v) => new Set(v.steps.map((s) => s.url.split("#")[0])).size > 1) }];
   if (named) stages.push({ title: goal!.page ? "Found the right page" : "Saw the right words", note: [goal!.page, goal!.text && `“${goal!.text}”`].filter(Boolean).join(", "), who: reached });
   if (form.length) stages.push({ title: "Used a form", who: form });
-  if (pressed.length) stages.push({ title: "Pressed the last button", who: pressed });
+  if (pressed.length) stages.push({ title: w.inbox ? "Pressed Send" : "Pressed the last button", who: pressed });
   const firsts = new Map<string, Visit[]>();
   for (const v of done) { const s = v.steps.find((x) => x.act.action === "click"); if (s) { const t = s.act.target || "Something without a name"; firsts.set(t, [...(firsts.get(t) ?? []), v]); } }
   return { stages, got, said: done.filter((v) => v.interview!.task_outcome === "completed"), firstClicks: [...firsts].map(([target, who]) => ({ target, who, got: got ? who.filter((v) => got.includes(v)).length : 0 })).sort((a, b) => b.who.length - a.who.length) };
@@ -140,7 +140,7 @@ export function goal(run: Run, from?: FaceSource) {
   if (!p) return "";
   const n = completed(run).length, faces = (who: Visit[]) => `<span class=rf-crowd>${who.slice(0, 14).map((v) => `${portrait(v.persona, from, "rf-small-face")}<span class=rf-sr>${e(v.persona.name)}</span>`).join("")}${who.length > 14 ? `<small>and ${who.length - 14} more</small>` : ""}</span>`;
   const drops = dropOffs(p), steps = `<ol class=rf-steps>${p.stages.map((s, i) => `<li><b>${s.who.length}<small> of ${n}</small></b><span>${e(s.title)}${s.note ? `<small>${e(s.note)}</small>` : ""}${dropText(drops[i]!) ? `<small class=rf-drop>${e(dropText(drops[i]!))}</small>` : ""}</span>${faces(s.who)}</li>`).join("")}</ol>`;
-  const both = `<p class=rf-said><b>${p.said.length} of ${n}</b> said they did it. ${p.got ? `<b>${p.got.length} of ${n}</b> ${run.setup.goal?.page || run.setup.goal?.text ? "got there" : "pressed a final button"}.` : "Name the page or words that count as success, and the next test shows who got there."}</p>`;
+  const both = `<p class=rf-said><b>${p.said.length} of ${n}</b> said they did it. ${p.got ? `<b>${p.got.length} of ${n}</b> ${run.setup.goal?.page || run.setup.goal?.text ? "got there" : reportWords(run).inbox ? "pressed Send" : "pressed a final button"}.` : "Name the page or words that count as success, and the next test shows who got there."}</p>`;
   const not = p.got && completed(run).filter((v) => !p.got!.includes(v));
   const out = not?.length ? `<h3>What stopped the others</h3><ul class=rf-out>${not.slice(0, 8).map((v) => { const last = v.steps.at(-1)!; return `<li>${portrait(v.persona, from, "rf-small-face")}<div><b>${e(v.persona.name)}</b> <small>${e(title("leave", v.leaveReason).toLowerCase())}, at ${e(last.pageTitle || pathOf(last.url, hostOf(run.setup.url)))}</small><p>“${e(v.interview!.worst || last.act.comment)}”</p></div></li>`; }).join("")}</ul>` : "";
   const clicks = p.firstClicks.length ? `<h3>Their first click</h3><div class=rf-units>${p.firstClicks.slice(0, 6).map((c) => `<div><span>${e(c.target)}</span><span class=rf-marks aria-hidden=true>${c.who.map((v) => mark(p.got?.includes(v) ? "good" : "mid")).join("")}</span><b>${c.who.length}</b></div>`).join("")}</div>${p.got ? `<ul class=rf-key><li>${mark("good")}Got there</li><li>${mark("mid")}Didn’t</li></ul>` : ""}` : "";

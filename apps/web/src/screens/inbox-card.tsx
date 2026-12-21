@@ -4,7 +4,7 @@ import { plural } from "@/lib/format";
 import { Tip } from "@/ui/kit";
 import { Badge } from "./visitors";
 
-/** Six numbers out of everyone who finished, the faces of who opened it in the order they did, and what it can't tell. Nothing for a test without an inbox. */
+/** Six numbers out of everyone who finished and the faces of who opened it in the order they did. The hero above says what simulated readers can't tell. Nothing for a test without an inbox. */
 export function InboxCard({ run }: { run: Run }) {
   const s = inboxSummary(run), kind = kindOf(run.setup);
   if (!s || !s.readers) return null;
@@ -28,7 +28,6 @@ export function InboxCard({ run }: { run: Run }) {
           <ul className="flex flex-wrap gap-1.5">{openers.map(({ v }) => <li key={v.id}><Tip text={v.persona.name}><span className="inline-flex"><Badge person={v.persona} size={28} /><span className="sr-only">{v.persona.name}</span></span></Tip></li>)}</ul>
         </div>
       )}
-      {kind.caveat && <p className="text-meta text-fg-2">{kind.caveat}</p>}
     </section>
   );
 }

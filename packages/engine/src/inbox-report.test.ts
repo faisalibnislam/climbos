@@ -2,7 +2,7 @@
 import { describe, expect, test } from "vitest";
 import raw from "../shared/examples.json" with { type: "json" };
 import { createHash } from "node:crypto";
-import { method, overview, reportHtml, type Run, type Visit } from "./index.ts";
+import { method, overview, partTitle, partTitles, reportHtml, reportWords, type Run, type Visit } from "./index.ts";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const base = (raw as any).run as Run;
@@ -47,6 +47,25 @@ describe("the export of an email test", () => {
       }
     }
   });
+  test("counts inbox facts at a glance, never website ones", () => {
+    for (const type of ["newsletter", "coldEmail"] as const) {
+      for (const html of [reportHtml(mail(type)), reportHtml(mail(type), { pdf: true }), overview(mail(type)), reportHtml(mail(type, true))]) {
+        const text = words(html);
+        expect(text).not.toMatch(/pages seen, on average/i);
+        expect(text).not.toMatch(/final button|last button/i);
+      }
+      const glance = words(overview(mail(type)));
+      expect(glance).toContain("other emails opened, on average");
+      expect(glance).toMatch(/pressed Send on a reply 1 of 5/);
+    }
+    expect(method(mail("newsletter")).join(" ")).toContain("stopped every Send button, so no email was sent.");
+  });
+  test("names the readers' part in readers' words", () => {
+    expect(partTitle("visitors", reportWords(mail("newsletter")).People)).toBe("Readers and their steps");
+    expect(partTitle("visitors")).toBe("Visitors and their steps");
+    expect(partTitle("visitors", reportWords(base).People)).toBe(partTitles.visitors);
+    expect(partTitle("findings", "Readers")).toBe(partTitles.findings);
+  });
   test("says how it was made in readers' words", () => {
     const said = method(mail("newsletter")).join(" ");
     expect(said).toContain("5 of 6 readers finished.");
@@ -58,6 +77,9 @@ describe("a website's export", () => {
   test("has no inbox section and is byte for byte the same", () => {
     const html = reportHtml(base);
     expect(html).not.toContain("In the inbox");
+    const text = words(overview(base));
+    expect(text).toContain("pages seen, on average");
+    expect(text).toContain("pressed a final button, such as Sign up");
     expect(createHash("sha256").update(html).digest("hex")).toBe("9fc190a661f65cd7f1547bc560ff6ec562f7bf699f3680a884df21c3a81a58b6");
   });
 });

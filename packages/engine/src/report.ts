@@ -25,6 +25,8 @@ export type ReportOptions = {
 /** Parts of a report that can be left out of a shared link or an export. */
 export const REPORT_PARTS = ["overview", "findings", "compare", "groups", "visitors", "technical", "questions"] as const;
 export type ReportPart = (typeof REPORT_PARTS)[number];
+/** A part's title, with the people named in the kind's words: "Readers and their steps" for an email. */
+export const partTitle = (p: ReportPart, People = "Visitors") => (p === "visitors" ? `${People} and their steps` : partTitles[p]);
 export const partTitles: Record<ReportPart, string> = { overview: "Overview and charts", findings: "Findings and what works", compare: "Since the last test", groups: "Groups", visitors: "Visitors and their steps", technical: "Technical checks", questions: "Questions and unsure findings" };
 /** Keeps only known parts, in their usual order. Empty or missing means every part. */
 export const cleanParts = (asked: readonly string[] | null | undefined): ReportPart[] | undefined => {
@@ -113,7 +115,7 @@ export function method(run: Run, brand?: Brand | null): string[] {
   return [
     `${completed(run).length} of ${run.visits.length} ${w.many} finished.`,
     brand ? `AI models played the ${w.many} and wrote the analysis.` : `${app} played the ${w.many}, and ${chatApp(run.setup.reportModel) ?? "Claude"} wrote the analysis.`,
-    `${inbox ? "The inbox" : "Pages"} ran in Safari’s engine. ${maker} stopped every final button, so nothing was bought, sent or signed up for.`,
+    inbox ? `The inbox ran in Safari’s engine. ${maker} stopped every Send button, so no email was sent.` : `Pages ran in Safari’s engine. ${maker} stopped every final button, so nothing was bought, sent or signed up for.`,
     "Their pictures are portraits made by AI, not photos of real people.",
     ...(run.setup.ownLanguage ? [`${w.People} thought in their own languages. Their words are shown in English, with the original beside each step.`] : []),
     ...(run.setup.quick ? [`This was a quick check. Three ${w.many} find the obvious problems and miss others.`] : []),

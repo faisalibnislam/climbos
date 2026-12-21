@@ -1,18 +1,19 @@
 "use client";
 // Choosing what a shared link or an export shows, and the export sheet with slides.
-import { partTitles, REPORT_PARTS, type ReportPart } from "@climbos/engine";
+import { partTitle, REPORT_PARTS, type ReportPart } from "@climbos/engine";
 import { useState } from "react";
 import { call, refresh, useAct } from "@/lib/call";
 import { download as fetchFile } from "@/lib/download";
 import { Button, Notice, Picks, Row, Select, Sheet, Waiting } from "@/ui/kit";
 import { useApp } from "./app";
+import { useWords } from "@/lib/test-types";
 
 const all = [...REPORT_PARTS];
 const summary = (parts: readonly string[]) => (parts.length === all.length ? "Every part" : `${parts.length} of ${all.length} parts`);
 
 /** In the Share sheet: which parts the link shows. Saved as soon as it changes. */
 export function ShareParts({ uuid, parts }: { uuid: string; parts: string[] | null }) {
-  const { team } = useApp(), [shown, setShown] = useState<ReportPart[]>(() => (parts?.length ? all.filter((p) => parts.includes(p)) : all)), { busy, error, act } = useAct();
+  const { team } = useApp(), w = useWords(), [shown, setShown] = useState<ReportPart[]>(() => (parts?.length ? all.filter((p) => parts.includes(p)) : all)), { busy, error, act } = useAct();
   const save = (next: ReportPart[]) => {
     if (!next.length) return;
     setShown(next);
@@ -20,7 +21,7 @@ export function ShareParts({ uuid, parts }: { uuid: string; parts: string[] | nu
   };
   return (
     <div className="flex flex-col gap-2">
-      <Row title="What the link shows" note={busy ? "Saving…" : "How the report was made is always included."}><Picks label="What the link shows" value={shown} options={all} title={(p) => partTitles[p]} onChange={(v) => save(v as ReportPart[])} /></Row>
+      <Row title="What the link shows" note={busy ? "Saving…" : "How the report was made is always included."}><Picks label="What the link shows" value={shown} options={all} title={(p) => partTitle(p, w.Many)} onChange={(v) => save(v as ReportPart[])} /></Row>
       {error && <Notice text={error} />}
     </div>
   );
@@ -34,7 +35,7 @@ const EXTENSION: Record<Format, string> = { pdf: "pdf", html: "html", "slides-pd
 
 /** Export with a choice of format and parts. Branding follows the team's settings, as on shared links. */
 export function ExportSheet({ uuid, host, onClose }: { uuid: string; host: string; onClose: () => void }) {
-  const { team } = useApp(), [format, setFormat] = useState<Format>("slides-pdf"), [parts, setParts] = useState<ReportPart[]>(all), { busy, error, act } = useAct();
+  const { team } = useApp(), w = useWords(), [format, setFormat] = useState<Format>("slides-pdf"), [parts, setParts] = useState<ReportPart[]>(all), { busy, error, act } = useAct();
   const go = () => act(async () => {
     const chosen = parts.length === all.length ? "" : `&parts=${parts.join(",")}`, slides = format.startsWith("slides");
     await fetchFile(`/api/export/${uuid}?team=${team}&format=${format}${chosen}&zone=${encodeURIComponent(Intl.DateTimeFormat().resolvedOptions().timeZone)}`, `${host} ${slides ? "slides" : "report"}.${EXTENSION[format]}`);
@@ -44,7 +45,7 @@ export function ExportSheet({ uuid, host, onClose }: { uuid: string; host: strin
     <Sheet open title="Export" onClose={onClose} footer={<><Button onClick={onClose}>Cancel</Button><Button kind="primary" disabled={busy || !parts.length} onClick={() => void go()}>{busy ? "Preparing…" : "Export"}</Button></>}>
       <div className="flex flex-col gap-4">
         <Row title="Format" note={FORMAT_NOTES[format]}><Select label="Format" value={format} options={FORMATS} title={(f) => FORMAT_NAMES[f]} onChange={setFormat} /></Row>
-        <Row title="Parts" note={summary(parts)}><Picks label="Parts" value={parts} options={all} title={(p) => partTitles[p]} onChange={(v) => setParts(v as ReportPart[])} /></Row>
+        <Row title="Parts" note={summary(parts)}><Picks label="Parts" value={parts} options={all} title={(p) => partTitle(p, w.Many)} onChange={(v) => setParts(v as ReportPart[])} /></Row>
         {busy && <Waiting text={format.endsWith("pdf") ? "Making the PDF. This takes up to a minute" : "Preparing the file"} />}
         {error && <Notice text={error} />}
       </div>

@@ -1,7 +1,7 @@
 // The overview card of an email test: what readers did in the inbox, and who opened it first.
 import { describe, expect, test } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
-import type { Run, Visit } from "@climbos/engine";
+import { overview, type Run, type Visit } from "@climbos/engine";
 import { InboxCard } from "./inbox-card";
 
 const example = (await import("@climbos/engine/shared/examples.json", { with: { type: "json" } })).default as unknown as { run: Run };
@@ -17,7 +17,7 @@ const mail = (): Run => ({
 const text = (html: string) => html.replace(/<!-- -->/g, "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
 
 describe("the inbox card", () => {
-  test("counts each action out of everyone who finished, with the caveat", () => {
+  test("counts each action out of everyone who finished", () => {
     const said = text(renderToStaticMarkup(<InboxCard run={mail()} />));
     expect(said).toContain("In the inbox");
     expect(said).toContain("4 readers saw it among 8 other emails.");
@@ -27,7 +27,11 @@ describe("the inbox card", () => {
     expect(said).toMatch(/Reported spam 0 of 4/);
     expect(said).toMatch(/Clicked a link 1 of 4/);
     expect(said).toMatch(/Unsubscribed 1 of 4/);
-    expect(said).toContain("Simulated readers are good at finding problems. They don’t predict open, click or reply rates.");
+    // The hero above already says what simulated readers can't tell.
+    expect(said).not.toContain("They don’t predict open, click or reply rates.");
+  });
+  test("a quick check's overview has a verdict header to place the card after", () => {
+    expect(overview({ ...mail(), setup: { ...mail().setup, quick: true } })).toContain("</header>");
   });
   test("shows who opened it, first opener first", () => {
     const said = text(renderToStaticMarkup(<InboxCard run={mail()} />));

@@ -7,6 +7,7 @@ import { compare, groupRows, scorecard, stats, technical, type GroupKind } from 
 import { faceOf } from "./faces.ts";
 import { conditions } from "./prompts.ts";
 import { kindOf } from "./kinds/index.ts";
+import { inboxActs, inboxSummary } from "./inbox.ts";
 import { completed, hostOf, ids, isComplete, nameOf, isFriction, title, type Act, type CheckArea, type Finding, type Leave, type Mood, type Persona, type Run, type Visit } from "./types.ts";
 
 export const escapeHtml = (s: string) => s.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&#39;");
@@ -21,6 +22,8 @@ export const reportWords = (run: Run) => {
     back: k.inbox ? "would open the next one" : "would come back",
     /** A website test, whose words never change. */
     site,
+    /** Read in an inbox, where the one stopped button is a reply's Send. */
+    inbox: Boolean(k.inbox),
     one: site ? "visitor" : k.reader, many: site ? "visitors" : k.readers,
     /** A step that ends the visit. An email's readers leave the inbox it sits in. */
     left: site ? "Left the site" : k.inbox ? "Left the inbox" : `Left the ${k.noun}`,
@@ -106,8 +109,10 @@ function people(n: number, of: number, label: string, tone: Tone) {
 }
 function glance(run: Run) {
   const t = stats(run), n = t.visitors, done = completed(run), w = reportWords(run);
+  // An email's readers see one inbox, not pages, and the only button stopped is a reply's Send.
+  const mail = w.inbox ? inboxSummary(run) : null, others = done.reduce((sum, v) => sum + inboxActs(v).others, 0) / Math.max(n, 1);
   const again = done.filter((v) => v.interview!.would_return >= 4).length, plain: [string, string][] = [
-    [one(t.averagePages), "pages seen, on average"], [one(t.averageSteps), "actions taken, on average"], [`${t.deadClicks} of ${t.clicks}`, "clicks seemed to do nothing"], [`${t.reachedFinal} of ${n}`, "pressed a final button, such as Sign up"],
+    mail ? [one(others), "other emails opened, on average"] : [one(t.averagePages), "pages seen, on average"], [one(t.averageSteps), "actions taken, on average"], [`${t.deadClicks} of ${t.clicks}`, "clicks seemed to do nothing"], mail ? [`${mail.replied} of ${n}`, "pressed Send on a reply"] : [`${t.reachedFinal} of ${n}`, "pressed a final button, such as Sign up"],
   ];
   return `<section class="rf-block rf-glance" aria-label="At a glance"><div class=rf-facts>${people(run.analysis?.understood.length ?? 0, n, `understood what the ${w.thing} is for`, "good")}${people(t.friction, n, "left because something was hard", "bad")}${people(again, n, w.back, "good")}</div><dl class=rf-plain>${plain.map(([v, l]) => `<div><dt>${e(l)}</dt><dd>${v}</dd></div>`).join("")}</dl></section>`;
 }
@@ -142,7 +147,7 @@ function journeys(run: Run, still: boolean, from?: FaceSource) {
   const done = completed(run).filter((v) => v.steps.length), most = Math.max(1, ...done.map((v) => v.steps.length)), w = reportWords(run), site = w.site;
   if (!done.length) return "";
   const rows = done.map((v) => journey(v, most, still, from, w.left)), more = rows.slice(12);
-  const key = `<ul class=rf-key><li>${mark("good")}Interested or delighted</li><li>${mark("mid")}Neutral</li><li>${mark("bad")}Confused, annoyed, bored or suspicious</li>${done.some((v) => v.steps.some((s) => s.nothingHappened)) ? "<li><i class=rf-dead>×</i>A click that did nothing</li>" : ""}${done.some((v) => v.steps.some((s) => s.stoppedAt != null)) ? `<li><span class=rf-bead>${mark("good")}<i class=rf-flag></i></span>Pressed a final button</li>` : ""}</ul>`;
+  const key = `<ul class=rf-key><li>${mark("good")}Interested or delighted</li><li>${mark("mid")}Neutral</li><li>${mark("bad")}Confused, annoyed, bored or suspicious</li>${done.some((v) => v.steps.some((s) => s.nothingHappened)) ? "<li><i class=rf-dead>×</i>A click that did nothing</li>" : ""}${done.some((v) => v.steps.some((s) => s.stoppedAt != null)) ? `<li><span class=rf-bead>${mark("good")}<i class=rf-flag></i></span>${w.inbox ? "Pressed Send" : "Pressed a final button"}</li>` : ""}</ul>`;
   return block(site ? "How each visit went" : `How each ${w.one} got on`, `Left to right, one mark for each action. The line climbs when the ${w.one} likes what they see and drops when something goes wrong.${still ? "" : " Point at a mark to read what they thought, or click it to see the step."}`,
     `${key}<div class="rf-journeys${most > 22 ? " rf-tight" : ""}">${rows.slice(0, 12).join("")}${more.length ? (still ? more.join("") : `<details><summary>${plural(more.length, site ? "more visit" : `more ${w.one}`)}</summary>${more.join("")}</details>`) : ""}</div>`);
 }
