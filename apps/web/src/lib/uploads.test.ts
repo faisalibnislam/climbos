@@ -93,11 +93,15 @@ describe("uploads", () => {
     expect(files()).toMatchObject([{ name: "brief.pdf", id: "asset1", progress: 1 }]);
   });
 
-  test("starting another type stops an upload nobody will use", async () => {
+  test("starting another type lets an upload go on: its draft is still there", async () => {
     addFiles("team1" as never, [pdf()]);
     await settle();
     draft.now = afterStart(pickType(draft.now, "searchAd"));
-    expect(FakeXHR.all[0]!.aborted).toBe(true);
+    expect(FakeXHR.all[0]!.aborted).toBe(false);
+    FakeXHR.all[0]!.answer(200, JSON.stringify({ storageId: "stored1" }));
+    await settle();
+    draft.now = pickType(draft.now, "page");
+    expect(files()).toMatchObject([{ name: "brief.pdf", id: "asset1", progress: 1 }]);
   });
 
   test("an answer that isn't the cloud's fails plainly instead of uploading for ever, and can be tried again", async () => {

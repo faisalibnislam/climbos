@@ -12,7 +12,7 @@ vi.mock("@/lib/call", async (original) => ({
   useAct: () => ({ busy: false, error: at.error, setError: () => {}, act: async () => true }),
 }));
 vi.mock("./app", async (original) => ({ ...(await original<object>()), useApp: () => ({ team: "t1", role: "owner", me: { staff: false } }) }));
-const { blank, draft } = await import("./app"), { pickType } = await import("./new-test-types"), { NewTest } = await import("./new-test");
+const { blank, draft } = await import("./app"), { pickType } = await import("./new-test-types"), { NewTest } = await import("./new-test"), { AdForm } = await import("./new-test-ad"), { adShare } = await import("@/lib/ad-limits");
 
 const page = () => renderToStaticMarkup(<NewTest />);
 /** What stands under the header where the Start button is in it, below 1280 px. */
@@ -46,6 +46,17 @@ describe("a search ad's landing page", () => {
     expect(landingSwitch(out)).toContain('aria-checked="true"');
     expect(out).toContain("Start both tests");
     expect(out).toContain("Estimate for both");
+  });
+  test("shows what each side may spend as the server works it out: the results page comes off first", () => {
+    draft.now = ad({ limit: 5 });
+    const { each } = adShare(TEAM as never, 5, 2);
+    expect(each).toBeLessThan(2.5);
+    expect(page()).toContain(`For the ad and its landing page together: $${each.toFixed(2)} each`);
+  });
+  test("with a chat app chosen, names the option that leads back: climbOS", () => {
+    const form = (chat: boolean) => renderToStaticMarkup(<AdForm d={ad() as never} set={() => {}} here chat={chat} landing={false} />);
+    expect(form(true)).toContain("To test the landing page too, choose climbOS under When and where.");
+    expect(form(false)).toContain("To test the landing page too, choose climbOS servers under When and where.");
   });
   test("shows off, and says where to go, with This Mac chosen, whatever the groups", () => {
     Object.assign(at, { mac: true, info: { ads: true } });

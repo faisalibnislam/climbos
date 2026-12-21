@@ -8,7 +8,7 @@ import { refuseFile, typeLook } from "@/lib/test-types";
 import { mimeOf } from "@/lib/uploads";
 import { blank, type Draft, type DraftSubject } from "./app";
 import { againOf, macPlays, offersMac, pickType, subjectStart, TypePicker, waitsForMac } from "./new-test-types";
-import { emailWhy, filled, prefill, senderSite, SubjectForm, subjectWhy } from "./new-test-email";
+import { emailWhy, filled, filledLate, prefill, senderSite, SubjectForm, subjectWhy } from "./new-test-email";
 import { draft } from "./app";
 import { forTest } from "./visitors";
 import { segmentTo } from "@/ui/kit";
@@ -98,6 +98,24 @@ describe("an added .eml", () => {
     expect(filled(typed, found, "https://shop.com")).toEqual({
       subject: { ...typed, fields: { fromName: "Ann at Shop", preview: "Signed offer html", fromAddress: "shop@mail.example.com" } },
     });
+  });
+
+  test("read after the person switched types, it fills the email it belongs to and nothing on the form shown", () => {
+    const eml = { name: "offer.eml", size: 2048 }, found = { title: "Signed offer", fromAddress: "shop@mail.example.com" }, d = { ...email({ files: [file({ id: undefined, progress: 0.2 })] }), address: "" };
+    const here = filledLate(d, "newsletter", eml, found);
+    expect(here).toMatchObject({ subject: { title: "Signed offer" }, address: "https://example.com" });
+    // Website is shown: the email waits behind it, and the website's own address box stays as it is.
+    const site = filledLate(pickType(d, "website"), "newsletter", eml, found)!;
+    expect(site).toMatchObject({ subject: { type: "newsletter", title: "Signed offer" } });
+    expect(site).not.toHaveProperty("address");
+    // Another type is shown: its own subject isn't touched.
+    const cold = pickType(d, "coldEmail"), aside = filledLate(cold, "newsletter", eml, found)!;
+    expect(aside).toEqual({ others: { newsletter: { ...d.subject, title: "Signed offer", fields: { fromAddress: "shop@mail.example.com" } } } });
+    expect(pickType({ ...cold, ...aside }, "newsletter").subject!.title).toBe("Signed offer");
+    // Its file was taken away, or its test started: nothing is filled in.
+    expect(filledLate({ ...d, subject: { ...d.subject, files: [] } }, "newsletter", eml, found)).toBeNull();
+    expect(filledLate(blank(), "newsletter", eml, found)).toBeNull();
+    expect(filledLate(d, "newsletter", eml, {})).toBeNull();
   });
 
   test("the website comes from the sender's own domain, without a mail subdomain", () => {

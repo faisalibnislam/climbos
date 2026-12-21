@@ -9,7 +9,8 @@ import { emailOf, htmlInCharset, previewOf, textOf, TOO_BIG, type Email, type Em
 import { z } from "zod";
 import type { Args, Result } from "@climbos/cloud/client";
 import { MOST_AUDIENCES } from "@climbos/cloud/audiences";
-import { adSubject, anotherPage, checkedAd, mostCost, pageFits, type AdStart, type Kept } from "./ad-start";
+import { adSubject, anotherPage, checkedAd, pageFits, type AdStart, type Kept } from "./ad-start";
+import { adShare, pageCost } from "@/lib/ad-limits";
 import { adLines, adTrouble, canRewriteAd, NOT_REWRITABLE_AD, rewritableAd, type AdLines } from "@/lib/ad-lines";
 import { cloud, CloudError } from "./cloud";
 import { fetchImages, picturesOf } from "./email-images";
@@ -263,18 +264,9 @@ type Gate = Kept & { ready(test: { host: string; tests: number }): Promise<boole
 export const OTHER_PAGE_VERSIONS = "climbOS couldn’t read the earlier test’s results page, so every version shows the same new one.";
 /** Said with the answer when `resultsOf` named a test whose page couldn't be used, since the two ads then meet different others. */
 const OTHER_PAGE = "climbOS couldn’t reuse the earlier test’s results page, so this test shows a different one.";
-/** The most writing a results page can cost the team, in dollars of what it pays with. */
-export const pageCost = ({ use, pays }: Pick<Start, "use" | "pays">) => mostCost(use.prepare) * (pays && pays !== "credit" ? 1 : 1.5);
-export { pageFits };
-/**
- * One test's share of a search ad's spending limit, and the model that writes the results page. What writing it can cost comes off
- * the limit first, so the page and every test together stay under it. When that leaves too little, nothing is written.
- */
-function adShare(who: Who, { use, pays }: Pick<Start, "use" | "pays">, total: number, tests: number): { each: number; model?: string } {
-  if (who.chat) return { each: splitLimit(total, tests) };
-  const most = pageCost({ use, pays }), each = splitLimit(total - most, tests);
-  return each >= MIN_LIMIT ? { each, model: use.prepare } : { each: splitLimit(total, tests) };
-}
+export { pageCost, pageFits };
+/** One test's share of a search ad's limit (lib/ad-limits.ts). A chat app has nothing written, so its tests share all of it. */
+const shareOf = (who: Who, start: Pick<Start, "use" | "pays">, total: number, tests: number): { each: number; model?: string } => (who.chat ? { each: splitLimit(total, tests) } : adShare(start, total, tests));
 const isAd = (type?: string) => KINDS[type as Subject["type"]]?.serp === true;
 /**
  * `resolved` is a subject read already, or a stand-in when only the free checks are wanted; its caller also splits the limit.
@@ -318,7 +310,7 @@ export async function prepare(who: Who, input: StartInput, { defaults, use, mode
   const audience = { set: id, name: (chosen?.name || original?.name || "Visitors").slice(0, 80) };
   const usual = defaults.spendLimit / DOLLAR, total = i.spendLimit ?? (i.quick ? Math.min(usual, QUICK_LIMIT) : usual) + (i.confirm ? confirmLimit({ use, pays }) : 0);
   if (i.landing && !(splitLimit(total, 2) >= MIN_LIMIT)) return bad(`A spending limit of $${total.toFixed(2)} is too low for an ad and its landing page. Each needs at least $${MIN_LIMIT.toFixed(2)}.`);
-  const tests = i.landing ? 2 : 1, share = ad && !resolved ? adShare(who, { use, pays }, total, tests) : null;
+  const tests = i.landing ? 2 : 1, share = ad && !resolved ? shareOf(who, { use, pays }, total, tests) : null;
   let limit = share?.each ?? total, note: string | undefined;
   // Page tests use reasons to read; a task, a goal and blind mode are for websites.
   const mode = subject ? "motivation" : i.mode;
@@ -363,7 +355,7 @@ export function audiencesOf(input: StartInput) {
  */
 export async function prepareAudiences(who: Who, input: StartInput, start: Start, sets: string[], gate?: Gate) {
   const total = input.spendLimit ?? start.defaults.spendLimit / DOLLAR, ad = isAd(input.subject?.type);
-  const { each, model } = ad ? adShare(who, start, total, sets.length) : { each: splitLimit(total, sets.length), model: undefined };
+  const { each, model } = ad ? shareOf(who, start, total, sets.length) : { each: splitLimit(total, sets.length), model: undefined };
   // Each audience's share is rounded down, so together they never pass the limit asked for.
   if (!(each >= MIN_LIMIT)) return bad(`A spending limit of $${total.toFixed(2)} is too low for ${sets.length} audiences. Each audience needs at least $${MIN_LIMIT.toFixed(2)}.`);
   // Everything else is checked first, with a stand-in for the subject, so a bad request never fetches or stores a link.

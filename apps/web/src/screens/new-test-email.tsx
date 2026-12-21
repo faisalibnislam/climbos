@@ -45,6 +45,18 @@ export function filled(s: DraftSubject, found: Prefill, address: string): Partia
   return { subject: { ...s, title: s.title.trim() || !found.title ? s.title : found.title, fields }, ...(site ? { address: site } : {}) };
 }
 
+/**
+ * The same for the draft as it is once the .eml is read, when the person may be looking at another type: the email put aside is filled in, and
+ * the address box, which is the shown form's, stays. Null when nothing was found, or when that email no longer has the file.
+ */
+export function filledLate(now: Draft, type: DraftSubject["type"], file: Pick<File, "name" | "size">, found: Prefill): Partial<Draft> | null {
+  const own = now.subject?.type === type, s = own ? now.subject : now.others?.[type];
+  if (!s?.files.some((f) => f.name === file.name && f.size === file.size) || !Object.keys(found).length) return null;
+  if (own && pageOf(now)) return filled(s, found, now.address);
+  const { subject } = filled(s, found, "-");
+  return own ? { subject } : { others: { ...now.others, [type]: subject } };
+}
+
 /** Why an email test can't start yet, or null. One thing at a time, in the order the form asks. */
 export function emailWhy(d: Draft): string | null {
   const s = pageOf(d);
@@ -87,10 +99,10 @@ export function EmailForm({ d, set, add, remove, retry }: FormProps) {
   const s = pageOf(d)!, fields = s.fields ?? {}, url = webAddress(d.address), html = fields.format === "html";
   const change = (part: Partial<DraftSubject>) => set({ subject: { ...s, ...part } });
   const field = (k: string, v: string) => change({ fields: { ...fields, [k]: v } });
-  // The latest draft, since an .eml is read after the person may have typed more.
+  // The latest draft, since an .eml is read after the person may have typed more or looked at another type.
   const fill = async (file: File) => {
-    const found = await prefill(new Uint8Array(await file.arrayBuffer())), now = draft.now.subject;
-    if (now?.type === s.type && Object.keys(found).length) set(filled(now, found, draft.now.address));
+    const found = await prefill(new Uint8Array(await file.arrayBuffer())), part = filledLate(draft.now, s.type, file, found);
+    if (part) set(part);
   };
   const adding = (files: File[]) => {
     const kept = s.files.filter((f) => !f.refused).length, eml = files.find((f, n) => mimeOf(f) === "message/rfc822" && refuseFile(f, kept + n, s.type) === null);

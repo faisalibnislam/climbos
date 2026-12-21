@@ -23,6 +23,12 @@ export const pairName = (a: Pick<Side, "host" | "relation" | "subject">, b?: Pic
 export const sideName = (s: Pick<Side, "host" | "relation" | "subject">, n: number) => (s.relation === "adToPage" ? (n ? "The landing page" : "The ad") : s.relation !== "versions" ? s.host : inInbox(s) || onResults(s) ? (n ? `Option ${"AB"[n - 1]}` : "Original") : `Version ${n ? "B" : "A"}`);
 /** The browser tab of an ad and its landing page. Null for a comparison, whose tab says so. */
 export const tabTitle = (first?: Pick<Side, "host" | "relation" | "subject">) => (first?.relation === "adToPage" ? `${pairName(first)} · climbOS` : null);
+/** Names the browser tab, and gives back its earlier title when called, unless the next page has named it by then. */
+export function nameTab(title: string): () => void {
+  const before = document.title;
+  document.title = title;
+  return () => { if (document.title === title) document.title = before; };
+}
 /** The comparison's figures: an email's start with what its readers did in the inbox, and a search ad's with what its searchers did on the results page. */
 export const pairHtml = (runs: Run[], relation: Relation | null, o: VersusOptions = {}) => (runs.length > 2 ? versusManyFigures(runs, (f) => faceUrl(f), relation ?? "competitor", o) : runs.length === 2 && relation ? versusFigures(runs[0]!, runs[1]!, relation, (f) => faceUrl(f), o) : "");
 
@@ -50,9 +56,9 @@ export function Pair({ id }: { id: string }) {
   useEffect(() => { if (stood.current && stand && stood.current !== stand) refresh("runs.pair"); stood.current = stand; }, [stand]);
   const runs = useMemo(() => data?.map((d) => { const run = JSON.parse(d.body) as Run; return { ...run, visits: everyVisit(run.setup, d.visits.map((v) => JSON.parse(v.body) as Visit)) }; }), [data]);
   const html = useMemo(() => (runs && data![0]!.relation !== "adToPage" ? pairHtml(runs, data![0]!.relation, { counted: data!.every((d) => d.counted !== false), ...(data![0]!.relation === "versions" ? { names: [...namesOfSides(data!).values()] } : {}) }) : ""), [runs, data]);
-  // Named once it is read. The next page sets its own title.
+  // Named once it is read.
   const tab = tabTitle(data?.[0] ?? sides[0]);
-  useEffect(() => { if (tab) document.title = tab; }, [tab]);
+  useEffect(() => (tab ? nameTab(tab) : undefined), [tab]);
   if (error ?? lost) return <Empty fill icon="circle-exclamation" title="This comparison isn’t here" text="It was deleted, or it belongs to another team."><ButtonLink href="/app">New test</ButtonLink></Empty>;
   const first = data?.[0] ?? sides[0], second = data?.[1] ?? sides[1], all = data ?? sides;
   if (!first) return <div className="p-gutter"><Waiting text="Opening the comparison" /></div>;
