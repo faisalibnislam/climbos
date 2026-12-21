@@ -61,6 +61,7 @@ const outcomes = (t: T) => t.run(async (c) => (await c.db.query("outcomes").take
 
 describe("a test's title", () => {
   test("a new Page test stores its title, and lists no longer read the body", async () => {
+    vi.useFakeTimers({ toFake: ["Date", "setTimeout"] });
     const t = start(), ann = await join(t, "ann@x.test");
     await credit(t, ann.team);
     const run = await create(t, ann, bodyWith("Brief"), { host: "shop.com" });
@@ -69,12 +70,17 @@ describe("a test's title", () => {
     expect((await t.query(i.runs.list, ann)).map((r) => r.title)).toEqual(["Brief"]);
     expect((await t.query(i.projects.tests, { ...ann, host: "shop.com" })).tests.map((r) => r.title)).toEqual(["Brief"]);
     expect((await t.query(i.projects.list, ann))[0]!.latest).toMatchObject({ title: "Brief" });
+    await t.finishAllScheduledFunctions(vi.runAllTimers); // what starting a test schedules
+    vi.useRealTimers();
   });
   test("a website test has no title", async () => {
+    vi.useFakeTimers({ toFake: ["Date", "setTimeout"] });
     const t = start(), ann = await join(t, "ann@x.test");
     await credit(t, ann.team);
     const run = await create(t, ann, JSON.stringify({ setup: { url: "https://shop.com/" } }), { host: "shop.com" });
     expect((await row(t, run.uuid))?.title).toBeUndefined();
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+    vi.useRealTimers();
   });
   test("the backfill titles old Page tests a page at a time, skips a broken body and a website test, and can run twice", async () => {
     const t = start(), ann = await join(t, "ann@x.test");
@@ -84,39 +90,44 @@ describe("a test's title", () => {
     vi.useFakeTimers({ toFake: ["Date", "setTimeout"] });
     await t.mutation(i.runs.titles, { cursor: null, size: 1 });
     await t.finishAllScheduledFunctions(vi.runAllTimers);
-    vi.useRealTimers();
     expect(await titled(t, ann.team)).toEqual({ a: "One", b: null, c: "Three", d: null, w: null });
     await t.mutation(i.runs.titles, { cursor: null });
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+    vi.useRealTimers();
     expect(await titled(t, ann.team)).toEqual({ a: "One", b: null, c: "Three", d: null, w: null });
   });
   test("without a size, a page is five runs", async () => {
     const t = start(), ann = await join(t, "ann@x.test");
-    for (let k = 0; k < 7; k++) await old(t, ann.team, `r${k}`, bodyWith(`T${k}`));
+    for (let k = 0; k < 12; k++) await old(t, ann.team, `r${k}`, bodyWith(`T${k}`));
     vi.useFakeTimers({ toFake: ["Date", "setTimeout"] });
     await t.mutation(i.runs.titles, { cursor: null });
-    const first = Object.values(await titled(t, ann.team)).filter((x) => x !== null).length;
     await t.finishAllScheduledFunctions(vi.runAllTimers);
     vi.useRealTimers();
-    expect(first).toBe(5);
-    expect(Object.values(await titled(t, ann.team)).filter((x) => x !== null).length).toBe(7);
+    // 12 runs at five a page: the mutation itself, then two scheduled pages.
+    expect(await t.run(async (c) => (await c.db.system.query("_scheduled_functions").take(100)).filter((f) => f.name.endsWith("runs:titles")).length)).toBe(2);
+    expect(Object.values(await titled(t, ann.team)).filter((x) => x !== null).length).toBe(12);
   });
 });
 
 describe("the score reads the pair from the outcome", () => {
   test("a new winner stores its pair; a rate does not", async () => {
+    vi.useFakeTimers({ toFake: ["Date", "setTimeout"] });
     const t = start(), ann = await join(t, "ann@x.test"), [a] = await pair(t, ann.team, [80, 60]);
     await winner(t, ann, a, 0);
     await t.mutation(i.outcomes.add, { ...ann, uuid: a, measure: "clickRate", value: 2, note: "" });
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+    vi.useRealTimers();
     expect((await outcomes(t)).sort()).toEqual([null, "pair-" + n]);
   });
   test("the same score before and after the backfill, with older outcomes that have no pair", async () => {
+    vi.useFakeTimers({ toFake: ["Date", "setTimeout"] });
     const t = start(), ann = await join(t, "ann@x.test");
     for (let k = 0; k < 4; k++) { const [a] = await pair(t, ann.team, [80, 60]); await winner(t, ann, a, 0); }
     const [e] = await pair(t, ann.team, [60, 80]); await winner(t, ann, e, 0);
+    await t.finishAllScheduledFunctions(vi.runAllTimers); // whatever adding a result schedules
     await t.run(async (c) => { for (const o of await c.db.query("outcomes").take(100)) await c.db.patch(o._id, { pair: undefined }); }); // as stored before
     expect(await outcomes(t)).toEqual([null, null, null, null, null]);
     expect(await t.query(i.outcomes.score, ann)).toEqual({ pairs: 5, agreed: 4 });
-    vi.useFakeTimers({ toFake: ["Date", "setTimeout"] });
     await t.mutation(i.outcomes.pairs, { cursor: null, size: 2 });
     await t.finishAllScheduledFunctions(vi.runAllTimers);
     vi.useRealTimers();
