@@ -1,9 +1,9 @@
 // What people did in the feed, on the article, on the profile and through the screens, read from the pages they stood on. No extra question is asked of them.
-import { judged } from "./ad.ts";
+import { adShown, judged } from "./ad.ts";
 import { block, escapeHtml as e, mark, plural, portrait, type FaceSource } from "./figures.ts";
 import { scenePath, stepBefore, underPath } from "./inbox.ts";
 import { kindOf, type Kind } from "./kinds/index.ts";
-import { ARTICLE, BANNER_SIZES, cutText, FEED, isPicture, MOST_SCREENS, PROFILE, readBanner, readPost, SCREENS } from "./post.ts";
+import { ARTICLE, BANNER_SIZES, bannersShown, cutText, FEED, isPicture, MOST_SCREENS, PROFILE, readBanner, readPost, SCREENS } from "./post.ts";
 import { completed, type Persona, type Run, type Setup, type Visit } from "./types.ts";
 
 /** The scene a test is met in. Undefined for the other kinds, and for a prototype played on the open web. */
@@ -67,11 +67,17 @@ function bannersOf(setup: Setup): { n: number; name: string; slot: string | null
   const subject = setup.subject!, numbers = subject.files.flatMap((f, i) => (isPicture(f.mime) ? [i + 1] : []));
   return readBanner(subject).banners.map((b, i) => ({ n: numbers[i]!, name: (b.slot && BANNER_SIZES[b.slot]) || (b.size ? b.size.join("x") : b.file.name), slot: b.slot }));
 }
-export type BannerSummary = { readers: number; clicked: number; sizes: { name: string; slot: string | null; clicked: number }[] };
+/** The numbers of the banners this reader could see: the ones on the page drawn for them, by the same turn the runner gives them. Clicking one is proof it was there. */
+function bannersSeen(setup: Setup, v: Visit): number[] {
+  const turn = kindOf(setup).rotates ? adShown(setup, v.persona.id, v.device).turn : 0;
+  return [...new Set([...bannersShown(setup.subject!, v.device, turn), ...bannerActs(v).clicked])];
+}
+/** `shown` is how many readers could see that banner: not every size fits every page. */
+export type BannerSummary = { readers: number; clicked: number; sizes: { name: string; slot: string | null; clicked: number; shown: number }[] };
 export function bannerSummary(run: Run): BannerSummary | null {
   if (sceneOf(run.setup) !== "article") return null;
-  const acts = completed(run).map(bannerActs);
-  return { readers: acts.length, clicked: acts.filter((a) => a.clicked.length).length, sizes: bannersOf(run.setup).map(({ n, name, slot }) => ({ name, slot, clicked: acts.filter((a) => a.clicked.includes(n)).length })) };
+  const acts = completed(run).map((v) => ({ ...bannerActs(v), seen: bannersSeen(run.setup, v) }));
+  return { readers: acts.length, clicked: acts.filter((a) => a.clicked.length).length, sizes: bannersOf(run.setup).map(({ n, name, slot }) => ({ name, slot, clicked: acts.filter((a) => a.clicked.includes(n)).length, shown: acts.filter((a) => a.seen.includes(n)).length })) };
 }
 
 export type ProfileActs = { more: boolean; linked: boolean; followed: boolean; messaged: boolean; posts: number };
@@ -114,7 +120,7 @@ export function didLine(setup: Setup, v: Visit): string | null {
   }
   if (scene === "article") {
     const all = bannersOf(setup);
-    return `  on the article: ${said(bannerActs(v).clicked.map((n) => { const slot = all.find((b) => b.n === n)?.slot; return slot ? `clicked the ${slot} banner` : `clicked banner ${n}`; }), "clicked no banner")}`;
+    return `  on the article: ${said(bannerActs(v).clicked.map((n) => { const slot = all.find((b) => b.n === n)?.slot; return slot ? `clicked the ${slot} banner` : `clicked banner ${n}`; }), bannersSeen(setup, v).length ? "clicked no banner" : "was shown no banner")}`;
   }
   if (scene === "profile") {
     const a = profileActs(v);
@@ -159,7 +165,7 @@ function part(run: Run, from?: FaceSource): Part | null {
     const names = article.sizes.map((s) => (s.slot ? `${s.name}, ${s.slot.replace("x", " × ")}` : s.name)), seen = new Map<string, number>();
     // Two banners of one size are told apart by their order.
     const named = names.map((name) => { const n = (seen.get(name) ?? 0) + 1; seen.set(name, n); return names.filter((x) => x === name).length > 1 ? `${name} (${n})` : name; });
-    return { title: "What readers did on the article", note: `Shown to ${plural(article.readers, "reader")}, beside made-up ads. A size only shows on a computer or phone it fits.`, body: `${rows([["Clicked a banner", article.clicked], ...article.sizes.map((s, i): [string, number] => [named[i]!, s.clicked])], article.readers)}${caveat}` };
+    return { title: "What readers did on the article", note: `Shown to ${plural(article.readers, "reader")}, beside made-up ads. Not every size fits every page, so each is counted out of the readers who could see it.`, body: `<div class=rf-units>${row("Clicked a banner", article.clicked, article.readers)}${article.sizes.map((s, i) => row(named[i]!, s.clicked, s.shown, s.shown ? `${s.clicked} of ${s.shown} who could see it` : "Not shown")).join("")}</div>${caveat}` };
   }
   if (profile) return {
     title: "What visitors did on the profile", note: `Shown to ${plural(profile.visitors, "visitor")}. ${SEVERAL}`,

@@ -1,7 +1,7 @@
 // What people did in the feed, on the article, on the profile and through the screens, counted from the pages they stood on.
 import { describe, expect, it, test } from "vitest";
 import raw from "../shared/examples.json" with { type: "json" };
-import { bannerActs, bannerSummary, chatSummary, clean, completed, didLine, escapeHtml, executive, feedActs, feedSummary, feedVersus, feedVersusFigures, groupRows, judged, KINDS, noGrade, noticedAd, overview, profileActs, profileSummary, reportHtml, reportWords, scorecard, screenActs, screensSummary, slidesHtml, socialFigures, socialPart, unnoticed, type Act, type Persona, type Run, type Subject, type SubjectFile, type Visit } from "./index.ts";
+import { bannerActs, bannersShown, bannerSummary, chatSummary, clean, completed, didLine, escapeHtml, executive, feedActs, feedSummary, feedVersus, feedVersusFigures, groupRows, judged, KINDS, noGrade, noticedAd, overview, profileActs, profileSummary, reportHtml, reportWords, scorecard, screenActs, screensSummary, slidesHtml, socialFigures, socialPart, unnoticed, type Act, type Persona, type Run, type Subject, type SubjectFile, type Visit } from "./index.ts";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const base = (raw as any).run as Run, one = completed(base)[0]!, host = "https://scene.climbos.invalid";
@@ -122,12 +122,37 @@ describe("the article", () => {
     expect(bannerActs(visit(["/", "/ad/own/3", "/ad/own/1", "/ad/own/3"]))).toEqual({ clicked: [3, 1] });
     // A banner's number is its place among all the files, so a file that isn't a picture leaves a gap.
     const r = group(banners, ["/ad/own/3"], ["/ad/own/1", "/ad/own/3"], ["/ad/2"], ["/"]);
-    expect(bannerSummary(r)).toEqual({ readers: 4, clicked: 2, sizes: [{ name: "Medium rectangle", slot: "300x250", clicked: 1 }, { name: "Leaderboard", slot: "728x90", clicked: 2 }, { name: "301x250", slot: null, clicked: 0 }] });
+    r.visits = r.visits.map((v, i) => ({ ...v, device: i < 2 ? "desktop" : "phone" }));
+    // The wide one has no place on a phone, and the odd size has none anywhere.
+    expect(bannerSummary(r)).toEqual({ readers: 4, clicked: 2, sizes: [{ name: "Medium rectangle", slot: "300x250", clicked: 1, shown: 4 }, { name: "Leaderboard", slot: "728x90", clicked: 2, shown: 2 }, { name: "301x250", slot: null, clicked: 0, shown: 0 }] });
     expect(bannerSummary(group(ad, ["/"]))).toBeNull();
     const h = socialFigures(r);
     expect(h).toContain("What readers did on the article");
+    expect(h).toMatch(/Medium rectangle, 300 × 250<\/span>.*?<b>1 of 4 who could see it<\/b>/);
+    expect(h).toMatch(/Leaderboard, 728 × 90<\/span>.*?<b>2 of 2 who could see it<\/b>/);
+    expect(h).toMatch(/301x250<\/span><span[^>]*><\/span><b>Not shown<\/b>/);
+    expect(h).not.toMatch(/NaN|of 0/);
+    const phone = r.visits[3]!, wide = { ...r.setup, subject: subject("banner", { fields: { sizes: "728x90" } }) };
+    expect(didLine(wide, phone)).toBe("  on the article: was shown no banner");
+    expect(didLine(wide, { ...phone, device: "desktop" })).toBe("  on the article: clicked no banner");
     expect(h).toMatch(/Clicked a banner<\/span>.*?<b>2 of 4<\/b>/);
     expect(h).toContain(escapeHtml(KINDS.banner!.caveat!));
+  });
+});
+
+describe("a set of banners too big for one page", () => {
+  it("counts who was shown each one, by the turn each reader's page was drawn for", () => {
+    const sizes = ["300x250", "336x280", "728x90", "970x250", "160x600", "300x600"], big = subject("banner", { files: sizes.map((s) => file(`${s}.png`)), fields: { sizes: sizes.join(","), seed: "one" } });
+    const r = group(big, ...Array.from({ length: 6 }, () => ["/"])), kind = KINDS.banner!, was = kind.rotates;
+    r.visits = r.visits.map((v) => ({ ...v, device: "desktop" }));
+    const shown = () => bannerSummary(r)!.sizes.map((s) => s.shown);
+    try {
+      kind.rotates = true;
+      expect(shown()).toEqual(sizes.map((_, i) => r.visits.filter((_v, turn) => bannersShown(big, "desktop", turn).includes(i + 1)).length));
+      // Without turns of their own, everyone's page is the first one.
+      kind.rotates = undefined;
+      expect(shown()).toEqual(sizes.map((_, i) => (bannersShown(big, "desktop", 0).includes(i + 1) ? 6 : 0)));
+    } finally { kind.rotates = was; }
   });
 });
 
