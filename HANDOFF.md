@@ -207,6 +207,8 @@ Only the owner can do 1 to 4. The Resend key is in place since 2026-12-21.
 
 ## Change log
 
+- 2026-12-21: Every page is a centred column with its title lined up above it (PageHeader and Scroll share a width). New test has choice cards, a larger website field, 5/10/15/25/50 or a custom number of visitors, and a summary panel with the estimate and Start on wide windows. Motivation driven is the first and default mode (also for the API and assistant). Any visitor group can be deleted; a deleted built-in group is hidden for the team (visitorSets.hidden). "Write visitors" is now "Create visitors" and can make a new group when the current one is full. Admin leaves room for the Mac window buttons and fits on phones; each Admin tab has a title. Empty states are wider.
+
 - 2026-12-21: Mac 1.6.2 (28) published: fixes the crash when the Google sign-in window closed.
 
 - 2026-12-21: Mac 1.6.1 (27) published: Google sign-in in the app.

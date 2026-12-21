@@ -150,6 +150,27 @@ export function Radios<T extends string>({ label, value, options, onChange }: { 
   );
 }
 
+/** Choices drawn as cards side by side, each with an icon, for picks that shape the whole page. */
+export function Tiles<T extends string>({ label, value, options, onChange, columns = 2 }: { label: string; value: T; options: { id: T; title: string; note: string; icon: IconName }[]; onChange: (v: T) => void; columns?: 2 | 3 }) {
+  const refs = useRef<(HTMLButtonElement | null)[]>([]);
+  const move = (by: number) => { const n = (options.findIndex((o) => o.id === value) + by + options.length) % options.length; onChange(options[n]!.id); refs.current[n]?.focus(); };
+  return (
+    <div role="radiogroup" aria-label={label} className={cx("grid gap-2.5", columns === 3 ? "sm:grid-cols-3" : "sm:grid-cols-2")}>
+      {options.map((o, n) => {
+        const on = o.id === value;
+        return (
+          <button key={o.id} ref={(e) => { refs.current[n] = e; }} type="button" role="radio" aria-checked={on} tabIndex={on ? 0 : -1} onClick={() => onChange(o.id)}
+            onKeyDown={(e) => { const by = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[e.key]; if (by) { e.preventDefault(); move(by); } }}
+            className={cx("relative flex items-start gap-3 rounded-card border p-3.5 text-left transition-[border-color,background-color,box-shadow] duration-150", on ? "border-leaf bg-lime-soft/40 shadow-[0_0_0_1px_var(--leaf)]" : "border-line-2 bg-surface hover:border-line-3 hover:bg-surface-2")}>
+            <span className={cx("grid size-8 shrink-0 place-items-center rounded-control", on ? "bg-leaf text-white" : "bg-hover text-fg-2")}><Icon name={o.icon} size={15} /></span>
+            <span className="min-w-0 flex-1 pr-5"><span className="block font-medium text-fg">{o.title}</span><span className="mt-0.5 block text-meta text-fg-2">{o.note}</span></span>
+            <span className={cx("absolute right-3 top-3 grid size-4 place-items-center rounded-full border", on ? "border-leaf bg-leaf" : "border-line-3 bg-surface")}>{on && <span className="size-1.5 rounded-full bg-white" />}</span>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
 export function Meter({ value, total = 100, className, label }: { value: number; total?: number; className?: string; label?: string }) {
   const share = total > 0 ? Math.min(1, Math.max(0, value / total)) * 100 : 0;
   return <div role={label ? "meter" : undefined} aria-label={label} aria-valuenow={label ? Math.round(share) : undefined} aria-hidden={label ? undefined : true} className={cx("h-1.5 overflow-hidden rounded-full bg-press", className)}><div className="h-full rounded-full bg-leaf transition-[width] duration-500" style={{ width: `${share}%` }} /></div>;
@@ -167,7 +188,7 @@ export function Notice({ text, children, tone = "red" }: { text: string; childre
 }
 /** With fill, it stands in for a whole page and sits in the middle of the panel. */
 export function Empty({ icon, title, text, children, fill }: { icon: IconName; title: string; text?: string; children?: ReactNode; fill?: boolean }) {
-  const body = <div className="mx-auto flex max-w-100 flex-col items-center gap-2 px-6 py-16 text-center"><Icon name={icon} size={24} className="mb-1 text-fg-3" /><h2 className="text-title">{title}</h2>{text && <p className="text-fg-2">{text}</p>}{children && <div className="mt-2 flex flex-wrap justify-center gap-2">{children}</div>}</div>;
+  const body = <div className="mx-auto flex w-full max-w-[420px] flex-col items-center gap-1.5 px-6 py-16 text-center"><span className="mb-2.5 grid size-12 place-items-center rounded-panel border border-line-2 bg-surface text-fg-2 shadow-xs"><Icon name={icon} size={20} /></span><h2 className="text-title">{title}</h2>{text && <p className="text-pretty text-fg-2">{text}</p>}{children && <div className="mt-3 flex flex-wrap justify-center gap-2">{children}</div>}</div>;
   return fill ? <div className="flex min-h-0 flex-1 items-center justify-center overflow-y-auto">{body}</div> : body;
 }
 export function Tag({ text, icon, tone = "gray" }: { text: string; icon?: IconName; tone?: "gray" | "red" | "amber" | "green" }) {
@@ -180,14 +201,17 @@ export function Grade({ letter, size = 24 }: { letter: string; size?: number }) 
 
 // Layout
 
-export function PageHeader({ title, subtitle, children, tabs }: { title: string; subtitle?: ReactNode; children?: ReactNode; tabs?: ReactNode }) {
+/** The page's title and actions, centred over a column as wide as the page's Scroll (pass the same width). */
+export function PageHeader({ title, subtitle, children, tabs, width = WIDTH }: { title: string; subtitle?: ReactNode; children?: ReactNode; tabs?: ReactNode; width?: string }) {
   return (
     <header className="shrink-0 border-b border-line-2 px-gutter pt-5">
-      <div className={cx("flex flex-wrap items-center gap-x-4 gap-y-3", tabs ? "pb-3" : "pb-4")}>
-        <div className="min-w-0 flex-1 basis-60"><h1 className="truncate text-page-title">{title}</h1>{subtitle && <p className="truncate text-fg-2">{subtitle}</p>}</div>
-        {children && <div className="flex flex-wrap items-center gap-2">{children}</div>}
+      <div className={cx("mx-auto w-full", width)}>
+        <div className={cx("flex flex-wrap items-center gap-x-4 gap-y-3", tabs ? "pb-3" : "pb-4")}>
+          <div className="min-w-0 flex-1 basis-60"><h1 className="truncate text-page-title">{title}</h1>{subtitle && <p className="truncate text-fg-2">{subtitle}</p>}</div>
+          {children && <div className="flex flex-wrap items-center gap-2">{children}</div>}
+        </div>
+        {tabs}
       </div>
-      {tabs}
     </header>
   );
 }
@@ -198,9 +222,10 @@ export function Tabs<T extends string>({ tabs, value, onChange }: { tabs: { id: 
     </nav>
   );
 }
-/** Content lines up with the page title. With center, an empty state sits in the middle of the panel instead. */
-export function Scroll({ children, width = "max-w-[920px]", center }: { children: ReactNode; width?: string; center?: boolean }) {
-  return <div className="relative min-h-0 flex-1 overflow-y-auto"><div className={center ? "grid min-h-full place-items-center p-gutter" : cx("p-gutter", width)}>{children}</div></div>;
+const WIDTH = "max-w-[920px]";
+/** A centred column that lines up with the page title. With center, an empty state sits in the middle of the panel instead. */
+export function Scroll({ children, width = WIDTH, center }: { children: ReactNode; width?: string; center?: boolean }) {
+  return <div className="relative min-h-0 flex-1 overflow-y-auto"><div className={center ? "grid min-h-full place-items-center p-gutter" : "px-gutter pb-12 pt-6"}>{center ? children : <div className={cx("mx-auto w-full", width)}>{children}</div>}</div></div>;
 }
 export function Card({ title, note, children, action }: { title?: string; note?: ReactNode; children: ReactNode; action?: ReactNode }) {
   const id = useId();

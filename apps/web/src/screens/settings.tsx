@@ -25,7 +25,7 @@ export function Settings({ section }: { section: string }) {
   const { team } = useApp(), router = useRouter(), { data: t, error } = useData("teams.get", { team }), here = SECTIONS.find((s) => s.id === section) ?? SECTIONS[0]!, Page = here.page;
   return (
     <>
-      <PageHeader title="Settings" subtitle={here.subtitle} tabs={<nav className="-mb-px flex gap-5 overflow-x-auto [scrollbar-width:none]">{SECTIONS.map((s) => <button key={s.id} type="button" aria-current={s === here ? "page" : undefined} onClick={() => router.push(`/app/settings/${s.id}`)} className={cx("flex h-9 items-center gap-1.5 whitespace-nowrap border-b-2 outline-offset-[-2px]", s === here ? "border-fg font-medium" : "border-transparent text-fg-2 hover:text-fg")}>{s.title}</button>)}</nav>} />
+      <PageHeader width="max-w-[768px]" title="Settings" subtitle={here.subtitle} tabs={<nav className="-mb-px flex gap-5 overflow-x-auto [scrollbar-width:none]">{SECTIONS.map((s) => <button key={s.id} type="button" aria-current={s === here ? "page" : undefined} onClick={() => router.push(`/app/settings/${s.id}`)} className={cx("flex h-9 items-center gap-1.5 whitespace-nowrap border-b-2 outline-offset-[-2px]", s === here ? "border-fg font-medium" : "border-transparent text-fg-2 hover:text-fg")}>{s.title}</button>)}</nav>} />
       <Scroll key={here.id} width="max-w-[768px]">{t ? <div className="flex flex-col gap-6"><Page t={t} /></div> : error ? <Notice text={error.message} /> : <Waiting text="Opening settings" />}</Scroll>
     </>
   );

@@ -241,6 +241,7 @@ export default defineSchema({
   /** Groups of visitors written for an audience, and changes to the built-in fifty. */
   visitorSets: defineTable({
     team: v.id("teams"), setId: v.string(), name: v.string(), /** Who they are, in at most 200 characters. */ about: v.optional(v.string()), people: v.string(), count: v.number(), updatedAt: v.number(), deletedAt: v.optional(v.number()),
+    /** A built-in group the team removed from its lists. */ hidden: v.optional(v.boolean()),
   }).index("by_team", ["team", "updatedAt"]).index("by_team_set", ["team", "setId"]),
 
   /** One client or project: its tests, and who gets the reports by email. */

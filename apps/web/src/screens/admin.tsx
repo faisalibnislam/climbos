@@ -18,15 +18,16 @@ export function Admin() {
   const change = (work: () => Promise<unknown>) => void act(async () => { await work(); refresh("admin.search"); });
   return (
     <>
-      <header className="flex h-14 shrink-0 items-center gap-6 border-b border-line-2 px-gutter">
-        <span className="flex items-center gap-2"><Logo size={16} /><span className="rounded-control bg-red px-1.5 py-0.5 text-meta font-semibold text-white">Admin</span></span>
-        <nav className="-mb-px flex h-full gap-5">{([["accounts", "Teams and people"], ["invites", "Invites"], ["claude", "Claude and cost"]] as const).map(([id, name]) => <button key={id} type="button" aria-current={id === tab ? "page" : undefined} onClick={() => setTab(id)} className={cx("flex h-full items-center border-b-2 outline-offset-[-2px]", id === tab ? "border-fg font-medium" : "border-transparent text-fg-2 hover:text-fg")}>{name}</button>)}</nav>
-        <span className="flex-1" />
+      <header className="flex h-14 shrink-0 items-center gap-4 border-b sm:gap-6 border-line-2 px-gutter in-data-mac:pl-[84px]">
+        <span className="flex shrink-0 items-center gap-2"><span className="hidden sm:contents"><Logo size={16} /></span><span className="rounded-control bg-red px-1.5 py-0.5 text-meta font-semibold text-white">Admin</span></span>
+        <nav className="-mb-px flex h-full min-w-0 flex-1 gap-5 overflow-x-auto whitespace-nowrap [scrollbar-width:none] sm:flex-none">{([["accounts", "Teams and people"], ["invites", "Invites"], ["claude", "Claude and cost"]] as const).map(([id, name]) => <button key={id} type="button" aria-current={id === tab ? "page" : undefined} onClick={() => setTab(id)} className={cx("flex h-full items-center border-b-2 outline-offset-[-2px]", id === tab ? "border-fg font-medium" : "border-transparent text-fg-2 hover:text-fg")}>{name}</button>)}</nav>
+        <span className="hidden flex-1 sm:block" />
         <Search value={typed} onChange={(v) => { setTyped(v); setTab("accounts"); }} placeholder="Email or team name" className="hidden w-64 md:block" />
-        <Link href="/app" className="flex h-8 items-center gap-2 rounded-control border border-line px-3 hover:bg-hover"><Icon name="chevron-left" size={12} />Back to climbOS</Link>
+        <Link href="/app" aria-label="Back to climbOS" className="flex h-8 shrink-0 items-center gap-2 whitespace-nowrap rounded-control border border-line px-2.5 hover:bg-hover sm:px-3"><Icon name="chevron-left" size={12} /><span className="hidden sm:inline">Back to climbOS</span></Link>
       </header>
       <Scroll width="max-w-[1080px]">
         <div className="flex flex-col gap-6">
+          <div><h1 className="text-page-title">{{ accounts: "Teams and people", invites: "Invites", claude: "Claude and cost" }[tab]}</h1><p className="text-fg-2">{{ accounts: "Everyone using climbOS, and who pays for their tests", invites: "Add people to climbOS by email", claude: "climbOS’s Anthropic key, its limit and the model for each job" }[tab]}</p></div>
           {(error ?? failed?.message) && <Notice text={(error ?? failed?.message)!} />}
           {account && !account.key && tab === "accounts" && <Notice tone="amber" text="Tests can’t run until you add climbOS’s Anthropic key."><button type="button" className="font-medium underline underline-offset-2" onClick={() => setTab("claude")}>Add it</button></Notice>}
           {tab === "claude" && <>

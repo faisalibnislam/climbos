@@ -55,8 +55,8 @@ export const remove = (w: Who, uuid: string) => cloud("runs.remove", { ...all(w)
 export const unshare = (w: Who, uuid: string) => cloud("shares.remove", { ...all(w), uuid });
 export async function balance(w: Who) { const b = await cloud("credits.balance", all(w)); return { balance_usd: dollars(b.balance), set_aside_usd: dollars(b.held) }; }
 export async function sets(w: Who) {
-  const saved = (await cloud("runs.sets", all(w))).map((s) => ({ id: s.id, name: s.name, people: s.count }));
-  return [...builtIn.map((b) => saved.find((s) => s.id === b.id) ?? { id: b.id, name: b.name, people: b.people.length }), ...saved.filter((s) => !builtIn.some((b) => b.id === s.id))];
+  const rows = await cloud("runs.sets", all(w)), gone = new Set(rows.filter((s) => s.hidden).map((s) => s.id)), saved = rows.map((s) => ({ id: s.id, name: s.name, people: s.count }));
+  return [...builtIn.filter((b) => !gone.has(b.id)).map((b) => saved.find((s) => s.id === b.id) ?? { id: b.id, name: b.name, people: b.people.length }), ...saved.filter((s) => !builtIn.some((b) => b.id === s.id))];
 }
 /** What the tests of a website found, followed from test to test. */
 export async function problems(w: Who, host?: string) {

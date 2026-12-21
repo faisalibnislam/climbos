@@ -131,10 +131,10 @@ export const custom = {
     const { use } = await cloud("teams.get", { token, team: p.team });
     return await describePeople(token, p.team, list, use.people, a.request.signal);
   },
-  "people.save": async (a: Ask, p: { team: Team; id: string; name: string; about?: string; people: Persona[] | null }) => {
+  "people.save": async (a: Ask, p: { team: Team; id: string; name: string; about?: string; people: Persona[] | null; hidden?: boolean }) => {
     const list = p.people === null ? null : withFaces(people.parse(p.people) as Persona[]);
     const about = z.string().trim().max(200, "Keep the description to 200 characters.").optional().parse(p.about);
-    await cloud("runs.saveSet", { token: signedIn(a), team: p.team, id: p.id, name: p.name, ...(about === undefined ? {} : { about }), people: list && JSON.stringify(list), count: list?.length ?? 0 });
+    await cloud("runs.saveSet", { token: signedIn(a), team: p.team, id: p.id, name: p.name, ...(about === undefined ? {} : { about }), people: list && JSON.stringify(list), count: list?.length ?? 0, hidden: p.hidden === true || undefined });
   },
 
   /** The team's own key, kept sealed. */

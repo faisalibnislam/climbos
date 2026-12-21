@@ -28,7 +28,7 @@ export function Pair({ id }: { id: string }) {
   const stuck = sides.length === 2 && sides.every(over) && !ready;
   return (
     <>
-      <PageHeader title={pairName(first, second)} subtitle={`The same visitors on both · ${when(first.date)}`}>
+      <PageHeader width="max-w-[1080px]" title={pairName(first, second)} subtitle={`The same visitors on both · ${when(first.date)}`}>
         {html && <Menu trigger={<Button icon="arrow-up-from-bracket" disabled={busy}>Export</Button>} items={[{ title: "PDF", onClick: () => void save("pdf") }, { title: "Web page", onClick: () => void save("html") }]} />}
         {[first, second].map((s, n) => s && <ButtonLink key={s.uuid} href={`/app/tests/${s.uuid}`}>{name(s, n)}</ButtonLink>)}
         {((data?.every((d) => d.mine) ?? false) || manages(role)) && <Menu trigger={<IconButton name="ellipsis" title="More" />} items={[{ title: "Delete both reports…", danger: true, onClick: () => setDeletes(true) }]} />}

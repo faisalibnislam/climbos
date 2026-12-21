@@ -81,7 +81,7 @@ function Live({ run, info, again }: { run: Run; info: Stored; again: () => void 
   const visiting = run.site !== undefined && run.visits.some((v) => !is(v.status, "waiting")), stage = ending ? "Finishing" : idle ? "Waiting for the Mac that started it" : info.status === "queued" && info.place === "cloud" ? "Waiting for a free spot. Tests start in the order they were asked for." : visiting && done < all ? `${done} of ${plural(all, "visitor")} done` : info.stage || "Getting ready";
   return (
     <>
-      <PageHeader title={info.host} subtitle={stage}>
+      <PageHeader width="max-w-[1080px]" title={info.host} subtitle={stage}>
         {info.cost !== null && !chat && <Tip text="What Anthropic charged so far. Only climbOS admins see this"><span className="tabular-nums text-fg-2" tabIndex={0}>{money(info.cost)} at Anthropic</span></Tip>}
         <Tip text="Spent so far, and the amount at which climbOS pauses and asks"><span className="tabular-nums text-fg-2" tabIndex={0}>{chat ? `Played by ${chat}` : `${money(info.charged)} of ${money(info.limit)}`}</span></Tip>
         {idle && mac && info.mine && <Button kind="primary" icon="play" disabled={busy} onClick={() => void act(async () => { await playHere(team, info.uuid); again(); })}>Play on this Mac</Button>}
@@ -89,7 +89,7 @@ function Live({ run, info, again }: { run: Run; info: Stored; again: () => void 
         <Button icon="stop" disabled={busy || ending} onClick={() => setAsks(true)}>Stop</Button>
       </PageHeader>
       <div className="relative min-h-0 flex-1 overflow-y-auto p-gutter">
-        <div className="flex flex-col gap-4 pb-4">
+        <div className="mx-auto flex w-full max-w-[1080px] flex-col gap-4 pb-4">
           {visiting && done < all ? <Meter value={done} total={all} label="Test progress" /> : paused || idle ? null : <div className="h-1.5 overflow-hidden rounded-full bg-press" role="progressbar" aria-label="Test progress"><div className="slide h-full w-[35%] rounded-full bg-leaf" /></div>}
           {error && <Notice text={error} />}
           {paused && (

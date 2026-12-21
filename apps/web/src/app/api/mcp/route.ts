@@ -23,7 +23,7 @@ function server(token: string) {
   s.registerTool("start_test", {
     title: "Start a website test", description: "Starts a test of a public website. Uses the team's credit, up to the limit.", annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: true },
     inputSchema: {
-      url: z.string().describe("The website, such as example.com"), mode: z.enum(["blind", "motivation", "task"]).optional().describe("blind: visitors know nothing (default). motivation: each gets a personal reason to visit. task: all try the task"),
+      url: z.string().describe("The website, such as example.com"), mode: z.enum(["blind", "motivation", "task"]).optional().describe("motivation: each gets a personal reason to visit (default). blind: visitors know nothing. task: all try the task"),
       task: z.string().max(1000).optional().describe("What visitors try to do, for mode task"), visitors: z.number().int().min(1).max(50).optional(), devices: z.enum(["mixed", "desktop", "phone"]).optional(),
       spend_limit_usd: z.number().min(0.1).max(500).optional().describe("Pause at this much credit. The team's own limit when left out"), visitor_set: z.string().optional().describe("The id of a set from list_visitor_sets"),
       quick_check: z.boolean().optional().describe("Three visitors and a one-page answer, for a dollar or two. Finds only the obvious problems"),

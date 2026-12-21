@@ -26,31 +26,32 @@ const blank = (): Persona => ({
 
 export function Visitors() {
   const { team } = useApp(), { sets, loaded } = useSets(), asked = useSearchParams().get("set");
-  const [chosen, setChosen] = useState(asked ?? EVERYDAY), [find, setFind] = useState(""), [editing, setEditing] = useState<Persona | null>(null), [writing, setWriting] = useState(false), [making, setMaking] = useState(false), [asks, setAsks] = useState<"reset" | "delete" | null>(null);
+  const [chosen, setChosen] = useState(asked ?? EVERYDAY), [find, setFind] = useState(""), [editing, setEditing] = useState<Persona | null>(null), [writing, setWriting] = useState(false), [making, setMaking] = useState(false), [asks, setAsks] = useState<"delete" | null>(null);
   const { error, act } = useAct(), set = sets.find((s) => s.id === chosen) ?? sets[0]!;
   const shown = useMemo(() => { const q = find.trim().toLowerCase(); return set.people.filter((p) => !q || `${p.name} ${summary(p)} ${p.language} ${title("need", p.need)} ${title("device", p.device)}`.toLowerCase().includes(q)); }, [set, find]);
   /** Saves a group. Leave out what doesn't change; people null deletes the group, or restores a built-in one. */
-  const save = (s: Set, change: { name?: string; about?: string; people?: Persona[] | null }) => act(async () => {
-    await call("people.save", { team, id: s.id, name: change.name ?? s.name, ...(change.about === undefined ? {} : { about: change.about }), people: change.people === undefined ? s.people : change.people });
+  const save = (s: Set, change: { name?: string; about?: string; people?: Persona[] | null; hidden?: boolean }) => act(async () => {
+    await call("people.save", { team, id: s.id, name: change.name ?? s.name, ...(change.about === undefined ? {} : { about: change.about }), people: change.people === undefined ? s.people : change.people, ...(change.hidden ? { hidden: true } : {}) });
     refresh("runs.sets");
   });
   const put = (p: Persona) => save(set, { people: set.people.some((x) => x.id === p.id) ? set.people.map((x) => (x.id === p.id ? p : x)) : [...set.people, p] });
   return (
     <>
-      <PageHeader title="Visitors" subtitle={`${plural(set.people.length, "person", "people")} in ${set.name}`}>
-        {set.people.length >= 50 ? <Tip text="A group holds up to 50 people. Delete one first."><span tabIndex={0}><Button icon="sparkles" disabled>Write visitors</Button></span></Tip> : <Button icon="sparkles" disabled={!loaded} onClick={() => setWriting(true)}>Write visitors</Button>}
+      <PageHeader width="max-w-[1180px]" title="Visitors" subtitle={`${plural(set.people.length, "person", "people")} in ${set.name}`}>
+        <Button icon="sparkles" disabled={!loaded} onClick={() => setWriting(true)}>Create visitors</Button>
         {set.people.length >= 50 ? <Tip text="A group holds up to 50 people. Delete one first."><span tabIndex={0}><Button kind="primary" icon="plus" disabled>Add visitor</Button></span></Tip> : <Button kind="primary" icon="plus" disabled={!loaded} onClick={() => setEditing(blank())}>Add visitor</Button>}
       </PageHeader>
-      <div className="flex shrink-0 flex-wrap items-center gap-2 px-gutter py-3">
+      <div className="relative min-h-0 flex-1 overflow-y-auto px-gutter pb-12"><div className="mx-auto w-full max-w-[1180px]">
+      <div className="flex flex-wrap items-center gap-2 py-3">
         <Select label="Visitor group" value={set.id} options={sets.map((s) => s.id)} title={(id) => sets.find((s) => s.id === id)?.name ?? ""} onChange={setChosen} className="w-60" />
         <Button icon="plus" disabled={!loaded} onClick={() => setMaking(true)}>New group</Button>
-        {isBuiltIn(set.id) ? <Button kind="ghost" onClick={() => setAsks("reset")}>Restore the original…</Button> : <Button kind="ghost" onClick={() => setAsks("delete")}>Delete group…</Button>}
+        <Button kind="ghost" disabled={!loaded || sets.length < 2} onClick={() => setAsks("delete")}>Delete group…</Button>
         <Search value={find} onChange={setFind} placeholder="Search visitors" className="w-full sm:ml-auto sm:w-55" />
       </div>
       <Details key={set.id} set={set} ready={loaded} onSave={(name, about) => save(set, { name, about })} />
-      <div className="relative min-h-0 flex-1 overflow-y-auto px-gutter pb-gutter pt-1">
+      <div className="pt-1">
         {error && <div className="pb-3"><Notice text={error} /></div>}
-        {!set.people.length ? <Empty icon="users" title="Nobody in this group yet" text="Let Claude write people from the description, or add them one by one."><Button kind="primary" icon="sparkles" onClick={() => setWriting(true)}>Write visitors</Button><Button icon="plus" onClick={() => setEditing(blank())}>Add visitor</Button></Empty>
+        {!set.people.length ? <Empty icon="users" title="Nobody in this group yet" text="Let Claude create people from the description, or add them one by one."><Button kind="primary" icon="sparkles" onClick={() => setWriting(true)}>Create visitors</Button><Button icon="plus" onClick={() => setEditing(blank())}>Add visitor</Button></Empty>
           : !shown.length && <Empty icon="magnifying-glass" title={`No visitor matches “${find}”`}><Button onClick={() => setFind("")}>Clear search</Button></Empty>}
         {!find.trim() && set.people.length > 1 && <Differences people={set.people} />}
         <ul className="grid grid-cols-[repeat(auto-fill,minmax(250px,1fr))] gap-3">
@@ -66,11 +67,11 @@ export function Visitors() {
           ))}
         </ul>
       </div>
+      </div></div>
       {editing && <Editor person={editing} others={set.people.filter((p) => p.id !== editing.id).flatMap((p) => p.face ?? [])} isNew={!set.people.some((p) => p.id === editing.id)} onClose={() => setEditing(null)} onSave={async (p) => { if (await put(p)) setEditing(null); }} />}
-      {writing && <Write set={set} onClose={() => setWriting(false)} onDone={() => setWriting(false)} />}
+      {writing && <Write set={set} onClose={() => setWriting(false)} onDone={(id) => { setWriting(false); setChosen(id); }} />}
       {making && <NewGroup from={set} onClose={() => setMaking(false)} onDone={(id) => { setMaking(false); setFind(""); setChosen(id); }} />}
-      <Confirm open={asks === "reset"} title={`Restore the original ${builtIn.find((b) => b.id === set.id)?.people.length ?? ""} visitors?`} text="The group’s original name, description and people come back for the whole team. Reports keep the visitors they were made with." actions={[{ title: "Restore", danger: true, onClick: () => void save(set, { people: null }) }]} onClose={() => setAsks(null)} />
-      <Confirm open={asks === "delete"} title={`Delete “${set.name}”?`} text="The whole team loses this group. Reports keep the visitors they were made with." actions={[{ title: "Delete", danger: true, onClick: () => { setChosen(EVERYDAY); void save(set, { people: null }); } }]} onClose={() => setAsks(null)} />
+      <Confirm open={asks === "delete"} title={`Delete “${set.name}”?`} text="The whole team loses this group. Reports keep the visitors they were made with." actions={[{ title: "Delete", danger: true, onClick: () => { setChosen(sets.find((s) => s.id !== set.id)!.id); void save(set, isBuiltIn(set.id) ? { people: [], hidden: true } : { people: null }); } }]} onClose={() => setAsks(null)} />
     </>
   );
 }
@@ -148,24 +149,37 @@ function Count({ value, onChange, most, disabled }: { value: number; onChange: (
 }
 
 /** Claude writes more people into the group on screen. */
-function Write({ set, onClose, onDone }: { set: Set; onClose: () => void; onDone: () => void }) {
-  const { team } = useApp(), most = 50 - set.people.length, [audience, setAudience] = useState(set.about), [count, setCount] = useState(Math.min(10, most)), { busy, error, act } = useAct(), work = useRef<AbortController | null>(null);
+function Write({ set, onClose, onDone }: { set: Set; onClose: () => void; onDone: (group: string) => void }) {
+  const { team } = useApp(), room = 50 - set.people.length, [where, setWhere] = useState<"here" | "new">(room > 0 ? "here" : "new"), [name, setName] = useState("");
+  const most = where === "here" ? room : 50, [audience, setAudience] = useState(set.about), [count, setCount] = useState(Math.min(10, room > 0 ? room : 10)), { busy, error, act } = useAct(), work = useRef<AbortController | null>(null);
+  const n = Math.min(count, most), ok = audience.trim() && n >= 1 && (where === "here" || name.trim());
   const write = () => act(async () => {
     const stop = (work.current = new AbortController());
-    const people = await call("people.write", { team, audience: audience.trim(), count }, stop.signal);
-    await call("people.save", { team, id: set.id, name: set.name, people: [...set.people, ...people] });
+    const people = await call("people.write", { team, audience: audience.trim(), count: n }, stop.signal);
+    const id = where === "here" ? set.id : crypto.randomUUID();
+    await call("people.save", where === "here" ? { team, id, name: set.name, people: [...set.people, ...people] } : { team, id, name: name.trim(), about: audience.trim().slice(0, 200), people });
     refresh("runs.sets", "credits.balance");
-    onDone();
+    onDone(id);
   });
   const close = () => { work.current?.abort(); onClose(); };
   return (
-    <Sheet open title={`Write visitors for ${set.name}`} onClose={close} onSubmit={() => void write()} footer={<><Button onClick={close}>Cancel</Button><Button kind="primary" type="submit" disabled={busy || !audience.trim() || count < 1}>Write visitors</Button></>}>
-      <div className={cx("flex flex-col gap-4", busy && "[&_textarea]:opacity-55")}>
-        <TextArea autoFocus label="Audience" disabled={busy} maxLength={2000} placeholder="Independent café owners in Spain and Portugal who do their own bookkeeping" value={audience} onChange={setAudience} />
-        <Count value={count} onChange={setCount} most={most} disabled={busy} />
-        <p className="text-meta text-fg-2">Everyone fits what you write here. Claude varies the rest. They join this group, which has room for {plural(most, "more person", "more people")}.</p>
+    <Sheet open title="Create visitors" onClose={close} onSubmit={() => { if (ok) void write(); }} footer={<><Button onClick={close}>Cancel</Button><Button kind="primary" icon="sparkles" type="submit" disabled={busy || !ok}>{busy ? "Creating…" : `Create ${plural(n, "visitor", "visitors")}`}</Button></>}>
+      <div className={cx("flex flex-col gap-4", busy && "[&_input]:opacity-55 [&_textarea]:opacity-55")}>
+        <label className="flex flex-col gap-1.5"><span className="font-medium">Who they are</span>
+          <TextArea autoFocus label="Audience" disabled={busy} maxLength={2000} placeholder="Independent café owners in Spain and Portugal who do their own bookkeeping" value={audience} onChange={setAudience} />
+          <span className="text-meta text-fg-2">Everyone fits what you write here. Claude varies the rest.</span>
+        </label>
+        <div className="flex flex-col gap-1.5">
+          <span className="font-medium">Where they go</span>
+          <Radios<"here" | "new"> label="Where they go" value={where} onChange={(v) => { if (!busy && (v === "new" || room > 0)) setWhere(v); }} options={[
+            { id: "here", title: `Add to ${set.name}`, note: room > 0 ? `It has room for ${plural(room, "more person", "more people")}.` : "It’s full: a group holds up to 50 people." },
+            { id: "new", title: "Make a new group", note: "Up to 50 people, with what you wrote as its description." },
+          ]} />
+          {where === "new" && <Field label="New group name" value={name} maxLength={80} disabled={busy} placeholder="Name of the new group" onChange={setName} />}
+        </div>
+        <Count value={n} onChange={setCount} most={most} disabled={busy} />
         {error && <Notice text={error} />}
-        {busy && <Waiting now text={`Claude is writing ${plural(count, "visitor", "visitors")}. This can take a minute.`} />}
+        {busy && <Waiting now text={`Claude is creating ${plural(n, "visitor", "visitors")}. This can take a minute.`} />}
       </div>
     </Sheet>
   );
@@ -182,7 +196,7 @@ function Details({ set, ready, onSave }: { set: Set; ready: boolean; onSave: (na
   const describe = () => act(async () => { const text = await call("people.describe", { team, people: set.people }); setAbout(text); await onSave(name.trim() || set.name, text); refresh("credits.balance"); });
   const enter = (e: React.KeyboardEvent<HTMLInputElement>) => { if (e.key === "Enter") e.currentTarget.blur(); };
   return (
-    <section aria-label="This group" className="mx-gutter mt-1 mb-3 grid shrink-0 grid-cols-[96px_minmax(0,1fr)] items-start gap-x-3 gap-y-2 rounded-card border border-line-2 p-4">
+    <section aria-label="This group" className="mt-1 mb-3 grid grid-cols-[96px_minmax(0,1fr)] items-start gap-x-3 gap-y-2 rounded-card border border-line-2 p-4">
       <span className="pt-1.5 text-fg-2">Name</span>
       <Field label="Group name" value={name} maxLength={80} disabled={!ready} onChange={setName} onBlur={() => keep()} onKeyDown={enter} className="max-w-100" />
       <span className="pt-1.5 text-fg-2">Description</span>
@@ -204,7 +218,7 @@ function NewGroup({ from, onClose, onDone }: { from: Set; onClose: () => void; o
   const { busy, error, act } = useAct(), work = useRef<AbortController | null>(null), [step, setStep] = useState("");
   const make = () => act(async () => {
     const stop = (work.current = new AbortController()), id = crypto.randomUUID(), text = about.trim();
-    setStep(fill === "write" ? `Claude is writing ${plural(count, "visitor", "visitors")}. This can take a minute.` : "Making the group");
+    setStep(fill === "write" ? `Claude is creating ${plural(count, "visitor", "visitors")}. This can take a minute.` : "Making the group");
     const people = fill === "write" ? await call("people.write", { team, audience: text, count }, stop.signal) : fill === "copy" ? from.people : [];
     let described = text;
     if (!described && people.length) { setStep("Claude is describing the group"); described = await call("people.describe", { team, people }, stop.signal).catch(() => ""); }
@@ -214,8 +228,8 @@ function NewGroup({ from, onClose, onDone }: { from: Set; onClose: () => void; o
   });
   const close = () => { work.current?.abort(); onClose(); };
   const choices: { id: typeof fill; title: string; note: string }[] = [
-    { id: "write", title: "Claude writes them", note: "Everyone fits the description. Claude varies the rest." },
-    { id: "empty", title: "Start empty", note: "Add people yourself, or with Write visitors later." },
+    { id: "write", title: "Claude creates them", note: "Everyone fits the description. Claude varies the rest." },
+    { id: "empty", title: "Start empty", note: "Add people yourself, or with Create visitors later." },
     { id: "copy", title: `Copy ${from.name}`, note: `Starts with its ${plural(from.people.length, "person", "people")}, to change as you like.` },
   ];
   const ok = name.trim() && (fill !== "write" || about.trim());

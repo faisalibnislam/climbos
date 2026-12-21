@@ -21,7 +21,7 @@ export const people = z.array(persona).min(1).max(50);
 const modelId = z.string().refine((id) => models.some((m) => m.id === id), "Choose one of the listed models.");
 export const startInput = z.object({
   url: z.string().max(2000),
-  mode: z.enum(["blind", "motivation", "task"]).default("blind"),
+  mode: z.enum(["blind", "motivation", "task"]).default("motivation"),
   task: z.string().max(1000).default(""),
   devices: z.enum(["mixed", "desktop", "phone"]).default("mixed"),
   /** A saved set. The everyday fifty without one. */
@@ -72,7 +72,7 @@ export async function prepare(who: Who, input: StartInput, { defaults, use, mode
   const sets = await cloud("runs.sets", { token: who.token, team: who.team });
   const chosen = sets.find((s) => s.id === (i.set ?? EVERYDAY));
   const original = builtIn.find((b) => b.id === (i.set ?? EVERYDAY));
-  if (!original && !chosen) return bad("That group of visitors doesn’t exist.");
+  if ((!original && !chosen) || chosen?.hidden) return bad("That group of visitors doesn’t exist.");
   const all = chosen ? readPeople(chosen.people) : original!.people;
   if (!all.length) return bad("That group has no visitors yet. Add some on the Visitors page.");
   const usual = defaults.spendLimit / DOLLAR, limit = i.spendLimit ?? (i.quick ? Math.min(usual, QUICK_LIMIT) : usual);

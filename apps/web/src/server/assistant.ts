@@ -85,7 +85,7 @@ const int = (v: unknown, lo: number, hi: number) => (typeof v === "number" && Nu
 
 async function groups(w: Who) {
   const saved = await cloud("runs.sets", { token: w.token, team: w.team });
-  const own = builtIn.map((b) => { const x = saved.find((y) => y.id === b.id); return { id: b.id, name: x?.name || b.name, about: x?.about || b.about, count: x?.count ?? b.people.length, people: x ? (JSON.parse(x.people) as Persona[]) : b.people }; });
+  const own = builtIn.filter((b) => !saved.some((y) => y.id === b.id && y.hidden)).map((b) => { const x = saved.find((y) => y.id === b.id); return { id: b.id, name: x?.name || b.name, about: x?.about || b.about, count: x?.count ?? b.people.length, people: x ? (JSON.parse(x.people) as Persona[]) : b.people }; });
   return [...own, ...saved.filter((x) => !builtIn.some((b) => b.id === x.id)).map((x) => ({ id: x.id, name: x.name, about: x.about, count: x.count, people: JSON.parse(x.people) as Persona[] }))];
 }
 
@@ -135,7 +135,7 @@ async function run(w: Who, name: string, i: Record<string, unknown>): Promise<{ 
     case "start_test": {
       const start = await cloud("teams.get", at);
       const r = await startTest({ token, team, source: "web", place: "cloud" }, {
-        url: str(i.website), mode: (["blind", "motivation", "task"].includes(String(i.mode)) ? i.mode : "blind") as "blind", task: str(i.task, 1000), devices: (["mixed", "desktop", "phone"].includes(String(i.devices)) ? i.devices : "mixed") as "mixed",
+        url: str(i.website), mode: (["blind", "motivation", "task"].includes(String(i.mode)) ? i.mode : "motivation") as "motivation", task: str(i.task, 1000), devices: (["mixed", "desktop", "phone"].includes(String(i.devices)) ? i.devices : "mixed") as "mixed",
         set: str(i.group_id, 64) || undefined, count: i.quick ? undefined : int(i.visitors, 1, 50), quick: i.quick === true, folder: str(i.folder_id, 64) || undefined,
         spendLimit: typeof i.spend_limit_usd === "number" ? Math.min(500, Math.max(0.1, i.spend_limit_usd)) : undefined,
         other: i.compare_with ? { url: str(i.compare_with), relation: i.compare_kind === "versions" ? "versions" : "competitor" } : undefined,

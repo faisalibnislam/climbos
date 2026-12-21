@@ -6,19 +6,23 @@ import { conditions, estimate, hostOf, quickPeople, ids, isPrivate, model, title
 import { call, refresh, useAct, useData } from "@/lib/call";
 import { about, DOLLAR, money } from "@/lib/format";
 import { askMac, playHere, useMac, useMacSignIns } from "@/lib/mac";
-import { Button, Card, Field, NumberField, Pad, PageHeader, Radios, Row, Scroll, Select, Switch, TextArea, textLink, Notice } from "@/ui/kit";
+import { Button, Card, Field, Icon, NumberField, Pad, PageHeader, Row, Scroll, Select, Switch, TextArea, Tiles, textLink, Notice, type IconName } from "@/ui/kit";
 import { draft, type Draft, type Kind, type Repeat, useApp } from "./app";
 import { REPEATS } from "./schedules";
 import { useSets } from "./sets";
 import { Glance } from "./visitors";
 import { SignInWindow } from "./window";
 
-const KINDS: { id: Kind; title: string; note: string }[] = [
-  { id: "full", title: "Full test", note: "A graded report with problems, replays and groups" },
-  { id: "quick", title: "Quick check", note: "Three visitors and a one-page answer, for a dollar or two" },
-  { id: "competitor", title: "Compare with a competitor", note: "The same visitors try both websites" },
-  { id: "versions", title: "Compare two versions", note: "The same visitors try two designs, before you choose one" },
+const KINDS: { id: Kind; title: string; note: string; icon: IconName }[] = [
+  { id: "full", title: "Full test", note: "A graded report with problems, replays and groups", icon: "users" },
+  { id: "quick", title: "Quick check", note: "Three visitors and a one-page answer, for a dollar or two", icon: "bolt" },
+  { id: "competitor", title: "Compare with a competitor", note: "The same visitors try both websites", icon: "arrow-right-arrow-left" },
+  { id: "versions", title: "Compare two versions", note: "The same visitors try two designs, before you choose one", icon: "code-compare" },
 ];
+/** Motivation first: it is the default, and the one most tests should use. */
+const MODES: Mode[] = ["motivation", "blind", "task"];
+const MODE_ICONS: Record<Mode, IconName> = { blind: "eye", motivation: "message", task: "arrow-pointer" };
+const COUNTS = [5, 10, 15, 25, 50], CUSTOM = -1, WIDE = "max-w-[1120px]";
 const CONDITIONS = ["", ...Object.keys(conditions)] as (Condition | "")[];
 const DAYS = Array.from({ length: 7 }, (_, n) => new Intl.DateTimeFormat("en", { weekday: "long", timeZone: "UTC" }).format(new Date(Date.UTC(2027, 0, 3 + n)))); // 3 January 2027 is a Sunday
 const hourName = (h: number) => new Intl.DateTimeFormat(undefined, { hour: "numeric" }).format(new Date(2027, 0, 1, h));
@@ -35,6 +39,7 @@ export function firstTime(repeat: Repeat, day: number, hour: number, now = new D
 export function NewTest() {
   const { team, me } = useApp(), router = useRouter(), q = useSearchParams(), { sets } = useSets(), { data: t } = useData("teams.get", { team }), { data: credit } = useData("credits.balance", { team });
   const [d, setD] = useState<Draft>(() => { if (q.get("repeat") === "week" && draft.now.repeat === "once") draft.now = { ...draft.now, repeat: "week" }; return draft.now; }), { data: folders } = useData("folders.list", { team }), { busy, error, setError, act } = useAct();
+  const [custom, setCustom] = useState(false);
   const set = (part: Partial<Draft>) => { draft.now = { ...draft.now, ...part }; setD(draft.now); setError(null); };
   const people = sets.find((s) => s.id === d.set) ?? sets[0]!, most = people.people.length, own = t !== undefined && t.pays !== "credit", real = own || me.staff;
   const quick = d.kind === "quick", two = d.kind === "competitor" || d.kind === "versions", repeat = two ? "once" : d.repeat, scheduled = repeat !== "once", usual = t ? t.defaults.spendLimit / DOLLAR : 20;
@@ -42,6 +47,7 @@ export function NewTest() {
   const cost = t ? estimate(t.use, count) * (real ? 1 : 1.5) * (two ? 2 : 1) : null, second = two ? webAddress(d.other) : null;
   const url = webAddress(d.address), mac = useMac(), here = mac && !two && !scheduled && d.place === "mac", macSignIns = useMacSignIns(), local = url !== null && isPrivate(url) && !here, broke = credit !== undefined && !own && credit.balance <= 0;
   const host = url ? hostOf(url) : "", { data: kept } = useData("signIns.list", { team }), saved = here ? Boolean(macSignIns.hosts?.includes(host)) : Boolean(kept?.some((k) => k.host === host)), needs = !two && d.signedIn && !saved, held = !url || local || needs || (two && (!second || isPrivate(second) || second === url)) || (d.mode === "task" && !d.task.trim()), [signing, setSigning] = useState(false);
+  const why = !url ? "Type the website’s address." : local ? "That address isn’t open to the internet." : two && !second ? "Type the second address." : two && second && (isPrivate(second) || second === url) ? "Check the second address." : needs ? "Sign in to the website first." : d.mode === "task" && !d.task.trim() ? "Type the task for visitors." : broke && !scheduled ? "The team has no credit." : null;
   const start = () => act(async () => {
     const test = { team, url: d.address, mode: d.mode, task: d.task, devices: d.devices, set: people.id, count, spendLimit: limit, signedIn: !two && d.signedIn, quick: quick || undefined, ownLanguage: d.ownLanguage || undefined, folder: folders?.some((f) => f.id === d.folder) ? d.folder : undefined,
       goal: d.mode === "task" && (d.goalPage.trim() || d.goalText.trim()) ? { page: d.goalPage.trim() || undefined, text: d.goalText.trim() || undefined } : undefined, condition: d.kind === "full" && !scheduled ? d.condition || undefined : undefined };
@@ -54,38 +60,41 @@ export function NewTest() {
   });
   return (
     <>
-      <PageHeader title="New test" subtitle="Simulated visitors explore your website and tell you what they think">
-        <Button kind="primary" icon={scheduled ? "calendar-clock" : "play"} disabled={busy || held || (broke && !scheduled)} onClick={() => void start()}>{busy ? (scheduled ? "Saving…" : "Starting…") : scheduled ? "Schedule tests" : two ? "Start both tests" : quick ? "Start quick check" : "Start test"}</Button>
+      <PageHeader width={WIDE} title="New test" subtitle="Simulated visitors explore your website and tell you what they think">
+        <Button kind="primary" className="xl:hidden" icon={scheduled ? "calendar-clock" : "play"} disabled={busy || held || (broke && !scheduled)} onClick={() => void start()}>{busy ? (scheduled ? "Saving…" : "Starting…") : scheduled ? "Schedule tests" : two ? "Start both tests" : quick ? "Start quick check" : "Start test"}</Button>
       </PageHeader>
-      <Scroll width="max-w-[768px]">
-        <form className="flex flex-col gap-6" onSubmit={(e) => { e.preventDefault(); if (!held && !busy && (!broke || scheduled)) void start(); }}>
+      <Scroll width={WIDE}>
+        <div className="grid items-start gap-8 xl:grid-cols-[minmax(0,1fr)_300px]">
+        <form className="flex min-w-0 flex-col gap-7" onSubmit={(e) => { e.preventDefault(); if (!held && !busy && (!broke || scheduled)) void start(); }}>
           {error && <Notice text={error} />}
           {broke && <Notice tone="amber" text={me.staff ? "This team has no credit. Give it some in Admin, or choose that climbOS pays." : "This team has no credit left. Ask climbOS for more."}>{me.staff && <Link href="/app/admin" className="font-medium underline underline-offset-2">Open Admin</Link>}</Notice>}
-          <Card title="Kind of test"><Pad><Radios<Kind> label="Kind of test" value={d.kind} onChange={(kind) => set({ kind, limit: null })} options={KINDS} /></Pad></Card>
+          <section className="flex flex-col gap-2"><h2 className="text-section-title">Kind of test</h2><Tiles<Kind> label="Kind of test" value={d.kind} onChange={(kind) => set({ kind, limit: null })} options={KINDS} /></section>
           <section className="flex flex-col gap-2">
             <h2 className="text-section-title">{d.kind === "competitor" ? "Your website" : d.kind === "versions" ? "Version A" : "Website"}</h2>
-            <Field focus={!d.address} label="Website" inputMode="url" placeholder="example.com" height="h-10" value={d.address} onChange={(address) => set({ address })} autoCapitalize="none" spellCheck={false} />
+            <div className="relative"><Icon name="globe" size={15} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-fg-3" /><Field focus={!d.address} label="Website" inputMode="url" placeholder="example.com" height="h-11" className="!pl-10 text-[15px]" value={d.address} onChange={(address) => set({ address })} autoCapitalize="none" spellCheck={false} /></div>
             {local ? <p className="text-meta text-amber">That address is only reachable from your own computer or network. {mac && !two && !scheduled ? "To test it, choose This Mac under When and where." : "climbOS can only test websites that are open to the internet."}</p> : <p className="text-meta text-fg-2">Test websites that are yours or that you have permission to test.</p>}
           </section>
           {two && <section className="flex flex-col gap-2">
             <h2 className="text-section-title">{d.kind === "competitor" ? "Competitor" : "Version B"}</h2>
-            <Field label={d.kind === "competitor" ? "Competitor" : "Version B"} inputMode="url" placeholder={d.kind === "competitor" ? "competitor.com" : "new.example.com"} height="h-10" value={d.other} onChange={(other) => set({ other })} autoCapitalize="none" spellCheck={false} />
+            <Field label={d.kind === "competitor" ? "Competitor" : "Version B"} inputMode="url" placeholder={d.kind === "competitor" ? "competitor.com" : "new.example.com"} height="h-11" className="text-[15px]" value={d.other} onChange={(other) => set({ other })} autoCapitalize="none" spellCheck={false} />
             <p className={second && (isPrivate(second) || second === url) ? "text-meta text-amber" : "text-meta text-fg-2"}>{second && isPrivate(second) ? "That address is only reachable from your own computer or network." : second && second === url ? "Type two different addresses." : d.kind === "competitor" ? "Visitors look around like anyone else. They never submit a form or buy." : "Both versions need a public address, such as a preview link from your host."}</p>
           </section>}
-          <Card title="What visitors are told">
+          <section className="flex flex-col gap-2"><h2 className="text-section-title">What visitors are told</h2>
+            <Tiles<Mode> columns={3} label="What visitors are told" value={d.mode} onChange={(mode) => set({ mode })} options={MODES.map((id) => ({ id, title: title("mode", id), note: title("modeHelp", id), icon: MODE_ICONS[id] }))} />
+          </section>
+          {d.mode === "task" && <Card title="Task">
             <Pad className="flex flex-col gap-3">
-              <Radios<Mode> label="What visitors are told" value={d.mode} onChange={(mode) => set({ mode })} options={ids<Mode>("mode").map((id) => ({ id, title: title("mode", id), note: title("modeHelp", id) }))} />
               {d.mode === "task" && <TextArea label="Task" rows={2} maxLength={1000} placeholder="Find out what delivery to Spain costs" value={d.task} onChange={(task) => set({ task })} />}
               {d.mode === "task" && <div className="flex flex-col gap-2">
                 <p><span className="font-medium">What counts as success</span> <span className="text-fg-2">Optional. climbOS then sees for itself who got there, and doesn’t rely on what visitors say.</span></p>
                 <div className="grid gap-2 sm:grid-cols-2"><Field label="Page they reach" placeholder="Page they reach, such as /delivery" maxLength={500} value={d.goalPage} onChange={(goalPage) => set({ goalPage })} autoCapitalize="none" spellCheck={false} /><Field label="Words on the screen" placeholder="Words on the screen, such as €12" maxLength={200} value={d.goalText} onChange={(goalText) => set({ goalText })} /></div>
               </div>}
             </Pad>
-          </Card>
+          </Card>}
           <Card title="Visitors" note={quick ? "Three people who know technology poorly, fairly well and well. They find the obvious problems and miss others." : undefined}>
             <Row title="Who visits"><Select label="Who visits" value={people.id} options={sets.map((s) => s.id)} title={(id) => sets.find((s) => s.id === id)?.name ?? ""} onChange={(id) => set({ set: id })} /></Row>
             {!quick && <Pad><Glance set={people} /></Pad>}
-            {!quick && <Row title="Number of visitors"><Select label="Number of visitors" value={count} options={[...new Set([3, 5, 10, 15, 20, 30, 40, 50, count, most])].filter((n) => n <= most).sort((a, b) => a - b)} title={String} onChange={(n) => set({ count: n })} /></Row>}
+            {!quick && <Row title="Number of visitors" note={`Up to ${most} in this group`}>{(custom || !COUNTS.includes(count)) && <NumberField label="Number of visitors" min={1} max={most} value={count} onChange={(n) => set({ count: n })} />}<Select label="Number of visitors" value={custom || !COUNTS.includes(count) ? CUSTOM : count} options={[...COUNTS.filter((n) => n <= most), CUSTOM]} title={(n) => (n === CUSTOM ? "Custom" : String(n))} onChange={(n) => { setCustom(n === CUSTOM); if (n !== CUSTOM) set({ count: n }); }} /></Row>}
             <Row title="Devices"><Select label="Devices" value={d.devices} options={ids<Devices>("devices")} title={(id) => title("devices", id)} onChange={(devices) => set({ devices })} /></Row>
             <Row title="Think in their own language" note="Visitors who grew up with another language think in it, and get your site in it if it has one. Reports stay in English."><Switch label="Think in their own language" on={d.ownLanguage} onChange={(ownLanguage) => set({ ownLanguage })} /></Row>
           </Card>
@@ -110,6 +119,29 @@ export function NewTest() {
             <Row title="Pause and ask at" note={two ? "For each website" : undefined}><NumberField label="Pause and ask at" prefix="$" min={1} max={500} value={limit} onChange={(n) => set({ limit: n })} /></Row>
           </Card>
         </form>
+        <aside aria-label="Summary" className="sticky top-0 hidden flex-col gap-3 xl:flex">
+          <div className="rounded-card border border-line-2 bg-surface">
+            <div className="flex items-center gap-2.5 border-b border-line px-4 py-3"><Icon name={KINDS.find((k) => k.id === d.kind)!.icon} size={14} className="text-fg-2" /><span className="font-medium">{KINDS.find((k) => k.id === d.kind)!.title}</span></div>
+            <dl className="grid grid-cols-[88px_minmax(0,1fr)] gap-x-3 gap-y-2 px-4 py-3 text-meta">
+              <dt className="text-fg-2">Website</dt><dd className={url ? "truncate" : "text-fg-3"}>{url ? hostOf(url) : "Not chosen yet"}</dd>
+              {two && <><dt className="text-fg-2">{d.kind === "competitor" ? "Competitor" : "Version B"}</dt><dd className={second ? "truncate" : "text-fg-3"}>{second ? hostOf(second) : "Not chosen yet"}</dd></>}
+              <dt className="text-fg-2">Visitors</dt><dd>{count} from {people.name}</dd>
+              <dt className="text-fg-2">Told</dt><dd>{title("mode", d.mode)}</dd>
+              <dt className="text-fg-2">Devices</dt><dd>{title("devices", d.devices)}</dd>
+              <dt className="text-fg-2">When</dt><dd>{repeat === "once" ? (here ? "Now, on this Mac" : "Now") : REPEATS[repeat as Exclude<Repeat, "once">]}</dd>
+            </dl>
+            <div className="border-t border-line px-4 py-3">
+              <p className="text-meta text-fg-2">{scheduled ? "Estimate for each test" : two ? "Estimate for both" : "Estimate"}</p>
+              <p className="text-[22px] font-semibold tabular-nums leading-tight">{cost === null ? "…" : quick ? `About ${money(cost * DOLLAR)}` : about(cost)}</p>
+              <p className="mt-0.5 text-meta text-fg-2">Pauses and asks at ${limit}{two ? " for each website" : ""}</p>
+            </div>
+            <div className="border-t border-line p-3">
+              <Button kind="primary" size="large" className="w-full" icon={scheduled ? "calendar-clock" : "play"} disabled={busy || held || (broke && !scheduled)} onClick={() => void start()}>{busy ? (scheduled ? "Saving…" : "Starting…") : scheduled ? "Schedule tests" : two ? "Start both tests" : quick ? "Start quick check" : "Start test"}</Button>
+              {why && !busy && <p className="mt-2 text-center text-meta text-fg-2">{why}</p>}
+            </div>
+          </div>
+        </aside>
+        </div>
       </Scroll>
       {signing && url && <SignInWindow address={url} host={host} onClose={() => setSigning(false)} />}
     </>

@@ -9,7 +9,7 @@ import { useApp } from "./app";
 
 type Said = Answer<"assistant.say">;
 const KEPT = "climbos-chat";
-const STARTERS = ["Test a website for me", "How did my last test go?", "What should I fix first?", "Write visitors for my audience"];
+const STARTERS = ["Test a website for me", "How did my last test go?", "What should I fix first?", "Create visitors for my audience"];
 
 export function Assistant() {
   const { team } = useApp(), path = usePathname(), router = useRouter();
