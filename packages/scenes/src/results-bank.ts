@@ -41,7 +41,7 @@ function cut(text: string, most: number): string {
 
 const bare = (host: string) => host.trim().toLowerCase().replace(/^www\./, "");
 /** Whether a host or a name is the tested advertiser's own. */
-function isOwn(own: Own, host: string, name: string): boolean {
+export function isOwn(own: Own, host: string, name: string): boolean {
   const mine = bare(own.host), theirs = bare(host), called = own.business.trim().toLowerCase();
   return (mine !== "" && (theirs === mine || theirs.endsWith(`.${mine}`) || mine.endsWith(`.${theirs}`))) || (called !== "" && name.trim().toLowerCase() === called);
 }

@@ -10,6 +10,7 @@ import { resultsScene } from "./results.ts";
 import { screensScene } from "./screens.ts";
 
 export { escape } from "./html.ts";
+export { feedBank, feedPosition } from "./feed.ts";
 export { fillers, type Filler } from "./fillers.ts";
 export { cueAt, cuesOf, framesOf, frameTimes, speechOf, videoInfo, videoRefusal, VIDEO_MIMES, type Cue } from "./media.ts";
 export { pictureSize, shown, type PictureLimit } from "./picture.ts";
@@ -30,6 +31,7 @@ export type SceneFile = { name: string; mime: string; bytes: Uint8Array; from?: 
 // html is the page; files are what it asks for, keyed by path under /f/ (PDF pages) and /f/i/ (uploaded pictures).
 // An inbox scene also has its other pages here (/email, /email/reply, /other/1, …) and its pictures under /f/cid/ and /f/r/.
 // A results page has the pages its clicks end on (/ad/own, /ad/2, /result/5, /search).
+// A feed has the pages its acts end on (FEED in the engine), the tested post's pictures under /f/i/, its video's stills under /f/v/ and the made-up posts' drawings under /f/b/.
 // `read` is the page the audit reads and pictures (/email in an inbox); `email` is the email under test.
 // `message` picks out the email itself on that page (its header and body), so the audit's text leaves out the mail app's own words.
 export type Scene = { html: string; files: Map<string, SceneFile>; read?: string; message?: string; email?: Email };
