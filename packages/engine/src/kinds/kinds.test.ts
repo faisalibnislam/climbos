@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { KINDS, kindOf } from "./index.ts";
 import { opening, promptsMark } from "../prompts.ts";
-import { ids, text, title, type Setup, type Subject } from "../types.ts";
+import { Analyst } from "../analyst.ts";
+import type { Brain, Request } from "../claude.ts";
+import { ids, newRun, text, title, type Setup, type Subject } from "../types.ts";
 
 const site = { url: "https://example.com", mode: "blind", task: "buy a mug", devices: "mixed", personas: [], signedIn: false, spendLimit: 5, visitorModel: "m", reportModel: "m", parallelVisitors: 2 } as Setup;
 const pageSubject: Subject = { type: "page", title: "Hello", text: "Some words", files: [], fields: {} };
@@ -101,6 +103,8 @@ describe("kinds", () => {
       expect(k.study).toContain("- They reply only when they really would. Replying, clicking and doing nothing are all normal results.");
       expect(k.study).not.toContain("How real people use websites");
       expect(k.study).not.toMatch(/\ba email/);
+      expect(k.study).toContain("The email's sender wants to learn");
+      expect(k.study).not.toMatch(/owner/);
       const asks = k.interview.input_schema.properties;
       expect(asks.would_return.description).toBe("How likely they are to open this sender's next email. 1 is never, 3 is maybe, 5 is certainly");
       expect(asks.intent.description).toBe("Whether they would do what the email asks, such as reply, click or buy");
@@ -125,10 +129,10 @@ describe("kinds", () => {
     }
   });
 
-  it("the email kinds show emails, pages and fetched pictures only", () => {
+  it("the email kinds show emails, plain text and fetched pictures only", () => {
     for (const k of [KINDS.newsletter!, KINDS.coldEmail!]) {
-      for (const m of ["message/rfc822", "text/html", "image/png", "image/jpeg", "image/gif", "image/webp"]) expect(k.shows(m)).toBe(true);
-      for (const m of ["application/pdf", "image/svg+xml", "video/mp4", "text/plain", "image/pngx", "xtext/html"]) expect(k.shows(m)).toBe(false);
+      for (const m of ["message/rfc822", "text/html", "text/plain", "image/png", "image/jpeg", "image/gif", "image/webp"]) expect(k.shows(m)).toBe(true);
+      for (const m of ["application/pdf", "image/svg+xml", "video/mp4", "text/csv", "image/pngx", "xtext/html"]) expect(k.shows(m)).toBe(false);
     }
   });
 
@@ -146,5 +150,24 @@ describe("kinds", () => {
     expect(title("check", "rules")).toBe("Unsubscribe and sender");
     expect(ids("check").slice(0, 8)).toEqual(["speed", "accessibility", "forms", "links", "mobile", "search", "privacy", "security"]);
     expect(ids("check").slice(8)).toEqual(["sending", "content", "rules"]);
+  });
+
+  it("the analyst writes an email report for its sender, and a website report for its owner", async () => {
+    /** The analyst's request for a run of this setup. The answer doesn't matter. */
+    const asked = async (setup: Setup) => {
+      const seen: Request[] = [], brain: Brain = { send: async (r) => { seen.push(r); throw new Error("recorded"); } };
+      await new Analyst(brain, "m", new AbortController().signal).analyse(newRun("r", setup), { name: "N", purpose: "p", audience: "a", features: [] }, { pages: [], checks: [] }).catch(() => {});
+      return JSON.stringify(seen[0]);
+    };
+    const mail = await asked({ ...site, subject: { type: "newsletter", title: "Hi", files: [], fields: {} } });
+    expect(mail).toContain("for the newsletter's sender");
+    expect(mail).toContain("The person reading this report sent the newsletter");
+    expect(mail).not.toMatch(/owner|owns/);
+    const web = await asked(site);
+    expect(web).toContain("for the site's owner");
+    expect(web).toContain("The reader owns the site");
+    const paged = await asked({ ...site, subject: pageSubject });
+    expect(paged).toContain("for the page's owner");
+    expect(paged).toContain("The person reading this report owns the page");
   });
 });

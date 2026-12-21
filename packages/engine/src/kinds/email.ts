@@ -22,6 +22,7 @@ const habits = `How real people go through email
 /** The study brief, with an inbox in place of a website. The tests see that both replacements still find their words. */
 const study = ofEmail(text.study
   .replace("looking at a website, for a usability study", "going through their email, for an inbox study")
+  .replace("The site's owner", "The site's sender")
   .replace(/How real people use websites\n[\s\S]*?\n\n(?=Being honest)/, habits));
 
 /** The closing questions, two of them asked the way they make sense of an email. */
@@ -32,7 +33,8 @@ const interview = () => {
   return tool;
 };
 
-const shows = (mime: string) => mime === "message/rfc822" || mime === "text/html" || /^image\/(png|jpeg|gif|webp)$/.test(mime);
+// A .txt is read as pasted text; pictures only ever come from the email's own remote images.
+const shows = (mime: string) => mime === "message/rfc822" || mime === "text/html" || mime === "text/plain" || /^image\/(png|jpeg|gif|webp)$/.test(mime);
 
 /** An email, found in an inbox among other mail. Newsletters and cold emails differ only in the inbox and what readers are told about themselves. */
 const email = (type: Extract<SubjectType, "newsletter" | "coldEmail">, noun: string, plural: string, inbox: "personal" | "work", wants: Want[], told: string): Kind => ({

@@ -23,12 +23,14 @@ export function decodeHtml(b: Uint8Array): string {
 export async function emailOf(subject: Subject, files: EmailFile[], _o: { base?: string } = {}): Promise<Email> {
   const eml = files.find((f) => ext(f, ".eml"));
   const htm = files.find((f) => ext(f, ".html", ".htm"));
-  if ((eml ?? htm)?.bytes.length! > MAX_EMAIL || (subject.text ?? "").length > MAX_EMAIL) throw new Error(TOO_BIG);
+  // A .txt counts only without an .eml or .html, and reads like pasted plain text.
+  const txt = eml || htm ? undefined : files.find((f) => ext(f, ".txt"));
+  if ((eml ?? htm ?? txt)?.bytes.length! > MAX_EMAIL || (subject.text ?? "").length > MAX_EMAIL) throw new Error(TOO_BIG);
   let e: Email;
   if (eml) e = await parseEml(eml.bytes);
   else {
-    const isHtml = !!htm || subject.fields.format === "html";
-    const raw = htm ? decodeHtml(htm.bytes) : (subject.text ?? "");
+    const isHtml = !!htm || (!txt && subject.fields.format === "html");
+    const raw = htm ? decodeHtml(htm.bytes) : txt ? new TextDecoder("utf-8").decode(txt.bytes) : (subject.text ?? "");
     const cap = capHtml(isHtml ? raw : null);
     const body = isHtml ? (cap.html ?? "") : raw.slice(0, MAX_HTML);
     e = {

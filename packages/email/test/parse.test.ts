@@ -61,6 +61,17 @@ describe("emailOf", () => {
     expect(e3.text).toBe("just words");
     expect(e3.html).toBeNull();
   });
+  it("reads an uploaded .txt as pasted plain text, after any .eml or .html", async () => {
+    const txt: EmailFile = { name: "Spring News.TXT", mime: "text/plain", bytes: new TextEncoder().encode("Hello from a text file, caf\u00e9") };
+    const e = await emailOf(subject({ text: "pasted", fields: { format: "html" } }), [txt]);
+    expect(e.source).toBe("text");
+    expect(e.text).toBe("Hello from a text file, caf\u00e9");
+    expect(e.html).toBeNull();
+    expect(e.parts).toEqual({ html: false, text: true });
+    expect(e.preview).toMatch(/^Hello from a text file/);
+    expect((await emailOf(subject(), [txt, file("plain.eml")])).source).toBe("eml");
+    expect((await emailOf(subject(), [txt, file("newsletter.html", "text/html")])).source).toBe("html");
+  });
   it("lets the person's words win", async () => {
     const e = await emailOf(subject({ title: "My subject", fields: { preview: "My preview", fromName: "Me", fromAddress: "me@x.com" } }), [file("plain.eml")]);
     expect(e.subject).toBe("My subject");
