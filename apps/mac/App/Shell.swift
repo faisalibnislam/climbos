@@ -33,8 +33,12 @@ final class Shell: NSObject {
         c.userContentController.addUserScript(WKUserScript(source: Self.drag, injectionTime: .atDocumentStart, forMainFrameOnly: true, in: .defaultClient))
         view.navigationDelegate = self
         view.uiDelegate = self
-        view.allowsBackForwardNavigationGestures = true
+        // An app window, not a browser: no swiping back, no link previews, no pinch zoom (the View menu zooms).
+        view.allowsBackForwardNavigationGestures = false
+        view.allowsLinkPreview = false
+        view.allowsMagnification = false
         view.underPageBackgroundColor = Theme.shell
+        view.setValue(false, forKey: "drawsBackground")  // the window's color shows until the page paints, so no white flash
         #if DEBUG
         view.isInspectable = true
         #endif
@@ -46,6 +50,7 @@ final class Shell: NSObject {
     private static let setUp = "document.documentElement.dataset.mac = ''"
     /// The empty parts at the top of the page move the window, as a title bar would.
     private static let drag = """
+        document.addEventListener('dragstart', e => { if (!e.target.closest?.('[draggable="true"]')) e.preventDefault(); }, true);
         document.addEventListener('mousedown', e => {
           if (e.button !== 0 || e.clientY > 52 || e.target.closest('a,button,input,select,textarea,label,[role],[tabindex],img')) return;
           webkit.messageHandlers.drag.postMessage(e.detail);
@@ -237,11 +242,29 @@ extension Shell: WKDownloadDelegate {
 final class PageView: WKWebView {
     fileprivate var lastClick: NSEvent?
     override func mouseDown(with event: NSEvent) { lastClick = event; super.mouseDown(with: event) }
+    /// Only what text needs: copy, paste, look up and spelling. No Reload, Back, Open Link or Inspect Element (that stays in debug builds).
+    private static let kept: Set<String> = {
+        var k: Set<String> = ["Copy", "Cut", "Paste", "PasteAsPlainText", "SelectAll", "LookUp", "Translate", "CopyLink", "CopyImage", "SpellingMenu", "SpellingGuess", "IgnoreSpelling", "LearnSpelling", "NoGuessesFound"]
+        #if DEBUG
+        k.insert("InspectElement")
+        #endif
+        return k
+    }()
     override func willOpenMenu(_ menu: NSMenu, with event: NSEvent) {
-        let browsing = ["Reload", "GoBack", "GoForward", "OpenLinkInNewWindow", "DownloadLinkedFile", "OpenImageInNewWindow", "DownloadImage", "OpenFrameInNewWindow"]
-        menu.items.removeAll { item in browsing.contains { item.identifier?.rawValue == "WKMenuItemIdentifier\($0)" } }
+        menu.items.removeAll { item in
+            guard !item.isSeparatorItem else { return false }
+            let id = item.identifier?.rawValue ?? ""
+            return !Self.kept.contains(id.replacingOccurrences(of: "WKMenuItemIdentifier", with: "")) && !(id.isEmpty && item.action == #selector(NSText.copy(_:)))
+        }
+        // No separator at either end or twice in a row.
+        while menu.items.first?.isSeparatorItem == true { menu.removeItem(at: 0) }
+        while menu.items.last?.isSeparatorItem == true { menu.removeItem(at: menu.items.count - 1) }
+        for i in stride(from: menu.items.count - 1, to: 0, by: -1) where menu.items[i].isSeparatorItem && menu.items[i - 1].isSeparatorItem { menu.removeItem(at: i) }
         super.willOpenMenu(menu, with: event)
     }
+    /// Pinch and smart zoom stay off: the View menu sets the size.
+    override func magnify(with event: NSEvent) {}
+    override func smartMagnify(with event: NSEvent) {}
 }
 
 private final class Drag: NSObject, WKScriptMessageHandler {
