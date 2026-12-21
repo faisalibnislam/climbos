@@ -203,6 +203,16 @@ describe("three-side subject comparisons", () => {
     expect(lines.find((l) => l.id === "act-rewrite")).toMatchObject({ kind: "rewrite", label: "Wrote subject lines", calls: 1 });
   });
 
+  test("writing a results page shows as its own line in Spending", async () => {
+    const t = start(), ann = await join(t, "ann@x.test"), now = Date.now();
+    await credit(t, ann.team);
+    const act = { id: "act-results", label: "Wrote a results page", kind: "results" }, usage = { input: 1000, output: 1500, cacheRead: 0, cacheWrite: 0 };
+    expect((await t.mutation(i.credits.reserve, { by: { ...ann, act }, run: null, ref: "r1", model: "claude-haiku-5-5", estimate: 1000, pastLimit: false })).ok).toBe(true);
+    await t.mutation(i.credits.settle, { ref: "r1", model: "claude-haiku-5-5", usage });
+    const lines = (await t.query(i.spending.list, { ...ann, from: now - 1000, to: now + 1000 })).lines;
+    expect(lines.find((l) => l.id === "act-results")).toMatchObject({ kind: "results", label: "Wrote a results page", calls: 1 });
+  });
+
   test("two website versions and four competitors still work as before", async () => {
     const t = start(), ann = await join(t, "ann@x.test"), site = (h: string) => JSON.stringify({ setup: { url: `https://${h}/` } });
     await credit(t, ann.team);

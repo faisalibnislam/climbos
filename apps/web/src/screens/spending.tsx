@@ -12,10 +12,10 @@ type Kind = Line["kind"];
 const RANGES = ["month", "last", "30", "90", "year", "12"] as const;
 type Range = (typeof RANGES)[number];
 const RANGE_NAME: Record<Range, string> = { month: "This month", last: "Last month", "30": "Last 30 days", "90": "Last 90 days", year: "This year", "12": "Last 12 months" };
-const TYPES = ["all", "test", "visitors", "questions", "translate", "assistant", "search", "rewrite", "credit"] as const;
+const TYPES = ["all", "test", "visitors", "questions", "translate", "assistant", "search", "rewrite", "results", "credit"] as const;
 type Type = (typeof TYPES)[number];
-const TYPE_NAME: Record<Type, string> = { all: "Everything", test: "Tests", visitors: "People", questions: "Questions to people", translate: "Translations", assistant: "Assistant", search: "Searches", rewrite: "Subject lines", credit: "Credit added" };
-const ICON: Record<Kind, IconName> = { test: "globe", visitors: "users", questions: "message-question", translate: "language", assistant: "sparkles", search: "magnifying-glass", rewrite: "pen", credit: "circle-dollar" };
+const TYPE_NAME: Record<Type, string> = { all: "Everything", test: "Tests", visitors: "People", questions: "Questions to people", translate: "Translations", assistant: "Assistant", search: "Searches", rewrite: "Subject lines and headlines", results: "Results pages", credit: "Credit added" };
+const ICON: Record<Kind, IconName> = { test: "globe", visitors: "users", questions: "message-question", translate: "language", assistant: "sparkles", search: "magnifying-glass", rewrite: "pen", results: "file-lines", credit: "circle-dollar" };
 
 const DAY = 86_400_000;
 /** Midnight tonight, so the range stays the same while the page is open. */
@@ -63,7 +63,7 @@ export function Spending() {
       <Card title="Spending" note={real ? "Amounts are what Anthropic charged." : "Amounts are in credit. Credit added shows as a plus."} action={<Button size="small" disabled={!shown.length} onClick={() => csv(shown)}>Download CSV</Button>}>
         <div className="flex flex-wrap gap-2 p-3">
           <Select label="Dates" className="w-44" value={range} options={RANGES} title={(r) => RANGE_NAME[r]} onChange={(r) => { setRange(r); setOpen(null); }} />
-          <Select label="Type" className="w-52" value={type} options={TYPES} title={(t) => TYPE_NAME[t]} onChange={setType} />
+          <Select label="Type" className="w-60" value={type} options={TYPES} title={(t) => TYPE_NAME[t]} onChange={setType} />
           {data && <span className="ml-auto self-center text-meta text-fg-2 tabular-nums">{plural(shown.length, "item", "items")}</span>}
         </div>
         {error && <Row title={<span className="text-red">{error.message}</span>} />}
