@@ -3,11 +3,13 @@ import { completed, type Interview, type Run } from "./types.ts";
 /** How much the finished readers agreed. 0 is complete agreement, 100 is as spread as real people. Null under five finished. */
 export type Sameness = { score: number; flagged: boolean; why: string };
 
-const MIN = 5, FLAG_BELOW = 40, OVERLAP = 0.6;
+const MIN = 5, FLAG_BELOW = 50, OVERLAP = 0.6, WHY_MAX = 140;
+const W = { scales: 0.45, intents: 0.35, wording: 0.2 };
 const SCALES = ["clarity", "ease", "trust", "would_return"] as const;
 const WORDS = [["best", "best thing"], ["worst", "worst thing"], ["one_change", "one change"]] as const;
+const STOP = new Set("a an and are as at be but by for from has have i in is it its of on or so that the their there they this to was were with you your not no".split(" "));
 
-const words = (s: string) => new Set(s.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []);
+const words = (s: string) => new Set((s.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []).filter((w) => !STOP.has(w)));
 const overlap = (a: Set<string>, b: Set<string>) => {
   const both = [...a].filter((w) => b.has(w)).length;
   return a.size + b.size - both ? both / (a.size + b.size - both) : 1;
@@ -17,17 +19,17 @@ const spreadOf = (xs: number[]) => {
   return Math.sqrt(xs.reduce((s, x) => s + (x - m) ** 2, 0) / xs.length);
 };
 
-/** The share of pairs of answers that say nearly the same thing, and the answer repeated most. */
+/** The share of pairs of answers that say nearly the same thing, and the answer most others are close to. Empty answers don't count. */
 function repeats(answers: string[]) {
-  const sets = answers.map(words);
+  const given = answers.map((a) => ({ a: a.trim(), w: words(a) })).filter((x) => x.w.size > 0);
   let pairs = 0, same = 0;
-  const hits = answers.map(() => 0);
-  for (let i = 0; i < sets.length; i++) for (let j = i + 1; j < sets.length; j++) {
+  const hits = given.map(() => 0);
+  for (let i = 0; i < given.length; i++) for (let j = i + 1; j < given.length; j++) {
     pairs++;
-    if (overlap(sets[i]!, sets[j]!) > OVERLAP) { same++; hits[i]!++; hits[j]!++; }
+    if (overlap(given[i]!.w, given[j]!.w) > OVERLAP) { same++; hits[i]!++; hits[j]!++; }
   }
   const top = hits.indexOf(Math.max(...hits));
-  return { share: pairs ? same / pairs : 0, example: answers[top]!, count: hits[top]! + 1 };
+  return { share: pairs ? same / pairs : 0, example: given[top]?.a ?? "", count: top < 0 ? 0 : hits[top]! + 1 };
 }
 
 /** Do the readers sound like one person? From finished interviews only; no AI call. */
@@ -42,12 +44,19 @@ export function sameness(run: Run): Sameness | null {
   const [intent, top] = [...counts.entries()].sort((a, b) => b[1] - a[1])[0]!;
   const intents = Math.max(0, 1 - (top / n - 1 / 4) / (3 / 4));
   const said = WORDS.map(([k, label]) => ({ label, ...repeats(all.map((i) => i[k])) }));
+  const worst = said.slice().sort((a, b) => b.share - a.share)[0]!;
   const wording = 1 - said.reduce((s, w) => s + w.share, 0) / said.length;
-  const score = Math.round(100 * (0.4 * scales + 0.3 * intents + 0.3 * wording));
+  const score = Math.round(100 * (W.scales * scales + W.intents * intents + W.wording * wording));
   const flagged = score < FLAG_BELOW;
-  const parts: string[] = [];
-  for (const w of said.filter((w) => w.share > 0.5)) parts.push(`${w.count} of ${n} gave nearly the same answer for the ${w.label}: "${w.example}"`);
-  if (top / n > 0.75) parts.push(`${top} of ${n} chose "${intent}" as their intent`);
-  if (scales < 0.25) parts.push("their scores barely differed");
-  return { score, flagged, why: parts.length ? `${parts.join("; ")}.` : "Their answers were spread about as widely as real people's." };
+  // Each reason is worth what it takes off the score; say the biggest ones first.
+  const reasons = [
+    { loss: W.scales * (1 - scales), ok: scales < 0.5, text: "scores barely differed" },
+    { loss: W.intents * (1 - intents), ok: intents < 0.5, text: `${top} of ${n} chose "${intent.replace(/_/g, " ")}"` },
+    { loss: W.wording * (1 - wording), ok: wording < 0.8 && worst.count > 1, text: `${worst.count} of ${n} said much the same for the ${worst.label}: "${worst.example}"` },
+  ].sort((a, b) => b.loss - a.loss);
+  const chosen = reasons.filter((r) => r.ok);
+  if (flagged && !chosen.length) chosen.push(reasons[0]!);
+  if (!chosen.length) return { score, flagged, why: "Their answers were spread about as widely as real people's." };
+  const line = `${chosen.map((r) => r.text).join("; ")}.`;
+  return { score, flagged, why: line.length > WHY_MAX ? `${line.slice(0, WHY_MAX - 1).trimEnd()}…` : line };
 }
