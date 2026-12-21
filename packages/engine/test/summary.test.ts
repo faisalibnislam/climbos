@@ -60,7 +60,7 @@ describe("where attention gathers", () => {
   test("clicks and pauses near each other form one group with their count", () => {
     const m = E.pageMaps(run)[0]!;
     const groups = E.attention(m);
-    expect(groups.reduce((t, g) => t + g.n, 0)).toBe(m.spots.length);
+    expect(groups.reduce((t, g) => t + g.n, 0)).toBe(m.spots.filter((s) => s.step.point).length);
     for (const g of groups) expect(g.clicks + g.pauses + g.trouble).toBe(g.n);
     expect(E.overview(run, undefined, () => "x.jpg")).toContain("value=heat");
   });

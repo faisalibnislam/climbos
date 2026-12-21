@@ -83,7 +83,7 @@ export function versusManyFigures(all: Run[], from?: FaceSource) {
   if (!v) return "";
   const cards = all.map((r) => scorecard(r)!), n = v.people.length, best = (values: number[], fewer = false) => { const top = fewer ? Math.min(...values) : Math.max(...values); return values.filter((x) => x === top).length === 1 ? values.indexOf(top) : -1; };
   const verdict = v.close ? "Too close to call" : `${v.names[v.best]!} graded highest`;
-  const lead = n ? `${v.names.map((name, i) => `${v.favourite[i]} rated ${name} highest`).join(", ")}, out of ${n} visitors who tried all ${all.length}.` : "No visitor finished every site.";
+  const lead = !n ? "No visitor finished every site." : v.favourite.every((f) => !f) ? `None of the ${n} visitors who tried all ${all.length} rated one clearly highest.` : `Of ${n} visitors who tried all ${all.length}: ${v.names.flatMap((name, i) => (v.favourite[i] ? [`${v.favourite[i]} rated ${name} highest`] : [])).join(", ")}.`;
   const heads = `<tr><th></th>${v.names.map((x, i) => `<th>${e(x)}${i ? "" : " <small>yours</small>"}</th>`).join("")}</tr>`;
   const cell = (text: string, top: boolean) => `<td${top ? " class=rf-more" : ""}>${text}${top ? " <small>best</small>" : ""}</td>`;
   const grades = v.rows.map((r) => { const b = best(r.values); return `<tr><th>${e(r.title)}</th>${r.values.map((x, i) => cell(`<b>${whole(x)}</b>`, i === b)).join("")}</tr>`; }).join("");

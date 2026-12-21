@@ -78,7 +78,8 @@ const first = (v: Visit) => v.persona.name.split(" ")[0]!;
 /** Where clicks and pauses gather on a page: a few wide groups, each with how many actions fell in it. */
 export function attention(m: PageMap) {
   const groups: { x: number; y: number; n: number; clicks: number; pauses: number; trouble: number }[] = [], near = m.width * 0.06;
-  for (const s of m.spots) {
+  // Trouble without a point is drawn at the edge of the screen; it says nothing about where anyone looked.
+  for (const s of m.spots.filter((x) => x.step.point)) {
     const g = groups.find((x) => Math.hypot(((x.x - s.x) / 100) * m.width, x.y - s.y) < near);
     const add = { clicks: s.kind === "pause" || s.kind === "trouble" ? 0 : 1, pauses: s.kind === "pause" ? 1 : 0, trouble: s.kind === "trouble" ? 1 : 0 };
     if (g) { g.x = (g.x * g.n + s.x) / (g.n + 1); g.y = (g.y * g.n + s.y) / (g.n + 1); g.n++; g.clicks += add.clicks; g.pauses += add.pauses; g.trouble += add.trouble; } else groups.push({ x: s.x, y: s.y, n: 1, ...add });
