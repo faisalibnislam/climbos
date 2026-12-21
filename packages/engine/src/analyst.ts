@@ -6,6 +6,7 @@ import { array, boolean, choice, integer, object, problem, string, type Schema }
 import { completed, type Analysis, type Audit, type Effort, type Finding, type FindingArea, type Media, type Persona, type Run, type Severity, type Site, type Visit, type Work, BUYS, COMPANY_SIZES, ids, INBOXES, NETWORKS, patienceBand, skillBand, title, TRAITS, WORK_LEVELS } from "./types.ts";
 import { imageBlock, textBlock } from "./visitor.ts";
 import { USUAL_PAGES } from "./audit.ts";
+import { outOfCharacter } from "./character.ts";
 import { kindOf, type Kind } from "./kinds/index.ts";
 
 /** The words the analyst uses for what is tested and the people testing it. A website stays "the site", as it always was. */
@@ -137,6 +138,8 @@ export class Analyst {
       earlier: array(object({ number: integer("Number in the list of earlier problems"), still_present: boolean("True if these visits show it again") }), "One for each earlier problem, or empty"),
       check_with_people: array(NAMES, "Two to four questions these simulated visits can't settle and real people should answer"),
     });
+    // A visit whose person acted out of character is noted, so the analyst trusts it less. Without one, the records read as before.
+    const odd = new Map(outOfCharacter(run).map((o) => [o.visit, o.why]));
     const failed = audit.checks.filter((c) => c.weight > 0).filter((c) => c.result === "fail" || c.result === "warning").map((c) => `- ${c.title}: ${c.detail}`).join("\n");
     const earlier = previous?.findings.map((f, n) => `${n + 1}. ${f.title}: ${f.detail}`).join("\n") ?? "";
     const r = await this.ask<Draft>(`You are a senior usability researcher writing up a study of simulated ${w.readers}. ${w.Owner} owns the ${w.site} and will act on your findings.
@@ -163,7 +166,7 @@ EARLIER PROBLEMS
 ${earlier || "None"}
 
 VISITS
-${completed(run).map(transcript).join("\n\n")}`)], schema, "high", "report");
+${completed(run).map((v) => transcript(v, odd.get(v.id))).join("\n\n")}`)], schema, "high", "report");
     return clean(r, run, site, previous);
   }
 
@@ -224,7 +227,8 @@ type Draft = {
   strengths: Analysis["strengths"]; group_notes: string[]; earlier: { number: number; still_present: boolean }[]; check_with_people: string[];
 };
 
-export function transcript(v: Visit): string {
+/** One visit as the analyst reads it. A note, when there is one, says why to trust this visit less. */
+export function transcript(v: Visit, note?: string): string {
   const p = v.persona;
   const out = [`${v.id} ${p.name}, ${p.age}, ${p.country}, ${p.occupation}. Device: ${title("device", v.device)}. English: ${title("english", p.english)}. Access need: ${title("need", p.need)}. Technology: ${skillBand(p)}. Patience: ${patienceBand(p)}.`];
   if (v.situation) out.push(`Situation: ${v.situation}`);
@@ -241,6 +245,7 @@ export function transcript(v: Visit): string {
     out.push(line);
   }
   out.push(`  left: ${title("leave", v.leaveReason)}`);
+  if (note) out.push(`  note: acted out of character (${note}) Trust this visit less.`);
   const i = v.interview;
   if (i) out.push(`  interview: purpose “${i.purpose}”; could do: ${i.could_do.join(", ")}; clarity ${i.clarity}/5, ease ${i.ease}/5, trust ${i.trust}/5 (${i.trust_reason}), return ${i.would_return}/5, intent ${i.intent}, task ${i.task_outcome}; worst: ${i.worst}; best: ${i.best}; confusing words: ${i.confusing_words.join(", ")}; would change: ${i.one_change}`);
   return out.join("\n");

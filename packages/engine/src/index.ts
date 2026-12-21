@@ -29,3 +29,4 @@ export * from "./kinds/index.ts";
 export * from "./evidence.ts";
 export * from "./sameness.ts";
 export * from "./settle.ts";
+export * from "./character.ts";
