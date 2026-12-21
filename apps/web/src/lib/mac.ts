@@ -13,17 +13,19 @@ type Asks = {
   removeSignIn: { args: { host: string }; answer: null };
   info: { args: object; answer: { version: string; chatHelper: string } };
   /** Adds climbOS to a chat app's own settings on this Mac. 1.7.0 answers true and knows only `{ app: "claude" }`. */
-  connectChat: { args: { app: "claude" } | { target: string }; answer: boolean | { path: string; backup: string | null; label: string } };
+  connectChat: { args: { app: "claude" } | { target: string }; answer: boolean | { path: string; backup: string | null; label: string; how?: "cli" | "file" | "unchanged"; state?: ChatTarget["state"] } };
   /** Every chat app settings file on this Mac, and whether climbOS is in it. From 1.7.1. */
   chatTargets: { args: object; answer: ChatTarget[] };
   /** Which chat apps called and when, and what a chat test waits for. From 1.7.1. */
   chatStatus: { args: object; answer: MacChatStatus };
-  /** Opens the chat app. False when it isn't installed. From 1.7.1. */
-  openChat: { args: { app: string }; answer: boolean };
+  /** The apps that open this chat app (Claude, and launchers of Claude profiles); `best` marks those of profiles with climbOS. From 1.7.1. */
+  chatOpeners: { args: { app: string }; answer: { id: string; name: string; best: boolean }[] };
+  /** Opens one of them, or the only one. The name of what opened, or null. From 1.7.1. */
+  openChat: { args: { app: string; opener?: string }; answer: string | boolean | null };
   /** Starts the helper as a chat app would, and checks that this copy of climbOS is the one listening. From 1.7.1. */
   checkChat: { args: object; answer: ChatCheck };
 };
-export type ChatTarget = { id: string; app: string; label: string; path: string; state: "connected" | "outdated" | "missing" | "unreadable"; note: string | null; snippet: string };
+export type ChatTarget = { id: string; app: string; label: string; path: string; state: "connected" | "outdated" | "missing" | "unreadable"; note: string | null; snippet: string; /** That Claude Desktop is open now. */ running?: boolean };
 export type ChatCheck = { helper: string; helperOk: boolean; helperVersion?: string; tools?: string[]; problem?: string; listening: boolean; otherApp: string | null };
 type Handler = { postMessage(m: object): Promise<unknown> };
 const handler = () => (window as unknown as { webkit?: { messageHandlers?: { climbos?: Handler } } }).webkit?.messageHandlers?.climbos;

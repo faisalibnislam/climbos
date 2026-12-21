@@ -1,7 +1,10 @@
 // What the Mac app knows about chat apps on this Mac, and the plain words climbOS shows for it. Kept apart from React so it can be tested.
 
 /** One chat app's latest call to climbOS since climbOS opened. `at` is in ms. */
-export type ChatCall = { app: string; at: number; tool: string; version: string | null; /** A call is being answered right now, such as `next` waiting for the next question. */ busy: boolean };
+export type ChatCall = {
+  app: string; at: number; tool: string; version: string | null; /** A call is being answered right now, such as `next` waiting for the next question. */ busy: boolean;
+  /** When this chat app last called check_connection. Missing from Mac apps before 1.7.1's review fixes. */ checked?: number | null;
+};
 /** A test that a chat app plays on this Mac, as the test helper sees it. */
 export type ChatTestNow = { uuid: string; host: string; chat: boolean; question: number | null; since: number | null; researcher: boolean; visitor: number | null; visitors: number; paused: boolean; called: number | null };
 export type MacChatStatus = { version: string; helper: string; apps: ChatCall[]; test: { test: ChatTestNow | null; back: boolean } | null };
@@ -26,47 +29,53 @@ export type Link = {
   /** One short line. */
   title: string;
   detail: string;
-  /** climbOS waits for the chat app: show the line to paste and the button that opens it. */
+  /** Show the line to paste and the button that opens the chat app. */
   needsChat: boolean;
+  /** climbOS is waiting for the chat app, not working itself: the header says so instead of the engine's stage, without a moving bar. */
+  waiting: boolean;
   /** Nothing has reached climbOS: also point to connecting the chat app. */
   notConnected: boolean;
 };
 
-/** The newest call from any chat app, the chosen one first. */
+/** The newest call from this chat app. Without `app`, the newest from any chat app; never another app's call in its place. */
 export function lastCall(status: MacChatStatus | null, app?: string | null) {
-  const apps = status?.apps ?? [];
-  return apps.filter((c) => c.app === app).sort((a, b) => b.at - a.at)[0] ?? [...apps].sort((a, b) => b.at - a.at)[0] ?? null;
+  const apps = (status?.apps ?? []).filter((c) => !app || c.app === app);
+  return [...apps].sort((a, b) => b.at - a.at)[0] ?? null;
 }
 const what = (t: ChatTestNow) => (t.researcher ? "the researcher’s question" : t.visitor ? `visitor ${t.visitor} of ${t.visitors}` : "the next step");
+const link = (l: Omit<Link, "waiting" | "notConnected"> & Partial<Pick<Link, "waiting" | "notConnected">>): Link => ({ waiting: false, notConnected: false, ...l });
 
 /**
  * What to say about a test a chat app plays, on the test's page in the Mac app.
- * `waitingSince` is when climbOS started waiting for the chat app as far as this page knows (the test's last change), for tests not playing here.
+ * `held` says the test is being played somewhere (its lease is live); `waitingSince` is when it last changed, for tests not playing here.
  */
-export function describeChatTest(a: { app: string; uuid: string; status: MacChatStatus | null; now: number; waitingSince: number }): Link {
+export function describeChatTest(a: { app: string; uuid: string; status: MacChatStatus | null; now: number; waitingSince: number; held: boolean }): Link {
   const { app, status, now } = a, call = lastCall(status, app);
-  if (!status) return { tone: "gray", title: `Played by ${app}`, detail: `Update climbOS for Mac to see whether ${app} is connected.`, needsChat: true, notConnected: false };
+  if (!status) return link({ tone: "gray", title: `Played by ${app}`, detail: `Update climbOS for Mac to see whether ${app} is connected.`, needsChat: true });
   const t = status.test?.test?.uuid === a.uuid ? status.test.test : null;
-  const heard = call ? `${call.app} last called ${ago(now - call.at)}${call.version ? `, helper ${call.version}` : ""}.` : `No chat app has called climbOS since it opened.`;
+  const heard = call ? `${app} last called ${ago(now - call.at)}${call.version ? `, helper ${call.version}` : ""}.` : `${app} hasn’t called climbOS since climbOS opened.`;
   if (!t) {
-    // Not playing on this Mac yet, or given back after the chat app went quiet: next_job picks it up.
-    const waited = now - a.waitingSince, quiet = !call || now - call.at > NOT_CONNECTED_AFTER;
-    if (quiet && waited > NOT_CONNECTED_AFTER) return { tone: "amber", title: `${app} hasn’t picked up this test`, detail: `${heard} Connect climbOS in ${app}, restart it, then paste the line below.`, needsChat: true, notConnected: !call };
-    return { tone: "gray", title: `Waiting for ${app}`, detail: `Paste the line below into ${app}. ${heard}`, needsChat: true, notConnected: false };
+    if (a.held) return link({ tone: "gray", title: "Playing on another Mac", detail: "This test is being played on another Mac. Open it there to see the chat app.", needsChat: false });
+    // Given back after the chat app went quiet, or not handed to this Mac yet: next_job picks it up.
+    if (status.test?.back) return link({ tone: "amber", title: `${app} went quiet, so the test is waiting`, detail: `Nothing was answered for 10 minutes, often because the chat ended or reached its plan’s limit. Paste the line below to go on.`, needsChat: true, waiting: true });
+    const quiet = !call || now - call.at > NOT_CONNECTED_AFTER;
+    if (quiet && now - a.waitingSince > NOT_CONNECTED_AFTER) return link({ tone: "amber", title: `${app} hasn’t picked up this test`, detail: `${heard} Connect climbOS in ${app}, restart it, then paste the line below.`, needsChat: true, waiting: true, notConnected: !call });
+    return link({ tone: "gray", title: `Waiting for ${app}`, detail: `Paste the line below into ${app}. ${heard}`, needsChat: true, waiting: true });
   }
-  if (t.paused) return { tone: "gray", title: "Paused in climbOS", detail: heard, needsChat: false, notConnected: false };
-  if (call?.busy && t.question === null) return { tone: "sage", title: `${call.app} is connected`, detail: `climbOS is working on ${what(t)}; ${call.app} waits for it.`, needsChat: false, notConnected: false };
+  if (t.paused) return link({ tone: "gray", title: "Paused in climbOS", detail: heard, needsChat: false });
   if (t.question === null) {
-    const recent = call && now - call.at < STOPPED_AFTER;
-    return { tone: recent ? "sage" : "gray", title: recent ? `${call.app} is connected` : "climbOS is working", detail: `climbOS is working on ${what(t)}. ${heard}`, needsChat: false, notConnected: false };
+    // climbOS is working (opening the browser, playing a step). Before the chat app has called at all, the line to paste is already shown.
+    if (t.called === null) return link({ tone: "gray", title: `Getting the test ready for ${app}`, detail: `Paste the line below into ${app} now; it gets the first question as soon as it is ready.`, needsChat: true });
+    const recent = call && (call.busy || now - call.at < STOPPED_AFTER);
+    return link({ tone: recent ? "sage" : "gray", title: recent ? `${app} is connected` : "climbOS is working", detail: `climbOS is working on ${what(t)}. ${heard}`, needsChat: false });
   }
   const waited = now - (t.since ?? now);
   if (t.called === null) {
-    if (waited < NOT_CONNECTED_AFTER) return { tone: "gray", title: `Waiting for ${app} to start`, detail: `Question ${t.question} is ready. Paste the line below into ${app}.`, needsChat: true, notConnected: false };
-    return { tone: "amber", title: `${app} hasn’t called climbOS (${lasting(waited)})`, detail: `Nothing has reached climbOS from ${app} for this test. ${heard} Check that climbOS is connected in ${app}, restart it, then paste the line below.`, needsChat: true, notConnected: true };
+    if (waited < NOT_CONNECTED_AFTER) return link({ tone: "gray", title: `Waiting for ${app} to start`, detail: `Question ${t.question} is ready. Paste the line below into ${app}.`, needsChat: true, waiting: true });
+    return link({ tone: "amber", title: `${app} hasn’t called climbOS (${lasting(waited)})`, detail: `Nothing has reached climbOS from a chat app for this test. ${heard} Check that climbOS is connected in ${app}, restart it, then paste the line below.`, needsChat: true, waiting: true, notConnected: true });
   }
-  if (waited < STOPPED_AFTER) return { tone: "sage", title: `${app} is on question ${t.question}`, detail: `${app} is answering ${what(t)}. ${heard}`, needsChat: false, notConnected: false };
-  return { tone: "amber", title: `${app} stopped answering (${lasting(waited)})`, detail: `Question ${t.question}, ${what(t)}, is still open. The chat may have ended or reached its plan’s limit. Paste the line below to go on.`, needsChat: true, notConnected: false };
+  if (waited < STOPPED_AFTER) return link({ tone: "sage", title: `${call ? app : "The chat app"} is on question ${t.question}`, detail: `Answering ${what(t)}. ${heard}`, needsChat: false });
+  return link({ tone: "amber", title: `${app} stopped answering (${lasting(waited)})`, detail: `Question ${t.question}, ${what(t)}, is still open. The chat may have ended or reached its plan’s limit. Paste the line below to go on.`, needsChat: true, waiting: true });
 }
 
 /** The connection line in Settings: which chat app called, when, and with which helper. */
