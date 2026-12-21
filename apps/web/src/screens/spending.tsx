@@ -14,7 +14,7 @@ type Range = (typeof RANGES)[number];
 const RANGE_NAME: Record<Range, string> = { month: "This month", last: "Last month", "30": "Last 30 days", "90": "Last 90 days", year: "This year", "12": "Last 12 months" };
 const TYPES = ["all", "test", "visitors", "questions", "translate", "assistant", "search", "credit"] as const;
 type Type = (typeof TYPES)[number];
-const TYPE_NAME: Record<Type, string> = { all: "Everything", test: "Tests", visitors: "People", questions: "Questions to visitors", translate: "Translations", assistant: "Assistant", search: "Searches", credit: "Credit added" };
+const TYPE_NAME: Record<Type, string> = { all: "Everything", test: "Tests", visitors: "People", questions: "Questions to people", translate: "Translations", assistant: "Assistant", search: "Searches", credit: "Credit added" };
 const ICON: Record<Kind, IconName> = { test: "globe", visitors: "users", questions: "message-question", translate: "language", assistant: "sparkles", search: "magnifying-glass", credit: "circle-dollar" };
 
 const DAY = 86_400_000;

@@ -56,10 +56,10 @@ const ASKS: Tool[] = [
 ];
 const TOOLS = [...FREE, ...ASKS], gated = new Set(ASKS.map((t) => t.name));
 
-const SYSTEM = `You are climbOS's assistant, inside the climbOS web app. climbOS tests websites with simulated visitors: Claude plays people from a visitor group who visit the site, and a report grades it out of 100, lists problems with fixes, and quotes what visitors thought.
+const SYSTEM = `You are climbOS's assistant, inside the climbOS web app. climbOS tests websites with simulated visitors: Claude plays people from a group of people who visit the site, and a report grades it out of 100, lists problems with fixes, and quotes what visitors thought.
 
 What you know:
-- A test has a website, a mode (blind: look around; motivation: arrive with a reason; task: try to do something), devices (mixed, desktop or phone), a visitor group and a number of visitors (up to 50), and a spending limit. A quick check uses three visitors and gives a one-page answer. Page tests use reasons to read; task and blind modes are for websites.
+- A test has a website, a mode (blind: look around; motivation: arrive with a reason; task: try to do something), devices (mixed, desktop or phone), a group of people and a number of visitors (up to 50), and a spending limit. A quick check uses three visitors and gives a one-page answer. Page tests use reasons to read; task and blind modes are for websites.
 - A test can compare two websites with the same visitors: a competitor, or two versions of the same site.
 - A test can also be about a page instead of a website: pasted text, or a link to a PDF, picture or text file. Readers read it as a plain page, and the report is kept with the brand's website. A page can't be compared or scheduled.
 - Visitor groups: Everyday people (50 from around the world), Everyday people 2, twelve groups of Americans, and any the team writes. Visitors may fill in forms but never submit, pay, sign up or change an account.
@@ -222,7 +222,7 @@ async function turns(w: Who, body: Body, page: string, asked: string): Promise<s
 }
 
 const DID: Record<string, string> = {
-  list_tests: "Looked at your tests", get_test: "Read a test", list_groups: "Looked at visitor groups", list_problems: "Looked at problems", get_team: "Checked the team",
+  list_tests: "Looked at your tests", get_test: "Read a test", list_groups: "Looked at people groups", list_problems: "Looked at problems", get_team: "Checked the team",
   open_page: "Opened a page", start_test: "Started a test", control_test: "Changed a test", write_visitors: "Wrote visitors", ask_visitor: "Asked a visitor",
   retest_problem: "Started a retest", share_test: "Made a share link", delete_test: "Deleted a test", invite_teammate: "Sent an invitation",
 };
