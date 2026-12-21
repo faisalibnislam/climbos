@@ -11,7 +11,8 @@ The owner decided on 2026-12-20: no native screens, one code base for web and Ma
 - `App/Keychain.swift`: the climbOS session cookie and the saved website sign-ins. `App/SignInWindow.swift` makes those sign-ins.
 - `App/Site.swift`: the server's address, and which pages open in the window or in the browser.
 - `App/OldData.swift`: deletes what climbOS 1.5.14 and older left on a Mac, once, before anything else runs. Development builds skip it.
-- `Helper`: `climbos-mcp`, which ChatGPT and Claude Desktop start (stdio). It passes calls to the app over `~/Library/Application Support/climbOS/mcp.sock` and opens climbOS only for `start_test`. `Shared` is in both targets.
+- `Helper`: `climbos-mcp`, which Claude Desktop, Claude Code and ChatGPT (through Codex) start over stdio. Chat apps know it as `climbos-local`; `climbos` is often the climbos.app connector, which can't play tests here. It passes calls to the app over `~/Library/Application Support/climbOS/mcp.sock`, with its version, and opens climbOS for `start_test`, `next_job`, `submit_job` and `check_connection`. `Shared` is in both targets.
+- `App/ChatApps.swift`: finds every chat app settings file on this Mac (Claude Desktop and each `~/Library/Application Support/ClaudeProfiles/*` profile, `~/.claude.json` and each profile's `claude-config/.claude.json`, `~/.codex/config.toml`) and adds `climbos-local` to one. It copies the file first (`<file>.climbos-backup-<time>`), keeps its permissions and every other server, and renames only climbOS's own old `climbos` entry. `ChatCheck` starts the helper as a chat app would.
 - `project.yml` is the project. Run `xcodegen generate` after adding files; the `.xcodeproj` is not committed.
 - `Scripts/player.sh` packs Node, Playwright's WebKit and the runner into `Contents/Resources/player`. `Scripts/sign-player.sh` signs it, in builds and again in a release.
 
@@ -19,8 +20,8 @@ The owner decided on 2026-12-20: no native screens, one code base for web and Ma
 
 The page's side is `apps/web/src/lib/mac.ts`. Change both together. Older app versions stay in use for a while, so add messages and don't change what existing ones mean.
 
-- Page to app, `webkit.messageHandlers.climbos.postMessage({ name, args })`: `play`, `signIn`, `signIns`, `removeSignIn`, `info`. Only the main frame of the app's own server is answered.
-- App to page: `window.climbOS.startForChat`, `window.climbOS.open`, and a `climbos` event for each menu item.
+- Page to app, `webkit.messageHandlers.climbos.postMessage({ name, args })`: `play`, `signIn`, `signIns`, `removeSignIn`, `info`, `connectChat`, and from 1.7.1 `chatTargets`, `chatStatus` (calls per chat app and what a chat test waits for), `openChat` and `checkChat`. Only the main frame of the app's own server is answered.
+- App to page: `window.climbOS.startForChat`, `chatTool`, `chatSeen`, `chatCheck` (from 1.7.1), `window.climbOS.open`, and a `climbos` event for each menu item.
 - The page never gets a saved sign-in, and the helper never gets the climbOS session: only the lease of the test it plays, which `/api/lease` accepts for six calls.
 
 ## Decisions (owner, December 2026)

@@ -44,7 +44,7 @@ actor MCPServer {
             app = Self.appName(params?["clientInfo"]?["name"]?.string ?? "")
             let asked = params?["protocolVersion"]?.string ?? ""
             return reply(id, "result", ["protocolVersion": .string(Self.versions.contains(asked) ? asked : Self.versions[0]), "capabilities": ["tools": [:]],
-                                        "serverInfo": ["name": "climbos", "title": "climbOS", "version": .string(version)], "instructions": instructions])
+                                        "serverInfo": ["name": "climbos-local", "title": "climbOS on this Mac", "version": .string(version)], "instructions": instructions])
         case "ping": return reply(id, "result", [:])
         case "tools/list": return reply(id, "result", ["tools": .array(tools)])
         case "tools/call":

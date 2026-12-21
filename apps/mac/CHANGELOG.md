@@ -2,6 +2,14 @@
 
 climbOS 1.5.14 and older were a different app for leads and outreach. They are in this repository's history up to the tag `mac-v1.5.14`.
 
+## 1.7.1
+
+- Back and forward buttons sit next to the window buttons, and ⌘[ and ⌘] go back and forward.
+- Projects in the sidebar open the project page, and every report links back to its project.
+- Connect climbOS to Claude Desktop, Claude Code or ChatGPT in one click, for each of your Claude profiles too. climbOS now appears in them as "climbos-local", so it can't be mixed up with the climbos.app connector.
+- A test played by a chat app shows whether the chat app is reaching climbOS, what it is doing and since when. If nothing has called after 45 seconds, it says so and shows how to fix it.
+- Test connection in Settings checks every step from the chat app to climbOS without starting a test or using credit.
+
 ## 1.7.0
 
 - Claude Desktop, ChatGPT or Claude Code on this Mac can do climbOS's AI work on your own plan, at no cost: whole tests, new visitors, questions, search and the assistant. Your team admin turns this on.

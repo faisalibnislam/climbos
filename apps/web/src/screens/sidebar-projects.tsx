@@ -7,7 +7,8 @@ import { call, refresh, useData } from "@/lib/call";
 import { day } from "@/lib/format";
 import { cx, Field, Icon, IconButton, Menu } from "@/ui/kit";
 import { useApp } from "./app";
-import { DeleteConfirm, hrefOf, projectHref, type Site, SiteIcon, SORT_NAME, SORTS, sortSites, useSiteMenu, useSort } from "./projects";
+import { projectActive, projectHref, useBelonging } from "@/lib/where";
+import { DeleteConfirm, type Site, SiteIcon, SORT_NAME, SORTS, sortSites, useSiteMenu, useSort } from "./projects";
 
 export const askHref = (q: string) => `/app/search?q=${encodeURIComponent(q.trim())}`;
 
@@ -33,7 +34,7 @@ function SiteLine({ s, active, onDragStart, onDrop, dragging }: { s: Site; activ
   return (
     <li draggable onDragStart={(e) => { e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", s.host); onDragStart(); }} onDragOver={(e) => { if (dragging) { e.preventDefault(); setOver(true); } }} onDragLeave={() => setOver(false)} onDrop={(e) => { e.preventDefault(); setOver(false); onDrop(); }}
       className={cx("group relative rounded-control", over && "shadow-[inset_0_2px_0_var(--leaf)]")}>
-      <Link href={hrefOf(s)} draggable={false} aria-current={active ? "page" : undefined} className={cx("flex items-center gap-2.5 rounded-control py-1.5 pl-2.5 pr-8", active ? "bg-press" : "hover:bg-hover")}>
+      <Link href={projectHref(s.host)} draggable={false} aria-current={active ? "page" : undefined} className={cx("flex items-center gap-2.5 rounded-control py-1.5 pl-2.5 pr-8", active ? "bg-press" : "hover:bg-hover")}>
         <SiteIcon site={s} />
         <span className="min-w-0"><span className={cx("block truncate", active && "font-medium")}>{s.host}</span><span className="block truncate text-caption font-normal text-fg-2">{status}</span></span>
       </Link>
@@ -44,13 +45,13 @@ function SiteLine({ s, active, onDragStart, onDrop, dragging }: { s: Site; activ
 }
 
 export function ProjectList({ find }: { find: string }) {
-  const { team } = useApp(), path = usePathname(), router = useRouter(), { data: sites, error } = useData("projects.list", { team }, 6000);
+  const { team } = useApp(), path = usePathname(), belongs = useBelonging(), router = useRouter(), { data: sites, error } = useData("projects.list", { team }, 6000);
   const [sort, setSort] = useSort(), [dragging, setDragging] = useState<string | null>(null);
   const q = find.trim().toLowerCase();
   const all = useMemo(() => sortSites(sites ?? [], sort), [sites, sort]);
   const shown = all.filter((s) => !s.archived && (!q || `${s.host} ${s.latest.other ?? ""} ${s.latest.headline ?? ""}`.toLowerCase().includes(q)));
   const pinned = shown.filter((s) => s.pinned), rest = shown.filter((s) => !s.pinned);
-  const active = (s: Site) => path === hrefOf(s) || path === projectHref(s.host) || (s.latest.pair !== null && path === `/app/tests/${s.latest.uuid}`);
+  const active = (s: Site) => projectActive(path, s.host, belongs);
   /** Puts the dragged site before the one it was dropped on, and keeps that as the team's order. */
   const dropOn = (target: Site) => {
     const moved = dragging;

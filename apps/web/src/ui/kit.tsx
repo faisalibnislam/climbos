@@ -9,6 +9,7 @@ import { Switch as BaseSwitch } from "@base-ui/react/switch";
 import { Tooltip } from "@base-ui/react/tooltip";
 import Link from "next/link";
 import { useEffect, useId, useRef, useState, type ComponentProps, type ReactNode } from "react";
+import { projectHref, useBelongsTo } from "@/lib/where";
 import { icons, type IconName } from "./icons";
 export type { IconName };
 
@@ -228,12 +229,17 @@ export function Grade({ letter, size = 24 }: { letter: string; size?: number }) 
 // Layout
 
 /** The page's title and actions, centred over a column as wide as the page's Scroll (pass the same width). */
-export function PageHeader({ title, subtitle, children, tabs, width = WIDTH }: { title: string; subtitle?: ReactNode; children?: ReactNode; tabs?: ReactNode; width?: string }) {
+/** A small link above a page's title back to the project (website) the page belongs to. It also keeps that project lit in the sidebar. */
+function ProjectBack({ host }: { host: string }) {
+  useBelongsTo(host);
+  return <Link href={projectHref(host)} className="-ml-1.5 mb-1 inline-flex h-6 max-w-full items-center gap-1 rounded-control px-1.5 text-meta text-fg-2 hover:bg-hover hover:text-fg"><Icon name="chevron-left" size={10} /><span className="truncate">{host}</span></Link>;
+}
+export function PageHeader({ title, subtitle, children, tabs, width = WIDTH, project }: { title: string; subtitle?: ReactNode; children?: ReactNode; tabs?: ReactNode; width?: string; project?: string }) {
   return (
     <header className="shrink-0 border-b border-line-2 px-gutter pt-5">
       <div className={cx("mx-auto w-full", width)}>
         <div className={cx("flex flex-wrap items-center gap-x-4 gap-y-3", tabs ? "pb-3" : "pb-4")}>
-          <div className="min-w-0 flex-1 basis-60"><h1 className="truncate text-page-title">{title}</h1>{subtitle && <p className="truncate text-fg-2">{subtitle}</p>}</div>
+          <div className="min-w-0 flex-1 basis-60">{project && <ProjectBack host={project} />}<h1 className="truncate text-page-title">{title}</h1>{subtitle && <p className="truncate text-fg-2">{subtitle}</p>}</div>
           {children && <div className="flex flex-wrap items-center gap-2">{children}</div>}
         </div>
         {tabs}

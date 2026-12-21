@@ -68,7 +68,7 @@ describe("questions and answers", () => {
     expect(() => replyFor(r, {})).toThrow(/text/);
   });
   test("chat apps see next_job and submit_job, and up to 50 visitors per group", () => {
-    expect(chatTools.map((t) => t.name)).toEqual(expect.arrayContaining(["start_test", "next_job", "submit_job"]));
+    expect(chatTools.map((t) => t.name)).toEqual(expect.arrayContaining(["start_test", "check_connection", "next_job", "submit_job"]));
     const start = chatTools.find((t) => t.name === "start_test")!.inputSchema as { properties: { visitors: { maximum: number }; visitor_sets: object } };
     expect(start.properties.visitors.maximum).toBe(50);
     expect(start.properties.visitor_sets).toBeTruthy();

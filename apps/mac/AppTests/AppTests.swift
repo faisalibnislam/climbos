@@ -74,7 +74,7 @@ import WebKit
         #expect(hello?["result"]?["protocolVersion"]?.string == "2025-06-18" && hello?["result"]?["instructions"]?.string?.isEmpty == false)
         #expect(try await ask(["jsonrpc": "2.0", "method": "notifications/initialized"]) == nil)
         let tools = try await ask(["jsonrpc": "2.0", "id": 2, "method": "tools/list"])?["result"]?["tools"]?.array
-        #expect(tools?.compactMap { $0["name"]?.string } == ["start_test", "next", "act", "interview", "answer", "stop_test", "next_job", "submit_job"])
+        #expect(tools?.compactMap { $0["name"]?.string } == ["start_test", "next", "act", "interview", "answer", "stop_test", "check_connection", "next_job", "submit_job"])
         let called = try await ask(["jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": ["name": "next"]])
         #expect(called?["result"]?["content"]?.array?.first?["text"]?.string == "ChatGPT next")
         #expect(try await ask(["jsonrpc": "2.0", "id": 4, "method": "tools/call", "params": ["name": "format_disk"]])?["error"] != nil)
@@ -82,25 +82,162 @@ import WebKit
 
     @Test func connectingClaudeDesktopKeepsItsOtherSettings() throws {
         let home = try temporary(), file = home.appending(path: "Library/Application Support/Claude/claude_desktop_config.json")
+        let helper = "/Applications/climbOS.app/Contents/Helpers/climbos-mcp", desktop = try #require(ChatApps.targets(home: home, environment: [:]).first)
+        #expect(desktop.file == file && ChatApps.state(of: desktop, helper: helper) == .missing)
         try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
         try Data(#"{"mcpServers":{"other":{"command":"/bin/echo"}},"theme":"dark"}"#.utf8).write(to: file)
-        try ChatApps.connectClaude(helper: "/Applications/climbOS.app/Contents/Helpers/climbos-mcp", home: home)
+        let backup = try #require(try ChatApps.connect(desktop, helper: helper).backup)
+        #expect((try FileManager.default.attributesOfItem(atPath: backup.path(percentEncoded: false))[.posixPermissions] as? Int) == 0o600)
+        #expect(try Data(contentsOf: backup) == Data(#"{"mcpServers":{"other":{"command":"/bin/echo"}},"theme":"dark"}"#.utf8))
         let read = try JSONSerialization.jsonObject(with: Data(contentsOf: file)) as? [String: Any], servers = read?["mcpServers"] as? [String: Any]
-        #expect(read?["theme"] as? String == "dark" && servers?["other"] != nil)
-        #expect((servers?["climbos"] as? [String: Any])?["command"] as? String == "/Applications/climbOS.app/Contents/Helpers/climbos-mcp")
+        #expect(read?["theme"] as? String == "dark" && servers?["other"] != nil && servers?["climbos"] == nil)
+        #expect((servers?["climbos-local"] as? [String: Any])?["command"] as? String == helper)
+        #expect(ChatApps.state(of: desktop, helper: helper) == .connected && ChatApps.state(of: desktop, helper: "/elsewhere") == .outdated)
+        #expect(try ChatApps.connect(desktop, helper: helper).how == "unchanged")  // nothing to change, so no copy
         try Data("not json".utf8).write(to: file)
-        #expect(throws: Problem.self) { try ChatApps.connectClaude(helper: "/x", home: home) }
+        #expect(ChatApps.state(of: desktop, helper: helper) == .unreadable)
+        #expect(throws: Problem.self) { try ChatApps.connect(desktop, helper: "/x") }
         try Data(#"{"mcpServers":["odd"]}"#.utf8).write(to: file)
-        #expect(throws: Problem.self) { try ChatApps.connectClaude(helper: "/x", home: home) }
+        #expect(throws: Problem.self) { try ChatApps.connect(desktop, helper: "/x") }
         // A settings file that is a link to one kept elsewhere: the real file changes, and the link stays.
         let real = home.appending(path: "dotfiles.json")
         try Data(#"{"theme":"light"}"#.utf8).write(to: real)
         try FileManager.default.removeItem(at: file)
         try FileManager.default.createSymbolicLink(at: file, withDestinationURL: real)
-        try ChatApps.connectClaude(helper: "/x", home: home)
+        try ChatApps.connect(desktop, helper: "/x")
         #expect((try FileManager.default.attributesOfItem(atPath: file.path(percentEncoded: false))[.type] as? FileAttributeType) == .typeSymbolicLink)
-        #expect(((try JSONSerialization.jsonObject(with: Data(contentsOf: real)) as? [String: Any])?["mcpServers"] as? [String: Any])?["climbos"] != nil)
+        #expect(((try JSONSerialization.jsonObject(with: Data(contentsOf: real)) as? [String: Any])?["mcpServers"] as? [String: Any])?["climbos-local"] != nil)
         #expect(MCPServer.appName("claude-ai") == "Claude Desktop" && MCPServer.appName("claude-code") == "Claude Code" && MCPServer.appName("openai-mcp") == "ChatGPT")
+    }
+
+    /// Profiles of Claude Desktop and Claude Code are listed, the climbos.app connector stays, and climbOS's own old entry is renamed.
+    @Test func everyChatAppOnThisMacIsListedAndConnected() throws {
+        let home = try temporary(), files = FileManager.default, helper = "/Applications/climbOS.app/Contents/Helpers/climbos-mcp"
+        func write(_ path: String, _ text: String) throws {
+            let url = home.appending(path: path)
+            try files.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try Data(text.utf8).write(to: url)
+        }
+        try write("Library/Application Support/ClaudeProfiles/work/claude_desktop_config.json", #"{"mcpServers":{"climbos":{"command":"/Applications/climbOS.app/Contents/Helpers/climbos-mcp"}}}"#)
+        try write("Library/Application Support/ClaudeProfiles/work/claude-config/.claude.json", #"{"mcpServers":{"climbos":{"type":"http","url":"https://climbos.app/api/mcp"}},"userID":"u"}"#)
+        try files.setAttributes([.posixPermissions: 0o600], ofItemAtPath: home.appending(path: "Library/Application Support/ClaudeProfiles/work/claude-config/.claude.json").path(percentEncoded: false))
+        try write(".codex/config.toml", "model = \"gpt\"\n\n[mcp_servers.other]\ncommand = \"/bin/echo\"\n\n[mcp_servers.climbos-local]\ncommand = \"/old/climbos-mcp\"\n\n[mcp_servers.climbos-local.env]\nA = \"1\"\n\n[profiles.fast]\nmodel = \"o\"\n")
+        let all = ChatApps.targets(home: home, environment: [:])
+        #expect(all.map(\.label) == ["Claude Desktop", "Claude Desktop, profile work", "Claude Code", "Claude Code, profile work", "ChatGPT and Codex"])
+        let profile = all[1], code = all[3], codex = all[4]
+        #expect(ChatApps.note(of: profile)?.contains("old name") == true && ChatApps.note(of: code)?.contains("climbos.app connector") == true)
+        try ChatApps.connect(profile, helper: helper)
+        let desktop = try JSONSerialization.jsonObject(with: Data(contentsOf: profile.file)) as? [String: Any]
+        #expect((desktop?["mcpServers"] as? [String: Any])?.keys.sorted() == ["climbos-local"])
+        try ChatApps.connect(code, helper: helper)
+        let cli = try JSONSerialization.jsonObject(with: Data(contentsOf: code.file)) as? [String: Any], servers = cli?["mcpServers"] as? [String: Any]
+        #expect(cli?["userID"] as? String == "u" && (servers?["climbos"] as? [String: Any])?["url"] as? String == "https://climbos.app/api/mcp")
+        #expect((servers?["climbos-local"] as? [String: Any])?["type"] as? String == "stdio" && (servers?["climbos-local"] as? [String: Any])?["command"] as? String == helper)
+        #expect((try files.attributesOfItem(atPath: code.file.path(percentEncoded: false))[.posixPermissions] as? Int) == 0o600)
+        #expect(ChatApps.state(of: codex, helper: helper) == .outdated)
+        try ChatApps.connect(codex, helper: helper)
+        let toml = try String(contentsOf: codex.file, encoding: .utf8)
+        #expect(toml == "model = \"gpt\"\n\n[mcp_servers.other]\ncommand = \"/bin/echo\"\n\n[profiles.fast]\nmodel = \"o\"\n\n[mcp_servers.climbos-local]\nargs = []\ncommand = \"\(helper)\"\n")
+        #expect(ChatApps.state(of: codex, helper: helper) == .connected)
+        let copies = try files.contentsOfDirectory(atPath: home.appending(path: ".codex").path(percentEncoded: false)).filter { $0.hasPrefix("config.toml.climbos-backup-") }
+        #expect(copies.count == 1)
+    }
+
+    /// Copies are private from the first byte, never clash in the same second, and only the newest three stay.
+    @Test func copiesArePrivateDistinctAndFew() throws {
+        let home = try temporary(), file = home.appending(path: "config.json"), now = Date(timeIntervalSince1970: 1_800_000_000)
+        try Data("{}".utf8).write(to: file)
+        let made = try (0..<5).map { i in try ChatApps.copy(Data("\(i)".utf8), of: file, now: now) }
+        #expect(Set(made.map(\.lastPathComponent)).count == 5)
+        let left = try FileManager.default.contentsOfDirectory(atPath: home.path(percentEncoded: false)).filter { $0.contains("climbos-backup-") }.sorted()
+        #expect(left.count == 3 && left.allSatisfy { !$0.hasSuffix("backup-" + made[0].lastPathComponent.suffix(15)) })
+        #expect(Set(left) == Set(made.suffix(3).map(\.lastPathComponent)))
+        for name in left { #expect((try FileManager.default.attributesOfItem(atPath: home.appending(path: name).path(percentEncoded: false))[.posixPermissions] as? Int) == 0o600) }
+    }
+
+    /// The server may already be written as an inline table or dotted keys, values can span lines, and comments belong to what follows.
+    @Test func tomlFindsAndReplacesEveryWayOfWritingTheServer() {
+        let helper = "/Applications/climbOS.app/Contents/Helpers/climbos-mcp"
+        let inline = "[mcp_servers]\nother = { command = \"/bin/echo\" }\nclimbos-local = { command = \"/old\", args = [] }\n"
+        #expect(TOML.entry(inline, "climbos-local").command == "/old")
+        #expect(TOML.upsert(inline, "climbos-local", ["command": helper]) == "[mcp_servers]\nother = { command = \"/bin/echo\" }\n\n[mcp_servers.climbos-local]\ncommand = \"\(helper)\"\n")
+        let dotted = "[mcp_servers]\nclimbos-local.command = \"/old\"\nclimbos-local.args = [\n  \"a\",\n]\nkeep.command = \"/k\"\n"
+        #expect(TOML.entry(dotted, "climbos-local").command == "/old")
+        #expect(TOML.upsert(dotted, "climbos-local", ["command": helper]) == "[mcp_servers]\nkeep.command = \"/k\"\n\n[mcp_servers.climbos-local]\ncommand = \"\(helper)\"\n")
+        let root = "mcp_servers.climbos-local.command = '/old'\nmodel = \"x\"\n"
+        #expect(TOML.entry(root, "climbos-local").command == "/old" && TOML.upsert(root, "climbos-local", ["command": helper]).hasPrefix("model = \"x\"\n\n[mcp_servers.climbos-local]"))
+        // A [ in a multi-line string or array isn't a header.
+        let tricky = "notes = \"\"\"\n[mcp_servers.climbos-local]\ncommand = \"/fake\"\n\"\"\"\nlist = [\n  \"[mcp_servers.climbos-local]\",\n]\n"
+        #expect(!TOML.entry(tricky, "climbos-local").exists)
+        #expect(TOML.upsert(tricky, "climbos-local", ["command": helper]).hasPrefix(tricky.trimmingCharacters(in: .newlines) + "\n\n[mcp_servers.climbos-local]"))
+        // Comments just before the next table stay; comments among the server's own keys go with it.
+        let comments = "[mcp_servers.climbos-local]\n# ours\ncommand = \"/old\"\n\n# About the next one\n[mcp_servers.next]\ncommand = \"/n\"\n"
+        #expect(TOML.upsert(comments, "climbos-local", ["command": helper]) == "\n# About the next one\n[mcp_servers.next]\ncommand = \"/n\"\n\n[mcp_servers.climbos-local]\ncommand = \"\(helper)\"\n")
+        #expect(TOML.entry("[mcp_servers.\"climbos-local\"]\ncommand = \"\(helper)\"\n", "climbos-local").command == helper)
+    }
+
+    /// Claude Code's own CLI does the connecting when there is one, for the right settings folder; the file is written directly if it fails.
+    @Test func claudeCodeIsConnectedThroughItsCLIWhenThereIsOne() throws {
+        let home = try temporary(), helper = "/Applications/climbOS.app/Contents/Helpers/climbos-mcp", files = FileManager.default
+        let dir = home.appending(path: "Library/Application Support/ClaudeProfiles/work/claude-config")
+        try files.createDirectory(at: dir, withIntermediateDirectories: true)
+        // The real file lives elsewhere, through a link.
+        let real = home.appending(path: "dotfiles/claude.json")
+        try files.createDirectory(at: real.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data(#"{"mcpServers":{"climbos":{"type":"http","url":"https://climbos.app/api/mcp"}},"userID":"u"}"#.utf8).write(to: real)
+        try files.createSymbolicLink(at: dir.appending(path: ".claude.json"), withDestinationURL: real)
+        let log = home.appending(path: "cli.log"), cli = home.appending(path: "claude")
+        try Data("""
+            #!/bin/sh
+            echo "$CLAUDE_CONFIG_DIR|$*" >> '\(log.path(percentEncoded: false))'
+            [ "$2" = "add" ] || exit 0
+            [ -f '\(home.path(percentEncoded: false))/fail' ] && exit 1
+            printf '{"mcpServers":{"climbos":{"type":"http","url":"https://climbos.app/api/mcp"},"climbos-local":{"type":"stdio","command":"%s","args":[]}}}' "$7" > "$CLAUDE_CONFIG_DIR/.claude.json"
+            """.utf8).write(to: cli)
+        try files.setAttributes([.posixPermissions: 0o755], ofItemAtPath: cli.path(percentEncoded: false))
+        let code = try #require(ChatApps.targets(home: home, environment: [:]).first { $0.label == "Claude Code, profile work" })
+        #expect(code.configDir?.standardizedFileURL == dir.standardizedFileURL)
+        let done = try ChatApps.connect(code, helper: helper, claude: cli)
+        #expect(done.how == "cli" && done.backup != nil && ChatApps.state(of: code, helper: helper) == .connected)
+        #expect(try String(contentsOf: log, encoding: .utf8).contains("\(dir.path(percentEncoded: false))|mcp add --scope user climbos-local -- \(helper)"))
+        // The CLI fails: the file is written instead, and the climbos.app connector still stays.
+        try files.removeItem(at: dir.appending(path: ".claude.json"))
+        try Data(#"{"mcpServers":{"climbos":{"type":"http","url":"https://climbos.app/api/mcp"}}}"#.utf8).write(to: dir.appending(path: ".claude.json"))
+        try Data().write(to: home.appending(path: "fail"))
+        let fallback = try ChatApps.connect(code, helper: helper, claude: cli)
+        let servers = (try JSONSerialization.jsonObject(with: Data(contentsOf: dir.appending(path: ".claude.json"))) as? [String: Any])?["mcpServers"] as? [String: Any]
+        #expect(fallback.how == "file" && servers?["climbos"] != nil && ChatApps.state(of: code, helper: helper) == .connected)
+    }
+
+    /// "Open Claude" opens the launcher of the profile that has climbOS, and climbOS can tell which Claude is running.
+    @Test func theRightClaudeOpens() throws {
+        let home = try temporary(), files = FileManager.default, support = home.appending(path: "Library/Application Support")
+        for (name, id, folder) in [("Claude — UpMerch", "AAAA-1", "claude-upmerch"), ("Claude — Personal", "BBBB-2", "claude-personal")] {
+            let app = home.appending(path: "Applications/RepliClaude/\(name).app/Contents")
+            try files.createDirectory(at: app, withIntermediateDirectories: true)
+            try (["CFBundleDisplayName": name, "RCEnvironmentID": id] as NSDictionary).write(to: app.appending(path: "Info.plist"))
+            let env = support.appending(path: "RepliClaude/Environments/\(id)")
+            try files.createDirectory(at: env, withIntermediateDirectories: true)
+            try JSONSerialization.data(withJSONObject: ["storage": ["adoptedClaudeDataPath": support.appending(path: "ClaudeProfiles/\(folder)").path(percentEncoded: false)]]).write(to: env.appending(path: "manifest.json"))
+        }
+        let all = ChatOpeners.list("Claude Desktop", home: home, claude: URL(filePath: "/Applications/Claude.app"))
+        #expect(all.map(\.name) == ["Claude", "Claude — Personal", "Claude — UpMerch"])
+        #expect(ChatOpeners.best(all, connected: [support.appending(path: "ClaudeProfiles/claude-upmerch", directoryHint: .isDirectory)]).map(\.name) == ["Claude — UpMerch"])
+        #expect(ChatOpeners.best(all, connected: []).count == 3)  // none connected: the person picks
+        let running = ChatOpeners.runningClaude(home: home, commands: [
+            "/Applications/Claude.app/Contents/MacOS/Claude --user-data-dir=\(support.path(percentEncoded: false))/ClaudeProfiles/claude-upmerch --foo",
+            "/Applications/Claude.app/Contents/Frameworks/Claude Helper (Renderer).app/Contents/MacOS/Claude Helper (Renderer) --type=renderer --user-data-dir=/x",
+            "/Applications/Claude.app/Contents/MacOS/Claude",
+        ])
+        #expect(running == [support.appending(path: "ClaudeProfiles/claude-upmerch", directoryHint: .isDirectory).standardizedFileURL.path(percentEncoded: false),
+                            support.appending(path: "Claude", directoryHint: .isDirectory).standardizedFileURL.path(percentEncoded: false)])
+    }
+
+    @Test func theHelperCheckFindsWhatItOffers() throws {
+        let helper = Bundle.main.bundleURL.appending(path: "Contents/Helpers/climbos-mcp").path(percentEncoded: false)
+        let (_, tools) = try ChatCheck.run(helper).get()
+        #expect(tools.contains("next_job") && tools.contains("check_connection"))
+        #expect((try? ChatCheck.run("/nowhere/climbos-mcp").get()) == nil)
     }
 
     @Test func socketCarriesLargeMessages() async throws {

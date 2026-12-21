@@ -6,6 +6,7 @@ import { useEffect, useMemo, useState } from "react";
 import { letter } from "@climbos/engine";
 import { call, refresh, useAct, useData, type Answer } from "@/lib/call";
 import { day, plural, when } from "@/lib/format";
+import { projectHref } from "@/lib/where";
 import { Button, ButtonLink, Card, type Choice, Confirm, cx, Empty, Grade, Icon, IconButton, Menu, Notice, PageHeader, Row, Scroll, Search, Select, Sheet, Tabs, Tag, Waiting } from "@/ui/kit";
 import { MOST_AUDIENCES } from "@climbos/cloud/audiences";
 import { colorOf } from "@/lib/study";
@@ -43,7 +44,7 @@ export function usePref<T>(key: string, start: T) {
 export const useSort = () => usePref<Sort>("climbos.projects.sort", "latest");
 /** Where a site's row leads: its newest test, or the comparison it was part of. */
 export const hrefOf = (s: Site) => (s.latest.pair ? `/app/compare/${s.latest.pair}` : `/app/tests/${s.latest.uuid}`);
-export const projectHref = (host: string) => `/app/projects/${encodeURIComponent(host)}`;
+export { projectHref };
 
 // Pictures
 
@@ -121,16 +122,16 @@ type GradeFilter = (typeof GRADES)[number];
 function SiteRow({ s, picked, onPick }: { s: Site; picked: boolean; onPick: (on: boolean) => void }) {
   const [sheet, setSheet] = useState<"delete" | null>(null), items = useSiteMenu(s, setSheet, true);
   return (
-    <div className={cx("group flex min-h-15 items-center gap-3 px-4 py-2.5", picked && "bg-lime-soft/40")}>
-      <button type="button" role="checkbox" aria-checked={picked} aria-label={`Select ${s.host}`} onClick={() => onPick(!picked)} className={cx("grid size-4 shrink-0 place-items-center rounded-tiny border", picked ? "border-leaf bg-leaf text-white" : "border-line-3 bg-surface")}>{picked && <Icon name="check" size={10} />}</button>
+    <div className={cx("group relative flex min-h-15 items-center gap-3 px-4 py-2.5 hover:bg-hover", picked && "bg-lime-soft/40")}>
+      <button type="button" role="checkbox" aria-checked={picked} aria-label={`Select ${s.host}`} onClick={() => onPick(!picked)} className={cx("relative z-10 grid size-4 shrink-0 place-items-center rounded-tiny border", picked ? "border-leaf bg-leaf text-white" : "border-line-3 bg-surface")}>{picked && <Icon name="check" size={10} />}</button>
       <SiteIcon site={s} size={30} />
       <div className="min-w-0 flex-1">
-        <div className="flex min-w-0 items-center gap-2"><Link href={projectHref(s.host)} className="truncate font-medium hover:underline">{s.host}</Link>{s.pinned && <Icon name="star" size={11} label="Pinned" className="text-fg-3" />}</div>
+        <div className="flex min-w-0 items-center gap-2"><Link href={projectHref(s.host)} className="truncate font-medium after:absolute after:inset-0 hover:underline">{s.host}</Link>{s.pinned && <Icon name="star" size={11} label="Pinned" className="text-fg-3" />}</div>
         <div className="truncate text-meta text-fg-2">{s.running ? "Testing now" : `Last tested ${day(s.latest.date)}`}{` · ${plural(s.tests, "test")}`}{s.nextAt ? ` · Next ${day(s.nextAt)}` : ""}</div>
       </div>
       <Trend scores={s.trend} className="hidden sm:block" />
-      <span className="hidden w-24 text-right text-meta sm:block">{s.problems ? <Link href="/app/problems" className="text-fg-2 hover:underline">{plural(s.problems, "open problem")}</Link> : <span className="text-fg-3">No problems</span>}</span>
-      <Menu trigger={<IconButton name="ellipsis" kind="ghost" title={`More for ${s.host}`} />} items={items} />
+      <span className="hidden w-24 text-right text-meta sm:block">{s.problems ? <Link href="/app/problems" className="relative z-10 text-fg-2 hover:underline">{plural(s.problems, "open problem")}</Link> : <span className="text-fg-3">No problems</span>}</span>
+      <span className="relative z-10"><Menu trigger={<IconButton name="ellipsis" kind="ghost" title={`More for ${s.host}`} />} items={items} /></span>
       {sheet === "delete" && <DeleteConfirm hosts={[s.host]} tests={s.tests} onClose={() => setSheet(null)} />}
     </div>
   );

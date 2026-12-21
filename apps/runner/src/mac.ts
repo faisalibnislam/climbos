@@ -12,9 +12,15 @@ import { isPublic, resolve, startProxy, type Reach } from "./net.ts";
 import { Worker, type Claimed } from "./worker.ts";
 
 export type Play = { do: "play"; /** https://climbos.app */ server: string; gateway: string; test: Claimed; /** Cookies of a website the person signed in to on this Mac, as Playwright keeps them. */ signIn?: string };
-export type Told = Play | { do: "chat"; id: number; tool: string; arguments: Record<string, unknown> };
-type ToolResult = { content: ({ type: "text"; text: string } | { type: "image"; data: string; mimeType: "image/jpeg" })[]; isError: boolean };
-export type Says = { event: "started" | "ended"; uuid: string; host: string; status?: string } | { event: "refused"; uuid: string; message: string } | { event: "answer"; id: number; result: ToolResult };
+export type Told = Play | { do: "chat"; id: number; tool: string; arguments: Record<string, unknown> } | { do: "status"; id: number };
+/** What the Mac app shows about a test a chat app plays: the open question, how long it has waited, and when the chat app last called. */
+export type ChatStatus = {
+  test: { uuid: string; host: string; chat: boolean; question: number | null; since: number | null; researcher: boolean; visitor: number | null; visitors: number; paused: boolean; /** When the chat app last called during this test; null if it hasn't yet. */ called: number | null } | null;
+  /** The chat app went quiet, so the test went back to climbOS to wait. */
+  back: boolean;
+};
+export type ToolResult = { content: ({ type: "text"; text: string } | { type: "image"; data: string; mimeType: "image/jpeg" })[]; isError: boolean };
+export type Says = { event: "started" | "ended"; uuid: string; host: string; status?: string } | { event: "refused"; uuid: string; message: string } | { event: "answer"; id: number; result: ToolResult | ChatStatus };
 
 const toolResult = (text: string, images: string[] = [], isError = false): ToolResult => ({ content: [{ type: "text", text }, ...images.map((data) => ({ type: "image" as const, data, mimeType: "image/jpeg" as const }))], isError });
 
@@ -58,10 +64,12 @@ export async function reachFor(url: string): Promise<Reach> {
 }
 
 export class Helper {
-  private now: { uuid: string; run: Run; worker: Worker; chat: ChatBrain | null; done: Promise<void> } | null = null;
+  private now: { uuid: string; host: string; run: Run; worker: Worker; chat: ChatBrain | null; done: Promise<void> } | null = null;
   private ended: Run | null = null;
-  /** When a chat app last called. */
+  /** When a chat app last called, or the test started. */
   private heard = 0;
+  /** When a chat app last called during this test. */
+  private called: number | null = null;
   /** The test went back to climbOS because the chat app was away. */
   private back = false;
   /**
@@ -73,7 +81,20 @@ export class Helper {
 
   async tell(t: Told) {
     if (t.do === "play") await this.play(t);
+    else if (t.do === "status") this.say({ event: "answer", id: t.id, result: this.status() });
     else this.say({ event: "answer", id: t.id, result: await this.chat(t.tool, t.arguments) });
+  }
+
+  /** Reads only: asking doesn't count as the chat app calling. */
+  status(): ChatStatus {
+    const now = this.now;
+    if (!now) return { test: null, back: this.back };
+    const engine = now.worker.engine(now.uuid), run = engine?.run ?? now.run, q = now.chat?.question ?? null;
+    const at = run.visits.findIndex((v) => "browsing" in v.status || "interview" in v.status);
+    return {
+      test: { uuid: now.uuid, host: now.host, chat: now.chat !== null, question: q?.number ?? null, since: q ? (now.chat?.since ?? null) : null, researcher: Boolean(q?.schema), visitor: at < 0 ? null : at + 1, visitors: run.visits.length, paused: (engine?.pause ?? null) !== null, called: this.called },
+      back: this.back,
+    };
   }
 
   private async play({ server, gateway, test, signIn }: Play) {
@@ -86,9 +107,9 @@ export class Helper {
     const worker = new Worker({ cloud, proxy, reach, atOnce: 1, parallel: chat ? 1 : 4, beat: this.beat });
     const done = worker.play({ ...test, signIn: signIn ?? null }, chat ?? paid(gateway, test)), run = worker.engine(uuid)!.run;
     this.ended = null;
-    this.now = { uuid, run, worker, chat, done };
+    this.now = { uuid, host, run, worker, chat, done };
     this.say({ event: "started", uuid, host });
-    this.heard = Date.now(); this.back = false;
+    this.heard = Date.now(); this.back = false; this.called = null;
     const watch = chat ? setInterval(() => { if (chat.question && Date.now() - this.heard > this.quiet) { this.back = true; void this.stop(); } }, Math.min(5000, this.quiet / 4)) : null;
     void done.finally(async () => {
       if (watch) clearInterval(watch);
@@ -101,6 +122,7 @@ export class Helper {
 
   private async chat(tool: string, given: Record<string, unknown>): Promise<ToolResult> {
     this.heard = Date.now();
+    if (this.now) this.called = this.heard;
     try {
       const now = this.now;
       if (tool === "stop_test") {
