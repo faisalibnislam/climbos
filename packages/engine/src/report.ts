@@ -82,7 +82,7 @@ export function reportHtml(run: Run, o: ReportOptions = {}): string {
       const rows = kind === "job" ? [] : groupRows(kind, run);
       if (rows.length < 2) continue;
       h += `<h3>${e(title("group", kind))}</h3>${needsCaution(kind) ? "<p class=muted>Read with care. Differences here can come from the AI’s assumptions about people.</p>" : ""}`;
-      h += `<div class=wide><table><tr><th></th><th>${w.hides ? "Could say what it offers" : "Understood"}</th><th>Left over a problem</th><th>Clarity</th><th>Ease</th><th>Trust</th></tr>${rows.map((r) => `<tr${isSmall(r) ? " class=small" : ""}><th>${e(r.name)}</th><td>${share(r.understood, r.noticed ?? r.count, "good")}</td><td>${share(r.friction, r.count, "bad")}</td>${[r.clarity, r.ease, r.trust].map((x) => `<td>${r.noticed === 0 ? "–" : one(x)}</td>`).join("")}</tr>`).join("")}</table></div>`;
+      h += `<div class=wide><table><tr><th></th><th>${w.hides ? `Could say what it ${w.it === "ad" ? "offers" : "was for"}` : "Understood"}</th><th>Left over a problem</th><th>Clarity</th><th>Ease</th><th>Trust</th></tr>${rows.map((r) => `<tr${isSmall(r) ? " class=small" : ""}><th>${e(r.name)}</th><td>${share(r.understood, r.noticed ?? r.count, "good")}</td><td>${share(r.friction, r.count, "bad")}</td>${[r.clarity, r.ease, r.trust].map((x) => `<td>${r.noticed === 0 ? "–" : one(x)}</td>`).join("")}</tr>`).join("")}</table></div>`;
     }
     section("By age and other groups", h, `Ratings are out of 5${w.hides ? ` and come only from ${w.many} who noticed the ${w.it}` : ""}. Groups ${w.hides ? "where fewer than 3 noticed it" : `of one or two ${w.many}`} are gray: they describe those individuals, not a group.`);
   }

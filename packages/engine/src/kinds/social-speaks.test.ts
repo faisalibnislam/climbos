@@ -34,6 +34,7 @@ describe("the reasons to be there", () => {
     for (const type of ["profile", "prototype"] as const) {
       const r = await analyst((a) => a.situations(run.visits, run.site!, E.KINDS[type]!, subject(type)));
       expect(system(r)).toContain(`a reason in their own life ${E.KINDS[type]!.reason}, and a budget`);
+      expect(system(r).includes("not interested in it at all")).toBe(type === "prototype");
       expect(system(r)).not.toMatch(/make this search|came across|\bads?\b|a link/);
     }
   });
@@ -55,8 +56,8 @@ describe("the analyst of the five", () => {
   });
   it("reads what each person did, after why they left", async () => {
     const text = userText(await analyse(as(subject("socialAd"), "/", "/", "/own/like")));
-    expect(text).toMatch(/\n  left: [^\n]+\n  in the feed: stopped at step 1, liked it\n/);
-    expect(text.match(/\n  in the feed: scrolled past/g)).toHaveLength(E.completed(run).length - 1);
+    expect(text).toMatch(/\n  left: [^\n]+\n  in the feed: first tapped it at step 1, liked it\n/);
+    expect(text.match(/\n  in the feed: did nothing with it/g)).toHaveLength(E.completed(run).length - 1);
     expect(userText(await analyse(as(subject("banner"), "/", "/ad/own/1")))).toContain("  on the article: clicked the 300x250 banner\n");
     for (const s of [undefined, subject("page"), subject("newsletter"), subject("searchAd")]) expect(userText(await analyse(as(s, "/", "/own/like")))).not.toMatch(/in the feed:|on the article:|on the profile:|in the prototype:/);
   });
@@ -78,8 +79,8 @@ describe("the analyst of the five", () => {
     const r = as(subject("socialPost"), "/", "/own/like"), n = E.completed(r).length;
     for (const v of E.completed(r)) v.interview!.noticed = false;
     const asked = await analyse(r);
-    expect(userText(asked).match(/in the feed: scrolled past, didn't notice the post\n/g)).toHaveLength(n - 1);
-    expect(userText(asked)).toContain("in the feed: stopped at step 0, liked it\n");
+    expect(userText(asked).match(/in the feed: did nothing with it, didn't notice the post\n/g)).toHaveLength(n - 1);
+    expect(userText(asked)).toContain("in the feed: first tapped it at step 0, liked it\n");
     expect(system(asked)).toContain(`${n - 1} of ${n} viewers didn't notice the post. Lead with that and don't call the post unclear.`);
   });
   it("describes only what is under test", async () => {

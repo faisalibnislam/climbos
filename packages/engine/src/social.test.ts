@@ -6,7 +6,7 @@ import { bannerActs, bannerSummary, chatSummary, clean, completed, didLine, esca
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const base = (raw as any).run as Run, one = completed(base)[0]!, host = "https://scene.climbos.invalid";
 const names = ["Ana Reyes", "Ben Okoro", "Cleo Hart", "Dev Rao", "Eli Stone", "Fay Lund", "Gus Pell", "Hana Ito", "Ivo Kral", "Jo Marsh"];
-const people: Persona[] = names.map((name, i) => ({ ...one.persona, id: `p${i}`, name }));
+const people: Persona[] = names.map((name, i) => ({ ...one.persona, id: `p${i}`, name, age: i % 2 ? 65 : 22 }));
 type At = string | { path: string; type?: string; stopped?: string; dead?: boolean };
 /** Someone who stood on these pages, one step each. A plain path is a click; `type` is what they typed there. */
 const visit = (paths: At[], who = people[0]!, noticed = true): Visit => ({
@@ -64,11 +64,11 @@ describe("a run in the feed", () => {
     const r = group(ad, ["/"], ["/", "/"], ["/"], ["/"]), h = socialFigures(r);
     expect(feedSummary(r)).toEqual({ viewers: 4, stopped: 0, more: 0, watched: 0, sound: 0, liked: 0, commented: 0, shared: 0, engaged: 0, clicked: 0, hid: 0, video: false, comments: [] });
     expect(h).toContain("What viewers did in the feed");
-    expect(h).toContain("Nobody stopped on it. That is the finding.");
+    expect(h).toContain("Nobody tapped, liked or opened it.");
     expect(h).toContain("<b>0 of 4</b>");
     expect(h).toContain(escapeHtml(KINDS.socialAd!.caveat!));
     expect(h).not.toMatch(/NaN|undefined/);
-    expect(socialFigures(group(ad, ["/own/like"]))).not.toContain("Nobody stopped");
+    expect(socialFigures(group(ad, ["/own/like"]))).not.toContain("Nobody tapped");
   });
   it("shows what they wrote as typed, and the video rows only for a video", () => {
     const r = group(post, [{ path: "/own/comment", type: "<script>alert(1)</script>" }, "/own/comment/sent"], ["/", { path: "/own/comment", type: "not posted" }]), h = socialFigures(r);
@@ -80,12 +80,19 @@ describe("a run in the feed", () => {
     expect(h).not.toContain("Watched past 3 seconds");
     expect(socialFigures(group(subject("socialAd", { files: [file("a.mp4", "video/mp4")] }), ["/"]))).toMatch(/Watched past 3 seconds[\s\S]*Turned the sound on/);
   });
-  it("someone who hid it didn't scroll past, and a test nobody finished has no part", () => {
-    expect(socialFigures(group(ad, ["/own/hide"], ["/"]))).toMatch(/Scrolled past<\/span>.*?<b>1 of 2<\/b>/);
+  it("someone who hid it did something, and a test nobody finished has no part", () => {
+    expect(socialFigures(group(ad, ["/own/hide"], ["/"]))).toMatch(/Did nothing with it<\/span>.*?<b>1 of 2<\/b>/);
     const none = run(ad, [failed(visit(["/"]))]);
     expect(socialPart(none)).toBeNull();
     expect(socialFigures(none)).toBe("");
     for (const s of [undefined, subject("newsletter"), subject("searchAd")]) expect(socialPart(group(s, ["/"]))).toBeNull();
+  });
+  it("counts who noticed it first, and never claims to know who scrolled past", () => {
+    const r = run(ad, [visit(["/"], people[0], true), visit(["/"], people[1], false), visit(["/own/like"], people[2], false)]), h = socialFigures(r);
+    expect(h).toMatch(/<div class=rf-units><div><span[^>]*>Noticed it<\/span>.*?<b>2 of 3<\/b><\/div><div><span[^>]*>Did something with it<\/span>.*?<b>1 of 3<\/b><\/div><div><span[^>]*>Did nothing with it<\/span>.*?<b>2 of 3<\/b>/);
+    const v = feedVersusFigures([r, group(ad, ["/"], ["/"], ["/"])], ["A", "B"]);
+    expect(v).toMatch(/Noticed it<\/th><td><b>2<\/b> of 3<\/td><td><b>3<\/b> of 3<\/td><\/tr><tr><th>Did something with it/);
+    for (const x of [h, v]) expect(x).not.toMatch(/scrolled past|stopped/i);
   });
   it("compares only people who finished every side", () => {
     const a = group(ad, ["/own/like"], ["/ad/own"], ["/"]), b = group(ad, ["/"], ["/own/more"], ["/"]), c = group(ad, ["/"], ["/"], ["/own/share"]);
@@ -162,13 +169,13 @@ describe("the screens", () => {
 describe("the analyst's line", () => {
   const line = (s: Subject | undefined, ...p: At[]) => { const r = group(s, p); return didLine(r.setup, r.visits[0]!); };
   it("says only what happened, and names the step where they did it", () => {
-    expect(line(ad, "/", "/", "/", "/own/watch", "/own/like", { path: "/own/comment", type: "So good" }, "/own/comment/sent")).toBe("  in the feed: stopped at step 2, watched past 3 seconds, liked it, wrote “So good”");
-    expect(line(ad, "/", "/", "/ad/own")).toBe("  in the feed: stopped at step 1, tapped through at step 1");
-    expect(line(ad, "/", "/own/more", "/", "/ad/own")).toBe("  in the feed: stopped at step 0, read the whole text, tapped through at step 2");
-    expect(line(ad, "/")).toBe("  in the feed: scrolled past");
-    expect(line(ad, "/", "/post/1", "/post/2")).toBe("  in the feed: scrolled past, opened 2 other posts");
+    expect(line(ad, "/", "/", "/", "/own/watch", "/own/like", { path: "/own/comment", type: "So good" }, "/own/comment/sent")).toBe("  in the feed: first tapped it at step 2, watched past 3 seconds, liked it, wrote “So good”");
+    expect(line(ad, "/", "/", "/ad/own")).toBe("  in the feed: first tapped it at step 1, tapped through at step 1");
+    expect(line(ad, "/", "/own/more", "/", "/ad/own")).toBe("  in the feed: first tapped it at step 0, read the whole text, tapped through at step 2");
+    expect(line(ad, "/")).toBe("  in the feed: did nothing with it");
+    expect(line(ad, "/", "/post/1", "/post/2")).toBe("  in the feed: did nothing with it, opened 2 other posts");
     expect(line(ad, "/", "/own/hide")).toBe("  in the feed: hid it");
-    expect(line(ad, "/", { path: "/own/comment", type: "Hm" })).toBe("  in the feed: stopped at step 0, started a comment and didn't post it");
+    expect(line(ad, "/", { path: "/own/comment", type: "Hm" })).toBe("  in the feed: first tapped it at step 0, started a comment and didn't post it");
     const banners = subject("banner", { fields: { sizes: "300x250" } });
     expect(line(banners, "/", "/ad/own/1")).toBe("  on the article: clicked the 300x250 banner");
     expect(line(banners, "/", "/ad/2")).toBe("  on the article: clicked no banner");
@@ -197,6 +204,8 @@ describe("people who never noticed it", () => {
     expect(card.scores.find((s) => s.id === "trust")!).toMatchObject({ value: 100, basis: `The trust rating of ${who} who noticed the ${it}.` });
     expect(executive(r)!.people).toMatchObject({ of: 6, understood: 4, noticed: 4 });
     expect(groupRows("device", r).reduce((n, g) => n + g.noticed!, 0)).toBe(4);
+    expect(reportHtml(r)).toContain(it === "ad" ? "Could say what it offers" : "Could say what it was for");
+    if (it === "post") expect(reportHtml(r)).not.toContain("Could say what it offers");
     for (const h of [overview(r), reportHtml(r)]) { expect(h).toContain("of the 4 who noticed it"); expect(h).not.toMatch(/NaN|searcher/); }
   });
   test.each(all)("a %s most people missed has no grade and leads with that", (type, who, it) => {

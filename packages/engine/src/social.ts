@@ -1,4 +1,5 @@
 // What people did in the feed, on the article, on the profile and through the screens, read from the pages they stood on. No extra question is asked of them.
+import { judged } from "./ad.ts";
 import { block, escapeHtml as e, mark, plural, portrait, type FaceSource } from "./figures.ts";
 import { scenePath, stepBefore, underPath } from "./inbox.ts";
 import { kindOf, type Kind } from "./kinds/index.ts";
@@ -15,7 +16,7 @@ const pathsOf = (v: Visit) => v.steps.map((s) => scenePath(s.url));
 const numberAt = (path: string, page: string) => (path.startsWith(page) && /^[1-9]\d*$/.test(path.slice(page.length)) ? Number(path.slice(page.length)) : null);
 const numbersAt = (paths: string[], page: string) => [...new Set(paths.flatMap((p) => numberAt(p, page) ?? []))];
 
-/** `stoppedAt` is the first step on a page that stopping led to. Hiding it isn't stopping on it. */
+/** `stopped` is having done something with it: reading a whole post without a tap leaves no trace, so a report never says who scrolled past. `stoppedAt` is the first step on a page that led to. Hiding it doesn't count. */
 export type FeedActs = { stopped: boolean; stoppedAt: number | null; more: boolean; watched: boolean; sound: boolean; slides: number; liked: boolean; commented: boolean; comment: string | null; shared: boolean; hid: boolean; profile: boolean; clicked: boolean; others: number };
 const MOST_COMMENT = 280;
 /** What a person typed, on one line and without characters nobody sees. */
@@ -105,10 +106,10 @@ export function didLine(setup: Setup, v: Visit): string | null {
     const a = feedActs(v), paths = pathsOf(v);
     // The step named is the one where they acted, which is before the page it led to.
     const did = said([
-      a.stopped && `stopped at step ${stepBefore(v, a.stoppedAt!)}`, a.more && "read the whole text", a.slides > 0 && `looked at ${count(a.slides, "other picture")}`, a.watched && "watched past 3 seconds", a.sound && "turned the sound on", a.liked && "liked it",
+      a.stopped && `first tapped it at step ${stepBefore(v, a.stoppedAt!)}`, a.more && "read the whole text", a.slides > 0 && `looked at ${count(a.slides, "other picture")}`, a.watched && "watched past 3 seconds", a.sound && "turned the sound on", a.liked && "liked it",
       a.commented ? (a.comment ? `wrote “${a.comment}”` : "commented") : paths.includes(FEED.comment) && "started a comment and didn't post it",
       a.shared && "shared it", a.profile && "opened the account's profile", a.clicked && `tapped through at step ${stepBefore(v, paths.findIndex((p) => underPath(p, FEED.go)))}`, a.hid && "hid it",
-    ], "scrolled past");
+    ], "did nothing with it");
     return `  in the feed: ${did}${a.others ? `, opened ${count(a.others, "other post")}` : ""}`;
   }
   if (scene === "article") {
@@ -146,13 +147,13 @@ function part(run: Run, from?: FaceSource): Part | null {
   if (!completed(run).length) return null;
   const caveat = note(kindOf(run.setup).caveat), feed = feedSummary(run), article = bannerSummary(run), profile = profileSummary(run), screens = screensSummary(run);
   if (feed) {
-    const of = feed.viewers, passed = completed(run).map(feedActs).filter((a) => !a.stopped && !a.hid).length;
+    const of = feed.viewers, idle = completed(run).map(feedActs).filter((a) => !a.stopped && !a.hid).length;
     const table = rows([
-      ["Stopped on it", feed.stopped], ["Scrolled past", passed], ["Read the whole text", feed.more], ...(feed.video ? [["Watched past 3 seconds", feed.watched], ["Turned the sound on", feed.sound]] as [string, number][] : []),
+      ["Noticed it", judged(run).length], ["Did something with it", feed.stopped], ["Did nothing with it", idle], ["Read the whole text", feed.more], ...(feed.video ? [["Watched past 3 seconds", feed.watched], ["Turned the sound on", feed.sound]] as [string, number][] : []),
       ["Liked it", feed.liked], ["Commented", feed.commented], ["Shared it", feed.shared], ["Tapped through", feed.clicked], ["Hid it", feed.hid],
     ], of);
     const wrote = feed.comments.map((c) => `<blockquote><bdi>“${e(c.text)}”</bdi> <span class="rf-who muted">${portrait(c.persona, from, "rf-small-face")}<span>${e(c.persona.name)}</span></span></blockquote>`).join("");
-    return { title: "What viewers did in the feed", note: `Shown to ${plural(of, "viewer")}, among made-up posts. ${SEVERAL}`, body: `${feed.stopped ? "" : "<p><b>Nobody stopped on it. That is the finding.</b></p>"}${table}${wrote && `<h3>What they wrote</h3>${wrote}`}${caveat}` };
+    return { title: "What viewers did in the feed", note: `Shown to ${plural(of, "viewer")}, among made-up posts. ${SEVERAL}`, body: `${feed.stopped ? "" : "<p><b>Nobody tapped, liked or opened it.</b></p>"}${table}${wrote && `<h3>What they wrote</h3>${wrote}`}${caveat}` };
   }
   if (article) {
     const names = article.sizes.map((s) => (s.slot ? `${s.name}, ${s.slot.replace("x", " × ")}` : s.name)), seen = new Map<string, number>();
@@ -188,8 +189,9 @@ export function feedVersusFigures(runs: Run[], names: string[], from?: FaceSourc
   const n = v.people.length, title = "What viewers did in the feed", caveat = note(kindOf(runs[0]!.setup).caveat);
   if (!n) return block(title, "Nobody finished every side, so there is nothing to compare.", caveat);
   const heads = `<tr><th></th>${names.map((x) => `<th>${e(x)}</th>`).join("")}</tr>`;
-  const sums = ([["Stopped on it", "stopped"], ["Liked, commented or shared", "engaged"], ["Tapped through", "clicked"]] as const).map(([name, key]) => `<tr><th>${name}</th>${v.sides.map((s) => `<td><b>${s[key]}</b> of ${n}</td>`).join("")}</tr>`).join("");
-  // A mark under each side the person stopped on.
-  const people = v.people.map((p) => `<tr><th><span class=rf-who>${portrait(p.persona, from, "rf-small-face")}<span>${e(p.persona.name)}</span></span></th>${p.stopped.map((s) => `<td>${s ? `${mark("good")}<span class=rf-sr>Stopped</span>` : "<span class=rf-sr>Didn’t stop</span>"}</td>`).join("")}</tr>`).join("");
+  const same = new Set(v.people.map((p) => p.persona.id)), noticed = `<tr><th>Noticed it</th>${runs.map((r) => `<td><b>${judged(r).filter((x) => same.has(x.persona.id)).length}</b> of ${n}</td>`).join("")}</tr>`;
+  const sums = noticed + ([["Did something with it", "stopped"], ["Liked, commented or shared", "engaged"], ["Tapped through", "clicked"]] as const).map(([name, key]) => `<tr><th>${name}</th>${v.sides.map((s) => `<td><b>${s[key]}</b> of ${n}</td>`).join("")}</tr>`).join("");
+  // A mark under each side the person did something with.
+  const people = v.people.map((p) => `<tr><th><span class=rf-who>${portrait(p.persona, from, "rf-small-face")}<span>${e(p.persona.name)}</span></span></th>${p.stopped.map((s) => `<td>${s ? `${mark("good")}<span class=rf-sr>Did something</span>` : "<span class=rf-sr>Did nothing</span>"}</td>`).join("")}</tr>`).join("");
   return block(title, v.dropped ? `${plural(v.dropped, "viewer")} left out, because they didn’t finish every side.` : "The same viewers saw every side.", `<div class=rf-wide><table class="rf-table rf-many">${heads}${sums}${people}</table></div>${caveat}`);
 }

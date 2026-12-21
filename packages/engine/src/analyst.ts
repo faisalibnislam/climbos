@@ -90,7 +90,7 @@ export class Analyst {
     const r = await this.ask<{ items: { visitor: string; situation: string }[] }>(`You write realistic starting situations for ${w.aStudy}. Each gives a person a reason in their own life ${reason ?? `to open this ${w.site}`}, `
       + `${reason ? "" : "how they came across it (a search, a friend, an ad, a link), "}and a budget if money could matter. `
       + `Don't name the ${w.site}'s features, pages or wording, and don't tell them what to do: that would give the answer away. `
-      + `Vary how strong the need is. For some people the ${w.site} should be only loosely relevant, and one or two should be ${kind.scene && reason ? "not interested in it at all" : reason ? "looking for something else" : "there by mistake"}.`,
+      + `Vary how strong the need is. For some people the ${w.site} should be only loosely relevant, and one or two should be ${kind.scene === "profile" && reason ? "only checking who it is" : kind.scene && reason ? "not interested in it at all" : reason ? "looking for something else" : "there by mistake"}.`,
       [textBlock(`The ${w.site}: ${site.purpose} It is meant for: ${site.audience}\n\nThe ${w.readers}:\n${people}${arrives ? `\n\n${arrives}` : ""}`)],
       object({ items: array(object({ visitor: string(`The ${w.reader}'s ID, such as V01`), situation: string(`Two or three sentences addressed to the ${w.reader} as 'you'`) }), `One for every ${w.reader}`) }), "low", "situations");
     return new Map(r.items.map((i) => [i.visitor, i.situation]));
