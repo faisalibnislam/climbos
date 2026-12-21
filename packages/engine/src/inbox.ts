@@ -12,15 +12,16 @@ export const INBOX_OTHERS = 8;
 export type InboxActs = { opened: boolean; openedAt: number | null; drafted: boolean; replied: boolean; spam: boolean; deleted: boolean; unsubscribed: boolean; clicks: number; others: number };
 
 /** The path of an address, lower case, without query, hash or a closing slash. */
-const pathOf = (url: string) => (/^[a-z]+:\/\/[^/?#]*([^?#]*)/i.exec(url)?.[1] ?? url.replace(/[?#].*$/, "")).replace(/\/+$/, "").toLowerCase() || "/";
-const within = (path: string, page: string) => path === page || path.startsWith(`${page}/`);
+export const scenePath = (url: string) => (/^[a-z]+:\/\/[^/?#]*([^?#]*)/i.exec(url)?.[1] ?? url.replace(/[?#].*$/, "")).replace(/\/+$/, "").toLowerCase() || "/";
+/** Whether a path is this page or one below it. */
+export const underPath = (path: string, page: string) => path === page || path.startsWith(`${page}/`);
 
 export function inboxActs(v: Visit): InboxActs {
   const acts: InboxActs = { opened: false, openedAt: null, drafted: false, replied: false, spam: false, deleted: false, unsubscribed: false, clicks: 0, others: 0 };
   const links = new Set<string>(), others = new Set<string>();
   v.steps.forEach((s, i) => {
-    const path = pathOf(s.url);
-    if (within(path, INBOX.email)) {
+    const path = scenePath(s.url);
+    if (underPath(path, INBOX.email)) {
       acts.opened = true;
       acts.openedAt ??= i;
     }
@@ -28,9 +29,9 @@ export function inboxActs(v: Visit): InboxActs {
       acts.drafted = true;
       if (s.stoppedAt != null) acts.replied = true;
     }
-    if (within(path, INBOX.sent)) acts.replied = true;
-    if (within(path, INBOX.spam)) acts.spam = true;
-    if (within(path, INBOX.deleted)) acts.deleted = true;
+    if (underPath(path, INBOX.sent)) acts.replied = true;
+    if (underPath(path, INBOX.spam)) acts.spam = true;
+    if (underPath(path, INBOX.deleted)) acts.deleted = true;
     if (path.startsWith(INBOX.unsubscribe)) acts.unsubscribed = true;
     if (path.startsWith(INBOX.link)) links.add(path);
     if (path.startsWith(INBOX.other)) others.add(path);
@@ -49,11 +50,16 @@ export function inboxSummary(run: Run): InboxSummary | null {
   return { readers: done.length, opened: n((a) => a.opened), drafted: n((a) => a.drafted), replied: n((a) => a.replied), spam: n((a) => a.spam), deleted: n((a) => a.deleted), clicked: n((a) => a.clicks > 0), unsubscribed: n((a) => a.unsubscribed) };
 }
 
+/** A steady number for a text (FNV-1a), so the same person or test always gets the same choice. */
+export function fnv1a(text: string): number {
+  let h = 2166136261;
+  for (const c of text) h = Math.imul(h ^ c.charCodeAt(0), 16777619);
+  return h >>> 0;
+}
+
 /** Whether this person reads in dark mode: a steady third, whatever their other traits. */
 export function prefersDark(p: Persona): boolean {
-  let h = 2166136261;
-  for (const c of `dark:${p.id}`) h = Math.imul(h ^ c.charCodeAt(0), 16777619);
-  return (h >>> 0) % 3 === 0;
+  return fnv1a(`dark:${p.id}`) % 3 === 0;
 }
 
 export type InboxVersus = { sides: { opened: number; replied: number; spam: number }[]; people: { persona: Persona; opened: boolean[] }[]; dropped: number };
@@ -72,7 +78,8 @@ export function inboxVersus(runs: Run[]): InboxVersus | null {
   };
 }
 
-const row = (name: string, n: number, of: number) => `<div><span>${e(name)}</span><span class=rf-marks aria-hidden=true>${of <= 25 ? mark("good").repeat(n) + mark("mid").repeat(of - n) : `<i class="rf-bar rf-good" style="width:${of ? Math.round((n / of) * 100) : 0}%"></i>`}</span><b>${n}</b></div>`;
+/** One action of a figure: its name, a mark per person and the count. */
+export const actionRow = (name: string, n: number, of: number) => `<div><span>${e(name)}</span><span class=rf-marks aria-hidden=true>${of <= 25 ? mark("good").repeat(n) + mark("mid").repeat(of - n) : `<i class="rf-bar rf-good" style="width:${of ? Math.round((n / of) * 100) : 0}%"></i>`}</span><b>${n}</b></div>`;
 
 /** What the readers did, one row per action, ending with what it can't tell. Null without an inbox or anyone who finished. */
 export function inboxPart(run: Run): { note: string; body: string } | null {
@@ -80,7 +87,7 @@ export function inboxPart(run: Run): { note: string; body: string } | null {
   if (!s || !s.readers) return null;
   // Unsubscribing has its own row: it never counts as a clicked link.
   const rows = [["Opened it", s.opened], ["Left it unopened", s.readers - s.opened], ["Started a reply", s.drafted], ["Replied", s.replied], ["Clicked a link", s.clicked], ["Unsubscribed", s.unsubscribed], ["Reported spam", s.spam], ["Deleted it", s.deleted]] as const;
-  return { note: `${plural(s.readers, kind.reader)} saw it among ${INBOX_OTHERS} other emails.`, body: `<div class=rf-units>${rows.map(([name, n]) => row(name, n, s.readers)).join("")}</div><p class=rf-note>${e(kind.caveat ?? "")}</p>` };
+  return { note: `${plural(s.readers, kind.reader)} saw it among ${INBOX_OTHERS} other emails.`, body: `<div class=rf-units>${rows.map(([name, n]) => actionRow(name, n, s.readers)).join("")}</div><p class=rf-note>${e(kind.caveat ?? "")}</p>` };
 }
 /** The same rows as a figure of their own. */
 export function inboxFigures(run: Run, _from?: FaceSource): string {

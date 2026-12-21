@@ -1,0 +1,177 @@
+import { describe, expect, test } from "vitest";
+import raw from "../shared/examples.json" with { type: "json" };
+import { AD_LIMITS, adActs, adFigures, adLength, adPart, adPosition, adShown, adSummary, adVersus, adVersusFigures, completed, headlineTable, linesOf, personas, readAd, SERP, type Device, type Persona, type Run, type Setup, type Step, type Subject, type Visit } from "./index.ts";
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const base = (raw as any).run as Run;
+const done = completed(base);
+const people = personas.slice(0, 10);
+
+type Path = string | [path: string, stoppedAt: string];
+const step = (p: Path): Step => ({ ...done[0]!.steps[0]!, url: `https://scene.climbos.invalid${typeof p === "string" ? p : p[0]}`, stoppedAt: typeof p === "string" ? undefined : p[1] });
+const visit = (paths: Path[], persona: Persona = people[0]!, device: Device = "desktop"): Visit => ({ ...done[0]!, id: persona.id, persona, device, steps: paths.map(step) });
+const lines = (word: string, n: number) => Array.from({ length: n }, (_, i) => `${word} ${i + 1}`);
+const ad = (headlines = 15, descriptions = 4, fields: Record<string, string> = {}): Subject => ({
+  type: "searchAd", title: "emergency plumber", files: [],
+  fields: { headlines: lines("Headline", headlines).join("\n"), descriptions: lines("Description", descriptions).join("\n"), sitelinks: lines("Link", 5).join("\n"), finalUrl: "https://larkfield.example/", business: "Larkfield Plumbing", seed: "one", ...fields },
+});
+const setup = (subject = ad(), who = people): Setup => ({ ...base.setup, subject, personas: who });
+const blocks = (p: Persona, adBlocker: boolean): Persona => ({ ...p, media: { networks: [], inbox: "light", adBlocker } });
+/** Four searchers on desktop. Two click the ad, and the first blocks ads. */
+const four = people.slice(0, 4).map((p, i) => blocks(p, i === 0));
+const run = (visits = [visit(["/", "/ad/own"], four[0]), visit(["/", "/ad/2", "/ad/own"], four[1]), visit(["/", "/result/5"], four[2]), visit(["/", "/"], four[3])], subject = ad()): Run =>
+  ({ ...base, setup: setup(subject, four), visits });
+const failed = (v: Visit): Visit => ({ ...v, status: { failed: { _0: "x" } }, interview: undefined });
+
+describe("reading the ad", () => {
+  test("lines lose their list marks and spare space, and keep their order and doubles", () => {
+    expect(linesOf("1. Fast repairs\r\n\r\n- Open 24/7 \r\n  Fast repairs")).toEqual(["Fast repairs", "Open 24/7", "Fast repairs"]);
+    expect(linesOf("2) One\r• Two\n*  Three   words\n3. ")).toEqual(["One", "Two", "Three words"]);
+    expect(linesOf("24/7 repairs\n1.5 hours\n-10% today")).toEqual(["24/7 repairs", "1.5 hours", "-10% today"]);
+    expect(linesOf(" \n")).toEqual([]);
+  });
+  test("lengths count as Google counts them", () => {
+    expect(adLength("Fast repairs")).toBe(12);
+    expect(adLength("修理サービス")).toBe(12);
+    expect(adLength("👍🏽 ok")).toBe(4);
+    expect(adLength("")).toBe(0);
+    expect(AD_LIMITS.headline).toBe(30);
+  });
+  test("every field comes trimmed, and a missing one is empty", () => {
+    expect(readAd({ type: "searchAd", title: " plumber ", files: [], fields: { headlines: "A\nB", path1: " repairs ", finalUrl: " https://larkfield.example " } }))
+      .toEqual({ term: "plumber", headlines: ["A", "B"], descriptions: [], finalUrl: "https://larkfield.example", path: ["repairs", ""], business: "", sitelinks: [], seed: "" });
+  });
+});
+
+describe("adShown", () => {
+  const counts = (s: Setup, device: Device, all: string[]) => all.map((h) => people.filter((p) => adShown(s, p.id, device).headlines.includes(h)).length);
+  test("on desktop everyone sees 3 headlines and 2 descriptions, shared out evenly", () => {
+    const s = setup();
+    for (const p of people) {
+      const shown = adShown(s, p.id, "desktop");
+      expect(new Set(shown.headlines).size).toBe(3);
+      expect(new Set(shown.descriptions).size).toBe(2);
+      expect(shown.sitelinks).toEqual(lines("Link", 4));
+      expect(adShown(s, p.id, "desktop")).toEqual(shown);
+    }
+    expect(counts(s, "desktop", lines("Headline", 15))).toEqual(Array(15).fill(2));
+  });
+  test("on a phone everyone sees 2 of 3 headlines and one description", () => {
+    const s = setup(ad(3));
+    for (const p of people) expect(adShown(s, p.id, "phone")).toMatchObject({ headlines: { length: 2 }, descriptions: { length: 1 }, sitelinks: lines("Link", 2) });
+    const n = counts(s, "phone", lines("Headline", 3));
+    expect(n.reduce((a, b) => a + b)).toBe(20);
+    for (const c of n) expect([6, 7]).toContain(c);
+  });
+  test("an unknown reader gets the first reader's, and the second group goes on from the first", () => {
+    const s: Setup = { ...setup(ad(), people.slice(0, 2)), confirm: { personas: people.slice(2, 4) } };
+    expect(adShown(s, "nobody", "desktop")).toEqual(adShown(s, people[0]!.id, "desktop"));
+    expect(adShown(s, people[2]!.id, "desktop")).toEqual(adShown(setup(), people[2]!.id, "desktop"));
+  });
+  test("another seed starts somewhere else, and an ad without words shows none", () => {
+    const first = (seed: string) => adShown(setup(ad(15, 4, { seed })), people[0]!.id, "desktop").headlines[0];
+    expect(new Set(["one", "two", "three", "four"].map(first)).size).toBeGreaterThan(1);
+    expect(adShown(setup(ad(0, 0, { sitelinks: "" })), people[0]!.id, "desktop")).toEqual({ headlines: [], descriptions: [], sitelinks: [] });
+  });
+  test("the ad's place is steady and uses all of the first three", () => {
+    const at = Array.from({ length: 40 }, (_, i) => adPosition(`seed ${i}`));
+    expect([...new Set(at)].sort()).toEqual([1, 2, 3]);
+    expect(adPosition("seed 1")).toBe(at[1]);
+  });
+});
+
+describe("adActs", () => {
+  const acts = (...paths: Path[]) => adActs(visit(paths));
+  test("staying on the page does nothing", () => {
+    expect(acts("/", "/")).toEqual({ clicked: false, clickedAt: null, sitelink: false, competitors: 0, organic: 0, searchedAgain: false, first: null });
+  });
+  test("the ad and its sitelinks count as a click", () => {
+    expect(acts("/", "/ad/own")).toMatchObject({ clicked: true, clickedAt: 1, sitelink: false, competitors: 0, first: "own" });
+    expect(acts("/ad/own/site/2")).toMatchObject({ clicked: true, clickedAt: 0, sitelink: true, competitors: 0 });
+    expect(acts("/ad/own?x=1#top")).toMatchObject({ clicked: true });
+    expect(acts("/ad/own/")).toMatchObject({ clicked: true });
+    expect(SERP.own).toBe("/ad/own");
+  });
+  test("other ads and results count once each, and the first one is kept", () => {
+    expect(acts("/ad/2", "/ad/2", "/result/5", "/ad/own")).toMatchObject({ competitors: 1, organic: 1, clicked: true, clickedAt: 3, first: "competitor" });
+    expect(acts("/", "/result/1", "/", "/result/2")).toMatchObject({ organic: 2, first: "organic" });
+  });
+  test("a new search counts whether it opened or was stopped", () => {
+    expect(acts("/search?q=x")).toMatchObject({ searchedAgain: true, first: "search" });
+    expect(acts(["/", "Search"], "/ad/own")).toMatchObject({ searchedAgain: true, first: "search", clicked: true });
+    expect(acts(["/ad/own", "Buy"])).toMatchObject({ searchedAgain: false, first: "own" });
+  });
+});
+
+describe("counting a run", () => {
+  test("null for a website, and one count per action otherwise", () => {
+    expect(adSummary(base)).toBeNull();
+    expect(adSummary(run())).toEqual({ searchers: 4, clicked: 2, competitor: 1, organic: 1, searchedAgain: 0, nothing: 1, blockers: 1 });
+    expect(adSummary(run([visit(["/ad/own"], four[0]), failed(visit(["/ad/own"], four[1]))]))).toMatchObject({ searchers: 1, clicked: 1 });
+  });
+  test("each headline has the people who were shown it and those who clicked", () => {
+    const table = headlineTable(run()), heads = table.filter((r) => r.part === "headline"), sum = (key: "shown" | "clicked") => heads.reduce((n, r) => n + r[key], 0);
+    expect(heads.map((r) => r.text)).toEqual(lines("Headline", 15));
+    expect(table.slice(15).map((r) => r.text)).toEqual(lines("Description", 4));
+    expect(sum("shown")).toBe(4 * 3);
+    expect(sum("clicked")).toBe(2 * 3);
+    expect(headlineTable(base)).toEqual([]);
+  });
+  test("a phone visit counts what a phone shows, and a headline typed twice has one row", () => {
+    const phones = headlineTable(run([visit(["/"], four[0], "phone")]));
+    expect(phones.filter((r) => r.shown).map((r) => r.part)).toEqual(["headline", "headline", "description"]);
+    expect(headlineTable(run(undefined, ad(0, 0, { headlines: "Same\nSame\nOther" })))).toEqual([{ text: "Same", part: "headline", shown: 4, clicked: 2 }, { text: "Other", part: "headline", shown: 4, clicked: 2 }]);
+  });
+});
+
+describe("versions compared", () => {
+  const second = run(run().visits.map((v, i) => (i === 1 ? failed(v) : v)));
+  test("leaves out people who didn't finish every side", () => {
+    const v = adVersus([run(), second, run()])!;
+    expect(v.dropped).toBe(1);
+    expect(v.people.map((p) => p.persona.id)).toEqual([four[0]!.id, four[2]!.id, four[3]!.id]);
+    expect(v.people[0]!.clicked).toEqual([true, true, true]);
+    expect(v.sides).toEqual(Array(3).fill({ clicked: 1, competitor: 0, organic: 1 }));
+  });
+  test("null for one run or a website run", () => {
+    expect(adVersus([run()])).toBeNull();
+    expect(adVersus([run(), base])).toBeNull();
+    expect(adVersusFigures([run(), base], ["A", "B"])).toBe("");
+  });
+  test("the figure counts only the people compared, headlines included", () => {
+    const h = adVersusFigures([run(), second], ["A <1>", "B"]);
+    expect(h).toContain("A &lt;1&gt;");
+    expect(h).toContain("1 searcher left out");
+    expect(h).toMatch(/Clicked your ad<\/th><td><b>1<\/b> of 3<\/td><td><b>1<\/b> of 3/);
+    expect(h).toMatch(/Did none of these<\/th><td><b>1<\/b> of 3/);
+    expect(h).toContain("1 of 3 searchers block ads. On a real results page they may never see yours.");
+    expect(h.trimEnd()).toMatch(/don’t predict click-through rate[^<]*<\/p><\/section>$/);
+  });
+});
+
+describe("figures", () => {
+  test("say what searchers did, who blocks ads and what it can't tell", () => {
+    const h = adFigures(run());
+    expect(h).toContain("What searchers did on the results page");
+    for (const [name, n] of [["Clicked your ad", 2], ["Clicked a competitor’s ad", 1], ["Clicked another result", 1], ["Searched again", 0], ["Did none of these", 1]]) expect(h).toMatch(new RegExp(`<span>${name}</span>.*?<b>${n}</b>`));
+    expect(h).toContain("1 of 4 searchers block ads. On a real results page they may never see yours.");
+    expect(h).toMatch(/don’t predict click-through rate[^<]*<\/p><\/section>$/);
+    expect(adFigures(run([visit(["/"], four[1])]))).not.toContain("block ads");
+  });
+  test("a headline fewer than 3 people saw keeps its numbers and says so", () => {
+    expect(adFigures(run()).match(/Too few saw it to say/g)!.length).toBe(headlineTable(run()).filter((r) => r.shown < 3).length);
+    expect(adFigures(run(undefined, ad(3, 2)))).toMatch(/Headline 1.*?<b>\d of [34]<\/b>/);
+  });
+  test("nothing for a website or when nobody finished", () => {
+    expect(adFigures(base)).toBe("");
+    expect(adPart(run([failed(visit(["/"], four[0]))]))).toBeNull();
+  });
+  test("ad text shows as typed and never becomes markup", () => {
+    const text = `<script>alert(1)</script>\n"><img src=x onerror=alert(1)>\n中文 שלום`;
+    for (const h of [adFigures(run(undefined, ad(0, 0, { headlines: text }))), adVersusFigures([run(undefined, ad(0, 0, { headlines: text })), run()], ["A", "B"])]) {
+      expect(h).not.toMatch(/<script|<img src=x/);
+      expect(h).toContain("&lt;script&gt;alert(1)&lt;/script&gt;");
+      expect(h).toContain("中文 שלום");
+    }
+  });
+});

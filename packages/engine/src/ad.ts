@@ -1,0 +1,164 @@
+// A search ad: what was typed in, which headlines each searcher is shown, and what they did on the results page. No extra question is asked of them.
+import { block, escapeHtml as e, mark, plural, portrait, type FaceSource } from "./figures.ts";
+import { actionRow, fnv1a, scenePath, underPath } from "./inbox.ts";
+import { kindOf } from "./kinds/index.ts";
+import { completed, type Device, type Persona, type Run, type Setup, type Subject, type Visit } from "./types.ts";
+
+/** Google's limits for a responsive search ad: characters, and how many of each. */
+export const AD_LIMITS = { headline: 30, description: 90, path: 15, sitelink: 25, business: 25, headlines: [3, 15], descriptions: [2, 4], sitelinks: 4 } as const;
+
+const WIDE = /[\u1100-\u115F\u2E80-\uA4CF\uAC00-\uD7A3\uF900-\uFAFF\uFE30-\uFE4F\uFF00-\uFF60\uFFE0-\uFFE6]/;
+const graphemes = new Intl.Segmenter("en", { granularity: "grapheme" });
+/** Length as Google counts it: an emoji is one, and a Chinese, Japanese or Korean character is two. */
+export function adLength(s: string): number {
+  let n = 0;
+  for (const { segment } of graphemes.segment(s)) n += WIDE.test(segment) ? 2 : 1;
+  return n;
+}
+
+/** One entry per line, however the list was pasted. Order and doubles are kept. */
+export const linesOf = (text: string): string[] => text.split(/\r\n|\n|\r/).map((l) => l.trimStart().replace(/^(?:\d+[.)]|[-•*])\s+/, "").replace(/\s+/g, " ").trim()).filter(Boolean);
+
+export type SearchAd = { term: string; headlines: string[]; descriptions: string[]; finalUrl: string; path: [string, string]; business: string; sitelinks: string[]; seed: string };
+export function readAd(subject: Subject): SearchAd {
+  const field = (name: string) => (subject.fields[name] ?? "").trim(), list = (name: string) => linesOf(subject.fields[name] ?? "");
+  return { term: subject.title.trim(), headlines: list("headlines"), descriptions: list("descriptions"), finalUrl: field("finalUrl"), path: [field("path1"), field("path2")], business: field("business"), sitelinks: list("sitelinks"), seed: field("seed") };
+}
+
+/** The scene's paths. The scene draws them and the engine counts them. */
+export const SERP = { list: "/", own: "/ad/own", sitelink: "/ad/own/site/", ad: "/ad/", result: "/result/", search: "/search" } as const;
+
+export type Shown = { headlines: string[]; descriptions: string[]; sitelinks: string[] };
+/** The words this reader is shown. Each reader takes the next few, so every headline is shown about as often. The second group goes on after the first. */
+export function adShown(setup: Setup, reader: string, device: Device): Shown {
+  const ad = readAd(setup.subject!), desktop = device === "desktop", start = fnv1a(ad.seed);
+  const i = Math.max(0, [...setup.personas, ...(setup.confirm?.personas ?? [])].findIndex((p) => p.id === reader));
+  const turn = (all: string[], most: number) => {
+    const n = Math.min(all.length, most);
+    return Array.from({ length: n }, (_, k) => all[(start + i * n + k) % all.length]!);
+  };
+  return { headlines: turn(ad.headlines, desktop ? 3 : 2), descriptions: turn(ad.descriptions, desktop ? 2 : 1), sitelinks: ad.sitelinks.slice(0, desktop ? 4 : 2) };
+}
+
+/** The ad's place among the four ads, from the top. */
+export const adPosition = (seed: string) => (1 + (fnv1a(`position:${seed}`) % 3)) as 1 | 2 | 3;
+
+export type AdActs = { clicked: boolean; clickedAt: number | null; sitelink: boolean; competitors: number; organic: number; searchedAgain: boolean; first: "own" | "competitor" | "organic" | "search" | null };
+export function adActs(v: Visit): AdActs {
+  const acts: AdActs = { clicked: false, clickedAt: null, sitelink: false, competitors: 0, organic: 0, searchedAgain: false, first: null };
+  const ads = new Set<string>(), results = new Set<string>();
+  v.steps.forEach((s, i) => {
+    const path = scenePath(s.url), other = /^\/ad\/(\d+)(?:\/|$)/.exec(path)?.[1], result = /^\/result\/(\d+)(?:\/|$)/.exec(path)?.[1];
+    if (underPath(path, SERP.own)) {
+      acts.clicked = true;
+      acts.clickedAt ??= i;
+      if (path.startsWith(SERP.sitelink)) acts.sitelink = true;
+      acts.first ??= "own";
+    } else if (other) {
+      ads.add(other);
+      acts.first ??= "competitor";
+    } else if (result) {
+      results.add(result);
+      acts.first ??= "organic";
+    } else if (underPath(path, SERP.search) || (path === SERP.list && s.stoppedAt != null)) {
+      // The only button to stop on the results page itself is the search button.
+      acts.searchedAgain = true;
+      acts.first ??= "search";
+    }
+  });
+  acts.competitors = ads.size;
+  acts.organic = results.size;
+  return acts;
+}
+
+const did = {
+  clicked: (a: AdActs) => a.clicked,
+  competitor: (a: AdActs) => a.competitors > 0,
+  organic: (a: AdActs) => a.organic > 0,
+  searchedAgain: (a: AdActs) => a.searchedAgain,
+  nothing: (a: AdActs) => a.first === null,
+};
+type Did = keyof typeof did;
+const ROWS: [name: string, key: Did][] = [["Clicked your ad", "clicked"], ["Clicked a competitor’s ad", "competitor"], ["Clicked another result", "organic"], ["Searched again", "searchedAgain"], ["Did none of these", "nothing"]];
+
+export type AdSummary = { searchers: number; clicked: number; competitor: number; organic: number; searchedAgain: number; nothing: number; blockers: number };
+/** How many of the finished searchers did each thing. Null when this kind of test has no results page. */
+export function adSummary(run: Run): AdSummary | null {
+  if (!kindOf(run.setup).serp) return null;
+  const done = completed(run), acts = done.map(adActs), n = (key: Did) => acts.filter(did[key]).length;
+  return { searchers: done.length, clicked: n("clicked"), competitor: n("competitor"), organic: n("organic"), searchedAgain: n("searchedAgain"), nothing: n("nothing"), blockers: done.filter((v) => v.persona.media?.adBlocker === true).length };
+}
+
+/** For each headline and description, how many finished searchers were shown it and how many of those clicked the ad. One typed twice has one row. */
+export function headlineTable(run: Run): { text: string; part: "headline" | "description"; shown: number; clicked: number }[] {
+  if (!kindOf(run.setup).serp) return [];
+  const ad = readAd(run.setup.subject!), seen = completed(run).map((v) => ({ shown: adShown(run.setup, v.persona.id, v.device), clicked: adActs(v).clicked }));
+  const rows = (part: "headline" | "description", key: "headlines" | "descriptions") => [...new Set(ad[key])].map((text) => {
+    const saw = seen.filter((s) => s.shown[key].includes(text));
+    return { text, part, shown: saw.length, clicked: saw.filter((s) => s.clicked).length };
+  });
+  return [...rows("headline", "headlines"), ...rows("description", "descriptions")];
+}
+
+export type AdVersus = { sides: { clicked: number; competitor: number; organic: number }[]; people: { persona: Persona; clicked: boolean[] }[]; dropped: number };
+/** Every side with only the people who finished them all, in the same order. */
+function together(runs: Run[]): { runs: Run[]; dropped: number } | null {
+  if (runs.length < 2 || runs.some((r) => !kindOf(r.setup).serp)) return null;
+  const finished = runs.map((r) => new Map(completed(r).map((v) => [v.persona.id, v])));
+  const everyone = [...new Set(runs.flatMap((r) => r.visits.map((v) => v.persona.id)))], keep = everyone.filter((id) => finished.every((m) => m.has(id)));
+  return { runs: runs.map((r, i) => ({ ...r, visits: keep.map((id) => finished[i]!.get(id)!) })), dropped: everyone.length - keep.length };
+}
+/** Sides compared on the same people. Anyone who didn't finish every side is left out, and counted. */
+export function adVersus(runs: Run[]): AdVersus | null {
+  const same = together(runs);
+  if (!same) return null;
+  return {
+    sides: same.runs.map((r) => { const { clicked, competitor, organic } = adSummary(r)!; return { clicked, competitor, organic }; }),
+    people: same.runs[0]!.visits.map((v, i) => ({ persona: v.persona, clicked: same.runs.map((r) => adActs(r.visits[i]!).clicked) })),
+    dropped: same.dropped,
+  };
+}
+
+const TITLE = "What searchers did on the results page";
+/** Fewer people than this can't say anything about a headline. */
+const ENOUGH = 3;
+/** The ad's words, each with how many who saw it clicked the ad. */
+function words(run: Run, side?: string): string {
+  const table = headlineTable(run);
+  const part = (name: string, rows: typeof table) => {
+    if (!rows.length) return "";
+    const lines = rows.map((r) => {
+      const marks = r.shown <= 25 ? mark("good").repeat(r.clicked) + mark("mid").repeat(r.shown - r.clicked) : `<i class="rf-bar rf-good" style="width:${Math.round((r.clicked / r.shown) * 100)}%"></i>`;
+      return `<div><span style="overflow-wrap:anywhere"><bdi>${e(r.text)}</bdi>${r.shown < ENOUGH ? "<br><small>Too few saw it to say</small>" : ""}</span><span class=rf-marks aria-hidden=true>${marks}</span><b>${r.clicked} of ${r.shown}</b></div>`;
+    }).join("");
+    return `<h3>${e(side ? `${side}: ${name.toLowerCase()}` : name)}</h3><p class=rf-note>Clicked the ad, of the searchers who were shown each one.</p><div class=rf-units>${lines}</div>`;
+  };
+  return part("Headlines", table.filter((r) => r.part === "headline")) + part("Descriptions", table.filter((r) => r.part === "description"));
+}
+/** The last lines: who may never see a real ad, and what the figure can't tell. */
+const ending = (run: Run, s: AdSummary) => `${s.blockers ? `<p class=rf-note>${s.blockers} of ${plural(s.searchers, "searcher")} block${s.searchers === 1 ? "s" : ""} ads. On a real results page they may never see yours.</p>` : ""}<p class=rf-note>${e(kindOf(run.setup).caveat ?? "")}</p>`;
+
+/** What the searchers did, one row per action, then the ad's words, ending with what it can't tell. Null without a results page or anyone who finished. */
+export function adPart(run: Run): { note: string; body: string } | null {
+  const s = adSummary(run);
+  if (!s || !s.searchers) return null;
+  return { note: `${plural(s.searchers, "searcher")} saw it among other ads and results. One person can be in several rows.`, body: `<div class=rf-units>${ROWS.map(([name, key]) => actionRow(name, s[key], s.searchers)).join("")}</div>${words(run)}${ending(run, s)}` };
+}
+/** The same rows as a figure of their own. */
+export function adFigures(run: Run, _from?: FaceSource): string {
+  const part = adPart(run);
+  return part ? block(TITLE, part.note, part.body) : "";
+}
+
+/** The sides side by side, on the people who finished every one. */
+export function adVersusFigures(runs: Run[], names: string[], from?: FaceSource): string {
+  const same = together(runs), v = adVersus(runs);
+  if (!same || !v) return "";
+  const n = v.people.length, sums = same.runs.map((r) => adSummary(r)!);
+  const heads = `<tr><th></th>${names.map((x) => `<th>${e(x)}</th>`).join("")}</tr>`;
+  const rows = ROWS.map(([name, key]) => `<tr><th>${e(name)}</th>${sums.map((s) => `<td><b>${s[key]}</b> of ${n}</td>`).join("")}</tr>`).join("");
+  // A mark under each side whose ad the person clicked.
+  const people = v.people.map((p) => `<tr><th><span class=rf-who>${portrait(p.persona, from, "rf-small-face")}<span>${e(p.persona.name)}</span></span></th>${p.clicked.map((c) => `<td>${c ? `${mark("good")}<span class=rf-sr>Clicked</span>` : "<span class=rf-sr>Not clicked</span>"}</td>`).join("")}</tr>`).join("");
+  const note = v.dropped ? `${plural(v.dropped, "searcher")} left out, because they didn’t finish every side.` : "The same searchers saw every side.";
+  return block(TITLE, note, `<div class=rf-wide><table class="rf-table rf-many">${heads}${rows}${people}</table></div>${n ? same.runs.map((r, i) => words(r, names[i])).join("") : ""}${ending(same.runs[0]!, sums[0]!)}`);
+}
