@@ -1,19 +1,19 @@
-// Files people upload for a test (a PDF, a picture). Only the web server calls these.
+// Files people upload for a test (a PDF, a picture). Only the web server calls these, for a person, an API key or a connected app.
 // A file is read back by the runner through `runs.asset`, never through a public link.
 import { v } from "convex/values";
 import { internal } from "./_generated/api";
 import { internalMutation, internalQuery } from "./_generated/server";
-import { member } from "./access";
+import { caller, member } from "./access";
 import { DAY, fail } from "./lib";
 import { MAX_SIZE, MIMES, NOTES } from "./uploads";
 
 export { MAX_SIZE, MIMES };
 
-/** A place to send one file. Members and up, like starting a test. */
+/** A place to send one file. Whoever may start a test: members and up, or a key or app with runs:write. */
 export const uploadUrl = internalMutation({
   args: { token: v.string(), team: v.id("teams") },
   returns: v.string(),
-  handler: async (ctx, args) => { await member(ctx, args.token, args.team); return await ctx.storage.generateUploadUrl(); },
+  handler: async (ctx, args) => { await caller(ctx, args.token, args.team, "runs:write"); return await ctx.storage.generateUploadUrl(); },
 });
 
 /** Keeps an uploaded file for the team. It joins its test when the test starts. */
@@ -21,23 +21,27 @@ export const add = internalMutation({
   args: { token: v.string(), team: v.id("teams"), file: v.id("_storage"), name: v.string(), mime: v.string(), size: v.number() },
   returns: v.id("assets"),
   handler: async (ctx, args) => {
-    const { user } = await member(ctx, args.token, args.team);
+    // A key's upload is kept as the team owner's.
+    const { team, user } = await caller(ctx, args.token, args.team, "runs:write");
     const stored = await ctx.db.system.get(args.file);
     const refuse = async (code: string, message: string): Promise<never> => { if (stored) await ctx.storage.delete(args.file); return fail(code, message); };
     if (!stored) fail("not_found", "That file didn’t arrive. Try again.");
     if (args.size > MAX_SIZE || stored.size > MAX_SIZE) await refuse("too_big", "Files can be 25 MB at most.");
     if (stored.contentType && stored.contentType !== args.mime) await refuse("invalid", "That file isn’t the kind it says it is.");
     if (!MIMES.includes(args.mime)) await refuse("invalid", "climbOS can’t read that kind of file.");
-    return await ctx.db.insert("assets", { team: args.team, file: args.file, name: args.name.slice(0, 200), mime: args.mime, size: stored.size, by: user._id, at: Date.now(), linked: false });
+    return await ctx.db.insert("assets", { team: args.team, file: args.file, name: args.name.slice(0, 200), mime: args.mime, size: stored.size, by: user?._id ?? team.owner, at: Date.now(), linked: false });
   },
 });
 
-/** What the team's own uploads are called, for the ids asked about. An id of another team, or one that is gone, is left out. */
+/**
+ * What the team's own uploads are called, for the ids asked about. An id of another team, or one that is gone, is left out.
+ * Read while starting a test, so it asks what starting does.
+ */
 export const info = internalQuery({
   args: { token: v.string(), team: v.id("teams"), ids: v.array(v.string()) },
   returns: v.array(v.object({ id: v.string(), name: v.string(), mime: v.string(), size: v.number() })),
   handler: async (ctx, args) => {
-    await member(ctx, args.token, args.team);
+    await caller(ctx, args.token, args.team, "runs:write");
     const found = [];
     for (const raw of new Set(args.ids.slice(0, 10))) {
       const id = ctx.db.normalizeId("assets", raw), row = id ? await ctx.db.get(id) : null;

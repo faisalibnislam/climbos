@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import type { Id } from "../convex/_generated/dataModel";
 import { internal as i } from "../convex/_generated/api";
 import schema from "../convex/schema";
-import { b64url, totpAt } from "../convex/lib";
+import { b64url, sha256, totpAt } from "../convex/lib";
 import { DOLLAR } from "../convex/money";
 
 const modules = import.meta.glob("../convex/**/*.ts");
@@ -162,6 +162,47 @@ describe("assets", () => {
     await t.mutation(i.assets.sweep, {});
     expect(await t.run(async (c) => c.db.get(lonely))).toBeNull();
     expect(await t.run(async (c) => (await c.db.query("assets").collect()).length)).toBe(600);
+  });
+});
+
+/** An API key of the team with these permissions, the way keys.create stores one. */
+async function apiKey(t: T, team: Id<"teams">, scopes: ("runs:read" | "runs:write")[]) {
+  const key = `cos_${crypto.randomUUID()}`, hash = await sha256(key);
+  await t.run(async (c) => { const owner = (await c.db.get(team))!.owner; await c.db.insert("apiKeys", { team, name: "k", hash, tail: key.slice(-4), scopes, by: owner, createdAt: Date.now() }); });
+  return key;
+}
+
+describe("assets from an API key or a connected app", () => {
+  test("a key that may start tests uploads a file and names it, for its own team only", async () => {
+    const t = start(), ann = await join(t, "ann@x.test"), bob = await join(t, "bob@x.test"), key = await apiKey(t, ann.team, ["runs:read", "runs:write"]);
+    expect(typeof (await t.mutation(i.assets.uploadUrl, { token: key, team: ann.team }))).toBe("string");
+    const id = await t.mutation(i.assets.add, { token: key, team: ann.team, file: await put(t), name: "flyer.pdf", mime: "application/pdf", size: 100 });
+    expect(await t.query(i.assets.info, { token: key, team: ann.team, ids: [id] })).toEqual([{ id, name: "flyer.pdf", mime: "application/pdf", size: 100 }]);
+    // Kept as the team owner's upload, so it can be cleaned up and joined to the test like any other.
+    expect((await t.run(async (c) => c.db.get(id)))!.by).toBe(await t.run(async (c) => (await c.db.get(ann.team))!.owner));
+    expect(await code(t.mutation(i.assets.uploadUrl, { token: key, team: bob.team }))).toBe("not_found");
+    expect(await code(t.query(i.assets.info, { token: key, team: bob.team, ids: [id] }))).toBe("not_found");
+  });
+  test("a key starts a Page test from a PDF link: the web server's calls, in order", async () => {
+    const t = start(), ann = await join(t, "ann@x.test"), key = await apiKey(t, ann.team, ["runs:read", "runs:write"]);
+    await credit(t, ann.team);
+    // The web server fetched the PDF once; now it finds the key's team, keeps the file, names it and starts the test.
+    const { team } = await t.query(i.models.ofTeam, { token: key, team: null });
+    expect(typeof (await t.mutation(i.assets.uploadUrl, { token: key, team }))).toBe("string");
+    const asset = await t.mutation(i.assets.add, { token: key, team, file: await put(t), name: "brief.pdf", mime: "application/pdf", size: 100 });
+    expect(await t.query(i.assets.info, { token: key, team, ids: [asset] })).toHaveLength(1);
+    const run = await create(t, { token: key, team }, bodyWith(asset), { source: "api" });
+    expect(run).toMatchObject({ status: "queued", subject: "page" });
+    expect(await links(t, asset)).toBe(1);
+  });
+  test("a read-only key and a viewer's connected app are refused", async () => {
+    const t = start(), ann = await join(t, "ann@x.test"), viewer = await add(t, ann, "v@x.test", "viewer"), reader = await apiKey(t, ann.team, ["runs:read"]);
+    expect(await code(t.mutation(i.assets.uploadUrl, { token: reader, team: ann.team }))).toBe("forbidden");
+    expect(await code(t.mutation(i.assets.add, { token: reader, team: ann.team, file: await put(t), name: "a.pdf", mime: "application/pdf", size: 100 }))).toBe("forbidden");
+    const app = "cos_at_viewer-app", user = await t.run(async (c) => (await c.db.query("users").withIndex("by_email", (q) => q.eq("email", "v@x.test")).unique())!._id);
+    await t.run(async (c) => { await c.db.insert("oauthGrants", { kind: "access", hash: await sha256(app), client: "c1", user, team: ann.team, scopes: ["runs:read", "runs:write"], family: "f1", createdAt: Date.now(), expiresAt: Date.now() + 3_600_000 }); });
+    expect(await code(t.mutation(i.assets.uploadUrl, { token: app, team: ann.team }))).toBe("forbidden");
+    expect(await code(t.mutation(i.assets.uploadUrl, viewer))).toBe("forbidden");
   });
 });
 
