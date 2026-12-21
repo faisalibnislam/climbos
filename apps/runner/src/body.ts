@@ -1,6 +1,7 @@
 // The test as the worker saves it: everything but the visits, which are saved one by one. The cloud refuses a body over its limit,
 // and a save it refuses would stop the test, so a body that is too big gives up the least needed parts first.
-import { slimVisit, type Run } from "@climbos/engine";
+import { signals, slimVisit, type Run, type Signals } from "@climbos/engine";
+import { soundSignals } from "@climbos/cloud/agreement";
 import { MOST_BODY } from "@climbos/cloud/sizes";
 
 /** Characters or UTF-8 bytes, whichever is more, as the cloud counts them. */
@@ -21,4 +22,14 @@ export function bodyOf(r: Run): string {
     body = JSON.stringify({ ...slim, ...(slim.audit ? { audit: { ...slim.audit, pages: slim.audit.pages.map((p) => ({ ...p, text: p.text.slice(0, most) })) } } : {}) });
   }
   return body;
+}
+
+/** What the test's people did, to save with its report. Numbers that can't be right are left out and noted: they never cost a test its report. */
+export function signalsOf(run: Run): { signals?: Signals } {
+  try {
+    const counted = signals(run);
+    if (soundSignals(counted)) return { signals: counted };
+    console.error("signals", run.id, JSON.stringify(counted));
+  } catch (e) { console.error("signals", run.id, e instanceof Error ? e.message : e); }
+  return {};
 }

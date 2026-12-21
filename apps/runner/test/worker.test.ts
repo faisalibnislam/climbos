@@ -22,7 +22,7 @@ async function fakeCloud(o: { leanings?: { area: string; useful: number; notUsef
   const files = await server(() => ({ type: "application/json", body: '{"storageId":"f1"}' }));
   const db = {
     body: JSON.stringify({ ...run, visits: [] }), visits: new Map<string, string>(), status: "queued", pause: null as string | null, lease: "", command: null as string | null, stage: "", score: null as number | null, done: 0, images: [] as string[],
-    balance: o.balance ?? 10_000_000, held: 0, charged: 0, limit: o.limit ?? 10_000_000, holds: new Map<string, number>(), calls: [] as string[], statuses: [] as string[], leases: 0, files,
+    balance: o.balance ?? 10_000_000, held: 0, charged: 0, limit: o.limit ?? 10_000_000, holds: new Map<string, number>(), calls: [] as string[], saves: [] as Any[], statuses: [] as string[], leases: 0, files,
     run: () => ({ ...(JSON.parse(db.body) as Run), visits: everyVisit((JSON.parse(db.body) as Run).setup, [...db.visits.values()].map((v) => JSON.parse(v) as Visit)) }),
   };
   const table: Record<string, (a: Any) => unknown> = {
@@ -36,6 +36,7 @@ async function fakeCloud(o: { leanings?: { area: string; useful: number; notUsef
     "runs.beat": () => { const command = db.command; db.command = null; return { command, limit: db.limit, charged: db.charged }; },
     "runs.letGo": (a) => { Object.assign(db, { status: a.paused ? "paused" : "queued", lease: "" }); },
     "runs.save": (a) => {
+      db.saves.push(a);
       if (a.body) db.body = a.body;
       if (a.status && a.status !== db.status) db.statuses.push(a.status);
       for (const k of ["status", "pause", "stage", "done", "score"] as const) if (a[k] !== undefined) (db as Any)[k] = a[k];
@@ -91,6 +92,12 @@ describe("cloud tests", () => {
     expect(run.status).toBe("finished");
     expect(run.confirm!.visits.filter((v) => "finished" in v.status)).toHaveLength(2);
     expect(db.done).toBe(4);
+    // The numbers kept with the report are the first group's alone, and only come once there is a report.
+    const last = db.saves.at(-1)!;
+    expect(last).toMatchObject({ status: "finished", signals: { people: 2 }, model: run.setup.visitorModel });
+    expect(Object.keys(last.signals).sort()).toEqual(["acted", "people"]);
+    for (const s of db.saves) expect(["signals" in s, "model" in s]).toEqual(Array(2).fill(Boolean(s.body && (JSON.parse(s.body) as Run).analysis)));
+    expect(db.saves.some((s) => s.body && !("signals" in s))).toBe(true);
     // The second group's visits stay in the run's body, out of the first group's rows.
     expect([...db.visits.keys()].sort()).toEqual(["V01", "V02"]);
   });

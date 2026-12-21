@@ -9,7 +9,7 @@ import { CannotOpen, CloudBrowser, launch } from "./browser.ts";
 import { send, type Cloud, type Gateway } from "./gateway.ts";
 import type { Proxy, Reach } from "./net.ts";
 import { emailFrom, scenes, subjectAuditor, subjectFiles } from "./subject.ts";
-import { bodyOf } from "./body.ts";
+import { bodyOf, signalsOf } from "./body.ts";
 
 export type Claimed = NonNullable<Awaited<ReturnType<typeof claim>>>;
 const claim = (c: Cloud) => c("runs.claim", {});
@@ -102,11 +102,11 @@ export class Worker {
         return r?.ok ? new Uint8Array(await r.arrayBuffer()) : null;
       },
       run: async (r, pause, progress) => {
-        const full = engine.run, card = r.analysis ? scorecard(full) : null;
+        const full = engine.run, card = r.analysis ? scorecard(full) : null, counts = r.analysis ? { ...signalsOf(full), model: full.setup.visitorModel } : {};
         await steady(() => cloud("runs.save", {
           uuid, by, body: bodyOf(r), status: r.status === "running" && pause ? "paused" : r.status, pause,
           stage: progress ? (progress.detail ?? words[progress.stage]) : "", done: doneIn(full), visits: [],
-          ...(card ? { score: card.overall } : {}), ...(r.analysis ? { headline: r.analysis.headline } : r.failure ? { headline: r.failure } : {}),
+          ...(card ? { score: card.overall } : {}), ...counts, ...(r.analysis ? { headline: r.analysis.headline } : r.failure ? { headline: r.failure } : {}),
         }));
       },
       visit: async (v) => { await steady(() => cloud("runs.save", { uuid, by, done: doneIn(engine.run), visits: [{ visit: v.id, body: JSON.stringify(v) }] })); },
