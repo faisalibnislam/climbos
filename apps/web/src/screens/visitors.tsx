@@ -1,11 +1,11 @@
 "use client";
 import { useSearchParams } from "next/navigation";
 import { useMemo, useRef, useState } from "react";
-import { builtIn, spread, chooseFace, faceOf, faceUrl, lookOf, about as summary, ids, title, type Device, type English, type Income, type Need, type Persona, type Trait } from "@climbos/engine";
+import { builtIn, spread, chooseFace, faceOf, faceUrl, lookOf, about as summary, ids, title, BUYS, COMPANY_SIZES, INBOXES, NETWORKS, WORK_LEVELS, type Device, type English, type Income, type Media, type Need, type Persona, type Trait, type Work } from "@climbos/engine";
 import { call, refresh, useAct } from "@/lib/call";
 import { initials, plural } from "@/lib/format";
 import Link from "next/link";
-import { Button, Card, Confirm, cx, Empty, Field, Icon, Menu, Notice, NumberField, Pad, PageHeader, Radios, Row, Search, Select, Sheet, Slider, TextArea, textLink, Tip, Waiting } from "@/ui/kit";
+import { Button, Card, Check, Confirm, cx, Empty, Field, Icon, Menu, Notice, NumberField, Pad, PageHeader, Radios, Row, Search, Select, Sheet, Slider, Switch, TextArea, textLink, Tip, Waiting } from "@/ui/kit";
 import { ChatJob, queueChat, useChatChoice } from "./chat-app";
 import { EVERYDAY, useApp, type Set, spends } from "./app";
 import { isBuiltIn, useSets } from "./sets";
@@ -102,6 +102,36 @@ function Differences({ people }: { people: Persona[] }) {
     </details>
   );
 }
+const levels: Record<Work["level"], string> = { individual: "Employee", manager: "Manager", director: "Director", executive: "Executive", owner: "Owner" };
+const sizes: Record<Work["companySize"], string> = { "1-10": "1–10 people", "11-50": "11–50 people", "51-200": "51–200 people", "201-1000": "201–1,000 people", "1000+": "Over 1,000 people" };
+const buying: Record<Work["buys"], string> = { decides: "Decides", influences: "Has a say", uses: "Uses what others choose", none: "No part" };
+const networks: Record<Media["networks"][number], string> = { linkedin: "LinkedIn", x: "X", instagram: "Instagram", facebook: "Facebook", tiktok: "TikTok", youtube: "YouTube", threads: "Threads" };
+const inboxes: Record<Media["inbox"], string> = { light: "Light", busy: "Busy", overflowing: "Overflowing" };
+const newWork = (): Work => ({ level: "individual", industry: "", companySize: "11-50", buys: "uses" });
+const newMedia = (): Media => ({ networks: [], inbox: "busy", adBlocker: false });
+
+/** Where they work and how they use social networks and email. Only test types that need them tell Claude. */
+export function WorkAndMedia({ p, set }: { p: Persona; set: (part: Partial<Persona>) => void }) {
+  const work = (part: Partial<Work>) => set({ work: { ...(p.work ?? newWork()), ...part } }), media = (part: Partial<Media>) => set({ media: { ...(p.media ?? newMedia()), ...part } });
+  return (
+    <Card title="Work and media" note="Claude is told these only in test types that need them.">
+      <Row title="At work"><Switch label="At work" on={!!p.work} onChange={(on) => set({ work: on ? newWork() : undefined })} /></Row>
+      {p.work && <>
+        <Row title="Level"><Select label="Level" value={p.work.level} options={[...WORK_LEVELS]} title={(v) => levels[v]} onChange={(level) => work({ level })} /></Row>
+        <Row title="Industry"><Field label="Industry" value={p.work.industry} placeholder="software" maxLength={80} onChange={(industry) => work({ industry })} className="!w-70" /></Row>
+        <Row title="Company size"><Select label="Company size" value={p.work.companySize} options={[...COMPANY_SIZES]} title={(v) => sizes[v]} onChange={(companySize) => work({ companySize })} /></Row>
+        <Row title="Buying"><Select label="Buying" value={p.work.buys} options={[...BUYS]} title={(v) => buying[v]} onChange={(buys) => work({ buys })} /></Row>
+      </>}
+      <Row title="Social and email"><Switch label="Social and email" on={!!p.media} onChange={(on) => set({ media: on ? newMedia() : undefined })} /></Row>
+      {p.media && <>
+        <Pad><div className="grid grid-cols-2 gap-x-4 sm:grid-cols-3">{NETWORKS.map((n) => <Check key={n} label={networks[n]} on={p.media!.networks.includes(n)} onChange={(on) => media({ networks: NETWORKS.filter((x) => (x === n ? on : p.media!.networks.includes(x))) })} />)}</div></Pad>
+        <Row title="Inbox"><Select label="Inbox" value={p.media.inbox} options={[...INBOXES]} title={(v) => inboxes[v]} onChange={(inbox) => media({ inbox })} /></Row>
+        <Row title="Ad blocker"><Switch label="Ad blocker" on={p.media.adBlocker} onChange={(adBlocker) => media({ adBlocker })} /></Row>
+      </>}
+    </Card>
+  );
+}
+
 function Editor({ person, others, isNew, onClose, onSave }: { person: Persona; others: string[]; isNew: boolean; onClose: () => void; onSave: (p: Persona) => Promise<void> }) {
   const [draft, setP] = useState(person), [skip, setSkip] = useState(0), [busy, setBusy] = useState(false), set = (part: Partial<Persona>) => setP({ ...p, ...part });
   // The picture stays the same until their age, gender or country changes, or another one is asked for.
@@ -112,8 +142,8 @@ function Editor({ person, others, isNew, onClose, onSave }: { person: Persona; o
   const words = (label: string, key: "name" | "occupation" | "country" | "language" | "gender", placeholder?: string) => <Row title={label}><Field label={label} value={p[key]} placeholder={placeholder} maxLength={key === "gender" ? 40 : 80} onChange={(v) => set({ [key]: v })} className="!w-70" /></Row>;
   const help = title("simulation", p.need);
   return (
-    <Sheet open title={isNew ? "Add a visitor" : `Edit ${person.name}`} width="max-w-[600px]" onClose={onClose} onSubmit={() => { setBusy(true); void onSave({ ...p, name: p.name.trim(), occupation: p.occupation.trim(), country: p.country.trim() }).finally(() => setBusy(false)); }}
-      footer={<><Button onClick={onClose}>Cancel</Button><Button kind="primary" type="submit" disabled={busy || [p.name, p.occupation, p.country].some((v) => !v.trim())}>{isNew ? "Add visitor" : "Save"}</Button></>}>
+    <Sheet open title={isNew ? "Add a visitor" : `Edit ${person.name}`} width="max-w-[600px]" onClose={onClose} onSubmit={() => { setBusy(true); void onSave({ ...p, name: p.name.trim(), occupation: p.occupation.trim(), country: p.country.trim(), ...(p.work ? { work: { ...p.work, industry: p.work.industry.trim() } } : {}) }).finally(() => setBusy(false)); }}
+      footer={<><Button onClick={onClose}>Cancel</Button><Button kind="primary" type="submit" disabled={busy || [p.name, p.occupation, p.country, ...(p.work ? [p.work.industry] : [])].some((v) => !v.trim())}>{isNew ? "Add visitor" : "Save"}</Button></>}>
       <div className="flex flex-col gap-6">
         <div className="flex items-center gap-3.5"><Badge person={p} size={88} /><div className="flex flex-col items-start gap-2"><p className="text-meta text-fg-2">Made by AI. Only for your reports: Claude never sees it.</p><Button onClick={() => setSkip(skip + 1)}>Another picture</Button></div></div>
         <Card title="Who they are" note={p.need !== "none" && help}>
@@ -128,6 +158,7 @@ function Editor({ person, others, isNew, onClose, onSave }: { person: Persona; o
           <Pad><TextArea label="Habits" maxLength={600} placeholder="How they use websites and what they care about" value={p.temperament} onChange={(temperament) => set({ temperament })} /></Pad>
           {traits.map(([key, name, low, high]) => <Row key={key} title={name}><span className="w-19 text-right text-meta text-fg-2">{low}</span><Slider label={name} value={p[key]} max={100} valueText={`${p[key]} of 100`} onChange={(v) => set({ [key]: v })} className="w-40" /><span className="w-19 text-meta text-fg-2">{high}</span></Row>)}
         </Card>
+        <WorkAndMedia p={p} set={set} />
         <Card title="For grouping only" note="Claude isn’t told these, because models fill them in with stereotypes. The report can still group by them.">
           {words("Gender", "gender")}
           <Row title="Income"><Select label="Income" value={p.income} options={ids<Income>("income")} title={(v) => title("income", v)} onChange={(income) => set({ income })} /></Row>

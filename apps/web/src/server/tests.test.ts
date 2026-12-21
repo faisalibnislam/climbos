@@ -258,3 +258,16 @@ describe("a test about something other than a website", () => {
     expect(await failure(prepare(who, { ...page, subject: { type: "page", title: "Brief", link: "https://t.example.com/a.txt" } }, start))).toBe("That link didn’t open. Try again or upload the file.");
   });
 });
+
+describe("a person's work and media", () => {
+  test("are optional, and checked when given", async () => {
+    const { persona } = await import("./tests"), { personas } = await import("@climbos/engine");
+    const plain = personas[0]!, work = { level: "director", industry: "software", companySize: "51-200", buys: "decides" }, media = { networks: ["linkedin", "x"], inbox: "busy", adBlocker: true };
+    expect(persona.safeParse(plain).success).toBe(true);
+    expect(persona.parse({ ...plain, work, media })).toMatchObject({ work, media });
+    expect(persona.safeParse({ ...plain, work: { ...work, level: "boss" } }).success).toBe(false);
+    expect(persona.safeParse({ ...plain, work: { ...work, industry: "" } }).success).toBe(false);
+    expect(persona.safeParse({ ...plain, media: { ...media, networks: ["myspace"] } }).success).toBe(false);
+    expect(persona.parse({ ...plain, media: { ...media, networks: ["x", "x"] } }).media!.networks).toEqual(["x"]);
+  });
+});

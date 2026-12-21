@@ -2,7 +2,7 @@
 import "server-only";
 import { randomUUID } from "node:crypto";
 import { DOLLAR } from "@climbos/cloud/money";
-import { chatApp, MOST_PAGES, USUAL_PAGES, completed, everyVisit, hostOf, isPrivate, models, newRun, builtIn, KINDS, problemId, quickPeople, title, TRAITS, webAddress, withFaces, type Persona, type Run, type Setup, type Subject, type Trait, type Visit } from "@climbos/engine";
+import { BUYS, COMPANY_SIZES, INBOXES, NETWORKS, WORK_LEVELS, chatApp, MOST_PAGES, USUAL_PAGES, completed, everyVisit, hostOf, isPrivate, models, newRun, builtIn, KINDS, problemId, quickPeople, title, TRAITS, webAddress, withFaces, type Persona, type Run, type Setup, type Subject, type Trait, type Visit } from "@climbos/engine";
 import { SCENE_URL } from "@climbos/scenes";
 import { MOST_FILES } from "@climbos/cloud/uploads";
 import { z } from "zod";
@@ -18,6 +18,8 @@ export const persona = z.object({
   id: z.string().min(1).max(80), name: line(80), age: z.number().int().min(18).max(100), gender: z.string().max(40), country: line(80), language: z.string().max(80),
   english: z.enum(["native", "fluent", "intermediate", "basic"]), occupation: line(120), income: z.enum(["low", "middle", "high"]), temperament: z.string().max(600),
   device: z.enum(["desktop", "phone"]), face: z.string().regex(/^\d{5}$/).optional(), need: z.enum(["none", "lowVision", "colorBlind", "dyslexia", "limitedMobility", "keyboardOnly"]),
+  work: z.object({ level: z.enum(WORK_LEVELS), industry: line(80), companySize: z.enum(COMPANY_SIZES), buys: z.enum(BUYS) }).optional(),
+  media: z.object({ networks: z.array(z.enum(NETWORKS)).max(NETWORKS.length).transform((n) => [...new Set(n)]), inbox: z.enum(INBOXES), adBlocker: z.boolean() }).optional(),
   ...(Object.fromEntries(TRAITS.map((t) => [t, trait])) as Record<Trait, typeof trait>),
 });
 export const people = z.array(persona).min(1).max(50);
