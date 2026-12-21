@@ -2,7 +2,8 @@
 import { hash, mulberry32 } from "./fillers.ts";
 import BANK from "./results-bank.json" with { type: "json" };
 
-export type OtherAd = { business: string; host: string; headline: string; description: string };
+/** `path` is up to 2 words after the address and `links` up to 4 links under the ad. A page written without them still works. */
+export type OtherAd = { business: string; host: string; headline: string; description: string; path?: string[]; links?: string[] };
 export type Organic = { site: string; host: string; title: string; snippet: string };
 export type Results = { ads: OtherAd[]; organic: Organic[]; related: string[] };
 /** The advertiser under test, who must never turn up among the others. */
@@ -18,8 +19,8 @@ export const REAL_BRANDS: string[] = [
   "Glassdoor", "Fiverr", "Upwork", "Capterra", "G2", "Forbes", "NerdWallet", "Wirecutter", "CNET", "BBC", "CNN", "Nike", "Adidas", "Samsung", "Sony", "Tesla",
 ];
 
-const MOST = { business: 25, site: 25, headline: 90, description: 180, title: 70, snippet: 200, related: 60, host: 60 } as const;
-const SHOWN = { ads: 3, organic: 8, related: 6 } as const;
+const MOST = { business: 25, site: 25, headline: 90, description: 180, title: 70, snippet: 200, related: 60, host: 60, path: 15, link: 25 } as const;
+const SHOWN = { ads: 3, organic: 8, related: 6, path: 2, links: 4 } as const;
 const HOST = /^[a-z0-9-]+(\.[a-z0-9-]+)+$/;
 /** Control characters, halves of a broken character, and marks that turn the reading direction or take no room. */
 const HIDDEN = /[\p{Cc}\p{Cs}\u200B\u200E\u200F\u202A-\u202E\u2060-\u206F\uFEFF]/gu;
@@ -67,7 +68,19 @@ export function fitResults(raw: unknown, own: Own, term = ""): Results | null {
     }
     return out;
   };
-  const a = ads.map((x) => row(x, ["business", "host", "headline", "description"])), o = organic.map((x) => row(x, ["site", "host", "title", "snippet"]));
+  /** An optional list: left out when it is missing or empty, null when it isn't a list of words. */
+  const list = (from: unknown, key: "path" | "links", most: number): Partial<OtherAd> | null => {
+    const v = (from as Record<string, unknown>)[key];
+    if (v === undefined) return {};
+    if (!Array.isArray(v) || v.some((t) => typeof t !== "string")) return null;
+    const words = (v as string[]).map((t) => cut(plain(t), most)).filter(Boolean).slice(0, SHOWN[key]);
+    return words.length ? { [key]: words } : {};
+  };
+  const advert = (x: unknown): OtherAd | null => {
+    const r = row(x, ["business", "host", "headline", "description"]), path = r && list(x, "path", MOST.path), links = r && list(x, "links", MOST.link);
+    return r && path && links ? { ...r, ...path, ...links } : null;
+  };
+  const a = ads.map(advert), o = organic.map((x) => row(x, ["site", "host", "title", "snippet"]));
   if (a.includes(null) || o.includes(null) || related.some((r) => typeof r !== "string")) return null;
   const fit: Results = {
     ads: (a as OtherAd[]).slice(0, SHOWN.ads), organic: (o as Organic[]).slice(0, SHOWN.organic),
@@ -75,7 +88,7 @@ export function fitResults(raw: unknown, own: Own, term = ""): Results | null {
   };
   const named = [...fit.ads.map((x) => ({ host: x.host, name: x.business })), ...fit.organic.map((x) => ({ host: x.host, name: x.site }))];
   if (named.some((x) => x.host.length > MOST.host || !HOST.test(x.host) || isOwn(own, x.host, x.name))) return null;
-  const said = [...fit.ads, ...fit.organic].flatMap((x) => Object.values(x)).concat(fit.related);
+  const said = [...fit.ads, ...fit.organic].flatMap((x) => Object.values(x).flat()).concat(fit.related);
   return said.some((t) => namesBrand(t, term)) ? null : fit;
 }
 

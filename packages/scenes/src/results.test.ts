@@ -159,6 +159,15 @@ describe("a written results page", () => {
     expect(fitResults(JSON.parse(JSON.stringify(r)), own)).toEqual(r);
     expect(resultsFor(ad({ results: JSON.stringify(written()) }))).toEqual(r);
   });
+  it("may give its ads an address path and links, cleaned and cut like the rest", () => {
+    const r = fitResults(withAd({ path: ["<b>repairs</b>", " ", "p".repeat(40), "third"], links: ["<i>Prices</i>", "x".repeat(60), "", "C", "D", "E"] }), own)!;
+    expect(r.ads[1]!.path).toEqual(["repairs", `${"p".repeat(14)}…`]);
+    expect(r.ads[1]!.links).toEqual(["Prices", `${"x".repeat(24)}…`, "C", "D"]);
+    expect(fitResults(r, own)).toEqual(r);
+    for (const k of ["path", "links"]) expect(r.ads[0]).not.toHaveProperty(k);
+    for (const bad of ["x", [1], null]) for (const k of ["path", "links"]) expect(fitResults(withAd({ [k]: bad as unknown as string[] }), own)).toBeNull();
+    expect(fitResults(withAd({ links: ["Find us on eBay"] }), own)).toBeNull();
+  });
   it("is refused when it is the wrong shape", () => {
     for (const raw of ["not json", null, 3, [], {}, written({ ads: written().ads.slice(0, 2) }), written({ organic: written().organic.slice(0, 5) }), withAd({ headline: 5 as unknown as string }), withOrganic({ snippet: undefined }), withAd({ headline: " <b></b> " }), { ...written(), related: "x" }, { ...written(), related: [1] }, { ...written(), ads: [null, null, null] }]) expect(fitResults(raw, own)).toBeNull();
   });
