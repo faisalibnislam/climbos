@@ -177,10 +177,12 @@ export function Radios<T extends string>({ label, value, options, onChange }: { 
   );
 }
 
+/** The tile an arrow key moves to, wrapping around; with none picked (at is -1), forward goes to the first and back to the last. */
+export const tileStep = (at: number, by: number, n: number) => (at < 0 ? (by > 0 ? 0 : n - 1) : (at + by + n) % n);
 /** Choices drawn as cards side by side, each with an icon, for picks that shape the whole page. */
 export function Tiles<T extends string>({ label, value, options, onChange, columns = 2 }: { label: string; value: T; options: { id: T; title: string; note: string; icon: IconName }[]; onChange: (v: T) => void; columns?: 2 | 3 }) {
   const refs = useRef<(HTMLButtonElement | null)[]>([]);
-  const move = (by: number) => { const n = (options.findIndex((o) => o.id === value) + by + options.length) % options.length; onChange(options[n]!.id); refs.current[n]?.focus(); };
+  const move = (by: number) => { const n = tileStep(options.findIndex((o) => o.id === value), by, options.length); onChange(options[n]!.id); refs.current[n]?.focus(); };
   return (
     <div role="radiogroup" aria-label={label} className={cx("grid gap-2.5", columns === 3 ? "sm:grid-cols-3" : "sm:grid-cols-2")}>
       {options.map((o, n) => {

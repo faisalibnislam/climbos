@@ -18,6 +18,7 @@ import { SignInWindow } from "./window";
 import { MoreCompetitors } from "./compare-extra";
 import { ChatPrompt, RunOn, useChatApp, useLocalMcp } from "./chat-app";
 import { afterStart, fromLink, macPlaysEmails, macPlaysPages, offersMac, waitsForMac, pageOf, pickType, subjectStart, TypePicker } from "./new-test-types";
+import { edited } from "@/lib/templates";
 import { isInbox, SubjectForm, subjectWhy } from "./new-test-email";
 import { addFiles, removeFile, retryFile, useDraftChanges } from "@/lib/uploads";
 import { typeLook, wordsOf } from "@/lib/test-types";
@@ -56,7 +57,7 @@ function Starting() {
   const { team, me } = useApp(), router = useRouter(), q = useSearchParams(), { sets } = useSets(), { data: t } = useData("teams.get", { team }), { data: credit } = useData("credits.balance", { team });
   const [d, setD] = useState<Draft>(() => { if (q.get("repeat") === "week" && draft.now.repeat === "once") draft.now = { ...draft.now, repeat: "week" }; const live = q.get("versions"), preview = q.get("with"); if (live && preview) draft.now = fromLink(draft.now, live, preview); return draft.now; }), { busy, error, setError, act } = useAct();
   const [custom, setCustom] = useState(false), [adjusting, setAdjusting] = useState(false), mcp = useLocalMcp(), [chatApp, setChatApp] = useChatApp(), [byChat, setByChat] = useState(false);
-  const set = (part: Partial<Draft>) => { draft.now = { ...draft.now, ...part }; setD(draft.now); setError(null); };
+  const set = (part: Partial<Draft>) => { draft.now = { ...draft.now, ...edited(part) }; setD(draft.now); setError(null); };
   // Files keep uploading while the person is elsewhere; the form follows them here.
   useDraftChanges(useCallback(() => setD(draft.now), []));
   // A page belongs to a website: the project tested last, unless the person came from another project's page.

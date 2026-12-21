@@ -18,5 +18,8 @@ export const TEMPLATES: Template[] = [
 /** The templates for one type of test: four for a newsletter, four for a cold email, none for anything else. */
 export const templatesFor = (type: SubjectType): Template[] => TEMPLATES.filter((t) => t.type === type);
 
-/** The draft with the template's readers, devices and checks. The email, the website and everything else typed stay as they are. */
-export const applyTemplate = (d: Draft, t: Template): Draft => ({ ...d, set: t.set, sets: [], count: t.count, devices: t.devices, kind: t.quick ? "quick" : "full", limit: null, confirm: t.confirm, template: t.id });
+/** The draft with the template's readers, devices and checks. The email, the website, a spending limit the person set and everything else typed stay as they are. */
+export const applyTemplate = (d: Draft, t: Template): Draft => ({ ...d, set: t.set, sets: [], count: t.count, devices: t.devices, kind: t.quick ? "quick" : "full", limit: d.limit, confirm: t.confirm, template: t.id });
+
+/** A change to the form: a hand-made change to the readers, devices or kind of check puts away the template mark, since the form no longer matches it. */
+export const edited = (part: Partial<Draft>): Partial<Draft> => (!("template" in part) && ("count" in part || "devices" in part || "kind" in part || "set" in part || "sets" in part) ? { ...part, template: undefined } : part);

@@ -3,7 +3,8 @@ import { builtIn } from "@climbos/engine";
 import { describe, expect, test } from "vitest";
 import { blank } from "@/screens/app";
 import { pickType } from "@/screens/new-test-types";
-import { applyTemplate, TEMPLATES, templatesFor } from "./templates";
+import { tileStep } from "@/ui/kit";
+import { applyTemplate, edited, TEMPLATES, templatesFor } from "./templates";
 
 const byId = (id: string) => TEMPLATES.find((t) => t.id === id)!;
 
@@ -44,5 +45,21 @@ describe("templates", () => {
       expect(t.note, t.id).not.toMatch(/guarantee|boost|increase|more sales|higher/i);
       expect(t.note.length, t.id).toBeLessThanOrEqual(70);
     }
+  });
+
+  test("a spending limit the person set stays, and an automatic one stays automatic", () => {
+    const d = pickType(blank(), "newsletter");
+    expect(applyTemplate({ ...d, limit: 20 }, byId("sale-newsletter")).limit).toBe(20);
+    expect(applyTemplate({ ...d, limit: null }, byId("sale-newsletter")).limit).toBeNull();
+  });
+
+  test("changing the readers, devices or kind by hand puts away the template mark", () => {
+    for (const part of [{ count: 5 }, { devices: "phone" as const }, { kind: "quick" as const }, { set: "built-in" }]) expect(edited(part)).toEqual({ ...part, template: undefined });
+    expect(edited({ address: "x.com" })).toEqual({ address: "x.com" });
+    expect(edited({ count: 3, template: "cold-quick" })).toEqual({ count: 3, template: "cold-quick" });
+  });
+
+  test("arrow keys on tiles with none picked go to the first or the last", () => {
+    expect([tileStep(-1, 1, 4), tileStep(-1, -1, 4), tileStep(0, -1, 4), tileStep(3, 1, 4), tileStep(1, 1, 4)]).toEqual([0, 3, 3, 0, 2]);
   });
 });
