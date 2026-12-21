@@ -67,6 +67,14 @@ describe("page scene", () => {
     const one = scene(subject({ files: [pdf] }), [png(1), late(2)], "desktop");
     expect(one.html).toContain("Page 2 of a.pdf took too long to draw and isn't shown.");
   });
+  it("a long PDF cut by time: late pages up to the 30, the rest past the limit", () => {
+    const late = (n: number) => ({ ...png(n), bytes: new Uint8Array(0), late: true }), over = (n: number) => ({ ...png(n), bytes: new Uint8Array(0) });
+    const all = [...[1, 2].map((n) => png(n)), ...Array.from({ length: 28 }, (_, i) => late(i + 3)), ...[31, 32, 33].map(over)];
+    const s = scene(subject({ files: [pdf] }), all, "desktop");
+    expect(s.html.match(/<img /g)?.length).toBe(2);
+    expect(s.html).toContain("Pages 3 to 30 of a.pdf took too long to draw and aren't shown.");
+    expect(s.html).toContain("Pages 31 to 33 aren't shown.");
+  });
   it("escapes title and file names", () => {
     const s = scene(subject({ title: "<b>x</b>", files: [{ ...pdf, name: "<i>.pdf" }] }), [], "desktop");
     expect(s.html).toContain("&lt;b&gt;x&lt;/b&gt;");

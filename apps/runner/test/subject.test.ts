@@ -159,6 +159,9 @@ describe("tests of a page", () => {
     const cut = await subjectFiles({ ...subject, files: subject.files.slice(0, 1) }, async () => makePdf(3), { engine, until: Date.now() + 100 });
     expect(cut.map((f) => [f.name, f.from, f.late, f.bytes.length])).toEqual([1, 2, 3].map((n) => [`page-${n}.png`, "a.pdf", true, 0]));
     expect(scene(subject, cut, "desktop").html).toContain("Pages 1 to 3 of a.pdf took too long to draw");
+    // Past the 30 pages a test shows, pages stay limit pages, not late ones.
+    const long = await subjectFiles({ ...subject, files: subject.files.slice(0, 1) }, async () => makePdf(35), { engine, until: Date.now() + 100 });
+    expect([long.length, long.filter((f) => f.late).length, long.slice(30).some((f) => f.late)]).toEqual([35, 30, false]);
     const stop = new AbortController();
     setTimeout(() => stop.abort(new Error("Stopped")), 300);
     await expect(subjectFiles(subject, async () => makePdf(35), { engine, signal: stop.signal })).rejects.toThrow("Stopped");

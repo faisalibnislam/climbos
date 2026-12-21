@@ -17,22 +17,25 @@ export function pageScene(subject: Subject, files: SceneFile[], _device: Device)
   const text = subject.text?.trim();
   if (text) body += text.split(/\n\s*\n/).map((p) => `<p>${escape(p.trim()).replace(/\n/g, "<br>")}</p>`).join("");
   let shown = 0;
-  let total = 0;
+  // Every PDF page counts towards the 30, drawn, late or not; pages past them are said together at the end.
+  let counted = 0, firstOver = 0, lastOver = 0;
   for (const sf of subject.files) {
     if (isPdf(sf.mime, sf.name)) {
       const all = files.filter((f) => f.from === sf.name && pageNo(f) > 0).sort((a, b) => pageNo(a) - pageNo(b));
-      const pages = all.filter((f) => !f.late), late = all.filter((f) => f.late);
+      const late = all.filter((f) => f.late);
       if (all.length === 0) { body += files.some((f) => f.late && f.name === sf.name && f.from === undefined) ? slow(sf.name) : missing(sf.name); continue; }
-      for (const p of pages) {
-        total++;
-        if (shown >= MAX_PAGES) continue;
+      for (const p of all) {
+        counted++;
+        if (p.late) continue;
+        // A page with no picture was never drawn because it is past the most a test shows.
+        if (counted > MAX_PAGES || p.bytes.length === 0) { firstOver ||= counted; lastOver = counted; continue; }
         shown++;
         const path = `/f/page-${shown}.png`;
         out.set(path, p);
         body += `<img src="${path}" alt="Page ${shown}">`;
       }
       // Pages the 180 seconds for drawing ran out for. Pages past the 30 shown are said below, all together.
-      const first = pageNo(late[0] ?? pages[0]!), last = late.length ? pageNo(late.at(-1)!) : 0;
+      const first = late.length ? pageNo(late[0]!) : 0, last = late.length ? pageNo(late.at(-1)!) : 0;
       if (late.length === 1) body += `<div class="note">Page ${first} of ${escape(sf.name)} took too long to draw and isn't shown.</div>`;
       else if (late.length > 1) body += `<div class="note">Pages ${first} to ${last} of ${escape(sf.name)} took too long to draw and aren't shown.</div>`;
     } else if (isImage(sf.mime)) {
@@ -45,7 +48,7 @@ export function pageScene(subject: Subject, files: SceneFile[], _device: Device)
       body += `<img src="${escape(path)}" alt="${escape(sf.name)}">`;
     }
   }
-  if (total > shown) body += `<div class="note">Pages ${shown + 1} to ${total} aren't shown.</div>`;
+  if (firstOver) body += `<div class="note">Pages ${firstOver} to ${lastOver} aren't shown.</div>`;
   return { html: shell(title, body), files: out };
 }
 

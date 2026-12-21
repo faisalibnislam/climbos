@@ -56,11 +56,11 @@ export async function subjectFiles(subject: Subject, get: (asset: string, signal
     if (!isPdf(f)) { out.push({ name: f.name, mime: f.mime, bytes }); continue; }
     const read = await pdfPages(bytes, left, o.engine, { signal: o.signal, until }).catch((e: unknown) => { if (o.signal?.aborted) throw e; return null; });
     if (!read) { if (Date.now() >= until) out.push(late); continue; }
-    const drawn = read.pages.length, cut = drawn < Math.min(read.total, left);
+    const drawn = read.pages.length, room = left, cut = drawn < Math.min(read.total, room);
     left -= drawn;
     // Pages past the most are counted with no picture, so the scene can say they aren't shown.
-    // When the time ran out first, every page not drawn is marked late instead.
-    for (let n = 1; n <= read.total; n++) out.push({ name: `page-${n}.png`, mime: "image/png", bytes: read.pages[n - 1] ?? new Uint8Array(0), from: f.name, ...(cut && n > drawn ? { late: true } : {}) });
+    // When the time ran out first, the pages it would have drawn are marked late instead.
+    for (let n = 1; n <= read.total; n++) out.push({ name: `page-${n}.png`, mime: "image/png", bytes: read.pages[n - 1] ?? new Uint8Array(0), from: f.name, ...(cut && n > drawn && n <= room ? { late: true } : {}) });
   }
   return out;
 }
