@@ -11,6 +11,7 @@ import { DOLLAR } from "./money";
 import { monthNow, spentIn } from "./months";
 import * as problems from "./problems";
 import { earlierOf } from "./same";
+import { endIfEmpty } from "./studyEnd";
 import { tellAfter } from "./schedules";
 import { audience, command, pauseReason, relation, runKind, runStatus } from "./schema";
 import * as signIns from "./signIns";
@@ -214,6 +215,7 @@ export const remove = internalMutation({
     if (!program && run.by !== user?._id) await member(ctx, args.token, team._id, "admin");
     const now = Date.now();
     await ctx.db.patch(run._id, { deletedAt: now, updatedAt: now, command: "cancel" });
+    await endIfEmpty(ctx, run.study);
   },
 });
 export const eraseDeleted = internalMutation({

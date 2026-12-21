@@ -9,6 +9,7 @@ import { folderOf } from "./folders";
 import { MOST_AUDIENCES } from "./audiences";
 import { audience } from "./schema";
 import { gradeOf } from "./studies";
+import { endIfEmpty } from "./studyEnd";
 
 /** How many of the newest tests the list reads. Older sites with a row are looked up one by one. */
 const RECENT = 300;
@@ -161,6 +162,7 @@ export const remove = internalMutation({
       const both = r.pair ? await ctx.db.query("runs").withIndex("by_pair", (q) => q.eq("pair", r.pair)).take(2) : [r];
       for (const x of both) if (!x.deletedAt) { await ctx.db.patch(x._id, { deletedAt: now, updatedAt: now, command: "cancel" }); count += 1; }
     }
+    for (const study of new Set(all.map((r) => r.study))) await endIfEmpty(ctx, study);
     for (const host of hosts) {
       for (const p of await ctx.db.query("problems").withIndex("by_site", (q) => q.eq("team", team._id).eq("host", host)).take(1000)) await ctx.db.delete(p._id);
       const p = await ctx.db.query("projects").withIndex("by_team_host", (q) => q.eq("team", team._id).eq("host", host)).unique();

@@ -7,6 +7,7 @@ import { combined, MOST_AUDIENCES, type Weight } from "./audiences";
 import { caller } from "./access";
 import { folderOf } from "./folders";
 import { fail } from "./lib";
+import { DOLLAR } from "./money";
 import { remember } from "./projects";
 import { audience, runKind } from "./schema";
 import * as signIns from "./signIns";
@@ -17,6 +18,11 @@ const weight = v.union(v.literal("equal"), v.literal("visitors"));
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 /** A run counts toward a combined grade only when it is a finished, graded report. */
 const graded = (r: Doc<"runs">) => r.status === "finished" && r.score !== undefined && !r.condition;
+
+/** An audience as kept, cut to the lengths a test keeps (see startRuns). */
+export const keptAudience = (a: { set: string; name: string }) => ({ set: a.set.slice(0, 64), name: a.name.slice(0, 80) });
+/** One audience's spending limit, in credit units: from 10 cents to $500, as one test's. */
+export const fineLimit = (n: number) => Number.isFinite(n) && n >= DOLLAR / 10 && n <= 500 * DOLLAR;
 
 export async function findStudy(ctx: QueryCtx | MutationCtx, team: Id<"teams">, uuid: string) {
   const s = await ctx.db.query("studies").withIndex("by_uuid", (q) => q.eq("uuid", uuid)).unique();
@@ -31,16 +37,20 @@ async function testsOf(ctx: QueryCtx | MutationCtx, s: Doc<"studies">) {
 const brief = (r: Doc<"runs"> | null) => r && ({
   uuid: r.uuid, status: r.status, pause: r.pause ?? null, stage: r.stage ?? null, done: r.done, visitors: r.visitors, date: r.date, score: graded(r) ? r.score! : null, headline: r.headline ?? null, charged: r.charged,
 });
-/** What the backend knows of a study's grade: every audience's grade, combined as the study is weighted. */
+/**
+ * What the backend knows of a study's grade: every audience's grade, combined as the study is weighted.
+ * A test's `done` is what its runner counted with the engine's `completed()` (visits finished with an interview, apps/runner/src/worker.ts),
+ * the same count the web's `overallOf` weighs, so the sidebar and the report agree.
+ */
 export async function gradeOf(ctx: QueryCtx | MutationCtx, s: Doc<"studies">) {
-  const tests = await testsOf(ctx, s), parts = tests.map((r) => ({ score: r && graded(r) ? r.score! : null, visitors: r?.done ?? 0 }));
+  const tests = await testsOf(ctx, s), parts = tests.map((r) => ({ score: r && graded(r) ? r.score! : null, visitors: r && graded(r) ? r.done : 0 }));
   return { tests, score: tests.every((r) => r && r.status === "finished") ? combined(parts, s.weight) : null };
 }
 async function shape(ctx: QueryCtx, s: Doc<"studies">, user?: Doc<"users">) {
   const { tests, score } = await gradeOf(ctx, s);
   return {
     uuid: s.uuid, host: s.host, weight: s.weight as Weight, createdAt: s.createdAt, score, mine: Boolean(user && s.by === user._id),
-    matching: s.matching ? (JSON.parse(s.matching) as string[][]) : null,
+    matching: s.matching ? (JSON.parse(s.matching) as string[][]) : null, matchingFailed: s.matchingFailed === true,
     audiences: s.audiences.map((a, n) => ({ set: a.set, name: a.name, run: a.run, test: brief(tests[n]!) })),
   };
 }
@@ -59,8 +69,8 @@ export const ofHost = internalQuery({
   args: { token: v.string(), team: teamArg, host: v.string() },
   handler: async (ctx, args) => {
     const { team, user } = await caller(ctx, args.token, args.team, "runs:read");
-    const rows = await ctx.db.query("studies").withIndex("by_team_host", (q) => q.eq("team", team._id).eq("host", args.host.trim().toLowerCase().replace(/^www\./, ""))).order("desc").take(20);
-    return await Promise.all(rows.filter((s) => !s.deletedAt).map((s) => shape(ctx, s, user)));
+    const rows = await ctx.db.query("studies").withIndex("by_team_host", (q) => q.eq("team", team._id).eq("host", args.host.trim().toLowerCase().replace(/^www\./, ""))).order("desc").filter((q) => q.eq(q.field("deletedAt"), undefined)).take(20);
+    return await Promise.all(rows.map((s) => shape(ctx, s, user)));
   },
 });
 
@@ -76,7 +86,8 @@ export const create = internalMutation({
     const { team, user, program } = await caller(ctx, token, teamId, "runs:write");
     if (!UUID.test(args.uuid)) fail("invalid", "That test can’t be read.");
     if (tests.length < 2 || tests.length > MOST_AUDIENCES) fail("invalid", `Choose from 2 to ${MOST_AUDIENCES} audiences.`);
-    if (new Set(tests.map((t) => t.audience.set)).size !== tests.length) fail("invalid", "Choose each audience once.");
+    if (new Set(tests.map((t) => keptAudience(t.audience).set)).size !== tests.length) fail("invalid", "Choose each audience once.");
+    if (tests.some((t) => !fineLimit(t.limit))) fail("invalid", "Each audience’s spending limit must be from $0.10 to $500.");
     if (args.kind === "quick") fail("invalid", "A quick check uses one group of visitors.");
     for (const id of [args.uuid, ...tests.map((t) => t.uuid)]) {
       if ((await ctx.db.query("runs").withIndex("by_uuid", (q) => q.eq("uuid", id)).unique()) || (await ctx.db.query("studies").withIndex("by_uuid", (q) => q.eq("uuid", id)).unique())) fail("taken", "Use a new id.");
@@ -87,7 +98,7 @@ export const create = internalMutation({
     await startRuns(ctx, team, user?._id, tests.map((t) => ({
       uuid: t.uuid, body: t.body, visitors: t.visitors, limit: t.limit, host, date: args.date, source: args.source, place: "cloud" as const, signedIn: args.signedIn, kind: args.kind, folder: into, study: args.uuid, audience: t.audience,
     })));
-    const audiences = tests.map((t) => ({ set: t.audience.set.slice(0, 64), name: t.audience.name.slice(0, 80), run: t.uuid }));
+    const audiences = tests.map((t) => ({ ...keptAudience(t.audience), run: t.uuid }));
     await ctx.db.insert("studies", { team: team._id, uuid: args.uuid, host, audiences, weight: "equal", by: user?._id, createdAt: Date.now() });
     await remember(ctx, team._id, host, audiences);
     return { study: args.uuid, runs: tests.map((t) => t.uuid) };
@@ -97,8 +108,10 @@ export const create = internalMutation({
 /** Starts a study from the backend itself, for a schedule. Credit and limits are checked as for any test. */
 export async function startStudy(ctx: MutationCtx, team: Doc<"teams">, by: Id<"users">, uuid: string, host: string, tests: { uuid: string; body: string; visitors: number; limit: number; audience: { set: string; name: string } }[], extra: { folder?: Id<"folders">; schedule?: Id<"schedules">; kind?: "full" | "quick"; signedIn?: boolean }) {
   const now = Date.now();
+  if (tests.length < 2 || tests.length > MOST_AUDIENCES || new Set(tests.map((t) => keptAudience(t.audience).set)).size !== tests.length) fail("invalid", `Choose from 2 to ${MOST_AUDIENCES} different audiences.`);
+  if (tests.some((t) => !fineLimit(t.limit))) fail("invalid", "Each audience’s spending limit must be from $0.10 to $500.");
   await startRuns(ctx, team, by, tests.map((t) => ({ ...t, host, date: now, source: "schedule" as const, place: "cloud" as const, ...extra, study: uuid })));
-  const audiences = tests.map((t) => ({ set: t.audience.set, name: t.audience.name, run: t.uuid }));
+  const audiences = tests.map((t) => ({ ...keptAudience(t.audience), run: t.uuid }));
   await ctx.db.insert("studies", { team: team._id, uuid, host, audiences, weight: "equal", by, createdAt: now });
 }
 
@@ -114,19 +127,33 @@ export const setWeight = internalMutation({
 
 /**
  * Before the one matching pass after every audience has finished: says whether to run it, so two people opening the report pay once.
- * "done" when a result is kept, "busy" while someone else's pass may still be going.
+ * "done" when a result is kept, "busy" while someone else's pass may still be going. A pass that was paid for and failed keeps an empty
+ * result, so nothing runs it again by itself; `again` is a person's "Try again".
  */
 export const claimMatching = internalMutation({
-  args: { token: v.string(), team: teamArg, uuid: v.string() },
+  args: { token: v.string(), team: teamArg, uuid: v.string(), again: v.optional(v.boolean()) },
   handler: async (ctx, args) => {
     const { team } = await caller(ctx, args.token, args.team, "runs:write");
     const s = await findStudy(ctx, team._id, args.uuid), now = Date.now();
-    if (s.matching) return "done" as const;
+    if (s.matching && !(args.again && s.matchingFailed)) return "done" as const;
     if (s.matchingAt && now - s.matchingAt < 10 * 60_000) return "busy" as const;
     const { tests } = await gradeOf(ctx, s);
     if (!tests.every((r) => r === null || ["finished", "failed", "interrupted"].includes(r.status))) fail("invalid", "The audiences are still running.");
     await ctx.db.patch(s._id, { matchingAt: now });
     return "go" as const;
+  },
+});
+/**
+ * After a claimed pass failed. Unpaid (Claude never answered): the claim is let go, so the next person can run it.
+ * Paid (Claude answered but the answer couldn't be used or kept): an empty result marked failed, so it isn't paid for again unasked.
+ */
+export const releaseMatching = internalMutation({
+  args: { token: v.string(), team: teamArg, uuid: v.string(), paid: v.boolean() },
+  handler: async (ctx, args) => {
+    const { team } = await caller(ctx, args.token, args.team, "runs:write");
+    const s = await findStudy(ctx, team._id, args.uuid);
+    if (s.matching && !s.matchingFailed) return; // someone else's pass was kept meanwhile
+    await ctx.db.patch(s._id, args.paid ? { matching: "[]", matchingFailed: true, matchingAt: undefined } : { matchingAt: undefined });
   },
 });
 export const saveMatching = internalMutation({
@@ -135,6 +162,6 @@ export const saveMatching = internalMutation({
     const { team } = await caller(ctx, args.token, args.team, "runs:write");
     const s = await findStudy(ctx, team._id, args.uuid);
     const groups = args.groups.slice(0, 200).map((g) => [...new Set(g.map((k) => k.slice(0, 200)))].slice(0, MOST_AUDIENCES * 20)).filter((g) => g.length > 1);
-    await ctx.db.patch(s._id, { matching: JSON.stringify(groups), matchingAt: Date.now() });
+    await ctx.db.patch(s._id, { matching: JSON.stringify(groups), matchingAt: Date.now(), matchingFailed: undefined });
   },
 });

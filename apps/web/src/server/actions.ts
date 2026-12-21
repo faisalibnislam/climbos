@@ -6,7 +6,7 @@ import { createHmac } from "node:crypto";
 import { promises as dns } from "node:dns";
 import sharp from "sharp";
 import type { Args, Result } from "@climbos/cloud/client";
-import { estimateTranslation, fixTask, fixTitle, hostOf, isComplete, withFaces, type Persona, type Run } from "@climbos/engine";
+import { estimateTranslation, fixTask, fixTitle, hostOf, isComplete, withFaces, type Brain, type Persona, type Run } from "@climbos/engine";
 import { z } from "zod";
 import { cloud, CloudError, env, site } from "./cloud";
 import { act, answerOf, describePeople, gateway, plainly, translateAll, writePeople } from "./people";
@@ -122,16 +122,25 @@ export const custom = {
    * The one matching pass of an audience test, once every audience has finished: Haiku says which findings without a shared problem key
    * are the same problem. Charged as credit and shown in Spending. Answers null while someone else's pass is going.
    */
-  "studies.match": async (a: Ask, p: { team: Team; uuid: string }) => {
-    const token = signedIn(a), which = { token, team: p.team, uuid: String(p.uuid) }, study = await cloud("studies.get", which);
-    if (study.matching) return study.matching;
-    const claim = await cloud("studies.claimMatching", which);
+  "studies.match": async (a: Ask, p: { team: Team; uuid: string; again?: boolean }) => {
+    const token = signedIn(a), which = { token, team: p.team, uuid: String(p.uuid) }, again = p.again === true, study = await cloud("studies.get", which);
+    if (study.matching && !(again && study.matchingFailed)) return study.matching;
+    const claim = await cloud("studies.claimMatching", { ...which, again });
     if (claim === "busy") return null;
     if (claim === "done") return (await cloud("studies.get", which)).matching ?? [];
-    const parts = await Promise.all(study.audiences.filter((x) => x.test?.status === "finished").map(async (x) => ({ uuid: x.run, run: assemble(await cloud("runs.get", { token, team: p.team, uuid: x.run })) })));
-    const groups = await plainly(() => matchFindings(gateway(token, p.team, { id: `study:${study.uuid}:match`, label: MATCH_LABEL, kind: "matching" }), looseFindings(parts), a.request.signal));
-    await cloud("studies.saveMatching", { ...which, groups });
-    return groups;
+    // From here the pass is ours. If it fails, the claim is let go; once Claude has answered (and so charged), an empty result is kept instead.
+    let paid = false;
+    try {
+      const parts = await Promise.all(study.audiences.filter((x) => x.test?.status === "finished").map(async (x) => ({ uuid: x.run, run: assemble(await cloud("runs.get", { token, team: p.team, uuid: x.run })) })));
+      const brain = gateway(token, p.team, { id: `study:${study.uuid}:match`, label: MATCH_LABEL, kind: "matching" });
+      const counted: Brain = { send: async (request, signal) => { const reply = await brain.send(request, signal); paid = true; return reply; } };
+      const groups = await plainly(() => matchFindings(counted, looseFindings(parts), a.request.signal));
+      await cloud("studies.saveMatching", { ...which, groups });
+      return groups;
+    } catch (e) {
+      await cloud("studies.releaseMatching", { ...which, paid }).catch(() => undefined);
+      throw e;
+    }
   },
   "tests.retest": async (a: Ask, p: { team: Team; uuid: string; finding: string }) => await retest({ token: signedIn(a), team: p.team, source: "web" }, String(p.uuid), String(p.finding)),
   "visitor.ask": async (a: Ask, p: { team: Team; uuid: string; visit: string; question: string }) => {

@@ -192,6 +192,8 @@ export default defineSchema({
     check: v.optional(v.string()),
     state: v.union(v.literal("open"), v.literal("fixed")), how: v.optional(v.union(v.literal("person"), v.literal("measured"))), by: v.optional(v.id("users")), changed: v.optional(v.number()),
     back: v.optional(v.boolean()), missed: v.number(), missedAt: v.optional(v.number()),
+    /** The audience (visitor set) of the newest report that shows it. Only that audience's later tests can miss it. */
+    audience: v.optional(v.string()),
   }).index("by_site", ["team", "host"]).index("by_key", ["team", "key"]),
 
   runs: defineTable({
@@ -254,6 +256,8 @@ export default defineSchema({
     weight: v.union(v.literal("equal"), v.literal("visitors")),
     /** Findings without a shared problem key that Claude found to be the same problem: groups of finding keys, as JSON. */
     matching: v.optional(v.string()), matchingAt: v.optional(v.number()),
+    /** The pass was paid for but its answer couldn't be used. The kept matching is empty; only a person's "Try again" runs it again. */
+    matchingFailed: v.optional(v.boolean()),
     by: v.optional(v.id("users")), createdAt: v.number(), deletedAt: v.optional(v.number()),
   }).index("by_uuid", ["uuid"]).index("by_team_host", ["team", "host", "createdAt"]).index("by_team", ["team", "createdAt"]),
 

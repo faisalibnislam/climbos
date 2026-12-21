@@ -2,7 +2,7 @@
 // The combined report of an audience test: every audience's test merged, with the audience bar to move to each one's own report.
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { reachOf, type Weight } from "@climbos/cloud/audiences";
 import { changes, compare, completed, everyVisit, groupKinds, letter, title, whole, type GroupKind, type Run, type Visit } from "@climbos/engine";
 import { call, refresh, useAct, useData, type Answer } from "@/lib/call";
@@ -117,15 +117,25 @@ function Combined({ study, running }: { study: Study; running: boolean }) {
   );
 }
 
-/** Runs the one matching pass when every audience is done and nobody has yet. Viewers can't spend, so they see findings joined by key only. */
+/**
+ * Runs the one matching pass when every audience is done and nobody has yet. Viewers can't spend, so they see findings joined by key only.
+ * After a failure it runs again only when a member presses "Try again": a failed pass that was paid for is never repeated by itself.
+ */
 function useMatching(study: Study, ready: boolean) {
   const { team, role } = useApp(), [state, setState] = useState<"idle" | "going" | "failed">("idle"), [error, setError] = useState<string | null>(null), started = useRef(false);
+  const run = useCallback((again: boolean) => {
+    setState("going"); setError(null);
+    call("studies.match", { team, uuid: study.uuid, ...(again ? { again: true } : {}) }).then((groups) => { setState(groups ? "idle" : "going"); refresh("studies.get"); if (!groups) setTimeout(() => refresh("studies.get"), 20_000); }, (e: Error) => { setState("failed"); setError(e.message); refresh("studies.get"); });
+  }, [team, study.uuid]);
   useEffect(() => {
     if (!ready || study.matching || !spends(role) || started.current) return;
-    started.current = true; setState("going");
-    call("studies.match", { team, uuid: study.uuid }).then((groups) => { setState(groups ? "idle" : "going"); refresh("studies.get"); if (!groups) setTimeout(() => refresh("studies.get"), 20_000); }, (e: Error) => { setState("failed"); setError(e.message); });
-  }, [ready, study.matching, study.uuid, role, team]);
-  return { groups: study.matching, going: state === "going" && !study.matching, error: state === "failed" ? error : null };
+    started.current = true; run(false);
+  }, [ready, study.matching, role, run]);
+  const failed = state === "failed" || (state === "idle" && study.matchingFailed);
+  return {
+    groups: study.matching, going: state === "going" && (!study.matching || study.matchingFailed),
+    error: failed ? (error ?? "Claude’s answer couldn’t be used.") : null, retry: failed && ready && spends(role) ? () => run(true) : null,
+  };
 }
 
 function Progress({ study }: { study: Study }) {
@@ -210,7 +220,7 @@ function Findings({ parts, color, weight, merged, matching, go }: { parts: Part[
         <Select label="Show" value={filter} options={options} title={name} onChange={setFilter} />
       </div>
       {matching.going && <Waiting text="Matching findings across audiences" />}
-      {matching.error && <Notice text={`Findings couldn’t be matched across audiences: ${matching.error}`} />}
+      {matching.error && <Notice text={`Findings couldn’t be matched across audiences: ${matching.error}`}>{matching.retry && <Button size="small" onClick={matching.retry}>Try again</Button>}</Notice>}
       {shown.map((m) => <MergedCard key={m.key} parts={parts} m={m} color={color} weight={weight} go={go} />)}
       {merged.length > 0 && !shown.length && <p className="text-fg-2">Nothing matches this filter.</p>}
     </div>

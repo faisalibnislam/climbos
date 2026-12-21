@@ -5,6 +5,7 @@ import type { Doc } from "./_generated/dataModel";
 import { internalMutation, internalQuery, type MutationCtx } from "./_generated/server";
 import { caller } from "./access";
 import { fail } from "./lib";
+import { sameAudience } from "./same";
 
 const teamArg = v.union(v.id("teams"), v.null());
 type Found = { id: string; title: string; area: string; severity: string; recommendation: string; visitors: string[]; problem?: string; check?: string };
@@ -21,7 +22,7 @@ export async function note(ctx: MutationCtx, run: Doc<"runs">) {
     const key = f.problem ?? `${body.id}/${f.id}`, old = known.find((p) => p.key === key);
     if (now.has(key)) continue;
     now.add(key);
-    const seen = { title: f.title.slice(0, 300), area: f.area, severity: f.severity, fix: f.recommendation.slice(0, 2000), last: run.date, run: run.uuid, finding: f.id, check: f.check, missed: 0 };
+    const seen = { title: f.title.slice(0, 300), area: f.area, severity: f.severity, fix: f.recommendation.slice(0, 2000), last: run.date, run: run.uuid, finding: f.id, check: f.check, missed: 0, audience: run.audience?.set };
     // One that was called fixed and is back is open again, and says so.
     if (old) await ctx.db.patch(old._id, { ...seen, times: old.times + 1, state: "open", back: old.state === "fixed" ? true : old.back, ...(old.state === "fixed" ? { by: undefined, how: undefined } : {}) });
     else if (known.length + now.size <= 500) await ctx.db.insert("problems", { team: run.team, host: run.host, key, first: run.date, times: 1, state: "open", ...seen });
@@ -30,7 +31,8 @@ export async function note(ctx: MutationCtx, run: Doc<"runs">) {
   for (const p of known) {
     if (now.has(p.key) || p.state === "fixed" || (run.retest !== undefined && run.retest !== p.key)) continue;
     if (p.check && body.audit?.checks.find((c) => c.id === p.check)?.result === "pass") await ctx.db.patch(p._id, { state: "fixed", how: "measured", changed: run.date });
-    else if (gone.has(p.title)) await ctx.db.patch(p._id, { missed: p.missed + 1, missedAt: run.date });
+    // Only a test compared with the same audience's report can say it no longer saw a problem (see same.ts).
+    else if (gone.has(p.title) && (sameAudience(p.audience, run.audience?.set) || (p.audience === undefined && !run.study))) await ctx.db.patch(p._id, { missed: p.missed + 1, missedAt: run.date });
   }
 }
 

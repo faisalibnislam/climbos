@@ -95,17 +95,32 @@ export const view = internalQuery({
     const found = await open(ctx, args.share, args.host);
     if (!found) return null;
     if (found.study) {
-      // The combined report: every audience's finished report, in the study's order. No translations here yet.
+      // The combined report: which audiences finished, in the study's order. Each one's report is read with `part`, one query per audience,
+      // since six whole reports with every visit can pass what one query may read. No translations here yet.
       const study = await ctx.db.query("studies").withIndex("by_uuid", (q) => q.eq("uuid", found.study!)).unique();
-      if (!study || study.deletedAt) return null;
+      if (!study || study.deletedAt || study.team !== found.team._id) return null;
       const { tests } = await gradeOf(ctx, study), parts = [];
-      for (const [n, r] of tests.entries()) if (r && r.status === "finished") { const { charged: _c, limit: _l, source: _s, folder: _f, schedule: _t, pair: _p, side: _d, relation: _r, ...report } = await whole(ctx, r); parts.push({ ...report, name: study.audiences[n]!.name, set: study.audiences[n]!.set }); }
+      for (const [n, r] of tests.entries()) if (r && r.status === "finished") parts.push({ uuid: r.uuid, name: study.audiences[n]!.name, set: study.audiences[n]!.set });
       return { study: { uuid: study.uuid, host: study.host, createdAt: study.createdAt, weight: study.weight, matching: study.matching ? (JSON.parse(study.matching) as string[][]) : null, parts }, brand: await brandOf(ctx, found.team) };
     }
     const words = args.language ? await textOf(ctx, found.run._id, `language:${args.language}`) : null;
     // Readers of a link see the report, not what it cost or who runs the team.
     const { charged: _c, limit: _l, source: _s, folder: _f, schedule: _t, pair: _p, side: _d, relation: _r, ...report } = await whole(ctx, found.run);
     return { ...report, study: null, words, brand: await brandOf(ctx, found.team) };
+  },
+});
+/** One audience's finished report on a combined link. The link must be that study's, and the test one of its audiences. */
+export const part = internalQuery({
+  args: { share: v.string(), host: v.union(v.string(), v.null()), uuid: v.string() },
+  handler: async (ctx, args) => {
+    const found = await open(ctx, args.share, args.host);
+    if (!found?.study) return null;
+    const study = await ctx.db.query("studies").withIndex("by_uuid", (q) => q.eq("uuid", found.study!)).unique();
+    if (!study || study.deletedAt || study.team !== found.team._id || !study.audiences.some((a) => a.run === args.uuid)) return null;
+    const r = await ctx.db.query("runs").withIndex("by_uuid", (q) => q.eq("uuid", args.uuid)).unique();
+    if (!r || r.study !== study.uuid || r.team !== found.team._id || r.deletedAt || r.status !== "finished") return null;
+    const { charged: _c, limit: _l, source: _s, folder: _f, schedule: _t, pair: _p, side: _d, relation: _r, ...report } = await whole(ctx, r);
+    return report;
   },
 });
 export const image = internalQuery({

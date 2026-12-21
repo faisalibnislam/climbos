@@ -38,6 +38,7 @@ import type * as shares from "../shares.js";
 import type * as signIns from "../signIns.js";
 import type * as spending from "../spending.js";
 import type * as studies from "../studies.js";
+import type * as studyEnd from "../studyEnd.js";
 import type * as teams from "../teams.js";
 import type * as topUp from "../topUp.js";
 
@@ -78,6 +79,7 @@ declare const fullApi: ApiFromModules<{
   signIns: typeof signIns;
   spending: typeof spending;
   studies: typeof studies;
+  studyEnd: typeof studyEnd;
   teams: typeof teams;
   topUp: typeof topUp;
 }>;

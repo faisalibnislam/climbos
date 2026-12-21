@@ -90,7 +90,7 @@ export function Select<T extends string | number>({ label, value, options, title
       </BaseSelect.Trigger>
       <BaseSelect.Portal>
         <BaseSelect.Positioner sideOffset={4} alignItemWithTrigger={false} className="z-50">
-          <BaseSelect.Popup className={cx(popup, "min-w-(--anchor-width)", note && "w-80")}>
+          <BaseSelect.Popup className={cx(popup, "min-w-(--anchor-width) max-h-[min(360px,var(--available-height))] overflow-y-auto", note && "w-80")}>
             {options.map((o) => <BaseSelect.Item key={o} value={o} className={cx(item, note && "!h-auto py-1.5")}>{note ? <span className="min-w-0 flex-1"><BaseSelect.ItemText className="block">{title(o)}</BaseSelect.ItemText><span className="block text-caption text-fg-2">{note(o)}</span></span> : <BaseSelect.ItemText className="flex-1">{title(o)}</BaseSelect.ItemText>}<BaseSelect.ItemIndicator><Icon name="check" size={12} className="text-sage" /></BaseSelect.ItemIndicator></BaseSelect.Item>)}
           </BaseSelect.Popup>
         </BaseSelect.Positioner>
@@ -108,7 +108,7 @@ export function Picks<T extends string>({ label, value, options, title, note, on
       </BaseSelect.Trigger>
       <BaseSelect.Portal>
         <BaseSelect.Positioner sideOffset={4} alignItemWithTrigger={false} className="z-50">
-          <BaseSelect.Popup className={cx(popup, "min-w-(--anchor-width)", note && "w-80")}>
+          <BaseSelect.Popup className={cx(popup, "min-w-(--anchor-width) max-h-[min(360px,var(--available-height))] overflow-y-auto", note && "w-80")}>
             {options.map((o) => {
               const on = value.includes(o), full = Boolean(most && !on && value.length >= most);
               return (

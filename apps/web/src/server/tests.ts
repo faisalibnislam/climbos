@@ -19,6 +19,8 @@ export const persona = z.object({
 });
 export const people = z.array(persona).min(1).max(50);
 
+/** The smallest spending limit of one test, in dollars. */
+const MIN_LIMIT = 0.1;
 const modelId = z.string().refine((id) => models.some((m) => m.id === id), "Choose one of the listed models.");
 export const startInput = z.object({
   url: z.string().max(2000),
@@ -29,7 +31,7 @@ export const startInput = z.object({
   set: z.string().max(64).optional(),
   count: z.number().int().min(1).max(50).optional(),
   /** Dollars of credit. */
-  spendLimit: z.number().min(0.1).max(500).optional(),
+  spendLimit: z.number().min(MIN_LIMIT).max(500).optional(),
   visitorModel: modelId.optional(), reportModel: modelId.optional(), parallel: z.number().int().min(1).max(6).optional(),
   /** Three visitors and a one-page answer. */
   quick: z.boolean().optional(),
@@ -92,7 +94,10 @@ export async function prepare(who: Who, input: StartInput, { defaults, use, mode
 }
 /** The groups of an audience test, or null for a test of one group. */
 export function audiencesOf(input: StartInput) {
-  const sets = [...new Set(input.sets ?? [])];
+  // Checked here, before anything is looked up per group: the whole input is only checked later, once per group.
+  const asked = startInput.shape.sets.safeParse(input.sets);
+  if (!asked.success) return bad(asked.error.issues[0]?.code === "too_big" ? `Choose at most ${MOST_AUDIENCES} audiences.` : readable(asked.error));
+  const sets = [...new Set(asked.data ?? [])];
   if (sets.length < 2) return null;
   if (input.quick || input.other) return bad("Quick checks and comparisons use one group of visitors.");
   if (input.condition) return bad("Trial conditions work with one group of visitors.");
@@ -103,7 +108,9 @@ export function audiencesOf(input: StartInput) {
  * each audience has the visitor count asked for, or its own from `counts`.
  */
 export async function prepareAudiences(who: Who, input: StartInput, start: Start, sets: string[]) {
-  const total = input.spendLimit ?? start.defaults.spendLimit / DOLLAR, each = Math.max(0.1, Math.floor((total / sets.length) * 100) / 100);
+  const total = input.spendLimit ?? start.defaults.spendLimit / DOLLAR, each = Math.floor((total / sets.length) * 100 + 1e-9) / 100; // the small amount keeps $0.30 for three at $0.10 each
+  // Each audience's share is rounded down, so together they never pass the limit asked for.
+  if (!(each >= MIN_LIMIT)) return bad(`A spending limit of $${total.toFixed(2)} is too low for ${sets.length} audiences. Each audience needs at least $${MIN_LIMIT.toFixed(2)}.`);
   const parts = [];
   for (const set of sets) parts.push(await prepare(who, { ...input, sets: undefined, counts: undefined, set, count: input.counts?.[set] ?? input.count, spendLimit: each }, start));
   return parts;

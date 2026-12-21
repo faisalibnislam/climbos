@@ -143,12 +143,91 @@ describe("audience tests", () => {
     expect(line[0]!.parts).toEqual([{ label: "IT buyers", amount: DOLLAR, run: s.tests[0]!.uuid }, { label: "Students", amount: 2 * DOLLAR, run: s.tests[1]!.uuid }, { label: "Matched findings across audiences", amount: DOLLAR / 10, run: null }]);
   });
 
-  test("each audience is compared with its own last test", () => {
-    const old = (set: string, date: number, u: string) => ({ host: "x.com", status: "finished", date, uuid: u, audience: { set } });
-    const list = [old("students", 30, "s2"), old("buyers", 20, "b1"), old("students", 10, "s1")];
+  test("each audience is compared with its own last test, never another audience's", () => {
+    const old = (set: string | null, date: number, u: string) => ({ host: "x.com", status: "finished", date, uuid: u, audience: set ? { set } : undefined });
+    const list = [old("students", 30, "s2"), old("buyers", 20, "b1"), old("students", 10, "s1"), old(null, 5, "legacy")];
     expect(earlierOf({ host: "x.com", status: "running", date: 40, audience: { set: "buyers" } }, list)?.uuid).toBe("b1");
-    expect(earlierOf({ host: "x.com", status: "running", date: 40, audience: { set: "new" } }, list)?.uuid).toBe("s2");
-    expect(earlierOf({ host: "x.com", status: "running", date: 40 }, list)?.uuid).toBe("s2");
+    // An audience of an audience test with no test of its own yet has nothing to compare with.
+    expect(earlierOf({ host: "x.com", status: "running", date: 40, study: "st", audience: { set: "new" } }, list)).toBeUndefined();
+    // A test of one group may follow a test from before audiences were recorded, but not another audience's.
+    expect(earlierOf({ host: "x.com", status: "running", date: 40, audience: { set: "new" } }, list)?.uuid).toBe("legacy");
+    expect(earlierOf({ host: "x.com", status: "running", date: 40 }, list)?.uuid).toBe("legacy");
+    expect(earlierOf({ host: "x.com", status: "running", date: 40 }, list.slice(0, 3))).toBeUndefined();
+  });
+
+  test("a problem isn't counted as missed by another audience's test", async () => {
+    const t = start(), a = await join(t, "ann@example.com");
+    await credit(t, a.team, 50);
+    const finding = (id: string, title: string) => ({ id, title, area: "content", severity: "high", recommendation: "Fix it", visitors: ["V01"], detail: "" });
+    const body = (id: string, findings: object[], gone: string[] = []) => JSON.stringify({ id, analysis: { findings, earlier: gone.map((title) => ({ title, stillPresent: false })) } });
+    const finish = async (bodies: Record<string, string>) => {
+      for (let n = 0; n < Object.keys(bodies).length; n++) {
+        const r = await t.mutation(i.runs.claim, {});
+        await t.mutation(i.runs.save, { uuid: r!.uuid, by: { lease: r!.lease }, visits: [], status: "finished", score: 70, done: 10, body: bodies[r!.uuid]! });
+      }
+    };
+    const s = audienceTest(a), [buyers, students] = s.tests.map((x) => x.uuid) as [string, string];
+    await t.mutation(i.studies.create, s);
+    // The students' report says "Menu" is gone, but only the buyers saw it.
+    await finish({ [buyers]: body(buyers, [finding("F1", "Menu")]), [students]: body(students, [], ["Menu"]) });
+    const missed = async () => (await t.query(i.problems.list, { ...a, host: "example.com" })).find((p) => p.title === "Menu")!.missed;
+    expect(await missed()).toBe(0);
+    // The buyers' next test doesn't see it: that one counts.
+    vi.setSystemTime(Date.now() + 60_000);
+    const next = { ...audienceTest(a), date: Date.now() }, again = next.tests[0]!.uuid;
+    await t.mutation(i.studies.create, next);
+    await finish({ [again]: body(again, [], ["Menu"]), [next.tests[1]!.uuid]: body(next.tests[1]!.uuid, []) });
+    expect(await missed()).toBe(1);
+  });
+
+  test("a failed matching pass lets go of its claim, and one Claude was paid for runs again only when asked", async () => {
+    const t = start(), a = await join(t, "ann@example.com");
+    await credit(t, a.team, 50);
+    const s = audienceTest(a), which = { ...a, uuid: s.uuid };
+    await t.mutation(i.studies.create, s);
+    await finishAll(t, [80, 60]);
+    expect(await t.mutation(i.studies.claimMatching, which)).toBe("go");
+    // Claude never answered: nothing was paid, so the next person may run it straight away.
+    await t.mutation(i.studies.releaseMatching, { ...which, paid: false });
+    expect(await t.mutation(i.studies.claimMatching, which)).toBe("go");
+    // Claude answered but the answer couldn't be used: an empty result, marked, so opening the report doesn't pay again.
+    await t.mutation(i.studies.releaseMatching, { ...which, paid: true });
+    expect(await t.query(i.studies.get, which)).toMatchObject({ matching: [], matchingFailed: true });
+    expect(await t.mutation(i.studies.claimMatching, which)).toBe("done");
+    // A member's "Try again".
+    expect(await t.mutation(i.studies.claimMatching, { ...which, again: true })).toBe("go");
+    await t.mutation(i.studies.saveMatching, { ...which, groups: [["a/F1", "b/F1"]] });
+    expect(await t.query(i.studies.get, which)).toMatchObject({ matching: [["a/F1", "b/F1"]], matchingFailed: false });
+    // A kept result isn't run again, even when asked.
+    expect(await t.mutation(i.studies.claimMatching, { ...which, again: true })).toBe("done");
+    // A viewer can't let go of anyone's claim.
+    const v = await add(t, a, "vic@example.com", "viewer");
+    expect(await code(t.mutation(i.studies.releaseMatching, { ...v, uuid: s.uuid, paid: true }))).toBe("forbidden");
+  });
+
+  test("an audience test is deleted with its last test, and its combined link stops working", async () => {
+    const t = start(), a = await join(t, "ann@example.com");
+    await credit(t, a.team, 50);
+    const s = audienceTest(a), kept = audienceTest(a);
+    await t.mutation(i.studies.create, s);
+    await t.mutation(i.studies.create, kept);
+    await finishAll(t, [80, 60, 70, 70]);
+    const { share } = await t.mutation(i.shares.createStudy, { ...a, uuid: s.uuid });
+    const view = await t.query(i.shares.view, { share, host: null });
+    expect(view && "study" in view && view.study?.parts.map((p) => p.name)).toEqual(["IT buyers", "Students"]);
+    // Each audience's report is its own read, and only that study's tests can be read through the link.
+    expect(await t.query(i.shares.part, { share, host: null, uuid: s.tests[0]!.uuid })).toMatchObject({ uuid: s.tests[0]!.uuid, status: "finished" });
+    expect(await t.query(i.shares.part, { share, host: null, uuid: kept.tests[0]!.uuid })).toBeNull();
+    expect(await t.query(i.shares.part, { share, host: "reports.other.com", uuid: s.tests[0]!.uuid })).toBeNull();
+    await t.mutation(i.runs.remove, { ...a, uuid: s.tests[0]!.uuid });
+    expect(await code(t.query(i.studies.get, { ...a, uuid: s.uuid }))).toBe("ok"); // one audience is left
+    await t.mutation(i.runs.remove, { ...a, uuid: s.tests[1]!.uuid });
+    expect(await code(t.query(i.studies.get, { ...a, uuid: s.uuid }))).toBe("not_found");
+    expect((await t.query(i.studies.ofHost, { ...a, host: "example.com" })).map((x) => x.uuid)).toEqual([kept.uuid]);
+    expect(await t.query(i.shares.view, { share, host: null })).toBeNull();
+    // Deleting the website deletes the rest.
+    await t.mutation(i.projects.remove, { ...a, hosts: ["example.com"] });
+    expect(await t.query(i.studies.ofHost, { ...a, host: "example.com" })).toEqual([]);
   });
 });
 

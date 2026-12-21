@@ -17,7 +17,10 @@ export async function GET(request: Request, { params }: { params: Promise<{ shar
   const asked = new URL(request.url).searchParams.get("lang"), language = languages.find((l) => l.id === asked)?.id, found = await cloud("shares.view", { share, host, language });
   if (!found) return missing();
   if ("study" in found && found.study) {
-    const { study } = found, parts = study.parts.map((p) => ({ name: p.name, set: p.set, uuid: p.uuid, run: assemble(p) }));
+    // Each audience's report is its own read: together they can be more than one read may carry.
+    const { study } = found, reports = await Promise.all(study.parts.map((p) => cloud("shares.part", { share, host, uuid: p.uuid })));
+    const parts = study.parts.flatMap((p, n) => { const r = reports[n]; return r ? [{ name: p.name, set: p.set, uuid: p.uuid, run: assemble(r) }] : []; });
+    if (!parts.length) return missing();
     return page(studyHtml(parts, { host: study.host, weight: study.weight, matching: study.matching, brand: await brandOf(found.brand), date: new Date(study.createdAt).toISOString() }));
   }
   if (!("body" in found)) return missing();
