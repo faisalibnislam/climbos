@@ -125,13 +125,15 @@ function Starting() {
       </PageHeader>
       {/* A search ad can take half a minute to start. Under the button, wherever the button is. */}
       {serp && (busy || error) && <div className="shrink-0 px-gutter pt-3 xl:hidden"><StartState busy={busy} error={error} chat={chat !== null} className={`mx-auto w-full ${WIDE}`} /></div>}
+      {/* Why Start waits. On a wide screen the summary says it under its own button. */}
+      {why && !busy && !error && <div className="shrink-0 px-gutter pt-3 xl:hidden"><p className={`mx-auto w-full text-right text-meta text-fg-2 ${WIDE}`}>{why}</p></div>}
       <Scroll width={WIDE}>
         <div className="grid items-start gap-8 xl:grid-cols-[minmax(0,1fr)_300px]">
         <form className="flex min-w-0 flex-col gap-7" onSubmit={(e) => { e.preventDefault(); if (!held && !busy && (!broke || scheduled)) void start(); }}>
           {error && !serp && <Notice text={error} />}
           {broke && <Notice tone="amber" text={me.staff ? "This team has no credit. Give it some in Admin, or choose that climbOS pays." : "This team has no credit left. Ask climbOS for more."}>{me.staff && <Link href="/app/admin" className="font-medium underline underline-offset-2">Open Admin</Link>}</Notice>}
           <section className="flex flex-col gap-2"><h2 className="text-section-title">What to test</h2><TypePicker value={page?.type ?? "website"} onChange={(type) => set({ ...pickType(draft.now, type), ...(type !== "website" && !isSerp(type) && !draft.now.address.trim() && lastProject ? { address: `https://${lastProject}` } : {}) })} /></section>
-          {page && serp ? <AdForm d={d} set={set} here={here} /> : page ? <SubjectForm d={d} set={set} add={(files) => addFiles(team, files)} remove={removeFile} retry={(key) => retryFile(team, key)} /> : <>
+          {page && serp ? <AdForm d={d} set={set} here={here} landing={landing} /> : page ? <SubjectForm d={d} set={set} add={(files) => addFiles(team, files)} remove={removeFile} retry={(key) => retryFile(team, key)} /> : <>
           <section className="flex flex-col gap-2"><h2 className="text-section-title">Kind of test</h2><Tiles<Kind> label="Kind of test" value={d.kind} onChange={(kind) => set({ kind, limit: null })} options={KINDS} /></section>
           <section className="flex flex-col gap-2">
             <h2 className="text-section-title">{d.kind === "competitor" ? "Your website" : d.kind === "versions" ? "Version A" : "Website"}</h2>

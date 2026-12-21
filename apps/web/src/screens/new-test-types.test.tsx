@@ -36,6 +36,19 @@ describe("the type picker", () => {
     expect(pageOf({ ...blank(), subject: d.subject })).toBeUndefined();
   });
 
+  test("each type keeps its own draft while the person looks at another", () => {
+    const typed = page({ text: "Hi", files: [file()] }), news = pickType(typed, "newsletter");
+    expect(news.subject).toEqual({ type: "newsletter", title: "", text: "", files: [] });
+    const email = { ...news, subject: { ...news.subject!, title: "Sale" } }, ad = pickType(pickType(email, "website"), "searchAd");
+    expect(pickType(ad, "newsletter").subject).toEqual(email.subject);
+    expect(pickType(pickType(ad, "website"), "page").subject).toEqual(typed.subject);
+    // Starting a test of something typed, or opening a link to compare versions, clears them all.
+    expect(afterStart(ad).others).toBeUndefined();
+    expect(fromLink(ad, "https://a.com", "https://b.com").others).toBeUndefined();
+    // Looking at Website and starting one keeps what was put aside.
+    expect(afterStart(pickType(ad, "website")).others).toMatchObject({ page: { text: "Hi" }, newsletter: { title: "Sale" } });
+  });
+
   test("a link to compare two versions opens the Website form, without a page left over", () => {
     const d = fromLink({ ...page({ text: "Hi" }) }, "https://live.com", "https://preview.live.com");
     expect(d).toMatchObject({ type: "website", kind: "versions", address: "https://live.com", other: "https://preview.live.com", more: [] });
