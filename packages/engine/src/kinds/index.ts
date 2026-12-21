@@ -1,7 +1,8 @@
-import type { Check, Setup, Subject, SubjectType, text } from "../types.ts";
+import type { Check, Part, Setup, Subject, SubjectType, text } from "../types.ts";
 import type { Says, Want } from "../prompts.ts";
 import { website } from "./website.ts";
 import { page } from "./page.ts";
+import { coldEmail, newsletter } from "./email.ts";
 
 /** What a kind of test says and checks: its wording, and the free checks that need no reader. */
 export type Kind = {
@@ -22,9 +23,17 @@ export type Kind = {
   checks(subject: Subject): Check[];
   /** Whether the scene can show a file of this type. */
   shows(mime: string): boolean;
+  /** Drawn in an inbox scene, among other mail of this kind. */
+  inbox?: "personal" | "work";
+  /** The parts the analyst places each finding in. */
+  parts?: readonly Part[];
+  /** The reports' line on what simulated readers can't tell. */
+  caveat?: string;
+  /** Some readers read in dark mode. */
+  dark?: boolean;
 };
 
-export const KINDS: Partial<Record<SubjectType, Kind>> = { website, page };
+export const KINDS: Partial<Record<SubjectType, Kind>> = { website, page, newsletter, coldEmail };
 
 /** A setup with no subject is a website test, so older tests keep working. */
 export const kindOf = (setup: Setup): Kind => (setup.subject && KINDS[setup.subject.type]) || website;

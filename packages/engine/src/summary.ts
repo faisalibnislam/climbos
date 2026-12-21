@@ -53,9 +53,10 @@ export function executiveHtml(run: Run) {
   return `<section class="rf-block rf-exec" aria-label="Summary"><h2>In five lines</h2><dl>${rows.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join("")}</dl></section>`;
 }
 
-export type Part = { id: string; title: string; value: number; letter: string; /** Of the whole grade, 0 to 1. */ share: number; earned: number; lost: number; causes: Finding[] };
+/** One part of a grade. */
+export type GradePart = { id: string; title: string; value: number; letter: string; /** Of the whole grade, 0 to 1. */ share: number; earned: number; lost: number; causes: Finding[] };
 /** Each part of the grade: its share, the points it earned and lost, and the problems behind the loss. Biggest loss first. */
-export function breakdown(run: Run): Part[] {
+export function breakdown(run: Run): GradePart[] {
   const card = scorecard(run);
   if (!card) return [];
   const total = card.scores.reduce((t, s) => t + s.weight, 0), findings = run.analysis?.findings ?? [];

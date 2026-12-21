@@ -15,6 +15,15 @@ describe("a person's work and media", () => {
     expect(E.KINDS.page!.wants).toEqual([]);
   });
 
+  it("a cold email reader is told their work and inbox, never gender or income", () => {
+    const p: E.Persona = { ...busy, gender: "Woman", income: "high", media: { ...media, inbox: "busy" } }, k = E.KINDS.coldEmail!;
+    const text = E.person(p, "desktop", k.wants, k);
+    expect(text).toContain("You work as");
+    expect(text).toContain("Your inbox is busy");
+    expect(text).not.toMatch(new RegExp(`\\b${p.gender}\\b`, "i"));
+    expect(text).not.toMatch(/income|low|middle|high income/i);
+  });
+
   it("are left out unless the kind wants them", () => {
     expect(E.person(busy, "desktop")).toBe(E.person(hana, "desktop"));
     expect(E.person(busy, "phone", [])).toBe(E.person(hana, "phone"));

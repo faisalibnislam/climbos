@@ -2130,6 +2130,18 @@
       {
         "id" : "security",
         "title" : "Security"
+      },
+      {
+        "id" : "sending",
+        "title" : "Sending and authentication"
+      },
+      {
+        "id" : "content",
+        "title" : "Subject and content"
+      },
+      {
+        "id" : "rules",
+        "title" : "Unsubscribe and sender"
       }
     ],
     "device" : [

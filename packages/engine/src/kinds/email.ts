@@ -1,0 +1,57 @@
+import { text, type SubjectType } from "../types.ts";
+import type { Want } from "../prompts.ts";
+import type { Kind } from "./index.ts";
+
+/** A website's words, said of an email. Names, choices and everything else stay as they are. */
+const ofEmail = (t: string) => t
+  .replace(/\b(on|in) (the|this) (?:web)?site\b/g, "in $2 email")
+  .replace(/\b([Aa]) (?:web)?site\b/g, "$1n email")
+  .replace(/\b(?:web)?sites\b/g, "emails")
+  .replace(/\b(?:web)?site\b/g, "email");
+/** The same tool with its descriptions in an email's words. Names and choices stay as they are. */
+const reworded = <T>(tool: T): T => JSON.parse(JSON.stringify(tool), (key, v: unknown) => (key === "description" && typeof v === "string" ? ofEmail(v) : v)) as T;
+
+const habits = `How real people go through email
+- They scan the sender and the subject line, and sometimes the first words after it. Most emails are never opened.
+- Opening an email isn't reading it. They glance at the top and decide fast.
+- They delete, skip or report spam without much thought when an email isn't for them.
+- They reply only when they really would. Replying, clicking and doing nothing are all normal results.
+- They don't open every email for completeness, and they don't try to help the study.
+
+`;
+/** The study brief, with an inbox in place of a website. The tests see that both replacements still find their words. */
+const study = ofEmail(text.study
+  .replace("looking at a website, for a usability study", "going through their email, for an inbox study")
+  .replace(/How real people use websites\n[\s\S]*?\n\n(?=Being honest)/, habits));
+
+/** The closing questions, two of them asked the way they make sense of an email. */
+const interview = () => {
+  const tool = reworded(text.interview), asks = tool.input_schema.properties;
+  asks.would_return.description = "How likely they are to open this sender's next email. 1 is never, 3 is maybe, 5 is certainly";
+  asks.intent.description = "Whether they would do what the email asks, such as reply, click or buy";
+  return tool;
+};
+
+const shows = (mime: string) => mime === "message/rfc822" || mime === "text/html" || /^image\/(png|jpeg|gif|webp)$/.test(mime);
+
+/** An email, found in an inbox among other mail. Newsletters and cold emails differ only in the inbox and what readers are told about themselves. */
+const email = (type: Extract<SubjectType, "newsletter" | "coldEmail">, noun: string, plural: string, inbox: "personal" | "work", wants: Want[], told: string): Kind => ({
+  type, noun, plural, reader: "reader", readers: "readers",
+  study, studyName: "inbox study", act: reworded(text.act), interview: interview(), wants, inbox, dark: true,
+  parts: ["subject", "preview", "sender", "body"],
+  caveat: "Simulated readers are good at finding problems. They don’t predict open, click or reply rates.",
+  says: {
+    technology: ["You find email hard and don't know many common symbols, such as a three-line menu icon.", "You manage your email, but unusual layouts and jargon slow you down.", "You use email every day without trouble.", "You know how email works and check where links really go."],
+    trust: ["You trust emails easily.", "You trust an email that looks decent.", "You want signs that the sender is real before you trust an email.", "You are suspicious of every email until it proves itself."],
+    it: "this email",
+  },
+  // An email is never tested with a task (see prepare in the web app). A blind reader isn't told why they are here.
+  opening: (setup, situation) => `${setup.mode !== "blind" && situation.trim() ? `Your situation: ${situation}\n\n` : ""}${told}`,
+  describe: `You describe ${plural} for an inbox study.`,
+  // Their checks need the file and DNS, so the runner adds them.
+  checks: () => [],
+  shows,
+});
+
+export const newsletter = email("newsletter", "newsletter", "newsletters", "personal", ["media"], "This is your email inbox as you find it today. Go through it the way you normally would: open what you'd open and skip the rest.");
+export const coldEmail = email("coldEmail", "email", "emails", "work", ["work", "media"], "This is your work inbox as you find it today. Some senders you know and some you don't. Go through it the way you normally would.");
