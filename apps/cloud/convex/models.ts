@@ -1,6 +1,7 @@
 // Which Claude model does which job. climbOS staff choose for everyone; a team they allow can choose for itself.
 // Everyone else never sees a model or its price, only credit.
 import { v } from "convex/values";
+import { internal } from "./_generated/api";
 import { internalMutation, internalQuery, type MutationCtx, type QueryCtx } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
 import { caller, member, note, platformOwner, staff } from "./access";
@@ -14,7 +15,7 @@ import type { Infer } from "convex/values";
 type Stored = Infer<typeof modelUse>;
 export type Use = Required<Stored>;
 const haiku = "claude-haiku-5-5", sonnet = "claude-sonnet-5-5", opus = "claude-opus-5-5";
-const START: Use = { people: haiku, prepare: sonnet, situations: haiku, visitors: opus, report: opus, check: opus, questions: sonnet, translate: sonnet };
+const START: Use = { people: opus, prepare: sonnet, situations: haiku, visitors: opus, report: opus, check: opus, questions: sonnet, translate: sonnet };
 /** A choice made before a job could be chosen on its own keeps the model that did it then. */
 const full = (s: Stored): Use => ({ situations: s.prepare, check: s.report, questions: s.visitors, translate: s.prepare, ...s });
 const usual = async (ctx: QueryCtx | MutationCtx): Promise<Use> => { const s = (await ctx.db.query("settings").first())?.use; return s ? full(s) : START; };
@@ -119,5 +120,22 @@ export const setForTeam = internalMutation({
     if (!(await customKeyAllowed(ctx, team))) fail("forbidden", "climbOS chooses the AI models for this team.");
     await ctx.db.patch(team._id, { use: args.use ? checked(args.use) : undefined, updatedAt: Date.now() });
     await note(ctx, args.use ? `Chose the models: ${listed(args.use)}` : "Went back to climbOS’s choice of models", { team: team._id, user: user._id });
+  },
+});
+
+/**
+ * One-off: people used to be written by Haiku. Moves every team (and climbOS's own row) whose stored choice for people is still Haiku to Opus, and leaves any other choice alone.
+ * Safe to run again. On production: `npx convex run models:peopleToOpus '{"cursor":null}' --prod`
+ */
+export const peopleToOpus = internalMutation({
+  args: { cursor: v.union(v.string(), v.null()), size: v.optional(v.number()) },
+  handler: async (ctx, { cursor, size }) => {
+    if (!cursor) {
+      const row = await ctx.db.query("settings").first();
+      if (row?.use?.people === haiku) await ctx.db.patch(row._id, { use: { ...row.use, people: opus } });
+    }
+    const page = await ctx.db.query("teams").paginate({ cursor, numItems: size ?? 100 });
+    for (const team of page.page) if (team.use?.people === haiku) await ctx.db.patch(team._id, { use: { ...team.use, people: opus } });
+    if (!page.isDone) await ctx.scheduler.runAfter(0, internal.models.peopleToOpus, { cursor: page.continueCursor, size });
   },
 });
