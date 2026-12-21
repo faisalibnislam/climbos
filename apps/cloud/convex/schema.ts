@@ -9,7 +9,8 @@ export const pauseReason = v.union(v.literal("owner"), v.literal("limit"), v.lit
 export const scope = v.union(v.literal("runs:read"), v.literal("runs:write"), v.literal("branding:read"));
 export const webhookEvent = v.union(v.literal("run.finished"), v.literal("run.paused"), v.literal("run.failed"), v.literal("grade.dropped"));
 export const runKind = v.union(v.literal("full"), v.literal("quick"));
-export const relation = v.union(v.literal("competitor"), v.literal("versions"));
+/** adToPage: side 0 is a search ad, side 1 its landing page, which waits for the people who clicked. */
+export const relation = v.union(v.literal("competitor"), v.literal("versions"), v.literal("adToPage"));
 export const every = v.union(v.literal("week"), v.literal("month"), v.literal("update"));
 export const trackerKind = v.union(v.literal("github"), v.literal("linear"), v.literal("jira"));
 /** The visitor group a test used: its id and its name at the time. */

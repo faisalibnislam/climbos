@@ -8,6 +8,7 @@ import { leaningsOf } from "./votes";
 import { atLeast, caller, limit, member, membership, type Scope } from "./access";
 import { folderOf } from "./folders";
 import { announce } from "./hooks";
+import { journey } from "./journeys";
 import { DAY, fail, MINUTE, randomToken, text } from "./lib";
 import { liveViewFor, monthLimit } from "./models";
 import { DOLLAR } from "./money";
@@ -125,8 +126,14 @@ export const subjectAssets = (body: string): string[] => uniqueAssets(subjectFil
 export const ownFiles = (body: string): string[] => uniqueAssets(subjectFiles(body).filter((f) => f.source == null));
 /** The pictures the web server fetched from an email's own links: those with a `source`. */
 export const fetchedFiles = (body: string): string[] => uniqueAssets(subjectFiles(body).filter((f) => f.source != null));
-/** The kinds of test whose versions may be compared three at a time: "Fix and test again" tries two new subject lines beside the first. */
-const THREE_VERSIONS = ["newsletter", "coldEmail"];
+/** The kinds of test whose pictures the web server fetches. */
+const EMAILS = ["newsletter", "coldEmail"];
+/** The kinds of test whose versions may be compared three at a time: "Fix and test again" tries two new subject lines or headlines beside the first. */
+const THREE_VERSIONS = [...EMAILS, "searchAd"];
+/** Whether a body is a website test: it reads, and names no subject at all. */
+function isWebsite(body: string): boolean {
+  try { const { setup } = JSON.parse(body) as { setup?: { subject?: unknown } }; return Boolean(setup) && setup!.subject === undefined; } catch { return false; }
+}
 function subjectType(body: string): string | undefined {
   try { const t = (JSON.parse(body) as { setup?: { subject?: { type?: unknown } } }).setup?.subject?.type; return typeof t === "string" ? t.slice(0, 40) : undefined; } catch { return undefined; }
 }
@@ -143,7 +150,7 @@ export async function imageUrl(ctx: QueryCtx, run: Id<"runs">, name: string) {
 
 type New = {
   uuid: string; body: string; host: string; visitors: number; limit: number; date: number; source: Doc<"runs">["source"]; place: "cloud" | "mac"; signedIn?: boolean;
-  kind?: "quick" | "full"; folder?: Id<"folders">; schedule?: Id<"schedules">; pair?: string; side?: number; relation?: "competitor" | "versions"; retest?: string; retestOf?: string; condition?: string;
+  kind?: "quick" | "full"; folder?: Id<"folders">; schedule?: Id<"schedules">; pair?: string; side?: number; relation?: Doc<"runs">["relation"]; retest?: string; retestOf?: string; condition?: string;
   study?: string; audience?: { set: string; name: string }; chat?: string;
 };
 /** The most people in a test's first group, and in a second group that confirms the findings. */
@@ -165,6 +172,7 @@ export async function startRuns(ctx: MutationCtx, team: Doc<"teams">, user: Id<"
   for (const r of news) if (!UUID.test(r.uuid) || tooBig(r.body) || !fitsPeople(r.body, r.visitors) || !r.host) fail("invalid", "That test can’t be read.");
   for (const r of news) if (ownFiles(r.body).length > MOST_FILES) fail("invalid", `A test can have at most ${MOST_FILES} files.`);
   for (const r of news) if (fetchedFiles(r.body).length > MOST_FETCHED) fail("invalid", `A test can have at most ${MOST_FETCHED} pictures from the email.`);
+  for (const r of news) if (fetchedFiles(r.body).length && !EMAILS.includes(subjectType(r.body) ?? "")) fail("invalid", "Only an email test can use pictures fetched from an email.");
   // A fetched picture is only ever a small picture, so own files can't pass as fetched ones.
   for (const r of news) for (const a of fetchedFiles(r.body)) {
     const asset = ctx.db.normalizeId("assets", a), row = asset ? await ctx.db.get(asset) : null;
@@ -211,11 +219,12 @@ export const create = internalMutation({
     chat: v.optional(v.string()),
     /** The other side of a comparison, started with it. */
     other: v.optional(v.object({ uuid: v.string(), body: v.string(), host: v.string(), relation })),
-    /** Up to two more competitors, as sides 2 and 3; or, for an email, a third version as side 2. */
+    /** Up to two more competitors, as sides 2 and 3; or, for an email or a search ad, a third version as side 2. */
     more: v.optional(v.array(v.object({ uuid: v.string(), body: v.string(), host: v.string() }))),
   },
   handler: async (ctx, { token, team: teamId, key: given, folder, other, more = [], ...args }) => {
     const { team, user, program } = await caller(ctx, token, teamId, "runs:write");
+    if (other?.relation === "adToPage" && (more.length || args.place !== "cloud" || subjectType(args.body) !== "searchAd" || !isWebsite(other.body))) fail("invalid", "An ad-to-page test is a search ad and its landing page, played on climbOS servers.");
     if (args.place === "mac") await mayPlayOnMac(ctx, token, user, team, args.source === "chat");
     if (args.source === "chat" && (args.place !== "mac" || args.signedIn)) fail("invalid", args.signedIn ? "A chat app never signs in to the website." : "A chat app plays tests only on a Mac.");
     const key = given ? text(given, "The Idempotency-Key", 200) : null;
@@ -227,13 +236,13 @@ export const create = internalMutation({
     const same = await ctx.db.query("runs").withIndex("by_uuid", (q) => q.eq("uuid", args.uuid)).unique();
     if (same) { if (same.team === team._id && !same.deletedAt) return summary(same); fail("taken", "Use a new id."); }
     const competitors = other?.relation === "competitor" && more.length <= 2;
-    // Three versions of one email: the same kind on every side, so a newsletter is never set against a cold email.
+    // Three versions of one email or search ad: the same kind on every side, so a newsletter is never set against a cold email.
     const kind = subjectType(args.body) ?? "";
-    const emailVersions = other?.relation === "versions" && more.length === 1 && THREE_VERSIONS.includes(kind) && [other.body, more[0]!.body].every((b) => subjectType(b) === kind);
-    if (more.length && !competitors && !emailVersions) fail("invalid", "Compare with up to three competitors.");
-    // Two versions too: when any side is an email, every side is the same kind of email.
+    const threeVersions = other?.relation === "versions" && more.length === 1 && THREE_VERSIONS.includes(kind) && [other.body, more[0]!.body].every((b) => subjectType(b) === kind);
+    if (more.length && !competitors && !threeVersions) fail("invalid", "Compare with up to three competitors.");
+    // Two versions too: when any side is an email or a search ad, every side is the same kind.
     const kinds = other?.relation === "versions" ? [args.body, other.body, ...more.map((m) => m.body)].map((b) => subjectType(b) ?? "") : [];
-    if (kinds.some((k) => THREE_VERSIONS.includes(k)) && kinds.some((k) => k !== kinds[0])) fail("invalid", "Each version must be the same kind of email.");
+    if (kinds.some((k) => THREE_VERSIONS.includes(k)) && kinds.some((k) => k !== kinds[0])) fail("invalid", "Each version must be the same kind of test.");
     const extra = [...(other ? [other.uuid] : []), ...more.map((m) => m.uuid)];
     if (new Set([args.uuid, ...extra]).size !== extra.length + 1) fail("taken", "Use a new id.");
     for (const u of extra) if (await ctx.db.query("runs").withIndex("by_uuid", (q) => q.eq("uuid", u)).unique()) fail("taken", "Use a new id.");
@@ -274,6 +283,7 @@ export const take = internalMutation({
   args: { token: v.string(), team: teamArg, uuid: v.string() },
   handler: async (ctx, args) => {
     const { run, user, team } = await find(ctx, args.token, args.team, args.uuid, "runs:write"), now = Date.now();
+    if (run.relation === "adToPage") fail("invalid", "An ad-to-page test plays on climbOS servers.");
     if (run.place !== "mac" || !user || run.by !== user._id) fail("forbidden", "Only the person who started this test can play it on their Mac.");
     await mayPlayOnMac(ctx, args.token, user, team, run.source === "chat");
     if (!["queued", "running", "paused"].includes(run.status) || (run.lease && (run.leaseUntil ?? 0) > now)) fail("invalid", "This test isn’t waiting for a Mac.");
@@ -393,11 +403,12 @@ export const addImage = internalMutation({
 
 // Runners
 
-async function hand(ctx: MutationCtx, run: Doc<"runs">, situations: Record<string, string> | null = null) {
+/** `ad` is for the landing page of an ad-to-page test: the ad side's report and visits, which say who clicked. */
+async function hand(ctx: MutationCtx, run: Doc<"runs">, situations: Record<string, string> | null = null, ad: { body: string; visits: string[] } | null = null) {
   const lease = randomToken(16), now = Date.now();
   await ctx.db.patch(run._id, { status: "running", lease, leaseUntil: now + LEASE, attempts: run.attempts + 1, updatedAt: now });
   // What a person signed in to on their Mac stays there, so a Mac test gets nothing from here.
-  return { lease, ...(await whole(ctx, run)), command: run.command ?? null, previous: await previousReport(ctx, run), signIn: run.place === "cloud" ? await signIns.open(ctx, run) : null, situations, leanings: await leaningsOf(ctx, run.team) };
+  return { lease, ...(await whole(ctx, run)), command: run.command ?? null, previous: await previousReport(ctx, run), signIn: run.place === "cloud" ? await signIns.open(ctx, run) : null, situations, ad, leanings: await leaningsOf(ctx, run.team) };
 }
 
 /** Hands the oldest waiting test to a runner, or one whose runner went silent. */
@@ -417,6 +428,15 @@ export const claim = internalMutation({
         continue;
       }
       if (run.status === "queued" && busy.filter((b) => b.team === run.team).length >= AT_ONCE) continue;
+      // A landing page waits for its ad side. A lost one asks again, so its next runner gets the same people.
+      const next = await journey(ctx, run);
+      if (next === "wait") continue;
+      if (next && "end" in next) { await endPage(ctx, run, next.end); continue; }
+      if (next) {
+        const people = { visitors: next.clicked, second: undefined };
+        await ctx.db.patch(run._id, people);
+        return await hand(ctx, { ...run, ...people }, null, next.ad);
+      }
       const situations = (run.side ?? 0) >= 1 ? await reasons(ctx, run) : null;
       if (situations === "wait") continue;
       return await hand(ctx, run, situations);
@@ -424,6 +444,15 @@ export const claim = internalMutation({
     return null;
   },
 });
+
+/** Ends a landing page nobody will play. Nobody is told: the ad side has said what happened. One that had begun counts as stopped, and keeps its own words. */
+async function endPage(ctx: MutationCtx, run: Doc<"runs">, why: string) {
+  const status = run.done ? ("interrupted" as const) : ("failed" as const), said = run.done ? {} : { failure: why };
+  await ctx.db.patch(run._id, {
+    status, body: JSON.stringify({ ...(JSON.parse(run.body) as object), status, ...said }), ...(run.done ? {} : { headline: why }),
+    lease: undefined, leaseUntil: undefined, command: undefined, pause: undefined, stage: undefined, updatedAt: Date.now(),
+  });
+}
 
 /** The last finished report of the same kind on the same website, to compare with. */
 async function previousReport(ctx: MutationCtx | QueryCtx, run: Doc<"runs">) {

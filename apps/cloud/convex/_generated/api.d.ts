@@ -26,6 +26,7 @@ import type * as folders from "../folders.js";
 import type * as hooks from "../hooks.js";
 import type * as http from "../http.js";
 import type * as insights from "../insights.js";
+import type * as journeys from "../journeys.js";
 import type * as keys from "../keys.js";
 import type * as lib from "../lib.js";
 import type * as localMcp from "../localMcp.js";
@@ -45,12 +46,14 @@ import type * as schedules from "../schedules.js";
 import type * as search from "../search.js";
 import type * as shares from "../shares.js";
 import type * as signIns from "../signIns.js";
+import type * as sizes from "../sizes.js";
 import type * as smoke from "../smoke.js";
 import type * as spending from "../spending.js";
 import type * as studies from "../studies.js";
 import type * as studyEnd from "../studyEnd.js";
 import type * as teams from "../teams.js";
 import type * as topUp from "../topUp.js";
+import type * as uploads from "../uploads.js";
 import type * as votes from "../votes.js";
 
 import type {
@@ -78,6 +81,7 @@ declare const fullApi: ApiFromModules<{
   hooks: typeof hooks;
   http: typeof http;
   insights: typeof insights;
+  journeys: typeof journeys;
   keys: typeof keys;
   lib: typeof lib;
   localMcp: typeof localMcp;
@@ -97,12 +101,14 @@ declare const fullApi: ApiFromModules<{
   search: typeof search;
   shares: typeof shares;
   signIns: typeof signIns;
+  sizes: typeof sizes;
   smoke: typeof smoke;
   spending: typeof spending;
   studies: typeof studies;
   studyEnd: typeof studyEnd;
   teams: typeof teams;
   topUp: typeof topUp;
+  uploads: typeof uploads;
   votes: typeof votes;
 }>;
 

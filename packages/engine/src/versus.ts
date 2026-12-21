@@ -6,7 +6,7 @@ import { pageCss, type Brand } from "./report.ts";
 import { scorecard, stats } from "./scoring.ts";
 import { addressOf, completed, nameOf, title, type Run, type Visit } from "./types.ts";
 
-export type Relation = "competitor" | "versions";
+export type Relation = "competitor" | "versions" | "adToPage";
 /**
  * What each side is called. An email's versions are its original subject line and the options tested beside it (`more` is a third side);
  * a website's two versions are A and B, and competitors go by name.

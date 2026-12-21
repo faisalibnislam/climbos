@@ -7,6 +7,7 @@
     "./client": "./client.ts",
     "./money": "./convex/money.ts",
     "./same": "./convex/same.ts",
+    "./journeys": "./convex/journeys.ts",
     "./audiences": "./convex/audiences.ts",
     "./uploads": "./convex/uploads.ts",
     "./sizes": "./convex/sizes.ts"

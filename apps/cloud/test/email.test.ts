@@ -183,7 +183,7 @@ describe("three-side subject comparisons", () => {
     const t = start(), ann = await join(t, "ann@x.test"), site = JSON.stringify({ setup: { url: "https://shop.com/" } });
     await credit(t, ann.team);
     const two = (a: string, b: string) => create(t, ann, a, { other: { ...side(b), relation: "versions" } });
-    const mixed = "Each version must be the same kind of email.";
+    const mixed = "Each version must be the same kind of test.";
     expect(await message(two(body("newsletter"), body("coldEmail")))).toBe(mixed);
     expect(await message(two(body("coldEmail"), body("newsletter")))).toBe(mixed);
     expect(await message(two(body("newsletter"), site))).toBe(mixed);
