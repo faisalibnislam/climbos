@@ -18,6 +18,14 @@ Every type in the menu, built in the suggested order:
 6. Email sequences, product emails, app store listings, YouTube title and thumbnail, AI search answer, brand voice, support replies, whole campaign.
 7. Read-only connections: Gmail, Google Ads, Meta.
 
+Better people, added by the owner on 21 December and built in phase 1:
+
+- a work and media profile on every person (optional fields)
+- audiences written from the team's real customers: pasted reviews, survey answers, call notes or a customer list
+- a sameness check that flags a test whose readers agreed far more than real people would
+- a "how right were we" score from real results the team enters later (open rate, click rate, reply rate, an A/B winner)
+- Opus 5.5 writes new people instead of Haiku
+
 ## Non-goals and anti-goals
 
 - climbOS never sends an email, publishes a post, changes an ad or spends ad money. Connections are read-only.
@@ -46,6 +54,8 @@ A wins because it keeps one engine and one report, and the chat app on the Mac c
 - **Video:** frames every second for the first 3 seconds, then every 3 seconds, plus on-screen text, shown as the feed plays sound-off. A speech transcript (whisper.cpp on the runner) is added in the same phase for readers who turn sound on.
 - **AI search answer:** Claude with web search, asked as different kinds of buyer. Other assistants are added when the owner puts their keys in Admin, like the Anthropic key.
 - **Quick check** (3 readers, one-page answer) exists for every type from the start.
+- **People from real customers:** emails and phone numbers are removed before the text goes to Claude, names and quotes are never copied into a person, and only a one-line summary of what the audience was based on is kept, not the pasted text.
+- **Real results never become predictions.** The score says how often readers pointed the same way as the real result, shown only once there are at least 5 results.
 - **Personas get a work and media profile** (optional fields): job level, industry, company size, buying role, networks used, inbox load. Cold email, ads and decks need them; website tests ignore them.
 
 ## Phases and plans
@@ -54,7 +64,7 @@ One plan per phase, written when the phase starts, each from this spec:
 
 | Phase | Plan |
 |---|---|
-| 1 Shared pieces | `docs/superpowers/plans/2026-12-21-test-types-1-foundation.md` |
+| 1 Shared pieces and better people | `docs/superpowers/plans/2026-12-21-test-types-1-foundation.md` |
 | 2 Email | written when phase 1 is merged |
 | 3 Search ads | " |
 | 4 Social | " |

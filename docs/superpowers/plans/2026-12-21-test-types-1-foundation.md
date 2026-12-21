@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Any test can be about something other than a website. The engine, runner, cloud and web app carry a test type end to end, proven by one simple type, "Page" (pasted text or an uploaded PDF or image shown as a plain page).
+**Goal:** Better people, and any test can be about something other than a website. The engine, runner, cloud and web app carry a test type end to end, proven by one simple type, "Page" (pasted text or an uploaded PDF or image shown as a plain page).
 
 **Architecture:** A test's setup gains an optional `subject`. A kind module in the engine supplies its wording and free checks. The runner draws the subject into a scene page on the private host `scene.climbos.invalid` and the unchanged visitor engine browses it. The report shows "Readers" and "Checks" for non-website kinds.
 
@@ -200,7 +200,45 @@
 - [ ] **Step 4:** Engine and web tests pass; `promptsMark()` unchanged.
 - [ ] **Step 5:** Commit "People: optional work and media profile".
 
-### Task 9: Hand-off
+### Task 9: Opus writes people
+
+**Files:** Modify `apps/cloud/convex/models.ts` (`START.people` becomes opus), `packages/engine/shared/engine.json` (jobs entry `people`: suits "Opus writes the most believable people"); a one-off internal migration in `apps/cloud/convex/models.ts` moves teams whose stored `people` model is still the old default Haiku to Opus and leaves any other choice alone. Test: `apps/cloud/test/models.test.ts`.
+
+- [ ] **Step 1: Failing tests:** a new team's `people` model is `claude-opus-5-5`; the migration moves a team on Haiku to Opus and leaves a team on Sonnet on Sonnet.
+- [ ] **Step 2:** Run; fail. **Step 3:** Implement. **Step 4:** Cloud suite passes.
+- [ ] **Step 5:** Commit "People: Opus writes new people".
+
+### Task 10: People from your customers
+
+**Files:** Modify `packages/engine/src/analyst.ts` (`people(audience, count, newId, evidence?: string)`), create `packages/engine/src/evidence.ts` (`cleanEvidence(text: string): { text: string; removed: number }`), modify `apps/web/src/server/people.ts` (`writePeople` accepts `evidence` and asset ids for .txt, .csv, .pdf text), the visitor-set editor in `apps/web/src/screens/` ("From your customers": paste box and file drop), and the visitor set record (`basedOn?: string`, a one-line summary, never the pasted text). Test: `packages/engine/src/evidence.test.ts`.
+
+**Interfaces:** `cleanEvidence` removes email addresses, phone numbers and URLs with query strings, and clips to 60,000 characters. The prompt tells the writer to draw patterns (jobs, worries, words customers use, what made them buy or leave), never to copy a name or a quote that could identify someone.
+
+- [ ] **Step 1: Failing tests:** `cleanEvidence("Write to ann@x.com or +1 415 555 0100")` keeps neither and reports `removed === 2`; text over 60,000 characters is clipped at a word; the people request built from evidence contains the cleaned text and the "never copy a name" rule; the stored set has `basedOn` and no evidence text.
+- [ ] **Step 2:** Run; fail. **Step 3:** Implement. **Step 4:** Engine and web tests pass.
+- [ ] **Step 5:** Commit "People: write an audience from your customers".
+
+### Task 11: Sameness check
+
+**Files:** Create `packages/engine/src/sameness.ts`, modify `packages/engine/src/report.ts` (or wherever the scorecard is built) and the report Overview in `apps/web/src/screens/report.tsx` (a notice when flagged). Test: `packages/engine/src/sameness.test.ts`.
+
+**Interfaces:** `sameness(run: Run): { score: number /* 0 agree completely to 100 spread like people */; flagged: boolean; why: string } | null` from finished interviews only: the spread of clarity, ease, trust and would_return, the share giving the most common intent, and how often `best`, `worst` and `one_change` repeat each other (word overlap over 0.6). Null under 5 finished readers. No AI call.
+
+- [ ] **Step 1: Failing tests:** 10 interviews with identical scales and near-identical words are flagged with a `why` naming the repeated answer; 10 varied interviews from an existing fixture run are not flagged; 4 interviews give null.
+- [ ] **Step 2:** Run; fail. **Step 3:** Implement; the Overview notice reads "These readers agreed more than real people usually do. Treat the findings as a first look and test again with a broader audience." (visitors for website tests).
+- [ ] **Step 4:** Tests pass. **Step 5:** Commit "Reports: flag tests where everyone agreed".
+
+### Task 12: Real results and "how right were we"
+
+**Files:** Modify `apps/cloud/convex/schema.ts` (table `outcomes: { team; run: Id<"runs">; measure: "openRate" | "clickRate" | "replyRate" | "conversionRate" | "winner" | "other"; value?: number; winnerSide?: number; note: string; by: Id<"users">; at: number }`, indexes `by_run`, `by_team`), create `apps/cloud/convex/outcomes.ts` (`add`, `remove`, `forRun`, `score`), modify the report (a "Real results" card on Overview, members and up can add) and Projects (the score). Test: `apps/cloud/test/outcomes.test.ts`.
+
+**Interfaces:** `outcomes.score({ token, team }) => { pairs: number; agreed: number } | null`. A pair counts when a compared test (two sides with the same readers) has a `winner` result: it agrees when the side readers preferred (higher grade) is the side that really won. Null under 5 pairs. Rates are kept and listed next to the readers' intent, never turned into a forecast.
+
+- [ ] **Step 1: Failing tests:** a viewer can't add; a member can; 4 pairs give null; 5 pairs with 4 matches give `{ pairs: 5, agreed: 4 }`; removing a result changes the score.
+- [ ] **Step 2:** Run; fail. **Step 3:** Implement; the card says "Simulated readers don't predict real results. This shows how often they pointed the same way."
+- [ ] **Step 4:** Cloud and web tests pass. **Step 5:** Commit "Reports: real results and how right we were".
+
+### Task 13: Hand-off
 
 - [ ] **Step 1:** Run every check: `pnpm -r --if-present typecheck`; `npx vitest run --exclude "**/preview.harness*"` in each package; the Next build.
 - [ ] **Step 2:** Update `HANDOFF.md` (Current state, Next steps: phase 2 plan, Change log) and commit "Test types phase 1: hand-off".
