@@ -54,7 +54,8 @@ export const list = internalQuery({
   handler: async (ctx, args) => {
     const { team } = await member(ctx, args.token, args.team, "viewer");
     const recent = await ctx.db.query("runs").withIndex("by_team_date", (q) => q.eq("team", team._id).eq("deletedAt", undefined)).order("desc").take(RECENT);
-    const others = new Map(recent.filter((r) => r.pair && r.side === 1).map((r) => [r.pair!, r.host]));
+    // The other site of a comparison: its first competitor, whichever sides are left.
+    const others = new Map(recent.filter((r) => r.pair && r.side).sort((a, b) => b.side! - a.side!).map((r) => [r.pair!, r.host]));
     const byHost = new Map<string, Doc<"runs">[]>();
     for (const r of recent) if (!r.side) { const h = norm(r.host); byHost.set(h, [...(byHost.get(h) ?? []), r]); }
     const rows = await rowsOf(ctx, team._id), meta = new Map(rows.map((p) => [p.host, p]));
@@ -93,7 +94,7 @@ export const tests = internalQuery({
     const { team } = await member(ctx, args.token, args.team, "viewer"), host = norm(args.host);
     const rows = await testsOf(ctx, team._id, host, 200);
     const p = await ctx.db.query("projects").withIndex("by_team_host", (q) => q.eq("team", team._id).eq("host", host)).unique();
-    const others = await Promise.all(rows.map(async (r) => (r.pair ? ((await ctx.db.query("runs").withIndex("by_pair", (q) => q.eq("pair", r.pair)).take(4)).find((x) => x.side === 1)?.host ?? null) : null)));
+    const others = await Promise.all(rows.map(async (r) => (r.pair ? ((await ctx.db.query("runs").withIndex("by_pair", (q) => q.eq("pair", r.pair)).take(4)).filter((x) => x.side && !x.deletedAt).sort((a, b) => a.side! - b.side!)[0]?.host ?? null) : null)));
     const folder = (p?.folder as string | undefined) ?? rows.find((r) => r.folder)?.folder ?? null;
     // Each saved audience with its newest grade and the trend of its last eight.
     const audiences = (p?.audiences ?? []).map((a) => {

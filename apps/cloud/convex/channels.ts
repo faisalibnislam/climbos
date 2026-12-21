@@ -19,14 +19,30 @@ export function checkHook(kind: "slack" | "teams", value: string): string {
   const host = url.hostname.toLowerCase();
   if (url.protocol !== "https:" || url.username || url.password || url.port) fail("invalid", "Use the https address the app gave you.");
   if (kind === "slack" && (host !== "hooks.slack.com" || !/^\/(services|triggers|workflows)\/[\w/-]+$/.test(url.pathname))) fail("invalid", "A Slack address starts with https://hooks.slack.com/services/.");
-  if (kind === "teams" && !/^[a-z0-9-]+\.webhook\.office\.com$/.test(host)) fail("invalid", "A Teams address ends in .webhook.office.com. Add an Incoming Webhook to the channel to get one.");
+  if (kind === "teams" && !teamsHost(host)) fail("invalid", "Use the address of a Teams Workflows webhook (it ends in .logic.azure.com or .environment.api.powerplatform.com) or of an older Incoming Webhook (.webhook.office.com).");
   return url.toString();
 }
+/** Microsoft's own addresses: older Office 365 connectors, and the Power Automate Workflows that replace them. Never one with a trailing dot. */
+const legacyTeams = (host: string) => /^[a-z0-9-]+\.webhook\.office\.com$/.test(host);
+const workflowHost = (host: string) => /^([a-z0-9-]+\.)+(logic\.azure\.com|environment\.api\.powerplatform\.com)$/.test(host);
+const teamsHost = (host: string) => legacyTeams(host) || workflowHost(host);
+/** Whether a Teams address is a Workflows webhook, which takes an Adaptive Card instead of a message card. */
+export function isWorkflow(url: string) {
+  try { return workflowHost(new URL(url).hostname.toLowerCase()); } catch { return false; }
+}
 
-/** What each app expects: Slack takes text with its own link format, Teams a message card. */
-export function payload(kind: "slack" | "teams", m: Message) {
+/** What each app expects: Slack takes text with its own link format; Teams Workflows an Adaptive Card; an older Teams connector a message card. */
+export function payload(kind: "slack" | "teams", m: Message, url = "") {
   const clean = (s: string) => s.replace(/[<>&]/g, (c) => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;" })[c]!);
   if (kind === "slack") return { text: `*${clean(m.title)}*${m.text ? `\n${clean(m.text)}` : ""}\n<${m.link}|Open in climbOS>` };
+  if (isWorkflow(url)) return {
+    type: "message",
+    attachments: [{ contentType: "application/vnd.microsoft.card.adaptive", contentUrl: null, content: {
+      $schema: "http://adaptivecards.io/schemas/adaptive-card.json", type: "AdaptiveCard", version: "1.4",
+      body: [{ type: "TextBlock", text: m.title, weight: "Bolder", size: "Medium", wrap: true }, ...(m.text ? [{ type: "TextBlock", text: m.text, wrap: true }] : [])],
+      actions: [{ type: "Action.OpenUrl", title: "Open in climbOS", url: m.link }],
+    } }],
+  };
   return { "@type": "MessageCard", "@context": "https://schema.org/extensions", summary: m.title, themeColor: "4D6043", title: m.title, text: m.text || " ", potentialAction: [{ "@type": "OpenUri", name: "Open in climbOS", targets: [{ os: "default", uri: m.link }] }] };
 }
 
@@ -38,17 +54,19 @@ export async function tellChannels(ctx: MutationCtx, team: Id<"teams">, e: Chann
 }
 
 /** After a test finishes: tells channels when the grade fell from the site's previous graded test (same audience, no trial conditions). */
+/** A graded test of the team's own site: no competitor side, trial condition, retest, version comparison or quick test. */
+const ownGraded = (r: Doc<"runs">) => r.score !== undefined && !r.condition && !r.side && !r.retest && !r.retestOf && r.relation !== "versions" && r.kind !== "quick";
 export async function gradeDropped(ctx: MutationCtx, run: Doc<"runs">) {
-  if (run.score === undefined || run.condition || run.side === 1 || run.kind === "quick" || run.deletedAt) return;
+  if (!ownGraded(run) || run.deletedAt) return;
   const channels = (await ctx.db.query("channels").withIndex("by_team", (q) => q.eq("team", run.team)).take(MOST)).filter((c) => c.events.includes("grade.dropped"));
   if (!channels.length) return;
   const earlier = await ctx.db.query("runs").withIndex("by_team_host", (q) => q.eq("team", run.team).eq("host", run.host).eq("deletedAt", undefined).lt("date", run.date)).order("desc").take(30);
-  const before = earlier.find((r) => r.status === "finished" && r.score !== undefined && !r.condition && r.side !== 1 && r.kind !== "quick" && (r.audience?.set ?? null) === (run.audience?.set ?? null));
+  const before = earlier.find((r) => r.status === "finished" && ownGraded(r) && (r.audience?.set ?? null) === (run.audience?.set ?? null));
   if (!before) return;
-  const fell = before.score! - run.score;
+  const fell = before.score! - run.score!;
   const who = run.audience ? ` (${run.audience.name})` : "";
   await tellChannels(ctx, run.team, "grade.dropped", {
-    title: `${run.host}${who} dropped ${Math.round(fell)} points, from ${Math.round(before.score!)} to ${Math.round(run.score)}`,
+    title: `${run.host}${who} dropped ${Math.round(fell)} points, from ${Math.round(before.score!)} to ${Math.round(run.score!)}`,
     text: (run.headline ?? "").replace(/\s+/g, " ").slice(0, 300), link: `${site()}/app/tests/${run.uuid}?tab=compare`,
   }, (c) => fell >= c.drop);
 }
@@ -123,7 +141,7 @@ export const post = internalAction({
     if (!c) return;
     let ok = false, answer = "No answer";
     try {
-      const r = await fetch(c.url, { method: "POST", redirect: "error", signal: AbortSignal.timeout(15_000), headers: { "content-type": "application/json", "user-agent": "climbOS-Alerts/1" }, body: JSON.stringify(payload(c.kind, m)) });
+      const r = await fetch(c.url, { method: "POST", redirect: "error", signal: AbortSignal.timeout(15_000), headers: { "content-type": "application/json", "user-agent": "climbOS-Alerts/1" }, body: JSON.stringify(payload(c.kind, m, c.url)) });
       ok = r.ok;
       answer = r.ok ? "Delivered" : r.status === 404 || r.status === 410 ? "The channel’s address no longer works" : `HTTP ${r.status}`;
     } catch { /* no answer */ }

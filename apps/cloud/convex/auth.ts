@@ -1,4 +1,5 @@
 // Sign-in: email and password, then a code from an authenticator app. Only invited people get an account.
+import { teamFace } from "./pictures";
 import { v } from "convex/values";
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
@@ -274,7 +275,7 @@ export const me = internalQuery({
     const teams = [];
     for (const m of rows) {
       const t = await ctx.db.get(m.team);
-      if (t && !t.deletedAt) teams.push({ id: t._id, name: t.name, role: m.role, logo: t.branding?.logo ? await ctx.storage.getUrl(t.branding.logo) : null });
+      if (t && !t.deletedAt) teams.push({ id: t._id, name: t.name, role: m.role, logo: await teamFace(ctx, t) });
     }
     const invites = [];
     for (const i of await ctx.db.query("invites").withIndex("by_email", (q) => q.eq("email", user.email)).take(50)) {

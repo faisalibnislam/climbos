@@ -110,7 +110,7 @@ function Combined({ study, running }: { study: Study; running: boolean }) {
       {(exporting || error || failed) && <div className="shrink-0 px-gutter pt-4"><div className={cx("mx-auto", WIDTH)}>{exporting ? <Waiting text="Preparing the file" /> : <Notice text={(error ?? failed)!} />}</div></div>}
       <div className="flex min-h-0 flex-1"><div className="flex min-h-0 min-w-0 flex-1 flex-col">
       {tab === "visitors" && parts.length ? <Visitors parts={parts} color={color} go={go} visitor={q.get("visitor")} step={Number(q.get("step")) || 0} /> : (
-        <Scroll key={tab} width={WIDTH}>
+        <Scroll key={tab} width={WIDTH}><div data-selectable>
           <div className="flex flex-col gap-8">
             {(running || study.audiences.some((a) => a.test && a.test.status !== "finished")) && <Progress study={study} />}
             {loading && <Waiting text={`Opening the reports of ${plural(finished.length, "audience")}`} />}
@@ -119,7 +119,7 @@ function Combined({ study, running }: { study: Study; running: boolean }) {
             {body}
             {parts.length > 0 && <p className="text-meta text-fg-2">Visitors are simulated. They are good for finding problems, not for predicting sales or sign-ups, and differences between audiences can come from the AI model’s assumptions about people.</p>}
           </div>
-        </Scroll>
+        </div></Scroll>
       )}
       </div>{home && <CommentsPanel />}</div>
       {shares && <ShareStudy uuid={study.uuid} onClose={() => setShares(false)} />}

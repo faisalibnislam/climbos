@@ -9,6 +9,7 @@ import { send } from "./mail";
 import { pictureOf } from "./pictures";
 import { commentAnchor } from "./schema";
 import { findStudy } from "./studies";
+import { hostOf } from "./studyEnd";
 import { tellChannels } from "./channels";
 
 type Ctx = QueryCtx | MutationCtx;
@@ -54,18 +55,28 @@ async function runOf(ctx: Ctx, team: Id<"teams">, uuid: string) {
 /** Where a thread lives: one report, or the combined report of an audience test, which keeps its threads on its first remaining test. */
 async function placeIn(ctx: Ctx, team: Id<"teams">, args: { uuid: string; study?: string }) {
   if (!args.study) return { run: await runOf(ctx, team, args.uuid), study: null };
-  const study = await findStudy(ctx, team, args.study), rows = await ctx.db.query("runs").withIndex("by_study", (q) => q.eq("study", study.uuid)).take(20);
-  const run = study.audiences.map((a) => rows.find((r) => r.uuid === a.run && !r.deletedAt)).find((r) => r);
+  const study = await findStudy(ctx, team, args.study), run = await hostOf(ctx, study);
   if (!run) fail("not_found", "That audience test has no reports left.");
   return { run, study: study.uuid };
 }
 /** The page a thread opens on. */
 const linkOf = (t: Pick<Doc<"threads">, "_id" | "study">, run: Doc<"runs">) => `${site()}/app/${t.study ? `studies/${t.study}` : `tests/${run.uuid}`}?thread=${t._id}`;
+/** A thread and the report it is on. A study's thread is the study's: it lasts while the study does, whichever of its tests is gone. */
 async function threadOf(ctx: Ctx, team: Id<"teams">, id: string) {
   const known = ctx.db.normalizeId("threads", id), t = known && (await ctx.db.get(known));
-  const run = t && (await ctx.db.get(t.run));
-  if (!t || t.team !== team || !run || run.deletedAt) fail("not_found", "That comment is gone.");
+  if (!t || t.team !== team) fail("not_found", "That comment is gone.");
+  const run = await reportOf(ctx, t);
+  if (!run) fail("not_found", "That comment is gone.");
   return { thread: t, run };
+}
+/** The live report a thread belongs to, or null: a study's first remaining test, or the thread's own test. */
+async function reportOf(ctx: Ctx, t: Doc<"threads">) {
+  if (t.study) {
+    const s = await ctx.db.query("studies").withIndex("by_uuid", (q) => q.eq("uuid", t.study!)).unique();
+    return s && s.team === t.team && !s.deletedAt ? await hostOf(ctx, s) : null;
+  }
+  const run = await ctx.db.get(t.run);
+  return run && !run.deletedAt ? run : null;
 }
 /** Only people in the team can be mentioned or given a thread. */
 async function teammates(ctx: Ctx, team: Id<"teams">, ids: string[]) {
@@ -109,7 +120,9 @@ export const of = internalQuery({
     const { team, user, role } = await member(ctx, args.token, args.team, "viewer"), { run, study } = await placeIn(ctx, team._id, args);
     const threads = study ? await ctx.db.query("threads").withIndex("by_study", (q) => q.eq("study", study)).order("desc").take(THREADS)
       : (await ctx.db.query("threads").withIndex("by_run", (q) => q.eq("run", run._id)).order("desc").take(THREADS)).filter((t) => !t.study);
-    const comments = await ctx.db.query("comments").withIndex("by_run", (q) => q.eq("run", run._id)).take(COMMENTS);
+    // A study's comments are read thread by thread: they belong to the study, whichever test they were written on.
+    const comments = study ? (await Promise.all(threads.map((t) => ctx.db.query("comments").withIndex("by_thread", (q) => q.eq("thread", t._id)).take(COMMENTS)))).flat().slice(0, COMMENTS)
+      : await ctx.db.query("comments").withIndex("by_run", (q) => q.eq("run", run._id)).take(COMMENTS);
     const people = await Promise.all((await ctx.db.query("members").withIndex("by_team", (q) => q.eq("team", team._id)).take(200)).map(async (m) => {
       const u = await ctx.db.get(m.user);
       return u && { id: u._id as string, name: u.name || u.email.split("@")[0]!, picture: pictureOf(u) };
@@ -134,8 +147,11 @@ export const start = internalMutation({
     const { team, user } = await member(ctx, args.token, args.team, "viewer"), { run, study } = await placeIn(ctx, team._id, args);
     await limit(ctx, `comment:${user._id}`, 60, 10 * MINUTE, "That’s a lot of comments. Wait a few minutes.");
     const body = cleanBody(args.body), mentions = await teammates(ctx, team._id, args.mentions), placed = placeOf(args.anchor), anchor = placed.anchor, spot = study && placed.spot !== "text" ? `study:${placed.spot}` : placed.spot, now = Date.now();
-    const there = spot === "text" ? null : await ctx.db.query("threads").withIndex("by_spot", (q) => q.eq("run", run._id).eq("spot", spot)).first();
-    if (!there && (await ctx.db.query("threads").withIndex("by_run", (q) => q.eq("run", run._id)).take(THREADS)).length >= THREADS) fail("invalid", `A report can have ${THREADS} threads.`);
+    // A study's spots are the study's: one thread each, whichever of its tests it sits on.
+    const there = spot === "text" ? null : study ? await ctx.db.query("threads").withIndex("by_study_spot", (q) => q.eq("study", study).eq("spot", spot)).first()
+      : await ctx.db.query("threads").withIndex("by_spot", (q) => q.eq("run", run._id).eq("spot", spot)).first();
+    const count = study ? ctx.db.query("threads").withIndex("by_study", (q) => q.eq("study", study)) : ctx.db.query("threads").withIndex("by_run", (q) => q.eq("run", run._id));
+    if (!there && (await count.take(THREADS)).length >= THREADS) fail("invalid", `A report can have ${THREADS} threads.`);
     const id = there?._id ?? (await ctx.db.insert("threads", { team: team._id, run: run._id, spot, anchor, createdBy: user._id, createdAt: now, updatedAt: now, ...(study ? { study } : {}) }));
     if (there && (await ctx.db.query("comments").withIndex("by_run", (q) => q.eq("run", run._id)).take(COMMENTS)).length >= COMMENTS) fail("invalid", "This report has as many comments as it can hold.");
     if (there) await ctx.db.patch(id, { updatedAt: now });
@@ -230,8 +246,11 @@ export const inbox = internalQuery({
     const unread = (await ctx.db.query("notifications").withIndex("by_unread", (q) => q.eq("user", user._id).eq("team", team._id).eq("readAt", undefined)).take(100)).length;
     const rows = await ctx.db.query("notifications").withIndex("by_user", (q) => q.eq("user", user._id).eq("team", team._id)).order("desc").take(BELL);
     const items = await Promise.all(rows.map(async (n) => {
-      const [run, by] = [await ctx.db.get(n.run), await ctx.db.get(n.by)], who = by ? { name: by.name || by.email.split("@")[0]!, picture: pictureOf(by) } : { name: "Someone", picture: null };
-      if (!run || run.deletedAt) return null;
+      const [own, by] = [await ctx.db.get(n.run), await ctx.db.get(n.by)], who = by ? { name: by.name || by.email.split("@")[0]!, picture: pictureOf(by) } : { name: "Someone", picture: null };
+      // News on a study's thread lasts as long as the study, whichever of its tests is gone.
+      const onThread = n.kind !== "search" && n.kind !== "problem" && n.thread ? await ctx.db.get(n.thread) : null;
+      const run = onThread?.study ? await reportOf(ctx, onThread) : own && !own.deletedAt ? own : null;
+      if (!run) return null;
       if (n.kind === "search") {
         // News from a kept search: the search may have been deleted since.
         const kept = n.search ? await ctx.db.get(n.search) : null;
@@ -243,7 +262,7 @@ export const inbox = internalQuery({
         if (!p) return null;
         return { id: n._id as string, kind: n.kind, at: n.at, read: Boolean(n.readAt), uuid: p.run, host: p.host, thread: "", anchor: { kind: "finding" as const, key: p.finding }, study: null, search: null, count: 0, by: who, text: short(p.title, 160), href: `/app/tests/${p.run}?tab=findings#${encodeURIComponent(p.finding)}` };
       }
-      const thread = n.thread ? await ctx.db.get(n.thread) : null;
+      const thread = onThread;
       if (!thread) return null;
       const last = (await ctx.db.query("comments").withIndex("by_thread", (q) => q.eq("thread", thread._id).lte("createdAt", n.at)).order("desc").take(5)).find((c) => !c.deletedAt);
       return {
@@ -261,7 +280,9 @@ export const read = internalMutation({
   handler: async (ctx, args) => {
     const { team, user } = await member(ctx, args.token, args.team, "viewer"), now = Date.now();
     const unread = await ctx.db.query("notifications").withIndex("by_unread", (q) => q.eq("user", user._id).eq("team", team._id).eq("readAt", undefined)).take(500);
-    for (const n of unread) if ((!args.ids && !args.thread) || args.ids?.includes(n._id) || n.thread === args.thread) await ctx.db.patch(n._id, { readAt: now });
+    // Only what was named: a search's or a problem's news has no thread, and must not match a missing one.
+    const named = (n: Doc<"notifications">) => (args.ids ? args.ids.includes(n._id) : false) || (args.thread !== undefined && n.thread !== undefined && n.thread === args.thread);
+    for (const n of unread) if ((!args.ids && !args.thread) || named(n)) await ctx.db.patch(n._id, { readAt: now });
   },
 });
 

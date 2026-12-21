@@ -10,7 +10,7 @@ import { modelsOf } from "./models";
 import { DOLLAR } from "./money";
 import { forget } from "./signIns";
 import { forgetBell } from "./comments";
-import { endIfEmpty } from "./studyEnd";
+import { endIfEmpty, keepStudyTalk } from "./studyEnd";
 
 const grantable = v.union(v.literal("admin"), v.literal("member"), v.literal("viewer"));
 /** Admins set roles below admin; only the owner makes or changes admins. */
@@ -91,6 +91,7 @@ export const get = internalQuery({
       ...(await modelsOf(ctx, team)), pays: await payer(ctx, team, user._id),
       customKey: { allowed, tail: allowed ? (team.customKey?.tail ?? null) : null },
       branding: team.branding ? { ...team.branding, logo: team.branding.logo ? await ctx.storage.getUrl(team.branding.logo) : null } : null,
+      picture: team.picture ? await ctx.storage.getUrl(team.picture) : null,
       domain: team.domain ?? null,
       fixes: (await fixesAllowed(ctx, team)) ? (await ctx.db.query("trackers").withIndex("by_team", (q) => q.eq("team", team._id)).take(20)).map((t) => ({ id: t._id, kind: t.kind, label: t.label })) : null,
     };
@@ -338,9 +339,15 @@ export const purge = internalMutation({
         ...(await ctx.db.query("portals").withIndex("by_team", (q) => q.eq("team", team._id)).take(500)),
         ...(await ctx.db.query("savedSearches").withIndex("by_team", (q) => q.eq("team", team._id)).take(1000)),
         ...(await ctx.db.query("channels").withIndex("by_team", (q) => q.eq("team", team._id)).take(50)),
+        ...(await ctx.db.query("notes").withIndex("by_team_host", (q) => q.eq("team", team._id)).take(1000)),
+        ...(await ctx.db.query("projects").withIndex("by_team", (q) => q.eq("team", team._id)).take(1000)),
+        ...(await ctx.db.query("chats").withIndex("by_team", (q) => q.eq("team", team._id)).take(500)),
+        ...(await ctx.db.query("signIns").withIndex("by_team_user", (q) => q.eq("team", team._id)).take(500)),
+        ...(await ctx.db.query("idempotency").withIndex("by_team_key", (q) => q.eq("team", team._id)).take(500)),
       ];
       for (const r of rows) await ctx.db.delete(r._id);
       if (team.branding?.logo) await ctx.storage.delete(team.branding.logo);
+      if (team.picture) await ctx.storage.delete(team.picture);
       await ctx.db.delete(team._id); // payments and usage stay: the books need them
     }
     await ctx.scheduler.runAfter(0, internal.teams.purge, {});
@@ -348,10 +355,12 @@ export const purge = internalMutation({
 });
 
 export async function eraseRun(ctx: MutationCtx, run: Doc<"runs">) {
+  // A study's discussion isn't this test's to erase: it moves to the study's next remaining test first.
+  await keepStudyTalk(ctx, run.study);
   for (const i of await ctx.db.query("images").withIndex("by_run", (q) => q.eq("run", run._id)).take(2000)) { await ctx.storage.delete(i.file); await ctx.db.delete(i._id); }
   for (const x of await ctx.db.query("visits").withIndex("by_run", (q) => q.eq("run", run._id)).take(200)) await ctx.db.delete(x._id);
   for (const s of await ctx.db.query("shares").withIndex("by_run", (q) => q.eq("run", run._id)).take(200)) await ctx.db.delete(s._id);
-  for (const table of ["questions", "texts", "fixes", "comments", "threads", "notifications"] as const) for (const x of await ctx.db.query(table).withIndex("by_run", (q) => q.eq("run", run._id)).take(2500)) await ctx.db.delete(x._id);
+  for (const table of ["questions", "askRounds", "texts", "fixes", "comments", "threads", "notifications"] as const) for (const x of await ctx.db.query(table).withIndex("by_run", (q) => q.eq("run", run._id)).take(2500)) await ctx.db.delete(x._id);
   await ctx.db.delete(run._id);
   await endIfEmpty(ctx, run.study);
 }

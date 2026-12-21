@@ -16,9 +16,16 @@ beforeEach(() => {
   vi.setSystemTime(Date.UTC(2027, 0, 11, 9));
   Object.assign(process.env, { MAIL: "off", SEAL_KEY: b64url(new Uint8Array(32).fill(7)), STAFF_EMAILS: "boss@climbos.test", SITE_URL: "https://climbos.test" });
 });
-afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
-const start = () => convexTest(schema, modules);
-type T = ReturnType<typeof start>;
+// Each test's scheduled work (a channel post, say) ends before the next test starts, and none reaches the network.
+beforeEach(() => { vi.stubGlobal("fetch", async () => new Response("ok", { status: 200 })); });
+let current: T | undefined;
+afterEach(async () => {
+  for (let n = 0; n < 5 && current; n++) { await new Promise((r) => setTimeout(r, 20)); await current.finishInProgressScheduledFunctions(); }
+  current = undefined;
+  vi.useRealTimers(); vi.unstubAllGlobals();
+});
+const start = () => (current = convexTest(schema, modules));
+type T = ReturnType<typeof convexTest>;
 type Who = { token: string; team: Id<"teams"> };
 const code = async (reply: Promise<unknown>) => reply.then(() => "ok", (e) => { const d = e.data; return (typeof d === "string" ? JSON.parse(d) : d)?.code ?? String(e); });
 

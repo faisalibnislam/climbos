@@ -51,3 +51,16 @@ body { background: var(--shell); color: var(--fg); font-family: var(--font-sans)
 @keyframes breathe { 50% { opacity: 0.45; } }
 .breathe { animation: breathe 1.6s ease-in-out infinite; }
 @media (prefers-reduced-motion: reduce) { .ripple, .rise, .breathe { animation: none; } }
+
+/* Inside the Mac app the window should behave like a Mac app, not a web page: nothing selects or drags by accident,
+   buttons keep the arrow, and there is no rubber band or click focus ring. Text you'd copy stays selectable:
+   fields, code, and report content marked `data-selectable`. */
+html[data-mac], html[data-mac] body { -webkit-user-select: none; user-select: none; cursor: default; overscroll-behavior: none; -webkit-tap-highlight-color: transparent; }
+html[data-mac] :is(a, button, summary, label, [role="button"], [role="option"], [role="menuitem"], [role="tab"]) { cursor: default; }
+html[data-mac] :is(img, svg, a) { -webkit-user-drag: none; }
+html[data-mac] :is(input, textarea, select, [contenteditable=""], [contenteditable="true"]) { -webkit-user-select: text; user-select: text; }
+html[data-mac] :is(input:not([type="checkbox"], [type="radio"], [type="range"], [type="button"]), textarea) { cursor: text; }
+html[data-mac] :is([data-selectable], pre, code, kbd) { -webkit-user-select: text; user-select: text; }
+html[data-mac] [data-selectable] :is(button, a, [role="button"], [role="tab"], label) { -webkit-user-select: none; user-select: none; }
+html[data-mac] :focus:not(:focus-visible) { outline: none; }
+html[data-mac] ::selection { background: color-mix(in oklab, var(--lime, #c7ef7a) 55%, transparent); }

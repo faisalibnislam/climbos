@@ -1,6 +1,6 @@
 // Measures the site itself, without Claude: the home page on desktop and phone, and pages linked from it.
 // Five pages unless the test asks for more; a longer crawl stays on the same site and respects robots.txt.
-import { extraChecks, judge, judgeLinks, linksToCheck, pagesOf, pagesToVisit, robotsAllow, speedScript, text, trustSigns, USUAL_PAGES, type Auditor, type Link, type Measured, type PageSpeed } from "@climbos/engine";
+import { extraChecks, judge, judgeLinks, linksToCheck, pagesOf, pagesToVisit, robotsRules, sameSite, speedScript, text, trustSigns, USUAL_PAGES, type Auditor, type Link, type Measured, type PageSpeed } from "@climbos/engine";
 import type { Browser as Engine } from "playwright";
 import { CannotOpen, CloudBrowser } from "./browser.ts";
 import { Gather } from "./extra.ts";
@@ -10,6 +10,16 @@ import { fetchText, linkStatus, type Proxy, type Reach } from "./net.ts";
 const PHONE_PAGES = 10, TEXT_PAST_USUAL = 3000;
 /** A long crawl stops here even if pages are left. */
 const CRAWL_MINUTES = 6;
+/** The longest one page of the crawl may take; never past the crawl's end. */
+const PAGE_SECONDS = 60;
+class PageTimeout extends Error {}
+/** Waits for one page's work, but no longer than `ms`. A page that runs late is left behind and the crawl ends. */
+async function within<T>(ms: number, work: Promise<T>): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  work.catch(() => {}); // a page left behind may still fail later
+  try { return await Promise.race([work, new Promise<never>((_, no) => { timer = setTimeout(() => no(new PageTimeout()), ms); })]); }
+  finally { clearTimeout(timer); }
+}
 
 type Speed = { load: number | null; fcp: number | null; lcp: number | null; cls: number | null };
 
@@ -31,13 +41,15 @@ export const auditor = (engine: Engine, proxy: Proxy, reach: Reach = {}, signIn:
     await look(url);
     const homePhone = (await phone.picture()).jpeg;
     // A longer crawl asks robots.txt first. The usual few pages are what a visitor reaches from the menu anyway.
-    let allowed = (_: string) => true;
+    // When robots.txt can't be read (a server error or no answer), nothing past those few is read.
+    let allowed = (_: string) => true, crawl = most;
     if (most > USUAL_PAGES) {
-      const r = await fetchText(new URL("/robots.txt", home.url).href, text.agents.desktop, reach, 500_000).catch(() => null), words = r?.status === 200 && !/^\s*</.test(r.text) ? r.text : null;
-      allowed = (path) => robotsAllow(words, path);
+      const rules = robotsRules(await fetchText(new URL("/robots.txt", home.url).href, text.agents.desktop, reach, 500_000).catch(() => null));
+      allowed = rules.allowed;
+      if (!rules.extra) crawl = USUAL_PAGES;
     }
     const tried = [home.url], until = Date.now() + CRAWL_MINUTES * 60_000;
-    while (measured.length < most && Date.now() < until) {
+    while (measured.length < crawl && Date.now() < until - 1000) {
       // The menu first, then whatever the pages checked so far link to.
       const next = pagesToVisit(links, home.url, 1, tried, allowed)[0];
       if (!next) break;
@@ -45,17 +57,29 @@ export const auditor = (engine: Engine, proxy: Proxy, reach: Reach = {}, signIn:
       signal.throwIfAborted();
       const path = new URL(next).pathname;
       progress(most > USUAL_PAGES ? `Checking ${path} (${measured.length + 1} of up to ${most})` : `Checking ${path}`);
+      // Each page has its own time, so the crawl's end can't be passed by much.
+      const budget = Math.min(PAGE_SECONDS * 1000, until - Date.now()), page = { late: false };
       try {
-        const loadSeconds = await desktop.open(next), m = desktop.status < 400 ? await desktop.measure<Measured>() : null;
-        if (!m) continue;
-        await timed(desktop, m.url, "desktop");
-        measured.push(m);
-        const words = await desktop.text();
-        pages.push({ url: m.url, title: m.title, text: pages.length < USUAL_PAGES ? words : words.slice(0, TEXT_PAST_USUAL), loadSeconds });
-        links.push(...(await desktop.links<Link>()));
-        await more.page(desktop);
-        if (onPhone.length < PHONE_PAGES) await look(next);
-      } catch (e) { signal.throwIfAborted(); if (!(e instanceof CannotOpen)) throw e; }
+        await within(budget, (async () => {
+          const loadSeconds = await desktop.open(next);
+          // A page that sends the visit to another site isn't this site's: it isn't measured.
+          if (page.late || desktop.status >= 400 || !sameSite((await desktop.state()).url, home.url)) return;
+          const m = await desktop.measure<Measured>();
+          if (page.late || !m || !sameSite(m.url, home.url)) return;
+          const words = await desktop.text(), found = await desktop.links<Link>();
+          if (page.late) return; // past its time: the crawl has moved on without it
+          await timed(desktop, m.url, "desktop");
+          measured.push(m);
+          pages.push({ url: m.url, title: m.title, text: pages.length < USUAL_PAGES ? words : words.slice(0, TEXT_PAST_USUAL), loadSeconds });
+          links.push(...found);
+          await more.page(desktop);
+          if (onPhone.length < PHONE_PAGES && !page.late) await look(next);
+        })());
+      } catch (e) {
+        signal.throwIfAborted();
+        if (e instanceof PageTimeout) { page.late = true; break; }
+        if (!(e instanceof CannotOpen)) throw e;
+      }
     }
     progress("Testing links");
     const waiting = linksToCheck(links), answers: { url: string; status: number }[] = [];

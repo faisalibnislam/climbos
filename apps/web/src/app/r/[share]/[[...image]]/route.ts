@@ -2,6 +2,7 @@
 import { cleanParts, inLanguage, languages, reportHtml } from "@climbos/engine";
 import { cloud } from "@/server/cloud";
 import { brandOf, facesOf } from "@/server/report";
+import { mayServe } from "@/server/share-images";
 import { studyHtml } from "@/server/study-html";
 import { assemble } from "@/server/tests";
 
@@ -11,6 +12,14 @@ export async function GET(request: Request, { params }: { params: Promise<{ shar
   const { share, image } = await params, host = request.headers.get("x-report-host"); // set by proxy.ts, which drops any sent from outside
   if (!/^[\w-]{20,64}$/.test(share) || (image && image.length > 1)) return missing();
   if (image) {
+    // Only pictures the link's visible parts show: hiding the visitors hides their screenshots too.
+    const shown = await mayServe(`${host ?? ""}|${share}`, image[0]!, async () => {
+      const found = await cloud("shares.view", { share, host });
+      if (!found) return null;
+      if ("study" in found && found.study) return "all"; // a combined link shows every part; the cloud checks each test is the study's
+      return "body" in found ? { run: assemble(found), parts: found.parts ?? null } : null;
+    });
+    if (!shown) return new Response(null, { status: 404 });
     const url = await cloud("shares.image", { share, host, name: image[0]! }), file = url ? await fetch(url, { cache: "no-store" }).catch(() => null) : null;
     return file?.ok ? new Response(file.body, { headers: { "content-type": "image/jpeg", "cache-control": "private, max-age=3600", "x-content-type-options": "nosniff" } }) : new Response(null, { status: 404 });
   }

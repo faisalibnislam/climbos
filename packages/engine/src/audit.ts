@@ -20,15 +20,20 @@ export const pagesOf = (asked: number | undefined) => Math.min(MOST_PAGES, Math.
 
 const RISKY = /log-?out|sign-?out|delete|remove|unsubscribe/i;
 
+/** A site's origin: scheme, host and port. "www." is the same site, as a visitor sees it. */
+const plain = (u: URL) => `${u.protocol}//${u.hostname.replace(/^www\./, "")}:${u.port}`;
+/** Whether two addresses are on the same site: same scheme, host (with or without "www.") and port. */
+export const sameSite = (a: string, b: string) => URL.canParse(a) && URL.canParse(b) && plain(new URL(a)) === plain(new URL(b));
+
 /** Menu links first, same site only, each page once. Never a link that could sign out or change something. */
 export function pagesToVisit(links: Link[], home: string, limit: number, skip: Iterable<string> = [], allowed: (path: string) => boolean = () => true): string[] {
-  const plain = (u: URL) => u.hostname.replace(/^www\./, ""), key = (u: URL) => plain(u) + u.pathname.replace(/\/$/, "");
+  const key = (u: URL) => plain(u) + u.pathname.replace(/\/$/, "");
   const start = new URL(home), seen = new Set([key(start), ...[...skip].filter((x) => URL.canParse(x)).map((x) => key(new URL(x)))]), out: string[] = [];
   for (const l of [...links.filter((x) => x.nav), ...links.filter((x) => !x.nav)]) {
     if (out.length >= limit) break;
     if (!URL.canParse(l.href) || RISKY.test(l.href) || /\.(pdf|zip|dmg|jpe?g|png|mp4|exe|pkg)$/i.test(l.href)) continue;
     const u = new URL(l.href);
-    if (plain(u) !== plain(start) || u.protocol !== start.protocol || u.search || seen.has(key(u)) || !allowed(u.pathname)) continue;
+    if (plain(u) !== plain(start) || u.search || seen.has(key(u)) || !allowed(u.pathname)) continue;
     seen.add(key(u));
     out.push(l.href);
   }
@@ -41,6 +46,17 @@ export const linksToCheck = (links: Link[]) => [...new Set(links.map((l) => l.hr
 export function judgeLinks(answers: { url: string; status: number }[]) {
   const bad = (s: number) => s === 404 || s === 410 || s >= 500;
   return { tested: answers.length, broken: answers.filter((a) => bad(a.status)).map((a) => `${a.status}: ${a.url}`).sort(), unclear: answers.filter((a) => !bad(a.status) && (a.status === 0 || a.status >= 400)).length };
+}
+
+/**
+ * What robots.txt lets a longer crawl read, from the server's answer. A file that is missing (4xx) allows everything.
+ * A server error, a refusal for being too fast (429) or no answer at all means the site can't say: then the crawl
+ * keeps to the usual pages a visitor reaches from the menu, and reads nothing extra.
+ */
+export function robotsRules(answer: { status: number; text: string } | null): { extra: boolean; allowed: (path: string) => boolean } {
+  if (!answer || answer.status === 0 || answer.status === 429 || answer.status >= 500) return { extra: false, allowed: () => true };
+  const words = answer.status === 200 && !/^\s*</.test(answer.text) ? answer.text : null;
+  return { extra: true, allowed: (path) => robotsAllow(words, path) };
 }
 
 /**

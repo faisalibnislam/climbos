@@ -57,3 +57,31 @@ async function together(ctx: QueryCtx, a: Id<"users">, b: Id<"users">) {
   for (const m of await ctx.db.query("members").withIndex("by_user", (q) => q.eq("user", a)).take(100)) if (await membership(ctx, b, m.team)) return true;
   return false;
 }
+
+// The team's own picture. Owners and admins change it. Teammates see it in the sidebar and team menu.
+export const teamUploadUrl = internalMutation({
+  args: { token: v.string(), team: v.id("teams") },
+  handler: async (ctx, args) => { await member(ctx, args.token, args.team, "admin"); return await ctx.storage.generateUploadUrl(); },
+});
+
+/** Sets or removes the team's picture. The old file is deleted. */
+export const setTeam = internalMutation({
+  args: { token: v.string(), team: v.id("teams"), picture: v.union(v.id("_storage"), v.null()) },
+  handler: async (ctx, args) => {
+    const me = await member(ctx, args.token, args.team, "admin"), team = await ctx.db.get(args.team);
+    if (!team || team.deletedAt) fail("not_found", "That team doesn’t exist.");
+    if (args.picture) {
+      const file = await ctx.db.system.get(args.picture);
+      if (!file || (file.contentType !== undefined && file.contentType !== "image/webp") || file.size > 200_000) fail("invalid", "Use a PNG, JPEG or WebP picture.");
+    }
+    if (team.picture && team.picture !== args.picture) await ctx.storage.delete(team.picture);
+    await ctx.db.patch(team._id, { picture: args.picture ?? undefined, updatedAt: Date.now() });
+    await note(ctx, `${args.picture ? "Changed" : "Removed"} the team picture`, { team: team._id, user: me.user._id });
+  },
+});
+
+/** The address of what stands for a team in the app: its picture, else its white-label logo, else nothing (initials). */
+export async function teamFace(ctx: QueryCtx | MutationCtx, team: Doc<"teams">) {
+  const id = team.picture ?? team.branding?.logo;
+  return id ? await ctx.storage.getUrl(id) : null;
+}

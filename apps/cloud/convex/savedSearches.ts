@@ -74,7 +74,7 @@ export const results = internalQuery({
 
 /** Called when a test finishes: looks again with every kept search in the team, on that test alone. */
 export async function afterFinish(ctx: MutationCtx, run: Doc<"runs">) {
-  if (run.deletedAt || run.side === 1) return;
+  if (run.deletedAt || run.side) return;
   if (await ctx.db.query("savedSearches").withIndex("by_team", (q) => q.eq("team", run.team)).first()) await ctx.scheduler.runAfter(0, internal.savedSearches.check, { run: run._id });
 }
 export const check = internalMutation({

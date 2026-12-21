@@ -123,6 +123,8 @@ export default defineSchema({
       footer: v.string(),
       logo: v.optional(v.id("_storage")),
     })),
+    /** The team's picture in the app (sidebar, team menu): a 256-pixel square WebP. Not the white-label logo. */
+    picture: v.optional(v.id("_storage")),
     domain: v.optional(v.object({ host: v.string(), verified: v.boolean(), checkedAt: v.number() })),
     defaults: v.object({ spendLimit: v.number(), visitorCount: v.number(), parallel: v.number() }),
     /** The team's own choice of models. Counts only while climbOS staff allow it. */
@@ -250,7 +252,7 @@ export default defineSchema({
     deletedAt: v.optional(v.number()),
   }).index("by_uuid", ["uuid"]).index("by_team_date", ["team", "deletedAt", "date"]).index("by_team_updated", ["team", "updatedAt"])
     .index("by_status", ["place", "status", "date"]).index("by_team_status", ["team", "place", "status"]).index("by_deleted", ["deletedAt"])
-    .index("by_pair", ["pair"]).index("by_folder", ["folder"]).index("by_schedule", ["schedule", "date"]).index("by_team_host", ["team", "host", "deletedAt", "date"]).index("by_study", ["study"]),
+    .index("by_pair", ["pair"]).index("by_folder", ["folder", "date"]).index("by_schedule", ["schedule", "date"]).index("by_team_host", ["team", "host", "deletedAt", "date"]).index("by_study", ["study"]),
 
   /** One test with several audiences: one run per audience, all with the same address and settings. */
   studies: defineTable({
@@ -318,6 +320,8 @@ export default defineSchema({
 
   /** What someone asked a visitor after the test, and the answer. */
   questions: defineTable({ run: v.id("runs"), visit: v.string(), question: v.string(), answer: v.string(), by: v.optional(v.id("users")), at: v.number(), /** Asked of the whole group at once: the same for every answer. */ batch: v.optional(v.string()) }).index("by_run", ["run", "visit"]),
+  /** A question to the whole group, held before Claude is asked so a report never takes more than its rounds. Kept once its answers are. */
+  askRounds: defineTable({ run: v.id("runs"), batch: v.string(), kept: v.boolean(), by: v.optional(v.id("users")), at: v.number() }).index("by_run", ["run", "batch"]),
   /** Texts written once for a report and kept, such as a translation. */
   texts: defineTable({ run: v.id("runs"), key: v.string(), body: v.string(), at: v.number() }).index("by_run", ["run", "key"]),
 
@@ -383,7 +387,7 @@ export default defineSchema({
     study: v.optional(v.string()),
     resolvedAt: v.optional(v.number()), resolvedBy: v.optional(v.id("users")), assignee: v.optional(v.id("users")), done: v.optional(v.boolean()),
     createdBy: v.id("users"), createdAt: v.number(), updatedAt: v.number(),
-  }).index("by_run", ["run", "updatedAt"]).index("by_spot", ["run", "spot"]).index("by_study", ["study", "updatedAt"]),
+  }).index("by_run", ["run", "updatedAt"]).index("by_spot", ["run", "spot"]).index("by_study", ["study", "updatedAt"]).index("by_study_spot", ["study", "spot"]),
   comments: defineTable({
     thread: v.id("threads"), team: v.id("teams"), run: v.id("runs"), by: v.id("users"), body: v.string(), mentions: v.array(v.id("users")),
     createdAt: v.number(), editedAt: v.optional(v.number()), deletedAt: v.optional(v.number()),

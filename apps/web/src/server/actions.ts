@@ -167,11 +167,23 @@ export const custom = {
     const question = z.string().trim().min(1, "Type a question.").max(500, "Keep the question under 500 characters.").safeParse(p.question);
     if (!question.success) throw new CloudError("invalid", question.error.issues[0]!.message);
     if (!count) throw new CloudError("invalid", "Nobody finished this test, so there is nobody to ask.");
-    if (new Set(before.flatMap((q) => (q.batch ? [q.batch] : []))).size >= MOST_ROUNDS) throw new CloudError("invalid", `This report has had ${MOST_ROUNDS} questions to everyone, the most it can take.`);
     const brain = gateway(token, p.team, act("questions", askLabel(count, question.data)));
-    const all = await plainly(() => askEveryone(brain, t.use.questions, run, before, question.data, a.request.signal)), answers = all.flatMap((x) => ("answer" in x ? [x] : []));
-    if (!answers.length) { const first = all.find((x) => "error" in x); throw new CloudError("claude", first && "error" in first ? first.error : "Nobody could answer. Try again in a minute."); }
-    await cloud("afterwards.answeredMany", { ...which, question: question.data, batch: crypto.randomUUID(), answers });
+    if (new Set(before.flatMap((q) => (q.batch ? [q.batch] : []))).size >= MOST_ROUNDS) throw new CloudError("invalid", `This report has had ${MOST_ROUNDS} questions to everyone, the most it can take.`);
+    // The round is held before Claude is asked, so two people asking at once can't pass the limit together.
+    const batch = crypto.randomUUID(), round = { ...which, batch };
+    await cloud("afterwards.holdRound", round);
+    let all: Awaited<ReturnType<typeof askEveryone>>;
+    try { all = await plainly(() => askEveryone(brain, t.use.questions, run, before, question.data, a.request.signal)); }
+    catch (e) { await cloud("afterwards.releaseRound", round).catch(() => {}); throw e; }
+    const answers = all.flatMap((x) => ("answer" in x ? [x] : []));
+    if (!answers.length) {
+      // Nothing came back, so nothing is kept: the round is let go.
+      await cloud("afterwards.releaseRound", round).catch(() => {});
+      const first = all.find((x) => "error" in x); throw new CloudError("claude", first && "error" in first ? first.error : "Nobody could answer. Try again in a minute.");
+    }
+    // Claude was paid: the answers go into the held round. A second try stores only what the first missed, in the same round.
+    const store = () => cloud("afterwards.answeredMany", { ...round, question: question.data, answers });
+    await store().catch(async () => { await new Promise((r) => setTimeout(r, 1000)); await store(); });
     return { count, cost, answers, failed: all.length - answers.length };
   },
   /** Without `go`: what the translation would cost, in dollars of credit. */
@@ -267,6 +279,22 @@ export const custom = {
     const sent = await fetch(url, { method: "POST", headers: { "content-type": "image/webp" }, body: new Uint8Array(webp) });
     if (!sent.ok) throw new CloudError("server", "The picture couldn’t be saved. Try again.");
     await cloud("pictures.set", { ...who, picture: ((await sent.json()) as { storageId: NonNullable<Args<"web", "pictures.set">["picture"]> }).storageId });
+  },
+  /** The team's own picture, from an owner or admin. The browser sends a square; it is drawn again here. */
+  "teamPicture.save": async (a: Ask, p: { team: Team; /** Base64, or null to remove it. */ picture: string | null }) => {
+    const token = signedIn(a), who = { token, team: p.team };
+    if (p.picture === null) { await cloud("pictures.setTeam", { ...who, picture: null }); return; }
+    const raw = Buffer.from(String(p.picture), "base64");
+    if (raw.length > 2_000_000) throw new CloudError("invalid", "Use a picture under 2 MB.");
+    const url = await cloud("pictures.teamUploadUrl", who);
+    const webp = await (async () => {
+      const image = sharp(raw, { limitInputPixels: 40_000_000 }), { format } = await image.metadata();
+      if (!["png", "jpeg", "webp"].includes(format)) throw new Error("format");
+      return await image.rotate().resize({ width: 256, height: 256, fit: "cover", position: "centre" }).webp({ quality: 86 }).toBuffer();
+    })().catch(() => { throw new CloudError("invalid", "Use a PNG, JPEG or WebP picture."); });
+    const sent = await fetch(url, { method: "POST", headers: { "content-type": "image/webp" }, body: new Uint8Array(webp) });
+    if (!sent.ok) throw new CloudError("server", "The picture couldn’t be saved. Try again.");
+    await cloud("pictures.setTeam", { ...who, picture: ((await sent.json()) as { storageId: NonNullable<Args<"web", "pictures.setTeam">["picture"]> }).storageId });
   },
 
   "domain.records": async (a: Ask, p: { team: Team }) => {

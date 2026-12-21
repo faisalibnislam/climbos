@@ -7,7 +7,7 @@ import { day, DOLLAR, money, plural, when } from "@/lib/format";
 import { askMac, useMac, useMacSignIns } from "@/lib/mac";
 import { Button, Card, Check, Confirm, Copy, cx, Field, Icon, type IconName, Menu, Notice, NumberField, Pad, PageHeader, Row, Scroll, Select, Sheet, Switch, Tag, TextArea, textLink, Waiting } from "@/ui/kit";
 import { manages, type Role, roleName, roleNote, spends, useApp, VIEWER_NOTE } from "./app";
-import { Avatar, squarePicture } from "@/ui/avatar";
+import { Avatar, TeamAvatar, squarePicture } from "@/ui/avatar";
 import { ModelJobs, ModelPrices } from "./models";
 import { Spending } from "./spending";
 import { Channels } from "./settings-channels";
@@ -25,6 +25,25 @@ const SECTIONS: { id: string; title: string; icon: IconName; subtitle: string; p
 ];
 
 /** Choose, change or remove a person's picture. A team's owner and admins pass `team` to change someone else's. */
+/** The team's own picture, for owners and admins. */
+function TeamPictureEdit({ team, name, picture }: { team: Team["id"]; name: string; picture: string | null }) {
+  const file = useRef<HTMLInputElement>(null), { busy, error, act } = useAct();
+  const save = (data: string | null) => act(async () => { await call("teamPicture.save", { team, picture: data }); refresh("auth.me", "teams.get"); });
+  const pick = (f: File | undefined) => f && void act(async () => { await save(await squarePicture(f).catch((e: Error) => { throw new Problem("invalid", e.message); })); });
+  return (
+    <div className="flex flex-col items-end gap-2">
+      <div className="flex items-center gap-2">
+        <TeamAvatar name={name} logo={picture} size="md" />
+        <input ref={file} type="file" accept="image/png,image/jpeg,image/webp" hidden onChange={(e) => { pick(e.target.files?.[0]); e.target.value = ""; }} />
+        <Button disabled={busy} onClick={() => file.current?.click()}>{picture ? "Change…" : "Choose…"}</Button>
+        {picture && <Button kind="ghost" disabled={busy} onClick={() => void save(null)}>Remove</Button>}
+      </div>
+      {busy && <Waiting text="Saving the picture…" className="w-48" />}
+      {error && <p className="text-meta text-red">{error}</p>}
+    </div>
+  );
+}
+
 function PictureEdit({ user, name, picture, team }: { user: Team["people"][number]["id"]; name: string; picture: string | null; team?: Team["id"] }) {
   const file = useRef<HTMLInputElement>(null), { busy, error, act } = useAct();
   const save = (data: string | null) => act(async () => { await call("picture.save", { user, team, picture: data }); refresh("auth.me", "teams.get"); });
@@ -135,7 +154,8 @@ function TeamPage({ t }: { t: Team }) {
   return (
     <>
       {(error ?? saved.error) && <Notice text={(error ?? saved.error)!} />}
-      <Card title="Team"><Row title="Name">{can ? <Field label="Team name" maxLength={60} value={name} onChange={(v) => { setName(v); saved.later(v); }} className="!w-70" /> : <span className="text-fg-2">{t.name}</span>}</Row></Card>
+      <Card title="Team"><Row title="Name">{can ? <Field label="Team name" maxLength={60} value={name} onChange={(v) => { setName(v); saved.later(v); }} className="!w-70" /> : <span className="text-fg-2">{t.name}</span>}</Row>
+        <Row title="Picture" note={can ? "Shows in the sidebar and team menu. PNG, JPEG or WebP, up to 2 MB." : "Shows in the sidebar and team menu."}>{can ? <TeamPictureEdit team={team} name={t.name} picture={t.picture} /> : <TeamAvatar name={t.name} logo={t.picture ?? t.branding?.logo} size="md" />}</Row></Card>
       <Card title="People" note="Owners buy credit. Admins manage people and branding. Members run tests. Viewers only read.">
         {t.people.map((p) => {
           // Admins set roles below admin; only the owner makes or changes admins.

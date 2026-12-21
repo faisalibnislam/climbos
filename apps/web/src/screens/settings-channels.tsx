@@ -16,7 +16,7 @@ const EVENT_NAMES: Record<Event, string> = { "grade.dropped": "A site’s grade 
 const DROPS = [5, 10, 15, 20];
 const HOW: Record<Kind, string> = {
   slack: "In Slack, add the Incoming WebHooks app to a channel and paste its address. It starts with https://hooks.slack.com/.",
-  teams: "In Teams, add an Incoming Webhook to a channel (or a Workflows webhook) and paste its address. It ends in webhook.office.com.",
+  teams: "In Teams, add the “Post to a channel when a webhook request is received” workflow to a channel and paste its address. Older Incoming Webhook addresses (webhook.office.com) still work until Microsoft turns them off.",
 };
 const lastOf = (c: Channel) => (c.last ? `${c.last.ok ? "Last post delivered" : `Last post failed: ${c.last.answer}`}, ${when(c.last.at)}` : "Nothing posted yet");
 
@@ -56,7 +56,7 @@ function NewChannel({ onClose }: { onClose: () => void }) {
       <div className="flex flex-col gap-4">
         <Row title="App"><Select label="App" value={kind} options={KINDS} title={(k) => KIND_NAMES[k]} onChange={setKind} /></Row>
         <p className="text-fg-2">{HOW[kind]}</p>
-        <Field label="Webhook address" type="password" autoComplete="off" placeholder={kind === "slack" ? "https://hooks.slack.com/services/…" : "https://….webhook.office.com/…"} value={url} onChange={setUrl} spellCheck={false} autoCapitalize="none" />
+        <Field label="Webhook address" type="password" autoComplete="off" placeholder={kind === "slack" ? "https://hooks.slack.com/services/…" : "https://….logic.azure.com/workflows/…"} value={url} onChange={setUrl} spellCheck={false} autoCapitalize="none" />
         <Field label="Name" placeholder="Channel name, such as #web-team" value={label} onChange={setLabel} />
         <Row title="Post when"><Picks label="Post when" value={events} options={EVENTS} title={(e) => EVENT_NAMES[e]} onChange={(v) => setEvents(v as Event[])} /></Row>
         {events.includes("grade.dropped") && <Row title="Grade drop" note="Compared with the site’s previous test for the same audience."><Select label="Grade drop" value={drop} options={DROPS} title={(d) => `${d} points or more`} onChange={setDrop} /></Row>}

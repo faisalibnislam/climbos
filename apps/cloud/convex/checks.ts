@@ -17,7 +17,7 @@ export const history = internalQuery({
     for (const r of rows) {
       if (tests.length >= TESTS) break;
       // A trial condition measures the same site; the other side of a comparison is another one.
-      if (r.side === 1 || r.status !== "finished") continue;
+      if (r.side || r.status !== "finished") continue;
       let audit: { checks?: Check[]; pages?: unknown[] } | undefined;
       try { audit = (JSON.parse(r.body) as { audit?: typeof audit }).audit; } catch { continue; }
       if (!audit?.checks?.length) continue;

@@ -57,10 +57,12 @@ export const view = internalQuery({
     const [team, folder] = p ? [await ctx.db.get(p.team), await ctx.db.get(p.folder)] : [null, null];
     // A team's own address shows that team's pages and nobody else's.
     if (!p || !team || team.deletedAt || !folder || folder.team !== team._id || (args.host && (team.domain?.host !== args.host || !team.domain.verified))) return null;
-    const runs = await ctx.db.query("runs").withIndex("by_folder", (q) => q.eq("folder", folder._id)).take(LISTED * 3);
+    // Newest first, however many tests the folder has: the page lists the latest shared reports.
     const reports = [];
-    for (const r of runs.sort((a, b) => b.date - a.date)) {
-      if (reports.length >= LISTED || r.deletedAt || r.team !== team._id || r.status !== "finished") continue;
+    let looked = 0;
+    for await (const r of ctx.db.query("runs").withIndex("by_folder", (q) => q.eq("folder", folder._id)).order("desc")) {
+      if (reports.length >= LISTED || ++looked > 1000) break;
+      if (r.deletedAt || r.team !== team._id || r.status !== "finished") continue;
       const s = (await ctx.db.query("shares").withIndex("by_run", (q) => q.eq("run", r._id)).take(20)).find((x) => !x.study);
       if (s) reports.push({ share: s.token, host: r.host, date: r.date, score: r.condition ? null : (r.score ?? null), headline: r.headline ?? "", quick: r.kind === "quick", audience: r.audience?.name ?? null });
     }
