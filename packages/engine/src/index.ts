@@ -21,3 +21,4 @@ export * from "./fix.ts";
 export * from "./spread.ts";
 export * from "./chat.ts";
 export * from "./hints.ts";
+export * from "./slides.ts";

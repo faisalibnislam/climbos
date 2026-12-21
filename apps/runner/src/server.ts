@@ -60,7 +60,7 @@ async function messages(g: Gateway, req: IncomingMessage, res: ServerResponse) {
 }
 
 let printer: Promise<Browser> | null = null;
-/** Prints a report climbOS wrote. Scripts are off and nothing is fetched, so the page is only what was sent. */
+/** Prints a report climbOS wrote. Scripts are off and nothing is fetched, so the page is only what was sent. A page that sets its own size (the slides) keeps it. */
 export async function pdf(html: string): Promise<Buffer> {
   printer ??= chromium.launch();
   const browser = await printer.catch((e: unknown) => { printer = null; throw e; });
@@ -68,7 +68,7 @@ export async function pdf(html: string): Promise<Buffer> {
   try {
     const page = await context.newPage();
     await page.setContent(html, { waitUntil: "load", timeout: 30_000 });
-    return await page.pdf({ format: "Letter", margin: { top: "48px", bottom: "48px", left: "48px", right: "48px" }, printBackground: true, tagged: true });
+    return await page.pdf({ format: "Letter", margin: { top: "48px", bottom: "48px", left: "48px", right: "48px" }, printBackground: true, tagged: true, preferCSSPageSize: true });
   } finally { await context.close(); }
 }
 
