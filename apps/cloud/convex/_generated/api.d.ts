@@ -27,6 +27,7 @@ import type * as http from "../http.js";
 import type * as insights from "../insights.js";
 import type * as keys from "../keys.js";
 import type * as lib from "../lib.js";
+import type * as localMcp from "../localMcp.js";
 import type * as mail from "../mail.js";
 import type * as models from "../models.js";
 import type * as money from "../money.js";
@@ -74,6 +75,7 @@ declare const fullApi: ApiFromModules<{
   insights: typeof insights;
   keys: typeof keys;
   lib: typeof lib;
+  localMcp: typeof localMcp;
   mail: typeof mail;
   models: typeof models;
   money: typeof money;

@@ -2,6 +2,7 @@
 import type { Doc, Id } from "./_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
 import { fail, MINUTE, normEmail, sha256 } from "./lib";
+import { hasMacApp } from "./localMcp";
 
 type Ctx = QueryCtx | MutationCtx;
 export type Role = Doc<"members">["role"];
@@ -14,7 +15,7 @@ async function session(ctx: Ctx, token: string) {
   const user = await ctx.db.get(s.user);
   if (!user) fail("signed_out", "Sign in to continue.");
   if (user.suspended) fail("suspended", "This account is suspended. Contact climbOS support.");
-  if (s.client === "mac" && !user.staff) fail("signed_out", "The Mac app is only for climbOS admins.");
+  if (s.client === "mac" && !(await hasMacApp(ctx, user))) fail("signed_out", "The Mac app isn’t on for you.");
   return { session: s, user };
 }
 

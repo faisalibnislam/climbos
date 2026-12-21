@@ -65,6 +65,8 @@ export default defineSchema({
     picture: v.optional(v.id("_storage")),
     /** They asked not to get the Monday email about their teams' sites. */
     digestOff: v.optional(v.boolean()),
+    /** The chat app that last asked the Mac app's local MCP server for work, and when. */
+    chatSeen: v.optional(v.object({ app: v.string(), at: v.number() })),
     createdAt: v.number(),
   }).index("by_email", ["email"]),
 
@@ -127,6 +129,10 @@ export default defineSchema({
     defaults: v.object({ spendLimit: v.number(), visitorCount: v.number(), parallel: v.number() }),
     /** The team's own choice of models. Counts only while climbOS staff allow it. */
     use: v.optional(modelUse),
+    /** Staff switches. Local MCP: chat apps do AI work on people's own plans. Without it, on only in the platform owner's teams. */
+    localMcp: v.optional(v.boolean()),
+    /** The team's people may use the Mac app. Staff always may. */
+    macApp: v.optional(v.boolean()),
     /** When the name, branding or defaults last changed, for sync. */
     updatedAt: v.number(),
     deletedAt: v.optional(v.number()),
@@ -134,7 +140,11 @@ export default defineSchema({
   }).index("by_owner", ["owner"]).index("by_domain", ["domain.host"]).index("by_deleted", ["deletedAt"])
     .searchIndex("by_name", { searchField: "name" }),
 
-  members: defineTable({ team: v.id("teams"), user: v.id("users"), role, joinedAt: v.number() })
+  members: defineTable({
+    team: v.id("teams"), user: v.id("users"), role, joinedAt: v.number(),
+    /** Staff overrides for this person in this team. Missing: the team's switch decides. */
+    localMcp: v.optional(v.boolean()), macApp: v.optional(v.boolean()),
+  })
     .index("by_team", ["team"]).index("by_user", ["user"]).index("by_team_user", ["team", "user"]),
 
   /** Conversations with the assistant: the messages and any action waiting for a yes, as JSON. */
@@ -224,6 +234,8 @@ export default defineSchema({
     /** Tests of one website with several audiences share a study (its uuid). Every test records its audience. */
     study: v.optional(v.string()), audience: v.optional(audience),
     status: runStatus,
+    /** A chat app on the person's Mac plays it and writes the report, on their own plan: its name, such as Claude Desktop. */
+    chat: v.optional(v.string()),
     /** The run as the engine writes it, without its visits: JSON text. */
     body: v.string(),
     /** For lists: the report's grade and headline. */
@@ -394,6 +406,28 @@ export default defineSchema({
     /** Missing for news about a kept search or a problem. A "problem" one names the problem's key instead. */ thread: v.optional(v.id("threads")), problem: v.optional(v.string()), run: v.id("runs"), by: v.id("users"), at: v.number(), readAt: v.optional(v.number()),
     search: v.optional(v.id("savedSearches")), /** How many new matches. */ count: v.optional(v.number()),
   }).index("by_user", ["user", "team", "at"]).index("by_unread", ["user", "team", "readAt"]).index("by_thread", ["thread"]).index("by_run", ["run"]),
+
+  /**
+   * AI work a chat app does on the person's own plan through the Mac app's local MCP server: writing visitors, questions,
+   * search, matching and the assistant. climbOS never calls Claude for these; only an answer the chat app submits completes one.
+   */
+  chatJobs: defineTable({
+    team: v.id("teams"), by: v.id("users"), uuid: v.string(),
+    kind: v.union(v.literal("visitors"), v.literal("describe"), v.literal("ask"), v.literal("askAll"), v.literal("search"), v.literal("match"), v.literal("assistant")),
+    /** For Spending and the waiting line, such as "Created 10 visitors". */
+    label: v.string(),
+    /** The chat app it was meant for, then the one that took it. */
+    app: v.string(),
+    status: v.union(v.literal("waiting"), v.literal("working"), v.literal("done"), v.literal("failed"), v.literal("cancelled")),
+    /** What was asked for, the answers given so far (keyed by request), and the open question: JSON text. */
+    input: v.string(), answers: v.string(), question: v.optional(v.string()),
+    /** How many questions have been answered, and about how many there will be. */
+    step: v.number(), steps: v.number(),
+    result: v.optional(v.string()), error: v.optional(v.string()),
+    /** A chat app took it and may answer until then; afterwards another may take it over. */
+    claimedUntil: v.optional(v.number()),
+    createdAt: v.number(), updatedAt: v.number(),
+  }).index("by_uuid", ["uuid"]).index("by_team", ["team", "createdAt"]).index("by_by", ["by", "team", "status", "createdAt"]),
 
   /** Security changes: who did what. */
   audit: defineTable({ team: v.optional(v.id("teams")), user: v.optional(v.id("users")), what: v.string(), at: v.number() })

@@ -312,10 +312,11 @@ describe("credit", () => {
   const usage = { input: 100_000, output: 10_000, cacheRead: 0, cacheWrite: 0 }; // $0.60 on Opus, so $0.90 of credit
   async function macRun(t: T, dollars: number, limit = 20 * DOLLAR) {
     const a = await join(t, "ann@example.com");
-    if (dollars) await credit(t, a.team, dollars);
+    await credit(t, a.team, dollars || 1);
     await hire(t, "ann@example.com");
-    const r = { ...runArgs(a.token, a.team, "mac"), source: "chat" as const, limit }; // a chat app's test may start without credit
+    const r = { ...runArgs(a.token, a.team, "mac"), source: "mac" as const, limit }; // played on the Mac, paid through the gateway
     await t.mutation(i.runs.create, r);
+    if (!dollars) await t.run(async (c) => { await c.db.patch(a.team, { balance: 0 }); }); // the credit ran out after it started
     const { lease } = await t.mutation(i.runs.take, { token: a.token, team: a.team, uuid: r.uuid });
     const reserve = (ref: string, estimate = 600_000, pastLimit = false) =>
       t.mutation(i.credits.reserve, { by: { lease }, run: r.uuid, ref, model: "claude-opus-5-5", estimate, pastLimit });

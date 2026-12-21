@@ -12,6 +12,7 @@ import { remember } from "./projects";
 import { audience, runKind } from "./schema";
 import * as signIns from "./signIns";
 import { startRuns } from "./runs";
+import { mayPlayOnMac } from "./localMcp";
 
 const teamArg = v.union(v.id("teams"), v.null());
 const weight = v.union(v.literal("equal"), v.literal("visitors"));
@@ -78,12 +79,15 @@ export const ofHost = internalQuery({
 export const create = internalMutation({
   args: {
     token: v.string(), team: teamArg, uuid: v.string(), host: v.string(), date: v.number(),
-    source: v.union(v.literal("web"), v.literal("api"), v.literal("mcp")),
+    source: v.union(v.literal("web"), v.literal("api"), v.literal("mcp"), v.literal("chat")),
     signedIn: v.optional(v.boolean()), kind: v.optional(runKind), folder: v.optional(v.string()),
+    /** With source "chat": the chat app that plays every audience, one after another, on the person's Mac. */
+    chat: v.optional(v.string()),
     tests: v.array(v.object({ uuid: v.string(), body: v.string(), visitors: v.number(), limit: v.number(), audience })),
   },
-  handler: async (ctx, { token, team: teamId, folder, tests, ...args }) => {
+  handler: async (ctx, { token, team: teamId, folder, tests, chat, ...args }) => {
     const { team, user, program } = await caller(ctx, token, teamId, "runs:write");
+    if (args.source === "chat") { await mayPlayOnMac(ctx, user, team, true); if (args.signedIn) fail("invalid", "A chat app never signs in to the website."); }
     if (!UUID.test(args.uuid)) fail("invalid", "That test can’t be read.");
     if (tests.length < 2 || tests.length > MOST_AUDIENCES) fail("invalid", `Choose from 2 to ${MOST_AUDIENCES} audiences.`);
     if (new Set(tests.map((t) => keptAudience(t.audience).set)).size !== tests.length) fail("invalid", "Choose each audience once.");
@@ -96,7 +100,7 @@ export const create = internalMutation({
     if (args.signedIn && (program || !user || !(await signIns.has(ctx, team._id, user._id, args.host)))) fail("invalid", "Sign in to the website first.");
     const host = args.host.trim().toLowerCase().replace(/^www\./, "").slice(0, 253), into = folder ? (await folderOf(ctx, team._id, folder))._id : undefined;
     await startRuns(ctx, team, user?._id, tests.map((t) => ({
-      uuid: t.uuid, body: t.body, visitors: t.visitors, limit: t.limit, host, date: args.date, source: args.source, place: "cloud" as const, signedIn: args.signedIn, kind: args.kind, folder: into, study: args.uuid, audience: t.audience,
+      uuid: t.uuid, body: t.body, visitors: t.visitors, limit: t.limit, host, date: args.date, source: args.source, place: args.source === "chat" ? ("mac" as const) : ("cloud" as const), chat: args.source === "chat" ? (chat ?? "Chat app") : undefined, signedIn: args.signedIn, kind: args.kind, folder: into, study: args.uuid, audience: t.audience,
     })));
     const audiences = tests.map((t) => ({ ...keptAudience(t.audience), run: t.uuid }));
     await ctx.db.insert("studies", { team: team._id, uuid: args.uuid, host, audiences, weight: "equal", by: user?._id, createdAt: Date.now() });
