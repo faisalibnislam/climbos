@@ -118,8 +118,8 @@ export function bankResults(term: string, seed: string, own: Own): Results {
     }
     return all.slice(0, n);
   };
-  // The search is only ever a label, so any words fit. A long one is cut, so the words after it still show.
-  const asked = cut(plain(term).replace(/ *\| */g, " "), 40) || "Your search", first = [...asked][0]!;
+  // The search is only ever a label, so any words fit. The mark it ends with goes, since words follow it, and a long one is cut, so they still show.
+  const asked = cut(plain(term).replace(/ *\| */g, " ").replace(/[ ?!.]+$/, ""), 40) || "Your search", first = [...asked][0]!;
   const fill = (text: string, most: number) => cut(text.replace(/\{([tT])erm\}/g, (_, t: string) => (t === "T" ? first.toUpperCase() + asked.slice(first.length) : asked)), most);
   // "plumber near me near me" and "plumber price prices" would give the page away.
   const whole = plain(term), had = words(whole).replace(/s(?= )/g, ""), more = BANK.related.filter((r) => !had.includes(words(r).replace(/s(?= )/g, "")));
@@ -129,7 +129,7 @@ export function bankResults(term: string, seed: string, own: Own): Results {
       return { business: b.name, host: b.host, headline: fill(ad.headline, MOST.headline), description: ad.descriptions.join(" "), path: b.path, links: b.links };
     }),
     organic: pick(BANK.organic.filter((o) => !isOwn(own, o.host, o.site)), SHOWN.organic).map((o) => ({ site: o.site, host: o.host, title: fill(o.title, MOST.title), snippet: o.snippet })),
-    related: whole ? more.map((r) => `${whole} ${r}`).filter((r) => [...r].length <= MOST.related) : [],
+    related: whole && !whole.endsWith("?") ? more.map((r) => `${whole} ${r}`).filter((r) => [...r].length <= MOST.related) : [],
   };
 }
 

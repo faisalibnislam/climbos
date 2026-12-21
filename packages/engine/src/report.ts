@@ -22,7 +22,11 @@ export type ReportOptions = {
   timeZone?: string;
   /** The parts a shared report or export shows. All of them when missing. "How this was made" is always there. */
   parts?: readonly ReportPart[];
+  /** The landing page of an ad-to-page test. The report says its visitors came from the ad, whatever parts it shows. */
+  fromAd?: boolean;
 };
+/** Said on the report of a landing page that was tested after an ad. */
+export const FROM_AD = "These visitors came from an ad. In a simulated test of a search ad they clicked it, and this is the page it opened. So they are only the people that ad brought, not this website’s usual visitors.";
 /** Parts of a report that can be left out of a shared link or an export. */
 export const REPORT_PARTS = ["overview", "findings", "compare", "groups", "visitors", "technical", "questions"] as const;
 export type ReportPart = (typeof REPORT_PARTS)[number];
@@ -105,7 +109,7 @@ export function reportHtml(run: Run, o: ReportOptions = {}): string {
   if (!quick && shows("questions")) b += questions(run) + unsure(run);
   section("How this was made", `<p>${method(run, brand).map(e).join(" ")}</p>`);
 
-  const top = `${brand ? `<div class=brand>${brand.logo ? `<img alt="${e(brand.company)}" src="${e(brand.logo)}">` : `<b>${e(brand.company)}</b>`}</div>` : ""}${hero(run, `<b>${e(name)}</b>${addressOf(run) ? ` · ${e(addressOf(run))}` : ""}<br>${day(run.date, true)} · ${plural(done.length, w.simulated)} · ${e(title("mode", run.setup.mode))}${!brand && chatApp(run.setup.visitorModel) ? ` · Made with ${e(chatApp(run.setup.visitorModel)!)}` : ""}`, `The ${w.People.toLowerCase()} are simulations played by ${brand ? "an AI model" : chatApp(run.setup.visitorModel) ?? "Claude"}. ${w.caveat ?? "They are good at finding problems and poor at predicting how many real people will sign up or buy."} Check important decisions with real people.`)}`;
+  const top = `${brand ? `<div class=brand>${brand.logo ? `<img alt="${e(brand.company)}" src="${e(brand.logo)}">` : `<b>${e(brand.company)}</b>`}</div>` : ""}${hero(run, `<b>${e(name)}</b>${addressOf(run) ? ` · ${e(addressOf(run))}` : ""}<br>${day(run.date, true)} · ${plural(done.length, w.simulated)} · ${e(title("mode", run.setup.mode))}${!brand && chatApp(run.setup.visitorModel) ? ` · Made with ${e(chatApp(run.setup.visitorModel)!)}` : ""}`, `The ${w.People.toLowerCase()} are simulations played by ${brand ? "an AI model" : chatApp(run.setup.visitorModel) ?? "Claude"}. ${w.caveat ?? "They are good at finding problems and poor at predicting how many real people will sign up or buy."} Check important decisions with real people.`)}${o.fromAd ? `<p class=caution>${e(FROM_AD)}</p>` : ""}`;
   const nav = still || index.length < 3 ? "" : `<nav aria-label="In this report">${index.map(([id, t]) => `<a href="#${id}">${e(t)}</a>`).join("")}</nav>`;
   const foot = brand ? [brand.footer || brand.company, brand.website].filter(Boolean).map(e).join(" · ") : `Made with climbOS · © ${new Date(run.date).getUTCFullYear()} Space Cherries LLC. All rights reserved.`;
   const color = brand && /^#[0-9a-fA-F]{6}$/.test(brand.color) ? `:root{--accent:light-dark(${brand.color},color-mix(in oklab,${brand.color} 55%,#fff));--wash:${brand.color}}` : "";

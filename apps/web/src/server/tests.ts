@@ -2,14 +2,15 @@
 import "server-only";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { DOLLAR } from "@climbos/cloud/money";
-import { BUYS, COMPANY_SIZES, INBOXES, NETWORKS, WORK_LEVELS, chatApp, MOST_PAGES, USUAL_PAGES, completed, confirmPeople, estimate, estimateConfirm, everyVisit, hostOf, isPrivate, models, newRun, builtIn, KINDS, problemId, kindOf, readAd, testPeople, title, TRAITS, usualReason, webAddress, withFaces, type Kind, type Persona, type Run, type Setup, type Subject, type SubjectFile, type Trait, type Visit } from "@climbos/engine";
+import { adSummary, BUYS, COMPANY_SIZES, INBOXES, NETWORKS, WORK_LEVELS, chatApp, MOST_PAGES, USUAL_PAGES, completed, confirmPeople, estimate, estimateConfirm, everyVisit, headlineTable, hostOf, inboxSummary, isPrivate, models, newRun, noGrade, builtIn, KINDS, problemId, kindOf, readAd, testPeople, title, TRAITS, usualReason, webAddress, withFaces, type Kind, type Persona, type Run, type Setup, type Subject, type SubjectFile, type Trait, type Visit } from "@climbos/engine";
 import { SCENE_URL } from "@climbos/scenes";
 import { EMAILS, MOST_FILES, mimeOf } from "@climbos/cloud/uploads";
 import { emailOf, htmlInCharset, previewOf, textOf, TOO_BIG, type Email, type EmailFile } from "@climbos/email";
 import { z } from "zod";
 import type { Args, Result } from "@climbos/cloud/client";
 import { MOST_AUDIENCES } from "@climbos/cloud/audiences";
-import { adSubject, anotherPage, checkedAd, mostCost, pageFits, type AdStart, type Kept } from "./ad-start";
+import { adSubject, anotherPage, checkedAd, pageFits, type AdStart, type Kept } from "./ad-start";
+import { adShare, pageCost } from "@/lib/ad-limits";
 import { adLines, adTrouble, canRewriteAd, NOT_REWRITABLE_AD, rewritableAd, type AdLines } from "@/lib/ad-lines";
 import { cloud, CloudError } from "./cloud";
 import { fetchImages, picturesOf } from "./email-images";
@@ -263,18 +264,9 @@ type Gate = Kept & { ready(test: { host: string; tests: number }): Promise<boole
 export const OTHER_PAGE_VERSIONS = "climbOS couldn’t read the earlier test’s results page, so every version shows the same new one.";
 /** Said with the answer when `resultsOf` named a test whose page couldn't be used, since the two ads then meet different others. */
 const OTHER_PAGE = "climbOS couldn’t reuse the earlier test’s results page, so this test shows a different one.";
-/** The most writing a results page can cost the team, in dollars of what it pays with. */
-export const pageCost = ({ use, pays }: Pick<Start, "use" | "pays">) => mostCost(use.prepare) * (pays && pays !== "credit" ? 1 : 1.5);
-export { pageFits };
-/**
- * One test's share of a search ad's spending limit, and the model that writes the results page. What writing it can cost comes off
- * the limit first, so the page and every test together stay under it. When that leaves too little, nothing is written.
- */
-function adShare(who: Who, { use, pays }: Pick<Start, "use" | "pays">, total: number, tests: number): { each: number; model?: string } {
-  if (who.chat) return { each: splitLimit(total, tests) };
-  const most = pageCost({ use, pays }), each = splitLimit(total - most, tests);
-  return each >= MIN_LIMIT ? { each, model: use.prepare } : { each: splitLimit(total, tests) };
-}
+export { pageCost, pageFits };
+/** One test's share of a search ad's limit (lib/ad-limits.ts). A chat app has nothing written, so its tests share all of it. */
+const shareOf = (who: Who, start: Pick<Start, "use" | "pays">, total: number, tests: number): { each: number; model?: string } => (who.chat ? { each: splitLimit(total, tests) } : adShare(start, total, tests));
 const isAd = (type?: string) => KINDS[type as Subject["type"]]?.serp === true;
 /**
  * `resolved` is a subject read already, or a stand-in when only the free checks are wanted; its caller also splits the limit.
@@ -318,7 +310,7 @@ export async function prepare(who: Who, input: StartInput, { defaults, use, mode
   const audience = { set: id, name: (chosen?.name || original?.name || "Visitors").slice(0, 80) };
   const usual = defaults.spendLimit / DOLLAR, total = i.spendLimit ?? (i.quick ? Math.min(usual, QUICK_LIMIT) : usual) + (i.confirm ? confirmLimit({ use, pays }) : 0);
   if (i.landing && !(splitLimit(total, 2) >= MIN_LIMIT)) return bad(`A spending limit of $${total.toFixed(2)} is too low for an ad and its landing page. Each needs at least $${MIN_LIMIT.toFixed(2)}.`);
-  const tests = i.landing ? 2 : 1, share = ad && !resolved ? adShare(who, { use, pays }, total, tests) : null;
+  const tests = i.landing ? 2 : 1, share = ad && !resolved ? shareOf(who, { use, pays }, total, tests) : null;
   let limit = share?.each ?? total, note: string | undefined;
   // Page tests use reasons to read; a task, a goal and blind mode are for websites.
   const mode = subject ? "motivation" : i.mode;
@@ -363,7 +355,7 @@ export function audiencesOf(input: StartInput) {
  */
 export async function prepareAudiences(who: Who, input: StartInput, start: Start, sets: string[], gate?: Gate) {
   const total = input.spendLimit ?? start.defaults.spendLimit / DOLLAR, ad = isAd(input.subject?.type);
-  const { each, model } = ad ? adShare(who, start, total, sets.length) : { each: splitLimit(total, sets.length), model: undefined };
+  const { each, model } = ad ? shareOf(who, start, total, sets.length) : { each: splitLimit(total, sets.length), model: undefined };
   // Each audience's share is rounded down, so together they never pass the limit asked for.
   if (!(each >= MIN_LIMIT)) return bad(`A spending limit of $${total.toFixed(2)} is too low for ${sets.length} audiences. Each audience needs at least $${MIN_LIMIT.toFixed(2)}.`);
   // Everything else is checked first, with a stand-in for the subject, so a bad request never fetches or stores a link.
@@ -392,9 +384,9 @@ export class AdRun implements Gate {
   page: string | null = null;
   private held = false;
   private unsure = false;
-  private readonly at: { token: string; team: TeamId; once: string };
+  private readonly at: { token: string; team: TeamId; once: string; /** This very try, so it never gives back a place that a later one holds. */ mark: string };
   constructor(private readonly who: Who & { key?: string }, input: unknown) {
-    this.at = { token: who.token, team: who.team, once: createHash("sha256").update(JSON.stringify(who.key ? ["key", who.key] : ["input", input])).digest("hex") };
+    this.at = { token: who.token, team: who.team, once: createHash("sha256").update(JSON.stringify(who.key ? ["key", who.key] : ["input", input])).digest("hex"), mark: randomUUID() };
   }
   async ready({ host, tests }: { host: string; tests: number }) {
     const { who } = this;
@@ -404,7 +396,10 @@ export class AdRun implements Gate {
     this.page = said.page;
     return said.go;
   }
-  async keep(page: string) { if (this.held) await cloud("runs.keepPage", { ...this.at, page }); }
+  async keep(page: string) {
+    const { mark: _, ...at } = this.at;
+    if (this.held) await cloud("runs.keepPage", { ...at, page });
+  }
   /** Sends `create`, and once more when no answer came: the ids are the same, so the backend makes one test. `made` answers a second try that finds them taken. */
   async create<T>(send: () => Promise<T>, made?: () => T): Promise<T> {
     try { return await send(); } catch (e) { if (!unanswered(e)) throw e; }
@@ -480,6 +475,8 @@ export type RetestBy = { chat?: string; credit?: boolean } & MacPlays;
 export async function retest(who: { token: string; team: TeamId; source: Source; signedIn?: boolean }, uuid: string, findingId: string, by: RetestBy = {}) {
   const stored = await cloud("runs.get", { token: who.token, team: who.team, uuid }), before = assemble(stored), f = before.analysis?.findings.find((x) => x.id === findingId);
   if (stored.status !== "finished" || !f) return bad("That finding doesn’t exist.");
+  // Each searcher sees other headlines, so the few who hit a problem say little about whether it is gone.
+  if (kindOf(before.setup).rotates) return bad("A search ad’s findings are checked with Fix and test again, or a new test.");
   const made = chatApp(before.setup.visitorModel), chat = by.chat?.trim().slice(0, 40) || null;
   if (made && !chat && !by.credit) return bad(`${made} made this report. Choose ${made} again, or the team’s credit, for the retest.`);
   if (chat && before.setup.signedIn) return bad("A chat app never signs in to the website. Retest this one with the team’s credit.");
@@ -506,6 +503,7 @@ export const sideCost = (t: Pick<Result<"web", "teams.get">, "use" | "pays">, pe
  * Each side is a copy of the stored setup with only its subject line and preview changed: the same people, seed, files, models and
  * reasons to read, so every reader sees the same inbox. `finding` is the subject-line finding it came from.
  * Each side may spend its share of the original's limit, or more when one side is expected to cost more (`sideLimit`). A report a chat app made is tested again only on the team's credit.
+ * The same choice started twice, by a double click or because an answer was lost, gives the comparison there is, unless that was deleted, stopped or failed.
  */
 export async function subjectVersions(who: { token: string; team: NonNullable<TeamId>; source: Source }, uuid: string, options: { subject: string; preview: string }[], by: { finding?: string; credit?: boolean } = {}) {
   // A subject line and preview the person chose, from climbOS's options or typed: one line each, with single spaces,
@@ -535,7 +533,23 @@ export async function subjectVersions(who: { token: string; team: NonNullable<Te
   const sides: Setup[] = [base, ...asked.data.map((o) => ({ ...base, subject: { ...base.subject!, title: o.subject, fields: { ...base.subject!.fields, preview: o.preview } } }))];
   // Only the subject line and preview differ, so every side is the same kind of email.
   if (sides.some((s) => s.subject?.type !== subject.type)) return bad(NOT_REWRITABLE);
-  return await cloud("runs.create", versionsArgs(who, stored.host, sides));
+  return await startedOnce(who, [uuid, by.finding ?? null, asked.data], async (key) => {
+    const args = versionsArgs(who, stored.host, sides, key);
+    return { made: await cloud("runs.create", args), sent: args.uuid };
+  });
+}
+/**
+ * Starts a comparison under a key made of what was chosen, so the same choice started again answers with the comparison there is.
+ * One that was deleted, stopped or failed is started anew. `start` says which id it sent and what the backend answered with.
+ */
+async function startedOnce(who: { token: string; team: NonNullable<TeamId> }, choice: unknown[], start: (key: string) => Promise<{ made: Result<"web", "runs.create">; sent: string }>): Promise<Result<"web", "runs.create">> {
+  const hash = (...of: unknown[]) => `versions:${createHash("sha256").update(JSON.stringify(of)).digest("hex")}`;
+  for (let key = hash(...choice); ; ) {
+    const { made, sent } = await start(key);
+    if (made.uuid === sent || (await stands(who, made))) return made;
+    // Every try after one that is gone has a key of its own, which a double click finds in the same way.
+    key = hash(key, made.uuid);
+  }
 }
 /**
  * What every side of "Fix and test again" shares: the stored setup with its share of the spending limit, one seed, and the original
@@ -599,13 +613,8 @@ export async function adVersions(who: { token: string; team: NonNullable<TeamId>
       return { made: await run.create(() => cloud("runs.create", args)), sent: args.uuid };
     });
   };
-  const hash = (...of: unknown[]) => `versions:${createHash("sha256").update(JSON.stringify(of)).digest("hex")}`;
-  for (let key = hash(uuid, by.finding ?? null, chosen); ; ) {
-    const { made, sent } = await start(key);
-    if (made.uuid === sent || (await stands(who, made))) return { ...made, ...(fits ? {} : { note: OTHER_PAGE_VERSIONS }) };
-    // Every try after one that is gone has a key of its own, which a double click finds in the same way.
-    key = hash(key, made.uuid);
-  }
+  const made = await startedOnce(who, [uuid, by.finding ?? null, chosen], start);
+  return { ...made, ...(fits ? {} : { note: OTHER_PAGE_VERSIONS }) };
 }
 /** Whether a comparison started earlier is still there to go to: not deleted, stopped or failed. */
 async function stands(who: { token: string; team: NonNullable<TeamId> }, made: Pick<Result<"web", "runs.create">, "uuid" | "status">): Promise<boolean> {
@@ -621,10 +630,12 @@ export function assemble(stored: { body: string; visits: { visit: string; body: 
   run.visits = everyVisit(run.setup, stored.visits.map((v) => JSON.parse(v.body) as Visit));
   return run;
 }
-/** What the API and MCP answer for a finished test: the findings, without every step of every visit. */
+/** What the API and MCP answer for a finished test: the findings, without every step of every visit. A search ad and an email add what people did there and what that can't tell. */
 export function summaryOf(run: Run) {
+  const kind = kindOf(run.setup), note = kind.caveat ?? null;
   return {
     site: run.site ?? null, quick_check: run.setup.quick === true, mode: title("mode", run.setup.mode), task: run.setup.task || null, visitors: run.setup.personas.length, finished: completed(run).length,
     analysis: run.analysis ?? null, technical: run.audit?.checks ?? null, failure: run.failure ?? null,
+    ...(kind.serp ? { searchers: adSummary(run), headlines: headlineTable(run), no_grade: noGrade(run), note } : kind.inbox ? { readers: inboxSummary(run), note } : {}),
   };
 }

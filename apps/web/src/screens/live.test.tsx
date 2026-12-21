@@ -2,7 +2,7 @@
 import { describe, expect, test } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { builtIn, type Run, type SubjectType, type Visit } from "@climbos/engine";
-import { did, LiveDetail, liveWords } from "./live";
+import { did, LiveDetail, liveWords, stageOf, unfinishedText } from "./live";
 import type { Stored } from "./test";
 
 const run = (type: SubjectType, visits: Visit[] = []) => ({ setup: type === "website" ? {} : { subject: { type, title: "x", files: [], fields: {} } }, visits }) as unknown as Run;
@@ -32,6 +32,19 @@ describe("the live test screen", () => {
   test("someone not there yet arrives at the right place", () => {
     for (const [type, where] of [["website", "Arriving at the website."], ["page", "Opening the page."], ["newsletter", "Opening the inbox."], ["searchAd", "Opening the results page."]] as const)
       expect(screen(type, [{ ...waiting, status: { browsing: {} } } as Visit])).toContain(where);
+  });
+
+  test("the header puts the runner's website words into the type's own, and leaves other texts alone", () => {
+    const said = (type: SubjectType) => ["Reading the site", "Visitors are browsing", "Writing the report", "Opening the inbox"].map((s) => stageOf(run(type).setup, s));
+    expect(said("searchAd")).toEqual(["Checking the ad", "Searchers are searching", "Writing the report", "Opening the inbox"]);
+    expect(said("newsletter")).toEqual(["Reading the email", "Readers are reading", "Writing the report", "Opening the inbox"]);
+    expect(said("website")).toEqual(["Reading the site", "Visitors are browsing", "Writing the report", "Opening the inbox"]);
+  });
+
+  test("a test that didn't finish counts its own people", () => {
+    expect(unfinishedText(run("searchAd", [waiting]), 0)).toBe("It was stopped before any searcher finished.");
+    expect(unfinishedText(run("coldEmail", [waiting, waiting]), 1)).toBe("It was stopped before the report was written. 1 of 2 readers finished.");
+    expect(unfinishedText(run("website", [waiting, waiting]), 1)).toBe("It was stopped before the report was written. 1 of 2 visitors finished.");
   });
 
   test("leaving is said of the thing under test", () => {

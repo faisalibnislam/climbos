@@ -276,12 +276,22 @@ describe("the built-in results", () => {
     for (const o of BANK.organic) { expect(o.title).toMatch(/^(?:\{Term\}|“\{term\}”): [^{]+$/); expect(o.snippet).not.toMatch(/\{/); }
     for (let i = 0; i < 40; i++) for (const a of bankResults("how do I choose accounting software for a bakery | two shops", `s${i}`, own).ads) { expect(a.headline.split(" | ")).toHaveLength(3); expect(a.headline).not.toMatch(/…$/); }
   });
+  it("repeat the search without the mark it ends with", () => {
+    for (const end of ["?", "!", ".", " ?!"]) for (let i = 0; i < 10; i++) {
+      const { ads, organic } = bankResults(`how do I fix a leak${end}`, `s${i}`, own), plain = bankResults("how do I fix a leak", `s${i}`, own);
+      expect({ ads, organic }).toEqual({ ads: plain.ads, organic: plain.organic });
+    }
+    expect(bankResults("???", "s", own).ads).toEqual(bankResults("", "s", own).ads);
+  });
+
   it("suggest related searches without saying a word twice", () => {
     expect(bankResults("emergency plumber", "s", own).related).toEqual(["emergency plumber prices", "emergency plumber reviews", "emergency plumber near me"]);
     expect(bankResults("Plumber near me", "s", own).related).toEqual(["Plumber near me prices", "Plumber near me reviews"]);
     expect(bankResults("plumber price", "s", own).related).toEqual(["plumber price reviews", "plumber price near me"]);
     expect(bankResults("x".repeat(70), "s", own).related).toEqual([]);
     expect(bankResults("", "s", own).related).toEqual([]);
+    // Nobody searches for a question with a word after its question mark.
+    expect(bankResults("how do I fix a leak?", "s", own).related).toEqual([]);
   });
   it("differ from seed to seed", () => {
     expect(bankResults("x", "a", own)).toEqual(bankResults("x", "a", own));

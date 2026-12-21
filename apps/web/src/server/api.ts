@@ -3,7 +3,8 @@ import "server-only";
 import { DOLLAR } from "@climbos/cloud/money";
 import type { Result } from "@climbos/cloud/client";
 import { cloud, CloudError, site } from "./cloud";
-import { builtIn, isComplete, sideNames, versus } from "@climbos/engine";
+import { builtIn, isComplete, journey, journeySteps, KINDS, messageMatch, sideNames, noGrade, versionsVerdict, versus } from "@climbos/engine";
+import { journeyNow } from "@/lib/journey";
 import { answerOf } from "./people";
 import { pairOf } from "./report";
 import { assemble, retest, startTest, summaryOf, type StartInput } from "./tests";
@@ -16,7 +17,7 @@ const dollars = (micro: number) => Math.round(micro / 10_000) / 100;
 export const shape = (r: Summary) => ({
   id: r.uuid, website: r.host, status: r.status, paused_because: r.pause ?? null, created_at: new Date(r.date).toISOString(), updated_at: new Date(r.updatedAt).toISOString(),
   visitors: r.visitors, visitors_done: r.done, score: r.score === null ? null : Math.round(r.score), headline: r.headline, charged_usd: dollars(r.charged), spend_limit_usd: dollars(r.limit),
-  kind: r.kind, schedule: r.schedule, comparison: r.pair && { id: r.pair, side: r.side === 0 ? "yours" : "other", what: r.relation },
+  kind: r.kind, schedule: r.schedule, comparison: r.pair && { id: r.pair, side: r.relation === "adToPage" ? (r.side === 0 ? "ad" : "landing_page") : r.side === 0 ? "yours" : "other", what: r.relation },
 });
 const all = (w: Who) => ({ token: w.token, team: null });
 
@@ -36,10 +37,22 @@ export async function ask(w: Who, uuid: string, visitor: string, question: strin
   return { visitor: visit.persona.name, answer };
 }
 export async function compare(w: Who, id: string) {
-  const { a, b, relation } = await pairOf(all(w), id), v = versus(a, b), [first, second] = sideNames(a, b, relation);
+  const { a, b, more, relation, sides, counted, names: named } = await pairOf(all(w), id), names = named ?? sideNames(a, b, relation, more), [first, second] = names;
+  if (relation === "adToPage") {
+    const j = journey(a, b), now = j && journeyNow(sides[0], sides[1], j.clicked), match = messageMatch(a);
+    return j && now && {
+      what: relation, sides: [first, second], state: now.state, says: [now.text, now.more].filter(Boolean).join(" "), steps: journeySteps(j).map((s) => ({ what: s.title, people: s.n, of: s.of })),
+      people_who_clicked: j.people.filter((p) => p.clicked).map((p) => ({ name: p.persona.name, finished_the_page: p.left !== null, first_words: p.firstWords, left_because: p.left, intent: p.intent })),
+      page_repeats_the_search: match && { result: match.result, detail: match.detail }, note: KINDS.searchAd!.caveat,
+    };
+  }
+  const v = versus(a, b, counted), runs = [a, b, ...more], told = versionsVerdict(runs, counted);
+  // Search ads are compared by clicks and emails by opens, over every side. A search ad with no grade says why.
+  const by = told.by === "grade" ? {} : { compared_by: told.by, stood_out: told.side === null || told.close ? null : names[told.side]!, too_close_to_call: told.side === null || told.close };
+  const missing = runs.flatMap((r, n) => (noGrade(r) ? [{ side: names[n]!, why: noGrade(r)! }] : []));
   return v && {
-    what: relation, sides: [first, second], too_close_to_call: v.close, scores: v.rows.map((r) => ({ what: r.title, first: Math.round(r.a), second: Math.round(r.b) })), counts: v.counts.map((c) => ({ what: c.title, first: c.a, second: c.b })),
-    visitors_who_finished_both: v.people.length, rated_first_higher: v.preferred[0], rated_second_higher: v.preferred[1], problems: { first: a.analysis!.findings.map((f) => f.title), second: b.analysis!.findings.map((f) => f.title) },
+    what: relation, sides: [first, second], too_close_to_call: v.close, scores: v.rows.map((r) => ({ what: r.title, first: Math.round(r.a), second: Math.round(r.b) })), counts: v.counts.map((c) => ({ what: c.title, first: c.a, second: c.b, of: c.of ?? null })),
+    visitors_who_finished_both: v.people.length, rated_first_higher: v.preferred[0], rated_second_higher: v.preferred[1], problems: { first: a.analysis!.findings.map((f) => f.title), second: b.analysis!.findings.map((f) => f.title) }, ...by, ...(missing.length ? { no_grade: missing } : {}),
   };
 }
 export async function list(w: Who, o: { before?: number; limit?: number }) { return (await cloud("runs.list", { ...all(w), ...o })).map(shape); }

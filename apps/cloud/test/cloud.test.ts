@@ -871,6 +871,50 @@ describe("smart search", () => {
     expect(left.items.map((x) => x.title)).toEqual(["Mia Hart, nurse"]);
     expect((await t.query(i.search.candidates, { ...base, hosts: ["www.blog.com"], minScore: 90, types: ["reports"] })).items.map((x) => x.host)).toEqual(["blog.com"]);
   });
+  test("an ad and its landing page are one report, and both sides' findings are found", async () => {
+    const t = start(), a = await join(t, "ann@example.com");
+    await credit(t, a.team, 50);
+    const [ad, page] = [await t.mutation(i.runs.create, { ...runArgs(a.token, a.team), host: "shop.com" }), await t.mutation(i.runs.create, { ...runArgs(a.token, a.team), host: "book.shop.com" })];
+    const body = (title: string) => JSON.stringify({ analysis: { summary: "People saw a price.", findings: [{ id: "f1", title, detail: "The price", recommendation: "", area: "content", severity: "high" }] } });
+    const patch = (relation: "adToPage" | "competitor") => t.run(async (c) => {
+      const row = async (u: string) => (await c.db.query("runs").withIndex("by_uuid", (q) => q.eq("uuid", u)).unique())!;
+      const pair = { status: "finished" as const, pair: ad.uuid, relation, charged: 1000 };
+      await c.db.patch((await row(ad.uuid))._id, { ...pair, side: 0, subject: "searchAd", headline: "The ad hides its price", body: body("No price in the ad") });
+      await c.db.patch((await row(page.uuid))._id, { ...pair, side: 1, headline: "The price is far down", body: body("Price far down the page") });
+    });
+    const find = () => t.query(i.search.candidates, { token: a.token, team: a.team, types: [], hosts: [], terms: ["price"], severities: [], leave: [] });
+    await patch("adToPage");
+    const { items } = await find();
+    expect(items.filter((x) => x.type === "reports")).toMatchObject([{ title: "The ad hides its price", detail: "Ad to page. People saw a price.", href: `/app/compare/${ad.uuid}` }]);
+    expect(items.filter((x) => x.type === "findings").map((x) => x.href).sort()).toEqual([`/app/tests/${ad.uuid}?tab=findings#f1`, `/app/tests/${page.uuid}?tab=findings#f1`].sort());
+    const { lines } = await t.query(i.spending.list, { token: a.token, team: a.team, from: Date.now() - 60_000, to: Date.now() + 60_000 });
+    expect(lines.filter((l) => l.kind === "test").map((l) => l.label).sort()).toEqual(["Tested the ad for shop.com", "Tested the landing page on book.shop.com"]);
+    // A competitor's side is still left out.
+    await patch("competitor");
+    expect((await find()).items.filter((x) => x.type === "findings").map((x) => x.title)).toEqual(["No price in the ad"]);
+  });
+  test("a project is still being tested while the landing page is, once its ad test has finished", async () => {
+    const t = start(), a = await join(t, "ann@example.com"), who = { token: a.token, team: a.team };
+    await credit(t, a.team, 50);
+    const [ad, page] = [await t.mutation(i.runs.create, { ...runArgs(a.token, a.team), host: "shop.com" }), await t.mutation(i.runs.create, { ...runArgs(a.token, a.team), host: "book.shop.com" })];
+    const now = async (adStatus: "paused" | "finished", status: "queued" | "running" | "paused" | "finished", relation: "adToPage" | "competitor" = "adToPage") => {
+      await t.run(async (c) => {
+        const row = async (u: string) => (await c.db.query("runs").withIndex("by_uuid", (q) => q.eq("uuid", u)).unique())!;
+        await c.db.patch((await row(ad.uuid))._id, { pair: ad.uuid, relation, side: 0, subject: "searchAd", status: adStatus });
+        await c.db.patch((await row(page.uuid))._id, { pair: ad.uuid, relation, side: 1, status, done: 1, visitors: 2 });
+      });
+      const site = (await t.query(i.projects.list, who)).find((x) => x.host === "shop.com")!, [test] = (await t.query(i.projects.tests, { ...who, host: "shop.com" })).tests;
+      expect(test!.page).toEqual(site.latest.page);
+      return [site.running, site.latest.page];
+    };
+    expect(await now("finished", "running")).toEqual([true, { status: "running", done: 1, visitors: 2 }]);
+    expect((await now("finished", "queued"))[0]).toBe(true);
+    // A page held by a paused ad test isn't being tested, nor is a paused or finished one.
+    expect((await now("paused", "queued"))[0]).toBe(false);
+    expect((await now("finished", "paused"))[0]).toBe(false);
+    expect((await now("finished", "finished"))[0]).toBe(false);
+    expect(await now("finished", "running", "competitor")).toEqual([false, null]);
+  });
 });
 
 describe("comments", () => {

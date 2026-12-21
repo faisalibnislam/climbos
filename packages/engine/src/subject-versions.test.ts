@@ -92,6 +92,21 @@ describe("a website comparison is unchanged", () => {
   });
 });
 
+describe("a page comparison is unchanged, and an email's changes only in its verdict", () => {
+  const page = (title: string): Run => ({ ...base, setup: { ...base.setup, subject: { type: "page", title, files: [], fields: {} } } });
+  test("a page, byte for byte", () => {
+    expect(sha(versusFigures(page("A"), page("B"), "versions"))).toBe("696193a12296508a9f847ee47d01ac7bf59ac52dd73c0662978ef205487bd5ae");
+    expect(sha(versusManyFigures([page("A"), page("B"), page("C")], undefined, "versions"))).toBe("d4cff2a7ad6841634ed772d2d3ca3ec3256f1a1edd5d629c8717c966dd256656");
+  });
+  /** Everything but the headline and the sentence under it. */
+  const rest = (html: string) => { const cut = html.replace(/<h1>.*?<\/h1><p class=rf-lead>.*?<\/p>/, ""); expect(cut).not.toBe(html); return cut; };
+  test("an email, but for its headline and the sentence under it", () => {
+    const [a, b, c] = [side("Newsletter #12", [true, false, "reply"]), side("Spring jackets are in", [true, true, true]), side("Boots you asked for", [false, false, true])];
+    expect(sha(rest(versusFigures(a, b, "versions")))).toBe("0473c0ab6399d9752eea1f8790edd3ec11cf6c2649b54a4e806a5888c84b395e");
+    expect(sha(rest(versusManyFigures([a, b, c], undefined, "versions")))).toBe("7a26a65914812e62c39d5b4e09214f1f328c89f7684134a8df6de5aee3c24402");
+  });
+});
+
 describe("other comparisons", () => {
   const other = { ...base, setup: { ...base.setup, url: "https://other.example.com" } };
   test("a website's versions past two go on with letters", () => {

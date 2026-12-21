@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import raw from "../shared/examples.json" with { type: "json" };
-import { adShown, completed, everyVisit, journey, journeyFigures, landingSetup, newVisit, personas, promptsMark, type Device, type Leave, type Persona, type Run, type Setup, type Step, type Subject, type Visit } from "./index.ts";
+import { adShown, completed, everyVisit, journey, journeyFigures, journeyHtml, journeySteps, landingSetup, newVisit, personas, promptsMark, sideNames, type Device, type Leave, type Persona, type Run, type Setup, type Step, type Subject, type Visit } from "./index.ts";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const base = (raw as any).run as Run, one = completed(base)[0]!;
@@ -20,7 +20,7 @@ const adRun = (clicked = ["V02", "V05"], devices: Setup["devices"] = "mixed"): R
 };
 const pageVisit = (v: Visit, o: { scrolled?: number; left?: Leave; intent?: "act_now" | "no"; words?: string } = {}): Visit =>
   ({ ...one, id: v.id, persona: v.persona, device: v.device, leaveReason: o.left ?? "satisfied", steps: [step(page.url, { act: { ...one.steps[0]!.act, comment: o.words ?? "Here we are" } }), step(page.url, { scrolled: o.scrolled ?? 0 })], interview: { ...one.interview!, intent: o.intent ?? "no" } });
-const pageRun = (ad: Run, visits: (v: Visit[]) => Visit[]): Run => { const setup = landingSetup(page, ad); return { ...base, setup, visits: visits(everyVisit(setup)) }; };
+const pageRun = (ad: Run, visits: (v: Visit[]) => Visit[], understood: string[] = []): Run => { const setup = landingSetup(page, ad); return { ...base, setup, analysis: { ...base.analysis!, understood }, visits: visits(everyVisit(setup)) }; };
 
 describe("landingSetup", () => {
   test("only the people who clicked go on, in the ad test's order, each with their own traits, face and device", () => {
@@ -46,6 +46,17 @@ describe("landingSetup", () => {
       texts.push(text);
     }
     expect(texts[0]).not.toBe(texts[1]);
+  });
+
+  test("whoever clicked a link under the ad is told which one; a click on the ad itself comes first", () => {
+    const links = { ...subject, fields: { ...subject.fields, sitelinks: "Prices\nAreas\nReviews" } }, ad = adRun(["V02"]), go = (...paths: string[]) => paths.map((p) => step(`https://scene.climbos.invalid${p}`));
+    ad.setup = { ...ad.setup, subject: links };
+    for (const [n, paths] of [["/", "/ad/own/site/2"], ["/", "/ad/own", "/", "/ad/own/site/1"], ["/", "/ad/own/site/9"]].entries()) ad.visits[n] = { ...ad.visits[n]!, steps: go(...paths) };
+    const { V01, V02, V03 } = landingSetup(page, ad).situations!;
+    expect(V01).toContain("You typed “emergency plumber” into a search engine and clicked the link “Areas” in this ad: “");
+    expect(V01!.endsWith("You are now on the page it opened.")).toBe(true);
+    // A link nobody was shown says nothing about a link.
+    for (const s of [V02, V03]) expect(s).toContain("into a search engine and clicked this ad: “");
   });
 
   test("a searcher without a reason still knows what they typed and clicked", () => {
@@ -94,16 +105,16 @@ describe("journey", () => {
 describe("journeyFigures", () => {
   const ad = adRun(), words = (html: string) => html.replace(/<[^>]+>/g, "");
   test("shows the way from the ad to the page, then each clicker's first words and why they left", () => {
-    const html = journeyFigures(ad, pageRun(ad, ([a, b]) => [pageVisit(a!, { left: "confused", words: "<b>This isn't it</b>" }), pageVisit(b!, { scrolled: 600, intent: "act_now" })]));
-    expect(words(html)).toContain("5 searchers → 2 clicked the ad → 1 stayed past the first screen → 1 would act now");
+    const html = journeyFigures(ad, pageRun(ad, ([a, b]) => [pageVisit(a!, { left: "confused", words: "<b>This isn't it</b>" }), pageVisit(b!, { scrolled: 600, intent: "act_now" })], ["V02"]));
+    expect(words(html)).toContain("5 searchers → 5 of 5 noticed the ad → 2 of 5 clicked the ad → 1 of 2 stayed past the first screen → 1 of 2 understood the page → 1 of 2 would act now");
     expect(html).toContain("&lt;b&gt;This isn&#39;t it&lt;/b&gt;");
     for (const [i, p] of people.entries()) expect(html.includes(`<b>${p.name}</b>`), p.name).toBe(i === 1 || i === 4);
     expect(html).toContain("don’t predict click-through rate");
   });
   test("says when nobody clicked, when nobody has been on the page and when someone's visit didn't finish", () => {
     const none = words(journeyFigures(adRun([]), null));
-    expect(none).toContain("5 searchers → 0 clicked the ad");
-    expect(none).toContain("Nobody clicked the ad, so nobody reached the page.");
+    expect(none).toContain("5 searchers → 5 of 5 noticed the ad → 0 of 5 clicked the ad");
+    expect(none).toContain("Nobody clicked the ad, so nobody reached the page. That is the finding: the ad didn’t earn a click from these people.");
     const waiting = words(journeyFigures(ad, null));
     expect(waiting).toContain("Nobody has finished a visit to the page.");
     expect(waiting).not.toContain("would act now");
@@ -111,4 +122,38 @@ describe("journeyFigures", () => {
     expect(journeyFigures({ ...ad, setup: page }, null)).toBe("");
     expect(journeyFigures({ ...ad, visits: [] }, null)).toBe("");
   });
+});
+
+describe("the steps of the journey", () => {
+  const ad = adRun(), both = (understood: string[]) => pageRun(ad, ([a, b]) => [pageVisit(a!), pageVisit(b!, { scrolled: 600, intent: "act_now" })], understood);
+  const steps = (a: Run, p: Run | null) => journeySteps(journey(a, p)!).map((s) => [s.id, s.n, s.of]);
+  test("each number is out of the people who could have done it", () => {
+    const missed = { ...ad, visits: ad.visits.map((v, i) => ({ ...v, interview: { ...v.interview!, noticed: i < 2 } })) };
+    // The fifth searcher clicked without saying they noticed it, which counts as noticing.
+    expect(steps(missed, both(["V02"]))).toEqual([["searched", 5, 5], ["noticed", 3, 5], ["clicked", 2, 5], ["stayed", 1, 2], ["understood", 1, 2], ["acted", 1, 2]]);
+  });
+  test("someone whose visit to the page didn't finish is out of the page's numbers, whatever its report says", () => {
+    const side = pageRun(ad, ([a, b]) => [pageVisit(a!, { intent: "act_now" }), newVisit("V02", b!.persona, b!.device)], ["V01", "V02", "V09"]);
+    expect(steps(ad, side)).toEqual([["searched", 5, 5], ["noticed", 5, 5], ["clicked", 2, 5], ["stayed", 0, 1], ["understood", 1, 1], ["acted", 1, 1]]);
+  });
+  test("a page without a report can't say who understood it, and one nobody finished has no numbers", () => {
+    expect(steps(ad, { ...both([]), analysis: undefined })).toContainEqual(["understood", null, 2]);
+    expect(steps(ad, null)).toEqual([["searched", 5, 5], ["noticed", 5, 5], ["clicked", 2, 5]]);
+  });
+});
+
+describe("the journey as a file", () => {
+  const check = { id: "messageMatch", area: "landing", weight: 2, title: "Page repeats the search", result: "fail", detail: "The page doesn’t repeat what the ad promises.", examples: [] };
+  const ad = { ...adRun(), audit: { ...base.audit!, checks: [check] } } as unknown as Run;
+  test("names both sides, shows whether the page keeps the ad's promise, and has no grades or comparison", () => {
+    const html = journeyHtml(ad, pageRun(ad, ([a, b]) => [pageVisit(a!), pageVisit(b!)]), { host: "larkfield.example", brand: { company: "Agency", color: "#112233" } as never });
+    const said = html.replace(/<style>[\s\S]*?<\/style>/g, "").replace(/<[^>]+>/g, " ");
+    expect(html).toContain("<title>Agency: larkfield.example, ad to page</title>");
+    expect(said).toContain("Page repeats the search");
+    expect(said).toContain("The page doesn’t repeat what the ad promises.");
+    expect(said).toContain("don’t predict click-through rate");
+    expect(said).not.toMatch(/graded higher|Too close to call|Grades side by side|undefined/);
+    expect(html).not.toMatch(/<script|https?:\/\/(?!www\.w3\.org)/);
+  });
+  test("the sides are called what they are", () => expect(sideNames(ad, pageRun(ad, (v) => v), "adToPage")).toEqual(["The ad", "The landing page"]));
 });

@@ -245,6 +245,14 @@ describe("the report of a search ad test", () => {
   test("says once what it can't predict", () => {
     for (const r of [tested(), tested({ quick: true })]) for (const html of all(r)) expect(html.split(caveat)).toHaveLength(2);
   });
+  test("says the other results were in English when the ad isn't and the built-in ones were shown", () => {
+    const note = "The other ads and results on the page were in English.", german = { headlines: "Klempner heute\nFeste Preise\nJetzt anrufen", descriptions: "Wir kommen Tag und Nacht.\nOhne Anfahrtskosten." };
+    const told = (fields: Record<string, string>) => adPart(run(undefined, ad(3, 2, fields)))!.body.includes(note);
+    expect(told(german)).toBe(true);
+    // Results written for the search are in its language, and an English ad fits the built-in ones.
+    expect(told({ ...german, results: "{}" })).toBe(false);
+    expect(told({ headlines: "Fast repairs\nFixed prices\nOpen now", descriptions: "We come to your door.\nBook online." })).toBe(false);
+  });
   test("says the place varied only when it did", () => {
     expect(adPart(run([visit(["/ad/own"], four[0])]))!.body).not.toContain("varied");
   });

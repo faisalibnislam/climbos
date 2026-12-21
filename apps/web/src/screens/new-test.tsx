@@ -18,6 +18,8 @@ import { SignInWindow } from "./window";
 import { confirmNote } from "./seen-tag";
 import { MoreCompetitors } from "./compare-extra";
 import { ChatPrompt, RunOn, useChatApp, useLocalMcp } from "./chat-app";
+import { adShare } from "@/lib/ad-limits";
+import { splitLimit } from "@/lib/subject-lines";
 import { afterStart, fromLink, macPlaysAds, macPlaysConfirm, macPlaysEmails, macPlaysPages, offersConfirm, offersMac, waitsForMac, pageOf, pickType, subjectStart, TypePicker } from "./new-test-types";
 import { edited } from "@/lib/templates";
 import { noteStart } from "./start-note";
@@ -97,6 +99,8 @@ function Starting() {
   // The usual limit makes room for the second group. The limit counts credit, which costs half again.
   // An ad and its landing page share one limit, so the usual one is doubled.
   const limit = d.limit ?? Math.min(500, (quick ? Math.min(usual, 4) : usual) * (landing ? 2 : 1)) + (confirm ? Math.ceil(extra * (own ? 1 : 1.5)) : 0);
+  /** What each test may spend, the way the server shares the limit out: writing an ad's results page comes off first. */
+  const eachOf = (tests: number) => (serp && t ? adShare(t, limit, tests).each : splitLimit(limit, tests)).toFixed(2);
   const url = webAddress(d.address), macSignIns = useMacSignIns(), local = url !== null && isPrivate(url) && !here, broke = credit !== undefined && !own && credit.balance <= 0 && !chat;
   const host = url ? hostOf(url) : "", { data: kept } = useData("signIns.list", { team }), saved = here ? Boolean(macSignIns.hosts?.includes(host)) : Boolean(kept?.some((k) => k.host === host)), needs = !two && !page && d.signedIn && !saved && !chat, held = !url || local || needs || asking || subjectWhy(d) !== null || (two && (!second || isPrivate(second) || second === url)) || (typed.length > 0 && extraWrong) || (!page && d.mode === "task" && !d.task.trim()), [signing, setSigning] = useState(false);
   const why = subjectWhy(d) ? subjectWhy(d) : asking ? "Checking what this Mac can play." : !url ? "Type the website’s address." : local ? "That address isn’t open to the internet." : two && !second ? "Type the second address." : two && second && (isPrivate(second) || second === url) ? "Check the second address." : needs ? "Sign in to the website first." : typed.length > 0 && extraWrong ? "Check the competitors’ addresses." : !page && d.mode === "task" && !d.task.trim() ? "Type the task for visitors." : broke && !scheduled ? "The team has no credit." : null;
@@ -125,13 +129,15 @@ function Starting() {
       </PageHeader>
       {/* A search ad can take half a minute to start. Under the button, wherever the button is. */}
       {serp && (busy || error) && <div className="shrink-0 px-gutter pt-3 xl:hidden"><StartState busy={busy} error={error} chat={chat !== null} className={`mx-auto w-full ${WIDE}`} /></div>}
+      {/* Why Start waits. On a wide screen the summary says it under its own button. */}
+      {why && !busy && !error && <div className="shrink-0 px-gutter pt-3 xl:hidden"><p className={`mx-auto w-full text-right text-meta text-fg-2 ${WIDE}`}>{why}</p></div>}
       <Scroll width={WIDE}>
         <div className="grid items-start gap-8 xl:grid-cols-[minmax(0,1fr)_300px]">
         <form className="flex min-w-0 flex-col gap-7" onSubmit={(e) => { e.preventDefault(); if (!held && !busy && (!broke || scheduled)) void start(); }}>
           {error && !serp && <Notice text={error} />}
           {broke && <Notice tone="amber" text={me.staff ? "This team has no credit. Give it some in Admin, or choose that climbOS pays." : "This team has no credit left. Ask climbOS for more."}>{me.staff && <Link href="/app/admin" className="font-medium underline underline-offset-2">Open Admin</Link>}</Notice>}
           <section className="flex flex-col gap-2"><h2 className="text-section-title">What to test</h2><TypePicker value={page?.type ?? "website"} onChange={(type) => set({ ...pickType(draft.now, type), ...(type !== "website" && !isSerp(type) && !draft.now.address.trim() && lastProject ? { address: `https://${lastProject}` } : {}) })} /></section>
-          {page && serp ? <AdForm d={d} set={set} here={here} /> : page ? <SubjectForm d={d} set={set} add={(files) => addFiles(team, files)} remove={removeFile} retry={(key) => retryFile(team, key)} /> : <>
+          {page && serp ? <AdForm d={d} set={set} here={here} chat={chat !== null} landing={landing} /> : page ? <SubjectForm d={d} set={set} add={(files) => addFiles(team, files)} remove={removeFile} retry={(key) => retryFile(team, key)} /> : <>
           <section className="flex flex-col gap-2"><h2 className="text-section-title">Kind of test</h2><Tiles<Kind> label="Kind of test" value={d.kind} onChange={(kind) => set({ kind, limit: null })} options={KINDS} /></section>
           <section className="flex flex-col gap-2">
             <h2 className="text-section-title">{d.kind === "competitor" ? "Your website" : d.kind === "versions" ? "Version A" : "Website"}</h2>
@@ -195,7 +201,7 @@ function Starting() {
           {chat ? <Card title="Cost"><Row title="Estimate"><span className="text-fg-2">$0, on your {chat} plan</span></Row></Card> : <Card title="Cost" note={t && <>{t.pays === "key" ? "Anthropic charges your own API key." : t.pays === "climbos" ? "climbOS pays for this test. This is what Anthropic charges for it." : real ? "This is what Anthropic charges. The team’s credit pays 1.5 times as much, and the limit below counts credit." : "Tests use your team’s credit. You pay for what the test used, not the estimate."}{t.models && <> Visitors play on {model(t.use.visitors).title}; change that in <Link href="/app/settings/testing" className={textLink}>Settings</Link>.</>}</>}>
             {landing && <><Row title="The ad"><span className="tabular-nums text-fg-2">{priced(side)}</span></Row><Row title="The landing page" note="Less when fewer people click"><span className="tabular-nums text-fg-2">{side === null ? "…" : `Up to ${quick ? money(side * DOLLAR) : side < 1 ? "$1" : `$${Math.round(side)}`}`}</span></Row></>}
             <Row title={scheduled ? (many ? "Estimate for each run of all audiences" : "Estimate for each test") : two || landing ? "Estimate for both" : many ? "Estimate for all audiences" : "Estimate"}><span className="tabular-nums text-fg-2">{priced(cost)}</span></Row>
-            <Row title="Pause and ask at" note={two ? "For each website" : landing ? `For the ad and its landing page together: $${(Math.floor((limit / 2) * 100) / 100).toFixed(2)} each` : many ? `For all audiences together: $${(Math.floor((limit / picked.length) * 100) / 100).toFixed(2)} each` : undefined}><NumberField label="Pause and ask at" prefix="$" min={1} max={500} value={limit} onChange={(n) => set({ limit: n })} /></Row>
+            <Row title="Pause and ask at" note={two ? "For each website" : landing ? `For the ad and its landing page together: $${eachOf(2)} each` : many ? `For all audiences together: $${eachOf(picked.length)} each` : undefined}><NumberField label="Pause and ask at" prefix="$" min={1} max={500} value={limit} onChange={(n) => set({ limit: n })} /></Row>
           </Card>}
         </form>
         <aside aria-label="Summary" className="sticky top-0 hidden flex-col gap-3 xl:flex">

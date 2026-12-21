@@ -1,13 +1,16 @@
 // The overview card of a search ad test: what searchers did on the results page, and which of the ad's words they were shown.
-import { describe, expect, test } from "vitest";
+import { describe, expect, test, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { headlineTable, overview, type Run, type Visit } from "@climbos/engine";
 import { cardOf, cardsHtml } from "@/lib/visitor-cards";
-import { matrix, type Part } from "@/lib/study";
+import { findingsOf, matrix, type Part } from "@/lib/study";
 import { studySummary } from "@/lib/study-summary";
+import { studyHtml } from "@/server/study-html";
 import { AdCard } from "./ad-card";
 import { Groups, Technical } from "./report";
+import { StudySummary } from "./study-summary";
 
+vi.mock("server-only", () => ({}));
 const example = (await import("@climbos/engine/shared/examples.json", { with: { type: "json" } })).default as unknown as { run: Run };
 const host = "https://scene.climbos.invalid";
 /** The first four people, who all finished: two click the ad, one of them after a competitor's, one clicks a result and one searches again. */
@@ -52,8 +55,25 @@ describe("the rest of the report, when some never noticed the ad", () => {
     expect(cells).toMatchObject({ "Could say what the ad offers": "2 of 2", Clarity: "5.0 of 5" });
     expect(cells["Left over a problem"]).toMatch(/of 4$/);
     expect(studySummary(parts, [])!.people).toMatchObject({ who: "Searchers", of: 4, noticed: 2, understood: 2, got: "could say what the ad offers" });
+    const line = (r: Run) => studySummary([{ ...parts[0]!, run: r }], [])!.people.line;
+    expect(line(missing())).toMatch(/^2 of the 2 who noticed it could say what the ad offers, and \d would .+\. \d of all 4 left because something was hard\.$/);
+    expect(line(example.run)).toMatch(/^\d+ of 5 understood what the site is for, \d+ left because something was hard, and \d+ would come back\.$/);
     expect(studySummary([{ ...parts[0]!, run: example.run }], [])!.people).toMatchObject({ who: "Visitors", noticed: null, got: "understood what the site is for", again: "would come back" });
   });
+});
+
+test("when most missed the ad, the combined report says what to do about that first, and never counts out of nobody", () => {
+  /** The first `n` never noticed the ad, and nobody clicked. */
+  const parts = (n: number): Part[] => { const r = run(0, PATHS.map(() => ["/"])); return [{ name: "Owners", set: "a", uuid: "1", run: { ...r, visits: r.visits.map((v, i) => ({ ...v, interview: { ...v.interview!, noticed: i >= n } })) } }]; };
+  const page = (p: Part[]) => text(studyHtml(p, { host: "larkfield.example", weight: "equal", matching: null, brand: null, date: "2026-12-22T00:00:00Z" })), advice = "Put the words people search for at the start of your headlines, then test again.";
+  for (const n of [3, 4]) for (const s of [page(parts(n)), text(renderToStaticMarkup(<StudySummary parts={parts(n)} merged={findingsOf(parts(n), "equal", null)} overall={null} />))]) {
+    expect(s).toContain(`Do first ${advice} Searchers `);
+    expect(s).toMatch(/\d of all 4 left because something was hard\./);
+    expect(s).not.toContain("of the 0");
+    expect(s.includes("Nobody noticed the ad.")).toBe(n === 4);
+  }
+  // When half of them or more noticed it, the finding worth most comes first, as in any report.
+  for (const p of [parts(2), [{ ...parts(0)[0]!, run: example.run }]]) expect(page(p)).not.toContain(advice);
 });
 
 describe("the search ad card", () => {
@@ -81,6 +101,11 @@ describe("the search ad card", () => {
     const r = run(0, PATHS.slice(0, 2));
     expect(said(r).match(/Too few saw it to say/g)).toHaveLength(headlineTable(r).filter((x) => x.shown < 3).length);
     expect(said(run()).match(/Too few saw it to say/g)?.length ?? 0).toBe(headlineTable(run()).filter((x) => x.shown < 3).length);
+  });
+  test("says the other results were in English for an ad in another language on the built-in page", () => {
+    const r = run(), german = { ...r, setup: { ...r.setup, subject: { ...r.setup.subject!, title: "Klempner", fields: { ...fields, headlines: "Klempner heute\nFeste Preise\nJetzt anrufen", descriptions: "Tag und Nacht.\nOhne Anfahrtskosten." } } } };
+    expect(said(german)).toContain("The other ads and results on the page were in English.");
+    expect(said(r)).not.toContain("in English");
   });
   test("says who blocks ads, only when someone does", () => {
     expect(said(run(1))).toContain("1 of 4 searchers block ads. On a real results page they may never see yours.");

@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 const call = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/call", () => ({ call, Problem: class Problem extends Error { constructor(readonly code: string, message: string) { super(message); } } }));
 const { blank, draft } = await import("@/screens/app");
+const { afterStart, pickType } = await import("@/screens/new-test-types");
 const { addFiles, removeFile, retryFile } = await import("./uploads");
 
 /** A stand-in for the browser's upload request. */
@@ -79,6 +80,28 @@ describe("uploads", () => {
     await settle();
     expect(files()).toHaveLength(0);
     expect(call).not.toHaveBeenCalledWith("assets.add", expect.anything());
+  });
+
+  test("an upload that finishes while another type is shown is there when the person comes back", async () => {
+    addFiles("team1" as never, [pdf()]);
+    await settle();
+    draft.now = pickType(draft.now, "searchAd");
+    FakeXHR.all[0]!.answer(200, JSON.stringify({ storageId: "stored1" }));
+    await settle();
+    expect(files()).toHaveLength(0);
+    draft.now = pickType(draft.now, "page");
+    expect(files()).toMatchObject([{ name: "brief.pdf", id: "asset1", progress: 1 }]);
+  });
+
+  test("starting another type lets an upload go on: its draft is still there", async () => {
+    addFiles("team1" as never, [pdf()]);
+    await settle();
+    draft.now = afterStart(pickType(draft.now, "searchAd"));
+    expect(FakeXHR.all[0]!.aborted).toBe(false);
+    FakeXHR.all[0]!.answer(200, JSON.stringify({ storageId: "stored1" }));
+    await settle();
+    draft.now = pickType(draft.now, "page");
+    expect(files()).toMatchObject([{ name: "brief.pdf", id: "asset1", progress: 1 }]);
   });
 
   test("an answer that isn't the cloud's fails plainly instead of uploading for ever, and can be tried again", async () => {

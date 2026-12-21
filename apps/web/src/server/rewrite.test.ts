@@ -18,7 +18,7 @@ vi.mock("./people", async (original) => ({
 const { DOLLAR } = await import("@climbos/cloud/money");
 const { canRewrite, NO_OPTIONS, subjectOptions, writeSubjects } = await import("./rewrite");
 const { subjectVersions } = await import("./tests");
-const { cloud } = await import("./cloud");
+const { cloud, CloudError } = await import("./cloud");
 const raw = (await import("@climbos/engine/shared/examples.json", { with: { type: "json" } })).default as unknown as { run: Run };
 
 const signal = new AbortController().signal;
@@ -158,14 +158,22 @@ describe("which findings can be fixed and tested again", () => {
 
 const use = { visitors: "claude-sonnet-5-5", report: "claude-sonnet-5-5", prepare: "claude-haiku-5-5", situations: "claude-haiku-5-5", check: "claude-haiku-5-5", questions: "claude-haiku-5-5", translate: "claude-haiku-5-5", people: "claude-haiku-5-5" };
 let stored: Run, role = "member", limitOf = 5 * DOLLAR;
-const created: Record<string, unknown>[] = [];
+const created: (Record<string, unknown> & { status: string })[] = [];
+let deleted: string[] = [];
 beforeEach(() => {
-  stored = newsletter(); role = "member"; limitOf = 5 * DOLLAR; created.length = 0; charged.acts.length = 0;
+  stored = newsletter(); role = "member"; limitOf = 5 * DOLLAR; created.length = 0; deleted = []; charged.acts.length = 0;
   vi.mocked(cloud).mockImplementation((async (name: string, args: Record<string, unknown>) => {
     if (name === "teams.get") return { role, use, pays: "credit", defaults: { spendLimit: 20 * DOLLAR, visitorCount: 5, parallel: 2 }, models: false };
     if (name === "models.ofTeam") return { team: "team1", use };
+    if (name === "runs.get" && deleted.includes(String(args.uuid))) throw new CloudError("not_found", "That test doesn’t exist.");
     if (name === "runs.get") return { status: "finished", host: "shop.example.com", place: "cloud", limit: limitOf, folder: null, body: JSON.stringify({ ...stored, visits: [] }), visits: stored.visits.map((v) => ({ visit: v.id, body: JSON.stringify(v) })) };
-    if (name === "runs.create") { created.push(args); return { uuid: args.uuid, status: "queued" }; }
+    // As the backend does: one test per key.
+    if (name === "runs.create") {
+      const old = args.key === undefined ? undefined : created.find((c) => c.key === args.key);
+      if (old) return { uuid: old.uuid, status: old.status };
+      created.push({ ...args, status: "queued" });
+      return { uuid: args.uuid, status: "queued" };
+    }
     throw new Error(`Not reached in tests: ${name}`);
   }) as never);
 });
@@ -200,6 +208,32 @@ describe("testing the new subject lines with the same people", () => {
     expect(c.limit).toBe(Math.round((await subjectOptions({ token: "t", team: "team1" as never }, "r1", "F1", signal)).limit.each * DOLLAR));
     expect(c.visitors).toBe(stored.setup.personas.length);
     expect(setups.every((s) => s.spendLimit * DOLLAR === c.limit)).toBe(true);
+  });
+
+  test("the same choice started twice, or again after a lost answer, is one comparison", async () => {
+    const [a, b] = await Promise.all([subjectVersions(who, "r1", options, { finding: "F1" }), subjectVersions(who, "r1", options, { finding: "F1" })]);
+    expect(b.uuid).toBe(a.uuid);
+    // Spaces that are tidied away don't make it another choice.
+    expect((await subjectVersions(who, "r1", options.map((o) => ({ ...o, subject: ` ${o.subject} ` })), { finding: "F1" })).uuid).toBe(a.uuid);
+    expect(created).toHaveLength(1);
+    expect(created[0]!.key).toMatch(/^versions:[0-9a-f]{64}$/);
+    // Another choice, test or finding is another comparison.
+    await subjectVersions(who, "r1", options.slice(0, 1), { finding: "F1" }); await subjectVersions(who, "r2", options, { finding: "F1" }); await subjectVersions(who, "r1", options);
+    expect(created).toHaveLength(4);
+  });
+
+  test("one that was deleted, stopped or failed can be started again, once", async () => {
+    const first = await subjectVersions(who, "r1", options);
+    deleted = [String(first.uuid)];
+    const second = await subjectVersions(who, "r1", options);
+    expect(second.uuid).not.toBe(first.uuid);
+    expect((await subjectVersions(who, "r1", options)).uuid).toBe(second.uuid);
+    for (const status of ["failed", "interrupted"]) {
+      const last = created.at(-1)!;
+      last.status = status;
+      expect((await subjectVersions(who, "r1", options)).uuid).not.toBe(last.uuid);
+    }
+    expect(created).toHaveLength(4);
   });
 
   test("one option makes two sides, and a test without a seed gets one seed for every side", async () => {

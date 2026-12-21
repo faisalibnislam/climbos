@@ -36,6 +36,25 @@ describe("the type picker", () => {
     expect(pageOf({ ...blank(), subject: d.subject })).toBeUndefined();
   });
 
+  test("each type keeps its own draft while the person looks at another", () => {
+    const typed = page({ text: "Hi", files: [file()] }), news = pickType(typed, "newsletter");
+    expect(news.subject).toEqual({ type: "newsletter", title: "", text: "", files: [] });
+    const email = { ...news, subject: { ...news.subject!, title: "Sale" } }, ad = pickType(pickType(email, "website"), "searchAd");
+    expect(pickType(ad, "newsletter").subject).toEqual(email.subject);
+    expect(pickType(pickType(ad, "website"), "page").subject).toEqual(typed.subject);
+    // Starting one clears that one only: the others wait with their text and files, uploaded or on their way.
+    const after = afterStart(ad);
+    expect(after).toMatchObject({ type: "website", others: { page: typed.subject, newsletter: { title: "Sale" } } });
+    expect(after.subject).toBeUndefined();
+    expect(pickType(after, "page").subject).toEqual(typed.subject);
+    expect(pickType(after, "searchAd").subject).toEqual({ type: "searchAd", title: "", text: "", files: [] });
+    expect(pickType(afterStart(pickType(after, "newsletter")), "page").subject).toEqual(typed.subject);
+    // A link to compare versions clears them all.
+    expect(fromLink(ad, "https://a.com", "https://b.com").others).toBeUndefined();
+    // Looking at Website and starting one keeps what was put aside.
+    expect(afterStart(pickType(ad, "website")).others).toMatchObject({ page: { text: "Hi" }, newsletter: { title: "Sale" } });
+  });
+
   test("a link to compare two versions opens the Website form, without a page left over", () => {
     const d = fromLink({ ...page({ text: "Hi" }) }, "https://live.com", "https://preview.live.com");
     expect(d).toMatchObject({ type: "website", kind: "versions", address: "https://live.com", other: "https://preview.live.com", more: [] });
@@ -51,6 +70,12 @@ describe("the type picker", () => {
     expect(site.address).toBe("");
     expect(site.subject?.text).toBe("Kept");
   });
+});
+
+test("an ad put aside keeps its landing page choice while another type is started, and its own start clears it", () => {
+  const ad = { ...pickType(blank(), "searchAd"), landing: true };
+  expect(afterStart(pickType(ad, "page")).landing).toBe(true);
+  expect(afterStart(ad).landing).toBeUndefined();
 });
 
 describe("the Page form", () => {

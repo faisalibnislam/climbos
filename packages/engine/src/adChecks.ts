@@ -6,6 +6,8 @@ import type { Check, CheckArea, CheckResult, Subject } from "./types.ts";
 // Accents are folded, so "cafe" finds "Café". Only the accents of European scripts are dropped.
 const wordsOf = (s: string): string[] => s.normalize("NFKC").normalize("NFD").replace(/[\u0300-\u036f]/g, "").normalize("NFC").toLowerCase()
   .replace(/[’']s(?![\p{L}])/gu, "").replace(/[’']/g, "").match(/[\p{L}\p{M}\p{N}]+/gu) ?? [];
+/** Whether any of these texts has a word that shows it is written in English. A short text may have none. */
+export const inEnglish = (texts: string[]): boolean => texts.some((t) => wordsOf(t).some((w) => AD_ENGLISH.includes(w)));
 const STOP = new Set(AD_STOPWORDS);
 /** The search term's words that a headline or page should repeat. */
 export const mainWords = (term: string): string[] => [...new Set(wordsOf(term).filter((w) => !STOP.has(w)))];
@@ -125,7 +127,7 @@ function copy(ad: SearchAd): Check[] {
   const { same, near } = doubles(ad.headlines), paths = ad.path.filter(Boolean);
   const action = phrase(AD_ACTIONS), acts = text.some((t) => action(t));
   // The list of actions is English, so it can't judge an ad in another language.
-  const english = text.some((t) => wordsOf(t).some((w) => AD_ENGLISH.includes(w)));
+  const english = inEnglish(text);
   return [
     check("headlineCount", "copy", 2, "Number of headlines", count(ad.headlines.length, AD_LIMITS.headlines, 8, 15, "headlines", "More headlines give Google more combinations to try.")),
     check("descriptionCount", "copy", 2, "Number of descriptions", count(ad.descriptions.length, AD_LIMITS.descriptions, 3, 4, "descriptions", "Add a third so Google has more to try.")),

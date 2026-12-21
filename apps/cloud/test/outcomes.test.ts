@@ -185,11 +185,11 @@ describe("real results by test type", () => {
     expect(await t.query(i.outcomes.byType, viewer)).toEqual([{ subject: "searchAd", measure: "clickRate", results: 5, pairs: 10, agreed: 6 }]);
     expect(await code(t.query(i.outcomes.byType, { token: other.token, team: owner.team }))).toBe("not_found");
   });
-  test("byType keeps types and measures apart, and leaves out a type with nothing to compare", async () => {
+  test("byType keeps types and measures apart, and says when a type has nothing to compare", async () => {
     const t = start(), owner = await join(t, "ann@example.com");
     await rising(t, owner, 5); await rising(t, owner, 5, "claude-a", "newsletter");
     for (let k = 0; k < 5; k++) await rate(t, owner, await typed(t, owner.team, { signals: { people: 10, acted: 2 } }), "conversionRate", k); // every share is the same
-    expect((await t.query(i.outcomes.byType, owner)).map((r) => [r.subject, r.measure, r.results])).toEqual([["newsletter", "clickRate", 5], ["searchAd", "clickRate", 5]]);
+    expect((await t.query(i.outcomes.byType, owner)).map((r) => [r.subject, r.measure, r.results, r.pairs])).toEqual([["newsletter", "clickRate", 5, 10], ["searchAd", "clickRate", 5, 10], ["website", "conversionRate", 5, 0]]);
   });
   test("models is for climbOS staff only, and gives counts and nothing else", async () => {
     const t = start(), owner = await join(t, "ann@example.com"), other = await join(t, "bo@example.com"), boss = await staffed(t);

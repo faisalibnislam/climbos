@@ -2,7 +2,7 @@
 // The New test form for a search ad: the search, the ad's words with a counter for each line, the website it is for, and whether
 // the people who click go on to its landing page. Lengths are counted by the engine's own rule, so the form and the free checks agree.
 import { AD_LIMITS, adLength, hostOf, KINDS, linesOf, webAddress, type SubjectType } from "@climbos/engine";
-import { oneLine } from "@/lib/subject-lines";
+import { charCount, oneLine } from "@/lib/subject-lines";
 import { applyTemplate, templatesFor } from "@/lib/templates";
 import { Card, cx, Field, Icon, Notice, Row, Switch, TextArea, Tiles, Waiting } from "@/ui/kit";
 import { draft, type Draft, type DraftSubject } from "./app";
@@ -14,13 +14,17 @@ export const isSerp = (type: SubjectType) => Boolean(KINDS[type]?.serp);
 export const testsLanding = (d: Draft, here: boolean) => { const s = pageOf(d); return Boolean(s && isSerp(s.type) && d.landing && !here); };
 /** Past this, a paste went wrong and the server refuses it (ad-start.ts). Anything shorter is tested, and the free checks say what Google allows. */
 const TOO_LONG = { headline: 90, description: 180 } as const;
+/** The longest search term the form takes. A longer one is kept as pasted, and Start says why it waits. */
+const MOST_TERM = 80;
 
-/** Why a search ad test can't start yet, or null: the server's own sentences (`checkedAd`) that need no network, in the same order. */
+/** Why a search ad test can't start yet, or null: the server's own sentences (`checkedAd`) that need no network, in the same order, and the form's own limit on the search term. */
 export function adWhy(d: Draft): string | null {
   const s = pageOf(d);
   if (!s || !isSerp(s.type)) return null;
   const list = (name: string) => linesOf(s.fields?.[name] ?? ""), headlines = list("headlines"), descriptions = list("descriptions");
-  if (!oneLine(s.title)) return "Type the search term.";
+  const term = charCount(oneLine(s.title));
+  if (!term) return "Type the search term.";
+  if (term > MOST_TERM) return `Keep the search term to ${MOST_TERM} characters. It has ${term}.`;
   if (headlines.length < AD_LIMITS.headlines[0]) return `Add at least ${AD_LIMITS.headlines[0]} headlines, one per line.`;
   if (headlines.length > AD_LIMITS.headlines[1]) return `An ad can have at most ${AD_LIMITS.headlines[1]} headlines.`;
   if (descriptions.length < AD_LIMITS.descriptions[0]) return `Add at least ${AD_LIMITS.descriptions[0]} descriptions, one per line.`;
@@ -71,9 +75,11 @@ export function StartState({ busy, error, chat, className }: { busy: boolean; er
 }
 
 /** What a search ad test shows its searchers, which website it belongs to, the landing page test and the quick check. */
-export function AdForm({ d, set, here = false }: { d: Draft; set: (part: Partial<Draft>) => void; /** This Mac or a chat app plays it. */ here?: boolean }) {
+export function AdForm({ d, set, here = false, chat = false, landing }: { d: Draft; set: (part: Partial<Draft>) => void; /** This Mac or a chat app plays it. */ here?: boolean; /** It is a chat app that plays it. */ chat?: boolean; /** Whether starting now also tests the landing page (`testsLanding`). */ landing: boolean }) {
   const s = pageOf(d)!, fields = s.fields ?? {}, url = webAddress(d.address);
   const change = (part: Partial<DraftSubject>) => set({ subject: { ...s, ...part } }), field = (k: string) => (v: string) => change({ fields: { ...fields, [k]: v } });
+  // Asked for, by hand or by a template, but This Mac is chosen: say what to do about it.
+  const landingNote = d.landing && !landing ? (here ? `To test the landing page too, choose ${chat ? "climbOS" : "climbOS servers"} under When and where.` : "Turn this on to use climbOS servers and one group.") : "Optional. After the ad test, only the people who clicked go on to the page. Runs on climbOS servers.";
   // The website, from the address the ad opens, once that is typed in full.
   const site = () => { const opens = webAddress(draft.now.subject?.fields?.finalUrl ?? ""); if (opens && !draft.now.address.trim()) set({ address: `https://${hostOf(opens)}` }); };
   const templates = templatesFor(s.type), picked = templates.find((t) => t.id === d.template);
@@ -88,7 +94,7 @@ export function AdForm({ d, set, here = false }: { d: Draft; set: (part: Partial
       </section>
       <section className="flex flex-col gap-2">
         <h2 className="text-section-title">The search</h2>
-        <Field label="Search term" placeholder="Such as emergency plumber" maxLength={80} height="h-10" value={s.title} onChange={(title) => change({ title })} />
+        <Field label="Search term" placeholder="Such as emergency plumber" height="h-10" value={s.title} onChange={(title) => change({ title })} />
         <p className="text-meta text-fg-2">What people type before they see your ad.</p>
       </section>
       <section className="flex flex-col gap-4">
@@ -110,7 +116,7 @@ export function AdForm({ d, set, here = false }: { d: Draft; set: (part: Partial
       </section>
       <Card>
         {/* The landing page test plays on climbOS servers, so choosing it leaves This Mac behind. */}
-        <Row title="Then test the landing page" note="Optional. After the ad test, only the people who clicked go on to the page. Runs on climbOS servers."><Switch label="Then test the landing page" on={testsLanding(d, here)} disabled={here} onChange={(on) => set({ landing: on, ...(on ? { place: "cloud" as const } : {}) })} /></Row>
+        <Row title="Then test the landing page" note={landingNote}><Switch label="Then test the landing page" on={landing} disabled={here} onChange={(on) => set({ landing: on, ...(on ? { place: "cloud" as const } : {}) })} /></Row>
         <Row title="Quick check" note="Three searchers and a one-page answer, for a dollar or two"><Switch label="Quick check" on={d.kind === "quick"} onChange={(on) => set({ kind: on ? "quick" : "full", limit: null })} /></Row>
       </Card>
     </>

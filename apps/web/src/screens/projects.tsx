@@ -190,9 +190,16 @@ export function Projects() {
 
 // One project
 
-const kindOf = (t: Test) => (t.pair ? `${t.relation === "versions" ? "Two versions" : "Compared"}${t.other ? ` with ${t.other}` : ""}` : t.retest ? "Retest of a problem" : t.condition ? "Trial conditions" : t.kind === "quick" ? "Quick check" : "Full test");
+/** What a row says a test is. Emails and search ads are compared in two or three versions on one website, so theirs names neither. */
+export const kindOf = (t: Test) => (t.pair ? t.relation === "adToPage" ? "Ad to page" : t.relation === "versions" && t.subject ? "Versions" : `${t.relation === "versions" ? "Two versions" : "Compared"}${t.other ? ` with ${t.other}` : ""}` : t.retest ? "Retest of a problem" : t.condition ? "Trial conditions" : t.kind === "quick" ? "Quick check" : "Full test");
 const STATUS: Record<Test["status"], string> = { queued: "Waiting to start", running: "Running", paused: "Paused", finished: "", failed: "Didn’t finish", interrupted: "Stopped" };
 
+/** How far a landing page test is once its ad test has finished: a pair is one row, and the row's own status is the ad's. Null when nothing is left to do. */
+export function pageNow(t: Pick<Test, "status" | "page">): { text: string; going: boolean } | null {
+  const p = t.status === "finished" ? t.page : null;
+  if (!p || !["queued", "running", "paused"].includes(p.status)) return null;
+  return { text: p.status === "paused" ? "Landing page paused" : p.status === "queued" && !p.done ? "Landing page waiting to start" : `Landing page: ${p.done} of ${p.visitors} done`, going: p.status !== "paused" };
+}
 /** A project's grade and trend come from its website tests. A page test keeps its grade on its own row in the list. */
 export const websiteGrades = <T extends { score: number | null; subject?: string | null }>(tests: T[]) => tests.filter((t) => t.score !== null && !t.subject);
 export function Project({ host }: { host: string }) {
@@ -220,9 +227,9 @@ export function Project({ host }: { host: string }) {
           </div>
           <Audiences host={data.host} audiences={data.audiences} />
           <Card title="Tests" note={site?.nextAt ? <>The next scheduled test is on {day(site.nextAt)}. <Link href="/app/schedules" className="text-sage hover:underline">Schedules</Link></> : undefined}>
-            {data.tests.map((t) => { const look = rowLook(t); return (
-              <Row key={t.uuid} title={<span className="flex min-w-0 items-center gap-2"><Icon name={look.icon} size={14} label={look.type ?? "Website"} className="shrink-0 text-fg-3" /><Link href={t.pair ? `/app/compare/${t.pair}` : `/app/tests/${t.uuid}`} className="truncate font-medium hover:underline">{look.title ?? t.headline ?? kindOf(t)}</Link></span>} note={`${when(t.date)} · ${look.type ? `${look.type}, ${kindOf(t).toLowerCase()}` : kindOf(t)}${t.audience ? ` · ${t.audience}` : ""}${STATUS[t.status] ? ` · ${t.status === "running" ? `${t.done} of ${t.visitors} done` : STATUS[t.status]}` : ""}`}>
-                {t.score !== null ? <Grade letter={letter(t.score)} size={26} /> : ["queued", "running"].includes(t.status) ? <span role="img" aria-label="Running" className="size-4 animate-spin rounded-full border-2 border-leaf border-t-transparent motion-reduce:animate-none" /> : null}
+            {data.tests.map((t) => { const look = rowLook(t), page = pageNow(t); return (
+              <Row key={t.uuid} title={<span className="flex min-w-0 items-center gap-2"><Icon name={look.icon} size={14} label={look.type ?? "Website"} className="shrink-0 text-fg-3" /><Link href={t.pair ? `/app/compare/${t.pair}` : `/app/tests/${t.uuid}`} className="truncate font-medium hover:underline">{look.title ?? t.headline ?? kindOf(t)}</Link></span>} note={`${when(t.date)} · ${look.type ? `${look.type}, ${kindOf(t).toLowerCase()}` : kindOf(t)}${t.audience ? ` · ${t.audience}` : ""}${STATUS[t.status] ? ` · ${t.status === "running" ? `${t.done} of ${t.visitors} done` : STATUS[t.status]}` : page ? ` · ${page.text}` : ""}`}>
+                {t.score !== null && !page?.going ? <Grade letter={letter(t.score)} size={26} /> : page?.going || ["queued", "running"].includes(t.status) ? <span role="img" aria-label="Running" className="size-4 animate-spin rounded-full border-2 border-leaf border-t-transparent motion-reduce:animate-none" /> : null}
               </Row>
             ); })}
           </Card>
