@@ -1,0 +1,252 @@
+// Fix and test again: climbOS writes two subject lines for a subject-line finding, then tests them beside the original with the same people.
+// A fake brain answers; nothing here reaches Claude, the cloud or the internet.
+import { beforeEach, describe, expect, test, vi } from "vitest";
+import type { Block, Brain, Finding, Reply, Request, Run, Setup } from "@climbos/engine";
+
+vi.mock("server-only", () => ({}));
+vi.mock("./cloud", () => ({
+  CloudError: class CloudError extends Error { constructor(public code: string, message: string) { super(message); } },
+  cloud: vi.fn(),
+  env: () => "https://runner.test",
+}));
+/** What the gateway was asked to charge for, and the brain it hands out. */
+const charged = vi.hoisted(() => ({ acts: [] as { kind: string; label: string }[], brain: null as Brain | null }));
+vi.mock("./people", async (original) => ({
+  ...(await original<typeof import("./people")>()),
+  gateway: (_token: string, _team: string, what?: { kind: string; label: string }) => { if (what) charged.acts.push(what); return charged.brain!; },
+}));
+const { DOLLAR } = await import("@climbos/cloud/money");
+const { canRewrite, NO_OPTIONS, subjectOptions, writeSubjects } = await import("./rewrite");
+const { subjectVersions } = await import("./tests");
+const { cloud } = await import("./cloud");
+const raw = (await import("@climbos/engine/shared/examples.json", { with: { type: "json" } })).default as unknown as { run: Run };
+
+const signal = new AbortController().signal;
+const failure = async (work: Promise<unknown>) => work.then(() => null, (e: Error) => e.message);
+
+/** Answers each request with the next of `answers` and keeps what it was asked. */
+class Fake implements Brain {
+  asked: Request[] = [];
+  constructor(public answers: unknown[]) {}
+  async send(r: Request): Promise<Reply> {
+    this.asked.push(structuredClone(r));
+    const a = this.answers[this.asked.length - 1];
+    if (a === undefined) throw new Error("asked too often");
+    return { content: [{ type: "text", text: JSON.stringify(a) }] as Block[], stopReason: "end_turn", usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }, model: r.model };
+  }
+}
+const option = (subject: string, preview = "Three new reads for your weekend", why = "Says what is inside.") => ({ subject, preview, why });
+const two = (a: ReturnType<typeof option>, b: ReturnType<typeof option>) => ({ first: a, second: b });
+const userText = (r: Request, n = 0) => { const c = r.messages[n]!.content; return typeof c === "string" ? c : (c as { text?: string }[]).map((b) => b.text ?? "").join(""); };
+
+const finding = (part?: Finding["part"]): Finding => ({ ...raw.run.analysis!.findings[0]!, ...(part ? { part } : {}) });
+const input = (over: Partial<Parameters<typeof writeSubjects>[2]> = {}): Parameters<typeof writeSubjects>[2] => ({
+  subject: "Newsletter #12", preview: "Hello again", text: `Our spring range is in: 3 new jackets and the walking boots you asked for. ${"More about the shop. ".repeat(400)}`,
+  finding: finding("subject"), quotes: ["I had no idea what this email was about."], audience: "Everyday shoppers", ...over,
+});
+
+describe("writing two subject lines", () => {
+  test("two good options come back as given, from one request with the rules and the email", async () => {
+    const brain = new Fake([two(option("Spring jackets and boots are in"), option("The walking boots you asked for"))]);
+    const options = await writeSubjects(brain, "claude-haiku-5-5", input(), signal);
+    expect(options).toEqual([option("Spring jackets and boots are in"), option("The walking boots you asked for")]);
+    expect(brain.asked).toHaveLength(1);
+    const r = brain.asked[0]!, rules = JSON.stringify(r.system);
+    expect(r.model).toBe("claude-haiku-5-5");
+    expect(Object.keys((r.schema as { properties: object }).properties)).toEqual(["first", "second"]);
+    for (const said of ["60 characters", "140", "no new facts", "spam", "two different"]) expect(rules.toLowerCase()).toContain(said);
+    expect(rules).not.toMatch(/gender|income/i);
+    const asked = userText(r);
+    expect(asked).toContain("Newsletter #12");
+    expect(asked).toContain("Hello again");
+    expect(asked).toContain("I had no idea what this email was about.");
+    expect(asked).toContain("Everyday shoppers");
+    // Only the first 3,000 characters of the email's text.
+    expect(asked).toContain(input().text.slice(0, 3000));
+    expect(asked).not.toContain(input().text.slice(0, 3001));
+  });
+
+  test("an option over 60 characters and one with a spam word are sent back once with the reason, and the reply's good ones are kept", async () => {
+    const long = `${"Spring ".repeat(10)}jackets`, brain = new Fake([two(option(long), option("Act now: spring jackets")), two(option("Spring jackets are in"), option("Boots you asked for"))]);
+    expect([...long].length).toBeGreaterThan(60);
+    expect(await writeSubjects(brain, "m", input(), signal)).toEqual([option("Spring jackets are in"), option("Boots you asked for")]);
+    expect(brain.asked).toHaveLength(2);
+    const back = brain.asked[1]!;
+    expect(back.messages.map((m) => m.role)).toEqual(["user", "assistant", "user"]);
+    expect(userText(back, 2)).toMatch(/over 60/);
+    expect(userText(back, 2)).toMatch(/act now/i);
+  });
+
+  test("an option equal to the original or with a number the email doesn't have is sent back too", async () => {
+    const brain = new Fake([two(option("  newsletter   #12 "), option("Save 30% on spring jackets")), two(option("Spring jackets are in"), option("3 new jackets are in"))]);
+    expect(await writeSubjects(brain, "m", input(), signal)).toEqual([option("Spring jackets are in"), option("3 new jackets are in")]);
+    const said = userText(brain.asked[1]!, 2);
+    expect(said).toMatch(/same as the original/);
+    expect(said).toMatch(/30/);
+  });
+
+  test("a good first option stays and only the reply's first good one joins it", async () => {
+    const brain = new Fake([two(option("Spring jackets are in"), option("Act now")), two(option("Boots you asked for"), option("Your spring boots"))]);
+    expect(await writeSubjects(brain, "m", input(), signal)).toEqual([option("Spring jackets are in"), option("Boots you asked for")]);
+  });
+
+  test("what is still wrong after the reply is dropped", async () => {
+    const brain = new Fake([two(option("Act now"), option("Click here")), two(option("Spring jackets are in"), option("Buy now"))]);
+    expect(await writeSubjects(brain, "m", input(), signal)).toEqual([option("Spring jackets are in")]);
+  });
+
+  test("both bad twice fails in plain words", async () => {
+    const brain = new Fake([two(option("Act now"), option("Click here")), two(option("Act now!"), option("Limited time"))]);
+    expect(await failure(writeSubjects(brain, "m", input(), signal))).toBe(NO_OPTIONS);
+    expect(NO_OPTIONS).toBe("climbOS couldn’t write better subject lines this time. Try again.");
+    expect(brain.asked).toHaveLength(2);
+  });
+
+  test("for a preview finding, the preview has to change", async () => {
+    const brain = new Fake([two(option("Spring jackets are in", "hello  AGAIN"), option("Boots you asked for", "Boots and jackets for spring"))]);
+    // The first keeps the preview the finding is about, so it goes back; the reply has nothing new.
+    brain.answers.push(two(option("Act now"), option("Act now")));
+    expect(await writeSubjects(brain, "m", input({ finding: finding("preview") }), signal)).toEqual([option("Boots you asked for", "Boots and jackets for spring")]);
+  });
+});
+
+/** The examples run as a finished newsletter test, with its first finding about the subject line. */
+const newsletter = (over: Partial<Setup> = {}, part: Finding["part"] = "subject"): Run => {
+  const run = structuredClone(raw.run);
+  run.status = "finished";
+  run.setup = { ...run.setup, url: "https://scene.climbos.invalid", subject: { type: "newsletter", title: "Newsletter #12", text: "<p>Our spring range is in.</p>", files: [], fields: { format: "html", preview: "Hello again", fromName: "Pine Shop", fromAddress: "news@shop.example.com", seed: "0a1b2c3d", brand: "shop.example.com" } }, audience: { set: "built-in", name: "Everyday shoppers" }, ...over };
+  run.analysis!.findings[0] = { ...run.analysis!.findings[0]!, part };
+  return run;
+};
+
+describe("which findings can be fixed and tested again", () => {
+  test("a subject or preview finding of a finished email test", () => {
+    expect(canRewrite(newsletter(), finding("subject"))).toBe(true);
+    expect(canRewrite(newsletter(), finding("preview"))).toBe(true);
+    expect(canRewrite(newsletter({ subject: { type: "coldEmail", title: "Quick question", files: [], fields: {} } }), finding("subject"))).toBe(true);
+  });
+  test("never a website, a body finding or an unfinished test", () => {
+    expect(canRewrite(raw.run, finding("subject"))).toBe(false);
+    expect(canRewrite(newsletter(), finding("body"))).toBe(false);
+    expect(canRewrite(newsletter(), finding())).toBe(false);
+    expect(canRewrite({ ...newsletter(), status: "running" }, finding("subject"))).toBe(false);
+    expect(canRewrite(newsletter({ subject: { type: "page", title: "Flyer", files: [], fields: {} } }), finding("subject"))).toBe(false);
+  });
+});
+
+const use = { visitors: "claude-sonnet-5-5", report: "claude-sonnet-5-5", prepare: "claude-haiku-5-5", situations: "claude-haiku-5-5", check: "claude-haiku-5-5", questions: "claude-haiku-5-5", translate: "claude-haiku-5-5", people: "claude-haiku-5-5" };
+let stored: Run, role = "member";
+const created: Record<string, unknown>[] = [];
+beforeEach(() => {
+  stored = newsletter(); role = "member"; created.length = 0; charged.acts.length = 0;
+  vi.mocked(cloud).mockImplementation((async (name: string, args: Record<string, unknown>) => {
+    if (name === "teams.get") return { role, use, pays: "credit", defaults: { spendLimit: 20 * DOLLAR, visitorCount: 5, parallel: 2 }, models: false };
+    if (name === "models.ofTeam") return { team: "team1", use };
+    if (name === "runs.get") return { status: "finished", host: "shop.example.com", place: "cloud", limit: 5 * DOLLAR, folder: null, body: JSON.stringify({ ...stored, visits: [] }), visits: stored.visits.map((v) => ({ visit: v.id, body: JSON.stringify(v) })) };
+    if (name === "runs.create") { created.push(args); return { uuid: args.uuid, status: "queued" }; }
+    throw new Error(`Not reached in tests: ${name}`);
+  }) as never);
+});
+const who = { token: "t", team: "team1" as never, source: "web" as const };
+const setupsOf = (c: Record<string, unknown>) => [c, c.other as Record<string, unknown>, ...((c.more as Record<string, unknown>[] | undefined) ?? [])].map((s) => (JSON.parse(String(s.body)) as Run).setup);
+const options = [{ subject: "Spring jackets are in", preview: "Three new jackets" }, { subject: "Boots you asked for", preview: "And two new jackets" }];
+
+describe("testing the new subject lines with the same people", () => {
+  test("three sides differ only in the subject line and preview, share the reasons to read, and stay within the limit", async () => {
+    await subjectVersions(who, "r1", options, { finding: "F1" });
+    expect(created).toHaveLength(1);
+    const c = created[0]!, setups = setupsOf(c);
+    expect((c.other as { relation: string }).relation).toBe("versions");
+    expect(setups.map((s) => s.subject!.title)).toEqual(["Newsletter #12", "Spring jackets are in", "Boots you asked for"]);
+    expect(setups.map((s) => s.subject!.fields.preview)).toEqual(["Hello again", "Three new jackets", "And two new jackets"]);
+    const rest = setups.map((s) => { const copy = structuredClone(s); delete (copy.subject as { title?: string }).title; delete copy.subject!.fields.preview; return copy; });
+    expect(rest[1]).toEqual(rest[0]);
+    expect(rest[2]).toEqual(rest[0]);
+    // The same people, seed, files and type everywhere, with the original visits' reasons and no second group.
+    // V05 of the examples never got a reason: every side has the engine's fallback for them instead of writing new ones.
+    const reasons = Object.fromEntries(stored.visits.map((v) => [v.id, v.situation || "A link to this newsletter caught your eye while you were online."]));
+    expect(stored.visits.some((v) => !v.situation)).toBe(true);
+    for (const s of setups) {
+      expect(s.personas).toEqual(stored.setup.personas);
+      expect(s.subject!.fields.seed).toBe("0a1b2c3d");
+      expect(s.subject!.type).toBe("newsletter");
+      expect(s.situations).toEqual(reasons);
+      expect(s.confirm).toBeUndefined();
+    }
+    expect(Number(c.limit) * 3).toBeLessThanOrEqual(5 * DOLLAR);
+    expect(c.visitors).toBe(stored.setup.personas.length);
+    expect(setups.every((s) => s.spendLimit * DOLLAR === c.limit)).toBe(true);
+  });
+
+  test("one option makes two sides, and a test without a seed gets one seed for every side", async () => {
+    delete stored.setup.subject!.fields.seed;
+    await subjectVersions(who, "r1", options.slice(0, 1));
+    const c = created[0]!, setups = setupsOf(c);
+    expect(setups).toHaveLength(2);
+    expect(c.more).toBeUndefined();
+    expect(setups[0]!.subject!.fields.seed).toMatch(/^[0-9a-f]{8}$/);
+    expect(setups[1]!.subject!.fields.seed).toBe(setups[0]!.subject!.fields.seed);
+    expect(Number(c.limit) * 2).toBeLessThanOrEqual(5 * DOLLAR);
+  });
+
+  test("a viewer, a website, a body finding and options past the limits are refused before anything starts", async () => {
+    role = "viewer";
+    expect(await failure(subjectVersions(who, "r1", options, { finding: "F1" }))).toMatch(/Viewers can’t/);
+    role = "member";
+    stored = { ...raw.run, status: "finished" };
+    expect(await failure(subjectVersions(who, "r1", options))).toMatch(/subject line/);
+    stored = newsletter({}, "body");
+    expect(await failure(subjectVersions(who, "r1", options, { finding: "F1" }))).toMatch(/subject line/);
+    stored = newsletter();
+    expect(await failure(subjectVersions(who, "r1", [{ subject: "x".repeat(61), preview: "" }]))).toMatch(/60 characters/);
+    expect(await failure(subjectVersions(who, "r1", [{ subject: "Fine", preview: "x".repeat(141) }]))).toMatch(/140 characters/);
+    expect(await failure(subjectVersions(who, "r1", []))).toBeTruthy();
+    expect(await failure(subjectVersions(who, "r1", [...options, options[0]!]))).toBeTruthy();
+    expect(created).toHaveLength(0);
+  });
+
+  test("a report a chat app made asks for credit the way a retest does", async () => {
+    stored = newsletter({ visitorModel: "chat/Claude Desktop", reportModel: "chat/Claude Desktop", prepareModel: "chat/Claude Desktop", parallelVisitors: 1 });
+    expect(await failure(subjectVersions(who, "r1", options))).toMatch(/Claude Desktop made this report/);
+    expect(created).toHaveLength(0);
+    await subjectVersions(who, "r1", options, { credit: true });
+    const setups = setupsOf(created[0]!);
+    for (const s of setups) expect(s).toMatchObject({ visitorModel: "claude-sonnet-5-5", reportModel: "claude-sonnet-5-5", prepareModel: "claude-haiku-5-5" });
+    expect(created[0]).toMatchObject({ source: "web", place: "cloud" });
+    expect(created[0]!.chat).toBeUndefined();
+  });
+});
+
+describe("asking for the options", () => {
+  test("writes them on the team's prepare model, charged as subject lines, with the original and what three sides would cost", async () => {
+    const brain = new Fake([two(option("Spring jackets are in"), option("Boots you asked for"))]);
+    charged.brain = brain;
+    const got = await subjectOptions({ token: "t", team: "team1" as never }, "r1", "F1", signal);
+    expect(got.original).toEqual({ subject: "Newsletter #12", preview: "Hello again" });
+    expect(got.options).toHaveLength(2);
+    expect(got.people).toBe(stored.setup.personas.length);
+    expect(got.estimate).toBeGreaterThan(0);
+    expect(brain.asked[0]!.model).toBe("claude-haiku-5-5");
+    expect(charged.acts).toEqual([expect.objectContaining({ kind: "rewrite", label: "Wrote subject lines" })]);
+    // The reasons readers gave for the finding go with it.
+    const quoted = stored.analysis!.findings[0]!.evidence.map((e) => stored.visits.find((v) => v.id === e.visitor)!.steps[e.step]!.act.comment);
+    expect(userText(brain.asked[0]!)).toContain(quoted[0]!);
+  });
+
+  test("a preview the person didn't type comes from the email itself", async () => {
+    delete stored.setup.subject!.fields.preview;
+    charged.brain = new Fake([two(option("Spring jackets are in"), option("Boots you asked for"))]);
+    expect((await subjectOptions({ token: "t", team: "team1" as never }, "r1", "F1", signal)).original).toEqual({ subject: "Newsletter #12", preview: "Our spring range is in." });
+  });
+
+  test("a viewer and a body finding are refused before Claude is asked", async () => {
+    const brain = new Fake([]);
+    charged.brain = brain;
+    role = "viewer";
+    expect(await failure(subjectOptions({ token: "t", team: "team1" as never }, "r1", "F1", signal))).toMatch(/Viewers can’t/);
+    role = "member"; stored = newsletter({}, "body");
+    expect(await failure(subjectOptions({ token: "t", team: "team1" as never }, "r1", "F1", signal))).toMatch(/subject line/);
+    expect(brain.asked).toHaveLength(0);
+    expect(charged.acts).toHaveLength(0);
+  });
+});

@@ -169,6 +169,26 @@ describe("three-side subject comparisons", () => {
     expect(await t.run(async (c) => (await c.db.query("runs").collect()).length)).toBe(0);
   });
 
+  test("every version must be the same kind of email as the first", async () => {
+    const t = start(), ann = await join(t, "ann@x.test");
+    await credit(t, ann.team);
+    const old = "Compare with up to three competitors.";
+    const three = (a: string, b: string, c: string) => create(t, ann, body(a), { other: { ...side(body(b)), relation: "versions" }, more: [side(body(c))] });
+    expect(await message(three("newsletter", "newsletter", "coldEmail"))).toBe(old);
+    expect(await message(three("coldEmail", "newsletter", "newsletter"))).toBe(old);
+    expect(await t.run(async (c) => (await c.db.query("runs").collect()).length)).toBe(0);
+  });
+
+  test("writing subject lines shows as its own line in Spending", async () => {
+    const t = start(), ann = await join(t, "ann@x.test"), now = Date.now();
+    await credit(t, ann.team);
+    const act = { id: "act-rewrite", label: "Wrote subject lines", kind: "rewrite" }, usage = { input: 2000, output: 500, cacheRead: 0, cacheWrite: 0 };
+    expect((await t.mutation(i.credits.reserve, { by: { ...ann, act }, run: null, ref: "w1", model: "claude-haiku-5-5", estimate: 1000, pastLimit: false })).ok).toBe(true);
+    await t.mutation(i.credits.settle, { ref: "w1", model: "claude-haiku-5-5", usage });
+    const lines = (await t.query(i.spending.list, { ...ann, from: now - 1000, to: now + 1000 })).lines;
+    expect(lines.find((l) => l.id === "act-rewrite")).toMatchObject({ kind: "rewrite", label: "Wrote subject lines", calls: 1 });
+  });
+
   test("two website versions and four competitors still work as before", async () => {
     const t = start(), ann = await join(t, "ann@x.test"), site = (h: string) => JSON.stringify({ setup: { url: `https://${h}/` } });
     await credit(t, ann.team);

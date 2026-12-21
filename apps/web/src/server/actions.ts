@@ -14,7 +14,8 @@ import { plan as planSearch, rank as rankSearch, type Plan } from "./ask";
 import { askEveryone, askLabel, MOST_ROUNDS } from "./ask-all";
 import { textsOf } from "./report";
 import { deviceName, forget, ipOf, isMacApp, keep } from "./session";
-import { assemble, audiencesOf, people, prepare, prepareAudiences, retest, startAudiences, startTest, type StartInput } from "./tests";
+import { assemble, audiencesOf, people, prepare, prepareAudiences, retest, startAudiences, startTest, subjectVersions, type StartInput } from "./tests";
+import { subjectOptions } from "./rewrite";
 import { looseFindings, MATCH_LABEL, matchFindings } from "./match";
 import { chatTool, queue as queueJob, queueAssistant, readNotes } from "./chat-jobs";
 import { type Act, actIn, closeWindow, keepWindow, lookAt, openWindow } from "./window";
@@ -154,6 +155,13 @@ export const custom = {
   /** `chat` plays it with a chat app on this Mac; `credit` says the person chose climbOS's own Claude for a report a chat app made. */
   "tests.retest": async (a: Ask, p: { team: Team; uuid: string; finding: string; chat?: string | null; credit?: boolean; macPages?: boolean; macEmails?: boolean }) =>
     await retest({ token: signedIn(a), team: p.team, source: "web" }, String(p.uuid), String(p.finding), { ...(p.chat ? { chat: String(p.chat).slice(0, 40) } : {}), credit: p.credit === true, macPages: p.macPages === true, macEmails: p.macEmails === true }),
+  /** Fix and test again: two subject lines climbOS writes for a subject-line or preview finding, with what testing them would cost. Members and up. */
+  "tests.subjectOptions": async (a: Ask, p: { team: Team; uuid: string; finding: string }) =>
+    await subjectOptions({ token: signedIn(a), team: p.team }, String(p.uuid), String(p.finding), a.request.signal),
+  /** Tests the original subject line beside one or two the person chose, with the same people. `credit` for a report a chat app made. */
+  "tests.compareSubjects": async (a: Ask, p: { team: Team; uuid: string; finding: string; options: { subject: string; preview: string }[]; credit?: boolean }) =>
+    await subjectVersions({ token: signedIn(a), team: p.team, source: "web" }, String(p.uuid), Array.isArray(p.options) ? p.options.map((o) => ({ subject: String(o?.subject ?? ""), preview: String(o?.preview ?? "") })) : [],
+      { finding: String(p.finding), credit: p.credit === true }),
   "visitor.ask": async (a: Ask, p: { team: Team; uuid: string; visit: string; question: string }) => {
     const token = signedIn(a), which = { token, team: p.team, uuid: String(p.uuid) }, question = z.string().trim().min(1, "Type a question.").max(500, "Keep the question under 500 characters.").safeParse(p.question);
     if (!question.success) throw new CloudError("invalid", question.error.issues[0]!.message);

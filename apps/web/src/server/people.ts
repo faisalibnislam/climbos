@@ -6,7 +6,7 @@ import { CloudError, env } from "./cloud";
 import { FROM_NOTES, gatherEvidence, hasNotes, type Notes } from "./evidence";
 
 /** `what` groups the calls of one thing a person did, for the Spending list. */
-export type Act = { id: string; label: string; kind: "visitors" | "questions" | "translate" | "assistant" | "search" | "matching" };
+export type Act = { id: string; label: string; kind: "visitors" | "questions" | "translate" | "assistant" | "search" | "matching" | "rewrite" };
 export const act = (kind: Act["kind"], label: string): Act => ({ id: randomUUID(), label, kind });
 export function gateway(token: string, team: string, what?: Act): Brain {
   return {

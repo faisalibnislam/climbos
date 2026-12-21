@@ -204,7 +204,9 @@ export const create = internalMutation({
     const same = await ctx.db.query("runs").withIndex("by_uuid", (q) => q.eq("uuid", args.uuid)).unique();
     if (same) { if (same.team === team._id && !same.deletedAt) return summary(same); fail("taken", "Use a new id."); }
     const competitors = other?.relation === "competitor" && more.length <= 2;
-    const emailVersions = other?.relation === "versions" && more.length === 1 && [args.body, other.body, more[0]!.body].every((b) => THREE_VERSIONS.includes(subjectType(b) ?? ""));
+    // Three versions of one email: the same kind on every side, so a newsletter is never set against a cold email.
+    const kind = subjectType(args.body) ?? "";
+    const emailVersions = other?.relation === "versions" && more.length === 1 && THREE_VERSIONS.includes(kind) && [other.body, more[0]!.body].every((b) => subjectType(b) === kind);
     if (more.length && !competitors && !emailVersions) fail("invalid", "Compare with up to three competitors.");
     const extra = [...(other ? [other.uuid] : []), ...more.map((m) => m.uuid)];
     if (new Set([args.uuid, ...extra]).size !== extra.length + 1) fail("taken", "Use a new id.");

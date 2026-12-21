@@ -5,13 +5,14 @@ import { DOLLAR } from "@climbos/cloud/money";
 import { BUYS, COMPANY_SIZES, INBOXES, NETWORKS, WORK_LEVELS, chatApp, MOST_PAGES, USUAL_PAGES, completed, confirmPeople, estimateConfirm, everyVisit, hostOf, isPrivate, models, newRun, builtIn, KINDS, problemId, kindOf, testPeople, title, TRAITS, webAddress, withFaces, type Persona, type Run, type Setup, type Subject, type SubjectFile, type Trait, type Visit } from "@climbos/engine";
 import { SCENE_URL } from "@climbos/scenes";
 import { EMAILS, MOST_FILES, mimeOf } from "@climbos/cloud/uploads";
-import { emailOf, TOO_BIG, type Email, type EmailFile } from "@climbos/email";
+import { emailOf, previewOf, textOf, TOO_BIG, type Email, type EmailFile } from "@climbos/email";
 import { z } from "zod";
 import type { Args, Result } from "@climbos/cloud/client";
 import { MOST_AUDIENCES } from "@climbos/cloud/audiences";
 import { cloud, CloudError } from "./cloud";
 import { fetchImages, picturesOf } from "./email-images";
 import { fetchLink, fetchPublic, SHOWN, shownFor } from "./link";
+import { canRewrite, length, MOST_PREVIEW, MOST_SUBJECT, NOT_REWRITABLE, rewritable } from "./rewrite";
 
 const bad = (message: string): never => { throw new CloudError("invalid", message); };
 const line = (most: number) => z.string().trim().min(1).max(most);
@@ -216,6 +217,20 @@ async function emailSubject(here: { token: string; team: NonNullable<TeamId> }, 
     fields: { ...fields, seed: fields.seed ?? randomBytes(4).toString("hex"), brand: site ? hostOf(site) : "" },
   };
 }
+/** The preview and text of a stored email test, read again from its pasted text or own file. Pictures fetched from it are left out. */
+export async function emailOfTest(here: { token: string; team: NonNullable<TeamId> }, subject: Subject): Promise<{ preview: string; text: string }> {
+  const own = subject.files.filter((f) => f.source == null && EMAILS.includes(f.mime)), read: EmailFile[] = [];
+  if (own.length) {
+    const found = await cloud("assets.sources", { ...here, ids: own.map((f) => f.asset) });
+    for (const f of own) {
+      const at = found.find((x) => x.id === f.asset), got = at && (await fetch(at.url, { signal: AbortSignal.timeout(30_000) }).catch(() => null));
+      if (!got?.ok) return bad("This email’s file isn’t available any more.");
+      read.push({ name: f.name, mime: f.mime, bytes: new Uint8Array(await got.arrayBuffer()) });
+    }
+  }
+  const email = await emailOf({ ...subject, files: [] }, read).catch(() => bad("This email couldn’t be read again."));
+  return { preview: previewOf(email), text: email.text ?? textOf(email.html ?? "") };
+}
 /** Checks what was asked for and turns it into the engine's setup. */
 type Who = { token: string; team: TeamId; signedIn?: boolean; /** Played by the Mac app, which can also reach websites on its own network. */ place?: "cloud" | "mac"; /** The chat app that plays the visitors. */ chat?: string; /** The Mac app said its helper plays Page tests. */ macPages?: boolean; /** The Mac app said its helper plays newsletter and cold email tests. */ macEmails?: boolean };
 export async function prepare(who: Who, input: StartInput, { defaults, use, models: chooses, pays }: Start, resolved?: Subject) {
@@ -334,6 +349,42 @@ export async function retest(who: { token: string; team: TeamId; source: Source;
     // A website only a Mac can reach is tested from a Mac again; a chat app always plays on the Mac.
     ...(chat ? { source: "chat" as const, place: "mac" as const, chat } : { source: who.source, place: stored.place }),
     signedIn: setup.signedIn || undefined, retest: f.problem ?? problemId(before, f), retestOf: uuid, audience: before.setup.audience,
+  });
+}
+/**
+ * Fix and test again: the original email and one or two new subject lines, as one comparison of "versions" with the same people.
+ * Each side is a copy of the stored setup with only its subject line and preview changed: the same people, seed, files, models and
+ * reasons to read, so every reader sees the same inbox. `finding` is the subject-line finding it came from.
+ * The original's spending limit is split evenly between the sides. A report a chat app made is tested again only on the team's credit.
+ */
+export async function subjectVersions(who: { token: string; team: NonNullable<TeamId>; source: Source }, uuid: string, options: { subject: string; preview: string }[], by: { finding?: string; credit?: boolean } = {}) {
+  // A subject line and preview the person chose, from climbOS's options or typed.
+  const version = z.object({ subject: z.string().trim().min(1, "Type a subject line.").refine((t) => length(t) <= MOST_SUBJECT, `Keep each subject line to ${MOST_SUBJECT} characters.`), preview: z.string().trim().refine((t) => length(t) <= MOST_PREVIEW, `Keep each preview to ${MOST_PREVIEW} characters.`) });
+  const asked = z.array(version).min(1, "Choose a subject line to test.").max(2, "Test at most two new subject lines.").safeParse(options);
+  if (!asked.success) return bad(asked.error.issues[0]!.message);
+  if ((await cloud("teams.get", { token: who.token, team: who.team })).role === "viewer") return bad("Viewers can’t start tests. Ask a member to do it.");
+  const stored = await cloud("runs.get", { token: who.token, team: who.team, uuid }), before = { ...assemble(stored), status: stored.status === "finished" ? "finished" as const : "running" as const };
+  const f = by.finding === undefined ? undefined : before.analysis?.findings.find((x) => x.id === by.finding);
+  if (!rewritable(before) || (by.finding !== undefined && !(f && canRewrite(before, f)))) return bad(NOT_REWRITABLE);
+  const made = chatApp(before.setup.visitorModel);
+  if (made && !by.credit) return bad(`${made} made this report. Choose the team’s credit to test new subject lines.`);
+  const use = made ? (await cloud("models.ofTeam", { token: who.token, team: who.team })).use : null;
+  const models = use && { visitorModel: use.visitors, reportModel: use.report, situationModel: use.situations, checkModel: use.check, prepareModel: use.prepare };
+  const count = asked.data.length + 1, total = stored.limit / DOLLAR, each = Math.floor((total / count) * 100 + 1e-9) / 100;
+  if (!(each >= MIN_LIMIT)) return bad(`This test’s spending limit of $${total.toFixed(2)} is too low for ${count} versions. Each needs at least $${MIN_LIMIT.toFixed(2)}.`);
+  // Every side gets the same filler emails in the same places, and the same reasons to read.
+  const subject = before.setup.subject!, seed = subject.fields.seed ?? randomBytes(4).toString("hex");
+  // A reader who never got one has the engine's own fallback on every side, so no side writes new reasons.
+  const situations = Object.fromEntries(before.visits.map((v) => [v.id, v.situation || `A link to this ${kindOf(before.setup).noun} caught your eye while you were online.`]));
+  const base: Setup = { ...before.setup, ...models, spendLimit: each, condition: undefined, confirm: undefined, situations, subject: { ...subject, fields: { ...subject.fields, seed } } };
+  const sides: Setup[] = [base, ...asked.data.map((o) => ({ ...base, subject: { ...base.subject!, title: o.subject, fields: { ...base.subject!.fields, preview: o.preview } } }))];
+  // Only the subject line and preview differ, so every side is the same kind of email.
+  if (sides.some((s) => s.subject?.type !== subject.type)) return bad(NOT_REWRITABLE);
+  const body = (setup: Setup) => { const id = randomUUID(); return { uuid: id, host: stored.host, body: JSON.stringify({ ...newRun(id, setup), visits: [] }) }; };
+  const [first, other, ...more] = sides.map(body);
+  return await cloud("runs.create", {
+    token: who.token, team: who.team, ...first!, visitors: peopleIn(base), limit: Math.round(each * DOLLAR), date: Date.now(), source: who.source, place: "cloud",
+    kind: base.quick ? "quick" : "full", audience: base.audience, other: { ...other!, relation: "versions" }, more: more.length ? more : undefined,
   });
 }
 /** The names programs use for a test's settings, where they differ from ours. */
