@@ -1,4 +1,4 @@
-import { KINDS, type Device, type Shown, type Subject } from "@climbos/engine";
+import { KINDS, type Device, type Kind, type Shown, type Subject } from "@climbos/engine";
 import type { Email } from "@climbos/email";
 import { articleScene } from "./article.ts";
 import { feedScene } from "./feed.ts";
@@ -34,7 +34,8 @@ export type SceneFile = { name: string; mime: string; bytes: Uint8Array; from?: 
 // `message` picks out the email itself on that page (its header and body), so the audit's text leaves out the mail app's own words.
 export type Scene = { html: string; files: Map<string, SceneFile>; read?: string; message?: string; email?: Email };
 
-const DRAWN = { feed: feedScene, article: articleScene, profile: profileScene, screens: screensScene };
+/** `turn` is which of the test's people is looking, counted from 0. */
+const DRAWN: Record<NonNullable<Kind["scene"]>, (subject: Subject, files: SceneFile[], device: Device, turn: number) => Scene> = { feed: feedScene, article: articleScene, profile: profileScene, screens: screensScene };
 
 // `shown` is the ad's words this searcher is given (adShown in the engine): the scene can't work them out, as they depend on the whole setup.
 export function scene(subject: Subject, given: SceneFile[], device: Device, email?: Email, shown?: Shown): Scene {
@@ -42,7 +43,7 @@ export function scene(subject: Subject, given: SceneFile[], device: Device, emai
   const files = given.map(typed);
   if (KINDS[subject.type]?.serp) return resultsScene(subject, device, shown);
   const own = KINDS[subject.type]?.scene;
-  if (own) return DRAWN[own](subject, files, device);
+  if (own) return DRAWN[own](subject, files, device, shown?.turn ?? 0);
   const inbox = KINDS[subject.type]?.inbox;
   return inbox ? inboxScene(subject, files, device, email ?? plain(subject), inbox) : pageScene(subject, files, device);
 }

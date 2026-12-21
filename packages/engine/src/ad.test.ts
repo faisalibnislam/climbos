@@ -83,7 +83,7 @@ describe("adShown", () => {
   test("another seed starts somewhere else, and an ad without words shows none", () => {
     const first = (seed: string) => adShown(setup(ad(15, 4, { seed })), people[0]!.id, "desktop").headlines[0];
     expect(new Set(["one", "two", "three", "four"].map(first)).size).toBeGreaterThan(1);
-    expect(adShown(setup(ad(0, 0, { sitelinks: "" })), people[0]!.id, "desktop")).toEqual({ headlines: [], descriptions: [], sitelinks: [], position: adPosition("one") });
+    expect(adShown(setup(ad(0, 0, { sitelinks: "" })), people[0]!.id, "desktop")).toEqual({ headlines: [], descriptions: [], sitelinks: [], position: adPosition("one"), turn: 0 });
   });
   test("the ad's place is steady and uses all of the first three", () => {
     const at = Array.from({ length: 40 }, (_, i) => adPosition(`seed ${i}`));
