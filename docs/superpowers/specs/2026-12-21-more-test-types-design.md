@@ -58,6 +58,18 @@ A wins because it keeps one engine and one report, and the chat app on the Mac c
 - **Real results never become predictions.** The score says how often readers pointed the same way as the real result, shown only once there are at least 5 results.
 - **Personas get a work and media profile** (optional fields): job level, industry, company size, buying role, networks used, inbox load. Cold email, ads and decks need them; website tests ignore them.
 
+## Improvements (owner: "Add all of them", 21 December)
+
+Everything in [docs/plans/2026-12-21-improvements.md](../../plans/2026-12-21-improvements.md) is in scope. Order:
+
+- **Phase 1.5, before email:** one check before every release, a staging copy, error tracking, "Was this useful?" on findings, proof on every finding, severity from what happened, the group spread card, people who act out of character flagged, "People" instead of "Visitors", faster lists, Mac app comforts.
+- **With phase 2 (email):** confirmed findings (seen twice), fix and test again (subject lines first), templates for the email types.
+- **With phase 3 and 4:** real results feed back per type, panels, design prototypes, templates for ads and posts.
+- **With phase 5 and 6:** groups from analytics, screen-reader people, competitor watch, translated pages, accessibility report, templates for documents.
+- **At the next Mac and web release:** tidy the six built-in people (changes the website prompt mark once; say so in the release notes).
+
+Staging and error tracking need new projects in the owner's Convex, Vercel and PostHog or Sentry accounts: ask before creating them.
+
 ## Phases and plans
 
 One plan per phase, written when the phase starts, each from this spec:
