@@ -38,6 +38,9 @@ DERIVED="$HOME/Library/Developer/Xcode/DerivedData/climbOS-release"
 KEY=(-allowProvisioningUpdates -authenticationKeyPath "$HOME/.appstoreconnect/private_keys/AuthKey_HS88CK5RQF.p8" -authenticationKeyID HS88CK5RQF -authenticationKeyIssuerID 9479ebb4-e44a-45b4-bfef-e625408057ae)
 mkdir -p "$OUT"
 
+step "Checking everything"
+(cd ../.. && pnpm check) > "$OUT/check.log" 2>&1 || { tail -40 "$OUT/check.log"; fail "pnpm check failed. See $OUT/check.log"; }
+
 step "Building climbOS $VERSION ($BUILD)"
 xcodegen generate -q
 xcodebuild archive -project climbOS.xcodeproj -scheme climbOS -destination 'generic/platform=macOS' -derivedDataPath "$DERIVED" \

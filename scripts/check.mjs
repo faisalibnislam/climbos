@@ -1,0 +1,58 @@
+// One check before every release: types, tests, the web build and the packed Mac helper.
+// Usage: pnpm check. Exit 0 when every step passed, 1 otherwise. Steps run one at a time.
+import { spawn } from "node:child_process";
+import { mkdtemp, rm } from "node:fs/promises";
+import { homedir, tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+
+const root = resolve(import.meta.dirname, "..");
+const run = (cmd, args, { cwd = root, env = {}, clean = false } = {}) =>
+  new Promise((done) => {
+    const chunks = [];
+    const p = spawn(cmd, args, { cwd, env: clean ? env : { ...process.env, ...env } });
+    p.stdout.on("data", (d) => chunks.push(d));
+    p.stderr.on("data", (d) => chunks.push(d));
+    p.on("error", (e) => done({ ok: false, out: String(e) }));
+    p.on("close", (code) => done({ ok: code === 0, out: Buffer.concat(chunks).toString() }));
+  });
+
+const tests = (dir) => ["npx", ["vitest", "run", "--exclude", "**/preview.harness*"], { cwd: join(root, dir) }];
+const steps = [
+  ["typecheck", async () => run("pnpm", ["-r", "--if-present", "typecheck"])],
+  ...[["engine", "packages/engine"], ["scenes", "packages/scenes"], ["cloud", "apps/cloud"], ["runner", "apps/runner"], ["web", "apps/web"]].map(
+    ([name, dir]) => [`${name} tests`, async () => run(...tests(dir))],
+  ),
+  ["web build", async () => run("npx", ["next", "build"], {
+    cwd: join(root, "apps/web"),
+    env: { CLOUD_URL: "http://127.0.0.1:9", WEB_SECRET: "ci-placeholder", NEXT_DIST_DIR: ".next-check" },
+  })],
+  ["Mac helper", async () => {
+    const tmp = await mkdtemp(join(tmpdir(), "climbos-check-"));
+    try {
+      const player = join(tmp, "player");
+      const packed = await run("node", [join(root, "apps/runner/helper.mjs"), player]);
+      if (!packed.ok) return packed;
+      // The same line as Scripts/release.sh: an empty environment, only the packed helper's own browser.
+      const env = { HOME: homedir(), TMPDIR: process.env.TMPDIR ?? tmpdir(), PATH: "/usr/bin:/bin", CLIMBOS_HELPER: "1", PLAYWRIGHT_BROWSERS_PATH: join(player, "browsers") };
+      const checked = await run(join(player, "node"), [join(player, "helper.mjs"), "--check"], { env, clean: true });
+      return { ok: checked.ok, out: packed.out + checked.out };
+    } finally {
+      await rm(tmp, { recursive: true, force: true });
+    }
+  }],
+];
+
+const failed = [];
+for (const [name, go] of steps) {
+  const t = performance.now();
+  const r = await go();
+  const secs = ((performance.now() - t) / 1000).toFixed(1);
+  if (r.ok) console.log(`✓ ${name}  ${secs} s`);
+  else {
+    console.log(`✗ ${name}  ${secs} s`);
+    console.log(r.out.trimEnd().split("\n").slice(-40).join("\n"));
+    failed.push(name);
+  }
+}
+console.log(failed.length ? `Check failed: ${failed.join(", ")}` : "Check passed.");
+process.exit(failed.length ? 1 : 0);

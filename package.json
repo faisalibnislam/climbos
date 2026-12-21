@@ -10,6 +10,7 @@
     "dev": "pnpm --filter @climbos/web dev",
     "build": "pnpm --filter @climbos/web build",
     "typecheck": "pnpm -r --if-present typecheck",
+    "check": "node scripts/check.mjs",
     "test": "pnpm -r --if-present --workspace-concurrency=1 test"
   },
   "devDependencies": {

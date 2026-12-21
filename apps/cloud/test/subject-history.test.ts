@@ -12,7 +12,7 @@ import { earlierOf } from "../convex/same";
 
 const modules = import.meta.glob("../convex/**/*.ts");
 beforeEach(() => {
-  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.useFakeTimers();
   vi.setSystemTime(Date.UTC(2027, 0, 11, 9));
   Object.assign(process.env, { MAIL: "off", SEAL_KEY: b64url(new Uint8Array(32).fill(7)), SITE_URL: "https://climbos.test" });
 });
@@ -116,6 +116,8 @@ async function join(t: ReturnType<typeof convexTest>, email: string) {
   await t.mutation(i.auth.confirmTotp, { token: r.token, code: await totpAt(secret, Math.floor(Date.now() / 30_000)), name: "Ann Lee" });
   const { createTeam } = await import("../convex/teams");
   await t.run(async (c) => { const u = await c.db.query("users").withIndex("by_email", (q) => q.eq("email", email)).unique(); if (!u!.lastTeam) await c.db.patch(u!._id, { lastTeam: await createTeam(c, u!._id, "Ann’s team") }); });
+  // Sign-in schedules a few jobs. They finish here, so none writes after the test is over.
+  await t.finishAllScheduledFunctions(vi.runAllTimers);
   return { token: r.token, team: (await t.query(i.auth.me, { token: r.token })).team as Id<"teams"> };
 }
 
