@@ -150,9 +150,15 @@ describe("tests of a page", () => {
     expect(scene(subject, files, "desktop").html).toContain("Pages 31 to 35 aren");
   });
 
-  test("files that take too long are left out, and stopping stops the drawing", async () => {
-    const subject: Subject = { type: "page", title: "Slow", fields: {}, files: [{ name: "a.pdf", mime: "application/pdf", size: 1, asset: "a" }] };
-    expect(await subjectFiles(subject, async () => makePdf(1), { engine, until: Date.now() - 1 })).toEqual([]);
+  test("files and pages that take too long are marked late, the scene says so, and stopping stops the drawing", async () => {
+    const subject: Subject = { type: "page", title: "Slow", fields: {}, files: [{ name: "a.pdf", mime: "application/pdf", size: 1, asset: "a" }, { name: "dot.gif", mime: "image/gif", size: 1, asset: "g" }] };
+    expect(await subjectFiles(subject, async () => makePdf(1), { engine, until: Date.now() - 1 })).toEqual([
+      { name: "a.pdf", mime: "application/pdf", bytes: new Uint8Array(0), late: true }, { name: "dot.gif", mime: "image/gif", bytes: new Uint8Array(0), late: true },
+    ]);
+    // Time enough to open the PDF and count its pages, but not to draw them.
+    const cut = await subjectFiles({ ...subject, files: subject.files.slice(0, 1) }, async () => makePdf(3), { engine, until: Date.now() + 100 });
+    expect(cut.map((f) => [f.name, f.from, f.late, f.bytes.length])).toEqual([1, 2, 3].map((n) => [`page-${n}.png`, "a.pdf", true, 0]));
+    expect(scene(subject, cut, "desktop").html).toContain("Pages 1 to 3 of a.pdf took too long to draw");
     const stop = new AbortController();
     setTimeout(() => stop.abort(new Error("Stopped")), 300);
     await expect(subjectFiles(subject, async () => makePdf(35), { engine, signal: stop.signal })).rejects.toThrow("Stopped");

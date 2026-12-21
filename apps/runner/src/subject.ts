@@ -39,26 +39,28 @@ export const subjectAuditor = (engine: Engine, scene: Scene | ((device: Device) 
 };
 
 /**
- * Gets the files the subject's scene shows and turns each PDF into page pictures. A file the cloud can't hand out, a PDF that can't be read,
- * or a file not reached in time is left out: the scene then shows it as missing and the test goes on. Stopping the test stops this too.
+ * Gets the files the subject's scene shows and turns each PDF into page pictures. A file the cloud can't hand out or a PDF that can't be read
+ * is left out: the scene then shows it as missing and the test goes on. A file or page the time ran out for is kept as late, with no bytes,
+ * so the scene says it took too long. Stopping the test stops this too.
  */
 export async function subjectFiles(subject: Subject, get: (asset: string, signal: AbortSignal) => Promise<Uint8Array | null>, o: { engine?: Engine; signal?: AbortSignal; until?: number } = {}): Promise<SceneFile[]> {
   const out: SceneFile[] = [], until = o.until ?? Date.now() + FILES_SECONDS * 1000, shows = KINDS[subject.type]?.shows ?? (() => false);
   let left = MOST_PAGES;
   for (const f of subject.files.filter((f) => shows(f.mime))) {
     o.signal?.throwIfAborted();
-    const time = until - Date.now();
-    if (time <= 0) break;
+    const time = until - Date.now(), late = { name: f.name, mime: f.mime, bytes: new Uint8Array(0), late: true };
+    if (time <= 0) { out.push(late); continue; }
     const bytes = await get(f.asset, AbortSignal.any([...(o.signal ? [o.signal] : []), AbortSignal.timeout(time)]));
     o.signal?.throwIfAborted();
-    if (!bytes) continue;
+    if (!bytes) { if (Date.now() >= until) out.push(late); continue; }
     if (!isPdf(f)) { out.push({ name: f.name, mime: f.mime, bytes }); continue; }
     const read = await pdfPages(bytes, left, o.engine, { signal: o.signal, until }).catch((e: unknown) => { if (o.signal?.aborted) throw e; return null; });
-    if (!read) continue;
+    if (!read) { if (Date.now() >= until) out.push(late); continue; }
     const drawn = read.pages.length, cut = drawn < Math.min(read.total, left);
     left -= drawn;
-    // Pages past the most are counted with no picture, so the scene can say they aren't shown. Pages the time ran out for are left out.
-    for (let n = 1; n <= (cut ? drawn : read.total); n++) out.push({ name: `page-${n}.png`, mime: "image/png", bytes: read.pages[n - 1] ?? new Uint8Array(0), from: f.name });
+    // Pages past the most are counted with no picture, so the scene can say they aren't shown.
+    // When the time ran out first, every page not drawn is marked late instead.
+    for (let n = 1; n <= read.total; n++) out.push({ name: `page-${n}.png`, mime: "image/png", bytes: read.pages[n - 1] ?? new Uint8Array(0), from: f.name, ...(cut && n > drawn ? { late: true } : {}) });
   }
   return out;
 }

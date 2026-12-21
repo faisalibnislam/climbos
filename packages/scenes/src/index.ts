@@ -9,8 +9,9 @@ export const SCENE_HOST = "scene.climbos.invalid";
 export const SCENE_URL = `https://${SCENE_HOST}/`;
 
 // `from` is the subject file a rendered PDF page came from (name "page-N.png").
-export type SceneFile = { name: string; mime: string; bytes: Uint8Array; from?: string };
-// html is the page; files are what it asks for, keyed by path under /f/.
+// `late` marks a page or file the time ran out for: it has no bytes, and the scene says so.
+export type SceneFile = { name: string; mime: string; bytes: Uint8Array; from?: string; late?: boolean };
+// html is the page; files are what it asks for, keyed by path under /f/ (PDF pages) and /f/i/ (uploaded pictures).
 export type Scene = { html: string; files: Map<string, SceneFile> };
 
 export function scene(subject: Subject, files: SceneFile[], device: Device): Scene {

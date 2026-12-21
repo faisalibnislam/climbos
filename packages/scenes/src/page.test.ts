@@ -44,13 +44,28 @@ describe("page scene", () => {
   });
   it("draws an uploaded image under its own name", () => {
     const s = scene(subject({ files: [photo] }), [{ name: "photo one.png", mime: "image/png", bytes: new Uint8Array([1]) }], "desktop");
-    expect(s.html).toContain('<img src="/f/photo%20one.png"');
-    expect(s.files.has("/f/photo%20one.png")).toBe(true);
+    expect(s.html).toContain('<img src="/f/i/photo%20one.png"');
+    expect(s.files.has("/f/i/photo%20one.png")).toBe(true);
   });
   it("shows a pdf with no pages as missing beside a good image", () => {
     const s = scene(subject({ files: [pdf, photo] }), [{ name: "photo one.png", mime: "image/png", bytes: new Uint8Array([1]) }], "desktop");
     expect(s.html.match(/<img /g)?.length).toBe(1);
     expect(s.html).toContain("This file is missing: a.pdf");
+  });
+  it("an uploaded picture named like a PDF page never takes that page's place", () => {
+    const named = { name: "page-1.png", mime: "image/png", size: 1, asset: "p" }, own = { name: "page-1.png", mime: "image/png", bytes: new Uint8Array([9]) };
+    const s = scene(subject({ files: [pdf, named] }), [png(1), own], "desktop");
+    expect([...s.files.entries()].map(([path, f]) => [path, f.bytes[0]])).toEqual([["/f/page-1.png", 1], ["/f/i/page-1.png", 9]]);
+  });
+  it("says which pages and files the time ran out for", () => {
+    const late = (n: number) => ({ ...png(n), bytes: new Uint8Array(0), late: true });
+    const s = scene(subject({ files: [pdf, photo] }), [png(1), png(2), late(3), late(4), { name: "photo one.png", mime: "image/png", bytes: new Uint8Array(0), late: true }], "desktop");
+    expect(s.html.match(/<img /g)?.length).toBe(2);
+    expect(s.html).toContain("Pages 3 to 4 of a.pdf took too long to draw and aren't shown.");
+    expect(s.html).toContain("This file took too long to open: photo one.png");
+    expect(s.html).not.toContain("This file is missing");
+    const one = scene(subject({ files: [pdf] }), [png(1), late(2)], "desktop");
+    expect(one.html).toContain("Page 2 of a.pdf took too long to draw and isn't shown.");
   });
   it("escapes title and file names", () => {
     const s = scene(subject({ title: "<b>x</b>", files: [{ ...pdf, name: "<i>.pdf" }] }), [], "desktop");
