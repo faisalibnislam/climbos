@@ -8,7 +8,6 @@ import { findingsCsv, groupFindings, pairOf, type By, type Pair } from "@/lib/fi
 import { day, plural } from "@/lib/format";
 import { Button, cx, Icon, Notice, Select, Waiting } from "@/ui/kit";
 import { useApp } from "./app";
-import { dueText } from "./finding-owner";
 import { severity as look } from "./problems";
 import { usePref } from "./projects";
 import { StepPicture, type Stored } from "./test";
@@ -27,13 +26,13 @@ export function FindingsView({ run, id, all, card }: { run: Run; id: string; all
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center gap-2.5">
         <p className="mr-auto text-fg-2">{all.length === 1 ? "One problem." : `${all.length} problems.`} A problem only one visitor hit can still be real.</p>
-        <Select label="View" value={view} options={["list", "board"] as View[]} title={(v) => (v === "list" ? "List" : "Impact vs effort")} onChange={setView} />
-        {view === "list" && <Select label="Group by" value={by} options={Object.keys(BY) as By[]} title={(b) => (b === "rank" ? BY.rank : `By ${BY[b].toLowerCase()}`)} onChange={setBy} />}
+        <Select label="View" value={view} options={["list", "board"] as View[]} title={(v) => (v === "list" ? "List" : "Impact vs effort")} onChange={setView} className="w-44" />
+        {view === "list" && <Select label="Group by" value={by} options={Object.keys(BY) as By[]} title={(b) => (b === "rank" ? BY.rank : `By ${BY[b].toLowerCase()}`)} onChange={setBy} className="w-40" />}
         <Button icon="arrow-up-from-bracket" onClick={() => saveCsv(`${host} findings.csv`, findingsCsv(run, id, all, problems ?? [], t?.people ?? [], location.origin))}>CSV</Button>
       </div>
       {view === "board" ? <Board run={run} all={all} open={open} /> : groups.map((g) => (
         <section key={g.name || "all"} className="flex flex-col gap-3">
-          {g.name && <h2 className="flex items-baseline gap-2 pt-2 text-section-title"><span className={cx(by === "page" && "font-mono text-ui")}>{g.name}</span><span className="text-meta font-normal tabular-nums text-fg-2">{plural(g.findings.length, "problem")}</span></h2>}
+          {g.name && <h2 className="flex items-baseline gap-2 pt-2 text-section-title"><span className={cx(g.name.startsWith("/") && "font-mono text-ui")}>{g.name}</span><span className="text-meta font-normal tabular-nums text-fg-2">{plural(g.findings.length, "problem")}</span></h2>}
           {g.findings.map(card)}
         </section>
       ))}
@@ -95,7 +94,6 @@ export function statusLine(p: Problem) {
   const parts = [`First seen ${day(p.first)}`, p.times > 1 ? `in ${plural(p.times, "test")}` : "in this test only"];
   if (p.back) parts.push("came back after it was marked fixed");
   if (p.missed) parts.push(`not seen in the last ${p.missed === 1 ? "test" : plural(p.missed, "test")}`);
-  if (p.due !== null) parts.push(dueText(p).toLowerCase());
   return parts.join(" · ");
 }
 

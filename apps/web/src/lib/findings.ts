@@ -4,14 +4,15 @@ import { completed, pageOf, problemId, title, type Finding, type FindingArea, ty
 /** A problem as the Problems list keeps it, as far as these need it. */
 export type Kept = { key: string; first: number; times: number; back: boolean; state: "open" | "fixed"; owner: string | null; due: number | null };
 export type By = "rank" | "page" | "area" | "severity";
+const NO_PAGE = "Page not recorded";
 const SEVERITIES: Severity[] = ["critical", "high", "medium", "low"];
 
 /** Findings in groups: each group keeps the report's order, worst first. */
 export function groupFindings(run: Run, all: Finding[], by: By): { name: string; findings: Finding[] }[] {
   if (by === "rank") return [{ name: "", findings: all }];
-  const key = (f: Finding) => (by === "page" ? pageOf(run, f) || "Page not recorded" : by === "area" ? title("finding", f.area) : title("severity", f.severity));
+  const key = (f: Finding) => (by === "page" ? pageOf(run, f) || NO_PAGE : by === "area" ? title("finding", f.area) : title("severity", f.severity));
   const groups = Map.groupBy(all, key), order = by === "severity" ? SEVERITIES.map((s) => title("severity", s)) : [];
-  return [...groups].map(([name, findings]) => ({ name, findings })).sort((a, b) => (order.length ? order.indexOf(a.name) - order.indexOf(b.name) : b.findings.length - a.findings.length || (a.name < b.name ? -1 : 1)));
+  return [...groups].map(([name, findings]) => ({ name, findings })).sort((a, b) => (order.length ? order.indexOf(a.name) - order.indexOf(b.name) : Number(a.name === NO_PAGE) - Number(b.name === NO_PAGE) || b.findings.length - a.findings.length || (a.name < b.name ? -1 : 1)));
 }
 
 const cell = (v: string | number) => (/[",\n\r]/.test(String(v)) ? `"${String(v).replaceAll('"', '""')}"` : String(v));

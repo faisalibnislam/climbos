@@ -35,7 +35,7 @@ export function VisitorsTab({ run, id, entries: given, visitor, step, go }: { ru
       need: uniq(vs.map((v) => v.persona.need)), task: uniq(vs.flatMap((v) => (v.interview && v.interview.task_outcome !== "not_applicable" ? [v.interview.task_outcome] : []))),
     };
   }, [all]);
-  const pick = <K extends keyof Filters>(k: K, values: string[], name: (x: string) => string, any: string) => values.length > 1 && <Select label={any} value={f[k]} options={["", ...values]} title={(x) => (x ? name(x) : any)} onChange={(x) => setF({ ...f, [k]: x })} />;
+  const pick = <K extends keyof Filters>(k: K, values: string[], name: (x: string) => string, any: string) => values.length > 1 && <Select label={any} value={f[k]} options={["", ...values]} title={(x) => (x ? name(x) : any)} onChange={(x) => setF({ ...f, [k]: x })} className="w-44" />;
   const MODES: [Mode, string][] = [["replays", "Replays"], ["reel", "Hardest moments"], ["quotes", "Quotes"], ...(run && id ? [["ask", "Ask everyone"] as [Mode, string]] : []), ["cards", "Cards"]];
   const openReplay = (key: string, at: number) => { setMode("replays"); go("visitors", key, at); };
   return (
@@ -86,6 +86,7 @@ function Reel({ entries, open }: { entries: Entry[]; open: (key: string, step: n
 }
 
 const KINDS: Record<QuoteKind, string> = { complaint: "Complaints", praise: "Praise", suggestion: "Suggestions", thought: "On trust" };
+const KIND: Record<QuoteKind, string> = { complaint: "Complaint", praise: "Praise", suggestion: "Suggestion", thought: "On trust" };
 /** Every strong quote, to read or copy into slides. */
 function Quotes({ entries, open }: { entries: Entry[]; open: (key: string, step: number) => void }) {
   const [kind, setKind] = useState<QuoteKind | "">(""), [words, setWords] = useState("");
@@ -94,11 +95,11 @@ function Quotes({ entries, open }: { entries: Entry[]; open: (key: string, step:
   const text = shown.map((q) => `“${q.text}” (${who(q.e.visit)}, simulated visitor)`).join("\n\n");
   return (
     <div className="flex flex-col gap-4">
+      <div><h2 className="text-section-title">Quotes</h2><p className="text-meta text-fg-2">What visitors said when something stood out, and their answers afterwards.</p></div>
       <div className="flex flex-wrap items-center gap-2.5">
-        <div className="mr-auto"><h2 className="text-section-title">Quotes</h2><p className="text-meta text-fg-2">What visitors said when something stood out, and their answers afterwards.</p></div>
-        <Field label="Words in the quote" placeholder="Words in the quote" value={words} onChange={setWords} className="w-48" />
-        <Select label="Kind" value={kind} options={["", ...(Object.keys(KINDS) as QuoteKind[])]} title={(k) => (k ? KINDS[k] : "Every kind")} onChange={setKind} />
-        <Copy text={text} label={`Copy ${shown.length === 1 ? "it" : `all ${shown.length}`}`} />
+        <div className="min-w-48 flex-1"><Field label="Words in the quote" placeholder="Find words in the quotes" value={words} onChange={setWords} /></div>
+        <Select label="Kind" value={kind} options={["", ...(Object.keys(KINDS) as QuoteKind[])]} title={(k) => (k ? KINDS[k] : "Every kind")} onChange={setKind} className="w-44" />
+        <Copy text={text} label={shown.length === 1 ? "Copy it" : `Copy all ${shown.length}`} />
       </div>
       {!shown.length ? <p className="text-fg-2">No quotes match.</p> : (
         <ul className="columns-1 gap-3 sm:columns-2 lg:columns-3">
@@ -106,9 +107,11 @@ function Quotes({ entries, open }: { entries: Entry[]; open: (key: string, step:
             <li key={n} className="mb-3 flex break-inside-avoid flex-col gap-2.5 rounded-card border border-line-2 p-3.5">
               <p className="flex gap-2"><Icon name="quote-left" size={12} className="mt-1 shrink-0 text-fg-3" /><span>{q.text}</span></p>
               <div className="flex items-center gap-2">
-                <Badge person={q.e.visit.persona} size={24} />
-                {q.step !== undefined ? <button type="button" onClick={() => open(q.e.key, q.step!)} className="min-w-0 flex-1 truncate text-left text-meta text-fg-2 hover:text-fg hover:underline">{who(q.e.visit)} · step {q.step + 1}</button> : <span className="min-w-0 flex-1 truncate text-meta text-fg-2">{who(q.e.visit)} · afterwards</span>}
-                <span className="text-caption text-fg-3">{KINDS[q.kind].replace(/s$/, "").replace("On trust", "Trust")}</span>
+                <Badge person={q.e.visit.persona} size={28} />
+                <div className="flex min-w-0 flex-1 flex-col">
+                  <span className="truncate text-meta">{who(q.e.visit)}</span>
+                  {q.step !== undefined ? <button type="button" onClick={() => open(q.e.key, q.step!)} className="w-fit truncate text-left text-caption text-fg-2 hover:text-fg hover:underline">{KIND[q.kind]} · step {q.step + 1}</button> : <span className="truncate text-caption text-fg-2">{KIND[q.kind]} · afterwards</span>}
+                </div>
                 <Copy text={`“${q.text}” (${who(q.e.visit)}, simulated visitor)`} label="Copy" />
               </div>
             </li>

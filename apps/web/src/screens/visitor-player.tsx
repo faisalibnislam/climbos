@@ -46,7 +46,7 @@ function draw(ctx: CanvasRenderingContext2D, frames: Frame[], n: number, ms: num
   const f = frames[n]!, b = box(f), img = images.get(`${f.uuid}/${f.step.screenshot}`);
   ctx.fillStyle = COLORS.back; ctx.fillRect(0, 0, W, H);
   if (img?.complete && img.naturalWidth) ctx.drawImage(img, b.x, b.y, b.w, b.h);
-  else { ctx.fillStyle = COLORS.soft; ctx.font = `500 22px ${FONT}`; ctx.textAlign = "center"; ctx.fillText(f.step.screenshot ? "Loading the screenshot" : "No screenshot", W / 2, SHOT / 2); ctx.textAlign = "left"; }
+  else { ctx.fillStyle = COLORS.soft; ctx.font = `500 22px ${FONT}`; ctx.textAlign = "center"; ctx.fillText(!f.step.screenshot || img?.dataset.failed ? "No screenshot" : "Loading the screenshot", W / 2, SHOT / 2); ctx.textAlign = "left"; }
   // The pointer glides from where it was on the step before, or from the middle.
   const prev = n > 0 && frames[n - 1]!.visit === f.visit ? pointOf(frames[n - 1]) : null, to = pointOf(f), from = prev ?? (to ? [b.x + b.w / 2, b.y + b.h / 2] as [number, number] : null);
   if (to && from) {
@@ -84,6 +84,7 @@ export function Player({ frames, autoPlay, name, onFrame }: { frames: Frame[]; a
       const key = `${f.uuid}/${f.step.screenshot}`;
       if (!f.step.screenshot || images.current.has(key)) continue;
       const img = new Image();
+      img.onerror = () => { img.dataset.failed = "1"; img.onload?.(new Event("load")); };
       img.onload = () => { if (canvas.current) { const ctx = canvas.current.getContext("2d"); if (ctx) draw(ctx, frames, clock.current.n, MOVE * 2, images.current, false); } };
       img.src = `/api/images/${f.uuid}/${f.step.screenshot}?team=${team}`;
       images.current.set(key, img);
@@ -131,7 +132,7 @@ export function Player({ frames, autoPlay, name, onFrame }: { frames: Frame[]; a
   if (!frames.length) return null;
   const seconds = Math.round(lengthOf(frames, glide) / 1000);
   return (
-    <div className="flex flex-col gap-3">
+    <div className="mx-auto flex w-full max-w-[760px] flex-col gap-3">
       <canvas ref={canvas} width={W} height={H} role="img" aria-label={`Replay, step ${n + 1} of ${frames.length}: ${frames[n]?.step.act.comment ?? ""}`} className="w-full rounded-control border border-line-2 bg-surface-2" />
       {recording ? (
         <div className="flex items-center gap-3"><div className="flex min-w-0 flex-1 flex-col gap-1.5"><Meter value={n + 1} total={frames.length} label="Recording" /><p className="text-meta text-fg-2">Recording the video: {n + 1} of {frames.length}. It plays through once, about {seconds} seconds.</p></div><Button onClick={stop}>Stop</Button></div>
