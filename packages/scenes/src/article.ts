@@ -1,5 +1,5 @@
 // Banners under test, in the ad places of a made-up article, always with at least two made-up ads beside them. The pages' paths say which ad each
-// reader clicked (ARTICLE in the engine). The article itself links nowhere, so a click that leads somewhere is a click on an ad.
+// reader clicked (ARTICLE in the engine). The article has two links of its own, to a topic and to another story, so a reader can also click elsewhere.
 import { ARTICLE, BANNER_PLACES, bannersPlaced, readBanner, slotOf, type AdPlace, type Device, type Subject } from "@climbos/engine";
 import BANK from "./article-bank.json" with { type: "json" };
 import { doc, opens, pageFile } from "./doc.ts";
@@ -41,7 +41,7 @@ const SERIF = `Georgia,"Times New Roman",serif`;
 const CSS = `.bar{border-bottom:1px solid #dcdfe4;padding:14px 20px}
 .bar b{display:block;max-width:1028px;margin:0 auto;font:700 22px/1.3 ${SERIF}}
 .wrap{max-width:1068px;margin:0 auto;padding:0 20px}
-.cols{display:grid;grid-template-columns:minmax(0,680px) 300px;justify-content:space-between;padding:12px 0 24px}
+.cols{display:grid;grid-template-columns:minmax(0,680px) 300px;justify-content:space-between;gap:32px;padding:12px 0 24px}
 .side{display:flex;flex-direction:column;justify-content:space-between;gap:32px}
 .ad{margin:24px 0}
 .ad small{display:block;margin:0 0 6px;color:#666b73;font-size:11px;line-height:1.3;text-align:center}
@@ -54,8 +54,12 @@ h1{margin:0 0 12px;font:700 38px/1.18 ${SERIF};letter-spacing:-.01em}
 .by{margin:0 0 24px;color:#5b6068;font-size:14px}
 .text>p:not([class]){margin:0 0 20px;font:18px/1.65 ${SERIF}}
 h2{margin:32px 0 12px;font:700 23px/1.3 ${SERIF}}
+.kind a{color:inherit}
+.next{margin:28px 0 0;padding-top:16px;border-top:1px solid #dcdfe4;font-size:16px}
+.next b{display:block;color:#5b6068;font-size:14px}
 .end{border-top:1px solid #dcdfe4;padding:20px;color:#5b6068;font-size:13px;text-align:center}
-@media(max-width:1060px){.cols{display:block}.side{margin-top:32px}}
+/* Zoomed to 150% a computer is 853 wide and keeps its side column, so its ads stay beside the article. */
+@media(max-width:800px){.cols{display:block}.side{margin-top:32px}}
 `;
 const PHONE = `.wrap{padding:0 16px}
 .bar{padding:12px 16px}
@@ -72,7 +76,8 @@ export function articleScene(subject: Subject, files: SceneFile[], device: Devic
   const story = BANK.articles[Math.floor(rand() * BANK.articles.length)]!, tested = bannersPlaced(subject, device, turn);
   // A made-up name that turns out to be the tested advertiser's never sits beside its banner.
   const host = opens(finalUrl), called = `${host} ${subject.fields.brand ?? ""}`.toLowerCase(), houses = shuffled(BANK.ads.filter((a) => !called.includes(a.name.toLowerCase())), rand);
-  const stop = (path: string, to: string) => out.set(path, pageFile(doc("Ad", "", `<main class="done"><p>This ad opens ${escape(to)}. In this study it goes no further.</p><a class="btn" href="${ARTICLE.read}">Back to the article</a></main>`)));
+  const others = BANK.articles.filter((a) => a !== story), next = others[Math.floor(rand() * others.length)]!;
+  const stop = (path: string, to: string, what = "ad") => out.set(path, pageFile(doc(what === "ad" ? "Ad" : BANK.paper, "", `<main class="done"><p>This ${what} opens ${escape(to)}. In this study it goes no further.</p><a class="btn" href="${ARTICLE.read}">Back to the article</a></main>`)));
   /** A banner's picture, when it arrived and its own bytes are a picture of the size it was taken for. */
   const fileOf = (n: number, slot: string) => files.find((x) => {
     const size = x.name === subject.files[n - 1]!.name && x.from === undefined && !x.late && pictureSize(x.bytes, x.mime);
@@ -92,14 +97,16 @@ export function articleScene(subject: Subject, files: SceneFile[], device: Devic
       const house = houses[other++]!;
       href = `${ARTICLE.other}${other}`; src = `/f/a/${other}`;
       out.set(src, drawn(house, slot));
-      stop(href, house.name);
+      stop(href, house.host);
     }
     ads[place] = `<aside class="ad" data-at="${place}"><small>Advertisement</small><a${own && file ? ` class="own"` : ""} href="${href}"><img src="${src}" alt="" width="${w}" height="${h}"><span class="heard">Banner ${w} × ${h}</span></a></aside>`;
   }
 
   const said = (from: number, to: number) => story.paragraphs.slice(from, to).map((p) => `<p>${escape(p)}</p>`).join("");
+  stop(`${ARTICLE.more}1`, `more stories about ${story.section.toLowerCase()}`, "link");
+  stop(`${ARTICLE.more}2`, "another story", "link");
   const minutes = Math.max(2, Math.round(story.paragraphs.join(" ").split(" ").length / 200));
-  const text = `<article class="text"><p class="kind">${escape(story.section)}</p><h1>${escape(story.headline)}</h1><p class="stand">${escape(story.standfirst)}</p><p class="by">By ${escape(story.writer)} · ${escape(story.when)} · ${minutes} minute read</p>${said(0, 3)}${ads.third}<h2>${escape(story.subhead)}</h2>${said(3, 6)}${ads.sixth}${said(6, 8)}</article>`;
+  const text = `<article class="text"><p class="kind"><a href="${ARTICLE.more}1">${escape(story.section)}</a></p><h1>${escape(story.headline)}</h1><p class="stand">${escape(story.standfirst)}</p><p class="by">By ${escape(story.writer)} · ${escape(story.when)} · ${minutes} minute read</p>${said(0, 3)}${ads.third}<h2>${escape(story.subhead)}</h2>${said(3, 6)}${ads.sixth}${said(6, 8)}<p class="next"><b>Read next</b><a href="${ARTICLE.more}2">${escape(next.headline)}</a></p></article>`;
   const side = ads.side ? `<div class="side">${ads.side}${ads.low}</div>` : "";
   const body = `<header class="bar"><b>${escape(BANK.paper)}</b></header><main class="wrap">${ads.top}<div class="cols">${text}${side}</div>${ads.foot}</main><footer class="end">${escape(BANK.paper)}</footer>`;
   return { html: doc(`${story.headline} - ${BANK.paper}`, CSS + (device === "phone" ? PHONE : ""), body), files: out, read: ARTICLE.read, message: ".own" };

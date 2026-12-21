@@ -55,6 +55,7 @@ figure{margin:0;min-width:0;font-size:13px;line-height:1.4}
 figure img{display:block;width:100%;height:auto;max-height:240px;object-fit:contain;background:#e4e7ec}
 figure .none{min-height:80px;padding:8px}
 figcaption p{margin:0}
+.cap,.stills p{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
 figcaption{overflow:hidden;overflow-wrap:anywhere;padding-top:4px}
 figcaption b{display:block;color:#5b6068;font-weight:400;font-variant-numeric:tabular-nums}
 .row .links{display:flex;flex-wrap:wrap;gap:0 20px;padding-top:4px}
@@ -64,12 +65,12 @@ figcaption b{display:block;color:#5b6068;font-weight:400;font-variant-numeric:ta
 .frames img,.frames .none{flex:1 1 260px;min-width:0;max-width:100%;max-height:560px}
 .frames figcaption{flex:1 1 180px;padding:0}
 .frames p{margin:0 0 6px;overflow:hidden}
-.go{display:flex;align-items:center;gap:12px;margin:12px 16px 0;padding:10px 12px;border:1px solid #dfe1e5;border-radius:8px;background:#f6f7f8;color:inherit}
-.go>span{flex:1;min-width:0;overflow:hidden;overflow-wrap:anywhere}
+.go{display:flex;flex-wrap:wrap;align-items:center;gap:12px;margin:12px 16px 0;padding:10px 12px;border:1px solid #dfe1e5;border-radius:8px;background:#f6f7f8;color:inherit}
+.go>span{flex:1 1 110px;min-width:0;overflow:hidden;overflow-wrap:anywhere}
 .go b,.go small{display:block;overflow:hidden}
 .go b{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
 .go small{font-size:13px;color:#5b6068}
-.go em{flex:0 1 auto;min-width:0;max-width:45%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:7px 14px;border-radius:8px;background:${BLUE};color:#fff;font-style:normal;font-weight:600}
+.go em{flex:0 1 auto;min-width:0;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:7px 14px;border-radius:8px;background:${BLUE};color:#fff;font-style:normal;font-weight:600}
 .acts{display:flex;gap:4px;padding:8px 10px}
 .acts a{flex:1;padding:8px 0;border-radius:8px;color:#4a4e55;font-weight:600;font-size:14px;text-align:center}
 .back{display:block;margin:0 0 14px;font-weight:600}
@@ -80,6 +81,8 @@ figcaption b{display:block;color:#5b6068;font-weight:400;font-variant-numeric:ta
 .write label{display:block;margin-bottom:8px;font-weight:600}
 .write textarea{display:block;width:100%;height:110px;margin-bottom:12px;padding:10px 12px;border:1px solid #cfd3d9;border-radius:8px;background:#fff;color:inherit;font:inherit;resize:none}
 `;
+/** All that a page of one line needs: there are many, and each viewer has their own. */
+const PLAIN = CSS.split("\n").filter((l) => /^(?:\*|html|body|a[{:]|\.wrap|\.top|\.done|\.btn)/.test(l)).join("\n");
 const PHONE = `main{padding:8px 0 32px}
 .post{border-width:1px 0;border-radius:0;margin-bottom:8px}
 .back{margin:4px 16px 12px}
@@ -92,12 +95,12 @@ const STYLES: Record<FeedStyle, string> = {
   // One post to a screen. The words cover the bottom of the picture and the links its right edge, where such apps cover it.
   video: `main{padding:0 0 32px}
 .wrap{max-width:460px}
-.stage{position:relative;height:100vh;min-height:640px;overflow:hidden;background:#4a4e55}
+.stage{position:relative;height:100vh;min-height:720px;overflow:hidden;background:#4a4e55}
 .stage>.media{position:absolute;inset:0;margin:0}
 .stage .media>a,.stage .media img,.stage .words,.stage .none{width:100%;height:100%;min-height:0;max-height:none;object-fit:cover}
 .stage .play>i{top:42%}
 .stage .long{top:12px;right:12px;bottom:auto}
-.over{position:absolute;left:0;right:88px;bottom:0;max-height:48%;overflow:hidden;display:flex;flex-direction:column;padding:40px 0 14px;background:linear-gradient(rgba(20,22,26,0),rgba(20,22,26,.78) 40px);color:#fff}
+.over{position:absolute;left:0;right:100px;bottom:0;max-height:48%;overflow:hidden;display:flex;flex-direction:column;padding:40px 0 14px;background:linear-gradient(rgba(20,22,26,0),rgba(20,22,26,.78) 40px);color:#fff}
 .over>*{flex:none}
 .over .text{flex:0 1 auto;min-height:0}
 .over a,.over .handle,.over .when{color:#fff}
@@ -105,9 +108,11 @@ const STYLES: Record<FeedStyle, string> = {
 .over .cap{margin:0 16px;padding:6px 10px;border-radius:4px;max-height:58px}
 .over .go{background:#fff;color:#1d1f23;border:0}
 .over .go small{white-space:nowrap;text-overflow:ellipsis}
-.stage .acts{position:absolute;right:0;bottom:0;width:88px;flex-direction:column;gap:8px;padding:0 8px 14px}
+.stage .acts{position:absolute;right:0;bottom:0;width:100px;flex-direction:column;gap:8px;padding:0 8px 14px 4px}
 .stage .acts a{flex:none;padding:12px 0;background:rgba(255,255,255,.92);color:#1d1f23;font-size:13px}
 .row{padding-bottom:12px}
+/* A phone zoomed for poor sight is 260 wide: a taller screen keeps the name, the words and the button readable. */
+@media(max-width:320px){.stage{min-height:920px}.over .head{flex-wrap:wrap}.over .when{flex-basis:100%}}
 `,
 };
 
@@ -151,11 +156,13 @@ type Media =
   | { kind: "pictures"; srcs: (string | null)[]; at: number }
   | { kind: "video"; stills: Still[]; length: string };
 /** Where each of a post's links leads. */
-type Links = Record<"go" | "more" | "watch" | "sound" | "like" | "comment" | "share" | "hide" | "profile", string> & { slide: (n: number) => string };
-type Item = { own: boolean; name: string; handle: string; when: string; text: string; media: Media; strip: { headline: string; host: string; button: string } | null; to: Links };
+type Links = Record<"go" | "more" | "watch" | "sound" | "like" | "comment" | "sent" | "share" | "hide" | "profile", string> & { slide: (n: number) => string };
+/** `said` is what is spoken during each still, empty when no words can be made out. `opens` is what tapping through leads to. */
+type Item = { said: string[]; opens: string; own: boolean; name: string; handle: string; when: string; text: string; media: Media; strip: { headline: string; host: string; button: string } | null; to: Links };
 
 const OWN: Links = { ...FEED, slide: (n) => `${FEED.slide}${n}` };
-const linksTo = (path: string): Links => ({ go: path, more: path, watch: path, sound: path, like: path, comment: path, share: path, hide: path, profile: path, slide: () => path });
+/** A made-up post answers every tap as the tested one does, under a path of its own. */
+const linksTo = (path: string): Links => ({ more: path, go: `${path}/go`, watch: `${path}/watch`, sound: `${path}/sound`, like: `${path}/like`, comment: `${path}/comment`, sent: `${path}/comment/sent`, share: `${path}/share`, hide: `${path}/hide`, profile: `${path}/profile`, slide: (n) => `${path}/slide/${n}` });
 
 const clock = (seconds: number) => { const s = Math.round(seconds); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; };
 /** Without characters nobody sees and halves of broken ones. Line breaks stay. */
@@ -171,6 +178,8 @@ function cutFor(text: string, style: FeedStyle): { text: string; cut: boolean } 
 const ADDRESS = /(?:https?:\/\/|www\.)[^\s<>"]+|(?<![\p{L}\p{N}@._-])(?:[a-z0-9-]+\.)+(?:com|net|org|co|io|app|shop|store|info|biz|example|uk|de|fr|es|it|nl|eu|ca|au|in)(?![\p{L}\p{N}_-])(?:\/[^\s<>"]*)?/giu;
 /** Addresses found in a text, without the full stop or bracket after them. */
 const addresses = (text: string) => [...text.matchAll(ADDRESS)].map((m) => ({ at: m.index, words: m[0].replace(/[.,;:!?)\]'’”]+$/u, "") }));
+/** The website of the first address in a text. */
+const addressIn = (text: string) => { const url = webAddress(addresses(text)[0]?.words ?? ""); return url ? hostOf(url) : undefined; };
 /** The text as typed, its web addresses links to `go`. */
 function linked(text: string, go: string): string {
   let out = "", from = 0;
@@ -257,19 +266,22 @@ function ownMedia(own: Post, files: SceneFile[], out: Map<string, SceneFile>): M
 /** The video's length, or a little past its last frame when that isn't known. */
 const secondsOf = (own: Post, drawn: SceneFile[]) => own.seconds ?? (drawn.at(-1)?.at ?? 0) + 3;
 
-/** The feed, then the page each act ends on. `viewer` is which of the test's people is looking, counted from 0: it only moves the tested post's place. */
+/** The feed, then the page each act ends on. `viewer` is which of the test's people is looking, counted from 0: it only moves the posts about, the tested one included. */
 export function feedScene(subject: Subject, files: SceneFile[], device: Device, viewer = 0): Scene {
-  const own = readPost(subject), { style } = own, text = clean(own.text), url = webAddress(own.finalUrl) ?? webAddress(addresses(text)[0]?.words ?? ""), host = url ? hostOf(url) : "";
+  const own = readPost(subject), { style } = own, text = clean(own.text), url = webAddress(own.finalUrl), host = url ? hostOf(url) : addressIn(text) ?? "";
   const out = new Map<string, SceneFile>(), css = CSS + (device === "phone" ? PHONE : "") + STYLES[style];
-  const doc = (body: string) => `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Feed</title><style>${css}</style></head><body><header class="top"><div class="wrap">Feed</div></header>${body}</body></html>`;
-  const page = (path: string, body: string) => out.set(path, { name: "page.html", mime: "text/html", bytes: new TextEncoder().encode(doc(body)) });
+  const doc = (body: string, style = css) => `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Feed</title><style>${style}</style></head><body><header class="top"><div class="wrap">Feed</div></header>${body}</body></html>`;
+  const page = (path: string, body: string, style?: string) => out.set(path, { name: "page.html", mime: "text/html", bytes: new TextEncoder().encode(doc(body, style)) });
   const back = (words = "Back to the feed", cls = "back") => `<a class="${cls}" href="${FEED.list}">${words}</a>`;
   const alone = (path: string, body: string) => page(path, `<main class="wrap">${back()}${body}</main>`);
-  const stop = (path: string, words: string) => page(path, `<main class="wrap done"><p>${escape(words)}</p>${back("Back to the feed", "btn")}</main>`);
+  const stop = (path: string, words: string) => page(path, `<main class="wrap done"><p>${escape(words)}</p>${back("Back to the feed", "btn")}</main>`, PLAIN);
 
   const position = feedPosition(own.seed, viewer), name = clean(own.name) || host || "Account", handle = clean(own.handle).replace(/^@+/, "");
+  const film = ownMedia(own, files, out), clipName = own.video?.name, typed = clipName === undefined ? [] : cuesOf(own.speech, secondsOf(own, framesOf(files, clipName)));
+  const cues = typed.length || clipName === undefined ? typed : speechOf(files, clipName);
+  const said = film.kind === "video" ? film.stills.map((s, i) => (s.at === null ? "" : cueAt(cues, s.at, film.stills[i + 1]?.at ?? Infinity))) : [];
   const mine: Item = {
-    own: true, name, handle, text, when: own.sponsored ? "Sponsored" : TIMES[position - 1]!, media: ownMedia(own, files, out), to: OWN,
+    own: true, name, handle, text, said, opens: host || (own.sponsored ? "the advertiser’s website" : "a page outside the feed"), when: own.sponsored ? "Sponsored" : TIMES[position - 1]!, media: film, to: OWN,
     // An ad always has a way through, also with no headline, button or address.
     strip: own.sponsored ? { headline: clean(own.headline), host: host || name, button: clean(own.button) } : null,
   };
@@ -287,10 +299,11 @@ export function feedScene(subject: Subject, files: SceneFile[], device: Device, 
   };
   /** The other ads and two ordinary posts show the same kind of media as the tested post. The rest vary, as a feed does. */
   const alike = (f: Filler, i: number) => !!f.ad || i < 2;
+  /** What a made-up video says, and shows as captions: its own words, a sentence at a time. */
+  const sentences = (f: Filler, n: number) => { const all = f.text.split(/(?<=[.!?])\s+/); return Array.from({ length: n }, (_, k) => all[Math.min(k, all.length - 1)]!); };
   const clip = (i: number, at: number[], captions: boolean): Media => {
-    // Its captions are its own words, a sentence at a time.
-    const said = others[i]!.text.split(/(?<=[.!?])\s+/);
-    return { kind: "video", length: known ? clock(8 + (hash(others[i]!.name) % 38)) : "", stills: at.map((t, k) => ({ at: t, src: drawing(i, k, { frame: t }), words: captions ? said[Math.min(k, said.length - 1)]! : "" })) };
+    const said = sentences(others[i]!, at.length);
+    return { kind: "video", length: known ? clock(8 + (hash(others[i]!.name) % 38)) : "", stills: at.map((t, k) => ({ at: t, src: drawing(i, k, { frame: t }), words: captions ? said[k]! : "" })) };
   };
   const pictures = (i: number, n: number): Media => ({ kind: "pictures", at: 1, srcs: Array.from({ length: n }, (_, k) => drawing(i, k, { tone: k })) });
   const mediaOf = (f: Filler, i: number): Media => {
@@ -300,40 +313,42 @@ export function feedScene(subject: Subject, files: SceneFile[], device: Device, 
     if (style === "video") return clip(i, seconds, false);
     return style === "photo" || i % 2 ? pictures(i, 1) : { kind: "none" };
   };
-  const rest = others.map((f, i): Item => ({
-    own: false, name: f.name, handle: handle ? f.handle : "", text: f.text, when: "", media: mediaOf(f, i), to: linksTo(`${FEED.other}${i + 1}`),
+  const rest = others.map((f, i): Item => {
+    const shows = mediaOf(f, i);
+    return {
+    own: false, name: f.name, handle: handle ? f.handle : "", text: f.text, when: "", media: shows, said: shows.kind === "video" ? sentences(f, shows.stills.length) : [], opens: f.ad?.host ?? addressIn(f.text) ?? "a page outside the feed", to: linksTo(`${FEED.other}${i + 1}`),
     strip: f.ad ? { headline: own.sponsored && !own.headline ? "" : f.ad.headline, host: f.ad.host, button: own.sponsored && !own.button ? "" : f.ad.button } : null,
-  }));
-  const ordinary = rest.filter((p) => !p.strip), ads = rest.filter((p) => p.strip);
+    };
+  });
+  // Each viewer starts further on, so no post keeps its place beside the tested one. A visit started again has the same turn, and so the same feed.
+  const from = <T>(all: T[], by: number) => [...all.slice(by % all.length), ...all.slice(0, by % all.length)];
+  const ordinary = from(rest.filter((p) => !p.strip), viewer + Math.floor(viewer / 6)), ads = from(rest.filter((p) => p.strip), Math.floor(viewer / 3));
   const all = Array.from({ length: rest.length + 1 }, (_, i) => {
     const at = i + 1, p = at === position ? mine : ADS_AT[position].includes(at) ? ads.shift()! : ordinary.shift()!;
     if (!p.own) p.when = p.strip ? "Sponsored" : TIMES[i]!;
     return p;
   });
 
-  // The pages the tested post's links lead to. Those that show more of it keep everything else that can be done to it.
-  const whole = (p: Item, inside: string, all = true) => post(p, `${head(p)}${all ? words(p, null) : words(p, style)}${inside}${strip(p)}${acts(p)}`);
-  if (cutFor(text, style).cut) alone(FEED.more, whole(mine, media(mine) + under(mine) + plays(mine)));
-  if (mine.media.kind === "pictures") for (let at = 2; at <= mine.media.srcs.length; at++) { const p = { ...mine, media: { ...mine.media, at } }; alone(`${FEED.slide}${at}`, whole(p, media(p) + under(p), false)); }
-  if (mine.media.kind === "video") {
-    const { stills } = mine.media, video = own.video!.name, drawn = framesOf(files, video), typed = cuesOf(own.speech, secondsOf(own, drawn)), cues = typed.length ? typed : speechOf(files, video);
-    const frames = (said?: (s: Still, i: number) => string) => (drawn.length ? `<div class="frames">${stills.map((s, i) => still(s, name, said?.(s, i))).join("")}</div>` : media(mine));
-    alone(FEED.watch, whole(mine, `${drawn.length ? `<div class="row"><div class="links"><a href="${FEED.sound}">Turn sound on</a></div></div>` : ""}${frames()}`, false));
-    alone(FEED.sound, whole(mine, cues.length
-      ? frames((s, i) => { const words = s.at === null ? "" : cueAt(cues, s.at, stills[i + 1]?.at ?? Infinity); return `<b>What is said</b><p dir="auto">${words ? escape(words) : "Nothing"}</p>`; })
-      : `<p class="text">No words are spoken, or none could be written out.</p>${frames()}`, false));
+  // The pages a post's links lead to, the same for the tested post and the others. Those that show more of a post keep everything else that can be done to it.
+  const whole = (p: Item, inside: string, all = false) => post(p, `${head(p)}${words(p, all ? null : style)}${inside}${strip(p)}${acts(p)}`);
+  for (const p of [mine, ...rest]) {
+    const m = p.media, { to } = p;
+    // The page of a made-up post is always there. The tested post's only when some of its text is cut.
+    if (!p.own || cutFor(p.text, style).cut) alone(to.more, whole(p, media(p) + under(p) + plays(p), true));
+    if (m.kind === "pictures") for (let at = 2; at <= m.srcs.length; at++) { const turned = { ...p, media: { ...m, at } }; alone(to.slide(at), whole(turned, media(turned) + under(turned))); }
+    if (m.kind === "video" || (m.kind === "card" && m.plays)) {
+      const stills = m.kind === "video" && cover(m) ? m.stills : null, heard = p.said.some(Boolean);
+      const frames = (sound: boolean) => (stills ? `<div class="frames">${stills.map((s, i) => still(s, p.name, sound ? `<b>What is said</b><p dir="auto">${escape(p.said[i] || "Nothing")}</p>` : "")).join("")}</div>` : media(p));
+      alone(to.watch, whole(p, `<div class="row"><div class="links"><a href="${to.sound}">Turn sound on</a></div></div>${frames(false)}`));
+      alone(to.sound, whole(p, heard ? frames(true) : `<p class="text">You can’t make out any words.</p>${frames(false)}`));
+    }
+    stop(to.like, "You liked this.");
+    stop(to.share, "You shared this.");
+    stop(to.hide, "You won’t see this again.");
+    stop(to.sent, "Your comment was posted.");
+    stop(to.profile, `This opens ${p.name}’s profile. In this study it goes no further.`);
+    stop(to.go, `This opens ${p.opens}. In this study it goes no further.`);
+    alone(to.comment, `<form class="post write" action="${to.sent}" method="get"><label for="comment">Your comment</label><textarea id="comment" name="comment" maxlength="280" dir="auto"></textarea><button class="btn" type="submit">Post</button></form>`);
   }
-  stop(FEED.like, "You liked this.");
-  stop(FEED.share, "You shared this.");
-  stop(FEED.hide, "You won’t see this again.");
-  stop(FEED.sent, "Your comment was posted.");
-  stop(FEED.profile, `This opens ${name}’s profile. In this study it goes no further.`);
-  stop(FEED.go, `This opens ${host || (own.sponsored ? "the advertiser’s website" : "a page outside the feed")}. In this study it goes no further.`);
-  alone(FEED.comment, `<form class="post write" action="${FEED.sent}" method="get"><label for="comment">Your comment</label><textarea id="comment" name="comment" maxlength="280" dir="auto"></textarea><button class="btn" type="submit">Post</button></form>`);
-  // One of the others alone: its whole text, every picture and every still.
-  rest.forEach((p, i) => {
-    const m = p.media, shows = m.kind === "pictures" && m.srcs.length > 1 ? m.srcs.map((_, k) => media({ ...p, media: { ...m, at: k + 1 } })).join("") : media(p) + under(p) + plays(p);
-    alone(`${FEED.other}${i + 1}`, whole(p, shows));
-  });
   return { html: doc(`<main class="wrap">${all.map((p) => inFeed(p, style)).join("")}</main>`), files: out, read: FEED.list, message: ".own" };
 }

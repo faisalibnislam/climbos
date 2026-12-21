@@ -3,7 +3,7 @@ import { adShown, judged } from "./ad.ts";
 import { block, escapeHtml as e, mark, plural, portrait, type FaceSource } from "./figures.ts";
 import { scenePath, stepBefore, underPath } from "./inbox.ts";
 import { kindOf, type Kind } from "./kinds/index.ts";
-import { ARTICLE, BANNER_SIZES, bannersShown, cutText, FEED, isPicture, MOST_SCREENS, PROFILE, readBanner, readPost, SCREENS } from "./post.ts";
+import { ARTICLE, BANNER_SIZES, bannersShown, cutText, FEED, isPicture, missingScreen, MOST_SCREENS, PROFILE, readBanner, readPost, SCREENS } from "./post.ts";
 import { completed, type Persona, type Run, type Setup, type Visit } from "./types.ts";
 
 /** The scene a test is met in. Undefined for the other kinds, and for a prototype played on the open web. */
@@ -15,6 +15,9 @@ const pathsOf = (v: Visit) => v.steps.map((s) => scenePath(s.url));
 /** The number at the end of a path such as /post/3, or null for any other path. */
 const numberAt = (path: string, page: string) => (path.startsWith(page) && /^[1-9]\d*$/.test(path.slice(page.length)) ? Number(path.slice(page.length)) : null);
 const numbersAt = (paths: string[], page: string) => [...new Set(paths.flatMap((p) => numberAt(p, page) ?? []))];
+
+/** How many made-up posts someone tapped: anything done to one is under its own path, and it counts once. */
+const postsAt = (paths: string[]) => new Set(paths.flatMap((p) => /^\/post\/([1-9]\d*)(?:\/|$)/.exec(p)?.[1] ?? [])).size;
 
 /** `stopped` is having done something with it: reading a whole post without a tap leaves no trace, so a report never says who scrolled past. `stoppedAt` is the first step on a page that led to. Hiding it doesn't count. */
 export type FeedActs = { stopped: boolean; stoppedAt: number | null; more: boolean; watched: boolean; sound: boolean; slides: number; liked: boolean; commented: boolean; comment: string | null; shared: boolean; hid: boolean; profile: boolean; clicked: boolean; others: number };
@@ -30,7 +33,7 @@ export function feedActs(v: Visit): FeedActs {
   return {
     stopped: at >= 0, stoppedAt: at < 0 ? null : at, more: on(FEED.more), watched: sound || on(FEED.watch), sound, slides: numbersAt(paths, FEED.slide).length, liked: on(FEED.like),
     commented: on(FEED.sent) || v.steps.some((s, i) => paths[i] === FEED.comment && s.stoppedAt != null), comment,
-    shared: on(FEED.share), hid: on(FEED.hide), profile: on(FEED.profile), clicked: paths.some((p) => underPath(p, FEED.go)), others: numbersAt(paths, FEED.other).length,
+    shared: on(FEED.share), hid: on(FEED.hide), profile: on(FEED.profile), clicked: paths.some((p) => underPath(p, FEED.go)), others: postsAt(paths),
   };
 }
 const engaged = (a: FeedActs) => a.liked || a.commented || a.shared;
@@ -60,8 +63,11 @@ export function feedVersus(runs: Run[]): FeedVersus | null {
   };
 }
 
-/** The numbers of the banners under test that someone clicked, in the order they did. */
-export const bannerActs = (v: Visit): { clicked: number[] } => ({ clicked: numbersAt(pathsOf(v), ARTICLE.go) });
+/** The numbers of the banners under test that someone clicked, in the order they did, and how many of the made-up ads and the article's own links. */
+export function bannerActs(v: Visit): { clicked: number[]; others: number } {
+  const paths = pathsOf(v);
+  return { clicked: numbersAt(paths, ARTICLE.go), others: numbersAt(paths, ARTICLE.other).length + numbersAt(paths, ARTICLE.more).length };
+}
 /** Every banner under test with its number, which is its place among the subject's files. */
 function bannersOf(setup: Setup): { n: number; name: string; slot: string | null }[] {
   const subject = setup.subject!, numbers = subject.files.flatMap((f, i) => (isPicture(f.mime) ? [i + 1] : []));
@@ -72,12 +78,12 @@ function bannersSeen(setup: Setup, v: Visit): number[] {
   const turn = kindOf(setup).rotates ? adShown(setup, v.persona.id, v.device).turn : 0;
   return [...new Set([...bannersShown(setup.subject!, v.device, turn), ...bannerActs(v).clicked])];
 }
-/** `shown` is how many readers could see that banner: not every size fits every page. */
-export type BannerSummary = { readers: number; clicked: number; sizes: { name: string; slot: string | null; clicked: number; shown: number }[] };
+/** `others` is how many readers clicked something else, and `shown` how many could see that banner: not every size fits every page. */
+export type BannerSummary = { readers: number; clicked: number; others: number; sizes: { name: string; slot: string | null; clicked: number; shown: number }[] };
 export function bannerSummary(run: Run): BannerSummary | null {
   if (sceneOf(run.setup) !== "article") return null;
   const acts = completed(run).map((v) => ({ ...bannerActs(v), seen: bannersSeen(run.setup, v) }));
-  return { readers: acts.length, clicked: acts.filter((a) => a.clicked.length).length, sizes: bannersOf(run.setup).map(({ n, name, slot }) => ({ name, slot, clicked: acts.filter((a) => a.clicked.includes(n)).length, shown: acts.filter((a) => a.seen.includes(n)).length })) };
+  return { readers: acts.length, clicked: acts.filter((a) => a.clicked.length).length, others: acts.filter((a) => a.others).length, sizes: bannersOf(run.setup).map(({ n, name, slot }) => ({ name, slot, clicked: acts.filter((a) => a.clicked.includes(n)).length, shown: acts.filter((a) => a.seen.includes(n)).length })) };
 }
 
 export type ProfileActs = { more: boolean; linked: boolean; followed: boolean; messaged: boolean; posts: number };
@@ -97,6 +103,17 @@ const screensOf = (v: Visit) => pathsOf(v).flatMap((p) => { const n = p === SCRE
 export type ScreenActs = { reached: number; finished: boolean; dead: number };
 export const screenActs = (v: Visit): ScreenActs => ({ reached: Math.max(1, ...screensOf(v)), finished: pathsOf(v).includes(SCREENS.end), dead: v.steps.filter((s) => s.act.action === "click" && s.nothingHappened).length });
 export type ScreensSummary = { visitors: number; finished: number; screens: { n: number; saw: number; leftHere: number }[] };
+/** The screens someone came to that couldn't be shown: their pages say so in their title. */
+const missedBy = (v: Visit) => { const paths = pathsOf(v); return [...new Set(v.steps.flatMap((s, i) => { const n = paths[i] === SCREENS.first ? 1 : numberAt(paths[i]!, SCREENS.screen); return n && s.pageTitle === missingScreen(n) ? [n] : []; }))]; };
+/**
+ * The uploaded screens that couldn't be shown to anyone who came to them, for the report to name. `name` is the file, or null after a PDF, whose pages make the numbers part ways.
+ * One that nobody came to isn't known from a run, and isn't here.
+ */
+export function screensMissing(run: Run): { n: number; name: string | null }[] {
+  if (sceneOf(run.setup) !== "screens") return [];
+  const files = run.setup.subject!.files;
+  return [...new Set(run.visits.flatMap(missedBy))].sort((a, b) => a - b).map((n) => ({ n, name: files.slice(0, n).every((f) => isPicture(f.mime)) ? files[n - 1]?.name ?? null : null }));
+}
 /** One row per screen, up to the furthest anyone reached. Someone who got to the end left on no screen. */
 export function screensSummary(run: Run): ScreensSummary | null {
   if (sceneOf(run.setup) !== "screens") return null;
@@ -116,19 +133,19 @@ export function didLine(setup: Setup, v: Visit): string | null {
       a.commented ? (a.comment ? `wrote “${a.comment}”` : "commented") : paths.includes(FEED.comment) && "started a comment and didn't post it",
       a.shared && "shared it", a.profile && "opened the account's profile", a.clicked && `tapped through at step ${stepBefore(v, paths.findIndex((p) => underPath(p, FEED.go)))}`, a.hid && "hid it",
     ], "did nothing with it");
-    return `  in the feed: ${did}${a.others ? `, opened ${count(a.others, "other post")}` : ""}`;
+    return `  in the feed: ${did}${a.others ? `, tapped ${count(a.others, "other post")}` : ""}`;
   }
   if (scene === "article") {
-    const all = bannersOf(setup);
-    return `  on the article: ${said(bannerActs(v).clicked.map((n) => { const slot = all.find((b) => b.n === n)?.slot; return slot ? `clicked the ${slot} banner` : `clicked banner ${n}`; }), bannersSeen(setup, v).length ? "clicked no banner" : "was shown no banner")}`;
+    const all = bannersOf(setup), a = bannerActs(v);
+    return `  on the article: ${said(a.clicked.map((n) => { const slot = all.find((b) => b.n === n)?.slot; return slot ? `clicked the ${slot} banner` : `clicked banner ${n}`; }), bannersSeen(setup, v).length ? "clicked no banner" : "was shown no banner")}${a.others ? `, clicked ${a.others === 1 ? "1 other link or ad" : `${a.others} other links or ads`}` : ""}`;
   }
   if (scene === "profile") {
     const a = profileActs(v);
     return `  on the profile: ${said([a.followed && "followed", a.linked && "opened the link", a.messaged && "opened a message", a.posts > 0 && `opened ${count(a.posts, "post")}`, a.more && "read the whole description"], "only looked")}`;
   }
   if (scene === "screens") {
-    const a = screenActs(v);
-    return `  in the prototype: ${said([`reached screen ${a.reached}`, a.finished && "reached the end", a.dead > 0 && `${count(a.dead, "click")} did nothing`], "")}`;
+    const a = screenActs(v), missed = missedBy(v).sort((x, y) => x - y);
+    return `  in the prototype: ${said([`reached screen ${a.reached}`, a.finished && "reached the end", missed.length > 0 && `came to screen${missed.length === 1 ? "" : "s"} ${missed.join(" and ")}, which couldn't be shown (a fault of the test, not of the design)`, a.dead > 0 && `${count(a.dead, "click")} did nothing`], "")}`;
   }
   return null;
 }
@@ -165,15 +182,16 @@ function part(run: Run, from?: FaceSource): Part | null {
     const names = article.sizes.map((s) => (s.slot ? `${s.name}, ${s.slot.replace("x", " × ")}` : s.name)), seen = new Map<string, number>();
     // Two banners of one size are told apart by their order.
     const named = names.map((name) => { const n = (seen.get(name) ?? 0) + 1; seen.set(name, n); return names.filter((x) => x === name).length > 1 ? `${name} (${n})` : name; });
-    return { title: "What readers did on the article", note: `Shown to ${plural(article.readers, "reader")}, beside made-up ads. Not every size fits every page, so each is counted out of the readers who could see it.`, body: `<div class=rf-units>${row("Clicked a banner", article.clicked, article.readers)}${article.sizes.map((s, i) => row(named[i]!, s.clicked, s.shown, s.shown ? `${s.clicked} of ${s.shown} who could see it` : "Not shown")).join("")}</div>${caveat}` };
+    return { title: "What readers did on the article", note: `Shown to ${plural(article.readers, "reader")}, beside made-up ads. Not every size fits every page, so each is counted out of the readers who could see it.`, body: `<div class=rf-units>${row("Clicked a banner", article.clicked, article.readers)}${row("Clicked something else", article.others, article.readers)}${article.sizes.map((s, i) => row(named[i]!, s.clicked, s.shown, s.shown ? `${s.clicked} of ${s.shown} who could see it` : "Not shown")).join("")}</div>${caveat}` };
   }
   if (profile) return {
     title: "What visitors did on the profile", note: `Shown to ${plural(profile.visitors, "visitor")}. ${SEVERAL}`,
     body: `${rows([["Followed", profile.followed], ["Opened the link", profile.linked], ["Opened a message", profile.messaged], ["Opened a post", profile.opened], ["Read the whole description", profile.more], ["Did none of these", profile.nothing]], profile.visitors)}${caveat}`,
   };
   if (screens) {
-    const of = screens.visitors;
-    return { title: "How far visitors got", note: `Shown to ${plural(of, "visitor")}, one screen after another.`, body: `<div class=rf-units>${screens.screens.map((s) => row(`Screen ${s.n}`, s.saw, of, `${s.saw} of ${of} saw it, ${s.leftHere} left here`)).join("")}${row("Reached the last screen", screens.finished, of)}</div>${caveat}` };
+    const of = screens.visitors, missing = screensMissing(run), lost = new Set(missing.map((m) => m.n));
+    const list = missing.map((m) => (m.name ? `${m.n} (${m.name})` : `${m.n}`)).join(", ");
+    return { title: "How far visitors got", note: `Shown to ${plural(of, "visitor")}, one screen after another.`, body: `<div class=rf-units>${screens.screens.map((s) => (lost.has(s.n) ? row(`Screen ${s.n}`, 0, 0, "Couldn’t be shown") : row(`Screen ${s.n}`, s.saw, of, `${s.saw} of ${of} saw it, ${s.leftHere} left here`))).join("")}${row("Reached the last screen", screens.finished, of)}</div>${missing.length ? note(`${missing.length === 1 ? "This screen" : "These screens"} couldn’t be shown, so nobody saw ${missing.length === 1 ? "it" : "them"}: ${list}. Upload ${missing.length === 1 ? "it" : "them"} again as PNG or JPEG.`) : ""}${caveat}` };
   }
   return null;
 }
