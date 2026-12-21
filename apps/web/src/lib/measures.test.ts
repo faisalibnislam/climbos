@@ -1,6 +1,7 @@
 import { describe, expect, test } from "vitest";
 import type { SubjectType } from "@climbos/engine";
-import { bestModels, measureName, measuresFor, namesOfSides, simLine, simMissing } from "./measures";
+import { bestModels, measureName, measuresFor, simLine, simMissing } from "./measures";
+import { namesOfSides } from "./side-names";
 import { wordsOf } from "./test-types";
 
 const words = (type: SubjectType) => wordsOf({ subject: { type, title: "", files: [], fields: {} } as never });
@@ -53,6 +54,7 @@ describe("what a comparison's sides are called", () => {
   test("competitors go by name, versions as the comparison names them", () => {
     expect(namesOfSides([row(1), row(0), row(2)])).toEqual(new Map([[0, "site0.example"], [1, "site1.example"], [2, "site2.example"]]));
     expect([...namesOfSides([0, 1, 2].map((n) => row(n, { relation: "versions", subject: "newsletter", title: `Line ${n}` }))).values()]).toEqual(["Original", "Option A", "Option B"]);
+    expect([...namesOfSides([0, 1, 2].map((n) => row(n, { relation: "versions", subject: "searchAd" }))).values()]).toEqual(["Original", "Option A", "Option B"]);
     expect([...namesOfSides([0, 1].map((n) => row(n, { relation: "versions" }))).values()]).toEqual(["Version A", "Version B"]);
   });
   test("a deleted side doesn't rename the others", () => {

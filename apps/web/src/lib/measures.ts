@@ -1,5 +1,5 @@
 // What a team can say really happened, by type of test, and the simulated count that stands beside it. Counts only, never a forecast.
-import { KINDS, sideNames, type Relation, type Run, type SubjectType } from "@climbos/engine";
+import { KINDS, type SubjectType } from "@climbos/engine";
 import { SIM_OF, type Signals } from "@climbos/cloud/agreement";
 import { typeLook, type Words } from "./test-types";
 
@@ -25,18 +25,6 @@ export function simMissing(m: Measure, signals: Signals | null, words: Words): s
   if (!signals) return "No simulated number to show: this test finished before climbOS started keeping them.";
   if (signals.people < 1) return `No simulated number to show: no ${words.many} finished this test.`;
   return "This kind of test has no simulated number to show beside it.";
-}
-
-type Side = { side: number; host: string; title: string | null; subject: string | null; relation: Relation | null };
-/** Each side's name by its number, the way the comparison names it. A deleted side leaves the others' names alone. */
-export function namesOfSides(rows: Side[]): Map<number, string> {
-  const first = rows[0];
-  if (!first) return new Map();
-  // The engine names sides by their place, so a missing one is filled with any other.
-  const all = Array.from({ length: Math.max(2, ...rows.map((r) => r.side + 1)) }, (_, n) => rows.find((r) => r.side === n) ?? first)
-    .map((r) => ({ setup: { url: `https://${r.host}`, ...(r.subject ? { subject: { type: r.subject, title: r.title ?? "", files: [], fields: {} } } : {}) } }) as unknown as Run);
-  const names = sideNames(all[0]!, all[1]!, first.relation ?? "competitor", all.slice(2));
-  return new Map(rows.map((r) => [r.side, names[r.side]!] as const).sort((a, b) => a[0] - b[0]));
 }
 
 /** "Search ads", the way a list names a type's tests. */

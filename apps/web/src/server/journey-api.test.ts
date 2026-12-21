@@ -61,3 +61,24 @@ describe("an ad and its landing page", () => {
     expect((await list(who, {})).map((t) => t.comparison && t.comparison.side)).toEqual(["ad", "landing_page", "other"]);
   });
 });
+
+describe("two sets of headlines", () => {
+  const sides = (o: object = {}) => [0, 1].map((n) => row(n, "finished", ad(n ? 4 : 0), { relation: "versions", subject: "searchAd", title: "emergency plumber", counted: true, ...o }));
+  test("the API says which got more clicks, and by what they were compared", async () => {
+    cloud.rows = sides();
+    expect(await compare(who, "ad")).toMatchObject({ sides: ["Original", "Option A"], compared_by: "clicks", stood_out: "Option A", too_close_to_call: false });
+  });
+  test("a side too few noticed is compared all the same, in the API and the export", async () => {
+    const missed = ad(0);
+    cloud.rows = [row(0, "finished", { ...missed, visits: missed.visits.map((v) => ({ ...v, interview: { ...v.interview!, noticed: false } })) }, { relation: "versions", subject: "searchAd", title: "emergency plumber" }), sides()[1]!];
+    expect(await compare(who, "ad")).toMatchObject({ scores: [], stood_out: "Option A", no_grade: [{ side: "Original", why: "No grade: too few searchers noticed the ad." }] });
+    const { html } = await exportPair({ token: "t", team: null }, "ad");
+    expect(html).toContain("Option A got more clicks in this test");
+    expect(html).toContain("Original has no grade: too few searchers noticed the ad.");
+  });
+  test("a website comparison has none of these fields", async () => {
+    cloud.rows = [row(0, "finished", page, { relation: "competitor", subject: null }), row(1, "finished", page, { relation: "competitor", subject: null })];
+    const r = await compare(who, "ad");
+    for (const k of ["compared_by", "stood_out", "no_grade"]) expect(r).not.toHaveProperty(k);
+  });
+});

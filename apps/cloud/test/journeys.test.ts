@@ -318,3 +318,16 @@ describe("the line of waiting tests", () => {
     expect(await message(create(t, ann, site))).toBe("20 tests are waiting already, and 20 of them are landing pages that wait for their ad test. Finish or stop those ad tests first.");
   });
 });
+
+test("a shared landing page says its visitors came from the ad, and no other shared report does", async () => {
+  const t = start(), ann = await ready(t), p = await pair(t, ann);
+  for (const id of [p.ad._id, p.page._id]) await patch(t, id, { status: "finished" });
+  const plain = await create(t, ann, site);
+  await patch(t, (await t.run(async (c) => (await c.db.query("runs").withIndex("by_uuid", (q) => q.eq("uuid", plain.uuid)).unique())!._id)), { status: "finished" });
+  const seen = async (uuid: string) => { const { share } = await t.mutation(i.shares.create, { ...ann, uuid }); return await t.query(i.shares.view, { share, host: null }); };
+  expect(await seen(p.page.uuid)).toMatchObject({ fromAd: true });
+  expect(await seen(p.ad.uuid)).toMatchObject({ fromAd: false });
+  expect(await seen(plain.uuid)).toMatchObject({ fromAd: false });
+  // The pair itself stays private.
+  expect(await seen(p.page.uuid)).not.toHaveProperty("pair");
+});

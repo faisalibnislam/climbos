@@ -333,7 +333,7 @@ export const pair = internalQuery({
     const { team, user } = await caller(ctx, args.token, args.team, "runs:read");
     const rows = (await ctx.db.query("runs").withIndex("by_pair", (q) => q.eq("pair", args.pair)).take(4)).filter((r) => r.team === team._id && !r.deletedAt).sort((a, b) => (a.side ?? 0) - (b.side ?? 0));
     if (!rows.length) fail("not_found", "That comparison doesn’t exist.");
-    return await Promise.all(rows.map(async (r) => ({ ...(await whole(ctx, r)), mine: user !== undefined && r.by === user._id })));
+    return await Promise.all(rows.map(async (r) => ({ ...(await whole(ctx, r)), mine: user !== undefined && r.by === user._id, /** Its counts were kept, so an email comparison goes by opens. */ counted: r.signals !== undefined })));
   },
 });
 

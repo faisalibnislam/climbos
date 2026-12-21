@@ -1,10 +1,11 @@
 // The report as one page: for exports, shared links, the API and MCP.
 import "server-only";
-import { earlierOf } from "@climbos/cloud/same";
+import { earlierOf, landing } from "@climbos/cloud/same";
 import type { Result } from "@climbos/cloud/client";
 import { faceOf, faceUrl, inLanguage, journey, journeyHtml, languages, phrases, reportHtml, slidesHtml, versusHtml, type Brand, type ReportPart, type Run } from "@climbos/engine";
 import { AD_UNFINISHED } from "@climbos/cloud/journeys";
 import { isOver, journeyNow } from "@/lib/journey";
+import { namesOfSides } from "@/lib/side-names";
 import { cloud, CloudError, env } from "./cloud";
 import { studyHtml } from "./study-html";
 import { assemble } from "./tests";
@@ -41,7 +42,7 @@ export async function exportHtml(who: Who, uuid: string, o: { pdf: boolean; time
   const words = o.language ? await wordsOf(who, uuid, o.language) : null;
   const run = assemble(stored), [brand, face, list] = await Promise.all([cloud("shares.brand", who).then(brandOf), facesOf(run), cloud("runs.list", { ...who, before: stored.date, limit: 200 })]);
   const before = earlierOf(stored, list), previous: Run | undefined = before && assemble(await cloud("runs.get", { ...who, uuid: before.uuid }));
-  const html = await withPictures((pic) => reportHtml(run, { brand, face, previous, pdf: o.pdf, timeZone: words ? "UTC" : o.timeZone, parts: o.parts, picture: (name, use) => (o.pdf && use === "step" ? "" : (pic(name) ?? "")) }), (name) => cloud("runs.image", { ...who, uuid, name }));
+  const html = await withPictures((pic) => reportHtml(run, { brand, face, previous, fromAd: landing(stored), pdf: o.pdf, timeZone: words ? "UTC" : o.timeZone, parts: o.parts, picture: (name, use) => (o.pdf && use === "step" ? "" : (pic(name) ?? "")) }), (name) => cloud("runs.image", { ...who, uuid, name }));
   return { html: words ? inLanguage(html, words, o.language!) : html, host: stored.host };
 }
 /** The report as a slide deck, with the team's branding. Each top finding brings its screenshot. */
@@ -68,7 +69,7 @@ export async function textsOf(who: Who, uuid: string, language: string) {
   const [brand, list, kept] = await Promise.all([cloud("shares.brand", who).then((b) => b && { ...b, logo: undefined }), cloud("runs.list", { ...who, before: stored.date, limit: 200 }), cloud("afterwards.text", { ...who, uuid, key: `language:${language}` })]);
   const run = assemble(stored), before = earlierOf(stored, list), previous = before && assemble(await cloud("runs.get", { ...who, uuid: before.uuid })), known = kept ? (JSON.parse(kept) as Record<string, string>) : {};
   const names = [...run.setup.personas.flatMap((p) => [p.name, p.name.split(" ")[0]!]), run.site?.name ?? "", brand?.company ?? "", "climbOS"], picture = () => "";
-  const all = new Set([{ previous, pdf: true }, { previous, pdf: false }, {}].flatMap((o) => phrases(reportHtml(run, { brand, timeZone: "UTC", picture, ...o }), names)));
+  const all = new Set([{ previous, pdf: true }, { previous, pdf: false }, {}].flatMap((o) => phrases(reportHtml(run, { brand, timeZone: "UTC", picture, fromAd: landing(stored), ...o }), names)));
   return { known, missing: [...all].filter((t) => !Object.hasOwn(known, t)) };
 }
 /** Both sides of a comparison. An ad and its page are ready once the ad test has finished and the page’s test is over, with or without a report: when nobody clicked, that is the result. */
@@ -78,10 +79,10 @@ export async function pairOf(who: Who, pair: string) {
     if (!b) throw new CloudError("invalid", "One of the two tests was deleted. Read the report of the other one instead.");
     if (isOver(a) && a.status !== "finished") throw new CloudError("invalid", AD_UNFINISHED);
     if (a.status !== "finished" || !isOver(b)) throw new CloudError("invalid", "The numbers are ready when the ad test has finished and the landing page test is over.");
-    return { a: assemble(a), b: assemble(b), more: [], relation: a.relation, host: a.host, sides: [a, b] as const };
+    return { a: assemble(a), b: assemble(b), more: [], relation: a.relation, host: a.host, sides: [a, b] as const, counted: true, names: undefined };
   }
   if (!a?.relation || !b || [a, b, ...more].some((r) => r.status !== "finished")) throw new CloudError("invalid", "The comparison is ready when every test has finished.");
-  return { a: assemble(a), b: assemble(b), more: more.map(assemble), relation: a.relation, host: a.host, sides: [a, b] as const };
+  return { a: assemble(a), b: assemble(b), more: more.map(assemble), relation: a.relation, host: a.host, sides: [a, b] as const, counted: [a, b, ...more].every((r) => r.counted !== false), names: a.relation === "versions" ? [...namesOfSides([a, b, ...more]).values()] : undefined };
 }
 /** Why the page's test ended without a report, though people clicked. */
 function brokeOff(ad: Run, page: Run, [a, b]: Awaited<ReturnType<typeof pairOf>>["sides"]) {
@@ -89,8 +90,8 @@ function brokeOff(ad: Run, page: Run, [a, b]: Awaited<ReturnType<typeof pairOf>>
   return now?.state === "stopped" ? [now.text, now.more].filter(Boolean).join(" ") : undefined;
 }
 export async function exportPair(who: Who, pair: string) {
-  const { a, b, more, relation, host, sides } = await pairOf(who, pair), [brand, face] = await Promise.all([cloud("shares.brand", who).then(brandOf), facesOf(a)]);
-  return { html: relation === "adToPage" ? journeyHtml(a, b, { host, brand, face, broke: brokeOff(a, b, sides) }) : versusHtml(a, b, relation, { brand, face, more }), host };
+  const { a, b, more, relation, host, sides, counted, names } = await pairOf(who, pair), [brand, face] = await Promise.all([cloud("shares.brand", who).then(brandOf), facesOf(a)]);
+  return { html: relation === "adToPage" ? journeyHtml(a, b, { host, brand, face, broke: brokeOff(a, b, sides) }) : versusHtml(a, b, relation, { brand, face, more, counted, names }), host };
 }
 export async function pdfOf(html: string) {
   const r = await fetch(`${env("RUNNER_URL")}/pdf`, { method: "POST", headers: { authorization: `Bearer ${env("RENDER_SECRET")}`, "content-type": "text/html" }, body: html, signal: AbortSignal.timeout(90_000) }).catch(() => null);

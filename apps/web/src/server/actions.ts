@@ -166,8 +166,8 @@ export const custom = {
     await subjectVersions({ token: signedIn(a), team: p.team, source: "web" }, String(p.uuid), Array.isArray(p.options) ? p.options.map((o) => ({ subject: String(o?.subject ?? ""), preview: String(o?.preview ?? "") })) : [],
       { finding: String(p.finding), credit: p.credit === true }),
   /** Fix and test again for a search ad: two sets of headlines and descriptions climbOS writes for a finding about them, with what testing them may spend. Members and up. */
-  "tests.adOptions": async (a: Ask, p: { team: Team; uuid: string; finding: string }) =>
-    await adOptions({ token: signedIn(a), team: p.team }, String(p.uuid), String(p.finding), a.request.signal),
+  "tests.adOptions": async (a: Ask, p: { team: Team; uuid: string; finding: string; /** The `set` to write others than. */ fresh?: string }) =>
+    await adOptions({ token: signedIn(a), team: p.team }, String(p.uuid), String(p.finding), a.request.signal, typeof p.fresh === "string" ? p.fresh.slice(0, 40) : undefined),
   /** Tests the original ad beside one or two sets the person chose, with the same searchers and results page. `credit` for a report a chat app made. */
   "tests.compareAds": async (a: Ask, p: { team: Team; uuid: string; finding: string; options: { headlines: string[]; descriptions: string[] }[]; credit?: boolean }) => {
     const list = (v: unknown) => (Array.isArray(v) ? v.slice(0, 50).map((t) => String(t).slice(0, 1000)) : []);
