@@ -21,7 +21,7 @@ export const profile: Kind = {
   parts: ["bio", "posts", "address"],
   caveat: "Simulated visitors are good at finding problems. They don’t predict follower growth.",
   says: {
-    technology: ["You find apps hard and don't know many common symbols, such as a three-line menu icon.", "You manage the apps you know, but unusual layouts and jargon slow you down.", "You use social apps every day without trouble.", "You know how social apps work and check who is behind an account."],
+    technology: ["You find apps hard and don't know many common symbols, such as a three-line menu icon.", "You manage the apps you know, but unusual layouts and jargon slow you down.", "You find your way around most apps without trouble.", "You know how social apps work and check who is behind an account."],
     trust: ["You trust accounts easily.", "You trust an account that looks decent.", "You want signs that an account is real before you trust it.", "You are suspicious of every account until it proves itself."],
     it: "this profile", media: socialHabit,
   },

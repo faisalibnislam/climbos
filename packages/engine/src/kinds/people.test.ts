@@ -42,6 +42,8 @@ describe("a person's work and media", () => {
         return text.split("\n").filter((l) => l.startsWith("- Media: "));
       });
       for (const l of lines) expect(l).toHaveLength(1);
+      // How good someone is with apps says nothing about how often they open them.
+      for (const techSkill of [10, 40, 60, 95]) expect(E.person({ ...busy, techSkill, media: { ...media, networks: [] } }, "phone", k.wants, k)).not.toMatch(/every day/);
       expect(lines.map((l) => l[0])).toEqual(["- Media: You seldom open social apps.", "- Media: You open a social app now and then.", "- Media: You use social apps most days.", "- Media: You are on social apps many times a day."]);
     }
   });

@@ -30,7 +30,7 @@ const feed = (type: Extract<SubjectType, "socialAd" | "socialPost">, noun: "ad" 
     type, noun: `social ${noun}`, plural: `social ${noun}s`, reader: "viewer", readers: "viewers", place: "feed",
     study, studyName: "feed study", act: reworded(text.act, ofFeed), interview, wants: ["media"], scene: "feed", rotates: true, parts, caveat,
     says: {
-      technology: ["You find apps hard and don't know many common symbols, such as a three-line menu icon.", "You manage the apps you know, but unusual layouts and jargon slow you down.", "You use social apps every day without trouble.", "You know how feeds work and why you are shown what you see."],
+      technology: ["You find apps hard and don't know many common symbols, such as a three-line menu icon.", "You manage the apps you know, but unusual layouts and jargon slow you down.", "You find your way around most apps without trouble.", "You know how feeds work and why you are shown what you see."],
       trust: ["You trust what you see in a feed easily.", "You trust an account that looks decent.", "You want signs that an account is real before you trust it.", "You are suspicious of every account until it proves itself."],
       it: "this feed", media: socialHabit,
     },
