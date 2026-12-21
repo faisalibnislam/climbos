@@ -12,6 +12,7 @@ import { type Anchor, CommentButton, CommentsPanel, CommentsProvider, CommentsTo
 import { manages, useApp, spends } from "./app";
 import { Follow, severity } from "./problems";
 import { AudienceBar } from "./study";
+import { TechnicalExtra } from "./report-technical-extra";
 import { Badge } from "./visitors";
 import { isNegative, moodIcon, StepPicture, type Stored } from "./test";
 
@@ -59,7 +60,7 @@ export function Report({ run, info, testAgain, testFully }: { run: Run; info: St
       <div className="flex min-h-0 flex-1">
         <div ref={body} className="flex min-h-0 min-w-0 flex-1 flex-col">
           {tab === "visitors" ? <Replay run={run} id={info.uuid} visitor={q.get("visitor")} step={Number(q.get("step")) || 0} go={go} /> : (
-            <Scroll key={tab} width="max-w-[1080px]">{tab === "overview" ? <>{info.retest && <Retested run={run} info={info} />}<Overview run={run} id={info.uuid} go={go} />{run.setup.quick && <QuickNext onClick={testFully} />}</> : tab === "findings" ? <Findings run={run} id={info.uuid} go={go} /> : tab === "groups" ? <Groups run={run} /> : tab === "technical" ? <Technical run={run} place={info.place} /> : <Compare run={run} info={info} testAgain={testAgain} />}</Scroll>
+            <Scroll key={tab} width="max-w-[1080px]">{tab === "overview" ? <>{info.retest && <Retested run={run} info={info} />}<Overview run={run} id={info.uuid} go={go} />{run.setup.quick && <QuickNext onClick={testFully} />}</> : tab === "findings" ? <Findings run={run} id={info.uuid} go={go} /> : tab === "groups" ? <Groups run={run} /> : tab === "technical" ? <Technical run={run} place={info.place} uuid={info.uuid} /> : <Compare run={run} info={info} testAgain={testAgain} />}</Scroll>
           )}
         </div>
         <CommentsPanel />
@@ -265,7 +266,7 @@ export function Groups({ run, kinds = groupKinds, named }: { run: Run; kinds?: G
 }
 
 const results: Record<Check["result"], [IconName, string, string]> = { pass: ["circle-check", "text-sage", "Pass"], warning: ["circle-exclamation", "text-amber", "Could be better"], fail: ["circle-xmark", "text-red", "Problem"], notChecked: ["circle-minus", "text-fg-3", "Not checked"] };
-export function Technical({ run, place }: { run: Run; place: string }) {
+export function Technical({ run, place, uuid }: { run: Run; place: string; /** Shows the site's check history. */ uuid?: string }) {
   const a = run.audit, score = a ? technical(a) : null;
   if (!a) return <Empty icon="circle-minus" title="No technical checks" />;
   return (
@@ -273,6 +274,7 @@ export function Technical({ run, place }: { run: Run; place: string }) {
       <p className="text-fg-2">Measured by climbOS on {plural(a.pages.length, "page")} with Safari’s engine, from {place === "mac" ? "a Mac" : "a server in the United States"}.{score !== null && ` Technical score: ${whole(score)} of 100. Only the accessibility checks count toward the grade.`}</p>
       <div className="rounded-card border border-line-2 p-4"><Chart html={`<div class=rf>${squares(run)}</div>`} /></div>
       {ids<CheckArea>("check").map((area) => { const checks = a.checks.filter((c) => c.area === area); return checks.length > 0 && <Card key={area} title={title("check", area)}>{checks.map((c) => { const [icon, color, word] = results[c.result]; return <Pad key={c.id} className="flex items-start gap-2.5"><Icon name={icon} label={word} className={cx("mt-0.5", color)} /><div className="min-w-0"><p className="font-semibold">{c.title}{c.weight === 0 && <span className="font-normal text-fg-3"> · Not graded</span>}</p><p className="text-fg-2">{c.detail}</p>{c.examples.length > 0 && <details className="group pt-1"><summary className="flex w-fit list-none items-center gap-1.5 rounded-tiny text-sage [&::-webkit-details-marker]:hidden"><Icon name="chevron-right" size={9} className="transition-transform group-open:rotate-90" />Examples</summary><ul className="flex flex-col gap-1 pt-1 text-meta text-fg-2">{c.examples.map((x) => <li key={x} className="line-clamp-3 break-all">{x}</li>)}</ul></details>}</div></Pad>; })}</Card>; })}
+      <TechnicalExtra run={run} uuid={uuid} />
     </div>
   );
 }

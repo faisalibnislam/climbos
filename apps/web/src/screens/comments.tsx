@@ -21,7 +21,7 @@ const EVERY = 15_000;
 
 type Target = { thread: string } | { anchor: Anchor };
 type Comments = {
-  data: Data | undefined; error: string | null; uuid: string; open: boolean; target: Target | null;
+  data: Data | undefined; error: string | null; uuid: string; /** The combined report of an audience test, when the comments are on that. */ study?: string; open: boolean; target: Target | null;
   show: (target?: Target) => void; hide: () => void;
   /** Words for where a thread is, such as a problem's title. */
   label: (a: Anchor) => string;
@@ -32,8 +32,8 @@ const Context = createContext<Comments | null>(null);
 export const useComments = () => useContext(Context);
 
 /** Loads a report's comments and keeps them fresh. A link with ?thread= opens that thread. */
-export function CommentsProvider({ uuid, label, jump, children }: { uuid: string; label: Comments["label"]; jump: Comments["jump"]; children: ReactNode }) {
-  const { team } = useApp(), { data, error } = useData("comments.of", { team, uuid }, EVERY), q = useSearchParams(), linked = q.get("thread");
+export function CommentsProvider({ uuid, study, label, jump, children }: { uuid: string; study?: string; label: Comments["label"]; jump: Comments["jump"]; children: ReactNode }) {
+  const { team } = useApp(), { data, error } = useData("comments.of", { team, uuid, ...(study ? { study } : {}) }, EVERY), q = useSearchParams(), linked = q.get("thread");
   const [open, setOpen] = useState(false), [target, setTarget] = useState<Target | null>(null), jumped = useRef<string | null>(null);
   const show = useCallback((t?: Target) => { setOpen(true); setTarget(t ?? null); if (t && "thread" in t) void call("comments.read", { team, thread: t.thread }).then(() => refresh("comments.inbox")).catch(() => {}); }, [team]);
   const hide = useCallback(() => { setOpen(false); setTarget(null); }, []);
@@ -45,7 +45,7 @@ export function CommentsProvider({ uuid, label, jump, children }: { uuid: string
     show({ thread: linked });
     if (t) jump(t.anchor);
   }, [linked, data, jump, show]);
-  const message = error?.message ?? null, value = useMemo(() => ({ data, error: message, uuid, open, target, show, hide, label, jump }), [data, message, uuid, open, target, show, hide, label, jump]);
+  const message = error?.message ?? null, value = useMemo(() => ({ data, error: message, uuid, study, open, target, show, hide, label, jump }), [data, message, uuid, study, open, target, show, hide, label, jump]);
   return <Context.Provider value={value}>{children}</Context.Provider>;
 }
 
@@ -209,7 +209,7 @@ function NewThread({ anchor, people, quiet }: { anchor: Anchor; people: Person[]
     <div className={cx("flex flex-col gap-2 rounded-card p-3", quiet ? "border border-dashed border-line-2" : "border border-sage/40 bg-lime-soft/40")}>
       {quiet ? <p className="text-meta text-fg-2">About the whole report</p> : <><Where anchor={anchor} />{anchor.kind === "text" && anchor.quote && <Quote text={anchor.quote} />}</>}
       <Composer people={people} focus={!quiet} placeholder={quiet ? "Write a comment" : "Write a comment. Type @ to mention someone"} send={async (body, mentions) => {
-        const id = await call("comments.start", { team, uuid: c.uuid, anchor, body, mentions });
+        const id = await call("comments.start", { team, uuid: c.uuid, anchor, body, mentions, ...(c.study ? { study: c.study } : {}) });
         refresh("comments.of");
         if (!quiet) c.show({ thread: id });
       }} onCancel={quiet ? undefined : () => c.show()} />

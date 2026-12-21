@@ -14,6 +14,7 @@ import { blank, draft, spends, useApp } from "./app";
 import { severity } from "./problems";
 import { ButtonLinkText, Chart, Groups, Point, Replay, Section, Technical, type Entry, type Go } from "./report";
 import { StepPicture } from "./test";
+import { CommentButton, CommentsPanel, CommentsProvider, CommentsToggle, type Anchor } from "./comments";
 import { Badge } from "./visitors";
 
 type Study = Answer<"studies.get">;
@@ -91,15 +92,21 @@ function Combined({ study, running }: { study: Study; running: boolean }) {
     : tab === "groups" ? <Groups key="audience" run={mergedRun(parts)} kinds={["audience", ...groupKinds] as GroupKind[]} named={parts.map((p) => p.name)} />
     : tab === "technical" ? <><p className="mb-4 text-fg-2">Checked once, from {parts[0]!.name}’s test: the site’s own checks don’t depend on who visits.</p><Technical run={parts[0]!.run} place="cloud" /></>
     : tab === "compare" ? <Compare study={study} parts={parts} color={color} /> : null;
-  return (
+  // Comments on the combined report sit with its first remaining test, apart from that test's own threads.
+  const home = study.audiences.find((a) => a.test)?.run;
+  const label = useCallback((a: Anchor) => a.kind === "finding" ? parts.flatMap((p) => p.run.analysis?.findings ?? []).find((f) => (f.problem ?? f.id) === a.key || f.id === a.key)?.title ?? "A problem" : a.kind === "text" ? "A highlight" : "The combined report", [parts]);
+  const jump = useCallback((a: Anchor) => { if (a.kind === "finding") { go("findings"); setTimeout(() => document.getElementById(`m-${a.key}`)?.scrollIntoView({ block: "start", behavior: "smooth" }), 120); } }, []); // eslint-disable-line react-hooks/exhaustive-deps -- `go` only writes the address
+  const page = (
     <>
       <PageHeader width={WIDTH} title={study.host} subtitle={`${plural(study.audiences.length, "audience")} · ${when(study.createdAt)}`} tabs={<Tabs tabs={TABS.map(([i, name]) => ({ id: i, title: name }))} value={tab} onChange={(t) => go(t)} />}>
+        {home && <CommentsToggle />}
         {done && <Button icon="globe" onClick={() => setShares(true)}>Share</Button>}
         {done && <Menu trigger={<Button icon="arrow-up-from-bracket" disabled={busy}>Export</Button>} items={[{ title: "PDF", onClick: () => void download("pdf") }, { title: "Web page", onClick: () => void download("html") }]} />}
         {spends(role) && over && parts.length > 0 && <Button icon="arrows-rotate" onClick={testAgain}>Test again</Button>}
       </PageHeader>
       <AudienceBar study={study.uuid} current={null} />
       {(exporting || error || failed) && <div className="shrink-0 px-gutter pt-4"><div className={cx("mx-auto", WIDTH)}>{exporting ? <Waiting text="Preparing the file" /> : <Notice text={(error ?? failed)!} />}</div></div>}
+      <div className="flex min-h-0 flex-1"><div className="flex min-h-0 min-w-0 flex-1 flex-col">
       {tab === "visitors" && parts.length ? <Visitors parts={parts} color={color} go={go} visitor={q.get("visitor")} step={Number(q.get("step")) || 0} /> : (
         <Scroll key={tab} width={WIDTH}>
           <div className="flex flex-col gap-8">
@@ -112,9 +119,11 @@ function Combined({ study, running }: { study: Study; running: boolean }) {
           </div>
         </Scroll>
       )}
+      </div>{home && <CommentsPanel />}</div>
       {shares && <ShareStudy uuid={study.uuid} onClose={() => setShares(false)} />}
     </>
   );
+  return home ? <CommentsProvider uuid={home} study={study.uuid} label={label} jump={jump}>{page}</CommentsProvider> : page;
 }
 
 /**
@@ -230,9 +239,9 @@ function MergedCard({ parts, m, color, weight, go }: { parts: Part[]; m: MergedF
   const top = lead(m), f = top.finding, part = parts[top.audience]!, look = severity[m.severity as keyof typeof severity];
   const evidence = m.members.flatMap((x) => x.finding.evidence.slice(0, 2).flatMap((e) => { const p = parts[x.audience]!, visit = p.run.visits.find((v) => v.id === e.visitor), step = visit?.steps[e.step]; return visit && step ? [{ p, n: x.audience, visit, step }] : []; })).slice(0, 4), first = evidence[0];
   return (
-    <article className="flex flex-wrap items-start gap-4.5 rounded-card border border-line-2 p-4">
+    <article id={`m-${m.key}`} className="flex flex-wrap items-start gap-4.5 rounded-card border border-line-2 p-4">
       <div className="flex min-w-0 flex-1 basis-80 flex-col gap-2">
-        <div className="flex flex-wrap items-center gap-2"><Tag text={title("severity", m.severity)} icon={look.icon} tone={look.tone} /><span className="text-meta text-fg-2">{title("finding", f.area)} · {Math.round(reachOf(m.reach, weight) * 100)}% reached</span></div>
+        <div className="flex flex-wrap items-center gap-2"><Tag text={title("severity", m.severity)} icon={look.icon} tone={look.tone} /><span className="text-meta text-fg-2">{title("finding", f.area)} · {Math.round(reachOf(m.reach, weight) * 100)}% reached</span><CommentButton anchor={{ kind: "finding", key: m.key }} className="ml-auto" /></div>
         <h2 className="text-title">{f.title}</h2>
         <Reach parts={parts} m={m} color={color} />
         <p className="text-fg-2">{f.detail}</p>
