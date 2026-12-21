@@ -122,6 +122,25 @@ describe("was this useful", () => {
       const got = await leanings(t, owner.team);
       expect(got.map((l) => l.area)).toEqual(areas.slice().reverse().slice(0, 9));
     });
+    test("one person can't set the leaning of a team of two; two people can; a team of one is its own voice", async () => {
+      const t = start(), owner = await join(t, "ann@example.com"), solo = await join(t, "solo@example.com");
+      await report(t, owner.team);
+      await add(t, owner, "me@example.com", "member");
+      // Six votes in one area, all from the same person.
+      await t.run(async (c) => {
+        const run = (await c.db.query("runs").first())!._id, by = (await c.db.query("users").withIndex("by_email", (q) => q.eq("email", "ann@example.com")).unique())!._id;
+        for (let k = 0; k < 6; k++) await c.db.insert("findingVotes", { team: owner.team, run, finding: `F${k}`, area: "forms", useful: true, by, at: Date.now() });
+      });
+      expect(await leanings(t, owner.team)).toEqual([]);
+      await vote(t, owner.team, "forms", false, 1);
+      expect(await leanings(t, owner.team)).toEqual([{ area: "forms", useful: 6, notUseful: 1 }]);
+      // A team with one member: one voter is enough.
+      await t.run(async (c) => {
+        const run = (await c.db.query("runs").first())!._id, by = (await c.db.query("users").withIndex("by_email", (q) => q.eq("email", "solo@example.com")).unique())!._id;
+        for (let k = 0; k < 5; k++) await c.db.insert("findingVotes", { team: solo.team, run, finding: `F${k}`, area: "trust", useful: true, by, at: Date.now() });
+      });
+      expect(await leanings(t, solo.team)).toEqual([{ area: "trust", useful: 5, notUseful: 0 }]);
+    });
     test("runs.claim hands the leanings to the runner", async () => {
       const t = start(), owner = await join(t, "ann@example.com"), uuid = await report(t, owner.team);
       await vote(t, owner.team, "forms", true, 6);

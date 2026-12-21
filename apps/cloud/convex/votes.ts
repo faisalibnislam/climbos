@@ -47,11 +47,14 @@ export const mine = internalQuery({
 /** The areas this team has voted on enough for the report writer to hear. No names and no finding text. */
 export async function leaningsOf(ctx: QueryCtx | MutationCtx, team: Id<"teams">): Promise<Leaning[]> {
   const rows = await ctx.db.query("findingVotes").withIndex("by_team", (q) => q.eq("team", team).gte("at", Date.now() - SPAN)).order("desc").take(MOST);
-  const by = new Map<string, Leaning>();
+  const by = new Map<string, Leaning>(), voters = new Map<string, Set<string>>();
   for (const r of rows) {
+    (voters.get(r.area) ?? voters.set(r.area, new Set()).get(r.area)!).add(r.by);
     const l = by.get(r.area) ?? { area: r.area, useful: 0, notUseful: 0 };
     if (r.useful) l.useful++; else l.notUseful++;
     by.set(r.area, l);
   }
-  return [...by.values()].filter((l) => l.useful + l.notUseful >= ENOUGH).sort((a, b) => b.useful + b.notUseful - (a.useful + a.notUseful) || a.area.localeCompare(b.area)).slice(0, AREAS);
+  // One person alone can't set a team's leaning, unless the team is one person.
+  const people = (await ctx.db.query("members").withIndex("by_team", (q) => q.eq("team", team)).take(2)).length, need = people >= 2 ? 2 : 1;
+  return [...by.values()].filter((l) => l.useful + l.notUseful >= ENOUGH && voters.get(l.area)!.size >= need).sort((a, b) => b.useful + b.notUseful - (a.useful + a.notUseful) || a.area.localeCompare(b.area)).slice(0, AREAS);
 }
