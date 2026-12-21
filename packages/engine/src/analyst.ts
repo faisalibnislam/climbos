@@ -259,18 +259,18 @@ type Draft = {
   strengths: Analysis["strengths"]; group_notes: string[]; earlier: { number: number; still_present: boolean }[]; check_with_people: string[];
 };
 
+/** The step whose action led to the page at `at`: the one before it, where the person was when they clicked. */
+const stepBefore = (v: Visit, at: number) => v.steps[Math.max(0, at - 1)]?.index ?? Math.max(0, at - 1);
 /** What a reader did in the inbox, in a few words. Only what happened is said. */
 const inboxLine = (v: Visit, a: InboxActs) => {
   const n = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`;
   return [
-    a.opened ? `opened the email at step ${v.steps[a.openedAt ?? 0]?.index ?? a.openedAt}` : "didn't open the email",
+    a.opened ? `opened the email at step ${stepBefore(v, a.openedAt ?? 0)}` : "didn't open the email",
     ...(a.drafted ? ["started a reply"] : []), ...(a.replied ? ["pressed Send"] : []), ...(a.spam ? ["reported spam"] : []), ...(a.deleted ? ["deleted it"] : []), ...(a.unsubscribed ? ["unsubscribed"] : []),
     ...(a.clicks ? [`clicked ${n(a.clicks, "link", "links")}`] : []), ...(a.others ? [`opened ${n(a.others, "other email", "other emails")}`] : []),
   ].join(", ");
 };
 
-/** The step whose action led to the page at `at`: the one before it, where the person was when they clicked. */
-const stepBefore = (v: Visit, at: number) => v.steps[Math.max(0, at - 1)]?.index ?? Math.max(0, at - 1);
 /** What a searcher was shown and did on the results page, a line each. Only what happened is said. */
 const adLines = (v: Visit, { acts: a, shown }: { acts: AdActs; shown: Shown }) => {
   const list = (name: string, all: string[]) => (all.length ? [`${name} ${all.map((t) => `“${t}”`).join(" | ")}`] : []);

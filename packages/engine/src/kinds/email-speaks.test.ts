@@ -57,7 +57,9 @@ describe("the analyst places each email finding in a part of the email", () => {
 describe("the analyst reads what each reader did in the inbox", () => {
   it("says who opened the email, when, and what they did", async () => {
     const text = userText(await asked((a) => a.analyse(mailed, run.site!, run.audit!, old.analysis)));
-    expect(text).toMatch(/\n  left: [^\n]*\n  inbox: opened the email at step 1\n/);
+    expect(text).toMatch(/\n  left: [^\n]*\n  inbox: opened the email at step 0\n/);
+    // The step it names is the click itself, on the inbox page.
+    expect(E.scenePath(mailed.visits.find((v) => v.interview)!.steps[0]!.url)).toBe("/");
     expect(text).toContain("  inbox: didn't open the email");
   });
   it("a website's records have no inbox line", async () => {
@@ -67,11 +69,11 @@ describe("the analyst reads what each reader did in the inbox", () => {
     const v = mailed.visits.find((x) => x.interview)!;
     const all: E.InboxActs = { opened: true, openedAt: 1, drafted: true, replied: true, spam: true, deleted: true, unsubscribed: false, clicks: 1, others: 1 };
     const lines = E.transcript(v, undefined, all).split("\n"), left = lines.findIndex((l) => l.startsWith("  left: "));
-    expect(lines[left + 1]).toBe("  inbox: opened the email at step 1, started a reply, pressed Send, reported spam, deleted it, clicked 1 link, opened 1 other email");
-    expect(E.transcript(v, undefined, { ...all, drafted: false, replied: false, spam: false, deleted: false, clicks: 2, others: 3 }).split("\n")[left + 1]).toBe("  inbox: opened the email at step 1, clicked 2 links, opened 3 other emails");
+    expect(lines[left + 1]).toBe("  inbox: opened the email at step 0, started a reply, pressed Send, reported spam, deleted it, clicked 1 link, opened 1 other email");
+    expect(E.transcript(v, undefined, { ...all, drafted: false, replied: false, spam: false, deleted: false, clicks: 2, others: 3 }).split("\n")[left + 1]).toBe("  inbox: opened the email at step 0, clicked 2 links, opened 3 other emails");
     expect(E.transcript(v, undefined, { ...all, opened: false, openedAt: null, drafted: false, replied: false, spam: false, deleted: false, clicks: 0, others: 0 }).split("\n")[left + 1]).toBe("  inbox: didn't open the email");
     expect(E.transcript(v)).not.toContain("inbox:");
-    expect(E.transcript(v, undefined, { ...all, drafted: false, replied: false, spam: false, deleted: false, unsubscribed: true, clicks: 0, others: 0 }).split("\n")[left + 1]).toBe("  inbox: opened the email at step 1, unsubscribed");
+    expect(E.transcript(v, undefined, { ...all, drafted: false, replied: false, spam: false, deleted: false, unsubscribed: true, clicks: 0, others: 0 }).split("\n")[left + 1]).toBe("  inbox: opened the email at step 0, unsubscribed");
   });
 });
 
