@@ -95,7 +95,8 @@ export function inboxVersusFigures(runs: Run[], names: string[], from?: FaceSour
   const n = v.people.length, caveat = kindOf(runs[0]!.setup).caveat ?? "";
   const heads = `<tr><th></th>${names.map((x) => `<th>${e(x)}</th>`).join("")}</tr>`;
   const sums = (title: string, key: "opened" | "replied" | "spam") => `<tr><th>${title}</th>${v.sides.map((s) => `<td><b>${s[key]}</b> of ${n}</td>`).join("")}</tr>`;
-  const people = v.people.map((p) => `<tr><th><span class=rf-who>${portrait(p.persona, from, "rf-small-face")}<span>${e(p.persona.name)}</span></span></th>${p.opened.map((o) => `<td>${o ? "Opened" : "Skipped"}</td>`).join("")}</tr>`).join("");
+  // A mark under each side the person opened.
+  const people = v.people.map((p) => `<tr><th><span class=rf-who>${portrait(p.persona, from, "rf-small-face")}<span>${e(p.persona.name)}</span></span></th>${p.opened.map((o) => `<td>${o ? `${mark("good")}<span class=rf-sr>Opened</span>` : "<span class=rf-sr>Not opened</span>"}</td>`).join("")}</tr>`).join("");
   const note = v.dropped ? `${plural(v.dropped, "reader")} left out, because they didn’t finish every side.` : "The same readers saw every side.";
-  return block("What readers did in the inbox", note, `<div class=rf-wide><table class="rf-table rf-many">${heads}${sums("Opened", "opened")}${sums("Replied", "replied")}${sums("Reported spam", "spam")}${people}</table></div><p class=rf-note>${e(caveat)}</p>`);
+  return block("What readers did in the inbox", note, `<div class=rf-wide><table class="rf-table rf-many">${heads}${sums("Opened", "opened")}${sums("Replied", "replied")}${sums("Reported spam", "spam")}${people}</table></div>${v.dropped ? "<p class=rf-note>Only people who finished every side are compared.</p>" : ""}<p class=rf-note>${e(caveat)}</p>`);
 }

@@ -283,11 +283,11 @@ describe("asking for the options", () => {
   test("says how the test's limit is split, and prices only the sides that would be tested", async () => {
     charged.brain = new Fake([two(option("Spring jackets are in"), option("Boots you asked for"))]);
     const both = await subjectOptions({ token: "t", team: "team1" as never }, "r1", "F1", signal);
-    expect(both.limit).toEqual({ each: 1.66, total: 5 });
+    expect(both.limit).toEqual({ each: 1.66, total: 5, low: false });
     charged.brain = new Fake([two(option("Spring jackets are in"), option("Act now")), two(option("Buy now"), option("Click here"))]);
     const one = await subjectOptions({ token: "t", team: "team1" as never }, "r1", "F1", signal);
     expect(one.options).toHaveLength(1);
-    expect(one.limit).toEqual({ each: 2.5, total: 5 });
+    expect(one.limit).toEqual({ each: 2.5, total: 5, low: false });
     expect(one.estimate * 3).toBeCloseTo(both.estimate * 2, 10);
   });
 
@@ -306,5 +306,59 @@ describe("asking for the options", () => {
     expect(await failure(subjectOptions({ token: "t", team: "team1" as never }, "r1", "F1", signal))).toMatch(/subject line/);
     expect(brain.asked).toHaveLength(0);
     expect(charged.acts).toHaveLength(0);
+  });
+});
+
+describe("hidden characters, the shown preview and a limit too small to split", () => {
+  test("an option with a direction override or a zero-width character goes back", async () => {
+    for (const hidden of ["\u202e", "\u2066", "\u200b", "\ufeff"]) {
+      const brain = new Fake([two(option(`Spring jackets${hidden} are in`), option("Boots you asked for")), two(option("Act now"), option("Act now"))]);
+      expect(await writeSubjects(brain, "m", input(), signal)).toEqual([option("Boots you asked for")]);
+      expect(userText(brain.asked[1]!, 2)).toMatch(/hidden character/);
+    }
+  });
+
+  test("a chosen subject line or preview with a hidden character is refused", async () => {
+    expect(await failure(subjectVersions(who, "r1", [{ subject: "Spring \u202ejackets", preview: "Three new jackets" }]))).toMatch(/hidden character/);
+    expect(await failure(subjectVersions(who, "r1", [{ subject: "Spring jackets", preview: "Three\u200b new jackets" }]))).toMatch(/hidden character/);
+    expect(created).toHaveLength(0);
+  });
+
+  test("a preview finding compares against the preview readers saw, and needs a preview", async () => {
+    // An empty typed preview means the inbox showed the start of the email.
+    stored = newsletter({}, "preview");
+    stored.setup.subject!.fields.preview = "  ";
+    expect(await failure(subjectVersions(who, "r1", [{ subject: "Newsletter #12", preview: "Our spring range is in." }], { finding: "F1" }))).toMatch(/Change the preview/);
+    expect(await failure(subjectVersions(who, "r1", [{ subject: "Spring jackets are in", preview: "" }], { finding: "F1" }))).toMatch(/Type a preview/);
+    expect(created).toHaveLength(0);
+    await subjectVersions(who, "r1", [{ subject: "Newsletter #12", preview: "Three new jackets for spring" }], { finding: "F1" });
+    expect(created).toHaveLength(1);
+  });
+
+  test("an option without a preview goes back for a preview finding", async () => {
+    const brain = new Fake([two(option("Spring jackets are in", ""), option("Boots you asked for", "Boots and jackets for spring")), two(option("Act now"), option("Act now"))]);
+    expect(await writeSubjects(brain, "m", input({ finding: finding("preview") }), signal)).toEqual([option("Boots you asked for", "Boots and jackets for spring")]);
+  });
+
+  test("the options say when the test's limit is too small to split between the sides", async () => {
+    vi.mocked(cloud).mockImplementation((async (name: string) => {
+      if (name === "teams.get") return { role: "member", use, pays: "credit", defaults: { spendLimit: 20 * DOLLAR, visitorCount: 5, parallel: 2 }, models: false };
+      if (name === "runs.get") return { status: "finished", host: "shop.example.com", place: "cloud", limit: 0.25 * DOLLAR, folder: null, body: JSON.stringify({ ...stored, visits: [] }), visits: stored.visits.map((v) => ({ visit: v.id, body: JSON.stringify(v) })) };
+      throw new Error(`Not reached in tests: ${name}`);
+    }) as never);
+    charged.brain = new Fake([two(option("Spring jackets are in"), option("Boots you asked for"))]);
+    const got = await subjectOptions({ token: "t", team: "team1" as never }, "r1", "F1", signal);
+    expect(got.limit).toEqual({ each: 0.08, total: 0.25, low: true });
+  });
+
+  test("the rules for a subject line live in one module the dialog can read too", async () => {
+    const lines = await import("@/lib/subject-lines");
+    expect(lines.splitLimit(0.3, 3)).toBe(0.1);
+    expect(lines.MIN_LIMIT).toBe(0.1);
+    expect(lines.charCount("Hi 👋")).toBe(4);
+    expect(lines.same(" Spring  Jackets", "spring jackets")).toBe(true);
+    expect(lines.HIDDEN.test("a\u2069b")).toBe(true);
+    expect(lines.CONTROL.test("a\nb")).toBe(true);
+    expect(lines.canRewrite(newsletter(), finding("subject"))).toBe(true);
   });
 });

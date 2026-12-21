@@ -26,6 +26,7 @@ import { CharacterTag } from "./character-tag";
 import { RealResults } from "./real-results";
 import { SeenFor, SeenNote } from "./seen-tag";
 import { InboxCard } from "./inbox-card";
+import { FixAgainButton } from "./fix-again";
 import { isNegative, moodIcon, StepPicture, type Stored } from "./test";
 import { KindWords, reportTabs, RunHost, typeLook, wordsOf, type Tab as ReportTab } from "@/lib/test-types";
 
@@ -181,7 +182,7 @@ function FindingCard({ run, id, finding: f, go }: { run: Run; id: string; findin
       <div className="flex min-w-0 flex-1 basis-80 flex-col gap-2">
         <div className="flex flex-wrap items-center gap-2"><Tag text={title("severity", f.severity)} icon={look.icon} tone={look.tone} /><SeenFor run={run} finding={f} /><span className="text-meta text-fg-2">{title("finding", f.area)} · {f.visitors.length} of {plural(completed(run).length, wordsOf(run.setup).one)}</span><span className="ml-auto flex items-center gap-1"><UsefulVote uuid={id} finding={f.id} /><CommentButton anchor={{ kind: "finding", key: f.id }} /></span></div>
         <h2 className="text-title">{f.title}</h2><p className="text-fg-2">{f.detail}</p><Why run={run} finding={f} />
-        <div className="py-0.5"><p className="font-semibold">Fix ({f.effort} effort)</p><p>{f.recommendation}</p><Fix run={run} id={id} finding={f} /><Follow run={run} id={id} finding={f} /></div>
+        <div className="py-0.5"><p className="font-semibold">Fix ({f.effort} effort)</p><p>{f.recommendation}</p><Fix run={run} id={id} finding={f} /><FixAgainButton run={{ ...run, status: "finished" }} uuid={id} finding={f} /><Follow run={run} id={id} finding={f} /></div>
         {evidence.map((e, n) => <button key={n} type="button" onClick={() => go("visitors", e.visit.id, e.step.index)} className="flex items-start gap-2 rounded-chip text-left hover:bg-hover"><Badge person={e.visit.persona} size={24} /><span>{e.step.act.comment} <span className="text-fg-2">{e.visit.persona.name}, {e.visit.persona.age}</span></span></button>)}
       </div>
       {first && <button type="button" aria-label="See this step" onClick={() => go("visitors", first.visit.id, first.step.index)} className={first.visit.device === "phone" ? "w-28" : "w-60"}><StepPicture run={id} visit={first.visit} step={first.step} className="rounded-control border border-line-2" /></button>}

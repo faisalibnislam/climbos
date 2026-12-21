@@ -12,7 +12,7 @@ import { MOST_AUDIENCES } from "@climbos/cloud/audiences";
 import { cloud, CloudError } from "./cloud";
 import { fetchImages, picturesOf } from "./email-images";
 import { fetchLink, fetchPublic, SHOWN, shownFor } from "./link";
-import { canRewrite, charCount, CONTROL, MOST_PREVIEW, MOST_SUBJECT, NOT_REWRITABLE, rewritable, same } from "./rewrite";
+import { canRewrite, charCount, filled, HIDDEN, MIN_LIMIT, MOST_PREVIEW, MOST_SUBJECT, NOT_REWRITABLE, oneLine, rewritable, same, splitLimit } from "@/lib/subject-lines";
 
 const bad = (message: string): never => { throw new CloudError("invalid", message); };
 const line = (most: number) => z.string().trim().min(1).max(most);
@@ -28,7 +28,6 @@ export const persona = z.object({
 export const people = z.array(persona).min(1).max(50);
 
 /** The smallest spending limit of one test, in dollars. */
-const MIN_LIMIT = 0.1;
 const modelId = z.string().refine((id) => models.some((m) => m.id === id), "Choose one of the listed models.");
 /** What a test is about when it isn't a website. `files` are the ids of files already uploaded to the team. */
 const subjectTypes = Object.keys(KINDS).filter((t) => t !== "website") as [string, ...string[]];
@@ -351,8 +350,6 @@ export async function retest(who: { token: string; team: TeamId; source: Source;
     signedIn: setup.signedIn || undefined, retest: f.problem ?? problemId(before, f), retestOf: uuid, audience: before.setup.audience,
   });
 }
-/** A spending limit split evenly between tests, in dollars rounded down to the cent, so together they never pass it. */
-export const splitLimit = (total: number, tests: number) => Math.floor((total / tests) * 100 + 1e-9) / 100; // the small amount keeps $0.30 for three at $0.10 each
 /**
  * Fix and test again: the original email and one or two new subject lines, as one comparison of "versions" with the same people.
  * Each side is a copy of the stored setup with only its subject line and preview changed: the same people, seed, files, models and
@@ -360,11 +357,13 @@ export const splitLimit = (total: number, tests: number) => Math.floor((total / 
  * The original's spending limit is split evenly between the sides. A report a chat app made is tested again only on the team's credit.
  */
 export async function subjectVersions(who: { token: string; team: NonNullable<TeamId>; source: Source }, uuid: string, options: { subject: string; preview: string }[], by: { finding?: string; credit?: boolean } = {}) {
-  // A subject line and preview the person chose, from climbOS's options or typed: one line each, with single spaces.
-  const oneLine = z.string().transform((t) => t.replace(new RegExp(CONTROL.source, "g"), " ").replace(/\s+/g, " ").trim());
+  // A subject line and preview the person chose, from climbOS's options or typed: one line each, with single spaces,
+  // and nothing hidden that would make it read differently from what it says.
+  const typed = z.string().transform(oneLine)
+    .refine((t) => !HIDDEN.test(t), "Take out the hidden character, such as one that turns text the other way.");
   const version = z.object({
-    subject: oneLine.pipe(z.string().min(1, "Type a subject line.").refine((t) => charCount(t) <= MOST_SUBJECT, `Keep each subject line to ${MOST_SUBJECT} characters.`)),
-    preview: oneLine.pipe(z.string().refine((t) => charCount(t) <= MOST_PREVIEW, `Keep each preview to ${MOST_PREVIEW} characters.`)),
+    subject: typed.pipe(z.string().min(1, "Type a subject line.").refine((t) => charCount(t) <= MOST_SUBJECT, `Keep each subject line to ${MOST_SUBJECT} characters.`)),
+    preview: typed.pipe(z.string().refine((t) => charCount(t) <= MOST_PREVIEW, `Keep each preview to ${MOST_PREVIEW} characters.`)),
   });
   const asked = z.array(version).min(1, "Choose a subject line to test.").max(2, "Test at most two new subject lines.").safeParse(options);
   if (!asked.success) return bad(asked.error.issues[0]!.message);
@@ -374,7 +373,9 @@ export async function subjectVersions(who: { token: string; team: NonNullable<Te
   if (!rewritable(before) || (by.finding !== undefined && !(f && canRewrite(before, f)))) return bad(NOT_REWRITABLE);
   // Each side must change what the finding is about (the subject line unless it is about the preview), and the two must differ.
   const subject = before.setup.subject!, previewOnly = f?.part === "preview";
-  const was = previewOnly ? (subject.fields.preview ?? (await emailOfTest({ token: who.token, team: who.team }, subject)).preview) : subject.title;
+  // The preview readers saw: the one typed, or else the start of the email.
+  const was = previewOnly ? (filled(subject.fields.preview) ?? (await emailOfTest({ token: who.token, team: who.team }, subject)).preview) : subject.title;
+  if (previewOnly && asked.data.some((o) => !o.preview)) return bad("Type a preview for each option.");
   if (asked.data.some((o) => same(previewOnly ? o.preview : o.subject, was))) return bad(previewOnly ? "Change the preview in each option." : "Change the subject line in each option.");
   const [a, b] = asked.data;
   if (b && same(a!.subject, b.subject) && same(a!.preview, b.preview)) return bad("Make the two options different.");

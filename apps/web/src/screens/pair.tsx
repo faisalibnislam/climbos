@@ -2,7 +2,7 @@
 // Two tests with the same visitors, side by side.
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
-import { everyVisit, faceUrl, figureCss, colorsOn, versusCss, versusFigures, versusManyCss, versusManyFigures, type Run, type Visit } from "@climbos/engine";
+import { everyVisit, faceUrl, figureCss, colorsOn, KINDS, versusCss, versusFigures, versusManyCss, versusManyFigures, type Relation, type Run, type SubjectType, type Visit } from "@climbos/engine";
 import { call, refresh, useAct, useData, type Answer } from "@/lib/call";
 import { download } from "@/lib/download";
 import { money, plural, when } from "@/lib/format";
@@ -11,7 +11,13 @@ import { manages, useApp } from "./app";
 
 type Side = Answer<"runs.list">[number];
 const look = colorsOn(".rf") + figureCss + versusCss + versusManyCss, over = (r: Side) => ["finished", "failed", "interrupted"].includes(r.status);
-export const pairName = (a: Pick<Side, "host" | "relation">, b?: Pick<Side, "host">, sides = 2) => (a.relation === "versions" ? `${a.host}, two versions` : sides > 2 ? `${a.host} and ${sides - 1} competitors` : `${a.host} and ${b?.host ?? "a competitor"}`);
+/** An email test, read in an inbox: its versions are its original subject line and the options tested beside it. */
+const inInbox = (s: Pick<Side, "subject">) => Boolean(s.subject && KINDS[s.subject as SubjectType]?.inbox);
+export const pairName = (a: Pick<Side, "host" | "relation" | "subject">, b?: Pick<Side, "host">, sides = 2) => (a.relation === "versions" ? (inInbox(a) ? `${a.host}, subject lines` : `${a.host}, two versions`) : sides > 2 ? `${a.host} and ${sides - 1} competitors` : `${a.host} and ${b?.host ?? "a competitor"}`);
+/** What side `n` is called, the way the comparison names it. */
+export const sideName = (s: Pick<Side, "host" | "relation" | "subject">, n: number) => (s.relation !== "versions" ? s.host : inInbox(s) ? (n ? `Option ${"AB"[n - 1]}` : "Original") : `Version ${n ? "B" : "A"}`);
+/** The comparison's figures: an email's start with what its readers did in the inbox. */
+export const pairHtml = (runs: Run[], relation: Relation | null) => (runs.length > 2 ? versusManyFigures(runs, (f) => faceUrl(f), relation ?? "competitor") : runs.length === 2 && relation ? versusFigures(runs[0]!, runs[1]!, relation, (f) => faceUrl(f)) : "");
 
 export function Pair({ id }: { id: string }) {
   const { team, role } = useApp(), router = useRouter(), [done, setDone] = useState(false), { data: list, error: lost } = useData("runs.list", { team, limit: 200 }, done ? undefined : 4000);
@@ -20,15 +26,15 @@ export function Pair({ id }: { id: string }) {
   const { data, error } = useData("runs.pair", ready ? { team, pair: id } : null), { busy, error: failed, act } = useAct(), [deletes, setDeletes] = useState(false);
   if (ready && !done) queueMicrotask(() => setDone(true));
   const runs = useMemo(() => data?.map((d) => { const run = JSON.parse(d.body) as Run; return { ...run, visits: everyVisit(run.setup, d.visits.map((v) => JSON.parse(v.body) as Visit)) }; }), [data]);
-  const html = useMemo(() => (runs && runs.length > 2 ? versusManyFigures(runs, (f) => faceUrl(f)) : runs?.length === 2 && data![0]!.relation ? versusFigures(runs[0]!, runs[1]!, data![0]!.relation, (f) => faceUrl(f)) : ""), [runs, data]);
+  const html = useMemo(() => (runs ? pairHtml(runs, data![0]!.relation) : ""), [runs, data]);
   if (error ?? lost) return <Empty fill icon="circle-exclamation" title="This comparison isn’t here" text="It was deleted, or it belongs to another team."><ButtonLink href="/app">New test</ButtonLink></Empty>;
   const first = data?.[0] ?? sides[0], second = data?.[1] ?? sides[1], all = data ?? sides;
   if (!first) return <div className="p-gutter"><Waiting text="Opening the comparison" /></div>;
-  const save = (format: "pdf" | "html") => act(() => download(`/api/export/${id}?pair=1&team=${team}&format=${format}`, `${first.host} comparison.${format}`)), name = (s: Pick<Side, "host" | "relation">, n: number) => (s.relation === "versions" ? `Version ${n ? "B" : "A"}` : s.host);
+  const save = (format: "pdf" | "html") => act(() => download(`/api/export/${id}?pair=1&team=${team}&format=${format}`, `${first.host} comparison.${format}`)), name = sideName, mail = inInbox(first);
   const stuck = sides.length >= 2 && sides.every(over) && !ready;
   return (
     <>
-      <PageHeader width="max-w-[1080px]" project={first.host} title={pairName(first, second, all.length)} subtitle={`The same visitors on ${all.length > 2 ? `all ${all.length}` : "both"} · ${when(first.date)}`}>
+      <PageHeader width="max-w-[1080px]" project={first.host} title={pairName(first, second, all.length)} subtitle={`The same ${mail ? "readers" : "visitors"} on ${all.length > 2 ? `all ${all.length}` : "both"} · ${when(first.date)}`}>
         {html && <Menu trigger={<Button icon="arrow-up-from-bracket" disabled={busy}>Export</Button>} items={[{ title: "PDF", onClick: () => void save("pdf") }, { title: "Web page", onClick: () => void save("html") }]} />}
         {all.map((s, n) => s && <ButtonLink key={s.uuid} href={`/app/tests/${s.uuid}`}>{name(s, n)}</ButtonLink>)}
         {((data?.every((d) => d.mine) ?? false) || manages(role)) && <Menu trigger={<IconButton name="ellipsis" title="More" />} items={[{ title: all.length > 2 ? `Delete all ${all.length} reports…` : "Delete both reports…", danger: true, onClick: () => setDeletes(true) }]} />}
@@ -41,7 +47,7 @@ export function Pair({ id }: { id: string }) {
             : ready ? <Waiting text="Counting both sides" /> : <>
               <p className="text-fg-2">The comparison appears here when {all.length > 2 ? "every test has" : "both tests have"} a report. You can close this page.</p>
               <div className="grid gap-3.5 md:grid-cols-2">{sides.map((s, n) => <section key={s.uuid} className="flex flex-col gap-3 rounded-card border border-line-2 p-4">
-                <div><h2 className="text-section-title">{name(s, n)}</h2><p className="text-fg-2">{{ queued: "Waiting to start", running: s.done ? `${s.done} of ${plural(s.visitors, "visitor")} done` : "Getting ready", paused: "Paused. Open it to continue.", finished: "The report is ready", failed: "It didn’t finish", interrupted: "It was stopped" }[s.status]}</p></div>
+                <div><h2 className="text-section-title">{name(s, n)}</h2>{mail && s.title && <p className="truncate font-medium" title={s.title}>{s.title}</p>}<p className="text-fg-2">{{ queued: "Waiting to start", running: s.done ? `${s.done} of ${plural(s.visitors, mail ? "reader" : "visitor")} done` : "Getting ready", paused: "Paused. Open it to continue.", finished: "The report is ready", failed: "It didn’t finish", interrupted: "It was stopped" }[s.status]}</p></div>
                 <Meter value={s.status === "finished" ? s.visitors : s.done} total={s.visitors} label={`Progress of ${name(s, n)}`} /><p className="text-meta tabular-nums text-fg-2">{money(s.cost ?? s.charged)} used</p>
               </section>)}</div>
             </>}

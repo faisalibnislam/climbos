@@ -1,32 +1,21 @@
 // Fix and test again: climbOS writes two subject lines for a finding about an email's subject line or preview,
 // in the sender's own words. The person edits them and tests them beside the original with the same people (`subjectVersions`).
 import "server-only";
-import { ClaudeError, declined, estimate, KINDS, object, problem, replyText, string, unreadable, type Brain, type Finding, type Json, type Message, type Run } from "@climbos/engine";
+import { ClaudeError, declined, estimate, object, problem, replyText, string, unreadable, type Brain, type Finding, type Json, type Message, type Run } from "@climbos/engine";
 import { spamWords } from "@climbos/email";
 import type { Args } from "@climbos/cloud/client";
 import { DOLLAR } from "@climbos/cloud/money";
 import { cloud, CloudError } from "./cloud";
 import { act, gateway, plainly } from "./people";
-import { assemble, emailOfTest, splitLimit } from "./tests";
+import { canRewrite, charCount, CONTROL, HIDDEN, MIN_LIMIT, MOST_PREVIEW, MOST_SUBJECT, NOT_REWRITABLE, same, splitLimit } from "@/lib/subject-lines";
+import { assemble, emailOfTest } from "./tests";
 
 export type SubjectOption = { subject: string; preview: string; why: string };
-/** The longest subject line and preview climbOS writes or tests. */
-export const MOST_SUBJECT = 60, MOST_PREVIEW = 140;
 export const NO_OPTIONS = "climbOS couldn’t write better subject lines this time. Try again.";
-export const NOT_REWRITABLE = "climbOS writes new subject lines only for a finding about the subject line or preview of a finished email test.";
 /** How much of the email Claude reads. */
 const MOST_TEXT = 3000;
 
-/** A finished newsletter or cold email test, and a finding about its subject line or preview. */
-export const rewritable = (run: Run) => run.status === "finished" && Boolean(run.setup.subject && KINDS[run.setup.subject.type]?.inbox);
-export const canRewrite = (run: Run, f: Finding) => rewritable(run) && (f.part === "subject" || f.part === "preview");
-
-/** Line breaks, tabs and other control characters, which have no place in an inbox line. */
-export const CONTROL = /[\u0000-\u001f\u007f-\u009f\u2028\u2029]/;
-/** Characters as a person counts them: an emoji is one. */
-export const charCount = (s: string) => [...s].length;
-/** The same words, ignoring case and spaces. */
-export const same = (a: string, b: string) => a.replace(/\s+/g, "").toLowerCase() === b.replace(/\s+/g, "").toLowerCase();
+export { canRewrite, NOT_REWRITABLE, rewritable } from "@/lib/subject-lines";
 
 const OPTION = object({
   subject: string(`The subject line, at most ${MOST_SUBJECT} characters`),
@@ -52,8 +41,11 @@ function wrong(o: SubjectOption, input: Input, kept: SubjectOption[]): string | 
   if (charCount(o.preview) > MOST_PREVIEW) return `the preview is ${charCount(o.preview)} characters, over ${MOST_PREVIEW}`;
   // Each goes into one line of an inbox, as words only.
   if (CONTROL.test(o.subject) || CONTROL.test(o.preview)) return "it has a line break, tab or control character";
+  if (HIDDEN.test(o.subject) || HIDDEN.test(o.preview)) return "it has a hidden character, such as one that turns text the other way";
   if (/[<>]/.test(o.subject + o.preview)) return "it has < or >";
   if (/https?:\/\/|\bwww\./i.test(`${o.subject} ${o.preview}`)) return "it has a web address";
+  // A finding about the preview needs a preview, and the inbox shows one when it isn't typed, so it can't be left out.
+  if (input.finding.part === "preview" && !o.preview) return "the preview is empty";
   const changed = input.finding.part === "preview" ? same(o.preview, input.preview) : same(o.subject, input.subject);
   if (changed) return `the ${input.finding.part === "preview" ? "preview" : "subject line"} is the same as the original`;
   if (kept.some((k) => same(k.subject, o.subject) && same(k.preview, o.preview))) return "it is the same as the other option";
@@ -127,6 +119,7 @@ export async function subjectOptions(who: { token: string; team: Team }, uuid: s
     subject: subject.title, preview: email.preview, text: email.text, finding: f, quotes: quotesOf(run, f), audience: run.setup.audience?.name ?? "",
   }, signal));
   // The original and each option is a whole test with the same people.
-  const sides = options.length + 1, total = stored.limit / DOLLAR;
-  return { original: { subject: subject.title, preview: email.preview }, options, people, limit: { each: splitLimit(total, sides), total }, estimate: sides * estimate(t.use, people) * (t.pays === "credit" ? 1.5 : 1) };
+  // `low` says the limit is too small to split between the sides, which the dialog says before anything starts.
+  const sides = options.length + 1, total = stored.limit / DOLLAR, each = splitLimit(total, sides);
+  return { original: { subject: subject.title, preview: email.preview }, options, people, limit: { each, total, low: !(each >= MIN_LIMIT) }, estimate: sides * estimate(t.use, people) * (t.pays === "credit" ? 1.5 : 1) };
 }
