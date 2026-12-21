@@ -9,6 +9,7 @@ import { call, refresh, useAct, useData, type Answer } from "@/lib/call";
 import { download as fetchFile } from "@/lib/download";
 import { plural, when } from "@/lib/format";
 import { colorOf, differences, everyone, findingsOf, gradeOf, lead, leaving, matrix, mergedRun, onlyOne, overallOf, type MergedFinding, type Part } from "@/lib/study";
+import { StudySummary } from "./study-summary";
 import { Button, Copy, cx, Empty, Field, Grade, Icon, Menu, Meter, Notice, PageHeader, Scroll, Select, Sheet, Switch, Tabs, Tag, Waiting } from "@/ui/kit";
 import { blank, draft, spends, useApp } from "./app";
 import { severity } from "./problems";
@@ -179,6 +180,7 @@ function Overview({ parts, color, weight, weigh, merged }: { parts: Part[]; colo
         </ul>
       </section>
 
+      <StudySummary parts={parts} merged={merged} overall={overall} />
       <Section heading="Where audiences agree" note="Problems every audience ran into.">
         {agree.length ? <ul className="flex flex-col gap-3">{agree.slice(0, 6).map((m) => <li key={m.key} className="flex flex-col gap-1"><span className="font-semibold">{lead(m).finding.title}</span><Reach parts={parts} m={m} color={color} /></li>)}</ul> : <p className="text-fg-2">No problem reached every audience.</p>}
       </Section>

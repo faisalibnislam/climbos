@@ -11,6 +11,7 @@ import { Avatar, squarePicture } from "@/ui/avatar";
 import { ModelJobs, ModelPrices } from "./models";
 import { Spending } from "./spending";
 import { Authenticator, CodeField, Codes } from "./sign-in";
+import { DigestCard } from "./settings-digest";
 
 type Team = Answer<"teams.get">;
 const SECTIONS: { id: string; title: string; icon: IconName; subtitle: string; page: (p: { t: Team }) => ReactNode }[] = [
@@ -89,6 +90,7 @@ function Account() {
       <Card title="Signed-in devices">
         {sessions?.map((s) => <Row key={s.id} title={s.device} note={s.current ? "This device" : `Last used ${when(s.seenAt)}`}>{!s.current && <Button disabled={busy} onClick={() => void act(async () => { await call("auth.endSession", { id: s.id }); refresh("auth.sessions"); })}>Sign out</Button>}</Row>)}
       </Card>
+      <DigestCard />
       <Card><Row title="Delete your account" note="Teams you own must be handed over or deleted first."><Button onClick={() => setDeletes(true)}>Delete…</Button></Row></Card>
       {changes && <NewPassword onClose={() => setChanges(false)} />}
       {codes && <Sheet open title="Your new recovery codes" onClose={() => setCodes(null)} footer={<Button kind="primary" onClick={() => setCodes(null)}>I’ve saved them</Button>}><div className="flex flex-col gap-3"><p className="text-fg-2">The old codes no longer work. Each of these works once, and we won’t show them again.</p><Codes codes={codes} /></div></Sheet>}

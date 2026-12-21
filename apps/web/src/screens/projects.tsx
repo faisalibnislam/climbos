@@ -1,7 +1,7 @@
 "use client";
 // A project is one website and every test of it. The sidebar lists them; this page and each project's own page organise them.
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { letter } from "@climbos/engine";
 import { call, refresh, useAct, useData, type Answer } from "@/lib/call";
@@ -11,6 +11,8 @@ import { MOST_AUDIENCES } from "@climbos/cloud/audiences";
 import { colorOf } from "@/lib/study";
 import { blank, draft, spends, useApp } from "./app";
 import { useSets } from "./sets";
+import { Dashboard } from "./projects-dashboard";
+import { PreviewSheet } from "./compare-extra";
 
 export type Site = Answer<"projects.list">[number];
 type Test = Answer<"projects.tests">["tests"][number];
@@ -152,8 +154,8 @@ function SiteRow({ s, picked, onPick, folders }: { s: Site; picked: boolean; onP
 }
 
 export function Projects() {
-  const { team } = useApp(), { data, error } = useData("projects.list", { team }, 10_000), { data: folderList } = useData("folders.list", { team });
-  const [sort, setSort] = useSort(), [find, setFind] = useState(""), [view, setView] = useState<"active" | "archived">("active"), [folder, setFolder] = useState(""), [grade, setGrade] = useState<GradeFilter>("");
+  const q = useSearchParams(), { team } = useApp(), { data, error } = useData("projects.list", { team }, 10_000), { data: folderList } = useData("folders.list", { team });
+  const [sort, setSort] = useSort(), [find, setFind] = useState(""), [view, setView] = useState<"active" | "archived" | "dashboard">(() => (q.get("view") === "dashboard" ? "dashboard" : "active")), [folder, setFolder] = useState(""), [grade, setGrade] = useState<GradeFilter>("");
   const [picked, setPicked] = useState<Set<string>>(new Set()), [sheet, setSheet] = useState<"move" | "delete" | null>(null), { busy, error: failed, act } = useAct();
   const folders = useMemo(() => new Map((folderList ?? []).map((f) => [f.id, f.name])), [folderList]);
   const counts = { active: (data ?? []).filter((s) => !s.archived).length, archived: (data ?? []).filter((s) => s.archived).length };
@@ -168,11 +170,11 @@ export function Projects() {
   const archive = (archived: boolean) => act(async () => { await call("projects.set", { team, hosts, archived }); setPicked(new Set()); refresh("projects.list"); });
   return (
     <>
-      <PageHeader title="Projects" subtitle="Every website you test, with its latest grade" tabs={<Tabs tabs={[{ id: "active", title: `Active${data ? ` (${counts.active})` : ""}` }, { id: "archived", title: `Archived${data ? ` (${counts.archived})` : ""}` }]} value={view} onChange={setView} />}>
+      <PageHeader title="Projects" subtitle="Every website you test, with its latest grade" tabs={<Tabs tabs={[{ id: "active", title: `Active${data ? ` (${counts.active})` : ""}` }, { id: "archived", title: `Archived${data ? ` (${counts.archived})` : ""}` }, { id: "dashboard", title: "Dashboard" }]} value={view} onChange={setView} />}>
         <ButtonLink kind="primary" icon="plus" href="/app">New test</ButtonLink>
       </PageHeader>
       <Scroll center={!error && !!data && !data.length}>
-        {error ? <Notice text={error.message} /> : !data ? <Waiting text="Loading projects" /> : !data.length ? <Empty icon="globe" title="No projects yet" text="Each website you test becomes a project, with all its tests together."><ButtonLink kind="primary" href="/app">New test</ButtonLink></Empty> : (
+        {error ? <Notice text={error.message} /> : !data ? <Waiting text="Loading projects" /> : !data.length ? <Empty icon="globe" title="No projects yet" text="Each website you test becomes a project, with all its tests together."><ButtonLink kind="primary" href="/app">New test</ButtonLink></Empty> : view === "dashboard" ? <Dashboard sites={data} /> : (
           <div className="flex flex-col gap-4">
             <div className="flex flex-wrap items-center gap-2">
               <Search value={find} onChange={setFind} placeholder="Find a website" className="min-w-48 flex-1" />
@@ -211,7 +213,7 @@ const STATUS: Record<Test["status"], string> = { queued: "Waiting to start", run
 
 export function Project({ host }: { host: string }) {
   const { team } = useApp(), { data, error } = useData("projects.tests", { team, host }, 10_000), { data: list } = useData("projects.list", { team }), { data: folderList } = useData("folders.list", { team });
-  const [sheet, setSheet] = useState<"move" | "delete" | null>(null), router = useRouter(), start = useNewTest(), site = list?.find((s) => s.host === data?.host);
+  const [sheet, setSheet] = useState<"move" | "delete" | "preview" | null>(null), router = useRouter(), start = useNewTest(), site = list?.find((s) => s.host === data?.host), { role } = useApp();
   const items = useSiteMenu({ host: data?.host ?? host, pinned: data?.pinned ?? false, archived: data?.archived ?? false, folder: data?.folder ?? null }, setSheet, false);
   const folderName = data?.folder ? folderList?.find((f) => f.id === data.folder)?.name : undefined, graded = (data?.tests ?? []).filter((t) => t.score !== null);
   if (error) return <Empty fill icon="circle-exclamation" title="This project can’t be opened" text={error.message}><ButtonLink href="/app/projects">All projects</ButtonLink></Empty>;
@@ -221,8 +223,10 @@ export function Project({ host }: { host: string }) {
     <>
       <PageHeader title={data.host} subtitle={[plural(data.tests.length, "test"), site ? plural(site.problems, "open problem") : null, folderName ? `In ${folderName}` : null, data.archived ? "Archived" : null].filter(Boolean).join(" · ")}>
         <Menu trigger={<IconButton name="ellipsis" title={`More for ${data.host}`} />} items={items} />
+        {spends(role) && <Button icon="code-compare" onClick={() => setSheet("preview")}>Compare a preview</Button>}
         <Button kind="primary" icon="plus" onClick={() => start(data.host, data.folder)}>New test</Button>
       </PageHeader>
+      {sheet === "preview" && <PreviewSheet live={`https://${data.host}`} onClose={() => setSheet(null)} />}
       <Scroll>
         <div className="flex flex-col gap-6">
           <div className="grid gap-3 sm:grid-cols-3">

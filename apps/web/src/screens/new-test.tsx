@@ -14,6 +14,7 @@ import { REPEATS } from "./schedules";
 import { useSets } from "./sets";
 import { Glance } from "./visitors";
 import { SignInWindow } from "./window";
+import { MoreCompetitors } from "./compare-extra";
 
 const KINDS: { id: Kind; title: string; note: string; icon: IconName }[] = [
   { id: "full", title: "Full test", note: "A graded report with problems, replays and groups", icon: "users" },
@@ -45,7 +46,7 @@ export function NewTest() {
 }
 function Starting() {
   const { team, me } = useApp(), router = useRouter(), q = useSearchParams(), { sets } = useSets(), { data: t } = useData("teams.get", { team }), { data: credit } = useData("credits.balance", { team });
-  const [d, setD] = useState<Draft>(() => { if (q.get("repeat") === "week" && draft.now.repeat === "once") draft.now = { ...draft.now, repeat: "week" }; return draft.now; }), { data: folders } = useData("folders.list", { team }), { busy, error, setError, act } = useAct();
+  const [d, setD] = useState<Draft>(() => { if (q.get("repeat") === "week" && draft.now.repeat === "once") draft.now = { ...draft.now, repeat: "week" }; const live = q.get("versions"), preview = q.get("with"); if (live && preview) draft.now = { ...draft.now, kind: "versions", address: live.slice(0, 2000), other: preview.slice(0, 2000), more: [] }; return draft.now; }), { data: folders } = useData("folders.list", { team }), { busy, error, setError, act } = useAct();
   const [custom, setCustom] = useState(false), [adjusting, setAdjusting] = useState(false);
   const set = (part: Partial<Draft>) => { draft.now = { ...draft.now, ...part }; setD(draft.now); setError(null); };
   const quick = d.kind === "quick", two = d.kind === "competitor" || d.kind === "versions", repeat = two ? "once" : d.repeat, scheduled = repeat !== "once", usual = t ? t.defaults.spendLimit / DOLLAR : 20;
@@ -55,17 +56,20 @@ function Starting() {
   const count = quick ? quickPeople(people.people).length : Math.min(d.count ?? t?.defaults.visitorCount ?? 10, most), limit = d.limit ?? (quick ? Math.min(usual, 4) : usual);
   /** Visitors from one audience: its own number from Adjust, or the shared one, at most the group's size. */
   const countOf = (g: typeof people) => Math.min(d.counts[g.id] ?? count, g.people.length), counts = many ? picked.map(countOf) : [count], allSame = counts.every((n) => n === counts[0]);
-  const cost = t ? counts.reduce((sum, n) => sum + estimate(t.use, n), 0) * (real ? 1 : 1.5) * (two ? 2 : 1) : null, second = two ? webAddress(d.other) : null;
+  // A competitor comparison takes up to two more websites. Blank boxes are left out.
+  const typed = d.kind === "competitor" ? (d.more ?? []).filter((m) => m.trim()) : [], extras = typed.map((m) => webAddress(m)), sites = two ? 2 + typed.length : 1;
+  const extraWrong = extras.some((x) => !x || isPrivate(x)) || new Set([webAddress(d.address), webAddress(d.other), ...extras]).size !== sites;
+  const cost = t ? counts.reduce((sum, n) => sum + estimate(t.use, n), 0) * (real ? 1 : 1.5) * sites : null, second = two ? webAddress(d.other) : null;
   const url = webAddress(d.address), mac = useMac(), here = mac && !two && !scheduled && !many && d.place === "mac", macSignIns = useMacSignIns(), local = url !== null && isPrivate(url) && !here, broke = credit !== undefined && !own && credit.balance <= 0;
-  const host = url ? hostOf(url) : "", { data: kept } = useData("signIns.list", { team }), saved = here ? Boolean(macSignIns.hosts?.includes(host)) : Boolean(kept?.some((k) => k.host === host)), needs = !two && d.signedIn && !saved, held = !url || local || needs || (two && (!second || isPrivate(second) || second === url)) || (d.mode === "task" && !d.task.trim()), [signing, setSigning] = useState(false);
-  const why = !url ? "Type the website’s address." : local ? "That address isn’t open to the internet." : two && !second ? "Type the second address." : two && second && (isPrivate(second) || second === url) ? "Check the second address." : needs ? "Sign in to the website first." : d.mode === "task" && !d.task.trim() ? "Type the task for visitors." : broke && !scheduled ? "The team has no credit." : null;
+  const host = url ? hostOf(url) : "", { data: kept } = useData("signIns.list", { team }), saved = here ? Boolean(macSignIns.hosts?.includes(host)) : Boolean(kept?.some((k) => k.host === host)), needs = !two && d.signedIn && !saved, held = !url || local || needs || (two && (!second || isPrivate(second) || second === url)) || (typed.length > 0 && extraWrong) || (d.mode === "task" && !d.task.trim()), [signing, setSigning] = useState(false);
+  const why = !url ? "Type the website’s address." : local ? "That address isn’t open to the internet." : two && !second ? "Type the second address." : two && second && (isPrivate(second) || second === url) ? "Check the second address." : needs ? "Sign in to the website first." : typed.length > 0 && extraWrong ? "Check the competitors’ addresses." : d.mode === "task" && !d.task.trim() ? "Type the task for visitors." : broke && !scheduled ? "The team has no credit." : null;
   const start = () => act(async () => {
     const test = { team, url: d.address, mode: d.mode, task: d.task, devices: d.devices, set: people.id, count, spendLimit: limit, signedIn: !two && d.signedIn, quick: quick || undefined, ownLanguage: d.ownLanguage || undefined, folder: folders?.some((f) => f.id === d.folder) ? d.folder : undefined,
       goal: d.mode === "task" && (d.goalPage.trim() || d.goalText.trim()) ? { page: d.goalPage.trim() || undefined, text: d.goalText.trim() || undefined } : undefined, condition: d.kind === "full" && !scheduled && !many ? d.condition || undefined : undefined,
       ...(many ? { sets: picked.map((x) => x.id), counts: Object.fromEntries(picked.map((x) => [x.id, countOf(x)])) } : {}) };
     const run = scheduled ? await call("schedules.create", { ...test, every: repeat, firstAt: repeat === "update" ? 0 : firstTime(repeat, d.day, d.hour), drop: d.drop }).then(() => null)
-      : many ? await call("tests.startAudiences", test) : await call("tests.start", { ...test, place: here ? "mac" : undefined, other: two ? { url: d.other, relation: d.kind as "competitor" | "versions" } : undefined });
-    draft.now = { ...draft.now, address: "", other: "", task: "", repeat: "once" };
+      : many ? await call("tests.startAudiences", test) : await call("tests.start", { ...test, place: here ? "mac" : undefined, other: two ? { url: d.other, relation: d.kind as "competitor" | "versions", ...(typed.length ? { more: typed } : {}) } : undefined });
+    draft.now = { ...draft.now, address: "", other: "", more: [], task: "", repeat: "once" };
     refresh("runs.list", "schedules.list", "projects.list");
     if (run && "runs" in run) { router.push(`/app/studies/${run.study}`); return; }
     if (run && here) await playHere(team, run.uuid).catch((e: unknown) => { router.push(`/app/tests/${run.uuid}`); throw e; });
@@ -74,7 +78,7 @@ function Starting() {
   return (
     <>
       <PageHeader width={WIDE} title="New test" subtitle="Simulated visitors explore your website and tell you what they think">
-        <Button kind="primary" className="xl:hidden" icon={scheduled ? "calendar-clock" : "play"} disabled={busy || held || (broke && !scheduled)} onClick={() => void start()}>{busy ? (scheduled ? "Saving…" : "Starting…") : scheduled ? "Schedule tests" : two ? "Start both tests" : quick ? "Start quick check" : many ? `Start ${picked.length} tests` : "Start test"}</Button>
+        <Button kind="primary" className="xl:hidden" icon={scheduled ? "calendar-clock" : "play"} disabled={busy || held || (broke && !scheduled)} onClick={() => void start()}>{busy ? (scheduled ? "Saving…" : "Starting…") : scheduled ? "Schedule tests" : two ? (sites > 2 ? `Start ${sites} tests` : "Start both tests") : quick ? "Start quick check" : many ? `Start ${picked.length} tests` : "Start test"}</Button>
       </PageHeader>
       <Scroll width={WIDE}>
         <div className="grid items-start gap-8 xl:grid-cols-[minmax(0,1fr)_300px]">
@@ -90,6 +94,7 @@ function Starting() {
           {two && <section className="flex flex-col gap-2">
             <h2 className="text-section-title">{d.kind === "competitor" ? "Competitor" : "Version B"}</h2>
             <Field label={d.kind === "competitor" ? "Competitor" : "Version B"} inputMode="url" placeholder={d.kind === "competitor" ? "competitor.com" : "new.example.com"} height="h-11" className="text-[15px]" value={d.other} onChange={(other) => set({ other })} autoCapitalize="none" spellCheck={false} />
+            {d.kind === "competitor" && <MoreCompetitors value={d.more ?? []} onChange={(more) => set({ more })} />}
             <p className={second && (isPrivate(second) || second === url) ? "text-meta text-amber" : "text-meta text-fg-2"}>{second && isPrivate(second) ? "That address is only reachable from your own computer or network." : second && second === url ? "Type two different addresses." : d.kind === "competitor" ? "Visitors look around like anyone else. They never submit a form or buy." : "Both versions need a public address, such as a preview link from your host."}</p>
           </section>}
           <section className="flex flex-col gap-2"><h2 className="text-section-title">What visitors are told</h2>
@@ -144,19 +149,19 @@ function Starting() {
             <div className="flex items-center gap-2.5 border-b border-line px-4 py-3"><Icon name={KINDS.find((k) => k.id === d.kind)!.icon} size={14} className="text-fg-2" /><span className="font-medium">{KINDS.find((k) => k.id === d.kind)!.title}</span></div>
             <dl className="grid grid-cols-[88px_minmax(0,1fr)] gap-x-3 gap-y-2 px-4 py-3 text-meta">
               <dt className="text-fg-2">Website</dt><dd className={url ? "truncate" : "text-fg-3"}>{url ? hostOf(url) : "Not chosen yet"}</dd>
-              {two && <><dt className="text-fg-2">{d.kind === "competitor" ? "Competitor" : "Version B"}</dt><dd className={second ? "truncate" : "text-fg-3"}>{second ? hostOf(second) : "Not chosen yet"}</dd></>}
+              {two && <><dt className="text-fg-2">{d.kind === "competitor" ? (typed.length ? "Competitors" : "Competitor") : "Version B"}</dt><dd className={second ? "truncate" : "text-fg-3"}>{second ? [second, ...extras].map((x) => (x ? hostOf(x) : "…")).join(", ") : "Not chosen yet"}</dd></>}
               <dt className="text-fg-2">{many ? "Audiences" : "Visitors"}</dt><dd>{many ? `${picked.length}, ${allSame ? `${counts[0]} visitors each` : `${counts.reduce((a, b) => a + b, 0)} visitors`}` : `${count} from ${people.name}`}</dd>
               <dt className="text-fg-2">Told</dt><dd>{title("mode", d.mode)}</dd>
               <dt className="text-fg-2">Devices</dt><dd>{title("devices", d.devices)}</dd>
               <dt className="text-fg-2">When</dt><dd>{repeat === "once" ? (here ? "Now, on this Mac" : "Now") : REPEATS[repeat as Exclude<Repeat, "once">]}</dd>
             </dl>
             <div className="border-t border-line px-4 py-3">
-              <p className="text-meta text-fg-2">{scheduled ? "Estimate for each test" : two ? "Estimate for both" : many ? "Estimate for all audiences" : "Estimate"}</p>
+              <p className="text-meta text-fg-2">{scheduled ? "Estimate for each test" : two ? (sites > 2 ? `Estimate for all ${sites}` : "Estimate for both") : many ? "Estimate for all audiences" : "Estimate"}</p>
               <p className="text-[22px] font-semibold tabular-nums leading-tight">{cost === null ? "…" : quick ? `About ${money(cost * DOLLAR)}` : about(cost)}</p>
               <p className="mt-0.5 text-meta text-fg-2">Pauses and asks at ${limit}{two ? " for each website" : many ? " for all audiences" : ""}</p>
             </div>
             <div className="border-t border-line p-3">
-              <Button kind="primary" size="large" className="w-full" icon={scheduled ? "calendar-clock" : "play"} disabled={busy || held || (broke && !scheduled)} onClick={() => void start()}>{busy ? (scheduled ? "Saving…" : "Starting…") : scheduled ? "Schedule tests" : two ? "Start both tests" : quick ? "Start quick check" : many ? `Start ${picked.length} tests` : "Start test"}</Button>
+              <Button kind="primary" size="large" className="w-full" icon={scheduled ? "calendar-clock" : "play"} disabled={busy || held || (broke && !scheduled)} onClick={() => void start()}>{busy ? (scheduled ? "Saving…" : "Starting…") : scheduled ? "Schedule tests" : two ? (sites > 2 ? `Start ${sites} tests` : "Start both tests") : quick ? "Start quick check" : many ? `Start ${picked.length} tests` : "Start test"}</Button>
               {why && !busy && <p className="mt-2 text-center text-meta text-fg-2">{why}</p>}
             </div>
           </div>

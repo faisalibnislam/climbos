@@ -63,13 +63,13 @@ export async function textsOf(who: Who, uuid: string, language: string) {
 }
 /** Both sides of a comparison. */
 export async function pairOf(who: Who, pair: string) {
-  const [a, b] = await cloud("runs.pair", { ...who, pair });
-  if (!a?.relation || !b || a.status !== "finished" || b.status !== "finished") throw new CloudError("invalid", "The comparison is ready when both tests have finished.");
-  return { a: assemble(a), b: assemble(b), relation: a.relation, host: a.host };
+  const [a, b, ...more] = await cloud("runs.pair", { ...who, pair });
+  if (!a?.relation || !b || [a, b, ...more].some((r) => r.status !== "finished")) throw new CloudError("invalid", "The comparison is ready when every test has finished.");
+  return { a: assemble(a), b: assemble(b), more: more.map(assemble), relation: a.relation, host: a.host };
 }
 export async function exportPair(who: Who, pair: string) {
-  const { a, b, relation, host } = await pairOf(who, pair), [brand, face] = await Promise.all([cloud("shares.brand", who).then(brandOf), facesOf(a)]);
-  return { html: versusHtml(a, b, relation, { brand, face }), host };
+  const { a, b, more, relation, host } = await pairOf(who, pair), [brand, face] = await Promise.all([cloud("shares.brand", who).then(brandOf), facesOf(a)]);
+  return { html: versusHtml(a, b, relation, { brand, face, more }), host };
 }
 export async function pdfOf(html: string) {
   const r = await fetch(`${env("RUNNER_URL")}/pdf`, { method: "POST", headers: { authorization: `Bearer ${env("RENDER_SECRET")}`, "content-type": "text/html" }, body: html, signal: AbortSignal.timeout(90_000) }).catch(() => null);

@@ -2,7 +2,7 @@
 // Two tests with the same visitors, side by side.
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
-import { everyVisit, faceUrl, figureCss, colorsOn, versusCss, versusFigures, type Run, type Visit } from "@climbos/engine";
+import { everyVisit, faceUrl, figureCss, colorsOn, versusCss, versusFigures, versusManyCss, versusManyFigures, type Run, type Visit } from "@climbos/engine";
 import { call, refresh, useAct, useData, type Answer } from "@/lib/call";
 import { download } from "@/lib/download";
 import { money, plural, when } from "@/lib/format";
@@ -10,36 +10,36 @@ import { Button, ButtonLink, Confirm, Empty, IconButton, Menu, Meter, Notice, Pa
 import { manages, useApp } from "./app";
 
 type Side = Answer<"runs.list">[number];
-const look = colorsOn(".rf") + figureCss + versusCss, over = (r: Side) => ["finished", "failed", "interrupted"].includes(r.status);
-export const pairName = (a: Pick<Side, "host" | "relation">, b?: Pick<Side, "host">) => (a.relation === "versions" ? `${a.host}, two versions` : `${a.host} and ${b?.host ?? "a competitor"}`);
+const look = colorsOn(".rf") + figureCss + versusCss + versusManyCss, over = (r: Side) => ["finished", "failed", "interrupted"].includes(r.status);
+export const pairName = (a: Pick<Side, "host" | "relation">, b?: Pick<Side, "host">, sides = 2) => (a.relation === "versions" ? `${a.host}, two versions` : sides > 2 ? `${a.host} and ${sides - 1} competitors` : `${a.host} and ${b?.host ?? "a competitor"}`);
 
 export function Pair({ id }: { id: string }) {
   const { team, role } = useApp(), router = useRouter(), [done, setDone] = useState(false), { data: list, error: lost } = useData("runs.list", { team, limit: 200 }, done ? undefined : 4000);
-  const sides = useMemo(() => (list ?? []).filter((r) => r.pair === id).sort((a, b) => a.side - b.side), [list, id]), ready = sides.length === 2 ? sides.every((s) => s.status === "finished") : list !== undefined;
+  const sides = useMemo(() => (list ?? []).filter((r) => r.pair === id).sort((a, b) => a.side - b.side), [list, id]), ready = sides.length >= 2 ? sides.every((s) => s.status === "finished") : list !== undefined;
   // An old comparison isn't in the list any more, so it is asked for directly.
   const { data, error } = useData("runs.pair", ready ? { team, pair: id } : null), { busy, error: failed, act } = useAct(), [deletes, setDeletes] = useState(false);
   if (ready && !done) queueMicrotask(() => setDone(true));
   const runs = useMemo(() => data?.map((d) => { const run = JSON.parse(d.body) as Run; return { ...run, visits: everyVisit(run.setup, d.visits.map((v) => JSON.parse(v.body) as Visit)) }; }), [data]);
-  const html = useMemo(() => (runs?.length === 2 && data![0]!.relation ? versusFigures(runs[0]!, runs[1]!, data![0]!.relation, (f) => faceUrl(f)) : ""), [runs, data]);
+  const html = useMemo(() => (runs && runs.length > 2 ? versusManyFigures(runs, (f) => faceUrl(f)) : runs?.length === 2 && data![0]!.relation ? versusFigures(runs[0]!, runs[1]!, data![0]!.relation, (f) => faceUrl(f)) : ""), [runs, data]);
   if (error ?? lost) return <Empty fill icon="circle-exclamation" title="This comparison isn’t here" text="It was deleted, or it belongs to another team."><ButtonLink href="/app">New test</ButtonLink></Empty>;
-  const first = data?.[0] ?? sides[0], second = data?.[1] ?? sides[1];
+  const first = data?.[0] ?? sides[0], second = data?.[1] ?? sides[1], all = data ?? sides;
   if (!first) return <div className="p-gutter"><Waiting text="Opening the comparison" /></div>;
   const save = (format: "pdf" | "html") => act(() => download(`/api/export/${id}?pair=1&team=${team}&format=${format}`, `${first.host} comparison.${format}`)), name = (s: Pick<Side, "host" | "relation">, n: number) => (s.relation === "versions" ? `Version ${n ? "B" : "A"}` : s.host);
-  const stuck = sides.length === 2 && sides.every(over) && !ready;
+  const stuck = sides.length >= 2 && sides.every(over) && !ready;
   return (
     <>
-      <PageHeader width="max-w-[1080px]" title={pairName(first, second)} subtitle={`The same visitors on both · ${when(first.date)}`}>
+      <PageHeader width="max-w-[1080px]" title={pairName(first, second, all.length)} subtitle={`The same visitors on ${all.length > 2 ? `all ${all.length}` : "both"} · ${when(first.date)}`}>
         {html && <Menu trigger={<Button icon="arrow-up-from-bracket" disabled={busy}>Export</Button>} items={[{ title: "PDF", onClick: () => void save("pdf") }, { title: "Web page", onClick: () => void save("html") }]} />}
-        {[first, second].map((s, n) => s && <ButtonLink key={s.uuid} href={`/app/tests/${s.uuid}`}>{name(s, n)}</ButtonLink>)}
-        {((data?.every((d) => d.mine) ?? false) || manages(role)) && <Menu trigger={<IconButton name="ellipsis" title="More" />} items={[{ title: "Delete both reports…", danger: true, onClick: () => setDeletes(true) }]} />}
+        {all.map((s, n) => s && <ButtonLink key={s.uuid} href={`/app/tests/${s.uuid}`}>{name(s, n)}</ButtonLink>)}
+        {((data?.every((d) => d.mine) ?? false) || manages(role)) && <Menu trigger={<IconButton name="ellipsis" title="More" />} items={[{ title: all.length > 2 ? `Delete all ${all.length} reports…` : "Delete both reports…", danger: true, onClick: () => setDeletes(true) }]} />}
       </PageHeader>
       <Scroll width="max-w-[1080px]">
         <div className="flex flex-col gap-6">
           {failed && <Notice text={failed} />}{busy && <Waiting text="Preparing the file" />}
           {html ? <><style>{look}</style><div className="rf" dangerouslySetInnerHTML={{ __html: html }} /></> : ready && data ? <Empty icon="code-compare" title="Only one side is left" text="The other report was deleted, so there is nothing to compare." />
-            : stuck ? <Empty icon="circle-exclamation" title="One side didn’t finish" text="A comparison needs a report from both. Open the side that stopped to see why." />
+            : stuck ? <Empty icon="circle-exclamation" title="One side didn’t finish" text="A comparison needs a report from every side. Open the one that stopped to see why." />
             : ready ? <Waiting text="Counting both sides" /> : <>
-              <p className="text-fg-2">The comparison appears here when both tests have a report. You can close this page.</p>
+              <p className="text-fg-2">The comparison appears here when {all.length > 2 ? "every test has" : "both tests have"} a report. You can close this page.</p>
               <div className="grid gap-3.5 md:grid-cols-2">{sides.map((s, n) => <section key={s.uuid} className="flex flex-col gap-3 rounded-card border border-line-2 p-4">
                 <div><h2 className="text-section-title">{name(s, n)}</h2><p className="text-fg-2">{{ queued: "Waiting to start", running: s.done ? `${s.done} of ${plural(s.visitors, "visitor")} done` : "Getting ready", paused: "Paused. Open it to continue.", finished: "The report is ready", failed: "It didn’t finish", interrupted: "It was stopped" }[s.status]}</p></div>
                 <Meter value={s.status === "finished" ? s.visitors : s.done} total={s.visitors} label={`Progress of ${name(s, n)}`} /><p className="text-meta tabular-nums text-fg-2">{money(s.cost ?? s.charged)} used</p>
@@ -47,7 +47,7 @@ export function Pair({ id }: { id: string }) {
             </>}
         </div>
       </Scroll>
-      <Confirm open={deletes} title="Delete both reports?" text="They go away for the whole team, and shared links stop working. They can’t be brought back." actions={[{ title: "Delete", danger: true, onClick: () => void act(async () => { for (const s of [first, second]) if (s) await call("runs.remove", { team, uuid: s.uuid }); refresh("runs.list"); router.push("/app"); }) }]} onClose={() => setDeletes(false)} />
+      <Confirm open={deletes} title={all.length > 2 ? `Delete all ${all.length} reports?` : "Delete both reports?"} text="They go away for the whole team, and shared links stop working. They can’t be brought back." actions={[{ title: "Delete", danger: true, onClick: () => void act(async () => { for (const s of all) if (s) await call("runs.remove", { team, uuid: s.uuid }); refresh("runs.list"); router.push("/app"); }) }]} onClose={() => setDeletes(false)} />
     </>
   );
 }

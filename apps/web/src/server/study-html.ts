@@ -4,6 +4,7 @@ import type { Weight } from "@climbos/cloud/audiences";
 import { reachOf } from "@climbos/cloud/audiences";
 import { escapeHtml as e, letter, pageCss, title, vars, whole, type Brand } from "@climbos/engine";
 import { AUDIENCE_HEX, differences, findingsOf, gradeOf, lead, leaving, matrix, overallOf, type Part } from "@/lib/study";
+import { studySummary } from "@/lib/study-summary";
 
 const css = `${vars}${pageCss}
 h1{font-size:26px;line-height:1.25;margin:0}h2{font-size:18px;margin:0 0 10px}.sub{color:var(--muted);margin:4px 0 0}
@@ -14,7 +15,22 @@ table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}th,t
 ul.plain{list-style:none;margin:0;padding:0;display:grid;gap:10px}.tag{font-size:12px;border:1px solid var(--line);border-radius:6px;padding:1px 6px;margin-left:6px;color:var(--muted)}
 article{padding:14px 0;border-top:1px solid var(--line)}article h3{margin:4px 0}.reach{font-size:13px;color:var(--muted);display:flex;flex-wrap:wrap;gap:4px 14px}
 .brand{display:flex;align-items:center;gap:10px;margin-bottom:20px}.brand img{max-height:32px}
+.five th{width:9em;font-size:14px;font-weight:600}.five ol{margin:0;padding-left:18px}
 @media print{section{break-inside:avoid}}`;
+
+/** The five lines a manager reads first. */
+function five(parts: Part[], merged: ReturnType<typeof findingsOf>, overall: number | null) {
+  const x = studySummary(parts, merged);
+  if (!x) return "";
+  const rows: [string, string][] = [
+    ["Grade", overall === null ? "No audience has a grade yet." : `<b>${letter(overall)}</b>, ${whole(overall)} of 100 for all audiences.${x.weakest ? ` Lowest: ${e(x.weakest.name)}, ${whole(x.weakest.grade)}.` : ""}`],
+    ["Top problems", x.problems.length ? `<ol>${x.problems.map((p) => `<li>${e(p.title)} <span class=muted>${p.hit} of ${p.of}</span></li>`).join("")}</ol>` : "No problems stood out."],
+    ["Best thing", x.best ? `${e(x.best.title)}. <span class=muted>${e(x.best.detail)}${x.best.audience ? ` (${e(x.best.audience)})` : ""}</span>` : "Nothing stood out."],
+    ["Do first", x.first ? `${e(x.first.title)}. <span class=muted>${e(x.first.fix)}</span>` : "Nothing urgent."],
+    ["Visitors", `${x.people.understood} of ${x.people.of} understood what the site is for, ${x.people.friction} left because something was hard, and ${x.people.back} would come back.`],
+  ];
+  return `<section><h2>In five lines</h2><table class=five>${rows.map(([k, v]) => `<tr><th>${k}</th><td>${v}</td></tr>`).join("")}</table></section>`;
+}
 
 export function studyHtml(parts: Part[], o: { host: string; weight: Weight; matching: string[][] | null; brand: Brand | null; date: string; timeZone?: string }) {
   const color = (n: number) => AUDIENCE_HEX[n % AUDIENCE_HEX.length]!, dot = (n: number) => `<span class=dot style="background:${color(n)}"></span>`;
@@ -26,6 +42,7 @@ export function studyHtml(parts: Part[], o: { host: string; weight: Weight; matc
     o.brand ? `<div class=brand>${o.brand.logo ? `<img alt="" src="${o.brand.logo}">` : ""}<b>${e(o.brand.company)}</b></div>` : "",
     `<h1>${e(o.host)}: ${parts.length} audiences</h1><p class=sub>${e(when)} · ${o.weight === "equal" ? "Each audience counts the same" : "Weighted by number of visitors"}</p>`,
     `<section><div class=grade>${overall === null ? "<span>No grade</span>" : `<b>${whole(overall)}</b><span>${letter(overall)}</span>`}</div><div class=bars>${parts.map((p, n) => { const g = gradeOf(p); return `<div class=bar><span>${dot(n)}${e(p.name)}</span><i><s style="width:${g ?? 0}%;background:${color(n)}"></s></i><em>${g === null ? "No grade" : `${whole(g)} ${letter(g)}`}</em></div>`; }).join("")}</div></section>`,
+    five(parts, merged, overall),
     `<section><h2>Where they differ</h2>${gaps.length ? `<ul class=plain>${gaps.map((d) => `<li>${e(d.text)}<span class=tag>${d.gap.likely ? "Likely real" : "Could be chance"}</span></li>`).join("")}</ul>` : "<p class=muted>No gaps big enough to show. A gap shows when both audiences have at least 5 visitors who finished and are more than 5 points apart.</p>"}</section>`,
     `<section><h2>Audiences side by side</h2><table>${head("Measure")}${rows.map((r) => `<tr><td>${e(r.measure.title)}</td>${r.cells.map((c) => `<td>${e(c.text)}</td>`).join("")}</tr>`).join("")}</table></section>`,
     leave.length ? `<section><h2>Why visitors left</h2><table>${head("Reason")}${leave.map((r) => `<tr><td>${e(r.title)}</td>${r.counts.map((c) => `<td>${c}</td>`).join("")}</tr>`).join("")}</table></section>` : "",

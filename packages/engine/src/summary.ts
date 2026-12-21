@@ -5,6 +5,9 @@ import type { GoalPath } from "./insight.ts";
 import { scorecard, stats } from "./scoring.ts";
 import { completed, title, type Effort, type Finding, type FindingArea, type Leave, type Run, type Severity, type Visit } from "./types.ts";
 
+/** Where the web app puts the site's grade over time and benchmarks: right after the five lines. Empty everywhere else. */
+export const CONTEXT = "<i class=rf-context hidden></i>";
+
 const SEVERITY: Record<Severity, number> = { critical: 4, high: 3, medium: 2, low: 1 };
 const EFFORT: Record<Effort, number> = { small: 1, medium: 2, large: 3 };
 /** The kinds of problem that pull each part of the grade down. */

@@ -1,7 +1,7 @@
 // The pictures in a report: HTML and SVG as text, without scripts, so a shared page, a PDF, the web app and the Mac app all draw the same ones.
 // Color never carries meaning alone: good is a disc, neutral a ring and bad a diamond, everywhere.
 import { goal, insightCss, maps, unsure, wordsAndTrust, type PictureSource } from "./insight.ts";
-import { breakdownHtml, executiveHtml, summaryCss } from "./summary.ts";
+import { breakdownHtml, CONTEXT, executiveHtml, summaryCss } from "./summary.ts";
 import { quickFigures } from "./quick.ts";
 import { compare, groupRows, scorecard, stats, technical, type GroupKind } from "./scoring.ts";
 import { faceOf } from "./faces.ts";
@@ -198,7 +198,7 @@ export function hero(run: Run, meta: string, caution: string) {
 }
 
 /** The charts every version of the report shows, in reading order. `still` is for paper, where nothing can be pointed at. */
-export const figures = (run: Run, still = false, from?: FaceSource, picture: PictureSource = () => undefined) => (run.analysis && completed(run).length ? [executiveHtml(run), glance(run), fixFirst(run), goal(run, from), maps(run, picture, { still, most: still ? 4 : 12 }), journeys(run, still, from), endings(run), pages(run), wordsAndTrust(run), grades(run), breakdownHtml(run), ratings(run), discovery(run, from)].join("") : "");
+export const figures = (run: Run, still = false, from?: FaceSource, picture: PictureSource = () => undefined) => (run.analysis && completed(run).length ? [executiveHtml(run), CONTEXT, glance(run), fixFirst(run), goal(run, from), maps(run, picture, { still, most: still ? 4 : 12 }), journeys(run, still, from), endings(run), pages(run), wordsAndTrust(run), grades(run), breakdownHtml(run), ratings(run), discovery(run, from)].join("") : "");
 
 /** The whole overview for the web and Mac apps, which have pages of their own for everything else. */
 export const overview = (run: Run, from?: FaceSource, picture?: PictureSource) => `<div class=rf>${hero(run, `${e(title("mode", run.setup.mode))}, ${plural(completed(run).length, "simulated visitor")}${run.setup.signedIn ? ", signed in" : ""}`, "Good for finding problems, not for predicting sales or sign-ups.")}${run.setup.quick ? quickFigures(run, from) : `${figures(run, false, from, picture)}<div class=rf-pair>${strengths(run)}${questions(run)}</div>${unsure(run)}`}</div>`;

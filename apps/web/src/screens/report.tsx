@@ -1,8 +1,7 @@
 "use client";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
-import { changes, checks as squares, colorsOn, compare, completed, describe, faceUrl, figureCss, overview, everyVisit, groupKinds, groupRows, ids, isComplete, isFriction, isSmall, needsCaution, NOISE, one, scorecard, stats, technical, why, title, whole, about as summary, type Check, type CheckArea, type Finding, type GroupKind, type Run, type Severity, type Visit } from "@climbos/engine";
-import { earlierOf } from "@climbos/cloud/same";
+import { checks as squares, colorsOn, CONTEXT, completed, describe, faceUrl, figureCss, overview, groupKinds, groupRows, ids, isComplete, isFriction, isSmall, needsCaution, one, scorecard, stats, technical, why, title, whole, about as summary, type Check, type CheckArea, type Finding, type GroupKind, type Run, type Severity, type Visit } from "@climbos/engine";
 import { call, refresh, useAct, useData } from "@/lib/call";
 import { download as fetchFile } from "@/lib/download";
 import { plural, when } from "@/lib/format";
@@ -12,6 +11,8 @@ import { type Anchor, CommentButton, CommentsPanel, CommentsProvider, CommentsTo
 import { manages, useApp, spends } from "./app";
 import { Follow, severity } from "./problems";
 import { AudienceBar } from "./study";
+import { CompareTab } from "./compare-extra";
+import { SiteContext } from "./report-overview-extra";
 import { Badge } from "./visitors";
 import { isNegative, moodIcon, StepPicture, type Stored } from "./test";
 
@@ -59,7 +60,7 @@ export function Report({ run, info, testAgain, testFully }: { run: Run; info: St
       <div className="flex min-h-0 flex-1">
         <div ref={body} className="flex min-h-0 min-w-0 flex-1 flex-col">
           {tab === "visitors" ? <Replay run={run} id={info.uuid} visitor={q.get("visitor")} step={Number(q.get("step")) || 0} go={go} /> : (
-            <Scroll key={tab} width="max-w-[1080px]">{tab === "overview" ? <>{info.retest && <Retested run={run} info={info} />}<Overview run={run} id={info.uuid} go={go} />{run.setup.quick && <QuickNext onClick={testFully} />}</> : tab === "findings" ? <Findings run={run} id={info.uuid} go={go} /> : tab === "groups" ? <Groups run={run} /> : tab === "technical" ? <Technical run={run} place={info.place} /> : <Compare run={run} info={info} testAgain={testAgain} />}</Scroll>
+            <Scroll key={tab} width="max-w-[1080px]">{tab === "overview" ? <>{info.retest && <Retested run={run} info={info} />}<Overview run={run} id={info.uuid} info={info} go={go} />{run.setup.quick && <QuickNext onClick={testFully} />}</> : tab === "findings" ? <Findings run={run} id={info.uuid} go={go} /> : tab === "groups" ? <Groups run={run} /> : tab === "technical" ? <Technical run={run} place={info.place} /> : <CompareTab run={run} info={info} testAgain={testAgain} />}</Scroll>
           )}
         </div>
         <CommentsPanel />
@@ -120,7 +121,7 @@ const look = colorsOn(".rf") + figureCss;
 /** Charts the engine draws as text. Everything from the test is escaped there. */
 export const Chart = ({ html }: { html: string }) => <><style>{look}</style><div dangerouslySetInnerHTML={{ __html: html }} /></>;
 /** The same charts a shared report shows. Their marks and findings open the tab that explains them. */
-function Overview({ run, id: uuid, go }: { run: Run; id: string; go: Go }) {
+function Overview({ run, id: uuid, info, go }: { run: Run; id: string; info: Stored; go: Go }) {
   const { team } = useApp(), html = useMemo(() => overview(run, (id) => faceUrl(id), (name) => `/api/images/${uuid}/${name}?team=${team}`), [run, uuid, team]);
   if (!run.analysis || (!scorecard(run) && !run.setup.condition)) return null;
   return (
@@ -131,9 +132,15 @@ function Overview({ run, id: uuid, go }: { run: Run; id: string; go: Go }) {
       const step = /^(V\d+)-(\d+)$/.exec(id);
       if (step) go("visitors", step[1], Number(step[2]) - 1); else { go("findings"); requestAnimationFrame(() => document.getElementById(id)?.scrollIntoView()); }
     }}>
-      <Chart html={html} />
+      <Parts html={html} run={run} info={info} />
     </div>
   );
+}
+
+/** The overview's charts, with the site's grade over time and benchmarks after the five-line summary. */
+function Parts({ html, run, info }: { html: string; run: Run; info: Stored }) {
+  const [head, rest] = html.split(CONTEXT);
+  return rest === undefined ? <Chart html={html} /> : <><Chart html={`${head}</div>`} /><SiteContext run={run} info={info} /><Chart html={`<div class=rf>${rest}`} /></>;
 }
 
 function Findings({ run, id, go }: { run: Run; id: string; go: Go }) {
@@ -277,19 +284,3 @@ export function Technical({ run, place }: { run: Run; place: string }) {
   );
 }
 
-function Compare({ run, info, testAgain }: { run: Run; info: Stored; testAgain: () => void }) {
-  const { team } = useApp(), { data: runs } = useData("runs.list", { team, limit: 200 }), before = runs && earlierOf(info, runs);
-  const { data, error } = useData("runs.get", before ? { team, uuid: before.uuid } : null);
-  if (error) return <Notice text={error.message} />;
-  if (!runs || (before && !data)) return <Waiting text="Finding the last test of this website" />;
-  const previous = data ? { ...(JSON.parse(data.body) as Run), visits: everyVisit((JSON.parse(data.body) as Run).setup, data.visits.map((v) => JSON.parse(v.body) as Visit)) } : null, c = previous && compare(run, previous);
-  if (!c) return <Empty icon="arrow-right-arrow-left" title="Nothing to compare yet" text="Fix something, then test this website again with the same visitors."><Button kind="primary" onClick={testAgain}>Test again</Button></Empty>;
-  const list = (heading: string, items: string[], icon: IconName, color: string) => items.length > 0 && <Section heading={heading}><ul className="flex flex-col gap-2">{items.map((t) => <Point key={t} icon={icon} color={color}>{t}</Point>)}</ul></Section>;
-  return (
-    <div className="flex flex-col gap-6">
-      <div className="flex flex-col items-start gap-1.5"><h2 className="text-title">Since {when(c.previousDate)}</h2><p className="text-fg-2">{c.differences.length ? `Not like for like: this test had ${new Intl.ListFormat("en").format(c.differences)}.` : `Same visitors and settings. AI models don’t behave identically twice, so changes of up to ${NOISE} points are within normal variation.`}</p><ButtonLink kind="ghost" size="small" href={`/app/tests/${before!.uuid}`} className="-ml-2.5 !text-sage">Open the earlier report</ButtonLink></div>
-      <div className="rounded-card border border-line-2 p-4"><Chart html={`<div class=rf>${changes(run, previous!)}</div>`} /></div>
-      {list("Not seen this time", c.gone, "circle-check", "text-sage")}{list("Still there", c.still, "circle-exclamation", "text-amber")}
-    </div>
-  );
-}
