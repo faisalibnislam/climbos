@@ -65,6 +65,12 @@ test("the search term in the headlines", () => {
   expect(result("termInHeadline", { headlines: ["Your Local Plumber", "Emergency Help"] })).toBe("warning");
   expect(result("termInHeadline", { headlines: ["Plumbing Experts"] })).toBe("fail");
   expect(result("termInHeadline", { headlines: ["紧急水管工服务"] }, "水管工")).toBe("pass");
+  expect(result("termInHeadline", { headlines: ["Hairdresser in Bath"] }, "hair dresser")).toBe("pass");
+  expect(result("termInHeadline", { headlines: ["Hair Dresser in Bath"] }, "hairdresser")).toBe("pass");
+  expect(result("termInHeadline", { headlines: ["Café in Leeds"] }, "cafe leeds")).toBe("pass");
+  expect(result("termInHeadline", { headlines: ["上海专业水管维修"] }, "上海水管维修")).toBe("warning");
+  expect(result("termInHeadline", { headlines: ["北京蛋糕"] }, "上海水管维修")).toBe("fail");
+  expect(result("messageMatch", { landingText: "上海专业水管维修", landingTitle: "" }, "上海水管维修")).toBe("warning");
   expect(result("termInHeadline", {}, "near me")).toBe("notChecked");
   expect(result("termInHeadline", {}, "")).toBe("notChecked");
 });
@@ -79,8 +85,9 @@ test("something to do", () => {
   const none = { headlines: ["Larkfield Plumbing"], descriptions: ["Plumbers in Leeds since 1998."] };
   expect(result("action", none)).toBe("warning");
   expect(result("action", { ...none, descriptions: ["Sign up for reminders."] })).toBe("pass");
-  // The list is English, so it says nothing of an ad in another script.
+  // The list is English, so it says nothing of an ad in another language.
   expect(result("action", { headlines: ["紧急水管工"], descriptions: ["立即致电"] })).toBe("notChecked");
+  expect(result("action", { headlines: ["Zahnarzt in München", "Termine Online"], descriptions: ["Jetzt Termin buchen.", "Faire Preise."] })).toBe("notChecked");
 });
 
 test("sitelinks are shown, never graded", () => {
@@ -97,9 +104,12 @@ test("exclamation marks and repeated punctuation", () => {
 });
 
 test("words in capitals", () => {
-  expect(result("capitals", plus("USA 24/7 HVAC B2B Help"))).toBe("pass");
-  expect(result("capitals", plus("FREE Quotes"))).toBe("warning");
-  expect(result("capitals", plus("FREE Quotes CALL Us"))).toBe("fail");
+  expect(result("capitals", plus("USA 24/7 HVAC B2B Help", "SEO PPC CRM"))).toBe("pass");
+  for (const h of ["ABTA & ATOL Protected", "IELTS and TOEFL Prep", "LEGO & DUPLO Sets", "HCPC, FENSA, RICS, CSCS, BACP", "Sizes S to XXXL", "XXXXL at IKEA and ASOS"]) expect(result("capitals", plus(h)), h).toBe("pass");
+  // One unknown short form, or a few apart from each other, may be perfectly good.
+  for (const h of ["XQRT Approved", "PLUMBERS", "FREE Quotes CALL Us", "ABTA MEMBER"]) expect(result("capitals", plus(h)), h).toBe("warning");
+  for (const h of ["BEST PLUMBERS", "BOOK NOW", "Get FREE BOOK CALL"]) expect(result("capitals", plus(h)), h).toBe("fail");
+  expect(result("capitals", said("CALL OUR TEAM today."))).toBe("fail");
   expect(result("capitals", { ...plus("ACME Boiler Care"), business: "ACME Heating" })).toBe("pass");
 });
 
@@ -110,7 +120,7 @@ test("symbols used as decoration", () => {
 
 test("phone numbers", () => {
   for (const s of ["(555) 010-0199", "+44 20 7946 0000", "020 7946 0000", "0800 123 456", "1-800-555-0199", "555.010.0199", "Call 555-0199"]) expect(result("phone", said(`Ring ${s} now.`)), s).toBe("fail");
-  for (const s of ["Open 24/7", "Since 1998", "Trusted 1998-2026", "Over 10,000,000 sold", "Save $500-1000 a year", "Jobs from £100 - £2,500", "ISO 9001:2015 certified", "Open 08.00 - 18.00"]) expect(result("phone", said(s)), s).toBe("pass");
+  for (const s of ["Open 24/7", "Since 1998", "Trusted 1998-2026", "Over 10,000,000 sold", "Save $500-1000 a year", "Jobs from £100 - £2,500", "ISO 9001:2015 certified", "Open 08.00 - 18.00", "Open 09.30 - 17.30 365 days a year", "09:00–17:30 1000 jobs", "Open 9.00 to 17.00 365 days"]) expect(result("phone", said(s)), s).toBe("pass");
 });
 
 test("claims that need proof", () => {
@@ -119,8 +129,8 @@ test("claims that need proof", () => {
 });
 
 test("restricted phrases", () => {
-  for (const s of ["Click here", "A miracle fix", "It will cure damp", "Risk-free trial", "Guaranteed returns", "Lose weight fast", "No credit check"]) expect(result("restricted", said(s)), s).toBe("fail");
-  for (const s of ["Every click counts, 40 clicks", "Cured meats delivered", "Secure and accurate", "Award winner", "Act on a leak today", "Credit cards accepted"]) expect(result("restricted", said(s)), s).toBe("pass");
+  for (const s of ["Click here", "A miracle cure", "The miracle pill", "Cures diabetes fast", "This cures acne", "Cure anxiety today", "A cure for snoring", "Risk-free trial", "Guaranteed returns", "Lose weight fast", "No credit check"]) expect(result("restricted", said(s)), s).toBe("fail");
+  for (const s of ["Every click counts, 40 clicks", "Cured meats delivered", "Secure and accurate", "Award winner", "Act on a leak today", "Credit cards accepted", "Cure Gel in 30 Seconds", "Gels cure for 30 seconds", "Miracle-Gro Stockists", "It will cure damp"]) expect(result("restricted", said(s)), s).toBe("pass");
 });
 
 test("the landing page", () => {
@@ -131,6 +141,8 @@ test("the landing page", () => {
   expect(result("messageMatch", { landingTitle: "Plumbers", landingText: "We fix pipes." })).toBe("warning");
   expect(one("messageMatch", { landingTitle: "Cakes", landingText: "We bake." })).toMatchObject({ result: "fail", detail: "The page doesn’t repeat what the ad promises." });
   expect(result("messageMatch", { landingText: "" })).toBe("notChecked");
+  // Text left over from an earlier start says nothing of a page that didn't open.
+  for (const landing of ["failed", ""]) expect(result("messageMatch", { landing }), landing).toBe("notChecked");
   expect(result("messageMatch", {}, "near me")).toBe("notChecked");
 });
 
@@ -138,4 +150,12 @@ test("an ad with nothing typed still gets its checks, and the kind gives them", 
   const empty: Subject = { type: "searchAd", title: "", files: [], fields: {} };
   expect(adChecks(empty)).toHaveLength(19);
   expect(KINDS.searchAd!.checks(ad())).toEqual(adChecks(ad()));
+});
+
+test("no check speaks for Google's decision", () => {
+  const bad = ad({ ...plus("BEST PLUMBERS!! ★", "Call 0113 496 0000"), descriptions: ["Click here for FREE quotes!!"] });
+  const details = adChecks(bad).map((c) => c.detail).join(" ");
+  expect(details).not.toMatch(/Google (often )?(refuses|rejects|bans|asks)/);
+  expect(one("capitals", plus("XQRT Approved")).detail).toContain("may refuse");
+  expect(one("phone", said("Ring 020 7946 0000.")).detail).toContain("Google’s ad rules don’t allow");
 });
