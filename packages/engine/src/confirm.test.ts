@@ -27,8 +27,8 @@ class Fake implements E.Brain {
       return reply(r, [{ type: "tool_use", id: `t${this.asked.length}`, name: first ? "act" : "interview", input: first ? act : interview }]);
     }
     const answer = r.job === "situations" ? { items: ["C01", "C02", "C03"].map((visitor) => ({ visitor, situation: `You are ${visitor}.` })) }
-      : r.job === "check" ? { seen: [{ finding: "F1", same_as: "F1" }] }
-      : said(r).includes("C01 ") ? draft([finding("Second saw it", "C01", 0)])
+      : r.job === "check" ? { seen: [{ finding: "F1", same_as: "S1" }] }
+      : said(r).includes("C01 ") ? draft([finding("Second saw it", "C01", 0), { ...finding("No step named", "C02", 0), evidence: [] }])
       : draft([finding("Hard to find", "V02", 1, "critical"), finding("Small text", "V03", 2, "low")]);
     return reply(r, [{ type: "text", text: JSON.stringify(answer) }]);
   }
@@ -36,10 +36,10 @@ class Fake implements E.Brain {
 
 const others = E.confirmPeople(E.builtIn[0]!.people, run.setup.personas);
 /** Plays the example run again from its finished visits, with or without a second group. */
-async function play(confirm: boolean, brain: E.Brain = new Fake(), watch?: (engine: E.RunEngine) => void) {
+async function play(confirm: boolean, brain: E.Brain = new Fake(), watch?: (engine: E.RunEngine) => void, from: Partial<E.Run> = {}) {
   const images: string[] = [], stored: string[] = [], details: string[] = [];
   const setup: E.Setup = { ...run.setup, ...(confirm ? { confirm: { personas: others } } : {}) };
-  const engine = new E.RunEngine({ ...structuredClone(run), setup, analysis: undefined, engine: undefined }, {
+  const engine = new E.RunEngine({ ...structuredClone(run), setup, analysis: undefined, engine: undefined, ...structuredClone(from) }, {
     brain, browsers,
     audit: async () => { throw new Error("already checked"); },
     store: { run: async (_r, _pause, progress) => { if (progress?.detail) details.push(progress.detail); }, visit: async (v) => { stored.push(v.id); }, image: async (name) => { images.push(name); } },
@@ -72,6 +72,7 @@ describe("a second group of three checks the findings", () => {
     expect(played.visits).toEqual(without.visits);
     expect(E.completed(played)).toEqual(E.completed(without));
     expect(E.scorecard(played)).toEqual(E.scorecard(without));
+    // Only findings that name a step of a second-group visit count as theirs.
     expect(played.confirm!.findings.map((f) => [f.id, f.title, f.visitors])).toEqual([["F1", "Second saw it", ["C01"]]]);
     // The second group's own report is a quick check of its visits alone.
     const second = brain.asked.filter((r) => r.job === "report")[1]!;
@@ -85,8 +86,11 @@ describe("a second group of three checks the findings", () => {
     const match = brain.asked.find((r) => r.job === "check")!;
     expect(match.system[0]!.text).toBe("Two groups of simulated readers tried the same thing. For each finding of the first group, say which finding of the second group describes the same problem, if any.");
     expect(match.model).toBe(run.setup.checkModel ?? run.setup.reportModel);
+    // The second group's findings are S1, S2… in the question, so F1 is never matched to F1 by its label alone.
     expect(JSON.stringify(match.schema)).toContain('"enum":["F1","F2"]');
-    expect(JSON.stringify(match.schema)).toContain('"enum":["F1"]');
+    expect(JSON.stringify(match.schema)).toContain('"enum":["S1"]');
+    expect(said(match)).toContain("S1: Second saw it.");
+    expect(said(match)).not.toContain("No step named");
     expect(E.seenNote(played)).toBe("1 of 2 findings was seen by a second group of 3 people too.");
   });
 
@@ -110,6 +114,65 @@ describe("a second group of three checks the findings", () => {
     expect(pauses).toEqual(["limit"]);
     expect(played.confirm!.visits.every((v) => "finished" in v.status)).toBe(true);
     for (const r of brain.asked.filter((r) => r.job === "visitors" || r.job === "situations")) expect(r.pastLimit ?? false).toBe(false);
+  });
+});
+
+describe("the comparison is fair and keeps to the limit", () => {
+  const reports = (b: Fake) => b.asked.filter((r) => r.job === "report");
+  const measured = (r: E.Request) => said(r).split("MEASURED PROBLEMS\\n")[1]!.split("\\n\\nEARLIER PROBLEMS")[0];
+
+  it("the second group's report doesn't see the measured problems, so a failed check can't confirm itself", async () => {
+    const brain = new Fake();
+    await play(true, brain);
+    const [main, second] = reports(brain);
+    expect(measured(main!)).not.toBe("None");
+    expect(measured(second!)).toBe("None");
+  });
+
+  it("the second group's report and the matching call keep to the spending limit", async () => {
+    const brain = new Fake();
+    await play(true, brain);
+    expect(reports(brain)[0]!.pastLimit).toBe(true);
+    for (const r of [reports(brain)[1]!, brain.asked.find((r) => r.job === "check")!]) expect(r.pastLimit ?? false).toBe(false);
+  });
+
+  it("a limit reached while comparing leaves the findings unmarked instead of pausing", async () => {
+    const pauses: (E.Pause | null)[] = [];
+    let engine: E.RunEngine | undefined;
+    const brain = new Fake((r) => {
+      if (r.job === "check") { setTimeout(() => { if (engine!.pause) { pauses.push(engine!.pause); engine!.resume(); } }, 5); throw new E.ClaudeError("The test reached its spending limit.", { needs: "limit" }); }
+    });
+    const { played } = await play(true, brain, (e) => { engine = e; });
+    await new Promise((go) => setTimeout(go, 10));
+    expect(pauses).toEqual([]);
+    expect(played.status).toBe("finished");
+    expect(played.analysis!.findings.every((f) => f.seen === undefined)).toBe(true);
+    expect(played.confirm!.failed).toBe("The spending limit was reached before the groups could be compared.");
+  });
+
+  it("a test finished early while the second group plays isn't compared", async () => {
+    let engine: E.RunEngine | undefined;
+    const brain = new Fake((r) => { if (r.job === "visitors") engine!.finishNow(); });
+    const { played } = await play(true, brain, (e) => { engine = e; });
+    expect(played.status).toBe("finished");
+    expect(brain.asked.filter((r) => r.job === "check")).toEqual([]);
+    expect(reports(brain)).toHaveLength(1);
+    expect(played.analysis!.findings.every((f) => f.seen === undefined)).toBe(true);
+    expect(played.confirm!.failed).toBe("The test was finished before the groups could be compared.");
+  });
+
+  it("each finding of the second group confirms at most one of the first", async () => {
+    const brain = new Fake((r) => (r.job === "check" ? { seen: [{ finding: "F1", same_as: "S1" }, { finding: "F2", same_as: "S1" }] } : undefined));
+    const { played } = await play(true, brain);
+    expect(played.analysis!.findings.map((f) => [f.id, f.seen])).toEqual([["F1", 2], ["F2", 1]]);
+    expect(said(brain.asked.find((r) => r.job === "check")!)).toContain("Each finding of the second group matches at most one finding of the first group.");
+  });
+
+  it("a second group that played after an earlier failure is compared", async () => {
+    const first = (await play(true)).played;
+    const { played } = await play(true, new Fake(), undefined, { confirm: { ...first.confirm!, findings: [], failed: "Claude is busy." } });
+    expect(played.confirm!.failed).toBeUndefined();
+    expect(played.analysis!.findings.map((f) => f.seen)).toEqual([2, 1]);
   });
 });
 

@@ -354,7 +354,7 @@ export const addImage = internalMutation({
   handler: async (ctx, args) => {
     const run = await writer(ctx, args);
     const file = await ctx.db.system.get(args.file);
-    if (!file || file.size > 3_000_000 || !/^(V\d\d-\d\d|home-(desktop|phone))\.jpg$/.test(args.name)) { if (file) await ctx.storage.delete(args.file); fail("invalid", "That picture can’t be kept."); }
+    if (!file || file.size > 3_000_000 || !/^([VC]\d\d-\d\d|home-(desktop|phone))\.jpg$/.test(args.name)) { if (file) await ctx.storage.delete(args.file); fail("invalid", "That picture can’t be kept."); }
     const old = await ctx.db.query("images").withIndex("by_run", (q) => q.eq("run", run._id).eq("name", args.name)).unique();
     if (old) { await ctx.storage.delete(old.file); await ctx.db.patch(old._id, { file: args.file }); }
     else await ctx.db.insert("images", { run: run._id, name: args.name, file: args.file });

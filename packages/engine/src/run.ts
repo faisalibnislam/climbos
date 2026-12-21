@@ -55,23 +55,24 @@ export class RunEngine {
   private at(progress: Progress) { this.progress = progress; return this.save(); }
 
   /** Waits while the test is paused, and turns "out of credit" and "limit reached" into a pause instead of a failure. */
-  private brain: Brain = {
-    send: async (request: Request, signal: AbortSignal): Promise<Reply> => {
-      for (;;) {
-        while (this.pause) await new Promise<void>((go) => this.waiters.push(go));
+  private brain: Brain = { send: (request, signal) => this.send(request, signal, true) };
+  /** The same, but "out of credit" and "limit reached" are thrown instead: for optional work that isn't worth pausing the test for. */
+  private once: Brain = { send: (request, signal) => this.send(request, signal, false) };
+  private async send(request: Request, signal: AbortSignal, waits: boolean): Promise<Reply> {
+    for (;;) {
+      while (this.pause) await new Promise<void>((go) => this.waiters.push(go));
+      signal.throwIfAborted();
+      try {
+        const reply = await this.tools.brain.send(request, signal);
+        this.run.spent += reply.cost ?? dollars(reply.model, reply.usage);
+        return reply;
+      } catch (e) {
         signal.throwIfAborted();
-        try {
-          const reply = await this.tools.brain.send(request, signal);
-          this.run.spent += reply.cost ?? dollars(reply.model, reply.usage);
-          return reply;
-        } catch (e) {
-          signal.throwIfAborted();
-          if (!(e instanceof ClaudeError) || !e.needs) throw e;
-          if (!this.pause) this.setPause(e.needs);
-        }
+        if (!(e instanceof ClaudeError) || !e.needs || !waits) throw e;
+        if (!this.pause) this.setPause(e.needs);
       }
-    },
-  };
+    }
+  }
 
   // Work
 
@@ -130,6 +131,8 @@ export class RunEngine {
   private async confirmPass() {
     const { run } = this, { setup } = run, { signal } = this.all, kind = kindOf(setup);
     const confirm = (run.confirm ??= { visits: setup.confirm!.personas.map((p, n) => newVisit(`C${String(n + 1).padStart(2, "0")}`, p, deviceFor(setup, p))), findings: [] });
+    // A pass that failed before a restart gets another go.
+    delete confirm.failed;
     await this.at({ stage: "visiting", detail: `A second group of ${confirm.visits.length} checks the findings` });
     try {
       if (setup.mode === "motivation" && confirm.visits.some((v) => !v.situation)) {
@@ -196,20 +199,27 @@ export class RunEngine {
     if (run.confirm) await this.compare(run.confirm);
   }
 
-  /** The second group's own quick report, then one call that says which of the first group's findings it saw too. A failure leaves them unmarked. */
+  /**
+   * The second group's own quick report, then one call that says which of the first group's findings it saw too. A failure leaves them unmarked.
+   * Both keep to the spending limit without pausing the test: reaching it only means the findings aren't marked.
+   */
   private async compare(confirm: NonNullable<Run["confirm"]>) {
     const { run } = this, { signal } = this.all, a = run.analysis!;
     if (confirm.failed || !a.findings.length) return;
+    if (this.ending) { confirm.failed = "The test was finished before the groups could be compared."; return; }
     await this.at({ stage: "writing", detail: "Comparing with the second group" });
     try {
       const second: Run = { ...run, visits: confirm.visits, setup: { ...run.setup, quick: true, confirm: undefined } };
       if (!completed(second).length) throw new Error("Nobody in the second group finished.");
-      confirm.findings = (await new Analyst(this.brain, run.setup.reportModel, signal, true).analyse(second, run.site!, run.audit!)).findings;
-      const seen = await new Analyst(this.brain, run.setup.checkModel ?? run.setup.reportModel, signal, true).sameProblems(a.findings, confirm.findings);
+      // Without the measured problems, so a failed check, which both groups share, can't confirm itself. Only what the second group's own steps show counts.
+      const audit = { ...run.audit!, checks: run.audit!.checks.filter((c) => c.result !== "fail" && c.result !== "warning") }, finished = new Set(completed(second).map((v) => v.id));
+      const theirs = (await new Analyst(this.once, run.setup.reportModel, signal).analyse(second, run.site!, audit)).findings;
+      confirm.findings = theirs.filter((f) => f.evidence.some((e) => finished.has(e.visitor)));
+      const seen = await new Analyst(this.once, run.setup.checkModel ?? run.setup.reportModel, signal).sameProblems(a.findings, confirm.findings);
       run.analysis = { ...a, findings: a.findings.map((f) => ({ ...f, seen: seen.has(f.id) ? 2 : 1 })) };
     } catch (e) {
       signal.throwIfAborted();
-      confirm.failed = e instanceof Error ? e.message : String(e);
+      confirm.failed = e instanceof ClaudeError && e.needs === "limit" ? "The spending limit was reached before the groups could be compared." : e instanceof Error ? e.message : String(e);
     }
   }
 }
