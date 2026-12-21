@@ -17,6 +17,7 @@
     "@anthropic-ai/sdk": "1.23.0",
     "@climbos/cloud": "workspace:*",
     "@climbos/engine": "workspace:*",
+    "@climbos/errors": "workspace:*",
     "@climbos/scenes": "workspace:*",
     "axe-core": "4.14.1",
     "pdfjs-dist": "6.5.438",

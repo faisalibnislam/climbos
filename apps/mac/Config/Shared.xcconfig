@@ -15,3 +15,6 @@ ENABLE_HARDENED_RUNTIME = YES
 ENABLE_USER_SCRIPT_SANDBOXING = NO
 DEAD_CODE_STRIPPING = YES
 ENABLE_DEBUG_DYLIB = NO
+// Sentry address for the helper's error reports. Empty means the helper sends nothing. A release sets it once the
+// Sentry project exists; write // as /$()/ (xcconfig reads // as a comment).
+CLIMBOS_ERRORS_DSN =

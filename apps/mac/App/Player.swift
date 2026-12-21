@@ -16,6 +16,12 @@ import Foundation
 
     init(folder: URL = Bundle.main.resourceURL!.appending(path: "player")) { self.folder = folder }
 
+    /// What the helper needs to send its errors to Sentry: nothing unless this build has a Sentry address (ClimbOSErrorsDSN, set in Config).
+    nonisolated static func errorsEnvironment(dsn: String?, version: String) -> [String: String] {
+        guard let dsn = dsn?.trimmingCharacters(in: .whitespacesAndNewlines), !dsn.isEmpty else { return [:] }
+        return ["SENTRY_DSN": dsn, "CLIMBOS_ENV": "production", "CLIMBOS_RELEASE": version]
+    }
+
     /// Returns once the test has started. After that, the website shows how it goes.
     func play(server: URL, gateway: URL, test play: JSONValue, signIn: String?) async throws {
         guard starting == nil else { throw Problem("This Mac is busy with another test. Wait for it to finish.") }
@@ -109,6 +115,8 @@ private final class Helper: @unchecked Sendable {
         process.currentDirectoryURL = folder
         process.environment = ["CLIMBOS_HELPER": "1", "PLAYWRIGHT_BROWSERS_PATH": folder.appending(path: "browsers").path(percentEncoded: false), "NODE_USE_SYSTEM_CA": "1",
                                "HOME": NSHomeDirectory(), "TMPDIR": NSTemporaryDirectory(), "PATH": "/usr/bin:/bin:/usr/sbin:/sbin"]
+            .merging(Player.errorsEnvironment(dsn: Bundle.main.infoDictionary?["ClimbOSErrorsDSN"] as? String,
+                                              version: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "")) { old, _ in old }
         process.standardInput = input
         process.standardOutput = output
         process.qualityOfService = .userInitiated

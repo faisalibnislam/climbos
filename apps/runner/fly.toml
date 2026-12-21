@@ -1,5 +1,6 @@
 # The climbOS runner. Deploy from the repository root: fly deploy -c apps/runner/fly.toml
 # Secrets, set with `fly secrets set`: CLOUD_URL, RUNNER_SECRET, RENDER_SECRET. The Anthropic key is saved in Admin instead
+# SENTRY_DSN is a Fly secret too, once there is a Sentry project. Without it the runner sends no errors anywhere
 app = "climbos-runner"
 primary_region = "iad"
 kill_signal = "SIGTERM"

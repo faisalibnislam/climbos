@@ -1,6 +1,7 @@
 // Takes waiting tests from the cloud and plays them.
 import { CloudError } from "@climbos/cloud/client";
 import { completed, everyVisit, kindOf, RunEngine, scorecard, Stopped, type Brain, type Device, type Leaning, type Progress, type Run, type Store, type Visit } from "@climbos/engine";
+import { reportError } from "@climbos/errors/node";
 import type { Scene } from "@climbos/scenes";
 import { auditor } from "./audit.ts";
 import { CannotOpen, CloudBrowser, launch } from "./browser.ts";
@@ -155,7 +156,11 @@ export class Worker {
       }).finally(() => { beating = false; });
     }, this.o.beat ?? 5000);
 
-    const done = engine.play().then(() => {}, (e: unknown) => { if (!(e instanceof Stopped)) console.error("run", uuid, e instanceof Error ? e.message : e); }).finally(async () => {
+    const done = engine.play().then(() => {}, (e: unknown) => {
+      if (e instanceof Stopped) return;
+      console.error("run", uuid, e instanceof Error ? e.message : e);
+      reportError(e, { run: uuid });
+    }).finally(async () => {
       clearInterval(beat);
       this.playing.delete(uuid);
       await browser?.then((b) => b.close()).catch(() => {});

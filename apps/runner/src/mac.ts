@@ -6,6 +6,7 @@ import { Readable } from "node:stream";
 import type { ReadableStream } from "node:stream/web";
 import { CloudError } from "@climbos/cloud/client";
 import { ChatBrain, chatApp, chatSummary, ClaudeError, isPrivate, StreamReader, WrongAnswer, type Brain, type Run } from "@climbos/engine";
+import { startErrors } from "@climbos/errors/node";
 import { launch } from "./browser.ts";
 import type { Cloud } from "./gateway.ts";
 import { isPublic, resolve, startProxy, type Reach } from "./net.ts";
@@ -160,6 +161,7 @@ export class Helper {
 const TINY_PDF = "%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj\n3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 200 100]>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF\n";
 
 async function main() {
+  startErrors({ app: "helper" }); // off unless the Mac app passes SENTRY_DSN, which a release build only does when it has one
   if (process.argv.includes("--check")) { // the release script asks whether everything the helper needs is in the app
     const proxy = await startProxy(), browser = await launch(proxy), page = await browser.newPage();
     await page.setContent("<title>climbOS</title>");

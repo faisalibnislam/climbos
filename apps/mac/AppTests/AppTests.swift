@@ -258,6 +258,17 @@ import WebKit
                             support.appending(path: "Claude", directoryHint: .isDirectory).standardizedFileURL.path(percentEncoded: false)])
     }
 
+    @Test func theHelperSendsErrorsOnlyWhenThisBuildHasASentryAddress() {
+        #expect(Player.errorsEnvironment(dsn: nil, version: "1.7.1").isEmpty)
+        #expect(Player.errorsEnvironment(dsn: " ", version: "1.7.1").isEmpty)
+        #expect(Player.errorsEnvironment(dsn: "https://key@o1.ingest.us.sentry.io/2", version: "1.7.1")
+            == ["SENTRY_DSN": "https://key@o1.ingest.us.sentry.io/2", "CLIMBOS_ENV": "production", "CLIMBOS_RELEASE": "1.7.1"])
+        // This build has none, so its helper sends nothing.
+        let own = Bundle.main.infoDictionary?["ClimbOSErrorsDSN"] as? String
+        #expect(own == "")
+        #expect(Player.errorsEnvironment(dsn: own, version: AboutView.version).isEmpty)
+    }
+
     @Test func theHelperCheckFindsWhatItOffers() throws {
         let helper = Bundle.main.bundleURL.appending(path: "Contents/Helpers/climbos-mcp").path(percentEncoded: false)
         let (_, tools) = try ChatCheck.run(helper).get()

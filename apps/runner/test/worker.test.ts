@@ -1,7 +1,7 @@
 import http from "node:http";
 import type { AddressInfo } from "node:net";
 import { chatTools, everyVisit, newRun, personas, reportHtml, type Run, type Visit } from "@climbos/engine";
-import { afterEach, beforeAll, afterAll, expect, test, describe } from "vitest";
+import { afterEach, beforeAll, afterAll, expect, test, describe, vi } from "vitest";
 import { estimate, send, type Cloud, type Gateway } from "../src/gateway.ts";
 import { startProxy, type Proxy } from "../src/net.ts";
 import { Helper, reachFor, type Play, type Says, type ToolResult } from "../src/mac.ts";
@@ -9,6 +9,10 @@ import { pdf, serve } from "../src/server.ts";
 import { SCENE_URL } from "../src/subject.ts";
 import { Worker } from "../src/worker.ts";
 import { fakeClaude, server, site } from "./site.ts";
+
+// Error tracking is never really started in tests; this only notes what would have been sent.
+const errors = vi.hoisted(() => ({ reportError: vi.fn(), startErrors: () => false }));
+vi.mock("@climbos/errors/node", () => errors);
 
 type Any = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 /** The parts of the cloud a runner sees, in memory. Money works as in apps/cloud. */
@@ -174,6 +178,16 @@ describe("cloud tests", () => {
     db.lease = "someone else"; db.status = "running";
     await w.idle();
     expect(db.statuses).toEqual([]);
+  });
+
+  test("a test that breaks is sent to error tracking with its run", async () => {
+    const { db, gateway } = await setUp(), { CloudError } = await import("@climbos/cloud/client");
+    const broken = ((fn: string, a: Any) => (fn === "runs.save" ? Promise.reject(new CloudError("invalid", "That can’t be saved.")) : gateway.cloud(fn as never, a as never))) as unknown as Cloud;
+    const w = new Worker({ cloud: broken, gateway: { ...gateway, cloud: broken }, proxy, reach: { allowPrivate: true }, atOnce: 2, parallel: 4, beat: 100 });
+    errors.reportError.mockClear();
+    expect(await w.look()).toBe(1);
+    await w.idle();
+    expect(errors.reportError).toHaveBeenCalledWith(expect.any(Error), { run: JSON.parse(db.body).id });
   });
 
   test("a refused key stops every visitor at once", async () => {

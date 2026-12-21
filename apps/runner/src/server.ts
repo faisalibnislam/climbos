@@ -3,6 +3,7 @@ import { createHash, timingSafeEqual } from "node:crypto";
 import http, { type IncomingMessage, type ServerResponse } from "node:http";
 import { cloud, CloudError } from "@climbos/cloud/client";
 import { ClaudeError, jobs, type Request } from "@climbos/engine";
+import { startErrors } from "@climbos/errors/node";
 import { chromium, type Browser } from "playwright";
 import { send, type Gateway } from "./gateway.ts";
 import { startProxy, type Reach } from "./net.ts";
@@ -112,6 +113,7 @@ export function serve(g: Gateway, worker: Worker | null, secret: string, port: n
 }
 
 async function main() {
+  startErrors({ app: "runner" }); // off until SENTRY_DSN is set
   const need = (name: string) => { const v = process.env[name]; if (!v) throw new Error(`${name} is not set`); return v; };
   const c = cloud("runner", need("CLOUD_URL"), need("RUNNER_SECRET")), reach: Reach = { allowPrivate: process.env.ALLOW_PRIVATE === "for-tests-only" && process.env.NODE_ENV !== "production" };
   const gateway: Gateway = { cloud: c, key: process.env.ANTHROPIC_API_KEY, baseURL: process.env.ANTHROPIC_BASE_URL };
