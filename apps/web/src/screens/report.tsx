@@ -7,6 +7,7 @@ import { download as fetchFile } from "@/lib/download";
 import { plural, when } from "@/lib/format";
 import { Button, ButtonLink, Card, Confirm, Copy, cx, Empty, Field, Grade, Icon, IconButton, type IconName, Menu, Meter, Notice, Pad, PageHeader, Scroll, Select, Sheet, Slider, Switch, Tabs, Tag, textLink, Tip, Waiting } from "@/ui/kit";
 import { Ask, Fix, Translate } from "./after";
+import { UsefulVote } from "./useful-vote";
 import { type Anchor, CommentButton, CommentsPanel, CommentsProvider, CommentsToggle, showQuote, useStepThreads, useTextComments, useVisitorCounts } from "./comments";
 import { manages, useApp, spends } from "./app";
 import { Follow, severity } from "./problems";
@@ -148,13 +149,13 @@ function Parts({ html, run, info }: { html: string; run: Run; info: Stored }) {
 function Findings({ run, id, go }: { run: Run; id: string; go: Go }) {
   const all = run.analysis?.findings ?? [];
   useEffect(() => { if (location.hash) document.getElementById(decodeURIComponent(location.hash.slice(1)))?.scrollIntoView(); }, []); // a link from the Problems page
-  if (!all.length) return <><Empty icon="circle-check" title="No problems stood out" text={`${wordsOf(run.setup).Many} got around without trouble.`} /><Unsure run={run} /></>;
-  return <div className="flex flex-col gap-3"><FindingsView run={run} id={id} all={all} card={(f) => <FindingCard key={f.id} run={run} id={id} finding={f} go={go} />} /><Unsure run={run} /></div>;
+  if (!all.length) return <><Empty icon="circle-check" title="No problems stood out" text={`${wordsOf(run.setup).Many} got around without trouble.`} /><Unsure run={run} id={id} /></>;
+  return <div className="flex flex-col gap-3"><FindingsView run={run} id={id} all={all} card={(f) => <FindingCard key={f.id} run={run} id={id} finding={f} go={go} />} /><Unsure run={run} id={id} /></div>;
 }
 /** Findings a second look at the screens couldn't confirm, or that no quote and screen back up. */
-function Unsure({ run }: { run: Run }) {
+function Unsure({ run, id }: { run: Run; id: string }) {
   const all = run.analysis?.unsure ?? [];
-  return all.length > 0 && <div className="pt-5"><Section heading="Check with people" note={unsureNote(run)}><ul className="flex flex-col gap-3">{all.map((f) => <Point key={f.id} icon="circle-question" head={f.title}>{f.shownWhy || f.detail}</Point>)}</ul></Section></div>;
+  return all.length > 0 && <div className="pt-5"><Section heading="Check with people" note={unsureNote(run)}><ul className="flex flex-col gap-3">{all.map((f) => <li key={f.id} className="flex items-start gap-2"><ul className="min-w-0 flex-1"><Point icon="circle-question" head={f.title}>{f.shownWhy || f.detail}</Point></ul><UsefulVote uuid={id} finding={f.id} /></li>)}</ul></Section></div>;
 }
 function Why({ run, finding: f }: { run: Run; finding: Finding }) {
   const w = why(run, f);
@@ -173,7 +174,7 @@ function FindingCard({ run, id, finding: f, go }: { run: Run; id: string; findin
   return (
     <article id={f.id} className="flex flex-wrap items-start gap-4.5 rounded-card border border-line-2 p-4">
       <div className="flex min-w-0 flex-1 basis-80 flex-col gap-2">
-        <div className="flex flex-wrap items-center gap-2"><Tag text={title("severity", f.severity)} icon={look.icon} tone={look.tone} /><span className="text-meta text-fg-2">{title("finding", f.area)} · {f.visitors.length} of {plural(completed(run).length, wordsOf(run.setup).one)}</span><CommentButton anchor={{ kind: "finding", key: f.id }} className="ml-auto" /></div>
+        <div className="flex flex-wrap items-center gap-2"><Tag text={title("severity", f.severity)} icon={look.icon} tone={look.tone} /><span className="text-meta text-fg-2">{title("finding", f.area)} · {f.visitors.length} of {plural(completed(run).length, wordsOf(run.setup).one)}</span><span className="ml-auto flex items-center gap-1"><UsefulVote uuid={id} finding={f.id} /><CommentButton anchor={{ kind: "finding", key: f.id }} /></span></div>
         <h2 className="text-title">{f.title}</h2><p className="text-fg-2">{f.detail}</p><Why run={run} finding={f} />
         <div className="py-0.5"><p className="font-semibold">Fix ({f.effort} effort)</p><p>{f.recommendation}</p><Fix run={run} id={id} finding={f} /><Follow run={run} id={id} finding={f} /></div>
         {evidence.map((e, n) => <button key={n} type="button" onClick={() => go("visitors", e.visit.id, e.step.index)} className="flex items-start gap-2 rounded-chip text-left hover:bg-hover"><Badge person={e.visit.persona} size={24} /><span>{e.step.act.comment} <span className="text-fg-2">{e.visit.persona.name}, {e.visit.persona.age}</span></span></button>)}
@@ -214,7 +215,7 @@ export function Replay({ run, id, visitor, step, go, entries, only }: { run?: Ru
       </ul>
       <div className="relative min-h-0 flex-1 overflow-y-auto">
         <div className="mx-auto flex max-w-[808px] flex-col gap-3.5 p-gutter">
-          <div className="flex items-start gap-3.5"><Badge person={v.persona} size={56} /><div className="min-w-0"><div className="flex flex-wrap items-center gap-2"><h2 className="text-title">{v.persona.name}</h2>{odd(v)}</div><p className="text-fg-2">{e.audience ? `${e.audience.name} · ` : ""}{summary(v.persona)} · {title("device", v.device)}{v.persona.need !== "none" && ` · ${title("need", v.persona.need)}`}</p>{v.situation && <p className="pt-1 text-fg-2">{v.situation}</p>}<div className="pt-2"><SessionVideo uuid={uuid} visit={v} who={`${v.persona.name}, ${v.persona.age}`} /></div></div></div>
+          <div className="flex items-start gap-3.5"><Badge person={v.persona} size={56} /><div className="min-w-0"><div className="flex flex-wrap items-center gap-2"><h2 className="text-title">{v.persona.name}</h2>{odd(v, e.run ?? run)}</div><p className="text-fg-2">{e.audience ? `${e.audience.name} · ` : ""}{summary(v.persona)} · {title("device", v.device)}{v.persona.need !== "none" && ` · ${title("need", v.persona.need)}`}</p>{v.situation && <p className="pt-1 text-fg-2">{v.situation}</p>}<div className="pt-2"><SessionVideo uuid={uuid} visit={v} who={`${v.persona.name}, ${v.persona.age}`} /></div></div></div>
           <StepPicture run={uuid} visit={v} step={s} className={cx("mx-auto rounded-control border border-line-3", v.device === "phone" ? "h-115" : "w-full max-w-[672px]")} />
           {marks.length > 0 && <StepMarks marks={marks} count={v.steps.length} at={i} pick={(n) => go("visitors", e.key, n)} />}
           <div className="flex items-center gap-2.5">

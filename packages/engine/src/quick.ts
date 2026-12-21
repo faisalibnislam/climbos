@@ -11,7 +11,7 @@ export function quickFigures(run: Run, from?: FaceSource) {
   }).join("");
   const top = a.findings.slice(0, 3), more = a.findings.length - top.length;
   // Findings without proof moved aside when the report was written. Older quick checks have none, so they read as before.
-  const asked = a.unsure?.length ?? 0, ask = asked ? `<p class=rf-note>${asked} more to check with people.</p>` : "";
+  const asked = a.unsure?.length ?? 0, ask = asked ? `<p class=rf-note>${asked} more ${asked === 1 ? "needs" : "need"} a full test to confirm.</p>` : "";
   const fixes = top.length ? `<ol>${top.map((f, i) => `<li>${badge(f, i)}<div><b>${e(f.title)}</b><p>${e(f.recommendation)}</p><small>${f.visitors.length} of ${n} visitors, ${f.effort} fix</small></div></li>`).join("")}</ol>${more > 0 ? `<p class=rf-note>${more} smaller ${more === 1 ? "problem was" : "problems were"} noticed too. A full test shows how many visitors run into them.</p>` : ""}${ask}` : asked ? `<p>Nothing was sure enough to fix yet.</p>${ask}` : "<p>No problems stood out.</p>";
   const good = a.strengths[0];
   return `${block("What they made of it", "", `<ul>${who}</ul>`, "rf-quick")}${block("Fix these first", "", fixes, "rf-quick rf-fixes")}${good ? block("Keep this", "", `<p>${mark("good")} <b>${e(good.title)}.</b> ${e(good.detail)}</p>`, "rf-quick") : ""}`;

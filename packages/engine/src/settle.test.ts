@@ -196,12 +196,12 @@ describe("what settle moved, in reports made since", () => {
   const asked = { ...finding("asked", []), id: "U1", shownWhy: WHY };
   test("a quick check with every finding moved says how many are left to check, not that nothing stood out", () => {
     const html = quick([], [asked, { ...asked, id: "U2" }]);
-    expect(html).toContain("2 more to check with people.");
+    expect(html).toContain("2 more need a full test to confirm.");
     expect(html).not.toContain("No problems stood out.");
   });
   test("a quick check with findings and one moved says so after them", () => {
-    expect(quick([hitBy(["V01"])], [asked])).toContain("1 more to check with people.");
-    expect(quick([hitBy(["V01"])])).not.toContain("to check with people");
+    expect(quick([hitBy(["V01"])], [asked])).toContain("1 more needs a full test to confirm.");
+    expect(quick([hitBy(["V01"])])).not.toContain("a full test to confirm");
     expect(quick([])).toContain("No problems stood out.");
   });
   test("the Check with people note covers both reasons, but older reports keep theirs", () => {

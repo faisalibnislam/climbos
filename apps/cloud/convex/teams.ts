@@ -365,6 +365,7 @@ export async function eraseRun(ctx: MutationCtx, run: Doc<"runs">) {
     if (asset) { await ctx.storage.delete(asset.file); await ctx.db.delete(asset._id); }
   }
   for (const o of await ctx.db.query("outcomes").withIndex("by_run", (q) => q.eq("run", run._id)).take(200)) await ctx.db.delete(o._id);
+  for (const x of await ctx.db.query("findingVotes").withIndex("by_run", (q) => q.eq("run", run._id)).take(2500)) await ctx.db.delete(x._id);
   for (const x of await ctx.db.query("visits").withIndex("by_run", (q) => q.eq("run", run._id)).take(200)) await ctx.db.delete(x._id);
   for (const s of await ctx.db.query("shares").withIndex("by_run", (q) => q.eq("run", run._id)).take(200)) await ctx.db.delete(s._id);
   for (const table of ["questions", "askRounds", "texts", "fixes", "comments", "threads", "notifications"] as const) for (const x of await ctx.db.query(table).withIndex("by_run", (q) => q.eq("run", run._id)).take(2500)) await ctx.db.delete(x._id);

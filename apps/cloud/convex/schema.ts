@@ -318,6 +318,12 @@ export default defineSchema({
     note: v.string(), by: v.id("users"), at: v.number(),
   }).index("by_run", ["run"]).index("by_team_measure", ["team", "measure"]),
 
+  // "Was this useful?" on a finding: one vote per person and finding. Only the area and the counts ever reach a prompt.
+  findingVotes: defineTable({
+    team: v.id("teams"), run: v.id("runs"), /** "F1" for a finding, "U1" for one to check with people. */ finding: v.string(), /** The finding's area, read from the report. */ area: v.string(),
+    useful: v.boolean(), by: v.id("users"), at: v.number(),
+  }).index("by_run", ["run", "by", "finding"]).index("by_team", ["team", "at"]),
+
   /** Groups of visitors written for an audience, and changes to the built-in fifty. */
   visitorSets: defineTable({
     team: v.id("teams"), setId: v.string(), name: v.string(), /** Who they are, in at most 200 characters. */ about: v.optional(v.string()), people: v.string(), count: v.number(), updatedAt: v.number(), deletedAt: v.optional(v.number()),

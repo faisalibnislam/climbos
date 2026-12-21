@@ -11,6 +11,7 @@ import { plural, when } from "@/lib/format";
 import { colorOf, differences, everyone, findingsOf, gradeOf, lead, leaving, matrix, mergedRun, onlyOne, overallOf, type MergedFinding, type Part } from "@/lib/study";
 import { ChatJob, queueChat, useLocalMcp } from "./chat-app";
 import { StudySummary } from "./study-summary";
+import { UsefulVote } from "./useful-vote";
 import { Button, Copy, cx, Empty, Field, Grade, Icon, Menu, Meter, Notice, PageHeader, Scroll, Select, Sheet, Switch, Tabs, Tag, Waiting } from "@/ui/kit";
 import { blank, draft, spends, useApp, type Draft } from "./app";
 import { againOf } from "./new-test-types";
@@ -256,7 +257,7 @@ function MergedCard({ parts, m, color, weight, go }: { parts: Part[]; m: MergedF
   return (
     <article id={`m-${m.key}`} className="flex flex-wrap items-start gap-4.5 rounded-card border border-line-2 p-4">
       <div className="flex min-w-0 flex-1 basis-80 flex-col gap-2">
-        <div className="flex flex-wrap items-center gap-2"><Tag text={title("severity", m.severity)} icon={look.icon} tone={look.tone} /><span className="text-meta text-fg-2">{title("finding", f.area)} · {Math.round(reachOf(m.reach, weight) * 100)}% reached</span><CommentButton anchor={{ kind: "finding", key: m.key }} className="ml-auto" /></div>
+        <div className="flex flex-wrap items-center gap-2"><Tag text={title("severity", m.severity)} icon={look.icon} tone={look.tone} /><span className="text-meta text-fg-2">{title("finding", f.area)} · {Math.round(reachOf(m.reach, weight) * 100)}% reached</span><span className="ml-auto flex items-center gap-1"><UsefulVote uuid={part.uuid} finding={f.id} /><CommentButton anchor={{ kind: "finding", key: m.key }} /></span></div>
         <h2 className="text-title">{f.title}</h2>
         <Reach parts={parts} m={m} color={color} />
         <p className="text-fg-2">{f.detail}</p>
