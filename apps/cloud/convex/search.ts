@@ -4,6 +4,7 @@ import { v } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internalQuery, type MutationCtx, type QueryCtx } from "./_generated/server";
 import { member } from "./access";
+import { bodyOf, budget, spend } from "./bodies";
 import { DAY } from "./lib";
 import { landing } from "./same";
 
@@ -44,8 +45,10 @@ export const candidates = internalQuery({
   },
 });
 
+/** A test that just finished, read once for every kept search that looks at it. */
+export type Only = { run: Doc<"runs">; body: string; visits?: Doc<"visits">[] };
 /** The candidates for a plan: in the team's newest tests, or only in `only` (a test that just finished). No Claude here. */
-export async function find(ctx: QueryCtx | MutationCtx, teamId: Id<"teams">, args: PlanArgs, only?: Doc<"runs">[]) {
+export async function find(ctx: QueryCtx | MutationCtx, teamId: Id<"teams">, args: PlanArgs, only?: Only) {
     const team = { _id: teamId };
     const terms = [...new Set(args.terms.map((t) => t.trim().toLowerCase()).filter((t) => t.length >= 2))].slice(0, 12);
     const hosts = args.hosts.map(norm).filter(Boolean).slice(0, 10), types = new Set<Kind>(args.types.length ? args.types : ["reports", "findings", "visitors", "checks"]);
@@ -54,12 +57,25 @@ export async function find(ctx: QueryCtx | MutationCtx, teamId: Id<"teams">, arg
     const hits = (...texts: (string | undefined)[]) => { if (!terms.length) return 1; const t = texts.filter(Boolean).join(" ").toLowerCase(); return terms.filter((w) => t.includes(w)).length; };
     const site = (host: string) => !hosts.length || hosts.some((h) => norm(host).includes(h));
 
-    const runs = (only ?? await ctx.db.query("runs").withIndex("by_team_date", (q) => q.eq("team", team._id).eq("deletedAt", undefined).gte("date", since)).order("desc").take(RUNS))
-      .filter((r) => (!r.side || landing(r)) && r.status === "finished" && site(r.host));
+    const fits = (r: Doc<"runs">) => (!r.side || landing(r)) && r.status === "finished" && site(r.host);
+    // Whole reports first, then visits, each with bytes of its own. `more` says something was left out for that.
+    const room = budget(8_000_000), said = budget(5_000_000), runs: { r: Doc<"runs">; json: string }[] = [];
+    if (only) { if (fits(only.run)) runs.push({ r: only.run, json: only.body }); }
+    else {
+      let looked = 0;
+      for await (const r of ctx.db.query("runs").withIndex("by_team_date", (q) => q.eq("team", team._id).eq("deletedAt", undefined).gte("date", since)).order("desc")) {
+        if (++looked > RUNS || room.left <= 0) { room.more = true; break; }
+        spend(room, r);
+        if (!fits(r)) continue;
+        const json = await bodyOf(ctx, r);
+        if (r.body === undefined) spend(room, { json });
+        runs.push({ r, json });
+      }
+    }
     const out: Item[] = [], seen = new Set<string>(), add = (i: Omit<Item, "id">) => out.push({ ...i, id: `${i.type[0]}${out.length + 1}` });
     const scored: { run: Doc<"runs">; body: Body; tech: number | null; hit: number }[] = [];
-    for (const r of runs) {
-      const body = parse<Body>(r.body) ?? {}, tech = body.audit?.checks ? technical(body.audit.checks) : null;
+    for (const { r, json } of runs) {
+      const body = parse<Body>(json) ?? {}, tech = body.audit?.checks ? technical(body.audit.checks) : null;
       scored.push({ run: r, body, tech, hit: hits(r.host, r.headline, body.analysis?.summary, body.site?.name, body.site?.purpose) });
     }
     const scoreOk = (s: number | undefined) => (args.minScore === undefined || (s !== undefined && s >= args.minScore)) && (args.maxScore === undefined || (s !== undefined && s <= args.maxScore));
@@ -104,14 +120,20 @@ export async function find(ctx: QueryCtx | MutationCtx, teamId: Id<"teams">, arg
       const found: Omit<Item, "id">[] = [];
       // The reports that match best first, so the visits read are the likeliest ones.
       for (const { run: r } of [...scored].sort((a, b) => b.hit - a.hit || b.run.date - a.run.date).slice(0, RUNS_WITH_VISITS)) {
-        if (visits >= VISITS) break;
-        const rows = await ctx.db.query("visits").withIndex("by_run", (q) => q.eq("run", r._id)).take(Math.min(50, VISITS - visits));
+        if (visits >= VISITS || said.left <= 0) { said.more = true; break; }
+        const rows = only?.visits ?? [];
+        if (!only?.visits) for await (const x of ctx.db.query("visits").withIndex("by_run", (q) => q.eq("run", r._id))) {
+          if (rows.length >= Math.min(50, VISITS - visits) || said.left <= 0) { said.more = true; break; }
+          spend(said, x);
+          rows.push(x);
+        }
+        if (only) only.visits = rows;
         visits += rows.length;
         for (const row of rows) {
           const x = parse<VisitBody>(row.body);
           if (!x?.persona || (args.leave.length && !args.leave.includes(x.leaveReason ?? ""))) continue;
-          const said = (x.steps ?? []).map((s, n) => ({ n, text: s.act?.comment ?? "" })), i = x.interview;
-          const quotes = [...said, ...[i?.worst, i?.trust_reason, i?.one_change, i?.best, ...(i?.confusing_words ?? [])].map((text) => ({ n: said.length - 1, text: text ?? "" }))].filter((q) => q.text);
+          const spoken = (x.steps ?? []).map((s, n) => ({ n, text: s.act?.comment ?? "" })), i = x.interview;
+          const quotes = [...spoken, ...[i?.worst, i?.trust_reason, i?.one_change, i?.best, ...(i?.confusing_words ?? [])].map((text) => ({ n: spoken.length - 1, text: text ?? "" }))].filter((q) => q.text);
           const best = quotes.map((q) => ({ ...q, h: hits(q.text) })).sort((a, b) => b.h - a.h)[0], h = Math.max(best?.h ?? 0, hits(x.leaveReason?.replaceAll("_", " ")), args.leave.length ? 1 : 0);
           if (!h) continue;
           found.push({ type: "visitors", title: `${x.persona.name ?? "A visitor"}${x.persona.occupation ? `, ${x.persona.occupation}` : ""}`, detail: clip(`${x.leaveReason ? `Left: ${x.leaveReason.replaceAll("_", " ")}. ` : ""}${best?.text ? `“${best.text}”` : ""}`), host: r.host, date: r.date, score: null, href: `/app/tests/${r.uuid}?tab=visitors&visitor=${encodeURIComponent(x.id ?? row.visit)}&step=${Math.max(0, best?.n ?? 0)}`, hits: h });
@@ -119,5 +141,5 @@ export async function find(ctx: QueryCtx | MutationCtx, teamId: Id<"teams">, arg
       }
       for (const i of found.sort((a, b) => b.hits - a.hits || b.date - a.date).slice(0, EACH)) add(i);
     }
-    return { items: out, scanned: { reports: scored.length, visits } };
+    return { items: out, scanned: { reports: scored.length, visits, /** There are older reports, or more visits, that weren't searched. */ more: room.more || said.more } };
 }

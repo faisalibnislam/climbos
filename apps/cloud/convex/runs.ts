@@ -6,6 +6,7 @@ import type { Doc, Id } from "./_generated/dataModel";
 import { internalMutation, internalQuery, type MutationCtx, type QueryCtx } from "./_generated/server";
 import { soundSignals } from "./agreement";
 import { leaningsOf } from "./votes";
+import { bodyOf, budget, eraseBody, keepBody, some } from "./bodies";
 import { atLeast, caller, limit, member, membership, type Scope } from "./access";
 import { folderOf } from "./folders";
 import { announce } from "./hooks";
@@ -67,9 +68,11 @@ export const list = internalQuery({
   args: { token: v.string(), team: teamArg, before: v.optional(v.number()), limit: v.optional(v.number()) },
   handler: async (ctx, args) => {
     const who = await caller(ctx, args.token, args.team, "runs:read"), { team } = who;
-    const rows = await ctx.db.query("runs").withIndex("by_team_date", (q) => q.eq("team", team._id).eq("deletedAt", undefined).lt("date", args.before ?? Number.MAX_SAFE_INTEGER))
-      .order("desc").take(Math.min(200, Math.max(1, args.limit ?? 100)));
-    return rows.map((r) => ({ ...summary(r), ...costOf(r, who) }));
+    const most = Math.min(200, Math.max(1, args.limit ?? 100)), room = budget();
+    const rows = await some(room, ctx.db.query("runs").withIndex("by_team_date", (q) => q.eq("team", team._id).eq("deletedAt", undefined).lt("date", args.before ?? Number.MAX_SAFE_INTEGER)).order("desc"), most);
+    // Fewer than were asked for, though there are older ones: `before` reads on from the last. On every row, since the answer is a list.
+    const more = room.more && rows.length < most;
+    return rows.map((r) => ({ ...summary(r), ...costOf(r, who), more }));
   },
 });
 
@@ -83,7 +86,7 @@ export const get = internalQuery({
 });
 export async function whole(ctx: QueryCtx, run: Doc<"runs">, since = 0) {
   const visits = await ctx.db.query("visits").withIndex("by_run", (q) => q.eq("run", run._id)).take(60);
-  return { ...summary(run), body: run.body, visits: visits.filter((x) => x.updatedAt > since).map((x) => ({ visit: x.visit, body: x.body })) };
+  return { ...summary(run), body: await bodyOf(ctx, run), visits: visits.filter((x) => x.updatedAt > since).map((x) => ({ visit: x.visit, body: x.body })) };
 }
 
 export const image = internalQuery({
@@ -109,7 +112,7 @@ export const asset = internalQuery({
   handler: async (ctx, args) => {
     const run = await ctx.db.query("runs").withIndex("by_uuid", (q) => q.eq("uuid", args.uuid)).unique();
     if (!run || run.lease !== args.lease) fail("lost_lease", "Another runner has this test.");
-    if (!subjectAssets(run.body).includes(args.asset)) return null;
+    if (!subjectAssets(await bodyOf(ctx, run)).includes(args.asset)) return null;
     const id = ctx.db.normalizeId("assets", args.asset), row = id ? await ctx.db.get(id) : null;
     if (!row || row.team !== run.team) return null;
     return await ctx.storage.getUrl(row.file);
@@ -143,7 +146,7 @@ function subjectType(body: string): string | undefined {
   try { const t = (JSON.parse(body) as { setup?: { subject?: { type?: unknown } } }).setup?.subject?.type; return typeof t === "string" ? t.slice(0, 40) : undefined; } catch { return undefined; }
 }
 /** What a subject test is called, read from its body. Only used when a test starts and by the `titles` backfill; lists read the `title` field. */
-export function subjectTitle(r: Pick<Doc<"runs">, "subject" | "body">): string | null {
+export function subjectTitle(r: { subject?: string; body: string }): string | null {
   if (!r.subject) return null;
   try { const t = (JSON.parse(r.body) as { setup?: { subject?: { title?: unknown } } }).setup?.subject?.title; return typeof t === "string" ? t.slice(0, 200) : null; } catch { return null; }
 }
@@ -217,10 +220,11 @@ export async function startRuns(ctx: MutationCtx, team: Doc<"teams">, user: Id<"
     for (const _ of news) await limit(ctx, `runs:${team._id}`, MOST_A_DAY, DAY, TOO_MANY_TODAY);
   }
   const now = Date.now(), ids: Id<"runs">[] = [];
-  for (const { date, limit: most, signedIn, ...r } of news) ids.push(await ctx.db.insert("runs", {
-    ...r, subject: subjectType(r.body), ...titleOf(r.body), second: secondOf(r.body), team: team._id, by: user, host: r.host.slice(0, 253), status: "queued", kind: r.kind === "quick" ? "quick" : undefined,
+  for (const { date, limit: most, signedIn, body, ...r } of news) ids.push(await ctx.db.insert("runs", {
+    ...r, subject: subjectType(body), ...titleOf(body), second: secondOf(body), team: team._id, by: user, host: r.host.slice(0, 253), status: "queued", kind: r.kind === "quick" ? "quick" : undefined,
     signedIn: signedIn || undefined, done: 0, charged: 0, held: 0, limit: Math.min(500 * DOLLAR, Math.max(DOLLAR / 10, Math.round(most))), attempts: 0, date: Math.min(date, now), updatedAt: now,
   }));
+  for (const [n, id] of ids.entries()) await keepBody(ctx, id, news[n]!.body);
   // Uploaded files join every test that names them, so the daily clean-up keeps them.
   for (const [n, id] of ids.entries()) for (const a of new Set(subjectAssets(news[n]!.body))) {
     const asset = ctx.db.normalizeId("assets", a), row = asset ? await ctx.db.get(asset) : null;
@@ -455,7 +459,7 @@ export const save = internalMutation({
       else await ctx.db.insert("visits", { run: run._id, visit: x.visit, body: x.body, updatedAt: now });
     }
     const change: Partial<Doc<"runs">> = { updatedAt: now };
-    if (args.body !== undefined) change.body = args.body;
+    if (args.body !== undefined) { await keepBody(ctx, run._id, args.body); change.body = undefined; }
     if (args.stage !== undefined) change.stage = args.stage.slice(0, 200);
     if (args.pause !== undefined) change.pause = args.pause ?? undefined;
     if (args.done !== undefined) change.done = args.done;
@@ -527,7 +531,7 @@ async function hand(ctx: MutationCtx, run: Doc<"runs">, situations: Record<strin
   await ctx.db.patch(run._id, { status: "running", lease, leaseUntil: now + LEASE, attempts: run.attempts + 1, updatedAt: now });
   // The test itself comes first. The report to compare it with gets what is left.
   const test = await whole(ctx, run);
-  count(spent, run, ...test.visits);
+  count(spent, { body: test.body }, ...test.visits);
   // What a person signed in to on their Mac stays there, so a Mac test gets nothing from here.
   return { lease, ...test, command: run.command ?? null, previous: await previousReport(ctx, run, spent), signIn: run.place === "cloud" ? await signIns.open(ctx, run) : null, situations, ad, leanings: await leaningsOf(ctx, run.team) };
 }
@@ -596,8 +600,8 @@ export const claim = internalMutation({
       if (run.status === "queued" && (await atLimit(run.team))) continue;
       if (first?.says === "play") {
         // A lost page asks again, so its next runner gets the same people.
-        const { ad, clicked } = await whoClicked(ctx, first.ad);
-        for (const body of ad.visits) count(spent, { body });
+        const { ad, clicked } = await whoClicked(ctx, first.ad, await bodyOf(ctx, first.ad));
+        for (const body of [ad.body, ...ad.visits]) count(spent, { body });
         if (!clicked) { await endPage(ctx, run, NOBODY); continue; }
         const people = { visitors: clicked, second: undefined };
         await ctx.db.patch(run._id, people);
@@ -614,8 +618,9 @@ export const claim = internalMutation({
 /** Ends a landing page nobody will play, or play on, and says why. Nobody is told: the ad side has said what happened. One that had begun counts as stopped. */
 async function endPage(ctx: MutationCtx, run: Doc<"runs">, why: string) {
   const status = run.done ? ("interrupted" as const) : ("failed" as const);
+  await keepBody(ctx, run._id, JSON.stringify({ ...(JSON.parse(await bodyOf(ctx, run)) as object), status, failure: why }));
   await ctx.db.patch(run._id, {
-    status, body: JSON.stringify({ ...(JSON.parse(run.body) as object), status, failure: why }), headline: why,
+    status, body: undefined, headline: why,
     lease: undefined, leaseUntil: undefined, command: undefined, pause: undefined, stage: undefined, updatedAt: Date.now(),
   });
 }
@@ -625,9 +630,10 @@ async function previousReport(ctx: MutationCtx | QueryCtx, run: Doc<"runs">, spe
   if (alone(run)) return null; // before a hundred reports are read for nothing
   const match = await earlier(ctx, run, spent);
   if (!match) return null;
-  if (!run.retest) return { uuid: match.uuid, body: match.body };
+  const kept = await bodyOf(ctx, match);
+  if (!run.retest) return { uuid: match.uuid, body: kept };
   // A retest looks for one problem, so it is told about that one only.
-  const body = JSON.parse(match.body) as { id: string; analysis?: { findings: { id: string; problem?: string }[] } };
+  const body = JSON.parse(kept) as { id: string; analysis?: { findings: { id: string; problem?: string }[] } };
   if (body.analysis) body.analysis.findings = body.analysis.findings.filter((f) => (f.problem ?? `${body.id}/${f.id}`) === run.retest);
   return { uuid: match.uuid, body: JSON.stringify(body) };
 }
@@ -654,7 +660,7 @@ async function earlier(ctx: MutationCtx | QueryCtx, run: Doc<"runs">, spent: Spe
 
 /** In a comparison, visitors need the same reason to visit on every side. The other sides take the first's, and wait until they are written. */
 async function reasons(ctx: MutationCtx, run: Doc<"runs">, spent: Spent): Promise<Record<string, string> | "wait" | null> {
-  if ((JSON.parse(run.body) as { setup?: { mode?: string } }).setup?.mode !== "motivation") return null;
+  if ((JSON.parse(await bodyOf(ctx, run)) as { setup?: { mode?: string } }).setup?.mode !== "motivation") return null;
   let first: Doc<"runs"> | undefined;
   for await (const r of ctx.db.query("runs").withIndex("by_pair", (q) => q.eq("pair", run.pair))) { count(spent, r); if (!r.side) { first = r; break; } }
   if (!first || first.deletedAt) return null;
@@ -686,7 +692,7 @@ export const letGo = internalMutation({
 /** A Mac that went to sleep or broke off never said so. Its test waits for that Mac for a day, then counts as stopped. */
 export async function dropLostMacs(ctx: MutationCtx) {
   const before = Date.now() - DAY;
-  for (const status of ["running", "queued"] as const) for (const run of await ctx.db.query("runs").withIndex("by_status", (q) => q.eq("place", "mac").eq("status", status)).take(200)) {
+  for (const status of ["running", "queued"] as const) for (const run of await some(budget(4_000_000), ctx.db.query("runs").withIndex("by_status", (q) => q.eq("place", "mac").eq("status", status)), 200)) {
     // A chat app's test waits for the chat app as long as it takes. It never moves to the paid API.
     if (run.source === "chat") continue;
     if (run.updatedAt < before && (run.leaseUntil ?? 0) < before) await ctx.db.patch(run._id, { status: run.done ? "interrupted" : "failed", lease: undefined, leaseUntil: undefined, updatedAt: Date.now() });
@@ -737,7 +743,7 @@ export const titles = internalMutation({
       const page = await ctx.db.query("runs").paginate({ cursor, numItems: size ?? TITLE_PAGE });
       for (const r of page.page) {
         if (!r.subject || r.title !== undefined) continue;
-        const title = subjectTitle(r);
+        const title = subjectTitle({ subject: r.subject, body: await bodyOf(ctx, r) });
         if (title !== null) await ctx.db.patch(r._id, { title });
       }
       if (!page.isDone) await ctx.scheduler.runAfter(0, internal.runs.titles, { cursor: page.continueCursor, size });
@@ -745,5 +751,25 @@ export const titles = internalMutation({
       console.error(`runs:titles stopped at cursor ${JSON.stringify(cursor)}. Resume with: npx convex run runs:titles '{"cursor":${JSON.stringify(cursor)},"size":1}' --prod`, e);
       throw e;
     }
+  },
+});
+
+/**
+ * One-off, and never needed for anything to work: moves the reports of older tests to rows of their own, so lists of old tests are whole
+ * again. Safe to run again, while tests run. `back` puts them back on the tests: only before going back to code from before 2026-12-22.
+ * On production: `npx convex run runs:apart '{"cursor":null}' --prod`
+ */
+export const apart = internalMutation({
+  args: { cursor: v.union(v.string(), v.null()), back: v.optional(v.boolean()) },
+  returns: v.null(),
+  handler: async (ctx, { cursor, back }) => {
+    // Two at a time: each can be 0.7 MB, and moving one writes it twice.
+    const page = await ctx.db.query("runs").paginate({ cursor, numItems: 2 });
+    for (const r of page.page) {
+      if (back) { if (r.body === undefined) { await ctx.db.patch(r._id, { body: await bodyOf(ctx, r) }); await eraseBody(ctx, r._id); } }
+      else if (r.body !== undefined) { await keepBody(ctx, r._id, r.body); await ctx.db.patch(r._id, { body: undefined }); }
+    }
+    if (!page.isDone) await ctx.scheduler.runAfter(200, internal.runs.apart, { cursor: page.continueCursor, back });
+    return null;
   },
 });

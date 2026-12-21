@@ -8,7 +8,8 @@ import { internalMutation, internalQuery, type MutationCtx } from "./_generated/
 import { limit, member, membership } from "./access";
 import { fail, MINUTE } from "./lib";
 import { send } from "./mail";
-import { find, planArgs, type PlanArgs } from "./search";
+import { find, planArgs, type PlanArgs, type Only } from "./search";
+import { bodyOf } from "./bodies";
 
 /** Kept searches per person in a team, links remembered per search, and searches checked after one test. */
 const MOST = 20, KNOWN = 500, CHECKED = 100;
@@ -82,10 +83,11 @@ export const check = internalMutation({
   handler: async (ctx, args) => {
     const run = await ctx.db.get(args.run);
     if (!run || run.deletedAt || run.status !== "finished") return;
+    const only: Only = { run, body: await bodyOf(ctx, run) };
     for (const s of await ctx.db.query("savedSearches").withIndex("by_team", (q) => q.eq("team", run.team)).take(CHECKED)) {
       const person = await ctx.db.get(s.user);
       if (!person || person.suspended || !(await membership(ctx, s.user, run.team))) continue;
-      const fresh = (await find(ctx, run.team, planOf(s), [run])).items.filter((i) => !s.known.includes(i.href));
+      const fresh = (await find(ctx, run.team, planOf(s), only)).items.filter((i) => !s.known.includes(i.href));
       if (!fresh.length) continue;
       const now = Date.now();
       await ctx.db.patch(s._id, { known: [...fresh.map((i) => i.href), ...s.known].slice(0, KNOWN), news: (s.news ?? 0) + fresh.length, lastAt: now });

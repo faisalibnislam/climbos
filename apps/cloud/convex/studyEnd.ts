@@ -3,23 +3,26 @@
 // Its discussion belongs to the study, not to one test: the threads sit on its first remaining test, and move on when that test goes.
 import type { Doc } from "./_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
-import { MOST_AUDIENCES } from "./audiences";
 
 /** The test a study's threads sit on: its first remaining test, in the study's order. */
 export async function hostOf(ctx: QueryCtx | MutationCtx, s: Doc<"studies">) {
-  const rows = (await ctx.db.query("runs").withIndex("by_study", (q) => q.eq("study", s.uuid)).take(MOST_AUDIENCES * 2)).filter((r) => !r.deletedAt);
-  return s.audiences.map((a) => rows.find((r) => r.uuid === a.run)).find((r) => r) ?? rows[0] ?? null;
+  // One at a time, up to the first that remains: older tests can be 0.7 MB each.
+  for (const a of s.audiences) {
+    const run = await ctx.db.query("runs").withIndex("by_uuid", (q) => q.eq("uuid", a.run)).unique();
+    if (run && run.study === s.uuid && !run.deletedAt) return run;
+  }
+  return null;
 }
 
 /**
  * Moves every thread of a live study, with its comments and news, onto the study's first remaining test.
  * Two threads on the same spot (made while an earlier test was gone) become one. Does nothing once the study has ended.
  */
-export async function keepStudyTalk(ctx: MutationCtx, study: string | undefined) {
+export async function keepStudyTalk(ctx: MutationCtx, study: string | undefined, known?: Doc<"runs">) {
   if (!study) return;
   const s = await ctx.db.query("studies").withIndex("by_uuid", (q) => q.eq("uuid", study)).unique();
   if (!s || s.deletedAt) return;
-  const host = await hostOf(ctx, s);
+  const host = known ?? (await hostOf(ctx, s));
   if (!host) return;
   const threads = await ctx.db.query("threads").withIndex("by_study", (q) => q.eq("study", study)).take(500);
   const kept = new Map<string, Doc<"threads">>();
@@ -44,8 +47,8 @@ export async function endIfEmpty(ctx: MutationCtx, study: string | undefined) {
   if (!study) return;
   const s = await ctx.db.query("studies").withIndex("by_uuid", (q) => q.eq("uuid", study)).unique();
   if (!s || s.deletedAt) return;
-  const left = (await ctx.db.query("runs").withIndex("by_study", (q) => q.eq("study", study)).take(MOST_AUDIENCES * 2)).filter((r) => !r.deletedAt);
-  if (left.length) return await keepStudyTalk(ctx, study);
+  const left = await hostOf(ctx, s);
+  if (left) return await keepStudyTalk(ctx, study, left);
   // The study ends here. Its threads stay on its last tests and go when those are erased.
   await ctx.db.patch(s._id, { deletedAt: Date.now() });
   for (const x of await ctx.db.query("shares").withIndex("by_study", (q) => q.eq("study", study)).take(20)) await ctx.db.delete(x._id);

@@ -3,6 +3,7 @@
 import { v } from "convex/values";
 import { internalMutation, internalQuery, type MutationCtx } from "./_generated/server";
 import { isPlatformOwner, membership, note, platformOwner, provedStaff, staff, STAFF_GRANT_MOST } from "./access";
+import { budget, some } from "./bodies";
 import { forget } from "./signIns";
 import { pictureOf } from "./pictures";
 import { post } from "./credits";
@@ -18,8 +19,9 @@ export const overview = internalQuery({
     const since = Date.now() - 30 * DAY;
     const usage = await ctx.db.query("usage").withIndex("by_time", (q) => q.gt("at", since)).order("desc").take(8000);
     const own = usage.filter((u) => !u.customKey);
-    const running = await ctx.db.query("runs").withIndex("by_status", (q) => q.eq("place", "cloud").eq("status", "running")).take(200);
-    const queued = await ctx.db.query("runs").withIndex("by_status", (q) => q.eq("place", "cloud").eq("status", "queued")).take(200);
+    const now = budget(4_000_000), line = budget(4_000_000);
+    const running = await some(now, ctx.db.query("runs").withIndex("by_status", (q) => q.eq("place", "cloud").eq("status", "running")), 200);
+    const queued = await some(line, ctx.db.query("runs").withIndex("by_status", (q) => q.eq("place", "cloud").eq("status", "queued")), 200);
     // What each job and each team cost at Anthropic, on climbOS's own key.
     const claude = own.filter((u) => u.model !== "email"), jobs: Record<string, { cost: number; calls: number }> = {}, teams = new Map<Doc<"teams">["_id"], number>();
     for (const u of claude) { const j = (jobs[u.job ?? "other"] ??= { cost: 0, calls: 0 }); j.cost += u.cost; j.calls++; teams.set(u.team, (teams.get(u.team) ?? 0) + u.cost); }
@@ -28,7 +30,7 @@ export const overview = internalQuery({
       jobs, teams: await Promise.all(most.map(async ([id, cost]) => ({ id, name: (await ctx.db.get(id))?.name ?? "Deleted team", cost }))),
       free: own.filter((u) => u.house).reduce((n, u) => n + u.cost, 0),
       calls: usage.length, partial: usage.length === 8000, cost: own.reduce((n, u) => n + u.cost, 0), charge: own.reduce((n, u) => n + u.charge, 0),
-      running: running.length, queued: queued.length,
+      running: running.length, queued: queued.length, /** There are more than these two counts say. */ more: now.more || line.more,
     };
   },
 });

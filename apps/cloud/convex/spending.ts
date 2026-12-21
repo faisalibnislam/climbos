@@ -4,6 +4,7 @@ import { v } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internalQuery, type QueryCtx } from "./_generated/server";
 import { member } from "./access";
+import { budget, some } from "./bodies";
 import { DAY, fail } from "./lib";
 import { charge } from "./money";
 import { chatLines } from "./localMcp";
@@ -38,8 +39,9 @@ export const list = internalQuery({
     const lines: Line[] = [], who: (Id<"users"> | undefined)[] = [];
 
     // Tests, live and deleted: what they cost was spent either way.
-    const live = await ctx.db.query("runs").withIndex("by_team_date", (q) => q.eq("team", team._id).eq("deletedAt", undefined).gte("date", args.from).lt("date", args.to)).order("desc").take(2000);
-    const gone = (await ctx.db.query("runs").withIndex("by_team_date", (q) => q.eq("team", team._id).gt("deletedAt", args.from)).take(2000)).filter((r) => inRange(r.date));
+    const now = budget(6_000_000), before = budget(4_000_000);
+    const live = await some(now, ctx.db.query("runs").withIndex("by_team_date", (q) => q.eq("team", team._id).eq("deletedAt", undefined).gte("date", args.from).lt("date", args.to)).order("desc"), 2000);
+    const gone = (await some(before, ctx.db.query("runs").withIndex("by_team_date", (q) => q.eq("team", team._id).gt("deletedAt", args.from)).order("desc"), 2000)).filter((r) => inRange(r.date));
     // An audience test is one line, with each audience as a part.
     const studies = new Map<string, Line>();
     for (const r of [...live, ...gone]) {
@@ -86,7 +88,7 @@ export const list = internalQuery({
 
     const named = await names(ctx, who);
     lines.sort((a, b) => b.at - a.at);
-    return { staff, lines: lines.map((l) => ({ ...l, by: l.by ? (named.get(l.by) ?? null) : null })) };
+    return { staff, /** Some older tests in this time aren't among the lines, so what they add up to is too low. */ more: now.more || before.more, lines: lines.map((l) => ({ ...l, by: l.by ? (named.get(l.by) ?? null) : null })) };
   },
 });
 

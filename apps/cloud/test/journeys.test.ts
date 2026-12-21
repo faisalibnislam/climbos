@@ -5,6 +5,7 @@ import type { Doc, Id } from "../convex/_generated/dataModel";
 import { internal as i } from "../convex/_generated/api";
 import schema from "../convex/schema";
 import { AD_CLICK, AD_DELETED, AD_UNFINISHED, clickers, NOBODY, PAGE_LOST } from "../convex/journeys";
+import { bodyOf } from "../convex/bodies";
 import { b64url, totpAt } from "../convex/lib";
 import { DOLLAR } from "../convex/money";
 import { earlierOf } from "../convex/same";
@@ -60,7 +61,10 @@ const create = (t: T, who: Who, body: string, extra: Record<string, unknown> = {
   t.mutation(i.runs.create, { ...who, uuid: crypto.randomUUID(), body, host: "larkfield.example", visitors: 5, limit: 5 * DOLLAR, date: Date.now(), source: "web", place: "cloud", ...extra } as never);
 const side = (body: string) => ({ uuid: crypto.randomUUID(), body, host: "larkfield.example" });
 const claim = (t: T) => t.mutation(i.runs.claim, {});
-const rows = (t: T, pair: string) => t.run(async (c) => (await c.db.query("runs").withIndex("by_pair", (q) => q.eq("pair", pair)).take(4)).sort((a, b) => (a.side ?? 0) - (b.side ?? 0)));
+const rows = (t: T, pair: string) => t.run(async (c) => {
+  const list = (await c.db.query("runs").withIndex("by_pair", (q) => q.eq("pair", pair)).take(4)).sort((a, b) => (a.side ?? 0) - (b.side ?? 0));
+  return await Promise.all(list.map(async (r) => ({ ...r, body: await bodyOf(c, r) })));
+});
 const patch = (t: T, id: Id<"runs">, change: Partial<Doc<"runs">>) => t.run(async (c) => { await c.db.patch(id, change); });
 /** An ad-to-page pair in line: its ad side and its page side. */
 async function pair(t: T, who: Who) {

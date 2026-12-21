@@ -4,6 +4,7 @@ import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internalAction, internalMutation, internalQuery, type MutationCtx } from "./_generated/server";
 import { atLeast, limit, member, membership } from "./access";
+import { budget, firstOf, some } from "./bodies";
 import { folderOf } from "./folders";
 import { announce, checkUrl } from "./hooks";
 import { bytes, DAY, fail, HOUR, MINUTE, randomToken } from "./lib";
@@ -26,12 +27,20 @@ export const list = internalQuery({
   handler: async (ctx, args) => {
     const { team } = await member(ctx, args.token, args.team, "viewer");
     const rows = await ctx.db.query("schedules").withIndex("by_team", (q) => q.eq("team", team._id)).take(MOST);
-    return await Promise.all(rows.map(async (s) => ({
+    const room = budget(), out = [];
+    // One after another, so every schedule's newest grades come before the budget ends. `more`: this one has older grades that were too much to read.
+    for (const s of rows) {
+      room.more = false;
+      const tests = await some(room, ctx.db.query("runs").withIndex("by_schedule", (q) => q.eq("schedule", s._id)).order("desc"), 12);
+      out.push({
       id: s._id as string, host: s.host, url: s.url, every: s.every, on: s.on, nextAt: s.nextAt, lastAt: s.lastAt ?? null, visitors: s.visitors, limit: s.limit, kind: s.kind, drop: s.drop, folder: (s.folder ?? null) as string | null,
       problem: s.problem ?? null, hook: `${site()}/api/updated/${s.hook}`, by: (await ctx.db.get(s.by))?.name ?? "",
-      grades: (await ctx.db.query("runs").withIndex("by_schedule", (q) => q.eq("schedule", s._id)).order("desc").take(12)).filter((r) => !r.deletedAt && r.status === "finished").map((r) => ({ uuid: r.uuid, score: r.score ?? null, date: r.date })).reverse(),
+      more: room.more && tests.length < 12,
+      grades: tests.filter((r) => !r.deletedAt && r.status === "finished").map((r) => ({ uuid: r.uuid, score: r.score ?? null, date: r.date })).reverse(),
       /** The audiences it runs together, when it runs more than one. */ audiences: s.audiences?.map((a) => a.name) ?? null,
-    })));
+      });
+    }
+    return out;
   },
 });
 
@@ -221,7 +230,8 @@ export const looked = internalMutation({
 export async function tellAfter(ctx: MutationCtx, run: Doc<"runs">) {
   const s = run.schedule ? await ctx.db.get(run.schedule) : null;
   if (!run.schedule) return;
-  const before = (await ctx.db.query("runs").withIndex("by_schedule", (q) => q.eq("schedule", run.schedule).lt("date", run.date)).order("desc").take(20)).find((r) => r.status === "finished" && r.score !== undefined && !r.deletedAt);
+  // It runs while a report is being saved, so it must never read too much for that.
+  const before = await firstOf(budget(3_000_000), ctx.db.query("runs").withIndex("by_schedule", (q) => q.eq("schedule", run.schedule).lt("date", run.date)).order("desc"), 20, (r) => r.status === "finished" && r.score !== undefined && !r.deletedAt);
   if (s && before && run.score !== undefined && before.score! - run.score >= s.drop) {
     const person = await ctx.db.get(s.by), was = `${letter(before.score!)} (${Math.round(before.score!)})`, is = `${letter(run.score)} (${Math.round(run.score)})`;
     if (person) await send(ctx, person.email, `${run.host} dropped from ${was} to ${is}`, `The last scheduled test of ${run.host} graded it ${is}. The one before it was ${was}.\n\n${(run.headline ?? "").replace(/\s+/g, " ")}\n\nSee what changed: ${site()}/app/tests/${run.uuid}\n\nGrades move a little between tests of the same website. The report shows which problems are new.`);

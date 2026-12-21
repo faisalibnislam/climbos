@@ -3,6 +3,7 @@ import { v } from "convex/values";
 import type { Id } from "./_generated/dataModel";
 import { internalMutation, internalQuery, type MutationCtx, type QueryCtx } from "./_generated/server";
 import { member } from "./access";
+import { bodyOf } from "./bodies";
 import { DAY, fail } from "./lib";
 
 type Body = { analysis?: { findings?: { id: string; area: string }[]; unsure?: { id: string; area: string }[] } };
@@ -20,7 +21,7 @@ export const set = internalMutation({
     const run = await ctx.db.query("runs").withIndex("by_uuid", (q) => q.eq("uuid", args.uuid)).unique();
     if (!run || run.team !== team._id || run.deletedAt) fail("not_found", "That report doesn’t exist.");
     let body: Body = {};
-    try { body = JSON.parse(run.body) as Body; } catch { /* a report that can't be read has no findings */ }
+    try { body = JSON.parse(await bodyOf(ctx, run)) as Body; } catch { /* a report that can't be read has no findings */ }
     const found = [...(body.analysis?.findings ?? []), ...(body.analysis?.unsure ?? [])].find((f) => f.id === args.finding);
     if (!found) fail("not_found", "That finding isn’t in this report.");
     const old = await ctx.db.query("findingVotes").withIndex("by_run", (q) => q.eq("run", run._id).eq("by", user._id).eq("finding", args.finding)).unique();

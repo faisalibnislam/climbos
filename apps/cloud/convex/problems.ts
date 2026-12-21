@@ -4,6 +4,7 @@ import { v } from "convex/values";
 import type { Doc } from "./_generated/dataModel";
 import { internalMutation, internalQuery, type MutationCtx } from "./_generated/server";
 import { caller, membership } from "./access";
+import { bodyOf } from "./bodies";
 import { fail } from "./lib";
 import { sameAudience } from "./same";
 
@@ -16,7 +17,7 @@ export async function note(ctx: MutationCtx, run: Doc<"runs">) {
   // Problems are the website's. A page or another subject's findings stay in its own report for now.
   if (run.kind === "quick" || run.relation || run.subject) return;
   let body: Body;
-  try { body = JSON.parse(run.body) as Body; } catch { return; }
+  try { body = JSON.parse(await bodyOf(ctx, run)) as Body; } catch { return; }
   if (!body.analysis || body.setup?.condition) return;
   const known = await ctx.db.query("problems").withIndex("by_site", (q) => q.eq("team", run.team).eq("host", run.host)).take(500), now = new Set<string>();
   for (const f of body.analysis.findings) {
