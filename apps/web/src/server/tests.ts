@@ -2,7 +2,7 @@
 import "server-only";
 import { randomBytes, randomUUID } from "node:crypto";
 import { DOLLAR } from "@climbos/cloud/money";
-import { BUYS, COMPANY_SIZES, INBOXES, NETWORKS, WORK_LEVELS, chatApp, MOST_PAGES, USUAL_PAGES, completed, confirmPeople, estimateConfirm, everyVisit, hostOf, isPrivate, models, newRun, builtIn, KINDS, problemId, kindOf, testPeople, title, TRAITS, webAddress, withFaces, type Persona, type Run, type Setup, type Subject, type SubjectFile, type Trait, type Visit } from "@climbos/engine";
+import { BUYS, COMPANY_SIZES, INBOXES, NETWORKS, WORK_LEVELS, chatApp, MOST_PAGES, USUAL_PAGES, completed, confirmPeople, estimate, estimateConfirm, everyVisit, hostOf, isPrivate, models, newRun, builtIn, KINDS, problemId, kindOf, testPeople, title, TRAITS, webAddress, withFaces, type Persona, type Run, type Setup, type Subject, type SubjectFile, type Trait, type Visit } from "@climbos/engine";
 import { SCENE_URL } from "@climbos/scenes";
 import { EMAILS, MOST_FILES, mimeOf } from "@climbos/cloud/uploads";
 import { emailOf, previewOf, textOf, TOO_BIG, type Email, type EmailFile } from "@climbos/email";
@@ -12,7 +12,7 @@ import { MOST_AUDIENCES } from "@climbos/cloud/audiences";
 import { cloud, CloudError } from "./cloud";
 import { fetchImages, picturesOf } from "./email-images";
 import { fetchLink, fetchPublic, SHOWN, shownFor } from "./link";
-import { canRewrite, charCount, filled, HIDDEN, MIN_LIMIT, MOST_PREVIEW, MOST_SUBJECT, NOT_REWRITABLE, oneLine, rewritable, same, splitLimit } from "@/lib/subject-lines";
+import { canRewrite, charCount, filled, HIDDEN, MIN_LIMIT, MOST_PREVIEW, MOST_SUBJECT, NOT_REWRITABLE, oneLine, rewritable, same, sideLimit } from "@/lib/subject-lines";
 
 const bad = (message: string): never => { throw new CloudError("invalid", message); };
 const line = (most: number) => z.string().trim().min(1).max(most);
@@ -350,11 +350,13 @@ export async function retest(who: { token: string; team: TeamId; source: Source;
     signedIn: setup.signedIn || undefined, retest: f.problem ?? problemId(before, f), retestOf: uuid, audience: before.setup.audience,
   });
 }
+/** What one side of "Fix and test again" is expected to cost in dollars: a whole test with the same people, on the team's models. */
+export const sideCost = (t: Pick<Result<"web", "teams.get">, "use" | "pays">, people: number) => estimate(t.use, people) * (t.pays === "credit" ? 1.5 : 1);
 /**
  * Fix and test again: the original email and one or two new subject lines, as one comparison of "versions" with the same people.
  * Each side is a copy of the stored setup with only its subject line and preview changed: the same people, seed, files, models and
  * reasons to read, so every reader sees the same inbox. `finding` is the subject-line finding it came from.
- * The original's spending limit is split evenly between the sides. A report a chat app made is tested again only on the team's credit.
+ * Each side may spend its share of the original's limit, or more when one side is expected to cost more (`sideLimit`). A report a chat app made is tested again only on the team's credit.
  */
 export async function subjectVersions(who: { token: string; team: NonNullable<TeamId>; source: Source }, uuid: string, options: { subject: string; preview: string }[], by: { finding?: string; credit?: boolean } = {}) {
   // A subject line and preview the person chose, from climbOS's options or typed: one line each, with single spaces,
@@ -367,7 +369,8 @@ export async function subjectVersions(who: { token: string; team: NonNullable<Te
   });
   const asked = z.array(version).min(1, "Choose a subject line to test.").max(2, "Test at most two new subject lines.").safeParse(options);
   if (!asked.success) return bad(asked.error.issues[0]!.message);
-  if ((await cloud("teams.get", { token: who.token, team: who.team })).role === "viewer") throw new CloudError("forbidden", "Viewers can’t start tests. Ask a member to do it.");
+  const t = await cloud("teams.get", { token: who.token, team: who.team });
+  if (t.role === "viewer") throw new CloudError("forbidden", "Viewers can’t start tests. Ask a member to do it.");
   const stored = await cloud("runs.get", { token: who.token, team: who.team, uuid }), before = { ...assemble(stored), status: stored.status === "finished" ? "finished" as const : "running" as const };
   const f = by.finding === undefined ? undefined : before.analysis?.findings.find((x) => x.id === by.finding);
   if (!rewritable(before) || (by.finding !== undefined && !(f && canRewrite(before, f)))) return bad(NOT_REWRITABLE);
@@ -383,7 +386,7 @@ export async function subjectVersions(who: { token: string; team: NonNullable<Te
   if (made && !by.credit) return bad(`${made} made this report. Choose the team’s credit to test new subject lines.`);
   const use = made ? (await cloud("models.ofTeam", { token: who.token, team: who.team })).use : null;
   const models = use && { visitorModel: use.visitors, reportModel: use.report, situationModel: use.situations, checkModel: use.check, prepareModel: use.prepare };
-  const count = asked.data.length + 1, total = stored.limit / DOLLAR, each = splitLimit(total, count);
+  const count = asked.data.length + 1, total = stored.limit / DOLLAR, each = sideLimit(total, count, sideCost(t, before.setup.personas.length));
   if (!(each >= MIN_LIMIT)) return bad(`This test’s spending limit of $${total.toFixed(2)} is too low for ${count} versions. Each needs at least $${MIN_LIMIT.toFixed(2)}.`);
   // Every side gets the same filler emails in the same places, and the same reasons to read.
   const seed = subject.fields.seed ?? randomBytes(4).toString("hex");

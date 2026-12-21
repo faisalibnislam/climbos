@@ -25,6 +25,11 @@ export const same = (a: string, b: string) => a.replace(/\s+/g, "").toLowerCase(
 export const filled = (s: string | undefined) => (s?.trim() ? s : undefined);
 /** A spending limit split evenly between tests, in dollars rounded down to the cent, so together they never pass it. */
 export const splitLimit = (total: number, tests: number) => Math.floor((total / tests) * 100 + 1e-9) / 100; // the small amount keeps $0.30 for three at $0.10 each
+/**
+ * Each side's spending limit for "Fix and test again", in dollars rounded up to the cent: its share of the test's limit, or what one side
+ * is expected to cost and a quarter more when that is more, so no side pauses half way. `cost` is one side's expected cost in dollars.
+ */
+export const sideLimit = (total: number, sides: number, cost: number) => Math.ceil(Math.max(splitLimit(total, sides), cost * 1.25) * 100 - 1e-9) / 100;
 
 export const NOT_REWRITABLE = "climbOS writes new subject lines only for a finding about the subject line or preview of a finished email test.";
 /** A finished newsletter or cold email test, and a finding about its subject line or preview. */

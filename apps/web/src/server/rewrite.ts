@@ -1,14 +1,14 @@
 // Fix and test again: climbOS writes two subject lines for a finding about an email's subject line or preview,
 // in the sender's own words. The person edits them and tests them beside the original with the same people (`subjectVersions`).
 import "server-only";
-import { ClaudeError, declined, estimate, object, problem, replyText, string, unreadable, type Brain, type Finding, type Json, type Message, type Run } from "@climbos/engine";
+import { ClaudeError, declined, object, problem, replyText, string, unreadable, type Brain, type Finding, type Json, type Message, type Run } from "@climbos/engine";
 import { spamWords } from "@climbos/email";
 import type { Args } from "@climbos/cloud/client";
 import { DOLLAR } from "@climbos/cloud/money";
 import { cloud, CloudError } from "./cloud";
 import { act, gateway, plainly } from "./people";
-import { canRewrite, charCount, CONTROL, HIDDEN, MIN_LIMIT, MOST_PREVIEW, MOST_SUBJECT, NOT_REWRITABLE, same, splitLimit } from "@/lib/subject-lines";
-import { assemble, emailOfTest } from "./tests";
+import { canRewrite, charCount, CONTROL, HIDDEN, MIN_LIMIT, MOST_PREVIEW, MOST_SUBJECT, NOT_REWRITABLE, same, sideLimit } from "@/lib/subject-lines";
+import { assemble, emailOfTest, sideCost } from "./tests";
 
 export type SubjectOption = { subject: string; preview: string; why: string };
 export const NO_OPTIONS = "climbOS couldn’t write better subject lines this time. Try again.";
@@ -105,7 +105,7 @@ export const quotesOf = (run: Run, f: Finding) => f.evidence.flatMap((e) => {
 type Team = Args<"web", "teams.get">["team"];
 /**
  * Two options for a subject-line finding (one when only one could be written), with the original, how many people would read every side,
- * how the test's spending limit would be split between the sides, and about what the comparison costs in dollars of credit. Written on the team's prepare model and charged as "Subject lines" in Spending. Members and up.
+ * what each side and all of them together may spend, and about what the comparison costs in dollars of credit. Written on the team's prepare model and charged as "Subject lines" in Spending. Members and up.
  */
 export async function subjectOptions(who: { token: string; team: Team }, uuid: string, findingId: string, signal: AbortSignal) {
   const t = await cloud("teams.get", { token: who.token, team: who.team });
@@ -118,8 +118,8 @@ export async function subjectOptions(who: { token: string; team: Team }, uuid: s
   const options = await plainly(() => writeSubjects(gateway(who.token, team, act("rewrite", "Wrote subject lines")), t.use.prepare, {
     subject: subject.title, preview: email.preview, text: email.text, finding: f, quotes: quotesOf(run, f), audience: run.setup.audience?.name ?? "",
   }, signal));
-  // The original and each option is a whole test with the same people.
-  // `low` says the limit is too small to split between the sides, which the dialog says before anything starts.
-  const sides = options.length + 1, total = stored.limit / DOLLAR, each = splitLimit(total, sides);
-  return { original: { subject: subject.title, preview: email.preview }, options, people, limit: { each, total, low: !(each >= MIN_LIMIT) }, estimate: sides * estimate(t.use, people) * (t.pays === "credit" ? 1.5 : 1) };
+  // The original and each option is a whole test with the same people. Each may spend what `subjectVersions` will give it,
+  // and `total` is what they may spend together, which the dialog says before anything starts.
+  const sides = options.length + 1, cost = sideCost(t, people), each = sideLimit(stored.limit / DOLLAR, sides, cost);
+  return { original: { subject: subject.title, preview: email.preview }, options, people, limit: { each, total: Math.round(each * sides * 100) / 100, low: !(each >= MIN_LIMIT) }, estimate: sides * cost };
 }

@@ -157,14 +157,14 @@ describe("which findings can be fixed and tested again", () => {
 });
 
 const use = { visitors: "claude-sonnet-5-5", report: "claude-sonnet-5-5", prepare: "claude-haiku-5-5", situations: "claude-haiku-5-5", check: "claude-haiku-5-5", questions: "claude-haiku-5-5", translate: "claude-haiku-5-5", people: "claude-haiku-5-5" };
-let stored: Run, role = "member";
+let stored: Run, role = "member", limitOf = 5 * DOLLAR;
 const created: Record<string, unknown>[] = [];
 beforeEach(() => {
-  stored = newsletter(); role = "member"; created.length = 0; charged.acts.length = 0;
+  stored = newsletter(); role = "member"; limitOf = 5 * DOLLAR; created.length = 0; charged.acts.length = 0;
   vi.mocked(cloud).mockImplementation((async (name: string, args: Record<string, unknown>) => {
     if (name === "teams.get") return { role, use, pays: "credit", defaults: { spendLimit: 20 * DOLLAR, visitorCount: 5, parallel: 2 }, models: false };
     if (name === "models.ofTeam") return { team: "team1", use };
-    if (name === "runs.get") return { status: "finished", host: "shop.example.com", place: "cloud", limit: 5 * DOLLAR, folder: null, body: JSON.stringify({ ...stored, visits: [] }), visits: stored.visits.map((v) => ({ visit: v.id, body: JSON.stringify(v) })) };
+    if (name === "runs.get") return { status: "finished", host: "shop.example.com", place: "cloud", limit: limitOf, folder: null, body: JSON.stringify({ ...stored, visits: [] }), visits: stored.visits.map((v) => ({ visit: v.id, body: JSON.stringify(v) })) };
     if (name === "runs.create") { created.push(args); return { uuid: args.uuid, status: "queued" }; }
     throw new Error(`Not reached in tests: ${name}`);
   }) as never);
@@ -195,7 +195,9 @@ describe("testing the new subject lines with the same people", () => {
       expect(s.situations).toEqual(reasons);
       expect(s.confirm).toBeUndefined();
     }
-    expect(Number(c.limit) * 3).toBeLessThanOrEqual(5 * DOLLAR);
+    // The same limit for every side as the dialog showed before it started.
+    charged.brain = new Fake([two(option("Spring jackets are in"), option("Boots you asked for"))]);
+    expect(c.limit).toBe(Math.round((await subjectOptions({ token: "t", team: "team1" as never }, "r1", "F1", signal)).limit.each * DOLLAR));
     expect(c.visitors).toBe(stored.setup.personas.length);
     expect(setups.every((s) => s.spendLimit * DOLLAR === c.limit)).toBe(true);
   });
@@ -208,7 +210,6 @@ describe("testing the new subject lines with the same people", () => {
     expect(c.more).toBeUndefined();
     expect(setups[0]!.subject!.fields.seed).toMatch(/^[0-9a-f]{8}$/);
     expect(setups[1]!.subject!.fields.seed).toBe(setups[0]!.subject!.fields.seed);
-    expect(Number(c.limit) * 2).toBeLessThanOrEqual(5 * DOLLAR);
   });
 
   test("a viewer, a website, a body finding and options past the limits are refused before anything starts", async () => {
@@ -280,15 +281,28 @@ describe("asking for the options", () => {
     expect(userText(brain.asked[0]!)).toContain(quoted[0]!);
   });
 
-  test("says how the test's limit is split, and prices only the sides that would be tested", async () => {
+  test("each side may spend its share of the test's limit, or a quarter more than it is expected to cost when that is more, and the total is said", async () => {
     charged.brain = new Fake([two(option("Spring jackets are in"), option("Boots you asked for"))]);
-    const both = await subjectOptions({ token: "t", team: "team1" as never }, "r1", "F1", signal);
-    expect(both.limit).toEqual({ each: 1.66, total: 5, low: false });
+    const both = await subjectOptions({ token: "t", team: "team1" as never }, "r1", "F1", signal), side = both.estimate / 3;
+    expect(both.limit.each).toBe(Math.ceil(Math.max(1.66, side * 1.25) * 100 - 1e-9) / 100);
+    expect(both.limit.each).toBeGreaterThanOrEqual(side * 1.25);
+    expect(both.limit.total).toBeCloseTo(both.limit.each * 3, 10);
+    expect(both.limit.low).toBe(false);
     charged.brain = new Fake([two(option("Spring jackets are in"), option("Act now")), two(option("Buy now"), option("Click here"))]);
     const one = await subjectOptions({ token: "t", team: "team1" as never }, "r1", "F1", signal);
     expect(one.options).toHaveLength(1);
-    expect(one.limit).toEqual({ each: 2.5, total: 5, low: false });
+    expect(one.limit.each).toBe(Math.ceil(Math.max(2.5, side * 1.25) * 100 - 1e-9) / 100);
+    expect(one.limit.total).toBeCloseTo(one.limit.each * 2, 10);
     expect(one.estimate * 3).toBeCloseTo(both.estimate * 2, 10);
+  });
+
+  test("a large limit is still split: each side gets its share when that is more than it needs", async () => {
+    limitOf = 300 * DOLLAR;
+    charged.brain = new Fake([two(option("Spring jackets are in"), option("Boots you asked for"))]);
+    const got = await subjectOptions({ token: "t", team: "team1" as never }, "r1", "F1", signal);
+    expect(got.limit).toEqual({ each: 100, total: 300, low: false });
+    await subjectVersions(who, "r1", options);
+    expect(created[0]!.limit).toBe(100 * DOLLAR);
   });
 
   test("a preview the person didn't type comes from the email itself", async () => {
@@ -340,15 +354,17 @@ describe("hidden characters, the shown preview and a limit too small to split", 
     expect(await writeSubjects(brain, "m", input({ finding: finding("preview") }), signal)).toEqual([option("Boots you asked for", "Boots and jackets for spring")]);
   });
 
-  test("the options say when the test's limit is too small to split between the sides", async () => {
-    vi.mocked(cloud).mockImplementation((async (name: string) => {
-      if (name === "teams.get") return { role: "member", use, pays: "credit", defaults: { spendLimit: 20 * DOLLAR, visitorCount: 5, parallel: 2 }, models: false };
-      if (name === "runs.get") return { status: "finished", host: "shop.example.com", place: "cloud", limit: 0.25 * DOLLAR, folder: null, body: JSON.stringify({ ...stored, visits: [] }), visits: stored.visits.map((v) => ({ visit: v.id, body: JSON.stringify(v) })) };
-      throw new Error(`Not reached in tests: ${name}`);
-    }) as never);
+  test("a limit too small to split gives every side what it is expected to cost and a quarter more, in the dialog and when it starts", async () => {
+    limitOf = 0.25 * DOLLAR;
     charged.brain = new Fake([two(option("Spring jackets are in"), option("Boots you asked for"))]);
-    const got = await subjectOptions({ token: "t", team: "team1" as never }, "r1", "F1", signal);
-    expect(got.limit).toEqual({ each: 0.08, total: 0.25, low: true });
+    const got = await subjectOptions({ token: "t", team: "team1" as never }, "r1", "F1", signal), side = got.estimate / 3;
+    expect(got.limit.each).toBe(Math.ceil(side * 1.25 * 100 - 1e-9) / 100);
+    expect(got.limit.each).toBeGreaterThan(0.08);
+    expect(got.limit.low).toBe(false);
+    await subjectVersions(who, "r1", options);
+    const c = created[0]!;
+    expect(c.limit).toBe(Math.round(got.limit.each * DOLLAR));
+    expect(setupsOf(c).every((s) => Math.round(s.spendLimit * DOLLAR) === c.limit)).toBe(true);
   });
 
   test("the rules for a subject line live in one module the dialog can read too", async () => {

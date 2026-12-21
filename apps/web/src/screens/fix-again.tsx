@@ -108,7 +108,7 @@ export function FixAgainView({ part, got, drafts, edit, busy, chat }: { part: Pa
       })}
       <div className="flex flex-col gap-1 border-t border-line-2 pt-5">
         <p>The same {got.people} people read {sides > 2 ? "all three" : "both"}, in the same inbox. About {usd(got.estimate)}.</p>
-        <p className="text-meta text-fg-2">Each can spend up to {usd(got.limit.each)} of this test’s {usd(got.limit.total)} limit.{chat ? ` ${chat} made this report, so these run on the team’s credit.` : ""}</p>
+        <p className="text-meta text-fg-2">Each can spend up to {usd(got.limit.each)}, {usd(got.limit.total)} in all.{chat ? ` ${chat} made this report, so these run on the team’s credit.` : ""}</p>
       </div>
       {got.limit.low && <Notice tone="amber" text={`This test’s spending limit of ${usd(got.limit.total)} is too low for ${SIDES[sides]} versions. Each needs at least ${usd(MIN_LIMIT)}.`} />}
       {busy && <Waiting text={`Starting ${sides > 2 ? "the three tests" : "both tests"}`} />}

@@ -34,7 +34,7 @@ describe("the button on a finding", () => {
   });
 });
 
-const got = { original: { subject: "Newsletter #12", preview: "Hello again" }, options: [{ subject: "Spring jackets are in", preview: "Three new jackets", why: "Says what is inside." }, { subject: "Boots you asked for", preview: "And two new jackets", why: "Answers what readers asked." }], people: 5, estimate: 1.2, limit: { each: 1.66, total: 5, low: false } };
+const got = { original: { subject: "Newsletter #12", preview: "Hello again" }, options: [{ subject: "Spring jackets are in", preview: "Three new jackets", why: "Says what is inside." }, { subject: "Boots you asked for", preview: "And two new jackets", why: "Answers what readers asked." }], people: 5, estimate: 1.2, limit: { each: 1.7, total: 5.1, low: false } };
 const drafts = got.options.map(({ subject, preview }) => ({ subject, preview }));
 type View = Parameters<typeof FixAgainView>[0];
 /** The dialog's body and its footer, as the dialog shows them. */
@@ -63,7 +63,7 @@ describe("the dialog", () => {
     expect(said).toContain("Says what is inside.");
     expect(said).toContain("Answers what readers asked.");
     expect(said).toContain("The same 5 people read all three, in the same inbox. About $1.20.");
-    expect(said).toContain("Each can spend up to $1.66 of this test’s $5.00 limit.");
+    expect(said).toContain("Each can spend up to $1.70, $5.10 in all.");
     expect(start(html)).toBe("enabled");
     // The original can't be edited.
     expect(html).not.toContain('value="Newsletter #12"');
@@ -80,6 +80,7 @@ describe("the dialog", () => {
   test("one option makes two sides", () => {
     const one = { ...got, options: got.options.slice(0, 1), limit: { each: 2.5, total: 5, low: false } };
     const said = text(view({ got: one, drafts: drafts.slice(0, 1) }));
+    expect(said).toContain("Each can spend up to $2.50, $5.00 in all.");
     expect(said).toContain("The same 5 people read both, in the same inbox.");
     expect(said).not.toContain("Option B");
   });
