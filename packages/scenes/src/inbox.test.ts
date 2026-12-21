@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { INBOX, INBOX_OTHERS as ENGINE_OTHERS, type Subject } from "@climbos/engine";
 import { emailOf, type Email } from "@climbos/email";
 import { fillers, INBOX_OTHERS, scene, type Scene } from "./index.ts";
+import { isUnsubscribe } from "./inbox.ts";
 import POOL from "./fillers.json" with { type: "json" };
 import { gif, jpeg as jpegOf, png as pngOf, webp } from "./pictures.fixture.ts";
 
@@ -322,5 +323,15 @@ describe("fix round 1", () => {
     expect(s.files.has("/email/link/2")).toBe(false);
     expect(page(s, "/email/unsubscribe/2")).toContain("You’d be unsubscribed from Pinecone Outfitters. In this study nothing goes further.");
     expect(page(s, "/email/unsubscribe/2")).toContain(`href="/"`);
+  });
+  it("an address counts only when a whole part of it says unsubscribe or opt out", () => {
+    for (const href of ["https://a.example/unsubscribe", "https://a.example/list/unsubscribe.php?id=3", "https://a.example/p?unsubscribe=1", "https://a.example/p?action=unsubscribe",
+      "https://a.example/opt-out/abc", "https://a.example/optout", "https://a.example/email/opt_out", "mailto:u@list.example?subject=unsubscribe"]) expect(isUnsubscribe(href, "here", null)).toBe(true);
+    for (const href of ["https://shop.example/adopt-outdoor", "https://shop.example/unsubscribed-stories", "https://shop.example/p?q=unsubscribers", "https://shop.example/optouts-explained-blog", "https://shop.example/c?ref=adopt-out"])
+      expect(isUnsubscribe(href, "Read more", null)).toBe(false);
+  });
+  it("words count only when they are about leaving the emails", () => {
+    for (const text of ["Unsubscribe", "unsubscribe here", "Opt out", "Opt-out of these emails", "Click here to unsubscribe from this list", "Stop getting these emails? Opt out"]) expect(isUnsubscribe("https://a.example/x", text, null)).toBe(true);
+    for (const text of ["Opt out of cookies", "Opt-out of tracking", "Adopt outdoor gear", "Our privacy policy explains how to opt out of data sharing"]) expect(isUnsubscribe("https://a.example/x", text, null)).toBe(false);
   });
 });

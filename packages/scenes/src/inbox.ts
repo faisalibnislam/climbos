@@ -133,9 +133,25 @@ function linkWords(href: string): string {
   return "This link doesn't open anything. In this study it goes no further.";
 }
 
+/** A whole part of an address that means leaving a list: unsubscribe, unsubscribe.php, opt-out, optout. */
+const LEAVE = /^(?:unsubscribe|opt[-_]?out)(?:\.[a-z0-9]+)?$/i;
+/** Whether a whole folder of the address, or a whole name or value after ?, says unsubscribe or opt out. "adopt-outdoor" doesn't. */
+function leavesByAddress(href: string): boolean {
+  let u: URL;
+  try { u = new URL(href.trim(), "https://email.invalid/"); } catch { return false; }
+  const word = (p: string) => { try { return LEAVE.test(decodeURIComponent(p)); } catch { return LEAVE.test(p); } };
+  return u.pathname.split("/").some(word) || [...u.searchParams].some(([k, v]) => LEAVE.test(k) || LEAVE.test(v));
+}
+/** Whether a link's words are mainly about leaving the emails: "Unsubscribe", "Opt out of these emails", not "Opt out of cookies". */
+function leavesByWords(text: string): boolean {
+  const t = text.replace(/\s+/g, " ").trim();
+  if (t.length > 80) return false;
+  if (/\bunsubscribe\b/i.test(t)) return true;
+  return /\bopt[\s-]?out\b/i.test(t) && (/^opt[\s-]?out[.!]?$/i.test(t) || /\b(?:e-?mails?|newsletters?|mailings?|list|messages?|subscriptions?)\b/i.test(t));
+}
 /** Whether a link is plainly an unsubscribe link: its words or address say so, or the List-Unsubscribe header points at it. */
 export function isUnsubscribe(href: string, text: string, header: string | null): boolean {
-  if (/\bunsubscribe\b|\bopt[\s-]?out\b/i.test(text) || /unsubscribe|opt-?out/i.test(href)) return true;
+  if (leavesByWords(text) || leavesByAddress(href)) return true;
   const targets = [...(header ?? "").matchAll(/<([^>]+)>/g)].map((m) => m[1]!.trim());
   return targets.includes(href.trim());
 }
