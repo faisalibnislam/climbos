@@ -13,8 +13,9 @@ export const EMAIL_SHOWN = "An email test reads an .eml or .html file, pasted te
 export const shownFor = (kind: Pick<Kind, "inbox">) => (kind.inbox ? EMAIL_SHOWN : SHOWN);
 const NOT_OPENED = "That link didn’t open. Try again or upload the file.";
 const SIGN_IN = "That link needs a sign-in. Upload the file instead.";
-/** `status` is what the server answered, for a caller that treats some answers differently. */
-const refuse = (message: string, status?: number): never => { throw Object.assign(new CloudError("invalid", message), status === undefined ? {} : { status }); };
+/** Why a link was refused, for a caller that treats some reasons differently. */
+export type Refused = { /** What the server answered, or 413 for a file over the caller's own limit. */ status?: number; /** The address typed has a name that leads to a private one. Never set for a redirect. */ inside?: boolean };
+const refuse = (message: string, why: Refused = {}): never => { throw Object.assign(new CloudError("invalid", message), why); };
 const SECONDS = 30, MOST_HOPS = 5;
 
 /** The address of something to test, as a full one. Refuses what isn't one and, unless a Mac plays the test, one that isn't open to the internet. */
@@ -46,7 +47,8 @@ async function checked(typed: string, signal: AbortSignal): Promise<{ url: URL; 
   const stopped = new Promise<never>((_, reject) => { if (signal.aborted) reject(signal.reason); else signal.addEventListener("abort", () => reject(signal.reason), { once: true }); });
   stopped.catch(() => {});
   const found = isIP(host) ? [{ address: host, family: isIP(host) }] : await Promise.race([lookup(host, { all: true }), stopped]).catch(() => []);
-  if (!found.length || found.some((f) => reserved(f.address))) return refuse(NOT_OPENED);
+  if (!found.length) return refuse(NOT_OPENED);
+  if (found.some((f) => reserved(f.address))) return refuse(NOT_OPENED, { inside: true });
   return { url, addresses: found };
 }
 const unescaped = (s: string) => { try { return decodeURIComponent(s); } catch { return s; } };
@@ -76,14 +78,14 @@ export async function fetchPublic(typed: string, o: PublicFetch): Promise<{ byte
       if (hop >= MOST_HOPS) return refuse(NOT_OPENED);
       await response.body?.cancel();
       agent.close().catch(() => {});
-      ({ url, addresses } = await checked(new URL(next, url).toString(), signal));
+      ({ url, addresses } = await checked(new URL(next, url).toString(), signal).catch(() => refuse(NOT_OPENED)));
       agent = pinned(addresses);
     }
-    if (response.status === 401 || response.status === 403) return refuse(SIGN_IN, response.status);
-    if (!response.ok) return refuse(NOT_OPENED, response.status);
+    if (response.status === 401 || response.status === 403) return refuse(SIGN_IN, { status: response.status });
+    if (!response.ok) return refuse(NOT_OPENED, { status: response.status });
     const mime = (response.headers.get("content-type") ?? "").split(";")[0]!.trim().toLowerCase();
     if (!o.allowed(mime)) return refuse(o.shown ?? SHOWN);
-    const tooBig = () => refuse(`That file is over ${Math.round(o.most / 1024 / 1024)} MB. Upload a smaller one.`);
+    const tooBig = () => refuse(`That file is over ${Math.round(o.most / 1024 / 1024)} MB. Upload a smaller one.`, { status: 413 });
     if (Number(response.headers.get("content-length")) > o.most) return tooBig();
     const parts: Uint8Array[] = [];
     let size = 0;
