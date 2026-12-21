@@ -258,7 +258,7 @@ const inboxLine = (v: Visit, a: InboxActs) => {
   const n = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`;
   return [
     a.opened ? `opened the email at step ${v.steps[a.openedAt ?? 0]?.index ?? a.openedAt}` : "didn't open the email",
-    ...(a.drafted ? ["started a reply"] : []), ...(a.replied ? ["pressed Send"] : []), ...(a.spam ? ["reported spam"] : []), ...(a.deleted ? ["deleted it"] : []),
+    ...(a.drafted ? ["started a reply"] : []), ...(a.replied ? ["pressed Send"] : []), ...(a.spam ? ["reported spam"] : []), ...(a.deleted ? ["deleted it"] : []), ...(a.unsubscribed ? ["unsubscribed"] : []),
     ...(a.clicks ? [`clicked ${n(a.clicks, "link", "links")}`] : []), ...(a.others ? [`opened ${n(a.others, "other email", "other emails")}`] : []),
   ].join(", ");
 };

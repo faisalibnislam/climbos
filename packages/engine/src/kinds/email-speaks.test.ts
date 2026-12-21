@@ -65,12 +65,13 @@ describe("the analyst reads what each reader did in the inbox", () => {
   });
   it("the inbox line comes right after the reason they left, with only what happened", () => {
     const v = mailed.visits.find((x) => x.interview)!;
-    const all: E.InboxActs = { opened: true, openedAt: 1, drafted: true, replied: true, spam: true, deleted: true, clicks: 1, others: 1 };
+    const all: E.InboxActs = { opened: true, openedAt: 1, drafted: true, replied: true, spam: true, deleted: true, unsubscribed: false, clicks: 1, others: 1 };
     const lines = E.transcript(v, undefined, all).split("\n"), left = lines.findIndex((l) => l.startsWith("  left: "));
     expect(lines[left + 1]).toBe("  inbox: opened the email at step 1, started a reply, pressed Send, reported spam, deleted it, clicked 1 link, opened 1 other email");
     expect(E.transcript(v, undefined, { ...all, drafted: false, replied: false, spam: false, deleted: false, clicks: 2, others: 3 }).split("\n")[left + 1]).toBe("  inbox: opened the email at step 1, clicked 2 links, opened 3 other emails");
     expect(E.transcript(v, undefined, { ...all, opened: false, openedAt: null, drafted: false, replied: false, spam: false, deleted: false, clicks: 0, others: 0 }).split("\n")[left + 1]).toBe("  inbox: didn't open the email");
     expect(E.transcript(v)).not.toContain("inbox:");
+    expect(E.transcript(v, undefined, { ...all, drafted: false, replied: false, spam: false, deleted: false, unsubscribed: true, clicks: 0, others: 0 }).split("\n")[left + 1]).toBe("  inbox: opened the email at step 1, unsubscribed");
   });
 });
 

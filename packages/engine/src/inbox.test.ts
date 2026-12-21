@@ -39,6 +39,12 @@ describe("inboxActs", () => {
   test("paths are fixed", () => {
     expect(INBOX.reply).toBe("/email/reply");
     expect(INBOX.link).toBe("/email/link/");
+    expect(INBOX.unsubscribe).toBe("/email/unsubscribe/");
+  });
+  test("an unsubscribe link counts as unsubscribed, never as a clicked link", () => {
+    const a = inboxActs(visit("a", ["/", "/email", "/email/unsubscribe/3", "/email/unsubscribe/3"]));
+    expect(a).toMatchObject({ opened: true, unsubscribed: true, clicks: 0 });
+    expect(inboxActs(visit("a", ["/email", "/email/link/1"]))).toMatchObject({ unsubscribed: false, clicks: 1 });
   });
 });
 
@@ -47,7 +53,14 @@ describe("inboxSummary", () => {
   test("counts readers who finished", () => {
     const vs = ["/", "/email", "/", "/email/link/1"].map((p, i) => visit(`V${i}`, ["/", p]));
     const s = inboxSummary(mail("newsletter", vs))!;
-    expect(s).toMatchObject({ readers: 4, opened: 2, clicked: 1, replied: 0, spam: 0, deleted: 0, drafted: 0 });
+    expect(s).toMatchObject({ readers: 4, opened: 2, clicked: 1, replied: 0, spam: 0, deleted: 0, drafted: 0, unsubscribed: 0 });
+  });
+  test("counts unsubscribes on their own", () => {
+    const vs = ["/email/unsubscribe/2", "/email/link/1", "/email"].map((p, i) => visit(`V${i}`, ["/", p]));
+    const s = inboxSummary(mail("newsletter", vs))!;
+    expect(s).toMatchObject({ readers: 3, opened: 3, clicked: 1, unsubscribed: 1 });
+    expect(inboxFigures(mail("newsletter", vs))).toMatch(/<span>Unsubscribed<\/span>.*?<b>1<\/b>/);
+    expect(inboxFigures(mail("newsletter", vs))).toMatch(/<span>Clicked a link<\/span>.*?<b>1<\/b>/);
   });
 });
 

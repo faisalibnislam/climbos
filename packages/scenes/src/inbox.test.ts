@@ -20,6 +20,8 @@ const page = (s: Scene, path: string) => {
 };
 const rows = (html: string) => [...html.matchAll(/<a class="row[^"]*" href="([^"]+)"/g)].map((m) => m[1]!);
 const BRANDS = /gmail|google|outlook|microsoft|apple|amazon|netflix|paypal|facebook|linkedin/i;
+// Real companies that already sell under these names; a filler must never borrow one.
+const TAKEN = /signdesk|talent ?bridge|quill ?forms|lumen energy|reportly|leadwise/i;
 
 describe("the inbox scene", () => {
   it("lists the tested email among 8 others, once", () => {
@@ -96,6 +98,7 @@ describe("fillers", () => {
       for (const f of POOL[inbox]) {
         const all = Object.values(f).join(" ");
         expect(all).not.toMatch(BRANDS);
+        expect(all).not.toMatch(TAKEN);
         expect(all).not.toMatch(/\b(he|she|his|her|hers|him|himself|herself|man|woman|men|women|male|female|gender|income|salary|wage|wages|payroll)\b/i);
         const paragraphs = f.body.split(/\n\n/);
         expect(paragraphs.length).toBeGreaterThanOrEqual(2);
@@ -249,5 +252,34 @@ describe("the scene's own styles stay out of the email", () => {
     const own = /<style>([^<]*)<\/style>/.exec(html)?.[1] ?? "";
     expect(own).not.toMatch(/(?:^|[}\s,])a\{/);
     expect(own).toContain(".mail,.mail *{box-sizing:content-box}");
+  });
+});
+
+describe("fix round 1", () => {
+  it("the scene's padding sits on its own box, and the email fills the pane", () => {
+    const html = page(scene(subject(), [], "desktop", email()), INBOX.email);
+    const rule = (sel: string) => new RegExp(`(?:^|[}\\s])${sel.replace(/\./g, "\\.")}\\{([^}]*)\\}`).exec(html)?.[1] ?? "";
+    expect(rule(".box")).toMatch(/padding:\d+px/);
+    expect(rule(".mail")).toContain("min-height:100%");
+    expect(rule(".mail")).toContain("box-sizing:border-box");
+    expect(rule(".mail")).not.toContain("padding");
+  });
+  it("folders other than Inbox are plainly inert", () => {
+    const s = scene(subject(), [], "desktop", email());
+    expect(s.html).toContain(`<span class="f" aria-disabled="true">Starred</span>`);
+    const f = /(?:^|[}\n])\.side \.f\{([^}]*)\}/.exec(s.html)?.[1] ?? "";
+    expect(f).toContain("cursor:default");
+    expect(f).toContain("color:#9a9fa7");
+  });
+  it("unsubscribe links go to their own page, never to a link page", () => {
+    const s = scene(subject(), [], "desktop", email({
+      html: `<a href="https://shop.example/coats">Coats</a> <a href="https://pinecone.example/prefs?u=1&amp;unsubscribe=1">here</a> <a href="https://pinecone.example/x">Opt out</a> <a href="https://list.example/u/abc">click</a> <a href="https://pinecone.example/y">Unsubscribe</a>`,
+      listUnsubscribe: "<https://list.example/u/abc>, <mailto:u@list.example>",
+    }));
+    const body = page(s, INBOX.email);
+    expect([...body.matchAll(/href="([^"]+)"/g)].map((m) => m[1]!).filter((h) => h.startsWith("/email/"))).toEqual(["/email/reply", "/email/spam", "/email/deleted", "/email/link/1", "/email/unsubscribe/2", "/email/unsubscribe/3", "/email/unsubscribe/4", "/email/unsubscribe/5"]);
+    expect(s.files.has("/email/link/2")).toBe(false);
+    expect(page(s, "/email/unsubscribe/2")).toContain("You’d be unsubscribed from Pinecone Outfitters. In this study nothing goes further.");
+    expect(page(s, "/email/unsubscribe/2")).toContain(`href="/"`);
   });
 });

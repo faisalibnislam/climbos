@@ -42,11 +42,11 @@ body{margin:0;background:#fff;color:#1d1f23;font:15px/1.45 -apple-system,BlinkMa
 .from{display:flex;align-items:center;gap:12px;min-width:0}
 .id{flex:1;min-width:0;overflow-wrap:anywhere}
 .addr,.to{font-size:13px}
-.box{flex:1 1 0;min-height:0;position:relative;overflow:auto;contain:strict;background:#fff;color:#1d1f23;color-scheme:light;border-top:1px solid #e4e6ea}
-.mail{padding:16px 20px;overflow-wrap:anywhere}
+.box{flex:1 1 0;min-height:0;position:relative;overflow:auto;contain:strict;padding:16px 20px;background:#fff;color:#1d1f23;color-scheme:light;border-top:1px solid #e4e6ea}
+.mail{display:flow-root;box-sizing:border-box;min-height:100%;overflow-wrap:anywhere}
 .mail img{max-width:100%;height:auto}
 .mail .blocked{box-sizing:border-box;max-width:100%;padding:8px;background:#f1f2f4;border:1px dashed #cfd3d9;color:#6b7078;font-size:13px;text-align:center;vertical-align:middle}
-.empty{padding:16px 20px;color:#6b7078}
+.empty{margin:0;color:#6b7078}
 .letter{flex:1 1 0;min-height:0;overflow:auto;padding:16px 20px;border-top:1px solid #e4e6ea}
 .letter p{margin:0 0 14px;overflow-wrap:anywhere}
 .done{padding:32px 20px;text-align:center}
@@ -64,6 +64,7 @@ const DESKTOP = `.top{flex:none;height:56px;display:flex;align-items:center;gap:
 .app{flex:1;min-height:0;display:flex}
 .side{flex:none;width:200px;padding:12px 8px;border-right:1px solid #e4e6ea}
 .side a,.side .f{display:flex;align-items:center;justify-content:space-between;height:34px;padding:0 12px;border-radius:8px;color:#3a3d42}
+.side .f{color:#9a9fa7;cursor:default}
 .side .on{background:#e8effc;color:${BLUE};font-weight:600}
 .count{font-size:13px}
 .main{flex:1;min-width:0;display:flex;flex-direction:column;overflow:auto}
@@ -84,12 +85,12 @@ const PHONE = `.ptop{position:sticky;top:0;z-index:1;background:#fff;padding:12p
 .bar a,.bar button{padding:0 10px}
 .acts{gap:0}
 .head{padding:14px 16px 10px}
-.mail,.letter,.empty{padding-left:16px;padding-right:16px}
+.box,.letter{padding-left:16px;padding-right:16px}
 .fld,.compose textarea{padding-left:16px;padding-right:16px}
 `;
 
 // Dark mode darkens the mail app's own parts. The message box keeps the email's own colours.
-const DARK = `@media (prefers-color-scheme: dark){body{background:#16171a;color:#e6e7ea}.top,.side,.bar,.row,.ptop,.fld{border-color:#2a2c31}.ptop{background:#16171a}.search input{background:#222429;border-color:#34373d}.side a,.side .f,.row,.bar a,.bar button,.face{color:#d5d7db}.side .on{background:#1c2d4a;color:#8fb4f5}.bar .back{color:#8fb4f5}.bar .send,.btn{color:#fff}.pre,.when,.addr,.to,.lbl,.empty{color:#9a9fa7}.sub,.unread .who,.unread .sub,.unread .when{color:#f1f2f4}.face{background:#2a2d33}.row:hover,.bar a:hover{background:#1f2125}.letter{border-color:#2a2c31}}`;
+const DARK = `@media (prefers-color-scheme: dark){body{background:#16171a;color:#e6e7ea}.top,.side,.bar,.row,.ptop,.fld{border-color:#2a2c31}.ptop{background:#16171a}.search input{background:#222429;border-color:#34373d}.side a,.row,.bar a,.bar button,.face{color:#d5d7db}.side .f{color:#6b7078}.side .on{background:#1c2d4a;color:#8fb4f5}.bar .back{color:#8fb4f5}.bar .send,.btn{color:#fff}.pre,.when,.addr,.to,.lbl,.empty{color:#9a9fa7}.sub,.unread .who,.unread .sub,.unread .when{color:#f1f2f4}.face{background:#2a2d33}.row:hover,.bar a:hover{background:#1f2125}.letter{border-color:#2a2c31}}`;
 
 type Row = { from: string; address: string; subject: string; preview: string; time: string; unread: boolean; href: string };
 type Ctx = { device: Device; css: string; unread: number };
@@ -100,7 +101,7 @@ function doc(c: Ctx, title: string, body: string, o: { full?: boolean; css?: str
   const style = `<style>${c.css}</style>${o.css ? `<style>${o.css}</style>` : ""}`;
   const head = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><meta name="color-scheme" content="light dark"><title>${escape(title)}</title>${style}</head>`;
   if (c.device === "phone") return `${head}<body${o.full ? ` class="full"` : ""}>${body}</body></html>`;
-  const folders = ["Starred", "Sent", "Drafts", "Spam", "Trash"].map((f) => `<span class="f">${f}</span>`).join("");
+  const folders = ["Starred", "Sent", "Drafts", "Spam", "Trash"].map((f) => `<span class="f" aria-disabled="true">${f}</span>`).join("");
   return `${head}<body class="full"><header class="top"><span class="name">Mail</span>${search()}</header><div class="app"><nav class="side"><a class="on" href="/">Inbox<span class="count">${c.unread}</span></a>${folders}</nav><main class="main">${body}</main></div></body></html>`;
 }
 const search = () => `<form class="search" action="/" method="get" role="search"><input name="q" type="text" placeholder="Search mail" aria-label="Search mail" autocomplete="off"></form>`;
@@ -129,6 +130,13 @@ function linkWords(href: string): string {
     if (u.protocol === "mailto:") return `This link writes a new email to ${escape(decodeURIComponent(u.pathname))}. In this study it goes no further.`;
   } catch { /* not an address */ }
   return "This link doesn't open anything. In this study it goes no further.";
+}
+
+/** Whether a link is plainly an unsubscribe link: its words or address say so, or the List-Unsubscribe header points at it. */
+export function isUnsubscribe(href: string, text: string, header: string | null): boolean {
+  if (/\bunsubscribe\b|\bopt[\s-]?out\b/i.test(text) || /unsubscribe|opt-?out/i.test(href)) return true;
+  const targets = [...(header ?? "").matchAll(/<([^>]+)>/g)].map((m) => m[1]!.trim());
+  return targets.includes(href.trim());
 }
 
 const html = (bytes: string): SceneFile => ({ name: "page.html", mime: "text/html", bytes: new TextEncoder().encode(bytes) });
@@ -170,7 +178,11 @@ export function inboxScene(subject: Subject, files: SceneFile[], device: Device,
     const f = sf && files.find((x) => x.name === sf.name && x.from === undefined && !x.late);
     return picture(`r:${src}`, "r", f);
   };
-  const cleaned = clean(email, { image, link: (n) => `${INBOX.link}${n}` });
+  // A first reading finds the links, so an unsubscribe link can go to its own page; the second draws the email.
+  const found = clean(email, { image: () => null, link: () => "/" }).links;
+  const unsubscribes = new Set(found.flatMap((l, i) => (isUnsubscribe(l.href, l.text, email.listUnsubscribe) ? [i + 1] : [])));
+  const linkPath = (n: number) => `${unsubscribes.has(n) ? INBOX.unsubscribe : INBOX.link}${n}`;
+  const cleaned = clean(email, { image, link: linkPath });
 
   const bar = `<header class="bar"><a class="back" href="/">‹ Inbox</a><span class="acts"><a href="${INBOX.reply}">Reply</a><a href="${INBOX.spam}">Report spam</a><a href="${INBOX.deleted}">Delete</a></span></header>`;
   const body = cleaned.html.trim() ? `<div class="mail">${cleaned.html}</div>` : `<p class="empty">This email has no text.</p>`;
@@ -182,7 +194,11 @@ export function inboxScene(subject: Subject, files: SceneFile[], device: Device,
   out.set(INBOX.sent, html(done(c, "Not sent", "This study never sends email.")));
   out.set(INBOX.spam, html(done(c, "Spam", "Moved to spam.")));
   out.set(INBOX.deleted, html(done(c, "Deleted", "Deleted.")));
-  cleaned.links.forEach((l, i) => out.set(`${INBOX.link}${i + 1}`, html(doc(c, "Link", `${back(INBOX.email, "Back")}<div class="done"><p>${linkWords(l.href)}</p></div>`, { full: true }))));
+  cleaned.links.forEach((l, i) => {
+    const path = linkPath(i + 1);
+    if (path.startsWith(INBOX.unsubscribe)) out.set(path, html(done(c, "Unsubscribe", `You’d be unsubscribed from ${escape(name)}. In this study nothing goes further.`)));
+    else out.set(path, html(doc(c, "Link", `${back(INBOX.email, "Back")}<div class="done"><p>${linkWords(l.href)}</p></div>`, { full: true })));
+  });
   others.forEach((f, i) => {
     const paragraphs = f.body.split(/\n\s*\n/).map((p) => `<p>${escape(p.trim()).replace(/\n/g, "<br>")}</p>`).join("");
     out.set(`${INBOX.other}${i + 1}`, html(doc(c, f.subject, `${back("/", "Back")}${head(f.subject, f.from, f.address, rows.find((r) => r.href === `${INBOX.other}${i + 1}`)!.time)}<div class="letter">${paragraphs}</div>`, { full: true })));

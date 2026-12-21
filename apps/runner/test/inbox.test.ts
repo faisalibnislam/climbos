@@ -99,6 +99,20 @@ describe("the inbox scene in WebKit", () => {
     } finally { await close(); }
   });
 
+  test("the email can't take the scene's padding away, and a short one's background fills the pane", async () => {
+    for (const [device, size, pad] of [["desktop", { width: 1280, height: 800 }, 20], ["phone", { width: 390, height: 844 }, 16]] as const) {
+      const s = scene(subject(), [], device, email(`<style>body{padding:0!important;margin:0!important;background:#ddd}</style><p>Short</p>`));
+      const { tab, close } = await open(s, "/email", size);
+      try {
+        const r = await tab.evaluate(() => {
+          const box = document.querySelector(".box") as HTMLElement, mail = document.querySelector(".mail") as HTMLElement, b = box.getBoundingClientRect(), m = mail.getBoundingClientRect();
+          return { left: Math.round(m.left - b.left), fills: m.bottom >= b.bottom - parseFloat(getComputedStyle(box).paddingBottom) - 1, scrolls: box.scrollHeight > box.clientHeight + 1, bg: getComputedStyle(mail).backgroundColor };
+        });
+        expect(r, device).toEqual({ left: pad, fills: true, scrolls: false, bg: "rgb(221, 221, 221)" });
+      } finally { await close(); }
+    }
+  });
+
   test("dark mode darkens the app and leaves the message box white", async () => {
     const s = scene(subject(), [], "desktop", email("<p>Hello</p>"));
     const { tab, close } = await open(s, "/email", { width: 1280, height: 800 }, true);
