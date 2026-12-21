@@ -87,7 +87,7 @@ export const create = internalMutation({
   },
   handler: async (ctx, { token, team: teamId, folder, tests, chat, ...args }) => {
     const { team, user, program } = await caller(ctx, token, teamId, "runs:write");
-    if (args.source === "chat") { await mayPlayOnMac(ctx, user, team, true); if (args.signedIn) fail("invalid", "A chat app never signs in to the website."); }
+    if (args.source === "chat") { await mayPlayOnMac(ctx, token, user, team, true); if (args.signedIn) fail("invalid", "A chat app never signs in to the website."); }
     if (!UUID.test(args.uuid)) fail("invalid", "That test can’t be read.");
     if (tests.length < 2 || tests.length > MOST_AUDIENCES) fail("invalid", `Choose from 2 to ${MOST_AUDIENCES} audiences.`);
     if (new Set(tests.map((t) => keptAudience(t.audience).set)).size !== tests.length) fail("invalid", "Choose each audience once.");

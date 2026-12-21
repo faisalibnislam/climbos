@@ -214,3 +214,90 @@ describe("tests a chat app plays", () => {
     expect(await t.run(async (c) => (await c.db.query("usage").collect()).length)).toBe(0);
   });
 });
+
+describe("review fixes", () => {
+  const study = (w: Who) => ({
+    token: w.token, team: w.team, uuid: crypto.randomUUID(), host: "shop.com", date: Date.now(), source: "chat" as const, chat: "Claude Desktop",
+    tests: ["Bakers", "Students"].map((name, n) => ({ uuid: crypto.randomUUID(), body: "{}", visitors: 5, limit: 5 * DOLLAR, audience: { set: `set-${n}`, name } })),
+  });
+
+  test("a chat test starts and is taken only from the Mac app's own session, never a browser or an API key", async () => {
+    const t = start(), web = await join(t, "boss@climbos.test", "Boss"), boss = (await mac(t, web))!;
+    // The same person, with every switch on, in a browser.
+    expect(await code(t.mutation(i.runs.create, chatTest({ ...boss, token: web.token })))).toBe("forbidden");
+    expect(await code(t.mutation(i.studies.create, study({ ...boss, token: web.token })))).toBe("forbidden");
+    expect(await code(t.mutation(i.runs.create, chatTest({ ...boss, token: "cos_not_a_real_key" })))).not.toBe("ok");
+    const uuid = crypto.randomUUID();
+    await t.mutation(i.runs.create, chatTest(boss, uuid));
+    expect(await code(t.mutation(i.runs.take, { token: web.token, team: web.team, uuid }))).toBe("forbidden");
+    expect(await t.mutation(i.runs.take, { token: boss.token, team: boss.team, uuid })).toMatchObject({ lease: expect.any(String) });
+    // An audience test a chat app plays, from the Mac app: no credit needed.
+    expect(await code(t.mutation(i.studies.create, study(boss)))).toBe("ok");
+  });
+
+  test("an answer is worked through once: a second one to the same question is turned away until the first is kept", async () => {
+    const t = start(), boss = await join(t, "boss@climbos.test", "Boss"), ann = await add(t, boss, "ann@example.com", "member", "Ann");
+    await prove(t, boss);
+    await t.mutation(i.localMcp.adminSet, { token: boss.token, team: boss.team, user: ann.user, what: "macApp", on: true });
+    const bossMac = (await mac(t, boss))!, annMac = (await mac(t, ann, boss.team))!;
+    const uuid = await t.mutation(i.localMcp.create, job(bossMac));
+    await t.mutation(i.localMcp.save, { ...at(bossMac), uuid, answers: "{}", step: 0, question: "Q1" });
+    // Someone else in the team can't hold it, so their answer never writes anything.
+    expect(await code(t.mutation(i.localMcp.hold, { ...at(annMac), uuid, step: 0 }))).toBe("forbidden");
+    expect(await t.mutation(i.localMcp.hold, { ...at(bossMac), uuid, step: 0 })).toEqual({ question: "Q1", answers: "{}", input: expect.any(String) });
+    expect(await code(t.mutation(i.localMcp.hold, { ...at(bossMac), uuid, step: 0 }))).toBe("taken");
+    expect(await code(t.mutation(i.localMcp.hold, { ...at(bossMac), uuid, step: 1 }))).toBe("taken");
+    // The web server crashed: the hold ends by itself, and the question can be answered again.
+    later(6 * 60_000);
+    await t.mutation(i.localMcp.hold, { ...at(bossMac), uuid, step: 0 });
+    await t.mutation(i.localMcp.save, { ...at(bossMac), uuid, answers: "{\"a\":1}", step: 1, question: "Q2" });
+    expect(await code(t.mutation(i.localMcp.hold, { ...at(bossMac), uuid, step: 0 }))).toBe("taken"); // the old question is gone
+    await t.mutation(i.localMcp.hold, { ...at(bossMac), uuid, step: 1 });
+    await t.mutation(i.localMcp.save, { ...at(bossMac), uuid, answers: "{}", step: 2, result: "{}" });
+    expect(await code(t.mutation(i.localMcp.hold, { ...at(bossMac), uuid, step: 2 }))).toBe("invalid");
+  });
+
+  test("a job another chat app holds isn't handed to a second one until the first goes quiet", async () => {
+    const t = start(), boss = (await mac(t, await join(t, "boss@climbos.test", "Boss")))!;
+    const uuid = await t.mutation(i.localMcp.create, job(boss));
+    await t.mutation(i.localMcp.save, { ...at(boss), uuid, answers: "{}", step: 0, question: "Q1" });
+    expect(await t.mutation(i.localMcp.next, { ...at(boss), app: "Claude Desktop" })).toMatchObject({ job: { uuid } });
+    expect(await t.mutation(i.localMcp.next, { ...at(boss), app: "ChatGPT" })).toEqual({ none: true });
+    expect(await t.mutation(i.localMcp.next, { ...at(boss), app: "Claude Desktop" })).toMatchObject({ job: { uuid } }); // the same app gets it back
+    later(31 * 60_000);
+    expect(await t.mutation(i.localMcp.next, { ...at(boss), app: "ChatGPT" })).toMatchObject({ job: { uuid, app: "ChatGPT" } });
+  });
+
+  test("cancelling a matching job lets go of the audience test's claim, so Try again works", async () => {
+    const t = start(), boss = (await mac(t, await join(t, "boss@climbos.test", "Boss")))!, s = study(boss);
+    await t.mutation(i.studies.create, s);
+    await t.run(async (c) => { for (const r of await c.db.query("runs").collect()) await c.db.patch(r._id, { status: "finished" }); });
+    expect(await t.mutation(i.studies.claimMatching, { ...at(boss), uuid: s.uuid, again: true })).toBe("go");
+    const uuid = await t.mutation(i.localMcp.create, { ...at(boss), kind: "match", label: "Matched findings", app: "Claude Desktop", input: JSON.stringify({ kind: "match", study: s.uuid }), steps: 1 });
+    expect(await t.mutation(i.studies.claimMatching, { ...at(boss), uuid: s.uuid, again: true })).toBe("busy");
+    await t.mutation(i.localMcp.cancel, { ...at(boss), uuid });
+    expect(await t.mutation(i.studies.claimMatching, { ...at(boss), uuid: s.uuid, again: true })).toBe("go");
+    // A kept result isn't undone by cancelling an older job.
+    const again = await t.mutation(i.localMcp.create, { ...at(boss), kind: "match", label: "Matched findings", app: "Claude Desktop", input: JSON.stringify({ kind: "match", study: s.uuid }), steps: 1 });
+    await t.mutation(i.studies.saveMatching, { ...at(boss), uuid: s.uuid, groups: [["a", "b"]] });
+    await t.mutation(i.localMcp.cancel, { ...at(boss), uuid: again });
+    expect(await t.mutation(i.studies.claimMatching, { ...at(boss), uuid: s.uuid, again: true })).toBe("done");
+  });
+
+  test("Admin lists a big team page by page", async () => {
+    const t = start(), boss = await join(t, "boss@climbos.test", "Boss");
+    await t.run(async (c) => {
+      for (let n = 0; n < 230; n++) {
+        const user = await c.db.insert("users", { email: `p${n}@example.com`, name: `P${n}`, staff: false, recovery: [], createdAt: Date.now() });
+        await c.db.insert("members", { team: boss.team, user, role: "member", joinedAt: Date.now() });
+      }
+    });
+    const first = await t.query(i.localMcp.adminOf, { token: boss.token, team: boss.team });
+    expect(first).toMatchObject({ more: true });
+    expect(first.people).toHaveLength(100);
+    const all = await t.query(i.localMcp.adminOf, { token: boss.token, team: boss.team, limit: 300 });
+    expect(all).toMatchObject({ more: false });
+    expect(all.people).toHaveLength(231);
+    expect(all.people.find((p) => p.email === "p229@example.com")).toMatchObject({ has: { macApp: false, localMcp: false } });
+  });
+});

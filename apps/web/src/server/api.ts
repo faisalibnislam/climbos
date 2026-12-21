@@ -66,7 +66,7 @@ export async function problems(w: Who, host?: string) {
   }));
 }
 export async function markProblem(w: Who, id: string, fixed: boolean) { const p = await cloud("problems.mark", { ...all(w), key: id, fixed }); return { id: p.key, title: p.title, state: p.state }; }
-export async function retestFinding(w: Who, uuid: string, finding: string) { const { team } = await cloud("models.ofTeam", all(w)); return shape(await retest({ token: w.token, team, source: w.source }, uuid, finding)); }
+export async function retestFinding(w: Who, uuid: string, finding: string) { const { team } = await cloud("models.ofTeam", all(w)); return shape(await retest({ token: w.token, team, source: w.source }, uuid, finding, { credit: true })) /* the API always plays on credit */; }
 export async function branding(w: Who) { return await cloud("shares.brand", all(w)); }
 
 export const bearer = (r: Request) => /^Bearer (cos_\S+)$/.exec(r.headers.get("authorization") ?? "")?.[1] ?? null;

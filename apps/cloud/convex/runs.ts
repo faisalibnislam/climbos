@@ -137,7 +137,7 @@ export const create = internalMutation({
   },
   handler: async (ctx, { token, team: teamId, key: given, folder, other, more = [], ...args }) => {
     const { team, user, program } = await caller(ctx, token, teamId, "runs:write");
-    if (args.place === "mac") await mayPlayOnMac(ctx, user, team, args.source === "chat");
+    if (args.place === "mac") await mayPlayOnMac(ctx, token, user, team, args.source === "chat");
     if (args.source === "chat" && (args.place !== "mac" || args.signedIn)) fail("invalid", args.signedIn ? "A chat app never signs in to the website." : "A chat app plays tests only on a Mac.");
     const key = given ? text(given, "The Idempotency-Key", 200) : null;
     if (key) {
@@ -189,7 +189,7 @@ export const take = internalMutation({
   handler: async (ctx, args) => {
     const { run, user, team } = await find(ctx, args.token, args.team, args.uuid, "runs:write"), now = Date.now();
     if (run.place !== "mac" || !user || run.by !== user._id) fail("forbidden", "Only the person who started this test can play it on their Mac.");
-    await mayPlayOnMac(ctx, user, team, run.source === "chat");
+    await mayPlayOnMac(ctx, args.token, user, team, run.source === "chat");
     if (!["queued", "running", "paused"].includes(run.status) || (run.lease && (run.leaseUntil ?? 0) > now)) fail("invalid", "This test isn’t waiting for a Mac.");
     return await hand(ctx, run);
   },

@@ -430,6 +430,8 @@ export default defineSchema({
     result: v.optional(v.string()), error: v.optional(v.string()),
     /** A chat app took it and may answer until then; afterwards another may take it over. */
     claimedUntil: v.optional(v.number()),
+    /** An answer is being worked through until then: another answer to the same question is turned away. */
+    answering: v.optional(v.number()),
     createdAt: v.number(), updatedAt: v.number(),
   }).index("by_uuid", ["uuid"]).index("by_team", ["team", "createdAt"]).index("by_by", ["by", "team", "status", "createdAt"]),
 

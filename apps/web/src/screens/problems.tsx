@@ -3,13 +3,14 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { estimate, problemId, title, type Finding, type FindingArea, type Run, type Severity } from "@climbos/engine";
+import { chatApp, estimate, problemId, title, type Finding, type FindingArea, type Run, type Severity } from "@climbos/engine";
 import { call, refresh, useAct, useData, type Answer } from "@/lib/call";
 import { day, DOLLAR, money, plural } from "@/lib/format";
 import { Button, ButtonLink, Card, Empty, type IconName, Notice, Pad, PageHeader, Scroll, Select, Sheet, Tabs, Tag, Waiting } from "@/ui/kit";
 import { useApp, spends } from "./app";
 import { Owner } from "./finding-owner";
 import { statusLine } from "./report-findings-extra";
+import { RunOn, useLocalMcp } from "./chat-app";
 
 type Problem = Answer<"problems.list">[number];
 export const severity: Record<Severity, { icon: IconName; tone: "red" | "amber" | "gray" }> = { critical: { icon: "octagon-exclamation", tone: "red" }, high: { icon: "triangle-exclamation", tone: "red" }, medium: { icon: "circle-exclamation", tone: "amber" }, low: { icon: "circle-info", tone: "gray" } };
@@ -22,17 +23,26 @@ function standing(p: Problem) {
   return `${p.back ? "It was marked as fixed, and a later test saw it again. " : ""}${seen}${p.missed ? ` ${p.missed === 1 ? "The last test" : `The last ${p.missed} tests`} didn’t see it, which isn’t proof that it’s gone.` : ""}`;
 }
 
-/** Asks before it spends: the same visitors look for one problem again. */
-export function Retest({ uuid, finding, visitors, onClose }: { uuid: string; finding: string; visitors?: number; onClose: () => void }) {
+/**
+ * Asks before it spends: the same visitors look for one problem again. A report a chat app made is retested by that chat app
+ * unless the person picks credit; without local MCP here it says plainly that the retest uses credit.
+ * `madeWith`: the chat app that made the report, null for climbOS's own Claude, undefined when the caller doesn't know.
+ */
+export function Retest({ uuid, finding, visitors, madeWith, onClose }: { uuid: string; finding: string; visitors?: number; madeWith?: string | null; onClose: () => void }) {
   const { team, me } = useApp(), router = useRouter(), { data: t } = useData("teams.get", { team }), { busy, error, act } = useAct(), count = Math.min(10, Math.max(3, visitors ?? 3));
+  const { data: stored, error: lost } = useData("runs.get", madeWith === undefined ? { team, uuid } : null);
+  const made = madeWith !== undefined ? madeWith : stored ? chatApp((JSON.parse(stored.body) as { setup: { visitorModel: string } }).setup.visitorModel) : lost ? null : undefined;
+  const mcp = useLocalMcp(), [picked, setPicked] = useState<string | null | undefined>(undefined), chat = mcp?.canStart ? (picked !== undefined ? picked : made ?? null) : null;
   const cost = t && estimate(t.use, count) * (t.pays === "credit" && !me.staff ? 1.5 : 1);
-  const start = () => act(async () => { const r = await call("tests.retest", { team, uuid, finding }); refresh("runs.list"); router.push(`/app/tests/${r.uuid}`); });
+  const start = () => act(async () => { const r = await call("tests.retest", { team, uuid, finding, chat, credit: !chat }); refresh("runs.list"); router.push(`/app/tests/${r.uuid}`); });
   return (
-    <Sheet open title="Retest this problem" onClose={onClose} onSubmit={() => void start()} footer={<><Button onClick={onClose}>Cancel</Button><Button kind="primary" type="submit" icon="play" disabled={busy || !t}>{busy ? "Starting…" : "Start retest"}</Button></>}>
+    <Sheet open title="Retest this problem" onClose={onClose} onSubmit={() => void start()} footer={<><Button onClick={onClose}>Cancel</Button><Button kind="primary" type="submit" icon="play" disabled={busy || !t || made === undefined}>{busy ? "Starting…" : chat ? `Hand to ${chat}` : made ? "Start retest on credit" : "Start retest"}</Button></>}>
       <div className="flex flex-col gap-3">
         <p>{visitors ? `${plural(count, "visitor")} from that test start on the same page again: those who hit the problem${visitors < 3 ? ", and others to make three" : ""}.` : "The visitors who hit the problem start on the same page again, at least three of them."}</p>
         <p className="text-fg-2">The report says whether anyone saw it this time. When climbOS can measure the problem, it checks that too.</p>
-        <p className="text-fg-2">{cost ? `Estimated cost: about ${money(cost * DOLLAR)}${visitors ? "" : " or more"}.` : "Working out the cost…"}</p>
+        {mcp?.canStart && <div className="flex items-center justify-between gap-3"><span className="font-medium">Done by</span><RunOn value={chat} also={made} onChange={setPicked} /></div>}
+        {made && !chat && <Notice tone="amber" text={`${made} made this report. This retest uses the team’s credit instead.`} />}
+        <p className="text-fg-2">{chat ? `${chat} plays the visitors and writes the report on your own plan, with no credit.` : cost ? `Estimated cost: about ${money(cost * DOLLAR)}${visitors ? "" : " or more"}.` : "Working out the cost…"}</p>
         {error && <Notice text={error} />}
       </div>
     </Sheet>
@@ -52,7 +62,7 @@ export function Follow({ run, id, finding: f }: { run: Run; id: string; finding:
         {p && <Button size="small" icon={p.state === "fixed" ? undefined : "circle-check"} disabled={busy} onClick={() => void act(async () => { await call("problems.mark", { team, key: p.key, fixed: p.state !== "fixed" }); refresh("problems.list"); })}>{p.state === "fixed" ? "Not fixed" : "Mark as fixed"}</Button>}
       </div>}
       {error && <Notice text={error} />}
-      {asks && <Retest uuid={id} finding={f.id} visitors={f.visitors.length} onClose={() => setAsks(false)} />}
+      {asks && <Retest uuid={id} finding={f.id} visitors={f.visitors.length} madeWith={chatApp(run.setup.visitorModel)} onClose={() => setAsks(false)} />}
     </div>
   );
 }

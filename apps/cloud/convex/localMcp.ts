@@ -12,6 +12,10 @@ const teamArg = v.union(v.id("teams"), v.null());
 const kind = v.union(v.literal("visitors"), v.literal("describe"), v.literal("ask"), v.literal("askAll"), v.literal("search"), v.literal("match"), v.literal("assistant"));
 /** A chat app that took a job and went quiet for this long lets another take it over. The job itself never times out. */
 export const CLAIM = 30 * MINUTE;
+/** An answer being worked through holds its question this long, so the same answer sent twice counts once. */
+export const ANSWERING = 5 * MINUTE;
+/** The most people the Admin console lists for one team at once. */
+export const MOST_PEOPLE = 1000;
 const NO_ACCESS = "Local MCP isn’t on for you in this team. climbOS staff can turn it on.";
 
 // Who may use it
@@ -137,8 +141,27 @@ export const save = internalMutation({
       answers: args.answers, step: Math.max(0, Math.round(args.step)), steps: Math.max(j.steps, Math.round(args.step) + (done ? 0 : 1)),
       question: done || failed ? undefined : args.question, result: args.result, error: args.error?.slice(0, 500),
       status: done ? "done" : failed ? "failed" : j.status === "working" ? "working" : "waiting", ...(args.app ? { app: args.app.slice(0, 40) } : {}), updatedAt: Date.now(),
+      answering: undefined, ...(j.status === "working" && !done && !failed ? { claimedUntil: Date.now() + CLAIM } : {}),
     });
     return shown((await ctx.db.get(j._id))!);
+  },
+});
+
+/**
+ * Before the web server works through a chat app's answer: holds the open question, so the same answer sent twice, or by two
+ * chat apps at once, counts once. Only the person whose job it is. `save` lets go; a hold left by a crash ends by itself.
+ */
+export const hold = internalMutation({
+  args: { token: v.string(), team: teamArg, uuid: v.string(), step: v.number() },
+  handler: async (ctx, args) => {
+    const { team, user } = await macPerson(ctx, args.token, args.team), now = Date.now();
+    const j = await jobOf(ctx, team._id, args.uuid);
+    if (j.by !== user._id) fail("forbidden", "Only the person who started this job can answer it.");
+    if (j.status !== "waiting" && j.status !== "working") fail("invalid", j.status === "cancelled" ? "This job was cancelled in climbOS." : "This job is finished already.");
+    if (!j.question || j.step !== args.step) fail("taken", "That question was answered already. Call next_job.");
+    if ((j.answering ?? 0) > now) fail("taken", "An answer to this question is being worked through already. Call next_job in a moment.");
+    await ctx.db.patch(j._id, { answering: now + ANSWERING, status: "working", updatedAt: now });
+    return { question: j.question, answers: j.answers, input: j.input };
   },
 });
 
@@ -167,7 +190,8 @@ export const next = internalMutation({
     if (test) return { test: test.uuid, host: test.host };
     for (const status of ["working", "waiting"] as const) {
       for (const j of await ctx.db.query("chatJobs").withIndex("by_by", (q) => q.eq("by", user._id).eq("team", team._id).eq("status", status)).take(50)) {
-        if (!j.question) continue;
+        // Another chat app holds it until it goes quiet; the same app asking again gets it back.
+        if (!j.question || (j.status === "working" && j.app !== app && (j.claimedUntil ?? 0) > now)) continue;
         await ctx.db.patch(j._id, { status: "working", app, claimedUntil: now + CLAIM, updatedAt: now });
         return { job: shown((await ctx.db.get(j._id))!) };
       }
@@ -183,10 +207,23 @@ export const cancel = internalMutation({
     const { team, user, role } = await macPerson(ctx, args.token, args.team);
     const j = await jobOf(ctx, team._id, args.uuid);
     if (j.by !== user._id && !atLeast(role, "admin")) fail("forbidden", "Only the person who started this job, or an admin, can cancel it.");
-    if (j.status === "waiting" || j.status === "working") await ctx.db.patch(j._id, { status: "cancelled", question: undefined, updatedAt: Date.now() });
+    if (j.status === "waiting" || j.status === "working") {
+      await ctx.db.patch(j._id, { status: "cancelled", question: undefined, answering: undefined, updatedAt: Date.now() });
+      if (j.kind === "match") await releaseMatching(ctx, team._id, j.input);
+    }
     return shown((await ctx.db.get(j._id))!);
   },
 });
+
+/** A matching job that stops lets go of the audience test's claim, so "Try again" can start another pass. A kept result stays. */
+async function releaseMatching(ctx: MutationCtx, team: Id<"teams">, input: string) {
+  let study: unknown;
+  try { study = (JSON.parse(input) as { study?: unknown }).study; } catch { return; }
+  if (typeof study !== "string") return;
+  const s = await ctx.db.query("studies").withIndex("by_uuid", (q) => q.eq("uuid", study)).unique();
+  if (!s || s.team !== team || (s.matching && !s.matchingFailed)) return;
+  await ctx.db.patch(s._id, { matchingAt: undefined });
+}
 
 async function seenBy(ctx: MutationCtx, user: Doc<"users">, app: string) {
   const at = Date.now();
@@ -216,18 +253,21 @@ export async function chatLines(ctx: QueryCtx, team: Id<"teams">, from: number, 
 
 /** A team's two switches and each person's override, for the Admin console. */
 export const adminOf = internalQuery({
-  args: { token: v.string(), team: v.id("teams") },
+  /** How many people to list, oldest members first: the console asks for more as staff page down. */
+  args: { token: v.string(), team: v.id("teams"), limit: v.optional(v.number()) },
   handler: async (ctx, args) => {
     await staff(ctx, args.token);
     const team = await ctx.db.get(args.team);
     if (!team || team.deletedAt) fail("not_found", "That team doesn’t exist.");
-    const people = [];
-    for (const m of await ctx.db.query("members").withIndex("by_team", (q) => q.eq("team", team._id)).take(200)) {
+    const most = Math.max(1, Math.min(MOST_PEOPLE, Math.round(args.limit ?? 100))), usual = await teamDefault(ctx, team), people = [];
+    const members = await ctx.db.query("members").withIndex("by_team", (q) => q.eq("team", team._id)).take(most + 1);
+    for (const m of members.slice(0, most)) {
       const u = await ctx.db.get(m.user);
       if (!u) continue;
-      people.push({ id: u._id, email: u.email, name: u.name, role: m.role, staff: u.staff, localMcp: m.localMcp ?? null, macApp: m.macApp ?? null, has: { localMcp: await localMcpIn(ctx, u, team, m), macApp: macAppIn(u, team, m) } });
+      const mac = macAppIn(u, team, m), mcp = mac && (m.localMcp ?? (isPlatformOwner(u.email) || usual));
+      people.push({ id: u._id, email: u.email, name: u.name, role: m.role, staff: u.staff, localMcp: m.localMcp ?? null, macApp: m.macApp ?? null, has: { localMcp: mcp, macApp: mac } });
     }
-    return { localMcp: team.localMcp ?? null, macApp: team.macApp ?? null, localMcpDefault: await teamDefault(ctx, { ...team, localMcp: undefined }), people };
+    return { localMcp: team.localMcp ?? null, macApp: team.macApp ?? null, localMcpDefault: await teamDefault(ctx, { ...team, localMcp: undefined }), people, more: members.length > most };
   },
 });
 
@@ -257,9 +297,13 @@ async function endMacSessions(ctx: MutationCtx, id: Id<"users">) {
   for (const s of await ctx.db.query("sessions").withIndex("by_user", (q) => q.eq("user", id)).take(200)) if (s.client === "mac") await ctx.db.delete(s._id);
 }
 
-/** A test that a chat app plays: the Mac app and local MCP must both be on. Used where tests start and where the Mac takes one. */
-export async function mayPlayOnMac(ctx: Ctx, user: Doc<"users"> | undefined, team: Doc<"teams">, chat: boolean) {
+/**
+ * A test that a chat app plays: the Mac app and local MCP must both be on, and a chat test is started and taken only from a
+ * session the Mac app signed in (never a browser, an API key or a connected app). Used where tests start and where the Mac takes one.
+ */
+export async function mayPlayOnMac(ctx: Ctx, token: string, user: Doc<"users"> | undefined, team: Doc<"teams">, chat: boolean) {
   if (!user) fail("forbidden", "Only a person can play a test on a Mac.");
+  if (chat && (token.startsWith("cos_") || (await person(ctx, token)).session.client !== "mac")) fail("forbidden", "A chat app plays tests only from the climbOS Mac app.");
   const m = await membership(ctx, user._id, team._id);
   if (!macAppIn(user, team, m)) fail("forbidden", "The Mac app isn’t on for you in this team.");
   if (chat && !(await localMcpIn(ctx, user, team, m))) fail("forbidden", NO_ACCESS);

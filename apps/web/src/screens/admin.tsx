@@ -193,7 +193,7 @@ type Override = (typeof OVERRIDES)[number];
 const overrideOf = (v: boolean | null): Override => (v === null ? "team" : v ? "on" : "off");
 /** Who in a team may use the Mac app, and local MCP: a chat app on their Mac doing the AI work on its own plan. Mac app only, never on the website. */
 function MacAccess({ team, onClose }: { team: Found["teams"][number]; onClose: () => void }) {
-  const { data, error: failed } = useData("localMcp.adminOf", { team: team.id }), { busy, error, act } = useAct();
+  const [limit, setLimit] = useState(100), { data, error: failed } = useData("localMcp.adminOf", { team: team.id, limit }), { busy, error, act } = useAct();
   const set = (what: "localMcp" | "macApp", on: boolean | null, user?: string) => void act(async () => { await call("localMcp.adminSet", { team: team.id, what, on, ...(user ? { user: user as never } : {}) }); refresh("localMcp.adminOf", "localMcp.status"); });
   const pick = (label: string, value: boolean | null, teamOn: boolean, change: (on: boolean | null) => void) => <Select label={label} className="w-40" disabled={busy} value={overrideOf(value)} options={OVERRIDES} title={(o) => (o === "team" ? `Team setting (${teamOn ? "on" : "off"})` : o === "on" ? "On" : "Off")} onChange={(o) => change(o === "team" ? null : o === "on")} />;
   return (
@@ -212,6 +212,7 @@ function MacAccess({ team, onClose }: { team: Found["teams"][number]; onClose: (
                 {pick(`Local MCP for ${p.email}`, p.localMcp, data.localMcp ?? data.localMcpDefault, (on) => set("localMcp", on, p.id))}
               </Row>
             ))}
+            {data.more && <Pad><Button size="small" onClick={() => setLimit((n) => n + 100)}>Show more people</Button></Pad>}
           </Card>
         </>}
       </div>

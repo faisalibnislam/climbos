@@ -149,7 +149,9 @@ export const custom = {
       throw e;
     }
   },
-  "tests.retest": async (a: Ask, p: { team: Team; uuid: string; finding: string }) => await retest({ token: signedIn(a), team: p.team, source: "web" }, String(p.uuid), String(p.finding)),
+  /** `chat` plays it with a chat app on this Mac; `credit` says the person chose climbOS's own Claude for a report a chat app made. */
+  "tests.retest": async (a: Ask, p: { team: Team; uuid: string; finding: string; chat?: string | null; credit?: boolean }) =>
+    await retest({ token: signedIn(a), team: p.team, source: "web" }, String(p.uuid), String(p.finding), { ...(p.chat ? { chat: String(p.chat).slice(0, 40) } : {}), credit: p.credit === true }),
   "visitor.ask": async (a: Ask, p: { team: Team; uuid: string; visit: string; question: string }) => {
     const token = signedIn(a), which = { token, team: p.team, uuid: String(p.uuid) }, question = z.string().trim().min(1, "Type a question.").max(500, "Keep the question under 500 characters.").safeParse(p.question);
     if (!question.success) throw new CloudError("invalid", question.error.issues[0]!.message);

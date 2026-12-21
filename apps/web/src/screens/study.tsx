@@ -148,7 +148,7 @@ function useMatching(study: Study, ready: boolean) {
   }, [ready, study.matching, role, run]);
   const failed = state === "failed" || (state === "idle" && study.matchingFailed);
   return {
-    job: job && chat ? <ChatJob uuid={job} done={(j) => { setJob(null); setState(j.status === "done" ? "idle" : "failed"); if (j.status !== "done") setError(j.error ?? "The chat app couldn’t match the findings."); refresh("studies.get"); }} /> : null,
+    job: job && chat ? <ChatJob uuid={job} done={(j) => { setJob(null); setState(j.status === "done" ? "idle" : "failed"); if (j.status !== "done") setError(j.status === "cancelled" ? "Cancelled." : j.error ?? "The chat app couldn’t match the findings."); refresh("studies.get"); }} /> : null,
     groups: study.matching, going: state === "going" && (!study.matching || study.matchingFailed),
     error: failed ? (error ?? "Claude’s answer couldn’t be used.") : null, retry: failed && ready && spends(role) ? () => run(true) : null,
   };

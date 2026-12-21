@@ -14,8 +14,12 @@ const KEY = "climbos.chatApp";
 
 /** Whether local MCP shows here: in the Mac app, with the switch on for this person and team. Null while unknown or off. */
 export function useLocalMcp() {
-  const mac = useMac(), { team } = useApp(), { data } = useData("localMcp.status", mac ? { team } : null, 30_000);
-  return mac && data?.on ? data : null;
+  return useLocalMcpKnown().mcp;
+}
+/** The same, and whether it is known yet: in a browser at once, in the Mac app once the backend answered. */
+function useLocalMcpKnown() {
+  const mac = useMac(), { team } = useApp(), { data, error } = useData("localMcp.status", mac ? { team } : null, 30_000);
+  return { mcp: mac && data?.on ? data : null, known: !mac || data !== undefined || error !== undefined };
 }
 /** The chat app the person last chose, kept on this Mac. */
 export function useChatApp(): [string, (app: string) => void] {
@@ -24,8 +28,8 @@ export function useChatApp(): [string, (app: string) => void] {
   return [app, (a: string) => { setApp(a); localStorage.setItem(KEY, a); }];
 }
 /** "On climbOS credit" or "AI: Claude Desktop". `value` null means climbOS's own Claude. */
-export function RunOn({ value, onChange, label = "Done by" }: { value: string | null; onChange: (app: string | null) => void; label?: string }) {
-  const options = ["", ...CHAT_APPS] as string[];
+export function RunOn({ value, onChange, label = "Done by", also }: { value: string | null; onChange: (app: string | null) => void; label?: string; /** Another chat app to offer, such as the one that made a report. */ also?: string | null }) {
+  const options = ["", ...new Set([...CHAT_APPS, ...(also ? [also] : [])])];
   return <Select label={label} value={value ?? ""} options={options} title={(o) => (o ? `AI: ${o}` : "climbOS")} note={(o) => (o ? "On your own plan, no credit" : "Uses the team’s credit")} onChange={(o) => onChange(o || null)} />;
 }
 
@@ -74,11 +78,15 @@ export function ChatTestWaiting({ app, held }: { app: string; held: boolean }) {
   );
 }
 
-/** The "Done by" choice for one kind of work, shown only to people with local MCP who may start work. `chat` is null for climbOS's own Claude. */
-export function useChatChoice() {
-  const mcp = useLocalMcp(), [app, setApp] = useChatApp(), [on, setOn] = useState(false), chat = mcp?.canStart && on ? app : null;
-  const picker = mcp?.canStart ? <RunOn value={chat} onChange={(a) => { setOn(a !== null); if (a) setApp(a); }} /> : null;
-  return { chat, picker };
+/**
+ * The "Done by" choice for one kind of work, shown only to people with local MCP who may start work. `chat` is null for climbOS's own Claude.
+ * With `keep`, the choice is remembered on this Mac for that kind of work, and `known` says when it can be trusted (work that starts by itself waits for it).
+ */
+export function useChatChoice(keep?: string) {
+  const { mcp, known: status } = useLocalMcpKnown(), [app, setApp] = useChatApp(), [on, setOn] = useState(false), [read, setRead] = useState(!keep), chat = mcp?.canStart && on ? app : null;
+  useEffect(() => { if (keep) { setOn(localStorage.getItem(`${KEY}.${keep}`) === "on"); setRead(true); } }, [keep]);
+  const picker = mcp?.canStart ? <RunOn value={chat} onChange={(a) => { setOn(a !== null); if (a) setApp(a); if (keep) localStorage.setItem(`${KEY}.${keep}`, a ? "on" : "off"); }} /> : null;
+  return { chat, picker, known: status && read };
 }
 /** Queues work for the chat app. Returns the job's id, for `ChatJob`. */
 export async function queueChat(team: Parameters<typeof call<"chat.queue">>[1]["team"], app: string, job: Record<string, unknown>) {

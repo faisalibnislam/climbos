@@ -171,7 +171,9 @@ async function run(w: Who, name: string, i: Record<string, unknown>): Promise<{ 
       return { result: { visitor: visit.persona.name, answer } };
     }
     case "retest_problem": {
-      if (w.chat) throw new CloudError("invalid", "A retest is played with climbOS credit. Start it from the report."); const r = await retest({ token, team, source: "web" }, String(i.test_id), String(i.finding_id)); return { result: { id: r.uuid, status: r.status }, go: `/app/tests/${r.uuid}` }; }
+      if (w.chat) throw new CloudError("invalid", "Start the retest from the report. There you can choose a chat app or credit.");
+      // Here the approval card said it costs credit.
+      const r = await retest({ token, team, source: "web" }, String(i.test_id), String(i.finding_id), { credit: true }); return { result: { id: r.uuid, status: r.status }, go: `/app/tests/${r.uuid}` }; }
     case "share_test": { const x = await cloud("shares.create", { ...at, uuid: String(i.id) }); return { result: { link: x.host ? `https://${x.host}/${x.share}` : `${site()}/r/${x.share}` } }; }
     case "delete_test": { await cloud("runs.remove", { ...at, uuid: String(i.id) }); return { result: "Deleted." }; }
     case "invite_teammate": { await cloud("teams.invite", { ...at, email: str(i.email, 200), role: i.role === "admin" ? "admin" : "member" }); return { result: "Invitation sent." }; }

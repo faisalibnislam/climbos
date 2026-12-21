@@ -143,15 +143,27 @@ export async function startTest(who: Who & { source: Source; key?: string }, inp
  * Looks for one problem again: the visitors who hit it, and others until there are three, on the same site with the same setup.
  * The report then says whether they saw it. Not seeing it isn't proof, and the report says that too.
  */
-export async function retest(who: { token: string; team: TeamId; source: Source; signedIn?: boolean }, uuid: string, findingId: string) {
+/**
+ * Who plays a retest: `chat` names a chat app on the person's Mac (free, played in the Mac app), `credit` is climbOS's own Claude.
+ * A report a chat app made is never retested on credit unless the person chose credit.
+ */
+export type RetestBy = { chat?: string; credit?: boolean };
+export async function retest(who: { token: string; team: TeamId; source: Source; signedIn?: boolean }, uuid: string, findingId: string, by: RetestBy = {}) {
   const stored = await cloud("runs.get", { token: who.token, team: who.team, uuid }), before = assemble(stored), f = before.analysis?.findings.find((x) => x.id === findingId);
   if (stored.status !== "finished" || !f) return bad("That finding doesn’t exist.");
+  const made = chatApp(before.setup.visitorModel), chat = by.chat?.trim().slice(0, 40) || null;
+  if (made && !chat && !by.credit) return bad(`${made} made this report. Choose ${made} again, or the team’s credit, for the retest.`);
+  if (chat && before.setup.signedIn) return bad("A chat app never signs in to the website. Retest this one with the team’s credit.");
   const hit = before.visits.filter((v) => f.visitors.includes(v.id)).slice(0, 10), others = before.visits.filter((v) => !hit.includes(v)), chosen = [...hit, ...others.slice(0, Math.max(0, 3 - hit.length))];
-  // A chat app that played the visitors last time isn't there now, so climbOS plays them.
-  const use = chatApp(before.setup.visitorModel) ? (await cloud("models.ofTeam", { token: who.token, team: who.team })).use : null, models = use && { visitorModel: use.visitors, reportModel: use.report, situationModel: use.situations, checkModel: use.check, prepareModel: use.prepare };
+  // On credit after a chat app: the team's own models. With a chat app: that app does all of it, one visitor at a time.
+  const use = !chat && made ? (await cloud("models.ofTeam", { token: who.token, team: who.team })).use : null;
+  const models = chat ? { visitorModel: `chat/${chat}`, reportModel: `chat/${chat}`, prepareModel: `chat/${chat}`, parallelVisitors: 1 }
+    : use && { visitorModel: use.visitors, reportModel: use.report, situationModel: use.situations, checkModel: use.check, prepareModel: use.prepare };
   const setup: Setup = { ...before.setup, ...models, quick: undefined, condition: undefined, situations: undefined, personas: chosen.map((v) => v.persona) }, id = randomUUID(), limit = stored.limit;
   return await cloud("runs.create", {
-    token: who.token, team: who.team, uuid: id, host: stored.host, body: JSON.stringify({ ...newRun(id, setup), visits: [] }), visitors: setup.personas.length, limit, date: Date.now(), source: who.source, place: stored.place, // a website only a Mac can reach is tested from a Mac again
+    token: who.token, team: who.team, uuid: id, host: stored.host, body: JSON.stringify({ ...newRun(id, setup), visits: [] }), visitors: setup.personas.length, limit, date: Date.now(),
+    // A website only a Mac can reach is tested from a Mac again; a chat app always plays on the Mac.
+    ...(chat ? { source: "chat" as const, place: "mac" as const, chat } : { source: who.source, place: stored.place }),
     signedIn: setup.signedIn || undefined, folder: stored.folder ?? undefined, retest: f.problem ?? problemId(before, f), retestOf: uuid, audience: before.setup.audience,
   });
 }

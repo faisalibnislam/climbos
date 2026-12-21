@@ -24,6 +24,8 @@ export type JobInput =
   | { kind: "assistant"; chat: string; page: string };
 type Kind = JobInput["kind"];
 const MOST_PEOPLE = 50;
+/** The longest answer a chat app may submit at once, as JSON. The biggest real one, 50 written visitors, is well under it. */
+export const MOST_ANSWER = 200_000;
 
 /** Stops the conversation at Claude's next turn: the chat app takes that turn. */
 export class Waiting extends Error { constructor(public request: Request) { super("Waiting for the chat app"); this.name = "Waiting"; } }
@@ -60,7 +62,7 @@ async function work(who: Who, input: JobInput, brain: Brain, signal: AbortSignal
     }
     case "search": {
       const plan = await planSearch(brain, input.query, input.today, signal), found = await cloud("search.candidates", { ...at, team: at.team!, ...plan });
-      return { ...(await rankSearch(brain, input.query, found.items, signal)), scanned: found.scanned, considered: found.items.length };
+      return { plan, ...(await rankSearch(brain, input.query, found.items, signal)), scanned: found.scanned, considered: found.items.length };
     }
     case "match": {
       const study = await cloud("studies.get", { ...at, uuid: input.study });
@@ -217,8 +219,16 @@ export async function chatTool(who: Who, app: string, tool: string, args: Record
       if (j.status === "done") return { text: "This job is finished already. Call next_job." };
       if (!j.question) throw new WrongAnswer("This job has no open question. Call next_job.");
       if (Number(args.question) !== j.step + 1) throw new WrongAnswer(`That isn’t the open question. Answer question ${j.step + 1} of job ${uuid}.`);
-      const q = parse<Request>(j.question, null as never), reply = replyFor(q, args.answer), answers = { ...parse<Answers>(j.answers, {}), [jobQuestion(q).key]: reply };
-      const input = parse<JobInput>(j.input, null as never), { saved, text } = await advance(who, uuid, input, answers, j.step + 1, reply, app);
+      if ((JSON.stringify(args.answer ?? null) ?? "").length > MOST_ANSWER) throw new WrongAnswer("That answer is too long. Keep to what the schema asks for.");
+      const q = parse<Request>(j.question, null as never), reply = replyFor(q, args.answer);
+      // Checked first, then held: the same answer sent twice, or by two chat apps at once, counts once.
+      const held = await cloud("localMcp.hold", { ...who, uuid, step: j.step });
+      if (held.question !== j.question) throw new WrongAnswer(`The open question changed. Call next_job.`);
+      const answers = { ...parse<Answers>(held.answers, {}), [jobQuestion(q).key]: reply }, input = parse<JobInput>(held.input, null as never);
+      const { saved, text } = await advance(who, uuid, input, answers, j.step + 1, reply, app).catch(async (e: unknown) => {
+        await cloud("localMcp.save", { ...who, uuid, answers: held.answers, step: j.step, question: held.question }).catch(() => {}); // the question stays open
+        throw e;
+      });
       if (saved.status === "done") return { text: `JOB ${uuid} IS DONE. ${text ?? ""} Call next_job: more work may be waiting.` };
       return said(saved, parse<Request>(saved.question, null as never));
     }

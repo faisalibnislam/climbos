@@ -307,12 +307,14 @@ private final class Drag: NSObject, WKScriptMessageHandler {
 enum ChatApps {
     /// Claude Desktop reads its servers from this file when it starts. Other settings in it stay as they are.
     static func connectClaude(helper: String, home: URL = FileManager.default.homeDirectoryForCurrentUser) throws {
-        let file = home.appending(path: "Library/Application Support/Claude/claude_desktop_config.json")
+        // A settings file kept elsewhere through a link stays there: the link isn't replaced by a copy.
+        let file = home.appending(path: "Library/Application Support/Claude/claude_desktop_config.json").resolvingSymlinksInPath()
         var config: [String: Any] = [:]
         if let data = try? Data(contentsOf: file) {
             guard let read = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { throw Problem("Claude Desktop’s settings file couldn’t be read. Add climbOS by hand with the settings below.") }
             config = read
         }
+        guard config["mcpServers"] == nil || config["mcpServers"] is [String: Any] else { throw Problem("Claude Desktop’s settings file couldn’t be read. Add climbOS by hand with the settings below.") }
         var servers = config["mcpServers"] as? [String: Any] ?? [:]
         servers["climbos"] = ["command": helper, "args": [String]()]
         config["mcpServers"] = servers

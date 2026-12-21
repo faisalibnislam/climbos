@@ -4,7 +4,7 @@ import raw from "@climbos/engine/shared/examples.json" with { type: "json" };
 import { completed, type Run } from "@climbos/engine";
 
 vi.mock("server-only", () => ({}));
-type Job = { uuid: string; kind: string; label: string; app: string; status: string; input: string; answers: string; question: string | null; result: string | null; error: string | null; step: number; steps: number };
+type Job = { uuid: string; kind: string; label: string; app: string; status: string; input: string; answers: string; question: string | null; result: string | null; error: string | null; step: number; steps: number; answering?: boolean };
 const db = { jobs: new Map<string, Job>(), calls: [] as { fn: string; args: Record<string, unknown> }[], sets: [] as { id: string; name: string; people: string; count: number }[], next: null as null | { test: string; host: string } };
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const example = (raw as any).run as Run;
@@ -19,9 +19,17 @@ const fake: Record<string, (a: Record<string, unknown>) => unknown> = {
   "localMcp.save": (a) => {
     const j = db.jobs.get(String(a.uuid))!;
     if (j.status === "done") throw Object.assign(new Error("This job is finished already."), { code: "invalid" });
-    Object.assign(j, { answers: a.answers, step: a.step, question: a.result || a.error ? null : a.question, result: a.result ?? null, error: a.error ?? null, status: a.result ? "done" : a.error ? "failed" : j.status, ...(a.app ? { app: a.app } : {}) });
+    Object.assign(j, { answering: false, answers: a.answers, step: a.step, question: a.result || a.error ? null : a.question, result: a.result ?? null, error: a.error ?? null, status: a.result ? "done" : a.error ? "failed" : j.status, ...(a.app ? { app: a.app } : {}) });
     return shown(j);
   },
+  "localMcp.hold": (a) => {
+    const j = db.jobs.get(String(a.uuid))!;
+    if (j.status === "done") throw Object.assign(new Error("This job is finished already."), { code: "invalid" });
+    if (!j.question || j.step !== a.step || j.answering) throw Object.assign(new Error("That question was answered already. Call next_job."), { code: "taken" });
+    j.answering = true;
+    return { question: j.question, answers: j.answers, input: j.input };
+  },
+  "search.candidates": () => ({ items: [], scanned: { reports: 3, visits: 9 } }),
   "localMcp.get": (a) => { const j = db.jobs.get(String(a.uuid)); if (!j) throw Object.assign(new Error("That job doesn’t exist."), { code: "not_found" }); return j; },
   "localMcp.next": () => { if (db.next) return db.next; const j = [...db.jobs.values()].find((x) => x.question && x.status !== "done"); if (!j) return { none: true }; j.status = "working"; return { job: shown(j) }; },
 };
@@ -90,5 +98,40 @@ describe("chat-app jobs", () => {
     await expect(queue(who, { kind: "visitors", audience: "x", count: 51 }, "Claude Code")).rejects.toThrow(/1 to 50/);
     await expect(queue(who, { kind: "pay" }, "Claude Code")).rejects.toThrow(/can’t hand that/);
     expect(await chatTool(who, "Claude Code", "submit_job", { job: "nope", question: 1, answer: {} })).toMatchObject({ isError: true });
+  });
+
+  test("the same answer sent twice at once counts once, and too long an answer is refused", async () => {
+    await queue(who, { kind: "visitors", audience: "Bakers in Lisbon", count: 1, name: "Bakers" }, "ChatGPT");
+    const r = await chatTool(who, "ChatGPT", "next_job", {}), schema = schemaOf(r.text) as { properties: { people: { items: Record<string, unknown> } } };
+    const answer = { people: [least(schema.properties.people.items)] };
+    expect(await chatTool(who, "ChatGPT", "submit_job", { ...numberOf(r.text), answer: { people: [{ ...(answer.people[0] as object), temperament: "x".repeat(250_000) }] } })).toMatchObject({ isError: true, text: expect.stringContaining("too long") });
+    const [one, two] = await Promise.all([chatTool(who, "ChatGPT", "submit_job", { ...numberOf(r.text), answer }), chatTool(who, "ChatGPT", "submit_job", { ...numberOf(r.text), answer })]);
+    expect([one, two].filter((x) => x.text.includes("IS DONE"))).toHaveLength(1);
+    expect([one, two].find((x) => !x.text.includes("IS DONE"))).toMatchObject({ isError: true });
+    expect(db.sets).toHaveLength(1); // written once
+  });
+
+  test("when keeping the work fails, the question stays open for the chat app to try again", async () => {
+    await queue(who, { kind: "visitors", audience: "Bakers in Lisbon", count: 1, name: "Bakers" }, "ChatGPT");
+    const r = await chatTool(who, "ChatGPT", "next_job", {}), schema = schemaOf(r.text) as { properties: { people: { items: Record<string, unknown> } } };
+    const saveSet = fake["runs.saveSet"]!;
+    fake["runs.saveSet"] = () => { throw Object.assign(new Error("The backend is away."), { code: "server" }); };
+    const answer = { people: [least(schema.properties.people.items)] };
+    expect(await chatTool(who, "ChatGPT", "submit_job", { ...numberOf(r.text), answer })).toMatchObject({ isError: true });
+    fake["runs.saveSet"] = saveSet;
+    const j = [...db.jobs.values()][0]!;
+    expect(j).toMatchObject({ status: "working", step: 0, answering: false, question: expect.any(String) });
+    expect((await chatTool(who, "ChatGPT", "submit_job", { ...numberOf(r.text), answer })).text).toContain("IS DONE");
+  });
+
+  test("Search: a chat app's result has what the page shows for a search on credit, the filters included", async () => {
+    await queue(who, { kind: "search", query: "visitors who left over price" }, "Claude Code");
+    const r = await chatTool(who, "Claude Code", "next_job", {});
+    const plan = least(schemaOf(r.text));
+    const done = await chatTool(who, "Claude Code", "submit_job", { ...numberOf(r.text), answer: plan });
+    expect(done.text).toContain("IS DONE");
+    const j = [...db.jobs.values()][0]!, result = JSON.parse(j.result!) as Record<string, unknown>;
+    expect(result).toMatchObject({ plan: { types: expect.any(Array), hosts: expect.any(Array), terms: expect.any(Array) }, summary: expect.any(String), picks: [], scanned: { reports: 3, visits: 9 }, considered: 0 });
+    expect(fetched).toBe(0);
   });
 });

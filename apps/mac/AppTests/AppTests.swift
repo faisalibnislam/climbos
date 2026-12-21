@@ -90,6 +90,16 @@ import WebKit
         #expect((servers?["climbos"] as? [String: Any])?["command"] as? String == "/Applications/climbOS.app/Contents/Helpers/climbos-mcp")
         try Data("not json".utf8).write(to: file)
         #expect(throws: Problem.self) { try ChatApps.connectClaude(helper: "/x", home: home) }
+        try Data(#"{"mcpServers":["odd"]}"#.utf8).write(to: file)
+        #expect(throws: Problem.self) { try ChatApps.connectClaude(helper: "/x", home: home) }
+        // A settings file that is a link to one kept elsewhere: the real file changes, and the link stays.
+        let real = home.appending(path: "dotfiles.json")
+        try Data(#"{"theme":"light"}"#.utf8).write(to: real)
+        try FileManager.default.removeItem(at: file)
+        try FileManager.default.createSymbolicLink(at: file, withDestinationURL: real)
+        try ChatApps.connectClaude(helper: "/x", home: home)
+        #expect((try FileManager.default.attributesOfItem(atPath: file.path(percentEncoded: false))[.type] as? FileAttributeType) == .typeSymbolicLink)
+        #expect(((try JSONSerialization.jsonObject(with: Data(contentsOf: real)) as? [String: Any])?["mcpServers"] as? [String: Any])?["climbos"] != nil)
         #expect(MCPServer.appName("claude-ai") == "Claude Desktop" && MCPServer.appName("claude-code") == "Claude Code" && MCPServer.appName("openai-mcp") == "ChatGPT")
     }
 
