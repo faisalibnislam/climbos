@@ -48,8 +48,8 @@ function isOwn(own: Own, host: string, name: string): boolean {
 
 const spaced = (text: string) => ` ${text.normalize("NFKC").replace(/[\u00AD\u200C\u200D]/g, "").replace(/[^\p{L}\p{N}]+/gu, " ").trim()} `;
 const words = (text: string) => spaced(text).toLowerCase();
-/** Whether the text has a well-known brand in it, other than one the search itself names. */
-function namesBrand(text: string, term: string): boolean {
+/** Whether the text has a well-known brand in it, other than one that `term`, the search or anything else it may repeat, names itself. */
+export function namesBrand(text: string, term: string): boolean {
   const said = words(text), asked = words(term), written = spaced(text).split(" ");
   return REAL_BRANDS.some((b) => said.includes(words(b)) && !asked.includes(words(b))
     && (!ORDINARY.has(b) || written.some((w) => w.toLowerCase() === b.toLowerCase() && w[0] !== w[0]!.toLowerCase())));

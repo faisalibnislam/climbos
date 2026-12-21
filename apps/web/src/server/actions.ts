@@ -14,8 +14,9 @@ import { plan as planSearch, rank as rankSearch, type Plan } from "./ask";
 import { askEveryone, askLabel, MOST_ROUNDS } from "./ask-all";
 import { textsOf } from "./report";
 import { deviceName, forget, ipOf, isMacApp, keep } from "./session";
-import { assemble, audiencesOf, people, prepare, prepareAudiences, retest, startAudiences, startTest, subjectVersions, type StartInput } from "./tests";
+import { assemble, audiencesOf, people, prepare, prepareAudiences, retest, startAudiences, startTest, adVersions, subjectVersions, type StartInput } from "./tests";
 import { subjectOptions } from "./rewrite";
+import { adOptions } from "./rewrite-ad";
 import { looseFindings, MATCH_LABEL, matchFindings } from "./match";
 import { chatTool, queue as queueJob, queueAssistant, readNotes } from "./chat-jobs";
 import { type Act, actIn, closeWindow, keepWindow, lookAt, openWindow } from "./window";
@@ -164,6 +165,15 @@ export const custom = {
   "tests.compareSubjects": async (a: Ask, p: { team: Team; uuid: string; finding: string; options: { subject: string; preview: string }[]; credit?: boolean }) =>
     await subjectVersions({ token: signedIn(a), team: p.team, source: "web" }, String(p.uuid), Array.isArray(p.options) ? p.options.map((o) => ({ subject: String(o?.subject ?? ""), preview: String(o?.preview ?? "") })) : [],
       { finding: String(p.finding), credit: p.credit === true }),
+  /** Fix and test again for a search ad: two sets of headlines and descriptions climbOS writes for a finding about them, with what testing them may spend. Members and up. */
+  "tests.adOptions": async (a: Ask, p: { team: Team; uuid: string; finding: string }) =>
+    await adOptions({ token: signedIn(a), team: p.team }, String(p.uuid), String(p.finding), a.request.signal),
+  /** Tests the original ad beside one or two sets the person chose, with the same searchers and results page. `credit` for a report a chat app made. */
+  "tests.compareAds": async (a: Ask, p: { team: Team; uuid: string; finding: string; options: { headlines: string[]; descriptions: string[] }[]; credit?: boolean }) => {
+    const list = (v: unknown) => (Array.isArray(v) ? v.slice(0, 50).map((t) => String(t).slice(0, 1000)) : []);
+    return await adVersions({ token: signedIn(a), team: p.team, source: "web" }, String(p.uuid), Array.isArray(p.options) ? p.options.slice(0, 3).map((o) => ({ headlines: list(o?.headlines), descriptions: list(o?.descriptions) })) : [],
+      { finding: String(p.finding), credit: p.credit === true });
+  },
   "visitor.ask": async (a: Ask, p: { team: Team; uuid: string; visit: string; question: string }) => {
     const token = signedIn(a), which = { token, team: p.team, uuid: String(p.uuid) }, question = z.string().trim().min(1, "Type a question.").max(500, "Keep the question under 500 characters.").safeParse(p.question);
     if (!question.success) throw new CloudError("invalid", question.error.issues[0]!.message);

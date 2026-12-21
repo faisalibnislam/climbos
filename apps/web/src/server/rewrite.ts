@@ -18,7 +18,7 @@ const MOST_TEXT = 3000;
 const MOST_WHY = 160;
 const letters = new Intl.Segmenter("en", { granularity: "grapheme" });
 /** Claude's reason for an option as one line without hidden characters, cut at 160 characters with "…". */
-function cleanWhy(why: string): string {
+export function cleanWhy(why: string): string {
   const line = oneLine(why.replace(new RegExp(HIDDEN.source, "g"), ""));
   if (charCount(line) <= MOST_WHY) return line;
   const kept = [...letters.segment(line)].slice(0, MOST_WHY - 1).map((s) => s.segment).join("");

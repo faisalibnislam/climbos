@@ -7,7 +7,7 @@ import { resultsScene } from "./results.ts";
 export { escape } from "./html.ts";
 export { fillers, type Filler } from "./fillers.ts";
 export { INBOX_OTHERS } from "@climbos/engine";
-export { bankResults, fitResults, REAL_BRANDS, type Organic, type OtherAd, type Own, type Results } from "./results-bank.ts";
+export { bankResults, fitResults, namesBrand, REAL_BRANDS, type Organic, type OtherAd, type Own, type Results } from "./results-bank.ts";
 export { resultsFor, resultsScene } from "./results.ts";
 
 // The private host the runner serves scenes on.

@@ -99,6 +99,20 @@ function keptPage(kept: string | null | undefined, ad: SearchAd, own: Own): stri
     return term === ad.term && fitResults(JSON.parse(results), own, term) ? results : null;
   } catch { return null; }
 }
+const ownOf = (subject: Subject): Own => ({ host: subject.fields.brand ?? "", business: readAd(subject).business });
+/** Whether a stored search ad test can be shown again on the page it had: one written for it that still fits, or the built-in one, which its seed draws again. */
+export function pageFits(subject: Subject): boolean {
+  if (!subject.fields.results) return true;
+  try { return fitResults(JSON.parse(subject.fields.results), ownOf(subject), readAd(subject).term) !== null; } catch { return false; }
+}
+/** A new page for a stored search ad test whose own can't be read: the one an earlier try kept, or one written now. Null when it can't be written, and the scene then draws its built-in page. */
+export async function anotherPage(here: Here, model: string, subject: Subject, kept: Kept): Promise<string | null> {
+  const ad = readAd(subject), own = ownOf(subject), again = keptPage(kept.page, ad, own);
+  if (again) return again;
+  const results = await writtenResults(here, model, ad, own, new AbortController().signal);
+  if (results) await kept.keep(JSON.stringify({ term: ad.term, results })).catch(() => {});
+  return results;
+}
 /** `called`: a page was asked of Claude, so its cost counts. `unread`: `resultsOf` named a test whose page couldn't be used. */
 export type AdStart = { subject: Subject; called: boolean; unread: boolean };
 
