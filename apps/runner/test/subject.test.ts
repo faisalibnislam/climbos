@@ -199,6 +199,11 @@ describe("tests of a page", () => {
     try {
       await b.open(SCENE);
       expect(await b.run<number>("return document.getElementById('own').naturalWidth")).toBe(40);
+      // The scene's policy runs none of the page's own scripts, so x.js and the page's fetch are never asked for.
+      // A request made anyway, here by the runner's own script, is still refused.
+      expect(await b.run<string>("return document.title")).toBe("Scene");
+      await b.run("fetch('https://outside.example/leak').catch(() => {}); return null");
+      await new Promise((r) => setTimeout(r, 300));
       // A link out goes nowhere and the reader stays on the page.
       await b.click({ x: 100, y: 20 });
       await b.settle(Date.now());
@@ -207,7 +212,7 @@ describe("tests of a page", () => {
       await expect(b.open(`${web.base}/`)).rejects.toThrow();
     } finally { await b.close(); }
     expect(web.requests.length).toBe(before);
-    expect(new Set(b.blocked)).toEqual(new Set([...["/style.css", "/x.js", "/next", "/a.png", "/frame", "/leak"].map((p) => out + p), `${web.base}/pot.png`, `${web.base}/`]));
+    expect(new Set(b.blocked)).toEqual(new Set([...["/style.css", "/next", "/a.png", "/frame", "/leak"].map((p) => out + p), `${web.base}/pot.png`, `${web.base}/`]));
   });
 });
 

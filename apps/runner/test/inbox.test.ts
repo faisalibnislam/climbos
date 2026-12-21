@@ -6,6 +6,7 @@ import type { Subject } from "@climbos/engine";
 import { scene, SCENE_HOST, type Scene } from "@climbos/scenes";
 import { webkit, type Browser } from "playwright";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
+import { SCENE_HEADERS } from "../src/browser.ts";
 
 type Email = NonNullable<Parameters<typeof scene>[3]>;
 const SCENE = `https://${SCENE_HOST}`;
@@ -45,9 +46,9 @@ async function open(s: Scene, path: string, size: { width: number; height: numbe
   await context.route("**/*", async (route) => {
     const url = new URL(route.request().url());
     if (url.hostname !== SCENE_HOST) { outside.push(url.href); return await route.abort("blockedbyclient"); }
-    if (url.pathname === "/") return await route.fulfill({ contentType: "text/html; charset=utf-8", body: s.html });
+    if (url.pathname === "/") return await route.fulfill({ contentType: "text/html; charset=utf-8", headers: SCENE_HEADERS, body: s.html });
     const f = s.files.get(url.pathname);
-    return f ? await route.fulfill({ contentType: f.mime, body: Buffer.from(f.bytes) }) : await route.fulfill({ status: 404, body: "" });
+    return f ? await route.fulfill({ contentType: f.mime, headers: SCENE_HEADERS, body: Buffer.from(f.bytes) }) : await route.fulfill({ status: 404, headers: SCENE_HEADERS, body: "" });
   });
   const tab = await context.newPage();
   await tab.goto(`${SCENE}${path}`);
@@ -65,6 +66,17 @@ const OWN = `(() => {
 })()`;
 
 describe("the inbox scene in WebKit", () => {
+  test("is served with a policy that runs no script of the page's own, and still draws", async () => {
+    expect(SCENE_HEADERS["content-security-policy"]).toBe("script-src 'none'; object-src 'none'; base-uri 'none'");
+    const s = scene(subject(), [], "desktop", email("<p>Hello</p>"));
+    const sneaky: Scene = { ...s, html: s.html.replace("</body>", `<script>document.title = "ran"</script><img src="/nothing.png" onerror="document.title = 'ran'"></body>`) };
+    const { tab, close } = await open(sneaky, "/", { width: 1280, height: 800 });
+    try {
+      expect(await tab.title()).not.toBe("ran");
+      expect(await tab.evaluate(OWN)).not.toEqual([]);
+    } finally { await close(); }
+  });
+
   for (const [device, size] of [["desktop", { width: 1280, height: 800 }], ["phone", { width: 390, height: 844 }]] as const) {
     test(`${device}: no hostile email covers the inbox bar or the Reply, Report spam and Delete buttons`, async () => {
       const fixture = await readFile(new URL("../../../packages/email/test/fixtures/hostile.html", import.meta.url), "utf8");

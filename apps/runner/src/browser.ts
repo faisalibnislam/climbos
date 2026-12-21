@@ -27,6 +27,12 @@ window.addEventListener('click', e => {
 
 export async function launch(proxy: Proxy): Promise<Engine> { return await webkit.launch({ proxy: { server: proxy.url } }); }
 
+/**
+ * Headers on every scene response. A scene is climbOS's own HTML around text a stranger wrote (an email, a page), so the page
+ * may run no script of its own, load no plug-in and move no relative link elsewhere. The runner's own scripts still run.
+ */
+export const SCENE_HEADERS: Record<string, string> = { "cache-control": "no-store", "content-security-policy": "script-src 'none'; object-src 'none'; base-uri 'none'" };
+
 /** Answers a scene's requests from memory. Anything else it asks for is refused, so a scene never reaches the network. */
 async function serveScene(route: Route, scene: Scene, blocked: string[]) {
   const url = new URL(route.request().url());
@@ -34,7 +40,7 @@ async function serveScene(route: Route, scene: Scene, blocked: string[]) {
     if (blocked.length < 50) blocked.push(url.href.slice(0, 200));
     return await route.abort("blockedbyclient");
   }
-  const headers = { "cache-control": "no-store" };
+  const headers = SCENE_HEADERS;
   if (url.pathname === "/") return await route.fulfill({ status: 200, contentType: "text/html; charset=utf-8", headers, body: scene.html });
   const file = scene.files.get(url.pathname);
   if (!file) return await route.fulfill({ status: 404, contentType: "text/plain", headers, body: "Not found" });
