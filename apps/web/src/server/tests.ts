@@ -127,7 +127,9 @@ export async function subjectOf(who: Who, input: StartInput): Promise<Subject | 
   if (s.link) {
     const got = await fetchLink(s.link, (m) => m === "text/plain" || kind.shows(m));
     if (got.mime === "text/plain") {
-      text = [text, new TextDecoder().decode(got.bytes).trim()].filter(Boolean).join("\n\n");
+      const read = (() => { try { return new TextDecoder(got.charset ?? "utf-8"); } catch { return new TextDecoder(); } })();
+      text = [text, read.decode(got.bytes).trim()].filter(Boolean).join("\n\n");
+      if (!text && !files.length) return bad("That link has no text in it. Upload a file or paste the text.");
       if (text.length > MOST_TEXT) return bad("That text is over 100,000 characters. Paste the part you want tested.");
     } else files.push({ name: got.name, mime: got.mime, size: got.bytes.byteLength, asset: await keep(here, got) });
   }

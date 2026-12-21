@@ -216,4 +216,22 @@ describe("a test about something other than a website", () => {
     fetched.mockResolvedValue(reply(200, new Uint8Array([1]), "application/pdf"));
     await expect(prepare(who, { ...page, subject: { type: "page", title: "Brief", link: "https://docs.example.com/%E0%A4%A.pdf" } }, start)).resolves.toBeTruthy();
   });
+
+  test("a text link with nothing in it is refused, and its charset is honoured", async () => {
+    const { prepare } = await import("./tests"), link = { ...page, subject: { type: "page" as const, title: "Brief", link: "https://docs.example.com/a.txt" } };
+    for (const body of ["", "  \n "]) {
+      fetched.mockResolvedValue(reply(200, body, "text/plain"));
+      expect(await failure(prepare(who, link, start))).toBe("That link has no text in it. Upload a file or paste the text.");
+    }
+    fetched.mockResolvedValue(reply(200, new Uint8Array([0x63, 0x61, 0x66, 0xe9]), "text/plain; charset=iso-8859-1"));
+    expect((await prepare(who, link, start)).setup.subject!.text).toBe("café");
+    fetched.mockResolvedValue(reply(200, new Uint8Array([0x63, 0x61, 0x66, 0xc3, 0xa9]), "text/plain; charset=nonsense"));
+    expect((await prepare(who, link, start)).setup.subject!.text).toBe("café");
+  });
+
+  test("a Teredo address is refused", async () => {
+    const { prepare } = await import("./tests");
+    lookup.mockResolvedValueOnce([{ address: "2001:0:4136:e378:8000:63bf:3fff:fdd2", family: 6 }]);
+    expect(await failure(prepare(who, { ...page, subject: { type: "page", title: "Brief", link: "https://t.example.com/a.txt" } }, start))).toBe("That link didn’t open. Try again or upload the file.");
+  });
 });

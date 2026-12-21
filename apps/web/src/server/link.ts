@@ -23,7 +23,7 @@ function reserved(ip: string): boolean {
   }
   const h = ip.toLowerCase();
   // Forms that carry an IPv4 address inside: NAT64 (64:ff9b::/96), 6to4 (2002::/16) and the old IPv4-compatible ::a.b.c.d.
-  return h === "::" || h === "::1" || /^f[cd]/.test(h) || /^fe[89ab]/.test(h) || h.startsWith("ff") || h.startsWith("64:ff9b:") || h.startsWith("2002:") || /^::[0-9a-f:.]+$/.test(h);
+  return h === "::" || h === "::1" || /^f[cd]/.test(h) || /^fe[89ab]/.test(h) || h.startsWith("ff") || h.startsWith("64:ff9b:") || h.startsWith("2002:") || h.startsWith("2001:0:") || h.startsWith("2001::") || /^::[0-9a-f:.]+$/.test(h);
 }
 /** Refuses an address that isn't open to the internet, by its name and by where the name leads. */
 async function checked(typed: string): Promise<{ url: URL; addresses: { address: string; family: number }[] }> {
@@ -43,7 +43,7 @@ const pinned = (addresses: { address: string; family: number }[]) => new Agent({
   connect: { lookup: (_host, options, done) => { const cb = done as (e: Error | null, a: unknown, f?: number) => void; if ((options as { all?: boolean }).all) cb(null, addresses); else cb(null, addresses[0]!.address, addresses[0]!.family); } },
 });
 /** The file a link leads to, if `allowed` takes its type. Follows a few redirects, each checked like the first address. */
-export async function fetchLink(typed: string, allowed: (mime: string) => boolean): Promise<{ bytes: Uint8Array; mime: string; name: string }> {
+export async function fetchLink(typed: string, allowed: (mime: string) => boolean): Promise<{ bytes: Uint8Array; mime: string; charset?: string; name: string }> {
   let { url, addresses } = await checked(typed), response: Response | undefined, agent = pinned(addresses);
   const signal = AbortSignal.timeout(SECONDS * 1000);
   try {
@@ -76,7 +76,8 @@ export async function fetchLink(typed: string, allowed: (mime: string) => boolea
     const bytes = new Uint8Array(size);
     let at = 0;
     for (const p of parts) { bytes.set(p, at); at += p.byteLength; }
-    return { bytes, mime, name: nameOf(url, mime) };
+    const charset = /charset\s*=\s*"?([\w.:-]+)/i.exec(response.headers.get("content-type") ?? "")?.[1];
+    return { bytes, mime, ...(charset ? { charset } : {}), name: nameOf(url, mime) };
   } catch (e) {
     if (e instanceof CloudError) throw e;
     return refuse(NOT_OPENED);
