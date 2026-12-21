@@ -31,9 +31,9 @@ const WEIGHT_NAME: Record<Weight, string> = { equal: "Each audience counts the s
 const STATUS: Record<string, string> = { queued: "Waiting to start", running: "Running", paused: "Paused. Open it to continue.", finished: "Finished", failed: "Didn’t finish", interrupted: "Stopped" };
 
 /** "Test again" on an audience study: the same audiences, and for a page, the same page for the brand's website. */
-export function studyAgain(study: { host: string; audiences: { set: string }[] }, parts: { set: string; setup: Setup }[]): Draft {
+export function studyAgain(study: { host: string; audiences: { set: string }[] }, parts: { set: string; setup: Setup; uuid?: string }[]): Draft {
   const s = parts[0]!.setup;
-  return { ...blank(), ...againOf(s, study.host), mode: s.mode, task: s.task, devices: s.devices, set: study.audiences[0]!.set, sets: study.audiences.map((a) => a.set), count: s.personas.length, signedIn: s.signedIn, ownLanguage: s.ownLanguage === true, goalPage: s.goal?.page ?? "", goalText: s.goal?.text ?? "",
+  return { ...blank(), ...againOf(s, study.host, parts[0]!.uuid), mode: s.mode, task: s.task, devices: s.devices, set: study.audiences[0]!.set, sets: study.audiences.map((a) => a.set), count: s.personas.length, signedIn: s.signedIn, ownLanguage: s.ownLanguage === true, goalPage: s.goal?.page ?? "", goalText: s.goal?.text ?? "",
     counts: Object.fromEntries(parts.map((p) => [p.set, p.setup.personas.length])) };
 }
 
@@ -91,7 +91,7 @@ function Combined({ study, running }: { study: Study; running: boolean }) {
   const weigh = (w: Weight) => { setChosen(w); if (spends(role)) void call("studies.setWeight", { team, uuid: study.uuid, weight: w }).then(() => refresh("studies.get", "projects.list")).catch(() => {}); };
   const testAgain = () => {
     if (!parts.length) return;
-    draft.now = studyAgain(study, parts.map((p) => ({ set: p.set, setup: p.run.setup })));
+    draft.now = studyAgain(study, parts.map((p) => ({ set: p.set, setup: p.run.setup, uuid: p.uuid })));
     router.push("/app");
   };
   const download = (format: "pdf" | "html") => act(async () => {

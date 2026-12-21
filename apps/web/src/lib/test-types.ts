@@ -1,4 +1,4 @@
-// What each type of test is called in the app, its icon, and the words its report uses. Website, Page, Newsletter and Cold email so far;
+// What each type of test is called in the app, its icon, and the words its report uses. Website, Page, Newsletter, Cold email and Search ad so far;
 // later types come from the engine's KINDS and only need a line here.
 import { createContext, useContext } from "react";
 import { hostOf, kindOf, KINDS, type Run, type Setup, type SubjectType } from "@climbos/engine";
@@ -11,6 +11,7 @@ const LOOKS: Partial<Record<SubjectType, Look>> = {
   page: { title: "Page", note: "Readers read pasted text, a PDF or a picture", icon: "file-lines", shows: "PDFs, pictures and pasted text" },
   newsletter: { title: "Newsletter", note: "Readers find it in their inbox", icon: "newspaper", shows: ".eml or .html files, or pasted text" },
   coldEmail: { title: "Cold email", note: "The people you target find it in a busy work inbox", icon: "paper-plane", shows: ".eml or .html files, or pasted text" },
+  searchAd: { title: "Search ad", note: "Searchers meet it on a results page among other ads", icon: "rectangle-ad" },
 };
 const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 export const typeLook = (type: SubjectType): Look => LOOKS[type] ?? { title: capital(KINDS[type]?.noun ?? type), note: "", icon: "file-lines" };
