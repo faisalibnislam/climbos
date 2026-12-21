@@ -2,7 +2,7 @@
 import { describe, expect, test } from "vitest";
 import raw from "../shared/examples.json" with { type: "json" };
 import { createHash } from "node:crypto";
-import { method, overview, partTitle, partTitles, reportHtml, reportWords, type Run, type Visit } from "./index.ts";
+import { method, overview, partTitle, partTitles, reportHtml, reportWords, slidesHtml, type Run, type Visit } from "./index.ts";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const base = (raw as any).run as Run;
@@ -46,6 +46,14 @@ describe("the export of an email test", () => {
         expect(text).not.toMatch(/\bsites?\b/i);
       }
     }
+  });
+  test("the slides speak of readers too", () => {
+    for (const type of ["newsletter", "coldEmail"] as const) {
+      const text = words(slidesHtml(mail(type)));
+      expect(text).toMatch(/of 5 readers/);
+      expect(text).not.toMatch(/visitor/i);
+    }
+    expect(words(slidesHtml(base))).toMatch(/of 5 visitors/);
   });
   test("counts inbox facts at a glance, never website ones", () => {
     for (const type of ["newsletter", "coldEmail"] as const) {
