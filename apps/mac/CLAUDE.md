@@ -39,5 +39,5 @@ The page's side is `apps/web/src/lib/mac.ts`. Change both together. Older app ve
 
 ## Releases
 
-- `Scripts/release.sh` checks that every piece of code in the app is signed with Developer ID and that the helper's browser starts. Ask the owner before `--publish`.
+- `Scripts/release.sh` checks that every piece of code in the app is signed with Developer ID and that the helper's browser starts and draws a PDF with pdf.js. Ask the owner before `--publish`.
 - The Sparkle key is in the login keychain (account `climbos`), the public half in Info.plist. Never change it: installed copies would stop updating. The build number only goes up.
