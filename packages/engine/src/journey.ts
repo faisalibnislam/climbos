@@ -1,16 +1,18 @@
 // From the ad to the page: the searchers who clicked an ad under test go on to the page it opens. The page is tested as any website; only who visits it, and why, comes from the ad test.
-import { adActs, adNotes, adShown, grasped, judged, readAd } from "./ad.ts";
+import { adActs, adNotes, adShown, grasped, judged, readAd, SERP } from "./ad.ts";
 import { block, escapeHtml as e, portrait, type FaceSource } from "./figures.ts";
+import { scenePath } from "./inbox.ts";
 import { kindOf } from "./kinds/index.ts";
 import type { Brand } from "./report.ts";
 import { completed, pagesSeen, title, type Intent, type Leave, type Persona, type Run, type Setup, type Visit } from "./types.ts";
 import { pairFile } from "./versus.ts";
 
 const sentence = (s: string) => (/[.!?…。！？]$/.test(s) ? s : `${s}.`);
-/** Why this searcher is on the page: their own reason to search, and the ad in the words they were shown. */
+/** Why this searcher is on the page: their own reason to search, and the ad in the words they were shown, with the link under it when that is what they clicked first. */
 function arrival(ad: Run, v: Visit): string {
   const shown = adShown(ad.setup, v.persona.id, v.device), said = [shown.headlines.join(" | "), shown.descriptions.join(" ")].filter(Boolean).map(sentence).join(" ");
-  return `${v.situation.trim()} You typed “${readAd(ad.setup.subject!).term}” into a search engine and clicked this ad: “${said}” You are now on the page it opened.`.trim();
+  const at = adActs(v).clickedAt, path = at === null ? "" : scenePath(v.steps[at]!.url), link = path.startsWith(SERP.sitelink) ? shown.sitelinks[Number(path.slice(SERP.sitelink.length)) - 1] : undefined;
+  return `${v.situation.trim()} You typed “${readAd(ad.setup.subject!).term}” into a search engine and clicked ${link ? `the link “${link}” in ` : ""}this ad: “${said}” You are now on the page it opened.`.trim();
 }
 
 /**
