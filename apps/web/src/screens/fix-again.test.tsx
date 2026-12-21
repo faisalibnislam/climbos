@@ -10,7 +10,7 @@ vi.mock("@/lib/call", async (orig) => ({ ...(await orig<typeof import("@/lib/cal
 
 const { FixAgainButton, FixAgainFooter, FixAgainView, optionTrouble, startComparison, startable, STUCK_AFTER, written } = await import("./fix-again");
 const { call } = await import("@/lib/call");
-const { pairHtml, pairName, sideName } = await import("./pair");
+const { pairHtml, pairName, SideProgress, sideName } = await import("./pair");
 const example = (await import("@climbos/engine/shared/examples.json", { with: { type: "json" } })).default as unknown as { run: Run };
 
 /** What a person reads, without tags. */
@@ -143,6 +143,16 @@ describe("what an option needs", () => {
     expect(optionTrouble({ subject: "Team 👩‍💻 update", preview: "می\u200cخواهم" }, "subject", original)).toBeNull();
     expect(optionTrouble({ subject: "👩‍💻".repeat(60), preview: "" }, "subject", original)).toBeNull();
     for (const hidden of ["\u200e", "\u200f", "\ufeff"]) expect(optionTrouble({ subject: `Spring${hidden} jackets`, preview: "" }, "subject", original)).toMatch(/hidden character/);
+  });
+});
+
+describe("a side still being tested", () => {
+  test("a long subject line shows whole in the kit's tooltip, not the browser's own", () => {
+    const side = { uuid: "u1", host: "shop.example.com", relation: "versions", subject: "newsletter", title: "A subject line long enough to be cut off in the card", status: "running", done: 2, visitors: 5, charged: 0, cost: null, side: 1 } as unknown as Parameters<typeof SideProgress>[0]["s"];
+    const html = renderToStaticMarkup(<SideProgress s={side} n={1} mail />);
+    expect(html).not.toMatch(/\stitle="/);
+    expect(text(html)).toContain("A subject line long enough to be cut off in the card");
+    expect(text(html)).toContain("2 of 5 readers done");
   });
 });
 

@@ -6,7 +6,7 @@ import { everyVisit, faceUrl, figureCss, colorsOn, KINDS, versusCss, versusFigur
 import { call, refresh, useAct, useData, type Answer } from "@/lib/call";
 import { download } from "@/lib/download";
 import { money, plural, when } from "@/lib/format";
-import { Button, ButtonLink, Confirm, Empty, IconButton, Menu, Meter, Notice, PageHeader, Scroll, Waiting } from "@/ui/kit";
+import { Button, ButtonLink, Confirm, Empty, IconButton, Menu, Meter, Notice, PageHeader, Scroll, Tip, Waiting } from "@/ui/kit";
 import { manages, useApp } from "./app";
 
 type Side = Answer<"runs.list">[number];
@@ -18,6 +18,17 @@ export const pairName = (a: Pick<Side, "host" | "relation" | "subject">, b?: Pic
 export const sideName = (s: Pick<Side, "host" | "relation" | "subject">, n: number) => (s.relation !== "versions" ? s.host : inInbox(s) ? (n ? `Option ${"AB"[n - 1]}` : "Original") : `Version ${n ? "B" : "A"}`);
 /** The comparison's figures: an email's start with what its readers did in the inbox. */
 export const pairHtml = (runs: Run[], relation: Relation | null) => (runs.length > 2 ? versusManyFigures(runs, (f) => faceUrl(f), relation ?? "competitor") : runs.length === 2 && relation ? versusFigures(runs[0]!, runs[1]!, relation, (f) => faceUrl(f)) : "");
+
+/** One side while the comparison waits: its name, an email's subject line (whole in a tooltip when cut off), how far it got and what it used. */
+export function SideProgress({ s, n, mail }: { s: Side; n: number; mail: boolean }) {
+  const name = sideName(s, n);
+  return (
+    <section className="flex flex-col gap-3 rounded-card border border-line-2 p-4">
+      <div><h2 className="text-section-title">{name}</h2>{mail && s.title && <Tip text={s.title}><p className="truncate font-medium">{s.title}</p></Tip>}<p className="text-fg-2">{{ queued: "Waiting to start", running: s.done ? `${s.done} of ${plural(s.visitors, mail ? "reader" : "visitor")} done` : "Getting ready", paused: "Paused. Open it to continue.", finished: "The report is ready", failed: "It didn’t finish", interrupted: "It was stopped" }[s.status]}</p></div>
+      <Meter value={s.status === "finished" ? s.visitors : s.done} total={s.visitors} label={`Progress of ${name}`} /><p className="text-meta tabular-nums text-fg-2">{money(s.cost ?? s.charged)} used</p>
+    </section>
+  );
+}
 
 export function Pair({ id }: { id: string }) {
   const { team, role } = useApp(), router = useRouter(), [done, setDone] = useState(false), { data: list, error: lost } = useData("runs.list", { team, limit: 200 }, done ? undefined : 4000);
@@ -46,10 +57,7 @@ export function Pair({ id }: { id: string }) {
             : stuck ? <Empty icon="circle-exclamation" title="One side didn’t finish" text="A comparison needs a report from every side. Open the one that stopped to see why." />
             : ready ? <Waiting text="Counting both sides" /> : <>
               <p className="text-fg-2">The comparison appears here when {all.length > 2 ? "every test has" : "both tests have"} a report. You can close this page.</p>
-              <div className="grid gap-3.5 md:grid-cols-2">{sides.map((s, n) => <section key={s.uuid} className="flex flex-col gap-3 rounded-card border border-line-2 p-4">
-                <div><h2 className="text-section-title">{name(s, n)}</h2>{mail && s.title && <p className="truncate font-medium" title={s.title}>{s.title}</p>}<p className="text-fg-2">{{ queued: "Waiting to start", running: s.done ? `${s.done} of ${plural(s.visitors, mail ? "reader" : "visitor")} done` : "Getting ready", paused: "Paused. Open it to continue.", finished: "The report is ready", failed: "It didn’t finish", interrupted: "It was stopped" }[s.status]}</p></div>
-                <Meter value={s.status === "finished" ? s.visitors : s.done} total={s.visitors} label={`Progress of ${name(s, n)}`} /><p className="text-meta tabular-nums text-fg-2">{money(s.cost ?? s.charged)} used</p>
-              </section>)}</div>
+              <div className="grid gap-3.5 md:grid-cols-2">{sides.map((s, n) => <SideProgress key={s.uuid} s={s} n={n} mail={mail} />)}</div>
             </>}
         </div>
       </Scroll>
