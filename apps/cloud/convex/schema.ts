@@ -233,6 +233,8 @@ export default defineSchema({
     condition: v.optional(v.string()),
     /** Two tests with the same visitors, on two websites or two versions of one. Side 0 is the team's own. */
     pair: v.optional(v.string()), side: v.optional(v.number()), relation: v.optional(relation),
+    /** What a subject test is called, copied from its body once so lists don't open the body. */
+    title: v.optional(v.string()),
     /** Tests of one website with several audiences share a study (its uuid). Every test records its audience. */
     study: v.optional(v.string()), audience: v.optional(audience),
     status: runStatus,
@@ -316,6 +318,7 @@ export default defineSchema({
     /** A rate, in percent. */ value: v.optional(v.number()),
     /** For "winner": the side that really won. Side 0 is the team's own. */ winnerSide: v.optional(v.number()),
     note: v.string(), by: v.id("users"), at: v.number(),
+    /** The compared test's pair, copied from its run so the score doesn't load the run. */ pair: v.optional(v.string()),
   }).index("by_run", ["run"]).index("by_team_measure", ["team", "measure"]),
 
   // "Was this useful?" on a finding: one vote per person and finding. Only the area and the counts ever reach a prompt.

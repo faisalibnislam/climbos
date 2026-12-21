@@ -1,6 +1,7 @@
 // Real results people add to a report, and how often the simulated readers pointed the same way.
 // Rates are kept and listed beside the readers' grade. They are never turned into a forecast.
 import { v } from "convex/values";
+import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internalMutation, internalQuery, type QueryCtx } from "./_generated/server";
 import { atLeast, member } from "./access";
@@ -34,7 +35,7 @@ export const add = internalMutation({
       if (args.winnerSide === undefined || !sides.some((s) => s.side === args.winnerSide)) fail("invalid", "Choose which side won.");
     }
     if ((await ctx.db.query("outcomes").withIndex("by_run", (q) => q.eq("run", run._id)).take(MOST)).length >= MOST) fail("invalid", `A report keeps up to ${MOST} results. Remove an old one first.`);
-    return await ctx.db.insert("outcomes", { team: team._id, run: run._id, measure: args.measure, ...(rate ? { value: args.value } : {}), ...(args.measure === "winner" ? { winnerSide: args.winnerSide } : {}), note, by: user._id, at: Date.now() });
+    return await ctx.db.insert("outcomes", { team: team._id, run: run._id, measure: args.measure, ...(rate ? { value: args.value } : {}), ...(args.measure === "winner" ? { winnerSide: args.winnerSide, pair: run.pair } : {}), note, by: user._id, at: Date.now() });
   },
 });
 
@@ -74,9 +75,12 @@ export const score = internalQuery({
     await member(ctx, args.token, args.team, "viewer");
     // Newest winners first. Each compared test counts once, by its newest winner.
     const rows = (await ctx.db.query("outcomes").withIndex("by_team_measure", (q) => q.eq("team", args.team).eq("measure", "winner")).order("desc").take(MOST_PAIRS)).filter((o) => o.winnerSide !== undefined);
-    const runs = await Promise.all(rows.map((o) => ctx.db.get(o.run)));
+    // The pair is stored on the outcome. Only older rows without it load their run.
     const latest = new Map<string, number>();
-    rows.forEach((o, n) => { const run = runs[n]; if (run?.pair && !run.deletedAt && run.team === args.team && !latest.has(run.pair)) latest.set(run.pair, o.winnerSide!); });
+    for (const o of rows) {
+      const pair = o.pair ?? (await ctx.db.get(o.run))?.pair;
+      if (pair && !latest.has(pair)) latest.set(pair, o.winnerSide!);
+    }
     const pairs = [...latest.keys()], sides = await Promise.all(pairs.map((pair) => ctx.db.query("runs").withIndex("by_pair", (q) => q.eq("pair", pair)).take(4)));
     let counted = 0, agreed = 0;
     pairs.forEach((pair, n) => {
@@ -86,5 +90,22 @@ export const score = internalQuery({
       if (graded.reduce((a, b) => (b.score! > a.score! ? b : a)).side === latest.get(pair)) agreed++;
     });
     return counted < LEAST_PAIRS ? null : { pairs: counted, agreed };
+  },
+});
+
+/**
+ * One-off: older winner results get the `pair` of their run, so the score stops loading runs. Safe to run again.
+ * On production: `npx convex run outcomes:pairs '{"cursor":null}' --prod`
+ */
+export const pairs = internalMutation({
+  args: { cursor: v.union(v.string(), v.null()), size: v.optional(v.number()) },
+  handler: async (ctx, { cursor, size }) => {
+    const page = await ctx.db.query("outcomes").paginate({ cursor, numItems: size ?? 100 });
+    for (const o of page.page) {
+      if (o.measure !== "winner" || o.pair !== undefined) continue;
+      const pair = (await ctx.db.get(o.run))?.pair;
+      if (pair) await ctx.db.patch(o._id, { pair });
+    }
+    if (!page.isDone) await ctx.scheduler.runAfter(0, internal.outcomes.pairs, { cursor: page.continueCursor, size });
   },
 });

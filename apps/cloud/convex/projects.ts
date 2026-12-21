@@ -8,7 +8,6 @@ import { fail } from "./lib";
 import { folderOf } from "./folders";
 import { MOST_AUDIENCES } from "./audiences";
 import { audience } from "./schema";
-import { subjectTitle } from "./runs";
 import { gradeOf } from "./studies";
 import { endIfEmpty } from "./studyEnd";
 
@@ -49,7 +48,7 @@ function cleanHosts(hosts: string[]) {
 const brief = (r: Doc<"runs">, other: string | null) => ({
   uuid: r.uuid, pair: r.pair ?? null, other, status: r.status, date: r.date, score: graded(r) ? r.score! : null, kind: r.kind ?? ("full" as const),
   done: r.done, visitors: r.visitors, relation: r.relation ?? null, retest: Boolean(r.retest), condition: r.condition ?? null, headline: r.headline ?? null,
-  study: r.study ?? null, audience: r.audience?.name ?? null, subject: r.subject ?? null, title: subjectTitle(r),
+  study: r.study ?? null, audience: r.audience?.name ?? null, subject: r.subject ?? null, title: r.title ?? null,
 });
 
 export const list = internalQuery({

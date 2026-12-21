@@ -40,7 +40,7 @@ const summary = (r: Doc<"runs">) => ({
   uuid: r.uuid, host: r.host, status: r.status, pause: r.pause ?? null, stage: r.stage ?? null, place: r.place, source: r.source, date: r.date,
   score: r.score ?? null, headline: r.headline ?? null, visitors: r.visitors, done: r.done, charged: r.charged, limit: r.limit, updatedAt: r.updatedAt,
   kind: r.kind ?? "full" as const, folder: r.folder ?? null, schedule: r.schedule ?? null, pair: r.pair ?? null, side: r.side ?? 0, relation: r.relation ?? null, retest: r.retest ?? null, retestOf: r.retestOf ?? null, condition: r.condition ?? null,
-  study: r.study ?? null, audience: r.audience ?? null, chat: r.chat ?? null, subject: r.subject ?? null, title: subjectTitle(r),
+  study: r.study ?? null, audience: r.audience ?? null, chat: r.chat ?? null, subject: r.subject ?? null, title: r.title ?? null,
 });
 
 /** What Anthropic charged, for climbOS staff, and whether climbOS paid. */
@@ -108,11 +108,12 @@ export function subjectAssets(body: string): string[] {
 function subjectType(body: string): string | undefined {
   try { const t = (JSON.parse(body) as { setup?: { subject?: { type?: unknown } } }).setup?.subject?.type; return typeof t === "string" ? t.slice(0, 40) : undefined; } catch { return undefined; }
 }
-/** What a subject test is called, for lists. Only read for tests that have a subject. */
+/** What a subject test is called, read from its body. Only used when a test starts and by the `titles` backfill; lists read the `title` field. */
 export function subjectTitle(r: Pick<Doc<"runs">, "subject" | "body">): string | null {
   if (!r.subject) return null;
   try { const t = (JSON.parse(r.body) as { setup?: { subject?: { title?: unknown } } }).setup?.subject?.title; return typeof t === "string" ? t.slice(0, 200) : null; } catch { return null; }
 }
+const titleOf = (body: string) => { const title = subjectTitle({ subject: subjectType(body), body }); return title === null ? {} : { title }; };
 export async function imageUrl(ctx: QueryCtx, run: Id<"runs">, name: string) {
   const row = await ctx.db.query("images").withIndex("by_run", (q) => q.eq("run", run).eq("name", name)).unique();
   return row ? await ctx.storage.getUrl(row.file) : null;
@@ -142,7 +143,7 @@ export async function startRuns(ctx: MutationCtx, team: Doc<"teams">, user: Id<"
   }
   const now = Date.now(), ids: Id<"runs">[] = [];
   for (const { date, limit: most, signedIn, ...r } of news) ids.push(await ctx.db.insert("runs", {
-    ...r, subject: subjectType(r.body), team: team._id, by: user, host: r.host.slice(0, 253), status: "queued", kind: r.kind === "quick" ? "quick" : undefined,
+    ...r, subject: subjectType(r.body), ...titleOf(r.body), team: team._id, by: user, host: r.host.slice(0, 253), status: "queued", kind: r.kind === "quick" ? "quick" : undefined,
     signedIn: signedIn || undefined, done: 0, charged: 0, held: 0, limit: Math.min(500 * DOLLAR, Math.max(DOLLAR / 10, Math.round(most))), attempts: 0, date: Math.min(date, now), updatedAt: now,
   }));
   // Uploaded files join every test that names them, so the daily clean-up keeps them.
@@ -454,5 +455,23 @@ export const saveSet = internalMutation({
     const all = await ctx.db.query("visitorSets").withIndex("by_team", (q) => q.eq("team", team._id)).take(300);
     if (all.filter((s) => !s.deletedAt).length >= 100) fail("invalid", "A team can keep 100 visitor groups. Delete one first.");
     await ctx.db.insert("visitorSets", { team: team._id, setId: args.id, ...row });
+  },
+});
+
+/**
+ * One-off: gives older subject tests the `title` that lists now read, by opening each body once.
+ * A body that doesn't parse, or has no title, is left as it is. Safe to run again.
+ * On production: `npx convex run runs:titles '{"cursor":null}' --prod`
+ */
+export const titles = internalMutation({
+  args: { cursor: v.union(v.string(), v.null()), size: v.optional(v.number()) },
+  handler: async (ctx, { cursor, size }) => {
+    const page = await ctx.db.query("runs").paginate({ cursor, numItems: size ?? 25 });
+    for (const r of page.page) {
+      if (!r.subject || r.title !== undefined) continue;
+      const title = subjectTitle(r);
+      if (title !== null) await ctx.db.patch(r._id, { title });
+    }
+    if (!page.isDone) await ctx.scheduler.runAfter(0, internal.runs.titles, { cursor: page.continueCursor, size });
   },
 });
