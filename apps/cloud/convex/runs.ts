@@ -6,7 +6,7 @@ import { caller, limit, member, type Scope } from "./access";
 import { folderOf } from "./folders";
 import { announce } from "./hooks";
 import { DAY, fail, MINUTE, randomToken, text } from "./lib";
-import { monthLimit } from "./models";
+import { liveViewFor, monthLimit } from "./models";
 import { DOLLAR } from "./money";
 import { monthNow, spentIn } from "./months";
 import * as problems from "./problems";
@@ -54,7 +54,7 @@ export const get = internalQuery({
   args: { token: v.string(), team: teamArg, uuid: v.string(), since: v.optional(v.number()) },
   handler: async (ctx, args) => {
     const { run, user, program } = await find(ctx, args.token, args.team, args.uuid, "runs:read");
-    return { ...(await whole(ctx, run, args.since)), ...costOf(run, { user, program }), mine: Boolean(user && run.by === user._id), /** Something is playing it right now. */ held: Boolean(run.lease && (run.leaseUntil ?? 0) > Date.now()) };
+    return { ...(await whole(ctx, run, args.since)), ...costOf(run, { user, program }), mine: Boolean(user && run.by === user._id), /** Show each visitor step by step while it runs. */ detail: await liveViewFor(ctx, user), /** Something is playing it right now. */ held: Boolean(run.lease && (run.leaseUntil ?? 0) > Date.now()) };
   },
 });
 export async function whole(ctx: QueryCtx, run: Doc<"runs">, since = 0) {

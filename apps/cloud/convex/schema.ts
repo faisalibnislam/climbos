@@ -27,6 +27,8 @@ export default defineSchema({
     key: v.optional(v.object({ sealed: v.string(), tail: v.string(), addedAt: v.number() })),
     /** The most that key may spend in a calendar month (UTC), in micro-dollars. */
     monthLimit: v.optional(v.number()),
+    /** Who sees a running test step by step: everyone (the default), only climbOS staff, or nobody. */
+    liveView: v.optional(v.union(v.literal("everyone"), v.literal("staff"), v.literal("nobody"))),
     by: v.id("users"), updatedAt: v.number(),
   }),
   /** What climbOS's own key spent in a month, and what is set aside for calls in progress. */

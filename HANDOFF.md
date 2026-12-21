@@ -199,6 +199,8 @@ Owner decisions of 2026-12-21, in build order:
 1. **Live test screen.** Full width, header lined up with the content. A large stage follows one active visitor: latest screenshot, an animated pointer and click ripple at the click point, every thought in full, and a step feed. A roster of all visitors' avatars and statuses sits beside it; click one to watch them, otherwise it moves to the next active visitor. Extras: live counters (pages, clicks, left, still going), first impressions so far, and a timeline of the test's phases with a time estimate. An Admin setting turns the detailed view on for everyone, only climbOS staff, or nobody (others get the simple grid).
 2. **Projects.** A project is one website. The sidebar lists projects with the site's favicon, plus a small grade badge (a spinner ring while it runs; the first letter if there's no favicon). Sort (latest, name, grade, most problems), pin, drag to reorder, group into collapsible folders, archive. A Projects page with a card or table per site: favicon, latest grade and trend, open problems, last tested, next schedule; search, filters and bulk move/archive/delete.
 3. **Smart search.** Claude Haiku (not Gemini) turns a question such as "sites that failed Technical" into filters and terms. Convex search and filters find candidates across reports, findings, visitors' visits and technical checks; Haiku ranks the best. Charged as credit, shown in Spending as "Searched: …". Every result links to the exact report, finding or visitor.
+4. **Profile pictures.** Anyone uploads their own picture (Settings > Account); a team's Owner and Admins can upload or change any member's picture (Settings > Team). Shown wherever a person appears: sidebar, Spending, team list, assistant.
+5. **User hierarchy.** Platform owner (only the product owner: keys, limits, prices, who is staff) above climbOS staff (support work only). Teams: Owner (buys credit, hands over, deletes) > Admin (members, roles below Admin, branding, pictures, approves spending; spends but never buys) > Member > Viewer (new, read-only: sees and shares reports). Staff open a team's reports only when the team invites them.
 
 
 Only the owner can do 1 to 4. The Resend key is in place since 2026-12-21.
@@ -212,6 +214,8 @@ Only the owner can do 1 to 4. The Resend key is in place since 2026-12-21.
 7. Renew both Developer ID certificates before 2027-02-01.
 
 ## Change log
+
+- 2026-12-21: Live test screen built (screens/live.tsx): full width, phase timeline with time left, live counters, a stage following one visitor (screenshot, gliding pointer with ripple, full thoughts, step feed), roster, first impressions. Admin > Claude and cost has a "Live test view" switch (everyone, staff, nobody; settings.liveView; runs.get returns detail). Not yet seen with a real running test, not deployed.
 
 - 2026-12-21: Spending list on the Credit/Cost page: one row per action (tests, Create visitors, descriptions, questions, translations, assistant messages) plus credit added, with dates, who did it, filters, this/last month totals and CSV. Staff and own-key teams see Anthropic's cost; everyone else sees credit. Each Claude call now records its action and person (usage.act/label/kind/by, sent by the web app as the x-climbos-act header through the runner). Report tabs share one width so they no longer jump. Not deployed yet: backend, runner (fly) and web all need deploying, backend first.
 

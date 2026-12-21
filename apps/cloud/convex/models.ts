@@ -67,7 +67,7 @@ export const account = internalQuery({
   handler: async (ctx, { token }) => {
     await staff(ctx, token);
     const s = await ctx.db.query("settings").first(), now = await spentIn(ctx, monthNow());
-    return { key: s?.key ? { tail: s.key.tail, addedAt: s.key.addedAt } : null, monthLimit: monthLimit(s), spent: now?.cost ?? 0, held: now?.held ?? 0 };
+    return { key: s?.key ? { tail: s.key.tail, addedAt: s.key.addedAt } : null, monthLimit: monthLimit(s), spent: now?.cost ?? 0, held: now?.held ?? 0, liveView: s?.liveView ?? "everyone" };
   },
 });
 /** The web server has asked Anthropic whether the key works. */
@@ -86,6 +86,19 @@ export const removeKey = internalMutation({
     const me = await provedStaff(ctx, token);
     await change(ctx, me.user._id, { key: undefined });
     await note(ctx, `climbOS staff (${me.user.email}) removed climbOS’s Anthropic key`, { user: me.user._id });
+  },
+});
+export async function liveViewFor(ctx: QueryCtx, user?: Doc<"users">) {
+  const to = (await ctx.db.query("settings").first())?.liveView ?? "everyone";
+  return to === "everyone" || (to === "staff" && Boolean(user?.staff));
+}
+/** Whether a running test shows each visitor step by step, and to whom. */
+export const setLiveView = internalMutation({
+  args: { token: v.string(), to: v.union(v.literal("everyone"), v.literal("staff"), v.literal("nobody")) },
+  handler: async (ctx, { token, to }) => {
+    const me = await provedStaff(ctx, token);
+    await change(ctx, me.user._id, { liveView: to });
+    await note(ctx, `climbOS staff (${me.user.email}) showed the live test view to ${to}`, { user: me.user._id });
   },
 });
 export const setMonthLimit = internalMutation({

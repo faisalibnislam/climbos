@@ -34,6 +34,7 @@ export function Admin() {
           {o && <dl className="grid grid-cols-2 gap-3 md:grid-cols-4">{[["Claude cost, 30 days", money(o.cost)], ["Of that, climbOS paid", money(o.free)], ["Credit used", money(o.charge)], ["Running, waiting", `${o.running}, ${o.queued}`]].map(([k, v]) => <div key={k} className="rounded-card border border-line-2 p-4"><dt className="text-meta text-fg-2">{k}</dt><dd className="text-figure tabular-nums">{v}</dd></div>)}</dl>}
           {o?.partial && <p className="text-meta text-fg-2">Only the newest 8,000 requests are added up.</p>}
           <Account />
+          <LiveView />
           <Models spent={o?.jobs} />
           {Boolean(o?.teams.length) && <Card title="Cost by team" note="What each team’s tests cost at Anthropic in the last 30 days.">{o!.teams.map((t) => <Row key={t.id} title={t.name}><span className="tabular-nums">{money(t.cost)}</span></Row>)}</Card>}
           </>}
@@ -157,5 +158,20 @@ function Invites() {
       </Card>
       <Confirm open={Boolean(cancels)} title={`Cancel the invitation to ${cancels?.email ?? ""}?`} text="The link in their email stops working. A team made for them stays, empty, until you delete it." actions={[{ title: "Cancel invitation", danger: true, onClick: () => void act(async () => { await call("admin.cancelInvite", { id: cancels!.id }); again(); }) }]} onClose={() => setCancels(null)} />
     </>
+  );
+}
+
+const LIVE_TO = ["everyone", "staff", "nobody"] as const;
+/** Whether a running test shows each visitor step by step, and to whom. */
+function LiveView() {
+  const { data } = useData("models.account", {}), { error, act } = useAct();
+  if (!data) return null;
+  return (
+    <Card title="Live test view" note="Shows each visitor's screen, clicks and thoughts while a test runs. Anyone it's off for sees a simple card per visitor.">
+      <Row title="Who sees it">
+        <Select label="Who sees the live test view" className="w-56" value={data.liveView} options={LIVE_TO} title={(w) => ({ everyone: "Everyone", staff: "Only climbOS staff", nobody: "Nobody" })[w]} onChange={(to) => void act(async () => { await call("models.setLiveView", { to }); refresh("models.account"); })} />
+      </Row>
+      {error && <Pad><Notice text={error} /></Pad>}
+    </Card>
   );
 }

@@ -7,11 +7,12 @@ import { DOLLAR, lower, money, plural, when } from "@/lib/format";
 import { playHere, useMac } from "@/lib/mac";
 import { Button, ButtonLink, Confirm, cx, Empty, Icon, type IconName, Meter, Notice, PageHeader, Select, Tip, Waiting } from "@/ui/kit";
 import { blank, draft, EVERYDAY, type TeamId, useApp } from "./app";
+import { LiveDetail } from "./live";
 import { Report } from "./report";
 import { Badge } from "./visitors";
 
 export type Stored = Omit<Answer<"runs.get">, "visits" | "body">;
-const LIVE = ["queued", "running", "paused"];
+const LIVE = ["queued", "running", "paused"], WIDE = "max-w-[1440px]";
 
 /** Follows a test: every two seconds while it plays, taking only the visits that changed. */
 function useTest(team: TeamId, id: string) {
@@ -81,7 +82,7 @@ function Live({ run, info, again }: { run: Run; info: Stored; again: () => void 
   const visiting = run.site !== undefined && run.visits.some((v) => !is(v.status, "waiting")), stage = ending ? "Finishing" : idle ? "Waiting for the Mac that started it" : info.status === "queued" && info.place === "cloud" ? "Waiting for a free spot. Tests start in the order they were asked for." : visiting && done < all ? `${done} of ${plural(all, "visitor")} done` : info.stage || "Getting ready";
   return (
     <>
-      <PageHeader width="max-w-[1080px]" title={info.host} subtitle={stage}>
+      <PageHeader width={WIDE} title={info.host} subtitle={stage}>
         {info.cost !== null && !chat && <Tip text="What Anthropic charged so far. Only climbOS admins see this"><span className="tabular-nums text-fg-2" tabIndex={0}>{money(info.cost)} at Anthropic</span></Tip>}
         <Tip text="Spent so far, and the amount at which climbOS pauses and asks"><span className="tabular-nums text-fg-2" tabIndex={0}>{chat ? `Played by ${chat}` : `${money(info.charged)} of ${money(info.limit)}`}</span></Tip>
         {idle && mac && info.mine && <Button kind="primary" icon="play" disabled={busy} onClick={() => void act(async () => { await playHere(team, info.uuid); again(); })}>Play on this Mac</Button>}
@@ -89,8 +90,8 @@ function Live({ run, info, again }: { run: Run; info: Stored; again: () => void 
         <Button icon="stop" disabled={busy || ending} onClick={() => setAsks(true)}>Stop</Button>
       </PageHeader>
       <div className="relative min-h-0 flex-1 overflow-y-auto p-gutter">
-        <div className="mx-auto flex w-full max-w-[1080px] flex-col gap-4 pb-4">
-          {visiting && done < all ? <Meter value={done} total={all} label="Test progress" /> : paused || idle ? null : <div className="h-1.5 overflow-hidden rounded-full bg-press" role="progressbar" aria-label="Test progress"><div className="slide h-full w-[35%] rounded-full bg-leaf" /></div>}
+        <div className={cx("mx-auto flex w-full flex-col gap-4 pb-4", WIDE)}>
+          {info.detail && visiting ? null : visiting && done < all ? <Meter value={done} total={all} label="Test progress" /> : paused || idle ? null : <div className="h-1.5 overflow-hidden rounded-full bg-press" role="progressbar" aria-label="Test progress"><div className="slide h-full w-[35%] rounded-full bg-leaf" /></div>}
           {error && <Notice text={error} />}
           {paused && (
             <div className="flex flex-wrap items-center gap-3 rounded-card bg-amber-soft px-4 py-3">
@@ -103,7 +104,7 @@ function Live({ run, info, again }: { run: Run; info: Stored; again: () => void 
             </div>
           )}
         </div>
-        <ul className="grid grid-cols-[repeat(auto-fill,minmax(230px,1fr))] gap-3.5">{run.visits.map((v) => <VisitorCard key={v.id} run={info.uuid} visit={v} />)}</ul>
+        <div className={cx("mx-auto w-full", WIDE)}>{info.detail ? <LiveDetail run={run} info={info} /> : <ul className="grid grid-cols-[repeat(auto-fill,minmax(230px,1fr))] gap-3.5">{run.visits.map((v) => <VisitorCard key={v.id} run={info.uuid} visit={v} />)}</ul>}</div>
       </div>
       <Confirm open={asks} title="Stop the test?" text="Visitors who are still browsing are left out. Finished visits are kept." cancel="Keep testing" onClose={() => setAsks(false)} actions={[{ title: "Stop without a report", danger: true, onClick: () => void control("cancel") }, ...(done ? [{ title: `Write report from ${done} finished`, onClick: () => void control("finish") }] : [])]} />
     </>
