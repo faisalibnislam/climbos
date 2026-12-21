@@ -5,7 +5,7 @@ import { internal } from "./_generated/api";
 import { internalMutation, internalQuery } from "./_generated/server";
 import { caller, member } from "./access";
 import { DAY, fail } from "./lib";
-import { MAX_SIZE, MIMES, NOTES } from "./uploads";
+import { EMAILS, MAX_SIZE, MIMES, mimeOf, NOTES, UNKNOWN } from "./uploads";
 
 export { MAX_SIZE, MIMES };
 
@@ -27,9 +27,11 @@ export const add = internalMutation({
     const refuse = async (code: string, message: string): Promise<never> => { if (stored) await ctx.storage.delete(args.file); return fail(code, message); };
     if (!stored) fail("not_found", "That file didn’t arrive. Try again.");
     if (args.size > MAX_SIZE || stored.size > MAX_SIZE) await refuse("too_big", "Files can be 25 MB at most.");
-    if (stored.contentType && stored.contentType !== args.mime) await refuse("invalid", "That file isn’t the kind it says it is.");
-    if (!MIMES.includes(args.mime)) await refuse("invalid", "climbOS can’t read that kind of file.");
-    return await ctx.db.insert("assets", { team: args.team, file: args.file, name: args.name.slice(0, 200), mime: args.mime, size: stored.size, by: user?._id ?? team.owner, at: Date.now(), linked: false });
+    // An email file often arrives with no type or as octet-stream: its name says what it is.
+    const mime = mimeOf(args.name, args.mime), sent = stored.contentType;
+    if (sent && sent !== mime && !(UNKNOWN.includes(sent) && mimeOf(args.name, sent) === mime)) await refuse("invalid", "That file isn’t the kind it says it is.");
+    if (!MIMES.includes(mime)) await refuse("invalid", "climbOS can’t read that kind of file.");
+    return await ctx.db.insert("assets", { team: args.team, file: args.file, name: args.name.slice(0, 200), mime, size: stored.size, by: user?._id ?? team.owner, at: Date.now(), linked: false });
   },
 });
 
@@ -46,6 +48,26 @@ export const info = internalQuery({
     for (const raw of new Set(args.ids.slice(0, 10))) {
       const id = ctx.db.normalizeId("assets", raw), row = id ? await ctx.db.get(id) : null;
       if (row && row.team === args.team) found.push({ id: row._id as string, name: row.name, mime: row.mime, size: row.size });
+    }
+    return found;
+  },
+});
+
+/**
+ * Links to the team's own email files (.eml or HTML), for the web server to read once when an email test starts.
+ * Whoever may start a test asks. Any other file, or another team's, is left out.
+ */
+export const sources = internalQuery({
+  args: { token: v.string(), team: v.id("teams"), ids: v.array(v.string()) },
+  returns: v.array(v.object({ id: v.string(), mime: v.string(), url: v.string() })),
+  handler: async (ctx, args) => {
+    await caller(ctx, args.token, args.team, "runs:write");
+    const found = [];
+    for (const raw of new Set(args.ids.slice(0, 10))) {
+      const id = ctx.db.normalizeId("assets", raw), row = id ? await ctx.db.get(id) : null;
+      if (!row || row.team !== args.team || !EMAILS.includes(row.mime)) continue;
+      const url = await ctx.storage.getUrl(row.file);
+      if (url) found.push({ id: row._id as string, mime: row.mime, url });
     }
     return found;
   },

@@ -4,5 +4,20 @@ export const MAX_SIZE = 25 * 1024 * 1024;
 export const MIMES = ["application/pdf", "image/png", "image/jpeg", "image/webp", "image/gif", "video/mp4", "video/quicktime", "message/rfc822", "text/html", "text/plain", "text/csv"];
 /** What customer notes for Create visitors may be. Read as text, then deleted. */
 export const NOTES = ["text/plain", "text/csv", "application/pdf"];
-/** Files one test can have. */
+/** What an email file may be: the web server reads these when an email test starts. */
+export const EMAILS = ["message/rfc822", "text/html"];
+/** Files one test can have, besides pictures fetched from an email. */
 export const MOST_FILES = 10;
+/** Pictures the web server may fetch from one email's own links, what they may be and how big. */
+export const MOST_FETCHED = 20;
+export const FETCHED_MIMES = ["image/png", "image/jpeg", "image/gif", "image/webp"];
+export const FETCHED_SIZE = 2 * 1024 * 1024;
+
+/** Types a browser or a mail app often gives an email file it doesn't know. */
+export const UNKNOWN = ["", "application/octet-stream"];
+const BY_NAME: [RegExp, string][] = [[/\.eml$/i, "message/rfc822"], [/\.html?$/i, "text/html"], [/\.txt$/i, "text/plain"]];
+/** A file's type, read from its name when it came without a real one: an .eml, .html, .htm or .txt. Any other file keeps what it says. */
+export function mimeOf(name: string, mime: string): string {
+  if (!UNKNOWN.includes(mime)) return mime;
+  return BY_NAME.find(([end]) => end.test(name))?.[1] ?? mime;
+}

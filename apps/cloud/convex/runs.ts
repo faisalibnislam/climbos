@@ -20,6 +20,7 @@ import { audience, command, pauseReason, relation, runKind, runStatus } from "./
 import * as signIns from "./signIns";
 import { eraseRun, payer } from "./teams";
 import { mayPlayOnMac } from "./localMcp";
+import { FETCHED_MIMES, FETCHED_SIZE, MOST_FETCHED, MOST_FILES } from "./uploads";
 
 const teamArg = v.union(v.id("teams"), v.null());
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
@@ -99,13 +100,22 @@ export const asset = internalQuery({
     return await ctx.storage.getUrl(row.file);
   },
 });
-/** The ids of the uploaded files a stored test's subject names. */
-export function subjectAssets(body: string): string[] {
+/** The uploaded files a stored test's subject names, with an id each. */
+function subjectFiles(body: string): { asset: string; source?: unknown }[] {
   try {
-    const files = (JSON.parse(body) as { setup?: { subject?: { files?: { asset?: unknown }[] } } }).setup?.subject?.files;
-    return Array.isArray(files) ? [...new Set(files.flatMap((f) => (typeof f?.asset === "string" ? [f.asset] : [])))] : [];
+    const files = (JSON.parse(body) as { setup?: { subject?: { files?: { asset?: unknown; source?: unknown }[] } } }).setup?.subject?.files;
+    return Array.isArray(files) ? files.flatMap((f) => (typeof f?.asset === "string" ? [{ asset: f.asset, source: f.source }] : [])) : [];
   } catch { return []; }
 }
+const uniqueAssets = (files: { asset: string }[]) => [...new Set(files.map((f) => f.asset))];
+/** The ids of the uploaded files a stored test's subject names: its own and the pictures fetched from an email. */
+export const subjectAssets = (body: string): string[] => uniqueAssets(subjectFiles(body));
+/** The files someone added themselves: those without a `source`. */
+export const ownFiles = (body: string): string[] => uniqueAssets(subjectFiles(body).filter((f) => f.source == null));
+/** The pictures the web server fetched from an email's own links: those with a `source`. */
+export const fetchedFiles = (body: string): string[] => uniqueAssets(subjectFiles(body).filter((f) => f.source != null));
+/** The kinds of test whose versions may be compared three at a time: "Fix and test again" tries two new subject lines beside the first. */
+const THREE_VERSIONS = ["newsletter", "coldEmail"];
 function subjectType(body: string): string | undefined {
   try { const t = (JSON.parse(body) as { setup?: { subject?: { type?: unknown } } }).setup?.subject?.type; return typeof t === "string" ? t.slice(0, 40) : undefined; } catch { return undefined; }
 }
@@ -128,7 +138,13 @@ type New = {
 /** Puts tests in line once the team's credit and limits have been checked: one, or a pair that starts together or not at all. */
 export async function startRuns(ctx: MutationCtx, team: Doc<"teams">, user: Id<"users"> | undefined, news: New[]) {
   for (const r of news) if (!UUID.test(r.uuid) || tooBig(r.body) || r.visitors < 1 || r.visitors > 50 || !r.host) fail("invalid", "That test can’t be read.");
-  for (const r of news) if (subjectAssets(r.body).length > 10) fail("invalid", "A test can have at most 10 files.");
+  for (const r of news) if (ownFiles(r.body).length > MOST_FILES) fail("invalid", `A test can have at most ${MOST_FILES} files.`);
+  for (const r of news) if (fetchedFiles(r.body).length > MOST_FETCHED) fail("invalid", `A test can have at most ${MOST_FETCHED} pictures from the email.`);
+  // A fetched picture is only ever a small picture, so own files can't pass as fetched ones.
+  for (const r of news) for (const a of fetchedFiles(r.body)) {
+    const asset = ctx.db.normalizeId("assets", a), row = asset ? await ctx.db.get(asset) : null;
+    if (row && row.team === team._id && (!FETCHED_MIMES.includes(row.mime) || row.size > FETCHED_SIZE)) fail("invalid", "Pictures from an email must be PNG, JPEG, GIF or WebP, 2 MB at most.");
+  }
   for (const r of news) if (r.audience) r.audience = { set: r.audience.set.slice(0, 64), name: r.audience.name.slice(0, 80) };
   for (const r of news) if (r.chat !== undefined) r.chat = r.chat.trim().slice(0, 40) || "Chat app";
   if (news[0]!.place === "cloud" || news[0]!.source !== "chat") {
@@ -170,7 +186,7 @@ export const create = internalMutation({
     chat: v.optional(v.string()),
     /** The other side of a comparison, started with it. */
     other: v.optional(v.object({ uuid: v.string(), body: v.string(), host: v.string(), relation })),
-    /** Up to two more competitors, as sides 2 and 3. */
+    /** Up to two more competitors, as sides 2 and 3; or, for an email, a third version as side 2. */
     more: v.optional(v.array(v.object({ uuid: v.string(), body: v.string(), host: v.string() }))),
   },
   handler: async (ctx, { token, team: teamId, key: given, folder, other, more = [], ...args }) => {
@@ -185,7 +201,9 @@ export const create = internalMutation({
     }
     const same = await ctx.db.query("runs").withIndex("by_uuid", (q) => q.eq("uuid", args.uuid)).unique();
     if (same) { if (same.team === team._id && !same.deletedAt) return summary(same); fail("taken", "Use a new id."); }
-    if (more.length && (other?.relation !== "competitor" || more.length > 2)) fail("invalid", "Compare with up to three competitors.");
+    const competitors = other?.relation === "competitor" && more.length <= 2;
+    const emailVersions = other?.relation === "versions" && more.length === 1 && [args.body, other.body, more[0]!.body].every((b) => THREE_VERSIONS.includes(subjectType(b) ?? ""));
+    if (more.length && !competitors && !emailVersions) fail("invalid", "Compare with up to three competitors.");
     const extra = [...(other ? [other.uuid] : []), ...more.map((m) => m.uuid)];
     if (new Set([args.uuid, ...extra]).size !== extra.length + 1) fail("taken", "Use a new id.");
     for (const u of extra) if (await ctx.db.query("runs").withIndex("by_uuid", (q) => q.eq("uuid", u)).unique()) fail("taken", "Use a new id.");
