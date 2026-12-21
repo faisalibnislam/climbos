@@ -12,6 +12,7 @@ import { type Anchor, CommentButton, CommentsPanel, CommentsProvider, CommentsTo
 import { manages, useApp, spends } from "./app";
 import { Follow, severity } from "./problems";
 import { BeforeAfter, FindingsView } from "./report-findings-extra";
+import { GroupsExtra } from "./groups-extra";
 import { AudienceBar } from "./study";
 import { Badge } from "./visitors";
 import { isNegative, moodIcon, StepPicture, type Stored } from "./test";
@@ -261,6 +262,7 @@ export function Groups({ run, kinds = groupKinds, named }: { run: Run; kinds?: G
       <div className="overflow-x-auto rounded-card border border-line-2 p-4"><table className="w-full tabular-nums"><thead><tr><th className={cx(head, "text-left")}>{groupName(kind)}</th>{["Visitors", "Understood", "Problem exits", "Clarity", "Ease", "Trust"].map((h) => <th key={h} className={cx(head, "pl-4.5 text-right")}>{h}</th>)}</tr></thead>
         <tbody>{rows.map((r) => <tr key={r.name} className={cx("[&>td]:pt-2", isSmall(r) && "text-fg-2")}><td>{r.name}</td>{[r.count, r.understood, r.friction, one(r.clarity), one(r.ease), one(r.trust)].map((v, n) => <td key={n} className="text-right">{v}</td>)}</tr>)}</tbody></table></div>
       <div className="flex flex-col gap-1 text-meta text-fg-2"><p>Ratings are out of 5. Problem exits are visitors who left because something was hard, slow or broken.</p>{rows.some(isSmall) && <p>Gray rows have one or two visitors. They describe those individuals, not a group.</p>}{needsCaution(kind) && <p>Read this one with care: differences here can come from the AI model’s assumptions about people.</p>}</div>
+      {kinds.length > 1 && <GroupsExtra run={run} kinds={kinds} named={named} />}
     </div>
   );
 }
