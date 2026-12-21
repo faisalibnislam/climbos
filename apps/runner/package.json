@@ -8,6 +8,7 @@
     "start": "tsx src/server.ts",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
+    "check:video": "node --import tsx src/check-video.ts",
     "stack": "node --env-file=.env.local --import tsx test/stack.ts",
     "bench": "node --env-file=.env.bench --import tsx bench/bench.ts",
     "everything": "node --import tsx test/everything.ts",

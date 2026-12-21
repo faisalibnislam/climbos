@@ -2,13 +2,15 @@
 import { readFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import path from "node:path";
-import { adShown, KINDS, kindOf, type Auditor, type Check, type Device, type Kind, type Setup, type Subject, type SubjectFile } from "@climbos/engine";
+import { adShown, cutText, isPicture, isVideo, KINDS, kindOf, MOST_SCREENS, readBanner, type Auditor, type Check, type Device, type Kind, type Setup, type Subject, type SubjectFile } from "@climbos/engine";
 import { contentChecks, emailOf, type Email } from "@climbos/email";
 import { authChecks, type Dns } from "@climbos/email/node";
-import { scene as draw, SCENE_URL, type Scene, type SceneFile } from "@climbos/scenes";
+import { scene as draw, SCENE_URL, pictureSize, type Scene, type SceneFile } from "@climbos/scenes";
 import { webkit, type Browser as Engine, type Route } from "playwright";
 import { CloudBrowser } from "./browser.ts";
 import type { Proxy } from "./net.ts";
+import { UNREAD_VIDEO, videoFrames } from "./video.ts";
+import { TimeUp, within } from "./within.ts";
 
 /** Where every subject test starts. */
 export { SCENE_URL };
@@ -64,13 +66,27 @@ async function emailChecks(email: Email, subject: Subject, sending: Promise<Chec
  * Gets the files the subject's scene shows and turns each PDF into page pictures. A file the cloud can't hand out or a PDF that can't be read
  * is left out: the scene then shows it as missing and the test goes on. A file or page the time ran out for is kept as late, with no bytes,
  * so the scene says it took too long. Stopping the test stops this too.
+ * A post's video becomes its still frames. In a feed, an article, a profile or a prototype every file is what is being tested, so one that can't be
+ * shown throws, and the test stops before anyone is paid for: people would be judged on something nobody saw.
  */
 export async function subjectFiles(subject: Subject, get: (asset: string, signal: AbortSignal) => Promise<Uint8Array | null>, o: { engine?: Engine; signal?: AbortSignal; until?: number } = {}): Promise<SceneFile[]> {
-  const out: SceneFile[] = [], until = o.until ?? Date.now() + FILES_SECONDS * 1000, shows = KINDS[subject.type]?.shows ?? (() => false);
+  const out: SceneFile[] = [], until = o.until ?? Date.now() + FILES_SECONDS * 1000, kind = KINDS[subject.type], shows = kind?.shows ?? (() => false);
+  // A post shows one video, its first.
+  const video = subject.files.find((f) => isVideo(f.mime));
   let left = MOST_PAGES;
   for (const f of subject.files.filter((f) => shows(f.mime))) {
     o.signal?.throwIfAborted();
     const time = until - Date.now(), late = { name: f.name, mime: f.mime, bytes: new Uint8Array(0), late: true };
+    if (isVideo(f.mime)) {
+      if (f !== video) continue;
+      const bytes = time > 0 ? await get(f.asset, AbortSignal.any([...(o.signal ? [o.signal] : []), AbortSignal.timeout(time)])) : null;
+      o.signal?.throwIfAborted();
+      if (!bytes) throw new Error(UNREAD_VIDEO);
+      const read = await videoFrames(bytes, { signal: o.signal, until });
+      read.frames.forEach(({ at, jpeg }, i) => out.push({ name: `frame-${i + 1}.jpg`, mime: "image/jpeg", bytes: jpeg, from: f.name, at }));
+      if (read.late) out.push({ name: "frame-late.jpg", mime: "image/jpeg", bytes: new Uint8Array(0), from: f.name, late: true });
+      continue;
+    }
     if (time <= 0) { out.push(late); continue; }
     const bytes = await get(f.asset, AbortSignal.any([...(o.signal ? [o.signal] : []), AbortSignal.timeout(time)]));
     o.signal?.throwIfAborted();
@@ -84,7 +100,33 @@ export async function subjectFiles(subject: Subject, get: (asset: string, signal
     // When the time ran out first, the pages it would have drawn are marked late instead.
     for (let n = 1; n <= read.total; n++) out.push({ name: `page-${n}.png`, mime: "image/png", bytes: read.pages[n - 1] ?? new Uint8Array(0), from: f.name, ...(cut && n > drawn && n <= room ? { late: true } : {}) });
   }
+  if (kind?.scene) allShown(subject, out);
   return out;
+}
+
+/** Said when a picture, a banner or a PDF of screens under test can't be shown: it is missing, came too late, is empty or isn't what it claims to be. */
+export const unreadPicture = (name: string) => `The picture “${cutText(name, 60)}” couldn’t be shown. Start a new test with it saved as a PNG or JPEG.`;
+export const wrongSize = (name: string) => `The banner “${cutText(name, 60)}” isn’t the size this test was started with. Upload it again and start a new test.`;
+export const unreadScreens = (name: string) => `Some screens in “${cutText(name, 60)}” couldn’t be shown. Start a new test with the screens saved as pictures.`;
+export const TOO_MANY_SCREENS = `A prototype can have ${MOST_SCREENS} screens at most. Start a new test with fewer.`;
+/** Throws unless every picture and screen under test can be shown. A video has already become its frames, or thrown. */
+function allShown(subject: Subject, files: SceneFile[]): void {
+  const banners = subject.type === "banner" ? readBanner(subject).banners : [];
+  let screens = 0;
+  for (const f of subject.files.filter((f) => !isVideo(f.mime))) {
+    if (isPdf(f)) {
+      const pages = files.filter((x) => x.from === f.name);
+      if (!pages.length || pages.some((p, i) => p.late || (i < MOST_PAGES && !p.bytes.length && screens + i < MOST_SCREENS))) throw new Error(unreadScreens(f.name));
+      screens += pages.length;
+      continue;
+    }
+    const sizes = files.flatMap((x) => (x.name === f.name && x.from === undefined && !x.late && pictureSize(x.bytes, x.mime)) || []);
+    if (!isPicture(f.mime) || !sizes.length) throw new Error(unreadPicture(f.name));
+    screens++;
+    const expected = banners.find((b) => b.file === f)?.size;
+    if (banners.length && !sizes.some((s) => s.width === expected?.[0] && s.height === expected[1])) throw new Error(wrongSize(f.name));
+  }
+  if (KINDS[subject.type]?.scene === "screens" && screens > MOST_SCREENS) throw new Error(TOO_MANY_SCREENS);
 }
 
 /** Said when an email test's email can't be read: its file is missing, came too late, or isn't an email. */
@@ -153,14 +195,6 @@ const DRAW = `async (n, width, tallest) => {
   page.cleanup();
   return canvas.toDataURL("image/png");
 }`;
-class TimeUp extends Error {}
-/** Waits for the page's work, but not past `seconds` and not once the test stops. */
-const within = <T>(seconds: number, work: Promise<T>, signal?: AbortSignal) => Promise.race([work, new Promise<never>((_, no) => {
-  setTimeout(() => no(new TimeUp("The PDF took too long to draw.")), seconds * 1000).unref();
-  if (signal?.aborted) no(signal.reason);
-  signal?.addEventListener("abort", () => no(signal.reason), { once: true });
-})]);
-
 /**
  * Draws a PDF's first `most` pages as PNGs 1280 pixels wide (narrower only for a very tall page), and counts all its pages.
  * Pages not drawn by `until` are left undrawn. Throws for a file that isn't a readable PDF, or when `signal` stops it.
