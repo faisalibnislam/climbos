@@ -1,9 +1,10 @@
 "use client";
 // The Technical tab's extras: what to fix with the exact elements and code, speed per page on desktop and phone,
 // and how each check did across the site's earlier tests.
-import { hintFor, hostOf, one, placeFix, type Check, type PageSpeed, type Run } from "@climbos/engine";
+import { hintFor, one, placeFix, type Check, type PageSpeed, type Run } from "@climbos/engine";
 import { useMemo, useState } from "react";
 import { useData } from "@/lib/call";
+import { useRunHost } from "@/lib/test-types";
 import { when } from "@/lib/format";
 import { Card, Copy, cx, Icon, Notice, Pad, Select, textLink, Waiting } from "@/ui/kit";
 import { useApp } from "./app";
@@ -13,13 +14,13 @@ const order = { fail: 0, warning: 1, notChecked: 2, pass: 3 } as const;
 
 /** Everything the Technical tab adds below the checks. `uuid` is absent on shared links, which show no history. */
 export function TechnicalExtra({ run, uuid }: { run: Run; uuid?: string }) {
-  const a = run.audit;
+  const a = run.audit, host = useRunHost(run);
   if (!a) return null;
   return (
     <>
       <FixList checks={a.checks} />
       {a.speed && a.speed.length > 0 && <SpeedTable speed={a.speed} />}
-      {uuid && <CheckHistory host={hostOf(run.setup.url)} uuid={uuid} />}
+      {uuid && host && <CheckHistory host={host} uuid={uuid} />}
     </>
   );
 }

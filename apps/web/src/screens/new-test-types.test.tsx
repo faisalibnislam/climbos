@@ -2,7 +2,8 @@
 import { describe, expect, test } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { Setup } from "@climbos/engine";
-import { reportTabs } from "@/lib/test-types";
+import { reportTabs, rowLook, RunHost, useRunHost } from "@/lib/test-types";
+import type { Run } from "@climbos/engine";
 import { blank, type Draft, type DraftSubject } from "./app";
 import { againOf, PageForm, pageWhy, pickType, refuseFile, subjectStart, TypePicker } from "./new-test-types";
 
@@ -84,5 +85,20 @@ describe("report words", () => {
     expect(reportTabs(pageRun).map((t) => t.title)).toEqual(["Overview", "Findings", "Readers", "Groups", "Checks", "Compare"]);
     expect(reportTabs(setup()).map((t) => t.title)).toEqual(["Overview", "Findings", "Visitors", "Groups", "Technical", "Compare"]);
     expect(reportTabs({ ...pageRun, quick: true }).map((t) => t.title)).toEqual(["Overview", "Readers"]);
+  });
+
+  test("report pages name the stored host, never the scene address a page plays on", () => {
+    const Host = ({ run }: { run: Run }) => <>{useRunHost(run) ?? "none"}</>;
+    const pageRun = { setup: setup({ url: "https://scene.climbos.invalid/", subject: { type: "page", title: "Menu", text: "Soups", files: [], fields: {} } }) } as Run;
+    expect(html(<RunHost.Provider value="shop.com"><Host run={pageRun} /></RunHost.Provider>)).toBe("shop.com");
+    expect(html(<Host run={pageRun} />)).toBe("none");
+    expect(html(<Host run={{ setup: setup({ url: "https://www.shop.com/a" }) } as Run} />)).toBe("shop.com");
+  });
+
+  test("test rows show the type's icon, and a page's own title", () => {
+    expect(rowLook({ subject: "page", title: "Spring menu" })).toEqual({ icon: "file-lines", type: "Page", title: "Spring menu" });
+    expect(rowLook({ subject: null, title: null })).toEqual({ icon: "globe", type: null, title: null });
+    // A type this version doesn't know yet still shows, under its own name.
+    expect(rowLook({ subject: "deck", title: "Pitch" })).toMatchObject({ type: "Deck", title: "Pitch" });
   });
 });

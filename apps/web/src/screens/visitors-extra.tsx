@@ -60,7 +60,7 @@ export function VisitorsTab({ run, id, entries: given, visitor, step, go }: { ru
             : mode === "reel" ? <Reel entries={shown} open={openReplay} />
             : mode === "quotes" ? <Quotes entries={shown} open={openReplay} />
             : mode === "ask" ? <AskEveryone uuid={id!} entries={shown} filtered={on > 0} />
-            : <Cards entries={shown} site={run?.site?.name ?? (run ? new URL(run.setup.url).hostname : "Visitors")} />}
+            : <Cards entries={shown} site={run?.setup.subject?.title ?? run?.site?.name ?? (run ? new URL(run.setup.url).hostname : "Visitors")} />}
         </Scroll>}
     </div>
   );

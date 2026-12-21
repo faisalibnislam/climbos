@@ -14,6 +14,13 @@ export const typeLook = (type: SubjectType): Look => LOOKS[type] ?? { title: cap
 /** Every type the New test page offers, website first. */
 export const TYPES = (Object.keys(KINDS) as SubjectType[]).map((id) => ({ id, ...typeLook(id) }));
 
+/** How a test row in a list looks: its type's icon, and for anything but a website, the type and its own title. */
+export function rowLook(t: { subject: string | null; title: string | null }): { icon: IconName; type: string | null; title: string | null } {
+  if (!t.subject) return { icon: typeLook("website").icon, type: null, title: null };
+  const look = typeLook(t.subject as SubjectType);
+  return { icon: look.icon, type: look.title, title: t.title };
+}
+
 /** Why a file can't be used by this type, said plainly. */
 export const notShown = (type: SubjectType) => `A ${typeLook(type).title} test can show ${typeLook(type).shows ?? "only some files"}. Upload one of those instead.`;
 

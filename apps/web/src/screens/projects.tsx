@@ -7,6 +7,7 @@ import { letter } from "@climbos/engine";
 import { call, refresh, useAct, useData, type Answer } from "@/lib/call";
 import { day, plural, when } from "@/lib/format";
 import { projectHref } from "@/lib/where";
+import { rowLook } from "@/lib/test-types";
 import { Button, ButtonLink, Card, type Choice, Confirm, cx, Empty, Grade, Icon, IconButton, Menu, Notice, PageHeader, Row, Scroll, Search, Select, Sheet, Tabs, Tag, Waiting } from "@/ui/kit";
 import { MOST_AUDIENCES } from "@climbos/cloud/audiences";
 import { colorOf } from "@/lib/study";
@@ -216,11 +217,11 @@ export function Project({ host }: { host: string }) {
           </div>
           <Audiences host={data.host} audiences={data.audiences} />
           <Card title="Tests" note={site?.nextAt ? <>The next scheduled test is on {day(site.nextAt)}. <Link href="/app/schedules" className="text-sage hover:underline">Schedules</Link></> : undefined}>
-            {data.tests.map((t) => (
-              <Row key={t.uuid} title={<Link href={t.pair ? `/app/compare/${t.pair}` : `/app/tests/${t.uuid}`} className="font-medium hover:underline">{t.headline ?? kindOf(t)}</Link>} note={`${when(t.date)} · ${kindOf(t)}${t.audience ? ` · ${t.audience}` : ""}${STATUS[t.status] ? ` · ${t.status === "running" ? `${t.done} of ${t.visitors} done` : STATUS[t.status]}` : ""}`}>
+            {data.tests.map((t) => { const look = rowLook(t); return (
+              <Row key={t.uuid} title={<span className="flex min-w-0 items-center gap-2"><Icon name={look.icon} size={14} label={look.type ?? "Website"} className="shrink-0 text-fg-3" /><Link href={t.pair ? `/app/compare/${t.pair}` : `/app/tests/${t.uuid}`} className="truncate font-medium hover:underline">{look.title ?? t.headline ?? kindOf(t)}</Link></span>} note={`${when(t.date)} · ${look.type ? `${look.type}, ${kindOf(t).toLowerCase()}` : kindOf(t)}${t.audience ? ` · ${t.audience}` : ""}${STATUS[t.status] ? ` · ${t.status === "running" ? `${t.done} of ${t.visitors} done` : STATUS[t.status]}` : ""}`}>
                 {t.score !== null ? <Grade letter={letter(t.score)} size={26} /> : ["queued", "running"].includes(t.status) ? <span role="img" aria-label="Running" className="size-4 animate-spin rounded-full border-2 border-leaf border-t-transparent motion-reduce:animate-none" /> : null}
               </Row>
-            ))}
+            ); })}
           </Card>
         </div>
       </Scroll>

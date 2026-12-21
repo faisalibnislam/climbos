@@ -21,23 +21,23 @@ import { TechnicalExtra } from "./report-technical-extra";
 import { ExportSheet, ShareParts } from "./report-sharing";
 import { Badge } from "./visitors";
 import { isNegative, moodIcon, StepPicture, type Stored } from "./test";
+import { reportTabs, RunHost, typeLook, type Tab as ReportTab } from "@/lib/test-types";
 
-const TABS = [["overview", "Overview"], ["findings", "Findings"], ["visitors", "Visitors"], ["groups", "Groups"], ["technical", "Technical"], ["compare", "Compare"]] as const;
-type Tab = (typeof TABS)[number][0];
+type Tab = ReportTab;
 export type Go = (tab: Tab, visitor?: string, step?: number) => void;
 
 export function Report({ run, info, testAgain, testFully }: { run: Run; info: Stored; testAgain: () => void; testFully: () => void }) {
-  const tabs = run.setup.quick ? TABS.filter(([t]) => t === "overview" || t === "visitors") : TABS, [sheet, setSheet] = useState<"language" | "export" | null>(null);
+  const tabs = reportTabs(run.setup), subject = run.setup.subject, [sheet, setSheet] = useState<"language" | "export" | null>(null);
   const { team, role } = useApp(), router = useRouter(), q = useSearchParams(), [shares, setShares] = useState(false), [deletes, setDeletes] = useState(false), { busy, error, act } = useAct(), [exporting, setExporting] = useState(false);
-  const asked = q.get("tab") as Tab, tab = tabs.some(([t]) => t === asked) ? asked : "overview";
+  const asked = q.get("tab") as Tab, tab = tabs.some((t) => t.id === asked) ? asked : "overview";
   const go: Go = (t, visitor, step) => { const p = new URLSearchParams(t === "overview" ? {} : { tab: t }); if (visitor) { p.set("visitor", visitor); p.set("step", String(step ?? 0)); } history.replaceState(null, "", `${location.pathname}${p.size ? `?${p}` : ""}`); };
   const body = useRef<HTMLDivElement>(null);
   const label = useCallback((a: Anchor) => {
     if (a.kind === "finding") return run.analysis?.findings.find((f) => f.id === a.key)?.title ?? "A problem";
     if (a.kind === "step") { const v = run.visits.find((x) => x.id === a.visit); return `${v ? `${v.persona.name}, ` : ""}step ${(a.step ?? 0) + 1}`; }
-    if (a.kind === "text") return `Highlight in ${TABS.find(([t]) => t === a.tab)?.[1] ?? "Overview"}`;
+    if (a.kind === "text") return `Highlight in ${tabs.find((t) => t.id === a.tab)?.title ?? "Overview"}`;
     return "The whole report";
-  }, [run]);
+  }, [run]); // eslint-disable-line react-hooks/exhaustive-deps -- `tabs` comes from the run
   // Opens the part of the report a comment is about. The tab draws first, then the problem or the quote is found.
   const jump = useCallback((a: Anchor) => {
     if (a.kind === "step" && a.visit) return go("visitors", a.visit, a.step);
@@ -51,9 +51,11 @@ export function Report({ run, info, testAgain, testFully }: { run: Run; info: St
     } finally { setExporting(false); }
   });
   return (
+    <RunHost.Provider value={info.host}>
     <CommentsProvider uuid={info.uuid} label={label} jump={jump}>
-      <PageHeader width="max-w-[1080px]" project={info.host} title={run.site?.name ?? info.host} subtitle={`${info.host} · ${when(info.date)}${chatApp(run.setup.visitorModel) ? ` · Made with ${chatApp(run.setup.visitorModel)}` : ""}`} tabs={<Tabs tabs={tabs.map(([id, name]) => ({ id, title: name }))} value={tab} onChange={(t) => go(t)} />}>
-        <Tip text="Open the website"><a href={run.setup.url} target="_blank" rel="noreferrer" aria-label="Open the website" className="grid size-8 place-items-center rounded-control border border-line-2 shadow-xs hover:bg-surface-2"><Icon name="arrow-up-right-from-square" size={13} /></a></Tip>
+      <PageHeader width="max-w-[1080px]" project={info.host} title={subject?.title ?? run.site?.name ?? info.host} subtitle={`${subject ? `${typeLook(subject.type).title} for ` : ""}${info.host} · ${when(info.date)}${chatApp(run.setup.visitorModel) ? ` · Made with ${chatApp(run.setup.visitorModel)}` : ""}`} tabs={<Tabs tabs={tabs} value={tab} onChange={(t) => go(t)} />}>
+        {/* A page plays on a private scene address: the link opens the brand's own website. */}
+        <Tip text="Open the website"><a href={subject ? `https://${info.host}` : run.setup.url} target="_blank" rel="noreferrer" aria-label="Open the website" className="grid size-8 place-items-center rounded-control border border-line-2 shadow-xs hover:bg-surface-2"><Icon name="arrow-up-right-from-square" size={13} /></a></Tip>
         <CommentsToggle />
         <Button icon="globe" onClick={() => setShares(true)}>Share</Button>
         <Menu trigger={<Button data-command="export" icon="arrow-up-from-bracket" disabled={busy}>Export</Button>} items={[{ title: "PDF", onClick: () => void download("pdf") }, { title: "Web page", onClick: () => void download("html") }, { title: "Slides or chosen parts…", onClick: () => setSheet("export") }, { title: "In another language…", onClick: () => setSheet("language") }]} />
@@ -77,6 +79,7 @@ export function Report({ run, info, testAgain, testFully }: { run: Run; info: St
       {shares && <Share uuid={info.uuid} onClose={() => setShares(false)} />}
       <Confirm open={deletes} title="Delete this report?" text="It goes away for the whole team, and shared links stop working. It can’t be brought back." actions={[{ title: "Delete", danger: true, onClick: () => void act(async () => { await call("runs.remove", { team, uuid: info.uuid }); refresh("runs.list"); router.push("/app"); }) }]} onClose={() => setDeletes(false)} />
     </CommentsProvider>
+    </RunHost.Provider>
   );
 }
 /** Highlighted text on the report: the Comment button, and the quotes of open threads marked. */

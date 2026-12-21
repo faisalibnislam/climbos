@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { chatApp, estimate, problemId, title, type Finding, type FindingArea, type Run, type Severity } from "@climbos/engine";
 import { call, refresh, useAct, useData, type Answer } from "@/lib/call";
+import { useRunHost } from "@/lib/test-types";
 import { day, DOLLAR, money, plural } from "@/lib/format";
 import { Button, ButtonLink, Card, Empty, type IconName, Notice, Pad, PageHeader, Scroll, Select, Sheet, Tabs, Tag, Waiting } from "@/ui/kit";
 import { useApp, spends } from "./app";
@@ -51,7 +52,7 @@ export function Retest({ uuid, finding, visitors, madeWith, onClose }: { uuid: s
 
 /** Under a finding: what earlier tests said about it, and what can be done now. */
 export function Follow({ run, id, finding: f }: { run: Run; id: string; finding: Finding }) {
-  const { team, role } = useApp(), host = new URL(run.setup.url).hostname.replace(/^www\./, ""), { data } = useData("problems.list", { team, host }), { busy, error, act } = useAct(), [asks, setAsks] = useState(false), p = data?.find((x) => x.key === problemId(run, f));
+  const { team, role } = useApp(), host = useRunHost(run), { data } = useData("problems.list", host ? { team, host } : null), { busy, error, act } = useAct(), [asks, setAsks] = useState(false), p = data?.find((x) => x.key === problemId(run, f));
   if (run.setup.quick || run.setup.condition) return null;
   return (
     <div className="flex flex-col gap-2 pt-1">

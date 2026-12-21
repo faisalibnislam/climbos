@@ -2,8 +2,9 @@
 // More ways to read a report's findings: grouped by page, area or severity, on a board of reach against effort, exported
 // as CSV, and, in a retest, the old and new screens side by side.
 import { useMemo, type ReactNode } from "react";
-import { completed, everyVisit, hostOf, quadrantOf, title, WIDE_REACH, type Finding, type Quadrant, type Run, type Visit } from "@climbos/engine";
+import { completed, everyVisit, quadrantOf, title, WIDE_REACH, type Finding, type Quadrant, type Run, type Visit } from "@climbos/engine";
 import { useData, type Answer } from "@/lib/call";
+import { useRunHost } from "@/lib/test-types";
 import { findingsCsv, groupFindings, pairOf, type By, type Pair } from "@/lib/findings";
 import { day, plural } from "@/lib/format";
 import { Button, cx, Icon, Notice, Select, Waiting } from "@/ui/kit";
@@ -19,7 +20,7 @@ const BY: Record<By, string> = { rank: "Worst first", page: "Page", area: "Area"
 /** The findings tab: a bar to choose how to see them, then the list in groups or the board. */
 export function FindingsView({ run, id, all, card }: { run: Run; id: string; all: Finding[]; card: (f: Finding) => ReactNode }) {
   const [view, setView] = usePref<View>("climbos.findings.view", "list"), [by, setBy] = usePref<By>("climbos.findings.by", "rank"), { team } = useApp();
-  const host = hostOf(run.setup.url), { data: problems } = useData("problems.list", { team, host }), { data: t } = useData("teams.get", { team });
+  const host = useRunHost(run), { data: problems } = useData("problems.list", host ? { team, host } : null), { data: t } = useData("teams.get", { team });
   const groups = useMemo(() => groupFindings(run, all, by), [run, all, by]);
   const open = (f: Finding) => { setView("list"); requestAnimationFrame(() => document.getElementById(f.id)?.scrollIntoView({ block: "start", behavior: "smooth" })); };
   return (
@@ -28,7 +29,7 @@ export function FindingsView({ run, id, all, card }: { run: Run; id: string; all
         <p className="mr-auto text-fg-2">{all.length === 1 ? "One problem." : `${all.length} problems.`} A problem only one visitor hit can still be real.</p>
         <Select label="View" value={view} options={["list", "board"] as View[]} title={(v) => (v === "list" ? "List" : "Impact vs effort")} onChange={setView} className="w-44" />
         {view === "list" && <Select label="Group by" value={by} options={Object.keys(BY) as By[]} title={(b) => (b === "rank" ? BY.rank : `By ${BY[b].toLowerCase()}`)} onChange={setBy} className="w-40" />}
-        <Button icon="arrow-up-from-bracket" onClick={() => saveCsv(`${host} findings.csv`, findingsCsv(run, id, all, problems ?? [], t?.people ?? [], location.origin))}>CSV</Button>
+        <Button icon="arrow-up-from-bracket" onClick={() => saveCsv(`${host ?? run.setup.subject?.title ?? "Report"} findings.csv`, findingsCsv(run, id, all, problems ?? [], t?.people ?? [], location.origin))}>CSV</Button>
       </div>
       {view === "board" ? <Board run={run} all={all} open={open} /> : groups.map((g) => (
         <section key={g.name || "all"} className="flex flex-col gap-3">
