@@ -3,13 +3,13 @@ import { readFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import path from "node:path";
 import type { Auditor, Device, Kind, Subject, SubjectFile, SubjectType } from "@climbos/engine";
-import { scene as draw, SCENE_HOST, type Scene, type SceneFile } from "@climbos/scenes";
+import { scene as draw, SCENE_URL, type Scene, type SceneFile } from "@climbos/scenes";
 import { webkit, type Browser as Engine, type Route } from "playwright";
 import { CloudBrowser } from "./browser.ts";
 import type { Proxy } from "./net.ts";
 
 /** Where every subject test starts. */
-export const SCENE_URL = `https://${SCENE_HOST}/`;
+export { SCENE_URL };
 /** The most PDF pages a test shows, across all its files. The scene says how many more there were. */
 const MOST_PAGES = 30;
 /** Getting and drawing the files never takes longer than this in all. */

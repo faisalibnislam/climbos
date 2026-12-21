@@ -1,7 +1,9 @@
 // Starting an audience test: how many groups may be asked for, and how the spending limit is split between them. Nothing here reaches the cloud.
-import { describe, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
+const lookup = vi.hoisted(() => vi.fn(async (_host: string) => [{ address: "93.184.216.34", family: 4 }]));
+vi.mock("node:dns/promises", () => ({ lookup: (host: string) => lookup(host) }));
 vi.mock("./cloud", () => ({
   CloudError: class CloudError extends Error { constructor(public code: string, message: string) { super(message); } },
   cloud: vi.fn(async (name: string) => { if (name === "runs.sets") return []; throw new Error(`Not reached in tests: ${name}`); }),
@@ -53,5 +55,117 @@ describe("a retest of a report a chat app made", () => {
     expect(created[1]).toMatchObject({ source: "web" });
     expect(created[1]!.chat).toBeUndefined();
     expect(JSON.parse(String(created[1]!.body)).setup).toMatchObject({ visitorModel: "claude-haiku-5-5", reportModel: "claude-haiku-5-5" });
+  });
+});
+
+describe("a test about something other than a website", () => {
+  const calls: { name: string; args: Record<string, unknown> }[] = [];
+  const mine = "asset-mine";
+  const answer = async (name: string, args: Record<string, unknown>) => {
+    calls.push({ name, args });
+    if (name === "runs.sets") return [];
+    if (name === "models.ofTeam") return { team: "team1" };
+    if (name === "assets.info") return (args.ids as string[]).filter((id) => id === mine).map((id) => ({ id, name: "brief.pdf", mime: "application/pdf", size: 1234 }));
+    if (name === "assets.uploadUrl") return "https://files.test/upload";
+    if (name === "assets.add") return "asset-from-link";
+    if (name === "runs.create") return { uuid: args.uuid, status: "queued" };
+    throw new Error(`Not reached in tests: ${name}`);
+  };
+  const reply = (status: number, body: BodyInit | null = null, type = "application/pdf") => new Response(body, { status, headers: { "content-type": type } });
+  const fetched = vi.fn();
+  const started = (name: string) => calls.filter((c) => c.name === name);
+  const page = { url: "https://shop.example.com", subject: { type: "page" as const, title: "Brief", text: "Hello <b>there</b>" } };
+  beforeEach(async () => {
+    calls.length = 0; fetched.mockReset(); lookup.mockReset(); lookup.mockResolvedValue([{ address: "93.184.216.34", family: 4 }]);
+    const { cloud } = await import("./cloud");
+    vi.mocked(cloud).mockImplementation(answer as never);
+    vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
+      if (url === "https://files.test/upload") return Response.json({ storageId: "stored-1" });
+      return fetched(url, init);
+    });
+  });
+  afterEach(() => { vi.unstubAllGlobals(); });
+
+  test("a page with text is played on the scene address and kept under the brand's host", async () => {
+    const { prepare, startTest } = await import("./tests"), { SCENE_URL } = await import("@climbos/scenes");
+    const prepared = await prepare(who, page, start);
+    expect(prepared.setup.url).toBe(SCENE_URL);
+    expect(prepared.setup.subject).toMatchObject({ type: "page", title: "Brief", text: "Hello <b>there</b>", files: [], fields: {} });
+    expect(prepared.host).toBe("shop.example.com");
+    await startTest({ ...who, source: "web" }, page, start);
+    const create = started("runs.create")[0]!.args;
+    expect(create.host).toBe("shop.example.com");
+    expect(JSON.parse(String(create.body)).setup.url).toBe(SCENE_URL);
+  });
+
+  test("a website test is unchanged", async () => {
+    const { prepare } = await import("./tests");
+    const prepared = await prepare(who, { url: "https://shop.example.com" }, start);
+    expect(prepared.setup.subject).toBeUndefined();
+    expect(prepared.setup.url).toBe("https://shop.example.com");
+    expect(prepared.host).toBe("shop.example.com");
+  });
+
+  test("an uploaded file of the team joins the subject; one of another team is refused", async () => {
+    const { prepare } = await import("./tests");
+    const prepared = await prepare(who, { ...page, subject: { ...page.subject, text: undefined, files: [mine] } }, start);
+    expect(prepared.setup.subject!.files).toEqual([{ name: "brief.pdf", mime: "application/pdf", size: 1234, asset: mine }]);
+    expect(await failure(prepare(who, { ...page, subject: { ...page.subject, files: [mine, "asset-theirs"] } }, start))).toBe("One of those files isn’t available. Upload it again.");
+  });
+
+  test("a test needs something to look at, and at most ten files", async () => {
+    const { prepare } = await import("./tests");
+    expect(await failure(prepare(who, { ...page, subject: { type: "page", title: "Brief" } }, start))).toBe("Add some text, a file or a link to test.");
+    expect(await failure(prepare(who, { ...page, subject: { ...page.subject, files: Array.from({ length: 11 }, (_, n) => `a${n}`) } }, start))).toMatch(/at most 10 files/);
+    expect(await failure(prepare(who, { ...page, subject: { ...page.subject, type: "website" as never } }, start))).toMatch(/subject/);
+    expect(await failure(prepare(who, { ...page, other: { url: "https://rival.example.com", relation: "competitor" } }, start))).toBe("Only a website can be compared with another.");
+  });
+
+  test("a link is fetched once and stored as a file", async () => {
+    fetched.mockResolvedValue(reply(200, new Uint8Array([1, 2, 3]), "application/pdf; charset=binary"));
+    const { prepare } = await import("./tests");
+    const prepared = await prepare(who, { ...page, subject: { type: "page", title: "Brief", link: "https://docs.example.com/files/brief.pdf" } }, start);
+    expect(fetched).toHaveBeenCalledTimes(1);
+    expect(started("assets.uploadUrl")).toHaveLength(1);
+    expect(started("assets.add")[0]!.args).toMatchObject({ file: "stored-1", name: "brief.pdf", mime: "application/pdf", size: 3 });
+    expect(prepared.setup.subject).toMatchObject({ link: "https://docs.example.com/files/brief.pdf", files: [{ name: "brief.pdf", mime: "application/pdf", size: 3, asset: "asset-from-link" }] });
+  });
+
+  test("a link that needs a sign-in or fails stops the start before anything is kept or held", async () => {
+    const { startTest } = await import("./tests"), link = { ...page, subject: { type: "page" as const, title: "Brief", link: "https://docs.example.com/private" } };
+    for (const status of [401, 403]) {
+      fetched.mockResolvedValue(reply(status));
+      expect(await failure(startTest({ ...who, source: "web" }, link, start))).toBe("That link needs a sign-in. Upload the file instead.");
+    }
+    for (const status of [404, 500]) {
+      fetched.mockResolvedValue(reply(status));
+      expect(await failure(startTest({ ...who, source: "web" }, link, start))).toBe("That link didn’t open. Try again or upload the file.");
+    }
+    fetched.mockRejectedValue(new Error("network"));
+    expect(await failure(startTest({ ...who, source: "web" }, link, start))).toBe("That link didn’t open. Try again or upload the file.");
+    expect(started("runs.create")).toHaveLength(0);
+    expect(started("assets.add")).toHaveLength(0);
+  });
+
+  test("a link to a private address, a kind of file climbOS can't read, or a huge file is refused", async () => {
+    const { prepare } = await import("./tests"), link = (u: string) => ({ ...page, subject: { type: "page" as const, title: "Brief", link: u } });
+    expect(await failure(prepare(who, link("http://localhost/x.pdf"), start))).toBe("That link didn’t open. Try again or upload the file.");
+    lookup.mockResolvedValueOnce([{ address: "10.0.0.5", family: 4 }]);
+    expect(await failure(prepare(who, link("https://sneaky.example.com/x.pdf"), start))).toBe("That link didn’t open. Try again or upload the file.");
+    lookup.mockResolvedValueOnce([{ address: "::ffff:127.0.0.1", family: 6 }]);
+    expect(await failure(prepare(who, link("https://sneaky6.example.com/x.pdf"), start))).toBe("That link didn’t open. Try again or upload the file.");
+    expect(fetched).not.toHaveBeenCalled();
+    fetched.mockResolvedValue(reply(200, "x", "application/zip"));
+    expect(await failure(prepare(who, link("https://docs.example.com/x.zip"), start))).toBe("climbOS can’t read that kind of file. Upload a PDF, picture, video, email or text file.");
+    fetched.mockResolvedValue(new Response("x", { status: 200, headers: { "content-type": "application/pdf", "content-length": String(26 * 1024 * 1024) } }));
+    expect(await failure(prepare(who, link("https://docs.example.com/big.pdf"), start))).toBe("That file is over 25 MB. Upload a smaller one.");
+    expect(started("assets.add")).toHaveLength(0);
+  });
+
+  test("a redirect to a private address is not followed", async () => {
+    fetched.mockResolvedValue(new Response(null, { status: 302, headers: { location: "http://127.0.0.1/secret" } }));
+    const { prepare } = await import("./tests");
+    expect(await failure(prepare(who, { ...page, subject: { type: "page", title: "Brief", link: "https://docs.example.com/go" } }, start))).toBe("That link didn’t open. Try again or upload the file.");
+    expect(fetched).toHaveBeenCalledTimes(1);
   });
 });

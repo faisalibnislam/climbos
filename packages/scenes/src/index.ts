@@ -5,6 +5,8 @@ export { escape } from "./html.ts";
 
 // The private host the runner serves scenes on.
 export const SCENE_HOST = "scene.climbos.invalid";
+// The address a typed test is played on.
+export const SCENE_URL = `https://${SCENE_HOST}/`;
 
 // `from` is the subject file a rendered PDF page came from (name "page-N.png").
 export type SceneFile = { name: string; mime: string; bytes: Uint8Array; from?: string };

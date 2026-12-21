@@ -50,6 +50,11 @@ const create = (t: T, who: { token: string; team: Id<"teams"> }, body: string, e
   t.mutation(i.runs.create, { ...who, uuid: crypto.randomUUID(), body, host: "scene.climbos.invalid", visitors: 3, limit: 5 * DOLLAR, date: Date.now(), source: "web", place: "cloud", ...extra } as never);
 
 describe("assets", () => {
+  test("info names only the team's own uploads", async () => {
+    const t = start(), ann = await join(t, "ann@x.test"), bob = await join(t, "bob@x.test"), mine = await upload(t, ann), theirs = await upload(t, bob);
+    expect(await t.query(i.assets.info, { ...ann, ids: [mine, theirs, "nonsense"] })).toEqual([{ id: mine, name: "brief.pdf", mime: "application/pdf", size: 100 }]);
+    expect(await code(t.query(i.assets.info, { token: bob.token, team: ann.team, ids: [mine] }))).toBe("not_found");
+  });
   test("a member uploads; a viewer is refused", async () => {
     const t = start(), ann = await join(t, "ann@x.test"), viewer = await add(t, ann, "v@x.test", "viewer");
     expect(typeof (await t.mutation(i.assets.uploadUrl, ann))).toBe("string");

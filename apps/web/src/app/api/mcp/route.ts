@@ -23,7 +23,13 @@ function server(token: string) {
   s.registerTool("start_test", {
     title: "Start a website test", description: "Starts a test of a public website. Uses the team's credit, up to the limit.", annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: true },
     inputSchema: {
-      url: z.string().describe("The website, such as example.com"), mode: z.enum(["blind", "motivation", "task"]).optional().describe("motivation: each gets a personal reason to visit (default). blind: visitors know nothing. task: all try the task"),
+      url: z.string().describe("The website, such as example.com. For a test of something else, the brand's website"),
+      subject: z.object({
+        type: z.enum(["page"]).describe("What is tested when it isn't the website itself: page is text or a file shown as a plain page"), title: z.string().min(1).max(200),
+        text: z.string().max(100_000).optional().describe("The text itself, shown as plain text"), link: z.string().max(2000).optional().describe("A public link to a PDF, picture or text file. Left out if it needs a sign-in"),
+        fields: z.record(z.string().max(60), z.string().max(2000)).optional(),
+      }).optional().describe("Test this instead of the website's pages. Give text or a link"),
+      mode: z.enum(["blind", "motivation", "task"]).optional().describe("motivation: each gets a personal reason to visit (default). blind: visitors know nothing. task: all try the task"),
       task: z.string().max(1000).optional().describe("What visitors try to do, for mode task"), visitors: z.number().int().min(1).max(50).optional(), devices: z.enum(["mixed", "desktop", "phone"]).optional(),
       spend_limit_usd: z.number().min(0.1).max(500).optional().describe("Pause at this much credit. The team's own limit when left out"), visitor_set: z.string().optional().describe("The id of a set from list_visitor_sets"),
       quick_check: z.boolean().optional().describe("Three visitors and a one-page answer, for a dollar or two. Finds only the obvious problems"),
@@ -33,7 +39,7 @@ function server(token: string) {
       goal: z.object({ page: z.string().max(500).optional(), text: z.string().max(200).optional() }).optional().describe("For mode task: the page visitors should reach, or words that should be on their screen. climbOS then checks for itself who got there"),
       trial_condition: z.enum(["slow", "largeText", "returning", "interrupted"]).optional().describe("Makes one thing harder for every visitor: a slow connection, large text, a second visit, or an interruption. Such a test gets no grade"),
     },
-  }, (a) => say(async () => { const t = await api.start(who, { url: a.url, mode: a.mode, task: a.task, count: a.visitors, devices: a.devices, spendLimit: a.spend_limit_usd, set: a.visitor_set, quick: a.quick_check, goal: a.goal, condition: a.trial_condition, ownLanguage: a.own_language, other: a.compare_with ? { url: a.compare_with, relation: a.compare_as ?? "competitor" } : undefined }); return { ...t, link: `${site()}/app/tests/${t.id}` }; }));
+  }, (a) => say(async () => { const t = await api.start(who, { url: a.url, subject: a.subject, mode: a.mode, task: a.task, count: a.visitors, devices: a.devices, spendLimit: a.spend_limit_usd, set: a.visitor_set, quick: a.quick_check, goal: a.goal, condition: a.trial_condition, ownLanguage: a.own_language, other: a.compare_with ? { url: a.compare_with, relation: a.compare_as ?? "competitor" } : undefined }); return { ...t, link: `${site()}/app/tests/${t.id}` }; }));
   s.registerTool("get_test", { title: "Read a test", description: "Progress, and the findings once it has finished.", annotations: reads, inputSchema: { id } }, (a) => say(() => api.get(who, a.id)));
   s.registerTool("list_tests", { title: "List tests", description: "The team's newest tests.", annotations: reads, inputSchema: { limit: z.number().int().min(1).max(50).optional() } }, (a) => say(() => api.list(who, { limit: a.limit ?? 20 })));
   s.registerTool("control_test", {

@@ -2,11 +2,14 @@
 import "server-only";
 import { randomUUID } from "node:crypto";
 import { DOLLAR } from "@climbos/cloud/money";
-import { chatApp, MOST_PAGES, USUAL_PAGES, completed, everyVisit, hostOf, isPrivate, models, newRun, builtIn, problemId, quickPeople, title, TRAITS, webAddress, withFaces, type Persona, type Run, type Setup, type Trait, type Visit } from "@climbos/engine";
+import { chatApp, MOST_PAGES, USUAL_PAGES, completed, everyVisit, hostOf, isPrivate, models, newRun, builtIn, KINDS, problemId, quickPeople, title, TRAITS, webAddress, withFaces, type Persona, type Run, type Setup, type Subject, type Trait, type Visit } from "@climbos/engine";
+import { SCENE_URL } from "@climbos/scenes";
+import { MOST_FILES } from "@climbos/cloud/uploads";
 import { z } from "zod";
 import type { Args, Result } from "@climbos/cloud/client";
 import { MOST_AUDIENCES } from "@climbos/cloud/audiences";
 import { cloud, CloudError } from "./cloud";
+import { fetchLink } from "./link";
 
 const bad = (message: string): never => { throw new CloudError("invalid", message); };
 const line = (most: number) => z.string().trim().min(1).max(most);
@@ -22,8 +25,17 @@ export const people = z.array(persona).min(1).max(50);
 /** The smallest spending limit of one test, in dollars. */
 const MIN_LIMIT = 0.1;
 const modelId = z.string().refine((id) => models.some((m) => m.id === id), "Choose one of the listed models.");
+/** What a test is about when it isn't a website. `files` are the ids of files already uploaded to the team. */
+const subjectTypes = Object.keys(KINDS).filter((t) => t !== "website") as [string, ...string[]];
+const subjectInput = z.object({
+  type: z.enum(subjectTypes), title: line(200), text: z.string().max(100_000).optional(), link: z.string().trim().max(2000).optional(),
+  files: z.array(z.string().min(1).max(100)).max(MOST_FILES, `A test can have at most ${MOST_FILES} files.`).default([]),
+  fields: z.record(z.string().max(60), z.string().max(2000)).default({}),
+});
 export const startInput = z.object({
+  /** The website to test. For a test of something else, the brand's website: it names the test and shows where it belongs. */
   url: z.string().max(2000),
+  subject: subjectInput.optional(),
   mode: z.enum(["blind", "motivation", "task"]).default("motivation"),
   task: z.string().max(1000).default(""),
   devices: z.enum(["mixed", "desktop", "phone"]).default("mixed"),
@@ -66,12 +78,45 @@ const address = (typed: string, mac = false): string => {
   if (!mac && isPrivate(url)) return bad("That address is only reachable from your own computer or network. climbOS can only test websites that are open to the internet.");
   return url;
 };
+/** Keeps a file the web server holds, the way the browser would: a place to send it, the file, then the team's record of it. */
+async function keep(who: { token: string; team: NonNullable<TeamId> }, file: { bytes: Uint8Array; mime: string; name: string }): Promise<string> {
+  const where = await cloud("assets.uploadUrl", { token: who.token, team: who.team });
+  const sent = await fetch(where, { method: "POST", headers: { "content-type": file.mime }, body: new Blob([file.bytes as BlobPart], { type: file.mime }), signal: AbortSignal.timeout(60_000) }).catch(() => null);
+  const stored = sent?.ok ? ((await sent.json().catch(() => null)) as { storageId?: string } | null)?.storageId : undefined;
+  if (!stored) return bad("The file didn’t arrive. Try again.");
+  return await cloud("assets.add", { token: who.token, team: who.team, file: stored as never, name: file.name, mime: file.mime, size: file.bytes.byteLength });
+}
+/**
+ * What the test is about: the team's own uploaded files, and a link fetched once now. Nothing here holds credit.
+ * Done once for an audience test, which then shares it between its groups.
+ */
+export async function subjectOf(who: Who, input: StartInput): Promise<Subject | undefined> {
+  const found = startInput.shape.subject.safeParse(input.subject);
+  if (!found.success) return bad(readable(found.error));
+  const s = found.data;
+  if (!s) return undefined;
+  const ids = [...new Set(s.files)], text = s.text?.trim();
+  if (!text && !ids.length && !s.link) return bad("Add some text, a file or a link to test.");
+  if (ids.length + (s.link ? 1 : 0) > MOST_FILES) return bad(`A test can have at most ${MOST_FILES} files.`);
+  // A test with no team named goes to the person's current one.
+  const team = who.team ?? (await cloud("models.ofTeam", { token: who.token, team: null })).team, here = { token: who.token, team };
+  const own = ids.length ? await cloud("assets.info", { ...here, ids }) : [];
+  if (own.length !== ids.length) return bad("One of those files isn’t available. Upload it again.");
+  const files = ids.map((id) => { const f = own.find((o) => o.id === id)!; return { name: f.name, mime: f.mime, size: f.size, asset: id }; });
+  if (s.link) {
+    const got = await fetchLink(s.link);
+    files.push({ name: got.name, mime: got.mime, size: got.bytes.byteLength, asset: await keep(here, got) });
+  }
+  return { type: s.type as Subject["type"], title: s.title, ...(text ? { text } : {}), files, ...(s.link ? { link: s.link } : {}), fields: s.fields };
+}
 /** Checks what was asked for and turns it into the engine's setup. */
 type Who = { token: string; team: TeamId; signedIn?: boolean; /** Played by the Mac app, which can also reach websites on its own network. */ place?: "cloud" | "mac"; /** The chat app that plays the visitors. */ chat?: string };
-export async function prepare(who: Who, input: StartInput, { defaults, use, models: chooses }: Start) {
+export async function prepare(who: Who, input: StartInput, { defaults, use, models: chooses }: Start, resolved?: Subject) {
   const found = startInput.safeParse(input);
   if (!found.success) return bad(readable(found.error));
-  const i = found.data, url = address(i.url, who.place === "mac"), other = i.other && address(i.other.url);
+  const i = found.data, url = address(i.url, who.place === "mac");
+  if (i.subject && i.other) return bad("Only a website can be compared with another.");
+  const other = i.other && address(i.other.url);
   if (i.condition && (i.quick || other)) return bad("Trial conditions work with a full test of one website.");
   if (other === url) return bad("Type two different addresses.");
   const more = (i.other?.more ?? []).map((m) => m.trim()).filter(Boolean).map((m) => address(m));
@@ -85,17 +130,19 @@ export async function prepare(who: Who, input: StartInput, { defaults, use, mode
   if ((!original && !chosen) || chosen?.hidden) return bad("That group of visitors doesn’t exist.");
   const all = chosen ? readPeople(chosen.people) : original!.people;
   if (!all.length) return bad(`${chosen?.name || original?.name || "That group"} has no visitors yet. Add some on the Visitors page.`);
+  const subject = i.subject ? (resolved ?? (await subjectOf(who, input))) : undefined;
   const audience = { set: id, name: (chosen?.name || original?.name || "Visitors").slice(0, 80) };
   const usual = defaults.spendLimit / DOLLAR, limit = i.spendLimit ?? (i.quick ? Math.min(usual, QUICK_LIMIT) : usual);
   const page = i.goal?.page, text = i.goal?.text, goal = i.mode === "task" && (page || text) ? { ...(page ? { page } : {}), ...(text ? { text } : {}) } : undefined;
   const setup: Setup = {
-    url, mode: i.mode, task: i.mode === "task" ? i.task.trim() : "", devices: i.devices, personas: withFaces(i.quick ? quickPeople(all) : all.slice(0, i.count ?? defaults.visitorCount)), signedIn: who.signedIn === true, spendLimit: limit,
+    url: subject ? SCENE_URL : url, mode: i.mode, task: i.mode === "task" ? i.task.trim() : "", devices: i.devices, personas: withFaces(i.quick ? quickPeople(all) : all.slice(0, i.count ?? defaults.visitorCount)), signedIn: who.signedIn === true, spendLimit: limit,
     ...(who.chat ? { visitorModel: `chat/${who.chat}`, reportModel: `chat/${who.chat}`, prepareModel: `chat/${who.chat}`, parallelVisitors: 1 }
       : { visitorModel: i.visitorModel ?? use.visitors, reportModel: i.reportModel ?? use.report, prepareModel: use.prepare, situationModel: use.situations, checkModel: i.reportModel ?? use.check, parallelVisitors: i.parallel ?? defaults.parallel }),
-    ...(i.quick ? { quick: true } : {}), ...(i.ownLanguage ? { ownLanguage: true } : {}), ...(goal ? { goal } : {}), ...(i.condition ? { condition: i.condition } : {}), audience,
+    ...(i.quick ? { quick: true } : {}), ...(i.ownLanguage ? { ownLanguage: true } : {}), ...(subject ? { subject } : {}), ...(goal ? { goal } : {}), ...(i.condition ? { condition: i.condition } : {}), audience,
     ...(i.pages && !i.quick && i.pages !== USUAL_PAGES ? { pages: i.pages } : {}),
   };
-  return { setup, limit: Math.round(limit * DOLLAR), kind: i.quick ? ("quick" as const) : ("full" as const), other: other ? { url: other, relation: i.other!.relation, more } : undefined, audience };
+  // A typed test is played on the scene address, but belongs to the brand's website.
+  return { setup, host: hostOf(url), limit: Math.round(limit * DOLLAR), kind: i.quick ? ("quick" as const) : ("full" as const), other: other ? { url: other, relation: i.other!.relation, more } : undefined, audience };
 }
 /** The groups of an audience test, or null for a test of one group. */
 export function audiencesOf(input: StartInput) {
@@ -116,8 +163,8 @@ export async function prepareAudiences(who: Who, input: StartInput, start: Start
   const total = input.spendLimit ?? start.defaults.spendLimit / DOLLAR, each = Math.floor((total / sets.length) * 100 + 1e-9) / 100; // the small amount keeps $0.30 for three at $0.10 each
   // Each audience's share is rounded down, so together they never pass the limit asked for.
   if (!(each >= MIN_LIMIT)) return bad(`A spending limit of $${total.toFixed(2)} is too low for ${sets.length} audiences. Each audience needs at least $${MIN_LIMIT.toFixed(2)}.`);
-  const parts = [];
-  for (const set of sets) parts.push(await prepare(who, { ...input, sets: undefined, counts: undefined, set, count: input.counts?.[set] ?? input.count, spendLimit: each }, start));
+  const parts = [], subject = await subjectOf(who, input);
+  for (const set of sets) parts.push(await prepare(who, { ...input, sets: undefined, counts: undefined, set, count: input.counts?.[set] ?? input.count, spendLimit: each }, start, subject));
   return parts;
 }
 /** Starts an audience test: one linked test per group. */
@@ -126,13 +173,13 @@ export async function startAudiences(who: Who & { source: "web" | "api" | "mcp" 
   if (who.chat && who.signedIn) return bad("A chat app never signs in to the website.");
   const parts = await prepareAudiences(who, input, start, sets), first = parts[0]!;
   return await cloud("studies.create", {
-    token: who.token, team: who.team, uuid: randomUUID(), host: hostOf(first.setup.url), date: Date.now(), source: who.chat ? "chat" : who.source, signedIn: who.signedIn, kind: first.kind, ...(who.chat ? { chat: who.chat } : {}),
+    token: who.token, team: who.team, uuid: randomUUID(), host: first.host, date: Date.now(), source: who.chat ? "chat" : who.source, signedIn: who.signedIn, kind: first.kind, ...(who.chat ? { chat: who.chat } : {}),
     tests: parts.map((p) => { const uuid = randomUUID(); return { uuid, body: JSON.stringify({ ...newRun(uuid, p.setup), visits: [] }), visitors: p.setup.personas.length, limit: p.limit, audience: p.audience }; }),
   });
 }
 export async function startTest(who: Who & { source: Source; key?: string }, input: StartInput, start: Start) {
-  const { setup, limit, kind, other } = await prepare(who, { ...input, sets: undefined, counts: undefined }, start);
-  const body = (url: string) => { const uuid = randomUUID(); return { uuid, host: hostOf(url), body: JSON.stringify({ ...newRun(uuid, { ...setup, url }), visits: [] }) }; };
+  const { setup, host, limit, kind, other } = await prepare(who, { ...input, sets: undefined, counts: undefined }, start);
+  const body = (url: string) => { const uuid = randomUUID(); return { uuid, host: url === setup.url ? host : hostOf(url), body: JSON.stringify({ ...newRun(uuid, { ...setup, url }), visits: [] }) }; };
   return await cloud("runs.create", {
     token: who.token, team: who.team, ...body(setup.url), visitors: setup.personas.length, limit, date: Date.now(), source: who.source, place: who.place ?? "cloud", ...(who.chat ? { chat: who.chat } : {}), key: who.key, signedIn: who.signedIn, kind, condition: setup.condition, audience: setup.audience,
     other: other && { ...body(other.url), relation: other.relation }, more: other?.more.length ? other.more.map(body) : undefined,

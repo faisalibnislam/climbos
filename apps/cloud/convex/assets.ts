@@ -2,12 +2,12 @@
 // A file is read back by the runner through `runs.asset`, never through a public link.
 import { v } from "convex/values";
 import { internal } from "./_generated/api";
-import { internalMutation } from "./_generated/server";
+import { internalMutation, internalQuery } from "./_generated/server";
 import { member } from "./access";
 import { DAY, fail } from "./lib";
+import { MAX_SIZE, MIMES } from "./uploads";
 
-export const MAX_SIZE = 25 * 1024 * 1024;
-export const MIMES = ["application/pdf", "image/png", "image/jpeg", "image/webp", "image/gif", "video/mp4", "video/quicktime", "message/rfc822", "text/html", "text/plain"];
+export { MAX_SIZE, MIMES };
 
 /** A place to send one file. Members and up, like starting a test. */
 export const uploadUrl = internalMutation({
@@ -29,6 +29,21 @@ export const add = internalMutation({
     if (stored.contentType && stored.contentType !== args.mime) await refuse("invalid", "That file isn’t the kind it says it is.");
     if (!MIMES.includes(args.mime)) await refuse("invalid", "climbOS can’t read that kind of file.");
     return await ctx.db.insert("assets", { team: args.team, file: args.file, name: args.name.slice(0, 200), mime: args.mime, size: stored.size, by: user._id, at: Date.now(), linked: false });
+  },
+});
+
+/** What the team's own uploads are called, for the ids asked about. An id of another team, or one that is gone, is left out. */
+export const info = internalQuery({
+  args: { token: v.string(), team: v.id("teams"), ids: v.array(v.string()) },
+  returns: v.array(v.object({ id: v.string(), name: v.string(), mime: v.string(), size: v.number() })),
+  handler: async (ctx, args) => {
+    await member(ctx, args.token, args.team);
+    const found = [];
+    for (const raw of new Set(args.ids.slice(0, 10))) {
+      const id = ctx.db.normalizeId("assets", raw), row = id ? await ctx.db.get(id) : null;
+      if (row && row.team === args.team) found.push({ id: row._id as string, name: row.name, mime: row.mime, size: row.size });
+    }
+    return found;
   },
 });
 
