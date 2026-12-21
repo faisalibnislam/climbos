@@ -1,15 +1,17 @@
 // Starting tests and reading them back, for the web app, the API and MCP.
 import "server-only";
-import { randomUUID } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import { DOLLAR } from "@climbos/cloud/money";
-import { BUYS, COMPANY_SIZES, INBOXES, NETWORKS, WORK_LEVELS, chatApp, MOST_PAGES, USUAL_PAGES, completed, everyVisit, hostOf, isPrivate, models, newRun, builtIn, KINDS, problemId, testPeople, title, TRAITS, webAddress, withFaces, type Persona, type Run, type Setup, type Subject, type Trait, type Visit } from "@climbos/engine";
+import { BUYS, COMPANY_SIZES, INBOXES, NETWORKS, WORK_LEVELS, chatApp, MOST_PAGES, USUAL_PAGES, completed, everyVisit, hostOf, isPrivate, models, newRun, builtIn, KINDS, problemId, kindOf, testPeople, title, TRAITS, webAddress, withFaces, type Persona, type Run, type Setup, type Subject, type SubjectFile, type Trait, type Visit } from "@climbos/engine";
 import { SCENE_URL } from "@climbos/scenes";
-import { MOST_FILES } from "@climbos/cloud/uploads";
+import { EMAILS, MOST_FILES, mimeOf } from "@climbos/cloud/uploads";
+import { emailOf, TOO_BIG, type Email, type EmailFile } from "@climbos/email";
 import { z } from "zod";
 import type { Args, Result } from "@climbos/cloud/client";
 import { MOST_AUDIENCES } from "@climbos/cloud/audiences";
 import { cloud, CloudError } from "./cloud";
-import { fetchLink, SHOWN } from "./link";
+import { fetchImages, picturesOf } from "./email-images";
+import { fetchLink, fetchPublic, SHOWN, shownFor } from "./link";
 
 const bad = (message: string): never => { throw new CloudError("invalid", message); };
 const line = (most: number) => z.string().trim().min(1).max(most);
@@ -30,9 +32,14 @@ const modelId = z.string().refine((id) => models.some((m) => m.id === id), "Choo
 /** What a test is about when it isn't a website. `files` are the ids of files already uploaded to the team. */
 const subjectTypes = Object.keys(KINDS).filter((t) => t !== "website") as [string, ...string[]];
 const subjectInput = z.object({
-  type: z.enum(subjectTypes), title: line(200), text: z.string().max(100_000).optional(), link: z.string().trim().max(2000).optional(),
+  type: z.enum(subjectTypes), title: z.string().trim().max(200).optional(), text: z.string().max(100_000).optional(), link: z.string().trim().max(2000).optional(),
   files: z.array(z.string().min(1).max(100)).max(MOST_FILES, `A test can have at most ${MOST_FILES} files.`).default([]),
   fields: z.record(z.string().max(60), z.string().max(2000)).default({}),
+}).superRefine((s, ctx) => {
+  // An email's subject line can come from its file. Anything else needs a title, refused in the same words as always.
+  if (KINDS[s.type as Subject["type"]]?.inbox) return;
+  const t = line(200).safeParse(s.title);
+  if (!t.success) for (const issue of t.error.issues) ctx.addIssue({ ...issue, path: ["title", ...issue.path] } as never);
 });
 export const startInput = z.object({
   /** The website to test. For a test of something else, the brand's website: it names the test and shows where it belongs. */
@@ -111,6 +118,14 @@ function apart<T extends { name: string }>(files: T[]): T[] {
 }
 const MOST_TEXT = 100_000;
 const NO_PAGES = "This Mac can’t play Page tests yet. Update climbOS, or run the test on climbOS servers.";
+const NO_EMAILS = "This Mac can’t play email tests yet. Update climbOS, or run the test on climbOS servers.";
+/** What an email test may be told besides its subject line, text, files and link. `seed` and `brand` are set here when it starts. */
+const EMAIL_FIELDS = ["preview", "fromName", "fromAddress", "format", "seed", "brand"];
+/** name@domain.tld, with letters of any language in the domain. */
+const ADDRESS = /^[^\s@<>()[\]",;:]+@(?:[\p{L}\p{N}](?:[\p{L}\p{N}-]*[\p{L}\p{N}])?\.)+(?:\p{L}{2,}|xn--[a-z0-9-]+)$/iu;
+/** An email from a link may be this big, like an uploaded one. */
+const MOST_EMAIL = 10 * 1024 * 1024;
+const EXTENSIONS: Record<string, string> = { "image/png": "png", "image/jpeg": "jpg", "image/gif": "gif", "image/webp": "webp" };
 /**
  * What the test is about: the team's own uploaded files, and a link fetched once now. Nothing here holds credit.
  * A text link becomes the page's own text; the kind refuses a file its scene can't show.
@@ -123,6 +138,7 @@ export async function subjectOf(who: Who, input: StartInput): Promise<Subject | 
   let text = shape.text;
   // A test with no team named goes to the person's current one.
   const team = who.team ?? (await cloud("models.ofTeam", { token: who.token, team: null })).team, here = { token: who.token, team };
+  if (kind.inbox) return await emailSubject(here, input, shape);
   const own = ids.length ? await cloud("assets.info", { ...here, ids }) : [];
   if (own.length !== ids.length) return bad("One of those files isn’t available. Upload it again.");
   const files = ids.map((id) => { const f = own.find((o) => o.id === id)!; return { name: f.name, mime: f.mime, size: f.size, asset: id }; });
@@ -136,17 +152,73 @@ export async function subjectOf(who: Who, input: StartInput): Promise<Subject | 
       if (text.length > MOST_TEXT) return bad("That text is over 100,000 characters. Paste the part you want tested.");
     } else files.push({ name: got.name, mime: got.mime, size: got.bytes.byteLength, asset: await keep(here, got) });
   }
-  return { type: s.type as Subject["type"], title: s.title, ...(text ? { text } : {}), files: apart(files), ...(s.link ? { link: s.link } : {}), fields: s.fields };
+  return { type: s.type as Subject["type"], title: s.title ?? "", ...(text ? { text } : {}), files: apart(files), ...(s.link ? { link: s.link } : {}), fields: s.fields };
+}
+/**
+ * A newsletter or cold email: one email from pasted text, one .eml or .html file, or a link to its web version.
+ * The subject line and From come from what was typed, else from the file. The pictures it links to are fetched once now
+ * and kept with the address they came from; those that fail show as "Image not shown".
+ */
+async function emailSubject(here: { token: string; team: NonNullable<TeamId> }, input: StartInput, { s, ids, text }: NonNullable<ReturnType<typeof subjectShape>>): Promise<Subject> {
+  const kind = KINDS[s.type as Subject["type"]]!, fields = { ...s.fields };
+  const unknown = Object.keys(fields).find((k) => !EMAIL_FIELDS.includes(k));
+  if (unknown) return bad(`An email test can’t use ${unknown}. Use preview, fromName, fromAddress or format.`);
+  if (fields.format !== undefined && fields.format !== "text" && fields.format !== "html") return bad("format: use text or html.");
+  if (fields.seed !== undefined && !/^[0-9a-f]{8}$/.test(fields.seed)) return bad("seed: use 8 hex digits, such as 0a1b2c3d.");
+  const own = ids.length ? await cloud("assets.info", { ...here, ids }) : [];
+  if (own.length !== ids.length) return bad("One of those files isn’t available. Upload it again.");
+  // A browser often gives an .eml no type: its name says what it is.
+  const files: SubjectFile[] = ids.map((id) => { const f = own.find((o) => o.id === id)!; return { name: f.name, mime: mimeOf(f.name, f.mime), size: f.size, asset: id }; });
+  if (files.some((f) => !EMAILS.includes(f.mime))) return bad(shownFor(kind));
+  if (files.length + (s.link ? 1 : 0) > 1) return bad("Add one email: an .eml or .html file, pasted text or a link.");
+  const read: EmailFile[] = [];
+  if (files.length) {
+    const found = await cloud("assets.sources", { ...here, ids });
+    for (const f of files) {
+      const at = found.find((x) => x.id === f.asset);
+      const got = at && (await fetch(at.url, { signal: AbortSignal.timeout(30_000) }).catch(() => null));
+      if (!got?.ok) return bad("One of those files isn’t available. Upload it again.");
+      read.push({ name: f.name, mime: f.mime, bytes: new Uint8Array(await got.arrayBuffer()) });
+    }
+  }
+  let page: { bytes: Uint8Array; mime: string; name: string } | undefined;
+  if (s.link) {
+    const got = await fetchPublic(s.link, { allowed: (m) => m === "text/html", most: MOST_EMAIL, seconds: 30, accept: "text/html", shown: shownFor(kind) });
+    page = { bytes: got.bytes, mime: got.mime, name: /\.html?$/i.test(got.name) ? got.name : `${got.name}.html` };
+    read.push(page);
+  }
+  let email: Email;
+  try { email = await emailOf({ type: s.type as Subject["type"], title: s.title ?? "", ...(text ? { text } : {}), files: [], fields }, read); } catch (e) {
+    return bad((e as Error).message === TOO_BIG ? TOO_BIG : "That email couldn’t be read. Upload it again or paste it.");
+  }
+  const title = email.subject.trim().slice(0, 200), from = email.fromAddress.trim();
+  if (!title) return bad("Add the subject line.");
+  if (!from) return bad("Type the address this email is sent from.");
+  if (!ADDRESS.test(from)) return bad("Type the From address as name@example.com.");
+  // Everything is checked: now the link's page and the pictures are kept.
+  if (page) files.push({ name: page.name, mime: page.mime, size: page.bytes.byteLength, asset: await keep(here, page) });
+  const pictures = await fetchImages(picturesOf(email, s.link));
+  const kept = await Promise.allSettled(pictures.map(async (p, n) => {
+    const name = `remote-${n + 1}.${EXTENSIONS[p.mime]}`;
+    return { name, mime: p.mime, size: p.bytes.byteLength, asset: await keep(here, { bytes: p.bytes, mime: p.mime, name }), source: p.url };
+  }));
+  for (const k of kept) if (k.status === "fulfilled") files.push(k.value);
+  const site = webAddress(input.url);
+  return {
+    type: s.type as Subject["type"], title, ...(text ? { text } : {}), files: apart(files), ...(s.link ? { link: s.link } : {}),
+    fields: { ...fields, seed: fields.seed ?? randomBytes(4).toString("hex"), brand: site ? hostOf(site) : "" },
+  };
 }
 /** Checks what was asked for and turns it into the engine's setup. */
-type Who = { token: string; team: TeamId; signedIn?: boolean; /** Played by the Mac app, which can also reach websites on its own network. */ place?: "cloud" | "mac"; /** The chat app that plays the visitors. */ chat?: string; /** The Mac app said its helper plays Page tests. */ macPages?: boolean };
+type Who = { token: string; team: TeamId; signedIn?: boolean; /** Played by the Mac app, which can also reach websites on its own network. */ place?: "cloud" | "mac"; /** The chat app that plays the visitors. */ chat?: string; /** The Mac app said its helper plays Page tests. */ macPages?: boolean; /** The Mac app said its helper plays newsletter and cold email tests. */ macEmails?: boolean };
 export async function prepare(who: Who, input: StartInput, { defaults, use, models: chooses }: Start, resolved?: Subject) {
   const found = startInput.safeParse(input);
   if (!found.success) return bad(readable(found.error));
   const i = found.data, url = address(i.url, who.place === "mac");
   if (i.subject && i.other) return bad("Only a website can be compared with another.");
-  // A Mac app's helper plays a page only when that app says so; a 1.7.1 build without it exists.
-  if (i.subject && (who.place === "mac" || who.chat) && !who.macPages) return bad(NO_PAGES);
+  // A Mac app's helper plays a page only when that app says so; a 1.7.1 build without it exists. Emails need their own word.
+  const inbox = i.subject && KINDS[i.subject.type as Subject["type"]]?.inbox;
+  if (i.subject && (who.place === "mac" || who.chat) && !(inbox ? who.macEmails : who.macPages)) return bad(inbox ? NO_EMAILS : NO_PAGES);
   const other = i.other && address(i.other.url);
   // A condition is told in a website's words, such as "You looked around this site", so it stays with full website tests.
   if (i.condition && (i.quick || other || i.subject)) return bad("Trial conditions work with a full test of one website.");
@@ -198,7 +270,7 @@ export async function prepareAudiences(who: Who, input: StartInput, start: Start
   // Each audience's share is rounded down, so together they never pass the limit asked for.
   if (!(each >= MIN_LIMIT)) return bad(`A spending limit of $${total.toFixed(2)} is too low for ${sets.length} audiences. Each audience needs at least $${MIN_LIMIT.toFixed(2)}.`);
   // Everything else is checked first, with a stand-in for the subject, so a bad request never fetches or stores a link.
-  const shape = subjectShape(input), stand: Subject | undefined = shape && { type: shape.s.type as Subject["type"], title: shape.s.title, files: [], fields: {} };
+  const shape = subjectShape(input), stand: Subject | undefined = shape && { type: shape.s.type as Subject["type"], title: shape.s.title ?? "", files: [], fields: {} };
   const parts = [];
   for (const set of sets) parts.push(await prepare(who, { ...input, sets: undefined, counts: undefined, set, count: input.counts?.[set] ?? input.count, spendLimit: each }, start, stand));
   if (stand) { const subject = (await subjectOf(who, input))!; for (const p of parts) p.setup.subject = subject; }
@@ -230,14 +302,15 @@ export async function startTest(who: Who & { source: Source; key?: string }, inp
  * Who plays a retest: `chat` names a chat app on the person's Mac (free, played in the Mac app), `credit` is climbOS's own Claude.
  * A report a chat app made is never retested on credit unless the person chose credit.
  */
-export type RetestBy = { chat?: string; credit?: boolean; /** The Mac app said it plays Page tests. */ macPages?: boolean };
+export type RetestBy = { chat?: string; credit?: boolean; /** The Mac app said it plays Page tests. */ macPages?: boolean; /** The Mac app said it plays email tests. */ macEmails?: boolean };
 export async function retest(who: { token: string; team: TeamId; source: Source; signedIn?: boolean }, uuid: string, findingId: string, by: RetestBy = {}) {
   const stored = await cloud("runs.get", { token: who.token, team: who.team, uuid }), before = assemble(stored), f = before.analysis?.findings.find((x) => x.id === findingId);
   if (stored.status !== "finished" || !f) return bad("That finding doesn’t exist.");
   const made = chatApp(before.setup.visitorModel), chat = by.chat?.trim().slice(0, 40) || null;
   if (made && !chat && !by.credit) return bad(`${made} made this report. Choose ${made} again, or the team’s credit, for the retest.`);
   if (chat && before.setup.signedIn) return bad("A chat app never signs in to the website. Retest this one with the team’s credit.");
-  if (before.setup.subject && (chat || stored.place === "mac") && !by.macPages) return bad(NO_PAGES);
+  const inbox = before.setup.subject && kindOf(before.setup).inbox;
+  if (before.setup.subject && (chat || stored.place === "mac") && !(inbox ? by.macEmails : by.macPages)) return bad(inbox ? NO_EMAILS : NO_PAGES);
   const hit = before.visits.filter((v) => f.visitors.includes(v.id)).slice(0, 10), others = before.visits.filter((v) => !hit.includes(v)), chosen = [...hit, ...others.slice(0, Math.max(0, 3 - hit.length))];
   // On credit after a chat app: the team's own models. With a chat app: that app does all of it, one visitor at a time.
   const use = !chat && made ? (await cloud("models.ofTeam", { token: who.token, team: who.team })).use : null;

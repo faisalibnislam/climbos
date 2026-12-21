@@ -2,12 +2,15 @@
 import "server-only";
 import { lookup } from "node:dns/promises";
 import { isIP } from "node:net";
-import { isPrivate, webAddress } from "@climbos/engine";
+import { isPrivate, webAddress, type Kind } from "@climbos/engine";
 import { MAX_SIZE, MIMES } from "@climbos/cloud/uploads";
 import { Agent } from "undici";
 import { CloudError } from "./cloud";
 
 export const SHOWN = "A Page test can show PDFs, pictures and pasted text. Upload one of those instead.";
+export const EMAIL_SHOWN = "An email test reads an .eml or .html file, pasted text or a link to the web version. Use one of those instead.";
+/** What a test of this kind is told when it is given something it can't read. */
+export const shownFor = (kind: Pick<Kind, "inbox">) => (kind.inbox ? EMAIL_SHOWN : SHOWN);
 const NOT_OPENED = "That link didn’t open. Try again or upload the file.";
 const SIGN_IN = "That link needs a sign-in. Upload the file instead.";
 const refuse = (message: string): never => { throw new CloudError("invalid", message); };
@@ -25,13 +28,15 @@ function reserved(ip: string): boolean {
   // Forms that carry an IPv4 address inside: NAT64 (64:ff9b::/96), 6to4 (2002::/16) and the old IPv4-compatible ::a.b.c.d.
   return h === "::" || h === "::1" || /^f[cd]/.test(h) || /^fe[89ab]/.test(h) || h.startsWith("ff") || h.startsWith("64:ff9b:") || h.startsWith("2002:") || h.startsWith("2001:0:") || h.startsWith("2001::") || /^::[0-9a-f:.]+$/.test(h);
 }
-/** Refuses an address that isn't open to the internet, by its name and by where the name leads. */
-async function checked(typed: string): Promise<{ url: URL; addresses: { address: string; family: number }[] }> {
+/** Refuses an address that isn't open to the internet, by its name and by where the name leads. Gives up when `signal` does. */
+async function checked(typed: string, signal: AbortSignal): Promise<{ url: URL; addresses: { address: string; family: number }[] }> {
   const address = webAddress(typed);
   if (!address || isPrivate(address)) return refuse(NOT_OPENED);
   const url = new URL(address);
   const host = url.hostname.replace(/^\[|\]$/g, "");
-  const found = isIP(host) ? [{ address: host, family: isIP(host) }] : await lookup(host, { all: true }).catch(() => []);
+  const stopped = new Promise<never>((_, reject) => { if (signal.aborted) reject(signal.reason); else signal.addEventListener("abort", () => reject(signal.reason), { once: true }); });
+  stopped.catch(() => {});
+  const found = isIP(host) ? [{ address: host, family: isIP(host) }] : await Promise.race([lookup(host, { all: true }), stopped]).catch(() => []);
   if (!found.length || found.some((f) => reserved(f.address))) return refuse(NOT_OPENED);
   return { url, addresses: found };
 }
@@ -42,27 +47,35 @@ const nameOf = (url: URL, mime: string) => unescaped(url.pathname.split("/").fil
 const pinned = (addresses: { address: string; family: number }[]) => new Agent({
   connect: { lookup: (_host, options, done) => { const cb = done as (e: Error | null, a: unknown, f?: number) => void; if ((options as { all?: boolean }).all) cb(null, addresses); else cb(null, addresses[0]!.address, addresses[0]!.family); } },
 });
-/** The file a link leads to, if `allowed` takes its type. Follows a few redirects, each checked like the first address. */
-export async function fetchLink(typed: string, allowed: (mime: string) => boolean): Promise<{ bytes: Uint8Array; mime: string; charset?: string; name: string }> {
-  let { url, addresses } = await checked(typed), response: Response | undefined, agent = pinned(addresses);
-  const signal = AbortSignal.timeout(SECONDS * 1000);
+/** How fetchPublic reads one address: the types it takes, the most bytes, how long it waits, what it asks for, and what a refused type is told. */
+export type PublicFetch = { allowed(mime: string): boolean; most: number; seconds: number; accept: string; shown?: string };
+/**
+ * A file on the open internet, fetched once. The name and every redirect's name are checked against private addresses,
+ * and each connection goes only to the addresses checked. Everything, the name lookups too, stops after `seconds`.
+ */
+export async function fetchPublic(typed: string, o: PublicFetch): Promise<{ bytes: Uint8Array; mime: string; charset?: string; name: string }> {
+  // A timer of our own rather than AbortSignal.timeout, so the wait is the same one the tests' clock moves.
+  const control = new AbortController(), timer = setTimeout(() => control.abort(new Error("timed out")), o.seconds * 1000), signal = control.signal;
+  let agent: Agent | undefined;
   try {
+    let { url, addresses } = await checked(typed, signal), response: Response;
+    agent = pinned(addresses);
     for (let hop = 0; ; hop++) {
-      response = await fetch(url, { redirect: "manual", signal, dispatcher: agent, headers: { accept: MIMES.join(", "), "user-agent": "climbOS link reader" } } as RequestInit);
+      response = await fetch(url, { redirect: "manual", signal, dispatcher: agent, headers: { accept: o.accept, "user-agent": "climbOS link reader" } } as RequestInit);
       const next = response.status >= 300 && response.status < 400 ? response.headers.get("location") : null;
       if (!next) break;
       if (hop >= MOST_HOPS) return refuse(NOT_OPENED);
       await response.body?.cancel();
       agent.close().catch(() => {});
-      ({ url, addresses } = await checked(new URL(next, url).toString()));
+      ({ url, addresses } = await checked(new URL(next, url).toString(), signal));
       agent = pinned(addresses);
     }
     if (response.status === 401 || response.status === 403) return refuse(SIGN_IN);
     if (!response.ok) return refuse(NOT_OPENED);
     const mime = (response.headers.get("content-type") ?? "").split(";")[0]!.trim().toLowerCase();
-    if (!MIMES.includes(mime) || !allowed(mime)) return refuse(SHOWN);
-    const tooBig = () => refuse("That file is over 25 MB. Upload a smaller one.");
-    if (Number(response.headers.get("content-length")) > MAX_SIZE) return tooBig();
+    if (!o.allowed(mime)) return refuse(o.shown ?? SHOWN);
+    const tooBig = () => refuse(`That file is over ${Math.round(o.most / 1024 / 1024)} MB. Upload a smaller one.`);
+    if (Number(response.headers.get("content-length")) > o.most) return tooBig();
     const parts: Uint8Array[] = [];
     let size = 0;
     const reader = response.body?.getReader();
@@ -70,7 +83,7 @@ export async function fetchLink(typed: string, allowed: (mime: string) => boolea
       const { done, value } = reader ? await reader.read() : { done: true as const, value: undefined };
       if (done || !value) break;
       size += value.byteLength;
-      if (size > MAX_SIZE) { await reader!.cancel(); return tooBig(); }
+      if (size > o.most) { await reader!.cancel(); return tooBig(); }
       parts.push(value);
     }
     const bytes = new Uint8Array(size);
@@ -81,5 +94,8 @@ export async function fetchLink(typed: string, allowed: (mime: string) => boolea
   } catch (e) {
     if (e instanceof CloudError) throw e;
     return refuse(NOT_OPENED);
-  } finally { agent.close().catch(() => {}); }
+  } finally { clearTimeout(timer); agent?.close().catch(() => {}); }
 }
+/** The file a link leads to, if `allowed` takes its type. Follows a few redirects, each checked like the first address. */
+export const fetchLink = (typed: string, allowed: (mime: string) => boolean) =>
+  fetchPublic(typed, { allowed: (m) => MIMES.includes(m) && allowed(m), most: MAX_SIZE, seconds: SECONDS, accept: MIMES.join(", ") });

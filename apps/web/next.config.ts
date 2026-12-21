@@ -3,7 +3,7 @@ import type { NextConfig } from "next";
 const config: NextConfig = {
   // The release check builds into its own folder, so a running dev server keeps its files.
   distDir: process.env.NEXT_DIST_DIR || ".next",
-  transpilePackages: ["@climbos/engine", "@climbos/cloud", "@climbos/scenes", "@climbos/errors"],
+  transpilePackages: ["@climbos/engine", "@climbos/cloud", "@climbos/scenes", "@climbos/errors", "@climbos/email"],
   // Which copy this is (production or staging), for error reports from the browser too.
   env: { CLIMBOS_ENV: process.env.CLIMBOS_ENV ?? "" },
   poweredByHeader: false,
