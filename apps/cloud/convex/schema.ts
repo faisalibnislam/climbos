@@ -314,6 +314,7 @@ export default defineSchema({
   visitorSets: defineTable({
     team: v.id("teams"), setId: v.string(), name: v.string(), /** Who they are, in at most 200 characters. */ about: v.optional(v.string()), people: v.string(), count: v.number(), updatedAt: v.number(), deletedAt: v.optional(v.number()),
     /** A built-in group the team removed from its lists. */ hidden: v.optional(v.boolean()),
+    /** One line on the customer notes its people were written from. Never the notes themselves. */ basedOn: v.optional(v.string()),
   }).index("by_team", ["team", "updatedAt"]).index("by_team_set", ["team", "setId"]),
 
   /** One client or project: its tests, and who gets the reports by email. */

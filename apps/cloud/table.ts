@@ -47,7 +47,7 @@ export const web = {
   "savedSearches.list": ["query", i.savedSearches.list], "savedSearches.save": ["mutation", i.savedSearches.save], "savedSearches.change": ["mutation", i.savedSearches.change], "savedSearches.remove": ["mutation", i.savedSearches.remove], "savedSearches.results": ["query", i.savedSearches.results],
   "localMcp.status": ["query", i.localMcp.status], "localMcp.list": ["query", i.localMcp.list], "localMcp.get": ["query", i.localMcp.get], "localMcp.create": ["mutation", i.localMcp.create],
   "localMcp.save": ["mutation", i.localMcp.save], "localMcp.hold": ["mutation", i.localMcp.hold], "localMcp.next": ["mutation", i.localMcp.next], "localMcp.cancel": ["mutation", i.localMcp.cancel], "localMcp.seen": ["mutation", i.localMcp.seen],
-  "assets.uploadUrl": ["mutation", i.assets.uploadUrl], "assets.add": ["mutation", i.assets.add], "assets.info": ["query", i.assets.info],
+  "assets.uploadUrl": ["mutation", i.assets.uploadUrl], "assets.add": ["mutation", i.assets.add], "assets.info": ["query", i.assets.info], "assets.evidence": ["query", i.assets.evidence], "assets.drop": ["mutation", i.assets.drop],
   "localMcp.adminOf": ["query", i.localMcp.adminOf], "localMcp.adminSet": ["mutation", i.localMcp.adminSet],
   "channels.list": ["query", i.channels.list], "channels.add": ["mutation", i.channels.add], "channels.change": ["mutation", i.channels.change], "channels.remove": ["mutation", i.channels.remove], "channels.test": ["mutation", i.channels.test],
 } as const;

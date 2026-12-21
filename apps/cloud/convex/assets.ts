@@ -5,7 +5,7 @@ import { internal } from "./_generated/api";
 import { internalMutation, internalQuery } from "./_generated/server";
 import { member } from "./access";
 import { DAY, fail } from "./lib";
-import { MAX_SIZE, MIMES } from "./uploads";
+import { MAX_SIZE, MIMES, NOTES } from "./uploads";
 
 export { MAX_SIZE, MIMES };
 
@@ -44,6 +44,41 @@ export const info = internalQuery({
       if (row && row.team === args.team) found.push({ id: row._id as string, name: row.name, mime: row.mime, size: row.size });
     }
     return found;
+  },
+});
+
+/** Customer notes someone uploaded for Create visitors, for the web server to read once. Only their own files no test uses, and only text, CSV or PDF. */
+export const evidence = internalQuery({
+  args: { token: v.string(), team: v.id("teams"), ids: v.array(v.string()) },
+  returns: v.array(v.object({ id: v.string(), name: v.string(), mime: v.string(), url: v.string() })),
+  handler: async (ctx, args) => {
+    const { user } = await member(ctx, args.token, args.team);
+    const found = [];
+    for (const raw of new Set(args.ids.slice(0, 10))) {
+      const id = ctx.db.normalizeId("assets", raw), row = id ? await ctx.db.get(id) : null;
+      if (!row || row.team !== args.team || row.by !== user._id || row.linked || !NOTES.includes(row.mime)) continue;
+      const url = await ctx.storage.getUrl(row.file);
+      if (url) found.push({ id: row._id as string, name: row.name, mime: row.mime, url });
+    }
+    return found;
+  },
+});
+
+/** Deletes customer notes right after they were read. Only the caller's own files that no test uses. Says how many went. */
+export const drop = internalMutation({
+  args: { token: v.string(), team: v.id("teams"), ids: v.array(v.string()) },
+  returns: v.number(),
+  handler: async (ctx, args) => {
+    const { user } = await member(ctx, args.token, args.team);
+    let gone = 0;
+    for (const raw of new Set(args.ids.slice(0, 10))) {
+      const id = ctx.db.normalizeId("assets", raw), row = id ? await ctx.db.get(id) : null;
+      if (!row || row.team !== args.team || row.by !== user._id || row.linked) continue;
+      await ctx.storage.delete(row.file);
+      await ctx.db.delete(row._id);
+      gone++;
+    }
+    return gone;
   },
 });
 

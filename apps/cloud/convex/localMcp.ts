@@ -138,6 +138,7 @@ export const save = internalMutation({
     if ([args.answers, args.question ?? "", args.result ?? ""].some((x) => x.length > 600_000)) fail("invalid", "That answer is too long.");
     const done = args.result !== undefined, failed = !done && args.error !== undefined;
     await ctx.db.patch(j._id, {
+      ...(done || failed ? { input: forgetNotes(j.input) } : {}),
       answers: args.answers, step: Math.max(0, Math.round(args.step)), steps: Math.max(j.steps, Math.round(args.step) + (done ? 0 : 1)),
       question: done || failed ? undefined : args.question, result: args.result, error: args.error?.slice(0, 500),
       status: done ? "done" : failed ? "failed" : j.status === "working" ? "working" : "waiting", ...(args.app ? { app: args.app.slice(0, 40) } : {}), updatedAt: Date.now(),
@@ -208,12 +209,20 @@ export const cancel = internalMutation({
     const j = await jobOf(ctx, team._id, args.uuid);
     if (j.by !== user._id && !atLeast(role, "admin")) fail("forbidden", "Only the person who started this job, or an admin, can cancel it.");
     if (j.status === "waiting" || j.status === "working") {
-      await ctx.db.patch(j._id, { status: "cancelled", question: undefined, answering: undefined, updatedAt: Date.now() });
+      await ctx.db.patch(j._id, { status: "cancelled", input: forgetNotes(j.input), question: undefined, answering: undefined, updatedAt: Date.now() });
       if (j.kind === "match") await releaseMatching(ctx, team._id, j.input);
     }
     return shown((await ctx.db.get(j._id))!);
   },
 });
+
+/** Customer notes a visitors job wrote from are needed only while it runs. Its one-line `basedOn` stays. */
+function forgetNotes(input: string): string {
+  try {
+    const { evidence, ...rest } = JSON.parse(input) as Record<string, unknown>;
+    return evidence === undefined ? input : JSON.stringify(rest);
+  } catch { return input; }
+}
 
 /** A matching job that stops lets go of the audience test's claim, so "Try again" can start another pass. A kept result stays. */
 async function releaseMatching(ctx: MutationCtx, team: Id<"teams">, input: string) {

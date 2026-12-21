@@ -146,6 +146,23 @@ describe("the job queue", () => {
     expect(await code(t.mutation(i.localMcp.save, { ...at(boss), uuid, answers: "{}", step: 1, result: "{}" }))).toBe("invalid");
   });
 
+  test("customer notes in a visitors job are forgotten once the job ends", async () => {
+    const t = start(), boss = (await mac(t, await join(t, "boss@climbos.test", "Boss")))!;
+    const input = JSON.stringify({ kind: "visitors", audience: "bakers", count: 3, evidence: "They left because delivery was slow.", basedOn: "Pasted notes, about 6 words." });
+    const stored = async (uuid: string) => JSON.parse((await t.query(i.localMcp.get, { ...at(boss), uuid })).input) as Record<string, unknown>;
+    const done = await t.mutation(i.localMcp.create, { ...job(boss), input });
+    await t.mutation(i.localMcp.save, { ...at(boss), uuid: done, answers: "{}", step: 0, question: "{}" });
+    expect((await stored(done)).evidence).toBe("They left because delivery was slow.");
+    await t.mutation(i.localMcp.save, { ...at(boss), uuid: done, answers: "{}", step: 1, result: "{}" });
+    expect(await stored(done)).toEqual({ kind: "visitors", audience: "bakers", count: 3, basedOn: "Pasted notes, about 6 words." });
+    const failed = await t.mutation(i.localMcp.create, { ...job(boss), input });
+    await t.mutation(i.localMcp.save, { ...at(boss), uuid: failed, answers: "{}", step: 0, error: "Nope" });
+    expect((await stored(failed)).evidence).toBeUndefined();
+    const cancelled = await t.mutation(i.localMcp.create, { ...job(boss), input });
+    await t.mutation(i.localMcp.cancel, { ...at(boss), uuid: cancelled });
+    expect((await stored(cancelled)).evidence).toBeUndefined();
+  });
+
   test("teams stay apart, and only the person who started a job answers it", async () => {
     const t = start(), boss = await join(t, "boss@climbos.test", "Boss"), ann = await add(t, boss, "ann@example.com", "member", "Ann");
     await prove(t, boss);

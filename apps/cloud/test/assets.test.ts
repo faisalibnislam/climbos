@@ -164,3 +164,45 @@ describe("assets", () => {
     expect(await t.run(async (c) => (await c.db.query("assets").collect()).length)).toBe(600);
   });
 });
+
+describe("visitors from your customers", () => {
+  const notes = (t: T, who: { token: string; team: Id<"teams"> }, over: Partial<{ mime: string; name: string }> = {}) => upload(t, who, { name: "reviews.csv", mime: "text/csv", ...over });
+  test("a CSV of customer notes can be uploaded", async () => {
+    const t = start(), ann = await join(t, "ann@x.test");
+    expect(await code(notes(t, ann))).toBe("ok");
+  });
+  test("the web server reads only the caller's own unused notes, and only text, CSV or PDF", async () => {
+    const t = start(), ann = await join(t, "ann@x.test"), max = await add(t, ann, "max@x.test", "member"), bob = await join(t, "bob@x.test");
+    const csv = await notes(t, ann), pdf = await notes(t, ann, { name: "calls.pdf", mime: "application/pdf" }), png = await notes(t, ann, { name: "a.png", mime: "image/png" });
+    const maxs = await notes(t, max), bobs = await notes(t, bob), used = await notes(t, ann);
+    await t.run(async (c) => { await c.db.patch(used, { linked: true }); });
+    const read = await t.query(i.assets.evidence, { ...ann, ids: [csv, pdf, png, maxs, bobs, used, "nonsense"] });
+    expect(read.map((r) => [r.id, r.name, r.mime])).toEqual([[csv, "reviews.csv", "text/csv"], [pdf, "calls.pdf", "application/pdf"]]);
+    expect(read.every((r) => typeof r.url === "string" && r.url.length > 0)).toBe(true);
+    const viewer = await add(t, ann, "v@x.test", "viewer");
+    expect(await code(t.query(i.assets.evidence, { ...viewer, ids: [csv] }))).toBe("forbidden");
+  });
+  test("notes are deleted right after use; others' files and files a test uses stay", async () => {
+    const t = start(), ann = await join(t, "ann@x.test"), max = await add(t, ann, "max@x.test", "member");
+    const csv = await notes(t, ann), maxs = await notes(t, max), used = await notes(t, ann);
+    await t.run(async (c) => { await c.db.patch(used, { linked: true }); });
+    const files = await t.run(async (c) => (await c.db.get(csv))!.file);
+    expect(await t.mutation(i.assets.drop, { ...ann, ids: [csv, maxs, used, "nonsense"] })).toBe(1);
+    expect(await t.run(async (c) => [await c.db.get(csv), await c.db.system.get(files)])).toEqual([null, null]);
+    expect(await t.run(async (c) => [(await c.db.get(maxs)) !== null, (await c.db.get(used)) !== null])).toEqual([true, true]);
+  });
+  test("a group keeps one line on what it was based on, and forgets it when deleted", async () => {
+    const t = start(), ann = await join(t, "ann@x.test");
+    const line = "From your customers: pasted notes and 2 files, about 3,100 words.";
+    await t.mutation(i.runs.saveSet, { ...ann, id: "g1", name: "Shoppers", about: "Online shoppers", people: "[]", count: 0, basedOn: line });
+    expect((await t.query(i.runs.sets, ann)).find((s) => s.id === "g1")).toMatchObject({ basedOn: line });
+    // A later save without it keeps it.
+    await t.mutation(i.runs.saveSet, { ...ann, id: "g1", name: "Shoppers again", people: "[]", count: 0 });
+    expect((await t.query(i.runs.sets, ann)).find((s) => s.id === "g1")).toMatchObject({ basedOn: line });
+    expect(await code(t.mutation(i.runs.saveSet, { ...ann, id: "g2", name: "X", people: "[]", count: 0, basedOn: "x".repeat(201) }))).toBe("invalid");
+    expect(await code(t.mutation(i.runs.saveSet, { ...ann, id: "g2", name: "X", people: "[]", count: 0, basedOn: "one\ntwo" }))).toBe("invalid");
+    await t.mutation(i.runs.saveSet, { ...ann, id: "g1", name: "Shoppers", people: null, count: 0 });
+    await t.mutation(i.runs.saveSet, { ...ann, id: "g1", name: "Shoppers", people: "[]", count: 0 });
+    expect((await t.query(i.runs.sets, ann)).find((s) => s.id === "g1")?.basedOn).toBe("");
+  });
+});
