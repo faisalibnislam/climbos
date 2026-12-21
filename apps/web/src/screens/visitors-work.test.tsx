@@ -5,7 +5,7 @@ import { personas, type Persona } from "@climbos/engine";
 
 vi.mock("next/navigation", () => ({ useSearchParams: () => new URLSearchParams(), useRouter: () => ({}), usePathname: () => "/" }));
 const { WorkAndMedia } = await import("./visitors");
-const plain = personas[0]!, busy: Persona = { ...plain, work: { level: "director", industry: "industrial software", companySize: "201-1000", buys: "influences" }, media: { networks: ["linkedin", "youtube"], inbox: "overflowing", adBlocker: true } };
+const plain: Persona = { ...personas[0]!, work: undefined, media: undefined }, busy: Persona = { ...plain, work: { level: "director", industry: "industrial software", companySize: "201-1000", buys: "influences" }, media: { networks: ["linkedin", "youtube"], inbox: "overflowing", adBlocker: true } };
 
 test("a person with work and media shows both", () => {
   const out = renderToStaticMarkup(<WorkAndMedia p={busy} set={() => {}} />);
