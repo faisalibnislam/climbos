@@ -1,4 +1,4 @@
-import { v } from "convex/values";
+import { getDocumentSize, v } from "convex/values";
 import { gradeDropped } from "./channels";
 import { afterFinish as searchesAfter } from "./savedSearches";
 import { internal } from "./_generated/api";
@@ -9,14 +9,14 @@ import { leaningsOf } from "./votes";
 import { atLeast, caller, limit, member, membership, type Scope } from "./access";
 import { folderOf } from "./folders";
 import { announce } from "./hooks";
-import { journey } from "./journeys";
+import { AD_DELETED, AD_UNFINISHED, adSide, NOBODY, PAGE_LOST, whoClicked } from "./journeys";
 import { forget } from "./outcomes";
 import { DAY, fail, MINUTE, randomToken, text } from "./lib";
 import { liveViewFor, monthLimit } from "./models";
 import { DOLLAR } from "./money";
 import { monthNow, spentIn } from "./months";
 import * as problems from "./problems";
-import { earlierOf } from "./same";
+import { alone, earlierOf } from "./same";
 import { endIfEmpty } from "./studyEnd";
 import { tellAfter } from "./schedules";
 import { audience, command, pauseReason, relation, runKind, runStatus, signals } from "./schema";
@@ -180,7 +180,10 @@ async function hasRoom(ctx: QueryCtx | MutationCtx, team: Doc<"teams">, user: Id
     if ((now?.cost ?? 0) + (now?.held ?? 0) >= monthLimit(await ctx.db.query("settings").first())) fail("month", "climbOS has reached its limit for this month, so new tests have to wait.");
   }
   const waiting = await ctx.db.query("runs").withIndex("by_team_status", (q) => q.eq("team", team._id).eq("place", "cloud").eq("status", "queued")).take(MOST_WAITING);
-  if (waiting.length + tests > MOST_WAITING) fail("slow_down", "20 tests are waiting already. Let some finish first.");
+  if (waiting.length + tests <= MOST_WAITING) return;
+  // A landing page waits for its ad side, which can sit paused, so letting others finish wouldn't help.
+  const pages = waiting.filter((r) => r.relation === "adToPage" && r.side === 1).length;
+  fail("slow_down", pages ? `20 tests are waiting already, and ${pages} of them ${pages === 1 ? "is a landing page that waits for its" : "are landing pages that wait for their"} ad test. Finish or stop ${pages === 1 ? "that ad test" : "those ad tests"} first.` : "20 tests are waiting already. Let some finish first.");
 }
 /** Puts tests in line once the team's credit and limits have been checked: one, or a pair that starts together or not at all. */
 export async function startRuns(ctx: MutationCtx, team: Doc<"teams">, user: Id<"users"> | undefined, news: New[]) {
@@ -482,6 +485,19 @@ async function hand(ctx: MutationCtx, run: Doc<"runs">, situations: Record<strin
   return { lease, ...(await whole(ctx, run)), command: run.command ?? null, previous: await previousReport(ctx, run), signIn: run.place === "cloud" ? await signIns.open(ctx, run) : null, situations, ad, leanings: await leaningsOf(ctx, run.team) };
 }
 
+/** One claim always looks at the oldest 100 waiting tests. It goes on past tests that can't start yet until it has looked at 500, or read 6 MB of them. */
+const LOOK = 100, MOST_LOOK = 500, MOST_READ = 6_000_000;
+/** Lost tests first, then the line, read one by one so a claim stops at the first test it can hand out. */
+async function* inLine(ctx: MutationCtx, lost: Doc<"runs">[], spent: { read: number }) {
+  yield* lost;
+  let looked = 0;
+  for await (const run of ctx.db.query("runs").withIndex("by_status", (q) => q.eq("place", "cloud").eq("status", "queued"))) {
+    spent.read += getDocumentSize(run);
+    yield run;
+    if (++looked >= MOST_LOOK || (looked >= LOOK && spent.read > MOST_READ)) return;
+  }
+}
+
 /** Hands the oldest waiting test to a runner, or one whose runner went silent. */
 export const claim = internalMutation({
   args: {},
@@ -490,23 +506,31 @@ export const claim = internalMutation({
     const busy = await ctx.db.query("runs").withIndex("by_status", (q) => q.eq("place", "cloud").eq("status", "running")).take(200);
     const paused = await ctx.db.query("runs").withIndex("by_status", (q) => q.eq("place", "cloud").eq("status", "paused")).take(200);
     const lost = [...busy, ...paused].filter((r) => r.lease && (r.leaseUntil ?? 0) < now);
-    const queued = await ctx.db.query("runs").withIndex("by_status", (q) => q.eq("place", "cloud").eq("status", "queued")).take(100);
-    for (const run of [...lost, ...queued]) {
+    // Tests known to be unfinished, so a landing page whose ad side is one of them waits without another read. An ad side is in line before its page.
+    const open = new Set([...busy, ...paused].filter((r) => !r.deletedAt).map((r) => r.uuid)), spent = { read: 0 };
+    for await (const run of inLine(ctx, lost, spent)) {
       if (run.deletedAt) { await ctx.db.patch(run._id, { status: "failed", lease: undefined }); continue; }
       if (run.status === "paused") { await ctx.db.patch(run._id, { lease: undefined, leaseUntil: undefined }); continue; } // waits for its owner, not for a runner
       if (run.attempts >= 4) {
+        if (run.relation === "adToPage" && run.side === 1) { await endPage(ctx, run, PAGE_LOST); continue; }
         await ctx.db.patch(run._id, { status: run.done ? "interrupted" : "failed", lease: undefined, updatedAt: now });
         continue;
       }
+      if (run.status === "queued") open.add(run.uuid);
+      // A landing page waits for its ad side, and ends with it even while its team is at its limit.
+      if (run.relation === "adToPage" && run.side === 1 && run.pair && open.has(run.pair)) continue;
+      const first = await adSide(ctx, run);
+      if (first?.ad) spent.read += getDocumentSize(first.ad);
+      if (first?.says === "wait") continue;
+      if (first?.says === "end") { await endPage(ctx, run, run.done ? AD_DELETED : AD_UNFINISHED); continue; }
       if (run.status === "queued" && busy.filter((b) => b.team === run.team).length >= AT_ONCE) continue;
-      // A landing page waits for its ad side. A lost one asks again, so its next runner gets the same people.
-      const next = await journey(ctx, run);
-      if (next === "wait") continue;
-      if (next && "end" in next) { await endPage(ctx, run, next.end); continue; }
-      if (next) {
-        const people = { visitors: next.clicked, second: undefined };
+      if (first?.says === "play") {
+        // A lost page asks again, so its next runner gets the same people.
+        const { ad, clicked } = await whoClicked(ctx, first.ad);
+        if (!clicked) { await endPage(ctx, run, NOBODY); continue; }
+        const people = { visitors: clicked, second: undefined };
         await ctx.db.patch(run._id, people);
-        return await hand(ctx, { ...run, ...people }, null, next.ad);
+        return await hand(ctx, { ...run, ...people }, null, ad);
       }
       const situations = (run.side ?? 0) >= 1 ? await reasons(ctx, run) : null;
       if (situations === "wait") continue;
@@ -516,17 +540,18 @@ export const claim = internalMutation({
   },
 });
 
-/** Ends a landing page nobody will play. Nobody is told: the ad side has said what happened. One that had begun counts as stopped, and keeps its own words. */
+/** Ends a landing page nobody will play, or play on, and says why. Nobody is told: the ad side has said what happened. One that had begun counts as stopped. */
 async function endPage(ctx: MutationCtx, run: Doc<"runs">, why: string) {
-  const status = run.done ? ("interrupted" as const) : ("failed" as const), said = run.done ? {} : { failure: why };
+  const status = run.done ? ("interrupted" as const) : ("failed" as const);
   await ctx.db.patch(run._id, {
-    status, body: JSON.stringify({ ...(JSON.parse(run.body) as object), status, ...said }), ...(run.done ? {} : { headline: why }),
+    status, body: JSON.stringify({ ...(JSON.parse(run.body) as object), status, failure: why }), headline: why,
     lease: undefined, leaseUntil: undefined, command: undefined, pause: undefined, stage: undefined, updatedAt: Date.now(),
   });
 }
 
 /** The last finished report of the same kind on the same website, to compare with. */
 async function previousReport(ctx: MutationCtx | QueryCtx, run: Doc<"runs">) {
+  if (alone(run)) return null; // before a hundred reports are read for nothing
   const earlier = await ctx.db.query("runs").withIndex("by_team_date", (q) => q.eq("team", run.team).eq("deletedAt", undefined).lt("date", run.date)).order("desc").take(100);
   const match = earlierOf(run, earlier);
   if (!match) return null;

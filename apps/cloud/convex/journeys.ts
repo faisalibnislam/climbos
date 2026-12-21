@@ -8,6 +8,9 @@ export const AD_CLICK = "/ad/own";
 /** What the page side says when it ends without being played. */
 export const NOBODY = "Nobody clicked the ad, so nobody reached the page.";
 export const AD_UNFINISHED = "The ad test didn’t finish, so the page wasn’t tested.";
+/** And when it ends partly played. */
+export const AD_DELETED = "The ad test was deleted, so the page test stopped early.";
+export const PAGE_LOST = "The page test broke off four times, so it was stopped. Start it again to test the page.";
 /** The most visits one test stores: 50 people and 3 who confirm. */
 const MOST_VISITS = 53;
 
@@ -24,16 +27,19 @@ export function clickers(visits: { body: string }[]): number {
 }
 
 /**
- * What a page side does now: wait for its ad side, end with a sentence, or play for the people who clicked.
- * Null for every other test. An ad side is looked up by the pair's id, which is its own uuid.
+ * What the ad side means for its page now: keep waiting, end, or see who clicked. Null for every other test.
+ * An ad side is looked up by the pair's id, which is its own uuid.
  */
-export async function journey(ctx: Pick<QueryCtx, "db">, run: Doc<"runs">): Promise<null | "wait" | { end: string } | { ad: { body: string; visits: string[] }; clicked: number }> {
+export async function adSide(ctx: Pick<QueryCtx, "db">, run: Doc<"runs">): Promise<null | { says: "wait" | "end"; ad: Doc<"runs"> | null } | { says: "play"; ad: Doc<"runs"> }> {
   if (run.relation !== "adToPage" || run.side !== 1) return null;
   const ad = run.pair ? await ctx.db.query("runs").withIndex("by_uuid", (q) => q.eq("uuid", run.pair!)).unique() : null;
   // A deleted test can still say it is queued or running, so this comes before its status.
-  if (!ad || ad.deletedAt || ad.team !== run.team) return { end: AD_UNFINISHED };
-  if (["queued", "running", "paused"].includes(ad.status)) return "wait";
-  if (ad.status !== "finished") return { end: AD_UNFINISHED };
-  const visits = await ctx.db.query("visits").withIndex("by_run", (q) => q.eq("run", ad._id)).take(MOST_VISITS), clicked = clickers(visits);
-  return clicked ? { ad: { body: ad.body, visits: visits.map((x) => x.body) }, clicked } : { end: NOBODY };
+  if (!ad || ad.deletedAt || ad.team !== run.team) return { says: "end", ad };
+  if (["queued", "running", "paused"].includes(ad.status)) return { says: "wait", ad };
+  return { says: ad.status === "finished" ? "play" : "end", ad };
+}
+/** The finished ad side's report and visits, and how many of its people clicked. */
+export async function whoClicked(ctx: Pick<QueryCtx, "db">, ad: Doc<"runs">): Promise<{ ad: { body: string; visits: string[] }; clicked: number }> {
+  const visits = await ctx.db.query("visits").withIndex("by_run", (q) => q.eq("run", ad._id)).take(MOST_VISITS);
+  return { ad: { body: ad.body, visits: visits.map((x) => x.body) }, clicked: clickers(visits) };
 }

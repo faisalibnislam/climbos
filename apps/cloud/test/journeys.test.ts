@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import type { Doc, Id } from "../convex/_generated/dataModel";
 import { internal as i } from "../convex/_generated/api";
 import schema from "../convex/schema";
-import { AD_CLICK, AD_UNFINISHED, clickers, NOBODY } from "../convex/journeys";
+import { AD_CLICK, AD_DELETED, AD_UNFINISHED, clickers, NOBODY, PAGE_LOST } from "../convex/journeys";
 import { b64url, totpAt } from "../convex/lib";
 import { DOLLAR } from "../convex/money";
 import { earlierOf } from "../convex/same";
@@ -210,9 +210,32 @@ describe("the page side gets the people who clicked", () => {
     expect(await claim(t)).toBeNull();
     const page = (await sides())[1]!;
     expect(page.status).toBe("interrupted");
-    expect(page.headline).toBeUndefined();
+    expect(page.headline).toBe(AD_DELETED);
     expect(page.lease).toBeUndefined();
-    expect(JSON.parse(page.body)).toMatchObject({ status: "interrupted" });
+    expect(JSON.parse(page.body)).toMatchObject({ status: "interrupted", failure: AD_DELETED });
+  });
+
+  test("a page whose runner was lost four times ends with a sentence, played partly or not at all", async () => {
+    for (const [done, status] of [[0, "failed"], [1, "interrupted"]] as const) {
+      const t = start(), ann = await ready(t), { page, sides } = await pair(t, ann);
+      await playAd(t, five);
+      await patch(t, page._id, { attempts: 4, done });
+      expect(await claim(t)).toBeNull();
+      const ended = (await sides())[1]!;
+      expect(ended).toMatchObject({ status, headline: PAGE_LOST });
+      expect(JSON.parse(ended.body)).toMatchObject({ status, failure: PAGE_LOST });
+    }
+  });
+
+  test("Finish now on a waiting page keeps it waiting, and its runner is told once the ad is done", async () => {
+    const t = start(), ann = await ready(t), { ad, page, sides } = await pair(t, ann);
+    expect((await claim(t))?.uuid).toBe(ad.uuid);
+    await t.mutation(i.runs.control, { ...ann, uuid: page.uuid, command: "finish" });
+    expect(await claim(t)).toBeNull();
+    expect((await sides())[1]).toMatchObject({ status: "queued", attempts: 0 });
+    const lease = (await sides())[0]!.lease!;
+    await t.mutation(i.runs.save, { uuid: ad.uuid, by: { lease }, status: "finished", done: 5, visits: five.map((x, n) => ({ visit: `V0${n + 1}`, body: x.body })) });
+    expect(await claim(t)).toMatchObject({ uuid: page.uuid, command: "finish", visitors: 2 });
   });
 
   test("a page side stopped while it waited never starts", async () => {
@@ -251,4 +274,47 @@ test("only an email test may name fetched pictures", async () => {
   const no = "Only an email test can use pictures fetched from an email.";
   for (const type of ["page", "searchAd"]) expect(await message(create(t, ann, subject(type, "Flyer", [file(1)])))).toBe(no);
   for (const type of ["newsletter", "coldEmail"]) expect(await message(create(t, ann, subject(type, "News", Array.from({ length: 20 }, (_, n) => file(n)))))).toBe("ok");
+});
+
+describe("the line of waiting tests", () => {
+  /** Tests put straight in line, oldest first. */
+  const inLine = (t: T, who: Who, list: Partial<Doc<"runs">>[]) => t.run(async (c) => {
+    for (const r of list) await c.db.insert("runs", { team: who.team, uuid: crypto.randomUUID(), host: "larkfield.example", body: site, status: "queued", visitors: 5, done: 0, charged: 0, held: 0, limit: DOLLAR, attempts: 0, place: "cloud", source: "web", date: 1, updatedAt: 1, ...r });
+  });
+  const heldPages = (count: number, ad: Partial<Doc<"runs">>) => Array.from({ length: count }, (_, n) => [
+    { uuid: `ad-${n}`, pair: `ad-${n}`, side: 0, relation: "adToPage" as const, subject: "searchAd", ...ad },
+    { uuid: `page-${n}`, pair: `ad-${n}`, side: 1, relation: "adToPage" as const },
+  ]).flat();
+
+  test("100 pages held by paused ads don't block the ordinary test behind them", async () => {
+    const t = start(), ann = await ready(t);
+    await inLine(t, ann, [...heldPages(100, { status: "paused", pause: "limit" }), { uuid: "ordinary", date: 2 }]);
+    expect((await claim(t))?.uuid).toBe("ordinary");
+    expect(await claim(t)).toBeNull();
+  });
+  test("nor does a team at its own limit, with a long line of its own", async () => {
+    const t = start(), ann = await ready(t), { createTeam } = await import("../convex/teams");
+    const bo = await t.run(async (c) => createTeam(c, (await c.db.query("users").first())!._id, "Bo"));
+    await inLine(t, ann, [...Array.from({ length: 10 }, () => ({ status: "running" as const, lease: "x", leaseUntil: Date.now() + 60_000 })), ...Array.from({ length: 150 }, () => ({})), { uuid: "bo", team: bo, date: 2 }]);
+    expect((await claim(t))?.uuid).toBe("bo");
+  });
+  test("one claim reads a bounded part of a very long line", async () => {
+    const t = start(), ann = await ready(t), big = JSON.stringify({ text: "x".repeat(60_000) });
+    await inLine(t, ann, [...heldPages(150, { status: "paused", pause: "limit" }).map((r) => (r.side ? { ...r, body: big } : r)), { uuid: "far", date: 2 }]);
+    // 6 MB of waiting tests is about 100 of these, so the one behind 150 of them has to wait.
+    expect(await claim(t)).toBeNull();
+  });
+  test("a page whose ad failed ends even while its team is at its limit; one whose ad finished waits its turn", async () => {
+    const t = start(), ann = await ready(t), { ad, sides } = await pair(t, ann), second = await pair(t, ann);
+    await patch(t, ad._id, { status: "failed" }); await patch(t, second.ad._id, { status: "finished" });
+    await inLine(t, ann, Array.from({ length: 10 }, () => ({ status: "running" as const, lease: "x", leaseUntil: Date.now() + 60_000 })));
+    expect(await claim(t)).toBeNull();
+    expect((await sides())[1]).toMatchObject({ status: "failed", headline: AD_UNFINISHED });
+    expect((await second.sides())[1]).toMatchObject({ status: "queued", attempts: 0 });
+  });
+  test("a full line says when landing pages are what fills it", async () => {
+    const t = start(), ann = await ready(t);
+    await inLine(t, ann, heldPages(20, { status: "paused", pause: "limit" }));
+    expect(await message(create(t, ann, site))).toBe("20 tests are waiting already, and 20 of them are landing pages that wait for their ad test. Finish or stop those ad tests first.");
+  });
 });
