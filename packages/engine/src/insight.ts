@@ -2,7 +2,7 @@
 // No Claude here. Every number comes from the visit records.
 import { block, escapeHtml as e, mark, pct, plural, portrait, type FaceSource } from "./figures.ts";
 import { dropOffs, dropText } from "./summary.ts";
-import { completed, hostOf, isFriction, title, viewport, type Check, type CheckArea, type Device, type Finding, type FindingArea, type Run, type Step, type Visit } from "./types.ts";
+import { completed, hostOf, isFriction, madeSince, title, viewport, type Check, type CheckArea, type Device, type Finding, type FindingArea, type Run, type Step, type Visit } from "./types.ts";
 
 // Page maps
 
@@ -162,6 +162,9 @@ export function why(run: Run, f: Finding): Why {
   const at = f.evidence.flatMap((x) => { const s = run.visits.find((v) => v.id === x.visitor)?.steps[x.step]; return s ? [s] : []; }), page = at[0] && pathOf(at[0].url, home);
   if (page) { const saw = done.filter((v) => v.steps.some((s) => pathOf(s.url, home) === page)).length; points.push(`It’s on a page ${saw === n && n > 1 ? `all ${n}` : `${saw} of ${n}`} ${n === 1 ? "visitor" : "visitors"} opened.`); }
   const check = measuredBy(run, f), dead = at.some((s) => s.nothingHappened), proof = dead ? "a recorded click that did nothing" : check ? `a measurement: ${check.title.toLowerCase()}` : null;
+  // Reports since engine 3 rank a finding by what happened. Older ones have no `measured`, so their text is as it was.
+  const m = f.measured;
+  if (m) points.push(`Severity comes from what happened: ${m.hit} hit it and ${m.stopped} couldn’t go on.${m.writer !== f.severity ? ` The report’s writer rated it ${title("severity", m.writer).toLowerCase()}.` : ""}`);
   return { points, confidence: `Seen by ${plural(who.length, "visitor")}${proof ? ` and confirmed by ${proof}` : ""}.` };
 }
 
@@ -190,7 +193,9 @@ export function wordsAndTrust(run: Run) {
 
 export const whyHtml = (run: Run, f: Finding) => { const w = why(run, f); return `<p class=rf-why><b>Why it ranks here</b> ${e(w.points.join(" "))} <em>${e(w.confidence)}${f.shown === "yes" ? " A second look at the screens agreed." : f.shown === "partly" ? ` A second look agreed in part${f.shownWhy ? `: ${e(f.shownWhy)}` : "."}` : ""}</em></p>`; };
 /** The findings a second look couldn't confirm. Not deleted, because a screen doesn't show everything. */
-export const unsure = (run: Run) => { const all = run.analysis?.unsure ?? []; return all.length ? block("Check with people", "These were written down, but a second look at the screens couldn’t confirm them. They may still be true.", `<ul class=rf-ask>${all.map((f) => `<li><b>${e(f.title)}</b><p>${e(f.detail)}</p>${f.shownWhy ? `<small>${e(f.shownWhy)}</small>` : ""}</li>`).join("")}</ul>`) : ""; };
+/** The line under "Check with people". Since engine 3 a finding also moves there when no quote and screen back it up. */
+export const unsureNote = (run: Pick<Run, "engine">) => madeSince(run, 3) ? "These were written down, but the screens and quotes couldn’t confirm them. They may still be true." : "These were written down, but a second look at the screens couldn’t confirm them. They may still be true.";
+export const unsure = (run: Run) => { const all = run.analysis?.unsure ?? []; return all.length ? block("Check with people", unsureNote(run), `<ul class=rf-ask>${all.map((f) => `<li><b>${e(f.title)}</b><p>${e(f.detail)}</p>${f.shownWhy ? `<small>${e(f.shownWhy)}</small>` : ""}</li>`).join("")}</ul>`) : ""; };
 
 export const insightCss = `
 .rf h3{font-size:15px;font-weight:650;margin:22px 0 8px}.rf-two>div>h3:first-child{margin-top:0}

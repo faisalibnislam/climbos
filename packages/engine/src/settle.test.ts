@@ -1,6 +1,7 @@
 import { describe, expect, test } from "vitest";
 import raw from "../shared/examples.json" with { type: "json" };
-import { hasProof, needsProof, scorecard, settle, type Analysis, type Finding, type Run } from "./index.ts";
+import { createHash } from "node:crypto";
+import { hasProof, measuredSeverity, needsProof, quickFigures, reportHtml, unsure, unsureNote, scorecard, settle, stopped, TRAITS, why, type Analysis, type Finding, type Leave, type Run, type Severity, type Trait, type Visit } from "./index.ts";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const base = (raw as any).run as Run;
@@ -73,9 +74,158 @@ describe("needsProof", () => {
   });
 });
 
-describe("settle", () => {
-  test("for now, it asks for proof", () => {
-    const run = runWith((s) => { s.act.comment = ""; }), a = analysisOf(run, [finding("kept", [good]), finding("quiet", [other])]);
-    expect(settle(run, a)).toEqual(needsProof(run, a));
+describe("a failed measured check is proof", () => {
+  test("a finding with a check stays without a quote and a screen", () => {
+    const run = runWith((s) => { s.act.comment = ""; });
+    const out = needsProof(run, analysisOf(run, [{ ...finding("measured", [other]), check: "contrast" }, finding("quiet", [other])]));
+    expect(out.findings.map((f) => [f.id, f.title])).toEqual([["F1", "measured"]]);
+    expect(out.unsure!.map((f) => f.title)).toEqual(["quiet"]);
+  });
+  test("settle finds the check before it asks for proof", () => {
+    const run = runWith((s) => { s.act.comment = ""; });
+    run.audit!.checks.push({ ...run.audit!.checks.find((c) => c.result === "fail")!, id: "links-broken", area: "links" });
+    const out = settle(run, analysisOf(run, [{ ...finding("dead links", [other]), area: "navigation" }, { ...finding("quiet", [other]), area: "trust" }]));
+    expect(out.findings.map((f) => [f.title, f.check])).toEqual([["dead links", "links-broken"]]);
+    expect(out.unsure!.map((f) => [f.title, f.check])).toEqual([["quiet", undefined]]);
   });
 });
+
+// Severity from what happened
+
+const middling = Object.fromEntries(TRAITS.map((t) => [t, 50])) as Record<Trait, number>;
+/** A run of `n` finished visits by V01's person with every trait in the middle, who left satisfied. */
+function crowd(n = 10): Run {
+  const run = structuredClone(base), v = run.visits[0]!;
+  run.visits = Array.from({ length: n }, (_, i) => ({ ...structuredClone(v), id: `V${String(i + 1).padStart(2, "0")}`, persona: { ...v.persona, ...middling }, leaveReason: "satisfied" as Leave, interview: { ...v.interview!, task_outcome: "completed" as const } }));
+  return run;
+}
+const ids = (from: number, to: number) => Array.from({ length: to - from + 1 }, (_, i) => `V${String(from + i).padStart(2, "0")}`);
+const hitBy = (visitors: string[], writer: Severity = "low"): Finding => ({ ...finding("a", [good]), severity: writer, visitors });
+const leave = (run: Run, who: string[], why: Leave = "frustrated") => { for (const v of run.visits) if (who.includes(v.id)) v.leaveReason = why; };
+
+describe("stopped", () => {
+  const one = (change: (v: Visit, run: Run) => void) => { const run = crowd(1); change(run.visits[0]!, run); return stopped(run, run.visits[0]!); };
+  test("leaving over a problem, giving up, or missing the goal stops a visit", () => {
+    expect(one(() => {})).toBe(false);
+    expect(one((v) => { v.leaveReason = "frustrated"; })).toBe(true);
+    expect(one((v) => { v.interview!.task_outcome = "gave_up"; })).toBe(true);
+    expect(one((_, run) => { run.setup.goal = { page: "/thanks" }; })).toBe(true);
+    expect(one((v, run) => { run.setup.goal = { page: "/thanks" }; v.reachedAt = 3; })).toBe(false);
+  });
+});
+
+describe("measuredSeverity", () => {
+  test("3 of 10 hit it and 2 of them left frustrated: critical", () => {
+    const run = crowd();
+    leave(run, ["V01", "V02"]);
+    expect(measuredSeverity(run, hitBy(ids(1, 3)))).toEqual({ severity: "critical", hit: 3, stopped: 2 });
+  });
+  test("5 of 10 hit it and nobody stopped: high. 2 of 10 with the writer saying low: medium", () => {
+    const run = crowd();
+    expect(measuredSeverity(run, hitBy(ids(1, 5)))).toEqual({ severity: "high", hit: 5, stopped: 0 });
+    expect(measuredSeverity(run, hitBy(ids(1, 2), "low"))).toEqual({ severity: "medium", hit: 2, stopped: 0 });
+    expect(measuredSeverity(run, hitBy(ids(1, 1), "low"))).toEqual({ severity: "low", hit: 1, stopped: 0 });
+  });
+  test("the writer raises it one step at most, and never lowers it", () => {
+    const run = crowd();
+    expect(measuredSeverity(run, hitBy(ids(1, 1), "critical")).severity).toBe("medium");
+    expect(measuredSeverity(run, hitBy(ids(1, 1), "medium")).severity).toBe("medium");
+    expect(measuredSeverity(run, hitBy(ids(1, 5), "low")).severity).toBe("high");
+    expect(measuredSeverity(run, hitBy(ids(1, 5), "critical")).severity).toBe("critical");
+  });
+  test("two who hit it and stopped, both out of character, count as one: high", () => {
+    const run = crowd();
+    for (const v of run.visits.slice(0, 2)) { v.persona.frustrationTolerance = 90; v.leaveReason = "frustrated"; }
+    expect(measuredSeverity(run, hitBy(ids(1, 2)))).toEqual({ severity: "high", hit: 2, stopped: 2 });
+  });
+  test("a quick check of 3: one who hit it and stopped is critical", () => {
+    const run = crowd(3);
+    leave(run, ["V01"], "confused");
+    expect(measuredSeverity(run, hitBy(["V01"]))).toEqual({ severity: "critical", hit: 1, stopped: 1 });
+  });
+  test("in a goal test, someone who hit it and never got there stopped", () => {
+    const run = crowd();
+    run.setup.goal = { text: "Thanks for your order" };
+    for (const v of run.visits) v.reachedAt = 4;
+    delete run.visits[0]!.reachedAt;
+    expect(measuredSeverity(run, hitBy(ids(1, 3)))).toEqual({ severity: "high", hit: 3, stopped: 1 });
+  });
+  test("only finished visits count", () => {
+    const run = crowd();
+    run.visits[9]!.status = { failed: { _0: "Claude" } };
+    leave(run, ["V10"]);
+    expect(measuredSeverity(run, hitBy(["V10", "V01"]))).toEqual({ severity: "low", hit: 1, stopped: 0 });
+  });
+});
+
+describe("settle", () => {
+  test("asks for proof first", () => {
+    const run = runWith((s) => { s.act.comment = ""; }), a = analysisOf(run, [finding("kept", [good]), finding("quiet", [other])]);
+    const out = settle(run, a), proof = needsProof(run, a);
+    expect(out.findings.map((f) => f.title)).toEqual(proof.findings.map((f) => f.title));
+    expect(out.unsure).toEqual(proof.unsure);
+  });
+  test("gives each kept finding its measured severity, worst first, numbered from F1", () => {
+    const run = crowd();
+    leave(run, ["V01", "V02"]);
+    const a = analysisOf(run, [hitBy(ids(3, 4), "critical"), hitBy(ids(5, 9), "low"), hitBy(ids(1, 3), "low"), hitBy(ids(3, 8), "medium")]);
+    const out = settle(run, a);
+    expect(out.findings.map((f) => [f.id, f.severity, f.visitors.length, f.measured])).toEqual([
+      ["F1", "critical", 3, { hit: 3, stopped: 2, writer: "low" }],
+      ["F2", "high", 6, { hit: 6, stopped: 0, writer: "medium" }],
+      ["F3", "high", 5, { hit: 5, stopped: 0, writer: "low" }],
+      ["F4", "high", 2, { hit: 2, stopped: 0, writer: "critical" }],
+    ]);
+  });
+});
+
+describe("why it ranks here", () => {
+  test("names what happened, and the writer's rating when it differs", () => {
+    const run = crowd();
+    leave(run, ["V01", "V02"]);
+    const [f] = settle(run, analysisOf(run, [hitBy(ids(1, 3), "low")])).findings;
+    expect(why(run, f!).points.at(-1)).toBe("Severity comes from what happened: 3 hit it and 2 couldn’t go on. The report’s writer rated it low.");
+    const [same] = settle(run, analysisOf(run, [hitBy(ids(1, 3), "critical")])).findings;
+    expect(why(run, same!).points.at(-1)).toBe("Severity comes from what happened: 3 hit it and 2 couldn’t go on.");
+  });
+});
+
+describe("what settle moved, in reports made since", () => {
+  const made = (run: Run, version?: number): Run => ({ ...run, ...(version ? { engine: { version, prompts: "", models: {} } } : {}) });
+  const quick = (findings: Finding[], unsure?: Finding[], version = 3) => { const run = crowd(3); run.setup.quick = true; run.analysis = analysisOf(run, findings, unsure); return quickFigures(made(run, version)); };
+  const asked = { ...finding("asked", []), id: "U1", shownWhy: WHY };
+  test("a quick check with every finding moved says how many are left to check, not that nothing stood out", () => {
+    const html = quick([], [asked, { ...asked, id: "U2" }]);
+    expect(html).toContain("2 more to check with people.");
+    expect(html).not.toContain("No problems stood out.");
+  });
+  test("a quick check with findings and one moved says so after them", () => {
+    expect(quick([hitBy(["V01"])], [asked])).toContain("1 more to check with people.");
+    expect(quick([hitBy(["V01"])])).not.toContain("to check with people");
+    expect(quick([])).toContain("No problems stood out.");
+  });
+  test("the Check with people note covers both reasons, but older reports keep theirs", () => {
+    const run = runWith();
+    run.analysis = { ...run.analysis!, unsure: [asked] };
+    const OLD = "These were written down, but a second look at the screens couldn’t confirm them. They may still be true.";
+    expect(unsureNote(run)).toBe(OLD);
+    expect(unsureNote(made(run, 2))).toBe(OLD);
+    expect(unsureNote(made(run, 3))).toBe("These were written down, but the screens and quotes couldn’t confirm them. They may still be true.");
+    expect(unsure(made(run, 3))).toContain(unsureNote(made(run, 3)));
+    expect(unsure(run)).toContain(OLD);
+  });
+});
+
+// Review focus 1: a report written before this phase reads exactly as it did.
+describe("a report written before severity was measured", () => {
+  test("keeps its why text and its report HTML", () => {
+    expect(base.analysis!.findings.map((f) => why(base, f))).toEqual(WHY_BEFORE);
+    expect(createHash("sha256").update(reportHtml(base)).digest("hex")).toBe(HTML_BEFORE);
+  });
+});
+const WHY_BEFORE = [
+  { points: ["5 of 5 visitors hit it.", "2 of them left because something was hard.", "It’s on a page all 5 visitors opened."], confidence: "Seen by 5 visitors." },
+  { points: ["1 of 5 visitors hit it.", "They didn’t leave over it."], confidence: "Seen by 1 visitor." },
+  { points: ["1 of 5 visitors hit it.", "They didn’t leave over it."], confidence: "Seen by 1 visitor." },
+];
+const HTML_BEFORE = "9fc190a661f65cd7f1547bc560ff6ec562f7bf699f3680a884df21c3a81a58b6";

@@ -102,6 +102,8 @@ export type Finding = {
   problem?: string; before?: string[];
   /** The measured check that failed for the same reason. When it passes, the problem is gone. */
   check?: string;
+  /** How many finished visits hit it and how many of those couldn't go on, which set its severity, and what the report's writer rated it. Older reports have none. */
+  measured?: { hit: number; stopped: number; writer: Severity };
 };
 export type Analysis = {
   headline: string; summary: string; understood: string[]; features: { name: string; primary: boolean; visitors: string[] }[]; findings: Finding[];
@@ -150,6 +152,8 @@ export const isFriction = (l: Leave) => FRICTION.includes(l);
 export const is = (s: VisitStatus, kind: "waiting" | "browsing" | "interview" | "finished" | "stopped" | "failed") => kind in s;
 export const isComplete = (v: Visit) => "finished" in v.status && v.interview != null;
 export const completed = (r: Run) => r.visits.filter(isComplete);
+/** True for a report made by this version of the engine or a later one. Older reports have no version. */
+export const madeSince = (r: Pick<Run, "engine">, version: number) => (r.engine?.version ?? 0) >= version;
 export const hostOf = (url: string) => new URL(url).hostname.replace(/^www\./, "");
 /** What a report calls what was tested: a website's host, or a page's title. A page is played on the scene's address, which nobody should see. */
 export const nameOf = (run: Pick<Run, "setup">) => (run.setup.subject ? run.setup.subject.title.trim() || "Untitled page" : hostOf(run.setup.url));

@@ -3,7 +3,7 @@ import { describe, expect, test } from "vitest";
 import raw from "../shared/examples.json" with { type: "json" };
 import recorded from "./kinds/website-request.json" with { type: "json" };
 import * as E from "./index.ts";
-import { outOfCharacter, transcript, weightOf, type Leave, type Run, type Trait, type Visit } from "./index.ts";
+import { characterTag, outOfCharacter, transcript, weightOf, whyOutOfCharacter, type Leave, type Run, type Trait, type Visit } from "./index.ts";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const base = (raw as any).run as Run, old = (raw as any).previous as Run;
@@ -97,5 +97,33 @@ describe("the analyst", () => {
   });
   test("without flagged visits, the request is the recorded one", async () => {
     expect(JSON.parse(JSON.stringify(await asked(base)))).toEqual(recorded.analyse);
+  });
+});
+
+describe("tests of other kinds", () => {
+  const asPage = (run: Run): Run => ({ ...run, setup: { ...run.setup, subject: { type: "page", title: "Spring flyer", text: "Come to the fair", files: [], fields: {} } } }) as Run;
+  test("the screen-count and failed-click rules are for websites only", () => {
+    for (const v of [visit({ patience: 90 }, "bored", 1), visit({ frustrationTolerance: 80 }, "frustrated", 2), visit({ techSkill: 90 }, "confused", 4)]) {
+      expect(whyOutOfCharacter(v)).toBeDefined();
+      expect(whyOutOfCharacter(v, false)).toBeUndefined();
+      expect(outOfCharacter(asPage(runOf(v)))).toEqual([]);
+    }
+  });
+  test("the price and trust rules still apply", () => {
+    expect(outOfCharacter(asPage(runOf(visit({ trustThreshold: 10 }, "lost_trust", 2))))).toEqual([{ visit: "V01", why: "Trusts easily, but left over trust." }]);
+  });
+});
+
+describe("the tag in the replay", () => {
+  const odd = visit({ trustThreshold: 10 }, "lost_trust", 2);
+  const made = (version?: number, page = false): Run => { const run = runOf(odd); if (version) run.engine = { version, prompts: "", models: {} }; if (page) run.setup = { ...run.setup, subject: { type: "page", title: "Flyer", text: "", files: [], fields: {} } } as Run["setup"]; return run; };
+  test("shows only on reports made since people were flagged", () => {
+    expect(characterTag(made(), odd)).toBeUndefined();
+    expect(characterTag(made(2), odd)).toBeUndefined();
+    expect(characterTag(made(3), odd)).toBe("Trusts easily, but left over trust.");
+  });
+  test("follows the kind of test", () => {
+    const quick = visit({ patience: 90 }, "bored", 1), run = made(3, true);
+    expect(characterTag(run, quick)).toBeUndefined();
   });
 });

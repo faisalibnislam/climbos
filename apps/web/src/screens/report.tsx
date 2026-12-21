@@ -1,7 +1,7 @@
 "use client";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
-import { chatApp, checks as squares, colorsOn, CONTEXT, completed, describe, faceUrl, figureCss, overview, groupKinds, groupRows, ids, isComplete, isFriction, isSmall, needsCaution, one, scorecard, stats, technical, why, title, whole, about as summary, type Check, type CheckArea, type Finding, type GroupKind, type Run, type Severity, type Visit, whyOutOfCharacter } from "@climbos/engine";
+import { chatApp, checks as squares, colorsOn, CONTEXT, completed, describe, faceUrl, figureCss, overview, groupKinds, groupRows, ids, isComplete, isFriction, isSmall, needsCaution, one, scorecard, stats, technical, why, title, whole, about as summary, type Check, type CheckArea, type Finding, type GroupKind, type Run, type Severity, type Visit, characterTag, unsureNote } from "@climbos/engine";
 import { call, refresh, useAct, useData } from "@/lib/call";
 import { download as fetchFile } from "@/lib/download";
 import { plural, when } from "@/lib/format";
@@ -151,10 +151,10 @@ function Findings({ run, id, go }: { run: Run; id: string; go: Go }) {
   if (!all.length) return <><Empty icon="circle-check" title="No problems stood out" text={`${wordsOf(run.setup).Many} got around without trouble.`} /><Unsure run={run} /></>;
   return <div className="flex flex-col gap-3"><FindingsView run={run} id={id} all={all} card={(f) => <FindingCard key={f.id} run={run} id={id} finding={f} go={go} />} /><Unsure run={run} /></div>;
 }
-/** Findings a second look at the screens couldn't confirm. */
+/** Findings a second look at the screens couldn't confirm, or that no quote and screen back up. */
 function Unsure({ run }: { run: Run }) {
   const all = run.analysis?.unsure ?? [];
-  return all.length > 0 && <div className="pt-5"><Section heading="Check with people" note="These were written down, but a second look at the screens couldn’t confirm them. They may still be true."><ul className="flex flex-col gap-3">{all.map((f) => <Point key={f.id} icon="circle-question" head={f.title}>{f.shownWhy || f.detail}</Point>)}</ul></Section></div>;
+  return all.length > 0 && <div className="pt-5"><Section heading="Check with people" note={unsureNote(run)}><ul className="flex flex-col gap-3">{all.map((f) => <Point key={f.id} icon="circle-question" head={f.title}>{f.shownWhy || f.detail}</Point>)}</ul></Section></div>;
 }
 function Why({ run, finding: f }: { run: Run; finding: Finding }) {
   const w = why(run, f);
@@ -184,7 +184,7 @@ function FindingCard({ run, id, finding: f, go }: { run: Run; id: string; findin
 }
 
 /** A visit in the replay. In a combined report it comes from one audience's test, under a key that doesn't repeat. */
-export type Entry = { key: string; uuid: string; visit: Visit; audience?: { name: string; color: string } };
+export type Entry = { key: string; uuid: string; visit: Visit; audience?: { name: string; color: string }; /** The test the visit came from, when it isn't the one on screen. */ run?: Run };
 export function Replay({ run, id, visitor, step, go, entries, only }: { run?: Run; id?: string; visitor: string | null; step: number; go: Go; entries?: Entry[]; /** Keeps only the visits that pass, such as the Visitors tab's filters. */ only?: (e: Entry) => boolean }) {
   const visits = useMemo<Entry[]>(() => (entries ?? run!.visits.map((x) => ({ key: x.id, uuid: id!, visit: x }))).filter((e) => e.visit.steps.length && (!only || only(e))), [entries, run, id, only]);
   const e = visits.find((x) => x.key === visitor) ?? visits[0], v = e?.visit, list = useRef<HTMLUListElement>(null);
@@ -204,12 +204,13 @@ export function Replay({ run, id, visitor, step, go, entries, only }: { run?: Ru
     return () => removeEventListener("keydown", key);
   });
   if (!e || !v) return <Empty icon="users" title="No visits" />;
-  const odd = (x: Visit) => { const why = whyOutOfCharacter(x); return why ? <CharacterTag why={why} /> : null; };
+  // The tag shows only on reports made since people were flagged, and follows the kind of test.
+  const odd = (x: Visit, from = run) => { const why = from && characterTag(from, x); return why ? <CharacterTag why={why} /> : null; };
   const s = v.steps[i]!, sad = isNegative(s.act.mood), uuid = e.uuid;
   return (
     <div className="flex min-h-0 flex-1 max-md:flex-col">
       <ul ref={list} className="flex shrink-0 gap-0.5 overflow-auto border-line-2 bg-surface-2 p-3 max-md:border-b md:w-54 md:flex-col md:border-r">
-        {visits.map(({ key, visit: x, audience }) => <li key={key} className="shrink-0"><button type="button" aria-current={x === v || undefined} onClick={() => go("visitors", key, 0)} className={cx("flex min-h-11 w-full items-center gap-2 rounded-control px-2 py-1 text-left", x === v ? "bg-press" : "hover:bg-hover")}><Badge person={x.persona} size={30} /><span className="flex min-w-0 flex-1 flex-col"><span className="flex w-full min-w-0 items-center gap-1.5"><span className={cx("min-w-0 truncate", x === v && "font-medium")}>{x.persona.name}, {x.persona.age}</span>{odd(x)}</span>{audience && <span className="flex w-full items-center gap-1.5 truncate text-caption text-fg-2"><span aria-hidden className="size-2 shrink-0 rounded-full" style={{ background: audience.color }} />{audience.name}</span>}<span className={cx("w-full truncate text-caption font-normal", isFriction(x.leaveReason) ? "text-amber" : "text-fg-2")}>{isComplete(x) ? title("leave", x.leaveReason) : "Didn’t finish"}</span></span>{!entries && counts.get(x.id) ? <span className="flex items-center gap-1 text-caption tabular-nums text-sage" title={plural(counts.get(x.id)!, "open thread")}><Icon name="message" size={10} />{counts.get(x.id)}</span> : null}</button></li>)}
+        {visits.map(({ key, visit: x, audience, run: from }) => <li key={key} className="shrink-0"><button type="button" aria-current={x === v || undefined} onClick={() => go("visitors", key, 0)} className={cx("flex min-h-11 w-full items-center gap-2 rounded-control px-2 py-1 text-left", x === v ? "bg-press" : "hover:bg-hover")}><Badge person={x.persona} size={30} /><span className="flex min-w-0 flex-1 flex-col"><span className="flex w-full min-w-0 items-center gap-1.5"><span className={cx("min-w-0 truncate", x === v && "font-medium")}>{x.persona.name}, {x.persona.age}</span>{odd(x, from)}</span>{audience && <span className="flex w-full items-center gap-1.5 truncate text-caption text-fg-2"><span aria-hidden className="size-2 shrink-0 rounded-full" style={{ background: audience.color }} />{audience.name}</span>}<span className={cx("w-full truncate text-caption font-normal", isFriction(x.leaveReason) ? "text-amber" : "text-fg-2")}>{isComplete(x) ? title("leave", x.leaveReason) : "Didn’t finish"}</span></span>{!entries && counts.get(x.id) ? <span className="flex items-center gap-1 text-caption tabular-nums text-sage" title={plural(counts.get(x.id)!, "open thread")}><Icon name="message" size={10} />{counts.get(x.id)}</span> : null}</button></li>)}
       </ul>
       <div className="relative min-h-0 flex-1 overflow-y-auto">
         <div className="mx-auto flex max-w-[808px] flex-col gap-3.5 p-gutter">

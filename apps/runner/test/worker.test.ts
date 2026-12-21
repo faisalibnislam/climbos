@@ -91,6 +91,8 @@ describe("cloud tests", () => {
     expect(run.visits[0]!.steps[3]!.stoppedAt).toBe("Send message");
     expect(run.visits[0]!.steps[0]!.point).toEqual([80, 195]);
     expect(run.analysis!.findings.map((f) => [f.title, f.visitors])).toEqual([["Dead <button>", ["V01", "V02"]]]);
+    // Its severity comes from what happened to the two visitors.
+    expect(run.analysis!.findings[0]!.measured?.hit).toBe(2);
     expect(db.score).toBeGreaterThan(0);
     expect(new Set(db.images)).toEqual(new Set(["home-desktop.jpg", "home-phone.jpg", ...[1, 2].flatMap((v) => [0, 1, 2, 3, 4].map((s) => `V0${v}-0${s}.jpg`))]));
     expect(web.to("/submitted")).toEqual([]);

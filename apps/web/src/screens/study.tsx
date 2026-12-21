@@ -271,7 +271,7 @@ function MergedCard({ parts, m, color, weight, go }: { parts: Part[]; m: MergedF
 
 function Visitors({ parts, color, go, visitor, step }: { parts: Part[]; color: (p: Part) => string; go: Go; visitor: string | null; step: number }) {
   const [only, setOnly] = useState<string | null>(null);
-  const entries = useMemo<Entry[]>(() => parts.flatMap((p, n) => (only && only !== p.uuid ? [] : p.run.visits.map((v) => ({ key: `${n + 1}-${v.id}`, uuid: p.uuid, visit: v, audience: { name: p.name, color: color(p) } })))), [parts, only, color]);
+  const entries = useMemo<Entry[]>(() => parts.flatMap((p, n) => (only && only !== p.uuid ? [] : p.run.visits.map((v) => ({ key: `${n + 1}-${v.id}`, uuid: p.uuid, visit: v, audience: { name: p.name, color: color(p) }, run: p.run })))), [parts, only, color]);
   const chip = (on: boolean) => cx("flex h-7 shrink-0 items-center gap-1.5 rounded-control border px-2.5", on ? "border-leaf bg-lime-soft/50 font-medium" : "border-line-2 hover:bg-hover");
   return (
     <div className="flex min-h-0 flex-1 flex-col">
