@@ -4,7 +4,7 @@ import { landingChecks, phrase, shouted } from "./adChecks.ts";
 import { AD_ACTIONS, AD_ENGLISH } from "./adWords.ts";
 import { BANNER_SIZES, BUTTONS, cutText, graphemes, isPicture, POST_LIMITS, readBanner, readPost, readProfile, readScreens, shapeOf, slotOf, tagsOf, type FeedStyle, type Post } from "./post.ts";
 import { BAIT } from "./socialWords.ts";
-import type { Check, CheckArea, CheckResult, Subject } from "./types.ts";
+import { webAddress, type Check, type CheckArea, type CheckResult, type Subject } from "./types.ts";
 
 type Verdict = [result: CheckResult, detail: string, examples?: string[]];
 function check(id: string, area: CheckArea, weight: number, title: string, [result, detail, examples = []]: Verdict): Check {
@@ -31,7 +31,14 @@ const MOST_PHOTO_TAGS = 30, FEW_PHOTO_TAGS = 5;
 const EMOJI = /(?![©®™])[\p{Extended_Pictographic}\p{Regional_Indicator}\u20E3]/u;
 const ADDRESS = /(?<![@\p{L}\p{N}.-])(?:https?:\/\/\S+|www\.\S+|(?:[\p{L}\p{N}-]+\.)+(?:com|net|org|co|io|app|uk|ie|de|fr|es|it|nl|au|ca|nz|in|shop|store|example)(?![\p{L}\p{N}-])(?:\/\S*)?)/iu;
 const clusters = new Intl.Segmenter("en", { granularity: "grapheme" });
-const bait = phrase(BAIT);
+const baiting = phrase(BAIT);
+/** Asks for likes or tags, once “if you like, share a table” and “a friend’s dog” are set aside: neither asks for anything. */
+const bait = (text: string) => baiting(text.replace(/\b(?:you|they|we)(?:['’]d| would| might)? like,/giu, " · ").replace(/\b(?:friend|mate|someone)(?:['’]s|s['’](?=\s+\p{L}))/giu, " · "));
+/** Whether the feed shows a picture whole: any shape from its narrowest to its widest, give or take 3 percent. The photo feed also takes a phone's 3:4. */
+function showsWhole(style: FeedStyle, [w, h]: Size): boolean {
+  const ratios = [...POST_LIMITS[style].shapes, ...(style === "photo" ? ["3:4"] : [])].map((s) => { const [a, b] = s.split(":").map(Number); return a! / b!; });
+  return w / h >= Math.min(...ratios) * 0.97 && w / h <= Math.max(...ratios) * 1.03;
+}
 
 function creative(post: Post, subject: Subject): Check[] {
   const pictures: Picture[] = post.pictures.map((f, i) => ({ name: f.name, size: post.sizes[i] ?? null }));
@@ -40,11 +47,10 @@ function creative(post: Post, subject: Subject): Check[] {
     ? ["pass", "There is something to show."]
     : ["fail", post.sponsored ? "An ad needs a picture or a video." : "A post needs text, a picture or a video."])];
   if (pictures.length) {
-    const shapes = POST_LIMITS[post.style].shapes;
-    const small = every(pictures, ([w]) => w < 600, "", "Under 600 pixels wide looks blurred on a phone.", "fail");
+    const tiny = every(pictures, ([w]) => w < 200, "", "Under 200 pixels wide is too small to make out.", "fail"), small = every(pictures, ([w]) => w < 600, "", "Under 600 pixels wide looks blurred on a phone.", "warning");
     out.push(
-      check("pictureShape", "creative", 2, "Picture shape", every(pictures, ([w, h]) => !shapes.includes(shapeOf(w, h) ?? ""), "The feed can show every picture whole.", "This feed crops it or shows it small.", "warning")),
-      check("pictureSize", "creative", 2, "Picture size", small[0] === "fail" ? small : every(pictures, ([w]) => w < 1080, "Every picture is at least 1,080 pixels wide.", "Use at least 1,080 pixels across so it stays sharp.", "warning")),
+      check("pictureShape", "creative", 2, "Picture shape", every(pictures, (size) => !showsWhole(post.style, size), "The feed can show every picture whole.", "This feed may crop it or show it small.", "warning")),
+      check("pictureSize", "creative", 2, "Picture size", tiny[0] === "fail" ? tiny : small[0] === "warning" ? small : every(pictures, ([w]) => w < 1080, "Every picture is at least 1,080 pixels wide.", "Use at least 1,080 pixels across so it stays sharp.", "warning")),
       check("carousel", "creative", 0, "Several pictures", pictures.length > 1 ? ["warning", "Most people see only the first."] : ["pass", "One picture."]),
     );
   }
@@ -68,7 +74,8 @@ function words(post: Post, subject: Subject): Check[] {
   // Addresses, hashtags and names of accounts are written as their owners write them.
   const plain = [text, headline].map((t) => t.replace(new RegExp(ADDRESS, "giu"), " ").replace(/[#@][\p{L}\p{N}_.]+/gu, " "));
   const business = `${post.name} ${subject.fields.brand ?? ""}`;
-  const capitals = shouted([], plain, `${business} ${business.toUpperCase()}`).words;
+  // One word alone is more often a name, such as BOSCH or UNICEF, than shouting.
+  const capitals = [...new Set(shouted([], plain, `${business} ${business.toUpperCase()}`).words)];
   const emoji = [...clusters.segment(text)].filter((s) => EMOJI.test(s.segment)).length;
   const asked = [text, headline].flatMap((t) => (bait(t) ? [quoted(bait(t)!)] : []));
   const photo = style === "photo", many = tags.length > (photo ? FEW_PHOTO_TAGS : few);
@@ -83,7 +90,7 @@ function words(post: Post, subject: Subject): Check[] {
     check("hashtags", "words", 1, "Hashtags", photo && tags.length > MOST_PHOTO_TAGS ? ["fail", `${count} A photo post takes ${MOST_PHOTO_TAGS} at most.`]
       : many ? ["warning", photo ? `${count} Fewer usually works better, and some accounts may be limited to ${FEW_PHOTO_TAGS}.` : `${count} Fewer usually works better here, around ${few}.`]
         : ["pass", tags.length ? "Not too many." : "No hashtags."]),
-    check("capitals", "words", 1, "Words in capitals", capitals.length ? ["warning", "Words in capitals can read as shouting.", capitals.map(quoted)] : ["pass", "No words are shouted."]),
+    check("capitals", "words", 1, "Words in capitals", capitals.length > 1 ? ["warning", "Words in capitals can read as shouting.", capitals.map(quoted)] : ["pass", "No words are shouted."]),
     check("emoji", "words", 0, "Emoji", emoji > 4 ? ["warning", `${emoji} emoji. A few are easier to read.`] : ["pass", "Not too many."]),
     check("bait", "words", 2, "Asking for likes or shares", asked.length ? ["warning", "Networks may show posts that ask for likes, tags or shares to fewer people.", asked] : ["pass", "It doesn’t ask for likes, tags or shares."]),
   ];
@@ -141,7 +148,7 @@ const BIO_MOST = { photo: 150, short: 160, work: 2000 } as const;
 const actions = phrase([...AD_ACTIONS, "follow"]);
 
 function profile(subject: Subject): Check[] {
-  const p = readProfile(subject), length = graphemes(p.bio), most = BIO_MOST[p.style], handle = p.handle.replace(/^@/, "");
+  const p = readProfile(subject), work = p.style === "work", longest = work ? 100 : 30, address = webAddress(p.link), length = graphemes(p.bio), most = BIO_MOST[p.style], handle = p.handle.replace(/^@/, "");
   // The list of actions is English, so it can't judge a description in another language.
   const english = (p.bio.toLowerCase().match(/\p{L}+/gu) ?? []).some((w) => AD_ENGLISH.includes(w));
   const enough = p.style === "photo" ? p.pictures.length >= 6 : p.posts.length >= 3;
@@ -150,11 +157,11 @@ function profile(subject: Subject): Check[] {
     check("bioCut", "words", 1, "Description shown at once", p.style === "work" && length > 220 ? ["warning", "Only the first lines show before “more”."] : ["pass", "Nothing important is likely to be hidden."]),
     check("bioAction", "words", 1, "Something to do", actions(p.bio) ? ["pass", "The description says what to do."]
       : !p.bio || english ? ["warning", "Nothing says what to do, such as “Book” or “Follow”."] : ["notChecked", "We only check this in English."]),
-    check("profileLink", "landing", 2, "Link", /^https:\/\//i.test(p.link) ? ["pass", "The link is secure."] : p.link ? ["warning", "Use an https:// address.", [p.link]] : ["warning", "No link typed."]),
+    check("profileLink", "landing", 2, "Link", /^https:/i.test(address ?? "") ? ["pass", "The link is a web address."] : p.link ? ["warning", address ? "Use an https:// address." : "The link isn’t a web address.", [p.link]] : ["warning", "No link typed."]),
     check("avatar", "creative", 2, "Profile picture", p.avatar ? ["pass", "There is a profile picture."] : ["warning", "Add a profile picture, so people know it is you."]),
-    check("nameLength", "words", 1, "Name length", graphemes(p.name) <= 30 ? ["pass", "The name fits."] : ["warning", "A name over 30 characters may be cut off.", [quoted(p.name)]]),
+    check("nameLength", "words", 1, "Name length", graphemes(p.name) <= longest ? ["pass", "The name fits."] : ["warning", `A name over ${longest} characters may be cut off.`, [quoted(p.name)]]),
     check("handle", "words", 1, "Handle", !handle ? ["notChecked", "No handle typed."]
-      : /^[\p{L}\p{M}\p{N}._]{1,30}$/u.test(handle) ? ["pass", "The handle is simple."] : ["warning", "Letters, digits, dots and underscores, up to 30, work in most apps.", [quoted(p.handle)]]),
+      : (work ? /^[\p{L}\p{M}\p{N}._-]{1,100}$/u : /^[\p{L}\p{M}\p{N}._]{1,30}$/u).test(handle) ? ["pass", "The handle is simple."] : ["warning", work ? "Letters, digits and hyphens work here." : "Letters, digits, dots and underscores, up to 30, work in most apps.", [quoted(p.handle)]]),
     check("recentPosts", "creative", 1, "Recent posts", enough ? ["pass", "There is enough to look through."]
       : ["warning", p.style === "photo" ? "A profile with fewer than 6 pictures looks new or unused." : "A profile with fewer than 3 posts looks new or unused."]),
   ];

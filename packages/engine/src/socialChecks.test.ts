@@ -37,12 +37,16 @@ test("something to show", () => {
 
 test("picture shape, size and count", () => {
   const at = (sizes: string, feed = "photo", n = 1) => post("Hi", { sizes, feed }, pics(n));
-  for (const [s, r] of [["1080x1350", "pass"], ["1200x628", "pass"], ["1080x1920", "warning"], ["1000x700", "warning"]] as const) expect(result(at(s), "pictureShape"), s).toBe(r);
+  for (const [s, r] of [["1080x1350", "pass"], ["1200x628", "pass"], ["1080x1920", "warning"], ["1000x700", "pass"], ["3024x4032", "pass"], ["1200x900", "pass"], ["1080x1500", "warning"], ["2200x1000", "warning"]] as const) expect(result(at(s), "pictureShape"), s).toBe(r);
   expect(result(at("1080x1920", "video"), "pictureShape")).toBe("pass");
-  for (const [s, r] of [["1080x1080", "pass"], ["1079x1079", "warning"], ["600x600", "warning"], ["599x599", "fail"]] as const) expect(result(at(s), "pictureSize"), s).toBe(r);
+  expect(one(at("1080x1920"), "pictureShape")!.detail).toBe("This feed may crop it or show it small.");
+  // 3:4 is only known to show whole in the photo feed.
+  for (const [feed, s, r] of [["work", "3024x4032", "warning"], ["work", "1200x900", "pass"], ["short", "1200x900", "pass"], ["short", "1080x1350", "warning"], ["video", "1200x900", "warning"]] as const) expect(result(at(s, feed), "pictureShape"), `${feed} ${s}`).toBe(r);
+  for (const [s, r] of [["1080x1080", "pass"], ["1079x1079", "warning"], ["600x600", "warning"], ["500x500", "warning"], ["200x200", "warning"], ["199x199", "fail"]] as const) expect(result(at(s), "pictureSize"), s).toBe(r);
   expect(result(at(""), "pictureShape")).toBe("notChecked");
   expect(result(at(""), "pictureSize")).toBe("notChecked");
-  expect(result(at("1080x1080,400x400", "photo", 2), "pictureSize")).toBe("fail");
+  expect(result(at("1080x1080,400x400", "photo", 2), "pictureSize")).toBe("warning");
+  expect(one(at("500x500"), "pictureSize")!.detail).toContain("600 pixels");
   expect(result(at("1080x1080"), "carousel")).toBe("pass");
   expect(result(at("1080x1080,1080x1080", "photo", 2), "carousel")).toBe("warning");
 });
@@ -89,14 +93,14 @@ test("hashtags: only a photo post over 30 fails", () => {
 });
 
 test("capitals, emoji and posts that ask for likes", () => {
-  for (const t of ["Made in the USA", "HVAC and CCTV", "LARKFIELD is open", "Use code #SPRINGSALE", "See larkfield.example/OFFER"]) expect(result(post(t), "capitals"), t).toBe("pass");
-  expect(one(post("HUGE savings"), "capitals")).toMatchObject({ result: "warning", examples: ["“HUGE”"] });
-  expect(result(post("Hi", { headline: "MASSIVE deals" }, pics(1), "socialAd"), "capitals")).toBe("warning");
+  for (const t of ["Made in the USA", "HVAC and CCTV", "LARKFIELD is open", "Use code #SPRINGSALE", "BOSCH boilers fitted", "In aid of UNICEF", "HUGE savings", "BOSCH fitted. Ask us about BOSCH", "See larkfield.example/OFFER"]) expect(result(post(t), "capitals"), t).toBe("pass");
+  expect(one(post("HUGE SAVINGS today"), "capitals")).toMatchObject({ result: "warning", examples: ["“HUGE”", "“SAVINGS”"] });
+  expect(result(post("Hi", { headline: "MASSIVE DEALS" }, pics(1), "socialAd"), "capitals")).toBe("warning");
   expect(result(post("🌷🌷🌷🌷 ©®™"), "emoji")).toBe("pass");
   expect(result(post("🌷🌷🌷🌷🌷"), "emoji")).toBe("warning");
   expect(BAIT.length).toBeGreaterThanOrEqual(20);
-  for (const t of ["Tag a friend who needs this", "LIKE AND SHARE!", "Comment below to win", "Double tap if you agree"]) expect(result(post(t), "bait"), t).toBe("warning");
-  for (const t of ["A friendly team", "Tag a friendly face", "Tell us what you like", "Share your photos with us"]) expect(result(post(t), "bait"), t).toBe("pass");
+  for (const t of ["Tag a friend who needs this", "LIKE AND SHARE!", "Comment below to win", "Double tap if you agree", "Like, share and win", "Tag a friend's name below and tag a mate"]) expect(result(post(t), "bait"), t).toBe("warning");
+  for (const t of ["A friendly team", "Tag a friendly face", "Tell us what you like", "If you like, share a table", "If you’d like, comment", "Come and tag a friend's dog", "Tag a friend’s dog", "Share your photos with us"]) expect(result(post(t), "bait"), t).toBe("pass");
 });
 
 test("headline, button and a link in the post", () => {
@@ -146,6 +150,14 @@ test("a profile", () => {
   expect(result(profile({}, { text: "Follow for tips." }), "bioAction")).toBe("pass");
   expect(result(profile({}, { text: "Fontaneros en Sevilla desde 1998" }), "bioAction")).toBe("notChecked");
   expect(result(profile({ link: "http://larkfield.example" }), "profileLink")).toBe("warning");
+  expect(result(profile({ link: "larkfield.example/book" }), "profileLink")).toBe("pass");
+  expect(result(profile({ link: "ask at the desk" }), "profileLink")).toBe("warning");
+  for (const [style, r] of [["work", "pass"], ["photo", "warning"], ["short", "warning"]] as const) {
+    expect(result(profile({ style, handle: "larkfield-plumbing" }), "handle"), style).toBe(r);
+    expect(result(profile({ style }, { title: "Larkfield Plumbing and Heating Limited" }), "nameLength"), style).toBe(r);
+  }
+  expect(result(profile({ style: "work", handle: "lark field!" }), "handle")).toBe("warning");
+  expect(result(profile({ style: "work" }, { title: "L".repeat(101) }), "nameLength")).toBe("warning");
   expect(result(profile({ link: "" }), "profileLink")).toBe("warning");
   expect(result(profile({ avatar: "" }), "avatar")).toBe("warning");
   expect(result(profile({}, { title: "Larkfield Plumbing and Heating Limited" }), "nameLength")).toBe("warning");
@@ -197,6 +209,8 @@ const ordinary: [string, Subject][] = [
   ["a picture-only ad", post("", { ...link }, pics(1), "socialAd")],
   ["a 4:5 ad with a plain link", post("Book your boiler service before winter.", { sizes: "1080x1350", headline: "Boiler service from £79", button: "Book now", finalUrl: "http://larkfield.example", landing: "ok" }, pics(1), "socialAd")],
   ["a 640 picture", post("Lost cat near Elm Road. Please share if you see her.", { sizes: "640x640" })],
+  ["a phone photo", post("Our new oven has arrived.", { sizes: "3024x4032" })],
+  ["a small logo", post("We have a new logo.", { sizes: "500x500" })],
   ["a banner set", made("banner", { files: pics(4), fields: { sizes: "300x250,600x500,728x90,468x60", ...link } })],
   ["a café profile", made("profile", { title: "Marlow's Café", text: "Coffee, cake and kind people ☕ Mon–Fri 8 to 4", files: pics(2), fields: { handle: "marlows.cafe", link: "https://marlows.example" } })],
   ["a consultant's profile", made("profile", { title: "Dr Amara Okafor-Whitfield, Physiotherapy", text: "I help runners get back on the road. ".repeat(12), fields: { style: "work", handle: "amara-okafor" } })],
@@ -209,7 +223,7 @@ test.each(ordinary)("%s fails nothing", (_, s) => {
 test("clearly bad work is caught", () => {
   const failed = (s: Subject) => socialChecks(s).filter((c) => c.result === "fail").map((c) => c.id);
   expect(failed(post("", {}, [], "socialAd"))).toEqual(["creativeThere", "finalUrl"]);
-  expect(failed(post("#a #b ".repeat(20), { sizes: "200x200" }))).toEqual(["pictureSize", "hashtags"]);
+  expect(failed(post("#a #b ".repeat(20), { sizes: "150x150" }))).toEqual(["pictureSize", "hashtags"]);
   expect(failed(post("x".repeat(2500), { landing: "failed", finalUrl: "larkfield" }, pics(1), "socialAd"))).toEqual(["textLength", "finalUrl", "landingOpens"]);
   expect(failed(made("banner", { files: [file("big.png", "image/png", 900_000)], fields: { sizes: "500x400" } }))).toEqual(["bannerSize", "bannerWeight", "finalUrl"]);
 });
