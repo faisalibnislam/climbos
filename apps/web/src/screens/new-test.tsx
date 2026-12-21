@@ -5,7 +5,7 @@ import { useCallback, useState } from "react";
 import { conditions, estimate, hostOf, quickPeople, ids, isPrivate, model, title, webAddress, type Condition, type Devices, type Mode } from "@climbos/engine";
 import { call, refresh, useAct, useData } from "@/lib/call";
 import { about, DOLLAR, money, plural } from "@/lib/format";
-import { askMac, playHere, useMac, useMacSignIns, useMacVersion } from "@/lib/mac";
+import { askMac, playHere, useMac, useMacInfo, useMacSignIns } from "@/lib/mac";
 import { Button, Card, Field, Icon, NumberField, Pad, PageHeader, Picks, Row, Scroll, Select, Sheet, Switch, TextArea, Tiles, textLink, Notice, Empty, type IconName } from "@/ui/kit";
 import { MOST_AUDIENCES } from "@climbos/cloud/audiences";
 import { colorOf } from "@/lib/study";
@@ -16,7 +16,7 @@ import { Glance } from "./visitors";
 import { SignInWindow } from "./window";
 import { MoreCompetitors } from "./compare-extra";
 import { ChatPrompt, RunOn, useChatApp, useLocalMcp } from "./chat-app";
-import { afterStart, fromLink, offersMac, PageForm, pageOf, pageWhy, pickType, subjectStart, TypePicker } from "./new-test-types";
+import { afterStart, fromLink, macPlaysPages, offersMac, PageForm, pageOf, pageWhy, pickType, subjectStart, TypePicker } from "./new-test-types";
 import { addFiles, removeFile, retryFile, useDraftChanges } from "@/lib/uploads";
 import { typeLook, wordsOf } from "@/lib/test-types";
 
@@ -71,12 +71,12 @@ function Starting() {
   const typed = d.kind === "competitor" ? (d.more ?? []).filter((m) => m.trim()) : [], extras = typed.map((m) => webAddress(m)), sites = two ? 2 + typed.length : 1;
   const extraWrong = extras.some((x) => !x || isPrivate(x)) || new Set([webAddress(d.address), webAddress(d.other), ...extras]).size !== sites;
   const cost = t ? counts.reduce((sum, n) => sum + estimate(t.use, n), 0) * (real ? 1 : 1.5) * sites : null, second = two ? webAddress(d.other) : null;
-  // A Mac app before 1.7.1 can't play a Page test, so it offers neither This Mac nor a chat app for one.
-  const macVersion = useMacVersion(), macPages = offersMac(page !== undefined, macVersion);
+  // Only a Mac app that says it plays Page tests offers This Mac or a chat app for one. Until it has answered, a Page test waits.
+  const macInfo = useMacInfo(), macPages = offersMac(page !== undefined, macInfo), asking = page !== undefined && macInfo === undefined;
   const canChat = Boolean(mcp?.canStart) && !two && !scheduled && !quick && macPages, chat = canChat && byChat ? chatApp : null;
   const url = webAddress(d.address), mac = useMac(), here = (mac && macPages && !two && !scheduled && !many && d.place === "mac") || chat !== null, macSignIns = useMacSignIns(), local = url !== null && isPrivate(url) && !here, broke = credit !== undefined && !own && credit.balance <= 0 && !chat;
-  const host = url ? hostOf(url) : "", { data: kept } = useData("signIns.list", { team }), saved = here ? Boolean(macSignIns.hosts?.includes(host)) : Boolean(kept?.some((k) => k.host === host)), needs = !two && !page && d.signedIn && !saved && !chat, held = !url || local || needs || (page ? pageWhy(d) !== null : false) || (two && (!second || isPrivate(second) || second === url)) || (typed.length > 0 && extraWrong) || (!page && d.mode === "task" && !d.task.trim()), [signing, setSigning] = useState(false);
-  const why = page && pageWhy(d) ? pageWhy(d) : !url ? "Type the website’s address." : local ? "That address isn’t open to the internet." : two && !second ? "Type the second address." : two && second && (isPrivate(second) || second === url) ? "Check the second address." : needs ? "Sign in to the website first." : typed.length > 0 && extraWrong ? "Check the competitors’ addresses." : !page && d.mode === "task" && !d.task.trim() ? "Type the task for visitors." : broke && !scheduled ? "The team has no credit." : null;
+  const host = url ? hostOf(url) : "", { data: kept } = useData("signIns.list", { team }), saved = here ? Boolean(macSignIns.hosts?.includes(host)) : Boolean(kept?.some((k) => k.host === host)), needs = !two && !page && d.signedIn && !saved && !chat, held = !url || local || needs || asking || (page ? pageWhy(d) !== null : false) || (two && (!second || isPrivate(second) || second === url)) || (typed.length > 0 && extraWrong) || (!page && d.mode === "task" && !d.task.trim()), [signing, setSigning] = useState(false);
+  const why = page && pageWhy(d) ? pageWhy(d) : asking ? "Checking what this Mac can play." : !url ? "Type the website’s address." : local ? "That address isn’t open to the internet." : two && !second ? "Type the second address." : two && second && (isPrivate(second) || second === url) ? "Check the second address." : needs ? "Sign in to the website first." : typed.length > 0 && extraWrong ? "Check the competitors’ addresses." : !page && d.mode === "task" && !d.task.trim() ? "Type the task for visitors." : broke && !scheduled ? "The team has no credit." : null;
   const start = () => act(async () => {
     const test = { team, url: d.address, mode: d.mode, task: d.task, devices: d.devices, set: people.id, count, spendLimit: limit, signedIn: !two && d.signedIn, quick: quick || undefined, ownLanguage: d.ownLanguage || undefined,
       goal: d.mode === "task" && (d.goalPage.trim() || d.goalText.trim()) ? { page: d.goalPage.trim() || undefined, text: d.goalText.trim() || undefined } : undefined, condition: d.kind === "full" && !scheduled && !many ? d.condition || undefined : undefined,
@@ -84,7 +84,7 @@ function Starting() {
       // A page: readers read it as it is, so there is no task, sign-in or trial condition, and the website only names the brand.
       ...(page ? { ...subjectStart({ ...d, subject: page }), mode: "motivation" as const, task: "", signedIn: false, goal: undefined, condition: undefined } : {}) };
     const run = scheduled ? await call("schedules.create", { ...test, every: repeat, firstAt: repeat === "update" ? 0 : firstTime(repeat, d.day, d.hour), drop: d.drop }).then(() => null)
-      : many ? await call("tests.startAudiences", { ...test, ...(chat ? { chat, signedIn: false } : {}) }) : await call("tests.start", { ...test, place: here ? "mac" : undefined, ...(chat ? { chat, signedIn: false } : {}), other: two ? { url: d.other, relation: d.kind as "competitor" | "versions", ...(typed.length ? { more: typed } : {}) } : undefined });
+      : many ? await call("tests.startAudiences", { ...test, ...(chat ? { chat, signedIn: false } : {}), macPages: macPlaysPages(macInfo) || undefined }) : await call("tests.start", { ...test, place: here ? "mac" : undefined, macPages: macPlaysPages(macInfo) || undefined, ...(chat ? { chat, signedIn: false } : {}), other: two ? { url: d.other, relation: d.kind as "competitor" | "versions", ...(typed.length ? { more: typed } : {}) } : undefined });
     draft.now = afterStart(draft.now);
     refresh("runs.list", "schedules.list", "projects.list");
     if (run && "runs" in run) { if (chat) await playHere(team, run.runs[0]!).catch(() => undefined); router.push(`/app/studies/${run.study}`); return; }
@@ -151,7 +151,7 @@ function Starting() {
             {!two && !page && <Row title="Repeat"><Select label="Repeat" value={repeat} options={["once", "week", "month", "update"] as Repeat[]} title={(r) => (r === "once" ? "Only once" : REPEATS[r])} onChange={(r) => set({ repeat: r, day: 1 })} /></Row>}
             {canChat && <Row title="AI" note={chat ? `${chat} plays every visitor on your own plan. No credit is used.` : undefined}><RunOn label="AI" value={chat} onChange={(app) => { setByChat(app !== null); if (app) setChatApp(app); }} /></Row>}
             {chat && <div className="px-4 pb-3"><p className="pb-2 text-meta text-fg-2">After you press Start, paste this into {chat}:</p><ChatPrompt app={chat} />{!mcp?.seen && <p className="pt-2 text-meta text-amber">No chat app has called climbOS yet. <Link href="/app/settings/connections" className={textLink}>Connect {chat} and test the connection</Link> first.</p>}</div>}
-            {mac && !macPages && macVersion !== undefined && !many && <Row title={<span className="text-fg-2">Update climbOS to play Page tests on this Mac or with a chat app.</span>} />}
+            {mac && !macPages && !asking && !many && <Row title={<span className="text-fg-2">Update climbOS to play Page tests on this Mac or with a chat app.</span>} />}
             {mac && macPages && !two && !scheduled && !many && !chat && <Row title="Runs on"><Select label="Runs on" value={d.place} options={["cloud", "mac"] as const} title={(p) => (p === "mac" ? "This Mac" : "climbOS servers")} onChange={(place) => set({ place })} /></Row>}
             {(repeat === "week" || repeat === "month") && <Row title="On" note={`First test ${new Intl.DateTimeFormat(undefined, { dateStyle: "full", timeStyle: "short" }).format(firstTime(repeat, d.day, d.hour))}`}>
               <Select label="Day" value={d.day} options={repeat === "week" ? [1, 2, 3, 4, 5, 6, 0] : Array.from({ length: 31 }, (_, n) => n + 1)} title={(n) => (repeat === "week" ? DAYS[n]! : `Day ${n}`)} onChange={(day) => set({ day })} /><Select label="Hour" value={d.hour} options={Array.from({ length: 24 }, (_, n) => n)} title={hourName} onChange={(hour) => set({ hour })} />

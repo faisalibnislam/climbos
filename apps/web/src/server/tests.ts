@@ -110,6 +110,7 @@ function apart<T extends { name: string }>(files: T[]): T[] {
   });
 }
 const MOST_TEXT = 100_000;
+const NO_PAGES = "This Mac can’t play Page tests yet. Update climbOS, or run the test on climbOS servers.";
 /**
  * What the test is about: the team's own uploaded files, and a link fetched once now. Nothing here holds credit.
  * A text link becomes the page's own text; the kind refuses a file its scene can't show.
@@ -138,12 +139,14 @@ export async function subjectOf(who: Who, input: StartInput): Promise<Subject | 
   return { type: s.type as Subject["type"], title: s.title, ...(text ? { text } : {}), files: apart(files), ...(s.link ? { link: s.link } : {}), fields: s.fields };
 }
 /** Checks what was asked for and turns it into the engine's setup. */
-type Who = { token: string; team: TeamId; signedIn?: boolean; /** Played by the Mac app, which can also reach websites on its own network. */ place?: "cloud" | "mac"; /** The chat app that plays the visitors. */ chat?: string };
+type Who = { token: string; team: TeamId; signedIn?: boolean; /** Played by the Mac app, which can also reach websites on its own network. */ place?: "cloud" | "mac"; /** The chat app that plays the visitors. */ chat?: string; /** The Mac app said its helper plays Page tests. */ macPages?: boolean };
 export async function prepare(who: Who, input: StartInput, { defaults, use, models: chooses }: Start, resolved?: Subject) {
   const found = startInput.safeParse(input);
   if (!found.success) return bad(readable(found.error));
   const i = found.data, url = address(i.url, who.place === "mac");
   if (i.subject && i.other) return bad("Only a website can be compared with another.");
+  // A Mac app's helper plays a page only when that app says so; a 1.7.1 build without it exists.
+  if (i.subject && (who.place === "mac" || who.chat) && !who.macPages) return bad(NO_PAGES);
   const other = i.other && address(i.other.url);
   // A condition is told in a website's words, such as "You looked around this site", so it stays with full website tests.
   if (i.condition && (i.quick || other || i.subject)) return bad("Trial conditions work with a full test of one website.");
@@ -227,13 +230,14 @@ export async function startTest(who: Who & { source: Source; key?: string }, inp
  * Who plays a retest: `chat` names a chat app on the person's Mac (free, played in the Mac app), `credit` is climbOS's own Claude.
  * A report a chat app made is never retested on credit unless the person chose credit.
  */
-export type RetestBy = { chat?: string; credit?: boolean };
+export type RetestBy = { chat?: string; credit?: boolean; /** The Mac app said it plays Page tests. */ macPages?: boolean };
 export async function retest(who: { token: string; team: TeamId; source: Source; signedIn?: boolean }, uuid: string, findingId: string, by: RetestBy = {}) {
   const stored = await cloud("runs.get", { token: who.token, team: who.team, uuid }), before = assemble(stored), f = before.analysis?.findings.find((x) => x.id === findingId);
   if (stored.status !== "finished" || !f) return bad("That finding doesn’t exist.");
   const made = chatApp(before.setup.visitorModel), chat = by.chat?.trim().slice(0, 40) || null;
   if (made && !chat && !by.credit) return bad(`${made} made this report. Choose ${made} again, or the team’s credit, for the retest.`);
   if (chat && before.setup.signedIn) return bad("A chat app never signs in to the website. Retest this one with the team’s credit.");
+  if (before.setup.subject && (chat || stored.place === "mac") && !by.macPages) return bad(NO_PAGES);
   const hit = before.visits.filter((v) => f.visitors.includes(v.id)).slice(0, 10), others = before.visits.filter((v) => !hit.includes(v)), chosen = [...hit, ...others.slice(0, Math.max(0, 3 - hit.length))];
   // On credit after a chat app: the team's own models. With a chat app: that app does all of it, one visitor at a time.
   const use = !chat && made ? (await cloud("models.ofTeam", { token: who.token, team: who.team })).use : null;

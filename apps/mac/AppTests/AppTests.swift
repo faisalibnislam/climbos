@@ -10,6 +10,13 @@ import WebKit
         return url
     }
 
+    @Test func theInfoTheWebAsksForSaysThisBuildPlaysPageTests() {
+        let info = Shell.info
+        #expect(info["pages"] as? Bool == true)
+        #expect(info["version"] as? String == AboutView.version)
+        #expect(info["chatHelper"] as? String == Shell.chatHelper)
+    }
+
     @Test func onlyTheAppsOwnPagesOpenInTheWindow() {
         let base = URL(string: "https://climbos.app")!
         func at(_ s: String) -> Site.Place { Site.place(URL(string: s)!, base: base) }

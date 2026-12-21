@@ -94,16 +94,16 @@ export const custom = {
   },
   "auth.deleteAccount": async (a: Ask, _: object) => { await cloud("auth.deleteAccount", { token: signedIn(a) }); await forget(); },
 
-  "tests.start": async (a: Ask, p: StartInput & { team: Team; signedIn?: boolean; /** "mac" plays it in the Mac app, with `chat` by a chat app on that Mac. The backend lets only staff do that. */ place?: "cloud" | "mac"; chat?: string }) => {
+  "tests.start": async (a: Ask, p: StartInput & { team: Team; signedIn?: boolean; /** "mac" plays it in the Mac app, with `chat` by a chat app on that Mac. The backend lets only staff do that. */ place?: "cloud" | "mac"; chat?: string; /** The Mac app said it plays Page tests. */ macPages?: boolean }) => {
     const token = signedIn(a), start = await cloud("teams.get", { token, team: p.team });
     const mac = p.place === "mac", chat = mac && p.chat ? String(p.chat).slice(0, 40) : undefined;
-    return await startTest({ token, team: p.team, source: chat ? "chat" : mac ? "mac" : "web", place: mac ? "mac" : "cloud", chat, signedIn: p.signedIn === true }, p, start);
+    return await startTest({ token, team: p.team, source: chat ? "chat" : mac ? "mac" : "web", place: mac ? "mac" : "cloud", chat, signedIn: p.signedIn === true, macPages: p.macPages === true }, p, start);
   },
   /** An audience test: the same choices as a test, with two groups or more in `sets`. One linked test per audience. */
-  "tests.startAudiences": async (a: Ask, p: StartInput & { team: Team; signedIn?: boolean; /** A chat app on the Mac plays every audience, one after another. */ chat?: string }) => {
+  "tests.startAudiences": async (a: Ask, p: StartInput & { team: Team; signedIn?: boolean; /** A chat app on the Mac plays every audience, one after another. */ chat?: string; /** The Mac app said it plays Page tests. */ macPages?: boolean }) => {
     const token = signedIn(a), sets = audiencesOf(p), chat = p.chat ? String(p.chat).slice(0, 40) : undefined;
     if (!sets) throw new CloudError("invalid", "Choose two groups of visitors or more.");
-    return await startAudiences({ token, team: p.team, source: "web", signedIn: p.signedIn === true, ...(chat ? { place: "mac" as const, chat } : {}) }, p, await cloud("teams.get", { token, team: p.team }), sets);
+    return await startAudiences({ token, team: p.team, source: "web", signedIn: p.signedIn === true, ...(chat ? { place: "mac" as const, chat, macPages: p.macPages === true } : {}) }, p, await cloud("teams.get", { token, team: p.team }), sets);
   },
   /** The same choices as a test, started by the clock or by an update. */
   "schedules.create": async (a: Ask, p: StartInput & { team: Team; signedIn?: boolean; every: "week" | "month" | "update"; firstAt: number; drop: number }) => {
@@ -151,8 +151,8 @@ export const custom = {
     }
   },
   /** `chat` plays it with a chat app on this Mac; `credit` says the person chose climbOS's own Claude for a report a chat app made. */
-  "tests.retest": async (a: Ask, p: { team: Team; uuid: string; finding: string; chat?: string | null; credit?: boolean }) =>
-    await retest({ token: signedIn(a), team: p.team, source: "web" }, String(p.uuid), String(p.finding), { ...(p.chat ? { chat: String(p.chat).slice(0, 40) } : {}), credit: p.credit === true }),
+  "tests.retest": async (a: Ask, p: { team: Team; uuid: string; finding: string; chat?: string | null; credit?: boolean; macPages?: boolean }) =>
+    await retest({ token: signedIn(a), team: p.team, source: "web" }, String(p.uuid), String(p.finding), { ...(p.chat ? { chat: String(p.chat).slice(0, 40) } : {}), credit: p.credit === true, macPages: p.macPages === true }),
   "visitor.ask": async (a: Ask, p: { team: Team; uuid: string; visit: string; question: string }) => {
     const token = signedIn(a), which = { token, team: p.team, uuid: String(p.uuid) }, question = z.string().trim().min(1, "Type a question.").max(500, "Keep the question under 500 characters.").safeParse(p.question);
     if (!question.success) throw new CloudError("invalid", question.error.issues[0]!.message);

@@ -55,6 +55,11 @@ describe("a retest of a report a chat app made", () => {
     expect(created[1]).toMatchObject({ source: "web" });
     expect(created[1]!.chat).toBeUndefined();
     expect(JSON.parse(String(created[1]!.body)).setup).toMatchObject({ visitorModel: "claude-haiku-5-5", reportModel: "claude-haiku-5-5" });
+    // A Page test goes back to a Mac only when that Mac app said it plays pages.
+    Object.assign(made.setup, { subject: { type: "page", title: "Flyer", text: "Hi", files: [], fields: {} } });
+    for (const by of [{ chat: "Claude Desktop" }, { credit: true }]) expect(await failure(retest(w, "r1", finding, by))).toBe("This Mac can’t play Page tests yet. Update climbOS, or run the test on climbOS servers.");
+    await retest(w, "r1", finding, { chat: "Claude Desktop", macPages: true });
+    expect(created[2]).toMatchObject({ place: "mac", chat: "Claude Desktop" });
   });
 });
 
@@ -161,6 +166,17 @@ describe("a test about something other than a website", () => {
       expect(setup).toMatchObject({ mode: "motivation", task: "" });
       expect(setup.goal).toBeUndefined();
     }
+  });
+
+  test("a page plays on a Mac or with a chat app only when that Mac app said it plays pages", async () => {
+    const { prepare, startAudiences } = await import("./tests"), refused = "This Mac can’t play Page tests yet. Update climbOS, or run the test on climbOS servers.";
+    expect(await failure(prepare({ ...who, place: "mac" }, page, start))).toBe(refused);
+    expect(await failure(prepare({ ...who, place: "mac", chat: "Claude Desktop" }, page, start))).toBe(refused);
+    expect(await failure(startAudiences({ ...who, place: "mac", chat: "Claude Desktop", source: "web" }, { ...page, sets: ["a", "b"] }, start, ["a", "b"]))).toBe(refused);
+    expect((await prepare({ ...who, place: "mac", macPages: true }, page, start)).setup.subject).toMatchObject({ type: "page" });
+    expect((await prepare({ ...who, place: "mac", chat: "Claude Desktop", macPages: true }, page, start)).setup.subject).toMatchObject({ type: "page" });
+    // A website test on the Mac needs nothing new.
+    expect((await prepare({ ...who, place: "mac" }, { url: "https://shop.example.com" }, start)).setup.url).toBe("https://shop.example.com");
   });
 
   test("a link is fetched once and stored as a file", async () => {

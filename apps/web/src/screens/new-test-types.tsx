@@ -10,17 +10,12 @@ import type { Draft, DraftFile, DraftSubject } from "./app";
 
 export { refuseFile };
 
-/** The first Mac app whose helper plays Page tests. */
-const PAGES_ON_MAC = [1, 7, 1];
-/** Whether a Mac app of this version plays Page tests, on this Mac or with a chat app. An unknown version counts as an older one. */
-export function macPlaysPages(version: string | null | undefined): boolean {
-  const parts = /^\d+(\.\d+)*$/.test(version ?? "") ? version!.split(".").map(Number) : null;
-  if (!parts) return false;
-  for (const [n, least] of PAGES_ON_MAC.entries()) { const have = parts[n] ?? 0; if (have !== least) return have > least; }
-  return true;
-}
+/** What the Mac app says of itself. `pages` is set only by builds whose helper plays Page tests. */
+export type MacInfo = { version?: string; pages?: boolean } | null | undefined;
+/** Whether the Mac app plays Page tests, on this Mac or with a chat app. Only its own word counts: missing, older or still asking is no. */
+export const macPlaysPages = (info: MacInfo) => info?.pages === true;
 /** Whether This Mac and the chat app are offered: always for a website, for a page only by a Mac app that plays pages. */
-export const offersMac = (page: boolean, version: string | null | undefined) => !page || macPlaysPages(version);
+export const offersMac = (page: boolean, info: MacInfo) => !page || macPlaysPages(info);
 
 /** Website first, then every other type the engine knows. */
 export function TypePicker({ value, onChange }: { value: SubjectType; onChange: (t: SubjectType) => void }) {

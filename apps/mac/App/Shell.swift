@@ -93,7 +93,7 @@ final class Shell: NSObject {
             return true
         case "signIns": return SignIns.hosts
         case "removeSignIn": SignIns.remove(a["host"]?.string ?? ""); return NSNull()
-        case "info": return ["version": AboutView.version, "chatHelper": Self.chatHelper]
+        case "info": return Self.info
         case "connectChat":
             // 1.7.0 and older pages ask for Claude Desktop's usual file only.
             let all = ChatApps.targets(), id = a["target"]?.string, helper = Self.chatHelper
@@ -137,6 +137,9 @@ final class Shell: NSObject {
 
     // MARK: Chat apps
 
+    /// What the page asks of this build. `pages` says its helper plays Page tests (a PDF, a picture or text drawn as a page);
+    /// the web offers This Mac and chat apps for them only when it is true, whatever the version says.
+    static var info: [String: Any] { ["version": AboutView.version, "chatHelper": chatHelper, "pages": true] }
     static var chatHelper: String { Bundle.main.bundleURL.appending(path: "Contents/Helpers/climbos-mcp").path(percentEncoded: false) }
     @ObservationIgnored private var lastSeen = Date.distantPast
     /// The last call from each chat app since climbOS opened, and how many of its calls are being answered now.

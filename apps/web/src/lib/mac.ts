@@ -11,7 +11,8 @@ type Asks = {
   signIn: { args: { url: string; host: string }; answer: boolean };
   signIns: { args: object; answer: string[] };
   removeSignIn: { args: { host: string }; answer: null };
-  info: { args: object; answer: { version: string; chatHelper: string } };
+  /** `pages` only from builds whose helper plays Page tests. */
+  info: { args: object; answer: { version: string; chatHelper: string; pages?: boolean } };
   /** Adds climbOS to a chat app's own settings on this Mac. 1.7.0 answers true and knows only `{ app: "claude" }`. */
   connectChat: { args: { app: "claude" } | { target: string }; answer: boolean | { path: string; backup: string | null; label: string; how?: "cli" | "file" | "unchanged"; state?: ChatTarget["state"] } };
   /** Every chat app settings file on this Mac, and whether climbOS is in it. From 1.7.1. */
@@ -32,12 +33,12 @@ const handler = () => (window as unknown as { webkit?: { messageHandlers?: { cli
 const never = () => () => {};
 export const useMac = () => useSyncExternalStore(never, () => handler() !== undefined, () => false);
 
-/** The Mac app's version, asked once per page load. Undefined until it answers, null in a browser or when it can't say. */
-let versionAsked: Promise<string | null> | null = null;
-export function useMacVersion() {
-  const mac = useMac(), [version, setVersion] = useState<string | null | undefined>(undefined);
-  useEffect(() => { if (!mac) return; versionAsked ??= askMac("info", {}).then((i) => i.version, () => null); void versionAsked.then(setVersion); }, [mac]);
-  return mac ? version : null;
+/** What the Mac app says of itself, asked once per page load. Undefined until it answers, null in a browser or when it can't say. */
+let infoAsked: Promise<Asks["info"]["answer"] | null> | null = null;
+export function useMacInfo() {
+  const mac = useMac(), [info, setInfo] = useState<Asks["info"]["answer"] | null | undefined>(undefined);
+  useEffect(() => { if (!mac) return; infoAsked ??= askMac("info", {}).then((i) => i, () => null); void infoAsked.then(setInfo); }, [mac]);
+  return mac ? info : null;
 }
 
 export async function askMac<K extends keyof Asks>(name: K, args: Asks[K]["args"]): Promise<Asks[K]["answer"]> {
