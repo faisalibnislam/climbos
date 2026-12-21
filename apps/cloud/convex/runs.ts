@@ -80,6 +80,15 @@ export const get = internalQuery({
     return { ...(await whole(ctx, run, args.since)), ...costOf(run, { user, program }), mine: Boolean(user && run.by === user._id), /** Show each visitor step by step while it runs. */ detail: await liveViewFor(ctx, user), /** Something is playing it right now. */ held: Boolean(run.lease && (run.leaseUntil ?? 0) > Date.now()) };
   },
 });
+/** The id of the report a test is compared with: the one its runner was given, whatever else the team has tested since. Null without one. */
+export const previous = internalQuery({
+  args: { token: v.string(), team: teamArg, uuid: v.string() },
+  returns: v.union(v.string(), v.null()),
+  handler: async (ctx, args): Promise<string | null> => {
+    const { run } = await find(ctx, args.token, args.team, args.uuid, "runs:read");
+    return alone(run) ? null : ((await earlier(ctx, run, { read: 0 }))?.uuid ?? null);
+  },
+});
 export async function whole(ctx: QueryCtx, run: Doc<"runs">, since = 0) {
   const visits = await ctx.db.query("visits").withIndex("by_run", (q) => q.eq("run", run._id)).take(60);
   return { ...summary(run), body: run.body, visits: visits.filter((x) => x.updatedAt > since).map((x) => ({ visit: x.visit, body: x.body })) };
