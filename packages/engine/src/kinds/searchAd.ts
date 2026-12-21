@@ -1,3 +1,4 @@
+import { adChecks } from "../adChecks.ts";
 import { text, type Subject } from "../types.ts";
 import type { Kind } from "./index.ts";
 
@@ -45,6 +46,6 @@ export const searchAd: Kind = {
   opening: (setup, situation) => `${setup.mode !== "blind" && situation.trim() ? `Your situation: ${situation}\n\n` : ""}You typed ${term(setup.subject) ?? "a search"} into a search engine. This is the results page. Do what you normally would: click what you'd click, search again or leave.`,
   arrives: (subject) => `Every one of them has just typed ${term(subject) ? `this into a search engine: ${term(subject)}` : "a search into a search engine"}. Give each a reason in their own life to search for it today. Don't mention an ad or an advertiser.`,
   describe: "You describe search ads for a search study.",
-  checks: () => [],
+  checks: (subject) => adChecks(subject),
   shows: () => false,
 };

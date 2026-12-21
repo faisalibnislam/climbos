@@ -34,3 +34,5 @@ export * from "./settle.ts";
 export * from "./character.ts";
 export * from "./inbox.ts";
 export * from "./ad.ts";
+export * from "./adChecks.ts";
+export * from "./adWords.ts";

@@ -165,7 +165,7 @@ describe("kinds", () => {
     expect(k.inbox).toBeUndefined();
     expect(k.dark).toBeUndefined();
     expect(k.says?.it).toBe("this results page");
-    expect(k.checks(ad)).toEqual([]);
+    expect(k.checks(ad)).toHaveLength(19);
     for (const m of ["image/png", "text/html", "application/pdf"]) expect(k.shows(m)).toBe(false);
     // Nobody else is drawn on a results page.
     for (const other of [KINDS.website!, KINDS.page!, KINDS.newsletter!, KINDS.coldEmail!]) expect([other.serp, other.rotates, other.arrives]).toEqual([undefined, undefined, undefined]);

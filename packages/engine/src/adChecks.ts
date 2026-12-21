@@ -1,0 +1,160 @@
+// The free checks on a search ad: how much was typed, what Google's ad policy refuses, and what the landing page says. No reader is needed.
+import { AD_LIMITS, adLength, readAd, type SearchAd } from "./ad.ts";
+import { AD_ACTIONS, AD_RESTRICTED, AD_STOPWORDS, AD_SUPERLATIVES } from "./adWords.ts";
+import type { Check, CheckArea, CheckResult, Subject } from "./types.ts";
+
+const wordsOf = (s: string): string[] => s.normalize("NFKC").toLowerCase().replace(/[’']s(?![\p{L}])/gu, "").replace(/[’']/g, "").match(/[\p{L}\p{M}\p{N}]+/gu) ?? [];
+const STOP = new Set(AD_STOPWORDS);
+/** The search term's words that a headline or page should repeat. */
+export const mainWords = (term: string): string[] => [...new Set(wordsOf(term).filter((w) => !STOP.has(w)))];
+
+/** Chinese and Japanese are written without spaces, so a word there is looked for inside the text. */
+const UNSPACED = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}]/u;
+const plural = (a: string, b: string) => a.length > 2 && (b === `${a}s` || b === `${a}es`);
+/** How many of these words the text has, as whole words. A plain plural counts. */
+function found(words: string[], text: string): number {
+  const have = wordsOf(text);
+  return words.filter((w) => (UNSPACED.test(w) ? have.some((h) => h.includes(w)) : have.some((h) => h === w || plural(w, h) || plural(h, w)))).length;
+}
+
+/** The first of these phrases that the text has as whole words, as it was typed. */
+function phrase(list: string[]): (text: string) => string | null {
+  const escaped = list.map((p) => p.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/ /g, "[\\s-]+"));
+  const re = new RegExp(`(?<![\\p{L}\\p{N}])(?:${escaped.sort((a, b) => b.length - a.length).join("|")})(?![\\p{L}\\p{N}])`, "iu");
+  return (text) => re.exec(text)?.[0] ?? null;
+}
+
+/** An emoji, an arrow or a shape. The trade marks count as emoji to Unicode, but ads may use them. */
+const DECORATION = /(?![©®™])[\p{Extended_Pictographic}\p{Regional_Indicator}\u20E3\u2022\u2190-\u21FF\u25A0-\u27BF\u2B00-\u2BFF]/u;
+
+/** A phone number. Years, prices, opening hours and counts aren't one. */
+function phone(text: string): string | null {
+  for (const [run] of text.matchAll(/(?<![\p{L}\p{N}])\+?\(?\d[\d \t().\u2010-\u2013-]*\d/gu)) {
+    const digits = run.replace(/\D/g, "").length;
+    // International, or a national number that starts with 0.
+    if (digits <= 15 && ((run.startsWith("+") && digits >= 8) || (/^\(?0/.test(run) && digits >= 10))) return run;
+  }
+  return /(?<![\d.,])(?:\(\d{3}\)[ .-]?|[2-9]\d{2}[ .-])\d{3}[ .-]\d{4}(?![\d])/.exec(text)?.[0]
+    // A shorter or unbroken number only when the words before it say it is one.
+    ?? /\b(?:call|tel|phone|text|ring)\b[^\d]{0,10}(?:\d{3}[ .-]\d{4}|\d{10,11})(?!\d)/i.exec(text)?.[0]
+    ?? null;
+}
+
+const quoted = (s: string) => `“${s}”`;
+/** Short forms that are written in capitals. */
+const USUAL = ["HVAC", "HIPAA", "GDPR", "HDMI", "CCTV", "UPVC", "NICEIC", "OFTEC", "SAAS", "ASAP", "NASA"];
+/** Words of four or more capital letters, leaving out short forms and the business name as it was typed. */
+function shouted(texts: string[], business: string): string[] {
+  const allowed = new Set([...USUAL, ...(business.match(/[\p{L}\p{N}]+/gu) ?? [])]);
+  return texts.flatMap((t) => t.match(/[\p{L}\p{N}]+/gu) ?? []).filter((w) => (w.match(/\p{L}/gu)?.length ?? 0) >= 4 && w === w.toUpperCase() && w !== w.toLowerCase() && !allowed.has(w));
+}
+
+/** Headlines that are the same, and those that differ in one word only. Two short headlines that share a single word are different ones. */
+function doubles(headlines: string[]): { same: string[]; near: string[] } {
+  // Signs like $ and % change what is said, and so does a point between digits.
+  const key = (h: string) => h.normalize("NFKC").toLowerCase().replace(/(?!(?<=\d)[.,:](?=\d)|%)[\p{P}\p{Z}\s]/gu, "") || h;
+  const same: string[] = [], near: string[] = [];
+  headlines.forEach((b, j) => headlines.slice(0, j).forEach((a) => {
+    if (key(a) === key(b)) return void same.push(`${quoted(a)} and ${quoted(b)}`);
+    const x = wordsOf(a), y = wordsOf(b);
+    if (x.length >= 3 && x.length === y.length && x.filter((w, i) => w !== y[i]).length === 1) near.push(`${quoted(a)} and ${quoted(b)}`);
+  }));
+  return { same, near };
+}
+
+type Verdict = [result: CheckResult, detail: string, examples?: string[]];
+function check(id: string, area: CheckArea, weight: number, title: string, [result, detail, examples = []]: Verdict): Check {
+  return { id, area, title, result, detail, examples: [...new Set(examples)].slice(0, 5), weight };
+}
+/** Passes when nothing was found. */
+const none = (bad: string[], ok: string, wrong: string, result: CheckResult = "fail"): Verdict => (bad.length ? [result, wrong, bad] : ["pass", ok]);
+const tooLong = (all: string[], most: number) => all.filter((s) => adLength(s) > most).map((s) => `${quoted(s)} is ${adLength(s)} characters`);
+
+function count(n: number, [low, high]: readonly [number, number], good: number, most: number, what: string, more: string): Verdict {
+  const detail = `${n} typed.`;
+  if (n < low || n > high) return ["fail", `${detail} Google takes ${low} to ${high} ${what}.`];
+  return n >= good && n <= most ? ["pass", detail] : ["warning", `${detail} ${more}`];
+}
+
+function copy(ad: SearchAd): Check[] {
+  const words = mainWords(ad.term), text = [...ad.headlines, ...ad.descriptions];
+  const hits = ad.headlines.map((h) => found(words, h));
+  const starts = new Map<string, number>();
+  for (const h of ad.headlines) {
+    const first = wordsOf(h)[0];
+    if (first) starts.set(first, (starts.get(first) ?? 0) + 1);
+  }
+  const [first, most] = [...starts].sort((a, b) => b[1] - a[1])[0] ?? ["", 0];
+  const { same, near } = doubles(ad.headlines), paths = ad.path.filter(Boolean);
+  const action = phrase(AD_ACTIONS), acts = text.some((t) => action(t));
+  // The list of actions is English, so it can't judge an ad in another script.
+  const unread = !acts && /\p{L}/u.test(text.join("")) && !/\p{Script=Latin}/u.test(text.join(""));
+  return [
+    check("headlineCount", "copy", 2, "Number of headlines", count(ad.headlines.length, AD_LIMITS.headlines, 8, 15, "headlines", "More headlines give Google more combinations to try.")),
+    check("descriptionCount", "copy", 2, "Number of descriptions", count(ad.descriptions.length, AD_LIMITS.descriptions, 3, 4, "descriptions", "Add a third so Google has more to try.")),
+    check("headlineLength", "copy", 3, "Headline length", none(tooLong(ad.headlines, AD_LIMITS.headline), "Every headline fits.", `Headlines can be ${AD_LIMITS.headline} characters at most.`)),
+    check("descriptionLength", "copy", 3, "Description length", none(tooLong(ad.descriptions, AD_LIMITS.description), "Every description fits.", `Descriptions can be ${AD_LIMITS.description} characters at most.`)),
+    check("pathLength", "copy", 1, "Display path", none(paths.filter((p) => adLength(p) > AD_LIMITS.path || /\s/.test(p)).map(quoted), paths.length ? "The display path fits." : "No display path typed.", `Each part of the path can be ${AD_LIMITS.path} characters, with no spaces.`)),
+    check("duplicates", "copy", 2, "Repeated headlines", same.length ? ["fail", "Two headlines are the same.", same] : none(near, "No two headlines are the same.", "Some headlines differ in one word only.", "warning")),
+    check("termInHeadline", "copy", 2, "Search term in a headline",
+      !words.length ? ["notChecked", "The search term has no word to look for."]
+        : hits.includes(words.length) ? ["pass", "A headline has the whole search term."]
+          : hits.some(Boolean) ? ["warning", "No headline has every main word of the search term.", words.map(quoted)]
+            : ["fail", "No headline uses the search term.", words.map(quoted)]),
+    check("variety", "copy", 1, "Variety of headlines", most >= 2 && most * 2 >= ad.headlines.length ? ["warning", `${most} of ${ad.headlines.length} headlines start with the same word.`, [quoted(first)]] : ["pass", "The headlines start in different ways."]),
+    check("action", "copy", 1, "Something to do", acts ? ["pass", "The ad says what to do."] : unread ? ["notChecked", "We only check this in English."] : ["warning", "Nothing says what to do, such as “Book” or “Get a quote”."]),
+  ];
+}
+
+function policy(ad: SearchAd): Check[] {
+  const text = [...ad.headlines, ...ad.descriptions, ...ad.sitelinks], everywhere = [...text, ...ad.path.filter(Boolean)];
+  const marks = (s: string) => s.match(/[!！]/g)?.length ?? 0;
+  const loud = [...ad.headlines.filter(marks), ...ad.descriptions.filter((d) => marks(d) > 1), ...everywhere.filter((s) => /[!！]{2}|\?{2}|\.{2}/.test(s))];
+  const capitals = shouted(text, ad.business);
+  const matching = (find: (text: string) => string | null) => text.flatMap((t) => (find(t) ? [quoted(find(t)!)] : []));
+  return [
+    check("exclamation", "policy", 3, "Exclamation marks", none(loud.map(quoted), "Punctuation is within the rules.", "Google refuses “!” in a headline, two in a description and repeated punctuation.")),
+    check("capitals", "policy", 2, "Words in capitals", none(capitals.map(quoted), "No words are shouted.", "Google refuses words written in capitals.", capitals.length > 1 ? "fail" : "warning")),
+    check("symbols", "policy", 2, "Symbols and emoji", none(text.filter((t) => DECORATION.test(t)).map(quoted), "No decorative symbols.", "Google refuses emoji and symbols used as decoration.")),
+    check("phone", "policy", 2, "Phone numbers", none(matching(phone), "No phone number in the text.", "Google asks for a call extension instead.")),
+    check("superlatives", "policy", 1, "Claims that need proof", none(matching(phrase(AD_SUPERLATIVES)), "No claim that needs proof.", "Google asks for proof of these on the landing page.", "warning")),
+    check("restricted", "policy", 2, "Restricted phrases", none(matching(phrase(AD_RESTRICTED)), "No restricted phrase.", "Google often refuses ads with these words.")),
+  ];
+}
+
+/** The web address's scheme, or null when it isn't a web address. */
+function scheme(url: string): "http" | "https" | null {
+  const typed = /^(https?):\/\//i.exec(url)?.[1]?.toLowerCase() as "http" | "https" | undefined;
+  return typed && URL.canParse(url) && new URL(url).hostname.includes(".") ? typed : null;
+}
+
+/** What the server read from the landing page when the test started is in the subject's fields. */
+function landing(ad: SearchAd, fields: Record<string, string>): Check[] {
+  const links = scheme(ad.finalUrl), opened = fields.landing, words = mainWords(ad.term);
+  const has = fields.landingText?.trim() ? found(words, `${fields.landingTitle ?? ""}\n${fields.landingText}`) : null;
+  const linked: Check[] = [
+    check("finalUrl", "landing", 3, "Final URL",
+      links === "https" ? ["pass", "The link is secure."]
+        : links === "http" ? ["warning", "Use an https:// address.", [ad.finalUrl]]
+          : ["fail", ad.finalUrl ? "The final URL isn’t a web address that starts with https://." : "No final URL typed.", ad.finalUrl ? [ad.finalUrl] : []]),
+    check("landingOpens", "landing", 3, "Landing page opens",
+      opened === "ok" ? ["pass", "The landing page opened."]
+        : opened === "failed" ? ["fail", "The landing page didn’t open when the test started."]
+          : ["notChecked", "The landing page wasn’t opened."]),
+  ];
+  return [...linked, check("messageMatch", "landing", 2, "Page repeats the search",
+    !words.length || has === null ? ["notChecked", words.length ? "We didn’t read the landing page." : "The search term has no word to look for."]
+      : has === words.length ? ["pass", "The page uses the words of the search."]
+        : has ? ["warning", "The page uses only some words of the search.", words.map(quoted)]
+          : ["fail", "The page doesn’t repeat what the ad promises.", words.map(quoted)])];
+}
+
+export function adChecks(subject: Subject): Check[] {
+  const ad = readAd(subject), typed = ad.sitelinks.length, long = tooLong(ad.sitelinks, AD_LIMITS.sitelink);
+  const sitelinks = check("sitelinks", "copy", 0, "Sitelinks",
+    !typed ? ["warning", "Ads with sitelinks take up more room."]
+      : long.length ? ["warning", `A sitelink can be ${AD_LIMITS.sitelink} characters at most.`, long]
+        : typed > AD_LIMITS.sitelinks ? ["warning", `Only ${AD_LIMITS.sitelinks} sitelinks can show.`]
+          : ["pass", `${typed} typed.`]);
+  return [...copy(ad), sitelinks, ...policy(ad), ...landing(ad, subject.fields)];
+}
