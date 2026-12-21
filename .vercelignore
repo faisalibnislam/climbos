@@ -1,0 +1,7 @@
+# Never uploaded by `vercel deploy`: env files, private folders and the Mac app. scripts/staging.sh also deploys from a clean copy of HEAD.
+**/.env*
+!**/.env.example
+.claude
+.superpowers
+graphify-out
+apps/mac

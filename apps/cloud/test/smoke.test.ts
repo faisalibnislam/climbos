@@ -11,9 +11,10 @@ const EMAIL = "smoke@staging.invalid";
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(Date.UTC(2027, 0, 11, 9));
-  Object.assign(process.env, { CLIMBOS_ENV: "staging", MAIL: "off", SEAL_KEY: b64url(new Uint8Array(32).fill(7)), STAFF_EMAILS: "boss@climbos.test", SITE_URL: "https://climbos.test" });
+  const env = { CLIMBOS_ENV: "staging", MAIL: "off", SEAL_KEY: b64url(new Uint8Array(32).fill(7)), STAFF_EMAILS: "boss@climbos.test", SITE_URL: "https://climbos.test" };
+  for (const [k, v] of Object.entries(env)) vi.stubEnv(k, v);
 });
-afterEach(() => { vi.useRealTimers(); delete process.env.CLIMBOS_ENV; });
+afterEach(() => { vi.useRealTimers(); vi.unstubAllEnvs(); });
 const start = () => convexTest(schema, modules);
 const message = async (reply: Promise<unknown>) => reply.then(() => "ok", (e) => { const d = e.data; return (typeof d === "string" ? JSON.parse(d) : d)?.message ?? String(e); });
 const counts = (t: ReturnType<typeof start>) => t.run(async (c) => ({
@@ -26,7 +27,7 @@ const credit = (t: ReturnType<typeof start>) => t.run(async (c) => (await c.db.q
 describe("smoke account", () => {
   test("refuses without CLIMBOS_ENV=staging, as on production", async () => {
     for (const env of [undefined, "production", "Staging", ""]) {
-      if (env === undefined) delete process.env.CLIMBOS_ENV; else process.env.CLIMBOS_ENV = env;
+      vi.stubEnv("CLIMBOS_ENV", env);
       const t = start();
       expect(await message(t.action(i.smoke.prepare, {}))).toBe("Only on staging.");
       expect(await counts(t)).toEqual({ users: 0, teams: 0, members: 0 });
@@ -34,14 +35,14 @@ describe("smoke account", () => {
   });
   test("refuses on staging when mail isn't off", async () => {
     for (const mail of [undefined, "on", ""]) {
-      if (mail === undefined) delete process.env.MAIL; else process.env.MAIL = mail;
+      vi.stubEnv("MAIL", mail);
       const t = start();
       expect(await message(t.action(i.smoke.prepare, {}))).toBe("Only on staging.");
       expect(await counts(t)).toEqual({ users: 0, teams: 0, members: 0 });
     }
   });
   test("the step that writes the account refuses on its own too", async () => {
-    delete process.env.CLIMBOS_ENV;
+    vi.stubEnv("CLIMBOS_ENV", undefined);
     const t = start();
     expect(await message(t.mutation(i.smoke.account, { password: "1.x.y" }))).toBe("Only on staging.");
     expect(await counts(t)).toEqual({ users: 0, teams: 0, members: 0 });

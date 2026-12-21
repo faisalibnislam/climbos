@@ -5,14 +5,14 @@
 // Prints a line every 15 seconds, stops after 15 minutes, and exits 1 naming the step that failed.
 import { chromium, type BrowserContext, type Page } from "playwright";
 import { totpAt } from "../../cloud/convex/lib.ts";
+import { refusal, STAGING_HOST, STAGING_RUNNER } from "./staging-names.ts";
 
 const env = process.env, MINUTE = 60_000;
 const missing = ["STAGING_HOST", "STAGING_RUNNER_URL", "SMOKE_EMAIL", "SMOKE_PASSWORD", "SMOKE_TOTP"].filter((n) => !env[n]);
 if (missing.length) { console.error(`.env.staging is missing ${missing.join(", ")}. Run scripts/staging.sh prepare-smoke first.`); process.exit(1); }
-const address = (s: string) => (/^https?:\/\//.test(s) ? s : `https://${s}`).replace(/\/+$/, "");
-const base = address(env.STAGING_HOST!), runner = address(env.STAGING_RUNNER_URL!), origin = new URL(base).origin;
-// Never production: its website or its runner.
-if (/^https?:\/\/(www\.)?climbos\.app$/.test(origin) || runner.includes("climbos-runner.fly.dev")) { console.error("That is production. The smoke test runs on staging only."); process.exit(1); }
+const refused = refusal(env);
+if (refused) { console.error(refused); process.exit(1); }
+const base = `https://${STAGING_HOST}`, runner = `https://${STAGING_RUNNER}`, origin = base;
 /** Vercel's protection bypass for automation, when staging's Preview deployments are protected. Sent to the staging website only. */
 const bypass: Record<string, string> = env.STAGING_BYPASS ? { "x-vercel-protection-bypass": env.STAGING_BYPASS, "x-vercel-set-bypass-cookie": "true" } : {};
 
