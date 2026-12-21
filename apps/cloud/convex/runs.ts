@@ -100,7 +100,7 @@ export const asset = internalQuery({
 export function subjectAssets(body: string): string[] {
   try {
     const files = (JSON.parse(body) as { setup?: { subject?: { files?: { asset?: unknown }[] } } }).setup?.subject?.files;
-    return Array.isArray(files) ? files.flatMap((f) => (typeof f?.asset === "string" ? [f.asset] : [])) : [];
+    return Array.isArray(files) ? [...new Set(files.flatMap((f) => (typeof f?.asset === "string" ? [f.asset] : [])))] : [];
   } catch { return []; }
 }
 function subjectType(body: string): string | undefined {
@@ -141,7 +141,7 @@ export async function startRuns(ctx: MutationCtx, team: Doc<"teams">, user: Id<"
   // Uploaded files join every test that names them, so the daily clean-up keeps them.
   for (const [n, id] of ids.entries()) for (const a of new Set(subjectAssets(news[n]!.body))) {
     const asset = ctx.db.normalizeId("assets", a), row = asset ? await ctx.db.get(asset) : null;
-    if (row && row.team === team._id) await ctx.db.insert("runAssets", { run: id, asset: row._id });
+    if (row && row.team === team._id) { await ctx.db.insert("runAssets", { run: id, asset: row._id }); if (!row.linked) await ctx.db.patch(row._id, { linked: true }); }
   }
   return (await ctx.db.get(ids[0]!))!;
 }

@@ -132,7 +132,20 @@ describe("assets", () => {
     const t = start(), ann = await join(t, "ann@x.test"), ids: Id<"assets">[] = [];
     for (let n = 0; n < 11; n++) ids.push(await upload(t, ann));
     await credit(t, ann.team);
+    expect(await code(create(t, ann, bodyWith(...ids.slice(0, 10), ids[0]!, ids[1]!)))).toBe("ok"); // the same file twice counts once
     expect(await code(create(t, ann, bodyWith(...ids)))).toBe("invalid");
     expect(await code(create(t, ann, bodyWith(...ids.slice(0, 10))))).toBe("ok");
+  });
+
+  test("600 old linked uploads do not hide an old unlinked one", async () => {
+    const t = start(), ann = await join(t, "ann@x.test");
+    const file = await put(t), old = Date.now() - 30 * 3600_000;
+    const lonely = await t.run(async (c) => {
+      for (let n = 0; n < 600; n++) await c.db.insert("assets", { team: ann.team, file, name: "a", mime: "text/plain", size: 1, by: (await c.db.query("users").first())!._id, at: old - 1000 + n, linked: true });
+      return await c.db.insert("assets", { team: ann.team, file, name: "b", mime: "text/plain", size: 1, by: (await c.db.query("users").first())!._id, at: old, linked: false });
+    });
+    await t.mutation(i.assets.sweep, {});
+    expect(await t.run(async (c) => c.db.get(lonely))).toBeNull();
+    expect(await t.run(async (c) => (await c.db.query("assets").collect()).length)).toBe(600);
   });
 });

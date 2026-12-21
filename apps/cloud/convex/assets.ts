@@ -1,6 +1,7 @@
 // Files people upload for a test (a PDF, a picture). Only the web server calls these.
 // A file is read back by the runner through `runs.asset`, never through a public link.
 import { v } from "convex/values";
+import { internal } from "./_generated/api";
 import { internalMutation } from "./_generated/server";
 import { member } from "./access";
 import { DAY, fail } from "./lib";
@@ -27,7 +28,7 @@ export const add = internalMutation({
     if (args.size > MAX_SIZE || stored.size > MAX_SIZE) await refuse("too_big", "Files can be 25 MB at most.");
     if (stored.contentType && stored.contentType !== args.mime) await refuse("invalid", "That file isn’t the kind it says it is.");
     if (!MIMES.includes(args.mime)) await refuse("invalid", "climbOS can’t read that kind of file.");
-    return await ctx.db.insert("assets", { team: args.team, file: args.file, name: args.name.slice(0, 200), mime: args.mime, size: stored.size, by: user._id, at: Date.now() });
+    return await ctx.db.insert("assets", { team: args.team, file: args.file, name: args.name.slice(0, 200), mime: args.mime, size: stored.size, by: user._id, at: Date.now(), linked: false });
   },
 });
 
@@ -36,12 +37,9 @@ export const sweep = internalMutation({
   args: {},
   returns: v.null(),
   handler: async (ctx) => {
-    const old = await ctx.db.query("assets").order("asc").take(500);
-    for (const a of old) {
-      if (a.at >= Date.now() - DAY) break; // oldest first, so the rest are newer
-      if (await ctx.db.query("runAssets").withIndex("by_asset", (q) => q.eq("asset", a._id)).first()) continue;
-      await ctx.storage.delete(a.file); await ctx.db.delete(a._id);
-    }
+    const old = await ctx.db.query("assets").withIndex("by_linked_at", (q) => q.eq("linked", false).lt("at", Date.now() - DAY)).take(500);
+    for (const a of old) { await ctx.storage.delete(a.file); await ctx.db.delete(a._id); }
+    if (old.length === 500) await ctx.scheduler.runAfter(0, internal.assets.sweep, {});
     return null;
   },
 });
