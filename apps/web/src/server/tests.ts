@@ -359,8 +359,8 @@ export async function retest(who: { token: string; team: TeamId; source: Source;
 export async function subjectVersions(who: { token: string; team: NonNullable<TeamId>; source: Source }, uuid: string, options: { subject: string; preview: string }[], by: { finding?: string; credit?: boolean } = {}) {
   // A subject line and preview the person chose, from climbOS's options or typed: one line each, with single spaces,
   // and nothing hidden that would make it read differently from what it says.
-  const typed = z.string().transform(oneLine)
-    .refine((t) => !HIDDEN.test(t), "Take out the hidden character, such as one that turns text the other way.");
+  // Checked before the spaces are tidied, which would turn a byte order mark into a space.
+  const typed = z.string().refine((t) => !HIDDEN.test(t), "Take out the hidden character, such as one that turns text the other way.").transform(oneLine);
   const version = z.object({
     subject: typed.pipe(z.string().min(1, "Type a subject line.").refine((t) => charCount(t) <= MOST_SUBJECT, `Keep each subject line to ${MOST_SUBJECT} characters.`)),
     preview: typed.pipe(z.string().refine((t) => charCount(t) <= MOST_PREVIEW, `Keep each preview to ${MOST_PREVIEW} characters.`)),

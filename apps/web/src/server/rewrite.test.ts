@@ -362,3 +362,27 @@ describe("hidden characters, the shown preview and a limit too small to split", 
     expect(lines.canRewrite(newsletter(), finding("subject"))).toBe(true);
   });
 });
+
+describe("joiners are words, other hidden characters are not", () => {
+  test("an emoji made of several and a Persian word with a non-joiner pass, and count as a person counts them", async () => {
+    const lines = await import("@/lib/subject-lines");
+    expect(lines.charCount("👩‍💻")).toBe(1);
+    expect(lines.charCount("Team 👩‍💻 update")).toBe(13);
+    expect(lines.HIDDEN.test("Team 👩‍💻 update") || lines.HIDDEN.test("می\u200cخواهم")).toBe(false);
+    const brain = new Fake([two(option("Team 👩‍💻 update"), option("می\u200cخواهم"))]);
+    expect((await writeSubjects(brain, "m", input(), signal)).map((o) => o.subject)).toEqual(["Team 👩‍💻 update", "می\u200cخواهم"]);
+    await subjectVersions(who, "r1", [{ subject: "Team 👩‍💻 update", preview: "می\u200cخواهم" }]);
+    expect(setupsOf(created[0]!)[1]!.subject!.title).toBe("Team 👩‍💻 update");
+  });
+  test("direction marks and a byte order mark are refused, not turned into spaces", async () => {
+    for (const hidden of ["\u200e", "\u200f", "\ufeff"]) {
+      expect(await failure(subjectVersions(who, "r1", [{ subject: `Spring${hidden} jackets`, preview: "" }]))).toMatch(/hidden character/);
+      expect(await failure(subjectVersions(who, "r1", [{ subject: "Spring jackets", preview: `Three${hidden}` }]))).toMatch(/hidden character/);
+    }
+    expect(created).toHaveLength(0);
+  });
+  test("sixty emoji made of several characters fit in a subject line", async () => {
+    await subjectVersions(who, "r1", [{ subject: "👩‍💻".repeat(60), preview: "" }]);
+    expect(created).toHaveLength(1);
+  });
+});

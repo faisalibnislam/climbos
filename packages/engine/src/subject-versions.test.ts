@@ -91,3 +91,19 @@ describe("a website comparison is unchanged", () => {
     expect(sha(versusHtml(base, other, "competitor", { more: [base] }).replace(/© \d+/, ""))).toBe("a6a295f496d9dfd26de73acc4a574e6132d7b158b0543bd74942a66c69125e68");
   });
 });
+
+describe("other comparisons", () => {
+  const other = { ...base, setup: { ...base.setup, url: "https://other.example.com" } };
+  test("a website's versions past two go on with letters", () => {
+    expect(sideNames(base, other, "versions", [base, other])).toEqual(["Version A", "Version B", "Version C", "Version D"]);
+  });
+  test("a page comparison speaks of readers, never visitors", () => {
+    const page = (title: string): Run => ({ ...base, setup: { ...base.setup, subject: { type: "page", title, files: [], fields: {} } } });
+    const two = text(versusFigures(page("Spring flyer"), page("Summer flyer"), "versions")), many = text(versusManyFigures([page("A"), page("B"), page("C")], undefined, "versions"));
+    expect(two).toContain("Reader by reader");
+    expect(two).toContain("The same readers tried both versions.");
+    expect(many).toContain("The same readers tried every version.");
+    expect(two).not.toMatch(/visitor/i);
+    expect(many).not.toMatch(/visitor/i);
+  });
+});

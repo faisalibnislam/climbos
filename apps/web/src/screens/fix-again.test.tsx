@@ -8,7 +8,7 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
 vi.mock("./app", async (orig) => ({ ...(await orig<typeof import("./app")>()), useApp: () => ({ team: "t", role: app.role }) }));
 vi.mock("@/lib/call", async (orig) => ({ ...(await orig<typeof import("@/lib/call")>()), useData: () => ({ data: undefined }), call: vi.fn(), refresh: vi.fn() }));
 
-const { FixAgainButton, FixAgainFooter, FixAgainView, optionTrouble, startable } = await import("./fix-again");
+const { FixAgainButton, FixAgainFooter, FixAgainView, optionTrouble, startable, written } = await import("./fix-again");
 const { pairHtml, pairName, sideName } = await import("./pair");
 const example = (await import("@climbos/engine/shared/examples.json", { with: { type: "json" } })).default as unknown as { run: Run };
 
@@ -43,7 +43,7 @@ const view = (over: Partial<View> = {}) => {
   return renderToStaticMarkup(<><FixAgainView {...p} /><FixAgainFooter ready={startable(p.got, p.drafts, p.part)} busy={false} failed={false} onCancel={() => {}} onRetry={() => {}} /></>);
 };
 /** The Start button's markup. */
-const start = (html: string) => (/<button[^>]*\sdisabled=""[^>]*>Start<\/button>/.test(html) ? "disabled" : html.includes(">Start</button>") ? "enabled" : "");
+const start = (html: string) => (/<button[^>]*\sdisabled=""[^>]*>Start(ing…)?<\/button>/.test(html) ? "disabled" : html.includes(">Start</button>") ? "enabled" : "");
 
 describe("the dialog", () => {
   test("shows a progress bar while the options are written, and no rows yet", () => {
@@ -88,6 +88,17 @@ describe("the dialog", () => {
     expect(text(html)).toContain("This test’s spending limit of $0.25 is too low for three versions. Each needs at least $0.10.");
     expect(start(html)).toBe("disabled");
   });
+  test("once started, neither Start nor Cancel can be pressed while it goes to the comparison", () => {
+    const html = renderToStaticMarkup(<FixAgainFooter ready busy={false} started failed={false} onCancel={() => {}} onRetry={() => {}} />);
+    expect(start(html)).toBe("disabled");
+    expect(html).toMatch(/<button[^>]*\sdisabled=""[^>]*>Cancel<\/button>/);
+  });
+  test("written options are kept for the session, per test and finding, with the person's edits", () => {
+    written.set("t", "r1", "F1", { got, drafts: [{ subject: "Edited", preview: "" }] });
+    expect(written.get("t", "r1", "F1")).toEqual({ got, drafts: [{ subject: "Edited", preview: "" }] });
+    expect(written.get("t", "r1", "F2")).toBeUndefined();
+    expect(written.get("t", "r2", "F1")).toBeUndefined();
+  });
   test("never says simulated people predict results", () => {
     expect(text(view())).not.toMatch(/predict|will open|more opens/i);
   });
@@ -103,6 +114,11 @@ describe("what an option needs", () => {
     expect(optionTrouble({ subject: "Spring\u202e jackets", preview: "" }, "subject", original)).toMatch(/hidden character/);
     expect(optionTrouble({ subject: "Spring jackets", preview: "x".repeat(141) }, "subject", original)).toBe("Keep the preview to 140 characters.");
     expect(optionTrouble({ subject: "Spring jackets 🧥", preview: "" }, "subject", original)).toBeNull();
+  });
+  test("joiners pass; direction marks and a byte order mark don't", () => {
+    expect(optionTrouble({ subject: "Team 👩‍💻 update", preview: "می\u200cخواهم" }, "subject", original)).toBeNull();
+    expect(optionTrouble({ subject: "👩‍💻".repeat(60), preview: "" }, "subject", original)).toBeNull();
+    for (const hidden of ["\u200e", "\u200f", "\ufeff"]) expect(optionTrouble({ subject: `Spring${hidden} jackets`, preview: "" }, "subject", original)).toMatch(/hidden character/);
   });
 });
 

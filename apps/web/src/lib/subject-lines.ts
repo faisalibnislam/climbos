@@ -9,12 +9,16 @@ export const MIN_LIMIT = 0.1;
 
 /** Line breaks, tabs and other control characters, which have no place in an inbox line. */
 export const CONTROL = /[\u0000-\u001f\u007f-\u009f\u2028\u2029]/;
-/** Characters nobody sees: zero-width ones and those that turn text the other way, which can make a line read differently from what it says. */
-export const HIDDEN = /[\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/;
+/**
+ * Characters nobody sees that can make a line read differently from what it says: a zero-width space, direction marks, overrides and isolates,
+ * and a byte order mark. The joiner and non-joiner stay: emoji such as 👩‍💻 and words in Persian and other scripts need them.
+ */
+export const HIDDEN = /[\u200b\u200e\u200f\u202a-\u202e\u2066-\u2069\ufeff]/;
 /** One line with single spaces: line breaks, tabs and runs of spaces become one space. */
 export const oneLine = (t: string) => t.replace(new RegExp(CONTROL.source, "g"), " ").replace(/\s+/g, " ").trim();
-/** Characters as a person counts them: an emoji is one. */
-export const charCount = (s: string) => [...s].length;
+const letters = new Intl.Segmenter("en", { granularity: "grapheme" });
+/** Characters as a person counts them: an emoji is one, even one made of several such as 👩‍💻. The server and the dialog count the same way. */
+export const charCount = (s: string) => { let n = 0; for (const _ of letters.segment(s)) n++; return n; };
 /** The same words, ignoring case and spaces. */
 export const same = (a: string, b: string) => a.replace(/\s+/g, "").toLowerCase() === b.replace(/\s+/g, "").toLowerCase();
 /** Text with something in it besides spaces, or undefined. */

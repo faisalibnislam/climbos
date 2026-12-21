@@ -12,20 +12,25 @@ export type Relation = "competitor" | "versions";
  * a website's two versions are A and B, and competitors go by name.
  */
 export function sideNames(a: Run, b: Run, relation: Relation, more: Run[] = []): [string, string, ...string[]] {
-  if (relation === "versions" && reportWords(a).inbox) return ["Original", ...[b, ...more].map((_, i) => `Option ${String.fromCharCode(65 + i)}`)] as [string, string, ...string[]];
-  return relation === "versions" ? ["Version A", "Version B"] : [nameOf(a), nameOf(b), ...more.map(nameOf)];
+  const letter = (i: number) => String.fromCharCode(65 + i), others = [b, ...more];
+  if (relation === "versions") return (reportWords(a).inbox ? ["Original", ...others.map((_, i) => `Option ${letter(i)}`)] : [a, ...others].map((_, i) => `Version ${letter(i)}`)) as [string, string, ...string[]];
+  return [nameOf(a), nameOf(b), ...more.map(nameOf)];
 }
 /** The last thing counted on each side: a final button pressed, or for an email a reply's Send. */
 const finalCount = (r: Run) => (reportWords(r).inbox ? { title: "Pressed Send on a reply", n: inboxSummary(r)?.replied ?? 0 } : { title: "Pressed a final button", n: stats(r).reachedFinal });
 /** The words a comparison uses. A website's never change. */
 const versusWords = (r: Run, relation: Relation = "versions") => {
-  const w = reportWords(r);
+  const w = reportWords(r), versions = relation === "versions";
   return {
-    inbox: w.inbox, many: w.many, again: w.inbox ? w.again : "Would come back", byOne: w.inbox ? "Reader by reader" : "Visitor by visitor",
+    inbox: w.inbox, site: w.site, one: w.one, many: w.many, again: w.inbox ? w.again : "Would come back", byOne: `${w.one.charAt(0).toUpperCase()}${w.one.slice(1)} by ${w.one}`,
     marks: `The average of their marks for clarity, ease, trust and ${w.inbox ? "opening the next one" : "coming back"}, out of 5, and why they left.`,
     /** What sits under a side's name: the subject line of an email, the address of anything else. */
     under: (x: Run) => (w.inbox ? nameOf(x) : addressOf(x)),
-    note: (sides: number) => (w.inbox ? `The same ${w.many} read ${sides > 2 ? "every" : "both"} ${relation === "versions" ? "version" : "email"}${sides > 2 ? "" : "s"}. They are simulated, and grades move a few points between tests, so treat a small gap as a tie.` : null),
+    /** The line under the sides. Null for a website, which keeps its own. */
+    note: (sides: number) => {
+      const each = `${sides > 2 ? "every" : "both"} ${versions ? "version" : w.inbox ? "email" : "side"}${sides > 2 ? "" : "s"}`, tie = "They are simulated, and grades move a few points between tests, so treat a small gap as a tie.";
+      return w.site ? null : w.inbox ? `The same ${w.many} read ${each}. ${tie}` : `The same ${w.many} tried ${each}. ${tie} This shows what each side makes hard. It doesn’t predict what real people will do.`;
+    },
   };
 };
 /** Grades move about this much between two tests of the same thing, so a smaller gap says nothing. */
@@ -57,7 +62,7 @@ export function versusFigures(a: Run, b: Run, relation: Relation, from?: FaceSou
   if (!v) return "";
   const [p, q] = sideNames(a, b, relation), w = versusWords(a, relation), key = `<ul class=rf-key><li><i class=rf-a></i>${e(p)}</li><li><i class=rf-b></i>${e(q)}</li></ul>`, [x, y] = [scorecard(a)!, scorecard(b)!], n = v.people.length;
   const verdict = v.close ? "Too close to call" : `${x.overall > y.overall ? p : q} graded higher`;
-  const lead = n ? `${v.preferred[0]} of ${n} ${w.many} rated ${p} higher, ${v.preferred[1]} rated ${q} higher, and ${n - v.preferred[0] - v.preferred[1]} saw little difference.` : `No ${w.inbox ? "reader" : "visitor"} finished both sides.`;
+  const lead = n ? `${v.preferred[0]} of ${n} ${w.many} rated ${p} higher, ${v.preferred[1]} rated ${q} higher, and ${n - v.preferred[0] - v.preferred[1]} saw little difference.` : `No ${w.one} finished both sides.`;
   const side = (r: Run, name: string, c: typeof x) => `<div>${dial(c.letter, c.overall)}<div><h2>${e(name)}</h2><p class=rf-note>${e(w.under(r))}</p><p>${e(r.analysis!.headline)}</p></div></div>`;
   const rows = v.rows.map((r) => `<div><span>${e(r.title)}</span><span class=rf-scale><i class="rf-span rf-mid" style="left:${pct(Math.min(r.a, r.b))};width:${pct(Math.abs(r.a - r.b))}"></i><i class=rf-a style="left:${pct(r.a)}"></i><i class=rf-b style="left:${pct(r.b)}"></i></span><span class=rf-score>${whole(r.a)} · ${whole(r.b)}</span></div>`).join("");
   const heads = `<tr><th></th><th>${e(p)}</th><th>${e(q)}</th></tr>`, counts = v.counts.map((c) => `<tr><th>${e(c.title)}</th><td>${c.a} of ${v.of[0]}</td><td>${c.b} of ${v.of[1]}</td></tr>`).join("");
@@ -107,7 +112,7 @@ export function versusManyFigures(all: Run[], from?: FaceSource, relation: Relat
   const w = versusWords(all[0]!, relation), versions = relation === "versions";
   const cards = all.map((r) => scorecard(r)!), n = v.people.length, best = (values: number[], fewer = false) => { const top = fewer ? Math.min(...values) : Math.max(...values); return values.filter((x) => x === top).length === 1 ? values.indexOf(top) : -1; };
   const verdict = v.close ? "Too close to call" : `${v.names[v.best]!} graded highest`;
-  const lead = !n ? (w.inbox ? "No reader finished every side." : "No visitor finished every site.") : v.favourite.every((f) => !f) ? `None of the ${n} ${w.many} who ${w.inbox ? "read" : "tried"} all ${all.length} rated one clearly highest.` : `Of ${n} ${w.many} who ${w.inbox ? "read" : "tried"} all ${all.length}: ${v.names.flatMap((name, i) => (v.favourite[i] ? [`${v.favourite[i]} rated ${name} highest`] : [])).join(", ")}.`;
+  const lead = !n ? (w.site ? "No visitor finished every site." : `No ${w.one} finished every side.`) : v.favourite.every((f) => !f) ? `None of the ${n} ${w.many} who ${w.inbox ? "read" : "tried"} all ${all.length} rated one clearly highest.` : `Of ${n} ${w.many} who ${w.inbox ? "read" : "tried"} all ${all.length}: ${v.names.flatMap((name, i) => (v.favourite[i] ? [`${v.favourite[i]} rated ${name} highest`] : [])).join(", ")}.`;
   const heads = `<tr><th></th>${v.names.map((x, i) => `<th>${e(x)}${i || versions ? "" : " <small>yours</small>"}</th>`).join("")}</tr>`;
   const cell = (text: string, top: boolean) => `<td${top ? " class=rf-more" : ""}>${text}${top ? " <small>best</small>" : ""}</td>`;
   const grades = v.rows.map((r) => { const b = best(r.values); return `<tr><th>${e(r.title)}</th>${r.values.map((x, i) => cell(`<b>${whole(x)}</b>`, i === b)).join("")}</tr>`; }).join("");
@@ -119,6 +124,6 @@ export function versusManyFigures(all: Run[], from?: FaceSource, relation: Relat
     + block("Grades side by side", "From 0 to 100. The best in each row is marked.", `<div class=rf-wide><table class="rf-table rf-many">${heads}${grades}</table></div>`)
     + block(`What ${w.many} did`, "", `<div class=rf-wide><table class="rf-table rf-many">${heads}${counts}</table></div>`)
     + (people ? block(w.byOne, w.marks, `<div class=rf-wide><table class="rf-table rf-many">${heads}${people}</table></div>`) : "")
-    + block("What was hard", `The most serious problems on each ${w.inbox ? "side" : "site"}.`, `<div class=rf-n>${all.map((r, i) => hard(r, v.names[i]!)).join("")}</div>`, "rf-lists") + block("What worked", "", `<div class=rf-n>${all.map((r, i) => works(r, v.names[i]!)).join("")}</div>`, "rf-lists");
+    + block("What was hard", `The most serious problems on each ${w.site ? "site" : "side"}.`, `<div class=rf-n>${all.map((r, i) => hard(r, v.names[i]!)).join("")}</div>`, "rf-lists") + block("What worked", "", `<div class=rf-n>${all.map((r, i) => works(r, v.names[i]!)).join("")}</div>`, "rf-lists");
 }
 export const versusManyCss = `.rf-wide{overflow-x:auto}.rf-many th:first-child{width:auto;min-width:11em}.rf-many td small{font-size:12px}.rf-n{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(220px,100%),1fr));gap:24px}`;

@@ -20,10 +20,11 @@ const usd = (dollars: number) => money(Math.round(dollars * DOLLAR));
 /** What stops an option from being tested, in the words the person reads, or null. `other` is the option before it. */
 export function optionTrouble(o: Draft, part: Part, original: Draft, other?: Draft): string | null {
   const subject = oneLine(o.subject), preview = oneLine(o.preview);
+  // As typed: tidying the spaces would turn a byte order mark into a space.
+  if (HIDDEN.test(o.subject) || HIDDEN.test(o.preview)) return "Take out the hidden character, such as one that turns text the other way.";
   if (!subject) return "Type a subject line.";
   if (charCount(subject) > MOST_SUBJECT) return `Keep the subject line to ${MOST_SUBJECT} characters.`;
   if (charCount(preview) > MOST_PREVIEW) return `Keep the preview to ${MOST_PREVIEW} characters.`;
-  if (HIDDEN.test(subject) || HIDDEN.test(preview)) return "Take out the hidden character, such as one that turns text the other way.";
   if (part === "preview" && !preview) return "Type a preview.";
   if (part === "preview" ? same(preview, original.preview) : same(subject, original.subject)) return part === "preview" ? "Change the preview." : "Change the subject line.";
   if (other && same(subject, oneLine(other.subject)) && same(preview, oneLine(other.preview))) return "Make the two options different.";
@@ -37,9 +38,17 @@ export function FixAgainButton({ run, uuid, finding }: { run: Run; uuid: string;
   return <div className="pt-1"><Button size="small" icon="pen" onClick={() => setOpen(true)}>Fix and test again</Button>{open && <FixAgain uuid={uuid} finding={finding} chat={chatApp(run.setup.visitorModel)} onClose={() => setOpen(false)} />}</div>;
 }
 
+/** Options written this session, with the person's edits, per test and finding: opening the sheet again doesn't ask Claude and spend again. */
+const kept = new Map<string, { got: Got; drafts: Draft[] }>();
+export const written = {
+  get: (team: unknown, uuid: string, finding: string) => kept.get(`${String(team)} ${uuid} ${finding}`),
+  set: (team: unknown, uuid: string, finding: string, w: { got: Got; drafts: Draft[] }) => void kept.set(`${String(team)} ${uuid} ${finding}`, w),
+};
+
 /** Writes the options as soon as it opens, then starts the comparison and goes to it. `chat` is the chat app that made the report, if one did. */
 export function FixAgain({ uuid, finding, chat, onClose }: { uuid: string; finding: Finding; chat?: string | null; onClose: () => void }) {
-  const { team } = useApp(), router = useRouter(), [got, setGot] = useState<Got | null>(null), [drafts, setDrafts] = useState<Draft[]>([]), [failed, setFailed] = useState<string | null>(null);
+  const { team } = useApp(), router = useRouter(), had = written.get(team, uuid, finding.id);
+  const [got, setGot] = useState<Got | null>(had?.got ?? null), [drafts, setDrafts] = useState<Draft[]>(had?.drafts ?? []), [failed, setFailed] = useState<string | null>(null), [started, setStarted] = useState(false);
   const { busy, error, act } = useAct(), asked = useRef<AbortController | null>(null), part: Part = finding.part === "preview" ? "preview" : "subject";
   const write = () => {
     const stop = new AbortController();
@@ -50,25 +59,29 @@ export function FixAgain({ uuid, finding, chat, onClose }: { uuid: string; findi
     }, (e: unknown) => { if (!stop.signal.aborted) setFailed(e instanceof Problem ? e.message : "climbOS couldn’t write subject lines. Try again."); });
   };
   // Once per opening, even when React runs effects twice while developing: writing options costs credit.
-  useEffect(() => { if (!asked.current) write(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
-  const close = () => { asked.current?.abort(); onClose(); };
+  useEffect(() => { if (!asked.current && !had) write(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (got) written.set(team, uuid, finding.id, { got, drafts }); }, [team, uuid, finding.id, got, drafts]);
+  // While the comparison starts, and after, until the page changes, the sheet stays open.
+  const locked = busy || started, close = () => { if (locked) return; asked.current?.abort(); onClose(); };
   const ready = startable(got, drafts, part);
   const start = () => act(async () => {
     const r = await call("tests.compareSubjects", { team, uuid, finding: finding.id, options: drafts.map((d) => ({ subject: oneLine(d.subject), preview: oneLine(d.preview) })), credit: Boolean(chat) });
-    refresh("runs.list"); router.push(`/app/compare/${r.pair ?? r.uuid}`);
+    setStarted(true); refresh("runs.list"); router.push(`/app/compare/${r.pair ?? r.uuid}`);
   });
   return (
-    <Sheet open title="Fix and test again" width="max-w-[560px]" onClose={close} onSubmit={() => { if (ready && !busy) void start(); }}
-      footer={<FixAgainFooter ready={ready} busy={busy} failed={Boolean(failed)} onCancel={close} onRetry={write} />}>
-      {(got || !failed) && <FixAgainView part={part} got={got} drafts={drafts} busy={busy} chat={chat} edit={(n, d) => setDrafts((all) => all.map((x, i) => (i === n ? { ...x, ...d } : x)))} />}
+    <Sheet open title="Fix and test again" width="max-w-[560px]" onClose={close} onSubmit={() => { if (ready && !locked) void start(); }}
+      footer={<FixAgainFooter ready={ready} busy={busy} started={started} failed={Boolean(failed)} onCancel={close} onRetry={write} />}>
+      {(got || !failed) && <FixAgainView part={part} got={got} drafts={drafts} busy={locked} chat={chat} edit={(n, d) => setDrafts((all) => all.map((x, i) => (i === n ? { ...x, ...d } : x)))} />}
       {(failed ?? error) && <div className="mt-4"><Notice text={(failed ?? error)!} /></div>}
     </Sheet>
   );
 }
 /** Whether the comparison can start: the options are written, every one can be tested, and the limit splits between the sides. */
 export const startable = (got: Got | null, drafts: Draft[], part: Part) => Boolean(got && !got.limit.low && drafts.length && drafts.every((d, n) => !optionTrouble(d, part, got.original, drafts[n - 1])));
-export function FixAgainFooter({ ready, busy, failed, onCancel, onRetry }: { ready: boolean; busy: boolean; failed: boolean; onCancel: () => void; onRetry: () => void }) {
-  return <><Button onClick={onCancel}>Cancel</Button>{failed ? <Button kind="primary" onClick={onRetry}>Try again</Button> : <Button kind="primary" type="submit" disabled={!ready || busy}>{busy ? "Starting…" : "Start"}</Button>}</>;
+/** Cancel and Start, or Try again. `started` is a comparison already started, on its way to its page. */
+export function FixAgainFooter({ ready, busy, started = false, failed, onCancel, onRetry }: { ready: boolean; busy: boolean; started?: boolean; failed: boolean; onCancel: () => void; onRetry: () => void }) {
+  const locked = busy || started;
+  return <><Button disabled={locked} onClick={onCancel}>Cancel</Button>{failed ? <Button kind="primary" onClick={onRetry}>Try again</Button> : <Button kind="primary" type="submit" disabled={!ready || locked}>{locked ? "Starting…" : "Start"}</Button>}</>;
 }
 
 /** The dialog's body: a progress bar until the options come, then the original and each option to edit. */
