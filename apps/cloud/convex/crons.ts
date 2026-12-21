@@ -13,6 +13,7 @@ crons.daily("erase deleted tests", { hourUTC: 3, minuteUTC: 0 }, internal.runs.e
 crons.daily("erase deleted teams", { hourUTC: 3, minuteUTC: 30 }, internal.teams.purge, {});
 crons.daily("remove unused uploads", { hourUTC: 4, minuteUTC: 0 }, internal.assets.sweep, {});
 crons.interval("sweep", { hours: 1 }, internal.crons.sweep, {});
+crons.interval("forget customer notes chat apps never used", { hours: 1 }, internal.localMcp.forgetOldNotes, {});
 crons.weekly("weekly digest", { dayOfWeek: "monday", hourUTC: 8, minuteUTC: 0 }, internal.digest.weekly, {});
 export default crons;
 

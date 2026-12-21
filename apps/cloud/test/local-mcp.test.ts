@@ -163,6 +163,38 @@ describe("the job queue", () => {
     expect((await stored(cancelled)).evidence).toBeUndefined();
   });
 
+  test("notes a chat app never took are deleted after 2 hours, and the job fails", async () => {
+    const t = start(), boss = (await mac(t, await join(t, "boss@climbos.test", "Boss")))!;
+    const noted = JSON.stringify({ kind: "visitors", audience: "bakers", count: 3, evidence: "They left because delivery was slow.", basedOn: "Pasted notes." });
+    const old = await t.mutation(i.localMcp.create, { ...job(boss), input: noted });
+    await t.mutation(i.localMcp.save, { ...at(boss), uuid: old, answers: "{}", step: 0, question: JSON.stringify({ text: "delivery was slow" }) });
+    const plain = await t.mutation(i.localMcp.create, job(boss));
+    await t.mutation(i.localMcp.save, { ...at(boss), uuid: plain, answers: "{}", step: 0, question: "{}" });
+    later(90 * 60_000);
+    const fresh = await t.mutation(i.localMcp.create, { ...job(boss), input: noted });
+    later(31 * 60_000);
+    await t.mutation(i.localMcp.forgetOldNotes, {});
+    const read = (uuid: string) => t.query(i.localMcp.get, { ...at(boss), uuid });
+    const gone = await read(old);
+    expect(gone).toMatchObject({ status: "failed", question: null, error: expect.stringContaining("2 hours") });
+    expect(JSON.parse(gone.input)).toEqual({ kind: "visitors", audience: "bakers", count: 3, basedOn: "Pasted notes." });
+    expect(await read(plain)).toMatchObject({ status: "waiting", question: "{}" });
+    expect(JSON.parse((await read(fresh)).input).evidence).toBe("They left because delivery was slow.");
+  });
+
+  test("only the person who started a job sees its question and what it holds", async () => {
+    const t = start(), boss = await join(t, "boss@climbos.test", "Boss"), ann = await add(t, boss, "ann@example.com", "member", "Ann");
+    await prove(t, boss);
+    await t.mutation(i.localMcp.adminSet, { token: boss.token, team: boss.team, user: ann.user, what: "macApp", on: true });
+    const bossMac = (await mac(t, boss))!, annMac = (await mac(t, ann, boss.team))!;
+    const uuid = await t.mutation(i.localMcp.create, { ...job(bossMac), input: JSON.stringify({ kind: "visitors", audience: "bakers", count: 3, evidence: "Secret notes." }) });
+    await t.mutation(i.localMcp.save, { ...at(bossMac), uuid, answers: JSON.stringify({ a: 1 }), step: 0, question: JSON.stringify({ text: "Secret notes." }) });
+    expect((await t.query(i.localMcp.list, at(bossMac)))[0]).toMatchObject({ uuid, question: JSON.stringify({ text: "Secret notes." }) });
+    expect((await t.query(i.localMcp.list, at(annMac)))[0]).toMatchObject({ uuid, question: null });
+    expect(await t.query(i.localMcp.get, { ...at(annMac), uuid })).toMatchObject({ uuid, question: null, input: "{}", answers: "{}" });
+    expect(JSON.parse((await t.query(i.localMcp.get, { ...at(bossMac), uuid })).input).evidence).toBe("Secret notes.");
+  });
+
   test("teams stay apart, and only the person who started a job answers it", async () => {
     const t = start(), boss = await join(t, "boss@climbos.test", "Boss"), ann = await add(t, boss, "ann@example.com", "member", "Ann");
     await prove(t, boss);

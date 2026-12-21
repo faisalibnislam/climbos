@@ -64,7 +64,7 @@ export const evidence = internalQuery({
   },
 });
 
-/** Deletes customer notes right after they were read. Only the caller's own files that no test uses. Says how many went. */
+/** Deletes customer notes right after they were read. Only the caller's own notes files (text, CSV or PDF) that no test uses. Says how many went. */
 export const drop = internalMutation({
   args: { token: v.string(), team: v.id("teams"), ids: v.array(v.string()) },
   returns: v.number(),
@@ -73,7 +73,7 @@ export const drop = internalMutation({
     let gone = 0;
     for (const raw of new Set(args.ids.slice(0, 10))) {
       const id = ctx.db.normalizeId("assets", raw), row = id ? await ctx.db.get(id) : null;
-      if (!row || row.team !== args.team || row.by !== user._id || row.linked) continue;
+      if (!row || row.team !== args.team || row.by !== user._id || row.linked || !NOTES.includes(row.mime)) continue;
       await ctx.storage.delete(row.file);
       await ctx.db.delete(row._id);
       gone++;

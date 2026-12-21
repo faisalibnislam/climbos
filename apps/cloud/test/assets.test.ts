@@ -187,7 +187,9 @@ describe("visitors from your customers", () => {
     const csv = await notes(t, ann), maxs = await notes(t, max), used = await notes(t, ann);
     await t.run(async (c) => { await c.db.patch(used, { linked: true }); });
     const files = await t.run(async (c) => (await c.db.get(csv))!.file);
-    expect(await t.mutation(i.assets.drop, { ...ann, ids: [csv, maxs, used, "nonsense"] })).toBe(1);
+    const picture = await notes(t, ann, { name: "a.png", mime: "image/png" });
+    expect(await t.mutation(i.assets.drop, { ...ann, ids: [csv, maxs, used, picture, "nonsense"] })).toBe(1);
+    expect(await t.run(async (c) => (await c.db.get(picture)) !== null)).toBe(true); // a test's picture isn't notes
     expect(await t.run(async (c) => [await c.db.get(csv), await c.db.system.get(files)])).toEqual([null, null]);
     expect(await t.run(async (c) => [(await c.db.get(maxs)) !== null, (await c.db.get(used)) !== null])).toEqual([true, true]);
   });

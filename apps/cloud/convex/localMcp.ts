@@ -6,6 +6,7 @@ import type { Doc, Id } from "./_generated/dataModel";
 import { internalMutation, internalQuery, type MutationCtx, type QueryCtx } from "./_generated/server";
 import { atLeast, isPlatformOwner, limit, membership, note, person, provedStaff, staff, type Role } from "./access";
 import { fail, MINUTE } from "./lib";
+import { internal } from "./_generated/api";
 
 type Ctx = QueryCtx | MutationCtx;
 const teamArg = v.union(v.id("teams"), v.null());
@@ -90,16 +91,18 @@ export const status = internalQuery({
 export const list = internalQuery({
   args: { token: v.string(), team: teamArg },
   handler: async (ctx, args) => {
-    const { team } = await macPerson(ctx, args.token, args.team, "viewer");
-    return (await ctx.db.query("chatJobs").withIndex("by_team", (q) => q.eq("team", team._id)).order("desc").take(40)).map(shown);
+    const { team, user } = await macPerson(ctx, args.token, args.team, "viewer");
+    return (await ctx.db.query("chatJobs").withIndex("by_team", (q) => q.eq("team", team._id)).order("desc").take(40)).map((j) => shownTo(j, user._id));
   },
 });
+/** The open question can hold customer notes or a report's text: only the person whose job it is sees it, and what the job holds. */
+const shownTo = (j: Doc<"chatJobs">, user: Id<"users">) => (j.by === user ? shown(j) : { ...shown(j), question: null });
 export const get = internalQuery({
   args: { token: v.string(), team: teamArg, uuid: v.string() },
   handler: async (ctx, args) => {
-    const { team } = await macPerson(ctx, args.token, args.team, "viewer");
+    const { team, user } = await macPerson(ctx, args.token, args.team, "viewer");
     const j = await jobOf(ctx, team._id, args.uuid);
-    return { ...shown(j), input: j.input, answers: j.answers };
+    return j.by === user._id ? { ...shown(j), input: j.input, answers: j.answers } : { ...shownTo(j, user._id), input: "{}", answers: "{}" };
   },
 });
 
@@ -116,6 +119,7 @@ export const create = internalMutation({
     await ctx.db.insert("chatJobs", {
       team: team._id, by: user._id, uuid, kind: args.kind, label: args.label.slice(0, 160), app: args.app.trim().slice(0, 40) || "Chat app", status: "waiting",
       input: args.input, answers: "{}", step: 0, steps: Math.max(1, Math.min(200, Math.round(args.steps))), createdAt: now, updatedAt: now,
+      ...(holdsNotes(args.input) ? { notesUntil: now + NOTES_KEPT } : {}),
     });
     return uuid;
   },
@@ -138,7 +142,7 @@ export const save = internalMutation({
     if ([args.answers, args.question ?? "", args.result ?? ""].some((x) => x.length > 600_000)) fail("invalid", "That answer is too long.");
     const done = args.result !== undefined, failed = !done && args.error !== undefined;
     await ctx.db.patch(j._id, {
-      ...(done || failed ? { input: forgetNotes(j.input) } : {}),
+      ...(done || failed ? { input: forgetNotes(j.input), notesUntil: undefined } : {}),
       answers: args.answers, step: Math.max(0, Math.round(args.step)), steps: Math.max(j.steps, Math.round(args.step) + (done ? 0 : 1)),
       question: done || failed ? undefined : args.question, result: args.result, error: args.error?.slice(0, 500),
       status: done ? "done" : failed ? "failed" : j.status === "working" ? "working" : "waiting", ...(args.app ? { app: args.app.slice(0, 40) } : {}), updatedAt: Date.now(),
@@ -209,10 +213,32 @@ export const cancel = internalMutation({
     const j = await jobOf(ctx, team._id, args.uuid);
     if (j.by !== user._id && !atLeast(role, "admin")) fail("forbidden", "Only the person who started this job, or an admin, can cancel it.");
     if (j.status === "waiting" || j.status === "working") {
-      await ctx.db.patch(j._id, { status: "cancelled", input: forgetNotes(j.input), question: undefined, answering: undefined, updatedAt: Date.now() });
+      await ctx.db.patch(j._id, { status: "cancelled", input: forgetNotes(j.input), notesUntil: undefined, question: undefined, answering: undefined, updatedAt: Date.now() });
       if (j.kind === "match") await releaseMatching(ctx, team._id, j.input);
     }
     return shown((await ctx.db.get(j._id))!);
+  },
+});
+
+/** How long a chat app has to finish a visitors job before its customer notes are deleted. */
+const NOTES_KEPT = 120 * MINUTE;
+const holdsNotes = (input: string) => { try { return typeof (JSON.parse(input) as { evidence?: unknown }).evidence === "string"; } catch { return false; } };
+
+/** Hourly: a visitors job still holding customer notes after 2 hours fails, and the notes and its open question go. */
+export const forgetOldNotes = internalMutation({
+  args: {},
+  returns: v.null(),
+  handler: async (ctx) => {
+    const now = Date.now(), old = await ctx.db.query("chatJobs").withIndex("by_notes", (q) => q.gt("notesUntil", 0).lt("notesUntil", now)).take(200);
+    for (const j of old) {
+      const open = j.status === "waiting" || j.status === "working";
+      await ctx.db.patch(j._id, {
+        input: forgetNotes(j.input), notesUntil: undefined, question: undefined, answering: undefined, updatedAt: now,
+        ...(open ? { status: "failed" as const, error: "No chat app finished this within 2 hours, so its customer notes were deleted. Start it again." } : {}),
+      });
+    }
+    if (old.length === 200) await ctx.scheduler.runAfter(0, internal.localMcp.forgetOldNotes, {});
+    return null;
   },
 });
 

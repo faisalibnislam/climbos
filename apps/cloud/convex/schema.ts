@@ -451,7 +451,9 @@ export default defineSchema({
     /** An answer is being worked through until then: another answer to the same question is turned away. */
     answering: v.optional(v.number()),
     createdAt: v.number(), updatedAt: v.number(),
-  }).index("by_uuid", ["uuid"]).index("by_team", ["team", "createdAt"]).index("by_by", ["by", "team", "status", "createdAt"]),
+    /** A visitors job holding customer notes: when they are deleted if no chat app has finished it. */
+    notesUntil: v.optional(v.number()),
+  }).index("by_uuid", ["uuid"]).index("by_team", ["team", "createdAt"]).index("by_by", ["by", "team", "status", "createdAt"]).index("by_notes", ["notesUntil"]),
 
   /** Security changes: who did what. */
   audit: defineTable({ team: v.optional(v.id("teams")), user: v.optional(v.id("users")), what: v.string(), at: v.number() })
