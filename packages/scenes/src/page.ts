@@ -21,7 +21,7 @@ export function pageScene(subject: Subject, files: SceneFile[], _device: Device)
   let body = `<h1>${escape(title)}</h1>`;
   const text = subject.text?.trim();
   if (text) body += text.split(/\n\s*\n/).map((p) => `<p>${escape(p.trim()).replace(/\n/g, "<br>")}</p>`).join("");
-  let shown = 0, pixels = 0, full = false;
+  let shown = 0, pixels = 0, tooLarge = false;
   // Every PDF page counts towards the 30, drawn, late or not; pages past them are said together at the end.
   let counted = 0, firstOver = 0, lastOver = 0;
   for (const sf of subject.files) {
@@ -52,11 +52,11 @@ export function pageScene(subject: Subject, files: SceneFile[], _device: Device)
       // A file that is no picture, or is far too big, is never served.
       const size = pictureSize(f.bytes, f.mime, LIMIT);
       if (!size) { body += refused(sf.name); continue; }
-      // The first picture that doesn't fit closes the page to the ones after it, and the reason is given once.
-      if (full || pixels + size.width * size.height > MOST_PIXELS) {
+      // Only the pictures that don't fit are left out, so a small one after them still shows. The reason is given once.
+      if (pixels + size.width * size.height > MOST_PIXELS) {
         body += refused(sf.name);
-        if (!full) body += `<div class="note">The pictures on this page are too large to show all of them.</div>`;
-        full = true;
+        if (!tooLarge) body += `<div class="note">The pictures on this page are too large to show all of them.</div>`;
+        tooLarge = true;
         continue;
       }
       pixels += size.width * size.height;

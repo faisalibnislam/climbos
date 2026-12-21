@@ -70,14 +70,14 @@ describe("page scene", () => {
       expect(uploads(picture(w, h)).html).toContain("Picture not shown: p1.png");
     }
   });
-  it("shows pictures up to 128 million pixels together, and says once why the rest aren't there", () => {
+  it("shows pictures up to 128 million pixels together, and skips only the ones that don't fit", () => {
     const why = "The pictures on this page are too large to show all of them.", big = picture(8000, 8000);
     const full = uploads(big, big);
     expect(full.files.size).toBe(2);
     expect(full.html).not.toContain(why);
     const s = uploads(big, picture(8000, 7999), picture(100, 100), big, picture(10, 10));
-    expect([...s.files.keys()]).toEqual(["/f/i/p1.png", "/f/i/p2.png"]);
-    for (const n of [3, 4, 5]) expect(s.html).toContain(`Picture not shown: p${n}.png`);
+    expect([...s.files.keys()]).toEqual(["/f/i/p1.png", "/f/i/p2.png", "/f/i/p5.png"]);
+    for (const n of [3, 4]) expect(s.html).toContain(`Picture not shown: p${n}.png`);
     expect(s.html.split(why)).toHaveLength(2);
   });
   it("counts a PDF's pages towards that, and still shows every page", () => {
