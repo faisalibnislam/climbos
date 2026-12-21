@@ -458,20 +458,27 @@ export const saveSet = internalMutation({
   },
 });
 
+const TITLE_PAGE = 5;
 /**
  * One-off: gives older subject tests the `title` that lists now read, by opening each body once.
  * A body that doesn't parse, or has no title, is left as it is. Safe to run again.
- * On production: `npx convex run runs:titles '{"cursor":null}' --prod`
+ * On production: `npx convex run runs:titles '{"cursor":null,"size":5}' --prod`
  */
 export const titles = internalMutation({
   args: { cursor: v.union(v.string(), v.null()), size: v.optional(v.number()) },
   handler: async (ctx, { cursor, size }) => {
-    const page = await ctx.db.query("runs").paginate({ cursor, numItems: size ?? 25 });
-    for (const r of page.page) {
-      if (!r.subject || r.title !== undefined) continue;
-      const title = subjectTitle(r);
-      if (title !== null) await ctx.db.patch(r._id, { title });
+    try {
+      // Small pages: a body can be 700 KB and one function may read about 16 MB.
+      const page = await ctx.db.query("runs").paginate({ cursor, numItems: size ?? TITLE_PAGE });
+      for (const r of page.page) {
+        if (!r.subject || r.title !== undefined) continue;
+        const title = subjectTitle(r);
+        if (title !== null) await ctx.db.patch(r._id, { title });
+      }
+      if (!page.isDone) await ctx.scheduler.runAfter(0, internal.runs.titles, { cursor: page.continueCursor, size });
+    } catch (e) {
+      console.error(`runs:titles stopped at cursor ${JSON.stringify(cursor)}. Resume with: npx convex run runs:titles '{"cursor":${JSON.stringify(cursor)},"size":1}' --prod`, e);
+      throw e;
     }
-    if (!page.isDone) await ctx.scheduler.runAfter(0, internal.runs.titles, { cursor: page.continueCursor, size });
   },
 });

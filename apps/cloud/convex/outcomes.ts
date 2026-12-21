@@ -93,19 +93,26 @@ export const score = internalQuery({
   },
 });
 
+const PAIR_PAGE = 20;
 /**
  * One-off: older winner results get the `pair` of their run, so the score stops loading runs. Safe to run again.
- * On production: `npx convex run outcomes:pairs '{"cursor":null}' --prod`
+ * On production: `npx convex run outcomes:pairs '{"cursor":null,"size":20}' --prod`
  */
 export const pairs = internalMutation({
   args: { cursor: v.union(v.string(), v.null()), size: v.optional(v.number()) },
   handler: async (ctx, { cursor, size }) => {
-    const page = await ctx.db.query("outcomes").paginate({ cursor, numItems: size ?? 100 });
-    for (const o of page.page) {
-      if (o.measure !== "winner" || o.pair !== undefined) continue;
-      const pair = (await ctx.db.get(o.run))?.pair;
-      if (pair) await ctx.db.patch(o._id, { pair });
+    try {
+      // Each row loads its run, whose body can be 700 KB, so pages are small.
+      const page = await ctx.db.query("outcomes").paginate({ cursor, numItems: size ?? PAIR_PAGE });
+      for (const o of page.page) {
+        if (o.measure !== "winner" || o.pair !== undefined) continue;
+        const pair = (await ctx.db.get(o.run))?.pair;
+        if (pair) await ctx.db.patch(o._id, { pair });
+      }
+      if (!page.isDone) await ctx.scheduler.runAfter(0, internal.outcomes.pairs, { cursor: page.continueCursor, size });
+    } catch (e) {
+      console.error(`outcomes:pairs stopped at cursor ${JSON.stringify(cursor)}. Resume with: npx convex run outcomes:pairs '{"cursor":${JSON.stringify(cursor)},"size":1}' --prod`, e);
+      throw e;
     }
-    if (!page.isDone) await ctx.scheduler.runAfter(0, internal.outcomes.pairs, { cursor: page.continueCursor, size });
   },
 });

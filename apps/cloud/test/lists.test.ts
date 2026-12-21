@@ -89,6 +89,17 @@ describe("a test's title", () => {
     await t.mutation(i.runs.titles, { cursor: null });
     expect(await titled(t, ann.team)).toEqual({ a: "One", b: null, c: "Three", d: null, w: null });
   });
+  test("without a size, a page is five runs", async () => {
+    const t = start(), ann = await join(t, "ann@x.test");
+    for (let k = 0; k < 7; k++) await old(t, ann.team, `r${k}`, bodyWith(`T${k}`));
+    vi.useFakeTimers({ toFake: ["Date", "setTimeout"] });
+    await t.mutation(i.runs.titles, { cursor: null });
+    const first = Object.values(await titled(t, ann.team)).filter((x) => x !== null).length;
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+    vi.useRealTimers();
+    expect(first).toBe(5);
+    expect(Object.values(await titled(t, ann.team)).filter((x) => x !== null).length).toBe(7);
+  });
 });
 
 describe("the score reads the pair from the outcome", () => {
