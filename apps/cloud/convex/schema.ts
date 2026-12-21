@@ -308,6 +308,7 @@ export default defineSchema({
     team: v.id("teams"), file: v.id("_storage"), name: v.string(), mime: v.string(), size: v.number(), by: v.id("users"), at: v.number(), /** Some test uses it. */ linked: v.boolean(),
   }).index("by_team", ["team"]).index("by_linked_at", ["linked", "at"]),
   /** Which tests use which uploaded file. A file with no test after a day is removed; erasing the last test that uses it removes it too. */
+  runAssets: defineTable({ run: v.id("runs"), asset: v.id("assets") }).index("by_run", ["run"]).index("by_asset", ["asset"]),
   // What really happened after a test: a rate, or which side won. Kept next to the readers' grade, never turned into a forecast.
   outcomes: defineTable({
     team: v.id("teams"), run: v.id("runs"),
@@ -316,7 +317,6 @@ export default defineSchema({
     /** For "winner": the side that really won. Side 0 is the team's own. */ winnerSide: v.optional(v.number()),
     note: v.string(), by: v.id("users"), at: v.number(),
   }).index("by_run", ["run"]).index("by_team_measure", ["team", "measure"]),
-  runAssets: defineTable({ run: v.id("runs"), asset: v.id("assets") }).index("by_run", ["run"]).index("by_asset", ["asset"]),
 
   /** Groups of visitors written for an audience, and changes to the built-in fifty. */
   visitorSets: defineTable({
