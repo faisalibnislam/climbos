@@ -11,8 +11,10 @@ struct Relay {
         return app
     }()
 
+    /// This helper's version, which climbOS shows next to the chat app that started it.
+    private static let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0.0"
+
     static func main() {
-        let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0.0"
         guard let data = try? Data(contentsOf: app.appending(path: "Contents/Resources/player/mcp.json")), let guide = try? JSONDecoder().decode(JSONValue.self, from: data) else {
             FileHandle.standardError.write(Data("climbOS isn’t installed correctly. Download it again.\n".utf8)); exit(1)
         }
@@ -34,11 +36,11 @@ struct Relay {
     @Sendable private static func call(_ app: String, _ tool: String, _ arguments: JSONValue) async -> JSONValue {
         let path = LocalSocket.path
         do {
-            let request = try JSONEncoder().encode(["app": .string(app), "tool": .string(tool), "arguments": arguments] as JSONValue)
-            if ["start_test", "next_job", "submit_job"].contains(tool) { try await openClimbOS(path) }
+            let request = try JSONEncoder().encode(["app": .string(app), "tool": .string(tool), "version": .string(version), "arguments": arguments] as JSONValue)
+            if ["start_test", "next_job", "submit_job", "check_connection"].contains(tool) { try await openClimbOS(path) }
             return try JSONDecoder().decode(JSONValue.self, from: await LocalSocket.ask(path, request))
         } catch {
-            return MCPServer.result("climbOS didn’t answer (\(error.localizedDescription)). Open climbOS, then start the test again.", isError: true)
+            return MCPServer.result("climbOS didn’t answer (\(error.localizedDescription)). Open climbOS on this Mac and sign in, then try again.", isError: true)
         }
     }
 
