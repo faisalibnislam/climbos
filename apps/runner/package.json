@@ -10,7 +10,8 @@
     "test": "vitest run",
     "stack": "node --env-file=.env.local --import tsx test/stack.ts",
     "bench": "node --env-file=.env.bench --import tsx bench/bench.ts",
-    "everything": "node --import tsx test/everything.ts"
+    "everything": "node --import tsx test/everything.ts",
+    "smoke": "node --env-file=../../.env.staging --import tsx test/smoke.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "1.23.0",

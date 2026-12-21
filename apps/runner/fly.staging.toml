@@ -1,0 +1,35 @@
+# The staging runner, for smoke tests. Deploy with scripts/staging.sh deploy, never by hand to the live app.
+# Secrets, set once with `fly secrets set -a climbos-runner-staging`: CLOUD_URL (staging's), RUNNER_SECRET, RENDER_SECRET.
+# Staging's own values, never production's. Stop it between smoke runs: fly scale count 0 -a climbos-runner-staging
+app = "climbos-runner-staging"
+primary_region = "iad"
+kill_signal = "SIGTERM"
+kill_timeout = 60
+
+[build]
+dockerfile = "Dockerfile"
+
+[env]
+RUNS_AT_ONCE = "1"
+VISITORS_AT_ONCE = "3"
+
+[http_service]
+internal_port = 8080
+force_https = true
+auto_stop_machines = "off"
+min_machines_running = 0
+
+[http_service.concurrency]
+type = "requests"
+soft_limit = 100
+hard_limit = 200
+
+[[http_service.checks]]
+path = "/health"
+interval = "15s"
+timeout = "5s"
+grace_period = "20s"
+
+[[vm]]
+size = "shared-cpu-2x"
+memory = "2gb"

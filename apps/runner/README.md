@@ -14,3 +14,13 @@ A Node service for Fly. It takes waiting tests, plays the visitors in Playwright
 | `RUNS_AT_ONCE`, `VISITORS_AT_ONCE`, `PORT` | Optional |
 
 `src/net.ts` is the proxy that keeps visitors off private addresses. `start.sh` adds a firewall on the server. `ALLOW_PRIVATE=for-tests-only` turns the proxy's rule off and must never be set in production.
+
+## Staging and the smoke test
+
+Staging is a separate copy for checking a release before it goes live: the Convex project `climbos-staging`, the Fly app `climbos-runner-staging` (`fly.staging.toml`) and a Vercel Preview deployment at `staging.climbos.app`. It never holds production data and never sends email (`CLIMBOS_ENV=staging`, `MAIL=off` on its Convex deployment).
+
+1. Copy `scripts/staging.env.example` to `.env.staging` at the repository root and fill in staging's values. Git ignores the file.
+2. `scripts/staging.sh deploy` deploys the backend, the runner and the website, then points `staging.climbos.app` at the new deployment. It refuses anything that names production. Add `--dry-run` to see the steps first.
+3. `scripts/staging.sh prepare-smoke` makes the smoke test's team and account on staging and writes its sign-in into `.env.staging` without printing it. `smoke:prepare` refuses on any deployment without `CLIMBOS_ENV=staging` and `MAIL=off`.
+4. `fly scale count 1 -a climbos-runner-staging`, then `pnpm --filter @climbos/runner smoke`. It signs in, runs a quick check on a made-up PDF, writes three people from made-up customer notes, deletes that group and prints "Smoke test passed". It uses real Claude, about $1 a run, so it isn't part of `pnpm check`.
+5. `fly scale count 0 -a climbos-runner-staging` when you're done.

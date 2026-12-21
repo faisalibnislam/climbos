@@ -45,6 +45,7 @@ import type * as schedules from "../schedules.js";
 import type * as search from "../search.js";
 import type * as shares from "../shares.js";
 import type * as signIns from "../signIns.js";
+import type * as smoke from "../smoke.js";
 import type * as spending from "../spending.js";
 import type * as studies from "../studies.js";
 import type * as studyEnd from "../studyEnd.js";
@@ -96,6 +97,7 @@ declare const fullApi: ApiFromModules<{
   search: typeof search;
   shares: typeof shares;
   signIns: typeof signIns;
+  smoke: typeof smoke;
   spending: typeof spending;
   studies: typeof studies;
   studyEnd: typeof studyEnd;
