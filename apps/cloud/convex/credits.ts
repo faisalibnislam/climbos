@@ -68,6 +68,8 @@ export const reserve = internalMutation({
     if (!Number.isFinite(args.estimate) || args.estimate < 0) fail("invalid", "Bad estimate.");
     const run = args.run ? await ctx.db.query("runs").withIndex("by_uuid", (q) => q.eq("uuid", args.run!)).unique() : null;
     let team: Doc<"teams"> | null, person: Id<"users"> | undefined;
+    // A chat app plays these on the person's own plan. climbOS never calls Claude for them, whoever asks.
+    if (run?.source === "chat") fail("chat", "A chat app plays this test, so climbOS doesn’t call Claude for it.");
     if ("lease" in args.by) {
       if (!run || run.lease !== args.by.lease) fail("lost_lease", "Another runner has this test.");
       team = await ctx.db.get(run.team);

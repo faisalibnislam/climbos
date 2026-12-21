@@ -6,6 +6,7 @@ import { call, Problem, refresh, useAct, type Answer } from "@/lib/call";
 import { DOLLAR, lower, money, plural, when } from "@/lib/format";
 import { playHere, useMac } from "@/lib/mac";
 import { Button, ButtonLink, Confirm, cx, Empty, Icon, type IconName, Meter, Notice, PageHeader, Select, Tip, Waiting } from "@/ui/kit";
+import { ChatTestWaiting } from "./chat-app";
 import { blank, draft, EVERYDAY, type TeamId, useApp, manages, spends } from "./app";
 import { LiveDetail } from "./live";
 import { Report } from "./report";
@@ -79,7 +80,7 @@ function Live({ run, info, again }: { run: Run; info: Stored; again: () => void 
   // Nothing is playing it: its Mac is off, asleep or hasn’t started yet.
   const idle = info.place === "mac" && !info.held && !paused && Date.now() - info.updatedAt > 10_000;
   const control = (command: "pause" | "resume" | "finish" | "cancel", limit?: number) => act(async () => { await call("runs.control", { team, uuid: info.uuid, command, limit }); if (info.place === "mac" && !info.held && command !== "cancel" && command !== "pause" && mac && info.mine) await playHere(team, info.uuid); if (command === "finish" || command === "cancel") setEnding(true); else if (info.status !== "queued") setWaiting({ word: command === "pause" ? "Pausing…" : "Resuming…", from: info.status }); again(); refresh("runs.list"); });
-  const visiting = run.site !== undefined && run.visits.some((v) => !is(v.status, "waiting")), stage = ending ? "Finishing" : idle ? "Waiting for the Mac that started it" : info.status === "queued" && info.place === "cloud" ? "Waiting for a free spot. Tests start in the order they were asked for." : visiting && done < all ? `${done} of ${plural(all, "visitor")} done` : info.stage || "Getting ready";
+  const visiting = run.site !== undefined && run.visits.some((v) => !is(v.status, "waiting")), stage = ending ? "Finishing" : idle && chat ? `Waiting for ${chat}` : idle ? "Waiting for the Mac that started it" : info.status === "queued" && info.place === "cloud" ? "Waiting for a free spot. Tests start in the order they were asked for." : visiting && done < all ? `${done} of ${plural(all, "visitor")} done` : info.stage || "Getting ready";
   return (
     <>
       <PageHeader width={WIDE} title={info.host} subtitle={stage}>
@@ -93,6 +94,7 @@ function Live({ run, info, again }: { run: Run; info: Stored; again: () => void 
         <div className={cx("mx-auto flex w-full flex-col gap-4 pb-4", WIDE)}>
           {info.detail && visiting ? null : visiting && done < all ? <Meter value={done} total={all} label="Test progress" /> : paused || idle ? null : <div className="h-1.5 overflow-hidden rounded-full bg-press" role="progressbar" aria-label="Test progress"><div className="slide h-full w-[35%] rounded-full bg-leaf" /></div>}
           {error && <Notice text={error} />}
+          {idle && chat && mac && info.mine && <ChatTestWaiting app={chat} held={false} />}
           {paused && (
             <div className="flex flex-wrap items-center gap-3 rounded-card bg-amber-soft px-4 py-3">
               <Icon name={info.pause === "owner" ? "circle-pause" : "circle-dollar"} size={18} className="text-amber" />
@@ -129,7 +131,7 @@ function VisitorCard({ run, visit: v }: { run: string; visit: Visit }) {
 }
 
 function Unfinished({ run, info, again, testAgain }: { run: Run; info: Stored; again: () => void; testAgain: () => void }) {
-  const { team, role } = useApp(), done = completed(run).length, { busy, error, act } = useAct(), mac = useMac(), can = spends(role) && done > 0 && run.site && run.audit && (info.place === "cloud" || mac) && !chatApp(run.setup.visitorModel) && info.status === "interrupted";
+  const { team, role } = useApp(), done = completed(run).length, { busy, error, act } = useAct(), mac = useMac(), can = spends(role) && done > 0 && run.site && run.audit && (info.place === "cloud" || mac) && (!chatApp(run.setup.visitorModel) || (mac && info.mine)) && info.status === "interrupted";
   return (
     <>
       <PageHeader title={info.host} subtitle={when(info.date)} />

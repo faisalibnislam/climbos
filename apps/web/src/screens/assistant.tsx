@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { call, Problem, refresh, useData, type Answer } from "@/lib/call";
 import { day } from "@/lib/format";
 import { Button, cx, Icon, IconButton, Menu, Notice, Waiting } from "@/ui/kit";
+import { ChatJob, useChatChoice } from "./chat-app";
 import { spends, useApp } from "./app";
 
 type Said = Answer<"assistant.say">;
@@ -19,7 +20,7 @@ function Chat() {
   const { team } = useApp(), path = usePathname(), router = useRouter();
   const [open, setOpen] = useState(false), [chat, setChat] = useState<Said | null>(null), [text, setText] = useState(""), [busy, setBusy] = useState<string | null>(null), [error, setError] = useState<string | null>(null);
   const { data: chats } = useData("chats.list", open ? { team } : null), end = useRef<HTMLDivElement>(null), box = useRef<HTMLTextAreaElement>(null);
-  const keptKey = `${KEPT}:${team}`;
+  const keptKey = `${KEPT}:${team}`, { chat: byChat, picker } = useChatChoice(), [job, setJob] = useState<{ uuid: string; chat: string } | null>(null);
 
   // The chat last open in this browser comes back with the panel.
   useEffect(() => {
@@ -43,8 +44,15 @@ function Chat() {
     try { after(await work()); } catch (e) { if (!(e instanceof Problem && e.code === "cancelled")) setError(e instanceof Error ? e.message : "That didn’t work."); }
     finally { setBusy(null); }
   };
-  const send = (words: string) => { const t = words.trim(); if (!t || busy) return; setText(""); void run("Thinking", () => call("assistant.say", { team, id: chat?.id ?? null, text: t, page: path })); };
-  const decide = (yes: boolean) => chat && void run(yes ? "Doing it" : "Thinking", () => call("assistant.decide", { team, id: chat.id, yes, page: path }));
+  /** With a chat app chosen, it takes Claude's turn: the chat waits for its job, then opens again with the answer. */
+  const handOff = (what: string, a: { text?: string; yes?: boolean }) => { if (!byChat) return false; void (async () => {
+    setBusy(what); setError(null);
+    try { const r = await call("chat.assistant", { team, app: byChat, id: chat?.id ?? null, ...a, page: path }); if (r.said) after(r.said); else { localStorage.setItem(keptKey, r.id); setJob({ uuid: r.job!, chat: r.id }); void call("assistant.open", { team, id: r.id }).then(setChat, () => {}); } }
+    catch (e) { if (!(e instanceof Problem && e.code === "cancelled")) setError(e instanceof Error ? e.message : "That didn’t work."); }
+    finally { setBusy(null); }
+  })(); return true; };
+  const send = (words: string) => { const t = words.trim(); if (!t || busy || job) return; setText(""); if (handOff("Handing it over", { text: t })) return; void run("Thinking", () => call("assistant.say", { team, id: chat?.id ?? null, text: t, page: path })); };
+  const decide = (yes: boolean) => chat && !job && !handOff(yes ? "Handing it over" : "Thinking", { yes }) && void run(yes ? "Doing it" : "Thinking", () => call("assistant.decide", { team, id: chat.id, yes, page: path }));
   const fresh = () => { setChat(null); setError(null); localStorage.removeItem(keptKey); box.current?.focus(); };
   const pending = chat?.pending, typed = text.trim().length > 0;
 
@@ -91,14 +99,16 @@ function Chat() {
               </div>
             )}
             {busy && <Waiting now text={`${busy}…`} />}
+            {job && <ChatJob uuid={job.uuid} done={(j) => { const id = job.chat, go = (JSON.parse(j.result ?? "{}") as { go?: string }).go; setJob(null); void run("Opening the answer", () => call("assistant.open", { team, id })).then(() => { if (go && go !== path) router.push(go); }); }} />}
             {error && <Notice text={error} />}
             <div ref={end} />
           </div>
+          {picker && <div className="flex shrink-0 items-center justify-between gap-2 border-t border-line-2 px-3 pt-2.5 pb-0.5 text-meta text-fg-2">Done by{picker}</div>}
           <form className="flex shrink-0 items-end gap-2 border-t border-line-2 p-3" onSubmit={(e) => { e.preventDefault(); send(text); }}>
             <textarea ref={box} aria-label="Message" rows={1} maxLength={4000} value={text} placeholder={pending?.kind === "ask" ? "Your answer" : "Ask or tell climbOS what to do"} onChange={(e) => setText(e.target.value)}
               onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send(text); } }}
               className="max-h-32 min-h-8 flex-1 resize-none rounded-control border border-line bg-surface px-2.5 py-1.5 outline-offset-0 [field-sizing:content] placeholder:text-fg-3" />
-            <IconButton name="arrow-right" title="Send" kind={typed ? "primary" : "secondary"} type="submit" disabled={!typed || Boolean(busy)} className={cx(!typed && "opacity-60")} />
+            <IconButton name="arrow-right" title="Send" kind={typed ? "primary" : "secondary"} type="submit" disabled={!typed || Boolean(busy) || job !== null} className={cx(!typed && "opacity-60")} />
           </form>
         </section>
       )}

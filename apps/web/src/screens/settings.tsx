@@ -5,6 +5,7 @@ import type { ModelUse } from "@climbos/engine";
 import { call, Problem, refresh, useAct, useData, type Answer } from "@/lib/call";
 import { day, DOLLAR, money, plural, when } from "@/lib/format";
 import { askMac, useMac, useMacSignIns } from "@/lib/mac";
+import { useLocalMcp } from "./chat-app";
 import { Button, Card, Check, Confirm, Copy, cx, Field, Icon, type IconName, Menu, Notice, NumberField, Pad, PageHeader, Row, Scroll, Select, Sheet, Switch, Tag, TextArea, textLink, Waiting } from "@/ui/kit";
 import { manages, type Role, roleName, roleNote, spends, useApp, VIEWER_NOTE } from "./app";
 import { Avatar, TeamAvatar, squarePicture } from "@/ui/avatar";
@@ -284,16 +285,22 @@ function TeamModels({ t, can }: { t: Team; can: boolean }) {
     </>
   );
 }
-/** Only in the Mac app: ChatGPT or Claude Desktop on this Mac plays the visitors on the person's own plan. */
+/** Only in the Mac app, for people with local MCP: a chat app on this Mac does climbOS's AI work on its own plan. */
 function MacChat() {
-  const mac = useMac(), [helper, setHelper] = useState("");
+  const mac = useMac(), mcp = useLocalMcp(), [helper, setHelper] = useState(""), { busy, error, act } = useAct(), [connected, setConnected] = useState(false);
   useEffect(() => { if (mac) void askMac("info", {}).then((i) => setHelper(i.chatHelper), () => {}); }, [mac]);
-  if (!helper) return null;
-  const config = JSON.stringify({ mcpServers: { climbos: { command: helper } } }, null, 2);
+  if (!helper || !mcp) return null;
+  const config = JSON.stringify({ mcpServers: { climbos: { command: helper } } }, null, 2), seen = mcp.seen;
   return (
-    <Card title="ChatGPT and Claude Desktop on this Mac" note="The chat app plays the visitors itself, on its own plan and one at a time, so a test uses no credit. Up to 10 visitors, never signed in to the website.">
-      <Row title="For Claude Desktop" note="Paste this into its configuration file, under Settings, Developer."><Copy text={config} label="Copy configuration" /></Row>
-      <Row title="For ChatGPT" note="Add a local MCP server with this command."><Copy text={helper} label="Copy command" /></Row>
+    <Card title="Chat apps on this Mac" note="The chat app does the AI work on its own plan: tests, visitors, questions and the assistant. It uses no credit.">
+      {error && <Pad><Notice text={error} /></Pad>}
+      <Row title="Last seen" note={seen ? `${seen.app}, ${when(seen.at)}` : "No chat app has called climbOS yet."} />
+      <Row title="Claude Desktop" note={connected ? "Connected. Quit and reopen Claude Desktop to use it." : "Adds climbOS to Claude Desktop’s settings."}>
+        <Button kind="primary" disabled={busy || connected} onClick={() => void act(async () => { if (!(await askMac("connectChat", { app: "claude" }))) throw new Error("Update the Mac app to connect with one click."); setConnected(true); })}>{busy ? "Connecting…" : connected ? "Connected" : "Connect to Claude Desktop"}</Button>
+        <Copy text={config} label="Copy settings" />
+      </Row>
+      <Row title="ChatGPT" note="In ChatGPT’s settings, add a local MCP server with this command."><Copy text={helper} label="Copy command" /></Row>
+      <Row title="Claude Code" note="Run this once in Terminal."><Copy text={`claude mcp add climbos -- "${helper}"`} label="Copy command" /></Row>
     </Card>
   );
 }

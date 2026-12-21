@@ -60,8 +60,15 @@ export async function reachFor(url: string): Promise<Reach> {
 export class Helper {
   private now: { uuid: string; run: Run; worker: Worker; chat: ChatBrain | null; done: Promise<void> } | null = null;
   private ended: Run | null = null;
-  /** `wait` stays under a chat app's own time limit for one tool call, which can be 60 seconds. */
-  constructor(private say: (s: Says) => void, private wait = 40_000, private beat?: number) {}
+  /** When a chat app last called. */
+  private heard = 0;
+  /** The test went back to climbOS because the chat app was away. */
+  private back = false;
+  /**
+   * `wait` stays under a chat app's own time limit for one tool call, which can be 60 seconds. A chat app that leaves a question
+   * open for `quiet` was closed or reached its plan's limit: the test goes back to climbOS and waits for it, and never moves to the paid API.
+   */
+  constructor(private say: (s: Says) => void, private wait = 40_000, private beat?: number, private quiet = 10 * 60_000) {}
   get busy() { return this.now !== null; }
 
   async tell(t: Told) {
@@ -75,13 +82,16 @@ export class Helper {
       await cloud("runs.letGo", { uuid, lease: test.lease, paused: false }).catch(() => {});
       return this.say({ event: "refused", uuid, message: "This Mac is busy with another test. Wait for it to finish." });
     }
-    const app = chatApp(setup.visitorModel), chat = app ? new ChatBrain() : null, reach = await reachFor(setup.url), proxy = await startProxy(reach);
+    const app = chatApp(setup.visitorModel), chat = app ? new ChatBrain(7 * 24 * 60 * 60_000) : null, reach = await reachFor(setup.url), proxy = await startProxy(reach);
     const worker = new Worker({ cloud, proxy, reach, atOnce: 1, parallel: chat ? 1 : 4, beat: this.beat });
     const done = worker.play({ ...test, signIn: signIn ?? null }, chat ?? paid(gateway, test)), run = worker.engine(uuid)!.run;
     this.ended = null;
     this.now = { uuid, run, worker, chat, done };
     this.say({ event: "started", uuid, host });
+    this.heard = Date.now(); this.back = false;
+    const watch = chat ? setInterval(() => { if (chat.question && Date.now() - this.heard > this.quiet) { this.back = true; void this.stop(); } }, Math.min(5000, this.quiet / 4)) : null;
     void done.finally(async () => {
+      if (watch) clearInterval(watch);
       this.ended = run;
       this.now = null;
       await proxy.close().catch(() => {});
@@ -90,6 +100,7 @@ export class Helper {
   }
 
   private async chat(tool: string, given: Record<string, unknown>): Promise<ToolResult> {
+    this.heard = Date.now();
     try {
       const now = this.now;
       if (tool === "stop_test") {
@@ -98,16 +109,17 @@ export class Helper {
         await now.done;
         return toolResult("The test was stopped. Finished visits are kept in climbOS.");
       }
-      if (tool === "start_test" || tool === "next") { if (!now?.chat && !this.ended) throw new WrongAnswer("No test is running. Call start_test."); }
+      if (tool === "start_test" || tool === "next") { if (!now?.chat && !this.ended) throw new WrongAnswer("No test is running. Call next_job to go on with waiting work, or start_test for a new test."); }
       else if (now?.chat) now.chat.answer(tool, given);
-      else if (!this.ended) throw new WrongAnswer("No test is running. Call start_test."); // an answer that came too late gets the result
+      else if (!this.ended) throw new WrongAnswer("No test is running. Call next_job to go on with waiting work, or start_test for a new test."); // an answer that came too late gets the result
       return await this.next();
     } catch (e) { return toolResult(e instanceof WrongAnswer ? e.message : "climbOS had a problem. Call next to go on.", [], true); }
   }
   private async next(): Promise<ToolResult> {
     for (const until = Date.now() + this.wait; Date.now() < until; await new Promise((go) => setTimeout(go, 50))) {
       const now = this.now;
-      if (!now) { const { text, failed } = this.ended ? chatSummary(this.ended) : { text: "No test is running. Call start_test.", failed: true }; return toolResult(text, [], failed); }
+      if (!now && this.back) return toolResult("You were away, so climbOS kept the test waiting. Call next_job to go on with it.");
+      if (!now) { const { text, failed } = this.ended ? chatSummary(this.ended) : { text: "No test is running. Call next_job to go on with waiting work, or start_test for a new test.", failed: true }; return toolResult(text, [], failed); }
       const engine = now.worker.engine(now.uuid), q = now.chat?.question;
       if (!engine || !q || engine.pause) continue;
       const at = engine.run.visits.findIndex((v) => "browsing" in v.status || "interview" in v.status);

@@ -19,7 +19,8 @@ actor MCPServer {
     static func appName(_ client: String) -> String {
         let c = client.lowercased()
         if ["codex", "chatgpt", "openai"].contains(where: c.contains) { return "ChatGPT" }
-        if c.contains("claude") { return "Claude" }
+        if c.contains("claude-code") || c.contains("claude code") { return "Claude Code" }
+        if c.contains("claude") { return "Claude Desktop" }
         return client.isEmpty ? "Chat app" : String(client.prefix(40))
     }
 

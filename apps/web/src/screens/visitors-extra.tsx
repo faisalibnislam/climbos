@@ -8,6 +8,7 @@ import { DOLLAR, money, plural, when } from "@/lib/format";
 import { useMac } from "@/lib/mac";
 import { cardOf, cardsHtml } from "@/lib/visitor-cards";
 import { Button, Copy, cx, Empty, Field, Icon, Notice, Scroll, Select, Waiting } from "@/ui/kit";
+import { ChatJob, queueChat, useChatChoice } from "./chat-app";
 import { spends, useApp, VIEWER_NOTE } from "./app";
 import { Replay, type Entry, type Go } from "./report";
 import { Player, type Frame } from "./visitor-player";
@@ -126,22 +127,25 @@ function Quotes({ entries, open }: { entries: Entry[]; open: (key: string, step:
 /** One question to everyone who finished, charged as one line of Spending, and the answers together. */
 function AskEveryone({ uuid, entries, filtered }: { uuid: string; entries: Entry[]; filtered: boolean }) {
   const { team, role } = useApp(), { data: asked } = useData("afterwards.questions", { team, uuid }), { data: quote } = useData("visitor.askAll", { team, uuid, question: "", go: false });
-  const [text, setText] = useState(""), [pending, setPending] = useState(""), [note, setNote] = useState(""), { busy, error, act } = useAct();
+  const [text, setText] = useState(""), [pending, setPending] = useState(""), [note, setNote] = useState(""), { busy, error, act } = useAct(), { chat, picker } = useChatChoice(), [job, setJob] = useState<string | null>(null);
   const byVisit = useMemo(() => new Map(entries.map((e) => [e.visit.id, e])), [entries]), rounds = useMemo(() => {
     const groups = Map.groupBy((asked ?? []).filter((q) => q.batch), (q) => q.batch!);
     return [...groups.values()].map((qs) => ({ question: qs[0]!.question, at: qs[0]!.at, answers: qs.filter((q) => byVisit.has(q.visit)) })).sort((a, b) => b.at - a.at);
   }, [asked, byVisit]);
-  const ask = () => { const q = text.trim(); if (!q || busy) return; setPending(q); setNote(""); void act(async () => { const r = await call("visitor.askAll", { team, uuid, question: q, go: true }); setText(""); if (r.failed) setNote(`${plural(r.failed, "visitor")} couldn’t answer. Nothing was charged for them.`); refresh("afterwards.questions", "credits.balance"); }); };
+  const ask = () => { const q = text.trim(); if (!q || busy || job) return; setPending(q); setNote(""); void act(async () => {
+    if (chat) { setJob(await queueChat(team, chat, { kind: "askAll", uuid, question: q })); setText(""); return; } const r = await call("visitor.askAll", { team, uuid, question: q, go: true }); setText(""); if (r.failed) setNote(`${plural(r.failed, "visitor")} couldn’t answer. Nothing was charged for them.`); refresh("afterwards.questions", "credits.balance"); }); };
   return (
     <div className="flex flex-col gap-5">
       <div><h2 className="text-section-title">Ask everyone</h2><p className="text-meta text-fg-2">One question to every visitor who finished. Each answers from their own visit.</p></div>
       {!spends(role) ? <p className="text-meta text-fg-2">{VIEWER_NOTE} Ask a member to put your question.</p> : (
         <form className="flex flex-col gap-2" onSubmit={(e) => { e.preventDefault(); ask(); }}>
           <div className="flex gap-2"><Field label="Question for everyone" placeholder="What almost made you leave?" maxLength={500} value={text} onChange={setText} disabled={busy} /><Button kind="primary" type="submit" disabled={busy || !text.trim() || !quote?.count}>Ask everyone</Button></div>
-          <p className="text-meta text-fg-2">{!quote ? "Working out the cost…" : !quote.count ? "Nobody finished this test, so there is nobody to ask." : `Asks all ${plural(quote.count, "visitor")} who finished${filtered ? ", not only those shown" : ""}. About ${money(Math.max(0.01, quote.cost) * DOLLAR)} of credit, shown as one line in Spending.`}</p>
+          <p className="text-meta text-fg-2">{!quote ? "Working out the cost…" : !quote.count ? "Nobody finished this test, so there is nobody to ask." : `Asks all ${plural(quote.count, "visitor")} who finished${filtered ? ", not only those shown" : ""}. ${chat ? `${chat} answers for each of them, with no credit.` : `About ${money(Math.max(0.01, quote.cost) * DOLLAR)} of credit, shown as one line in Spending.`}`}</p>
+          {picker && <div className="flex items-center gap-3"><span className="text-meta text-fg-2">Done by</span>{picker}</div>}
         </form>
       )}
       {busy && <div className="flex flex-col gap-2"><p className="font-semibold">{pending}</p><Waiting now text={`Asking ${quote ? plural(quote.count, "visitor") : "everyone"}. A few answer at a time, so this takes up to a minute.`} /></div>}
+      {job && <div className="flex flex-col gap-2"><p className="font-semibold">{pending}</p><ChatJob uuid={job} done={() => { setJob(null); refresh("afterwards.questions"); }} /></div>}
       {error && <Notice text={error} />}
       {note && <Notice tone="amber" text={note} />}
       {!asked ? <Waiting text="Loading earlier answers" /> : !rounds.length ? (!busy && <p className="text-fg-2">Nothing asked of everyone yet. Try “What would have made you stay?” or “What did you expect to find first?”</p>) : rounds.map((r) => (

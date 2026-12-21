@@ -35,7 +35,7 @@ struct Relay {
         let path = LocalSocket.path
         do {
             let request = try JSONEncoder().encode(["app": .string(app), "tool": .string(tool), "arguments": arguments] as JSONValue)
-            if tool == "start_test" { try await openClimbOS(path) }
+            if ["start_test", "next_job", "submit_job"].contains(tool) { try await openClimbOS(path) }
             return try JSONDecoder().decode(JSONValue.self, from: await LocalSocket.ask(path, request))
         } catch {
             return MCPServer.result("climbOS didn’t answer (\(error.localizedDescription)). Open climbOS, then start the test again.", isError: true)

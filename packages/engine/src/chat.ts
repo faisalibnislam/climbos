@@ -94,7 +94,7 @@ export function chatSummary(run: Run): { text: string; failed: boolean } {
   if (!a) return { text: `The test ended without a report. ${run.failure ?? "It was stopped in climbOS."}`, failed: true };
   const card = scorecard(run);
   return { failed: false, text: [
-    "THE TEST IS FINISHED. Tell the person the result in a few plain sentences. The full report, with every step, is open in climbOS.",
+    "THE TEST IS FINISHED. Call next_job once: climbOS may have more work waiting, such as the next audience. When nothing is waiting, tell the person the result in a few plain sentences. The full report, with every step, is open in climbOS.",
     `Website: ${run.setup.url}`, `From ${plural(completed(run).length, "simulated visitor")}`, a.headline, a.summary,
     ...(card ? [`Grade: ${card.letter} (${Math.round(card.overall)} of 100). ${card.scores.map((s) => `${s.title} ${s.letter}`).join(", ")}`] : []),
     ...a.findings.slice(0, 8).map((f) => `- ${f.title} (${title("severity", f.severity)}). ${f.recommendation}`),

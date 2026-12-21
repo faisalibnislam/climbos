@@ -6,11 +6,12 @@ import { internalQuery, type QueryCtx } from "./_generated/server";
 import { member } from "./access";
 import { DAY, fail } from "./lib";
 import { charge } from "./money";
+import { chatLines } from "./localMcp";
 
 type Kind = "test" | "visitors" | "questions" | "translate" | "assistant" | "search" | "credit";
 /** A part of one action: an audience of an audience test, or its matching pass. */
 export type Part = { label: string; amount: number; run: string | null };
-export type Line = { id: string; kind: Kind; label: string; by: string | null; at: number; amount: number; real: boolean; calls: number; run: string | null; /** An audience test: its study and each audience's share. */ study?: string; parts?: Part[] };
+export type Line = { id: string; kind: Kind; label: string; by: string | null; at: number; amount: number; real: boolean; calls: number; run: string | null; /** An audience test: its study and each audience's share. */ study?: string; parts?: Part[]; /** A chat app did it on the person's own plan, for no credit. */ chat?: string };
 /** The action id the web app gives the matching pass of an audience test. */
 export const matchingAct = (study: string) => `study:${study}:match`;
 
@@ -42,16 +43,16 @@ export const list = internalQuery({
     // An audience test is one line, with each audience as a part.
     const studies = new Map<string, Line>();
     for (const r of [...live, ...gone]) {
-      if (r.charged <= 0 && !r.cost && !r.study) continue;
+      if (r.charged <= 0 && !r.cost && !r.study && !r.chat) continue;
       const cost = r.cost ?? Math.floor((r.charged * 2) / 3), own = !r.house && r.cost !== undefined && r.charged === r.cost, real = staff || own, amount = real ? cost : r.house ? charge(cost) : r.charged;
       if (r.study) {
         const line = studies.get(r.study) ?? { id: r.study, kind: "test" as const, label: "", by: r.by ?? null, at: r.date, amount: 0, real, calls: 0, run: null, study: r.study, parts: [] };
-        line.amount += amount; line.at = Math.min(line.at, r.date); line.real ||= real;
+        line.amount += amount; line.at = Math.min(line.at, r.date); line.real ||= real; if (r.chat) line.chat ??= r.chat;
         line.parts!.push({ label: `${r.audience?.name ?? "Visitors"}${r.deletedAt ? " (deleted)" : ""}`, amount, run: r.deletedAt ? null : r.uuid });
         studies.set(r.study, line); who.push(r.by);
         continue;
       }
-      lines.push({ id: r.uuid, kind: "test", label: `${r.pair ? "Compared" : r.kind === "quick" ? "Quick check of" : "Tested"} ${r.host}${r.deletedAt ? " (deleted)" : ""}`, by: r.by ?? null, at: r.date, amount, real, calls: 0, run: r.deletedAt ? null : r.uuid });
+      lines.push({ id: r.uuid, kind: "test", label: `${r.pair ? "Compared" : r.kind === "quick" ? "Quick check of" : "Tested"} ${r.host}${r.deletedAt ? " (deleted)" : ""}`, by: r.by ?? null, at: r.date, amount, real, calls: 0, run: r.deletedAt ? null : r.uuid, ...(r.chat ? { chat: r.chat } : {}) });
       who.push(r.by);
     }
     const hosts = new Map([...live, ...gone].filter((r) => r.study).map((r) => [r.study!, r.host]));
@@ -76,7 +77,8 @@ export const list = internalQuery({
       line.amount += shown(real, u); line.calls += 1; line.at = Math.min(line.at, u.at);
       acts.set(key, line); who.push(u.by);
     }
-    lines.push(...acts.values(), ...[...studies.values()].filter((l) => l.amount > 0));
+    lines.push(...acts.values(), ...[...studies.values()].filter((l) => l.amount > 0 || l.chat));
+    for (const c of await chatLines(ctx, team._id, args.from, args.to)) { lines.push({ ...c, amount: 0, real: false, calls: 0 }); who.push(c.by); }
 
     // Credit coming in, as plus amounts.
     const ledger = await ctx.db.query("ledger").withIndex("by_team", (q) => q.eq("team", team._id).gte("at", args.from).lt("at", args.to)).take(2000);

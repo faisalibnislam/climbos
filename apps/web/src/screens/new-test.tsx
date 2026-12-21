@@ -15,6 +15,7 @@ import { useSets } from "./sets";
 import { Glance } from "./visitors";
 import { SignInWindow } from "./window";
 import { MoreCompetitors } from "./compare-extra";
+import { ChatPrompt, RunOn, useChatApp, useLocalMcp } from "./chat-app";
 
 const KINDS: { id: Kind; title: string; note: string; icon: IconName }[] = [
   { id: "full", title: "Full test", note: "A graded report with problems, replays and groups", icon: "users" },
@@ -49,7 +50,7 @@ export function NewTest() {
 function Starting() {
   const { team, me } = useApp(), router = useRouter(), q = useSearchParams(), { sets } = useSets(), { data: t } = useData("teams.get", { team }), { data: credit } = useData("credits.balance", { team });
   const [d, setD] = useState<Draft>(() => { if (q.get("repeat") === "week" && draft.now.repeat === "once") draft.now = { ...draft.now, repeat: "week" }; const live = q.get("versions"), preview = q.get("with"); if (live && preview) draft.now = { ...draft.now, kind: "versions", address: live.slice(0, 2000), other: preview.slice(0, 2000), more: [] }; return draft.now; }), { data: folders } = useData("folders.list", { team }), { busy, error, setError, act } = useAct();
-  const [custom, setCustom] = useState(false), [adjusting, setAdjusting] = useState(false);
+  const [custom, setCustom] = useState(false), [adjusting, setAdjusting] = useState(false), mcp = useLocalMcp(), [chatApp, setChatApp] = useChatApp(), [byChat, setByChat] = useState(false);
   const set = (part: Partial<Draft>) => { draft.now = { ...draft.now, ...part }; setD(draft.now); setError(null); };
   const quick = d.kind === "quick", two = d.kind === "competitor" || d.kind === "versions", repeat = two ? "once" : d.repeat, scheduled = repeat !== "once", usual = t ? t.defaults.spendLimit / DOLLAR : 20;
   // Several groups make an audience test: one test per group. Quick checks and comparisons use one.
@@ -62,18 +63,19 @@ function Starting() {
   const typed = d.kind === "competitor" ? (d.more ?? []).filter((m) => m.trim()) : [], extras = typed.map((m) => webAddress(m)), sites = two ? 2 + typed.length : 1;
   const extraWrong = extras.some((x) => !x || isPrivate(x)) || new Set([webAddress(d.address), webAddress(d.other), ...extras]).size !== sites;
   const cost = t ? counts.reduce((sum, n) => sum + estimate(t.use, n), 0) * (real ? 1 : 1.5) * sites : null, second = two ? webAddress(d.other) : null;
-  const url = webAddress(d.address), mac = useMac(), here = mac && !two && !scheduled && !many && d.place === "mac", macSignIns = useMacSignIns(), local = url !== null && isPrivate(url) && !here, broke = credit !== undefined && !own && credit.balance <= 0;
-  const host = url ? hostOf(url) : "", { data: kept } = useData("signIns.list", { team }), saved = here ? Boolean(macSignIns.hosts?.includes(host)) : Boolean(kept?.some((k) => k.host === host)), needs = !two && d.signedIn && !saved, held = !url || local || needs || (two && (!second || isPrivate(second) || second === url)) || (typed.length > 0 && extraWrong) || (d.mode === "task" && !d.task.trim()), [signing, setSigning] = useState(false);
+  const canChat = Boolean(mcp?.canStart) && !two && !scheduled && !quick, chat = canChat && byChat ? chatApp : null;
+  const url = webAddress(d.address), mac = useMac(), here = (mac && !two && !scheduled && !many && d.place === "mac") || chat !== null, macSignIns = useMacSignIns(), local = url !== null && isPrivate(url) && !here, broke = credit !== undefined && !own && credit.balance <= 0 && !chat;
+  const host = url ? hostOf(url) : "", { data: kept } = useData("signIns.list", { team }), saved = here ? Boolean(macSignIns.hosts?.includes(host)) : Boolean(kept?.some((k) => k.host === host)), needs = !two && d.signedIn && !saved && !chat, held = !url || local || needs || (two && (!second || isPrivate(second) || second === url)) || (typed.length > 0 && extraWrong) || (d.mode === "task" && !d.task.trim()), [signing, setSigning] = useState(false);
   const why = !url ? "Type the website’s address." : local ? "That address isn’t open to the internet." : two && !second ? "Type the second address." : two && second && (isPrivate(second) || second === url) ? "Check the second address." : needs ? "Sign in to the website first." : typed.length > 0 && extraWrong ? "Check the competitors’ addresses." : d.mode === "task" && !d.task.trim() ? "Type the task for visitors." : broke && !scheduled ? "The team has no credit." : null;
   const start = () => act(async () => {
     const test = { team, url: d.address, mode: d.mode, task: d.task, devices: d.devices, set: people.id, count, spendLimit: limit, signedIn: !two && d.signedIn, quick: quick || undefined, ownLanguage: d.ownLanguage || undefined, folder: folders?.some((f) => f.id === d.folder) ? d.folder : undefined,
       goal: d.mode === "task" && (d.goalPage.trim() || d.goalText.trim()) ? { page: d.goalPage.trim() || undefined, text: d.goalText.trim() || undefined } : undefined, condition: d.kind === "full" && !scheduled && !many ? d.condition || undefined : undefined,
       ...(many ? { sets: picked.map((x) => x.id), counts: Object.fromEntries(picked.map((x) => [x.id, countOf(x)])) } : {}), ...(!quick && (d.pages ?? 5) !== 5 ? { pages: d.pages } : {}) };
     const run = scheduled ? await call("schedules.create", { ...test, every: repeat, firstAt: repeat === "update" ? 0 : firstTime(repeat, d.day, d.hour), drop: d.drop }).then(() => null)
-      : many ? await call("tests.startAudiences", test) : await call("tests.start", { ...test, place: here ? "mac" : undefined, other: two ? { url: d.other, relation: d.kind as "competitor" | "versions", ...(typed.length ? { more: typed } : {}) } : undefined });
+      : many ? await call("tests.startAudiences", { ...test, ...(chat ? { chat, signedIn: false } : {}) }) : await call("tests.start", { ...test, place: here ? "mac" : undefined, ...(chat ? { chat, signedIn: false } : {}), other: two ? { url: d.other, relation: d.kind as "competitor" | "versions", ...(typed.length ? { more: typed } : {}) } : undefined });
     draft.now = { ...draft.now, address: "", other: "", more: [], task: "", repeat: "once" };
     refresh("runs.list", "schedules.list", "projects.list");
-    if (run && "runs" in run) { router.push(`/app/studies/${run.study}`); return; }
+    if (run && "runs" in run) { if (chat) await playHere(team, run.runs[0]!).catch(() => undefined); router.push(`/app/studies/${run.study}`); return; }
     if (run && here) await playHere(team, run.uuid).catch((e: unknown) => { router.push(`/app/tests/${run.uuid}`); throw e; });
     router.push(!run ? "/app/schedules" : run.pair ? `/app/compare/${run.pair}` : `/app/tests/${run.uuid}`);
   });
@@ -127,12 +129,14 @@ function Starting() {
             {!quick && <Row title="Pages to check" note={(d.pages ?? 5) > 5 ? "Speed, accessibility and links on more of the site. Respects robots.txt." : "Speed, accessibility and links on the home page and its menu."}><Select label="Pages to check" value={d.pages ?? 5} options={PAGE_COUNTS} title={(n) => (n === 5 ? "5 (usual)" : `Up to ${n}`)} onChange={(pages) => set({ pages })} /></Row>}
           </Card>
           {!two && <Card note={d.signedIn && "Use a test account if you can. Visitors act inside this account, and what it shows goes to Anthropic in screenshots. climbOS stops buttons and requests that would change the account, but a website can work in ways it doesn’t recognize."}>
-            <Row title="Visit while signed in"><Switch label="Visit while signed in" on={d.signedIn} onChange={(signedIn) => set({ signedIn })} /></Row>
-            {d.signedIn && (url && !local ? <Row title={host}><span className="text-fg-2">{saved ? "Sign-in saved" : "Not signed in"}</span><Button disabled={busy} onClick={() => (here ? void act(async () => { if (await askMac("signIn", { url: url!, host })) macSignIns.again(); }) : setSigning(true))}>{saved ? "Sign in again…" : "Sign in…"}</Button></Row> : <Row title={<span className="text-fg-2">Enter the website first.</span>} />)}
+            {!chat && <Row title="Visit while signed in"><Switch label="Visit while signed in" on={d.signedIn} onChange={(signedIn) => set({ signedIn })} /></Row>}
+            {d.signedIn && !chat && (url && !local ? <Row title={host}><span className="text-fg-2">{saved ? "Sign-in saved" : "Not signed in"}</span><Button disabled={busy} onClick={() => (here ? void act(async () => { if (await askMac("signIn", { url: url!, host })) macSignIns.again(); }) : setSigning(true))}>{saved ? "Sign in again…" : "Sign in…"}</Button></Row> : <Row title={<span className="text-fg-2">Enter the website first.</span>} />)}
           </Card>}
           {(!two || Boolean(folders?.length)) && <Card title="When and where" note={here ? "This Mac can also reach websites that run on it or on your network. Keep it awake until the test is done." : repeat === "update" ? "climbOS looks at the page once a day. On the Schedules page you get an address your host can call after each update." : undefined}>
             {!two && <Row title="Repeat"><Select label="Repeat" value={repeat} options={["once", "week", "month", "update"] as Repeat[]} title={(r) => (r === "once" ? "Only once" : REPEATS[r])} onChange={(r) => set({ repeat: r, day: 1 })} /></Row>}
-            {mac && !two && !scheduled && !many && <Row title="Runs on"><Select label="Runs on" value={d.place} options={["cloud", "mac"] as const} title={(p) => (p === "mac" ? "This Mac" : "climbOS servers")} onChange={(place) => set({ place })} /></Row>}
+            {canChat && <Row title="AI" note={chat ? `${chat} plays every visitor on your own plan. No credit is used.` : undefined}><RunOn label="AI" value={chat} onChange={(app) => { setByChat(app !== null); if (app) setChatApp(app); }} /></Row>}
+            {chat && <div className="px-4 pb-3"><p className="pb-2 text-meta text-fg-2">After you press Start, paste this into {chat}:</p><ChatPrompt app={chat} /></div>}
+            {mac && !two && !scheduled && !many && !chat && <Row title="Runs on"><Select label="Runs on" value={d.place} options={["cloud", "mac"] as const} title={(p) => (p === "mac" ? "This Mac" : "climbOS servers")} onChange={(place) => set({ place })} /></Row>}
             {(repeat === "week" || repeat === "month") && <Row title="On" note={`First test ${new Intl.DateTimeFormat(undefined, { dateStyle: "full", timeStyle: "short" }).format(firstTime(repeat, d.day, d.hour))}`}>
               <Select label="Day" value={d.day} options={repeat === "week" ? [1, 2, 3, 4, 5, 6, 0] : Array.from({ length: 31 }, (_, n) => n + 1)} title={(n) => (repeat === "week" ? DAYS[n]! : `Day ${n}`)} onChange={(day) => set({ day })} /><Select label="Hour" value={d.hour} options={Array.from({ length: 24 }, (_, n) => n)} title={hourName} onChange={(hour) => set({ hour })} />
             </Row>}
@@ -142,10 +146,10 @@ function Starting() {
           {d.kind === "full" && !scheduled && !many && <Card title="Trial conditions" note="Experimental. They show problems an ordinary visit hides. Such a test gets no grade and isn’t compared with others.">
             <Row title="Make it harder" note={d.condition ? conditions[d.condition].plans : "Visitors browse as usual."}><Select label="Trial conditions" value={d.condition} options={CONDITIONS} title={(id) => (id ? conditions[id].title : "None")} onChange={(condition) => set({ condition })} /></Row>
           </Card>}
-          <Card title="Cost" note={t && <>{t.pays === "key" ? "Anthropic charges your own API key." : t.pays === "climbos" ? "climbOS pays for this test. This is what Anthropic charges for it." : real ? "This is what Anthropic charges. The team’s credit pays 1.5 times as much, and the limit below counts credit." : "Tests use your team’s credit. You pay for what the test used, not the estimate."}{t.models && <> Visitors play on {model(t.use.visitors).title}; change that in <Link href="/app/settings/testing" className={textLink}>Settings</Link>.</>}</>}>
+          {chat ? <Card title="Cost"><Row title="Estimate"><span className="text-fg-2">$0, on your {chat} plan</span></Row></Card> : <Card title="Cost" note={t && <>{t.pays === "key" ? "Anthropic charges your own API key." : t.pays === "climbos" ? "climbOS pays for this test. This is what Anthropic charges for it." : real ? "This is what Anthropic charges. The team’s credit pays 1.5 times as much, and the limit below counts credit." : "Tests use your team’s credit. You pay for what the test used, not the estimate."}{t.models && <> Visitors play on {model(t.use.visitors).title}; change that in <Link href="/app/settings/testing" className={textLink}>Settings</Link>.</>}</>}>
             <Row title={scheduled ? (many ? "Estimate for each run of all audiences" : "Estimate for each test") : two ? "Estimate for both" : many ? "Estimate for all audiences" : "Estimate"}><span className="tabular-nums text-fg-2">{cost === null ? "…" : quick ? `About ${money(cost * DOLLAR)}` : about(cost)}</span></Row>
             <Row title="Pause and ask at" note={two ? "For each website" : many ? `For all audiences together: $${(Math.floor((limit / picked.length) * 100) / 100).toFixed(2)} each` : undefined}><NumberField label="Pause and ask at" prefix="$" min={1} max={500} value={limit} onChange={(n) => set({ limit: n })} /></Row>
-          </Card>
+          </Card>}
         </form>
         <aside aria-label="Summary" className="sticky top-0 hidden flex-col gap-3 xl:flex">
           <div className="rounded-card border border-line-2 bg-surface">
@@ -156,12 +160,12 @@ function Starting() {
               <dt className="text-fg-2">{many ? "Audiences" : "Visitors"}</dt><dd>{many ? `${picked.length}, ${allSame ? `${counts[0]} visitors each` : `${counts.reduce((a, b) => a + b, 0)} visitors`}` : `${count} from ${people.name}`}</dd>
               <dt className="text-fg-2">Told</dt><dd>{title("mode", d.mode)}</dd>
               <dt className="text-fg-2">Devices</dt><dd>{title("devices", d.devices)}</dd>
-              <dt className="text-fg-2">When</dt><dd>{repeat === "once" ? (here ? "Now, on this Mac" : "Now") : REPEATS[repeat as Exclude<Repeat, "once">]}</dd>
+              <dt className="text-fg-2">When</dt><dd>{repeat === "once" ? (chat ? `Now, with ${chat}` : here ? "Now, on this Mac" : "Now") : REPEATS[repeat as Exclude<Repeat, "once">]}</dd>
             </dl>
             <div className="border-t border-line px-4 py-3">
               <p className="text-meta text-fg-2">{scheduled ? "Estimate for each test" : two ? (sites > 2 ? `Estimate for all ${sites}` : "Estimate for both") : many ? "Estimate for all audiences" : "Estimate"}</p>
-              <p className="text-[22px] font-semibold tabular-nums leading-tight">{cost === null ? "…" : quick ? `About ${money(cost * DOLLAR)}` : about(cost)}</p>
-              <p className="mt-0.5 text-meta text-fg-2">Pauses and asks at ${limit}{two ? " for each website" : many ? " for all audiences" : ""}</p>
+              <p className="text-[22px] font-semibold tabular-nums leading-tight">{chat ? "$0" : cost === null ? "…" : quick ? `About ${money(cost * DOLLAR)}` : about(cost)}</p>
+              <p className="mt-0.5 text-meta text-fg-2">{chat ? `On your ${chat} plan` : <>Pauses and asks at ${limit}{two ? " for each website" : many ? " for all audiences" : ""}</>}</p>
             </div>
             <div className="border-t border-line p-3">
               <Button kind="primary" size="large" className="w-full" icon={scheduled ? "calendar-clock" : "play"} disabled={busy || held || (broke && !scheduled)} onClick={() => void start()}>{busy ? (scheduled ? "Saving…" : "Starting…") : scheduled ? "Schedule tests" : two ? (sites > 2 ? `Start ${sites} tests` : "Start both tests") : quick ? "Start quick check" : many ? `Start ${picked.length} tests` : "Start test"}</Button>

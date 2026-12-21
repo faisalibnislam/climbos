@@ -122,11 +122,12 @@ export async function prepareAudiences(who: Who, input: StartInput, start: Start
   return parts;
 }
 /** Starts an audience test: one linked test per group. */
-export async function startAudiences(who: Who & { source: "web" | "api" | "mcp" }, input: StartInput, start: Start, sets: string[]) {
-  if (who.place === "mac") return bad("An audience test runs on climbOS servers.");
+export async function startAudiences(who: Who & { source: "web" | "api" | "mcp" | "chat" }, input: StartInput, start: Start, sets: string[]) {
+  if (who.place === "mac" && !who.chat) return bad("An audience test runs on climbOS servers, or with a chat app on your Mac.");
+  if (who.chat && who.signedIn) return bad("A chat app never signs in to the website.");
   const parts = await prepareAudiences(who, input, start, sets), first = parts[0]!;
   return await cloud("studies.create", {
-    token: who.token, team: who.team, uuid: randomUUID(), host: hostOf(first.setup.url), date: Date.now(), source: who.source, signedIn: who.signedIn, kind: first.kind, folder: first.folder,
+    token: who.token, team: who.team, uuid: randomUUID(), host: hostOf(first.setup.url), date: Date.now(), source: who.chat ? "chat" : who.source, signedIn: who.signedIn, kind: first.kind, folder: first.folder, ...(who.chat ? { chat: who.chat } : {}),
     tests: parts.map((p) => { const uuid = randomUUID(); return { uuid, body: JSON.stringify({ ...newRun(uuid, p.setup), visits: [] }), visitors: p.setup.personas.length, limit: p.limit, audience: p.audience }; }),
   });
 }
@@ -134,7 +135,7 @@ export async function startTest(who: Who & { source: Source; key?: string }, inp
   const { setup, limit, kind, folder, other } = await prepare(who, { ...input, sets: undefined, counts: undefined }, start);
   const body = (url: string) => { const uuid = randomUUID(); return { uuid, host: hostOf(url), body: JSON.stringify({ ...newRun(uuid, { ...setup, url }), visits: [] }) }; };
   return await cloud("runs.create", {
-    token: who.token, team: who.team, ...body(setup.url), visitors: setup.personas.length, limit, date: Date.now(), source: who.source, place: who.place ?? "cloud", key: who.key, signedIn: who.signedIn, kind, folder, condition: setup.condition, audience: setup.audience,
+    token: who.token, team: who.team, ...body(setup.url), visitors: setup.personas.length, limit, date: Date.now(), source: who.source, place: who.place ?? "cloud", ...(who.chat ? { chat: who.chat } : {}), key: who.key, signedIn: who.signedIn, kind, folder, condition: setup.condition, audience: setup.audience,
     other: other && { ...body(other.url), relation: other.relation }, more: other?.more.length ? other.more.map(body) : undefined,
   });
 }

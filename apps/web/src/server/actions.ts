@@ -16,6 +16,7 @@ import { textsOf } from "./report";
 import { deviceName, forget, ipOf, isMacApp, keep } from "./session";
 import { assemble, audiencesOf, people, prepare, prepareAudiences, retest, startAudiences, startTest, type StartInput } from "./tests";
 import { looseFindings, MATCH_LABEL, matchFindings } from "./match";
+import { chatTool, queue as queueJob, queueAssistant } from "./chat-jobs";
 import { type Act, actIn, closeWindow, keepWindow, lookAt, openWindow } from "./window";
 
 export const direct = [
@@ -35,6 +36,7 @@ export const direct = [
   "checks.history", "shares.setParts", "portals.of", "portals.create", "portals.revoke",
   "savedSearches.list", "savedSearches.save", "savedSearches.change", "savedSearches.remove", "savedSearches.results",
   "channels.list", "channels.add", "channels.change", "channels.remove", "channels.test",
+  "localMcp.status", "localMcp.list", "localMcp.cancel", "localMcp.seen", "localMcp.adminOf", "localMcp.adminSet",
 ] as const;
 export type Direct = (typeof direct)[number];
 
@@ -98,10 +100,10 @@ export const custom = {
     return await startTest({ token, team: p.team, source: chat ? "chat" : mac ? "mac" : "web", place: mac ? "mac" : "cloud", chat, signedIn: p.signedIn === true }, p, start);
   },
   /** An audience test: the same choices as a test, with two groups or more in `sets`. One linked test per audience. */
-  "tests.startAudiences": async (a: Ask, p: StartInput & { team: Team; signedIn?: boolean }) => {
-    const token = signedIn(a), sets = audiencesOf(p);
+  "tests.startAudiences": async (a: Ask, p: StartInput & { team: Team; signedIn?: boolean; /** A chat app on the Mac plays every audience, one after another. */ chat?: string }) => {
+    const token = signedIn(a), sets = audiencesOf(p), chat = p.chat ? String(p.chat).slice(0, 40) : undefined;
     if (!sets) throw new CloudError("invalid", "Choose two groups of visitors or more.");
-    return await startAudiences({ token, team: p.team, source: "web", signedIn: p.signedIn === true }, p, await cloud("teams.get", { token, team: p.team }), sets);
+    return await startAudiences({ token, team: p.team, source: "web", signedIn: p.signedIn === true, ...(chat ? { place: "mac" as const, chat } : {}) }, p, await cloud("teams.get", { token, team: p.team }), sets);
   },
   /** The same choices as a test, started by the clock or by an update. */
   "schedules.create": async (a: Ask, p: StartInput & { team: Team; signedIn?: boolean; every: "week" | "month" | "update"; firstAt: number; drop: number }) => {
@@ -205,6 +207,12 @@ export const custom = {
   "window.look": async (a: Ask, p: { id: string; seen: string }) => await lookAt(signedIn(a), String(p.id), String(p.seen)),
   "window.close": async (a: Ask, p: { id: string }) => await closeWindow(signedIn(a), String(p.id)),
   "window.keep": async (a: Ask, p: { team: Team; id: string; url: string }) => await keepWindow(signedIn(a), p.team, String(p.id), String(p.url)),
+  /** Local MCP, in the Mac app only: work queued for a chat app, and what the chat app calls through the Mac app. The backend checks the switch and the Mac session. */
+  "chat.queue": async (a: Ask, p: { team: Team; app: string; job: Record<string, unknown> }) => await queueJob({ token: signedIn(a), team: p.team }, p.job, String(p.app ?? "").slice(0, 40)),
+  "chat.assistant": async (a: Ask, p: { team: Team; app: string; id: string | null; text?: string; yes?: boolean; page: string }) =>
+    await queueAssistant({ token: signedIn(a), team: p.team }, String(p.app ?? "").slice(0, 40), { id: p.id ? String(p.id) : null, ...(p.text !== undefined ? { text: String(p.text) } : { yes: p.yes === true }), page: String(p.page ?? "").slice(0, 300) }),
+  "chat.tool": async (a: Ask, p: { team: Team; app: string; tool: string; args: Record<string, unknown> }) => await chatTool({ token: signedIn(a), team: p.team }, String(p.app ?? "").slice(0, 40), String(p.tool), p.args ?? {}),
+  "chat.job": async (a: Ask, p: { team: Team; uuid: string }) => { const { input: _, answers: __, ...job } = await cloud("localMcp.get", { token: signedIn(a), team: p.team, uuid: String(p.uuid) }); return job; },
   /** Hands a test to the Mac app, with the address it sends requests to Claude. From here on the test's lease is all it needs. */
   "runs.take": async (a: Ask, p: { team: Team; uuid: string }) => ({ test: await cloud("runs.take", { token: signedIn(a), team: p.team, uuid: String(p.uuid) }), gateway: env("RUNNER_URL") }),
 

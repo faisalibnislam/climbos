@@ -17,7 +17,7 @@ import { ModelJobs, ModelPrices } from "./models";
 type Found = Answer<"admin.search">;
 export function Admin() {
   const { me } = useApp(), [typed, setTyped] = useState(""), [text, setText] = useState(""), { data: o } = useData("admin.overview", me.staff ? {} : null, 15_000), { data, error: failed } = useData("admin.search", me.staff ? { text } : null), { error, act } = useAct(), { data: account } = useData("models.account", me.staff ? {} : null);
-  const [tab, setTab] = useState<"accounts" | "invites" | "claude">("accounts"), [credit, setCredit] = useState<Found["teams"][number] | null>(null), [asks, setAsks] = useState<{ title: string; text: string; go: string; run: () => Promise<unknown> } | null>(null);
+  const [tab, setTab] = useState<"accounts" | "invites" | "claude">("accounts"), [credit, setCredit] = useState<Found["teams"][number] | null>(null), [access, setAccess] = useState<Found["teams"][number] | null>(null), [asks, setAsks] = useState<{ title: string; text: string; go: string; run: () => Promise<unknown> } | null>(null);
   useEffect(() => { const t = setTimeout(() => setText(typed.trim()), 300); return () => clearTimeout(t); }, [typed]);
   if (!me.staff) return <Empty fill icon="lock" title="Nothing here" />;
   const change = (work: () => Promise<unknown>) => void act(async () => { await work(); refresh("admin.search"); });
@@ -52,7 +52,9 @@ export function Admin() {
                   <span className="tabular-nums">{money(t.balance)}</span><Button onClick={() => setCredit(t)}>Credit…</Button>
                   <Pays label={t.name} house={t.house} owner={me.platformOwner} onChange={(on) => change(() => call("admin.payFor", { team: t.id, on }))} />
                   <Extras label={t.name} of={t} owner={me.platformOwner} change={(fn, allowed) => change(() => call(fn, { team: t.id, allowed }))} />
+                  {!me.platformOwner && <Button onClick={() => setAccess(t)}>Mac app…</Button>}
                   {me.platformOwner && <Menu trigger={<button type="button" aria-label={`More for ${t.name}`} className="grid size-8 place-items-center rounded-control text-fg-2 hover:bg-hover"><Icon name="ellipsis" size={14} /></button>} items={[
+                    { title: "Mac app and chat apps…", onClick: () => setAccess(t) },
                     { title: "Delete team…", danger: true, onClick: () => setAsks({ title: `Delete “${t.name}”?`, text: "Everyone in it loses its reports, visitors and credit. We erase the reports after 30 days.", go: "Delete team", run: () => call("admin.deleteTeam", { team: t.id }) }) },
                   ]} />}
                 </Row>
@@ -74,6 +76,7 @@ export function Admin() {
           </>}
         </div>
       </Scroll>
+      {access && <MacAccess team={access} onClose={() => setAccess(null)} />}
       {credit && <Grant team={credit} most={me.platformOwner ? 1000 : STAFF_GRANT_MOST} onClose={() => setCredit(null)} onDone={() => { setCredit(null); refresh("admin.search", "credits.balance"); }} />}
       <Confirm open={Boolean(asks)} title={asks?.title ?? ""} text={asks?.text ?? ""} actions={[{ title: asks?.go ?? "", danger: true, onClick: () => change(asks!.run) }]} onClose={() => setAsks(null)} />
     </>
@@ -182,5 +185,36 @@ function LiveView() {
       </Row>
       {error && <Pad><Notice text={error} /></Pad>}
     </Card>
+  );
+}
+
+const OVERRIDES = ["team", "on", "off"] as const;
+type Override = (typeof OVERRIDES)[number];
+const overrideOf = (v: boolean | null): Override => (v === null ? "team" : v ? "on" : "off");
+/** Who in a team may use the Mac app, and local MCP: a chat app on their Mac doing the AI work on its own plan. Mac app only, never on the website. */
+function MacAccess({ team, onClose }: { team: Found["teams"][number]; onClose: () => void }) {
+  const { data, error: failed } = useData("localMcp.adminOf", { team: team.id }), { busy, error, act } = useAct();
+  const set = (what: "localMcp" | "macApp", on: boolean | null, user?: string) => void act(async () => { await call("localMcp.adminSet", { team: team.id, what, on, ...(user ? { user: user as never } : {}) }); refresh("localMcp.adminOf", "localMcp.status"); });
+  const pick = (label: string, value: boolean | null, teamOn: boolean, change: (on: boolean | null) => void) => <Select label={label} className="w-40" disabled={busy} value={overrideOf(value)} options={OVERRIDES} title={(o) => (o === "team" ? `Team setting (${teamOn ? "on" : "off"})` : o === "on" ? "On" : "Off")} onChange={(o) => change(o === "team" ? null : o === "on")} />;
+  return (
+    <Sheet open title={`Mac app for ${team.name}`} onClose={onClose} footer={<Button kind="primary" onClick={onClose}>Done</Button>}>
+      <div className="flex flex-col gap-4">
+        {(error ?? failed?.message) && <Notice text={(error ?? failed?.message)!} />}
+        {!data ? <Waiting text="Loading the team’s people" /> : <>
+          <Card note="Staff always have the Mac app. Changes need a fresh code from your authenticator.">
+            <Row title="Mac app" note="People in this team can sign in to the Mac app."><Switch label="Mac app" on={data.macApp ?? false} disabled={busy} onChange={(on) => set("macApp", on)} /></Row>
+            <Row title="Local MCP" note={`A chat app on their Mac does the AI work, with no credit. Usually ${data.localMcpDefault ? "on" : "off"} here.`}><Switch label="Local MCP" on={data.localMcp ?? data.localMcpDefault} disabled={busy} onChange={(on) => set("localMcp", on)} /></Row>
+          </Card>
+          <Card title="People">
+            {data.people.map((p) => (
+              <Row key={p.id} title={<span className="flex items-center gap-2">{p.name || p.email}{p.staff && <Tag text="Staff" />}</span>} note={`${roleName[p.role]}. Mac app ${p.has.macApp ? "on" : "off"}, local MCP ${p.has.localMcp ? "on" : "off"}`}>
+                {!p.staff && pick(`Mac app for ${p.email}`, p.macApp, data.macApp ?? false, (on) => set("macApp", on, p.id))}
+                {pick(`Local MCP for ${p.email}`, p.localMcp, data.localMcp ?? data.localMcpDefault, (on) => set("localMcp", on, p.id))}
+              </Row>
+            ))}
+          </Card>
+        </>}
+      </div>
+    </Sheet>
   );
 }

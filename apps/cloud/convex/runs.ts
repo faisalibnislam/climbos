@@ -18,6 +18,7 @@ import { tellAfter } from "./schedules";
 import { audience, command, pauseReason, relation, runKind, runStatus } from "./schema";
 import * as signIns from "./signIns";
 import { eraseRun, payer } from "./teams";
+import { mayPlayOnMac } from "./localMcp";
 
 const teamArg = v.union(v.id("teams"), v.null());
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
@@ -37,7 +38,7 @@ const summary = (r: Doc<"runs">) => ({
   uuid: r.uuid, host: r.host, status: r.status, pause: r.pause ?? null, stage: r.stage ?? null, place: r.place, source: r.source, date: r.date,
   score: r.score ?? null, headline: r.headline ?? null, visitors: r.visitors, done: r.done, charged: r.charged, limit: r.limit, updatedAt: r.updatedAt,
   kind: r.kind ?? "full" as const, folder: r.folder ?? null, schedule: r.schedule ?? null, pair: r.pair ?? null, side: r.side ?? 0, relation: r.relation ?? null, retest: r.retest ?? null, retestOf: r.retestOf ?? null, condition: r.condition ?? null,
-  study: r.study ?? null, audience: r.audience ?? null,
+  study: r.study ?? null, audience: r.audience ?? null, chat: r.chat ?? null,
 });
 
 /** What Anthropic charged, for climbOS staff, and whether climbOS paid. */
@@ -90,12 +91,13 @@ export async function imageUrl(ctx: QueryCtx, run: Id<"runs">, name: string) {
 type New = {
   uuid: string; body: string; host: string; visitors: number; limit: number; date: number; source: Doc<"runs">["source"]; place: "cloud" | "mac"; signedIn?: boolean;
   kind?: "quick" | "full"; folder?: Id<"folders">; schedule?: Id<"schedules">; pair?: string; side?: number; relation?: "competitor" | "versions"; retest?: string; retestOf?: string; condition?: string;
-  study?: string; audience?: { set: string; name: string };
+  study?: string; audience?: { set: string; name: string }; chat?: string;
 };
 /** Puts tests in line once the team's credit and limits have been checked: one, or a pair that starts together or not at all. */
 export async function startRuns(ctx: MutationCtx, team: Doc<"teams">, user: Id<"users"> | undefined, news: New[]) {
   for (const r of news) if (!UUID.test(r.uuid) || r.body.length > BODY || r.visitors < 1 || r.visitors > 50 || !r.host) fail("invalid", "That test can’t be read.");
   for (const r of news) if (r.audience) r.audience = { set: r.audience.set.slice(0, 64), name: r.audience.name.slice(0, 80) };
+  for (const r of news) if (r.chat !== undefined) r.chat = r.chat.trim().slice(0, 40) || "Chat app";
   if (news[0]!.place === "cloud" || news[0]!.source !== "chat") {
     const pays = await payer(ctx, team, user);
     if (pays === "credit" && team.balance - team.held <= 0) fail("credit", "This team has no credit left. Ask climbOS for more.");
@@ -126,6 +128,8 @@ export const create = internalMutation({
     place: v.union(v.literal("cloud"), v.literal("mac")), key: v.optional(v.string()), signedIn: v.optional(v.boolean()), kind: v.optional(runKind), folder: v.optional(v.string()), condition: v.optional(v.string()), retest: v.optional(v.string()), retestOf: v.optional(v.string()),
     /** The visitor group it uses. */
     audience: v.optional(audience),
+    /** The chat app that plays it on the person's Mac, with source "chat". */
+    chat: v.optional(v.string()),
     /** The other side of a comparison, started with it. */
     other: v.optional(v.object({ uuid: v.string(), body: v.string(), host: v.string(), relation })),
     /** Up to two more competitors, as sides 2 and 3. */
@@ -133,7 +137,8 @@ export const create = internalMutation({
   },
   handler: async (ctx, { token, team: teamId, key: given, folder, other, more = [], ...args }) => {
     const { team, user, program } = await caller(ctx, token, teamId, "runs:write");
-    if (args.place === "mac" && !user?.staff) fail("forbidden", "The Mac app is only for climbOS admins.");
+    if (args.place === "mac") await mayPlayOnMac(ctx, user, team, args.source === "chat");
+    if (args.source === "chat" && (args.place !== "mac" || args.signedIn)) fail("invalid", args.signedIn ? "A chat app never signs in to the website." : "A chat app plays tests only on a Mac.");
     const key = given ? text(given, "The Idempotency-Key", 200) : null;
     if (key) {
       const old = await ctx.db.query("idempotency").withIndex("by_team_key", (q) => q.eq("team", team._id).eq("key", key)).unique();
@@ -148,7 +153,7 @@ export const create = internalMutation({
     for (const u of extra) if (await ctx.db.query("runs").withIndex("by_uuid", (q) => q.eq("uuid", u)).unique()) fail("taken", "Use a new id.");
     // Programs never act in someone's account. Only the person who signed in can send visitors there.
     if (args.signedIn && (other || program || !user || (args.place === "cloud" && !(await signIns.has(ctx, team._id, user._id, args.host))))) fail("invalid", "Sign in to the website first.");
-    const first: New = { ...args, folder: folder ? (await folderOf(ctx, team._id, folder))._id : undefined };
+    const first: New = { ...args, chat: args.source === "chat" ? (args.chat ?? "Chat app") : undefined, folder: folder ? (await folderOf(ctx, team._id, folder))._id : undefined };
     const run = await startRuns(ctx, team, user?._id, other
       ? [{ ...first, pair: args.uuid, side: 0, relation: other.relation }, { ...first, uuid: other.uuid, body: other.body, host: other.host, pair: args.uuid, side: 1, relation: other.relation },
         ...more.map((m, n) => ({ ...first, uuid: m.uuid, body: m.body, host: m.host, pair: args.uuid, side: n + 2, relation: other.relation }))] : [first]);
@@ -182,8 +187,9 @@ export const file = internalMutation({
 export const take = internalMutation({
   args: { token: v.string(), team: teamArg, uuid: v.string() },
   handler: async (ctx, args) => {
-    const { run, user } = await find(ctx, args.token, args.team, args.uuid, "runs:write"), now = Date.now();
-    if (run.place !== "mac" || !user?.staff || run.by !== user._id) fail("forbidden", "Only the person who started this test can play it on their Mac.");
+    const { run, user, team } = await find(ctx, args.token, args.team, args.uuid, "runs:write"), now = Date.now();
+    if (run.place !== "mac" || !user || run.by !== user._id) fail("forbidden", "Only the person who started this test can play it on their Mac.");
+    await mayPlayOnMac(ctx, user, team, run.source === "chat");
     if (!["queued", "running", "paused"].includes(run.status) || (run.lease && (run.leaseUntil ?? 0) > now)) fail("invalid", "This test isn’t waiting for a Mac.");
     return await hand(ctx, run);
   },
@@ -379,6 +385,8 @@ export const letGo = internalMutation({
 export async function dropLostMacs(ctx: MutationCtx) {
   const before = Date.now() - DAY;
   for (const status of ["running", "queued"] as const) for (const run of await ctx.db.query("runs").withIndex("by_status", (q) => q.eq("place", "mac").eq("status", status)).take(200)) {
+    // A chat app's test waits for the chat app as long as it takes. It never moves to the paid API.
+    if (run.source === "chat") continue;
     if (run.updatedAt < before && (run.leaseUntil ?? 0) < before) await ctx.db.patch(run._id, { status: run.done ? "interrupted" : "failed", lease: undefined, leaseUntil: undefined, updatedAt: Date.now() });
   }
 }

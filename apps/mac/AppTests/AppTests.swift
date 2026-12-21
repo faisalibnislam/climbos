@@ -74,10 +74,23 @@ import WebKit
         #expect(hello?["result"]?["protocolVersion"]?.string == "2025-06-18" && hello?["result"]?["instructions"]?.string?.isEmpty == false)
         #expect(try await ask(["jsonrpc": "2.0", "method": "notifications/initialized"]) == nil)
         let tools = try await ask(["jsonrpc": "2.0", "id": 2, "method": "tools/list"])?["result"]?["tools"]?.array
-        #expect(tools?.compactMap { $0["name"]?.string } == ["start_test", "next", "act", "interview", "answer", "stop_test"])
+        #expect(tools?.compactMap { $0["name"]?.string } == ["start_test", "next", "act", "interview", "answer", "stop_test", "next_job", "submit_job"])
         let called = try await ask(["jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": ["name": "next"]])
         #expect(called?["result"]?["content"]?.array?.first?["text"]?.string == "ChatGPT next")
         #expect(try await ask(["jsonrpc": "2.0", "id": 4, "method": "tools/call", "params": ["name": "format_disk"]])?["error"] != nil)
+    }
+
+    @Test func connectingClaudeDesktopKeepsItsOtherSettings() throws {
+        let home = try temporary(), file = home.appending(path: "Library/Application Support/Claude/claude_desktop_config.json")
+        try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data(#"{"mcpServers":{"other":{"command":"/bin/echo"}},"theme":"dark"}"#.utf8).write(to: file)
+        try ChatApps.connectClaude(helper: "/Applications/climbOS.app/Contents/Helpers/climbos-mcp", home: home)
+        let read = try JSONSerialization.jsonObject(with: Data(contentsOf: file)) as? [String: Any], servers = read?["mcpServers"] as? [String: Any]
+        #expect(read?["theme"] as? String == "dark" && servers?["other"] != nil)
+        #expect((servers?["climbos"] as? [String: Any])?["command"] as? String == "/Applications/climbOS.app/Contents/Helpers/climbos-mcp")
+        try Data("not json".utf8).write(to: file)
+        #expect(throws: Problem.self) { try ChatApps.connectClaude(helper: "/x", home: home) }
+        #expect(MCPServer.appName("claude-ai") == "Claude Desktop" && MCPServer.appName("claude-code") == "Claude Code" && MCPServer.appName("openai-mcp") == "ChatGPT")
     }
 
     @Test func socketCarriesLargeMessages() async throws {

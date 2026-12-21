@@ -6,6 +6,7 @@ import { call, refresh, useAct } from "@/lib/call";
 import { initials, plural } from "@/lib/format";
 import Link from "next/link";
 import { Button, Card, Confirm, cx, Empty, Field, Icon, Menu, Notice, NumberField, Pad, PageHeader, Radios, Row, Search, Select, Sheet, Slider, TextArea, textLink, Tip, Waiting } from "@/ui/kit";
+import { ChatJob, queueChat, useChatChoice } from "./chat-app";
 import { EVERYDAY, useApp, type Set, spends } from "./app";
 import { isBuiltIn, useSets } from "./sets";
 
@@ -153,8 +154,9 @@ function Count({ value, onChange, most, disabled }: { value: number; onChange: (
 function Write({ set, onClose, onDone }: { set: Set; onClose: () => void; onDone: (group: string) => void }) {
   const { team } = useApp(), room = 50 - set.people.length, [where, setWhere] = useState<"here" | "new">(room > 0 ? "here" : "new"), [name, setName] = useState("");
   const most = where === "here" ? room : 50, [audience, setAudience] = useState(set.about), [count, setCount] = useState(Math.min(10, room > 0 ? room : 10)), { busy, error, act } = useAct(), work = useRef<AbortController | null>(null);
-  const n = Math.min(count, most), ok = audience.trim() && n >= 1 && (where === "here" || name.trim());
+  const n = Math.min(count, most), ok = audience.trim() && n >= 1 && (where === "here" || name.trim()), { chat, picker } = useChatChoice(), [job, setJob] = useState<string | null>(null);
   const write = () => act(async () => {
+    if (chat) { setJob(await queueChat(team, chat, { kind: "visitors", audience: audience.trim(), count: n, ...(where === "here" ? { set: set.id } : { name: name.trim() }) })); return; }
     const stop = (work.current = new AbortController());
     const people = await call("people.write", { team, audience: audience.trim(), count: n }, stop.signal);
     const id = where === "here" ? set.id : crypto.randomUUID();
@@ -164,7 +166,7 @@ function Write({ set, onClose, onDone }: { set: Set; onClose: () => void; onDone
   });
   const close = () => { work.current?.abort(); onClose(); };
   return (
-    <Sheet open title="Create visitors" onClose={close} onSubmit={() => { if (ok) void write(); }} footer={<><Button onClick={close}>Cancel</Button><Button kind="primary" icon="sparkles" type="submit" disabled={busy || !ok}>{busy ? "Creating…" : `Create ${plural(n, "visitor", "visitors")}`}</Button></>}>
+    <Sheet open title="Create visitors" onClose={close} onSubmit={() => { if (ok) void write(); }} footer={<><Button onClick={close}>Cancel</Button><Button kind="primary" icon="sparkles" type="submit" disabled={busy || !ok || job !== null}>{busy ? "Creating…" : chat ? `Hand to ${chat}` : `Create ${plural(n, "visitor", "visitors")}`}</Button></>}>
       <div className={cx("flex flex-col gap-4", busy && "[&_input]:opacity-55 [&_textarea]:opacity-55")}>
         <label className="flex flex-col gap-1.5"><span className="font-medium">Who they are</span>
           <TextArea autoFocus label="Audience" disabled={busy} maxLength={2000} placeholder="Independent café owners in Spain and Portugal who do their own bookkeeping" value={audience} onChange={setAudience} />
@@ -179,6 +181,8 @@ function Write({ set, onClose, onDone }: { set: Set; onClose: () => void; onDone
           {where === "new" && <Field label="New group name" value={name} maxLength={80} disabled={busy} placeholder="Name of the new group" onChange={setName} />}
         </div>
         <Count value={n} onChange={setCount} most={most} disabled={busy} />
+        {picker && !job && <div className="flex items-center justify-between gap-3"><span className="font-medium">Done by</span>{picker}</div>}
+        {job && <ChatJob uuid={job} done={(j) => { if (j.status !== "done") return; refresh("runs.sets"); onDone((JSON.parse(j.result ?? "{}") as { set?: string }).set ?? set.id); }} />}
         {error && <Notice text={error} />}
         {busy && <Waiting now text={`Claude is creating ${plural(n, "visitor", "visitors")}. This can take a minute.`} />}
       </div>

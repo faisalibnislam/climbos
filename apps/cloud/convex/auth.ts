@@ -5,6 +5,7 @@ import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internalAction, internalMutation, internalQuery, type MutationCtx } from "./_generated/server";
 import { anyStage, isPlatformOwner, limit, membership, note, person, proved } from "./access";
+import { hasMacApp } from "./localMcp";
 import { pictureOf } from "./pictures";
 import { base32, bytes, checkPassword, DAY, fail, hashPassword, hmac, HOUR, isEmail, MINUTE, normEmail, plainRecovery, randomToken, recoveryCode, same, seal, sha256, sixDigits, text, totpStep, unseal } from "./lib";
 import { CODE_LIFE, send } from "./mail";
@@ -32,7 +33,7 @@ async function invitesOf(ctx: MutationCtx, email: string) {
 async function open(ctx: MutationCtx, user: Doc<"users">, at: { client: "web" | "mac"; device: string }) {
   const staffNow = isStaff(user.email);
   if (user.staff !== staffNow) await ctx.db.patch(user._id, { staff: staffNow });
-  if (at.client === "mac" && !staffNow) return { ok: false as const, message: "The Mac app is only for climbOS admins. Sign in at climbos.app instead." };
+  if (at.client === "mac" && !staffNow && !(await hasMacApp(ctx, user))) return { ok: false as const, message: "The Mac app is only for climbOS admins. Sign in at climbos.app instead." };
   if (user.suspended) return { ok: false as const, message: "This account is suspended. Contact climbOS support." };
   const token = randomToken(), now = Date.now(), stage = user.totp ? ("second" as const) : ("setup" as const);
   await ctx.db.insert("sessions", { hash: await sha256(token), user: user._id, stage, client: at.client, device: at.device.slice(0, 80), createdAt: now, seenAt: now, expiresAt: now + 30 * MINUTE });
