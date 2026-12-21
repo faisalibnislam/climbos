@@ -3,7 +3,9 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { call, refresh, useAct, useData, type Answer } from "@/lib/call";
+import { models } from "@climbos/engine";
 import { day, DOLLAR, money } from "@/lib/format";
+import { bestModels, typesName } from "@/lib/measures";
 import { Button, Card, Confirm, cx, Empty, Field, Icon, Menu, Meter, Notice, NumberField, Pad, Radios, Row, Scroll, Search, Select, Sheet, Switch, Tag, Waiting } from "@/ui/kit";
 import { Logo } from "@/ui/logo";
 import { roleName, useApp } from "./app";
@@ -41,6 +43,7 @@ export function Admin() {
           <Account />
           <LiveView />
           <Models spent={o?.jobs} />
+          <ModelAgreement />
           {Boolean(o?.teams.length) && <Card title="Cost by team" note="What each team’s tests cost at Anthropic in the last 30 days.">{o!.teams.map((t) => <Row key={t.id} title={t.name}><span className="tabular-nums">{money(t.cost)}</span></Row>)}</Card>}
           </>}
           {tab === "invites" && <Invites />}
@@ -122,6 +125,17 @@ function Models({ spent }: { spent?: Answer<"admin.overview">["jobs"] }) {
       {use && <ModelJobs use={use} disabled={busy || !owner} share={1.5} visitors={10} spent={spent ?? {}} note={owner ? "For every team that doesn’t choose its own. New tests use a change at once." : OWNER_ONLY} onChange={(next) => void act(async () => { await call("models.set", { use: next }); refresh("models.get", "teams.get"); })} />}
       <ModelPrices />
     </>
+  );
+}
+/** Which model's simulated people agreed most often with real results, by type. Staff only: teams see their own counts, never the model. */
+export function ModelAgreement() {
+  const { me } = useApp(), { data, error } = useData("outcomes.models", me.staff ? {} : null), none = "Not enough real results yet.";
+  if (!me.staff) return null;
+  const best = data && bestModels(data), title = (id: string) => models.find((m) => m.id === id)?.title ?? id;
+  return (
+    <Card title="Which model agreed most often" note="Counts how often the test that did better with simulated people also did better for real, over every team. This isn’t a forecast.">
+      {error ? <Pad><Notice text={error.message} /></Pad> : !best ? <Pad><Waiting text="Counting real results" /></Pad> : best.length ? best.map(({ subject, best: b }) => <Row key={subject} title={typesName(subject)}><span className={cx("tabular-nums", !b && "text-fg-2")}>{b ? `${title(b.model)}, ${b.agreed} of ${b.pairs} pairs` : none}</span></Row>) : <Row title={none} />}
+    </Card>
   );
 }
 function Grant({ team, most, onClose, onDone }: { team: Found["teams"][number]; most: number; onClose: () => void; onDone: () => void }) {

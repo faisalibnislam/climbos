@@ -1,0 +1,73 @@
+import { describe, expect, test } from "vitest";
+import type { SubjectType } from "@climbos/engine";
+import { bestModels, measureName, measuresFor, namesOfSides, simLine, simMissing } from "./measures";
+import { wordsOf } from "./test-types";
+
+const words = (type: SubjectType) => wordsOf({ subject: { type, title: "", files: [], fields: {} } as never });
+
+describe("the measures of each type", () => {
+  test("only what that type can have", () => {
+    expect(measuresFor("website", 0)).toEqual(["conversionRate", "other"]);
+    expect(measuresFor("page", 1)).toEqual(["conversionRate", "other"]);
+    expect(measuresFor("newsletter", 0)).toEqual(["openRate", "clickRate", "other"]);
+    expect(measuresFor("coldEmail", 0)).toEqual(["openRate", "replyRate", "clickRate", "other"]);
+    expect(measuresFor("searchAd", 0)).toEqual(["clickRate", "conversionRate", "other"]);
+  });
+  test("a winner comes first, and only with sides to choose between", () => {
+    expect(measuresFor("searchAd", 3)[0]).toBe("winner");
+    expect(measuresFor("newsletter", 2)).toEqual(["winner", "openRate", "clickRate", "other"]);
+    expect(measuresFor("website", 1)).not.toContain("winner");
+  });
+  test("an ad's click rate has the name ads use", () => {
+    expect(measureName("clickRate", "searchAd")).toBe("Click-through rate");
+    expect(measureName("clickRate", "newsletter")).toBe("Click rate");
+    expect(measureName("winner", "searchAd")).toBe("Which side won");
+  });
+});
+
+describe("what the simulated people did, beside a real rate", () => {
+  const ad = { people: 10, clicked: 4, acted: 0 }, mail = { people: 8, opened: 5, clicked: 2, replied: 1, acted: 3 };
+  test("is one plain sentence", () => {
+    expect(simLine("clickRate", ad, words("searchAd"))).toBe("In this test, 4 of 10 searchers clicked the ad.");
+    expect(simLine("conversionRate", ad, words("searchAd"))).toBe("In this test, 0 of 10 searchers said they would act now.");
+    expect(simLine("openRate", mail, words("newsletter"))).toMatch(/^In this test, 5 of 8 \w+ opened it\.$/);
+    expect(simLine("clickRate", mail, words("newsletter"))).toMatch(/2 of 8 \w+ clicked a link\.$/);
+    expect(simLine("replyRate", mail, words("coldEmail"))).toMatch(/1 of 8 \w+ replied\.$/);
+    expect(simLine("clickRate", { ...ad, people: 1, clicked: 1 }, words("searchAd"))).toBe("In this test, 1 of 1 searcher clicked the ad.");
+  });
+  test("is nothing without that count", () => {
+    expect(simLine("openRate", ad, words("searchAd"))).toBeNull();
+    expect(simLine("winner", ad, words("searchAd"))).toBeNull();
+    expect(simLine("clickRate", null, words("searchAd"))).toBeNull();
+    expect(simLine("clickRate", { people: 0, clicked: 0, acted: 0 }, words("searchAd"))).toBeNull();
+  });
+  test("and then says why", () => {
+    expect(simMissing("clickRate", null, words("searchAd"))).toBe("No simulated number to show: this test finished before climbOS started keeping them.");
+    expect(simMissing("clickRate", { people: 0, acted: 0 }, words("searchAd"))).toBe("No simulated number to show: no searchers finished this test.");
+    expect(simMissing("clickRate", { people: 4, acted: 1 }, words("website"))).toBe("This kind of test has no simulated number to show beside it.");
+  });
+});
+
+describe("what a comparison's sides are called", () => {
+  const row = (side: number, more = {}) => ({ side, host: `site${side}.example`, title: null, subject: null, relation: "competitor" as const, ...more });
+  test("competitors go by name, versions as the comparison names them", () => {
+    expect(namesOfSides([row(1), row(0), row(2)])).toEqual(new Map([[0, "site0.example"], [1, "site1.example"], [2, "site2.example"]]));
+    expect([...namesOfSides([0, 1, 2].map((n) => row(n, { relation: "versions", subject: "newsletter", title: `Line ${n}` }))).values()]).toEqual(["Original", "Option A", "Option B"]);
+    expect([...namesOfSides([0, 1].map((n) => row(n, { relation: "versions" }))).values()]).toEqual(["Version A", "Version B"]);
+  });
+  test("a deleted side doesn't rename the others", () => {
+    expect(namesOfSides([row(0, { relation: "versions", subject: "newsletter" }), row(2, { relation: "versions", subject: "newsletter" })])).toEqual(new Map([[0, "Original"], [2, "Option B"]]));
+    expect(namesOfSides([])).toEqual(new Map());
+  });
+});
+
+describe("the model that agreed most often", () => {
+  const g = (subject: string, model: string, pairs: number, agreed: number) => ({ subject, model, results: 5, pairs, agreed });
+  test("has the largest share of pairs, and more pairs between equals", () => {
+    expect(bestModels([g("searchAd", "a", 10, 8), g("searchAd", "b", 20, 9), g("page", "a", 2, 1), g("page", "b", 4, 2)])).toEqual([{ subject: "searchAd", best: g("searchAd", "a", 10, 8) }, { subject: "page", best: g("page", "b", 4, 2) }]);
+  });
+  test("no pairs is no model, never a division by zero", () => {
+    expect(bestModels([g("page", "a", 0, 0)])).toEqual([{ subject: "page", best: null }]);
+    expect(bestModels([g("page", "a", 0, 0), g("page", "b", 3, 0)])).toEqual([{ subject: "page", best: g("page", "b", 3, 0) }]);
+  });
+});

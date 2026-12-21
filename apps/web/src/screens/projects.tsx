@@ -12,6 +12,7 @@ import { Button, ButtonLink, Card, type Choice, Confirm, cx, Empty, Grade, Icon,
 import { MOST_AUDIENCES } from "@climbos/cloud/audiences";
 import { colorOf } from "@/lib/study";
 import { blank, draft, spends, useApp } from "./app";
+import { AgreementCard } from "./agreement-card";
 import { useSets } from "./sets";
 import { Dashboard } from "./projects-dashboard";
 import { PreviewSheet } from "./compare-extra";
@@ -198,7 +199,7 @@ export function Project({ host }: { host: string }) {
   const { team } = useApp(), { data, error } = useData("projects.tests", { team, host }, 10_000), { data: list } = useData("projects.list", { team });
   const [sheet, setSheet] = useState<"delete" | "preview" | null>(null), router = useRouter(), start = useNewTest(), site = list?.find((s) => s.host === data?.host), { role } = useApp();
   const items = useSiteMenu({ host: data?.host ?? host, pinned: data?.pinned ?? false, archived: data?.archived ?? false }, setSheet, false);
-  const { data: agreement } = useData("outcomes.score", { team }), graded = websiteGrades(data?.tests ?? []);
+  const graded = websiteGrades(data?.tests ?? []);
   if (error) return <Empty fill icon="circle-exclamation" title="This project can’t be opened" text={error.message}><ButtonLink href="/app/projects">All projects</ButtonLink></Empty>;
   if (!data) return <div className="p-gutter"><Waiting text="Opening the project" /></div>;
   if (!data.tests.length) return <Empty fill icon="globe" title={`No tests of ${data.host}`} text="Its tests were deleted, or it was never tested in this team."><Button kind="primary" onClick={() => start(data.host)}>New test</Button></Empty>;
@@ -212,11 +213,10 @@ export function Project({ host }: { host: string }) {
       {sheet === "preview" && <PreviewSheet live={`https://${data.host}`} onClose={() => setSheet(null)} />}
       <Scroll>
         <div className="flex flex-col gap-6">
-          <div className={cx("grid gap-3 sm:grid-cols-3", agreement && "lg:grid-cols-4")}>
+          <div className="grid gap-3 sm:grid-cols-3">
             <Tile label="Latest grade">{graded[0] ? <span className="flex items-center gap-2.5"><Grade letter={letter(graded[0].score!)} size={30} /><span className="text-figure tabular-nums">{Math.round(graded[0].score!)}</span></span> : <span className="text-fg-3">—</span>}</Tile>
             <Tile label="Trend"><Trend scores={graded.slice(0, 8).map((t) => t.score!).reverse()} w={180} h={32} /></Tile>
             <Tile label="Open problems" href="/app/problems"><span className="text-figure tabular-nums">{site?.problems ?? 0}</span></Tile>
-            {agreement && <Tile label="Readers and real results" note={AGREEMENT_NOTE}><span className="text-figure tabular-nums">{agreement.agreed} of {agreement.pairs}</span></Tile>}
           </div>
           <Audiences host={data.host} audiences={data.audiences} />
           <Card title="Tests" note={site?.nextAt ? <>The next scheduled test is on {day(site.nextAt)}. <Link href="/app/schedules" className="text-sage hover:underline">Schedules</Link></> : undefined}>
@@ -226,6 +226,7 @@ export function Project({ host }: { host: string }) {
               </Row>
             ); })}
           </Card>
+          <AgreementCard team={team} />
         </div>
       </Scroll>
       {sheet === "delete" && <DeleteConfirm hosts={[data.host]} tests={data.tests.length} onClose={() => setSheet(null)} onDone={() => router.push("/app/projects")} />}
@@ -263,9 +264,7 @@ function Audiences({ host, audiences }: { host: string; audiences: Audience[] })
     </Card>
   );
 }
-/** The caveat under readers against real results: one line, beside three other tiles. */
-export const AGREEMENT_NOTE = "Simulated, not a forecast";
-export function Tile({ label, children, href, note }: { label: string; children: React.ReactNode; href?: string; note?: string }) {
-  const body = <><span className="text-meta text-fg-2">{label}</span><span className="flex min-h-8 items-center">{children}</span>{note && <span className="truncate text-meta text-fg-2">{note}</span>}</>;
+function Tile({ label, children, href }: { label: string; children: React.ReactNode; href?: string }) {
+  const body = <><span className="text-meta text-fg-2">{label}</span><span className="flex min-h-8 items-center">{children}</span></>;
   return href ? <Link href={href} className="flex flex-col gap-1.5 rounded-card border border-line-2 bg-surface p-4 hover:border-line-3 hover:bg-surface-2">{body}</Link> : <div className="flex flex-col gap-1.5 rounded-card border border-line-2 bg-surface p-4">{body}</div>;
 }
