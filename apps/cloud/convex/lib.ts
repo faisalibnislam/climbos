@@ -54,6 +54,8 @@ export function same(a: string, b: string): boolean {
   return diff === 0;
 }
 
+/** A website as its tests and its project store it: lower case, without "www.". */
+export const normHost = (host: string) => host.trim().toLowerCase().replace(/^www\./, "");
 export const normEmail = (e: string) => e.trim().toLowerCase();
 export const isEmail = (e: string) => e.length <= 254 && /^[^\s@<>"]+@[^\s@<>"]+\.[^\s@<>"]+$/.test(e);
 

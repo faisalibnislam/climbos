@@ -23,6 +23,7 @@ describe("the measures of each type", () => {
     expect(measureName("clickRate", "searchAd")).toBe("Click-through rate");
     expect(measureName("clickRate", "newsletter")).toBe("Click rate");
     expect(measureName("winner", "searchAd")).toBe("Which side won");
+    expect(measureName("engagementRate", "socialPost")).toBe("Engagement rate");
   });
 });
 

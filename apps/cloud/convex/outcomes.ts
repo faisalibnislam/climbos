@@ -10,7 +10,7 @@ import { fail } from "./lib";
 import { landing } from "./same";
 import { signals } from "./schema";
 
-const measure = v.union(v.literal("openRate"), v.literal("clickRate"), v.literal("replyRate"), v.literal("conversionRate"), v.literal("winner"), v.literal("other"));
+const measure = v.union(v.literal("openRate"), v.literal("clickRate"), v.literal("replyRate"), v.literal("conversionRate"), v.literal("engagementRate"), v.literal("winner"), v.literal("other"));
 const NOTE_LENGTH = 300, MOST = 50, MOST_PAIRS = 1000;
 /** Fewer compared tests than this say too little to show a score. */
 export const LEAST_PAIRS = 5;
@@ -127,7 +127,7 @@ export const score = internalQuery({
 });
 
 /** The measures with a simulated share beside them. */
-const RATES = (["openRate", "clickRate", "replyRate", "conversionRate"] as const).filter((m) => SIM_OF[m]);
+const RATES = (["openRate", "clickRate", "replyRate", "conversionRate", "engagementRate"] as const).filter((m) => SIM_OF[m]);
 const TEAM_ROWS = 400, STAFF_ROWS = 1000, STAFF_READS = 20_000, MOST_SUBJECTS = 40;
 const agreement = { results: v.number(), pairs: v.number(), agreed: v.number() };
 

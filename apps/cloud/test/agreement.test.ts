@@ -36,6 +36,7 @@ describe("simOf", () => {
     expect(simOf("openRate", { people: 3, opened: 2, acted: 0 })).toBe(67);
     expect(simOf("replyRate", { people: 10, replied: 0, acted: 1 })).toBe(0);
     expect(simOf("conversionRate", { people: 10, acted: 1 })).toBe(10);
+    expect(simOf("engagementRate", { people: 10, engaged: 3, acted: 0 })).toBe(30);
   });
   test("nothing without the signal, the people or the run's numbers", () => {
     expect(simOf("openRate", { people: 10, acted: 1 })).toBeUndefined();
@@ -43,23 +44,30 @@ describe("simOf", () => {
     expect(simOf("winner", { people: 10, acted: 1 })).toBeUndefined();
     expect(simOf("clickRate", { people: 0, clicked: 0, acted: 0 })).toBeUndefined();
     expect(simOf("clickRate", undefined)).toBeUndefined();
-    expect(SIM_OF).toEqual({ openRate: "opened", clickRate: "clicked", replyRate: "replied", conversionRate: "acted", winner: null, other: null });
+    expect(SIM_OF).toEqual({ openRate: "opened", clickRate: "clicked", replyRate: "replied", conversionRate: "acted", engagementRate: "engaged", winner: null, other: null });
   });
 });
 
 test("soundSignals refuses counts that can't be right", () => {
   expect(soundSignals({ people: 10, clicked: 4, acted: 0 })).toBe(true);
   expect(soundSignals({ people: 0, acted: 0 })).toBe(true);
-  for (const bad of [{ people: 4, acted: 5 }, { people: 4, clicked: 9, acted: 0 }, { people: 4, acted: -1 }, { people: NaN, acted: 0 }]) expect(soundSignals(bad)).toBe(false);
+  for (const bad of [{ people: 4, acted: 5 }, { people: 4, clicked: 9, acted: 0 }, { people: 4, engaged: 5, acted: 0 }, { people: 4, acted: -1 }, { people: NaN, acted: 0 }]) expect(soundSignals(bad)).toBe(false);
 });
 
 describe("preferredSide", () => {
-  const side = (n: number, subject: string | undefined, score: number | undefined, signals?: { people: number; opened?: number; clicked?: number; acted: number }) => ({ side: n, subject, score, signals });
+  const side = (n: number, subject: string | undefined, score: number | undefined, signals?: { people: number; opened?: number; clicked?: number; engaged?: number; acted: number }) => ({ side: n, subject, score, signals });
   test("search ads by clicks, emails by opens, websites by grade", () => {
     expect(preferredSide([side(0, "searchAd", 90, { people: 10, clicked: 2, acted: 0 }), side(1, "searchAd", 50, { people: 10, clicked: 5, acted: 0 })])).toBe(1);
     for (const kind of ["newsletter", "coldEmail"])
       expect(preferredSide([side(0, kind, 50, { people: 10, opened: 6, clicked: 0, acted: 0 }), side(1, kind, 90, { people: 10, opened: 3, clicked: 3, acted: 0 })])).toBe(0);
     expect(preferredSide([side(0, undefined, 80, { people: 10, acted: 1 }), side(1, undefined, 60, { people: 10, acted: 9 })])).toBe(0);
+  });
+  test("social ads and banners by clicks, posts by who engaged, and by grade when a side has no counts", () => {
+    for (const kind of ["socialAd", "banner"])
+      expect(preferredSide([side(0, kind, 90, { people: 10, clicked: 2, engaged: 9, acted: 0 }), side(1, kind, 50, { people: 10, clicked: 5, engaged: 1, acted: 0 })])).toBe(1);
+    const post = side(1, "socialPost", 50, { people: 10, clicked: 0, engaged: 6, acted: 0 });
+    expect(preferredSide([side(0, "socialPost", 90, { people: 10, clicked: 8, engaged: 2, acted: 0 }), post])).toBe(1);
+    expect(preferredSide([side(0, "socialPost", 90), post])).toBe(0);
   });
   test("compares shares, not counts", () =>
     expect(preferredSide([side(0, "searchAd", 50, { people: 10, clicked: 4, acted: 0 }), side(1, "searchAd", 50, { people: 5, clicked: 3, acted: 0 })])).toBe(1));

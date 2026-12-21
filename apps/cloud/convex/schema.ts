@@ -14,7 +14,9 @@ export const relation = v.union(v.literal("competitor"), v.literal("versions"), 
 export const every = v.union(v.literal("week"), v.literal("month"), v.literal("update"));
 export const trackerKind = v.union(v.literal("github"), v.literal("linear"), v.literal("jira"));
 /** What a finished test's people did, as its runner counted them. Same shape as `Signals` in agreement.ts. */
-export const signals = v.object({ people: v.number(), opened: v.optional(v.number()), clicked: v.optional(v.number()), replied: v.optional(v.number()), acted: v.number() });
+export const signals = v.object({ people: v.number(), opened: v.optional(v.number()), clicked: v.optional(v.number()), replied: v.optional(v.number()), /** Liked, commented, shared, saved, followed or opened a message. */ engaged: v.optional(v.number()), acted: v.number() });
+/** One line a person of a panel keeps from a finished test. */
+export const memory = v.object({ person: v.string(), line: v.string() });
 /** The visitor group a test used: its id and its name at the time. */
 export const audience = v.object({ set: v.string(), name: v.string() });
 /** Where a comment thread sits in a report. A step is a visit's id and the step's index; text is the quote and the tab it was on. */
@@ -241,6 +243,7 @@ export default defineSchema({
     title: v.optional(v.string()),
     /** Tests of one website with several audiences share a study (its uuid). Every test records its audience. */
     study: v.optional(v.string()), audience: v.optional(audience),
+    /** The panel that plays it: the same people as in its earlier tests. */ panel: v.optional(v.id("panels")),
     status: runStatus,
     /** A chat app on the person's Mac plays it and writes the report, on their own plan: its name, such as Claude Desktop. */
     chat: v.optional(v.string()),
@@ -277,7 +280,17 @@ export default defineSchema({
     deletedAt: v.optional(v.number()),
   }).index("by_uuid", ["uuid"]).index("by_team_date", ["team", "deletedAt", "date"]).index("by_team_updated", ["team", "updatedAt"])
     .index("by_status", ["place", "status", "date"]).index("by_team_status", ["team", "place", "status"]).index("by_deleted", ["deletedAt"])
-    .index("by_pair", ["pair"]).index("by_folder", ["folder", "date"]).index("by_schedule", ["schedule", "date"]).index("by_team_host", ["team", "host", "deletedAt", "date"]).index("by_study", ["study"]),
+    .index("by_pair", ["pair"]).index("by_folder", ["folder", "date"]).index("by_schedule", ["schedule", "date"]).index("by_team_host", ["team", "host", "deletedAt", "date"]).index("by_site_side", ["team", "host", "deletedAt", "side", "by"]).index("by_study", ["study"]).index("by_panel", ["panel"]),
+
+  /** A fixed group of people for one website, who remember its earlier tests. */
+  panels: defineTable({
+    team: v.id("teams"), /** Without "www.", as tests store it. */ host: v.string(), name: v.string(),
+    /** The engine's people as JSON, exactly as they were saved. Never changed. */ people: v.string(), size: v.number(),
+    by: v.id("users"), at: v.number(), /** No new test can use it. */ retiredAt: v.optional(v.number()),
+  }).index("by_team_host", ["team", "host", "retiredAt"]).index("by_maker", ["team", "host", "by"]),
+  /** What one person of a panel remembers of one test, whose uuid is `run`. */
+  panelNotes: defineTable({ panel: v.id("panels"), person: v.string(), run: v.string(), at: v.number(), line: v.string() })
+    .index("by_panel_person", ["panel", "person", "at"]).index("by_run", ["run"]),
 
   /** One test with several audiences: one run per audience, all with the same address and settings. */
   studies: defineTable({
@@ -299,6 +312,7 @@ export default defineSchema({
     folder: v.optional(v.id("folders")), /** Hidden from the sidebar until restored or tested again. */ archivedAt: v.optional(v.number()), updatedAt: v.number(),
     /** The visitor groups this site is tested with, in order. "Test all audiences" starts them together. */
     audiences: v.optional(v.array(audience)),
+    /** The website was deleted then, and its tests from before are being deleted in pieces. Lists leave them out already. */ removedAt: v.optional(v.number()),
   }).index("by_team", ["team"]).index("by_team_host", ["team", "host"]).index("by_folder", ["folder"]),
 
   /** What a team changed on a website and when, such as "New pricing page". Shown on the grade over time and in Compare. */
@@ -323,7 +337,7 @@ export default defineSchema({
   // What really happened after a test: a rate, or which side won. Kept next to the readers' grade, never turned into a forecast.
   outcomes: defineTable({
     team: v.id("teams"), run: v.id("runs"),
-    measure: v.union(v.literal("openRate"), v.literal("clickRate"), v.literal("replyRate"), v.literal("conversionRate"), v.literal("winner"), v.literal("other")),
+    measure: v.union(v.literal("openRate"), v.literal("clickRate"), v.literal("replyRate"), v.literal("conversionRate"), v.literal("engagementRate"), v.literal("winner"), v.literal("other")),
     /** A rate, in percent. */ value: v.optional(v.number()),
     /** For "winner": the side that really won. Side 0 is the team's own. */ winnerSide: v.optional(v.number()),
     note: v.string(), by: v.id("users"), at: v.number(),

@@ -143,6 +143,29 @@ describe("assets", () => {
     for (const a of [one, two, three]) expect(await links(t, a)).toBe(1);
   });
 
+  test("only a social ad or post shows a video, and only one: by what was uploaded, not by what the test says", async () => {
+    const t = start(), ann = await join(t, "ann@x.test"), bo = await join(t, "bo@x.test");
+    await credit(t, ann.team);
+    const clip = (over = {}) => upload(t, ann, { name: "clip.mp4", mime: "video/mp4", ...over });
+    const a = await clip(), b = await clip({ name: "clip.mov", mime: "video/quicktime" }), pdf = await upload(t, ann);
+    const as = (type: string, ...assets: Id<"assets">[]) => create(t, ann, bodyWith(...assets).replace('"type":"page"', `"type":"${type}"`));
+    const said = async (reply: Promise<unknown>) => reply.then(() => "ok", (e) => (typeof e.data === "string" ? JSON.parse(e.data) : e.data).message);
+    for (const type of ["page", "banner", "profile", "newsletter"]) expect(await said(as(type, pdf, a))).toBe("Only a social ad or post can show a video.");
+    for (const type of ["socialAd", "socialPost"]) {
+      expect(await said(as(type, a, b))).toBe("A test can show one video.");
+      expect(await said(as(type, a, a))).toBe("A test can show one video.");
+      expect(await said(as(type, a))).toBe("ok");
+    }
+    // Another side of a comparison is held to the same.
+    expect(await said(create(t, ann, bodyWith(pdf), { other: { uuid: crypto.randomUUID(), body: bodyWith(b), host: "x.example", relation: "versions" } }))).toBe("Only a social ad or post can show a video.");
+    // Another team's file is no file of this test: the runner never gets it.
+    expect(await said(as("page", await upload(t, bo, { name: "clip.mp4", mime: "video/mp4" })))).toBe("ok");
+  });
+  test("a video with no real type is known by its name", async () => {
+    const t = start(), ann = await join(t, "ann@x.test"), mime = async (name: string) => { const id = await upload(t, ann, { name, mime: "application/octet-stream" }); return await t.run(async (c) => (await c.db.get(id))!.mime); };
+    expect([await mime("Clip.MP4"), await mime("clip.mov")]).toEqual(["video/mp4", "video/quicktime"]);
+    expect(await code(mime("clip.mkv"))).toBe("invalid");
+  });
   test("a test with 11 files is refused", async () => {
     const t = start(), ann = await join(t, "ann@x.test"), ids: Id<"assets">[] = [];
     for (let n = 0; n < 11; n++) ids.push(await upload(t, ann));

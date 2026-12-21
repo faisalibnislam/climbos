@@ -36,6 +36,8 @@ import type * as models from "../models.js";
 import type * as money from "../money.js";
 import type * as months from "../months.js";
 import type * as outcomes from "../outcomes.js";
+import type * as panelRules from "../panelRules.js";
+import type * as panels from "../panels.js";
 import type * as pictures from "../pictures.js";
 import type * as portals from "../portals.js";
 import type * as problems from "../problems.js";
@@ -92,6 +94,8 @@ declare const fullApi: ApiFromModules<{
   money: typeof money;
   months: typeof months;
   outcomes: typeof outcomes;
+  panelRules: typeof panelRules;
+  panels: typeof panels;
   pictures: typeof pictures;
   portals: typeof portals;
   problems: typeof problems;

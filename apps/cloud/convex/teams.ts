@@ -10,6 +10,7 @@ import { modelsOf } from "./models";
 import { DOLLAR } from "./money";
 import { forget } from "./signIns";
 import { forgetBell } from "./comments";
+import { erasePanels, forgetMemories } from "./panels";
 import { endIfEmpty, keepStudyTalk } from "./studyEnd";
 
 const grantable = v.union(v.literal("admin"), v.literal("member"), v.literal("viewer"));
@@ -322,7 +323,7 @@ export const purge = internalMutation({
     if (!team) return;
     const run = await ctx.db.query("runs").withIndex("by_team_updated", (q) => q.eq("team", team._id)).first();
     if (run) await eraseRun(ctx, run);
-    else {
+    else if (await erasePanels(ctx, team._id)) {
       const rows = [
         ...(await ctx.db.query("members").withIndex("by_team", (q) => q.eq("team", team._id)).take(500)),
         ...(await ctx.db.query("invites").withIndex("by_team", (q) => q.eq("team", team._id)).take(500)),
@@ -369,6 +370,7 @@ export async function eraseRun(ctx: MutationCtx, run: Doc<"runs">) {
   for (const x of await ctx.db.query("visits").withIndex("by_run", (q) => q.eq("run", run._id)).take(200)) await ctx.db.delete(x._id);
   for (const s of await ctx.db.query("shares").withIndex("by_run", (q) => q.eq("run", run._id)).take(200)) await ctx.db.delete(s._id);
   for (const table of ["questions", "askRounds", "texts", "fixes", "comments", "threads", "notifications"] as const) for (const x of await ctx.db.query(table).withIndex("by_run", (q) => q.eq("run", run._id)).take(2500)) await ctx.db.delete(x._id);
+  await forgetMemories(ctx, [run.uuid]);
   await ctx.db.delete(run._id);
   await endIfEmpty(ctx, run.study);
 }
