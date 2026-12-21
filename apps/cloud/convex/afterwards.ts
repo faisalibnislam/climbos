@@ -17,7 +17,7 @@ export const questions = internalQuery({
   args: which,
   handler: async (ctx, args) => {
     const { run } = await finished(ctx, args, "runs:read");
-    return (await ctx.db.query("questions").withIndex("by_run", (q) => q.eq("run", run._id)).take(500)).map((q) => ({ id: q._id as string, visit: q.visit, question: q.question, answer: q.answer, at: q.at }));
+    return (await ctx.db.query("questions").withIndex("by_run", (q) => q.eq("run", run._id)).take(1000)).map((q) => ({ id: q._id as string, visit: q.visit, question: q.question, answer: q.answer, at: q.at, batch: q.batch ?? null }));
   },
 });
 export const answered = internalMutation({
@@ -26,6 +26,19 @@ export const answered = internalMutation({
     const { run, user } = await finished(ctx, args, "runs:write");
     if (!/^V\d\d$/.test(args.visit)) fail("invalid", "That visitor isn’t in this test.");
     await ctx.db.insert("questions", { run: run._id, visit: args.visit, question: clean(args.question, "The question", 500), answer: args.answer.slice(0, 4000), by: user?._id, at: Date.now() });
+  },
+});
+
+/** One question put to the whole group: every answer under one batch, so they show together. */
+export const answeredMany = internalMutation({
+  args: { ...which, question: v.string(), batch: v.string(), answers: v.array(v.object({ visit: v.string(), answer: v.string() })) },
+  handler: async (ctx, args) => {
+    const { run, user } = await finished(ctx, args, "runs:write"), question = clean(args.question, "The question", 500), at = Date.now();
+    if (args.answers.length > 200 || !/^[\w-]{8,64}$/.test(args.batch)) fail("invalid", "Those answers can’t be kept.");
+    for (const a of args.answers) {
+      if (!/^V\d\d$/.test(a.visit)) fail("invalid", "That visitor isn’t in this test.");
+      await ctx.db.insert("questions", { run: run._id, visit: a.visit, question, answer: a.answer.slice(0, 4000), by: user?._id, at, batch: args.batch });
+    }
   },
 });
 

@@ -213,12 +213,20 @@ export const inbox = internalQuery({
     const unread = (await ctx.db.query("notifications").withIndex("by_unread", (q) => q.eq("user", user._id).eq("team", team._id).eq("readAt", undefined)).take(100)).length;
     const rows = await ctx.db.query("notifications").withIndex("by_user", (q) => q.eq("user", user._id).eq("team", team._id)).order("desc").take(BELL);
     const items = await Promise.all(rows.map(async (n) => {
-      const [run, thread, by] = [await ctx.db.get(n.run), await ctx.db.get(n.thread), await ctx.db.get(n.by)];
-      if (!run || run.deletedAt || !thread) return null;
-      const last = (await ctx.db.query("comments").withIndex("by_thread", (q) => q.eq("thread", n.thread).lte("createdAt", n.at)).order("desc").take(5)).find((c) => !c.deletedAt);
+      const [run, by] = [await ctx.db.get(n.run), await ctx.db.get(n.by)], who = by ? { name: by.name || by.email.split("@")[0]!, picture: pictureOf(by) } : { name: "Someone", picture: null };
+      if (!run || run.deletedAt) return null;
+      // A problem given to this person: it opens on its report.
+      if (n.kind === "problem") {
+        const p = n.problem === undefined ? null : await ctx.db.query("problems").withIndex("by_key", (q) => q.eq("team", team._id).eq("key", n.problem!)).unique();
+        if (!p) return null;
+        return { id: n._id as string, kind: n.kind, at: n.at, read: Boolean(n.readAt), uuid: p.run, host: p.host, thread: "", anchor: { kind: "finding" as const, key: p.finding }, by: who, text: short(p.title, 160), href: `/app/tests/${p.run}?tab=findings#${encodeURIComponent(p.finding)}` };
+      }
+      const thread = n.thread && (await ctx.db.get(n.thread));
+      if (!thread) return null;
+      const last = (await ctx.db.query("comments").withIndex("by_thread", (q) => q.eq("thread", thread._id).lte("createdAt", n.at)).order("desc").take(5)).find((c) => !c.deletedAt);
       return {
-        id: n._id as string, kind: n.kind, at: n.at, read: Boolean(n.readAt), uuid: run.uuid, host: run.host, thread: n.thread as string, anchor: thread.anchor,
-        by: by ? { name: by.name || by.email.split("@")[0]!, picture: pictureOf(by) } : { name: "Someone", picture: null }, text: short(last?.body, 160),
+        id: n._id as string, kind: n.kind, at: n.at, read: Boolean(n.readAt), uuid: run.uuid, host: run.host, thread: thread._id as string, anchor: thread.anchor,
+        by: who, text: short(last?.body, 160), href: `/app/tests/${run.uuid}?thread=${thread._id}`,
       };
     }));
     return { unread, items: items.filter((x) => x !== null) };
