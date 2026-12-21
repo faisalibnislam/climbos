@@ -17,6 +17,8 @@ export const chatTools = shared.mcp.tools as { name: string; inputSchema: Record
 /** Holds each question until a chat app answers it over MCP, one at a time. */
 export class ChatBrain implements Brain {
   question: Question | null = null;
+  /** When the open question was asked, so climbOS can say how long it has waited for the chat app. */
+  since: number | null = null;
   private answered: ((r: Reply) => void) | null = null;
   private last: Promise<unknown> = Promise.resolve();
   private count = 0;
@@ -30,6 +32,7 @@ export class ChatBrain implements Brain {
   private async ask(r: Request, signal: AbortSignal): Promise<Reply> {
     signal.throwIfAborted();
     this.question = read(++this.count, r);
+    this.since = Date.now();
     let timer: ReturnType<typeof setTimeout> | undefined, stop = () => {};
     try {
       return await new Promise<Reply>((done, fail) => {
@@ -38,7 +41,7 @@ export class ChatBrain implements Brain {
         stop = () => fail(signal.reason as Error);
         signal.addEventListener("abort", stop, { once: true });
       });
-    } finally { clearTimeout(timer); signal.removeEventListener("abort", stop); this.question = null; this.answered = null; }
+    } finally { clearTimeout(timer); signal.removeEventListener("abort", stop); this.question = null; this.answered = null; this.since = null; }
   }
 
   /** Takes an answer, or says what is wrong with it so the chat app can try again. */
@@ -65,6 +68,7 @@ export class ChatBrain implements Brain {
     this.answered({ content: [block as Reply["content"][number]], stopReason, usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }, model: "" });
     this.question = null;
     this.answered = null;
+    this.since = null;
   }
 }
 

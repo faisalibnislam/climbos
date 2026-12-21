@@ -4,7 +4,7 @@ import { chatTools, everyVisit, newRun, personas, reportHtml, type Run, type Vis
 import { afterEach, beforeAll, afterAll, expect, test, describe } from "vitest";
 import { estimate, send, type Cloud, type Gateway } from "../src/gateway.ts";
 import { startProxy, type Proxy } from "../src/net.ts";
-import { Helper, reachFor, type Play, type Says } from "../src/mac.ts";
+import { Helper, reachFor, type Play, type Says, type ToolResult } from "../src/mac.ts";
 import { pdf, serve } from "../src/server.ts";
 import { Worker } from "../src/worker.ts";
 import { fakeClaude, server, site } from "./site.ts";
@@ -248,8 +248,15 @@ describe("tests on a Mac", () => {
     /** The smallest answer a schema allows. */
     const least = (s: Any): unknown => (s.enum ? s.enum[0] : s.type === "object" ? Object.fromEntries(Object.entries(s.properties as Any).map(([k, v]) => [k, least(v)])) : s.type === "array" ? [] : s.type === "integer" ? 1 : s.type === "boolean" ? true : "Fine");
     let id = 0;
-    const tool = async (name: string, args: Any) => { const mine = ++id; await m.helper.tell({ do: "chat", id: mine, tool: name, arguments: args }); return (m.said.find((s) => s.event === "answer" && s.id === mine) as Extract<Says, { event: "answer" }>).result; };
+    const tool = async (name: string, args: Any) => { const mine = ++id; await m.helper.tell({ do: "chat", id: mine, tool: name, arguments: args }); return (m.said.find((s) => s.event === "answer" && s.id === mine) as Extract<Says, { event: "answer" }>).result as ToolResult; };
+    // Before the chat app calls, climbOS can say it waits for it, and for how long.
+    await until(() => m.helper.status().test?.question !== null, 30);
+    const before = m.helper.status().test!;
+    expect([before.chat, before.called, typeof before.since, before.question]).toEqual([true, null, "number", 1]);
+    await m.helper.tell({ do: "status", id: 999 });
+    expect(m.said.find((s) => s.event === "answer" && s.id === 999)).toMatchObject({ result: { test: { uuid: before.uuid, called: null }, back: false } });
     let r = await tool("start_test", {}), steps = 0;
+    expect(typeof m.helper.status().test?.called).toBe("number");
     const wrong = await tool("act", { question: 99 });
     expect([wrong.isError, (wrong.content[0] as { text: string }).text]).toEqual([true, expect.stringContaining("isn’t the open question")]);
     for (; steps < 40; steps++) {
