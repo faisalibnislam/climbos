@@ -6,10 +6,28 @@ export type Img = { src: string; width?: number; height?: number; alt: string; p
 
 const BLOCK = new Set(["p", "div", "br", "li", "ul", "ol", "tr", "td", "th", "table", "tbody", "thead", "h1", "h2", "h3", "h4", "h5", "h6", "blockquote", "section", "article", "header", "footer", "hr", "center"]);
 const SKIP = new Set(["style", "script", "head", "title", "noscript", "template"]);
-const HIDDEN = /(?:^|;)\s*(?:display\s*:\s*none|visibility\s*:\s*hidden|mso-hide\s*:\s*all)\b/i;
+
+// Inline style as a name -> value map (lower case, no !important).
+function styleOf(style: string): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const d of style.split(";")) {
+    const i = d.indexOf(":");
+    if (i > 0) out[d.slice(0, i).trim().toLowerCase()] = d.slice(i + 1).replace(/!important/i, "").trim().toLowerCase();
+  }
+  return out;
+}
+const zero = (v: string | undefined) => v !== undefined && v.includes("0") && /^0*\.?0*[a-z%]*$/.test(v);
+// The usual ways a preheader hides: display, size or opacity tricks.
+function hiddenStyle(style: string): boolean {
+  if (!style) return false;
+  const d = styleOf(style);
+  return d.display === "none" || d.visibility === "hidden" || d["mso-hide"] === "all" ||
+    (zero(d["max-height"]) && d.overflow === "hidden") || zero(d["font-size"]) || zero(d["line-height"]) ||
+    (d.opacity !== undefined && !/[1-9]/.test(d.opacity)) || (zero(d.width) && zero(d.height));
+}
 
 const squash = (s: string) => s.replace(/\s+/g, " ").trim();
-const hidden = (attrs: Record<string, string>) => "hidden" in attrs || HIDDEN.test(attrs.style ?? "");
+const hidden = (attrs: Record<string, string>) => "hidden" in attrs || hiddenStyle(attrs.style ?? "");
 
 // One walk over the HTML. `onText` gets visible text; hidden text goes to `onHidden`.
 function walk(html: string, h: { onText?: (t: string) => void; onHidden?: (t: string) => void; open?: (tag: string, a: Record<string, string>) => void; close?: (tag: string) => void }) {
@@ -53,57 +71,66 @@ function walk(html: string, h: { onText?: (t: string) => void; onHidden?: (t: st
   p.end();
 }
 
-// What a reader sees: no style, script, head or hidden boxes.
-export function textOf(html: string): string {
-  let out = "";
-  walk(html, { onText: (t) => { out += t; } });
-  return squash(out);
+type Scan = { text: string; preheader: string; links: Link[]; images: Img[] };
+let last: { html: string; scan: Scan } | null = null;
+
+const WATCH = /(?:^|[/._\-])(?:open|track|pixel|beacon)(?:$|[/._\-])/i;
+const size = (v: string | undefined) => { const n = parseInt(v ?? "", 10); return Number.isFinite(n) ? n : undefined; };
+
+// One pass over the HTML gives text, preheader, links and pictures. The last result is kept,
+// so the helpers below don't parse the same email again.
+function scan(html: string): Scan {
+  if (last && last.html === html) return last.scan;
+  let text = "";
+  let preheader = "";
+  const links: Link[] = [];
+  const images: Img[] = [];
+  let cur: Link | null = null;
+  walk(html, {
+    onText: (t) => { text += t; if (cur) cur.text += t; },
+    onHidden: (t) => { if (!preheader) preheader = t; },
+    open(tag, a) {
+      if (tag === "a" && a.href?.trim()) cur = { href: a.href.trim(), text: "" };
+      if (tag === "img" && a.src?.trim()) {
+        const src = a.src.trim();
+        const width = size(a.width);
+        const height = size(a.height);
+        let path = "";
+        try { path = new URL(src).pathname; } catch { /* not a web address */ }
+        const tiny = width !== undefined && height !== undefined && width <= 2 && height <= 2;
+        const img: Img = { src, alt: a.alt ?? "", pixel: tiny || WATCH.test(path) };
+        if (width !== undefined) img.width = width;
+        if (height !== undefined) img.height = height;
+        images.push(img);
+      }
+    },
+    close(tag) { if (tag === "a" && cur) { links.push({ href: cur.href, text: squash(cur.text) }); cur = null; } },
+  });
+  const result = { text: squash(text), preheader, links, images };
+  last = { html, scan: result };
+  return result;
 }
 
+// What a reader sees: no style, script, head or hidden boxes.
+export const textOf = (html: string): string => scan(html).text;
+
 // The first hidden box with words in it: the preheader.
-export function preheaderOf(html: string): string {
-  let found = "";
-  walk(html, { onHidden: (t) => { if (!found) found = t; } });
-  return found;
-}
+export const preheaderOf = (html: string): string => scan(html).preheader;
 
 const abs = (href: string, base?: string) => {
   if (!base) return href;
   try { return new URL(href, base).href; } catch { return href; }
 };
 
-export function linksOf(html: string, base?: string): Link[] {
-  const out: Link[] = [];
-  let cur: { href: string; text: string } | null = null;
-  walk(html, {
-    open(tag, a) { if (tag === "a" && a.href?.trim()) cur = { href: abs(a.href.trim(), base), text: "" }; },
-    onText(t) { if (cur) cur.text += t; },
-    close(tag) { if (tag === "a" && cur) { out.push({ href: cur.href, text: squash(cur.text) }); cur = null; } },
-  });
-  return out;
-}
-
-const WATCH = /(?:^|[/._\-])(?:open|track|pixel|beacon)(?:$|[/._\-])/i;
-const size = (v: string | undefined) => { const n = parseInt(v ?? "", 10); return Number.isFinite(n) ? n : undefined; };
+export const linksOf = (html: string, base?: string): Link[] => scan(html).links.map((l) => ({ href: abs(l.href, base), text: l.text }));
 
 export function imagesOf(html: string, base?: string): Img[] {
-  const out: Img[] = [];
-  walk(html, {
-    open(tag, a) {
-      if (tag !== "img" || !a.src?.trim()) return;
-      const src = abs(a.src.trim(), base);
-      const width = size(a.width);
-      const height = size(a.height);
-      let path = src;
-      try { path = new URL(src).pathname; } catch { path = ""; }
-      const tiny = width !== undefined && height !== undefined && width <= 2 && height <= 2;
-      const img: Img = { src, alt: a.alt ?? "", pixel: tiny || WATCH.test(path) };
-      if (width !== undefined) img.width = width;
-      if (height !== undefined) img.height = height;
-      out.push(img);
-    },
+  return scan(html).images.map((i) => {
+    const src = abs(i.src, base);
+    let path = "";
+    try { path = new URL(src).pathname; } catch { /* not a web address */ }
+    return { ...i, src, pixel: i.pixel || WATCH.test(path) };
   });
-  return out;
 }
 
 // The line a reader sees beside the subject.
