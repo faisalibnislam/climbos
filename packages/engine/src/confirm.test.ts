@@ -198,9 +198,10 @@ describe("who checks, and what it costs", () => {
     expect(picked.filter((p) => quick.some((q) => q.id === p.id))).toEqual([]);
     expect(picked).toEqual(E.quickPeople(all.filter((p) => !quick.some((q) => q.id === p.id))));
   });
-  it("uses the whole group when fewer than three others are left", () => {
+  it("picks nobody when fewer than three others are left, rather than anyone from the first group", () => {
     const all = E.builtIn[0]!.people.slice(0, 4);
-    expect(E.confirmPeople(all, all.slice(0, 2))).toEqual(E.quickPeople(all));
+    expect(E.confirmPeople(all, all.slice(0, 2))).toEqual([]);
+    expect(E.confirmPeople(all, all.slice(0, 1))).toHaveLength(3);
   });
   it("costs less than a quick check", () => {
     const use = Object.fromEntries(E.jobs.map((j) => [j.id, "claude-opus-5-5"])) as E.ModelUse;

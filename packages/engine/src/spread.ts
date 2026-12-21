@@ -38,10 +38,13 @@ export function testPeople(all: Persona[], count: number, quick: boolean): Perso
   return quick ? quickPeople(all) : all.slice(0, count);
 }
 
-/** Three people for a second group: a quick pick of those not used yet, or of everyone when fewer than three are left. */
+/**
+ * Three people for a second group: a quick pick of those not used yet. Nobody when fewer than three are left, since someone
+ * from the first group finding the same problem again proves nothing; the test is then refused or offered without it.
+ */
 export function confirmPeople(all: Persona[], used: Persona[]): Persona[] {
   const left = all.filter((p) => !used.some((u) => u.id === p.id));
-  return left.length < 3 ? quickPeople(all) : quickPeople(left);
+  return left.length < 3 ? [] : quickPeople(left);
 }
 
 export type SpreadPart = { name: string; count: number };

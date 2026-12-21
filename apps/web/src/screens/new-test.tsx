@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useState } from "react";
-import { conditions, estimate, estimateConfirm, hostOf, testPeople, ids, isPrivate, model, title, webAddress, type Condition, type Devices, type Mode } from "@climbos/engine";
+import { conditions, confirmPeople, estimate, estimateConfirm, hostOf, testPeople, ids, isPrivate, model, title, webAddress, type Condition, type Devices, type Mode } from "@climbos/engine";
 import { call, refresh, useAct, useData } from "@/lib/call";
 import { about, DOLLAR, money, plural } from "@/lib/format";
 import { askMac, playHere, useMac, useMacInfo, useMacSignIns } from "@/lib/mac";
@@ -83,7 +83,8 @@ function Starting() {
   const mac = useMac(), here = (mac && macPages && !two && !scheduled && !many && d.place === "mac") || chat !== null;
   // 3 more people can confirm the findings of one test of one group on credit. A quick check of an email does unless switched off.
   // On This Mac only when the Mac app says it plays the second group.
-  const confirms = !two && !many && !scheduled && !chat && offersConfirm(here, macInfo), confirm = confirms && (d.confirm ?? confirmDefault(type, d.kind)), extra = t ? estimateConfirm(t.use) : 0;
+  // And only when the group has 3 people left who aren't in the test.
+  const confirms = !two && !many && !scheduled && !chat && offersConfirm(here, macInfo) && confirmPeople(people.people, using).length > 0, confirm = confirms && (d.confirm ?? confirmDefault(type, d.kind)), extra = t ? estimateConfirm(t.use) : 0;
   const cost = t ? (counts.reduce((sum, n) => sum + estimate(t.use, n), 0) * sites + (confirm ? extra : 0)) * (real ? 1 : 1.5) : null;
   // The usual limit makes room for the second group. The limit counts credit, which costs half again.
   const limit = d.limit ?? (quick ? Math.min(usual, 4) : usual) + (confirm ? Math.ceil(extra * (own ? 1 : 1.5)) : 0);

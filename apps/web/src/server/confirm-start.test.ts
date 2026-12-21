@@ -66,6 +66,12 @@ describe("a test that confirms its findings", () => {
     expect(audiencesOf({ url: "https://shop.example.com", confirm: true, sets: ["built-in"] })).toBeNull();
   });
 
+  test("is refused in plain words when the group has fewer than 3 people left who aren't in the test", async () => {
+    const small = { url: "https://shop.example.com", confirm: true, count: 48 };
+    expect(await failure(prepare(who, small, start))).toBe("Confirming findings needs 3 more people from this group who aren’t in the test already. Choose fewer visitors or a bigger group.");
+    expect((await prepare(who, { ...small, count: 47 }, start)).setup.confirm!.personas).toHaveLength(3);
+  });
+
   test("on This Mac only when the Mac app says it confirms findings", async () => {
     const NO_CONFIRM = "This Mac can’t confirm findings yet. Update climbOS, or run the test on climbOS servers.";
     const site = { url: "https://shop.example.com", confirm: true };
