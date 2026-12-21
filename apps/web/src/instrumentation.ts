@@ -13,6 +13,7 @@ export async function register() {
     environment: process.env.CLIMBOS_ENV || "production",
     dataCollection: collectNothing,
     tracesSampleRate: 0,
+    tracePropagationTargets: [],
     beforeSend: (event) => scrubEvent(event),
     beforeBreadcrumb: (b) => scrubBreadcrumb(b),
     initialScope: { tags: { app: "web" } },

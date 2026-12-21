@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { reportError, startErrors } from "./node.ts";
-import { collectNothing, scrubEvent, scrubText } from "./scrub.ts";
+import { codesOnly, collectNothing, scrubEvent, scrubText } from "./scrub.ts";
 
 describe("scrubText", () => {
   it("hides emails, phone numbers and what follows a URL's path", () => {
@@ -8,6 +8,19 @@ describe("scrubText", () => {
   });
   it("keeps short numbers and drops a URL's sign-in part", () => {
     expect(scrubText("Error 404 after 3 tries on https://bob:pw@shop.com/a/b")).toBe("Error 404 after 3 tries on https://shop.com/a/b");
+  });
+  it("leaves out what a page said in a Playwright error: quoted text and markup", () => {
+    const out = scrubText(`locator.click: getByText('Ann Smith, 42 Elm Road') resolved to <div class="card">Ann Smith owes $40</div> which intercepts pointer events\nCall log:\n  - waiting for "Pay Ann"`);
+    expect(out).toBe("locator.click: getByText('…') resolved to … which intercepts pointer events");
+    expect(out).not.toMatch(/Ann|Elm|owes|Call log/);
+  });
+  it("keeps only the first line of a React hydration error, not the text it compared", () => {
+    const out = scrubText("Hydration failed because the server rendered text didn't match the client.\n\n  <Page>\n    <p>\n+     Hello Ann Smith\n-     Hello Bob Jones\n");
+    expect(out).toBe("Hydration failed because the server rendered text didn't match the client.");
+  });
+  it("keeps ids and dates that look like long numbers", () => {
+    expect(scrubText("run 550e8400-e29b-41d4-a716-446655440000 at 2026-12-21T10:00:00Z, call 415-555-0100")).toBe("run 550e8400-e29b-41d4-a716-446655440000 at 2026-12-21T10:00:00Z, call [phone]");
+    expect(scrubText("on 2026-12-21 and 12345678-1234-1234-1234-123456789012")).toBe("on 2026-12-21 and 12345678-1234-1234-1234-123456789012");
   });
   it("clips long text to 300 characters", () => {
     expect(scrubText("a".repeat(2000)).length).toBeLessThanOrEqual(300);
@@ -49,6 +62,20 @@ describe("scrubEvent", () => {
   });
 });
 
+describe("codesOnly", () => {
+  const event = (value: string) => ({ exception: { values: [{ type: "Error", value: "cause: Ann's notes" }, { type: "Error", value }] } });
+  it("sends a cloud error's code and class, never its words", () => {
+    class CloudError extends Error { constructor(public code: string, m: string) { super(m); this.name = "CloudError"; } }
+    expect(codesOnly(event("Ann Smith couldn't be saved"), new CloudError("invalid", "Ann Smith couldn't be saved")).exception!.values).toEqual([{ type: "Error", value: "" }, { type: "CloudError", value: "invalid" }]);
+  });
+  it("sends Claude's status, or the class of a Playwright error", () => {
+    expect(codesOnly(event("529 overloaded for Ann"), Object.assign(new Error("529 overloaded for Ann"), { status: 529 })).exception!.values![1]).toEqual({ type: "Error", value: "status 529" });
+    class TimeoutError extends Error {}
+    expect(codesOnly(event("getByText('Ann') timed out"), new TimeoutError("getByText('Ann') timed out")).exception!.values![1]).toEqual({ type: "TimeoutError", value: "" });
+    expect(codesOnly({ message: "Ann", exception: { values: [{ type: "Error", value: "x" }] } }, "a string about Ann")).toEqual({ exception: { values: [{ type: "Error", value: "" }] } });
+  });
+});
+
 describe("startErrors", () => {
   afterEach(() => { vi.unstubAllEnvs(); });
   it("does nothing without a DSN", () => {
@@ -64,17 +91,32 @@ vi.mock("@sentry/node", () => sentry);
 
 describe("startErrors with a DSN", () => {
   afterEach(() => { vi.unstubAllEnvs(); });
+  it("a Sentry that fails to start is logged, not left to crash the process", async () => {
+    sentry.init.mockImplementationOnce(() => { throw new Error("bad DSN"); });
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.stubEnv("SENTRY_DSN", "https://key@o1.ingest.us.sentry.io/2");
+    vi.resetModules();
+    const fresh = await import("./node.ts");
+    expect(fresh.startErrors({ app: "runner" })).toBe(true);
+    await vi.waitFor(() => expect(logged).toHaveBeenCalledWith("errors", "bad DSN"));
+    fresh.reportError(new Error("x"));
+    await new Promise((r) => setTimeout(r, 0));
+    expect(sentry.captureException).not.toHaveBeenCalled();
+    logged.mockRestore();
+  });
   it("starts Sentry without personal data, request traces or breadcrumbs, and reports with tags", async () => {
     vi.stubEnv("SENTRY_DSN", "https://key@o1.ingest.us.sentry.io/2");
     vi.stubEnv("CLIMBOS_ENV", "staging");
     expect(startErrors({ app: "helper", release: "1.7.1" })).toBe(true);
     reportError(new Error("boom"), { run: "r1" });
     await vi.waitFor(() => expect(sentry.captureException).toHaveBeenCalled());
-    const o = (sentry.init.mock.calls[0] as unknown as [Record<string, unknown>])[0];
+    const o = (sentry.init.mock.calls.at(-1) as unknown as [Record<string, unknown>])[0];
     expect(o).toMatchObject({ dsn: "https://key@o1.ingest.us.sentry.io/2", environment: "staging", release: "1.7.1", dataCollection: collectNothing, tracesSampleRate: 0, defaultIntegrations: false, initialScope: { tags: { app: "helper" } } });
     expect(o.integrations).toHaveLength(2);
     expect((o.beforeBreadcrumb as () => unknown)()).toBeNull();
-    expect((o.beforeSend as (e: object) => object)({ user: { email: "ann@x.com" } })).toEqual({});
+    const send = o.beforeSend as (e: object, hint: object) => object;
+    expect(send({ user: { email: "ann@x.com" } }, {})).toEqual({});
+    expect(send({ exception: { values: [{ type: "Error", value: "The page said Ann" }] } }, { originalException: new Error("The page said Ann") })).toEqual({ exception: { values: [{ type: "Error", value: "" }] } });
     expect(sentry.captureException).toHaveBeenCalledWith(expect.any(Error), { tags: { run: "r1" } });
   });
 });

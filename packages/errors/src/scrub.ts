@@ -3,8 +3,16 @@
 
 const EMAIL = /[\w.%+-]+@[\w-]+(?:\.[\w-]+)+/g;
 const URL_LIKE = /\b[a-z][a-z\d+.-]*:\/\/[^\s"'<>()]+/gi;
-// 7 or more digits, with spaces, dots, dashes or brackets between them and maybe a leading +.
-const PHONE = /(?<![\w/])\+?\(?\d(?:[\s.()-]{0,2}\d){6,}(?![\w])/g;
+// Ids and dates first, so they stay as they are; then 7 or more digits, with spaces, dots, dashes or brackets
+// between them and maybe a leading +, which is taken for a phone number.
+const ID_DATE_PHONE = new RegExp([
+  /\b[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}\b/.source,
+  /\b\d{4}-\d{2}-\d{2}(?:[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?)?(?![\w])/.source,
+  /(?<![\w/])(\+?\(?\d(?:[\s.()-]{0,2}\d){6,})(?![\w])/.source,
+].join("|"), "gi");
+// Text a page or a person wrote: anything in quotes, and markup from the first tag to the last.
+const QUOTED = /'[^'\n]*'|"[^"\n]*"|`[^`\n]*`|‘[^’\n]*’|“[^”\n]*”/g;
+const MARKUP = /<[a-z!/][^\n]*>/gi;
 const MOST = 300;
 
 /** Text up to its query or fragment, without a sign-in part. Keeps addresses like app:///_next/x.js as they are. */
@@ -26,8 +34,11 @@ function pathOnly(raw: unknown): string | undefined {
   try { return new URL(raw, "http://x.invalid").pathname; } catch { return raw.replace(/[?#].*$/, ""); }
 }
 
+/** The first line only, without quoted text, markup, emails, phone numbers or URL queries, at most 300 characters. */
 export function scrubText(text: string): string {
-  return text.replace(URL_LIKE, urlPath).replace(EMAIL, "[email]").replace(PHONE, "[phone]").slice(0, MOST);
+  const first = text.trimStart().split("\n", 1)[0]!.trimEnd();
+  return first.replace(MARKUP, "…").replace(QUOTED, (q) => `${q[0]}…${q.at(-1)}`).replace(URL_LIKE, urlPath).replace(EMAIL, "[email]")
+    .replace(ID_DATE_PHONE, (m, phone?: string) => (phone ? "[phone]" : m)).slice(0, MOST);
 }
 
 type Frame = { vars?: unknown; filename?: string; abs_path?: string };
@@ -80,6 +91,33 @@ export function scrubBreadcrumb<B extends Breadcrumb>(b: B): B | null {
     out.data = data;
   }
   return out as B;
+}
+
+/** A known code from an error, never its words: a cloud or system error's code, an HTTP status, or why Claude stopped. */
+function codeOf(e: unknown): string {
+  if (!e || typeof e !== "object") return "";
+  const o = e as { code?: unknown; status?: unknown; needs?: unknown; stopsRun?: unknown };
+  if (typeof o.code === "string" && /^[\w.-]{1,40}$/.test(o.code)) return o.code;
+  if (typeof o.status === "number") return `status ${o.status}`;
+  if (typeof o.needs === "string") return o.needs;
+  if (o.stopsRun === true) return "stops_run";
+  return "";
+}
+
+/**
+ * For the runner and the helper, whose errors often quote a page or a person: each exception keeps only its class
+ * and a known code, and the event loses its message. `original` is the error that was thrown.
+ */
+export function codesOnly<E extends SentryLikeEvent>(event: E, original: unknown): E {
+  const { message: _m, logentry: _l, ...rest } = event;
+  const out: SentryLikeEvent = { ...rest }, values = event.exception?.values;
+  if (values) {
+    const name = original instanceof Error ? (original.name !== "Error" ? original.name : original.constructor.name) : "";
+    out.exception = { ...event.exception, values: values.map((v, n) => (n === values.length - 1
+      ? { ...v, ...(name && name !== "Error" ? { type: name } : {}), value: codeOf(original) }
+      : { ...v, value: "" })) };
+  }
+  return out as E;
 }
 
 export function scrubEvent<E extends SentryLikeEvent>(event: E): E {

@@ -3,7 +3,7 @@ import { POST } from "./route";
 
 const DSN = "https://pubkey@o1.ingest.us.sentry.io/2";
 const envelope = (dsn: string, event: object) => [JSON.stringify({ dsn, sent_at: "2026-12-21T00:00:00Z" }), JSON.stringify({ type: "event" }), JSON.stringify(event)].join("\n");
-const post = (body: string) => POST(new Request("http://localhost/api/errors", { method: "POST", body }));
+const post = (body: string, headers: Record<string, string> = { "sec-fetch-site": "same-origin" }) => POST(new Request("http://localhost/api/errors", { method: "POST", body, headers }));
 const crash = {
   message: "Failed for ann@x.com at https://shop.com/cart?id=42",
   user: { email: "ann@x.com" },
@@ -50,6 +50,21 @@ describe("POST /api/errors", () => {
     const sent = String((fetch.mock.calls[0] as unknown as [string, RequestInit])[1].body);
     expect(sent).not.toMatch(/hello|attachment|replay/);
     expect(sent).toContain('"message":"x"');
+  });
+
+  it("takes reports only from climbOS's own pages", async () => {
+    vi.stubEnv("SENTRY_DSN", DSN);
+    expect((await post(envelope(DSN, crash), { "sec-fetch-site": "cross-site", origin: "https://evil.example" })).status).toBe(403);
+    expect((await post(envelope(DSN, crash), {})).status).toBe(403);
+    expect(fetch).not.toHaveBeenCalled();
+    expect((await post(envelope(DSN, crash), { origin: "http://localhost" })).status).toBe(204);
+    expect(fetch).toHaveBeenCalledOnce();
+  });
+
+  it("knows its own DSN however it is written", async () => {
+    vi.stubEnv("SENTRY_DSN", `${DSN}/`);
+    expect((await post(envelope("https://pubkey@O1.ingest.US.sentry.io/2", crash))).status).toBe(204);
+    expect(fetch).toHaveBeenCalledOnce();
   });
 
   it("refuses more than 200 KB", async () => {

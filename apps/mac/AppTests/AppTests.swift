@@ -263,10 +263,12 @@ import WebKit
         #expect(Player.errorsEnvironment(dsn: " ", version: "1.7.1").isEmpty)
         #expect(Player.errorsEnvironment(dsn: "https://key@o1.ingest.us.sentry.io/2", version: "1.7.1")
             == ["SENTRY_DSN": "https://key@o1.ingest.us.sentry.io/2", "CLIMBOS_ENV": "production", "CLIMBOS_RELEASE": "1.7.1"])
-        // This build has none, so its helper sends nothing.
+        // Only a Release build may carry a Sentry address (Shared.xcconfig), so a development build's helper sends nothing.
+        #if DEBUG
         let own = Bundle.main.infoDictionary?["ClimbOSErrorsDSN"] as? String
         #expect(own == "")
         #expect(Player.errorsEnvironment(dsn: own, version: AboutView.version).isEmpty)
+        #endif
     }
 
     @Test func theHelperCheckFindsWhatItOffers() throws {

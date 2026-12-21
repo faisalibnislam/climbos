@@ -1,5 +1,5 @@
 // Error tracking for the runner and the Mac app's helper. Off, with Sentry never loaded, until SENTRY_DSN is set.
-import { collectNothing, scrubEvent } from "./scrub.ts";
+import { codesOnly, collectNothing, scrubEvent } from "./scrub.ts";
 
 type Sentry = typeof import("@sentry/node");
 let loading: Promise<Sentry | null> | null = null;
@@ -18,12 +18,13 @@ export function startErrors(o: { app: "runner" | "helper"; release?: string }): 
       defaultIntegrations: false,
       // Strict keeps Node's own way: a promise nobody caught still stops the process, after it is reported.
       integrations: [Sentry.onUncaughtExceptionIntegration(), Sentry.onUnhandledRejectionIntegration({ mode: "strict" })],
-      beforeSend: (event) => scrubEvent(event),
+      beforeSend: (event, hint) => scrubEvent(codesOnly(event, hint.originalException)),
       beforeBreadcrumb: () => null,
       initialScope: { tags: { app: o.app } },
     });
     return Sentry;
-  }, (e: unknown) => {
+  }).catch((e: unknown) => {
+    // A Sentry that can't load or start is only noted: it never stops a test.
     console.error("errors", e instanceof Error ? e.message : e);
     return null;
   });

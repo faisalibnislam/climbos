@@ -1,4 +1,3 @@
-import { withSentryConfig } from "@sentry/nextjs/config";
 import type { NextConfig } from "next";
 
 const config: NextConfig = {
@@ -15,7 +14,9 @@ const config: NextConfig = {
   turbopack: { rules: { "*.css": { loaders: ["@tailwindcss/turbopack"], as: "*.css" } } },
 };
 // With a Sentry token the build sends its source maps to Sentry, so errors from the browser show the real code.
-// Without one, nothing Sentry happens at build time.
-export default process.env.SENTRY_AUTH_TOKEN
-  ? withSentryConfig(config, { org: "climbos", project: "climbos", authToken: process.env.SENTRY_AUTH_TOKEN, telemetry: false, silent: true, widenClientFileUpload: true, sourcemaps: { deleteSourcemapsAfterUpload: true } })
-  : config;
+// Without one, Sentry's build tools aren't even loaded.
+export default async function nextConfig(): Promise<NextConfig> {
+  if (!process.env.SENTRY_AUTH_TOKEN) return config;
+  const { withSentryConfig } = await import("@sentry/nextjs/config");
+  return withSentryConfig(config, { org: "climbos", project: "climbos", authToken: process.env.SENTRY_AUTH_TOKEN, telemetry: false, silent: true, widenClientFileUpload: true, sourcemaps: { deleteSourcemapsAfterUpload: true } });
+}

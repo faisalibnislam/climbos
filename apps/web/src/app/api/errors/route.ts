@@ -48,6 +48,27 @@ function parse(bytes: Uint8Array): { header: Record<string, unknown>; items: Ite
   }
 }
 
+/** A DSN written one way only: lowercase host, no trailing slash. Null when it isn't one. */
+function canonical(dsn: unknown): string | null {
+  if (typeof dsn !== "string") return null;
+  try {
+    const u = new URL(dsn.trim());
+    return u.username ? `${u.protocol}//${u.username}@${u.host}${u.pathname.replace(/\/+$/, "")}` : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Whether the report came from one of climbOS's own pages: the browser says so, or its origin is this site's. */
+function ownPage(request: Request): boolean {
+  if (request.headers.get("sec-fetch-site") === "same-origin") return true;
+  const origin = request.headers.get("origin");
+  if (!origin) return false;
+  const own = [new URL(request.url).origin];
+  try { if (process.env.SITE_URL) own.push(new URL(process.env.SITE_URL).origin); } catch { /* no site address set */ }
+  return own.includes(origin);
+}
+
 /** Sentry's address for a project's envelopes, from its DSN. */
 function ingest(dsn: string): { url: string; key: string } | null {
   try {
@@ -62,12 +83,13 @@ function ingest(dsn: string): { url: string; key: string } | null {
 export async function POST(request: Request) {
   const own = process.env.SENTRY_DSN?.trim();
   if (!own) return nothing();
+  if (!ownPage(request)) return new Response(null, { status: 403 });
   const bytes = await read(request);
   if (!bytes) return new Response(null, { status: 413 });
   const envelope = parse(bytes);
   if (!envelope) return new Response(null, { status: 400 });
-  const allowed = [own, process.env.NEXT_PUBLIC_SENTRY_DSN?.trim()].filter(Boolean);
-  const dsn = envelope.header.dsn, to = typeof dsn === "string" && allowed.includes(dsn) ? ingest(dsn) : null;
+  const allowed = [canonical(own), canonical(process.env.NEXT_PUBLIC_SENTRY_DSN)].filter(Boolean);
+  const dsn = canonical(envelope.header.dsn), to = dsn && allowed.includes(dsn) ? ingest(dsn) : null;
   if (!to) return nothing();
   const lines: string[] = [];
   for (const { header, payload } of envelope.items) {
