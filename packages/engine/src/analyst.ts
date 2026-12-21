@@ -3,16 +3,22 @@ import { spreadTraits } from "./spread.ts";
 import { LOOKS, withFaces, type Look } from "./faces.ts";
 import { type Block, type Brain, type Job, cutOff, declined, replyText, unreadable } from "./claude.ts";
 import { array, boolean, choice, integer, object, problem, string, type Schema } from "./schema.ts";
-import { completed, type Analysis, type Audit, type Effort, type Finding, type FindingArea, type Leaning, type Media, type Persona, type Run, type Severity, type Site, type Visit, type Work, BUYS, COMPANY_SIZES, ids, INBOXES, NETWORKS, patienceBand, skillBand, title, TRAITS, WORK_LEVELS } from "./types.ts";
+import { completed, type Analysis, type Audit, type Effort, type Finding, type FindingArea, type Leaning, type Media, type Part, type Persona, type Run, type Severity, type Site, type Visit, type Work, BUYS, COMPANY_SIZES, ids, INBOXES, NETWORKS, patienceBand, skillBand, title, TRAITS, WORK_LEVELS } from "./types.ts";
 import { imageBlock, textBlock } from "./visitor.ts";
 import { USUAL_PAGES } from "./audit.ts";
 import { outOfCharacter } from "./character.ts";
 import { kindOf, type Kind } from "./kinds/index.ts";
+import { website } from "./kinds/website.ts";
+import { inboxActs, type InboxActs } from "./inbox.ts";
 
 /** The words the analyst uses for what is tested and the people testing it. A website stays "the site", as it always was. */
 const wordsOf = (k: Kind) => ({
   site: k.type === "website" ? "site" : k.noun, reader: k.reader, Reader: k.reader.charAt(0).toUpperCase() + k.reader.slice(1), readers: k.readers,
   study: k.studyName,
+  /** The study with its article, such as "a usability study" or "an inbox study". */
+  aStudy: `${/^[aeio]/i.test(k.studyName) ? "an" : "a"} ${k.studyName}`,
+  /** What people's habits are about: websites, email, or reading. */
+  uses: k.type === "website" ? "use websites" : k.inbox ? "deal with email" : `read ${k.plural}`,
   /** Who reads the report. In a website test "the reader" always meant the site's owner. */
   Owner: k.type === "website" ? "The reader" : "The person reading this report",
   /** Who an email belongs to is its sender. Anything else has an owner. */
@@ -57,7 +63,7 @@ export class Analyst {
   async situations(visits: Visit[], site: Site, kind: Kind): Promise<Map<string, string>> {
     const w = wordsOf(kind);
     const people = visits.map((v) => `${v.id}: ${v.persona.name}, ${v.persona.age}, ${v.persona.occupation}, ${v.persona.country}. ${v.persona.temperament}`).join("\n");
-    const r = await this.ask<{ items: { visitor: string; situation: string }[] }>(`You write realistic starting situations for a ${w.study}. Each gives a person a reason in their own life to open this ${w.site}, `
+    const r = await this.ask<{ items: { visitor: string; situation: string }[] }>(`You write realistic starting situations for ${w.aStudy}. Each gives a person a reason in their own life to open this ${w.site}, `
       + "how they came across it (a search, a friend, an ad, a link), and a budget if money could matter. "
       + `Don't name the ${w.site}'s features, pages or wording, and don't tell them what to do: that would give the answer away. `
       + `Vary how strong the need is. For some people the ${w.site} should be only loosely relevant, and one or two should be there by mistake.`,
@@ -66,12 +72,13 @@ export class Analyst {
     return new Map(r.items.map((i) => [i.visitor, i.situation]));
   }
 
-  /** Writes visitors for an audience the person described. `evidence`, already cleaned, is what the team knows about its real customers. */
-  async people(audience: string, count: number, newId: () => string, evidence?: string): Promise<Persona[]> {
+  /** Writes visitors for an audience the person described. `evidence`, already cleaned, is what the team knows about its real customers. `kind` is what they will test, a website unless said. */
+  async people(audience: string, count: number, newId: () => string, evidence?: string, kind: Kind = website): Promise<Persona[]> {
+    const w = wordsOf(kind);
     const snake = (t: string) => t.replace(/[A-Z]/g, (c) => `_${c.toLowerCase()}`);
     const fields: Record<string, Schema> = {
       name: string("First and last name"), gender: string("Woman, Man or Non-binary"), country: string("Where they live"), language: string("First language"), occupation: string("Job, in lower case"),
-      temperament: string("One or two sentences on how they use websites and what they care about. Habits, not stereotypes"), age: integer("18 to 90"), english: choice("english", "Level of English"),
+      temperament: string(`One or two sentences on how they ${w.uses} and what they care about. Habits, not stereotypes`), age: integer("18 to 90"), english: choice("english", "Level of English"),
       income: choice("income", "Income for their country"), device: choice("device", "What they would use"), need: choice("need", "Access need, usually none"),
       look: { type: "string", enum: [...LOOKS], description: "Only picks a profile picture. An appearance that fits their name and country" },
     };
@@ -87,7 +94,7 @@ export class Analyst {
     const notes = evidence?.trim();
     const targets = spreadTraits(count).map((t, i) => `${i + 1}. ${TRAITS.map((k) => `${snake(k)} ${t[k]}`).join(", ")}`).join("\n");
     type Drafted = Record<string, string | number | boolean | string[]>;
-    const r = await this.ask<{ people: Drafted[] }>("You recruit participants for a usability study. Write believable individuals who differ from each other in behaviour. "
+    const r = await this.ask<{ people: Drafted[] }>(`You recruit participants for ${w.aStudy}. Write believable individuals who differ from each other in behaviour. `
       + "Spread the numbers widely, including extremes, and don't tie them to age, gender or country: a patient teenager and an expert pensioner are both real. "
       + "Every requirement in the audience description, such as a country, an age range or a level of education, is a rule that all of them must meet. "
       + "Vary only what the description leaves open. Include about one person in five with an access need unless the description rules that out. "
@@ -114,17 +121,20 @@ export class Analyst {
     }) as Persona), drafts.map((d) => d.look as Look));
   }
 
-  /** One or two sentences on who a group of visitors is, at most 200 characters. Gender and income stay out, as they do for visitors. */
-  async describe(people: Persona[]): Promise<string> {
+  /** One or two sentences on who a group of visitors is, at most 200 characters. Gender and income stay out, as they do for visitors. `kind` is what they test, a website unless said. */
+  async describe(people: Persona[], kind: Kind = website): Promise<string> {
+    const w = wordsOf(kind);
     const lines = people.map((p) => `${p.age}, ${p.occupation}, ${p.country}, first language ${p.language}, English ${p.english}, ${p.device}${p.need === "none" ? "" : `, ${p.need}`}. ${p.temperament}`).join("\n");
-    const r = await this.ask<{ about: string }>("You describe a group of usability-study participants for the person who chose them. Say who they are as a group: ages, where they live, what they do, their devices and how they use websites. "
+    const r = await this.ask<{ about: string }>(`You describe a group of ${w.study.replaceAll(" ", "-")} participants for the person who chose them. Say who they are as a group: ages, where they live, what they do, their devices and how they ${w.uses}. `
       + "Plain words in one or two sentences, no names, no list, at most 200 characters.", [textBlock(`The group:\n${lines}`)], object({ about: string("One or two sentences, at most 200 characters") }), "low", "people");
     const t = r.about.trim().replace(/\s+/g, " ");
     return t.length <= 200 ? t : `${t.slice(0, 199).replace(/\s+\S*$/, "")}…`;
   }
 
   async analyse(run: Run, site: Site, audit: Audit, previous?: Analysis, leanings: Leaning[] = []): Promise<Analysis> {
-    const w = wordsOf(kindOf(run.setup)), who = array(NAMES, `${w.Reader} IDs, such as V01. Only ${w.readers} whose record shows it`);
+    const kind = kindOf(run.setup), w = wordsOf(kind), who = array(NAMES, `${w.Reader} IDs, such as V01. Only ${w.readers} whose record shows it`);
+    // An email's findings each say which part of the email they are about. Other kinds have no parts.
+    const part: Record<string, Schema> = kind.parts ? { part: { type: "string", enum: [...kind.parts], description: `Which part of the ${kind.inbox ? "email" : kind.noun} it is about` } } : {};
     const schema = object({
       headline: string("The most important result in one plain sentence"),
       summary: string(`Three to five sentences for the ${w.site}'s ${w.owner}: what ${w.readers} understood, where they struggled, what to fix first. No counts or percentages; the report adds them`),
@@ -134,7 +144,7 @@ export class Analyst {
         title: string("The problem in a few words"), area: choice("finding", "Area"),
         severity: choice("severity", "critical: stops people. high: many struggle or leave. medium: slows people down. low: small annoyance"),
         detail: string("What happens and why, in two or three sentences"), recommendation: string("A specific change to make"), effort: choice("effort", "Likely effort to fix"), visitors: who,
-        evidence: array(object({ visitor: string(`${w.Reader} ID`), step: integer("Step number") }), "One to three steps that show it best"),
+        evidence: array(object({ visitor: string(`${w.Reader} ID`), step: integer("Step number") }), "One to three steps that show it best"), ...part,
       }), `Distinct problems, worst first. Include a serious problem even if one ${w.reader} hit it`),
       strengths: array(object({ title: string("What works"), detail: string("One or two sentences"), visitors: who }), "What worked, at most five"),
       group_notes: array(NAMES, "Differences between groups (age, device, language, technology, access need) that the records show. One sentence each, naming what the people did. Empty when there is no clear difference"),
@@ -172,7 +182,7 @@ EARLIER PROBLEMS
 ${earlier || "None"}
 ${heard}
 VISITS
-${completed(run).map((v) => transcript(v, odd.get(v.id))).join("\n\n")}`)], schema, "high", "report");
+${completed(run).map((v) => transcript(v, odd.get(v.id), kind.inbox ? inboxActs(v) : undefined)).join("\n\n")}`)], schema, "high", "report");
     return clean(r, run, site, previous);
   }
 
@@ -229,12 +239,22 @@ export const problemId = (run: Run, f: Finding) => f.problem ?? `${run.id}/${f.i
 
 type Draft = {
   headline: string; summary: string; understood: string[]; features: { feature: string; visitors: string[] }[];
-  findings: { title: string; detail: string; recommendation: string; area: FindingArea; severity: Severity; effort: Effort; visitors: string[]; evidence: { visitor: string; step: number }[] }[];
+  findings: { title: string; detail: string; recommendation: string; area: FindingArea; severity: Severity; effort: Effort; visitors: string[]; evidence: { visitor: string; step: number }[]; part?: Part }[];
   strengths: Analysis["strengths"]; group_notes: string[]; earlier: { number: number; still_present: boolean }[]; check_with_people: string[];
 };
 
-/** One visit as the analyst reads it. A note, when there is one, says why to trust this visit less. */
-export function transcript(v: Visit, note?: string): string {
+/** What a reader did in the inbox, in a few words. Only what happened is said. */
+const inboxLine = (v: Visit, a: InboxActs) => {
+  const n = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`;
+  return [
+    a.opened ? `opened the email at step ${v.steps[a.openedAt ?? 0]?.index ?? a.openedAt}` : "didn't open the email",
+    ...(a.drafted ? ["started a reply"] : []), ...(a.replied ? ["pressed Send"] : []), ...(a.spam ? ["reported spam"] : []), ...(a.deleted ? ["deleted it"] : []),
+    ...(a.clicks ? [`clicked ${n(a.clicks, "link", "links")}`] : []), ...(a.others ? [`opened ${n(a.others, "other email", "other emails")}`] : []),
+  ].join(", ");
+};
+
+/** One visit as the analyst reads it. A note, when there is one, says why to trust this visit less. `inbox`, for an email test, is what the reader did there. */
+export function transcript(v: Visit, note?: string, inbox?: InboxActs): string {
   const p = v.persona;
   const out = [`${v.id} ${p.name}, ${p.age}, ${p.country}, ${p.occupation}. Device: ${title("device", v.device)}. English: ${title("english", p.english)}. Access need: ${title("need", p.need)}. Technology: ${skillBand(p)}. Patience: ${patienceBand(p)}.`];
   if (v.situation) out.push(`Situation: ${v.situation}`);
@@ -251,6 +271,7 @@ export function transcript(v: Visit, note?: string): string {
     out.push(line);
   }
   out.push(`  left: ${title("leave", v.leaveReason)}`);
+  if (inbox) out.push(`  inbox: ${inboxLine(v, inbox)}`);
   if (note) out.push(`  note: acted out of character (${note}) Trust this visit less.`);
   const i = v.interview;
   if (i) out.push(`  interview: purpose “${i.purpose}”; could do: ${i.could_do.join(", ")}; clarity ${i.clarity}/5, ease ${i.ease}/5, trust ${i.trust}/5 (${i.trust_reason}), return ${i.would_return}/5, intent ${i.intent}, task ${i.task_outcome}; worst: ${i.worst}; best: ${i.best}; confusing words: ${i.confusing_words.join(", ")}; would change: ${i.one_change}`);
@@ -259,11 +280,11 @@ export function transcript(v: Visit, note?: string): string {
 
 /** Keeps only references that exist, so every count and quote in the report comes from a real record. */
 export function clean(r: Draft, run: Run, site: Site, previous?: Analysis): Analysis {
-  const steps = new Map(completed(run).map((v) => [v.id, v.steps.length])), rank = ids<Severity>("severity");
+  const steps = new Map(completed(run).map((v) => [v.id, v.steps.length])), rank = ids<Severity>("severity"), parts: readonly string[] = kindOf(run.setup).parts ?? [];
   const real = (list: string[]) => [...new Set(list.filter((v) => steps.has(v)))].sort();
   const findings = r.findings.flatMap((f): Finding[] => {
     const evidence = f.evidence.filter((e) => e.step >= 0 && e.step < (steps.get(e.visitor) ?? 0)), visitors = real([...f.visitors, ...evidence.map((e) => e.visitor)]);
-    return visitors.length ? [{ id: "", title: f.title, area: f.area, severity: f.severity, detail: f.detail, recommendation: f.recommendation, effort: f.effort, visitors, evidence: evidence.slice(0, 3).map((e) => ({ visitor: e.visitor, step: e.step })) }] : [];
+    return visitors.length ? [{ id: "", title: f.title, area: f.area, severity: f.severity, detail: f.detail, recommendation: f.recommendation, effort: f.effort, visitors, evidence: evidence.slice(0, 3).map((e) => ({ visitor: e.visitor, step: e.step })), ...(f.part && parts.includes(f.part) ? { part: f.part } : {}) }] : [];
   }).sort((a, b) => rank.indexOf(a.severity) - rank.indexOf(b.severity) || b.visitors.length - a.visitors.length).map((f, n) => ({ ...f, id: `F${n + 1}` }));
   const found = new Map<string, string[]>();
   for (const f of r.features) found.set(f.feature.toLowerCase(), [...(found.get(f.feature.toLowerCase()) ?? []), ...f.visitors]);

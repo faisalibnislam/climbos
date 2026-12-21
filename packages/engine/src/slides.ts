@@ -1,6 +1,6 @@
 // The report as slides: one self-contained page, a 16:9 slide per screen. It scrolls slide by slide on screen
 // and prints one slide per page, so "Print to PDF" in any browser makes a deck. No scripts, nothing fetched.
-import { dial, escapeHtml as e, plural, portrait, vars, whole, type FaceSource } from "./figures.ts";
+import { dial, escapeHtml as e, plural, portrait, reportWords, vars, whole, type FaceSource } from "./figures.ts";
 import { method, type Brand, type ReportPart } from "./report.ts";
 import { scorecard, stats, technical } from "./scoring.ts";
 import { addressOf, completed, nameOf, title, type Run, type Severity } from "./types.ts";
@@ -14,15 +14,15 @@ export function slidesHtml(run: Run, o: SlideOptions = {}): string {
   const { brand } = o, a = run.analysis, done = completed(run), n = done.length, name = run.site?.name ?? nameOf(run), maker = brand?.company ?? "climbOS";
   const shows = (p: ReportPart) => !o.parts || o.parts.includes(p), card = scorecard(run), s = stats(run);
   const day = new Intl.DateTimeFormat("en-US", { dateStyle: "long", timeZone: o.timeZone ?? "UTC" }).format(new Date(run.date));
-  const slides: string[] = [];
+  const slides: string[] = [], w = reportWords(run);
   const slide = (heading: string, body: string, cls = "") => slides.push(`<section class="slide ${cls}"><h2>${e(heading)}</h2><div class=body>${body}</div></section>`);
   const logo = brand ? (brand.logo ? `<img class=logo alt="${e(brand.company)}" src="${e(brand.logo)}">` : `<b class=logo>${e(brand.company)}</b>`) : "";
 
-  slides.push(`<section class="slide cover">${logo}<p class=kicker>Website test</p><h1>${e(name)}</h1><p class=meta>${addressOf(run) ? `${e(addressOf(run))}<br>` : ""}${day} · ${plural(n, "simulated visitor")}</p>${card ? dial(card.letter, card.overall) : ""}</section>`);
+  slides.push(`<section class="slide cover">${logo}<p class=kicker>${w.Thing} test</p><h1>${e(name)}</h1><p class=meta>${addressOf(run) ? `${e(addressOf(run))}<br>` : ""}${day} · ${plural(n, w.simulated)}</p>${card ? dial(card.letter, card.overall) : ""}</section>`);
 
   if (a && shows("overview")) {
     const left = s.friction, understood = a.understood.length, returning = done.filter((v) => (v.interview?.would_return ?? 0) >= 4).length;
-    slide("The verdict", `<p class=lead>${e(a.headline)}</p><p>${e(a.summary)}</p><div class=figures>${[[`${understood} of ${n}`, "understood what the site is for"], [`${left} of ${n}`, "left because of a problem"], [`${returning} of ${n}`, "would come back"]].map(([v, t]) => `<div><b>${v}</b><span>${t}</span></div>`).join("")}</div>`);
+    slide("The verdict", `<p class=lead>${e(a.headline)}</p><p>${e(a.summary)}</p><div class=figures>${[[`${understood} of ${n}`, `understood what the ${w.thing} is for`], [`${left} of ${n}`, "left because of a problem"], [`${returning} of ${n}`, w.back]].map(([v, t]) => `<div><b>${v}</b><span>${t}</span></div>`).join("")}</div>`);
     if (card) slide("Grade by area", `<table class=grades>${card.scores.map((x) => `<tr><th>${e(x.title)}</th><td><span class=bar><i style="width:${Math.round(x.value)}%"></i></span></td><td class=num>${x.letter} · ${whole(x.value)}</td></tr>`).join("")}</table><p class=note>${e(maker)} counts the numbers from what visitors did and said.</p>`);
   }
   if (a && shows("findings")) {
@@ -44,7 +44,7 @@ export function slidesHtml(run: Run, o: SlideOptions = {}): string {
     slide("Technical checks", `${score === null ? "" : `<p class=lead>${whole(score)} of 100 on ${plural(run.audit.pages.length, "page")}</p>`}${bad.length ? `<ul class=checks>${bad.map((c) => `<li class=${c.result}><b>${e(c.title)}</b> ${e(c.detail)}</li>`).join("")}</ul>` : "<p>Every graded check passed.</p>"}`);
   }
   if (a?.checkWithPeople.length && shows("questions")) slide("Ask real people", `<ul class=works>${a.checkWithPeople.slice(0, 5).map((q) => `<li>${e(q)}</li>`).join("")}</ul>`);
-  slide("How this was made", `<p>${method(run, brand).map(e).join(" ")}</p><p class=note>The visitors are simulations. They are good at finding problems and poor at predicting how many real people will sign up or buy.</p>`, "small");
+  slide("How this was made", `<p>${method(run, brand).map(e).join(" ")}</p><p class=note>${e(w.caveat ?? "The visitors are simulations. They are good at finding problems and poor at predicting how many real people will sign up or buy.")}</p>`, "small");
 
   const foot = brand ? [brand.footer || brand.company, brand.website].filter(Boolean).map(e).join(" · ") : "Made with climbOS";
   const color = brand && /^#[0-9a-fA-F]{6}$/.test(brand.color) ? `:root{--accent:${brand.color}}` : "";

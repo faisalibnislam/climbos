@@ -6,10 +6,22 @@ import { quickFigures } from "./quick.ts";
 import { compare, groupRows, scorecard, stats, technical, type GroupKind } from "./scoring.ts";
 import { faceOf } from "./faces.ts";
 import { conditions } from "./prompts.ts";
+import { kindOf } from "./kinds/index.ts";
 import { completed, hostOf, ids, nameOf, isFriction, title, type Act, type CheckArea, type Finding, type Leave, type Mood, type Persona, type Run, type Visit } from "./types.ts";
 
 export const escapeHtml = (s: string) => s.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&#39;");
 const e = escapeHtml;
+/** The words a report uses for what was tested and who tested it. A website keeps the words it always had. */
+export const reportWords = (run: Run) => {
+  const k = kindOf(run.setup), site = k.type === "website";
+  return {
+    thing: site ? "site" : k.noun, Thing: site ? "Website" : k.noun.charAt(0).toUpperCase() + k.noun.slice(1),
+    simulated: site ? "simulated visitor" : `simulated ${k.reader}`, People: site ? "Visitors" : k.readers.charAt(0).toUpperCase() + k.readers.slice(1),
+    /** Rated 4 or 5 on coming back. For an email, that is opening the sender's next one. */
+    back: k.inbox ? "would open the next one" : "would come back",
+    caveat: k.caveat,
+  };
+};
 const decimal = new Intl.NumberFormat("en-US", { minimumFractionDigits: 1, maximumFractionDigits: 1, roundingMode: "halfEven" } as Intl.NumberFormatOptions);
 export const one = (v: number) => decimal.format(v);
 /** Rounds halves away from zero, as Swift does. */
@@ -62,11 +74,11 @@ function people(n: number, of: number, label: string, tone: Tone) {
   return `<div class="rf-fact rf-${tone}"><p class=rf-big>${n}<small> of ${of}</small></p><p>${e(label)}</p><div class="rf-people${of > 12 ? " rf-many" : ""}">${Array.from({ length: of }, (_, i) => person(i < n)).join("")}</div></div>`;
 }
 function glance(run: Run) {
-  const t = stats(run), n = t.visitors, done = completed(run);
+  const t = stats(run), n = t.visitors, done = completed(run), w = reportWords(run);
   const again = done.filter((v) => v.interview!.would_return >= 4).length, plain: [string, string][] = [
     [one(t.averagePages), "pages seen, on average"], [one(t.averageSteps), "actions taken, on average"], [`${t.deadClicks} of ${t.clicks}`, "clicks seemed to do nothing"], [`${t.reachedFinal} of ${n}`, "pressed a final button, such as Sign up"],
   ];
-  return `<section class="rf-block rf-glance" aria-label="At a glance"><div class=rf-facts>${people(run.analysis?.understood.length ?? 0, n, "understood what the site is for", "good")}${people(t.friction, n, "left because something was hard", "bad")}${people(again, n, "would come back", "good")}</div><dl class=rf-plain>${plain.map(([v, l]) => `<div><dt>${e(l)}</dt><dd>${v}</dd></div>`).join("")}</dl></section>`;
+  return `<section class="rf-block rf-glance" aria-label="At a glance"><div class=rf-facts>${people(run.analysis?.understood.length ?? 0, n, `understood what the ${w.thing} is for`, "good")}${people(t.friction, n, "left because something was hard", "bad")}${people(again, n, w.back, "good")}</div><dl class=rf-plain>${plain.map(([v, l]) => `<div><dt>${e(l)}</dt><dd>${v}</dd></div>`).join("")}</dl></section>`;
 }
 
 const SEVERITY = ["critical", "high", "medium", "low"] as const, EFFORT = ["small", "medium", "large"] as const;
@@ -201,7 +213,7 @@ export function hero(run: Run, meta: string, caution: string) {
 export const figures = (run: Run, still = false, from?: FaceSource, picture: PictureSource = () => undefined) => (run.analysis && completed(run).length ? [executiveHtml(run), CONTEXT, glance(run), fixFirst(run), goal(run, from), maps(run, picture, { still, most: still ? 4 : 12 }), journeys(run, still, from), endings(run), pages(run), wordsAndTrust(run), grades(run), breakdownHtml(run), ratings(run), discovery(run, from)].join("") : "");
 
 /** The whole overview for the web and Mac apps, which have pages of their own for everything else. */
-export const overview = (run: Run, from?: FaceSource, picture?: PictureSource) => `<div class=rf>${hero(run, `${e(title("mode", run.setup.mode))}, ${plural(completed(run).length, "simulated visitor")}${run.setup.signedIn ? ", signed in" : ""}`, "Good for finding problems, not for predicting sales or sign-ups.")}${run.setup.quick ? quickFigures(run, from) : `${figures(run, false, from, picture)}<div class=rf-pair>${strengths(run)}${questions(run)}</div>${unsure(run)}`}</div>`;
+export const overview = (run: Run, from?: FaceSource, picture?: PictureSource) => `<div class=rf>${hero(run, `${e(title("mode", run.setup.mode))}, ${plural(completed(run).length, reportWords(run).simulated)}${run.setup.signedIn ? ", signed in" : ""}`, reportWords(run).caveat ?? "Good for finding problems, not for predicting sales or sign-ups.")}${run.setup.quick ? quickFigures(run, from) : `${figures(run, false, from, picture)}<div class=rf-pair>${strengths(run)}${questions(run)}</div>${unsure(run)}`}</div>`;
 /** The overview as a page of its own, for the Mac app. */
 export const overviewPage = (run: Run, from?: FaceSource, picture?: PictureSource) => `<!DOCTYPE html><html lang=en><meta charset=utf-8><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'"><title>Overview</title><style>${vars}${figureCss}body{margin:0;padding:24px 24px 48px;background:var(--bg);font:14px/1.5 Inter,-apple-system,sans-serif;color:var(--text)}.rf{max-width:980px}</style>${overview(run, from, picture)}`;
 

@@ -1,6 +1,6 @@
 // The parts of the Overview a manager reads first: five lines on the whole test, what each part of the grade lost and why,
 // who dropped out on the way to a goal, and where a site stands against the team's own other sites. Counted, never asked of Claude.
-import { block, escapeHtml as e, gradeTone, pct, plural, whole } from "./figures.ts";
+import { block, escapeHtml as e, gradeTone, pct, plural, reportWords, whole } from "./figures.ts";
 import type { GoalPath } from "./insight.ts";
 import { scorecard, stats } from "./scoring.ts";
 import { completed, title, type Effort, type Finding, type FindingArea, type Leave, type Run, type Severity, type Visit } from "./types.ts";
@@ -42,13 +42,13 @@ export function executive(run: Run): Executive | null {
 export function executiveHtml(run: Run) {
   const x = executive(run);
   if (!x) return "";
-  const n = x.people.of, link = (id: string, t: string) => `<a href="#${e(id)}">${e(t)}</a>`;
+  const n = x.people.of, w = reportWords(run), link = (id: string, t: string) => `<a href="#${e(id)}">${e(t)}</a>`;
   const rows: [string, string][] = [
     ["Grade", x.grade ? `<b class="rf-${gradeTone(x.grade.letter)}-text">${x.grade.letter}</b>, ${whole(x.grade.value)} of 100.${x.grade.weakest ? ` Weakest part: ${e(x.grade.weakest.title.toLowerCase())}, ${whole(x.grade.weakest.value)}.` : ""}` : "No grade: this test was made harder on purpose."],
     ["Top problems", x.problems.length ? `<ol>${x.problems.map((p) => `<li>${link(p.id, p.title)} <small>${p.reach} of ${n}</small></li>`).join("")}</ol>` : "No problems stood out."],
     ["Best thing", x.best ? `${e(x.best.title)}. <small>${e(x.best.detail)}</small>` : "Nothing stood out."],
     ["Do first", x.first ? `${link(x.first.id, x.first.title)}. <small>${e(x.first.fix)}</small>` : "Nothing urgent."],
-    ["Visitors", `${x.people.understood} of ${n} understood what the site is for, ${x.people.friction} left because something was hard, and ${x.people.back} would come back.`],
+    [w.People, `${x.people.understood} of ${n} understood what the ${w.thing} is for, ${x.people.friction} left because something was hard, and ${x.people.back} ${w.back}.`],
   ];
   return `<section class="rf-block rf-exec" aria-label="Summary"><h2>In five lines</h2><dl>${rows.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join("")}</dl></section>`;
 }

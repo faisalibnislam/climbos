@@ -1,6 +1,6 @@
 // The report as one HTML file with everything inside it: no scripts, no links to outside files. The Mac app runs this same code.
 import { chatApp } from "./claude.ts";
-import { badge, changes, checks as squares, describe, escapeHtml, figureCss, figures, hero, one, plural, portrait, questions, share, strengths, vars, whole, type FaceSource } from "./figures.ts";
+import { badge, changes, checks as squares, describe, escapeHtml, figureCss, figures, hero, one, plural, portrait, questions, reportWords, share, strengths, vars, whole, type FaceSource } from "./figures.ts";
 import { unsure, whyHtml } from "./insight.ts";
 import { compare, groupKinds, groupRows, isSmall, needsCaution, technical } from "./scoring.ts";
 import { quickFigures } from "./quick.ts";
@@ -95,7 +95,8 @@ export function reportHtml(run: Run, o: ReportOptions = {}): string {
   if (!quick && shows("questions")) b += questions(run) + unsure(run);
   section("How this was made", `<p>${method(run, brand).map(e).join(" ")}</p>`);
 
-  const top = `${brand ? `<div class=brand>${brand.logo ? `<img alt="${e(brand.company)}" src="${e(brand.logo)}">` : `<b>${e(brand.company)}</b>`}</div>` : ""}${hero(run, `<b>${e(name)}</b>${addressOf(run) ? ` · ${e(addressOf(run))}` : ""}<br>${day(run.date, true)} · ${plural(done.length, "simulated visitor")} · ${e(title("mode", run.setup.mode))}${!brand && chatApp(run.setup.visitorModel) ? ` · Made with ${e(chatApp(run.setup.visitorModel)!)}` : ""}`, `The visitors are simulations played by ${brand ? "an AI model" : chatApp(run.setup.visitorModel) ?? "Claude"}. They are good at finding problems and poor at predicting how many real people will sign up or buy. Check important decisions with real people.`)}`;
+  const words = reportWords(run);
+  const top = `${brand ? `<div class=brand>${brand.logo ? `<img alt="${e(brand.company)}" src="${e(brand.logo)}">` : `<b>${e(brand.company)}</b>`}</div>` : ""}${hero(run, `<b>${e(name)}</b>${addressOf(run) ? ` · ${e(addressOf(run))}` : ""}<br>${day(run.date, true)} · ${plural(done.length, words.simulated)} · ${e(title("mode", run.setup.mode))}${!brand && chatApp(run.setup.visitorModel) ? ` · Made with ${e(chatApp(run.setup.visitorModel)!)}` : ""}`, `The ${words.People.toLowerCase()} are simulations played by ${brand ? "an AI model" : chatApp(run.setup.visitorModel) ?? "Claude"}. ${words.caveat ?? "They are good at finding problems and poor at predicting how many real people will sign up or buy."} Check important decisions with real people.`)}`;
   const nav = still || index.length < 3 ? "" : `<nav aria-label="In this report">${index.map(([id, t]) => `<a href="#${id}">${e(t)}</a>`).join("")}</nav>`;
   const foot = brand ? [brand.footer || brand.company, brand.website].filter(Boolean).map(e).join(" · ") : `Made with climbOS · © ${new Date(run.date).getUTCFullYear()} Space Cherries LLC. All rights reserved.`;
   const color = brand && /^#[0-9a-fA-F]{6}$/.test(brand.color) ? `:root{--accent:light-dark(${brand.color},color-mix(in oklab,${brand.color} 55%,#fff));--wash:${brand.color}}` : "";

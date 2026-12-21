@@ -2,6 +2,7 @@
 import { type Block, type Brain, type Message, declined, unreadable } from "./claude.ts";
 import { localeOf } from "./locale.ts";
 import { kindOf } from "./kinds/index.ts";
+import { prefersDark } from "./inbox.ts";
 import { CALLED_AWAY_AFTER, calledAway, circumstance, over, person, SLOWER, thinking } from "./prompts.ts";
 import { problem, type Json, type Schema } from "./schema.ts";
 import { type Act, type Device, type Interview, type Mood, type Need, type Persona, type Setup, type Step, type Visit, imageScale, speaksOwn, text, viewport } from "./types.ts";
@@ -74,7 +75,7 @@ export interface Browser {
   crashed: boolean;
   close(): Promise<void>;
 }
-export type Browsers = (device: Device, need: Need, signal: AbortSignal, /** The language it asks websites for, such as es-MX. */ locale?: string) => Promise<Browser>;
+export type Browsers = (device: Device, need: Need, signal: AbortSignal, /** The language it asks websites for, such as es-MX. */ locale?: string, /** How the screen looks. Only kinds read in dark mode by some readers pass it. */ look?: { dark: boolean }) => Promise<Browser>;
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 export const base64 = (b: Uint8Array) => (typeof Buffer === "undefined" ? btoa(Array.from(b, (c) => String.fromCharCode(c)).join("")) : Buffer.from(b).toString("base64"));
@@ -146,7 +147,9 @@ export type VisitTools = {
 export async function playVisit(start: Visit, t: VisitTools): Promise<Visit> {
   // A visit cut short by a restart begins again: its browser is gone.
   const visit: Visit = { ...start, steps: [], leaveReason: "not_leaving", interview: undefined, reachedAt: undefined, patienceLeft: 100, status: { browsing: {} } };
-  const p = visit.persona, kind = kindOf(t.setup), own = speaksOwn(t.setup, p), b = await t.browsers(visit.device, p.need, t.signal, own ? localeOf(p) : undefined);
+  const p = visit.persona, kind = kindOf(t.setup), own = speaksOwn(t.setup, p), locale = own ? localeOf(p) : undefined;
+  // Only a kind some read in dark mode asks for a look, so a website or page browser is opened exactly as before.
+  const b = await (kind.dark ? t.browsers(visit.device, p.need, t.signal, locale, { dark: prefersDark(p) }) : t.browsers(visit.device, p.need, t.signal, locale));
   const show = () => t.update(structuredClone(visit));
   try {
     show();
