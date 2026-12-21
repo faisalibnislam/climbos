@@ -39,9 +39,19 @@ async function find(ctx: QueryCtx | MutationCtx, token: string, teamId: Id<"team
   return { ...who, run };
 }
 
+/** How many people a list says a test has, and how many finished: the first group's, as its report counts them. */
+export function shownPeople(r: Pick<Doc<"runs">, "visitors" | "done" | "second">) {
+  const visitors = r.visitors - (r.second ?? 0);
+  return { visitors, done: Math.min(r.done, visitors) };
+}
+/** People in a body's second group, or undefined without one. `fitsPeople` has checked it already. */
+function secondOf(body: string): number | undefined {
+  try { const n = (JSON.parse(body) as { setup?: { confirm?: { personas?: unknown[] } } }).setup?.confirm?.personas?.length; return n || undefined; } catch { return undefined; }
+}
+
 const summary = (r: Doc<"runs">) => ({
   uuid: r.uuid, host: r.host, status: r.status, pause: r.pause ?? null, stage: r.stage ?? null, place: r.place, source: r.source, date: r.date,
-  score: r.score ?? null, headline: r.headline ?? null, visitors: r.visitors, done: r.done, charged: r.charged, limit: r.limit, updatedAt: r.updatedAt,
+  score: r.score ?? null, headline: r.headline ?? null, ...shownPeople(r), charged: r.charged, limit: r.limit, updatedAt: r.updatedAt,
   kind: r.kind ?? "full" as const, folder: r.folder ?? null, schedule: r.schedule ?? null, pair: r.pair ?? null, side: r.side ?? 0, relation: r.relation ?? null, retest: r.retest ?? null, retestOf: r.retestOf ?? null, condition: r.condition ?? null,
   study: r.study ?? null, audience: r.audience ?? null, chat: r.chat ?? null, subject: r.subject ?? null, title: r.title ?? null,
 });
@@ -175,7 +185,7 @@ export async function startRuns(ctx: MutationCtx, team: Doc<"teams">, user: Id<"
   }
   const now = Date.now(), ids: Id<"runs">[] = [];
   for (const { date, limit: most, signedIn, ...r } of news) ids.push(await ctx.db.insert("runs", {
-    ...r, subject: subjectType(r.body), ...titleOf(r.body), team: team._id, by: user, host: r.host.slice(0, 253), status: "queued", kind: r.kind === "quick" ? "quick" : undefined,
+    ...r, subject: subjectType(r.body), ...titleOf(r.body), second: secondOf(r.body), team: team._id, by: user, host: r.host.slice(0, 253), status: "queued", kind: r.kind === "quick" ? "quick" : undefined,
     signedIn: signedIn || undefined, done: 0, charged: 0, held: 0, limit: Math.min(500 * DOLLAR, Math.max(DOLLAR / 10, Math.round(most))), attempts: 0, date: Math.min(date, now), updatedAt: now,
   }));
   // Uploaded files join every test that names them, so the daily clean-up keeps them.

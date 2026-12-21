@@ -247,8 +247,11 @@ export default defineSchema({
     /** For lists: the report's grade and headline. */
     score: v.optional(v.number()),
     headline: v.optional(v.string()),
+    /** Everyone who plays it, the second group that confirms findings included, and how many finished. Lists show the first group's (`shownPeople`). */
     visitors: v.number(),
     done: v.number(),
+    /** People in the second group that confirms the findings, copied from the body once. */
+    second: v.optional(v.number()),
     /** What it has cost the team so far, the limit, and what is set aside. Micro-dollars. */
     /** What Anthropic charged, whoever paid. Only climbOS staff see it. */ cost: v.optional(v.number()), /** climbOS paid for calls in it, so `charged` is that cost. */ house: v.optional(v.boolean()),
     charged: v.number(),

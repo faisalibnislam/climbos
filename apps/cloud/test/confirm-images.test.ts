@@ -52,6 +52,25 @@ describe("a test with a second group", () => {
   });
 });
 
+describe("what lists say of a test with a second group", () => {
+  test("its visitors and those done are the first group's, as the report says; the total stays inside", async () => {
+    const t = start(), ann = await join(t, "ann@x.test");
+    const { post } = await import("../convex/credits");
+    await t.run(async (c) => { await post(c, { team: ann.team, ref: "t:grant", kind: "grant", amount: 50 * DOLLAR, note: "test" }); });
+    const people = (n: number) => Array.from({ length: n }, (_, k) => ({ id: `p${k}` }));
+    const uuid = crypto.randomUUID();
+    await t.mutation(i.runs.create, { ...ann, uuid, body: JSON.stringify({ setup: { url: "https://example.com", personas: people(20), confirm: { personas: people(3) } } }), host: "example.com", visitors: 23, limit: 5 * DOLLAR, date: Date.now(), source: "web", place: "cloud" } as never);
+    const row = async () => (await t.query(i.runs.list, { token: ann.token, team: ann.team })).find((r) => r.uuid === uuid)!;
+    expect(await row()).toMatchObject({ visitors: 20, done: 0 });
+    const claimed = (await t.mutation(i.runs.claim, {}))!;
+    await t.mutation(i.runs.save, { uuid, by: { lease: claimed.lease }, visits: [], done: 22 });
+    expect(await row()).toMatchObject({ visitors: 20, done: 20 });
+    const site = await t.query(i.projects.tests, { token: ann.token, team: ann.team, host: "example.com" });
+    expect(site.tests.find((r) => r.uuid === uuid)).toMatchObject({ visitors: 20, done: 20 });
+    expect(await t.run(async (c) => (await c.db.query("runs").withIndex("by_uuid", (q) => q.eq("uuid", uuid)).unique())!.visitors)).toBe(23);
+  });
+});
+
 describe("a running test's screens", () => {
   test("the second group's screens are kept; other names are refused", async () => {
     const t = start(), ann = await join(t, "ann@x.test");
