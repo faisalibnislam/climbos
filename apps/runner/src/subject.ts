@@ -14,6 +14,8 @@ export { SCENE_URL };
 const MOST_PAGES = 30;
 /** Getting and drawing the files never takes longer than this in all. */
 const FILES_SECONDS = 180;
+/** The most characters of the page's text the report's checks keep: the website audit's own limit, said here too since pasted text can be long. */
+const AUDIT_TEXT = 6000;
 
 const isPdf = (f: SubjectFile) => f.mime === "application/pdf" || /\.pdf$/i.test(f.name);
 
@@ -32,7 +34,7 @@ export const subjectAuditor = (engine: Engine, scene: Scene | ((device: Device) 
     await phone.open(setup.url);
     const homePhone = (await phone.picture()).jpeg;
     signal.throwIfAborted();
-    return { audit: { pages: [{ url: setup.url, title, text: words, loadSeconds }], checks: kind.checks(subject) }, homeDesktop, homePhone };
+    return { audit: { pages: [{ url: setup.url, title, text: words.slice(0, AUDIT_TEXT), loadSeconds }], checks: kind.checks(subject) }, homeDesktop, homePhone };
   } finally { await Promise.allSettled([desktop.close(), phone.close()]); }
 };
 

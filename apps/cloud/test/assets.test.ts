@@ -195,6 +195,18 @@ describe("assets from an API key or a connected app", () => {
     expect(run).toMatchObject({ status: "queued", subject: "page" });
     expect(await links(t, asset)).toBe(1);
   });
+  test("a test's size is counted in bytes, so a long text in Chinese or Japanese can't pass Convex's 1 MB", async () => {
+    const t = start(), ann = await join(t, "ann@x.test");
+    await credit(t, ann.team);
+    const wide = (chars: number) => JSON.stringify({ setup: { subject: { type: "page", title: "Brief", text: "漢".repeat(chars), files: [], fields: {} } } });
+    expect(await code(create(t, ann, wide(250_000)))).toBe("invalid");
+    const run = await create(t, ann, wide(100_000));
+    const claimed = (await t.mutation(i.runs.claim, {}))!;
+    expect(claimed.uuid).toBe(run.uuid);
+    expect(await code(t.mutation(i.runs.save, { uuid: run.uuid, by: { lease: claimed.lease }, visits: [], body: wide(250_000) }))).toBe("invalid");
+    expect(await code(t.mutation(i.runs.save, { uuid: run.uuid, by: { lease: claimed.lease }, visits: [{ visit: "V01", body: "漢".repeat(250_000) }] }))).toBe("invalid");
+    expect(await code(t.mutation(i.runs.save, { uuid: run.uuid, by: { lease: claimed.lease }, visits: [], body: wide(100_000) }))).toBe("ok");
+  });
   test("a read-only key and a viewer's connected app are refused", async () => {
     const t = start(), ann = await join(t, "ann@x.test"), viewer = await add(t, ann, "v@x.test", "viewer"), reader = await apiKey(t, ann.team, ["runs:read"]);
     expect(await code(t.mutation(i.assets.uploadUrl, { token: reader, team: ann.team }))).toBe("forbidden");

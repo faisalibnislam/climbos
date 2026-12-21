@@ -23,6 +23,8 @@ import { mayPlayOnMac } from "./localMcp";
 const teamArg = v.union(v.id("teams"), v.null());
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 const BODY = 700_000; // Convex documents hold 1 MB
+/** Bytes, as Convex counts them: a character of Chinese or Japanese text is three. */
+const tooBig = (body: string) => body.length > BODY || new TextEncoder().encode(body).byteLength > BODY;
 const LEASE = 60_000;
 /** Cloud tests one team may have going at once. The rest wait in line. */
 const AT_ONCE = 2;
@@ -123,7 +125,7 @@ type New = {
 };
 /** Puts tests in line once the team's credit and limits have been checked: one, or a pair that starts together or not at all. */
 export async function startRuns(ctx: MutationCtx, team: Doc<"teams">, user: Id<"users"> | undefined, news: New[]) {
-  for (const r of news) if (!UUID.test(r.uuid) || r.body.length > BODY || r.visitors < 1 || r.visitors > 50 || !r.host) fail("invalid", "That test can’t be read.");
+  for (const r of news) if (!UUID.test(r.uuid) || tooBig(r.body) || r.visitors < 1 || r.visitors > 50 || !r.host) fail("invalid", "That test can’t be read.");
   for (const r of news) if (subjectAssets(r.body).length > 10) fail("invalid", "A test can have at most 10 files.");
   for (const r of news) if (r.audience) r.audience = { set: r.audience.set.slice(0, 64), name: r.audience.name.slice(0, 80) };
   for (const r of news) if (r.chat !== undefined) r.chat = r.chat.trim().slice(0, 40) || "Chat app";
@@ -295,7 +297,7 @@ export const save = internalMutation({
   handler: async (ctx, args) => {
     const run = await writer(ctx, args);
     const now = Date.now();
-    if ((args.body?.length ?? 0) > BODY || args.visits.some((x) => x.body.length > BODY || !/^V\d\d$/.test(x.visit))) fail("invalid", "That test can’t be read.");
+    if (tooBig(args.body ?? "") || args.visits.some((x) => tooBig(x.body) || !/^V\d\d$/.test(x.visit))) fail("invalid", "That test can’t be read.");
     for (const x of args.visits) {
       const old = await ctx.db.query("visits").withIndex("by_run", (q) => q.eq("run", run._id).eq("visit", x.visit)).unique();
       if (old) await ctx.db.patch(old._id, { body: x.body, updatedAt: now });

@@ -163,6 +163,12 @@ describe("tests of a page", () => {
     await expect(subjectAuditor(engine, scene(subject, [], "desktop"), kindOf({ subject } as Setup), subject)(setup, () => {}, new AbortController().signal)).rejects.toThrow("couldn’t be opened");
   });
 
+  test("a page's text in the report's checks stays short, however long the pasted text", async () => {
+    const subject: Subject = { type: "page", title: "Menu", text: "漢字".repeat(50_000), fields: {}, files: [] };
+    const { audit } = await subjectAuditor(engine, scene(subject, [], "desktop"), kindOf({ subject } as Setup), subject)({ url: SCENE } as Setup, () => {}, new AbortController().signal);
+    expect(new TextEncoder().encode(audit.pages[0]!.text).byteLength).toBeLessThanOrEqual(18_000);
+  });
+
   test("a scene never reaches the network", async () => {
     // Every kind of request a page can make, to this computer and to a made-up outside site. None may leave the browser.
     const before = web.requests.length, out = "https://outside.example", png = await sharp({ create: { width: 40, height: 40, channels: 3, background: "#c33" } }).png().toBuffer();
