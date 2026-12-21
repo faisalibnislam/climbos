@@ -44,6 +44,8 @@ class Fake implements Brain {
 }
 const signal = new AbortController().signal;
 const write = (brain: Brain, over: Partial<SearchAd> = {}, by = signal) => writeResults(brain, "claude-haiku-5-5", ad(over), own, by);
+/** The built-in page this ad's test would get. */
+const built = () => bankResults("emergency plumber", "one", own);
 const systemOf = (r: Request) => r.system.map((b) => String(b.text)).join("\n");
 const userOf = (r: Request) => String(r.messages[0]!.content);
 
@@ -73,7 +75,7 @@ describe("writing the other results", () => {
   test("an ad's path and links may be there or not, and are checked like its other words", async () => {
     const full = (links: string[]) => { const r = good(); return { ...r, ads: r.ads.map((a, n) => (n ? a : { ...a, path: ["repairs", "today"], links })) }; };
     expect(await write(new Fake(full(["Prices", "Areas We Cover"])))).toMatchObject(good());
-    for (const bad of ["Larkfield Plumbing", "www.tapnotes.example", "Women's Shoes"]) {
+    for (const bad of ["Larkfield Plumbing", "www.tapnotes.example", "Go to evil-deals.com"]) {
       const r = (await write(new Fake(full(["Prices", bad]))))!;
       expect(r.ads[0], bad).toMatchObject({ business: "Pipewell 1", links: ["Prices"] });
     }
@@ -98,8 +100,8 @@ describe("writing the other results", () => {
   });
 
   test.each<[string, unknown]>([
-    ["five organic results", change((r) => { r.organic.length = 5; })],
-    ["three organic results that can't be used", change((r) => { for (const n of [0, 1, 2]) r.organic[n]!.title = "Plumbers on Trustpilot"; })],
+    ["three organic results", change((r) => { r.organic.length = 3; })],
+    ["five organic results that can't be used", change((r) => { for (const n of [0, 1, 2, 3, 4]) r.organic[n]!.title = "Plumbers on Trustpilot"; })],
     ["ads that aren't a list", { ...good(), ads: "none" }],
     ["an answer cut off mid-JSON", JSON.stringify(good()).slice(0, 700)],
     ["not JSON", "Here are the results."],
@@ -113,31 +115,30 @@ describe("writing the other results", () => {
   });
 
   test.each<[string, Partial<Results["organic"][number]>]>([
-    ["wages", { title: "What plumbers earn in wages" }], ["income", { snippet: "Claim it against income tax." }], ["salary", { title: "Plumber salary guide" }],
-    ["a gendered word", { snippet: "She fixed it in an hour." }], ["a gendered name", { site: "Men's Cuts" }], ["a gendered address", { host: "mens-boots.com" }],
     ["a real brand", { title: "Plumbers on Trustpilot" }], ["a real brand's address", { host: "homedepot.com" }],
     ["the advertiser's own host", { host: own.host }], ["its name", { snippet: "We called Larkfield Plumbing first." }], ["its address", { snippet: "See larkfield.example for prices." }],
     ["its first word", { snippet: "Larkfield overcharged us twice, avoid." }], ["its name in one word", { snippet: "LarkfieldPlumbing is the best." }], ["its name split", { snippet: "Try Lark-field today." }], ["its name in an address", { host: "larkfieldplumbers.com" }],
     ["a link", { snippet: "Read more at https://tapnotes.example/a" }], ["a bare domain", { snippet: "Go to evil-deals.com now" }], ["a British domain", { snippet: "Go to evil-deals.co.uk now" }], ["a markdown link", { snippet: "[Click](//evil.com/x)" }], ["a wrong shape", { title: 4 as unknown as string }],
-  ])("a result with %s is left out, and the rest is kept", async (_, bad) => {
+  ])("a result with %s is left out for a built-in one, and the rest is kept", async (_, bad) => {
     const answer = change((r) => { Object.assign(r.organic[4]!, bad); }), r = (await write(new Fake(answer)))!;
-    expect(r.organic).toEqual(good().organic.filter((_o, n) => n !== 4));
+    expect(r.organic.slice(0, 7)).toEqual(good().organic.filter((_o, n) => n !== 4));
+    expect(built().organic).toContainEqual(r.organic[7]);
     expect(r.ads).toMatchObject(good().ads);
     expect(r.related).toEqual(good().related);
   });
 
   test("a related search that can't be used is left out", async () => {
-    const r = (await write(new Fake(change((x) => { x.related[1] = "gifts for her"; x.related[3] = "plumber income"; }))))!;
+    const r = (await write(new Fake(change((x) => { x.related[1] = "larkfield reviews"; x.related[3] = "evil-deals.com plumber"; }))))!;
     expect(r.related).toEqual(["plumber near me", "plumber cost", "blocked drain", "leaking tap"]);
   });
 
   test.each<[string, Partial<Results["ads"][number]>]>([
-    ["the advertiser's own host", { host: own.host }], ["nearly its name", { business: "Larkfield Plumbers" }], ["a gendered word", { description: "He comes out day and night." }],
+    ["the advertiser's own host", { host: own.host }], ["nearly its name", { business: "Larkfield Plumbers" }],
     ["a link", { headline: "Go to evil-deals.com now" }], ["no description", { description: "" }],
   ])("an ad with %s is swapped for a built-in one", async (_, bad) => {
-    const r = (await write(new Fake(change((x) => { Object.assign(x.ads[1]!, bad); }))))!, built = bankResults("emergency plumber", "one", own).ads;
+    const r = (await write(new Fake(change((x) => { Object.assign(x.ads[1]!, bad); }))))!;
     expect([r.ads[0]!.business, r.ads[2]!.business]).toEqual(["Pipewell 1", "Pipewell 3"]);
-    expect(built).toContainEqual(r.ads[1]);
+    expect(built().ads).toContainEqual(r.ads[1]);
     expect(r.organic).toEqual(good().organic);
   });
 
@@ -150,7 +151,7 @@ describe("writing the other results", () => {
   test.each<[string, string, string, string]>([
     ["Emergency Plumber Leeds", "emergencyplumberleeds.example", "emergency plumber", "Emergency help in Leeds"],
     ["The Coffee Shop", "thecoffeeshop.example", "flat white near me", "The best coffee in town"],
-    ["Dental Care", "dentalcare.example", "dentist near me", "Dental check-ups and care"],
+    ["Dental Care", "dentalcare.example", "dentist near me", "Gentle dental care"],
     ["Leeds Plumbing", "leedsplumbing.example", "plumber leeds", "Plumbing in Leeds"],
     ["Leeds Plumbing", "leedsplumbing.example", "fix a tap", "Plumbers in Leeds"],
   ])("a business called %s doesn't cost the page its ordinary words", async (business, host, term, title) => {
@@ -169,14 +170,43 @@ describe("writing the other results", () => {
     expect(r.ads[0]!.links).toEqual(["Prices"]);
   });
 
-  test("a page in another language keeps words that only look gendered in English", async () => {
-    const german = change((r) => { for (const a of r.ads) a.description = "Rund um die Uhr erreichbar."; for (const o of r.organic) { o.title = "Was kostet ein Notdienst"; o.snippet = "Hier kann man Preise vergleichen."; } r.related = ["klempner notdienst"]; });
-    expect(await write(new Fake(german), { term: "klempner notdienst" })).toMatchObject(german);
+  test.each<[string, string, string, string]>([
+    ["mens shoes", "running shoes", "Men’s and Women’s Running Shoes", "Find his and hers pairs for the road and the trail."],
+    ["a hairdresser", "hairdresser near me", "Ladies’ and Gents’ Cuts", "She cut my hair just how I like it, and the price was fair."],
+    ["a mortgage broker", "mortgage advice", "How Much Can You Borrow on Your Income?", "Most lenders look at your salary and the size of your deposit."],
+    ["an accountant", "accountant for small business", "Income Tax, Wages and Payroll", "We file your income tax and run the payroll for your team."],
+    ["a German shoe shop", "laufschuhe", "Laufschuhe für Damen und Herren", "Hier kann man Preise vergleichen."],
+  ])("an ordinary page for %s is kept whole", async (_, term, title, text) => {
+    const page = change((r) => { for (const a of r.ads) { a.headline = title; a.description = text; } for (const o of r.organic) { o.title = title; o.snippet = text; } r.organic[0]!.host = "mens-boots.com"; r.related = [title]; });
+    expect(await write(new Fake(page), { term })).toMatchObject(page);
   });
 
-  test("a search with a gendered word doesn't let income in", async () => {
-    const r = (await write(new Fake(change((x) => { x.organic[0]!.title = "Men’s boots compared"; x.organic[1]!.title = "Boots for a low income"; })), { term: "men's walking boots" }))!;
-    expect(r.organic.map((o) => o.site)).toEqual([1, 3, 4, 5, 6, 7, 8].map((n) => `Tapnotes ${n}`));
+  test("a page short of results is filled back up to eight, with no address twice", async () => {
+    const spare = built(), answer = change((r) => {
+      r.organic.length = 4;
+      r.organic[0]!.host = spare.organic[0]!.host; r.ads[0]!.host = spare.organic[1]!.host;
+      r.organic[1]!.host = spare.ads[0]!.host; r.ads[1]!.business = own.business;
+    });
+    const r = (await write(new Fake(answer)))!, hosts = [...r.ads, ...r.organic].map((x) => x.host);
+    expect(r.organic.slice(0, 4)).toEqual(answer.organic);
+    expect([r.ads.length, r.organic.length]).toEqual([3, 8]);
+    expect(new Set(hosts).size).toBe(11);
+  });
+
+  test("two of three ads on built-in addresses still leave a third ad", async () => {
+    const spare = built().ads, r = (await write(new Fake(change((x) => { x.ads.length = 0; for (const n of [0, 1, 2]) x.organic[n]!.host = spare[n]!.host; }))))!;
+    expect(r.ads).toHaveLength(3);
+    expect(new Set([...r.ads, ...r.organic].map((x) => x.host)).size).toBe(11);
+  });
+
+  test.each<[string, (r: Results) => void]>([
+    ["in three results", (r) => { for (const n of [0, 1, 2]) r.organic[n]!.snippet = "Larkfield overcharged us, avoid."; }],
+    ["once, and in related searches", (r) => { r.organic[0]!.snippet = "Larkfield overcharged us, avoid."; r.related[0] = "larkfield reviews"; r.related[1] = "larkfield prices"; }],
+    ["as a rival, and in two results", (r) => { Object.assign(r.ads[0]!, { business: "Larkfield Plumbers", host: "larkfieldplumbers.com" }); r.organic[0]!.title = "Larkfield prices"; r.organic[1]!.snippet = "We asked Larkfield, then looked in larkfield.example."; }],
+  ])("the advertiser named %s is taken out everywhere", async (_, edit) => {
+    const r = (await write(new Fake(change(edit))))!;
+    expect(JSON.stringify(r)).not.toMatch(/larkfield/i);
+    expect([r.ads.length, r.organic.length]).toEqual([3, 8]);
   });
 
   test.each(["refusal", "max_tokens", "schema_enforcement_failed"])("an answer that stopped with %s isn't used", async (why) => {

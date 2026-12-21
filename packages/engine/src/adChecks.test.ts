@@ -103,6 +103,12 @@ test("exclamation marks and repeated punctuation", () => {
   expect(result("exclamation", said("Leaking? We come today. Rated 4.9 by 1.200 people."))).toBe("pass");
 });
 
+test("an ad in Danish, Norwegian or Dutch isn't judged by English words to act on", () => {
+  const foreign = (headlines: string[], descriptions: string[]) => result("action", { ...good, headlines, descriptions });
+  expect(foreign(["Rørlægger i Aarhus", "Hurtig hjælp til dig", "Fast pris"], ["Vi kommer samme dag for en fast pris.", "Døgnvagt for hele byen."])).toBe("notChecked");
+  expect(foreign(["Rørlegger i Bergen", "Rask hjelp hjemme", "Fast pris"], ["Vi kommer samme dag for en fast pris.", "Døgnvakt for hele byen."])).toBe("notChecked");
+  expect(foreign(["Loodgieter in Utrecht", "Lekkage of verstopping", "Vaste prijs"], ["Wij komen vandaag of morgen langs.", "Dag en nacht bereikbaar."])).toBe("notChecked");
+});
 test("words in capitals", () => {
   expect(result("capitals", plus("USA 24/7 HVAC B2B Help", "SEO PPC CRM"))).toBe("pass");
   for (const h of ["ABTA & ATOL Protected", "IELTS and TOEFL Prep", "LEGO & DUPLO Sets", "HCPC, FENSA, RICS, CSCS, BACP", "Sizes S to XXXL", "XXXXL at IKEA and ASOS", "ACCA and CIMA Courses", "AAT, NVQ, BTEC & GCSE"]) expect(result("capitals", plus(h)), h).toBe("pass");

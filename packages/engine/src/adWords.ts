@@ -29,5 +29,5 @@ export const AD_STOPWORDS = [
   "i", "we", "you", "us", "is", "are", "be", "it", "this", "that", "how", "what", "where", "who", "can", "do", "does", "vs", "some", "any",
 ];
 
-/** Words that show an ad is written in English. Ones other languages also use, such as "in", are left out. */
-export const AD_ENGLISH = ["the", "and", "your", "you", "our", "with", "for", "from", "of", "are", "today", "free", "since"];
+/** Words that show an ad is written in English. Ones other languages also use are left out, such as "in", "for" (Danish and Norwegian) and "of" (Dutch). */
+export const AD_ENGLISH = ["the", "and", "your", "you", "our", "with", "from", "are", "today", "free", "since"];
