@@ -135,9 +135,11 @@ type New = {
   kind?: "quick" | "full"; folder?: Id<"folders">; schedule?: Id<"schedules">; pair?: string; side?: number; relation?: "competitor" | "versions"; retest?: string; retestOf?: string; condition?: string;
   study?: string; audience?: { set: string; name: string }; chat?: string;
 };
+/** The most people one test sends: 50, and a second group of 3 that confirms the findings. */
+const MOST_PEOPLE = 50 + 3;
 /** Puts tests in line once the team's credit and limits have been checked: one, or a pair that starts together or not at all. */
 export async function startRuns(ctx: MutationCtx, team: Doc<"teams">, user: Id<"users"> | undefined, news: New[]) {
-  for (const r of news) if (!UUID.test(r.uuid) || tooBig(r.body) || r.visitors < 1 || r.visitors > 50 || !r.host) fail("invalid", "That test can’t be read.");
+  for (const r of news) if (!UUID.test(r.uuid) || tooBig(r.body) || r.visitors < 1 || r.visitors > MOST_PEOPLE || !r.host) fail("invalid", "That test can’t be read.");
   for (const r of news) if (ownFiles(r.body).length > MOST_FILES) fail("invalid", `A test can have at most ${MOST_FILES} files.`);
   for (const r of news) if (fetchedFiles(r.body).length > MOST_FETCHED) fail("invalid", `A test can have at most ${MOST_FETCHED} pictures from the email.`);
   // A fetched picture is only ever a small picture, so own files can't pass as fetched ones.

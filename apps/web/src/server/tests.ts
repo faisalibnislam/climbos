@@ -2,7 +2,7 @@
 import "server-only";
 import { randomBytes, randomUUID } from "node:crypto";
 import { DOLLAR } from "@climbos/cloud/money";
-import { BUYS, COMPANY_SIZES, INBOXES, NETWORKS, WORK_LEVELS, chatApp, MOST_PAGES, USUAL_PAGES, completed, everyVisit, hostOf, isPrivate, models, newRun, builtIn, KINDS, problemId, kindOf, testPeople, title, TRAITS, webAddress, withFaces, type Persona, type Run, type Setup, type Subject, type SubjectFile, type Trait, type Visit } from "@climbos/engine";
+import { BUYS, COMPANY_SIZES, INBOXES, NETWORKS, WORK_LEVELS, chatApp, MOST_PAGES, USUAL_PAGES, completed, confirmPeople, estimateConfirm, everyVisit, hostOf, isPrivate, models, newRun, builtIn, KINDS, problemId, kindOf, testPeople, title, TRAITS, webAddress, withFaces, type Persona, type Run, type Setup, type Subject, type SubjectFile, type Trait, type Visit } from "@climbos/engine";
 import { SCENE_URL } from "@climbos/scenes";
 import { EMAILS, MOST_FILES, mimeOf } from "@climbos/cloud/uploads";
 import { emailOf, TOO_BIG, type Email, type EmailFile } from "@climbos/email";
@@ -69,11 +69,18 @@ export const startInput = z.object({
   counts: z.record(z.string().max(64), z.number().int().min(1).max(50)).optional(),
   /** How many pages the site's own checks look at. Past five, robots.txt is respected. */
   pages: z.number().int().min(1).max(MOST_PAGES).optional(),
+  /** A second group of 3 plays the same test, and the findings both groups hit are marked. */
+  confirm: z.boolean().optional(),
 });
 /** What a quick check may use before it asks, in dollars. It usually takes about half. */
 const QUICK_LIMIT = 4;
 export type StartInput = z.input<typeof startInput>;
-export type Start = Pick<Result<"web", "teams.get">, "defaults" | "use" | "models">;
+export type Start = Pick<Result<"web", "teams.get">, "defaults" | "use" | "models"> & Partial<Pick<Result<"web", "teams.get">, "pays">>;
+const ONE_GROUP = "Confirming findings works with one test of one group.";
+/** What a second group adds to the usual spending limit, in whole dollars rounded up. The limit counts credit, which costs half again. */
+const confirmLimit = (start: Pick<Start, "use" | "pays">) => Math.ceil(estimateConfirm(start.use) * (start.pays && start.pays !== "credit" ? 1 : 1.5));
+/** Everyone a test sends, the second group included. */
+export const peopleIn = (setup: Setup) => setup.personas.length + (setup.confirm?.personas.length ?? 0);
 type TeamId = Args<"web", "runs.create">["team"];
 type Source = Args<"web", "runs.create">["source"];
 
@@ -211,10 +218,11 @@ async function emailSubject(here: { token: string; team: NonNullable<TeamId> }, 
 }
 /** Checks what was asked for and turns it into the engine's setup. */
 type Who = { token: string; team: TeamId; signedIn?: boolean; /** Played by the Mac app, which can also reach websites on its own network. */ place?: "cloud" | "mac"; /** The chat app that plays the visitors. */ chat?: string; /** The Mac app said its helper plays Page tests. */ macPages?: boolean; /** The Mac app said its helper plays newsletter and cold email tests. */ macEmails?: boolean };
-export async function prepare(who: Who, input: StartInput, { defaults, use, models: chooses }: Start, resolved?: Subject) {
+export async function prepare(who: Who, input: StartInput, { defaults, use, models: chooses, pays }: Start, resolved?: Subject) {
   const found = startInput.safeParse(input);
   if (!found.success) return bad(readable(found.error));
   const i = found.data, url = address(i.url, who.place === "mac");
+  if (i.confirm && i.other) return bad(ONE_GROUP);
   if (i.subject && i.other) return bad("Only a website can be compared with another.");
   // A Mac app's helper plays a page only when that app says so; a 1.7.1 build without it exists. Emails need their own word.
   const inbox = i.subject && KINDS[i.subject.type as Subject["type"]]?.inbox;
@@ -236,16 +244,18 @@ export async function prepare(who: Who, input: StartInput, { defaults, use, mode
   if (!all.length) return bad(`${chosen?.name || original?.name || "That group"} has no people yet. Add some on the People page.`);
   const subject = i.subject ? (resolved ?? (await subjectOf(who, input))) : undefined;
   const audience = { set: id, name: (chosen?.name || original?.name || "Visitors").slice(0, 80) };
-  const usual = defaults.spendLimit / DOLLAR, limit = i.spendLimit ?? (i.quick ? Math.min(usual, QUICK_LIMIT) : usual);
+  const usual = defaults.spendLimit / DOLLAR, limit = i.spendLimit ?? (i.quick ? Math.min(usual, QUICK_LIMIT) : usual) + (i.confirm ? confirmLimit({ use, pays }) : 0);
   // Page tests use reasons to read; a task, a goal and blind mode are for websites.
   const mode = subject ? "motivation" : i.mode;
   const page = i.goal?.page, text = i.goal?.text, goal = mode === "task" && (page || text) ? { ...(page ? { page } : {}), ...(text ? { text } : {}) } : undefined;
+  // The second group is 3 others from the same set, with faces of their own.
+  const first = testPeople(all, i.count ?? defaults.visitorCount, i.quick === true), second = i.confirm ? confirmPeople(all, first) : [], faced = withFaces([...first, ...second]);
   const setup: Setup = {
-    url: subject ? SCENE_URL : url, mode, task: mode === "task" ? i.task.trim() : "", devices: i.devices, personas: withFaces(testPeople(all, i.count ?? defaults.visitorCount, i.quick === true)), signedIn: who.signedIn === true, spendLimit: limit,
+    url: subject ? SCENE_URL : url, mode, task: mode === "task" ? i.task.trim() : "", devices: i.devices, personas: faced.slice(0, first.length), signedIn: who.signedIn === true, spendLimit: limit,
     ...(who.chat ? { visitorModel: `chat/${who.chat}`, reportModel: `chat/${who.chat}`, prepareModel: `chat/${who.chat}`, parallelVisitors: 1 }
       : { visitorModel: i.visitorModel ?? use.visitors, reportModel: i.reportModel ?? use.report, prepareModel: use.prepare, situationModel: use.situations, checkModel: i.reportModel ?? use.check, parallelVisitors: i.parallel ?? defaults.parallel }),
     ...(i.quick ? { quick: true } : {}), ...(i.ownLanguage ? { ownLanguage: true } : {}), ...(subject ? { subject } : {}), ...(goal ? { goal } : {}), ...(i.condition ? { condition: i.condition } : {}), audience,
-    ...(i.pages && !i.quick && i.pages !== USUAL_PAGES ? { pages: i.pages } : {}),
+    ...(i.pages && !i.quick && i.pages !== USUAL_PAGES ? { pages: i.pages } : {}), ...(second.length ? { confirm: { personas: faced.slice(first.length) } } : {}),
   };
   // A typed test is played on the scene address, but belongs to the brand's website.
   return { setup, host: hostOf(url), limit: Math.round(limit * DOLLAR), kind: i.quick ? ("quick" as const) : ("full" as const), other: other ? { url: other, relation: i.other!.relation, more } : undefined, audience };
@@ -257,6 +267,7 @@ export function audiencesOf(input: StartInput) {
   if (!asked.success) return bad(asked.error.issues[0]?.code === "too_big" ? `Choose at most ${MOST_AUDIENCES} audiences.` : readable(asked.error));
   const sets = [...new Set(asked.data ?? [])];
   if (sets.length < 2) return null;
+  if (input.confirm) return bad(ONE_GROUP);
   if (input.quick || input.other) return bad("Quick checks and comparisons use one group of visitors.");
   if (input.condition) return bad("Trial conditions work with one group of visitors.");
   return sets;
@@ -290,7 +301,7 @@ export async function startTest(who: Who & { source: Source; key?: string }, inp
   const { setup, host, limit, kind, other } = await prepare(who, { ...input, sets: undefined, counts: undefined }, start);
   const body = (url: string) => { const uuid = randomUUID(); return { uuid, host: url === setup.url ? host : hostOf(url), body: JSON.stringify({ ...newRun(uuid, { ...setup, url }), visits: [] }) }; };
   return await cloud("runs.create", {
-    token: who.token, team: who.team, ...body(setup.url), visitors: setup.personas.length, limit, date: Date.now(), source: who.source, place: who.place ?? "cloud", ...(who.chat ? { chat: who.chat } : {}), key: who.key, signedIn: who.signedIn, kind, condition: setup.condition, audience: setup.audience,
+    token: who.token, team: who.team, ...body(setup.url), visitors: peopleIn(setup), limit, date: Date.now(), source: who.source, place: who.place ?? "cloud", ...(who.chat ? { chat: who.chat } : {}), key: who.key, signedIn: who.signedIn, kind, condition: setup.condition, audience: setup.audience,
     other: other && { ...body(other.url), relation: other.relation }, more: other?.more.length ? other.more.map(body) : undefined,
   });
 }
@@ -316,7 +327,8 @@ export async function retest(who: { token: string; team: TeamId; source: Source;
   const use = !chat && made ? (await cloud("models.ofTeam", { token: who.token, team: who.team })).use : null;
   const models = chat ? { visitorModel: `chat/${chat}`, reportModel: `chat/${chat}`, prepareModel: `chat/${chat}`, parallelVisitors: 1 }
     : use && { visitorModel: use.visitors, reportModel: use.report, situationModel: use.situations, checkModel: use.check, prepareModel: use.prepare };
-  const setup: Setup = { ...before.setup, ...models, quick: undefined, condition: undefined, situations: undefined, personas: chosen.map((v) => v.persona) }, id = randomUUID(), limit = stored.limit;
+  // A retest looks for one problem, so it has no second group.
+  const setup: Setup = { ...before.setup, ...models, quick: undefined, condition: undefined, situations: undefined, confirm: undefined, personas: chosen.map((v) => v.persona) }, id = randomUUID(), limit = stored.limit;
   return await cloud("runs.create", {
     token: who.token, team: who.team, uuid: id, host: stored.host, body: JSON.stringify({ ...newRun(id, setup), visits: [] }), visitors: setup.personas.length, limit, date: Date.now(),
     // A website only a Mac can reach is tested from a Mac again; a chat app always plays on the Mac.

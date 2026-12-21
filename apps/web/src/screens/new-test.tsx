@@ -2,14 +2,14 @@
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useState } from "react";
-import { conditions, estimate, hostOf, testPeople, ids, isPrivate, model, title, webAddress, type Condition, type Devices, type Mode } from "@climbos/engine";
+import { conditions, estimate, estimateConfirm, hostOf, testPeople, ids, isPrivate, model, title, webAddress, type Condition, type Devices, type Mode } from "@climbos/engine";
 import { call, refresh, useAct, useData } from "@/lib/call";
 import { about, DOLLAR, money, plural } from "@/lib/format";
 import { askMac, playHere, useMac, useMacInfo, useMacSignIns } from "@/lib/mac";
 import { Button, Card, Field, Icon, NumberField, Pad, PageHeader, Picks, Row, Scroll, Select, Sheet, Switch, TextArea, Tiles, textLink, Notice, Empty, type IconName } from "@/ui/kit";
 import { MOST_AUDIENCES } from "@climbos/cloud/audiences";
 import { colorOf } from "@/lib/study";
-import { draft, type Draft, type Kind, type Repeat, useApp, spends, VIEWER_NOTE } from "./app";
+import { confirmDefault, draft, type Draft, type Kind, type Repeat, useApp, spends, VIEWER_NOTE } from "./app";
 import { REPEATS } from "./schedules";
 import { useSets } from "./sets";
 import { Glance } from "./visitors";
@@ -66,7 +66,7 @@ function Starting() {
   // Several groups make an audience test: one test per group. Quick checks and comparisons use one.
   const ticked = (d.sets.length ? d.sets : [d.set]).flatMap((id) => sets.filter((x) => x.id === id)), picked = ticked.length ? ticked : [sets[0]!];
   const single = d.kind !== "full", many = !single && picked.length > 1, people = picked[0]!, most = many ? Math.max(...picked.map((x) => x.people.length)) : people.people.length, own = t !== undefined && t.pays !== "credit", real = own || me.staff;
-  const count = quick ? testPeople(people.people, 0, true).length : Math.min(d.count ?? t?.defaults.visitorCount ?? 10, most), limit = d.limit ?? (quick ? Math.min(usual, 4) : usual);
+  const count = quick ? testPeople(people.people, 0, true).length : Math.min(d.count ?? t?.defaults.visitorCount ?? 10, most);
   /** Visitors from one audience: its own number from Adjust, or the shared one, at most the group's size. */
   const countOf = (g: typeof people) => Math.min(d.counts[g.id] ?? count, g.people.length), counts = many ? picked.map(countOf) : [count], allSame = counts.every((n) => n === counts[0]);
   // The people the test will use, the same ones the server picks when it starts.
@@ -74,15 +74,20 @@ function Starting() {
   // A competitor comparison takes up to two more websites. Blank boxes are left out.
   const typed = d.kind === "competitor" ? (d.more ?? []).filter((m) => m.trim()) : [], extras = typed.map((m) => webAddress(m)), sites = two ? 2 + typed.length : 1;
   const extraWrong = extras.some((x) => !x || isPrivate(x)) || new Set([webAddress(d.address), webAddress(d.other), ...extras]).size !== sites;
-  const cost = t ? counts.reduce((sum, n) => sum + estimate(t.use, n), 0) * (real ? 1 : 1.5) * sites : null, second = two ? webAddress(d.other) : null;
+  const second = two ? webAddress(d.other) : null;
   // Only a Mac app that says it plays Page tests (or emails) offers This Mac or a chat app for one. Until it has answered, such a test waits.
   const macInfo = useMacInfo(), type = page?.type ?? "website", inbox = isInbox(type), macPages = offersMac(type, macInfo), asking = waitsForMac(type, macInfo);
   const canChat = Boolean(mcp?.canStart) && !two && !scheduled && !quick && macPages, chat = canChat && byChat ? chatApp : null;
+  // 3 more people can confirm the findings of one test of one group on credit. A quick check of an email does unless switched off.
+  const confirms = !two && !many && !scheduled && !chat, confirm = confirms && (d.confirm ?? confirmDefault(type, d.kind)), extra = t ? estimateConfirm(t.use) : 0;
+  const cost = t ? (counts.reduce((sum, n) => sum + estimate(t.use, n), 0) * sites + (confirm ? extra : 0)) * (real ? 1 : 1.5) : null;
+  // The usual limit makes room for the second group. The limit counts credit, which costs half again.
+  const limit = d.limit ?? (quick ? Math.min(usual, 4) : usual) + (confirm ? Math.ceil(extra * (own ? 1 : 1.5)) : 0);
   const url = webAddress(d.address), mac = useMac(), here = (mac && macPages && !two && !scheduled && !many && d.place === "mac") || chat !== null, macSignIns = useMacSignIns(), local = url !== null && isPrivate(url) && !here, broke = credit !== undefined && !own && credit.balance <= 0 && !chat;
   const host = url ? hostOf(url) : "", { data: kept } = useData("signIns.list", { team }), saved = here ? Boolean(macSignIns.hosts?.includes(host)) : Boolean(kept?.some((k) => k.host === host)), needs = !two && !page && d.signedIn && !saved && !chat, held = !url || local || needs || asking || subjectWhy(d) !== null || (two && (!second || isPrivate(second) || second === url)) || (typed.length > 0 && extraWrong) || (!page && d.mode === "task" && !d.task.trim()), [signing, setSigning] = useState(false);
   const why = subjectWhy(d) ? subjectWhy(d) : asking ? "Checking what this Mac can play." : !url ? "Type the website’s address." : local ? "That address isn’t open to the internet." : two && !second ? "Type the second address." : two && second && (isPrivate(second) || second === url) ? "Check the second address." : needs ? "Sign in to the website first." : typed.length > 0 && extraWrong ? "Check the competitors’ addresses." : !page && d.mode === "task" && !d.task.trim() ? "Type the task for visitors." : broke && !scheduled ? "The team has no credit." : null;
   const start = () => act(async () => {
-    const test = { team, url: d.address, mode: d.mode, task: d.task, devices: d.devices, set: people.id, count, spendLimit: limit, signedIn: !two && d.signedIn, quick: quick || undefined, ownLanguage: d.ownLanguage || undefined,
+    const test = { team, url: d.address, mode: d.mode, task: d.task, devices: d.devices, set: people.id, count, spendLimit: limit, signedIn: !two && d.signedIn, quick: quick || undefined, ownLanguage: d.ownLanguage || undefined, confirm: confirm || undefined,
       goal: d.mode === "task" && (d.goalPage.trim() || d.goalText.trim()) ? { page: d.goalPage.trim() || undefined, text: d.goalText.trim() || undefined } : undefined, condition: d.kind === "full" && !scheduled && !many ? d.condition || undefined : undefined,
       ...(many ? { sets: picked.map((x) => x.id), counts: Object.fromEntries(picked.map((x) => [x.id, countOf(x)])) } : {}), ...(!quick && !page && (d.pages ?? 5) !== 5 ? { pages: d.pages } : {}),
       // A page: readers read it as it is, so there is no task, sign-in or trial condition, and the website only names the brand.
@@ -146,6 +151,7 @@ function Starting() {
             {!quick && <Row title={many ? `${words.Many} per audience` : `Number of ${words.many}`} note={many ? "The same for each, unless you adjust one" : `Up to ${most} in this group`}>{(custom || !COUNTS.includes(count)) && <NumberField label="Number of visitors" min={1} max={most} value={count} onChange={(n) => set({ count: n })} />}<Select label="Number of visitors" value={custom || !COUNTS.includes(count) ? CUSTOM : count} options={[...COUNTS.filter((n) => n <= most), CUSTOM]} title={(n) => (n === CUSTOM ? "Custom" : String(n))} onChange={(n) => { setCustom(n === CUSTOM); if (n !== CUSTOM) set({ count: n }); }} /></Row>}
             <Row title="Devices"><Select label="Devices" value={d.devices} options={ids<Devices>("devices")} title={(id) => title("devices", id)} onChange={(devices) => set({ devices })} /></Row>
             <Row title="Think in their own language" note={page ? `${words.Many} who grew up with another language think in it. Reports stay in English.` : "Visitors who grew up with another language think in it, and get your site in it if it has one. Reports stay in English."}><Switch label="Think in their own language" on={d.ownLanguage} onChange={(ownLanguage) => set({ ownLanguage })} /></Row>
+            {confirms && <Row title="Confirm findings" note={`3 more people try it, and findings both groups hit are marked. About ${money(extra * (real ? 1 : 1.5) * DOLLAR)} more.`}><Switch label="Confirm findings" on={confirm} onChange={(on) => set({ confirm: on })} /></Row>}
             {!quick && !page && <Row title="Pages to check" note={(d.pages ?? 5) > 5 ? "Speed, accessibility and links on more of the site. Respects robots.txt." : "Speed, accessibility and links on the home page and its menu."}><Select label="Pages to check" value={d.pages ?? 5} options={PAGE_COUNTS} title={(n) => (n === 5 ? "5 (usual)" : `Up to ${n}`)} onChange={(pages) => set({ pages })} /></Row>}
           </Card>
           {!two && !page && <Card note={d.signedIn && "Use a test account if you can. Visitors act inside this account, and what it shows goes to Anthropic in screenshots. climbOS stops buttons and requests that would change the account, but a website can work in ways it doesn’t recognize."}>

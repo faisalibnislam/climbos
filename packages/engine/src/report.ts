@@ -1,6 +1,6 @@
 // The report as one HTML file with everything inside it: no scripts, no links to outside files. The Mac app runs this same code.
 import { chatApp } from "./claude.ts";
-import { badge, changes, checks as squares, describe, escapeHtml, figureCss, figures, hero, one, plural, portrait, questions, reportWords, share, strengths, vars, whole, type FaceSource } from "./figures.ts";
+import { badge, changes, checks as squares, describe, escapeHtml, figureCss, figures, hero, one, plural, portrait, questions, reportWords, seenNote, seenTag, share, strengths, vars, whole, type FaceSource } from "./figures.ts";
 import { unsure, whyHtml } from "./insight.ts";
 import { compare, groupKinds, groupRows, isSmall, needsCaution, technical } from "./scoring.ts";
 import { quickFigures } from "./quick.ts";
@@ -60,8 +60,8 @@ export function reportHtml(run: Run, o: ReportOptions = {}): string {
   if (a && !quick && shows("findings")) {
     section("Findings", a.findings.length ? a.findings.map((f, i) => {
       const quotes = f.evidence.flatMap((ev) => { const v = visit(ev.visitor), step = v?.steps[ev.step]; return v && step ? [{ v, step }] : []; }), shot = quotes[0] ? picture(quotes[0].step, quotes[0].v, "finding") : "";
-      return `<article id="${e(f.id)}" class="finding${shot ? ` with ${quotes[0]!.v.device}` : ""}"><div><h3>${badge(f, i)}<span>${e(f.title)}</span></h3><p class=muted>${title("severity", f.severity)} · ${e(title("finding", f.area))} · ${f.effort[0]!.toUpperCase()}${f.effort.slice(1)} fix · ${f.visitors.length} of ${plural(done.length, "visitor")}: ${e(names(f.visitors))}</p><p>${e(f.detail)}</p>${whyHtml(run, f)}<p class=fix><b>Fix</b> ${e(f.recommendation)}</p>${quotes.map((q) => `<blockquote>“${e(q.step.act.comment)}” <span class=muted>${portrait(q.v.persona, o.face, "rf-small-face")}${e(q.v.persona.name)}, ${q.v.persona.age}, step ${q.step.index + 1}</span></blockquote>`).join("")}</div>${shot}</article>`;
-    }).join("") : "<p>No problems stood out.</p>");
+      return `<article id="${e(f.id)}" class="finding${shot ? ` with ${quotes[0]!.v.device}` : ""}"><div><h3>${badge(f, i)}<span>${e(f.title)}</span></h3><p class=muted>${title("severity", f.severity)} · ${seenTag(run, f) && `${seenTag(run, f)} · `}${e(title("finding", f.area))} · ${f.effort[0]!.toUpperCase()}${f.effort.slice(1)} fix · ${f.visitors.length} of ${plural(done.length, "visitor")}: ${e(names(f.visitors))}</p><p>${e(f.detail)}</p>${whyHtml(run, f)}<p class=fix><b>Fix</b> ${e(f.recommendation)}</p>${quotes.map((q) => `<blockquote>“${e(q.step.act.comment)}” <span class=muted>${portrait(q.v.persona, o.face, "rf-small-face")}${e(q.v.persona.name)}, ${q.v.persona.age}, step ${q.step.index + 1}</span></blockquote>`).join("")}</div>${shot}</article>`;
+    }).join("") : "<p>No problems stood out.</p>", seenNote(run) ?? "");
     b += strengths(run);
   }
   const c = o.previous ? compare(run, o.previous) : null;

@@ -30,6 +30,13 @@ export function seenNote(run: Run): string | null {
   const all = run.analysis?.findings.filter((f) => f.seen) ?? [], twice = all.filter((f) => f.seen === 2).length, people = c.visits.filter(isComplete).length;
   return all.length ? `${twice} of ${all.length} ${all.length === 1 ? "finding" : "findings"} ${twice === 1 ? "was" : "were"} seen by a second group of ${people} ${people === 1 ? "person" : "people"} too.` : null;
 }
+/** Whether a second group ran into a finding too, and why that matters. */
+export const SEEN = {
+  2: { text: "Seen twice", why: "A second group of 3 people ran into it too." },
+  1: { text: "Seen once", why: "Only the first group ran into it. Rare problems can still be real." },
+} as const;
+/** The words after a finding's severity, with the reason on hover. Empty without a second group, or when the two weren't compared. */
+export const seenTag = (run: Run, f: Finding) => (run.confirm && f.seen ? `<span title="${escapeHtml(SEEN[f.seen].why)}">${SEEN[f.seen].text}</span>` : "");
 const decimal = new Intl.NumberFormat("en-US", { minimumFractionDigits: 1, maximumFractionDigits: 1, roundingMode: "halfEven" } as Intl.NumberFormatOptions);
 export const one = (v: number) => decimal.format(v);
 /** Rounds halves away from zero, as Swift does. */

@@ -31,6 +31,17 @@ async function join(t: T, email: string) {
   return { token: r.token, team: (await t.query(i.auth.me, { token: r.token })).team as Id<"teams"> };
 }
 
+describe("a test with a second group", () => {
+  test("50 people and the second group's 3 can start; one more can't", async () => {
+    const t = start(), ann = await join(t, "ann@x.test");
+    const { post } = await import("../convex/credits");
+    await t.run(async (c) => { await post(c, { team: ann.team, ref: "t:grant", kind: "grant", amount: 50 * DOLLAR, note: "test" }); });
+    const create = (visitors: number) => code(t.mutation(i.runs.create, { ...ann, uuid: crypto.randomUUID(), body: JSON.stringify({ setup: { url: "https://example.com" } }), host: "example.com", visitors, limit: 5 * DOLLAR, date: Date.now(), source: "web", place: "cloud" } as never));
+    expect(await create(53)).toBe("ok");
+    expect(await create(54)).toBe("invalid");
+  });
+});
+
 describe("a running test's screens", () => {
   test("the second group's screens are kept; other names are refused", async () => {
     const t = start(), ann = await join(t, "ann@x.test");
