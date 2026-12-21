@@ -9,6 +9,7 @@ import { day, money } from "@/lib/format";
 import { chatSeen, chatTool, onCommand, startForChat, useMac } from "@/lib/mac";
 import { Button, cx, Field, Grade, Icon, IconButton, Menu, Notice, Search, Select, Sheet, textLink, type IconName, Empty } from "@/ui/kit";
 import { Logo } from "@/ui/logo";
+import { currentTheme, setTheme, THEMES, themeTitle, type Theme } from "@/ui/theme";
 import { Avatar, TeamAvatar } from "@/ui/avatar";
 import { AppContext, type App, type Me, type TeamId, useApp } from "./app";
 import { Assistant } from "./assistant";
@@ -24,6 +25,8 @@ function NavRow({ href, icon, title, active }: { href: string; icon: IconName; t
 function Sidebar() {
   const { me, team, switchTeam } = useApp(), path = usePathname(), router = useRouter();
   const [find, setFind] = useState(""), field = useRef<HTMLDivElement>(null), [naming, setNaming] = useState(false);
+  const [look, setLook] = useState<Theme>("system");
+  useEffect(() => setLook(currentTheme()), []);
   const { data: credit } = useData("credits.balance", { team }, 20_000), { data: t } = useData("teams.get", { team }), free = t && t.pays !== "credit";
   useEffect(() => {
     const key = (e: KeyboardEvent) => { if ((e.metaKey || e.ctrlKey) && e.key === "k") { e.preventDefault(); field.current?.querySelector("input")?.focus(); } };
@@ -56,6 +59,7 @@ function Sidebar() {
           { title: `${me.name || "Your account"} · ${me.email}`, icon: "user" as IconName, onClick: () => router.push("/app/settings/account") }, null,
           ...me.teams.map((t) => ({ title: t.name, icon: (t.id === team ? "check" : "users") as IconName, onClick: () => void switchTeam(t.id) })),
           ...(me.staff ? [{ title: "New team…", icon: "plus" as IconName, onClick: () => setNaming(true) }, null, { title: "Admin", icon: "shield-exclamation" as IconName, onClick: () => router.push("/app/admin") }] : []), null,
+          ...THEMES.map((t) => ({ title: themeTitle[t], icon: ({ light: "sun", dark: "moon", system: "laptop" } as const)[t] as IconName, on: look === t, onClick: () => { setTheme(t); setLook(t); } })), null,
           { title: "Sign out", icon: "arrow-right-from-bracket", onClick: () => void call("auth.signOut", {}).then(() => location.assign("/sign-in")) },
         ]} />
       </div>

@@ -11,6 +11,7 @@ import { manages, type Role, roleName, roleNote, spends, useApp, VIEWER_NOTE } f
 import { Avatar, TeamAvatar, squarePicture } from "@/ui/avatar";
 import { ModelJobs, ModelPrices } from "./models";
 import { Spending } from "./spending";
+import { currentTheme, setTheme, themeTitle, type Theme } from "@/ui/theme";
 import { Channels } from "./settings-channels";
 import { Authenticator, CodeField, Codes } from "./sign-in";
 import { DigestCard } from "./settings-digest";
@@ -90,10 +91,10 @@ function useAutosave<T>(save: (v: T) => Promise<unknown>) {
 
 function Account() {
   const { me } = useApp(), { data: sessions } = useData("auth.sessions", {}), [name, setName] = useState(me.name), { busy, error, act } = useAct();
-  const [codes, setCodes] = useState<string[] | null>(null), [secret, setSecret] = useState<{ secret: string; uri: string } | null>(null), [deletes, setDeletes] = useState(false), [changes, setChanges] = useState(false), [theme, setTheme] = useState("system");
+  const [codes, setCodes] = useState<string[] | null>(null), [secret, setSecret] = useState<{ secret: string; uri: string } | null>(null), [deletes, setDeletes] = useState(false), [changes, setChanges] = useState(false), [theme, setLook] = useState<Theme>("system");
   const saved = useAutosave<string>(async (n) => { if (n.trim()) { await call("auth.rename", { name: n }); refresh("auth.me"); } });
-  useEffect(() => setTheme(document.documentElement.dataset.theme ?? "system"), []);
-  const look = (t: string) => { setTheme(t); document.cookie = `theme=${t}; path=/; max-age=31536000; samesite=lax`; if (t === "system") delete document.documentElement.dataset.theme; else document.documentElement.dataset.theme = t; };
+  useEffect(() => setLook(currentTheme()), []);
+  const look = (t: Theme) => { setLook(t); setTheme(t); };
   return (
     <>
       {(error ?? saved.error) && <Notice text={(error ?? saved.error)!} />}
@@ -101,7 +102,7 @@ function Account() {
         <Row title="Picture" note="PNG, JPEG or WebP, up to 2 MB. Cut to a square."><PictureEdit user={me.id} name={me.name || me.email} picture={me.picture} /></Row>
         <Row title="Name"><Field label="Name" maxLength={80} value={name} onChange={(v) => { setName(v); saved.later(v); }} className="!w-70" /></Row>
         <Row title="Email"><span className="text-fg-2">{me.email}</span></Row>
-        <Row title="Appearance"><Select label="Appearance" value={theme} options={["system", "light", "dark"]} title={(v) => ({ system: "Same as your device", light: "Light", dark: "Dark" })[v]!} onChange={look} /></Row>
+        <Row title="Appearance"><Select label="Appearance" value={theme} options={["system", "light", "dark"] as Theme[]} title={(v) => themeTitle[v]} onChange={look} /></Row>
       </Card>
       <Card title="Sign-in" note="You sign in with your password and a code from your authenticator app.">
         <Row title="Password" note="A new one signs out your other devices."><Button onClick={() => setChanges(true)}>Change…</Button></Row>
