@@ -201,6 +201,7 @@ Owner decisions of 2026-12-21, in build order:
 3. **Smart search.** Claude Haiku (not Gemini) turns a question such as "sites that failed Technical" into filters and terms. Convex search and filters find candidates across reports, findings, visitors' visits and technical checks; Haiku ranks the best. Charged as credit, shown in Spending as "Searched: …". Every result links to the exact report, finding or visitor.
 4. **Profile pictures.** Anyone uploads their own picture (Settings > Account); a team's Owner and Admins can upload or change any member's picture (Settings > Team). Shown wherever a person appears: sidebar, Spending, team list, assistant.
 5. **User hierarchy.** Platform owner (only the product owner: keys, limits, prices, who is staff) above climbOS staff (support work only). Teams: Owner (buys credit, hands over, deletes) > Admin (members, roles below Admin, branding, pictures, approves spending; spends but never buys) > Member > Viewer (new, read-only: sees and shares reports). Staff open a team's reports only when the team invites them.
+6. **Comments on reports.** Threads on each finding, on a visitor's step (a point in the replay or screenshot), one general thread per report, and on any highlighted text. @mentions (email + bell), resolve/reopen, assign to a teammate with done/not done, and a bell in the sidebar for replies and mentions. Everyone in the team comments, Viewers too.
 
 
 Only the owner can do 1 to 4. The Resend key is in place since 2026-12-21.
