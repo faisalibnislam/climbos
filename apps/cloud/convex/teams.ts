@@ -172,6 +172,7 @@ async function drop(ctx: MutationCtx, team: Id<"teams">, user: Id<"users">) {
   if (m) await ctx.db.delete(m._id);
   await forget(ctx, team, user);
   await forgetBell(ctx, team, user);
+  for (const k of await ctx.db.query("savedSearches").withIndex("by_user", (q) => q.eq("user", user).eq("team", team)).take(100)) await ctx.db.delete(k._id);
   // Apps the person connected to this team stop working too.
   for (const g of await ctx.db.query("oauthGrants").withIndex("by_user", (q) => q.eq("user", user)).take(200)) if (g.team === team) await ctx.db.delete(g._id);
 }
@@ -334,6 +335,9 @@ export const purge = internalMutation({
         ...(await ctx.db.query("problems").withIndex("by_site", (q) => q.eq("team", team._id)).take(500)),
         ...(await ctx.db.query("trackers").withIndex("by_team", (q) => q.eq("team", team._id)).take(50)),
         ...(await ctx.db.query("studies").withIndex("by_team", (q) => q.eq("team", team._id)).take(500)),
+        ...(await ctx.db.query("portals").withIndex("by_team", (q) => q.eq("team", team._id)).take(500)),
+        ...(await ctx.db.query("savedSearches").withIndex("by_team", (q) => q.eq("team", team._id)).take(1000)),
+        ...(await ctx.db.query("channels").withIndex("by_team", (q) => q.eq("team", team._id)).take(50)),
       ];
       for (const r of rows) await ctx.db.delete(r._id);
       if (team.branding?.logo) await ctx.storage.delete(team.branding.logo);

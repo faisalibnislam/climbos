@@ -1,8 +1,8 @@
 // Smart search: the web server turns a question into filters and words (with Claude), and this finds the candidates
 // in reports, findings, visitors' visits and technical checks. Reads are bounded, so a search costs the same on a big team.
 import { v } from "convex/values";
-import type { Doc } from "./_generated/dataModel";
-import { internalQuery } from "./_generated/server";
+import type { Doc, Id } from "./_generated/dataModel";
+import { internalQuery, type MutationCtx, type QueryCtx } from "./_generated/server";
 import { member } from "./access";
 import { DAY } from "./lib";
 
@@ -27,14 +27,25 @@ export function technical(checks: Check[]) {
 }
 const parse = <T>(s: string): T | null => { try { return JSON.parse(s) as T; } catch { return null; } };
 
+/** The filters and words a search was turned into. Kept searches store them, so looking again costs nothing. */
+export const planArgs = {
+  types: v.array(kind), hosts: v.array(v.string()), terms: v.array(v.string()),
+  minScore: v.optional(v.number()), maxScore: v.optional(v.number()), maxTechnical: v.optional(v.number()),
+  severities: v.array(v.string()), leave: v.array(v.string()), days: v.optional(v.number()),
+};
+export type PlanArgs = { types: Kind[]; hosts: string[]; terms: string[]; minScore?: number; maxScore?: number; maxTechnical?: number; severities: string[]; leave: string[]; days?: number };
+
 export const candidates = internalQuery({
-  args: {
-    token: v.string(), team: v.id("teams"), types: v.array(kind), hosts: v.array(v.string()), terms: v.array(v.string()),
-    minScore: v.optional(v.number()), maxScore: v.optional(v.number()), maxTechnical: v.optional(v.number()),
-    severities: v.array(v.string()), leave: v.array(v.string()), days: v.optional(v.number()),
-  },
+  args: { token: v.string(), team: v.id("teams"), ...planArgs },
   handler: async (ctx, args) => {
     const { team } = await member(ctx, args.token, args.team);
+    return await find(ctx, team._id, args);
+  },
+});
+
+/** The candidates for a plan: in the team's newest tests, or only in `only` (a test that just finished). No Claude here. */
+export async function find(ctx: QueryCtx | MutationCtx, teamId: Id<"teams">, args: PlanArgs, only?: Doc<"runs">[]) {
+    const team = { _id: teamId };
     const terms = [...new Set(args.terms.map((t) => t.trim().toLowerCase()).filter((t) => t.length >= 2))].slice(0, 12);
     const hosts = args.hosts.map(norm).filter(Boolean).slice(0, 10), types = new Set<Kind>(args.types.length ? args.types : ["reports", "findings", "visitors", "checks"]);
     const since = args.days && args.days > 0 ? Date.now() - args.days * DAY : 0;
@@ -42,7 +53,7 @@ export const candidates = internalQuery({
     const hits = (...texts: (string | undefined)[]) => { if (!terms.length) return 1; const t = texts.filter(Boolean).join(" ").toLowerCase(); return terms.filter((w) => t.includes(w)).length; };
     const site = (host: string) => !hosts.length || hosts.some((h) => norm(host).includes(h));
 
-    const runs = (await ctx.db.query("runs").withIndex("by_team_date", (q) => q.eq("team", team._id).eq("deletedAt", undefined).gte("date", since)).order("desc").take(RUNS))
+    const runs = (only ?? await ctx.db.query("runs").withIndex("by_team_date", (q) => q.eq("team", team._id).eq("deletedAt", undefined).gte("date", since)).order("desc").take(RUNS))
       .filter((r) => r.side !== 1 && r.status === "finished" && site(r.host));
     const out: Item[] = [], seen = new Set<string>(), add = (i: Omit<Item, "id">) => out.push({ ...i, id: `${i.type[0]}${out.length + 1}` });
     const scored: { run: Doc<"runs">; body: Body; tech: number | null; hit: number }[] = [];
@@ -108,5 +119,4 @@ export const candidates = internalQuery({
       for (const i of found.sort((a, b) => b.hits - a.hits || b.date - a.date).slice(0, EACH)) add(i);
     }
     return { items: out, scanned: { reports: scored.length, visits } };
-  },
-});
+}

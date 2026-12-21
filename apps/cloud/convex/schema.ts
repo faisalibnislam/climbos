@@ -318,8 +318,26 @@ export default defineSchema({
   fixes: defineTable({ run: v.id("runs"), finding: v.string(), tracker: v.id("trackers"), kind: trackerKind, /** Empty until the tracker has answered. */ name: v.string(), url: v.string(), by: v.optional(v.id("users")), at: v.number() })
     .index("by_run", ["run", "finding"]),
 
-  shares: defineTable({ team: v.id("teams"), run: v.id("runs"), token: v.string(), by: v.optional(v.id("users")), createdAt: v.number(), /** A link to the combined report of a study; `run` is its first test. */ study: v.optional(v.string()) })
+  shares: defineTable({ team: v.id("teams"), run: v.id("runs"), token: v.string(), by: v.optional(v.id("users")), createdAt: v.number(), /** A link to the combined report of a study; `run` is its first test. */ study: v.optional(v.string()),
+    /** The report parts the link shows (see REPORT_PARTS in the engine). All of them when missing. */ parts: v.optional(v.array(v.string())) })
     .index("by_token", ["token"]).index("by_run", ["run"]).index("by_study", ["study"]),
+
+  /** A client's page: every shared report in one folder, behind one revocable link. Branded like the reports. */
+  portals: defineTable({ team: v.id("teams"), folder: v.id("folders"), token: v.string(), by: v.id("users"), createdAt: v.number() })
+    .index("by_token", ["token"]).index("by_folder", ["folder"]).index("by_team", ["team"]),
+
+  /** A smart search someone kept. When new reports finish, the free candidate search runs again and new matches ring the bell. */
+  savedSearches: defineTable({
+    team: v.id("teams"), user: v.id("users"), query: v.string(), /** The filters Claude made of it, as JSON. They're reused, so keeping it costs nothing. */ plan: v.string(),
+    /** The items already known, by link, so only new ones are told. */ known: v.array(v.string()), email: v.boolean(), lastAt: v.optional(v.number()), news: v.optional(v.number()), createdAt: v.number(),
+  }).index("by_team", ["team"]).index("by_user", ["user", "team"]),
+
+  /** Slack or Teams channels a team tells about grade drops and mentions. The incoming webhook address is sealed. */
+  channels: defineTable({
+    team: v.id("teams"), kind: v.union(v.literal("slack"), v.literal("teams")), label: v.string(), sealed: v.string(), tail: v.string(),
+    events: v.array(v.union(v.literal("grade.dropped"), v.literal("mention"))), /** Points the grade must fall. */ drop: v.number(),
+    by: v.id("users"), createdAt: v.number(), last: v.optional(v.object({ ok: v.boolean(), answer: v.string(), at: v.number() })),
+  }).index("by_team", ["team"]),
 
   apiKeys: defineTable({
     team: v.id("teams"), name: v.string(), hash: v.string(), tail: v.string(), scopes: v.array(scope),
@@ -353,17 +371,20 @@ export default defineSchema({
    */
   threads: defineTable({
     team: v.id("teams"), run: v.id("runs"), spot: v.string(), anchor: commentAnchor,
+    /** A thread on the combined report of an audience test: the study's uuid. `run` is then its first test, and `spot` starts with "study:". */
+    study: v.optional(v.string()),
     resolvedAt: v.optional(v.number()), resolvedBy: v.optional(v.id("users")), assignee: v.optional(v.id("users")), done: v.optional(v.boolean()),
     createdBy: v.id("users"), createdAt: v.number(), updatedAt: v.number(),
-  }).index("by_run", ["run", "updatedAt"]).index("by_spot", ["run", "spot"]),
+  }).index("by_run", ["run", "updatedAt"]).index("by_spot", ["run", "spot"]).index("by_study", ["study", "updatedAt"]),
   comments: defineTable({
     thread: v.id("threads"), team: v.id("teams"), run: v.id("runs"), by: v.id("users"), body: v.string(), mentions: v.array(v.id("users")),
     createdAt: v.number(), editedAt: v.optional(v.number()), deletedAt: v.optional(v.number()),
   }).index("by_thread", ["thread", "createdAt"]).index("by_run", ["run", "createdAt"]),
   /** The bell: replies, mentions and assignments for one person in one team. */
   notifications: defineTable({
-    user: v.id("users"), team: v.id("teams"), kind: v.union(v.literal("mention"), v.literal("reply"), v.literal("assigned")),
-    thread: v.id("threads"), run: v.id("runs"), by: v.id("users"), at: v.number(), readAt: v.optional(v.number()),
+    user: v.id("users"), team: v.id("teams"), kind: v.union(v.literal("mention"), v.literal("reply"), v.literal("assigned"), /** A kept search found something new. */ v.literal("search")),
+    /** Missing for news about a kept search. */ thread: v.optional(v.id("threads")), run: v.id("runs"), by: v.id("users"), at: v.number(), readAt: v.optional(v.number()),
+    search: v.optional(v.id("savedSearches")), /** How many new matches. */ count: v.optional(v.number()),
   }).index("by_user", ["user", "team", "at"]).index("by_unread", ["user", "team", "readAt"]).index("by_thread", ["thread"]).index("by_run", ["run"]),
 
   /** Security changes: who did what. */
