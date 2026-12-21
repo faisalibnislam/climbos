@@ -105,7 +105,7 @@ test("exclamation marks and repeated punctuation", () => {
 
 test("words in capitals", () => {
   expect(result("capitals", plus("USA 24/7 HVAC B2B Help", "SEO PPC CRM"))).toBe("pass");
-  for (const h of ["ABTA & ATOL Protected", "IELTS and TOEFL Prep", "LEGO & DUPLO Sets", "HCPC, FENSA, RICS, CSCS, BACP", "Sizes S to XXXL", "XXXXL at IKEA and ASOS"]) expect(result("capitals", plus(h)), h).toBe("pass");
+  for (const h of ["ABTA & ATOL Protected", "IELTS and TOEFL Prep", "LEGO & DUPLO Sets", "HCPC, FENSA, RICS, CSCS, BACP", "Sizes S to XXXL", "XXXXL at IKEA and ASOS", "ACCA and CIMA Courses", "AAT, NVQ, BTEC & GCSE"]) expect(result("capitals", plus(h)), h).toBe("pass");
   // One unknown short form, or a few apart from each other, may be perfectly good.
   for (const h of ["XQRT Approved", "PLUMBERS", "FREE Quotes CALL Us", "ABTA MEMBER"]) expect(result("capitals", plus(h)), h).toBe("warning");
   for (const h of ["BEST PLUMBERS", "BOOK NOW", "Get FREE BOOK CALL"]) expect(result("capitals", plus(h)), h).toBe("fail");
@@ -129,8 +129,8 @@ test("claims that need proof", () => {
 });
 
 test("restricted phrases", () => {
-  for (const s of ["Click here", "A miracle cure", "The miracle pill", "Cures diabetes fast", "This cures acne", "Cure anxiety today", "A cure for snoring", "Risk-free trial", "Guaranteed returns", "Lose weight fast", "No credit check"]) expect(result("restricted", said(s)), s).toBe("fail");
-  for (const s of ["Every click counts, 40 clicks", "Cured meats delivered", "Secure and accurate", "Award winner", "Act on a leak today", "Credit cards accepted", "Cure Gel in 30 Seconds", "Gels cure for 30 seconds", "Miracle-Gro Stockists", "It will cure damp"]) expect(result("restricted", said(s)), s).toBe("pass");
+  for (const s of ["Click here", "A miracle cure", "The miracle pill", "Cures diabetes fast", "This cures acne", "Cure anxiety today", "A cure for snoring", "Risk-free trial", "Guaranteed returns", "Lose weight fast", "No credit check", "Cure your diabetes", "This will cure your anxiety", "Cures back pain fast", "Cure tinnitus", "Cure for the migraine", "Miracle weight loss", "The miracle treatment for hair loss", "Cures my psoriasis"]) expect(result("restricted", said(s)), s).toBe("fail");
+  for (const s of ["Every click counts, 40 clicks", "Cured meats delivered", "Secure and accurate", "Award winner", "Act on a leak today", "Credit cards accepted", "Cure Gel in 30 Seconds", "Gels cure for 30 seconds", "Miracle-Gro Stockists", "It will cure damp", "Cure damp", "Cured bacon", "Cure your concrete"]) expect(result("restricted", said(s)), s).toBe("pass");
 });
 
 test("the landing page", () => {

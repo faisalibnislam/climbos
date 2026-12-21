@@ -60,7 +60,7 @@ function phone(typed: string): string | null {
 
 const quoted = (s: string) => `“${s}”`;
 /** Short forms and names that are written in capitals. */
-const USUAL = ["HVAC", "HIPAA", "GDPR", "HDMI", "CCTV", "UPVC", "NICEIC", "OFTEC", "SAAS", "ASAP", "NASA", "ABTA", "ATOL", "IELTS", "TOEFL", "HCPC", "FENSA", "RICS", "CSCS", "BACP", "LEGO", "DUPLO", "IKEA", "ASOS", "XXXL", "XXXXL"];
+const USUAL = ["HVAC", "HIPAA", "GDPR", "HDMI", "CCTV", "UPVC", "NICEIC", "OFTEC", "SAAS", "ASAP", "NASA", "ABTA", "ATOL", "IELTS", "TOEFL", "HCPC", "FENSA", "RICS", "CSCS", "BACP", "LEGO", "DUPLO", "IKEA", "ASOS", "XXXL", "XXXXL", "ACCA", "CIMA", "AAT", "NVQ", "BTEC", "GCSE"];
 const long = (w: string) => (w.match(/\p{L}/gu)?.length ?? 0) >= 4;
 const capital = (w: string) => w === w.toUpperCase() && w !== w.toLowerCase();
 /**

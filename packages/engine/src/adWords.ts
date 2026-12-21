@@ -3,7 +3,11 @@
 export const AD_SUPERLATIVES = ["best", "#1", "# 1", "number one", "no.1", "no. 1", "top-rated", "top rated", "cheapest", "lowest price", "lowest prices", "guaranteed", "unbeatable", "unrivalled", "unrivaled"];
 
 /** "Cure" and "miracle" are everyday words (a gel cures, a product is called Miracle-Gro), so only a claim about health counts. */
-const CLAIMS = ["diabetes", "acne", "anxiety", "cancer", "depression", "arthritis", "insomnia", "eczema"].flatMap((c) => [`cure ${c}`, `cures ${c}`, `cure for ${c}`]);
+const CONDITIONS = ["diabetes", "acne", "anxiety", "cancer", "depression", "arthritis", "insomnia", "eczema", "back pain", "pain", "tinnitus", "hair loss", "psoriasis", "migraine", "migraines"];
+const CLAIMS = [
+  ...CONDITIONS.flatMap((c) => ["cure", "cures", "cure for"].flatMap((verb) => ["", "your ", "my ", "the "].map((whose) => `${verb} ${whose}${c}`))),
+  ...["weight loss", "treatment", "treatments", "remedy", "remedies", "diet", "diets"].map((c) => `miracle ${c}`),
+];
 
 /** Kept to phrases an ordinary ad wouldn't use, so a good ad is left alone. */
 export const AD_RESTRICTED = [
