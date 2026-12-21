@@ -56,6 +56,7 @@ const count = (n: number, one: string, many: string) => `${n.toLocaleString("en-
 export async function gatherEvidence(who: { token: string; team: string }, notes: Notes, signal?: AbortSignal) {
   const at = { token: who.token, team: who.team as Team };
   const pasted = (notes.text ?? "").trim().slice(0, MOST_PASTED), ids = [...new Set(notes.files ?? [])].slice(0, 10), parts = pasted ? [pasted] : [];
+  let read = 0; // files that gave text
   if (ids.length) {
     try {
       const found = await cloud("assets.evidence", { ...at, ids });
@@ -64,7 +65,7 @@ export async function gatherEvidence(who: { token: string; team: string }, notes
       for (const f of found) {
         if (left <= 0) break;
         const text = (await readFile(f, left, signal)).trim();
-        if (text) { parts.push(text); left -= text.length; }
+        if (text) { parts.push(text); left -= text.length; read++; }
       }
     } finally { await cloud("assets.drop", { ...at, ids }).catch(() => undefined); }
   }
@@ -72,7 +73,7 @@ export async function gatherEvidence(who: { token: string; team: string }, notes
   // Cleaning changes the length a little, so a text that ends near the limit and came from more counts as clipped.
   const clipped = all.length > MOST_EVIDENCE && text.length > MOST_EVIDENCE - 500;
   if (!/[\p{L}\p{N}]/u.test(text.replaceAll("[removed]", ""))) throw new CloudError("invalid", "There is no text to read in what you added. A scanned PDF has none: paste the text instead.");
-  const from = [pasted ? "pasted notes" : "", ids.length ? count(ids.length, "file", "files") : ""].filter(Boolean).join(" and ");
+  const from = [pasted ? "pasted notes" : "", read ? count(read, "file", "files") : ""].filter(Boolean).join(" and ");
   const words = text.split(/\s+/).filter((w) => w && w !== "[removed]").length;
   const basedOn = `Written from ${from}, about ${count(words, "word", "words")}${clipped ? " (the first 60,000 characters)" : ""}.`
     + (removed ? ` ${count(removed, "contact detail", "contact details")} left out.` : "");

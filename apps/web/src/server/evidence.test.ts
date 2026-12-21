@@ -74,6 +74,8 @@ describe("customer notes", () => {
     expect(r.basedOn).not.toMatch(/\n/);
     expect(r.basedOn.length).toBeLessThanOrEqual(200);
     expect((await gatherEvidence(who, { text: "Short note." })).basedOn).toBe("Written from pasted notes, about 2 words.");
+    note("a2", "scan.pdf", "application/pdf", pdf([]));
+    expect((await gatherEvidence(who, { text: "Short note.", files: ["a2"] })).basedOn).toBe("Written from pasted notes, about 2 words.");
   });
 
   test("a long text is clipped, and the line says so", async () => {
