@@ -6,6 +6,7 @@ import { letter } from "@climbos/engine";
 import { call, refresh, useAct, useData, type Answer } from "@/lib/call";
 import { day, plural } from "@/lib/format";
 import { Button, Card, Confirm, Empty, Field, Grade, IconButton, Menu, Notice, Pad, PageHeader, Row, Scroll, Sheet, Switch, Tag, textLink, Waiting } from "@/ui/kit";
+import { FolderPortal } from "./folder-portal";
 import { useApp } from "./app";
 
 type Folder = Answer<"folders.list">[number];
@@ -27,6 +28,7 @@ function One({ f }: { f: Folder }) {
       note={f.clients.length > 0 && <>Emails come from {t?.branding?.on && t.branding.company ? t.branding.company : (t?.name ?? "your team")}, and replies go to {f.replyTo || me.email}. Each has a link to stop them. <Link href="/app/settings/branding" className={textLink}>Branding</Link></>}>
       {tests.slice(0, 5).map((r) => <Row key={r.uuid} title={<Link href={r.pair ? `/app/compare/${r.pair}` : `/app/tests/${r.uuid}`} className="hover:underline">{r.host}</Link>} note={day(r.date)}>{r.score !== null && r.status === "finished" && <Grade letter={letter(r.score)} size={26} />}</Row>)}
       <Row title={<span className="text-fg-2">{tests.length ? plural(tests.length, "test") : "No tests yet. Choose this folder when you start one, or move a report here."}</span>} />
+      <FolderPortal folder={f.id} name={f.name} />
       <Row title="Email the report of every scheduled test" note="You can also send a single report from its menu."><Switch label={`Email scheduled reports for ${f.name}`} on={f.send} disabled={busy} onChange={(send) => void save({ send })} /></Row>
       {f.clients.map((c) => <Row key={c.email} title={<span className="flex items-center gap-2">{c.email}{c.stopped && <Tag text="Stopped the emails" tone="amber" />}</span>}><IconButton name="xmark" title={`Remove ${c.email}`} disabled={busy} onClick={() => void save({ clients: emails.filter((e) => e !== c.email) })} /></Row>)}
       {f.clients.length < 5 && <Pad><form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); if (email.trim()) void save({ clients: [...emails, email] }).then((ok) => { if (ok) setEmail(""); }); }}><Field label="Email address" type="email" placeholder="client@example.com" value={email} onChange={setEmail} /><Button type="submit" disabled={busy || !email.trim()}>Add</Button></form></Pad>}
