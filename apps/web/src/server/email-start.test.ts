@@ -129,6 +129,33 @@ describe("an email test from a link to its web version", () => {
     ]);
   });
 
+  test("a slow link leaves its pictures only what is left of one 30-second wait", async () => {
+    vi.useFakeTimers();
+    web.mockImplementation(async (url, init) => url === "https://news.example.com/issues/12"
+      ? await new Promise<Response>((done) => setTimeout(() => done(new Response(html(`${Array.from({ length: 12 }, (_, n) => `<img src="https://img.example.com/hung-${n}.png" width="300" height="200">`).join("")}<p>Hello</p>`), { headers: { "content-type": "text/html; charset=utf-8" } })), 20_000))
+      : await new Promise<Response>((_, reject) => init.signal!.addEventListener("abort", () => reject(new Error("aborted")))));
+    let done: Awaited<ReturnType<typeof prepare>> | Error | undefined;
+    prepare(who, newsletter({ title: "Issue 12", link: "https://news.example.com/issues/12", fields: { fromAddress: "news@shop.example.com" } }), start).then((r) => { done = r; }, (e: Error) => { done = e; });
+    await vi.advanceTimersByTimeAsync(30_500);
+    expect(done).toBeDefined();
+    if (done instanceof Error) throw done;
+    expect(fetchedFiles(done!.setup.subject!.files)).toEqual([]);
+  });
+
+  test("a page whose charset is only in its HTTP header is kept so it reads the same later", async () => {
+    const latin1 = Uint8Array.from([...`<html><body><p>Caf\u00e9 cr\u00e8me</p></body></html>`].map((c) => c.charCodeAt(0)));
+    web.mockImplementation(async () => new Response(latin1 as BlobPart, { headers: { "content-type": "text/html; charset=iso-8859-1" } }));
+    const sent: Uint8Array[] = [], stubbed = globalThis.fetch;
+    vi.stubGlobal("fetch", async (url: string | URL, init: RequestInit = {}) => {
+      if (String(url) === "https://files.test/upload") sent.push(new Uint8Array(await new Response(init.body as BodyInit).arrayBuffer()));
+      return stubbed(url, init);
+    });
+    await prepare(who, newsletter({ title: "Issue 12", link: "https://news.example.com/issues/12", fields: { fromAddress: "news@shop.example.com" } }), start);
+    const { emailOf } = await import("@climbos/email");
+    const again = await emailOf({ type: "newsletter", title: "Issue 12", files: [], fields: {} }, [{ name: "12.html", mime: "text/html", bytes: sent[0]! }]);
+    expect(again.html).toContain("Café crème");
+  });
+
   test("a link that isn't a web page is refused in the email's words", async () => {
     web.mockResolvedValue(new Response("x", { headers: { "content-type": "application/pdf" } }));
     expect(await failure(prepare(who, newsletter({ title: "Issue 12", link: "https://news.example.com/x.pdf", fields: { fromAddress: "news@shop.example.com" } }), start))).toBe("An email test reads an .eml or .html file, pasted text or a link to the web version. Use one of those instead.");

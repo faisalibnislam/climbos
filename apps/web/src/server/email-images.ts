@@ -29,11 +29,11 @@ export function picturesOf(email: Email, base?: string): string[] {
 }
 
 /**
- * Fetches each picture with the same private-address rules as a link: 4 at a time, 10 seconds each and 25 in all, 2 MB each.
+ * Fetches each picture with the same private-address rules as a link: 4 at a time, 10 seconds each and 25 in all (or `seconds`, when less is left), 2 MB each.
  * Its type must be PNG, JPEG, GIF or WebP, and its first bytes must agree. A picture that fails is left out; the inbox shows "Image not shown".
  */
-export async function fetchImages(urls: string[]): Promise<{ url: string; bytes: Uint8Array; mime: string }[]> {
-  const asked = urls.slice(0, MOST_FETCHED), got: ({ url: string; bytes: Uint8Array; mime: string } | null)[] = asked.map(() => null), end = Date.now() + IN_ALL * 1000;
+export async function fetchImages(urls: string[], seconds = IN_ALL): Promise<{ url: string; bytes: Uint8Array; mime: string }[]> {
+  const asked = urls.slice(0, MOST_FETCHED), got: ({ url: string; bytes: Uint8Array; mime: string } | null)[] = asked.map(() => null), end = Date.now() + Math.min(IN_ALL, seconds) * 1000;
   let next = 0;
   const one = async () => {
     for (let i = next++; i < asked.length; i = next++) {

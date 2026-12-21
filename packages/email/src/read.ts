@@ -19,6 +19,18 @@ export function decodeHtml(b: Uint8Array): string {
   try { return new TextDecoder(label).decode(b); } catch { return new TextDecoder("utf-8").decode(b); }
 }
 
+/**
+ * A page fetched with its charset in the HTTP header, which wins over the page's own <meta charset>, as UTF-8 that says so,
+ * so it reads the same wherever the kept file is opened later. A byte-order mark or an unknown charset leaves it as it is.
+ */
+export function htmlInCharset(b: Uint8Array, charset?: string): Uint8Array {
+  const bom = (b[0] === 0xef && b[1] === 0xbb && b[2] === 0xbf) || (b[0] === 0xff && b[1] === 0xfe) || (b[0] === 0xfe && b[1] === 0xff);
+  if (!charset || bom) return b;
+  let text: string;
+  try { text = new TextDecoder(charset).decode(b); } catch { return b; }
+  return new TextEncoder().encode(`<meta charset="utf-8">${text}`);
+}
+
 // `o.base` is kept for callers that resolve links later; the email itself keeps what was written.
 export async function emailOf(subject: Subject, files: EmailFile[], _o: { base?: string } = {}): Promise<Email> {
   const eml = files.find((f) => ext(f, ".eml"));

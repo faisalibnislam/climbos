@@ -5,7 +5,7 @@ import { DOLLAR } from "@climbos/cloud/money";
 import { BUYS, COMPANY_SIZES, INBOXES, NETWORKS, WORK_LEVELS, chatApp, MOST_PAGES, USUAL_PAGES, completed, confirmPeople, estimate, estimateConfirm, everyVisit, hostOf, isPrivate, models, newRun, builtIn, KINDS, problemId, kindOf, testPeople, title, TRAITS, webAddress, withFaces, type Persona, type Run, type Setup, type Subject, type SubjectFile, type Trait, type Visit } from "@climbos/engine";
 import { SCENE_URL } from "@climbos/scenes";
 import { EMAILS, MOST_FILES, mimeOf } from "@climbos/cloud/uploads";
-import { emailOf, previewOf, textOf, TOO_BIG, type Email, type EmailFile } from "@climbos/email";
+import { emailOf, htmlInCharset, previewOf, textOf, TOO_BIG, type Email, type EmailFile } from "@climbos/email";
 import { z } from "zod";
 import type { Args, Result } from "@climbos/cloud/client";
 import { MOST_AUDIENCES } from "@climbos/cloud/audiences";
@@ -133,6 +133,8 @@ const EMAIL_FIELDS = ["preview", "fromName", "fromAddress", "format", "seed", "b
 const ADDRESS = /^[^\s@<>()[\]",;:]+@(?:[\p{L}\p{N}](?:[\p{L}\p{N}-]*[\p{L}\p{N}])?\.)+(?:\p{L}{2,}|xn--[a-z0-9-]+)$/iu;
 /** An email from a link may be this big, like an uploaded one. */
 const MOST_EMAIL = 10 * 1024 * 1024;
+/** Seconds a link to an email's web version and the pictures it shows may take together. */
+const LINK_SECONDS = 30;
 const EXTENSIONS: Record<string, string> = { "image/png": "png", "image/jpeg": "jpg", "image/gif": "gif", "image/webp": "webp" };
 /**
  * What the test is about: the team's own uploaded files, and a link fetched once now. Nothing here holds credit.
@@ -189,10 +191,12 @@ async function emailSubject(here: { token: string; team: NonNullable<TeamId> }, 
       read.push({ name: f.name, mime: f.mime, bytes: new Uint8Array(await got.arrayBuffer()) });
     }
   }
+  // A link and the pictures it shows share one 30-second wait.
   let page: { bytes: Uint8Array; mime: string; name: string } | undefined;
+  const began = Date.now();
   if (s.link) {
-    const got = await fetchPublic(s.link, { allowed: (m) => m === "text/html", most: MOST_EMAIL, seconds: 30, accept: "text/html", shown: shownFor(kind) });
-    page = { bytes: got.bytes, mime: got.mime, name: /\.html?$/i.test(got.name) ? got.name : `${got.name}.html` };
+    const got = await fetchPublic(s.link, { allowed: (m) => m === "text/html", most: MOST_EMAIL, seconds: LINK_SECONDS, accept: "text/html", shown: shownFor(kind) });
+    page = { bytes: htmlInCharset(got.bytes, got.charset), mime: got.mime, name: /\.html?$/i.test(got.name) ? got.name : `${got.name}.html` };
     read.push(page);
   }
   let email: Email;
@@ -205,7 +209,7 @@ async function emailSubject(here: { token: string; team: NonNullable<TeamId> }, 
   if (!ADDRESS.test(from)) return bad("Type the From address as name@example.com.");
   // Everything is checked: now the link's page and the pictures are kept.
   if (page) files.push({ name: page.name, mime: page.mime, size: page.bytes.byteLength, asset: await keep(here, page) });
-  const pictures = await fetchImages(picturesOf(email, s.link));
+  const pictures = await fetchImages(picturesOf(email, s.link), s.link ? LINK_SECONDS - (Date.now() - began) / 1000 : undefined);
   const kept = await Promise.allSettled(pictures.map(async (p, n) => {
     const name = `remote-${n + 1}.${EXTENSIONS[p.mime]}`;
     return { name, mime: p.mime, size: p.bytes.byteLength, asset: await keep(here, { bytes: p.bytes, mime: p.mime, name }), source: p.url };
