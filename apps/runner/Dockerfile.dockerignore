@@ -3,6 +3,7 @@
 !pnpm-lock.yaml
 !package.json
 !packages/engine
+!packages/email
 !packages/errors
 !packages/scenes
 !apps/cloud
