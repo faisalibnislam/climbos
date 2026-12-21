@@ -16,7 +16,7 @@ export async function GET(request: NextRequest) {
   const email = await addressFor(p.get("code") ?? "", saved.verifier);
   if (!email) return back("failed", saved.next);
   const h = request.headers;
-  const r = await cloud("auth.google", { email, ip: ipOf(h), client: saved.mac || isMacApp(h) ? "mac" : "web", device: deviceName(h.get("user-agent") ?? "") }).catch(() => null);
+  const r = await cloud("auth.google", { email, ip: ipOf(h), client: saved.mac || isMacApp(h) ? "mac" : "web", device: saved.mac ? "climbOS on Mac" : deviceName(h.get("user-agent") ?? "") }).catch(() => null);
   if (!r) return back("failed", saved.next);
   if (!r.ok) return back("reason" in r ? r.reason : "failed", saved.next);
   if (saved.mac) return NextResponse.redirect(`${MAC_RETURN}?${new URLSearchParams({ ticket: ticket(r.token, saved.mac, saved.next) })}`);
