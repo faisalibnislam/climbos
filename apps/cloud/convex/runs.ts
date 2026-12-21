@@ -468,7 +468,7 @@ export const save = internalMutation({
     const over = args.status && ["finished", "failed", "interrupted"].includes(args.status);
     if (over) Object.assign(change, { lease: undefined, leaseUntil: undefined, command: undefined, pause: undefined, stage: undefined });
     await ctx.db.patch(run._id, change);
-    if (args.memories) await keepMemories(ctx, run, args.memories);
+    if (over && args.memories) await keepMemories(ctx, run, args.memories);
     if (args.status && args.status !== run.status && !run.deletedAt) {
       const event = args.status === "finished" ? "run.finished" : args.status === "paused" ? "run.paused" : args.status === "failed" || args.status === "interrupted" ? "run.failed" : null;
       if (event) await announce(ctx, run.team, event, { ...summary({ ...run, ...change }), id: run.uuid });

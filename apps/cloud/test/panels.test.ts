@@ -60,16 +60,16 @@ const create = (t: T, who: Who, extra: Record<string, unknown> = {}) =>
 const row = (t: T, uuid: string) => t.run(async (c) => (await c.db.query("runs").withIndex("by_uuid", (q) => q.eq("uuid", uuid)).unique())!);
 const notes = (t: T) => t.run(async (c) => c.db.query("panelNotes").collect());
 type Memory = { person: string; line: string };
-const save = async (t: T, uuid: string, memories: Memory[] | undefined, status: "finished" | "interrupted" = "finished") => {
+const save = async (t: T, uuid: string, memories: Memory[] | undefined, status: Doc<"runs">["status"] | undefined) => {
   const run = await row(t, uuid), lease = "lease";
   await t.run(async (c) => { await c.db.patch(run._id, { status: "running", lease, leaseUntil: Date.now() + 60_000 }); });
-  await t.mutation(i.runs.save, { uuid, by: { lease }, visits: [], done: 5, status, ...(memories ? { memories } : {}) });
+  await t.mutation(i.runs.save, { uuid, by: { lease }, visits: [], done: 5, ...(status ? { status } : {}), ...(memories ? { memories } : {}) });
 };
 /** A finished test on a panel, a minute after the one before. */
 async function play(t: T, who: Who, panel: Id<"panels">, memories?: Memory[], extra: Record<string, unknown> = {}) {
   vi.setSystemTime(Date.now() + 60_000);
   const { uuid } = await create(t, who, { panel, ...extra });
-  await save(t, uuid, memories);
+  await save(t, uuid, memories, "finished");
   return uuid;
 }
 const begin = (t: T, who: Who, panel: Id<"panels">) => t.query(i.panels.start, { ...who, panel });
@@ -135,16 +135,19 @@ describe("what a panel remembers", () => {
     ]);
     const kept = { p1: ["x".repeat(MEMORY_LENGTH)], p2: ["one line only"], p4: ["y".repeat(MEMORY_LENGTH - 1)] };
     expect((await begin(t, ann, panel)).remembers).toEqual(kept);
-    await save(t, uuid, [{ person: "p1", line: "later" }, { person: "p5", line: "new" }]);
+    await save(t, uuid, [{ person: "p1", line: "later" }, { person: "p5", line: "new" }], "finished");
     expect((await begin(t, ann, panel)).remembers).toEqual(kept);
   });
   test("a stopped test's finishers keep their line; a test without a panel, or without memories, leaves none", async () => {
     const t = start(), ann = await join(t, "ann@x.test"), panel = await make(t, ann);
     const { uuid: plain } = await create(t, ann);
-    await save(t, plain, [{ person: "p1", line: "no" }]);
+    await save(t, plain, [{ person: "p1", line: "no" }], "finished");
     await play(t, ann, panel);
     expect(await notes(t)).toEqual([]);
     const { uuid } = await create(t, ann, { panel });
+    // Nothing is kept while the test is still going.
+    for (const status of [undefined, "running", "paused"] as const) await save(t, uuid, [{ person: "p1", line: "too early" }], status);
+    expect(await notes(t)).toEqual([]);
     await save(t, uuid, [{ person: "p1", line: "yes" }], "interrupted");
     expect((await begin(t, ann, panel)).remembers).toEqual({ p1: ["yes"] });
   });
@@ -154,7 +157,7 @@ describe("what a panel remembers", () => {
     await play(t, ann, panel, [{ person: "p1", line: "two" }]);
     await t.mutation(i.runs.remove, { ...ann, uuid: first });
     expect((await begin(t, ann, panel)).remembers).toEqual({ p1: ["two"] });
-    await save(t, first, [{ person: "p1", line: "back" }]);
+    await save(t, first, [{ person: "p1", line: "back" }], "finished");
     expect((await begin(t, ann, panel)).remembers).toEqual({ p1: ["two"] });
   });
   test("deleting a website removes its panels, old and new, and what they remember; nothing else, and not a panel made since", async () => {
@@ -256,7 +259,7 @@ describe("who may use a panel, and for what", () => {
     expect(await code(begin(t, ann, panel))).toBe("invalid");
     expect(await t.query(i.panels.ofHost, { ...ann, host: HOST })).toBeNull();
     // A test that was under way still leaves its memories, and the website may have a new panel.
-    await save(t, uuid, [{ person: "p1", line: "one" }]);
+    await save(t, uuid, [{ person: "p1", line: "one" }], "finished");
     expect(await notes(t)).toHaveLength(1);
     expect(await make(t, ann)).not.toBe(panel);
   });
