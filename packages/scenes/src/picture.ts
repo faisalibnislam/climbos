@@ -67,3 +67,6 @@ export function pictureSize(bytes: Uint8Array, mime: string): Size | null {
   if (!size || size.width < 1 || size.height < 1 || size.width > MOST_SIDE || size.height > MOST_SIDE || size.width * size.height > MOST_PIXELS) return null;
   return size;
 }
+
+/** Whether a file may be shown as a picture. */
+export const shown = (file: { bytes: Uint8Array; mime: string }): boolean => pictureSize(file.bytes, file.mime) !== null;

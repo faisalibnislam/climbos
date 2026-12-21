@@ -1,11 +1,18 @@
 import { KINDS, type Device, type Shown, type Subject } from "@climbos/engine";
 import type { Email } from "@climbos/email";
+import { articleScene } from "./article.ts";
+import { feedScene } from "./feed.ts";
 import { inboxScene } from "./inbox.ts";
 import { pageScene } from "./page.ts";
+import { profileScene } from "./profile.ts";
 import { resultsScene } from "./results.ts";
+import { screensScene } from "./screens.ts";
 
 export { escape } from "./html.ts";
 export { fillers, type Filler } from "./fillers.ts";
+export { cueAt, cuesOf, framesOf, frameTimes, speechOf, videoInfo, videoRefusal, VIDEO_MIMES, type Cue } from "./media.ts";
+export { pictureSize, shown } from "./picture.ts";
+export { articleScene, feedScene, profileScene, screensScene };
 export { INBOX_OTHERS } from "@climbos/engine";
 export { bankResults, fitResults, namesBrand, REAL_BRANDS, type Organic, type OtherAd, type Own, type Results } from "./results-bank.ts";
 export { resultsFor, resultsScene } from "./results.ts";
@@ -17,7 +24,8 @@ export const SCENE_URL = `https://${SCENE_HOST}/`;
 
 // `from` is the subject file a rendered PDF page came from (name "page-N.png").
 // `late` marks a page or file the time ran out for: it has no bytes, and the scene says so.
-export type SceneFile = { name: string; mime: string; bytes: Uint8Array; from?: string; late?: boolean };
+// `at` is the second a video's still frame was taken (name "frame-N.jpg", `from` the video's name). What is said in it is "speech.json", `from` the video too, holding cues.
+export type SceneFile = { name: string; mime: string; bytes: Uint8Array; from?: string; late?: boolean; at?: number };
 // html is the page; files are what it asks for, keyed by path under /f/ (PDF pages) and /f/i/ (uploaded pictures).
 // An inbox scene also has its other pages here (/email, /email/reply, /other/1, …) and its pictures under /f/cid/ and /f/r/.
 // A results page has the pages its clicks end on (/ad/own, /ad/2, /result/5, /search).
@@ -25,9 +33,13 @@ export type SceneFile = { name: string; mime: string; bytes: Uint8Array; from?: 
 // `message` picks out the email itself on that page (its header and body), so the audit's text leaves out the mail app's own words.
 export type Scene = { html: string; files: Map<string, SceneFile>; read?: string; message?: string; email?: Email };
 
+const DRAWN = { feed: feedScene, article: articleScene, profile: profileScene, screens: screensScene };
+
 // `shown` is the ad's words this searcher is given (adShown in the engine): the scene can't work them out, as they depend on the whole setup.
 export function scene(subject: Subject, files: SceneFile[], device: Device, email?: Email, shown?: Shown): Scene {
   if (KINDS[subject.type]?.serp) return resultsScene(subject, device, shown);
+  const own = KINDS[subject.type]?.scene;
+  if (own) return DRAWN[own](subject, files, device);
   const inbox = KINDS[subject.type]?.inbox;
   return inbox ? inboxScene(subject, files, device, email ?? plain(subject), inbox) : pageScene(subject, files, device);
 }

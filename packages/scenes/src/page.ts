@@ -1,5 +1,6 @@
 import type { Device, Subject } from "@climbos/engine";
 import { escape } from "./html.ts";
+import { shown as isPicture } from "./picture.ts";
 import { shell } from "./shell.ts";
 import type { Scene, SceneFile } from "./index.ts";
 
@@ -42,6 +43,8 @@ export function pageScene(subject: Subject, files: SceneFile[], _device: Device)
       const f = files.find((x) => x.name === sf.name && x.from === undefined);
       if (!f) { body += missing(sf.name); continue; }
       if (f.late) { body += slow(sf.name); continue; }
+      // A file that isn't the picture it says it is, or is far too big, is never served.
+      if (!isPicture(f)) { body += missing(sf.name); continue; }
       // Pictures have a folder of their own, so one named page-1.png never takes a PDF page's place.
       const path = `/f/i/${encodeURIComponent(sf.name)}`;
       out.set(path, f);
