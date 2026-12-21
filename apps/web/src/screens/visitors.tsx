@@ -9,6 +9,8 @@ import { Button, Card, Check, Confirm, cx, Empty, Field, Icon, Menu, Notice, Num
 import { ChatJob, queueChat, useChatChoice } from "./chat-app";
 import { EVERYDAY, useApp, type Set, spends } from "./app";
 import { isBuiltIn, useSets } from "./sets";
+import { BasedOn, CustomerNotes } from "./visitors-notes";
+import { useNoteFiles } from "@/lib/notes";
 
 /** A visitor's picture, made by AI. It only ever stands beside the name. Initials show when it can't load. */
 export function Badge({ person, size = 32 }: { person: Persona; size?: number }) {
@@ -185,13 +187,19 @@ function Count({ value, onChange, most, disabled }: { value: number; onChange: (
 function Write({ set, onClose, onDone }: { set: Set; onClose: () => void; onDone: (group: string) => void }) {
   const { team } = useApp(), room = 50 - set.people.length, [where, setWhere] = useState<"here" | "new">(room > 0 ? "here" : "new"), [name, setName] = useState("");
   const most = where === "here" ? room : 50, [audience, setAudience] = useState(set.about), [count, setCount] = useState(Math.min(10, room > 0 ? room : 10)), { busy, error, act } = useAct(), work = useRef<AbortController | null>(null);
-  const n = Math.min(count, most), ok = audience.trim() && n >= 1 && (where === "here" || name.trim()), { chat, picker } = useChatChoice(), [job, setJob] = useState<string | null>(null);
+  const [fromCustomers, setFromCustomers] = useState(false), [pasted, setPasted] = useState(""), notes = useNoteFiles(team);
+  // Notes count once they are all uploaded. With notes, the description may stay empty.
+  const noted = fromCustomers && (pasted.trim().length > 0 || notes.files().length > 0), notesReady = !fromCustomers || notes.ready();
+  const n = Math.min(count, most), ok = (audience.trim() || noted) && notesReady && n >= 1 && (where === "here" || name.trim()), { chat, picker } = useChatChoice(), [job, setJob] = useState<string | null>(null);
   const write = () => act(async () => {
-    if (chat) { setJob(await queueChat(team, chat, { kind: "visitors", audience: audience.trim(), count: n, ...(where === "here" ? { set: set.id } : { name: name.trim() }) })); return; }
+    const from = noted ? { notes: pasted.trim(), files: notes.ids() } : {};
+    // The server deletes the files once it has read them, whether or not writing works.
+    const read = <T,>(p: Promise<T>) => p.finally(() => { if (noted) notes.used(); });
+    if (chat) { setJob(await read(queueChat(team, chat, { kind: "visitors", audience: audience.trim(), count: n, ...from, ...(where === "here" ? { set: set.id } : { name: name.trim() }) }))); return; }
     const stop = (work.current = new AbortController());
-    const people = await call("people.write", { team, audience: audience.trim(), count: n }, stop.signal);
+    const { people, basedOn } = await read(call("people.write", { team, audience: audience.trim(), count: n, ...from }, stop.signal));
     const id = where === "here" ? set.id : crypto.randomUUID();
-    await call("people.save", where === "here" ? { team, id, name: set.name, people: [...set.people, ...people] } : { team, id, name: name.trim(), about: audience.trim().slice(0, 200), people });
+    await call("people.save", where === "here" ? { team, id, name: set.name, people: [...set.people, ...people], ...(basedOn ? { basedOn } : {}) } : { team, id, name: name.trim(), about: audience.trim().slice(0, 200), people, ...(basedOn ? { basedOn } : {}) });
     refresh("runs.sets", "credits.balance");
     onDone(id);
   });
@@ -200,9 +208,10 @@ function Write({ set, onClose, onDone }: { set: Set; onClose: () => void; onDone
     <Sheet open title="Create visitors" onClose={close} onSubmit={() => { if (ok) void write(); }} footer={<><Button onClick={close}>Cancel</Button><Button kind="primary" icon="sparkles" type="submit" disabled={busy || !ok || job !== null}>{busy ? "Creating…" : chat ? `Hand to ${chat}` : `Create ${plural(n, "visitor", "visitors")}`}</Button></>}>
       <div className={cx("flex flex-col gap-4", busy && "[&_input]:opacity-55 [&_textarea]:opacity-55")}>
         <label className="flex flex-col gap-1.5"><span className="font-medium">Who they are</span>
-          <TextArea autoFocus label="Audience" disabled={busy} maxLength={2000} placeholder="Independent café owners in Spain and Portugal who do their own bookkeeping" value={audience} onChange={setAudience} />
+          <TextArea autoFocus label="Audience" disabled={busy} maxLength={2000} placeholder={noted ? "Optional with notes: people like the customers in them" : "Independent café owners in Spain and Portugal who do their own bookkeeping"} value={audience} onChange={setAudience} />
           <span className="text-meta text-fg-2">Everyone fits what you write here. Claude varies the rest.</span>
         </label>
+        <CustomerNotes on={fromCustomers} onTurn={(on) => { setFromCustomers(on); if (!on) notes.forget(); }} text={pasted} onText={setPasted} files={notes.files()} onAdd={notes.add} onRemove={notes.remove} onRetry={notes.retry} disabled={busy || job !== null} />
         <div className="flex flex-col gap-1.5">
           <span className="font-medium">Where they go</span>
           <Radios<"here" | "new"> label="Where they go" value={where} onChange={(v) => { if (!busy && (v === "new" || room > 0)) setWhere(v); }} options={[
@@ -215,7 +224,7 @@ function Write({ set, onClose, onDone }: { set: Set; onClose: () => void; onDone
         {picker && !job && <div className="flex items-center justify-between gap-3"><span className="font-medium">Done by</span>{picker}</div>}
         {job && <ChatJob uuid={job} done={(j) => { if (j.status !== "done") return; refresh("runs.sets"); onDone((JSON.parse(j.result ?? "{}") as { set?: string }).set ?? set.id); }} />}
         {error && <Notice text={error} />}
-        {busy && <Waiting now text={`Claude is creating ${plural(n, "visitor", "visitors")}. This can take a minute.`} />}
+        {busy && <Waiting now text={noted ? `Claude is reading your notes and creating ${plural(n, "visitor", "visitors")}. This can take a minute.` : `Claude is creating ${plural(n, "visitor", "visitors")}. This can take a minute.`} />}
       </div>
     </Sheet>
   );
@@ -242,6 +251,7 @@ function Details({ set, ready, onSave }: { set: Set; ready: boolean; onSave: (na
           <span>{about.length} of 200 characters</span>
           {set.people.length ? <Button size="small" icon="sparkles" disabled={!ready || busy} onClick={() => void describe()}>{busy ? "Writing…" : "Write for me"}</Button> : <span>Claude can describe the group once it has people.</span>}
         </div>
+        <BasedOn line={set.basedOn} />
         {error && <Notice text={error} />}
       </div>
     </section>
@@ -255,7 +265,7 @@ function NewGroup({ from, onClose, onDone }: { from: Set; onClose: () => void; o
   const make = () => act(async () => {
     const stop = (work.current = new AbortController()), id = crypto.randomUUID(), text = about.trim();
     setStep(fill === "write" ? `Claude is creating ${plural(count, "visitor", "visitors")}. This can take a minute.` : "Making the group");
-    const people = fill === "write" ? await call("people.write", { team, audience: text, count }, stop.signal) : fill === "copy" ? from.people : [];
+    const people = fill === "write" ? (await call("people.write", { team, audience: text, count }, stop.signal)).people : fill === "copy" ? from.people : [];
     let described = text;
     if (!described && people.length) { setStep("Claude is describing the group"); described = await call("people.describe", { team, people }, stop.signal).catch(() => ""); }
     await call("people.save", { team, id, name: name.trim(), about: described, people });

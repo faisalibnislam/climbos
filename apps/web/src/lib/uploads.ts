@@ -8,7 +8,7 @@ import { refuseFile } from "@/lib/test-types";
 
 const DIDNT_FINISH = "The upload didn’t finish. Try again.";
 /** A file on its way. Taking it away marks it cancelled, so a step that ends later does nothing. */
-type Job = { file: File; cancelled: boolean; request?: XMLHttpRequest };
+export type Job = { file: File; cancelled: boolean; request?: XMLHttpRequest };
 const jobs = new Map<string, Job>(), listeners = new Set<() => void>();
 
 function patchFiles(change: (files: DraftFile[]) => DraftFile[]) {
@@ -24,33 +24,44 @@ export function useDraftChanges(changed: () => void) {
   useEffect(() => { listeners.add(changed); return () => void listeners.delete(changed); }, [changed]);
 }
 
+/**
+ * One file to the cloud: a place to put it, the file itself with its progress, then the cloud keeps it for the team.
+ * Gives the cloud's id, or null once the job is cancelled: then nothing more is sent and nothing is kept.
+ */
+export async function uploadAsset(team: TeamId, job: Job, mime: string, progress: (share: number) => void): Promise<string | null> {
+  const where = await call("assets.uploadUrl", { team });
+  if (job.cancelled) return null;
+  const stored = await new Promise<string | null>((done, failed) => {
+    const x = new XMLHttpRequest();
+    job.request = x;
+    x.open("POST", where);
+    x.setRequestHeader("content-type", mime);
+    x.upload.onprogress = (e) => { if (e.lengthComputable && !job.cancelled) progress(e.loaded / e.total); };
+    x.onload = () => {
+      let id: unknown;
+      try { id = x.status < 300 ? (JSON.parse(x.responseText) as { storageId?: unknown }).storageId : undefined; } catch { id = undefined; }
+      if (typeof id === "string" && id) done(id); else failed(new Error(DIDNT_FINISH));
+    };
+    x.onerror = () => failed(new Error("The file didn’t arrive. Check the connection and try again."));
+    x.onabort = () => done(null);
+    x.send(job.file);
+  });
+  if (stored === null || job.cancelled) return null;
+  const id = await call("assets.add", { team, file: stored as never, name: job.file.name, mime, size: job.file.size });
+  return job.cancelled ? null : id;
+}
+/** A failed upload in plain words. */
+export const uploadError = (e: unknown) => (e instanceof Error && e.message ? e.message : DIDNT_FINISH);
+
 /** Sends the file of one job. Nothing more happens once it is cancelled: no upload, and nothing kept by the cloud. */
 async function send(team: TeamId, key: string, job: Job) {
   try {
-    const where = await call("assets.uploadUrl", { team });
-    if (job.cancelled) return;
-    const stored = await new Promise<string | null>((done, failed) => {
-      const x = new XMLHttpRequest();
-      job.request = x;
-      x.open("POST", where);
-      x.setRequestHeader("content-type", job.file.type);
-      x.upload.onprogress = (e) => { if (e.lengthComputable && !job.cancelled) patch(key, { progress: e.loaded / e.total }); };
-      x.onload = () => {
-        let id: unknown;
-        try { id = x.status < 300 ? (JSON.parse(x.responseText) as { storageId?: unknown }).storageId : undefined; } catch { id = undefined; }
-        if (typeof id === "string" && id) done(id); else failed(new Error(DIDNT_FINISH));
-      };
-      x.onerror = () => failed(new Error("The file didn’t arrive. Check the connection and try again."));
-      x.onabort = () => done(null);
-      x.send(job.file);
-    });
-    if (stored === null || job.cancelled) return;
-    const id = await call("assets.add", { team, file: stored as never, name: job.file.name, mime: job.file.type, size: job.file.size });
-    if (job.cancelled) return;
+    const id = await uploadAsset(team, job, job.file.type, (progress) => patch(key, { progress }));
+    if (id === null) return;
     jobs.delete(key);
     patch(key, { id, progress: 1, error: undefined });
   } catch (e) {
-    if (!job.cancelled) patch(key, { error: e instanceof Error && e.message ? e.message : DIDNT_FINISH });
+    if (!job.cancelled) patch(key, { error: uploadError(e) });
   }
 }
 
