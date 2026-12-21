@@ -9,6 +9,7 @@ import { scene as draw, SCENE_URL, pictureSize, type Scene, type SceneFile } fro
 import { webkit, type Browser as Engine, type Route } from "playwright";
 import { CloudBrowser } from "./browser.ts";
 import type { Proxy } from "./net.ts";
+import { shrunk } from "./shrink.ts";
 import { UNREAD_VIDEO, videoFrames } from "./video.ts";
 import { TimeUp, within } from "./within.ts";
 
@@ -73,6 +74,8 @@ export async function subjectFiles(subject: Subject, get: (asset: string, signal
   const out: SceneFile[] = [], until = o.until ?? Date.now() + FILES_SECONDS * 1000, kind = KINDS[subject.type], shows = kind?.shows ?? (() => false);
   // A post shows one video, its first.
   const video = subject.files.find((f) => isVideo(f.mime));
+  // Large photos are made smaller, which nobody can see. A banner keeps its exact size, an email its own files, and a picture the scene would refuse stays refused.
+  const smaller = (bytes: Uint8Array, f: SubjectFile) => isPicture(f.mime) && (subject.type === "page" || (kind?.scene !== undefined && kind.scene !== "article" && pictureSize(bytes, f.mime) !== null));
   let left = MOST_PAGES;
   for (const f of subject.files.filter((f) => shows(f.mime))) {
     o.signal?.throwIfAborted();
@@ -91,7 +94,7 @@ export async function subjectFiles(subject: Subject, get: (asset: string, signal
     const bytes = await get(f.asset, AbortSignal.any([...(o.signal ? [o.signal] : []), AbortSignal.timeout(time)]));
     o.signal?.throwIfAborted();
     if (!bytes) { if (Date.now() >= until) out.push(late); continue; }
-    if (!isPdf(f)) { out.push({ name: f.name, mime: f.mime, bytes }); continue; }
+    if (!isPdf(f)) { out.push({ name: f.name, mime: f.mime, bytes: smaller(bytes, f) ? await shrunk(bytes) : bytes }); continue; }
     const read = await pdfPages(bytes, left, o.engine, { signal: o.signal, until }).catch((e: unknown) => { if (o.signal?.aborted) throw e; return null; });
     if (!read) { if (Date.now() >= until) out.push(late); continue; }
     const drawn = read.pages.length, room = left, cut = drawn < Math.min(read.total, room);
