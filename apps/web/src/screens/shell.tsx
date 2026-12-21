@@ -14,6 +14,7 @@ import { Avatar, TeamAvatar } from "@/ui/avatar";
 import { AppContext, type App, type Me, type TeamId, useApp } from "./app";
 import { Assistant } from "./assistant";
 import { Bell } from "./comments";
+import { StartNote } from "./start-note";
 import { useSets } from "./sets";
 import { CodeField } from "./sign-in";
 import { MacNav } from "./mac-nav";
@@ -150,7 +151,7 @@ export function Shell({ first, children }: { first: Me; children: ReactNode }) {
         <aside className="relative hidden shrink-0 md:block" style={{ width }}>{mac && <MacNav />}<Sidebar /><SidebarResizer width={width} onChange={setWidth} /></aside>
         <div className="flex min-w-0 flex-1 flex-col p-2 md:pl-0">
           <div className="flex h-10 shrink-0 items-center gap-2 px-1 pb-2 md:hidden"><IconButton name="bars" title="Menu" kind="ghost" onClick={() => setMenu(true)} /><Logo size={16} /></div>
-          <main className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-panel border border-line-2 bg-surface"><Invites /><div key={team.id} className="flex min-h-0 flex-1 flex-col">{children}</div></main>
+          <main className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-panel border border-line-2 bg-surface"><Invites /><StartNote /><div key={team.id} className="flex min-h-0 flex-1 flex-col">{children}</div></main>
         </div>
       </div>
       <Dialog.Root open={menu} onOpenChange={setMenu}><Dialog.Portal><Dialog.Backdrop className="fixed inset-0 z-30 bg-scrim" /><Dialog.Popup aria-label="Menu" className="fixed inset-y-0 left-0 z-30 w-68 bg-shell shadow-lg outline-none"><Sidebar /></Dialog.Popup></Dialog.Portal></Dialog.Root>

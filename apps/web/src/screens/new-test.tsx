@@ -20,6 +20,7 @@ import { MoreCompetitors } from "./compare-extra";
 import { ChatPrompt, RunOn, useChatApp, useLocalMcp } from "./chat-app";
 import { afterStart, fromLink, macPlaysAds, macPlaysConfirm, macPlaysEmails, macPlaysPages, offersConfirm, offersMac, waitsForMac, pageOf, pickType, subjectStart, TypePicker } from "./new-test-types";
 import { edited } from "@/lib/templates";
+import { noteStart } from "./start-note";
 import { isInbox, SubjectForm, subjectWhy } from "./new-test-email";
 import { AdForm, isSerp, StartState, testsLanding } from "./new-test-ad";
 import { addFiles, removeFile, retryFile, useDraftChanges } from "@/lib/uploads";
@@ -109,9 +110,12 @@ function Starting() {
       : many ? await call("tests.startAudiences", { ...test, ...(chat ? { chat, signedIn: false } : {}), macPages: macPlaysPages(macInfo) || undefined, macEmails: macPlaysEmails(macInfo) || undefined, macAds: macPlaysAds(macInfo) || undefined }) : await call("tests.start", { ...test, place: here ? "mac" : undefined, macPages: macPlaysPages(macInfo) || undefined, macEmails: macPlaysEmails(macInfo) || undefined, macAds: macPlaysAds(macInfo) || undefined, macConfirm: macPlaysConfirm(macInfo) || undefined, ...(chat ? { chat, signedIn: false } : {}), other: two ? { url: d.other, relation: d.kind as "competitor" | "versions", ...(typed.length ? { more: typed } : {}) } : undefined });
     draft.now = afterStart(draft.now);
     refresh("runs.list", "schedules.list", "projects.list");
-    if (run && "runs" in run) { if (chat) await playHere(team, run.runs[0]!).catch(() => undefined); go(`/app/studies/${run.study}`); return; }
-    if (run && here) await playHere(team, run.uuid).catch((e: unknown) => { go(`/app/tests/${run.uuid}`); throw e; });
-    go(!run ? "/app/schedules" : run.pair ? `/app/compare/${run.pair}` : `/app/tests/${run.uuid}`);
+    if (run && "runs" in run) { if (chat) await playHere(team, run.runs[0]!).catch(() => undefined); noteStart(run, `/app/studies/${run.study}`); go(`/app/studies/${run.study}`); return; }
+    const next = !run ? "/app/schedules" : run.pair ? `/app/compare/${run.pair}` : `/app/tests/${run.uuid}`;
+    // Something to know about the start, such as an earlier results page that couldn't be reused, is said on the next page.
+    noteStart(run, next);
+    if (run && here) await playHere(team, run.uuid).catch((e: unknown) => { noteStart(run, `/app/tests/${run.uuid}`); go(`/app/tests/${run.uuid}`); throw e; });
+    go(next);
   });
   const label = busy ? (scheduled ? "Saving…" : "Starting…") : scheduled ? "Schedule tests" : two ? (sites > 2 ? `Start ${sites} tests` : "Start both tests") : landing ? "Start both tests" : quick ? "Start quick check" : many ? `Start ${picked.length} tests` : "Start test";
   return (
