@@ -9,7 +9,7 @@ import { Button, ButtonLink, Confirm, cx, Empty, Icon, type IconName, Meter, Not
 import { ChatLink, useChatStatus } from "./chat-app";
 import { describeChatTest } from "@/lib/chat-link";
 import { blank, draft, EVERYDAY, type TeamId, useApp, manages, spends } from "./app";
-import { LiveDetail, liveWords } from "./live";
+import { LiveDetail, liveWords, stageOf, unfinishedText } from "./live";
 import { wordsOf } from "@/lib/test-types";
 import { Report } from "./report";
 import { againOf } from "./new-test-types";
@@ -87,7 +87,7 @@ function Live({ run, info, again }: { run: Run; info: Stored; again: () => void 
   const watch = Boolean(chat && mac && info.mine && !ending), { status: chatNow, now } = useChatStatus(watch);
   const link = watch && chatNow !== undefined ? describeChatTest({ app: chat!, uuid: info.uuid, status: chatNow, now, waitingSince: info.updatedAt, held: info.held }) : null, forChat = Boolean(link?.waiting) && !paused;
   const who = wordsOf(run.setup);
-  const visiting = run.site !== undefined && run.visits.some((v) => !is(v.status, "waiting")), stage = ending ? "Finishing" : (idle || forChat) && chat ? `Waiting for ${chat}` : idle ? "Waiting for the Mac that started it" : info.status === "queued" && info.place === "cloud" ? "Waiting for a free spot. Tests start in the order they were asked for." : visiting && done < all ? `${done} of ${plural(all, who.one)} done` : info.stage || "Getting ready";
+  const visiting = run.site !== undefined && run.visits.some((v) => !is(v.status, "waiting")), stage = ending ? "Finishing" : (idle || forChat) && chat ? `Waiting for ${chat}` : idle ? "Waiting for the Mac that started it" : info.status === "queued" && info.place === "cloud" ? "Waiting for a free spot. Tests start in the order they were asked for." : visiting && done < all ? `${done} of ${plural(all, who.one)} done` : stageOf(run.setup, info.stage) || "Getting ready";
   return (
     <>
       <PageHeader width={WIDE} project={info.host} title={run.setup.subject?.title ?? info.host} subtitle={stage}>
@@ -142,7 +142,7 @@ function Unfinished({ run, info, again, testAgain }: { run: Run; info: Stored; a
   return (
     <>
       <PageHeader project={info.host} title={run.setup.subject?.title ?? info.host} subtitle={when(info.date)} />
-      <Empty icon="circle-exclamation" title="This test didn’t finish" text={`${run.failure ?? (done ? "It was stopped before the report was written." : "It was stopped before any visitor finished.")}${done ? ` ${done} of ${plural(run.visits.length, "visitor")} finished.` : ""}`}>
+      <Empty icon="circle-exclamation" title="This test didn’t finish" text={unfinishedText(run, done)}>
         <Button onClick={testAgain}>Test again</Button>
         {can && <Button kind="primary" disabled={busy} onClick={() => void act(async () => { await call("runs.control", { team, uuid: info.uuid, command: "finish" }); if (info.place === "mac") await playHere(team, info.uuid); again(); refresh("runs.list"); })}>Write report from {done} finished</Button>}
       </Empty>
