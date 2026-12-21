@@ -41,6 +41,8 @@ export function estimateJob(job: Job, use: ModelUse, visitors: number) {
 /** The jobs that make up a test. The others happen before or after it. */
 export const inTest: Job[] = ["prepare", "situations", "visitors", "report", "check"];
 export const estimate = (use: ModelUse, visitors: number) => inTest.reduce((n, j) => n + estimateJob(j, use, visitors), 0);
+/** A rough cost in dollars of a second group of three: their reasons, their visits, their own report and the comparison. */
+export const estimateConfirm = (use: ModelUse) => (["situations", "visitors", "report", "check"] as const).reduce((n, j) => n + estimateJob(j, use, 3), 0);
 
 export type Block = { type: string; [key: string]: Json | undefined };
 export type Message = { role: "user" | "assistant"; content: Json };

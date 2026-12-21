@@ -4,7 +4,7 @@ import { kindOf } from "./kinds/index.ts";
 import { type Brain, ClaudeError, type Waits, dollars, type Reply, type Request } from "./claude.ts";
 import { ENGINE_VERSION, promptsMark } from "./prompts.ts";
 import { settle } from "./settle.ts";
-import { completed, isComplete, type Analysis, type Audit, type Leaning, type Run, type Setup, type Visit } from "./types.ts";
+import { completed, deviceFor, isComplete, newVisit, type Analysis, type Audit, type Leaning, type Run, type Setup, type Visit } from "./types.ts";
 import { playVisit, type Browsers } from "./visitor.ts";
 
 export type Pause = "owner" | Waits;
@@ -91,6 +91,7 @@ export class RunEngine {
     }
     if (this.broken) throw this.broken;
     for (const v of run.visits) if (!("finished" in v.status) && !("failed" in v.status)) { v.status = { stopped: {} }; this.keep(v); }
+    for (const v of run.confirm?.visits ?? []) if (!("finished" in v.status) && !("failed" in v.status)) v.status = { stopped: {} };
     this.pause = null;
     this.progress = null;
     await this.save();
@@ -118,14 +119,39 @@ export class RunEngine {
     }
     await this.at({ stage: "visiting" });
     signal.throwIfAborted();
-    try { await this.sendVisitors(); } catch (e) { if (!(e instanceof Stopped) || signal.aborted) throw e; }
+    try { await this.sendVisitors(run.visits, (v) => this.keep(v)); } catch (e) { if (!(e instanceof Stopped) || signal.aborted) throw e; }
+    if (run.setup.confirm && !this.ending) await this.confirmPass();
   }
 
-  private async sendVisitors() {
+  /**
+   * A second group of three plays the same test, so the report can say which findings came up again. Its visits stay in `run.confirm`, out of every count.
+   * Their spending keeps to the test's limit. A failure here is noted and takes nothing away from the first group's report.
+   */
+  private async confirmPass() {
+    const { run } = this, { setup } = run, { signal } = this.all, kind = kindOf(setup);
+    const confirm = (run.confirm ??= { visits: setup.confirm!.personas.map((p, n) => newVisit(`C${String(n + 1).padStart(2, "0")}`, p, deviceFor(setup, p))), findings: [] });
+    await this.at({ stage: "visiting", detail: `A second group of ${confirm.visits.length} checks the findings` });
+    try {
+      if (setup.mode === "motivation" && confirm.visits.some((v) => !v.situation)) {
+        const reasons = await new Analyst(this.brain, setup.situationModel ?? setup.prepareModel ?? setup.reportModel, signal).situations(confirm.visits, run.site!, kind);
+        for (const v of confirm.visits) v.situation ||= reasons.get(v.id) ?? `A link to this ${kind.noun} caught your eye while you were online.`;
+        await this.save();
+      }
+      // Stored with the rest of the run once each visit ends, rather than one visit at a time.
+      await this.sendVisitors(confirm.visits, () => {});
+    } catch (e) {
+      signal.throwIfAborted();
+      if (!(e instanceof Stopped)) confirm.failed = e instanceof Error ? e.message : String(e);
+    }
+    await this.save();
+  }
+
+  /** Plays the visits of `list` that haven't ended. `keep` stores one visit as it goes. */
+  private async sendVisitors(list: Visit[], keep: (v: Visit) => void) {
     const { run } = this, { signal } = this.visitors;
     // After a restart, visitors who finished or failed stay as they are.
-    const waiting = run.visits.filter((v) => !isComplete(v) && !("failed" in v.status));
-    const put = (v: Visit) => { const n = run.visits.findIndex((x) => x.id === v.id); run.visits[n] = v; this.keep(v); };
+    const waiting = list.filter((v) => !isComplete(v) && !("failed" in v.status));
+    const put = (v: Visit) => { const n = list.findIndex((x) => x.id === v.id); list[n] = v; keep(v); };
     let fatal: unknown = null;
     const worker = async () => {
       for (let v = waiting.shift(); v && !fatal; v = waiting.shift()) {
@@ -133,12 +159,12 @@ export class RunEngine {
         try {
           signal.throwIfAborted();
           const done = await playVisit(visit, { setup: run.setup, brain: this.brain, browsers: this.tools.browsers, signal, save: (jpeg, name) => this.queue(() => this.tools.store.image(name, jpeg)), update: put, purpose: run.site?.purpose });
-          run.visits[run.visits.findIndex((x) => x.id === done.id)] = done;
+          list[list.findIndex((x) => x.id === done.id)] = done;
           await this.save();
         } catch (e) {
           // One visitor's failure doesn't end the test, unless it would hit every visitor, such as a rejected key.
           if (signal.aborted || (e instanceof ClaudeError && e.stopsRun)) { fatal ??= signal.aborted ? signal.reason : e; this.visitors.abort(fatal); return; }
-          put({ ...run.visits.find((x) => x.id === visit.id)!, status: { failed: { _0: e instanceof Error ? e.message : String(e) } } });
+          put({ ...list.find((x) => x.id === visit.id)!, status: { failed: { _0: e instanceof Error ? e.message : String(e) } } });
         }
       }
     };
@@ -167,5 +193,23 @@ export class RunEngine {
     // Findings backed by neither a quote with a screen nor a failed check move to "Check with people". The rest get their severity from what happened.
     run.analysis = settle(run, run.analysis);
     for (const f of run.analysis.findings) f.problem ??= problemId(run, f);
+    if (run.confirm) await this.compare(run.confirm);
+  }
+
+  /** The second group's own quick report, then one call that says which of the first group's findings it saw too. A failure leaves them unmarked. */
+  private async compare(confirm: NonNullable<Run["confirm"]>) {
+    const { run } = this, { signal } = this.all, a = run.analysis!;
+    if (confirm.failed || !a.findings.length) return;
+    await this.at({ stage: "writing", detail: "Comparing with the second group" });
+    try {
+      const second: Run = { ...run, visits: confirm.visits, setup: { ...run.setup, quick: true, confirm: undefined } };
+      if (!completed(second).length) throw new Error("Nobody in the second group finished.");
+      confirm.findings = (await new Analyst(this.brain, run.setup.reportModel, signal, true).analyse(second, run.site!, run.audit!)).findings;
+      const seen = await new Analyst(this.brain, run.setup.checkModel ?? run.setup.reportModel, signal, true).sameProblems(a.findings, confirm.findings);
+      run.analysis = { ...a, findings: a.findings.map((f) => ({ ...f, seen: seen.has(f.id) ? 2 : 1 })) };
+    } catch (e) {
+      signal.throwIfAborted();
+      confirm.failed = e instanceof Error ? e.message : String(e);
+    }
   }
 }

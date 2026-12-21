@@ -7,7 +7,7 @@ import { compare, groupRows, scorecard, stats, technical, type GroupKind } from 
 import { faceOf } from "./faces.ts";
 import { conditions } from "./prompts.ts";
 import { kindOf } from "./kinds/index.ts";
-import { completed, hostOf, ids, nameOf, isFriction, title, type Act, type CheckArea, type Finding, type Leave, type Mood, type Persona, type Run, type Visit } from "./types.ts";
+import { completed, hostOf, ids, isComplete, nameOf, isFriction, title, type Act, type CheckArea, type Finding, type Leave, type Mood, type Persona, type Run, type Visit } from "./types.ts";
 
 export const escapeHtml = (s: string) => s.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&#39;");
 const e = escapeHtml;
@@ -22,6 +22,14 @@ export const reportWords = (run: Run) => {
     caveat: k.caveat,
   };
 };
+/** What the second group confirmed, for the top of a report. Null when the test had no second group or nothing was marked. */
+export function seenNote(run: Run): string | null {
+  const c = run.confirm;
+  if (!c) return null;
+  if (c.failed) return "The second group couldn’t be compared, so findings aren’t marked.";
+  const all = run.analysis?.findings.filter((f) => f.seen) ?? [], twice = all.filter((f) => f.seen === 2).length, people = c.visits.filter(isComplete).length;
+  return all.length ? `${twice} of ${all.length} ${all.length === 1 ? "finding" : "findings"} ${twice === 1 ? "was" : "were"} seen by a second group of ${people} ${people === 1 ? "person" : "people"} too.` : null;
+}
 const decimal = new Intl.NumberFormat("en-US", { minimumFractionDigits: 1, maximumFractionDigits: 1, roundingMode: "halfEven" } as Intl.NumberFormatOptions);
 export const one = (v: number) => decimal.format(v);
 /** Rounds halves away from zero, as Swift does. */

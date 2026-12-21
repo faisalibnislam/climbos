@@ -67,6 +67,8 @@ export type Setup = {
   pages?: number;
   /** What the test is about when it isn't a website. Missing means a website test. */
   subject?: Subject;
+  /** A second group that plays the same test after the first, to see which findings come up again. Kept out of every count. */
+  confirm?: { personas: Persona[] };
 };
 /** What a test can be about. Only some have a kind module so far, see kinds/. */
 export type SubjectType = "website" | "page" | "newsletter" | "coldEmail" | "sequence" | "productEmail" | "searchAd" | "socialAd" | "banner" | "adToPage" | "socialPost" | "profile" | "deck" | "proposal" | "onePager" | "pressRelease" | "jobPost" | "appListing" | "youtube" | "aiAnswer" | "brandVoice" | "support" | "campaign";
@@ -126,6 +128,8 @@ export type Run = {
   spent: number;
   /** What played this test, so two tests can be told apart by more than their results. */
   engine?: { version: number; prompts: string; models: Record<string, string> };
+  /** The second group's visits (C01…) and its own findings. Kept here rather than in `visits`, so every count, grade and group is the first group's. `failed` says why the two couldn't be compared. */
+  confirm?: { visits: Visit[]; findings: Finding[]; failed?: string };
 };
 
 export const personas = shared.personas as Persona[];

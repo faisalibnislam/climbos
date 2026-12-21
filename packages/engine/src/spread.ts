@@ -38,6 +38,12 @@ export function testPeople(all: Persona[], count: number, quick: boolean): Perso
   return quick ? quickPeople(all) : all.slice(0, count);
 }
 
+/** Three people for a second group: a quick pick of those not used yet, or of everyone when fewer than three are left. */
+export function confirmPeople(all: Persona[], used: Persona[]): Persona[] {
+  const left = all.filter((p) => !used.some((u) => u.id === p.id));
+  return left.length < 3 ? quickPeople(all) : quickPeople(left);
+}
+
 export type SpreadPart = { name: string; count: number };
 export type GroupSpread = { total: number; ages: SpreadPart[]; countries: SpreadPart[]; devices: SpreadPart[]; skill: SpreadPart[]; lopsided: string[] };
 const tally = (names: string[]): SpreadPart[] => {
