@@ -74,6 +74,7 @@ async function tell(ctx: MutationCtx, t: Doc<"threads">, run: Doc<"runs">, by: D
     await ctx.db.insert("notifications", { user, team: t.team, kind: what, thread: t._id, run: run._id, by: by._id, at: now });
     return true;
   };
+  if (mentioned.length) await limit(ctx, `mention:${by._id}`, 40, 10 * MINUTE, "That’s a lot of mentions. Wait a few minutes.");
   for (const user of mentioned) {
     if (!(await ring(user, "mention"))) continue;
     const to = await ctx.db.get(user);
@@ -119,6 +120,7 @@ export const start = internalMutation({
     const there = spot === "text" ? null : await ctx.db.query("threads").withIndex("by_spot", (q) => q.eq("run", run._id).eq("spot", spot)).first();
     if (!there && (await ctx.db.query("threads").withIndex("by_run", (q) => q.eq("run", run._id)).take(THREADS)).length >= THREADS) fail("invalid", `A report can have ${THREADS} threads.`);
     const id = there?._id ?? (await ctx.db.insert("threads", { team: team._id, run: run._id, spot, anchor, createdBy: user._id, createdAt: now, updatedAt: now }));
+    if (there && (await ctx.db.query("comments").withIndex("by_run", (q) => q.eq("run", run._id)).take(COMMENTS)).length >= COMMENTS) fail("invalid", "This report has as many comments as it can hold.");
     if (there) await ctx.db.patch(id, { updatedAt: now });
     await ctx.db.insert("comments", { thread: id, team: team._id, run: run._id, by: user._id, body, mentions, createdAt: now });
     await tell(ctx, (await ctx.db.get(id))!, run, user, body, mentions, there ? "reply" : "first");
@@ -152,6 +154,7 @@ export const edit = internalMutation({
   handler: async (ctx, args) => {
     const { team, user } = await member(ctx, args.token, args.team, "viewer"), c = await commentOf(ctx, team._id, args.comment);
     if (c.by !== user._id) fail("forbidden", "Only the person who wrote a comment can change it.");
+    await limit(ctx, `comment:${user._id}`, 60, 10 * MINUTE, "That’s a lot of changes. Wait a few minutes.");
     const body = cleanBody(args.body), mentions = await teammates(ctx, team._id, args.mentions), added = mentions.filter((m) => !c.mentions.includes(m));
     await ctx.db.patch(c._id, { body, mentions, editedAt: Date.now() });
     const { thread, run } = await threadOf(ctx, team._id, c.thread);

@@ -3,7 +3,7 @@
 import { v } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internalMutation, internalQuery, type MutationCtx, type QueryCtx } from "./_generated/server";
-import { member, membership, note, person } from "./access";
+import { atLeast, member, membership, note, person } from "./access";
 import { fail } from "./lib";
 
 /** Where the browser finds the picture. The route checks who asks; `v` changes with the picture, so it may be kept. */
@@ -14,8 +14,9 @@ async function mayChange(ctx: QueryCtx | MutationCtx, token: string, team: Id<"t
   const found = await person(ctx, token);
   if (found.user._id === user) return found;
   if (!team) fail("forbidden", "You can only change your own picture.");
-  const admin = await member(ctx, token, team, "admin");
-  if (!(await membership(ctx, user, team))) fail("not_found", "That person isn’t in the team.");
+  const admin = await member(ctx, token, team, "admin"), them = await membership(ctx, user, team);
+  if (!them) fail("not_found", "That person isn’t in the team.");
+  if (admin.role !== "owner" && atLeast(them.role, admin.role)) fail("forbidden", "Only the team’s owner can change an admin’s picture.");
   return admin;
 }
 

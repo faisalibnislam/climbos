@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, test, vi } from "vitest";
 import type { Id } from "../convex/_generated/dataModel";
 import { internal as i } from "../convex/_generated/api";
 import schema from "../convex/schema";
-import { b64url, base32, bytes, recoveryCode, signWebhook, totpAt, totpStep } from "../convex/lib";
+import { b64url, base32, bytes, recoveryCode, sha256, signWebhook, totpAt, totpStep } from "../convex/lib";
 import { charge, cost, DOLLAR } from "../convex/money";
 
 const modules = import.meta.glob("../convex/**/*.ts");
@@ -687,6 +687,11 @@ describe("who can do what", () => {
     expect(await code(t.query(i.spending.list, { ...at, from: now - 1000, to: now + 1000 }))).toBe("ok");
     expect(await code(t.query(i.schedules.list, at))).toBe("ok");
     expect(await code(t.mutation(i.shares.create, { ...at, uuid: r.uuid }))).toBe("ok");
+    expect(await code(t.query(i.projects.list, at))).toBe("ok");
+    // An app the viewer connected can read, but can't start a test either.
+    const app = "cos_at_viewer-app", hash = await sha256(app);
+    await t.run(async (c) => { await c.db.insert("oauthGrants", { kind: "access", hash, client: "c1", user: v.id as Id<"users">, team: a.team, scopes: ["runs:read", "runs:write"], family: "f1", createdAt: now, expiresAt: now + 3_600_000 }); });
+    expect(await code(t.mutation(i.runs.create, runArgs(app, a.team)))).toBe("forbidden");
     for (const change of [
       () => t.mutation(i.runs.create, runArgs(v.token, a.team)),
       () => t.mutation(i.credits.reserve, { by: at, run: null, ref: "v1", model: "claude-haiku-5-5", estimate: 1000, pastLimit: false }),

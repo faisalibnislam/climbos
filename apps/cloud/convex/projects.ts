@@ -42,7 +42,7 @@ const brief = (r: Doc<"runs">, other: string | null) => ({
 export const list = internalQuery({
   args: { token: v.string(), team: v.id("teams") },
   handler: async (ctx, args) => {
-    const { team } = await member(ctx, args.token, args.team);
+    const { team } = await member(ctx, args.token, args.team, "viewer");
     const recent = await ctx.db.query("runs").withIndex("by_team_date", (q) => q.eq("team", team._id).eq("deletedAt", undefined)).order("desc").take(RECENT);
     const others = new Map(recent.filter((r) => r.pair && r.side === 1).map((r) => [r.pair!, r.host]));
     const byHost = new Map<string, Doc<"runs">[]>();
@@ -72,7 +72,7 @@ export const list = internalQuery({
 export const tests = internalQuery({
   args: { token: v.string(), team: v.id("teams"), host: v.string() },
   handler: async (ctx, args) => {
-    const { team } = await member(ctx, args.token, args.team), host = norm(args.host);
+    const { team } = await member(ctx, args.token, args.team, "viewer"), host = norm(args.host);
     const rows = await testsOf(ctx, team._id, host, 200);
     const p = await ctx.db.query("projects").withIndex("by_team_host", (q) => q.eq("team", team._id).eq("host", host)).unique();
     const others = await Promise.all(rows.map(async (r) => (r.pair ? ((await ctx.db.query("runs").withIndex("by_pair", (q) => q.eq("pair", r.pair)).take(2)).find((x) => x.side === 1)?.host ?? null) : null)));

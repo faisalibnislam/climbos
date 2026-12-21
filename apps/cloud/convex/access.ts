@@ -80,7 +80,10 @@ export async function caller(ctx: Ctx, token: string, teamId: Id<"teams"> | null
     if (!found.scopes.includes(scope)) fail("forbidden", `This needs the ${scope} permission.`);
     const owner = await ctx.db.get(grant ? grant.user : team.owner);
     if (!owner || owner.suspended) fail("suspended", "This account is suspended. Contact climbOS support.");
-    if (grant && !(await membership(ctx, grant.user, found.team))) fail("forbidden", "You’re no longer in this team.");
+    const m = grant ? await membership(ctx, grant.user, found.team) : null;
+    if (grant && !m) fail("forbidden", "You’re no longer in this team.");
+    // A connected app can do no more than its person: a viewer’s app only reads.
+    if (m && !scope.endsWith(":read") && !atLeast(m.role, least ?? "member")) fail("forbidden", REFUSED[least ?? "member"]);
     return { team, user: grant ? owner : undefined, program: true };
   }
   if (!teamId) fail("invalid", "Choose a team.");

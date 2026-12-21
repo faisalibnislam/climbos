@@ -9,6 +9,7 @@ import { send } from "./mail";
 import { modelsOf } from "./models";
 import { DOLLAR } from "./money";
 import { forget } from "./signIns";
+import { forgetBell } from "./comments";
 
 const grantable = v.union(v.literal("admin"), v.literal("member"), v.literal("viewer"));
 /** Admins set roles below admin; only the owner makes or changes admins. */
@@ -169,6 +170,7 @@ async function drop(ctx: MutationCtx, team: Id<"teams">, user: Id<"users">) {
   const m = await membership(ctx, user, team);
   if (m) await ctx.db.delete(m._id);
   await forget(ctx, team, user);
+  await forgetBell(ctx, team, user);
   // Apps the person connected to this team stop working too.
   for (const g of await ctx.db.query("oauthGrants").withIndex("by_user", (q) => q.eq("user", user)).take(200)) if (g.team === team) await ctx.db.delete(g._id);
 }
@@ -343,6 +345,6 @@ export async function eraseRun(ctx: MutationCtx, run: Doc<"runs">) {
   for (const i of await ctx.db.query("images").withIndex("by_run", (q) => q.eq("run", run._id)).take(2000)) { await ctx.storage.delete(i.file); await ctx.db.delete(i._id); }
   for (const x of await ctx.db.query("visits").withIndex("by_run", (q) => q.eq("run", run._id)).take(200)) await ctx.db.delete(x._id);
   for (const s of await ctx.db.query("shares").withIndex("by_run", (q) => q.eq("run", run._id)).take(200)) await ctx.db.delete(s._id);
-  for (const table of ["questions", "texts", "fixes", "comments", "threads", "notifications"] as const) for (const x of await ctx.db.query(table).withIndex("by_run", (q) => q.eq("run", run._id)).take(500)) await ctx.db.delete(x._id);
+  for (const table of ["questions", "texts", "fixes", "comments", "threads", "notifications"] as const) for (const x of await ctx.db.query(table).withIndex("by_run", (q) => q.eq("run", run._id)).take(2500)) await ctx.db.delete(x._id);
   await ctx.db.delete(run._id);
 }
