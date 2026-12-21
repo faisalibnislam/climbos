@@ -1,5 +1,6 @@
 // Starting an audience test: how many groups may be asked for, and how the spending limit is split between them. Nothing here reaches the cloud.
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import type { Run } from "@climbos/engine";
 
 vi.mock("server-only", () => ({}));
 const lookup = vi.hoisted(() => vi.fn(async (_host: string) => [{ address: "93.184.216.34", family: 4 }]));
@@ -8,7 +9,9 @@ vi.mock("./cloud", () => ({
   CloudError: class CloudError extends Error { constructor(public code: string, message: string) { super(message); } },
   cloud: vi.fn(async (name: string) => { if (name === "runs.sets") return []; throw new Error(`Not reached in tests: ${name}`); }),
 }));
-const { audiencesOf, prepareAudiences } = await import("./tests");
+const { audiencesOf, prepareAudiences, summaryOf } = await import("./tests");
+const { KINDS } = await import("@climbos/engine");
+const example = ((await import("@climbos/engine/shared/examples.json", { with: { type: "json" } })).default as unknown as { run: Run }).run;
 const { DOLLAR } = await import("@climbos/cloud/money");
 
 const who = { token: "t", team: null };
@@ -303,6 +306,33 @@ describe("a test about something other than a website", () => {
     const { prepare } = await import("./tests");
     lookup.mockResolvedValueOnce([{ address: "2001:0:4136:e378:8000:63bf:3fff:fdd2", family: 6 }]);
     expect(await failure(prepare(who, { ...page, subject: { type: "page", title: "Brief", link: "https://t.example.com/a.txt" } }, start))).toBe("That link didn’t open. Try again or upload the file.");
+  });
+});
+
+describe("what programs read of a finished test", () => {
+  const KEYS = ["site", "quick_check", "mode", "task", "visitors", "finished", "analysis", "technical", "failure"];
+  const of = (type: string | null, fields: Record<string, string> = {}, path = "/"): Run => {
+    const visits = example.visits.filter((v) => v.interview && "finished" in v.status).slice(0, 4).map((v) => ({ ...v, steps: [{ ...v.steps[0]!, url: `https://scene.climbos.invalid${path}` }] }));
+    return { ...example, visits, setup: { ...example.setup, personas: visits.map((v) => v.persona), subject: type ? { type: type as "searchAd", title: "emergency plumber", files: [], fields } : undefined } };
+  };
+  test("a website's and a page's are as they always were", () => {
+    expect(Object.keys(summaryOf(example))).toEqual(KEYS);
+    expect(Object.keys(summaryOf(of("page")))).toEqual(KEYS);
+  });
+  test("a search ad's has its searchers, its headlines, why it has no grade and what it can't tell", () => {
+    const fields = { headlines: "A\nB\nC", descriptions: "D\nE", seed: "one" }, run = of("searchAd", fields, "/ad/own"), r = summaryOf(run);
+    expect(Object.keys(r)).toEqual([...KEYS, "searchers", "headlines", "no_grade", "note"]);
+    expect(r).toMatchObject({ searchers: { searchers: 4, clicked: 4 }, no_grade: null, note: KINDS.searchAd!.caveat });
+    expect((r as { headlines: { text: string }[] }).headlines.map((h) => h.text)).toEqual(["A", "B", "C", "D", "E"]);
+    const missed = of("searchAd", fields);
+    expect(summaryOf({ ...missed, visits: missed.visits.map((v) => ({ ...v, interview: { ...v.interview!, noticed: false } })) })).toMatchObject({ searchers: { clicked: 0 }, no_grade: "No grade: too few searchers noticed the ad." });
+  });
+  test("an email's has what its readers did in the inbox and what it can't tell", () => {
+    for (const type of ["newsletter", "coldEmail"] as const) {
+      const r = summaryOf(of(type, {}, "/email"));
+      expect(Object.keys(r)).toEqual([...KEYS, "readers", "note"]);
+      expect(r).toMatchObject({ readers: { readers: 4, opened: 4, replied: 0 }, note: KINDS[type]!.caveat });
+    }
   });
 });
 

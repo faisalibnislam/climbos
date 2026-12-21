@@ -93,8 +93,8 @@ export default defineSchema({
     expiresAt: v.number(),
   }).index("by_hash", ["hash"]).index("by_user", ["user"]).index("by_expiry", ["expiresAt"]),
 
-  /** `page`: a results page a start has paid for, kept until `resetsAt` in case that start fails and is tried again (runs.keepPage). */
-  limits: defineTable({ key: v.string(), count: v.number(), resetsAt: v.number(), page: v.optional(v.string()) })
+  /** `page`: a results page a start has paid for, kept until `resetsAt` in case that start fails and is tried again (runs.keepPage). `mark`: which try of a start holds its place (runs.release). */
+  limits: defineTable({ key: v.string(), count: v.number(), resetsAt: v.number(), page: v.optional(v.string()), mark: v.optional(v.string()) })
     .index("by_key", ["key"]).index("by_reset", ["resetsAt"]),
 
   outbox: defineTable({

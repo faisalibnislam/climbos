@@ -315,6 +315,17 @@ describe("a start that fails late", () => {
     expect(locks.size).toBe(0);
   });
 
+  test("a start names its try, so giving its place back can't free a later one", async () => {
+    creates.push(refused);
+    await failure(startTest(web1, ad(), start));
+    await startTest(web1, ad(), start);
+    const [a, b] = called("runs.ready").map((c) => c.args), freed = called("runs.release")[0]!.args;
+    expect(a!.mark).toMatch(/^[0-9a-f-]{36}$/);
+    expect(b!.once).toBe(a!.once);
+    expect(b!.mark).not.toBe(a!.mark);
+    expect(freed).toMatchObject({ once: a!.once, mark: a!.mark });
+  });
+
   test("a refused second start never frees the first one's lock", async () => {
     await startTest(web1, ad(), start);
     expect(await failure(startTest(web1, ad(), start))).toBe(STARTING);
@@ -403,7 +414,7 @@ describe("on a Mac or with a chat app", () => {
     expect(paid.calls).toBe(0);
   });
 
-  test("a retest goes back to a Mac only when it plays ads", async () => {
+  test("a finding isn't tested by itself again, on a Mac or on climbOS servers: it points to Fix and test again", async () => {
     const raw = (await import("@climbos/engine/shared/examples.json", { with: { type: "json" } })).default as unknown as { run: { setup: Record<string, unknown>; analysis: { findings: { id: string }[] }; visits: { id: string }[] } };
     const made = { ...raw.run, setup: { ...raw.run.setup, signedIn: false, subject: { type: "searchAd", title: "plumber", files: [], fields: FIELDS } } }, created: Record<string, unknown>[] = [];
     vi.mocked(cloud).mockImplementation((async (name: string, args: Record<string, unknown>) => {
@@ -412,9 +423,8 @@ describe("on a Mac or with a chat app", () => {
       throw new Error(`Not reached in tests: ${name}`);
     }) as never);
     const w = { token: "t", team: "team1" as never, source: "web" as const }, finding = made.analysis.findings[0]!.id;
-    expect(await failure(retest(w, "r1", finding, { macPages: true, macEmails: true }))).toBe(NO_ADS);
-    await retest(w, "r1", finding, { macAds: true });
-    expect(created[0]).toMatchObject({ place: "mac" });
+    for (const by of [{}, { macAds: true }, { credit: true }, { chat: "Claude Desktop", macAds: true }]) expect(await failure(retest(w, "r1", finding, by))).toBe("A search ad’s findings are checked with Fix and test again, or a new test.");
+    expect(created).toEqual([]);
   });
 });
 
