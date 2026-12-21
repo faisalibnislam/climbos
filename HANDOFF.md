@@ -195,6 +195,12 @@ To bring email verification back, revert the commit that removed it.
 
 ## Next steps
 
+Owner decisions of 2026-12-21, in build order:
+1. **Live test screen.** Full width, header lined up with the content. A large stage follows one active visitor: latest screenshot, an animated pointer and click ripple at the click point, every thought in full, and a step feed. A roster of all visitors' avatars and statuses sits beside it; click one to watch them, otherwise it moves to the next active visitor. Extras: live counters (pages, clicks, left, still going), first impressions so far, and a timeline of the test's phases with a time estimate. An Admin setting turns the detailed view on for everyone, only climbOS staff, or nobody (others get the simple grid).
+2. **Projects.** A project is one website. The sidebar lists projects with the site's favicon, plus a small grade badge (a spinner ring while it runs; the first letter if there's no favicon). Sort (latest, name, grade, most problems), pin, drag to reorder, group into collapsible folders, archive. A Projects page with a card or table per site: favicon, latest grade and trend, open problems, last tested, next schedule; search, filters and bulk move/archive/delete.
+3. **Smart search.** Claude Haiku (not Gemini) turns a question such as "sites that failed Technical" into filters and terms. Convex search and filters find candidates across reports, findings, visitors' visits and technical checks; Haiku ranks the best. Charged as credit, shown in Spending as "Searched: …". Every result links to the exact report, finding or visitor.
+
+
 Only the owner can do 1 to 4. The Resend key is in place since 2026-12-21.
 
 1. Sign in at climbos.app with the admin address, then save the Anthropic key in Admin, Claude and cost. The owner will try the first real test on the live site later; there is no separate trial run first.
