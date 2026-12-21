@@ -116,7 +116,7 @@ describe("the feed", () => {
   it("links only to its own pages, and every one of them exists and leads back", () => {
     for (const feed of FEED_STYLES) for (const [subject, files] of [[ad({ feed }), ONE], [film({ feed }), FRAMES], [post({ feed }), ONE], [ad({ feed }, { files: [file("a.png"), file("b.png")] }), [pic("a.png"), pic("b.png")]]] as [Subject, SceneFile[]][]) {
       const s = draw(subject, files, "phone");
-      for (const h of hrefs(s.html)) expect(h).toMatch(/^\/(?:own\/|ad\/own$|post\/[1-8]$)/);
+      for (const h of hrefs(s.html)) expect(h).toMatch(/^\/(?:own\/|ad\/own$|post\/[1-8](?:\/|$))/);
       for (const p of pages(s)) {
         for (const h of hrefs(page(s, p))) expect(h === "/" || s.files.has(h), `${p} -> ${h}`).toBe(true);
         for (const src of srcs(page(s, p))) expect(s.files.has(src), src).toBe(true);
@@ -133,12 +133,44 @@ describe("the feed", () => {
         expect(s.files.has(path)).toBe(true);
         expect(acts(s, path)[key], path).toBe(true);
       }
-      for (const p of posts(s.html).filter((x) => !isOwn(x))) expect(new Set(hrefs(p)).size).toBe(1);
       expect(acts(s, `${FEED.other}3`).others).toBe(1);
     }
     const two = draw(ad({}, { files: [file("a.png"), file("b.png")] }), [pic("a.png"), pic("b.png")]);
     expect(hrefs(own(two.html))).toContain(`${FEED.slide}2`);
     expect(acts(two, `${FEED.slide}2`).slides).toBe(1);
+  });
+  it("answers a tap on a made-up post as it answers one on the tested post, and counts none of it for that one", () => {
+    const two = [file("a.png"), file("b.png")];
+    for (const feed of FEED_STYLES) for (const [subject, files] of [[ad({ feed }), ONE], [ad({ feed }, { files: two }), [pic("a.png"), pic("b.png")]], [film({ feed, speech: "We come today" }), FRAMES]] as [Subject, SceneFile[]][]) {
+      const s = draw(subject, files, "phone"), rivals = posts(s.html).filter((p) => !isOwn(p) && p.includes(">Sponsored<"));
+      const kinds = (p: string) => hrefs(p).map((h) => h.replace(/^\/post\/\d+$/, "/own/more").replace(/^\/post\/\d+\/go$/, "/ad/own").replace(/^\/post\/\d+/, "/own").replace("/own/sound", FEED.sound)).filter((h) => h !== "/own/more");
+      for (const p of rivals) {
+        expect(kinds(p)).toEqual(kinds(own(s.html)));
+        const at = /\/post\/\d/.exec(p)![0];
+        for (const act of ["like", "share", "hide", "comment/sent"]) expect(page(s, `${at}/${act}`)).toBe(page(s, `/own/${act}`));
+        expect(page(s, `${at}/comment`).replaceAll(at, "/own")).toBe(page(s, FEED.comment));
+        expect(seen(page(s, `${at}/go`))).toMatch(/This opens [a-z]+\.(?:com|co|net)\. In this study it goes no further\./);
+      }
+      for (const p of posts(s.html).filter((x) => !isOwn(x))) for (const h of hrefs(p)) {
+        const did = feedActs({ steps: [h, `${h}/x`].map((u) => ({ url: `https://scene.climbos.invalid${u}`, act: { action: "type", text: "hi" }, stoppedAt: "Post" })) } as unknown as Visit);
+        expect(did, h).toEqual({ stopped: false, stoppedAt: null, more: false, watched: false, sound: false, slides: 0, liked: false, commented: false, comment: null, shared: false, hid: false, profile: false, clicked: false, others: 1 });
+      }
+    }
+    const sound = page(draw(film(), FRAMES), "/post/7/sound");
+    expect(figures(sound)).toHaveLength(5);
+    expect(sound).toContain("What is said");
+  });
+  it("puts other posts beside the tested one from person to person, and the same ones for a visit started again", () => {
+    for (const feed of FEED_STYLES) {
+      const html = Array.from({ length: 18 }, (_, i) => draw(ad({ feed }), ONE, "phone", i).html), next = (h: string, by: number) => { const all = posts(h); return /\/post\/\d/.exec(all[all.findIndex(isOwn) + by]!)![0]; };
+      for (const by of [-1, 1]) {
+        const beside = html.map((h) => next(h, by)), most = Math.max(...beside.map((b) => beside.filter((x) => x === b).length));
+        expect(new Set(beside).size).toBe(6);
+        expect(most).toBeLessThanOrEqual(5);
+      }
+      for (const h of html) expect(posts(h).filter((p) => !isOwn(p) && p.includes(">Sponsored<"))).toHaveLength(2);
+      expect(draw(ad({ feed }), ONE, "phone", 7).html).toBe(html[7]);
+    }
   });
   it("says what each act did, and that it goes no further", () => {
     const s = draw();
@@ -282,10 +314,15 @@ describe("video", () => {
     expect(sound({ speech: "We come today" }, [...FRAMES, heard])).toContain("We come today");
     expect(sound({ speech: "We come today" }, [...FRAMES, heard])).not.toContain("Hello from the van");
     expect(sound({}, [...FRAMES, heard])).toContain("Hello from the van");
-    expect(sound({}, FRAMES)).toContain("No words are spoken, or none could be written out.");
+    expect(sound({}, FRAMES)).toContain("You can’t make out any words.");
     expect(figures(sound({}, FRAMES))).toHaveLength(5);
     // Nothing in the feed gives away what is said before the sound is on.
     expect(draw(film({ speech: "We come today" }), FRAMES).html).not.toContain("We come today");
+  });
+  it("keeps long captions short in the feed, and whole once watched", () => {
+    const long = "word ".repeat(30).trim(), s = draw(film({ captions: long }), FRAMES);
+    expect(/\.cap,\.stills p\{([^}]*)\}/.exec(s.html)![1]).toContain("-webkit-line-clamp:2");
+    expect(page(s, FEED.watch)).toContain(long);
   });
   it("says so when it can't be played, or when time ran out for a part", () => {
     for (const files of [[], [{ ...frame(0), bytes: new Uint8Array([1, 2, 3]) }]]) {
@@ -313,8 +350,10 @@ describe("video", () => {
     expect(/\.stage\{([^}]*)\}/.exec(html)![1]).toMatch(/height:100vh/);
     expect(html).toMatch(/object-fit:cover/);
     // The words stop where the four links start.
-    expect(/\.over\{([^}]*)\}/.exec(html)![1]).toMatch(/right:88px.*overflow:hidden/);
-    expect(/\.stage \.acts\{([^}]*)\}/.exec(html)![1]).toMatch(/width:88px/);
+    expect(/\.over\{([^}]*)\}/.exec(html)![1]).toMatch(/right:100px.*overflow:hidden/);
+    expect(/\.stage \.acts\{([^}]*)\}/.exec(html)![1]).toMatch(/width:100px/);
+    // At 150% a phone is 260 wide, and the name and words still need their room.
+    expect(html).toMatch(/@media\(max-width:320px\)\{\.stage\{min-height:\d+px\}/);
     expect(draw().html).not.toContain(`class="stage"`);
   });
 });

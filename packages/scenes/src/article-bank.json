@@ -112,42 +112,42 @@
   ],
   "ads": [
     {
-      "name": "Loafmere", "lines": ["Bread still", "warm at nine"], "sub": ["Baked overnight,", "at your door by breakfast"], "cta": "See the loaves",
+      "name": "Loafmere", "host": "loafmere.com", "lines": ["Bread still", "warm at nine"], "sub": ["Baked overnight,", "at your door by breakfast"], "cta": "See the loaves",
       "bg": "#f6e7cf", "ink": "#3b2614", "accent": "#a94d19", "on": "#ffffff",
       "art": "<ellipse class='a' cx='50' cy='60' rx='44' ry='28'/><path class='i' d='M6 60a44 28 0 0 0 88 0z' opacity='.28'/><path class='l' d='M28 42l10 16M46 36l10 18M64 40l8 14'/>"
     },
     {
-      "name": "Fernwhistle", "lines": ["Plants that", "forgive you"], "sub": ["Hardy house plants,", "potted and posted"], "cta": "Find a plant",
+      "name": "Fernwhistle", "host": "fernwhistle.co", "lines": ["Plants that", "forgive you"], "sub": ["Hardy house plants,", "potted and posted"], "cta": "Find a plant",
       "bg": "#dfeadb", "ink": "#1d3324", "accent": "#2f6b45", "on": "#ffffff",
       "art": "<path class='a' d='M50 62C22 60 12 40 14 20c22 2 36 16 36 42zM50 62c28-2 38-20 36-38-22 2-36 14-36 38zM50 60C36 40 40 16 50 4c10 12 14 36 0 56z'/><path class='i' d='M30 62h40l-6 34H36z'/>"
     },
     {
-      "name": "Pedalnook", "lines": ["Your bike,", "fixed today"], "sub": ["Drop it off by ten,", "ride it home at five"], "cta": "Book a repair",
+      "name": "Pedalnook", "host": "pedalnook.com", "lines": ["Your bike,", "fixed today"], "sub": ["Drop it off by ten,", "ride it home at five"], "cta": "Book a repair",
       "bg": "#16324a", "ink": "#f4f7fa", "accent": "#f2b63d", "on": "#16324a",
       "art": "<circle class='r' cx='24' cy='66' r='19'/><circle class='r' cx='76' cy='66' r='19'/><path class='t' d='M24 66l16-30h28L50 66zM40 36L50 66M76 66L64 26h10M34 30h12'/>"
     },
     {
-      "name": "Steepwillow", "lines": ["Slow tea for", "fast days"], "sub": ["Whole leaf blends", "in tins of forty"], "cta": "Try a tin",
+      "name": "Steepwillow", "host": "steepwillow.net", "lines": ["Slow tea for", "fast days"], "sub": ["Whole leaf blends", "in tins of forty"], "cta": "Try a tin",
       "bg": "#f3e3e0", "ink": "#47202a", "accent": "#8e3347", "on": "#ffffff",
       "art": "<path class='a' d='M14 44h58v18a26 26 0 0 1-26 26h-6a26 26 0 0 1-26-26z'/><path class='t' d='M72 50h6a10 10 0 0 1 0 22h-8'/><path class='t' d='M32 34c-6-8 6-12 0-22M52 34c-6-8 6-12 0-22'/><rect class='i' x='8' y='90' width='72' height='5' rx='2.5'/>"
     },
     {
-      "name": "Quiltmoss", "lines": ["Sleep under", "something soft"], "sub": ["Washed cotton quilts", "in nine quiet colours"], "cta": "See the quilts",
+      "name": "Quiltmoss", "host": "quiltmoss.com", "lines": ["Sleep under", "something soft"], "sub": ["Washed cotton quilts", "in nine quiet colours"], "cta": "See the quilts",
       "bg": "#e3e6f3", "ink": "#252b4d", "accent": "#4a56a0", "on": "#ffffff",
       "art": "<rect class='a' x='10' y='14' width='80' height='74' rx='8'/><path class='l' d='M10 39h80M10 63h80M37 14v74M63 14v74'/><path class='i' d='M37 39h26v24H37zM10 63h27v25H18a8 8 0 0 1-8-8zM63 14h19a8 8 0 0 1 8 8v17H63z' opacity='.35'/>"
     },
     {
-      "name": "Lumenettle", "lines": ["Better light", "to read by"], "sub": ["Desk lamps that dim,", "tilt and last"], "cta": "Meet the lamps",
+      "name": "Lumenettle", "host": "lumenettle.co", "lines": ["Better light", "to read by"], "sub": ["Desk lamps that dim,", "tilt and last"], "cta": "Meet the lamps",
       "bg": "#2b2430", "ink": "#fbf3e4", "accent": "#f0a64c", "on": "#2b2430",
       "art": "<path class='a' d='M52 8l34 24-30 18z'/><path class='a' d='M56 50l30-18 6 44z' opacity='.3'/><path class='t' d='M60 28L30 52l12 36'/><rect class='i' x='20' y='88' width='46' height='7' rx='3.5'/>"
     },
     {
-      "name": "Inkhollow", "lines": ["Notebooks that", "lie flat"], "sub": ["Thick paper, sewn pages,", "made to be filled"], "cta": "Pick a notebook",
+      "name": "Inkhollow", "host": "inkhollow.net", "lines": ["Notebooks that", "lie flat"], "sub": ["Thick paper, sewn pages,", "made to be filled"], "cta": "Pick a notebook",
       "bg": "#ffe9a8", "ink": "#2c2a20", "accent": "#27564f", "on": "#ffffff",
       "art": "<rect class='a' x='18' y='10' width='58' height='80' rx='6'/><rect class='b' x='38' y='24' width='28' height='16' rx='3'/><path class='t' d='M28 10v80'/><path class='i' d='M82 20l8 4-4 56-6 10-4-11z'/>"
     },
     {
-      "name": "Trowelby", "lines": ["Tools for", "muddy hands"], "sub": ["Garden tools you can", "sharpen, not replace"], "cta": "Browse the shed",
+      "name": "Trowelby", "host": "trowelby.com", "lines": ["Tools for", "muddy hands"], "sub": ["Garden tools you can", "sharpen, not replace"], "cta": "Browse the shed",
       "bg": "#d9e7ea", "ink": "#173139", "accent": "#b5502a", "on": "#ffffff",
       "art": "<path class='i' d='M30 50h24v16c0 16-12 28-12 28S30 82 30 66z'/><path class='t' d='M42 50V34'/><rect class='a' x='36' y='6' width='12' height='30' rx='6'/><path class='t' d='M72 94V56M62 56h20M62 56v-14M72 56v-14M82 56v-14'/><rect class='a' x='67' y='66' width='10' height='28' rx='5'/>"
     }

@@ -11,11 +11,14 @@ export const PLACE: Record<FeedStyle, string> = { photo: "a photo and video app"
 /**
  * The scenes' paths. A scene draws them and the engine counts them.
  * Tapping through is /ad/own, as for a search ad. Everything else done to the post is under /own/, so it never counts as a click.
+ * A made-up post answers the same taps under its own /post/N/, and a made-up article's ordinary links are /more/N.
+ * A screen that couldn't be shown keeps its place, and its page is called `missingScreen`, which is how a report knows.
  */
 export const FEED = { list: "/", go: "/ad/own", more: "/own/more", watch: "/own/watch", sound: "/own/watch/sound", slide: "/own/slide/", like: "/own/like", comment: "/own/comment", sent: "/own/comment/sent", share: "/own/share", hide: "/own/hide", profile: "/own/profile", other: "/post/" } as const;
-export const ARTICLE = { read: "/", go: "/ad/own/", other: "/ad/" } as const;
+export const ARTICLE = { read: "/", go: "/ad/own/", other: "/ad/", more: "/more/" } as const;
 export const PROFILE = { page: "/", more: "/more", link: "/link", follow: "/follow", message: "/message", post: "/post/" } as const;
 export const SCREENS = { first: "/", screen: "/s/", end: "/end" } as const;
+export const missingScreen = (n: number) => `Screen ${n} couldn’t be shown`;
 
 export const MOST_PICTURES = 10, MOST_VIDEO_SECONDS = 60, MOST_FRAMES = 24, MOST_SCREENS = 30;
 

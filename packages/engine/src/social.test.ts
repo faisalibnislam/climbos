@@ -1,7 +1,7 @@
 // What people did in the feed, on the article, on the profile and through the screens, counted from the pages they stood on.
 import { describe, expect, it, test } from "vitest";
 import raw from "../shared/examples.json" with { type: "json" };
-import { bannerActs, bannersShown, bannerSummary, chatSummary, clean, completed, didLine, escapeHtml, executive, feedActs, feedSummary, feedVersus, feedVersusFigures, groupRows, judged, KINDS, noGrade, noticedAd, overview, profileActs, profileSummary, reportHtml, reportWords, scorecard, screenActs, screensSummary, slidesHtml, socialFigures, socialPart, unnoticed, type Act, type Persona, type Run, type Subject, type SubjectFile, type Visit } from "./index.ts";
+import { bannerActs, bannersShown, bannerSummary, chatSummary, clean, completed, didLine, escapeHtml, executive, feedActs, feedSummary, feedVersus, feedVersusFigures, groupRows, judged, KINDS, missingScreen, noGrade, noticedAd, overview, profileActs, profileSummary, reportHtml, reportWords, scorecard, screenActs, screensMissing, screensSummary, slidesHtml, socialFigures, socialPart, unnoticed, type Act, type Persona, type Run, type Subject, type SubjectFile, type Visit } from "./index.ts";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const base = (raw as any).run as Run, one = completed(base)[0]!, host = "https://scene.climbos.invalid";
@@ -38,6 +38,8 @@ describe("a visit to the feed", () => {
     expect(acts("/ad/own?x=1#a")).toMatchObject({ clicked: true, stopped: true });
     expect(acts("/", "/own/slide/2", "/own/slide/3", "/own/slide/2")).toMatchObject({ slides: 2, stopped: true, stoppedAt: 1 });
     expect(acts("/post/1", "/post/2", "/post/1")).toMatchObject({ others: 2, stopped: false });
+    // Whatever is done to a made-up post is that post once, and never the tested one.
+    expect(acts("/post/1", "/post/1/like", { path: "/post/1/comment", type: "hi", stopped: "Post" }, "/post/1/comment/sent", "/post/3/sound", "/post/x/like", "/post/40x")).toMatchObject({ others: 2, stopped: false, liked: false, commented: false, comment: null, sound: false });
   });
   it("hiding it alone isn't stopping on it", () => {
     expect(acts("/own/hide")).toMatchObject({ hid: true, stopped: false, stoppedAt: null });
@@ -118,13 +120,14 @@ describe("a run in the feed", () => {
 describe("the article", () => {
   const banners = subject("banner", { files: [file("a.png"), file("notes.txt", "text/plain"), file("b.png"), file("c.png")], fields: { sizes: "300x250,-,1456x180,301x250" } });
   it("counts each banner clicked, and no other ad", () => {
-    expect(bannerActs(visit(["/ad/own/2", "/ad/3"]))).toEqual({ clicked: [2] });
-    expect(bannerActs(visit(["/", "/ad/own/3", "/ad/own/1", "/ad/own/3"]))).toEqual({ clicked: [3, 1] });
+    expect(bannerActs(visit(["/ad/own/2", "/ad/3"]))).toEqual({ clicked: [2], others: 1 });
+    expect(bannerActs(visit(["/", "/ad/own/3", "/ad/own/1", "/ad/own/3"]))).toEqual({ clicked: [3, 1], others: 0 });
+    expect(bannerActs(visit(["/", "/ad/2", "/ad/2", "/more/1", "/more/2"]))).toEqual({ clicked: [], others: 3 });
     // A banner's number is its place among all the files, so a file that isn't a picture leaves a gap.
     const r = group(banners, ["/ad/own/3"], ["/ad/own/1", "/ad/own/3"], ["/ad/2"], ["/"]);
     r.visits = r.visits.map((v, i) => ({ ...v, device: i < 2 ? "desktop" : "phone" }));
     // The wide one has no place on a phone, and the odd size has none anywhere.
-    expect(bannerSummary(r)).toEqual({ readers: 4, clicked: 2, sizes: [{ name: "Medium rectangle", slot: "300x250", clicked: 1, shown: 4 }, { name: "Leaderboard", slot: "728x90", clicked: 2, shown: 2 }, { name: "301x250", slot: null, clicked: 0, shown: 0 }] });
+    expect(bannerSummary(r)).toEqual({ readers: 4, clicked: 2, others: 1, sizes: [{ name: "Medium rectangle", slot: "300x250", clicked: 1, shown: 4 }, { name: "Leaderboard", slot: "728x90", clicked: 2, shown: 2 }, { name: "301x250", slot: null, clicked: 0, shown: 0 }] });
     expect(bannerSummary(group(ad, ["/"]))).toBeNull();
     const h = socialFigures(r);
     expect(h).toContain("What readers did on the article");
@@ -135,6 +138,8 @@ describe("the article", () => {
     const phone = r.visits[3]!, wide = { ...r.setup, subject: subject("banner", { fields: { sizes: "728x90" } }) };
     expect(didLine(wide, phone)).toBe("  on the article: was shown no banner");
     expect(didLine(wide, { ...phone, device: "desktop" })).toBe("  on the article: clicked no banner");
+    expect(didLine(wide, { ...visit(["/", "/ad/2", "/more/1"]), device: "desktop" })).toBe("  on the article: clicked no banner, clicked 2 other links or ads");
+    expect(h).toMatch(/Clicked something else<\/span>.*?<b>1 of 4<\/b>/);
     expect(h).toMatch(/Clicked a banner<\/span>.*?<b>2 of 4<\/b>/);
     expect(h).toContain(escapeHtml(KINDS.banner!.caveat!));
   });
@@ -183,6 +188,21 @@ describe("the screens", () => {
     expect(h).toContain("Reached the last screen");
     expect(h).toContain("2 of 3 saw it, 1 left here");
   });
+  it("names the screens that couldn't be shown, whoever came to them, and doesn't count them as seen", () => {
+    const r = group(design, ["/", "/s/2", "/s/3"], ["/", "/s/2"], ["/"]);
+    expect(screensMissing(r)).toEqual([]);
+    for (const v of r.visits) v.steps = v.steps.map((s) => (s.url.endsWith("/s/2") ? { ...s, pageTitle: missingScreen(2) } : s));
+    expect(screensMissing(r)).toEqual([{ n: 2, name: "2.png" }]);
+    const h = socialFigures(r);
+    expect(h).toMatch(/Screen 2<\/span>.*?<b>Couldn’t be shown<\/b>/);
+    expect(h).toContain("2.png");
+    expect(h).not.toContain("2 of 3 saw it");
+    expect(didLine(r.setup, r.visits[1]!)).toBe("  in the prototype: reached screen 2, came to screen 2, which couldn't be shown (a fault of the test, not of the design)");
+    // After a PDF, a screen's number doesn't say which file it was.
+    r.setup.subject = subject("prototype", { files: [file("deck.pdf", "application/pdf"), file("2.png")] });
+    expect(screensMissing(r)).toEqual([{ n: 2, name: null }]);
+    expect(screensMissing(group(ad, ["/"]))).toEqual([]);
+  });
   it("a prototype on the open web has no screens to count", () => {
     const live = group(subject("prototype", { files: [], link: "https://x.example/p" }), ["/s/2"]);
     expect(screensSummary(live)).toBeNull();
@@ -198,12 +218,12 @@ describe("the analyst's line", () => {
     expect(line(ad, "/", "/", "/ad/own")).toBe("  in the feed: first tapped it at step 1, tapped through at step 1");
     expect(line(ad, "/", "/own/more", "/", "/ad/own")).toBe("  in the feed: first tapped it at step 0, read the whole text, tapped through at step 2");
     expect(line(ad, "/")).toBe("  in the feed: did nothing with it");
-    expect(line(ad, "/", "/post/1", "/post/2")).toBe("  in the feed: did nothing with it, opened 2 other posts");
+    expect(line(ad, "/", "/post/1", "/post/2")).toBe("  in the feed: did nothing with it, tapped 2 other posts");
     expect(line(ad, "/", "/own/hide")).toBe("  in the feed: hid it");
     expect(line(ad, "/", { path: "/own/comment", type: "Hm" })).toBe("  in the feed: first tapped it at step 0, started a comment and didn't post it");
     const banners = subject("banner", { fields: { sizes: "300x250" } });
     expect(line(banners, "/", "/ad/own/1")).toBe("  on the article: clicked the 300x250 banner");
-    expect(line(banners, "/", "/ad/2")).toBe("  on the article: clicked no banner");
+    expect(line(banners, "/", "/ad/2")).toBe("  on the article: clicked no banner, clicked 1 other link or ad");
     expect(line(subject("profile"), "/", "/follow", "/link")).toBe("  on the profile: followed, opened the link");
     expect(line(subject("profile"), "/")).toBe("  on the profile: only looked");
     expect(line(subject("prototype"), "/", { path: "/s/4", dead: true }, { path: "/s/4", dead: true })).toBe("  in the prototype: reached screen 4, 2 clicks did nothing");

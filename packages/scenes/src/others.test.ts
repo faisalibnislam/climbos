@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { adShown, ARTICLE, bannerActs, bannersShown, hostOf, PROFILE, SCREENS, type Device, type Persona, type Setup, type Subject, type Visit } from "@climbos/engine";
+import { adShown, ARTICLE, bannerActs, bannersShown, hostOf, missingScreen, PROFILE, SCREENS, type Device, type Persona, type Setup, type Subject, type Visit } from "@climbos/engine";
 import { namesBrand, scene, type Scene, type SceneFile } from "./index.ts";
 import { jpeg, png } from "./pictures.fixture.ts";
 import BANK from "./article-bank.json" with { type: "json" };
@@ -92,16 +92,35 @@ describe("the article", () => {
   it("counts a click on a banner apart from a click on another ad, and numbers it by its place among the files", () => {
     const s = draw([[728, 90], "svg", [300, 250]]), own = mine(s.html).map((p) => p.href), others = places(s.html).filter((p) => !p.own).map((p) => p.href);
     expect(own.sort()).toEqual([`${ARTICLE.go}1`, `${ARTICLE.go}3`]);
-    expect(bannerActs(visitOf("/", ...own))).toEqual({ clicked: [1, 3] });
-    expect(bannerActs(visitOf("/", ...others))).toEqual({ clicked: [] });
+    expect(bannerActs(visitOf("/", ...own))).toEqual({ clicked: [1, 3], others: 0 });
+    expect(bannerActs(visitOf("/", ...others))).toEqual({ clicked: [], others: others.length });
     expect(others.every((h) => /^\/ad\/\d+$/.test(h))).toBe(true);
-    expect(hrefs(s.html).every((h) => h.startsWith(ARTICLE.other))).toBe(true);
+    expect(hrefs(s.html).filter((h) => !h.startsWith(ARTICLE.other))).toEqual([`${ARTICLE.more}1`, `${ARTICLE.more}2`]);
+  });
+  it("has two ordinary links, to a topic and another story, that open a plain page and count as other clicks", () => {
+    for (let i = 0; i < 12; i++) {
+      const s = draw([[300, 250]], i % 2 ? "phone" : "desktop", 0, { seed: `s${i}` }), headline = /<h1>(.*?)<\/h1>/.exec(s.html)![1]!, story = /<a href="\/more\/2">(.*?)<\/a>/.exec(s.html)![1]!;
+      expect(BANK.articles.map((a) => a.section)).toContain(/<a href="\/more\/1">(.*?)<\/a>/.exec(s.html)![1]);
+      expect(BANK.articles.map((a) => a.headline)).toContain(story);
+      expect(story).not.toBe(headline);
+      for (const n of [1, 2]) {
+        expect(page(s, `${ARTICLE.more}${n}`)).toContain("In this study it goes no further.");
+        expect(hrefs(page(s, `${ARTICLE.more}${n}`))).toEqual(["/"]);
+      }
+      expect(bannerActs(visitOf("/", "/more/1", "/", "/more/2"))).toEqual({ clicked: [], others: 2 });
+    }
+  });
+  it("keeps its side column on a computer zoomed for poor sight, so no ad place falls below the article", () => {
+    // 1,280 pixels at 150% are 853 wide.
+    const widths = [...draw([]).html.matchAll(/@media\(max-width:(\d+)px\)/g)].map((m) => Number(m[1]));
+    expect(widths.length).toBeGreaterThan(0);
+    for (const w of widths) expect(w).toBeLessThan(853);
   });
   it("says where an ad goes, and leads back", () => {
     const s = draw([[300, 250]]);
     expect(page(s, "/ad/own/1")).toContain("This ad opens larkfield.example. In this study it goes no further.");
     expect(hrefs(page(s, "/ad/own/1"))).toEqual(["/"]);
-    expect(page(s, "/ad/1")).toMatch(/This ad opens [A-Z][a-z]+\. In this study it goes no further\./);
+    expect(page(s, "/ad/1")).toMatch(/This ad opens [a-z]+\.(?:com|co|net)\. In this study it goes no further\./);
     expect(page(draw([[300, 250]], "desktop", 0, { finalUrl: EVIL }), "/ad/own/1")).toContain("This ad opens the advertiser’s website.");
   });
   it("gives no hint of what is tested: no title, file name or address on the page", () => {
@@ -215,7 +234,22 @@ describe("the screens", () => {
     const s = draw(subject("prototype", [], { files: [DECK] }), pdf(40));
     expect(next(page(s, "/s/30"))[0]).toBe("/end");
     expect(s.files.has("/s/31") || s.files.has("/f/s/31")).toBe(false);
-    expect(pages(draw(subject("prototype", [], { files: [DECK] }), pdf(4, { 2: "late", 4: "empty" })))).toEqual(["/", "/s/2", "/end"]);
+  });
+  it("keeps the place of a screen that couldn't be shown, and says so there in plain words", () => {
+    const deck = draw(subject("prototype", [], { files: [DECK] }), pdf(4, { 2: "late", 4: "empty" }));
+    expect(pages(deck)).toEqual(["/", "/s/2", "/s/3", "/s/4", "/end"]);
+    const pics: Pic[] = ["svg", [1280, 800], [1280, 800]], one = draw(subject("prototype", pics), loaded(pics));
+    for (const [s, path, n, to] of [[deck, "/s/2", 2, "/s/3"], [deck, "/s/4", 4, "/end"], [one, "/", 1, "/s/2"]] as const) {
+      const html = page(s, path);
+      expect(html).toContain(`Screen ${n} couldn’t be shown. That is a fault of this study, not of the design.`);
+      expect(html).toContain(`<title>${missingScreen(n)}</title>`);
+      expect(html).toMatch(new RegExp(`<a class="btn" href="${to}">Next screen</a>`));
+      expect(html).not.toContain("<img");
+      sound(s);
+    }
+    expect(page(one, "/s/2")).toContain("Screen 2 of 3");
+    // A whole PDF that didn't come is one screen, since nobody knows how many pages it had.
+    expect(pages(draw(subject("prototype", [[1280, 800]], { files: [DECK, ...subject("prototype", [[1280, 800]]).files] }), loaded([[1280, 800]])))).toEqual(["/", "/s/2", "/end"]);
   });
   it("says so when no screen can be shown", () => {
     const s = draw(subject("prototype", ["svg"]), loaded(["svg"]));
