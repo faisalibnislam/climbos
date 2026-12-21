@@ -61,6 +61,16 @@ describe("emailOf", () => {
     expect(e3.text).toBe("just words");
     expect(e3.html).toBeNull();
   });
+  it("knows an email file by its type when its name has no extension, as an API asset may", async () => {
+    const eml = { ...file("plain.eml", "message/rfc822"), name: "asset-1" }, html = { ...file("newsletter.html", "text/html; charset=utf-8"), name: "asset-2" };
+    expect((await emailOf(subject({ text: "pasted" }), [eml])).source).toBe("eml");
+    expect((await emailOf(subject({ text: "pasted" }), [html])).source).toBe("html");
+    expect((await emailOf(subject({ text: "pasted" }), [html, eml])).source).toBe("eml");
+    const txt: EmailFile = { name: "notes", mime: "text/plain", bytes: new TextEncoder().encode("Hello from a file") };
+    expect((await emailOf(subject({ text: "pasted" }), [txt])).text).toBe("Hello from a file");
+    // Neither the name nor the type says email: the pasted text stays.
+    expect((await emailOf(subject({ text: "pasted" }), [{ ...txt, mime: "application/octet-stream" }])).text).toBe("pasted");
+  });
   it("reads an uploaded .txt as pasted plain text, after any .eml or .html", async () => {
     const txt: EmailFile = { name: "Spring News.TXT", mime: "text/plain", bytes: new TextEncoder().encode("Hello from a text file, caf\u00e9") };
     const e = await emailOf(subject({ text: "pasted", fields: { format: "html" } }), [txt]);

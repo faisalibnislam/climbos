@@ -7,6 +7,12 @@ export type EmailFile = { name: string; mime: string; bytes: Uint8Array };
 
 const filled = (s: string | undefined) => (s && s.trim() ? s : undefined);
 const ext = (f: EmailFile, ...e: string[]) => e.some((x) => f.name.toLowerCase().endsWith(x));
+/** A file's type without its parameters, such as "text/html" from "text/html; charset=utf-8". */
+const typeOf = (f: EmailFile) => f.mime.split(";")[0]!.trim().toLowerCase();
+/** An email file by its name or, for one without the extension (an API upload may have none), by its type. */
+const isEml = (f: EmailFile) => ext(f, ".eml") || typeOf(f) === "message/rfc822";
+const isHtml = (f: EmailFile) => ext(f, ".html", ".htm") || typeOf(f) === "text/html";
+const isTxt = (f: EmailFile) => ext(f, ".txt") || typeOf(f) === "text/plain";
 
 // Reads an .html file in its own charset: a byte-order mark, then <meta charset>, then UTF-8.
 export function decodeHtml(b: Uint8Array): string {
@@ -33,10 +39,10 @@ export function htmlInCharset(b: Uint8Array, charset?: string): Uint8Array {
 
 // `o.base` is kept for callers that resolve links later; the email itself keeps what was written.
 export async function emailOf(subject: Subject, files: EmailFile[], _o: { base?: string } = {}): Promise<Email> {
-  const eml = files.find((f) => ext(f, ".eml"));
-  const htm = files.find((f) => ext(f, ".html", ".htm"));
+  const eml = files.find(isEml);
+  const htm = files.find((f) => !isEml(f) && isHtml(f));
   // A .txt counts only without an .eml or .html, and reads like pasted plain text.
-  const txt = eml || htm ? undefined : files.find((f) => ext(f, ".txt"));
+  const txt = eml || htm ? undefined : files.find(isTxt);
   if ((eml ?? htm ?? txt)?.bytes.length! > MAX_EMAIL || (subject.text ?? "").length > MAX_EMAIL) throw new Error(TOO_BIG);
   let e: Email;
   if (eml) e = await parseEml(eml.bytes);
