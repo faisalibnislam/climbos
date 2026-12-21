@@ -53,8 +53,47 @@ export const versusCss = `.rf-versus h1{font-size:30px;font-weight:700;line-heig
 .rf-lists h3{font-size:15px;margin:0 0 8px;overflow-wrap:anywhere}.rf-lists ol,.rf-lists ul{margin:0;padding:0 0 0 20px;display:grid;gap:10px}.rf-lists ol{list-style:decimal}.rf-lists ul{list-style:disc}.rf-lists small{display:block;color:var(--muted)}`;
 
 /** The comparison as a file of its own. */
-export function versusHtml(a: Run, b: Run, relation: Relation, o: { brand?: Brand | null; face?: FaceSource } = {}) {
+export function versusHtml(a: Run, b: Run, relation: Relation, o: { brand?: Brand | null; face?: FaceSource; /** More competitors, in order. */ more?: Run[] } = {}) {
   const { brand } = o, color = brand && /^#[0-9a-fA-F]{6}$/.test(brand.color) ? `:root{--accent:light-dark(${brand.color},color-mix(in oklab,${brand.color} 55%,#fff));--wash:${brand.color}}` : "";
   const top = brand ? `<div class=brand>${brand.logo ? `<img alt="${e(brand.company)}" src="${e(brand.logo)}">` : `<b>${e(brand.company)}</b>`}</div>` : "", foot = brand ? [brand.footer || brand.company, brand.website].filter(Boolean).map(e).join(" · ") : `Made with climbOS · © ${new Date(a.date).getUTCFullYear()} Space Cherries LLC. All rights reserved.`;
-  return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'"><title>${e(`${brand?.company ?? "climbOS"} comparison: ${sideNames(a, b, relation).join(" and ")}`)}</title><style>${vars}${figureCss}${pageCss}${versusCss}${color}</style></head><body><main class=rf>${top}${versusFigures(a, b, relation, o.face)}<footer>${foot}</footer></main></body></html>`;
+  return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'"><title>${e(`${brand?.company ?? "climbOS"} comparison: ${o.more?.length ? [a, b, ...o.more].map((r) => hostOf(r.setup.url)).join(", ") : sideNames(a, b, relation).join(" and ")}`)}</title><style>${vars}${figureCss}${pageCss}${versusCss}${versusManyCss}${color}</style></head><body><main class=rf>${top}${o.more?.length ? versusManyFigures([a, b, ...o.more], o.face) : versusFigures(a, b, relation, o.face)}<footer>${foot}</footer></main></body></html>`;
 }
+
+/** Three or four sites at once: your website first, then up to three competitors, seen by the same visitors. */
+export function versusMany(all: Run[]) {
+  const cards = all.map((r) => scorecard(r));
+  if (all.length < 2 || cards.some((c) => !c) || all.some((r) => !r.analysis)) return null;
+  const names = all.map((r) => hostOf(r.setup.url)), first = cards[0]!;
+  const rows = [{ title: "Overall", values: cards.map((c) => c!.overall) }, ...first.scores.flatMap((s) => { const v = cards.map((c) => c!.scores.find((t) => t.id === s.id)?.value); return v.every((x) => x !== undefined) ? [{ title: s.title, values: v as number[] }] : []; })];
+  const byPerson = all.map((r) => new Map(completed(r).map((v) => [v.persona.id, v])));
+  const people = completed(all[0]!).flatMap((v) => { const each = byPerson.map((m) => m.get(v.persona.id)); return each.every(Boolean) ? [{ person: v.persona, visits: each as Visit[], means: (each as Visit[]).map(mean) }] : []; });
+  const order = cards.map((c, i) => ({ i, g: c!.overall })).sort((a, b) => b.g - a.g), back = (r: Run) => completed(r).filter((v) => v.interview!.would_return >= 4).length;
+  return {
+    names, rows, people, close: order.length > 1 && order[0]!.g - order[1]!.g < CLOSE, best: order[0]!.i, of: all.map((r) => completed(r).length),
+    counts: [
+      { title: "Understood what it is for", values: all.map((r) => r.analysis!.understood.length) }, { title: "Left because something was hard", values: all.map((r) => stats(r).friction), fewer: true },
+      { title: "Would come back", values: all.map(back) }, { title: "Pressed a final button", values: all.map((r) => stats(r).reachedFinal) },
+    ],
+    /** How many visitors rated each site the highest of all, by a clear half point. */
+    favourite: all.map((_, i) => people.filter((p) => p.means.every((m, j) => j === i || p.means[i]! - m >= 0.5)).length),
+  };
+}
+export function versusManyFigures(all: Run[], from?: FaceSource) {
+  const v = versusMany(all);
+  if (!v) return "";
+  const cards = all.map((r) => scorecard(r)!), n = v.people.length, best = (values: number[], fewer = false) => { const top = fewer ? Math.min(...values) : Math.max(...values); return values.filter((x) => x === top).length === 1 ? values.indexOf(top) : -1; };
+  const verdict = v.close ? "Too close to call" : `${v.names[v.best]!} graded highest`;
+  const lead = n ? `${v.names.map((name, i) => `${v.favourite[i]} rated ${name} highest`).join(", ")}, out of ${n} visitors who tried all ${all.length}.` : "No visitor finished every site.";
+  const heads = `<tr><th></th>${v.names.map((x, i) => `<th>${e(x)}${i ? "" : " <small>yours</small>"}</th>`).join("")}</tr>`;
+  const cell = (text: string, top: boolean) => `<td${top ? " class=rf-more" : ""}>${text}${top ? " <small>best</small>" : ""}</td>`;
+  const grades = v.rows.map((r) => { const b = best(r.values); return `<tr><th>${e(r.title)}</th>${r.values.map((x, i) => cell(`<b>${whole(x)}</b>`, i === b)).join("")}</tr>`; }).join("");
+  const counts = v.counts.map((c) => { const b = best(c.values, c.fewer); return `<tr><th>${e(c.title)}</th>${c.values.map((x, i) => cell(`${x} of ${v.of[i]}`, i === b)).join("")}</tr>`; }).join("");
+  const people = v.people.map((p) => { const b = best(p.means); return `<tr><th><span class=rf-who>${portrait(p.person, from, "rf-small-face")}<span>${e(p.person.name)}<small>${p.person.age}, ${e(p.person.occupation)}</small></span></span></th>${p.visits.map((o, i) => cell(`<b>${one(p.means[i]!)}</b><small>${e(title("leave", o.leaveReason))}</small>`, i === b)).join("")}</tr>`; }).join("");
+  const sides = all.map((r, i) => `<div>${dial(cards[i]!.letter, cards[i]!.overall)}<div><h2>${e(v.names[i]!)}</h2><p class=rf-note>${e(r.setup.url)}</p><p>${e(r.analysis!.headline)}</p></div></div>`).join("");
+  return `<header class=rf-versus><h1>${e(verdict)}</h1><p class=rf-lead>${e(lead)}</p><div class=rf-sides>${sides}</div><p class=rf-note>The same visitors tried every website. They are simulated, and grades move a few points between tests, so treat a small gap as a tie. This shows what each site makes hard. It doesn’t say which would sell more.</p></header>`
+    + block("Grades side by side", "From 0 to 100. The best in each row is marked.", `<div class=rf-wide><table class="rf-table rf-many">${heads}${grades}</table></div>`)
+    + block("What visitors did", "", `<div class=rf-wide><table class="rf-table rf-many">${heads}${counts}</table></div>`)
+    + (people ? block("Visitor by visitor", "The average of their marks for clarity, ease, trust and coming back, out of 5, and why they left.", `<div class=rf-wide><table class="rf-table rf-many">${heads}${people}</table></div>`) : "")
+    + block("What was hard", "The most serious problems on each site.", `<div class=rf-n>${all.map((r, i) => hard(r, v.names[i]!)).join("")}</div>`, "rf-lists") + block("What worked", "", `<div class=rf-n>${all.map((r, i) => works(r, v.names[i]!)).join("")}</div>`, "rf-lists");
+}
+export const versusManyCss = `.rf-wide{overflow-x:auto}.rf-many th:first-child{width:auto;min-width:11em}.rf-many td small{font-size:12px}.rf-n{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(220px,100%),1fr));gap:24px}`;

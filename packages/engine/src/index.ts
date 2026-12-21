@@ -9,6 +9,7 @@ export * from "./audit.ts";
 export * from "./faces.ts";
 export * from "./figures.ts";
 export * from "./insight.ts";
+export * from "./summary.ts";
 export * from "./extra.ts";
 export * from "./report.ts";
 export * from "./run.ts";

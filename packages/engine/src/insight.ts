@@ -1,11 +1,12 @@
 // What the steps already say once they are counted: where people clicked, how far they got, who reached the goal, and why a problem ranks where it does.
 // No Claude here. Every number comes from the visit records.
 import { block, escapeHtml as e, mark, pct, plural, portrait, type FaceSource } from "./figures.ts";
+import { dropOffs, dropText } from "./summary.ts";
 import { completed, hostOf, isFriction, title, viewport, type Check, type CheckArea, type Device, type Finding, type FindingArea, type Run, type Step, type Visit } from "./types.ts";
 
 // Page maps
 
-type Spot = { visitor: Visit; step: Step; /** Percent of the page's width. */ x: number; /** In the page's own pixels, from its top. */ y: number; kind: "click" | "dead" | "final" | "trouble" };
+type Spot = { visitor: Visit; step: Step; /** Percent of the page's width. */ x: number; /** In the page's own pixels, from its top. */ y: number; kind: "click" | "dead" | "final" | "trouble" | "pause" };
 export type PageMap = {
   key: string; path: string; title: string; device: Device; /** Zoomed pages are laid out differently, so they get a map of their own. */ zoomed: boolean;
   width: number; /** As far down as anyone got. */ height: number; /** The page's full height, when it was recorded. */ full: number | null;
@@ -33,6 +34,8 @@ export function pageMaps(run: Run): PageMap[] {
     if (s.screenshot) m.at.push({ name: s.screenshot, top, height: view });
     const point = s.point && { x: (s.point[0] / size.width) * 100, y: top + (s.point[1] / size.height) * view };
     if (point && s.act.action === "click") m.spots.push({ visitor: v, step: s, ...point, kind: s.stoppedAt != null ? "final" : s.nothingHappened ? "dead" : "click" });
+    // Pointing at something or waiting is a pause: the visitor looked there without clicking.
+    if (point && (s.act.action === "hover" || s.act.action === "wait")) m.spots.push({ visitor: v, step: s, ...point, kind: "pause" });
     if (NEGATIVE.includes(s.act.mood) || s.act.issue) m.spots.push({ visitor: v, step: s, ...(point ?? { x: 2.5, y: top + view / 2 }), kind: "trouble" });
   });
   const all = run.visits;
@@ -69,8 +72,23 @@ function gather(spots: Spot[], m: PageMap) {
   }
   return groups;
 }
-const KIND = { click: "Clicked", dead: "Clicked, and nothing happened", final: "Pressed a final button", trouble: "Got stuck or annoyed" } as const;
+const KIND = { click: "Clicked", dead: "Clicked, and nothing happened", final: "Pressed a final button", trouble: "Got stuck or annoyed", pause: "Paused or pointed here" } as const;
 const first = (v: Visit) => v.persona.name.split(" ")[0]!;
+
+/** Where clicks and pauses gather on a page: a few wide groups, each with how many actions fell in it. */
+export function attention(m: PageMap) {
+  const groups: { x: number; y: number; n: number; clicks: number; pauses: number; trouble: number }[] = [], near = m.width * 0.06;
+  for (const s of m.spots) {
+    const g = groups.find((x) => Math.hypot(((x.x - s.x) / 100) * m.width, x.y - s.y) < near);
+    const add = { clicks: s.kind === "pause" || s.kind === "trouble" ? 0 : 1, pauses: s.kind === "pause" ? 1 : 0, trouble: s.kind === "trouble" ? 1 : 0 };
+    if (g) { g.x = (g.x * g.n + s.x) / (g.n + 1); g.y = (g.y * g.n + s.y) / (g.n + 1); g.n++; g.clicks += add.clicks; g.pauses += add.pauses; g.trouble += add.trouble; } else groups.push({ x: s.x, y: s.y, n: 1, ...add });
+  }
+  return groups.sort((a, b) => b.n - a.n);
+}
+function heat(m: PageMap) {
+  const all = attention(m), most = Math.max(1, ...all.map((g) => g.n));
+  return all.map((g) => `<i class=rf-heat style="left:${pct(g.x)};top:${pct((g.y / m.height) * 100)};--s:${(Math.sqrt(g.n / most) * 4).toFixed(2)}" aria-label="${e(`${g.n} actions here: ${g.clicks} clicks, ${g.pauses} pauses, ${g.trouble} moments of trouble`)}">${g.n}</i>`).join("");
+}
 
 export type PictureSource = (name: string) => string | undefined;
 function map(run: Run, m: PageMap, id: string, picture: PictureSource, o: { still: boolean; open: boolean }) {
@@ -82,10 +100,10 @@ function map(run: Run, m: PageMap, id: string, picture: PictureSource, o: { stil
     return `<a ${look} href="#${s.visitor.id}-${s.step.index + 1}" aria-label="${e(says)}">${inside}<span class=rf-tip><b>${e(KIND[s.kind])}</b>${g.slice(0, 3).map((x) => `<span>${e(first(x.visitor))}: ${e(s.kind === "trouble" ? x.step.act.issue || x.step.act.comment : x.step.act.target || x.step.act.comment)}</span>`).join("")}${g.length > 3 ? `<span>and ${g.length - 3} more</span>` : ""}</span></a>`;
   };
   const lines = reachLines(m), rest = m.full && m.full > m.height * 1.05 ? Math.round((1 - m.height / m.full) * 100) : 0;
-  const body = `<div class="rf-sheet rf-${m.device}" style="aspect-ratio:${m.width}/${Math.round(m.height)}">${m.shots.map((s) => { const src = picture(s.name); return src ? `<img alt="" loading=lazy src="${e(src)}" style="top:${place(s.top)};height:${place(s.height)}">` : ""; }).join("")}${lines.map((l) => `<i class=rf-line style="top:${place(l.y)}"><span>${l.left} of ${l.of} got this far</span></i>`).join("")}${gather(m.spots.filter((s) => s.kind !== "trouble"), m).map((g) => spot(g)).join("")}${gather(m.spots.filter((s) => s.kind === "trouble"), m).map((g) => spot(g)).join("")}</div>`;
+  const body = `<div class="rf-sheet rf-${m.device}" style="aspect-ratio:${m.width}/${Math.round(m.height)}">${m.shots.map((s) => { const src = picture(s.name); return src ? `<img alt="" loading=lazy src="${e(src)}" style="top:${place(s.top)};height:${place(s.height)}">` : ""; }).join("")}${lines.map((l) => `<i class=rf-line style="top:${place(l.y)}"><span>${l.left} of ${l.of} got this far</span></i>`).join("")}${heat(m)}${gather(m.spots.filter((s) => s.kind !== "trouble"), m).map((g) => spot(g)).join("")}${gather(m.spots.filter((s) => s.kind === "trouble"), m).map((g) => spot(g)).join("")}</div>`;
   const name = `${title("device", m.device)}${m.zoomed ? ", page zoomed to 150%" : ""}`;
   const note = `${plural(n, "visitor")} here, ${plural(count("click") + count("dead") + count("final"), "click")}${count("dead") ? `, ${count("dead")} did nothing` : ""}`;
-  const pick = o.still ? "" : `<div class=rf-pick role=radiogroup aria-label="What to show"><label><input type=radio name="${id}" value=clicks checked>Clicks</label><label><input type=radio name="${id}" value=trouble>Trouble</label></div>`;
+  const pick = o.still ? "" : `<div class=rf-pick role=radiogroup aria-label="What to show"><label><input type=radio name="${id}" value=clicks checked>Clicks</label><label><input type=radio name="${id}" value=trouble>Trouble</label><label><input type=radio name="${id}" value=heat>Attention</label></div>`;
   const tail = `<p class=rf-note>Where ${plural(completed(run).length, "simulated visitor")} clicked. Not real traffic.${rest ? ` Nobody saw the last ${rest}% of this page.` : ""}</p>`;
   const top = `<b>${e(m.title)}</b><small>${e(m.path)} · ${e(name)}</small><small>${note}</small>`;
   return o.still ? `<div class=rf-map><p class=rf-top>${top}</p>${body}${tail}</div>` : `<details class=rf-map name=rf-maps${o.open ? " open" : ""}><summary class=rf-top>${top}</summary>${pick}<div class=rf-window>${body}</div>${tail}</details>`;
@@ -95,7 +113,7 @@ export function maps(run: Run, picture: PictureSource, o: { still?: boolean; mos
   const all = pageMaps(run).slice(0, o.most ?? 12);
   if (!all.length) return "";
   const old = completed(run).every((v) => v.steps.every((s) => s.scrolled === undefined)), key = `<ul class=rf-key><li><i class="rf-spot rf-click"></i>Click</li><li><i class="rf-spot rf-dead">×</i>Click that did nothing</li><li><i class="rf-spot rf-final"></i>Final button, stopped before it was sent</li><li><i class="rf-spot rf-trouble"></i>Confused or annoyed</li></ul>`;
-  return block("Where visitors clicked", `Each page is put together from the screens they saw.${o.still ? "" : " Point at a mark to read it, or click it to open that step."}${old ? " This test is from before scroll positions were kept, so it shows the first screen of each page." : ""}`, `${key}<div class=rf-maps>${all.map((m, i) => map(run, m, `map${i}`, picture, { still: o.still ?? false, open: i === 0 })).join("")}</div>`);
+  return block("Where visitors clicked", `Each page is put together from the screens they saw.${o.still ? "" : " Point at a mark to read it, or click it to open that step. Attention shows where clicks and pauses gather, with how many fell there."}${old ? " This test is from before scroll positions were kept, so it shows the first screen of each page." : ""}`, `${key}<div class=rf-maps>${all.map((m, i) => map(run, m, `map${i}`, picture, { still: o.still ?? false, open: i === 0 })).join("")}</div>`);
 }
 
 // The path to the goal
@@ -119,7 +137,7 @@ export function goal(run: Run, from?: FaceSource) {
   const p = goalPath(run);
   if (!p) return "";
   const n = completed(run).length, faces = (who: Visit[]) => `<span class=rf-crowd>${who.slice(0, 14).map((v) => `${portrait(v.persona, from, "rf-small-face")}<span class=rf-sr>${e(v.persona.name)}</span>`).join("")}${who.length > 14 ? `<small>and ${who.length - 14} more</small>` : ""}</span>`;
-  const steps = `<ol class=rf-steps>${p.stages.map((s) => `<li><b>${s.who.length}<small> of ${n}</small></b><span>${e(s.title)}${s.note ? `<small>${e(s.note)}</small>` : ""}</span>${faces(s.who)}</li>`).join("")}</ol>`;
+  const drops = dropOffs(p), steps = `<ol class=rf-steps>${p.stages.map((s, i) => `<li><b>${s.who.length}<small> of ${n}</small></b><span>${e(s.title)}${s.note ? `<small>${e(s.note)}</small>` : ""}${dropText(drops[i]!) ? `<small class=rf-drop>${e(dropText(drops[i]!))}</small>` : ""}</span>${faces(s.who)}</li>`).join("")}</ol>`;
   const both = `<p class=rf-said><b>${p.said.length} of ${n}</b> said they did it. ${p.got ? `<b>${p.got.length} of ${n}</b> ${run.setup.goal?.page || run.setup.goal?.text ? "got there" : "pressed a final button"}.` : "Name the page or words that count as success, and the next test shows who got there."}</p>`;
   const not = p.got && completed(run).filter((v) => !p.got!.includes(v));
   const out = not?.length ? `<h3>What stopped the others</h3><ul class=rf-out>${not.slice(0, 8).map((v) => { const last = v.steps.at(-1)!; return `<li>${portrait(v.persona, from, "rf-small-face")}<div><b>${e(v.persona.name)}</b> <small>${e(title("leave", v.leaveReason).toLowerCase())}, at ${e(last.pageTitle || pathOf(last.url, hostOf(run.setup.url)))}</small><p>“${e(v.interview!.worst || last.act.comment)}”</p></div></li>`; }).join("")}</ul>` : "";
@@ -186,4 +204,5 @@ export const insightCss = `
 .rf-words{width:100%;border-collapse:collapse}.rf-words th,.rf-words td{text-align:left;padding:8px 12px 8px 0;border-bottom:1px solid var(--line);vertical-align:top;font-weight:400}.rf-words th{font-size:12.5px;color:var(--muted)}.rf .rf-signs{display:grid;gap:10px}.rf-signs li{display:flex;gap:11px}.rf-signs .rf-mark{margin-top:5px}.rf-signs small{display:block;overflow-wrap:anywhere}.rf-two blockquote{margin:14px 0 0;padding-left:14px;border-left:2px solid var(--line)}.rf-two blockquote small{display:block}
 .rf .rf-why{font-size:13px;color:var(--muted);margin-top:10px;max-width:72ch}.rf-why b{color:var(--text);margin-right:4px}.rf .rf-why em{font-size:13px}
 @media(max-width:720px){.rf-steps li{grid-template-columns:4.4em 1fr}.rf-crowd{grid-column:2}.rf-window{padding:8px}}
-@media print{.rf-map{break-inside:avoid;border:0}.rf-sheet,.rf-sheet.rf-phone{max-width:none;width:auto;max-height:230mm;margin:8px 0}.rf-sheet.rf-phone{height:150mm}.rf-steps li,.rf-out li{break-inside:avoid}}`;
+@media print{.rf-map{break-inside:avoid;border:0}.rf-sheet,.rf-sheet.rf-phone{max-width:none;width:auto;max-height:230mm;margin:8px 0}.rf-sheet.rf-phone{height:150mm}.rf-steps li,.rf-out li{break-inside:avoid}}
+.rf-sheet .rf-pause,.rf-heat{display:none}.rf-spot.rf-pause{background:var(--bg);color:var(--text)!important;box-shadow:0 0 0 2px var(--accent)}.rf-heat{position:absolute;place-items:center;border-radius:50%;transform:translate(-50%,-50%);width:calc(30px + var(--s) * 16px);height:calc(30px + var(--s) * 16px);background:radial-gradient(circle,color-mix(in oklab,var(--bad) 60%,transparent) 0,color-mix(in oklab,var(--warn) 35%,transparent) 50%,transparent 72%);font:700 12px/1 Inter,system-ui;font-variant-numeric:tabular-nums;color:var(--text);text-shadow:0 0 3px var(--bg);z-index:2}.rf-map:has([value=heat]:checked) .rf-heat{display:grid}.rf-map:has([value=heat]:checked) .rf-spot:not(.rf-pause){display:none}.rf-map:has([value=heat]:checked) .rf-sheet .rf-pause{display:grid}`;
