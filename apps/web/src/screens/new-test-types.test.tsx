@@ -169,3 +169,13 @@ describe("a Page test in the Mac app", () => {
     expect(waitsForMac(false, undefined)).toBe(false);
   });
 });
+
+describe("the retest sheet", () => {
+  test("tells the server whether this Mac app plays pages", async () => {
+    const { retestArgs } = await import("./problems");
+    const base = { team: "t1" as never, uuid: "r1", finding: "F1" };
+    expect(retestArgs({ ...base, chat: "Claude Desktop", info: { version: "1.7.1", pages: true } })).toEqual({ ...base, chat: "Claude Desktop", credit: false, macPages: true });
+    expect(retestArgs({ ...base, chat: null, info: null })).toEqual({ ...base, chat: null, credit: true, macPages: false });
+    expect(retestArgs({ ...base, chat: "Claude Desktop", info: undefined }).macPages).toBe(false);
+  });
+});

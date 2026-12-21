@@ -82,7 +82,11 @@ type Who = {
   token: string; team: Team; signal: AbortSignal;
   /** A chat app on the person's Mac takes Claude's turns (chat-jobs.ts), with its name. Then AI work the tools would pay for is queued for it too. */
   brain?: Brain; chat?: string; queue?: (job: { kind: "visitors" | "ask"; [key: string]: unknown }) => Promise<string>;
+  /** The Mac app said its helper plays Page tests, so a chat app may play one. */
+  macPages?: boolean;
 };
+/** Who a test the assistant starts is for: with a chat app it plays on the Mac, and a page needs that Mac app's word that it plays pages. */
+export const startWho = (w: Who) => (w.chat ? { token: w.token, team: w.team, source: "chat" as const, place: "mac" as const, chat: w.chat, macPages: w.macPages === true } : { token: w.token, team: w.team, source: "web" as const, place: "cloud" as const });
 
 const clip = (v: unknown) => { const t = JSON.stringify(v ?? null); return t.length > CLIP ? `${t.slice(0, CLIP)}… (cut short)` : t; };
 const money = (d: number) => `$${d < 10 ? d.toFixed(2) : Math.round(d)}`;
@@ -151,7 +155,7 @@ async function run(w: Who, name: string, i: Record<string, unknown>): Promise<{ 
     case "open_page": { const path = str(i.path, 300); if (!/^\/app(\/[\w\-./?=&%]*)?$/.test(path)) throw new CloudError("invalid", "Only climbOS's own pages can be opened."); return { result: "Opened.", go: path }; }
     case "start_test": {
       const start = await cloud("teams.get", at);
-      const r = await startTest(w.chat ? { token, team, source: "chat", place: "mac", chat: w.chat } : { token, team, source: "web", place: "cloud" }, startInputOf(i), start);
+      const r = await startTest(startWho(w), startInputOf(i), start);
       return { result: { id: r.uuid, website: r.host, status: r.status, page: `/app/tests/${r.uuid}` }, go: `/app/tests/${r.uuid}` };
     }
     case "control_test": { const r = await cloud("runs.control", { ...at, uuid: String(i.id), command: String(i.command) as "pause" }); return { result: { id: r.uuid, status: r.status } }; }

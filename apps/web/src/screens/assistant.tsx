@@ -4,9 +4,11 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { call, Problem, refresh, useData, type Answer } from "@/lib/call";
 import { day } from "@/lib/format";
+import { useMacInfo } from "@/lib/mac";
 import { Button, cx, Icon, IconButton, Menu, Notice, Waiting } from "@/ui/kit";
 import { ChatJob, useChatChoice } from "./chat-app";
 import { spends, useApp } from "./app";
+import { macPlaysPages } from "./new-test-types";
 
 type Said = Answer<"assistant.say">;
 const KEPT = "climbos-chat";
@@ -20,7 +22,7 @@ function Chat() {
   const { team } = useApp(), path = usePathname(), router = useRouter();
   const [open, setOpen] = useState(false), [chat, setChat] = useState<Said | null>(null), [text, setText] = useState(""), [busy, setBusy] = useState<string | null>(null), [error, setError] = useState<string | null>(null);
   const { data: chats } = useData("chats.list", open ? { team } : null), end = useRef<HTMLDivElement>(null), box = useRef<HTMLTextAreaElement>(null);
-  const keptKey = `${KEPT}:${team}`, { chat: byChat, picker } = useChatChoice(), [job, setJob] = useState<{ uuid: string; chat: string } | null>(null);
+  const keptKey = `${KEPT}:${team}`, { chat: byChat, picker } = useChatChoice(), macInfo = useMacInfo(), [job, setJob] = useState<{ uuid: string; chat: string } | null>(null);
 
   // The chat last open in this browser comes back with the panel.
   useEffect(() => {
@@ -47,7 +49,7 @@ function Chat() {
   /** With a chat app chosen, it takes Claude's turn: the chat waits for its job, then opens again with the answer. */
   const handOff = (what: string, a: { text?: string; yes?: boolean }) => { if (!byChat) return false; void (async () => {
     setBusy(what); setError(null);
-    try { const r = await call("chat.assistant", { team, app: byChat, id: chat?.id ?? null, ...a, page: path }); if (r.said) after(r.said); else { localStorage.setItem(keptKey, r.id); setJob({ uuid: r.job!, chat: r.id }); void call("assistant.open", { team, id: r.id }).then(setChat, () => {}); } }
+    try { const r = await call("chat.assistant", { team, app: byChat, id: chat?.id ?? null, ...a, page: path, macPages: macPlaysPages(macInfo) }); if (r.said) after(r.said); else { localStorage.setItem(keptKey, r.id); setJob({ uuid: r.job!, chat: r.id }); void call("assistant.open", { team, id: r.id }).then(setChat, () => {}); } }
     catch (e) { if (!(e instanceof Problem && e.code === "cancelled")) setError(e instanceof Error ? e.message : "That didn’t work."); }
     finally { setBusy(null); }
   })(); return true; };

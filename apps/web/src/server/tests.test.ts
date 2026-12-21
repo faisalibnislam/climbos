@@ -128,6 +128,19 @@ describe("a test about something other than a website", () => {
     expect(startInputOf({ website: "shop.example.com", mode: "blind" }).subject).toBeUndefined();
   });
 
+  test("the assistant starts a page with a chat app only when the Mac app said it plays pages", async () => {
+    const { startWho } = await import("./assistant"), { readInput } = await import("./chat-jobs"), { prepare } = await import("./tests");
+    const w = { token: "t", team: "team1" as never, signal: new AbortController().signal, chat: "Claude Desktop" };
+    expect(startWho(w)).toMatchObject({ place: "mac", chat: "Claude Desktop", source: "chat" });
+    expect(await failure(prepare(startWho(w), page, start))).toBe("This Mac can’t play Page tests yet. Update climbOS, or run the test on climbOS servers.");
+    expect(startWho({ ...w, macPages: true })).toMatchObject({ place: "mac", macPages: true });
+    expect((await prepare(startWho({ ...w, macPages: true }), page, start)).setup.subject).toMatchObject({ type: "page" });
+    expect(startWho({ token: "t", team: "team1" as never, signal: w.signal })).toMatchObject({ place: "cloud", source: "web" });
+    // A chat app's later turns read the same answer from the job, so the start doesn't depend on which turn asked.
+    expect(readInput({ kind: "assistant", chat: "c1", page: "/app", macPages: true })).toMatchObject({ macPages: true });
+    expect(readInput({ kind: "assistant", chat: "c1", page: "/app" })).not.toHaveProperty("macPages");
+  });
+
   test("the assistant's approval card counts readers for a page and visitors for a website", async () => {
     const { cloud } = await import("./cloud");
     vi.mocked(cloud).mockImplementation((async (name: string) => (name === "teams.get" ? { defaults: { visitorCount: 5, spendLimit: 20 * DOLLAR }, use: start.use } : name === "runs.sets" ? [] : null)) as never);

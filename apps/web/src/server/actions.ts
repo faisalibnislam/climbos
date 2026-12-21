@@ -212,8 +212,8 @@ export const custom = {
   "window.keep": async (a: Ask, p: { team: Team; id: string; url: string }) => await keepWindow(signedIn(a), p.team, String(p.id), String(p.url)),
   /** Local MCP, in the Mac app only: work queued for a chat app, and what the chat app calls through the Mac app. The backend checks the switch and the Mac session. */
   "chat.queue": async (a: Ask, p: { team: Team; app: string; job: Record<string, unknown> }) => await queueJob({ token: signedIn(a), team: p.team }, p.job, String(p.app ?? "").slice(0, 40)),
-  "chat.assistant": async (a: Ask, p: { team: Team; app: string; id: string | null; text?: string; yes?: boolean; page: string }) =>
-    await queueAssistant({ token: signedIn(a), team: p.team }, String(p.app ?? "").slice(0, 40), { id: p.id ? String(p.id) : null, ...(p.text !== undefined ? { text: String(p.text) } : { yes: p.yes === true }), page: String(p.page ?? "").slice(0, 300) }),
+  "chat.assistant": async (a: Ask, p: { team: Team; app: string; id: string | null; text?: string; yes?: boolean; page: string; /** The Mac app said it plays Page tests. */ macPages?: boolean }) =>
+    await queueAssistant({ token: signedIn(a), team: p.team }, String(p.app ?? "").slice(0, 40), { id: p.id ? String(p.id) : null, ...(p.text !== undefined ? { text: String(p.text) } : { yes: p.yes === true }), page: String(p.page ?? "").slice(0, 300), macPages: p.macPages === true }),
   "chat.tool": async (a: Ask, p: { team: Team; app: string; tool: string; args: Record<string, unknown> }) => await chatTool({ token: signedIn(a), team: p.team }, String(p.app ?? "").slice(0, 40), String(p.tool), p.args ?? {}),
   "chat.job": async (a: Ask, p: { team: Team; uuid: string }) => { const { input: _, answers: __, ...job } = await cloud("localMcp.get", { token: signedIn(a), team: p.team, uuid: String(p.uuid) }); return job; },
   /** Hands a test to the Mac app, with the address it sends requests to Claude. From here on the test's lease is all it needs. */
