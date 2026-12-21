@@ -83,7 +83,7 @@ function Live({ run, info, again }: { run: Run; info: Stored; again: () => void 
   const visiting = run.site !== undefined && run.visits.some((v) => !is(v.status, "waiting")), stage = ending ? "Finishing" : idle && chat ? `Waiting for ${chat}` : idle ? "Waiting for the Mac that started it" : info.status === "queued" && info.place === "cloud" ? "Waiting for a free spot. Tests start in the order they were asked for." : visiting && done < all ? `${done} of ${plural(all, "visitor")} done` : info.stage || "Getting ready";
   return (
     <>
-      <PageHeader width={WIDE} title={info.host} subtitle={stage}>
+      <PageHeader width={WIDE} project={info.host} title={info.host} subtitle={stage}>
         {info.cost !== null && !chat && <Tip text="What Anthropic charged so far. Only climbOS admins see this"><span className="tabular-nums text-fg-2" tabIndex={0}>{money(info.cost)} at Anthropic</span></Tip>}
         <Tip text="Spent so far, and the amount at which climbOS pauses and asks"><span className="tabular-nums text-fg-2" tabIndex={0}>{chat ? `Played by ${chat}` : `${money(info.charged)} of ${money(info.limit)}`}</span></Tip>
         {idle && mac && info.mine && <Button kind="primary" icon="play" disabled={busy} onClick={() => void act(async () => { await playHere(team, info.uuid); again(); })}>Play on this Mac</Button>}
@@ -134,7 +134,7 @@ function Unfinished({ run, info, again, testAgain }: { run: Run; info: Stored; a
   const { team, role } = useApp(), done = completed(run).length, { busy, error, act } = useAct(), mac = useMac(), can = spends(role) && done > 0 && run.site && run.audit && (info.place === "cloud" || mac) && (!chatApp(run.setup.visitorModel) || (mac && info.mine)) && info.status === "interrupted";
   return (
     <>
-      <PageHeader title={info.host} subtitle={when(info.date)} />
+      <PageHeader project={info.host} title={info.host} subtitle={when(info.date)} />
       <Empty icon="circle-exclamation" title="This test didn’t finish" text={`${run.failure ?? (done ? "It was stopped before the report was written." : "It was stopped before any visitor finished.")}${done ? ` ${done} of ${plural(run.visits.length, "visitor")} finished.` : ""}`}>
         <Button onClick={testAgain}>Test again</Button>
         {can && <Button kind="primary" disabled={busy} onClick={() => void act(async () => { await call("runs.control", { team, uuid: info.uuid, command: "finish" }); if (info.place === "mac") await playHere(team, info.uuid); again(); refresh("runs.list"); })}>Write report from {done} finished</Button>}

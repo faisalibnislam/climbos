@@ -52,7 +52,7 @@ export function Report({ run, info, testAgain, testFully }: { run: Run; info: St
   });
   return (
     <CommentsProvider uuid={info.uuid} label={label} jump={jump}>
-      <PageHeader width="max-w-[1080px]" title={run.site?.name ?? info.host} subtitle={`${info.host} · ${when(info.date)}${chatApp(run.setup.visitorModel) ? ` · Made with ${chatApp(run.setup.visitorModel)}` : ""}`} tabs={<Tabs tabs={tabs.map(([id, name]) => ({ id, title: name }))} value={tab} onChange={(t) => go(t)} />}>
+      <PageHeader width="max-w-[1080px]" project={info.host} title={run.site?.name ?? info.host} subtitle={`${info.host} · ${when(info.date)}${chatApp(run.setup.visitorModel) ? ` · Made with ${chatApp(run.setup.visitorModel)}` : ""}`} tabs={<Tabs tabs={tabs.map(([id, name]) => ({ id, title: name }))} value={tab} onChange={(t) => go(t)} />}>
         <Tip text="Open the website"><a href={run.setup.url} target="_blank" rel="noreferrer" aria-label="Open the website" className="grid size-8 place-items-center rounded-control border border-line-2 shadow-xs hover:bg-surface-2"><Icon name="arrow-up-right-from-square" size={13} /></a></Tip>
         <CommentsToggle />
         <Button icon="globe" onClick={() => setShares(true)}>Share</Button>
