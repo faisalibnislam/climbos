@@ -17,6 +17,8 @@ const RECENT = 300;
 const MOST = 1000;
 export const norm = (host: string) => host.trim().toLowerCase().replace(/^www\./, "");
 const graded = (r: Doc<"runs">) => r.status === "finished" && r.score !== undefined && !r.condition;
+/** A grade of the website itself. A page's grade stays on its own test in the list, never in the site's grade or trend. */
+const siteGraded = (r: Doc<"runs">) => graded(r) && !r.subject;
 
 async function rowsOf(ctx: QueryCtx | MutationCtx, team: Id<"teams">) {
   return await ctx.db.query("projects").withIndex("by_team", (q) => q.eq("team", team)).take(MOST);
@@ -69,11 +71,11 @@ export const list = internalQuery({
     // When the newest graded test was part of an audience test, the site's grade is that test's combined grade.
     const studied = new Map<string, number | null>();
     for (const r of byHost.values()) {
-      const g = r.find(graded);
+      const g = r.find(siteGraded);
       if (g?.study && !studied.has(g.study)) { const st = await ctx.db.query("studies").withIndex("by_uuid", (q) => q.eq("uuid", g.study!)).unique(); studied.set(g.study, st && !st.deletedAt ? (await gradeOf(ctx, st)).score : null); }
     }
     const out = [...byHost].map(([host, tests]) => {
-      const latest = tests[0]!, p = meta.get(host), grades = tests.filter(graded), folder = (p?.folder as string | undefined) ?? tests.find((t) => t.folder)?.folder;
+      const latest = tests[0]!, p = meta.get(host), grades = tests.filter(siteGraded), folder = (p?.folder as string | undefined) ?? tests.find((t) => t.folder)?.folder;
       const first = grades[0], combinedGrade = first?.study ? (studied.get(first.study) ?? null) : null;
       return {
         host, pinned: Boolean(p?.pinned), order: p?.order ?? null, folder: folder && folders.has(folder) ? folder : null,
@@ -99,7 +101,7 @@ export const tests = internalQuery({
     const folder = (p?.folder as string | undefined) ?? rows.find((r) => r.folder)?.folder ?? null;
     // Each saved audience with its newest grade and the trend of its last eight.
     const audiences = (p?.audiences ?? []).map((a) => {
-      const own = rows.filter((r) => r.audience?.set === a.set && graded(r));
+      const own = rows.filter((r) => r.audience?.set === a.set && siteGraded(r));
       return { set: a.set, name: a.name, grade: own[0]?.score ?? null, gradeAt: own[0]?.date ?? null, run: own[0]?.uuid ?? null, trend: own.slice(0, 8).map((r) => r.score!).reverse() };
     });
     return { host, pinned: Boolean(p?.pinned), folder: folder && (await ctx.db.get(folder as Id<"folders">)) ? folder : null, archived: p?.archivedAt !== undefined && (rows[0]?.date ?? 0) <= p.archivedAt, tests: rows.map((r, n) => brief(r, others[n] ?? null)), audiences };

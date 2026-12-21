@@ -192,11 +192,13 @@ export function Projects() {
 const kindOf = (t: Test) => (t.pair ? `${t.relation === "versions" ? "Two versions" : "Compared"}${t.other ? ` with ${t.other}` : ""}` : t.retest ? "Retest of a problem" : t.condition ? "Trial conditions" : t.kind === "quick" ? "Quick check" : "Full test");
 const STATUS: Record<Test["status"], string> = { queued: "Waiting to start", running: "Running", paused: "Paused", finished: "", failed: "Didn’t finish", interrupted: "Stopped" };
 
+/** A project's grade and trend come from its website tests. A page test keeps its grade on its own row in the list. */
+export const websiteGrades = <T extends { score: number | null; subject?: string | null }>(tests: T[]) => tests.filter((t) => t.score !== null && !t.subject);
 export function Project({ host }: { host: string }) {
   const { team } = useApp(), { data, error } = useData("projects.tests", { team, host }, 10_000), { data: list } = useData("projects.list", { team });
   const [sheet, setSheet] = useState<"delete" | "preview" | null>(null), router = useRouter(), start = useNewTest(), site = list?.find((s) => s.host === data?.host), { role } = useApp();
   const items = useSiteMenu({ host: data?.host ?? host, pinned: data?.pinned ?? false, archived: data?.archived ?? false }, setSheet, false);
-  const { data: agreement } = useData("outcomes.score", { team }), graded = (data?.tests ?? []).filter((t) => t.score !== null);
+  const { data: agreement } = useData("outcomes.score", { team }), graded = websiteGrades(data?.tests ?? []);
   if (error) return <Empty fill icon="circle-exclamation" title="This project can’t be opened" text={error.message}><ButtonLink href="/app/projects">All projects</ButtonLink></Empty>;
   if (!data) return <div className="p-gutter"><Waiting text="Opening the project" /></div>;
   if (!data.tests.length) return <Empty fill icon="globe" title={`No tests of ${data.host}`} text="Its tests were deleted, or it was never tested in this team."><Button kind="primary" onClick={() => start(data.host)}>New test</Button></Empty>;

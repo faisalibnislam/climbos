@@ -6,7 +6,7 @@ import { internal as i } from "../convex/_generated/api";
 import schema from "../convex/schema";
 import { gradeDropped } from "../convex/channels";
 import { historyOf } from "../convex/insights";
-import { b64url } from "../convex/lib";
+import { b64url, totpAt } from "../convex/lib";
 import { note } from "../convex/problems";
 import { earlierOf } from "../convex/same";
 
@@ -103,4 +103,32 @@ test("a website's grade history leaves page tests out, and a page's leaves the w
   expect(site.map((h) => h.uuid)).toEqual(["site1", "site2"]);
   const pg = await t.run(async (c) => await historyOf(c, team, "example.com", undefined, "page"));
   expect(pg.map((h) => h.uuid)).toEqual(["page1"]);
+});
+
+/** A signed-in person with a team of their own, as the other cloud tests make one. */
+async function join(t: ReturnType<typeof convexTest>, email: string) {
+  await t.run(async (c) => { await c.db.insert("users", { email, name: "", staff: false, recovery: [], createdAt: Date.now() }); });
+  await t.mutation(i.auth.start, { email, ip: email });
+  const mail = await t.run(async (c) => (await c.db.query("outbox").collect()).filter((m) => m.to === email && /^\d{6}/.test(m.subject)).at(-1)!);
+  const r = await t.action(i.auth.choose, { email, code: mail.subject.slice(0, 6), password: "three plain copper spoons", ip: email, client: "web", device: "Test" });
+  if (!r.ok) throw new Error(r.message);
+  const { secret } = await t.mutation(i.auth.beginTotp, { token: r.token });
+  await t.mutation(i.auth.confirmTotp, { token: r.token, code: await totpAt(secret, Math.floor(Date.now() / 30_000)), name: "Ann Lee" });
+  const { createTeam } = await import("../convex/teams");
+  await t.run(async (c) => { const u = await c.db.query("users").withIndex("by_email", (q) => q.eq("email", email)).unique(); if (!u!.lastTeam) await c.db.patch(u!._id, { lastTeam: await createTeam(c, u!._id, "Ann’s team") }); });
+  return { token: r.token, team: (await t.query(i.auth.me, { token: r.token })).team as Id<"teams"> };
+}
+
+test("a project's grade, trend and audience grades are the website's; page tests stay in its list with their own grade", async () => {
+  const t = convexTest(schema, modules), ann = await join(t, "ann@climbos.test"), set = { set: "built-in", name: "Everyday people" };
+  await t.run(async (c) => {
+    await c.db.insert("runs", { ...row(ann.team, "site1", Date.now() - 3000, { score: 80 }), audience: set });
+    await c.db.insert("runs", { ...row(ann.team, "page1", Date.now() - 2000, { subject: true, score: 30 }), audience: set });
+    await c.db.insert("projects", { team: ann.team, host: "example.com", audiences: [set], updatedAt: Date.now() });
+  });
+  const list = await t.query(i.projects.list, ann), site = list.find((p) => p.host === "example.com")!;
+  expect([site.grade, site.trend]).toEqual([80, [80]]);
+  const one = await t.query(i.projects.tests, { ...ann, host: "example.com" });
+  expect(one.audiences[0]).toMatchObject({ grade: 80, run: "site1", trend: [80] });
+  expect(one.tests.map((x) => [x.uuid, x.score, x.subject])).toEqual([["page1", 30, "page"], ["site1", 80, null]]);
 });
