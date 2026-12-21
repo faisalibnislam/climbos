@@ -40,7 +40,6 @@ function Sidebar() {
         <NavRow href="/app/visitors" icon="users" title="Visitors" active={path === "/app/visitors"} />
         <NavRow href="/app/problems" icon="circle-exclamation" title="Problems" active={path === "/app/problems"} />
         <NavRow href="/app/schedules" icon="calendar-clock" title="Schedules" active={path === "/app/schedules"} />
-        {me.staff && <NavRow href="/app/admin" icon="shield-exclamation" title="Admin" active={path === "/app/admin"} />}
       </nav>
       <ProjectList find={find} />
       <div className="flex flex-col gap-0.5 border-t border-line-2 pt-3">
@@ -56,7 +55,7 @@ function Sidebar() {
         </button>} items={[
           { title: `${me.name || "Your account"} · ${me.email}`, icon: "user" as IconName, onClick: () => router.push("/app/settings/account") }, null,
           ...me.teams.map((t) => ({ title: t.name, icon: (t.id === team ? "check" : "users") as IconName, onClick: () => void switchTeam(t.id) })),
-          ...(me.staff ? [{ title: "New team…", icon: "plus" as IconName, onClick: () => setNaming(true) }] : []), null,
+          ...(me.staff ? [{ title: "New team…", icon: "plus" as IconName, onClick: () => setNaming(true) }, null, { title: "Admin", icon: "shield-exclamation" as IconName, onClick: () => router.push("/app/admin") }] : []), null,
           { title: "Sign out", icon: "arrow-right-from-bracket", onClick: () => void call("auth.signOut", {}).then(() => location.assign("/sign-in")) },
         ]} />
       </div>
