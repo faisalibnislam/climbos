@@ -196,7 +196,7 @@ export function Project({ host }: { host: string }) {
   const { team } = useApp(), { data, error } = useData("projects.tests", { team, host }, 10_000), { data: list } = useData("projects.list", { team });
   const [sheet, setSheet] = useState<"delete" | "preview" | null>(null), router = useRouter(), start = useNewTest(), site = list?.find((s) => s.host === data?.host), { role } = useApp();
   const items = useSiteMenu({ host: data?.host ?? host, pinned: data?.pinned ?? false, archived: data?.archived ?? false }, setSheet, false);
-  const graded = (data?.tests ?? []).filter((t) => t.score !== null);
+  const { data: agreement } = useData("outcomes.score", { team }), graded = (data?.tests ?? []).filter((t) => t.score !== null);
   if (error) return <Empty fill icon="circle-exclamation" title="This project can’t be opened" text={error.message}><ButtonLink href="/app/projects">All projects</ButtonLink></Empty>;
   if (!data) return <div className="p-gutter"><Waiting text="Opening the project" /></div>;
   if (!data.tests.length) return <Empty fill icon="globe" title={`No tests of ${data.host}`} text="Its tests were deleted, or it was never tested in this team."><Button kind="primary" onClick={() => start(data.host)}>New test</Button></Empty>;
@@ -210,10 +210,11 @@ export function Project({ host }: { host: string }) {
       {sheet === "preview" && <PreviewSheet live={`https://${data.host}`} onClose={() => setSheet(null)} />}
       <Scroll>
         <div className="flex flex-col gap-6">
-          <div className="grid gap-3 sm:grid-cols-3">
+          <div className={cx("grid gap-3 sm:grid-cols-3", agreement && "lg:grid-cols-4")}>
             <Tile label="Latest grade">{graded[0] ? <span className="flex items-center gap-2.5"><Grade letter={letter(graded[0].score!)} size={30} /><span className="text-figure tabular-nums">{Math.round(graded[0].score!)}</span></span> : <span className="text-fg-3">—</span>}</Tile>
             <Tile label="Trend"><Trend scores={graded.slice(0, 8).map((t) => t.score!).reverse()} w={180} h={32} /></Tile>
             <Tile label="Open problems" href="/app/problems"><span className="text-figure tabular-nums">{site?.problems ?? 0}</span></Tile>
+            {agreement && <Tile label="Readers and real results"><span className="flex items-baseline gap-2"><span className="text-figure tabular-nums">{agreement.agreed} of {agreement.pairs}</span><span className="text-meta text-fg-2">pointed the same way</span></span></Tile>}
           </div>
           <Audiences host={data.host} audiences={data.audiences} />
           <Card title="Tests" note={site?.nextAt ? <>The next scheduled test is on {day(site.nextAt)}. <Link href="/app/schedules" className="text-sage hover:underline">Schedules</Link></> : undefined}>
