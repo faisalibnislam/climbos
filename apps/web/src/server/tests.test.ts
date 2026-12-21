@@ -65,12 +65,13 @@ describe("a test about something other than a website", () => {
     calls.push({ name, args });
     if (name === "runs.sets") return [];
     if (name === "models.ofTeam") return { team: "team1" };
-    if (name === "assets.info") return (args.ids as string[]).filter((id) => id === mine).map((id) => ({ id, name: "brief.pdf", mime: "application/pdf", size: 1234 }));
+    if (name === "assets.info") return (args.ids as string[]).filter((id) => id === mine || id === "asset-video" || id === "asset-same").map((id) => id === "asset-video" ? { id, name: "clip.mp4", mime: "video/mp4", size: 9 } : { id, name: "brief.pdf", mime: "application/pdf", size: 1234 });
     if (name === "assets.uploadUrl") return "https://files.test/upload";
     if (name === "assets.add") return "asset-from-link";
     if (name === "runs.create") return { uuid: args.uuid, status: "queued" };
     throw new Error(`Not reached in tests: ${name}`);
   };
+  const SHOWN = "A Page test can show PDFs, pictures and pasted text. Upload one of those instead.";
   const reply = (status: number, body: BodyInit | null = null, type = "application/pdf") => new Response(body, { status, headers: { "content-type": type } });
   const fetched = vi.fn();
   const started = (name: string) => calls.filter((c) => c.name === name);
@@ -156,7 +157,7 @@ describe("a test about something other than a website", () => {
     expect(await failure(prepare(who, link("https://sneaky6.example.com/x.pdf"), start))).toBe("That link didn’t open. Try again or upload the file.");
     expect(fetched).not.toHaveBeenCalled();
     fetched.mockResolvedValue(reply(200, "x", "application/zip"));
-    expect(await failure(prepare(who, link("https://docs.example.com/x.zip"), start))).toBe("climbOS can’t read that kind of file. Upload a PDF, picture, video, email or text file.");
+    expect(await failure(prepare(who, link("https://docs.example.com/x.zip"), start))).toBe(SHOWN);
     fetched.mockResolvedValue(new Response("x", { status: 200, headers: { "content-type": "application/pdf", "content-length": String(26 * 1024 * 1024) } }));
     expect(await failure(prepare(who, link("https://docs.example.com/big.pdf"), start))).toBe("That file is over 25 MB. Upload a smaller one.");
     expect(started("assets.add")).toHaveLength(0);
@@ -167,5 +168,52 @@ describe("a test about something other than a website", () => {
     const { prepare } = await import("./tests");
     expect(await failure(prepare(who, { ...page, subject: { type: "page", title: "Brief", link: "https://docs.example.com/go" } }, start))).toBe("That link didn’t open. Try again or upload the file.");
     expect(fetched).toHaveBeenCalledTimes(1);
+  });
+
+  test("a link or file the page can't show is refused; a text link becomes the page's text", async () => {
+    const { prepare } = await import("./tests"), link = (u: string, text?: string) => ({ ...page, subject: { type: "page" as const, title: "Brief", link: u, ...(text ? { text } : {}) } });
+    for (const type of ["video/mp4", "text/html", "message/rfc822"]) {
+      fetched.mockResolvedValue(reply(200, "x", type));
+      expect(await failure(prepare(who, link("https://docs.example.com/x"), start))).toBe(SHOWN);
+    }
+    expect(await failure(prepare(who, { ...page, subject: { ...page.subject, files: ["asset-video"] } }, start))).toBe(SHOWN);
+    fetched.mockResolvedValue(reply(200, "Plain words", "text/plain; charset=utf-8"));
+    const prepared = await prepare(who, link("https://docs.example.com/a.txt"), start);
+    expect(prepared.setup.subject).toMatchObject({ text: "Plain words", files: [], link: "https://docs.example.com/a.txt" });
+    expect(started("assets.add")).toHaveLength(0);
+    fetched.mockResolvedValue(reply(200, "x".repeat(100_001), "text/plain"));
+    expect(await failure(prepare(who, link("https://docs.example.com/long.txt"), start))).toBe("That text is over 100,000 characters. Paste the part you want tested.");
+  });
+
+  test("the connection goes to the address that was checked", async () => {
+    fetched.mockResolvedValue(reply(200, new Uint8Array([1]), "application/pdf"));
+    const { prepare } = await import("./tests");
+    await prepare(who, { ...page, subject: { type: "page", title: "Brief", link: "https://docs.example.com/a.pdf" } }, start);
+    expect(fetched.mock.calls[0]![1].dispatcher).toBeDefined();
+  });
+
+  test("more reserved IPv6 forms are refused", async () => {
+    const { prepare } = await import("./tests");
+    for (const address of ["64:ff9b::7f00:1", "2002:7f00:1::1", "::7f00:1", "::ffff:7f00:1"]) {
+      lookup.mockResolvedValueOnce([{ address, family: 6 }]);
+      expect(await failure(prepare(who, { ...page, subject: { type: "page", title: "Brief", link: "https://six.example.com/a.pdf" } }, start))).toBe("That link didn’t open. Try again or upload the file.");
+    }
+    expect(fetched).not.toHaveBeenCalled();
+  });
+
+  test("an audience test checks everything else before it fetches the link", async () => {
+    const { prepareAudiences } = await import("./tests");
+    expect(await failure(prepareAudiences(who, { ...page, spendLimit: 0.15, count: 2, subject: { type: "page", title: "Brief", link: "https://docs.example.com/a.pdf" } }, start, ["built-in", "built-in-2"]))).toMatch(/too low/);
+    expect(await failure(prepareAudiences(who, { ...page, url: "nonsense", subject: { type: "page", title: "Brief", link: "https://docs.example.com/a.pdf" } }, start, ["built-in", "built-in-2"]))).toBeTruthy();
+    expect(fetched).not.toHaveBeenCalled();
+  });
+
+  test("an odd link name doesn't break, and two files with one name are told apart", async () => {
+    fetched.mockResolvedValue(reply(200, new Uint8Array([1]), "application/pdf"));
+    const { prepare } = await import("./tests");
+    const prepared = await prepare(who, { ...page, subject: { type: "page", title: "Brief", files: ["asset-same"], link: "https://docs.example.com/brief.pdf" } }, start);
+    expect(prepared.setup.subject!.files.map((f) => f.name)).toEqual(["brief.pdf", "brief (2).pdf"]);
+    fetched.mockResolvedValue(reply(200, new Uint8Array([1]), "application/pdf"));
+    await expect(prepare(who, { ...page, subject: { type: "page", title: "Brief", link: "https://docs.example.com/%E0%A4%A.pdf" } }, start)).resolves.toBeTruthy();
   });
 });

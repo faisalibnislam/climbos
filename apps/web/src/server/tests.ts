@@ -9,7 +9,7 @@ import { z } from "zod";
 import type { Args, Result } from "@climbos/cloud/client";
 import { MOST_AUDIENCES } from "@climbos/cloud/audiences";
 import { cloud, CloudError } from "./cloud";
-import { fetchLink } from "./link";
+import { fetchLink, SHOWN } from "./link";
 
 const bad = (message: string): never => { throw new CloudError("invalid", message); };
 const line = (most: number) => z.string().trim().min(1).max(most);
@@ -86,11 +86,8 @@ async function keep(who: { token: string; team: NonNullable<TeamId> }, file: { b
   if (!stored) return bad("The file didn’t arrive. Try again.");
   return await cloud("assets.add", { token: who.token, team: who.team, file: stored as never, name: file.name, mime: file.mime, size: file.bytes.byteLength });
 }
-/**
- * What the test is about: the team's own uploaded files, and a link fetched once now. Nothing here holds credit.
- * Done once for an audience test, which then shares it between its groups.
- */
-export async function subjectOf(who: Who, input: StartInput): Promise<Subject | undefined> {
+/** The subject as asked for, with every check that needs no network. */
+function subjectShape(input: StartInput) {
   const found = startInput.shape.subject.safeParse(input.subject);
   if (!found.success) return bad(readable(found.error));
   const s = found.data;
@@ -98,16 +95,43 @@ export async function subjectOf(who: Who, input: StartInput): Promise<Subject | 
   const ids = [...new Set(s.files)], text = s.text?.trim();
   if (!text && !ids.length && !s.link) return bad("Add some text, a file or a link to test.");
   if (ids.length + (s.link ? 1 : 0) > MOST_FILES) return bad(`A test can have at most ${MOST_FILES} files.`);
+  return { s, ids, text };
+}
+/** Two files with one name stay apart: the second becomes "name (2).pdf". */
+function apart<T extends { name: string }>(files: T[]): T[] {
+  const seen = new Set<string>();
+  return files.map((f) => {
+    let name = f.name;
+    for (let n = 2; seen.has(name); n++) { const dot = f.name.lastIndexOf("."); name = dot > 0 ? `${f.name.slice(0, dot)} (${n})${f.name.slice(dot)}` : `${f.name} (${n})`; }
+    seen.add(name);
+    return { ...f, name };
+  });
+}
+const MOST_TEXT = 100_000;
+/**
+ * What the test is about: the team's own uploaded files, and a link fetched once now. Nothing here holds credit.
+ * A text link becomes the page's own text; the kind refuses a file its scene can't show.
+ * Done once for an audience test, which then shares it between its groups.
+ */
+export async function subjectOf(who: Who, input: StartInput): Promise<Subject | undefined> {
+  const shape = subjectShape(input);
+  if (!shape) return undefined;
+  const { s, ids } = shape, kind = KINDS[s.type as Subject["type"]]!;
+  let text = shape.text;
   // A test with no team named goes to the person's current one.
   const team = who.team ?? (await cloud("models.ofTeam", { token: who.token, team: null })).team, here = { token: who.token, team };
   const own = ids.length ? await cloud("assets.info", { ...here, ids }) : [];
   if (own.length !== ids.length) return bad("One of those files isn’t available. Upload it again.");
   const files = ids.map((id) => { const f = own.find((o) => o.id === id)!; return { name: f.name, mime: f.mime, size: f.size, asset: id }; });
+  if (files.some((f) => !kind.shows(f.mime))) return bad(SHOWN);
   if (s.link) {
-    const got = await fetchLink(s.link);
-    files.push({ name: got.name, mime: got.mime, size: got.bytes.byteLength, asset: await keep(here, got) });
+    const got = await fetchLink(s.link, (m) => m === "text/plain" || kind.shows(m));
+    if (got.mime === "text/plain") {
+      text = [text, new TextDecoder().decode(got.bytes).trim()].filter(Boolean).join("\n\n");
+      if (text.length > MOST_TEXT) return bad("That text is over 100,000 characters. Paste the part you want tested.");
+    } else files.push({ name: got.name, mime: got.mime, size: got.bytes.byteLength, asset: await keep(here, got) });
   }
-  return { type: s.type as Subject["type"], title: s.title, ...(text ? { text } : {}), files, ...(s.link ? { link: s.link } : {}), fields: s.fields };
+  return { type: s.type as Subject["type"], title: s.title, ...(text ? { text } : {}), files: apart(files), ...(s.link ? { link: s.link } : {}), fields: s.fields };
 }
 /** Checks what was asked for and turns it into the engine's setup. */
 type Who = { token: string; team: TeamId; signedIn?: boolean; /** Played by the Mac app, which can also reach websites on its own network. */ place?: "cloud" | "mac"; /** The chat app that plays the visitors. */ chat?: string };
@@ -163,8 +187,11 @@ export async function prepareAudiences(who: Who, input: StartInput, start: Start
   const total = input.spendLimit ?? start.defaults.spendLimit / DOLLAR, each = Math.floor((total / sets.length) * 100 + 1e-9) / 100; // the small amount keeps $0.30 for three at $0.10 each
   // Each audience's share is rounded down, so together they never pass the limit asked for.
   if (!(each >= MIN_LIMIT)) return bad(`A spending limit of $${total.toFixed(2)} is too low for ${sets.length} audiences. Each audience needs at least $${MIN_LIMIT.toFixed(2)}.`);
-  const parts = [], subject = await subjectOf(who, input);
-  for (const set of sets) parts.push(await prepare(who, { ...input, sets: undefined, counts: undefined, set, count: input.counts?.[set] ?? input.count, spendLimit: each }, start, subject));
+  // Everything else is checked first, with a stand-in for the subject, so a bad request never fetches or stores a link.
+  const shape = subjectShape(input), stand: Subject | undefined = shape && { type: shape.s.type as Subject["type"], title: shape.s.title, files: [], fields: {} };
+  const parts = [];
+  for (const set of sets) parts.push(await prepare(who, { ...input, sets: undefined, counts: undefined, set, count: input.counts?.[set] ?? input.count, spendLimit: each }, start, stand));
+  if (stand) { const subject = (await subjectOf(who, input))!; for (const p of parts) p.setup.subject = subject; }
   return parts;
 }
 /** Starts an audience test: one linked test per group. */

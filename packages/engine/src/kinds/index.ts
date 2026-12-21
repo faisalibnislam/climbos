@@ -11,6 +11,8 @@ export type Kind = {
   /** The analyst's first line. */
   describe: string;
   checks(subject: Subject): Check[];
+  /** Whether the scene can show a file of this type. */
+  shows(mime: string): boolean;
 };
 
 export const KINDS: Partial<Record<SubjectType, Kind>> = { website, page };

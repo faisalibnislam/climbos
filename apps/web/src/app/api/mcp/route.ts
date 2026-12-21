@@ -25,8 +25,8 @@ function server(token: string) {
     inputSchema: {
       url: z.string().describe("The website, such as example.com. For a test of something else, the brand's website"),
       subject: z.object({
-        type: z.enum(["page"]).describe("What is tested when it isn't the website itself: page is text or a file shown as a plain page"), title: z.string().min(1).max(200),
-        text: z.string().max(100_000).optional().describe("The text itself, shown as plain text"), link: z.string().max(2000).optional().describe("A public link to a PDF, picture or text file. Left out if it needs a sign-in"),
+        type: z.enum(["page"]).describe("What is tested when it isn't the website itself: page is pasted text, or a PDF or picture shown as a plain page"), title: z.string().min(1).max(200),
+        text: z.string().max(100_000).optional().describe("The text itself, shown as plain text"), link: z.string().max(2000).optional().describe("A public link to a PDF, picture or plain text file (text becomes the page's text). Other kinds of file can't be shown. Left out if it needs a sign-in"),
         fields: z.record(z.string().max(60), z.string().max(2000)).optional(),
       }).optional().describe("Test this instead of the website's pages. Give text or a link"),
       mode: z.enum(["blind", "motivation", "task"]).optional().describe("motivation: each gets a personal reason to visit (default). blind: visitors know nothing. task: all try the task"),

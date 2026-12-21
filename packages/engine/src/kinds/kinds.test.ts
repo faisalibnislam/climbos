@@ -23,6 +23,12 @@ describe("kinds", () => {
     expect(k.readers).toBe("visitors");
   });
 
+  it("only the page kind shows files, and only PDFs and pictures", () => {
+    expect(KINDS.website!.shows("application/pdf")).toBe(false);
+    for (const m of ["application/pdf", "image/png", "image/jpeg", "image/webp", "image/gif"]) expect(KINDS.page!.shows(m)).toBe(true);
+    for (const m of ["video/mp4", "text/plain", "text/html", "message/rfc822", "image/svg+xml"]) expect(KINDS.page!.shows(m)).toBe(false);
+  });
+
   it("website prompts are unchanged", () => {
     expect(promptsMark()).toBe("1b556a5b8b6d6533");
   });

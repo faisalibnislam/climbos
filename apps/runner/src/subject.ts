@@ -2,7 +2,7 @@
 import { readFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import path from "node:path";
-import type { Auditor, Device, Kind, Subject, SubjectFile, SubjectType } from "@climbos/engine";
+import { KINDS, type Auditor, type Device, type Kind, type Subject, type SubjectFile } from "@climbos/engine";
 import { scene as draw, SCENE_URL, type Scene, type SceneFile } from "@climbos/scenes";
 import { webkit, type Browser as Engine, type Route } from "playwright";
 import { CloudBrowser } from "./browser.ts";
@@ -16,8 +16,6 @@ const MOST_PAGES = 30;
 const FILES_SECONDS = 180;
 
 const isPdf = (f: SubjectFile) => f.mime === "application/pdf" || /\.pdf$/i.test(f.name);
-/** The files each kind's scene shows. The others aren't fetched. A kind not listed gets every file. */
-const SHOWS: Partial<Record<SubjectType, (f: SubjectFile) => boolean>> = { page: (f) => isPdf(f) || /^image\/(png|jpeg|webp|gif)$/.test(f.mime) };
 
 /** A scene asks nothing of the network, so its browser needs no proxy. */
 const sealed: Proxy = { url: "", refused: new Set(), check: async () => {}, close: async () => {} };
@@ -43,9 +41,9 @@ export const subjectAuditor = (engine: Engine, scene: Scene | ((device: Device) 
  * or a file not reached in time is left out: the scene then shows it as missing and the test goes on. Stopping the test stops this too.
  */
 export async function subjectFiles(subject: Subject, get: (asset: string, signal: AbortSignal) => Promise<Uint8Array | null>, o: { engine?: Engine; signal?: AbortSignal; until?: number } = {}): Promise<SceneFile[]> {
-  const out: SceneFile[] = [], until = o.until ?? Date.now() + FILES_SECONDS * 1000, shows = SHOWS[subject.type] ?? (() => true);
+  const out: SceneFile[] = [], until = o.until ?? Date.now() + FILES_SECONDS * 1000, shows = KINDS[subject.type]?.shows ?? (() => false);
   let left = MOST_PAGES;
-  for (const f of subject.files.filter(shows)) {
+  for (const f of subject.files.filter((f) => shows(f.mime))) {
     o.signal?.throwIfAborted();
     const time = until - Date.now();
     if (time <= 0) break;

@@ -7,4 +7,5 @@ export const website: Kind = {
   type: "website", noun: "website", plural: "websites", reader: "visitor", readers: "visitors",
   study: text.study, opening, describe: "You describe websites for a usability study.",
   checks: () => [],
+  shows: () => false,
 };
