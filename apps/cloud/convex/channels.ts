@@ -6,6 +6,7 @@ import type { Doc, Id } from "./_generated/dataModel";
 import { internalAction, internalMutation, internalQuery, type MutationCtx } from "./_generated/server";
 import { member, note } from "./access";
 import { fail, seal, unseal } from "./lib";
+import { sameSubject } from "./same";
 
 const MOST = 10, kind = v.union(v.literal("slack"), v.literal("teams")), event = v.union(v.literal("grade.dropped"), v.literal("mention"));
 export type ChannelEvent = "grade.dropped" | "mention";
@@ -53,7 +54,7 @@ export async function tellChannels(ctx: MutationCtx, team: Id<"teams">, e: Chann
   }
 }
 
-/** After a test finishes: tells channels when the grade fell from the site's previous graded test (same audience, no trial conditions). */
+/** After a test finishes: tells channels when the grade fell from the site's previous graded test (same audience and subject, no trial conditions). */
 /** A graded test of the team's own site: no competitor side, trial condition, retest, version comparison or quick test. */
 const ownGraded = (r: Doc<"runs">) => r.score !== undefined && !r.condition && !r.side && !r.retest && !r.retestOf && r.relation !== "versions" && r.kind !== "quick";
 export async function gradeDropped(ctx: MutationCtx, run: Doc<"runs">) {
@@ -61,7 +62,7 @@ export async function gradeDropped(ctx: MutationCtx, run: Doc<"runs">) {
   const channels = (await ctx.db.query("channels").withIndex("by_team", (q) => q.eq("team", run.team)).take(MOST)).filter((c) => c.events.includes("grade.dropped"));
   if (!channels.length) return;
   const earlier = await ctx.db.query("runs").withIndex("by_team_host", (q) => q.eq("team", run.team).eq("host", run.host).eq("deletedAt", undefined).lt("date", run.date)).order("desc").take(30);
-  const before = earlier.find((r) => r.status === "finished" && ownGraded(r) && (r.audience?.set ?? null) === (run.audience?.set ?? null));
+  const before = earlier.find((r) => r.status === "finished" && ownGraded(r) && (r.audience?.set ?? null) === (run.audience?.set ?? null) && sameSubject(r.subject, run.subject));
   if (!before) return;
   const fell = before.score! - run.score!;
   const who = run.audience ? ` (${run.audience.name})` : "";

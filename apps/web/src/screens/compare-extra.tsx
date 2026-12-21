@@ -64,7 +64,7 @@ export function NoteList({ notes, numbered }: { notes: Note[]; numbered?: boolea
 
 // Compare tab
 
-type Test = { uuid: string; date: number; score: number | null; status: string; kind: string; relation: string | null; retest: boolean; condition: string | null; audience: string | null };
+type Test = { uuid: string; date: number; score: number | null; status: string; kind: string; relation: string | null; retest: boolean; condition: string | null; audience: string | null; subject?: string | null };
 const key = (f: Finding) => f.problem ?? f.title.trim().toLowerCase();
 const list = (heading: string, items: string[], icon: IconName, color: string) => items.length > 0 && (
   <section className="flex min-w-0 flex-col gap-3"><h2 className="text-section-title">{heading}</h2><ul className="flex flex-col gap-2">{items.map((t) => <li key={t} className="flex items-start gap-2.5"><Icon name={icon} size={14} className={`mt-0.5 ${color}`} /><p>{t}</p></li>)}</ul></section>
@@ -73,9 +73,9 @@ const list = (heading: string, items: string[], icon: IconName, color: string) =
 /** Any two finished tests of the same site, the last one by default, with what the team changed in between. */
 export function CompareTab({ run, info, testAgain }: { run: Run; info: Stored; testAgain: () => void }) {
   const { team, role } = useApp(), w = useWords(), { data: site, error: lost } = useData("projects.tests", { team, host: info.host }), { data: runs } = useData("runs.list", { team, limit: 200 });
-  const { data: context } = useData("insights.site", { team, host: info.host }), [picked, setPicked] = useState<string | null>(null), [marking, setMarking] = useState(false);
+  const { data: context } = useData("insights.site", { team, host: info.host, subject: info.subject ?? undefined }), [picked, setPicked] = useState<string | null>(null), [marking, setMarking] = useState(false);
   const usual = runs ? (earlierOf(info, runs)?.uuid ?? null) : undefined;
-  const choices = useMemo(() => ((site?.tests ?? []) as Test[]).filter((t) => t.uuid !== info.uuid && t.status === "finished" && t.score !== null && !t.condition && !t.retest && t.relation !== "versions" && t.kind === (info.kind ?? "full")
+  const choices = useMemo(() => ((site?.tests ?? []) as Test[]).filter((t) => t.uuid !== info.uuid && t.status === "finished" && t.score !== null && !t.condition && !t.retest && t.relation !== "versions" && t.kind === (info.kind ?? "full") && (t.subject ?? null) === (info.subject ?? null)
     && (!info.audience || !t.audience || t.audience === info.audience.name)), [site, info]);
   const other = picked ?? usual ?? choices.find((t) => t.date < info.date)?.uuid ?? null;
   const { data, error } = useData("runs.get", other ? { team, uuid: other } : null);

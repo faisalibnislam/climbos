@@ -13,7 +13,8 @@ type Body = { id: string; analysis?: { findings: Found[]; earlier?: { title: str
 
 /** Called once, when a report is finished. */
 export async function note(ctx: MutationCtx, run: Doc<"runs">) {
-  if (run.kind === "quick" || run.relation) return;
+  // Problems are the website's. A page or another subject's findings stay in its own report for now.
+  if (run.kind === "quick" || run.relation || run.subject) return;
   let body: Body;
   try { body = JSON.parse(run.body) as Body; } catch { return; }
   if (!body.analysis || body.setup?.condition) return;
