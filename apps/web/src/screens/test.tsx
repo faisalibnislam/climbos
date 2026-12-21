@@ -9,7 +9,8 @@ import { Button, ButtonLink, Confirm, cx, Empty, Icon, type IconName, Meter, Not
 import { ChatLink, useChatStatus } from "./chat-app";
 import { describeChatTest } from "@/lib/chat-link";
 import { blank, draft, EVERYDAY, type TeamId, useApp, manages, spends } from "./app";
-import { LiveDetail } from "./live";
+import { LiveDetail, liveWords } from "./live";
+import { wordsOf } from "@/lib/test-types";
 import { Report } from "./report";
 import { againOf } from "./new-test-types";
 import { Badge } from "./visitors";
@@ -85,7 +86,8 @@ function Live({ run, info, again }: { run: Run; info: Stored; again: () => void 
   // A chat test on this person's Mac: what the chat app is doing, read from the Mac app. While climbOS waits for the chat app, the header says so.
   const watch = Boolean(chat && mac && info.mine && !ending), { status: chatNow, now } = useChatStatus(watch);
   const link = watch && chatNow !== undefined ? describeChatTest({ app: chat!, uuid: info.uuid, status: chatNow, now, waitingSince: info.updatedAt, held: info.held }) : null, forChat = Boolean(link?.waiting) && !paused;
-  const visiting = run.site !== undefined && run.visits.some((v) => !is(v.status, "waiting")), stage = ending ? "Finishing" : (idle || forChat) && chat ? `Waiting for ${chat}` : idle ? "Waiting for the Mac that started it" : info.status === "queued" && info.place === "cloud" ? "Waiting for a free spot. Tests start in the order they were asked for." : visiting && done < all ? `${done} of ${plural(all, "visitor")} done` : info.stage || "Getting ready";
+  const who = wordsOf(run.setup);
+  const visiting = run.site !== undefined && run.visits.some((v) => !is(v.status, "waiting")), stage = ending ? "Finishing" : (idle || forChat) && chat ? `Waiting for ${chat}` : idle ? "Waiting for the Mac that started it" : info.status === "queued" && info.place === "cloud" ? "Waiting for a free spot. Tests start in the order they were asked for." : visiting && done < all ? `${done} of ${plural(all, who.one)} done` : info.stage || "Getting ready";
   return (
     <>
       <PageHeader width={WIDE} project={info.host} title={run.setup.subject?.title ?? info.host} subtitle={stage}>
@@ -103,7 +105,7 @@ function Live({ run, info, again }: { run: Run; info: Stored; again: () => void 
           {paused && (
             <div className="flex flex-wrap items-center gap-3 rounded-card bg-amber-soft px-4 py-3">
               <Icon name={info.pause === "owner" ? "circle-pause" : "circle-dollar"} size={18} className="text-amber" />
-              <div className="min-w-0 flex-1 basis-50"><p className="font-semibold">{{ owner: "Paused", limit: "The spending limit is reached", credit: "The team is out of credit", month: "climbOS has reached its limit for this month" }[info.pause ?? "owner"]}</p><p className="text-fg-2">{{ owner: "Visitors wait where they are.", limit: `${done} of ${plural(all, "visitor")} are done. The report itself costs a little more.`, credit: "Ask climbOS for more credit, then continue. Visitors wait where they are.", month: me.staff ? "Raise the limit in Admin, then continue. Visitors wait where they are." : "Visitors wait where they are. Continue when climbOS has raised its limit." }[info.pause ?? "owner"]}</p></div>
+              <div className="min-w-0 flex-1 basis-50"><p className="font-semibold">{{ owner: "Paused", limit: "The spending limit is reached", credit: "The team is out of credit", month: "climbOS has reached its limit for this month" }[info.pause ?? "owner"]}</p><p className="text-fg-2">{{ owner: `${who.Many} wait where they are.`, limit: `${done} of ${plural(all, who.one)} are done. The report itself costs a little more.`, credit: `Ask climbOS for more credit, then continue. ${who.Many} wait where they are.`, month: me.staff ? `Raise the limit in Admin, then continue. ${who.Many} wait where they are.` : `${who.Many} wait where they are. Continue when climbOS has raised its limit.` }[info.pause ?? "owner"]}</p></div>
               {runs && info.pause === "limit" && done > 0 && <Button disabled={busy} onClick={() => void control("finish")}>Finish with {done}</Button>}
               {info.pause === "limit" && !manages(role) ? <p className="text-meta text-fg-2">An owner or admin can let it spend more.</p> : runs && <>
               {info.pause === "limit" && <Select label="Add" value={extra} options={[5, 10, 20, 50]} title={(n) => `$${n} more`} onChange={setExtra} className="w-28" />}
@@ -115,7 +117,7 @@ function Live({ run, info, again }: { run: Run; info: Stored; again: () => void 
         </div>
         <div className={cx("mx-auto w-full", WIDE)}>{info.detail ? <LiveDetail run={run} info={info} /> : <ul className="grid grid-cols-[repeat(auto-fill,minmax(230px,1fr))] gap-3.5">{run.visits.map((v) => <VisitorCard key={v.id} run={info.uuid} visit={v} />)}</ul>}</div>
       </div>
-      <Confirm open={asks} title="Stop the test?" text="Visitors who are still browsing are left out. Finished visits are kept." cancel="Keep testing" onClose={() => setAsks(false)} actions={[{ title: "Stop without a report", danger: true, onClick: () => void control("cancel") }, ...(done ? [{ title: `Write report from ${done} finished`, onClick: () => void control("finish") }] : [])]} />
+      <Confirm open={asks} title="Stop the test?" text={`${who.Many} who are still ${liveWords(run.setup).doing} are left out. Finished visits are kept.`} cancel="Keep testing" onClose={() => setAsks(false)} actions={[{ title: "Stop without a report", danger: true, onClick: () => void control("cancel") }, ...(done ? [{ title: `Write report from ${done} finished`, onClick: () => void control("finish") }] : [])]} />
     </>
   );
 }
