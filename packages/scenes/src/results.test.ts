@@ -39,6 +39,8 @@ describe("the results page", () => {
       expect(all).toHaveLength(4);
       expect(s.html.match(/<span class="tag">Ad<\/span>/g)).toHaveLength(4);
       expect(all.findIndex((a) => a.includes(`class="card ad own"`))).toBe(adPosition(seed) - 1);
+      const words = { headlines: ["A"], descriptions: ["B"], sitelinks: [] };
+      for (const position of [1, 2, 3] as const) expect(ads(scene(ad({ seed }), [], device, undefined, { ...words, position }).html).findIndex((a) => a.includes(`ad own"`))).toBe(position - 1);
       expect(s.html.match(/class="card ad own"/g)).toHaveLength(1);
       expect(results(s.html)).toHaveLength(8);
       expect(s.read).toBe("/");
@@ -46,18 +48,34 @@ describe("the results page", () => {
     }
   });
   it("labels and draws the tested ad exactly like its competitors", () => {
-    // Without its address path and sitelinks, only the words and links differ.
-    const s = draw(ad({ path1: "", path2: "", sitelinks: "", descriptions: "One line" }));
-    const shape = (a: string) => a.replace(" own", "").replace(/ href="[^"]*"/g, "").replace(/>[^<]+</g, ">x<");
-    expect(new Set(ads(s.html).map(shape)).size).toBe(1);
-    expect(s.html.match(/<style>.*<\/style>/s)![0]).not.toContain("own");
+    // The same parts in the same order, from the built-in page or a written one without paths and links. Only the words and links differ.
+    const shape = (a: string) => a.replace(" own", "").replace(/ href="[^"]*"/g, "").replace(/>[^<]+</g, (t) => `>${t.split(" › ").length}/${t.split(" | ").length}<`);
+    for (const device of ["desktop", "phone"] as const) for (const over of [{}, { sitelinks: "Only one" }, { sitelinks: "", path1: "", path2: "" }, { path2: "" }] as Record<string, string>[]) for (const results of ["", JSON.stringify(written())]) {
+      const s = draw(ad({ results, ...over }), device);
+      expect(new Set(ads(s.html).map(shape)).size).toBe(1);
+      for (const n of [1, 2, 3]) expect(ads(s.html).join("").includes(`href="${SERP.ad}${n}/site/1"`)).toBe(over.sitelinks !== "");
+    }
+    expect(draw().html.match(/<style>.*<\/style>/s)![0]).not.toContain("own");
+  });
+  it("never draws another ad thinner than the tested one", () => {
+    const text = (a: string) => /<p [^>]*>([^<]*)<\/p>/.exec(a)![1]!;
+    const thin = JSON.stringify(written({ ads: written().ads.map((a) => ({ ...a, headline: "Pipes" })) }));
+    for (const results of ["", thin]) {
+      const desktop = ads(draw(ad({ results })).html), phone = ads(draw(ad({ results }), "phone").html);
+      for (const a of desktop) expect(a.match(/ \| /g)).toHaveLength(2);
+      for (const a of phone) { expect(a.match(/ \| /g)).toHaveLength(1); expect(text(a).length).toBeLessThanOrEqual(90); }
+      // Two sentences or more beside the tested ad's two descriptions, and never the same spare words in every ad.
+      const others = desktop.filter((a) => !a.includes(`ad own"`));
+      for (const a of others) expect(text(a).match(/[.!?](?= |$)/g)!.length).toBeGreaterThanOrEqual(2);
+      expect(new Set(others.map(text)).size).toBe(3);
+    }
   });
   it("shows the headlines it is given as one link, the address, the descriptions and the sitelinks", () => {
-    const mine = (s: Scene) => ads(s.html).find((a) => a.includes("own"))!;
-    const s = scene(ad(), [], "desktop", undefined, { headlines: ["A", "B", "C"], descriptions: ["D.", "E."], sitelinks: ["Prices", "Areas"] });
+    const mine = (s: Scene) => ads(s.html).find((a) => a.includes(`ad own"`))!;
+    const s = scene(ad(), [], "desktop", undefined, { headlines: ["A", "B", "C"], descriptions: ["D.", "E."], sitelinks: ["Prices", "Areas"], position: 2 });
     expect(mine(s)).toMatch(/<a href="\/ad\/own" dir="auto">A \| B \| C<\/a>/);
     expect(mine(s)).toContain("D. E.");
-    expect(mine(s)).toContain("www.larkfield.example › repairs › today");
+    expect(mine(s)).toContain("larkfield.example › repairs › today");
     expect(mine(s)).toMatch(/href="\/ad\/own\/site\/1"[^>]*>Prices</);
     expect(mine(s)).toMatch(/href="\/ad\/own\/site\/2"[^>]*>Areas</);
     expect(mine(s)).not.toContain("site/3");
@@ -69,7 +87,8 @@ describe("the results page", () => {
     expect(again.html).toBe(a.html);
     expect([...again.files].map(([k, f]) => [k, page(again, k), f.name])).toEqual([...a.files].map(([k, f]) => [k, page(a, k), f.name]));
     expect(b.html).not.toBe(a.html);
-    const rest = (s: Scene) => [...ads(s.html).filter((x) => !x.includes("own")), ...results(s.html)];
+    // The tested ad may also stand in another place, among the same others.
+    const rest = (s: Scene) => [...ads(s.html).filter((x) => !x.includes(`ad own"`)), ...results(s.html)];
     expect(rest(b)).toEqual(rest(a));
   });
   it("links only to its own pages, and every one of them exists", () => {
@@ -86,8 +105,8 @@ describe("the results page", () => {
   });
   it("says where each result would have gone", () => {
     const s = draw(), r = resultsFor(ad());
-    for (const p of [SERP.own, `${SERP.sitelink}1`, `${SERP.sitelink}4`]) expect(page(s, p)).toContain("This ad opens www.larkfield.example. In this study it goes no further.");
-    expect(page(s, `${SERP.ad}2`)).toContain(`This result opens ${r.ads[1]!.host}. In this study it goes no further.`);
+    for (const p of [SERP.own, `${SERP.sitelink}1`, `${SERP.sitelink}4`]) expect(page(s, p)).toContain("This ad opens larkfield.example. In this study it goes no further.");
+    for (const p of [`${SERP.ad}2`, `${SERP.ad}2/site/1`, `${SERP.ad}2/site/4`]) expect(page(s, p)).toContain(`This ad opens ${r.ads[1]!.host}. In this study it goes no further.`);
     expect(page(s, `${SERP.result}8`)).toContain(`This result opens ${r.organic[7]!.host}. In this study it goes no further.`);
     expect(page(s, SERP.search)).toContain("This study has one results page.");
   });
@@ -180,6 +199,13 @@ describe("a written results page", () => {
     expect(fitResults(withAd({ business: "LARKFIELD plumbing" }), own)).toBeNull();
     expect(fitResults(written(), { host: "", business: "" })).not.toBeNull();
   });
+  it("is refused when a rival sits on the tested website, even when the ad opens another part of it", () => {
+    const results = JSON.stringify(withAd({ host: "shop.larkfield.example" })), fields = { results, business: "", finalUrl: "https://go.larkfield.example/offer" };
+    const others = (over: Record<string, string>) => resultsFor(ad({ ...fields, ...over })).ads.map((a) => a.host);
+    expect(others({ brand: "larkfield.example" })).not.toContain("shop.larkfield.example");
+    expect(others({ brand: "", finalUrl: "https://larkfield.example" })).not.toContain("shop.larkfield.example");
+    expect(others({ brand: "elsewhere.example" })).toContain("shop.larkfield.example");
+  });
   it("is refused for a host that isn't one", () => {
     for (const host of ["localhost", "a b.com", "https://a.com", "a.com/x", "a..com", "аpple.com", `${"a".repeat(80)}.com`]) expect(fitResults(withAd({ host }), own)).toBeNull();
   });
@@ -190,6 +216,13 @@ describe("a written results page", () => {
     expect(fitResults(withOrganic({ title: "An Amazon seller guide" }), own, "amazon seller help")).not.toBeNull();
     expect(fitResults(withOrganic({ title: "Sell on eBay" }), own, "amazon seller help")).toBeNull();
     expect(resultsFor(ad({ results: JSON.stringify(withOrganic({ title: "An Amazon guide" })) }, "amazon help")).organic[1]!.title).toBe("An Amazon guide");
+  });
+  it("is refused for a brand that is also an ordinary word only when it is written as a name", () => {
+    for (const title of ["Apple pie, slowly", "Move your team to Slack", "ask SLACK", "Pay with Stripe"]) expect(fitResults(withOrganic({ title }), own)).toBeNull();
+    for (const title of ["An apple a day", "Cut the slack", "Write a meta description", "A stripe of paint", "No notion of time"]) expect(fitResults(withOrganic({ title }), own)).not.toBeNull();
+    for (const host of ["apple.com", "www.slack.com"]) expect(fitResults(withAd({ host }), own)).toBeNull();
+    expect(fitResults(withAd({ host: "apple-pie-notes.com" }), own)).not.toBeNull();
+    expect(fitResults(withAd({ host: "slack.com" }), own, "slack alternatives")).not.toBeNull();
   });
   it("loses tags, control characters and extra length", () => {
     const r = fitResults(withAd({ headline: "x".repeat(400), description: "One\u0000 \n\t <b>bold</b>\u202e word < > 5" }), own)!;
@@ -215,10 +248,30 @@ describe("the built-in results", () => {
       const r = bankResults(term, `s${i}`, own);
       expect(new Set(r.ads.map((a) => a.host)).size).toBe(3);
       expect(new Set(r.organic.map((o) => o.host)).size).toBe(8);
-      expect(r.related.length).toBeGreaterThanOrEqual(4);
       expect(fitResults(r, own, term)).toEqual(r);
       expect(JSON.stringify(r)).not.toMatch(/\{term\}/i);
     }
+  });
+  it("use the search only as a label or in quotation marks", () => {
+    for (const b of BANK.businesses) for (const a of b.ads) {
+      expect(a.headline.split(" | ")).toHaveLength(3);
+      expect(a.headline.split(" | ")).toContain("{Term}");
+      expect(a.headline.split(" | ").slice(0, 2)).toContain("{Term}");
+      expect(a.descriptions).toHaveLength(2);
+      for (const d of a.descriptions) { expect(d).not.toMatch(/\{/); expect(d.length).toBeLessThanOrEqual(90); }
+      expect(a.descriptions.join(" ").length).toBeGreaterThan(90);
+      expect(b.links).toHaveLength(4);
+      expect(b.path).toHaveLength(2);
+    }
+    for (const o of BANK.organic) { expect(o.title).toMatch(/^(?:\{Term\}|“\{term\}”): [^{]+$/); expect(o.snippet).not.toMatch(/\{/); }
+    for (let i = 0; i < 40; i++) for (const a of bankResults("how do I choose accounting software for a bakery | two shops", `s${i}`, own).ads) { expect(a.headline.split(" | ")).toHaveLength(3); expect(a.headline).not.toMatch(/…$/); }
+  });
+  it("suggest related searches without saying a word twice", () => {
+    expect(bankResults("emergency plumber", "s", own).related).toEqual(["emergency plumber prices", "emergency plumber reviews", "emergency plumber near me"]);
+    expect(bankResults("Plumber near me", "s", own).related).toEqual(["Plumber near me prices", "Plumber near me reviews"]);
+    expect(bankResults("plumber price", "s", own).related).toEqual(["plumber price reviews", "plumber price near me"]);
+    expect(bankResults("x".repeat(70), "s", own).related).toEqual([]);
+    expect(bankResults("", "s", own).related).toEqual([]);
   });
   it("differ from seed to seed", () => {
     expect(bankResults("x", "a", own)).toEqual(bankResults("x", "a", own));

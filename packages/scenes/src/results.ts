@@ -1,8 +1,8 @@
 // A search ad under test, shown on a plain made-up results page among other ads and results. The pages' paths say what
 // each searcher did (SERP in the engine), so nothing is asked of them. No script, no logo, system fonts, grey and one blue.
-import { adPosition, adShown, readAd, SERP, type Device, type SearchAd, type Setup, type Shown, type Subject } from "@climbos/engine";
+import { adShown, hostOf, readAd, SERP, webAddress, type Device, type Setup, type Shown, type Subject } from "@climbos/engine";
 import { escape } from "./html.ts";
-import { bankResults, fitResults, type Results } from "./results-bank.ts";
+import { bankResults, beside, fitResults, type Results } from "./results-bank.ts";
 import type { Scene, SceneFile } from "./index.ts";
 
 const BLUE = "#1a5fd0";
@@ -48,39 +48,38 @@ main{padding:10px 8px 32px}
 .links a{padding:6px 0}
 `;
 
-/** The host of the address the ad opens, however it was typed, or nothing when it isn't one. */
-function hostOf(address: string): string {
-  try { return new URL(/^[a-z][a-z0-9+.-]*:\/\//i.test(address) ? address : `https://${address}`).hostname; } catch { return ""; }
-}
+/** The host of the address the ad opens, or nothing when it isn't an address. */
+const opens = (finalUrl: string) => { const url = webAddress(finalUrl); return url ? hostOf(url) : ""; };
 
-/** The other ads and results: the ones written at start when they can be used, else made-up ones. */
+/** The other ads and results: the ones written at start when they can be used, else made-up ones. The tested website's host covers its subdomains, wherever the ad itself opens. */
 export function resultsFor(subject: Subject): Results {
-  const ad = readAd(subject), own = { host: hostOf(ad.finalUrl), business: ad.business };
+  const ad = readAd(subject), own = { host: subject.fields.brand?.trim() || opens(ad.finalUrl), business: ad.business };
   let raw: unknown = null;
   try { raw = JSON.parse(subject.fields.results ?? ""); } catch { /* none written, or cut off */ }
-  return fitResults(raw, own, ad.term) ?? bankResults(ad.term, seedOf(ad), own);
+  return fitResults(raw, own, ad.term) ?? bankResults(ad.term, ad.seed || ad.term, own);
 }
-const seedOf = (ad: SearchAd) => ad.seed || ad.term;
 
 type Line = { cls: string; tag?: boolean; name: string; address: string; href: string; title: string; words: string; links?: string[] };
 /** One ad or result. The tested ad and the others are drawn by this same code, so nothing but the words tells them apart. */
 function card(l: Line): string {
-  const links = l.links?.length ? `<div class="links">${l.links.map((t, i) => `<a href="${SERP.sitelink}${i + 1}" dir="auto">${escape(t)}</a>`).join("")}</div>` : "";
+  const links = l.links?.length ? `<div class="links">${l.links.map((t, i) => `<a href="${l.href}/site/${i + 1}" dir="auto">${escape(t)}</a>`).join("")}</div>` : "";
   return `<article class="card ${l.cls}"><div class="from">${l.tag ? `<span class="tag">Ad</span>` : ""}<b dir="auto">${escape(l.name)}</b><span class="addr" dir="auto">${escape(l.address)}</span></div><h2><a href="${l.href}" dir="auto">${escape(l.title)}</a></h2><p dir="auto">${escape(l.words)}</p>${links}</article>`;
 }
 
 /** The results page: four ads, 8 results and related searches, then the page each click ends on. `shown` is the words this searcher sees; without it, the first person's. */
 export function resultsScene(subject: Subject, device: Device, shown?: Shown): Scene {
-  const ad = readAd(subject), others = resultsFor(subject), host = hostOf(ad.finalUrl);
+  const ad = readAd(subject), others = resultsFor(subject), host = opens(ad.finalUrl), path = ad.path.filter(Boolean);
   const mine = shown ?? adShown({ subject, personas: [] } as unknown as Setup, "", device);
+  const rivals = others.ads.map((a, i) => beside(a, i, { headlines: mine.headlines.length, descriptions: mine.descriptions.length, links: mine.sitelinks.length, path: path.length }, device));
+  const address = (at: string, words: string[]) => [at, ...words].filter(Boolean).join(" › ");
   const css = CSS + (device === "phone" ? PHONE : "");
   const doc = (title: string, body: string) => `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>${escape(title)}</title><style>${css}</style></head><body>${body}</body></html>`;
   const out = new Map<string, SceneFile>();
   const stop = (path: string, title: string, words: string) => out.set(path, { name: "page.html", mime: "text/html", bytes: new TextEncoder().encode(doc(title, `<main class="wrap done"><p>${escape(words)}</p><a class="btn" href="${SERP.list}">Back to results</a></main>`)) });
 
-  const lines: Line[] = others.ads.map((a, i) => ({ cls: "ad", tag: true, name: a.business, address: a.host, href: `${SERP.ad}${i + 1}`, title: a.headline, words: a.description }));
-  lines.splice(adPosition(seedOf(ad)) - 1, 0, {
-    cls: "ad own", tag: true, name: ad.business || host || "Advertiser", address: [host, ...ad.path].filter(Boolean).join(" › "),
+  const lines: Line[] = rivals.map((a, i) => ({ cls: "ad", tag: true, name: a.business, address: address(a.host, a.path), href: `${SERP.ad}${i + 1}`, title: a.headline, words: a.description, links: a.links }));
+  lines.splice(mine.position - 1, 0, {
+    cls: "ad own", tag: true, name: ad.business || host || "Advertiser", address: address(host, path),
     href: SERP.own, title: mine.headlines.join(" | "), words: mine.descriptions.join(" "), links: mine.sitelinks,
   });
   const found = others.organic.map((o, i) => card({ cls: "res", name: o.site, address: o.host, href: `${SERP.result}${i + 1}`, title: o.title, words: o.snippet })).join("");
@@ -90,7 +89,7 @@ export function resultsScene(subject: Subject, device: Device, shown?: Shown): S
   const goes = (what: "ad" | "result", to: string) => `This ${what} opens ${to || "the advertiser’s website"}. In this study it goes no further.`;
   stop(SERP.own, "Ad", goes("ad", host));
   mine.sitelinks.forEach((_, i) => stop(`${SERP.sitelink}${i + 1}`, "Ad", goes("ad", host)));
-  others.ads.forEach((a, i) => stop(`${SERP.ad}${i + 1}`, "Result", goes("result", a.host)));
+  rivals.forEach((a, i) => ["", ...a.links.map((_, k) => `/site/${k + 1}`)].forEach((at) => stop(`${SERP.ad}${i + 1}${at}`, "Ad", goes("ad", a.host))));
   others.organic.forEach((o, i) => stop(`${SERP.result}${i + 1}`, "Result", goes("result", o.host)));
   stop(SERP.search, "Search", "This study has one results page.");
   return { html: doc(ad.term ? `${ad.term} - Search` : "Search", `${bar}<main class="wrap">${lines.map(card).join("")}${found}${related}</main>`), files: out, read: SERP.list, message: ".own" };

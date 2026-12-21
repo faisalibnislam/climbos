@@ -82,12 +82,33 @@ describe("adShown", () => {
   test("another seed starts somewhere else, and an ad without words shows none", () => {
     const first = (seed: string) => adShown(setup(ad(15, 4, { seed })), people[0]!.id, "desktop").headlines[0];
     expect(new Set(["one", "two", "three", "four"].map(first)).size).toBeGreaterThan(1);
-    expect(adShown(setup(ad(0, 0, { sitelinks: "" })), people[0]!.id, "desktop")).toEqual({ headlines: [], descriptions: [], sitelinks: [] });
+    expect(adShown(setup(ad(0, 0, { sitelinks: "" })), people[0]!.id, "desktop")).toEqual({ headlines: [], descriptions: [], sitelinks: [], position: adPosition("one") });
   });
   test("the ad's place is steady and uses all of the first three", () => {
     const at = Array.from({ length: 40 }, (_, i) => adPosition(`seed ${i}`));
     expect([...new Set(at)].sort()).toEqual([1, 2, 3]);
     expect(adPosition("seed 1")).toBe(at[1]);
+  });
+  test("the ad's place is shared out evenly among the searchers, whatever their device", () => {
+    for (const device of ["desktop", "phone"] as const) for (const seed of ["one", "two", "three"]) for (let size = 1; size <= 30; size++) {
+      const who = personas.slice(0, size), at = who.map((p) => adShown(setup(ad(15, 4, { seed }), who), p.id, device).position);
+      const n = [1, 2, 3].map((k) => at.filter((x) => x === k).length);
+      expect(n.reduce((a, b) => a + b)).toBe(size);
+      expect(Math.max(...n) - Math.min(...n)).toBeLessThanOrEqual(1);
+    }
+  });
+  test("no headline is tied to one place, even when each third searcher sees the same ones", () => {
+    const who = personas.slice(0, 30), s = setup(ad(9), who), seen = new Map<string, Set<number>>();
+    for (const p of who) {
+      const shown = adShown(s, p.id, "desktop");
+      for (const h of shown.headlines) seen.set(h, (seen.get(h) ?? new Set()).add(shown.position));
+    }
+    expect(seen.size).toBe(9);
+    for (const at of seen.values()) expect(at.size).toBe(3);
+  });
+  test("versions of one ad put it in the same place for the same person", () => {
+    const a = setup(ad(15)), b = setup(ad(4, 2, { headlines: "New\nWords\nHere\nNow", sitelinks: "" }));
+    for (const p of people) expect(adShown(b, p.id, "desktop").position).toBe(adShown(a, p.id, "desktop").position);
   });
 });
 

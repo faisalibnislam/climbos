@@ -136,7 +136,7 @@ describe("the analyst of a search ad", () => {
     expect(userText(await analyse(run))).not.toMatch(/\n  (?:saw|results page):/);
   });
   it("the two lines follow the reason they left, with only what happened", () => {
-    const v = run.visits.find((x) => x.interview)!, shown: E.Shown = { headlines: ["A", "B", "C"], descriptions: ["D", "E"], sitelinks: [] };
+    const v = run.visits.find((x) => x.interview)!, shown: E.Shown = { headlines: ["A", "B", "C"], descriptions: ["D", "E"], sitelinks: [], position: 1 };
     const none: E.AdActs = { clicked: false, clickedAt: null, sitelink: false, competitors: 0, organic: 0, searchedAgain: false, first: null };
     const lines = (acts: Partial<E.AdActs>, s = shown) => { const all = E.transcript(v, undefined, undefined, { acts: { ...none, ...acts }, shown: s }).split("\n"), left = all.findIndex((l) => l.startsWith("  left: ")); return all.slice(left + 1, left + 3); };
     expect(lines({ clicked: true, clickedAt: 2, competitors: 1, organic: 1, searchedAgain: true, first: "own" })).toEqual(["  saw: headlines “A” | “B” | “C”; descriptions “D” | “E”", "  results page: clicked your ad at step 2, clicked 1 competitor ad, clicked 1 other result, searched again"]);

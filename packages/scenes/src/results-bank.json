@@ -1,71 +1,77 @@
 {
   "businesses": [
-    { "name": "Tarnwick & Fold", "host": "tarnwickfold.com", "ads": [
-      { "headline": "{Term} | Clear Prices Up Front", "description": "Get a price in two minutes and pick a time that suits you. No long forms and no surprise extras." },
-      { "headline": "Need {term}? | Talk to a Person Today", "description": "Our team answers questions seven days a week. Tell us what you need and we’ll suggest a next step." }] },
-    { "name": "Quillbeck", "host": "quillbeck.co", "ads": [
-      { "headline": "{Term} Made Simple | See How It Works", "description": "Three short steps from first question to done. Read the guide or get started online." },
-      { "headline": "{Term} | Rated 4.7 by Customers", "description": "See what other customers say, compare the options side by side and choose with confidence." }] },
-    { "name": "Ospreyfold", "host": "ospreyfold.com", "ads": [
-      { "headline": "Compare {term} | Free Quotes", "description": "One request, several offers. Compare prices and terms in one place and decide in your own time." },
-      { "headline": "{Term} | Open Today", "description": "Evening and weekend times available. Book online and get a reminder before we start." }] },
-    { "name": "Brindlemere", "host": "brindlemere.net", "ads": [
-      { "headline": "{Term} | 12 Years of Experience", "description": "A small team that knows the job well. Ask for examples of recent work before you decide." },
-      { "headline": "{Term} Without the Fuss | Brindlemere", "description": "Plain advice, fixed prices and one contact from start to finish. Cancel any time." }] },
-    { "name": "Fennowick", "host": "fennowick.com", "ads": [
-      { "headline": "{Term} From a Team You Can Call", "description": "Real answers by phone or chat. Check what’s included, then order when you’re ready." },
-      { "headline": "Save on {term} | New Customer Offer", "description": "New customers get 15% off the first order. See the full terms on our website." }] },
-    { "name": "Harrowquay", "host": "harrowquay.co", "ads": [
-      { "headline": "{Term} | Fast Reply, Fair Price", "description": "Send a short note and hear back the same working day. We’ll tell you if we’re not the right fit." },
-      { "headline": "Your Search for {term} Ends Here", "description": "Everything in one place, with a clear price list and friendly help when you get stuck." }] },
-    { "name": "Maplethrush", "host": "maplethrush.com", "ads": [
-      { "headline": "{Term} | See Prices and Options", "description": "Browse the full range with photos, sizes and prices. Free returns within 30 days." },
-      { "headline": "{Term} | Trusted Since 2011", "description": "Thousands of happy customers and a promise to put things right if something goes wrong." }] },
-    { "name": "Pennystile", "host": "pennystile.net", "ads": [
-      { "headline": "Low-Cost {term} | No Hidden Fees", "description": "The price you see is the price you pay. Start small and change your plan whenever you like." },
-      { "headline": "{Term} on a Budget | Pennystile", "description": "Good quality doesn’t have to cost a lot. Compare our three price levels online." }] },
-    { "name": "Wexcombe Lane", "host": "wexcombelane.com", "ads": [
-      { "headline": "{Term} | Book Online in Minutes", "description": "Choose a day, tell us the details and you’re done. Move or cancel your booking for free." },
-      { "headline": "Local Help With {term}", "description": "People near you, checked by us. Read their reviews and message them before you book." }] },
-    { "name": "Larchmoor", "host": "larchmoor.co", "ads": [
-      { "headline": "{Term} for Busy People | Larchmoor", "description": "Tell us once, and we take care of the rest. Follow the progress online whenever you want." },
-      { "headline": "{Term} | Try It Free for 14 Days", "description": "Look around before you pay. No card needed, and we’ll remind you before the trial ends." }] },
-    { "name": "Dapplegate", "host": "dapplegate.com", "ads": [
-      { "headline": "Find the Right {term} | Short Quiz", "description": "Answer five questions and get a short list picked for your needs. It takes about two minutes." },
-      { "headline": "{Term} | Next-Day Service", "description": "Order before 4 pm and we’ll be with you tomorrow. Live updates all the way." }] },
-    { "name": "Coppervane", "host": "coppervane.net", "ads": [
-      { "headline": "{Term} | Guaranteed for 2 Years", "description": "If it isn’t right, we fix it at no cost. Read our guarantee, it fits on one page." },
-      { "headline": "Expert {term} | Coppervane", "description": "Speak with a specialist, not a call centre. The first 20 minutes are free." }] },
-    { "name": "Thistlequay", "host": "thistlequay.com", "ads": [
-      { "headline": "{Term} | Honest Advice First", "description": "Not sure what you need? Send us a question and get a straight answer, with no pressure to buy." },
-      { "headline": "Top Choices for {term} | Thistlequay", "description": "Our most popular options at a glance, with what each is good for and what it costs." }] },
-    { "name": "Umberfield", "host": "umberfield.co", "ads": [
-      { "headline": "{Term} Near You | Check Availability", "description": "Enter your postcode to see times and prices in your area. Same-week times are often free." },
-      { "headline": "{Term} | Pay Monthly", "description": "Spread the cost over 3, 6 or 12 months. See the total price before you agree to anything." }] },
-    { "name": "Juniper & Wray", "host": "juniperwray.com", "ads": [
-      { "headline": "{Term}, Done Properly", "description": "Careful work from a small team that picks up the phone. Get a written quote within a day." },
-      { "headline": "{Term} | Free First Consultation", "description": "Tell us about your plans and we’ll map out the options together. Online or in person." }] },
-    { "name": "Saltmarrow", "host": "saltmarrow.net", "ads": [
-      { "headline": "Switch to Better {term} | Saltmarrow", "description": "Moving over is easy and we do most of the work. See how it compares with what you have now." },
-      { "headline": "{Term} | Over 900 Five-Star Reviews", "description": "Read reviews from real customers, good and bad, and see how we answered each of them." }] }
+    { "name": "Tarnwick & Fold", "host": "tarnwickfold.com", "path": ["prices", "book"], "links": ["Prices", "Reviews", "Our team", "Contact us"], "ads": [
+      { "headline": "{Term} | Clear Prices | No Extras", "descriptions": ["Get a price in two minutes and pick a time that suits you.", "No long forms and no surprise extras. You can cancel for free."] },
+      { "headline": "{Term} | Talk to a Person Today | Open Daily", "descriptions": ["Our team answers questions seven days a week.", "Tell us what you need and we’ll suggest a sensible next step."] } ] },
+    { "name": "Quillbeck", "host": "quillbeck.co", "path": ["how-it-works", "start"], "links": ["How it works", "Prices", "Customer stories", "Get started"], "ads": [
+      { "headline": "{Term} | See How It Works | Three Steps", "descriptions": ["Three short steps from your first question to a finished job.", "Read the guide or get started online. It takes five minutes."] },
+      { "headline": "{Term} | Rated 4.7 of 5 | Read Reviews", "descriptions": ["See what other customers say before you decide.", "Compare the options side by side and choose with confidence."] } ] },
+    { "name": "Ospreyfold", "host": "ospreyfold.com", "path": ["quotes", "free"], "links": ["Get quotes", "How we compare", "Popular choices", "Help"], "ads": [
+      { "headline": "{Term} | Compare Free Quotes | No Obligation", "descriptions": ["Send one request and get several offers to choose from.", "Compare prices and terms in one place, in your own time."] },
+      { "headline": "{Term} | Open Today | Book Online", "descriptions": ["Evening and weekend times are available most weeks.", "Book online and get a reminder before we start."] } ] },
+    { "name": "Brindlemere", "host": "brindlemere.net", "path": ["our-work", "advice"], "links": ["Recent work", "Fixed prices", "About us", "Ask a question"], "ads": [
+      { "headline": "{Term} | 12 Years of Experience | Ask Us", "descriptions": ["A small team that knows the job well and answers the phone.", "Ask to see examples of recent work before you decide."] },
+      { "headline": "Without the Fuss | {Term} | Fixed Prices", "descriptions": ["Plain advice, fixed prices and one contact from start to finish.", "Change your mind? You can cancel at any time before we start."] } ] },
+    { "name": "Fennowick", "host": "fennowick.com", "path": ["offers", "new"], "links": ["Offers", "What’s included", "Phone or chat", "Delivery"], "ads": [
+      { "headline": "{Term} | A Team You Can Call | See Prices", "descriptions": ["Real answers by phone or chat, from people who do the work.", "Check what’s included, then order when you’re ready."] },
+      { "headline": "{Term} | 15% Off First Order | Shop Now", "descriptions": ["New customers save 15% on the first order this month.", "See the full terms on our website. No code needed."] } ] },
+    { "name": "Harrowquay", "host": "harrowquay.co", "path": ["contact", "prices"], "links": ["Send a note", "Price list", "Reviews", "Opening times"], "ads": [
+      { "headline": "{Term} | Fast Reply, Fair Price | Ask Us", "descriptions": ["Send a short note and hear back the same working day.", "If we’re not the right fit, we’ll tell you who might be."] },
+      { "headline": "Your Search Ends Here | {Term} | Harrowquay", "descriptions": ["Everything in one place, with a clear price list.", "Friendly help when you get stuck, before and after you buy."] } ] },
+    { "name": "Maplethrush", "host": "maplethrush.com", "path": ["range", "all"], "links": ["Full range", "Best sellers", "Returns", "Gift cards"], "ads": [
+      { "headline": "{Term} | See Prices and Options | Free Returns", "descriptions": ["Browse the full range with photos, details and prices.", "Changed your mind? Returns are free within 30 days."] },
+      { "headline": "{Term} | Trusted Since 2011 | Maplethrush", "descriptions": ["Thousands of happy customers and a team that cares.", "If something goes wrong, we promise to put it right."] } ] },
+    { "name": "Pennystile", "host": "pennystile.net", "path": ["plans", "low-cost"], "links": ["Plans", "Compare levels", "Reviews", "Questions"], "ads": [
+      { "headline": "{Term} | No Hidden Fees | Start Small", "descriptions": ["The price you see is the price you pay, every time.", "Start small and change your plan whenever you like."] },
+      { "headline": "On a Budget? | {Term} | Three Price Levels", "descriptions": ["Good quality doesn’t have to cost a lot of money.", "Compare our three price levels online and pick what fits."] } ] },
+    { "name": "Wexcombe Lane", "host": "wexcombelane.com", "path": ["book", "today"], "links": ["Book a time", "Prices", "Areas", "Move a booking"], "ads": [
+      { "headline": "{Term} | Book Online in Minutes | Any Day", "descriptions": ["Choose a day, tell us the details and you’re done.", "You can move or cancel your booking for free."] },
+      { "headline": "{Term} | Local Help | Checked by Us", "descriptions": ["People near you, checked by us before they join.", "Read their reviews and message them before you book."] } ] },
+    { "name": "Larchmoor", "host": "larchmoor.co", "path": ["trial", "start"], "links": ["Free trial", "Features", "Prices", "Support"], "ads": [
+      { "headline": "{Term} | Made for Busy People | Larchmoor", "descriptions": ["Tell us once, and we take care of the rest.", "Follow the progress online, whenever it suits you."] },
+      { "headline": "{Term} | Free for 14 Days | No Card Needed", "descriptions": ["Look around before you pay. No card is needed.", "We’ll remind you two days before the trial ends."] } ] },
+    { "name": "Dapplegate", "host": "dapplegate.com", "path": ["quiz", "find"], "links": ["Take the quiz", "Our picks", "Delivery", "Contact us"], "ads": [
+      { "headline": "{Term} | Find Yours With a Short Quiz | Free", "descriptions": ["Answer five questions and get a short list for your needs.", "It takes about two minutes and you don’t need an account."] },
+      { "headline": "{Term} | Next-Day Service | Order by 4 pm", "descriptions": ["Order before 4 pm and we’ll be with you tomorrow.", "Follow it live, with a one-hour window on the day."] } ] },
+    { "name": "Coppervane", "host": "coppervane.net", "path": ["guarantee", "experts"], "links": ["Our guarantee", "Meet the experts", "Prices", "Free call"], "ads": [
+      { "headline": "{Term} | Guaranteed for 2 Years | Coppervane", "descriptions": ["If it isn’t right, we fix it at no extra cost.", "Read our guarantee before you order. It fits on one page."] },
+      { "headline": "{Term} | Speak to an Expert | 20 Minutes Free", "descriptions": ["Speak with a specialist, not a call centre.", "The first 20 minutes are free, with no pressure to go on."] } ] },
+    { "name": "Thistlequay", "host": "thistlequay.com", "path": ["advice", "top-choices"], "links": ["Top choices", "Free advice", "Price guide", "Reviews"], "ads": [
+      { "headline": "{Term} | Honest Advice First | Ask Us", "descriptions": ["Not sure what you need? Send us a question.", "You’ll get a straight answer and no pressure to buy."] },
+      { "headline": "{Term} | Our Top Choices | See the List", "descriptions": ["Our most popular options, all on one page.", "See what each one is good for and what it costs."] } ] },
+    { "name": "Umberfield", "host": "umberfield.co", "path": ["near-you", "times"], "links": ["Check your area", "Prices", "Pay monthly", "Help"], "ads": [
+      { "headline": "{Term} | Check Your Area | See Times", "descriptions": ["Enter your postcode to see times and prices near you.", "Same-week times are often free, even at busy times of year."] },
+      { "headline": "{Term} | Pay Monthly | Clear Total Price", "descriptions": ["Spread the cost over 3, 6 or 12 months, with no fees.", "See the total price before you agree to anything."] } ] },
+    { "name": "Juniper & Wray", "host": "juniperwray.com", "path": ["quote", "plans"], "links": ["Get a quote", "Past projects", "Meet the team", "Contact us"], "ads": [
+      { "headline": "{Term} | Done Properly | Quote in a Day", "descriptions": ["Careful work from a small team that picks up the phone.", "Get a written quote within one working day."] },
+      { "headline": "{Term} | Free First Meeting | Plan Together", "descriptions": ["Tell us about your plans and we’ll map out the options.", "Meet online or in person, whichever suits you best."] } ] },
+    { "name": "Saltmarrow", "host": "saltmarrow.net", "path": ["switch", "compare"], "links": ["How to switch", "Compare", "Reviews", "Prices"], "ads": [
+      { "headline": "{Term} | Switching Is Easy | We Help You Move", "descriptions": ["Moving over is easy, and we do most of the work.", "See how it compares with what you have now."] },
+      { "headline": "{Term} | 900 Five-Star Reviews | Read Them", "descriptions": ["Read reviews from real customers, good and bad.", "See how we answered each one and what we changed."] } ] }
   ],
   "organic": [
-    { "site": "The Plain Buyer", "host": "theplainbuyer.net", "title": "{Term}: a buyer’s guide", "snippet": "What to look for, what it should cost and the questions to ask before you choose. Updated this month with new prices." },
-    { "site": "Sidebyside Notes", "host": "sidebysidenotes.com", "title": "9 best options for {term}, compared", "snippet": "We compared nine choices on price, quality and support. Here is how they did and which one suits which need." },
-    { "site": "Askhollow Forum", "host": "askhollow.net", "title": "Any advice on {term}? 46 replies", "snippet": "“I went through this last month. My advice is to get at least three prices and ask what isn’t included…”" },
-    { "site": "Candid Kettle", "host": "candidkettle.com", "title": "{Term}: reviews from real customers", "snippet": "Read 1,280 reviews and sort them by rating, price and date. See the most common complaints first." },
-    { "site": "Howto Harbour", "host": "howtoharbour.net", "title": "How to get started with {term}", "snippet": "A step-by-step guide for beginners, with a checklist you can print and the mistakes most people make the first time." },
-    { "site": "Lanternlist", "host": "lanternlist.co", "title": "{Term}: full directory by area", "snippet": "Browse 340 listings with opening times, contact details and ratings. Filter by distance or price." },
-    { "site": "The Fernbridge Post", "host": "fernbridgepost.com", "title": "Why more people are looking for {term}", "snippet": "Interest has grown over the past year. We asked four experts what is behind it and what may come next." },
-    { "site": "Opencommon Pages", "host": "opencommonpages.net", "title": "{Term}: an overview", "snippet": "A short introduction covering what it means, the main types, a little history and links to further reading." },
-    { "site": "Costwren", "host": "costwren.com", "title": "How much does {term} cost?", "snippet": "Typical prices from low to high, what changes the total and four ways to pay less without cutting corners." },
-    { "site": "Pocket Primer", "host": "pocketprimer.co", "title": "{Term} explained in five minutes", "snippet": "The basics in plain words, with short examples. Good to read before you speak to anyone who sells it." },
-    { "site": "Twice Tested", "host": "twicetestedlab.net", "title": "We tried it ourselves: {term}", "snippet": "Two of our writers spent three weeks finding out what is worth paying for. The cheapest choice surprised us." },
-    { "site": "Greyfinch Q&A", "host": "greyfinchqa.com", "title": "{Term}: 12 common questions answered", "snippet": "How long does it take? Is it worth the money? What happens if something goes wrong? Short answers to each." },
-    { "site": "Checklist Cove", "host": "checklistcove.net", "title": "{Term}: a 10-point checklist", "snippet": "Tick these off before you say yes. Covers price, timing, guarantees and what to get in writing." },
-    { "site": "Neighbourly Finch", "host": "neighbourlyfinch.co", "title": "Recommended by locals: {term}", "snippet": "Members share who and what they would choose again. 78 recommendations, newest first." },
-    { "site": "Slow Ledger", "host": "slowledger.com", "title": "{Term}: mistakes that cost the most", "snippet": "Six things people wish they had known sooner, and what to do if you have already made one of them." },
-    { "site": "Wellspoken Guide", "host": "wellspokenguide.net", "title": "Choosing between options for {term}", "snippet": "A simple way to decide: list what matters most, score each option and check the small print before you pay." }
+    { "site": "The Plain Buyer", "host": "theplainbuyer.net", "title": "{Term}: a buyer’s guide", "snippet": "What to look for, what it should cost and the questions to ask before you choose. Updated this month with new prices."},
+    { "site": "Sidebyside Notes", "host": "sidebysidenotes.com", "title": "{Term}: 9 options compared", "snippet": "We compared nine choices on price, quality and support. Here is how they did and which one suits which need."},
+    { "site": "Askhollow Forum", "host": "askhollow.net", "title": "“{term}”: any advice? 46 replies", "snippet": "“I went through this last month. My advice is to get at least three prices and ask what isn’t included…”"},
+    { "site": "Candid Kettle", "host": "candidkettle.com", "title": "{Term}: reviews from real customers", "snippet": "Read 1,280 reviews and sort them by rating, price and date. See the most common complaints first."},
+    { "site": "Howto Harbour", "host": "howtoharbour.net", "title": "{Term}: where to start", "snippet": "A step-by-step guide for beginners, with a checklist you can print and the mistakes most people make the first time."},
+    { "site": "Lanternlist", "host": "lanternlist.co", "title": "{Term}: full directory by area", "snippet": "Browse 340 listings with opening times, contact details and ratings. Filter by distance or price."},
+    { "site": "The Fernbridge Post", "host": "fernbridgepost.com", "title": "{Term}: why interest is growing", "snippet": "Interest has grown over the past year. We asked four experts what is behind it and what may come next."},
+    { "site": "Opencommon Pages", "host": "opencommonpages.net", "title": "{Term}: an overview", "snippet": "A short introduction covering what it means, the main types, a little history and links to further reading."},
+    { "site": "Costwren", "host": "costwren.com", "title": "{Term}: typical prices and what changes them", "snippet": "Typical prices from low to high, what changes the total and four ways to pay less without cutting corners."},
+    { "site": "Pocket Primer", "host": "pocketprimer.co", "title": "{Term}: explained in five minutes", "snippet": "The basics in plain words, with short examples. Good to read before you speak to anyone who sells it."},
+    { "site": "Twice Tested", "host": "twicetestedlab.net", "title": "{Term}: we tried it ourselves", "snippet": "Two of our writers spent three weeks finding out what is worth paying for. The cheapest choice surprised us."},
+    { "site": "Greyfinch Q&A", "host": "greyfinchqa.com", "title": "{Term}: 12 common questions answered", "snippet": "How long does it take? Is it worth the money? What happens if something goes wrong? Short answers to each."},
+    { "site": "Checklist Cove", "host": "checklistcove.net", "title": "{Term}: a 10-point checklist", "snippet": "Tick these off before you say yes. Covers price, timing, guarantees and what to get in writing."},
+    { "site": "Neighbourly Finch", "host": "neighbourlyfinch.co", "title": "“{term}”: what locals recommend", "snippet": "Members share who and what they would choose again. 78 recommendations, newest first."},
+    { "site": "Slow Ledger", "host": "slowledger.com", "title": "{Term}: mistakes that cost the most", "snippet": "Six things people wish they had known sooner, and what to do if you have already made one of them."},
+    { "site": "Wellspoken Guide", "host": "wellspokenguide.net", "title": "{Term}: how to choose", "snippet": "A simple way to decide: list what matters most, score each option and check the small print before you pay."}
   ],
-  "related": ["{term} prices", "{term} reviews", "best {term}", "{term} near me", "{term} for beginners", "cheap {term}", "{term} open now", "{term} checklist", "how to choose {term}", "{term} alternatives"]
+  "related": ["prices", "reviews", "near me"],
+  "spare": {
+    "headlines": ["See Prices Online", "Friendly, Quick Help", "Get Started Today", "Ask Us Anything", "Read Our Reviews", "Easy to Arrange"],
+    "descriptions": ["See what’s included and what it costs before you decide.", "Questions? Our team is happy to help, by phone or online.", "Read what other customers say and get started in minutes."],
+    "links": ["Prices", "Reviews", "How it works", "Contact us", "About us", "Common questions"],
+    "path": ["prices", "start", "offers", "info"]
+  }
 }

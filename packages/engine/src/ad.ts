@@ -28,20 +28,21 @@ export function readAd(subject: Subject): SearchAd {
 /** The scene's paths. The scene draws them and the engine counts them. */
 export const SERP = { list: "/", own: "/ad/own", sitelink: "/ad/own/site/", ad: "/ad/", result: "/result/", search: "/search" } as const;
 
-export type Shown = { headlines: string[]; descriptions: string[]; sitelinks: string[] };
+/** What one searcher is shown: the ad's words, and its place among the four ads from the top. */
+export type Shown = { headlines: string[]; descriptions: string[]; sitelinks: string[]; position: 1 | 2 | 3 };
 /** The words this reader is shown. Each reader starts where the one before stopped, so no headline is shown more than once more than another, on phones and desktops alike. The second group goes on after the first. */
 export function adShown(setup: Setup, reader: string, device: Device): Shown {
   const ad = readAd(setup.subject!), start = fnv1a(ad.seed), people = [...setup.personas, ...(setup.confirm?.personas ?? [])];
-  const before = people.slice(0, Math.max(0, people.findIndex((p) => p.id === reader))).map((p) => deviceFor(setup, p));
+  const i = Math.max(0, people.findIndex((p) => p.id === reader)), before = people.slice(0, i).map((p) => deviceFor(setup, p));
   const turn = (all: string[], most: Record<Device, number>) => {
     const fits = (d: Device) => Math.min(all.length, most[d]), from = start + before.reduce((n, d) => n + fits(d), 0);
     return Array.from({ length: fits(device) }, (_, k) => all[(from + k) % all.length]!);
   };
-  return { headlines: turn(ad.headlines, { desktop: 3, phone: 2 }), descriptions: turn(ad.descriptions, { desktop: 2, phone: 1 }), sitelinks: ad.sitelinks.slice(0, device === "desktop" ? 4 : 2) };
+  return { headlines: turn(ad.headlines, { desktop: 3, phone: 2 }), descriptions: turn(ad.descriptions, { desktop: 2, phone: 1 }), sitelinks: ad.sitelinks.slice(0, device === "desktop" ? 4 : 2), position: adPosition(ad.seed, i) };
 }
 
-/** The ad's place among the four ads, from the top. */
-export const adPosition = (seed: string) => (1 + (fnv1a(`position:${seed}`) % 3)) as 1 | 2 | 3;
+/** The ad's place among the four ads, from the top, for the searcher at `i`. Every three searchers get all three places, and each three start one further on, so no headline keeps to one place. */
+export const adPosition = (seed: string, i = 0) => (1 + ((fnv1a(`position:${seed}`) + i + Math.floor(i / 3)) % 3)) as 1 | 2 | 3;
 
 export type AdActs = { clicked: boolean; clickedAt: number | null; sitelink: boolean; competitors: number; organic: number; searchedAgain: boolean; first: "own" | "competitor" | "organic" | "search" | null };
 export function adActs(v: Visit): AdActs {
