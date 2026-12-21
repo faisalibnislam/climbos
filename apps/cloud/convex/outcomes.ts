@@ -54,10 +54,15 @@ export const remove = internalMutation({
 /** A report's real results, with the grade the readers gave it beside them. Anyone in the team reads. */
 export const forRun = internalQuery({
   args: { token: v.string(), team: v.id("teams"), uuid: v.string() },
+  returns: v.object({
+    outcomes: v.array(v.object({ id: v.string(), measure, value: v.union(v.number(), v.null()), winnerSide: v.union(v.number(), v.null()), note: v.string(), at: v.number(), by: v.id("users"), mine: v.boolean() })),
+    grade: v.union(v.number(), v.null()), pair: v.union(v.string(), v.null()), side: v.union(v.number(), v.null()),
+    /** An admin may remove anyone's result; others only their own. */ canRemoveAny: v.boolean(),
+  }),
   handler: async (ctx, args) => {
-    const { team } = await member(ctx, args.token, args.team, "viewer"), run = await runOf(ctx, team._id, args.uuid);
+    const { team, user, role } = await member(ctx, args.token, args.team, "viewer"), run = await runOf(ctx, team._id, args.uuid);
     const rows = await ctx.db.query("outcomes").withIndex("by_run", (q) => q.eq("run", run._id)).take(MOST);
-    return { outcomes: rows.map(shape), grade: run.score ?? null, pair: run.pair ?? null, side: run.side ?? null };
+    return { outcomes: rows.map((o) => ({ ...shape(o), mine: o.by === user._id })), grade: run.score ?? null, pair: run.pair ?? null, side: run.side ?? null, canRemoveAny: atLeast(role, "admin") };
   },
 });
 
@@ -67,26 +72,19 @@ export const score = internalQuery({
   returns: v.union(v.null(), v.object({ pairs: v.number(), agreed: v.number() })),
   handler: async (ctx, args) => {
     await member(ctx, args.token, args.team, "viewer");
-    const rows = (await ctx.db.query("outcomes").withIndex("by_team", (q) => q.eq("team", args.team)).take(MOST_PAIRS * 2)).filter((o) => o.measure === "winner" && o.winnerSide !== undefined);
-    // Each compared test counts once: its latest winner.
-    const latest = new Map<string, Doc<"outcomes">>(), grades = new Map<string, { side: number; score: number }[]>();
-    for (const o of rows) {
-      const run = await ctx.db.get(o.run);
-      if (!run?.pair || run.deletedAt || run.team !== args.team) continue;
-      const prior = latest.get(run.pair);
-      if (!prior || prior.at <= o.at) latest.set(run.pair, o);
-      if (!grades.has(run.pair)) {
-        const sides = (await ctx.db.query("runs").withIndex("by_pair", (q) => q.eq("pair", run.pair)).take(4)).filter((s) => !s.deletedAt && s.team === args.team && s.side !== undefined && s.score !== undefined);
-        grades.set(run.pair, sides.map((s) => ({ side: s.side!, score: s.score! })));
-      }
-    }
-    let pairs = 0, agreed = 0;
-    for (const [pair, o] of latest) {
-      const sides = grades.get(pair) ?? [];
-      if (sides.length !== 2 || sides[0]!.score === sides[1]!.score) continue; // no grades, or no preference
-      pairs++;
-      if (sides.reduce((a, b) => (b.score > a.score ? b : a)).side === o.winnerSide) agreed++;
-    }
-    return pairs < LEAST_PAIRS ? null : { pairs, agreed };
+    // Newest winners first. Each compared test counts once, by its newest winner.
+    const rows = (await ctx.db.query("outcomes").withIndex("by_team_measure", (q) => q.eq("team", args.team).eq("measure", "winner")).order("desc").take(MOST_PAIRS)).filter((o) => o.winnerSide !== undefined);
+    const runs = await Promise.all(rows.map((o) => ctx.db.get(o.run)));
+    const latest = new Map<string, number>();
+    rows.forEach((o, n) => { const run = runs[n]; if (run?.pair && !run.deletedAt && run.team === args.team && !latest.has(run.pair)) latest.set(run.pair, o.winnerSide!); });
+    const pairs = [...latest.keys()], sides = await Promise.all(pairs.map((pair) => ctx.db.query("runs").withIndex("by_pair", (q) => q.eq("pair", pair)).take(4)));
+    let counted = 0, agreed = 0;
+    pairs.forEach((pair, n) => {
+      const graded = sides[n]!.filter((s) => !s.deletedAt && s.team === args.team && s.side !== undefined && s.score !== undefined);
+      if (graded.length !== 2 || graded[0]!.score === graded[1]!.score) return; // no grades, or no preference
+      counted++;
+      if (graded.reduce((a, b) => (b.score! > a.score! ? b : a)).side === latest.get(pair)) agreed++;
+    });
+    return counted < LEAST_PAIRS ? null : { pairs: counted, agreed };
   },
 });

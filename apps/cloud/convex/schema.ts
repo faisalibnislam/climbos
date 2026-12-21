@@ -315,7 +315,7 @@ export default defineSchema({
     /** A rate, in percent. */ value: v.optional(v.number()),
     /** For "winner": the side that really won. Side 0 is the team's own. */ winnerSide: v.optional(v.number()),
     note: v.string(), by: v.id("users"), at: v.number(),
-  }).index("by_run", ["run"]).index("by_team", ["team"]),
+  }).index("by_run", ["run"]).index("by_team_measure", ["team", "measure"]),
   runAssets: defineTable({ run: v.id("runs"), asset: v.id("assets") }).index("by_run", ["run"]).index("by_asset", ["asset"]),
 
   /** Groups of visitors written for an audience, and changes to the built-in fifty. */

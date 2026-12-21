@@ -10,6 +10,8 @@ type Measure = (typeof MEASURES)[number];
 const NAME: Record<Measure, string> = { winner: "Which side won", openRate: "Open rate", clickRate: "Click rate", replyRate: "Reply rate", conversionRate: "Conversion rate", other: "Something else" };
 const isRate = (m: Measure) => m.endsWith("Rate");
 
+const Pad2 = ({ children }: { children: React.ReactNode }) => <div className="p-4">{children}</div>;
+
 /** What really happened, beside what the simulated readers said. Rates are listed, never turned into a forecast. */
 export function RealResults({ uuid, pair }: { uuid: string; pair: string | null }) {
   const { team, role } = useApp(), w = useWords(), { data, error } = useData("outcomes.forRun", { team, uuid });
@@ -25,10 +27,11 @@ export function RealResults({ uuid, pair }: { uuid: string; pair: string | null 
       <Card title="Real results" note={`Simulated ${w.many} don’t predict real results. This shows how often they pointed the same way.`}>
         {error ? <Pad2><Notice text={error.message} /></Pad2> : !data ? <Pad2><Waiting text="Looking for results" /></Pad2> : <>
           {data.outcomes.map((o) => (
-            <Row key={o.id} title={says(o) || o.note} note={[says(o) && o.note, data.grade !== null ? `${w.Many}’ grade: ${Math.round(data.grade)}` : null].filter(Boolean).join(" · ")}>
-              {can && <IconButton name="trash" title="Remove this result" disabled={busy} onClick={() => void act(async () => { await call("outcomes.remove", { team, id: o.id }); refresh("outcomes.forRun", "outcomes.score"); })} />}
+            <Row key={o.id} title={says(o) || o.note} note={says(o) ? o.note : undefined}>
+              {(o.mine || data.canRemoveAny) && <IconButton name="trash" title="Remove this result" disabled={busy} onClick={() => void act(async () => { await call("outcomes.remove", { team, id: o.id }); refresh("outcomes.forRun", "outcomes.score"); })} />}
             </Row>
           ))}
+          {data.grade !== null && <Row title={`${w.Many}’ grade: ${Math.round(data.grade)}`} note="What the simulated readers said, beside what happened." />}
           {!data.outcomes.length && <Row title="Nothing added yet" note="Add what happened once the real thing ran, such as the winner or a click rate." />}
         </>}
         {can && <div className="flex flex-wrap items-center gap-2 p-4">
@@ -43,4 +46,3 @@ export function RealResults({ uuid, pair }: { uuid: string; pair: string | null 
     </div>
   );
 }
-const Pad2 = ({ children }: { children: React.ReactNode }) => <div className="p-4">{children}</div>;

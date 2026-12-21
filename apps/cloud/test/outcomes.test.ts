@@ -94,6 +94,18 @@ describe("real results", () => {
     await t.mutation(i.outcomes.add, { ...owner, uuid: r, measure: "clickRate", value: 2, note: "" });
     expect(await score(t, owner)).toEqual({ pairs: 5, agreed: 5 });
   });
+  test("many rate rows don't crowd out the winners", async () => {
+    const t = start(), owner = await join(t, "ann@example.com");
+    for (let k = 0; k < 5; k++) { const [a] = await pair(t, owner.team, [80, 60]); await winner(t, owner, a, 0); }
+    for (let k = 0; k < 30; k++) { const [a] = await pair(t, owner.team, [80, 60]); await t.mutation(i.outcomes.add, { ...owner, uuid: a, measure: "clickRate", value: 2, note: "" }); }
+    expect(await score(t, owner)).toEqual({ pairs: 5, agreed: 5 });
+  });
+  test("each row says whether you may remove it", async () => {
+    const t = start(), owner = await join(t, "ann@example.com"), member = await add(t, owner, "me@example.com", "member"), [a] = await pair(t, owner.team, [80, 60]);
+    await winner(t, owner, a, 0);
+    expect(await t.query(i.outcomes.forRun, { ...owner, uuid: a })).toMatchObject({ canRemoveAny: true, outcomes: [{ mine: true }] });
+    expect(await t.query(i.outcomes.forRun, { ...member, uuid: a })).toMatchObject({ canRemoveAny: false, outcomes: [{ mine: false }] });
+  });
   test("another team's results don't count", async () => {
     const t = start(), owner = await join(t, "ann@example.com"), other = await join(t, "bo@example.com");
     for (let k = 0; k < 5; k++) { const [a] = await pair(t, other.team, [80, 60]); await winner(t, other, a, 0); }
