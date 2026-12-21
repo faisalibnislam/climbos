@@ -58,6 +58,7 @@ export function Spending() {
           <div key={k as string} className="rounded-card border border-line-2 bg-surface p-4">
             <div className="text-meta text-fg-2">{k as string}</div>
             <div className="text-figure tabular-nums">{months ? money(spent(months.lines, (s as { from: number }).from, (s as { to: number }).to)) : "…"}</div>
+            {months?.more && <div className="text-meta text-fg-2">Some older tests aren’t counted.</div>}
           </div>
         ))}
       </div>
@@ -71,6 +72,7 @@ export function Spending() {
         {!data && !error && <div className="p-4"><Waiting now text="Adding up what was spent" /></div>}
         {data && !shown.length && <Row title={<span className="text-fg-2">Nothing in these dates.</span>} />}
         {shown.map((l) => <Item key={l.id} line={l} open={open === l.id} onToggle={() => setOpen(open === l.id ? null : l.id)} />)}
+        {data?.more && <Row title={<span className="text-fg-2">Some older tests aren’t listed, so these dates cost more than this. Choose fewer days to see them.</span>} />}
       </Card>
     </section>
   );
