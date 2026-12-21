@@ -3,7 +3,9 @@ import type { Subject } from "@climbos/engine";
 import { scene } from "./index.ts";
 
 const subject = (over: Partial<Subject> = {}): Subject => ({ type: "page", title: "A page", files: [], fields: {}, ...over });
-const png = (n: number) => ({ name: `page-${n}.png`, mime: "image/png", bytes: new Uint8Array([n]) });
+const pdf = { name: "a.pdf", mime: "application/pdf", size: 1, asset: "x" };
+const png = (n: number, from = "a.pdf") => ({ name: `page-${n}.png`, from, mime: "image/png", bytes: new Uint8Array([n]) });
+const photo = { name: "photo one.png", mime: "image/png", size: 1, asset: "p" };
 
 describe("page scene", () => {
   it("shows pasted text as text, never as markup", () => {
@@ -13,13 +15,13 @@ describe("page scene", () => {
     expect(s.html.match(/<p>/g)?.length).toBe(2);
   });
   it("shows page images in order", () => {
-    const s = scene(subject({ files: [{ name: "a.pdf", mime: "application/pdf", size: 1, asset: "x" }] }), [png(1), png(2), png(3)], "desktop");
+    const s = scene(subject({ files: [pdf] }), [png(1), png(2), png(3)], "desktop");
     const srcs = [...s.html.matchAll(/<img src="([^"]+)"/g)].map((m) => m[1]);
     expect(srcs).toEqual(["/f/page-1.png", "/f/page-2.png", "/f/page-3.png"]);
     expect([...s.files.keys()]).toEqual(["/f/page-1.png", "/f/page-2.png", "/f/page-3.png"]);
   });
   it("stops at 30 pages and says so", () => {
-    const s = scene(subject(), Array.from({ length: 40 }, (_, i) => png(i + 1)), "desktop");
+    const s = scene(subject({ files: [pdf] }), Array.from({ length: 40 }, (_, i) => png(i + 1)), "desktop");
     expect(s.html.match(/<img /g)?.length).toBe(30);
     expect(s.html).toContain("Pages 31 to 40 aren't shown.");
     expect(s.files.size).toBe(30);
@@ -34,5 +36,29 @@ describe("page scene", () => {
     const widths = [...s.html.matchAll(/(?<!max-)width:\s*(\d+)px/g)].map((m) => Number(m[1]));
     expect(widths.every((w) => w <= 390)).toBe(true);
     expect(s.html).not.toContain("<script");
+  });
+  it("decides missing per file", () => {
+    const s = scene(subject({ files: [pdf, photo] }), [{ name: "photo one.png", mime: "image/png", bytes: new Uint8Array([1]) }], "desktop");
+    expect(s.html).toContain("This file is missing: a.pdf");
+    expect(s.html).not.toContain("missing: photo");
+  });
+  it("draws an uploaded image under its own name", () => {
+    const s = scene(subject({ files: [photo] }), [{ name: "photo one.png", mime: "image/png", bytes: new Uint8Array([1]) }], "desktop");
+    expect(s.html).toContain('<img src="/f/photo%20one.png"');
+    expect(s.files.has("/f/photo%20one.png")).toBe(true);
+  });
+  it("shows a pdf with no pages as missing beside a good image", () => {
+    const s = scene(subject({ files: [pdf, photo] }), [{ name: "photo one.png", mime: "image/png", bytes: new Uint8Array([1]) }], "desktop");
+    expect(s.html.match(/<img /g)?.length).toBe(1);
+    expect(s.html).toContain("This file is missing: a.pdf");
+  });
+  it("escapes title and file names", () => {
+    const s = scene(subject({ title: "<b>x</b>", files: [{ ...pdf, name: "<i>.pdf" }] }), [], "desktop");
+    expect(s.html).toContain("&lt;b&gt;x&lt;/b&gt;");
+    expect(s.html).toContain("missing: &lt;i&gt;.pdf");
+    expect(s.html).not.toContain("<b>x");
+  });
+  it("falls back for an empty title", () => {
+    expect(scene(subject({ title: "  " }), [], "desktop").html).toContain("<h1>Untitled page</h1>");
   });
 });
