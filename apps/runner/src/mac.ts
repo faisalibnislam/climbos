@@ -99,7 +99,9 @@ export class Helper {
   }
 
   private async play({ server, gateway, test, signIn }: Play) {
-    const { uuid } = test, setup = (JSON.parse(test.body) as Run).setup, host = new URL(setup.url).hostname.replace(/^www\./, ""), cloud = leased(server);
+    // A page is played on the scene's address, so people see its title, or the brand's website it was kept under.
+    const { uuid } = test, setup = (JSON.parse(test.body) as Run).setup, cloud = leased(server);
+    const host = setup.subject ? (setup.subject.title.trim() || test.host) : new URL(setup.url).hostname.replace(/^www\./, "");
     if (this.now) {
       await cloud("runs.letGo", { uuid, lease: test.lease, paused: false }).catch(() => {});
       return this.say({ event: "refused", uuid, message: "This Mac is busy with another test. Wait for it to finish." });

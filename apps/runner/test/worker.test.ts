@@ -6,6 +6,7 @@ import { estimate, send, type Cloud, type Gateway } from "../src/gateway.ts";
 import { startProxy, type Proxy } from "../src/net.ts";
 import { Helper, reachFor, type Play, type Says, type ToolResult } from "../src/mac.ts";
 import { pdf, serve } from "../src/server.ts";
+import { SCENE_URL } from "../src/subject.ts";
 import { Worker } from "../src/worker.ts";
 import { fakeClaude, server, site } from "./site.ts";
 
@@ -236,6 +237,14 @@ describe("tests on a Mac", () => {
     expect(m.said.map((s) => s.event)).toEqual(["started", "ended"]);
     expect(new Set(m.secrets)).toEqual(new Set([""])); // no sign-in ever reaches the helper
   }, 90_000);
+  test("a Page test is named by its title in the Mac app and the chat app, never by the scene's address", async () => {
+    const m = await mac({ visitors: 1 }), run = JSON.parse(m.play.test.body) as Run;
+    run.setup = { ...run.setup, url: SCENE_URL, subject: { type: "page", title: "Spring flyer", text: "Come to the fair", files: [], fields: {} } };
+    await m.helper.tell({ ...m.play, test: { ...m.play.test, body: JSON.stringify(run) } });
+    expect(m.said[0]).toMatchObject({ event: "started", host: "Spring flyer" });
+    expect(m.helper.status().test?.host).toBe("Spring flyer");
+    await m.helper.stop();
+  }, 60_000);
   test("obeys a stop from the web, and takes one test at a time", async () => {
     const m = await mac({ visitors: 1 });
     await m.helper.tell(m.play);
