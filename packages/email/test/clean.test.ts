@@ -51,8 +51,7 @@ describe("clean: hostile email", () => {
     expect(r.html).not.toContain("cdn.example");
     // broken, logo, svg data: three boxes
     expect(r.blocked).toBe(3);
-    const box = /<span class="blocked" style="[^"]*width:600px;height:100px[^"]*">[^<]*Image not shown[^<]*Logo[^<]*<\/span>|<span class="blocked"[^>]*>[^<]*Logo[^<]*Image not shown/.exec(r.html);
-    expect(box ?? r.html).toBeTruthy();
+    expect(r.html).toContain('<span class="blocked" style="display:inline-block;overflow:hidden;width:600px;height:100px">Image not shown: Logo</span>');
     expect(r.html).toMatch(/width:600px;height:100px/);
     expect(r.html).toMatch(/Image not shown/);
     expect(r.html).toContain("Logo");
@@ -183,5 +182,55 @@ describe("clean: fix round 1", () => {
     const opts: CleanOptions = o;
     const r: Cleaned = clean(email("<p>x</p>"), opts);
     expect(r.html).toContain("x");
+  });
+});
+
+describe("clean: fix round 2", () => {
+  const css = (c: string) => clean(email(`<style>${c}</style><p>x</p>`), o).css;
+
+  it("drops sibling selectors behind a compound root or a comment", () => {
+    for (const sel of [
+      "body:not(.x) ~ *", "body[class] + *", "body/**/~*", "body/* */+div", "body:is(*) ~ div", ":root.x ~ *", "body#a ~ *", "body.a+*",
+      "html > body ~ *", "body\n~ *",
+    ]) {
+      const out = css(`${sel}{display:none}`);
+      expect(out, sel).toBe("");
+      expect(css(`@media screen{${sel}{display:none}}`), `media ${sel}`).toBe("");
+      expect(css(`.ok, ${sel}{display:none}`), `list ${sel}`).toBe(".mail .m-ok{display:none}");
+    }
+  });
+  it("keeps the harmless root forms", () => {
+    expect(css("html > body > p{c:red}")).toBe(".mail > p{c:red}");
+    expect(css("body:not(.x){c:red}")).toBe(".mail:not(.m-x){c:red}");
+    expect(css(":root > *{c:red}")).toBe(".mail > *{c:red}");
+    expect(css(":has(~ *){c:red}")).toBe(".mail :has(~ *){c:red}");
+    expect(css("body .a ~ .b{c:red}")).toBe(".mail .m-a ~ .m-b{c:red}");
+    expect(css("body\\7e *{c:red}")).toBe(".mail body\\7e *{c:red}");
+    expect(css("html > head + body{c:red}")).toBe(".mail > head + body{c:red}");
+  });
+  it("leaves the blocked box's class alone but prefixes the email's own", () => {
+    const r = clean(email(`<img src="https://x/y.png" alt="A"><p class="blocked">mine</p>`), o);
+    expect(r.html).toContain('<span class="blocked" style=');
+    expect(r.html).toContain('<p class="m-blocked">');
+    const f = clean(email(`<div data-b="1" class="blocked">x</div>`), o);
+    expect(f.html).toContain('class="m-blocked"');
+  });
+  it("prefixes quoted and escaped keyframe names", () => {
+    const r = css('@keyframes "pulse"{to{opacity:0}} @keyframes \\70ulse2{to{opacity:0}} .a{animation:"pulse" 1s;animation-name:\\70ulse2}');
+    expect(r).toContain("@keyframes m-pulse{");
+    expect(r).toContain("@keyframes m-pulse2{");
+    expect(r).toContain("animation:m-pulse 1s");
+    expect(r).toContain("animation-name:m-pulse2");
+  });
+  it("matches link text to links when a discarded anchor closes", () => {
+    const r = clean(email(`<a href="https://one">One <noscript><a href="https://h">x</a></noscript> tail</a><a href="https://two">Two</a>`), o);
+    expect(r.links.map((l) => l.text)).toEqual(["One tail", "Two"]);
+    const s = clean(email(`<head></a></head><a href="https://one">One</a> after <a href="https://two">Two</a>`), o);
+    expect(s.links.map((l) => l.text)).toEqual(["One", "Two"]);
+  });
+  it("gives a link with only a blocked image its alt text", () => {
+    const r = clean(email(`<a href="https://a"><img src="https://x/y.png" alt="Shop"></a><a href="https://b">B</a>`), o);
+    expect(r.links.map((l) => l.text)).toEqual(["Shop", "B"]);
+    expect(r.html).toContain("Image not shown: Shop");
   });
 });

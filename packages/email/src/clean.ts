@@ -39,7 +39,8 @@ const IDENT = /("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\[[^\]]*\]|[.#](?:[\w-]|\\.|
 const prefixSelector = (sel: string) => sel.replace(IDENT, (t) => (t[0] === "." || t[0] === "#" ? t[0] + PREFIX + t.slice(1) : t));
 
 // Names used by @keyframes; they get the prefix too, and so do the animations that point at them.
-const keyframeNames = (css: string[]) => new Set(css.flatMap((c) => [...c.matchAll(/@(?:-[a-z]+-)?keyframes\s+([\w-]+)/gi)].map((m) => m[1]!)));
+const plainName = (t: string) => unescapeCss(t.trim()).replace(/^(["'])(.*)\1$/s, "$2").trim();
+const keyframeNames = (css: string[]) => new Set(css.flatMap((c) => [...c.matchAll(/@(?:-[a-z]+-)?keyframes\s+("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|(?:\\[0-9a-f]{1,6}\s?|\\.|[^\s{\\])+)/gi)].map((m) => plainName(m[1]!)).filter((n) => /^[\w-]+$/.test(n))));
 type Names = Set<string>;
 
 // A declaration is kept unless it could load or run something. Position is only kept when it is
@@ -50,25 +51,56 @@ function declOk(prop: string, value: string, names: Names): string | null {
   const v = unescapeCss(value);
   if (BAD_VALUE.test(v)) return null;
   if (p === "position") return /^\s*(?:static|relative|absolute)\s*$/i.test(v) ? value : "static";
-  if (/^(?:-webkit-)?animation(?:-name)?$/.test(p)) return value.replace(/(?<![\w-])[\w-]+(?![\w-])/g, (t) => (names.has(t) ? PREFIX + t : t));
+  if (/^(?:-webkit-)?animation(?:-name)?$/.test(p)) return value.replace(/"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|(?:[\w-]|\\[0-9a-f]{1,6}\s?|\\.)+/gi, (t) => { const n = plainName(t); return names.has(n) ? PREFIX + n : t; });
   return value;
 }
 
-// "html body .a" -> ".mail .a", "body" -> ".mail". Selectors that could reach the email's
-// neighbours (a leading or root-level ~ +) are dropped.
-const ROOTS = /^(?:(?:html|body|:root)(?![\w-])\s*(?:[>+~]\s*)?)+/i;
-function scope(sel: string): string {
-  const s = sel.trim();
-  if (!s || /^[>+~]/.test(s)) return "";
-  const m = ROOTS.exec(s);
-  if (!m) return `.mail ${s}`;
-  const rest = s.slice(m[0].length).trim();
-  if (/^[>+~]/.test(rest)) return "";
-  const comb = /([>+~])\s*$/.exec(m[0])?.[1];
-  if (comb === "~" || comb === "+") return "";
-  if (!rest) return ".mail";
-  if (/^[.#[:]/.test(rest) && !/\s$/.test(m[0])) return `.mail${rest}`;
-  return comb ? `.mail ${comb} ${rest}` : `.mail ${rest}`;
+// A selector as compounds with the combinator before each one. Only top-level spaces and > + ~ count;
+// brackets, brackets-in-parens, strings and escapes stay inside their compound.
+type Step = { comb: "" | " " | ">" | "+" | "~"; text: string };
+function steps(sel: string): Step[] {
+  const out: Step[] = [];
+  let comb: Step["comb"] = "";
+  let cur = "";
+  let depth = 0;
+  let quote = "";
+  const flush = () => { if (cur) { out.push({ comb, text: cur }); comb = " "; cur = ""; } };
+  for (let i = 0; i < sel.length; i++) {
+    const ch = sel[i]!;
+    if (ch === "\\") { cur += ch + (sel[++i] ?? ""); continue; }
+    if (quote) { cur += ch; if (ch === quote) quote = ""; continue; }
+    if (ch === '"' || ch === "'") { quote = ch; cur += ch; continue; }
+    if (ch === "(" || ch === "[") depth++;
+    else if (ch === ")" || ch === "]") depth = Math.max(0, depth - 1);
+    if (!depth && /\s/.test(ch)) { flush(); continue; }
+    if (!depth && (ch === ">" || ch === "+" || ch === "~")) {
+      flush();
+      if ((comb as string) === " " || (comb as string) === "") comb = ch; // a second combinator in a row keeps the first
+      continue;
+    }
+    cur += ch;
+  }
+  flush();
+  return out;
+}
+
+// "html body .a" -> ".mail .a", "body:not(.x) > p" -> ".mail:not(.x) > p". Anything that could reach the
+// email's neighbours (a leading combinator, or ~ / + right after the html/body/:root part) is dropped.
+const ROOT = /^(?:html|body|:root)(?![\w\\-])/i;
+function scope(raw: string): string {
+  const parts = steps(raw.replace(/\/\*[\s\S]*?\*\//g, " "));
+  if (!parts.length || parts[0]!.comb !== "") return "";
+  let i = 0;
+  let head = "";
+  while (i < parts.length && ROOT.test(parts[i]!.text)) {
+    head = parts[i]!.text.replace(ROOT, "");
+    const next = parts[i + 1]?.comb;
+    if (next === "+" || next === "~") return "";
+    i++;
+  }
+  const tail = parts.slice(i).map((p, k) => (k === 0 && !i ? p.text : ` ${p.comb === " " ? "" : p.comb + " "}${p.text}`)).join("");
+  if (!i) return `.mail ${tail}`;
+  return `.mail${head}${tail}`;
 }
 
 function sweep(node: Container, scoped: boolean, names: Names) {
@@ -83,7 +115,7 @@ function sweep(node: Container, scoped: boolean, names: Names) {
     } else if (c.type === "rule") {
       if (inRule) { c.remove(); continue; } // nested rules
       if (scoped) {
-        const sels = c.selectors.map((x) => scope(prefixSelector(x))).filter(Boolean);
+        const sels = c.selectors.map((x) => scope(prefixSelector(x.replace(/\/\*[\s\S]*?\*\//g, " ")))).filter(Boolean);
         if (!sels.length) { c.remove(); continue; }
         c.selectors = [...new Set(sels)];
       }
@@ -94,7 +126,9 @@ function sweep(node: Container, scoped: boolean, names: Names) {
       if (inRule) { c.remove(); continue; }
       if (name === "media" || name === "supports") sweep(c, scoped, names);
       else if (/keyframes$/.test(name)) {
-        if (names.has(c.params.trim())) c.params = PREFIX + c.params.trim();
+        const n = plainName(c.params);
+        if (!names.has(n)) { c.remove(); continue; }
+        c.params = PREFIX + n;
         sweep(c, false, names);
       } else { c.remove(); continue; } // @import, @font-face, @charset, @page, @namespace, ...
       if (!c.nodes?.length) c.remove();
@@ -179,6 +213,9 @@ export function clean(email: Email, o: CleanOptions): Cleaned {
   const css = sheets.map((c) => cssOf(c, names)).filter(Boolean).join("\n");
 
   const links: Link[] = [];
+  // Marks the placeholder box so the class rule below leaves its class alone; the email can't guess it.
+  const mark = crypto.randomUUID();
+  let skip = false;
   // Link text is gathered while the HTML is cleaned, so it always belongs to the link number it sits in.
   const open: (number | null)[] = [];
   let blocked = 0;
@@ -190,14 +227,17 @@ export function clean(email: Email, o: CleanOptions): Cleaned {
     allowedSchemesByTag: { img: [] },
     allowProtocolRelative: false,
     nonTextTags: NO_TEXT,
+    onOpenTag: (name) => { if (name === "a") open.push(null); },
     onCloseTag: (name) => { if (name === "a") open.pop(); },
     textFilter: (t) => {
+      if (skip) { skip = false; return t; }
       const i = open[open.length - 1];
       if (i != null) links[i - 1]!.text += t.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, "&");
       return t;
     },
     transformTags: {
       "*": (tag, attribs) => {
+        if (attribs["data-b"] === mark) { delete attribs["data-b"]; return { tagName: tag, attribs }; }
         if (attribs.class !== undefined) attribs.class = prefixClasses(attribs.class);
         if (attribs.id !== undefined) attribs.id = PREFIX + attribs.id;
         if (attribs.style !== undefined) {
@@ -210,23 +250,26 @@ export function clean(email: Email, o: CleanOptions): Cleaned {
       a: (tag, attribs) => {
         const href = (attribs.href ?? "").trim();
         delete attribs.href;
-        if (!href) { open.push(null); return { tagName: tag, attribs }; }
+        if (!href) return { tagName: tag, attribs };
         links.push({ href, text: "" });
-        open.push(links.length);
+        open[open.length - 1] = links.length;
         attribs.href = o.link(links.length);
         return { tagName: tag, attribs };
       },
       img: (tag, attribs) => {
         const src = (attribs.src ?? "").trim();
         const mine = src && (/^cid:/i.test(src) || /^https?:\/\//i.test(src)) ? o.image(src) : null;
+        const alt = (attribs.alt ?? "").trim();
+        const link = open[open.length - 1];
+        if (link != null && alt) links[link - 1]!.text += ` ${alt} `;
         if (scenePath(mine)) return { tagName: tag, attribs: { ...attribs, src: mine } as Record<string, string> };
         blocked++;
         const w = px(attribs.width, 160, 600);
         const h = px(attribs.height, 60, 2000);
-        const alt = (attribs.alt ?? "").trim();
+        skip = true;
         return {
           tagName: "span",
-          attribs: { class: "blocked", style: `display:inline-block;overflow:hidden;width:${w}px;height:${h}px` },
+          attribs: { "data-b": mark, class: "blocked", style: `display:inline-block;overflow:hidden;width:${w}px;height:${h}px` },
           text: alt ? `Image not shown: ${alt}` : "Image not shown",
         };
       },
