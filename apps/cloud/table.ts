@@ -41,7 +41,7 @@ export const web = {
   "admin.deleteTeam": ["mutation", i.admin.deleteTeam], "pictures.uploadUrl": ["mutation", i.pictures.uploadUrl], "pictures.set": ["mutation", i.pictures.set], "pictures.file": ["query", i.pictures.file], "pictures.teamUploadUrl": ["mutation", i.pictures.teamUploadUrl], "pictures.setTeam": ["mutation", i.pictures.setTeam],
   "comments.of": ["query", i.comments.of], "comments.start": ["mutation", i.comments.start], "comments.reply": ["mutation", i.comments.reply], "comments.edit": ["mutation", i.comments.edit], "comments.remove": ["mutation", i.comments.remove],
   "votes.set": ["mutation", i.votes.set], "votes.mine": ["query", i.votes.mine],
-  "outcomes.add": ["mutation", i.outcomes.add], "outcomes.remove": ["mutation", i.outcomes.remove], "outcomes.forRun": ["query", i.outcomes.forRun], "outcomes.score": ["query", i.outcomes.score],
+  "outcomes.add": ["mutation", i.outcomes.add], "outcomes.remove": ["mutation", i.outcomes.remove], "outcomes.forRun": ["query", i.outcomes.forRun], "outcomes.score": ["query", i.outcomes.score], "outcomes.byType": ["query", i.outcomes.byType], "outcomes.models": ["query", i.outcomes.models],
   "insights.site": ["query", i.insights.site], "insights.addNote": ["mutation", i.insights.addNote], "insights.removeNote": ["mutation", i.insights.removeNote], "digest.of": ["query", i.digest.of], "digest.set": ["mutation", i.digest.set],
   "comments.resolve": ["mutation", i.comments.resolve], "comments.assign": ["mutation", i.comments.assign], "comments.inbox": ["query", i.comments.inbox], "comments.read": ["mutation", i.comments.read],
   "checks.history": ["query", i.checks.history], "shares.setParts": ["mutation", i.shares.setParts],

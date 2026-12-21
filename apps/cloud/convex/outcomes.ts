@@ -4,8 +4,10 @@ import { v } from "convex/values";
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internalMutation, internalQuery, type QueryCtx } from "./_generated/server";
-import { atLeast, member } from "./access";
+import { atLeast, member, staff } from "./access";
+import { agreementOf, LEAST_RESULTS, preferredSide, SIM_OF, simOf } from "./agreement";
 import { fail } from "./lib";
+import { signals } from "./schema";
 
 const measure = v.union(v.literal("openRate"), v.literal("clickRate"), v.literal("replyRate"), v.literal("conversionRate"), v.literal("winner"), v.literal("other"));
 const NOTE_LENGTH = 300, MOST = 50, MOST_PAIRS = 1000;
@@ -30,12 +32,13 @@ export const add = internalMutation({
     if (rate && (args.value === undefined || !Number.isFinite(args.value) || args.value < 0 || args.value > 100)) fail("invalid", "Give the rate as a number from 0 to 100.");
     if (args.measure === "other" && !note) fail("invalid", "Say what happened.");
     if (args.measure === "winner") {
-      if (!run.pair) fail("invalid", "Only a comparison has a winner.");
+      if (!run.pair || run.relation === "adToPage") fail("invalid", "Only a comparison has a winner.");
       const sides = await ctx.db.query("runs").withIndex("by_pair", (q) => q.eq("pair", run.pair)).take(4);
       if (args.winnerSide === undefined || !sides.some((s) => s.side === args.winnerSide)) fail("invalid", "Choose which side won.");
     }
     if ((await ctx.db.query("outcomes").withIndex("by_run", (q) => q.eq("run", run._id)).take(MOST)).length >= MOST) fail("invalid", `A report keeps up to ${MOST} results. Remove an old one first.`);
-    return await ctx.db.insert("outcomes", { team: team._id, run: run._id, measure: args.measure, ...(rate ? { value: args.value } : {}), ...(args.measure === "winner" ? { winnerSide: args.winnerSide, pair: run.pair } : {}), note, by: user._id, at: Date.now() });
+    const sim = simOf(args.measure, run.signals);
+    return await ctx.db.insert("outcomes", { team: team._id, run: run._id, measure: args.measure, subject: run.subject ?? "website", ...(run.model ? { model: run.model } : {}), ...(rate ? { value: args.value } : {}), ...(sim === undefined ? {} : { sim }), ...(args.measure === "winner" ? { winnerSide: args.winnerSide, pair: run.pair } : {}), note, by: user._id, at: Date.now() });
   },
 });
 
@@ -59,15 +62,24 @@ export const forRun = internalQuery({
     outcomes: v.array(v.object({ id: v.string(), measure, value: v.union(v.number(), v.null()), winnerSide: v.union(v.number(), v.null()), note: v.string(), at: v.number(), by: v.id("users"), mine: v.boolean() })),
     grade: v.union(v.number(), v.null()), pair: v.union(v.string(), v.null()), side: v.union(v.number(), v.null()),
     /** An admin may remove anyone's result; others only their own. */ canRemoveAny: v.boolean(),
+    /** Its type, what its people did, and how many sides its comparison has. An ad and its landing page aren't sides to choose between: 0. */
+    subject: v.string(), signals: v.union(signals, v.null()), sides: v.number(),
   }),
   handler: async (ctx, args) => {
     const { team, user, role } = await member(ctx, args.token, args.team, "viewer"), run = await runOf(ctx, team._id, args.uuid);
     const rows = await ctx.db.query("outcomes").withIndex("by_run", (q) => q.eq("run", run._id)).take(MOST);
-    return { outcomes: rows.map((o) => ({ ...shape(o), mine: o.by === user._id })), grade: run.score ?? null, pair: run.pair ?? null, side: run.side ?? null, canRemoveAny: atLeast(role, "admin") };
+    const sides = run.pair && run.relation !== "adToPage" ? (await ctx.db.query("runs").withIndex("by_pair", (q) => q.eq("pair", run.pair)).take(4)).length : 0;
+    return {
+      outcomes: rows.map((o) => ({ ...shape(o), mine: o.by === user._id })), grade: run.score ?? null, pair: run.pair ?? null, side: run.side ?? null, canRemoveAny: atLeast(role, "admin"),
+      subject: run.subject ?? "website", signals: run.signals ?? null, sides,
+    };
   },
 });
 
-/** How often the readers' preferred side was the side that really won. Null until there are enough compared tests. */
+/**
+ * How often the readers' preferred side was the side that really won, in comparisons of two to four sides.
+ * Null until there are enough compared tests. An ad and its landing page are two steps, not two choices, so they never count.
+ */
 export const score = internalQuery({
   args: { token: v.string(), team: v.id("teams") },
   returns: v.union(v.null(), v.object({ pairs: v.number(), agreed: v.number() })),
@@ -84,12 +96,77 @@ export const score = internalQuery({
     const pairs = [...latest.keys()], sides = await Promise.all(pairs.map((pair) => ctx.db.query("runs").withIndex("by_pair", (q) => q.eq("pair", pair)).take(4)));
     let counted = 0, agreed = 0;
     pairs.forEach((pair, n) => {
-      const graded = sides[n]!.filter((s) => !s.deletedAt && s.team === args.team && s.side !== undefined && s.score !== undefined);
-      if (graded.length !== 2 || graded[0]!.score === graded[1]!.score) return; // no grades, or no preference
+      const left = sides[n]!.filter((s) => !s.deletedAt && s.team === args.team && s.side !== undefined && s.relation !== "adToPage");
+      const preferred = preferredSide(left.map((s) => ({ side: s.side!, subject: s.subject, score: s.score, signals: s.signals })));
+      if (preferred === null) return; // nothing to go by, or no preference
       counted++;
-      if (graded.reduce((a, b) => (b.score! > a.score! ? b : a)).side === latest.get(pair)) agreed++;
+      if (preferred === latest.get(pair)) agreed++;
     });
     return counted < LEAST_PAIRS ? null : { pairs: counted, agreed };
+  },
+});
+
+/** The measures with a simulated share beside them. */
+const RATES = (["openRate", "clickRate", "replyRate", "conversionRate"] as const).filter((m) => SIM_OF[m]);
+const TEAM_ROWS = 400, STAFF_ROWS = 1000, STAFF_READS = 20_000, MOST_SUBJECTS = 40;
+const agreement = { results: v.number(), pairs: v.number(), agreed: v.number() };
+
+/** The types that have results, one indexed read each. Older rows have no type and sort before every one, so they are passed over. */
+async function subjectsOf(next: (after: string) => Promise<Doc<"outcomes"> | null>): Promise<string[]> {
+  const found: string[] = [];
+  while (found.length < MOST_SUBJECTS) {
+    const subject = (await next(found.at(-1) ?? ""))?.subject;
+    if (subject === undefined) break;
+    found.push(subject);
+  }
+  return found;
+}
+/** The rows that can be counted: a rate with a simulated share beside it. */
+const counted = (rows: Doc<"outcomes">[]) => rows.flatMap((o) => (o.value === undefined || o.sim === undefined ? [] : [{ team: o.team, model: o.model, run: o.run as string, value: o.value, sim: o.sim, at: o.at }]));
+
+/** For each test type and rate: how often the simulated people pointed the same way as the real numbers, between two of the team's tests. */
+export const byType = internalQuery({
+  args: { token: v.string(), team: v.id("teams") },
+  returns: v.array(v.object({ subject: v.string(), measure: v.string(), ...agreement })),
+  handler: async (ctx, args) => {
+    const { team } = await member(ctx, args.token, args.team, "viewer");
+    const subjects = await subjectsOf((after) => ctx.db.query("outcomes").withIndex("by_team_subject", (q) => q.eq("team", team._id).gt("subject", after)).first());
+    const groups = await Promise.all(subjects.flatMap((subject) => RATES.map(async (measure) => ({
+      subject, measure,
+      ...agreementOf(counted(await ctx.db.query("outcomes").withIndex("by_team_subject", (q) => q.eq("team", team._id).eq("subject", subject).eq("measure", measure)).order("desc").take(TEAM_ROWS))),
+    }))));
+    return groups.filter((g) => g.results >= LEAST_RESULTS && g.pairs >= 1);
+  },
+});
+
+/** The same by the model that played the people, over every team. For climbOS staff, and counts only: no team, test or note leaves it. */
+export const models = internalQuery({
+  args: { token: v.string() },
+  returns: v.array(v.object({ subject: v.string(), model: v.string(), ...agreement })),
+  handler: async (ctx, args) => {
+    await staff(ctx, args.token);
+    const subjects = await subjectsOf((after) => ctx.db.query("outcomes").withIndex("by_subject", (q) => q.gt("subject", after)).first());
+    // Many types share one ceiling, so the query stays inside what Convex lets one read.
+    const most = Math.min(STAFF_ROWS, Math.floor(STAFF_READS / Math.max(1, subjects.length * RATES.length)));
+    const all = await Promise.all(subjects.map(async (subject) => {
+      const totals = new Map<string, { results: number; pairs: number; agreed: number }>();
+      for (const measure of RATES) {
+        const rows = counted(await ctx.db.query("outcomes").withIndex("by_subject", (q) => q.eq("subject", subject).eq("measure", measure)).order("desc").take(most));
+        // Two tests are only compared inside one team and one model. A chat app's model is the person's own choice, so it is left out.
+        const groups = new Map<string, { model: string; rows: typeof rows }>();
+        for (const r of rows) {
+          if (!r.model || r.model.startsWith("chat/")) continue;
+          const key = `${r.team} ${r.model}`, group = groups.get(key) ?? { model: r.model, rows: [] };
+          group.rows.push(r); groups.set(key, group);
+        }
+        for (const g of groups.values()) {
+          const add = agreementOf(g.rows), sum = totals.get(g.model) ?? { results: 0, pairs: 0, agreed: 0 };
+          totals.set(g.model, { results: sum.results + add.results, pairs: sum.pairs + add.pairs, agreed: sum.agreed + add.agreed });
+        }
+      }
+      return [...totals].map(([model, t]) => ({ subject, model, ...t }));
+    }));
+    return all.flat().filter((g) => g.results >= LEAST_RESULTS);
   },
 });
 

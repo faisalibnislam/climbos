@@ -4,6 +4,7 @@ import { afterFinish as searchesAfter } from "./savedSearches";
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internalMutation, internalQuery, type MutationCtx, type QueryCtx } from "./_generated/server";
+import { soundSignals } from "./agreement";
 import { leaningsOf } from "./votes";
 import { atLeast, caller, limit, member, membership, type Scope } from "./access";
 import { folderOf } from "./folders";
@@ -17,7 +18,7 @@ import * as problems from "./problems";
 import { earlierOf } from "./same";
 import { endIfEmpty } from "./studyEnd";
 import { tellAfter } from "./schedules";
-import { audience, command, pauseReason, relation, runKind, runStatus } from "./schema";
+import { audience, command, pauseReason, relation, runKind, runStatus, signals } from "./schema";
 import * as signIns from "./signIns";
 import { eraseRun, payer } from "./teams";
 import { mayPlayOnMac } from "./localMcp";
@@ -352,6 +353,7 @@ export const save = internalMutation({
     ...progress,
     body: v.optional(v.string()), status: v.optional(runStatus), stage: v.optional(v.string()), pause: v.optional(v.union(pauseReason, v.null())),
     done: v.optional(v.number()), score: v.optional(v.number()), headline: v.optional(v.string()),
+    signals: v.optional(signals), model: v.optional(v.string()),
     visits: v.array(v.object({ visit: v.string(), body: v.string() })),
   },
   handler: async (ctx, args) => {
@@ -370,6 +372,9 @@ export const save = internalMutation({
     if (args.done !== undefined) change.done = args.done;
     if (args.score !== undefined) change.score = args.score;
     if (args.headline !== undefined) change.headline = args.headline.slice(0, 300);
+    // Counts that can't be right are left out. They never cost a finished test its report.
+    if (args.signals !== undefined && soundSignals(args.signals)) change.signals = args.signals;
+    if (args.model !== undefined) change.model = args.model.slice(0, 80);
     if (args.status !== undefined) change.status = args.status;
     const over = args.status && ["finished", "failed", "interrupted"].includes(args.status);
     if (over) Object.assign(change, { lease: undefined, leaseUntil: undefined, command: undefined, pause: undefined, stage: undefined });

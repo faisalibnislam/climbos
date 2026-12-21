@@ -5,6 +5,7 @@
   "type": "module",
   "exports": {
     "./client": "./client.ts",
+    "./agreement": "./convex/agreement.ts",
     "./money": "./convex/money.ts",
     "./same": "./convex/same.ts",
     "./journeys": "./convex/journeys.ts",

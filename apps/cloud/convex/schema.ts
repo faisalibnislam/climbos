@@ -13,6 +13,8 @@ export const runKind = v.union(v.literal("full"), v.literal("quick"));
 export const relation = v.union(v.literal("competitor"), v.literal("versions"), v.literal("adToPage"));
 export const every = v.union(v.literal("week"), v.literal("month"), v.literal("update"));
 export const trackerKind = v.union(v.literal("github"), v.literal("linear"), v.literal("jira"));
+/** What a finished test's people did, as its runner counted them. Same shape as `Signals` in agreement.ts. */
+export const signals = v.object({ people: v.number(), opened: v.optional(v.number()), clicked: v.optional(v.number()), replied: v.optional(v.number()), acted: v.number() });
 /** The visitor group a test used: its id and its name at the time. */
 export const audience = v.object({ set: v.string(), name: v.string() });
 /** Where a comment thread sits in a report. A step is a visit's id and the step's index; text is the quote and the tab it was on. */
@@ -248,6 +250,8 @@ export default defineSchema({
     /** For lists: the report's grade and headline. */
     score: v.optional(v.number()),
     headline: v.optional(v.string()),
+    /** For real results by test type: what its people did, and the model that played them. Only climbOS staff see the model. */
+    signals: v.optional(signals), model: v.optional(v.string()),
     /** Everyone who plays it, the second group that confirms findings included, and how many finished. Lists show the first group's (`shownPeople`). */
     visitors: v.number(),
     done: v.number(),
@@ -323,7 +327,9 @@ export default defineSchema({
     /** For "winner": the side that really won. Side 0 is the team's own. */ winnerSide: v.optional(v.number()),
     note: v.string(), by: v.id("users"), at: v.number(),
     /** The compared test's pair, copied from its run so the score doesn't load the run. */ pair: v.optional(v.string()),
-  }).index("by_run", ["run"]).index("by_team_measure", ["team", "measure"]),
+    /** Copied from the run when the result was added: its type ("website" for a run without one) and the model. Older rows have neither. */ subject: v.optional(v.string()), model: v.optional(v.string()),
+    /** For a rate: the simulated people's own share, in percent, when the run had its counts. */ sim: v.optional(v.number()),
+  }).index("by_run", ["run"]).index("by_team_measure", ["team", "measure"]).index("by_team_subject", ["team", "subject", "measure"]).index("by_subject", ["subject", "measure"]),
 
   // "Was this useful?" on a finding: one vote per person and finding. Only the area and the counts ever reach a prompt.
   findingVotes: defineTable({
