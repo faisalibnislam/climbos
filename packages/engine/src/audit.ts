@@ -1,6 +1,6 @@
 // Judges what the browser measured on a few pages, without Claude.
 import { one } from "./figures.ts";
-import type { Check, CheckArea, CheckResult } from "./types.ts";
+import type { Check, CheckArea, CheckResult, PageSpeed, Place } from "./types.ts";
 
 export type Link = { href: string; text: string; nav: boolean };
 export type Measured = {
@@ -8,19 +8,27 @@ export type Measured = {
   h1: number; headings: number; images: number; noAlt: number; controls: number; unnamed: number; fields: number; unlabeled: number; textChecked: number; lowContrast: number; small: number; requests: number; insecure: number;
   overflow: number; bytes: number; ttfb: number; dom: number; load: number; fcp: number; skipped: boolean; ogTitle: boolean; canonical: boolean;
   noAltExamples: string[]; unnamedExamples: string[]; unlabeledExamples: string[]; contrastExamples: string[]; smallExamples: string[];
+  /** Elements behind the failed checks, by check id. Missing from older engines. */
+  places?: { check: string; selector: string; snippet: string }[];
 };
+/** The most pages one test's checks look at. */
+export const MOST_PAGES = 50;
+/** Pages checked when a test doesn't say. */
+export const USUAL_PAGES = 5;
+/** The page count a setup asks for, kept between 1 and MOST_PAGES. */
+export const pagesOf = (asked: number | undefined) => Math.min(MOST_PAGES, Math.max(1, Math.round(asked ?? USUAL_PAGES)));
 
 const RISKY = /log-?out|sign-?out|delete|remove|unsubscribe/i;
 
 /** Menu links first, same site only, each page once. Never a link that could sign out or change something. */
-export function pagesToVisit(links: Link[], home: string, limit: number): string[] {
+export function pagesToVisit(links: Link[], home: string, limit: number, skip: Iterable<string> = [], allowed: (path: string) => boolean = () => true): string[] {
   const plain = (u: URL) => u.hostname.replace(/^www\./, ""), key = (u: URL) => plain(u) + u.pathname.replace(/\/$/, "");
-  const start = new URL(home), seen = new Set([key(start)]), out: string[] = [];
+  const start = new URL(home), seen = new Set([key(start), ...[...skip].filter((x) => URL.canParse(x)).map((x) => key(new URL(x)))]), out: string[] = [];
   for (const l of [...links.filter((x) => x.nav), ...links.filter((x) => !x.nav)]) {
     if (out.length >= limit) break;
     if (!URL.canParse(l.href) || RISKY.test(l.href) || /\.(pdf|zip|dmg|jpe?g|png|mp4|exe|pkg)$/i.test(l.href)) continue;
     const u = new URL(l.href);
-    if (plain(u) !== plain(start) || u.search || seen.has(key(u))) continue;
+    if (plain(u) !== plain(start) || u.protocol !== start.protocol || u.search || seen.has(key(u)) || !allowed(u.pathname)) continue;
     seen.add(key(u));
     out.push(l.href);
   }
@@ -35,7 +43,50 @@ export function judgeLinks(answers: { url: string; status: number }[]) {
   return { tested: answers.length, broken: answers.filter((a) => bad(a.status)).map((a) => `${a.status}: ${a.url}`).sort(), unclear: answers.filter((a) => !bad(a.status) && (a.status === 0 || a.status >= 400)).length };
 }
 
-export function judge(desktop: Measured[], phone: Measured[], links: { tested: number; broken: string[]; unclear: number }, errors: string[]): Check[] {
+/**
+ * Whether robots.txt lets any crawler ("*") read a path. The longest matching rule wins, and Allow wins a tie.
+ * Supports * and $ in rules. Without a "*" group everything is allowed.
+ */
+export function robotsAllow(robots: string | null, path: string): boolean {
+  if (!robots) return true;
+  const rules: { allow: boolean; rule: string }[] = [];
+  let agents: string[] = [], inRules = false;
+  for (const line of robots.split(/\r?\n/)) {
+    const m = /^\s*([A-Za-z-]+)\s*:\s*(.*?)\s*(#.*)?$/.exec(line);
+    if (!m) continue;
+    const field = m[1]!.toLowerCase(), value = m[2]!;
+    if (field === "user-agent") { if (inRules) { agents = []; inRules = false; } agents.push(value.toLowerCase()); continue; }
+    if (field !== "allow" && field !== "disallow") continue;
+    inRules = true;
+    if (agents.includes("*") && value) rules.push({ allow: field === "allow", rule: value });
+  }
+  // A "$" ends a rule; any other one is an ordinary character.
+  const matches = (rule: string) => { const end = rule.endsWith("$"), body = end ? rule.slice(0, -1) : rule; return new RegExp(`^${body.replace(/[.+?^${}()|[\]\\]/g, "\\$&").replace(/\*/g, ".*")}${end ? "$" : ""}`).test(path); };
+  let best: { allow: boolean; rule: string } | null = null;
+  for (const r of rules) if (matches(r.rule) && (!best || r.rule.length > best.rule.length || (r.rule.length === best.rule.length && r.allow))) best = r;
+  return best?.allow ?? true;
+}
+
+/**
+ * Speed of the page on screen, as the browser reports it. Returns { load, fcp, lcp, cls } in seconds (cls has no unit).
+ * Largest paint and layout shift come from PerformanceObserver with buffered entries; null when this engine doesn't report them.
+ */
+export const speedScript = `const kinds = (window.PerformanceObserver && PerformanceObserver.supportedEntryTypes) || [];
+const take = type => new Promise(done => { if (!kinds.includes(type)) return done(null); const got = []; try { const o = new PerformanceObserver(l => got.push(...l.getEntries())); o.observe({ type, buffered: true }); setTimeout(() => { got.push(...o.takeRecords()); o.disconnect(); done(got); }, 250); } catch (e) { done(null); } });
+return Promise.all([take('largest-contentful-paint'), take('layout-shift')]).then(([paints, shifts]) => {
+  const nav = performance.getEntriesByType('navigation')[0] || {}, first = performance.getEntriesByName('first-contentful-paint')[0];
+  let cls = null;
+  if (shifts) { let worst = 0, run = 0, start = 0, last = 0; for (const s of shifts) { if (s.hadRecentInput) continue; if (run && s.startTime - last < 1000 && s.startTime - start < 5000) run += s.value; else { run = s.value; start = s.startTime; } last = s.startTime; worst = Math.max(worst, run); } cls = Math.round(worst * 1000) / 1000; }
+  const sec = v => v > 0 ? Math.round(v) / 1000 : null;
+  return { load: sec(nav.loadEventEnd || 0), fcp: first ? sec(first.startTime) : null, lcp: paints && paints.length ? sec(paints[paints.length - 1].startTime) : null, cls };
+});`;
+
+/** Where each failed check was seen, from what the browser measured on each page. */
+function placesOf(pages: Measured[], check: string): Place[] {
+  return pages.flatMap((p) => (p.places ?? []).filter((x) => x.check === check).map((x) => ({ page: p.url, selector: x.selector, snippet: x.snippet }))).slice(0, 8);
+}
+
+export function judge(desktop: Measured[], phone: Measured[], links: { tested: number; broken: string[]; unclear: number }, errors: string[], speed: PageSpeed[] = []): Check[] {
   const out: Check[] = [], home = desktop[0]!, n = desktop.length, { broken, tested, unclear } = links;
   type Counts = "images" | "noAlt" | "controls" | "unnamed" | "fields" | "unlabeled" | "textChecked" | "lowContrast" | "insecure";
   const sum = (k: Counts) => desktop.reduce((t, p) => t + p[k], 0);
@@ -82,5 +133,15 @@ export function judge(desktop: Measured[], phone: Measured[], links: { tested: n
   pages("https", "security", "Secure connection", (x) => !x.url.startsWith("https:"), "Every page uses HTTPS.", "pages load without HTTPS.", 3);
   const insecure = sum("insecure");
   add("mixed", "security", "Secure files", home.url.startsWith("https:") ? (insecure === 0 ? "pass" : "fail") : "notChecked", insecure === 0 ? "No files load over an insecure connection." : `${insecure} files load over an insecure connection.`, 1);
+  // Shown, never graded: Safari's engine reports largest paint, and layout shift only where it can.
+  const at = (d: "desktop" | "phone", k: "lcp" | "cls") => speed.filter((x) => x.device === d && x[k] !== null).map((x) => ({ url: x.url, v: x[k]! }));
+  const lcp = [...at("desktop", "lcp"), ...at("phone", "lcp")], cls = [...at("desktop", "cls"), ...at("phone", "cls")];
+  if (lcp.length) { const worst = lcp.reduce((a, b) => (b.v > a.v ? b : a)); add("lcp", "speed", "Largest content appears", worst.v <= 2.5 ? "pass" : worst.v <= 4 ? "warning" : "fail", `Slowest: ${seconds(worst.v)} on ${new URL(worst.url).pathname}. Good is 2.5 s or less.`, 0, lcp.filter((x) => x.v > 2.5).slice(0, 6).map((x) => `${seconds(x.v)}: ${x.url}`)); }
+  if (cls.length) { const worst = cls.reduce((a, b) => (b.v > a.v ? b : a)); add("cls", "speed", "Layout stays still", worst.v <= 0.1 ? "pass" : worst.v <= 0.25 ? "warning" : "fail", `Worst shift: ${worst.v.toFixed(2)} on ${new URL(worst.url).pathname}. Good is 0.1 or less.`, 0, cls.filter((x) => x.v > 0.1).slice(0, 6).map((x) => `${x.v.toFixed(2)}: ${x.url}`)); }
+  for (const c of out) {
+    if (c.result !== "fail" && c.result !== "warning") continue;
+    const places = placesOf(c.id === "targets" ? phone : desktop, c.id);
+    if (places.length) c.places = places;
+  }
   return out;
 }

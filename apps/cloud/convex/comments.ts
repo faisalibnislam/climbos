@@ -8,6 +8,8 @@ import { fail, MINUTE } from "./lib";
 import { send } from "./mail";
 import { pictureOf } from "./pictures";
 import { commentAnchor } from "./schema";
+import { findStudy } from "./studies";
+import { tellChannels } from "./channels";
 
 type Ctx = QueryCtx | MutationCtx;
 type Anchor = Doc<"threads">["anchor"];
@@ -49,6 +51,16 @@ async function runOf(ctx: Ctx, team: Id<"teams">, uuid: string) {
   if (!run || run.team !== team || run.deletedAt) fail("not_found", "That report doesn’t exist.");
   return run;
 }
+/** Where a thread lives: one report, or the combined report of an audience test, which keeps its threads on its first remaining test. */
+async function placeIn(ctx: Ctx, team: Id<"teams">, args: { uuid: string; study?: string }) {
+  if (!args.study) return { run: await runOf(ctx, team, args.uuid), study: null };
+  const study = await findStudy(ctx, team, args.study), rows = await ctx.db.query("runs").withIndex("by_study", (q) => q.eq("study", study.uuid)).take(20);
+  const run = study.audiences.map((a) => rows.find((r) => r.uuid === a.run && !r.deletedAt)).find((r) => r);
+  if (!run) fail("not_found", "That audience test has no reports left.");
+  return { run, study: study.uuid };
+}
+/** The page a thread opens on. */
+const linkOf = (t: Pick<Doc<"threads">, "_id" | "study">, run: Doc<"runs">) => `${site()}/app/${t.study ? `studies/${t.study}` : `tests/${run.uuid}`}?thread=${t._id}`;
 async function threadOf(ctx: Ctx, team: Id<"teams">, id: string) {
   const known = ctx.db.normalizeId("threads", id), t = known && (await ctx.db.get(known));
   const run = t && (await ctx.db.get(t.run));
@@ -78,7 +90,11 @@ async function tell(ctx: MutationCtx, t: Doc<"threads">, run: Doc<"runs">, by: D
   for (const user of mentioned) {
     if (!(await ring(user, "mention"))) continue;
     const to = await ctx.db.get(user);
-    if (to && !to.suspended) await send(ctx, to.email, `${by.name || "A teammate"} mentioned you on the ${run.host} report`, `${by.name || "A teammate"} wrote:\n\n${short(body, 600)}\n\nOpen the comment: ${site()}/app/tests/${run.uuid}?thread=${t._id}`);
+    if (to && !to.suspended) await send(ctx, to.email, `${by.name || "A teammate"} mentioned you on the ${run.host} report`, `${by.name || "A teammate"} wrote:\n\n${short(body, 600)}\n\nOpen the comment: ${linkOf(t, run)}`);
+  }
+  if (mentioned.length) {
+    const names = (await Promise.all(mentioned.map((m) => ctx.db.get(m)))).flatMap((u) => (u ? [u.name || u.email.split("@")[0]!] : []));
+    await tellChannels(ctx, t.team, "mention", { title: `${by.name || "A teammate"} mentioned ${names.join(", ")} on the ${run.host} report`, text: short(body, 300), link: linkOf(t, run) });
   }
   if (kind === "first") return;
   // A reply rings for everyone already in the thread, and whoever it's assigned to.
@@ -88,10 +104,11 @@ async function tell(ctx: MutationCtx, t: Doc<"threads">, run: Doc<"runs">, by: D
 
 /** Every thread on a report, with its comments and the people who can be mentioned. */
 export const of = internalQuery({
-  args: { token: v.string(), team: v.id("teams"), uuid: v.string() },
+  args: { token: v.string(), team: v.id("teams"), uuid: v.string(), /** The combined report of this audience test instead. */ study: v.optional(v.string()) },
   handler: async (ctx, args) => {
-    const { team, user, role } = await member(ctx, args.token, args.team, "viewer"), run = await runOf(ctx, team._id, args.uuid);
-    const threads = await ctx.db.query("threads").withIndex("by_run", (q) => q.eq("run", run._id)).order("desc").take(THREADS);
+    const { team, user, role } = await member(ctx, args.token, args.team, "viewer"), { run, study } = await placeIn(ctx, team._id, args);
+    const threads = study ? await ctx.db.query("threads").withIndex("by_study", (q) => q.eq("study", study)).order("desc").take(THREADS)
+      : (await ctx.db.query("threads").withIndex("by_run", (q) => q.eq("run", run._id)).order("desc").take(THREADS)).filter((t) => !t.study);
     const comments = await ctx.db.query("comments").withIndex("by_run", (q) => q.eq("run", run._id)).take(COMMENTS);
     const people = await Promise.all((await ctx.db.query("members").withIndex("by_team", (q) => q.eq("team", team._id)).take(200)).map(async (m) => {
       const u = await ctx.db.get(m.user);
@@ -112,14 +129,14 @@ export const of = internalQuery({
 
 /** Starts a thread, or adds to the one already there for a problem, a step or the report. */
 export const start = internalMutation({
-  args: { token: v.string(), team: v.id("teams"), uuid: v.string(), anchor: commentAnchor, body: v.string(), mentions: v.array(v.string()) },
+  args: { token: v.string(), team: v.id("teams"), uuid: v.string(), anchor: commentAnchor, body: v.string(), mentions: v.array(v.string()), study: v.optional(v.string()) },
   handler: async (ctx, args) => {
-    const { team, user } = await member(ctx, args.token, args.team, "viewer"), run = await runOf(ctx, team._id, args.uuid);
+    const { team, user } = await member(ctx, args.token, args.team, "viewer"), { run, study } = await placeIn(ctx, team._id, args);
     await limit(ctx, `comment:${user._id}`, 60, 10 * MINUTE, "That’s a lot of comments. Wait a few minutes.");
-    const body = cleanBody(args.body), mentions = await teammates(ctx, team._id, args.mentions), { anchor, spot } = placeOf(args.anchor), now = Date.now();
+    const body = cleanBody(args.body), mentions = await teammates(ctx, team._id, args.mentions), placed = placeOf(args.anchor), anchor = placed.anchor, spot = study && placed.spot !== "text" ? `study:${placed.spot}` : placed.spot, now = Date.now();
     const there = spot === "text" ? null : await ctx.db.query("threads").withIndex("by_spot", (q) => q.eq("run", run._id).eq("spot", spot)).first();
     if (!there && (await ctx.db.query("threads").withIndex("by_run", (q) => q.eq("run", run._id)).take(THREADS)).length >= THREADS) fail("invalid", `A report can have ${THREADS} threads.`);
-    const id = there?._id ?? (await ctx.db.insert("threads", { team: team._id, run: run._id, spot, anchor, createdBy: user._id, createdAt: now, updatedAt: now }));
+    const id = there?._id ?? (await ctx.db.insert("threads", { team: team._id, run: run._id, spot, anchor, createdBy: user._id, createdAt: now, updatedAt: now, ...(study ? { study } : {}) }));
     if (there && (await ctx.db.query("comments").withIndex("by_run", (q) => q.eq("run", run._id)).take(COMMENTS)).length >= COMMENTS) fail("invalid", "This report has as many comments as it can hold.");
     if (there) await ctx.db.patch(id, { updatedAt: now });
     await ctx.db.insert("comments", { thread: id, team: team._id, run: run._id, by: user._id, body, mentions, createdAt: now });
@@ -213,12 +230,19 @@ export const inbox = internalQuery({
     const unread = (await ctx.db.query("notifications").withIndex("by_unread", (q) => q.eq("user", user._id).eq("team", team._id).eq("readAt", undefined)).take(100)).length;
     const rows = await ctx.db.query("notifications").withIndex("by_user", (q) => q.eq("user", user._id).eq("team", team._id)).order("desc").take(BELL);
     const items = await Promise.all(rows.map(async (n) => {
-      const [run, thread, by] = [await ctx.db.get(n.run), await ctx.db.get(n.thread), await ctx.db.get(n.by)];
-      if (!run || run.deletedAt || !thread) return null;
-      const last = (await ctx.db.query("comments").withIndex("by_thread", (q) => q.eq("thread", n.thread).lte("createdAt", n.at)).order("desc").take(5)).find((c) => !c.deletedAt);
+      const [run, by] = [await ctx.db.get(n.run), await ctx.db.get(n.by)], who = by ? { name: by.name || by.email.split("@")[0]!, picture: pictureOf(by) } : { name: "Someone", picture: null };
+      if (!run || run.deletedAt) return null;
+      if (n.kind === "search") {
+        // News from a kept search: the search may have been deleted since.
+        const kept = n.search ? await ctx.db.get(n.search) : null;
+        return { id: n._id as string, kind: n.kind, at: n.at, read: Boolean(n.readAt), uuid: run.uuid, host: run.host, thread: "", anchor: { kind: "report" as const }, study: null, search: kept ? { id: kept._id as string, query: kept.query } : null, count: n.count ?? 1, by: who, text: kept ? `“${short(kept.query, 120)}”` : "A kept search" };
+      }
+      const thread = n.thread ? await ctx.db.get(n.thread) : null;
+      if (!thread) return null;
+      const last = (await ctx.db.query("comments").withIndex("by_thread", (q) => q.eq("thread", thread._id).lte("createdAt", n.at)).order("desc").take(5)).find((c) => !c.deletedAt);
       return {
-        id: n._id as string, kind: n.kind, at: n.at, read: Boolean(n.readAt), uuid: run.uuid, host: run.host, thread: n.thread as string, anchor: thread.anchor,
-        by: by ? { name: by.name || by.email.split("@")[0]!, picture: pictureOf(by) } : { name: "Someone", picture: null }, text: short(last?.body, 160),
+        id: n._id as string, kind: n.kind, at: n.at, read: Boolean(n.readAt), uuid: run.uuid, host: run.host, thread: thread._id as string, anchor: thread.anchor, study: thread.study ?? null, search: null, count: 0,
+        by: who, text: short(last?.body, 160),
       };
     }));
     return { unread, items: items.filter((x) => x !== null) };

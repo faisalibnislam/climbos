@@ -26,6 +26,8 @@ const KINDS: { id: Kind; title: string; note: string; icon: IconName }[] = [
 const MODES: Mode[] = ["motivation", "blind", "task"];
 const MODE_ICONS: Record<Mode, IconName> = { blind: "eye", motivation: "message", task: "arrow-pointer" };
 const COUNTS = [5, 10, 15, 25, 50], CUSTOM = -1, WIDE = "max-w-[1120px]";
+/** Pages the site's own checks may look at. More pages take longer but cost no credit. */
+const PAGE_COUNTS = [5, 10, 25, 50];
 const CONDITIONS = ["", ...Object.keys(conditions)] as (Condition | "")[];
 const DAYS = Array.from({ length: 7 }, (_, n) => new Intl.DateTimeFormat("en", { weekday: "long", timeZone: "UTC" }).format(new Date(Date.UTC(2027, 0, 3 + n)))); // 3 January 2027 is a Sunday
 const hourName = (h: number) => new Intl.DateTimeFormat(undefined, { hour: "numeric" }).format(new Date(2027, 0, 1, h));
@@ -66,7 +68,7 @@ function Starting() {
   const start = () => act(async () => {
     const test = { team, url: d.address, mode: d.mode, task: d.task, devices: d.devices, set: people.id, count, spendLimit: limit, signedIn: !two && d.signedIn, quick: quick || undefined, ownLanguage: d.ownLanguage || undefined, folder: folders?.some((f) => f.id === d.folder) ? d.folder : undefined,
       goal: d.mode === "task" && (d.goalPage.trim() || d.goalText.trim()) ? { page: d.goalPage.trim() || undefined, text: d.goalText.trim() || undefined } : undefined, condition: d.kind === "full" && !scheduled && !many ? d.condition || undefined : undefined,
-      ...(many ? { sets: picked.map((x) => x.id), counts: Object.fromEntries(picked.map((x) => [x.id, countOf(x)])) } : {}) };
+      ...(many ? { sets: picked.map((x) => x.id), counts: Object.fromEntries(picked.map((x) => [x.id, countOf(x)])) } : {}), ...(!quick && (d.pages ?? 5) !== 5 ? { pages: d.pages } : {}) };
     const run = scheduled ? await call("schedules.create", { ...test, every: repeat, firstAt: repeat === "update" ? 0 : firstTime(repeat, d.day, d.hour), drop: d.drop }).then(() => null)
       : many ? await call("tests.startAudiences", test) : await call("tests.start", { ...test, place: here ? "mac" : undefined, other: two ? { url: d.other, relation: d.kind as "competitor" | "versions", ...(typed.length ? { more: typed } : {}) } : undefined });
     draft.now = { ...draft.now, address: "", other: "", more: [], task: "", repeat: "once" };
@@ -122,6 +124,7 @@ function Starting() {
             {!quick && <Row title={many ? "Visitors per audience" : "Number of visitors"} note={many ? "The same for each, unless you adjust one" : `Up to ${most} in this group`}>{(custom || !COUNTS.includes(count)) && <NumberField label="Number of visitors" min={1} max={most} value={count} onChange={(n) => set({ count: n })} />}<Select label="Number of visitors" value={custom || !COUNTS.includes(count) ? CUSTOM : count} options={[...COUNTS.filter((n) => n <= most), CUSTOM]} title={(n) => (n === CUSTOM ? "Custom" : String(n))} onChange={(n) => { setCustom(n === CUSTOM); if (n !== CUSTOM) set({ count: n }); }} /></Row>}
             <Row title="Devices"><Select label="Devices" value={d.devices} options={ids<Devices>("devices")} title={(id) => title("devices", id)} onChange={(devices) => set({ devices })} /></Row>
             <Row title="Think in their own language" note="Visitors who grew up with another language think in it, and get your site in it if it has one. Reports stay in English."><Switch label="Think in their own language" on={d.ownLanguage} onChange={(ownLanguage) => set({ ownLanguage })} /></Row>
+            {!quick && <Row title="Pages to check" note={(d.pages ?? 5) > 5 ? "Speed, accessibility and links on more of the site. Respects robots.txt." : "Speed, accessibility and links on the home page and its menu."}><Select label="Pages to check" value={d.pages ?? 5} options={PAGE_COUNTS} title={(n) => (n === 5 ? "5 (usual)" : `Up to ${n}`)} onChange={(pages) => set({ pages })} /></Row>}
           </Card>
           {!two && <Card note={d.signedIn && "Use a test account if you can. Visitors act inside this account, and what it shows goes to Anthropic in screenshots. climbOS stops buttons and requests that would change the account, but a website can work in ways it doesn’t recognize."}>
             <Row title="Visit while signed in"><Switch label="Visit while signed in" on={d.signedIn} onChange={(signedIn) => set({ signedIn })} /></Row>

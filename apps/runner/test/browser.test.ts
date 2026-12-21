@@ -120,7 +120,18 @@ test("checks a site", async () => {
   expect(result).toMatchObject({ contrast: "fail", alt: "fail", lang: "pass", broken: "warning", title: "pass", description: "warning", viewport: "pass", https: "fail" });
   expect(audit.checks.find((c) => c.id === "broken")!.examples).toEqual([`404: ${web.base}/missing`]);
   expect(result.fcp).not.toBe("notChecked");
+  // The elements behind a failed check, with a selector to find them by.
+  const alt = audit.checks.find((c) => c.id === "alt")!;
+  expect(alt.places?.length).toBeGreaterThan(0);
+  expect(alt.places![0]).toMatchObject({ page: expect.stringContaining(web.base), selector: expect.stringMatching(/img/), snippet: expect.stringMatching(/^<img/) });
+  // Speed for every page, on desktop and phone; Safari's engine may leave layout shift out, never makes it up.
+  expect(audit.speed?.filter((s) => s.device === "desktop").length).toBe(audit.pages.length);
+  expect(audit.speed?.some((s) => s.device === "phone")).toBe(true);
+  for (const s of audit.speed ?? []) expect(s.cls === null || s.cls >= 0).toBe(true);
   expect(homePhone.length).toBeGreaterThan(1000);
   expect(steps.at(-1)).toBe("Checking forms, cookies and the keyboard");
+  const longer = await auditor(engine, proxy, { allowPrivate: true }, null, 8)(web.base, () => {}, new AbortController().signal);
+  expect(longer.audit.pages.length).toBeGreaterThanOrEqual(audit.pages.length);
+  expect(longer.audit.pages.every((p) => p.url.startsWith(web.base))).toBe(true);
   await expect(auditor(engine, proxy, { allowPrivate: true })(`${web.base}/missing`, () => {}, new AbortController().signal)).rejects.toThrow("error 404");
 });

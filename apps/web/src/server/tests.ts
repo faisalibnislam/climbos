@@ -2,7 +2,7 @@
 import "server-only";
 import { randomUUID } from "node:crypto";
 import { DOLLAR } from "@climbos/cloud/money";
-import { chatApp, completed, everyVisit, hostOf, isPrivate, models, newRun, builtIn, problemId, quickPeople, title, TRAITS, webAddress, withFaces, type Persona, type Run, type Setup, type Trait, type Visit } from "@climbos/engine";
+import { chatApp, MOST_PAGES, USUAL_PAGES, completed, everyVisit, hostOf, isPrivate, models, newRun, builtIn, problemId, quickPeople, title, TRAITS, webAddress, withFaces, type Persona, type Run, type Setup, type Trait, type Visit } from "@climbos/engine";
 import { z } from "zod";
 import type { Args, Result } from "@climbos/cloud/client";
 import { MOST_AUDIENCES } from "@climbos/cloud/audiences";
@@ -47,6 +47,8 @@ export const startInput = z.object({
   /** Two or more groups: an audience test, one test per group. `count` is visitors for each, unless `counts` has its own. */
   sets: z.array(z.string().max(64)).max(MOST_AUDIENCES).optional(),
   counts: z.record(z.string().max(64), z.number().int().min(1).max(50)).optional(),
+  /** How many pages the site's own checks look at. Past five, robots.txt is respected. */
+  pages: z.number().int().min(1).max(MOST_PAGES).optional(),
 });
 /** What a quick check may use before it asks, in dollars. It usually takes about half. */
 const QUICK_LIMIT = 4;
@@ -92,6 +94,7 @@ export async function prepare(who: Who, input: StartInput, { defaults, use, mode
     ...(who.chat ? { visitorModel: `chat/${who.chat}`, reportModel: `chat/${who.chat}`, prepareModel: `chat/${who.chat}`, parallelVisitors: 1 }
       : { visitorModel: i.visitorModel ?? use.visitors, reportModel: i.reportModel ?? use.report, prepareModel: use.prepare, situationModel: use.situations, checkModel: i.reportModel ?? use.check, parallelVisitors: i.parallel ?? defaults.parallel }),
     ...(i.quick ? { quick: true } : {}), ...(i.ownLanguage ? { ownLanguage: true } : {}), ...(goal ? { goal } : {}), ...(i.condition ? { condition: i.condition } : {}), audience,
+    ...(i.pages && !i.quick && i.pages !== USUAL_PAGES ? { pages: i.pages } : {}),
   };
   return { setup, limit: Math.round(limit * DOLLAR), kind: i.quick ? ("quick" as const) : ("full" as const), folder: i.folder, other: other ? { url: other, relation: i.other!.relation, more } : undefined, audience };
 }

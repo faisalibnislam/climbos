@@ -17,13 +17,24 @@ export type ReportOptions = {
   /** A visitor's picture, as a file or an address. Without it the report shows initials. */
   face?: FaceSource;
   timeZone?: string;
+  /** The parts a shared report or export shows. All of them when missing. "How this was made" is always there. */
+  parts?: readonly ReportPart[];
+};
+/** Parts of a report that can be left out of a shared link or an export. */
+export const REPORT_PARTS = ["overview", "findings", "compare", "groups", "visitors", "technical", "questions"] as const;
+export type ReportPart = (typeof REPORT_PARTS)[number];
+export const partTitles: Record<ReportPart, string> = { overview: "Overview and charts", findings: "Findings and what works", compare: "Since the last test", groups: "Groups", visitors: "Visitors and their steps", technical: "Technical checks", questions: "Questions and unsure findings" };
+/** Keeps only known parts, in their usual order. Empty or missing means every part. */
+export const cleanParts = (asked: readonly string[] | null | undefined): ReportPart[] | undefined => {
+  const kept = REPORT_PARTS.filter((p) => asked?.includes(p));
+  return kept.length && kept.length < REPORT_PARTS.length ? kept : undefined;
 };
 const e = escapeHtml;
 const list = new Intl.ListFormat("en-US", { type: "conjunction" });
 export const resultWord = { pass: "Pass", warning: "Could be better", fail: "Problem", notChecked: "Not checked" } as const;
 
 export function reportHtml(run: Run, o: ReportOptions = {}): string {
-  const { brand } = o, a = run.analysis, done = completed(run), maker = brand?.company ?? "climbOS", still = Boolean(o.pdf);
+  const { brand } = o, shows = (p: ReportPart) => !o.parts || o.parts.includes(p), a = run.analysis, done = completed(run), maker = brand?.company ?? "climbOS", still = Boolean(o.pdf);
   const visit = (id: string) => run.visits.find((v) => v.id === id), name = run.site?.name ?? hostOf(run.setup.url);
   const day = (iso: string, time: boolean) => new Intl.DateTimeFormat("en-US", { dateStyle: "long", ...(time ? { timeStyle: "short" as const } : {}), timeZone: o.timeZone ?? "UTC" }).format(new Date(iso));
   let b = "";
@@ -46,7 +57,7 @@ export function reportHtml(run: Run, o: ReportOptions = {}): string {
   };
 
   const quick = run.setup.quick === true && a !== undefined;
-  if (a && !quick) {
+  if (a && !quick && shows("findings")) {
     section("Findings", a.findings.length ? a.findings.map((f, i) => {
       const quotes = f.evidence.flatMap((ev) => { const v = visit(ev.visitor), step = v?.steps[ev.step]; return v && step ? [{ v, step }] : []; }), shot = quotes[0] ? picture(quotes[0].step, quotes[0].v, "finding") : "";
       return `<article id="${e(f.id)}" class="finding${shot ? ` with ${quotes[0]!.v.device}` : ""}"><div><h3>${badge(f, i)}<span>${e(f.title)}</span></h3><p class=muted>${title("severity", f.severity)} · ${e(title("finding", f.area))} · ${f.effort[0]!.toUpperCase()}${f.effort.slice(1)} fix · ${f.visitors.length} of ${plural(done.length, "visitor")}: ${e(names(f.visitors))}</p><p>${e(f.detail)}</p>${whyHtml(run, f)}<p class=fix><b>Fix</b> ${e(f.recommendation)}</p>${quotes.map((q) => `<blockquote>“${e(q.step.act.comment)}” <span class=muted>${portrait(q.v.persona, o.face, "rf-small-face")}${e(q.v.persona.name)}, ${q.v.persona.age}, step ${q.step.index + 1}</span></blockquote>`).join("")}</div>${shot}</article>`;
@@ -54,8 +65,8 @@ export function reportHtml(run: Run, o: ReportOptions = {}): string {
     b += strengths(run);
   }
   const c = o.previous ? compare(run, o.previous) : null;
-  if (c && !quick) section("Since the last test", `${c.differences.length ? `<p class=caution>Not like for like: this test had ${e(list.format(c.differences))}.</p>` : ""}${changes(run, o.previous!)}${c.gone.length ? `<p><b>Not seen this time:</b> ${e(c.gone.join("; "))}</p>` : ""}${c.still.length ? `<p><b>Still there:</b> ${e(c.still.join("; "))}</p>` : ""}`, `Compared with ${day(c.previousDate, false)}.`);
-  if (a && !quick) {
+  if (c && !quick && shows("compare")) section("Since the last test", `${c.differences.length ? `<p class=caution>Not like for like: this test had ${e(list.format(c.differences))}.</p>` : ""}${changes(run, o.previous!)}${c.gone.length ? `<p><b>Not seen this time:</b> ${e(c.gone.join("; "))}</p>` : ""}${c.still.length ? `<p><b>Still there:</b> ${e(c.still.join("; "))}</p>` : ""}`, `Compared with ${day(c.previousDate, false)}.`);
+  if (a && !quick && shows("groups")) {
     let h = a.groupNotes.length ? `<ul class=dots>${a.groupNotes.map((n) => `<li>${e(n)}</li>`).join("")}</ul>` : "";
     for (const kind of groupKinds) {
       const rows = kind === "job" ? [] : groupRows(kind, run);
@@ -65,7 +76,7 @@ export function reportHtml(run: Run, o: ReportOptions = {}): string {
     }
     section("By age and other groups", h, "Ratings are out of 5. Groups of one or two visitors are gray: they describe those individuals, not a group.");
   }
-  if (!quick) section("Visitors", done.map((v) => {
+  if (!quick && shows("visitors")) section("Visitors", done.map((v) => {
     const p = v.persona, i = v.interview!;
     let h = `<article class=visit><h3 class=who>${portrait(p, o.face, "rf-big-face")}<span>${e(p.name)} <span class=muted>${e(about(p))} · ${title("device", v.device)}${p.need === "none" ? "" : ` · ${e(title("need", p.need))}`}</span></span></h3>${v.situation ? `<p class=muted>${e(v.situation)}</p>` : ""}`;
     h += `<p>“${e(i.purpose)}”</p><dl class=marks>${([["Clarity", `${i.clarity} of 5`], ["Ease", `${i.ease} of 5`], ["Trust", `${i.trust} of 5`], ["Would return", `${i.would_return} of 5`], ["Would act", title("intent", i.intent)], ["Left", title("leave", v.leaveReason)]] as const).map(([k, x]) => `<div><dt>${k}</dt><dd>${e(x)}</dd></div>`).join("")}</dl>`;
@@ -73,7 +84,7 @@ export function reportHtml(run: Run, o: ReportOptions = {}): string {
     const steps = v.steps.map((x, n) => `<li id="${v.id}-${n + 1}">${still ? "" : picture(x, v, "step")}<div><b>${e(describe(x.act))}</b> “${e(x.act.comment)}”${x.act.own_words ? ` <span class=muted lang="und">${e(x.act.own_words)}</span>` : ""}${x.nothingHappened ? " <span class=muted>Nothing happened.</span>" : ""}${x.stoppedAt != null ? ` <span class=muted>${e(maker)} stopped “${e(x.stoppedAt)}” before it was sent.</span>` : ""}</div></li>`).join("");
     return `${h}${still ? `<ol class=steps>${steps}</ol>` : `<details><summary>${plural(v.steps.length, "step")}</summary><ol class=steps>${steps}</ol></details>`}</article>`;
   }).join(""));
-  if (run.audit && !quick) {
+  if (run.audit && !quick && shows("technical")) {
     const score = technical(run.audit), worst = { fail: 0, warning: 1, notChecked: 2, pass: 3 };
     const rows = ids<CheckArea>("check").map((area) => {
       const all = run.audit!.checks.filter((x) => x.area === area).sort((x, y) => worst[x.result] - worst[y.result]);
@@ -81,14 +92,14 @@ export function reportHtml(run: Run, o: ReportOptions = {}): string {
     }).join("");
     section("Technical checks", `${squares(run)}${still ? rows : `<details><summary>Every check in words</summary>${rows}</details>`}`, `Measured by ${maker} on ${plural(run.audit.pages.length, "page")}, separately from the visitors.${score === null ? "" : ` Technical score: ${whole(score)} of 100.`}`);
   }
-  if (!quick) b += questions(run) + unsure(run);
+  if (!quick && shows("questions")) b += questions(run) + unsure(run);
   section("How this was made", `<p>${method(run, brand).map(e).join(" ")}</p>`);
 
   const top = `${brand ? `<div class=brand>${brand.logo ? `<img alt="${e(brand.company)}" src="${e(brand.logo)}">` : `<b>${e(brand.company)}</b>`}</div>` : ""}${hero(run, `<b>${e(name)}</b> · ${e(run.setup.url)}<br>${day(run.date, true)} · ${plural(done.length, "simulated visitor")} · ${e(title("mode", run.setup.mode))}`, `The visitors are simulations played by ${brand ? "an AI model" : chatApp(run.setup.visitorModel) ?? "Claude"}. They are good at finding problems and poor at predicting how many real people will sign up or buy. Check important decisions with real people.`)}`;
   const nav = still || index.length < 3 ? "" : `<nav aria-label="In this report">${index.map(([id, t]) => `<a href="#${id}">${e(t)}</a>`).join("")}</nav>`;
   const foot = brand ? [brand.footer || brand.company, brand.website].filter(Boolean).map(e).join(" · ") : `Made with climbOS · © ${new Date(run.date).getUTCFullYear()} Space Cherries LLC. All rights reserved.`;
   const color = brand && /^#[0-9a-fA-F]{6}$/.test(brand.color) ? `:root{--accent:light-dark(${brand.color},color-mix(in oklab,${brand.color} 55%,#fff));--wash:${brand.color}}` : "";
-  return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'"><title>${e(`${maker} report: ${name}`)}</title><style>${vars}${figureCss}${pageCss}${color}</style></head><body><main class=rf>${top}${nav}${quick ? quickFigures(run, o.face) : figures(run, still, o.face, (name) => o.picture?.(name, "map") || undefined)}${b}<footer>${foot}</footer></main></body></html>`;
+  return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'"><title>${e(`${maker} report: ${name}`)}</title><style>${vars}${figureCss}${pageCss}${color}</style></head><body><main class=rf>${top}${nav}${!shows("overview") ? "" : quick ? quickFigures(run, o.face) : figures(run, still, o.face, (name) => o.picture?.(name, "map") || undefined)}${b}<footer>${foot}</footer></main></body></html>`;
 }
 
 /** How the test was done, in sentences. A branded report names neither climbOS nor Claude, and none names a model. */

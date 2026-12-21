@@ -11,11 +11,12 @@ export function proxy(request: NextRequest) {
     if (/^\/stop\/[\w-]+$/.test(path)) return NextResponse.next({ request: { headers } });
     headers.set("x-report-host", host.replace(/:\d+$/, ""));
     const url = request.nextUrl.clone();
-    url.pathname = `/r${path === "/" ? "/none" : path}`;
+    // A client page keeps its own address; everything else is a report.
+    url.pathname = /^\/p\/[\w-]+$/.test(path) ? path : `/r${path === "/" ? "/none" : path}`;
     return NextResponse.rewrite(url, { request: { headers } });
   }
   const dev = process.env.NODE_ENV !== "production", response = NextResponse.next({ request: { headers } });
-  if (!/^\/(r|stop)\//.test(path)) response.headers.set("content-security-policy", [
+  if (!/^\/(r|p|stop)\//.test(path)) response.headers.set("content-security-policy", [
     "default-src 'self'", `script-src 'self' 'unsafe-inline'${dev ? " 'unsafe-eval'" : ""}`, "style-src 'self' 'unsafe-inline'", `img-src 'self' data: blob: https:${dev ? " http://127.0.0.1:*" : ""}`, "font-src 'self'", `connect-src 'self'${dev ? " ws:" : ""}`,
     "object-src 'none'", "base-uri 'none'", "form-action 'self'", "frame-ancestors 'none'",
   ].join("; "));

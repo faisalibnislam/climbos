@@ -31,6 +31,9 @@ export const direct = [
   "admin.deleteTeam",
   "insights.site", "insights.addNote", "insights.removeNote", "digest.of", "digest.set",
   "comments.of", "comments.start", "comments.reply", "comments.edit", "comments.remove", "comments.resolve", "comments.assign", "comments.inbox", "comments.read",
+  "checks.history", "shares.setParts", "portals.of", "portals.create", "portals.revoke",
+  "savedSearches.list", "savedSearches.save", "savedSearches.change", "savedSearches.remove", "savedSearches.results",
+  "channels.list", "channels.add", "channels.change", "channels.remove", "channels.test",
 ] as const;
 export type Direct = (typeof direct)[number];
 

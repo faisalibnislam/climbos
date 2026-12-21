@@ -21,7 +21,7 @@ const EVERY = 15_000;
 
 type Target = { thread: string } | { anchor: Anchor };
 type Comments = {
-  data: Data | undefined; error: string | null; uuid: string; open: boolean; target: Target | null;
+  data: Data | undefined; error: string | null; uuid: string; /** The combined report of an audience test, when the comments are on that. */ study?: string; open: boolean; target: Target | null;
   show: (target?: Target) => void; hide: () => void;
   /** Words for where a thread is, such as a problem's title. */
   label: (a: Anchor) => string;
@@ -32,8 +32,8 @@ const Context = createContext<Comments | null>(null);
 export const useComments = () => useContext(Context);
 
 /** Loads a report's comments and keeps them fresh. A link with ?thread= opens that thread. */
-export function CommentsProvider({ uuid, label, jump, children }: { uuid: string; label: Comments["label"]; jump: Comments["jump"]; children: ReactNode }) {
-  const { team } = useApp(), { data, error } = useData("comments.of", { team, uuid }, EVERY), q = useSearchParams(), linked = q.get("thread");
+export function CommentsProvider({ uuid, study, label, jump, children }: { uuid: string; study?: string; label: Comments["label"]; jump: Comments["jump"]; children: ReactNode }) {
+  const { team } = useApp(), { data, error } = useData("comments.of", { team, uuid, ...(study ? { study } : {}) }, EVERY), q = useSearchParams(), linked = q.get("thread");
   const [open, setOpen] = useState(false), [target, setTarget] = useState<Target | null>(null), jumped = useRef<string | null>(null);
   const show = useCallback((t?: Target) => { setOpen(true); setTarget(t ?? null); if (t && "thread" in t) void call("comments.read", { team, thread: t.thread }).then(() => refresh("comments.inbox")).catch(() => {}); }, [team]);
   const hide = useCallback(() => { setOpen(false); setTarget(null); }, []);
@@ -45,7 +45,7 @@ export function CommentsProvider({ uuid, label, jump, children }: { uuid: string
     show({ thread: linked });
     if (t) jump(t.anchor);
   }, [linked, data, jump, show]);
-  const message = error?.message ?? null, value = useMemo(() => ({ data, error: message, uuid, open, target, show, hide, label, jump }), [data, message, uuid, open, target, show, hide, label, jump]);
+  const message = error?.message ?? null, value = useMemo(() => ({ data, error: message, uuid, study, open, target, show, hide, label, jump }), [data, message, uuid, study, open, target, show, hide, label, jump]);
   return <Context.Provider value={value}>{children}</Context.Provider>;
 }
 
@@ -209,7 +209,7 @@ function NewThread({ anchor, people, quiet }: { anchor: Anchor; people: Person[]
     <div className={cx("flex flex-col gap-2 rounded-card p-3", quiet ? "border border-dashed border-line-2" : "border border-sage/40 bg-lime-soft/40")}>
       {quiet ? <p className="text-meta text-fg-2">About the whole report</p> : <><Where anchor={anchor} />{anchor.kind === "text" && anchor.quote && <Quote text={anchor.quote} />}</>}
       <Composer people={people} focus={!quiet} placeholder={quiet ? "Write a comment" : "Write a comment. Type @ to mention someone"} send={async (body, mentions) => {
-        const id = await call("comments.start", { team, uuid: c.uuid, anchor, body, mentions });
+        const id = await call("comments.start", { team, uuid: c.uuid, anchor, body, mentions, ...(c.study ? { study: c.study } : {}) });
         refresh("comments.of");
         if (!quiet) c.show({ thread: id });
       }} onCancel={quiet ? undefined : () => c.show()} />
@@ -341,7 +341,10 @@ function Composer({ people, send, placeholder, small, focus, initial, label = "S
 
 // The bell
 
-const NEWS: Record<"mention" | "reply" | "assigned", string> = { mention: "mentioned you", reply: "replied", assigned: "gave you a thread" };
+const NEWS: Record<"mention" | "reply" | "assigned" | "search", string> = { mention: "mentioned you", reply: "replied", assigned: "gave you a thread", search: "" };
+/** Where a piece of news opens: the thread on its report or combined report, or a kept search's results. */
+const newsHref = (n: { kind: string; uuid: string; thread: string; study: string | null; search: { id: string } | null }) =>
+  n.kind === "search" ? (n.search ? `/app/search?saved=${n.search.id}` : `/app/tests/${n.uuid}`) : n.study ? `/app/studies/${n.study}?thread=${n.thread}` : `/app/tests/${n.uuid}?thread=${n.thread}`;
 /** In the sidebar: replies, mentions and assignments, with the number not read yet. */
 export function Bell() {
   const { team } = useApp(), router = useRouter(), { data, error } = useData("comments.inbox", { team }, 30_000), [open, setOpen] = useState(false), { busy, act } = useAct();
@@ -356,11 +359,11 @@ export function Bell() {
       <Popover.Portal><Popover.Positioner side="right" align="end" sideOffset={8} className="z-50"><Popover.Popup className="pop flex max-h-[min(520px,var(--available-height))] w-[340px] flex-col rounded-card bg-surface text-ui shadow-md outline-none">
         <div className="flex h-11 shrink-0 items-center gap-2 border-b border-line-2 pl-3.5 pr-2"><Popover.Title className="flex-1 font-semibold">Notifications</Popover.Title><Button size="small" kind="ghost" disabled={busy || !unread} onClick={() => void read({})}>Mark all read</Button></div>
         <div className="min-h-0 flex-1 overflow-y-auto p-1">
-          {!data ? (error ? <p className="p-3 text-fg-2">{error.message}</p> : <Waiting text="Loading" className="p-3" />) : !data.items.length ? <p className="p-3 text-fg-2">Replies, mentions and threads given to you show here.</p> : data.items.map((n) => (
-            <button key={n.id} type="button" onClick={() => { setOpen(false); if (!n.read) void read({ ids: [n.id] }); router.push(`/app/tests/${n.uuid}?thread=${n.thread}`); }} className="flex w-full items-start gap-2.5 rounded-control p-2.5 text-left hover:bg-hover">
-              <Avatar name={n.by.name} picture={n.by.picture} size="sm" />
+          {!data ? (error ? <p className="p-3 text-fg-2">{error.message}</p> : <Waiting text="Loading" className="p-3" />) : !data.items.length ? <p className="p-3 text-fg-2">Replies, mentions, threads given to you and news from kept searches show here.</p> : data.items.map((n) => (
+            <button key={n.id} type="button" onClick={() => { setOpen(false); if (!n.read) void read({ ids: [n.id] }); router.push(newsHref(n)); }} className="flex w-full items-start gap-2.5 rounded-control p-2.5 text-left hover:bg-hover">
+              {n.kind === "search" ? <span className="grid size-6 shrink-0 place-items-center rounded-control bg-surface-2 text-fg-2"><Icon name="magnifying-glass" size={11} /></span> : <Avatar name={n.by.name} picture={n.by.picture} size="sm" />}
               <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                <span className="truncate"><span className="font-medium">{n.by.name}</span> {NEWS[n.kind]}</span>
+                <span className="truncate">{n.kind === "search" ? <><span className="font-medium">{n.count === 1 ? "A new match" : `${n.count} new matches`}</span> for a kept search</> : <><span className="font-medium">{n.by.name}</span> {NEWS[n.kind]}</>}</span>
                 {n.text && <span className="line-clamp-2 text-meta text-fg-2">{n.text}</span>}
                 <span className="truncate text-caption text-fg-3">{n.host} · {when(n.at)}</span>
               </span>

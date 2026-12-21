@@ -46,6 +46,8 @@ export type Setup = {
   condition?: Condition;
   /** The visitor group this test used. Tests of several audiences share a study and differ only here. */
   audience?: { set: string; name: string };
+  /** How many pages the site's own checks look at, home page included. Five when missing; at most MOST_PAGES. Past five, robots.txt is respected. */
+  pages?: number;
 };
 export type Condition = "slow" | "largeText" | "returning" | "interrupted";
 export type Act = { comment: string; mood: Mood; issue: string; action: Action; target: string; x: number; y: number; text: string; count: number; /** The comment in the visitor’s own language. */ own_words?: string; leave_reason: Leave };
@@ -64,11 +66,15 @@ export type Visit = { id: string; persona: Persona; device: Device; situation: s
   /** In a combined report of several audiences: whose visit this was. Never stored. */ audience?: string };
 
 export type Site = { name: string; purpose: string; audience: string; features: { name: string; primary: boolean }[] };
-export type Check = { id: string; area: CheckArea; title: string; result: CheckResult; detail: string; examples: string[]; /** 0 for checks that are shown but never graded. */ weight: number };
+export type Check = { id: string; area: CheckArea; title: string; result: CheckResult; detail: string; examples: string[]; /** 0 for checks that are shown but never graded. */ weight: number;
+  /** Where a failed check was seen: the page, a CSS selector for the element and its HTML. Older reports have none. */ places?: Place[] };
+export type Place = { page: string; selector: string; snippet: string };
+/** One page's speed in the test's browser. Null means the browser didn't report it (Safari's engine has no layout-shift figures). */
+export type PageSpeed = { url: string; device: Device; load: number | null; fcp: number | null; lcp: number | null; cls: number | null };
 /** What gives people a reason to trust a site, and where it was seen. An empty page means it wasn't found. */
 export type TrustSign = { id: "contact" | "company" | "prices" | "returns" | "reviews"; page: string; example: string };
 export type AuditPage = { url: string; title: string; text: string; loadSeconds: number };
-export type Audit = { pages: AuditPage[]; checks: Check[]; trust?: TrustSign[] };
+export type Audit = { pages: AuditPage[]; checks: Check[]; trust?: TrustSign[]; /** Speed per page on desktop and phone. Older reports have none. */ speed?: PageSpeed[] };
 export type Finding = {
   id: string; title: string; area: FindingArea; severity: Severity; detail: string; recommendation: string; effort: Effort; visitors: string[]; evidence: { visitor: string; step: number }[];
   /** A second look at the screens this finding names: do they show it? */

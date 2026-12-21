@@ -42,6 +42,10 @@ export const web = {
   "comments.of": ["query", i.comments.of], "comments.start": ["mutation", i.comments.start], "comments.reply": ["mutation", i.comments.reply], "comments.edit": ["mutation", i.comments.edit], "comments.remove": ["mutation", i.comments.remove],
   "insights.site": ["query", i.insights.site], "insights.addNote": ["mutation", i.insights.addNote], "insights.removeNote": ["mutation", i.insights.removeNote], "digest.of": ["query", i.digest.of], "digest.set": ["mutation", i.digest.set],
   "comments.resolve": ["mutation", i.comments.resolve], "comments.assign": ["mutation", i.comments.assign], "comments.inbox": ["query", i.comments.inbox], "comments.read": ["mutation", i.comments.read],
+  "checks.history": ["query", i.checks.history], "shares.setParts": ["mutation", i.shares.setParts],
+  "portals.of": ["query", i.portals.of], "portals.create": ["mutation", i.portals.create], "portals.revoke": ["mutation", i.portals.revoke], "portals.view": ["query", i.portals.view],
+  "savedSearches.list": ["query", i.savedSearches.list], "savedSearches.save": ["mutation", i.savedSearches.save], "savedSearches.change": ["mutation", i.savedSearches.change], "savedSearches.remove": ["mutation", i.savedSearches.remove], "savedSearches.results": ["query", i.savedSearches.results],
+  "channels.list": ["query", i.channels.list], "channels.add": ["mutation", i.channels.add], "channels.change": ["mutation", i.channels.change], "channels.remove": ["mutation", i.channels.remove], "channels.test": ["mutation", i.channels.test],
 } as const;
 
 export const runner = {

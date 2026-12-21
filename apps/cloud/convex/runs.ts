@@ -1,4 +1,6 @@
 import { v } from "convex/values";
+import { gradeDropped } from "./channels";
+import { afterFinish as searchesAfter } from "./savedSearches";
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internalMutation, internalQuery, type MutationCtx, type QueryCtx } from "./_generated/server";
@@ -275,6 +277,7 @@ export const save = internalMutation({
       if (event) await announce(ctx, run.team, event, { ...summary({ ...run, ...change }), id: run.uuid });
       if (event === "run.finished") await problems.note(ctx, { ...run, ...change });
       if (event === "run.finished") await tellAfter(ctx, { ...run, ...change });
+      if (event === "run.finished") { await gradeDropped(ctx, { ...run, ...change }); await searchesAfter(ctx, { ...run, ...change }); }
     }
     return { updatedAt: now, deleted: Boolean(run.deletedAt) };
   },
