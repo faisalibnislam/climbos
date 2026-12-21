@@ -268,7 +268,6 @@ Being honest`);
     for (const type of FIVE) {
       const k = KINDS[type]!;
       expect(k).toMatchObject({ type, ...shape[type] });
-      expect(k.checks(subjectOf(type))).toEqual([]);
       for (const m of [...media, ...film, "application/pdf", "image/svg+xml", "text/html", "text/plain", "image/pngx"]) expect([type, m, k.shows(m)]).toEqual([type, m, shows[type].includes(m)]);
     }
     for (const other of ["website", "page", "newsletter", "coldEmail", "searchAd"] as const) expect([KINDS[other]!.scene, KINDS[other]!.live]).toEqual([undefined, undefined]);

@@ -162,7 +162,7 @@ function part(run: Run, from?: FaceSource): Part | null {
   }
   if (profile) return {
     title: "What visitors did on the profile", note: `Shown to ${plural(profile.visitors, "visitor")}. ${SEVERAL}`,
-    body: `${rows([["Followed", profile.followed], ["Opened the link", profile.linked], ["Sent a message", profile.messaged], ["Opened a post", profile.opened], ["Read the whole description", profile.more], ["Did none of these", profile.nothing]], profile.visitors)}${caveat}`,
+    body: `${rows([["Followed", profile.followed], ["Opened the link", profile.linked], ["Opened a message", profile.messaged], ["Opened a post", profile.opened], ["Read the whole description", profile.more], ["Did none of these", profile.nothing]], profile.visitors)}${caveat}`,
   };
   if (screens) {
     const of = screens.visitors;

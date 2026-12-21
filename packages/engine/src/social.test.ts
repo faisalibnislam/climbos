@@ -130,7 +130,7 @@ describe("the profile", () => {
     const r = group(subject("profile"), ["/", "/follow", "/link"], ["/more"], ["/", "/message", "/post/1"], ["/"]);
     expect(profileSummary(r)).toEqual({ visitors: 4, followed: 1, linked: 1, messaged: 1, opened: 1, more: 1, nothing: 1 });
     const h = socialFigures(r);
-    for (const row of ["Followed", "Opened the link", "Sent a message", "Opened a post", "Read the whole description", "Did none of these"]) expect(h).toContain(row);
+    for (const row of ["Followed", "Opened the link", "Opened a message", "Opened a post", "Read the whole description", "Did none of these"]) expect(h).toContain(row);
     expect(h).toContain("What visitors did on the profile");
     expect(profileSummary(group(ad, ["/"]))).toBeNull();
   });

@@ -31,7 +31,7 @@ function found(term: string, text: string): { hits: number; partly: boolean } {
 }
 
 /** The first of these phrases that the text has as whole words, as it was typed. */
-function phrase(list: string[]): (text: string) => string | null {
+export function phrase(list: string[]): (text: string) => string | null {
   const escaped = list.map((p) => p.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/ /g, "[\\s-]+"));
   const re = new RegExp(`(?<![\\p{L}\\p{N}])(?:${escaped.sort((a, b) => b.length - a.length).join("|")})(?![\\p{L}\\p{N}])`, "iu");
   return (text) => re.exec(text)?.[0] ?? null;
@@ -67,7 +67,7 @@ const capital = (w: string) => w === w.toUpperCase() && w !== w.toLowerCase();
  * Words in capitals that aren't a usual short form or part of the business name. It is shouting, not just a short form we don't know,
  * when three stand in a row or a whole headline is written that way.
  */
-function shouted(headlines: string[], others: string[], business: string): { words: string[]; shouting: boolean } {
+export function shouted(headlines: string[], others: string[], business: string): { words: string[]; shouting: boolean } {
   const allowed = new Set([...USUAL, ...(business.match(/[\p{L}\p{N}]+/gu) ?? [])]);
   const unusual = (w: string) => capital(w) && !allowed.has(w), words: string[] = [];
   let shouting = false;
@@ -165,21 +165,26 @@ function scheme(url: string): "http" | "https" | null {
   return typed && URL.canParse(url) && new URL(url).hostname.includes(".") ? typed : null;
 }
 
-/** What the server read from the landing page when the test started is in the subject's fields. */
-function landing(ad: SearchAd, fields: Record<string, string>): Check[] {
-  const links = scheme(ad.finalUrl), opened = fields.landing, words = mainWords(ad.term);
-  const has = opened === "ok" && fields.landingText?.trim() ? found(ad.term, `${fields.landingTitle ?? ""}\n${fields.landingText}`) : null;
-  const linked: Check[] = [
+/** Where an ad leads, and whether that page opened when the test started. */
+export function landingChecks(fields: Record<string, string>): Check[] {
+  const finalUrl = (fields.finalUrl ?? "").trim(), links = scheme(finalUrl), opened = fields.landing;
+  return [
     check("finalUrl", "landing", 3, "Final URL",
       links === "https" ? ["pass", "The link is secure."]
-        : links === "http" ? ["warning", "Use an https:// address.", [ad.finalUrl]]
-          : ["fail", ad.finalUrl ? "The final URL isn’t a web address that starts with https://." : "No final URL typed.", ad.finalUrl ? [ad.finalUrl] : []]),
+        : links === "http" ? ["warning", "Use an https:// address.", [finalUrl]]
+          : ["fail", finalUrl ? "The final URL isn’t a web address that starts with https://." : "No final URL typed.", finalUrl ? [finalUrl] : []]),
     check("landingOpens", "landing", 3, "Landing page opens",
       opened === "ok" ? ["pass", "The landing page opened."]
         : opened === "failed" ? ["fail", "The landing page didn’t open when the test started."]
           : ["notChecked", "The landing page wasn’t opened."]),
   ];
-  return [...linked, check("messageMatch", "landing", 2, "Page repeats the search",
+}
+
+/** What the server read from the landing page when the test started is in the subject's fields. */
+function landing(ad: SearchAd, fields: Record<string, string>): Check[] {
+  const opened = fields.landing, words = mainWords(ad.term);
+  const has = opened === "ok" && fields.landingText?.trim() ? found(ad.term, `${fields.landingTitle ?? ""}\n${fields.landingText}`) : null;
+  return [...landingChecks(fields), check("messageMatch", "landing", 2, "Page repeats the search",
     !words.length || has === null ? ["notChecked", words.length ? "We didn’t read the landing page." : "The search term has no word to look for."]
       : has.hits === words.length ? ["pass", "The page uses the words of the search."]
         : has.hits || has.partly ? ["warning", "The page uses only some words of the search.", words.map(quoted)]
