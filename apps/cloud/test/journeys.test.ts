@@ -9,6 +9,12 @@ import { b64url, totpAt } from "../convex/lib";
 import { DOLLAR } from "../convex/money";
 import { earlierOf } from "../convex/same";
 
+/** Every byte a claim counts. convex-test has no read limit, so the tests add them up. */
+const bytes = vi.hoisted(() => ({ read: 0 }));
+vi.mock("convex/values", async (original) => {
+  const real = await original<typeof import("convex/values")>();
+  return { ...real, getDocumentSize: (doc: Parameters<typeof real.getDocumentSize>[0]) => { const size = real.getDocumentSize(doc); bytes.read += size; return size; } };
+});
 const modules = import.meta.glob("../convex/**/*.ts");
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date"] });
@@ -301,8 +307,64 @@ describe("the line of waiting tests", () => {
   test("one claim reads a bounded part of a very long line", async () => {
     const t = start(), ann = await ready(t), big = JSON.stringify({ text: "x".repeat(60_000) });
     await inLine(t, ann, [...heldPages(150, { status: "paused", pause: "limit" }).map((r) => (r.side ? { ...r, body: big } : r)), { uuid: "far", date: 2 }]);
-    // 6 MB of waiting tests is about 100 of these, so the one behind 150 of them has to wait.
+    // 8 MB of waiting tests is about 130 of these, so the one behind 150 of them has to wait.
     expect(await claim(t)).toBeNull();
+  });
+  /** One claim: what it handed out, the megabytes it counted, and what it said it left out. */
+  async function measured(t: T) {
+    const said = vi.spyOn(console, "warn").mockImplementation(() => {});
+    bytes.read = 0;
+    const got = await claim(t), left = said.mock.calls.map((c) => String(c[0]));
+    said.mockRestore();
+    return { uuid: got?.uuid ?? null, previous: got?.previous?.uuid ?? null, mb: bytes.read / 1e6, left };
+  }
+  const kb = (n: number) => JSON.stringify({ setup: { mode: "goal" }, text: "x".repeat(n * 1000) });
+  const running = (count: number, o: Partial<Doc<"runs">> = {}) => Array.from({ length: count }, () => ({ status: "running" as const, lease: "x", leaseUntil: Date.UTC(2030, 0, 1), ...o }));
+  const team = (t: T, name: string) => t.run(async (c) => (await import("../convex/teams")).createTeam(c, (await c.db.query("users").first())!._id, name));
+
+  for (const [what, list] of [
+    ["100 blocked tests of 400 KB", [...running(2), ...Array.from({ length: 100 }, () => ({ body: kb(400) }))]],
+    ["30 held pages of 690 KB", heldPages(30, { status: "paused", pause: "limit" }).map((r) => (r.side ? { ...r, body: kb(690) } : r))],
+  ] as [string, Partial<Doc<"runs">>[]][]) test(`${what}: the claim stops early, says so and drops nothing; the test behind them gets its turn`, async () => {
+    const t = start(), ann = await ready(t), bo = await team(t, "Bo");
+    await inLine(t, ann, [...list, { uuid: "last", team: bo, date: 2 }]);
+    const first = await measured(t);
+    expect(first).toMatchObject({ uuid: null, left: [expect.stringMatching(/^A claim left out waiting tests after \d+: it had read \d+\.\d MB\.$/)] });
+    expect(first.mb).toBeLessThan(10);
+    const waiting = () => t.run(async (c) => c.db.query("runs").withIndex("by_status", (q) => q.eq("place", "cloud").eq("status", "queued")).collect());
+    const line = await waiting();
+    expect(line).toHaveLength(list.filter((r) => (r.status ?? "queued") === "queued").length + 1);
+    for (const r of line.filter((x) => x.uuid !== "last").slice(0, -5)) await patch(t, r._id, { status: "finished" });
+    expect((await measured(t)).uuid).toBe("last");
+  });
+  test("110 paused tests of 160 KB, and running ones of 600 KB, leave room for the line", async () => {
+    const t = start(), ann = await ready(t), bo = await team(t, "Bo"), cy = await team(t, "Cy");
+    // Cy is at its limit, which only its last two running tests show: the claim doesn't get that far down the list.
+    await inLine(t, ann, [...running(10, { body: kb(600) }), ...running(2, { team: cy, date: 2 }), ...Array.from({ length: 110 }, () => ({ status: "paused" as const, body: kb(160) })), { team: cy, date: 2 }, { uuid: "next", team: bo, date: 3 }]);
+    const got = await measured(t);
+    expect(got.uuid).toBe("next");
+    expect(got.left).toHaveLength(2);
+    expect(got.mb).toBeLessThan(8);
+  });
+  test("the earlier report is looked for within what is left, on this website only", async () => {
+    const t = start(), ann = await ready(t), before = (count: number, size: number, o: Partial<Doc<"runs">> = {}) => Array.from({ length: count }, (_, n) => ({ status: "finished" as const, score: 50, body: kb(size), date: 10 + n, ...o }));
+    // A quick check is never compared with a full test, so every one of these is read in vain.
+    await inLine(t, ann, [{ uuid: "site-old", status: "finished", date: 5 }, ...before(100, 175, { kind: "quick" }), { uuid: "new", date: 1000 }]);
+    const got = await measured(t);
+    expect(got).toMatchObject({ uuid: "new", previous: null, left: [expect.stringContaining("earlier reports")] });
+    expect(got.mb).toBeLessThan(14);
+    await inLine(t, ann, [{ uuid: "their-old", host: "other.example", status: "finished", date: 5 }, { uuid: "their-new", host: "other.example", date: 1001 }]);
+    expect(await measured(t)).toMatchObject({ uuid: "their-new", previous: "their-old", left: [] });
+  });
+  test("the same audience's older report goes before a newer one without an audience; a retest gets its own test, however old", async () => {
+    const t = start(), ann = await ready(t), us = { set: "us", name: "US" }, uk = { set: "uk", name: "UK" }, done = { status: "finished" as const };
+    await inLine(t, ann, [{ uuid: "same", date: 2, audience: us, ...done }, { uuid: "none", date: 3, ...done }, { uuid: "uk", date: 4, audience: uk, ...done }, { uuid: "new", date: 5, audience: us }]);
+    expect(await measured(t)).toMatchObject({ uuid: "new", previous: "same" });
+    await inLine(t, ann, [{ uuid: "other", date: 6, audience: { set: "de", name: "DE" } }]);
+    expect(await measured(t)).toMatchObject({ uuid: "other", previous: "none" });
+    await t.run(async (c) => { for (const r of await c.db.query("runs").collect()) if (r.status === "running") await c.db.patch(r._id, { status: "failed", lease: undefined }); });
+    await inLine(t, ann, [...Array.from({ length: 120 }, () => ({ ...done, date: 7 })), { uuid: "again", date: 8, retestOf: "same", audience: us }]);
+    expect(await measured(t)).toMatchObject({ uuid: "again", previous: "same" });
   });
   test("a page whose ad failed ends even while its team is at its limit; one whose ad finished waits its turn", async () => {
     const t = start(), ann = await ready(t), { ad, sides } = await pair(t, ann), second = await pair(t, ann);
