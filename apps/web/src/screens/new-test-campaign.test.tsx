@@ -1,5 +1,5 @@
 // The form of a whole campaign: three parts on one page, what each is likely to cost and at most, one spending limit, and one start that a second press never repeats.
-import { beforeEach, describe, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { personas } from "@climbos/engine";
 import { CAMPAIGN_LINE, FEW, SERVERS } from "@/lib/campaign-limits";
@@ -19,7 +19,7 @@ vi.mock("@/ui/kit", async (original) => {
   const kit = await original<typeof import("@/ui/kit")>();
   return { ...kit, Button: (p: React.ComponentProps<typeof kit.Button>) => { if (p.onClick && !p.disabled) at.clicks.set([p.children].flat().join(""), p.onClick as never); return <kit.Button {...p} />; } };
 });
-const { blank, draft } = await import("./app"), { fromLink, pickType } = await import("./new-test-types"), { NewTest } = await import("./new-test"), { afterCampaign, asCampaign, partOf, withPart } = await import("./new-test-campaign");
+const { blank, draft } = await import("./app"), { opened, fromLink, pickType } = await import("./new-test-types"), { NewTest } = await import("./new-test"), { afterCampaign, asCampaign, partOf, withPart } = await import("./new-test-campaign");
 type Draft = import("./app").Draft;
 type DraftFile = import("./app").DraftFile;
 
@@ -40,6 +40,8 @@ const sent = () => at.call.mock.calls.filter(([fn]) => fn === "tests.startCampai
 beforeEach(() => { Object.assign(at, { mac: false, info: null, sets: undefined, balance: 5_000_000, q: "" }); at.call.mockReset().mockResolvedValue({ uuid: "r1", pair: "p1", status: "queued" }); draft.now = blank(); });
 
 describe("the entry", () => {
+  beforeEach(() => { opened.types = true; });
+  afterEach(() => { opened.types = false; });
   test("is offered under the types, and shows the form", () => {
     expect(page()).toMatch(/<button[^>]*aria-pressed="false"[^>]*>(?:(?!<\/button>).)*Whole campaign/);
     const html = page(asCampaign(blank()));

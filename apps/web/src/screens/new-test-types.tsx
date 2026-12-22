@@ -4,14 +4,14 @@
 // Files upload as soon as they are added (lib/uploads.ts), so Start only waits for the ones still on their way.
 import { cut } from "@climbos/cloud/cut";
 import { hostOf, isDocument, isMore, KINDS, linesOf, startable, webAddress, type Persona, type Setup, type SubjectType } from "@climbos/engine";
-import { useRef } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { sceneOf, socialAgain, socialStart, type SocialStart } from "@/lib/social-draft";
 import { refuseFile, TYPE_GROUPS, typeLook } from "@/lib/test-types";
 import { hasMoreForm, moreAgain, moreStart } from "@/lib/more-draft";
 import { docAgain, docStart, hasDocForm } from "@/lib/doc-draft";
 import { canRetry, stopUploads } from "@/lib/uploads";
 import { FileDrop } from "@/ui/file-drop";
-import { Card, cx, Field, Icon, Row, Switch, TextArea, tileStep } from "@/ui/kit";
+import { Button, Card, cx, Field, Icon, Row, Switch, TextArea, tileStep } from "@/ui/kit";
 import type { Draft, DraftFile, DraftSubject } from "./app";
 
 export { refuseFile };
@@ -61,6 +61,18 @@ export const offersMac = (type: SubjectType, info: MacInfo) => macPlays(type, in
 /** A test of anything but a website waits in the Mac app until the app has said what it plays. In a browser `info` is null at once. */
 export const waitsForMac = (type: SubjectType, info: MacInfo) => type !== "website" && info === undefined;
 
+function TypeTile({ type, on, first, onChange, move, take }: { type: SubjectType; on: boolean; /** None is chosen, so the keyboard starts here. */ first: boolean; onChange: (t: SubjectType) => void; move: (by: number) => void; take: (e: HTMLButtonElement | null) => void }) {
+  const t = typeLook(type);
+  return (
+    <button ref={take} type="button" role="radio" aria-checked={on} tabIndex={on || first ? 0 : -1} onClick={() => onChange(type)}
+      onKeyDown={(e) => { const by = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[e.key]; if (by) { e.preventDefault(); move(by); } }}
+      className={cx("flex min-w-0 items-start gap-2.5 rounded-card border px-3 py-2 text-left transition-[border-color,background-color,box-shadow] duration-150", on ? "border-leaf bg-lime-soft/40 shadow-[0_0_0_1px_var(--leaf)]" : "border-line-2 bg-surface hover:border-line-3 hover:bg-surface-2")}>
+      <Icon name={t.icon} size={14} className={cx("mt-[3px]", on ? "text-sage" : "text-fg-2")} />
+      <span className="min-w-0"><span className="block font-medium text-fg">{t.title}</span><span className="block text-meta text-fg-2">{t.short ?? t.note}</span></span>
+    </button>
+  );
+}
+
 /** Every type in groups, each group a row with its name beside it. One radio group: the arrow keys go through all of them. */
 export function TypePicker({ value, onChange }: { /** Null when none is chosen, as while a whole campaign is shown. */ value: SubjectType | null; onChange: (t: SubjectType) => void }) {
   const refs = useRef(new Map<SubjectType, HTMLButtonElement | null>()), all = TYPE_GROUPS.flatMap((g) => g.types.map((t) => t.id));
@@ -74,18 +86,35 @@ export function TypePicker({ value, onChange }: { /** Null when none is chosen, 
             {g.types.map((t) => {
               const on = t.id === value;
               return (
-                <button key={t.id} ref={(e) => { refs.current.set(t.id, e); }} type="button" role="radio" aria-checked={on} tabIndex={on || (!value && t.id === all[0]) ? 0 : -1} onClick={() => onChange(t.id)}
-                  onKeyDown={(e) => { const by = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[e.key]; if (by) { e.preventDefault(); move(by); } }}
-                  className={cx("flex min-w-0 items-start gap-2.5 rounded-card border px-3 py-2 text-left transition-[border-color,background-color,box-shadow] duration-150", on ? "border-leaf bg-lime-soft/40 shadow-[0_0_0_1px_var(--leaf)]" : "border-line-2 bg-surface hover:border-line-3 hover:bg-surface-2")}>
-                  <Icon name={t.icon} size={14} className={cx("mt-[3px]", on ? "text-sage" : "text-fg-2")} />
-                  <span className="min-w-0"><span className="block font-medium text-fg">{t.title}</span><span className="block text-meta text-fg-2">{t.short ?? t.note}</span></span>
-                </button>
+                <TypeTile key={t.id} type={t.id} on={on} first={!value && t.id === all[0]} onChange={onChange} move={move} take={(e) => { refs.current.set(t.id, e); }} />
               );
             })}
           </div>
         </div>
       ))}
     </div>
+  );
+}
+
+/** What the person opened on New test, kept while they move around the app. Null until they choose. */
+export const opened: { types: boolean; options: boolean | null } = { types: false, options: null };
+/** What most people test. The rest are one click away. */
+export const COMMON: readonly SubjectType[] = ["website", "page", "newsletter", "searchAd", "socialAd", "deck"];
+/** The common types with the one in use, so the form's first question isn't a wall of choices. `children` is what comes after all of them. */
+export function TypeChooser({ value, onChange, children }: { value: SubjectType | null; onChange: (t: SubjectType) => void; children?: ReactNode }) {
+  const [all, setAll] = useState(opened.types), refs = useRef(new Map<SubjectType, HTMLButtonElement | null>());
+  const few = value && !COMMON.includes(value) ? [value, ...COMMON.slice(0, 5)] : COMMON, count = TYPE_GROUPS.reduce((n, g) => n + g.types.length, 0);
+  const move = (by: number) => { const to = few[tileStep(value ? few.indexOf(value) : -1, by, few.length)]!; onChange(to); refs.current.get(to)?.focus(); };
+  const more = <Button size="small" kind="ghost" type="button" className="self-start" aria-expanded={all} onClick={() => setAll((opened.types = !all))}>{all ? "Show fewer types" : `Show all ${count} types`}</Button>;
+  if (all) return <><TypePicker value={value} onChange={onChange} />{children}{more}</>;
+  return (
+    <>
+      <div role="radiogroup" aria-label="Type of test" className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+        {few.map((id) => <TypeTile key={id} type={id} on={id === value} first={!value && id === few[0]} onChange={onChange} move={move} take={(e) => { refs.current.set(id, e); }} />)}
+      </div>
+      {!value && children}
+      {more}
+    </>
   );
 }
 

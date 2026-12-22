@@ -318,13 +318,13 @@ export function Glance({ set }: { set: Set }) {
   const p = set.people, ages = p.map((x) => x.age), phones = p.filter((x) => x.device === "phone").length, countries = new Set(p.map((x) => x.country)).size, needs = p.filter((x) => x.need !== "none").length;
   const facts = p.length ? [plural(p.length, "person", "people"), `aged ${Math.min(...ages)} to ${Math.max(...ages)}`, plural(countries, "country", "countries"), `${phones} on phones, ${p.length - phones} on computers`, ...(needs ? [`${needs} with an access need`] : [])] : ["Nobody in this group yet"];
   return (
-    <div className="flex items-start gap-3 py-3">
+    <div className="flex flex-wrap items-start gap-x-3 gap-y-2 py-3 sm:flex-nowrap">
       <span className="flex shrink-0 pt-0.5">{p.slice(0, 5).map((x, n) => <span key={x.id} className={cx("rounded-full ring-2 ring-surface", n > 0 && "-ml-2")}><Badge person={x} size={28} /></span>)}</span>
-      <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+      <div className="order-last flex min-w-0 basis-full flex-col sm:order-none sm:flex-1 sm:basis-0 gap-0.5">
         <span className="text-meta text-fg-2">{facts.join(" · ")}</span>
         {set.about && <p className="text-fg">{set.about}</p>}
       </div>
-      <Link href={`/app/visitors?set=${encodeURIComponent(set.id)}`} className={cx(textLink, "shrink-0 pt-0.5 text-meta")}>See people</Link>
+      <Link href={`/app/visitors?set=${encodeURIComponent(set.id)}`} className={cx(textLink, "ml-auto shrink-0 pt-0.5 text-meta")}>See people</Link>
     </div>
   );
 }

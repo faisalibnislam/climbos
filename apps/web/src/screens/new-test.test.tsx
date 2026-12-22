@@ -12,7 +12,7 @@ vi.mock("@/lib/call", async (original) => ({
   useAct: () => ({ busy: at.busy, error: at.error, setError: () => {}, act: async () => true }),
 }));
 vi.mock("./app", async (original) => ({ ...(await original<object>()), useApp: () => ({ team: "t1", role: "owner", me: { staff: false } }) }));
-const { blank, draft } = await import("./app"), { pickType } = await import("./new-test-types"), { NewTest } = await import("./new-test"), { AdForm } = await import("./new-test-ad"), { adShare, writingCost } = await import("@/lib/ad-limits"), { estimate, estimateConfirm, personas } = await import("@climbos/engine");
+const { blank, draft } = await import("./app"), { opened, pickType } = await import("./new-test-types"), { NewTest } = await import("./new-test"), { AdForm } = await import("./new-test-ad"), { adShare, writingCost } = await import("@/lib/ad-limits"), { estimate, estimateConfirm, personas } = await import("@climbos/engine");
 
 const page = () => renderToStaticMarkup(<NewTest />);
 /** What stands under the header where the Start button is in it, below 1280 px. */
@@ -31,7 +31,7 @@ describe("why Start is grey", () => {
   });
   test("isn't said when Start works, or when a start was refused", () => {
     draft.now = { ...blank(), address: "https://shop.com" };
-    expect(narrow(page())).toBe("");
+    expect(narrow(page())).not.toContain("text-fg-2"); // only Start itself
     draft.now = blank(); at.error = "This team has no credit.";
     expect(page()).toContain("This team has no credit.");
     expect(narrow(page())).not.toContain("Type the website’s address.");
@@ -97,7 +97,9 @@ describe("a social ad, a post, banners, a profile and a prototype", () => {
     draft.now = social({ place: "mac" }) as never;
     expect(page()).toContain("This Mac");
     draft.now = social({ place: "mac", confirm: true, versions: [other], sets: ["built-in", "us-shoppers"], limit: 5 }) as never;
+    opened.options = true;
     const out = page();
+    opened.options = null;
     expect(out).toContain("Start 2 tests");
     expect(out).toContain("Estimate for all 2 versions");
     expect(out).toContain("For all versions together: $2.50 each");
@@ -203,5 +205,26 @@ describe("people who use a screen reader, on this Mac", () => {
     expect(page()).not.toContain(LINE);
     draft.now = site({ count: 1 });
     expect(page()).not.toContain(LINE);
+  });
+});
+
+describe("a short form", () => {
+  test("asks for the address right after the common types, and keeps the rest under More options", () => {
+    draft.now = blank();
+    const out = page(), at = (x: string) => { const i = out.indexOf(x); expect(i, x).toBeGreaterThan(-1); return i; };
+    expect(at("Show all")).toBeLessThan(at('aria-label="Website"'));
+    expect(at('aria-label="Website"')).toBeLessThan(at("Kind of test"));
+    for (const x of [">Prototype<", "Trial conditions", "Visit while signed in", 'aria-label="Pages to check"']) expect(out).not.toContain(x);
+  });
+  test("a type outside the common ones is shown first when it is in use", () => {
+    draft.now = pickType(blank(), "prototype") as never;
+    expect(page()).toMatch(/aria-checked="true"(?:(?!<\/button>).)*>Prototype</);
+  });
+  test("a closed list names what was changed, and one that matters opens itself", () => {
+    draft.now = { ...blank(), ownLanguage: true, pages: 25 };
+    expect(page()).toContain("Changed: their own language, up to 25 pages");
+    draft.now = { ...blank(), signedIn: true };
+    expect(page()).toContain('aria-label="Visit while signed in"');
+    draft.now = blank();
   });
 });

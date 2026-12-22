@@ -19,7 +19,7 @@ vi.mock("@/ui/kit", async (original) => {
   const kit = await original<typeof import("@/ui/kit")>();
   return { ...kit, Button: (p: React.ComponentProps<typeof kit.Button>) => { if (p.onClick && !p.disabled) at.clicks.set([p.children].flat().join(""), p.onClick as never); return <kit.Button {...p} />; } };
 });
-const { blank, draft } = await import("./app"), { againOf, macPlays, macSays, fromWatch, pickType, subjectStart, afterStart } = await import("./new-test-types"), { NewTest } = await import("./new-test"), { subjectWhy } = await import("./new-test-email");
+const { blank, draft } = await import("./app"), { opened, againOf, macPlays, macSays, fromWatch, pickType, subjectStart, afterStart } = await import("./new-test-types"), { NewTest } = await import("./new-test"), { subjectWhy } = await import("./new-test-email");
 const { cardsOf, daysOf, moved, readInto, withDay, withoutEmail } = await import("@/lib/more-draft"), { LISTING_REFUSED } = await import("@/server/listing"), { cents, readPage } = await import("./new-test-kinds"), { moreTrouble } = await import("@/lib/more-words");
 type Draft = import("./app").Draft;
 type DraftFile = import("./app").DraftFile;
@@ -322,7 +322,10 @@ describe("a translated page", () => {
   const site = (more: Partial<Draft> = {}): Draft => ({ ...blank(), address: "https://larkfield.example/de", set: "g1", count: 5, ...more });
   test("says how many read it, and only they take part", async () => {
     group(4);
+    expect(page(site())).not.toContain("This page is a translation"); // under More options until someone wants it
+    opened.options = true;
     expect(page(site())).toContain("This page is a translation");
+    opened.options = null;
     const d = site({ translated: { language: "de", from: "" } }), out = page(d);
     expect(out).toContain("4 of the 10 people in this group read German as their first language. Only they take part.");
     expect(out).not.toContain("Write people who do");
