@@ -37,10 +37,10 @@ const put = (id: string, b: Uint8Array = png(300, 300), mime = "image/png", name
 const web = vi.fn<(url: string) => Promise<Response>>();
 const calls: { name: string; args: Record<string, unknown> }[] = [];
 const called = (name: string) => calls.filter((c) => c.name === name);
-let ready: { go: boolean; page: string | null }, sets: { id: string; name: string; people: string }[], stored: unknown, create: () => void;
+let ready: { go: boolean; page: string | null }, sets: { id: string; name: string; people: string }[], stored: unknown, create: () => void, pays: string;
 
 beforeEach(() => {
-  calls.length = 0; uploads.clear(); ready = { go: true, page: null }; sets = []; stored = null; create = () => {};
+  calls.length = 0; uploads.clear(); ready = { go: true, page: null }; sets = []; stored = null; create = () => {}; pays = "credit";
   shelf.mockReset(); shelf.mockResolvedValue(null);
   web.mockReset(); web.mockImplementation(async () => { throw new Error("Not asked in tests"); });
   vi.stubGlobal("fetch", async (url: string | URL) => {
@@ -50,7 +50,7 @@ beforeEach(() => {
   vi.mocked(cloud).mockImplementation((async (name: string, args: Record<string, unknown>) => {
     calls.push({ name, args });
     if (name === "runs.sets") return sets;
-    if (name === "teams.get") return { ...start, role: "member", pays: "credit" };
+    if (name === "teams.get") return { ...start, role: "member", pays };
     if (name === "models.ofTeam") return { team: "team1", use };
     if (name === "assets.info") return (args.ids as string[]).flatMap((id) => { const u = uploads.get(id); return u ? [{ id, name: u.name, mime: u.mime, size: u.bytes.byteLength }] : []; });
     if (name === "assets.sources") return (args.ids as string[]).flatMap((id) => { const u = uploads.get(id); return u ? [{ id, mime: u.mime, url: `https://files.invalid/${id}` }] : []; });
@@ -408,6 +408,28 @@ describe("the price before Start", () => {
     const said = async (type: string) => Number(/About \$([\d.]+)/.exec(await summary({ ...who, signal: new AbortController().signal } as never, "start_test", { website: "larkfield.example", visitors: 10, subject: { type, title: "x" } }))![1]);
     expect(await said("aiAnswer")).toBeGreaterThan(await said("page"));
     expect(await said("appListing")).toBeGreaterThanOrEqual(await said("page"));
+  });
+  test("the assistant's card for an AI answer keeps to ten people, and so does its start", async () => {
+    const team = start as unknown as { defaults: { visitorCount: number } }, usual = team.defaults.visitorCount, w = { ...who, signal: new AbortController().signal } as never;
+    const asked = (visitors?: number, type = "aiAnswer") => ({ website: "larkfield.example", mode: "motivation", ...(visitors ? { visitors } : {}), subject: { type, title: "Larkfield", ...(type === "page" ? { text: "Hello" } : { category: "meal planning apps" }) } });
+    team.defaults.visitorCount = 20;
+    try {
+      for (const visitors of [undefined, 25]) {
+        expect(await summary(w, "start_test", asked(visitors))).toMatch(/: 10 [a-z]+ from/);
+        calls.length = 0; await run(w, "start_test", asked(visitors));
+        expect(sent().personas).toHaveLength(10);
+      }
+      expect(await summary(w, "start_test", asked(4))).toMatch(/: 4 [a-z]+ from/);
+      expect(await summary(w, "start_test", asked(undefined, "page"))).toMatch(/: 20 [a-z]+ from/);
+    } finally { team.defaults.visitorCount = usual; }
+  });
+  test("a team that pays Anthropic itself sees Claude's price on the card, not credit", async () => {
+    const w = { ...who, signal: new AbortController().signal } as never, card = () => summary(w, "start_test", { website: "larkfield.example", visitors: 10, subject: { type: "page", title: "x", text: "Hello" } });
+    const price = async () => Number(/About \$([\d.]+)/.exec(await card())![1]), credit = await price();
+    expect(await card()).toContain(" of credit");
+    pays = "key";
+    expect(await card()).not.toContain("credit");
+    expect(await price()).toBeCloseTo(credit / 1.5, 1);
   });
   test("the assistant's words for the new fields reach the start", () => {
     expect(startInputOf({ website: "larkfield.example", subject: { type: "brandVoice", text: "x", rules: "Be kind", never: "synergy" } }).subject!.fields).toEqual({ rules: "Be kind", never: "synergy" });

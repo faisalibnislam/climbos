@@ -5,7 +5,7 @@ import { estimateJob, graphemes, isVideo, KINDS, linesOf, MOST_EXCHANGES, MOST_N
 import { useEffect, useRef, useState } from "react";
 import { call, refresh, useAct } from "@/lib/call";
 import { DOLLAR, money } from "@/lib/format";
-import { begunOf, cardsOf, daysOf, emailsOf, emptyCard, isHtml, languageOf, moved, picturesRead, readersOf, readInto, translatedOf, withDay, withoutEmail } from "@/lib/more-draft";
+import { begunOf, cardsOf, daysOf, emailsOf, emptyCard, isHtml, languageOf, listingOf, moved, picturesRead, readersOf, readInto, translatedOf, withDay, withoutEmail } from "@/lib/more-draft";
 import { kept, MOST_CATEGORY, MOST_CLIP, MOST_EXCHANGE, MOST_LISTING, MOST_NAMED, MOST_PIECE, MOST_RULE, READERS_EACH, type Kept } from "@/lib/more-words";
 import { canRetry } from "@/lib/uploads";
 import { Button, Card, cx, Field, IconButton, Meter, Notice, NumberField, Pad, Row, Segmented, Select, Sheet, Switch, TextArea, textLink, Waiting } from "@/ui/kit";
@@ -91,17 +91,23 @@ export function SeriesForm({ d, set, add, remove, retry }: FormProps) {
 }
 
 const SHELF_LINE = "climbOS writes seven others so yours sits among them. That is one small charge when the test starts.";
-/** Reads the store page once and puts what it says into the listing's fields. A refusal changes nothing. */
-export async function readPage(team: TeamId, address: string, set: (part: Partial<Draft>) => void): Promise<{ read: true } | { refused: string }> {
-  const got = await call("listing.read", { team, address });
+type PageSaid = { refused: string } | { /** It filled a field. */ read?: true; /** A field typed in meanwhile stayed. */ kept?: true };
+/** Reads the store page once and puts what it says into the listing's fields that weren't changed meanwhile. A refusal changes nothing, and null means the address changed, so the answer was dropped. */
+export async function readPage(team: TeamId, address: string, set: (part: Partial<Draft>) => void): Promise<PageSaid | null> {
+  const before = listingOf(draft.now), got = await call("listing.read", { team, address }), now = listingOf(draft.now);
+  if (!before || !now || now.fields?.page !== before.fields?.page) return null;
   if ("refused" in got) return { refused: got.refused };
-  const part = readInto(draft.now, got);
+  const { part, filled, kept } = readInto(draft.now, got, before);
   if (part) set(part);
-  return { read: true };
+  return { ...(filled ? { read: true } : {}), ...(kept ? { kept: true } : {}) };
 }
+/** What the form says once a page was read. */
+const readLine = ({ read, kept }: { read?: true; kept?: true }) => (read ? `Read from the page${kept ? ", except what you typed meanwhile" : ""}. Check it before you start.` : "What you typed meanwhile was kept.");
+/** A small price in words. Under a cent it is never said as nothing. */
+export const cents = (dollars: number) => (dollars < 0.01 ? "less than $0.01" : `about ${money(dollars * DOLLAR)}`);
 /** The address of a listing, and the button that reads it. */
 function ReadPage({ d, set, team }: Pick<FormProps, "d" | "set"> & { team: TeamId }) {
-  const s = pageOf(d)!, { field } = edits({ d, set }), address = s.fields?.page ?? "", { busy, error, setError, act } = useAct(), [said, setSaid] = useState<{ read: true } | { refused: string } | null>(null), pictures = picturesRead(s);
+  const s = pageOf(d)!, { field } = edits({ d, set }), address = s.fields?.page ?? "", { busy, error, setError, act } = useAct(), [said, setSaid] = useState<PageSaid | null>(null), pictures = picturesRead(s);
   const read = () => act(async () => { setSaid(null); setSaid(await readPage(team, address, set)); });
   const ready = !busy && webAddress(address) !== null;
   return (
@@ -110,7 +116,7 @@ function ReadPage({ d, set, team }: Pick<FormProps, "d" | "set"> & { team: TeamI
         <div className="min-w-0 flex-1"><Labelled title="Link to the listing (optional)"><Field label="Link to the listing" inputMode="url" placeholder="Paste the address of its store page" maxLength={2000} autoCapitalize="none" spellCheck={false} value={address} onChange={(v) => { setSaid(null); setError(null); field("page", v); }} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); if (ready) void read(); } }} /></Labelled></div>
         <Button onClick={() => void read()} disabled={!ready}>Read from the store page</Button>
       </div>
-      {busy ? <Waiting now text="Reading the page…" /> : error ? <Notice text={error} /> : said && "refused" in said ? <Notice tone="amber" text={said.refused} /> : said && <p className="text-meta text-sage">Read from the page. Check it before you start.</p>}
+      {busy ? <Waiting now text="Reading the page…" /> : error ? <Notice text={error} /> : said && "refused" in said ? <Notice tone="amber" text={said.refused} /> : said && <p className="text-meta text-sage">{readLine(said)}</p>}
       {pictures.length > 0 && <div className="flex flex-col gap-1">
         <Note>Its pictures. Download the ones you want and add them below.</Note>
         <ul aria-label="Pictures on the page" className="flex flex-col gap-0.5">{pictures.map((a) => <li key={a} className="flex min-w-0"><a href={a} target="_blank" rel="noreferrer" className={cx(textLink, "truncate text-meta")}>{a}</a></li>)}</ul>
@@ -355,7 +361,7 @@ function WriteReaders({ language, team, cost, onClose, onDone }: { language: str
     <Sheet open title={`Write people who read ${title}`} onClose={close} onSubmit={() => { if (!busy) void start(); }} footer={<><Button onClick={close}>Cancel</Button><Button kind="primary" type="submit" icon="sparkles" disabled={busy}>{busy ? "Creating…" : "Create 10 people"}</Button></>}>
       <div className="flex flex-col gap-3">
         <p>Claude writes 10 {about.charAt(0).toLowerCase() + about.slice(1)}. They are saved as a group and used for this test.</p>
-        <p className="text-fg-2">Estimated cost: about {money(cost * DOLLAR)}.</p>
+        <p className="text-fg-2">Estimated cost: {cents(cost)}.</p>
         {busy && <Waiting text="Writing the people. This can take a minute." />}
         {error && <Notice text={error} />}
       </div>
