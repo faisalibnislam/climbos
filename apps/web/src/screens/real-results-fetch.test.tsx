@@ -20,7 +20,7 @@ const ON = { gmail: true, googleAds: true, meta: true, fake: false, canConnect: 
 const connection = (o: object = {}) => ({ id: "c1", provider: "googleAds", label: "ann@larkfield.example", by: "Ann", mine: true, connectedAt: 1, canRemove: true, shares: [], ...o });
 const from = (o: object = {}) => ({ provider: "googleAds", connection: "c1", account: "777", via: "999", item: "101", usable: true, ...o });
 const got = (o: object = {}) => ({ from: "2026-11-22", to: "2026-12-21", proposals: [{ measure: "clickRate", value: 4.2, counts: "212 of 5,048 times shown" }], notes: ["Days are in the account’s time zone, Europe/London."], ...o });
-const added = vi.fn(), NOTE = "From Google Ads: 212 of 5,048 times shown, 22 Nov to 21 Dec";
+const added = vi.fn(), NOTE = "From Google Ads: 212 of 5,048 times shown, Nov 22 to Dec 21";
 const show = (type: SubjectType = "searchAd", more: object = {}) => draw(<FetchResults uuid="r1" type={type} subject="Quick question" added={added} {...more} />);
 const fns = () => asked.map((a) => a.fn);
 beforeEach(() => { role = "admin"; asked.length = 0; added.mockClear(); for (const o of [data, answers]) for (const k of Object.keys(o)) delete o[k]; data["connections.on"] = ON; data["connections.list"] = [connection()]; data["origins.of"] = from(); data["outcomes.forRun"] = { outcomes: [] }; answers["googleAds.results"] = () => got(); answers["outcomes.add"] = () => "o1"; });
@@ -35,7 +35,7 @@ describe("Google Ads", () => {
     expect(asked).toEqual([{ fn: "googleAds.results", args: { team: "t1", id: "c1", account: "777", via: "999", ad: "101", days: 90 } }]);
     expect(waits()).toContain("Asking Google Ads how the ad did…");
     await wait.give(got());
-    expect(said()).toContain("Click-through rate 4.2%"); expect(said()).toContain("212 of 5,048 times shown, 22 November to 21 December"); expect(said()).toContain("Days are in the account’s time zone, Europe/London.");
+    expect(said()).toContain("Click-through rate 4.2%"); expect(said()).toContain("212 of 5,048 times shown, November 22 to December 21"); expect(said()).toContain("Days are in the account’s time zone, Europe/London.");
     expect(fns()).not.toContain("outcomes.add");
     await click("button", /^Add/);
     expect(asked.filter((a) => a.fn === "outcomes.add")).toEqual([{ fn: "outcomes.add", args: { team: "t1", uuid: "r1", measure: "clickRate", value: 4.2, note: NOTE, source: "googleAds" } }]);
@@ -51,7 +51,7 @@ describe("Google Ads", () => {
     expect(find("button", /^Add/)).toBeUndefined(); expect(said()).toContain("Added");
   });
   test("other numbers from the same account say Update; a typed result, even one that reads the same, is left alone", async () => {
-    data["outcomes.forRun"] = { outcomes: [{ measure: "clickRate", note: "From Google Ads: 9 of 200 times shown, 1 Nov to 30 Nov", source: "googleAds" }] };
+    data["outcomes.forRun"] = { outcomes: [{ measure: "clickRate", note: "From Google Ads: 9 of 200 times shown, Nov 1 to Nov 30", source: "googleAds" }] };
     await show(); await click("button", "Get from Google Ads"); expect(find("button", /^Add/)).toBeUndefined(); await click("button", /^Update/);
     expect(asked.at(-1)!.args).toMatchObject({ measure: "clickRate", value: 4.2, source: "googleAds" }); expect(said()).toContain("Added"); await clear();
     data["outcomes.forRun"] = { outcomes: [{ measure: "clickRate", note: NOTE, source: null }] };
@@ -127,7 +127,7 @@ describe("a Page's post", () => {
     data["origins.of"] = post(); await show("socialPost"); expect(radios()).toEqual([]);
     await click("button", "Get from Meta");
     expect(asked).toEqual([{ fn: "meta.results", args: { team: "t1", id: "c1", ad: "5001_3", page: "5001", days: 30 } }]);
-    expect(said()).toContain("Engagement rate 3%"); expect(said()).toContain("30 of 1,000 times shown, 1 December to 22 December"); expect(said()).toContain("Meta counts a post from the day it went out until now.");
+    expect(said()).toContain("Engagement rate 3%"); expect(said()).toContain("30 of 1,000 times shown, December 1 to December 22"); expect(said()).toContain("Meta counts a post from the day it went out until now.");
   });
   test("can be picked on the report, and is remembered with its Page", async () => {
     data["origins.of"] = null; answers["meta.accounts"] = () => []; answers["meta.pages"] = () => [{ id: "5001", name: "Larkfield" }]; answers["meta.posts"] = () => ({ items: [{ id: "5001_3", text: "New soles", at: 1 }] }); answers["origins.remember"] = () => null;
@@ -174,9 +174,9 @@ describe("counting replies in Gmail", () => {
     await tick(1_000); expect(asked).toHaveLength(2); expect(asked[1]!.args).toMatchObject({ page: "50.a" });
     expect(said()).not.toContain("Reply rate");
     await tick(20_000); expect(asked).toHaveLength(3);
-    expect(said()).toMatch(/Reply rate 7\.8%/); expect(said()).toContain("9 of 116 emails that arrived, 4 bounced, 30 days to 22 December"); expect(said()).toContain("Only emails with exactly this subject are counted, 300 at most.");
+    expect(said()).toMatch(/Reply rate 7\.8%/); expect(said()).toContain("9 of 116 emails that arrived, 4 bounced, 30 days to December 22"); expect(said()).toContain("Only emails with exactly this subject are counted, 300 at most.");
     await click("button", /^Add/);
-    expect(asked.at(-1)).toMatchObject({ fn: "outcomes.add", args: { measure: "replyRate", value: 7.8, source: "gmail", note: "From Gmail: 9 of 116 emails that arrived, 4 bounced, 30 days to 22 Dec" } });
+    expect(asked.at(-1)).toMatchObject({ fn: "outcomes.add", args: { measure: "replyRate", value: 7.8, source: "gmail", note: "From Gmail: 9 of 116 emails that arrived, 4 bounced, 30 days to Dec 22" } });
   });
   test("Stop asks nothing more and proposes nothing; starting again keeps the pace", async () => {
     await show("coldEmail"); await click("button", "Count replies in Gmail"); await tick(5_000); await click("button", "Stop"); await tick(60_000);

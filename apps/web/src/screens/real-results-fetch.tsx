@@ -18,8 +18,8 @@ const DAYS = (["7", "14", "30", "90"] as const).map((id) => ({ id, title: `${id}
 /** One test whose numbers are asked for. In a comparison each side has its own. */
 export type FetchSide = { uuid: string; name: string; /** An email's subject line, which is how it is found in the mailbox. */ subject: string };
 
-/** 2026-11-22 as 22 November, or 22 Nov in a note. */
-const dateOf = (at: string | number, month: Length) => new Intl.DateTimeFormat("en-GB", { day: "numeric", month, ...(typeof at === "string" ? { timeZone: "UTC" } : {}) }).format(new Date(at));
+/** 2026-11-22 as November 22, or Nov 22 in a note. */
+const dateOf = (at: string | number, month: Length) => new Intl.DateTimeFormat("en-US", { day: "numeric", month, ...(typeof at === "string" ? { timeZone: "UTC" } : {}) }).format(new Date(at));
 
 /** Each number with what it was counted from, and Add. A line the report has already says so, and newer numbers from the same account take the earlier ones' place. */
 function Lines({ team, uuid, type, provider, proposals, about, added }: { team: App["team"]; uuid: string; type: SubjectType; provider: Origin["provider"]; proposals: Proposal[]; /** What each was counted from, and when: long on the screen, short in the saved note. */ about: (p: Proposal, month: Length) => string; added: () => void }) {

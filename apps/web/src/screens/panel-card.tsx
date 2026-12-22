@@ -13,7 +13,7 @@ import { useSets } from "./sets";
 
 type Panel = NonNullable<Answer<"panels.ofHost">>;
 /** A day the way people say it, with the year only when it isn't this one. */
-const dayOf = (at: number) => { const d = new Date(at); return new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "long", ...(d.getFullYear() === new Date().getFullYear() ? {} : { year: "numeric" }) }).format(d); };
+const dayOf = (at: number) => { const d = new Date(at); return new Intl.DateTimeFormat("en-US", { day: "numeric", month: "long", ...(d.getFullYear() === new Date().getFullYear() ? {} : { year: "numeric" }) }).format(d); };
 const usual = 20;
 
 /** The panel of a website, on its page. */
