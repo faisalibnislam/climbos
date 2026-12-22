@@ -1,10 +1,13 @@
 // Measures the site itself, without Claude: the home page on desktop and phone, and pages linked from it.
 // Five pages unless the test asks for more; a longer crawl stays on the same site and respects robots.txt.
-import { accessOf, extraChecks, judge, judgeLinks, linksToCheck, pagesOf, pagesToVisit, robotsRules, sameSite, speedScript, text, trustSigns, USUAL_PAGES, type Auditor, type Link, type Measured, type PageSpeed } from "@climbos/engine";
+import { REFUSES } from "@climbos/cloud/robots";
+import { accessOf, extraChecks, judge, judgeLinks, linksToCheck, pagesOf, pagesToVisit, robotsRules, sameSite, speedScript, text, translatedChecks, trustSigns, USUAL_PAGES, type Auditor, type Link, type Measured, type PageSpeed, type Setup } from "@climbos/engine";
 import type { Browser as Engine } from "playwright";
 import { CannotOpen, CloudBrowser } from "./browser.ts";
 import { Gather } from "./extra.ts";
+import { robotCheck } from "./live.ts";
 import { fetchText, linkStatus, type Proxy, type Reach } from "./net.ts";
+import { UNSURE, type Manners, type Said } from "./polite.ts";
 
 /** Pages past this many are checked on desktop only. Pages past the usual few keep less of their text. */
 const PHONE_PAGES = 10, TEXT_PAST_USUAL = 3000;
@@ -26,21 +29,32 @@ type Speed = { load: number | null; fcp: number | null; lcp: number | null; cls:
 /** Checks a website at an address. The engine hands it the whole setup; pass it `setup.url`. */
 export type SiteAuditor = (url: string, progress: (text: string) => void, signal: AbortSignal) => ReturnType<Auditor>;
 
-export const auditor = (engine: Engine, proxy: Proxy, reach: Reach = {}, signIn: string | null = null, maxPages = USUAL_PAGES, speedKey = process.env.CRUX_KEY): SiteAuditor => async (url, progress, signal) => {
-  const desktop = await CloudBrowser.open(engine, "desktop", "none", proxy, signal, signIn), phone = await CloudBrowser.open(engine, "phone", "none", proxy, signal, signIn);
+/** `manners` is for a site that isn't the team's own, and `translated` for a page checked for its language. */
+export const auditor = (engine: Engine, proxy: Proxy, from: Reach = {}, signIn: string | null = null, maxPages = USUAL_PAGES, speedKey = process.env.CRUX_KEY, o: { manners?: Manners; translated?: Setup["translated"] } = {}): SiteAuditor => async (url, progress, signal) => {
+  const { manners, translated } = o, reach: Reach = manners ? { ...from, may: (at) => manners.may(at) } : from, langs = new Map<string, string | null>();
+  /** Ends the test before anyone is played when the site turns visits away, or when nobody can tell. */
+  const refused = (said: Said) => { if (said !== "yes") throw new Error(said === "no" ? REFUSES : UNSURE); };
+  if (manners) refused(await manners.may(url));
+  const open = (device: "desktop" | "phone") => (manners ? CloudBrowser.open(engine, device, "none", proxy, signal, signIn, undefined, undefined, undefined, manners) : CloudBrowser.open(engine, device, "none", proxy, signal, signIn));
+  const desktop = await open("desktop"), phone = await open("phone"), lang = async (at: string) => { if (translated) langs.set(at, await desktop.run<string>("return document.documentElement.lang")); };
   const most = pagesOf(maxPages), speed: PageSpeed[] = [];
   const timed = async (b: CloudBrowser, at: string, device: PageSpeed["device"]) => { const s = await b.run<Speed>(speedScript); if (s) speed.push({ url: at, device, ...s }); };
   try {
     progress("Opening the home page");
     const seconds = await desktop.open(url);
+    if (manners) {
+      refused(desktop.said);
+      if ([401, 403, 429].includes(desktop.status) || robotCheck(`${(await desktop.state()).title}\n${await desktop.text()}`, desktop.tab.frames().map((f) => f.url()))) refused("no");
+    }
     if (desktop.status >= 400) throw new CannotOpen(desktop.status === 403 || desktop.status === 429 ? `The server refused the visit (error ${desktop.status}). It may block automated browsers.` : `The server answered with error ${desktop.status}.`);
     const homeDesktop = (await desktop.picture()).jpeg, home = await desktop.measure<Measured>();
     if (!home) throw new CannotOpen("The page couldn’t be read.");
     await timed(desktop, home.url, "desktop");
+    await lang(home.url);
     const links = await desktop.links<Link>(), measured = [home], onPhone: Measured[] = [], pages = [{ url: home.url, title: home.title, text: await desktop.text(), loadSeconds: seconds }];
     const more = new Gather();
     await more.page(desktop);
-    const look = async (address: string) => { await phone.open(address); const m = await phone.measure<Measured>(); if (m) { onPhone.push(m); await timed(phone, m.url, "phone"); } };
+    const look = async (address: string) => { await phone.open(address); if (phone.said !== "yes") return; const m = await phone.measure<Measured>(); if (m) { onPhone.push(m); await timed(phone, m.url, "phone"); } };
     await look(url);
     const homePhone = (await phone.picture()).jpeg;
     // A longer crawl asks robots.txt first. The usual few pages are what a visitor reaches from the menu anyway.
@@ -58,6 +72,7 @@ export const auditor = (engine: Engine, proxy: Proxy, reach: Reach = {}, signIn:
       if (!next) break;
       tried.push(next);
       signal.throwIfAborted();
+      if (manners && (await manners.may(next)) !== "yes") continue;
       const path = new URL(next).pathname;
       progress(most > USUAL_PAGES ? `Checking ${path} (${measured.length + 1} of up to ${most})` : `Checking ${path}`);
       // Each page has its own time, so the crawl's end can't be passed by much.
@@ -66,12 +81,13 @@ export const auditor = (engine: Engine, proxy: Proxy, reach: Reach = {}, signIn:
         await within(budget, (async () => {
           const loadSeconds = await desktop.open(next);
           // A page that sends the visit to another site isn't this site's: it isn't measured.
-          if (page.late || desktop.status >= 400 || !sameSite((await desktop.state()).url, home.url)) return;
+          if (page.late || desktop.said !== "yes" || desktop.status >= 400 || !sameSite((await desktop.state()).url, home.url)) return;
           const m = await desktop.measure<Measured>();
           if (page.late || !m || !sameSite(m.url, home.url)) return;
           const words = await desktop.text(), found = await desktop.links<Link>();
           if (page.late) return; // past its time: the crawl has moved on without it
           await timed(desktop, m.url, "desktop");
+          await lang(m.url);
           measured.push(m);
           pages.push({ url: m.url, title: m.title, text: pages.length < USUAL_PAGES ? words : words.slice(0, TEXT_PAST_USUAL), loadSeconds });
           links.push(...found);
@@ -86,11 +102,11 @@ export const auditor = (engine: Engine, proxy: Proxy, reach: Reach = {}, signIn:
     }
     progress("Testing links");
     const waiting = linksToCheck(links), answers: { url: string; status: number }[] = [];
-    await Promise.all(Array.from({ length: 6 }, async () => { for (let l = waiting.shift(); l && !signal.aborted; l = waiting.shift()) answers.push({ url: l, status: await linkStatus(l, text.agents.desktop, reach) }); }));
+    await Promise.all(Array.from({ length: 6 }, async () => { for (let l = waiting.shift(); l && !signal.aborted; l = waiting.shift()) { const status = await linkStatus(l, text.agents.desktop, reach); if (status >= 0) answers.push({ url: l, status }); } }));
     signal.throwIfAborted();
     const errors = [...new Set([...desktop.errors, ...phone.errors])].sort();
     progress("Checking forms, cookies and the keyboard");
-    const extra = await more.finish({ url, desktop, engine, proxy, reach, signal, signedIn: signIn !== null, speedKey }), trust = trustSigns(extra.facts);
-    return { audit: { pages, checks: [...judge(measured, onPhone, judgeLinks(answers), errors, speed), ...extraChecks(extra)], ...(extra.rules ? { access: accessOf(extra) } : { accessMissed: true }), ...(trust ? { trust } : {}), ...(speed.length ? { speed } : {}) }, homeDesktop, homePhone };
+    const extra = await more.finish({ url, desktop, engine, proxy, reach, signal, signedIn: signIn !== null, speedKey, manners }), trust = trustSigns(extra.facts);
+    return { audit: { pages, checks: [...judge(measured, onPhone, judgeLinks(answers), errors, speed), ...extraChecks(extra), ...(translated ? translatedChecks(translated, pages.map((p) => ({ url: p.url, text: p.text, lang: langs.get(p.url) ?? null }))) : [])], ...(extra.rules ? { access: accessOf(extra) } : { accessMissed: true }), ...(trust ? { trust } : {}), ...(speed.length ? { speed } : {}) }, homeDesktop, homePhone };
   } finally { await Promise.allSettled([desktop.close(), phone.close()]); }
 };

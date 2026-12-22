@@ -31,7 +31,9 @@ const allLoopback = (list: readonly string[]) => list.length > 0 && list.every((
  * the router or another machine at home. A site on this Mac itself is often made of several names, such as shop.test with its styles on
  * localhost:5173, so when `host` was only ever this Mac, every name that is only this Mac opens too. Never set on climbOS servers.
  */
-export type Reach = { allowPrivate?: boolean; host?: string; found?: readonly string[] };
+export type Reach = { allowPrivate?: boolean; host?: string; found?: readonly string[]; /** Asked before each address of a site that isn't the team's own, redirects included. Anything but "yes" isn't opened. */ may?: (address: string) => Promise<"yes" | "no" | "unknown"> };
+class Closed extends Error {}
+const welcome = async (url: URL, { may }: Reach) => { if (may && (await may(url.href)) !== "yes") throw new Closed(); };
 const plainName = (host: string) => host.replace(/^\[|\]$/g, "").replace(/\.$/, "").toLowerCase();
 /** Whether a test on a Mac may open a name other than its own, which has these addresses. Any machine at home can answer for a .local name, so one never opens more than itself. */
 function atHome(addresses: string[], { host, found = [] }: Reach): boolean {
@@ -156,9 +158,10 @@ async function connect(list: LookupAddress[], port: number): Promise<net.Socket>
   throw last;
 }
 
-/** A link's final status, following redirects. 0 means no answer. Every hop is checked. */
+/** A link's final status, following redirects. 0 means no answer, and -1 that the site asks not to be visited there, so nobody looked. Every hop is checked. */
 export async function linkStatus(address: string, agent: string, reach: Reach = {}): Promise<number> {
   const once = async (method: string, url: URL): Promise<{ status: number; next?: string }> => {
+    await welcome(url, reach);
     const port = Number(url.port || (url.protocol === "https:" ? 443 : 80));
     if (!/^https?:$/.test(url.protocol) || !portAllowed(port)) return { status: 0 };
     const to = await answering(await resolve(url.hostname, reach), port, reach);
@@ -175,7 +178,7 @@ export async function linkStatus(address: string, agent: string, reach: Reach = 
       let url = new URL(address), answer = await once(method, url);
       for (let hops = 0; hops < 8 && answer.status >= 300 && answer.status < 400 && answer.next; hops++) { url = new URL(answer.next, url); answer = await once(method, url); }
       if (answer.status < 400 || method === "GET") return answer.status;
-    } catch { /* try the other way */ }
+    } catch (e) { if (e instanceof Closed) return -1; /* try the other way */ }
   }
   return 0;
 }
@@ -185,6 +188,7 @@ export async function fetchText(address: string, agent: string, reach: Reach = {
   try {
     let url = new URL(address);
     for (let hops = 0; hops < 8; hops++) {
+      await welcome(url, reach);
       const port = Number(url.port || (url.protocol === "https:" ? 443 : 80));
       if (!/^https?:$/.test(url.protocol) || !portAllowed(port)) return null;
       const to = await answering(await resolve(url.hostname, reach), port, reach);

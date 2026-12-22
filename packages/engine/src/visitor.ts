@@ -193,7 +193,7 @@ export async function playVisit(start: Visit, t: VisitTools): Promise<Visit> {
     await reader?.listen(page);
     await arrived(page.url, 0);
     await passed();
-    const patience = new Patience(p, kind.pace);
+    let patience = new Patience(p, kind.pace);
     // The first block is the same for every visitor, so they share its cached copy.
     const system: Block[] = [{ ...textBlock(reader ? heardStudy(kind.study) : kind.study), cache_control: { type: "ephemeral" } }, textBlock(person(p, visit.device, kind.wants, kind) + (own ? thinking(p, kind) : ""))];
     const tool = reader ? heardAct(kind.act) : kind.act, acts = own ? ownWords(tool) : tool, tools = [acts, kind.interview] as unknown as Schema[];
@@ -222,6 +222,23 @@ export async function playVisit(start: Visit, t: VisitTools): Promise<Visit> {
       throw unreadable();
     };
 
+    // A sequence is met over several days. Closing one day's inbox, or the day's last step, leads to the next one with fresh patience, in the same conversation.
+    let today = 0;
+    const moveOn = async (on: { path: string; told: string }, id: string, notes: string[]) => {
+      load = (await b.open(new URL(on.path, visit.steps[0]!.url).href)) + slower;
+      picture = await look();
+      page = await b.state();
+      b.takeEvents();
+      patience = new Patience(p, kind.pace);
+      visit.patienceLeft = 100;
+      today = 0;
+      await reader?.listen(page);
+      await arrived(page.url, visit.steps.length);
+      await passed();
+      show();
+      answer(id, shown([...notes, on.told, describe(page, load, patience, !!reader)].join(" ")));
+    };
+
     let ending = "", pending = "";
     while (!ending) {
       const { id, input: act } = await ask<Act>("act");
@@ -231,6 +248,8 @@ export async function playVisit(start: Visit, t: VisitTools): Promise<Visit> {
       const step: Step = { index, url: page.url, pageTitle: page.title, act, screenshot: file, nothingHappened: false, ...(reader ? { heard: cutText(reader.said, MOST_HEARD_KEPT) } : page.height > 0 ? { scrolled: page.y, pageHeight: page.height, windowHeight: page.view } : {}) };
       if (act.action === "leave") {
         visit.steps.push(step);
+        const on = kind.next?.(t.setup, visit);
+        if (on) { await moveOn(on, id, []); continue; }
         visit.leaveReason = act.leave_reason === "not_leaving" ? "satisfied" : act.leave_reason;
         ending = `You closed the ${place}.`;
         break;
@@ -277,6 +296,12 @@ export async function playVisit(start: Visit, t: VisitTools): Promise<Visit> {
         const timeUp = patience.isGone || b.crashed ? undefined : kind.timeUp ?? (byLimit(kind) ? `You have to stop here, and you closed the ${place}.` : undefined);
         visit.leaveReason = b.crashed ? "broken" : timeUp ? "time_up" : "ran_out_of_patience";
         ending = [...notes, b.crashed ? `You closed the ${place}.` : timeUp ?? `You've had enough and closed the ${place}.`].join(" ");
+      } else if (kind.daySteps && ++today >= kind.daySteps) {
+        // Nobody who has just left the list gets the next email. The page that says so is on record only once they act on it, so a last step that opened a page is given one more.
+        const on = kind.next?.(t.setup, visit), stays = on && kind.next?.(t.setup, { ...visit, steps: [...visit.steps, { ...step, url: page.url }] });
+        if (on && stays) await moveOn(on, id, notes);
+        else if (moved && today === kind.daySteps) answer(id, shown([...notes, describe(page, load, patience, !!reader)].join(" ")));
+        else { visit.leaveReason = "time_up"; ending = [...notes, `You have to stop here, and you closed the ${place}.`].join(" "); }
       } else {
         notes.push(describe(page, moved ? load : null, patience, !!reader));
         answer(id, shown(notes.join(" ")));

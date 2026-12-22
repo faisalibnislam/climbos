@@ -1,6 +1,6 @@
 // Takes waiting tests from the cloud and plays them.
 import { CloudError } from "@climbos/cloud/client";
-import { completed, everyVisit, isComplete, kindOf, landingSetup, RunEngine, scorecard, Stopped, type Brain, type Device, type Leaning, type Progress, type Run, type Store, type Visit } from "@climbos/engine";
+import { campaignSetup, completed, everyVisit, isComplete, kindOf, landingSetup, RunEngine, scorecard, Stopped, type Brain, type Device, type Leaning, type Progress, type Run, type Store, type Visit } from "@climbos/engine";
 import { nodeDns, type Dns } from "@climbos/email/node";
 import { reportError } from "@climbos/errors/node";
 import type { Scene } from "@climbos/scenes";
@@ -9,14 +9,16 @@ import { CannotOpen, CloudBrowser, launch } from "./browser.ts";
 import { send, type Cloud, type Gateway } from "./gateway.ts";
 import { liveAuditor, openLive } from "./live.ts";
 import type { Proxy, Reach } from "./net.ts";
-import { emailFrom, scenes, subjectAuditor, subjectFiles } from "./subject.ts";
+import { Manners } from "./polite.ts";
+import { emailFrom, emailsFrom, scenes, subjectAuditor, subjectFiles } from "./subject.ts";
 import { bodyOf, memoriesOf, signalsOf } from "./body.ts";
 
 export type Claimed = NonNullable<Awaited<ReturnType<typeof claim>>>;
 /** The kinds of test this runner plays, "website" for one without a type. The cloud keeps any other in line for a runner that can. */
-export const PLAYS = ["website", "page", "newsletter", "coldEmail", "searchAd", "socialAd", "socialPost", "banner", "profile", "prototype", "deck", "proposal", "onePager", "pressRelease", "jobPost"];
-/** "panel" says that the people of a panel are told what they remember here, and leave a memory. */
-const claim = (c: Cloud) => c("runs.claim", { kinds: [...PLAYS, "panel"] });
+export const PLAYS = ["website", "page", "newsletter", "coldEmail", "searchAd", "socialAd", "socialPost", "banner", "profile", "prototype", "deck", "proposal", "onePager", "pressRelease", "jobPost",
+  "sequence", "productEmail", "appListing", "youtube", "aiAnswer", "brandVoice", "support"];
+/** "panel" says that the people of a panel are told what they remember here, and leave a memory. "polite" says that a site that isn't the team's own is visited as its robots.txt asks, and gets no form. "translated" says that a translated page is checked for its language. */
+const claim = (c: Cloud) => c("runs.claim", { kinds: [...PLAYS, "panel", "polite", "translated"] });
 const DOLLAR = 1_000_000, words: Record<Progress["stage"], string> = { checking: "Checking the site", understanding: "Reading the site", visiting: "Visitors are browsing", writing: "Writing the report" };
 
 /** Ten seconds without the cloud is a hiccup. Try again before giving a test up. */
@@ -66,6 +68,8 @@ export class Worker {
     const run = { ...(JSON.parse(c.body) as Run) };
     // The page an ad opens is visited by the people who clicked it, worked out from the ad test on every claim.
     if (c.ad) run.setup = landingSetup(run.setup, { ...(JSON.parse(c.ad.body) as Run), visits: c.ad.visits.map((v) => JSON.parse(v) as Visit) });
+    // A later step of a campaign is met by the people who went on from the one before it.
+    if (c.before) run.setup = campaignSetup(run.setup, { ...(JSON.parse(c.before.body) as Run), visits: c.before.visits.map((v) => JSON.parse(v) as Visit) });
     run.visits = everyVisit(run.setup, c.visits.map((v) => JSON.parse(v.body) as Visit));
     if (c.situations) run.setup = { ...run.setup, situations: c.situations };
     run.setup.parallelVisitors = Math.min(run.setup.parallelVisitors, parallel);
@@ -91,11 +95,13 @@ export class Worker {
         throw new CloudError("offline", "A file couldn’t be read.");
       }).catch(() => null);
     };
-    let drawn: Promise<(device: Device, reader?: string) => Scene> | null = null;
+    let drawn: Promise<ReturnType<typeof scenes>> | null = null;
     /** Drawn once. A drawing that was stopped or failed is tried again by the next caller. An email test reads its email from the files first. */
-    const sceneOf = (signal: AbortSignal) => (drawn ??= (async () => {
+    const sceneOf = (signal: AbortSignal): Promise<ReturnType<typeof scenes>> => (drawn ??= (async () => {
       const files = await subjectFiles(subject!, download, { engine: await engineOf(), signal });
-      return scenes(run.setup, files, kindOf(run.setup).inbox ? await emailFrom(subject!, files) : undefined);
+      const emails = kindOf(run.setup).daySteps ? await emailsFrom(subject!, files) : undefined;
+      // The answers are on the run the engine plays, and come after the audit.
+      return scenes(run.setup, files, kindOf(run.setup).inbox && !emails ? await emailFrom(subject!, files) : undefined, { emails, answers: (): Run["answers"] => engine.run.answers });
     })().catch((e: unknown) => { drawn = null; throw e; }));
 
     // The second look at the findings needs the screens again. The cloud gives out the ones from before a restart.
@@ -127,9 +133,11 @@ export class Worker {
         });
       },
     };
+    // One for the whole test, so each robots.txt is read once.
+    const manners = run.setup.polite ? new Manners(reach) : undefined;
     // A prototype's share link is played where it is, on the open web, and never with a saved sign-in.
     const live = subject !== undefined && kindOf(run.setup).live?.(subject) === true;
-    const engine = new RunEngine(run, {
+    const engine: RunEngine = new RunEngine(run, {
       brain, store, previous: c.previous ? (JSON.parse(c.previous.body) as Run) : undefined, leanings: c.leanings as Leaning[],
       audit: async (setup, progress, signal) => {
         if (subject && live) return await liveAuditor(await engineOf(), proxy, kindOf(setup), subject)(setup, progress, signal);
@@ -138,14 +146,14 @@ export class Worker {
           return await subjectAuditor(await engineOf(), await sceneOf(signal), kindOf(setup), subject, { dns: this.o.dns ?? nodeDns() })(setup, progress, signal);
         }
         if (run.setup.signedIn && !c.signIn) throw new CannotOpen("The saved sign-in is gone. Sign in to the website again, then start a new test.");
-        return await auditor(await engineOf(), proxy, reach, c.signIn, run.setup.pages)(setup.url, progress, signal);
+        return await auditor(await engineOf(), proxy, reach, c.signIn, run.setup.pages, undefined, { manners, translated: run.setup.translated })(setup.url, progress, signal);
       },
       // `look` says whether an email reader's screen is dark, and which searcher this is.
       browsers: async (device, need, signal, locale, look) => live
         ? await openLive(await engineOf(), device, need, proxy, signal, locale)
         : subject
         ? await CloudBrowser.open(await engineOf(), device, need, proxy, signal, null, locale, (await sceneOf(signal))(device, look?.reader), look?.dark === undefined ? undefined : look.dark ? "dark" : "light")
-        : await CloudBrowser.open(await engineOf(), device, need, proxy, signal, run.setup.signedIn ? c.signIn : null, locale),
+        : await CloudBrowser.open(await engineOf(), device, need, proxy, signal, run.setup.signedIn ? c.signIn : null, locale, undefined, undefined, manners),
     });
 
     const obey = (command: string | null | undefined) => {

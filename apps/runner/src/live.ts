@@ -41,6 +41,9 @@ const GONE = /\b((file|prototype|page|project|link) (was |is )?(not found|no lon
 const ROBOT_FRAME = /^https?:\/\/([^/]*\.)?(challenges\.cloudflare\.com|captcha-delivery\.com|arkoselabs\.com|funcaptcha\.com|hcaptcha\.com\/.*frame=challenge|(google\.com|recaptcha\.net)\/recaptcha\/)/i;
 const SIGN_IN_PATH = /\/(log-?in|sign-?in|sso|sso-api|auth|authorize)(\/|$)/i, SIGN_IN_HOST = /^(accounts?|log-?in|sign-?in|auth|id|sso)\./i;
 
+/** Whether a page is a robot check instead of the site: a check's own frame, or a page with little on it that says so. */
+export const robotCheck = (words: string, frames: string[]): boolean => words.length < SHORT && (ROBOT.test(words) || frames.some((f) => ROBOT_FRAME.test(f)));
+
 /** The link as it is opened. Figma has a setting in the address that takes its own bar away. */
 export function playable(link: string): string {
   const url = new URL(link);

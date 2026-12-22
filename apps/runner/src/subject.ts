@@ -2,10 +2,10 @@
 import { readFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import path from "node:path";
-import { adShown, boardPlace, cutText, DECK, docChecks, isOffice, isPicture, isVideo, KINDS, kindOf, MOST_SCREENS, PAPER, PDF, PPTX, pressChecks, readBanner, readDoc, USUAL_PAGES, type AuditPage, type Auditor, type Check, type Device, type DocFacts, type Kind, type Setup, type Subject, type SubjectFile } from "@climbos/engine";
-import { contentChecks, emailOf, textOf, type Email } from "@climbos/email";
+import { adShown, boardPlace, cutText, dayPath, DECK, docChecks, docScene, everyVisit, exchangeFor, exchangesOf, INBOX, isOffice, isPicture, isVideo, KINDS, kindOf, listingChecks, MOST_SCREENS, PAPER, PDF, piecesOf, PPTX, pressChecks, productChecks, readBanner, readClip, readDoc, readSeries, seriesChecks, supportChecks, USUAL_PAGES, videoChecks, voiceChecks, type Asked, type AuditPage, type Auditor, type Check, type Device, type DocFacts, type Kind, type Setup, type Subject, type SubjectFile } from "@climbos/engine";
+import { contentChecks, emailOf, linksOf, textOf, type Email } from "@climbos/email";
 import { authChecks, type Dns } from "@climbos/email/node";
-import { docFacts, isPdf as isPdfFile, officeRefusal, scene as draw, SCENE_URL, PAGE_PICTURE, PAGE_PIXELS, PAGE_WIDTHS, pictureSize, type Scene, type SceneFile } from "@climbos/scenes";
+import { docFacts, isPdf as isPdfFile, officeRefusal, scene as draw, SCENE_URL, PAGE_PICTURE, PAGE_PIXELS, PAGE_WIDTHS, pictureSize, shelfOf, type Scene, type SceneFile, type SceneOptions } from "@climbos/scenes";
 import { webkit, type Browser as Engine, type Route } from "playwright";
 import { CloudBrowser } from "./browser.ts";
 import type { Proxy } from "./net.ts";
@@ -32,10 +32,11 @@ const sealed: Proxy = { url: "", refused: new Set(), check: async () => {}, clos
  * Checks a subject without Claude: the scene's text, the kind's free checks, and a picture on desktop and phone.
  * An inbox scene is read on its email's own page, and an email also gets the email checks: its content, and with `dns` how its sender is set up.
  * A document is read from what its file holds (`facts`): its first page alone would say little, and a PDF's words stand behind a picture.
+ * A sequence is read on every day's email page, and what a company wrote, or replied, as the text that was pasted.
  */
-export const subjectAuditor = (engine: Engine, scene: Scene | (((device: Device) => Scene) & { facts?: DocFacts | null }), kind: Kind, subject: Subject, o: { dns?: Dns } = {}): Auditor => async (setup, progress, signal) => {
+export const subjectAuditor = (engine: Engine, scene: Scene | (((device: Device) => Scene) & { facts?: DocFacts | null; emails?: Email[]; files?: SceneFile[] }), kind: Kind, subject: Subject, o: { dns?: Dns } = {}): Auditor => async (setup, progress, signal) => {
   if (setup.url !== SCENE_URL) throw new Error(`This ${kind.noun} couldn’t be opened. Start a new test.`);
-  const facts = (typeof scene === "function" && scene.facts) || null, of = (device: Device) => (typeof scene === "function" ? scene(device) : scene);
+  const { facts = null, emails = [], files = [] } = typeof scene === "function" ? scene : {}, of = (device: Device) => (typeof scene === "function" ? scene(device) : scene);
   const { read, message, email } = of("desktop"), at = read ? new URL(read, SCENE_URL).href : setup.url;
   // The DNS lookups take their time (15 seconds at most), so they go on while the browsers work.
   const sending = email && o.dns && isEmail(subject.type) ? authChecks(email, { dns: o.dns, type: subject.type }) : Promise.resolve([]);
@@ -48,11 +49,16 @@ export const subjectAuditor = (engine: Engine, scene: Scene | (((device: Device)
     // In an inbox, only the email itself: its header and the message box, not the mail app around it.
     const words = message ? ((await desktop.run<string>(MESSAGE_TEXT, { parts: message })) ?? "") : await desktop.text();
     await phone.open(at);
-    const homePhone = (await phone.picture()).jpeg;
+    const homePhone = (await phone.picture()).jpeg, pages = facts ? docPages(subject, facts, loadSeconds) : saidPages(subject, loadSeconds) ?? [{ url: at, title, text: words.slice(0, AUDIT_TEXT), loadSeconds }];
+    for (let n = 2; n <= emails.length; n++) {
+      signal.throwIfAborted();
+      const day = new URL(`${dayPath(n)}${INBOX.email}`, SCENE_URL).href, took = await desktop.open(day);
+      pages.push({ url: day, title: (await desktop.state()).title, text: cutText((await desktop.run<string>(MESSAGE_TEXT, { parts: message ?? "body" })) ?? "", AUDIT_TEXT), loadSeconds: took });
+    }
     signal.throwIfAborted();
-    const checks = [...kind.checks(subject), ...(facts ? docChecks(subject, facts) : []), ...(email ? await emailChecks(email, subject, sending) : [])];
+    const checks = [...kind.checks(subject), ...(facts ? docChecks(subject, facts) : []), ...(email ? await emailChecks(email, subject, sending, emails) : []), ...ownChecks(subject, files)];
     signal.throwIfAborted();
-    return { audit: { pages: facts ? docPages(subject, facts, loadSeconds) : [{ url: at, title, text: words.slice(0, AUDIT_TEXT), loadSeconds }], checks }, homeDesktop, homePhone };
+    return { audit: { pages, checks }, homeDesktop, homePhone };
   } finally { await Promise.allSettled([desktop.close(), phone.close()]); }
 };
 
@@ -67,21 +73,61 @@ function docPages(subject: Subject, facts: DocFacts, loadSeconds: number): Audit
   return out;
 }
 
+/** Pieces of a company's writing, or its replies, for the report's writer: all of them, which no single reader's page shows. In five parts at most. Null for anything else. */
+function saidPages(subject: Subject, loadSeconds: number): AuditPage[] | null {
+  const voice = subject.type === "brandVoice", all = voice ? piecesOf(subject.text ?? "") : subject.type === "support" ? exchangesOf(subject.text ?? "").map((x, i) => ({ title: `Exchange ${i + 1}`, text: `The customer: ${x.asked}\n\nThe reply: ${x.reply}` })) : null;
+  if (!all?.length) return null;
+  const each = Math.ceil(all.length / USUAL_PAGES), out: AuditPage[] = [];
+  for (let i = 0; i < all.length; i += each) {
+    const some = all.slice(i, i + each), share = Math.floor(AUDIT_TEXT / some.length);
+    out.push({ url: SCENE_URL + (voice && i ? `${PAPER.page}${i + 1}`.slice(1) : ""), title: some.map((p) => p.title).join(", "), text: some.map((p) => cutText(`${p.title}: ${p.text}`, share)).join("\n\n"), loadSeconds });
+  }
+  return out;
+}
+
+/** The size of one of the subject's own pictures, from the file as it is shown. */
+const sizeOf = (files: SceneFile[], name?: string): [number, number] | null => {
+  const f = files.find((x) => x.name === name && x.from === undefined && !x.late), s = f && pictureSize(f.bytes, f.mime);
+  return s ? [s.width, s.height] : null;
+};
+/** Said in the Checks tab when a video couldn't be read and its thumbnail and title were tested without it. */
+const NO_OPENING = "The video couldn’t be read, so nobody saw its opening.";
+/** The free checks of a listing, a video, a set of pieces and support replies. */
+function ownChecks(subject: Subject, files: SceneFile[]): Check[] {
+  switch (subject.type) {
+    case "appListing": return listingChecks(subject, subject.files.map((f) => sizeOf(files, f.name)));
+    case "youtube": {
+      const { thumb, video, seconds } = readClip(subject), checks = videoChecks(subject, { thumb: sizeOf(files, thumb?.name), seconds });
+      if (!video || files.some((f) => f.from === video.name && !f.late)) return checks;
+      return checks.filter((c) => c.id !== "captions").map((c) => (c.id === "opening" ? { ...c, result: "notChecked", detail: NO_OPENING } : c));
+    }
+    case "brandVoice": return voiceChecks(subject);
+    case "support": return supportChecks(subject);
+    default: return [];
+  }
+}
+
 /** The text of the parts of the page a scene names. */
 const MESSAGE_TEXT = "return [...document.querySelectorAll(parts)].map((e) => e.innerText.trim()).filter(Boolean).join('\\n\\n');";
-const isEmail = (type: Subject["type"]): type is "newsletter" | "coldEmail" | "pressRelease" => type === "newsletter" || type === "coldEmail" || type === "pressRelease";
-/** The email's own checks, and for a press release what a journalist looks for in it. The brand is the website the test named, kept by the server when it started. */
-async function emailChecks(email: Email, subject: Subject, sending: Promise<Check[]>): Promise<Check[]> {
+const isEmail = (type: Subject["type"]): type is "newsletter" | "coldEmail" | "pressRelease" | "sequence" | "productEmail" => ["newsletter", "coldEmail", "pressRelease", "sequence", "productEmail"].includes(type);
+const wordsOf = (e: Email) => (e.html ? textOf(e.html) : (e.text ?? ""));
+/** An email as the checks of a sequence and of a product email read it. */
+const mailOf = (e: Email) => ({ subject: e.subject, text: wordsOf(e), links: e.html ? linksOf(e.html).map((l) => l.href) : (wordsOf(e).match(/https?:\/\/[^\s<>"')\]]+/gi) ?? []) });
+/** The email's own checks, for a sequence those of its first email and then of them all, for a product email what its moment asks for, and for a press release what a journalist looks for in it. The brand is the website the test named, kept by the server when it started. */
+async function emailChecks(email: Email, subject: Subject, sending: Promise<Check[]>, emails: Email[]): Promise<Check[]> {
   if (!isEmail(subject.type)) return [];
-  const press = subject.type === "pressRelease" ? pressChecks(email.html ? textOf(email.html) : (email.text ?? ""), email.subject) : [];
-  return [...contentChecks(email, { type: subject.type, brand: subject.fields.brand ?? "" }), ...press, ...(await sending.catch(() => []))];
+  const press = subject.type === "pressRelease" ? pressChecks(wordsOf(email), email.subject) : [], series = subject.type === "sequence" ? readSeries(subject) : null;
+  return [
+    ...contentChecks(email, { type: subject.type, brand: subject.fields.brand ?? "", ...(series ? { inbox: series.inbox } : {}) }), ...press, ...(await sending.catch(() => [])),
+    ...(series ? seriesChecks(emails.map(mailOf), series.gaps) : []), ...(subject.type === "productEmail" ? productChecks(mailOf(email), subject.fields.moment ?? "") : []),
+  ];
 }
 
 /**
  * Gets the files the subject's scene shows and turns each PDF into page pictures. A file the cloud can't hand out or a PDF that can't be read
  * is left out: the scene then shows it as missing and the test goes on. A file or page the time ran out for is kept as late, with no bytes,
  * so the scene says it took too long. Stopping the test stops this too.
- * A post's video becomes its still frames. In a feed, an article, a profile or a prototype every file is what is being tested, so one that can't be
+ * A post's video becomes its still frames. A video app's does too, and one that can't be read is left out when there is a thumbnail to judge. In a feed, an article, a profile or a prototype every file is what is being tested, so one that can't be
  * shown throws, and the test stops before anyone is paid for: people would be judged on something nobody saw. A document throws UNREAD_DOC, or for a PDF one of its own sentences.
  */
 export async function subjectFiles(subject: Subject, get: (asset: string, signal: AbortSignal) => Promise<Uint8Array | null>, o: { engine?: Engine; signal?: AbortSignal; until?: number } = {}): Promise<SceneFile[]> {
@@ -100,8 +146,8 @@ export async function subjectFiles(subject: Subject, get: (asset: string, signal
       if (f !== video) continue;
       const bytes = time > 0 ? await get(f.asset, AbortSignal.any([...(o.signal ? [o.signal] : []), AbortSignal.timeout(time)])) : null;
       o.signal?.throwIfAborted();
-      if (!bytes) throw new Error(UNREAD_VIDEO);
-      const read = await videoFrames(bytes, { signal: o.signal, until });
+      const thumb = subject.type === "youtube" && readClip(subject).thumb !== null, read = bytes ? await videoFrames(bytes, { signal: o.signal, until }).catch((e: unknown) => { o.signal?.throwIfAborted(); if (thumb) return null; throw e; }) : null;
+      if (!read) { if (thumb) continue; throw new Error(UNREAD_VIDEO); }
       until += read.waited;
       read.frames.forEach(({ at, jpeg }, i) => out.push({ name: `frame-${i + 1}.jpg`, mime: "image/jpeg", bytes: jpeg, from: f.name, at }));
       if (read.late) out.push({ name: "frame-late.jpg", mime: "image/jpeg", bytes: new Uint8Array(0), from: f.name, late: true });
@@ -132,7 +178,7 @@ export async function subjectFiles(subject: Subject, get: (asset: string, signal
 export const LOCKED_PDF = "This PDF has a password. Save it without one and start a new test.", UNREAD_PDF = "This PDF couldn’t be read. Save it again and start a new test.";
 export const UNREAD_DOC_PICTURE = "This picture couldn’t be read. Upload it again and start a new test.";
 const unreadDoc = (subject: Subject) => { const mime = readDoc(subject).file?.mime ?? ""; return new Error(mime === PDF ? UNREAD_PDF : isPicture(mime) ? UNREAD_DOC_PICTURE : UNREAD_DOC); };
-const isDoc = (subject: Subject) => { const kind = KINDS[subject.type]?.scene; return kind === "slides" || kind === "paper"; };
+const isDoc = (subject: Subject) => { const kind = docScene(subject.type); return kind === "slides" || kind === "paper"; };
 const json = (name: string, from: string, value: unknown): SceneFile => ({ name, mime: "application/json", bytes: new TextEncoder().encode(JSON.stringify(value)), from });
 /** A picture no larger than anyone could see, or null for one that can't be read to its end. */
 async function sound(bytes: Uint8Array, signal?: AbortSignal): Promise<Uint8Array | null> {
@@ -225,25 +271,58 @@ export async function emailFrom(subject: Subject, files: SceneFile[]): Promise<E
   try { return await emailOf(subject, files.filter((f) => !f.late)); } catch { throw new Error(UNREAD_EMAIL); }
 }
 
+/** Said when one email of a sequence can't be read. The others are nothing without it. */
+export const unreadEmail = (name: string) => `The email “${cutText(name, 60)}” couldn’t be read. Start a new test.`;
+/** The emails of a sequence, in order. Each keeps its own subject line: what the sequence is called is nobody's. */
+export async function emailsFrom(subject: Subject, files: SceneFile[]): Promise<Email[]> {
+  const { preview: _, ...fields } = subject.fields;
+  return await Promise.all(readSeries(subject).emails.map(async (f) => {
+    try { return await emailFrom({ ...subject, title: "", text: undefined, files: [f], fields }, files.filter((x) => x.name === f.name)); }
+    catch { throw new Error(unreadEmail(f.name)); }
+  }));
+}
+
+/** Said when an AI answer test has no answer for one of its people. */
+export const NO_ANSWER = "The assistant’s answer is missing.";
+/** The visit of one of the test's people, in either group. Answers are kept by visit, and a browser knows only who is reading. */
+const visitOf = (setup: Setup, reader: string): string | undefined => {
+  const second = setup.confirm?.personas.findIndex((p) => p.id === reader) ?? -1;
+  return everyVisit(setup).find((v) => v.persona.id === reader)?.id ?? (second < 0 ? undefined : `C${String(second + 1).padStart(2, "0")}`);
+};
 /**
  * The scene for each device, drawn once. An email test passes the email read from its file. A kind that shows each reader their own version
  * has one scene per reader too, worked out from the setup as the report does, so a test taken over by another runner shows everyone the same page.
- * `facts` is what the audit reads of a document.
+ * `o.emails` are a sequence's. `o.answers` gives what each person was answered, by visit: it is asked for when their page is first drawn, as the answers come after the audit.
+ * `facts` is what the audit reads of a document, and `emails` and `files` what its checks read.
  */
-export function scenes(setup: Setup, files: SceneFile[], email?: Email): ((device: Device, reader?: string) => Scene) & { facts: DocFacts | null } {
-  const subject = setup.subject!, { rotates, scene: kind } = kindOf(setup), drawn = new Map<string, Scene>();
+export function scenes(setup: Setup, files: SceneFile[], email?: Email, o: { emails?: Email[]; answers?: () => Record<string, Asked> | undefined } = {}): ((device: Device, reader?: string) => Scene) & { facts: DocFacts | null; emails: Email[]; files: SceneFile[] } {
+  const subject = setup.subject!, { rotates, scene: kind, type } = kindOf(setup), drawn = new Map<string, Scene>();
+  /** What this reader's own version depends on, for the kinds that aren't an ad's words. */
+  const own = (reader?: string): SceneOptions | null => {
+    if (kind === "board") return { place: boardPlace(setup, reader ?? "") };
+    if (kind === "shelf") return { place: boardPlace(setup, reader ?? ""), others: shelfOf(subject).others };
+    if (type === "support") return { turn: exchangeFor(setup, reader ?? "") };
+    if (type === "brandVoice") return {};
+    if (type === "sequence") return { emails: o.emails };
+    if (type !== "aiAnswer") return null;
+    if (reader === undefined) return {};
+    const asked = o.answers?.()?.[visitOf(setup, reader) ?? ""];
+    if (!asked) throw new Error(NO_ANSWER);
+    return { asked };
+  };
   const of = (device: Device, reader?: string) => {
-    const own = rotates ? reader : undefined, key = own === undefined ? device : `${device} ${own}`;
+    const who = rotates ? reader : undefined, key = who === undefined ? device : `${device} ${who}`;
     let s = drawn.get(key);
     if (!s) {
       try {
-        s = kind === "board" ? draw(subject, files, device, email, undefined, { place: boardPlace(setup, own ?? "") }) : draw(subject, files, device, email, own === undefined ? undefined : adShown(setup, own, device));
+        const mine = own(who);
+        s = mine ? draw(subject, files, device, email, undefined, mine) : draw(subject, files, device, email, who === undefined ? undefined : adShown(setup, who, device));
       } catch (e) { throw e instanceof Error && e.message === "unread" ? unreadDoc(subject) : e; }
       drawn.set(key, s);
     }
     return s;
   };
-  return Object.assign(of, { facts: docFacts(subject, files) });
+  return Object.assign(of, { facts: isDoc(subject) ? docFacts(subject, files) : null, emails: o.emails ?? [], files });
 }
 
 // PDF pages, drawn by pdf.js inside WebKit. That needs nothing native besides the browser the runner already has, on a Mac and on Linux,

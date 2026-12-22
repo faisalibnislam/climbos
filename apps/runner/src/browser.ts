@@ -1,10 +1,11 @@
 // One visitor's private browser in the cloud: WebKit, with its own cookies and storage, gone when the visit ends.
-import { differs, extraScripts, imageScale, text, viewport, type Around, type Browser, type Device, type Need, type Page, type Picture, type Point } from "@climbos/engine";
+import { differs, extraScripts, imageScale, sameSite, text, viewport, type Around, type Browser, type Device, type Need, type Page, type Picture, type Point } from "@climbos/engine";
 import { SCENE_HOST, type Scene } from "@climbos/scenes";
 import { webkit, type Browser as Engine, type BrowserContext, type Frame, type Page as Tab, type Request, type Route } from "playwright";
 import sharp from "sharp";
 import { Ears, LISTENS } from "./heard.ts";
 import type { Proxy } from "./net.ts";
+import { CLOSED_PAGE, FORM_PAGE, noForms, NOT_SENT, onward, type Manners, type Said } from "./polite.ts";
 
 export { differs };
 const s = text.scripts;
@@ -62,6 +63,9 @@ export class CloudBrowser implements Browser {
   crashed = false;
   /** The server's answer for the page on screen. */
   status = 200;
+  /** What a site that isn't the team's own says about the page it was last sent to. Anything but "yes" means a page of the study's own is shown instead. */
+  said: Said = "yes";
+  private hops = 0; private going = false; private explained: Request | null = null;
   readonly errors: string[] = [];
   private typed: string[] = [];
   private stopped: string[] = [];
@@ -75,8 +79,8 @@ export class CloudBrowser implements Browser {
   private constructor(readonly device: Device, private need: Need, readonly context: BrowserContext, readonly tab: Tab, private proxy: Proxy, private scene: Scene | undefined,
     /** In a scene: the addresses it asked for outside itself, all refused. */ readonly blocked: string[]) { this.zoom = need === "lowVision" ? 1.5 : 1; this.ears = new Ears(tab); }
 
-  /** With a scene, the browser shows that page on its private host and nothing else. `colorScheme` is the screen's light or dark mode, when the test asks for one. */
-  static async open(engine: Engine, device: Device, need: Need, proxy: Proxy, signal?: AbortSignal, signIn?: string | null, locale = "en-US", scene?: Scene, colorScheme?: "light" | "dark"): Promise<CloudBrowser> {
+  /** With a scene, the browser shows that page on its private host and nothing else. `colorScheme` is the screen's light or dark mode, when the test asks for one. `manners` is for a site that isn't the team's own. */
+  static async open(engine: Engine, device: Device, need: Need, proxy: Proxy, signal?: AbortSignal, signIn?: string | null, locale = "en-US", scene?: Scene, colorScheme?: "light" | "dark", manners?: Manners): Promise<CloudBrowser> {
     const size = viewport(device), zoom = need === "lowVision" ? 1.5 : 1;
     const context = await engine.newContext({
       // Zooming a browser makes the page's own window smaller and its pixels larger. This does the same.
@@ -87,7 +91,7 @@ export class CloudBrowser implements Browser {
     try {
       let browser: CloudBrowser | null = null;
       await context.exposeBinding("__climbPost", (_, m: { kind?: string; label?: string }) => browser?.received(String(m?.kind), String(m?.label ?? "")));
-      await context.addInitScript(guard(device, Boolean(signIn)));
+      await context.addInitScript(manners ? `${noForms.before}\n${guard(device, Boolean(signIn))}\n${noForms.after}` : guard(device, Boolean(signIn)));
       if (need === "screenReader") await context.addInitScript(LISTENS);
       const blocked: string[] = [];
       if (scene) {
@@ -95,6 +99,7 @@ export class CloudBrowser implements Browser {
         await context.route("**/*", (route) => serveScene(route, scene, blocked));
         await context.routeWebSocket(/.*/, (ws) => void ws.close());
       }
+      if (manners && !scene) await context.route("**/*", async (route) => { if (browser) await browser.politely(route, manners).catch(() => {}); else await route.abort("blockedbyclient"); });
       const tab = await context.newPage();
       browser = new CloudBrowser(device, need, context, tab, proxy, scene, blocked);
       browser.listen();
@@ -102,6 +107,32 @@ export class CloudBrowser implements Browser {
       signal?.throwIfAborted();
       return browser;
     } catch (e) { await context.close().catch(() => {}); throw e; }
+  }
+
+  /**
+   * Opens a page of a site that isn't the team's own only when its robots.txt lets it, asking again at every redirect, and never sends a form.
+   * What a page is made of (pictures, scripts, other sites' frames) loads as it always does.
+   */
+  private async politely(route: Route, manners: Manners) {
+    const r = route.request(), url = r.url();
+    if (!r.isNavigationRequest()) return await route.continue();
+    const main = r.frame() === this.tab.mainFrame(), show = (body: string, status = 200) => route.fulfill({ status, contentType: "text/html; charset=utf-8", body });
+    if (main) { this.said = "yes"; this.going = false; }
+    if (r.method() !== "GET" || new URL(url).search === NOT_SENT) { this.hops = 0; return await show(FORM_PAGE); }
+    if (!main && !sameSite(url, this.tab.url())) return await route.continue();
+    const said = await manners.may(url);
+    if (main) this.said = said;
+    if (said !== "yes") { this.hops = 0; return await show(CLOSED_PAGE); }
+    let answer;
+    try { answer = await route.fetch({ maxRedirects: 0, timeout: 45_000 }); }
+    catch (e) { if (main) { this.loadError = this.explain(url, e instanceof Error ? e.message : ""); this.explained = r; } return await route.abort("failed"); }
+    const status = answer.status(), to = answer.headers().location;
+    if (status < 300 || status > 399) { if (main) this.hops = 0; return await route.fulfill({ response: answer }); }
+    if (!to || !URL.canParse(to, url) || ++this.hops > 10) { this.hops = 0; if (main) { this.loadError = "The site kept sending the visit elsewhere."; this.explained = r; } return await route.abort("failed"); }
+    const next = new URL(to, url);
+    if (!next.hash) next.hash = new URL(url).hash;
+    if (main) this.going = true;
+    await show(onward(next.href));
   }
 
   private received(kind: string, label: string) {
@@ -124,6 +155,7 @@ export class CloudBrowser implements Browser {
     this.tab.on("requestfailed", (r) => {
       if (!ours(r)) return;
       if (r === this.pending) this.pending = null;
+      if (r === this.explained) return; // its reason is known already
       const why = r.failure()?.errorText ?? "";
       if (!/cancel|abort|interrupted|blocked by client/i.test(why)) this.loadError = this.explain(r.url(), why);
     });
@@ -159,7 +191,7 @@ export class CloudBrowser implements Browser {
     if (this.proxy.refused.has(host)) throw new CannotOpen(this.explain(url, ""));
     return seconds;
   }
-  private async loading() { return this.pending !== null || (await this.run<string>("return document.readyState")) !== "complete"; }
+  private async loading() { return this.pending !== null || this.going || (await this.run<string>("return document.readyState")) !== "complete"; }
   async settle(since: number, longest = 12): Promise<number> {
     await wait(350);
     while (!this.closed && !this.crashed && !this.loadError && Date.now() - since < longest * 1000 && (await this.loading())) await wait(100);

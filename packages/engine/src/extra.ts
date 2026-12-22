@@ -19,7 +19,7 @@ export type Extra = {
   /** What a wrong email address got as an answer, before anything was sent. */
   wrongEmail?: { page: string; answered: boolean; words: string } | null;
   cookies?: { before: string[]; banner: boolean; accept: string; reject: string; rejectSteps: number; after: string[] | null };
-  raw?: { letters: number; headers: Record<string, string>; robots: string | null; sitemap: boolean };
+  raw?: { letters: number; headers: Record<string, string>; robots: string | null; /** Null when the site asks not to be visited there. */ sitemap: boolean | null };
   /** Google's figures from people who use Chrome, at the 75th percentile. `null`: not enough visits to publish. */
   real?: { lcp: number | null; inp: number | null; cls: number | null; whole: boolean } | null;
 };
@@ -151,7 +151,7 @@ export function extraChecks(x: Extra): Check[] {
     add("scripts", "search", "Text without JavaScript", part >= 0.6 ? "pass" : part >= 0.2 ? "warning" : "fail", part >= 0.6 ? "The home page’s text is there before any script runs." : `About ${Math.round(part * 100)}% of the home page’s text is there before scripts run. Some search engines and AI assistants read only that.`);
     const away = r.robots === null ? [] : turnedAway(r.robots, ["Googlebot", "Bingbot"]), ai = r.robots === null ? [] : turnedAway(r.robots, ["GPTBot", "ClaudeBot", "PerplexityBot", "Google-Extended"]);
     add("robots", "search", "Rules for search engines", away.length ? "fail" : "pass", r.robots === null ? "There is no robots.txt, so every crawler may read the site." : `${away.length ? `robots.txt turns away ${list(away)}.` : "robots.txt lets Google and Bing read the site."}${ai.length ? ` It turns away ${list(ai)}, which may be on purpose.` : " It doesn’t turn AI crawlers away."}`);
-    add("sitemap", "search", "Sitemap", r.sitemap ? "pass" : "warning", r.sitemap ? "Found." : "None at the usual address, and robots.txt names none.");
+    if (r.sitemap !== null) add("sitemap", "search", "Sitemap", r.sitemap ? "pass" : "warning", r.sitemap ? "Found." : "None at the usual address, and robots.txt names none.");
     const types = [...new Set(x.facts.flatMap((f) => f.jsonLd))];
     add("data", "search", "Structured data", types.length ? "pass" : "warning", types.length ? `Found: ${list(types.slice(0, 6))}.` : "None found. It helps search engines show prices, opening times and ratings.");
     const missing = ([["strict-transport-security", "Always use HTTPS (Strict-Transport-Security)"], ["content-security-policy", "Which scripts may run (Content-Security-Policy)"], ["x-content-type-options", "Don’t guess file types (X-Content-Type-Options)"], ["referrer-policy", "What other sites learn about your visitors (Referrer-Policy)"]] as const).filter(([k]) => !h(k)).map(([, t]): string => t);

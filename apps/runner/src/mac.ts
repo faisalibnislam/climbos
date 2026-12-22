@@ -7,7 +7,7 @@ import type { ReadableStream } from "node:stream/web";
 import { CloudError } from "@climbos/cloud/client";
 import { ChatBrain, chatApp, chatSummary, ClaudeError, StreamReader, WrongAnswer, type Brain, type Run, type Subject } from "@climbos/engine";
 import { clean, parseEml } from "@climbos/email";
-import { scene, SCENE_URL } from "@climbos/scenes";
+import { scene, SCENE_URL, type Scene } from "@climbos/scenes";
 import { startErrors } from "@climbos/errors/node";
 import { CloudBrowser, launch } from "./browser.ts";
 import type { Cloud } from "./gateway.ts";
@@ -177,6 +177,10 @@ const TINY_POST: Subject = { type: "socialAd", title: "Kettles", text: "Tea in a
 const TINY_PAPER: Subject = { type: "proposal", title: "Offer", text: "We build it for $4,800.", files: [], fields: { seed: "check" } };
 const TINY_JOB: Subject = { type: "jobPost", title: "Night baker", text: "You bake bread by hand.", files: [], fields: { company: "Larkfield Bakery", seed: "check" } };
 const TINY_SLIDES: Subject = { type: "deck", title: "Deck", files: [{ name: "a.pdf", mime: "application/pdf", size: 1, asset: "a" }], fields: { seed: "check" } };
+/** The smallest app listing, sequence and support exchange: their pages use the built-in apps, the inbox and the sheets. */
+const TINY_APP: Subject = { type: "appListing", title: "Loaf Timer", text: "Know when bread is ready.", files: [], fields: { term: "timer", seed: "check" } };
+const TINY_SERIES: Subject = { type: "sequence", title: "Welcome", files: ["a.eml", "b.eml", "c.eml"].map((name) => ({ name, mime: "message/rfc822", size: 1, asset: name })), fields: { gaps: "0,2,4", seed: "check" } };
+const TINY_REPLY: Subject = { type: "support", title: "Replies", text: "=== Exchange 1 ===\nWhere is my parcel?\n--- reply ---\nIt comes on Friday.", files: [], fields: { seed: "check" } };
 
 async function main() {
   startErrors({ app: "helper" }); // off unless the Mac app passes SENTRY_DSN, which a release build only does when it has one
@@ -209,13 +213,21 @@ async function main() {
     // A PowerPoint file unpacked in its own window, then the scenes of a deck, a document and a job site.
     console.log(`office: ${await tinyOffice(browser)} parts`);
     const slides = scene(TINY_SLIDES, [{ name: "page-1.png", mime: "image/png", bytes: pdf.pages[0]!, from: "a.pdf" }], "desktop");
-    for (const [name, page, part] of [["slides", slides, ".sheet img.drawn"], ["paper", scene(TINY_PAPER, [], "desktop"), ".sheet p"], ["board", scene(TINY_JOB, [], "desktop"), "a.job"]] as const) {
+    const drawn = async (name: string, page: Scene, part: string, at = SCENE_URL) => {
       const reader = await CloudBrowser.open(browser, "desktop", "none", proxy, undefined, null, "en-US", page);
-      await reader.open(SCENE_URL);
+      await reader.open(at);
       if (!(await reader.run<number>("return document.querySelectorAll(part).length", { part }))) throw new Error(`The ${name} scene wasn’t drawn.`);
       await reader.close();
-    }
+    };
+    await drawn("slides", slides, ".sheet img.drawn");
+    await drawn("paper", scene(TINY_PAPER, [], "desktop"), ".sheet p");
+    await drawn("board", scene(TINY_JOB, [], "desktop"), "a.job");
     console.log("docs: slides paper board");
+    // A shelf of apps, the last day of a sequence, and a support reply.
+    await drawn("shelf", scene(TINY_APP, [], "desktop"), "a.name");
+    await drawn("series", scene(TINY_SERIES, [], "desktop", undefined, undefined, { emails: [email, email, email] }), 'a[href="/d/3/email"]', new URL("/d/3/", SCENE_URL).href);
+    await drawn("sheets", scene(TINY_REPLY, [], "desktop", undefined, undefined, { turn: 0 }), ".sheet p");
+    console.log("more: shelf series sheets");
     await browser.close(); await proxy.close();
     return;
   }
