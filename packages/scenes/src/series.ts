@@ -2,7 +2,7 @@
 // so what is counted there is counted as in any email test. The first day keeps a single email's addresses.
 import { dayPath, INBOX, readSeries, SERIES, type Device, type Subject } from "@climbos/engine";
 import type { Email } from "@climbos/email";
-import { inboxScene } from "./inbox.ts";
+import { inboxScene, othersOf, subjectOf, type Other } from "./inbox.ts";
 import type { Scene, SceneFile } from "./index.ts";
 
 /** Every day's pages in one scene, which opens on the first. The audit reads the first email. Throws "unread" without an email, so it never plays blank. */
@@ -11,11 +11,15 @@ export function seriesScene(subject: Subject, files: SceneFile[], device: Device
   if (!all.length) throw new Error("unread");
   // An email without a subject mustn't show what the sequence is called: no reader would see that.
   const mail = { ...subject, title: "" }, sent = all.map((_, i) => gaps[i] ?? (gaps.at(-1) ?? 0) + 2 * (i - Math.max(0, gaps.length - 1)));
+  const shown: { on: number; others: Other[] }[] = [];
   const days = all.map((email, i) => {
-    const n = i + 1, under = dayPath(n);
+    const n = i + 1, under = dayPath(n), own = n === 1 ? seed : `${seed}:day:${n}`, on = sent[i]!;
+    // Nobody gets the same other email twice while there are more, and one that comes back is as old as it would be.
+    const around = othersOf(own, inbox, subjectOf(email), shown.flatMap((d) => d.others.map((f) => ({ ...f, age: f.age + on - d.on }))));
+    shown.push({ on, others: around.others });
     return inboxScene(mail, files, device, email, inbox, {
       // The report reads an email's subject from here.
-      under, seed: n === 1 ? seed : `${seed}:day:${n}`, title: `Email ${n} of ${all.length}: ${email.subject.trim() || "(no subject)"}`,
+      under, seed: own, around, title: `Email ${n} of ${all.length}: ${email.subject.trim() || "(no subject)"}`,
       earlier: all.slice(0, i).map((e, k) => ({ email: e, days: sent[i]! - sent[k]!, href: `${under}/earlier/${k + 1}` })),
     });
   });

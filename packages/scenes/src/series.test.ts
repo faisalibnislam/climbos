@@ -78,6 +78,27 @@ describe("the days of a sequence", () => {
     expect(others(page(s, "/d/2/"))).toHaveLength(8);
     expect(others(page(s, "/d/2/"))).not.toEqual(others(s.html)); expect(others(page(s, "/d/3/"))).not.toEqual(others(page(s, "/d/2/")));
   });
+  it("leave out what the days before showed, while there are others", () => {
+    const seven = Array.from({ length: 7 }, (_, i) => email(i + 1)), gaps = [0, 1, 3, 3, 8, 20, 21];
+    const ages = (inbox: string, when: string) => {
+      // Opened on Monday the 22nd, or at work on Wednesday the 24th.
+      const today = inbox === "work" ? 24 : 22, week = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].indexOf(when);
+      return /AM$/.test(when) ? 0 : when === "Yesterday" ? 1 : week >= 0 ? (new Date(Date.UTC(2025, 11, today)).getUTCDay() - week + 7) % 7 : (Date.UTC(2025, 11, today) - Date.parse(`${when} 2025 UTC`)) / 864e5;
+    };
+    for (const inbox of ["personal", "work"]) for (let k = 0; k < 12; k++) {
+      const d = draw(seven, subject({ files: files(7) }, { seed: `r${k}`, inbox, gaps: gaps.join(",") })), first = new Map<string, number>();
+      for (let day = 1; day <= 7; day++) {
+        const html = day === 1 ? d.html : page(d, `/d/${day}/`), others = [...html.matchAll(/href="([^"]*\/other\/\d)".*?class="sub"[^>]*>([^<]*).*?class="when">([^<]*)/g)].map((m) => ({ to: m[1]!, about: m[2]!, sent: gaps[day - 1]! - ages(inbox, m[3]!) }));
+        expect(others).toHaveLength(8); expect(new Set(others.map((o) => o.about)).size).toBe(8);
+        for (const o of others) {
+          // The five days that 40 emails last for repeat none, and one that comes back later has the date it had.
+          if (day <= 5) expect(first.has(o.about), `${inbox} ${k} day ${day}: ${o.about}`).toBe(false);
+          expect(o.sent, o.about).toBe(first.get(o.about) ?? o.sent); first.set(o.about, o.sent);
+          expect(page(d, o.to)).toContain(`<title>${o.about}</title>`);
+        }
+      }
+    }
+  });
   it("say which email it is in the title of its page, and nowhere on it", () => {
     expect([titleOf(page(s, "/email")), titleOf(page(s, "/d/2/email")), titleOf(page(s, "/d/3/email"))]).toEqual([1, 2, 3].map((n) => `Email ${n} of 3: Letter number ${n}`));
     for (const p of pages(s)) expect(page(s, p).replace(/<title>.*?<\/title>/, ""), p).not.toMatch(/Email \d of|Welcome series/);

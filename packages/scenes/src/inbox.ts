@@ -1,9 +1,9 @@
 // An email under test, shown in a plain made-up mail app among other emails. The pages' paths say what each reader
 // did (INBOX in the engine), so nothing is asked of them. No script, no logo, system fonts, grey and one blue.
-import { INBOX, type Device, type Subject } from "@climbos/engine";
+import { INBOX, INBOX_OTHERS, type Device, type Subject } from "@climbos/engine";
 import { clean, previewOf, type Email } from "@climbos/email";
 import { escape } from "./html.ts";
-import { fillers, hash, mulberry32, timeAt, type InboxType } from "./fillers.ts";
+import { fillers, hash, mulberry32, timeAt, type Filler, type InboxType } from "./fillers.ts";
 import { shown as isPicture, typed } from "./picture.ts";
 import type { Scene, SceneFile } from "./index.ts";
 
@@ -159,11 +159,11 @@ export function isUnsubscribe(href: string, text: string, header: string | null)
 const NOWHERE = "/nowhere";
 const html = (bytes: string): SceneFile => ({ name: "page.html", mime: "text/html", bytes: new TextEncoder().encode(bytes) });
 
-const subjectOf = (email: Email, spare = "") => email.subject.trim() || spare.trim() || "(no subject)";
+export const subjectOf = (email: Email, spare = "") => email.subject.trim() || spare.trim() || "(no subject)";
 const senderOf = (email: Email) => email.fromName.trim() || email.fromAddress.trim() || "Unknown sender";
 
-/** One day of a sequence: `under` is where its pages are, `seed` picks its other emails, `title` is what its email's page is called, and `earlier` are the emails that came before, `days` ago, each a page of its own at `href`. */
-export type InboxDay = { under?: string; seed?: string; title?: string; earlier?: { email: Email; days: number; href: string }[] };
+/** One day of a sequence: `under` is where its pages are, `seed` picks its other emails, `around` are those when they are picked already (othersOf), `title` is what its email's page is called, and `earlier` are the emails that came before, `days` ago, each a page of its own at `href`. */
+export type InboxDay = { under?: string; seed?: string; title?: string; around?: Around; earlier?: { email: Email; days: number; href: string }[] };
 
 /** The day in December each inbox is opened on, which its own times fit: a Monday, or a Wednesday at work. Days before it that are nearer than `named` are called by their name. */
 const TODAY: Record<InboxType, { date: number; named: number }> = { personal: { date: 22, named: 5 }, work: { date: 24, named: 7 }, press: { date: 22, named: 4 } };
@@ -179,25 +179,42 @@ const dayName = (inbox: InboxType, age: number) => dateOf(inbox, age).toLocaleDa
 const dayDate = (inbox: InboxType, age: number) => dateOf(inbox, age).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
 const whenOf = (inbox: InboxType, age: number, today: string) => (age <= 0 ? today : age === 1 ? "Yesterday" : age < TODAY[inbox].named ? dayName(inbox, age) : dayDate(inbox, age));
 
+/** Another email in the list and how many days ago it came. */
+export type Other = Filler & { age: number };
+/** The other emails of an inbox, and the row the tested one takes among them, from 0. */
+export type Around = { at: number; others: Other[] };
+/**
+ * The emails around the tested one (`title`). In a sequence, `seen` is what the days before showed, with its age today: others are picked as long as there are any,
+ * and after that the latest of those come back under the date they had.
+ */
+export function othersOf(seed: string, inbox: InboxType, title: string, seen: Other[] = []): Around {
+  const fresh = fillers(seed, inbox, undefined, title, seen.map((f) => f.address)), at = Math.min(1 + Math.floor(mulberry32(hash(`row:${seed}`))() * 5), fresh.length);
+  const back = seen.filter((f, i) => seen.findIndex((x) => x.address === f.address) === i && f.subject.toLowerCase() !== title.toLowerCase()).sort((a, b) => a.age - b.age).slice(0, INBOX_OTHERS - fresh.length);
+  return {
+    at, others: [
+      ...fresh.map((f, i) => { const time = timeAt(inbox, i < at ? i : i + 1); return { ...f, time, age: ageOf(inbox, time) }; }),
+      ...back.map((f) => ({ ...f, time: whenOf(inbox, f.age, timeAt(inbox, at)) })),
+    ],
+  };
+}
+
 /** The inbox for an email kind: a list of 9, the email itself, reply, spam, delete, each link, and each other email. */
 export function inboxScene(subject: Subject, files: SceneFile[], device: Device, email: Email, inbox: InboxType = "personal", o: InboxDay = {}): Scene {
   const under = o.under ?? "", IN = Object.fromEntries(Object.entries(INBOX).map(([k, p]) => [k, under + p])) as Record<keyof typeof INBOX, string>;
   const seed = o.seed ?? subject.fields.seed ?? subject.title;
   const title = subjectOf(email, subject.title), name = senderOf(email);
-  const others = fillers(seed, inbox, undefined, title);
-  const at = Math.min(1 + Math.floor(mulberry32(hash(`row:${seed}`))() * 5), others.length);
-  const rows: Row[] = others.map((f, i) => ({ ...f, href: `${IN.other}${i + 1}` }));
-  rows.splice(at, 0, { from: name, address: email.fromAddress, subject: title, preview: previewOf(email), time: "", unread: true, href: IN.email });
-  rows.forEach((r, i) => { r.time = timeAt(inbox, i); });
+  const { at, others } = o.around ?? othersOf(seed, inbox, title), today = timeAt(inbox, at);
+  const rows: (Row & { age: number })[] = others.map((f, i) => ({ ...f, href: `${IN.other}${i + 1}` }));
+  const age = ageOf(inbox, today);
+  rows.splice(at, 0, { from: name, address: email.fromAddress, subject: title, preview: previewOf(email), time: today, unread: true, href: IN.email, age });
   // What came on the days before stands where its age puts it, below the new one. Of two as old, the later email comes first.
-  const age = ageOf(inbox, rows[at]!.time), before = (o.earlier ?? []).map((e): Row & { age: number } => {
+  const before = (o.earlier ?? []).map((e): Row & { age: number } => {
     const old = age + e.days;
-    return { from: senderOf(e.email), address: e.email.fromAddress, subject: subjectOf(e.email), preview: previewOf(e.email), time: whenOf(inbox, old, rows[at]!.time), unread: false, href: e.href, age: old };
+    return { from: senderOf(e.email), address: e.email.fromAddress, subject: subjectOf(e.email), preview: previewOf(e.email), time: whenOf(inbox, old, today), unread: false, href: e.href, age: old };
   }).reverse();
-  if (before.length) rows.splice(at + 1, Infinity, ...[...rows.slice(at + 1).map((r) => ({ ...r, age: ageOf(inbox, r.time) })), ...before].sort((a, b) => a.age - b.age).map(({ age: _, ...r }) => r));
+  if (before.length) rows.splice(at + 1, Infinity, ...[...rows.slice(at + 1), ...before].sort((a, b) => a.age - b.age));
   const c: Ctx = { device, css: BASE + (device === "phone" ? PHONE : DESKTOP) + DARK, unread: rows.filter((r) => r.unread).length, home: IN.list };
   const out = new Map<string, SceneFile>();
-  const time = rows[at]!.time;
 
   // Pictures: inline ones from the email itself, remote ones only when the web server fetched them at start.
   // Each is shown only when its bytes are a picture and its own header gives a sane size.
@@ -237,7 +254,7 @@ export function inboxScene(subject: Subject, files: SceneFile[], device: Device,
 
   const bar = `<header class="bar"><a class="back" href="${IN.list}">‹ Inbox</a><span class="acts"><a href="${IN.reply}">Reply</a><a href="${IN.spam}">Report spam</a><a href="${IN.deleted}">Delete</a></span></header>`;
   const letter = (inside: string) => `<div class="box">${inside.trim() ? `<div class="mail">${inside}</div>` : `<p class="empty">This email has no text.</p>`}</div>`;
-  out.set(IN.email, html(doc(c, o.title ?? title, `${bar}${head(title, name, email.fromAddress, time)}${letter(cleaned.html)}`, { full: true, css: cleaned.css })));
+  out.set(IN.email, html(doc(c, o.title ?? title, `${bar}${head(title, name, email.fromAddress, today)}${letter(cleaned.html)}`, { full: true, css: cleaned.css })));
 
   const to = email.replyTo || email.fromAddress || name;
   const re = /^re:/i.test(title) ? title : `Re: ${title}`;
