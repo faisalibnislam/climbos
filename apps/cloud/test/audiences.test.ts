@@ -70,6 +70,8 @@ describe("audience tests", () => {
     expect(study.audiences.map((x) => [x.name, x.run, x.test?.status])).toEqual([["IT buyers", s.tests[0]!.uuid, "queued"], ["Students", s.tests[1]!.uuid, "queued"]]);
     // The site remembers its audiences for "Test all audiences".
     expect((await t.query(i.projects.tests, { ...a, host: "example.com" })).audiences.map((x) => x.name)).toEqual(["IT buyers", "Students"]);
+    // Each test names its audience by id as well, since two can share a name.
+    expect((await t.query(i.projects.tests, { ...a, host: "example.com" })).tests.map((x) => [x.audience, x.audienceSet]).sort()).toEqual(s.tests.map((x) => [x.audience.name, x.audience.set]).sort());
     // A test of one group records it too.
     const one = { ...a, uuid: uuid(), body: "{}", host: "example.com", visitors: 3, limit: DOLLAR, date: Date.now(), source: "web" as const, place: "cloud" as const, audience: { set: "built-in", name: "Everyday people" } };
     expect(await t.mutation(i.runs.create, one)).toMatchObject({ audience: { set: "built-in", name: "Everyday people" }, study: null });
