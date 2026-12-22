@@ -267,6 +267,8 @@ describe("a Page's own posts", () => {
     expect(bearers()).toEqual(["fake-meta-long", "fake-page-5001", "fake-meta-long", "fake-page-5001"]);
     expect(asked(sent[1]!).get("fields")).toBe("message,created_time,full_picture");
     expect(asked(sent[1]!).get("limit")).toBe("25");
+    // Never the feed: visitors' posts are in it.
+    expect(new URL(sent[1]!.url).pathname).toBe("/v27.0/5001/published_posts");
     expect(await t.action(internal.meta.posts, { ...at, page: "5002" })).toEqual({ items: [] });
   });
   test("a time is read however Meta writes it, and a post without one isn't listed", async () => {

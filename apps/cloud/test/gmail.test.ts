@@ -18,6 +18,8 @@ const ATTACHED = { code: "forbidden", message: "That email has another email att
 beforeEach(begin);
 afterEach(() => {
   for (const s of sent) {
+    // Renewing a token that ran out.
+    if (s.method === "POST" && s.url === "https://oauth2.googleapis.com/token") continue;
     expect(s.method).toBe("GET");
     expect(s.url).toMatch(/^https:\/\/gmail\.googleapis\.com\/gmail\/v1\/users\/me\//);
     expect(s.url).not.toMatch(/format=full|fake-/);
@@ -540,9 +542,14 @@ describe("through a connection", () => {
     expect((await problem(t.action(internal.gmail.list, { ...at, token: people[0]!.token, box: "sent" }))).message).toBe("Only the person who connected this mailbox can open it.");
     expect(sent).toEqual([]);
   });
-  test("a 401 on the way ends the connection", async () => {
-    const { t, at } = await ready();
-    instead.push(null, reply({ error: { code: 401, status: "UNAUTHENTICATED" } }, 401));
+  test("a token that runs out on the way is renewed, and one refused again ends the connection", async () => {
+    const { t, at } = await ready(), no = () => reply({ error: { code: 401, status: "UNAUTHENTICATED" } }, 401), list = async () => (await t.action(internal.gmail.list, { ...at, box: "sent" })).items.map((m) => m.id), all = await list();
+    instead.push(null, no());
+    expect(await list()).toEqual(all);
+    expect(sent.filter((s) => s.url.endsWith("/token"))).toHaveLength(1);
+    expect(await t.run(async (c) => (await c.db.get(at.id))?.ended)).toBeFalsy();
+    const real = globalThis.fetch;
+    globalThis.fetch = (async (url: string, init?: RequestInit) => (/\/messages\/\w/.test(url) ? no() : await real(url, init))) as typeof fetch;
     expect((await problem(t.action(internal.gmail.list, { ...at, box: "sent" }))).code).toBe("ended");
     expect(await t.run(async (c) => (await c.db.get(at.id))?.ended)).toBeTruthy();
   });

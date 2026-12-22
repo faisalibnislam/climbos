@@ -628,14 +628,79 @@ describe("renewing", () => {
     const LIST = { gmail: "https://gmail.googleapis.com/gmail/v1/users/me/messages", meta: "https://graph.facebook.com/v27.0/me/accounts" };
     const dead = { gmail: () => json({ error: { status: "UNAUTHENTICATED" } }, 401), meta: () => json({ error: { code: 190 } }, 400) };
     const held = async (provider: "gmail" | "meta") => { const { t, owner } = await ready(), id = await seedConnection(t, { team: owner.team, user: owner.user, provider }); return { t, owner, id, use: await open(t, owner, id, provider) }; };
-    test.each(["gmail", "meta"] as const)("%s: ends it", async (provider) => {
-      const { t, owner, id, use } = await held(provider);
-      fetched.mockImplementation(async () => dead[provider]());
-      expect((await use.ask(LIST[provider])).status).toBe(provider === "gmail" ? 401 : 400);
-      expect(new Headers(fetched.mock.calls[0]![1].headers).get("authorization")).toBe(`Bearer ${use.access}`);
-      expect(await row(t, id)).toMatchObject({ ended: { why: "refused" }, last: { ok: false, code: provider === "gmail" ? "UNAUTHENTICATED" : "190" } });
-      expect((await problem(open(t, owner, id, provider))).code).toBe("ended");
+    const bearers = () => fetched.mock.calls.filter(([u]) => !u.includes("/token")).map(([, x]) => new Headers(x.headers).get("authorization"));
+    /** Google's API takes only the tokens given, and its sign-in answers as usual or as told. */
+    const takes = (good: string[], renewal?: () => Response) => fetched.mockImplementation(async (u, init) => {
+      if (u.includes("/token")) return renewal?.() ?? fakeFetch(u, init);
+      return good.some((x) => new Headers(init.headers).get("authorization") === `Bearer ${x}`) ? json({ messages: [] }) : dead.gmail();
+    });
+    test("meta: ends it at once, as there is nothing to renew", async () => {
+      const { t, owner, id, use } = await held("meta");
+      fetched.mockImplementation(async () => dead.meta());
+      expect((await use.ask(LIST.meta)).status).toBe(400);
+      expect(bearers()).toEqual([`Bearer ${use.access}`]);
+      expect(await row(t, id)).toMatchObject({ ended: { why: "refused" }, last: { ok: false, code: "190" } });
+      expect((await problem(open(t, owner, id, "meta"))).code).toBe("ended");
       expect(fetched).toHaveBeenCalledTimes(1);
+    });
+    test("google: a token that ran out during a slow action is renewed once, and the connection stays", async () => {
+      const { t, owner } = await ready(), id = await seedConnection(t, { team: owner.team, user: owner.user, provider: "gmail", expiresAt: Date.now() + 61_000 }), use = await open(t, owner, id);
+      vi.setSystemTime(Date.now() + 62_000);
+      takes(["fake-access-2"]);
+      expect((await use.ask(LIST.gmail)).status).toBe(200);
+      expect((await use.ask(LIST.gmail)).status).toBe(200);
+      expect(bearers()).toEqual(["Bearer fake-access-1", "Bearer fake-access-2", "Bearer fake-access-2"]);
+      expect(asked("/token")).toBe(1);
+      expect((await row(t, id))!.ended).toBeUndefined();
+      expect(await inside(t, id)).toMatchObject({ access: "fake-access-2", refresh: "fake-refresh-1" });
+    });
+    test("google: several refused at once renew once", async () => {
+      const { t, id, use } = await held("gmail");
+      takes(["fake-access-2"]);
+      expect((await Promise.all([1, 2, 3].map(() => use.ask(LIST.gmail)))).map((x) => x.status)).toEqual([200, 200, 200]);
+      expect(asked("/token")).toBe(1);
+      expect((await row(t, id))!.ended).toBeUndefined();
+    });
+    test("google: a token refused before its time is replaced, even by one that ends sooner, and a second use takes the new one", async () => {
+      const { t, owner, id, use } = await held("gmail"), other = await open(t, owner, id);
+      takes(["fake-access-new"], () => json({ access_token: "fake-access-new", expires_in: 60 }));
+      expect((await use.ask(LIST.gmail)).status).toBe(200);
+      expect((await inside(t, id)).access).toBe("fake-access-new");
+      expect((await other.ask(LIST.gmail)).status).toBe(200);
+      expect(asked("/token")).toBe(1);
+    });
+    test("google: the renewed token refused as well ends it", async () => {
+      const { t, owner, id, use } = await held("gmail");
+      takes([]);
+      expect((await use.ask(LIST.gmail)).status).toBe(401);
+      expect([bearers().length, asked("/token")]).toEqual([2, 1]);
+      expect(await row(t, id)).toMatchObject({ ended: { why: "refused" }, last: { ok: false, code: "UNAUTHENTICATED" } });
+      expect((await problem(open(t, owner, id))).code).toBe("ended");
+    });
+    test("google: a renewal that is refused ends it, and one that fails doesn't", async () => {
+      const { t, id, use } = await held("gmail");
+      for (const [answer, code] of [[() => json({}, 503), "provider"], [() => json({ error: "invalid_client" }, 401), "provider"]] as const) {
+        takes([], answer);
+        expect((await problem(use.ask(LIST.gmail))).code).toBe(code);
+        expect((await row(t, id))!.ended).toBeUndefined();
+      }
+      takes([], () => json({ error: "invalid_grant" }, 400));
+      expect(await problem(use.ask(LIST.gmail))).toEqual({ code: "ended", message: ENDED });
+      expect(await row(t, id)).toMatchObject({ ended: { why: "refused" }, last: { ok: false, code: "invalid_grant" } });
+    });
+    test("google: disconnected meanwhile, nothing is renewed", async () => {
+      const { t, owner, id, use } = await held("gmail");
+      await t.mutation(i.connections.remove, { ...at(owner), id });
+      takes([]);
+      expect((await use.ask(LIST.gmail)).status).toBe(401);
+      expect(asked("/token")).toBe(0);
+    });
+    test("a Page's token only reads", async () => {
+      const { use } = await held("meta");
+      expect((await use.ask(LIST.meta, { token: "fake-page-5001" })).status).toBe(200);
+      fetched.mockClear();
+      for (const method of ["DELETE", "POST"] as const) expect((await problem(use.ask("https://graph.facebook.com/v27.0/me/permissions", { method, token: "fake-page-5001" }))).code).toBe("read_only");
+      expect(fetched).toHaveBeenCalledTimes(0);
     });
     test("any other trouble doesn't", async () => {
       const { t, id, use } = await held("gmail");
@@ -654,14 +719,14 @@ describe("renewing", () => {
         expect(fetched.mock.calls.map(([, x]) => new Headers(x.headers).get("authorization"))).toEqual(["Bearer fake-access-1", `Bearer ${how === "again" ? "fake-access-1" : "fake-access-new"}`]);
         expect((await row(t, id))!.ended).toBeUndefined();
         // The newer one refused as well is the end of it.
-        fetched.mockImplementation(async () => dead.gmail());
+        takes([]);
         await use.ask(LIST.gmail);
         expect((await row(t, id))!.ended!.why).toBe("refused");
       }
     });
     test("one just renewed by this very use can be ended too", async () => {
       const { t, owner, id } = await stale(), use = await open(t, owner, id);
-      fetched.mockImplementation(async () => dead.gmail());
+      takes([]);
       await use.ask(LIST.gmail);
       expect((await row(t, id))!.ended!.why).toBe("refused");
     });

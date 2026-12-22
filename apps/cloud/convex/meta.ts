@@ -104,7 +104,7 @@ async function zoneOf(ask: Asker, ad: string): Promise<string> {
   return /^\d{1,20}$/.test(account) ? oneLine((await get(ask, `act_${account}`, { fields: "timezone_name" })).timezone_name) : "";
 }
 
-// A Page's own posts. Never who wrote under them or what they said.
+// A Page's own posts, from `published_posts`: Meta calls that "All published posts by this page", and `pages_read_engagement` opens what the Page itself posted. `feed` holds visitors' posts too. Never who wrote under them or what they said.
 
 const POST = /^\d{1,20}_\d{1,20}$/;
 const pageId = (x: string) => (/^\d{1,20}$/.test(x) ? x : fail("invalid", "That isn’t a Page climbOS can read."));
@@ -146,7 +146,7 @@ async function asPage(ask: Asker, page: string): Promise<{ name: string; ask: As
 export async function postsOf(ask: Asker, page: string, after?: string): Promise<{ items: { id: string; text: string; at: number }[]; next?: string }> {
   pageId(page);
   if (after !== undefined && !CURSOR.test(after)) fail("invalid", "That isn’t a place in the list.");
-  const body = await get((await asPage(ask, page)).ask, `${page}/posts`, { fields: "message,created_time,full_picture", limit: "25", ...(after ? { after } : {}) }, pageGone), next = nextOf(body);
+  const body = await get((await asPage(ask, page)).ask, `${page}/published_posts`, { fields: "message,created_time,full_picture", limit: "25", ...(after ? { after } : {}) }, pageGone), next = nextOf(body);
   const items = list(body.data).map(bag).flatMap((p) => { const id = str(p.id), at = timeOf(p.created_time); return POST.test(id) && at !== null ? [{ id, text: short(p.message, 80), at }] : []; });
   return { items, ...(next ? { next } : {}) };
 }

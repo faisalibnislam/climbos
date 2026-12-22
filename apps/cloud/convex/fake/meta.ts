@@ -48,7 +48,7 @@ function paged(url: URL, rows: Row[]): Response {
 }
 /** A Page's posts, one of them, and its numbers. Only the Page's own token opens them. */
 function pagePosts(url: URL, path: string, bearer: string): Response | null {
-  const [, page, post, list, insights] = /^(\d+)(_\d+)?(?:(\/posts)|(\/insights))?$/.exec(path) ?? [];
+  const [, page, post, list, insights] = /^(\d+)(_\d+)?(?:(\/published_posts)|(\/insights))?$/.exec(path) ?? [];
   if (!page || Boolean(post) === Boolean(list)) return null;
   if (bearer !== `Bearer fake-page-${page}`) return refused(210, 403);
   if (list) return paged(url, POSTS.filter((p) => String(p.id).startsWith(`${page}_`)));

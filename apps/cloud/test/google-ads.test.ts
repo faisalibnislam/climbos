@@ -11,6 +11,8 @@ beforeEach(begin);
 const everything: string[] = [];
 afterEach(() => {
   for (const s of sent) {
+    // Renewing a token that ran out.
+    if (s.method === "POST" && s.url === "https://oauth2.googleapis.com/token") continue;
     everything.push(s.body);
     expect(s.url).not.toContain("fake-");
     if (s.url.endsWith("customers:listAccessibleCustomers")) expect(s.method).toBe("GET");
@@ -259,7 +261,7 @@ describe("through a connection", () => {
       expect((await problem(t.action(internal.googleAds.accounts, at))).message).toMatch(/then try again\.$/);
       expect((await t.run((c) => c.db.get(id)))!.ended).toBeUndefined();
     }
-    answers(no("OAUTH_TOKEN_REVOKED"));
+    answers(no("OAUTH_TOKEN_REVOKED"), { access_token: "fake-access-2", expires_in: 3600 }, no("OAUTH_TOKEN_REVOKED"));
     expect((await problem(t.action(internal.googleAds.accounts, at))).code).toBe("ended");
     expect((await t.run((c) => c.db.get(id)))!.ended).toMatchObject({ why: "refused" });
   });
