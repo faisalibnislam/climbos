@@ -1,6 +1,7 @@
 "use client";
 // Comments on a report: threads on problems, visitors' steps, highlighted text and the report itself, a panel that lists them,
 // and the bell for replies, mentions and assignments. Only people in the team see any of it; shared links never do.
+import { cut } from "@climbos/cloud/cut";
 import { Popover } from "@base-ui/react/popover";
 import { useRouter, useSearchParams } from "next/navigation";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
@@ -131,7 +132,7 @@ export function useTextComments(root: RefObject<HTMLElement | null>, tab: string
       const range = s.getRangeAt(0), quote = s.toString().replace(/\s+/g, " ").trim();
       if (!el.contains(range.commonAncestorContainer) || quote.length < 2 || (range.commonAncestorContainer instanceof Element ? range.commonAncestorContainer : range.commonAncestorContainer.parentElement)?.closest("input, textarea, [data-no-quote]")) return setChosen(null);
       const box = range.getBoundingClientRect();
-      setChosen({ quote: quote.slice(0, 500), x: Math.min(innerWidth - 120, Math.max(8, box.left + box.width / 2 - 48)), y: box.top > 48 ? box.top - 40 : box.bottom + 8 });
+      setChosen({ quote: cut(quote, 500), x: Math.min(innerWidth - 120, Math.max(8, box.left + box.width / 2 - 48)), y: box.top > 48 ? box.top - 40 : box.bottom + 8 });
     };
     const up = () => setTimeout(look, 0), gone = () => { if (getSelection()?.isCollapsed) setChosen(null); };
     document.addEventListener("mouseup", up); document.addEventListener("keyup", up); document.addEventListener("selectionchange", gone);

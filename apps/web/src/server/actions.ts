@@ -1,5 +1,6 @@
 // Everything a signed-in browser may ask for. The Mac app shows the same pages, so it asks in the same way. `direct` goes straight to the backend, which checks who is asking.
 // `custom` needs work here first: a cookie, a check, a picture or another service.
+import { cut } from "@climbos/cloud/cut";
 import { decide, open as openChat, say } from "./assistant";
 import "server-only";
 import { createHmac } from "node:crypto";
@@ -122,13 +123,13 @@ export const custom = {
   },
   /** Smart search, in two steps so the page can say what is happening: the question as filters, then the best matches. Both are one action in Spending. */
   "search.plan": async (a: Ask, p: { team: Team; query: string }) => {
-    const token = signedIn(a), query = searchText(p.query), what = act("search", `Searched: ${query.length > 70 ? `${query.slice(0, 70)}…` : query}`);
+    const token = signedIn(a), query = searchText(p.query), what = act("search", `Searched: ${query.length > 70 ? `${cut(query, 70)}…` : query}`);
     return { act: what.id, plan: await plainly(() => planSearch(gateway(token, p.team, what), query, new Date().toISOString().slice(0, 10), a.request.signal)) };
   },
   "search.rank": async (a: Ask, p: { team: Team; query: string; act: string; plan: Plan }) => {
     const token = signedIn(a), query = searchText(p.query), plan = planShape.parse(p.plan), id = z.uuid().parse(p.act);
     const found = await cloud("search.candidates", { token, team: p.team, ...plan });
-    const what = { id, label: `Searched: ${query.length > 70 ? `${query.slice(0, 70)}…` : query}`, kind: "search" as const };
+    const what = { id, label: `Searched: ${query.length > 70 ? `${cut(query, 70)}…` : query}`, kind: "search" as const };
     return { ...(await plainly(() => rankSearch(gateway(token, p.team, what), query, found.items, a.request.signal))), scanned: found.scanned, considered: found.items.length };
   },
   /**

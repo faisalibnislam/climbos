@@ -65,11 +65,11 @@ async function measured(here: Here, files: SubjectFile[]): Promise<Record<string
 }
 
 /** The address an ad or a banner opens, which has to be on the website. */
-function opens(typed: string | undefined, brand: string): string {
+function opens(typed: string | undefined, brand: string, banner = false): string {
   const url = webAddress(typed ?? "");
-  if (!url) return bad("Type the address the ad opens.");
+  if (!url) return bad(banner ? "Type the address the banners open." : "Type the address the ad opens.");
   const host = hostOf(url);
-  if (host !== brand && !host.endsWith(`.${brand}`)) return bad(`The ad’s address must be on ${brand} or one of its subdomains.`);
+  if (host !== brand && !host.endsWith(`.${brand}`)) return bad(`The ${banner ? "banner" : "ad"}’s address must be on ${brand} or one of its subdomains.`);
   return url;
 }
 
@@ -109,11 +109,11 @@ export async function socialChecked(here: Here, input: Pick<StartInput, "url" | 
   } else if (scene === "article") {
     if (ids.length < 1 || ids.length > MOST_BANNERS) return bad(`Add 1 to ${MOST_BANNERS} banners.`);
     files = await team();
-    fields = { finalUrl: opens(given.finalUrl, brand) };
+    fields = { finalUrl: opens(given.finalUrl, brand, true) };
   } else if (scene === "profile") {
     const style = given.style ?? "photo", typed = line("link"), avatar = given.avatar?.trim();
-    if (!text && !ids.length) return bad("Add a description or some pictures.");
     if (!["photo", "work", "short"].includes(style)) return bad("style: use photo, work or short.");
+    if (!text && !ids.length && !block("posts")) return bad(`Add a description or some ${style === "photo" ? "pictures" : "posts"}.`);
     if (graphemes(text ?? "") > MOST_TEXT) return bad("The description is over 5,000 characters.");
     files = await team();
     // By id too: two uploads can share a name, and then one of them is renamed.

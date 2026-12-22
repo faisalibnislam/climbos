@@ -3,7 +3,7 @@
 import "server-only";
 import type { Args } from "@climbos/cloud/client";
 import { isPicture, type SubjectFile } from "@climbos/engine";
-import { PAGE_PICTURE, pictureSize } from "@climbos/scenes";
+import { PAGE_PICTURE, PAGE_PIXELS, pictureSize } from "@climbos/scenes";
 import { cloud, CloudError } from "./cloud";
 
 const bad = (message: string): never => { throw new CloudError("invalid", message); };
@@ -67,13 +67,22 @@ export async function readFiles(here: Here, files: SubjectFile[]): Promise<Uint8
 }
 
 export const millions = (n: number) => (n / 1_000_000).toLocaleString("en-US", { maximumFractionDigits: 0 });
-/** Refuses a Page test that would play with pictures missing: one that is no picture, or too large on its own. The runner shrinks large ones, so they are never added up. `more` are pictures on their way in, such as a link's. */
+/** The width the test server can draw a large picture down to. Its height follows, and no picture is made larger. */
+const DRAWN_WIDTH = 1440;
+/**
+ * Refuses a Page test that would play with pictures missing: one that is no picture, one too large on its own, or more than a page shows
+ * together, counted at the size the test server draws them. A PDF's pages can't be measured here: the test server counts those. `more` are pictures on their way in, such as a link's.
+ */
 export async function checkPagePictures(here: Here, files: SubjectFile[], more: { name: string; bytes: Uint8Array }[] = []): Promise<void> {
   const pictures = files.filter((f) => isPicture(f.mime)), read = await readFiles(here, pictures);
+  let drawn = 0;
   for (const { name, bytes } of [...pictures.map((f, i) => ({ name: f.name, bytes: read[i]! })), ...more]) {
     const size = anySize(bytes);
     if (!size || size.width < 1 || size.height < 1) return bad(`${name} isn’t a picture climbOS can show. Use a PNG, JPEG, WebP or GIF.`);
     const most = Math.max(size.width, size.height) > PAGE_PICTURE.side ? `${PAGE_PICTURE.side.toLocaleString("en-US")} pixels a side` : size.width * size.height > PAGE_PICTURE.pixels ? `${millions(PAGE_PICTURE.pixels)} million pixels` : null;
     if (most) return bad(`${name} is too large to show. A picture on a page can be ${most} at most.`);
+    const width = Math.min(size.width, DRAWN_WIDTH);
+    drawn += width * Math.ceil((size.height * width) / size.width);
   }
+  if (drawn > PAGE_PIXELS) return bad("These pictures are too large to show together. Use fewer or shorter pictures.");
 }

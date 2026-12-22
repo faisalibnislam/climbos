@@ -1,5 +1,6 @@
 // Files people upload for a test (a PDF, a picture). Only the web server calls these, for a person, an API key or a connected app.
 // A file is read back by the runner through `runs.asset`, never through a public link.
+import { cut } from "./cut";
 import { v } from "convex/values";
 import { internal } from "./_generated/api";
 import { internalMutation, internalQuery } from "./_generated/server";
@@ -33,7 +34,7 @@ export const add = internalMutation({
     const mime = mimeOf(args.name, args.mime), sent = stored.contentType;
     if (sent && sent !== mime && !(UNKNOWN.includes(sent) && mimeOf(args.name, sent) === mime)) await refuse("invalid", "That file isn’t the kind it says it is.");
     if (!MIMES.includes(mime)) await refuse("invalid", "climbOS can’t read that kind of file.");
-    return await ctx.db.insert("assets", { team: args.team, file: args.file, name: args.name.slice(0, 200), mime, size: stored.size, by: user?._id ?? team.owner, at: Date.now(), linked: false });
+    return await ctx.db.insert("assets", { team: args.team, file: args.file, name: cut(args.name, 200), mime, size: stored.size, by: user?._id ?? team.owner, at: Date.now(), linked: false });
   },
 });
 

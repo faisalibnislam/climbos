@@ -1,4 +1,5 @@
 // Starting tests and reading them back, for the web app, the API and MCP.
+import { cut } from "@climbos/cloud/cut";
 import "server-only";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { DOLLAR } from "@climbos/cloud/money";
@@ -254,7 +255,7 @@ async function emailSubject(here: { token: string; team: NonNullable<TeamId> }, 
   try { email = await emailOf({ type: s.type as Subject["type"], title: s.title ?? "", ...(text ? { text } : {}), files: [], fields }, read); } catch (e) {
     return bad((e as Error).message === TOO_BIG ? TOO_BIG : "That email couldn’t be read. Upload it again or paste it.");
   }
-  const title = email.subject.trim().slice(0, 200), from = email.fromAddress.trim();
+  const title = cut(email.subject.trim(), 200), from = email.fromAddress.trim();
   if (!title) return bad("Add the subject line.");
   if (!from) return bad("Type the address this email is sent from.");
   if (!ADDRESS.test(from)) return bad("Type the From address as name@example.com.");
@@ -349,7 +350,7 @@ export async function prepare(who: Who, input: StartInput, start: Start, resolve
   const all = chosen ? readPeople(chosen.people) : original!.people;
   if (!all.length) return bad(`${chosen?.name || original?.name || "That group"} has no people yet. Add some on the People page.`);
   const subject = i.subject ? (resolved ?? ad ?? (social ? standIn(i.subject) : await subjectOf(who, input))) : undefined;
-  const audience = { set: id, name: (chosen?.name || original?.name || "Visitors").slice(0, 80) };
+  const audience = { set: id, name: cut(chosen?.name || original?.name || "Visitors", 80) };
   const usual = defaults.spendLimit / DOLLAR, total = i.spendLimit ?? (i.quick ? Math.min(usual, QUICK_LIMIT * (1 + others.length)) : usual) + (i.confirm ? confirmLimit({ use, pays }) : 0);
   if (i.landing && !(splitLimit(total, 2) >= MIN_LIMIT)) return bad(`A spending limit of $${total.toFixed(2)} is too low for an ad and its landing page. Each needs at least $${MIN_LIMIT.toFixed(2)}.`);
   const tests = i.landing ? 2 : 1 + others.length, share = ad && !resolved ? shareOf(who, { use, pays }, total, tests) : null;

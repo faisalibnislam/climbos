@@ -116,6 +116,25 @@ describe("adding files", () => {
     expect(files().map((f) => f.name)).not.toContain("me.png");
     expect(files().filter((f) => f.refused)).toMatchObject([{ name: "9.png", error: "A profile can show its 9 latest pictures." }]);
   });
+  test("a picture that can't be used leaves the profile's good one in place, and a good one replaces it", async () => {
+    draft.now = pickType(blank(), "profile");
+    const own = () => files().find((f) => f.key === draft.now.subject!.fields!.avatar)!;
+    addFiles("t" as never, [picture(png(10, 10), "me.png")], { avatar: true });
+    await settle();
+    // Refused by its name at once, and by its bytes a moment later.
+    addFiles("t" as never, [picture(heic(), "a.HEIC", "image/heic")], { avatar: true });
+    addFiles("t" as never, [picture(png(9000, 10), "wide.png")], { avatar: true });
+    await settle();
+    expect(own().name).toBe("me.png");
+    expect(Hanging.all[0]!.aborted).toBe(false);
+    // Only the last one tried is listed.
+    expect(files().filter((f) => f.refused).map((f) => f.name)).toEqual(["wide.png"]);
+    addFiles("t" as never, [picture(png(20, 20), "new.png")], { avatar: true });
+    await settle();
+    expect(files().map((f) => f.name)).toEqual(["new.png"]);
+    expect(own().name).toBe("new.png");
+    expect(Hanging.all[0]!.aborted).toBe(true);
+  });
   test("a seventh banner and a second PDF of screens are refused", () => {
     expect(refuseFile({ name: "x.png", size: 1, type: "image/png" }, 6, "banner")).toBe("Add 1 to 6 banners.");
     expect(refuseFile({ name: "x.pdf", size: 1, type: "application/pdf" }, 1, "prototype", ["application/pdf"])).toBe("A prototype can have one PDF at most.");

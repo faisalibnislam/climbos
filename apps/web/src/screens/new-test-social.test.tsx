@@ -30,7 +30,8 @@ describe("the type picker", () => {
       ["Website and pages", ["Website", "Page"]], ["Email", ["Newsletter", "Cold email"]], ["Ads", ["Search ad", "Social ad", "Banners"]], ["Social", ["Social post", "Profile"]], ["Design", ["Prototype"]],
     ]);
     expect(TYPE_GROUPS.flatMap((g) => g.types)).toHaveLength(TYPES.length);
-    for (const t of TYPES) expect(t.short!.length, t.id).toBeLessThanOrEqual(28);
+    // Two columns on a phone leave a note about 125 px. scripts/web-check.mjs measures them drawn.
+    for (const t of TYPES) expect(t.short!.length, t.id).toBeLessThanOrEqual(20);
     const out = html(<TypePicker value="banner" onChange={() => {}} />);
     expect(out.match(/role="radio"/g)).toHaveLength(10);
     expect(out.match(/aria-checked="true"/g)).toHaveLength(1);
@@ -159,12 +160,52 @@ describe("versions", () => {
   });
 });
 
+describe("a start that takes a while", () => {
+  const shown = (d: Draft, started: Parameters<typeof afterStart>[1]) => afterStart(d, started);
+  test("clears the test that was started, and leaves the one now shown as it is", () => {
+    const ad = make("socialAd", {}, { versions: [version()] }), page = pickType(ad, "page");
+    const typing: Draft = { ...page, subject: { ...page.subject!, text: "Soup" }, repeat: "week" as never };
+    const after = shown(typing, "socialAd");
+    expect(after).toMatchObject({ type: "page", subject: { type: "page", text: "Soup" }, address: "larkfield.example", versions: [], repeat: "week" });
+    expect(pickType(after, "socialAd").subject).toMatchObject({ text: "", files: [] });
+  });
+  test("also a search ad with its landing page, and one whose form gave way to Website", () => {
+    const ad: Draft = { ...pickType(blank(), "searchAd"), landing: true, address: "larkfield.example" }, typed = { ...ad, subject: { ...ad.subject!, title: "boots" } };
+    const post = shown(pickType(typed, "socialPost"), "searchAd");
+    expect(post).toMatchObject({ type: "socialPost", subject: { type: "socialPost" } });
+    expect(post.landing).toBeUndefined();
+    expect(pickType(post, "searchAd").subject!.title).toBe("");
+    const site = shown(pickType(typed, "website"), "searchAd");
+    expect(site).toMatchObject({ type: "website", address: "larkfield.example" });
+    expect(site.subject).toBeUndefined();
+    // The landing choice waits when another type was started.
+    expect(shown(pickType(pickType(typed, "page"), "searchAd"), "page")).toMatchObject({ landing: true, subject: { title: "boots" } });
+  });
+  test("a website test clears its own boxes, and keeps the address another form is using", () => {
+    const d = { ...pickType({ ...blank(), address: "a.example", other: "b.example", task: "Buy" }, "page") };
+    expect(shown(d, "website")).toMatchObject({ type: "page", address: "a.example", other: "", task: "" });
+  });
+});
+
 describe("what is sent", () => {
   test("a test is named by its headline, its first 80 characters or its file", () => {
     const named = (d: Full) => subjectStart(d).subject.title;
     expect(named(make("socialAd", { fields: { headline: " Stay dry " } }))).toBe("Stay dry");
     expect(named(make("socialPost", { text: `${"word ".repeat(40)}` }))).toHaveLength(79);
     expect(named(make("socialPost", { text: "" }))).toBe("boots.jpg");
+  });
+  test("a name is never cut inside an emoji, and still fits what the server takes", () => {
+    const FAMILY = "👩‍👩‍👧", named = (d: Full) => subjectStart(d).subject.title;
+    for (const x of ["🥾", FAMILY]) {
+      expect(named(make("socialPost", { text: `${"a".repeat(79)}${x} more` }))).toBe(`${"a".repeat(79)}${x}`);
+      expect(named(make("socialAd", { fields: { headline: "a".repeat(199) + x } }))).toBe("a".repeat(199));
+      expect(subjectStart({ ...pickType(blank(), "page"), subject: { type: "page", title: "", text: "a".repeat(199) + x, files: [] } } as Full).subject.title).toBe("a".repeat(199));
+      for (const type of ["newsletter", "searchAd"] as const) expect(subjectStart({ ...pickType(blank(), type), subject: { type, title: "a".repeat(199) + x, text: "", files: [] } } as Full).subject.title).toBe("a".repeat(199));
+    }
+    // 80 joined emoji are far over 200 units.
+    const many = subjectStart(make("socialPost", { text: FAMILY.repeat(80) }));
+    expect(many.subject.title).toBe(FAMILY.repeat(25));
+    expect(startInput.safeParse(many).error).toBeUndefined();
   });
   test("a vertical video is played on phones, and captions go only with a video", () => {
     const d = make("socialPost", { files: [clip()], fields: { feed: "video", captions: "Hello", speech: "Hi" } });

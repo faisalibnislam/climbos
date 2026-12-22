@@ -31,7 +31,7 @@ export type Kind = "full" | "quick" | "competitor" | "versions";
 export type Repeat = "once" | "week" | "month" | "update";
 /** A file of a test about something other than a website. It uploads as soon as it is added; `id` is the upload once it has arrived. */
 export type DraftFile = { key: string; name: string; mime: string; size: number; /** 0 to 1. */ progress: number; id?: string; /** Why it didn't upload, in plain words. */ error?: string; /** Refused before uploading: it can only be removed. */ refused?: boolean;
-  /** Being looked at before it uploads: a video's length, a picture's size. */ looking?: boolean; /** A picture's width and height, once read. */ pixels?: [number, number]; /** Something to know about it that doesn't stop the test. */ note?: string };
+  /** Being looked at before it uploads: a video's length, a picture's size. */ looking?: boolean; /** A picture's width and height, once read. */ pixels?: [number, number]; /** Something to know about it that doesn't stop the test. */ note?: string; /** Added as the profile's picture, not as a post. */ own?: true };
 /** What a test is about when it isn't a website. The brand's website stays in `address`. */
 export type DraftSubject = { type: Exclude<SubjectType, "website">; title: string; text: string; files: DraftFile[];
   /** An email's other parts, such as its sender and preview text. */ fields?: Record<string, string>; /** The web version of an email, fetched when it starts. */ link?: string };

@@ -1,4 +1,5 @@
 "use client";
+import { cut } from "@climbos/cloud/cut";
 import { useSearchParams } from "next/navigation";
 import { useMemo, useRef, useState } from "react";
 import { builtIn, spread, chooseFace, faceOf, faceUrl, lookOf, about as summary, ids, title, BUYS, COMPANY_SIZES, INBOXES, NETWORKS, WORK_LEVELS, type Device, type English, type Income, type Media, type Need, type Persona, type Trait, type SubjectType, type Work } from "@climbos/engine";
@@ -206,7 +207,7 @@ function Write({ set, onClose, onDone, type }: { set: Set; onClose: () => void; 
     const { people, basedOn } = await read(call("people.write", { team, audience: audience.trim(), count: n, ...from, ...forTest(type, where) }, stop.signal));
     const id = where === "here" ? set.id : crypto.randomUUID();
     // A new group from notes alone has no description yet: Claude writes one from its people, as New group does.
-    const about = audience.trim().slice(0, 200) || (where === "new" && people.length ? await call("people.describe", { team, people, ...forTest(type, where) }, stop.signal).catch(() => "") : "");
+    const about = cut(audience.trim(), 200) || (where === "new" && people.length ? await call("people.describe", { team, people, ...forTest(type, where) }, stop.signal).catch(() => "") : "");
     await call("people.save", where === "here" ? { team, id, name: set.name, people: [...set.people, ...people], ...(basedOn ? { basedOn } : {}) } : { team, id, name: name.trim(), about, people, ...(basedOn ? { basedOn } : {}) });
     refresh("runs.sets", "credits.balance");
     onDone(id);

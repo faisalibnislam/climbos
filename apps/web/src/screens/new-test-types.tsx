@@ -2,6 +2,7 @@
 // The New test page's first choice, the type of test, and the form for a Page test: a title, pasted text, files and the brand's website.
 // The form for newsletters and cold emails is in new-test-email.tsx, the one for search ads in new-test-ad.tsx.
 // Files upload as soon as they are added (lib/uploads.ts), so Start only waits for the ones still on their way.
+import { cut } from "@climbos/cloud/cut";
 import { KINDS, linesOf, webAddress, type Setup, type SubjectType } from "@climbos/engine";
 import { useRef } from "react";
 import { sceneOf, socialAgain, socialStart, type SocialStart } from "@/lib/social-draft";
@@ -90,8 +91,15 @@ export function fromLink(d: Draft, live: string, preview: string): Draft {
   return { ...d, type: "website", subject: undefined, others: undefined, versions: undefined, kind: "versions", address: live.slice(0, 2000), other: preview.slice(0, 2000), more: [] };
 }
 
-/** The form after a test starts. After a test of something typed it goes back to Website with that project's website kept. What was typed and uploaded for the other types stays. */
-export function afterStart(d: Draft): Draft {
+/** The form after a test starts. Starting can take half a minute, so another type may be shown by then: the one that was started is cleared, and the one shown stays as it is. */
+export function afterStart(d: Draft, started: SubjectType = d.type ?? "website"): Draft {
+  if ((d.type ?? "website") === started) return cleared(d);
+  if (started === "website") return { ...d, other: "", more: [], task: "" };
+  const { [started as DraftSubject["type"]]: _, ...others } = d.others ?? {};
+  return { ...d, subject: d.subject?.type === started ? undefined : d.subject, others: Object.keys(others).length ? others : undefined, landing: KINDS[started]?.serp ? undefined : d.landing, ...(d.versions ? { versions: d.versions.filter((v) => v.type !== started) } : {}) };
+}
+/** After a test of something typed it goes back to Website with that project's website kept. What was typed and uploaded for the other types stays. */
+function cleared(d: Draft): Draft {
   const reset = { other: "", more: [], task: "", repeat: "once" as const };
   const started = pageOf(d);
   // The landing page choice is the search ad's. Added versions go with the test they were for.
@@ -112,7 +120,7 @@ export function pageWhy(d: Draft): string | null {
 }
 
 /** What the person typed, or the first file's name, or the first line of the text. */
-const titleOf = (s: DraftSubject) => (s.title.trim() || s.files[0]?.name || s.text.trim().split("\n")[0]!.trim() || typeLook(s.type).title).slice(0, 200);
+const titleOf = (s: DraftSubject) => cut(s.title.trim() || s.files[0]?.name || s.text.trim().split("\n")[0]!.trim() || typeLook(s.type).title, 200);
 /** An email's other parts as typed, without blanks. Pasted text says whether it is plain text or HTML. */
 function fieldsOf(s: DraftSubject, text: string): Record<string, string> {
   const kept = Object.entries(s.fields ?? {}).flatMap(([k, v]) => (k === "format" || !v.trim() ? [] : [[k, v.trim()] as const]));
@@ -133,10 +141,10 @@ export function subjectStart(d: Draft & { subject: DraftSubject }): SubjectStart
   const s = d.subject, text = s.text.trim(), files = s.files.flatMap((f) => (f.id ? [f.id] : []));
   if (KINDS[s.type]?.inbox) {
     const typed = s.link?.trim(), link = typed && (webAddress(typed) ?? typed);
-    return { url: d.address, quick: d.kind === "quick" || undefined, subject: { type: s.type, title: s.title.trim().slice(0, 200), ...(text ? { text } : {}), ...(link ? { link } : {}), files, fields: fieldsOf(s, text) } };
+    return { url: d.address, quick: d.kind === "quick" || undefined, subject: { type: s.type, title: cut(s.title.trim(), 200), ...(text ? { text } : {}), ...(link ? { link } : {}), files, fields: fieldsOf(s, text) } };
   }
   if (sceneOf(s.type)) return socialStart(d);
-  if (KINDS[s.type]?.serp) return { url: d.address, quick: d.kind === "quick" || undefined, landing: d.landing || undefined, subject: { type: s.type, title: s.title.trim().slice(0, 200), files: [], fields: adFieldsOf(s) } };
+  if (KINDS[s.type]?.serp) return { url: d.address, quick: d.kind === "quick" || undefined, landing: d.landing || undefined, subject: { type: s.type, title: cut(s.title.trim(), 200), files: [], fields: adFieldsOf(s) } };
   return { url: d.address, quick: d.kind === "quick" || undefined, subject: { type: s.type, title: titleOf(s), ...(text ? { text } : {}), files } };
 }
 

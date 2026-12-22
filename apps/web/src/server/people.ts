@@ -1,4 +1,5 @@
 // Writes visitors for an audience. The runner's gateway makes the call, so it is charged like any other.
+import { cut } from "@climbos/cloud/cut";
 import "server-only";
 import { randomUUID } from "node:crypto";
 import { Analyst, askVisitor, batches, ClaudeError, KINDS, StreamReader, translate, type Asked, type Brain, type Persona, type Run, type SubjectType, type Visit } from "@climbos/engine";
@@ -63,7 +64,7 @@ export async function describePeople(token: string, team: string, people: Person
   return await plainly(async () => await new Analyst(gateway(token, team, act("visitors", "Described a visitor group")), model, signal).describe(people, ...kindArgs(type)));
 }
 /** Keeps each written field within what a saved group allows. */
-export const fitPeople = (people: Persona[]) => people.map((p) => ({ ...p, name: p.name.slice(0, 80), gender: p.gender.slice(0, 40), country: p.country.slice(0, 80), language: p.language.slice(0, 80), occupation: p.occupation.slice(0, 120), temperament: p.temperament.slice(0, 600) }));
+export const fitPeople = (people: Persona[]) => people.map((p) => ({ ...p, name: cut(p.name, 80), gender: cut(p.gender, 40), country: cut(p.country, 80), language: cut(p.language, 80), occupation: cut(p.occupation, 120), temperament: cut(p.temperament, 600) }));
 /** Writes people for an audience. With customer notes, `basedOn` is the one line the group keeps about them. */
 export async function writePeople(token: string, team: string, audience: string, count: number, model: string, signal: AbortSignal, notes?: Notes, type?: SubjectType): Promise<{ people: Persona[]; basedOn?: string }> {
   const from = hasNotes(notes) ? await gatherEvidence({ token, team }, notes!, signal) : null;

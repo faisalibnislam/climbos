@@ -1,5 +1,6 @@
 // A test of one website with several audiences: one run per audience, all with the same address and settings, linked by a study.
 // Each audience keeps its own report; the web app merges them into the combined report.
+import { cut } from "./cut";
 import { v } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internalMutation, internalQuery, type MutationCtx, type QueryCtx } from "./_generated/server";
@@ -21,7 +22,7 @@ const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 const graded = (r: Doc<"runs">) => r.status === "finished" && r.score !== undefined && !r.condition;
 
 /** An audience as kept, cut to the lengths a test keeps (see startRuns). */
-export const keptAudience = (a: { set: string; name: string }) => ({ set: a.set.slice(0, 64), name: a.name.slice(0, 80) });
+export const keptAudience = (a: { set: string; name: string }) => ({ set: a.set.slice(0, 64), name: cut(a.name, 80) });
 /** One audience's spending limit, in credit units: from 10 cents to $500, as one test's. */
 export const fineLimit = (n: number) => Number.isFinite(n) && n >= DOLLAR / 10 && n <= 500 * DOLLAR;
 

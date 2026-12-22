@@ -4,7 +4,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import type { Setup } from "@climbos/engine";
 import { playsOn, socialWhy } from "@/lib/social-draft";
 import { blank, draft, type Draft, type DraftFile, type DraftSubject } from "./app";
-import { BannerForm, ProfileForm, PrototypeForm } from "./new-test-more";
+import { BannerForm, followers, ProfileForm, PrototypeForm } from "./new-test-more";
 import { againOf, pickType, subjectStart } from "./new-test-types";
 
 vi.mock("server-only", () => ({}));
@@ -32,7 +32,8 @@ describe("banners", () => {
   test("why Start waits", () => {
     expect(socialWhy(make("banner"))).toBe("Add 1 to 6 banners.");
     expect(socialWhy(banners([[700, 90]]))).toMatch(/^None of these is a standard banner size\./);
-    expect(socialWhy(make("banner", { files: [pic([300, 250])] }))).toBe("Type the address the ad opens.");
+    expect(socialWhy(make("banner", { files: [pic([300, 250])] }))).toBe("Type the address the banners open.");
+    expect(socialWhy(make("banner", { files: [pic([300, 250])], fields: { finalUrl: "other.example" } }))).toBe("The banner’s address must be on larkfield.example or one of its subdomains.");
     expect(socialWhy(banners([[728, 90], [700, 90]]))).toBeNull();
     // A size nobody has read yet is left to the server.
     expect(socialWhy(banners([undefined]))).toBeNull();
@@ -67,6 +68,14 @@ describe("a profile", () => {
     expect(work).toContain("20/2,000");
     expect(photo).not.toContain("Compare versions");
   });
+  test("followers are typed the way profiles show them", () => {
+    for (const [typed, kept] of [["12.4K", "12.4K"], ["1.2M", "1.2M"], ["1,240", "1,240"], ["1240 people", "1240"], ["12.4k followers", "12.4k"], ["about 900", "900"], ["abc", ""], ["12.", "12."]]) expect(followers(typed!), typed).toBe(kept);
+    expect(form(make("profile", { fields: { followers: "12.4K" } }))).toContain('value="12.4K"');
+  });
+  test("a picture that can't be used is listed with the profile picture, beside the good one", () => {
+    const out = form(make("profile", { files: [pic([100, 100], 1), pic(undefined, 2, { own: true, id: undefined, refused: true, error: "No" })], fields: { avatar: "p1", style: "work" } }));
+    expect(out).toContain("b1.png"); expect(out).toContain("b2.png");
+  });
   test("sends its picture by id, and only what its feed shows", () => {
     const files = [pic([100, 100], 1), pic([100, 100], 2)], fields = { avatar: "p2", posts: "One\n\nTwo", followers: "1240" };
     const photo = subjectStart(make("profile", { title: "Larkfield", text: "Boots", files, fields })), work = subjectStart(make("profile", { title: "Larkfield", text: "Boots", files, fields: { ...fields, style: "work" } }));
@@ -79,6 +88,12 @@ describe("a profile", () => {
     expect(socialWhy(make("profile", { title: "Larkfield" }))).toBe("Add a description or some pictures.");
     expect(socialWhy(make("profile", { title: "Larkfield", text: "Boots", fields: { style: "work", posts: "x".repeat(20_001) } }))).toBe("The posts are over 20,000 characters.");
     expect(socialWhy(make("profile", { title: "Larkfield", text: "Boots" }))).toBeNull();
+    for (const style of ["work", "short"]) {
+      expect(socialWhy(make("profile", { title: "Larkfield", fields: { style } }))).toBe("Add a description or some posts.");
+      expect(socialWhy(make("profile", { title: "Larkfield", fields: { style, posts: "We’re open" } }))).toBeNull();
+    }
+    // Posts typed for another feed aren't shown in a photo profile.
+    expect(socialWhy(make("profile", { title: "Larkfield", fields: { posts: "We’re open" } }))).toBe("Add a description or some pictures.");
   });
   test("again finds its picture by name", () => {
     const setup = { mode: "motivation", task: "", subject: { type: "profile", title: "L", files: [{ name: "a.png", mime: "image/png", size: 1, asset: "a" }], fields: { style: "photo", avatar: "a.png", sizes: "9x9" } } } as unknown as Setup;

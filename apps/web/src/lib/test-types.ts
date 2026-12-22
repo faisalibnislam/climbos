@@ -8,15 +8,15 @@ import { HEIC } from "./look";
 type Look = { title: string; note: string; icon: IconName; /** The note under its name in the picker, short enough for one line. */ short?: string; /** What its scene can show, for refusals. */ shows?: string };
 const LOOKS: Partial<Record<SubjectType, Look>> = {
   website: { title: "Website", note: "Visitors explore your website", short: "Visitors explore it", icon: "globe" },
-  page: { title: "Page", note: "Readers read pasted text, a PDF or a picture", short: "Text, a PDF or a picture", icon: "file-lines", shows: "PDFs, pictures and pasted text" },
+  page: { title: "Page", note: "Readers read pasted text, a PDF or a picture", short: "Text, PDF or picture", icon: "file-lines", shows: "PDFs, pictures and pasted text" },
   newsletter: { title: "Newsletter", note: "Readers find it in their inbox", short: "Found in an inbox", icon: "newspaper", shows: ".eml or .html files, or pasted text" },
-  coldEmail: { title: "Cold email", note: "The people you target find it in a busy work inbox", short: "In a busy work inbox", icon: "paper-plane", shows: ".eml or .html files, or pasted text" },
+  coldEmail: { title: "Cold email", note: "The people you target find it in a busy work inbox", short: "In a work inbox", icon: "paper-plane", shows: ".eml or .html files, or pasted text" },
   searchAd: { title: "Search ad", note: "Searchers meet it on a results page among other ads", short: "On a results page", icon: "rectangle-ad" },
-  socialAd: { title: "Social ad", note: "Viewers meet it in a feed between other posts", short: "In a feed, between posts", icon: "bullhorn", shows: "pictures, or one MP4 or MOV video" },
+  socialAd: { title: "Social ad", note: "Viewers meet it in a feed between other posts", short: "In a feed", icon: "bullhorn", shows: "pictures, or one MP4 or MOV video" },
   socialPost: { title: "Social post", note: "Viewers scroll past it, stop, like, comment or share", short: "Met while scrolling", icon: "hashtag", shows: "pictures, or one MP4 or MOV video" },
-  banner: { title: "Banners", note: "Readers meet them in the ad places of an article", short: "In an article’s ad places", icon: "image", shows: "pictures (PNG, JPEG, WebP or GIF)" },
-  profile: { title: "Profile", note: "Visitors decide whether to follow", short: "Would people follow?", icon: "circle-user", shows: "pictures (PNG, JPEG, WebP or GIF)" },
-  prototype: { title: "Prototype", note: "Visitors click through a design before it is built", short: "A design, clicked through", icon: "pen-ruler", shows: "pictures or a PDF of the screens" },
+  banner: { title: "Banners", note: "Readers meet them in the ad places of an article", short: "Beside an article", icon: "image", shows: "pictures (PNG, JPEG, WebP or GIF)" },
+  profile: { title: "Profile", note: "Visitors decide whether to follow", short: "Would they follow?", icon: "circle-user", shows: "pictures (PNG, JPEG, WebP or GIF)" },
+  prototype: { title: "Prototype", note: "Visitors click through a design before it is built", short: "A design to click", icon: "pen-ruler", shows: "pictures or a PDF of the screens" },
 };
 const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 export const typeLook = (type: SubjectType): Look => LOOKS[type] ?? { title: capital(KINDS[type]?.noun ?? type), note: "", icon: "file-lines" };

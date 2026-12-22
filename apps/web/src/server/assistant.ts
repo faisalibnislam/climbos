@@ -1,6 +1,7 @@
 // climbOS's assistant. Haiku answers, on the team's credit like any other call.
 // It reads and makes small changes by itself. Anything that spends credit, sends, shares, deletes or invites
 // waits as a proposal the person approves with one click.
+import { cut } from "@climbos/cloud/cut";
 import "server-only";
 import { randomUUID } from "node:crypto";
 import type { Args } from "@climbos/cloud/client";
@@ -220,7 +221,7 @@ async function run(w: Who, name: string, i: Record<string, unknown>): Promise<{ 
 /** Plays Claude's turns until it answers, asks or proposes something. */
 async function turns(w: Who, body: Body, page: string, asked: string): Promise<string | null> {
   let go: string | null = null;
-  const brain = w.brain ?? gateway(w.token, w.team as string, act("assistant", `Asked the assistant: ${asked.length > 70 ? `${asked.slice(0, 70)}…` : asked}`)), system: Block[] = [{ type: "text", text: SYSTEM }, { type: "text", text: `The person is on ${page || "/app"}${/^\/app\/tests\/[\w-]+/.test(page) ? ` (that test's id is ${page.split("/")[3]!.split("?")[0]})` : ""}. Today is ${new Date().toISOString().slice(0, 10)}.` }];
+  const brain = w.brain ?? gateway(w.token, w.team as string, act("assistant", `Asked the assistant: ${asked.length > 70 ? `${cut(asked, 70)}…` : asked}`)), system: Block[] = [{ type: "text", text: SYSTEM }, { type: "text", text: `The person is on ${page || "/app"}${/^\/app\/tests\/[\w-]+/.test(page) ? ` (that test's id is ${page.split("/")[3]!.split("?")[0]})` : ""}. Today is ${new Date().toISOString().slice(0, 10)}.` }];
   for (let k = 0; k < TURNS; k++) {
     const reply = await brain.send({ model: MODEL, system, messages: body.messages, tools: TOOLS as unknown as Schema[], schema: null, effort: "low", maxTokens: 2048 }, w.signal);
     body.messages.push({ role: "assistant", content: reply.content as never });
@@ -286,10 +287,10 @@ async function keep(w: Who, chat: { id: string | null; title: string; body: Body
 
 /** The person wrote something. If a question or proposal was waiting, this is their answer to it. */
 export async function say(w: Who, id: string | null, text: string, page: string): Promise<Said> {
-  const words = text.trim().slice(0, 4000);
+  const words = cut(text.trim(), 4000);
   if (!words) throw new CloudError("invalid", "Write something first.");
   const chat = await load(w, id), p = chat.body.pending;
-  if (!chat.title) chat.title = words.slice(0, 60);
+  if (!chat.title) chat.title = cut(words, 60);
   if (p) {
     const answer: Block = p.kind === "ask" ? { type: "tool_result", tool_use_id: p.id, content: words } : { type: "tool_result", tool_use_id: p.id, content: "Not done: they wrote instead of approving." };
     chat.body.messages.push({ role: "user", content: [...chat.body.results, answer, ...(p.kind === "approve" ? [{ type: "text", text: words }] : [])] as never });
@@ -327,7 +328,7 @@ export async function sayOrDecide(w: Who, a: { id: string | null; text?: string;
   if (!id) {
     const words = String(a.text ?? "").trim();
     if (!words) throw new CloudError("invalid", "Write something first.");
-    id = await keep(w, { id: null, title: words.slice(0, 60), body: { messages: [], pending: null, results: [] } });
+    id = await keep(w, { id: null, title: cut(words, 60), body: { messages: [], pending: null, results: [] } });
   }
   try { return { id, said: a.text !== undefined ? await say(w, id, a.text, a.page) : await decide(w, id, a.yes === true, a.page), waiting: null }; }
   catch (e) { if (e instanceof Error && e.name === "Waiting") return { id, said: null, waiting: (e as Error & { request: Request }).request }; throw e; }

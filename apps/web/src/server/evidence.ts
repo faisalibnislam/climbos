@@ -1,5 +1,6 @@
 // Customer notes for Create visitors: pasted text and uploaded .txt, .csv or .pdf files. Each file is read once, then deleted.
 // Contact details come out before anything reaches Claude, and the group keeps only one line on what it was based on.
+import { cut } from "@climbos/cloud/cut";
 import "server-only";
 import { cleanEvidence, MOST_EVIDENCE } from "@climbos/engine";
 import type { Args } from "@climbos/cloud/client";
@@ -65,7 +66,7 @@ const count = (n: number, one: string, many: string) => `${n.toLocaleString("en-
  */
 export async function gatherEvidence(who: { token: string; team: string }, notes: Notes, signal?: AbortSignal) {
   const at = { token: who.token, team: who.team as Team };
-  const pasted = (notes.text ?? "").trim().slice(0, MOST_PASTED), ids = [...new Set(notes.files ?? [])].slice(0, 10), parts = pasted ? [pasted] : [];
+  const pasted = cut((notes.text ?? "").trim(), MOST_PASTED), ids = [...new Set(notes.files ?? [])].slice(0, 10), parts = pasted ? [pasted] : [];
   let read = 0, skipped = 0; // files that gave text, and files left unread because the text was already long enough
   if (ids.length) {
     // Only the files found as notes are deleted: the caller's own text, CSV or PDF uploads no test uses.

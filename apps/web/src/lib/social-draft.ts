@@ -1,6 +1,7 @@
 // What the New test forms hold for a social ad, a post, banners, a profile and a prototype: why a test can't start yet, what is sent when it does,
 // and the form for testing one again. No React here. The sentences are the server's own (social-start.ts), for everything that needs no network.
-import { BANNER_SIZES, bannersShown, FEED_STYLES, graphemes, hostOf, isVideo, KINDS, slotOf, webAddress, type Device, type Devices, type Setup, type Subject, type SubjectType } from "@climbos/engine";
+import { BANNER_SIZES, bannersShown, cutText, FEED_STYLES, graphemes, hostOf, isVideo, KINDS, slotOf, webAddress, type Device, type Devices, type Setup, type Subject, type SubjectType } from "@climbos/engine";
+import { cut } from "@climbos/cloud/cut";
 import type { Draft, DraftFile, DraftSubject } from "@/screens/app";
 
 export const sceneOf = (type: SubjectType | undefined) => (type ? KINDS[type]?.scene : undefined);
@@ -77,7 +78,7 @@ function contentWhy(s: DraftSubject): string | null {
   }
   if (scene === "profile") {
     if (!s.title.trim()) return "Type the name on the profile.";
-    if (!text && !files.length) return "Add a description or some pictures.";
+    if (!text && !files.length && (styleOf(s) === "photo" || !field(s, "posts"))) return `Add a description or some ${styleOf(s) === "photo" ? "pictures" : "posts"}.`;
     return graphemes(text) > MOST_TEXT ? "The description is over 5,000 characters." : styleOf(s) === "photo" ? null : tooLong(s, "posts", "posts");
   }
   if (byLink(s)) { const link = s.link?.trim() ?? ""; return !link ? "Paste the share link." : webAddress(link) ? null : "Check the share link."; }
@@ -97,10 +98,10 @@ export function socialWhy(d: Draft): string | null {
   const site = webAddress(d.address);
   if (opensPage(s.type)) {
     const opens = webAddress(field(s, "finalUrl"));
-    if (!opens) return "Type the address the ad opens.";
+    if (!opens) return s.type === "banner" ? "Type the address the banners open." : "Type the address the ad opens.";
     if (!site) return "Type the website this is for.";
     const brand = hostOf(site), host = hostOf(opens);
-    if (host !== brand && !host.endsWith(`.${brand}`)) return `The ad’s address must be on ${brand} or one of its subdomains.`;
+    if (host !== brand && !host.endsWith(`.${brand}`)) return `The ${s.type === "banner" ? "banner" : "ad"}’s address must be on ${brand} or one of its subdomains.`;
   }
   if (!site) return "Type the website this is for.";
   if (new Set(all.map((v) => shownBy(v, s))).size < all.length) return "Make the versions different.";
@@ -110,8 +111,8 @@ export function socialWhy(d: Draft): string | null {
 
 /** What a test is called in lists. */
 const titleOf = (s: DraftSubject): string => {
-  const link = byLink(s) ? webAddress(s.link ?? "") : null, words = s.type === "socialAd" || s.type === "socialPost" ? field(s, "headline") || s.text.replace(/\s+/g, " ").trim().slice(0, 80) : s.title;
-  return (words.trim() || usedFiles(s)[0]?.name || (link && hostOf(link)) || KINDS[s.type]?.noun || s.type).trim().slice(0, 200);
+  const link = byLink(s) ? webAddress(s.link ?? "") : null, words = s.type === "socialAd" || s.type === "socialPost" ? field(s, "headline") || cutText(s.text.replace(/\s+/g, " ").trim(), 80) : s.title;
+  return cut((words.trim() || usedFiles(s)[0]?.name || (link && hostOf(link)) || KINDS[s.type]?.noun || s.type).trim(), 200);
 };
 export type Sent = { type: DraftSubject["type"]; title: string; text?: string; link?: string; files: string[]; fields?: Record<string, string> };
 /** One version as it is sent. Its name, handle, feed and address are the first version's. */

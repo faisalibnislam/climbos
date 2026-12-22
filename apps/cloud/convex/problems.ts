@@ -1,5 +1,6 @@
 // What each website's tests found, followed from test to test. A test that doesn't see a problem proves little,
 // so only a person or a measurement can call it fixed.
+import { cut } from "./cut";
 import { v } from "convex/values";
 import type { Doc } from "./_generated/dataModel";
 import { internalMutation, internalQuery, type MutationCtx } from "./_generated/server";
@@ -23,7 +24,7 @@ export async function note(ctx: MutationCtx, run: Doc<"runs">) {
     const key = f.problem ?? `${body.id}/${f.id}`, old = known.find((p) => p.key === key);
     if (now.has(key)) continue;
     now.add(key);
-    const seen = { title: f.title.slice(0, 300), area: f.area, severity: f.severity, fix: f.recommendation.slice(0, 2000), last: run.date, run: run.uuid, finding: f.id, check: f.check, missed: 0, audience: run.audience?.set };
+    const seen = { title: cut(f.title, 300), area: f.area, severity: f.severity, fix: cut(f.recommendation, 2000), last: run.date, run: run.uuid, finding: f.id, check: f.check, missed: 0, audience: run.audience?.set };
     // One that was called fixed and is back is open again, and says so.
     if (old) await ctx.db.patch(old._id, { ...seen, times: old.times + 1, state: "open", back: old.state === "fixed" ? true : old.back, ...(old.state === "fixed" ? { by: undefined, how: undefined } : {}) });
     else if (known.length + now.size <= 500) await ctx.db.insert("problems", { team: run.team, host: run.host, key, first: run.date, times: 1, state: "open", ...seen });

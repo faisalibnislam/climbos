@@ -1,5 +1,6 @@
 // Slack and Microsoft Teams channels: a team's owner or admins add an incoming-webhook address, and climbOS posts
 // there when a website's grade drops or someone is mentioned in a comment. The address is a secret, so it is sealed.
+import { cut } from "./cut";
 import { v } from "convex/values";
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
@@ -50,7 +51,7 @@ export function payload(kind: "slack" | "teams", m: Message, url = "") {
 /** Posts to every channel of the team that wants this event. Sending happens after the change is saved. */
 export async function tellChannels(ctx: MutationCtx, team: Id<"teams">, e: ChannelEvent, m: Message, only?: (c: Doc<"channels">) => boolean) {
   for (const c of await ctx.db.query("channels").withIndex("by_team", (q) => q.eq("team", team)).take(MOST)) {
-    if (c.events.includes(e) && (!only || only(c))) await ctx.scheduler.runAfter(0, internal.channels.post, { id: c._id, title: m.title.slice(0, 300), text: m.text.slice(0, 1500), link: m.link });
+    if (c.events.includes(e) && (!only || only(c))) await ctx.scheduler.runAfter(0, internal.channels.post, { id: c._id, title: cut(m.title, 300), text: cut(m.text, 1500), link: m.link });
   }
 }
 
@@ -68,7 +69,7 @@ export async function gradeDropped(ctx: MutationCtx, run: Doc<"runs">) {
   const who = run.audience ? ` (${run.audience.name})` : "";
   await tellChannels(ctx, run.team, "grade.dropped", {
     title: `${run.host}${who} dropped ${Math.round(fell)} points, from ${Math.round(before.score!)} to ${Math.round(run.score!)}`,
-    text: (run.headline ?? "").replace(/\s+/g, " ").slice(0, 300), link: `${site()}/app/tests/${run.uuid}?tab=compare`,
+    text: cut((run.headline ?? "").replace(/\s+/g, " "), 300), link: `${site()}/app/tests/${run.uuid}?tab=compare`,
   }, (c) => fell >= c.drop);
 }
 
@@ -86,7 +87,7 @@ export const add = internalMutation({
   args: { token: v.string(), team: v.id("teams"), kind, url: v.string(), label: v.string(), events: v.array(event), drop: v.optional(v.number()) },
   handler: async (ctx, args) => {
     const { team, user } = await member(ctx, args.token, args.team, "admin");
-    const url = checkHook(args.kind, args.url), label = args.label.replace(/\s+/g, " ").trim().slice(0, 80) || (args.kind === "slack" ? "Slack" : "Teams");
+    const url = checkHook(args.kind, args.url), label = cut(args.label.replace(/\s+/g, " ").trim(), 80) || (args.kind === "slack" ? "Slack" : "Teams");
     if (!args.events.length) fail("invalid", "Choose what to post.");
     if ((await ctx.db.query("channels").withIndex("by_team", (q) => q.eq("team", team._id)).take(MOST)).length >= MOST) fail("invalid", `A team can have ${MOST} channels.`);
     const id = await ctx.db.insert("channels", { team: team._id, kind: args.kind, label, sealed: await seal(url, team._id), tail: url.slice(-6), events: [...new Set(args.events)], drop: dropOf(args.drop), by: user._id, createdAt: Date.now() });
@@ -101,7 +102,7 @@ export const change = internalMutation({
   handler: async (ctx, args) => {
     const { team } = await member(ctx, args.token, args.team, "admin"), c = await mine(ctx, team._id, args.id);
     if (args.events && !args.events.length) fail("invalid", "Choose what to post, or remove the channel.");
-    await ctx.db.patch(c._id, { ...(args.events ? { events: [...new Set(args.events)] } : {}), ...(args.drop !== undefined ? { drop: dropOf(args.drop) } : {}), ...(args.label !== undefined ? { label: args.label.replace(/\s+/g, " ").trim().slice(0, 80) || c.label } : {}) });
+    await ctx.db.patch(c._id, { ...(args.events ? { events: [...new Set(args.events)] } : {}), ...(args.drop !== undefined ? { drop: dropOf(args.drop) } : {}), ...(args.label !== undefined ? { label: cut(args.label.replace(/\s+/g, " ").trim(), 80) || c.label } : {}) });
   },
 });
 export const remove = internalMutation({

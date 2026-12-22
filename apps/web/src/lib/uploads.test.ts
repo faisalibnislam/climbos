@@ -82,6 +82,16 @@ describe("uploads", () => {
     expect(call).not.toHaveBeenCalledWith("assets.add", expect.anything());
   });
 
+  test("taken away once its bytes have arrived: the cloud is still told, so the daily sweep finds the file", async () => {
+    addFiles("team1" as never, [pdf()]);
+    await settle();
+    FakeXHR.all[0]!.answer(200, JSON.stringify({ storageId: "stored1" }));
+    removeFile(files()[0]!.key);
+    await settle();
+    expect(files()).toHaveLength(0);
+    expect(call).toHaveBeenCalledWith("assets.add", expect.objectContaining({ team: "team1", file: "stored1" }));
+  });
+
   test("an upload that finishes while another type is shown is there when the person comes back", async () => {
     addFiles("team1" as never, [pdf()]);
     await settle();

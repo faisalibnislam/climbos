@@ -6,6 +6,7 @@ import { Field, Segmented, TextArea, Tiles } from "@/ui/kit";
 import { Labelled } from "./new-test-ad";
 import { Count, edits, Files, NO_HEIC, OpensField, PICTURES, QuickCheck, Templates, Versions, Website, type FormProps } from "./new-test-parts";
 import { FEEDS, LongText } from "./new-test-social";
+import type { DraftFile } from "./app";
 import { pageOf } from "./new-test-types";
 
 const BANNERS = "1 to 6 pictures in standard sizes, up to 150 KB each for most ad networks";
@@ -33,9 +34,14 @@ export function BannerForm({ d, set, add, remove, retry }: FormProps) {
   );
 }
 
+/** A number of followers as profiles show it, such as 1,240, 12.4K or 1.2M. Anything typed around it is left out. */
+export const followers = (typed: string) =>
+  typed.replace(/\s*(thousand|million|billion)/gi, (_, w: string) => ({ t: "K", m: "M", b: "B" })[w[0]!.toLowerCase()]!).match(/\d[\d.,]*(?:[KMB]|\s[KMB](?!\p{L}))?/iu)?.[0] ?? "";
+
 /** A profile as someone who looked it up sees it. */
 export function ProfileForm({ d, set, add, remove, retry }: FormProps) {
   const s = pageOf(d)!, fields = s.fields ?? {}, style = styleOf(s), most = BIO_MOST[style as keyof typeof BIO_MOST] ?? BIO_MOST.photo, long = graphemes(s.text.trim()), { change, field } = edits({ d, set });
+  const isOwn = (f: DraftFile) => f.own || f.key === fields.avatar;
   const text = (title: string, k: string, placeholder: string, more: Partial<React.ComponentProps<"input">> = {}) => <Labelled title={`${title} (optional)`}><Field label={title} placeholder={placeholder} maxLength={200} value={fields[k] ?? ""} onChange={(v) => field(k, v)} {...(more as object)} /></Labelled>;
   return (
     <>
@@ -49,17 +55,17 @@ export function ProfileForm({ d, set, add, remove, retry }: FormProps) {
           <Labelled title="Name"><Field label="Name" placeholder="Such as Larkfield Boots" maxLength={200} value={s.title} onChange={(title) => change({ title })} /></Labelled>
           {text("Handle", "handle", "Such as @larkfield", { autoCapitalize: "none", spellCheck: false })}
           {text("Category", "category", "Such as Shoe shop")}
-          <Labelled title="Followers (optional)"><Field label="Followers" placeholder="Such as 1240" inputMode="numeric" maxLength={12} className="tabular-nums" value={fields.followers ?? ""} onChange={(v) => field("followers", v.replace(/\D/g, ""))} /></Labelled>
+          <Labelled title="Followers (optional)"><Field label="Followers" placeholder="Such as 1,240 or 12.4K" maxLength={40} className="tabular-nums" value={fields.followers ?? ""} onChange={(v) => field("followers", followers(v))} /></Labelled>
         </div>
         <Labelled title="Description" count={long > 0 && <Count n={long} of={most} over={long > most} />}><TextArea label="Description" rows={3} placeholder="The lines under the name" value={s.text} onChange={(t) => change({ text: t })} /></Labelled>
         {text("Link", "link", "Such as shop.com", { inputMode: "url", maxLength: 2000, autoCapitalize: "none", spellCheck: false })}
         <div className="flex flex-col gap-2">
           <h3 className="text-ui font-medium">Profile picture (optional)</h3>
-          <Files label="Profile picture" one files={s.files.filter((f) => f.key === fields.avatar)} accept={PICTURES} limits={`One picture. ${NO_HEIC}`} onAdd={(files) => add(files, { avatar: true })} remove={remove} retry={retry} />
+          <Files label="Profile picture" one files={s.files.filter(isOwn)} accept={PICTURES} limits={`One picture. ${NO_HEIC}`} onAdd={(files) => add(files, { avatar: true })} remove={remove} retry={retry} />
         </div>
         {style === "photo" ? <div className="flex flex-col gap-2">
           <h3 className="text-ui font-medium">Latest posts (optional)</h3>
-          <Files label="Latest posts" files={s.files.filter((f) => f.key !== fields.avatar)} accept={PICTURES} limits={`Up to 9 pictures, newest first. ${NO_HEIC}`} onAdd={(files) => add(files)} remove={remove} retry={retry} />
+          <Files label="Latest posts" files={s.files.filter((f) => !isOwn(f))} accept={PICTURES} limits={`Up to 9 pictures, newest first. ${NO_HEIC}`} onAdd={(files) => add(files)} remove={remove} retry={retry} />
         </div> : <LongText label="Latest posts" rows={6} note="One post per paragraph, newest first. Visitors see the first 6." placeholder="Leave an empty line between posts." value={fields.posts ?? ""} onChange={(v) => field("posts", v)} />}
       </section>
       <Website d={d} set={set} note="The brand the profile belongs to. Visitors never open it." />

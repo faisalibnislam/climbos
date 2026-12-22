@@ -1,3 +1,4 @@
+import { cut } from "./cut";
 import { v } from "convex/values";
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
@@ -258,7 +259,7 @@ export const setBranding = internalMutation({
       updatedAt: Date.now(),
       branding: {
         on: args.on, company: text(args.company, "The company name", 60, args.on ? 1 : 0), color: args.color.toLowerCase(),
-        website: args.website.slice(0, 200), footer: args.footer.trim().slice(0, 300), logo: team.branding?.logo,
+        website: args.website.slice(0, 200), footer: cut(args.footer.trim(), 300), logo: team.branding?.logo,
       },
     });
   },

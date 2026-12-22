@@ -1,5 +1,6 @@
 // A project is one website: every test of it, side 0 of comparisons included. The tests themselves say what a project is;
 // a row here only keeps how the team arranges it (pinned, order, folder, archived) and is made when that first changes.
+import { cut } from "./cut";
 import { getDocumentSize, v } from "convex/values";
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
@@ -148,7 +149,7 @@ export const setAudiences = internalMutation({
     const { team } = await member(ctx, args.token, args.team), host = normHost(args.host);
     if (!host) fail("invalid", "Choose a website first.");
     if (args.audiences.length > MOST_AUDIENCES) fail("invalid", `A site can have up to ${MOST_AUDIENCES} audiences.`);
-    const seen = new Set<string>(), list = args.audiences.filter((a) => a.set.trim() && !seen.has(a.set) && seen.add(a.set)).map((a) => ({ set: a.set.slice(0, 64), name: a.name.trim().slice(0, 80) || "Visitors" }));
+    const seen = new Set<string>(), list = args.audiences.filter((a) => a.set.trim() && !seen.has(a.set) && seen.add(a.set)).map((a) => ({ set: a.set.slice(0, 64), name: cut(a.name.trim(), 80) || "Visitors" }));
     await remember(ctx, team._id, host, list);
   },
 });

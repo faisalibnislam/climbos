@@ -1,5 +1,6 @@
 // One question to every visitor of a test who finished. Each answers from the record of their own visit, as when asked
 // alone, a few at a time. All the calls go through one Brain, so Spending shows them as one line.
+import { cut } from "@climbos/cloud/cut";
 import { askVisitor, isComplete, type Asked, type Brain, type Run } from "@climbos/engine";
 
 /** Most visitors asked at once. */
@@ -25,5 +26,5 @@ export async function askEveryone(brain: Brain, model: string, run: Run, before:
 /** "Asked 12 visitors: What almost made you leave?", short enough for one line of Spending. */
 export const askLabel = (count: number, question: string) => {
   const q = question.replace(/\s+/g, " ").trim();
-  return `Asked ${count === 1 ? "1 visitor" : `${count} visitors`}: ${q.length > 80 ? `${q.slice(0, 79)}…` : q}`;
+  return `Asked ${count === 1 ? "1 visitor" : `${count} visitors`}: ${q.length > 80 ? `${cut(q, 79)}…` : q}`;
 };

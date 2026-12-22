@@ -1,6 +1,7 @@
 "use client";
 // The New test form for a newsletter or a cold email: its subject line and sender, the email itself (pasted, a file or a link),
 // the brand's website and the quick check. An added .eml fills in what is still empty; the server reads the email again when it starts.
+import { cut } from "@climbos/cloud/cut";
 import { KINDS, webAddress, type SubjectType } from "@climbos/engine";
 import { refuseFile } from "@/lib/test-types";
 import { applyTemplate, templatesFor } from "@/lib/templates";
@@ -35,7 +36,7 @@ export async function prefill(bytes: Uint8Array): Promise<Prefill> {
     // Loaded only when an email is added, and without the cleaning code the server uses.
     const { parseEml } = await import("@climbos/email/parse"), e = await parseEml(bytes);
     const found: Prefill = { title: e.subject, preview: e.preview, fromName: e.fromName, fromAddress: e.fromAddress };
-    return Object.fromEntries(Object.entries(found).flatMap(([k, v]) => (v?.trim() ? [[k, v.trim().slice(0, 200)]] : [])));
+    return Object.fromEntries(Object.entries(found).flatMap(([k, v]) => (v?.trim() ? [[k, cut(v.trim(), 200)]] : [])));
   } catch { return {}; }
 }
 /** The email with what an .eml found, only where nothing is typed yet; and the website from the sender when that is empty too. */

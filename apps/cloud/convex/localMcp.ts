@@ -1,6 +1,7 @@
 // The Mac app's local MCP server: a chat app on the person's Mac (Claude Desktop, ChatGPT, Claude Code) does climbOS's AI work
 // on their own plan. Who may use it, the jobs it picks up, and what Spending shows for them. Nothing here ever calls Claude:
 // a job is finished only by an answer the chat app submitted, checked by the web server against the same schema as the API path.
+import { cut } from "./cut";
 import { v } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internalMutation, internalQuery, type MutationCtx, type QueryCtx } from "./_generated/server";
@@ -117,7 +118,7 @@ export const create = internalMutation({
     await limit(ctx, `chatJobs:${team._id}:${user._id}`, 120, 60 * MINUTE, "That is a lot of work at once. Let the chat app catch up first.");
     const now = Date.now(), uuid = crypto.randomUUID();
     await ctx.db.insert("chatJobs", {
-      team: team._id, by: user._id, uuid, kind: args.kind, label: args.label.slice(0, 160), app: args.app.trim().slice(0, 40) || "Chat app", status: "waiting",
+      team: team._id, by: user._id, uuid, kind: args.kind, label: cut(args.label, 160), app: args.app.trim().slice(0, 40) || "Chat app", status: "waiting",
       input: args.input, answers: "{}", step: 0, steps: Math.max(1, Math.min(200, Math.round(args.steps))), createdAt: now, updatedAt: now,
       ...(holdsNotes(args.input) ? { notesUntil: now + NOTES_KEPT } : {}),
     });
