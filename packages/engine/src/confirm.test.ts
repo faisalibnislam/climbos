@@ -64,6 +64,19 @@ describe("a second group of three checks the findings", () => {
     expect(stored).toEqual([]);
   });
 
+  it("is told what the test couldn't show, though never which checks failed", async () => {
+    const check = (id: string, title: string, detail: string, weight = 0) => ({ id, area: "layout", title, result: "warning", detail, examples: [], weight }) as unknown as E.Check;
+    const checks = [check("cut", "How much was shown", "Only the first 30 of 44 were shown."), check("trimmed", "Long pages", "Some pages hold more than a test can show, so they were shortened or left empty."), check("pictures", "Pictures", "2 pictures are in a format climbOS can’t show, such as EMF or SVG, and were left out."), check("size", "Small words", "The words are TINY.", 1)];
+    const subject: E.Subject = { type: "deck", title: "Larkfield", files: [], fields: {} };
+    const brain = new Fake(), { played } = await play(true, brain, undefined, { audit: { ...run.audit!, checks }, setup: { ...run.setup, subject, confirm: { personas: others } } });
+    expect(played.confirm!.failed).toBeUndefined();
+    const reports = brain.asked.filter((r) => r.job === "report").map((r) => JSON.stringify(r));
+    expect(reports).toHaveLength(2);
+    for (const r of reports) for (const c of checks.slice(0, 3)) expect(r).toContain(c.detail);
+    expect(reports.map((r) => r.includes("TINY"))).toEqual([true, false]);
+    expect(played.audit!.checks).toEqual(checks);
+  });
+
   it("the analyst is told the ad each person of the second group saw, not the first searcher's", async () => {
     const subject: E.Subject = { type: "searchAd", title: "emergency plumber", files: [], fields: { headlines: Array.from({ length: 15 }, (_, n) => `Headline ${n + 1}`).join("\n"), descriptions: "One\nTwo\nThree\nFour", business: "Larkfield Plumbing", finalUrl: "https://larkfield.example/", seed: "s" } };
     const brain = new Fake(), { played } = await play(true, brain, undefined, { setup: { ...run.setup, devices: "mixed", subject, confirm: { personas: others } } });

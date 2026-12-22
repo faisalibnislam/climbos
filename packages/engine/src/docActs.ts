@@ -26,6 +26,8 @@ const warned = (run: Run, id: string): string | null => run.audit?.checks.find((
 export const cutNote = (run: Run): string | null => warned(run, "cut");
 /** The same when pages were shown, but shortened. */
 export const trimNote = (run: Run): string | null => warned(run, "trimmed");
+/** The same when pictures were left out, because climbOS can't draw their format. */
+export const leftOutNote = (run: Run): string | null => warned(run, "pictures");
 /** Whether people saw a file's words and pictures without its design: a PowerPoint or Word file, or pasted text. */
 export const wordsOnly = (run: Run): boolean => { const scene = docScene(kindOf(run.setup).type); return (scene === "slides" || scene === "paper") && !readDoc(run.setup.subject!).drawn; };
 export const WORDS_ONLY = "People saw the words and pictures, not the design.";
