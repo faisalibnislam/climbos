@@ -15,7 +15,7 @@ export default function Shops() {
       <Facts data={[crumbs([["Online shops", "/for/online-shops"]]), asked(ASKED)]} />
       <Top title="Follow a shopper from the first click to the last button"><p>Your numbers tell you that people left the basket. They don’t tell you that a $9.50 delivery charge appeared on the last page. Simulated shoppers do, in words, with the screen they were on.</p></Top>
       <section className={`${wrap} py-16 sm:py-24`}><Player /><MadeUp className="mt-6" /></section>
-      <section className="bg-lime-soft py-20 sm:py-28">
+      <section className="grain bg-lime-soft py-20 sm:py-28">
         <div className={wrap}>
           <h2 className={`${big} max-w-[20ch]`}>What shoppers trip over</h2>
           <dl className="mt-11 border-t border-line-3">
@@ -33,7 +33,7 @@ export default function Shops() {
         <div><h2 className={big}>Send the right shoppers</h2><p className={`${lede} mt-5`}>Give them an errand, a budget and a reason to hurry.</p></div>
         <Facets items={[["“Find a present under $20”", "Do your categories and filters get someone there, or do they give up and search?"], ["“What does delivery cost?”", "How many pages does the answer take, and does the shopper believe it?"], ["“Buy the one your friend has”", "Can people find one exact product from a half-remembered name?"], ["“Decide between two of them”", "Is there enough on the page to choose without opening ten tabs?"]]} />
       </section>
-      <section className="theme-dark bg-ink py-20 text-fg sm:py-24"><div className={`${wrap} grid gap-x-16 gap-y-5 lg:grid-cols-2`}><h2 className={big}>We can’t promise you more sales</h2><p className={lede}>Removing what stops people is worth doing, but no simulation can say how many more will buy. Fix the problem, then watch your own numbers.</p></div></section>
+      <section className="theme-dark grain bg-ink py-20 text-fg sm:py-24"><div className={`${wrap} grid gap-x-16 gap-y-5 lg:grid-cols-2`}><h2 className={big}>We can’t promise you more sales</h2><p className={lede}>Removing what stops people is worth doing, but no simulation can say how many more will buy. Fix the problem, then watch your own numbers.</p></div></section>
       <Questions list={ASKED} />
       <More title="Read next" paths={["/guides/why-people-leave-your-website", "/test/websites", "/test/ads-and-social"]} />
       <Closing title="See your shop the way a stranger does" />

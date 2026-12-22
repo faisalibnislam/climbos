@@ -1,30 +1,32 @@
-// Draws the picture other apps show when someone shares a page of climbos.app, one for each page: node --import tsx sample/og-pages.ts → apps/web/public/site/og/
+// Draws the picture other apps show when someone shares a page of climbos.app, one for each page: node --import tsx sample/og-pages.ts <address of the running site> → apps/web/public/site/og/
 import { mkdir, readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { webkit } from "playwright";
 import sharp from "sharp";
+import { CLIMB, STOPS } from "../../web/src/site/home/climb.ts";
 import { PAGES, picture } from "../../web/src/site/pages.ts";
+import visits from "../../web/src/site/visits.json" with { type: "json" };
 
 const web = new URL("../../web/", import.meta.url), data = async (path: string, type: string) => `data:${type};base64,${(await readFile(new URL(path, web))).toString("base64")}`;
-/** Which picture goes with which page, and the shapes behind it. */
-const ART: Record<string, string> = { "/test": "tablet", "/test/emails": "envelope", "/test/ads-and-social": "spring", "/test/documents": "glasses", "/test/listings-and-ai-answers": "tablet", "/for/marketing-teams": "spring", "/for/agencies": "glasses", "/for/online-shops": "spring", "/people": "glasses", "/questions": "bubbles", "/guides": "door", "/guides/why-people-leave-your-website": "door", "/guides/how-to-test-an-email": "envelope", "/guides/how-to-test-ad-copy": "bubbles", "/guides/simulated-users-or-real-people": "scales" };
-const PEOPLE = ["phone", "glasses", "tablet"], I = "#171f13", L = "#c9b6f4", M = "#ffb938";
-const SHAPES: Record<string, string> = {
-  phone: `<polygon points="60,60 300,330 230,630 -60,470" fill="${I}"/>${[0, 1, 2, 3, 4].map((n) => `<circle cx="500" cy="${50 + n * 132}" r="62" fill="${M}"/>`).join("")}`,
-  glasses: `<rect width="150" height="630" fill="${L}"/><path d="M200 630V240a390 390 0 0 1 390 390z" fill="${M}"/><polygon points="330,0 560,0 560,280" fill="${I}"/>`,
-  tablet: `<polygon points="140,0 420,140 230,630 0,520" fill="${M}"/><rect x="380" width="180" height="150" fill="${I}"/><rect x="450" y="150" width="110" height="150" fill="${L}"/>`,
-};
-const font = await data("src/app/fonts/reckless/RecklessNeue-Regular.woff2", "font/woff2"), logo = await data("public/brand/climbos-logo.svg", "image/svg+xml");
+/** The hillside behind each page's title. Its drawing is the one it has in the menus, taken from the running site. */
+const TONE: Record<string, string> = { "/test/emails": "dawn", "/test/ads-and-social": "mist", "/test/listings-and-ai-answers": "mist", "/for/agencies": "mist", "/for/online-shops": "dawn", "/people": "mist", "/questions": "mist", "/guides": "dawn", "/pricing": "dawn", "/guides/how-to-test-an-email": "dawn", "/guides/how-to-test-ad-copy": "mist" };
+const LIKE: Record<string, string> = { "/pricing": "/for/online-shops", "/about": "/how-it-works", "/terms": "/test/documents", "/privacy": "/sample", "/guides/why-people-leave-your-website": "/test/websites", "/guides/how-to-test-an-email": "/test/emails", "/guides/how-to-test-ad-copy": "/test/ads-and-social", "/guides/simulated-users-or-real-people": "/people" };
+const site = process.argv[2] ?? "http://localhost:3114", font = await data("src/app/fonts/reckless/RecklessNeue-Regular.woff2", "font/woff2");
 await mkdir(new URL("public/site/og/", web), { recursive: true });
-const engine = await webkit.launch(), page = await engine.newPage({ viewport: { width: 1200, height: 630 } }), esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;");
+const engine = await webkit.launch(), page = await engine.newPage({ viewport: { width: 390, height: 844 }, bypassCSP: true }), esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;");
+await page.goto(site, { waitUntil: "load" }); await page.getByRole("button", { name: "Menu" }).click(); await page.waitForTimeout(900);
+const drawn = await page.evaluate(() => Object.fromEntries(Array.from(document.querySelectorAll("[role=dialog] li a")).map((a) => [a.getAttribute("href"), a.querySelector("svg[viewBox='0 0 230 135']")?.innerHTML ?? ""])));
+await page.setViewportSize({ width: 1200, height: 630 });
+const css = `@font-face{font-family:R;src:url(${font})}*{box-sizing:border-box;margin:0}body{width:1200px;height:630px;overflow:hidden;color:#1e2719;font-family:R,Georgia,serif;position:relative;background:#c3ef88}.logo{position:absolute;left:64px;top:56px;height:40px}h1{position:absolute;left:64px;font-weight:400;line-height:1.04;letter-spacing:-.035em;text-wrap:balance}`;
 for (const p of PAGES) {
-  const art = ART[p.path] ?? "phone", who = PEOPLE.includes(art), title = p.path === "/" ? "See where people give up, before real people do" : p.title;
-  await page.setContent(`<style>@font-face{font-family:R;src:url(${font})}*{box-sizing:border-box;margin:0}body{width:1200px;height:630px;overflow:hidden;background:#c3ef88;color:${I};font-family:R,Georgia,serif;position:relative}
-    .logo{position:absolute;left:60px;top:54px;height:40px}h1{position:absolute;left:60px;bottom:58px;width:540px;font-weight:400;font-size:${title.length > 44 ? 62 : 72}px;line-height:1.02;letter-spacing:-.045em;text-wrap:balance}
-    .side{position:absolute;right:0;top:0;width:560px;height:630px;overflow:hidden;border-left:2px solid ${I};background:${who ? `linear-gradient(${I} 1px,transparent 1px) 0 0/70px 70px,linear-gradient(90deg,${I} 1px,transparent 1px) 0 0/70px 70px` : "#10160d"}}
-    .side svg{position:absolute;inset:0}.side img{position:absolute;bottom:0;left:50%;transform:translateX(-50%);height:${who ? 590 : 630}px${art === "spring" ? ";width:560px;object-fit:cover" : ""}}</style>
-    <img class="logo" src="${logo}"><h1>${esc(title)}</h1><div class="side">${who ? `<svg viewBox="0 0 560 630">${SHAPES[art]}</svg>` : ""}<img src="${await data(`public/site/pictures/${art}.webp`, "image/webp")}"></div>`, { waitUntil: "load" });
-  await page.evaluate(() => document.fonts.ready);
-  await sharp(await page.screenshot()).jpeg({ quality: 82 }).toFile(fileURLToPath(new URL(`public${picture(p.path)}`, web)));
+  if (p.path === "/") {
+    const { w, h, steps } = CLIMB.wide, k = 1200 / w, top = 630 - h * k, pins = STOPS.map((s) => { const [x, y] = steps[s.step]!, next = Math.min(steps[s.step + 1]![0], w), v = visits.find((q) => q.name === s.who)!; return `<img src="${v.face}" style="position:absolute;width:58px;height:58px;border-radius:50%;border:4px solid #fff;background:#eef9dd;box-shadow:0 4px 12px #17201340;left:${(x + (next - x) * s.at) * k - 29}px;top:${top + y * k - 62}px">`; }).join("");
+    await page.setContent(`<style>${css}</style><img src="/site/hills/climb.webp" style="position:absolute;left:0;bottom:0;width:1200px;-webkit-mask-image:linear-gradient(transparent,#000 18%)">${pins}<img class="logo" src="/brand/climbos-logo.svg"><h1 style="top:122px;font-size:70px;width:640px">See where people give up, before real people do</h1>`, { waitUntil: "load" });
+  } else {
+    const tone = TONE[p.path] ?? "lime", art = drawn[LIKE[p.path] ?? p.path] || drawn["/test"];
+    await page.setContent(`<style>${css}</style><img src="/site/hills/${tone}.webp" style="position:absolute;inset:0;width:1200px;height:630px;object-fit:cover"><img class="logo" src="/brand/climbos-logo.svg"><h1 style="top:150px;width:560px;font-size:${p.title.length > 40 ? 60 : 68}px">${esc(p.title)}</h1><svg viewBox="0 0 230 135" style="position:absolute;right:-6px;top:118px;width:640px;filter:drop-shadow(0 16px 26px #17201345)">${art}</svg>`, { waitUntil: "load" });
+  }
+  await page.evaluate(async () => { await document.fonts.ready; await Promise.all(Array.from(document.images).map((i) => i.decode().catch(() => 0))); }); await page.waitForTimeout(150);
+  await sharp(await page.screenshot()).jpeg({ quality: 80 }).toFile(fileURLToPath(new URL(`public${picture(p.path)}`, web)));
 }
 await engine.close();

@@ -20,7 +20,7 @@ export default function About() {
           ] as const).map(([t, d]) => <div key={t} className="border-b border-line-2 py-7"><dt className="font-display text-site-title">{t}</dt><dd className="mt-2 text-[17px] leading-7 text-fg-2">{d}</dd></div>)}
         </dl>
       </section>
-      <section className="bg-shell py-20 sm:py-24"><div className={`${wrap} grid gap-x-16 gap-y-6 lg:grid-cols-2`}><h2 className={big}>Who we are</h2><div className={lede}><p>climbOS is made by Space Cherries LLC, a small software company in Alexandria, Virginia.</p><p className="mt-4">Write to <a className={link} href="mailto:hello@climbos.app">hello@climbos.app</a>, or by post to 5242 Elbetee Lane, Alexandria, VA 22312, United States. How we handle data is in the <Link href="/privacy" className={link}>privacy policy</Link>.</p></div></div></section>
+      <section className="grain-soft bg-shell py-20 sm:py-24"><div className={`${wrap} grid gap-x-16 gap-y-6 lg:grid-cols-2`}><h2 className={big}>Who we are</h2><div className={lede}><p>climbOS is made by Space Cherries LLC, a small software company in Alexandria, Virginia.</p><p className="mt-4">Write to <a className={link} href="mailto:hello@climbos.app">hello@climbos.app</a>, or by post to 5242 Elbetee Lane, Alexandria, VA 22312, United States. How we handle data is in the <Link href="/privacy" className={link}>privacy policy</Link>.</p></div></div></section>
       <div className="pt-20"><More title="Read next" paths={["/how-it-works", "/people", "/guides"]} /></div>
       <Closing />
     </>

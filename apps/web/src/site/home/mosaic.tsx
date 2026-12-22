@@ -1,5 +1,0 @@
-import type { ReactNode } from "react";
-
-/** Squares scattered in from the corners of the last call. */
-const SQUARES: [number, number, string][] = [[0, 0, "var(--ink)"], [2, 0, "#fff"], [1, 1, "var(--marigold)"], [0, 2, "var(--lilac)"], [0, 5, "var(--marigold)"], [1, 6, "var(--ink)"], [3, 6, "var(--lilac)"], [2, 5, "#fff"], [15, 0, "var(--lilac)"], [17, 0, "var(--marigold)"], [16, 1, "var(--ink)"], [17, 3, "#fff"], [17, 5, "var(--ink)"], [16, 6, "var(--marigold)"], [14, 6, "#fff"], [15, 5, "var(--lilac)"]];
-export const Mosaic = ({ children }: { children: ReactNode }) => <section className="relative overflow-hidden bg-lime text-lime-ink"><svg viewBox="0 0 18 7" preserveAspectRatio="xMidYMid slice" aria-hidden="true" className="absolute inset-0 size-full max-md:opacity-0">{SQUARES.map(([x, y, c]) => <rect key={`${x}-${y}`} x={x} y={y} width="1.005" height="1.005" fill={c} />)}</svg><div className="relative mx-auto max-w-[46rem] px-5 py-24 text-center sm:py-36">{children}</div></section>;

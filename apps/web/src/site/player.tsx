@@ -2,6 +2,7 @@
 // Plays the six visits of the example report on the coded shop. The clicks and the patience come from a real run of the engine: apps/runner/sample.
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { cx, IconButton } from "@/ui/kit";
+import { Hill } from "./hill";
 import { Patience, Pointer } from "./mock/people";
 import { Device, Shop, type ShopPage, type Spot } from "./mock/shop";
 import visits from "./visits.json";
@@ -59,14 +60,14 @@ export function Player() {
     <div ref={box} className="theme-light text-fg">
       <div ref={tabs} role="tablist" aria-label="Visitors" className="-mx-5 flex gap-2 overflow-x-auto px-5 pb-4 pt-1 sm:mx-0 sm:px-0 lg:grid lg:grid-cols-6">
         {visits.map((v, n) => (
-          <button key={v.name} role="tab" aria-selected={n === who} onClick={() => use(() => { setWho(n); setAt(0); })} className={cx("flex shrink-0 items-center gap-2.5 rounded-card border p-2.5 text-left", n === who ? "border-transparent bg-lime text-lime-ink" : "border-line-2 bg-surface text-fg hover:bg-lime-soft")}>
+          <button key={v.name} role="tab" aria-selected={n === who} onClick={() => use(() => { setWho(n); setAt(0); })} className={cx("flex shrink-0 items-center gap-2.5 rounded-card border p-2.5 text-left", n === who ? "border-leaf bg-[#f7fdf0] text-fg shadow-[0_0_0_1px_var(--leaf)]" : "border-line-2 bg-surface text-fg hover:border-line-3")}>
             <Patience face={v.face} left={n === who ? step.patience : v.steps.at(-1)!.patience} size={42} />
             <span className="min-w-0"><span className="block truncate text-ui font-medium">{v.name}</span><span className="block text-meta opacity-75">{v.device === "phone" ? "On a phone" : "On a laptop"}</span></span>
           </button>
         ))}
       </div>
-      <div className="overflow-hidden border border-ink/60 bg-surface lg:grid lg:grid-cols-[1fr_350px]">
-        <div className="relative flex h-[470px] items-center justify-center overflow-hidden bg-lilac p-5 sm:h-[600px] sm:p-9"><svg viewBox="0 0 900 600" preserveAspectRatio="xMidYMid slice" aria-hidden="true" className="absolute inset-0 size-full"><polygon points="0,60 330,0 250,600 0,600" fill="var(--ink)" /><g fill="var(--marigold)">{[0, 1, 2, 3, 4].map((n) => <circle key={n} cx={690 + n * 62} cy={60 + n * 120} r="66" />)}</g></svg><Stage visit={visit} step={step} id={`${who}-${at}`} /></div>
+      <div className="overflow-hidden rounded-panel border border-line-2 bg-surface shadow-sm lg:grid lg:grid-cols-[1fr_350px]">
+        <div className="relative flex h-[470px] items-center justify-center overflow-hidden p-5 sm:h-[600px] sm:p-9"><Hill tone="dawn" /><Stage visit={visit} step={step} id={`${who}-${at}`} /></div>
         <div className="flex min-h-[400px] flex-col p-6 sm:p-8">
           <p className="text-ui text-fg-2">{visit.name}, {visit.age}, {visit.job}. {visit.situation}</p>
           <div className="my-auto py-6" aria-live={playing ? "off" : "polite"}>

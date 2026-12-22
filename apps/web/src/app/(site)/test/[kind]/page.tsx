@@ -20,10 +20,10 @@ export default async function KindPage(p: Props) {
       <Facts data={[crumbs([["What you can test", "/test"], [name, k.path]]), asked(k.asked)]} />
       <div className="overflow-x-clip"><Top title={k.h1} picture={<><Thoughts id={k.scene} first /><MadeUp className="mt-6" /></>}><p>{k.lede}</p></Top></div>
 
-      <section className="bg-shell py-20 sm:py-28">
+      <section className="grain-soft bg-shell py-20 sm:py-28">
         <div className={wrap}>
           <h2 className={`${big} max-w-[20ch]`}>What happens in a test</h2>
-          <ol className="mt-12 grid gap-x-12 gap-y-10 md:grid-cols-3">{k.story.map((s, n) => <li key={s.title} className="border-t-2 border-fg pt-5"><h3 className="font-display text-site-title">{n + 1}. {s.title}</h3><p className="mt-3 text-[16px] leading-[26px] text-fg-2">{s.text}</p></li>)}</ol>
+          <ol className="mt-12 grid gap-x-12 gap-y-10 md:grid-cols-3">{k.story.map((s, n) => <li key={s.title} className="border-t border-line-3 pt-5"><h3 className="font-display text-site-title">{n + 1}. {s.title}</h3><p className="mt-3 text-[16px] leading-[26px] text-fg-2">{s.text}</p></li>)}</ol>
         </div>
       </section>
 
@@ -32,14 +32,14 @@ export default async function KindPage(p: Props) {
 
       <section className={`${wrap} grid gap-12 py-20 sm:py-28 lg:grid-cols-[360px_1fr] lg:gap-16`}><h2 className={big}>{k.kinds.title}</h2><Facets items={k.kinds.list} /></section>
 
-      <section className="bg-lime-soft py-20 sm:py-28">
+      <section className="grain bg-lime-soft py-20 sm:py-28">
         <div className={wrap}>
           <div className="grid gap-x-16 gap-y-5 lg:grid-cols-2 lg:items-end"><h2 className={big}>{k.learn.title}</h2><p className={lede}>{k.learn.lede}</p></div>
           <dl className="mt-11 border-t border-line-3">{k.learn.list.map(([t, d]) => <div key={t} className="grid gap-x-12 gap-y-1.5 border-b border-line-3 py-6 md:grid-cols-[360px_1fr]"><dt className="font-display text-site-title">{t}</dt><dd className="text-[17px] leading-7 text-fg-2">{d}</dd></div>)}</dl>
         </div>
       </section>
 
-      <section className="theme-dark bg-ink py-20 text-fg"><div className={`${wrap} grid gap-x-16 gap-y-5 lg:grid-cols-2`}><h2 className={big}>{k.limit.title}</h2><p className={lede}>{k.limit.text}</p></div></section>
+      <section className="theme-dark grain bg-ink py-20 text-fg"><div className={`${wrap} grid gap-x-16 gap-y-5 lg:grid-cols-2`}><h2 className={big}>{k.limit.title}</h2><p className={lede}>{k.limit.text}</p></div></section>
 
       <Questions list={k.asked} />
       <More title="Read next" paths={[...(k.guide ? [k.guide] : []), ...k.next]} />

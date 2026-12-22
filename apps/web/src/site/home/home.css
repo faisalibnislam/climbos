@@ -1,18 +1,11 @@
-/* The home page: ink grids, flat shapes and product cards. */
-.huge { font-family: var(--font-display); font-size: 42px; line-height: 44px; letter-spacing: -0.045em; text-wrap: balance; }
-@media (min-width: 640px) { .huge { font-size: 72px; line-height: 74px; } }
-.grid-ink { background-image: linear-gradient(var(--ink) 1px, transparent 1px), linear-gradient(90deg, var(--ink) 1px, transparent 1px); background-size: calc(100% / 24) 54px; background-position: 0 -1px, -1px 0; border: 1px solid var(--ink); }
-@media (max-width: 767px) { .grid-ink { background-size: calc(100% / 8) 46px; } }
-.grid-soft { background-image: linear-gradient(rgb(23 31 19 / 0.09) 1px, transparent 1px), linear-gradient(90deg, rgb(23 31 19 / 0.09) 1px, transparent 1px); background-size: 22px 22px; background-position: 50% 0; }
-.lifted { background: #fff; color: #161815; box-shadow: 0 20px 44px -10px rgb(23 31 19 / 0.38); }
-.dots { background: radial-gradient(circle at center, var(--dot) 49%, transparent 50%) 0 0 / var(--size) var(--size); }
-.scene { position: absolute; inset: 0; opacity: 0; visibility: hidden; transition: opacity 500ms var(--ease), visibility 0s 500ms; }
-.scene[data-on="true"] { opacity: 1; visibility: visible; transition: opacity 500ms var(--ease); }
-.scene .who, .scene .float { transition: transform 900ms var(--ease-out-quint); }
-.scene:not([data-on="true"]) .who { transform: translate(-50%, 40px); } .scene:not([data-on="true"]) .float { transform: translateY(26px); }
-.run { display: flex; width: max-content; animation: run 60s linear infinite; } .run[data-still="true"] { animation-play-state: paused; }
-@keyframes run { to { transform: translateX(-50%); } }
-.offset { box-shadow: 14px 14px 0 var(--ink); }
-@media (min-width: 640px) { .offset { box-shadow: 22px 22px 0 var(--ink); } }
-.staves { background: repeating-linear-gradient(transparent 0 57px, rgb(23 31 19 / 0.4) 57px 58px); }
-@media (prefers-reduced-motion: reduce) { .run { animation: none; width: auto; } .scene .who, .scene .float { transition: none; } }
+/* The look of the public site: grainy hillsides, and the app's own corners, lines and shadows on top of them. */
+.huge { font-family: var(--font-display); font-size: 42px; line-height: 45px; letter-spacing: -0.035em; text-wrap: balance; }
+@media (min-width: 640px) { .huge { font-size: 68px; line-height: 71px; } }
+/* Single dots over a flat colour. */
+.grain { background-image: url(/site/hills/grain.png); background-size: 220px 220px; }
+.bg-ink.grain, .grain-dark { background-image: url(/site/hills/grain-dark.png); }
+.grain-soft { background-image: url(/site/hills/grain-soft.png); background-size: 220px 220px; }
+.lifted { background: #fff; color: #161815; border-radius: 12px; box-shadow: 0 0 0 1px rgb(23 31 19 / 0.06), 0 14px 34px -10px rgb(23 31 19 / 0.3); }
+.trail { stroke-dasharray: 0.1 15; stroke-linecap: round; }
+.stand { transition: transform 300ms var(--ease-out-quint), opacity 300ms var(--ease); }
+@media (prefers-reduced-motion: reduce) { .stand { transition: none; } }

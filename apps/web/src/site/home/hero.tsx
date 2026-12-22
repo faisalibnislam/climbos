@@ -1,64 +1,52 @@
 "use client";
 /* eslint-disable @next/next/no-img-element */
-// The picture at the top: three scenes that take turns, each a person, a few flat shapes and two pieces of the product.
-import { useEffect, useState, type ReactNode } from "react";
-import { Grade, Icon, IconButton, Tag } from "@/ui/kit";
-import { cx } from "../look";
-import { Brand } from "../mock/logos";
+// The picture at the top: a hillside whose steps are the shop's pages, with the six visitors of the example report standing where each of them gave up.
+import { useEffect, useRef, useState } from "react";
+import { Icon, IconButton } from "@/ui/kit";
+import { cx, job } from "../look";
+import { Patience, who } from "../mock/people";
+import { CLIMB, SIGNS, STOPS, type Spot } from "./climb";
 
-const Arrow = ({ className }: { className?: string }) => <svg width="30" height="34" viewBox="0 0 24 28" aria-hidden="true" className={cx("absolute z-10", className)}><path d="M2 1.5l19.5 12.2-8.6 1.9-4.6 8.2z" fill="#171f13" stroke="#fff" strokeWidth="2" strokeLinejoin="round" /></svg>;
-const Card = ({ className, children }: { className: string; children: ReactNode }) => <div className={cx("float lifted absolute z-[3] p-4 text-left sm:p-5", className)}>{children}</div>;
-const left = "left-3 top-5 w-[210px] sm:left-[5%] sm:top-[17%] sm:w-[310px]", right = "bottom-5 right-3 w-[205px] sm:right-[6%] sm:bottom-auto sm:top-[37%] sm:w-[290px]";
-const PATIENCE = [100, 78, 47, 29, 21, 2], at = (v: number, n: number) => `${6 + n * 49} ${70 - v * 0.6}`;
-
-const SCENES: { person: string; name: string; shapes: ReactNode; cards: ReactNode }[] = [
-  { person: "phone", name: "A dead button",
-    shapes: <><polygon points="330,30 560,300 480,520 205,390" fill="var(--ink)" /><g fill="var(--lilac)"><polygon points="880,250 965,60 1000,76 915,266" /><polygon points="935,275 1020,85 1055,101 970,291" /><polygon points="990,300 1075,110 1110,126 1025,316" /></g><rect x="1130" y="0" width="112" height="520" fill="var(--ink)" /><g fill="var(--marigold)"><circle cx="1186" cy="56" r="56" /><circle cx="1186" cy="168" r="56" /><circle cx="1186" cy="280" r="56" /><circle cx="1186" cy="392" r="56" /><circle cx="1186" cy="504" r="56" /></g></>,
-    cards: <>
-      <Card className={left}><Tag text="Critical" tone="red" /><p className="mt-2.5 font-display text-[20px] leading-6 tracking-[-0.02em] sm:text-[25px] sm:leading-[29px]">The main button does nothing</p><p className="mt-1 text-ui text-[#5c6058]">2 of 6 visitors ran into it</p><span className="mt-4 hidden h-11 items-center bg-[#31543d] px-5 text-[15px] font-medium text-white outline-[3px] outline-offset-[3px] outline-[#a12f4b] outline-solid sm:inline-flex">Find my tea</span><Arrow className="-bottom-4 left-[150px] max-sm:hidden" /></Card>
-      <Card className={right}><p className="font-display text-[20px] leading-6 tracking-[-0.02em] sm:text-[25px]">Patience left</p><p className="mt-1 flex items-baseline gap-2"><span className="text-[42px] font-medium leading-none tracking-[-0.04em] sm:text-[58px]">2%</span><span className="text-ui">after five steps</span></p>
-        <svg viewBox="0 0 258 78" className="mt-3 w-full" aria-hidden="true"><path d={`M${PATIENCE.map(at).join("L")}`} fill="none" stroke="#6fa02f" strokeWidth="3" />{PATIENCE.map((v, n) => <circle key={n} cx={6 + n * 49} cy={70 - v * 0.6} r="5" fill={v < 35 ? "#a12f4b" : "#fff"} stroke={v < 35 ? "#a12f4b" : "#6fa02f"} strokeWidth="3" />)}</svg></Card></> },
-  { person: "glasses", name: "The small print",
-    shapes: <><rect x="0" y="0" width="215" height="520" fill="var(--lilac)" />{[0, 1, 2, 3, 4].map((n) => <path key={n} d={`M0 ${n * 108}a108 54 0 0 0 215 0z`} fill="var(--ink)" />)}<path d="M880 520V120a400 400 0 0 1 400 400z" fill="var(--marigold)" /><polygon points="560,40 760,0 830,520 430,520" fill="var(--ink)" /></>,
-    cards: <>
-      <Card className={left}><p className="hidden text-[#c9bb9d] sm:block sm:text-[15px] sm:leading-[23px]">Renews for 12 months. Cancel by post up to 30 days before your renewal date.</p><p className="font-display text-[18px] leading-[22px] tracking-[-0.02em] sm:mt-3 sm:border-t sm:border-line-2 sm:pt-3 sm:text-[23px] sm:leading-7">“I can hardly read that, so I’ll ask my daughter first”</p><Arrow className="-right-3 top-9 max-sm:hidden" /></Card>
-      <Card className={right}><div className="flex items-center gap-3"><Grade letter="C" size={52} /><p><span className="block font-display text-[22px] leading-6 tracking-[-0.02em] sm:text-[25px]">71 of 100</span><span className="text-ui text-[#5c6058]">Larkmoor Tea</span></p></div><ul className="mt-4 hidden divide-y divide-line-2 border-t border-line-2 text-ui sm:block">{([["Dead button", "Critical", "red"], ["Wrong basket price", "Critical", "red"], ["Surprise delivery charge", "High", "amber"]] as const).map(([t, l, c]) => <li key={t} className="flex items-center justify-between py-2">{t}<Tag text={l} tone={c} /></li>)}</ul></Card></> },
-  { person: "tablet", name: "The version they’d open",
-    shapes: <><polygon points="250,-20 540,130 330,540 40,390" fill="var(--marigold)" /><g fill="var(--ink)">{[0, 1, 2].flatMap((a) => [0, 1, 2, 3].map((b) => <circle key={`${a}${b}`} cx={232 + a * 88 - b * 46} cy={52 + a * 46 + b * 92} r="37" />))}</g><rect x="840" y="60" width="400" height="104" fill="var(--ink)" /><rect x="920" y="164" width="320" height="104" fill="var(--lilac)" /><rect x="1000" y="268" width="240" height="104" fill="var(--ink)" /><rect x="1080" y="372" width="160" height="148" fill="var(--lilac)" /></>,
-    cards: <>
-      <Card className={left}><p className="mb-3 text-ui text-[#5c6058]">Search: tea timer</p><div className="flex items-center gap-3 [--u:1px]"><Brand name="Larkmoor Tea" size={46} /><p><span className="block text-[14px] font-medium sm:text-[16px]">Larkmoor Steep Timer</span><span className="mt-0.5 block bg-lime px-1 text-ui sm:inline-block">The right minute for every tea</span></p></div><p className="mt-3 hidden border-t border-line-2 pt-3 font-display text-[21px] leading-6 tracking-[-0.02em] sm:block">“I get it at once”</p><Arrow className="-bottom-3 right-10" /></Card>
-      <Card className={right}><p className="font-display text-[20px] leading-6 tracking-[-0.02em] sm:text-[25px]">Version B wins</p><p className="mt-1 text-ui text-[#5c6058]">Which subject line would you open?</p>{([["A", 3, "bg-[#d9dcd3]"], ["B", 7, "bg-lime"]] as const).map(([v, n, c]) => <p key={v} className="mt-3 flex items-center gap-2.5 text-[15px]"><span className="w-3 font-medium">{v}</span><span className="h-7 flex-1 bg-shell"><span className={cx("block h-full", c)} style={{ width: `${n * 10}%` }} /></span><span className="whitespace-nowrap tabular-nums">{n} of 10</span></p>)}</Card></> },
-];
-export function Hero() {
-  const [on, setOn] = useState(0), [playing, setPlaying] = useState(false);
-  useEffect(() => { setPlaying(!matchMedia("(prefers-reduced-motion: reduce)").matches); }, []);
-  useEffect(() => { if (!playing) return; const t = setTimeout(() => setOn((on + 1) % SCENES.length), 6500); return () => clearTimeout(t); }, [playing, on]);
+const near = (v: number) => Math.round(v * 100) / 100;
+/** The way up along the front of the steps, as far as the last one. */
+function trail(steps: readonly Spot[], r: number) {
+  let d = `M0 ${steps[0]![1] - 16}`;
+  for (let n = 1; n < steps.length - 1; n++) { const [x, y] = steps[n]!, before = steps[n - 1]![1] - 16, now = y - 16; d += `H${x - r - 14}Q${x - 14} ${before} ${x - 14} ${before - r}V${now + r}Q${x - 14} ${now} ${x + r - 14} ${now}`; }
+  const [a, y] = steps.at(-2)!, b = steps.at(-1)![0]; return `${d}H${a + (b - a) * 0.72}`;
+}
+function Hillside({ shape, picture, on, setOn, className }: { shape: (typeof CLIMB)["wide"]; picture: string; on: number; setOn: (n: number) => void; className?: string }) {
+  const { w, h, steps } = shape, tall = h > w, now = STOPS[on]!, spot = (step: number, at: number) => { const [x, y] = steps[step]!, next = Math.min(steps[step + 1]![0], w); return { x: near(((x + (next - x) * at) / w) * 100), y: near((y / h) * 100) }; };
+  const person = who(now.who), here = spot(now.step, now.at);
+  const card = <figure key={on} className="speak lifted p-4 text-left sm:p-5"><blockquote className="font-display text-[20px] leading-6 tracking-[-0.015em] sm:text-[23px] sm:leading-7">“{now.say}”</blockquote><figcaption className="mt-2.5 text-ui leading-[19px]"><span className="block font-medium">{person.name}, {person.age}, {job(person.job)}</span><span className={cx("block", now.step === 4 ? "text-sage" : "text-red")}>{now.end}</span></figcaption></figure>;
   return (
-    <div>
-      <div aria-hidden="true" className="grid-ink relative h-[500px] overflow-hidden sm:h-[540px]">
-        {SCENES.map((s, n) => (
-          <div key={s.person} className="scene" data-on={n === on}>
-            <svg viewBox="0 0 1280 520" preserveAspectRatio="xMidYMid slice" className="absolute inset-0 size-full">{s.shapes}</svg>
-            <img src={`/site/pictures/${s.person}.webp`} alt="" width={900} height={900} loading={n ? "lazy" : "eager"} fetchPriority={n ? "low" : "high"} className="who absolute bottom-0 left-1/2 z-[2] h-[390px] w-auto max-w-none -translate-x-1/2 sm:h-[530px]" />
-            {s.cards}
-          </div>
-        ))}
-      </div>
-      <div className="mt-4 flex items-center justify-center gap-2">
-        <IconButton name={playing ? "pause" : "play"} title={playing ? "Pause the pictures" : "Play the pictures"} onClick={() => setPlaying(!playing)} />
-        {SCENES.map((s, n) => <button key={s.name} type="button" aria-pressed={n === on} onClick={() => { setPlaying(false); setOn(n); }} className={cx("h-8 border border-lime-ink px-3 text-ui max-sm:w-10", n === on ? "bg-lime-ink text-white" : "text-lime-ink hover:bg-lime-hover")}><span className="max-sm:sr-only">{s.name}</span><span className="sm:hidden" aria-hidden="true">{n + 1}</span></button>)}
-      </div>
+    <div className={cx("relative overflow-hidden", className)} style={{ aspectRatio: `${w}/${h}` }}>
+      {/* Only the shape on screen is fetched. */}
+      <picture><source media={tall ? "(min-width: 768px)" : "(max-width: 767px)"} srcSet="data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==" /><img src={`/site/hills/${picture}.webp`} alt="" width={w} height={h} fetchPriority="high" className="absolute inset-0 size-full [mask-image:linear-gradient(transparent,#000_16%)]" /></picture>
+      <svg viewBox={`0 0 ${w} ${h}`} aria-hidden="true" className="absolute inset-0 size-full"><path d={trail(steps, tall ? 34 : 46)} fill="none" stroke="#fff" strokeWidth={tall ? 6 : 5} className="trail" /></svg>
+      {SIGNS.map((s, n) => { const p = spot(n + 1, 0); return <span key={s} className="absolute text-[12px] font-medium leading-4 text-[#1e2719] sm:text-[15px] sm:leading-5" style={{ left: `calc(${p.x}% + ${tall ? 12 : 34}px)`, top: `calc(${p.y}% + ${tall ? 7 : 12}px)`, maxWidth: tall ? 84 : undefined }}>{s}</span>; })}
+      {STOPS.map((s, n) => { const p = spot(s.step, s.at), v = who(s.who), left = v.steps.at(-1)!.patience; return (
+        <button key={s.who} type="button" aria-pressed={n === on} aria-label={`${s.who}: ${s.end}`} onClick={() => setOn(n)} className="stand absolute -translate-x-1/2 -translate-y-full rounded-full!" style={{ left: `${p.x}%`, top: `${p.y}%` }}>
+          <Patience face={v.face} left={left} size={tall ? 42 : 62} className={cx("shadow-md transition-[scale] duration-300", n === on ? "scale-115" : "opacity-95 hover:scale-108")} /><span aria-hidden="true" className="mx-auto -mt-0.5 block h-2 w-0.5 bg-white sm:h-3" />
+        </button>); })}
+      {tall ? <div aria-live="polite" className="absolute left-5 top-2 w-[70%]">{card}</div> : <div aria-live="polite" className="absolute w-[330px] pb-[104px]" style={{ bottom: `${near(100 - here.y)}%`, left: `clamp(24px, calc(${here.x}% - ${now.step > 2 ? 250 : 80}px), calc(100% - 354px))` }}>{card}</div>}
     </div>
   );
 }
-const KINDS = [["globe", "Websites"], ["envelope", "Newsletters"], ["paper-plane", "Cold emails"], ["magnifying-glass", "Search ads"], ["thumbs-up", "Social ads"], ["rectangle-ad", "Banners"], ["presentation-screen", "Pitch decks"], ["file-signature", "Proposals"], ["newspaper", "Press releases"], ["briefcase", "Job posts"], ["mobile-screen", "App listings"], ["message-bot", "AI answers"], ["pen-ruler", "Prototypes"], ["headset", "Support replies"]] as const;
-/** Everything there is a test for, going by. */
-export function Strip() {
-  const [still, setStill] = useState(false), row = (copy: boolean) => <ul aria-hidden={copy || undefined} className={cx("flex motion-reduce:flex-wrap motion-reduce:justify-center motion-reduce:gap-y-3", copy && "motion-reduce:hidden")}>{KINDS.map(([icon, name]) => <li key={name} className="flex items-center gap-3 px-7 font-display text-[27px] tracking-[-0.03em]"><Icon name={icon} size={21} className="text-[#5f8a2c]" />{name}</li>)}</ul>;
+export function Hero() {
+  const [on, setOn] = useState(3), [playing, setPlaying] = useState(false), box = useRef<HTMLDivElement>(null), touched = useRef(false);
+  useEffect(() => {
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const o = new IntersectionObserver(([e]) => { if (!touched.current) setPlaying(e!.isIntersecting); }, { threshold: 0.3 });
+    o.observe(box.current!); return () => o.disconnect();
+  }, []);
+  useEffect(() => { if (!playing) return; const t = setTimeout(() => setOn((on + 1) % STOPS.length), 5200); return () => clearTimeout(t); }, [playing, on]);
+  const pick = (n: number) => { touched.current = true; setPlaying(false); setOn(n); };
   return (
-    <section aria-label="What you can test" className="border-b border-ink/15 py-9">
-      <p className="px-5 text-center text-[16px] text-fg-2">Anything people read, click or scroll past <button type="button" onClick={() => setStill(!still)} className="ml-2 text-ui underline underline-offset-3 hover:text-fg motion-reduce:hidden">{still ? "Start" : "Stop"} the row</button></p>
-      <div className="mt-6 overflow-hidden"><div className="run" data-still={still}>{row(false)}{row(true)}</div></div>
-    </section>
+    <div ref={box} className="relative">
+      <Hillside shape={CLIMB.wide} picture="climb" on={on} setOn={pick} className="max-md:hidden" />
+      <Hillside shape={CLIMB.tall} picture="climb-tall" on={on} setOn={pick} className="md:hidden" />
+      <div className="absolute bottom-4 right-4 flex items-center gap-3 text-right text-ui text-white sm:bottom-6 sm:right-8"><span className="max-w-[15rem] sm:max-w-none">Six visitors to a tea shop we made up, each where they stopped</span><IconButton name={playing ? "pause" : "play"} title={playing ? "Pause" : "Play"} onClick={() => { touched.current = true; setPlaying(!playing); }} /></div>
+    </div>
   );
 }
+export const Arrow = () => <Icon name="arrow-right" size={13} className="transition-transform group-hover:translate-x-1" />;

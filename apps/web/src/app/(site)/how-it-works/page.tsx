@@ -27,12 +27,12 @@ export default function How() {
           ] as const).map(([t, d], n) => <li key={t} className="grid gap-x-10 gap-y-3 border-b border-line-2 py-9 md:grid-cols-[56px_380px_1fr]"><span aria-hidden="true" className="font-display text-site-headline text-sage">{n + 1}</span><h2 className="font-display text-site-headline">{t}</h2><p className="text-site-lede text-fg-2">{d}</p></li>)}
         </ol>
       </section>
-      <section className="bg-shell py-20 sm:py-28"><div className={wrap}><h2 className={`${big} mb-11 max-w-[20ch]`}>Watch six of them do it</h2><Player /><MadeUp className="mt-6" /></div></section>
+      <section className="grain-soft bg-shell py-20 sm:py-28"><div className={wrap}><h2 className={`${big} mb-11 max-w-[20ch]`}>Watch six of them do it</h2><Player /><MadeUp className="mt-6" /></div></section>
       <section className={`${wrap} py-20 sm:py-28`}>
         <div className="mb-11 grid gap-x-16 gap-y-5 lg:grid-cols-2 lg:items-end"><h2 className={big}>A grade you can check</h2><p className={lede}>No AI picks the number. It’s counted from what visitors did, and the report shows the sum.</p></div>
         <Report />
       </section>
-      <section className="theme-dark bg-ink py-20 text-fg sm:py-28">
+      <section className="theme-dark grain bg-ink py-20 text-fg sm:py-28">
         <div className={`${wrap} grid gap-12 lg:grid-cols-[360px_1fr] lg:gap-16`}>
           <h2 className={big}>What visitors may not do</h2>
           <Facets items={[["Send, buy or sign up", "climbOS stops the request before it leaves the browser, and the report notes how far the visitor got."], ["Change your account", "If you let them visit signed in, they can look around, but anything that would change something is stopped."], ["Get past a guard", "They don’t solve bot checks or get around a paywall. If a site turns them away, they go."], ["Speak for real customers", "Every report says its visitors were simulated, also when it carries your own logo."]]} />

@@ -22,7 +22,7 @@ export default function People() {
         </p>
         <p className="mt-6 text-ui text-fg-2">All of them are made up. The faces are generated.</p>
       </section>
-      <section className="bg-shell py-20 sm:py-28">
+      <section className="grain-soft bg-shell py-20 sm:py-28">
         <div className={`${wrap} grid gap-12 lg:grid-cols-[360px_1fr] lg:gap-16`}>
           <div><h2 className={big}>What makes them different</h2><p className={`${lede} mt-5`}>Ten sliders set how a person behaves. The rest is their life.</p></div>
           <Facets items={[["Patience", "How many surprises they put up with before they leave."], ["Attention", "Whether they read, skim or only look at pictures."], ["Technology", "From someone who builds apps to someone who asks a grandchild."], ["Trust", "Some believe a badge. Some look for the street address."], ["What they can see and do", "Low vision, color blindness, a shaky hand, a screen reader."], ["English", "Fluent, good enough, or slow going with idioms."]]} />
@@ -32,7 +32,7 @@ export default function People() {
         <div><h2 className={big}>Or describe your own customers</h2><p className={`${lede} mt-5`}>One sentence is enough. climbOS writes the people, and you can change anything about them.</p></div>
         <figure className="self-end rounded-panel bg-lime-soft p-7 sm:p-9"><blockquote className="font-display text-[26px] leading-[35px] tracking-[-0.01em]">“Parents of small children in smaller towns, who order groceries on a phone late in the evening”</blockquote><figcaption className="mt-4 text-ui text-fg-2">An example of a description</figcaption></figure>
       </section>
-      <section className="theme-dark bg-ink py-20 text-fg sm:py-28">
+      <section className="theme-dark grain bg-ink py-20 text-fg sm:py-28">
         <div className={`${wrap} grid gap-14 lg:grid-cols-2`}>
           <div><h2 className={big}>What they’re good for</h2><p className={`${lede} mt-5 max-w-[32rem]`}>Finding what is confusing, broken, missing, hard to read or hard to believe, within the hour, as often as you like.</p></div>
           <div><h2 className={big}>What they’re not</h2><p className={`${lede} mt-5 max-w-[32rem]`}>A replacement for your customers. One AI plays them all, so they’re more alike than real people, and they’ve never had a bad day with your company.</p></div>

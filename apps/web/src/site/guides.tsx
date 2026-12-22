@@ -160,7 +160,7 @@ export const GUIDES: Guide[] = [
       <h2>Which one for which question</h2>
       <div className="mt-6 overflow-x-auto" tabIndex={0} role="region" aria-label="Which kind of test to use">
         <table className="w-full min-w-[36rem] text-left text-[16px] leading-6">
-          <thead><tr className="border-b-2 border-fg"><th scope="col" className="py-3 pr-6 font-semibold">Your question</th><th scope="col" className="py-3 pr-6 font-semibold">Start with</th><th scope="col" className="py-3 font-semibold">Because</th></tr></thead>
+          <thead><tr className="border-b border-line-3"><th scope="col" className="py-3 pr-6 font-semibold">Your question</th><th scope="col" className="py-3 pr-6 font-semibold">Start with</th><th scope="col" className="py-3 font-semibold">Because</th></tr></thead>
           <tbody>{([
             ["Is anything broken or confusing?", "Simulated", "Fast, repeatable, and these problems are visible on the screen"],
             ["Does it work with large text or a screen reader?", "Both", "Simulated visitors find the plain faults. People who use these tools every day find the rest"],

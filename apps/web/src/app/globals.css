@@ -6,8 +6,8 @@
   .text-site-display { font-size: 34px; line-height: 40px; }
   .text-site-headline { font-size: 24px; line-height: 30px; }
 }
-/* The public site's extra colours. */
-@theme { --color-ink: #171f13; --color-marigold: #ffb938; --color-lilac: #c9b6f4; }
+/* The dark green of the public site. */
+@theme { --color-ink: #171f13; }
 :root { --font-inter: "Inter Variable"; --font-mono-face: ui-monospace; }
 html { background: var(--shell); }
 body { background: var(--shell); color: var(--fg); font-family: var(--font-sans); font-size: 13px; line-height: 19px; font-feature-settings: "cv11", "ss01"; -webkit-font-smoothing: antialiased; }

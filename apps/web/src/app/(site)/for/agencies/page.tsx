@@ -18,7 +18,7 @@ export default function Agencies() {
         <div><h2 className={big}>It’s your report</h2><p className={`${lede} mt-5`}>Add your logo, color and company, and share it on your own domain or as a PDF. climbOS isn’t mentioned in the pages or the link.</p></div>
         <Branded />
       </section>
-      <section className="bg-shell py-20 sm:py-28">
+      <section className="grain-soft bg-shell py-20 sm:py-28">
         <div className={wrap}>
           <h2 className={`${big} max-w-[20ch]`}>From the first call to the monthly report</h2>
           <ol className="mt-12 border-t border-line-3">

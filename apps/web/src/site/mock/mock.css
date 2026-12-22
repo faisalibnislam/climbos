@@ -1,6 +1,5 @@
-/* The public site is drawn with square corners and ink lines. The app keeps its own. */
-:root { --ink: #171f13; --marigold: #ffb938; --lilac: #c9b6f4; }
-body :is([class*="rounded-panel"], [class*="rounded-card"], [class*="rounded-control"], [class*="rounded-chip"], [class*="rounded-tiny"]) { border-radius: 0; }
+:root { --ink: #171f13; }
+
 
 /* The screens on the public site, coded instead of photographed. A screen is laid out for a width of --w and every size in it
    is a multiple of --u, so it fills whatever room it gets with its own proportions. Notes about it keep their real size. */
@@ -44,7 +43,8 @@ body :is([class*="rounded-panel"], [class*="rounded-card"], [class*="rounded-con
 }
 
 /* A window around a screen. */
-.window { border-radius: 0; background: #fff; box-shadow: 0 0 0 1px rgb(22 24 21 / 0.1), 0 24px 60px -12px rgb(22 36 12 / 0.28); }
+.window { border-radius: 12px; background: #fff; box-shadow: 0 0 0 1px rgb(23 31 19 / 0.07), 0 22px 50px -14px rgb(23 31 19 / 0.34); }
+.window > .mock:last-child > * > * { border-bottom-left-radius: 12px; border-bottom-right-radius: 12px; }
 .window > .bar { display: flex; align-items: center; height: 40px; padding: 0 14px; gap: 7px; border-bottom: 1px solid rgb(22 24 21 / 0.08); font-size: 12px; color: rgb(22 24 21 / 0.64); }
 .window > .bar i { width: 10px; height: 10px; border-radius: 50%; background: rgb(22 24 21 / 0.14); }
 .window > .bar span { margin: 0 auto; transform: translateX(-24px); }
