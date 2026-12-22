@@ -202,3 +202,24 @@ The final fix wave took most of these; what was done is in the change log of HAN
 - Ruling: the hold in runs.ready gets an optional length, longer than the writing can take and released when it ends; writing goes back to 240 s; email rewrites use the same hold and keep their options (live fault: two presses pay twice). Cost if wrong: after a crash a person waits up to 5 minutes to ask again. Fix round 2: abcaa.
 - Ruling: projects.tests returns the audience set, so the Compare tab doesn't mix a new panel with an old one (a4bd).
 - Ruling: Mac 1.7.4 ships once, with phase 3 and 4 — the changelog already combines them; cost: search ad tests can't play on This Mac until then (the cloud plays them).
+
+## Phase 6: more types, campaigns, watch
+
+- Ruling: phase 6 starts before phase 5 is released. owner asked for speed, the shared files left in phase 5 are browser.ts, reader code and the report writer's screen reader lines. cost if wrong: merges.
+- Ruling: separate checkouts per lane instead of one branch for all. avoids staging clashes. cost if wrong: merges.
+- Ruling: brand voice's `could_do` and `worst` are asked in the closing message, not on the first screen. a person gets no hint of what is tested before the visit ends. cost if wrong: one mark. a214 changes it in fix round 1.
+- Ruling: a sequence that reaches its step limit (56 then, 63 since Task 8's fix round) ends as `time_up`, not lost patience (as in phase 5); Task 8's brief is out of date there.
+- Ruling: brand voice's study text says nothing about tone, voice or pieces made by different hands. readers must not know what is compared. cost if wrong: fewer remarks on voice; the closing questions ask for them.
+- Ruling: a brand name with a capital only matches with that capital (or all capitals); a lowercase name matches any case. A sentence that starts with an ordinary word like "Go" can still be counted, and the report says so for one-word names. cost if wrong: a miscount of ordinary-word brands.
+- Ruling: readers in more.ts keep limits, and return how many were given, so starts can refuse "too many".
+- Ruling: sequences and product emails keep two versions at most; three stay for newsletters, cold emails, videos and listings. cost if wrong: one line.
+- Ruling: patience running out in the middle of a sequence means that person stops opening the rest, not that the test ends early for lack of steps; they count as "stopped opening", shown in the report - a real reader ignores later emails Cost if wrong: a wording change.
+- Ruling: a sequence's cost estimate must follow the steps it can take (Task 9): estimate from days x opened emails, and the spending limit stays the hard stop - the review put a full visit at about $1.68 against $0.25 shown.
+- Ruling: a watched site's problems stay out of Problems, digest, count and API; projects show a "Competitor" tag - it isn't the team's site to fix Cost if wrong: one guard to remove.
+- Ruling: the tested icon or thumbnail stays the only real picture among drawings (no stock pictures until the owner allows made ones, question 3); the report says under "Opened it" and in the caveat that this makes opening look better than in a real app Cost if wrong: one sentence.
+- Ruling: deleting a site turns its watch off - it would keep spending - and ordinary schedules are checked for the same, in a commit of its own (a4bd). Then a3f9: ebef9a0e..HEAD.
+- Ruling: deleting a website turns its schedules off; the live dialog says 'Schedules stay', so no hotfix, goes with phase 5 (take e5bea78e).
+- Ruling: a failed answer is asked once more with twice the tokens, then that person is left out and the report says so; the test fails only when under half have an answer - one bad answer mustn't lose nine paid ones Cost if wrong: a report on fewer people. Fix round: a214 (Task 6 r1, Task 3 r2). The scrub takes the company's name: Tasks 9 and 10 must pass it.
+- Ruling: `.html` emails in a sequence are accepted with a typed subject (Task 10). Task 10: a4bd, same checkout. Task 14: testCost per side; call gate.ready before a sequence stores its pictures.
+- Ruling: a Mac test without a chat app pays for its shelf (credit). Release order for phase 6: Convex, Fly (Task 8), then web - never the web first. Task 8's runner must also say `translated` in its kinds.
+- Ruling: campaignSteps for 3 emails has 8 rows (the brief's titles add up to 8, not 7).

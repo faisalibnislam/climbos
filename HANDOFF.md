@@ -2,7 +2,7 @@
 
 The owner's own notes on climbOS: what it does, where everything is and what is left. Not for customers. After every change, update "Current state", "Next steps" and "Change log", and commit it.
 
-Last updated: 2026-12-21
+Last updated: 2026-12-22
 
 ## What climbOS is
 
@@ -72,6 +72,18 @@ climbOS belongs to Space Cherries LLC, not to Macloving or Airly Studio.
 **Real results**
 
 - After a test, type in what really happened: open, reply, click-through or conversion rate, or which version won. climbOS shows what its simulated people did beside it, and how often both pointed the same way, per type of test, from 5 results. It never calls this a forecast. Tests finished before 2026-12-22 have no stored share. Landing pages tested after an ad aren't counted.
+
+**More types of test (phase 6)**
+
+- *Email sequence*: 3 to 7 emails as .eml or .html files, one day at a time in the same inbox. Each person stops getting them once they unsubscribe. The report has a row per email: shown, opened, left the list. A person can take 63 steps in all.
+- *Product email*: a welcome, receipt, password reset, trial ending, shipping or other email. People are told what they just did, unless you choose "Something else".
+- *Video title and thumbnail* and *App listing*: yours among made-up neighbors on a video screen or in an app store. A listing can be read from its store page. The neighbors have drawn pictures, so yours is the only real one; the report says this makes opening look better than it would be.
+- *AI answer*: each buyer asks Claude a question of their own, with web search. The report counts who was named and who was named first, among your brand and the competitors you list. The brand's name is never part of the question. A failed answer is asked once more, then that person is left out.
+- *Brand voice*: at least two pieces of your writing, read side by side. The report says which one sounded least like the rest, and finds the words you never use. Readers aren't told that voice is being compared.
+- *Support replies*: customers read the reply to a question like theirs. Names, numbers and addresses are taken out before anyone reads them.
+- *Whole campaign*: the same people from the ad to its page to the emails. Only those who click see the page, and only those who sign up get the emails. One page shows where people were lost.
+- *This page is a translation*: read by people whose first language it is, who quote lines that sound translated.
+- *Watch a competitor* (Schedules): one small test of their public site each month. climbOS follows the site's rules for automated visitors, leaves if it is refused, sends nothing to the site and keeps its problems out of your own lists.
 
 **Visitors**
 
@@ -238,7 +250,8 @@ There is one engine, in TypeScript. Prompts, people and prices are in `packages/
 - Phase 3 (search ads, ad to landing page, real results) went live on 2026-12-22 from `main` at 41f27f08, after the full check passed. Not tried yet: a real paid search ad test.
 - Phases 4 (social ads, posts, banners, profiles, design prototypes, panels) and 5 (decks, proposals, one-pagers, press releases, job posts, groups from real traffic, screen reader people, the accessibility report) went live on 2026-12-22: Convex at b8be4989, Vercel from `main` at 8fbe67e1. Each test's report now has a row of its own; `npx convex run reportCheck:all` found every report intact. How to go back: [docs/ops/phase-5-reports.md](docs/ops/phase-5-reports.md). Not tried yet: a real upload on the live site, slides saved by PowerPoint itself, a real traffic file, a real paid test of these types.
 - The guard that stops visitors from ordering got three rounds of fixes with phases 4 and 5. The Fly runner has all three.
-- Mac 1.7.4 (build 33) carries phases 3 to 5 and the guard fixes.
+- Phase 6 (email sequences, product emails, videos, app listings, AI answers, brand voice, support replies, whole campaigns, competitor watch, translated pages) went live on 2026-12-22. How to go back: [docs/ops/phase-6-more.md](docs/ops/phase-6-more.md). Not tried yet: a real paid test of these types, web search for AI answers, a real store page.
+- Mac 1.7.4 (build 33) was published on 2026-12-22. It carries phases 3 to 5 and the guard fixes, not phase 6.
 - Error tracking (Sentry) and a staging copy are built but off until the owner approves them. The owner's steps are in [docs/ops/sentry-and-staging.md](docs/ops/sentry-and-staging.md); the plan is [docs/superpowers/plans/2026-12-21-test-types-1b-improvements.md](docs/superpowers/plans/2026-12-21-test-types-1b-improvements.md).
 - The Convex project `climbos` holds an older product's data. Nothing here uses it.
 - The version with website testing only went live on 2026-12-20: backend, test server and website. All tests, the browser walkthrough (26 steps) and the production build passed first. The live pages answer, and nobody has signed in yet.
@@ -263,7 +276,9 @@ To bring email verification back, revert the commit that removed it.
 ## Next steps
 
 Test types (spec: [docs/superpowers/specs/2026-12-21-more-test-types-design.md](docs/superpowers/specs/2026-12-21-more-test-types-design.md)):
-- Phases 1 to 5 are live. Phase 6 (email sequences, product emails, app listings, YouTube, AI answers, brand voice, support replies, whole campaigns, competitor watch, translated pages) is in review on `test-types-6-report` in `climbos-wt/phase6-report`. Phase 7 (read-only Gmail, Google Ads, Meta) is being built on `test-types-7` and ships switched off; it needs the owner to create the Google and Meta apps.
+- Phases 1 to 6 are live. Phase 7 (read-only Gmail, Google Ads, Meta) is being built on `test-types-7` and ships switched off; it needs the owner to create the Google and Meta apps.
+- Mac release with phase 6: the notes are under "Unreleased" in `apps/mac/CHANGELOG.md`. Until then This Mac can't play phase 6's types; the test server does.
+- Try with the real Claude: an AI answer test of 3 people on the owner's own brand. If it ends with `SEARCH_OFF`, turn on web search in the Claude Console. Then a listing read from a real store page.
 - Waiting for the owner: raise the usual limit of quick deck and proposal tests from $4 to $8 (on Opus one is estimated at $5.42 of credit, so it pauses and asks).
 - Guard, small: "Submit your order number" is stopped on a clickable div; two refused orders within 200 ms can go unreported (they are still refused).
 - The runner image has not been built with Docker (not installed on the build Mac). Fly built it fine, but a local build is still worth doing once.
@@ -279,6 +294,7 @@ Known small issues (phase 2, none block use):
 - Built-in profile tests don't pin the page mark, and the gender pattern in them would match "human".
 - Search ads: the built-in results page is in English only (the report says so); "Test again" on an ad that had a landing test starts with that switch off; ad to page isn't in the API, MCP or assistant; the other businesses' names and addresses were not checked against real ones.
 - Social tests: speech in a video isn't heard (Whisper, about 150 MB, waits for the owner's yes); the feed's other posts use drawings, not photos; "Ask this person" doesn't know what a returning panel member remembers; stored files that no test uses any more aren't swept up.
+- Phase 6: several audiences of unequal size share the limit equally, so the largest can pause without a warning on the form; when nobody can play a test for a day, the small writing call before it isn't refunded, and a second such ending of the same test isn't refunded at all; a link first opened with a day's ninth step isn't counted; a cancelled watch test counts as that month's test; "Hi Google Pay" loses "Pay" in support replies; the assistant's "at most" can be above the limit it names; a site with over about 8 MB of schedules can't be deleted.
 - Ask the owner before creating the Sentry account or the staging projects.
 
 Owner decisions of 2026-12-21, in build order:
@@ -304,7 +320,8 @@ Only the owner can do 1 to 4. The Resend key is in place since 2026-12-21.
 
 ## Change log
 
-- 2026-12-22: Six built-in people describe their habits in plainer words. Website tests made from today aren’t strictly comparable, person by person, with earlier ones. Only the habits (`temperament` in `packages/engine/shared/engine.json`) of Margaret O’Connell, Gustavo Lima, Hannah Fischer, Zanele Dlamini, Katarzyna Nowak and George Papadopoulos changed, on `test-types-6-report`, not live yet. The website mark is made from the first built-in person, who isn't one of them, so it stays `1b556a5b8b6d6533` and can't tell the old tests from the new ones.
+- 2026-12-22: Phase 6 deployed from `test-types-6-report`. New types `sequence`, `productEmail`, `youtube`, `appListing`, `aiAnswer`, `brandVoice` and `support`, the campaign relation, `watch` on schedules and `translated` on page and website tests. Runners say `more` when they can play them, and starts nobody can play are refused before anyone pays. A started test that no runner can play for a day ends with a refund. New test opens at the list of test types; it used to jump to the website field.
+- 2026-12-22: Six built-in people describe their habits in plainer words. Website tests made from today aren’t strictly comparable, person by person, with earlier ones. Only the habits (`temperament` in `packages/engine/shared/engine.json`) of Margaret O’Connell, Gustavo Lima, Hannah Fischer, Zanele Dlamini, Katarzyna Nowak and George Papadopoulos changed. The website mark is made from the first built-in person, who isn't one of them, so it stays `1b556a5b8b6d6533` and can't tell the old tests from the new ones.
 - 2026-12-22: Phases 4 and 5 deployed, and Mac 1.7.4 (build 33). The first Vercel build failed: `docChecks.ts` used `(?-i:…)`, which Node 22 can't read. It was rewritten, and `packages/engine/src/older.test.ts` keeps such code out of the engine and the web app. Guard round 3: a router that only notes its place no longer counts as a stopped order; "Submit your order" and "€20.00 Pay now" are stopped on clickable divs, "Confirm payment method" isn't.
 - 2026-12-22: Phase 3 (search ads) deployed from `test-types-3`. New type `searchAd` (engine `ad.ts`, `adChecks.ts`, `journey.ts`, `signals.ts`; scene `results.ts`), relation `adToPage` (cloud `journeys.ts`: the page side waits for the ad side and gets only its clickers), `outcomes` by type with stored shares, `runs.ready`, `keepPage` and `release` so a start is never paid for twice. `runs.claim` reads the line of tests within one budget and never passes Convex's read limit; it could before, which would have stopped every test. Emails: a report's "opened the email at step N" now names the right step, slides say "readers", comparisons go by opens, and Fix and test again can't start twice. The live screen uses each type's own words. New test keeps a draft per type and says why Start is off. Decisions are in docs/plans/2026-12-22-build-rulings.md. Order: Convex, Fly, Vercel, Mac.
 - 2026-12-22: Phase 2 (email tests) deployed. It adds newsletter and cold email tests (.eml, .html, pasted text or HTML, or a "view in browser" link), an inbox scene with 8 other emails, SPF, DKIM, DMARC, MX and content checks, email cleaning inside a scene-owned box, confirmed findings (a second group of 3, tags, cost), fix and test again (two new subject lines, up to three versions with the same readers and inbox), 8 templates, and work and media profiles for the built-in people. Plan: [docs/superpowers/plans/2026-12-22-test-types-2-email.md](docs/superpowers/plans/2026-12-22-test-types-2-email.md). Deploy order: Convex (new optional `runs.second`), then Fly, then Vercel (from `main` at 6e8ebd4b), then Mac 1.7.3 (build 32, commit cb057c9c). A real paid email test in production has not been run.
