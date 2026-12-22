@@ -1,5 +1,6 @@
 // A test's report: the engine's JSON, up to 0.7 MB. It has a row of its own, so a test in a list, in line or on a lease is a small row.
 // Tests saved before 2026-12-22 still hold it themselves; it moves out the next time their report is saved. Always read it through here.
+import type { PaginationResult } from "convex/server";
 import { getDocumentSize } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
@@ -7,7 +8,10 @@ import type { MutationCtx, QueryCtx } from "./_generated/server";
 const rowOf = (ctx: Pick<QueryCtx, "db">, run: Id<"runs">) => ctx.db.query("bodies").withIndex("by_run", (q) => q.eq("run", run)).unique();
 
 export async function bodyOf(ctx: Pick<QueryCtx, "db">, run: Pick<Doc<"runs">, "_id" | "body">): Promise<string> {
-  return run.body ?? (await rowOf(ctx, run._id))?.body ?? "{}";
+  const body = run.body ?? (await rowOf(ctx, run._id))?.body;
+  // Every test has one from its start, so this is a fault. What reads it goes on without it.
+  if (body === undefined) console.error(`Test ${run._id} has no report`);
+  return body ?? "{}";
 }
 /** Keeps a test's report. Whoever calls it also takes `body` off the test's own row, with `body: undefined` in what it saves there. */
 export async function keepBody(ctx: MutationCtx, run: Id<"runs">, body: string) {
@@ -38,13 +42,21 @@ export async function some<T extends Doc<"runs">>(b: Budget, list: AsyncIterable
   }
   return out;
 }
-/** The first row that fits, among at most `rows` of them, while the budget lasts. */
-export async function firstOf<T extends Doc<"runs">>(b: Budget, list: AsyncIterable<T>, rows: number, fits: (row: T) => boolean): Promise<T | undefined> {
+/** The first row that fits, among at most `rows` of them. "cut" when the budget ended first: look on in parts, with `inPart`. */
+export async function firstOf<T extends Doc<"runs">>(b: Budget, list: AsyncIterable<T>, rows: number, fits: (row: T) => boolean): Promise<T | "cut" | undefined> {
   let n = 0;
   for await (const row of list) {
-    if (n++ >= rows || b.left <= 0) return undefined;
+    if (n++ >= rows) return undefined;
+    if (b.left <= 0) return "cut";
     spend(b, row);
     if (fits(row)) return row;
   }
   return undefined;
+}
+/** How many tests one part reads, 0.7 MB each at most. */
+export const PART = 5;
+/** The same search over one page of the list, `looked` tests in: the row that fits, or where the next part starts. */
+export function inPart<T extends Doc<"runs">>(page: PaginationResult<T>, looked: number, rows: number, fits: (row: T) => boolean): { row?: T; next: { cursor: string; looked: number } | null } {
+  const row = page.page.slice(0, rows - looked).find(fits), so = looked + page.page.length;
+  return { row, next: row || page.isDone || so >= rows ? null : { cursor: page.continueCursor, looked: so } };
 }

@@ -1,0 +1,76 @@
+// For whoever deploys: is every test's report where it should be, and is it still the same one? It changes nothing and never shows a report.
+// `npx convex run reportCheck:all --prod`. The steps are in docs/ops/phase-4-reports.md.
+import { v } from "convex/values";
+import { internal } from "./_generated/api";
+import { internalAction, internalQuery } from "./_generated/server";
+import { sha256 } from "./lib";
+
+const cursor = v.union(v.string(), v.null()), OVER = ["finished", "failed", "interrupted"], NAMES = 100;
+const newer = v.object({ panel: v.number(), engaged: v.number(), removedAt: v.number(), engagementRate: v.number() });
+const part = v.object({
+  runs: v.number(), /** Tests that hold their report themselves. */ held: v.number(), bodies: v.number(),
+  /** Tests without a report, or with more than one, by uuid; reports without a test, by id. */ none: v.array(v.string()), two: v.array(v.string()), orphans: v.array(v.string()),
+  /** "uuid hash" of each test that is over: a running one's report still changes. */ hashes: v.array(v.string()),
+  /** Rows with something the code from before phase 4 refuses to store. */ newer, next: cursor,
+});
+
+/** A few rows of one table at a time: a test's report can be 0.7 MB. */
+export const some = internalQuery({
+  args: { of: v.union(v.literal("runs"), v.literal("bodies"), v.literal("projects"), v.literal("outcomes")), cursor },
+  returns: part,
+  handler: async (ctx, { of, cursor }) => {
+    const found = { runs: 0, held: 0, bodies: 0, none: [] as string[], two: [] as string[], orphans: [] as string[], hashes: [] as string[], newer: { panel: 0, engaged: 0, removedAt: 0, engagementRate: 0 } };
+    const on = (p: { isDone: boolean; continueCursor: string }) => ({ ...found, next: p.isDone ? null : p.continueCursor });
+    if (of === "runs") {
+      const page = await ctx.db.query("runs").paginate({ cursor, numItems: 5 });
+      for (const r of page.page) {
+        const apart = await ctx.db.query("bodies").withIndex("by_run", (q) => q.eq("run", r._id)).take(2), all = [...(r.body === undefined ? [] : [r.body]), ...apart.map((b) => b.body)];
+        found.runs++;
+        if (r.body !== undefined) found.held++;
+        if (r.panel) found.newer.panel++;
+        if (r.signals?.engaged !== undefined) found.newer.engaged++;
+        if (all.length !== 1) found[all.length ? "two" : "none"].push(r.uuid);
+        else if (OVER.includes(r.status)) found.hashes.push(`${r.uuid} ${await sha256(all[0]!)}`);
+      }
+      return on(page);
+    }
+    if (of === "bodies") {
+      const page = await ctx.db.query("bodies").paginate({ cursor, numItems: 5 });
+      for (const b of page.page) { found.bodies++; if (!(await ctx.db.get(b.run))) found.orphans.push(b._id); }
+      return on(page);
+    }
+    if (of === "projects") {
+      const page = await ctx.db.query("projects").paginate({ cursor, numItems: 200 });
+      found.newer.removedAt = page.page.filter((p) => p.removedAt !== undefined).length;
+      return on(page);
+    }
+    const page = await ctx.db.query("outcomes").paginate({ cursor, numItems: 200 });
+    for (const o of page.page) { if (o.measure === "engagementRate") found.newer.engagementRate++; if (o.sides?.some((s) => s.signals?.engaged !== undefined)) found.newer.engaged++; }
+    return on(page);
+  },
+});
+
+/** Everything, page by page. Tests that start or end meanwhile can differ between two checks. */
+export const all = internalAction({
+  args: {},
+  returns: v.object({
+    runs: v.number(), held: v.number(), bodies: v.number(), none: v.number(), two: v.number(), orphans: v.number(), /** The first 100 of those last three. */ names: v.array(v.string()),
+    /** Every report is on a row of its own, one for each test. */ ready: v.boolean(), newer,
+    /** One line for each test that is over, by uuid. One text, because Convex limits how long a list can be. */ hashes: v.string(),
+  }),
+  handler: async (ctx) => {
+    const sum = { runs: 0, held: 0, bodies: 0, none: 0, two: 0, orphans: 0 }, more = { panel: 0, engaged: 0, removedAt: 0, engagementRate: 0 }, names: string[] = [], hashes: string[] = [];
+    for (const of of ["runs", "bodies", "projects", "outcomes"] as const) {
+      let cursor: string | null = null;
+      do {
+        const p: typeof part.type = await ctx.runQuery(internal.reportCheck.some, { of, cursor });
+        sum.runs += p.runs; sum.held += p.held; sum.bodies += p.bodies;
+        for (const k of ["none", "two", "orphans"] as const) { sum[k] += p[k].length; names.push(...p[k].map((x) => `${k} ${x}`)); }
+        for (const k of ["panel", "engaged", "removedAt", "engagementRate"] as const) more[k] += p.newer[k];
+        hashes.push(...p.hashes);
+        cursor = p.next;
+      } while (cursor);
+    }
+    return { ...sum, names: names.slice(0, NAMES), ready: !sum.held && !sum.none && !sum.two && !sum.orphans, newer: more, hashes: hashes.sort().join("\n") };
+  },
+});

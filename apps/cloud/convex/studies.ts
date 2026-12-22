@@ -35,11 +35,13 @@ export async function findStudy(ctx: QueryCtx | MutationCtx, team: Id<"teams">, 
 /** Each audience's test, in the study's order. A deleted one is null. */
 async function testsOf(ctx: QueryCtx | MutationCtx, s: Doc<"studies">, room: Budget, known?: Map<string, Doc<"runs">>) {
   const out: (Doc<"runs"> | null)[] = [];
+  let cut = false;
   for (const a of s.audiences) {
+    if (!known?.has(a.run) && room.left <= 0) cut = true;
     const run = known?.get(a.run) ?? (await some(room, ctx.db.query("runs").withIndex("by_uuid", (q) => q.eq("uuid", a.run)), 1))[0];
     out.push(run && run.team === s.team && !run.deletedAt ? run : null);
   }
-  return out;
+  return { tests: out, cut };
 }
 const brief = (r: Doc<"runs"> | null) => r && ({
   uuid: r.uuid, status: r.status, pause: r.pause ?? null, stage: r.stage ?? null, done: r.done, visitors: r.visitors, date: r.date, score: graded(r) ? r.score! : null, headline: r.headline ?? null, charged: r.charged, chat: r.chat ?? null,
@@ -49,10 +51,10 @@ const brief = (r: Doc<"runs"> | null) => r && ({
  * A test's `done` is what its runner counted with the engine's `completed()` (visits finished with an interview, apps/runner/src/worker.ts),
  * the same count the web's `overallOf` weighs, so the sidebar and the report agree.
  */
-/** `known` are tests read already, by uuid. When `room` says `more`, some couldn't be read, and the grade is null. */
+/** `known` are tests read already, by uuid. `cut` says that some couldn't be read; the grade is null then. */
 export async function gradeOf(ctx: QueryCtx | MutationCtx, s: Doc<"studies">, room = budget(12_000_000), known?: Map<string, Doc<"runs">>) {
-  const tests = await testsOf(ctx, s, room, known), parts = tests.map((r) => ({ score: r && graded(r) ? r.score! : null, visitors: r && graded(r) ? r.done : 0 }));
-  return { tests, score: tests.every((r) => r && r.status === "finished") ? combined(parts, s.weight) : null };
+  const { tests, cut } = await testsOf(ctx, s, room, known), parts = tests.map((r) => ({ score: r && graded(r) ? r.score! : null, visitors: r && graded(r) ? r.done : 0 }));
+  return { tests, cut, score: tests.every((r) => r && r.status === "finished") ? combined(parts, s.weight) : null };
 }
 async function shape(ctx: QueryCtx, s: Doc<"studies">, user?: Doc<"users">, room?: Budget) {
   const { tests, score } = await gradeOf(ctx, s, room);

@@ -40,6 +40,7 @@ export function Admin() {
           {tab === "claude" && <>
           {o && <dl className="grid grid-cols-2 gap-3 md:grid-cols-4">{[["Claude cost, 30 days", money(o.cost)], ["Of that, climbOS paid", money(o.free)], ["Credit used", money(o.charge)], ["Running, waiting", `${o.running}, ${o.queued}`]].map(([k, v]) => <div key={k} className="rounded-card border border-line-2 p-4"><dt className="text-meta text-fg-2">{k}</dt><dd className="text-figure tabular-nums">{v}</dd></div>)}</dl>}
           {o?.partial && <p className="text-meta text-fg-2">Only the newest 8,000 requests are added up.</p>}
+          {o?.more && <p className="text-meta text-fg-2">More tests are running or waiting than these counts show.</p>}
           <Account />
           <LiveView />
           <Models spent={o?.jobs} />

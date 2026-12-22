@@ -82,19 +82,20 @@ export const list = internalQuery({
     const next = new Map<string, number>();
     for (const s of await ctx.db.query("schedules").withIndex("by_team", (q) => q.eq("team", team._id)).take(300)) if (s.on) { const h = normHost(s.host); next.set(h, Math.min(next.get(h) ?? Infinity, s.nextAt)); }
     // When the newest graded test was part of an audience test, the site's grade is that test's combined grade.
-    const studied = new Map<string, number | null>();
+    const studied = new Map<string, number | null>(), unread = new Set<string>();
     for (const r of byHost.values()) {
       const g = r.find(siteGraded);
-      if (g?.study && !studied.has(g.study)) { const st = await ctx.db.query("studies").withIndex("by_uuid", (q) => q.eq("uuid", g.study!)).unique(); studied.set(g.study, st && !st.deletedAt ? (await gradeOf(ctx, st, room, byUuid)).score : null); }
+      if (g?.study && !studied.has(g.study)) { const st = await ctx.db.query("studies").withIndex("by_uuid", (q) => q.eq("uuid", g.study!)).unique(); const its = st && !st.deletedAt ? await gradeOf(ctx, st, room, byUuid) : null; studied.set(g.study, its?.score ?? null); if (its?.cut) unread.add(g.study); }
     }
     const out = [...byHost].map(([host, tests]) => {
       const latest = tests[0]!, p = meta.get(host), grades = tests.filter(siteGraded), folder = (p?.folder as string | undefined) ?? tests.find((t) => t.folder)?.folder;
-      const first = grades[0], combinedGrade = first?.study ? (studied.get(first.study) ?? null) : null;
+      // Not every audience could be read, so there is no combined grade to show, and one audience's would pass for it.
+      const first = grades[0], none = Boolean(first?.study && unread.has(first.study)), combinedGrade = first?.study ? (studied.get(first.study) ?? null) : null;
       return {
         host, pinned: Boolean(p?.pinned), order: p?.order ?? null, folder: folder && folders.has(folder) ? folder : null,
         /** A new test brings an archived site back. */ archived: p?.archivedAt !== undefined && latest.date <= p.archivedAt,
         latest: brief(latest, latest.pair ? (others.get(latest.pair) ?? null) : null, pageOf(latest)),
-        grade: combinedGrade ?? grades[0]?.score ?? null, gradeAt: grades[0]?.date ?? null, trend: grades.slice(0, 8).map((r) => r.score!).reverse(),
+        grade: none ? null : (combinedGrade ?? first?.score ?? null), gradeAt: none ? null : (first?.date ?? null), trend: grades.slice(0, 8).map((r) => r.score!).reverse(),
         /** The grade is the combined grade of the newest audience test. */ combined: combinedGrade !== null,
         /** A landing page waits for its ad test, so it counts once that has finished. */
         running: tests.some((t) => ["queued", "running"].includes((t.status === "finished" ? (pageOf(t) ?? t) : t).status)), tests: tests.length, problems: open.get(host) ?? 0, nextAt: next.get(host) ?? null,
