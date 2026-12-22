@@ -16,6 +16,7 @@ import { DAY, fail, HOUR, normHost, randomToken } from "./lib";
 import { send } from "./mail";
 import { DOLLAR } from "./money";
 import { AGENT, begin, changed, letter, lookAt, MOST, points, readPage, shown, site } from "./schedules";
+import { cancelWaiting, TURNED_OFF } from "./runs";
 import { every, runKind, runStatus } from "./schema";
 import { fineLimit } from "./studies";
 
@@ -187,6 +188,7 @@ const pageOf = (id: Id<"schedules">) => `${site()}/app/schedules/${id}`;
 async function refuse(ctx: MutationCtx, s: Doc<"schedules">) {
   if (!s.watch || s.watch.refused) return;
   await ctx.db.patch(s._id, { on: false, problem: undefined, watch: { ...s.watch, refused: true } });
+  await cancelWaiting(ctx, s.team, { watch: s._id }, TURNED_OFF);
   await tell(ctx, s, `climbOS stopped watching ${s.watch.name}`, `${s.watch.name}’s site refuses automated visits, so climbOS stopped watching it.\n\nIts earlier reports stay: ${pageOf(s._id)}`);
 }
 /** A month without a report: the watch goes on, and says why, once. */
@@ -198,6 +200,7 @@ export async function missed(ctx: MutationCtx, s: Doc<"schedules">, why: string)
 /** Turns a watch off and says why, once. */
 export async function stopWatch(ctx: MutationCtx, s: Doc<"schedules">, why: string, link = pageOf(s._id)) {
   await ctx.db.patch(s._id, { on: false, problem: why });
+  await cancelWaiting(ctx, s.team, { watch: s._id }, TURNED_OFF);
   if (s.on) await tell(ctx, s, `climbOS stopped watching ${s.watch!.name}`, `${why}\n\nTurn it on again when you want it to go on: ${link}`);
 }
 

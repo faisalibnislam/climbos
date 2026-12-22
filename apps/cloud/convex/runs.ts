@@ -706,6 +706,21 @@ async function endPage(ctx: MutationCtx, run: Doc<"runs">, why: string, spent: S
   });
 }
 
+/**
+ * Takes a competitor watch's tests that nobody has begun out of line: those one watch started, or a person's in a team. They held and cost nothing.
+ * One that was begun goes on to its end within its limit, also when it waits for its next runner.
+ */
+export async function cancelWaiting(ctx: MutationCtx, team: Id<"teams">, whose: { watch: Id<"schedules"> } | { by: Id<"users"> }, why: string) {
+  const found: Doc<"runs">[] = [];
+  let looked = 0;
+  for await (const r of ctx.db.query("runs").withIndex("by_team_status", (q) => q.eq("team", team).eq("place", "cloud").eq("status", "queued"))) {
+    if (byWatch(r) && !r.deletedAt && !r.attempts && !r.done && ("watch" in whose ? r.watch === whose.watch : r.by === whose.by)) found.push(r);
+    if (++looked >= 200) break;
+  }
+  for (const r of found) await endPage(ctx, r, `${why} before this test started, so it was cancelled. It cost nothing.`, { read: 0 });
+}
+export const TURNED_OFF = "The watch was turned off";
+
 /** The last finished report of the same kind on the same website, to compare with. */
 async function previousReport(ctx: MutationCtx | QueryCtx, run: Doc<"runs">, spent: Spent) {
   if (alone(run)) return null; // before a hundred reports are read for nothing

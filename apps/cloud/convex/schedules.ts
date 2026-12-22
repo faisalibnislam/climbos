@@ -10,7 +10,7 @@ import { announce, checkUrl } from "./hooks";
 import { bytes, DAY, fail, HOUR, MINUTE, randomToken } from "./lib";
 import { send } from "./mail";
 import { modelsOf } from "./models";
-import { hasRoom, startRuns } from "./runs";
+import { cancelWaiting, hasRoom, startRuns, TURNED_OFF } from "./runs";
 import { every, runKind } from "./schema";
 import { MOST_AUDIENCES } from "./audiences";
 import { fineLimit, keptAudience, startStudy } from "./studies";
@@ -93,6 +93,7 @@ export const change = internalMutation({
     if (s.watch?.refused && args.on) fail("invalid", `${s.watch.name}’s site refuses automated visits, so climbOS can’t watch it.`);
     if (args.drop !== undefined) await ctx.db.patch(s._id, { drop: points(args.drop) });
     if (args.folder !== undefined) await ctx.db.patch(s._id, { folder: args.folder ? (await folderOf(ctx, s.team, args.folder))._id : undefined });
+    if (args.on === false && s.watch) await cancelWaiting(ctx, s.team, { watch: s._id }, TURNED_OFF);
     if (args.on !== undefined) {
       // Turned on again by someone else while its maker can't start tests: it runs as the person who turned it on.
       const seat = args.on ? await membership(ctx, s.by, s.team) : null, takeOver = args.on && (!seat || !atLeast(seat.role, "member"));
@@ -101,7 +102,11 @@ export const change = internalMutation({
     if (args.now) { const why = await begin(ctx, (await ctx.db.get(s._id))!); if (why) fail("invalid", why); }
   },
 });
-export const remove = internalMutation({ args: { token: v.string(), team: v.id("teams"), id: v.string() }, handler: async (ctx, args) => { await ctx.db.delete((await own(ctx, args.token, args.team, args.id))._id); } });
+export const remove = internalMutation({ args: { token: v.string(), team: v.id("teams"), id: v.string() }, handler: async (ctx, args) => {
+  const s = await own(ctx, args.token, args.team, args.id);
+  if (s.watch) await cancelWaiting(ctx, s.team, { watch: s._id }, "The watch was deleted");
+  await ctx.db.delete(s._id);
+} });
 
 /** The next time after `now`, at the same hour and on the same day. The 31st becomes the month's last day. */
 export function next(s: Pick<Doc<"schedules">, "every" | "nextAt">, now: number) {
@@ -154,6 +159,7 @@ export async function begin(ctx: MutationCtx, s: Doc<"schedules">, wording?: boo
   const owner = await ctx.db.get(team.owner);
   const stop = async (why: string, off: boolean) => {
     await ctx.db.patch(s._id, { problem: why, ...(off ? { on: false } : {}) });
+    if (off && s.watch) await cancelWaiting(ctx, s.team, { watch: s._id }, TURNED_OFF);
     const to = off ? owner : person;
     if (to && s.problem !== why) await send(ctx, to.email, `A scheduled test of ${s.host} couldn’t start`, `${why}\n\n${off ? "The schedule is off now." : "climbOS will try again at the next time."}\n\n${site()}/app/schedules`);
     return why;

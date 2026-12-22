@@ -5,6 +5,7 @@ import type { Doc, Id } from "./_generated/dataModel";
 import { internalMutation, internalQuery, type MutationCtx, type QueryCtx } from "./_generated/server";
 import { atLeast, limit, member, membership, note, person, proved, roleIn, staff, type Role } from "./access";
 import { pictureOf } from "./pictures";
+import { cancelWaiting } from "./runs";
 import { DAY, fail, HOUR, isEmail, normEmail, seal, text } from "./lib";
 import { send } from "./mail";
 import { modelsOf } from "./models";
@@ -171,9 +172,12 @@ export const answerInvite = internalMutation({
   },
 });
 
+/** Why the waiting test of someone's competitor watch ends when they leave. */
+export const MAKER_LEFT = "The person who set up the watch left the team";
 async function drop(ctx: MutationCtx, team: Id<"teams">, user: Id<"users">) {
   const m = await membership(ctx, user, team);
   if (m) await ctx.db.delete(m._id);
+  await cancelWaiting(ctx, team, { by: user }, MAKER_LEFT);
   await forget(ctx, team, user);
   await forgetBell(ctx, team, user);
   for (const k of await ctx.db.query("savedSearches").withIndex("by_user", (q) => q.eq("user", user).eq("team", team)).take(100)) await ctx.db.delete(k._id);

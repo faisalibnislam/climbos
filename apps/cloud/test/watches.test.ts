@@ -410,6 +410,70 @@ describe("who may play it", () => {
   });
 });
 
+describe("a watch that ends while its test waits", () => {
+  const cancelled = (why: string) => ({ status: "failed", headline: `${why} before this test started, so it was cancelled. It cost nothing.`, charged: 0, held: 0 });
+  const POLITE = { kinds: ["website", "polite"] };
+  /** A watch Bob set up, with a test in line. */
+  async function waiting(t: T) {
+    const ann = await ready(t), bob = (await t.run(async (c) => { const u = await c.db.insert("users", { email: "bob@x.test", name: "Bob", recovery: [], staff: false, createdAt: 1 }); await c.db.insert("members", { team: ann.team, user: u, role: "member", joinedAt: 1 }); return u; }));
+    const id = await add(t, ann);
+    await t.run(async (c) => { await c.db.patch(id, { by: bob }); });
+    web({ "/": html(page()) });
+    const run = (await month(t, id, Date.UTC(2027, 0, 12, 9)))!;
+    return { ann, bob, id, run, now: () => t.run(async (c) => (await c.db.get(run._id))!) };
+  }
+  type Case = Awaited<ReturnType<typeof waiting>>;
+  const ends: [string, string, (t: T, x: Case) => Promise<unknown>][] = [
+    ["turned off", "The watch was turned off", (t, x) => t.mutation(i.schedules.change, { ...x.ann, id: x.id, on: false })],
+    ["deleted", "The watch was deleted", (t, x) => t.mutation(i.schedules.remove, { ...x.ann, id: x.id })],
+    ["its maker removed", "The person who set up the watch left the team", (t, x) => t.mutation(i.teams.remove, { ...x.ann, user: x.bob })],
+    ["turned off by itself", "The watch was turned off", async (t, x) => { await t.run(async (c) => { const m = (await c.db.query("members").collect()).find((r) => r.user === x.bob)!; await c.db.patch(m._id, { role: "viewer" }); }); await month(t, x.id, Date.UTC(2027, 1, 12, 9)); }],
+  ];
+  for (const [name, why, act] of ends) {
+    test(`${name}: the waiting test is cancelled at once, for nothing`, async () => {
+      const t = start(), x = await waiting(t);
+      await act(t, x);
+      expect(await x.now()).toMatchObject(cancelled(why));
+      expect(JSON.parse(await t.run(async (c) => bodyOf(c, (await c.db.get(x.run._id))!)))).toMatchObject({ status: "failed", failure: cancelled(why).headline });
+      expect(await t.mutation(i.runs.claim, POLITE)).toBeNull();
+    });
+    test(`${name}: a test that is being played goes on and is kept, also when its runner is lost`, async () => {
+      const t = start(), x = await waiting(t);
+      expect((await t.mutation(i.runs.claim, POLITE))!.uuid).toBe(x.run.uuid);
+      await act(t, x);
+      expect(await x.now()).toMatchObject({ status: "running", limit: 3 * DOLLAR });
+      await t.run(async (c) => { await c.db.patch(x.run._id, { status: "queued", lease: undefined, leaseUntil: undefined }); });
+      await act(t, x).catch(() => {});
+      const again = (await t.mutation(i.runs.claim, POLITE))!;
+      expect(again.uuid).toBe(x.run.uuid);
+      await t.mutation(i.runs.save, { uuid: x.run.uuid, by: { lease: again.lease }, visits: [], status: "finished", score: 70, headline: "Clear.", body: JSON.stringify({ id: x.run.uuid, setup: {}, analysis: { findings: [], earlier: [] } }) });
+      await written(t, x.run);
+      expect(await x.now()).toMatchObject({ status: "finished", score: 70 });
+      expect((await x.now()).deletedAt).toBeUndefined();
+    });
+  }
+  test("its maker deletes their account: cancelled too", async () => {
+    const t = start(), x = await waiting(t);
+    // Ann's session becomes Bob's, just proved.
+    await t.run(async (c) => { for (const r of await c.db.query("sessions").collect()) await c.db.patch(r._id, { user: x.bob, provedAt: Date.now() }); });
+    await t.mutation(i.auth.deleteAccount, { token: x.ann.token });
+    expect(await x.now()).toMatchObject(cancelled("The person who set up the watch left the team"));
+  });
+  test("another watch's test stays in line", async () => {
+    const t = start(), x = await waiting(t), other = await add(t, x.ann, { name: "Other", host: "other.example", url: "https://other.example/" });
+    const kept = (await month(t, other, Date.UTC(2027, 0, 12, 10)))!;
+    await t.mutation(i.schedules.remove, { ...x.ann, id: x.id });
+    await t.mutation(i.teams.remove, { ...x.ann, user: x.bob });
+    expect((await t.run(async (c) => c.db.get(kept._id)))!.status).toBe("queued");
+  });
+  test("deleting the site takes its waiting test along", async () => {
+    const t = start(), x = await waiting(t);
+    await t.mutation(i.projects.remove, { ...x.ann, hosts: ["rival.example"] });
+    expect((await x.now()).deletedAt).toBeDefined();
+    expect(await t.mutation(i.runs.claim, POLITE)).toBeNull();
+  });
+});
+
 describe("a watched site isn't the team's own", () => {
   const plain = (who: Who, host: string) => ({ ...who, uuid: crypto.randomUUID(), body: "{}", host, visitors: 5, limit: DOLLAR, date: Date.now(), source: "web", place: "cloud" }) as never;
   test("its problems stay in its reports, and Projects marks it until the team tests it too", async () => {
