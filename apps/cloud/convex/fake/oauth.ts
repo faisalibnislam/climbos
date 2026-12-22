@@ -1,6 +1,6 @@
 // Pretend sign-in at Google and Meta: trading a code, renewing, and ending climbOS's access.
 import { b64url } from "../lib";
-import { SCOPES } from "../providers";
+import { META_POSTS, SCOPES } from "../providers";
 
 /** Every token a provider was told to end, in order. */
 export const revoked: string[] = [];
@@ -40,7 +40,7 @@ function meta(path: string, url: URL, init: RequestInit): Response | null {
   if (path !== "/me" && path !== "/me/permissions") return null;
   if (!token) return json({ error: { type: "OAuthException", code: 190 } }, 401);
   if (path === "/me") return json({ id: "1000000001", name: "Olive Owner" });
-  if (init.method !== "DELETE") return json({ data: [{ permission: "ads_read", status: token.includes("declined") ? "declined" : "granted" }] });
+  if (init.method !== "DELETE") return json({ data: [...SCOPES.meta, ...META_POSTS].map((permission) => ({ permission, status: token.includes("declined") ? "declined" : "granted" })) });
   if (token === "fake-down") return json({ error: { type: "OAuthException", code: 2 } }, 503);
   revoked.push(token);
   return json({ success: true });

@@ -65,9 +65,9 @@ export function rate(measure: Proposal["measure"], part: Count, whole: Count, le
   return [{ measure, value: whole < least ? null : Math.round((part / whole) * 1000) / 10, counts: `${said(part)} of ${said(whole)} ${of}` }];
 }
 /** What the person should know about counts that are missing. `what` follows "how many". */
-export function missing(provider: Provider, counts: [what: string, n: Count][]): string[] {
+export function missing(provider: Provider, counts: [what: string, n: Count][], whose = "this ad on these days"): string[] {
   const name = provider === "meta" ? "Meta" : "Google Ads";
-  if (counts.every(([, n]) => n === null)) return [`${name} has no numbers for this ad on these days.`];
+  if (counts.every(([, n]) => n === null)) return [`${name} has no numbers for ${whose}.`];
   return counts.filter(([, n]) => n === null).map(([what]) => `${name} didn’t say how many ${what}.`);
 }
 

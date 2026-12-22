@@ -7,7 +7,7 @@ import { withToken } from "./connections";
 import { cut } from "./cut";
 import { accountGone, bag, countOf, daysBack, gone, idOf, list, manyLines, missing, oneLine, rate, read, short, str, webAddress, type Bag, type Count } from "./fromAds";
 import { fail, MINUTE } from "./lib";
-import { fetched, GRAPH, READS, taken, type Asker, type Fetched, type Proposal, type Taken } from "./providers";
+import { codeOf, fetched, GRAPH, META_POSTS, READS, taken, tokenRefused, type Asker, type Fetched, type Proposal, type Taken } from "./providers";
 
 /** Requests a team may make in five minutes, which keeps under what Meta allows an app in development. */
 export const PER_FIVE_MINUTES = 40;
@@ -63,11 +63,11 @@ export async function adsOf(ask: Asker, account: string, after?: string): Promis
   return { items, ...(next ? { next } : {}) };
 }
 
-/** A picture's address, when it is one of Meta's own. */
+/** A picture's address, when it is one of Meta's own. `l.php` is Meta's way out to any other address. */
 function pictureOf(x: unknown): string | null {
   try {
     const u = new URL(str(x));
-    return u.protocol === "https:" && !u.port && !u.username && !u.password && PICTURE_HOSTS.test(u.hostname) ? u.href : null;
+    return u.protocol === "https:" && !u.port && !u.username && !u.password && PICTURE_HOSTS.test(u.hostname) && !/^\/l\.php\b/i.test(u.pathname) ? u.href : null;
   } catch { return null; }
 }
 /** Meta makes a still 64 pixels wide unless it is asked for a larger one. */
@@ -112,7 +112,74 @@ async function zoneOf(ask: Asker, ad: string): Promise<string> {
   return /^\d{1,20}$/.test(account) ? oneLine((await get(ask, `act_${account}`, { fields: "timezone_name" })).timezone_name) : "";
 }
 
-const notBuilt = async <T>(): Promise<T> => fail("not_built", "This isn’t built yet.");
+// A Page's own posts. Never who wrote under them or what they said.
+
+const POST = /^\d{1,20}_\d{1,20}$/;
+const pageId = (x: string) => (/^\d{1,20}$/.test(x) ? x : fail("invalid", "That isn’t a Page climbOS can read."));
+const postId = (x: string) => (POST.test(x) ? x : fail("invalid", "That isn’t a post climbOS can read."));
+const pageGone = () => fail("not_found", "That Page isn’t there any more. Pick another one."), postGone = () => fail("not_found", "That post isn’t on the Page any more. Pick another one.");
+/** Meta writes a time as seconds or as text such as 2026-12-01T10:00:00+0000. */
+function timeOf(x: unknown): number | null {
+  const seconds = typeof x === "number" ? x : /^\d+$/.test(str(x)) ? Number(x) : null, at = seconds === null ? Date.parse(str(x).replace(/([+-]\d\d)(\d\d)$/, "$1:$2")) : seconds * 1000;
+  return Number.isFinite(at) && at > 0 ? at : null;
+}
+async function* eachPage(ask: Asker, fields: string): AsyncGenerator<Bag> {
+  for (let after: string | undefined, n = 0; n < MOST_PAGES; n++) {
+    const body = await get(ask, "me/accounts", { fields, limit: "50", ...(after ? { after } : {}) });
+    yield* list(body.data).map(bag);
+    after = nextOf(body);
+    if (!after) return;
+  }
+}
+export async function pagesOf(ask: Asker): Promise<{ id: string; name: string }[]> {
+  const out = new Map<string, { id: string; name: string }>();
+  for await (const p of eachPage(ask, "id,name")) { const id = str(p.id); if (/^\d{1,20}$/.test(id)) out.set(id, { id, name: short(p.name, 100) || `Page ${id}` }); }
+  return [...out.values()];
+}
+/** Asks as a Page. Its token lives in this function's answer alone, for one action: it is never stored, returned to anyone or put in an address. */
+async function asPage(ask: Asker, page: string): Promise<{ name: string; ask: Asker }> {
+  pageId(page);
+  const closed = () => fail("no_access", "This connection can’t open that Page. Pick another Page, or connect Meta again as someone who runs it.");
+  for await (const p of eachPage(ask, "id,name,access_token")) if (p.id === page) {
+    const token = str(p.access_token);
+    if (!token) return closed();
+    return { name: short(p.name, 100), ask: async (url, init) => {
+      const r = await ask(url, { ...init, token }), code = codeOf(r.json);
+      // The connection's own token has just worked, so it is the Page that is closed to this person.
+      return tokenRefused("meta", r.status, code) || r.status === 403 || /^(10|2\d\d)$/.test(code) ? closed() : r;
+    } };
+  }
+  return pageGone();
+}
+export async function postsOf(ask: Asker, page: string, after?: string): Promise<{ items: { id: string; text: string; at: number }[]; next?: string }> {
+  pageId(page);
+  if (after !== undefined && !CURSOR.test(after)) fail("invalid", "That isn’t a place in the list.");
+  const body = await get((await asPage(ask, page)).ask, `${page}/posts`, { fields: "message,created_time,full_picture", limit: "25", ...(after ? { after } : {}) }, pageGone), next = nextOf(body);
+  const items = list(body.data).map(bag).flatMap((p) => { const id = str(p.id), at = timeOf(p.created_time); return POST.test(id) && at !== null ? [{ id, text: short(p.message, 80), at }] : []; });
+  return { items, ...(next ? { next } : {}) };
+}
+/** One post as the social post form takes it. */
+export async function readPost(ask: Asker, page: string, post: string): Promise<Pick<Taken, "text" | "fields" | "pictures" | "notes">> {
+  const path = postId(post), as = await asPage(ask, page), row = await get(as.ask, path, { fields: "message,full_picture,status_type" }, postGone);
+  const text = manyLines(row.message), kept = cut(text, MOST_TEXT), shown = str(row.full_picture), picture = pictureOf(shown), isVideo = /video/i.test(str(row.status_type)), notes: string[] = [];
+  if (!text && !shown) fail("invalid", "That post has no words or pictures to import.");
+  if (!text) notes.push("This post has no words.");
+  if (kept !== text) notes.push("The text was over 5,000 characters, so it was cut short.");
+  if (isVideo) notes.push(picture ? "This post is a video. Its still picture was imported. Upload the video to test its opening." : "This post is a video. Upload the video to test it.");
+  else if (!picture) notes.push(shown ? "Its picture couldn’t be imported." : "This post has no picture.");
+  return { ...(kept ? { text: kept } : {}), fields: as.name ? { name: as.name } : {}, pictures: picture ? [picture] : [], notes };
+}
+/** How a post did. Meta counts one from the day it went out, never for chosen days. `post_impressions` was retired in November 2025; `post_media_view` took its place. */
+export async function postResults(ask: Asker, page: string, post: string): Promise<Fetched> {
+  const path = postId(post), as = await asPage(ask, page), out = timeOf((await get(as.ask, path, { fields: "created_time" }, postGone)).created_time);
+  if (out === null) return fail("offline", "Meta couldn’t be read just now. Try again in a minute.");
+  const rows = list((await get(as.ask, `${path}/insights`, { metric: "post_media_view,post_clicks" }, postGone)).data).map(bag), of = (name: string) => countOf(bag(list(rows.find((r) => r.name === name)?.values)[0]).value);
+  const shown = of("post_media_view"), clicks = of("post_clicks"), day = (at: number) => new Date(at).toISOString().slice(0, 10);
+  const notes = missing("meta", [["times it was shown", shown], ["clicks there were", clicks]], "this post");
+  if (clicks !== null) notes.push(shown !== null && clicks > shown ? "More clicks than times shown were counted, so there is no engagement rate." : "Engagements are clicks anywhere on the post. Likes, comments and shares aren’t counted.");
+  return { from: day(out), to: day(Date.now()), proposals: rate("engagementRate", clicks, shown, 100, "times shown"), notes: [...notes, "Meta counts a post from the day it went out until now, whichever days you choose. Days are in UTC."] };
+}
+
 const at = { token: v.string(), team: v.id("teams"), id: v.id("connections") }, named = v.array(v.object({ id: v.string(), name: v.string() }));
 type At = Parameters<typeof withToken>[1];
 
@@ -122,8 +189,9 @@ export const count = internalMutation({
   handler: async (ctx, { team }) => { await limit(ctx, `meta:${team}`, PER_FIVE_MINUTES, 5 * MINUTE, "Meta has answered enough requests for now. Try again in a few minutes."); return null; },
 });
 /** Asks as the connection, for someone who may use it. */
-async function asker(ctx: ActionCtx, a: Omit<At, "provider">): Promise<Asker> {
-  const { ask } = await withToken(ctx, { token: a.token, team: a.team, id: a.id, provider: "meta" });
+async function asker(ctx: ActionCtx, a: Omit<At, "provider">, posts = false): Promise<Asker> {
+  const { ask, row } = await withToken(ctx, { token: a.token, team: a.team, id: a.id, provider: "meta" });
+  if (posts && !META_POSTS.every((s) => row.scopes.includes(s))) fail("no_posts", "Connect Meta again with Page posts ticked.");
   return async (url, init) => { await ctx.runMutation(internal.meta.count, { team: a.team }); return await ask(url, init); };
 }
 
@@ -140,19 +208,24 @@ export const take = internalAction({
     return { ...got, files: [], origin: { provider: "meta", connection: a.id, account, item: a.ad } };
   },
 });
+/** For an ad, or for a post by its `<page>_<number>` id. `page` is the Page a post is on; without it, the one its id starts with. */
 export const results = internalAction({
-  args: { ...at, ad: v.string(), days: v.union(v.literal(7), v.literal(14), v.literal(30), v.literal(90)) }, returns: fetched,
+  args: { ...at, ad: v.string(), page: v.optional(v.string()), days: v.union(v.literal(7), v.literal(14), v.literal(30), v.literal(90)) }, returns: fetched,
   handler: async (ctx, a): Promise<Fetched> => {
+    if (POST.test(a.ad)) return await postResults(await asker(ctx, a, true), a.page ?? a.ad.split("_")[0]!, a.ad);
     const by = await asker(ctx, a), { from, to, note } = daysBack(a.days, await zoneOf(by, a.ad)), n = await numbersOf(by, a.ad, from, to);
     const notes = missing("meta", [["times it was shown", n.shown], ["link clicks there were", n.clicks], ["engagements there were", n.engaged]]);
     if (n.engaged !== null) notes.push(n.shown !== null && n.engaged > n.shown ? "More engagements than times shown were counted, so there is no engagement rate." : "Engagements are Meta’s own count, which includes link clicks.");
     return { from, to, proposals: proposals(n), notes: [...notes, note] };
   },
 });
-export const pages = internalAction({ args: at, returns: named, handler: notBuilt });
+export const pages = internalAction({ args: at, returns: named, handler: async (ctx, a): Promise<{ id: string; name: string }[]> => await pagesOf(await asker(ctx, a, true)) });
 export const posts = internalAction({
   args: { ...at, page: v.string(), after: v.optional(v.string()) },
   returns: v.object({ items: v.array(v.object({ id: v.string(), text: v.string(), at: v.number() })), next: v.optional(v.string()) }),
-  handler: notBuilt,
+  handler: async (ctx, a): ReturnType<typeof postsOf> => await postsOf(await asker(ctx, a, true), a.page, a.after),
 });
-export const takePost = internalAction({ args: { ...at, page: v.string(), post: v.string() }, returns: taken, handler: notBuilt });
+export const takePost = internalAction({
+  args: { ...at, page: v.string(), post: v.string() }, returns: taken,
+  handler: async (ctx, a): Promise<Taken> => ({ ...(await readPost(await asker(ctx, a, true), a.page, a.post)), files: [], origin: { provider: "meta", connection: a.id, account: a.page, item: a.post } }),
+});

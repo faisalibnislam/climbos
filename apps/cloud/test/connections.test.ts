@@ -95,6 +95,13 @@ describe("starting to connect", () => {
     expect(url.searchParams.get("state")).toMatch(/^m\.[\w-]{43}$/);
     expect(posts.searchParams.get("scope")!.split(/[ ,]/)).toEqual(["ads_read", ...META_POSTS]);
   });
+  test("Page posts are kept only when they were ticked", async () => {
+    for (const posts of [true, false]) {
+      const { t, owner } = await ready();
+      await see(finish(t, owner, await begin(t, owner, "meta", { posts })));
+      expect((await rows(t))[0]!.scopes).toEqual(["ads_read", ...(posts ? META_POSTS : [])]);
+    }
+  });
   test("pretend accounts stay on climbOS", async () => {
     const { t, owner } = await ready();
     process.env.CONNECT_FAKE = "1";

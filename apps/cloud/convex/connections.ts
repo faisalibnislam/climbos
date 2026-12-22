@@ -121,10 +121,11 @@ async function renew(ctx: ActionCtx, which: Provider, r: { id: Id<"connections">
   return other ?? fail(refused ? "ended" : "provider", sentence(which, refused || answer.status === 429 ? answer.status : 500, refused ? code : ""));
 }
 
-/** Asks with a connection's token. When the provider refuses that token the connection ends, unless it was renewed or connected again meanwhile: then it asks once more with the newer one. */
+/** Asks with a connection's token, or at Meta with the token of a Page that it gave: being refused with that one says nothing about the connection. When the provider refuses that token the connection ends, unless it was renewed or connected again meanwhile: then it asks once more with the newer one. */
 const watched = (ctx: ActionCtx, which: Provider, id: Id<"connections">, first: Held): Asker => {
   let now = first;
   return async (url, init = {}) => {
+    if (which === "meta" && init.token !== undefined) return await ask(url, init);
     const { access, made, saw } = now, answer = await ask(url, { ...init, token: access }), code = codeOf(answer.json);
     if (!tokenRefused(which, answer.status, code)) return answer;
     const newer = await ctx.runMutation(internal.connections.failed, { id, made, saw, code: code || String(answer.status), refused: true });
