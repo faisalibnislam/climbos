@@ -9,19 +9,23 @@ import { applyTemplate, edited, TEMPLATES, templatesFor } from "./templates";
 const byId = (id: string) => TEMPLATES.find((t) => t.id === id)!;
 
 describe("templates", () => {
-  test("there are twelve, four for each email type and search ads, and each uses a group that exists", () => {
-    expect(TEMPLATES).toHaveLength(12);
+  test("there are 22, four each for emails, ads and posts and two for banners, and each uses a group that exists", () => {
+    expect(TEMPLATES).toHaveLength(22);
     expect(templatesFor("searchAd").map((t) => t.id)).toEqual(["ad-local-service", "ad-online-shop", "ad-business-software", "ad-quick"]);
     expect(templatesFor("newsletter").map((t) => t.id)).toEqual(["monthly-newsletter", "sale-newsletter", "product-update", "newsletter-quick"]);
     expect(templatesFor("coldEmail").map((t) => t.id)).toEqual(["cold-first", "cold-follow-up", "cold-small-business", "cold-quick"]);
+    expect(templatesFor("socialAd").map((t) => t.id)).toEqual(["social-ad-shop", "social-ad-work", "social-ad-video", "social-ad-quick"]);
+    expect(templatesFor("socialPost").map((t) => t.id)).toEqual(["post-launch", "post-photo", "post-short", "post-quick"]);
+    expect(templatesFor("banner").map((t) => t.id)).toEqual(["banner-set", "banner-quick"]);
+    expect([...templatesFor("profile"), ...templatesFor("prototype")]).toEqual([]);
     expect(templatesFor("website")).toEqual([]);
-    expect(new Set(TEMPLATES.map((t) => t.id)).size).toBe(12);
+    expect(new Set(TEMPLATES.map((t) => t.id)).size).toBe(22);
     for (const t of TEMPLATES) expect(builtIn.some((b) => b.id === t.set), t.id).toBe(true);
   });
 
   test("the quick ones are the only ones with three readers", () => {
     for (const t of TEMPLATES) expect(t.quick).toBe(t.count === 3);
-    expect(TEMPLATES.filter((t) => t.quick).map((t) => t.id)).toEqual(["newsletter-quick", "cold-quick", "ad-quick"]);
+    expect(TEMPLATES.filter((t) => t.quick).map((t) => t.id)).toEqual(["newsletter-quick", "cold-quick", "ad-quick", "social-ad-quick", "post-quick", "banner-quick"]);
   });
 
   test("a sale newsletter sets its audience and keeps the email as typed", () => {
@@ -52,6 +56,21 @@ describe("templates", () => {
     const d = pickType(blank(), "newsletter");
     expect(applyTemplate({ ...d, limit: 20 }, byId("sale-newsletter")).limit).toBe(20);
     expect(applyTemplate({ ...d, limit: null }, byId("sale-newsletter")).limit).toBeNull();
+  });
+
+  test("a post template sets the feed and keeps the words, the files, the other fields and a limit the person set", () => {
+    const d = pickType(blank(), "socialPost"), file = { key: "k", name: "a.png", mime: "image/png", size: 1, progress: 1, id: "a" };
+    d.subject = { ...d.subject!, text: "We’re open", files: [file], fields: { feed: "photo", name: "Larkfield" } };
+    const out = applyTemplate({ ...d, limit: 12, address: "larkfield.example" }, byId("post-launch"));
+    expect(out).toMatchObject({ set: "us-professionals", devices: "mixed", count: 10, kind: "full", confirm: false, limit: 12, address: "larkfield.example", template: "post-launch" });
+    expect(out.subject).toEqual({ type: "socialPost", title: "", text: "We’re open", files: [file], fields: { feed: "work", name: "Larkfield" } });
+  });
+
+  test("no social template confirms, names a network or a real brand", () => {
+    for (const t of TEMPLATES.filter((x) => ["socialAd", "socialPost", "banner"].includes(x.type))) {
+      expect(t.confirm, t.id).toBe(false);
+      expect(`${t.title} ${t.note}`, t.id).not.toMatch(/instagram|facebook|tiktok|linkedin|threads|twitter|youtube|figma|google/i);
+    }
   });
 
   test("changing the readers, devices or kind by hand puts away the template mark", () => {

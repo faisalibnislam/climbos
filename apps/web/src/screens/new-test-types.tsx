@@ -3,34 +3,39 @@
 // The form for newsletters and cold emails is in new-test-email.tsx, the one for search ads in new-test-ad.tsx.
 // Files upload as soon as they are added (lib/uploads.ts), so Start only waits for the ones still on their way.
 import { KINDS, linesOf, webAddress, type Setup, type SubjectType } from "@climbos/engine";
-import { refuseFile, TYPES, typeLook } from "@/lib/test-types";
+import { useRef } from "react";
+import { sceneOf, socialAgain, socialStart, type SocialStart } from "@/lib/social-draft";
+import { refuseFile, TYPE_GROUPS, typeLook } from "@/lib/test-types";
 import { canRetry, stopUploads } from "@/lib/uploads";
 import { FileDrop } from "@/ui/file-drop";
-import { Card, Field, Icon, Row, Switch, TextArea, Tiles } from "@/ui/kit";
+import { Card, cx, Field, Icon, Row, Switch, TextArea, tileStep } from "@/ui/kit";
 import type { Draft, DraftFile, DraftSubject } from "./app";
 
 export { refuseFile };
 
 /**
  * What the Mac app says of itself. `pages` is set only by builds whose helper plays Page tests, `emails` by those that play newsletters
- * and cold emails, `ads` by those that play search ads, `confirm` by those that play the second group that confirms findings.
+ * and cold emails, `ads` by those that play search ads, `social` by those that play social ads, posts, banners, profiles and prototypes, `confirm` by those that play the second group that confirms findings.
  */
-export type MacInfo = { version?: string; pages?: boolean; emails?: boolean; ads?: boolean; confirm?: boolean } | null | undefined;
+export type MacInfo = { version?: string; pages?: boolean; emails?: boolean; ads?: boolean; social?: boolean; confirm?: boolean } | null | undefined;
 /** Whether the Mac app plays Page tests, on this Mac or with a chat app. Only its own word counts: missing, older or still asking is no. */
 export const macPlaysPages = (info: MacInfo) => info?.pages === true;
 /** Whether the Mac app plays newsletter and cold email tests, in the same way. */
 export const macPlaysEmails = (info: MacInfo) => info?.emails === true;
 /** Whether the Mac app plays search ad tests, in the same way. */
 export const macPlaysAds = (info: MacInfo) => info?.ads === true;
+/** Whether the Mac app plays social ad, social post, banner, profile and prototype tests, in the same way. */
+export const macPlaysSocial = (info: MacInfo) => info?.social === true;
 /** Whether the Mac app plays the second group that confirms a test's findings. 1.7.2 and older ignore it. */
 export const macPlaysConfirm = (info: MacInfo) => info?.confirm === true;
 /** Whether Confirm findings is offered: on climbOS servers always, on This Mac only when the Mac app says it plays it. */
 export const offersConfirm = (here: boolean, info: MacInfo) => !here || macPlaysConfirm(info);
-/** Whether the Mac app plays this type of test: a website always, a page, an email or a search ad only when it says so, anything newer not yet. */
+/** Whether the Mac app plays this type of test: a website always, anything else only when it says so, and anything newer not yet. */
 export function macPlays(type: SubjectType, info: MacInfo): boolean {
   if (type === "website") return true;
   if (type === "page") return macPlaysPages(info);
   if (KINDS[type]?.serp) return macPlaysAds(info);
+  if (sceneOf(type)) return macPlaysSocial(info);
   return KINDS[type]?.inbox ? macPlaysEmails(info) : false;
 }
 /** Whether This Mac and the chat app are offered for this type of test. */
@@ -38,9 +43,32 @@ export const offersMac = (type: SubjectType, info: MacInfo) => macPlays(type, in
 /** A test of anything but a website waits in the Mac app until the app has said what it plays. In a browser `info` is null at once. */
 export const waitsForMac = (type: SubjectType, info: MacInfo) => type !== "website" && info === undefined;
 
-/** Website first, then every other type the engine knows. */
+/** Every type in groups, each group a row with its name beside it. One radio group: the arrow keys go through all of them. */
 export function TypePicker({ value, onChange }: { value: SubjectType; onChange: (t: SubjectType) => void }) {
-  return <Tiles<SubjectType> label="Type of test" value={value} onChange={onChange} options={TYPES} columns={TYPES.length === 3 ? 3 : 2} />;
+  const refs = useRef(new Map<SubjectType, HTMLButtonElement | null>()), all = TYPE_GROUPS.flatMap((g) => g.types.map((t) => t.id));
+  const move = (by: number) => { const to = all[tileStep(all.indexOf(value), by, all.length)]!; onChange(to); refs.current.get(to)?.focus(); };
+  return (
+    <div role="radiogroup" aria-label="Type of test" className="flex flex-col gap-3 sm:gap-2">
+      {TYPE_GROUPS.map((g) => (
+        <div key={g.title} role="group" aria-label={g.title} className="flex flex-col gap-1.5 sm:flex-row sm:gap-3">
+          <p aria-hidden className="shrink-0 text-meta text-fg-2 sm:w-20 sm:pt-2.5">{g.title}</p>
+          <div className="grid min-w-0 flex-1 grid-cols-2 gap-2 sm:grid-cols-3">
+            {g.types.map((t) => {
+              const on = t.id === value;
+              return (
+                <button key={t.id} ref={(e) => { refs.current.set(t.id, e); }} type="button" role="radio" aria-checked={on} tabIndex={on ? 0 : -1} onClick={() => onChange(t.id)}
+                  onKeyDown={(e) => { const by = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[e.key]; if (by) { e.preventDefault(); move(by); } }}
+                  className={cx("flex min-w-0 items-start gap-2.5 rounded-card border px-3 py-2 text-left transition-[border-color,background-color,box-shadow] duration-150", on ? "border-leaf bg-lime-soft/40 shadow-[0_0_0_1px_var(--leaf)]" : "border-line-2 bg-surface hover:border-line-3 hover:bg-surface-2")}>
+                  <Icon name={t.icon} size={14} className={cx("mt-[3px]", on ? "text-sage" : "text-fg-2")} />
+                  <span className="min-w-0"><span className="block font-medium text-fg">{t.title}</span><span className="block text-meta text-fg-2">{t.short ?? t.note}</span></span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      ))}
+    </div>
+  );
 }
 
 /** The page being prepared, when the form shows one. A draft with no type is a website test. */
@@ -58,16 +86,17 @@ export function pickType(d: Draft, type: SubjectType): Draft {
 
 /** A link that asks to compare two versions opens the Website form; whatever was typed for other types is cleared. */
 export function fromLink(d: Draft, live: string, preview: string): Draft {
-  if (d.subject || d.others) stopUploads();
-  return { ...d, type: "website", subject: undefined, others: undefined, kind: "versions", address: live.slice(0, 2000), other: preview.slice(0, 2000), more: [] };
+  if (d.subject || d.others || d.versions) stopUploads();
+  return { ...d, type: "website", subject: undefined, others: undefined, versions: undefined, kind: "versions", address: live.slice(0, 2000), other: preview.slice(0, 2000), more: [] };
 }
 
 /** The form after a test starts. After a test of something typed it goes back to Website with that project's website kept. What was typed and uploaded for the other types stays. */
 export function afterStart(d: Draft): Draft {
   const reset = { other: "", more: [], task: "", repeat: "once" as const };
   const started = pageOf(d);
-  // The landing page choice is the search ad's.
-  return started ? { ...d, ...reset, type: "website", subject: undefined, landing: KINDS[started.type]?.serp ? undefined : d.landing } : { ...d, ...reset, address: "" };
+  // The landing page choice is the search ad's. Added versions go with the test they were for.
+  const versions = started && d.versions?.filter((v) => v.type !== started.type);
+  return started ? { ...d, ...reset, type: "website", subject: undefined, landing: KINDS[started.type]?.serp ? undefined : d.landing, ...(d.versions ? { versions } : {}) } : { ...d, ...reset, address: "" };
 }
 
 /** Why a Page test can't start yet, or null. */
@@ -95,7 +124,7 @@ const adFieldsOf = (s: DraftSubject): Record<string, string> => Object.fromEntri
 /** What climbOS added to a search ad when it started. The person typed the rest. */
 const AD_ADDED = ["results", "resultsOf", "landing", "landingTitle", "landingText", "brand"];
 
-type SubjectStart = { url: string; quick?: true; landing?: true; subject: { type: DraftSubject["type"]; title: string; text?: string; link?: string; files: string[]; fields?: Record<string, string> } };
+type SubjectStart = Partial<Pick<SocialStart, "devices" | "mode" | "task" | "versions">> & { url: string; quick?: true; landing?: true; subject: { type: DraftSubject["type"]; title: string; text?: string; link?: string; files: string[]; fields?: Record<string, string> } };
 /**
  * The parts of tests.start a test of something else adds: the brand's website, the subject, and whether it is a quick check.
  * An email is named by its subject line and sends its sender, preview text and link too. A search ad is named by its search term.
@@ -106,6 +135,7 @@ export function subjectStart(d: Draft & { subject: DraftSubject }): SubjectStart
     const typed = s.link?.trim(), link = typed && (webAddress(typed) ?? typed);
     return { url: d.address, quick: d.kind === "quick" || undefined, subject: { type: s.type, title: s.title.trim().slice(0, 200), ...(text ? { text } : {}), ...(link ? { link } : {}), files, fields: fieldsOf(s, text) } };
   }
+  if (sceneOf(s.type)) return socialStart(d);
   if (KINDS[s.type]?.serp) return { url: d.address, quick: d.kind === "quick" || undefined, landing: d.landing || undefined, subject: { type: s.type, title: s.title.trim().slice(0, 200), files: [], fields: adFieldsOf(s) } };
   return { url: d.address, quick: d.kind === "quick" || undefined, subject: { type: s.type, title: titleOf(s), ...(text ? { text } : {}), files } };
 }
@@ -121,6 +151,7 @@ export function againOf(s: Setup, host: string, uuid?: string): Pick<Draft, "add
     const typed = Object.fromEntries(Object.entries(s.subject.fields).filter(([k]) => !AD_ADDED.includes(k)));
     return { address: `https://${host}`, type: s.subject.type, subject: { type: s.subject.type, title: s.subject.title, text: "", files: [], fields: { ...typed, ...(uuid ? { resultsOf: uuid } : {}) } } };
   }
+  if (sceneOf(s.subject.type)) return { address: `https://${host}`, type: s.subject.type, subject: socialAgain({ subject: s.subject, mode: s.mode, task: s.task }) };
   // A page's link was read into its files when it started, and the Page form has no link: its files stay as they are.
   const email = KINDS[s.subject.type]?.inbox, link = email ? s.subject.link : undefined, fields = email ? s.subject.fields : undefined;
   const files = s.subject.files.filter((f) => !email || (!f.source && !link)).map((f): DraftFile => ({ key: f.asset, id: f.asset, name: f.name, mime: f.mime, size: f.size, progress: 1 }));
@@ -139,7 +170,7 @@ export function PageForm({ d, set, add, remove, retry }: { d: Draft; set: (part:
         <h2 className="text-section-title">What readers see</h2>
         <Field label="Title" placeholder="Title (optional), such as Spring menu" maxLength={200} height="h-10" value={s.title} onChange={(title) => change({ title })} />
         <TextArea label="Paste the text" rows={8} maxLength={100_000} placeholder="Paste the text readers should see. It is shown as plain text." value={s.text} onChange={(text) => change({ text })} />
-        <FileDrop label="Files" files={s.files.map((f) => ({ key: f.key, name: f.name, mime: f.mime, size: f.size, progress: f.progress, done: Boolean(f.id), error: f.error, retry: Boolean(f.error && !f.refused && retry && canRetry(f.key)) }))} accept={ACCEPT} limits={LIMITS} onAdd={add} onRemove={remove} onRetry={retry} />
+        <FileDrop label="Files" files={s.files.map((f) => ({ key: f.key, name: f.name, mime: f.mime, size: f.size, progress: f.progress, done: Boolean(f.id), looking: f.looking, error: f.error, retry: Boolean(f.error && !f.refused && retry && canRetry(f.key)) }))} accept={ACCEPT} limits={LIMITS} onAdd={add} onRemove={remove} onRetry={retry} />
         <p className="text-meta text-fg-2">Paste text, add files, or both. Readers see them in this order, as one page.</p>
       </section>
       <section className="flex flex-col gap-2">

@@ -13,7 +13,7 @@ import { Owner } from "./finding-owner";
 import { statusLine } from "./report-findings-extra";
 import { RunOn, useLocalMcp } from "./chat-app";
 import { useMacInfo } from "@/lib/mac";
-import { macPlaysAds, macPlaysEmails, macPlaysPages, type MacInfo } from "./new-test-types";
+import { macPlaysAds, macPlaysEmails, macPlaysPages, macPlaysSocial, type MacInfo } from "./new-test-types";
 
 type Problem = Answer<"problems.list">[number];
 export const severity: Record<Severity, { icon: IconName; tone: "red" | "amber" | "gray" }> = { critical: { icon: "octagon-exclamation", tone: "red" }, high: { icon: "triangle-exclamation", tone: "red" }, medium: { icon: "circle-exclamation", tone: "amber" }, low: { icon: "circle-info", tone: "gray" } };
@@ -31,9 +31,9 @@ function standing(p: Problem) {
  * unless the person picks credit; without local MCP here it says plainly that the retest uses credit.
  * `madeWith`: the chat app that made the report, null for climbOS's own Claude, undefined when the caller doesn't know.
  */
-/** What the Retest sheet asks for. A Page, email or search ad test goes back to a Mac only when that Mac app said it plays it. */
+/** What the Retest sheet asks for. A test of anything but a website goes back to a Mac only when that Mac app said it plays it. */
 export const retestArgs = ({ info, chat, ...at }: { team: Parameters<typeof call<"tests.retest">>[1]["team"]; uuid: string; finding: string; chat: string | null; info: MacInfo }) =>
-  ({ ...at, chat, credit: !chat, macPages: macPlaysPages(info), macEmails: macPlaysEmails(info), macAds: macPlaysAds(info) });
+  ({ ...at, chat, credit: !chat, macPages: macPlaysPages(info), macEmails: macPlaysEmails(info), macAds: macPlaysAds(info), macSocial: macPlaysSocial(info) });
 export function Retest({ uuid, finding, visitors, madeWith, onClose }: { uuid: string; finding: string; visitors?: number; madeWith?: string | null; onClose: () => void }) {
   const { team, me } = useApp(), w = useWords(), router = useRouter(), { data: t } = useData("teams.get", { team }), { busy, error, act } = useAct(), count = Math.min(10, Math.max(3, visitors ?? 3));
   const { data: stored, error: lost } = useData("runs.get", madeWith === undefined ? { team, uuid } : null);
