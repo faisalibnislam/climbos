@@ -3,15 +3,23 @@ import { resultsPage } from "./ad.ts";
 import { boardPage, deckPage, paperPage } from "./doc.ts";
 import { inboxPage, scenePath } from "./inbox.ts";
 import { kindOf } from "./kinds/index.ts";
+import { dayOf, inDay, SHELF } from "./more.ts";
 import { articlePage, designPage, feedPage, isPicture, profilePage } from "./post.ts";
 import type { Run, Setup, Step } from "./types.ts";
 
+/** What the page at a path of a sequence was: which email's day, and what an inbox calls the page. */
+const seriesPage = (path: string) => { const page = inboxPage(inDay(path)); return inDay(path).startsWith("/earlier/") ? "An earlier email" : page && `Email ${dayOf(path)}: ${page}`; };
+/** What the page at a path of an app store's results or a video app's suggestions was. */
+function shelfPage(path: string, app: boolean): string | null {
+  if (path.startsWith(SHELF.shot)) return `Picture ${path.slice(SHELF.shot.length)}`;
+  return { [SHELF.list]: app ? "The results" : "The suggestions", [SHELF.own]: app ? "The app" : "The video", [SHELF.more]: "The whole description", [SHELF.get]: "Pressed Get", [SHELF.watch]: "Kept watching", [SHELF.sound]: "Turned the sound on", [SHELF.save]: "Saved it" }[path] ?? (path.startsWith(SHELF.other) ? `Another ${app ? "app" : "video"}` : null);
+}
 /** What a made-up page is called in a report, an export and what Claude reads. Null when the address is a real one: a website's, or a design's played from its link. */
 export function scenePage(setup: Setup, url: string): string | null {
   const { subject } = setup, kind = kindOf(setup);
   if (!subject || kind.live?.(subject)) return null;
   const path = scenePath(url);
-  const name = kind.inbox ? inboxPage(path) : kind.serp ? resultsPage(path) : kind.scene === "feed" ? feedPage(path) : kind.scene === "profile" ? profilePage(path) : kind.scene === "screens" ? designPage(path)
+  const name = kind.daySteps ? seriesPage(path) : kind.scene === "shelf" ? shelfPage(path, kind.type === "appListing") : kind.inbox ? inboxPage(path) : kind.serp ? resultsPage(path) : kind.scene === "feed" ? feedPage(path) : kind.scene === "profile" ? profilePage(path) : kind.scene === "screens" ? designPage(path)
     : kind.scene === "slides" ? deckPage(path) : kind.scene === "paper" ? paperPage(path) : kind.scene === "board" ? boardPage(path)
     : kind.scene === "article" ? articlePage(path, subject.files.flatMap((f, i) => (isPicture(f.mime) ? [i + 1] : []))) : path === "/" ? subject.title.trim() || `The ${kind.noun}` : null;
   return name ?? "Another page";

@@ -1,5 +1,198 @@
-// What people did in a sequence, on a shelf, with an answer and with a reply. Only the start of a sequence’s next day so far; Task 2 fills the rest.
-import type { Setup, Visit } from "./types.ts";
+// What people did in a sequence, on a shelf, with an AI answer, with pieces of writing and with a support reply. Read from the pages they stood on and their closing answers. No extra question is asked of them.
+import { neverReached, noticedAd } from "./ad.ts";
+import { BOARD_OTHERS, boardPlace } from "./doc.ts";
+import { figureQuote as quote, figureWho as who, spokenNumbers as spoken, FINDING, stoppedByLimit } from "./docActs.ts";
+import { block, escapeHtml as e, plural, type FaceSource } from "./figures.ts";
+import { INBOX, inboxActs, scenePath, stepBefore, underPath } from "./inbox.ts";
+import { kindOf } from "./kinds/index.ts";
+import { dayOf, dayPath, exchangeFor, exchangesOf, firstNamed, inDay, mentions, ordinaryName, piecesOf, readAsk, readSeries, SHELF } from "./more.ts";
+import { figureNote as note, figureRow as row, isFinding, leftNote } from "./social.ts";
+import { completed, title, type Intent, type Persona, type Run, type Setup, type Visit } from "./types.ts";
 
-/** Where a reader who closed the inbox goes next, and what they are told there. Null when no day is left for them. */
-export const seriesNext: (setup: Setup, visit: Visit) => { path: string; told: string } | null = () => null;
+const pathsOf = (v: Visit) => v.steps.map((s) => scenePath(s.url));
+const typeOf = (setup: Setup) => kindOf(setup).type;
+
+// A sequence.
+/** A visit cut to one day, with the day taken off each address, so it reads as a test of a single email does. */
+export const dayVisit = (v: Visit, day: number): Visit => ({
+  ...v, steps: v.steps.filter((s) => dayOf(scenePath(s.url)) === day).map((s) => ({ ...s, url: s.url.replace(/^([a-z]+:\/\/[^/?#]*)\/d\/\d+(?=[/?#]|$)/i, (_all, site: string) => site) })),
+});
+/** `openedAt` is the step an email was opened from. `clicked` is how many of its links were followed. */
+export type SeriesActs = { days: { day: number; shown: boolean; opened: boolean; openedAt: number | null; clicked: number; replied: boolean }[]; stopped: { day: number; how: "unsubscribed" | "spam" } | null; lastOpened: number | null };
+/** Where someone left the list: the first page that says so. */
+const leftList = (v: Visit) => {
+  const paths = pathsOf(v), at = paths.findIndex((p) => inDay(p).startsWith(INBOX.unsubscribe) || underPath(inDay(p), INBOX.spam));
+  return at < 0 ? null : { at, day: dayOf(paths[at]!), how: underPath(inDay(paths[at]!), INBOX.spam) ? ("spam" as const) : ("unsubscribed" as const) };
+};
+export function seriesActs(v: Visit, emails: number): SeriesActs {
+  const paths = pathsOf(v), left = leftList(v);
+  const days = Array.from({ length: emails }, (_, i) => {
+    const day = i + 1, acts = inboxActs(dayVisit(v, day)), at = paths.findIndex((p) => dayOf(p) === day && underPath(inDay(p), INBOX.email));
+    return { day, shown: paths.some((p) => dayOf(p) === day), opened: acts.opened, openedAt: at < 0 ? null : stepBefore(v, at), clicked: acts.clicks, replied: acts.replied };
+  });
+  return { days, stopped: left && { day: left.day, how: left.how }, lastOpened: days.findLast((d) => d.opened)?.day ?? null };
+}
+
+/** Where a reader who closed the inbox goes next, and what they are told there. Null when no day is left for them, or they left the list that day. */
+export function seriesNext(setup: Setup, visit: Visit): { path: string; told: string } | null {
+  const last = visit.steps.at(-1);
+  if (!setup.subject || !last) return null;
+  const { gaps } = readSeries(setup.subject), day = dayOf(scenePath(last.url));
+  if (day >= gaps.length || leftList(dayVisit(visit, day))) return null;
+  const wait = gaps[day]! - gaps[day - 1]!;
+  return { path: `${dayPath(day + 1)}/`, told: `It is ${wait === 0 ? "later the same day" : wait === 1 ? "the next day" : `${wait} days later`}. This is your inbox again.` };
+}
+
+/** `subject` is empty for an email nobody opened. `shown` leaves out who had stopped before that day. `step` opens the replay where the first person who left the list there did so. `stillThere` was shown the last email and didn't leave the list. */
+export type SeriesSummary = { readers: number; emails: { n: number; subject: string; shown: number; opened: number; clicked: number; replied: number; stoppedHere: number; step: { visitor: string; step: number } | null }[]; stillThere: number };
+export function seriesSummary(run: Run): SeriesSummary | null {
+  if (typeOf(run.setup) !== "sequence") return null;
+  const count = readSeries(run.setup.subject!).gaps.length, done = completed(run).map((v) => ({ v, acts: seriesActs(v, count), left: leftList(v) }));
+  const emails = Array.from({ length: count }, (_, i) => {
+    const n = i + 1, on = done.map((d) => d.acts.days[i]!), leavers = done.filter((d) => d.left?.day === n), first = leavers[0];
+    const named = done.flatMap((d) => d.v.steps.filter((s) => { const p = scenePath(s.url); return dayOf(p) === n && inDay(p) === INBOX.email && s.pageTitle.trim(); }))[0]?.pageTitle.trim() ?? "";
+    return {
+      n, subject: named.replace(/^Email \d+ of \d+:\s*/, ""), shown: on.filter((d) => d.shown).length, opened: on.filter((d) => d.opened).length, clicked: on.filter((d) => d.clicked > 0).length, replied: on.filter((d) => d.replied).length,
+      stoppedHere: leavers.length, step: first ? { visitor: first.v.id, step: stepBefore(first.v, first.left!.at) } : null,
+    };
+  });
+  return { readers: done.length, emails, stillThere: count ? done.filter((d) => d.acts.days.at(-1)!.shown && !d.left).length : 0 };
+}
+
+// An app store's results and a video app's suggestions.
+/** `openedAt` is the step the tested one was opened from. `others` is how many other apps or videos were opened, and `shots` how many of its pictures. */
+export type ShelfActs = { opened: boolean; openedAt: number | null; got: boolean; watched: boolean; sound: boolean; saved: boolean; shots: number; others: number; first: "own" | "other" | null };
+export function shelfActs(v: Visit): ShelfActs {
+  const paths = pathsOf(v), on = (page: string) => paths.some((p) => underPath(p, page)), other = (p: string) => /^\/item\/([1-9]\d*)(?:\/|$)/.exec(p)?.[1], at = paths.findIndex((p) => underPath(p, SHELF.own));
+  const first = paths.find((p) => underPath(p, SHELF.own) || other(p));
+  return {
+    opened: at >= 0, openedAt: at < 0 ? null : stepBefore(v, at), got: on(SHELF.get), watched: on(SHELF.watch), sound: on(SHELF.sound), saved: on(SHELF.save),
+    shots: new Set(paths.filter((p) => p.startsWith(SHELF.shot))).size, others: new Set(paths.flatMap((p) => other(p) ?? [])).size, first: first === undefined ? null : underPath(first, SHELF.own) ? "own" : "other",
+  };
+}
+/** `nothing` opened neither the tested one nor another. */
+export type ShelfSummary = { people: number; opened: number; got: number; watched: number; others: number; nothing: number };
+export function shelfSummary(run: Run): ShelfSummary | null {
+  if (kindOf(run.setup).scene !== "shelf") return null;
+  const done = completed(run).map(shelfActs), n = (f: (a: ShelfActs) => boolean) => done.filter(f).length;
+  return { people: done.length, opened: n((a) => a.opened), got: n((a) => a.got), watched: n((a) => a.watched), others: n((a) => a.others > 0), nothing: n((a) => !a.opened && !a.others) };
+}
+
+// An AI assistant's answers.
+/** `at` is when the first was asked. `mayMiscount` is a brand that is also an everyday word, so a sentence starting with it counts as naming it. */
+export type AnswerSummary = { asked: number; named: number; first: number; searched: number; rivals: { name: string; answers: number; first: number }[]; at: string; model: string; mayMiscount: boolean; people: { persona: Persona; question: string; named: boolean; intent: Intent | null }[] };
+export function answerSummary(run: Run): AnswerSummary | null {
+  if (typeOf(run.setup) !== "aiAnswer") return null;
+  const { brand, rivals } = readAsk(run.setup.subject!), got = run.visits.flatMap((v) => { const a = run.answers?.[v.id]; return a ? [{ v, a }] : []; });
+  if (!got.length) return null;
+  const firsts = got.map(({ a }) => firstNamed(a.answer, [brand, ...rivals])), named = ({ a }: (typeof got)[number]) => mentions(a.answer, brand) > 0;
+  return {
+    asked: got.length, named: got.filter(named).length, first: firsts.filter((f) => f === brand).length, searched: got.filter(({ a }) => a.searches > 0).length,
+    rivals: rivals.map((name) => ({ name, answers: got.filter(({ a }) => mentions(a.answer, name) > 0).length, first: firsts.filter((f) => f === name).length })),
+    at: got.map(({ a }) => a.at).sort()[0]!, model: got[0]!.a.model, mayMiscount: ordinaryName(brand, got.map(({ a }) => a.answer)),
+    people: got.map((g) => ({ persona: g.v.persona, question: g.a.question, named: named(g), intent: g.v.interview?.intent ?? null })),
+  };
+}
+
+// Pieces of a company's writing.
+export type VoiceSummary = { readers: number; pieces: { title: string; flagged: number; quotes: { persona: Persona; text: string }[] }[] };
+/** Words without what a quote may change: spaces, case and the shape of quotation marks. */
+const bare = (s: string) => s.toLowerCase().replace(/[“”„«»]/g, '"').replace(/[‘’]/g, "'").replace(/\s+/g, " ").trim();
+export function voiceSummary(run: Run): VoiceSummary | null {
+  if (typeOf(run.setup) !== "brandVoice") return null;
+  const pieces = piecesOf(run.setup.subject!.text ?? "").map((p) => ({ ...p, bare: bare(p.text) })), titles = pieces.map((p) => bare(p.title)), done = completed(run);
+  // "Home delivery" names that piece and not the one called "Home".
+  const picked = done.map((v) => new Set(v.interview!.could_do.flatMap((item) => { const found = titles.filter((t) => mentions(bare(item), t)); return found.filter((t) => !found.some((o) => o !== t && mentions(o, t))); })));
+  const quotes = done.flatMap((v) => { const text = v.interview!.worst.trim().replace(/^["“'‘]+|["”'’]+$/g, "").trim(), words = bare(text); return words.length < 8 || /^nothing\b/.test(words) ? [] : [{ at: pieces.findIndex((p) => p.bare.includes(words)), persona: v.persona, text }]; });
+  return { readers: done.length, pieces: pieces.map((p, i) => ({ title: p.title, flagged: picked.filter((s) => s.has(titles[i]!)).length, quotes: quotes.filter((q) => q.at === i).map(({ persona, text }) => ({ persona, text })) })) };
+}
+
+// Support replies.
+/** How many must have read a reply before its figure says anything. */
+const ENOUGH = 3;
+export type SupportSummary = { exchanges: { n: number; readers: number; solved: number; partly: number; not: number; /** Their trust, on average. */ tone: number | null; worries: { persona: Persona; text: string }[] }[] };
+export function supportSummary(run: Run): SupportSummary | null {
+  if (typeOf(run.setup) !== "support") return null;
+  const done = completed(run);
+  return { exchanges: exchangesOf(run.setup.subject!.text ?? "").map((_, i) => {
+    const here = done.filter((v) => exchangeFor(run.setup, v.persona.id) === i), n = (how: string) => here.filter((v) => v.interview!.task_outcome === how).length;
+    return {
+      n: i + 1, readers: here.length, solved: n("completed"), partly: n("partly"), not: n("gave_up"), tone: here.length < ENOUGH ? null : here.reduce((sum, v) => sum + v.interview!.trust, 0) / here.length,
+      worries: here.flatMap((v) => { const text = v.interview!.worst.trim(); return text && !/^nothing\b/i.test(text) ? [{ persona: v.persona, text }] : []; }),
+    };
+  }) };
+}
+
+/** What one person did, in a line for the report's writer. Only what happened is said. `run` holds the answers. Null for every other kind. */
+export function moreLine(setup: Setup, v: Visit, run?: Run): string | null {
+  const kind = kindOf(setup), { subject } = setup, said = (parts: (string | false | null)[]) => parts.filter(Boolean).join(", "), limit = stoppedByLimit(setup, v) && "the study's step limit ended the visit";
+  if (!subject) return null;
+  const which = (n: number[]) => `email${n.length === 1 ? "" : "s"} ${spoken(n)}`;
+  if (kind.type === "sequence") {
+    const count = readSeries(subject).gaps.length, { days, stopped } = seriesActs(v, count), of = (f: (d: SeriesActs["days"][number]) => boolean) => days.filter(f).map((d) => d.day), opened = of((d) => d.opened), clicked = of((d) => d.clicked > 0), replied = of((d) => d.replied), shown = of((d) => d.shown), left = leftList(v);
+    return `  in the inbox: ${said([
+      opened.length ? `opened ${which(opened)}` : "opened no email", clicked.length > 0 && `clicked a link in ${which(clicked)}`, replied.length > 0 && `replied to ${which(replied)}`,
+      stopped && `${stopped.how === "spam" ? "reported" : "unsubscribed on"} email ${stopped.day}${stopped.how === "spam" ? " as spam" : ""} at step ${stepBefore(v, left!.at)}`, !stopped && shown.length > 0 && shown.length < count && `saw the inbox for ${which(shown)} of ${count}`, limit,
+    ])}`;
+  }
+  if (kind.scene === "shelf") {
+    const a = shelfActs(v), app = kind.type === "appListing", met = a.opened || (v.onScreen !== false && noticedAd(v) && v.interview?.noticed === true);
+    return `  in the ${app ? "store" : "video app"}: ${said([
+      `${met ? "saw it" : "it was"} at place ${boardPlace(setup, v.persona.id)} of ${BOARD_OTHERS + 1}`, a.opened ? `opened it at step ${a.openedAt}` : neverReached(v) ? "left before it was on their screen" : "didn't open it",
+      a.shots > 0 && `looked at ${plural(a.shots, "picture")}`, a.got && "pressed Get", a.watched && "kept watching", a.watched && (a.sound ? "turned the sound on" : "never turned the sound on"), a.saved && "saved it", a.others > 0 && `opened ${plural(a.others, `other ${app ? "app" : "video"}`)}`, limit,
+    ])}`;
+  }
+  if (kind.type === "aiAnswer") { const a = run?.answers?.[v.id]; return a ? `  asked: “${a.question.replace(/\s+/g, " ").trim()}” · the answer named it: ${mentions(a.answer, readAsk(subject).brand) ? "yes" : "no"}` : null; }
+  if (kind.type === "support") { const n = exchangesOf(subject.text ?? "").length; return n ? `  read reply ${exchangeFor(setup, v.persona.id) + 1} of ${n}` : null; }
+  return null;
+}
+
+const finding = (words: string) => `<p><b>${e(words)}</b> ${FINDING}</p>`, units = (rows: string[]) => `<div class=rf-units>${rows.join("")}</div>`, notes = (all: (string | null | false)[]) => all.map((t) => (t ? note(t) : "")).join("");
+type Part = { heading: string; note: string; body: string };
+function part(run: Run, from?: FaceSource, assistant?: string): Part | null {
+  const kind = kindOf(run.setup), of = completed(run).length;
+  if (!of) return null;
+  const shown = `Shown to ${plural(of, kind.reader)}.`, series = seriesSummary(run), shelf = shelfSummary(run), answer = answerSummary(run), voice = voiceSummary(run), support = supportSummary(run);
+  if (series?.emails.length) {
+    const rows = series.emails.map((m) => row(`Email ${m.n}${m.subject ? `: ${m.subject}` : ""}`, m.opened, of, `${m.shown} of ${of} were shown it, ${m.opened} opened it, ${m.stoppedHere} left the list here`));
+    return { heading: "Email by email", note: `${shown} Each day brought the next email.`, body: `${series.emails[0]!.opened ? "" : finding("Nobody opened the first email.")}${units([...rows, row("Still on the list at the end", series.stillThere, of)])}` };
+  }
+  if (shelf) {
+    const app = kind.type === "appListing", done = completed(run), known = done.every((v) => v.onScreen !== undefined || shelfActs(v).opened), passed = done.filter((v) => !shelfActs(v).opened && !neverReached(v)).length;
+    const halted = done.filter((v) => !shelfActs(v).opened && stoppedByLimit(run.setup, v)).length;
+    return {
+      heading: `What ${kind.readers} did`, note: `${shown} One person can be in several rows.`,
+      body: `${shelf.opened ? "" : isFinding(run) ? finding("Nobody opened it.") : "<p><b>Nobody opened it.</b></p>"}${units([row("Opened it", shelf.opened, of), ...(known ? [row("Passed over it", passed, of)] : []), app ? row("Pressed Get", shelf.got, of) : row("Kept watching", shelf.watched, of), row("Opened others", shelf.others, of)])}${notes([leftNote(run), halted > 0 && `The study’s step limit ended ${plural(halted, "visit")} before it was opened. That isn’t giving up.`, "Its place varied from person to person."])}`,
+    };
+  }
+  if (answer) {
+    const { brand } = readAsk(run.setup.subject!), n = answer.asked, day = new Intl.DateTimeFormat("en-US", { dateStyle: "long", timeZone: "UTC" }).format(new Date(answer.at));
+    const people = answer.people.map((p) => quote(`“${e(p.question)}”<br>${p.named ? "The answer named it" : "The answer didn’t name it"}${p.intent ? `. Would they look it up? ${e(title("intent", p.intent))}` : ""}`, p.persona, from)).join("");
+    return {
+      heading: "What the assistant said", note: `${plural(n, "question")}, ${n === 1 ? "one answer" : `${n} answers`}.`,
+      body: `${answer.named ? "" : finding("The assistant never named it.")}${units([row(`Named ${brand}`, answer.named, n), row("Named it first", answer.first, n), ...answer.rivals.map((r) => row(`Named ${r.name}`, r.answers, n, `${r.answers} of ${n}, first in ${r.first}`)), row("Searched the web", answer.searched, n)])}<h3>What each person asked</h3>${people}${notes([answer.mayMiscount && `“${brand}” is also an everyday word, so these counts may be off. Read the answers to be sure.`, `Asked on ${day}. The answers came from ${assistant ?? answer.model}.`])}`,
+    };
+  }
+  if (voice?.pieces.length) {
+    const quotes = voice.pieces.map((p) => (p.quotes.length ? `<h4>${e(p.title)}</h4>${p.quotes.map((q) => quote(`“${e(q.text)}”`, q.persona, from)).join("")}` : "")).join("");
+    return { heading: "Where the voice changed", note: `${shown} Counted is who said a piece sounded as if someone else wrote it.`, body: `${voice.pieces.some((p) => p.flagged || p.quotes.length) ? "" : finding("Nobody heard a change of voice.")}${units(voice.pieces.map((p) => row(p.title, p.flagged, of)))}${quotes && `<h3>What sounded least like the rest</h3>${quotes}`}` };
+  }
+  if (support?.exchanges.length) {
+    const body = support.exchanges.map((x) => {
+      const silent = x.readers - x.solved - x.partly - x.not, head = `<h3>Reply ${x.n}</h3>`, worries = x.worries.map((w) => quote(`“${e(w.text)}”`, w.persona, from)).join("");
+      return `${head}${x.readers < ENOUGH ? `<p>Too few read it to say.</p>` : units([row("Solved their problem", x.solved, x.readers), row("Solved part of it", x.partly, x.readers), row("Didn’t solve it", x.not, x.readers), ...(silent ? [row("Couldn’t say", silent, x.readers)] : [])]) + note(`Trust in who wrote it: ${Math.round(x.tone! * 10) / 10} of 5.`)}${worries}`;
+    }).join("");
+    return { heading: "Reply by reply", note: `${shown} Each read one reply.`, body };
+  }
+  return null;
+}
+/** What people did in a test of one of these kinds, ending with what it can't tell. Null for every other kind, and when nobody finished. `assistant` is what a branded report calls the AI assistant, in place of its model's name. */
+export function morePart(run: Run, from?: FaceSource, assistant?: string): Part | null {
+  const p = part(run, from, assistant);
+  return p && { ...p, body: p.body + note(kindOf(run.setup).caveat) };
+}
+/** The same as a figure of its own. */
+export function moreFigures(run: Run, from?: FaceSource): string {
+  const p = morePart(run, from);
+  return p ? block(p.heading, p.note, p.body) : "";
+}

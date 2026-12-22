@@ -3,7 +3,9 @@ import { adSummary, judged } from "./ad.ts";
 import { jobRowKey } from "./doc.ts";
 import { boardSummary } from "./docActs.ts";
 import { inboxSummary } from "./inbox.ts";
+import { seriesSummary, shelfSummary } from "./moreActs.ts";
 import { bannerSummary, feedSummary, whoDecided } from "./social.ts";
+import { kindOf } from "./kinds/index.ts";
 import { completed, type Run } from "./types.ts";
 
 /** `people` finished, and each count is how many of them did it. The cloud has the same shape (its `agreement.ts`). */
@@ -11,10 +13,13 @@ export type Signals = { people: number; opened?: number; clicked?: number; repli
 
 /** Counted from the first group's visits as the report counts them, so saving a test again gives the same numbers. */
 export function signals(run: Run): Signals {
-  const done = completed(run), inbox = inboxSummary(run), ad = adSummary(run), feed = feedSummary(run), article = bannerSummary(run), board = boardSummary(run), who = whoDecided(run);
+  const done = completed(run), inbox = inboxSummary(run), ad = adSummary(run), feed = feedSummary(run), article = bannerSummary(run), board = boardSummary(run), who = whoDecided(run), series = seriesSummary(run), shelf = shelfSummary(run);
   return {
-    people: done.length, acted: board ? board.applied : (feed ? judged(run) : done).filter((v) => v.interview!.intent === "act_now").length,
+    people: done.length, acted: board ? board.applied : shelf ? (kindOf(run.setup).type === "appListing" ? shelf.got : shelf.watched) : (feed ? judged(run) : done).filter((v) => v.interview!.intent === "act_now").length,
     ...(inbox ? { opened: inbox.opened, clicked: inbox.clicked, replied: inbox.replied } : {}),
+    // Whether a sequence starts well is its first email's to say. A click or a reply counts in any of them.
+    ...(series ? { opened: series.emails[0]?.opened ?? 0 } : {}),
+    ...(shelf ? { clicked: shelf.opened } : {}),
     ...(ad ? { clicked: ad.clicked } : {}),
     ...(feed ? { clicked: feed.clicked, engaged: feed.engaged } : {}),
     ...(board ? { clicked: board.opened, row: jobRowKey(run.setup.subject!) } : {}),

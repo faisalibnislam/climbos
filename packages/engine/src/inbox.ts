@@ -2,6 +2,7 @@
 import { block, escapeHtml as e, mark, plural, portrait, type FaceSource } from "./figures.ts";
 import { fnv1a } from "./hash.ts";
 import { kindOf } from "./kinds/index.ts";
+import { inDay } from "./more.ts";
 import { completed, type Persona, type Run, type Visit } from "./types.ts";
 
 /** The scene's paths. The scene draws them and the engine counts them. */
@@ -32,7 +33,8 @@ export function inboxActs(v: Visit): InboxActs {
   const acts: InboxActs = { opened: false, openedAt: null, drafted: false, replied: false, spam: false, deleted: false, unsubscribed: false, clicks: 0, others: 0 };
   const links = new Set<string>(), others = new Set<string>();
   v.steps.forEach((s, i) => {
-    const path = scenePath(s.url);
+    // In a sequence, whatever the day.
+    const path = inDay(scenePath(s.url));
     if (underPath(path, INBOX.email)) {
       acts.opened = true;
       acts.openedAt ??= i;
@@ -89,7 +91,8 @@ export const actionRow = (name: string, n: number, of: number) => `<div><span>${
 /** What the readers did, one row per action, ending with what it can't tell. Null without an inbox or anyone who finished. */
 export function inboxPart(run: Run): { note: string; body: string } | null {
   const s = inboxSummary(run), kind = kindOf(run.setup);
-  if (!s || !s.readers) return null;
+  // A sequence has a figure of its own, email by email.
+  if (!s || !s.readers || kind.daySteps) return null;
   // Unsubscribing has its own row: it never counts as a clicked link.
   const rows = [["Opened it", s.opened], ["Left it unopened", s.readers - s.opened], ["Started a reply", s.drafted], ["Replied", s.replied], ["Clicked a link", s.clicked], ["Unsubscribed", s.unsubscribed], ["Reported spam", s.spam], ["Deleted it", s.deleted]] as const;
   return { note: `${plural(s.readers, kind.reader)} saw it among ${INBOX_OTHERS} other emails.`, body: `<div class=rf-units>${rows.map(([name, n]) => actionRow(name, n, s.readers)).join("")}</div><p class=rf-note>${e(kind.caveat ?? "")}</p>` };

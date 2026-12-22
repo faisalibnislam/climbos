@@ -5,6 +5,7 @@ import { fnv1a } from "./hash.ts";
 import { BOARD } from "./doc.ts";
 import { actionRow, scenePath, underPath } from "./inbox.ts";
 import { hiddenAs, kindOf, type Kind } from "./kinds/index.ts";
+import { mentions, readAsk, SHELF } from "./more.ts";
 import { feedActs } from "./social.ts";
 import { completed, deviceFor, type Device, type Persona, type Run, type Setup, type Subject, type Visit } from "./types.ts";
 
@@ -82,9 +83,9 @@ export function adActs(v: Visit): AdActs {
   return acts;
 }
 
-/** Whether someone did something to what was tested: clicked it, in a feed stopped on it or hid it, or on a job site opened it. */
-export const actedOnIt = (v: Visit) => { const f = feedActs(v); return adActs(v).clicked || f.stopped || f.hid || v.steps.some((s) => underPath(scenePath(s.url), BOARD.own)); };
-/** Whether someone left a feed or a job site before what was tested was ever on their screen. They say nothing about it, good or bad. */
+/** Whether someone did something to what was tested: clicked it, in a feed stopped on it or hid it, or on a job site or a shelf opened it. */
+export const actedOnIt = (v: Visit) => { const f = feedActs(v); return adActs(v).clicked || f.stopped || f.hid || v.steps.some((s) => { const p = scenePath(s.url); return underPath(p, BOARD.own) || underPath(p, SHELF.own); }); };
+/** Whether someone left a feed, a job site or a shelf before what was tested was ever on their screen. They say nothing about it, good or bad. */
 export const neverReached = (v: Visit) => v.onScreen === false && !actedOnIt(v);
 /** Whether a finished reader noticed what was tested. Doing something to it is noticing it, nobody notices a post that was never on their screen, and a test that didn't ask counts everyone. */
 export const noticedAd = (v: Visit) => (v.interview?.noticed !== false && v.onScreen !== false) || actedOnIt(v);
@@ -99,13 +100,24 @@ export const grasped = (run: Run): string[] => {
 };
 /** How many of the people who missed it left before reaching it, when that is most of them. 0 otherwise, so what they missed is told as before. */
 const mostlyGone = (run: Run) => { const missed = completed(run).length - judged(run).length, gone = completed(run).filter(neverReached).length; return gone * 2 > missed ? gone : 0; };
+/** In how many answers an AI assistant named the brand, in words, when it was too few to judge. Null for anything else, and when the answers aren't there. */
+function rarelyNamed(run: Run): string | null {
+  const given = kindOf(run.setup).type === "aiAnswer" ? run.visits.flatMap((v) => run.answers?.[v.id] ?? []) : [], { length: of } = given;
+  if (!of) return null;
+  const n = given.filter((a) => mentions(a.answer, readAsk(run.setup.subject!).brand)).length;
+  return n === 0 ? "the assistant didn’t name it" : n < 3 || n * 2 < of ? `the assistant named it in ${n} of ${plural(of, "answer")}` : null;
+}
+const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 /** Why a test has no grade, when too few people noticed the ad or post to judge it: under 3, or under half. Null for anything else. */
 export function noGrade(run: Run): string | null {
   const kind = kindOf(run.setup), it = hiddenAs(kind), of = completed(run).length, saw = judged(run).length;
-  return it && of && (saw < 3 || saw * 2 < of) ? `No grade: too few ${kind.readers} ${mostlyGone(run) ? "reached" : "noticed"} the ${it}.` : null;
+  if (!it || !of || (saw >= 3 && saw * 2 >= of)) return null;
+  const why = mostlyGone(run) ? null : kind.scene === "shelf" && saw * 2 < of ? "most people never opened it" : rarelyNamed(run);
+  return `No grade: ${why ?? `too few ${kind.readers} ${mostlyGone(run) ? "reached" : "noticed"} the ${it}`}.`;
 }
 /** What to try when most people missed it. */
-const advice = (kind: Kind) => (kind.scene === "feed" ? "Give it a stronger picture or first line, then test again." : kind.scene === "article" ? "Make the banner say one thing in large words, then test again." : kind.scene === "board" ? "Use the job title people search for and show the pay, then test again." : "Put the words people search for at the start of your headlines, then test again.");
+const advice = (kind: Kind) => (kind.scene === "feed" ? "Give it a stronger picture or first line, then test again." : kind.scene === "article" ? "Make the banner say one thing in large words, then test again." : kind.scene === "board" ? "Use the job title people search for and show the pay, then test again." : kind.type === "appListing" ? "Say what the app does in its name or subtitle, then test again."
+  : kind.type === "youtube" ? "Make the title promise one clear thing and the picture readable at a glance, then test again." : kind.type === "aiAnswer" ? "Publish pages that answer the questions these buyers asked, then ask again later." : "Put the words people search for at the start of your headlines, then test again.");
 /**
  * What a report leads with when most people didn't notice the ad or post, or left before reaching it. Counted here, never written by the analyst. Null otherwise.
  * `told` is the same for the analyst's instructions.
@@ -120,6 +132,11 @@ export function unnoticed(run: Run): { missed: number; of: number; headline: str
     missed, of, headline: `${left} of ${plural(of, kind.reader)} left before reaching your ${it}.`,
     summary: `So this test says little about the ${it} itself.${missed > left ? ` ${missed - left} more reached it and didn’t notice it.` : ""}${thought}`,
     advice: `Test again with more ${kind.readers}, so that enough of them reach it.`, told: `${left} of ${of} ${kind.readers} left before the ${it} was on their screen. Lead with that, and don't call the ${it} unclear or say it was missed because of how it looks.`,
+  };
+  const never = kind.scene === "shelf" ? "most people never opened it" : rarelyNamed(run), didnt = `${missed} of ${plural(of, kind.reader)} didn’t notice your ${it}.`;
+  if (never) return {
+    missed, of, headline: `${capital(never)}.`, summary: `${didnt} So this test says little about how clear or trustworthy it is.${gone ? ` ${gone} of them left before reaching it.` : ""}${thought}`, advice: advice(kind),
+    told: `${missed} of ${of} ${kind.readers} didn't notice the ${it}${kind.scene === "shelf" ? "" : `, and ${never.replace("’", "'")}`}. Lead with that and don't call the ${it} unclear.`,
   };
   return {
     missed, of, told: `${missed} of ${of} ${kind.readers} didn't notice the ${it}. Lead with that and don't call the ${it} unclear.`, headline: `${missed} of ${plural(of, kind.reader)} didn’t notice your ${it}.`,

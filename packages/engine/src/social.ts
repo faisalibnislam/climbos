@@ -4,7 +4,7 @@ import { block, escapeHtml as e, mark, plural, portrait, type FaceSource } from 
 import { scenePath, stepBefore, underPath } from "./inbox.ts";
 import { kindOf, type Kind } from "./kinds/index.ts";
 import { BOARD, readDoc } from "./doc.ts";
-import { ARTICLE, BANNER_SIZES, bannersShown, cutText, FEED, isPicture, missingScreen, MOST_SCREENS, PROFILE, readBanner, readPost, SCREENS } from "./post.ts";
+import { isVideo, ARTICLE, BANNER_SIZES, bannersShown, cutText, FEED, isPicture, missingScreen, MOST_SCREENS, PROFILE, readBanner, readPost, SCREENS } from "./post.ts";
 import { completed, type Persona, type Run, type Setup, type Visit } from "./types.ts";
 
 /** The scene a test is met in. Undefined for the other kinds, and for a prototype played on the open web. */
@@ -51,11 +51,11 @@ export function feedSummary(run: Run): FeedSummary | null {
   };
 }
 
-/** How many finished people left before the post was ever on their screen. Null outside a feed and a job site, and when that wasn't looked at for everyone. */
+/** How many finished people left before the post was ever on their screen. Null outside a feed, a job site and a shelf, and when that wasn't looked at for everyone. */
 export function leftBefore(run: Run): number | null {
   const done = completed(run);
-  const scene = sceneOf(run.setup);
-  return (scene !== "feed" && scene !== "board") || done.some((v) => v.onScreen === undefined && !actedOnIt(v)) ? null : done.filter(neverReached).length;
+  const { scene } = kindOf(run.setup);
+  return (scene !== "feed" && scene !== "board" && scene !== "shelf") || done.some((v) => v.onScreen === undefined && !actedOnIt(v)) ? null : done.filter(neverReached).length;
 }
 /** The same as a sentence. Null when nobody did, or it isn't known. */
 export function leftNote(run: Run): string | null {
@@ -289,6 +289,11 @@ export function howPlayed(run: Run, maker: string): string | null {
   if (kind.scene === "article") return `The article and its other ads are made up, and it ${engine}. No real ad was clicked.`;
   if (kind.scene === "profile") return `The profile was redrawn from its words and pictures, and it ${engine}. No real account was opened, and nobody was followed or sent a message.`;
   if (kind.scene === "board") return `The job site and its other posts are made up, and it ${engine}. No real job site was opened, and nobody applied for anything.`;
+  if (kind.type === "appListing") return `The app store and its other apps are made up, and it ${engine}. No real store was opened, and nothing was installed.`;
+  if (kind.type === "youtube") return `The video app and its other videos are made up, and it ${engine}. No real video app was opened.${subject.files.some((f) => isVideo(f.mime)) ? " The video was shown as still pictures with its captions, not played." : ""}`;
+  if (kind.type === "aiAnswer") return `Each buyer’s question was put to an AI assistant, and its answer was shown as plain text on a page that ${engine}. No link in it was opened.`;
+  if (kind.type === "brandVoice") return `The pieces were shown as plain text, without their design, on a page that ${engine}. No link in them was opened.`;
+  if (kind.type === "support") return `Each customer read one exchange as plain text, on a page that ${engine}. Nobody was written to.`;
   if (kind.scene === "slides" || kind.scene === "paper") {
     const { file, drawn } = readDoc(subject);
     return `The ${kind.noun} was shown ${drawn ? "as it was uploaded" : file ? "as its words and pictures, without its design" : "as its words"}, and it ${engine}. No link in it was opened.`;
@@ -303,6 +308,11 @@ export function checkedWhat(run: Run): string | null {
   if (kind.scene === "article") return "the banners’ sizes and files";
   if (kind.scene === "profile") return "the profile’s words, pictures and link";
   if (kind.scene === "board") return "the job post’s words";
+  if (kind.type === "appListing") return "the listing’s words and pictures";
+  if (kind.type === "youtube") return "the video’s title, picture and captions";
+  if (kind.type === "aiAnswer") return "the assistant’s answers";
+  if (kind.type === "brandVoice") return "the words of the pieces";
+  if (kind.type === "support") return "the words of the replies";
   if (kind.scene === "slides" || kind.scene === "paper") return `the ${kind.noun}’s words and layout`;
   return kind.live?.(subject) ? "the share link" : "the screens and their sizes";
 }

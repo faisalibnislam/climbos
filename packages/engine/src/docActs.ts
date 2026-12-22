@@ -177,6 +177,8 @@ export function docLine(setup: Setup, v: Visit, cut = false): string | null {
 
 const who = (p: Persona, from?: FaceSource, more = "") => `<span class="rf-who muted">${portrait(p, from, "rf-small-face")}<span>${e(p.name)}${more && `, ${e(more)}`}</span></span>`;
 const quote = (words: string, p: Persona, from?: FaceSource) => `<blockquote><bdi>${words}</bdi> ${who(p, from)}</blockquote>`;
+/** A person, their words and a list of numbers, as any figure drawn like these shows them. */
+export { who as figureWho, quote as figureQuote, spoken as spokenNumbers };
 const several = "One person can be in several rows.";
 
 /** What a deck's or a proposal's rows are called and what stands around them, for the app's card and the report alike. Null for other kinds, and when nobody finished. */

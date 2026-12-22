@@ -163,10 +163,9 @@ describe("who reads a translated page", () => {
   });
 });
 
-it("the free checks, the next day and the rest wait for their own tasks", () => {
+it("the free checks and a campaign wait for their own tasks", () => {
   const s = subject("support");
   expect([E.listingChecks(s, []), E.videoChecks(s, { thumb: null, seconds: null }), E.voiceChecks(s), E.supportChecks(s), E.seriesChecks([], []), E.productChecks({ subject: "", text: "", links: [] }, "other"), E.translatedChecks({ language: "de" }, [])]).toEqual([[], [], [], [], [], [], []]);
   const one = setup(s, 1);
   expect(E.campaignSetup(one, E.newRun("r", one))).toBe(one);
-  expect(E.seriesNext(setup(s, 1), E.newVisit("V01", E.personas[0]!, "phone"))).toBeNull();
 });
