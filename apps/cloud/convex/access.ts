@@ -12,8 +12,10 @@ async function session(ctx: Ctx, token: string) {
   const hash = await sha256(token);
   const s = await ctx.db.query("sessions").withIndex("by_hash", (q) => q.eq("hash", hash)).unique();
   if (!s || s.expiresAt < Date.now()) fail("signed_out", "Sign in to continue.");
-  const user = await ctx.db.get(s.user);
-  if (!user) fail("signed_out", "Sign in to continue.");
+  const row = await ctx.db.get(s.user);
+  if (!row) fail("signed_out", "Sign in to continue.");
+  // The row learns who is on the staff list at sign-in. Someone taken off it since loses staff access now, not when their session ends.
+  const user = { ...row, staff: row.staff && isStaff(row.email) };
   if (user.suspended) fail("suspended", "This account is suspended. Contact climbOS support.");
   if (s.client === "mac" && !(await hasMacApp(ctx, user))) fail("signed_out", "The Mac app isn’t on for you.");
   return { session: s, user };
@@ -102,13 +104,16 @@ export async function provedStaff(ctx: Ctx, token: string) {
   return await staff(ctx, token);
 }
 
+const listed = (name: string) => (process.env[name] ?? "").split(",").map(normEmail).filter(Boolean);
+/** Whether this address works for climbOS: STAFF_EMAILS, and nowhere else. */
+export const isStaff = (email: string) => listed("STAFF_EMAILS").includes(normEmail(email));
+
 /**
  * The platform owner: the product owner, above every other member of staff. Set by OWNER_EMAILS (comma separated);
  * without it, the first address in STAFF_EMAILS. Only they change the Anthropic key, the monthly limit, the models,
  * the live view, who pays, and give credit past STAFF_GRANT_MOST.
  */
 export function isPlatformOwner(email: string) {
-  const listed = (name: string) => (process.env[name] ?? "").split(",").map(normEmail).filter(Boolean);
   const owners = listed("OWNER_EMAILS").length ? listed("OWNER_EMAILS") : listed("STAFF_EMAILS").slice(0, 1);
   return owners.includes(normEmail(email));
 }

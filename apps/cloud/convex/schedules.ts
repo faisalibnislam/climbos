@@ -155,7 +155,11 @@ export const tick = internalMutation({
   args: {},
   handler: async (ctx) => {
     const now = Date.now();
-    for (const s of await ctx.db.query("schedules").withIndex("by_next", (q) => q.eq("on", true).lte("nextAt", now)).take(50)) {
+    // One can hold several setups, near 1 MB, and is read again to change it. The rest have their turn right after.
+    let left = 5_000_000, count = 0;
+    for await (const s of ctx.db.query("schedules").withIndex("by_next", (q) => q.eq("on", true).lte("nextAt", now))) {
+      if (left <= 0 || count++ >= 50) { await ctx.scheduler.runAfter(0, internal.schedules.tick, {}); break; }
+      left -= getDocumentSize(s);
       // A start that came late leaves less than a month to the next one: that one waits, so no month is skipped.
       if (s.watch && (s.lastAt ?? 0) > now - MONTH) { await ctx.db.patch(s._id, { nextAt: s.lastAt! + MONTH }); continue; }
       await ctx.db.patch(s._id, { nextAt: next(s, now) });

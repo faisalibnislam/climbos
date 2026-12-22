@@ -528,8 +528,12 @@ export const control = internalMutation({
 export const remove = internalMutation({
   args: { token: v.string(), team: teamArg, uuid: v.string() },
   handler: async (ctx, args) => {
-    const { run, team, user, program } = await find(ctx, args.token, args.team, args.uuid, "runs:write");
-    if (!program && run.by !== user?._id) await member(ctx, args.token, team._id, "admin");
+    const { run, team, user } = await find(ctx, args.token, args.team, args.uuid, "runs:write");
+    // Deleting someone else's test is for the owner and admins, also through an app a person connected. A team's own key acts for the team.
+    if (user && run.by !== user._id) {
+      const m = await membership(ctx, user._id, team._id);
+      if (!m || !atLeast(m.role, "admin")) fail("forbidden", "Only the owner or an admin can delete someone else’s test.");
+    }
     const now = Date.now();
     await ctx.db.patch(run._id, { deletedAt: now, updatedAt: now, command: "cancel" });
     if (["queued", "running", "paused"].includes(run.status)) await freeMonth(ctx, run);
@@ -671,6 +675,7 @@ async function* inLine(ctx: MutationCtx, lost: Doc<"runs">[], spent: Spent) {
 }
 
 /** Said when a test was started and then no runner that can play it was left. */
+const KEPT_BREAKING = "This test stopped: the server playing it broke off several times. Try again, or contact climbOS support.";
 const NO_LONGER = "climbOS servers can’t play this type of test any more, so it ended before it was done.", BACK = "What it had cost is back in your credit.";
 /**
  * Gives a team back what a test has cost its credit and it hasn't had back yet. The calls stay on the books. A test that ends like this a second time, such
@@ -768,7 +773,10 @@ export const claim = internalMutation({
       if (run.status === "paused") { await ctx.db.patch(run._id, { lease: undefined, leaseUntil: undefined }); continue; } // waits for its owner, not for a runner
       if (run.attempts >= 4) {
         if (waits(run)) { await end(run, endingsOf(run).lost); continue; }
-        await ctx.db.patch(run._id, { status: run.done ? "interrupted" : "failed", lease: undefined, updatedAt: now });
+        await end(run, KEPT_BREAKING + (run.done ? " You can still finish the report from the visitors who got through." : run.charged ? "" : " It cost nothing."));
+        const ended = (await ctx.db.get(run._id))!;
+        await announce(ctx, run.team, "run.failed", { ...summary(ended), id: run.uuid });
+        await noteAfter(ctx, ended);
         continue;
       }
       if (run.status === "queued" && run.pair) open.add(step(run));

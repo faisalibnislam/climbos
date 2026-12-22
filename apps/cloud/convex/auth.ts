@@ -4,17 +4,14 @@ import { v } from "convex/values";
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internalAction, internalMutation, internalQuery, type MutationCtx } from "./_generated/server";
-import { anyStage, isPlatformOwner, limit, limitDay, membership, note, person, proved } from "./access";
+import { anyStage, isPlatformOwner, isStaff, limit, limitDay, membership, note, person, proved } from "./access";
 import { hasMacApp } from "./localMcp";
 import { pictureOf } from "./pictures";
 import { base32, bytes, checkPassword, DAY, fail, hashPassword, hmac, HOUR, isEmail, MINUTE, normEmail, plainRecovery, randomToken, recoveryCode, same, seal, sha256, sixDigits, text, totpStep, unseal } from "./lib";
 import { CODE_LIFE, send } from "./mail";
 import { selling } from "./credits";
 import { signUpOpen } from "./models";
-import { cancelWaiting } from "./runs";
-import { createTeam, giveTeam, MAKER_LEFT } from "./teams";
-import { forget } from "./signIns";
-import { forget as forgetConnections } from "./connections";
+import { createTeam, drop, giveTeam } from "./teams";
 
 const client = v.union(v.literal("web"), v.literal("mac"));
 const LIFE = { web: 30 * DAY, mac: 180 * DAY };
@@ -30,7 +27,6 @@ async function known(ctx: MutationCtx, email: string) {
   if (isStaff(email) || (await ctx.db.query("users").withIndex("by_email", (q) => q.eq("email", email)).unique())) return true;
   return (await invitesOf(ctx, email)).length > 0;
 }
-const isStaff = (email: string) => (process.env.STAFF_EMAILS ?? "").split(",").map(normEmail).includes(email);
 async function invitesOf(ctx: MutationCtx, email: string) {
   const found = [];
   for (const i of await ctx.db.query("invites").withIndex("by_email", (q) => q.eq("email", email)).take(50)) {
@@ -40,9 +36,9 @@ async function invitesOf(ctx: MutationCtx, email: string) {
   return found;
 }
 /** Opens a session that can only go on to the second step. */
-async function open(ctx: MutationCtx, user: Doc<"users">, at: { client: "web" | "mac"; device: string }) {
-  const staffNow = isStaff(user.email);
-  if (user.staff !== staffNow) await ctx.db.patch(user._id, { staff: staffNow });
+async function open(ctx: MutationCtx, was: Doc<"users">, at: { client: "web" | "mac"; device: string }) {
+  const staffNow = isStaff(was.email), user = { ...was, staff: staffNow };
+  if (was.staff !== staffNow) await ctx.db.patch(user._id, { staff: staffNow });
   if (at.client === "mac" && !staffNow && !(await hasMacApp(ctx, user))) return { ok: false as const, message: "The Mac app is only for climbOS admins. Sign in at climbos.app instead." };
   if (user.suspended) return { ok: false as const, message: "This account is suspended. Contact climbOS support." };
   const token = randomToken(), now = Date.now(), stage = user.totp ? ("second" as const) : ("setup" as const);
@@ -101,7 +97,7 @@ export const google = internalMutation({
     if (!isEmail(email) || !(await welcome(ctx, email))) return { ok: false, reason: "invite" };
     const old = await ctx.db.query("users").withIndex("by_email", (q) => q.eq("email", email)).unique();
     if (old?.suspended) return { ok: false, reason: "suspended" };
-    if (args.client === "mac" && !isStaff(email)) return { ok: false, reason: "mac" };
+    if (args.client === "mac" && !isStaff(email) && !(old && (await hasMacApp(ctx, { ...old, staff: false })))) return { ok: false, reason: "mac" };
     const id = old?._id ?? (await ctx.db.insert("users", { email, name: "", staff: isStaff(email), recovery: [], createdAt: Date.now() }));
     return await open(ctx, (await ctx.db.get(id))!, args);
   },
@@ -178,12 +174,15 @@ export const changePassword = internalAction({
 });
 
 /** The new authenticator secret, to show as a QR code. The same one until it is confirmed. */
+/** A sign-in begun before the account had an authenticator can't replace the one it has now: only the password was checked. */
+function notSetUp(user: Doc<"users">) { if (user.totp) fail("signed_out", "This account has an authenticator app now. Sign in again."); }
 export const beginTotp = internalMutation({
   args: { token: v.string() },
   handler: async (ctx, { token }) => {
     const { session, user } = await anyStage(ctx, token);
     if (session.stage === "second") fail("second_step", "Enter the code from your authenticator app.");
     if (session.stage === "full") await proved(ctx, token);
+    else notSetUp(user);
     let secret = session.pendingTotp ? await unseal(session.pendingTotp, session._id) : null;
     if (!secret) {
       secret = base32(bytes(20));
@@ -210,6 +209,7 @@ export const confirmTotp = internalMutation({
   handler: async (ctx, args) => {
     const { session, user } = await anyStage(ctx, args.token);
     if (!session.pendingTotp) fail("invalid", "Start again.");
+    if (session.stage !== "full") notSetUp(user);
     await limit(ctx, `totp:${user._id}`, 10, 15 * MINUTE);
     const secret = await unseal(session.pendingTotp, session._id);
     const step = await totpStep(secret, args.code.replace(/\D/g, ""), Date.now());
@@ -361,7 +361,7 @@ export const deleteAccount = internalMutation({
     const { user } = await proved(ctx, token);
     const owned = (await ctx.db.query("teams").withIndex("by_owner", (q) => q.eq("owner", user._id)).take(50)).filter((t) => !t.deletedAt);
     if (owned.length) fail("owns_team", `You own ${owned.map((t) => t.name).join(", ")}. Hand each team over or delete it first.`);
-    for (const m of await ctx.db.query("members").withIndex("by_user", (q) => q.eq("user", user._id)).take(100)) { await cancelWaiting(ctx, m.team, { by: user._id }, MAKER_LEFT); await forget(ctx, m.team, user._id); await forgetConnections(ctx, m.team, user._id); await ctx.db.delete(m._id); }
+    for (const m of await ctx.db.query("members").withIndex("by_user", (q) => q.eq("user", user._id)).take(100)) await drop(ctx, m.team, user._id);
     for (const s of await ctx.db.query("sessions").withIndex("by_user", (q) => q.eq("user", user._id)).take(200)) await ctx.db.delete(s._id);
     for (const g of await ctx.db.query("oauthGrants").withIndex("by_user", (q) => q.eq("user", user._id)).take(200)) await ctx.db.delete(g._id);
     if (user.picture) await ctx.storage.delete(user.picture);

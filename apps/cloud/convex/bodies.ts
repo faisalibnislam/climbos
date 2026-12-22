@@ -1,8 +1,8 @@
 // A test's report: the engine's JSON, up to 0.7 MB. It has a row of its own, so a test in a list, in line or on a lease is a small row.
 // Tests saved before 2026-12-22 still hold it themselves; it moves out the next time their report is saved. Always read it through here.
 import type { PaginationResult } from "convex/server";
-import { getDocumentSize } from "convex/values";
-import type { Doc, Id } from "./_generated/dataModel";
+import { getDocumentSize, type GenericId } from "convex/values";
+import type { Doc, Id, TableNames } from "./_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
 
 const rowOf = (ctx: Pick<QueryCtx, "db">, run: Id<"runs">) => ctx.db.query("bodies").withIndex("by_run", (q) => q.eq("run", run)).unique();
@@ -37,6 +37,19 @@ export async function eraseBody(ctx: MutationCtx, run: Id<"runs">) {
 export type Budget = { left: number; more: boolean };
 export const budget = (left = 9_000_000): Budget => ({ left, more: false });
 export function spend(b: Budget, ...docs: (Parameters<typeof getDocumentSize>[0] | null | undefined)[]) { for (const d of docs) if (d) b.left -= getDocumentSize(d); }
+
+/** What one step of erasing may still take: rows, and their bytes, which count twice because Convex reads a row again to delete it. */
+export type Room = { rows: number; bytes: number };
+export const room = (): Room => ({ rows: 2000, bytes: 5_000_000 });
+/** Deletes these rows while there is room. True once none are left. The row that crosses the end goes too. */
+export async function clear(ctx: MutationCtx, left: Room, list: AsyncIterable<{ _id: GenericId<TableNames> }>): Promise<boolean> {
+  for await (const row of list) {
+    if (left.rows <= 0 || left.bytes <= 0) return false;
+    left.rows--; left.bytes -= getDocumentSize(row as never);
+    await ctx.db.delete(row._id as Id<TableNames>);
+  }
+  return true;
+}
 
 /** At most `rows` rows, in order, while the budget lasts. */
 export async function some<T extends Doc<"runs">>(b: Budget, list: AsyncIterable<T>, rows: number): Promise<T[]> {

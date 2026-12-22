@@ -14,7 +14,7 @@ import { forget } from "./signIns";
 import { forget as forgetConnections } from "./connections";
 import { forgetOrigins } from "./origins";
 import { forgetBell } from "./comments";
-import { eraseBody } from "./bodies";
+import { clear, eraseBody, room } from "./bodies";
 import { erasePanels, forgetMemories } from "./panels";
 import { endIfEmpty, keepStudyTalk } from "./studyEnd";
 
@@ -36,11 +36,13 @@ export async function createTeam(ctx: MutationCtx, owner: Id<"users">, name: str
   return team;
 }
 
+/** Automatic top-up charges the card of the owner who turned it on, so it ends when the team changes hands. An order on its way is kept, or its payment would be lost. */
+const endTopUp = (team: Doc<"teams">) => (team.topUp?.on ? { topUp: { ...team.topUp, on: false, problem: undefined, payUrl: undefined } } : {});
 /** A team staff made for someone becomes theirs when they join it, and the staff member who made it leaves. */
 export async function giveTeam(ctx: MutationCtx, teamId: Id<"teams">, user: Id<"users">) {
   const team = await ctx.db.get(teamId);
   if (!team || team.owner === user) return;
-  await ctx.db.patch(team._id, { owner: user });
+  await ctx.db.patch(team._id, { owner: user, ...endTopUp(team) });
   const old = await membership(ctx, team.owner, team._id);
   if (old) await ctx.db.delete(old._id);
   await forgetConnections(ctx, team._id, team.owner);
@@ -177,7 +179,7 @@ export const answerInvite = internalMutation({
 
 /** Why the waiting test of someone's competitor watch ends when they leave. */
 export const MAKER_LEFT = "The person who set up the watch left the team";
-async function drop(ctx: MutationCtx, team: Id<"teams">, user: Id<"users">) {
+export async function drop(ctx: MutationCtx, team: Id<"teams">, user: Id<"users">) {
   const m = await membership(ctx, user, team);
   if (m) await ctx.db.delete(m._id);
   await cancelWaiting(ctx, team, { by: user }, MAKER_LEFT);
@@ -223,7 +225,7 @@ export const handOver = internalMutation({
     if (!next || !mine || args.user === user._id) fail("not_found", "Choose someone else in the team.");
     await ctx.db.patch(next._id, { role: "owner" });
     await ctx.db.patch(mine._id, { role: "admin" });
-    await ctx.db.patch(team._id, { owner: args.user });
+    await ctx.db.patch(team._id, { owner: args.user, ...endTopUp(team) });
     await note(ctx, `Handed the team to ${(await ctx.db.get(args.user))?.email}`, { team: team._id, user: user._id });
   },
 });
@@ -339,30 +341,7 @@ export const purge = internalMutation({
     await forgetOrigins(ctx, { team: team._id });
     const run = await ctx.db.query("runs").withIndex("by_team_updated", (q) => q.eq("team", team._id)).first();
     if (run) await eraseRun(ctx, run);
-    else if (await erasePanels(ctx, team._id)) {
-      const rows = [
-        ...(await ctx.db.query("members").withIndex("by_team", (q) => q.eq("team", team._id)).take(500)),
-        ...(await ctx.db.query("invites").withIndex("by_team", (q) => q.eq("team", team._id)).take(500)),
-        ...(await ctx.db.query("visitorSets").withIndex("by_team", (q) => q.eq("team", team._id)).take(200)),
-        ...(await ctx.db.query("apiKeys").withIndex("by_team", (q) => q.eq("team", team._id)).take(200)),
-        ...(await ctx.db.query("oauthGrants").withIndex("by_team", (q) => q.eq("team", team._id)).take(500)),
-        ...(await ctx.db.query("webhooks").withIndex("by_team", (q) => q.eq("team", team._id)).take(100)),
-        ...(await ctx.db.query("folders").withIndex("by_team", (q) => q.eq("team", team._id)).take(500)),
-        ...(await ctx.db.query("clients").withIndex("by_team", (q) => q.eq("team", team._id)).take(1000)),
-        ...(await ctx.db.query("schedules").withIndex("by_team", (q) => q.eq("team", team._id)).take(200)),
-        ...(await ctx.db.query("problems").withIndex("by_site", (q) => q.eq("team", team._id)).take(500)),
-        ...(await ctx.db.query("trackers").withIndex("by_team", (q) => q.eq("team", team._id)).take(50)),
-        ...(await ctx.db.query("studies").withIndex("by_team", (q) => q.eq("team", team._id)).take(500)),
-        ...(await ctx.db.query("portals").withIndex("by_team", (q) => q.eq("team", team._id)).take(500)),
-        ...(await ctx.db.query("savedSearches").withIndex("by_team", (q) => q.eq("team", team._id)).take(1000)),
-        ...(await ctx.db.query("channels").withIndex("by_team", (q) => q.eq("team", team._id)).take(50)),
-        ...(await ctx.db.query("notes").withIndex("by_team_host", (q) => q.eq("team", team._id)).take(1000)),
-        ...(await ctx.db.query("projects").withIndex("by_team", (q) => q.eq("team", team._id)).take(1000)),
-        ...(await ctx.db.query("chats").withIndex("by_team", (q) => q.eq("team", team._id)).take(500)),
-        ...(await ctx.db.query("signIns").withIndex("by_team_user", (q) => q.eq("team", team._id)).take(500)),
-        ...(await ctx.db.query("idempotency").withIndex("by_team_key", (q) => q.eq("team", team._id)).take(500)),
-      ];
-      for (const r of rows) await ctx.db.delete(r._id);
+    else if ((await erasePanels(ctx, team._id)) && (await eraseRows(ctx, team._id))) {
       if (team.branding?.logo) await ctx.storage.delete(team.branding.logo);
       if (team.picture) await ctx.storage.delete(team.picture);
       await ctx.db.delete(team._id); // payments and usage stay: the books need them
@@ -370,10 +349,24 @@ export const purge = internalMutation({
     await ctx.scheduler.runAfter(0, internal.teams.purge, {});
   },
 });
+/** Everything a team has besides its tests, as much as one step may erase. True once nothing is left, and only then may the team itself go. */
+async function eraseRows(ctx: MutationCtx, team: Id<"teams">): Promise<boolean> {
+  const left = room();
+  for (const table of ["members", "invites", "visitorSets", "apiKeys", "oauthGrants", "webhooks", "folders", "clients", "schedules", "trackers", "studies", "portals", "savedSearches", "channels", "projects", "chats", "chatJobs"] as const)
+    if (!(await clear(ctx, left, ctx.db.query(table).withIndex("by_team", (q) => q.eq("team", team))))) return false;
+  return (await clear(ctx, left, ctx.db.query("problems").withIndex("by_site", (q) => q.eq("team", team))))
+    && (await clear(ctx, left, ctx.db.query("notes").withIndex("by_team_host", (q) => q.eq("team", team))))
+    && (await clear(ctx, left, ctx.db.query("signIns").withIndex("by_team_user", (q) => q.eq("team", team))))
+    && (await clear(ctx, left, ctx.db.query("idempotency").withIndex("by_team_key", (q) => q.eq("team", team))));
+}
 
+/** Erases a deleted test, as much of it as one step may. Its own row goes last, so whoever calls it finds it again until it is gone. */
 export async function eraseRun(ctx: MutationCtx, run: Doc<"runs">) {
   // A study's discussion isn't this test's to erase: it moves to the study's next remaining test first.
   await keepStudyTalk(ctx, run.study);
+  const left = room();
+  for (const table of ["visits", "texts", "questions", "askRounds", "fixes", "comments", "threads", "notifications", "outcomes", "findingVotes", "shares"] as const)
+    if (!(await clear(ctx, left, ctx.db.query(table).withIndex("by_run", (q) => q.eq("run", run._id))))) return;
   for (const i of await ctx.db.query("images").withIndex("by_run", (q) => q.eq("run", run._id)).take(2000)) { await ctx.storage.delete(i.file); await ctx.db.delete(i._id); }
   for (const link of await ctx.db.query("runAssets").withIndex("by_run", (q) => q.eq("run", run._id)).take(50)) {
     await ctx.db.delete(link._id);
@@ -381,11 +374,6 @@ export async function eraseRun(ctx: MutationCtx, run: Doc<"runs">) {
     const asset = await ctx.db.get(link.asset);
     if (asset) { await ctx.storage.delete(asset.file); await ctx.db.delete(asset._id); }
   }
-  for (const o of await ctx.db.query("outcomes").withIndex("by_run", (q) => q.eq("run", run._id)).take(200)) await ctx.db.delete(o._id);
-  for (const x of await ctx.db.query("findingVotes").withIndex("by_run", (q) => q.eq("run", run._id)).take(2500)) await ctx.db.delete(x._id);
-  for (const x of await ctx.db.query("visits").withIndex("by_run", (q) => q.eq("run", run._id)).take(200)) await ctx.db.delete(x._id);
-  for (const s of await ctx.db.query("shares").withIndex("by_run", (q) => q.eq("run", run._id)).take(200)) await ctx.db.delete(s._id);
-  for (const table of ["questions", "askRounds", "texts", "fixes", "comments", "threads", "notifications"] as const) for (const x of await ctx.db.query(table).withIndex("by_run", (q) => q.eq("run", run._id)).take(2500)) await ctx.db.delete(x._id);
   await forgetMemories(ctx, [run.uuid]);
   await eraseBody(ctx, run._id);
   await ctx.db.delete(run._id);

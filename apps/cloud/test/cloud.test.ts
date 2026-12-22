@@ -54,7 +54,7 @@ async function join(t: T, email: string, name = "Ann Lee") {
   return { token: r.token, team: me.team as Id<"teams">, ...done };
 }
 /** Tests that play on a Mac need someone who works for climbOS. */
-const hire = (t: T, email: string) => t.run(async (c) => { const u = await c.db.query("users").withIndex("by_email", (q) => q.eq("email", email)).unique(); await c.db.patch(u!._id, { staff: true }); });
+const hire = (t: T, email: string) => t.run(async (c) => { process.env.STAFF_EMAILS += `,${email}`; const u = await c.db.query("users").withIndex("by_email", (q) => q.eq("email", email)).unique(); await c.db.patch(u!._id, { staff: true }); });
 async function credit(t: T, team: Id<"teams">, dollars: number) {
   const { post } = await import("../convex/credits");
   await t.run(async (c) => { await post(c, { team, ref: `t:${Math.random()}`, kind: "grant", amount: dollars * DOLLAR, note: "test" }); });
