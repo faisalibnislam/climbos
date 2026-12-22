@@ -12,7 +12,7 @@ import { fail, normHost } from "./lib";
 import { dropPanels, forgetMemories, othersPanel } from "./panels";
 import { folderOf } from "./folders";
 import { shownPeople } from "./runs";
-import { landing } from "./same";
+import { landing, later } from "./same";
 import { MOST_AUDIENCES } from "./audiences";
 import { audience } from "./schema";
 import { gradeOf } from "./studies";
@@ -72,6 +72,9 @@ export const list = internalQuery({
     // The other site of a comparison: its first competitor, whichever sides are left.
     const others = new Map(recent.filter((r) => r.pair && r.side).sort((a, b) => b.side! - a.side!).map((r) => [r.pair!, r.host]));
     const pages = new Map(recent.filter((r) => r.pair && r.side && landing(r)).map((r) => [r.pair!, r])), pageOf = (r: Doc<"runs">) => (r.pair ? pages.get(r.pair) : undefined);
+    // The step of an ad-to-page test or a campaign that is on now: each waits for the one before, so it counts once that has finished.
+    const steps = new Map(recent.filter((r) => r.pair && later(r)).map((r) => [`${r.pair}/${r.side}`, r]));
+    const nowOf = (r: Doc<"runs">): Doc<"runs"> => { const after = r.pair && r.status === "finished" ? steps.get(`${r.pair}/${(r.side ?? 0) + 1}`) : undefined; return after ? nowOf(after) : r; };
     const rows = await rowsOf(ctx, team._id), meta = new Map(rows.map((p) => [p.host, p]));
     const byHost = new Map<string, Doc<"runs">[]>();
     for (const r of recent) if (!r.side) { const h = normHost(r.host); if (!leaving(meta.get(h), r)) byHost.set(h, [...(byHost.get(h) ?? []), r]); }
@@ -97,8 +100,7 @@ export const list = internalQuery({
         latest: brief(latest, latest.pair ? (others.get(latest.pair) ?? null) : null, pageOf(latest)),
         grade: none ? null : (combinedGrade ?? first?.score ?? null), gradeAt: none ? null : (first?.date ?? null), trend: grades.slice(0, 8).map((r) => r.score!).reverse(),
         /** The grade is the combined grade of the newest audience test. */ combined: combinedGrade !== null,
-        /** A landing page waits for its ad test, so it counts once that has finished. */
-        running: tests.some((t) => ["queued", "running"].includes((t.status === "finished" ? (pageOf(t) ?? t) : t).status)), tests: tests.length, problems: open.get(host) ?? 0, nextAt: next.get(host) ?? null,
+        running: tests.some((t) => ["queued", "running"].includes(nowOf(t).status)), tests: tests.length, problems: open.get(host) ?? 0, nextAt: next.get(host) ?? null,
         /** Older tests were too much to read: sites tested only then, and older tests of these, may be missing. On every row, since the answer is a list. */ more: room.more,
       };
     });

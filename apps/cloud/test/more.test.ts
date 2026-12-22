@@ -327,6 +327,37 @@ describe("a campaign beside other tests", () => {
   });
 });
 
+test("a website is running while its campaign's emails wait or play, and not once they have ended", async () => {
+  const t = start(), ann = await ready(t), { ad, page, mail } = await campaign(t, ann), running = async () => (await t.query(i.projects.list, ann))[0]!.running;
+  expect(await running()).toBe(true);
+  await patch(t, ad._id, { status: "finished" }); await patch(t, page._id, { status: "running" });
+  expect(await running()).toBe(true);
+  await patch(t, page._id, { status: "finished" });
+  expect(await running()).toBe(true);
+  await patch(t, mail._id, { status: "running" });
+  expect(await running()).toBe(true);
+  await patch(t, mail._id, { status: "failed" });
+  expect(await running()).toBe(false);
+  // Emails still in line behind a page that failed only wait to be ended.
+  await patch(t, page._id, { status: "failed" }); await patch(t, mail._id, { status: "queued" });
+  expect(await running()).toBe(false);
+});
+
+test("an ad that sends people on and an ordinary ad test are never compared for a dropped grade", async () => {
+  const t = start(), ann = await ready(t), { gradeDropped } = await import("../convex/channels");
+  await t.run(async (c) => { await c.db.insert("channels", { team: ann.team, kind: "slack", label: "l", sealed: "s", tail: "t", events: ["grade.dropped"], drop: 5, by: (await c.db.query("users").first())!._id, createdAt: 1 }); });
+  const base = { team: ann.team, host: "larkfield.example", subject: "searchAd", status: "finished" as const, visitors: 5, done: 5, charged: 0, held: 0, limit: 1, attempts: 1, place: "cloud" as const, source: "web" as const, updatedAt: 1 };
+  const finish = (date: number, score: number, o: Partial<Doc<"runs">> = {}) => t.run(async (c) => { const id = await c.db.insert("runs", { ...base, uuid: `r${date}`, date, score, ...o }); await gradeDropped(c as never, (await c.db.get(id))!); });
+  const posts = () => t.run(async (c) => (await c.db.system.query("_scheduled_functions").collect()).filter((f) => f.name.includes("channels")).length);
+  await finish(1, 90);
+  await finish(2, 50, { relation: "campaign", pair: "a", side: 0 });
+  await finish(3, 50, { relation: "adToPage", pair: "b", side: 0 });
+  await finish(4, 88);
+  expect(await posts()).toBe(0);
+  await finish(5, 60);
+  expect(await posts()).toBe(1);
+});
+
 describe("a competitor watch", () => {
   const plan = (t: T, team: Id<"teams">, watch?: { name: string }) => t.run(async (c) => c.db.insert("schedules", { team, by: (await c.db.query("users").first())!._id, host: "rival.example", url: "https://rival.example/", kind: "full", setup: "{}", visitors: 3, limit: DOLLAR, every: "month", on: true, nextAt: 1, drop: 10, hook: crypto.randomUUID(), createdAt: 1, ...(watch ? { watch } : {}) }));
   test("a test joins a watch of its own team, and is found by it", async () => {
@@ -334,6 +365,12 @@ describe("a competitor watch", () => {
     await create(t, ann, subject("newsletter"), { watch });
     await create(t, ann, site);
     expect(await t.run(async (c) => (await c.db.query("runs").withIndex("by_watch", (q) => q.eq("watch", watch)).collect()).map((r) => r.subject))).toEqual(["newsletter"]);
+  });
+  test("in a comparison only the side that tests the watched site joins it, and one without that site is refused", async () => {
+    const t = start(), ann = await ready(t), watch = await plan(t, ann.team, { name: "Rival" }), other = { ...side(site), host: "www.rival.example", relation: "competitor" };
+    const run = await create(t, ann, site, { watch, other, more: [{ ...side(site), host: "third.example" }] });
+    expect((await rows(t, run.uuid)).map((r) => r.watch ?? null)).toEqual([null, watch, null]);
+    expect(await message(create(t, ann, site, { watch, other: { ...side(site), host: "third.example", relation: "competitor" } }))).toBe("Neither test is of the website that is watched.");
   });
   test("another team's watch, an ordinary schedule and nonsense are refused, and nothing starts", async () => {
     const t = start(), ann = await ready(t), { createTeam } = await import("../convex/teams");

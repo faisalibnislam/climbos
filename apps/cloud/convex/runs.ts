@@ -13,7 +13,7 @@ import { folderOf } from "./folders";
 import { announce } from "./hooks";
 import { endingsOf, stageBefore, waits, whoClicked, whoWentOn } from "./journeys";
 import { forget } from "./outcomes";
-import { DAY, fail, MINUTE, randomToken, text } from "./lib";
+import { DAY, fail, MINUTE, normHost, randomToken, text } from "./lib";
 import { liveViewFor, monthLimit } from "./models";
 import { DOLLAR } from "./money";
 import { monthNow, spentIn } from "./months";
@@ -245,8 +245,10 @@ export async function startRuns(ctx: MutationCtx, team: Doc<"teams">, user: Id<"
   for (const r of news) if (r.watch !== undefined) {
     const id = ctx.db.normalizeId("schedules", r.watch), row = id ? await ctx.db.get(id) : null;
     if (!row?.watch || row.team !== team._id) fail("invalid", "That watch doesn’t exist.");
-    watches.set(r.uuid, row._id);
+    // Of a comparison, only the side that tests the watched site.
+    if (news.length === 1 || normHost(r.host) === normHost(row.host)) watches.set(r.uuid, row._id);
   }
+  if (news.some((r) => r.watch !== undefined) && !watches.size) fail("invalid", "Neither test is of the website that is watched.");
   if (news[0]!.place === "cloud" || news[0]!.source !== "chat") {
     await hasRoom(ctx, team, user, news.length);
     for (const _ of news) await limit(ctx, `runs:${team._id}`, MOST_A_DAY, DAY, TOO_MANY_TODAY);
