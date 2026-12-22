@@ -1,5 +1,8 @@
 // What a website's robots.txt lets climbOS open. One rule for everything that looks at a site that isn't the team's own.
 
+/** Said when a site that isn't the team's own turns automated visits away. The runner ends a test with it, and a competitor watch knows it by these words. */
+export const REFUSES = "This site refuses automated visits, so climbOS didn’t test it.";
+
 /**
  * What the answer for robots.txt says about a path. Only a file that isn't there (404 or 410) is permission without reading one. Anything else that
  * isn't a readable file, such as a server error or no answer at all (null), says nothing, so the site stays unvisited.

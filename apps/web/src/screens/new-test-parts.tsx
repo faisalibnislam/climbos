@@ -11,6 +11,8 @@ import { draft, type Draft, type DraftFile, type DraftSubject } from "./app";
 import { pageOf } from "./new-test-types";
 
 export type FormProps = { d: Draft; set: (part: Partial<Draft>) => void; add: (files: File[], into?: Into) => void; remove: (key: string) => void; retry?: (key: string) => void };
+/** Whether a form is part of a whole campaign (new-test-campaign.tsx). Such a form has no templates, website, versions or quick check of its own. */
+export const inCampaign = (d: Draft) => d.campaign !== undefined;
 export const PICTURES = ["image/png", "image/jpeg", "image/webp", "image/gif"], VIDEOS = ["video/mp4", "video/quicktime", ".mp4", ".mov"];
 export const NO_HEIC = "Save HEIC photos as JPEG first.";
 
@@ -36,7 +38,7 @@ export function Templates({ d, set, note }: Pick<FormProps, "d" | "set"> & { not
     const t = all.find((x) => x.id === id), now = pageOf(draft.now) ? draft.now : d;
     if (t) { const { set: group, sets, count, devices, kind, limit, confirm, landing, template, subject } = applyTemplate(now, t); set({ set: group, sets, count, devices, kind, limit, confirm, landing, template, subject }); }
   };
-  return (
+  return inCampaign(d) ? null : (
     <section className="flex flex-col gap-2">
       <h2 className="text-section-title">Start from a template</h2>
       <p className="text-meta text-fg-2">{note}</p>
@@ -53,7 +55,7 @@ export function OpensField({ d, set, title }: Pick<FormProps, "d" | "set"> & { t
 }
 
 export function Website({ d, set, note }: Pick<FormProps, "d" | "set"> & { /** Said until an address is typed. */ note: string }) {
-  return (
+  return inCampaign(d) ? null : (
     <section className="flex flex-col gap-2">
       <h2 className="text-section-title">Which website is this for?</h2>
       <div className="relative"><Icon name="globe" size={15} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-fg-3" /><Field label="Which website is this for?" inputMode="url" placeholder="example.com" height="h-11" className="!pl-10 text-[15px]" value={d.address} onChange={(address) => set({ address })} autoCapitalize="none" spellCheck={false} /></div>
@@ -63,7 +65,7 @@ export function Website({ d, set, note }: Pick<FormProps, "d" | "set"> & { /** S
 }
 
 export function QuickCheck({ d, set }: Pick<FormProps, "d" | "set">) {
-  return <Card><Row title="Quick check" note={`Three ${KINDS[pageOf(d)!.type]!.readers} and a one-page answer, for a dollar or two`}><Switch label="Quick check" on={d.kind === "quick"} onChange={(on) => set({ kind: on ? "quick" : "full", limit: null })} /></Row></Card>;
+  return inCampaign(d) ? null : <Card><Row title="Quick check" note={`Three ${KINDS[pageOf(d)!.type]!.readers} and a one-page answer, for a dollar or two`}><Switch label="Quick check" on={d.kind === "quick"} onChange={(on) => set({ kind: on ? "quick" : "full", limit: null })} /></Row></Card>;
 }
 
 /** Up to two more versions, each with its own text and files. `children` draws one version's fields. */
@@ -76,7 +78,7 @@ export function Versions({ d, set, note, children }: Pick<FormProps, "d" | "set"
     const files = s.files.filter((f) => f.id).map((f) => ({ ...f, key: `${f.key}-${LETTERS[more.length + 1]}-${Math.random().toString(36).slice(2)}` }));
     set({ versions: [...(now.versions ?? []), { type, /* A video’s title is part of what is compared, and the video itself is shared. */ title: type === "youtube" ? s.title : "", text: s.text, files: type === "youtube" ? files.filter((f) => !f.mime.startsWith("video/")) : files, fields: { headline, button, captions, speech } }], place: "cloud" });
   };
-  return (
+  return inCampaign(d) ? null : (
     <Card title="Compare versions" note={more.length > 0 && "Compared on climbOS servers, with one group and without Confirm findings."}>
       {more.map((v, n) => (
         <Pad key={n} className="flex flex-col gap-4">

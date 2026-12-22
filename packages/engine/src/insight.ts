@@ -4,7 +4,7 @@ import { block, escapeHtml as e, mark, pct, plural, portrait, reportWords, type 
 import { judged } from "./ad.ts";
 import { kindOf, leaveTitle } from "./kinds/index.ts";
 import { outOfCharacter } from "./character.ts";
-import { scenePage } from "./pages.ts";
+import { fileOrder, scenePage } from "./pages.ts";
 import { dropOffs, dropText } from "./summary.ts";
 import { completed, hostOf, isFriction, madeSince, title, viewport, type Check, type CheckArea, type Device, type Finding, type FindingArea, type Run, type Step, type Visit } from "./types.ts";
 
@@ -12,7 +12,7 @@ import { completed, hostOf, isFriction, madeSince, title, viewport, type Check, 
 
 type Spot = { visitor: Visit; step: Step; /** Percent of the page's width. */ x: number; /** In the page's own pixels, from its top. */ y: number; kind: "click" | "dead" | "final" | "trouble" | "pause" };
 export type PageMap = {
-  key: string; /** Empty for a page climbOS made up: its title says what it is. */ path: string; title: string; device: Device; /** Zoomed pages are laid out differently, so they get a map of their own. */ zoomed: boolean;
+  /** Its place in a document's own order. */ order: number | null; key: string; /** Empty for a page climbOS made up: its title says what it is. */ path: string; title: string; device: Device; /** Zoomed pages are laid out differently, so they get a map of their own. */ zoomed: boolean;
   width: number; /** As far down as anyone got. */ height: number; /** The page's full height, when it was recorded. */ full: number | null;
   shots: { name: string; top: number; height: number }[]; spots: Spot[]; /** How far down each visitor got, in pixels. */ reach: { visitor: Visit; bottom: number }[];
 };
@@ -27,12 +27,14 @@ export function pageMaps(run: Run): PageMap[] {
   if (kindOf(run.setup).rotates) return [];
   const home = hostOf(run.setup.url), maps = new Map<string, PageMap & { seen: Map<string, number>; at: { name: string; top: number; height: number }[] }>();
   for (const v of completed(run)) v.steps.forEach((s, i) => {
+    // Someone who heard the page saw none of it.
+    if (s.heard !== undefined) return;
     const size = viewport(v.device), before = v.steps[i - 1];
     // Older tests didn't keep the scroll position. Only a page that has just opened is known to be at its top.
     const known = s.scrolled !== undefined && s.windowHeight !== undefined, fresh = !before || (before.url !== s.url && before.act.action !== "back");
     if (!known && !fresh) return;
     const top = s.scrolled ?? 0, view = s.windowHeight ?? size.height, zoomed = v.persona.need === "lowVision", path = pathOf(s.url, home), scene = scenePage(run.setup, s.url), key = `${path}|${v.device}|${zoomed}`;
-    const m: PageMap & { seen: Map<string, number>; at: PageMap["shots"] } = maps.get(key) ?? { key, path: scene ? "" : path, title: scene ?? (s.pageTitle || path), device: v.device, zoomed, width: Math.round((size.width * view) / size.height), height: 0, full: null, shots: [], spots: [], reach: [], seen: new Map(), at: [] };
+    const m: PageMap & { seen: Map<string, number>; at: PageMap["shots"] } = maps.get(key) ?? { order: fileOrder(run.setup, s.url), key, path: scene ? "" : path, title: scene ?? (s.pageTitle || path), device: v.device, zoomed, width: Math.round((size.width * view) / size.height), height: 0, full: null, shots: [], spots: [], reach: [], seen: new Map(), at: [] };
     maps.set(key, m);
     m.height = Math.max(m.height, top + view);
     if (s.pageHeight) m.full = Math.max(m.full ?? 0, s.pageHeight);
@@ -55,7 +57,7 @@ export function pageMaps(run: Run): PageMap[] {
       edge = next.top + next.height;
     }
     return { ...m, shots, reach: [...seen].map(([id, bottom]) => ({ visitor: all.find((v) => v.id === id)!, bottom })).sort((a, b) => b.bottom - a.bottom) };
-  }).sort((a, b) => b.reach.length - a.reach.length || b.spots.length - a.spots.length);
+  }).sort((a, b) => (a.order ?? 0) - (b.order ?? 0) || b.reach.length - a.reach.length || b.spots.length - a.spots.length);
 }
 
 /** Where the number of people still with you drops, at most `most` lines and never two close together. */
@@ -120,7 +122,8 @@ export function maps(run: Run, picture: PictureSource, o: { still?: boolean; mos
   const all = pageMaps(run).slice(0, o.most ?? 12);
   if (!all.length) return "";
   const old = completed(run).every((v) => v.steps.every((s) => s.scrolled === undefined)), key = `<ul class=rf-key><li><i class="rf-spot rf-click"></i>Click</li><li><i class="rf-spot rf-dead">×</i>Click that did nothing</li><li><i class="rf-spot rf-final"></i>${reportWords(run).inbox ? "Send" : reportWords(run).pressed === "Posted a comment" ? "Post" : "Final button"}, stopped before it was sent</li><li><i class="rf-spot rf-trouble"></i>Confused or annoyed</li></ul>`;
-  return block(`Where ${reportWords(run).many} clicked`, `Each page is put together from the screens they saw.${o.still ? "" : " Point at a mark to read it, or click it to open that step. Attention shows where clicks and pauses gather, with how many fell there."}${old ? " This test is from before scroll positions were kept, so it shows the first screen of each page." : ""}`, `${key}<div class=rf-maps>${all.map((m, i) => map(run, m, `map${i}`, picture, { still: o.still ?? false, open: i === 0 })).join("")}</div>`);
+  const scene = kindOf(run.setup).type !== "page" && scenePage(run.setup, run.setup.url) !== null;
+  return block(scene ? `What ${reportWords(run).many} saw and clicked` : `Where ${reportWords(run).many} clicked`, `Each ${scene ? "one" : "page"} is put together from the screens they saw.${o.still ? "" : " Point at a mark to read it, or click it to open that step. Attention shows where clicks and pauses gather, with how many fell there."}${old ? ` This test is from before scroll positions were kept, so it shows the first screen of each${scene ? "" : " page"}.` : ""}`, `${key}<div class=rf-maps>${all.map((m, i) => map(run, m, `map${i}`, picture, { still: o.still ?? false, open: i === 0 })).join("")}</div>`);
 }
 
 // The path to the goal

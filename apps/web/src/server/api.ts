@@ -3,7 +3,7 @@ import "server-only";
 import { DOLLAR } from "@climbos/cloud/money";
 import type { Result } from "@climbos/cloud/client";
 import { cloud, CloudError, site } from "./cloud";
-import { builtIn, isComplete, journey, journeySteps, KINDS, messageMatch, sideNames, noGrade, versionLabels, versionsVerdict, versus } from "@climbos/engine";
+import { builtIn, isComplete, journey, journeySteps, KINDS, messageMatch, sideNames, noGrade, versionLabels, versionsVerdict, versus, versusMany } from "@climbos/engine";
 import { journeyNow } from "@/lib/journey";
 import { answerOf } from "./people";
 import { pairOf } from "./report";
@@ -17,7 +17,7 @@ const dollars = (micro: number) => Math.round(micro / 10_000) / 100;
 export const shape = (r: Summary) => ({
   id: r.uuid, website: r.host, status: r.status, paused_because: r.pause ?? null, created_at: new Date(r.date).toISOString(), updated_at: new Date(r.updatedAt).toISOString(),
   visitors: r.visitors, visitors_done: r.done, score: r.score === null ? null : Math.round(r.score), headline: r.headline, charged_usd: dollars(r.charged), spend_limit_usd: dollars(r.limit),
-  kind: r.kind, schedule: r.schedule, comparison: r.pair && { id: r.pair, side: r.relation === "adToPage" ? (r.side === 0 ? "ad" : "landing_page") : r.side === 0 ? "yours" : "other", what: r.relation },
+  kind: r.kind, schedule: r.schedule, comparison: r.pair && { id: r.pair, side: r.relation === "campaign" ? (["ad", "page", "emails"][r.side ?? 0] ?? "other") : r.relation === "adToPage" ? (r.side === 0 ? "ad" : "landing_page") : r.side === 0 ? "yours" : "other", what: r.relation },
 });
 const all = (w: Who) => ({ token: w.token, team: null });
 
@@ -48,13 +48,19 @@ export async function compare(w: Who, id: string) {
       page_repeats_the_search: match && { result: match.result, detail: match.detail }, note: KINDS.searchAd!.caveat,
     };
   }
-  const v = versus(a, b, counted), runs = [a, b, ...more], told = versionsVerdict(runs, counted);
-  // Ads and banners are compared by clicks, emails by opens and posts by who liked, commented or shared, over every side. An ad or a post with no grade says why.
-  const by = told.by === "grade" ? {} : { compared_by: told.by, stood_out: told.side === null || told.close ? null : names[told.side]!, too_close_to_call: told.side === null || told.close, ...(told.alike ? { look_the_same_in_the_list: told.alike.map((i) => names[i]!) } : {}) };
+  // Every number is of every side: with three versions, two of them alone would be counted on other people than the winner is.
+  const runs = [a, b, ...more], many = more.length ? versusMany(runs, relation) : null, two = more.length ? null : versus(a, b, counted), told = versionsVerdict(runs, counted);
+  if (!many && !two) return null;
+  const place = ["first", "second", "third", "fourth"], sided = <T>(all: T[]) => Object.fromEntries(all.map((x, n) => [place[n]!, x])) as { first: T; second: T; third?: T; fourth?: T };
+  const v = many ?? { rows: two!.rows.map((r) => ({ title: r.title, values: [r.a, r.b] })), counts: two!.counts.map((c) => ({ title: c.title, values: [c.a, c.b], of: c.of })), people: two!.people, favourite: [...two!.preferred] };
+  // Ads and banners are compared by clicks, emails by opens and posts by who liked, commented or shared. An ad or a post with no grade says why.
+  const unclear = told.side === null || told.close, by = told.by === "grade" ? {} : { compared_by: told.by, stood_out: unclear ? null : names[told.side!]!, ...(told.alike ? { look_the_same_in_the_list: told.alike.map((i) => names[i]!) } : {}) };
   const labels = relation === "versions" ? versionLabels(runs) : [], missing = runs.flatMap((r, n) => (noGrade(r) ? [{ side: names[n]!, why: noGrade(r)! }] : []));
-  return v && {
-    what: relation, sides: [first, second], ...(labels.some(Boolean) ? { what_differs: names.map((side, n) => ({ side, shows: labels[n]! })) } : {}), too_close_to_call: v.close, scores: v.rows.map((r) => ({ what: r.title, first: Math.round(r.a), second: Math.round(r.b) })), counts: v.counts.map((c) => ({ what: c.title, first: c.a, second: c.b, of: c.of ?? null })),
-    visitors_who_finished_both: v.people.length, rated_first_higher: v.preferred[0], rated_second_higher: v.preferred[1], problems: { first: a.analysis!.findings.map((f) => f.title), second: b.analysis!.findings.map((f) => f.title) }, ...by, ...(missing.length ? { no_grade: missing } : {}),
+  return {
+    what: relation, sides: runs.map((_, n) => names[n]!), ...(labels.some(Boolean) ? { what_differs: names.map((side, n) => ({ side, shows: labels[n]! })) } : {}), too_close_to_call: unclear,
+    scores: v.rows.map((r) => ({ what: r.title, ...sided(r.values.map(Math.round)) })), counts: v.counts.map((c) => ({ what: c.title, ...sided(c.values), of: c.of ?? null })),
+    ...(many ? { visitors_who_finished_all: v.people.length } : { visitors_who_finished_both: v.people.length }), ...Object.fromEntries(v.favourite.map((n, i) => [`rated_${place[i]}_${many ? "highest" : "higher"}`, n])),
+    problems: sided(runs.map((r) => r.analysis!.findings.map((f) => f.title))), ...by, ...(missing.length ? { no_grade: missing } : {}),
   };
 }
 /** The newest tests, as many as asked for. A team's very large older tests come in several answers (`more`). */

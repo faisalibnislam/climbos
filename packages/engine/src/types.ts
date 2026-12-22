@@ -90,6 +90,12 @@ export type Step = {
   scrolled?: number; pageHeight?: number; windowHeight?: number;
   /** What a screen reader read out before this step, 1,200 characters at most. */
   heard?: string;
+  /** What they pressed can't be reached with the keyboard. A screen reader's click gets there; a keyboard alone doesn't. */
+  outOfReach?: boolean;
+  /** Like `outOfReach`, but the keyboard does reach something in the same card. Nobody could tell whether that does the same. */
+  maybeOutOfReach?: boolean;
+  /** What that was, as the screen reader said it: button “Send”. Only with one of the two above. */
+  pressed?: string;
 };
 export type Interview = {
   purpose: string; could_do: string[]; clarity: number; ease: number; trust: number; would_return: number; intent: Intent; task_outcome: TaskOutcome;
@@ -113,9 +119,9 @@ export type TrustSign = { id: "contact" | "company" | "prices" | "returns" | "re
 export type AuditPage = { url: string; title: string; text: string; loadSeconds: number };
 /** One accessibility rule a website breaks: the WCAG criteria it belongs to, how often it is broken, and where. */
 export type AccessRule = { id: string; help: string; impact: string; criteria: string[]; places: number; pages: number; examples: Place[] };
-export type Audit = { pages: AuditPage[]; checks: Check[]; trust?: TrustSign[]; /** Speed per page on desktop and phone. Older reports have none. */ speed?: PageSpeed[]; /** The accessibility rules it breaks. Older reports have none. */ access?: AccessRule[] };
+export type Audit = { pages: AuditPage[]; checks: Check[]; trust?: TrustSign[]; /** Speed per page on desktop and phone. Older reports have none. */ speed?: PageSpeed[]; /** The accessibility rules it breaks. Older reports have none. */ access?: AccessRule[]; /** The rules couldn't be tried on this website, which isn't the same as a report from before they were kept. */ accessMissed?: boolean };
 export type Finding = {
-  id: string; title: string; area: FindingArea; severity: Severity; detail: string; recommendation: string; effort: Effort; visitors: string[]; evidence: { visitor: string; step: number }[];
+  id: string; title: string; area: FindingArea; /** Every area it was found in, when several audiences' findings were joined. */ areas?: FindingArea[]; severity: Severity; detail: string; recommendation: string; effort: Effort; visitors: string[]; evidence: { visitor: string; step: number }[];
   /** A second look at the screens this finding names: do they show it? */
   shown?: "yes" | "partly" | "no"; shownWhy?: string;
   /** The problem this is, across tests of the same site, and the dates of the tests that saw it before. */
@@ -189,7 +195,7 @@ export const completed = (r: Run) => r.visits.filter(isComplete);
  * The report counts these visits and never quotes them, and the run's body has to stay under the cloud's size limit.
  */
 export function slimVisit(v: Visit): Visit {
-  return { ...v, steps: v.steps.map(({ heard: _heard, ...s }) => { const { own_words: _, ...act } = s.act; return { ...s, act: { ...act, comment: "", issue: "", target: "", text: "" } }; }) };
+  return { ...v, steps: v.steps.map(({ heard: _heard, pressed: _pressed, ...s }) => { const { own_words: _, ...act } = s.act; return { ...s, act: { ...act, comment: "", issue: "", target: "", text: "" } }; }) };
 }
 /** True for a report made by this version of the engine or a later one. Older reports have no version. */
 export const madeSince = (r: Pick<Run, "engine">, version: number) => (r.engine?.version ?? 0) >= version;

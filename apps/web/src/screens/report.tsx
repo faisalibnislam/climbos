@@ -1,7 +1,7 @@
 "use client";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
-import { adSummary, chatApp, checkedWhat, checks as squares, colorsOn, CONTEXT, completed, describe, docPart, faceUrl, figureCss, overview, groupKinds, inboxSummary, leaveTitle, mainAct, morePart, reportWords, groupRows, ids, isComplete, isFriction, isSmall, needsCaution, noGrade, noticedAd, one, scorecard, stats, technical, why, title, whole, about as summary, type Check, type CheckArea, type Finding, type GroupKind, type Run, type Severity, type Visit, characterTag, scenePage, unsureNote } from "@climbos/engine";
+import { adSummary, chatApp, checkedWhat, checks as squares, colorsOn, CONTEXT, completed, describe, docPart, faceUrl, figureCss, overview, groupKinds, inboxSummary, leaveTitle, mainAct, morePart, overviewCaution, reportWords, groupRows, ids, isComplete, isFriction, isSmall, needsCaution, noGrade, noticedAd, one, scorecard, stats, technical, why, title, whole, about as summary, type Check, type CheckArea, type Finding, type GroupKind, type Run, type Severity, type Visit, characterTag, scenePage, unsureNote } from "@climbos/engine";
 import { call, refresh, useAct, useData } from "@/lib/call";
 import { download as fetchFile } from "@/lib/download";
 import { plural, when } from "@/lib/format";
@@ -15,11 +15,12 @@ import { BeforeAfter, FindingsView } from "./report-findings-extra";
 import { GroupsExtra } from "./groups-extra";
 import { SessionVideo } from "./visitor-player";
 import { VisitorsTab } from "./visitors-extra";
+import { togetherName } from "@/lib/journey";
 import { AudienceBar } from "./study";
 import { CompareTab } from "./compare-extra";
 import { SiteContext } from "./report-overview-extra";
 import { SamenessNotice } from "./sameness-notice";
-import { TechnicalExtra } from "./report-technical-extra";
+import { AccessReport, TechnicalExtra, type AccessFile } from "./report-technical-extra";
 import { ExportSheet, ShareParts } from "./report-sharing";
 import { Badge } from "./visitors";
 import { CharacterTag } from "./character-tag";
@@ -71,7 +72,7 @@ export function Report({ run, info, testAgain, testFully }: { run: Run; info: St
         <CommentsToggle />
         <Button icon="globe" onClick={() => setShares(true)}>Share</Button>
         <Menu trigger={<Button data-command="export" icon="arrow-up-from-bracket" disabled={busy}>Export</Button>} items={[{ title: "PDF", onClick: () => void download("pdf") }, { title: "Web page", onClick: () => void download("html") }, { title: "Slides or chosen parts…", onClick: () => setSheet("export") }, { title: "In another language…", onClick: () => setSheet("language") }]} />
-        {info.pair && <ButtonLink icon={info.relation === "adToPage" ? "arrow-right" : "code-compare"} href={`/app/compare/${info.pair}`}>{info.relation === "adToPage" ? "Ad to page" : "Comparison"}</ButtonLink>}
+        {info.pair && <ButtonLink icon={togetherName(info.relation) ? "arrow-right" : "code-compare"} href={`/app/compare/${info.pair}`}>{togetherName(info.relation) ?? "Comparison"}</ButtonLink>}
         {spends(role) && <Button data-command="again" icon="arrows-rotate" onClick={testAgain}>Test again</Button>}
         {spends(role) && <Menu trigger={<IconButton name="ellipsis" title="More" />} items={[...(info.mine || manages(role) ? [{ title: "Delete report…", danger: true, onClick: () => setDeletes(true) }] : [])]} />}
       </PageHeader>
@@ -80,7 +81,7 @@ export function Report({ run, info, testAgain, testFully }: { run: Run; info: St
       <div className="flex min-h-0 flex-1">
         <div ref={body} className="flex min-h-0 min-w-0 flex-1 flex-col">
           {tab === "visitors" ? <VisitorsTab run={run} id={info.uuid} visitor={q.get("visitor")} step={Number(q.get("step")) || 0} go={go} /> : (
-            <Scroll key={tab} width="max-w-[1080px]"><div data-selectable>{tab === "overview" ? <>{info.retest && <><Retested run={run} info={info} /><BeforeAfter run={run} info={info} /></>}<PanelChange run={run} uuid={info.uuid} /><Overview run={run} id={info.uuid} info={info} go={go} /><RealResults uuid={info.uuid} pair={info.pair ?? null} />{run.setup.quick && <QuickNext run={run} onClick={testFully} />}</> : tab === "findings" ? <Findings run={run} id={info.uuid} go={go} /> : tab === "groups" ? <Groups run={run} /> : tab === "technical" ? <Technical run={run} place={info.place} uuid={info.uuid} /> : <CompareTab run={run} info={info} testAgain={testAgain} />}</div></Scroll>
+            <Scroll key={tab} width="max-w-[1080px]"><div data-selectable>{tab === "overview" ? <>{info.retest && <><Retested run={run} info={info} /><BeforeAfter run={run} info={info} /></>}<PanelChange run={run} uuid={info.uuid} /><Overview run={run} id={info.uuid} info={info} go={go} /><RealResults uuid={info.uuid} pair={info.pair ?? null} />{run.setup.quick && <QuickNext run={run} onClick={testFully} />}</> : tab === "findings" ? <Findings run={run} id={info.uuid} go={go} /> : tab === "groups" ? <Groups run={run} /> : tab === "technical" ? <Technical run={run} place={info.place} uuid={info.uuid} file={{ id: info.uuid }} /> : <CompareTab run={run} info={info} testAgain={testAgain} />}</div></Scroll>
           )}
         </div>
         <CommentsPanel />
@@ -133,7 +134,7 @@ const look = `${colorsOn(".rf")}${figureCss}.rf .rf-exec dl{margin:14px 0 0;padd
 export const Chart = ({ html }: { html: string }) => <><style>{look}</style><div dangerouslySetInnerHTML={{ __html: html }} /></>;
 /** The same charts a shared report shows. Their marks and findings open the tab that explains them. */
 function Overview({ run, id: uuid, info, go }: { run: Run; id: string; info: Stored; go: Go }) {
-  const { team } = useApp(), html = useMemo(() => overview(run, (id) => faceUrl(id), (name) => `/api/images/${uuid}/${name}?team=${team}`), [run, uuid, team]);
+  const { team } = useApp(), html = useMemo(() => overview(run, (id) => faceUrl(id), (name) => `/api/images/${uuid}/${name}?team=${team}`, overviewCaution(run)), [run, uuid, team]);
   if (!run.analysis || (!scorecard(run) && !run.setup.condition && !noGrade(run))) return null;
   return (
     <div onClick={(e) => {
@@ -295,14 +296,14 @@ export function Groups({ run, kinds = groupKinds, named }: { run: Run; kinds?: G
 }
 
 const results: Record<Check["result"], [IconName, string, string]> = { pass: ["circle-check", "text-sage", "Pass"], warning: ["circle-exclamation", "text-amber", "Could be better"], fail: ["circle-xmark", "text-red", "Problem"], notChecked: ["circle-minus", "text-fg-3", "Not checked"] };
-export function Technical({ run, place, uuid }: { run: Run; place: string; /** Shows the site's check history. */ uuid?: string }) {
+export function Technical({ run, place, uuid, file }: { run: Run; place: string; /** Shows the site's check history. */ uuid?: string; /** Whose accessibility report can be saved here. */ file?: AccessFile }) {
   const a = run.audit, score = a ? technical(a) : null, checked = checkedWhat(run) ?? (reportWords(run).serp ? "the ad’s words, the rules for ads and the landing page" : null);
   if (!a) return <Empty icon="circle-minus" title="No technical checks" />;
   return (
     <div className="flex flex-col gap-6">
       <p className="text-fg-2">{checked ? `Checked by climbOS: ${checked}.` : `Measured by climbOS on ${plural(a.pages.length, "page")} with Safari’s engine, from ${place === "mac" ? "a Mac" : "a server in the United States"}.`}{score !== null && ` Technical score: ${whole(score)} of 100. ${checked ? "These checks don’t count toward the grade." : "Only the accessibility checks count toward the grade."}`}</p>
       <div className="rounded-card border border-line-2 p-4"><Chart html={`<div class=rf>${squares(run)}</div>`} /></div>
-      {ids<CheckArea>("check").map((area) => { const checks = a.checks.filter((c) => c.area === area); return checks.length > 0 && <Card key={area} title={title("check", area)}>{checks.map((c) => { const [icon, color, word] = results[c.result]; return <Pad key={c.id} className="flex items-start gap-2.5"><Icon name={icon} label={word} className={cx("mt-0.5", color)} /><div className="min-w-0"><p className="font-semibold">{c.title}{c.weight === 0 && <span className="font-normal text-fg-3"> · Not graded</span>}</p><p className="text-fg-2">{c.detail}</p>{c.examples.length > 0 && <details className="group pt-1"><summary className="flex w-fit list-none items-center gap-1.5 rounded-tiny text-sage [&::-webkit-details-marker]:hidden"><Icon name="chevron-right" size={9} className="transition-transform group-open:rotate-90" />Examples</summary><ul className="flex flex-col gap-1 pt-1 text-meta text-fg-2">{c.examples.map((x) => <li key={x} className="line-clamp-3 break-all">{x}</li>)}</ul></details>}</div></Pad>; })}</Card>; })}
+      {ids<CheckArea>("check").map((area) => { const checks = a.checks.filter((c) => c.area === area); return checks.length > 0 && <Card key={area} title={title("check", area)} action={area === "accessibility" && file && <AccessReport run={run} file={file} />}>{checks.map((c) => { const [icon, color, word] = results[c.result]; return <Pad key={c.id} className="flex items-start gap-2.5"><Icon name={icon} label={word} className={cx("mt-0.5", color)} /><div className="min-w-0"><p className="font-semibold">{c.title}{c.weight === 0 && <span className="font-normal text-fg-3"> · Not graded</span>}</p><p className="text-fg-2">{c.detail}</p>{c.examples.length > 0 && <details className="group pt-1"><summary className="flex w-fit list-none items-center gap-1.5 rounded-tiny text-sage [&::-webkit-details-marker]:hidden"><Icon name="chevron-right" size={9} className="transition-transform group-open:rotate-90" />Examples</summary><ul className="flex flex-col gap-1 pt-1 text-meta text-fg-2">{c.examples.map((x) => <li key={x} className="line-clamp-3 break-all">{x}</li>)}</ul></details>}</div></Pad>; })}</Card>; })}
       <TechnicalExtra run={run} uuid={uuid} />
     </div>
   );

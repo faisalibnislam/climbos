@@ -2,9 +2,11 @@
 import "server-only";
 import { landing } from "@climbos/cloud/same";
 import type { Result } from "@climbos/cloud/client";
-import { faceOf, faceUrl, inLanguage, journey, journeyHtml, languages, phrases, reportHtml, slidesHtml, versusHtml, type Brand, type ReportPart, type Run } from "@climbos/engine";
+import { accessHtml, campaign, campaignHtml, faceOf, faceUrl, inLanguage, journey, journeyHtml, languages, phrases, reportHtml, slidesHtml, versusHtml, type Brand, type ReportPart, type Run } from "@climbos/engine";
 import { AD_UNFINISHED } from "@climbos/cloud/journeys";
+import { brokenParts } from "@/lib/campaign";
 import { isOver, journeyNow } from "@/lib/journey";
+import { mergedRun } from "@/lib/study";
 import { namesOfSides } from "@/lib/side-names";
 import { cloud, CloudError, env } from "./cloud";
 import { studyHtml } from "./study-html";
@@ -83,8 +85,8 @@ export async function textsOf(who: Who, uuid: string, language: string) {
   return { known, missing: [...all].filter((t) => !Object.hasOwn(known, t)) };
 }
 /** Both sides of a comparison. An ad and its page are ready once the ad test has finished and the page’s test is over, with or without a report: when nobody clicked, that is the result. */
-export async function pairOf(who: Who, pair: string) {
-  const [a, b, ...more] = await cloud("runs.pair", { ...who, pair });
+export async function pairOf(who: Who, pair: string, rows?: Result<"web", "runs.pair">) {
+  const [a, b, ...more] = rows ?? (await cloud("runs.pair", { ...who, pair }));
   if (a?.relation === "adToPage") {
     if (!b) throw new CloudError("invalid", "One of the two tests was deleted. Read the report of the other one instead.");
     if (isOver(a) && a.status !== "finished") throw new CloudError("invalid", AD_UNFINISHED);
@@ -100,8 +102,19 @@ function brokeOff(ad: Run, page: Run, [a, b]: Awaited<ReturnType<typeof pairOf>>
   const now = journeyNow(a, b, journey(ad, page)?.clicked ?? null);
   return now?.state === "stopped" ? [now.text, now.more].filter(Boolean).join(" ") : undefined;
 }
+/** A whole campaign as a file, once its ad test has finished and the two after it are over, with or without a report: where people stopped is the result. */
+async function exportCampaign(who: Who, rows: Result<"web", "runs.pair">) {
+  const [ad, page, emails] = [0, 1, 2].map((n) => rows.find((r) => r.side === n));
+  if (!ad || !page || !emails) throw new CloudError("invalid", "One of the three tests was deleted. Read the reports of the others instead.");
+  if (isOver(ad) && ad.status !== "finished") throw new CloudError("invalid", AD_UNFINISHED);
+  if (![ad, page, emails].every(isOver)) throw new CloudError("invalid", "The numbers are ready when all three tests are over.");
+  const [a, b, c] = [assemble(ad), assemble(page), assemble(emails)], [brand, face] = await Promise.all([cloud("shares.brand", who).then(brandOf), facesOf(a)]);
+  return { html: campaignHtml(a, b, c, { host: ad.host, brand, face, broke: brokenParts(campaign(a, b, c), page, emails) }), host: ad.host };
+}
 export async function exportPair(who: Who, pair: string) {
-  const { a, b, more, relation, host, sides, counted, names } = await pairOf(who, pair), [brand, face] = await Promise.all([cloud("shares.brand", who).then(brandOf), facesOf(a)]);
+  const rows = await cloud("runs.pair", { ...who, pair });
+  if (rows[0]?.relation === "campaign") return await exportCampaign(who, rows);
+  const { a, b, more, relation, host, sides, counted, names } = await pairOf(who, pair, rows), [brand, face] = await Promise.all([cloud("shares.brand", who).then(brandOf), facesOf(a)]);
   return { html: relation === "adToPage" ? journeyHtml(a, b, { host, brand, face, broke: brokeOff(a, b, sides) }) : versusHtml(a, b, relation, { brand, face, more, counted, names }), host };
 }
 export async function pdfOf(html: string) {
@@ -114,10 +127,25 @@ export const fileName = (host: string, ext: string, what = "report") => `${host.
 export function reportResponse(body: string | Uint8Array<ArrayBuffer>, host: string, format: "pdf" | "html", what = "report") {
   return new Response(body, { headers: { "content-type": format === "pdf" ? "application/pdf" : "text/html; charset=utf-8", "content-disposition": `attachment; filename="${fileName(host, format, what)}"`, "cache-control": "private, no-store", "x-content-type-options": "nosniff" } });
 }
-/** The combined report of an audience test, once every audience has finished. */
-export async function exportStudy(who: Who, uuid: string, timeZone?: string) {
+/** The accessibility report of a website test, or of all audiences of a study at once. */
+export async function exportAccess(who: Who, uuid: string, study = false) {
+  const [brand, { run, host }] = await Promise.all([cloud("shares.brand", who).then(brandOf), study ? studyParts(who, uuid).then((s) => ({ run: mergedRun(s.parts, s.study.weight, s.study.matching), host: s.study.host })) : cloud("runs.get", { ...who, uuid }).then((s) => {
+    if (s.status !== "finished") throw new CloudError("invalid", "The report is ready when the test has finished.");
+    return { run: assemble(s), host: s.host };
+  })]);
+  const html = accessHtml(run, brand);
+  if (!html) throw new CloudError("invalid", "Only a website’s test has an accessibility report.");
+  return { html, host };
+}
+async function studyParts(who: Who, uuid: string) {
   const study = await cloud("studies.get", { ...who, uuid });
   if (study.audiences.some((a) => a.test && a.test.status !== "finished")) throw new CloudError("invalid", "The combined report is ready when every audience has finished.");
-  const [brand, parts] = await Promise.all([cloud("shares.brand", who).then(brandOf), Promise.all(study.audiences.filter((a) => a.test).map(async (a) => ({ name: a.name, set: a.set, uuid: a.run, run: assemble(await cloud("runs.get", { ...who, uuid: a.run })) })))]);
+  const parts = await Promise.all(study.audiences.filter((a) => a.test).map(async (a) => ({ name: a.name, set: a.set, uuid: a.run, run: assemble(await cloud("runs.get", { ...who, uuid: a.run })) })));
+  if (!parts.length) throw new CloudError("not_found", "None of this study’s tests are left.");
+  return { study, parts };
+}
+/** The combined report of an audience test, once every audience has finished. */
+export async function exportStudy(who: Who, uuid: string, timeZone?: string) {
+  const [brand, { study, parts }] = await Promise.all([cloud("shares.brand", who).then(brandOf), studyParts(who, uuid)]);
   return { html: studyHtml(parts, { host: study.host, weight: study.weight, matching: study.matching, brand, date: new Date(study.createdAt).toISOString(), timeZone }), host: study.host };
 }

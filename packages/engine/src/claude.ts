@@ -21,13 +21,15 @@ export function dollars(id: string, u: Usage) {
   const m = model(id), times = m.id === "claude-haiku-5-5" && u.input + u.cacheRead + u.cacheWrite > 100_000 ? 5 : 1;
   return (times * (u.input * m.input + u.output * m.output + u.cacheRead * m.cacheRead + u.cacheWrite * m.input * 1.25)) / 1_000_000 + (u.searches ?? 0) * SEARCH;
 }
-/** A planning figure per visitor, from about 12 steps each. Real visits vary a lot. `visit` gives the likely steps of a kind whose visits are longer or shorter. */
-export function perVisitor(id: string, visit?: { steps: number }) {
+/** How long a visit is expected to be, for a planning figure. `likelyVisit` gives it for a setup's kind. */
+export type LikelyVisit = { steps: number };
+/** A planning figure per visitor, from about 12 steps each unless `visit` says otherwise. Real visits vary a lot. */
+export function perVisitor(id: string, visit?: LikelyVisit) {
   const m = model(id), steps = visit?.steps ?? 12, fresh = 2000, reply = 450, history = (fresh * steps * (steps - 1)) / 2;
   return (steps * fresh * m.input * 1.25 + history * m.cacheRead + steps * reply * m.output) / 1_000_000;
 }
 /** A rough cost in dollars of one job. Creating visitors is for a set of ten, questions for one, and a translation for one report. */
-export function estimateJob(job: Job, use: ModelUse, visitors: number, visit?: { steps: number }) {
+export function estimateJob(job: Job, use: ModelUse, visitors: number, visit?: LikelyVisit) {
   const m = model(use[job]), cost = (input: number, output: number) => (input * m.input + output * m.output) / 1_000_000;
   switch (job) {
     case "people": return cost(2000, 5000);
@@ -42,9 +44,9 @@ export function estimateJob(job: Job, use: ModelUse, visitors: number, visit?: {
 }
 /** The jobs that make up a test. The others happen before or after it. */
 export const inTest: Job[] = ["prepare", "situations", "visitors", "report", "check"];
-export const estimate = (use: ModelUse, visitors: number, visit?: { steps: number }) => inTest.reduce((n, j) => n + estimateJob(j, use, visitors, visit), 0);
+export const estimate = (use: ModelUse, visitors: number, visit?: LikelyVisit) => inTest.reduce((n, j) => n + estimateJob(j, use, visitors, visit), 0);
 /** A rough cost in dollars of a second group of three: their reasons, their visits, their own report and the comparison. */
-export const estimateConfirm = (use: ModelUse) => (["situations", "visitors", "report", "check"] as const).reduce((n, j) => n + estimateJob(j, use, 3), 0);
+export const estimateConfirm = (use: ModelUse, visit?: LikelyVisit) => (["situations", "visitors", "report", "check"] as const).reduce((n, j) => n + estimateJob(j, use, 3, visit), 0);
 
 export type Block = { type: string; [key: string]: Json | undefined };
 export type Message = { role: "user" | "assistant"; content: Json };

@@ -1,7 +1,7 @@
 // How far people got in a deck or a proposal, what stuck of a one-pager and what they did with a job post, at the top of the overview. Counted from the pages they stood on.
-import { Fragment } from "react";
-import { BAD_THERE, boardText, committee, FINDING, glanceText, remembered, SEATS, sheetText, title, unseatedNote, type Persona, type Run, type SheetText } from "@climbos/engine";
-import { cx, Icon } from "@/ui/kit";
+import { Fragment, useState } from "react";
+import { BAD_THERE, boardText, committee, FINDING, glanceText, remembered, REMEMBERED_HOW, SEATS, sheetText, title, unseatedNote, type Persona, type Run, type SheetText } from "@climbos/engine";
+import { Button, cx, Icon } from "@/ui/kit";
 import { Frame, Lines, Note, outOf } from "./social-card";
 import { Badge } from "./visitors";
 
@@ -34,9 +34,18 @@ function Sheet({ s, one, of, open }: { s: SheetText["sheets"][number]; one: stri
   const inside = <>
     <span className="min-w-0 flex-1 basis-48 [overflow-wrap:anywhere]">{one} {s.n}{s.title && <>: <bdi>{s.title}</bdi></>}</span>
     <Marks s={s} of={of} />
-    <span className="flex items-center gap-2 text-fg-2 tabular-nums">{s.saw} of {of} saw it, {s.leftHere} left here{s.bad > 0 && <span className="sr-only">, {s.bad} {BAD_THERE.toLowerCase()}</span>}<span className="w-3">{step && <><span className="sr-only">. Watch someone leave here</span><Icon name="chevron-right" size={12} /></>}</span></span>
+    <span data-figures className="flex w-64 shrink-0 items-center gap-2 text-fg-2 tabular-nums"><span className="min-w-0 flex-1">{s.says}{s.bad > 0 && <span className="sr-only">, {s.bad} {BAD_THERE.toLowerCase()}</span>}</span><span className="w-3 shrink-0">{step && <><span className="sr-only">. Watch someone leave here</span><Icon name="chevron-right" size={12} /></>}</span></span>
   </>;
   return <li>{step ? <button type="button" onClick={() => open!(step.visitor, step.step)} className={cx(look, "rounded-card hover:bg-hover")}>{inside}</button> : <div className={look}>{inside}</div>}</li>;
+}
+/** The most rows a long file starts with. */
+const FIRST = 12;
+type Rows = { sheets: SheetText; open?: Open };
+const Sheets = ({ sheets, open, rows = sheets.sheets }: Rows & { rows?: SheetText["sheets"] }) => <ol className={LIST}>{rows.map((s) => <Sheet key={s.n} s={s} one={sheets.one === "slide" ? "Slide" : "Page"} of={sheets.readers} open={open} />)}</ol>;
+/** The first rows of a long file and every later one with trouble, until all are asked for. */
+function LongSheets({ sheets, open }: Rows) {
+  const [all, setAll] = useState(false), rows = sheets.sheets.filter((s) => all || s.n <= FIRST || s.bad > 0 || s.leftHere > 0);
+  return <><Sheets sheets={sheets} open={open} rows={rows} />{rows.length < sheets.sheets.length && <Button className="self-start" onClick={() => setAll(true)}>Show all {sheets.sheets.length} {sheets.one}s</Button>}</>;
 }
 function Seats({ run }: { run: Run }) {
   const seats = committee(run) ?? [], unseated = unseatedNote(run);
@@ -62,7 +71,7 @@ export function DocCard({ run, open }: { run: Run; open?: Open }) {
     return (
       <Frame title={sheets.heading} note={sheets.note}>
         {sheets.stuck && <Finding>{sheets.stuck}</Finding>}
-        <ol className={LIST}>{sheets.sheets.map((s) => <Sheet key={s.n} s={s} one={sheets.one === "slide" ? "Slide" : "Page"} of={of} open={open} />)}</ol>
+        {sheets.sheets.length > FIRST ? <LongSheets sheets={sheets} open={open} /> : <Sheets sheets={sheets} open={open} />}
         <ul className="flex flex-wrap gap-x-4 gap-y-1 text-meta text-fg-2">{key.map(([tone, says]) => <li key={tone} className="flex items-center gap-1.5"><Dot tone={tone} />{says}</li>)}</ul>
         <Lines all={outOf([[sheets.last, sheets.finished], [sheets.opened, sheets.list]], of)} />
         {sheets.notes.map((n) => <Note key={n}>{n}</Note>)}
@@ -82,6 +91,7 @@ export function DocCard({ run, open }: { run: Run; open?: Open }) {
               {p.people.length > 0 && <span className="flex flex-wrap gap-x-4 gap-y-1.5 text-meta text-fg-2">{p.people.map((x) => <Face key={x.id} person={x} />)}</span>}
             </li>
           ))}</ul>
+          <Note>{REMEMBERED_HOW}</Note>
           <h3 className="font-semibold">What they said</h3>
         </>}
         <Said all={glance.said.map((s) => ({ persona: s.persona, words: <>

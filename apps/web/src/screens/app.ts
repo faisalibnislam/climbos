@@ -48,6 +48,7 @@ export type Draft = Pick<Setup, "mode" | "task" | "devices"> & { address: string
   /** For a search ad: the people who click go on to its landing page, as a second test. */ landing?: boolean;
   /** Set when the website's panel tests it instead of a group. The panel the website has now is the one used. */ panel?: string;
   /** Set when the website is a translation: its language, empty until chosen, and the address of the original. Only people who read it take part. */ translated?: { language: string; from: string };
+  /** Set while the form of a whole campaign is shown: its kind of ad, its one spending limit as typed, and what was last asked for with the key it was asked with. The ad and the emails are kept as their own types. */ campaign?: { ad: "searchAd" | "socialAd"; limit: string; asked?: { body: string; key: string } };
   /** The competitor watch this test was opened from, and the website it watches. */ watch?: { id: string; host: string };
   /** The ad or email of a connected account the form was filled from, so its real numbers can be fetched later. */ origin?: Origin };
 /** Whether 3 more people confirm the findings when the form doesn't say: only a quick check of an email, where three readers are few to go on. */

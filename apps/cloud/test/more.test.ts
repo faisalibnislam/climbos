@@ -5,7 +5,7 @@ import type { Doc, Id } from "../convex/_generated/dataModel";
 import { internal as i } from "../convex/_generated/api";
 import { preferredSide } from "../convex/agreement";
 import { bodyOf } from "../convex/bodies";
-import { AD_CLICK, EMAILS_LOST, NOBODY, NOBODY_SIGNED, PAGE_DELETED, PAGE_UNFINISHED, wentOn } from "../convex/journeys";
+import { AD_CLICK, EMAILS_LOST, NOBODY, NOBODY_CAME, NOBODY_SIGNED, PAGE_DELETED, PAGE_UNFINISHED, wentOn } from "../convex/journeys";
 import { b64url, totpAt } from "../convex/lib";
 import { charge, cost, DOLLAR, SEARCH } from "../convex/money";
 import { alone, earlierOf, landing } from "../convex/same";
@@ -250,7 +250,9 @@ describe("a campaign's sides wait for each other", () => {
     const t = start(), ann = await ready(t), { sides } = await campaign(t, ann);
     await play(t, [passed]);
     expect(await claim(t)).toBeNull();
-    expect((await sides()).map((r) => [r.status, r.headline ?? null, r.charged, r.held])).toEqual([["finished", null, 0, 0], ["failed", NOBODY, 0, 0], ["failed", PAGE_UNFINISHED, 0, 0]]);
+    expect((await sides()).map((r) => [r.status, r.headline ?? null, r.charged, r.held])).toEqual([["finished", null, 0, 0], ["failed", NOBODY, 0, 0], ["failed", NOBODY_CAME, 0, 0]]);
+    expect(NOBODY_CAME).toBe("Nobody clicked the ad, so nobody got the emails.");
+    expect(JSON.parse((await sides())[2]!.body)).toMatchObject({ failure: NOBODY_CAME });
   });
   for (const [what, change] of [["failed", { status: "failed" }], ["was stopped", { status: "interrupted" }], ["was deleted", { deletedAt: 1 }]] as [string, Partial<Doc<"runs">>][]) test(`when the page ${what}, the emails end too`, async () => {
     const t = start(), ann = await ready(t), { ad, page, sides } = await campaign(t, ann);
@@ -390,7 +392,8 @@ test("the check before going back counts what only this version stores", async (
   const t = start(), ann = await ready(t);
   await campaign(t, ann);
   await t.run(async (c) => { await c.db.insert("usage", { team: ann.team, ref: "u", model: "m", input: 1, output: 1, cacheRead: 0, cacheWrite: 0, searches: 1, cost: 1, charge: 0, customKey: true, at: 1 }); });
-  expect((await t.action(i.reportCheck.all, {})).newer).toMatchObject({ campaign: 3, watch: 0, searches: 1 });
+  for (const more of [{ translated: { language: "de" } }, { translated: { language: "de" }, polite: true }]) await create(t, ann, JSON.stringify({ status: "running", setup: { url: "https://larkfield.example/de", mode: "motivation", ...more } }));
+  expect((await t.action(i.reportCheck.all, {})).newer).toMatchObject({ campaign: 3, watch: 0, searches: 1, translated: 2, polite: 1 });
 });
 
 describe("what no runner can play", () => {

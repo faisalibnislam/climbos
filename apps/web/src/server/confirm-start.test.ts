@@ -55,6 +55,9 @@ describe("a test that confirms its findings", () => {
     expect(limit).toBe((4 + Math.ceil(estimateConfirm(use as never) * 1.5)) * DOLLAR);
     // A team that pays Anthropic itself adds the plain cost.
     expect((await prepare(who, { ...newsletter, confirm: true }, { ...start, pays: "key" })).limit).toBe((4 + Math.ceil(estimateConfirm(use as never))) * DOLLAR);
+    // A second group reading a deck reads for as long as the first.
+    const deck = { url: "https://shop.example.com", quick: true, confirm: true, subject: { type: "proposal" as const, title: "Plan", text: "Our plan." } }, dear = { ...start, use: Object.fromEntries(Object.keys(use).map((k) => [k, "claude-opus-5-5"])) } as unknown as typeof start;
+    expect((await prepare(who, deck, dear)).limit).toBe((4 + Math.ceil(estimateConfirm(dear.use, { steps: 40 }) * 1.5)) * DOLLAR);
     // A limit that was asked for stays as asked.
     expect((await prepare(who, { ...newsletter, confirm: true, spendLimit: 3 }, start)).limit).toBe(3 * DOLLAR);
   });

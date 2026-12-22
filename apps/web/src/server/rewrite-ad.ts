@@ -176,7 +176,7 @@ export async function adOptions(who: { token: string; team: Team }, uuid: string
     ad, landingText: [subject.fields.landingTitle, subject.fields.landingText].filter(Boolean).join("\n"), finding: f, quotes: quotesOf(run, f), audience: run.setup.audience?.name ?? "", ...(before ? { before } : {}),
   }, late));
   // The original and each option is a whole test with the same people. Each may spend what `adVersions` will give it.
-  const sides = options.length + 1, cost = sideCost(t, people), each = sideLimit(stored.limit / DOLLAR, sides, cost), page = pageFits(subject) ? 0 : pageCost(t);
+  const sides = options.length + 1, cost = sideCost(t, people, run.setup), each = sideLimit(stored.limit / DOLLAR, sides, cost), page = pageFits(subject) ? 0 : pageCost(t);
   return {
     original: { headlines: ad.headlines, descriptions: ad.descriptions }, options, set, kept, more: writingCost(t), people, limit: { each, total: Math.ceil((each * sides + page) * 100 - 1e-6) / 100, low: !(each >= MIN_LIMIT) }, estimate: sides * cost + page,
     ...(page ? { page, note: OTHER_PAGE_VERSIONS } : {}),

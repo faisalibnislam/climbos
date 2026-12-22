@@ -15,6 +15,12 @@ A Node service for Fly. It takes waiting tests, plays the visitors in Playwright
 
 `src/net.ts` is the proxy that keeps visitors off private addresses. `start.sh` adds a firewall on the server. `ALLOW_PRIVATE=for-tests-only` turns the proxy's rule off and must never be set in production.
 
+## Sites that aren't the team's own
+
+A test with `polite` in its setup, which every competitor watch has, asks the site first. `src/polite.ts` reads each site's `robots.txt` once per test, with the rules in `apps/cloud/robots.ts`. Every page is asked about before it is opened, and so is every address a redirect leads to: WebKit follows redirects on its own, so the runner fetches the page itself and hands over one step at a time. No form is sent. In place of a closed page or a form's answer, visitors get a short page that says so.
+
+When the home page is closed, answers 401, 403 or 429, or is a robot check, the test ends with `REFUSES` before anyone is played. When `robots.txt` can't be read it ends with `UNSURE`, since that isn't a refusal. The claim sends `polite` in its `kinds`, so an older runner never gets such a test.
+
 ## Video
 
 A video under test is shown as still frames. `src/video.ts` takes them with WebKit's own player, in a browser opened for that one file, with no network, a limit on every step and no share in the visitors' browser. Nothing extra is installed for it.
@@ -28,6 +34,10 @@ A PowerPoint or Word file under test is a zip of XML from someone nobody knows. 
     fly ssh console -a climbos-runner -C "pnpm -C /app/apps/runner check:office"
 
 `test/fixtures/clip.mp4`, `test/fixtures/clip.mov` and `src/tiny-clip.ts` were made once with `test/fixtures/make-clips.sh`, which needs ffmpeg on the Mac that runs it. The runner and the Mac helper never use ffmpeg.
+
+## The Mac helper's check
+
+`helper.mjs --check` draws one page of every scene and prints a line for each part it needs, ending with `more: shelf series sheets`. `scripts/check.mjs` fails when a line is missing.
 
 ## Staging and the smoke test
 

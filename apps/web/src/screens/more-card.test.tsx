@@ -1,7 +1,7 @@
 // The overview card of an email sequence, a store or video shelf, an AI answer, a set of pieces and support replies, and the line of a translated website.
 import { describe, expect, test, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
-import { completed, exchangesText, moreFigures, morePart, overview, translatedLine, voiceChecks, type Asked, type Run, type Subject, type Visit } from "@climbos/engine";
+import { completed, exchangesText, moreFigures, morePart, overview, overviewCaution, translatedLine, voiceChecks, type Asked, type Run, type Subject, type Visit } from "@climbos/engine";
 import { InboxCard } from "./inbox-card";
 import { MoreCard } from "./more-card";
 import { Parts } from "./report";
@@ -84,6 +84,16 @@ describe("a shelf", () => {
     const s = said(run(subject("appListing"), four(["/"]), () => ({}), { onScreen: true }));
     expect(s).toContain("Nobody opened it. That is the finding.");
     expect(s).not.toContain("too high");
+  });
+});
+
+describe("a shelf's report in the app", () => {
+  test("says once that the open share is likely too high, opened or not", () => {
+    for (const type of ["appListing", "youtube"] as const) for (const r of [shelf(type), run(subject(type), four(["/"]), () => ({}), { onScreen: true })]) {
+      expect((text(overview(r, undefined, undefined, overviewCaution(r))) + said(r)).split(/too high/i)).toHaveLength(2);
+      expect(text(overview(r, undefined, undefined, overviewCaution(r)))).toContain("They don’t predict");
+    }
+    expect(overviewCaution(sequence)).toBeUndefined();
   });
 });
 

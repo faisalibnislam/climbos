@@ -144,13 +144,20 @@ export function moreAgain(s: Subject, uuid?: string): DraftSubject {
 
 // A store page that was read.
 export type PageRead = { name: string; subtitle: string; maker: string; category: string; price: string; text: string; icon: string | null; shots: string[] };
-/** The draft's change once a store page is read: every part it gave, over what was typed, for the person to check. The pictures are only listed. Null when there is no listing any more. */
-export function readInto(now: Draft, got: PageRead): Partial<Draft> | null {
-  const shown = now.subject?.type === "appListing", s = shown ? now.subject : now.others?.appListing;
-  if (!s) return null;
-  const found = Object.fromEntries(Object.entries({ subtitle: got.subtitle, maker: got.maker, category: got.category, price: got.price }).filter(([, v]) => v.trim()));
-  const subject: DraftSubject = { ...s, title: got.name.trim() || s.title, text: got.text.trim() || s.text, fields: { ...s.fields, ...found, pictures: JSON.stringify([got.icon, ...got.shots].filter(Boolean)) } };
-  return shown ? { subject } : { others: { ...now.others, appListing: subject } };
+/** The listing being written, also while another type is shown. */
+export const listingOf = (d: Draft) => (d.subject?.type === "appListing" ? d.subject : d.others?.appListing);
+/**
+ * The draft's change once a store page is read: every part it gave, for the person to check, but never over a field that changed since `before`, the listing when the reading began.
+ * The pictures are only listed. `filled`: some field was. `kept`: one was left as typed meanwhile. No `part` when there is no listing any more.
+ */
+export function readInto(now: Draft, got: PageRead, before: DraftSubject): { part: Partial<Draft> | null; filled?: true; kept: boolean } {
+  const s = listingOf(now);
+  if (!s) return { part: null, kept: false };
+  const gave = Object.entries({ title: got.name.trim(), text: got.text.trim(), subtitle: got.subtitle, maker: got.maker, category: got.category, price: got.price }).filter(([, v]) => v.trim());
+  const typed = (of: DraftSubject, k: string) => (k === "title" || k === "text" ? of[k] : (of.fields?.[k] ?? "")), free = gave.filter(([k]) => typed(s, k) === typed(before, k));
+  const { title = s.title, text = s.text, ...found } = Object.fromEntries(free);
+  const subject: DraftSubject = { ...s, title, text, fields: { ...s.fields, ...found, pictures: JSON.stringify([got.icon, ...got.shots].filter(Boolean)) } };
+  return { part: now.subject === s ? { subject } : { others: { ...now.others, appListing: subject } }, ...(free.length ? { filled: true as const } : {}), kept: free.length < gave.length };
 }
 /** The addresses of the pictures a read page had, for the person to download. Only web addresses, since they come from the page. */
 export function picturesRead(s: DraftSubject): string[] {

@@ -14,6 +14,8 @@ export const CONTROL = /[\u0000-\u001f\u007f-\u009f\u2028\u2029]/;
  * and a byte order mark. The joiner and non-joiner stay: emoji such as 👩‍💻 and words in Persian and other scripts need them.
  */
 export const HIDDEN = /[\u200b\u200e\u200f\u202a-\u202e\u2066-\u2069\ufeff]/;
+/** Said when the address an email is sent from isn't one, with the field named as its form names it. */
+export const addressWhy = (type: string) => `Type the ${type === "pressRelease" ? "Sent from" : "From"} address as name@example.com.`;
 /** One line with single spaces: line breaks, tabs and runs of spaces become one space. */
 export const oneLine = (t: string) => t.replace(new RegExp(CONTROL.source, "g"), " ").replace(/\s+/g, " ").trim();
 const letters = new Intl.Segmenter("en", { granularity: "grapheme" });
