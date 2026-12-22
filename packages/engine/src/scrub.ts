@@ -29,7 +29,18 @@ io mio mia il lo gli è grazie e non dove quando perché ordine o meu minha não
 я мой моя мы это не где когда спасибо заказ и вы ваш pin cvv cvc otp dob passwort kennwort passcode contraseña clave senha wachtwoord pincode geburtsdatum birthday
 wishes regards greetings sincerely grüße grüßen grüsse gruß gruss gruesse gruessen saludos saludo cordiales cordial saluti cordialement salutations amicalement groet groeten hälsningar hilsen doktor
 我 我的 请问 订单 您好 你好 客服 お世話になっております 注文 고객 주문 안녕하세요`).split(/\s+/));
-const bare = (w: string) => w.toLowerCase().replace(/['’.]/g, ""), common = (w: string) => COMMON.has(bare(w));
+const bare = (w: string) => w.toLowerCase().replace(/['’.]/g, "");
+/** The words of the company's name while one text is scrubbed, so they are never taken for a person's. Set and cleared by `scrubSupport`, which never waits. */
+let company: { words: Set<string>; runs: string[] } = { words: new Set(), runs: [] };
+const ours = (w: string) => company.words.size > 0 && (company.words.has(fold(w)) || company.words.has(fold(w.replace(/['’]s$/iu, ""))));
+const common = (w: string) => COMMON.has(bare(w)), everyday = (w: string) => EVERYDAY.has(bare(w));
+/** The same in a script without spaces. "田中" is half of "田中商店" and can be a customer too. */
+const ownRun = (w: string) => company.runs.some((c) => w.includes(c) || (c.includes(w) && w.length * 2 > c.length));
+/** Whether this is the company's name, or words of it, and nobody's: "Beanline", and not "Sarah Beanline". */
+const onlyOurs = (name: string): boolean => {
+  const words = company.words.size || company.runs.length ? name.match(NAME) ?? [] : [], own = (w: string) => ours(w) || ownRun(w);
+  return words.some(own) && words.every((w) => own(w) || common(w) || AND.has(bare(w)));
+};
 /** Names that are also ordinary words, in English, German, French and Spanish. Known from a greeting, they go only where they can't be the word. */
 const MONTHS = new Set("april may june august avril mai juin abril mayo junio".split(" "));
 const EVERYDAY = new Set((`will mark grace rose faith hope joy bill pat frank rich art dawn autumn summer winter drew chase grant lance miles pierce reed sky ray gene guy earl duke dean baker cook young long short brown green white black gray grey king prince price
@@ -40,7 +51,9 @@ groß gross klein lang kurz weiß weiss schwarz braun könig kaiser vogel stein 
 petit grand blanc noir marin claire constant luz sol mar rosa paz cruz pilar consuelo dolores esperanza león`).split(/\s+/).concat([...MONTHS]));
 /** What a line about a device or an answer starts with. No one is called that, so "Router:" isn't who speaks. */
 const THINGS = new Set((`router modem bluetooth wifi wi-fi wlan tip tips hint answer answers warning caution device battery thermostat boiler printer screen browser settings menu power volume display keyboard camera filter lid pump cable charger adapter reset restart reboot
-firmware software hardware windows android iphone ipad mac chrome safari firefox reminder example cause fix workaround background context discount voucher coupon tax subtotal reconnect
+firmware software hardware windows android iphone ipad mac chrome safari firefox reminder example cause fix workaround background context discount voucher coupon tax subtotal reconnect kitchen top left right front expected result
+produkt fehler gerät artikel grund wunsch ursache mangel lieferung versand rechnung zahlung bestellnummer kundennummer artikelnummer seriennummer modell zustand anliegen ort datum uhrzeit adresse anschrift gerätetyp hersteller
+produit problème motif appareil référence quantité panne livraison raison producto motivo problema aparato referencia cantidad fecha entrega
 drucker akku hinweis tipp antwort lösung achtung schritt astuce attention consejo solución paso nota ejemplo consiglio`).split(/\s+/));
 const TITLES = new Set("mr mrs ms miss mx dr doktor prof professor sir madam herr herrn frau fräulein monsieur madame mademoiselle mme mlle m señor señora señorita sr sra srta senhor senhora signor signora signore dottore dott meneer mevrouw dhr mw pan pani sayın bay bayan господин госпожа dipl ing rev".split(" "));
 const PARTICLES = new Set("van von der den de del della di da dos das du la le el al bin ibn abu ben ter ten y e zu zum zur af av st".split(" ")), AND = new Set(["and", "und", "et", "y", "e", "en", "och", "i", "и", "&"]);
@@ -65,9 +78,11 @@ function nameEnd(line: string, from: number, whole = false): number {
   }
   let first = 0;
   while (seen[first] && TITLES.has(bare(seen[first]!.w)) && seen[first + 1]) first++;
+  // "Frau von der Leyen" and "mevrouw van der Berg".
+  if (first > 0) { let on = first; while (seen[on] && !capital(seen[on]!.w) && PARTICLES.has(bare(seen[on]!.w))) on++; if (on > first && seen[on] && capital(seen[on]!.w) && !common(seen[on]!.w)) first = on; }
   const one = seen[first];
   // "Will Smith" is a name. "Will you" isn't.
-  const starts = (i: number) => { const w = seen[i], next = seen[i + 1]; return Boolean(w && next && capital(w.w) && EVERYDAY.has(bare(w.w)) && capital(next.w) && !common(next.w)); };
+  const starts = (i: number) => { const w = seen[i], next = seen[i + 1]; return Boolean(w && next && capital(w.w) && everyday(w.w) && capital(next.w) && !common(next.w)); };
   if (!one || (first === 0 && common(one.w) && !starts(0)) || (first > 0 && common(one.w) && !capital(one.w)) || (unspaced(one.w) && one.w.length > (/\p{Script=Katakana}/u.test(one.w) ? 12 : 5))) return -1;
   let last = first;
   if (capital(one.w)) {
@@ -99,7 +114,7 @@ function emails(text: string, gone: Count): string {
   let out = text;
   // "3@2.50" is a price.
   for (const re of EMAILS) out = out.replace(re, (m) => (/\p{L}/u.test(m) ? gone("emails") : m));
-  return out.replace(SPOKEN, (m, local: string) => (common(local) ? m : gone("emails"))).replace(HANDLE, () => gone("names"));
+  return out.replace(SPOKEN, (m, local: string) => (common(local) ? m : gone("emails"))).replace(HANDLE, (m) => (onlyOurs(m.replace(/[_.-]+/g, " ")) ? m : gone("names")));
 }
 
 // Web addresses.
@@ -234,6 +249,7 @@ function named(run: string, gone: Count): string {
   while (from > 0 && !common(words[from - 1]![0]) && (capital(words[from - 1]![0]) || uncased(words[from - 1]![0]) || (from < words.length && PARTICLES.has(bare(words[from - 1]![0]))))) from--;
   while (from < words.length && PARTICLES.has(words[from]![0])) from++;
   if (from === words.length) return run;
+  if (onlyOurs(run.slice(words[from]!.index))) return run;
   return run.slice(0, words[from]!.index) + gone("names") + /[ \t]*$/.exec(run)![0];
 }
 /** Whether a label in front of a colon can be who speaks. "Problem:" and "Two things:" can't. */
@@ -242,27 +258,34 @@ const speaks = (label: string) => { const words = label.split(/[ \t]+/); return 
 /** People who say who they are. One word alone needs more than its capital, since "I'm British" and "this is Broken" have one too. */
 const INTRO = /(?<!\p{L})(?:this is|i['’]m|i am|soy|habla|(?:le|te) (?:saluda|atiende|escribe)|ich bin|hier (?:ist|spricht|schreibt)|je suis|ici|sono|sou|ik ben)[ \t]{1,3}/giu, ONE_MORE = /^(?:,|[ \t]+(?:from|calling|again|here|speaking|writing|desde|aus)(?!\p{L}))/iu;
 const HERE = /(^|[.!?,:])([ \t]{0,3})((?:\p{L}[\p{L}\p{M}'’-]{0,30}[ \t]){1,3})here(?=[ \t]{0,3}(?:[,.!:;]|$)|[ \t](?:again|from)(?!\p{L}))/giu;
+/** "I'm Paul." says it with one word, and "This is Paul." doesn't: it reads like "This is Broken." */
+const SELF = /^(?:i['’]m|i am|ich bin|je suis|soy|sono|sou|ik ben)[ \t]/iu, ENDS = /^[ \t]*(?:[.!]|$)|^[ \t](?:and|und|et|y|e|en)[ \t]/iu;
+/** What people say they are, with a capital where none belongs, or in German. */
+const STATES = /^(?:\p{L}{4,}(?:ing|ful|ous|ible|able|less)|\p{L}{2,}(?:nted|ated|ised|ized|oyed|used|ried|rned|ested|ocked|sted|ired|ased|lled|sfied)|angry|upset|happy|unhappy|sad|sick|ill|livid|glad|stuck|blind|vegan|diabetic|allergic|pregnant|rentner(?:in)?|student(?:in)?|lehrer(?:in)?|mutter|vater|mieter(?:in)?|käufer(?:in)?|verkäufer(?:in)?|(?:stamm|neu)kund(?:e|in)|anfänger(?:in)?|allergiker(?:in)?|deutscher?|österreicher(?:in)?|schweizer(?:in)?)$/iu;
+/** "Thanks Sarah, your refund is on its way." */
+const THANKED = /(^[ \t>*"“]*|[.!?…:][ \t]{1,3})((?:(?:many )?thanks|thank you|thx|sorry|apologies|danke|vielen dank|entschuldigung|entschuldige|merci|désolée?|pardon|gracias|perdón|perdona|lo siento|grazie|scusa|obrigad[oa]|desculpe|bedankt|tack|спасибо)(?: (?:again|so much|very much|a lot|nochmals|encore))?)[ \t]{1,3}(?=\p{Lu})/giu;
 const NATIONS = new Set("british american german french spanish italian dutch polish swedish danish norwegian finnish irish scottish welsh english canadian australian indian chinese japanese korean russian turkish portuguese brazilian mexican european african asian muslim christian jewish catholic deaf".split(" "));
-const TITLED = /(?<![\p{L}\p{N}])(?:[Mm]rs?|MRS?|[Mm]s|Miss|Mx|Dr|Prof|Herrn?|Frau|Fräulein|M(?=\.)|Mme|Mlle|[Mm]onsieur|[Mm]adame|Mademoiselle|[Ss]ra?|[Ss]rta|[Ss]eñor(?:a|ita)?|[Ss]ignor[ae]?|[Ss]enhora?|Dhr|[Mm]evrouw|[Mm]eneer)\.?[ \t]{1,3}(?=\p{Lu})/gu;
+const TITLED = /(?<![\p{L}\p{N}])(?:[Mm]rs?|MRS?|[Mm]s|Miss|Mx|Dr|Prof|Herrn?|Frau|Fräulein|M(?=\.)|Mme|Mlle|[Mm]onsieur|[Mm]adame|Mademoiselle|[Ss]ra?|[Ss]rta|[Ss]eñor(?:a|ita)?|[Ss]ignor[ae]?|[Ss]enhora?|Dhr|[Mm]evrouw|[Mm]eneer)\.?[ \t]{1,3}(?=(?:(?:van|von|vom|der|den|de|del|du|la|zu|zur|ter|ten)[ \t]){0,3}\p{Lu})/gu;
 /** "Jess Miller, Support": the name goes and the job stays. */
 const WITH_JOB = /^([ \t>]*(?:[-–—~][ \t]*)?)([^,|–—[\]]{2,40}?)([ \t]*[,|–—][ \t]*)(\p{L}[\p{L}\p{M} &'’/-]{1,50})$/u, JOB = /support|service|care|team|manager|agent|client|customer|kunden|vertrieb|sales|success|desk|director|head of|lead|founder|ceo|assist|atención|soporte|klant|servizio|leiter|responsable|conseill/iu;
 const COMPANY = /\S[ \t]+(?:ltd|limited|llc|inc|gmbh|ag|kg|ug|sarl|sas|sa|sl|bv|nv|plc|corp|company|oy|ab|srl|spa)\.?$/iu, OF_TEAM = /^['’]?s?[ \t]+(?:team|support|crew|staff|customers?|service)(?!\p{L})/iu;
 const SIDE = /^(?:agent|customer|support|you|me|bot|client|user|system|operator|advisor|kunde|kundin|cliente)$/iu;
 
 /** The names taken out so far, so the same word goes wherever else it stands. `pairs` are full names with an everyday word in them, and `runs` are in scripts without spaces. */
-type Known = { words: Set<string>; everyday: Set<string>; pairs: Set<string>; runs: Set<string>; longest: number };
+type Known = { words: Set<string>; everyday: Set<string>; pairs: Set<string>; runs: Set<string>; longest: number; /** Words that stand before "Support", "Ltd" or a product in the text. A greeting or a signature alone doesn't make them a person's name. */ firms: Set<string> };
 const NAME = /[\p{L}\p{M}]+(?:['’-][\p{L}\p{M}]+)*/gu, close = /[\p{Script=Han}\p{Script=Katakana}\p{Script=Hangul}]/u;
 /** One spelling for "José", "JOSE" and "Jose". */
 const fold = (w: string) => { const low = w.toLowerCase().replace(/’/g, "'"); return /[^\u0000-\u007f]/.test(low) && /\p{Script=Latin}/u.test(low) ? low.normalize("NFD").replace(/\p{M}/gu, "") : low; };
-function learn(known: Known, name: string, lower = false): void {
+function learn(known: Known, name: string, lower = false, sure = false): void {
   let before: string | null = null;
   for (const [w] of name.matchAll(NAME)) {
-    if (close.test(w)) { if (w.length >= 2 && !NO_ONE.has(w) && !common(w)) { known.runs.add(w); known.longest = Math.max(known.longest, w.length); } continue; }
+    if (!sure && known.firms.has(fold(w))) { before = null; continue; }
+    if (close.test(w)) { if (w.length >= 2 && !NO_ONE.has(w) && !common(w) && !ownRun(w)) { known.runs.add(w); known.longest = Math.max(known.longest, w.length); } continue; }
     if (TITLES.has(bare(w)) || PARTICLES.has(bare(w)) || !(lower || capital(w) || uncased(w))) { before = null; continue; }
-    const f = fold(w), everyday = EVERYDAY.has(bare(w));
-    if (before !== null) known.pairs.add(`${before} ${f}`);
+    const f = fold(w), both = everyday(w);
+    if (before !== null && !(ours(before) && ours(f))) known.pairs.add(`${before} ${f}`);
     before = f;
-    for (const part of new Set([f, ...f.split("-")])) if (part.length >= 3 && (part !== f || everyday || !common(w))) { if (EVERYDAY.has(part)) known.everyday.add(part); else if (!common(part)) known.words.add(part); }
+    for (const part of new Set([f, ...f.split("-")])) if (part.length >= 3 && !ours(part) && (part !== f || both || !common(w))) { if (EVERYDAY.has(part)) known.everyday.add(part); else if (!common(part)) known.words.add(part); }
   }
 }
 const EVERYWHERE = /(?<![\p{L}\p{M}\p{N}_@])\p{L}[\p{L}\p{M}]*(?:['’-](?!s(?!\p{L}))[\p{L}\p{M}]+)*(?![\p{L}\p{M}\p{N}_])/giu, LINKED = new RegExp(`(${LINK})`, "giu"), RUNS = /[\p{Script=Han}々]+|[\p{Script=Katakana}ー・]+|\p{Script=Hangul}+/gu, HELD = "\uE000";
@@ -272,9 +295,11 @@ function without(line: string, known: Known, gone: Count): string {
     const cut = /^\p{L}{1,2}['’](?=\p{Lu})/u.exec(m)?.[0] ?? "", w = m.slice(cut.length), f = fold(w);
     if (!capital(w) && !uncased(w)) return m;
     if (known.words.has(f) || (f.includes("-") && f.split("-").some((x) => known.words.has(x)))) return cut + HELD;
-    if (!known.everyday.has(f)) return m;
+    if (!known.everyday.has(f) && !ours(f)) return m;
     const end = at + m.length, before = all.slice(Math.max(0, at - 42), at), after = all.slice(end, end + 42), next = /^[ \t]([\p{L}\p{M}'’-]+)/u.exec(after)?.[1], last = /([\p{L}\p{M}'’-]+)[ \t]$/u.exec(before)?.[1];
     if ((next && known.pairs.has(`${f} ${fold(next)}`)) || (last && known.pairs.has(`${fold(last)} ${f}`))) return cut + HELD;
+    // "Emma Clarke" goes at Emma, and "Emma" alone is the company.
+    if (ours(f)) return m;
     if (/,[ \t]{1,3}$/.test(before) && /^[ \t]*(?:$|[.!?…])/.test(after)) return cut + HELD;
     return at < 42 && /^[ \t>]*$/.test(before) && /^,(?:\s|$)/.test(after) && !MONTHS.has(f) ? cut + HELD : m;
   };
@@ -282,6 +307,9 @@ function without(line: string, known: Known, gone: Count): string {
     if (/\p{Script=Katakana}/u.test(m)) return known.runs.has(m) ? HELD : m;
     let out = "", at = 0;
     while (at < m.length) {
+      // The company's own name is never cut into.
+      const own = company.runs.find((c) => m.startsWith(c, at));
+      if (own) { out += own; at += own.length; continue; }
       let n = Math.min(known.longest, m.length - at);
       while (n > 1 && !known.runs.has(m.slice(at, at + n))) n--;
       if (n > 1) { out += HELD; at += n; } else out += m[at++];
@@ -290,60 +318,88 @@ function without(line: string, known: Known, gone: Count): string {
   };
   const all = line.split(LINKED).map((part, i) => { if (i % 2 || !part) return part ?? ""; const l = known.words.size || known.everyday.size ? part.replace(EVERYWHERE, word) : part; return known.runs.size ? l.replace(RUNS, run) : l; }).join("");
   // "Petra Schulz" goes whole when only "Petra" is known.
-  return all === line ? line : all.replace(/\uE000(?:[ \t]\p{Lu}[\p{L}\p{M}'’-]{1,40}){1,2}/gu, (m) => { const words = m.slice(2).split(/[ \t]/), n = words.findIndex((w) => common(w) || THINGS.has(bare(w)) || EVERYDAY.has(bare(w))); return n < 0 ? HELD : `${HELD}${words.slice(n).map((w) => ` ${w}`).join("")}`; }).replace(/\uE000(?:[ \t]\uE000)*/g, () => gone("names"));
+  return all === line ? line : all.replace(/\uE000(?:[ \t]\p{Lu}[\p{L}\p{M}'’-]{1,40}){1,2}/gu, (m) => { const words = m.slice(2).split(/[ \t]/), n = words.findIndex((w) => common(w) || ours(w) || THINGS.has(bare(w)) || EVERYDAY.has(bare(w)) || PRODUCT.test(w) || known.firms.has(fold(w))); return n < 0 ? HELD : `${HELD}${words.slice(n).map((w) => ` ${w}`).join("")}`; }).replace(/\uE000(?:[ \t]\uE000)*/g, () => gone("names"));
 }
+
+/** What stands after a company's name and not after a person's: "Beanline Support", "Beanline GmbH", "Google Pay", "Samsung TVs". */
+const PRODUCT = /^(?:Pay|Maps?|Drive|Home|Watch|Store|Shop|App|Apps|TVs?|Cards?|Accounts?|Cloud|Music|Play|Pro|Plus|Premium|Phones?|Wallet|Prime|Express|Warranty|Website|Newsletter)$|\p{Lu}{2}|\p{N}/u;
+const STOP = String.raw`(?![\p{L}\p{N}])`, FIRMS = [
+  new RegExp(String.raw`(?<![\p{L}\p{M}\p{N}_])((?:\p{Lu}[\p{L}\p{M}'’-]{0,40}[ \t]){1,3})(?:Ltd|LTD|Limited|LLC|Inc|GmbH|AG|KG|UG|SARL|SAS|SA|SL|BV|NV|PLC|plc|Corp|Company|Oy|AB|SRL)${STOP}`, "gu"),
+  new RegExp(String.raw`(?<![\p{L}\p{M}\p{N}_])(\p{Lu}[\p{L}\p{M}'’-]{0,40}[ \t])(?:[Tt]eam|[Ss]upport|[Cc]rew|[Ss]taff|[Ss]ervice|[Cc]ustomer (?:[Cc]are|[Ss]ervice)|Kundenservice|Kundendienst|Pay|Maps|Drive|Home|Watch|Store|Shop|Apps?|TVs?|Cards?|Accounts?|Cloud|Music|Play|Pro|Plus|Premium|Phones?|Wallet|Prime|Express|Warranty|Website|Newsletter)${STOP}`, "gu"),
+];
+/** What a list of facts starts its lines with. Two people never do, so "Weight: 2 kg" over "Material: steel" isn't a chat. */
+const FACTS = new Set((`light button weight height width length depth material brand city town county state country region street postcode zip plan quantity qty serial sku pattern style fabric finish capacity voltage plug pack contents ingredients allergens fit
+farbe größe gewicht höhe breite länge marke stadt land straße menge taille couleur poids hauteur largeur marque ville pays color talla peso altura ancho marca ciudad país`).split(/\s+/));
 
 function names(lines: string[], gone: Count, known: Known): string[] {
   const breaks = (l: string) => MARKER.test(l) || REPLY.test(l);
+  for (const l of lines) for (const re of FIRMS) for (const m of l.matchAll(re)) for (const w of m[1]!.trim().split(/[ \t]/)) if (!common(w)) known.firms.add(fold(w.replace(/['’]s$/u, "")));
   // Which lines open a message, and whether the text is a chat: somebody speaks at a time, twice, or as "Agent:".
-  const opens = new Set<number>(), labels = new Map<string, number>();
-  let chat = false, first = true;
+  const opens = new Set<number>(), labels = new Map<string, number>(), talk = new Set<number>();
+  let chat = false, first = true, above: { i: number; who: string; sum: boolean } | null = null;
   lines.forEach((l, i) => {
-    if (breaks(l)) { first = true; return; }
+    if (breaks(l)) { first = true; above = null; return; }
     if (first && l.trim()) { opens.add(i); first = false; }
-    const s = HEAD.test(l) ? null : SPEAKER.exec(l);
+    const s = HEAD.test(l) ? null : SPEAKER.exec(l), who = s ? s[2]! : /^[ \t>*]*(?:\[name\](?:[ \t]*\([^()]*\))?|agent|customer|client)[ \t]*:/i.test(l) ? "" : null;
+    // Two different speakers on lines that follow each other are a chat.
+    if (l.trim()) {
+      const sum = /^[\s\p{Sc}]*\p{N}/u.test(l.slice(s?.[0].length ?? 0)), says = who === "" || (who !== null && capital(who) && speaks(who) && !who.toLowerCase().split(/[ \t]+/).some((w) => THINGS.has(w) || FACTS.has(w)));
+      if (says && above && above.who !== who && !(sum && above.sum)) { talk.add(above.i); talk.add(i); }
+      above = says ? { i, who: who!, sum } : null;
+    }
     if (!s) return;
     if (/\d:\d\d/.test(s[1]! + s[3]!) || SIDE.test(s[2]!)) chat = true;
     labels.set(s[2]!, (labels.get(s[2]!) ?? 0) + 1);
   });
-  const thing = (label: string) => label.toLowerCase().split(/[ \t]+/).some((w) => THINGS.has(w));
+  // A list of facts has many different labels and none of them twice.
+  if (labels.size > 3 && [...labels.values()].every((n) => n === 1)) talk.clear();
+  const thing = (label: string) => label.toLowerCase().split(/[ \t]+/).some((w) => THINGS.has(w) || FACTS.has(w));
   /** Like `nameEnd`, and also a name that is an everyday word when nothing follows it: "Hi Will,". */
   const until = (l: string, at: number, whole = false): number => {
     const end = nameEnd(l, at, whole);
     if (end > 0) return end;
     const w = /^\p{Lu}[\p{L}\p{M}]{1,20}(?=[ \t]*(?:[,.!:;]|$))/u.exec(l.slice(at, at + 40))?.[0];
-    return w && EVERYDAY.has(bare(w)) ? at + w.length : -1;
+    return w && everyday(w) ? at + w.length : -1;
   };
-  const isName = (t: string, most: number) => !SIGNS.test(t) && !COMPANY.test(t.trim()) && (onlyName(t, most) || (capital(t.trim()) && EVERYDAY.has(bare(t.trim()))));
+  const isName = (t: string, most: number) => !SIGNS.test(t) && !COMPANY.test(t.trim()) && (onlyName(t, most) || (capital(t.trim()) && everyday(t.trim())));
   const out = lines.map((line, i) => {
     if ((line.length > 0 && !/\p{L}/u.test(line)) || MARKER.test(line)) return line;
     const run = (all: string) => { const left = named(all, () => ""); if (left !== all) learn(known, all.slice(left.trimEnd().length)); return named(all, gone); };
-    let l = line.replace(BEFORE_MAIL, (_m, all: string, rest: string) => run(all) + rest).replace(WROTE, run).replace(ADDRESSED, (m) => { if (NO_ONE.has(m)) return m; learn(known, m); return gone("names"); });
-    const put = (from: number, end: number, lower = false) => { if (!OF_TEAM.test(l.slice(end, end + 20))) learn(known, l.slice(from, end), lower); l = l.slice(0, from) + gone("names") + l.slice(end); };
+    let l = line.replace(BEFORE_MAIL, (_m, all: string, rest: string) => run(all) + rest).replace(WROTE, run).replace(ADDRESSED, (m) => { if (NO_ONE.has(m) || ownRun(m)) return m; learn(known, m, false, true); return gone("names"); });
+    /** `sure` is what the text itself calls a name. Anywhere else the company's own name stays. */
+    const put = (from: number, end: number, lower = false, sure = false) => { if (!sure && onlyOurs(l.slice(from, end))) return; if (!OF_TEAM.test(l.slice(end, end + 20))) learn(known, l.slice(from, end), lower, sure); l = l.slice(0, from) + gone("names") + l.slice(end); };
     if (SIGNS.test(l)) return l;
     const told: [number, number][] = [];
-    for (const m of l.matchAll(CALLED)) { const at = m.index + m[0].length, end = until(l, at); if (end > 0) told.push([at, end]); }
+    const sure = new Set<number>();
+    for (const m of l.matchAll(CALLED)) { const at = m.index + m[0].length, end = until(l, at); if (end > 0) { told.push([at, end]); sure.add(at); } }
     for (const m of l.matchAll(TITLED)) {
-      const end = nameEnd(l, m.index), one = /^[\p{L}\p{M}'’-]+/u.exec(l.slice(m.index + m[0].length, m.index + m[0].length + 42))![0];
-      if (end > m.index + m[0].length && (!common(one) || EVERYDAY.has(bare(one))) && !(m[0].startsWith("M.") && /(?:size|größe|taille|talla|in|an?|[SLX])[ \t]$/iu.test(l.slice(Math.max(0, m.index - 8), m.index)))) told.push([m.index, end]);
+      // "meine Frau von der Arbeit" is no title.
+      if (/^\p{Ll}/u.test(l.slice(m.index + m[0].length)) && /(?:^|[^\p{L}])(?:[MmDdSs]ein|[Ii]hr|[Uu]nser|[Ee]ure?|[Ee]in|[Dd]ie|[Dd]er)\p{Ll}{0,2}[ \t]$/u.test(l.slice(Math.max(0, m.index - 10), m.index))) continue;
+      const end = nameEnd(l, m.index), one = /\p{Lu}[\p{L}\p{M}'’-]*/u.exec(l.slice(m.index + m[0].length, m.index + m[0].length + 60))![0];
+      if (end > m.index + m[0].length && (!common(one) || everyday(one)) && !(m[0].startsWith("M.") && /(?<!\p{L})(?:size|größe|taille|talla|in|an?|[SLX])[ \t]$/iu.test(l.slice(Math.max(0, m.index - 8), m.index)))) { told.push([m.index, end]); sure.add(m.index); }
     }
     for (const m of l.matchAll(INTRO)) {
-      const at = m.index + m[0].length, end = capital(l.slice(at, at + 2)) ? nameEnd(l, at) : -1, said = end > 0 ? l.slice(at, end) : "";
-      if (said && !thing(said) && !NATIONS.has(bare(said.split(/[ \t]/)[0]!)) && (/[ \t]/.test(said) || ONE_MORE.test(l.slice(end, end + 14)))) told.push([at, end]);
+      const at = m.index + m[0].length, end = capital(l.slice(at, at + 2)) ? until(l, at) : -1, said = end > 0 ? l.slice(at, end) : "";
+      if (said && !thing(said) && !NATIONS.has(bare(said.split(/[ \t]/)[0]!)) && (/[ \t]/.test(said) || (SELF.test(m[0]) && !STATES.test(said) && ENDS.test(l.slice(end, end + 6))) || ONE_MORE.test(l.slice(end, end + 14)))) { told.push([at, end]); if (SELF.test(m[0])) sure.add(at); }
+    }
+    for (const m of l.matchAll(THANKED)) {
+      const at = m.index + m[0].length, end = capital(l.slice(at, at + 2)) ? until(l, at) : -1, said = end > 0 ? l.slice(at, end) : "";
+      // "Thanks DHL, it came" thanks a company.
+      if (said && !thing(said) && /^[ \t]*[,.!]/.test(l.slice(end, end + 4)) && !(/^\p{Lu}{2,}$/u.test(said) && !/^\p{Lu}{2}/u.test(m[2]!))) told.push([at, end]);
     }
     for (const m of l.matchAll(HERE)) {
       const at = m.index + m[1]!.length + m[2]!.length, said = m[3]!.trim();
       if (capital(said) && onlyName(said, 3) && !thing(said) && !said.split(/[ \t]+/).some(common) && (/[ \t]/.test(said) || /^(?:,|[ \t](?:from|again))/.test(l.slice(m.index + m[0].length, m.index + m[0].length + 6)))) told.push([at, at + said.length]);
     }
     let edge = Infinity;
-    for (const [from, end] of told.sort((a, b) => b[1] - a[1] || a[0] - b[0])) if (end <= edge) { put(from, end); edge = from; }
+    for (const [from, end] of told.sort((a, b) => b[1] - a[1] || a[0] - b[0])) if (end <= edge) { put(from, end, false, sure.has(from)); edge = from; }
     const head = HEAD.exec(l), speaker = head ? null : SPEAKER.exec(l);
     if (head) { const end = until(l, head[0].length, true); if (end > 0 && (!/^\p{Ll}/u.test(l.slice(head[0].length)) || !/customer|client|contact|agent/i.test(head[0]))) put(head[0].length, end); }
     // Where what somebody says starts, so a greeting in a chat is seen as well.
     let body = speaker ? speaker[0].length : /^[ \t]*agent[ \t]*:/i.test(l) ? l.indexOf(":") + 1 : 0;
     if (speaker) {
       // "Tom (Support)" keeps what he does.
-      const label = speaker[2]!, who = label.replace(/[ \t]*\([^()]*\)$/, ""), timed = /\d:\d\d/.test(speaker[1]! + speaker[3]!), known = timed || ((chat || opens.has(i) || (labels.get(label) ?? 0) > 1) && !thing(who));
+      const label = speaker[2]!, who = label.replace(/[ \t]*\([^()]*\)$/, ""), timed = /\d:\d\d/.test(speaker[1]! + speaker[3]!), known = timed || ((chat || talk.has(i) || opens.has(i) || (labels.get(label) ?? 0) > 1) && !thing(who));
       if (who && known && speaks(who)) { const long = l.length; put(speaker[1]!.length, speaker[1]!.length + who.length, /[_.]/.test(who)); body += l.length - long; }
     }
     const posted = POSTED.exec(l);
@@ -364,11 +420,11 @@ function names(lines: string[], gone: Count, known: Known): string[] {
     if (alone && capital(alone[2]!) && isName(alone[2]!, 3)) put(alone[1]!.length, alone[1]!.length + alone[2]!.length);
     return l;
   });
-  const swap = (i: number, whose: boolean) => { out[i] = out[i]!.replace(/^([ \t>]*(?:[-–—~][ \t]*)?)([\s\S]*?)(\s*)$/, (_m, a: string, name: string, b: string) => { if (whose) learn(known, name); return a + gone("names") + b; }); };
+  const swap = (i: number, whose: boolean) => { out[i] = out[i]!.replace(/^([ \t>]*(?:[-–—~][ \t]*)?)([\s\S]*?)(\s*)$/, (_m, a: string, name: string, b: string) => { if (onlyOurs(name)) return a + name + b; if (whose) learn(known, name); return a + gone("names") + b; }); };
   /** Takes the name out of "Jess Miller, Support". */
   const signs = (i: number, sure: boolean): boolean => {
     const m = WITH_JOB.exec(out[i]!.trimEnd());
-    if (!m || !isName(m[2]!, 3) || m[4]!.split(/\s+/).length > 5 || !(sure || JOB.test(m[4]!))) return false;
+    if (!m || onlyOurs(m[2]!) || !isName(m[2]!, 3) || m[4]!.split(/\s+/).length > 5 || !(sure || JOB.test(m[4]!))) return false;
     learn(known, m[2]!);
     out[i] = m[1]! + gone("names") + out[i]!.slice(m[1]!.length + m[2]!.length);
     return true;
@@ -380,28 +436,32 @@ function names(lines: string[], gone: Count, known: Known): string[] {
     for (let n = i + 1; n < out.length && n <= i + 6 && found < 2; n++) {
       const l = out[n]!, t = l.trim(), words = t.split(/\s+/);
       if (!t) continue;
-      if (breaks(l)) break;
+      if (breaks(l) || SIGNS.test(l)) break;
       if (/^[>\s–—~-]*\[name\]/.test(l)) { found++; continue; }
       if (hasMark(l) || COMPANY.test(t)) continue;
       if (!found && signs(n, true)) { found++; continue; }
+      if (onlyOurs(t)) continue;
       const short = t.length <= 40 && words.length <= 5 && !/[.?!:]$/.test(t.replace(/(?<!\p{L})\p{L}\.$/u, "")) && !/\p{N}/u.test(t) && /\p{L}/u.test(t), will = !found && isName(t, 1);
       if (!short || (!will && words.some((w) => common(w) && !(found && /^(?:of|and|for|at|in|customer|support|service|team|manager)$/i.test(w))))) break;
       swap(n, !found && isName(t, 4)); found++;
     }
   }
   // A name alone at the very end of a message, and one right above an address. One word needs the sentence before it to be over: "Update" can end a list.
-  let below: string | null = null, end = true;
+  // Up to two lines under it can say the team or the company: "Tom" over "Beanline Support".
+  const team = (l: string) => { const t = l.trim(), words = t.split(/\s+/); return capital(t) && t.length <= 40 && words.length <= 5 && !/[.?!:,;]$/.test(t.replace(/(?:Ltd|Inc|Co)\.$/, "")) && !/\p{N}/u.test(t) && !hasMark(t) && (COMPANY.test(t) || JOB.test(t) || onlyOurs(t)); };
+  let below: string | null = null, end = true, foot = 0;
   for (let i = out.length - 1; i >= 0; i--) {
     const l = out[i]!;
-    if (breaks(l)) { end = true; below = null; continue; }
+    if (breaks(l)) { end = true; below = null; foot = 0; continue; }
     if (!l.trim()) { if (below !== null) below = ""; continue; }
     const t = l.replace(/^[ \t>]*(?:[-–—~][ \t]*)?/, ""), above = below !== null && /^[ \t>]*\[address\]/.test(below), last = end && out.slice(Math.max(0, i - 4), i).some((x) => x.trim() && !breaks(x));
     const over = /\s/.test(t.trim()) || /^\s*$|[.!?…。][ \t]*$/.test(out[i - 1] ?? "");
     if (!hasMark(l) && !SIGNS.test(l) && !COMPANY.test(t.trim())) {
-      if ((above || (last && over)) && onlyName(t, above ? 4 : 3) && !t.split(/\s+/).some(common)) swap(i, true);
+      if ((above || (last && over)) && onlyName(t, above ? 4 : 3) && !t.split(/\s+/).some(common) && !onlyOurs(t)) swap(i, true);
       else if (last) signs(i, false);
     }
-    end = false; below = l;
+    end = end && foot < 2 && out[i] === l && team(l); if (end) foot++;
+    below = l;
   }
   if (!known.words.size && !known.everyday.size && !known.runs.size) return out;
   return out.map((l) => { const ours = MARKER.exec(l); return REPLY.test(l) ? l : ours ? ours[1]! + without(ours[2]!, known, gone) + ours[3]! : without(l, known, gone); });
@@ -444,10 +504,16 @@ function once(text: string, removed: Removed, known: Known): string {
 /**
  * The text without the personal details it can find, each replaced by what it was. Taking one out can uncover another, so it goes on until nothing changes:
  * what comes back always passes `scrubbed`. A name found in one place goes everywhere, and what was found in one round is remembered in the next.
+ * `companyName` is what the form says the company is called. It stays where it stands alone. Where it is part of a person's name ("Emma Clarke" at Emma), it goes with the name, there and nowhere else.
  */
-export function scrubSupport(text: string): { text: string; removed: Removed } {
+export function scrubSupport(text: string, companyName = ""): { text: string; removed: Removed } {
+  const own = companyName.slice(0, 200).match(NAME) ?? [], before = company;
+  company = { words: new Set(own.filter((w) => !close.test(w)).flatMap((w) => [fold(w), ...fold(w).split("-")])), runs: own.filter((w) => close.test(w)).sort((a, b) => b.length - a.length) };
+  try { return scrub(text); } finally { company = before; }
+}
+function scrub(text: string): { text: string; removed: Removed } {
   const removed: Removed = { emails: 0, phones: 0, cards: 0, numbers: 0, addresses: 0, links: 0, names: 0 };
-  const known: Known = { words: new Set(), everyday: new Set(), pairs: new Set(), runs: new Set(), longest: 0 };
+  const known: Known = { words: new Set(), everyday: new Set(), pairs: new Set(), runs: new Set(), longest: 0, firms: new Set() };
   let now = text;
   for (let i = 0; i < PASSES; i++) {
     const next = once(now, removed, known);
@@ -458,8 +524,8 @@ export function scrubSupport(text: string): { text: string; removed: Removed } {
   removed.numbers++;
   return { text: MARKS.numbers, removed };
 }
-/** Whether a text has nothing left that `scrubSupport` would take out. A server refuses any other. */
-export const scrubbed = (text: string): boolean => scrubSupport(text).text === text;
+/** Whether a text has nothing left that `scrubSupport` would take out. A server refuses any other. Give it the same company, or its name may count as left. */
+export const scrubbed = (text: string, companyName = ""): boolean => scrubSupport(text, companyName).text === text;
 
 const TITLES_OF: [keyof Removed, one: string, many: string][] = [["emails", "email address", "email addresses"], ["phones", "phone number", "phone numbers"], ["cards", "card number", "card numbers"], ["numbers", "other number", "other numbers"], ["addresses", "postal address", "postal addresses"], ["links", "link", "links"], ["names", "name", "names"]];
 /** What was taken out, in a line. */

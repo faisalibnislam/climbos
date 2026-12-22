@@ -47,6 +47,12 @@ describe("the writer of the new types' reports", () => {
     expect(told).not.toMatch(/in the support reply: |not its design/);
     for (const r of await played(s)) expect(r).not.toMatch(/\bbot\b|chatbot|first names/i);
   });
+  it("knows that the marks in a support text are the study's, and so does the customer", async () => {
+    const s = subject("support", { text: "=== Exchange 1 ===\nWhere is order [number]?\n--- reply ---\nHi [name], it left today." });
+    expect(await analyse(as(s, ["/"]))).toContain("Words in square brackets, such as [name] or [number], stand for personal details the study took out. In the real message the details were there, so never report the marks or call the reply a template because of them.");
+    expect(E.KINDS.support!.study).toContain("Words in square brackets, such as [name] or [number], stand for personal details the study took out. In the real message the details were there, so read them as if they were.");
+    for (const type of ["brandVoice", "aiAnswer", "sequence"] as const) expect(E.KINDS[type]!.study).not.toContain("[name]");
+  });
   it("knows the brand an answer should name, which no buyer does before the end", async () => {
     const s = subject("aiAnswer", { fields: { category: "payroll", rivals: "Bolting" } }), answer = (words: string): E.Asked => ({ question: "Which payroll?", answer: words, sources: [], searches: 0, at: "2026-12-22T10:00:00Z", model: "m" });
     const told = await analyse(as(s, ["/"], { answers: Object.fromEntries(run.visits.map((v, i) => [v.id, answer(i ? "Take Bolting because it is quick" : "Take Tidewell")])) }));

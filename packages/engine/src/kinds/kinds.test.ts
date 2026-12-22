@@ -747,7 +747,8 @@ Being honest`);
     expect(made("appListing")).toBe(`The study made the store, the other apps and their order.${rest}store or the others.`);
     expect(made("youtube")).toBe(`The study made the video app, the other videos and their order.${rest}video app or the others.`);
     expect(made("aiAnswer")).toBe("The study made the page around the answer. The answer itself was written by an AI assistant, not by the brand, so report what it says and never how it is written.");
-    for (const type of ["brandVoice", "support"] as const) expect(made(type)).toBe("The study made the page around the text. Don't report problems with it.");
+    expect(made("support")).toMatch(/^The study made the page around the text\. Don't report problems with it\. Words in square brackets/);
+    expect(made("brandVoice")).toBe("The study made the page around the text. Don't report problems with it.");
     for (const type of ["sequence", "productEmail"] as const) expect(made(type)).toBe(made("pressRelease"));
   });
 
@@ -760,7 +761,7 @@ Being honest`);
 
   it("the seven mark their own words", () => {
     const marks = SEVEN.map((type) => promptsMark({ ...site, subject: subjectOf(type) }));
-    expect(marks).toEqual(["09b5a6917d549c0d", "1f65b3c93b7bc375", "32dddf0311d5c91f", "0cd3459880ecc384", "20de25f031dd25f8", "f9e32b1b4518fe73", "ea6776e9bc9a3179"]);
+    expect(marks).toEqual(["09b5a6917d549c0d", "1f65b3c93b7bc375", "32dddf0311d5c91f", "0cd3459880ecc384", "20de25f031dd25f8", "f9e32b1b4518fe73", "8bd6964b75312f0b"]);
     const pinned = ["1b556a5b8b6d6533", "7136afd0365bde2c", "97b5ef5a602ee94a", "ac038b97024b3893", "e1ab6bc03d6c94c0", "d9ae87c85dd31034", "5b3ce265ffa2703d", "9c0140d9ec4dde59", "1466252c12f58744", "17db937b8ce0b5e7", "7205e1ae345bce92", "e25f0c8556201631", "0d2d01440e2478c4", "e0f06a1eb6106a1e", "2801131a4300e59e"];
     expect(new Set([...marks, ...pinned]).size).toBe(22);
     for (const type of SEVEN) expect(() => KINDS[type]!.closing?.({ type: "searchAd", title: "", files: [], fields: {} })).not.toThrow();
