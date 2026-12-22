@@ -52,8 +52,8 @@ function largerOf(src: string, alt: string, { width, height }: { width: number; 
 }
 
 /** The subject's sheets, its pictures added to `out`, and how many sheets it has in all. */
-function leavesOf(subject: Subject, files: SceneFile[], view: Viewer, out: Map<string, SceneFile>): { leaves: Leaf[]; total: number; plain: boolean } {
-  const { file } = readDoc(subject), Noun = view.noun === "slide" ? "Slide" : "Page";
+function leavesOf(subject: Subject, files: SceneFile[], view: Viewer, out: Map<string, SceneFile>, ready?: DocSheet[]): { leaves: Leaf[]; total: number; plain: boolean } {
+  const file = ready ? null : readDoc(subject).file, Noun = view.noun === "slide" ? "Slide" : "Page";
   const drawn = (f: SceneFile, n: number, text: string): Leaf => {
     if (f.late) return { title: "", html: fault("This page took too long to draw.", view.thing), read: false };
     const size = pictureSize(f.bytes, f.mime, PAGE_PICTURE);
@@ -72,7 +72,7 @@ function leavesOf(subject: Subject, files: SceneFile[], view: Viewer, out: Map<s
     return { leaves: all.slice(0, MOST_SHEETS).map((f, i) => drawn(f, i + 1, texts[pageNo(f) - 1]?.text ?? "")), total: all.length, plain: false };
   }
   // A deck is always a file. Only a document can be pasted.
-  const read = file ? docOf(files, file.name) : view.noun === "page" ? textDoc(subject.text ?? "") : null;
+  const read = ready ? { sheets: ready, total: ready.length } : file ? docOf(files, file.name) : view.noun === "page" ? textDoc(subject.text ?? "") : null;
   if (!read) return { leaves: [], total: 0, plain: false };
   // The scene gives each picture an address of its own, so a name from a file never becomes one.
   const paths = new Map<string, string>();
@@ -127,8 +127,8 @@ main .note{margin:0 0 14px;padding:10px 14px;border-radius:8px;background:#f4f5f
 `;
 
 /** A deck or a document as pages with links between them. Throws "unread" when there is nothing at all to see or read, so it never plays blank. */
-export function sheetsScene(subject: Subject, files: SceneFile[], view: Viewer): Scene {
-  const out = new Map<string, SceneFile>(), { leaves, total, plain } = leavesOf(subject, files, view, out);
+export function sheetsScene(subject: Subject, files: SceneFile[], view: Viewer, ready?: DocSheet[]): Scene {
+  const out = new Map<string, SceneFile>(), { leaves, total, plain } = leavesOf(subject, files, view, out, ready);
   if (!leaves.some((l) => l.read)) throw new Error("unread");
   const Noun = view.noun === "slide" ? "Slide" : "Page", last = leaves.length, css = CSS + view.css, listed = last > 1;
   const bar = (inside: string) => `<nav aria-label="${Noun}s">${inside}</nav>`, link = (to: string, words: string) => `<a href="${to}">${words}</a>`;

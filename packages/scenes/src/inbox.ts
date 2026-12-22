@@ -93,7 +93,7 @@ const PHONE = `.ptop{position:sticky;top:0;z-index:1;background:#fff;padding:12p
 const DARK = `@media (prefers-color-scheme: dark){body{background:#16171a;color:#e6e7ea}.top,.side,.bar,.row,.ptop,.fld{border-color:#2a2c31}.ptop{background:#16171a}.search input{background:#222429;border-color:#34373d}.side a,.row,.bar a,.bar button,.face{color:#d5d7db}.side .f{color:#6b7078}.side .on{background:#1c2d4a;color:#8fb4f5}.bar .back{color:#8fb4f5}.bar .send,.btn{color:#fff}.pre,.when,.addr,.to,.lbl,.empty{color:#9a9fa7}.sub,.unread .who,.unread .sub,.unread .when{color:#f1f2f4}.face{background:#2a2d33}.row:hover,.bar a:hover{background:#1f2125}.letter{border-color:#2a2c31}}`;
 
 type Row = { from: string; address: string; subject: string; preview: string; time: string; unread: boolean; href: string };
-type Ctx = { device: Device; css: string; unread: number };
+type Ctx = { device: Device; css: string; unread: number; /** Where this inbox's list is. */ home: string };
 
 const initial = (name: string) => escape(([...name.trim()][0] ?? "?").toUpperCase());
 
@@ -102,9 +102,9 @@ function doc(c: Ctx, title: string, body: string, o: { full?: boolean; css?: str
   const head = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><meta name="color-scheme" content="light dark"><title>${escape(title)}</title>${style}</head>`;
   if (c.device === "phone") return `${head}<body${o.full ? ` class="full"` : ""}>${body}</body></html>`;
   const folders = ["Starred", "Sent", "Drafts", "Spam", "Trash"].map((f) => `<span class="f" aria-disabled="true">${f}</span>`).join("");
-  return `${head}<body class="full"><header class="top"><span class="name">Mail</span>${search()}</header><div class="app"><nav class="side"><a class="on" href="/">Inbox<span class="count">${c.unread}</span></a>${folders}</nav><main class="main">${body}</main></div></body></html>`;
+  return `${head}<body class="full"><header class="top"><span class="name">Mail</span>${search(c)}</header><div class="app"><nav class="side"><a class="on" href="${c.home}">Inbox<span class="count">${c.unread}</span></a>${folders}</nav><main class="main">${body}</main></div></body></html>`;
 }
-const search = () => `<form class="search" action="/" method="get" role="search"><input name="q" type="text" placeholder="Search mail" aria-label="Search mail" autocomplete="off"></form>`;
+const search = (c: Ctx) => `<form class="search" action="${c.home}" method="get" role="search"><input name="q" type="text" placeholder="Search mail" aria-label="Search mail" autocomplete="off"></form>`;
 
 function list(c: Ctx, rows: Row[]): string {
   const row = (r: Row) => {
@@ -113,14 +113,14 @@ function list(c: Ctx, rows: Row[]): string {
     return `<a class="${cls}" href="${r.href}"><span class="face" aria-hidden="true">${initial(r.from)}</span><span class="txt"><span class="line"><span class="who" dir="auto">${escape(r.from)}</span><span class="dot"></span><span class="when">${r.time}</span></span><span class="sub" dir="auto">${escape(r.subject)}</span><span class="pre" dir="auto">${escape(r.preview)}</span></span></a>`;
   };
   const body = `<div class="list">${rows.map(row).join("")}</div>`;
-  return doc(c, "Inbox", c.device === "phone" ? `<header class="ptop"><h1>Inbox</h1>${search()}</header>${body}` : body);
+  return doc(c, "Inbox", c.device === "phone" ? `<header class="ptop"><h1>Inbox</h1>${search(c)}</header>${body}` : body);
 }
 
 // The sender line under the subject, as a mail app shows it.
 const head = (subject: string, name: string, address: string, time: string) =>
   `<div class="head"><h1 dir="auto">${escape(subject)}</h1><div class="from"><span class="face" aria-hidden="true">${initial(name)}</span><div class="id"><b dir="auto">${escape(name)}</b>${address ? ` <span class="addr">&lt;${escape(address)}&gt;</span>` : ""}<div class="to">to me</div></div><span class="when">${time}</span></div></div>`;
 const back = (href: string, label: string) => `<header class="bar"><a class="back" href="${href}">${label}</a></header>`;
-const done = (c: Ctx, title: string, words: string) => doc(c, title, `${back("/", "‹ Inbox")}<div class="done"><p>${words}</p><a class="btn" href="/">Back to Inbox</a></div>`, { full: true });
+const done = (c: Ctx, title: string, words: string) => doc(c, title, `${back(c.home, "‹ Inbox")}<div class="done"><p>${words}</p><a class="btn" href="${c.home}">Back to Inbox</a></div>`, { full: true });
 
 /** Where a link in the email would have gone, said plainly. */
 function linkWords(href: string): string {
@@ -155,19 +155,47 @@ export function isUnsubscribe(href: string, text: string, header: string | null)
   return targets.includes(href.trim());
 }
 
+/** Stands in for the address of a link that is taken out of an email. */
+const NOWHERE = "/nowhere";
 const html = (bytes: string): SceneFile => ({ name: "page.html", mime: "text/html", bytes: new TextEncoder().encode(bytes) });
 
+const subjectOf = (email: Email, spare = "") => email.subject.trim() || spare.trim() || "(no subject)";
+const senderOf = (email: Email) => email.fromName.trim() || email.fromAddress.trim() || "Unknown sender";
+
+/** One day of a sequence: `under` is where its pages are, `seed` picks its other emails, `title` is what its email's page is called, and `earlier` are the emails that came before, `days` ago, each a page of its own at `href`. */
+export type InboxDay = { under?: string; seed?: string; title?: string; earlier?: { email: Email; days: number; href: string }[] };
+
+/** The day in December each inbox is opened on, which its own times fit: a Monday, or a Wednesday at work. Days before it that are nearer than `named` are called by their name. */
+const TODAY: Record<InboxType, { date: number; named: number }> = { personal: { date: 22, named: 5 }, work: { date: 24, named: 7 }, press: { date: 22, named: 4 } };
+const dateOf = (inbox: InboxType, age: number) => new Date(Date.UTC(2025, 11, TODAY[inbox].date - age));
+/** How many days ago a time of the inbox's own rows is. */
+function ageOf(inbox: InboxType, time: string): number {
+  if (/M$/.test(time)) return 0;
+  if (time === "Yesterday") return 1;
+  for (let age = 2; age < 40; age++) if (time === dayName(inbox, age) || time === dayDate(inbox, age)) return age;
+  return 0;
+}
+const dayName = (inbox: InboxType, age: number) => dateOf(inbox, age).toLocaleDateString("en-US", { weekday: "short", timeZone: "UTC" });
+const dayDate = (inbox: InboxType, age: number) => dateOf(inbox, age).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
+const whenOf = (inbox: InboxType, age: number, today: string) => (age <= 0 ? today : age === 1 ? "Yesterday" : age < TODAY[inbox].named ? dayName(inbox, age) : dayDate(inbox, age));
+
 /** The inbox for an email kind: a list of 9, the email itself, reply, spam, delete, each link, and each other email. */
-export function inboxScene(subject: Subject, files: SceneFile[], device: Device, email: Email, inbox: InboxType = "personal"): Scene {
-  const seed = subject.fields.seed ?? subject.title;
-  const title = email.subject.trim() || subject.title.trim() || "(no subject)";
-  const name = email.fromName.trim() || email.fromAddress.trim() || "Unknown sender";
+export function inboxScene(subject: Subject, files: SceneFile[], device: Device, email: Email, inbox: InboxType = "personal", o: InboxDay = {}): Scene {
+  const under = o.under ?? "", IN = Object.fromEntries(Object.entries(INBOX).map(([k, p]) => [k, under + p])) as Record<keyof typeof INBOX, string>;
+  const seed = o.seed ?? subject.fields.seed ?? subject.title;
+  const title = subjectOf(email, subject.title), name = senderOf(email);
   const others = fillers(seed, inbox, undefined, title);
   const at = Math.min(1 + Math.floor(mulberry32(hash(`row:${seed}`))() * 5), others.length);
-  const rows: Row[] = others.map((f, i) => ({ ...f, href: `${INBOX.other}${i + 1}` }));
-  rows.splice(at, 0, { from: name, address: email.fromAddress, subject: title, preview: previewOf(email), time: "", unread: true, href: INBOX.email });
+  const rows: Row[] = others.map((f, i) => ({ ...f, href: `${IN.other}${i + 1}` }));
+  rows.splice(at, 0, { from: name, address: email.fromAddress, subject: title, preview: previewOf(email), time: "", unread: true, href: IN.email });
   rows.forEach((r, i) => { r.time = timeAt(inbox, i); });
-  const c: Ctx = { device, css: BASE + (device === "phone" ? PHONE : DESKTOP) + DARK, unread: rows.filter((r) => r.unread).length };
+  // What came on the days before stands where its age puts it, below the new one. Of two as old, the later email comes first.
+  const age = ageOf(inbox, rows[at]!.time), before = (o.earlier ?? []).map((e): Row & { age: number } => {
+    const old = age + e.days;
+    return { from: senderOf(e.email), address: e.email.fromAddress, subject: subjectOf(e.email), preview: previewOf(e.email), time: whenOf(inbox, old, rows[at]!.time), unread: false, href: e.href, age: old };
+  }).reverse();
+  if (before.length) rows.splice(at + 1, Infinity, ...[...rows.slice(at + 1).map((r) => ({ ...r, age: ageOf(inbox, r.time) })), ...before].sort((a, b) => a.age - b.age).map(({ age: _, ...r }) => r));
+  const c: Ctx = { device, css: BASE + (device === "phone" ? PHONE : DESKTOP) + DARK, unread: rows.filter((r) => r.unread).length, home: IN.list };
   const out = new Map<string, SceneFile>();
   const time = rows[at]!.time;
 
@@ -178,18 +206,20 @@ export function inboxScene(subject: Subject, files: SceneFile[], device: Device,
     if (!f || !isPicture(f)) return null;
     let path = shown.get(key);
     if (!path) {
-      path = `/f/${folder}/${[...shown.keys()].filter((k) => k.startsWith(`${folder}:`)).length + 1}`;
+      const n = [...shown.keys()].filter((k) => k.startsWith(`${folder}:`)).length + 1;
+      path = `${under}/f/${folder}/${n}`;
       shown.set(key, path);
-      out.set(path, { name: path.slice(3).replace("/", "-"), mime: typed(f).mime, bytes: f.bytes });
+      out.set(path, { name: `${folder}-${n}`, mime: typed(f).mime, bytes: f.bytes });
     }
     return path;
   };
-  const image = (src: string) => {
+  // Two emails can both call a picture "logo", so an earlier one's are kept apart by `of`.
+  const imageIn = (email: Email, of = "") => (src: string) => {
     if (/^cid:/i.test(src)) {
       let id = src.slice(4).trim().replace(/^<|>$/g, "");
       try { id = decodeURIComponent(id); } catch { /* keep as written */ }
       const part = email.inline.find((p) => p.cid === id) ?? email.inline.find((p) => p.cid.toLowerCase() === id.toLowerCase());
-      return picture(`cid:${part?.cid}`, "cid", part);
+      return picture(`cid:${of}${part?.cid}`, "cid", part);
     }
     // A web version's pictures were fetched by their full address, read against its link.
     let full = src;
@@ -200,29 +230,34 @@ export function inboxScene(subject: Subject, files: SceneFile[], device: Device,
     return picture(`r:${sf?.asset}`, "r", f);
   };
   // A first reading finds the links, so an unsubscribe link can go to its own page; the second draws the email.
-  const found = clean(email, { image: () => null, link: () => "/" }).links;
+  const found = clean(email, { image: () => null, link: () => IN.list }).links;
   const unsubscribes = new Set(found.flatMap((l, i) => (isUnsubscribe(l.href, l.text, email.listUnsubscribe) ? [i + 1] : [])));
-  const linkPath = (n: number) => `${unsubscribes.has(n) ? INBOX.unsubscribe : INBOX.link}${n}`;
-  const cleaned = clean(email, { image, link: linkPath });
+  const linkPath = (n: number) => `${unsubscribes.has(n) ? IN.unsubscribe : IN.link}${n}`;
+  const cleaned = clean(email, { image: imageIn(email), link: linkPath });
 
-  const bar = `<header class="bar"><a class="back" href="/">‹ Inbox</a><span class="acts"><a href="${INBOX.reply}">Reply</a><a href="${INBOX.spam}">Report spam</a><a href="${INBOX.deleted}">Delete</a></span></header>`;
-  const body = cleaned.html.trim() ? `<div class="mail">${cleaned.html}</div>` : `<p class="empty">This email has no text.</p>`;
-  out.set(INBOX.email, html(doc(c, title, `${bar}${head(title, name, email.fromAddress, time)}<div class="box">${body}</div>`, { full: true, css: cleaned.css })));
+  const bar = `<header class="bar"><a class="back" href="${IN.list}">‹ Inbox</a><span class="acts"><a href="${IN.reply}">Reply</a><a href="${IN.spam}">Report spam</a><a href="${IN.deleted}">Delete</a></span></header>`;
+  const letter = (inside: string) => `<div class="box">${inside.trim() ? `<div class="mail">${inside}</div>` : `<p class="empty">This email has no text.</p>`}</div>`;
+  out.set(IN.email, html(doc(c, o.title ?? title, `${bar}${head(title, name, email.fromAddress, time)}${letter(cleaned.html)}`, { full: true, css: cleaned.css })));
 
   const to = email.replyTo || email.fromAddress || name;
   const re = /^re:/i.test(title) ? title : `Re: ${title}`;
-  out.set(INBOX.reply, html(doc(c, re, `<form class="compose" method="post" action="${INBOX.sent}"><header class="bar"><a href="${INBOX.email}">Discard</a><span class="ttl">Reply</span><span class="acts"><button class="send" type="submit">Send</button></span></header><div class="fld"><span class="lbl">To</span><span dir="auto">${escape(to)}</span></div><div class="fld"><span class="lbl">Subject</span><span dir="auto">${escape(re)}</span></div><textarea name="reply" aria-label="Your reply" placeholder="Write your reply"></textarea></form>`, { full: true })));
-  out.set(INBOX.sent, html(done(c, "Not sent", "This study never sends email.")));
-  out.set(INBOX.spam, html(done(c, "Spam", "Moved to spam.")));
-  out.set(INBOX.deleted, html(done(c, "Deleted", "Deleted.")));
+  out.set(IN.reply, html(doc(c, re, `<form class="compose" method="post" action="${IN.sent}"><header class="bar"><a href="${IN.email}">Discard</a><span class="ttl">Reply</span><span class="acts"><button class="send" type="submit">Send</button></span></header><div class="fld"><span class="lbl">To</span><span dir="auto">${escape(to)}</span></div><div class="fld"><span class="lbl">Subject</span><span dir="auto">${escape(re)}</span></div><textarea name="reply" aria-label="Your reply" placeholder="Write your reply"></textarea></form>`, { full: true })));
+  out.set(IN.sent, html(done(c, "Not sent", "This study never sends email.")));
+  out.set(IN.spam, html(done(c, "Spam", "Moved to spam.")));
+  out.set(IN.deleted, html(done(c, "Deleted", "Deleted.")));
   cleaned.links.forEach((l, i) => {
     const path = linkPath(i + 1);
-    if (path.startsWith(INBOX.unsubscribe)) out.set(path, html(done(c, "Unsubscribe", `You’d be unsubscribed from ${escape(name)}. In this study nothing goes further.`)));
-    else out.set(path, html(doc(c, "Link", `${back(INBOX.email, "Back")}<div class="done"><p>${linkWords(l.href)}</p></div>`, { full: true })));
+    if (path.startsWith(IN.unsubscribe)) out.set(path, html(done(c, "Unsubscribe", `You’d be unsubscribed from ${escape(name)}. In this study nothing goes further.`)));
+    else out.set(path, html(doc(c, "Link", `${back(IN.email, "Back")}<div class="done"><p>${linkWords(l.href)}</p></div>`, { full: true })));
   });
   others.forEach((f, i) => {
     const paragraphs = f.body.split(/\n\s*\n/).map((p) => `<p>${escape(p.trim()).replace(/\n/g, "<br>")}</p>`).join("");
-    out.set(`${INBOX.other}${i + 1}`, html(doc(c, f.subject, `${back("/", "Back")}${head(f.subject, f.from, f.address, rows.find((r) => r.href === `${INBOX.other}${i + 1}`)!.time)}<div class="letter">${paragraphs}</div>`, { full: true })));
+    out.set(`${IN.other}${i + 1}`, html(doc(c, f.subject, `${back(IN.list, "Back")}${head(f.subject, f.from, f.address, rows.find((r) => r.href === `${IN.other}${i + 1}`)!.time)}<div class="letter">${paragraphs}</div>`, { full: true })));
   });
-  return { html: list(c, rows), files: out, read: INBOX.email, message: ".head, .box", email };
+  for (const e of o.earlier ?? []) {
+    // Read already: its words are there, and its links lead nowhere.
+    const old = clean(e.email, { image: imageIn(e.email, `${e.href}|`), link: () => NOWHERE }), row = rows.find((r) => r.href === e.href)!;
+    out.set(e.href, html(doc(c, row.subject, `${back(IN.list, "Back to the inbox")}${head(row.subject, row.from, row.address, row.time)}${letter(old.html.replaceAll(` href="${NOWHERE}"`, ""))}`, { full: true, css: old.css })));
+  }
+  return { html: list(c, rows), files: out, read: IN.email, message: ".head, .box", email };
 }

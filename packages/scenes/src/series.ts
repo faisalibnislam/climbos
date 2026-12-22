@@ -1,7 +1,28 @@
-// The emails of a sequence, one inbox a day. An empty page until Task 5.
-import type { Device, Subject } from "@climbos/engine";
+// The emails of a sequence, one inbox a day. Every day is the inbox of a single email, under an address of its own (dayPath in the engine),
+// so what is counted there is counted as in any email test. The first day keeps a single email's addresses.
+import { dayPath, INBOX, readSeries, SERIES, type Device, type Subject } from "@climbos/engine";
 import type { Email } from "@climbos/email";
+import { inboxScene } from "./inbox.ts";
 import type { Scene, SceneFile } from "./index.ts";
-import { shell } from "./shell.ts";
 
-export const seriesScene: (subject: Subject, files: SceneFile[], device: Device, emails: Email[]) => Scene = (subject) => ({ html: shell(subject.title, ""), files: new Map() });
+/** Every day's pages in one scene, which opens on the first. The audit reads the first email. Throws "unread" without an email, so it never plays blank. */
+export function seriesScene(subject: Subject, files: SceneFile[], device: Device, emails: Email[]): Scene {
+  const all = emails.slice(0, SERIES.most), { gaps, inbox } = readSeries(subject), seed = subject.fields.seed ?? subject.title;
+  if (!all.length) throw new Error("unread");
+  // An email without a subject mustn't show what the sequence is called: no reader would see that.
+  const mail = { ...subject, title: "" }, sent = all.map((_, i) => gaps[i] ?? (gaps.at(-1) ?? 0) + 2 * (i - Math.max(0, gaps.length - 1)));
+  const days = all.map((email, i) => {
+    const n = i + 1, under = dayPath(n);
+    return inboxScene(mail, files, device, email, inbox, {
+      // The report reads an email's subject from here.
+      under, seed: n === 1 ? seed : `${seed}:day:${n}`, title: `Email ${n} of ${all.length}: ${email.subject.trim() || "(no subject)"}`,
+      earlier: all.slice(0, i).map((e, k) => ({ email: e, days: sent[i]! - sent[k]!, href: `${under}/earlier/${k + 1}` })),
+    });
+  });
+  const [first, ...rest] = days, out = new Map(first!.files);
+  rest.forEach((day, i) => {
+    out.set(`${dayPath(i + 2)}${INBOX.list}`, { name: "page.html", mime: "text/html", bytes: new TextEncoder().encode(day.html) });
+    for (const [path, file] of day.files) out.set(path, file);
+  });
+  return { ...first!, files: out };
+}
