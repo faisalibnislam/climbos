@@ -52,6 +52,7 @@ export * from "./kinds/job.ts";
 export * from "./hash.ts";
 export * from "./doc.ts";
 export * from "./pay.ts";
+export * from "./jobTitle.ts";
 export * from "./docChecks.ts";
 export * from "./docActs.ts";
 export * from "./traffic.ts";

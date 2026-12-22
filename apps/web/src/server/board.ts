@@ -1,7 +1,7 @@
 // The other posts on a job post test's site, written once at start in one call on the team's credit.
 // Whatever goes wrong gives null, and the scene uses its built-in posts instead: a start never fails because of this.
 import "server-only";
-import { array, BOARD_OTHERS, object, payIn, replyText, string, words, type Brain, type JobAd, type OtherJob } from "@climbos/engine";
+import { array, BOARD_OTHERS, object, payIn, replyText, string, withoutCompany, words, type Brain, type JobAd, type OtherJob } from "@climbos/engine";
 import { fitBoard } from "@climbos/scenes";
 import { act, gateway } from "./people";
 import { linked, material, SECONDS } from "./results";
@@ -45,7 +45,9 @@ export async function writeBoard(brain: Brain, model: string, job: JobAd, own: {
     const both = AbortSignal.any([signal, late.signal]), length = Math.min(MOST_ASKED, Math.max(FEWEST, words(job.text)));
     // The place and the amount, so the others are for the same job market. The rest of the post would let the answer copy it.
     const place = job.company && job.place.toLowerCase().includes(job.company.toLowerCase()) ? "" : material(job.place, MOST_FACT), pay = material(payIn(job.pay), MOST_FACT);
-    const asked = [`<search>${material(job.term, MOST_TERM)}</search>`, place && `<place>${place}</place>`, pay && `<pay>${pay}</pay>`, `Write about ${length} words for each post.`].filter(Boolean).join("\n");
+    // The title stands in when nobody said what was searched for, and may name the company.
+    const search = withoutCompany(job.term, job.company, job.text) || "jobs";
+    const asked = [`<search>${material(search, MOST_TERM)}</search>`, place && `<place>${place}</place>`, pay && `<pay>${pay}</pay>`, `Write about ${length} words for each post.`].filter(Boolean).join("\n");
     const reply = await Promise.race([
       brain.send({ model, system: [{ type: "text", text: SYSTEM }], messages: [{ role: "user", content: asked }], tools: [], schema: ANSWER, effort: "low", maxTokens: 6000 }, both),
       stopped(both),

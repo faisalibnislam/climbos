@@ -124,14 +124,45 @@ describe("the written posts", () => {
     for (const over of bad) expect(fitBoard(seven((n) => (n === 4 ? over : {})), job(), own), JSON.stringify(over)).toHaveLength(6);
     for (const raw of [null, undefined, "[]", {}, [], [null, 1, "a", []]]) expect(fitBoard(raw, job(), own)).toBeNull();
   });
-  it("are dropped when they repeat another or name an age, a sex or an origin", () => {
-    const at4 = (over: Partial<OtherJob>) => fitBoard(seven((n) => (n === 4 ? over : { body: `${long(8)} We are number ${n}.` })), job(), own)!;
-    const body = (say: string) => ({ body: `${long(8)} ${say}` });
+  const at4 = (over: Partial<OtherJob>, j = job()) => fitBoard(seven((n) => (n === 4 ? over : { body: `${long(8)} We are number ${n}.` })), j, own)!;
+  const body = (say: string) => ({ body: `${long(8)} ${say}` });
+  it("are dropped when they repeat another", () => {
     expect(at4({ company: "PELLOWICK  rooms 1", ...body("Other words.") })).toHaveLength(6);
     expect(at4(body("We are number 2."))).toHaveLength(6);
-    for (const say of ["You are 25 to 35 years old.", "You are aged under 30.", "You must be 18 or over.", "We want a young, dynamic team.", "She will report to the manager.", "Female applicants preferred.", "Only British citizens.", "You are a native speaker."]) expect(at4(body(say)), say).toHaveLength(6);
-    expect(at4({ title: "Saleswoman or lady host", ...body("x.") })).toHaveLength(6);
-    for (const say of ["You look after children aged 3 to 5.", "We have been here for 25 years.", "We are a national company with 30 people.", "You manage a handyman."]) expect(at4(body(say)), say).toHaveLength(7);
+  });
+  it("are dropped when they say who of an age, a sex or an origin is wanted", () => {
+    for (const say of [
+      "You are 25 to 35 years old.", "You are aged under 30.", "You must be under 40 years old.", "Applicants aged 18 to 30.", "We want a young, dynamic team.", "Ideal for young professionals.", "She will report to the manager.", "He or she must drive.", "He/she has a licence.", "Female applicants preferred.",
+      "We want a man for this job.", "We are looking for women to join us.", "Men only.", "This would suit a lady with a car.", "Male candidates welcome.", "Only British citizens.", "You are a native speaker.", "English is your mother tongue.", "State your nationality.", "Tell us your country of birth.",
+    ]) expect(at4(body(say)), say).toHaveLength(6);
+    expect(at4({ title: "Female carer", ...body("x.") })).toHaveLength(6);
+  });
+  it("are kept when such words are about the work", () => {
+    for (const say of [
+      "You look after children aged 3 to 5.", "We have been here for 25 years.", "We are a national company with 30 people.", "You manage a handyman.", "You support women before and after birth.", "You sell men's suits.", "You fit ladies’ shoes.", "You must be 18 or over.", "Applicants must be at least 18 years old.", "You are over 21 years old.", "Minimum age 18.", "18+ only.",
+      "You help older people at home.", "You run a group for young people.", "You advise citizens on housing.", "You ask how he or she slept.", "We hire out men's formal wear.", "You coach the women's team.", "You care for residents aged 70 to 95.", "Between 20 and 40 guests a night.",
+    ]) expect(at4(body(say)), say).toHaveLength(7);
+    expect(at4({ title: "Women's health nurse", ...body("x.") })).toHaveLength(7);
+  });
+  it("are kept in other languages, whose words can look like English ones", () => {
+    for (const say of [
+      "Vi er et lite firma, men vi har store planer. Her får du en trygg jobb og gode kolleger som hjelper deg. Du kan begynne når du vil, og vi gir deg opplæring.", "Wij zoeken een collega die van aanpakken weet. Her en der help je mee in de winkel. Je werkt in een klein team en krijgt een vast contract na een half jaar.",
+      "Vi söker dig som vill arbeta med människor. Man lär sig mycket hos oss, men det tar tid. Du får en egen handledare och schema två veckor i förväg.", "Wir suchen Verstärkung für unser Team. Hier zählt, was man kann. Du bekommst 30 Tage Urlaub, feste Zeiten und einen Vertrag ohne Befristung. Wir freuen uns auf dich.",
+    ]) expect(fitBoard(seven((n) => ({ body: `${say} ${say} Nummer ${n}.` })), job({ text: `${say} ${say}` }), own), say).toHaveLength(7);
+    const german = fitBoard(seven((n) => ({ title: `Koch (m/w/d) ${n}`, body: `Wir suchen Koch (m/w/d) Nummer ${n}. ${"Du arbeitest in einem kleinen Team mit festen Zeiten. ".repeat(9)}` })), job(), own)!;
+    expect(german.map((g) => g.title)).toEqual([1, 2, 3, 4, 5, 6, 7].map((n) => `Koch ${n}`));
+    expect(JSON.stringify(german)).not.toMatch(/m\/w/);
+  });
+  it("may name a product the tested job or the search names, but no real company", () => {
+    for (const [title, term, name] of [["Google Ads specialist", "ppc jobs", "Google Ads manager"], ["CRM administrator", "salesforce administrator", "Salesforce consultant"], ["Shopify developer", "", "Shopify theme developer"]] as const) {
+      const j = job({ title }, { term });
+      expect(at4({ title: name, ...body("x.") }, j), name).toHaveLength(7);
+      expect(at4({ company: name.split(" ")[0]!, ...body("x.") }, j), name).toHaveLength(6);
+      expect(at4({ title: "Netflix editor", ...body("x.") }, j)).toHaveLength(6);
+      const bank = bankBoard(j, "a");
+      expect(bank.filter((b) => b.title.toLowerCase().includes((term || title).toLowerCase().replace(/ jobs$/, ""))).length, title).toBeGreaterThanOrEqual(4);
+      expect(bank.some((b) => b.title.includes(title)), title).toBe(true);
+    }
   });
   it("are cut to within 30 percent of the tested post, at the end of a sentence, and stay put when read again", () => {
     const n = words(BODY);
@@ -161,7 +192,7 @@ describe("the built-in posts", () => {
       expect(jobs).toHaveLength(BOARD_OTHERS);
       expect(new Set(jobs.map((j) => j.company)).size).toBe(BOARD_OTHERS);
       expect(new Set(jobs.map((j) => j.title)).size).toBe(BOARD_OTHERS);
-      for (const j of jobs) { expect(namesBrand(Object.values(j).join(" "), ""), j.title).toBe(false); expect(j.title).not.toMatch(/\{|senior senior|jobs/i); expect(j.title.length).toBeLessThanOrEqual(80); }
+      for (const j of jobs) { expect(namesBrand(Object.values(j).join(" "), term), j.title).toBe(false); expect(namesBrand(`${j.company} ${j.place}`, ""), j.title).toBe(false); expect(j.title).not.toMatch(/\{|senior senior|jobs/i); expect(j.title.length).toBeLessThanOrEqual(80); }
       // Built-in posts keep the rules the written ones must.
       expect(fitBoard(jobs, job({}, { term }), own)).toHaveLength(BOARD_OTHERS);
     }
@@ -197,7 +228,8 @@ describe("the built-in posts", () => {
       }
     }
     // No amount to go by: words, and never a figure or a currency.
-    for (const pay of ["", "Competitive", "Bonus from Larkfield Dental, call 0113 496 0000", "37.5 hours per week"]) for (const p of paid(pay, { place: "Leeds" })) expect(p, pay).toMatch(/^Pay [a-z ]+$/);
+    for (const [pay, like] of [["£24-27k DOE", /^£2\d-\d\dk$/], ["₹4-6 LPA", /^₹[45]-[567] LPA$/], ["$20-25", /^\$\d\d-\d\d$/], ["€3000-3500 brutto", /^€\d{4}-\d{4} brutto$/], ["£480 pw", /^£\d\d[05] pw$/], ["1.2-1.5 lakh per month", /^1\.[1-3]-1\.[4-7] lakh per month$/], ["R25,000", /^R\d\d,\d{3}$/], ["€2.400,- per maand", /^€2\.\d{3},- per maand$/], ["OTE £60,000 (basic £30,000)", /^£[23]\d,\d{3}$/]] as const) for (const p of paid(pay)) expect(p, pay).toMatch(like);
+    for (const pay of ["£250 joining bonus, competitive salary", "", "Competitive", "Bonus from Larkfield Dental, call 0113 496 0000", "37.5 hours per week"]) for (const p of paid(pay, { place: "Leeds" })) expect(p, pay).toMatch(/^Pay [a-z ]+$/);
   });
   it("carry the tested post's job in two or three titles, so it isn't the only one of its kind", () => {
     const with_ = (title: string, term: string, want: string) => Array.from({ length: 12 }, (_, i) => bankBoard(job({ title }, { term }), `t${i}`).filter((j) => j.title.toLowerCase().includes(want.toLowerCase())).length);
