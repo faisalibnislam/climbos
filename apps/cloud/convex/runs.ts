@@ -7,7 +7,7 @@ import type { Doc, Id } from "./_generated/dataModel";
 import { internalMutation, internalQuery, type MutationCtx, type QueryCtx } from "./_generated/server";
 import { soundSignals } from "./agreement";
 import { leaningsOf } from "./votes";
-import { bodyOf, budget, eraseBody, keepBody, some } from "./bodies";
+import { bodyOf, budget, changeBody, eraseBody, keepBody, some } from "./bodies";
 import { atLeast, caller, limit, member, membership, type Scope } from "./access";
 import { folderOf } from "./folders";
 import { announce } from "./hooks";
@@ -621,7 +621,7 @@ export const claim = internalMutation({
     const step = (run: Doc<"runs">, back = 0) => `${run.pair}/${(run.side ?? 0) - back}`;
     const open = new Set([...busy, ...paused].filter((r) => r.pair && !r.deletedAt).map((r) => step(r)));
     // The step after a side that ends here ends in the same claim.
-    const end = async (run: Doc<"runs">, why: string) => { await endPage(ctx, run, why); open.delete(step(run)); };
+    const end = async (run: Doc<"runs">, why: string) => { await endPage(ctx, run, why, spent); open.delete(step(run)); };
     // When `busy` may have left some out, a team below its limit there is asked about once by itself.
     const full = new Map<Id<"teams">, boolean>();
     const atLimit = async (team: Id<"teams">) => {
@@ -680,9 +680,10 @@ export const claim = internalMutation({
  * Ends a landing page or a campaign's emails that nobody will play, or play on, and says why. Nobody is told: the side before has said what happened.
  * One that had begun counts as stopped. What a lost runner had set aside comes back when its call settles or its hold runs out, never sooner: the call may still be answered.
  */
-async function endPage(ctx: MutationCtx, run: Doc<"runs">, why: string) {
+async function endPage(ctx: MutationCtx, run: Doc<"runs">, why: string, spent: Spent) {
   const status = run.done ? ("interrupted" as const) : ("failed" as const);
-  await keepBody(ctx, run._id, JSON.stringify({ ...(JSON.parse(await bodyOf(ctx, run)) as object), status, failure: why }));
+  const body = await changeBody(ctx, run, (old) => JSON.stringify({ ...(JSON.parse(old) as object), status, failure: why }));
+  count(spent, { body }, { body });
   await ctx.db.patch(run._id, {
     status, body: undefined, headline: why,
     lease: undefined, leaseUntil: undefined, command: undefined, pause: undefined, stage: undefined, updatedAt: Date.now(),
@@ -724,7 +725,9 @@ async function earlier(ctx: MutationCtx | QueryCtx, run: Doc<"runs">, spent: Spe
 
 /** In a comparison, visitors need the same reason to visit on every side. The other sides take the first's, and wait until they are written. */
 async function reasons(ctx: MutationCtx, run: Doc<"runs">, spent: Spent): Promise<Record<string, string> | "wait" | null> {
-  if ((JSON.parse(await bodyOf(ctx, run)) as { setup?: { mode?: string } }).setup?.mode !== "motivation") return null;
+  const body = await bodyOf(ctx, run);
+  if (run.body === undefined) count(spent, { body }); // else it came with its row
+  if ((JSON.parse(body) as { setup?: { mode?: string } }).setup?.mode !== "motivation") return null;
   let first: Doc<"runs"> | undefined;
   for await (const r of ctx.db.query("runs").withIndex("by_pair", (q) => q.eq("pair", run.pair))) { count(spent, r); if (!r.side) { first = r; break; } }
   if (!first || first.deletedAt) return null;
