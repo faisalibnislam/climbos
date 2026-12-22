@@ -99,3 +99,179 @@ test("signing in again comes back to the same tab", async () => {
   await call("auth.me", {}).catch(() => {});
   expect(go).toHaveBeenCalledWith(`/sign-in?next=${encodeURIComponent("/app/tests/x?tab=findings")}`);
 });
+
+const me = (role = "member", more: object = {}) => ({ stage: "full", id: "u1", name: "Ann", email: "ann@example.com", picture: null, staff: false, platformOwner: false, openSignUp: false, team: "t1", invites: [], teams: [{ id: "t1", name: "One", role, logo: null }, { id: "t2", name: "Two", role: "member", logo: null }], ...more }) as never;
+const site = (host: string, more: object = {}) => ({ host, pinned: false, archived: false, running: false, competitor: false, latest: { uuid: "x", date: 1, status: "finished", relation: null, other: null, title: null, subject: null, page: null, headline: null, done: 3, visitors: 3 }, tests: 2, grade: 80, problems: 1, trend: [], nextAt: null, more: false, icon: null, ...more });
+const press = (keys: KeyboardEventInit) => act(async () => { document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, cancelable: true, ...keys })); });
+
+test("a team that can’t be opened says why, and an invitation names the role", async () => {
+  const { Shell } = await import("./shell"), person = me("member", { invites: [{ id: "i1", team: "Three", role: "viewer" }] });
+  server.answer = (fn) => (fn === "auth.me" ? person : fn === "auth.chooseTeam" ? refuse("You left that team.") : fn === "projects.list" ? [] : fn === "credits.balance" ? { balance: 0 } : null);
+  await draw(<Shell first={person}><p>Page</p></Shell>); await wait();
+  expect(said()).toContain("You’re invited to Three as a viewer.");
+  await pick(/One/, "Two"); await wait();
+  expect(said()).toContain("You left that team.");
+});
+
+test("the menu on a phone closes on the page that is already open", async () => {
+  const { Shell } = await import("./shell"), person = me();
+  server.answer = (fn) => (fn === "auth.me" ? person : fn === "projects.list" ? [] : null);
+  await draw(<Shell first={person}><p>Page</p></Shell>); await click("button", "Menu"); await wait();
+  const link = document.querySelector<HTMLElement>('[role=dialog] a[href="/app"]')!; link.addEventListener("click", (e) => e.preventDefault());
+  await act(async () => link.click()); await wait(400);
+  expect(document.querySelector("[role=dialog]")).toBeNull();
+});
+
+test("a test being prepared stays in its own team", async () => {
+  const { draft, draftFor, blank } = await import("./app");
+  draftFor("t1" as never); draft.now = { ...blank(), address: "https://a.com" };
+  expect(draftFor("t1" as never)).toBe(false); expect(draft.now.address).toBe("https://a.com");
+  expect(draftFor("t2" as never)).toBe(true); expect(draft.now.address).toBe("");
+});
+
+test("a message the assistant couldn’t take comes back to the box", async () => {
+  const { Assistant } = await import("./assistant"), answer = later<null>();
+  Element.prototype.scrollIntoView ??= () => {};
+  server.answer = (fn) => (fn === "assistant.say" ? answer.promise.then(() => refuse("The assistant is busy.")) : []);
+  await draw(<Team><Assistant /></Team>); await click("button", "Open the assistant"); await click("button", "What should I fix first?");
+  expect(find("button", "New chat")).toHaveProperty("disabled", true);
+  await answer.give(null); await wait();
+  expect(said()).toContain("The assistant is busy.");
+  expect(document.querySelector<HTMLTextAreaElement>("textarea")!.value).toBe("What should I fix first?");
+});
+
+test("viewers can open projects, not change them", async () => {
+  const { Projects } = await import("./projects"), { SmartFind } = await import("./sidebar-projects"); server.answer = (fn) => (fn === "projects.list" ? [site("a.com")] : null); refresh("projects.list");
+  await draw(<Team role="viewer"><Projects /><SmartFind value="price" onChange={() => {}} /></Team>); await wait();
+  expect(said()).toContain("a.com"); expect(said()).not.toContain("New test"); expect(said()).not.toContain("Ask about");
+  expect(find("checkbox", /./)).toBeUndefined();
+  await pick("More for a.com", "Open project");
+  expect(find("menuitem", "Delete…")).toBeUndefined();
+});
+
+test("a project that couldn’t be pinned says why", async () => {
+  const { Projects } = await import("./projects");
+  server.answer = (fn) => (fn === "projects.list" ? [site("a.com")] : fn === "projects.set" ? refuse("Try that again later.") : null); refresh("projects.list");
+  await draw(<Team><Projects /></Team>); await wait(); await pick("More for a.com", "Pin to top"); await wait();
+  expect(said()).toContain("Try that again later.");
+});
+
+test("the most schedules can cost counts every audience, rounded up", async () => {
+  const { Schedules } = await import("./schedules"), { DOLLAR } = await import("@/lib/format");
+  const s = { id: "s", host: "a.com", url: "", every: "month", on: true, nextAt: 9e12, lastAt: null, visitors: 5, limit: 2.4 * DOLLAR, kind: "full", drop: 10, folder: null, audiences: ["A", "B", "C"], by: "Ann", grades: [], problem: null, hook: "" };
+  server.answer = (fn) => (fn === "schedules.list" ? [s] : fn === "watches.list" ? [] : null);
+  await draw(<Team role="viewer"><Schedules /></Team>); await wait();
+  expect(said()).toContain("at most $8.00 of credit a month");
+  expect(document.querySelector('input[aria-label="Points the grade drops"]')).toBeNull();
+});
+
+test("the sign-in window can be left with the keyboard, and saved again after a failed save", async () => {
+  const { SignInWindow } = await import("./window"); let saves = 0, looks = 0;
+  server.answer = (fn) => (fn === "window.open" ? { id: "w" } : fn === "window.look" ? (looks++ ? new Promise((r) => setTimeout(() => r({ picture: null, seen: "1", url: "https://a.com/", title: "A", loading: false }), 20)) : { picture: "AAAA", seen: "1", url: "https://a.com/", title: "A", loading: false }) : fn === "window.keep" ? (saves++ ? null : refuse("That didn’t save.")) : null);
+  let closed = false; await draw(<Team><SignInWindow address="https://a.com" host="a.com" onClose={() => { closed = true; }} /></Team>); await wait(60);
+  await act(async () => document.querySelector("textarea")!.focus()); expect(said()).toContain("Press Control and Enter");
+  await press({ key: "Enter", ctrlKey: true });
+  expect(document.activeElement?.textContent).toBe("Save sign-in");
+  await click("button", "Save sign-in"); await wait(); expect(said()).toContain("That didn’t save.");
+  const before = looks; await wait(80); expect(looks).toBeGreaterThan(before);
+  await click("button", "Save sign-in"); await wait(); expect(closed).toBe(true);
+  await clear(); expect(askedFor("window.close")).toEqual([]);
+});
+
+const team = (more: object = {}) => ({ name: "One", owner: "u1", pays: "credit", balance: 0, people: [{ id: "u1", name: "Ann", email: "ann@example.com", role: "owner", you: true, picture: null }], invites: [], picture: null, branding: { on: true, company: "Studio", color: "#112233", website: "", footer: "" }, domain: null, customKey: { allowed: false }, ...more });
+test("branding saves the rest while the color isn’t finished", async () => {
+  const { Settings } = await import("./settings"); server.answer = (fn) => (fn === "teams.get" ? team() : null); refresh("teams.get");
+  await draw(<Team role="owner"><Settings section="branding" /></Team>); await wait();
+  await type("Color", "#11"); await type("Website", "example.com"); expect(said()).toContain("Use # and six"); await wait(700);
+  expect(askedFor("teams.setBranding").at(-1)).toMatchObject({ website: "https://example.com", color: "#112233" });
+});
+test("the owner’s own row has no empty menu", async () => {
+  const { Settings } = await import("./settings"); server.answer = (fn) => (fn === "teams.get" ? team() : fn === "teams.history" ? [] : null); refresh("teams.get");
+  await draw(<Team role="owner"><Settings section="team" /></Team>); await wait();
+  expect(said()).toContain("(you)"); expect(find("button", "More for Ann")).toBeUndefined();
+});
+test("credit from an old purchase isn’t taken for the new one", async () => {
+  const { Settings } = await import("./settings"); place.search = "paid";
+  const credit = { balance: 5, held: 0, packs: [1, 2, 3], buying: false, entries: [{ id: "e", kind: "purchase", amount: 5, at: 1 }], topUp: null };
+  server.answer = (fn) => (fn === "teams.get" ? team() : fn === "credits.history" ? credit : fn === "spending.list" ? refuse("Not now.") : []); refresh("teams.get");
+  await draw(<Team role="owner"><p>x</p></Team>); const { useData: read } = await import("@/lib/call");
+  const Warm = () => { read("credits.history", { team: "t1" } as never); return null; }; await draw(<Team role="owner"><Warm /></Team>); await wait();
+  const seen: string[] = [], watch = new MutationObserver(() => seen.push(said())); watch.observe(document.body, { childList: true, subtree: true, characterData: true });
+  await draw(<Team role="owner"><Settings section="credits" /></Team>); await wait(); watch.disconnect();
+  expect(said()).toContain("Waiting for the payment"); expect(seen.join()).not.toContain("Your credit is here");
+});
+
+test("a filter that hides every problem says so, and can be cleared", async () => {
+  const { Problems } = await import("./problems");
+  const p = { key: "k", host: "a.com", state: "open", severity: "high", area: "copy", title: "Hard to read", run: "r", finding: "f", owner: "u2", last: 1, first: 1, seen: 1, tests: 1, history: [], changed: 1, due: null };
+  server.answer = (fn) => (fn === "problems.list" ? [p] : fn === "teams.get" ? team({ people: [{ id: "u1", you: true, name: "Ann" }, { id: "u2", you: false, name: "Bob" }] }) : null); refresh("teams.get");
+  await draw(<Team><Problems /></Team>); await wait();
+  const menu = find("combobox", /Anyone|Owner/)!; await act(async () => { for (const e of ["pointerdown", "mousedown", "pointerup", "mouseup"]) menu.dispatchEvent(new MouseEvent(e, { bubbles: true })); menu.click(); }); await wait(60);
+  await act(async () => find("option", "Mine")!.click()); await wait(60);
+  expect(said()).toContain("No problem matches"); expect(said()).not.toContain("marked as fixed");
+  await click("button", "Clear filters"); await wait(); expect(said()).toContain("Hard to read");
+});
+
+test("a comparison that couldn’t load doesn’t claim it was deleted", async () => {
+  const { Pair } = await import("./pair"); server.answer = () => refuse("climbOS had a problem.", "server");
+  await draw(<Team team="t9"><Pair id="p" /></Team>); await wait();
+  expect(said()).toContain("climbOS had a problem."); expect(said()).not.toContain("deleted");
+});
+
+test("setting up the authenticator can be tried again", async () => {
+  const { SignIn } = await import("./sign-in"); let n = 0;
+  server.answer = (fn) => (fn === "auth.me" ? { stage: "setup", needsName: false } : fn === "auth.beginTotp" ? (n++ ? { secret: "ABCD", uri: "otpauth://totp/x?secret=ABCD" } : refuse("Try later.", "server")) : null);
+  await draw(<SignIn next="/app" isNew={false} start={{ stage: "setup", email: "a@example.com", needsName: false }} />); await wait();
+  expect(said()).toContain("Try later."); await click("button", "Try again"); await wait();
+  expect(find("img", "QR code for your authenticator app")).toBeDefined();
+});
+
+test("a real rate is typed before it can be added", async () => {
+  const { RealResults } = await import("./real-results"); let added: unknown;
+  server.answer = (fn, a) => { if (fn === "outcomes.add") added = a; return fn === "outcomes.forRun" ? { subject: "website", sides: 0, side: 0, outcomes: [], grade: null, signals: {}, canRemoveAny: false } : null; };
+  await draw(<Team><RealResults uuid="r" pair={null} /></Team>); await wait();
+  expect(find("button", "Add result")).toHaveProperty("disabled", true);
+  await type("Rate in percent", "1,5"); await click("button", "Add result"); await wait();
+  expect(added).toMatchObject({ value: 1.5 });
+});
+
+test("a question typed while a visitor answers is kept, and one that failed comes back", async () => {
+  const { Ask } = await import("./after"), first = later<null>(); let n = 0;
+  server.answer = (fn) => (fn === "visitor.ask" ? (n++ ? refuse("Out of reach.", "server") : first.promise) : []);
+  const visit = { id: "v1", status: { finished: {} }, interview: {}, persona: person("Ann"), leaveReason: "done", steps: [] } as never;
+  const { isComplete } = await import("@climbos/engine"); expect(isComplete(visit)).toBe(true);
+  await draw(<Team><Ask id="r" visit={visit} /></Team>); await wait(); const field = () => document.querySelector<HTMLInputElement>('input[aria-label="Question for Ann"]')!.value;
+  await type("Question for Ann", "One?"); await click("button", "Ask"); expect(field()).toBe("");
+  await type("Question for Ann", "Two?"); await first.give(null); await wait(); expect(field()).toBe("Two?");
+  await click("button", "Ask"); await wait(); expect(said()).toContain("Out of reach."); expect(field()).toBe("Two?");
+});
+
+test("one website isn’t “1 sites”, and nothing uses the browser’s own tooltip", async () => {
+  const { Dashboard } = await import("./projects-dashboard"); await draw(<Team><Dashboard sites={[site("a.com", { trend: [80, 81] })] as never} /></Team>);
+  expect(said()).toContain("Across 1 website"); expect(document.querySelector("[title]")).toBeNull();
+});
+
+test("a weighting that wasn’t saved goes back, with the reason", async () => {
+  const { StudyReport } = await import("./study");
+  const study = { uuid: "s2", host: "a.com", weight: "equal", createdAt: 1, matching: [], matchingFailed: false, audiences: ["A", "B"].map((n) => ({ name: n, set: n, run: n, test: { status: "finished", visitors: 3, done: 3, chat: null, stage: null } })) };
+  server.answer = (fn) => (fn === "runs.get" ? { body: JSON.stringify(run("A")), visits: [], date: 1 } : fn === "studies.get" ? study : fn === "runs.list" ? [] : fn === "studies.setWeight" ? refuse("Try later.") : null);
+  await draw(<Team><StudyReport id="s2" /></Team>); await wait(80);
+  const menu = find("combobox", /Weighting|counts the same/)!; await act(async () => { for (const e of ["pointerdown", "mousedown", "pointerup", "mouseup"]) menu.dispatchEvent(new MouseEvent(e, { bubbles: true })); menu.click(); }); await wait(60);
+  await act(async () => find("option", "By number of visitors")!.click()); await wait(60);
+  expect(said()).toContain("The weighting wasn’t saved. Try later."); expect(find("combobox", /Weighting|counts the same/)!.textContent).toContain("Each audience counts the same");
+});
+
+test("viewers see kept searches, and no question is asked for them", async () => {
+  const { SearchPage } = await import("./search"); server.answer = (fn) => (fn === "savedSearches.list" ? [{ id: "k", query: "price", lastAt: null, news: 0 }] : []);
+  await draw(<Team role="viewer"><SearchPage q="who left" /></Team>); await wait();
+  expect(said()).toContain("Kept searches"); expect(askedFor("search.plan")).toEqual([]);
+});
+
+test("leaving the replay while it records downloads nothing", async () => {
+  const { Player } = await import("./visitor-player"), saved = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {}); let stopped = 0;
+  vi.stubGlobal("MediaRecorder", class { static isTypeSupported = () => true; ondataavailable?: ((e: object) => void) | null; onstop?: (() => void) | null; start() {} stop() { stopped++; this.ondataavailable?.({ data: new Blob(["x"]) }); this.onstop?.(); } });
+  HTMLCanvasElement.prototype.captureStream = () => ({}) as MediaStream; vi.stubGlobal("URL", Object.assign(URL, { createObjectURL: () => "blob:x", revokeObjectURL: () => {} }));
+  const frame = { uuid: "r", step: { screenshot: "", act: { comment: "Looking" }, action: {} } } as never;
+  await draw(<Team><Player frames={[frame]} name="Ann" /></Team>); await wait(); await click("button", /Record|Download|Save|video/i);
+  await clear(); expect(stopped).toBe(1); expect(saved).not.toHaveBeenCalled();
+});
