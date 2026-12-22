@@ -2,7 +2,7 @@
 import { useState } from "react";
 import type { SubjectType } from "@climbos/engine";
 import { call, refresh, useAct, useData } from "@/lib/call";
-import { isRate, measureName, measuresFor, simLine, simMissing, type Measure } from "@/lib/measures";
+import { isRate, measureName, measuresFor, nothingYet, simLine, simMissing, type Measure } from "@/lib/measures";
 import { namesOfSides } from "@/lib/side-names";
 import { useWords } from "@/lib/test-types";
 import { Button, Card, Field, IconButton, Notice, NumberField, Row, Select, Waiting } from "@/ui/kit";
@@ -44,7 +44,7 @@ export function RealResults({ uuid, pair }: { uuid: string; pair: string | null 
             </Row>
           ))}
           {data.grade !== null && <Row title={`${w.Many}’ grade: ${Math.round(data.grade)}`} note={`What the simulated ${w.many} said, beside what happened.`} />}
-          {!data.outcomes.length && <Row title="Nothing added yet" note={`Add what happened once the real thing ran${options[0] === "other" ? "" : `, such as ${options[0] === "winner" ? "which side won" : `the ${measureName(options[0]!, type).toLowerCase()}`}`}.`} />}
+          {!data.outcomes.length && <Row title="Nothing added yet" note={nothingYet(type, names.size)} />}
         </>}
         {spends(role) && data && names && <div className="flex flex-wrap items-center gap-2 p-4">
           <Select label="What happened" value={measure} options={options} title={(m) => measureName(m, type)} onChange={setPicked} className="w-44" />

@@ -43,8 +43,8 @@ export function boardPage(path: string): string | null {
 /** A paragraph can hold line breaks. A picture is named by its file among the scene's. */
 export type DocBlock = { t: "h"; text: string; level: 1 | 2 | 3 } | { t: "p"; text: string } | { t: "li"; text: string } | { t: "table"; rows: string[][] } | { t: "pic"; name: string; alt: string };
 export type DocSheet = { title: string; blocks: DocBlock[] };
-/** `total` is how many sheets the file has, `embedded` how many files inside it weren't opened, `hidden` how many pictures aren't shown. */
-export type Doc = { sheets: DocSheet[]; total: number; embedded: number; hidden: number };
+/** `total` is how many sheets the file has, `embedded` how many files inside it weren't opened, `hidden` how many pictures aren't shown. `trimmed` is set when some of a page didn't fit. */
+export type Doc = { sheets: DocSheet[]; total: number; embedded: number; hidden: number; trimmed?: true };
 
 const segments = new Intl.Segmenter("en", { granularity: "word" });
 export function words(text: string): number {
@@ -69,11 +69,13 @@ const whole = (v: unknown) => (typeof v === "number" && Number.isFinite(v) && v 
 export function fitDoc(raw: unknown): Doc | null {
   const given = record(raw);
   if (!Array.isArray(given.sheets)) return null;
-  let left = MOST_DOC_WORDS, pictures = MOST_DOC_PICTURES, hidden = whole(given.hidden);
+  let left = MOST_DOC_WORDS, pictures = MOST_DOC_PICTURES, hidden = whole(given.hidden), trimmed = given.trimmed === true;
   /** The words that still fit, or "" when there is none. */
   const text = (v: unknown, most = MOST_BLOCK_TEXT) => {
-    if (typeof v !== "string" || left <= 0) return "";
-    const cut = cutText(plain(v), most), n = words(cut), kept = n > left ? firstWords(cut, left) : cut;
+    if (typeof v !== "string") return "";
+    const all = plain(v), cut = cutText(all, most), n = words(cut), kept = left <= 0 ? "" : n > left ? firstWords(cut, left) : cut;
+    if (n > left || cut !== all) trimmed = true;
+    if (left <= 0) return "";
     left -= n;
     return kept;
   };
@@ -85,7 +87,9 @@ export function fitDoc(raw: unknown): Doc | null {
       return [{ t: "pic", name: b.name, alt: typeof b.alt === "string" ? cutText(plain(b.alt), MOST_BLOCK_TEXT) : "" }];
     }
     if (b.t === "table") {
-      const rows = (Array.isArray(b.rows) ? b.rows : []).filter((r): r is unknown[] => Array.isArray(r)).slice(0, MOST_ROWS).map((r) => r.slice(0, MOST_CELLS).map((c) => text(c)));
+      const all = (Array.isArray(b.rows) ? b.rows : []).filter((r): r is unknown[] => Array.isArray(r));
+      if (all.length > MOST_ROWS || all.some((r) => r.length > MOST_CELLS)) trimmed = true;
+      const rows = all.slice(0, MOST_ROWS).map((r) => r.slice(0, MOST_CELLS).map((c) => text(c)));
       return rows.some((r) => r.some(Boolean)) ? [{ t: "table", rows }] : [];
     }
     if (b.t !== "h" && b.t !== "p" && b.t !== "li") return [];
@@ -93,9 +97,10 @@ export function fitDoc(raw: unknown): Doc | null {
     if (!said.trim()) return [];
     return [b.t === "h" ? { t: "h", text: said, level: b.level === 1 || b.level === 2 ? b.level : 3 } : { t: b.t, text: said }];
   };
+  const held = (blocks: DocBlock[]) => { if (blocks.length > MOST_BLOCKS) trimmed = true; return blocks.slice(0, MOST_BLOCKS); };
   const all = given.sheets.filter((s) => s && typeof s === "object" && !Array.isArray(s)) as Record<string, unknown>[];
-  const sheets = all.slice(0, MOST_SHEETS).map((s) => ({ title: typeof s.title === "string" ? cutText(plain(s.title), MOST_SHEET_TITLE) : "", blocks: (Array.isArray(s.blocks) ? s.blocks : []).flatMap(block).slice(0, MOST_BLOCKS) }));
-  return sheets.length ? { sheets, total: Math.max(whole(given.total), given.sheets.length), embedded: whole(given.embedded), hidden } : null;
+  const sheets = all.slice(0, MOST_SHEETS).map((s) => ({ title: typeof s.title === "string" ? cutText(plain(s.title), MOST_SHEET_TITLE) : "", blocks: held((Array.isArray(s.blocks) ? s.blocks : []).flatMap(block)) }));
+  return sheets.length ? { sheets, total: Math.max(whole(given.total), given.sheets.length), embedded: whole(given.embedded), hidden, ...(trimmed ? { trimmed } : {}) } : null;
 }
 
 const letters = new Intl.Segmenter("en", { granularity: "grapheme" });
@@ -166,8 +171,8 @@ export function textDoc(text: string): Doc {
   return { sheets: sheets.slice(0, MOST_SHEETS), total: sheets.length, embedded: 0, hidden: 0 };
 }
 
-/** What the free checks read. `drawn` is a PDF or a picture, shown as designed. `smallest` is the smallest text's height as a share of the page's, for a PDF. A sheet's `text` is 4,000 characters at most. */
-export type DocFacts = { drawn: boolean; total: number; shown: number; scanned: boolean; embedded: number; hidden: number; sheets: { title: string; words: number; text: string; smallest: number | null }[] };
+/** What the free checks read. `drawn` is a PDF or a picture, shown as designed. `smallest` is the smallest text's height as a share of the page's, for a PDF. A sheet's `text` is 4,000 characters at most. `trimmed` is set when pages were shown shortened. */
+export type DocFacts = { drawn: boolean; total: number; shown: number; scanned: boolean; embedded: number; hidden: number; trimmed?: true; sheets: { title: string; words: number; text: string; smallest: number | null }[] };
 
 /** The files each document can be. */
 export function showsDoc(type: SubjectType, mime: string): boolean {

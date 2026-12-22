@@ -1,7 +1,7 @@
 // How far people got in a deck or a proposal, what stuck of a one-pager and what they did on a job site, counted from the pages they stood on.
 import { describe, expect, it } from "vitest";
 import raw from "../shared/examples.json" with { type: "json" };
-import { applicants, boardActs, boardPlace, boardSummary, checkedWhat, committee, completed, deckSummary, DOCX, docFigures, docLine, docPart, glanceSummary, judged, leftBefore, method, noGrade, paperSummary, PDF, PPTX, seatOf, sheetActs, signals, unnoticed, type Intent, type Leave, type Mood, type Persona, type Run, type Subject, type Visit } from "./index.ts";
+import { applicants, boardActs, boardPlace, boardSummary, checkedWhat, committee, completed, deckSummary, DOCX, docFigures, docLine, docPart, reportHtml, glanceSummary, judged, leftBefore, method, noGrade, paperSummary, PDF, PPTX, seatOf, sheetActs, signals, unnoticed, type Intent, type Leave, type Mood, type Persona, type Run, type Subject, type Visit, remembered, type Check } from "./index.ts";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const base = (raw as any).run as Run, one = completed(base)[0]!, host = "https://scene.climbos.invalid";
@@ -165,5 +165,67 @@ describe("how it was done", () => {
     expect(told(subject("proposal", file(DOCX)))).toContain("without its design");
     expect(told(subject("deck", file(PDF)))).toContain("The deck was shown as it was uploaded");
     expect(told(job)).toContain("The job site and its other posts are made up");
+  });
+});
+
+describe("the report of a document", () => {
+  const branded = { company: "Pellowick", color: "#112233", footer: "", website: "" } as never, bad = (id: string, detail: string): Check => ({ id, area: "layout", title: "How much was shown", result: "warning", detail, examples: [], weight: 0 });
+  const withChecks = (r: Run, checks: Check[]): Run => ({ ...r, audit: { ...base.audit!, checks } });
+  const part = (r: Run) => { const html = reportHtml(r), h = docPart(r)!.heading, at = html.indexOf(`<h2>${h}</h2>`); expect(at, h).toBeGreaterThan(0); return seen(html.slice(at, html.indexOf("</section>", at))); };
+  it("has the part with what people did, and what it can't tell", () => {
+    const r = run(deck, [visit(three), visit(three.slice(0, 2), 1)]);
+    expect(part(r)).toContain("Slide 2: Plan 2 of 2 saw it, 1 left here");
+    expect(reportHtml(r)).toContain("They don’t predict whether a deal closes or money is raised.");
+    expect(reportHtml(r, { parts: ["findings"] })).not.toContain("Slide by slide");
+    for (const s of [proposal, skim, job]) expect(part(run(s, [visit(["/"])])).length).toBeGreaterThan(20);
+    expect(reportHtml(base)).not.toMatch(/Slide by slide|How far readers got|On the job site/);
+  });
+  it("marks who had trouble on a slide, and says it in words too", () => {
+    const html = docPart(run(deck, [visit(three), visit(["/"], 1)]))!.body, row = /<div><span[^>]*>Slide 2: Plan.*?<\/div>/.exec(html)![0];
+    expect(row).toContain(`<i class="rf-mark rf-bad"></i><i class="rf-mark rf-mid"></i></span>`);
+    expect(seen(row)).toContain("1 of 2 saw it, 0 left here , 1 confused, frustrated or bored there");
+    expect(seen(html)).toContain("Saw it Confused, frustrated or bored there Didn’t see it");
+    expect(seen(docPart(run(deck, [visit(["/"])]))!.body)).not.toContain("Confused");
+  });
+  it("says when people saw no design, for an Office file and pasted text only", () => {
+    const file = (mime: string) => ({ files: [{ name: "a", mime, size: 1, asset: "a" }] }), line = "People saw the words and pictures, not the design.";
+    for (const s of [subject("deck", file(PPTX)), subject("proposal", file(DOCX)), proposal, skim]) expect(part(run(s, [visit(["/"])]))).toContain(line);
+    for (const s of [subject("deck", file(PDF)), subject("proposal", file(PDF)), subject("onePager", file("image/png")), job]) expect(part(run(s, [visit(["/"])]))).not.toContain(line);
+  });
+  it("says when pages were shortened, for every document", () => {
+    const said = "Some pages hold more than a test can show, so they were shortened or left empty.";
+    for (const s of [deck, proposal, skim]) expect(part(withChecks(run(s, [visit(["/"])]), [bad("trimmed", said), bad("cut", "Only the first 30 of 44 were shown.")]))).toMatch(/Only the first 30 of 44 were shown\..*Some pages hold more/);
+  });
+  it("shows who remembered each point, from what the writer judged", () => {
+    const s = subject("onePager", { fields: { points: "Saves a  day\nCosts £9" } }), r = run(s, [visit(["/"]), visit(["/"], 1)]);
+    const judged = { ...r, analysis: { ...base.analysis!, features: [{ name: "Saves a day", primary: true, visitors: ["V02", "V09"] }, { name: "Costs £9", primary: true, visitors: [] }] } };
+    expect(remembered(judged).map((p) => [p.point, p.people.map((x) => x.name)])).toEqual([["Saves a day", ["Ben Okoro"]], ["Costs £9", []]]);
+    expect(part(judged)).toContain("Who remembered each point Saves a day 1 of 2 Costs £9 0 of 2");
+    expect(remembered(r)).toEqual([]);
+    expect(remembered({ ...judged, setup: { ...judged.setup, subject: skim } })).toEqual([]);
+  });
+  it("says when the other posts were the built-in ones, without naming who made them", () => {
+    const bank = part(run({ ...job, fields: { ...job.fields, boardBy: "bank" } }, [visit(["/"])]));
+    expect(bank).toContain("The other posts were plain built-in ones.");
+    expect(bank).not.toMatch(/climbos/i);
+    for (const boardBy of ["", "written"]) expect(part(run({ ...job, fields: { ...job.fields, boardBy } }, [visit(["/"])]))).not.toContain("built-in");
+  });
+  it("tells a visit the step limit ended as that, wherever it says why someone left", () => {
+    const r = run(proposal, [visit(["/", "/p/2"], 0, {}, { leaveReason: "time_up" })]), all = seen(reportHtml(r));
+    expect(all.match(/The study’s step limit ended the visit/g)!.length).toBeGreaterThanOrEqual(3);
+    expect(all).not.toContain("Time was up");
+    expect(seen(reportHtml(run(skim, r.visits)))).toContain("Time was up");
+  });
+  it("never names climbOS in a branded report", () => {
+    const note = bad("next", "climbOS found no next step or contact details on the slide.");
+    for (const s of [deck, proposal, skim, { ...job, fields: { ...job.fields, boardBy: "bank" } }, subject("pressRelease")]) for (const pdf of [true, false]) {
+      const html = reportHtml(withChecks(run(s, [visit(["/"], 0, {}, { leaveReason: "time_up" })]), [note]), { brand: branded, pdf });
+      expect(html, s.type).not.toMatch(/climbos/i);
+      expect(html).toContain("Pellowick found no next step");
+    }
+  });
+  it("counts the same people in the part, the figure and the summary", () => {
+    const r = run(deck, [visit(three), visit(["/"], 1), failed(visit(three, 2))]), s = deckSummary(r)!;
+    for (const html of [docPart(r)!.body, docFigures(r), reportHtml(r)]) for (const x of s.sheets) expect(seen(html)).toContain(`${x.saw} of 2 saw it, ${x.leftHere} left here`);
   });
 });

@@ -42,6 +42,12 @@ describe("the study's step limit", () => {
     expect(await asked(run(proposal, [stopped, left]))).toContain("- The study's step limit ended the visit of V01. They didn't give up, so never say they left, lost patience or lost interest there.");
     expect(await asked(run(proposal, [left]))).not.toContain("step limit");
   });
+  it("what wasn't shown is told to both groups' writers, though the second gets no failed checks", async () => {
+    const asked: string[] = [], brain: Brain = { send: async (q) => { asked.push(JSON.stringify(q)); throw new Error("recorded"); } }, r = run(proposal, [left], [cut]);
+    for (const checks of [r.audit!.checks, r.audit!.checks.filter((c) => c.result !== "warning")]) await new Analyst(brain, "m", new AbortController().signal).analyse(r, base.site!, { ...r.audit!, checks }).catch(() => null);
+    expect(asked).toHaveLength(2);
+    for (const a of asked) expect(a).toContain("- Only the first 30 of 44 were shown. Nobody could see the rest, so never report that it is missing.");
+  });
 });
 
 describe("a file that was only shown in part", () => {

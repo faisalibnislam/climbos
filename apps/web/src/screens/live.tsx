@@ -1,7 +1,7 @@
 "use client";
 // A running test, step by step: one visitor on the stage, everyone else in the roster.
 import { useEffect, useMemo, useState } from "react";
-import { completed, is, isFriction, kindOf, stepPage, title, viewport, type Act, type Run, type Setup, type SubjectType, type Visit } from "@climbos/engine";
+import { completed, is, isFriction, kindOf, leaveTitle, stepPage, title, viewport, type Act, type Run, type Setup, type SubjectType, type Visit } from "@climbos/engine";
 import { wordsOf } from "@/lib/test-types";
 import { lower, plural } from "@/lib/format";
 import { cx, Icon, type IconName, Meter } from "@/ui/kit";
@@ -189,7 +189,7 @@ function Roster({ run, watched, onPick }: { run: Run; watched?: string; onPick: 
       <ul className="min-h-0 flex-1 overflow-y-auto p-1.5">
         {list.map((v) => {
           const s = v.status, step = v.steps.at(-1), on = v.id === watched;
-          const state = is(s, "waiting") ? "Waiting" : is(s, "browsing") ? (step ? `Step ${v.steps.length} · ${did(step.act, words.left)}` : "Arriving") : is(s, "interview") ? "Answering questions" : is(s, "finished") ? `Left: ${lower(title("leave", v.leaveReason))}` : is(s, "stopped") ? "Stopped" : "Couldn’t finish";
+          const state = is(s, "waiting") ? "Waiting" : is(s, "browsing") ? (step ? `Step ${v.steps.length} · ${did(step.act, words.left)}` : "Arriving") : is(s, "interview") ? "Answering questions" : is(s, "finished") ? `Left: ${lower(leaveTitle(run.setup, v.leaveReason))}` : is(s, "stopped") ? "Stopped" : "Couldn’t finish";
           return (
             <li key={v.id}>
               <button type="button" aria-current={on || undefined} onClick={() => onPick(v.id)} className={cx("flex w-full items-center gap-2.5 rounded-control px-2.5 py-2 text-left", on ? "bg-lime-soft/50" : "hover:bg-hover", is(s, "waiting") && "opacity-55")}>

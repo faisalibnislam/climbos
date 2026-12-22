@@ -1,7 +1,7 @@
 "use client";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
-import { adSummary, chatApp, checkedWhat, checks as squares, colorsOn, CONTEXT, completed, describe, faceUrl, figureCss, overview, groupKinds, inboxSummary, mainAct, reportWords, groupRows, ids, isComplete, isFriction, isSmall, needsCaution, noGrade, noticedAd, one, scorecard, stats, technical, why, title, whole, about as summary, type Check, type CheckArea, type Finding, type GroupKind, type Run, type Severity, type Visit, characterTag, scenePage, unsureNote } from "@climbos/engine";
+import { adSummary, chatApp, checkedWhat, checks as squares, colorsOn, CONTEXT, completed, describe, docPart, faceUrl, figureCss, overview, groupKinds, inboxSummary, leaveTitle, mainAct, reportWords, groupRows, ids, isComplete, isFriction, isSmall, needsCaution, noGrade, noticedAd, one, scorecard, stats, technical, why, title, whole, about as summary, type Check, type CheckArea, type Finding, type GroupKind, type Run, type Severity, type Visit, characterTag, scenePage, unsureNote } from "@climbos/engine";
 import { call, refresh, useAct, useData } from "@/lib/call";
 import { download as fetchFile } from "@/lib/download";
 import { plural, when } from "@/lib/format";
@@ -28,6 +28,7 @@ import { SocialCard } from "./social-card";
 import { SeenFor, SeenNote } from "./seen-tag";
 import { InboxCard } from "./inbox-card";
 import { AdCard } from "./ad-card";
+import { DocCard } from "./doc-card";
 import { PanelChange } from "./panel-card";
 import { FixAgainButton } from "./fix-again";
 import { isNegative, moodIcon, StepPicture, type Stored } from "./test";
@@ -143,14 +144,16 @@ function Overview({ run, id: uuid, info, go }: { run: Run; id: string; info: Sto
     }}>
       <SamenessNotice run={run} />
       <SeenNote run={run} />
-      <Parts html={html} run={run} info={info} />
+      <Parts html={html} run={run} info={info} go={go} />
     </div>
   );
 }
 
-/** The overview's charts, with the site's grade over time and benchmarks after the five-line summary. An email test's inbox card, a search ad test's results-page card or the card of a feed, article, profile or design comes next, or right after the verdict in a quick check. */
-function Parts({ html, run, info }: { html: string; run: Run; info: Stored }) {
-  const [head, rest] = html.split(CONTEXT), card = inboxSummary(run) ? <InboxCard run={run} /> : adSummary(run) ? <AdCard run={run} /> : mainAct(run) && <SocialCard run={run} />;
+/** The overview's charts, with the site's grade over time and benchmarks after the five-line summary. An email test's inbox card, a search ad test's results-page card or the card of a feed, article, profile, design, document or job post comes next, or right after the verdict in a quick check. */
+function Parts({ html, run, info, go }: { html: string; run: Run; info: Stored; go: Go }) {
+  // A quick check has no replays to open.
+  const open = reportTabs(run.setup).some((t) => t.id === "visitors") ? (visitor: string, step: number) => go("visitors", visitor, step) : undefined;
+  const [head, rest] = html.split(CONTEXT), card = inboxSummary(run) ? <InboxCard run={run} /> : adSummary(run) ? <AdCard run={run} /> : mainAct(run) ? <SocialCard run={run} /> : docPart(run) && <DocCard run={run} open={open} />;
   if (rest !== undefined) return <><Chart html={`${head}</div>`} /><SiteContext run={run} info={info} />{card}<Chart html={`<div class=rf>${rest}`} /></>;
   const end = html.indexOf("</header>"), cut = end + "</header>".length;
   return card && end >= 0 ? <><Chart html={`${html.slice(0, cut)}</div>`} />{card}<Chart html={`<div class=rf>${html.slice(cut)}`} /></> : <Chart html={html} />;
@@ -221,7 +224,7 @@ export function Replay({ run, id, visitor, step, go, entries, only }: { run?: Ru
   return (
     <div className="flex min-h-0 flex-1 max-md:flex-col">
       <ul ref={list} className="flex shrink-0 gap-0.5 overflow-auto border-line-2 bg-surface-2 p-3 max-md:border-b md:w-54 md:flex-col md:border-r">
-        {visits.map(({ key, visit: x, audience, run: from }) => <li key={key} className="shrink-0"><button type="button" aria-current={x === v || undefined} onClick={() => go("visitors", key, 0)} className={cx("flex min-h-11 w-full items-center gap-2 rounded-control px-2 py-1 text-left", x === v ? "bg-press" : "hover:bg-hover")}><Badge person={x.persona} size={30} /><span className="flex min-w-0 flex-1 flex-col"><span className="flex w-full min-w-0 items-center gap-1.5"><span className={cx("min-w-0 truncate", x === v && "font-medium")}>{x.persona.name}, {x.persona.age}</span>{odd(x, from)}</span>{audience && <span className="flex w-full items-center gap-1.5 truncate text-caption text-fg-2"><span aria-hidden className="size-2 shrink-0 rounded-full" style={{ background: audience.color }} />{audience.name}</span>}<span className={cx("w-full truncate text-caption font-normal", isFriction(x.leaveReason) ? "text-amber" : "text-fg-2")}>{isComplete(x) ? title("leave", x.leaveReason) : "Didn’t finish"}</span></span>{!entries && counts.get(x.id) ? <span className="flex items-center gap-1 text-caption tabular-nums text-sage" title={plural(counts.get(x.id)!, "open thread")}><Icon name="message" size={10} />{counts.get(x.id)}</span> : null}</button></li>)}
+        {visits.map(({ key, visit: x, audience, run: from }) => <li key={key} className="shrink-0"><button type="button" aria-current={x === v || undefined} onClick={() => go("visitors", key, 0)} className={cx("flex min-h-11 w-full items-center gap-2 rounded-control px-2 py-1 text-left", x === v ? "bg-press" : "hover:bg-hover")}><Badge person={x.persona} size={30} /><span className="flex min-w-0 flex-1 flex-col"><span className="flex w-full min-w-0 items-center gap-1.5"><span className={cx("min-w-0 truncate", x === v && "font-medium")}>{x.persona.name}, {x.persona.age}</span>{odd(x, from)}</span>{audience && <span className="flex w-full items-center gap-1.5 truncate text-caption text-fg-2"><span aria-hidden className="size-2 shrink-0 rounded-full" style={{ background: audience.color }} />{audience.name}</span>}<span className={cx("w-full truncate text-caption font-normal", isFriction(x.leaveReason) ? "text-amber" : "text-fg-2")}>{isComplete(x) ? (from ?? run ? leaveTitle((from ?? run)!.setup, x.leaveReason) : title("leave", x.leaveReason)) : "Didn’t finish"}</span></span>{!entries && counts.get(x.id) ? <span className="flex items-center gap-1 text-caption tabular-nums text-sage" title={plural(counts.get(x.id)!, "open thread")}><Icon name="message" size={10} />{counts.get(x.id)}</span> : null}</button></li>)}
       </ul>
       <div className="relative min-h-0 flex-1 overflow-y-auto">
         <div className="mx-auto flex max-w-[808px] flex-col gap-3.5 p-gutter">
@@ -267,7 +270,7 @@ function Answers({ visit: v, of }: { visit: Visit; /** The test the questions we
   const a = v.interview, w = of && reportWords(of), missed = Boolean(w?.hides && !noticedAd(v));
   if (!a) return null;
   const about = w?.hides ? (w.it === "ad" ? "What the ad offers" : "What the post was for") : `What the ${w?.scene ? w.thing : "site"} is for`;
-  const rows: [string, string][] = [[about, a.purpose], ...(missed ? [[`Noticed the ${w!.it}`, "No"] as [string, string]] : []), ["Ratings", `Clarity ${a.clarity} · Ease ${a.ease} · Trust ${a.trust} · ${w?.hides || w?.scene ? w.again : "Would return"} ${a.would_return}, out of 5`], ["Would act", title("intent", a.intent)], ["Best", a.best], ["Worst", a.worst], ["Trust", a.trust_reason], ["Confusing words", a.confusing_words.join(", ")], ["Would change", a.one_change], ["Left", title("leave", v.leaveReason)]];
+  const rows: [string, string][] = [[about, a.purpose], ...(missed ? [[`Noticed the ${w!.it}`, "No"] as [string, string]] : []), ["Ratings", `Clarity ${a.clarity} · Ease ${a.ease} · Trust ${a.trust} · ${w?.hides || w?.scene ? w.again : "Would return"} ${a.would_return}, out of 5`], ["Would act", title("intent", a.intent)], ["Best", a.best], ["Worst", a.worst], ["Trust", a.trust_reason], ["Confusing words", a.confusing_words.join(", ")], ["Would change", a.one_change], ["Left", of ? leaveTitle(of.setup, v.leaveReason) : title("leave", v.leaveReason)]];
   // Someone who never noticed the ad or post didn't judge it.
   const empty = missed ? ["Ratings", "Would act", "Trust"] : [];
   return <div className="pt-2"><Section heading="After the visit"><dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2">{rows.filter(([k, x]) => x && !empty.includes(k)).map(([k, x]) => <div key={k} className="contents"><dt className="text-fg-2">{k}</dt><dd>{x}</dd></div>)}</dl></Section></div>;

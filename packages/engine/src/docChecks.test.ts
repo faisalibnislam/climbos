@@ -53,6 +53,12 @@ describe("every document", () => {
     expect(of(deck(facts(["Hi"], { drawn: false }), PPTX), "look")).toEqual([unknown, "Uploaded as a PowerPoint or Word file, so people saw its words and pictures without the design. Export a PDF to test the real look."]);
     expect(of(deck(facts(["Hi"], { drawn: false }), null), "look")).toEqual([unknown, "Pasted as text, so people saw the words without a design. Upload a PDF to test the real look."]);
   });
+  it("says when pages were shortened, and doesn't judge what may be missing", () => {
+    const short = facts([text(20), text(20)], { trimmed: true });
+    expect(of(deck(short), "trimmed")).toEqual([warns, "Some pages hold more than a test can show, so they were shortened or left empty."]);
+    expect([of(deck(facts([text(20)])), "trimmed"), of(deck(short), "cut")]).toEqual([undefined, [passes, "All pages were shown."]]);
+    expect([result(deck(short), "next"), result(proposal(short), "price"), result(proposal(short), "length"), result(skim("caseStudy", short), "proof"), result(deck(short), "wordy"), result(skim("onePager", short), "wordy")]).toEqual(Array(6).fill(unknown));
+  });
   it("says what wasn't shown", () => {
     expect(of(deck(facts(["Hi"], { total: 45, shown: 30 })), "cut")).toEqual([warns, "Only the first 30 of 45 were shown."]);
     expect(of(deck(facts(["Hi"], { total: 30, shown: 30 })), "cut")).toEqual([passes, "All of it was shown."]);

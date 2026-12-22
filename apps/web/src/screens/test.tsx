@@ -2,7 +2,7 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { NOBODY } from "@climbos/cloud/journeys";
-import { builtIn, chatApp, completed, everyVisit, is, isFriction, NO_CLICK, title, viewport, type Mood, type Run, type Step, type Visit } from "@climbos/engine";
+import { builtIn, chatApp, completed, everyVisit, is, isFriction, leaveTitle, NO_CLICK, title, viewport, type Mood, type Run, type Setup, type Step, type Visit } from "@climbos/engine";
 import { call, Problem, refresh, useAct, type Answer } from "@/lib/call";
 import { heldPage, pageLine } from "@/lib/journey";
 import { DOLLAR, lower, money, plural, when } from "@/lib/format";
@@ -118,16 +118,16 @@ export function Live({ run, info, again }: { run: Run; info: Stored; again: () =
             </div>
           )}
         </div>
-        <div className={cx("mx-auto w-full", WIDE)}>{held ? <p className="text-fg-2">The people who click the ad appear here.</p> : info.detail ? <LiveDetail run={run} info={info} /> : <ul className="grid grid-cols-[repeat(auto-fill,minmax(230px,1fr))] gap-3.5">{run.visits.map((v) => <VisitorCard key={v.id} run={info.uuid} visit={v} />)}</ul>}</div>
+        <div className={cx("mx-auto w-full", WIDE)}>{held ? <p className="text-fg-2">The people who click the ad appear here.</p> : info.detail ? <LiveDetail run={run} info={info} /> : <ul className="grid grid-cols-[repeat(auto-fill,minmax(230px,1fr))] gap-3.5">{run.visits.map((v) => <VisitorCard key={v.id} run={info.uuid} setup={run.setup} visit={v} />)}</ul>}</div>
       </div>
       <Confirm open={asks} title="Stop the test?" text={`${who.Many} who are still ${liveWords(run.setup).doing} are left out. Finished visits are kept.`} cancel="Keep testing" onClose={() => setAsks(false)} actions={[{ title: "Stop without a report", danger: true, onClick: () => void control("cancel") }, ...(done ? [{ title: `Write report from ${done} finished`, onClick: () => void control("finish") }] : [])]} />
     </>
   );
 }
 
-function VisitorCard({ run, visit: v }: { run: string; visit: Visit }) {
+function VisitorCard({ run, setup, visit: v }: { run: string; setup: Setup; visit: Visit }) {
   const step = v.steps.at(-1), s = v.status, quiet = is(s, "waiting") || is(s, "stopped");
-  const state = is(s, "waiting") ? "Waiting" : is(s, "browsing") ? (step ? `Step ${v.steps.length}` : "Arriving") : is(s, "interview") ? "Answering questions" : is(s, "finished") ? `Left: ${lower(title("leave", v.leaveReason))}` : is(s, "stopped") ? "Stopped" : "Couldn’t finish";
+  const state = is(s, "waiting") ? "Waiting" : is(s, "browsing") ? (step ? `Step ${v.steps.length}` : "Arriving") : is(s, "interview") ? "Answering questions" : is(s, "finished") ? `Left: ${lower(leaveTitle(setup, v.leaveReason))}` : is(s, "stopped") ? "Stopped" : "Couldn’t finish";
   return (
     <li className={cx("flex flex-col overflow-hidden rounded-card border border-line-2 bg-surface", quiet && "opacity-60")}>
       <div className="grid h-36 place-items-center overflow-hidden border-b border-line bg-surface-2">{step ? <StepPicture run={run} visit={v} step={step} className={v.device === "phone" ? "h-32" : "w-full self-start"} /> : <Badge person={v.persona} size={80} />}</div>

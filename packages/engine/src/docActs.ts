@@ -1,6 +1,6 @@
 // What readers did with a deck, a proposal, a one-pager or a job post, read from the pages they stood on. No extra question is asked of them.
 import { judged, neverReached } from "./ad.ts";
-import { BOARD, BOARD_OTHERS, boardPlace, DECK, isLarger, jobRowKey, PAPER, sheetOf } from "./doc.ts";
+import { BOARD, BOARD_OTHERS, boardPlace, DECK, isLarger, jobRowKey, PAPER, readDoc, sheetOf } from "./doc.ts";
 import { block, escapeHtml as e, mark, plural, portrait, type FaceSource } from "./figures.ts";
 import { scenePath, stepBefore, underPath } from "./inbox.ts";
 import { byLimit, kindOf } from "./kinds/index.ts";
@@ -22,7 +22,15 @@ export function sheetActs(v: Visit): SheetActs {
 /** Whether climbOS's own limit on steps ended a visit to a document or a job site: the visit records that its time was up, and these have no clock of their own. */
 export const stoppedByLimit = (setup: Setup, v: Visit): boolean => byLimit(kindOf(setup)) && v.leaveReason === "time_up";
 /** What the checks say when only the first pages of a file were shown. Null when all of it was, or nobody knows. */
-export const cutNote = (run: Run): string | null => run.audit?.checks.find((c) => c.id === "cut" && c.result === "warning")?.detail ?? null;
+const warned = (run: Run, id: string): string | null => run.audit?.checks.find((c) => c.id === id && c.result === "warning")?.detail ?? null;
+export const cutNote = (run: Run): string | null => warned(run, "cut");
+/** The same when pages were shown, but shortened. */
+export const trimNote = (run: Run): string | null => warned(run, "trimmed");
+/** Whether people saw a file's words and pictures without its design: a PowerPoint or Word file, or pasted text. */
+export const wordsOnly = (run: Run): boolean => { const { scene } = kindOf(run.setup); return (scene === "slides" || scene === "paper") && !readDoc(run.setup.subject!).drawn; };
+export const WORDS_ONLY = "People saw the words and pictures, not the design.";
+/** What the report says of how much people could see. */
+const shownNotes = (run: Run): string[] => [...(wordsOnly(run) ? [WORDS_ONLY] : []), ...[trimNote(run)].flatMap((t) => t ?? [])];
 
 /** `leftHere` doesn't count someone who went on to the page after the last slide, or whose visit the step limit ended: `stopped` is where those were. `bad` is who was confused, frustrated or bored there. `step` opens the replay where the first person who left was last on it. */
 export type SheetSummary = { readers: number; finished: number; list: number; stopped: number[]; sheets: { n: number; title: string; saw: number; leftHere: number; bad: number; step: { visitor: string; step: number } | null }[] };
@@ -50,6 +58,13 @@ export function glanceSummary(run: Run): GlanceSummary | null {
   if (!kindOf(run.setup).timeUp) return null;
   const done = completed(run);
   return { readers: done.length, timeUp: done.filter((v) => v.leaveReason === "time_up").length, said: done.map((v) => ({ persona: v.persona, purpose: v.interview!.purpose.trim(), items: v.interview!.could_do.map((x) => x.trim()).filter(Boolean) })) };
+}
+
+/** Who remembered each thing the writer hoped would stick, as the report's writer judged it from their words. Empty when the test had no such list. */
+export function remembered(run: Run): { point: string; people: Persona[] }[] {
+  if (!glanceSummary(run) || !run.analysis) return [];
+  const done = completed(run), { features } = run.analysis;
+  return readDoc(run.setup.subject!).points.flatMap((p) => { const point = p.replace(/\s+/g, " ").trim(), found = features.find((f) => f.name === point); return found ? [{ point, people: done.filter((v) => found.visitors.includes(v.id)).map((v) => v.persona) }] : []; });
 }
 
 export const SEATS = { decides: "Decides", budget: "Holds the budget", uses: "Would use it", advises: "Advises" } as const;
@@ -159,33 +174,70 @@ const who = (p: Persona, from?: FaceSource, more = "") => `<span class="rf-who m
 const quote = (words: string, p: Persona, from?: FaceSource) => `<blockquote><bdi>${words}</bdi> ${who(p, from)}</blockquote>`;
 const several = "One person can be in several rows.";
 
+/** What a deck's or a proposal's rows are called and what stands around them, for the app's card and the report alike. Null for other kinds, and when nobody finished. */
+export type SheetText = SheetSummary & { one: "slide" | "page"; heading: string; note: string; /** Said when nobody got past the first one. */ stuck: string | null; last: string; opened: string; notes: string[] };
+export function sheetText(run: Run): SheetText | null {
+  const deck = deckSummary(run), sheets = deck ?? paperSummary(run);
+  if (!sheets?.readers) return null;
+  const one = deck ? "slide" : "page", all = Math.max(0, ...completed(run).map((v) => sheetActs(v).of ?? 0)), cut = cutNote(run), where = [...new Set(sheets.stopped)];
+  return {
+    ...sheets, one, heading: deck ? "Slide by slide" : "How far readers got", note: `Shown to ${plural(sheets.readers, kindOf(run.setup).reader)}.${cut ? ` ${cut}` : all > 1 ? ` It has ${all} ${one}s.` : ""}`,
+    stuck: sheets.sheets.length === 1 && all !== 1 && !sheets.finished ? `Nobody got past the first ${one}.` : null, last: `Reached the last ${one}${cut ? " shown" : ""}`, opened: deck ? "Opened the slide list" : "Opened the contents list",
+    notes: [...(where.length ? [`The study’s step limit ended ${plural(sheets.stopped.length, "visit")}, on ${one}${where.length > 1 ? "s" : ""} ${spoken(where)}. That isn’t giving up, so it isn’t counted as leaving there.`] : []), ...shownNotes(run)],
+  };
+}
+/** Said when some readers have no seat at the table. */
+export function unseatedNote(run: Run): string | null {
+  const of = completed(run).length, n = of - (committee(run) ?? []).reduce((sum, s) => sum + s.people.length, 0);
+  return n ? `${n} of ${plural(of, "reader")} ${n === 1 ? "has" : "have"} no seat here, because nothing says they have a part in what their company buys.` : null;
+}
+/** The same for a one-pager. */
+export function glanceText(run: Run): (GlanceSummary & { heading: string; note: string; notes: string[] }) | null {
+  const glance = glanceSummary(run);
+  return glance?.readers ? { ...glance, heading: "What stuck after half a minute", note: `Shown to ${plural(glance.readers, kindOf(run.setup).reader)}. ${glance.timeUp} of ${glance.readers} ran out of time.`, notes: [...[cutNote(run)].flatMap((t) => t ?? []), ...shownNotes(run)] } : null;
+}
+/** The same for a job post. `maker` is named as the source of the built-in posts, and never in a shared report. */
+export function boardText(run: Run, maker = ""): { heading: string; note: string; of: number; nobody: string | null; finding: boolean; counts: [name: string, n: number][]; applicants: ReturnType<typeof applicants>; listed: string | null; notes: string[] } | null {
+  const board = boardSummary(run), done = completed(run), one = kindOf(run.setup).reader, of = done.length;
+  if (!board || !of) return null;
+  const able = applicants(run), unsure = done.some((v) => !boardActs(v).opened && v.onScreen === undefined), left = leftNote(run);
+  return {
+    heading: "On the job site", note: `Shown to ${plural(of, one)}, among made-up posts. ${several}`, of, nobody: board.opened ? null : "Nobody opened it.", finding: isFinding(run),
+    counts: [["Noticed it", able.length], ["Opened it", board.opened], ...(unsure ? [] : [["Passed over it", done.filter((v) => !boardActs(v).opened && !neverReached(v)).length] as [string, number]]), ["Started to apply", board.applied], ["Saved it", board.saved], ["Opened other posts", board.others]],
+    applicants: able, listed: able.length && able.length < of ? `Only the ${plural(able.length, one)} who noticed it ${able.length === 1 ? "is" : "are"} listed.` : null,
+    notes: [...(left ? [left] : []), "Its place in the list varied from person to person.", ...(run.setup.subject!.fields.boardBy === "bank" ? [`The other posts were ${maker && `${maker}’s `}plain built-in ones.`] : [])],
+  };
+}
+
+export const FINDING = "That is the finding.";
+export const BAD_THERE = "Confused, frustrated or bored there";
+/** A slide's or a page's row: a mark for everyone who had trouble there, for everyone else who saw it, and for whoever didn't. */
+function sheetRow(name: string, s: SheetSummary["sheets"][number], of: number): string {
+  const bar = (tone: string, n: number) => (n ? `<i class="rf-bar rf-${tone}" style="width:${Math.round((n / of) * 100)}%"></i>` : ""), marks = of <= 25 ? mark("bad").repeat(s.bad) + mark("good").repeat(s.saw - s.bad) + mark("mid").repeat(of - s.saw) : bar("bad", s.bad) + bar("good", s.saw - s.bad);
+  return `<div><span style="overflow-wrap:anywhere">${e(name)}</span><span class=rf-marks aria-hidden=true>${marks}</span><b>${s.saw} of ${of} saw it, ${s.leftHere} left here${s.bad ? `<span class=rf-sr>, ${s.bad} ${BAD_THERE.toLowerCase()}</span>` : ""}</b></div>`;
+}
+
 /** `heading` names a report's section, `title` the same rows as a figure of their own. */
 type Part = { heading: string; title: string; note: string; body: string };
 function part(run: Run, from?: FaceSource): Part | null {
-  const done = completed(run), kind = kindOf(run.setup), of = done.length, line = (name: string, n: number) => row(name, n, of);
-  if (!of) return null;
-  const deck = deckSummary(run), sheets = deck ?? paperSummary(run), glance = glanceSummary(run), board = boardSummary(run);
+  const sheets = sheetText(run), glance = glanceText(run), board = boardText(run), notes = (all: string[]) => all.map(note).join("");
   if (sheets) {
-    const one = deck ? "slide" : "page", One = deck ? "Slide" : "Page", all = Math.max(0, ...done.map((v) => sheetActs(v).of ?? 0)), cut = cutNote(run), where = [...new Set(sheets.stopped)];
-    const limited = sheets.stopped.length ? note(`The study’s step limit ended ${plural(sheets.stopped.length, "visit")}, on ${one}${where.length > 1 ? "s" : ""} ${spoken(where)}. That isn’t giving up, so it isn’t counted as leaving there.`) : "";
-    const stuck = sheets.sheets.length === 1 && all !== 1 && !sheets.finished ? `<p><b>Nobody got past the first ${one}.</b> That is the finding.</p>` : "";
-    const table = sheets.sheets.map((s) => row(`${One} ${s.n}${s.title ? `: ${s.title}` : ""}`, s.saw, of, `${s.saw} of ${of} saw it, ${s.leftHere} left here`)).join("");
-    const seats = committee(run) ?? [], unseated = of - seats.reduce((n, s) => n + s.people.length, 0);
-    const table2 = !seats.length ? "" : `<h3>What each seat at the table worried about</h3>${seats.map((s) => `<h4>${e(SEATS[s.seat])}</h4>${s.worries.length ? s.worries.map((w) => quote(`“${e(w.text)}”`, w.persona, from)).join("") : `<p>${s.people.map((p) => who(p, from)).join(" ")} Named no worry.</p>`}`).join("")}${unseated ? note(`${unseated} of ${plural(of, "reader")} ${unseated === 1 ? "has" : "have"} no seat here, because nothing says they have a part in what their company buys.`) : ""}`;
-    return { heading: deck ? "Slide by slide" : "How far readers got", title: deck ? "Slide by slide" : "How far readers got", note: `Shown to ${plural(of, kind.reader)}.${cut ? ` ${cut}` : all > 1 ? ` It has ${all} ${one}s.` : ""}`, body: `${stuck}<div class=rf-units>${table}${line(`Reached the last ${one}${cut ? " shown" : ""}`, sheets.finished)}${line(deck ? "Opened the slide list" : "Opened the contents list", sheets.list)}</div>${limited}${table2}` };
+    const of = sheets.readers, One = sheets.one === "slide" ? "Slide" : "Page", seats = committee(run) ?? [], trouble = sheets.sheets.some((s) => s.bad);
+    const table = sheets.sheets.map((s) => sheetRow(`${One} ${s.n}${s.title ? `: ${s.title}` : ""}`, s, of)).join("");
+    const key = `<ul class=rf-key><li>${mark("good")}Saw it</li>${trouble ? `<li>${mark("bad")}${BAD_THERE}</li>` : ""}${of <= 25 ? `<li>${mark("mid")}Didn’t see it</li>` : ""}</ul>`;
+    const table2 = !seats.length ? "" : `<h3>What each seat at the table worried about</h3>${seats.map((s) => `<h4>${e(SEATS[s.seat])}</h4>${s.worries.length ? s.worries.map((w) => quote(`“${e(w.text)}”`, w.persona, from)).join("") : `<p>${s.people.map((p) => who(p, from)).join(" ")} Named no worry.</p>`}`).join("")}${note(unseatedNote(run) ?? "")}`;
+    return { heading: sheets.heading, title: sheets.heading, note: sheets.note, body: `${sheets.stuck ? `<p><b>${sheets.stuck}</b> ${FINDING}</p>` : ""}<div class=rf-units>${table}${row(sheets.last, sheets.finished, of)}${row(sheets.opened, sheets.list, of)}</div>${key}${notes(sheets.notes)}${table2}` };
   }
   if (glance) {
     const said = glance.said.map((s) => quote([s.purpose && `“${e(s.purpose)}”`, ...(s.items.length ? [`Remembered: ${s.items.map((x) => `“${e(x)}”`).join(", ")}`] : [])].filter(Boolean).join("<br>") || "Nothing stuck", s.persona, from)).join("");
-    return { heading: "What stuck after half a minute", title: "What stuck after half a minute", note: `Shown to ${plural(of, kind.reader)}. ${glance.timeUp} of ${of} ran out of time.`, body: said };
+    const points = remembered(run);
+    return { heading: glance.heading, title: glance.heading, note: glance.note, body: `${points.length ? `<h3>Who remembered each point</h3><div class=rf-units>${points.map((p) => row(p.point, p.people.length, glance.readers)).join("")}</div><h3>What they said</h3>` : ""}${said}${notes(glance.notes)}` };
   }
   if (board) {
-    const passed = done.filter((v) => !boardActs(v).opened && !neverReached(v)).length, able = applicants(run), missed = of - able.length, unsure = done.some((v) => !boardActs(v).opened && v.onScreen === undefined);
-    const none = board.opened ? "" : `<p><b>Nobody opened it.</b>${isFinding(run) ? " That is the finding." : ""}</p>`;
-    const list = able.map((a) => `<tr><th>${who(a.persona, from, a.persona.occupation)}</th><td>${e(title("intent", a.intent))}</td></tr>`).join("");
+    const list = board.applicants.map((a) => `<tr><th>${who(a.persona, from, a.persona.occupation)}</th><td>${e(title("intent", a.intent))}</td></tr>`).join("");
     return {
-      heading: "On the job site", title: "What job seekers did", note: `Shown to ${plural(of, kind.reader)}, among made-up posts. ${several}`,
-      body: `${none}<div class=rf-units>${line("Noticed it", able.length)}${line("Opened it", board.opened)}${unsure ? "" : line("Passed over it", passed)}${line("Started to apply", board.applied)}${line("Saved it", board.saved)}${line("Opened other posts", board.others)}</div>${note(leftNote(run) ?? "")}`
-        + `${list && `<h3>Who would apply</h3><div class=rf-wide><table class=rf-table>${list}</table></div>${missed ? note(`Only the ${plural(able.length, kind.reader)} who noticed it ${able.length === 1 ? "is" : "are"} listed.`) : ""}`}${note("Its place in the list varied from person to person.")}`,
+      heading: board.heading, title: "What job seekers did", note: board.note,
+      body: `${board.nobody ? `<p><b>${board.nobody}</b>${board.finding ? ` ${FINDING}` : ""}</p>` : ""}<div class=rf-units>${board.counts.map(([name, n]) => row(name, n, board.of)).join("")}</div>${list && `<h3>Who would apply</h3><div class=rf-wide><table class=rf-table>${list}</table></div>${note(board.listed ?? "")}`}${notes(board.notes)}`,
     };
   }
   return null;
