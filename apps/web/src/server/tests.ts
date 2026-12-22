@@ -472,10 +472,15 @@ export class AdRun implements Gate {
   constructor(private readonly who: Who & { key?: string }, input: unknown) {
     this.at = { token: who.token, team: who.team, once: createHash("sha256").update(JSON.stringify(who.key ? ["key", who.key] : ["input", input])).digest("hex"), mark: randomUUID() };
   }
-  async ready({ host, tests }: { host: string; tests: number }) {
+  /** `hold` is for how many seconds the place is kept if it isn't released first; the backend's two minutes when left out. */
+  async ready({ host, tests, hold }: { host: string; tests: number; hold?: number }) {
     const { who } = this;
     if (who.chat) return true;
-    const said = await cloud("runs.ready", { ...this.at, host, tests, place: who.place ?? "cloud", signedIn: who.signedIn, key: who.key });
+    const said = await cloud("runs.ready", { ...this.at, host, tests, place: who.place ?? "cloud", signedIn: who.signedIn, key: who.key, ...(hold === undefined ? {} : { hold }) }).catch((e: unknown) => {
+      // It may have been taken with only the answer lost, so `whole` gives it back. The mark keeps that from freeing anyone else's.
+      if (unanswered(e)) this.held = true;
+      throw e;
+    });
     this.held = said.go;
     this.page = said.page;
     return said.go;

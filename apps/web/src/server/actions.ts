@@ -168,15 +168,15 @@ export const custom = {
   "tests.retest": async (a: Ask, p: { team: Team; uuid: string; finding: string; chat?: string | null; credit?: boolean; macPages?: boolean; macEmails?: boolean; macAds?: boolean; macSocial?: boolean }) =>
     await retest({ token: signedIn(a), team: p.team, source: "web" }, String(p.uuid), String(p.finding), { ...(p.chat ? { chat: String(p.chat).slice(0, 40) } : {}), credit: p.credit === true, macPages: p.macPages === true, macEmails: p.macEmails === true, macAds: p.macAds === true, macSocial: p.macSocial === true }),
   /** Fix and test again: two subject lines climbOS writes for a subject-line or preview finding, with what testing them would cost. Members and up. */
-  "tests.subjectOptions": async (a: Ask, p: { team: Team; uuid: string; finding: string }) =>
-    await subjectOptions({ token: signedIn(a), team: p.team }, String(p.uuid), String(p.finding), a.request.signal),
+  "tests.subjectOptions": async (a: Ask, p: { team: Team; uuid: string; finding: string; /** The `set` to write others than. */ fresh?: string; /** Only wait for ones being written. */ wait?: boolean }) =>
+    await subjectOptions({ token: signedIn(a), team: p.team }, String(p.uuid), String(p.finding), a.request.signal, typeof p.fresh === "string" ? p.fresh.slice(0, 40) : undefined, p.wait === true),
   /** Tests the original subject line beside one or two the person chose, with the same people. `credit` for a report a chat app made. */
   "tests.compareSubjects": async (a: Ask, p: { team: Team; uuid: string; finding: string; options: { subject: string; preview: string }[]; credit?: boolean }) =>
     await subjectVersions({ token: signedIn(a), team: p.team, source: "web" }, String(p.uuid), Array.isArray(p.options) ? p.options.map((o) => ({ subject: String(o?.subject ?? ""), preview: String(o?.preview ?? "") })) : [],
       { finding: String(p.finding), credit: p.credit === true }),
   /** Fix and test again for a search ad: two sets of headlines and descriptions climbOS writes for a finding about them, with what testing them may spend. Members and up. */
-  "tests.adOptions": async (a: Ask, p: { team: Team; uuid: string; finding: string; /** The `set` to write others than. */ fresh?: string }) =>
-    await adOptions({ token: signedIn(a), team: p.team }, String(p.uuid), String(p.finding), a.request.signal, typeof p.fresh === "string" ? p.fresh.slice(0, 40) : undefined),
+  "tests.adOptions": async (a: Ask, p: { team: Team; uuid: string; finding: string; /** The `set` to write others than. */ fresh?: string; /** Only wait for ones being written. */ wait?: boolean }) =>
+    await adOptions({ token: signedIn(a), team: p.team }, String(p.uuid), String(p.finding), a.request.signal, typeof p.fresh === "string" ? p.fresh.slice(0, 40) : undefined, p.wait === true),
   /** Tests the original ad beside one or two sets the person chose, with the same searchers and results page. `credit` for a report a chat app made. */
   "tests.compareAds": async (a: Ask, p: { team: Team; uuid: string; finding: string; options: { headlines: string[]; descriptions: string[] }[]; credit?: boolean }) => {
     const list = (v: unknown) => (Array.isArray(v) ? v.slice(0, 50).map((t) => String(t).slice(0, 1000)) : []);
@@ -184,8 +184,8 @@ export const custom = {
       { finding: String(p.finding), credit: p.credit === true });
   },
   /** Fix and test again for a social ad or a post: two versions of its words for a finding about them, with what testing them may spend. Members and up. */
-  "tests.socialOptions": async (a: Ask, p: { team: Team; uuid: string; finding: string; /** The `set` to write others than. */ fresh?: string }) =>
-    await socialOptions({ token: signedIn(a), team: p.team }, String(p.uuid), String(p.finding), a.request.signal, typeof p.fresh === "string" ? p.fresh.slice(0, 40) : undefined),
+  "tests.socialOptions": async (a: Ask, p: { team: Team; uuid: string; finding: string; /** The `set` to write others than. */ fresh?: string; /** Only wait for ones being written. */ wait?: boolean }) =>
+    await socialOptions({ token: signedIn(a), team: p.team }, String(p.uuid), String(p.finding), a.request.signal, typeof p.fresh === "string" ? p.fresh.slice(0, 40) : undefined, p.wait === true),
   /** Tests the original words beside one or two versions the person chose, with the same viewers, files and feed. `credit` for a report a chat app made. */
   "tests.compareSocial": async (a: Ask, p: { team: Team; uuid: string; finding: string; options: { text: string; headline: string }[]; credit?: boolean }) =>
     await socialVersions({ token: signedIn(a), team: p.team, source: "web" }, String(p.uuid), Array.isArray(p.options) ? p.options.slice(0, 3).map((o) => ({ text: String(o?.text ?? "").slice(0, 100_000), headline: String(o?.headline ?? "").slice(0, 2000) })) : [],

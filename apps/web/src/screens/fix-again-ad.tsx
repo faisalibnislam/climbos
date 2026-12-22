@@ -34,7 +34,7 @@ export function FixAgainAd({ uuid, finding, chat, onClose }: { uuid: string; fin
   const part: Part = finding.part === "description" ? "description" : "headline";
   return (
     <FixAgainSheet<Got, Draft> uuid={uuid} finding={finding.id} chat={chat} onClose={onClose} width="max-w-[1040px]" kept={writtenAds} sorry="climbOS couldn’t write new headlines. Try again."
-      ask={(team, signal, not) => call("tests.adOptions", { team, uuid, finding: finding.id, ...(not ? { fresh: not.set } : {}) }, signal)}
+      ask={(team, signal, more) => call("tests.adOptions", { team, uuid, finding: finding.id, ...more }, signal)}
       draftsOf={(g) => g.options.map((o) => ({ headlines: o.headlines.join("\n"), descriptions: o.descriptions.join("\n") }))}
       ready={(got, drafts) => startableAd(got, drafts, part)} start={startAds}>
       {(v) => <AdOptionsView part={part} chat={chat} {...v} />}

@@ -23,23 +23,37 @@ export function keeper<G, D>() {
     drop: (team: unknown, uuid: string, finding: string) => void kept.delete(key(team, uuid, finding)),
   };
 }
+/** How often a sheet asks whether the options another press is having written are ready. */
+const ASK_EVERY = 5000;
+/**
+ * Asks for the options. When climbOS is writing them already, for a press in another tab or by a teammate, it says so with `waiting` and asks
+ * again until they are there. Those later asks only wait: they never have anything written, so they cost nothing.
+ */
+export async function askOrWait<G>(ask: (wait: boolean) => Promise<G>, signal: AbortSignal, waiting: () => void, every = ASK_EVERY): Promise<G> {
+  for (let wait = false; ; wait = true) {
+    try { return await ask(wait); } catch (e) { if (!(e instanceof Problem && e.code === "writing")) throw e; }
+    waiting();
+    await new Promise((go) => setTimeout(go, every));
+    signal.throwIfAborted();
+  }
+}
 type Kept<G, D> = { get: (team: unknown, uuid: string, finding: string) => { got: G; drafts: D[] } | undefined; set: (team: unknown, uuid: string, finding: string, w: { got: G; drafts: D[] }) => void };
 export type Starting<D> = { team: unknown; uuid: string; finding: string; drafts: D[]; chat?: string | null };
 type Shown<G, D> = { got: G | null; drafts: D[]; edit: (n: number, d: Partial<D>) => void; busy: boolean; /** Writes other options than these. */ writeMore: () => void };
 
-export function FixAgainSheet<G, D>({ uuid, finding, chat, onClose, width, kept, ask, draftsOf, sorry, ready, start, children }: {
+export function FixAgainSheet<G extends { set: string }, D>({ uuid, finding, chat, onClose, width, kept, ask, draftsOf, sorry, ready, start, children }: {
   uuid: string; finding: string; /** The chat app that made the report, if one did. */ chat?: string | null; onClose: () => void; width: string; kept: Kept<G, D>;
-  /** Has the options written. `not` are the ones to write others than. */ ask: (team: ReturnType<typeof useApp>["team"], signal: AbortSignal, not?: G) => Promise<G>;
+  /** Has the options written. `more.fresh` is the set to write others than, and `more.wait` only waits for ones being written. */ ask: (team: ReturnType<typeof useApp>["team"], signal: AbortSignal, more: { fresh?: string; wait?: boolean }) => Promise<G>;
   draftsOf: (got: G) => D[]; /** Said when writing failed without a reason. */ sorry: string;
   /** Whether the comparison can start. */ ready: (got: G | null, drafts: D[]) => boolean; start: (w: Starting<D>, go: (to: string) => void) => Promise<void>; children: (view: Shown<G, D>) => ReactNode;
 }) {
   const { team } = useApp(), router = useRouter(), had = kept.get(team, uuid, finding);
-  const [got, setGot] = useState<G | null>(had?.got ?? null), [drafts, setDrafts] = useState<D[]>(had?.drafts ?? []), [failed, setFailed] = useState<string | null>(null), [started, setStarted] = useState(false), [stuck, setStuck] = useState(false);
+  const [got, setGot] = useState<G | null>(had?.got ?? null), [drafts, setDrafts] = useState<D[]>(had?.drafts ?? []), [failed, setFailed] = useState<string | null>(null), [started, setStarted] = useState(false), [stuck, setStuck] = useState(false), [waiting, setWaiting] = useState(false);
   const { busy, error, act } = useAct(), asked = useRef<AbortController | null>(null);
   const write = (not?: G) => {
     const stop = new AbortController();
-    asked.current = stop; setFailed(null); setGot(null);
-    ask(team, stop.signal, not).then((g) => {
+    asked.current = stop; setFailed(null); setGot(null); setWaiting(false);
+    askOrWait((wait) => ask(team, stop.signal, { ...(not ? { fresh: not.set } : {}), ...(wait ? { wait } : {}) }), stop.signal, () => { if (!stop.signal.aborted) setWaiting(true); }).then((g) => {
       if (stop.signal.aborted) return;
       setGot(g); setDrafts(draftsOf(g));
     }, (e: unknown) => {
@@ -61,6 +75,7 @@ export function FixAgainSheet<G, D>({ uuid, finding, chat, onClose, width, kept,
     <Sheet open title="Fix and test again" width={width} onClose={close} onSubmit={() => { if (can && !locked && !started) void go(); }}
       footer={<FixAgainFooter ready={can} busy={busy} started={started} stuck={stuck} failed={Boolean(failed) && !got} onCancel={close} onRetry={() => write()} />}>
       {(got || !failed) && children({ got, drafts, busy: busy || started, edit: (n, d) => setDrafts((all) => all.map((x, i) => (i === n ? { ...x, ...d } : x))), writeMore: () => { if (got && !busy && !started) write(got); } })}
+      {waiting && !got && !failed && <p className="mt-3 text-meta text-fg-2">climbOS is still writing these. They show here when they’re ready.</p>}
       {(failed ?? error) && <div className="mt-4"><Notice text={(failed ?? error)!} /></div>}
       {stuck && <div className="mt-4"><Notice tone="amber" text="The comparison has started. If its page doesn’t open, find it in Tests." /></div>}
     </Sheet>

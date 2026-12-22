@@ -33,7 +33,7 @@ export async function startSocial(w: Starting<PostWords>, go: (to: string) => vo
 export function FixAgainSocial({ uuid, finding, chat, onClose }: { uuid: string; finding: Finding; chat?: string | null; onClose: () => void }) {
   return (
     <FixAgainSheet<Got, PostWords> uuid={uuid} finding={finding.id} chat={chat} onClose={onClose} width="max-w-[1040px]" kept={writtenTexts} sorry="climbOS couldn’t write new words. Try again."
-      ask={(team, signal, not) => call("tests.socialOptions", { team, uuid, finding: finding.id, ...(not ? { fresh: not.set } : {}) }, signal)}
+      ask={(team, signal, more) => call("tests.socialOptions", { team, uuid, finding: finding.id, ...more }, signal)}
       draftsOf={(g) => g.options.map(({ text, headline }) => ({ text, headline }))}
       ready={(got, drafts) => startableSocial(got, drafts, finding)} start={startSocial}>
       {(v) => <SocialOptionsView finding={finding} chat={chat} {...v} />}
