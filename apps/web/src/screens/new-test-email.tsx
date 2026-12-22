@@ -8,6 +8,7 @@ import { canRetry, mimeOf } from "@/lib/uploads";
 import { FileDrop } from "@/ui/file-drop";
 import { Card, Field, Icon, Row, Segmented, Switch, TextArea, Tiles } from "@/ui/kit";
 import { draft, type Draft, type DraftSubject } from "./app";
+import { sceneOf, socialWhy } from "@/lib/social-draft";
 import { adWhy, isSerp } from "./new-test-ad";
 import { PageForm, pageOf, pageWhy } from "./new-test-types";
 
@@ -78,7 +79,7 @@ export function emailWhy(d: Draft): string | null {
 /** Why the test being prepared can't start because of its subject, or null: an email's question for an email, an ad's for an ad, a page's for a page. */
 export function subjectWhy(d: Draft): string | null {
   const s = pageOf(d);
-  return !s ? null : isInbox(s.type) ? emailWhy(d) : isSerp(s.type) ? adWhy(d) : pageWhy(d);
+  return !s ? null : isInbox(s.type) ? emailWhy(d) : isSerp(s.type) ? adWhy(d) : sceneOf(s.type) ? socialWhy(d) : pageWhy(d);
 }
 
 type FormProps = { d: Draft; set: (part: Partial<Draft>) => void; add: (files: File[]) => void; remove: (key: string) => void; retry?: (key: string) => void };

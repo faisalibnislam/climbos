@@ -3,12 +3,12 @@
 import "server-only";
 import { randomBytes } from "node:crypto";
 import { BANNER_PLACES, BANNER_SIZES, bannersShown, BUTTONS, FEED_STYLES, graphemes, hostOf, isPicture, isPrivate, isVideo, KINDS, MOST_PICTURES, readBanner, readPost, webAddress, type Device, type Devices, type Kind, type Subject, type SubjectFile } from "@climbos/engine";
-import { pictureSize, videoInfo, videoRefusal, videoSize } from "@climbos/scenes";
+import { PICTURE, pictureSize, videoInfo, videoRefusal, videoSize } from "@climbos/scenes";
 import { oneLine } from "@/lib/subject-lines";
 import { landingFields } from "./ad-start";
 import { CloudError } from "./cloud";
-import { apart, filesOf, readFiles, type Here } from "./files";
-import { address, fetchPublic } from "./link";
+import { anySize, apart, filesOf, millions, readFiles, type Here } from "./files";
+import { address, fetchPublic, type Refused } from "./link";
 import type { StartInput } from "./tests";
 
 const bad = (message: string): never => { throw new CloudError("invalid", message); };
@@ -31,6 +31,8 @@ const MOST_TEXT = 5000, MOST_BANNERS = 6;
 const NOT_OPENED = "That link didn’t open. Check that anyone with the link can view it, or upload the screens.";
 /** How much of a share link's page is read, and how long it may take. */
 const MOST_PAGE = 2 * 1024 * 1024, PAGE_SECONDS = 10;
+/** Answers that only say something about our reader: it was turned away, asked too often, or the page is over MOST_PAGE. People's browsers may still open it. */
+const ONLY_US = [403, 413, 429];
 
 const across = (size: string) => size.replace("x", "×");
 const list = (all: string[]) => `${all.slice(0, -1).join(", ")} or ${all.at(-1)}`;
@@ -43,6 +45,8 @@ async function measured(here: Here, files: SubjectFile[]): Promise<Record<string
     const b = of.get(f.asset);
     if (b && isPicture(f.mime)) {
       const size = pictureSize(b, f.mime);
+      const real = size ?? anySize(b);
+      if (!size && real && Math.max(real.width, real.height) <= PICTURE.side && real.width * real.height > PICTURE.pixels) return bad(`${f.name} is ${Math.ceil((real.width * real.height) / 1_000_000)} million pixels. A picture can be ${millions(PICTURE.pixels)} million at most.`);
       if (!size) return bad(`${f.name} isn’t a picture climbOS can show. Use a PNG, JPEG, WebP or GIF of up to 8,000 pixels a side.`);
       sizes.push(`${size.width}x${size.height}`);
       continue;
@@ -134,12 +138,16 @@ export async function socialChecked(here: Here, input: Pick<StartInput, "url" | 
   return subject;
 }
 
-/** The subject with what the one page outside says: an ad's landing page, which can't stop a start, or a share link, which has to open. */
+/** The subject with what the one page outside says: an ad's landing page, which can't stop a start, or a share link, which has to open unless only our reader is kept out. */
 export async function socialFetched(subject: Subject, o: { mac: boolean }): Promise<Subject> {
   if (subject.type === "socialAd" || subject.type === "banner") return { ...subject, fields: { ...subject.fields, ...(await landingFields(subject.fields.finalUrl!)) } };
   // An address only the Mac can reach is left to the Mac.
   if (!subject.link || (o.mac && isPrivate(subject.link))) return subject;
-  await fetchPublic(subject.link, { allowed: (m) => m === "text/html", most: MOST_PAGE, seconds: PAGE_SECONDS, accept: "text/html" }).catch(() => bad(NOT_OPENED));
+  await fetchPublic(subject.link, { allowed: (m) => m === "text/html", most: MOST_PAGE, seconds: PAGE_SECONDS, accept: "text/html" }).catch((e: Refused) => {
+    // On a Mac, a name that leads to its own network is the Mac's to open, like a private address.
+    if (ONLY_US.includes(e.status ?? 0) || (o.mac && e.inside)) return;
+    return bad(NOT_OPENED);
+  });
   return subject;
 }
 /** Both steps for one subject. */

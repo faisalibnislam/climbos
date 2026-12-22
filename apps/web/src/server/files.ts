@@ -3,7 +3,7 @@
 import "server-only";
 import type { Args } from "@climbos/cloud/client";
 import { isPicture, type SubjectFile } from "@climbos/engine";
-import { PAGE_PICTURE, PAGE_PIXELS, pictureSize } from "@climbos/scenes";
+import { PAGE_PICTURE, pictureSize } from "@climbos/scenes";
 import { cloud, CloudError } from "./cloud";
 
 const bad = (message: string): never => { throw new CloudError("invalid", message); };
@@ -66,17 +66,14 @@ export async function readFiles(here: Here, files: SubjectFile[]): Promise<Uint8
   } finally { clearTimeout(timer); late.abort(); }
 }
 
-const millions = (n: number) => (n / 1_000_000).toLocaleString("en-US", { maximumFractionDigits: 0 });
-/** Refuses a Page test that would play with pictures missing: one that is no picture or too large, or too many pixels in all. `more` are pictures on their way in, such as a link's. */
+export const millions = (n: number) => (n / 1_000_000).toLocaleString("en-US", { maximumFractionDigits: 0 });
+/** Refuses a Page test that would play with pictures missing: one that is no picture, or too large on its own. The runner shrinks large ones, so they are never added up. `more` are pictures on their way in, such as a link's. */
 export async function checkPagePictures(here: Here, files: SubjectFile[], more: { name: string; bytes: Uint8Array }[] = []): Promise<void> {
   const pictures = files.filter((f) => isPicture(f.mime)), read = await readFiles(here, pictures);
-  let pixels = 0;
   for (const { name, bytes } of [...pictures.map((f, i) => ({ name: f.name, bytes: read[i]! })), ...more]) {
     const size = anySize(bytes);
     if (!size || size.width < 1 || size.height < 1) return bad(`${name} isn’t a picture climbOS can show. Use a PNG, JPEG, WebP or GIF.`);
-    if (!pictureSize(bytes, "", PAGE_PICTURE)) return bad(`${name} is too large to show. A picture on a page can be ${PAGE_PICTURE.side.toLocaleString("en-US")} pixels a side and ${millions(PAGE_PICTURE.pixels)} million pixels at most.`);
-    pixels += size.width * size.height;
+    const most = Math.max(size.width, size.height) > PAGE_PICTURE.side ? `${PAGE_PICTURE.side.toLocaleString("en-US")} pixels a side` : size.width * size.height > PAGE_PICTURE.pixels ? `${millions(PAGE_PICTURE.pixels)} million pixels` : null;
+    if (most) return bad(`${name} is too large to show. A picture on a page can be ${most} at most.`);
   }
-  // Rounded up, so a page just over the limit is never told that it is on it.
-  if (pixels > PAGE_PIXELS) return bad(`These pictures come to ${Math.ceil(pixels / 1_000_000).toLocaleString("en-US")} million pixels together. A page can show ${millions(PAGE_PIXELS)} million, so use smaller pictures or fewer.`);
 }

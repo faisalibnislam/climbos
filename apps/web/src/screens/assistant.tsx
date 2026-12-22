@@ -8,7 +8,7 @@ import { useMacInfo } from "@/lib/mac";
 import { Button, cx, Icon, IconButton, Menu, Notice, Waiting } from "@/ui/kit";
 import { ChatJob, useChatChoice } from "./chat-app";
 import { spends, useApp } from "./app";
-import { macPlaysAds, macPlaysEmails, macPlaysPages } from "./new-test-types";
+import { macPlaysAds, macPlaysEmails, macPlaysPages, macPlaysSocial } from "./new-test-types";
 
 type Said = Answer<"assistant.say">;
 const KEPT = "climbos-chat";
@@ -49,7 +49,7 @@ function Chat() {
   /** With a chat app chosen, it takes Claude's turn: the chat waits for its job, then opens again with the answer. */
   const handOff = (what: string, a: { text?: string; yes?: boolean }) => { if (!byChat) return false; void (async () => {
     setBusy(what); setError(null);
-    try { const r = await call("chat.assistant", { team, app: byChat, id: chat?.id ?? null, ...a, page: path, macPages: macPlaysPages(macInfo), macEmails: macPlaysEmails(macInfo), macAds: macPlaysAds(macInfo) }); if (r.said) after(r.said); else { localStorage.setItem(keptKey, r.id); setJob({ uuid: r.job!, chat: r.id }); void call("assistant.open", { team, id: r.id }).then(setChat, () => {}); } }
+    try { const r = await call("chat.assistant", { team, app: byChat, id: chat?.id ?? null, ...a, page: path, macPages: macPlaysPages(macInfo), macEmails: macPlaysEmails(macInfo), macAds: macPlaysAds(macInfo), macSocial: macPlaysSocial(macInfo) }); if (r.said) after(r.said); else { localStorage.setItem(keptKey, r.id); setJob({ uuid: r.job!, chat: r.id }); void call("assistant.open", { team, id: r.id }).then(setChat, () => {}); } }
     catch (e) { if (!(e instanceof Problem && e.code === "cancelled")) setError(e instanceof Error ? e.message : "That didn’t work."); }
     finally { setBusy(null); }
   })(); return true; };
