@@ -130,7 +130,8 @@ export async function subjectFiles(subject: Subject, get: (asset: string, signal
 
 /** Said when an uploaded PDF can't be shown: it needs a password to open, or it is missing, came too late, is damaged or has no pages. */
 export const LOCKED_PDF = "This PDF has a password. Save it without one and start a new test.", UNREAD_PDF = "This PDF couldn’t be read. Save it again and start a new test.";
-const unreadDoc = (subject: Subject) => new Error(readDoc(subject).file?.mime === PDF ? UNREAD_PDF : UNREAD_DOC);
+export const UNREAD_DOC_PICTURE = "This picture couldn’t be read. Upload it again and start a new test.";
+const unreadDoc = (subject: Subject) => { const mime = readDoc(subject).file?.mime ?? ""; return new Error(mime === PDF ? UNREAD_PDF : isPicture(mime) ? UNREAD_DOC_PICTURE : UNREAD_DOC); };
 const isDoc = (subject: Subject) => { const kind = KINDS[subject.type]?.scene; return kind === "slides" || kind === "paper"; };
 const json = (name: string, from: string, value: unknown): SceneFile => ({ name, mime: "application/json", bytes: new TextEncoder().encode(JSON.stringify(value)), from });
 /** A picture no larger than anyone could see, or null for one that can't be read to its end. */

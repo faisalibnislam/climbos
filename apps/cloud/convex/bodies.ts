@@ -18,6 +18,13 @@ export async function keepBody(ctx: MutationCtx, run: Id<"runs">, body: string) 
   const row = await rowOf(ctx, run);
   if (row) await ctx.db.patch(row._id, { body }); else await ctx.db.insert("bodies", { run, body });
 }
+/** Changes a test's report, read once. Gives back the report it found. Convex reads a row again to change it, so for a read limit it counts twice. */
+export async function changeBody(ctx: MutationCtx, run: Doc<"runs">, change: (body: string) => string): Promise<string> {
+  const row = run.body === undefined ? await rowOf(ctx, run._id) : null;
+  if (!row) { const body = await bodyOf(ctx, run); await keepBody(ctx, run._id, change(body)); return body; } // an older test holds its own
+  await ctx.db.patch(row._id, { body: change(row.body) });
+  return row.body;
+}
 export async function eraseBody(ctx: MutationCtx, run: Id<"runs">) {
   const row = await rowOf(ctx, run);
   if (row) await ctx.db.delete(row._id);

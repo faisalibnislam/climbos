@@ -14,7 +14,7 @@ import { inboxActs, scenePath, stepBefore, type InboxActs } from "./inbox.ts";
 import { adActs, adShown, judged, neverReached, noticedAd, SERP, unnoticed, type AdActs, type Shown } from "./ad.ts";
 import { didLine } from "./social.ts";
 import { readDoc, readJob } from "./doc.ts";
-import { cutNote, docLine, stoppedByLimit, trimNote } from "./docActs.ts";
+import { cutNote, docLine, onlyNumberShared, stoppedByLimit, trimNote, unreadNote } from "./docActs.ts";
 import { pageTold } from "./pages.ts";
 import { panelLine, rememberedLine } from "./panel.ts";
 
@@ -53,9 +53,9 @@ function behind(kind: Kind, run: Run): string {
   if (subject && kind.made) rules.push(kind.made(subject));
   const wanted = subject && kind.scene === "board" && oneLine(readJob(subject).wanted), points = subject && kind.timeUp ? readDoc(subject).points.map(oneLine) : [];
   if (wanted) rules.push(`The employer hopes to hear from: “${wanted}”. In the group notes say whether the people who would apply look like that, and whether the others were right to pass. Judge by occupation and experience only.`);
-  if (points.length) rules.push(`The writer hoped people would remember: ${points.map((p) => `“${p}”`).join("; ")}. Say who did.`);
+  if (points.length) rules.push(`The writer hoped people would remember: ${points.map((p) => `“${p}”`).join("; ")}. Say who did, and name only people whose own words say the point: sharing only a year, a price or a number with it isn't enough. When you can't be sure, leave them out.`);
   // Read from the run, so a second group's writer is told as well.
-  const unseen = [cutNote(run), trimNote(run)].filter(Boolean).join(" ");
+  const unseen = [cutNote(run), unreadNote(run), trimNote(run)].filter(Boolean).join(" ");
   if (unseen) rules.push(`${unseen} Nobody could see the rest, so never report that it is missing.`);
   const heard = completed(run).filter((v) => v.persona.need === "screenReader").map((v) => v.id);
   if (heard.length) rules.push(`${heard.join(", ")} used a screen reader and got no picture, only what it read out. Their problems are real for blind people even when the screen looks fine. Don't mark them down for missing what was only visible.`);
@@ -382,11 +382,13 @@ export function clean(r: Draft, run: Run, site: Site, previous?: Analysis): Anal
   }).sort((a, b) => rank.indexOf(a.severity) - rank.indexOf(b.severity) || b.visitors.length - a.visitors.length).map((f, n) => ({ ...f, id: `F${n + 1}` }));
   const found = new Map<string, string[]>();
   for (const f of r.features) found.set(f.feature.toLowerCase(), [...(found.get(f.feature.toLowerCase()) ?? []), ...f.visitors]);
+  // For something skimmed the features are its points, so a credit needs more than a number in common.
+  const sure = (name: string, id: string) => !kindOf(run.setup).timeUp || !onlyNumberShared(name, completed(run).find((v) => v.id === id)!);
   const old = previous?.findings ?? [], few = unnoticed(run), able = new Set(judged(run).map((v) => v.id));
   return {
     // When most searchers never noticed the ad, the report leads with that in counted words, whatever the writer wrote.
     headline: few?.headline ?? r.headline, summary: few?.summary ?? r.summary, understood: real(r.understood).filter((id) => able.has(id)),
-    features: site.features.map((f) => ({ name: f.name, primary: f.primary, visitors: real(found.get(f.name.toLowerCase()) ?? []) })),
+    features: site.features.map((f) => ({ name: f.name, primary: f.primary, visitors: real(found.get(f.name.toLowerCase()) ?? []).filter((id) => sure(f.name, id)) })),
     findings, strengths: r.strengths.slice(0, 5).map((s) => ({ title: s.title, detail: s.detail, visitors: real(s.visitors) })), groupNotes: r.group_notes,
     earlier: r.earlier.flatMap((e) => (old[e.number - 1] ? [{ title: old[e.number - 1]!.title, stillPresent: e.still_present }] : [])), checkWithPeople: r.check_with_people,
   };

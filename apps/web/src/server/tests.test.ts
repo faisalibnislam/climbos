@@ -319,6 +319,11 @@ describe("what programs read of a finished test", () => {
     expect(Object.keys(summaryOf(example))).toEqual(KEYS);
     expect(Object.keys(summaryOf(of("page")))).toEqual(KEYS);
   });
+  test("a deck's says how far its readers got, as the report does", () => {
+    const run = of("deck"), read = { ...run, visits: run.visits.map((v, i) => ({ ...v, leaveReason: i ? "satisfied" as const : "confused" as const, steps: [{ ...v.steps[0]!, pageTitle: "Slide 1 of 1: Hello" }] })) };
+    expect(summaryOf(read)).toMatchObject({ how_far_readers_got: { readers: 4, slides: [{ number: 1, title: "Hello", says: "4 of 4 saw it, 3 read to the end, 1 left here" }] } });
+    expect(summaryOf(of("jobPost"))).not.toHaveProperty("how_far_readers_got");
+  });
   test("a search ad's has its searchers, its headlines, why it has no grade and what it can't tell", () => {
     const fields = { headlines: "A\nB\nC", descriptions: "D\nE", seed: "one" }, run = of("searchAd", fields, "/ad/own"), r = summaryOf(run);
     expect(Object.keys(r)).toEqual([...KEYS, "searchers", "headlines", "no_grade", "note"]);

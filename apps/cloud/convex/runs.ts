@@ -7,7 +7,7 @@ import type { Doc, Id } from "./_generated/dataModel";
 import { internalMutation, internalQuery, type MutationCtx, type QueryCtx } from "./_generated/server";
 import { soundSignals } from "./agreement";
 import { leaningsOf } from "./votes";
-import { bodyOf, budget, eraseBody, keepBody, some } from "./bodies";
+import { bodyOf, budget, changeBody, eraseBody, keepBody, some } from "./bodies";
 import { atLeast, caller, limit, member, membership, type Scope } from "./access";
 import { folderOf } from "./folders";
 import { announce } from "./hooks";
@@ -610,7 +610,7 @@ export const claim = internalMutation({
       if (run.deletedAt) { await ctx.db.patch(run._id, { status: "failed", lease: undefined }); continue; }
       if (run.status === "paused") { await ctx.db.patch(run._id, { lease: undefined, leaseUntil: undefined }); continue; } // waits for its owner, not for a runner
       if (run.attempts >= 4) {
-        if (run.relation === "adToPage" && run.side === 1) { await endPage(ctx, run, PAGE_LOST); continue; }
+        if (run.relation === "adToPage" && run.side === 1) { await endPage(ctx, run, PAGE_LOST, spent); continue; }
         await ctx.db.patch(run._id, { status: run.done ? "interrupted" : "failed", lease: undefined, updatedAt: now });
         continue;
       }
@@ -628,13 +628,13 @@ export const claim = internalMutation({
       const first = await adSide(ctx, run);
       count(spent, first?.ad ?? null);
       if (first?.says === "wait") continue;
-      if (first?.says === "end") { await endPage(ctx, run, run.done ? AD_DELETED : AD_UNFINISHED); continue; }
+      if (first?.says === "end") { await endPage(ctx, run, run.done ? AD_DELETED : AD_UNFINISHED, spent); continue; }
       if (run.status === "queued" && (await atLimit(run.team))) continue;
       if (first?.says === "play") {
         // A lost page asks again, so its next runner gets the same people.
         const { ad, clicked } = await whoClicked(ctx, first.ad, await bodyOf(ctx, first.ad));
         for (const body of [ad.body, ...ad.visits]) count(spent, { body });
-        if (!clicked) { await endPage(ctx, run, NOBODY); continue; }
+        if (!clicked) { await endPage(ctx, run, NOBODY, spent); continue; }
         const people = { visitors: clicked, second: undefined };
         await ctx.db.patch(run._id, people);
         return await hand(ctx, { ...run, ...people }, null, ad, spent);
@@ -648,9 +648,10 @@ export const claim = internalMutation({
 });
 
 /** Ends a landing page nobody will play, or play on, and says why. Nobody is told: the ad side has said what happened. One that had begun counts as stopped. */
-async function endPage(ctx: MutationCtx, run: Doc<"runs">, why: string) {
+async function endPage(ctx: MutationCtx, run: Doc<"runs">, why: string, spent: Spent) {
   const status = run.done ? ("interrupted" as const) : ("failed" as const);
-  await keepBody(ctx, run._id, JSON.stringify({ ...(JSON.parse(await bodyOf(ctx, run)) as object), status, failure: why }));
+  const body = await changeBody(ctx, run, (old) => JSON.stringify({ ...(JSON.parse(old) as object), status, failure: why }));
+  count(spent, { body }, { body });
   await ctx.db.patch(run._id, {
     status, body: undefined, headline: why,
     lease: undefined, leaseUntil: undefined, command: undefined, pause: undefined, stage: undefined, updatedAt: Date.now(),
@@ -692,7 +693,9 @@ async function earlier(ctx: MutationCtx | QueryCtx, run: Doc<"runs">, spent: Spe
 
 /** In a comparison, visitors need the same reason to visit on every side. The other sides take the first's, and wait until they are written. */
 async function reasons(ctx: MutationCtx, run: Doc<"runs">, spent: Spent): Promise<Record<string, string> | "wait" | null> {
-  if ((JSON.parse(await bodyOf(ctx, run)) as { setup?: { mode?: string } }).setup?.mode !== "motivation") return null;
+  const body = await bodyOf(ctx, run);
+  if (run.body === undefined) count(spent, { body }); // else it came with its row
+  if ((JSON.parse(body) as { setup?: { mode?: string } }).setup?.mode !== "motivation") return null;
   let first: Doc<"runs"> | undefined;
   for await (const r of ctx.db.query("runs").withIndex("by_pair", (q) => q.eq("pair", run.pair))) { count(spent, r); if (!r.side) { first = r; break; } }
   if (!first || first.deletedAt) return null;

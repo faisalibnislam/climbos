@@ -1,6 +1,6 @@
 // What to call a page someone stood on. Most tests of a subject are played on pages climbOS makes up, whose addresses mean nothing to a reader.
 import { resultsPage } from "./ad.ts";
-import { boardPage, deckPage, paperPage } from "./doc.ts";
+import { boardPage, DECK, deckPage, isLarger, PAPER, paperPage, sheetOf } from "./doc.ts";
 import { inboxPage, scenePath } from "./inbox.ts";
 import { kindOf } from "./kinds/index.ts";
 import { articlePage, cutText, designPage, feedPage, isPicture, profilePage } from "./post.ts";
@@ -15,6 +15,13 @@ export function scenePage(setup: Setup, url: string): string | null {
     : kind.scene === "slides" ? deckPage(path) : kind.scene === "paper" ? paperPage(path) : kind.scene === "board" ? boardPage(path)
     : kind.scene === "article" ? articlePage(path, subject.files.flatMap((f, i) => (isPicture(f.mime) ? [i + 1] : []))) : path === "/" ? subject.title.trim() || `The ${kind.noun}` : null;
   return name ?? "Another page";
+}
+/** Where a page stands in a deck's or a document's own order: by number, a larger view after its page, then the list, then the page after the last. Null for every other test, whose pages go by how many were there. */
+export function fileOrder(setup: Setup, url: string): number | null {
+  const { scene } = kindOf(setup), path = scenePath(url);
+  if ((scene !== "slides" && scene !== "paper") || scenePage(setup, url) === null) return null;
+  const n = sheetOf(path);
+  return n !== null ? n + (isLarger(path) ? 0.5 : 0) : path === DECK.all || path === PAPER.contents ? 1e6 : path === DECK.end ? 2e6 : 3e6;
 }
 const OPENED = /^\/(?:email\/link|email\/unsubscribe|other|ad\/own\/site|ad|result)\/(\d+)/;
 /** For whoever reads the visit to write about it: the same names, and in an inbox or on a results page which link, email or result it was, by the words clicked or else its number. */

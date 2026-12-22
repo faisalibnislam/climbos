@@ -48,6 +48,11 @@ describe("the type picker", () => {
 });
 
 describe("why an email test can't start yet", () => {
+  test("names the press release's address field as its form does", () => {
+    const d = { ...pickType(blank(), "pressRelease"), subject: { type: "pressRelease" as const, title: "Larkfield opens", text: "", files: [], fields: { fromAddress: "news@shop" } } };
+    expect(emailWhy(d)).toBe("Type the Sent from address as name@example.com.");
+    expect(form(d)).toContain('aria-label="Sent from"');
+  });
   test("names one missing thing at a time", () => {
     let d = email();
     expect(emailWhy(d)).toBe("Add the subject line.");

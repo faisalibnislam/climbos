@@ -274,7 +274,7 @@ export type Picture = { name: string; mime: string; bytes: Uint8Array };
 /**
  * Reads a PowerPoint or Word file: its first 30 slides or pages as words, tables and pictures, and how many there are in all. A picture that can't be
  * shown keeps its place in `doc` under a name `pictures` doesn't have. Throws UNREAD_DOC for a file that may not be opened, before any browser
- * is, for one that can't be read in time, and when the window or the browser is gone before the end. A slide that can't be read is empty.
+ * is, for one that can't be read in time, and when the window or the browser is gone before the end. A slide that can't be read is empty, and `doc.unread` has its number.
  * `doc.trimmed` is set when anything of the slides or pages shown was left out.
  */
 export async function officeParts(file: Uint8Array, name: string, engine?: Engine, o: { signal?: AbortSignal; until?: number } = {}): Promise<{ doc: Doc; pictures: Picture[] }> {
@@ -313,6 +313,7 @@ export async function officeParts(file: Uint8Array, name: string, engine?: Engin
     if (!(await unpack(main))) throw new Error(UNREAD_DOC);
     await unpack(links);
     const sheets: DocSheet[] = [];
+    const unread: number[] = [];
     let total = 0, trimmed = false;
     if (info.kind === "pptx") {
       const order = await step<{ slides: string[]; total: number }>("office.order", main, links);
@@ -328,7 +329,8 @@ export async function officeParts(file: Uint8Array, name: string, engine?: Engin
         // One that can't be read keeps its place, so the slides after it keep their numbers.
         else {
           sheets.push(read ?? { title: "", blocks: [] });
-          if (!read || read.short) trimmed = true;
+          if (!read) unread.push(sheets.length);
+          else if (read.short) trimmed = true;
         }
       }
     } else {
@@ -344,7 +346,7 @@ export async function officeParts(file: Uint8Array, name: string, engine?: Engin
     // A table says itself that it had more, so one on a page that isn't shown doesn't count.
     if (sheets.some((s) => s.blocks.some((b) => b.t === "table" && "cut" in b))) trimmed = true;
 
-    const doc = fitDoc({ sheets, total, embedded: info.embedded, hidden: 0, trimmed });
+    const doc = fitDoc({ sheets, total, embedded: info.embedded, hidden: 0, trimmed, unread });
     if (!doc) throw new Error(UNREAD_DOC);
     // Only pictures that are on a slide or a page are unpacked. One that is on many is unpacked once.
     const pictures: Picture[] = [], names = new Map<string, string>();
