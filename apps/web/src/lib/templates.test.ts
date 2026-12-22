@@ -1,4 +1,4 @@
-// The starting templates for newsletter and cold email tests: their groups exist, applying one sets the audience and leaves the email alone.
+// The starting templates for each type of test: their groups exist, applying one sets the audience and leaves the email alone.
 import { builtIn } from "@climbos/engine";
 import { describe, expect, test } from "vitest";
 import { blank } from "@/screens/app";
@@ -9,8 +9,8 @@ import { applyTemplate, edited, TEMPLATES, templatesFor } from "./templates";
 const byId = (id: string) => TEMPLATES.find((t) => t.id === id)!;
 
 describe("templates", () => {
-  test("there are 22, four each for emails, ads and posts and two for banners, and each uses a group that exists", () => {
-    expect(TEMPLATES).toHaveLength(22);
+  test("there are 32, each for a type that has a form, and each uses a group that exists", () => {
+    expect(TEMPLATES).toHaveLength(32);
     expect(templatesFor("searchAd").map((t) => t.id)).toEqual(["ad-local-service", "ad-online-shop", "ad-business-software", "ad-quick"]);
     expect(templatesFor("newsletter").map((t) => t.id)).toEqual(["monthly-newsletter", "sale-newsletter", "product-update", "newsletter-quick"]);
     expect(templatesFor("coldEmail").map((t) => t.id)).toEqual(["cold-first", "cold-follow-up", "cold-small-business", "cold-quick"]);
@@ -19,13 +19,19 @@ describe("templates", () => {
     expect(templatesFor("banner").map((t) => t.id)).toEqual(["banner-set", "banner-quick"]);
     expect([...templatesFor("profile"), ...templatesFor("prototype")]).toEqual([]);
     expect(templatesFor("website")).toEqual([]);
-    expect(new Set(TEMPLATES.map((t) => t.id)).size).toBe(22);
+    expect(templatesFor("deck").map((t) => t.id)).toEqual(["deck-sales", "deck-pitch", "deck-quick"]);
+    expect(templatesFor("proposal").map((t) => t.id)).toEqual(["proposal-committee", "proposal-small"]);
+    expect(templatesFor("onePager").map((t) => [t.id, t.fields?.form])).toEqual([["one-pager", "onePager"], ["case-study", "caseStudy"], ["lead-magnet", "leadMagnet"]]);
+    expect([...templatesFor("pressRelease"), ...templatesFor("jobPost")].map((t) => [t.id, t.set, t.count, t.devices])).toEqual([["press-journalists", "journalists", 10, "desktop"], ["job-post", "us-professionals", 10, "mixed"]]);
+    expect(TEMPLATES.slice(22).filter((t) => t.confirm).map((t) => t.id)).toEqual(["deck-sales", "proposal-committee"]);
+    expect(byId("job-post").note).toBe("Or write people for the role on the People page");
+    expect(new Set(TEMPLATES.map((t) => t.id)).size).toBe(32);
     for (const t of TEMPLATES) expect(builtIn.some((b) => b.id === t.set), t.id).toBe(true);
   });
 
   test("the quick ones are the only ones with three readers", () => {
     for (const t of TEMPLATES) expect(t.quick).toBe(t.count === 3);
-    expect(TEMPLATES.filter((t) => t.quick).map((t) => t.id)).toEqual(["newsletter-quick", "cold-quick", "ad-quick", "social-ad-quick", "post-quick", "banner-quick"]);
+    expect(TEMPLATES.filter((t) => t.quick).map((t) => t.id)).toEqual(["newsletter-quick", "cold-quick", "ad-quick", "social-ad-quick", "post-quick", "banner-quick", "deck-quick"]);
   });
 
   test("a sale newsletter sets its audience and keeps the email as typed", () => {

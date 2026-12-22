@@ -1,4 +1,4 @@
-// The document types can be started from the API, the MCP and the assistant. New test offers each once it has a form (NO_FORM in lib/test-types.ts).
+// The document types can be started from the API, the MCP and the assistant. New test offers each too.
 import { readFileSync } from "node:fs";
 import { describe, expect, test, vi } from "vitest";
 import { COMING, personas, type SubjectType } from "@climbos/engine";
