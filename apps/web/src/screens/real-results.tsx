@@ -15,8 +15,8 @@ const LISTED = 200;
 /** The names of a comparison's sides that are still there, or undefined while they load. */
 function useSides(pair: string | null, sides: number) {
   const { team } = useApp(), { data: list, error } = useData("runs.list", pair && sides >= 2 ? { team, limit: LISTED } : null), here = (list ?? []).filter((r) => r.pair === pair);
-  // An old comparison isn't in the list any more, so it is asked for directly. A shorter list holds every test: what it lacks was deleted.
-  const old = list !== undefined && list.length >= LISTED && here.length < sides, { data: asked, error: lost } = useData("runs.pair", pair && old ? { team, pair } : null);
+  // An old comparison isn't in the list any more, so it is asked for directly. A shorter list that isn't cut (`more`) holds every test: what it lacks was deleted.
+  const old = list !== undefined && (list.length >= LISTED || list.some((r) => r.more)) && here.length < sides, { data: asked, error: lost } = useData("runs.pair", pair && old ? { team, pair } : null);
   if (sides < 2 || error || lost) return new Map<number, string>();
   return !list || (old && !asked) ? undefined : namesOfSides(asked ?? here);
 }

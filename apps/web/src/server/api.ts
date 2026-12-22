@@ -59,9 +59,11 @@ export async function compare(w: Who, id: string) {
 export async function list(w: Who, o: { before?: number; limit?: number }) {
   const most = o.limit ?? 100, found = await cloud("runs.list", { ...all(w), ...o });
   for (let last = found.at(-1); last?.more && found.length < most;) {
-    const next = await cloud("runs.list", { ...all(w), before: last.date, limit: most - found.length });
-    found.push(...next);
-    last = next.at(-1);
+    // The sides of a comparison share a date and an answer can end between them, so that date is asked for again.
+    const at = last.date, had = new Set(found.filter((r) => r.date === at).map((r) => r.uuid));
+    const next = await cloud("runs.list", { ...all(w), before: at + 1, limit: most - found.length + had.size }), fresh = next.filter((r) => !had.has(r.uuid));
+    found.push(...fresh);
+    last = fresh.length ? next.at(-1) : undefined;
   }
   return found.map(shape);
 }

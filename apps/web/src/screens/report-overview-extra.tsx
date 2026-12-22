@@ -26,7 +26,7 @@ export function SiteContext({ run, info }: { run: Run; info: Stored }) {
         {history.length > 1 ? <Trend points={history} notes={data.notes} current={info.uuid} /> : <p className="text-fg-2">{ad ? "The grade over time appears after your next search ad test." : "The grade over time appears after the next test of this website."}</p>}
         {data.notes.length > 0 && <NoteList numbered notes={[...data.notes].sort((a, b) => a.at - b.at)} />}
       </Block>
-      <Benchmarks host={info.host} grade={card.overall} others={data.others} ad={ad} />
+      <Benchmarks host={info.host} grade={card.overall} others={data.others} cut={data.othersMore} ad={ad} />
       {marking && <NoteSheet host={info.host} onClose={() => setMarking(false)} />}
     </div>
   );
@@ -62,7 +62,7 @@ function Trend({ points, notes, current }: { points: Point[]; notes: Note[]; cur
 }
 
 const MOST = 8;
-function Benchmarks({ host, grade, others, ad }: { host: string; grade: number; others: { host: string; grade: number }[]; /** The grades are of search ads. */ ad?: boolean }) {
+export function Benchmarks({ host, grade, others, cut, ad }: { host: string; grade: number; others: { host: string; grade: number }[]; /** Older tests weren't read. */ cut: boolean; /** The grades are of search ads. */ ad?: boolean }) {
   const w = useWords(), b = benchmark(grade, others), rows = [...b.others.map((o) => ({ ...o, me: false })), { host, grade, me: true }].sort((x, y) => y.grade - x.grade);
   const shown = rows.slice(0, MOST), all = shown.some((r) => r.me) ? shown : [...shown.slice(0, MOST - 1), rows.find((r) => r.me)!];
   const gap = b.median === null ? 0 : Math.round(grade) - Math.round(b.median), ordinal = new Intl.PluralRules("en", { type: "ordinal" }), suffix = { one: "st", two: "nd", few: "rd", other: "th" } as Record<string, string>;
@@ -79,6 +79,7 @@ function Benchmarks({ host, grade, others, ad }: { host: string; grade: number; 
         </ul>
         {rows.length > all.length && <p className="text-meta text-fg-2">{rows.length - all.length} more on the <Link href="/app/projects?view=dashboard" className="underline underline-offset-2">dashboard</Link>.</p>}
       </>}
+      {cut && <p className="text-meta text-fg-2">Some older tests aren’t counted here, so {ad ? "an ad" : "a website"} may be missing.</p>}
     </Block>
   );
 }

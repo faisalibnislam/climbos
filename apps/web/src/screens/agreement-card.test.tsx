@@ -50,6 +50,12 @@ describe("real results on a report", () => {
     expect(s).toContain("Original Option A Option B");
     expect(s).toContain("Option B won");
   });
+  test("a list cut short is no proof that a side was deleted: the comparison is asked for", () => {
+    answers["outcomes.forRun"] = report({ pair: "p1", side: 0, sides: 2 });
+    answers["runs.list"] = [{ pair: "p1", side: 0, host: "a.example", title: null, subject: null, relation: "competitor", more: true }];
+    expect(results("searchAd", "p1")).toContain("Looking for results");
+    expect(asked).toContain("runs.pair");
+  });
   test("waits for the names, and offers no winner when only one side is left", () => {
     answers["outcomes.forRun"] = report({ pair: "p1", side: 0, sides: 2 });
     expect(results("searchAd", "p1")).toContain("Looking for results");

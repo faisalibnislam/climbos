@@ -107,7 +107,8 @@ export function CheckHistory({ host, uuid }: { host: string; uuid: string }) {
   }, [data, show]);
   if (error) return <Notice text={error.message} />;
   if (!data) return <Waiting text="Reading earlier tests of this website" />;
-  if (data.tests.length < 2) return null;
+  const cut = data.more && <p className="text-meta text-fg-2">There are older tests that aren’t shown.</p>;
+  if (data.tests.length < 2) return cut ? <Card title="Check history"><Pad>{cut}</Pad></Card> : null;
   return (
     <Card title="Check history" note={`The last ${data.tests.length} tests of ${host}, oldest first.`} action={<Select label="Show" value={show} options={["changed", "all"] as const} title={(s) => (s === "changed" ? "Checks that changed" : "Every check")} onChange={setShow} />}>
       {!rows.length ? <Pad><p className="text-fg-2">No check has changed across these tests.</p></Pad> : (
@@ -123,6 +124,7 @@ export function CheckHistory({ host, uuid }: { host: string; uuid: string }) {
           </table>
         </div>
       )}
+      {cut && <Pad>{cut}</Pad>}
     </Card>
   );
 }
