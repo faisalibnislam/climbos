@@ -25,7 +25,7 @@ export function ProjectPanel({ team, host }: { team: TeamId; host: string }) {
   return (
     <Card title="Panel" note={panel ? "The same people see every test of this website and remember the earlier ones." : undefined}>
       {error ? <Pad><Notice text={error.message} /></Pad> : panel === undefined ? <Pad><Waiting text="Looking for the panel" /></Pad>
-        : panel ? <Row title={<span className="font-medium">{panel.name}</span>} note={<><span className="tabular-nums">{plural(panel.size, "person", "people")} · {panel.tests ? `${panel.more ? "more than " : ""}${plural(panel.tests, "test")} since ${dayOf(panel.at)}` : "no tests yet"}</span>{remember !== undefined && panel.tests > 0 && <span className="block tabular-nums">{remember} of {panel.size} remember an earlier visit</span>}</>}>
+        : panel ? <Row title={<span className="font-medium">{panel.name}</span>} note={<><span className="tabular-nums">{plural(panel.size, "person", "people")} · {panel.tests ? `${panel.more ? "more than " : ""}${plural(panel.tests, "test")} since ${dayOf(panel.at)}` : "no tests yet"}</span>{remember !== undefined && panel.tests > 0 && <span className="block tabular-nums">{remember} of {panel.size} remember an earlier visit. A test that climbOS ended by itself leaves no memories.</span>}</>}>
           {can && <><Button disabled={busy} onClick={() => setRetiring(true)}>Retire panel</Button><Button icon="play" disabled={busy} onClick={test}>Test with the panel</Button></>}
         </Row>
         : <Row title="A fixed group of people who see every test of this website and remember the earlier ones.">{can && <Button icon="plus" onClick={() => setCreating(true)}>Create a panel</Button>}</Row>}

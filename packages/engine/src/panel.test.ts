@@ -98,6 +98,26 @@ describe("what a finished visit leaves", () => {
     expect(E.memoryLine(run, { ...finished(first.persona), interview: undefined }, AT)).toBeNull();
   });
 
+  const kept = (worst: string) => E.memoryLine(run, finished({ ...first.persona, gender: "Zzgender" }, { worst }), AT)!.includes("Worst:");
+  it("leaves out what someone says of their gender, family role or income in their own words", () => {
+    for (const said of [
+      "As a mum of two I liked it", "As a housewife I can’t afford it on 1,200 euros a month", "As a husband and father", "For guys like me", "I earn very little", "Womens boots",
+      ..."womens mens mum mums mom moms mother mothers dad dads father fathers wife wives husband husbands housewife housewives daughter daughters son sons sister sisters brother brothers guy guys gent gents gentlemen trans earnings paycheck paychecks payslip payslips".split(" ").flatMap((w) => [`For ${w}, they say`, `${w.toUpperCase()}!`]),
+      "My mum’s phone", ...["low", "middle", "high"].flatMap((x) => [`I am ${x}-paid`, `I am ${x} paid`, `I am ${x}\u2011paid`]),
+      "I can’t do this on 1,200 euros a month", "I live on about €900 per month", "I make $30k a year", "I take home 1 500 € a month", "I get £12.50 an hour",
+    ]) expect(kept(said), said).toBe(false);
+  });
+  it("keeps what they think of a price, and words that only look alike", () => {
+    for (const said of ["I can’t afford it", "Over my budget", "It is too expensive", "€12 a month is too much", "The $30 a year plan is hidden", "The season sale, a moment of transport and reasons to manage", "I paid too much last time", "I learned nothing"]) expect(kept(said), said).toBe(true);
+  });
+  it("holds no invisible characters, and none hides a word, but emoji and scripts keep their joiners", () => {
+    const line = (worst: string) => E.memoryLine(run, finished(first.persona, { worst }), AT)!;
+    expect(line("No\u00ad pri\u2060ces\u200e\u061c \u{e0041}here")).toContain("Worst: “No prices here”.");
+    expect(line("Nice \u{1f469}\u200d\u{1f33e} \u0645\u06cc\u200c\u062e\u0648\u0627\u0647\u0645")).toContain("Nice \u{1f469}\u200d\u{1f33e} \u0645\u06cc\u200c\u062e\u0648\u0627\u0647\u0645");
+    for (const said of ["For a wo\u00adman", "For a wo\u200dman", "For a wo\u200cman"]) expect(kept(said), JSON.stringify(said)).toBe(false);
+    const setup = { ...run.setup, remembers: { [first.persona.id]: ["You saw\u2060 it\u00ad."] } };
+    expect(E.recall(setup, first.persona)).toContain("- You saw it.");
+  });
   it("never holds gender or income, and neither reaches a later prompt", async () => {
     const people: E.Persona[] = [{ ...first.persona, gender: "Woman", income: "low" }, { ...first.persona, gender: "Man", income: "high" }, { ...first.persona, gender: "Non-binary" }, { ...first.persona, gender: "Zzgender" }];
     for (const p of people) {

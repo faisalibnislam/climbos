@@ -9,8 +9,8 @@ export const MOST_MEMORIES = 5;
 /** The longest memory, the longest answer in one and the longest name of what was tested, in characters. The cloud keeps the first too. */
 const LINE = 300, ANSWER = 70, NAME = 60;
 
-/** One line of plain text: no line breaks, control characters, half characters or marks that turn the reading direction. */
-const oneLine = (s: string) => s.replace(/\p{Cs}|[\u200b\u202a-\u202e\u2066-\u2069\ufeff]/gu, "").replace(/[\p{Cc}\u2028\u2029\s]+/gu, " ").trim();
+/** One line of plain text: no line breaks, control characters, half characters or invisible ones. The two joiners stay, because emoji and some scripts need them. */
+const oneLine = (s: string) => s.replace(/\p{Cs}|(?![\u200c\u200d])\p{Cf}/gu, "").replace(/[\p{Cc}\u2028\u2029\s]+/gu, " ").trim();
 /** At most `most` characters, with an ellipsis where it was cut, and never half a character. */
 function cut(s: string, most: number) {
   if (s.length <= most) return s;
@@ -19,9 +19,17 @@ function cut(s: string, most: number) {
   return `${kept.trimEnd()}…`;
 }
 
-const PRIVATE = /(?<![\p{L}\p{N}])(wom[ae]n|m[ae]n|females?|males?|girls?|boys?|lad(y|ies)|gentlem[ae]n|non-?binary|(trans)?gender|incomes?|salar(y|ies)|wages?)(?![\p{L}\p{N}])/iu;
+/** Whole words that say something about gender or a family role that tells it. */
+const GENDER = "wom[ae]ns?|m[ae]ns?|females?|males?|girls?|boys?|guys?|lad(?:y|ies)|gents?|gentlem[ae]n|non-?binary|trans|(?:trans)?gender|mums?|moms?|mothers?|dads?|fathers?|(?:house)?wi(?:fe|ves)|husbands?|daughters?|sons?|sisters?|brothers?";
+/** And about income. What someone thinks of a price ("can't afford it", "over my budget") isn't income: it is what they should remember. */
+const INCOME = "incomes?|salar(?:y|ies)|wages?|i earn|earnings|paychecks?|payslips?|(?:low|middle|high)[ \\-\u2010\u2011]paid";
+/** An amount someone lives on, such as "on 1,200 euros a month". A price a month has no such word before it. */
+const AMOUNT = "(?:on|make|makes|making|made|get|gets|take home|bring home) (?:(?:about|around|only|just|under|over|roughly) )?\\p{Sc}? ?\\d[\\d., ]*k? ?(?:\\p{Sc}|\\p{L}+)? ?(?:an?|per|each|every|/) ?(?:hour|day|week|month|year)";
+const PRIVATE = new RegExp(`(?<![\\p{L}\\p{N}])(?:${GENDER}|${INCOME}|${AMOUNT})(?![\\p{L}\\p{N}])`, "iu");
 /** Whether a text says something about gender or income, which never reach a prompt. It can't tell the person's own from a shop's, so both count. */
-function tells(s: string, p: Persona) {
+function tells(text: string, p: Persona) {
+  // A joiner inside a word can't hide it.
+  const s = text.replace(/[\u200c\u200d]/gu, "");
   const own = p.gender.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   return PRIVATE.test(s) || (own !== "" && new RegExp(`(?<![\\p{L}\\p{N}])${own}(?![\\p{L}\\p{N}])`, "iu").test(s));
 }

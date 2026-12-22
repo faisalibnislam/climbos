@@ -35,13 +35,14 @@ describe("the panel on a website’s page", () => {
     Object.assign(at.answers, { "panels.ofHost": PANEL, "panels.remember": 14 });
     const s = card();
     expect(s).toContain("20 people · 3 tests since 2 December");
-    expect(s).toContain("14 of 20 remember an earlier visit");
+    expect(s).toContain("14 of 20 remember an earlier visit. A test that climbOS ended by itself leaves no memories.");
     expect(s).toContain("Test with the panel");
     expect(s).toContain("Retire panel");
     at.answers["panels.ofHost"] = { ...PANEL, more: true };
     expect(card()).toContain("20 people · more than 3 tests since 2 December");
     at.answers["panels.ofHost"] = { ...PANEL, tests: 0, last: null };
     expect(card()).toContain("20 people · no tests yet");
+    expect(card()).not.toContain("leaves no memories");
   });
   test("a viewer reads it, can’t use or retire it, and isn’t asked for its memories", () => {
     at.role = "viewer"; at.answers["panels.ofHost"] = PANEL;
