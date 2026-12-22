@@ -6,7 +6,7 @@ import { internalQuery, type MutationCtx, type QueryCtx } from "./_generated/ser
 import { member } from "./access";
 import { bodyOf, budget, spend } from "./bodies";
 import { DAY } from "./lib";
-import { landing } from "./same";
+import { later } from "./same";
 
 /** The newest tests read, the visits read across them, and how many of each kind go back. */
 const RUNS = 120, VISITS = 300, RUNS_WITH_VISITS = 20, EACH = 40;
@@ -57,7 +57,7 @@ export async function find(ctx: QueryCtx | MutationCtx, teamId: Id<"teams">, arg
     const hits = (...texts: (string | undefined)[]) => { if (!terms.length) return 1; const t = texts.filter(Boolean).join(" ").toLowerCase(); return terms.filter((w) => t.includes(w)).length; };
     const site = (host: string) => !hosts.length || hosts.some((h) => norm(host).includes(h));
 
-    const fits = (r: Doc<"runs">) => (!r.side || landing(r)) && r.status === "finished" && site(r.host);
+    const fits = (r: Doc<"runs">) => (!r.side || later(r)) && r.status === "finished" && site(r.host);
     // Whole reports first, then visits, each with bytes of its own. `more` says something was left out for that.
     const room = budget(8_000_000), said = budget(5_000_000), runs: { r: Doc<"runs">; json: string }[] = [];
     if (only) { if (fits(only.run)) runs.push({ r: only.run, json: only.body }); }
@@ -85,7 +85,7 @@ export async function find(ctx: QueryCtx | MutationCtx, teamId: Id<"teams">, arg
 
     if (types.has("reports")) {
       for (const { run: r, body, tech, hit } of scored.filter((x) => !x.run.side && (x.hit > 0 || filtered) && scoreOk(x.run.score) && techOk(x.tech)).sort((a, b) => b.hit - a.hit).slice(0, EACH)) {
-        add({ type: "reports", title: r.headline ?? body.site?.name ?? r.host, detail: clip([r.relation === "adToPage" ? "Ad to page." : "", body.analysis?.summary ?? "", tech === null ? "" : `Technical checks: ${tech} of 100.`].join(" ")), host: r.host, date: r.date, score: r.score ?? null, href: r.pair ? `/app/compare/${r.pair}` : `/app/tests/${r.uuid}`, hits: hit });
+        add({ type: "reports", title: r.headline ?? body.site?.name ?? r.host, detail: clip([r.relation === "adToPage" ? "Ad to page." : r.relation === "campaign" ? "Campaign." : "", body.analysis?.summary ?? "", tech === null ? "" : `Technical checks: ${tech} of 100.`].join(" ")), host: r.host, date: r.date, score: r.score ?? null, href: r.pair ? `/app/compare/${r.pair}` : `/app/tests/${r.uuid}`, hits: hit });
       }
     }
     if (types.has("findings")) {

@@ -11,7 +11,7 @@ import { bodyOf, budget, eraseBody, keepBody, some } from "./bodies";
 import { atLeast, caller, limit, member, membership, type Scope } from "./access";
 import { folderOf } from "./folders";
 import { announce } from "./hooks";
-import { AD_DELETED, AD_UNFINISHED, adSide, NOBODY, PAGE_LOST, whoClicked } from "./journeys";
+import { endingsOf, stageBefore, waits, whoClicked, whoWentOn } from "./journeys";
 import { forget } from "./outcomes";
 import { DAY, fail, MINUTE, randomToken, text } from "./lib";
 import { liveViewFor, monthLimit } from "./models";
@@ -27,7 +27,7 @@ import * as signIns from "./signIns";
 import { eraseRun, payer } from "./teams";
 import { mayPlayOnMac } from "./localMcp";
 import { fitsTraffic, sameMix } from "./trafficRules";
-import { FETCHED_MIMES, FETCHED_SIZE, MOST_FETCHED, MOST_FILES, OFFICE } from "./uploads";
+import { EMAILS as EMAIL_MIMES, FETCHED_MIMES, FETCHED_SIZE, MOST_ASKERS, MOST_FETCHED, MOST_FILES, OFFICE, SERIES } from "./uploads";
 import { MOST_BODY } from "./sizes";
 
 const teamArg = v.union(v.id("teams"), v.null());
@@ -130,10 +130,10 @@ export const asset = internalQuery({
   },
 });
 /** The uploaded files a stored test's subject names, with an id each. */
-function subjectFiles(body: string): { asset: string; source?: unknown }[] {
+function subjectFiles(body: string): { asset: string; source?: unknown; mime?: unknown }[] {
   try {
-    const files = (JSON.parse(body) as { setup?: { subject?: { files?: { asset?: unknown; source?: unknown }[] } } }).setup?.subject?.files;
-    return Array.isArray(files) ? files.flatMap((f) => (typeof f?.asset === "string" ? [{ asset: f.asset, source: f.source }] : [])) : [];
+    const files = (JSON.parse(body) as { setup?: { subject?: { files?: { asset?: unknown; source?: unknown; mime?: unknown }[] } } }).setup?.subject?.files;
+    return Array.isArray(files) ? files.flatMap((f) => (typeof f?.asset === "string" ? [{ asset: f.asset, source: f.source, mime: f.mime }] : [])) : [];
   } catch { return []; }
 }
 const uniqueAssets = (files: { asset: string }[]) => [...new Set(files.map((f) => f.asset))];
@@ -144,13 +144,15 @@ export const ownFiles = (body: string): string[] => uniqueAssets(subjectFiles(bo
 /** The pictures the web server fetched from an email's own links: those with a `source`. */
 export const fetchedFiles = (body: string): string[] => uniqueAssets(subjectFiles(body).filter((f) => f.source != null));
 /** The kinds of test that are an email: their pictures are fetched by the web server. */
-const EMAILS = ["newsletter", "coldEmail", "pressRelease"];
+const EMAILS = ["newsletter", "coldEmail", "pressRelease", "sequence", "productEmail"];
 /** The kinds of test about one document. */
 const DOCUMENTS = ["deck", "proposal", "onePager"];
-/** The kinds of test whose versions may be compared three at a time: "Fix and test again" tries two new subject lines, headlines or texts beside the first. */
-const THREE_VERSIONS = [...EMAILS, "searchAd", "socialAd", "socialPost", "banner"];
+/** The kinds of test whose versions may be compared three at a time: "Fix and test again" tries two new subject lines, headlines or texts beside the first. A video and an app listing are compared by hand. */
+const THREE_VERSIONS = ["newsletter", "coldEmail", "pressRelease", "searchAd", "socialAd", "socialPost", "banner", "youtube", "appListing"];
+/** The kinds of test whose versions are all of that kind. */
+const ONE_KIND = [...THREE_VERSIONS, "sequence", "productEmail", "aiAnswer", "brandVoice", "support"];
 /** The kinds of test that can show a video. */
-const PLAYS_VIDEO = ["socialAd", "socialPost"];
+const PLAYS_VIDEO = ["socialAd", "socialPost", "youtube"];
 /** Whether a body is a website test: it reads, and names no subject at all. */
 function isWebsite(body: string): boolean {
   try { const { setup } = JSON.parse(body) as { setup?: { subject?: unknown } }; return Boolean(setup) && setup!.subject === undefined; } catch { return false; }
@@ -173,6 +175,7 @@ type New = {
   uuid: string; body: string; host: string; visitors: number; limit: number; date: number; source: Doc<"runs">["source"]; place: "cloud" | "mac"; signedIn?: boolean;
   kind?: "quick" | "full"; folder?: Id<"folders">; schedule?: Id<"schedules">; pair?: string; side?: number; relation?: Doc<"runs">["relation"]; retest?: string; retestOf?: string; condition?: string;
   study?: string; audience?: { set: string; name: string }; chat?: string; panel?: Id<"panels">;
+  /** The id of a competitor watch of the same team. */ watch?: string;
 };
 /** The most people in a test's first group, and in a second group that confirms the findings. */
 const MOST_PEOPLE = 50, MOST_CONFIRM = 3;
@@ -201,7 +204,8 @@ async function hasRoom(ctx: QueryCtx | MutationCtx, team: Doc<"teams">, user: Id
   const waiting = await ctx.db.query("runs").withIndex("by_team_status", (q) => q.eq("team", team._id).eq("place", "cloud").eq("status", "queued")).take(MOST_WAITING);
   if (waiting.length + tests <= MOST_WAITING) return;
   // A landing page waits for its ad side, which can sit paused, so letting others finish wouldn't help.
-  const pages = waiting.filter((r) => r.relation === "adToPage" && r.side === 1).length;
+  const held = waiting.filter(waits), pages = held.length;
+  if (held.some((r) => r.relation === "campaign")) fail("slow_down", `20 tests are waiting already, and ${pages} of them ${pages === 1 ? "waits for an ad or page test before it" : "wait for an ad or page test before them"}. Finish or stop those tests first.`);
   fail("slow_down", pages ? `20 tests are waiting already, and ${pages} of them ${pages === 1 ? "is a landing page that waits for its" : "are landing pages that wait for their"} ad test. Finish or stop ${pages === 1 ? "that ad test" : "those ad tests"} first.` : "20 tests are waiting already. Let some finish first.");
 }
 /** Puts tests in line once the team's credit and limits have been checked: one, or a pair that starts together or not at all. */
@@ -211,6 +215,10 @@ export async function startRuns(ctx: MutationCtx, team: Doc<"teams">, user: Id<"
   for (const r of news) if (ownFiles(r.body).length > MOST_FILES) fail("invalid", `A test can have at most ${MOST_FILES} files.`);
   for (const r of news) if (fetchedFiles(r.body).length > MOST_FETCHED) fail("invalid", `A test can have at most ${MOST_FETCHED} pictures from the email.`);
   for (const r of news) if (fetchedFiles(r.body).length && !EMAILS.includes(subjectType(r.body) ?? "")) fail("invalid", "Only an email test can use pictures fetched from an email.");
+  for (const r of news) if (subjectType(r.body) === "aiAnswer") {
+    if (r.visitors > MOST_ASKERS) fail("invalid", `An AI answer test takes up to ${MOST_ASKERS} people, because each question is a paid search.`);
+    if (r.source === "chat" || r.chat !== undefined) fail("invalid", "An AI answer test can’t be played by a chat app.");
+  }
   // A fetched picture is only ever a small picture, so own files can't pass as fetched ones.
   for (const r of news) for (const a of fetchedFiles(r.body)) {
     const asset = ctx.db.normalizeId("assets", a), row = asset ? await ctx.db.get(asset) : null;
@@ -218,25 +226,34 @@ export async function startRuns(ctx: MutationCtx, team: Doc<"teams">, user: Id<"
   }
   // What a file is comes from its upload, not from what the test says it is.
   for (const r of news) {
-    const files = subjectFiles(r.body);
-    let videos = 0;
+    const files = subjectFiles(r.body), type = subjectType(r.body) ?? "";
+    let videos = 0, emails = 0;
     for (const a of uniqueAssets(files)) {
       const asset = ctx.db.normalizeId("assets", a), row = asset ? await ctx.db.get(asset) : null;
-      if (row && row.team === team._id && OFFICE.includes(row.mime) && !DOCUMENTS.includes(subjectType(r.body) ?? "")) fail("invalid", "Only a deck, proposal or one-pager can use a PowerPoint or Word file.");
-      if (row && row.team === team._id && row.mime.startsWith("video/")) videos += files.filter((f) => f.asset === a).length;
+      const named = files.filter((f) => f.asset === a), mime = row && row.team === team._id ? row.mime : named[0]!.mime;
+      if (typeof mime === "string" && EMAIL_MIMES.includes(mime)) emails += named.filter((f) => f.source == null).length;
+      if (row && row.team === team._id && OFFICE.includes(row.mime) && !DOCUMENTS.includes(type)) fail("invalid", "Only a deck, proposal or one-pager can use a PowerPoint or Word file.");
+      if (row && row.team === team._id && row.mime.startsWith("video/")) videos += named.length;
     }
-    if (videos && !PLAYS_VIDEO.includes(subjectType(r.body) ?? "")) fail("invalid", "Only a social ad or post can show a video.");
+    if (type === "sequence" && (emails < SERIES.least || emails > SERIES.most)) fail("invalid", `A sequence has ${SERIES.least} to ${SERIES.most} emails.`);
+    if (videos && !PLAYS_VIDEO.includes(type)) fail("invalid", "Only a social ad, a social post or a video test can show a video.");
     if (videos > 1) fail("invalid", "A test can show one video.");
   }
   for (const r of news) if (r.audience) r.audience = { set: r.audience.set.slice(0, 64), name: cut(r.audience.name, 80) };
   for (const r of news) if (r.chat !== undefined) r.chat = r.chat.trim().slice(0, 40) || "Chat app";
+  const watches = new Map<string, Id<"schedules">>();
+  for (const r of news) if (r.watch !== undefined) {
+    const id = ctx.db.normalizeId("schedules", r.watch), row = id ? await ctx.db.get(id) : null;
+    if (!row?.watch || row.team !== team._id) fail("invalid", "That watch doesn’t exist.");
+    watches.set(r.uuid, row._id);
+  }
   if (news[0]!.place === "cloud" || news[0]!.source !== "chat") {
     await hasRoom(ctx, team, user, news.length);
     for (const _ of news) await limit(ctx, `runs:${team._id}`, MOST_A_DAY, DAY, TOO_MANY_TODAY);
   }
   const now = Date.now(), ids: Id<"runs">[] = [];
-  for (const { date, limit: most, signedIn, body, ...r } of news) ids.push(await ctx.db.insert("runs", {
-    ...r, subject: subjectType(body), ...titleOf(body), second: secondOf(body), team: team._id, by: user, host: r.host.slice(0, 253), status: "queued", kind: r.kind === "quick" ? "quick" : undefined,
+  for (const { date, limit: most, signedIn, body, watch: _, ...r } of news) ids.push(await ctx.db.insert("runs", {
+    ...r, watch: watches.get(r.uuid), subject: subjectType(body), ...titleOf(body), second: secondOf(body), team: team._id, by: user, host: r.host.slice(0, 253), status: "queued", kind: r.kind === "quick" ? "quick" : undefined,
     signedIn: signedIn || undefined, done: 0, charged: 0, held: 0, limit: Math.min(500 * DOLLAR, Math.max(DOLLAR / 10, Math.round(most))), attempts: 0, date: Math.min(date, now), updatedAt: now,
   }));
   for (const [n, id] of ids.entries()) await keepBody(ctx, id, news[n]!.body);
@@ -263,14 +280,18 @@ export const create = internalMutation({
     chat: v.optional(v.string()),
     /** The website's panel, whose people play it. Never in a comparison. */
     panel: v.optional(v.id("panels")),
-    /** The other side of a comparison, started with it. */
-    other: v.optional(v.object({ uuid: v.string(), body: v.string(), host: v.string(), relation })),
-    /** Up to two more competitors, as sides 2 and 3; or a third version as side 2, for the kinds in THREE_VERSIONS. */
-    more: v.optional(v.array(v.object({ uuid: v.string(), body: v.string(), host: v.string() }))),
+    /** The competitor watch it is added to by hand. */
+    watch: v.optional(v.string()),
+    /** The other side of a comparison, started with it. `limit` is its own spending limit; without one it has the first side's. */
+    other: v.optional(v.object({ uuid: v.string(), body: v.string(), host: v.string(), relation, limit: v.optional(v.number()) })),
+    /** Up to two more competitors, as sides 2 and 3; a third version as side 2, for the kinds in THREE_VERSIONS; or a campaign's emails as side 2. */
+    more: v.optional(v.array(v.object({ uuid: v.string(), body: v.string(), host: v.string(), limit: v.optional(v.number()) }))),
   },
   handler: async (ctx, { token, team: teamId, key: given, folder, other, more = [], ...args }) => {
     const { team, user, program } = await caller(ctx, token, teamId, "runs:write");
     if (other?.relation === "adToPage" && (more.length || args.place !== "cloud" || subjectType(args.body) !== "searchAd" || !isWebsite(other.body))) fail("invalid", "An ad-to-page test is a search ad and its landing page, played on climbOS servers.");
+    const campaign = other?.relation === "campaign";
+    if (campaign && (more.length !== 1 || args.place !== "cloud" || !["searchAd", "socialAd"].includes(subjectType(args.body) ?? "") || !isWebsite(other.body) || subjectType(more[0]!.body) !== "sequence")) fail("invalid", "A campaign is an ad, its landing page and an email sequence, played on climbOS servers.");
     if (args.place === "mac") await mayPlayOnMac(ctx, token, user, team, args.source === "chat");
     if (args.source === "chat" && (args.place !== "mac" || args.signedIn)) fail("invalid", args.signedIn ? "A chat app never signs in to the website." : "A chat app plays tests only on a Mac.");
     const key = given ? text(given, "The Idempotency-Key", 200) : null;
@@ -286,10 +307,10 @@ export const create = internalMutation({
     // Three versions of one email, ad, post or banner: the same kind on every side, so a newsletter is never set against a cold email.
     const kind = subjectType(args.body) ?? "";
     const threeVersions = other?.relation === "versions" && more.length === 1 && THREE_VERSIONS.includes(kind) && [other.body, more[0]!.body].every((b) => subjectType(b) === kind);
-    if (more.length && !competitors && !threeVersions) fail("invalid", "Compare with up to three competitors.");
+    if (more.length && !competitors && !threeVersions && !campaign) fail("invalid", "Compare with up to three competitors.");
     // Two versions too: when any side is one of those kinds, every side is the same kind.
     const kinds = other?.relation === "versions" ? [args.body, other.body, ...more.map((m) => m.body)].map((b) => subjectType(b) ?? "") : [];
-    if (kinds.some((k) => THREE_VERSIONS.includes(k)) && kinds.some((k) => k !== kinds[0])) fail("invalid", "Each version must be the same kind of test.");
+    if (kinds.some((k) => ONE_KIND.includes(k)) && kinds.some((k) => k !== kinds[0])) fail("invalid", "Each version must be the same kind of test.");
     const extra = [...(other ? [other.uuid] : []), ...more.map((m) => m.uuid)];
     if (new Set([args.uuid, ...extra]).size !== extra.length + 1) fail("taken", "Use a new id.");
     for (const u of extra) if (await ctx.db.query("runs").withIndex("by_uuid", (q) => q.eq("uuid", u)).unique()) fail("taken", "Use a new id.");
@@ -297,8 +318,8 @@ export const create = internalMutation({
     if (args.signedIn && (other || program || !user || (args.place === "cloud" && !(await signIns.has(ctx, team._id, user._id, args.host))))) fail("invalid", "Sign in to the website first.");
     const first: New = { ...args, chat: args.source === "chat" ? (args.chat ?? "Chat app") : undefined, folder: folder ? (await folderOf(ctx, team._id, folder))._id : undefined };
     const run = await startRuns(ctx, team, user?._id, other
-      ? [{ ...first, pair: args.uuid, side: 0, relation: other.relation }, { ...first, uuid: other.uuid, body: other.body, host: other.host, pair: args.uuid, side: 1, relation: other.relation },
-        ...more.map((m, n) => ({ ...first, uuid: m.uuid, body: m.body, host: m.host, pair: args.uuid, side: n + 2, relation: other.relation }))] : [first]);
+      ? [{ ...first, pair: args.uuid, side: 0, relation: other.relation }, { ...first, uuid: other.uuid, body: other.body, host: other.host, limit: other.limit ?? args.limit, pair: args.uuid, side: 1, relation: other.relation },
+        ...more.map((m, n) => ({ ...first, uuid: m.uuid, body: m.body, host: m.host, limit: m.limit ?? args.limit, pair: args.uuid, side: n + 2, relation: other.relation }))] : [first]);
     if (key) await ctx.db.insert("idempotency", { team: team._id, key, run: run._id, at: Date.now() });
     return summary(run);
   },
@@ -399,6 +420,7 @@ export const take = internalMutation({
   handler: async (ctx, args) => {
     const { run, user, team } = await find(ctx, args.token, args.team, args.uuid, "runs:write"), now = Date.now();
     if (run.relation === "adToPage") fail("invalid", "An ad-to-page test plays on climbOS servers.");
+    if (run.relation === "campaign") fail("invalid", "A campaign plays on climbOS servers.");
     if (run.place !== "mac" || !user || run.by !== user._id) fail("forbidden", "Only the person who started this test can play it on their Mac.");
     await mayPlayOnMac(ctx, args.token, user, team, run.source === "chat");
     if (!["queued", "running", "paused"].includes(run.status) || (run.lease && (run.leaseUntil ?? 0) > now)) fail("invalid", "This test isn’t waiting for a Mac.");
@@ -530,7 +552,7 @@ export const addImage = internalMutation({
 /**
  * What one claim has read, in bytes. Convex stops a function that reads 16 MiB, and a claim that is stopped gives no runner any test.
  * A test left out for now stays in line and comes up again once there is room. So everything a claim reads shares one budget, and each part ends once the claim has read this much in all. The last row of a part goes
- * over by 0.7 MB at most. The rest, up to about 14 MB, is for the test that is handed out: its own visits and its ad side's are never cut.
+ * over by 0.7 MB at most. The rest, up to about 14 MB, is for the test that is handed out: its own visits and those of the side before it are never cut.
  */
 type Spent = { read: number };
 const READ = { running: 2_000_000, paused: 3_000_000, line: 8_000_000, earlier: 12_000_000 };
@@ -557,15 +579,17 @@ async function* within(query: AsyncIterable<Doc<"runs">>, spent: Spent, most: nu
   }
 }
 
-/** `ad` is for the landing page of an ad-to-page test: the ad side's report and visits, which say who clicked. */
-async function hand(ctx: MutationCtx, run: Doc<"runs">, situations: Record<string, string> | null = null, ad: { body: string; visits: string[] } | null = null, spent: Spent = { read: 0 }) {
+/** The side before a later step: its report and visits, which say who went on. */
+type Side = { body: string; visits: string[] };
+/** `ad` is for the landing page of an ad-to-page test: the ad side. `before` is the same for a campaign: the ad for its page, the page for its emails. Never both. */
+async function hand(ctx: MutationCtx, run: Doc<"runs">, situations: Record<string, string> | null = null, { ad = null, before = null }: { ad?: Side | null; before?: Side | null } = {}, spent: Spent = { read: 0 }) {
   const lease = randomToken(16), now = Date.now();
   await ctx.db.patch(run._id, { status: "running", lease, leaseUntil: now + LEASE, attempts: run.attempts + 1, updatedAt: now });
   // The test itself comes first. The report to compare it with gets what is left.
   const test = await whole(ctx, run);
   count(spent, { body: test.body }, ...test.visits);
   // What a person signed in to on their Mac stays there, so a Mac test gets nothing from here.
-  return { lease, ...test, command: run.command ?? null, previous: await previousReport(ctx, run, spent), signIn: run.place === "cloud" ? await signIns.open(ctx, run) : null, situations, ad, leanings: await leaningsOf(ctx, run.team) };
+  return { lease, ...test, command: run.command ?? null, previous: await previousReport(ctx, run, spent), signIn: run.place === "cloud" ? await signIns.open(ctx, run) : null, situations, ad, before, leanings: await leaningsOf(ctx, run.team) };
 }
 
 /** Lost tests first, then the line, read one by one so a claim stops at the first test it can hand out. */
@@ -578,12 +602,13 @@ async function* inLine(ctx: MutationCtx, lost: Doc<"runs">[], spent: Spent) {
 const FIRST_KINDS = ["website", "page", "newsletter", "coldEmail", "searchAd"];
 /**
  * Hands the oldest waiting test to a runner, or one whose runner went silent. `kinds` is what this runner can play: the types of test,
- * "website" for one without a type, and "panel" for tests played by a panel. Any other test stays in line for a runner that can.
+ * "website" for one without a type, and "panel" for tests played by a panel. A campaign's page needs a runner that also plays "sequence": an older one
+ * doesn't know who sent its visitors. Any other test stays in line for a runner that can.
  */
 export const claim = internalMutation({
   args: { kinds: v.optional(v.array(v.string())) },
   handler: async (ctx, args) => {
-    const kinds = new Set(args.kinds ?? FIRST_KINDS), plays = (run: Doc<"runs">) => kinds.has(run.subject ?? "website") && (!run.panel || kinds.has("panel"));
+    const kinds = new Set(args.kinds ?? FIRST_KINDS), plays = (run: Doc<"runs">) => kinds.has(run.subject ?? "website") && (!run.panel || kinds.has("panel")) && (run.relation !== "campaign" || !run.side || kinds.has("sequence"));
     const now = Date.now(), spent: Spent = { read: 0 }, MOST = 200;
     const all = async (status: "running" | "paused") => {
       const rows: Doc<"runs">[] = [];
@@ -592,8 +617,11 @@ export const claim = internalMutation({
     };
     const busy = await all("running"), allBusy = busy.length < MOST && spent.read <= READ.running, paused = await all("paused");
     const lost = [...busy, ...paused].filter((r) => r.lease && (r.leaseUntil ?? 0) < now);
-    // Tests known to be unfinished, so a landing page whose ad side is one of them waits without another read. An ad side is in line before its page.
-    const open = new Set([...busy, ...paused].filter((r) => !r.deletedAt).map((r) => r.uuid));
+    // Sides known to be unfinished, so the step after one of them waits without another read. A side is in line before the step after it.
+    const step = (run: Doc<"runs">, back = 0) => `${run.pair}/${(run.side ?? 0) - back}`;
+    const open = new Set([...busy, ...paused].filter((r) => r.pair && !r.deletedAt).map((r) => step(r)));
+    // The step after a side that ends here ends in the same claim.
+    const end = async (run: Doc<"runs">, why: string) => { await endPage(ctx, run, why); open.delete(step(run)); };
     // When `busy` may have left some out, a team below its limit there is asked about once by itself.
     const full = new Map<Id<"teams">, boolean>();
     const atLimit = async (team: Id<"teams">) => {
@@ -610,11 +638,11 @@ export const claim = internalMutation({
       if (run.deletedAt) { await ctx.db.patch(run._id, { status: "failed", lease: undefined }); continue; }
       if (run.status === "paused") { await ctx.db.patch(run._id, { lease: undefined, leaseUntil: undefined }); continue; } // waits for its owner, not for a runner
       if (run.attempts >= 4) {
-        if (run.relation === "adToPage" && run.side === 1) { await endPage(ctx, run, PAGE_LOST); continue; }
+        if (waits(run)) { await end(run, endingsOf(run).lost); continue; }
         await ctx.db.patch(run._id, { status: run.done ? "interrupted" : "failed", lease: undefined, updatedAt: now });
         continue;
       }
-      if (run.status === "queued") open.add(run.uuid);
+      if (run.status === "queued" && run.pair) open.add(step(run));
       if (!plays(run)) {
         // A lost one waits in line again, so it doesn't hold one of its team's places until a runner that can play it comes.
         if (run.status === "running") {
@@ -623,31 +651,35 @@ export const claim = internalMutation({
         }
         continue;
       }
-      // A landing page waits for its ad side, and ends with it even while its team is at its limit.
-      if (run.relation === "adToPage" && run.side === 1 && run.pair && open.has(run.pair)) continue;
-      const first = await adSide(ctx, run);
-      count(spent, first?.ad ?? null);
+      // A landing page waits for its ad side, and a campaign's emails for its page. Each ends with the side before even while its team is at its limit.
+      if (waits(run) && run.pair && open.has(step(run, 1))) continue;
+      const first = await stageBefore(ctx, run, (row) => count(spent, row));
       if (first?.says === "wait") continue;
-      if (first?.says === "end") { await endPage(ctx, run, run.done ? AD_DELETED : AD_UNFINISHED); continue; }
+      if (first?.says === "end") { const { deleted, unfinished } = endingsOf(run); await end(run, run.done ? deleted : unfinished); continue; }
       if (run.status === "queued" && (await atLimit(run.team))) continue;
       if (first?.says === "play") {
         // A lost page asks again, so its next runner gets the same people.
-        const { ad, clicked } = await whoClicked(ctx, first.ad, await bodyOf(ctx, first.ad));
-        for (const body of [ad.body, ...ad.visits]) count(spent, { body });
-        if (!clicked) { await endPage(ctx, run, NOBODY); continue; }
-        const people = { visitors: clicked, second: undefined };
+        const body = await bodyOf(ctx, first.before), { side, went } = run.side === 2
+          ? await whoWentOn(ctx, first.before, body).then((x) => ({ side: x.page, went: x.went }))
+          : await whoClicked(ctx, first.before, body).then((x) => ({ side: x.ad, went: x.clicked }));
+        for (const body of [side.body, ...side.visits]) count(spent, { body });
+        if (!went) { await end(run, endingsOf(run).nobody); continue; }
+        const people = { visitors: went, second: undefined };
         await ctx.db.patch(run._id, people);
-        return await hand(ctx, { ...run, ...people }, null, ad, spent);
+        return await hand(ctx, { ...run, ...people }, null, run.relation === "campaign" ? { before: side } : { ad: side }, spent);
       }
       const situations = (run.side ?? 0) >= 1 ? await reasons(ctx, run, spent) : null;
       if (situations === "wait") continue;
-      return await hand(ctx, run, situations, null, spent);
+      return await hand(ctx, run, situations, {}, spent);
     }
     return null;
   },
 });
 
-/** Ends a landing page nobody will play, or play on, and says why. Nobody is told: the ad side has said what happened. One that had begun counts as stopped. */
+/**
+ * Ends a landing page or a campaign's emails that nobody will play, or play on, and says why. Nobody is told: the side before has said what happened.
+ * One that had begun counts as stopped. What a lost runner had set aside comes back when its call settles or its hold runs out, never sooner: the call may still be answered.
+ */
 async function endPage(ctx: MutationCtx, run: Doc<"runs">, why: string) {
   const status = run.done ? ("interrupted" as const) : ("failed" as const);
   await keepBody(ctx, run._id, JSON.stringify({ ...(JSON.parse(await bodyOf(ctx, run)) as object), status, failure: why }));

@@ -57,7 +57,7 @@ export function Pair({ id }: { id: string }) {
   const stand = trip ? sides.map((s) => `${s.uuid} ${s.status}`).join() : "", stood = useRef("");
   useEffect(() => { if (stood.current && stand && stood.current !== stand) refresh("runs.pair"); stood.current = stand; }, [stand]);
   const runs = useMemo(() => data?.map((d) => { const run = JSON.parse(d.body) as Run; return { ...run, visits: everyVisit(run.setup, d.visits.map((v) => JSON.parse(v.body) as Visit)) }; }), [data]);
-  const html = useMemo(() => (runs && data![0]!.relation !== "adToPage" ? pairHtml(runs, data![0]!.relation, { counted: data!.every((d) => d.counted !== false), ...(data![0]!.relation === "versions" ? { names: [...namesOfSides(data!).values()] } : {}) }) : ""), [runs, data]);
+  const html = useMemo(() => (runs && data![0]!.relation !== "adToPage" && data![0]!.relation !== "campaign" ? pairHtml(runs, data![0]!.relation, { counted: data!.every((d) => d.counted !== false), ...(data![0]!.relation === "versions" ? { names: [...namesOfSides(data!).values()] } : {}) }) : ""), [runs, data]);
   // Named once it is read.
   const tab = tabTitle(data?.[0] ?? sides[0]);
   useEffect(() => (tab ? nameTab(tab) : undefined), [tab]);

@@ -29,10 +29,12 @@ const FALLBACKS: Record<string, Price> = {
 /** For any other model, priced as Claude Opus 5, the dearest one a request could land on. */
 const OTHER: Price = { title: "Claude", input: 5, output: 25, cacheRead: 0.5 };
 
-export type Usage = { input: number; output: number; cacheRead: number; cacheWrite: number };
+export type Usage = { input: number; output: number; cacheRead: number; cacheWrite: number; /** Web searches. */ searches?: number };
+/** What Anthropic charges for one web search, whatever the model: $10 per 1,000. */
+export const SEARCH = 10_000;
 
 export function cost(model: string, u: Usage): number {
   const p = MODELS[model] ?? FALLBACKS[model] ?? OTHER;
   const times = p.long && u.input + u.cacheRead + u.cacheWrite > p.long.over ? p.long.times : 1;
-  return Math.ceil(times * (u.input * p.input + u.output * p.output + u.cacheRead * p.cacheRead + u.cacheWrite * p.input * 1.25));
+  return Math.ceil(times * (u.input * p.input + u.output * p.output + u.cacheRead * p.cacheRead + u.cacheWrite * p.input * 1.25)) + SEARCH * Math.max(0, Math.ceil(u.searches ?? 0));
 }

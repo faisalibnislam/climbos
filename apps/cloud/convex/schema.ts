@@ -9,8 +9,11 @@ export const pauseReason = v.union(v.literal("owner"), v.literal("limit"), v.lit
 export const scope = v.union(v.literal("runs:read"), v.literal("runs:write"), v.literal("branding:read"));
 export const webhookEvent = v.union(v.literal("run.finished"), v.literal("run.paused"), v.literal("run.failed"), v.literal("grade.dropped"));
 export const runKind = v.union(v.literal("full"), v.literal("quick"));
-/** adToPage: side 0 is a search ad, side 1 its landing page, which waits for the people who clicked. */
-export const relation = v.union(v.literal("competitor"), v.literal("versions"), v.literal("adToPage"));
+/**
+ * adToPage: side 0 is a search ad, side 1 its landing page, which waits for the people who clicked.
+ * campaign: side 0 is a search ad or social ad, side 1 its landing page and side 2 an email sequence. Each waits for the people who went on from the one before.
+ */
+export const relation = v.union(v.literal("competitor"), v.literal("versions"), v.literal("adToPage"), v.literal("campaign"));
 export const every = v.union(v.literal("week"), v.literal("month"), v.literal("update"));
 export const trackerKind = v.union(v.literal("github"), v.literal("linear"), v.literal("jira"));
 /** What a finished test's people did, as its runner counted them. Same shape as `Signals` in agreement.ts. */
@@ -180,6 +183,7 @@ export default defineSchema({
     ref: v.string(),
     model: v.string(),
     input: v.number(), output: v.number(), cacheRead: v.number(), cacheWrite: v.number(),
+    /** Web searches in the call, each charged by itself. */ searches: v.optional(v.number()),
     cost: v.number(),
     charge: v.number(),
     customKey: v.boolean(),
@@ -235,6 +239,8 @@ export default defineSchema({
     kind: v.optional(runKind),
     folder: v.optional(v.id("folders")),
     schedule: v.optional(v.id("schedules")),
+    /** The competitor watch it belongs to, whether the watch started it or a person added it. */
+    watch: v.optional(v.id("schedules")),
     /** A test that looks for one problem again: its key, and the test it came from. */
     retest: v.optional(v.string()), retestOf: v.optional(v.string()),
     /** One thing made harder for every visitor. Such a test has no grade and isn't compared with others. */
@@ -282,7 +288,7 @@ export default defineSchema({
     deletedAt: v.optional(v.number()),
   }).index("by_uuid", ["uuid"]).index("by_team_date", ["team", "deletedAt", "date"]).index("by_team_updated", ["team", "updatedAt"])
     .index("by_status", ["place", "status", "date"]).index("by_team_status", ["team", "place", "status"]).index("by_deleted", ["deletedAt"])
-    .index("by_pair", ["pair"]).index("by_folder", ["folder", "date"]).index("by_schedule", ["schedule", "date"]).index("by_team_host", ["team", "host", "deletedAt", "date"]).index("by_site_side", ["team", "host", "deletedAt", "side", "by"]).index("by_study", ["study"]).index("by_panel", ["panel"]),
+    .index("by_pair", ["pair"]).index("by_folder", ["folder", "date"]).index("by_schedule", ["schedule", "date"]).index("by_team_host", ["team", "host", "deletedAt", "date"]).index("by_site_side", ["team", "host", "deletedAt", "side", "by"]).index("by_study", ["study"]).index("by_panel", ["panel"]).index("by_watch", ["watch", "date"]),
 
   /** A test's report, apart from the test so lists stay small: the run as the engine writes it, without its visits. */
   bodies: defineTable({ run: v.id("runs"), body: v.string() }).index("by_run", ["run"]),
@@ -389,6 +395,8 @@ export default defineSchema({
     lastAt: v.optional(v.number()), problem: v.optional(v.string()), createdAt: v.number(),
     /** Runs every audience at once: each one's setup (JSON text) and visitor count. Without it, `setup` is the one test. */
     audiences: v.optional(v.array(v.object({ set: v.string(), name: v.string(), setup: v.string(), visitors: v.number(), limit: v.number() }))),
+    /** A competitor’s site looked at once a month: its name, what the last test found new, and whether the site refuses automated visits. */
+    watch: v.optional(v.object({ name: v.string(), note: v.optional(v.string()), noteAt: v.optional(v.number()), refused: v.optional(v.boolean()) })),
   }).index("by_team", ["team"]).index("by_next", ["on", "nextAt"]).index("by_hook", ["hook"]).index("by_folder", ["folder"]),
 
   /** What someone asked a visitor after the test, and the answer. */

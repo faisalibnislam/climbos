@@ -50,7 +50,7 @@ export const balance = internalQuery({
 
 // The gate
 
-const usage = v.object({ input: v.number(), output: v.number(), cacheRead: v.number(), cacheWrite: v.number() });
+const usage = v.object({ input: v.number(), output: v.number(), cacheRead: v.number(), cacheWrite: v.number(), /** From phase 6. A runner from before it never sends it. */ searches: v.optional(v.number()) });
 
 /**
  * Sets money aside before a call. `estimate` is a cautious guess at its Claude cost.

@@ -1,9 +1,11 @@
 // Which earlier test a new one is compared with. The web app uses the same rule.
 type Like = { host: string; status: string; date: number; kind?: string | null; relation?: string | null; uuid?: string; retestOf?: string | null; condition?: string | null; study?: string | null; audience?: { set: string } | null; subject?: string | null };
-/** The landing page of an ad-to-page test: only the people who clicked the ad played it, so it is never a website's past. */
-export const landing = (r: Pick<Like, "relation" | "subject">) => r.relation === "adToPage" && !r.subject;
+/** The landing page of an ad-to-page test or a campaign: only the people who clicked the ad played it, so it is never a website's past. */
+export const landing = (r: Pick<Like, "relation" | "subject">) => (r.relation === "adToPage" || r.relation === "campaign") && !r.subject;
+/** A later step of such a test, a campaign's emails too: only the people who went on from the step before played it. */
+export const later = (r: Pick<Like, "relation" | "subject">) => landing(r) || (r.relation === "campaign" && r.subject === "sequence");
 /** A test that is never compared with an earlier one, whatever came before it. */
-export const alone = (r: Pick<Like, "relation" | "subject" | "condition">) => r.relation === "versions" || landing(r) || Boolean(r.condition);
+export const alone = (r: Pick<Like, "relation" | "subject" | "condition">) => r.relation === "versions" || r.relation === "campaign" || landing(r) || Boolean(r.condition);
 /**
  * The newest earlier report of the same kind on the same website. A draft of a design is never the website's past. `list` is newest first.
  * A test of a page, an email or anything else that isn't the website is compared only with tests of the same type on that host.
@@ -13,7 +15,7 @@ export const alone = (r: Pick<Like, "relation" | "subject" | "condition">) => r.
 export function earlierOf<T extends Like>(run: Like, list: T[]): T | undefined {
   if (alone(run)) return undefined;
   if (run.retestOf) return list.find((r) => r.uuid === run.retestOf && r.status === "finished");
-  const all = list.filter((r) => r.host === run.host && r.date < run.date && r.status === "finished" && (r.kind ?? "full") === (run.kind ?? "full") && (r.subject ?? null) === (run.subject ?? null) && r.relation !== "versions" && !landing(r) && !r.retestOf && !r.condition);
+  const all = list.filter((r) => r.host === run.host && r.date < run.date && r.status === "finished" && (r.kind ?? "full") === (run.kind ?? "full") && (r.subject ?? null) === (run.subject ?? null) && r.relation !== "versions" && !later(r) && !r.retestOf && !r.condition);
   if (!run.audience) return all.find((r) => !r.audience);
   return all.find((r) => r.audience?.set === run.audience!.set) ?? (run.study ? undefined : all.find((r) => !r.audience));
 }
