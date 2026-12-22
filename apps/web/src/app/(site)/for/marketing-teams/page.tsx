@@ -20,7 +20,7 @@ export default function Teams() {
     <>
       <Facts data={[crumbs([["Marketing teams", "/for/marketing-teams"]]), asked(ASKED)]} />
       <Top title="Run the campaign once before anyone sees it"><p>The ad gets approved by one person, the page by another and the emails by a third. Your customers get all three. Send the same people through the whole thing and see where it comes apart.</p></Top>
-      <div className="overflow-x-clip pb-10 pt-12">
+      <div className="overflow-x-clip pb-10 pt-16 sm:pt-24">
         {STEPS.map((s, n) => <section key={s.id} className={`${wrap} pb-20 sm:pb-28`}><div className="mb-9 grid gap-x-16 gap-y-4 lg:grid-cols-2 lg:items-end"><h2 className={big}>{n + 1}. {s.title}</h2><p className={lede}>{s.text}</p></div><Thoughts id={s.id} first={n === 0} /></section>)}
         <div className={wrap}><MadeUp /></div>
       </div>

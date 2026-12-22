@@ -19,7 +19,7 @@ export default async function Pricing() {
     <>
       <Facts data={[crumbs([["Pricing", "/pricing"]]), asked(ASKED)]} />
       <Top title="Pay for the tests you run"><p>There’s no subscription and no seat to pay for. Your team shares a balance, and each test takes credit from it as it runs.</p></Top>
-      <section className={`${wrap} pb-20 pt-12 sm:pb-28`}>
+      <section className={`${wrap} py-16 sm:py-24`}>
         <table className="w-full text-left">
           <caption className="pb-5 text-left font-display text-site-headline">What a website test is likely to cost</caption>
           <thead className="sr-only"><tr><th scope="col">Visitors</th><th scope="col">Good for</th><th scope="col">Credit</th></tr></thead>

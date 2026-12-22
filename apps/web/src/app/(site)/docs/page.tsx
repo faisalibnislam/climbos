@@ -24,7 +24,7 @@ export default function Docs() {
   return (
     <div className="mx-auto grid w-full max-w-[72rem] gap-x-16 px-5 pb-20 pt-12 sm:px-8 lg:grid-cols-[180px_minmax(0,1fr)]">
       <div className="lg:col-start-2">
-        <h1 className="font-display text-site-display">Developer documentation</h1>
+        <h1 className="font-display text-[36px] leading-[38px] tracking-[-0.04em] sm:text-[52px] sm:leading-[54px]">Developer documentation</h1>
         <p className="mt-5 max-w-[42rem] pb-10 text-site-lede text-fg-2">Start tests, read reports and hear when they finish, from your own service. Everything uses your team’s credit and your team’s branding.</p>
       </div>
       <nav aria-label="On this page" className="mb-10 lg:col-start-1 lg:row-span-2 lg:row-start-1 lg:mb-0 lg:pt-4">

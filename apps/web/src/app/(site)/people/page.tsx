@@ -16,7 +16,7 @@ export default function People() {
     <>
       <Facts data={[crumbs([["The people", "/people"]]), asked(ASKED)]} />
       <Top title="Meet the fifty people who visit"><p>Some read every word. Some have a bus to catch. The order is always the same, so a test with ten visitors this month can be compared with ten next month.</p></Top>
-      <section className={`${wrap} pb-20 pt-10 sm:pb-28`}>
+      <section className={`${wrap} py-16 sm:py-24`}>
         <p className="font-display text-[20px] leading-[34px] sm:text-[25px] sm:leading-[42px]">
           {personas.map((p, n) => <span key={p.id}><span className="whitespace-nowrap"><img src={faceUrl(faceOf(p))} alt="" width={34} height={34} loading={n < 12 ? "eager" : "lazy"} className="mr-2 inline-block size-[30px] rounded-full bg-lime-soft object-cover align-[-8px] sm:size-[34px]" />{p.name}</span><span className="text-fg-2">, {p.age}, {job(p.occupation)}{p.need !== "none" && <em className="text-sage">, {title("need", p.need).toLowerCase()}</em>}</span>{n < personas.length - 1 && <span className="text-fg-3">; </span>}</span>)}
         </p>
@@ -32,7 +32,7 @@ export default function People() {
         <div><h2 className={big}>Or describe your own customers</h2><p className={`${lede} mt-5`}>One sentence is enough. climbOS writes the people, and you can change anything about them.</p></div>
         <figure className="self-end rounded-panel bg-lime-soft p-7 sm:p-9"><blockquote className="font-display text-[26px] leading-[35px] tracking-[-0.01em]">“Parents of small children in smaller towns, who order groceries on a phone late in the evening”</blockquote><figcaption className="mt-4 text-ui text-fg-2">An example of a description</figcaption></figure>
       </section>
-      <section className="theme-dark bg-[#232e1e] py-20 text-fg sm:py-28">
+      <section className="theme-dark bg-ink py-20 text-fg sm:py-28">
         <div className={`${wrap} grid gap-14 lg:grid-cols-2`}>
           <div><h2 className={big}>What they’re good for</h2><p className={`${lede} mt-5 max-w-[32rem]`}>Finding what is confusing, broken, missing, hard to read or hard to believe, within the hour, as often as you like.</p></div>
           <div><h2 className={big}>What they’re not</h2><p className={`${lede} mt-5 max-w-[32rem]`}>A replacement for your customers. One AI plays them all, so they’re more alike than real people, and they’ve never had a bad day with your company.</p></div>

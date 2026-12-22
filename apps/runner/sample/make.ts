@@ -1,8 +1,8 @@
 // Builds the example report on climbos.app: a real run of the engine in a real browser, on an invented shop, with visitors we scripted.
 //   node --import tsx sample/make.ts            → apps/web/public/sample.html and apps/web/public/sample/
 //   node --import tsx sample/make.ts <folder>   → also writes run.json and the original pictures there, to load into a local team
-import { mkdir, rm, writeFile } from "node:fs/promises";
-import { newRun, personas, describe, faceUrl, Patience, reportHtml, RunEngine, imageScale, viewport, type Brain, type Json, type Run } from "@climbos/engine";
+import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { newRun, personas, describe, faceUrl, Patience, reportHtml, RunEngine, imageScale, type Brain, type Json, type Run } from "@climbos/engine";
 import sharp from "sharp";
 import { auditor } from "../src/audit.ts";
 import { CloudBrowser, launch } from "../src/browser.ts";
@@ -67,16 +67,16 @@ const html = reportHtml(final, { face: (id) => `/sample/face-${id}.webp`, pictur
   .replace("img-src data:", "img-src 'self'").replace("<body>", `<body>${note}`).replace("The visitors are simulations played by Claude.", "In a real test, the visitors are simulations played by Claude.").replace("</title>", "</title><meta name=\"description\" content=\"A complete example of a climbOS report, on an invented tea shop.\">");
 for (const name of used) await writeFile(new URL(`${web_(name)}.webp`, folder), await sharp(pictures.get(name)!).webp({ quality: 78 }).toBuffer());
 await writeFile(new URL("sample.html", out), html);
-// The same visits, for the player on the home page. Patience is worked out again, the way the engine counts it.
-const visits = final.visits.map((v) => {
-  const patience = new Patience(v.persona), size = viewport(v.device), p = v.persona;
-  return { name: p.name, age: p.age, job: p.occupation, country: p.country, face: `/sample/face-${p.face}.webp`, device: v.device, situation: v.situation, steps: v.steps.map((s) => {
+// The same visits, for the player on the site, which draws the shop itself. Which page and spot belong to a step is kept in the file by hand (`page`, `spot`, `typed`). Patience is worked out again, the way the engine counts it.
+const player = new URL("../src/site/visits.json", out), drawn = JSON.parse(await readFile(player, "utf8")) as { steps: { page: string; spot: string; typed?: string }[] }[];
+const visits = final.visits.map((v, n) => {
+  const patience = new Patience(v.persona), p = v.persona;
+  return { name: p.name, age: p.age, job: p.occupation, country: p.country, face: `/sample/face-${p.face}.webp`, device: v.device, situation: v.situation, steps: v.steps.map((s, k) => {
     patience.spend(s.act.mood, s.nothingHappened, s.loadSeconds ?? 0);
-    return { picture: `/sample/${web_(s.screenshot)}.webp`, did: describe(s.act), say: s.act.comment, mood: s.act.mood, dead: s.nothingHappened, stopped: s.stoppedAt ?? null, patience: Math.round(patience.left),
-      at: s.point ? [Math.round((s.point[0] / size.width) * 1000) / 10, Math.round((s.point[1] / size.height) * 1000) / 10] : null };
+    const { page, spot, typed } = drawn[n]!.steps[k]!;
+    return { did: describe(s.act), say: s.act.comment, mood: s.act.mood, dead: s.nothingHappened, stopped: s.stoppedAt ?? null, patience: Math.round(patience.left), page, spot, ...(typed ? { typed } : {}) };
   }) };
 });
-await mkdir(new URL("../src/site/", out), { recursive: true });
-await writeFile(new URL("../src/site/visits.json", out), `${JSON.stringify(visits, null, 1)}\n`);
+await writeFile(player, `${JSON.stringify(visits, null, 1)}\n`);
 if (keep) { await mkdir(keep, { recursive: true }); await writeFile(`${keep}/run.json`, JSON.stringify(final)); for (const [n, j] of pictures) await writeFile(`${keep}/${web_(n)}.jpg`, j); }
 console.log(`${used.size} pictures, ${Math.round(html.length / 1024)} KB`);

@@ -32,13 +32,13 @@ export default async function GuidePage(p: Props) {
     <>
       <Facts data={[organization, crumbs([["Guides", "/guides"], [about.name, g.path]]), { "@type": "Article", headline: g.h1, description: about.description, datePublished: g.date, dateModified: g.date, image: absolute(picture(g.path)), mainEntityOfPage: absolute(g.path), author: { "@id": organization["@id"] }, publisher: { "@id": organization["@id"] } }]} />
       <article>
-        <header className={`${wrap} pb-12 pt-10 sm:pt-14`}>
-          <nav aria-label="Breadcrumb" className="text-[15px] text-fg-2"><Link href="/guides" className="rounded-tiny underline underline-offset-3 hover:text-fg">All guides</Link></nav>
-          <h1 className="mt-6 max-w-[20ch] font-display text-[40px] leading-[45px] tracking-[-0.02em] text-balance sm:text-[62px] sm:leading-[67px]">{g.h1}</h1>
-          <p className={`${lede} mt-6 max-w-[42rem]`}>{g.lede}</p>
-          <p className="mt-5 text-ui text-fg-2">By the climbOS team, <time dateTime={g.date}>{new Date(`${g.date}T12:00:00Z`).toLocaleDateString("en-US", { dateStyle: "long", timeZone: "UTC" })}</time></p>
-        </header>
-        {g.scene && <div className="overflow-x-clip pb-6"><div className={wrap}><Thoughts id={g.scene} first /><MadeUp className="mt-6" /></div></div>}
+        <header className="bg-lime pb-14 text-lime-ink sm:pb-20"><div className={`${wrap} pt-10 sm:pt-14`}>
+          <nav aria-label="Breadcrumb" className="text-[15px]"><Link href="/guides" className="rounded-tiny underline underline-offset-3">All guides</Link></nav>
+          <h1 className="mt-6 max-w-[20ch] font-display text-[46px] leading-[47px] tracking-[-0.045em] text-balance sm:text-[80px] sm:leading-[81px]">{g.h1}</h1>
+          <p className={"mt-6 max-w-[42rem] text-[19px] leading-[29px]"}>{g.lede}</p>
+          <p className="mt-5 text-ui">By the climbOS team, <time dateTime={g.date}>{new Date(`${g.date}T12:00:00Z`).toLocaleDateString("en-US", { dateStyle: "long", timeZone: "UTC" })}</time></p>
+          {g.scene && <div className="mt-12"><Thoughts id={g.scene} first /><MadeUp className="mt-6" /></div>}
+        </div></header>
         <div className={`${wrap} grid grid-cols-[minmax(0,1fr)] gap-x-20 lg:grid-cols-[minmax(0,44rem)_1fr]`}>
           <div className="guide pb-24">{out}</div>
           <nav aria-label="On this page" className="sticky top-24 hidden self-start pt-13 lg:block"><p className="text-ui font-medium">On this page</p><ul className="mt-3 space-y-2 border-l border-line-2 pl-4 text-ui">{parts.map(([id, name]) => <li key={id}><a href={`#${id}`} className="rounded-tiny text-fg-2 hover:text-fg">{name}</a></li>)}</ul></nav>

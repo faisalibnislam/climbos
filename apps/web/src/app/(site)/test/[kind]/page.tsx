@@ -39,7 +39,7 @@ export default async function KindPage(p: Props) {
         </div>
       </section>
 
-      <section className="theme-dark bg-[#232e1e] py-20 text-fg"><div className={`${wrap} grid gap-x-16 gap-y-5 lg:grid-cols-2`}><h2 className={big}>{k.limit.title}</h2><p className={lede}>{k.limit.text}</p></div></section>
+      <section className="theme-dark bg-ink py-20 text-fg"><div className={`${wrap} grid gap-x-16 gap-y-5 lg:grid-cols-2`}><h2 className={big}>{k.limit.title}</h2><p className={lede}>{k.limit.text}</p></div></section>
 
       <Questions list={k.asked} />
       <More title="Read next" paths={[...(k.guide ? [k.guide] : []), ...k.next]} />

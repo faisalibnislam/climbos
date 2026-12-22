@@ -4,9 +4,11 @@ import localFont from "next/font/local";
 import { Footer, Header } from "@/site/chrome";
 import { openings } from "@/site/state";
 import "../globals.css";
+import "@/site/mock/mock.css";
+import "@/site/home/home.css";
 
 const reckless = localFont({
-  variable: "--font-reckless", display: "swap",
+  variable: "--font-reckless", display: "swap", adjustFontFallback: "Times New Roman",
   src: [{ path: "../fonts/reckless/RecklessNeue-Regular.woff2", weight: "400" }, { path: "../fonts/reckless/RecklessNeue-RegularItalic.woff2", weight: "400", style: "italic" }, { path: "../fonts/reckless/RecklessNeue-Medium.woff2", weight: "500" }],
 });
 export const metadata: Metadata = { metadataBase: new URL(process.env.SITE_URL ?? "https://climbos.app"), title: { default: "climbOS", template: "%s · climbOS" } };
