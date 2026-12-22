@@ -75,5 +75,5 @@ export function boardScene(subject: Subject, _device: Device, place: number): Sc
     files.set(`${p.path}/company`, stop(p.company, "The study stops here. There is no more to see about this company."));
   }
   const head = `Jobs for “${job.term}”`;
-  return { html: doc(head, CSS, `${bar(`<a href="${BOARD.list}" aria-current="page">Jobs</a>`)}<main><h1 dir="auto">${escape(head)}</h1><p class="count">${all.length} jobs</p><ul class="jobs">${all.map(row).join("")}</ul></main>`), files };
+  return { html: doc(head, CSS, `${bar(`<a href="${BOARD.list}" aria-current="page">Jobs</a>`)}<main><h1 dir="auto">${escape(head)}</h1><p class="count">${all.length} jobs</p><ul class="jobs">${all.map(row).join("")}</ul></main>`), files, read: BOARD.own, message: ".post" };
 }

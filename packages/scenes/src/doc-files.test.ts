@@ -62,6 +62,11 @@ describe("what the free checks are told about a document", () => {
     expect(docFacts(deck, [])).toBeNull();
     expect(docFacts(deck, pdf(3, null, () => ({ bytes: new Uint8Array(0) })))).toBeNull();
   });
+  it("keeps the place of a page that wasn't drawn, so the ones after it keep their numbers", () => {
+    const facts = docFacts(deck, pdf(4, [1, 2, 3, 4].map((n) => ({ text: `Slide ${n}`, smallest: 0.03 })), (n) => (n === 2 || n === 4 ? { bytes: new Uint8Array(0), late: true } : {})))!;
+    expect(facts).toMatchObject({ total: 4, shown: 2 });
+    expect(facts.sheets.map((s) => [s.text, s.words])).toEqual([["Slide 1", 2], ["", 0], ["Slide 3", 2]]);
+  });
   it("reads a PowerPoint or Word file's words, leaving out what climbOS wrote", () => {
     const facts = docFacts(subject("deck", "a.pptx", PPTX), [json("doc.json", "a.pptx", { ...DOC, total: 44 })])!;
     expect(facts).toMatchObject({ drawn: false, total: 44, shown: 2, scanned: false, embedded: 1, hidden: 1 });
@@ -76,6 +81,8 @@ describe("what the free checks are told about a document", () => {
     const one = subject("onePager", "a.png", "image/png"), file: SceneFile = { name: "a.png", mime: "image/png", bytes: png(40, 30) };
     expect(docFacts(one, [file])).toMatchObject({ drawn: true, total: 1, shown: 1, scanned: true });
     expect(docFacts(one, [{ ...file, bytes: SVG }])).toBeNull();
+    // A tall picture is shown, so its checks are made.
+    expect(docFacts(one, [{ ...file, bytes: png(1000, 9000) }])).toMatchObject({ shown: 1 });
   });
   it("has nothing to say about anything else", () => {
     for (const type of ["page", "newsletter", "searchAd", "socialAd", "jobPost", "pressRelease"] as const) expect(docFacts(subject(type, "", "", { text: "Words" }), []), type).toBeNull();

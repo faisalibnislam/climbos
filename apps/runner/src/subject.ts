@@ -2,13 +2,14 @@
 import { readFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import path from "node:path";
-import { adShown, cutText, isPicture, isVideo, KINDS, kindOf, MOST_SCREENS, readBanner, type Auditor, type Check, type Device, type Kind, type Setup, type Subject, type SubjectFile } from "@climbos/engine";
-import { contentChecks, emailOf, type Email } from "@climbos/email";
+import { adShown, boardPlace, cutText, DECK, docChecks, isOffice, isPicture, isVideo, KINDS, kindOf, MOST_SCREENS, PAPER, PPTX, pressChecks, readBanner, readDoc, USUAL_PAGES, type AuditPage, type Auditor, type Check, type Device, type DocFacts, type Kind, type Setup, type Subject, type SubjectFile } from "@climbos/engine";
+import { contentChecks, emailOf, textOf, type Email } from "@climbos/email";
 import { authChecks, type Dns } from "@climbos/email/node";
-import { scene as draw, SCENE_URL, PAGE_PICTURE, PAGE_PIXELS, PAGE_WIDTHS, pictureSize, type Scene, type SceneFile } from "@climbos/scenes";
+import { docFacts, isPdf as isPdfFile, officeRefusal, scene as draw, SCENE_URL, PAGE_PICTURE, PAGE_PIXELS, PAGE_WIDTHS, pictureSize, type Scene, type SceneFile } from "@climbos/scenes";
 import { webkit, type Browser as Engine, type Route } from "playwright";
 import { CloudBrowser } from "./browser.ts";
 import type { Proxy } from "./net.ts";
+import { officeParts, UNREAD_DOC } from "./office.ts";
 import { shrunk, whole } from "./shrink.ts";
 import { UNREAD_VIDEO, videoFrames } from "./video.ts";
 import { TimeUp, within } from "./within.ts";
@@ -30,10 +31,11 @@ const sealed: Proxy = { url: "", refused: new Set(), check: async () => {}, clos
 /**
  * Checks a subject without Claude: the scene's text, the kind's free checks, and a picture on desktop and phone.
  * An inbox scene is read on its email's own page, and an email also gets the email checks: its content, and with `dns` how its sender is set up.
+ * A document is read from what its file holds (`facts`): its first page alone would say little, and a PDF's words stand behind a picture.
  */
-export const subjectAuditor = (engine: Engine, scene: Scene | ((device: Device) => Scene), kind: Kind, subject: Subject, o: { dns?: Dns } = {}): Auditor => async (setup, progress, signal) => {
+export const subjectAuditor = (engine: Engine, scene: Scene | (((device: Device) => Scene) & { facts?: DocFacts | null }), kind: Kind, subject: Subject, o: { dns?: Dns } = {}): Auditor => async (setup, progress, signal) => {
   if (setup.url !== SCENE_URL) throw new Error(`This ${kind.noun} couldn’t be opened. Start a new test.`);
-  const of = (device: Device) => (typeof scene === "function" ? scene(device) : scene);
+  const facts = (typeof scene === "function" && scene.facts) || null, of = (device: Device) => (typeof scene === "function" ? scene(device) : scene);
   const { read, message, email } = of("desktop"), at = read ? new URL(read, SCENE_URL).href : setup.url;
   // The DNS lookups take their time (15 seconds at most), so they go on while the browsers work.
   const sending = email && o.dns && isEmail(subject.type) ? authChecks(email, { dns: o.dns, type: subject.type }) : Promise.resolve([]);
@@ -48,19 +50,31 @@ export const subjectAuditor = (engine: Engine, scene: Scene | ((device: Device) 
     await phone.open(at);
     const homePhone = (await phone.picture()).jpeg;
     signal.throwIfAborted();
-    const checks = [...kind.checks(subject), ...(email ? await emailChecks(email, subject, sending) : [])];
+    const checks = [...kind.checks(subject), ...(facts ? docChecks(subject, facts) : []), ...(email ? await emailChecks(email, subject, sending) : [])];
     signal.throwIfAborted();
-    return { audit: { pages: [{ url: at, title, text: words.slice(0, AUDIT_TEXT), loadSeconds }], checks }, homeDesktop, homePhone };
+    return { audit: { pages: facts ? docPages(subject, facts, loadSeconds) : [{ url: at, title, text: words.slice(0, AUDIT_TEXT), loadSeconds }], checks }, homeDesktop, homePhone };
   } finally { await Promise.allSettled([desktop.close(), phone.close()]); }
 };
 
+/** A document's words for the report's writer, who reads USUAL_PAGES pages at most: its slides or pages in that many parts, each under the address of its first. */
+function docPages(subject: Subject, facts: DocFacts, loadSeconds: number): AuditPage[] {
+  const deck = KINDS[subject.type]?.scene === "slides", One = deck ? "Slide" : "Page", each = Math.ceil(facts.sheets.length / USUAL_PAGES), out: AuditPage[] = [];
+  for (let i = 0; i < facts.sheets.length; i += each) {
+    const some = facts.sheets.slice(i, i + each), last = i + some.length, share = Math.floor(AUDIT_TEXT / some.length);
+    const path = i === 0 ? "" : `${deck ? DECK.slide : PAPER.page}${i + 1}`.slice(1);
+    out.push({ url: SCENE_URL + path, title: some.length > 1 ? `${One}s ${i + 1} to ${last}` : `${One} ${last}`, text: some.map((s, k) => cutText(`${One} ${i + k + 1}: ${s.text.trim() || "a picture with no text behind it"}`, share)).join("\n\n"), loadSeconds });
+  }
+  return out;
+}
+
 /** The text of the parts of the page a scene names. */
 const MESSAGE_TEXT = "return [...document.querySelectorAll(parts)].map((e) => e.innerText.trim()).filter(Boolean).join('\\n\\n');";
-const isEmail = (type: Subject["type"]): type is "newsletter" | "coldEmail" => type === "newsletter" || type === "coldEmail";
-/** The email's own checks. The brand is the website the test named, kept by the server when it started. */
+const isEmail = (type: Subject["type"]): type is "newsletter" | "coldEmail" | "pressRelease" => type === "newsletter" || type === "coldEmail" || type === "pressRelease";
+/** The email's own checks, and for a press release what a journalist looks for in it. The brand is the website the test named, kept by the server when it started. */
 async function emailChecks(email: Email, subject: Subject, sending: Promise<Check[]>): Promise<Check[]> {
   if (!isEmail(subject.type)) return [];
-  return [...contentChecks(email, { type: subject.type, brand: subject.fields.brand ?? "" }), ...(await sending.catch(() => []))];
+  const press = subject.type === "pressRelease" ? pressChecks(email.html ? textOf(email.html) : (email.text ?? ""), email.subject) : [];
+  return [...contentChecks(email, { type: subject.type, brand: subject.fields.brand ?? "" }), ...press, ...(await sending.catch(() => []))];
 }
 
 /**
@@ -68,10 +82,11 @@ async function emailChecks(email: Email, subject: Subject, sending: Promise<Chec
  * is left out: the scene then shows it as missing and the test goes on. A file or page the time ran out for is kept as late, with no bytes,
  * so the scene says it took too long. Stopping the test stops this too.
  * A post's video becomes its still frames. In a feed, an article, a profile or a prototype every file is what is being tested, so one that can't be
- * shown throws, and the test stops before anyone is paid for: people would be judged on something nobody saw.
+ * shown throws, and the test stops before anyone is paid for: people would be judged on something nobody saw. A document throws UNREAD_DOC.
  */
 export async function subjectFiles(subject: Subject, get: (asset: string, signal: AbortSignal) => Promise<Uint8Array | null>, o: { engine?: Engine; signal?: AbortSignal; until?: number } = {}): Promise<SceneFile[]> {
   let until = o.until ?? Date.now() + FILES_SECONDS * 1000;
+  if (isDoc(subject)) return await docFiles(subject, get, { ...o, until });
   const out: SceneFile[] = [], kind = KINDS[subject.type], shows = kind?.shows ?? (() => false);
   // A post shows one video, its first.
   const video = subject.files.find((f) => isVideo(f.mime));
@@ -106,14 +121,54 @@ export async function subjectFiles(subject: Subject, get: (asset: string, signal
     }
     const read = await pdfPages(bytes, left, o.engine, { signal: o.signal, until }).catch((e: unknown) => { if (o.signal?.aborted) throw e; return null; });
     if (!read) { if (Date.now() >= until) out.push(late); continue; }
-    const drawn = read.pages.length, room = left, cut = drawn < Math.min(read.total, room);
-    left -= drawn;
-    // Pages past the most are counted with no picture, so the scene can say they aren't shown.
-    // When the time ran out first, the pages it would have drawn are marked late instead.
-    for (let n = 1; n <= read.total; n++) out.push({ name: `page-${n}.png`, mime: "image/png", bytes: read.pages[n - 1] ?? new Uint8Array(0), from: f.name, ...(cut && n > drawn && n <= room ? { late: true } : {}) });
+    out.push(...pagesOf(read, left, f.name));
+    left -= read.pages.length;
   }
   if (kind?.scene) allShown(subject, out);
   return subject.type === "page" ? await fitted(subject, out, o.signal) : out;
+}
+
+const isDoc = (subject: Subject) => { const kind = KINDS[subject.type]?.scene; return kind === "slides" || kind === "paper"; };
+const json = (name: string, from: string, value: unknown): SceneFile => ({ name, mime: "application/json", bytes: new TextEncoder().encode(JSON.stringify(value)), from });
+/** A picture no larger than anyone could see, or null for one that can't be read to its end. */
+async function sound(bytes: Uint8Array, signal?: AbortSignal): Promise<Uint8Array | null> {
+  const small = await shrunk(bytes, { signal });
+  return small !== bytes || (await whole(bytes, signal)) ? small : null;
+}
+/** A document's file as its scene wants it: a PDF's pages with their words, a PowerPoint or Word file's words with its pictures, or a picture. Its bytes say what it is. */
+async function docFiles(subject: Subject, get: (asset: string, signal: AbortSignal) => Promise<Uint8Array | null>, o: { engine?: Engine; signal?: AbortSignal; until: number }): Promise<SceneFile[]> {
+  const { file } = readDoc(subject), { signal, until } = o, out: SceneFile[] = [], stop = signal ? [signal] : [];
+  signal?.throwIfAborted();
+  if (file) {
+    const time = until - Date.now(), bytes = time > 0 ? await get(file.asset, AbortSignal.any([...stop, AbortSignal.timeout(time)])) : null, from = file.name;
+    signal?.throwIfAborted();
+    if (!bytes) throw new Error(UNREAD_DOC);
+    if (isOffice(file.mime)) {
+      // A PowerPoint file under a Word file's name isn't what this test was started with.
+      if (officeRefusal(bytes, from, file.mime === PPTX ? "pptx" : "docx") !== null) throw new Error(UNREAD_DOC);
+      const { doc, pictures } = await officeParts(bytes, from, o.engine, { signal, until });
+      out.push(json("doc.json", from, doc));
+      // One that is damaged past its start is left out, and the scene says so in its place.
+      for (const p of pictures) { const good = await sound(p.bytes, signal); if (good) out.push({ ...p, bytes: good, from }); }
+    } else if (isPicture(file.mime)) {
+      const good = pictureSize(bytes, file.mime, PAGE_PICTURE) && (await sound(bytes, signal));
+      if (good) out.push({ name: from, mime: file.mime, bytes: good });
+    } else {
+      const read = isPdfFile(bytes) ? await pdfPages(bytes, MOST_PAGES, o.engine, { signal, until }).catch(() => null) : null;
+      signal?.throwIfAborted();
+      if (!read?.pages.length) throw new Error(UNREAD_DOC);
+      out.push(...pagesOf(read, MOST_PAGES, from), json("text.json", from, read.texts));
+    }
+  }
+  signal?.throwIfAborted();
+  if (!docFacts(subject, out)) throw new Error(UNREAD_DOC);
+  return out;
+}
+
+/** A PDF's pages as files. Pages past the most are counted with no picture, so the scene can say they aren't shown. When the time ran out first, the pages it would have drawn are marked late instead. */
+function pagesOf(read: { pages: Uint8Array[]; total: number }, room: number, from: string): SceneFile[] {
+  const drawn = read.pages.length;
+  return Array.from({ length: read.total }, (_, i) => ({ name: `page-${i + 1}.png`, mime: "image/png", bytes: read.pages[i] ?? new Uint8Array(0), from, ...(i >= drawn && i < room ? { late: true } : {}) }));
 }
 
 export const TOO_MUCH_PAGE = "The pictures on this page are too large to show together. Start a new test with fewer or shorter pictures.";
@@ -169,22 +224,29 @@ export async function emailFrom(subject: Subject, files: SceneFile[]): Promise<E
 /**
  * The scene for each device, drawn once. An email test passes the email read from its file. A kind that shows each reader their own version
  * has one scene per reader too, worked out from the setup as the report does, so a test taken over by another runner shows everyone the same page.
+ * `facts` is what the audit reads of a document.
  */
-export function scenes(setup: Setup, files: SceneFile[], email?: Email): (device: Device, reader?: string) => Scene {
-  const subject = setup.subject!, rotates = kindOf(setup).rotates, drawn = new Map<string, Scene>();
-  return (device, reader) => {
+export function scenes(setup: Setup, files: SceneFile[], email?: Email): ((device: Device, reader?: string) => Scene) & { facts: DocFacts | null } {
+  const subject = setup.subject!, { rotates, scene: kind } = kindOf(setup), drawn = new Map<string, Scene>();
+  const of = (device: Device, reader?: string) => {
     const own = rotates ? reader : undefined, key = own === undefined ? device : `${device} ${own}`;
     let s = drawn.get(key);
-    if (!s) drawn.set(key, (s = draw(subject, files, device, email, own === undefined ? undefined : adShown(setup, own, device))));
+    if (!s) {
+      try {
+        s = kind === "board" ? draw(subject, files, device, email, undefined, { place: boardPlace(setup, own ?? "") }) : draw(subject, files, device, email, own === undefined ? undefined : adShown(setup, own, device));
+      } catch (e) { throw e instanceof Error && e.message === "unread" ? new Error(UNREAD_DOC) : e; }
+      drawn.set(key, s);
+    }
     return s;
   };
+  return Object.assign(of, { facts: docFacts(subject, files) });
 }
 
 // PDF pages, drawn by pdf.js inside WebKit. That needs nothing native besides the browser the runner already has, on a Mac and on Linux,
 // and keeps the reading of an uploaded file out of the runner's own process.
 
 const PDF_HOST = "pdf.climbos.invalid", WIDTH = 1280, TALLEST = 8 * WIDTH;
-const PAGE_SECONDS = 30, OPEN_SECONDS = 60;
+const PAGE_SECONDS = 30, OPEN_SECONDS = 60, TEXT_SECONDS = 10;
 /** Where pdf.js is, found on first use: a helper packed without it can still play every test but one with a PDF. */
 let pdfjsFolder: string | undefined;
 const pdfjs = () => (pdfjsFolder ??= path.dirname(createRequire(import.meta.url).resolve("pdfjs-dist/package.json")));
@@ -222,11 +284,31 @@ const DRAW = `async (n, width, tallest) => {
   page.cleanup();
   return canvas.toDataURL("image/png");
 }`;
+/** The most characters of a page's words, and the fewest words of one size that count as text to read: a page number or a footer has fewer. */
+const PAGE_TEXT = 4000, LINE_WORDS = 5;
+const WORDS = String.raw`async (n, most, least) => {
+  const page = await window.doc.getPage(n), [x1, y1, x2, y2] = page.view, high = page.rotate % 180 ? x2 - x1 : y2 - y1, { items } = await page.getTextContent();
+  const sizes = new Map(), counts = new Intl.Segmenter("en", { granularity: "word" });
+  let text = "", size = null;
+  for (const { str, height, hasEOL } of items) {
+    if (str === undefined) continue;
+    if (text.length < most) text += str + (hasEOL ? "\n" : "");
+    // Sizes a hair apart are one. A space has no size of its own.
+    if (str.trim() && height > 0) { const now = Math.round(height * 2) / 2; if (now !== size) sizes.set(now, (sizes.get(now) || "") + " "); size = now; }
+    if (size !== null) sizes.set(size, ((sizes.get(size) || "") + str + (hasEOL ? " " : "")).slice(0, most));
+  }
+  page.cleanup();
+  const enough = [...sizes].filter(([, said]) => [...counts.segment(said)].filter((s) => s.isWordLike).length >= least).map(([s]) => s);
+  return { text: text.slice(0, most).toWellFormed(), smallest: enough.length && high > 0 ? Math.min(...enough) / high : null };
+}`;
+type PageText = { text: string; smallest: number | null };
+
 /**
  * Draws a PDF's first `most` pages as PNGs 1280 pixels wide (narrower only for a very tall page), and counts all its pages.
- * Pages not drawn by `until` are left undrawn. Throws for a file that isn't a readable PDF, or when `signal` stops it.
+ * Pages not drawn by `until` are left undrawn. `texts` holds the words of each drawn page and the height of its smallest text as a share of
+ * the page's, or neither when they can't be read. Throws for a file that isn't a readable PDF, or when `signal` stops it.
  */
-export async function pdfPages(pdf: Uint8Array, most = MOST_PAGES, engine?: Engine, o: { signal?: AbortSignal; until?: number } = {}): Promise<{ pages: Uint8Array[]; total: number }> {
+export async function pdfPages(pdf: Uint8Array, most = MOST_PAGES, engine?: Engine, o: { signal?: AbortSignal; until?: number } = {}): Promise<{ pages: Uint8Array[]; total: number; texts: PageText[] }> {
   o.signal?.throwIfAborted();
   const folder = pdfjs();
   const own = engine ? null : await webkit.launch(), browser = engine ?? own!;
@@ -239,12 +321,14 @@ export async function pdfPages(pdf: Uint8Array, most = MOST_PAGES, engine?: Engi
     const left = () => ((o.until ?? Infinity) - Date.now()) / 1000;
     // Counting the pages is quick, so it gets a few seconds even when the time is up.
     const total = await within(Math.min(OPEN_SECONDS, Math.max(5, left())), tab.evaluate<number>(OPEN), o.signal);
-    const pages: Uint8Array[] = [];
+    const pages: Uint8Array[] = [], texts: PageText[] = [];
     for (let n = 1; n <= Math.min(total, most) && left() > 0; n++) {
       const data = await within(Math.min(PAGE_SECONDS, left()), tab.evaluate<string>(`(${DRAW})(${n}, ${WIDTH}, ${TALLEST})`), o.signal).catch((e: unknown) => { if (e instanceof TimeUp) return null; throw e; });
       if (data === null) break;
       pages.push(new Uint8Array(Buffer.from(data.slice(data.indexOf(",") + 1), "base64")));
+      const said = await within(Math.max(0, Math.min(TEXT_SECONDS, left())), tab.evaluate<PageText>(`(${WORDS})(${n}, ${PAGE_TEXT * 10}, ${LINE_WORDS})`), o.signal).catch(() => { o.signal?.throwIfAborted(); return null; });
+      texts.push(said ? { ...said, text: cutText(said.text, PAGE_TEXT) } : { text: "", smallest: null });
     }
-    return { pages, total };
+    return { pages, total, texts };
   } finally { await context.close().catch(() => {}); await own?.close().catch(() => {}); }
 }
