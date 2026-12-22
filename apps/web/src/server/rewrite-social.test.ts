@@ -285,6 +285,13 @@ describe("testing the new words with the same viewers", () => {
     expect(made).toHaveLength(0);
     expect(charged.acts).toEqual([]);
   });
+  test("a panel's test starts sides that remember nothing, since they aren't the panel's test", async () => {
+    stored = socialRun({ remembers: { [raw.run.visits[0]!.persona.id]: ["An earlier visit."] } });
+    await socialVersions(who, "r1", options.slice(0, 1));
+    const sides = setupsOf(made[0]!);
+    expect(sides).toHaveLength(2);
+    for (const s of sides) expect(s).not.toHaveProperty("remembers");
+  });
   test("a report a chat app made needs the team's credit", async () => {
     stored = socialRun({ visitorModel: "chat/Claude Desktop", reportModel: "chat/Claude Desktop" });
     expect(await failure(socialVersions(who, "r1", options))).toMatch(/Claude Desktop made this report/);

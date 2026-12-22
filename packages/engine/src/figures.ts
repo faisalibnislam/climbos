@@ -199,7 +199,7 @@ function pages(run: Run) {
     const total = p.n.good + p.n.mid + p.n.bad;
     return `<div><span class=rf-page><b>${e(p.name)}</b>${p.path ? `<small>${e(p.path)}</small>` : ""}</span><span class=rf-stack role=img aria-label="${p.n.good} good, ${p.n.mid} neutral and ${p.n.bad} bad moments">${(["good", "mid", "bad"] as const).map((t) => (p.n[t] ? `<i class="rf-${t}" style="flex:${p.n[t]}">${p.n[t] / total >= 0.08 ? p.n[t] : ""}</i>` : "")).join("")}</span><small>${plural(p.who.size, w.one)}${p.dead ? `, ${plural(p.dead, "dead click")}` : ""}</small></div>`;
   };
-  return block("Mood on each page", `Every action counted by how the ${w.one} felt: good on the left, neutral in the middle, bad on the right.`, `<div class=rf-pages>${all.map(row).join("")}</div>`);
+  return block(scenePage(run.setup, run.setup.url) && kindOf(run.setup).type !== "page" ? "Mood at each point" : "Mood on each page", `Every action counted by how the ${w.one} felt: good on the left, neutral in the middle, bad on the right.`, `<div class=rf-pages>${all.map(row).join("")}</div>`);
 }
 
 function grades(run: Run) {

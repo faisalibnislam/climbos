@@ -14,15 +14,10 @@ export class CannotOpen extends Error { constructor(why: string) { super(`The we
  * The same guard the Mac app puts in every page. It stops anything final: sending a form, paying, changing an account.
  * Reports go through a binding that the page can't find, and links that open a new tab load in this one.
  */
-const guard = (device: Device, signedIn: boolean) => `(() => {
+export const guard = (device: Device, signedIn: boolean) => `(() => {
 const wgPost = window.__climbPost; try { delete window.__climbPost } catch (e) {}
 ${s.guard.replace("webkit.messageHandlers.wg.postMessage", "wgPost").replace("signedIn = false, phone = false", `signedIn = ${signedIn}, phone = ${device === "phone"}`)}
 window.open = u => { if (u) location.href = u; return null; };
-window.addEventListener('click', e => {
-  const a = e.target && e.target.closest && e.target.closest('a[href],area[href]'); if (!a) return;
-  const t = a.target || (document.querySelector('base[target]') || {}).target || '';
-  if (t && !/^_(self|top|parent)$/.test(t) && !(t in window.top && window.top[t] && window.top[t].window)) a.target = '_self';
-}, true);
 })();`;
 
 export async function launch(proxy: Proxy): Promise<Engine> { return await webkit.launch({ proxy: { server: proxy.url } }); }

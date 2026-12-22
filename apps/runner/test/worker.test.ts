@@ -429,6 +429,6 @@ describe("tests on a Mac", () => {
     expect(m.said.find((s) => s.event === "answer")).toMatchObject({ result: { isError: false, content: [{ text: expect.stringContaining("next_job") }] } });
   }, 60_000);
   test("only a website on this network may use this network", async () => {
-    expect([await reachFor("http://localhost:3000"), await reachFor("http://192.168.1.4/x"), await reachFor("http://93.184.216.34/")]).toEqual([{ allowPrivate: true }, { allowPrivate: true }, { allowPrivate: false }]);
+    expect([await reachFor("http://localhost:3000"), await reachFor("http://192.168.1.4/x"), await reachFor("http://93.184.216.34/")]).toMatchObject([{ host: "localhost" }, { host: "192.168.1.4", found: ["192.168.1.4"] }, {}]);
   });
 });

@@ -37,10 +37,17 @@ const plainCount = (r: Run) => (reportWords(r).serp ? { title: "Clicked the ad",
 /** What a version shows, in short, to tell it from the others: an ad's headline or the start of the text, or the banners' files. */
 function shownBy(r: Run): string {
   if (kindOf(r.setup).scene === "board") return short(flat(r.setup.subject!.title), 90);
-  const subject = r.setup.subject!, { headline, text } = readPost(subject), line = (headline || text).replace(/\s+/g, " "), cut = cutText(line, 90);
-  return line ? (cut === line ? line : `${cut.trimEnd()}…`) : subject.files.map((f) => f.name).join(", ");
+  const subject = r.setup.subject!, { headline, text } = readPost(subject), line = flat(headline || text);
+  return line ? short(line, 90) : subject.files.map((f) => f.name).join(", ");
 }
-const flat = (s: string | undefined) => (s ?? "").replace(/\s+/g, " ").trim(), short = (s: string, most: number) => { const cut = cutText(s, most); return cut === s ? s : `${cut.trimEnd()}…`; };
+const flat = (s: string | undefined) => (s ?? "").replace(/\s+/g, " ").trim();
+/** The start of a text, ending at a word. Only a first word longer than half of it is cut through, as is a language without spaces. */
+function short(s: string, most: number): string {
+  const cut = cutText(s, most);
+  if (cut === s) return s;
+  const word = /^\s/.test(s.slice(cut.length)) ? cut.length : cut.lastIndexOf(" ");
+  return `${(word >= cut.length / 2 ? cut.slice(0, word) : cut).replace(/[\s,;:–-]+$/, "")}…`;
+}
 const repeats = (all: string[]) => new Set(all).size < all.length;
 /**
  * What tells each version of something in a feed, an article, a profile or a design from the others: its headline, else the first words of its text, else its pictures' names, else its button.
