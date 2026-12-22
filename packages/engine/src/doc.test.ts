@@ -29,6 +29,10 @@ describe("fitDoc", () => {
     expect([one([{ t: "p", text: "x".repeat(2000) }])!.trimmed, one([{ t: "p", text: "x".repeat(2001) }])!.trimmed]).toEqual([undefined, true]);
     expect([one([{ t: "table", rows: Array.from({ length: 40 }, () => ["a"]) }])!.trimmed, one([{ t: "table", rows: Array.from({ length: 41 }, () => ["a"]) }])!.trimmed]).toEqual([undefined, true]);
     expect(E.fitDoc(JSON.parse(JSON.stringify(one(p(61)))))!.trimmed).toBe(true);
+    const pics = (n: number) => E.fitDoc({ sheets: [0, 1].map((k) => ({ title: "", blocks: Array.from({ length: n }, (_, i) => ({ t: "pic", name: `${k}-${i}`, alt: "" })) })), total: 2, embedded: 0, hidden: 0 })!;
+    expect([pics(20).trimmed, pics(21).trimmed, pics(21).hidden]).toEqual([undefined, true, 2]);
+    const edged = (edges: unknown) => E.fitDoc({ ...one(p(1)), edges });
+    expect([edged("  Call us\u0000 ")!.edges, edged("é".repeat(5000))!.edges!.length, "edges" in edged("")!, "edges" in edged(["x"])!]).toEqual(["Call us", 4000, false, false]);
   });
   it("keeps words as typed, without control characters", () => {
     expect(one([{ t: "p", text: EVIL }, { t: "h", text: "A\u0000B\u0007", level: 2 }, { t: "li", text: "مرحبا 👋🏽" }])!.sheets[0]!.blocks).toEqual([{ t: "p", text: EVIL }, { t: "h", text: "AB", level: 2 }, { t: "li", text: "مرحبا 👋🏽" }]);

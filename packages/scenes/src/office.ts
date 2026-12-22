@@ -99,7 +99,7 @@ export function officeInfo(bytes: Uint8Array): OfficeInfo | null {
   return parts && infoOf(parts);
 }
 
-const TEXTS = { pptx: /^(?:\[Content_Types\]\.xml|ppt\/slides\/slide\d+\.xml|ppt\/slides\/_rels\/slide\d+\.xml\.rels)$/, docx: /^(?:\[Content_Types\]\.xml|word\/(?:styles|numbering)\d*\.xml)$/ };
+const TEXTS = { pptx: /^(?:\[Content_Types\]\.xml|ppt\/slides\/slide\d+\.xml|ppt\/slides\/_rels\/slide\d+\.xml\.rels)$/, docx: /^(?:\[Content_Types\]\.xml|word\/(?:styles|numbering|header|footer)\d*\.xml)$/ };
 const PICTURES = { pptx: /^ppt\/media\/.+\.(?:png|jpe?g|gif|webp)$/i, docx: /^word\/media\/.+\.(?:png|jpe?g|gif|webp)$/i };
 /** The parts the runner may unpack, and no others: never notes, comments, macros, embedded files or custom XML. */
 export function wanted(parts: ZipPart[], kind: OfficeInfo["kind"]): ZipPart[] {

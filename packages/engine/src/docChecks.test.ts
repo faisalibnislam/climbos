@@ -53,6 +53,13 @@ describe("every document", () => {
     expect(of(deck(facts(["Hi"], { drawn: false }), PPTX), "look")).toEqual([unknown, "Uploaded as a PowerPoint or Word file, so people saw its words and pictures without the design. Export a PDF to test the real look."]);
     expect(of(deck(facts(["Hi"], { drawn: false }), null), "look")).toEqual([unknown, "Pasted as text, so people saw the words without a design. Upload a PDF to test the real look."]);
   });
+  it("finds a way to reach the owner in a Word file's page header or footer, and says nobody was shown it", () => {
+    const end = [text(20), text(20)], next = (edges?: string) => of(deck(facts(end, edges === undefined ? {} : { edges })), "next")!;
+    expect(next("Larkfield Vans\nada@larkfield.example")).toEqual([passes, "The page header or footer says how to reach you. The people in this test weren’t shown it."]);
+    expect(next("+44 20 7946 0000")[0]).toBe(passes);
+    expect([next()[0], next("Page 2, confidential")[0], next("Visit report")[0]]).toEqual([warns, warns, warns]);
+    expect(of(deck(facts([text(20), `${text(20)}. Call us.`], { edges: "ada@larkfield.example" })), "next")![1]).toBe("The end says what to do next or how to reach you.");
+  });
   it("says when pages were shortened, and doesn't judge what may be missing", () => {
     const short = facts([text(20), text(20)], { trimmed: true });
     expect(of(deck(short), "trimmed")).toEqual([warns, "Some pages hold more than a test can show, so they were shortened or left empty."]);
