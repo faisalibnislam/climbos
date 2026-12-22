@@ -8,7 +8,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { call, refresh, useAct, useData, type Answer } from "@/lib/call";
 import { plural, when } from "@/lib/format";
 import { Avatar } from "@/ui/avatar";
-import { Button, Check, cx, Empty, Icon, IconButton, type IconName, Menu, Notice, Select, Tabs, Tip, Waiting } from "@/ui/kit";
+import { Button, Check, Confirm, cx, Empty, Icon, IconButton, type IconName, Menu, Notice, Select, Tabs, Tip, Waiting } from "@/ui/kit";
 import { useApp } from "./app";
 
 type Data = Answer<"comments.of">;
@@ -257,7 +257,7 @@ function ThreadCard({ thread: t, data, focused }: { thread: Thread; data: Data; 
 }
 
 function CommentRow({ comment: x, data }: { comment: Thread["comments"][number]; data: Data }) {
-  const { team } = useApp(), by = data.people.find((p) => p.id === x.by), [editing, setEditing] = useState(false), { busy, error, act } = useAct();
+  const { team } = useApp(), by = data.people.find((p) => p.id === x.by), [editing, setEditing] = useState(false), [deletes, setDeletes] = useState(false), { busy, error, act } = useAct();
   if (x.deleted) return <li className="pl-8 text-meta italic text-fg-3">Comment deleted</li>;
   const mine = x.by === data.me, name = by?.name ?? "Someone who left";
   return (
@@ -269,8 +269,9 @@ function CommentRow({ comment: x, data }: { comment: Thread["comments"][number];
           <span className="shrink-0 text-caption text-fg-3">{when(x.createdAt)}{x.editedAt ? " · edited" : ""}</span>
           {(mine || data.manages) && !editing && <span className="ml-auto"><Menu trigger={<IconButton name="ellipsis" kind="ghost" title="More" className="!size-6" disabled={busy} />} items={[
             ...(mine ? [{ title: "Edit", icon: "pen" as IconName, onClick: () => setEditing(true) }] : []),
-            { title: "Delete", icon: "trash" as IconName, danger: true, onClick: () => void act(async () => { await call("comments.remove", { team, comment: x.id }); refresh("comments.of"); }) },
+            { title: "Delete…", icon: "trash" as IconName, danger: true, onClick: () => setDeletes(true) },
           ]} /></span>}
+          <Confirm open={deletes} title="Delete this comment?" text="It goes away for the whole team. It can’t be brought back." actions={[{ title: "Delete", danger: true, onClick: () => void act(async () => { await call("comments.remove", { team, comment: x.id }); refresh("comments.of"); }) }]} onClose={() => setDeletes(false)} />
         </div>
         {editing ? <Composer people={data.people} small initial={{ body: x.body, mentions: x.mentions }} focus placeholder="Edit the comment" label="Save" onCancel={() => setEditing(false)} send={async (body, mentions) => { await call("comments.edit", { team, comment: x.id, body, mentions }); refresh("comments.of"); setEditing(false); }} /> : <Body text={x.body} mentions={x.mentions} people={data.people} />}
         {error && <Notice text={error} />}
@@ -357,7 +358,7 @@ export function Bell() {
       <Popover.Portal><Popover.Positioner side="right" align="end" sideOffset={8} className="z-50"><Popover.Popup className="pop flex max-h-[min(520px,var(--available-height))] w-[340px] flex-col rounded-card bg-surface text-ui shadow-md outline-none">
         <div className="flex h-11 shrink-0 items-center gap-2 border-b border-line-2 pl-3.5 pr-2"><Popover.Title className="flex-1 font-semibold">Notifications</Popover.Title><Button size="small" kind="ghost" disabled={busy || !unread} onClick={() => void read({})}>Mark all read</Button></div>
         <div className="min-h-0 flex-1 overflow-y-auto p-1">
-          {!data ? (error ? <p className="p-3 text-fg-2">{error.message}</p> : <Waiting text="Loading" className="p-3" />) : !data.items.length ? <p className="p-3 text-fg-2">Replies, mentions, threads given to you, given to you and news from kept searches show here.</p> : data.items.map((n) => (
+          {!data ? (error ? <p className="p-3 text-fg-2">{error.message}</p> : <Waiting text="Loading" className="p-3" />) : !data.items.length ? <p className="p-3 text-fg-2">Replies, mentions, threads and problems given to you, and news from kept searches show here.</p> : data.items.map((n) => (
             <button key={n.id} type="button" onClick={() => { setOpen(false); if (!n.read) void read({ ids: [n.id] }); router.push(n.href); }} className="flex w-full items-start gap-2.5 rounded-control p-2.5 text-left hover:bg-hover">
               {n.kind === "search" ? <span className="grid size-6 shrink-0 place-items-center rounded-control bg-surface-2 text-fg-2"><Icon name="magnifying-glass" size={11} /></span> : <Avatar name={n.by.name} picture={n.by.picture} size="sm" />}
               <span className="flex min-w-0 flex-1 flex-col gap-0.5">
