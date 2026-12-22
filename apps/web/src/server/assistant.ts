@@ -8,7 +8,7 @@ import type { Args } from "@climbos/cloud/client";
 import { MOST_ASKERS, readExchanges, builtIn, FORMS, JOB_HOURS, JOB_WHERE, MOMENTS, KINDS, replyText, textDoc, withFaces, type Block, type Brain, type Message, type Persona, type Request, type Schema } from "@climbos/engine";
 import { writingCost } from "@/lib/ad-limits";
 import { testCost } from "@/lib/more-cost";
-import { cutNote, isPaper } from "@/lib/doc-words";
+import { cutNote, isPaper, quickLimit } from "@/lib/doc-words";
 import { cloud, CloudError, site } from "./cloud";
 import { act, answerOf, describePeople, gateway, writePeople } from "./people";
 import { assemble, resultOf, retest, startTest, type StartInput } from "./tests";
@@ -150,7 +150,7 @@ export async function summary(w: Who, name: string, i: Record<string, unknown>) 
     case "start_test": {
       if (holdsSupport(i)) throw new CloudError("invalid", NO_SUPPORT_HERE);
       const team = await cloud("teams.get", { token: w.token, team: w.team }), all = await groups(w), g = all.find((x) => x.id === i.group_id) ?? all[0]!;
-      const credit = !team.pays || team.pays === "credit", count = i.quick ? 3 : countOf(i, team.defaults.visitorCount), limit = typeof i.spend_limit_usd === "number" ? i.spend_limit_usd : team.defaults.spendLimit / 1e6;
+      const credit = !team.pays || team.pays === "credit", count = i.quick ? 3 : countOf(i, team.defaults.visitorCount), limit = typeof i.spend_limit_usd === "number" ? i.spend_limit_usd : Math.min(team.defaults.spendLimit / 1e6, i.quick ? quickLimit(i.subject && typeof i.subject === "object" ? str((i.subject as Record<string, unknown>).type, 40) : undefined) : Infinity);
       const how = { blind: "looking around", motivation: `arriving with a reason: ${str(i.task, 200)}`, task: `trying to ${str(i.task, 200)}` }[String(i.mode)] ?? "looking around";
             const p = i.subject && typeof i.subject === "object" ? (i.subject as Record<string, unknown>) : null, kind = p ? KINDS[str(p.type, 40) as "page"] : undefined, named = p ? str(p.title, 200) : "";
       const type = p ? str(p.type, 40) : undefined, written = p && !w.chat ? writingCost(type, team) : 0, each = testCost(team.use, count, { type });

@@ -279,7 +279,6 @@ To bring email verification back, revert the commit that removed it.
 Test types (spec: [docs/superpowers/specs/2026-12-21-more-test-types-design.md](docs/superpowers/specs/2026-12-21-more-test-types-design.md)):
 - Phases 1 to 7 are live. To use phase 7, the owner makes the Google and Meta apps and puts their keys in the cloud ([docs/ops/connections.md](docs/ops/connections.md)). Before Meta is switched on for others, check that a visitor's post on a Page isn't listed.
 - Try with the real Claude: an AI answer test of 3 people on the owner's own brand. If it ends with `SEARCH_OFF`, turn on web search in the Claude Console. Then a listing read from a real store page.
-- Waiting for the owner: raise the usual limit of quick deck and proposal tests from $4 to $8 (on Opus one is estimated at $5.42 of credit, so it pauses and asks).
 - Guard, small: "Submit your order number" is stopped on a clickable div; two refused orders within 200 ms can go unreported (they are still refused).
 - The runner image has not been built with Docker (not installed on the build Mac). Fly built it fine, but a local build is still worth doing once.
 
@@ -321,6 +320,7 @@ Only the owner can do 1 to 4. The Resend key is in place since 2026-12-21.
 
 ## Change log
 
+- 2026-12-22: A quick deck or proposal test asks at $8 instead of $4 (the owner's decision); other quick checks stay at $4, and a team's own lower limit still wins. One rule, `quickLimit` in `apps/web/src/lib/doc-words.ts`, for the form, the server and the assistant, whose card used to name the full test's limit for quick checks.
 - 2026-12-22: Mac 1.7.5 (build 34) published, tag `mac-v1.7.5`.
 - 2026-12-22: Phase 7 deployed from `test-types-7`, switched off. Settings → Connections (the address stays `/settings/accounts`), Admin → Connections (switches, keys, redirect addresses), tables `connections`, `connectStarts` and `origins`, `source` on outcomes. Imports: Gmail drafts, sent and received emails; Google Ads and Meta ads; Page posts. Real results are fetched per report and replace the last fetched number, never a typed one. Tokens are sealed and bound to team, provider and account. `pnpm check` now asks production whether pretend accounts are off, so it needs the internet and a signed-in Convex.
 - 2026-12-22: Phase 6 deployed from `test-types-6-report`. New types `sequence`, `productEmail`, `youtube`, `appListing`, `aiAnswer`, `brandVoice` and `support`, the campaign relation, `watch` on schedules and `translated` on page and website tests. Runners say `more` when they can play them, and starts nobody can play are refused before anyone pays. A started test that no runner can play for a day ends with a refund. New test opens at the list of test types; it used to jump to the website field.

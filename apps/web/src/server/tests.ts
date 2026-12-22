@@ -12,7 +12,7 @@ import type { Args, Result } from "@climbos/cloud/client";
 import { MOST_AUDIENCES } from "@climbos/cloud/audiences";
 import { adSubject, anotherPage, checkedAd, pageFits, type AdStart, type Kept } from "./ad-start";
 import { adShare, pageCost, writingCost } from "@/lib/ad-limits";
-import { NO_TASK } from "@/lib/doc-words";
+import { NO_TASK, quickLimit } from "@/lib/doc-words";
 import { ADDRESS, BAD_SENDER, gapsOf, languageTrouble, moreTrouble, MOST_NAMED, NO_MORE, NO_SENDER, NO_TASK_HERE, noReaders, noSubject, NOT_IN_CHAT } from "@/lib/more-words";
 import { adLines, adTrouble, canRewriteAd, NOT_REWRITABLE_AD, rewritableAd, type AdLines } from "@/lib/ad-lines";
 import { campaignStart, type CampaignInput } from "./campaign-start";
@@ -108,8 +108,6 @@ export const startInput = z.object({
   /** The competitor watch it is started for. */
   watch: z.string().min(1).max(64).optional(),
 });
-/** What a quick check may use before it asks, in dollars. It usually takes about half. */
-const QUICK_LIMIT = 4;
 export type StartInput = z.input<typeof startInput>;
 export type Start = Pick<Result<"web", "teams.get">, "defaults" | "use" | "models"> & Partial<Pick<Result<"web", "teams.get">, "pays" | "role">>;
 const ONE_GROUP = "Confirming findings works with one test of one group.";
@@ -499,7 +497,7 @@ export async function prepare(who: Who, input: StartInput, start: Start, resolve
   if (missed) return bad(missed);
   const subject = i.subject ? (resolved ?? ad ?? (social ? standIn(i.subject) : await subjectOf(who, input))) : undefined;
   const audience = { set: group.id, name: cut(group.name, 80) };
-  const usual = defaults.spendLimit / DOLLAR, total = i.spendLimit ?? (i.quick ? Math.min(usual, QUICK_LIMIT * (1 + others.length)) : usual) + (i.confirm ? confirmLimit({ use, pays }, { subject }) : 0);
+  const usual = defaults.spendLimit / DOLLAR, total = i.spendLimit ?? (i.quick ? Math.min(usual, quickLimit(i.subject?.type) * (1 + others.length)) : usual) + (i.confirm ? confirmLimit({ use, pays }, { subject }) : 0);
   if (i.landing && !(splitLimit(total, 2) >= MIN_LIMIT)) return bad(`A spending limit of $${total.toFixed(2)} is too low for an ad and its landing page. Each needs at least $${MIN_LIMIT.toFixed(2)}.`);
   const tests = i.landing ? 2 : 1 + others.length, share = isWritten(i.subject?.type) && !resolved ? shareOf(who, { use, pays }, total, tests, i.subject!.type) : null;
   if (others.length && !(splitLimit(total, tests) >= MIN_LIMIT)) return bad(`A spending limit of $${total.toFixed(2)} is too low for ${tests} versions. Each needs at least $${MIN_LIMIT.toFixed(2)}.`);

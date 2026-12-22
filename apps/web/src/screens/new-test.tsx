@@ -3,6 +3,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useState, useTransition, type ComponentProps } from "react";
 import { conditions, confirmPeople, estimate, estimateConfirm, MOST_ASKERS, hostOf, isDocument, isMore, testPeople, ids, isPrivate, model, title, webAddress, type Condition, type Devices, type Mode, likelyVisit } from "@climbos/engine";
+import { quickLimit } from "@/lib/doc-words";
 import { call, refresh, useAct, useData } from "@/lib/call";
 import { firstTime, hourName } from "@/lib/first-time";
 import { about, DOLLAR, money, plural } from "@/lib/format";
@@ -124,7 +125,7 @@ function Starting() {
   const priced = (dollars: number | null) => (dollars === null ? "…" : quick ? `About ${money(dollars * DOLLAR)}` : about(dollars));
   // The usual limit makes room for the second group. The limit counts credit, which costs half again.
   // An ad and its landing page share one limit, and so do versions, so the usual one is taken once for each.
-  const limit = d.limit ?? Math.min(500, (quick ? Math.min(usual, 4) : usual) * (landing ? 2 : versions)) + (confirm ? Math.ceil(extra * (own ? 1 : 1.5)) : 0);
+  const limit = d.limit ?? Math.min(500, (quick ? Math.min(usual, quickLimit(type)) : usual) * (landing ? 2 : versions)) + (confirm ? Math.ceil(extra * (own ? 1 : 1.5)) : 0);
   // The most it can cost: every visit at its longest (a landing page's visit is a website's), and never past the limit, where the test pauses and asks.
   const longest = t ? (landing ? sum("most") + counts.reduce((all, n) => all + testCost(t.use, n).most, 0) : sum("most") * times) + (confirm ? extra + testCost(t.use, 3, { type }).most - estimate(t.use, 3, visit) : 0) + writing : 0;
   const cap = (limit * (two ? sites : 1)) / (real && !own ? 1.5 : 1), atMost = cost === null || !t ? null : Math.min(longest * (real ? 1 : 1.5), cap), mostLine = atMost === null ? null : `At most $${Math.ceil(atMost)}`, pauses = cost !== null && cost > cap ? "With this limit the test is likely to pause and ask before it is done." : null;

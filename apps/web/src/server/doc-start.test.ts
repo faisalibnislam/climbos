@@ -1,5 +1,6 @@
 // Starting a deck, proposal, one-pager, press release or job post test: every refusal comes before anything is paid, a file is known by its bytes,
 // and the one paid call can't stop a start. Nothing here reaches the cloud, Claude, DNS or the internet.
+import { quickLimit } from "@/lib/doc-words";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { DOCX, isDocument, PPTX, personas, readJob, type OtherJob, type Persona, type Run } from "@climbos/engine";
 import { boardOf, SCENE_URL } from "@climbos/scenes";
@@ -355,6 +356,18 @@ describe("where it plays", () => {
     expect((await go(asked)).setup.subject!.fields).toMatchObject({ company: "Larkfield", where: "site", term: "chef", wanted: "Calm" });
     // A new version among an earlier test's other posts.
     expect(startInputOf({ website: "larkfield.example", mode: "motivation", subject: { type: "jobPost", title: "Cook", text: "Cook lunch.", company: "Larkfield", same_posts_as: "r1" } }).subject!.fields).toEqual({ company: "Larkfield", boardOf: "r1" });
+  });
+  test("a quick deck or proposal asks at $8, other quick checks at $4, and never above the team's own limit", async () => {
+    const text = "Plan the move. ".repeat(20), quick = (subject: object, from = start) => prepare(who, { url: "larkfield.example", mode: "motivation", quick: true, subject } as Input, from).then((p) => p.setup.spendLimit);
+    const low = { ...start, defaults: { ...start.defaults, spendLimit: 3 * DOLLAR } };
+    expect(await quick({ type: "proposal", title: "Plan", text })).toBe(8);
+    expect(await quick({ type: "page", title: "News", text })).toBe(4);
+    expect(await quick({ type: "proposal", title: "Plan", text }, low)).toBe(3);
+    expect([quickLimit("deck"), quickLimit("onePager"), quickLimit()]).toEqual([8, 4, 4]);
+    const { summary } = await import("./assistant"), w = { token: "t", team: "team1", signal: new AbortController().signal } as never;
+    vi.mocked(cloud).mockImplementation((async (name: string) => (name === "teams.get" ? start : [])) as never);
+    const card = async (type: string) => await summary(w, "start_test", { website: "larkfield.example", mode: "motivation", quick: true, subject: { type, title: "Plan", text: "Short." } });
+    expect(await card("proposal")).toContain("it stops at $8"); expect(await card("pressRelease")).toContain("it stops at $4");
   });
   test("the assistant's card says before the yes that the end isn't shown, and counts the writing", async () => {
     const { summary } = await import("./assistant"), w = { token: "t", team: "team1", signal: new AbortController().signal } as never;

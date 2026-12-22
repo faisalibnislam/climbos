@@ -39,6 +39,7 @@ describe("the deck form", () => {
   test("asks for one file, its name, who sends it and the website", () => {
     const out = form(make("deck"));
     labels(out, "Start from a template", "The deck", "Name of this deck", "Who sends it", "Which website is this for?", "Quick check");
+    expect(out).toContain("one-page answer, for a few dollars");
     expect(out).toContain("One PDF or PowerPoint file, up to 25 MB. People see the first 30 slides.");
     expect(form(make("proposal"))).toContain("One PDF or Word file, up to 25 MB. People see the first 30 pages.");
     expect(out).toContain("As the reader would know them, such as your company’s name.");
@@ -100,6 +101,7 @@ describe("the proposal and one-pager forms", () => {
   test("a one-pager asks what kind it is first, and what should stick", () => {
     const out = form(make("onePager"));
     labels(out, "What kind of document it is", "How you add it", "Name", "Who sends it", "What should people remember?", "Which website is this for?", "Quick check");
+    expect(out).toContain("one-page answer, for a dollar or two");
     for (const t of ["One-pager", "Case study", "Lead magnet"]) expect(out).toContain(`>${t}</button>`);
     expect(out).toContain("Each reader gets about half a minute.");
     expect(out).toContain("Readers are never told. The report shows who remembered what.");

@@ -1,6 +1,7 @@
 "use client";
 // What the forms for social ads, posts, banners, profiles and prototypes share: the templates, the file drop, the website, the quick check and the versions.
 import { KINDS, webAddress } from "@climbos/engine";
+import { quickLimit } from "@/lib/doc-words";
 import { LETTERS, MOST_VERSIONS, opensPage, sizeName, versionsOf, withVersion } from "@/lib/social-draft";
 import { applyTemplate, templatesFor } from "@/lib/templates";
 import { typeLook } from "@/lib/test-types";
@@ -65,7 +66,7 @@ export function Website({ d, set, note }: Pick<FormProps, "d" | "set"> & { /** S
 }
 
 export function QuickCheck({ d, set }: Pick<FormProps, "d" | "set">) {
-  return inCampaign(d) ? null : <Card><Row title="Quick check" note={`Three ${KINDS[pageOf(d)!.type]!.readers} and a one-page answer, for a dollar or two`}><Switch label="Quick check" on={d.kind === "quick"} onChange={(on) => set({ kind: on ? "quick" : "full", limit: null })} /></Row></Card>;
+  return inCampaign(d) ? null : <Card><Row title="Quick check" note={`Three ${KINDS[pageOf(d)!.type]!.readers} and a one-page answer, for a ${quickLimit(pageOf(d)!.type) > 4 ? "few dollars" : "dollar or two"}`}><Switch label="Quick check" on={d.kind === "quick"} onChange={(on) => set({ kind: on ? "quick" : "full", limit: null })} /></Row></Card>;
 }
 
 /** Up to two more versions, each with its own text and files. `children` draws one version's fields. */
