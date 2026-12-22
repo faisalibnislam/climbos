@@ -1,7 +1,7 @@
 // One question to every visitor of a test who finished. Each answers from the record of their own visit, as when asked
 // alone, a few at a time. All the calls go through one Brain, so Spending shows them as one line.
 import { cut } from "@climbos/cloud/cut";
-import { askVisitor, isComplete, type Asked, type Brain, type Run } from "@climbos/engine";
+import { askVisitor, isComplete, type AskedBefore, type Brain, type Run } from "@climbos/engine";
 
 /** Most visitors asked at once. */
 export const AT_ONCE = 6;
@@ -15,7 +15,7 @@ export async function askEveryone(brain: Brain, model: string, run: Run, before:
   let next = 0;
   await Promise.all(Array.from({ length: Math.min(AT_ONCE, visits.length) }, async () => {
     for (let n = next++; n < visits.length; n = next++) {
-      const v = visits[n]!, asked: Asked[] = before.filter((q) => q.visit === v.id).map((q) => ({ question: q.question, answer: q.answer }));
+      const v = visits[n]!, asked: AskedBefore[] = before.filter((q) => q.visit === v.id).map((q) => ({ question: q.question, answer: q.answer }));
       if (signal.aborted) { out[n] = { visit: v.id, error: "Stopped." }; continue; }
       try { out[n] = { visit: v.id, answer: await askVisitor(brain, model, run, v, asked, question, signal) }; }
       catch (e) { out[n] = { visit: v.id, error: e instanceof Error ? e.message : "No answer." }; }

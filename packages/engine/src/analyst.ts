@@ -18,7 +18,7 @@ import { cutNote, docLine, stoppedByLimit, trimNote } from "./docActs.ts";
 import { scenePage } from "./pages.ts";
 import { panelLine, rememberedLine } from "./panel.ts";
 
-const USES = { feed: "scroll social feeds", article: "read articles online", profile: "look up profiles", screens: "try out designs", slides: "read decks they are sent", paper: "read proposals and short documents", board: "look for jobs" } as const;
+const USES = { feed: "scroll social feeds", article: "read articles online", profile: "look up profiles", screens: "try out designs", slides: "read decks they are sent", paper: "read proposals and short documents", board: "look for jobs", shelf: "look through apps and videos" } as const;
 /** Which of the things on the page is under test, so the answer key leaves the rest out. Empty when the page is the thing itself. */
 function underTest(kind: Kind, subject?: Subject): string {
   if (subject && kind.live?.(subject)) return "The design is shown by a design tool, from a share link. The tool's own name, bar and buttons aren't part of it, so leave them out. Where the text is missing, go by the pictures. ";

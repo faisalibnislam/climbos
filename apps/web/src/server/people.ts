@@ -2,7 +2,7 @@
 import { cut } from "@climbos/cloud/cut";
 import "server-only";
 import { randomUUID } from "node:crypto";
-import { Analyst, askVisitor, batches, ClaudeError, KINDS, startable, StreamReader, translate, type Asked, type Brain, type Persona, type Run, type SubjectType, type Visit } from "@climbos/engine";
+import { Analyst, askVisitor, batches, ClaudeError, KINDS, startable, StreamReader, translate, type AskedBefore, type Brain, type Persona, type Run, type SubjectType, type Visit } from "@climbos/engine";
 import { CloudError, env } from "./cloud";
 import { FROM_NOTES, gatherEvidence, hasNotes, type Notes } from "./evidence";
 
@@ -44,7 +44,7 @@ export async function plainly<T>(work: () => Promise<T>): Promise<T> {
     throw e;
   }
 }
-export const answerOf = (token: string, team: string, model: string, run: Run, visit: Visit, before: Asked[], question: string, signal: AbortSignal) => plainly(() => askVisitor(gateway(token, team, act("questions", "Asked a visitor a question")), model, run, visit, before, question, signal));
+export const answerOf = (token: string, team: string, model: string, run: Run, visit: Visit, before: AskedBefore[], question: string, signal: AbortSignal) => plainly(() => askVisitor(gateway(token, team, act("questions", "Asked a visitor a question")), model, run, visit, before, question, signal));
 /** Four requests at a time. `keep` is called after each, so a cut-off translation goes on from there. */
 export async function translateAll(token: string, team: string, model: string, texts: string[], language: string, signal: AbortSignal, keep: (words: Record<string, string>) => Promise<void>) {
   const waiting = batches(texts), done: Record<string, string> = {}, what = act("translate", `Translated a report into ${language}`);

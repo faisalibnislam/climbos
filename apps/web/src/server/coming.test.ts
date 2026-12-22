@@ -14,7 +14,7 @@ const start = (type: string) => startInput.safeParse({ url: "https://example.com
 
 describe("the document types", () => {
   test("every way in takes them", () => {
-    expect(COMING).toEqual([]);
+    for (const type of DOCS) expect(COMING).not.toContain(type);
     for (const type of DOCS) {
       expect([type, start(type), testType(type)]).toEqual([type, true, type]);
       for (const file of ["../app/api/mcp/route.ts", "./assistant.ts"]) expect(readFileSync(new URL(file, import.meta.url), "utf8")).toContain(`"${type}"`);
@@ -32,6 +32,16 @@ describe("the document types", () => {
       expect(look.short!.length).toBeLessThanOrEqual(20);
     }
   });
+});
+
+test("the types of phase 6 have a name and an icon, and wait for their start", () => {
+  const seven = ["sequence", "productEmail", "appListing", "youtube", "aiAnswer", "brandVoice", "support"] as const;
+  expect(COMING).toEqual([...seven]);
+  expect(seven.map((t) => typeLook(t).title)).toEqual(["Email sequence", "Product email", "App listing", "Video title and thumbnail", "AI answer", "Brand voice", "Support replies"]);
+  for (const type of seven) {
+    expect(icons[typeLook(type).icon]).toHaveLength(2);
+    expect([type, typeLook(type).icon === "file-lines", start(type), testType(type) === type, TYPES.some((t) => t.id === type)]).toEqual([type, false, false, false, false]);
+  }
 });
 
 test("a team can give someone a screen reader", () => {

@@ -72,7 +72,7 @@ const versusWords = (r: Run, relation: Relation = "versions") => {
   return {
     /** A feed or an article, where some may never notice what was tested, and what it is called. */
     scene: scene !== null, hides: w.hides, it: w.it,
-    inbox: w.inbox, serp: w.serp, site: w.site, one: w.one, many: w.many, again: w.inbox || w.serp || scene ? w.again : "Would come back", got: w.hides ? (w.it === "ad" ? "Could say what the ad offers" : board ? "Could say what the job is" : "Could say what the post was for") : "Understood what it is for", byOne: `${w.one.charAt(0).toUpperCase()}${w.one.slice(1)} by ${w.one}`,
+    inbox: w.inbox, serp: w.serp, site: w.site, one: w.one, many: w.many, again: w.inbox || w.serp || scene ? w.again : "Would come back", got: w.hides ? (w.it === "ad" ? "Could say what the ad offers" : board ? "Could say what the job is" : `Could say what the ${w.it} was for`) : "Understood what it is for", byOne: `${w.one.charAt(0).toUpperCase()}${w.one.slice(1)} by ${w.one}`,
     marks: `The average of their marks for clarity, ease, trust and ${w.inbox ? "opening the next one" : w.serp ? "clicking its ads again" : article ? "noticing its next ad" : board ? "opening its next post" : scene ? "stopping on its next one" : "coming back"}, out of 5, and why they left.`,
     /** What sits under a side's name: the subject line of an email, the first headlines of a search ad, the words of a post, the address of anything else. */
     under: (x: Run, all: Run[]) => (scene ? (versions ? versionLabels(all)[all.indexOf(x)]! : shownBy(x)) : w.serp ? readAd(x.setup.subject!).headlines.slice(0, 2).join(" | ") : w.inbox ? nameOf(x) : addressOf(x)),

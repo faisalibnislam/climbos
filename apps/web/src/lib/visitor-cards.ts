@@ -10,7 +10,7 @@ const SITE: Asked = { one: "visitor", about: "Thought the site was for", back: "
 export function askedOf(run?: Run): Asked {
   const w = run && reportWords(run);
   if (!w || !(w.hides || w.scene)) return SITE;
-  return { one: w.one, about: !w.hides ? `Thought the ${w.thing} was for` : w.it === "ad" ? "What the ad offers" : "What the post was for", back: w.back, missed: w.hides ? `Didn’t notice the ${w.it}.` : null, setup: run.setup };
+  return { one: w.one, about: !w.hides ? `Thought the ${w.thing} was for` : w.it === "ad" ? "What the ad offers" : `What the ${w.it} was for`, back: w.back, missed: w.hides ? `Didn’t notice the ${w.it}.` : null, setup: run.setup };
 }
 
 /** What a card says, as data. */

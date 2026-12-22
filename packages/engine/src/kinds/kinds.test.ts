@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { COMING, docScene, DOCUMENTS, KINDS, kindOf, socialScene, hiddenAs, startable } from "./index.ts";
+import { byLimit, COMING, docScene, DOCUMENTS, KINDS, kindOf, socialScene, hiddenAs, leaveTitle, startable } from "./index.ts";
 import { opening, promptsMark } from "../prompts.ts";
 import { Analyst } from "../analyst.ts";
 import type { Brain, Request } from "../claude.ts";
@@ -416,6 +416,8 @@ Being honest`);
     expect(title("check", "words")).toBe("Words");
   });
 
+  /** The kinds of phase 6. */
+  const SEVEN = ["sequence", "productEmail", "appListing", "youtube", "aiAnswer", "brandVoice", "support"] as const, SAID = ["aiAnswer", "brandVoice", "support"] as const;
   // Four documents and a press release.
   const DOCS = ["deck", "proposal", "onePager", "pressRelease", "jobPost"] as const, PAPERS = ["deck", "proposal", "onePager"] as const;
   const doc = (mime: string) => ({ name: "a", mime, size: 1, asset: "a" });
@@ -603,19 +605,155 @@ Being honest`);
   });
 
   it("every kind with its words can be started, the documents too", () => {
-    expect(COMING).toEqual([]);
+    expect(COMING).toEqual([...SEVEN]);
     expect(DOCUMENTS).toEqual([...DOCS]);
     for (const type of ["website", "page", "newsletter", "coldEmail", "searchAd", ...FIVE, ...DOCS] as const) expect(startable(type)).toBe(true);
-    for (const type of ["sequence", "toString", ""]) expect(startable(type)).toBe(false);
+    for (const type of [...SEVEN, "campaign", "toString", ""]) expect(startable(type)).toBe(false);
   });
 
   it("documents have their own check areas, a screen reader and an end by the clock", () => {
-    expect(ids("check").slice(16)).toEqual(["layout", "substance"]);
+    expect(ids("check").slice(16)).toEqual(["layout", "substance", "voice", "language"]);
+    expect([title("check", "voice"), title("check", "language")]).toEqual(["Voice and rules", "Language"]);
     expect([title("check", "layout"), title("check", "substance")]).toEqual(["Length and layout", "What it says"]);
     expect([title("need", "screenReader"), title("simulation", "screenReader")]).toEqual(["Screen reader", "They get no picture. They hear the page as a screen reader reads it and move by headings, links and controls."]);
     expect(title("leave", "time_up")).toBe("Time was up");
     expect(isFriction("time_up")).toBe(false);
     expect(text.act.input_schema.properties.leave_reason.enum).not.toContain("time_up");
+  });
+
+  it("the seven kinds have their own names, people and place", () => {
+    const shape = {
+      sequence: { noun: "email sequence", plural: "email sequences", reader: "reader", readers: "readers", place: "inbox", inbox: "personal", wants: ["work", "media"], steps: 56, daySteps: 8, parts: ["subject", "body", "ask", "sequence"], caveat: "Simulated readers are good at finding problems. They don’t predict open rates, replies or sales, and a few minutes stand in for days." },
+      productEmail: { noun: "product email", plural: "product emails", reader: "reader", readers: "readers", place: "inbox", inbox: "personal", wants: ["media"], caveat: "Simulated readers are good at finding problems. They don’t predict open rates or what customers do next." },
+      appListing: { noun: "app listing", place: "app store", plural: "app listings", reader: "shopper", readers: "shoppers", studyName: "app search study", describe: "You describe app listings for an app search study.", wants: ["media"], scene: "shelf", rotates: true, parts: ["title", "icon", "screenshots", "description"], caveat: "Simulated shoppers are good at finding problems. They don’t predict installs or ratings." },
+      youtube: { noun: "video", place: "video app", plural: "videos", reader: "viewer", readers: "viewers", studyName: "viewing study", describe: "You describe a video's title, thumbnail and opening for a viewing study.", wants: ["media"], scene: "shelf", rotates: true, parts: ["title", "thumbnail", "opening", "description"], caveat: "Simulated viewers are good at finding problems. They don’t predict views, click-through rate or watch time." },
+      aiAnswer: { noun: "AI answer", place: "assistant", plural: "AI answers", reader: "buyer", readers: "buyers", studyName: "buying study", describe: "You describe what an AI assistant answered for a buying study.", wants: ["work", "media"], scene: "paper", rotates: true, asks: true, steps: 12, parts: ["answer"], caveat: "This is what one AI assistant answered on one day. Other assistants, and this one on another day, may answer differently. Simulated buyers don’t predict sales." },
+      brandVoice: { noun: "set of pieces", plural: "sets of pieces", reader: "customer", readers: "customers", studyName: "reading study", describe: "You describe pieces of a company's writing for a reading study.", wants: ["media"], scene: "paper", parts: ["tone"], caveat: "Simulated customers are good at noticing a change of voice. They don’t predict what customers think of the brand." },
+      support: { noun: "support reply", plural: "support replies", reader: "customer", readers: "customers", studyName: "support study", describe: "You describe customer support replies for a support study.", wants: [], scene: "paper", rotates: true, steps: 10, parts: ["solution", "tone"], caveat: "Simulated customers are good at finding unclear or cold replies. They don’t predict satisfaction scores." },
+    } as const;
+    for (const type of SEVEN) expect(KINDS[type]).toMatchObject({ type, ...shape[type] });
+    expect([KINDS.sequence!.studyName, KINDS.sequence!.describe]).toEqual(["inbox study", "You describe email sequences for an inbox study."]);
+    expect(SEVEN.filter((type) => KINDS[type]!.scene === undefined)).toEqual(["sequence", "productEmail"]);
+    expect(KINDS.brandVoice!.rotates).toBeUndefined();
+  });
+
+  it("each of the seven shows its own files", () => {
+    const pics = ["image/png", "image/jpeg", "image/webp", "image/gif"], film = ["video/mp4", "video/quicktime"];
+    const shows: Partial<Record<string, string[]>> = { appListing: pics, youtube: [...pics, ...film] };
+    for (const type of [...SAID, "appListing", "youtube"] as const) for (const m of [...pics, ...film, "image/svg+xml", "text/html", "text/plain", "application/pdf"]) expect([type, m, KINDS[type]!.shows(m)]).toEqual([type, m, (shows[type] ?? []).includes(m)]);
+    for (const type of ["sequence", "productEmail"] as const) for (const m of ["message/rfc822", "text/html", "image/png", "image/svg+xml", "video/mp4"]) expect(KINDS[type]!.shows(m)).toBe(KINDS.newsletter!.shows(m));
+  });
+
+  it("neither a shelf nor words on paper is taken for a social or a document test", () => {
+    for (const type of SEVEN) expect([docScene(type), socialScene(type)]).toEqual([undefined, undefined]);
+  });
+
+  it("the limit on steps ends a shelf, a sequence and a sheet as time up", () => {
+    for (const type of [...SEVEN].filter((x) => x !== "productEmail")) expect([type, byLimit(KINDS[type]!), leaveTitle({ ...site, subject: subjectOf(type) }, "time_up")]).toEqual([type, true, "The study’s step limit ended the visit"]);
+    for (const type of ["website", "page", "newsletter", "coldEmail", "pressRelease", "productEmail", "searchAd", "onePager", ...FIVE] as const) expect(byLimit(KINDS[type]!)).toBe(false);
+  });
+
+  /** Everything a person is sent before the visit is over, in every way of testing. */
+  const before = (type: (typeof SEVEN)[number], over: Partial<Subject> = {}) => {
+    const k = KINDS[type]!, s = subjectOf(type, over);
+    return [k.study, JSON.stringify(k.act), JSON.stringify(k.interview), JSON.stringify(k.says), k.arrives?.(s) ?? "", k.reason ?? "", k.usual!(s), k.opening(site, ""), ...(["blind", "motivation", "task"] as const).map((mode) => asked(type, mode, over))];
+  };
+
+  it("the seven name no real store, app or assistant, and never speak of a website", () => {
+    for (const type of SEVEN) for (const w of [...before(type), KINDS[type]!.closing?.(subjectOf(type)) ?? "", KINDS[type]!.made!(subjectOf(type)), KINDS[type]!.describe]) {
+      expect(w).not.toMatch(/App Store|Google Play|YouTube|ChatGPT|Gemini|Copilot|Perplexity|Siri|Alexa|Claude|undefined|\ba (?:app|AI|email)\b/);
+      if (KINDS[type]!.scene) expect(w).not.toMatch(/website|\bsites?\b/i);
+      expect(KINDS[type]!.study).toContain("\n\nBeing honest");
+      expect(KINDS[type]!.study).not.toContain("They glance.");
+      expect(KINDS[type]!.act.input_schema.properties.action.enum).toEqual(text.act.input_schema.properties.action.enum);
+    }
+  });
+
+  it("nobody on a shelf, reading an answer or opening their inbox is told what is tested before the visit ends", () => {
+    const secret = { title: "Tidewell", text: "Fresh words", fields: { maker: "Harbourline", channel: "Harbourline", subtitle: "Plans every dinner", company: "Harbourline", brand: "Harbourline", rivals: "Bolting\nCraneway", category: "meal planners", term: "dinner ideas", topic: "Stewing", icon: "x.png", captions: "Sizzle", fromName: "Harbourline" } };
+    for (const type of ["appListing", "youtube", "aiAnswer", "sequence"] as const) {
+      for (const w of before(type, secret)) expect(w).not.toMatch(/Tidewell|Harbourline|Fresh words|Plans every|Bolting|Craneway|Stewing|Sizzle/);
+    }
+    for (const type of ["appListing", "youtube", "aiAnswer"] as const) {
+      const closing = KINDS[type]!.closing!(subjectOf(type, secret));
+      expect(closing).toContain("“Tidewell”");
+      expect(closing).not.toMatch(/Harbourline|Bolting/);
+      for (const q of ["noticed", "purpose", "clarity", "trust", "would_return", "intent"]) expect(closing).toMatch(new RegExp(`^- ${q}: `, "m"));
+      expect(Object.keys(KINDS[type]!.interview.input_schema.properties)).toEqual(["noticed", ...Object.keys(text.interview.input_schema.properties)]);
+      expect(KINDS[type]!.interview.description).toContain("That message says what “it” is.");
+      expect(KINDS[type]!.closing!(subjectOf(type, { title: " " }))).not.toContain("“”");
+    }
+    // Only a product email's sender is known beforehand: the reader has just done something there. Its subject line isn't.
+    for (const w of before("productEmail", { ...secret, fields: { ...secret.fields, moment: "welcome" } })) expect(w).not.toMatch(/Tidewell|Fresh words/);
+  });
+
+  it("brand voice and support readers are told no rules, nor who or what answered", () => {
+    const over = { title: "Tidewell", text: "Fresh words", fields: { company: "Larkfield", rules: "Never shout", never: "cheap", from: "bot" } };
+    for (const type of ["brandVoice", "support"] as const) for (const w of before(type, over)) expect(w).not.toMatch(/shout|cheap|Tidewell|Fresh words|\bbot\b|chatbot/i);
+    expect(KINDS.brandVoice!.closing).toBeUndefined();
+    expect(KINDS.support!.closing).toBeUndefined();
+  });
+
+  it("the seven are told what a real person would know", () => {
+    const need = "Your train is late", personal = "This is your email inbox as you find it today. Go through it the way you normally would: open what you'd open and skip the rest.";
+    const work = "This is your work inbox as you find it today. Some senders you know and some you don't. Go through it the way you normally would.";
+    expect(asked("sequence", "blind")).toBe(personal);
+    expect(asked("sequence", "motivation", { fields: { inbox: "work" } })).toBe(`Your situation: ${need}\n\n${work}`);
+    expect(asked("productEmail", "blind", { fields: { moment: "reset", brand: "Larkfield" } })).toBe(`You asked Larkfield to reset your password a minute ago. ${personal}`);
+    expect(asked("productEmail", "blind", { fields: { moment: "other" } })).toBe(personal);
+    expect(asked("appListing", "motivation", { fields: { term: "meal planner" } })).toBe(`Your situation: ${need}\n\nYou searched an app store for “meal planner”. These are the results. Look through them the way you normally would.`);
+    expect(KINDS.appListing!.opening(site, "")).toBe("You searched an app store for apps like this. These are the results. Look through them the way you normally would.");
+    expect(asked("youtube", "blind")).toBe("You opened a video app with a few minutes to spare. This is what it suggests. Do what you normally would.");
+    for (const mode of ["blind", "motivation"] as const) expect(asked("aiAnswer", mode, {}, "Which payroll tool suits a cafe?")).toBe("You asked an AI assistant this: “Which payroll tool suits a cafe?” This is its answer. Read it the way you normally would and decide what you would do next.");
+    expect(asked("brandVoice", "blind", { fields: { company: "Larkfield" } })).toBe("These are a few things Larkfield has written: pages, emails or posts. Read them the way you normally would.");
+    expect(asked("brandVoice", "blind")).toContain("These are a few things one company has written");
+    // What a customer wrote is their situation, so another one is never told.
+    expect(asked("support", "motivation", { fields: { company: "Larkfield" } })).toBe("You wrote to Larkfield’s support, and this is what you wrote and what came back. Read the reply the way you would if the problem were yours.");
+  });
+
+  it("whoever writes their reasons knows what they came for", () => {
+    expect(KINDS.appListing!.arrives!(subjectOf("appListing", { fields: { category: "Food" } }))).toBe("Each of them is looking for an app for “Food” today. Give each a reason in their own day to be looking now. Don't mention an app or a company.");
+    expect(KINDS.aiAnswer!.arrives!(subjectOf("aiAnswer", { fields: { category: "payroll software" } }))).toBe("Each of them is about to ask an AI assistant for help choosing payroll software. Write the exact question each would type, in their own words, in one or two sentences. Don't name any company or product.");
+    expect(usualReason(KINDS.aiAnswer!, subjectOf("aiAnswer", { fields: { category: "payroll software" } }))).toBe("Which payroll software would you recommend for someone like me?");
+    for (const type of SEVEN) expect(usualReason(KINDS[type]!)).not.toMatch(/link|undefined/);
+  });
+
+  it("the closing questions fit what was read", () => {
+    const asks = (type: (typeof SEVEN)[number]) => KINDS[type]!.interview.input_schema.properties;
+    expect(asks("aiAnswer")).toMatchObject({ noticed: { type: "boolean", description: "Whether the answer mentioned it at all" } });
+    expect([asks("brandVoice").could_do.description, asks("brandVoice").worst.description]).toEqual(["The pieces, by title, that sounded as if someone else wrote them. None if they all sounded alike.", "The one sentence that sounded least like the rest, quoted."]);
+    expect([asks("support").purpose.description, asks("support").task_outcome.description]).toEqual(["What the reply told them to do, as far as they could tell.", "Whether their problem is solved by this reply"]);
+    for (const type of ["sequence", "productEmail", "brandVoice", "support"] as const) expect("noticed" in asks(type)).toBe(false);
+    expect(KINDS.searchAd!.interview.input_schema.properties).toMatchObject({ noticed: { description: "Whether this person noticed it during the visit, before this message." } });
+    const from = { fields: { fromName: "Ada Lark" } };
+    expect(KINDS.sequence!.closing!(subjectOf("sequence", from))).toMatch(/^These questions are about the emails that came from Ada Lark over those days\. /);
+    expect(KINDS.productEmail!.closing!(subjectOf("productEmail", from))).toMatch(/^These questions are about one email in that inbox: “Larkfield” from Ada Lark\. /);
+    expect(SEVEN.map((type) => hiddenAs(KINDS[type]!))).toEqual([null, null, "app", "video", "brand", null, null]);
+  });
+
+  it("the report's writer is told what the study made around the seven", () => {
+    const made = (type: Subject["type"]) => KINDS[type]!.made!(subjectOf(type));
+    const rest = " Each person saw the one under test at a different place. The others have drawn pictures where it has real ones, so don't compare how they look. Don't report problems with the ";
+    expect(made("appListing")).toBe(`The study made the store, the other apps and their order.${rest}store or the others.`);
+    expect(made("youtube")).toBe(`The study made the video app, the other videos and their order.${rest}video app or the others.`);
+    expect(made("aiAnswer")).toBe("The study made the page around the answer. The answer itself was written by an AI assistant, not by the brand, so report what it says and never how it is written.");
+    for (const type of ["brandVoice", "support"] as const) expect(made(type)).toBe("The study made the page around the text. Don't report problems with it.");
+    for (const type of ["sequence", "productEmail"] as const) expect(made(type)).toBe(made("pressRelease"));
+  });
+
+  it("each of the five studies says how real people do it", () => {
+    const first = { appListing: "How real people look for an app\n- They scan icons and names.", youtube: "How real people pick a video\n- They decide on the picture and the title together, in about a second each.", aiAnswer: "How real people read an AI assistant's answer\n- They read the first lines", brandVoice: "How real people read a company's writing\n- They skim.", support: "How real people read a support reply\n- They look for the answer to their own question first." } as const;
+    for (const [type, words] of Object.entries(first)) expect(KINDS[type as keyof typeof first]!.study).toContain(words);
+    for (const type of ["sequence", "productEmail"] as const) expect(KINDS[type]!.study).toBe(KINDS.newsletter!.study);
+    for (const [type, who] of [["aiAnswer", "The assistant's maker"], ["brandVoice", "The company behind them"], ["support", "Whoever wrote the reply"]] as const) expect(KINDS[type]!.study).toContain(`${who} wants to learn`);
+  });
+
+  it("the seven mark their own words", () => {
+    const marks = SEVEN.map((type) => promptsMark({ ...site, subject: subjectOf(type) }));
+    expect(marks).toEqual(["4b2134ff2538d9ff", "1f65b3c93b7bc375", "32dddf0311d5c91f", "0cd3459880ecc384", "337bcdca7a4d10ca", "d561c572fd4db2ae", "62c1852074215f50"]);
+    const pinned = ["1b556a5b8b6d6533", "7136afd0365bde2c", "97b5ef5a602ee94a", "ac038b97024b3893", "e1ab6bc03d6c94c0", "d9ae87c85dd31034", "5b3ce265ffa2703d", "9c0140d9ec4dde59", "1466252c12f58744", "17db937b8ce0b5e7", "7205e1ae345bce92", "e25f0c8556201631", "0d2d01440e2478c4", "e0f06a1eb6106a1e", "2801131a4300e59e"];
+    expect(new Set([...marks, ...pinned]).size).toBe(22);
+    for (const type of SEVEN) expect(() => KINDS[type]!.closing?.({ type: "searchAd", title: "", files: [], fields: {} })).not.toThrow();
   });
 
   it("a second-group visit is kept without what the screen reader read", () => {

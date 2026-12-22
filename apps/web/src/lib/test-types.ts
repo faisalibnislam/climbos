@@ -23,6 +23,13 @@ const LOOKS: Partial<Record<SubjectType, Look>> = {
   onePager: { title: DOC_TITLES.onePager, note: "Readers skim it for half a minute", short: "Skimmed in seconds", icon: "file", shows: DOC_SHOWS.onePager },
   pressRelease: { title: "Press release", note: "Journalists find it in their inbox", short: "Sent to journalists", icon: "tower-broadcast", shows: ".eml or .html files, or pasted text" },
   jobPost: { title: "Job post", note: "Job seekers meet it among other posts", short: "On a job site", icon: "briefcase" },
+  sequence: { title: "Email sequence", note: "Readers get the emails over several days", icon: "envelopes-bulk", shows: ".eml or .html files" },
+  productEmail: { title: "Product email", note: "It arrives at the moment it would", icon: "envelope-circle-check", shows: ".eml or .html files, or pasted text" },
+  appListing: { title: "App listing", note: "Shoppers meet it among other apps", icon: "mobile-screen", shows: "pictures (PNG, JPEG, WebP or GIF)" },
+  youtube: { title: "Video title and thumbnail", note: "Viewers pick from a screen of videos", icon: "circle-play", shows: "one picture and one MP4 or MOV video" },
+  aiAnswer: { title: "AI answer", note: "What an AI assistant says when buyers ask", icon: "message-bot" },
+  brandVoice: { title: "Brand voice", note: "Customers read several pieces for a change of voice", icon: "feather" },
+  support: { title: "Support replies", note: "The customer who asked reads the reply", icon: "headset" },
 };
 const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 export const typeLook = (type: SubjectType): Look => LOOKS[type] ?? { title: capital(KINDS[type]?.noun ?? type), note: "", icon: "file-lines" };

@@ -65,6 +65,6 @@ describe("whether a job post was ever on someone's screen", () => {
   });
   it("a feed keeps its own mark", () => {
     expect([E.KINDS.socialAd!.own, E.KINDS.socialPost!.own, E.KINDS.jobPost!.own]).toEqual([E.OWN_POST, E.OWN_POST, own]);
-    for (const [type, k] of Object.entries(E.KINDS)) if (!["socialAd", "socialPost", "jobPost"].includes(type)) expect(k.own).toBeUndefined();
+    for (const [type, k] of Object.entries(E.KINDS)) if (!["socialAd", "socialPost", "jobPost"].includes(type)) expect([type, k.own]).toEqual([type, k.scene === "shelf" ? `a[href$="${E.SHELF.own}"]` : undefined]);
   });
 });
