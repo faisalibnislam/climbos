@@ -5,6 +5,7 @@ import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internalMutation, internalQuery, type MutationCtx, type QueryCtx } from "./_generated/server";
 import { atLeast, member } from "./access";
+import { type Budget, budget, some } from "./bodies";
 import { forget } from "./outcomes";
 import { fail, normHost } from "./lib";
 import { dropPanels, forgetMemories, othersPanel } from "./panels";
@@ -38,8 +39,8 @@ export async function remember(ctx: MutationCtx, team: Id<"teams">, host: string
   await ctx.db.patch(p._id, { audiences: list.slice(0, MOST_AUDIENCES).map((a) => ({ set: a.set, name: a.name })), updatedAt: Date.now() });
 }
 /** The site's own tests, newest first: not the other side of a comparison. */
-async function testsOf(ctx: QueryCtx | MutationCtx, team: Id<"teams">, host: string, most: number) {
-  const rows = await ctx.db.query("runs").withIndex("by_team_host", (q) => q.eq("team", team).eq("host", host).eq("deletedAt", undefined)).order("desc").take(most);
+async function testsOf(ctx: QueryCtx | MutationCtx, team: Id<"teams">, host: string, most: number, room: Budget) {
+  const rows = await some(room, ctx.db.query("runs").withIndex("by_team_host", (q) => q.eq("team", team).eq("host", host).eq("deletedAt", undefined)).order("desc"), most);
   return rows.filter((r) => !r.side);
 }
 /** A test of a deleted site that is still waiting to be deleted. */
@@ -63,14 +64,17 @@ export const list = internalQuery({
   args: { token: v.string(), team: v.id("teams") },
   handler: async (ctx, args) => {
     const { team } = await member(ctx, args.token, args.team, "viewer");
-    const recent = await ctx.db.query("runs").withIndex("by_team_date", (q) => q.eq("team", team._id).eq("deletedAt", undefined)).order("desc").take(RECENT);
+    const room = budget(8_000_000);
+    const recent = await some(room, ctx.db.query("runs").withIndex("by_team_date", (q) => q.eq("team", team._id).eq("deletedAt", undefined)).order("desc"), RECENT);
+    // Older tests of sites with a row are looked up below, so this alone cuts nothing they need. A site without a row can be missing.
+    const byUuid = new Map(recent.map((r) => [r.uuid, r]));
     // The other site of a comparison: its first competitor, whichever sides are left.
     const others = new Map(recent.filter((r) => r.pair && r.side).sort((a, b) => b.side! - a.side!).map((r) => [r.pair!, r.host]));
     const pages = new Map(recent.filter((r) => r.pair && r.side && landing(r)).map((r) => [r.pair!, r])), pageOf = (r: Doc<"runs">) => (r.pair ? pages.get(r.pair) : undefined);
     const rows = await rowsOf(ctx, team._id), meta = new Map(rows.map((p) => [p.host, p]));
     const byHost = new Map<string, Doc<"runs">[]>();
     for (const r of recent) if (!r.side) { const h = normHost(r.host); if (!leaving(meta.get(h), r)) byHost.set(h, [...(byHost.get(h) ?? []), r]); }
-    for (const p of rows) if (!byHost.has(p.host)) { const older = (await testsOf(ctx, team._id, p.host, 12)).filter((r) => !leaving(p, r)); if (older.length) byHost.set(p.host, older); }
+    for (const p of rows) if (!byHost.has(p.host)) { const older = (await testsOf(ctx, team._id, p.host, 12, room)).filter((r) => !leaving(p, r)); if (older.length) byHost.set(p.host, older); }
     const folders = new Set((await ctx.db.query("folders").withIndex("by_team", (q) => q.eq("team", team._id)).take(300)).map((f) => f._id as string));
     const open = new Map<string, number>();
     for (const p of await ctx.db.query("problems").withIndex("by_site", (q) => q.eq("team", team._id)).take(4000)) if (p.state === "open") open.set(normHost(p.host), (open.get(normHost(p.host)) ?? 0) + 1);
@@ -80,7 +84,7 @@ export const list = internalQuery({
     const studied = new Map<string, number | null>();
     for (const r of byHost.values()) {
       const g = r.find(siteGraded);
-      if (g?.study && !studied.has(g.study)) { const st = await ctx.db.query("studies").withIndex("by_uuid", (q) => q.eq("uuid", g.study!)).unique(); studied.set(g.study, st && !st.deletedAt ? (await gradeOf(ctx, st)).score : null); }
+      if (g?.study && !studied.has(g.study)) { const st = await ctx.db.query("studies").withIndex("by_uuid", (q) => q.eq("uuid", g.study!)).unique(); studied.set(g.study, st && !st.deletedAt ? (await gradeOf(ctx, st, room, byUuid)).score : null); }
     }
     const out = [...byHost].map(([host, tests]) => {
       const latest = tests[0]!, p = meta.get(host), grades = tests.filter(siteGraded), folder = (p?.folder as string | undefined) ?? tests.find((t) => t.folder)?.folder;
@@ -93,6 +97,7 @@ export const list = internalQuery({
         /** The grade is the combined grade of the newest audience test. */ combined: combinedGrade !== null,
         /** A landing page waits for its ad test, so it counts once that has finished. */
         running: tests.some((t) => ["queued", "running"].includes((t.status === "finished" ? (pageOf(t) ?? t) : t).status)), tests: tests.length, problems: open.get(host) ?? 0, nextAt: next.get(host) ?? null,
+        /** Older tests were too much to read: sites tested only then, and older tests of these, may be missing. On every row, since the answer is a list. */ more: room.more,
       };
     });
     return out.sort((a, b) => b.latest.date - a.latest.date);
@@ -105,15 +110,16 @@ export const tests = internalQuery({
   handler: async (ctx, args) => {
     const { team } = await member(ctx, args.token, args.team, "viewer"), host = normHost(args.host);
     const p = await ctx.db.query("projects").withIndex("by_team_host", (q) => q.eq("team", team._id).eq("host", host)).unique();
-    const rows = (await testsOf(ctx, team._id, host, 200)).filter((r) => !leaving(p, r));
-    const sides = await Promise.all(rows.map(async (r) => (r.pair ? (await ctx.db.query("runs").withIndex("by_pair", (q) => q.eq("pair", r.pair)).take(4)).filter((x) => x.side && !x.deletedAt).sort((a, b) => a.side! - b.side!)[0] : undefined)));
+    const room = budget(6_000_000), beside = budget(6_000_000), rows = (await testsOf(ctx, team._id, host, 200, room)).filter((r) => !leaving(p, r));
+    const sides: (Doc<"runs"> | undefined)[] = [];
+    for (const r of rows) sides.push(r.pair ? (await some(beside, ctx.db.query("runs").withIndex("by_pair", (q) => q.eq("pair", r.pair)), 4)).filter((x) => x.side && !x.deletedAt).sort((a, b) => a.side! - b.side!)[0] : undefined);
     const folder = (p?.folder as string | undefined) ?? rows.find((r) => r.folder)?.folder ?? null;
     // Each saved audience with its newest grade and the trend of its last eight.
     const audiences = (p?.audiences ?? []).map((a) => {
       const own = rows.filter((r) => r.audience?.set === a.set && siteGraded(r));
       return { set: a.set, name: a.name, grade: own[0]?.score ?? null, gradeAt: own[0]?.date ?? null, run: own[0]?.uuid ?? null, trend: own.slice(0, 8).map((r) => r.score!).reverse() };
     });
-    return { host, pinned: Boolean(p?.pinned), folder: folder && (await ctx.db.get(folder as Id<"folders">)) ? folder : null, archived: p?.archivedAt !== undefined && (rows[0]?.date ?? 0) <= p.archivedAt, tests: rows.map((r, n) => brief(r, sides[n]?.host ?? null, sides[n] && landing(sides[n]) ? sides[n] : undefined)), audiences };
+    return { host, pinned: Boolean(p?.pinned), folder: folder && (await ctx.db.get(folder as Id<"folders">)) ? folder : null, archived: p?.archivedAt !== undefined && (rows[0]?.date ?? 0) <= p.archivedAt, tests: rows.map((r, n) => brief(r, sides[n]?.host ?? null, sides[n] && landing(sides[n]) ? sides[n] : undefined)), audiences, /** There are older tests than these, or the other side of some couldn't be read. */ more: room.more || beside.more };
   },
 });
 
@@ -124,20 +130,54 @@ export const set = internalMutation({
     const { team } = await member(ctx, args.token, args.team), now = Date.now();
     const folder = args.folder ? (await folderOf(ctx, team._id, args.folder))._id : args.folder === null ? null : undefined;
     const schedules = folder === undefined ? [] : await ctx.db.query("schedules").withIndex("by_team", (q) => q.eq("team", team._id)).take(300);
+    const piece = newPiece();
+    let waits = 0;
     for (const host of cleanHosts(args.hosts)) {
       const p = await rowOf(ctx, team._id, host), change: Partial<Doc<"projects">> = { updatedAt: now };
       if (args.pinned !== undefined) change.pinned = args.pinned || undefined;
       if (args.archived !== undefined) change.archivedAt = args.archived ? now : undefined;
       if (folder !== undefined) {
         change.folder = folder ?? undefined;
-        for (const r of await testsOf(ctx, team._id, host, 300)) {
-          const both = r.pair ? await ctx.db.query("runs").withIndex("by_pair", (q) => q.eq("pair", r.pair)).take(4) : [r];
-          for (const x of both) if (x.folder !== (folder ?? undefined)) await ctx.db.patch(x._id, { folder: folder ?? undefined, updatedAt: now });
-        }
+        const from = await fileTests(ctx, team._id, host, folder, null, piece);
+        if (from !== "done") await ctx.scheduler.runAfter(PAUSE * ++waits, internal.projects.fileRest, { team: team._id, host, folder, from });
         for (const s of schedules) if (normHost(s.host) === host) await ctx.db.patch(s._id, { folder: folder ?? undefined });
       }
       await ctx.db.patch(p._id, change);
     }
+  },
+});
+
+const spot = v.union(v.null(), v.object({ date: v.number(), created: v.number() }));
+type Spot = { date: number; created: number } | null;
+/** Files a site's tests and the other sides of their comparisons, newest first, until the piece is full. Says after which test to go on, or "done". */
+async function fileTests(ctx: MutationCtx, team: Id<"teams">, host: string, folder: Id<"folders"> | null, from: Spot, piece: Piece): Promise<Spot | "done"> {
+  let last = from;
+  if (isFull(piece)) return last;
+  const list = ctx.db.query("runs").withIndex("by_team_host", (q) => q.eq("team", team).eq("host", host).eq("deletedAt", undefined).lte("date", from?.date ?? Number.MAX_SAFE_INTEGER)).order("desc");
+  for await (const r of list) {
+    if (from && r.date === from.date && r._creationTime >= from.created) continue; // filed already
+    if (isFull(piece)) return last;
+    last = { date: r.date, created: r._creationTime };
+    const both = r.side ? [] : r.pair ? await ctx.db.query("runs").withIndex("by_pair", (q) => q.eq("pair", r.pair)).take(4) : [r];
+    if (!both.length) piece.bytes += getDocumentSize(r);
+    for (const x of both) {
+      piece.bytes += getDocumentSize(x);
+      piece.tests++;
+      if (x.folder !== (folder ?? undefined)) await ctx.db.patch(x._id, { folder: folder ?? undefined, updatedAt: Date.now() });
+    }
+  }
+  return "done";
+}
+/** The next piece of filing a site with many large tests. Filed somewhere else since: that filing goes on instead. */
+export const fileRest = internalMutation({
+  args: { team: v.id("teams"), host: v.string(), folder: v.union(v.id("folders"), v.null()), from: spot },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    const p = await ctx.db.query("projects").withIndex("by_team_host", (q) => q.eq("team", args.team).eq("host", args.host)).unique();
+    if (!p || (p.folder ?? null) !== args.folder) return null;
+    const from = await fileTests(ctx, args.team, args.host, args.folder, args.from, newPiece());
+    if (from !== "done") await ctx.scheduler.runAfter(PAUSE, internal.projects.fileRest, { ...args, from });
+    return null;
   },
 });
 
@@ -166,15 +206,16 @@ export const reorder = internalMutation({
 const PIECE = 2_000_000, PIECE_TESTS = 100;
 /** Wait between two steps, so a website with a lot of large reports never takes the whole backend's writes. */
 const PAUSE = 1000;
+const isFull = (piece: Piece) => piece.bytes >= PIECE || piece.tests >= PIECE_TESTS;
 type Piece = { bytes: number; tests: number; studies: Set<string> };
 /** Deletes a site's own tests and every other side of their comparisons, as deleting one test does, until the piece is full. True once none are left. */
 async function deleteTests(ctx: MutationCtx, team: Id<"teams">, host: string, before: number, piece: Piece): Promise<boolean> {
-  const full = () => piece.bytes >= PIECE || piece.tests >= PIECE_TESTS, now = Date.now();
-  if (full()) return false;
+  const now = Date.now();
+  if (isFull(piece)) return false;
   for (const side of [undefined, 0]) {
     for await (const r of ctx.db.query("runs").withIndex("by_site_side", (q) => q.eq("team", team).eq("host", host).eq("deletedAt", undefined).eq("side", side))) {
       if (r._creationTime > before) continue; // started after the site was deleted
-      if (full()) return false;
+      if (isFull(piece)) return false;
       const both = r.pair ? await ctx.db.query("runs").withIndex("by_pair", (q) => q.eq("pair", r.pair)).take(4) : [r];
       for (const x of both) {
         piece.bytes += getDocumentSize(x);

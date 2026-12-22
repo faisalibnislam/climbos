@@ -180,6 +180,7 @@ export function Projects() {
                   <div className="flex items-center gap-3 px-4 py-2 text-meta text-fg-2"><button type="button" role="checkbox" aria-checked={chosen.length === shown.length} aria-label="Select all" onClick={() => setPicked(chosen.length === shown.length ? new Set() : new Set(shown.map((s) => s.host)))} className={cx("grid size-4 shrink-0 place-items-center rounded-tiny border", chosen.length === shown.length ? "border-leaf bg-leaf text-white" : "border-line-3 bg-surface")}>{chosen.length === shown.length && <Icon name="check" size={10} />}</button><span className="flex-1">{plural(shown.length, "website")}</span><span className="hidden w-16 sm:block">Trend</span><span className="hidden w-24 text-right sm:block">Problems</span><span className="w-8" /></div>
                   {shown.map((s) => <SiteRow key={s.host} s={s} picked={picked.has(s.host)} onPick={(on) => pick(s.host, on)} />)}
                 </Card>}
+            {data.some((s) => s.more) && <p className="text-meta text-fg-2">Some older tests aren’t counted here, and a website tested only then may be missing.</p>}
           </div>
         )}
       </Scroll>
@@ -232,6 +233,7 @@ export function Project({ host }: { host: string }) {
                 {t.score !== null && !page?.going ? <Grade letter={letter(t.score)} size={26} /> : page?.going || ["queued", "running"].includes(t.status) ? <span role="img" aria-label="Running" className="size-4 animate-spin rounded-full border-2 border-leaf border-t-transparent motion-reduce:animate-none" /> : null}
               </Row>
             ); })}
+            {data.more && <Row title={<span className="text-fg-2">There are older tests that aren’t shown.</span>} />}
           </Card>
           <AgreementCard team={team} />
         </div>

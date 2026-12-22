@@ -10,7 +10,7 @@ import { pairOf } from "./report";
 import { assemble, retest, startTest, summaryOf, type StartInput } from "./tests";
 
 export type Who = { token: string; source: "api" | "mcp" };
-type Summary = Omit<Result<"web", "runs.list">[number], "cost" | "house">;
+type Summary = Omit<Result<"web", "runs.list">[number], "cost" | "house" | "more">;
 const dollars = (micro: number) => Math.round(micro / 10_000) / 100;
 
 /** One test as programs see it. Money is in dollars of credit. */
@@ -55,7 +55,16 @@ export async function compare(w: Who, id: string) {
     visitors_who_finished_both: v.people.length, rated_first_higher: v.preferred[0], rated_second_higher: v.preferred[1], problems: { first: a.analysis!.findings.map((f) => f.title), second: b.analysis!.findings.map((f) => f.title) }, ...by, ...(missing.length ? { no_grade: missing } : {}),
   };
 }
-export async function list(w: Who, o: { before?: number; limit?: number }) { return (await cloud("runs.list", { ...all(w), ...o })).map(shape); }
+/** The newest tests, as many as asked for. A team's very large older tests come in several answers (`more`). */
+export async function list(w: Who, o: { before?: number; limit?: number }) {
+  const most = o.limit ?? 100, found = await cloud("runs.list", { ...all(w), ...o });
+  for (let last = found.at(-1); last?.more && found.length < most;) {
+    const next = await cloud("runs.list", { ...all(w), before: last.date, limit: most - found.length });
+    found.push(...next);
+    last = next.at(-1);
+  }
+  return found.map(shape);
+}
 export async function get(w: Who, uuid: string) {
   const r = await cloud("runs.get", { ...all(w), uuid });
   return { ...shape(r), result: summaryOf(assemble(r)) };

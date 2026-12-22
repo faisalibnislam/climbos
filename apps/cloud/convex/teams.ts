@@ -10,6 +10,7 @@ import { modelsOf } from "./models";
 import { DOLLAR } from "./money";
 import { forget } from "./signIns";
 import { forgetBell } from "./comments";
+import { eraseBody } from "./bodies";
 import { erasePanels, forgetMemories } from "./panels";
 import { endIfEmpty, keepStudyTalk } from "./studyEnd";
 
@@ -371,6 +372,7 @@ export async function eraseRun(ctx: MutationCtx, run: Doc<"runs">) {
   for (const s of await ctx.db.query("shares").withIndex("by_run", (q) => q.eq("run", run._id)).take(200)) await ctx.db.delete(s._id);
   for (const table of ["questions", "askRounds", "texts", "fixes", "comments", "threads", "notifications"] as const) for (const x of await ctx.db.query(table).withIndex("by_run", (q) => q.eq("run", run._id)).take(2500)) await ctx.db.delete(x._id);
   await forgetMemories(ctx, [run.uuid]);
+  await eraseBody(ctx, run._id);
   await ctx.db.delete(run._id);
   await endIfEmpty(ctx, run.study);
 }

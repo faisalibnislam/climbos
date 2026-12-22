@@ -4,6 +4,7 @@ import { v } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internalMutation, internalQuery, type QueryCtx } from "./_generated/server";
 import { atLeast, member } from "./access";
+import { budget, some } from "./bodies";
 import { fail } from "./lib";
 import { norm } from "./projects";
 import { sameSubject } from "./same";
@@ -16,14 +17,14 @@ const NOTE_LENGTH = 200;
  * The site's graded full tests, oldest first. With an audience, that audience's tests and those from before audiences were recorded.
  * Only tests of the same subject: the website's by default, or a page's with `subject` "page".
  */
-export async function historyOf(ctx: QueryCtx, team: Id<"teams">, host: string, audience?: string, subject?: string) {
-  const rows = await ctx.db.query("runs").withIndex("by_team_host", (q) => q.eq("team", team).eq("host", host).eq("deletedAt", undefined)).order("desc").take(200);
+export async function historyOf(ctx: QueryCtx, team: Id<"teams">, host: string, audience?: string, subject?: string, room = budget(6_000_000)) {
+  const rows = await some(room, ctx.db.query("runs").withIndex("by_team_host", (q) => q.eq("team", team).eq("host", host).eq("deletedAt", undefined)).order("desc"), 200);
   return rows.filter((r) => graded(r) && sameSubject(r.subject, subject) && (!audience || !r.audience || r.audience.set === audience)).slice(0, 40).reverse()
     .map((r) => ({ uuid: r.uuid, date: r.date, score: r.score!, audience: r.audience?.name ?? null }));
 }
 /** The newest grade of each of the team's other sites, from tests of the same subject. */
-export async function othersOf(ctx: QueryCtx, team: Id<"teams">, host: string, subject?: string) {
-  const recent = await ctx.db.query("runs").withIndex("by_team_date", (q) => q.eq("team", team).eq("deletedAt", undefined)).order("desc").take(300), seen = new Map<string, number>();
+export async function othersOf(ctx: QueryCtx, team: Id<"teams">, host: string, subject?: string, room = budget(6_000_000)) {
+  const recent = await some(room, ctx.db.query("runs").withIndex("by_team_date", (q) => q.eq("team", team).eq("deletedAt", undefined)).order("desc"), 300), seen = new Map<string, number>();
   for (const r of recent) { const h = norm(r.host); if (h !== host && graded(r) && sameSubject(r.subject, subject) && !seen.has(h)) seen.set(h, r.score!); }
   return [...seen].map(([h, grade]) => ({ host: h, grade }));
 }
@@ -36,7 +37,8 @@ export const site = internalQuery({
   args: { token: v.string(), team: v.id("teams"), host: v.string(), audience: v.optional(v.string()), /** A page or other subject's type; the website when left out. */ subject: v.optional(v.string()) },
   handler: async (ctx, args) => {
     const { team, user } = await member(ctx, args.token, args.team, "viewer"), host = norm(args.host);
-    return { history: await historyOf(ctx, team._id, host, args.audience, args.subject), notes: await notesOf(ctx, team._id, host, user._id), others: await othersOf(ctx, team._id, host, args.subject) };
+    const own = budget(6_000_000), all = budget(6_000_000);
+    return { history: await historyOf(ctx, team._id, host, args.audience, args.subject, own), notes: await notesOf(ctx, team._id, host, user._id), others: await othersOf(ctx, team._id, host, args.subject, all), /** There are older tests of this site, or of the others, than these come from. */ more: own.more, othersMore: all.more };
   },
 });
 

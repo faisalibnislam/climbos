@@ -3,6 +3,7 @@
 import { v } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internalMutation, internalQuery, type MutationCtx, type QueryCtx } from "./_generated/server";
+import { budget, spend } from "./bodies";
 import { atLeast, limit, member, membership } from "./access";
 import { fail, MINUTE } from "./lib";
 import { send } from "./mail";
@@ -245,11 +246,14 @@ export const inbox = internalQuery({
     const { team, user } = await member(ctx, args.token, args.team, "viewer");
     const unread = (await ctx.db.query("notifications").withIndex("by_unread", (q) => q.eq("user", user._id).eq("team", team._id).eq("readAt", undefined)).take(100)).length;
     const rows = await ctx.db.query("notifications").withIndex("by_user", (q) => q.eq("user", user._id).eq("team", team._id)).order("desc").take(BELL);
-    const items = await Promise.all(rows.map(async (n) => {
-      const [own, by] = [await ctx.db.get(n.run), await ctx.db.get(n.by)], who = by ? { name: by.name || by.email.split("@")[0]!, picture: pictureOf(by) } : { name: "Someone", picture: null };
+    const room = budget(), runs = new Map<string, Doc<"runs"> | null>();
+    /** Much of the news is about the same few tests, so each is read once. */
+    const once = async (key: string, read: () => Promise<Doc<"runs"> | null>) => { if (!runs.has(key)) { const run = await read(); spend(room, run); runs.set(key, run); } return runs.get(key)!; };
+    const show = async (n: Doc<"notifications">) => {
+      const own = await once(n.run, () => ctx.db.get(n.run)), by = await ctx.db.get(n.by), who = by ? { name: by.name || by.email.split("@")[0]!, picture: pictureOf(by) } : { name: "Someone", picture: null };
       // News on a study's thread lasts as long as the study, whichever of its tests is gone.
       const onThread = n.kind !== "search" && n.kind !== "problem" && n.thread ? await ctx.db.get(n.thread) : null;
-      const run = onThread?.study ? await reportOf(ctx, onThread) : own && !own.deletedAt ? own : null;
+      const run = onThread?.study ? await once(onThread.study, () => reportOf(ctx, onThread)) : own && !own.deletedAt ? own : null;
       if (!run) return null;
       if (n.kind === "search") {
         // News from a kept search: the search may have been deleted since.
@@ -269,8 +273,10 @@ export const inbox = internalQuery({
         id: n._id as string, kind: n.kind, at: n.at, read: Boolean(n.readAt), uuid: run.uuid, host: run.host, thread: thread._id as string, anchor: thread.anchor, study: thread.study ?? null, search: null, count: 0,
         by: who, text: short(last?.body, 160), href: thread.study ? `/app/studies/${thread.study}?thread=${thread._id}` : `/app/tests/${run.uuid}?thread=${thread._id}`,
       };
-    }));
-    return { unread, items: items.filter((x) => x !== null) };
+    };
+    const items = [];
+    for (const n of rows) { if (room.left <= 0) { room.more = true; break; } items.push(await show(n)); }
+    return { unread, items: items.filter((x) => x !== null), /** There is older news that isn't here. */ more: room.more };
   },
 });
 
