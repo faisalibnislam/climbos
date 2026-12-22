@@ -32,6 +32,7 @@ import { mayPlayOnMac } from "./localMcp";
 import { fitsTraffic, sameMix } from "./trafficRules";
 import { EMAILS as EMAIL_MIMES, FETCHED_MIMES, FETCHED_SIZE, MOST_ASKERS, MOST_FETCHED, MOST_FILES, OFFICE, SERIES } from "./uploads";
 import { MOST_BODY } from "./sizes";
+import { wakeRunner } from "./wake";
 
 const teamArg = v.union(v.id("teams"), v.null());
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
@@ -190,6 +191,8 @@ const RUNNERS = "runners";
 const runnersRow = (ctx: QueryCtx | MutationCtx) => ctx.db.query("limits").withIndex("by_key", (q) => q.eq("key", RUNNERS)).unique();
 const lastSaid = (page: string | undefined): Record<string, number> => { try { return JSON.parse(page ?? "{}") as Record<string, number>; } catch { return {}; } };
 /** Notes what a runner that asks for work can play. Runners ask every few seconds, so it is written once an hour at most. */
+/** When every kind in LEARNED was last heard of. */
+export const runnersQuietSince = async (ctx: MutationCtx) => { const at = lastSaid((await runnersRow(ctx))?.page); return Math.min(...LEARNED.map((k) => at[k] ?? 0)); };
 async function hear(ctx: MutationCtx, kinds: string[]) {
   const said = LEARNED.filter((k) => kinds.includes(k)), now = Date.now();
   if (!said.length) return;
@@ -317,6 +320,7 @@ export async function startRuns(ctx: MutationCtx, team: Doc<"teams">, user: Id<"
     const asset = ctx.db.normalizeId("assets", a), row = asset ? await ctx.db.get(asset) : null;
     if (row && row.team === team._id) { await ctx.db.insert("runAssets", { run: id, asset: row._id }); if (!row.linked) await ctx.db.patch(row._id, { linked: true }); }
   }
+  if (news.some((r) => r.place === "cloud")) await wakeRunner(ctx);
   return (await ctx.db.get(ids[0]!))!;
 }
 
@@ -515,6 +519,7 @@ export const control = internalMutation({
     else if (args.command === "cancel") Object.assign(change, { status: run.done ? "interrupted" : "failed", pause: undefined });
     else Object.assign(change, { status: "queued", pause: undefined, command: args.command === "finish" ? "finish" : undefined });
     await ctx.db.patch(run._id, change);
+    if (change.status === "queued" && run.place === "cloud") await wakeRunner(ctx);
     if (!over && args.command === "cancel") await freeMonth(ctx, run);
     return summary((await ctx.db.get(run._id))!);
   },

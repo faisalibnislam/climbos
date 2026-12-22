@@ -309,6 +309,19 @@ describe("teams", () => {
 });
 
 describe("credit", () => {
+  test("starting and resuming a cloud test wakes a sleeping runner at once; a Mac test doesn't", async () => {
+    process.env.RUNNER_URL = "https://runner.test";
+    try {
+      const t = start(), a = await join(t, "ann@example.com"), r = runArgs(a.token, a.team);
+      const calls = () => t.run(async (c) => (await c.db.system.query("_scheduled_functions").collect()).filter((f) => f.name.includes("wake")).length);
+      await credit(t, a.team, 50); await hire(t, "ann@example.com");
+      await t.mutation(i.runs.create, { ...runArgs(a.token, a.team, "mac"), source: "mac" as const }); expect(await calls()).toBe(0);
+      await t.mutation(i.runs.create, r); expect(await calls()).toBe(1);
+      const say = (command: "pause" | "resume") => t.mutation(i.runs.control, { token: a.token, team: a.team, uuid: r.uuid, command });
+      await say("pause"); expect(await calls()).toBe(1);
+      await say("resume"); expect(await calls()).toBe(2);
+    } finally { delete process.env.RUNNER_URL; }
+  });
   const usage = { input: 100_000, output: 10_000, cacheRead: 0, cacheWrite: 0 }; // $0.60 on Opus, so $0.90 of credit
   async function macRun(t: T, dollars: number, limit = 20 * DOLLAR) {
     const a = await join(t, "ann@example.com");

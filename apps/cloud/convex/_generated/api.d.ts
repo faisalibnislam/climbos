@@ -75,6 +75,7 @@ import type * as topUp from "../topUp.js";
 import type * as trafficRules from "../trafficRules.js";
 import type * as uploads from "../uploads.js";
 import type * as votes from "../votes.js";
+import type * as wake from "../wake.js";
 import type * as watches from "../watches.js";
 
 import type {
@@ -151,6 +152,7 @@ declare const fullApi: ApiFromModules<{
   trafficRules: typeof trafficRules;
   uploads: typeof uploads;
   votes: typeof votes;
+  wake: typeof wake;
   watches: typeof watches;
 }>;
 

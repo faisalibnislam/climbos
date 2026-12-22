@@ -7,6 +7,7 @@ import { startErrors } from "@climbos/errors/node";
 import { chromium, type Browser } from "playwright";
 import { send, type Gateway } from "./gateway.ts";
 import { startProxy, type Reach } from "./net.ts";
+import { Rest, sleepAfter } from "./rest.ts";
 import { type Act, WindowError, Windows } from "./windows.ts";
 import { Worker } from "./worker.ts";
 
@@ -76,8 +77,8 @@ export async function pdf(html: string): Promise<Buffer> {
   } finally { await context.close(); }
 }
 
-export function serve(g: Gateway, worker: Worker | null, secret: string, port: number, windows: Windows | null = null): Promise<http.Server> {
-  const ours = (req: IncomingMessage) => { if (!same(/^Bearer (.+)$/.exec(req.headers.authorization ?? "")?.[1] ?? "", secret)) throw new Bad(401, "forbidden", "No."); };
+export function serve(g: Gateway, worker: Worker | null, secret: string, port: number, windows: Windows | null = null, sleep: { rest: Rest; /** What the cloud signs its wake-up calls with. */ secret: string } | null = null): Promise<http.Server> {
+  const ours = (req: IncomingMessage, by = secret) => { if (!same(/^Bearer (.+)$/.exec(req.headers.authorization ?? "")?.[1] ?? "", by)) throw new Bad(401, "forbidden", "No."); };
   /** Sign-in windows, driven by the web server for the person it has checked. `owner` ties a window to that person. */
   const window = async (req: IncomingMessage, res: ServerResponse, w: Windows) => {
     const b = JSON.parse(await read(req, 900_000)) as { do: string; owner: string; id: string; url: string; state?: string; acts: Act[]; seen: string }, owner = String(b.owner ?? "");
@@ -93,8 +94,11 @@ export function serve(g: Gateway, worker: Worker | null, secret: string, port: n
   };
   const server = http.createServer((req, res) => {
     const path = (req.url ?? "").split("?")[0];
+    // Fly's own health checks come every 15 seconds and don't count as work. Nor does a request that is refused.
+    if (sleep && path !== "/health") { const end = sleep.rest.begin(); res.on("close", () => end(res.statusCode < 400)); }
     void (async () => {
       if (req.method === "GET" && path === "/health") return json(res, 200, { ok: true, playing: worker?.busy ?? 0 });
+      if (req.method === "POST" && path === "/wake" && sleep) { ours(req, sleep.secret); return json(res, 200, { ok: true }); }
       if (req.method === "POST" && path === "/v1/messages") return await messages(g, req, res);
       if (req.method === "POST" && path === "/pdf") {
         ours(req);
@@ -121,7 +125,7 @@ async function main() {
   const c = cloud("runner", need("CLOUD_URL"), need("RUNNER_SECRET")), reach: Reach = { allowPrivate: process.env.ALLOW_PRIVATE === "for-tests-only" && process.env.NODE_ENV !== "production" };
   const gateway: Gateway = { cloud: c, key: process.env.ANTHROPIC_API_KEY, baseURL: process.env.ANTHROPIC_BASE_URL };
   const proxy = await startProxy(reach), worker = new Worker({ cloud: c, gateway, proxy, reach, atOnce: Number(process.env.RUNS_AT_ONCE ?? 2), parallel: Number(process.env.VISITORS_AT_ONCE ?? 4) });
-  const windows = new Windows(proxy), server = await serve(gateway, worker, need("RENDER_SECRET"), Number(process.env.PORT ?? 8080), windows);
+  const windows = new Windows(proxy), rest = new Rest(sleepAfter(process.env.SLEEP_AFTER)), server = await serve(gateway, worker, need("RENDER_SECRET"), Number(process.env.PORT ?? 8080), windows, { rest, secret: need("RUNNER_SECRET") });
   let on = true;
   const stop = async () => {
     if (!on) return;
@@ -135,7 +139,9 @@ async function main() {
   process.on("SIGINT", () => void stop());
   console.log("climbOS runner is ready");
   while (on) {
-    await worker.look().catch((e: unknown) => console.error("claim", e instanceof Error ? e.message : e));
+    const looked = await worker.look().then(() => true, (e: unknown) => { console.error("claim", e instanceof Error ? e.message : e); return false; });
+    // The line was empty a moment ago. Leaving with code 0 keeps Fly from starting it again until a request comes in.
+    if (on && rest.due(!looked || worker.busy > 0 || windows.count > 0)) { console.log("climbOS runner has nothing to do and goes to sleep"); return await stop(); }
     await new Promise((go) => setTimeout(go, 3000));
   }
 }
