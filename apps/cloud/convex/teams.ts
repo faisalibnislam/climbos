@@ -11,6 +11,7 @@ import { send } from "./mail";
 import { modelsOf } from "./models";
 import { DOLLAR } from "./money";
 import { forget } from "./signIns";
+import { forget as forgetConnections } from "./connections";
 import { forgetBell } from "./comments";
 import { eraseBody } from "./bodies";
 import { erasePanels, forgetMemories } from "./panels";
@@ -41,6 +42,7 @@ export async function giveTeam(ctx: MutationCtx, teamId: Id<"teams">, user: Id<"
   await ctx.db.patch(team._id, { owner: user });
   const old = await membership(ctx, team.owner, team._id);
   if (old) await ctx.db.delete(old._id);
+  await forgetConnections(ctx, team._id, team.owner);
   await note(ctx, "Took over the team made for them", { team: team._id, user });
 }
 
@@ -179,6 +181,7 @@ async function drop(ctx: MutationCtx, team: Id<"teams">, user: Id<"users">) {
   if (m) await ctx.db.delete(m._id);
   await cancelWaiting(ctx, team, { by: user }, MAKER_LEFT);
   await forget(ctx, team, user);
+  await forgetConnections(ctx, team, user);
   await forgetBell(ctx, team, user);
   for (const k of await ctx.db.query("savedSearches").withIndex("by_user", (q) => q.eq("user", user).eq("team", team)).take(100)) await ctx.db.delete(k._id);
   // Apps the person connected to this team stop working too.
@@ -193,6 +196,8 @@ export const setRole = internalMutation({
     if (!m) fail("not_found", "That person isn’t in the team.");
     mayGrant(role, m.role, args.role);
     await ctx.db.patch(m._id, { role: args.role });
+    // A Viewer sees no connected account, so theirs end. A Member keeps what they connected.
+    if (args.role === "viewer") await forgetConnections(ctx, team._id, args.user);
     await note(ctx, `Made ${(await ctx.db.get(args.user))?.email} ${args.role}`, { team: team._id, user: user._id });
   },
 });
@@ -230,6 +235,7 @@ export const destroy = internalMutation({
     const { team, user } = await member(ctx, args.token, args.team, "owner");
     await ctx.db.patch(team._id, { deletedAt: Date.now(), domain: undefined, customKey: undefined });
     await forget(ctx, team._id);
+    await forgetConnections(ctx, team._id);
     await note(ctx, "Deleted the team", { team: team._id, user: user._id });
   },
 });
@@ -327,6 +333,7 @@ export const purge = internalMutation({
   handler: async (ctx) => {
     const team = await ctx.db.query("teams").withIndex("by_deleted", (q) => q.gt("deletedAt", 0).lt("deletedAt", Date.now() - 30 * DAY)).first();
     if (!team) return;
+    await forgetConnections(ctx, team._id);
     const run = await ctx.db.query("runs").withIndex("by_team_updated", (q) => q.eq("team", team._id)).first();
     if (run) await eraseRun(ctx, run);
     else if (await erasePanels(ctx, team._id)) {

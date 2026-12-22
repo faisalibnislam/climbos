@@ -5,6 +5,7 @@ import { internalMutation, internalQuery, type MutationCtx } from "./_generated/
 import { isPlatformOwner, membership, note, platformOwner, provedStaff, staff, STAFF_GRANT_MOST } from "./access";
 import { budget, some } from "./bodies";
 import { forget } from "./signIns";
+import { forget as forgetConnections } from "./connections";
 import { pictureOf } from "./pictures";
 import { post } from "./credits";
 import { DAY, fail, isEmail, normEmail, randomToken, text } from "./lib";
@@ -206,6 +207,7 @@ export const deleteTeam = internalMutation({
     if (!team || team.deletedAt) fail("not_found", "That team doesn’t exist.");
     await ctx.db.patch(team._id, { deletedAt: Date.now(), domain: undefined, customKey: undefined });
     await forget(ctx, team._id);
+    await forgetConnections(ctx, team._id);
     await note(ctx, `The platform owner (${me.user.email}) deleted the team`, { team: team._id });
   },
 });

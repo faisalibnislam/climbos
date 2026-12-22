@@ -3,6 +3,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { ModelUse } from "@climbos/engine";
 import { call, Problem, refresh, useAct, useData, type Answer } from "@/lib/call";
+import { logged } from "@/lib/connect";
 import { day, DOLLAR, money, plural, when } from "@/lib/format";
 import { askMac, useMacSignIns } from "@/lib/mac";
 import { ChatApps, useLocalMcp } from "./chat-app";
@@ -176,7 +177,7 @@ function TeamPage({ t }: { t: Team }) {
         {t.invites.map((i) => <Row key={i.id} title={i.email} note={`Invited as ${roleName[i.role].toLowerCase()}, until ${day(i.expiresAt)}`}><Button disabled={busy} onClick={() => change(() => call("teams.cancelInvite", { team, id: i.id }))}>Cancel invitation</Button></Row>)}
         {can && <Pad><form className="flex flex-wrap gap-2" onSubmit={(e) => { e.preventDefault(); change(async () => { await call("teams.invite", { team, email, role: as }); setEmail(""); }); }}><Field label="Email to invite" type="email" placeholder="colleague@example.com" value={email} onChange={setEmail} className="!w-auto min-w-50 flex-1" /><Select label="Role" className="w-28" value={as} options={grantableBy(role)} title={(r) => roleName[r]} note={(r) => roleNote[r]} onChange={setAs} /><Button type="submit" kind="primary" disabled={busy || !email.includes("@")}>Invite</Button></form></Pad>}
       </Card>
-      {log && log.length > 0 && <Card title="History"><ul className="max-h-72 divide-y divide-line overflow-y-auto">{log.map((l, n) => <li key={n} className="flex flex-wrap justify-between gap-x-4 px-4 py-2.5"><span>{l.what}</span><span className="text-meta text-fg-2">{l.who}, {when(l.at)}</span></li>)}</ul></Card>}
+      {log && log.length > 0 && <Card title="History"><ul className="max-h-72 divide-y divide-line overflow-y-auto">{log.map((l, n) => <li key={n} className="flex flex-wrap justify-between gap-x-4 px-4 py-2.5"><span>{logged(l.what)}</span><span className="text-meta text-fg-2">{l.who}, {when(l.at)}</span></li>)}</ul></Card>}
       {role === "owner" && <Card><Row title="Delete this team" note={me.teams.length > 1 ? "Its reports and credit go with it." : "This is your only team."}><Button onClick={() => setAsks({ kind: "delete" })}>Delete…</Button></Row></Card>}
       <Confirm open={Boolean(asks)} title={words?.title ?? ""} text={words?.text ?? ""} actions={[{ title: words?.go ?? "", danger: asks?.kind !== "hand", onClick: () => change(go) }]} onClose={() => setAsks(null)} />
       {pictures && <Sheet open title={`Picture of ${pictures.name || pictures.email}`} width="max-w-[420px]" onClose={() => setPictures(null)} footer={<Button kind="primary" onClick={() => setPictures(null)}>Done</Button>}>
