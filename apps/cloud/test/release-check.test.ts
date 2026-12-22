@@ -5,31 +5,34 @@ import { expect, test } from "vitest";
 import { pretendOff, tableComplete } from "../../../scripts/connections-check.mjs";
 
 const read = (path: string) => readFileSync(fileURLToPath(new URL(path, import.meta.url)), "utf8");
-const functions = read("../convex/connections.ts"), table = read("../table.ts");
+const FILES = ["connections", "gmail", "googleAds", "meta", "origins"], table = read("../table.ts");
+const functions: Record<string, string> = Object.fromEntries(FILES.map((f) => [f, read(`../convex/${f}.ts`)]));
 const missing = '\x1b[31m✖\x1b[39m Environment variable "CONNECT_FAKE" not found (on prod deployment dynamic-jellyfish-88)\n';
 const asked = (answer: { ok: boolean; out: string }) => {
   const calls: { cmd: string; args: string[] }[] = [];
   return { calls, run: async (cmd: string, args: string[]) => { calls.push({ cmd, args }); return answer; } };
 };
 
-test("every connections function the site calls is in the table as it stands", () => {
+test("every function of the five files the site calls is in the table as it stands", () => {
   expect(tableComplete(functions, table)).toEqual({ ok: true, out: "" });
 });
 
-test("a function missing from the table fails, by name", () => {
-  for (const name of ["on", "begin", "finish", "list", "remove", "switches", "setSwitch"]) {
-    const without = table.replace(new RegExp(`"connections\\.${name}": \\[[^\\]]*\\],?`), "");
-    expect(without).not.toBe(table);
-    const r = tableComplete(functions, without);
-    expect(r.ok).toBe(false);
-    expect(r.out).toContain(`connections.${name} `);
+test("a function missing from the table fails, by name, in each of the five files", () => {
+  const listed = [...table.matchAll(/"((?:connections|gmail|googleAds|meta|origins)\.\w+)": \[[^\]]*\],?/g)];
+  expect(new Set(listed.map((m) => m[1]!.split(".")[0]))).toEqual(new Set(FILES));
+  for (const [line, name] of listed) {
+    const r = tableComplete(functions, table.replace(line, ""));
+    expect(r.ok, name).toBe(false);
+    expect(r.out).toContain(`${name} `);
   }
 });
 
 test("a new function fails until someone decides who may call it", () => {
-  const r = tableComplete(`${functions}\nexport const peek = internalQuery({});`, table);
-  expect(r.ok).toBe(false);
-  expect(r.out).toContain("connections.peek ");
+  for (const f of FILES) {
+    const r = tableComplete({ ...functions, [f]: `${functions[f]}\nexport const peek = internalQuery({});` }, table);
+    expect(r.ok).toBe(false);
+    expect(r.out).toContain(`${f}.peek `);
+  }
 });
 
 test("a line that is commented out, or points at another function, doesn’t count", () => {
@@ -37,14 +40,16 @@ test("a line that is commented out, or points at another function, doesn’t cou
   expect(tableComplete(functions, table.replace("i.connections.list]", "i.connections.on]")).ok).toBe(false);
 });
 
-test("a function that handles tokens fails when it is in the table", () => {
-  const r = tableComplete(functions, `${table}\nexport const more = { "connections.use": ["mutation", i.connections.use] };`);
-  expect(r.ok).toBe(false);
-  expect(r.out).toContain("connections.use ");
+test("a function only the cloud calls fails when it is in the table", () => {
+  for (const [f, name] of [["connections", "use"], ["googleAds", "count"], ["meta", "count"], ["origins", "rest"]]) {
+    const r = tableComplete(functions, `${table}\nexport const more = { "${f}.${name}": ["mutation", i.${f}.${name}] };`);
+    expect(r.ok).toBe(false);
+    expect(r.out).toContain(`${f}.${name} `);
+  }
 });
 
 test("finding no functions at all is a failure, not a pass", () => {
-  expect(tableComplete("", table).ok).toBe(false);
+  for (const f of FILES) expect(tableComplete({ ...functions, [f]: "" }, table).ok).toBe(false);
 });
 
 test("production is asked for one setting by name, and passes when it isn’t there", async () => {
