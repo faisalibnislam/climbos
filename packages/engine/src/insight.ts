@@ -120,7 +120,8 @@ export function maps(run: Run, picture: PictureSource, o: { still?: boolean; mos
   const all = pageMaps(run).slice(0, o.most ?? 12);
   if (!all.length) return "";
   const old = completed(run).every((v) => v.steps.every((s) => s.scrolled === undefined)), key = `<ul class=rf-key><li><i class="rf-spot rf-click"></i>Click</li><li><i class="rf-spot rf-dead">×</i>Click that did nothing</li><li><i class="rf-spot rf-final"></i>${reportWords(run).inbox ? "Send" : reportWords(run).pressed === "Posted a comment" ? "Post" : "Final button"}, stopped before it was sent</li><li><i class="rf-spot rf-trouble"></i>Confused or annoyed</li></ul>`;
-  return block(`Where ${reportWords(run).many} clicked`, `Each page is put together from the screens they saw.${o.still ? "" : " Point at a mark to read it, or click it to open that step. Attention shows where clicks and pauses gather, with how many fell there."}${old ? " This test is from before scroll positions were kept, so it shows the first screen of each page." : ""}`, `${key}<div class=rf-maps>${all.map((m, i) => map(run, m, `map${i}`, picture, { still: o.still ?? false, open: i === 0 })).join("")}</div>`);
+  const scene = kindOf(run.setup).type !== "page" && scenePage(run.setup, run.setup.url) !== null;
+  return block(scene ? `What ${reportWords(run).many} saw and clicked` : `Where ${reportWords(run).many} clicked`, `Each ${scene ? "one" : "page"} is put together from the screens they saw.${o.still ? "" : " Point at a mark to read it, or click it to open that step. Attention shows where clicks and pauses gather, with how many fell there."}${old ? ` This test is from before scroll positions were kept, so it shows the first screen of each${scene ? "" : " page"}.` : ""}`, `${key}<div class=rf-maps>${all.map((m, i) => map(run, m, `map${i}`, picture, { still: o.still ?? false, open: i === 0 })).join("")}</div>`);
 }
 
 // The path to the goal
