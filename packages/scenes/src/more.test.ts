@@ -1,6 +1,6 @@
 // The types of phase 6 reach their own scenes, and every other type the one it always had.
 import { describe, expect, it } from "vitest";
-import { PPTX, SHELF_OTHERS, type Asked, type Subject } from "@climbos/engine";
+import { PPTX, SHELF, SHELF_OTHERS, type Asked, type Subject } from "@climbos/engine";
 import { boardScene, paperScene, scene, slidesScene } from "./index.ts";
 import { inboxScene } from "./inbox.ts";
 import { json } from "./sheet.fixture.ts";
@@ -9,9 +9,10 @@ import { shell } from "./shell.ts";
 const subject = (type: Subject["type"], over: Partial<Subject> = {}): Subject => ({ type, title: "Tidewell", text: "A few words.", files: [], fields: { seed: "ab12" }, ...over });
 
 describe("the scenes of phase 6", () => {
-  it("a shelf and a sequence are empty pages until their tasks draw them", () => {
+  it("a sequence is an empty page until its task draws it, and a shelf puts the tested item at its place", () => {
     const asked: Asked = { question: "q", answer: "a", sources: [], searches: 0, at: "2026-12-22", model: "m" };
-    for (const type of ["appListing", "youtube", "sequence"] as const) expect(scene(subject(type), [], "phone", undefined, undefined, { place: 3, others: [], emails: [], turn: 1, asked })).toEqual({ html: shell("Tidewell", ""), files: new Map() });
+    expect(scene(subject("sequence"), [], "phone", undefined, undefined, { emails: [], turn: 1, asked })).toEqual({ html: shell("Tidewell", ""), files: new Map() });
+    for (const type of ["appListing", "youtube"] as const) expect([...scene(subject(type), [], "phone", undefined, undefined, { place: 3 }).html.matchAll(/class="name" href="([^"]+)"/g)].findIndex((m) => m[1] === SHELF.own)).toBe(2);
     expect(SHELF_OTHERS).toBe(7);
   });
 
