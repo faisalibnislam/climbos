@@ -38,6 +38,19 @@ const pages: Record<string, string> = {
 <ul aria-label=Steps><li>Dig<li>Plant<ul><li>Water</ul></ul><ul><li aria-hidden=true>GONE</ul><meter aria-label=Stock min=0 max=20 value=5>FALLBACK</meter><progress max=10 value=4></progress><div role=progressbar aria-label=Upload aria-valuenow=70>INSIDE</div>`,
   "/jobs": `<title>Jobs</title><ul><li><a href=/job><h2>Garden lead</h2><p>Larkfield</p><p>${"You look after our pots and beds all year. ".repeat(9)}The end.</p></a></ul>`,
   "/selects": `<title>Selects</title>${Array.from({ length: 90 }, (_, n) => `<select aria-label="S${n}">${Array.from({ length: 40 }, (_, k) => `<option>${k}`).join("")}</select>`).join("")}`,
+  "/cards": `<title>Cards</title><style>.c{cursor:pointer}</style>
+<div class=c onclick="location.href='/pot'"><img alt="Clay pot photo" width=40 height=40 src="data:,"><h3><a href=/pot>Clay pot</a></h3><p>20 pounds, in stock</p></div>
+<article class=c onclick="location.href='/vase'"><h3>Vase</h3><p>Vase, 30 pounds</p><a href=/vase>View</a></article>
+<div class=c onclick="location.href='/pot'"><p>Elsewhere</p><a href=/terms>Terms</a></div>
+<div class=c onclick="document.title='x'"><p>Three ways</p><button>A</button><button>B</button><button>C</button></div>
+<div class=c onclick="location.href='/pot'"><p>Alone</p><h4>More words</h4></div>
+<div class=c onclick="location.href='/pot'"><p>Hidden and off</p><h4>Words</h4><button disabled>Off</button><a href=/pot style="display:none">No</a><a href=/pot tabindex=-1>Skipped</a></div>
+<label><span class=c>Small</span><input type=radio name=s></label>
+<table><tr class=c onclick="location.href='/pot'"><td>Row pot</td><td><a href=/pot>Open</a></td></tr></table>`,
+  "/menus": `<title>Menus</title><div role=menu id=m tabindex=0 aria-label=Edit aria-activedescendant=m1><div role=menuitem id=m1>Copy</div><div role=menuitem id=m2>Paste</div></div>
+<div role=menubar id=w tabindex=0 aria-label=Wide><div role=menuitem id=w1>Wide one</div><div role=menuitem id=w2>Wide two</div></div><p id=said></p>
+<div role=menu aria-label=Broken><div role=menuitem id=d1>Dead</div></div>
+<script>const move=(el,all,fwd,start)=>{let n=start;el.onkeydown=e=>{if(e.key===fwd){n=(n+1)%all.length;el.setAttribute('aria-activedescendant',all[n])}if(e.key==='Enter')said.textContent='chose '+document.getElementById(all[n]).textContent}};move(m,['m1','m2'],'ArrowDown',0);move(w,['w1','w2'],'ArrowRight',-1)</script>`,
   "/big": `<title>Big</title>${Array.from({ length: 5000 }, (_, n) => `<p>Line ${n} <a href="/${n}">Go ${n}</a></p>`).join("")}`,
 };
 let web: Awaited<ReturnType<typeof server>>, proxy: Proxy, engine: Browser;
@@ -154,6 +167,28 @@ describe("what is pressed", () => {
     expect(web.requests.filter((r) => r.path === "/clicked")).toHaveLength(1);
     expect(await press(b, named(items, "York"))).toBe(true);
     expect((await hear()).find((i) => i.role === "combobox")!.state).toContain("York");
+  }));
+  test("what the keyboard reaches in and around a card, and what comes of pressing it", () => on("/cards", async (b, hear) => {
+    const items = await hear(), at = (path: string) => `${web.base}${path}`, look = async (name: string) => { const ref = named(items, name).ref!; return [await b.focusOn(ref), (await b.around(ref))?.inside]; };
+    expect(await look("Clay pot photo")).toEqual([null, [at("/pot")]]);
+    expect(await look("20 pounds, in stock")).toEqual([null, [at("/pot")]]);
+    expect(await look("Vase, 30 pounds")).toEqual([null, [at("/vase")]]);
+    expect(await look("Elsewhere")).toEqual([null, [at("/terms")]]);
+    expect(await look("Three ways")).toEqual([null, ["", "", ""]]);
+    expect(await look("Alone")).toEqual([null, []]);
+    expect(await look("Hidden and off")).toEqual([null, []]);
+    expect((await b.around(named(items, "Alone").ref!))!.page).toContain(at("/pot"));
+    // The words of a label press the radio they belong to, which the keyboard reaches.
+    expect(await b.focusOn(named(items, "Small").ref!)).toBe(true);
+    expect(await look("Row pot")).toEqual([null, [at("/pot")]]);
+  }));
+  test("a menu that keeps the focus and marks its item is within reach", () => on("/menus", async (b, hear) => {
+    const items = await hear();
+    for (const name of ["Copy", "Paste", "Wide two"]) expect([name, await b.focusOn(named(items, name).ref!)]).toEqual([name, true]);
+    await b.pressOn(named(items, "Wide two").ref!, "enter");
+    expect(await b.shows("chose Wide two")).toBe(true);
+    // Neither the menu nor its items ever take a key.
+    expect(await b.focusOn(named(items, "Dead").ref!)).toBeNull();
   }));
   test("a plain element with a click handler is pressed as real screen readers press it", () => on("/clicks", async (b, hear) => {
     const items = await hear(), n = web.requests.length;

@@ -71,6 +71,20 @@ describe("what the checks found", () => {
     expect(of({ examples: ["No visible focus: Buy"] })).toEqual(["2.4.7"]);
     expect(of({ detail: "After 9 presses of Tab the focus went around in one part of the page and never left it." })).toEqual(["2.1.2"]);
   });
+  test("buttons without a name aren't a problem with links", () => {
+    const of = (examples: string[]) => Object.fromEntries(E.accessReport(runWith({ checks: [check("names", "fail", { examples })] }))!.criteria.map((c) => [c.id, c.items[0]!.examples]));
+    expect(of(['<button class="x">'])).toEqual({ "4.1.2": ['<button class="x">'] });
+    expect(of(["<button>", '<a href="/x">'])).toEqual({ "2.4.4": ['<a href="/x">'], "4.1.2": ["<button>", '<a href="/x">'] });
+    expect(E.accessReport(runWith({ checks: [check("names", "fail", { examples: ["<button>"] })] }))!.passed).toEqual([]);
+  });
+  test("a check names its page where that is known", () => {
+    const of = (pages: number, c: E.Check) => { const run = runWith({ checks: [c] }); run.audit!.pages = [0, 1].slice(0, pages).map((n) => ({ url: `${HOST}/p${n}`, title: `P${n}`, text: "", loadSeconds: 1 })); return E.accessReport(run)!.criteria[0]!.items[0]!.detail; };
+    expect(of(2, check("keys", "fail"))).toBe(`Detail keys. On the home page, ${HOST}/p0.`);
+    expect(of(2, check("zoom", "warning"))).toContain(`${HOST}/p0`);
+    expect(of(1, check("contrast", "fail"))).toBe(`Detail contrast. On ${HOST}/p0, the only page checked.`);
+    expect(of(2, check("contrast", "fail"))).toBe("Detail contrast.");
+    expect(of(1, check("contrast", "fail", { places: [{ page: HOST, selector: "p", snippet: "<p>" }] }))).toBe("Detail contrast.");
+  });
   test("there is none for anything but a website, or without checks", () => {
     const run = runWith();
     expect(E.accessReport({ ...run, audit: undefined })).toBeNull();
@@ -83,6 +97,10 @@ describe("what the checks found", () => {
     expect(E.accessReport(run)!.full).toBe(false);
     expect(text(E.accessHtml(run))).toContain("This test was made before climbOS kept the full list of rules. Run a new test for it.");
     expect(text(E.accessHtml(runWith()))).not.toContain("full list of rules");
+    // The rules couldn't be tried on this one. It isn't old, and running it again may not help.
+    run.audit!.accessMissed = true;
+    expect(text(E.accessHtml(run))).not.toContain("made before");
+    expect(text(E.accessHtml(run))).toContain("The full list of rules couldn’t be tried on this website");
   });
 });
 
@@ -94,6 +112,12 @@ describe("what a screen reader visit finds about the page", () => {
     expect(c.result).toBe("problem");
     expect(c.items[0]!.examples).toEqual(["button “Add to basket”, on “Shop” (/shop)", "A control whose name wasn’t kept, on “Shop” (/shop)"]);
     expect(r.passed).toEqual(["2.1.2", "2.4.7"]);
+  });
+  test("a card that may do more than the link in it is only something to check", () => {
+    const r = E.accessReport(runWith({ needs: ["screenReader"], checks: [check("keys", "pass")], steps: [{ maybeOutOfReach: true, pressed: "picture “Pot”, clickable" }] }))!, c = r.criteria[0]!;
+    expect([c.id, c.result, c.items[0]!.examples]).toEqual(["2.1.1", "warning", ["picture “Pot”, clickable, on “Shop” (/shop)"]]);
+    expect(c.items[0]!.detail).toContain("may not do the same");
+    expect(c.items[0]!.detail).not.toContain("can’t press");
   });
   test("another website they went on to isn't held against this one", () => {
     expect(E.accessReport(runWith({ needs: ["screenReader"], steps: [{ outOfReach: true, pressed: "button “Pay”", url: "https://pay.example/x", heard }] }))!.criteria).toEqual([]);
@@ -139,6 +163,23 @@ describe("what people ran into", () => {
     expect(html.match(/<blockquote>/g)).toHaveLength(1);
     expect(text(html)).toContain("“Which button is this?”");
     expect(text(html)).toContain("What the screen reader read Page: “Shop”.");
+  });
+});
+
+describe("several audiences", () => {
+  const needs: E.Persona["need"][] = ["none", "screenReader"];
+  test("each quote names its audience, and so does the top of the file", () => {
+    const [, b] = ids(base), run = runWith({ needs, findings: [{ visitors: [b!], evidence: [{ visitor: b!, step: 0 }] }] });
+    run.visits.forEach((v, n) => { v.audience = n === 1 ? "Busy parents" : "Students"; });
+    const said = text(E.accessHtml(run));
+    expect(said).toContain("Audiences: Students, Busy parents");
+    expect(said).toMatch(/Screen reader, Busy parents, on /);
+    expect(said).not.toContain("Nobody in this test used a screen reader");
+  });
+  test("one audience's own file says whose it is, without repeating it at each quote", () => {
+    const [, b] = ids(base), run = runWith({ needs, findings: [{ visitors: [b!], evidence: [{ visitor: b!, step: 0 }] }] });
+    run.setup.audience = { set: "s", name: "Busy parents" };
+    expect(text(E.accessHtml(run)).match(/Busy parents/g)).toHaveLength(1);
   });
 });
 

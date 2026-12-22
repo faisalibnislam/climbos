@@ -163,8 +163,25 @@ export const heardStudy = (study: string) => HEARD_STUDY.reduce((s, [was, now]) 
 /** What someone who was called away is told, without a screen in it. */
 export const heardAway = "Your phone rang and you were away for a few minutes. You're back, on the page you left.";
 
+/** What the keyboard reaches: in the card an item belongs to, one entry for each control, with the address of a link and "" for anything else; and the addresses of the page's links. */
+export type Around = { inside: string[]; page: string[] };
+const place = (u: string) => u.replace(/\/(?=$|[?#])/, "");
+/** An address without a # that only leads down the same page. One that starts with #/ is a page of its own. */
+const placeOnly = (u: string) => place(u.replace(/#(?![/!]).*$/, ""));
+/**
+ * Whether the keyboard has another way to what a press outside its reach did. "same": a link to where the press went, or the
+ * only control in the card. "unsure": the card has other controls, and nobody can tell whether one of them does it. "none": nothing.
+ */
+export function otherWay(around: Around | undefined, went: string | null): "same" | "unsure" | "none" {
+  if (!around) return "none";
+  const links = new Set(around.inside.filter(Boolean).map(placeOnly)), only = around.inside.filter((x) => !x).length + links.size;
+  if (went && [...links, ...around.page.map(placeOnly)].includes(placeOnly(went))) return "same";
+  if (!only) return "none";
+  return only === 1 && (!went || !links.size) ? "same" : "unsure";
+}
+
 /** What came of an action. `reading` is moving through what is read, which can't fail and presses nothing. */
-export type HeardDone = { note: string | null; reading?: boolean; /** The control that was pressed. */ pressed?: HeardItem; /** The keyboard couldn't get to it. A screen reader's click still did. */ unreached?: boolean; /** The screen once it had the focus. Its focus ring isn't something that happened. */ before?: Seen };
+export type HeardDone = { note: string | null; reading?: boolean; /** The control that was pressed. */ pressed?: HeardItem; /** The keyboard couldn't get to it. A screen reader's click still did. */ unreached?: boolean; /** What the keyboard does get to near it. */ around?: Around; /** The screen once it had the focus. Its focus ring isn't something that happened. */ before?: Seen };
 type Seen = { picture: Picture; y: number };
 const GONE = "That item isn't there any more. Here is the page as it reads now.", UNREACHED = "The keyboard can't reach that item, so nothing was";
 const TOGGLES = new Set(["checkbox", "radio", "switch"]);
@@ -223,10 +240,10 @@ export class Reader {
     this.acted = item.ref;
     const there = await this.b.focusOn!(item.ref);
     if (there === false) return { note: GONE };
-    const before = await this.seen?.();
+    const before = await this.seen?.(), around = there === null ? await this.b.around?.(item.ref) : null;
     // Out of the keyboard's reach is a fault of the page, but real screen readers click it all the same.
     await this.b.pressOn!(item.ref, TOGGLES.has(item.of ?? item.role) ? "space" : "enter");
-    return { note: null, pressed: item, ...(there === null ? { unreached: true } : {}), ...(before ? { before } : {}) };
+    return { note: null, pressed: item, ...(there === null ? { unreached: true, ...(around ? { around } : {}) } : {}), ...(before ? { before } : {}) };
   }
   /** Does what they asked with a number. Null when the action needs none, such as going back. */
   async perform(act: Act): Promise<HeardDone | null> {

@@ -1,7 +1,7 @@
 // Plays one visitor from the first screen to the closing questions.
 import { type Block, type Brain, type Message, declined, unreadable } from "./claude.ts";
 import { localeOf } from "./locale.ts";
-import { sayWhat, heardAct, heardAway, heardStudy, MOST_HEARD_KEPT, Reader, type HeardDone } from "./heard.ts";
+import { otherWay, sayWhat, type Around, heardAct, heardAway, heardStudy, MOST_HEARD_KEPT, Reader, type HeardDone } from "./heard.ts";
 import { byLimit, kindOf } from "./kinds/index.ts";
 import { prefersDark } from "./inbox.ts";
 import { recall } from "./panel.ts";
@@ -80,6 +80,8 @@ export interface Browser {
   heard?(own?: string): Promise<string | null>;
   /** Moves the keyboard's focus to an item of the snapshot. False when it is gone, null when the keyboard can't get to it. */
   focusOn?(ref: string): Promise<boolean | null>;
+  /** Where the keyboard gets to in the card an item belongs to and on the whole page. Null when that couldn't be told. */
+  around?(ref: string): Promise<Around | null>;
   /** Presses an item as a screen reader does: the key when it is a control that has the focus, else a click sent to it. */
   pressOn?(ref: string, key: "enter" | "space"): Promise<void>;
   /** Brings an item of the snapshot on screen, as a screen reader does with what it reads. */
@@ -236,13 +238,14 @@ export async function playVisit(start: Visit, t: VisitTools): Promise<Visit> {
       const before = { picture, page }, started = Date.now();
       const done: HeardDone & { point?: Point } = (await reader?.perform(act)) ?? (await perform(act, b, p, index)), { note, point } = done;
       if (point) step.point = [point.x, point.y];
-      if (done.unreached) { step.outOfReach = true; if (done.pressed) step.pressed = sayWhat(done.pressed); }
-      load = await b.settle(started);
+            load = await b.settle(started);
       picture = await look();
       page = await b.state();
       const heard = await reader?.listen(page);
       const events = b.takeEvents(), moved = page.url !== before.page.url;
       if (moved) step.loadSeconds = load += slower;
+      const reach = done.unreached ? otherWay(done.around, moved ? page.url : null) : "same";
+      if (reach !== "same") { step[reach === "none" ? "outOfReach" : "maybeOutOfReach"] = true; if (done.pressed) step.pressed = sayWhat(done.pressed); }
       await arrived(page.url, index + 1);
       await passed();
       if (events.stopped !== null) step.stoppedAt = events.stopped;

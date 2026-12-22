@@ -1,5 +1,5 @@
 // One visitor's private browser in the cloud: WebKit, with its own cookies and storage, gone when the visit ends.
-import { differs, extraScripts, imageScale, text, viewport, type Browser, type Device, type Need, type Page, type Picture, type Point } from "@climbos/engine";
+import { differs, extraScripts, imageScale, text, viewport, type Around, type Browser, type Device, type Need, type Page, type Picture, type Point } from "@climbos/engine";
 import { SCENE_HOST, type Scene } from "@climbos/scenes";
 import { webkit, type Browser as Engine, type BrowserContext, type Frame, type Page as Tab, type Request, type Route } from "playwright";
 import sharp from "sharp";
@@ -195,6 +195,7 @@ export class CloudBrowser implements Browser {
 
   heard = async (own?: string): Promise<string | null> => await Promise.race([this.ears.heard(own), wait(8000).then(() => null)]);
   focusOn = async (ref: string): Promise<boolean | null> => await Promise.race([this.ears.focusOn(ref), wait(8000).then(() => false)]);
+  around = async (ref: string): Promise<Around | null> => await Promise.race([this.ears.around(ref), wait(8000).then(() => null)]);
   async pressOn(ref: string, key: "enter" | "space") { await this.act(() => this.ears.pressOn(ref, key === "space" ? "Space" : "Enter")); await wait(80); }
   async reveal(ref: string) { await this.act(() => this.ears.reveal(ref)); await wait(300); }
 

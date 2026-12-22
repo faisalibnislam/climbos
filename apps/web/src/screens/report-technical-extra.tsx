@@ -1,9 +1,10 @@
 "use client";
 // The Technical tab's extras: what to fix with the exact elements and code, speed per page on desktop and phone,
 // and how each check did across the site's earlier tests.
-import { accessHtml, hintFor, hostOf, one, placeFix, type Check, type PageSpeed, type Run } from "@climbos/engine";
+import { hintFor, hostOf, one, placeFix, type Check, type PageSpeed, type Run } from "@climbos/engine";
 import { useMemo, useState } from "react";
-import { call, useAct, useData, type Answer } from "@/lib/call";
+import { useAct, useData } from "@/lib/call";
+import { download } from "@/lib/download";
 import { useRunHost } from "@/lib/test-types";
 import { when } from "@/lib/format";
 import { Button, Card, Copy, cx, Icon, Notice, Pad, Select, textLink, Waiting } from "@/ui/kit";
@@ -25,23 +26,16 @@ export function TechnicalExtra({ run, uuid }: { run: Run; uuid?: string }) {
   );
 }
 
-/** The report as a file, with the team's own name on it when its branding is on. */
-export const accessFile = (run: Run, b: Answer<"teams.get">["branding"]) => ({
-  name: `accessibility-${hostOf(run.setup.url)}-${run.date.slice(0, 10)}.html`,
-  html: accessHtml(run, b?.on ? { company: b.company, color: b.color, website: b.website, footer: b.footer } : null),
-});
-/** Saves the accessibility report as one file, made here from the test on the page. Only a website has one. */
-export function AccessReport({ run }: { run: Run }) {
+/** A test, or a study with all its audiences. */
+export type AccessFile = { id: string; study?: boolean };
+export const accessAddress = (team: string, f: AccessFile) => `/api/export/${f.id}?team=${team}&format=access${f.study ? "&study=1" : ""}`;
+export const accessName = (run: Run) => `accessibility-${hostOf(run.setup.url)}-${run.date.slice(0, 10)}.html`;
+/** Saves the accessibility report as one file. The server makes it, as it does every export, so the team's logo is in it. Only a website has one. */
+export function AccessReport({ run, file }: { run: Run; file: AccessFile }) {
   const app = useApp(), { busy, error, act } = useAct();
   if (!run.audit || run.setup.subject) return null;
-  const save = () => act(async () => {
-    // A team with its own branding gets its own name on it. Without an answer nothing is saved, so climbOS's name never slips in.
-    const file = accessFile(run, (await call("teams.get", { team: app.team })).branding);
-    const url = URL.createObjectURL(new Blob([file.html], { type: "text/html;charset=utf-8" })), a = document.createElement("a");
-    a.href = url; a.download = file.name; a.click();
-    setTimeout(() => URL.revokeObjectURL(url), 10_000);
-  });
-  return <div className="flex items-center gap-3">{error && <Notice text={error} />}<Button icon="arrow-up-from-bracket" disabled={busy} onClick={() => void save()}>{busy ? "Preparing the file" : "Accessibility report"}</Button></div>;
+  if (busy) return <Waiting text="Preparing the file" className="w-48" />;
+  return <div className="flex items-center gap-3">{error && <Notice text={error} />}<Button icon="arrow-up-from-bracket" onClick={() => void act(() => download(accessAddress(app.team, file), accessName(run)))}>Accessibility report</Button></div>;
 }
 
 /** Each failed check, worst first, with the elements it was seen on and what to change. */

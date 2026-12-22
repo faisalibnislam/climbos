@@ -4,6 +4,7 @@
 // and gives no reference to a control that is there but can't be seen, such as a styled checkbox.
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
+import type { Around } from "@climbos/engine";
 import type { Frame, JSHandle, Page as Tab } from "playwright";
 
 /** The library as text, because a strict site would refuse to load it. */
@@ -225,7 +226,7 @@ try {
 if (cut) out.push('cut');
 return out;`;
 
-/** Focuses element `n`. "gone", "no" when the keyboard can't get there, "yes", or "arrows" when its list has the focus and the arrow keys lead there. */
+/** Focuses element `n`. "gone", "no" when the keyboard can't get there, "yes", or "arrows" and "across" when its list has the focus and the arrow keys lead there, down or to the side. */
 const FOCUS = String.raw`
 const e = s.els.get(n);
 if (!e || !e.isConnected || (e.checkVisibility && !e.checkVisibility({ visibilityProperty: true }))) return 'gone';
@@ -235,13 +236,33 @@ if (has(e)) return 'yes';
 // Words in a card that takes the click: the keyboard gets there when the card itself takes the focus.
 const card = s.cards.get(e);
 if (card && card !== e && card.tabIndex >= 0) { card.focus(); if (has(card)) return 'yes'; }
-if (e.getAttribute('role') !== 'option') return 'no';
-const list = e.closest('[role=listbox]'), root = e.getRootNode();
+// The words of a label press what they belong to.
+const of = e.closest('label')?.control;
+if (of) { of.focus(); if (has(of)) return 'yes'; }
+const role = e.getAttribute('role') || '', root = e.getRootNode();
+if (/^(menuitem|menuitemcheckbox|menuitemradio|treeitem|tab|row|gridcell)$/.test(role)) {
+  // A menu can keep the focus itself and only mark the item it is at. Or what opened it keeps it.
+  const box = e.closest('[role=menu],[role=menubar],[role=tree],[role=tablist],[role=grid],[role=treegrid]');
+  const keeper = box && (box.hasAttribute('tabindex') ? box : box.id && [...root.querySelectorAll('[aria-activedescendant]')].find(x => ((x.getAttribute('aria-controls') || '') + ' ' + (x.getAttribute('aria-owns') || '')).split(/\s+/).includes(box.id)));
+  if (!keeper) return 'no';
+  if (!has(keeper)) keeper.focus();
+  return !has(keeper) ? 'no' : /^(menubar|tablist)$/.test(box.getAttribute('role')) || box.getAttribute('aria-orientation') === 'horizontal' ? 'across' : 'arrows';
+}
+if (role !== 'option') return 'no';
+const list = e.closest('[role=listbox]');
 const keeper = list && ([...root.querySelectorAll('[aria-controls],[aria-owns]')].find(x => list.id && ((x.getAttribute('aria-controls') || '') + ' ' + (x.getAttribute('aria-owns') || '')).split(/\s+/).includes(list.id)) || list);
 if (!keeper) return 'no';
 if (!has(keeper)) keeper.focus();
 return has(keeper) ? 'arrows' : 'no';`;
 const THERE = String.raw`const e = s.els.get(n), a = e && e.getRootNode().activeElement; return !!e && (a === e || (!!a && !!e.id && a.getAttribute('aria-activedescendant') === e.id));`;
+/** What the keyboard gets to in the card element `n` belongs to, and the addresses it gets to on the page. */
+const AROUND = String.raw`
+const e = s.els.get(n);
+if (!e || !e.isConnected) return null;
+const free = x => x.matches('a[href],area[href],button,input:not([type=hidden]),select,textarea,summary,[tabindex],[contenteditable]:not([contenteditable=false])') && x.tabIndex >= 0 && !x.matches(':disabled') && !x.closest('[inert]') && (!x.checkVisibility || x.checkVisibility({ visibilityProperty: true }));
+const all = (r, out) => { for (const x of r.querySelectorAll('*')) { if (out.length >= most) break; if (free(x)) out.push(x); if (x.shadowRoot) all(x.shadowRoot, out); } return out; };
+const to = x => { const h = x.matches('a,area') ? x.getAttribute('href') || '' : ''; return h && !h.trim().startsWith('#') && /^https?:/.test(x.href) ? x.href.slice(0, 2000) : ''; };
+return { inside: all(s.cards.get(e) || e, []).map(to), page: [...new Set(all(document, []).map(to).filter(Boolean))] };`;
 /** Presses element `n`: "keys" when it has the focus and answers to a key by itself, else a click is sent to it through the page's own events, as VoiceOver and NVDA do. */
 const PRESS = String.raw`
 const e = s.els.get(n);
@@ -328,9 +349,13 @@ export class Ears {
       this.frame = at.frame === this.tab.mainFrame() ? null : at.frame;
       if (got === "yes") return true;
       // A list a website made itself keeps the focus in one place and is moved through with the arrow keys.
-      for (let n = 0; n < 60; n++) { if (await ask(THERE)) return true; await this.tab.keyboard.press("ArrowDown"); await wait(40); }
+      for (let n = 0; n < 60; n++) { if (await ask(THERE)) return true; await this.tab.keyboard.press(got === "across" ? "ArrowRight" : "ArrowDown"); await wait(40); }
       return null;
     } catch { return false; }
+  }
+  async around(ref: string): Promise<Around | null> {
+    const at = this.find(ref);
+    return at ? await this.in<Around | null>(at.frame, at.s, AROUND, { n: at.n, most: 500 }).catch(() => null) : null;
   }
   async pressOn(ref: string, key: "Enter" | "Space"): Promise<void> {
     const at = this.find(ref);

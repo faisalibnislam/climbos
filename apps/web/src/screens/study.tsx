@@ -100,8 +100,8 @@ function Combined({ study, running }: { study: Study; running: boolean }) {
   });
   const body = !parts.length ? null : tab === "overview" ? <Overview parts={parts} color={color} weight={weight} weigh={weigh} merged={findingsOf(parts, weight, matching.groups)} />
     : tab === "findings" ? <Findings parts={parts} color={color} weight={weight} merged={findingsOf(parts, weight, matching.groups)} matching={matching} go={go} />
-    : tab === "groups" ? <Groups key="audience" run={mergedRun(parts)} kinds={["audience", ...groupKinds] as GroupKind[]} named={parts.map((p) => p.name)} />
-    : tab === "technical" ? <><p className="mb-4 text-fg-2">Checked once, from {parts[0]!.name}’s test: {subject ? `the ${typeLook(subject.type).title.toLowerCase()}’s own checks don’t depend on who reads it.` : "the site’s own checks don’t depend on who visits."}</p><Technical run={parts[0]!.run} place="cloud" /></>
+    : tab === "groups" ? <Groups key="audience" run={mergedRun(parts, weight, matching.groups)} kinds={["audience", ...groupKinds] as GroupKind[]} named={parts.map((p) => p.name)} />
+    : tab === "technical" ? <><p className="mb-4 text-fg-2">Checked once, from {parts[0]!.name}’s test: {subject ? `the ${typeLook(subject.type).title.toLowerCase()}’s own checks don’t depend on who reads it.` : "the site’s own checks don’t depend on who visits."}</p><Technical run={parts[0]!.run} place="cloud" file={done ? { id: study.uuid, study: true } : undefined} /></>
     : tab === "compare" ? <Compare study={study} parts={parts} color={color} /> : null;
   // Comments on the combined report sit with its first remaining test, apart from that test's own threads.
   const home = study.audiences.find((a) => a.test)?.run;

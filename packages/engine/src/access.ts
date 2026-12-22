@@ -28,9 +28,11 @@ export const criteriaOf = (tags: string[]): string[] => [...new Set(tags.flatMap
 
 /** Which criteria climbOS's own measured checks speak to. axe's rules for these are switched off, so they are told once. */
 export const OWN: Record<string, string[]> = { contrast: ["1.4.3"], alt: ["1.1.1"], names: ["4.1.2", "2.4.4"], labels: ["1.3.1", "3.3.2"], lang: ["3.1.1"], order: ["1.3.1"], title: ["2.4.2"], keys: ["2.1.1", "2.1.2", "2.4.7"], zoom: ["1.4.10"] };
-/** The walk with the Tab key looks for several things at once. Only what it found is held against the page. */
+const aLink = (html: string) => /^<a[\s>]/i.test(html);
+/** The walk with the Tab key looks for several things at once, and one check covers buttons and links. Only what was found is held against the page. */
 function brokenBy(c: Check): string[] {
   const own = OWN[c.id]!;
+  if (c.id === "names") return own.filter((id) => id !== "2.4.4" || c.examples.some(aLink) || c.places?.some((p) => aLink(p.snippet)));
   if (c.id !== "keys") return own;
   const found = [...(/never left it/.test(c.detail) ? ["2.1.2"] : []), ...(c.examples.some((x) => /^(No visible focus|Out of sight): /.test(x)) ? ["2.4.7"] : [])];
   return found.length ? found : own;
@@ -64,12 +66,23 @@ export type AccessReport = {
   notChecked: string[];
   /** False for a test made before the broken rules were kept. */
   full: boolean;
+  /** Why it isn't full: the rules couldn't be tried on this website. */
+  missed: boolean;
+  /** Whose visits these are, when a test has audiences. */
+  audiences: string[];
 };
 const MOST_LISTED = 20;
 const withNeed = (run: Run) => completed(run).filter((v) => v.persona.need !== "none");
 const listed = (all: string[]) => (all.length > MOST_LISTED ? [...all.slice(0, MOST_LISTED), `And ${all.length - MOST_LISTED} more.`] : all);
 const pathOf = (url: string) => { try { return new URL(url).pathname; } catch { return url; } };
 const pageOf = (s: Step) => (s.pageTitle.trim() ? `“${s.pageTitle.trim()}” (${pathOf(s.url)})` : pathOf(s.url));
+
+/** The page a check speaks of, when nothing else names it. The keyboard and the zoom are tried on the home page only. */
+function whereOf(c: Check, pages: { url: string }[]): string {
+  const home = pages[0]?.url;
+  if (!home || c.places?.length || c.examples.some((x) => /^https?:/.test(x))) return "";
+  return c.id === "keys" || c.id === "zoom" ? ` On the home page, ${home}.` : pages.length === 1 ? ` On ${home}, the only page checked.` : "";
+}
 
 export function accessReport(run: Run): AccessReport | null {
   const { audit } = run;
@@ -85,23 +98,29 @@ export function accessReport(run: Run): AccessReport | null {
   for (const c of own) {
     if (c.result !== "fail" && c.result !== "warning") continue;
     // A skipped heading level is worth fixing, but WCAG doesn't forbid it.
-    for (const id of brokenBy(c)) add(id, c.result === "fail" && c.id !== "order" ? "problem" : "warning", { title: c.title, detail: c.detail, examples: c.examples, places: c.places ?? [] });
+    for (const id of brokenBy(c)) {
+      const links = c.id === "names" && id === "2.4.4", places = (c.places ?? []).filter((p) => !links || aLink(p.snippet));
+      add(id, c.result === "fail" && c.id !== "order" ? "problem" : "warning", { title: c.title, detail: `${c.detail}${whereOf(c, audit.pages)}`, examples: links ? c.examples.filter(aLink) : c.examples, places });
+    }
   }
   for (const r of audit.access ?? []) for (const id of r.criteria) if (Object.hasOwn(CRITERIA, id)) add(id, r.impact === "critical" || r.impact === "serious" ? "problem" : "warning", { title: r.help, detail: `${plural(r.places, "place")} on ${plural(r.pages, "page")}.`, examples: [], places: r.examples });
 
   // Facts about the pages that came up while someone listened to them. Another site they went on to isn't this one's to fix.
   const homes = [run.setup.url, audit.pages[0]?.url ?? ""], finished = withNeed(run), readers = finished.filter((v) => v.persona.need === "screenReader");
   const steps = readers.flatMap((v) => v.steps).filter((s) => homes.some((h) => sameSite(s.url, h)));
-  const unreached = new Set<string>(), controls = new Set<string>(), pictures = new Set<string>(), long = new Set<string>();
+  const unreached = new Set<string>(), unsure = new Set<string>(), controls = new Set<string>(), pictures = new Set<string>(), long = new Set<string>();
   for (const s of steps) {
     const page = pageOf(s);
     if (s.outOfReach) unreached.add(`${s.pressed ?? "A control whose name wasn’t kept"}, on ${page}`);
+    if (s.maybeOutOfReach) unsure.add(`${s.pressed ?? "A control whose name wasn’t kept"}, on ${page}`);
     if (!s.heard) continue;
     const { nameless, more } = heardGaps(s.heard);
     for (const n of nameless) (n.what === "picture" ? pictures : controls).add(`${n.what}${n.after ? `, after ${n.after}` : ""}, on ${page}`);
     if (more) long.add(page);
   }
   if (unreached.size) add("2.1.1", "problem", { title: "Can’t be reached with the keyboard", detail: `${plural(unreached.size, "control")} never took the keyboard’s focus when a simulated person with a screen reader went to press ${unreached.size === 1 ? "it" : "them"}. A screen reader’s own click still worked. Someone who uses only a keyboard can’t press ${unreached.size === 1 ? "it" : "them"}.`, examples: listed([...unreached]), places: [] });
+  for (const x of unreached) unsure.delete(x);
+  if (unsure.size) add("2.1.1", "warning", { title: "Check that the keyboard gets there too", detail: `${plural(unsure.size, "part")} of a page took a click and never took the keyboard’s focus. The keyboard does get to something else in the same card, but that may not do the same. Try it with the Tab and Enter keys.`, examples: listed([...unsure]), places: [] });
   const silent = "Heard during the visits, in the parts that were kept. There may be more.";
   if (controls.size) add("4.1.2", "warning", { title: "Read out without a name", detail: `${plural(controls.size, "thing")} had no name to read out. ${silent}`, examples: listed([...controls]), places: [] });
   if (pictures.size) add("1.1.1", "warning", { title: "Pictures read out without a description", detail: `${plural(pictures.size, "picture")} had no description to read out. ${silent}`, examples: listed([...pictures]), places: [] });
@@ -124,12 +143,13 @@ export function accessReport(run: Run): AccessReport | null {
       "Names were worked out the way browsers do it. VoiceOver, NVDA and other screen readers can say some of them differently.",
     ]),
   ];
-  return { tested: { pages: audit.pages.length, date: run.date }, criteria: ORDER.flatMap((id) => found.get(id) ?? []), passed, people, took: [...took].map(([need, count]) => ({ need, count })), notChecked, full: audit.access !== undefined };
+  return { tested: { pages: audit.pages.length, date: run.date }, criteria: ORDER.flatMap((id) => found.get(id) ?? []), passed, people, took: [...took].map(([need, count]) => ({ need, count })), notChecked, full: audit.access !== undefined, missed: audit.accessMissed === true, audiences: [...new Set(run.visits.flatMap((v) => v.audience ?? run.setup.audience?.name ?? []))] };
 }
 
 /** Always in the report, whatever was found. */
 export const NOT_CONFORMANCE = "Automated checks and simulated people find some barriers, not all. This report is not a statement of conformance. A full audit by a person, with real assistive technology, is still needed for that.";
 const NOT_FULL = "This test was made before climbOS kept the full list of rules. Run a new test for it.";
+const MISSED = "The full list of rules couldn’t be tried on this website, so only climbOS’s own checks are here.";
 const WORD = { problem: "Problem", warning: "Could be better" } as const;
 
 /** The report as one page, with no script and nothing loaded from outside. Empty when the test has none. A branded one never names climbOS. */
@@ -144,14 +164,14 @@ export function accessHtml(run: Run, brand?: Brand | null): string {
   const rule = (id: string) => `${id} ${CRITERIA[id]!.name} (level ${CRITERIA[id]!.level})`;
   const quotes = (f: Finding) => f.evidence.flatMap((ev) => {
     const v = withNeed(run).find((x) => x.id === ev.visitor), s = v?.steps[ev.step];
-    return v && s?.act.comment.trim() ? [`<blockquote>“${e(s.act.comment)}”<span class=muted>${e(`${v.persona.name}, ${title("need", v.persona.need)}, on ${pageOf(s)}`)}</span>${s.heard ? `<details><summary>What the screen reader read</summary><pre>${e(s.heard)}</pre></details>` : ""}</blockquote>`] : [];
+    return v && s?.act.comment.trim() ? [`<blockquote>“${e(s.act.comment)}”<span class=muted>${e([v.persona.name, title("need", v.persona.need), ...(r.audiences.length > 1 && v.audience ? [v.audience] : []), `on ${pageOf(s)}`].join(", "))}</span>${s.heard ? `<details><summary>What the screen reader read</summary><pre>${e(s.heard)}</pre></details>` : ""}</blockquote>`] : [];
   }).slice(0, 3).join("");
 
-  const problems = `${r.full ? "" : `<p class=caution>${e(NOT_FULL)}</p>`}${r.criteria.length ? r.criteria.map((c) => `<article><h3>${e(rule(c.id))} <span class="res ${c.result === "problem" ? "fail" : "warning"}">${WORD[c.result]}</span></h3><ul class=items>${c.items.map(item).join("")}</ul></article>`).join("") : "<p>The checks that were run found nothing. That doesn’t show there is nothing to find.</p>"}`;
+  const problems = `${r.full ? "" : `<p class=caution>${e(r.missed ? MISSED : NOT_FULL)}</p>`}${r.criteria.length ? r.criteria.map((c) => `<article><h3>${e(rule(c.id))} <span class="res ${c.result === "problem" ? "fail" : "warning"}">${WORD[c.result]}</span></h3><ul class=items>${c.items.map(item).join("")}</ul></article>`).join("") : "<p>The checks that were run found nothing. That doesn’t show there is nothing to find.</p>"}`;
   const felt = !everyone ? "<p>Nobody in this test had an access need.</p>" : r.people.length ? r.people.map((p) => `<article><h3>${e(p.finding.title)}</h3><p class=muted>${e(`${p.hit} of ${everyone} simulated ${everyone === 1 ? "person" : "people"} with an access need: ${p.needs.join(", ")}`)}</p><p>${e(p.finding.detail)}</p>${quotes(p.finding)}<p class=fix><b>Fix</b>${e(p.finding.recommendation)}</p></article>`).join("") : "<p>None of them ran into an accessibility problem that made it into the findings. Real people still might.</p>";
   const head = brand ? `<div class=brand>${brand.logo ? `<img alt="${escapeHtml(brand.company)}" src="${escapeHtml(brand.logo)}">` : `<b>${escapeHtml(brand.company)}</b>`}</div>` : "";
   const foot = brand ? [brand.footer || brand.company, brand.website].filter(Boolean).map(escapeHtml).join(" · ") : "Made with climbOS";
-  return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'"><title>${e(`Accessibility report: ${run.setup.url}`)}</title><style>${vars}${figureCss}${pageCss}${css}${brandCss(brand)}</style></head><body><main class=rf>${head}<h1>Accessibility report</h1><p>${escapeHtml(run.setup.url)}<br><span class=muted>${e(`${day} · ${plural(r.tested.pages, "page")} checked`)}</span></p><p class=caution>${e(NOT_CONFORMANCE)}</p>${
+  return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'"><title>${e(`Accessibility report: ${run.setup.url}`)}</title><style>${vars}${figureCss}${pageCss}${css}${brandCss(brand)}</style></head><body><main class=rf>${head}<h1>Accessibility report</h1><p>${escapeHtml(run.setup.url)}<br><span class=muted>${e(`${day} · ${plural(r.tested.pages, "page")} checked${r.audiences.length ? ` · ${r.audiences.length > 1 ? "Audiences" : "Audience"}: ${r.audiences.join(", ")}` : ""}`)}</span></p><p class=caution>${e(NOT_CONFORMANCE)}</p>${
     section("Problems by WCAG rule", "Facts about the pages, from the checks and from what a screen reader met during the visits. Numbers and names are from WCAG 2.2, levels A and AA.", problems)}${
     section("What people with access needs ran into", everyone ? `What simulated people said and did, kept apart from the facts above. Finished their visit: ${r.took.map((t) => `${t.need} ${t.count}`).join(", ")}.` : "", felt)}${
     section("Rules that passed", "The checks for these found nothing wrong. Each check covers part of its rule, so the rest of the rule may still be broken.", r.passed.length ? `<ul class=dots>${r.passed.map((id) => `<li>${e(rule(id))}</li>`).join("")}</ul>` : "<p>None.</p>")}${

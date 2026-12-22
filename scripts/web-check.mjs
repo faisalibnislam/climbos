@@ -142,6 +142,12 @@ async function main() {
   // The parts that show what visitors met: the findings with their screens, and the visitors with their faces.
   await visit("A report’s findings", `/app/tests/${backend.run}?tab=findings`, () => page.locator("main").getByText(backend.finding));
   await visit("A report’s visitors", `/app/tests/${backend.run}?tab=visitors`, () => page.locator("main").getByText(backend.visitor));
+  // The accessibility report comes as a file, made by the server.
+  await visit("A report’s checks", `/app/tests/${backend.run}?tab=technical`, () => page.getByRole("button", { name: "Accessibility report" }));
+  const saved = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Accessibility report" }).click();
+  const file = await saved, text = readFileSync(await file.path(), "utf8");
+  if (!/^accessibility-.+\.html$/.test(file.suggestedFilename()) || !text.includes("<h1>Accessibility report</h1>")) fail(where, `the accessibility report came as ${file.suggestedFilename()}, ${text.length} characters`);
   await visit("Projects", "/app/projects", () => page.getByRole("heading", { name: "Projects" }));
   await visit("Settings", "/app/settings/account", () => page.getByRole("heading", { name: "Settings" }));
 }

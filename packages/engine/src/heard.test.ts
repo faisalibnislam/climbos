@@ -130,7 +130,7 @@ const run = (examples as unknown as { run: E.Run }).run, someone = run.visits[0]
 const blind: E.Persona = { ...someone, need: "screenReader" };
 const act = (action: string, o: object = {}) => ({ action, comment: "Hm", count: 1, issue: "", leave_reason: "not_leaving", mood: "neutral", target: "", text: "", x: 0, y: 0, ...o });
 const leave = act("leave", { leave_reason: "not_for_me" });
-type World = { snapshot: string | null; url?: string; title?: string; gone?: string[]; unreachable?: string[]; stopped?: string | null; after?: (did: string, w: World) => void };
+type World = { snapshot: string | null; url?: string; title?: string; gone?: string[]; unreachable?: string[]; /** What the keyboard reaches in an item's card, and which addresses it reaches on the page. */ around?: E.Around; stopped?: string | null; after?: (did: string, w: World) => void };
 /** Plays one visit against a pretend page and returns what the model was sent and what the browser was asked. */
 async function play(world: World, acts: object[], o: { persona?: E.Persona; setup?: Partial<E.Setup>; deaf?: boolean } = {}) {
   const did: string[] = [], asked: E.Request[] = [], w = { url: "https://a.com/", title: "Pots", ...world };
@@ -141,7 +141,7 @@ async function play(world: World, acts: object[], o: { persona?: E.Persona; setu
     takeEvents: () => { const stopped = w.stopped ?? null; w.stopped = null; return { stopped, dialog: null, loadError: null }; },
     options: async () => { did.push("options"); return []; }, click: async () => doing("mouse"), hover: async () => doing("mouse"), scroll: async () => doing("scroll"),
     type: async (t: string) => { doing(`type ${t}`); return true; }, choose: async (t: string) => { doing(`choose ${t}`); return true; }, press: async (k: string) => doing(k), back: async () => { doing("back"); return true; },
-    ...(o.deaf ? {} : { heard: async () => w.snapshot, focusOn: async (ref: string) => { did.push(`focus ${ref}`); return w.gone?.includes(ref) ? false : w.unreachable?.includes(ref) ? null : true; }, pressOn: async (ref: string, k: string) => doing(w.unreachable?.includes(ref) ? "click" : k) }),
+    ...(o.deaf ? {} : { heard: async () => w.snapshot, focusOn: async (ref: string) => { did.push(`focus ${ref}`); return w.gone?.includes(ref) ? false : w.unreachable?.includes(ref) ? null : true; }, around: async () => w.around ?? null, pressOn: async (ref: string, k: string) => doing(w.unreachable?.includes(ref) ? "click" : k) }),
   } as unknown as E.Browser;
   let n = 0;
   const brain: E.Brain = { send: async (r) => { asked.push(structuredClone(r)); const a = acts[n++] ?? leave, over = JSON.stringify(r.messages.at(-1)).includes("The visit is over"); return { content: [{ type: "tool_use", id: `t${n}`, name: over ? "interview" : "act", input: over ? { ...interview, ...(JSON.stringify(r.tools[1]).includes('"noticed"') ? { noticed: true } : {}) } : a }] as E.Block[], stopReason: "end_turn", usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }, model: r.model }; } };
@@ -184,6 +184,22 @@ describe("a visit by ear", () => {
     expect(visit.steps.map((s) => s.pressed)).toEqual([E.sayWhat(ninth!), undefined, E.sayWhat(E.heardOf(SNAPSHOT)[10]!), undefined]);
     expect(E.slimVisit(visit).steps[0]).not.toHaveProperty("pressed");
     expect(visit.steps[0]!.nothingHappened).toBe(false);
+  });
+  it("a card isn't out of reach when the keyboard gets to the same place", async () => {
+    const card = async (around: E.Around | undefined, to: string | null) => (await play({ snapshot: SNAPSHOT, unreachable: ["e13"], ...(around ? { around } : {}), after: (what, w) => { if (what === "click" && to) w.url = to; } }, [act("click", { count: 9 }), leave])).visit.steps[0]!;
+    const pot = "https://a.com/pot", flags = async (a: E.Around | undefined, to: string | null) => { const s = await card(a, to); return s.outOfReach ? "no" : s.maybeOutOfReach ? "maybe" : "yes"; };
+    expect(await flags({ inside: [pot], page: [pot] }, pot)).toBe("yes"); // a link to the same place
+    expect(await flags({ inside: [pot], page: [pot] }, `${pot}/`)).toBe("yes");
+    expect(await flags({ inside: ["", pot, ""], page: [pot] }, pot)).toBe("yes");
+    expect(await flags({ inside: [""], page: [] }, pot)).toBe("yes"); // the only control in it
+    expect(await flags({ inside: [], page: [pot] }, pot)).toBe("yes"); // the same place, from a link beside it
+    expect(await flags({ inside: ["https://a.com/terms"], page: [] }, pot)).toBe("maybe"); // its link goes elsewhere
+    expect(await flags({ inside: ["", "", ""], page: [] }, null)).toBe("maybe"); // three buttons: which one is it?
+    expect(await flags({ inside: ["https://a.com/#/b"], page: [] }, "https://a.com/#/a")).toBe("maybe");
+    expect(await flags({ inside: [], page: [] }, pot)).toBe("no");
+    expect(await flags(undefined, pot)).toBe("no");
+    expect((await card({ inside: ["", ""], page: [] }, null)).pressed).toBeTruthy();
+    expect(await card({ inside: [""], page: [] }, null)).not.toHaveProperty("pressed");
   });
   it("words need the keyboard, so a field that never takes it says so after a press", async () => {
     const { did, told } = await play({ snapshot: SNAPSHOT, unreachable: ["e15"] }, [act("type", { count: 11, text: "ann" }), leave]);

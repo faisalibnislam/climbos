@@ -73,12 +73,20 @@ export function leaving(parts: Part[]) {
   return ids<Leave>("leave").map((reason) => ({ reason, title: parts[0] ? leaveTitle(parts[0].run.setup, reason) : title("leave", reason), counts: parts.map((p) => completed(p.run).filter((v) => v.leaveReason === reason).length) })).filter((r) => r.counts.some(Boolean)).sort((a, b) => b.counts.reduce((x, y) => x + y, 0) - a.counts.reduce((x, y) => x + y, 0));
 }
 
-/** Every visit of every audience in one run, for groups: ids become "<audience>-<id>" so none repeat. */
-export function mergedRun(parts: Part[]): Run {
+/**
+ * Every visit of every audience in one run: ids become "<audience>-<id>" so none repeat, and whatever names a visit names it that way.
+ * A problem that several audiences met is one finding, with everyone who met it.
+ */
+export function mergedRun(parts: Part[], weight: Weight = "equal", matching: string[][] | null = null): Run {
   const first = parts[0]!.run, key = (n: number, id: string) => `${n + 1}-${id}`;
+  const findings = findingsOf(parts, weight, matching).map((m, i): Finding => ({
+    ...lead(m).finding, id: `F${i + 1}`, visitors: [...new Set(m.members.flatMap((x) => x.finding.visitors.map((id) => key(x.audience, id))))],
+    evidence: m.members.flatMap((x) => x.finding.evidence.map((e) => ({ ...e, visitor: key(x.audience, e.visitor) }))),
+  }));
+  const named = <T extends { visitors: string[] }>(pick: (a: NonNullable<Run["analysis"]>) => T[]) => parts.flatMap((p, n) => (p.run.analysis ? pick(p.run.analysis) : []).map((x) => ({ ...x, visitors: x.visitors.map((id) => key(n, id)) })));
   return {
     ...first,
     visits: parts.flatMap((p, n) => p.run.visits.map((v) => ({ ...v, id: key(n, v.id), audience: p.name }))),
-    analysis: first.analysis && { ...first.analysis, understood: parts.flatMap((p, n) => (p.run.analysis?.understood ?? []).map((id) => key(n, id))), groupNotes: [] },
+    analysis: first.analysis && { ...first.analysis, findings, unsure: [], features: named((a) => a.features), strengths: named((a) => a.strengths), understood: parts.flatMap((p, n) => (p.run.analysis?.understood ?? []).map((id) => key(n, id))), groupNotes: [] },
   };
 }

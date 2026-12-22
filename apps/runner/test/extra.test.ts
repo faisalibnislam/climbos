@@ -46,9 +46,16 @@ test("a careful site", async () => {
   expect(checks.filter((c) => added.has(c.id)).every((c) => c.weight === 0)).toBe(true);
 }, 90_000);
 
+test("a site where the rules couldn't be tried says so", async () => {
+  // The page takes the library's name for itself and never lets go.
+  const { audit } = await look(() => page("", `<main><h1>Pots</h1><p>${"Clay pots. ".repeat(20)}</p></main><script>Object.defineProperty(window,"axe",{get(){return null},set(){},configurable:false})</script>`), null);
+  expect([audit.access, audit.accessMissed]).toEqual([undefined, true]);
+}, 90_000);
+
 test("a broken rule keeps its WCAG criteria and up to three places", async () => {
   const { audit } = await look(() => page("", `<main><h1>Pots</h1>${'<div role="checkbox" tabindex="0" style="width:40px;height:40px"></div>'.repeat(5)}<p lang="zz-nope">${"Clay pots. ".repeat(20)}</p></main>`), null);
   const box = audit.access!.find((r) => r.id === "aria-toggle-field-name")!;
+  expect(audit).not.toHaveProperty("accessMissed");
   expect(box).toMatchObject({ criteria: ["4.1.2"], places: 5, pages: 1 });
   expect(box.examples).toHaveLength(3);
   expect(box.examples[0]!.page).toMatch(/^http/);

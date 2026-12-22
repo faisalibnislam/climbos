@@ -2,9 +2,10 @@
 import "server-only";
 import { landing } from "@climbos/cloud/same";
 import type { Result } from "@climbos/cloud/client";
-import { faceOf, faceUrl, inLanguage, journey, journeyHtml, languages, phrases, reportHtml, slidesHtml, versusHtml, type Brand, type ReportPart, type Run } from "@climbos/engine";
+import { accessHtml, faceOf, faceUrl, inLanguage, journey, journeyHtml, languages, phrases, reportHtml, slidesHtml, versusHtml, type Brand, type ReportPart, type Run } from "@climbos/engine";
 import { AD_UNFINISHED } from "@climbos/cloud/journeys";
 import { isOver, journeyNow } from "@/lib/journey";
+import { mergedRun } from "@/lib/study";
 import { namesOfSides } from "@/lib/side-names";
 import { cloud, CloudError, env } from "./cloud";
 import { studyHtml } from "./study-html";
@@ -113,10 +114,25 @@ export const fileName = (host: string, ext: string, what = "report") => `${host.
 export function reportResponse(body: string | Uint8Array<ArrayBuffer>, host: string, format: "pdf" | "html", what = "report") {
   return new Response(body, { headers: { "content-type": format === "pdf" ? "application/pdf" : "text/html; charset=utf-8", "content-disposition": `attachment; filename="${fileName(host, format, what)}"`, "cache-control": "private, no-store", "x-content-type-options": "nosniff" } });
 }
-/** The combined report of an audience test, once every audience has finished. */
-export async function exportStudy(who: Who, uuid: string, timeZone?: string) {
+/** The accessibility report of a website test, or of all audiences of a study at once. */
+export async function exportAccess(who: Who, uuid: string, study = false) {
+  const [brand, { run, host }] = await Promise.all([cloud("shares.brand", who).then(brandOf), study ? studyParts(who, uuid).then((s) => ({ run: mergedRun(s.parts, s.study.weight, s.study.matching), host: s.study.host })) : cloud("runs.get", { ...who, uuid }).then((s) => {
+    if (s.status !== "finished") throw new CloudError("invalid", "The report is ready when the test has finished.");
+    return { run: assemble(s), host: s.host };
+  })]);
+  const html = accessHtml(run, brand);
+  if (!html) throw new CloudError("invalid", "Only a website’s test has an accessibility report.");
+  return { html, host };
+}
+async function studyParts(who: Who, uuid: string) {
   const study = await cloud("studies.get", { ...who, uuid });
   if (study.audiences.some((a) => a.test && a.test.status !== "finished")) throw new CloudError("invalid", "The combined report is ready when every audience has finished.");
-  const [brand, parts] = await Promise.all([cloud("shares.brand", who).then(brandOf), Promise.all(study.audiences.filter((a) => a.test).map(async (a) => ({ name: a.name, set: a.set, uuid: a.run, run: assemble(await cloud("runs.get", { ...who, uuid: a.run })) })))]);
+  const parts = await Promise.all(study.audiences.filter((a) => a.test).map(async (a) => ({ name: a.name, set: a.set, uuid: a.run, run: assemble(await cloud("runs.get", { ...who, uuid: a.run })) })));
+  if (!parts.length) throw new CloudError("not_found", "None of this study’s tests are left.");
+  return { study, parts };
+}
+/** The combined report of an audience test, once every audience has finished. */
+export async function exportStudy(who: Who, uuid: string, timeZone?: string) {
+  const [brand, { study, parts }] = await Promise.all([cloud("shares.brand", who).then(brandOf), studyParts(who, uuid)]);
   return { html: studyHtml(parts, { host: study.host, weight: study.weight, matching: study.matching, brand, date: new Date(study.createdAt).toISOString(), timeZone }), host: study.host };
 }
