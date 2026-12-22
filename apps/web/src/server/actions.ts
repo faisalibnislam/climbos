@@ -17,6 +17,7 @@ import { deviceName, forget, ipOf, isMacApp, keep } from "./session";
 import { assemble, audiencesOf, people, prepare, prepareAudiences, retest, startAudiences, startTest, adVersions, subjectVersions, type StartInput } from "./tests";
 import { subjectOptions } from "./rewrite";
 import { adOptions } from "./rewrite-ad";
+import { socialOptions, socialVersions } from "./rewrite-social";
 import { looseFindings, MATCH_LABEL, matchFindings } from "./match";
 import { chatTool, queue as queueJob, queueAssistant, readNotes } from "./chat-jobs";
 import { type Act, actIn, closeWindow, keepWindow, lookAt, openWindow } from "./window";
@@ -174,6 +175,13 @@ export const custom = {
     return await adVersions({ token: signedIn(a), team: p.team, source: "web" }, String(p.uuid), Array.isArray(p.options) ? p.options.slice(0, 3).map((o) => ({ headlines: list(o?.headlines), descriptions: list(o?.descriptions) })) : [],
       { finding: String(p.finding), credit: p.credit === true });
   },
+  /** Fix and test again for a social ad or a post: two versions of its words for a finding about them, with what testing them may spend. Members and up. */
+  "tests.socialOptions": async (a: Ask, p: { team: Team; uuid: string; finding: string; /** The `set` to write others than. */ fresh?: string }) =>
+    await socialOptions({ token: signedIn(a), team: p.team }, String(p.uuid), String(p.finding), a.request.signal, typeof p.fresh === "string" ? p.fresh.slice(0, 40) : undefined),
+  /** Tests the original words beside one or two versions the person chose, with the same viewers, files and feed. `credit` for a report a chat app made. */
+  "tests.compareSocial": async (a: Ask, p: { team: Team; uuid: string; finding: string; options: { text: string; headline: string }[]; credit?: boolean }) =>
+    await socialVersions({ token: signedIn(a), team: p.team, source: "web" }, String(p.uuid), Array.isArray(p.options) ? p.options.slice(0, 3).map((o) => ({ text: String(o?.text ?? "").slice(0, 100_000), headline: String(o?.headline ?? "").slice(0, 2000) })) : [],
+      { finding: String(p.finding), credit: p.credit === true }),
   "visitor.ask": async (a: Ask, p: { team: Team; uuid: string; visit: string; question: string }) => {
     const token = signedIn(a), which = { token, team: p.team, uuid: String(p.uuid) }, question = z.string().trim().min(1, "Type a question.").max(500, "Keep the question under 500 characters.").safeParse(p.question);
     if (!question.success) throw new CloudError("invalid", question.error.issues[0]!.message);

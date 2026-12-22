@@ -60,14 +60,15 @@ function amounts(text: string): { as: string; key: string }[] {
   const words = plain(text).trim().split(" ").filter((w) => Object.hasOwn(WORDS, w)).map((w) => ({ as: w, key: WORDS[w]! }));
   return [...found, ...words];
 }
-/** The first thing a text says that the ad and its page don't: an amount, a claim or a well-known brand. */
-function invented(text: string, source: string): string | null {
+/** The first thing a text says that the ad and its page don't, or for a post that the post doesn't: an amount, a claim or a well-known brand. */
+export function invented(text: string, source: string, of: "ad" | "post" = "ad"): string | null {
+  const unsaid = of === "ad" ? "which the ad and its page don't" : "which the post doesn't";
   const known = new Set(amounts(source).map((a) => a.key)), amount = amounts(text).find((a) => !known.has(a.key));
-  if (amount) return `it says ${amount.as}, which the ad and its page don't`;
+  if (amount) return `it says ${amount.as}, ${unsaid}`;
   const has = plain(source), says = plain(text);
   const claim = CLAIMS.find((forms) => forms.some((f) => says.includes(` ${f} `)) && !forms.some((f) => has.includes(` ${f} `)));
-  if (claim) return `it says “${claim.find((f) => says.includes(` ${f} `))}”, which the ad and its page don't`;
-  return namesBrand(text, source) ? "it names a real company the ad doesn't" : null;
+  if (claim) return `it says “${claim.find((f) => says.includes(` ${f} `))}”, ${unsaid}`;
+  return namesBrand(text, source) ? `it names a real company the ${of} doesn't` : null;
 }
 
 type Input = { ad: SearchAd; /** The landing page's title and text, as the test kept them. */ landingText: string; finding: Finding; quotes: string[]; audience: string; /** Options written before, when the person asked for others. */ before?: AdOption[] };
@@ -111,7 +112,7 @@ const read = (value: unknown): AdOption[] => {
 const tidy = (o: AdOption): AdOption => ({ headlines: adLines(o.headlines), descriptions: adLines(o.descriptions), why: o.why });
 
 /** Words that say who someone is. No prompt has them, so a group's name or a quote with one stays out. */
-const WHO = /\b(?:gender|sex|wom[ae]n|m[ae]n|females?|males?|lad(?:y|ies)|girls?|boys?|guys?|mothers?|fathers?|m[uo]ms?|dads?|wi(?:fe|ves)|husbands?|income|salary|salaries|earn(?:s|ers?|ing)?|wealthy)\b/i;
+export const WHO = /\b(?:gender|sex|wom[ae]n|m[ae]n|females?|males?|lad(?:y|ies)|girls?|boys?|guys?|mothers?|fathers?|m[uo]ms?|dads?|wi(?:fe|ves)|husbands?|income|salary|salaries|earn(?:s|ers?|ing)?|wealthy)\b/i;
 
 /**
  * Two sets of headlines and descriptions for one finding, in one call. An option that breaks a rule, fails a free check on its words or is the
@@ -167,7 +168,7 @@ type Team = Args<"web", "teams.get">["team"];
 /**
  * Two options for a finding about a finished search ad's words (one when only one could be written), with the original, how many people would
  * meet every side, what each side and all of them together may spend, and about what the comparison costs in dollars of credit. Written on the
- * team's prepare model and charged as "Subject lines and headlines" in Spending. Members and up. Asked twice at once, it pays once, and options
+ * team's prepare model and charged as "Subject lines, headlines and post text" in Spending. Members and up. Asked twice at once, it pays once, and options
  * already written come back for half an hour. `note` and `page` are there when the earlier results page can't be read, so a new one has to be
  * written: `page` is the most it can cost in dollars, and both totals have it in them.
  * `fresh` is the `set` of options the person has and wants others than: only that set is replaced, so the same ask twice still pays once.

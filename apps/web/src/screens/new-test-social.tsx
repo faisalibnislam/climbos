@@ -21,11 +21,11 @@ export const FEEDS: { id: FeedStyle; title: string; note: string; icon: IconName
 const LIMITS = "Up to 10 pictures, or one MP4 or MOV video of up to 60 seconds and 25 MB";
 
 /** A text people meet in a feed, with how much of it shows before "more". */
-export function CutText({ label, value, limits, onChange, rows = 5, placeholder }: { label: string; value: string; limits: { cut: number; most: number } | undefined; onChange: (v: string) => void; rows?: number; placeholder?: string }) {
+export function CutText({ label, name = label, value, limits, onChange, rows = 5, placeholder }: { label: string; /** What a screen reader calls it, when several have one label. */ name?: string; value: string; limits: { cut: number; most: number } | undefined; onChange: (v: string) => void; rows?: number; placeholder?: string }) {
   const n = graphemes(value.trim());
   return (
     <div className="flex flex-col gap-1.5">
-      <Labelled title={label} count={limits && n > 0 && <Count n={n} of={limits.cut} over={n > limits.most} />}><TextArea label={label} rows={rows} placeholder={placeholder} value={value} onChange={onChange} /></Labelled>
+      <Labelled title={label} count={limits && n > 0 && <Count n={n} of={limits.cut} over={n > limits.most} />}><TextArea label={name} rows={rows} placeholder={placeholder} value={value} onChange={onChange} /></Labelled>
       {limits && n > limits.most ? <p className="text-meta text-amber">This feed takes about {limits.most.toLocaleString("en-US")} characters at most.</p>
         : limits && n > limits.cut && <div className="text-meta text-fg-2"><p>People see this much before “more”.</p><p dir="auto" className="mt-1 line-clamp-4 whitespace-pre-line break-words border-l border-line-3 pl-3">{cutText(value.trim(), limits.cut)}…</p></div>}
     </div>

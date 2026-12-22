@@ -115,7 +115,7 @@ export const quotesOf = (run: Run, f: Finding) => f.evidence.flatMap((e) => {
 type Team = Args<"web", "teams.get">["team"];
 /**
  * Two options for a subject-line finding (one when only one could be written), with the original, how many people would read every side,
- * what each side and all of them together may spend, and about what the comparison costs in dollars of credit. Written on the team's prepare model and charged as "Subject lines and headlines" in Spending. Members and up.
+ * what each side and all of them together may spend, and about what the comparison costs in dollars of credit. Written on the team's prepare model and charged as "Subject lines, headlines and post text" in Spending. Members and up.
  */
 export async function subjectOptions(who: { token: string; team: Team }, uuid: string, findingId: string, signal: AbortSignal) {
   const t = await cloud("teams.get", { token: who.token, team: who.team });

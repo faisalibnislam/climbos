@@ -4,11 +4,13 @@
 import { useState } from "react";
 import { chatApp, type Finding, type Run } from "@climbos/engine";
 import { canRewriteAd } from "@/lib/ad-lines";
+import { canRewriteSocial } from "@/lib/post-words";
 import { call, refresh, type Answer } from "@/lib/call";
 import { canRewrite, charCount, HIDDEN, MIN_LIMIT, MOST_PREVIEW, MOST_SUBJECT, oneLine, same } from "@/lib/subject-lines";
 import { Button, Field, Icon, Notice, Waiting } from "@/ui/kit";
 import { spends, useApp } from "./app";
 import { FixAgainAd } from "./fix-again-ad";
+import { FixAgainSocial } from "./fix-again-social";
 import { FixAgainSheet, keeper, LETTERS, SIDES, usd, type Starting } from "./fix-again-sheet";
 
 export { FixAgainFooter, STUCK_AFTER } from "./fix-again-sheet";
@@ -31,10 +33,10 @@ export function optionTrouble(o: Draft, part: Part, original: Draft, other?: Dra
   return null;
 }
 
-/** "Fix and test again" under a finding about the subject line or preview of a finished email test, or the words of a search ad. Members and up. `run` is the finished report's. */
+/** "Fix and test again" under a finding about the subject line or preview of a finished email test, or the words of a search ad, a social ad or a post. Members and up. `run` is the finished report's. */
 export function FixAgainButton({ run, uuid, finding }: { run: Run; uuid: string; finding: Finding }) {
-  const { role } = useApp(), [open, setOpen] = useState(false), ad = canRewriteAd(run, finding), Dialog = ad ? FixAgainAd : FixAgain;
-  if (!spends(role) || !(ad || canRewrite(run, finding))) return null;
+  const { role } = useApp(), [open, setOpen] = useState(false), ad = canRewriteAd(run, finding), social = canRewriteSocial(run, finding), Dialog = social ? FixAgainSocial : ad ? FixAgainAd : FixAgain;
+  if (!spends(role) || !(social || ad || canRewrite(run, finding))) return null;
   return <div className="pt-1"><Button size="small" icon="pen" onClick={() => setOpen(true)}>Fix and test again</Button>{open && <Dialog uuid={uuid} finding={finding} chat={chatApp(run.setup.visitorModel)} onClose={() => setOpen(false)} />}</div>;
 }
 

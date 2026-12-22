@@ -116,6 +116,13 @@ export function bannerSummary(run: Run): BannerSummary | null {
   return { readers: acts.length, clicked: acts.filter((a) => a.clicked.length).length, others: acts.filter((a) => a.others).length, sizes: bannersOf(run.setup).map(({ n, name, slot }) => ({ name, slot, clicked: acts.filter((a) => a.clicked.includes(n)).length, shown: acts.filter((a) => a.seen.includes(n)).length })) };
 }
 
+/** How many clicked a banner under test on each side, of the people who finished every side. */
+export function bannerVersus(runs: Run[]): { clicked: number[]; people: number } | null {
+  if (runs.length < 2 || runs.some((r) => sceneOf(r.setup) !== "article")) return null;
+  const finished = runs.map((r) => new Map(completed(r).map((v) => [v.persona.id, bannerActs(v).clicked.length > 0]))), keep = [...finished[0]!.keys()].filter((id) => finished.every((m) => m.has(id)));
+  return { clicked: finished.map((m) => keep.filter((id) => m.get(id)).length), people: keep.length };
+}
+
 export type ProfileActs = { more: boolean; linked: boolean; followed: boolean; messaged: boolean; posts: number };
 export function profileActs(v: Visit): ProfileActs {
   const paths = pathsOf(v), on = (page: string) => paths.includes(page);
