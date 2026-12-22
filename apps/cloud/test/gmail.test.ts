@@ -3,14 +3,17 @@ import { afterEach, beforeEach, describe, expect, test } from "vitest";
 import { internal } from "../convex/_generated/api";
 import type { Id } from "../convex/_generated/dataModel";
 import { COLD, MAILBOX, rawOf, serve, type Mail } from "../convex/fake/gmail";
-import { countReplies, importable, KEPT, listMail, MOST_LISTED, MOST_READ, MOST_THREADS, query, stripEmail, takeMail, THREADS_PER_CALL } from "../convex/gmail";
+import { countReplies, importable, KEPT, LEAST_SENT, listMail, NOT_COUNTED, replyRate, MOST_LISTED, MOST_READ, MOST_THREADS, query, stripEmail, takeMail, THREADS_PER_CALL } from "../convex/gmail";
 import { DAY, HOUR } from "../convex/lib";
 import { allowed, ask, type Asker } from "../convex/providers";
 import { asked, begin, end, instead, logged, problem, reply, sent, someone, start, switchOn } from "./connected";
 import { seedConnection } from "./seed-connection";
 
 const OWN = "owner@example.test", ALICE = "alice@customer.test";
-const REFUSED = { code: "forbidden", message: "That email can’t be imported. climbOS imports your own drafts and sent emails, and newsletters." };
+const REFUSED = { code: "forbidden", message: "That email can’t be imported. climbOS imports your own drafts and sent emails, and newsletters. If this is one, save it as an .eml file and upload it." };
+const GROUP = { code: "forbidden", message: "That email came through a group, so climbOS can’t tell whether it’s a newsletter or a letter. If it’s a newsletter, save it as an .eml file and upload it." };
+const QUOTED = { code: "forbidden", message: "That email seems to hold someone else’s email, forwarded or quoted, so it can’t be imported. Put only your own words in a new draft and pick that." };
+const ATTACHED = { code: "forbidden", message: "That email has another email attached, so it can’t be imported." };
 beforeEach(begin);
 afterEach(() => {
   for (const s of sent) {
@@ -40,10 +43,11 @@ function box(...mail: Mail[]) {
 }
 const mail = (id: string, labels: string[], ago: number, headers: Record<string, string>, more: Partial<Mail> = {}): Mail => ({ id, labels, ago, headers: Object.entries({ From: labels.includes("SENT") || labels.includes("DRAFT") ? OWN : ALICE, Subject: "Hello", "Message-ID": `<${id}@x.test>`, ...headers }), body: "Words\r\n", ...more });
 /** Takes one from a mailbox of its own, under every name a browser could give for where it lies. */
-async function refusedEverywhere(id: string, ...all: Mail[]) {
+async function refusedEverywhere(id: string, ...all: Mail[]) { await refusedAs(REFUSED, id, ...all); }
+async function refusedAs(why: typeof REFUSED, id: string, ...all: Mail[]) {
   for (const where of ["drafts", "sent", "received"] as const) {
     const { by, urls } = box(...all);
-    expect(await problem(takeMail(by, OWN, where, id))).toEqual(REFUSED);
+    expect(await problem(takeMail(by, OWN, where, id))).toEqual(where === "received" ? why : REFUSED);
     expect(urls.filter((u) => u.includes("format=raw"))).toEqual([]);
     for (const typed of ["hello", "words"]) expect((await listMail(by, where, typed)).items.map((i) => i.id)).not.toContain(id);
   }
@@ -131,10 +135,10 @@ describe("the mailbox rule", () => {
   });
   test("a letter sent through a group, and an answer on a list", async () => {
     const group = { "List-Id": "<team.example.test>", "List-Unsubscribe": "<mailto:leave@example.test>" };
-    await refusedEverywhere("a1", mail("a1", ["INBOX"], HOUR, { ...group, "List-Post": "<https://groups.example.test>, <mailto:team@example.test>" }));
-    await refusedEverywhere("a1", mail("a1", ["INBOX"], HOUR, { ...group, "X-Google-Group-Id": "12" }));
-    await refusedEverywhere("a1", mail("a1", ["INBOX"], HOUR, { ...group, "In-Reply-To": "<z@x.test>" }));
-    await refusedEverywhere("a1", mail("a1", ["INBOX"], HOUR, { ...group, References: "<z@x.test>" }));
+    await refusedAs(GROUP, "a1", mail("a1", ["INBOX"], HOUR, { ...group, "List-Post": "<https://groups.example.test>, <mailto:team@example.test>" }));
+    await refusedAs(GROUP, "a1", mail("a1", ["INBOX"], HOUR, { ...group, "X-Google-Group-Id": "12" }));
+    await refusedAs(GROUP, "a1", mail("a1", ["INBOX"], HOUR, { ...group, "In-Reply-To": "<z@x.test>" }));
+    await refusedAs(GROUP, "a1", mail("a1", ["INBOX"], HOUR, { ...group, References: "<z@x.test>" }));
   });
   test("a letter that says it is from the owner is still a letter", async () => {
     await refusedEverywhere("a1", mail("a1", ["INBOX"], HOUR, { From: OWN }));
@@ -158,11 +162,88 @@ describe("the mailbox rule", () => {
     }
   });
   test("a letter passed on, by its subject or as an attached email", async () => {
-    for (const Subject of ["Fwd: Hello", "FW: Hello", "WG: Hello"]) await refusedEverywhere("a1", mail("a1", ["SENT"], HOUR, { Subject }));
-    for (const type of ["Content-Type: message/rfc822", "content-type:\r\n\tMESSAGE/RFC822; name=x", "Content-Type: multipart/digest; boundary=c", "Content-Type: application/octet-stream; name=\"letter.eml\""]) {
+    for (const Subject of ["Fwd: Hello", "FW: Hello", "WG: Hello", "I: Hello", "ENC: Hello", "Doorst: Hello", "VB: Hello", "VS: Hello", "VL: Hello", "PD: Hello", "転送: Hello", "転送：Hello", "TR : Hello", "RV: Hello", "İLT: Hello", "[EXT] Fwd: Hello", "Re: Fwd: Hello", "Re: [EXT] AW: wg: Hello", "Re[2]: Fw: Hello"]) await refusedEverywhere("a1", mail("a1", ["SENT"], HOUR, { Subject }));
+    for (const type of ["Content-Type: message/rfc822", "content-type:\r\n\tMESSAGE/RFC822; name=x", "Content-Type: multipart/digest; boundary=c", "Content-Type: application/octet-stream; name=\"letter.eml\"",
+      "Content-Type: (c) message/rfc822", "Content-Type: application/vnd.ms-outlook", "Content-Type: application/ms-tnef", "Content-Type: application/octet-stream\r\nContent-Disposition: attachment; filename=letter.msg", "Content-Disposition: attachment; filename=\"winmail.dat\"",
+      "Content-Disposition: attachment; filename=\"=?UTF-8?B?bGV0dGVyLmVtbA==?=\"", "Content-Disposition: attachment; filename=\"=?UTF-8?Q?letter=2Eeml?=\"", "Content-Disposition: attachment; filename*=UTF-8''letter%2Eeml", "Content-Disposition: attachment;\r\n filename*0=\"lett\";\r\n filename*1=\"er.eml\""]) {
       const { by } = box(mail("a1", ["SENT"], HOUR, { "Content-Type": "multipart/mixed; boundary=b" }, { body: `--b\r\n${type}\r\n\r\nTo: ${ALICE}\r\n\r\nPrivate\r\n--b--\r\n` }));
-      expect(await problem(takeMail(by, OWN, "sent", "a1"))).toEqual({ code: "forbidden", message: "That email has another email attached, so it can’t be imported." });
+      expect(await problem(takeMail(by, OWN, "sent", "a1"))).toEqual(ATTACHED);
     }
+  });
+  test("a sentence about attached emails isn't one", async () => {
+    const { by } = box(mail("a1", ["SENT"], HOUR, {}, { body: "Content-Type: message/rfc822 means an email.\r\nRead about winmail.dat and letter.msg files here.\r\n" }));
+    expect((await takeMail(by, OWN, "sent", "a1")).name).toBe("Hello.eml");
+  });
+  const LETTER = "My address is 1 Elm Road.";
+  const PASSED: [name: string, body: string][] = [
+    ["Gmail", `See below.\n\n---------- Forwarded message ---------\n${LETTER}`],
+    ["Apple Mail", `See below.\n\nBegin forwarded message:\n\n${LETTER}`],
+    ["Outlook", `See below.\n\n-----Original Message-----\n${LETTER}`],
+    ["Outlook without a line", `See below.\n\nFrom: Alice Archer\nSent: Tuesday, 1 December 2026 09:00\nTo: Olive\nSubject: Boots\n\n${LETTER}`],
+    ["Gmail quote", `Yes.\n\nOn Tue, 1 Dec 2026 at 09:00, Alice Archer <${ALICE}> wrote:\n\n${LETTER}`],
+    ["a wrapped quote", `Yes.\n\nOn Tue, 1 Dec 2026 at 09:00, Alice Archer\n<${ALICE}>\nwrote:\n\n> ${LETTER}`],
+    ["a short quote", `Yes.\n\nOn Tue, Alice wrote:\n> ${LETTER}`],
+    ["German", `-------- Weitergeleitete Nachricht --------\n${LETTER}`], ["German quote", `Am 01.12.26 um 09:00 schrieb Alice Archer:\n> ${LETTER}`],
+    ["French", `Début du message transféré :\n${LETTER}`], ["French quote", `Le mar. 1 déc. 2026 à 09:00, Alice <${ALICE}> a écrit :\n${LETTER}`],
+    ["Italian", `Inizio messaggio inoltrato:\n${LETTER}`], ["Italian block", `Da: Alice\nInviato: martedì 1 dicembre 2026\nA: Olive\nOggetto: Stivali\n${LETTER}`],
+    ["Spanish", `---------- Mensaje reenviado ---------\n${LETTER}`], ["Portuguese", `---------- Mensagem encaminhada ---------\n${LETTER}`], ["Portuguese block", `De: Alice\nEnviada em: terça-feira\nPara: Olive\nAssunto: Botas\n${LETTER}`],
+    ["Dutch", `---------- Doorgestuurd bericht ---------\n${LETTER}`], ["Dutch block", `Van: Alice\nVerzonden: dinsdag 1 december\nAan: Olive\nOnderwerp: Laarzen\n${LETTER}`],
+    ["Swedish", `---------- Vidarebefordrat meddelande ---------\n${LETTER}`], ["Swedish block", `Från: Alice\nSkickat: den 1 december\nTill: Olive\nÄmne: Stövlar\n${LETTER}`],
+    ["Danish", `---------- Videresendt meddelelse ---------\n${LETTER}`], ["Danish block", `Fra: Alice\nSendt: 1. december\nTil: Olive\nEmne: Støvler\n${LETTER}`],
+    ["Finnish", `---------- Välitetty viesti ---------\n${LETTER}`], ["Finnish block", `Lähettäjä: Alice\nLähetetty: tiistai\nVastaanottaja: Olive\nAihe: Saappaat\n${LETTER}`],
+    ["Polish", `---------- Przekazana wiadomość ---------\n${LETTER}`], ["Polish block", `Od: Alice\nWysłano: wtorek\nDo: Olive\nTemat: Buty\n${LETTER}`],
+    ["Japanese", `転送されたメッセージ：\n${LETTER}`], ["Japanese block", `差出人: Alice\n送信日時: 2026年12月1日\n宛先: Olive\n件名: 靴\n${LETTER}`], ["Japanese quote", `2026年12月1日(火) 9:00 Alice Archer <${ALICE}>:\n\n> ${LETTER}`],
+  ];
+  const wrap = (words: string) => words.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").split("\n").map((l) => `<div>${l.replace(/^([^:]+:)/, "<b>$1</b>")}</div>`).join("\n");
+  const b64 = (s: string) => btoa(Array.from(bytes(s), (b) => String.fromCharCode(b)).join("")).replace(/(.{76})/g, "$1\r\n"), qp = (s: string) => Array.from(bytes(s), (b) => (b === 10 ? "\r\n" : b < 33 && b !== 32 || b > 126 || b === 61 ? `=${b.toString(16).toUpperCase().padStart(2, "0")}` : String.fromCharCode(b))).join("").replace(/([^\r\n]{60}[^=\r\n]{3})(?=[^\r\n])/g, "$1=\r\n");
+  /** The same words as each kind of email a mail program writes. */
+  const WAYS: [string, (words: string) => [Record<string, string>, string]][] = [
+    ["plain", (w) => [{ "Content-Type": "text/plain; charset=utf-8" }, w]],
+    ["base64", (w) => [{ "Content-Type": "text/plain; charset=utf-8", "Content-Transfer-Encoding": "base64" }, b64(w)]],
+    ["quoted-printable HTML", (w) => [{ "Content-Type": "text/html; charset=utf-8", "Content-Transfer-Encoding": "quoted-printable" }, qp(`<html><style>p{}</style><body>${wrap(w)}</body></html>`)]],
+    ["only in the HTML part of a nested email", (w) => [{ "Content-Type": "multipart/mixed; boundary=\"o\"" }, `--o\r\nContent-Type: multipart/alternative;\r\n boundary="i=1"\r\n\r\n--i=1\r\nContent-Type: text/plain\r\n\r\nHi\r\n--i=1\r\nContent-Type: text/html; charset=utf-8\r\nContent-Transfer-Encoding: base64\r\n\r\n${b64(wrap(w))}\r\n--i=1--\r\n--o--\r\n`]],
+  ];
+  for (const [way, make] of WAYS) test(`a letter passed on or quoted in a new email: ${way}`, async () => {
+    for (const [who, words] of PASSED) for (const label of ["SENT", "DRAFT"]) {
+      const [headers, body] = make(words), { by } = box(mail("a1", [label], HOUR, headers, { body: body.replace(/(?<!\r)\n/g, "\r\n") }));
+      expect([who, await problem(takeMail(by, OWN, label === "SENT" ? "sent" : "drafts", "a1"))]).toEqual([who, QUOTED]);
+    }
+  });
+  test("what mail programs put around a quote, and a new Re: that quotes", async () => {
+    for (const html of ['<div class="gmail_quote gmail_quote_container">x</div>', '<div dir="ltr" class="gmail_attr">x</div>', '<div id="divRplyFwdMsg">x</div>', '<div class="moz-forward-container">x</div>', '<div class="moz-cite-prefix">x</div>', '<div id=\'yahoo_quoted_1\' class=\'yahoo_quoted\'>x</div>']) {
+      expect(await problem(takeMail(box(mail("a1", ["SENT"], HOUR, { "Content-Type": "text/html" }, { body: `Hi ${html}` })).by, OWN, "sent", "a1"))).toEqual(QUOTED);
+    }
+    expect(await problem(takeMail(box(mail("a1", ["SENT"], HOUR, { Subject: "Re: Hello" }, { body: `Yes.\r\n\r\nAlice Archer:\r\n> ${LETTER}\r\n` })).by, OWN, "sent", "a1"))).toEqual(QUOTED);
+  });
+  test("everyday emails that hold a quotation, or the word From, are taken", async () => {
+    const everyday: string[] = [
+      "What people say:\n> The best boots I own.\n> Anna, Leeds", "As Anna wrote:\n> Dry feet all winter.", "“Dry feet all winter,” wrote Anna Bell of Leeds.",
+      "From: £20\nTo: £45\nThat is our winter sale.", "From our kitchen to yours: three new loaves.", "From: Leeds\nDate: 3 May\nPlace: Town Hall", "Subject: boots. Date: any day you like.",
+      "On Monday at 9:30 we open the doors.\nSee you there:\nTown Hall", "Write to <hi@example.test>.\nFrom 9:30 we are here:\nTown Hall", "Doors open at 9:30.\nAnna Bell wrote:\n> Worth the queue.", "Here is the original message of our brand: warm feet.", "Forwarded messages cost teams an hour a day. Ours don’t.",
+      "---- NEWS ----\nNew boots\n--------------", "Did you get my message about boots?", "I: am Olive, and I sell boots.", "Write to hi@example.test. Reviews:\n> Lovely", "Hi Alice,\n\nI saw Acme is hiring. Worth a chat?\n\nOlive",
+    ];
+    for (const words of everyday) for (const [way, make] of WAYS) {
+      const [headers, body] = make(words), { by } = box(mail("a1", ["SENT"], HOUR, headers, { body: body.replace(/(?<!\r)\n/g, "\r\n") }));
+      expect([way, words, (await problem(takeMail(by, OWN, "sent", "a1"))).message]).toEqual([way, words, ""]);
+    }
+    for (const html of ['<blockquote class="gmail_quote">The best boots</blockquote>', '<blockquote>Dry feet<cite>Anna</cite></blockquote>', "<p>As Anna wrote:</p><blockquote>Dry feet</blockquote>"]) await takeMail(box(mail("a1", ["SENT"], HOUR, { "Content-Type": "text/html" }, { body: html })).by, OWN, "sent", "a1");
+    for (const Subject of ["Info: our boots", "Hello [Fwd: ] fans", "Video: boots", "Forward: thinking boots", "TRY: our boots", "Re: Hello", "[Boots] Hello", "Is it I: or me?"]) await takeMail(box(mail("a1", ["SENT"], HOUR, { Subject })).by, OWN, "sent", "a1");
+    // A newsletter may write about anything.
+    await takeMail(box(mail("a1", ["INBOX"], HOUR, { "List-Id": "<a.b>" }, { body: "---------- Forwarded message ---------\r\nis the title of our story.\r\n" })).by, OWN, "received", "a1");
+  });
+  test("an own follow-up may quote the person's own first email", async () => {
+    const all = [mail("a1", ["SENT"], 2 * HOUR, {}), mail("a2", ["SENT"], HOUR, { Subject: "Re: Hello", "In-Reply-To": "<a1@x.test>" }, { thread: "a1", body: `Hi again.\r\n\r\nOn Tue, 1 Dec 2026 at 09:00, Olive <${OWN}> wrote:\r\n> Words\r\n` })];
+    expect((await takeMail(box(...all).by, OWN, "sent", "a2")).name).toBe("Re Hello.eml");
+  });
+  test("an own follow-up after an automatic answer or a bounce, unless it answers that one", async () => {
+    const first = mail("a1", ["SENT"], 3 * HOUR, {}), after = (id: string) => mail("a3", ["SENT"], HOUR, { "In-Reply-To": `<${id}@x.test>`, References: `<a1@x.test> <${id}@x.test>` }, { thread: "a1" });
+    for (const h of [{ "Auto-Submitted": "auto-replied" }, { "X-Autoreply": "yes" }, { Precedence: "auto_reply" }, { From: "mailer-daemon@googlemail.com" }, { "X-Failed-Recipients": ALICE }] as Record<string, string>[]) {
+      const back = mail("a2", ["INBOX"], 2 * HOUR, { "In-Reply-To": "<a1@x.test>", ...h }, { thread: "a1" });
+      expect((await takeMail(box(first, back, after("a1")).by, OWN, "sent", "a3")).name).toBe("Hello.eml");
+      await refusedEverywhere("a3", first, back, after("a2"));
+      await refusedEverywhere("a2", first, back);
+    }
+    await refusedEverywhere("a3", first, mail("a2", ["INBOX"], 2 * HOUR, { "Auto-Submitted": "no" }, { thread: "a1" }), after("a1"));
   });
   test("anything in Trash or Spam, and a chat", async () => {
     for (const bad of ["TRASH", "SPAM", "CHAT"]) for (const label of ["DRAFT", "SENT", "INBOX"]) await refusedEverywhere("a1", mail("a1", [label, bad], HOUR, { "List-Unsubscribe": "<https://a.test/x>" }));
@@ -230,6 +311,12 @@ describe("stripping", () => {
     expect([...out.subarray(at)]).toEqual([...body]);
     expect(head).toBe(["From: Olive <owner@example.test>", "Subject: Hello", "\tthere", "Reply-To: hi@example.test", "Date: Tue, 1 Dec 2026 09:00:00 +0000", "DKIM-Signature: v=1; d=example.test;", " s=k1", "List-Unsubscribe: <https://a.test/x>", "MIME-Version: 1.0", "Content-Type: text/plain; charset=utf-8", "To: undisclosed-recipients:;", "", ""].join(end));
   });
+  test("a reply still says it is one, without naming the email it answers", () => {
+    for (const h of ["In-Reply-To: <real-1@customer.test>", "References: <real-1@customer.test>\r\n <real-2@customer.test>"]) {
+      const out = text(stripEmail(bytes(`Subject: Re: Hi\r\n${h}\r\n\r\nWords`)));
+      expect(out).toBe("Subject: Re: Hi\r\nIn-Reply-To: <an-earlier-email@climbos.invalid>\r\nTo: undisclosed-recipients:;\r\n\r\nWords");
+    }
+  });
   test("an email with no blank line", () => {
     for (const s of [`Subject: Hi\r\nTo: ${ALICE}`, `To: ${ALICE}\nSubject: Hi\n`, ` ${ALICE}\r\nSubject: Hi\r\nno header ${ALICE}`]) expect(text(stripEmail(bytes(s)))).toMatch(/^Subject: Hi\r?\nTo: undisclosed-recipients:;\r?\n$/);
     expect(() => stripEmail(new Uint8Array())).not.toThrow();
@@ -284,6 +371,11 @@ describe("counting replies", () => {
     expect(await back(ALICE, ["SPAM"])).toEqual([0, 0]);
     expect(await back(ALICE, ["INBOX"], { "Auto-Submitted": "no" })).toEqual([1, 0]);
     expect(await back(ALICE, ["INBOX"], { "Auto-Submitted": "auto-generated" })).toEqual([0, 0]);
+    expect(await back(ALICE, ["INBOX"], { Precedence: "auto_reply" })).toEqual([0, 0]);
+    expect(await back(ALICE, ["INBOX"], { "X-Auto-Response-Suppress": "All" })).toEqual([0, 0]);
+    expect(await back(ALICE, ["INBOX"], { Precedence: "list" })).toEqual([1, 0]);
+    expect(await back("Microsoft Outlook <MicrosoftExchange329e71ec88ae4615bbc36ab6ce41109e@customer.test>", ["INBOX"])).toEqual([0, 1]);
+    expect(await back("mailer-daemon@googlemail.com", ["INBOX"], { Subject: "Delivery Status Notification (Delay)", "Auto-Submitted": "auto-replied" })).toEqual([0, 0]);
     expect(await back("postmaster@customer.test", ["INBOX"])).toEqual([0, 1]);
     expect(await back("\"mailer-daemon@x.test\" <alice@customer.test>", ["INBOX"])).toEqual([1, 0]);
   });
@@ -291,6 +383,29 @@ describe("counting replies", () => {
     const many = box(...Array.from({ length: 340 }, (_, i) => mail(`m${i}`, ["SENT"], HOUR + i, {})));
     const { sum, pages } = await all(many.by, "Hello");
     expect([sum.sent, pages.length]).toEqual([MOST_THREADS, 6]);
+  });
+  test("a rate only from 30 emails that arrived, as for ads", () => {
+    expect(LEAST_SENT).toBe(30);
+    expect(replyRate({ sent: 120, replied: 9, bounced: 4 })).toEqual([{ measure: "replyRate", value: 7.8, counts: "9 of 116 emails that arrived" }]);
+    expect(replyRate({ sent: 30, replied: 0, bounced: 0 })[0]!.value).toBe(0);
+    expect(replyRate({ sent: 1, replied: 1, bounced: 0 })).toEqual([{ measure: "replyRate", value: null, counts: "1 of 1 emails that arrived" }]);
+    expect(replyRate({ sent: 33, replied: 5, bounced: 4 })[0]!.value).toBeNull();
+    expect(replyRate({ sent: 0, replied: 0, bounced: 0 })).toEqual([]);
+    expect(NOT_COUNTED).toMatch(/exactly this subject.*Automatic answers.*new thread/);
+  });
+  test("a personal subject line counts only its own", async () => {
+    const { by } = box(...["Acme", "Bolt", "Cove"].map((x, i) => mail(`a${i}`, ["SENT"], DAY, { Subject: `Question about ${x}` })));
+    expect((await all(by, "Question about Acme")).sum.sent).toBe(1);
+    expect((await all(by, "Question about")).sum.sent).toBe(0);
+  });
+  test("a page without a list goes on when there is more, and is not known when Gmail says there are some", async () => {
+    instead.push(reply({ nextPageToken: "t2", resultSizeEstimate: 12 }));
+    expect(await countReplies(by, OWN, COLD, 30)).toEqual({ sent: 0, replied: 0, bounced: 0, next: "1.t2" });
+    instead.push(reply({ resultSizeEstimate: 12 }));
+    expect((await problem(countReplies(by, OWN, COLD, 30))).code).toBe("offline");
+    // The end of a list that had pages.
+    instead.push(reply({ resultSizeEstimate: 12 }));
+    expect(await countReplies(by, OWN, COLD, 30, "50.t3")).toEqual({ sent: 0, replied: 0, bounced: 0 });
   });
   test("none is 0, and an answer that doesn't say is an error, never 0", async () => {
     expect(await countReplies(by, OWN, "Never sent", 30)).toEqual({ sent: 0, replied: 0, bounced: 0 });
@@ -321,7 +436,7 @@ describe("through a connection", () => {
     expect(others).toEqual([]);
     expect(asset).toMatchObject({ mime: "message/rfc822", name: "A better way to order boots.eml" });
     expect(asset!.text).not.toMatch(/alice@|bob@/);
-    expect(got).toEqual({ fields: {}, pictures: [], notes: ["Imported without its recipients."], origin: { provider: "gmail", connection: at.id, account: "fake-sub", item: "51" }, files: [{ id: asset!.id, name: asset!.name, mime: "message/rfc822", size: asset!.text.length }] });
+    expect(got).toEqual({ fields: {}, pictures: [], notes: ["Imported without its list of recipients. Names and addresses in its text stay, such as “Sent to you@…”. Check them before you share the report."], origin: { provider: "gmail", connection: at.id, account: "fake-sub", item: "51" }, files: [{ id: asset!.id, name: asset!.name, mime: "message/rfc822", size: asset!.text.length }] });
   });
   test("a sequence keeps the order it was picked in", async () => {
     const { t, at } = await ready(), pick = ["c0002", "51", "c0001", "52"], got = await t.action(internal.gmail.take, { ...at, box: "sent", messages: pick });
@@ -340,6 +455,13 @@ describe("through a connection", () => {
     const { t, at } = await ready();
     expect(await problem(t.action(internal.gmail.take, { ...at, box: "sent", messages: ["51", "52", "53"] }))).toEqual(REFUSED);
     expect([raws().length, await files(t)]).toEqual([0, 0]);
+  });
+  test("a letter found inside the last of a sequence keeps none of them", async () => {
+    const { t, at } = await ready(), real = globalThis.fetch;
+    globalThis.fetch = (async (url: string, init?: RequestInit) => (url.includes("c0001") && url.includes("format=raw") ? reply({ raw: btoa("Subject: Hi\r\n\r\n-----Original Message-----\r\nPrivate") }) : await real(url, init))) as typeof fetch;
+    expect(await problem(t.action(internal.gmail.take, { ...at, box: "sent", messages: ["51", "52", "c0001"] }))).toEqual(QUOTED);
+    globalThis.fetch = real;
+    expect([await files(t), (await kept(t)).length]).toEqual([0, 0]);
   });
   test("listing and counting keep nothing, and answer with only what they say", async () => {
     const { t, at } = await ready();
