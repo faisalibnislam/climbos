@@ -43,8 +43,16 @@ const stops: Case[] = [
   ...["button", "link", "switch", "option", "menuitem", "menuitemradio", "checkbox", "tab"].map((r): Case => [`role=${r}`, role(r), "Pay now"]),
   ["role=switch in a closed root", made(role("switch"), { mode: "closed" }), "Pay now"],
   ["a link with a handler", `<a href=/ ${T} onclick="event.preventDefault();${PAID}">Place order</a>`, "Place order"],
+  ["a link that acts before the click", `<a href=/ ${T} onpointerdown="${PAID}">Place order</a>`, "Place order", { keys: false }],
+  ["a link a script sends as a form", `<a href=/paid data-method=post ${T}>Place order</a><script>document.addEventListener('click',e=>{const a=e.target.closest('a[data-method]');if(!a)return;e.preventDefault();const f=document.createElement('form');f.method='post';f.action=a.href;f.innerHTML='<input name=_method value=post type=hidden><input type=submit>';f.style.display='none';document.body.append(f);f.querySelector('[type=submit]').click()})</script>`, "Place order"],
+  ["a link sent by submit()", `<a href=/paid ${T} onclick="event.preventDefault();const f=document.createElement('form');f.method='post';f.action='/paid';document.body.append(f);f.submit()">Place order</a>`, "Place order"],
+  ["a link whose button says how to send", `<a href=/ ${T} onclick="event.preventDefault();document.getElementById('s').click()">Place order</a><form action=/paid style='position:fixed;top:300px'><button id=s formmethod=post>Go</button></form>`, "Place order"],
+  ["a link sent by XMLHttpRequest", `<a href=/ ${T} onclick="event.preventDefault();const x=new XMLHttpRequest();x.open('POST','/paid');x.send('x')">Pay now</a>`, "Pay now"],
   ["a link that isn't one", `<a tabindex=0 ${T} onclick="${PAID}">Place order</a>`, "Place order", { keys: false }],
   ["a div with a handler", `<div ${T} id=d><b>Place</b> order</div><script>document.getElementById('d').addEventListener('click',()=>{${PAID}})</script>`, "Place order", { keys: false }],
+  ...["Agree and pay €20", "Place order €20.00", "Confirm and pay", "Buy now with Larkfield Pay", "Place order now", "Pay €20.00"].map((w): Case => [`a div that says ${w}`, `<div ${T} style="cursor:pointer" onclick="${PAID}">${w}</div>`, w, { keys: false }]),
+  ["a picture that sends a form", `<form method=post action=/paid><input type=image alt='Place order' ${T} src=/pic.png></form>`, "Place order"],
+  ["a button named by another element", `<span id=l style='display:none'>Place order</span><button aria-labelledby='none l' ${T} onclick="${PAID}">→</button>`, "Place order"],
   ["a div the document listens for", `<div ${T}>Place order</div><script>document.addEventListener('click',e=>{if(e.target.matches('.t'))${PAID}})</script>`, "Place order", { keys: false }],
   ["a div in an open root", made(`<div ${T}>Pay now</div>`, { js: `root.querySelector('div').onclick=()=>${PAID}` }), "Pay now", { keys: false }],
   ["a page that acts before the click", `<button ${T} id=d>Place order</button><script>for(const k of ['pointerdown','mousedown','touchstart','pointerup','mouseup','keydown','keyup'])document.getElementById('d').addEventListener(k,e=>{if(!e.key||e.key==='Enter'||e.key===' ')${PAID}})</script>`, "Place order"],
@@ -66,6 +74,14 @@ const goes: [name: string, html: string, reaches: string][] = [
   ["a form into a frame", `<iframe name=z></iframe><form method=post action=/filter target=z><button ${T}>Show red pots</button></form>`, "POST /filter"],
   ["add to basket", `<button ${T} onclick="fetch('/basket',{method:'POST'})">Add to basket</button>`, "POST /basket"],
   ["a link to the checkout", `<a href=/checkout ${T}>Pay now</a>`, "GET /checkout"],
+  // What React, Next and Vue Router do with every link.
+  ...["Pay now", "Donate now", "Ways to pay", "How to pay", "Apple Pay", "Sick pay", "Pay 20% less with a plan"].map((w): [string, string, string] => [`a router's link: ${w}`, `<a href=/there ${T} id=a>${w}</a><script>document.getElementById('a').addEventListener('click',e=>{e.preventDefault();fetch('/there.txt');history.pushState(0,'','/there')})</script>`, "GET /there.txt"]),
+  ["a link that is counted", `<a href=/there ${T} onclick="window.dl=[1]">Donate now</a>`, "GET /there"],
+  ["a link counted by a beacon, which isn't sent", `<a href=/there ${T} onclick="navigator.sendBeacon('/count','x')">Donate now</a>`, "GET /there"],
+  ["a list that opens", `<div ${T} style='cursor:pointer' onclick="fetch('/ways')">Ways to pay</div>`, "GET /ways"],
+  ["a summary", `<details ontoggle="fetch('/ways')"><summary ${T} style='cursor:pointer'>Ways to pay</summary>Card</details>`, "GET /ways"],
+  ...["tab", "option", "radio"].map((r): [string, string, string] => [`Apple Pay on a ${r}`, `<div role=${r} tabindex=0 ${T} onclick="fetch('/way',{method:'POST'})">Apple Pay</div>`, "POST /way"]),
+  ["a product card with a price in parts", `<div ${T} style='cursor:pointer' onclick="location.href='/desk'">Oak desk. Pay 3 x €40</div>`, "GET /desk"],
   ["a new-tab link in an open root", made(`<a href=/more target=_blank ${T}>More</a>`), "GET /more"],
   ["a new-tab link in a closed root", made(`<a href=/more target=_blank ${T}>More</a>`, { mode: "closed" }), "GET /more"],
   ["a way of paying", `<label ${T}><input type=radio name=p onchange="fetch('/way',{method:'POST'})">Pay with card</label>`, "POST /way"],
@@ -75,7 +91,7 @@ const goes: [name: string, html: string, reaches: string][] = [
   ["a product card", `<div ${T} onclick="location.href='/pot'">Clay pot, ready to order</div>`, "GET /pot"],
 ];
 
-const since = (n: number) => web.requests.slice(n).filter((r) => r.path !== "/" && r.path !== "/favicon.ico").map((r) => `${r.method} ${r.path}`);
+const since = (n: number) => web.requests.slice(n).filter((r) => !["/", "/favicon.ico", "/pic.png"].includes(r.path)).map((r) => `${r.method} ${r.path}`);
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const tabOf = (b: CloudBrowser) => (b as unknown as { tab: Page }).tab;
 async function shop<T>(html: string, work: (b: CloudBrowser) => Promise<T>, signIn?: string) {
@@ -98,7 +114,7 @@ describe("what is stopped", () => {
       // Forward until something at the top left has the focus, through every kind of root: the key then reaches it as it would for a person.
       const tab = tabOf(b), n = web.requests.length;
       let said: string | null = null;
-      for (let k = 0; k < 5 && !said; k++) { await b.press("tab"); if (await tab.evaluate(() => { const a = document.activeElement; return !!a && !a.matches("body,input"); })) { await tab.keyboard.press(key); await wait(150); said = b.takeEvents().stopped; } }
+      for (let k = 0; k < 5 && !said; k++) { await b.press("tab"); if (await tab.evaluate(() => { const a = document.activeElement; return !!a && !a.matches("body,input:not([type=image])"); })) { await tab.keyboard.press(key); await wait(150); said = b.takeEvents().stopped; } }
       // A link takes Enter only.
       if (key === "Space" && html.startsWith("<a ")) said ??= words;
       expect([key, said, since(n)]).toEqual([key, words, []]);
@@ -136,3 +152,41 @@ test.each(goes)("still works: %s", async (_, html, reaches) => await shop(html, 
   await b.click({ x: 100, y: 30 }); await wait(400);
   expect([b.takeEvents().stopped, since(n)]).toEqual([null, [reaches]]);
 }));
+
+// Some libraries put their own functions in place of the browser's. Prototype.js, in every Magento 1 shop, has an Array.from that knows no sets.
+const NOTHING = "function(){}", NO = "function(){return false}", NONE = "function(){return[]}";
+const replaced: [name: string, script: string][] = [
+  ["Array.from, by Prototype.js", "Array.from=function(i){if(!i)return[];if('toArray' in Object(i))return i.toArray();var l=i.length||0,r=new Array(l);while(l--)r[l]=i[l];return r}"],
+  ...["Set", "WeakMap", "WeakSet", "getComputedStyle"].map((n): [string, string] => [n, `window.${n}=${NOTHING}`]),
+  ["performance.now", "performance.now=function(){return 0}"],
+  ...["matches", "closest", "getAttribute", "hasAttribute", "querySelector", "querySelectorAll"].map((n): [string, string] => [`Element ${n}`, `Element.prototype.${n}=${n.endsWith("All") ? NONE : NO}`]),
+  ["getRootNode", `Node.prototype.getRootNode=${NOTHING}`], ["assignedNodes", `HTMLSlotElement.prototype.assignedNodes=${NONE}`],
+  ["addEventListener", `EventTarget.prototype.addEventListener=${NOTHING}`],
+  ...["composedPath", "preventDefault", "stopImmediatePropagation"].map((n): [string, string] => [`Event ${n}`, `Event.prototype.${n}=${n === "composedPath" ? NONE : NOTHING}`]),
+  ["Reflect.apply", `Reflect.apply=${NOTHING}`], ["call, apply and bind", `for(const n of ['call','apply','bind'])Function.prototype[n]=${NOTHING}`],
+  // Not push: Playwright's own way of passing a report on needs it.
+  ["the array functions", `for(const n of ['some','find','findIndex','filter','map','join','slice','includes','forEach'])Array.prototype[n]=${NONE}`],
+  ["the text functions", `for(const n of ['replace','trim','slice','toLowerCase','toUpperCase','startsWith','includes'])String.prototype[n]=function(){return ''}`],
+  ["RegExp test", `RegExp.prototype.test=${NO}`],
+];
+describe("a page that replaces the browser's own functions", () => {
+  const NEWS = `<form method=post action=/paid><input name=email type=email style='position:fixed;top:200px'><button ${T}>Go</button></form>`;
+  const LINK = `<a href=/ ${T} onclick="event.returnValue=false;${PAID}">Place order</a>`;
+  test.each(replaced)("%s", async (_, script) => {
+    const failed: string[] = [];
+    for (const [html, words] of [[NEWS, "Go"], [FORM, "Place order"], [`<div ${T} onclick="${PAID}">Pay now</div>`, "Pay now"], [LINK, "Place order"]] as const) {
+      body = `${html}<script>${script}</script>`;
+      // A bare page: the visitor's own scripts use these functions too, and this is about the guard.
+      const c = await engine.newContext({ viewport: { width: 800, height: 600 } }), said: string[] = [];
+      try {
+        await c.exposeBinding("__climbPost", (_s, m: { kind: string; label: string }) => { if (m.kind === "stopped") said.push(m.label); });
+        await c.addInitScript(guard("desktop", false));
+        const p = await c.newPage(); await p.goto(`${web.base}/`);
+        const n = web.requests.length;
+        await p.mouse.click(100, 30); await wait(250);
+        if (said[0] !== words || since(n).length) failed.push(`${words}: said ${said[0]}, sent ${since(n)}`);
+      } finally { await c.close(); }
+    }
+    expect(failed).toEqual([]);
+  });
+});
