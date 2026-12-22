@@ -74,7 +74,10 @@ export function voiceChecks(subject: Subject): Check[] {
 }
 
 // Support replies.
-const NEXT_WORD = /(?<!\p{L})(?:will|we[’']ll|you can|please|next|within|by (?:mon|tues?|wed(?:nes)?|thu(?:rs)?|fri|sat(?:ur)?|sun)(?:day)?|by (?:tomorrow|the end|end)|click|go to|reply)(?!\p{L})/iu;
+/** What a customer can do or expect, in the words replies use for it. */
+const NEXT_WORD = /(?<!\p{L})(?:will|(?:we|you|i|it|they)[’']ll|(?:you|we) (?:can|should|may|could)|(?:don[’']t |do not )?need to|please|next|within|tomorrow|shortly|soon|on (?:its|the|their) way|let (?:us|me) know|feel free|use|choose|select|(?<!(?:is|are|was|were) )open|download|install|check|follow|send|call|contact|try|restart|reset|update|sign in|log in|hold|press|tap|wait|expect|arrives?|by (?:mon|tues?|wed(?:nes)?|thu(?:rs)?|fri|sat(?:ur)?|sun)(?:day)?|by (?:tomorrow|the end|end)|click|go to|reply)(?!\p{L})/iu;
+/** A reply that says sorry or thanks, or has looked into it, and has none of those words, leaves the customer waiting. One without either may simply be the answer. */
+const LEAVES_OPEN = /(?<!\p{L})(?:sorry|apologi[sz]e|apologies|regret|unfortunately|thank you for|thanks for|we understand|looked (?:at|into)|received|noted|passed (?:it|this) on)(?!\p{L})/iu;
 /** What a template left behind. The marks the scrub puts in, and a link's own brackets, aren't. */
 const LEFTOVER = /\{\{[^{}\n]{0,80}\}\}|\{[a-z][a-z_ ]{1,40}\}|\[(?!(?:email|phone|card|number|address|link|name)\])(?:[A-Z][A-Z\d _-]{1,40}|(?:insert |your |customer |first |last |full |agent |company )[a-z _-]{2,30})\](?!\()|<[A-Z][A-Z_ ]{2,40}>|%[A-Z][A-Z_]{2,40}%/g;
 const MARK = /\[(?:email|phone|card|number|address|link|name)\]/g, POLITE = new Set(["hello", "thank", "thanks", "please", "regards"]), REPLY_WORDS = { least: 15, most: 250 };
@@ -88,8 +91,8 @@ export function supportChecks(subject: Subject): Check[] {
   const stems = (t: string) => new Set(wordsOf(t.replace(MARK, " ")).filter((w) => /^\p{L}{5}/u.test(w) && !POLITE.has(w)).map((w) => w.slice(0, 5)));
   const talk = all.map((x) => ({ x, asked: UNSPACED.test(x.asked + x.text) ? new Set<string>() : stems(x.asked) })).filter((t) => t.asked.size);
   add("answer", "Answers the question", talk.length, talk.filter((t) => { const said = stems(t.x.text); return ![...t.asked].some((w) => said.has(w)); }).map((t) => t.x.Name), "Every reply takes up words from the question.", ["The reply uses none of the customer’s own words. Check that it answers the question.", "use none of the customer’s own words. Check that they answer the question."], "There were too few words to compare.");
-  const english = all.filter((x) => inEnglish([x.text]) || NEXT_WORD.test(x.text));
-  add("next", "What happens next", english.length, english.filter((x) => !NEXT_WORD.test(x.text)).map((x) => x.Name), "Every reply says what happens next or what to do.", ["Nothing says what happens next or what the customer should do.", "don’t say what happens next or what the customer should do."], ENGLISH_ONLY);
+  const read = all.filter((x) => inEnglish([x.text]) || NEXT_WORD.test(x.text)), english = read.filter((x) => NEXT_WORD.test(x.text) || LEAVES_OPEN.test(x.text));
+  add("next", "What happens next", english.length, english.filter((x) => !NEXT_WORD.test(x.text)).map((x) => x.Name), "Every reply says what happens next or what to do.", ["We found no words that say what happens next or what the customer can do.", "have no words we know for what happens next or what the customer can do."], read.length === all.length ? "Not every reply has words that tell. An answer can be enough on its own." : ENGLISH_ONLY);
   add("length", "Length", all.length, all.filter((x) => x.n < REPLY_WORDS.least || x.n > REPLY_WORDS.most).map((x) => `${x.Name}: ${plural(x.n, "word")}`), "Every reply is between 15 and 250 words.", ["The reply is under 15 or over 250 words.", "are under 15 or over 250 words."], "");
   add("placeholders", "Left from a template", all.length, all.flatMap((x) => { const left = [...new Set(x.text.match(LEFTOVER) ?? [])]; return left.length ? [`${x.Name}: ${left.slice(0, 3).join(", ")}`] : []; }), "No placeholder was left in.", ["A placeholder was left in.", "have a placeholder left in."], "");
   return out;
