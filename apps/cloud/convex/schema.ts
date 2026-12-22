@@ -532,7 +532,7 @@ export default defineSchema({
   connectStarts: defineTable({ hash: v.string(), team: v.id("teams"), user: v.id("users"), provider, /** Sealed PKCE verifier, bound to the hash. */ verifier: v.string(), mac: v.optional(v.boolean()), posts: v.optional(v.boolean()), expiresAt: v.number() })
     .index("by_hash", ["hash"]).index("by_expiry", ["expiresAt"]),
   /** Which ad or email a test was filled from, so its real numbers can be fetched later. */
-  origins: defineTable({ team: v.id("teams"), run: v.id("runs"), provider, connection: v.id("connections"), account: v.string(), via: v.optional(v.string()), item: v.string(), by: v.id("users"), at: v.number() }).index("by_run", ["run"]),
+  origins: defineTable({ team: v.id("teams"), run: v.id("runs"), provider, connection: v.id("connections"), account: v.string(), via: v.optional(v.string()), item: v.string(), by: v.id("users"), at: v.number() }).index("by_run", ["run"]).index("by_connection", ["connection"]).index("by_team", ["team"]),
 
   /** Security changes: who did what. */
   audit: defineTable({ team: v.optional(v.id("teams")), user: v.optional(v.id("users")), what: v.string(), at: v.number() })

@@ -7,6 +7,7 @@ import { internalAction, internalMutation, internalQuery, type ActionCtx, type M
 import { atLeast, limit, member, note, person, provedStaff, staff } from "./access";
 import { cut } from "./cut";
 import { DAY, fail, fromB64, HOUR, MINUTE, randomToken, seal, sha256, unseal } from "./lib";
+import { forgetOrigins } from "./origins";
 import { ask, AT, codeOf, fakeOn, GRAPH, HOME, keysOf, META_POSTS, MOST_PER_PROVIDER, NEEDS, PROVIDERS, SCOPES, sentence, site, tokenRefused, type Asked, type Asker, type Provider } from "./providers";
 import { provider } from "./schema";
 
@@ -35,7 +36,7 @@ async function ofAccount(ctx: QueryCtx | MutationCtx, which: Provider, subject: 
   return found;
 }
 /** Whether a connection still works, as far as climbOS knows. */
-const alive = (r: Row) => !r.ended && (r.endsAt === undefined || r.endsAt > Date.now());
+export const alive = (r: Row) => !r.ended && (r.endsAt === undefined || r.endsAt > Date.now());
 const inTeam = (ctx: QueryCtx | MutationCtx, team: Id<"teams">, which: Provider) => ctx.db.query("connections").withIndex("by_team", (q) => q.eq("team", team).eq("provider", which)).take(100);
 
 // Using one.
@@ -327,11 +328,14 @@ async function end(ctx: MutationCtx, rows: Row[], by?: Id<"users">): Promise<Row
     if (!(await working(r)).length) { going.set(r._id, r); continue; }
     // A dead one of an account that works somewhere: telling the provider would end that one, so only the row goes.
     await ctx.db.delete(r._id);
+    await forgetOrigins(ctx, { connection: r._id });
     await note(ctx, `connections.disconnect ${r.provider}`, { team: r.team, user: by });
   }
   const all = [...going.values()], ids = all.map((r) => r._id);
   for (const r of all) {
     await ctx.db.patch(r._id, { ended: { at: Date.now(), why: "removed" } });
+    // Nothing brings a removed one back, so what was taken through it is forgotten now.
+    await forgetOrigins(ctx, { connection: r._id });
     // Another team learns why its connection went, and neither who nor which team it was.
     if (r.team === here) await note(ctx, `connections.disconnect ${r.provider}`, { team: r.team, user: by });
     else await note(ctx, `connections.disconnectElsewhere ${r.provider}`, { team: r.team });
@@ -428,6 +432,7 @@ export const tend = internalMutation({
     const now = Date.now(), old = await ctx.db.query("connections").withIndex("by_ended", (q) => q.gt("ended.at", 0).lt("ended.at", now - HOUR)).take(200);
     for (const r of old) {
       await ctx.db.delete(r._id);
+      await forgetOrigins(ctx, { connection: r._id });
       if (r.ended?.why === "removed") await note(ctx, `connections.revokeUnconfirmed ${r.provider}`, { team: r.team, user: r.user });
     }
     for (const r of await ctx.db.query("connections").withIndex("by_ends", (q) => q.gt("endsAt", 0).lt("endsAt", now + 7 * DAY)).take(200)) {

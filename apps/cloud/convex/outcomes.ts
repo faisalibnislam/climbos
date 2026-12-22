@@ -7,6 +7,7 @@ import { internalMutation, internalQuery, type MutationCtx, type QueryCtx } from
 import { atLeast, member, staff } from "./access";
 import { agreementOf, comparedSides, LEAST_RESULTS, newestOf, preferredSide, type Side, SIM_OF, simOf } from "./agreement";
 import { fail } from "./lib";
+import { forgetOrigins } from "./origins";
 import { later } from "./same";
 import { signals } from "./schema";
 
@@ -30,8 +31,9 @@ const sidesOf = (runs: Doc<"runs">[], team: Id<"teams">): Side[] => runs.filter(
 /** Its grade and counts won't change any more. A stopped test can still be finished later. */
 const settled = (r: Doc<"runs">) => r.status === "finished" || r.status === "failed";
 
-/** A deleted test's results stop counting, and the winners of its comparison no longer compare it. */
+/** A deleted test's results stop counting, where it came from is forgotten, and the winners of its comparison no longer compare it. */
 export async function forget(ctx: MutationCtx, run: Doc<"runs">) {
+  await forgetOrigins(ctx, { run: run._id });
   for (const o of await ctx.db.query("outcomes").withIndex("by_run", (q) => q.eq("run", run._id)).take(MOST)) await ctx.db.patch(o._id, { gone: true });
   if (!run.pair) return;
   for (const o of await ctx.db.query("outcomes").withIndex("by_pair", (q) => q.eq("pair", run.pair)).take(4 * MOST)) if (o.sides) await ctx.db.patch(o._id, { sides: o.sides.filter((s) => s.side !== run.side) });
