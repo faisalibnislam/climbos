@@ -4,9 +4,10 @@ import { imagesOf, linksOf, preheaderOf, previewFrom, textOf } from "./html.ts";
 import type { Email } from "./parse.ts";
 import { spamWords } from "./words.ts";
 
-type Type = "newsletter" | "coldEmail" | "pressRelease";
+type Type = "newsletter" | "coldEmail" | "pressRelease" | "sequence" | "productEmail";
 const SHORTENERS = ["bit.ly", "tinyurl.com", "t.co", "ow.ly", "goo.gl", "rebrand.ly", "buff.ly", "is.gd", "cutt.ly", "shorturl.at", "lnkd.in"];
 const FREE_MAIL = ["gmail.com", "googlemail.com", "outlook.com", "hotmail.com", "live.com", "yahoo.com", "icloud.com", "aol.com", "proton.me", "gmx.com"];
+const PRODUCT = new Set(["subjectLine", "linkCount", "shorteners", "linkText", "tracking"]);
 const MAX_HTML_BYTES = 102 * 1024;
 
 const host = (u: string): string | null => {
@@ -47,9 +48,10 @@ const ADDRESS: RegExp[] = [
 const TRACK_HOST = /^(?:click|clicks|track|trk|tracking|email-?click|ct)\d*\./i;
 const TRACK_PATH = /\/(?:click|track|trk|redirect|r)(?:\/|$)/i;
 
-/** A press release gets what a cold email gets, without the rules for bulk mail and the spam words: journalists ask for releases, and "free" is often the news. At worst it warns. */
-export function contentChecks(email: Email, o: { type: Type; brand: string }): Check[] {
-  const press = o.type === "pressRelease", cold = press || o.type === "coldEmail";
+/** A press release gets what a cold email gets, without the rules for bulk mail and the spam words: journalists ask for releases, and "free" is often the news. At worst it warns.
+ * An email of a sequence gets what a newsletter gets, or a cold email when it arrives in a work inbox. A product email was asked for, so it gets only the checks of its subject line, links and tracking. */
+export function contentChecks(email: Email, o: { type: Type; brand: string; /** Where a sequence arrives. Personal when it isn't said. */ inbox?: "personal" | "work" }): Check[] {
+  const press = o.type === "pressRelease", cold = press || o.type === "coldEmail" || (o.type === "sequence" && o.inbox === "work");
   const pick = <T,>(n: T, c: T) => (cold ? c : n);
   const out: Check[] = [];
   const add = (id: string, area: CheckArea, title: string, weight: number, result: CheckResult, detail: string, examples: string[] = []) =>
@@ -243,5 +245,5 @@ export function contentChecks(email: Email, o: { type: Type; brand: string }): C
     }
   }
 
-  return out;
+  return o.type === "productEmail" ? out.filter((c) => PRODUCT.has(c.id)) : out;
 }

@@ -340,3 +340,19 @@ describe("fixtures", () => {
     expect(run(e).length).toBeGreaterThan(10);
   });
 });
+
+describe("a sequence and a product email", () => {
+  const of = (e: Email, type: "sequence" | "productEmail", inbox?: "personal" | "work") => contentChecks(e, { type, brand: "example.com", ...(inbox ? { inbox } : {}) });
+  it("a sequence email gets a newsletter's checks in a personal inbox and a cold email's at work", () => {
+    const mail = mk({ subject: "Act now, winner" });
+    expect(of(mail, "sequence")).toEqual(run(mail));
+    expect(of(mail, "sequence", "personal")).toEqual(run(mail));
+    expect(of(mail, "sequence", "work")).toEqual(run(mail, "coldEmail"));
+  });
+  it("a product email gets the subject line, links and tracking, and nothing meant for bulk mail", () => {
+    const receipt = mk({ subject: "Your receipt and a free gift, act now" }), all = of(receipt, "productEmail");
+    expect(all.map((c) => c.id)).toEqual(["subjectLine", "linkCount", "shorteners", "linkText", "tracking"]);
+    expect(all.map((c) => c.result)).toEqual(["pass", "pass", "pass", "pass", "pass"]);
+    expect(all).toEqual(run(receipt).filter((c) => all.some((x) => x.id === c.id)));
+  });
+});

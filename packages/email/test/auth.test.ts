@@ -218,3 +218,10 @@ describe("a press release", () => {
     expect(await of("pressRelease")).toContainEqual(["spf", "fail"]);
   });
 });
+
+it("a sequence and a product email are looked up as a newsletter is", async () => {
+  const mail = mk({ dkim: [{ domain: "news.example.com", selector: "a" }] as Email["dkim"] }), of = (type: "newsletter" | "sequence" | "productEmail") => authChecks(mail, { dns: fake().dns, type });
+  const usual = await of("newsletter");
+  expect(usual).toHaveLength(4);
+  expect([await of("sequence"), await of("productEmail")]).toEqual([usual, usual]);
+});

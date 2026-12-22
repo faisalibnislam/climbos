@@ -24,7 +24,7 @@ export const orgDomain = (domain: string): string => registrable(clean(domain));
 const cut = (s: string) => s.slice(0, 200);
 const tags = (rec: string) => new Map(rec.split(";").map((p) => p.trim()).filter(Boolean).map((p) => { const i = p.indexOf("="); return i < 0 ? [p.toLowerCase(), ""] as const : [p.slice(0, i).trim().toLowerCase(), p.slice(i + 1).replace(/\s+/g, "")] as const; }));
 
-export async function authChecks(email: Email, o: { dns: Dns; type: "newsletter" | "coldEmail" | "pressRelease" }): Promise<Check[]> {
+export async function authChecks(email: Email, o: { dns: Dns; type: "newsletter" | "coldEmail" | "pressRelease" | "sequence" | "productEmail" }): Promise<Check[]> {
   const from = clean(email.fromAddress.slice(email.fromAddress.lastIndexOf("@") + 1));
   const authLines = email.source === "eml" ? email.authResults.slice(0, 3).map(cut) : [];
 

@@ -163,9 +163,9 @@ describe("who reads a translated page", () => {
   });
 });
 
-it("the free checks and a campaign wait for their own tasks", () => {
+it("the free checks have nothing to say about nothing, and a campaign waits for its own task", () => {
   const s = subject("support");
-  expect([E.listingChecks(s, []), E.videoChecks(s, { thumb: null, seconds: null }), E.voiceChecks(s), E.supportChecks(s), E.seriesChecks([], []), E.productChecks({ subject: "", text: "", links: [] }, "other"), E.translatedChecks({ language: "de" }, [])]).toEqual([[], [], [], [], [], [], []]);
+  expect([E.voiceChecks(s), E.supportChecks(s), E.seriesChecks([], []), E.translatedChecks({ language: "de" }, [])]).toEqual([[], [], [], []]);
   const one = setup(s, 1);
   expect(E.campaignSetup(one, E.newRun("r", one))).toBe(one);
 });
