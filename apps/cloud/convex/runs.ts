@@ -167,6 +167,35 @@ export function subjectTitle(r: { subject?: string; body: string }): string | nu
   if (!r.subject) return null;
   try { const t = (JSON.parse(r.body) as { setup?: { subject?: { title?: unknown } } }).setup?.subject?.title; return typeof t === "string" ? cut(t, 200) : null; } catch { return null; }
 }
+/** Whether a test is of a translation, or visits politely: robots.txt first. */
+function has(body: string, what: "translated" | "polite"): boolean {
+  try { return Boolean((JSON.parse(body) as { setup?: Record<string, unknown> }).setup?.[what]); } catch { return false; }
+}
+/** What runners learned to play after they were first put to work. A test that needs one of these isn't started while no runner says it can, since it would wait in line for good. */
+const LEARNED = ["sequence", "productEmail", "appListing", "youtube", "aiAnswer", "brandVoice", "support", "translated", "polite"];
+const NOT_YET = "climbOS servers can’t play this type of test yet, so nothing was started or charged.";
+/** One row in `limits`: when a runner last said it plays each of LEARNED, as JSON in `page`. */
+const RUNNERS = "runners";
+const runnersRow = (ctx: QueryCtx | MutationCtx) => ctx.db.query("limits").withIndex("by_key", (q) => q.eq("key", RUNNERS)).unique();
+const lastSaid = (page: string | undefined): Record<string, number> => { try { return JSON.parse(page ?? "{}") as Record<string, number>; } catch { return {}; } };
+/** Notes what a runner that asks for work can play. Runners ask every few seconds, so it is written once an hour at most. */
+async function hear(ctx: MutationCtx, kinds: string[]) {
+  const said = LEARNED.filter((k) => kinds.includes(k)), now = Date.now();
+  if (!said.length) return;
+  const row = await runnersRow(ctx), at = lastSaid(row?.page);
+  if (said.every((k) => (at[k] ?? 0) > now - 60 * MINUTE)) return;
+  const next = { key: RUNNERS, count: 0, resetsAt: now + DAY, page: JSON.stringify({ ...at, ...Object.fromEntries(said.map((k) => [k, now])) }) };
+  if (row) await ctx.db.patch(row._id, next); else await ctx.db.insert("limits", next);
+}
+/** Refuses a cloud test that no runner has said it can play within the last day. */
+export async function canBePlayed(ctx: QueryCtx | MutationCtx, needs: string[]) {
+  const asked = needs.filter((k) => LEARNED.includes(k));
+  if (!asked.length) return;
+  const at = lastSaid((await runnersRow(ctx))?.page);
+  if (asked.some((k) => (at[k] ?? 0) < Date.now() - DAY)) fail("invalid", NOT_YET);
+}
+/** What these tests need a runner to play. */
+export const needsOf = (bodies: string[]): string[] => bodies.flatMap((b) => [subjectType(b) ?? "", ...(["translated", "polite"] as const).filter((k) => has(b, k))]);
 const titleOf = (body: string) => { const title = subjectTitle({ subject: subjectType(body), body }); return title === null ? {} : { title }; };
 export async function imageUrl(ctx: QueryCtx, run: Id<"runs">, name: string) {
   const row = await ctx.db.query("images").withIndex("by_run", (q) => q.eq("run", run).eq("name", name)).unique();
@@ -263,7 +292,7 @@ export async function startRuns(ctx: MutationCtx, team: Doc<"teams">, user: Id<"
   }
   const now = Date.now(), ids: Id<"runs">[] = [];
   for (const { date, limit: most, signedIn, body, watch: _, ...r } of news) ids.push(await ctx.db.insert("runs", {
-    ...r, watch: watches.get(r.uuid), subject: subjectType(body), ...titleOf(body), second: secondOf(body), team: team._id, by: user, host: r.host.slice(0, 253), status: "queued", kind: r.kind === "quick" ? "quick" : undefined,
+    ...r, watch: watches.get(r.uuid), subject: subjectType(body), translated: has(body, "translated") || undefined, polite: has(body, "polite") || undefined, ...titleOf(body), second: secondOf(body), team: team._id, by: user, host: r.host.slice(0, 253), status: "queued", kind: r.kind === "quick" ? "quick" : undefined,
     signedIn: signedIn || undefined, done: 0, charged: 0, held: 0, limit: Math.min(500 * DOLLAR, Math.max(DOLLAR / 10, Math.round(most))), attempts: 0, date: Math.min(date, now), updatedAt: now,
   }));
   for (const [n, id] of ids.entries()) await keepBody(ctx, id, news[n]!.body);
@@ -327,6 +356,7 @@ export const create = internalMutation({
     // Programs never act in someone's account. Only the person who signed in can send visitors there.
     if (args.signedIn && (other || program || !user || (args.place === "cloud" && !(await signIns.has(ctx, team._id, user._id, args.host))))) fail("invalid", "Sign in to the website first.");
     const first: New = { ...args, chat: args.source === "chat" ? (args.chat ?? "Chat app") : undefined, folder: folder ? (await folderOf(ctx, team._id, folder))._id : undefined };
+    if (args.place === "cloud") await canBePlayed(ctx, needsOf([args.body, ...(other ? [other.body] : []), ...more.map((m) => m.body)]));
     const run = await startRuns(ctx, team, user?._id, other
       ? [{ ...first, pair: args.uuid, side: 0, relation: other.relation }, { ...first, uuid: other.uuid, body: other.body, host: other.host, limit: other.limit ?? args.limit, pair: args.uuid, side: 1, relation: other.relation },
         ...more.map((m, n) => ({ ...first, uuid: m.uuid, body: m.body, host: m.host, limit: m.limit ?? args.limit, pair: args.uuid, side: n + 2, relation: other.relation }))] : [first]);
@@ -353,6 +383,8 @@ export const ready = internalMutation({
     mark: v.optional(v.string()),
     /** For how many seconds the place is held unless `release` comes first: up to five minutes, and two when it isn't given. */
     hold: v.optional(v.number()),
+    /** What it needs a runner to play, such as "appListing". Left out by a start that needs nothing new. */
+    needs: v.optional(v.array(v.string())),
   },
   returns: v.object({ go: v.boolean(), page: v.union(v.string(), v.null()) }),
   handler: async (ctx, args) => {
@@ -364,6 +396,7 @@ export const ready = internalMutation({
       if (old && (await ctx.db.get(old.run))) return { go: false, page: null };
     }
     if (args.signedIn && (program || !user || (args.place === "cloud" && !(await signIns.has(ctx, team._id, user._id, args.host))))) fail("invalid", "Sign in to the website first.");
+    if (args.place === "cloud") await canBePlayed(ctx, args.needs ?? []);
     await hasRoom(ctx, team, user?._id, args.tests);
     const today = await ctx.db.query("limits").withIndex("by_key", (q) => q.eq("key", `runs:${team._id}`)).unique();
     if (today && today.resetsAt > Date.now() && today.count + args.tests > MOST_A_DAY) fail("slow_down", TOO_MANY_TODAY);
@@ -615,13 +648,14 @@ const FIRST_KINDS = ["website", "page", "newsletter", "coldEmail", "searchAd"];
 /**
  * Hands the oldest waiting test to a runner, or one whose runner went silent. `kinds` is what this runner can play: the types of test,
  * "website" for one without a type, and "panel" for tests played by a panel. A campaign's page needs a runner that also plays "sequence": an older one
- * doesn't know who sent its visitors. A competitor watch's test needs one that says "polite": an older one would visit without asking robots.txt.
- * It waits a day for that, then ends. Any other test stays in line for a runner that can.
+ * doesn't know who sent its visitors. A competitor watch's test, or any other polite one, needs one that says "polite": an older one would visit without asking robots.txt.
+ * It waits a day for that, then ends. A translated page needs one that says "translated": an older one would test it as any other page. Any other test stays in line for a runner that can.
  */
 export const claim = internalMutation({
   args: { kinds: v.optional(v.array(v.string())) },
   handler: async (ctx, args) => {
-    const kinds = new Set(args.kinds ?? FIRST_KINDS), plays = (run: Doc<"runs">) => kinds.has(run.subject ?? "website") && (!run.panel || kinds.has("panel")) && (run.relation !== "campaign" || !run.side || kinds.has("sequence")) && (!byWatch(run) || kinds.has("polite"));
+    const kinds = new Set(args.kinds ?? FIRST_KINDS), plays = (run: Doc<"runs">) => kinds.has(run.subject ?? "website") && (!run.panel || kinds.has("panel")) && (run.relation !== "campaign" || !run.side || kinds.has("sequence")) && (!(byWatch(run) || run.polite) || kinds.has("polite")) && (!run.translated || kinds.has("translated"));
+    await hear(ctx, args.kinds ?? []);
     const now = Date.now(), spent: Spent = { read: 0 }, MOST = 200;
     const all = async (status: "running" | "paused") => {
       const rows: Doc<"runs">[] = [];

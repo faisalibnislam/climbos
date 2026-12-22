@@ -1,7 +1,7 @@
 // Lets a chat app such as ChatGPT or Claude Desktop answer for the visitors and the analyst. The run's rules stay in the engine: this only swaps who replies.
 import shared from "../shared/engine.json" with { type: "json" };
 import { noGrade, unnoticed } from "./ad.ts";
-import { ClaudeError, type Brain, type Reply, type Request } from "./claude.ts";
+import { ClaudeError, NOT_BY_CHAT, type Brain, type Reply, type Request } from "./claude.ts";
 import { plural } from "./figures.ts";
 import { problem, type Schema } from "./schema.ts";
 import { scorecard } from "./scoring.ts";
@@ -26,6 +26,8 @@ export class ChatBrain implements Brain {
   constructor(private idle = 15 * 60_000) {}
 
   send(r: Request, signal: AbortSignal): Promise<Reply> {
+    // A chat app has no tool for this question, and climbOS never pays for its test.
+    if (r.search) return Promise.reject(new ClaudeError(NOT_BY_CHAT, { stopsRun: true }));
     const turn = this.last.then(() => this.ask(r, signal));
     this.last = turn.catch(() => {});
     return turn;

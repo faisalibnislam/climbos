@@ -2,14 +2,16 @@
 // The New test form for a newsletter, a cold email or a press release: its subject line and sender, the email itself (pasted, a file or a link),
 // the brand's website and the quick check. An added .eml fills in what is still empty; the server reads the email again when it starts.
 import { cut } from "@climbos/cloud/cut";
-import { KINDS, webAddress, type SubjectType } from "@climbos/engine";
+import { KINDS, MOMENT_TITLES, MOMENTS, webAddress, type SubjectType } from "@climbos/engine";
 import { addressWhy } from "@/lib/subject-lines";
 import { refuseFile, typeLook } from "@/lib/test-types";
 import { docWhy, hasDocForm } from "@/lib/doc-draft";
+import { hasMoreForm, moreWhy } from "@/lib/more-draft";
+import { ADDRESS, MOST_NAMED, moreTrouble } from "@/lib/more-words";
 import { applyTemplate, templatesFor } from "@/lib/templates";
 import { canRetry, mimeOf } from "@/lib/uploads";
 import { FileDrop } from "@/ui/file-drop";
-import { Card, Field, Icon, Row, Segmented, Switch, TextArea, Tiles } from "@/ui/kit";
+import { Card, Field, Icon, Row, Segmented, Switch, TextArea, Tiles, type IconName } from "@/ui/kit";
 import { draft, type Draft, type DraftSubject } from "./app";
 import { sceneOf, socialWhy } from "@/lib/social-draft";
 import { adWhy, isSerp } from "./new-test-ad";
@@ -17,8 +19,6 @@ import { PageForm, pageOf, pageWhy } from "./new-test-types";
 
 /** Whether readers find this type of test in an inbox. */
 export const isInbox = (type: SubjectType) => Boolean(KINDS[type]?.inbox);
-/** name@domain.tld, with letters of any language in the domain: the rule the server uses. */
-const ADDRESS = /^[^\s@<>()[\]",;:]+@(?:[\p{L}\p{N}](?:[\p{L}\p{N}-]*[\p{L}\p{N}])?\.)+(?:\p{L}{2,}|xn--[a-z0-9-]+)$/iu;
 /** Subdomains that only send mail, such as mail.shop.com: the website is the domain under them. */
 const SENDING = /^(?:mail|email|e|em|news|newsletters?|mailer|mg|send|marketing)\./;
 
@@ -66,6 +66,8 @@ export function emailWhy(d: Draft): string | null {
   const s = pageOf(d);
   if (!s || !isInbox(s.type)) return null;
   const from = s.fields?.fromAddress?.trim() ?? "", link = s.link?.trim() ?? "";
+  const early = s.type === "productEmail" ? moreTrouble({ type: s.type, files: [], fields: s.fields ?? {} }) : null;
+  if (early) return early;
   if (!s.title.trim()) return "Add the subject line.";
   if (!from) return "Type the address this email is sent from.";
   if (!ADDRESS.test(from)) return addressWhy(s.type);
@@ -79,10 +81,10 @@ export function emailWhy(d: Draft): string | null {
   if (!webAddress(d.address)) return "Type the website this is for.";
   return null;
 }
-/** Why the test being prepared can't start because of its subject, or null: an email's question for an email, an ad's for an ad, a page's for a page. */
-export function subjectWhy(d: Draft): string | null {
+/** Why the test being prepared can't start because of its subject, or null. `people` is how many take part: an email's question for an email, an ad's for an ad, a page's for a page. */
+export function subjectWhy(d: Draft, people?: number): string | null {
   const s = pageOf(d);
-  return !s ? null : isInbox(s.type) ? emailWhy(d) : isSerp(s.type) ? adWhy(d) : sceneOf(s.type) ? socialWhy(d) : hasDocForm(s.type) ? docWhy(d) : pageWhy(d);
+  return !s ? null : hasMoreForm(s.type) ? moreWhy(d, people) : isInbox(s.type) ? emailWhy(d) : isSerp(s.type) ? adWhy(d) : sceneOf(s.type) ? socialWhy(d) : hasDocForm(s.type) ? docWhy(d) : pageWhy(d);
 }
 
 type FormProps = { d: Draft; set: (part: Partial<Draft>) => void; add: (files: File[]) => void; remove: (key: string) => void; retry?: (key: string) => void };
@@ -94,13 +96,18 @@ export function SubjectForm(p: FormProps) {
 
 const LIMITS = ".eml or .html, up to 10 MB";
 const ACCEPT = [".eml", "message/rfc822", ".html", ".htm", "text/html"];
+/** What the reader did just before, for each moment. */
+const ARRIVES: Record<(typeof MOMENTS)[number], { note: string; icon: IconName }> = {
+  welcome: { note: "They have just signed up", icon: "user-plus" }, receipt: { note: "They have just bought something", icon: "credit-card" }, reset: { note: "They asked for a new password", icon: "key" },
+  trial: { note: "It ends in three days", icon: "calendar-clock" }, shipped: { note: "They ordered two days ago", icon: "paper-plane" }, other: { note: "Readers are told nothing first", icon: "envelope" },
+};
 const FORMATS = [{ id: "text", title: "Paste text" }, { id: "html", title: "Paste HTML" }] as const;
 /** A field with its name above it, as forms show them. A click on the name focuses the field; screen readers hear the field's own label, once. */
 const Labelled = ({ title, children }: { title: string; children: React.ReactNode }) => <label className="flex min-w-0 flex-col gap-1"><span aria-hidden="true" className="text-ui font-medium">{title}</span>{children}</label>;
 
 /** What an email test shows its readers, which website it belongs to, and the quick check. */
 export function EmailForm({ d, set, add, remove, retry }: FormProps) {
-  const s = pageOf(d)!, press = s.type === "pressRelease", sentFrom = press ? "Sent from" : "From address", fields = s.fields ?? {}, url = webAddress(d.address), html = fields.format === "html";
+  const s = pageOf(d)!, product = s.type === "productEmail", press = s.type === "pressRelease", sentFrom = press ? "Sent from" : "From address", fields = s.fields ?? {}, url = webAddress(d.address), html = fields.format === "html";
   const change = (part: Partial<DraftSubject>) => set({ subject: { ...s, ...part } });
   const field = (k: string, v: string) => change({ fields: { ...fields, [k]: v } });
   // The latest draft, since an .eml is read after the person may have typed more or looked at another type.
@@ -117,13 +124,21 @@ export function EmailForm({ d, set, add, remove, retry }: FormProps) {
   const site = () => { const from = draft.now.subject?.fields?.fromAddress ?? ""; if (!draft.now.address.trim() && ADDRESS.test(from.trim())) set({ address: senderSite(from) }); };
   const templates = templatesFor(s.type), picked = templates.find((t) => t.id === d.template);
   // A template only sets who reads and how; the email, the website and the sender stay as typed.
-  const start = (id: string) => { const t = templates.find((x) => x.id === id); if (t) { const { set: group, sets, count, devices, kind, limit, confirm, template } = applyTemplate(d, t); set({ set: group, sets, count, devices, kind, limit, confirm, template }); } };
+  const start = (id: string) => { const t = templates.find((x) => x.id === id); if (t) { const { set: group, sets, count, devices, kind, limit, confirm, template, subject } = applyTemplate(d, t); set({ set: group, sets, count, devices, kind, limit, confirm, template, ...(t.fields ? { subject } : {}) }); } };
   return (
     <>
       {templates.length > 0 && <section className="flex flex-col gap-2">
         <h2 className="text-section-title">Start from a template</h2>
-        <p className="text-meta text-fg-2">Sets who reads it and how. Your {press ? "release" : "email"} stays as typed.</p>
+        <p className="text-meta text-fg-2">Sets who reads it{product ? ", when it arrives" : ""} and how. Your {press ? "release" : "email"} stays as typed.</p>
         <Tiles<string> label="Start from a template" value={picked?.id ?? ""} onChange={start} options={templates.map((t) => ({ id: t.id, title: t.title, note: t.note, icon: t.quick ? "bolt" : typeLook(s.type).icon }))} />
+      </section>}
+      {product && <section className="flex flex-col gap-3">
+        <h2 className="text-section-title">When does it arrive?</h2>
+        <Tiles<string> label="When does it arrive?" columns={3} value={fields.moment ?? ""} onChange={(moment) => set({ subject: { ...s, fields: { ...fields, moment } }, template: undefined })} options={MOMENTS.map((id) => ({ id, title: MOMENT_TITLES[id], ...ARRIVES[id] }))} />
+        <div className="flex flex-col gap-1">
+          <Labelled title="Your brand’s name (optional)"><Field label="Your brand’s name" placeholder="Such as Larkfield" maxLength={MOST_NAMED} value={fields.company ?? ""} onChange={(v) => field("company", v)} /></Labelled>
+          <p className="text-meta text-fg-2">Readers are told who they signed up with or bought from. Without a name it is the website.</p>
+        </div>
       </section>}
       <section className="flex flex-col gap-3">
         <h2 className="text-section-title">{press ? "The release" : "The email"}</h2>

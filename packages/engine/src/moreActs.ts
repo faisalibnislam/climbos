@@ -83,7 +83,7 @@ export function shelfSummary(run: Run): ShelfSummary | null {
 
 // An AI assistant's answers.
 /** `at` is when the first was asked. `mayMiscount` is a brand that is also an everyday word, so a sentence starting with it counts as naming it. */
-export type AnswerSummary = { asked: number; named: number; first: number; searched: number; rivals: { name: string; answers: number; first: number }[]; at: string; model: string; mayMiscount: boolean; people: { persona: Persona; question: string; named: boolean; intent: Intent | null }[] };
+export type AnswerSummary = { asked: number; named: number; first: number; searched: number; rivals: { name: string; answers: number; first: number }[]; at: string; model: string; mayMiscount: boolean; people: { persona: Persona; question: string; named: boolean; intent: Intent | null }[]; /** Those the assistant gave no answer, who are in no count. */ leftOut: { persona: Persona; question: string; why: string }[] };
 export function answerSummary(run: Run): AnswerSummary | null {
   if (typeOf(run.setup) !== "aiAnswer") return null;
   const { brand, rivals } = readAsk(run.setup.subject!), got = run.visits.flatMap((v) => { const a = run.answers?.[v.id]; return a ? [{ v, a }] : []; });
@@ -94,6 +94,7 @@ export function answerSummary(run: Run): AnswerSummary | null {
     rivals: rivals.map((name) => ({ name, answers: got.filter(({ a }) => mentions(a.answer, name) > 0).length, first: firsts.filter((f) => f === name).length })),
     at: got.map(({ a }) => a.at).sort()[0]!, model: got[0]!.a.model, mayMiscount: ordinaryName(brand, got.map(({ a }) => a.answer)),
     people: got.map((g) => ({ persona: g.v.persona, question: g.a.question, named: named(g), intent: g.v.interview?.intent ?? null })),
+    leftOut: run.visits.flatMap((v) => ("failed" in v.status && !run.answers?.[v.id] ? [{ persona: v.persona, question: v.situation, why: v.status.failed._0 }] : [])),
   };
 }
 
@@ -108,13 +109,23 @@ const wordsIn = (s: string) => (bare(s).match(/[\p{L}\p{N}\p{M}]+/gu) ?? []).map
 const LOOSE = new Set(wordsIn("the a an one ones page pages piece pieces text texts part section copy email mail post message our your their this that it its of on for in"));
 const ALIKE = /^(?:they|the pieces|these|those|it)?\s*(?:were |was |are )?(?:all|everything|both)\b.*\b(?:alike|same|similar|consistent|one (?:person|voice|writer))\b/;
 /** Whether an answer says that nothing sounded different. "None except the second" doesn't. */
+/** "I didn't notice any difference", and "no sentence stood out". Whole answers only, so a sentence that goes on to name a change is still heard. */
+const UNNOTICED = /^(?:i|we) (?:really |honestly )?(?:didn't|did not|couldn't|could not|don't|do not|can't|cannot) (?:really )?(?:notice|hear|see|find|spot|feel|sense|detect|tell)(?: (?:any|a|the|much|of|real|big|clear)){0,3} (?:differences?|changes?|shifts?|one)(?: (?:in|of) (?:the )?(?:voice|tone|style|writing))?(?: (?:at all|anywhere|between (?:them|the pieces)))?$/;
+const UNMARKED = /^(?:no|not a|not one)(?: (?:one|single|particular))? (?:sentence|line|word|phrase|part|page|piece|text|email|section)s? (?:really )?(?:stood out|stands out|stuck out|sounded (?:different|off|odd|wrong|strange|out of place))(?: (?:to me|at all|as different))*$/;
 const silent = (s: string) => {
-  const t = bare(s).replace(/[^\p{L}\p{N}\p{M}']+/gu, " ").trim();
-  return !t || (!/\b(?:except|but|apart|aside|besides|other than|though|although|however)\b/.test(t) && (/^(?:none|nothing|nope|neither|na|n a|not any)\b|^no(?: (?:pieces?|changes?|differences?))?$|^no one piece\b/.test(t) || ALIKE.test(t)));
+  const t = bare(s).replace(/[^\p{L}\p{N}\p{M}']+/gu, " ").trim().replace(/^no (?=they |these |those |it |all |everything |both |the pieces |nothing|none|i |we )/, "");
+  return !t || (!/\b(?:except|but|apart|aside|besides|other than|though|although|however)\b/.test(t) && (/^(?:none|nothing|nope|neither|na|n a|not any)\b|^no(?: (?:pieces?|changes?|differences?))?$|^no one piece\b/.test(t) || ALIKE.test(t) || UNNOTICED.test(t) || UNMARKED.test(t)));
 };
+/** Up to where an answer turns to the other pieces: "Only Terms sounded off, the rest sounded normal". */
+const upToRest = (t: string) => t.split(/[,;.:]|\s[-–—]\s|\b(?:while|whereas|but)\b|\band (?=(?:the (?:others?|rest)|all|every|everything|everyone)\b)/)[0]!;
+/** "Only Home sounded normal" names the one piece that was right, so it says nothing against it. "Only Home didn't sound normal" does. */
+const praised = (said: string, t = upToRest(said)) => /\bonly\b/.test(t) && /\b(?:normal|natural|right|fine|ok|okay|good|human|consistent|like (?:you|us|them|the (?:company|brand|others|rest)))\b/.test(t) && !/n't\b|\bnot\b|\b(?:less|never)\b/.test(t);
 /** The pieces an answer names, by their places: by title, or by words only that piece's title has when it says nothing else. None when it isn't clear which is meant. */
 function placed(item: string, titles: string[]): number[] {
-  const text = bare(item), named = titles.filter((t) => mentions(text, t)), longest = named.filter((t) => !named.some((o) => o !== t && mentions(o, t)));
+  const text = bare(item);
+  // A title can hold a comma or an “and” of its own.
+  if (praised(titles.reduce((s, t) => (t ? s.replaceAll(t, " it ") : s), text))) return [];
+  const named = titles.filter((t) => mentions(text, t)), longest = named.filter((t) => !named.some((o) => o !== t && mentions(o, t)));
   if (longest.length) {
     if (longest.length > 1 && /\b(?:or|either)\b/.test(longest.reduce((s, t) => s.replaceAll(t, " "), text))) return [];
     // "Everything except the careers page" names it and means the others.
@@ -197,15 +208,15 @@ function part(run: Run, from?: FaceSource, assistant?: string): Part | null {
     const halted = done.filter((v) => !shelfActs(v).opened && stoppedByLimit(run.setup, v)).length;
     return {
       heading: `What ${kind.readers} did`, note: `${shown} One person can be in several rows.`,
-      body: `${shelf.opened ? "" : isFinding(run) ? finding("Nobody opened it.") : "<p><b>Nobody opened it.</b></p>"}${units([row("Opened it", shelf.opened, of), ...(known ? [row("Passed over it", passed, of)] : []), app ? row("Pressed Get", shelf.got, of) : row("Kept watching", shelf.watched, of), row("Opened others", shelf.others, of)])}${notes([leftNote(run), halted > 0 && `The study’s step limit ended ${plural(halted, "visit")} before it was opened. That isn’t giving up.`, "Its place varied from person to person."])}`,
+      body: `${shelf.opened ? "" : isFinding(run) ? finding("Nobody opened it.") : "<p><b>Nobody opened it.</b></p>"}${units([row("Opened it", shelf.opened, of), ...(known ? [row("Passed over it", passed, of)] : []), app ? row("Pressed Get", shelf.got, of) : row("Kept watching", shelf.watched, of), row("Opened others", shelf.others, of)])}${notes([shelf.opened > 0 && `Its ${app ? "icon" : "thumbnail"} is the only real one: the other ${app ? "apps" : "videos"} have drawings. It catches the eye more than it would in a real ${kind.place}, so the share who opened it is likely too high.`, leftNote(run), halted > 0 && `The study’s step limit ended ${plural(halted, "visit")} before it was opened. That isn’t giving up.`, "Its place varied from person to person."])}`,
     };
   }
   if (answer) {
-    const { brand } = readAsk(run.setup.subject!), n = answer.asked, day = new Intl.DateTimeFormat("en-US", { dateStyle: "long", timeZone: "UTC" }).format(new Date(answer.at));
+    const { brand } = readAsk(run.setup.subject!), n = answer.asked, lost = answer.leftOut.length, day = new Intl.DateTimeFormat("en-US", { dateStyle: "long", timeZone: "UTC" }).format(new Date(answer.at));
     const people = answer.people.map((p) => quote(`“${e(p.question)}”<br>${p.named ? "The answer named it" : "The answer didn’t name it"}${p.named && p.intent ? `. Would they look it up? ${e(title("intent", p.intent))}` : ""}`, p.persona, from)).join("");
     return {
-      heading: "What the assistant said", note: `${plural(n, "question")}, ${n === 1 ? "one answer" : `${n} answers`}.${n === of ? "" : ` ${of} ${of === 1 ? "person" : "people"} finished.`}`,
-      body: `${answer.named ? "" : finding("The assistant never named it.")}${units([row(`Named ${brand}`, answer.named, n), row("Named it first", answer.first, n), ...answer.rivals.map((r) => row(`Named ${r.name}`, r.answers, n, `${r.answers} of ${n}, first in ${r.first}`)), row("Searched the web", answer.searched, n)])}<h3>What each person asked</h3>${people}${notes([answer.mayMiscount && `“${brand}” is also an everyday word, so these counts may be off. Read the answers to be sure.`, `Asked on ${day}. The answers came from ${assistant ?? answer.model}.`])}`,
+      heading: "What the assistant said", note: `${plural(n + lost, "question")}, ${n === 1 ? "one answer" : `${n} answers`}.${n === of ? "" : ` ${of} ${of === 1 ? "person" : "people"} finished.`}`,
+      body: `${answer.named ? "" : finding("The assistant never named it.")}${units([row(`Named ${brand}`, answer.named, n), row("Named it first", answer.first, n), ...answer.rivals.map((r) => row(`Named ${r.name}`, r.answers, n, `${r.answers} of ${n}, first in ${r.first}`)), row("Searched the web", answer.searched, n)])}<h3>What each person asked</h3>${people}${answer.leftOut.map((p) => quote(`“${e(p.question)}”<br>${e(p.why)}`, p.persona, from)).join("")}${notes([lost > 0 && `${lost} ${lost === 1 ? "person" : "people"} ${lost === 1 ? "was" : "were"} left out, because the assistant gave them no answer. They aren’t counted above.`, answer.mayMiscount && `“${brand}” is also an everyday word, so these counts may be off. Read the answers to be sure.`, `Asked on ${day}. The answers came from ${assistant ?? answer.model}.`])}`,
     };
   }
   if (voice?.pieces.length) {

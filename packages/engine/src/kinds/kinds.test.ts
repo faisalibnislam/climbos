@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { byLimit, COMING, docScene, DOCUMENTS, KINDS, kindOf, socialScene, hiddenAs, leaveTitle, startable } from "./index.ts";
+import { byLimit, COMING, isMore, MORE, docScene, DOCUMENTS, KINDS, kindOf, socialScene, hiddenAs, leaveTitle, startable } from "./index.ts";
 import { opening, promptsMark } from "../prompts.ts";
 import { Analyst } from "../analyst.ts";
 import type { Brain, Request } from "../claude.ts";
@@ -605,10 +605,11 @@ Being honest`);
   });
 
   it("every kind with its words can be started, the documents too", () => {
-    expect(COMING).toEqual([...SEVEN]);
-    expect(DOCUMENTS).toEqual([...DOCS]);
-    for (const type of ["website", "page", "newsletter", "coldEmail", "searchAd", ...FIVE, ...DOCS] as const) expect(startable(type)).toBe(true);
-    for (const type of [...SEVEN, "campaign", "toString", ""]) expect(startable(type)).toBe(false);
+    expect(COMING).toEqual([]);
+    expect([DOCUMENTS, MORE]).toEqual([[...DOCS], [...SEVEN]]);
+    expect(["website", "deck", "toString", undefined, ...SEVEN].map(isMore)).toEqual([false, false, false, false, ...SEVEN.map(() => true)]);
+    for (const type of ["website", "page", "newsletter", "coldEmail", "searchAd", ...FIVE, ...DOCS, ...SEVEN] as const) expect(startable(type)).toBe(true);
+    for (const type of ["campaign", "toString", ""]) expect(startable(type)).toBe(false);
   });
 
   it("documents have their own check areas, a screen reader and an end by the clock", () => {
@@ -625,8 +626,8 @@ Being honest`);
     const shape = {
       sequence: { noun: "email sequence", plural: "email sequences", reader: "reader", readers: "readers", place: "inbox", inbox: "personal", wants: ["work", "media"], steps: 56, daySteps: 8, parts: ["subject", "body", "ask", "sequence"], caveat: "Simulated readers are good at finding problems. They don’t predict open rates, replies or sales, and a few minutes stand in for days." },
       productEmail: { noun: "product email", plural: "product emails", reader: "reader", readers: "readers", place: "inbox", inbox: "personal", wants: ["media"], caveat: "Simulated readers are good at finding problems. They don’t predict open rates or what customers do next." },
-      appListing: { noun: "app listing", place: "app store", plural: "app listings", reader: "shopper", readers: "shoppers", studyName: "app search study", describe: "You describe app listings for an app search study.", wants: ["media"], scene: "shelf", rotates: true, parts: ["title", "icon", "screenshots", "description"], caveat: "Simulated shoppers are good at finding problems. They don’t predict installs or ratings." },
-      youtube: { noun: "video", place: "video app", plural: "videos", reader: "viewer", readers: "viewers", studyName: "viewing study", describe: "You describe a video's title, thumbnail and opening for a viewing study.", wants: ["media"], scene: "shelf", rotates: true, parts: ["title", "thumbnail", "opening", "description"], caveat: "Simulated viewers are good at finding problems. They don’t predict views, click-through rate or watch time." },
+      appListing: { noun: "app listing", place: "app store", plural: "app listings", reader: "shopper", readers: "shoppers", studyName: "app search study", describe: "You describe app listings for an app search study.", wants: ["media"], scene: "shelf", rotates: true, parts: ["title", "icon", "screenshots", "description"], caveat: "Simulated shoppers are good at finding problems. They don’t predict installs or ratings. The icon under test is the only real one among drawings, so it catches the eye more than it would in a real app store, and the share who opened it is likely too high." },
+      youtube: { noun: "video", place: "video app", plural: "videos", reader: "viewer", readers: "viewers", studyName: "viewing study", describe: "You describe a video's title, thumbnail and opening for a viewing study.", wants: ["media"], scene: "shelf", rotates: true, parts: ["title", "thumbnail", "opening", "description"], caveat: "Simulated viewers are good at finding problems. They don’t predict views, click-through rate or watch time. The thumbnail under test is the only real one among drawings, so it catches the eye more than it would in a real video app, and the share who opened it is likely too high." },
       aiAnswer: { noun: "AI answer", place: "assistant", plural: "AI answers", reader: "buyer", readers: "buyers", studyName: "buying study", describe: "You describe what an AI assistant answered for a buying study.", wants: ["work", "media"], scene: "paper", rotates: true, asks: true, steps: 12, parts: ["answer"], caveat: "This is what one AI assistant answered on one day. Other assistants, and this one on another day, may answer differently. Simulated buyers don’t predict sales." },
       brandVoice: { noun: "set of pieces", place: "page", plural: "sets of pieces", reader: "customer", readers: "customers", studyName: "reading study", describe: "You describe pieces of a company's writing for a reading study.", wants: ["media"], scene: "paper", parts: ["tone"], caveat: "Simulated customers are good at noticing a change of voice. They don’t predict what customers think of the brand." },
       support: { noun: "support reply", plural: "support replies", reader: "customer", readers: "customers", studyName: "support study", describe: "You describe customer support replies for a support study.", wants: [], scene: "paper", rotates: true, steps: 10, parts: ["solution", "tone"], caveat: "Simulated customers are good at finding unclear or cold replies. They don’t predict satisfaction scores." },
@@ -746,7 +747,8 @@ Being honest`);
     expect(made("appListing")).toBe(`The study made the store, the other apps and their order.${rest}store or the others.`);
     expect(made("youtube")).toBe(`The study made the video app, the other videos and their order.${rest}video app or the others.`);
     expect(made("aiAnswer")).toBe("The study made the page around the answer. The answer itself was written by an AI assistant, not by the brand, so report what it says and never how it is written.");
-    for (const type of ["brandVoice", "support"] as const) expect(made(type)).toBe("The study made the page around the text. Don't report problems with it.");
+    expect(made("support")).toMatch(/^The study made the page around the text\. Don't report problems with it\. Words in square brackets/);
+    expect(made("brandVoice")).toBe("The study made the page around the text. Don't report problems with it.");
     for (const type of ["sequence", "productEmail"] as const) expect(made(type)).toBe(made("pressRelease"));
   });
 
@@ -759,7 +761,7 @@ Being honest`);
 
   it("the seven mark their own words", () => {
     const marks = SEVEN.map((type) => promptsMark({ ...site, subject: subjectOf(type) }));
-    expect(marks).toEqual(["09b5a6917d549c0d", "1f65b3c93b7bc375", "32dddf0311d5c91f", "0cd3459880ecc384", "20de25f031dd25f8", "f9e32b1b4518fe73", "ea6776e9bc9a3179"]);
+    expect(marks).toEqual(["09b5a6917d549c0d", "1f65b3c93b7bc375", "32dddf0311d5c91f", "0cd3459880ecc384", "20de25f031dd25f8", "f9e32b1b4518fe73", "8bd6964b75312f0b"]);
     const pinned = ["1b556a5b8b6d6533", "7136afd0365bde2c", "97b5ef5a602ee94a", "ac038b97024b3893", "e1ab6bc03d6c94c0", "d9ae87c85dd31034", "5b3ce265ffa2703d", "9c0140d9ec4dde59", "1466252c12f58744", "17db937b8ce0b5e7", "7205e1ae345bce92", "e25f0c8556201631", "0d2d01440e2478c4", "e0f06a1eb6106a1e", "2801131a4300e59e"];
     expect(new Set([...marks, ...pinned]).size).toBe(22);
     for (const type of SEVEN) expect(() => KINDS[type]!.closing?.({ type: "searchAd", title: "", files: [], fields: {} })).not.toThrow();

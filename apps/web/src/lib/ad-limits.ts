@@ -11,8 +11,8 @@ type Pays = { use: { prepare: string }; pays?: string | null };
 const BOARD_OUT = 6000;
 /** The most writing a results page can cost the team, in dollars of what it pays with. */
 export const pageCost = ({ use, pays }: Pays) => mostCost(use.prepare) * (pays && pays !== "credit" ? 1 : 1.5);
-/** The most the one writing call before a test of this type can cost the team: a search ad's results page, a job post's other posts, or nothing. */
-export const writingCost = (type: string | undefined, t: Pays) => (type === "searchAd" ? pageCost(t) : type === "jobPost" ? estimateText(t.use.prepare, MOST_IN, BOARD_OUT) * (t.pays && t.pays !== "credit" ? 1 : 1.5) : 0);
+/** The most the one writing call before a test of this type can cost the team: a search ad's results page, a job post's other posts, the other apps or videos around a listing or a video, or nothing. */
+export const writingCost = (type: string | undefined, t: Pays) => (type === "searchAd" ? pageCost(t) : type === "jobPost" ? estimateText(t.use.prepare, MOST_IN, BOARD_OUT) * (t.pays && t.pays !== "credit" ? 1 : 1.5) : /* Like a results page: server/shelf.ts answers with 4,000 tokens at most. */ type === "appListing" || type === "youtube" ? pageCost(t) : 0);
 /**
  * One test's share of a search ad's or a job post's spending limit, and the model that writes the results page or the other posts. What writing it can cost comes off
  * the limit first, so the page and every test together stay under it. When that leaves too little, nothing is written.

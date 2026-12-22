@@ -67,6 +67,13 @@ describe("the checks of support replies", () => {
     expect(warns(all)).toEqual(["never", "answer", "next", "length", "placeholders"]);
     expect([get(all, "never")!.detail, get(all, "answer")!.examples, get(all, "next")!.examples, get(all, "length")!.examples, get(all, "placeholders")!.examples]).toEqual(["Found “unfortunately” in reply 2.", ["Reply 2"], ["Reply 2", "Reply 3"], ["Reply 2: 6 words", expect.stringMatching(/^Reply 3: \d+ words$/)], ["Reply 2: {{first_name}}", "Reply 3: [CUSTOMER NAME]"]]);
   });
+  it("know what happens next from what a customer can do or expect, and are silent when unsure", () => {
+    const next = (reply: string) => get(support([{ asked: "Where is it?", reply }]), "next")!;
+    for (const reply of ["Use the link on the sign-in page to choose a new password.", "A new jacket is on its way to you and you don’t need to send the old one back.", "Your refund of $20 was sent today and should show in your account tomorrow.", "Hold the button for five seconds, then open the app and choose Reset.", "Sorry about that. You’ll have it back on Friday.", "I’m sorry it broke. Just let us know which colour you want."]) expect([reply, next(reply).result]).toEqual([reply, "pass"]);
+    // An answer that needs nothing more isn't a problem.
+    for (const reply of ["Yes, the shop is open on Boxing Day from 10 to 4.", "The lamp is 40 cm tall and the cable is black."]) expect([reply, next(reply).result]).toEqual([reply, "notChecked"]);
+    expect(next("Thank you for your message. We are sorry that the kettle was broken.")).toMatchObject({ result: "warning", detail: "We found no words that say what happens next or what the customer can do." });
+  });
   it("look for words only where they can", () => {
     const all = support([{ asked: "Wo ist mein Paket geblieben?", reply: "Ihr Paket ist geblieben, wo es war, und niemand weiß, warum das so ist oder was wir da machen." }]);
     expect(results(all, "answer", "next")).toEqual(["pass", "notChecked"]);

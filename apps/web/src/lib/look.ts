@@ -2,10 +2,12 @@
 // The server reads the file again when the test starts; this only saves the wait.
 import { isPicture, isVideo, KINDS, MOST_VIDEO_SECONDS, type SubjectType } from "@climbos/engine";
 import { pictureSize } from "@climbos/scenes/picture";
-import { mimeOf } from "@climbos/cloud/uploads";
+import { cut } from "@climbos/cloud/cut";
+import { EMAILS, mimeOf } from "@climbos/cloud/uploads";
+import { MOST_NAMED, noSubject } from "./more-words";
 import { videoLength } from "./video-length";
 
-export type Seen = { /** Why it can't be used. */ refused?: string; /** A picture's width and height. */ pixels?: [number, number]; /** Something to know about it, though it may work. */ note?: string };
+export type Seen = { /** Why it can't be used. */ refused?: string; /** A picture's width and height. */ pixels?: [number, number]; /** Something to know about it, though it may work. */ note?: string; /** An email’s subject line and the address it is from. */ subject?: string; from?: string };
 /** The largest picture each kind of scene shows. The server refuses anything larger, in the same words. */
 const SCENE = { side: 8000, pixels: 40_000_000 }, PAGE = { side: 30_000, pixels: 64_000_000 };
 /** Most pictures give their size this early; a photo with a long description needs the rest. */
@@ -18,8 +20,19 @@ const isHeic = (b: Uint8Array) => /^ftyp(hei[cfmsx]|hev[cmsx]|mif1|msf1)/.test(S
 const clock = (seconds: number) => { const all = Math.round(seconds); return `${Math.floor(all / 60)}:${String(all % 60).padStart(2, "0")}`; };
 
 /** Whether files of this type are looked at before they upload. */
-export const looks = (type: SubjectType, mime: string) => (KINDS[type]?.scene !== undefined && (isVideo(mime) || isPicture(mime))) || (type === "page" && isPicture(mime));
+export const looks = (type: SubjectType, mime: string) => (KINDS[type]?.scene !== undefined && (isVideo(mime) || isPicture(mime))) || (type === "page" && isPicture(mime)) || (type === "sequence" && EMAILS.includes(mime));
+/** Reads an email of a sequence for its subject line and sender. One that can’t be read here is left to the server, which says so. */
+async function lookEmail(file: File, html: boolean): Promise<Seen> {
+  try {
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    // Loaded only when an email is added, and without the cleaning code the server uses.
+    if (html) { const { decodeHtml } = await import("@climbos/email/read"), { titleOf } = await import("@climbos/email/html"); return { subject: cut(titleOf(decodeHtml(bytes)).replace(/\s+/g, " ").trim(), MOST_NAMED), from: "" }; }
+    const { parseEml } = await import("@climbos/email/parse"), e = await parseEml(bytes);
+    return e.subject.trim() ? { subject: e.subject.trim(), from: e.fromAddress.trim() } : { refused: noSubject(cut(file.name, 60), false) };
+  } catch { return {}; }
+}
 export async function look(file: File, type: SubjectType): Promise<Seen> {
+  if (type === "sequence") return await lookEmail(file, mimeOf(file.name, file.type) === "text/html");
   if (isVideo(mimeOf(file.name, file.type))) {
     const seconds = await videoLength(file);
     if (seconds === null) return { note: "Its length couldn’t be read here. If the test won’t start, export it again as an MP4 from a video app." };

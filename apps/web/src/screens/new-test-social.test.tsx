@@ -25,15 +25,15 @@ const version = (part: Partial<DraftSubject> = {}): DraftSubject => ({ type: "so
 beforeEach(() => { draft.now = blank(); });
 
 describe("the type picker", () => {
-  test("fifteen types in six named groups, each once, with a note that fits one line and one of them checked", () => {
+  test("twenty-two types in eight named groups, each once, with a note that fits one line and one of them checked", () => {
     expect(TYPE_GROUPS.map((g) => [g.title, g.types.map((t) => t.title)])).toEqual([
-      ["Website and pages", ["Website", "Page"]], ["Email", ["Newsletter", "Cold email"]], ["Ads", ["Search ad", "Social ad", "Banners"]], ["Social", ["Social post", "Profile"]], ["Documents", ["Deck", "Proposal", "One-pager", "Press release", "Job post"]], ["Design", ["Prototype"]],
+      ["Website and pages", ["Website", "Page"]], ["Email", ["Newsletter", "Cold email", "Email sequence", "Product email"]], ["Ads", ["Search ad", "Social ad", "Banners"]], ["Social", ["Social post", "Profile", "Video title and thumbnail"]], ["Documents", ["Deck", "Proposal", "One-pager", "Press release", "Job post"]], ["Stores and AI", ["App listing", "AI answer"]], ["Writing", ["Brand voice", "Support replies"]], ["Design", ["Prototype"]],
     ]);
     expect(TYPE_GROUPS.flatMap((g) => g.types)).toHaveLength(TYPES.length);
     // Two columns on a phone leave a note about 125 px. scripts/web-check.mjs measures them drawn.
     for (const t of TYPES) expect(t.short!.length, t.id).toBeLessThanOrEqual(20);
     const out = html(<TypePicker value="banner" onChange={() => {}} />);
-    expect(out.match(/role="radio"/g)).toHaveLength(15);
+    expect(out.match(/role="radio"/g)).toHaveLength(22);
     expect(out.match(/aria-checked="true"/g)).toHaveLength(1);
     expect(out.match(/tabindex="0"/gi)).toHaveLength(1);
     for (const g of TYPE_GROUPS) expect(out).toContain(`role="group" aria-label="${g.title}"`);

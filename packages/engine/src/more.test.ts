@@ -33,6 +33,9 @@ describe("a sequence", () => {
     const read = E.readSeries(subject("sequence", { files: [mail(1), file("logo.png", "image/png"), ...[2, 3, 4, 5, 6, 7, 8].map(mail)], fields: { inbox: "work", seed: "s" } }));
     expect(read.emails.map((f) => f.name)).toEqual([1, 2, 3, 4, 5, 6, 7].map((n) => `${n}.eml`));
     expect([read.inbox, read.seed, read.gaps.length]).toEqual(["work", "s", 7]);
+    // A typed subject stands beside its email. An empty line is one that has its own.
+    expect(E.readSeries(subject("sequence", { files: [1, 2, 3].map(mail), fields: { subjects: "\n Second \n" } })).subjects).toEqual(["", "Second", ""]);
+    expect(E.readSeries(subject("sequence", { files: [1, 2, 3].map(mail) })).subjects).toEqual(["", "", ""]);
     expect(E.readSeries(subject("sequence", { fields: { inbox: "press" } })).inbox).toBe("personal");
     expect(E.SERIES_STEPS).toBe(56);
   });
@@ -168,4 +171,16 @@ it("the free checks have nothing to say about nothing, and a campaign waits for 
   expect([E.voiceChecks(s), E.supportChecks(s), E.seriesChecks([], []), E.translatedChecks({ language: "de" }, [])]).toEqual([[], [], [], []]);
   const one = setup(s, 1);
   expect(E.campaignSetup(one, E.newRun("r", one))).toBe(one);
+});
+
+it("a sequence's visit is planned by its number of emails, and costs more than in proportion", () => {
+  expect([3, 5, 7].map(E.seriesSteps)).toEqual([{ likely: 15, most: 24 }, { likely: 25, most: 40 }, { likely: 35, most: E.SERIES_STEPS }]);
+  for (const m of E.models) {
+    const each = [12, ...[3, 5, 7].flatMap((n) => [E.seriesSteps(n).likely, E.seriesSteps(n).most])].map((steps) => E.perVisitor(m.id, { steps }));
+    expect(each[0]).toBe(E.perVisitor(m.id));
+    // Every screen seen before is read again at each step.
+    expect(each[6]! / each[0]!).toBeGreaterThan(56 / 12);
+  }
+  // What a reviewer worked out by hand at Opus's price.
+  expect([E.perVisitor("claude-opus-5-5"), E.perVisitor("claude-opus-5-5", { steps: 56 })].map((d) => d.toFixed(2))).toEqual(["0.25", "1.68"]);
 });

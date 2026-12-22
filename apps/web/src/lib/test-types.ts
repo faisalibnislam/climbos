@@ -1,10 +1,11 @@
 // What each type of test is called in the app, its icon, and the words its report uses. Later types come from the engine's KINDS and only need a line here.
 import { createContext, useContext } from "react";
-import { hostOf, isPicture, isVideo, kindOf, KINDS, startable, type Run, type Setup, type SubjectType } from "@climbos/engine";
+import { hostOf, isPicture, isVideo, kindOf, KINDS, MOST_SHOTS, SERIES, startable, type Run, type Setup, type SubjectType } from "@climbos/engine";
 import { EMAILS, MAX_SIZE, mimeOf, MOST_FILES } from "@climbos/cloud/uploads";
 import type { IconName } from "@/ui/icons";
 import { DOC_SHOWS, DOC_TITLES, isPaper, ONE_FILE } from "./doc-words";
 import { HEIC } from "./look";
+import { CLIP_FILES, LISTING_FILES } from "./more-words";
 
 type Look = { title: string; note: string; icon: IconName; /** The note under its name in the picker, short enough for one line. */ short?: string; /** What its scene can show, for refusals. */ shows?: string };
 const LOOKS: Partial<Record<SubjectType, Look>> = {
@@ -23,21 +24,21 @@ const LOOKS: Partial<Record<SubjectType, Look>> = {
   onePager: { title: DOC_TITLES.onePager, note: "Readers skim it for half a minute", short: "Skimmed quickly", icon: "file", shows: DOC_SHOWS.onePager },
   pressRelease: { title: "Press release", note: "Journalists find it in their inbox", short: "Sent to journalists", icon: "tower-broadcast", shows: ".eml or .html files, or pasted text" },
   jobPost: { title: "Job post", note: "Job seekers meet it among other posts", short: "On a job site", icon: "briefcase" },
-  sequence: { title: "Email sequence", note: "Readers get the emails over several days", icon: "envelopes-bulk", shows: ".eml or .html files" },
-  productEmail: { title: "Product email", note: "It arrives at the moment it would", icon: "envelope-circle-check", shows: ".eml or .html files, or pasted text" },
-  appListing: { title: "App listing", note: "Shoppers meet it among other apps", icon: "mobile-screen", shows: "pictures (PNG, JPEG, WebP or GIF)" },
-  youtube: { title: "Video title and thumbnail", note: "Viewers pick from a screen of videos", icon: "circle-play", shows: "one picture and one MP4 or MOV video" },
-  aiAnswer: { title: "AI answer", note: "What an AI assistant says when buyers ask", icon: "message-bot" },
-  brandVoice: { title: "Brand voice", note: "Customers read several pieces for a change of voice", icon: "feather" },
-  support: { title: "Support replies", note: "The customer who asked reads the reply", icon: "headset" },
+  sequence: { title: "Email sequence", note: "Readers get the emails over several days", short: "Over several days", icon: "envelopes-bulk", shows: ".eml or .html files" },
+  productEmail: { title: "Product email", note: "It arrives at the moment it would", short: "Welcome or receipt", icon: "envelope-circle-check", shows: ".eml or .html files, or pasted text" },
+  appListing: { title: "App listing", note: "Shoppers meet it among other apps", short: "Among other apps", icon: "mobile-screen", shows: "pictures (PNG, JPEG, WebP or GIF)" },
+  youtube: { title: "Video title and thumbnail", note: "Viewers pick from a screen of videos", short: "On a video screen", icon: "circle-play", shows: "one picture and one MP4 or MOV video" },
+  aiAnswer: { title: "AI answer", note: "What an AI assistant says when buyers ask", short: "When buyers ask it", icon: "message-bot" },
+  brandVoice: { title: "Brand voice", note: "Customers read several pieces for a change of voice", short: "Pieces side by side", icon: "feather" },
+  support: { title: "Support replies", note: "The customer who asked reads the reply", short: "Read by customers", icon: "headset" },
 };
 const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 export const typeLook = (type: SubjectType): Look => LOOKS[type] ?? { title: capital(KINDS[type]?.noun ?? type), note: "", icon: "file-lines" };
 /** Every type the New test page offers, website first: those that can be started. */
-export const TYPES = (Object.keys(KINDS) as SubjectType[]).filter(startable).map((id) => ({ id, ...typeLook(id) }));
+export const TYPES = (Object.keys(KINDS) as SubjectType[]).filter((id) => startable(id)).map((id) => ({ id, ...typeLook(id) }));
 
 /** The picker's groups, in the order people look for them. A type nobody has placed yet comes last, under More. */
-const GROUPS: [title: string, types: SubjectType[]][] = [["Website and pages", ["website", "page"]], ["Email", ["newsletter", "coldEmail"]], ["Ads", ["searchAd", "socialAd", "banner"]], ["Social", ["socialPost", "profile"]], ["Documents", ["deck", "proposal", "onePager", "pressRelease", "jobPost"]], ["Design", ["prototype"]]];
+const GROUPS: [title: string, types: SubjectType[]][] = [["Website and pages", ["website", "page"]], ["Email", ["newsletter", "coldEmail", "sequence", "productEmail"]], ["Ads", ["searchAd", "socialAd", "banner"]], ["Social", ["socialPost", "profile", "youtube"]], ["Documents", ["deck", "proposal", "onePager", "pressRelease", "jobPost"]], ["Stores and AI", ["appListing", "aiAnswer"]], ["Writing", ["brandVoice", "support"]], ["Design", ["prototype"]]];
 export const TYPE_GROUPS = [...GROUPS, ["More", TYPES.map((t) => t.id).filter((id) => !GROUPS.some(([, all]) => all.includes(id)))] as [string, SubjectType[]]]
   .map(([title, ids]) => ({ title, types: ids.flatMap((id) => TYPES.filter((t) => t.id === id)) })).filter((g) => g.types.length);
 
@@ -62,7 +63,8 @@ export function refuseFile(file: { name: string; size: number; type: string }, c
   const mime = mimeOf(file.name, file.type);
   if (KINDS[type]?.inbox) {
     if (!EMAILS.includes(mime)) return notShown(type);
-    if (count >= 1) return "An email test takes one file. Remove the other one first.";
+    if (type === "sequence" && count >= SERIES.most) return `A sequence takes up to ${SERIES.most} emails.`;
+    if (type !== "sequence" && count >= 1) return "An email test takes one file. Remove the other one first.";
     if (file.size > MOST_EMAIL) return `${file.name} is over 10 MB. An email can be 10 MB at most.`;
     return null;
   }
@@ -76,6 +78,8 @@ export function refuseFile(file: { name: string; size: number; type: string }, c
   if (scene === "article" && count >= 6 && isPicture(mime)) return "Add 1 to 6 banners.";
   if (scene === "profile" && count >= 9 && isPicture(mime)) return "A profile can show its 9 latest pictures.";
   if (scene === "screens" && mime === "application/pdf" && have.includes(mime)) return "A prototype can have one PDF at most.";
+  if (type === "appListing" && count > MOST_SHOTS && isPicture(mime)) return LISTING_FILES;
+  if (type === "youtube" && ((isVideo(mime) && have.some(isVideo)) || (isPicture(mime) && have.some(isPicture)))) return `${CLIP_FILES} Remove the other one first.`;
   if (count >= MOST_FILES) return `A test can have at most ${MOST_FILES} files.`;
   if (!KINDS[type]?.shows(mime)) return notShown(type);
   if (file.size > MAX_SIZE) return `${file.name} is over 25 MB. Files can be 25 MB at most.`;

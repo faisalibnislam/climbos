@@ -5,8 +5,9 @@ import { cut } from "@climbos/cloud/cut";
 import "server-only";
 import { randomUUID } from "node:crypto";
 import type { Args } from "@climbos/cloud/client";
-import { builtIn, estimate, FORMS, JOB_HOURS, JOB_WHERE, KINDS, replyText, textDoc, withFaces, type Block, type Brain, type Message, type Persona, type Request, type Schema } from "@climbos/engine";
+import { readExchanges, builtIn, FORMS, JOB_HOURS, JOB_WHERE, MOMENTS, KINDS, replyText, textDoc, withFaces, type Block, type Brain, type Message, type Persona, type Request, type Schema } from "@climbos/engine";
 import { writingCost } from "@/lib/ad-limits";
+import { testCost } from "@/lib/more-cost";
 import { cutNote, isPaper } from "@/lib/doc-words";
 import { cloud, CloudError, site } from "./cloud";
 import { act, answerOf, describePeople, gateway, writePeople } from "./people";
@@ -36,7 +37,7 @@ const FREE: Tool[] = [
 ];
 /** What waits for a yes. Calling one shows the person a card; the result says whether they agreed. */
 const ASKS: Tool[] = [
-  tool("start_test", "Starts a test of a website, or of something that belongs to a website: a page (pasted text, or a link to a PDF, picture or text file), a newsletter, a cold email, a search ad, a social ad or post, banners, a profile, a prototype, a proposal, a one-pager, a press release or a job post. Costs credit. Ask first about anything unclear (which website, what visitors should do, which group, how many).", {
+  tool("start_test", "Starts a test of a website, or of something that belongs to a website: a page (pasted text, or a link to a PDF, picture or text file), a newsletter, a cold email, a search ad, a social ad or post, banners, a profile, a prototype, a proposal, a one-pager, a press release, a job post, a product email, what an AI assistant answers or a brand's voice. Costs credit. Ask first about anything unclear (which website, what visitors should do, which group, how many).", {
     website: s("The address to test. For a page: the website of the brand it belongs to"), mode: oneOf(["blind", "motivation", "task"], "blind: visitors look around as they would; motivation: they arrive with a reason; task: they try to do something. Page tests use reasons to read; task is for websites and prototypes, and blind also for documents."),
     task: s("For motivation or task: the reason or the task, in a sentence"), devices: oneOf(["mixed", "desktop", "phone"], "Default mixed"),
     group_id: s("A visitor group's id from list_groups. Default: Everyday people"), visitors: n("How many visitors, 1 to 50. Default: the team's"),
@@ -44,16 +45,17 @@ const ASKS: Tool[] = [
     compare_with: s("A second website for the same visitors"), compare_kind: oneOf(["competitor", "versions"], "What the second website is to the first"),
     spend_limit_usd: { type: "number", description: "The most it may spend, in dollars. Default: the team's" },
     subject: { type: "object", description: "Leave out to test the website itself. A page is read as a plain page; a newsletter or cold email is found in an inbox among other mail; a search ad is met on a results page among other ads and results; a social ad or post in a feed, banners in an article, a profile as its visitor sees it, and a prototype is clicked through. A deck, proposal or one-pager is read page by page, a press release is found in a journalist's inbox, and a job post on a job site among other posts", additionalProperties: false, required: ["type"], properties: {
-      type: oneOf(["page", "newsletter", "coldEmail", "searchAd", "socialAd", "socialPost", "banner", "profile", "prototype", "deck", "proposal", "onePager", "pressRelease", "jobPost"], "page: pasted text, or a link to a PDF, picture or text file. newsletter or coldEmail: the email's text or HTML, or a link to its web version. searchAd: a search ad's headlines, descriptions and the address it opens. socialPost: a post's text. profile: a social profile's description. prototype: a public share link to a design. proposal or onePager: its pasted text (people see the first 30 pages). pressRelease: an email to journalists, as for an email. jobPost: its pasted text. socialAd and banner need uploaded pictures or a video, a deck needs its PDF or PowerPoint file, and so does a proposal or one-pager people should see as designed. This chat can't add files: open /app for the person instead, where New test takes them"),
-      title: s("For a page: what it is, in a few words (needed). For an email: its subject line (needed). For a search ad: the search term people type (needed). For a profile: the name it shows. For a job post: the job's title (needed). For a post, a prototype or a document: what to call it (needed)"), text: s("The text to show, pasted in full. For an email: its text or HTML. For a post, a proposal, a one-pager or a job post: its text, where a line that starts with # is a heading in a document. For a profile: its description"), link: s("A public link to a PDF, picture or text file, to an email's web version, or to a prototype anyone with the link can view"),
+      type: oneOf(["page", "newsletter", "coldEmail", "searchAd", "socialAd", "socialPost", "banner", "profile", "prototype", "deck", "proposal", "onePager", "pressRelease", "jobPost", "sequence", "productEmail", "appListing", "youtube", "aiAnswer", "brandVoice"], "page: pasted text, or a link to a PDF, picture or text file. newsletter or coldEmail: the email's text or HTML, or a link to its web version. searchAd: a search ad's headlines, descriptions and the address it opens. socialPost: a post's text. profile: a social profile's description. prototype: a public share link to a design. proposal or onePager: its pasted text (people see the first 30 pages). pressRelease: an email to journalists, as for an email. jobPost: its pasted text. productEmail: an email someone gets at a moment, such as a receipt, as for an email. aiAnswer: what an AI assistant says when buyers ask it about a kind of product (up to 10 people, as each question is a paid search). brandVoice: 2 to 8 pieces of a company's writing. socialAd and banner need uploaded pictures or a video, a deck needs its PDF or PowerPoint file, and so does a proposal or one-pager people should see as designed. A sequence needs its 3 to 7 email files, an appListing its icon and screenshots, and a youtube test its thumbnail. This chat can't add files: open /app for the person instead, where New test takes them"),
+      title: s("For a page: what it is, in a few words (needed). For an email: its subject line (needed). For a search ad: the search term people type (needed). For a profile: the name it shows. For a job post: the job's title (needed). For a post, a prototype or a document: what to call it (needed). For an aiAnswer: the brand's name (needed). For a brandVoice: what to call it"), text: s("The text to show, pasted in full. For an email: its text or HTML. For a post, a proposal, a one-pager or a job post: its text, where a line that starts with # is a heading in a document. For a profile: its description. For a brandVoice: every piece, each after a line such as === Home page ===."), link: s("A public link to a PDF, picture or text file, to an email's web version, or to a prototype anyone with the link can view"),
       preview: s("For an email: the words inboxes show after the subject. Leave out to use its first words"), from_name: s("For an email: the sender's name"), from_address: s("For an email: the address it is sent from (needed)"),
       headlines: s("For a search ad: 3 to 15 headlines, one per line (needed)"), descriptions: s("For a search ad: 2 to 4 descriptions, one per line (needed)"), final_url: s("For a search ad: the address it opens, on the website or one of its subdomains (needed)"),
       business: s("For a search ad: the business name it shows"), path1: s("For a search ad: the first part of the display path"), path2: s("For a search ad: the second part of the display path"), sitelinks: s("For a search ad: up to 4 sitelinks, one per line"),
       feed: oneOf(["photo", "work", "short", "video"], "For a social post (needed): photo, a photo and video app; work, a professional network; short, a short-post app; video, a short-video app"), name: s("For a social post: the account's name"), handle: s("For a social post or a profile: the account's handle"),
-      style: oneOf(["photo", "work", "short"], "For a profile: the kind of app it is on"), category: s("For a profile: what kind of account it is"), profile_link: s("For a profile: the web address it shows"), followers: s("For a profile: how many followers it shows"), posts: s("For a profile: its latest posts, with an empty line between them"),
+      style: oneOf(["photo", "work", "short"], "For a profile: the kind of app it is on"), category: s("For a profile: what kind of account it is. For an aiAnswer: what buyers ask about, as they would say it, in 120 characters (needed)"), profile_link: s("For a profile: the web address it shows"), followers: s("For a profile: how many followers it shows"), posts: s("For a profile: its latest posts, with an empty line between them"),
       device: oneOf(["phone", "desktop"], "For a prototype: what its screens are for"),
       sender: s("For a proposal or a one-pager: who sends it, as the reader knows them"), form: oneOf([...FORMS], "For a one-pager: what kind of document it is"), points: s("For a proposal or a one-pager: up to 3 things people should remember, one per line. Readers are never told"),
-      company: s("For a job post: the company's name (needed)"), place: s("For a job post: where the work is"), pay: s("For a job post: the pay as the post shows it. Leave out when it shows none"), where: oneOf([...JOB_WHERE], "For a job post: on site, hybrid or remote"), hours: oneOf([...JOB_HOURS], "For a job post: full-time, part-time or contract"),
+      moment: oneOf([...MOMENTS], "For a productEmail: when it arrives (needed)"), rivals: s("For an aiAnswer: up to 5 competitors to look for, one per line"), rules: s("For a brandVoice: up to 10 of the company's own writing rules, one per line. Readers are never told"), never: s("For a brandVoice: up to 30 words the company never uses, one per line"),
+      company: s("For a job post (needed) or a brandVoice: the company's name"), place: s("For a job post: where the work is"), pay: s("For a job post: the pay as the post shows it. Leave out when it shows none"), where: oneOf([...JOB_WHERE], "For a job post: on site, hybrid or remote"), hours: oneOf([...JOB_HOURS], "For a job post: full-time, part-time or contract"),
       search: s("For a job post: what people search for. Its title when left out"), wanted: s("For a job post: who should apply, in 300 characters. Job seekers are never told"),
       same_posts_as: s("For a job post: the id of an earlier job post test. The new version is shown among the same other posts, for the same search"),
     } },
@@ -79,6 +81,8 @@ What you know:
 - A test can be about a search ad: searchers type the search term and meet the ad on a results page among other ads and results. Ask for the search term, the headlines, the descriptions and the address it opens; never make them up without saying so.
 - A test can be about a social ad or post met in a feed, a set of banners in an article, a social profile, or a design prototype. You can start a post or profile from its text and a prototype from a public share link. Anything with pictures or a video needs uploads: open /app, where New test takes them.
 - A test can be about a document: a deck, a proposal, a one-pager, a press release or a job post. You can start all but a deck from pasted text; a file needs an upload in /app. People see the first 30 slides or pages, so say so before you start a longer one. For a job post, ask for the title, the company and the post; climbOS writes the other posts on the job site for a few cents.
+- A test can be about an email sequence met over several days, an email a product sends at a moment, an app listing or a video met among others, what an AI assistant answers when buyers ask it, or several pieces of a company's writing. You can start a product email, an AI answer and a brand voice from text; a sequence, a listing and a video need uploads in /app.
+- Support replies can be tested too, but never from this chat: customers' messages hold personal details, and New test takes those out in the browser before anything is sent. Say so and open /app. If someone pastes a customer's message or a support reply here, don't repeat any of it in an answer or in a tool, under any type of test.
 - Visitor groups: Everyday people (50 from around the world), Everyday people 2, twelve groups of Americans, and any the team writes. Visitors may fill in forms but never submit, pay, sign up or change an account.
 - Credit pays for tests, at Claude's price plus 50%. schedules repeat a test weekly, monthly or after an update; problems are followed from test to test.
 - Simulated visitors don't predict sales. Say so if someone treats a score as a forecast.
@@ -109,11 +113,13 @@ type Who = {
   macSocial?: boolean;
   /** The Mac app said its helper plays document tests. */
   macDocs?: boolean;
+  /** The Mac app said its helper plays the types in MORE. */
+  macMore?: boolean;
   /** The Mac app said its helper plays people who use a screen reader. */
   macScreenReader?: boolean;
 };
 /** Who a test the assistant starts is for: with a chat app it plays on the Mac, and a page, an email or an ad needs that Mac app's word that it plays it. */
-export const startWho = (w: Who) => (w.chat ? { token: w.token, team: w.team, source: "chat" as const, place: "mac" as const, chat: w.chat, macPages: w.macPages === true, macEmails: w.macEmails === true, macAds: w.macAds === true, macSocial: w.macSocial === true, macDocs: w.macDocs === true, macScreenReader: w.macScreenReader === true } : { token: w.token, team: w.team, source: "web" as const, place: "cloud" as const });
+export const startWho = (w: Who) => (w.chat ? { token: w.token, team: w.team, source: "chat" as const, place: "mac" as const, chat: w.chat, macPages: w.macPages === true, macEmails: w.macEmails === true, macAds: w.macAds === true, macSocial: w.macSocial === true, macDocs: w.macDocs === true, macMore: w.macMore === true, macScreenReader: w.macScreenReader === true } : { token: w.token, team: w.team, source: "web" as const, place: "cloud" as const });
 
 const clip = (v: unknown) => { const t = JSON.stringify(v ?? null); return t.length > CLIP ? `${t.slice(0, CLIP)}… (cut short)` : t; };
 const money = (d: number) => `$${d < 10 ? d.toFixed(2) : Math.round(d)}`;
@@ -126,20 +132,29 @@ async function groups(w: Who) {
   return [...own, ...saved.filter((x) => !builtIn.some((b) => b.id === x.id)).map((x) => ({ id: x.id, name: x.name, about: x.about, count: x.count, people: JSON.parse(x.people) as Persona[] }))];
 }
 
+/** Said instead of a card when a start holds support replies. */
+export const NO_SUPPORT_HERE = "Support replies are tested from New test, where personal details are taken out before anything is sent. Open /app for the person, and don’t repeat the messages here.";
+/** Whether a start is about support replies, whatever type it names: customers' own words mustn't go from the chat into a test. */
+function holdsSupport(i: Record<string, unknown>): boolean {
+  const p = i.subject && typeof i.subject === "object" ? (i.subject as Record<string, unknown>) : {};
+  return p.type === "support" || readExchanges(str(p.text, 100_000)).exchanges.length > 0;
+}
 /** What the card says, so the person knows exactly what they approve. */
 export async function summary(w: Who, name: string, i: Record<string, unknown>) {
   switch (name) {
     case "start_test": {
+      if (holdsSupport(i)) throw new CloudError("invalid", NO_SUPPORT_HERE);
       const team = await cloud("teams.get", { token: w.token, team: w.team }), all = await groups(w), g = all.find((x) => x.id === i.group_id) ?? all[0]!;
       const count = i.quick ? 3 : int(i.visitors, 1, 50) ?? team.defaults.visitorCount, limit = typeof i.spend_limit_usd === "number" ? i.spend_limit_usd : team.defaults.spendLimit / 1e6;
       const how = { blind: "looking around", motivation: `arriving with a reason: ${str(i.task, 200)}`, task: `trying to ${str(i.task, 200)}` }[String(i.mode)] ?? "looking around";
             const p = i.subject && typeof i.subject === "object" ? (i.subject as Record<string, unknown>) : null, kind = p ? KINDS[str(p.type, 40) as "page"] : undefined, named = p ? str(p.title, 200) : "";
-      const cost = estimate(team.use, count) * (i.compare_with ? 2 : 1) * 1.5 + (p && !w.chat ? writingCost(str(p.type, 40), team) : 0);
+      const type = p ? str(p.type, 40) : undefined, written = p && !w.chat ? writingCost(type, team) : 0, each = testCost(team.use, count, { type });
+      const [cost, most] = [each.likely, each.most].map((d) => d * (i.compare_with ? 2 : 1) * 1.5 + written) as [number, number];
       // Said before the person agrees, as nobody should pay to learn that the end wasn't shown.
       const cutShort = p && isPaper(str(p.type, 40)) ? cutNote(str(p.type, 40) as "deck", textDoc(str(p.text, 100_000)).total) : null;
       // A page reads as before; an email or an ad is named by its kind's own word.
       const page = p ? (kind?.inbox || kind?.serp || kind?.scene ? (named ? `the ${kind.noun} “${named}”` : `a ${kind.noun}`) : `the page “${named || "a page"}”`) : null;
-      return `Test ${page ? `${page} for ${str(i.website, 200)}` : str(i.website, 200)}${i.compare_with ? ` against ${str(i.compare_with, 200)}` : ""}${i.quick ? " as a quick check" : ""}: ${count} ${page ? (kind?.reader ?? "reader") : "visitor"}${count === 1 ? "" : "s"} from “${g.name}”, ${i.devices === "phone" ? "on phones" : i.devices === "desktop" ? "on computers" : "on phones and computers"}, ${how}. About ${money(cost)} of credit; it stops at ${money(limit)}.${cutShort ? ` ${cutShort}` : ""}`;
+      return `Test ${page ? `${page} for ${str(i.website, 200)}` : str(i.website, 200)}${i.compare_with ? ` against ${str(i.compare_with, 200)}` : ""}${i.quick ? " as a quick check" : ""}: ${count} ${page ? (kind?.reader ?? "reader") : "visitor"}${count === 1 ? "" : "s"} from “${g.name}”, ${i.devices === "phone" ? "on phones" : i.devices === "desktop" ? "on computers" : "on phones and computers"}, ${how}. About ${money(cost)} of credit${money(most) === money(cost) ? "" : `, ${money(most)} at most`}; it stops at ${money(limit)}.${cutShort ? ` ${cutShort}` : ""}`;
     }
     case "control_test": return `${({ pause: "Pause", resume: "Resume", finish: "Finish early, with a report from the visits so far,", cancel: "Cancel" } as Record<string, string>)[String(i.command)] ?? "Change"} the test ${await testName(w, String(i.id))}.`;
     case "write_visitors": {
@@ -163,7 +178,8 @@ async function testName(w: Who, id: string) {
 function subjectFields(p: Record<string, unknown>) {
   const fields = Object.fromEntries(([["fromName", p.from_name, 200], ["fromAddress", p.from_address, 320], ["preview", p.preview, 200], ["headlines", p.headlines, 2000], ["descriptions", p.descriptions, 2000], ["sitelinks", p.sitelinks, 2000], ["finalUrl", p.final_url, 2000], ["business", p.business, 200], ["path1", p.path1, 200], ["path2", p.path2, 200],
     ["feed", p.feed, 20], ["name", p.name, 200], ["handle", p.handle, 200], ["style", p.style, 20], ["category", p.category, 200], ["link", p.profile_link, 2000], ["followers", p.followers, 40], ["posts", p.posts, Infinity], ["device", p.device, 20],
-    ["sender", p.sender, 200], ["form", p.form, 20], ["points", p.points, Infinity], ["company", p.company, 200], ["place", p.place, 200], ["pay", p.pay, 200], ["where", p.where, 20], ["hours", p.hours, 20], ["term", p.search, 200], ["wanted", p.wanted, Infinity], ["boardOf", p.same_posts_as, 64]] as const).map(([k, v, most]) => [k, str(v, most)] as const).filter(([, v]) => v));
+    ["sender", p.sender, 200], ["form", p.form, 20], ["points", p.points, Infinity], ["company", p.company, 200], ["place", p.place, 200], ["pay", p.pay, 200], ["where", p.where, 20], ["hours", p.hours, 20], ["term", p.search, 200], ["wanted", p.wanted, Infinity], ["boardOf", p.same_posts_as, 64],
+    ["moment", p.moment, 20], ["rivals", p.rivals, Infinity], ["rules", p.rules, Infinity], ["never", p.never, Infinity]] as const).map(([k, v, most]) => [k, str(v, most)] as const).filter(([, v]) => v));
   return Object.keys(fields).length ? { fields } : {};
 }
 /** What start_test asks for, as tests.start takes it. A page goes on as the test's subject; the website is then its brand's. */
@@ -192,6 +208,7 @@ export async function run(w: Who, name: string, i: Record<string, unknown>): Pro
     }
     case "open_page": { const path = str(i.path, 300); if (!/^\/app(\/[\w\-./?=&%]*)?$/.test(path)) throw new CloudError("invalid", "Only climbOS's own pages can be opened."); return { result: "Opened.", go: path }; }
     case "start_test": {
+      if (holdsSupport(i)) throw new CloudError("invalid", NO_SUPPORT_HERE);
       const start = await cloud("teams.get", at);
       const r = await startTest(startWho(w), startInputOf(i), start);
       return { result: { id: r.uuid, website: r.host, status: r.status, page: `/app/tests/${r.uuid}`, ...(r.note ? { note: r.note } : {}) }, go: `/app/tests/${r.uuid}` };

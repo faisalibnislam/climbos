@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, test, vi } from "vitest";
 import { COMING, personas, type SubjectType } from "@climbos/engine";
 import { TYPE_GROUPS, typeLook, TYPES } from "@/lib/test-types";
+import { MORE_SHOWS } from "@/lib/more-words";
 import { icons } from "@/ui/icons";
 
 vi.mock("server-only", () => ({}));
@@ -19,7 +20,7 @@ describe("the document types", () => {
       expect([type, start(type), testType(type)]).toEqual([type, true, type]);
       for (const file of ["../app/api/mcp/route.ts", "./assistant.ts"]) expect(readFileSync(new URL(file, import.meta.url), "utf8")).toContain(`"${type}"`);
     }
-    expect(["website", "sequence", "toString"].map(start)).toEqual([false, false, false]);
+    expect(["website", "campaign", "toString"].map(start)).toEqual([false, false, false]);
     expect(TYPE_GROUPS.flatMap((g) => g.types.map((t) => t.id)).sort()).toEqual(TYPES.map((t) => t.id).sort());
   });
 
@@ -34,14 +35,19 @@ describe("the document types", () => {
   });
 });
 
-test("the types of phase 6 have a name and an icon, and wait for their start", () => {
+test("the types of phase 6 have a name and an icon, and every way in takes them, New test too", () => {
   const seven = ["sequence", "productEmail", "appListing", "youtube", "aiAnswer", "brandVoice", "support"] as const;
-  expect(COMING).toEqual([...seven]);
+  expect(COMING).toEqual([]);
   expect(seven.map((t) => typeLook(t).title)).toEqual(["Email sequence", "Product email", "App listing", "Video title and thumbnail", "AI answer", "Brand voice", "Support replies"]);
   for (const type of seven) {
     expect(icons[typeLook(type).icon]).toHaveLength(2);
-    expect([type, typeLook(type).icon === "file-lines", start(type), testType(type) === type, TYPES.some((t) => t.id === type)]).toEqual([type, false, false, false, false]);
+    expect([type, typeLook(type).icon === "file-lines", start(type), testType(type) === type, TYPES.some((t) => t.id === type)]).toEqual([type, false, true, true, true]);
+    expect(typeLook(type).short!.length).toBeLessThanOrEqual(20);
+    // The assistant sends what it is told to Claude, so support replies start only where personal details are taken out first.
+    for (const file of ["../app/api/mcp/route.ts", "./assistant.ts"]) expect([file, readFileSync(new URL(file, import.meta.url), "utf8").includes(`"${type}", `) || readFileSync(new URL(file, import.meta.url), "utf8").includes(`"${type}"]`)]).toEqual([file, file !== "./assistant.ts" || type !== "support"]);
   }
+  // The server says these without React, so it has words of its own.
+  for (const type of ["appListing", "youtube"] as const) expect(MORE_SHOWS[type]).toBe(typeLook(type).shows);
 });
 
 test("a team can give someone a screen reader", () => {

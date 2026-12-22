@@ -84,7 +84,7 @@ async function begin(team: TeamId, key: string, job: Job, type: DraftSubject["ty
     if (job.cancelled) return;
     if (seen.refused) { jobs.delete(key); return patch(key, { looking: undefined, error: seen.refused, refused: true }); }
     if (replaces) useAsPicture(key);
-    patch(key, { looking: undefined, ...(seen.pixels ? { pixels: seen.pixels } : {}), ...(seen.note ? { note: seen.note } : {}) });
+    patch(key, { looking: undefined, ...(seen.pixels ? { pixels: seen.pixels } : {}), ...(seen.note ? { note: seen.note } : {}), ...(seen.subject === undefined ? {} : { subject: seen.subject, from: seen.from ?? "" }) });
   }
   await send(team, key, job);
 }
@@ -101,8 +101,8 @@ function useAsPicture(key: string) {
   if (last && last !== key) removeFile(last);
   patchProfile((s) => ({ ...s, fields: { ...s.fields, avatar: key } }));
 }
-/** Where added files go: the subject shown, one of its added versions (from 0), or a profile's picture, which takes one file and replaces the last once it is known to be a picture. */
-export type Into = { version?: number; avatar?: true };
+/** Where added files go: the subject shown, one of its added versions (from 0), a profile's picture, which takes one file and replaces the last once it is known to be a picture, or a listing's icon, which has a place of its own beside the screenshots. */
+export type Into = { version?: number; avatar?: true; icon?: true };
 
 /** Adds files to the page: each one is checked, then uploads with its own progress bar. A refused one stays listed with the reason. */
 export function addFiles(team: TeamId, given: File[], into: Into = {}) {
@@ -112,12 +112,15 @@ export function addFiles(team: TeamId, given: File[], into: Into = {}) {
   const good = into.avatar === true && s.files.some((f) => f.key === picture && !f.refused);
   // One tried before, and refused or still being read, gives way. The picture in use stays until the new one is known to be good.
   if (into.avatar) s.files.filter((f) => f.own && !(good && f.key === picture)).forEach((f) => removeFile(f.key));
+  if (into.icon) s.files.filter((f) => f.icon && f.error).forEach((f) => removeFile(f.key));
   // A profile's picture has its own place, so it doesn't count among the posts.
-  const kept = s.files.filter((f) => !f.refused && !f.own && f.key !== picture).map((f) => f.mime), files = into.avatar ? given.slice(0, 1) : given;
+  const kept = s.files.filter((f) => !f.refused && !f.own && f.key !== picture && Boolean(f.icon) === Boolean(into.icon)).map((f) => f.mime), files = into.avatar || into.icon ? given.slice(0, 1) : given;
+  // An icon has a place kept for it among a listing's files.
+  const beside = s.type === "appListing" && !into.icon ? 1 : 0;
   const added = files.map((file) => {
-    const mime = mimeOf(file), error = refuseFile(file, into.avatar ? 0 : kept.length, s.type, kept) ?? undefined;
+    const mime = mimeOf(file), error = into.icon && kept.length ? "A listing has one icon. Remove the other one first." : (refuseFile(file, into.avatar ? 0 : kept.length + beside, s.type, kept) ?? undefined);
     if (!error) kept.push(mime);
-    const row: DraftFile = { key: `${Date.now()}-${Math.random().toString(36).slice(2)}`, name: file.name, mime, size: file.size, progress: 0, ...(into.avatar ? { own: true as const } : {}), ...(error ? { error, refused: true } : looks(s.type, mime) ? { looking: true } : {}) };
+    const row: DraftFile = { key: `${Date.now()}-${Math.random().toString(36).slice(2)}`, name: file.name, mime, size: file.size, progress: 0, ...(into.avatar ? { own: true as const } : {}), ...(into.icon ? { icon: true as const } : {}), ...(error ? { error, refused: true } : looks(s.type, mime) ? { looking: true } : {}) };
     return { row, file };
   });
   const rows = added.map((a) => a.row);

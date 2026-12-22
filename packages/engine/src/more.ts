@@ -12,6 +12,8 @@ const lines = (text: string) => text.split(/\r\n|\n|\r/).map((l) => l.trim().rep
 export const SERIES = { least: 3, most: 7 } as const;
 /** The most actions a reader takes in one day, and in all of them. */
 export const DAY_STEPS = 8, SERIES_STEPS = SERIES.most * DAY_STEPS;
+/** How many actions a reader is likely to take in all, to plan what a test costs, and the most they can take. Each email has a day of its own: about five actions to open it, read it and close the inbox. */
+export const seriesSteps = (emails: number): { likely: number; most: number } => ({ likely: 5 * emails, most: DAY_STEPS * emails });
 /** Where a day's inbox is. The first day keeps the paths a single email has. */
 export const dayPath = (n: number): string => (n <= 1 ? "" : `/d/${n}`);
 const DAY = /^\/d\/([1-9]\d*)(?=\/|$)/;
@@ -20,7 +22,7 @@ export const dayOf = (path: string): number => Number(DAY.exec(path)?.[1] ?? 1);
 /** The path within its day. */
 export const inDay = (path: string): string => path.replace(DAY, "") || "/";
 
-export type Series = { emails: SubjectFile[]; /** Days after the first email, one per email, never going down. */ gaps: number[]; inbox: "personal" | "work"; seed: string };
+export type Series = { emails: SubjectFile[]; /** Days after the first email, one per email, never going down. */ gaps: number[]; inbox: "personal" | "work"; seed: string; /** Each email’s subject line where it was given beside the file, as for an .html one. Empty for an email that has its own. */ subjects: string[] };
 export function readSeries(subject: Subject): Series {
   const field = fieldOf(subject), emails = subject.files.filter((f) => !isPicture(f.mime)).slice(0, SERIES.most), typed = field("gaps") ? field("gaps").split(",") : [];
   const gaps: number[] = [];
@@ -29,7 +31,9 @@ export function readSeries(subject: Subject): Series {
     // The first email is day 0. An entry that is missing, isn't a day or is before the last one is two days after it.
     gaps.push(before === undefined ? 0 : /^\d{1,3}$/.test(day) && Number(day) >= before ? Number(day) : before + 2);
   }
-  return { emails, gaps, inbox: field("inbox") === "work" ? "work" : "personal", seed: field("seed") };
+  // Not through `field`, which would drop an empty first line and move every subject up by one.
+  const given = (subject.fields.subjects ?? "").split("\n");
+  return { emails, gaps, inbox: field("inbox") === "work" ? "work" : "personal", seed: field("seed"), subjects: emails.map((_, i) => given[i]?.trim() ?? "") };
 }
 
 // A product email: it arrives at a moment.

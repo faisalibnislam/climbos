@@ -8,6 +8,8 @@
     ".": "./src/index.ts",
     "./clean": "./src/clean.ts",
     "./parse": "./src/parse.ts",
+    "./read": "./src/read.ts",
+    "./html": "./src/html.ts",
     "./node": "./src/node.ts"
   },
   "scripts": {
