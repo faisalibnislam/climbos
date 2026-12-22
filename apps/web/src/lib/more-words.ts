@@ -66,10 +66,22 @@ export function kept(exchanges: Exchange[], company = ""): Kept[] {
     return { asked: side("asked"), reply: side("reply"), removed: Object.fromEntries(Object.entries(MARK).map(([k, mark]) => [k, Math.max(0, times(now, mark) - times(was, mark))])) as Removed };
   });
 }
+const takeOut = (removed: Removed) => removedLine(removed).replace(/^Removed: (.*)\.$/, "Take these out first: $1.");
 /** Why support text can't be kept yet, or null. It says what kinds of personal details are left and never repeats them. */
 export function personalTrouble(exchanges: Exchange[], company?: string): string | null {
   const n = kept(exchanges, company).findIndex((x, i) => x.asked !== exchanges[i]!.asked.trim() || x.reply !== exchanges[i]!.reply.trim());
-  return n < 0 ? null : `Exchange ${n + 1} still has personal details in it. ${removedLine(kept(exchanges, company)[n]!.removed).replace(/^Removed: (.*)\.$/, "Take these out first: $1.")}`;
+  return n < 0 ? null : `Exchange ${n + 1} still has personal details in it. ${takeOut(kept(exchanges, company)[n]!.removed)}`;
+}
+
+/** Why a support test's other words can't be kept yet: its title shows in lists and reports, and its rules reach the report's writer. */
+function namedTrouble(a: MoreAsked): string | null {
+  const { company = "", rules = "", never = "" } = a.fields, lines = (text: string) => text.split(/\r\n|\n|\r/).filter((l) => l.trim());
+  const all: [where: string, text: string][] = [["The title", a.title ?? ""], ["The company name", company], ...lines(rules).map((l, i): [string, string] => [`Rule ${i + 1}`, l]), ...lines(never).map((l, i): [string, string] => [`Word ${i + 1} of the ones you never use`, l])];
+  for (const [where, text] of all) {
+    const got = scrubSupport(text, company);
+    if (got.text !== text) return `${where} still has personal details in it. ${takeOut(got.removed)}`;
+  }
+  return null;
 }
 
 /** Why one of these can't start, by everything that needs no look inside a file and no network, in the order the form asks, or null when it can. */
@@ -116,7 +128,7 @@ export function moreTrouble(a: MoreAsked): string | null {
     }
     case "support":
       if (fields.from && fields.from !== "person" && fields.from !== "bot") return "from: use person or bot.";
-      return exchangesTrouble(a) ?? rulesTrouble(a) ?? (link || files.length ? "A support test is pasted text. Leave out links and files." : null) ?? personalTrouble(readExchanges(text ?? "").exchanges, fields.company);
+      return exchangesTrouble(a) ?? rulesTrouble(a) ?? (link || files.length ? "A support test is pasted text. Leave out links and files." : null) ?? personalTrouble(readExchanges(text ?? "").exchanges, fields.company) ?? namedTrouble(a);
     default: return null;
   }
 }

@@ -60,6 +60,9 @@ describe("a listing's page", () => {
     expect(await read(() => html("", ld({ "@graph": [{ "@type": "WebPage", name: "Page" }, { ...app, "@type": ["Thing", "MobileApplication"], offers: [{ price: 0 }], publisher: "Larkfield Ltd", author: undefined, applicationCategory: "https://schema.org/HealthApplication" }] })))).toMatchObject({ name: "Larkfield: Meal Planner", maker: "Larkfield Ltd", price: "", category: "Health" });
     expect(await read(() => html("", `<script type="application/ld+json">{ broken</script><meta property="og:title" content="Larkfield &amp; Co"><meta property="og:description" content="Meals, planned."><meta property="og:image" content="/share.png">`))).toEqual({ name: "Larkfield & Co", subtitle: "", maker: "", category: "", price: "", text: "Meals, planned.", icon: null, shots: ["https://store.example/share.png"] });
   });
+  test("a price keeps its currency, however its thousands are written", async () => {
+    for (const [price, said] of [["1,299.00", "$1,299.00"], ["1299", "$1,299.00"], ["1.299,00", "$1,299.00"], ["2,99", "$2.99"], ["1,299", "$1,299.00"], ["0.00", ""], ["from 3", "from 3"]] as const) expect([price, ((await read(() => html("", ld({ ...app, offers: { price, priceCurrency: "USD" } })))) as { price: string }).price]).toEqual([price, said]);
+  });
   test("hostile text comes back as plain words, cut to what a listing holds", async () => {
     const got = await read(() => html("", ld({ ...app, name: "</script><script>alert(1)", description: `Good\u0000\u202e &lt;img src=x onerror=alert(1)&gt; app <b>now</b> ${"é".repeat(5000)}` })));
     if ("refused" in got) throw new Error(got.refused);
@@ -72,10 +75,15 @@ describe("a listing's page", () => {
     expect("refused" in long ? null : [long.name === "👩‍👩‍👧".repeat(long.name.length / 8), long.name.length <= 800, long.shots.length]).toEqual([true, true, 8]);
   });
   test("a page that refuses is asked once and never another way", async () => {
-    for (const status of [401, 403, 429]) { asked = []; expect(await read(() => new Response("no", { status }))).toEqual({ refused: LISTING_REFUSED }); expect(asked).toEqual([ROBOTS, PAGE]); }
+    for (const status of [401, 403, 429, 451]) { asked = []; expect(await read(() => new Response("no", { status }))).toEqual({ refused: LISTING_REFUSED }); expect(asked).toEqual([ROBOTS, PAGE]); }
     asked = [];
     expect(await read(() => html("<h1>Verify you are human</h1><p>This takes a moment.</p>", "<title>Just a moment...</title><meta property=og:title content=Store>"))).toEqual({ refused: LISTING_REFUSED });
     expect(asked).toEqual([ROBOTS, PAGE]);
+    // A bot check often comes with a 503. A shop that is only down says that it didn't open.
+    asked = [];
+    expect(await read(() => new Response("<title>Just a moment...</title><h1>Checking your browser</h1>", { status: 503, headers: { "content-type": "text/html" } }))).toEqual({ refused: LISTING_REFUSED });
+    expect(asked).toEqual([ROBOTS, PAGE]);
+    expect((await read(() => new Response("<h1>We are back soon</h1>", { status: 503, headers: { "content-type": "text/html" } })) as { refused: string }).refused).toMatch(/^That page didn’t open/);
     asked = []; answers[ROBOTS] = () => new Response("User-agent: *\nDisallow: /", { headers: { "content-type": "text/plain" } });
     expect(await read(() => html(""))).toEqual({ refused: LISTING_REFUSED });
     expect(asked).toEqual([ROBOTS]);

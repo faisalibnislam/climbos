@@ -16,7 +16,7 @@ export const shownFor = (kind: Pick<Kind, "inbox">) => (kind.inbox ? EMAIL_SHOWN
 const NOT_OPENED = "That link didn’t open. Try again or upload the file.";
 const SIGN_IN = "That link needs a sign-in. Upload the file instead.";
 /** Why a link was refused, for a caller that treats some reasons differently. */
-export type Refused = { /** What the server answered, or 413 for a file over the caller's own limit. */ status?: number; /** The address typed has a name that leads to a private one. Never set for a redirect. */ inside?: boolean };
+export type Refused = { /** What the server answered, or 413 for a file over the caller's own limit. */ status?: number; /** The address typed has a name that leads to a private one. Never set for a redirect. */ inside?: boolean; /** With a 503, how its page begins. */ said?: string };
 const refuse = (message: string, why: Refused = {}): never => { throw Object.assign(new CloudError("invalid", message), why); };
 const SECONDS = 30, MOST_HOPS = 5;
 
@@ -60,6 +60,18 @@ const nameOf = (url: URL, mime: string) => cut(unescaped(url.pathname.split("/")
 const pinned = (addresses: { address: string; family: number }[]) => new Agent({
   connect: { lookup: (_host, options, done) => { const cb = done as (e: Error | null, a: unknown, f?: number) => void; if ((options as { all?: boolean }).all) cb(null, addresses); else cb(null, addresses[0]!.address, addresses[0]!.family); } },
 });
+/** The first 64 KB of an answer, as text. */
+async function beginning(response: Response): Promise<string> {
+  const reader = response.body?.getReader(), decoder = new TextDecoder();
+  let text = "";
+  for (let size = 0; reader && size < 65_536;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.byteLength; text += decoder.decode(value, { stream: true });
+  }
+  await reader?.cancel().catch(() => {});
+  return text;
+}
 /** How fetchPublic reads one address: the types it takes, the most bytes, how long it waits, what it asks for, and what a refused type is told. */
 export type PublicFetch = { allowed(mime: string): boolean; most: number; seconds: number; accept: string; shown?: string; /** Stops it early. */ signal?: AbortSignal; /** Asked before each redirect is followed, with the address it leads to. It throws to stay away. */ before?(address: string): Promise<void> };
 /**
@@ -85,6 +97,8 @@ export async function fetchPublic(typed: string, o: PublicFetch): Promise<{ byte
       agent = pinned(addresses);
     }
     if (response.status === 401 || response.status === 403) return refuse(SIGN_IN, { status: response.status });
+    // A bot check often comes with a 503, and only its words tell it from a site that is down.
+    if (response.status === 503) return refuse(NOT_OPENED, { status: 503, said: await beginning(response) });
     if (!response.ok) return refuse(NOT_OPENED, { status: response.status });
     const mime = (response.headers.get("content-type") ?? "").split(";")[0]!.trim().toLowerCase();
     if (!o.allowed(mime)) return refuse(o.shown ?? SHOWN);

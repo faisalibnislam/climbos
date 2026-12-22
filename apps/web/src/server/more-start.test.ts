@@ -19,7 +19,7 @@ const { LOW_LIMIT_SHELF, OTHER_SHELF, prepare, prepareAudiences, retest, startTe
 const { writingCost } = await import("@/lib/ad-limits");
 const { testCost } = await import("@/lib/more-cost");
 const { NO_MORE, NOT_IN_CHAT } = await import("@/lib/more-words");
-const { startInputOf, summary } = await import("./assistant");
+const { NO_SUPPORT_HERE, run, startInputOf, summary } = await import("./assistant");
 const { readInput } = await import("./chat-jobs");
 const { custom } = await import("./actions");
 const { cloud, CloudError } = await import("./cloud");
@@ -129,13 +129,23 @@ describe("an app listing", () => {
     await begin(listing());
     expect(shelf).toHaveBeenCalledTimes(1);
     expect(sent().subject!.fields).toMatchObject({ shelf: items(), shelfBy: "written" });
+    // One that came back but doesn't fit was paid for all the same, so a retry uses the built-in ones instead of paying again.
+    shelf.mockResolvedValue(items(2)); ready = { go: true, page: null }; calls.length = 0;
+    await begin(listing({ title: "Larkfield Two" }));
+    expect([shelf.mock.calls.length, called("runs.keepPage").length, sent().subject!.fields.shelfBy]).toEqual([2, 1, "bank"]);
+    ready = { go: true, page: String(called("runs.keepPage")[0]!.args.page) }; calls.length = 0;
+    await begin(listing({ title: "Larkfield Two" }));
+    expect([shelf.mock.calls.length, sent().subject!.fields.shelfBy]).toEqual([2, "bank"]);
+    shelf.mockResolvedValue(items());
     // Kept for another search, so it isn't this test's.
     await begin(listing({ fields: { term: "budget" } }));
-    expect(shelf).toHaveBeenCalledTimes(2);
+    expect(shelf).toHaveBeenCalledTimes(3);
     // The test is there already: nothing is written for it.
     ready = { go: false, page: null };
     await begin(listing());
-    expect(shelf).toHaveBeenCalledTimes(2);
+    expect(shelf).toHaveBeenCalledTimes(3);
+    // The backend is told what it takes to play it, so it can say no before anything is paid.
+    expect(called("runs.ready").every((c) => JSON.stringify(c.args.needs) === '["appListing"]')).toBe(true);
   });
   test("one that never answers, or fails, leaves the built-in ones within 27 seconds", async () => {
     vi.useFakeTimers();
@@ -266,6 +276,16 @@ describe("support replies", () => {
     await refuses(support(1, { text: exchange(1, "Where is it?", "Sent to ada@pellowick.example.") }), "Exchange 1 still has personal details in it. Take these out first: 1 email address.");
     expect(JSON.stringify([calls, logs.map((l) => l.mock.calls)])).not.toContain("pellowick");
   });
+  test("so are those in its title, company name, rules and words to avoid", async () => {
+    const left = (where: string) => `${where} still has personal details in it. Take these out first: 1 email address.`, mail = "sarah@pellowick.example";
+    await refuses(support(1, { title: `Replies to ${mail}` }), left("The title"));
+    await refuses(support(1, { fields: { company: `Larkfield ${mail}` } }), left("The company name"));
+    await refuses(support(1, { fields: { company: "Larkfield", rules: `Be kind\nWrite to ${mail}` } }), left("Rule 2"));
+    await refuses(support(1, { fields: { company: "Larkfield", never: `ASAP\n${mail}` } }), left("Word 2 of the ones you never use"));
+    await refuses(support(1, { title: "Card 4242 4242 4242 4242" }), "The title still has personal details in it. Take these out first: 1 card number.");
+    await refuses(support(1, { title: "Order #48213-22" }), "The title still has personal details in it. Take these out first: 1 other number.");
+    expect(await failure(begin(support(1, { title: "Refund Policy", fields: { company: "Larkfield", rules: "We say you, never customers.", never: "unfortunately\nASAP" } })))).toBeNull();
+  });
   test("a finding is checked with a new test, since each customer reads another reply", async () => {
     const { setup } = await go(support(2));
     stored = { status: "finished", place: "cloud", host: "larkfield.example", limit: DOLLAR, body: JSON.stringify({ id: "r1", setup, visits: [], analysis: { findings: [{ id: "F1", title: "Cold", visitors: [] }] } }), visits: [] };
@@ -390,7 +410,15 @@ describe("the price before Start", () => {
     expect(await said("appListing")).toBeGreaterThanOrEqual(await said("page"));
   });
   test("the assistant's words for the new fields reach the start", () => {
-    expect(startInputOf({ website: "larkfield.example", subject: { type: "support", text: "x", answered_by: "bot", rules: "Be kind", never: "synergy" } }).subject!.fields).toEqual({ from: "bot", rules: "Be kind", never: "synergy" });
+    expect(startInputOf({ website: "larkfield.example", subject: { type: "brandVoice", text: "x", rules: "Be kind", never: "synergy" } }).subject!.fields).toEqual({ rules: "Be kind", never: "synergy" });
     expect(startInputOf({ website: "larkfield.example", subject: { type: "aiAnswer", title: "L", category: "apps", rivals: "A\nB" } }).subject!.fields).toEqual({ category: "apps", rivals: "A\nB" });
+  });
+  test("the assistant takes no support replies: neither its card nor its start repeats them, under any type", async () => {
+    const w = { ...who, signal: new AbortController().signal } as never, typed = support().subject!.text!;
+    for (const subject of [{ type: "support", title: "Replies", text: "x" }, { type: "support", text: typed }, { type: "page", title: "Replies", text: typed }, { type: "brandVoice", title: "Replies", text: typed }]) {
+      const asked = { website: "larkfield.example", mode: "blind", subject };
+      for (const work of [summary(w, "start_test", asked), run(w, "start_test", asked)]) expect(await failure(work)).toBe(NO_SUPPORT_HERE);
+    }
+    expect(calls.filter((c) => ["runs.ready", "runs.create"].includes(c.name))).toEqual([]);
   });
 });

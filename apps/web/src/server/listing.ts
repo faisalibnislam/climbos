@@ -55,11 +55,13 @@ function appIn(blocks: string[]): Thing | null {
   return null;
 }
 const nameIn = (x: unknown): unknown => { const one = first(x); return isThing(one) ? one.name : one; };
+/** "1,299.00" and "1.299,00" are both 1299, and "2,99" is 2.99. A comma before exactly three digits stands between thousands. */
+const numberIn = (t: string) => Number(/^\d{1,3}(,\d{3})+(\.\d+)?$/.test(t) ? t.replaceAll(",", "") : /^\d{1,3}(\.\d{3})+,\d+$/.test(t) ? t.replaceAll(".", "").replace(",", ".") : t.replace(",", "."));
 /** "$2.99", or nothing for a free app or one without a price. */
 function priceIn(x: unknown): string {
   const offer = first(x);
   if (!isThing(offer)) return "";
-  const said = line(String(offer.price ?? offer.lowPrice ?? ""), 20), n = Number(said.replace(",", ".")), currency = line(offer.priceCurrency, 3).toUpperCase();
+  const said = line(String(offer.price ?? offer.lowPrice ?? ""), 20), n = numberIn(said), currency = line(offer.priceCurrency, 3).toUpperCase();
   if (!said || !Number.isFinite(n)) return Number.isNaN(n) && /\d/.test(said) ? said : "";
   if (n <= 0) return "";
   try { return new Intl.NumberFormat("en-US", { style: "currency", currency }).format(n); } catch { return said; }
@@ -90,8 +92,8 @@ export async function readListing(address: string, signal: AbortSignal): Promise
       before: async (next) => { at = next; if (!(await robotsAllow(next, signal))) throw Object.assign(new CloudError("invalid", LISTING_REFUSED), { status: 403 }); },
     });
   } catch (e) {
-    const { status } = e as Refused, { message } = e as Error;
-    if (status === 401 || status === 403 || status === 429) return { refused: LISTING_REFUSED };
+    const { status, said } = e as Refused, { message } = e as Error;
+    if (status === 401 || status === 403 || status === 429 || status === 451 || (said && ROBOT.test(textOf(said)))) return { refused: LISTING_REFUSED };
     return { refused: status === 413 ? TOO_LARGE : message === NO_LISTING || message.startsWith("That address is only") || message.startsWith("That isn’t a web") ? message : NOT_OPENED };
   }
   const html = decodeHtml(htmlInCharset(page.bytes, page.charset)), { title, meta, data } = pageFacts(html), app = appIn(data);

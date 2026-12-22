@@ -224,7 +224,7 @@ async function moreStart(who: Who, input: StartInput, gate: Gate | undefined, at
   const seen = (v: Subject) => JSON.stringify([v.title, v.text, Object.entries(v.fields).filter(([k]) => k !== "icon").sort(), v.files.map((f) => [f.asset, f.name === v.fields.icon])]);
   if (new Set(subjects.map(seen)).size < subjects.length) return bad("Make the versions different.");
   // The gate says no when this start's test exists already: `create` then answers with that one.
-  if (gate && !(await gate.ready(at))) return { subjects, devices };
+  if (gate && !(await gate.ready({ ...at, needs: [first.type] }))) return { subjects, devices };
   const got = await moreWritten(here, subjects, { model, kept: gate, from, seed: asked });
   const said = [got.unread && OTHER_SHELF, lookOf(first.type) && !who.chat && !model && got.subjects[0]!.fields.shelfBy === "bank" && LOW_LIMIT_SHELF].filter(Boolean).join(" ");
   return { subjects: got.subjects, devices, note: said || undefined, called: got.called };
@@ -383,7 +383,7 @@ export async function emailOfTest(here: { token: string; team: NonNullable<TeamI
 /** Checks what was asked for and turns it into the engine's setup. */
 type Who = { token: string; team: TeamId; signedIn?: boolean; /** Played by the Mac app, which can also reach websites on its own network. */ place?: "cloud" | "mac"; /** The chat app that plays the visitors. */ chat?: string; /** The Mac app said it plays the second group that confirms findings. */ macConfirm?: boolean; /** And that the people of a panel are told what they remember there, and leave a memory. */ macPanels?: boolean } & MacPlays;
 /** `ready` is asked once every other check on a search ad, a social or a document test has passed, before anything is fetched or paid for. False when its test exists already. */
-type Gate = Kept & { ready(test: { host: string; tests: number }): Promise<boolean> };
+type Gate = Kept & { ready(test: { host: string; tests: number; /** What a climbOS server has to play for it, beyond a website. */ needs?: string[] }): Promise<boolean> };
 /** Said before “Fix and test again” starts, and with its answer, when the stored results page can't be shown again. */
 export const OTHER_PAGE_VERSIONS = "climbOS couldn’t read the earlier test’s results page, so every version shows the same new one.";
 /** Said with the answer when `resultsOf` named a test whose page couldn't be used, since the two ads then meet different others. */
@@ -600,10 +600,10 @@ export class AdRun implements Gate {
     this.at = { token: who.token, team: who.team, once: createHash("sha256").update(JSON.stringify(who.key ? ["key", who.key] : ["input", input])).digest("hex"), mark: randomUUID() };
   }
   /** `hold` is for how many seconds the place is kept if it isn't released first; the backend's two minutes when left out. */
-  async ready({ host, tests, hold }: { host: string; tests: number; hold?: number }) {
+  async ready({ host, tests, hold, needs }: { host: string; tests: number; hold?: number; needs?: string[] }) {
     const { who } = this;
     if (who.chat) return true;
-    const said = await cloud("runs.ready", { ...this.at, host, tests, place: who.place ?? "cloud", signedIn: who.signedIn, key: who.key, ...(hold === undefined ? {} : { hold }) }).catch((e: unknown) => {
+    const said = await cloud("runs.ready", { ...this.at, host, tests, place: who.place ?? "cloud", signedIn: who.signedIn, key: who.key, ...(hold === undefined ? {} : { hold }), ...(needs ? { needs } : {}) }).catch((e: unknown) => {
       // It may have been taken with only the answer lost, so `whole` gives it back. The mark keeps that from freeing anyone else's.
       if (unanswered(e)) this.held = true;
       throw e;

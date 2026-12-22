@@ -259,6 +259,8 @@ export default defineSchema({
     chat: v.optional(v.string()),
     /** What the test is about when it isn't a website, such as "page". For lists. */
     subject: v.optional(v.string()),
+    /** The website is a translation, which only a runner that says so knows how to test. */
+    translated: v.optional(v.boolean()),
     /** The run as the engine writes it, without its visits: JSON text. Only older tests hold it here; see bodies.ts. */
     body: v.optional(v.string()),
     /** For lists: the report's grade and headline. */

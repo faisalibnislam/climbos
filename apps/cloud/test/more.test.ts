@@ -43,6 +43,8 @@ async function ready(t: T): Promise<Who> {
   });
   const team = (await t.query(i.auth.me, { token: r.token })).team as Id<"teams">;
   await t.run(async (c) => { await post(c, { team, ref: "t:1", kind: "grant", amount: 50 * DOLLAR, note: "test" }); });
+  // A runner that plays everything has asked for work, as one does all day.
+  await claim(t, [...PLAYS, "translated"]);
   return { token: r.token, team };
 }
 
@@ -389,4 +391,41 @@ test("the check before going back counts what only this version stores", async (
   await campaign(t, ann);
   await t.run(async (c) => { await c.db.insert("usage", { team: ann.team, ref: "u", model: "m", input: 1, output: 1, cacheRead: 0, cacheWrite: 0, searches: 1, cost: 1, charge: 0, customKey: true, at: 1 }); });
   expect((await t.action(i.reportCheck.all, {})).newer).toMatchObject({ campaign: 3, watch: 0, searches: 1 });
+});
+
+describe("what no runner can play", () => {
+  const NOT_YET = "climbOS servers can’t play this type of test yet, so nothing was started or charged.", OLD = ["website", "page", "panel"], german = JSON.stringify({ status: "running", setup: { url: "https://larkfield.example/de", mode: "motivation", translated: { language: "de" } } });
+  const ask = (t: T, who: Who, needs?: string[]) => message(t.mutation(i.runs.ready, { ...who, host: "larkfield.example", tests: 1, place: "cloud", once: crypto.randomUUID(), ...(needs ? { needs } : {}) } as never));
+  const forget = (t: T) => t.run(async (c) => { for (const r of await c.db.query("limits").collect()) if (r.key === "runners") await c.db.delete(r._id); });
+  test("isn't started, before or after anything is paid, until a runner has said within a day that it can", async () => {
+    const t = start(), ann = await ready(t), bodies = [...NEW.filter((k) => k !== "sequence").map((k) => subject(k)), sequence(), german], paid = await books(t, ann);
+    await forget(t);
+    for (const body of bodies) expect(await message(create(t, ann, body))).toBe(NOT_YET);
+    expect(await ask(t, ann, ["appListing"])).toBe(NOT_YET);
+    // Every test from before goes on, and so does a program that doesn't say what it needs.
+    expect([await message(create(t, ann, site)), await message(create(t, ann, subject("page"))), await ask(t, ann)]).toEqual(["ok", "ok", "ok"]);
+    await claim(t, OLD);
+    expect(await message(create(t, ann, subject("support")))).toBe(NOT_YET);
+    await claim(t, [...OLD, "support"]);
+    expect([await message(create(t, ann, subject("support"))), await ask(t, ann, ["support"]), await message(create(t, ann, subject("youtube"))), await ask(t, ann, ["support", "youtube"])]).toEqual(["ok", "ok", NOT_YET, NOT_YET]);
+    vi.setSystemTime(Date.now() + 25 * 3600_000);
+    expect(await message(create(t, ann, subject("support")))).toBe(NOT_YET);
+    // One that keeps asking is still there a day later, though it is written down once an hour at most.
+    for (let h = 0; h < 30; h++) { await claim(t, [...OLD, "support"]); vi.setSystemTime(Date.now() + 1800_000 * 2); }
+    expect(await message(create(t, ann, subject("support")))).toBe("ok");
+    expect(await books(t, ann)).toEqual(paid);
+  });
+  test("an audience test asks the same, and a test on a Mac doesn't need a runner", async () => {
+    const t = start(), ann = await ready(t);
+    await forget(t);
+    const tests = ["a", "b"].map((set) => ({ uuid: crypto.randomUUID(), body: subject("brandVoice"), visitors: 5, limit: DOLLAR, audience: { set, name: set } }));
+    expect(await message(t.mutation(i.studies.create, { ...ann, uuid: crypto.randomUUID(), host: "larkfield.example", date: Date.now(), source: "web", tests } as never))).toBe(NOT_YET);
+    expect(await message(create(t, ann, subject("brandVoice"), { source: "mac", place: "mac" }))).not.toBe(NOT_YET);
+  });
+  test("a translated page goes only to a runner that says it can; an older one takes the next test", async () => {
+    const t = start(), ann = await ready(t), page = await create(t, ann, german), other = await create(t, ann, site);
+    expect((await claim(t, undefined))!.uuid).toBe(other.uuid);
+    expect(await claim(t, OLD)).toBeNull();
+    expect((await claim(t, [...OLD, "translated"]))!.uuid).toBe(page.uuid);
+  });
 });
