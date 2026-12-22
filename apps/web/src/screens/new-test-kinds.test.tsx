@@ -1,7 +1,8 @@
 // The New test forms of the types of phase 6 and of a translated page: what each shows, why Start waits, and exactly what a start is given.
+import { testCost } from "@/lib/more-cost";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
-import { exchangesText, personas, type Persona, type Setup } from "@climbos/engine";
+import { estimate, estimateConfirm, exchangesText, likelyVisit, personas, type Persona, type Setup } from "@climbos/engine";
 
 const TEAM = vi.hoisted(() => ({ defaults: { spendLimit: 20_000_000, visitorCount: 10, parallel: 2 }, use: Object.fromEntries(["people", "visitors", "report", "prepare", "situations", "check"].map((k) => [k, "claude-haiku-5-5"])), models: false, pays: "credit" }));
 const at = vi.hoisted(() => ({ mac: false, info: null as unknown, sets: undefined as unknown, q: "", watches: undefined as unknown, clicks: new Map<string, () => void>(), call: vi.fn(async (_fn: string, _args: unknown): Promise<unknown> => ({ uuid: "r1", status: "queued" })) }));
@@ -266,6 +267,14 @@ describe("the price before Start", () => {
     expect(most(7)).toBeGreaterThan(most(3));
     TEAM.use = use;
   });
+});
+
+test("three more people who confirm a deck add what their own visits can cost at most", () => {
+  const use = TEAM.use; TEAM.use = Object.fromEntries(Object.keys(use).map((k) => [k, "claude-opus-5-5"]));
+  const deck = (confirm: boolean) => Number(/At most \$(\d+)/.exec(page(of("deck", { title: "Plan", files: [file("d", { mime: "application/pdf" })] }, { count: 5, limit: 400, confirm })))![1]);
+  const visit = likelyVisit({ subject: { type: "deck" } }), more = (estimateConfirm(TEAM.use as never, visit) + testCost(TEAM.use as never, 3, { type: "deck" }).most - estimate(TEAM.use as never, 3, visit)) * 1.5;
+  expect(Math.abs(deck(true) - deck(false) - more)).toBeLessThan(1);
+  TEAM.use = use;
 });
 
 describe("the Mac app", () => {

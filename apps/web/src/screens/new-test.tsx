@@ -116,7 +116,7 @@ function Starting() {
   // And only when the group has 3 people left who aren't in the test, whom this Mac can play too.
   const others = confirmPeople(people.people, using);
   // An AI answer test has room for ten questions, theirs included.
-  const confirms = !panel && !two && !compared && !landing && !many && !scheduled && !chat && offersConfirm(here, macInfo) && (type !== "aiAnswer" || count + 3 <= MOST_ASKERS) && others.length > 0 && !(here && macUnheard(macInfo, others)), confirm = confirms && (d.confirm ?? confirmDefault(type, d.kind)), extra = t ? estimateConfirm(t.use, likelyVisit(page ? { subject: { type: page.type } } : {})) : 0;
+  const confirms = !panel && !two && !compared && !landing && !many && !scheduled && !chat && offersConfirm(here, macInfo) && (type !== "aiAnswer" || count + 3 <= MOST_ASKERS) && others.length > 0 && !(here && macUnheard(macInfo, others)), confirm = confirms && (d.confirm ?? confirmDefault(type, d.kind)), visit = likelyVisit(page ? { subject: { type: page.type } } : {}), extra = t ? estimateConfirm(t.use, visit) : 0;
   // What one side costs, and all of it: a landing page test costs at most as much as the ad's, when everyone clicks.
   // The one writing call before some tests is counted once, however many tests share it. `likely` and `most` say what the visits cost, and what they would if everyone took every action.
   const ahead = { chat: chat !== null, fields: page?.fields }, writing = t ? writingAhead(type, t, ahead) / (t.pays === "credit" ? 1.5 : 1) : 0, each = t ? counts.map((n) => testCost(t.use, n, { type, emails: type === "sequence" && page?.files.length ? emailsOf(page).length : undefined })) : [], sum = (of: "likely" | "most") => each.reduce((all, c) => all + c[of], 0), times = landing ? 2 : compared ? versions : sites, side = t ? sum("likely") * (real ? 1 : 1.5) : null, cost = t && side !== null ? side * times + ((confirm ? extra : 0) + writing) * (real ? 1 : 1.5) : null;
@@ -125,7 +125,7 @@ function Starting() {
   // An ad and its landing page share one limit, and so do versions, so the usual one is taken once for each.
   const limit = d.limit ?? Math.min(500, (quick ? Math.min(usual, 4) : usual) * (landing ? 2 : versions)) + (confirm ? Math.ceil(extra * (own ? 1 : 1.5)) : 0);
   // The most it can cost: every visit at its longest (a landing page's visit is a website's), and never past the limit, where the test pauses and asks.
-  const longest = t ? (landing ? sum("most") + counts.reduce((all, n) => all + testCost(t.use, n).most, 0) : sum("most") * times) + (confirm ? extra + testCost(t.use, 3, { type }).most - estimate(t.use, 3) : 0) + writing : 0;
+  const longest = t ? (landing ? sum("most") + counts.reduce((all, n) => all + testCost(t.use, n).most, 0) : sum("most") * times) + (confirm ? extra + testCost(t.use, 3, { type }).most - estimate(t.use, 3, visit) : 0) + writing : 0;
   const atMost = cost === null || !t ? null : Math.max(cost, Math.min(longest * (real ? 1 : 1.5), (limit * (two ? sites : 1)) / (real && !own ? 1.5 : 1))), mostLine = atMost === null ? null : `At most $${Math.ceil(atMost)}`;
   /** What each test may spend, the way the server shares the limit out: writing an ad's results page, or a job post's other posts, comes off first. */
   const eachOf = (tests: number) => eachShown(type, t, limit, tests, ahead).toFixed(2);

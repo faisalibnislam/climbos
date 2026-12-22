@@ -88,9 +88,10 @@ export function CampaignForm({ d, set }: { d: Draft; set: (part: Partial<Draft>)
   const prices = t ? campaignCosts(t.use, size).map((x, n): Price => {
     const extra = n === 0 ? writing : 0, likely = cent((x.likely + extra) * rate), cap = shared ? shared.limits[n]! * (rate / (own ? 1 : 1.5)) + extra * rate : Infinity;
     // A part pauses and asks at its share, so it can't cost more than that without a yes.
-    return { likely, most: Math.max(likely, cent(Math.min((x.most + extra) * rate, cap))) };
+    return { likely, most: Math.min(cent((x.most + extra) * rate), Math.floor(cap * 100 + 1e-6) / 100) };
   }) : null;
   const total = prices && { likely: cent(prices.reduce((a, p) => a + p.likely, 0)), most: cent(prices.reduce((a, p) => a + p.most, 0)) };
+  const pauses = prices?.some((p) => p.likely > p.most) ? "With this limit the campaign is likely to pause and ask before it is done." : null;
   const usual = Math.min(MOST_LIMIT, Math.round(((t?.defaults.spendLimit ?? 20 * DOLLAR) / DOLLAR) * 3)), broke = credit !== undefined && !own && credit.balance <= 0;
   const why = d.place === "mac" ? SERVERS : adWhy(ad) ?? socialWhy(ad) ?? moreWhy(emails, count) ?? (few ? FEW : noLimit ?? (broke ? "The team has no credit." : null)), held = !t || why !== null;
 
@@ -146,6 +147,7 @@ export function CampaignForm({ d, set }: { d: Draft; set: (part: Partial<Draft>)
                 <CostRow id="page" name="The page" note="Less when fewer people click." price={prices?.[1] ?? null} />
                 <CostRow id="emails" name="The emails" note="Less when fewer people sign up." price={prices?.[2] ?? null} />
                 <CostRow id="all" name="All three" price={total} />
+                {pauses && <div className="px-4 py-2.5 text-meta text-amber">{pauses}</div>}
                 <Row title="Spending limit for all three" note={shared ? `The ad pauses and asks at $${shared.limits[0]!.toFixed(2)}, the page at $${shared.limits[1]!.toFixed(2)} and the emails at $${shared.limits[2]!.toFixed(2)}.` : c.limit.trim() ? noLimit : `Required. Three tests at your usual limit come to $${usual}.`}>
                   <Field label="Spending limit for all three, in dollars" inputMode="decimal" placeholder="$" maxLength={10} value={c.limit} onChange={(v) => { if (draft.now.campaign) change({ campaign: { ...draft.now.campaign, limit: v } }); }} className="!w-24 text-right tabular-nums" />
                 </Row>
@@ -166,6 +168,7 @@ export function CampaignForm({ d, set }: { d: Draft; set: (part: Partial<Draft>)
                 <p className="text-meta text-fg-2">Estimate for all three</p>
                 <p className="text-[22px] font-semibold tabular-nums leading-tight">{total ? `About ${money(total.likely * DOLLAR)}` : "…"}</p>
                 {total && <p className="mt-0.5 text-meta tabular-nums text-fg-2">At most {money(total.most * DOLLAR)}</p>}
+                {pauses && <p className="mt-0.5 text-meta text-amber">{pauses}</p>}
               </div>
               <div className="border-t border-line p-3">{button(true)}{state("mt-2.5")}{why && !busy && <p className="mt-2 text-center text-meta text-fg-2">{why}</p>}</div>
             </div>

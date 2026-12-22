@@ -59,6 +59,8 @@ describe("an ad and its landing page", () => {
   test("a list of tests names the sides", async () => {
     cloud.rows = [row(0, "finished", ad(2)), row(1, "finished", page), row(1, "finished", page, { relation: "competitor" })];
     expect((await list(who, {})).map((t) => t.comparison && t.comparison.side)).toEqual(["ad", "landing_page", "other"]);
+    cloud.rows = [0, 1, 2].map((n) => row(n, "finished", page, { relation: "campaign" }));
+    expect((await list(who, {})).map((t) => t.comparison && t.comparison.side)).toEqual(["ad", "page", "emails"]);
   });
 });
 

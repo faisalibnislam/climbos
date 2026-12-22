@@ -1,7 +1,7 @@
 // The landing page test of an ad-to-page pair, opened on its own: while it waits, and when it ended without a report.
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
-import { AD_DELETED, AD_UNFINISHED, NOBODY, NOBODY_SIGNED, PAGE_LOST } from "@climbos/cloud/journeys";
+import { AD_DELETED, AD_UNFINISHED, NOBODY, NOBODY_CAME, NOBODY_SIGNED, PAGE_LOST } from "@climbos/cloud/journeys";
 import type { Run } from "@climbos/engine";
 import type { Stored } from "./test";
 
@@ -68,6 +68,11 @@ describe("the parts of a campaign", () => {
     }
     expect(text(live(page(0), part(2, "paused", { pause: "owner" })))).toContain("Nobody has the emails yet.");
     expect(text(live(page(0), part(0, "queued")))).toContain("Waiting for a free spot.");
+  });
+  test("emails nobody got because nobody clicked are the finding too", () => {
+    const said = text(ended(page(0, { failure: NOBODY_CAME }), part(2, "failed", { headline: NOBODY_CAME })));
+    expect(said).toContain("Nobody clicked the ad So nobody got these emails. That is the finding");
+    expect(said).not.toMatch(/didn’t finish|Test again|reached this page/);
   });
   test("emails that nobody got are the finding, not a failure", () => {
     const html = ended(page(0, { failure: NOBODY_SIGNED }), part(2, "failed", { headline: NOBODY_SIGNED })), said = text(html);

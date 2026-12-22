@@ -1,7 +1,7 @@
 // A whole campaign on one page and as a file: every state says what is happening, each count is of the people who could get there, and a part nobody reached says why.
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
-import { AD_UNFINISHED, EMAILS_LOST, NOBODY, NOBODY_SIGNED, PAGE_UNFINISHED } from "@climbos/cloud/journeys";
+import { AD_UNFINISHED, EMAILS_LOST, NOBODY, NOBODY_CAME, NOBODY_SIGNED, PAGE_UNFINISHED } from "@climbos/cloud/journeys";
 import { CAMPAIGN_CAVEAT, campaignSetup, everyVisit, NO_CLICK, NO_SIGNUP, personas, SIGNED_UP, type Run, type Setup, type Step, type Subject, type Visit } from "@climbos/engine";
 
 const app = vi.hoisted(() => ({ role: "member", data: {} as Record<string, unknown> }));
@@ -44,7 +44,7 @@ const paid = { charged: 5, done: 10 };
 /** Four clicked, two signed up, and one of those opened every email. */
 const whole = () => { const ad = adRun(4), page = pageRun(ad, 2); return { ad, page, emails: emailRun(page) }; };
 const finished = (): [Part, Part, Part] => { const w = whole(); return [{ info: info(0, "finished", paid), run: w.ad }, { info: info(1, "finished", { charged: 3, done: 4, visitors: 4 }), run: w.page }, { info: info(2, "finished", { charged: 2, done: 2, visitors: 2 }), run: w.emails }]; };
-const nobody = (): [Part, Part, Part] => [{ info: info(0, "finished", paid), run: adRun(0) }, { info: info(1, "failed", { headline: NOBODY }), run: unplayed({ ...site, url: "https://larkfield.example/" }) }, { info: info(2, "failed", { headline: PAGE_UNFINISHED }), run: unplayed(letters) }];
+const nobody = (): [Part, Part, Part] => [{ info: info(0, "finished", paid), run: adRun(0) }, { info: info(1, "failed", { headline: NOBODY }), run: unplayed({ ...site, url: "https://larkfield.example/" }) }, { info: info(2, "failed", { headline: NOBODY_CAME }), run: unplayed(letters) }];
 
 describe("a campaign that was played to the end", () => {
   test("three emails give eight steps, each out of the people who could get there", () => {
@@ -72,7 +72,8 @@ describe("a campaign that ended early", () => {
     expect(funnel(html)).toEqual(["Saw the ad: 10 of 10", "Clicked: 0 of 10", "Stayed on the page: —", "Signed up: —", "Opened email 1: —", "Opened email 2: —", "Opened email 3: —", "Still on the list at the end: —"]);
     expect(said).toContain(NO_CLICK);
     expect(said).toContain(`${NOBODY} Nothing was charged for this part.`);
-    expect(said).toContain(`${PAGE_UNFINISHED} Nothing was charged for this part.`);
+    expect(said).not.toContain("didn’t finish");
+    expect(said).toContain(`${NOBODY_CAME} Nothing was charged for this part.`);
     expect(html).not.toMatch(/role="alert"|text-red|role="meter"/);
     expect(said).not.toContain(SIGNED_UP);
   });
@@ -104,6 +105,13 @@ describe("a campaign that ended early", () => {
 });
 
 describe("a campaign on its way", () => {
+  test("with a part deleted, what is left is called a test, as it may have no report yet", () => {
+    for (const status of ["queued", "running", "paused"]) {
+      const { said } = card(null, bare(1, status), bare(2, "queued"));
+      expect(said).toContain("The other tests are still here.");
+      expect(said).not.toContain("reports are still here");
+    }
+  });
   test("the page waits for the ad test, and the emails for the page test", () => {
     const { said, html, state } = card(bare(0, "running", { done: 3 }), bare(1, "queued"), bare(2, "queued"));
     expect(state).toBe("playing");

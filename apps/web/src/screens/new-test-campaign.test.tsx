@@ -109,6 +109,21 @@ describe("the form", () => {
     expect(text(page(full("30")))).toContain("The team has no credit.");
     expect(at.clicks.has("Start campaign")).toBe(false);
   });
+  test("at most is never more than the limit, and a limit below the likely cost says it will pause", () => {
+    const use = TEAM.use; TEAM.use = Object.fromEntries(Object.keys(use).map((k) => [k, "claude-opus-5-5"]));
+    const PAUSES = "With this limit the campaign is likely to pause and ask before it is done.";
+    const seen = (limit: string) => { const html = page(full(limit, { count: 25 })), rows = [...html.matchAll(/data-cost="(\w+)" data-likely="([\d.]+)" data-most="([\d.]+)"/g)].map((m) => [Number(m[2]), Number(m[3])] as const); return { rows, said: text(html) }; };
+    const likely = seen("500").rows[3]![0];
+    expect(seen("500").said).not.toContain(PAUSES);
+    for (const limit of [0.5, 10, 33.33, likely + 1]) {
+      const { rows, said } = seen(String(limit)), shares = /asks at \$([\d.]+), the page at \$([\d.]+) and the emails at \$([\d.]+)\./.exec(said)!.slice(1).map(Number);
+      expect(rows[3]![1]).toBeLessThanOrEqual(limit);
+      expect(Math.round(rows.slice(0, 3).reduce((a, r) => a + r[1], 0) * 100)).toBe(Math.round(rows[3]![1] * 100));
+      for (const n of [1, 2]) expect(rows[n]![1]).toBeLessThanOrEqual(shares[n]!);
+      expect(said.includes(PAUSES)).toBe(limit < likely);
+    }
+    TEAM.use = use;
+  });
   test("a limit is shown as each part's share", () => {
     const shares = /The ad pauses and asks at \$([\d.]+), the page at \$([\d.]+) and the emails at \$([\d.]+)\./.exec(text(page(full("30"))))!;
     const all = shares.slice(1).reduce((a, n) => a + Number(n), 0);

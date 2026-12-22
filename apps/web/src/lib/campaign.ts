@@ -1,5 +1,5 @@
 // Where a whole campaign stands, in plain words: the ad, the page it opens and the emails that follow. Its page and its export read this. No React here: the server imports it.
-import { NOBODY, NOBODY_SIGNED } from "@climbos/cloud/journeys";
+import { NOBODY, NOBODY_CAME, NOBODY_SIGNED } from "@climbos/cloud/journeys";
 import { NO_CLICK, NO_SIGNUP, type Campaign } from "@climbos/engine";
 import { isOver, type JourneySide } from "./journey";
 
@@ -12,7 +12,7 @@ export const PART_NAMES = ["The ad", "The landing page", "The emails"] as const;
 const PAUSED: Record<string, string> = { limit: "is paused at its spending limit", credit: "is paused because the team is out of credit", month: "is paused because climbOS has reached its limit for this month" };
 const FREE = "Nothing was charged for this part.";
 /** It ended without a report, and not because nobody came. */
-const broke = (s: CampaignSide) => isOver(s) && s.status !== "finished" && s.headline !== NOBODY && s.headline !== NOBODY_SIGNED;
+const broke = (s: CampaignSide) => isOver(s) && s.status !== "finished" && ![NOBODY, NOBODY_CAME, NOBODY_SIGNED].includes(s.headline ?? "");
 
 /** What one part is doing, and whether its progress bar shows. `before` is the part it waits for. */
 export function partNow(sides: (CampaignSide | null)[], n: number): { text: string; going: boolean } {
@@ -33,7 +33,7 @@ export function campaignNow(sides: [CampaignSide | null, CampaignSide | null, Ca
   const [ad, page, emails] = sides;
   if (!ad && !page && !emails) return null;
   const gone = sides.findIndex((s) => !s);
-  if (gone >= 0) return { state: "alone", text: `The ${CALLED[gone]} test was deleted, so this campaign isn’t whole any more.`, more: "The other reports are still here." };
+  if (gone >= 0) return { state: "alone", text: `The ${CALLED[gone]} test was deleted, so this campaign isn’t whole any more.`, more: "The other tests are still here." };
   const at = sides.findIndex((s) => !isOver(s!)), paused = sides.findIndex((s) => s!.status === "paused");
   // Where people stopped is the result, whether or not the parts after it have ended yet.
   if (ad!.status === "finished" && (c?.clicked === 0 || page!.headline === NOBODY)) return { state: "nobody", text: "Nobody clicked the ad.", more: NO_CLICK };

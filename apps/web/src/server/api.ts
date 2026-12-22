@@ -17,7 +17,7 @@ const dollars = (micro: number) => Math.round(micro / 10_000) / 100;
 export const shape = (r: Summary) => ({
   id: r.uuid, website: r.host, status: r.status, paused_because: r.pause ?? null, created_at: new Date(r.date).toISOString(), updated_at: new Date(r.updatedAt).toISOString(),
   visitors: r.visitors, visitors_done: r.done, score: r.score === null ? null : Math.round(r.score), headline: r.headline, charged_usd: dollars(r.charged), spend_limit_usd: dollars(r.limit),
-  kind: r.kind, schedule: r.schedule, comparison: r.pair && { id: r.pair, side: r.relation === "adToPage" ? (r.side === 0 ? "ad" : "landing_page") : r.side === 0 ? "yours" : "other", what: r.relation },
+  kind: r.kind, schedule: r.schedule, comparison: r.pair && { id: r.pair, side: r.relation === "campaign" ? (["ad", "page", "emails"][r.side ?? 0] ?? "other") : r.relation === "adToPage" ? (r.side === 0 ? "ad" : "landing_page") : r.side === 0 ? "yours" : "other", what: r.relation },
 });
 const all = (w: Who) => ({ token: w.token, team: null });
 

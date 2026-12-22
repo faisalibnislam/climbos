@@ -1,7 +1,7 @@
 "use client";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { NOBODY, NOBODY_SIGNED } from "@climbos/cloud/journeys";
+import { NOBODY, NOBODY_CAME, NOBODY_SIGNED } from "@climbos/cloud/journeys";
 import { builtIn, chatApp, completed, everyVisit, is, isFriction, leaveTitle, NO_CLICK, NO_SIGNUP, title, viewport, type Mood, type Run, type Setup, type Step, type Visit } from "@climbos/engine";
 import { call, Problem, refresh, useAct, type Answer } from "@/lib/call";
 import { heldPage, pageLine, togetherName } from "@/lib/journey";
@@ -141,11 +141,11 @@ function VisitorCard({ run, setup, visit: v }: { run: string; setup: Setup; visi
 }
 
 export function Unfinished({ run, info, again, testAgain }: { run: Run; info: Stored; again: () => void; testAgain: () => void }) {
-  const { team, role } = useApp(), done = completed(run).length, { busy, error, act } = useAct(), mac = useMac(), can = spends(role) && done > 0 && run.site && run.audit && (info.place === "cloud" || mac) && (!chatApp(run.setup.visitorModel) || (mac && info.mine)) && info.status === "interrupted", unclicked = run.failure === NOBODY, unsigned = run.failure === NOBODY_SIGNED, none = unclicked || unsigned;
+  const { team, role } = useApp(), done = completed(run).length, { busy, error, act } = useAct(), mac = useMac(), can = spends(role) && done > 0 && run.site && run.audit && (info.place === "cloud" || mac) && (!chatApp(run.setup.visitorModel) || (mac && info.mine)) && info.status === "interrupted", unread = run.failure === NOBODY_CAME, unclicked = unread || run.failure === NOBODY, unsigned = run.failure === NOBODY_SIGNED, none = unclicked || unsigned;
   return (
     <>
       <PageHeader project={info.host} title={run.setup.subject?.title ?? info.host} subtitle={when(info.date)} />
-      <Empty icon={none ? "arrow-pointer" : "circle-exclamation"} title={unclicked ? "Nobody clicked the ad" : unsigned ? "Nobody signed up on the page" : "This test didn’t finish"} text={unclicked ? `So nobody reached this page. ${NO_CLICK}` : unsigned ? `So nobody got these emails. ${NO_SIGNUP}` : unfinishedText(run, done)}>
+      <Empty icon={none ? "arrow-pointer" : "circle-exclamation"} title={unclicked ? "Nobody clicked the ad" : unsigned ? "Nobody signed up on the page" : "This test didn’t finish"} text={unclicked ? `So nobody ${unread ? "got these emails" : "reached this page"}. ${NO_CLICK}` : unsigned ? `So nobody got these emails. ${NO_SIGNUP}` : unfinishedText(run, done)}>
         {info.pair && togetherName(info.relation) && <ButtonLink icon="arrow-right" href={`/app/compare/${info.pair}`}>{togetherName(info.relation)}</ButtonLink>}
         {spends(role) && !none && <Button onClick={testAgain}>Test again</Button>}
         {can && <Button kind="primary" disabled={busy} onClick={() => void act(async () => { await call("runs.control", { team, uuid: info.uuid, command: "finish" }); if (info.place === "mac") await playHere(team, info.uuid); again(); refresh("runs.list"); })}>Write report from {done} finished</Button>}

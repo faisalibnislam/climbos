@@ -14,6 +14,8 @@ export const AD_DELETED = "The ad test was deleted, so the page test stopped ear
 export const PAGE_LOST = "The page test broke off four times, so it was stopped. Start it again to test the page.";
 /** The same for a campaign’s emails. */
 export const NOBODY_SIGNED = "Nobody signed up on the page, so nobody got the emails.";
+/** The emails, when the page was never reached. */
+export const NOBODY_CAME = "Nobody clicked the ad, so nobody got the emails.";
 export const PAGE_UNFINISHED = "The page test didn’t finish, so the emails weren’t tested.";
 export const PAGE_DELETED = "The page test was deleted, so the email test stopped early.";
 export const EMAILS_LOST = "The email test broke off four times, so it was stopped. Start it again to test the emails.";

@@ -365,6 +365,24 @@ describe("where it plays", () => {
     const cost = (s: string) => Number(/About \$([\d.]+)/.exec(s)![1]);
     expect(cost(await card({ type: "jobPost", title: "Cook", text: "Cook." }))).toBeGreaterThan(cost(await card({ type: "pressRelease", title: "Cook", text: "Cook." })));
   });
+  test("the assistant's card never says more at most than the limit, and says when it is likely to pause", async () => {
+    const { summary } = await import("./assistant"), { jobs } = await import("@climbos/engine"), w = { token: "t", team: "team1", signal: new AbortController().signal } as never;
+    const use = Object.fromEntries(jobs.map((j) => [j.id, "claude-opus-5-5"])) as never, PAUSES = "With this limit it is likely to pause and ask before it is done.";
+    vi.mocked(cloud).mockImplementation((async (name: string) => (name === "teams.get" ? { ...start, use } : [])) as never);
+    const card = async (spend_limit_usd: number, more = {}) => await summary(w, "start_test", { website: "larkfield.example", mode: "blind", visitors: 20, spend_limit_usd, ...more });
+    const cost = (s: string) => Number(/About \$([\d.]+)/.exec(s)![1]), most = (s: string) => Number(/\$([\d.]+) at most/.exec(s)?.[1] ?? NaN);
+    const free = await card(500), likely = cost(free);
+    expect(most(free)).toBeGreaterThan(likely);
+    expect(free).not.toContain(PAUSES);
+    const between = await card(Math.ceil(likely) + 1);
+    expect(most(between)).toBe(Math.ceil(likely) + 1);
+    expect(between).not.toContain(PAUSES);
+    const low = await card(1);
+    expect(low).toContain(PAUSES);
+    expect(low).not.toContain("at most");
+    // Each of two websites has the limit to itself.
+    expect(await card(1, { compare_with: "acme.example" })).toContain("it stops at $1.00 for each website.");
+  });
   test("the assistant's card and each side's share follow how long a visit of the kind is", async () => {
     const { summary } = await import("./assistant"), { sideCost } = await import("./tests"), { estimate, jobs } = await import("@climbos/engine"), w = { token: "t", team: "team1", signal: new AbortController().signal } as never;
     const use = Object.fromEntries(jobs.map((j) => [j.id, "claude-opus-5-5"])) as never;
