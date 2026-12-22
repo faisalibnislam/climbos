@@ -16,6 +16,7 @@ const isPdf = (mime: string, name: string) => mime === "application/pdf" || /\.p
 const isImage = (mime: string) => /^image\/(png|jpeg|webp|gif)$/.test(mime);
 const pageNo = (f: SceneFile) => Number(/^page-(\d+)\.png$/.exec(f.name)?.[1]);
 
+// Every scene's pictures have decoding="sync": WebKit otherwise paints a tall one after the page, and a screenshot taken first is blank there.
 // A plain page: the title, pasted text as paragraphs, then each file in the order it was added.
 export function pageScene(subject: Subject, files: SceneFile[], _device: Device): Scene {
   const out = new Map<string, SceneFile>();
@@ -41,7 +42,7 @@ export function pageScene(subject: Subject, files: SceneFile[], _device: Device)
         if (size) pixels += size.width * size.height;
         const path = `/f/page-${shown}.png`;
         out.set(path, p);
-        body += `<img src="${path}" alt="Page ${shown}">`;
+        body += `<img decoding="sync" src="${path}" alt="Page ${shown}">`;
       }
       // Pages the 180 seconds for drawing ran out for. Pages past the 30 shown are said below, all together.
       const first = late.length ? pageNo(late[0]!) : 0, last = late.length ? pageNo(late.at(-1)!) : 0;
@@ -65,7 +66,7 @@ export function pageScene(subject: Subject, files: SceneFile[], _device: Device)
       // Pictures have a folder of their own, so one named page-1.png never takes a PDF page's place.
       const path = `/f/i/${encodeURIComponent(sf.name)}`;
       out.set(path, f);
-      body += `<img src="${escape(path)}" alt="${escape(sf.name)}">`;
+      body += `<img decoding="sync" src="${escape(path)}" alt="${escape(sf.name)}">`;
     }
   }
   if (firstOver) body += `<div class="note">Pages ${firstOver} to ${lastOver} aren't shown.</div>`;
