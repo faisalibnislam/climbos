@@ -16,7 +16,7 @@ type Connected = Answer<"connections.list">[number];
 type Box = "drafts" | "sent" | "received";
 type Account = { id: string; name: string; via?: string };
 /** What was picked. */
-export type Choice = { connection: Connected["id"] } & ({ kind: "mail"; box: Box; mails: Mail[] } | { kind: "ad"; account: string; via?: string; ad: string });
+export type Choice = { connection: Connected["id"] } & ({ kind: "mail"; box: Box; mails: Mail[] } | { kind: "ad"; account: string; via?: string; ad: string } | { kind: "post"; page: string; post: string });
 export type Accounts = { team: Team; provider: Provider; /** Those that still work. Empty when every one this person could use has ended. */ live: Connected[]; fake: boolean; canConnect: boolean };
 
 /** The connections a type of test can be filled from, for this person: switched on, still working, and a mailbox only when it is theirs. Null when there never was one. */
@@ -76,7 +76,7 @@ function Under<T>({ list, wait, empty, canConnect }: { list: Loaded<T>; wait: st
   return list.items.length ? null : <p className="py-2 text-fg-2">{empty}</p>;
 }
 /** Where the person is, and the way back when there was a choice. */
-const Where = ({ name, back }: { name: string; back?: () => void }) => <div className="flex min-h-7 items-center justify-between gap-3"><p className="min-w-0 truncate text-meta text-fg-2">{name}</p>{back && <Button size="small" kind="ghost" onClick={back}>Change account</Button>}</div>;
+const Where = ({ name, back, to = "Change account" }: { name: string; back?: () => void; to?: string }) => <div className="flex min-h-7 items-center justify-between gap-3"><p className="min-w-0 truncate text-meta text-fg-2">{name}</p>{back && <Button size="small" kind="ghost" onClick={back}>{to}</Button>}</div>;
 
 const BOXES: { id: Box; title: string }[] = [{ id: "drafts", title: "Drafts" }, { id: "sent", title: "Sent" }, { id: "received", title: "Received" }];
 const SEARCH = "Search received emails", FEWEST = 3, PAUSE = 400;
@@ -126,6 +126,20 @@ function Ads({ team, connection, canConnect, use, provider, account }: ListProps
   );
 }
 
+type Page = { id: string; name: string };
+/** A Page's own posts, newest first as Meta lists them. Never who wrote under them. */
+function Posts({ team, connection, canConnect, use, page }: ListProps & { page: Page }) {
+  const list = useList<{ id: string; text: string; at: number }>(`${connection} ${page.id}`, (after, signal) => call("meta.posts", { team, id: connection, page: page.id, ...(after ? { after } : {}) }, signal));
+  return (
+    <>
+      {list.items.length > 0 && <Rows label="Posts">{list.items.map((p) => <Item key={p.id} title={p.text || "Post without words"} note={day(p.at)} button="Use this post" onUse={() => use({ connection, kind: "post", page: page.id, post: p.id })} />)}</Rows>}
+      <Under list={list} wait="Asking Meta for this Page’s posts…" empty="No posts on this Page." canConnect={canConnect} />
+    </>
+  );
+}
+type From = "ads" | "posts";
+const FROM: { id: From; title: string }[] = [{ id: "ads", title: "Ads" }, { id: "posts", title: "Page posts" }];
+
 /**
  * The sheet. `take` does the work with what was picked and says what it waits for; the list stays behind it, so a refusal leaves the person where they were.
  * Closing the sheet stops the work: `signal` is aborted then, and nothing it answers later may change anything.
@@ -137,16 +151,22 @@ export function AccountPicker({ type, accounts, room, take, onClose }: { type: S
   const [doing, setDoing] = useState<string | null>(null), [problem, setProblem] = useState<Problem | null>(null), last = useRef<Choice | null>(null), work = useRef<AbortController | null>(null), body = useRef<HTMLDivElement>(null);
   useEffect(() => () => work.current?.abort(), []);
   const ads = useList<Account>(connection && !mailbox ? connection.id : null, async (_, signal) => ({ items: provider === "googleAds" ? await call("googleAds.accounts", { team, id: connection!.id }, signal) : await call("meta.accounts", { team, id: connection!.id }, signal) }));
+  // Only a post can be filled from a Page. A connection made without the Page permissions says so, before anything is sent to Meta, and gets no tab.
+  const asksPages = connection !== undefined && provider === "meta" && type === "socialPost" && (connection as { posts?: boolean }).posts !== false;
+  const pages = useList<Page>(asksPages ? connection.id : null, async (_, signal) => ({ items: await call("meta.pages", { team, id: connection!.id }, signal) }));
+  const hasPosts = asksPages && !pages.busy && pages.problem?.code !== "no_posts", [from, setFrom] = useState<From>("ads"), posting = hasPosts && from === "posts";
+  const [onPage, setOnPage] = useState<Page | null>(null), page = onPage ?? (pages.items.length === 1 ? pages.items[0]! : null);
   const account = chosen ?? (ads.items.length === 1 ? ads.items[0]! : null);
 
   const use = async (c: Choice) => {
     const mine = (work.current = new AbortController());
-    last.current = c; setProblem(null); setDoing(c.kind === "mail" ? (c.mails.length > 1 ? `Reading ${c.mails.length} emails…` : "Reading the email…") : "Reading the ad…");
+    last.current = c; setProblem(null); setDoing(c.kind === "mail" ? (c.mails.length > 1 ? `Reading ${c.mails.length} emails…` : "Reading the email…") : c.kind === "post" ? "Reading the post…" : "Reading the ad…");
     try { await take(c, (d) => { if (!mine.signal.aborted) setDoing(d); }, mine.signal); } catch (e) { if (!mine.signal.aborted) { setProblem(plainly(e)); body.current?.scrollIntoView?.({ block: "start" }); } } finally { if (!mine.signal.aborted) setDoing(null); }
   };
   const go = (to: () => void) => { setProblem(null); to(); };
-  const close = () => { work.current?.abort(); if (problem?.code === "ended" || ads.problem?.code === "ended") refresh("connections.list"); onClose(); };
-  const back = chosen ? () => go(() => setChosen(null)) : connection && live.length > 1 ? () => go(() => setPicked(null)) : undefined;
+  const close = () => { work.current?.abort(); if (problem?.code === "ended" || ads.problem?.code === "ended" || pages.problem?.code === "ended") refresh("connections.list"); onClose(); };
+  const other = connection && live.length > 1 ? () => go(() => { setPicked(null); setFrom("ads"); setOnPage(null); setChosen(null); }) : undefined;
+  const back = posting ? (onPage ? () => go(() => setOnPage(null)) : other) : chosen ? () => go(() => setChosen(null)) : other, at = posting ? page : mailbox ? null : account;
   // Newest first is how a mailbox lists them; a sequence is sent the other way round.
   const n = ticked.length, right = n >= SERIES.least && n <= SERIES.most, useAll = () => void use({ connection: connection!.id, kind: "mail", box, mails: [...ticked].sort((a, b) => a.at - b.at) });
   const props = { team, canConnect, use: (c: Choice) => void use(c) };
@@ -161,12 +181,16 @@ export function AccountPicker({ type, accounts, room, take, onClose }: { type: S
           {/* Kept while something is read, so what was found, ticked and scrolled to is still there after a refusal. */}
           <div className={doing !== null ? "hidden" : "flex flex-col gap-3"}>
             {!live.length ? <Ended canConnect={canConnect} /> : !connection ? <><p>Which account?</p><Rows label="Accounts">{live.map((c) => <Step key={c.id} title={c.label} note={`Connected by ${c.by}`} onClick={() => go(() => setPicked(c.id))} />)}</Rows></> : <>
-              <Where name={account && !mailbox ? `${account.name} · ${connection.label}` : connection.label} back={back} />
+              {hasPosts && <Segmented<From> label="What to use" value={from} options={FROM} onChange={(f) => go(() => setFrom(f))} />}
+              <Where name={at ? `${at.name} · ${connection.label}` : connection.label} back={back} to={posting && onPage ? "Change Page" : undefined} />
               {mailbox ? <>
                 {series && <p>Tick {SERIES.least} to {SERIES.most} emails. They are added oldest first.</p>}
                 {series && room !== undefined && room < SERIES.most && n > room && <Notice tone="amber" text={room ? `This sequence has room for ${room} more.` : "This sequence is full. Remove an email first."} />}
                 <Mails key={connection.id} {...props} connection={connection.id} box={box} setBox={setBox} series={series} ticked={ticked} tick={(m) => setTicked((all) => (all.some((x) => x.id === m.id) ? all.filter((x) => x.id !== m.id) : [...all, m]))} />
-              </> : account ? <Ads key={account.id} {...props} connection={connection.id} provider={provider} account={account} /> : <>
+              </> : posting ? (page ? <Posts key={page.id} {...props} connection={connection.id} page={page} /> : <>
+                {pages.items.length > 0 && <><p>Which Page?</p><Rows label="Pages">{pages.items.map((p) => <Step key={p.id} title={p.name} onClick={() => go(() => setOnPage(p))} />)}</Rows></>}
+                <Under list={pages} wait="Asking Meta for your Pages…" empty="This connection has no Pages." canConnect={canConnect} />
+              </>) : account ? <Ads key={account.id} {...props} connection={connection.id} provider={provider} account={account} /> : <>
                 {ads.items.length > 0 && <><p>Which ad account?</p><Rows label="Ad accounts">{ads.items.map((a) => <Step key={a.id} title={a.name} note={a.id} onClick={() => go(() => setChosen(a))} />)}</Rows></>}
                 <Under list={ads} wait={`Asking ${name} for your ad accounts…`} empty={`This connection has no ${provider === "googleAds" ? "Google Ads" : "Meta ad"} accounts.`} canConnect={canConnect} />
               </>}

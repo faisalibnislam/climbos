@@ -2,7 +2,7 @@
 // "Get from Google Ads", "Get from Meta" and "Count replies in Gmail" on a report: reads the real numbers and offers each as a result. Nothing is saved before Add.
 import { MOST_THREADS, NOT_COUNTED, replyRate } from "@climbos/cloud/accounts";
 import type { SubjectType } from "@climbos/engine";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { call, refresh, useAct, useData, type Answer, type Problem } from "@/lib/call";
 import { NAME, SOURCES, type Origin } from "@/lib/connect";
 import { measureName } from "@/lib/measures";
@@ -50,24 +50,30 @@ function Lines({ team, uuid, type, provider, proposals, about, added }: { team: 
 }
 const Notes = ({ notes }: { notes: string[] }) => <ul className="flex flex-col gap-1 text-meta text-fg-2">{notes.map((n) => <li key={n} className="break-words">{n}</li>)}</ul>;
 
-type SideProps = { team: App["team"]; type: SubjectType; side: FetchSide; days: Days; accounts: Accounts | null; origin: Origin | null; added: () => void };
-/** The numbers of one ad. Without a known ad it asks which one first, and remembers the answer. */
-function AdNumbers({ team, type, side, days, accounts, origin: known, added }: SideProps) {
-  const [picked, setPicked] = useState<Origin | null>(null), origin = picked ?? known, provider = SOURCES[type]!, name = NAME[provider], [choosing, setChoosing] = useState(false), canPick = Boolean(accounts?.live.length);
+/** Meta counts a Page's post from the day it went out, whatever days are asked for. A post's id is `<page>_<number>`. */
+const isPost = (o: Origin | null | undefined) => o?.provider === "meta" && o.item.includes("_");
+type SideProps = { team: App["team"]; type: SubjectType; side: FetchSide; days: Days; accounts: Accounts | null; origin: Origin | null; /** Told whether the choice of days means nothing here. */ fixed: (uuid: string, is: boolean) => void; added: () => void };
+/** The numbers of one ad or post. Without a known one it asks which one first, and remembers the answer. */
+function AdNumbers({ team, type, side, days: chosen, accounts, origin: known, fixed, added }: SideProps) {
+  const [picked, setPicked] = useState<Origin | null>(null), origin = picked ?? known, post = isPost(origin), days: Days = post ? 30 : chosen, thing = post ? "post" : "ad", provider = SOURCES[type]!, name = NAME[provider], [choosing, setChoosing] = useState(false), canPick = Boolean(accounts?.live.length);
   const [state, setState] = useState<{ days: Days; busy: boolean; got?: Fetched; problem?: Problem } | null>(null), work = useRef<AbortController | null>(null), now = state?.days === days ? state : null;
-  useEffect(() => () => work.current?.abort(), [days]);
+  useEffect(() => { fixed(side.uuid, post); }, [fixed, side.uuid, post]);
+  // Not when the days change because a post was just picked: that one is being asked for already.
+  const asking = useRef<Days | null>(null);
+  useEffect(() => { if (asking.current !== days) { work.current?.abort(); setState(null); } }, [days]);
+  useEffect(() => () => work.current?.abort(), []);
   const ask = async (o: Origin) => {
     work.current?.abort();
-    const mine = (work.current = new AbortController()), at = { team, id: o.connection as never, ad: o.item, days };
-    setState({ days, busy: true });
+    const days: Days = isPost(o) ? 30 : chosen, mine = (work.current = new AbortController()), at = { team, id: o.connection as never, ad: o.item, days };
+    asking.current = days; setState({ days, busy: true });
     try {
-      const got = provider === "googleAds" ? await call("googleAds.results", { ...at, account: o.account, ...(o.via ? { via: o.via } : {}) }, mine.signal) : await call("meta.results", at, mine.signal);
+      const got = provider === "googleAds" ? await call("googleAds.results", { ...at, account: o.account, ...(o.via ? { via: o.via } : {}) }, mine.signal) : await call("meta.results", { ...at, ...(isPost(o) ? { page: o.account } : {}) }, mine.signal);
       if (!mine.signal.aborted) setState({ days, busy: false, got });
     } catch (e) { if (!mine.signal.aborted) setState({ days, busy: false, problem: plainly(e) }); }
   };
   const pick = async (c: Choice, say: (doing: string) => void, signal: AbortSignal) => {
-    if (c.kind !== "ad") return;
-    const o: Origin = { provider, connection: c.connection, account: c.account, ...(c.via ? { via: c.via } : {}), item: c.ad };
+    if (c.kind === "mail") return;
+    const o: Origin = c.kind === "post" ? { provider, connection: c.connection, account: c.page, item: c.post } : { provider, connection: c.connection, account: c.account, ...(c.via ? { via: c.via } : {}), item: c.ad };
     say("Remembering your choice…");
     await call("origins.remember", { team, uuid: side.uuid, origin: o as never }, signal);
     if (signal.aborted) return;
@@ -79,9 +85,9 @@ function AdNumbers({ team, type, side, days, accounts, origin: known, added }: S
     <>
       <div className="flex flex-wrap items-center gap-2">
         <Button icon="rectangle-ad" disabled={now?.busy} onClick={() => (origin ? void ask(origin) : setChoosing(true))}>Get from {name}</Button>
-        {origin && canPick && <Button kind="ghost" disabled={now?.busy} onClick={() => setChoosing(true)}>Choose another ad</Button>}
+        {origin && canPick && <Button kind="ghost" disabled={now?.busy} onClick={() => setChoosing(true)}>{type === "socialPost" ? "Choose another" : "Choose another ad"}</Button>}
       </div>
-      {now?.busy && <Waiting text={`Asking ${name} how the ad did…`} />}
+      {now?.busy && <Waiting text={`Asking ${name} how the ${thing} did…`} />}
       {now?.problem && <Trouble problem={now.problem} canConnect={accounts?.canConnect ?? false} again={origin ? () => void ask(origin) : undefined} />}
       {got && got.proposals.length > 0 && <Lines team={team} uuid={side.uuid} type={type} provider={provider} proposals={got.proposals} about={(p, m) => `${p.counts}, ${dateOf(got.from, m)} to ${dateOf(got.to, m)}`} added={added} />}
       {got && <Notes notes={got.notes} />}
@@ -107,7 +113,7 @@ const NONE: Count = { sent: 0, replied: 0, bounced: 0, looked: 0 };
 function Replies({ team, type, side, days, accounts, origin, added }: SideProps) {
   const live = accounts?.live ?? [], [chosen, setChosen] = useState<string | null>(null), box = chosen ?? origin?.connection ?? live[0]?.id;
   const [state, setState] = useState<Counting | null>(null), work = useRef<AbortController | null>(null), now = state?.days === days ? state : null;
-  useEffect(() => () => work.current?.abort(), [days]);
+  useEffect(() => () => { work.current?.abort(); setState(null); }, [days]);
   const count = async (id: string, from: Count) => {
     work.current?.abort();
     const mine = (work.current = new AbortController());
@@ -159,14 +165,16 @@ function Side(p: Omit<SideProps, "origin">) {
 export function FetchResults({ uuid, type, subject, sides, added }: { uuid: string; type: SubjectType; subject: string; /** Every side of a comparison, so their numbers stand side by side. Who won is the person's to say. */ sides?: FetchSide[]; added: () => void }) {
   const app = useApp() as App | null, provider = SOURCES[type], may = app !== null && provider !== undefined && (provider !== "gmail" || type === "coldEmail") && spends(app.role), team = app?.team as App["team"];
   const accounts = useAccounts(type), { data: origin } = useData("origins.of", may ? { team, uuid } : null), [days, setDays] = useState<Days>(30);
+  const [still, setStill] = useState<Record<string, boolean>>({}), fixed = useCallback((id: string, is: boolean) => setStill((s) => (s[id] === is ? s : { ...s, [id]: is })), []);
   if (!may || origin === undefined || (!origin?.usable && !accounts) || (provider === "gmail" && !subject.trim())) return null;
   if (!origin?.usable && !accounts?.live.length) return <div className="p-4"><Ended canConnect={accounts!.canConnect} /></div>;
   const shown = sides && sides.length > 1 ? sides : [{ uuid, name: "", subject }];
+  const choose = !shown.every((s) => still[s.uuid] ?? (s.uuid === uuid && origin?.usable && isPost(origin as Origin)));
   return (
     <div className="flex flex-col gap-3 p-4">
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-2"><span aria-hidden="true">Last</span><Segmented label="How far back" value={`${days}`} options={DAYS} onChange={(d) => setDays(Number(d) as Days)} />{accounts?.fake && <Tag tone="amber" text="Pretend accounts" />}</div>
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2 empty:hidden">{choose && <><span aria-hidden="true">Last</span><Segmented label="How far back" value={`${days}`} options={DAYS} onChange={(d) => setDays(Number(d) as Days)} /></>}{accounts?.fake && <Tag tone="amber" text="Pretend accounts" />}</div>
       <div className={cx("grid items-start gap-x-6 gap-y-5", shown.length > 1 && "md:grid-cols-2")}>
-        {shown.map((s) => <section key={s.uuid} aria-label={s.name || undefined} className="flex min-w-0 flex-col gap-3">{s.name && <h3 className="text-ui font-medium">{s.name}</h3>}<Side team={team} type={type} side={s} days={days} accounts={accounts} added={added} /></section>)}
+        {shown.map((s) => <section key={s.uuid} aria-label={s.name || undefined} className="flex min-w-0 flex-col gap-3">{s.name && <h3 className="text-ui font-medium">{s.name}</h3>}<Side team={team} type={type} side={s} days={days} accounts={accounts} fixed={fixed} added={added} /></section>)}
       </div>
     </div>
   );

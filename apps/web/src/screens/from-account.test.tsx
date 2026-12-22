@@ -220,6 +220,39 @@ describe("Meta", () => {
   });
 });
 
+describe("a Page's own posts", () => {
+  const post = (n: number, text = `Post ${n}`) => ({ id: `5001_${n}`, text, at: Date.UTC(2026, 11, n, 12) });
+  beforeEach(() => {
+    data["connections.list"] = [connection({ provider: "meta" })]; answers["meta.accounts"] = () => [{ id: "55", name: "Larkfield" }]; answers["meta.ads"] = () => ({ items: [{ id: "9001", name: "A", text: "Dry feet all winter", paused: false, video: false }] });
+    answers["meta.pages"] = () => [{ id: "5001", name: "Larkfield Boots" }, { id: "5002", name: "Quiet Lamps" }]; answers["meta.posts"] = (a: { page: string; after?: string }) => (a.page === "5002" ? { items: [] } : a.after ? { items: [post(1)] } : { items: [post(3), post(2, "")], next: "n" });
+  });
+  test("a post fills the text, the picture and the Page's name, and every note is shown", async () => {
+    answers["meta.takePost"] = () => taken({ text: "New soles", fields: { name: "Larkfield Boots" }, pictures: ["https://x.fbcdn.net/1.jpg"], notes: ["This post is a video. Its still picture was imported. Upload the video to test its opening."], origin: { provider: "meta", connection: "c1", account: "5001", item: "5001_3" } }); answers["import.pictures"] = () => [{ id: "p1", name: "picture-1.jpg", mime: "image/jpeg", size: 5 }];
+    await show("socialPost"); await click("button", "From Meta"); await click("radio", "Page posts"); await click("button", /Larkfield Boots/);
+    expect(asked.at(-1)).toEqual({ fn: "meta.posts", args: { team: "t1", id: "c1", page: "5001" } }); expect(said()).toContain("Post without words");
+    await click("button", "More"); expect(asked.at(-1)!.args).toMatchObject({ after: "n" }); expect(said()).toMatch(/Post 3.*Post without words.*Post 1/);
+    await click("button", "Use this post: Post 3");
+    expect(asked.find((a) => a.fn === "meta.takePost")!.args).toEqual({ team: "t1", id: "c1", page: "5001", post: "5001_3" });
+    expect(draft.now.subject).toMatchObject({ text: "New soles", fields: { name: "Larkfield Boots" }, files: [{ id: "p1" }], origin: { account: "5001", item: "5001_3" } });
+    expect(all("dialog")).toHaveLength(0); expect(said()).toContain("Its still picture was imported.");
+  });
+  test("a Page without posts says so, and another can be picked", async () => {
+    await show("socialPost"); await click("button", "From Meta"); await click("radio", "Page posts"); await click("button", /Quiet Lamps/);
+    expect(said()).toContain("No posts on this Page."); await click("button", "Change Page"); expect(find("button", /Larkfield Boots/)).toBeDefined();
+  });
+  test("there is no tab for an ad, or without the Page permissions, and the ads still work", async () => {
+    await show("socialAd"); await click("button", "From Meta"); expect(fns()).not.toContain("meta.pages"); expect(find("radio", "Page posts")).toBeUndefined(); await clear();
+    answers["meta.pages"] = () => { throw new Problem("no_posts", "Connect Meta again with Page posts ticked."); };
+    await show("socialPost"); await click("button", "From Meta"); expect(find("radio", "Page posts")).toBeUndefined(); expect(said()).not.toContain("Page posts"); expect(find("button", "Use this ad: Dry feet all winter")).toBeDefined(); await clear();
+    // A connection that says it has none isn't asked.
+    asked.length = 0; data["connections.list"] = [connection({ provider: "meta", posts: false })]; await show("socialPost"); await click("button", "From Meta"); expect(fns()).not.toContain("meta.pages"); expect(find("radio", "Page posts")).toBeUndefined();
+  });
+  test("when the Pages can't be read the tab says why", async () => {
+    answers["meta.pages"] = () => { throw new Problem("offline", "Meta couldn’t be read just now. Try again in a minute."); };
+    await show("socialPost"); await click("button", "From Meta"); await click("radio", "Page posts"); expect(said()).toContain("Meta couldn’t be read just now."); expect(find("button", "Try again")).toBeDefined();
+  });
+});
+
 test("in a campaign each part keeps its own import", async () => {
   data["connections.list"] = [connection(), connection({ id: "c2", provider: "googleAds" })]; answers["googleAds.accounts"] = () => [{ id: "777", name: "L" }]; answers["googleAds.ads"] = () => [{ id: "101", campaign: "A", group: "B", headline: "Dry feet", paused: false }]; answers["googleAds.take"] = () => taken({ fields: { headlines: "Dry feet" } });
   answers["gmail.list"] = () => ({ items: [1, 2, 3].map(mail) }); answers["gmail.take"] = () => taken({ files: [1, 2, 3].map((n) => ({ id: `f${n}`, name: "a.eml", mime: "message/rfc822", size: 1 })), origin: { ...origin, provider: "gmail" } });

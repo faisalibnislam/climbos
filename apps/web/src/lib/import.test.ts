@@ -13,6 +13,10 @@ const eml = (id: string) => ({ id, name: `${id}.eml`, mime: "message/rfc822", si
 const mail = (n: number) => ({ id: `m${n}`, subject: `Day ${n}`, from: "Mia Lark <mia@mail.larkfield.example>", at: n });
 
 const ad = taken({ fields: { headlines: "Boots\nDry feet", descriptions: "Made to last.", finalUrl: "https://shop.example/boots?x=1", path1: "boots", path2: "" } });
+test("a Page's post fills the text, its picture and the Page's name", () => {
+  const from = { provider: "meta" as const, connection: "c1", account: "5001", item: "5001_3" };
+  expect(intoDraft(at(subject("socialPost")), "socialPost", taken({ text: "New soles", fields: { name: "Larkfield Boots" }, origin: from }), [{ id: "p1", name: "p.jpg", mime: "image/jpeg", size: 5 }]).subject).toMatchObject({ text: "New soles", fields: { name: "Larkfield Boots" }, files: [{ id: "p1" }], origin: from });
+});
 test("a search ad fills its own fields and leaves what was typed elsewhere", () => {
   const part = intoDraft(at(subject("searchAd", { title: "winter boots", fields: { business: "Larkfield", path2: "sale", headlines: "Old" } })), "searchAd", ad, []);
   expect(part.subject).toMatchObject({ title: "winter boots", origin, fields: { business: "Larkfield", headlines: "Boots\nDry feet", descriptions: "Made to last.", finalUrl: "https://shop.example/boots?x=1", path1: "boots", path2: "sale" } });

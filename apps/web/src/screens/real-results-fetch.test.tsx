@@ -70,6 +70,11 @@ describe("Google Ads", () => {
     await show(); await click("button", "Get from Google Ads"); await click("radio", "7 days");
     expect(said()).not.toContain("4.2%");
   });
+  test("changing the days while it asks, and back, leaves nothing waiting", async () => {
+    answers["googleAds.results"] = () => new Promise(() => {});
+    await show(); await click("button", "Get from Google Ads"); await click("radio", "7 days"); await click("radio", "30 days");
+    expect(waits()).toHaveLength(0); expect(find("button", "Get from Google Ads")!.hasAttribute("disabled")).toBe(false);
+  });
   test("a failure says why and can be tried again", async () => {
     answers["googleAds.results"] = () => { throw new Problem("offline", "Google couldn’t be read just now. Try again in a minute."); };
     await show(); await click("button", "Get from Google Ads");
@@ -100,6 +105,29 @@ test("Meta is asked in its own words", async () => {
   data["origins.of"] = from({ provider: "meta", via: undefined, item: "9001" }); answers["meta.results"] = () => got({ proposals: [{ measure: "engagementRate", value: 2, counts: "2 of 100 times shown" }] });
   await show("socialAd"); await click("button", "Get from Meta");
   expect(asked[0]).toEqual({ fn: "meta.results", args: { team: "t1", id: "c1", ad: "9001", days: 30 } }); expect(said()).toContain("Engagement rate 2%");
+});
+
+describe("a Page's post", () => {
+  const post = (o: object = {}) => from({ provider: "meta", via: undefined, account: "5001", item: "5001_3", ...o }), numbers = () => got({ from: "2026-12-01", to: "2026-12-22", proposals: [{ measure: "engagementRate", value: 3, counts: "30 of 1,000 times shown" }], notes: ["Meta counts a post from the day it went out until now."] });
+  const radios = () => all("radio").map((r) => r.textContent);
+  beforeEach(() => { data["connections.list"] = [connection({ provider: "meta" })]; answers["meta.results"] = numbers; });
+  test("is asked with its Page and offers no choice of days", async () => {
+    data["origins.of"] = post(); await show("socialPost"); expect(radios()).toEqual([]);
+    await click("button", "Get from Meta");
+    expect(asked).toEqual([{ fn: "meta.results", args: { team: "t1", id: "c1", ad: "5001_3", page: "5001", days: 30 } }]);
+    expect(said()).toContain("Engagement rate 3%"); expect(said()).toContain("30 of 1,000 times shown, 1 December to 22 December"); expect(said()).toContain("Meta counts a post from the day it went out until now.");
+  });
+  test("can be picked on the report, and is remembered with its Page", async () => {
+    data["origins.of"] = null; answers["meta.accounts"] = () => []; answers["meta.pages"] = () => [{ id: "5001", name: "Larkfield" }]; answers["meta.posts"] = () => ({ items: [{ id: "5001_3", text: "New soles", at: 1 }] }); answers["origins.remember"] = () => null;
+    await show("socialPost"); expect(radios()).toHaveLength(4); await click("button", "Get from Meta"); await click("radio", "Page posts"); await click("button", "Use this post: New soles");
+    expect(asked.find((a) => a.fn === "origins.remember")!.args).toEqual({ team: "t1", uuid: "r1", origin: { provider: "meta", connection: "c1", account: "5001", item: "5001_3" } });
+    expect(asked.at(-1)!.args).toMatchObject({ page: "5001" }); expect(radios()).toEqual([]); expect(said()).toContain("Engagement rate 3%");
+  });
+  test("beside an ad in a comparison, the days stay for the ad and don't drop the post's numbers", async () => {
+    data["origins.of"] = post(); data["origins.of r2"] = post({ account: "55", item: "9001" });
+    await show("socialPost", { sides: [{ uuid: "r1", name: "Original", subject: "" }, { uuid: "r2", name: "Option A", subject: "" }] });
+    expect(radios()).toHaveLength(4); await click("button", "Get from Meta"); await click("radio", "7 days"); expect(said()).toContain("Engagement rate 3%");
+  });
 });
 
 describe("nothing shows", () => {
@@ -144,6 +172,10 @@ describe("counting replies in Gmail", () => {
     n = 0; await click("button", "Count replies in Gmail"); await tick(0); expect(asked).toHaveLength(2);
     await click("button", "Stop"); await click("button", "Count replies in Gmail"); await tick(10_000); expect(asked).toHaveLength(2);
     await tick(10_000); expect(asked).toHaveLength(3); expect(asked[2]!.args).not.toHaveProperty("page");
+  });
+  test("so does choosing other days, also when the first are chosen again", async () => {
+    await show("coldEmail"); await click("button", "Count replies in Gmail"); await tick(0); await click("radio", "7 days"); await click("radio", "30 days"); await tick(60_000);
+    expect(asked).toHaveLength(1); expect(find("button", "Count replies in Gmail")).toBeDefined();
   });
   test("leaving the report stops it", async () => {
     await show("coldEmail"); await click("button", "Count replies in Gmail"); await tick(0); await clear(); await tick(60_000);

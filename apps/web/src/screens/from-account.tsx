@@ -12,7 +12,8 @@ import { draft, type App, type Draft, type DraftSubject } from "./app";
 /** Reads what was picked. Nothing changes at the provider. */
 async function read(team: App["team"], provider: "gmail" | "googleAds" | "meta", c: Choice, signal: AbortSignal): Promise<Taken> {
   if (c.kind === "mail") return await call("gmail.take", { team, id: c.connection, box: c.box, messages: c.mails.map((m) => m.id) }, signal);
-  if (provider === "googleAds") return await call("googleAds.take", { team, id: c.connection, account: c.account, ...(c.via ? { via: c.via } : {}), ad: c.ad }, signal);
+  if (provider === "googleAds" && c.kind === "ad") return await call("googleAds.take", { team, id: c.connection, account: c.account, ...(c.via ? { via: c.via } : {}), ad: c.ad }, signal);
+  if (c.kind === "post") return await call("meta.takePost", { team, id: c.connection, page: c.page, post: c.post }, signal);
   return await call("meta.take", { team, id: c.connection, ad: c.ad }, signal);
 }
 
