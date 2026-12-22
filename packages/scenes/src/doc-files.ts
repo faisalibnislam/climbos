@@ -1,6 +1,7 @@
 // What the runner hands a scene for a document, read back with the same distrust as the file it came from.
 import { cutText, fitDoc, KINDS, MOST_SHEETS, readDoc, textDoc, words, type Doc, type DocBlock, type DocFacts, type DocSheet, type Subject } from "@climbos/engine";
 import type { SceneFile } from "./index.ts";
+import { PAGE_PICTURE } from "./page.ts";
 import { shown } from "./picture.ts";
 
 /** Whether a text has anything in it a reader could see. Zero-width marks and spaces of any kind aren't. */
@@ -64,11 +65,14 @@ export function docFacts(subject: Subject, files: SceneFile[]): DocFacts | null 
   }
   const facts = (total: number, sheets: DocFacts["sheets"], scanned: boolean): DocFacts => ({ drawn: true, total, shown: sheets.length, scanned, embedded: 0, hidden: 0, sheets });
   // An uploaded picture has no words behind it, like a scanned page.
-  if (file.mime !== "application/pdf") return files.some((f) => f.name === file.name && f.from === undefined && shown(f)) ? facts(1, [{ title: "", words: 0, text: "", smallest: null }], true) : null;
+  if (file.mime !== "application/pdf") return files.some((f) => f.name === file.name && f.from === undefined && shown(f, PAGE_PICTURE)) ? facts(1, [{ title: "", words: 0, text: "", smallest: null }], true) : null;
   const pages = files.filter((f) => f.from === file.name && pageNo(f) > 0), texts = textsOf(files, file.name);
-  const sheets = pages.filter((p) => !p.late && p.bytes.length > 0 && pageNo(p) <= MOST_SHEETS).sort((a, b) => pageNo(a) - pageNo(b)).map((p) => {
+  const drew = (p: SceneFile) => !p.late && p.bytes.length > 0 && pageNo(p) <= MOST_SHEETS, last = Math.max(0, ...pages.filter(drew).map(pageNo));
+  // A page that wasn't drawn keeps its place, so the ones after it keep their numbers. Nobody saw it, so it isn't one without a title.
+  const sheets = pages.filter((p) => pageNo(p) <= last).sort((a, b) => pageNo(a) - pageNo(b)).map((p) => {
+    if (!drew(p)) return { title: "Not drawn", words: 0, text: "", smallest: null };
     const { text, smallest } = texts[pageNo(p) - 1] ?? { text: "", smallest: null };
     return { title: firstLine(text), words: words(text), text, smallest };
   });
-  return sheets.length ? facts(pages.length, sheets, texts.length > 0 && sheets.reduce((sum, s) => sum + s.words, 0) < 20) : null;
+  return sheets.length ? { ...facts(pages.length, sheets, texts.length > 0 && sheets.reduce((sum, s) => sum + s.words, 0) < 20), shown: pages.filter(drew).length } : null;
 }
