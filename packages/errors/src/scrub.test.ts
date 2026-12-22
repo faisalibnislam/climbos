@@ -23,11 +23,12 @@ describe("scrubText", () => {
     expect(scrubText("on 2026-12-21 and 12345678-1234-1234-1234-123456789012")).toBe("on 2026-12-21 and 12345678-1234-1234-1234-123456789012");
   });
   it("removes the tokens of connected accounts, in an address too", () => {
-    const tokens = ["ya29.a0AfH6SMBx-9_z", "ya29.c.b0Aaek-1", "1//0gHx-9_1234567890", "EAABsbCS1iHgBAKZCqZCZA1234567", "fake-access-1", "fake-refresh-1", "fake-meta-long"];
+    const tokens = ["ya29.a0AfH6SMBx-9_z", "ya29.c.b0Aaek-1", "1//0gHx-9_1234567890", "EAABsbCS1iHgBAKZCqZCZA1234567", "GOCSPX-a_b-1", "1%2F%2F0gHx-9_12345", "fake-access-1", "fake-refresh-1", "fake-meta-long"];
     for (const t of tokens) {
       expect(scrubText(`Refused ${t} for now`)).toBe("Refused [token] for now");
       expect(scrubText(`GET https://x.test/a/${t}/b failed`)).not.toContain(t);
       expect(scrubText(`token=${t}`)).toBe("token=[token]");
+      expect(scrubText(`token%22${t}%22`)).toBe("token%22[token]%22");
     }
     expect(scrubText("EACH of 1/2 fake-news and EAAshort")).toBe("EACH of 1/2 fake-news and EAAshort");
   });

@@ -14,7 +14,7 @@ const ID_DATE_PHONE = new RegExp([
 const QUOTED = /'[^'\n]*'|"[^"\n]*"|`[^`\n]*`|‘[^’\n]*’|“[^”\n]*”/g;
 const MARKUP = /<[a-z!/][^\n]*>/gi;
 // The tokens of connected Google and Meta accounts, and the pretend ones tests use.
-const TOKEN = /\bya29\.[\w-]+(?:\.[\w-]+)*|\b1\/\/[\w-]+|\bEAA[A-Za-z0-9]{20,}|\bfake-(?:access|refresh|meta)-\w+/g;
+const TOKEN = /ya29\.[\w-]+(?:\.[\w-]+)*|GOCSPX-[\w-]+|(?<=%[\da-f]{2}|\b)(?:1(?:\/\/|%2f%2f)[\w-]+|EAA[a-z0-9]{20,}|fake-(?:access|refresh|meta)-\w+)/gi;
 const MOST = 300;
 
 /** Text up to its query or fragment, without a sign-in part. Keeps addresses like app:///_next/x.js as they are. */

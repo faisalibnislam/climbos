@@ -38,6 +38,17 @@ function sly(key: string) {
   const k = key.toLowerCase().replace(/[^a-z0-9]/g, "");
   return k.includes("method") || k.includes("override") || ["batch", "accesstoken", "oauthtoken", "bearertoken"].includes(k);
 }
+/** What an account paid or may pay. climbOS never asks. */
+const COST = /cost|spen[dt]|budget|bid|amount|roas|(?<![a-z])cp[acemvp](?![a-z])/i;
+/** Meta's usual numbers include what was spent, so its insights are only read by name. */
+const UNNAMED = /(?:^|[,{])\s*insights(?!(?:\.\w+\([^)]*\))*\{)/i;
+/** Something shaped like a provider's token or secret, wherever it stands. */
+const GOOGLES = /ya29\.\w|1\/\/[\w-]{20,}|GOCSPX-/, METAS = /EAA[A-Za-z0-9]{20,}/, PRETEND = /fake-(?:access|refresh|meta)-/;
+/** An address as a server might come to read it: decoded, however often it was encoded. */
+function plain(url: string): string {
+  for (let n = 0, was = ""; n < 5 && was !== url; n++) { was = url; try { url = decodeURIComponent(url); } catch { /* a lone % */ } }
+  return url;
+}
 const SEARCH_KEYS = ["query", "pageToken", "searchSettings"];
 /** One SELECT and nothing else. What stands in quotes is a value, such as a campaign's name. */
 function onlySelects(body: string | undefined): boolean {
@@ -49,7 +60,7 @@ function onlySelects(body: string | undefined): boolean {
   const { query } = b as { query?: unknown };
   if (typeof query !== "string" || !query.startsWith("SELECT ") || query.includes(";")) return false;
   const bare = query.slice(7).replace(/'(?:\\.|[^'\\])*'|"(?:\\.|[^"\\])*"/g, " ");
-  return !/['"]/.test(bare) && !/\b(select|insert|update|delete|mutate|create|remove|set|drop|alter|into|merge|replace)\b/i.test(bare);
+  return !/['"]/.test(bare) && !COST.test(bare) && !/\b(select|insert|update|delete|mutate|create|remove|set|drop|alter|into|merge|replace)\b/i.test(bare);
 }
 
 /** Whether this exact request is one climbOS may make. */
@@ -63,9 +74,17 @@ export const allowed = (method: string, url: string, body?: string): boolean => 
   if (method !== "POST" && body !== undefined) return false;
   // A POST says everything in its body.
   if (method === "POST" && u.search) return false;
+  if (u.host === OAUTH) return !METAS.test(plain(body ?? ""));
   if (u.search.includes(";") || [...u.searchParams.keys()].some(sly)) return false;
-  // Meta's fields can carry their own instructions.
-  if (u.host === META && [...u.searchParams.values()].some((x) => /\bmethod\s*[(=]/i.test(x))) return false;
+  // Meta's token exchange carries a token and climbOS's secret in its address. No other address may.
+  const at = plain(u.href), trade = u.host === META && u.pathname.endsWith("/oauth/access_token");
+  if (GOOGLES.test(at) || (!trade && (METAS.test(at) || PRETEND.test(at) || ["fb_exchange_token", "client_secret", "code"].some((k) => u.searchParams.has(k))))) return false;
+  if (u.host === META && !trade) {
+    // Its fields can carry their own instructions. A page's cursor is only letters by chance.
+    const asked = [...u.searchParams].filter(([k]) => k !== "after" && k !== "before").map(([, x]) => x);
+    if (asked.some((x) => /\bmethod\s*[(=]/i.test(x) || COST.test(x) || UNNAMED.test(x))) return false;
+    if (u.pathname.endsWith("/insights") && !u.searchParams.get("fields") && !u.searchParams.get("metric")) return false;
+  }
   return SEARCH.test(u.pathname) ? onlySelects(body) : true;
 };
 
@@ -75,16 +94,28 @@ export type Asker = (url: string, init?: { method?: "GET" | "POST" | "DELETE"; t
 const refuse = () => fail("read_only", "climbOS only reads from connected accounts.");
 const offline = (host: string) => fail("offline", `${host === META ? "Meta" : "Google"} couldn’t be reached. Try again in a minute.`);
 /** Whether an address holds the token, as it is or encoded. */
-const holds = (url: string, token: string) => url.includes(token) || [...new URL(url).searchParams].flat().some((x) => x.includes(token));
+const holds = (url: string, token: string) => url.includes(token) || plain(url).includes(token) || [...new URL(url).searchParams].flat().some((x) => x.includes(token));
+/** Whether a token belongs at the other provider. */
+const astray = (host: string, token: string) => (host === META ? /^(?:ya29\.|1\/\/|GOCSPX-)/ : /^EAA/).test(token);
+/** Pretend accounts take only pretend tokens and codes, so ending a real connection can never look done. */
+function pretend(url: string, method: string, body: string | undefined, token: string | undefined): boolean {
+  let u: URL;
+  try { u = new URL(url); } catch { return true; } // refused as an address
+  const form = new URLSearchParams(u.host === OAUTH ? body : ""), given = [token, ...["token", "refresh_token", "code"].flatMap((k) => form.getAll(k)), ...["code", "fb_exchange_token"].flatMap((k) => u.searchParams.getAll(k))].filter((x) => x !== undefined);
+  const ends = u.host === OAUTH && u.pathname === "/revoke" || method === "DELETE";
+  return given.every((x) => x.startsWith("fake-")) && (!ends || given.length > 0);
+}
 
 /** Asks a provider. Refuses anything but a read before it is sent. An answer that isn't fine comes back with its status: read that and `codeOf(json)`, never the provider's own words. */
 export const ask: Asker = async (url, init = {}) => {
-  const method = init.method ?? "GET", body = init.body === undefined ? undefined : String(init.body), { token } = init;
+  const method = init.method ?? "GET", body = init.body === undefined ? undefined : String(init.body), { token } = init, fake = fakeOn();
+  if (fake && !pretend(url, method, body, token)) fail("pretend", "Pretend accounts are on here, so a real account can’t be used.");
   if (!allowed(method, url, body)) refuse();
   // The manager account a Google Ads account is reached through is the only header a caller may add.
   for (const [name, value] of Object.entries(init.headers ?? {})) if (name.toLowerCase() !== "login-customer-id" || !/^\d{1,20}$/.test(value)) refuse();
   if (token !== undefined && (!/^[\x21-\x7e]+$/.test(token) || holds(url, token))) refuse();
   const { href, host } = new URL(url);
+  if (token !== undefined && astray(host, token)) refuse();
   const send: RequestInit = {
     method, body, redirect: "error", signal: AbortSignal.timeout(15_000),
     headers: {
@@ -93,7 +124,7 @@ export const ask: Asker = async (url, init = {}) => {
     },
   };
   // What went wrong on the way can name the address, so none of it is kept.
-  const r = await (async () => (fakeOn() ? fakeFetch(href, send) : await fetch(href, send)))().catch(() => null);
+  const r = await (async () => (fake ? fakeFetch(href, send) : await fetch(href, send)))().catch(() => null);
   if (!r || r.redirected || (r.status >= 300 && r.status < 400)) return offline(host);
   const text = await r.text().catch(() => null);
   if (text === null) return offline(host);
@@ -108,8 +139,15 @@ export const keysOf = (home: "google" | "meta"): { id: string; secret: string } 
   const [id, secret] = home === "google" ? [process.env.CONNECT_GOOGLE_ID, process.env.CONNECT_GOOGLE_SECRET] : [process.env.CONNECT_META_ID, process.env.CONNECT_META_SECRET];
   return id && secret ? { id, secret } : null;
 };
-/** Pretend accounts, for building and previews. Never on the live site. */
-export const fakeOn = () => process.env.CONNECT_FAKE === "1";
+/** The address climbOS is served from. Missing means the live site, as elsewhere. */
+export const site = () => (process.env.SITE_URL ?? "https://climbos.app").replace(/\/+$/, "");
+/** Pretend accounts, for building and previews. Never on the live site, whatever the setting says. */
+export const fakeOn = (): boolean => {
+  if (process.env.CONNECT_FAKE !== "1") return false;
+  if (!/^https?:\/\/(www\.)?climbos\.app$/i.test(site())) return true;
+  console.error("CONNECT_FAKE is ignored on the live site");
+  return false;
+};
 
 type Bag = Record<string, unknown>;
 const bag = (x: unknown): Bag => (x && typeof x === "object" ? (x as Bag) : {});

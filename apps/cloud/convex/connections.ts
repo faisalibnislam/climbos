@@ -2,7 +2,7 @@
 // out of the cloud, and are only used through `withToken`.
 import { v } from "convex/values";
 import { internal } from "./_generated/api";
-import type { Id } from "./_generated/dataModel";
+import type { Doc, Id } from "./_generated/dataModel";
 import { internalAction, internalMutation, internalQuery, type ActionCtx, type MutationCtx, type QueryCtx } from "./_generated/server";
 import { limit, member } from "./access";
 import { fail, HOUR, unseal } from "./lib";
@@ -13,6 +13,11 @@ import { provider } from "./schema";
 export type Tokens = { access: string; refresh?: string; expiresAt: number };
 /** What the tokens are bound to, so a row can't be opened as another team's or account's. */
 export const boundTo = (r: { team: Id<"teams">; provider: Provider; subject: string }) => `${r.team}:${r.provider}:${r.subject}`;
+/** The tokens in a row. When they can't be read the error says nothing of what was there. */
+async function opens(row: Doc<"connections">): Promise<Tokens> {
+  const kept = await unseal(row.sealed, boundTo(row)).then((x) => JSON.parse(x) as Tokens | null).catch(() => null);
+  return typeof kept?.access === "string" ? kept : fail("not_found", "That connection isn’t available.");
+}
 /** A provider is there only when its keys are in the cloud's settings and staff have switched it on. */
 export async function available(ctx: QueryCtx | MutationCtx, which: Provider): Promise<boolean> {
   return keysOf(HOME[which]) !== null && (await ctx.db.query("settings").first())?.connect?.[which] === true;
@@ -30,7 +35,7 @@ export const use = internalMutation({
     if (row.provider === "gmail" && row.user !== user._id) fail("forbidden", "Only the person who connected this mailbox can open it.");
     if (row.ended) fail("ended", sentence(row.provider, 401, ""));
     await limit(ctx, `use:${team._id}`, 600, HOUR);
-    const { access } = JSON.parse(await unseal(row.sealed, boundTo(row))) as Tokens;
+    const { access } = await opens(row);
     await ctx.db.patch(row._id, { usedAt: Date.now() });
     return { access, row: { id: row._id, subject: row.subject, scopes: row.scopes } };
   },

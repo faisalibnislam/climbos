@@ -5,15 +5,15 @@ import type { Id } from "../convex/_generated/dataModel";
 import type { ActionCtx } from "../convex/_generated/server";
 import type { Role } from "../convex/access";
 import { withToken } from "../convex/connections";
-import { b64url, HOUR, sha256 } from "../convex/lib";
-import { allowed, ask, codeOf, keysOf, READS, SCOPES, sentence, type Provider } from "../convex/providers";
+import { b64url, HOUR, seal, sha256 } from "../convex/lib";
+import { allowed, ask, codeOf, fakeOn, keysOf, READS, SCOPES, sentence, type Provider } from "../convex/providers";
 import schema from "../convex/schema";
 import { createTeam } from "../convex/teams";
 import { web } from "../table";
 import { seedConnection } from "./seed-connection";
 
 const GMAIL = "https://gmail.googleapis.com/gmail/v1/users/me", ADS = "https://googleads.googleapis.com/v26", GRAPH = "https://graph.facebook.com/v27.0", OAUTH = "https://oauth2.googleapis.com";
-const SECRET = "ya29.secret-token_1";
+const SECRET = "ya29.secret-token_1", METAS = "EAABsecrettoken1";
 type Method = "GET" | "POST" | "DELETE";
 const fetched = vi.fn<(url: string, init: RequestInit) => Promise<Response>>();
 let said: string[];
@@ -93,6 +93,24 @@ const TRICKS: [string, Method, string, string?][] = [
   ["a token in the address", "GET", `${GRAPH}/me?access_token=x`],
   ["Google's name for it", "GET", `${GMAIL}/profile?oauth_token=x`],
   ["a token to revoke in the address", "POST", `${OAUTH}/revoke?token=x`],
+  ["something shaped like Google's token", "GET", `${GMAIL}/profile?x=ya29.abc`],
+  ["the same, encoded twice", "GET", `${GMAIL}/profile?x=%2579a29%252Eabc`],
+  ["a refresh token", "GET", `${GMAIL}/messages?q=1//0gabcdefghijklmnopqrstu`],
+  ["something shaped like Meta's token", "GET", `${GRAPH}/me?x=EAABsbCS1iHgBAKZCqZCZA1234567`],
+  ["Google's client secret", "GET", `${GRAPH}/me?x=GOCSPX-abc`],
+  ["a pretend token", "GET", `${GRAPH}/me?x=fake-meta-long`],
+  ["the app's secret outside the token exchange", "GET", `${GRAPH}/me?client_secret=s`],
+  ["a code outside the token exchange", "GET", `${GRAPH}/me?code=c`],
+  ["a token to exchange outside the exchange", "GET", `${GRAPH}/me?fb_exchange_token=t`],
+  ["Google's token in Meta's exchange", "GET", `${GRAPH}/oauth/access_token?grant_type=fb_exchange_token&fb_exchange_token=ya29.abc`],
+  ["Meta's token in Google's revoke", "POST", `${OAUTH}/revoke`, "token=EAABsbCS1iHgBAKZCqZCZA1234567"],
+  // What an account cost, which climbOS never asks for.
+  ...["metrics.cost_micros", "metrics.average_cost", "metrics.average_cpc", "metrics.average_cpm", "metrics.cost_per_conversion", "campaign_budget.amount_micros", "ad_group.cpc_bid_micros"].map((f): [string, Method, string, string] => [f, "POST", `${ADS}/customers/1/googleAds:search`, search(`SELECT campaign.id, ${f} FROM campaign`)]),
+  ...["spend", "cpc", "cpm", "cpp", "cost_per_unique_click", "cost_per_action_type", "social_spend"].map((f): [string, Method, string] => [`Meta's ${f}`, "GET", `${GRAPH}/123/insights?fields=impressions,${f}`]),
+  ["spend inside other fields", "GET", `${GRAPH}/act_1/ads?fields=name,insights{impressions,spend}`],
+  ["a budget", "GET", `${GRAPH}/act_1/campaigns?fields=daily_budget`],
+  ["Meta's usual numbers, which include spend", "GET", `${GRAPH}/123/insights`],
+  ["the same inside other fields", "GET", `${GRAPH}/act_1/ads?fields=name,insights.date_preset(last_7d)`],
   // A search that isn't only a SELECT.
   ["a second statement", "POST", `${ADS}/customers/1/googleAds:search`, search("SELECT a FROM b; UPDATE c")],
   ["a second statement on its own line", "POST", `${ADS}/customers/1/googleAds:search`, search("SELECT a FROM b\nUPDATE c SET d = 1")],
@@ -117,7 +135,8 @@ const FINE: [Method, string, string?][] = [
   ["GET", `${ADS}/customers:listAccessibleCustomers`], ["POST", `${ADS}/customers/123/googleAds:search`, search("SELECT ad_group.id, asset_set.id FROM ad_group WHERE campaign.name = 'Update \\'set\\'' AND ad_group.status != 'REMOVED'")],
   ["POST", `${ADS}/customers/123/googleAds:search`, JSON.stringify({ query: "SELECT customer.id FROM customer", pageToken: "x" })],
   ["GET", `${GRAPH}/me?fields=id,name`], ["GET", `${GRAPH}/me/permissions`], ["DELETE", `${GRAPH}/me/permissions`], ["GET", `${GRAPH}/act_1/ads?fields=name,effective_status,creative{body,title,video_id}&limit=25`],
-  ["GET", `${GRAPH}/123_456/insights?metric=post_clicks`], ["GET", `${GRAPH}/oauth/access_token?grant_type=fb_exchange_token&client_id=1&client_secret=s&fb_exchange_token=t`],
+  ["GET", `${GRAPH}/123_456/insights?metric=post_clicks`], ["GET", `${GRAPH}/123/insights?fields=impressions,clicks,inline_post_engagement&after=QVFIcost_cpc`], ["GET", `${GRAPH}/act_1/ads?fields=name,insights.date_preset(last_7d){impressions,clicks}`],
+  ["GET", `${GMAIL}/messages?${new URLSearchParams({ q: 'in:sent subject:"EAA cost 1//2 spend"' })}`], ["POST", `${ADS}/customers/123/googleAds:search`, search("SELECT metrics.impressions, metrics.clicks, metrics.conversions FROM ad_group_ad WHERE campaign.name = 'Low cost'")], ["GET", `${GRAPH}/oauth/access_token?grant_type=fb_exchange_token&client_id=1&client_secret=s&fb_exchange_token=t`],
 ];
 
 describe("the guard", () => {
@@ -153,10 +172,10 @@ describe("the guard", () => {
 
 describe("asking", () => {
   test("the token goes in a header, never in the address, and a redirect is not followed", async () => {
-    await ask(`${GRAPH}/me?fields=id`, { token: SECRET });
+    await ask(`${GRAPH}/me?fields=id`, { token: METAS });
     const [url, init] = fetched.mock.calls[0]!;
-    expect(url).not.toContain(SECRET);
-    expect(new Headers(init.headers).get("authorization")).toBe(`Bearer ${SECRET}`);
+    expect(url).not.toContain(METAS);
+    expect(new Headers(init.headers).get("authorization")).toBe(`Bearer ${METAS}`);
     expect(init).toMatchObject({ method: "GET", redirect: "error" });
     expect(init.signal).toBeInstanceOf(AbortSignal);
   });
@@ -165,6 +184,12 @@ describe("asking", () => {
     for (const url of [`${GRAPH}/me?x=a/b+c`, `${GRAPH}/me?x=${encodeURIComponent(token)}`]) expect((await problem(ask(url, { token }))).code).toBe("read_only");
     expect(fetched).toHaveBeenCalledTimes(0);
   });
+  test("one provider's token never goes to the other", async () => {
+    for (const [url, token] of [[`${GRAPH}/me`, "ya29.abc"], [`${GRAPH}/me`, "1//0gabc"], [`${GRAPH}/me`, "GOCSPX-abc"], [`${GMAIL}/profile`, "EAABsbCS"], [`${ADS}/customers:listAccessibleCustomers`, "EAABsbCS"]] as const) expect((await problem(ask(url, { token }))).code, token).toBe("read_only");
+    expect(fetched).toHaveBeenCalledTimes(0);
+    await ask(`${GRAPH}/me`, { token: "EAABsbCS" });
+    expect(fetched).toHaveBeenCalledTimes(1);
+  });
   test("a token that could end its header is refused without being named", async () => {
     const p = await problem(ask(`${GRAPH}/me`, { token: "abc\r\nx-http-method-override: DELETE" }));
     expect(p.code).toBe("read_only");
@@ -172,18 +197,18 @@ describe("asking", () => {
     expect(fetched).toHaveBeenCalledTimes(0);
   });
   test("a provider that can't be reached is offline, with no address or token in the error", async () => {
-    fetched.mockRejectedValue(new Error(`connect ECONNREFUSED ${GRAPH}/me ${SECRET}`));
-    const p = await problem(ask(`${GRAPH}/me`, { token: SECRET }));
+    fetched.mockRejectedValue(new Error(`connect ECONNREFUSED ${GRAPH}/me ${METAS}`));
+    const p = await problem(ask(`${GRAPH}/me`, { token: METAS }));
     expect(p.code).toBe("offline");
-    expect(JSON.stringify(p) + said.join()).not.toMatch(/https?:|facebook\.com\/|secret-token|ECONNREFUSED/);
+    expect(JSON.stringify(p) + said.join()).not.toMatch(/https?:|facebook\.com\/|secrettoken|ECONNREFUSED/);
   });
   test("a redirect that came back as an answer is offline, not a page to read", async () => {
     fetched.mockResolvedValue(new Response(null, { status: 302, headers: { location: "https://evil.test/" } }));
-    expect((await problem(ask(`${GRAPH}/me`, { token: SECRET }))).code).toBe("offline");
+    expect((await problem(ask(`${GRAPH}/me`, { token: METAS }))).code).toBe("offline");
   });
   test("an answer cut off half way is offline, not an empty one", async () => {
-    fetched.mockResolvedValue(new Response(new ReadableStream({ start: (c) => c.error(new Error(`cut ${SECRET}`)) })));
-    expect((await problem(ask(`${GRAPH}/me`, { token: SECRET }))).code).toBe("offline");
+    fetched.mockResolvedValue(new Response(new ReadableStream({ start: (c) => c.error(new Error(`cut ${METAS}`)) })));
+    expect((await problem(ask(`${GRAPH}/me`, { token: METAS }))).code).toBe("offline");
   });
   test("a refusal logs the host, status and code, and never the provider's words", async () => {
     fetched.mockResolvedValue(reply({ error: { message: `Bad token ${SECRET} for owner@example.test`, status: "UNAUTHENTICATED" } }, 401));
@@ -227,8 +252,21 @@ describe("a provider's codes in plain words", () => {
 describe("pretend accounts", () => {
   const post = (path: string, fields: Record<string, string>) => ask(`${OAUTH}${path}`, { method: "POST", body: new URLSearchParams(fields) });
   const claims = (idToken: string) => JSON.parse(atob(idToken.split(".")[1]!.replace(/-/g, "+").replace(/_/g, "/"))) as Record<string, unknown>;
-  beforeEach(() => { process.env.CONNECT_FAKE = "1"; });
-  afterEach(() => { expect(fetched).toHaveBeenCalledTimes(0); });
+  beforeEach(() => { Object.assign(process.env, { CONNECT_FAKE: "1", SITE_URL: "https://staging.climbos.test" }); });
+  afterEach(() => { expect(fetched).toHaveBeenCalledTimes(0); delete process.env.SITE_URL; });
+
+  test("real tokens, codes and refresh tokens are turned away, so nothing real is ever said to be ended", async () => {
+    const { revoked } = await import("../convex/fake/oauth"), before = revoked.length;
+    const real = [
+      post("/revoke", { token: "1//real-token" }), post("/revoke", { token: "" }), post("/revoke", {}), ask(`${OAUTH}/revoke`, { method: "POST" }), ask(`${OAUTH}/revoke`, { method: "POST", body: "token=fake-refresh-1&token=1//real" }),
+      post("/token", { grant_type: "refresh_token", refresh_token: "1//real-token" }), post("/token", { grant_type: "authorization_code", code: "4/real" }),
+      ask(`${GRAPH}/me/permissions`, { method: "DELETE", token: "EAABreal" }), ask(`${GRAPH}/me/permissions`, { method: "DELETE" }), ask(`${GMAIL}/profile`, { token: "ya29.real" }),
+      ask(`${GRAPH}/oauth/access_token?code=AQreal`), ask(`${GRAPH}/oauth/access_token?grant_type=fb_exchange_token&fb_exchange_token=EAABreal`),
+    ];
+    for (const p of real) { const e = await problem(p); expect(e.code).toBe("pretend"); expect(JSON.stringify(e)).not.toMatch(/real-token|EAAB|ya29|AQreal/); }
+    expect(revoked).toHaveLength(before);
+    expect(said).toEqual([]);
+  });
 
   test("the guard still stands", async () => {
     expect((await problem(ask(`${GMAIL}/messages/send`, { method: "POST" }))).code).toBe("read_only");
@@ -242,7 +280,7 @@ describe("pretend accounts", () => {
     const none = (await post("/token", { grant_type: "authorization_code", code: "fake-noscope" })).json as Record<string, string>;
     expect(none.scope).toBe("openid email");
     expect((await post("/token", { grant_type: "authorization_code", code: "fake-norefresh" })).json).not.toHaveProperty("refresh_token");
-    expect(await post("/token", { grant_type: "authorization_code", code: "other" })).toMatchObject({ status: 400, json: { error: "invalid_grant" } });
+    expect(await post("/token", { grant_type: "authorization_code", code: "fake-other" })).toMatchObject({ status: 400, json: { error: "invalid_grant" } });
     expect((await post("/token", { grant_type: "refresh_token", refresh_token: "fake-refresh-1" })).json).toMatchObject({ access_token: "fake-access-2" });
     expect(await post("/token", { grant_type: "refresh_token", refresh_token: "fake-dead" })).toMatchObject({ status: 400, json: { error: "invalid_grant" } });
     expect((await post("/revoke", { token: "fake-refresh-1" })).status).toBe(200);
@@ -267,6 +305,24 @@ describe("pretend accounts", () => {
   });
   test("anything it doesn't know is a 404", async () => {
     expect((await ask(`${GRAPH}/act_404/unknown`, { token: "fake-meta-long" })).status).toBe(404);
+  });
+});
+
+describe("pretend accounts on the live site", () => {
+  afterEach(() => { delete process.env.SITE_URL; });
+  test.each(["https://climbos.app", "https://climbos.app/", "https://CLIMBOS.app", "https://www.climbos.app", undefined])("are ignored, and it is logged once a call: %s", async (site) => {
+    process.env.CONNECT_FAKE = "1";
+    if (site) process.env.SITE_URL = site;
+    await ask(`${OAUTH}/revoke`, { method: "POST", body: new URLSearchParams({ token: SECRET }) });
+    expect(fetched).toHaveBeenCalledTimes(1);
+    expect(said).toEqual(["CONNECT_FAKE is ignored on the live site"]);
+  });
+  test("only the exact setting turns them on", () => {
+    process.env.SITE_URL = "http://localhost:3000";
+    for (const x of ["true", "yes", "0", "1 "]) { process.env.CONNECT_FAKE = x; expect(fakeOn()).toBe(false); }
+    process.env.CONNECT_FAKE = "1";
+    expect(fakeOn()).toBe(true);
+    expect(said).toEqual([]);
   });
 });
 
@@ -354,9 +410,18 @@ describe("who gets a token", () => {
     const { t, owner, id } = await ready(), other = await someone(t), theirs = await seedConnection(t, { team: other.team, user: other.user, provider: "gmail", access: "fake-access-9" });
     await t.run(async (c) => { await c.db.patch(theirs, { sealed: (await c.db.get(id))!.sealed }); });
     const p = await problem(open(t, { ...other, id: theirs, provider: "gmail" }));
-    expect(p.code).not.toBe("ok");
+    expect(p).toEqual(GONE);
     expect(JSON.stringify(p)).not.toMatch(/fake-/);
     void owner;
+  });
+  test("what a row held is never in an error, even when it can't be read", async () => {
+    const { t, owner, id } = await ready(), bound = `${owner.team}:gmail:fake-sub`;
+    for (const held of [SECRET, "null", '{"access":3}']) {
+      const sealed = await seal(held, bound);
+      await t.run((c) => c.db.patch(id, { sealed }));
+      expect(await problem(open(t, { ...owner, id, provider: "gmail" }))).toEqual(GONE);
+    }
+    expect(said.join()).not.toContain("secret-token");
   });
   test("600 uses an hour for a team", async () => {
     const { t, owner, id } = await ready();
