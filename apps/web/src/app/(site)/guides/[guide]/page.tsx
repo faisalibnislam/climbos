@@ -39,7 +39,7 @@ export default async function GuidePage(p: Props) {
           <p className="mt-5 text-ui text-fg-2">By the climbOS team, <time dateTime={g.date}>{new Date(`${g.date}T12:00:00Z`).toLocaleDateString("en-US", { dateStyle: "long", timeZone: "UTC" })}</time></p>
         </header>
         {g.scene && <div className="overflow-x-clip pb-6"><div className={wrap}><Thoughts id={g.scene} first /><MadeUp className="mt-6" /></div></div>}
-        <div className={`${wrap} grid gap-x-20 lg:grid-cols-[minmax(0,44rem)_1fr]`}>
+        <div className={`${wrap} grid grid-cols-[minmax(0,1fr)] gap-x-20 lg:grid-cols-[minmax(0,44rem)_1fr]`}>
           <div className="guide pb-24">{out}</div>
           <nav aria-label="On this page" className="sticky top-24 hidden self-start pt-13 lg:block"><p className="text-ui font-medium">On this page</p><ul className="mt-3 space-y-2 border-l border-line-2 pl-4 text-ui">{parts.map(([id, name]) => <li key={id}><a href={`#${id}`} className="rounded-tiny text-fg-2 hover:text-fg">{name}</a></li>)}</ul></nav>
         </div>

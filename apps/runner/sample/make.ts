@@ -60,7 +60,7 @@ for (const p of final.setup.personas) {
 }
 await rm(folder, { recursive: true, force: true }); await mkdir(folder, { recursive: true });
 const used = new Set<string>(), web_ = (name: string) => name.replace(/\.jpg$/, "").replace(/\W/g, "-");
-const note = "<main style='padding-bottom:0;font-size:13px;line-height:1.5;color:var(--muted)'><a href='/' style='color:inherit'>climbOS</a> example report. Larkmoor Tea is an invented shop. climbOS opened it in a real browser and measured it, but we scripted the six visitors and wrote the findings ourselves. <a href='/sign-in?new=1' style='color:inherit'>Test your own website</a></main>";
+const note = "<main style='padding-bottom:0;font-size:13px;line-height:1.5;color:var(--muted)'><a href='/' style='color:inherit'>climbOS</a> example report. Larkmoor Tea is an invented shop. climbOS opened it in a real browser and measured it, but we scripted the six visitors and wrote the findings ourselves. <a href='/test' style='color:inherit'>See what you can test</a></main>";
 // Small copies of the visitors' pictures, kept beside the others so the page needs no other address.
 for (const [id, data] of faces) await writeFile(new URL(`sample/face-${id}.webp`, out), data);
 const html = reportHtml(final, { face: (id) => `/sample/face-${id}.webp`, picture: (name) => { if (!pictures.has(name)) return ""; used.add(name); return `/sample/${web_(name)}.webp`; } })

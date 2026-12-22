@@ -12,7 +12,7 @@ function Section({ id, title, children }: { id: string; title: string; children:
 }
 function Table({ head, rows }: { head: string[]; rows: React.ReactNode[][] }) {
   return (
-    <div className="mt-5 overflow-x-auto"><table className="w-full min-w-[34rem] text-left text-ui">
+    <div className="mt-5 overflow-x-auto" tabIndex={0} role="region" aria-label="Table"><table className="w-full min-w-[34rem] text-left text-ui">
       <thead><tr className="border-b border-line-2 text-fg-2">{head.map((h) => <th key={h} scope="col" className="py-2 pr-4 font-normal">{h}</th>)}</tr></thead>
       <tbody>{rows.map((r, n) => <tr key={n} className="border-b border-line align-top">{r.map((c, i) => <td key={i} className={i ? "py-2.5 pr-4 text-fg-2 [&_code]:text-fg" : "whitespace-nowrap py-2.5 pr-6"}>{c}</td>)}</tr>)}</tbody>
     </table></div>

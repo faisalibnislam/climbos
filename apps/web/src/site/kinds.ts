@@ -18,7 +18,7 @@ export const EVERYTHING: { group: string; types: [string, string][] }[] = [
   { group: "Email", types: [["Newsletter", "Readers find it in a full inbox"], ["Cold email", "The people you target find it at work"], ["Email sequence", "Three to seven emails over several days"], ["Product email", "It arrives at the moment it would"]] },
   { group: "Ads", types: [["Search ad", "On a results page among other ads"], ["Social ad", "In a feed between other posts"], ["Banners", "In the ad places of an article"]] },
   { group: "Social and video", types: [["Social post", "Scrolled past, liked, commented on or shared"], ["Profile", "Would a stranger follow it?"], ["Video title and thumbnail", "On a screen full of videos"]] },
-  { group: "Documents", types: [["Pitch deck", "Flipped through slide by slide"], ["Proposal", "Read by the people who decide"], ["One-pager", "Skimmed for half a minute"], ["Press release", "Found in a journalist’s inbox"], ["Job post", "Met by job seekers among other jobs"]] },
+  { group: "Documents", types: [["Deck", "Flipped through slide by slide"], ["Proposal", "Read by the people who decide"], ["One-pager", "Skimmed for half a minute"], ["Press release", "Found in a journalist’s inbox"], ["Job post", "Met by job seekers among other jobs"]] },
   { group: "Stores and AI", types: [["App listing", "Among other apps for the same search"], ["AI answer", "What an assistant says when buyers ask"]] },
   { group: "Writing", types: [["Brand voice", "Which text sounds unlike the rest?"], ["Support replies", "Read by the customer who asked"]] },
 ];

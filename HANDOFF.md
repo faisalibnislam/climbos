@@ -2,7 +2,7 @@
 
 The owner's own notes on climbOS: what it does, where everything is and what is left. Not for customers. After every change, update "Current state", "Next steps" and "Change log", and commit it.
 
-Last updated: 2026-12-22
+Last updated: 2026-12-23
 
 ## What climbOS is
 
@@ -123,7 +123,7 @@ climbOS belongs to Space Cherries LLC, not to Macloving or Airly Studio.
 - Credit packs of $5, $10, $25, $50 and $100, automatic top-up, and the list of what used credit.
 - White label: company name, logo, color, website and footer, and report links on the customer's own domain. A branded report never names climbOS or Claude.
 - API keys, the API at `/api/v1`, signed webhooks (finished, paused, failed, grade dropped), and the remote MCP server at `/api/mcp` for Claude, ChatGPT and others.
-- The public site: landing page, example report at `/sample`, API docs, terms and privacy.
+- The public site: home, what you can test (an overview and five pages), who it’s for (three pages), how it works, the people, pricing, questions, about, four guides, the example report at `/sample`, API docs, terms and privacy.
 
 ### Only in the Mac app
 
@@ -233,11 +233,15 @@ The backend enforces all of it: `member()` turns viewers away unless a function 
 | Try the Mac app on the local servers | see [apps/mac/README.md](apps/mac/README.md) |
 | Measure the engine with the real Claude | put a key in `apps/runner/.env.bench`, then `pnpm --filter @climbos/runner bench play`. It stops at $100 in total |
 | Make the example report again | `node --import tsx sample/make.ts` in `apps/runner` |
+| Make the site’s pinned screens again | `node --import tsx sample/scenes.ts <folder with tins.jpg and hills.jpg>` in `apps/runner`, then `sample/og-pages.ts` for the share pictures |
 
 There is one engine, in TypeScript. Prompts, people and prices are in `packages/engine/shared/engine.json`.
 
 ## Current state
 
+- Built, **not live** (branch `marketing-site`, 2026-12-23): the new public site, and open sign-up behind a switch in Admin that starts off. Deploy Convex first, then the website; Fly doesn’t change. With the switch off the site says "invite only" and leads to the example report; with it on it says "Sign up". The site looks at the switch every five minutes.
+- The site’s pages are listed once, in `apps/web/src/site/pages.ts`: menus, footer, titles, sitemap and share pictures all follow it. `apps/web/src/site/site.test.ts` checks lengths, links, forbidden words and that the list of tests matches the app’s.
+- An audit of the app runs in a session of its own (branch `claude/app-audit-2b3a6b`, cut from c89f1fd2). It isn’t merged here.
 - climbos.app is live since 2026-12-20, invite only. People join with an invitation, then use a password and an authenticator app. A forgotten password is reset by email. Only climbOS admins make teams. Prices are shown, but nothing can be bought.
 - Where it runs: the website on Vercel (project `climbos`, deployed by every push to `main`), the backend on Convex (project `climbos-cloud`, deployment `dynamic-jellyfish-88`), the test server on Fly (`climbos-runner`, one machine in `iad`, off while there is nothing to do, so "stopped" there is normal).
 - Production secrets are in `.env.production.local` in `apps/cloud` and `apps/runner`, ignored by git. Keep a copy of `SEAL_KEY` somewhere safe: without it nobody can sign in again.
@@ -275,6 +279,11 @@ Taken out on 2026-12-20 so that climbOS launches with website testing only. All 
 To bring email verification back, revert the commit that removed it.
 
 ## Next steps
+
+Before opening sign-up to everyone (each needs the owner):
+- climbos.app has no mail server (no MX record), so mail to hello@, legal@ and privacy@climbos.app can’t arrive. The site shows these addresses.
+- Have the terms and privacy texts reviewed, and set up Polar. Without credit on sale, someone who signs up can’t run a test unless an admin gives them credit.
+- An ordinary test sends no email when it finishes; only scheduled tests and watches do. The site no longer claims it does. Worth building.
 
 Test types (spec: [docs/superpowers/specs/2026-12-21-more-test-types-design.md](docs/superpowers/specs/2026-12-21-more-test-types-design.md)):
 - Phases 1 to 7 are live. To use phase 7, the owner makes the Google and Meta apps and puts their keys in the cloud ([docs/ops/connections.md](docs/ops/connections.md)). Before Meta is switched on for others, check that a visitor's post on a Page isn't listed.
@@ -315,6 +324,7 @@ Only the owner can do 1 to 4. The Resend key is in place since 2026-12-21.
 
 ## Change log
 
+- 2026-12-23: The public site is new (branch `marketing-site`, not live). Twenty-three pages, each with its own title, description, share picture and facts for search engines. The pictures are screens climbOS draws for its visitors, with their words pinned to the exact spot (`apps/runner/sample/scenes.ts`, `apps/web/src/site/thoughts.tsx`); the shop and the words are made up, and the page says so. Buttons follow the sign-up switch (`models.setSignUp`, `auth.openings`). Checked in both states: links, phone and desktop layout, axe on every page, production build.
 - 2026-12-22: Feed photographs and speech in videos (commit 14a1ecf3). The 96 made-up posts of a social test show 69 photographs made with ChatGPT (`packages/scenes/photos`, `apps/runner/src/photos.ts`) in place of drawings, which stay as the fallback. The test server writes out what is said in an uploaded video with whisper.cpp 1.9.6 and its base model (`apps/runner/src/speech.ts`), viewers with the sound on read it, and the Checks tab quotes it. Words typed by the team win. Whisper adds about 150 MB to the image. Live since 2026-12-22 on Fly and climbos.app; on the server `check:speech` heard 11 seconds of sound in 5.8 s and `check:video` passed. The Mac app 1.7.5 keeps the drawings until its next release.
 - 2026-12-22: The test server sleeps when idle (live since 2026-12-22, commit d06f2a40). After 5 minutes without a test, a sign-in window or a request (`SLEEP_AFTER` in `apps/runner/fly.toml`, `apps/runner/src/rest.ts`) it exits with code 0 and Fly leaves it off until a request comes in. `apps/cloud/convex/wake.ts` calls `/wake` when a cloud test starts or resumes, and a job every minute does the same while one waits or was lost, once an hour for tests that wait over 30 minutes, and before a day of silence, since `canBePlayed` refuses some test types after that. `RUNNER_URL` is set in Convex production; without it waiting tests are never picked up. Checked on Fly: it slept after 5 minutes, stayed off through the every-minute job, and answered the cloud's call about 5 seconds after it. To keep the server always on, take out `SLEEP_AFTER`. After each Fly deploy, open `/health` once so that it wakes and says what it can play.
 - 2026-12-22: Small known issues fixed (live since 2026-12-22, commit d06f2a40). Email: hidden-text, address, SPF, DKIM, DMARC `sp=` and `.jp` checks; commented styles, percentage widths, names for picture-only links. Inbox: readable international addresses unless they could imitate another; "Unsubscribe" beside the sender when only the header has it. Prompts: product names after a greeting go whole; "Ask this person" knows what a returning person remembers. Runner: the second group's visits are saved as they go (`run.confirm.visits`) and the live page shows them on their own; two refused orders are both told. Cloud: no uploaded pictures on word-only tests, versions of an email share one file type, refunds of a second unplayed ending and of the writing call, a cancelled watch test frees its month, sites with many schedules can be deleted, a daily job removes stored files nothing names (five new indexes). Web: large emails are read in a worker, audiences share the limit by size, `landing_page` in the API, MCP and assistant, amounts never shown above the limit, "Test again" keeps the landing page, tab marks are measured. Deploy order: Convex, Fly, website.

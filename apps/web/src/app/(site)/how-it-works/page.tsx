@@ -7,8 +7,8 @@ export const metadata = meta("/how-it-works");
 const ASKED = [
   ["What does it run on?", "Claude, an AI model made by Anthropic, plays the visitors and writes the report. The browser is a real one, running on our server."],
   ["Will two tests give the same result?", "Close, but not identical. People vary, and so do simulated ones. Use the same visitors both times if you want to compare, and look at problems that several of them hit."],
-  ["Can I watch while it runs?", "You see how many visitors have finished, and each visit as it comes in. You can also close the tab and get an email when it’s done."],
-  ["What if a visitor does something odd?", "Every step is recorded with its screenshot, so you can open the visit and judge for yourself. You can leave a finding out of the report."],
+  ["Can I watch while it runs?", "You see how many visitors have finished, and each visit as it comes in. You can also close the tab: the test goes on, and the report is there when you come back."],
+  ["What if a visitor does something odd?", "Every step is recorded with its screenshot, so you can open the visit and judge for yourself. If a finding is no use to you, mark it as not useful."],
 ] as const;
 export default function How() {
   return (
