@@ -24,8 +24,8 @@ const asked = async (r: Run) => { const all: Request[] = [], brain: Brain = { se
 describe("the study's step limit", () => {
   it("is said beside a job post nobody got to open before it", () => {
     const post = { ...subject("jobPost"), title: "Baker" }, over = (paths: At[], leaveReason: Visit["leaveReason"]) => ({ ...visit(paths), leaveReason, onScreen: true }), note = "The study’s step limit ended 1 visit before the post was opened. That isn’t giving up: with more steps, they might have opened it.";
-    expect(seen(docFigures(run(post, [over([["/"]], "time_up"), over([["/"], ["/job/own"]], "time_up"), over([["/"]], "gave_up")])))).toContain(note);
-    expect(seen(docFigures(run(post, [over([["/"], ["/job/own"]], "time_up"), over([["/"]], "gave_up")])))).not.toContain("step limit ended");
+    expect(seen(docFigures(run(post, [over([["/"]], "time_up"), over([["/"], ["/job/own"]], "time_up"), over([["/"]], "bored")])))).toContain(note);
+    expect(seen(docFigures(run(post, [over([["/"], ["/job/own"]], "time_up"), over([["/"]], "bored")])))).not.toContain("step limit ended");
   });
   it("reads the same in a comparison, a quick check and the request as in the report", async () => {
     for (const s of [proposal, { ...subject("jobPost"), title: "Baker" }, subject("deck"), subject("onePager")]) {

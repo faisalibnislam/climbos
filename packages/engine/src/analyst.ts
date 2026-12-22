@@ -3,7 +3,7 @@ import { spreadTraits } from "./spread.ts";
 import { LOOKS, withFaces, type Look } from "./faces.ts";
 import { type Block, type Brain, type Job, cutOff, declined, replyText, unreadable } from "./claude.ts";
 import { array, boolean, choice, integer, object, problem, string, type Schema } from "./schema.ts";
-import { completed, type Analysis, type Audit, type Effort, type Finding, type FindingArea, type Leaning, type Media, type Need, type Part, type Persona, type Run, type Severity, type Site, type Subject, type Visit, type Work, BUYS, COMPANY_SIZES, ids, hostOf, INBOXES, NETWORKS, patienceBand, skillBand, title, TRAITS, webAddress, WORK_LEVELS } from "./types.ts";
+import { completed, type Analysis, type Audit, type Effort, type Finding, type FindingArea, type Leaning, type Media, type Need, type Part, type Persona, type Run, type Setup, type Severity, type Site, type Subject, type Visit, type Work, BUYS, COMPANY_SIZES, ids, hostOf, INBOXES, NETWORKS, patienceBand, skillBand, title, TRAITS, webAddress, WORK_LEVELS } from "./types.ts";
 import { imageBlock, textBlock } from "./visitor.ts";
 import { USUAL_PAGES } from "./audit.ts";
 import { outOfCharacter } from "./character.ts";
