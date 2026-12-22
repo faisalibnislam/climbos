@@ -529,3 +529,64 @@ export const setSwitch = internalMutation({
     return null;
   },
 });
+
+// ---------------------------------------------------------------------------
+// Going back to phase 6, by hand. The steps are in docs/ops/phase-7-connections.md.
+
+const taken = { switches: v.number(), starts: v.number(), origins: v.number(), sources: v.number(), connections: v.number() };
+/** One batch of what phase 6 doesn't know. The switches go first, so nobody connects or reads an account meanwhile. Accounts are ended the usual way: `goodbye` deletes a row only after the provider was told. */
+export const takeOut = internalMutation({
+  args: {}, returns: v.object({ ...taken, more: v.boolean() }),
+  handler: async (ctx) => {
+    const out = { switches: 0, starts: 0, origins: 0, sources: 0, connections: 0 };
+    for (const s of await ctx.db.query("settings").collect()) if (s.connect !== undefined) { await ctx.db.patch(s._id, { connect: undefined }); out.switches++; }
+    const starts = await ctx.db.query("connectStarts").take(500), origins = await ctx.db.query("origins").take(500);
+    for (const x of [...starts, ...origins]) await ctx.db.delete(x._id);
+    out.starts = starts.length; out.origins = origins.length;
+    if (starts.length === 500 || origins.length === 500) return { ...out, more: true };
+    const gone = new Set<Id<"connections">>();
+    let full = false;
+    for (const why of [undefined, ...DEAD]) {
+      const rows = await ctx.db.query("connections").withIndex("by_why", (q) => q.eq("ended.why", why)).take(20);
+      full ||= rows.length === 20;
+      for (const { _id } of rows) {
+        // An account that several teams connected ends in all of them at once.
+        const row = gone.has(_id) ? null : await ctx.db.get(_id);
+        if (row) for (const r of [row, ...(await end(ctx, [row]))]) gone.add(r._id);
+      }
+    }
+    return { ...out, connections: gone.size, more: full };
+  },
+});
+/** Takes off a page of results which account they were fetched from. The results stay. */
+export const takeSources = internalMutation({
+  args: { cursor: v.union(v.string(), v.null()) }, returns: v.object({ sources: v.number(), next: v.union(v.string(), v.null()) }),
+  handler: async (ctx, { cursor }) => {
+    const page = await ctx.db.query("outcomes").paginate({ cursor, numItems: 200 }), rows = page.page.filter((o) => o.source !== undefined);
+    for (const o of rows) await ctx.db.patch(o._id, { source: undefined });
+    return { sources: rows.length, next: page.isDone ? null : page.continueCursor };
+  },
+});
+/**
+ * Takes out everything phase 6's schema or code doesn't know, and says how much. Safe to run again: the second time finds nothing.
+ * `waiting` is how many accounts still wait for their provider to be told. Go back only once it is 0, some minutes later.
+ * On production: `npx convex run connections:takeAllOut --prod`
+ */
+export const takeAllOut = internalAction({
+  args: {}, returns: v.object({ ...taken, /** Accounts ended whose rows are still there. */ waiting: v.number() }),
+  handler: async (ctx): Promise<{ switches: number; starts: number; origins: number; sources: number; connections: number; waiting: number }> => {
+    const sum = { switches: 0, starts: 0, origins: 0, sources: 0, connections: 0 };
+    for (let more = true; more;) {
+      const r: typeof sum & { more: boolean } = await ctx.runMutation(internal.connections.takeOut, {});
+      for (const k of Object.keys(sum) as (keyof typeof sum)[]) sum[k] += r[k];
+      more = r.more;
+    }
+    let cursor: string | null = null;
+    do {
+      const r: { sources: number; next: string | null } = await ctx.runMutation(internal.connections.takeSources, { cursor });
+      sum.sources += r.sources; cursor = r.next;
+    } while (cursor);
+    return { ...sum, waiting: await ctx.runQuery(internal.connections.waiting, {}) };
+  },
+});
+export const waiting = internalQuery({ args: {}, returns: v.number(), handler: async (ctx) => (await ctx.db.query("connections").take(1000)).length });

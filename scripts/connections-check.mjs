@@ -2,7 +2,7 @@
 
 const PRODUCTION = "dynamic-jellyfish-88", FAKE = "CONNECT_FAKE";
 /** The cloud calls these itself. They handle tokens or tidy up, so the table must never offer them to the site. */
-const INSIDE = ["use", "save", "again", "failed", "claim", "keep", "inUse", "unconfirmed", "leaving", "erase", "goodbye", "tidy", "tend", "lasting", "extend"];
+const INSIDE = ["use", "save", "again", "failed", "claim", "keep", "inUse", "unconfirmed", "leaving", "erase", "goodbye", "tidy", "tend", "lasting", "extend", "takeOut", "takeSources", "takeAllOut", "waiting"];
 
 /** Every function in connections.ts is either in the table or known to be the cloud's own. Without its line in the table a page fails only when someone opens it. */
 export function tableComplete(functions, table) {
