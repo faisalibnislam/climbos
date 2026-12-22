@@ -60,7 +60,7 @@ export class CloudBrowser implements Browser {
   private zoom: number;
   private closed = false;
 
-  private constructor(readonly device: Device, private need: Need, private context: BrowserContext, private tab: Tab, private proxy: Proxy, private scene: Scene | undefined,
+  private constructor(readonly device: Device, private need: Need, readonly context: BrowserContext, readonly tab: Tab, private proxy: Proxy, private scene: Scene | undefined,
     /** In a scene: the addresses it asked for outside itself, all refused. */ readonly blocked: string[]) { this.zoom = need === "lowVision" ? 1.5 : 1; }
 
   /** With a scene, the browser shows that page on its private host and nothing else. `colorScheme` is the screen's light or dark mode, when the test asks for one. */

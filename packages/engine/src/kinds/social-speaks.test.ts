@@ -73,6 +73,8 @@ describe("the analyst of the five", () => {
     expect(await told(subject("profile"))).toContain("The study made the page around the profile and the pages its buttons end on.");
     expect(await told(subject("prototype"))).toContain("A click anywhere on a screen goes to the next one.");
     expect(await told(subject("prototype", { files: [], link: "https://x.example/p" }))).not.toContain("The study");
+    expect(await told(subject("prototype", { files: [], link: "https://x.example/p" }))).toContain("The tool's own bar, buttons, messages and offers to sign in, and the time it takes to load, aren't part of the design.");
+    expect(await told(subject("prototype"))).not.toContain("design tool");
     for (const type of ["socialAd", "socialPost", "banner", "profile"] as const) expect(await told(subject(type))).toContain("Never forecast reach, views, clicks, likes, comments, shares or followers.");
   });
   it("marks who didn't notice it, and leads with that when most didn't", async () => {

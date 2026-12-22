@@ -17,6 +17,7 @@ import { didLine } from "./social.ts";
 const USES = { feed: "scroll social feeds", article: "read articles online", profile: "look up profiles", screens: "try out designs" } as const;
 /** Which of the things on the page is under test, so the answer key leaves the rest out. Empty when the page is the thing itself. */
 function underTest(kind: Kind, subject?: Subject): string {
+  if (subject && kind.live?.(subject)) return "The design is shown by a design tool, from a share link. The tool's own name, bar and buttons aren't part of it, so leave them out. Where the text is missing, go by the pictures. ";
   const it = hiddenAs(kind);
   if (!subject || !it) return "";
   const url = webAddress(subject.fields.finalUrl?.trim() ?? ""), from = (kind.scene === "feed" && subject.fields.name?.trim()) || (url && hostOf(url)) || subject.fields.brand?.trim();
@@ -31,6 +32,7 @@ function ground(kind: Kind, subject?: Subject): string {
   if (kind.scene === "feed") return `- The study made the feed, the other posts in it, and the pages a tap ends on. Don't report problems with them. Every tap, like, comment and share ends there, so stopping or going back afterwards isn't a problem. Scrolling past is normal. Findings are about the ${it} only.\n${missed}${forecast}`;
   if (kind.scene === "article") return `- The study made the article, the other ads on it, and the page each click ends on. Don't report problems with them. Every click ends there, so stopping or going back afterwards isn't a problem. Skipping an ad is normal. Findings are about the ad only.\n${missed}${forecast}`;
   if (kind.scene === "profile") return `- The study made the page around the profile and the pages its buttons end on. Don't report problems with them. Following, writing and opening the link all end there, so stopping or going back afterwards isn't a problem. Findings are about the profile's own words, pictures and posts.\n${forecast}`;
+  if (subject && kind.live?.(subject)) return "- A design tool shows the design, from a share link. The tool's own bar, buttons, messages and offers to sign in, and the time it takes to load, aren't part of the design. Don't report problems with them. A button the study stopped, such as one for a comment or a sign-in, isn't a problem. Findings are about the design itself.\n";
   if (kind.scene === "screens" && !(subject && kind.live?.(subject))) return "- The study shows the design's screens one after another. A click anywhere on a screen goes to the next one. The study also made the line under each screen and the page after the last. Don't report problems with any of that, or with where a click leads. Findings are about the screens themselves.\n";
   return "";
 }
