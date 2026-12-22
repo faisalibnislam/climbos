@@ -2,7 +2,7 @@
 // The Visitors tab: filters, and five ways to look at the visitors who match them: replays, a reel of the hardest
 // moments, a wall of quotes, one question to everyone, and printable cards.
 import { useMemo, useState } from "react";
-import { hardest, isComplete, quotesOf, title, type Leave, type Mood, type Need, type QuoteKind, type Run, type TaskOutcome, type Visit } from "@climbos/engine";
+import { hardest, isComplete, leaveTitle, quotesOf, title, type Leave, type Mood, type Need, type QuoteKind, type Run, type TaskOutcome, type Visit } from "@climbos/engine";
 import { call, refresh, useAct, useData } from "@/lib/call";
 import { useWords } from "@/lib/test-types";
 import { DOLLAR, money, plural, when } from "@/lib/format";
@@ -37,6 +37,7 @@ export function VisitorsTab({ run, id, entries: given, visitor, step, go }: { ru
       need: uniq(vs.map((v) => v.persona.need)), task: uniq(vs.flatMap((v) => (v.interview && v.interview.task_outcome !== "not_applicable" ? [v.interview.task_outcome] : []))),
     };
   }, [all]);
+  const setup = (run ?? all.find((e) => e.run)?.run)?.setup;
   const pick = <K extends keyof Filters>(k: K, values: string[], name: (x: string) => string, any: string) => values.length > 1 && <Select label={any} value={f[k]} options={["", ...values]} title={(x) => (x ? name(x) : any)} onChange={(x) => setF({ ...f, [k]: x })} className="w-44" />;
   const MODES: [Mode, string][] = [["replays", "Replays"], ["reel", "Hardest moments"], ["quotes", "Quotes"], ...(run && id ? [["ask", "Ask everyone"] as [Mode, string]] : []), ["cards", "Cards"]];
   const openReplay = (key: string, at: number) => { setMode("replays"); go("visitors", key, at); };
@@ -48,7 +49,7 @@ export function VisitorsTab({ run, id, entries: given, visitor, step, go }: { ru
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {pick("device", options.device, (x) => title("device", x as Visit["device"]), "Any device")}
-          {pick("leave", options.leave, (x) => title("leave", x as Leave), "Any reason to leave")}
+          {pick("leave", options.leave, (x) => (setup ? leaveTitle(setup, x as Leave) : title("leave", x as Leave)), "Any reason to leave")}
           {pick("mood", options.mood, (x) => `Felt ${title("mood", x as Mood).toLowerCase()}`, "Any feeling")}
           {pick("need", options.need, (x) => title("need", x as Need), "Any access need")}
           {pick("task", options.task, (x) => title("task", x as TaskOutcome), "Any task result")}

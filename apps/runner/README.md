@@ -23,6 +23,10 @@ Whether the Linux browser can read video shows only on the machine itself. After
 
     fly ssh console -a climbos-runner -C "pnpm -C /app/apps/runner check:video"
 
+A PowerPoint or Word file under test is a zip of XML from someone nobody knows. `src/office.ts` unpacks it inside a WebKit window of its own that reaches nothing but the file, part by part, with a limit on the size and the time of each. Macros, embedded files and links outside the file are never opened. People see its words and pictures without the design. After a deploy, run this too and look for `office: 3 parts`. Anything else says `office: FAILED` and exits 1:
+
+    fly ssh console -a climbos-runner -C "pnpm -C /app/apps/runner check:office"
+
 `test/fixtures/clip.mp4`, `test/fixtures/clip.mov` and `src/tiny-clip.ts` were made once with `test/fixtures/make-clips.sh`, which needs ffmpeg on the Mac that runs it. The runner and the Mac helper never use ffmpeg.
 
 ## Staging and the smoke test

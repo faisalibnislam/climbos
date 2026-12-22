@@ -24,7 +24,7 @@ export const orgDomain = (domain: string): string => registrable(clean(domain));
 const cut = (s: string) => s.slice(0, 200);
 const tags = (rec: string) => new Map(rec.split(";").map((p) => p.trim()).filter(Boolean).map((p) => { const i = p.indexOf("="); return i < 0 ? [p.toLowerCase(), ""] as const : [p.slice(0, i).trim().toLowerCase(), p.slice(i + 1).replace(/\s+/g, "")] as const; }));
 
-export async function authChecks(email: Email, o: { dns: Dns; type: "newsletter" | "coldEmail" }): Promise<Check[]> {
+export async function authChecks(email: Email, o: { dns: Dns; type: "newsletter" | "coldEmail" | "pressRelease" }): Promise<Check[]> {
   const from = clean(email.fromAddress.slice(email.fromAddress.lastIndexOf("@") + 1));
   const authLines = email.source === "eml" ? email.authResults.slice(0, 3).map(cut) : [];
 
@@ -91,6 +91,8 @@ export async function authChecks(email: Email, o: { dns: Dns; type: "newsletter"
     const T = "DKIM signature";
     if (email.source === "eml") {
       const sigs = email.dkim.slice(0, 3);
+      // Only a release that was sent has a signature, and it is tested before that.
+      if (sigs.length === 0 && o.type === "pressRelease") return unchecked("dkim", T, 3, "It was saved before it was sent, so it isn't signed yet.");
       if (sigs.length === 0) return mkCheck("dkim", T, 3, "fail", "The email has no DKIM signature, so receivers can't tell it wasn't changed on the way.");
       const found: { d: string; rec: string }[] = [];
       for (const s of sigs) { const d = clean(s.domain); const rec = d ? keyOk(await txt(`${s.selector.toLowerCase()}._domainkey.${d}`)) : undefined; if (rec) found.push({ d, rec }); }

@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import type { SubjectType } from "@climbos/engine";
-import { bestModels, measureName, measuresFor, simLine, simMissing } from "./measures";
+import { bestModels, measureName, measuresFor, nothingYet, simLine, simMissing } from "./measures";
 import { namesOfSides } from "./side-names";
 import { wordsOf } from "./test-types";
 
@@ -18,6 +18,17 @@ describe("the measures of each type", () => {
     expect(measuresFor("banner", 0)).toEqual(["clickRate", "other"]);
     expect(measuresFor("profile", 0)).toEqual(["other"]);
     expect(measuresFor("prototype", 2)).toEqual(["winner", "other"]);
+  });
+  test("a press release has an email's, a job post is opened, and a document has none yet", () => {
+    expect(measuresFor("pressRelease", 0)).toEqual(["openRate", "replyRate", "other"]);
+    expect(measuresFor("jobPost", 0)).toEqual(["clickRate", "other"]);
+    expect(measureName("clickRate", "jobPost")).toBe("Opened the post");
+    for (const type of ["deck", "proposal", "onePager"] as const) { expect(measuresFor(type, 0)).toEqual(["other"]); expect(nothingYet(type, 0)).toBe("There is no number to enter for this type yet."); }
+    expect(nothingYet("jobPost", 0)).toBe("Add what happened once the real thing ran, such as how many opened the post.");
+    expect(nothingYet("pressRelease", 0)).toBe("Add what happened once the real thing ran, such as the open rate.");
+    expect(nothingYet("website", 2)).toBe("Add what happened once the real thing ran, such as which side won.");
+    expect(nothingYet("deck", 2)).toBe("Add what happened once the real thing ran, such as which side won.");
+    expect(nothingYet("profile", 0)).toBe("Add what happened once the real thing ran.");
   });
   test("a winner comes first, and only with sides to choose between", () => {
     expect(measuresFor("searchAd", 3)[0]).toBe("winner");
@@ -50,6 +61,9 @@ describe("what the simulated people did, beside a real rate", () => {
       expect(simLine("clickRate", feed, words(type))).toBe("In this test, 2 of 10 viewers tapped through.");
     }
     expect(simLine("clickRate", { people: 10, clicked: 2, acted: 1 }, words("banner"))).toBe("In this test, 2 of 10 readers clicked a banner.");
+  });
+  test("a job post was opened, not clicked", () => {
+    expect(simLine("clickRate", { people: 10, clicked: 4, acted: 1 }, words("jobPost"))).toBe("In this test, 4 of 10 job seekers opened the post.");
   });
   test("is nothing without that count", () => {
     expect(simLine("openRate", ad, words("searchAd"))).toBeNull();

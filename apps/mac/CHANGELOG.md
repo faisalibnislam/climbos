@@ -2,12 +2,15 @@
 
 climbOS 1.5.14 and older were a different app for leads and outreach. They are in this repository's history up to the tag `mac-v1.5.14`.
 
+## Unreleased
+
+- Plays deck, proposal, one-pager, press release and job post tests, and people who use a screen reader.
+
 ## 1.7.4
 
 - Plays search ad tests.
 - Plays social ad, social post, banner, profile and prototype tests.
 - Plays panel tests.
-- Plays people who use a screen reader. They hear the page and use the keyboard.
 
 ## 1.7.3
 

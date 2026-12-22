@@ -80,7 +80,7 @@ export function profileScene(subject: Subject, files: SceneFile[], device: Devic
   const pictures = p.pictures.length > 0 && (p.style === "photo" || !p.posts.length), cut = POST_LIMITS[p.style].cut;
   const latest = pictures
     ? p.pictures.map((f, i) => {
-      const src = picture(f), n = i + 1, drawn = src ? `<img src="${src}" alt="Post ${n}">` : `<span class="gone">Picture not shown</span>`;
+      const src = picture(f), n = i + 1, drawn = src ? `<img decoding="sync" src="${src}" alt="Post ${n}">` : `<span class="gone">Picture not shown</span>`;
       alone(`${PROFILE.post}${n}`, `Post ${n}`, drawn);
       return `<a href="${PROFILE.post}${n}">${drawn}</a>`;
     })
@@ -93,7 +93,7 @@ export function profileScene(subject: Subject, files: SceneFile[], device: Devic
 
   // The name and description, and the posts, are the profile itself (.own, for the audit; no rule may use it). The buttons are the scene's.
   const facts = followers || link ? `<div class="facts">${text("b", "t", followers)}${link}</div>` : "";
-  const who = `<div class="who">${face ? `<img class="face" src="${face}" alt="Profile picture">` : `<span class="face" aria-hidden="true">${escape(initials(name))}</span>`}<div class="own">${text("h1", "t", name)}${text("div", "t small", p.handle === name ? "" : p.handle)}${text("div", "t small", p.category)}${bio}${facts}</div></div>`;
+  const who = `<div class="who">${face ? `<img decoding="sync" class="face" src="${face}" alt="Profile picture">` : `<span class="face" aria-hidden="true">${escape(initials(name))}</span>`}<div class="own">${text("h1", "t", name)}${text("div", "t small", p.handle === name ? "" : p.handle)}${text("div", "t small", p.category)}${bio}${facts}</div></div>`;
   const body = `<header class="bar"><b>Profile</b></header><main class="page"><div class="card">${who}<div class="do"><a href="${PROFILE.follow}">Follow</a><a href="${PROFILE.message}">Message</a></div></div>${posts}</main>`;
   return { html: doc(name, css, body), files: out, read: PROFILE.page, message: ".own" };
 }

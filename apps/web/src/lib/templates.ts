@@ -1,8 +1,8 @@
-// Starting points for email, ad, post and banner tests: who meets it, how many and in which feed, never the words or pictures themselves.
+// Starting points for email, ad, post, banner and document tests: who meets it, how many and in which feed, never the words or pictures themselves.
 import type { Devices, SubjectType } from "@climbos/engine";
 import type { Draft } from "@/screens/app";
 
-export type Template = { id: string; type: "newsletter" | "coldEmail" | "searchAd" | "socialAd" | "socialPost" | "banner"; title: string; note: string; set: string; count: number; devices: Devices; quick: boolean; confirm: boolean; /** For a search ad: the people who click go on to its landing page. */ landing?: boolean; /** Choices about where it is met, such as the feed. */ fields?: Record<string, string> };
+export type Template = { id: string; type: "newsletter" | "coldEmail" | "searchAd" | "socialAd" | "socialPost" | "banner" | "deck" | "proposal" | "onePager" | "pressRelease" | "jobPost"; title: string; note: string; set: string; count: number; devices: Devices; quick: boolean; confirm: boolean; /** For a search ad: the people who click go on to its landing page. */ landing?: boolean; /** Choices about where it is met, such as the feed, or the kind of document. */ fields?: Record<string, string> };
 
 export const TEMPLATES: Template[] = [
   { id: "monthly-newsletter", type: "newsletter", title: "Monthly newsletter", note: "Everyday people on phones and computers", set: "built-in", count: 10, devices: "mixed", quick: false, confirm: true },
@@ -27,9 +27,19 @@ export const TEMPLATES: Template[] = [
   { id: "post-quick", type: "socialPost", title: "Quick hook check", note: "Three viewers, a mix of Americans", set: "us-mix-1", count: 3, devices: "mixed", quick: true, confirm: false, fields: { feed: "work" } },
   { id: "banner-set", type: "banner", title: "Banner set", note: "A mix of Americans, on phones and computers", set: "us-mix-1", count: 10, devices: "mixed", quick: false, confirm: false },
   { id: "banner-quick", type: "banner", title: "Quick banner check", note: "Three readers, a mix of Americans", set: "us-mix-1", count: 3, devices: "mixed", quick: true, confirm: false },
+  { id: "deck-sales", type: "deck", title: "Sales deck to a buyer", note: "Professionals in the US, on a computer", set: "us-professionals", count: 10, devices: "desktop", quick: false, confirm: true },
+  { id: "deck-pitch", type: "deck", title: "Pitch deck", note: "Professionals in the US, without a second group", set: "us-professionals", count: 10, devices: "desktop", quick: false, confirm: false },
+  { id: "deck-quick", type: "deck", title: "Quick deck check", note: "Three professionals, on a computer", set: "us-professionals", count: 3, devices: "desktop", quick: true, confirm: false },
+  { id: "proposal-committee", type: "proposal", title: "Proposal to a buying committee", note: "Professionals in the US, on a computer", set: "us-professionals", count: 10, devices: "desktop", quick: false, confirm: true },
+  { id: "proposal-small", type: "proposal", title: "Quote to a small business", note: "Small-business owners in the US", set: "us-small-business", count: 10, devices: "mixed", quick: false, confirm: false },
+  { id: "one-pager", type: "onePager", title: "One-pager skim", note: "Professionals in the US", set: "us-professionals", count: 10, devices: "mixed", quick: false, confirm: false, fields: { form: "onePager" } },
+  { id: "case-study", type: "onePager", title: "Case study", note: "Professionals in the US", set: "us-professionals", count: 10, devices: "mixed", quick: false, confirm: false, fields: { form: "caseStudy" } },
+  { id: "lead-magnet", type: "onePager", title: "Lead magnet", note: "Everyday people on phones and computers", set: "built-in", count: 10, devices: "mixed", quick: false, confirm: false, fields: { form: "leadMagnet" } },
+  { id: "press-journalists", type: "pressRelease", title: "Press release to journalists", note: "Ten journalists and editors, on a computer", set: "journalists", count: 10, devices: "desktop", quick: false, confirm: false },
+  { id: "job-post", type: "jobPost", title: "Job post", note: "Or write people for the role on the People page", set: "us-professionals", count: 10, devices: "mixed", quick: false, confirm: false },
 ];
 
-/** The templates for one type of test: four each for emails, ads and posts, two for banners, none for anything else. */
+/** The templates for one type of test: four each for emails, ads and posts, two for banners, one to three for documents, none for anything else. */
 export const templatesFor = (type: SubjectType): Template[] => TEMPLATES.filter((t) => t.type === type);
 
 /** The draft with the template's readers, devices, checks and landing page choice, and the feed a post is met in. What is tested, the website, a spending limit the person set and everything else typed stay as they are. */

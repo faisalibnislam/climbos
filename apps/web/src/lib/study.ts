@@ -1,6 +1,6 @@
 // The combined report of an audience test, counted from each audience's visits. The page and the exported file share it.
 import { combined, gap, merge, reached, type Gap, type Merged, type Weight } from "@climbos/cloud/audiences";
-import { completed, grasped, ids, isFriction, judged, reportWords, scorecard, title, type Finding, type Leave, type Run, type Visit } from "@climbos/engine";
+import { completed, grasped, ids, isFriction, judged, leaveTitle, reportWords, scorecard, title, type Finding, type Leave, type Run, type Visit } from "@climbos/engine";
 
 export type Part = { name: string; set: string; uuid: string; run: Run };
 /** Each audience's colour, in the order it was added. Always shown with its name. */
@@ -70,7 +70,7 @@ export const onlyOne = (m: MergedFinding) => reached(m) === 1;
 
 /** Why visitors left, counted per audience. */
 export function leaving(parts: Part[]) {
-  return ids<Leave>("leave").map((reason) => ({ reason, title: title("leave", reason), counts: parts.map((p) => completed(p.run).filter((v) => v.leaveReason === reason).length) })).filter((r) => r.counts.some(Boolean)).sort((a, b) => b.counts.reduce((x, y) => x + y, 0) - a.counts.reduce((x, y) => x + y, 0));
+  return ids<Leave>("leave").map((reason) => ({ reason, title: parts[0] ? leaveTitle(parts[0].run.setup, reason) : title("leave", reason), counts: parts.map((p) => completed(p.run).filter((v) => v.leaveReason === reason).length) })).filter((r) => r.counts.some(Boolean)).sort((a, b) => b.counts.reduce((x, y) => x + y, 0) - a.counts.reduce((x, y) => x + y, 0));
 }
 
 /** Every visit of every audience in one run, for groups: ids become "<audience>-<id>" so none repeat. */

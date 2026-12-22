@@ -92,8 +92,27 @@ describe("chat-app jobs", () => {
     const schema = schemaOf(r.text) as { properties: { people: { items: Record<string, unknown> } } };
     const done = await chatTool(who, "ChatGPT", "submit_job", { ...numberOf(r.text), answer: { people: [least(schema.properties.people.items), least(schema.properties.people.items)] } });
     expect(done.text).toContain("IS DONE");
-    expect(db.sets).toEqual([expect.objectContaining({ name: "Bakers", count: 2 })]);
+    // The group has the job’s id, so an answer that arrives twice can’t make a second one.
+    expect(db.sets).toEqual([expect.objectContaining({ id: numberOf(r.text).job, name: "Bakers", count: 2 })]);
     expect(fetched).toBe(0);
+  });
+
+  test("people written for a team's traffic keep it, on its devices, with a line about who came back", async () => {
+    const traffic = JSON.stringify({ v: 1, countries: [["FR", 1]], devices: [0, 1, 0], returning: null, at: "2026-12-22" });
+    await queue(who, { kind: "visitors", audience: "Bakers", about: "Bakers", count: 1, name: "Matched", traffic }, "ChatGPT");
+    const r = await chatTool(who, "ChatGPT", "next_job", {}), schema = schemaOf(r.text) as { properties: { people: { items: Record<string, unknown> } } };
+    await chatTool(who, "ChatGPT", "submit_job", { ...numberOf(r.text), answer: { people: [{ ...(least(schema.properties.people.items) as object), country: "Spain", device: "desktop" }] } });
+    expect(db.sets).toEqual([expect.objectContaining({ name: "Matched", about: "Bakers", traffic, basedOn: "Picked for your traffic on 22 Dec 2026: 0 of 1 in France (100% of your traffic)" })]);
+    expect((JSON.parse(db.sets[0]!.people) as { device: string }[])[0]!.device).toBe("phone");
+    expect(fetched).toBe(0);
+    await expect(queue(who, { kind: "visitors", audience: "Bakers", count: 1, name: "M", traffic: "{}" }, "ChatGPT")).rejects.toThrow("That traffic summary can’t be read.");
+  });
+  test("people a chat app adds to a group clear its traffic, since they weren't matched to it", async () => {
+    db.sets.push({ id: "g1", name: "Shoppers", people: "[]", count: 0 });
+    await queue(who, { kind: "visitors", audience: "Bakers in Lisbon", count: 1, set: "g1" }, "ChatGPT");
+    const r = await chatTool(who, "ChatGPT", "next_job", {}), schema = schemaOf(r.text) as { properties: { people: { items: Record<string, unknown> } } };
+    await chatTool(who, "ChatGPT", "submit_job", { ...numberOf(r.text), answer: { people: [least(schema.properties.people.items)] } });
+    expect(db.sets.at(-1)).toMatchObject({ id: "g1", count: 1, traffic: "" });
   });
 
   test("Create visitors from customer notes: the chat app sees the cleaned notes, and the group keeps one line", async () => {

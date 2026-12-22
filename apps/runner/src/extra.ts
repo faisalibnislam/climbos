@@ -35,7 +35,7 @@ export class Gather {
       const words = robots?.status === 200 && !/^\s*</.test(robots.text) ? robots.text : null;
       extra.raw = { letters: plain(page.text).length, headers: page.headers, robots: words, sitemap: (map?.status === 200 && /<(urlset|sitemapindex)/.test(map.text)) || /^\s*sitemap\s*:/im.test(words ?? "") };
     });
-    if (o.speedKey && !o.signedIn && !o.reach.allowPrivate) await part(async () => { extra.real = await realSpeed(o.url, o.speedKey!); });
+    if (o.speedKey && !o.signedIn && !o.reach.allowPrivate && !o.reach.host) await part(async () => { extra.real = await realSpeed(o.url, o.speedKey!); });
     return extra;
   }
 }

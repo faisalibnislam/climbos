@@ -204,3 +204,17 @@ describe("names and budget", () => {
     expect(cs.every((c) => c.result === "notChecked")).toBe(true);
   });
 });
+
+describe("a press release", () => {
+  const dkim = async (e: Email, type: "newsletter" | "coldEmail" | "pressRelease") => { const c = (await authChecks(e, { dns: fake().dns, type })).find((x) => x.id === "dkim")!; return [c.result, c.detail]; };
+  it("isn't signed before it is sent, which only a press release is forgiven", async () => {
+    expect(await dkim(mk(), "pressRelease")).toEqual(["notChecked", "It was saved before it was sent, so it isn't signed yet."]);
+    for (const t of ["newsletter", "coldEmail"] as const) expect((await dkim(mk(), t))[0]).toBe("fail");
+  });
+  it("still fails for a key that isn't published, and without SPF or DMARC as before", async () => {
+    const signed = mk({ dkim: [{ domain: "news.example.com", selector: "a" }] as Email["dkim"] }), of = async (type: "coldEmail" | "pressRelease") => (await authChecks(signed, { dns: fake().dns, type })).map((c) => [c.id, c.result]);
+    expect(await dkim(signed, "pressRelease")).toEqual(["fail", expect.stringContaining("isn't published")]);
+    expect(await of("pressRelease")).toEqual(await of("coldEmail"));
+    expect(await of("pressRelease")).toContainEqual(["spf", "fail"]);
+  });
+});

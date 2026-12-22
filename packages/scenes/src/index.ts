@@ -13,14 +13,14 @@ import { screensScene } from "./screens.ts";
 import { slidesScene } from "./slides.ts";
 
 export { escape } from "./html.ts";
-export { bankBoard, fitBoard } from "./board-bank.ts";
+export { bankBoard, boardOf, fitBoard } from "./board-bank.ts";
 export { docFacts, docOf, firstLine, textsOf } from "./doc-files.ts";
 export { isOle, isPdf, MOST_PACKED_PICTURE, MOST_PART, MOST_PARTS, MOST_UNPACKED, officeInfo, officeRefusal, wanted, zipParts, type OfficeInfo, type ZipPart } from "./office.ts";
 export { feedBank, feedPosition } from "./feed.ts";
 export { fillers, type Filler } from "./fillers.ts";
 export { cueAt, cuesOf, framesOf, frameTimes, speechOf, videoInfo, videoRefusal, videoSize, VIDEO_MIMES, type Cue } from "./media.ts";
 export { PAGE_PICTURE, PAGE_PIXELS, PAGE_WIDTHS } from "./page.ts";
-export { PICTURE, pictureSize, shown, type PictureLimit } from "./picture.ts";
+export { PICTURE, pictureSize, shown, typed, type PictureLimit } from "./picture.ts";
 export { articleScene, boardScene, feedScene, paperScene, profileScene, screensScene, slidesScene };
 export { INBOX_OTHERS } from "@climbos/engine";
 export { bankResults, fitResults, namesBrand, REAL_BRANDS, type Organic, type OtherAd, type Own, type Results } from "./results-bank.ts";

@@ -11,19 +11,6 @@ const s = text.scripts;
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 export class CannotOpen extends Error { constructor(why: string) { super(`The website didn’t open. ${why}`); this.name = "CannotOpen"; } }
 
-/** TO REMOVE with `keysToo`: the shared guard before it had `onKey`, which also couldn't tell which field inside a component was typed in. */
-const OLD_GUARD = !s.guard.includes("const onKey");
-/**
- * TO REMOVE once the shared guard stops keys for everyone, together with the lines that use OLD_GUARD. Until then a final button made of a plain
- * element could act on the key itself, before any click, so for people who hear the page it is stopped at the key too. With the new guard this does nothing.
- */
-const keysToo = (made: string) => (!OLD_GUARD ? made : made.replace("const stopForm = form =>", (at) => `for (const kind of ['keydown', 'keypress', 'keyup']) window.addEventListener(kind, e => {
-    if (e.key !== 'Enter' && e.key !== ' ') return;
-    const r = e.target && finalReason(e.target);
-    if (r !== null && r !== undefined) { stop(e); if (kind === 'keydown') post('stopped', r); }
-}, true);
-${at}`));
-
 /** An engine script that asks for the element with the focus, asking inside components (open shadow roots) too. Without one it is the same element. */
 const FOCUSED = "(() => { let a = document.activeElement; while (a && a.shadowRoot && a.shadowRoot.activeElement) a = a.shadowRoot.activeElement; return a; })()";
 const deep = (script: string) => script.replaceAll("document.activeElement", () => FOCUSED);
@@ -43,15 +30,10 @@ return {now: n('now'), min: n('min'), max: n('max')};`;
  * The same guard the Mac app puts in every page. It stops anything final: sending a form, paying, changing an account.
  * Reports go through a binding that the page can't find, and links that open a new tab load in this one.
  */
-const guard = (device: Device, signedIn: boolean) => `(() => {
+export const guard = (device: Device, signedIn: boolean) => `(() => {
 const wgPost = window.__climbPost; try { delete window.__climbPost } catch (e) {}
 ${s.guard.replace("webkit.messageHandlers.wg.postMessage", "wgPost").replace("signedIn = false, phone = false", `signedIn = ${signedIn}, phone = ${device === "phone"}`)}
 window.open = u => { if (u) location.href = u; return null; };
-window.addEventListener('click', e => {
-  const a = e.target && e.target.closest && e.target.closest('a[href],area[href]'); if (!a) return;
-  const t = a.target || (document.querySelector('base[target]') || {}).target || '';
-  if (t && !/^_(self|top|parent)$/.test(t) && !(t in window.top && window.top[t] && window.top[t].window)) a.target = '_self';
-}, true);
 })();`;
 
 export async function launch(proxy: Proxy): Promise<Engine> { return await webkit.launch({ proxy: { server: proxy.url } }); }
@@ -105,8 +87,7 @@ export class CloudBrowser implements Browser {
     try {
       let browser: CloudBrowser | null = null;
       await context.exposeBinding("__climbPost", (_, m: { kind?: string; label?: string }) => browser?.received(String(m?.kind), String(m?.label ?? "")));
-      const made = guard(device, Boolean(signIn));
-      await context.addInitScript(need === "screenReader" ? keysToo(made) : made);
+      await context.addInitScript(guard(device, Boolean(signIn)));
       if (need === "screenReader") await context.addInitScript(LISTENS);
       const blocked: string[] = [];
       if (scene) {
@@ -256,7 +237,6 @@ export class CloudBrowser implements Browser {
     const searching = await this.run<boolean>(deep(`${s.isSearch}; return isSearch(document.activeElement);`), {}, where);
     // Before the words go in, so they are watched from the first one.
     if (!searching && words.length >= 3) await this.watch(words.slice(0, 400));
-    if (OLD_GUARD && !searching) await this.run("if (document.activeElement && document.activeElement.shadowRoot && window.__wg) window.__wg.remember(words.length >= 3 ? [words] : ['\\u0000typed']);", { words: words.slice(0, 400) }, where);
     await this.act(() => this.tab.keyboard.insertText(words.slice(0, 400)));
     await wait(150);
     return true;

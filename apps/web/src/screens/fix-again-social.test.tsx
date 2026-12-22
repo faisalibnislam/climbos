@@ -154,3 +154,15 @@ test("the page names the side that the score of real results compares with", () 
     expect(versionsVerdict(runs).side, `${type} ${did}`).toBe(preferredSide(sides));
   }
 });
+
+test("the page and the score agree on versions of a job post, also when they look the same in the list", () => {
+  const jobPost = (did: number, title: string): Run => {
+    const r = run("socialAd", 10, 0), one = r.visits[0]!.steps[0]!;
+    return { ...r, setup: { ...r.setup, subject: { type: "jobPost", title, text: "Bake bread", files: [], fields: { company: "Larkfield", seed: "s" } } }, visits: r.visits.map((v, i) => ({ ...v, onScreen: true, steps: ["/", ...(i < did ? ["/job/own"] : [])].map((p, index) => ({ ...one, index, url: `https://scene.climbos.invalid${p}` })) })) };
+  };
+  const cases: [[number, string][], number | null][] = [[[[2, "Baker"], [7, "Night baker"]], 1], [[[2, "Baker"], [7, "Baker"]], null], [[[7, "Baker"], [2, "Baker"], [1, "Night baker"]], null], [[[3, "Baker"], [2, "Baker"], [8, "Night baker"]], 2], [[[0, "Baker"], [0, "Night baker"]], null]];
+  for (const [did, want] of cases) {
+    const runs = did.map(([n, title]) => jobPost(n, title)), sides = runs.map((r, side) => { const score = scorecard(r)?.overall; return { side, subject: "jobPost", ...(score === undefined ? {} : { score }), signals: signals(r) }; });
+    expect([versionsVerdict(runs).side, preferredSide(sides)], JSON.stringify(did)).toEqual([want, want]);
+  }
+});

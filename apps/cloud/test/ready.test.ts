@@ -131,7 +131,7 @@ test("a released start may go again at once, with the page it paid for, for 30 m
   expect(await ask(t, who)).toEqual({ go: true, page: "a later page" });
   vi.setSystemTime(Date.now() + 2 * 60_000);
   expect(await ask(t, who)).toEqual(GO);
-  expect(await keep(t, who, "x".repeat(20_001))).toBe("That results page is too long to keep.");
+  expect(await keep(t, who, "x".repeat(40_001))).toBe("That results page is too long to keep.");
 });
 
 test("a start that hung can't free a later one: only the mark that took the place gives it back", async () => {

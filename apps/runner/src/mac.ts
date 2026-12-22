@@ -5,13 +5,14 @@ import { createInterface } from "node:readline";
 import { Readable } from "node:stream";
 import type { ReadableStream } from "node:stream/web";
 import { CloudError } from "@climbos/cloud/client";
-import { ChatBrain, chatApp, chatSummary, ClaudeError, isPrivate, StreamReader, WrongAnswer, type Brain, type Run, type Subject } from "@climbos/engine";
+import { ChatBrain, chatApp, chatSummary, ClaudeError, StreamReader, WrongAnswer, type Brain, type Run, type Subject } from "@climbos/engine";
 import { clean, parseEml } from "@climbos/email";
 import { scene, SCENE_URL } from "@climbos/scenes";
 import { startErrors } from "@climbos/errors/node";
 import { CloudBrowser, launch } from "./browser.ts";
 import type { Cloud } from "./gateway.ts";
 import { isPublic, resolve, startProxy, type Reach } from "./net.ts";
+import { tinyOffice } from "./office.ts";
 import { pdfPages } from "./subject.ts";
 import { tinyFrames } from "./video.ts";
 import { Worker, type Claimed } from "./worker.ts";
@@ -59,13 +60,13 @@ export const paid = (gateway: string, test: Pick<Claimed, "uuid" | "lease">): Br
 });
 
 /**
- * A website on this Mac or this network may be tested from here. Any other website stays cut off from the network, as in the cloud,
- * so a page on the internet can't send visitors to the router.
+ * A website on this Mac or this network may be tested from here, and then its own host is the only one at home that opens, at the addresses found now.
+ * One on this Mac itself may use this Mac's other names too. Any other website stays cut off from the network, as in the cloud, so no page can send
+ * visitors to the router.
  */
 export async function reachFor(url: string): Promise<Reach> {
-  if (isPrivate(url)) return { allowPrivate: true };
-  const found = await resolve(new URL(url).hostname, { allowPrivate: true }).catch(() => []);
-  return { allowPrivate: found.length > 0 && found.every((a) => !isPublic(a.address)) };
+  const host = new URL(url).hostname, found = (await resolve(host, { allowPrivate: true }).catch(() => [])).map((a) => a.address);
+  return found.length > 0 && found.every((a) => !isPublic(a)) ? { host, found } : {};
 }
 
 export class Helper {
@@ -172,6 +173,11 @@ const TINY_AD: Subject = { type: "searchAd", title: "emergency plumber", files: 
 /** The smallest social ad: drawing its feed uses the built-in posts and their pictures. */
 const TINY_POST: Subject = { type: "socialAd", title: "Kettles", text: "Tea in a minute.", files: [], fields: { feed: "photo", name: "Larkfield Kettles", button: "Learn more", finalUrl: "https://larkfield.example/", seed: "check" } };
 
+/** The smallest document of each scene: a proposal and a job post are pasted, and a deck is always a file. */
+const TINY_PAPER: Subject = { type: "proposal", title: "Offer", text: "We build it for $4,800.", files: [], fields: { seed: "check" } };
+const TINY_JOB: Subject = { type: "jobPost", title: "Night baker", text: "You bake bread by hand.", files: [], fields: { company: "Larkfield Bakery", seed: "check" } };
+const TINY_SLIDES: Subject = { type: "deck", title: "Deck", files: [{ name: "a.pdf", mime: "application/pdf", size: 1, asset: "a" }], fields: { seed: "check" } };
+
 async function main() {
   startErrors({ app: "helper" }); // off unless the Mac app passes SENTRY_DSN, which a release build only does when it has one
   if (process.argv.includes("--check")) { // the release script asks whether everything the helper needs is in the app
@@ -199,7 +205,18 @@ async function main() {
     const posts = await viewer.run<number>("return document.querySelectorAll('article.post').length");
     if (!posts) throw new Error("The feed wasn’t drawn.");
     console.log(`feed: ${posts} posts`);
-    await viewer.close(); await browser.close(); await proxy.close();
+    await viewer.close();
+    // A PowerPoint file unpacked in its own window, then the scenes of a deck, a document and a job site.
+    console.log(`office: ${await tinyOffice(browser)} parts`);
+    const slides = scene(TINY_SLIDES, [{ name: "page-1.png", mime: "image/png", bytes: pdf.pages[0]!, from: "a.pdf" }], "desktop");
+    for (const [name, page, part] of [["slides", slides, ".sheet img.drawn"], ["paper", scene(TINY_PAPER, [], "desktop"), ".sheet p"], ["board", scene(TINY_JOB, [], "desktop"), "a.job"]] as const) {
+      const reader = await CloudBrowser.open(browser, "desktop", "none", proxy, undefined, null, "en-US", page);
+      await reader.open(SCENE_URL);
+      if (!(await reader.run<number>("return document.querySelectorAll(part).length", { part }))) throw new Error(`The ${name} scene wasn’t drawn.`);
+      await reader.close();
+    }
+    console.log("docs: slides paper board");
+    await browser.close(); await proxy.close();
     return;
   }
   const helper = new Helper((s) => { process.stdout.write(`${JSON.stringify(s)}\n`); });

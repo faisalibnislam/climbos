@@ -26,7 +26,7 @@ import { audience, command, memory, pauseReason, relation, runKind, runStatus, s
 import * as signIns from "./signIns";
 import { eraseRun, payer } from "./teams";
 import { mayPlayOnMac } from "./localMcp";
-import { fitsTraffic } from "./trafficRules";
+import { fitsTraffic, sameMix } from "./trafficRules";
 import { FETCHED_MIMES, FETCHED_SIZE, MOST_FETCHED, MOST_FILES, OFFICE } from "./uploads";
 import { MOST_BODY } from "./sizes";
 
@@ -345,8 +345,8 @@ export const ready = internalMutation({
     return { go: true, page: kept && kept.resetsAt > Date.now() ? (kept.page ?? null) : null };
   },
 });
-/** The longest results page kept. A written one is a third of it. */
-const MOST_PAGE = 20_000;
+/** The longest text kept: a search ad's results page, or the other posts of a job post test, which can be 25,000. */
+const MOST_PAGE = 40_000;
 /** Keeps the page a start has just paid for, for half an hour, so the same start tried again doesn't pay for another. */
 export const keepPage = internalMutation({
   args: { token: v.string(), team: teamArg, once: v.string(), page: v.string() },
@@ -746,16 +746,20 @@ export const saveSet = internalMutation({
   handler: async (ctx, args) => {
     const { team } = await member(ctx, args.token, args.team);
     if (args.basedOn !== undefined && (args.basedOn.length > 200 || /[\r\n]/.test(args.basedOn))) fail("invalid", "What a group was based on is one line of at most 200 characters.");
-    if (args.traffic !== undefined && !fitsTraffic(args.traffic)) fail("invalid", "That traffic summary can’t be read.");
+    // An empty one clears it: the people changed, so they no longer match.
+    if (args.traffic && !fitsTraffic(args.traffic)) fail("invalid", "That traffic summary can’t be read.");
     if (!/^[\w-]{1,64}$/.test(args.id) || (args.people?.length ?? 0) > BODY) fail("invalid", "Those visitors can’t be read.");
     const old = await ctx.db.query("visitorSets").withIndex("by_team_set", (q) => q.eq("team", team._id).eq("setId", args.id)).unique();
     const now = Date.now();
     if (args.about !== undefined && args.about.length > 200) fail("invalid", "Keep the description to 200 characters.");
+    // Other people, countries or devices no longer match the traffic, whoever saves them and whatever an old tab still says.
+    const unlike = args.traffic === "" || (args.traffic === undefined && !!old?.traffic && args.people !== null && !sameMix(old.people, args.people)), line = args.basedOn?.trim();
     // A deleted or restored group forgets its description too.
     const row = { name: text(args.name, "The name", 80), about: args.people === null ? undefined : (args.about?.trim() ?? (old?.deletedAt ? undefined : old?.about)), people: args.people ?? "[]", count: args.count, updatedAt: now, deletedAt: args.people === null ? now : undefined, hidden: args.people !== null && args.hidden ? true : undefined,
-      basedOn: args.people === null ? undefined : (args.basedOn?.trim() || (old?.deletedAt ? undefined : old?.basedOn)),
+      // The line about a match goes with the match.
+      basedOn: args.people === null ? undefined : (line && !(unlike && old?.traffic && line === old.basedOn) ? line : old?.deletedAt || (unlike && old?.traffic) ? undefined : old?.basedOn),
       // Kept by a later save, until the people come from something else.
-      traffic: args.people === null ? undefined : (args.traffic ?? (old?.deletedAt || (args.basedOn?.trim() && args.basedOn.trim() !== old?.basedOn) ? undefined : old?.traffic)) };
+      traffic: args.people === null || unlike ? undefined : (args.traffic ?? (old?.deletedAt || (line && line !== old?.basedOn) ? undefined : old?.traffic)) };
     if (old) return void (await ctx.db.patch(old._id, row));
     if (args.people === null) return;
     const all = await ctx.db.query("visitorSets").withIndex("by_team", (q) => q.eq("team", team._id)).take(300);

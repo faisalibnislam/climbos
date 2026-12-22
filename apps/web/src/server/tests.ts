@@ -3,7 +3,7 @@ import { cut } from "@climbos/cloud/cut";
 import "server-only";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { DOLLAR } from "@climbos/cloud/money";
-import { adSummary, BUYS, COMPANY_SIZES, INBOXES, NETWORKS, WORK_LEVELS, chatApp, MOST_PAGES, USUAL_PAGES, completed, confirmPeople, estimate, estimateConfirm, everyVisit, headlineTable, hostOf, inboxSummary, models, newRun, noGrade, builtIn, KINDS, problemId, kindOf, readAd, startable, testPeople, title, TRAITS, usualReason, webAddress, withFaces, type Devices, type Kind, type Persona, type Run, type Setup, type Subject, type SubjectFile, type Trait, type Visit } from "@climbos/engine";
+import { adSummary, BUYS, COMPANY_SIZES, INBOXES, NETWORKS, WORK_LEVELS, chatApp, MOST_PAGES, USUAL_PAGES, completed, confirmPeople, estimate, estimateConfirm, everyVisit, headlineTable, hostOf, inboxSummary, models, newRun, noGrade, builtIn, docScene, isDocument, KINDS, problemId, kindOf, readAd, startable, testPeople, title, TRAITS, usualReason, webAddress, withFaces, type Devices, type Kind, type Persona, type Run, type Setup, type Subject, type SubjectFile, type Trait, type Visit } from "@climbos/engine";
 import { SCENE_URL } from "@climbos/scenes";
 import { EMAILS, MOST_FILES, mimeOf } from "@climbos/cloud/uploads";
 import { emailOf, htmlInCharset, previewOf, textOf, TOO_BIG, type Email, type EmailFile } from "@climbos/email";
@@ -11,12 +11,14 @@ import { z } from "zod";
 import type { Args, Result } from "@climbos/cloud/client";
 import { MOST_AUDIENCES } from "@climbos/cloud/audiences";
 import { adSubject, anotherPage, checkedAd, pageFits, type AdStart, type Kept } from "./ad-start";
-import { adShare, pageCost } from "@/lib/ad-limits";
+import { adShare, pageCost, writingCost } from "@/lib/ad-limits";
+import { NO_TASK } from "@/lib/doc-words";
 import { adLines, adTrouble, canRewriteAd, NOT_REWRITABLE_AD, rewritableAd, type AdLines } from "@/lib/ad-lines";
 import { cloud, CloudError } from "./cloud";
+import { docChecked, docSubject, docWritten } from "./doc-start";
 import { fetchImages, picturesOf } from "./email-images";
 import { anySize, apart, checkPagePictures } from "./files";
-import { address, fetchLink, fetchPublic, SHOWN, shownFor } from "./link";
+import { address, fetchLink, fetchPublic, namesOffice, SHOWN, shownFor } from "./link";
 import { sharedDevices, socialChecked, socialFetched, socialSubject } from "./social-start";
 import { canRewrite, charCount, filled, HIDDEN, MIN_LIMIT, MOST_PREVIEW, MOST_SUBJECT, NOT_REWRITABLE, oneLine, rewritable, same, sideLimit, splitLimit } from "@/lib/subject-lines";
 
@@ -35,11 +37,12 @@ export const people = z.array(persona).min(1).max(50);
 
 /** The smallest spending limit of one test, in dollars. */
 const modelId = z.string().refine((id) => models.some((m) => m.id === id), "Choose one of the listed models.");
+const MOST_TEXT = 100_000;
 /** What a test is about when it isn't a website. `files` are the ids of files already uploaded to the team. */
 const subjectTypes = Object.keys(KINDS).filter((t) => t !== "website" && startable(t)) as [string, ...string[]];
 /** The fields that hold more than a line or two, and how a refusal names each field. */
-const LONG_FIELDS = ["captions", "speech", "posts"];
-const FIELD_CALLED: Record<string, string> = { captions: "The captions are", speech: "The words said are", posts: "The posts are", name: "The name is", handle: "The handle is", headline: "The headline is", category: "The category is", link: "The link is", finalUrl: "The address is", preview: "The preview is", headlines: "The headlines are", descriptions: "The descriptions are", sitelinks: "The sitelinks are" };
+const LONG_FIELDS = ["captions", "speech", "posts", "points", "wanted"];
+const FIELD_CALLED: Record<string, string> = { captions: "The captions are", speech: "The words said are", posts: "The posts are", name: "The name is", handle: "The handle is", headline: "The headline is", category: "The category is", link: "The link is", finalUrl: "The address is", preview: "The preview is", headlines: "The headlines are", descriptions: "The descriptions are", sitelinks: "The sitelinks are", sender: "The sender is", company: "The company’s name is", place: "The place is", pay: "The pay is", term: "The search is" };
 /** What a subject is told besides its text and files. The same for the web app, the API and chat apps. */
 export const fieldsInput = z.record(z.string().max(60), z.string()).superRefine((fields, ctx) => {
   for (const [k, v] of Object.entries(fields)) {
@@ -48,14 +51,14 @@ export const fieldsInput = z.record(z.string().max(60), z.string()).superRefine(
   }
 });
 const subjectInput = z.object({
-  type: z.enum(subjectTypes), title: z.string().trim().max(200).optional(), text: z.string().max(100_000).optional(), link: z.string().trim().max(2000).optional(),
+  type: z.enum(subjectTypes), title: z.string().trim().max(200).optional(), text: z.string().refine((t) => t.length <= MOST_TEXT, "The text is over 100,000 characters.").optional(), link: z.string().trim().max(2000).optional(),
   files: z.array(z.string().min(1).max(100)).max(MOST_FILES, `A test can have at most ${MOST_FILES} files.`).default([]),
   fields: fieldsInput.default({}),
 }).superRefine((s, ctx) => {
   // An email's subject line can come from its file, and an ad asks for its search term in its own words (ad-start.ts).
-  // Anything else needs a title, refused in the same words as always.
+  // So does a job post (lib/doc-words.ts). Anything else needs a title, refused in the same words as always.
   const kind = KINDS[s.type as Subject["type"]];
-  if (kind?.inbox || kind?.serp) return;
+  if (kind?.inbox || kind?.serp || kind?.scene === "board") return;
   const t = line(200).safeParse(s.title);
   if (!t.success) for (const issue of t.error.issues) ctx.addIssue({ ...issue, path: ["title", ...issue.path] } as never);
 });
@@ -134,26 +137,26 @@ function subjectShape(asked: StartInput["subject"]) {
   if (ids.length + (s.link ? 1 : 0) > MOST_FILES) return bad(`A test can have at most ${MOST_FILES} files.`);
   return { s, ids, text };
 }
-const MOST_TEXT = 100_000;
 const NO_PAGES = "This Mac can’t play Page tests yet. Update climbOS, or run the test on climbOS servers.";
 const NO_EMAILS = "This Mac can’t play email tests yet. Update climbOS, or run the test on climbOS servers.";
 const NO_ADS = "This Mac can’t play search ad tests yet. Update climbOS, or run the test on climbOS servers.";
 const NO_SOCIAL = "This Mac can’t play this kind of test yet. Update climbOS, or run the test on climbOS servers.";
+const NO_DOCS = "This Mac’s climbOS app can’t play document tests yet. Update it, or run the test on climbOS servers.";
+const NO_SCREEN_READER = "This Mac’s climbOS app can’t play people who use a screen reader yet. Update it, or run the test on climbOS servers.";
 const NO_CONFIRM = "This Mac can’t confirm findings yet. Update climbOS, or run the test on climbOS servers.";
 const NO_PANELS = "This Mac can’t play panel tests yet. Update climbOS, or run the test on climbOS servers.";
-const NO_SCREEN_READER = "This Mac’s climbOS app can’t play people who use a screen reader yet. Update it, or run the test on climbOS servers.";
 const PANEL_ALONE = "A panel test uses the panel alone.";
 const LANDING_ONE_GROUP = "An ad-to-page test uses one group of people.";
 const VERSIONS_ONE_GROUP = "A comparison of versions uses one group of people and nothing else.";
 /** The types whose versions can be started together. The others are compared from their report, or as websites. */
 const VERSIONED = ["socialAd", "socialPost", "banner"];
 /** What the Mac app said its helper plays, one word for each kind of scene. */
-type MacPlays = { /** Page tests. */ macPages?: boolean; /** Newsletter and cold email tests. */ macEmails?: boolean; /** Search ad tests. */ macAds?: boolean; /** Social ad, post, banner, profile and prototype tests. */ macSocial?: boolean; /** People who use a screen reader. An older app would show them pictures. */ macScreenReader?: boolean };
+type MacPlays = { /** Page tests. */ macPages?: boolean; /** Newsletter and cold email tests. */ macEmails?: boolean; /** Search ad tests. */ macAds?: boolean; /** Social ad, post, banner, profile and prototype tests. */ macSocial?: boolean; /** Deck, proposal, one-pager, press release and job post tests. */ macDocs?: boolean; /** People who use a screen reader, in any test. */ macScreenReader?: boolean };
 /** Why a Mac or a chat app can't play this kind of test, or null when the Mac app said it can. */
-const macRefuses = (kind: Pick<Kind, "inbox" | "serp" | "scene"> | undefined, by: MacPlays) =>
-  kind?.scene ? (by.macSocial ? null : NO_SOCIAL) : kind?.serp ? (by.macAds ? null : NO_ADS) : kind?.inbox ? (by.macEmails ? null : NO_EMAILS) : by.macPages ? null : NO_PAGES;
-/** The same for its people. */
-const macRefusesPeople = (people: Persona[], by: MacPlays) => (people.some((p) => p.need === "screenReader") && !by.macScreenReader ? NO_SCREEN_READER : null);
+const macRefuses = (kind: Pick<Kind, "type" | "inbox" | "serp" | "scene"> | undefined, by: MacPlays) =>
+  isDocument(kind?.type) ? (by.macDocs ? null : NO_DOCS) : kind?.scene ? (by.macSocial ? null : NO_SOCIAL) : kind?.serp ? (by.macAds ? null : NO_ADS) : kind?.inbox ? (by.macEmails ? null : NO_EMAILS) : by.macPages ? null : NO_PAGES;
+/** Why a Mac can't play these people, or null. An older one would show the page to someone who is blind. */
+const macMisses = (people: Persona[], by: MacPlays) => (!by.macScreenReader && people.some((p) => p.need === "screenReader") ? NO_SCREEN_READER : null);
 /** What an email test may be told besides its subject line, text, files and link. `seed` and `brand` are set here when it starts. */
 const EMAIL_FIELDS = ["preview", "fromName", "fromAddress", "format", "seed", "brand"];
 /** name@domain.tld, with letters of any language in the domain. */
@@ -168,11 +171,23 @@ async function adStart(who: Who, input: StartInput, model: string | undefined, k
   const team = who.team ?? (await cloud("models.ofTeam", { token: who.token, team: null })).team;
   return await adSubject({ token: who.token, team, ...(who.chat ? { chat: who.chat } : {}) }, input, subjectShape(input.subject)!.s, model, kept);
 }
+/** The subjects of a start, and the devices they play on. `called`: something was written for it, so its cost counts. */
+type Started = { subjects: Subject[]; devices: Devices; note?: string; called?: boolean };
+/** A deck, proposal, one-pager or job post. Every check and the file's own bytes come before the gate, and the one paid call after it. */
+async function docStart(who: Who, input: StartInput, gate: Gate | undefined, at: { host: string; tests: number }, model?: string): Promise<Started> {
+  const team = who.team ?? (await cloud("models.ofTeam", { token: who.token, team: null })).team, here = { token: who.token, team, ...(who.chat ? { chat: who.chat } : {}) };
+  const shape = subjectShape(input.subject)!, { subject, note } = await docChecked(here, input, shape), devices = input.devices ?? "mixed", { boardOf: from, seed } = shape.s.fields;
+  // The gate says no when this start's test exists already: `create` then answers with that one.
+  if (gate && !(await gate.ready(at))) return { subjects: [subject], devices, note };
+  const got = await docWritten(here, subject, { model, kept: gate, from, seed });
+  const said = [got.unread && OTHER_BOARD, shape.s.type === "jobPost" && !who.chat && !model && got.subject.fields.boardBy === "bank" && LOW_LIMIT_BOARD, note].filter(Boolean).join(" ");
+  return { subjects: [got.subject], devices, note: said || undefined, called: got.called };
+}
 /**
  * A test with a scene of its own (a social ad, a post, banners, a profile, a prototype), or all versions of one, and the devices they play on.
  * Every version is checked before the gate is asked, and nothing outside is opened before the gate has said yes. They share the first one's seed and feed.
  */
-async function socialStart(who: Who, input: StartInput, gate: Gate | undefined, at: { host: string; tests: number }): Promise<{ subjects: Subject[]; devices: Devices }> {
+async function socialStart(who: Who, input: StartInput, gate: Gate | undefined, at: { host: string; tests: number }): Promise<Started> {
   const team = who.team ?? (await cloud("models.ofTeam", { token: who.token, team: null })).team, here = { token: who.token, team }, mac = who.place === "mac";
   const [first, ...more] = [input.subject, ...(input.versions ?? [])].map((s) => subjectShape(s)!), feed = first!.s.fields.feed;
   if (feed && more.some((v) => v.s.fields.feed && v.s.fields.feed !== feed)) return bad("Every version must be shown in the same feed.");
@@ -187,6 +202,8 @@ async function socialStart(who: Who, input: StartInput, gate: Gate | undefined, 
   if (gate && !(await gate.ready(at))) return { subjects, devices };
   return { subjects: await Promise.all(subjects.map((s) => socialFetched(s, { mac }))), devices };
 }
+const sceneStart = (who: Who, input: StartInput, gate: Gate | undefined, at: { host: string; tests: number }, model?: string): Promise<Started> =>
+  docScene(input.subject?.type as Subject["type"]) ? docStart(who, input, gate, at, model) : socialStart(who, input, gate, at);
 /** Puts a subject into its test. A live prototype is played at its own address, everything else on the scene's. */
 const placed = (setup: Setup, subject: Subject, devices: Devices): void => { Object.assign(setup, { subject, devices, url: KINDS[subject.type]?.live?.(subject) ? subject.link! : SCENE_URL }); };
 /**
@@ -194,7 +211,7 @@ const placed = (setup: Setup, subject: Subject, devices: Devices): void => { Obj
  * A text link becomes the page's own text; the kind refuses a file its scene can't show.
  * Done once for an audience test, which then shares it between its groups.
  */
-export async function subjectOf(who: Who, input: StartInput, o: { /** Writes a search ad's results page. Without it the built-in one is used. */ model?: string } = {}): Promise<Subject | undefined> {
+export async function subjectOf(who: Who, input: StartInput, o: { /** Writes a search ad's results page, or the other posts around a job post. Without it the built-in ones are used. */ model?: string } = {}): Promise<Subject | undefined> {
   const shape = subjectShape(input.subject);
   if (!shape) return undefined;
   const { s, ids } = shape, kind = KINDS[s.type as Subject["type"]]!;
@@ -202,8 +219,10 @@ export async function subjectOf(who: Who, input: StartInput, o: { /** Writes a s
   let text = shape.text;
   // A test with no team named goes to the person's current one.
   const team = who.team ?? (await cloud("models.ofTeam", { token: who.token, team: null })).team, here = { token: who.token, team };
+  if (docScene(kind.type)) return await docSubject({ ...here, ...(who.chat ? { chat: who.chat } : {}) }, input, shape, { model: o.model });
   if (kind.scene) return await socialSubject(here, input, shape, { mac: who.place === "mac" });
   if (kind.inbox) return await emailSubject(here, input, shape);
+  if (s.link && namesOffice(s.link)) return bad(SHOWN);
   const own = ids.length ? await cloud("assets.info", { ...here, ids }) : [];
   if (own.length !== ids.length) return bad("One of those files isn’t available. Upload it again.");
   const files = ids.map((id) => { const f = own.find((o) => o.id === id)!; return { name: f.name, mime: f.mime, size: f.size, asset: id }; });
@@ -276,6 +295,8 @@ async function emailSubject(here: { token: string; team: NonNullable<TeamId> }, 
   }));
   for (const k of kept) if (k.status === "fulfilled") files.push(k.value);
   const site = webAddress(input.url);
+  // Journalists are asked about one email once the visit is over, and its sender names it. An .eml says who that is, so nobody has to type it.
+  if (s.type === "pressRelease") Object.assign(fields, { fromAddress: from, ...(oneLine(email.fromName) ? { fromName: cut(oneLine(email.fromName), 200) } : {}) });
   return {
     type: s.type as Subject["type"], title, ...(text ? { text } : {}), files: apart(files), ...(s.link ? { link: s.link } : {}),
     fields: { ...fields, seed: fields.seed ?? randomBytes(4).toString("hex"), brand: site ? hostOf(site) : "" },
@@ -297,17 +318,23 @@ export async function emailOfTest(here: { token: string; team: NonNullable<TeamI
 }
 /** Checks what was asked for and turns it into the engine's setup. */
 type Who = { token: string; team: TeamId; signedIn?: boolean; /** Played by the Mac app, which can also reach websites on its own network. */ place?: "cloud" | "mac"; /** The chat app that plays the visitors. */ chat?: string; /** The Mac app said it plays the second group that confirms findings. */ macConfirm?: boolean; /** And that the people of a panel are told what they remember there, and leave a memory. */ macPanels?: boolean } & MacPlays;
-/** `ready` is asked once every other check on a search ad or a social test has passed, before anything is fetched or paid for. False when its test exists already. */
+/** `ready` is asked once every other check on a search ad, a social or a document test has passed, before anything is fetched or paid for. False when its test exists already. */
 type Gate = Kept & { ready(test: { host: string; tests: number }): Promise<boolean> };
 /** Said before “Fix and test again” starts, and with its answer, when the stored results page can't be shown again. */
 export const OTHER_PAGE_VERSIONS = "climbOS couldn’t read the earlier test’s results page, so every version shows the same new one.";
 /** Said with the answer when `resultsOf` named a test whose page couldn't be used, since the two ads then meet different others. */
 const OTHER_PAGE = "climbOS couldn’t reuse the earlier test’s results page, so this test shows a different one.";
+/** The same for a job post test and the other posts of the test `boardOf` named. */
+export const OTHER_BOARD = "climbOS couldn’t reuse the earlier test’s other posts, so this test shows different ones.";
+/** Why a job post test has the built-in posts when the writing call doesn't fit under its limit (lib/ad-limits.ts). */
+export const LOW_LIMIT_BOARD = "The spending limit is too low to have the other posts written, so this test shows climbOS’s built-in ones, in English only.";
 export { pageCost, pageFits };
-/** One test's share of a search ad's limit (lib/ad-limits.ts). A chat app has nothing written, so its tests share all of it. */
-const shareOf = (who: Who, start: Pick<Start, "use" | "pays">, total: number, tests: number): { each: number; model?: string } => (who.chat ? { each: splitLimit(total, tests) } : adShare(start, total, tests));
+/** Whether something is written on the team's credit before the test starts: a search ad's results page, or the other posts around a job post. */
+const isWritten = (type?: string) => type === "searchAd" || type === "jobPost";
+/** One test's share of such a test's limit (lib/ad-limits.ts). A chat app has nothing written, so its tests share all of it. */
+export const shareOf = (who: Who, start: Pick<Start, "use" | "pays">, total: number, tests: number, type?: string): { each: number; model?: string } => (who.chat ? { each: splitLimit(total, tests) } : adShare(start, total, tests, writingCost(type, start)));
 const isAd = (type?: string) => KINDS[type as Subject["type"]]?.serp === true;
-/** A test drawn by a scene of its own: a social ad, a post, banners, a profile or a prototype. */
+/** A test drawn by a scene of its own: a social ad, a post, banners, a profile, a prototype, or any document but a press release. */
 const isSocial = (type?: string) => KINDS[type as Subject["type"]]?.scene !== undefined;
 /** A group of people by its id: the team's own copy, or the built-in one. */
 export async function groupOf(who: Pick<Who, "token" | "team">, id: string): Promise<{ id: string; name: string; people: Persona[] }> {
@@ -351,6 +378,8 @@ export async function prepare(who: Who, input: StartInput, start: Start, resolve
   }
   if (social && start.role === "viewer") throw new CloudError("forbidden", "Viewers can’t start tests. Ask a member to do it.");
   if (social && who.signedIn) return bad("Only a website test can sign in.");
+  // Free to say, so it comes before anything is looked up.
+  if (isDocument(i.subject?.type) && i.mode === "task") return bad(NO_TASK);
   if (i.landing) {
     if (!isAd(i.subject?.type)) return bad("Only an ad test can go on to its landing page.");
     if (who.place === "mac" || who.chat) return bad("An ad-to-page test runs on climbOS servers. Test the ad here, then the page.");
@@ -378,21 +407,22 @@ export async function prepare(who: Who, input: StartInput, start: Start, resolve
   const screens = KINDS[i.subject?.type as Subject["type"]]?.scene === "screens";
   if (i.mode === "task" && !i.task.trim() && (!i.subject || screens)) return bad("Type the task for the visitors.");
   const panel = i.panel ? await panelOf(who, i.panel, hostOf(url)) : null, group = panel ?? (await groupOf(who, i.set ?? EVERYDAY)), all = group.people;
+  // The second group is 3 others from the same set, with faces of their own.
+  const first = panel ? all : testPeople(all, i.count ?? defaults.visitorCount, i.quick === true), second = i.confirm ? confirmPeople(all, first) : [], faced = withFaces([...first, ...second]);
+  // Known without the subject, so nothing is fetched or stored for people this Mac can't play.
+  const missed = who.place === "mac" || who.chat ? macMisses(faced, who) : null;
+  if (missed) return bad(missed);
   const subject = i.subject ? (resolved ?? ad ?? (social ? standIn(i.subject) : await subjectOf(who, input))) : undefined;
   const audience = { set: group.id, name: cut(group.name, 80) };
   const usual = defaults.spendLimit / DOLLAR, total = i.spendLimit ?? (i.quick ? Math.min(usual, QUICK_LIMIT * (1 + others.length)) : usual) + (i.confirm ? confirmLimit({ use, pays }) : 0);
   if (i.landing && !(splitLimit(total, 2) >= MIN_LIMIT)) return bad(`A spending limit of $${total.toFixed(2)} is too low for an ad and its landing page. Each needs at least $${MIN_LIMIT.toFixed(2)}.`);
-  const tests = i.landing ? 2 : 1 + others.length, share = ad && !resolved ? shareOf(who, { use, pays }, total, tests) : null;
+  const tests = i.landing ? 2 : 1 + others.length, share = isWritten(i.subject?.type) && !resolved ? shareOf(who, { use, pays }, total, tests, i.subject!.type) : null;
   if (others.length && !(splitLimit(total, tests) >= MIN_LIMIT)) return bad(`A spending limit of $${total.toFixed(2)} is too low for ${tests} versions. Each needs at least $${MIN_LIMIT.toFixed(2)}.`);
   let limit = share?.each ?? (others.length ? splitLimit(total, tests) : total), note: string | undefined;
-  // Page tests use reasons to read; a task, a goal and blind mode are for websites.
-  const mode = subject && !screens ? "motivation" : i.mode;
+  // Page tests use reasons to read; a task and a goal are for websites, and blind mode for those and documents.
+  const mode = subject && !screens && !isDocument(subject.type) ? "motivation" : i.mode;
   const page = i.goal?.page, text = i.goal?.text, goal = !subject && mode === "task" && (page || text) ? { ...(page ? { page } : {}), ...(text ? { text } : {}) } : undefined;
-  // The second group is 3 others from the same set, with faces of their own.
-  const first = panel ? all : testPeople(all, i.count ?? defaults.visitorCount, i.quick === true), second = i.confirm ? confirmPeople(all, first) : [], faced = withFaces([...first, ...second]);
   if (i.confirm && !second.length) return bad("Confirming findings needs 3 more people from this group who aren’t in the test already. Choose fewer visitors or a bigger group.");
-  const unheard = who.place === "mac" || who.chat ? macRefusesPeople(faced, who) : null;
-  if (unheard) return bad(unheard);
   const setup: Setup = {
     url: subject ? SCENE_URL : url, mode, task: mode === "task" ? i.task.trim() : "", devices: i.devices, personas: faced.slice(0, first.length), signedIn: who.signedIn === true, spendLimit: limit,
     ...(who.chat ? { visitorModel: `chat/${who.chat}`, reportModel: `chat/${who.chat}`, prepareModel: `chat/${who.chat}`, parallelVisitors: 1 }
@@ -400,7 +430,7 @@ export async function prepare(who: Who, input: StartInput, start: Start, resolve
     ...(i.quick ? { quick: true } : {}), ...(i.ownLanguage ? { ownLanguage: true } : {}), ...(subject ? { subject } : {}), ...(goal ? { goal } : {}), ...(i.condition ? { condition: i.condition } : {}), audience,
     ...(i.pages && !i.quick && i.pages !== USUAL_PAGES ? { pages: i.pages } : {}), ...(second.length ? { confirm: { personas: faced.slice(first.length) } } : {}), ...(panel ? { remembers: panel.remembers } : {}),
   };
-  if (share && (!gate || (await gate.ready({ host: hostOf(url), tests })))) {
+  if (ad && share && (!gate || (await gate.ready({ host: hostOf(url), tests })))) {
     const got = await adStart(who, input, share.model, gate);
     setup.subject = got.subject;
     // A page that was free leaves the whole limit to the tests.
@@ -409,9 +439,12 @@ export async function prepare(who: Who, input: StartInput, start: Start, resolve
   }
   let versions: Subject[] = [];
   if (social && !resolved) {
-    const { subjects: [own, ...rest], devices } = await socialStart(who, i, gate, { host: hostOf(url), tests });
+    const { subjects: [own, ...rest], devices, note: said, called } = await sceneStart(who, i, gate, { host: hostOf(url), tests }, share?.model);
     placed(setup, own!, devices);
     versions = rest;
+    note = said;
+    // Posts that were free leave the whole limit to the test.
+    if (share && !called) setup.spendLimit = limit = splitLimit(total, tests);
   }
   const beside = i.landing ? { url: opens!, relation: "adToPage" as const, more: [] as string[] } : other ? { url: other, relation: i.other!.relation, more } : undefined;
   // A typed test is played on the scene address, but belongs to the brand's website.
@@ -442,7 +475,7 @@ export async function prepareAudiences(who: Who, input: StartInput, start: Start
   const total = input.spendLimit ?? start.defaults.spendLimit / DOLLAR, ad = isAd(input.subject?.type);
   if (input.panel) return bad(PANEL_ALONE);
   if (input.versions?.length) return bad(VERSIONS_ONE_GROUP);
-  const { each, model } = ad ? shareOf(who, start, total, sets.length) : { each: splitLimit(total, sets.length), model: undefined };
+  const { each, model } = isWritten(input.subject?.type) ? shareOf(who, start, total, sets.length, input.subject!.type) : { each: splitLimit(total, sets.length), model: undefined };
   // Each audience's share is rounded down, so together they never pass the limit asked for.
   if (!(each >= MIN_LIMIT)) return bad(`A spending limit of $${total.toFixed(2)} is too low for ${sets.length} audiences. Each audience needs at least $${MIN_LIMIT.toFixed(2)}.`);
   // Everything else is checked first, with a stand-in for the subject, so a bad request never fetches or stores a link.
@@ -450,8 +483,12 @@ export async function prepareAudiences(who: Who, input: StartInput, start: Start
   const parts = [];
   for (const set of sets) parts.push(await prepare(who, { ...input, sets: undefined, counts: undefined, set, count: input.counts?.[set] ?? input.count, spendLimit: each }, start, stand));
   if (stand && isSocial(stand.type)) {
-    const { subjects: [own], devices } = await socialStart(who, input, gate, { host: parts[0]!.host, tests: parts.length });
-    for (const p of parts) placed(p.setup, own!, devices);
+    const { subjects: [own], devices, note, called } = await sceneStart(who, input, gate, { host: parts[0]!.host, tests: parts.length }, model);
+    for (const p of parts) {
+      placed(p.setup, own!, devices);
+      if (note) p.note = note;
+      if (model && !called) { p.setup.spendLimit = splitLimit(total, sets.length); p.limit = Math.round(p.setup.spendLimit * DOLLAR); }
+    }
   } else if (stand) {
     if (ad) await gate?.ready({ host: parts[0]!.host, tests: parts.length });
     const got = ad ? await adStart(who, input, model, gate) : { subject: (await subjectOf(who, input))!, called: false, unread: false };
@@ -576,16 +613,16 @@ export async function retest(who: { token: string; team: TeamId; source: Source;
   if (stored.status !== "finished" || !f) return bad("That finding doesn’t exist.");
   // Each person sees it in other words or in another place, so the few who hit a problem say little about whether it is gone.
   const tested = kindOf(before.setup);
-  // A banner is a picture, and climbOS writes no new pictures.
-  if (tested.rotates) return bad(`A ${tested.noun}’s findings are checked with ${tested.scene === "article" ? "" : "Fix and test again, or "}a new test.`);
+  // A banner is a picture, and climbOS writes no new pictures. Nor does it write job posts.
+  if (tested.rotates) return bad(`A ${tested.noun}’s findings are checked with ${tested.scene === "article" || tested.scene === "board" ? "" : "Fix and test again, or "}a new test.`);
   const made = chatApp(before.setup.visitorModel), chat = by.chat?.trim().slice(0, 40) || null;
   if (made && !chat && !by.credit) return bad(`${made} made this report. Choose ${made} again, or the team’s credit, for the retest.`);
   if (chat && before.setup.signedIn) return bad("A chat app never signs in to the website. Retest this one with the team’s credit.");
   const refused = before.setup.subject && (chat || stored.place === "mac") ? macRefuses(kindOf(before.setup), by) : null;
   if (refused) return bad(refused);
   const hit = before.visits.filter((v) => f.visitors.includes(v.id)).slice(0, 10), others = before.visits.filter((v) => !hit.includes(v)), chosen = [...hit, ...others.slice(0, Math.max(0, 3 - hit.length))];
-  const unheard = chat || stored.place === "mac" ? macRefusesPeople(chosen.map((v) => v.persona), by) : null;
-  if (unheard) return bad(unheard);
+  const missed = chat || stored.place === "mac" ? macMisses(chosen.map((v) => v.persona), by) : null;
+  if (missed) return bad(missed);
   // On credit after a chat app: the team's own models. With a chat app: that app does all of it, one visitor at a time.
   const use = !chat && made ? (await cloud("models.ofTeam", { token: who.token, team: who.team })).use : null;
   const models = chat ? { visitorModel: `chat/${chat}`, reportModel: `chat/${chat}`, prepareModel: `chat/${chat}`, parallelVisitors: 1 }

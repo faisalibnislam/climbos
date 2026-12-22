@@ -22,6 +22,25 @@ describe("sheets and words", () => {
 });
 
 describe("fitDoc", () => {
+  it("says when some of a page didn't fit, and keeps saying it", () => {
+    const p = (n: number, text = "x") => Array.from({ length: n }, () => ({ t: "p", text }));
+    expect([one(p(60))!.trimmed, one(p(61))!.trimmed]).toEqual([undefined, true]);
+    expect([one(p(10, "word ".repeat(400)))!.trimmed, one(p(51, "word ".repeat(400)))!.trimmed]).toEqual([undefined, true]);
+    expect([one([{ t: "p", text: "x".repeat(2000) }])!.trimmed, one([{ t: "p", text: "x".repeat(2001) }])!.trimmed]).toEqual([undefined, true]);
+    expect([one([{ t: "table", rows: Array.from({ length: 40 }, () => ["a"]) }])!.trimmed, one([{ t: "table", rows: Array.from({ length: 41 }, () => ["a"]) }])!.trimmed]).toEqual([undefined, true]);
+    expect(E.fitDoc(JSON.parse(JSON.stringify(one(p(61)))))!.trimmed).toBe(true);
+    // Nobody misses blank rows, cells or spaces.
+    const rows = (n: number, over: string[]) => one([{ t: "table", rows: [...Array.from({ length: n }, () => ["a"]), over] }])!.trimmed;
+    expect([rows(40, ["", " \u200b"]), rows(40, ["", "b"])]).toEqual([undefined, true]);
+    const cells = (last: string) => one([{ t: "table", rows: [[...Array.from({ length: 8 }, () => "a"), last]] }])!.trimmed;
+    expect([cells(" "), cells("b")]).toEqual([undefined, true]);
+    expect([one([{ t: "p", text: `${"x".repeat(1990)}${" ".repeat(400)}` }])!.trimmed, one([{ t: "p", text: `${"x".repeat(1990)}${" ".repeat(400)}y` }])!.trimmed]).toEqual([undefined, true]);
+    expect(one([...p(60), { t: "p", text: " " }])!.trimmed).toBeUndefined();
+    const pics = (n: number) => E.fitDoc({ sheets: [0, 1].map((k) => ({ title: "", blocks: Array.from({ length: n }, (_, i) => ({ t: "pic", name: `${k}-${i}`, alt: "" })) })), total: 2, embedded: 0, hidden: 0 })!;
+    expect([pics(20).trimmed, pics(21).trimmed, pics(21).hidden]).toEqual([undefined, true, 2]);
+    const edged = (edges: unknown) => E.fitDoc({ ...one(p(1)), edges });
+    expect([edged("  Call us\u0000 ")!.edges, edged("é".repeat(5000))!.edges!.length, "edges" in edged("")!, "edges" in edged(["x"])!]).toEqual(["Call us", 4000, false, false]);
+  });
   it("keeps words as typed, without control characters", () => {
     expect(one([{ t: "p", text: EVIL }, { t: "h", text: "A\u0000B\u0007", level: 2 }, { t: "li", text: "مرحبا 👋🏽" }])!.sheets[0]!.blocks).toEqual([{ t: "p", text: EVIL }, { t: "h", text: "AB", level: 2 }, { t: "li", text: "مرحبا 👋🏽" }]);
   });
@@ -87,6 +106,8 @@ describe("reading a subject", () => {
   });
   it("a job post", () => {
     expect(E.readJob(subject("jobPost", { title: "Plumber", text: "Fix taps" }))).toEqual({ title: "Plumber", company: "", place: "", pay: "", where: "", hours: "", text: "Fix taps", term: "Plumber", wanted: "", seed: "" });
+    // Nothing was searched for, so the job in the title stands in, without what employers put around it.
+    for (const [title, term] of [["🚀 Senior plumber (m/w/d) – £40,000 a year | Larkfield", "Senior plumber"], ["Leeds – Cook", "Cook"], ["(£20k)", "(£20k)"], ["Dental surgery – Weekend rota", "Dental surgery – Weekend rota"]]) expect(E.readJob(subject("jobPost", { title, text: "Fix taps", fields: { company: "Larkfield", place: "Leeds" } })).term, title).toBe(term);
     expect(E.readJob(subject("jobPost", { title: "Plumber", fields: { company: "Larkfield", where: "hybrid", hours: "part", term: "plumbing jobs", wanted: "Anyone" } }))).toMatchObject({ company: "Larkfield", where: "hybrid", hours: "part", term: "plumbing jobs", wanted: "Anyone" });
     expect(E.readJob(subject("jobPost", { fields: { where: "moon", hours: "never" } }))).toMatchObject({ where: "", hours: "" });
   });

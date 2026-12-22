@@ -1,0 +1,117 @@
+{
+ "companies": [
+  {
+   "name": "Harrowmere Group",
+   "about": "Harrowmere Group is a family-run company of 40 people that has looked after customers across the region for more than 20 years. Most of the team have been here for over five years, and new people usually hear about us from someone who works here."
+  },
+  {
+   "name": "Ostrel & Pine",
+   "about": "Ostrel & Pine is a growing business with 120 people in four locations. We took on 25 new colleagues last year and expect to do the same again, because customers keep coming back and telling others about us."
+  },
+  {
+   "name": "Tamsley Works",
+   "about": "Tamsley Works is a small, busy company of 12 people. Everyone knows everyone, decisions are made the same day, and you will meet both of the owners in your first week."
+  },
+  {
+   "name": "Wexmoor Partners",
+   "about": "Wexmoor Partners works for larger organisations that need things done properly and on time. We are 300 people, organised in teams of about ten, so you get a big company’s benefits and a small team’s company."
+  },
+  {
+   "name": "Brindleton Services",
+   "about": "Brindleton Services has been going for 11 years and has never missed paying anyone on time. We plan the work two weeks ahead and stick to the plan, because people have lives outside it."
+  },
+  {
+   "name": "Velloway",
+   "about": "Velloway is six years old and still finding better ways to do things. If you see one, you can try it out without filling in a form first. We are 60 people, and about a third of us started in another job here."
+  },
+  {
+   "name": "Marrowby & Co",
+   "about": "Marrowby & Co was started by one family, who still run it. We turn down work we can’t do well, which is why the customers we have tend to stay for years."
+  },
+  {
+   "name": "Quenlow Collective",
+   "about": "Quenlow Collective is owned by the 35 people who work in it. After a year you can become a member too, with a vote and a share of what is left at the end of the year."
+  },
+  {
+   "name": "Northfold Co",
+   "about": "Northfold Co looks after 900 regular customers with a team of 28. The phone rings less than you would think, because we call customers before they need to call us."
+  },
+  {
+   "name": "Ashwick Lane",
+   "about": "Ashwick Lane opened its second location in the spring, and we need more hands. You would join eight people who started together and get along well, and help decide how the new place runs."
+  }
+ ],
+ "titles": [
+  "{T}",
+  "Senior {T}",
+  "{T}, part-time",
+  "{T} (permanent)",
+  "Experienced {T}",
+  "{T} for a growing team",
+  "{T}, immediate start",
+  "Lead {T}",
+  "{T} (new team)",
+  "{T} (small team)",
+  "{T}, two openings",
+  "{T} to start this month",
+  "{T} in a friendly team"
+ ],
+ "places": [
+  "City centre",
+  "Near the main station",
+  "Town centre and nearby",
+  "Business park, free parking"
+ ],
+ "duties": [
+  "Do the daily work of the role from start to finish, and check it before it goes out",
+  "Talk to customers in plain words and tell them what happens next",
+  "Plan your week with the rest of the team on Monday morning",
+  "Keep short, clear notes so that someone else can pick up where you left off",
+  "Spot problems early and say so, even when the answer isn’t clear yet",
+  "Help new colleagues find their feet in their first weeks",
+  "Look after the tools and equipment you use",
+  "Agree on dates you can keep, and tell people early when something changes",
+  "Suggest one thing a month that would make the work easier",
+  "Work with colleagues in other teams when a job needs more than one pair of hands",
+  "Answer questions from customers the same day",
+  "Keep to the safety and quality rules, and ask when one makes no sense",
+  "Take part in a short review after each larger job",
+  "Cover for a colleague now and then, as they will for you"
+ ],
+ "asks": [
+  "Experience in a similar role, or training in it and the wish to learn fast",
+  "You finish what you start and keep track of details",
+  "You explain things clearly, in person and in writing",
+  "You are comfortable with a computer and a phone, and learn new tools without fuss",
+  "You like working with others and can also get on by yourself",
+  "You ask when something is unclear",
+  "You turn up when people are counting on you",
+  "You can put several things in a sensible order on a busy day",
+  "A driving licence is useful, but you can do the job without one",
+  "You are polite under pressure",
+  "References from one earlier job, or from a teacher or trainer"
+ ],
+ "offers": [
+  "25 days of paid leave, and your birthday off",
+  "A paid trial day, so we both know what we are getting into",
+  "A person to go to with questions for your first three months",
+  "Hours you know two weeks ahead",
+  "A training budget of your own every year",
+  "Help with the cost of travelling to work",
+  "A yearly talk about pay, with the numbers on the table",
+  "Coffee, tea and fruit, and a proper lunch break",
+  "Work clothes and equipment paid for by us",
+  "A pension plan we pay into from day one",
+  "Overtime is rare, and paid when it happens"
+ ],
+ "hiring": [
+  "Send us your CV and two or three sentences about why this job suits you. You don’t need a long letter. We answer everyone within a week, and the first talk takes 30 minutes by phone or video.",
+  "Apply with your CV, or with a short note about what you have done so far. We read every application ourselves. If it looks like a match, you come by for an hour and meet the people you would work with.",
+  "To apply, send your CV and tell us when you could start. There is one interview and one paid trial day. We decide within five working days and tell you why either way."
+ ],
+ "days": [
+  "No two days are quite the same, but most start with a quick talk about what is on the list and who takes what. You then get on with your own work, with people nearby when you need them.",
+  "You will spend about two thirds of your time on your own work and the rest with customers and colleagues. In the first month you work alongside someone who knows the job well.",
+  "The work is busy from morning until mid-afternoon and calmer after that. You have a say in the order you do things in, as long as the promises we made to customers are kept."
+ ]
+}

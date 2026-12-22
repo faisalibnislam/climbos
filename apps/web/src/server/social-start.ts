@@ -3,11 +3,11 @@
 import "server-only";
 import { randomBytes } from "node:crypto";
 import { BANNER_PLACES, BANNER_SIZES, bannersShown, BUTTONS, FEED_STYLES, graphemes, hostOf, isPicture, isPrivate, isVideo, KINDS, MOST_PICTURES, readBanner, readPost, socialScene, webAddress, type Device, type Devices, type SocialScene, type Subject, type SubjectFile } from "@climbos/engine";
-import { PICTURE, pictureSize, videoInfo, videoRefusal, videoSize } from "@climbos/scenes";
+import { videoInfo, videoRefusal, videoSize } from "@climbos/scenes";
 import { oneLine } from "@/lib/subject-lines";
 import { landingFields } from "./ad-start";
 import { CloudError } from "./cloud";
-import { anySize, apart, filesOf, millions, readFiles, type Here } from "./files";
+import { apart, filesOf, readFiles, scenePicture, type Here } from "./files";
 import { address, fetchPublic, type Refused } from "./link";
 import type { StartInput } from "./tests";
 
@@ -43,10 +43,7 @@ async function measured(here: Here, files: SubjectFile[]): Promise<Record<string
   for (const f of files) {
     const b = of.get(f.asset);
     if (b && isPicture(f.mime)) {
-      const size = pictureSize(b, f.mime);
-      const real = size ?? anySize(b);
-      if (!size && real && Math.max(real.width, real.height) <= PICTURE.side && real.width * real.height > PICTURE.pixels) return bad(`${f.name} is ${Math.ceil((real.width * real.height) / 1_000_000)} million pixels. A picture can be ${millions(PICTURE.pixels)} million at most.`);
-      if (!size) return bad(`${f.name} isn’t a picture climbOS can show. Use a PNG, JPEG, WebP or GIF of up to 8,000 pixels a side.`);
+      const size = scenePicture(f, b);
       sizes.push(`${size.width}x${size.height}`);
       continue;
     }

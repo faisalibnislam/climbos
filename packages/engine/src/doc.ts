@@ -1,38 +1,52 @@
 // What a deck, a proposal, a one-pager and a job post are made of: their limits, the paths their scenes use, a file's words as blocks, and what a stored subject holds.
 // It never imports kinds/index.ts, so the kinds, their checks, the scenes and the server can all read it.
 import { fnv1a } from "./hash.ts";
-import { cutText, isPicture } from "./post.ts";
+import { jobIn } from "./jobTitle.ts";
+import { cutText, cutWords, isPicture, visible } from "./post.ts";
 import type { Setup, Subject, SubjectFile, SubjectType } from "./types.ts";
 
 export const PPTX = "application/vnd.openxmlformats-officedocument.presentationml.presentation", DOCX = "application/vnd.openxmlformats-officedocument.wordprocessingml.document", PDF = "application/pdf";
 /** A file shown as its words and pictures, without its design. */
 export const isOffice = (mime: string): boolean => mime === PPTX || mime === DOCX;
 
-export const MOST_SHEETS = 30, MOST_BLOCKS = 60, MOST_BLOCK_TEXT = 2000, MOST_ROWS = 40, MOST_CELLS = 8, MOST_DOC_PICTURES = 40, MOST_DOC_WORDS = 20_000;
+export const MOST_SHEETS = 30, MOST_BLOCKS = 60, MOST_BLOCK_TEXT = 2000, MOST_ROWS = 40, MOST_CELLS = 8, MOST_DOC_PICTURES = 40, MOST_DOC_WORDS = 20_000, MOST_EDGE_TEXT = 4000;
 /** The words on one page of pasted text, or of a Word file. */
 export const PAGE_WORDS = 450;
 /** The most actions of a half-minute skim and of a visit to a deck, the other posts on a job site, and the places the tested one can take among them. */
 export const GLANCE_STEPS = 6, DECK_STEPS = 45, BOARD_OTHERS = 7, BOARD_PLACES = 5;
 /** Once a page has this many words, a heading starts the next one. */
 const HEADING_WORDS = 250;
-const MOST_TITLE = 60, MOST_SHEET_TITLE = 200, MOST_POINTS = 3;
+const MOST_TITLE = 60, MOST_SHEET_TITLE = 200;
+/** The most things a sender may hope people remember. */
+export const MOST_POINTS = 3;
 
 /** The scenes' paths. A scene draws them and the engine counts them. */
 export const DECK = { first: "/", slide: "/s/", all: "/all", end: "/end" } as const;
 export const PAPER = { first: "/", page: "/p/", contents: "/contents" } as const;
 export const BOARD = { list: "/", own: "/job/own", apply: "/job/own/apply", save: "/job/own/save", company: "/job/own/company", other: "/job/" } as const;
 /** The slide or page a path shows, from 1, or null when it shows neither. */
+const SHEET = /^(?:\/([sp])\/([1-9]\d*))?(\/larger(?:\/[1-9]\d*)?)?$/;
+/** Someone who opens a page larger, in one part or several, is still on that page. */
 export function sheetOf(path: string): number | null {
-  if (path === "/") return 1;
-  const n = /^\/[sp]\/([1-9]\d*)$/.exec(path)?.[1];
-  return n ? Number(n) : null;
+  const m = path === "/" ? null : SHEET.exec(path);
+  return path === "/" ? 1 : m && Number(m[2] ?? 1);
+}
+export const isLarger = (path: string): boolean => Boolean(SHEET.exec(path)?.[3]);
+const sheetName = (word: string, path: string, other: string): string | null => { const n = path.startsWith(other) ? null : sheetOf(path); return n ? `${word} ${n}${isLarger(path) ? ", larger" : ""}` : null; };
+
+/** What the page at a path was, in the words a report uses. Null for a path the scene doesn't have. */
+export const deckPage = (path: string): string | null => sheetName("Slide", path, PAPER.page) ?? (path === DECK.all ? "The slide list" : path === DECK.end ? "After the last slide" : null);
+export const paperPage = (path: string): string | null => sheetName("Page", path, DECK.slide) ?? (path === PAPER.contents ? "The contents list" : null);
+export function boardPage(path: string): string | null {
+  if (/^\/job\/[1-9]\d*(?:\/|$)/.test(path)) return "Another job post";
+  return { [BOARD.list]: "The job site", [BOARD.own]: "Opened the post", [BOARD.apply]: "Started to apply", [BOARD.save]: "Saved it", [BOARD.company]: "Opened the company’s page" }[path] ?? null;
 }
 
 /** A paragraph can hold line breaks. A picture is named by its file among the scene's. */
 export type DocBlock = { t: "h"; text: string; level: 1 | 2 | 3 } | { t: "p"; text: string } | { t: "li"; text: string } | { t: "table"; rows: string[][] } | { t: "pic"; name: string; alt: string };
 export type DocSheet = { title: string; blocks: DocBlock[] };
-/** `total` is how many sheets the file has, `embedded` how many files inside it weren't opened, `hidden` how many pictures aren't shown. */
-export type Doc = { sheets: DocSheet[]; total: number; embedded: number; hidden: number };
+/** `total` is how many sheets the file has, `embedded` how many files inside it weren't opened, `hidden` how many pictures aren't shown. `trimmed` is set when some of a page didn't fit. `edges` is what a Word file's page headers and footers say, which nobody is shown. */
+export type Doc = { sheets: DocSheet[]; total: number; embedded: number; hidden: number; trimmed?: true; edges?: string };
 
 const segments = new Intl.Segmenter("en", { granularity: "word" });
 export function words(text: string): number {
@@ -57,11 +71,13 @@ const whole = (v: unknown) => (typeof v === "number" && Number.isFinite(v) && v 
 export function fitDoc(raw: unknown): Doc | null {
   const given = record(raw);
   if (!Array.isArray(given.sheets)) return null;
-  let left = MOST_DOC_WORDS, pictures = MOST_DOC_PICTURES, hidden = whole(given.hidden);
+  let left = MOST_DOC_WORDS, pictures = MOST_DOC_PICTURES, hidden = whole(given.hidden), trimmed = given.trimmed === true;
   /** The words that still fit, or "" when there is none. */
   const text = (v: unknown, most = MOST_BLOCK_TEXT) => {
-    if (typeof v !== "string" || left <= 0) return "";
-    const cut = cutText(plain(v), most), n = words(cut), kept = n > left ? firstWords(cut, left) : cut;
+    if (typeof v !== "string") return "";
+    const all = plain(v), cut = cutText(all, most), n = words(cut), kept = left <= 0 ? "" : n > left ? firstWords(cut, left) : cut;
+    if (n > left || (cut !== all && visible(all.slice(cut.length)))) trimmed = true;
+    if (left <= 0) return "";
     left -= n;
     return kept;
   };
@@ -69,11 +85,13 @@ export function fitDoc(raw: unknown): Doc | null {
     const b = record(v);
     if (b.t === "pic") {
       if (typeof b.name !== "string" || !b.name) return [];
-      if (pictures-- <= 0) { hidden++; return []; }
+      if (pictures-- <= 0) { hidden++; trimmed = true; return []; }
       return [{ t: "pic", name: b.name, alt: typeof b.alt === "string" ? cutText(plain(b.alt), MOST_BLOCK_TEXT) : "" }];
     }
     if (b.t === "table") {
-      const rows = (Array.isArray(b.rows) ? b.rows : []).filter((r): r is unknown[] => Array.isArray(r)).slice(0, MOST_ROWS).map((r) => r.slice(0, MOST_CELLS).map((c) => text(c)));
+      const all = (Array.isArray(b.rows) ? b.rows : []).filter((r): r is unknown[] => Array.isArray(r));
+      if ([...all.slice(MOST_ROWS).flat(), ...all.flatMap((r) => r.slice(MOST_CELLS))].some((c) => typeof c === "string" && visible(plain(c)))) trimmed = true;
+      const rows = all.slice(0, MOST_ROWS).map((r) => r.slice(0, MOST_CELLS).map((c) => text(c)));
       return rows.some((r) => r.some(Boolean)) ? [{ t: "table", rows }] : [];
     }
     if (b.t !== "h" && b.t !== "p" && b.t !== "li") return [];
@@ -81,9 +99,11 @@ export function fitDoc(raw: unknown): Doc | null {
     if (!said.trim()) return [];
     return [b.t === "h" ? { t: "h", text: said, level: b.level === 1 || b.level === 2 ? b.level : 3 } : { t: b.t, text: said }];
   };
+  const held = (blocks: DocBlock[]) => { if (blocks.length > MOST_BLOCKS) trimmed = true; return blocks.slice(0, MOST_BLOCKS); };
   const all = given.sheets.filter((s) => s && typeof s === "object" && !Array.isArray(s)) as Record<string, unknown>[];
-  const sheets = all.slice(0, MOST_SHEETS).map((s) => ({ title: typeof s.title === "string" ? cutText(plain(s.title), MOST_SHEET_TITLE) : "", blocks: (Array.isArray(s.blocks) ? s.blocks : []).flatMap(block).slice(0, MOST_BLOCKS) }));
-  return sheets.length ? { sheets, total: Math.max(whole(given.total), given.sheets.length), embedded: whole(given.embedded), hidden } : null;
+  const edges = typeof given.edges === "string" ? cutText(plain(given.edges), MOST_EDGE_TEXT).trim() : "";
+  const sheets = all.slice(0, MOST_SHEETS).map((s) => ({ title: typeof s.title === "string" ? cutText(plain(s.title), MOST_SHEET_TITLE) : "", blocks: held((Array.isArray(s.blocks) ? s.blocks : []).flatMap(block)) }));
+  return sheets.length ? { sheets, total: Math.max(whole(given.total), given.sheets.length), embedded: whole(given.embedded), hidden, ...(trimmed ? { trimmed } : {}), ...(edges ? { edges } : {}) } : null;
 }
 
 const letters = new Intl.Segmenter("en", { granularity: "grapheme" });
@@ -154,8 +174,8 @@ export function textDoc(text: string): Doc {
   return { sheets: sheets.slice(0, MOST_SHEETS), total: sheets.length, embedded: 0, hidden: 0 };
 }
 
-/** What the free checks read. `drawn` is a PDF or a picture, shown as designed. `smallest` is the smallest text's height as a share of the page's, for a PDF. A sheet's `text` is 4,000 characters at most. */
-export type DocFacts = { drawn: boolean; total: number; shown: number; scanned: boolean; embedded: number; hidden: number; sheets: { title: string; words: number; text: string; smallest: number | null }[] };
+/** What the free checks read. `drawn` is a PDF or a picture, shown as designed. `smallest` is the smallest text's height as a share of the page's, for a PDF. A sheet's `text` is 4,000 characters at most. `trimmed` is set when pages were shown shortened. `edges` is the text of a Word file's page headers and footers. */
+export type DocFacts = { drawn: boolean; total: number; shown: number; scanned: boolean; embedded: number; hidden: number; trimmed?: true; edges?: string; sheets: { title: string; words: number; text: string; smallest: number | null }[] };
 
 /** The files each document can be. */
 export function showsDoc(type: SubjectType, mime: string): boolean {
@@ -166,6 +186,8 @@ export const FORMS = ["onePager", "caseStudy", "leadMagnet"] as const;
 export type DocForm = (typeof FORMS)[number];
 export const FORM_TITLES: Record<DocForm, string> = { onePager: "One-pager", caseStudy: "Case study", leadMagnet: "Lead magnet" };
 
+/** What a sender hopes people remember, one thing a line, as typed: a list's marks are left out. */
+export const pointsIn = (typed: string): string[] => typed.split(/\r\n|\n|\r/).map((l) => l.trim().replace(/^[-*•]\s+/, "").trim()).filter(Boolean);
 const fieldOf = (subject: Subject) => (name: string) => (subject.fields[name] ?? "").trim();
 const oneOf = <T extends string>(all: readonly T[], typed: string): T | "" => all.find((x) => x === typed) ?? "";
 
@@ -174,17 +196,37 @@ export function readDoc(subject: Subject): { file: SubjectFile | null; drawn: bo
   const field = fieldOf(subject), file = subject.files.find((f) => showsDoc(subject.type, f.mime)) ?? null;
   return {
     file, drawn: file !== null && !isOffice(file.mime), form: oneOf(FORMS, field("form")) || "onePager", sender: field("sender").replace(/\s+/g, " "),
-    points: field("points").split(/\r\n|\n|\r/).map((l) => l.trim().replace(/^[-*•]\s+/, "").trim()).filter(Boolean).slice(0, MOST_POINTS), seed: field("seed"),
+    points: pointsIn(field("points")).slice(0, MOST_POINTS), seed: field("seed"),
   };
 }
 
 export const JOB_WHERE = ["site", "hybrid", "remote"] as const, JOB_HOURS = ["full", "part", "contract"] as const;
-/** `term` is what people searched for, and `wanted` is who the employer hopes to hear from, told only to the report's writer. */
+/** `term` is what people searched for, or the job in the title when nobody said, and `wanted` is who the employer hopes to hear from, told only to the report's writer. */
 export type JobAd = { title: string; company: string; place: string; pay: string; where: (typeof JOB_WHERE)[number] | ""; hours: (typeof JOB_HOURS)[number] | ""; text: string; term: string; wanted: string; seed: string };
 export function readJob(subject: Subject): JobAd {
   const field = fieldOf(subject), title = subject.title.trim();
-  return { title, company: field("company"), place: field("place"), pay: field("pay"), where: oneOf(JOB_WHERE, field("where")), hours: oneOf(JOB_HOURS, field("hours")), text: (subject.text ?? "").trim(), term: field("term") || title, wanted: field("wanted"), seed: field("seed") };
+  return { title, company: field("company"), place: field("place"), pay: field("pay"), where: oneOf(JOB_WHERE, field("where")), hours: oneOf(JOB_HOURS, field("hours")), text: (subject.text ?? "").trim(), term: field("term") || jobIn(title, field("company"), field("place")) || title, wanted: field("wanted"), seed: field("seed") };
 }
+const JOB_LEAD = 150;
+/** The start of a post's own words, which is what the list shows of every post. */
+export function jobLead(text: string, most = JOB_LEAD): string {
+  const blocks = textDoc(text).sheets.flatMap((s) => s.blocks), said = blocks.flatMap((b) => (b.t === "p" || b.t === "li" ? [b.text] : []));
+  return cutWords((said.length ? said : blocks.flatMap((b) => ("text" in b ? [b.text] : []))).join(" ").replace(/\s+/g, " ").trim(), most);
+}
+/** The line that says where a job is, and whether it can be done from home. */
+export const placeLine = (p: Pick<JobAd, "place" | "where">): string => [p.place, p.where === "remote" && !/remote/i.test(p.place) ? "Remote" : p.where === "hybrid" && !/hybrid/i.test(p.place) ? "Hybrid" : ""].filter(visible).join(" · ");
+/** What the list shows of the tested post besides its summary. */
+export const jobFace = (job: JobAd) => ({ title: visible(job.title) ? job.title : "Job without a title", company: visible(job.company) ? job.company : "Company not named", place: placeLine(job), pay: visible(job.pay) ? job.pay : "" });
+/**
+ * What the tested post's row in the list shows, to tell whether two versions look the same there. The list can cut a summary a few characters
+ * shorter, so that it isn't the longest, and a difference in its last word doesn't count.
+ */
+export function jobRow(subject: Subject): string[] {
+  const job = readJob(subject), { title, company, place, pay } = jobFace(job);
+  return [title, company, place, pay, jobLead(job.text, JOB_LEAD - 10)].map((s) => s.replace(/\s+/g, " ").trim());
+}
+/** The same as a short key, for the cloud. */
+export const jobRowKey = (subject: Subject): string => fnv1a(JSON.stringify(jobRow(subject))).toString(36);
 /** Another post on the job site. */
 export type OtherJob = { title: string; company: string; place: string; pay: string; where: JobAd["where"]; summary: string; body: string };
 

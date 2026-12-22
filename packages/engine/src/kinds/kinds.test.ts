@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { COMING, docScene, KINDS, kindOf, socialScene, hiddenAs, startable } from "./index.ts";
+import { COMING, docScene, DOCUMENTS, KINDS, kindOf, socialScene, hiddenAs, startable } from "./index.ts";
 import { opening, promptsMark } from "../prompts.ts";
 import { Analyst } from "../analyst.ts";
 import type { Brain, Request } from "../claude.ts";
@@ -385,7 +385,7 @@ Being honest`);
     const early = "\n\nThis is an early design, not the finished product. Some things don't respond yet. Click where you would expect to.";
     expect(asked("prototype", "motivation", {}, "Your website costs $& too much")).toBe(`Your situation: Your website costs $& too much\n\nYou've just opened this prototype. Decide for yourself whether it's worth your time.${early}`);
     // From a share link, people are also told to leave the tool around it alone.
-    expect(asked("prototype", "blind", { files: [], link: "https://x.example/p" })).toMatch(new RegExp(`${early.trim()} A design tool shows it\\. The tool's own bar`));
+    expect(asked("prototype", "blind", { files: [], link: "https://x.example/p" })).toMatch(new RegExp(`${early.trim()} A design tool shows it\\. The tool's own bar.* is stopped by the study, on the design's own screens too\\. That isn't a fault in the design\\.$`));
     expect(asked("prototype", "blind")).toBe(`You've just landed on a prototype. Nobody told you what it is or what it does. Look at it the way you normally would, for as long as you'd care to.${early}`);
     expect(KINDS.prototype!.opening({ ...site, mode: "task", task: "Find the site map" }, "")).toBe(`You've just opened this prototype because you want to do this: Find the site map\n\nGo about it your own way. Give up if you normally would. When you've done it, leave with the reason task_done.${early}`);
   });
@@ -492,11 +492,16 @@ Being honest`);
   it("people are told what a real reader would know", () => {
     const need = "Your train is late", sent = { fields: { sender: "Ada at Larkfield" } };
     const told = { deck: "sent you this deck. You have a few minutes between other things. Go through it the way you normally would: read what holds you, skip what doesn't, and close it when you have seen enough.", proposal: "sent your company this proposal, and it is on your desk because your company has to decide on it. Read it the way you would before that decision.", onePager: "sent you this. You have about half a minute before your next thing. Skim it the way you normally would." };
+    const larger = " You can’t pinch to zoom here. On a small screen, “Larger” opens a page bigger.";
     for (const type of PAPERS) {
       expect(asked(type, "motivation", sent)).toBe(`Your situation: ${need}\n\nAda at Larkfield ${told[type]}`);
       expect(asked(type, "blind")).toBe(`Someone ${told[type]}`);
-      expect(KINDS[type]!.opening(site, "")).toBe(`Someone ${told[type]}`);
+      // Without a subject it is every sentence there is, so the mark covers them all.
+      expect(KINDS[type]!.opening(site, "")).toBe(`Someone ${told[type]}${larger}`);
     }
+    // Only a file shown as it was drawn has a larger view, and only where it is drawn small.
+    for (const type of PAPERS) for (const [mime, more] of [[PDF, larger], [DOCX, ""], [PPTX, ""]] as const) if (KINDS[type]!.shows(mime)) expect(asked(type, "blind", { files: [{ name: "a", mime, size: 1, asset: "a" }] })).toBe(`Someone ${told[type]}${more}`);
+    expect(asked("onePager", "blind", { files: [{ name: "a", mime: "image/png", size: 1, asset: "a" }] })).toContain(larger);
     expect(asked("pressRelease", "blind")).toBe("This is your work inbox as you find it today. Much of it is news that people hope you will cover. Go through it the way you normally would.");
     const rest = "These are the results. Look through them the way you normally would.";
     expect(asked("jobPost", "blind", { fields: { term: "plumber jobs" } })).toBe(`You searched a job site for “plumber jobs”. ${rest}`);
@@ -567,20 +572,21 @@ Being honest`);
     const made = (type: Subject["type"], over: Partial<Subject> = {}) => KINDS[type]!.made!(subjectOf(type, over)), plain = " The file was shown as words and pictures only. Its fonts, colours, spacing and layout are the study's, not the author's. Report nothing about how it looks.";
     const deck = "The study made the viewer around the slides: the bar, the buttons and the slide list. Don't report problems with them.", pages = "The study made the viewer around the pages: the bar, the buttons and the contents list. Don't report problems with them.";
     expect(made("deck", { files: [doc(PPTX)] })).toBe(deck + plain);
-    expect(made("deck", { files: [doc(PDF)] })).toBe(deck);
+    const small = " On a phone or a zoomed-in screen it was drawn small. Don't report small text that only readers on those met, unless the check of the smallest text flags it too.";
+    expect(made("deck", { files: [doc(PDF)] })).toBe(deck + small);
     expect(made("proposal", { files: [doc(DOCX)] })).toBe(pages + plain);
     expect(made("onePager", { text: "Pasted" })).toBe(pages + plain);
-    expect(made("onePager", { files: [doc("image/png")] })).toBe(pages);
+    expect(made("onePager", { files: [doc("image/png")] })).toBe(pages + small);
     expect(made("pressRelease")).toBe("The study made the inbox and the other emails. Don't report problems with them.");
     const board = "The study made the job site, the other posts and their order. Each person saw the post under test at a different place in the list. Don't report problems with the site or the other posts.";
     expect(made("jobPost", { fields: { boardBy: "written" } })).toBe(board);
-    expect(made("jobPost", { fields: { boardBy: "bank" } })).toBe(`${board} The other posts were climbOS's plain built-in ones, so don't compare their writing with the post's.`);
+    expect(made("jobPost", { fields: { boardBy: "bank" } })).toBe(`${board} The other posts were the study's plain built-in ones, so don't compare their writing with the post's.`);
     for (const type of ["website", "page", "newsletter", "coldEmail", "searchAd", ...FIVE] as const) expect(KINDS[type]!.made).toBeUndefined();
   });
 
   it("the five document kinds mark their own words, and the others keep theirs", () => {
     const marks = DOCS.map((type) => promptsMark({ ...site, subject: subjectOf(type) }));
-    expect(marks).toEqual(["355c82fecef8171a", "c5fc25a54c1017d5", "0cedfec4cd02ec70", "e0f06a1eb6106a1e", "2801131a4300e59e"]);
+    expect(marks).toEqual(["7205e1ae345bce92", "e25f0c8556201631", "0d2d01440e2478c4", "e0f06a1eb6106a1e", "2801131a4300e59e"]);
     for (const m of marks) expect(m).toMatch(/^[0-9a-f]{16}$/);
     const pinned = ["1b556a5b8b6d6533", "7136afd0365bde2c", "97b5ef5a602ee94a", "ac038b97024b3893", "e1ab6bc03d6c94c0", "d9ae87c85dd31034", "5b3ce265ffa2703d", "9c0140d9ec4dde59", "1466252c12f58744", "17db937b8ce0b5e7"];
     expect(new Set([...marks, ...pinned]).size).toBe(15);
@@ -596,10 +602,10 @@ Being honest`);
     for (const type of ["deck", "proposal", "onePager", "jobPost"] as const) expect(usualReason(KINDS[type]!)).toMatch(/^(You|It) (?!.*(link|post|undefined))/);
   });
 
-  it("a kind nobody can start yet is known by its words and offered nowhere", () => {
-    expect(COMING).toEqual([...DOCS]);
-    for (const type of DOCS) expect(startable(type)).toBe(false);
-    for (const type of ["website", "page", "newsletter", "coldEmail", "searchAd", ...FIVE] as const) expect(startable(type)).toBe(true);
+  it("every kind with its words can be started, the documents too", () => {
+    expect(COMING).toEqual([]);
+    expect(DOCUMENTS).toEqual([...DOCS]);
+    for (const type of ["website", "page", "newsletter", "coldEmail", "searchAd", ...FIVE, ...DOCS] as const) expect(startable(type)).toBe(true);
     for (const type of ["sequence", "toString", ""]) expect(startable(type)).toBe(false);
   });
 

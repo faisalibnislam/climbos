@@ -4,7 +4,7 @@ import { imagesOf, linksOf, preheaderOf, previewFrom, textOf } from "./html.ts";
 import type { Email } from "./parse.ts";
 import { spamWords } from "./words.ts";
 
-type Type = "newsletter" | "coldEmail";
+type Type = "newsletter" | "coldEmail" | "pressRelease";
 const SHORTENERS = ["bit.ly", "tinyurl.com", "t.co", "ow.ly", "goo.gl", "rebrand.ly", "buff.ly", "is.gd", "cutt.ly", "shorturl.at", "lnkd.in"];
 const FREE_MAIL = ["gmail.com", "googlemail.com", "outlook.com", "hotmail.com", "live.com", "yahoo.com", "icloud.com", "aol.com", "proton.me", "gmx.com"];
 const MAX_HTML_BYTES = 102 * 1024;
@@ -47,12 +47,13 @@ const ADDRESS: RegExp[] = [
 const TRACK_HOST = /^(?:click|clicks|track|trk|tracking|email-?click|ct)\d*\./i;
 const TRACK_PATH = /\/(?:click|track|trk|redirect|r)(?:\/|$)/i;
 
+/** A press release gets what a cold email gets, without the rules for bulk mail and the spam words: journalists ask for releases, and "free" is often the news. At worst it warns. */
 export function contentChecks(email: Email, o: { type: Type; brand: string }): Check[] {
-  const cold = o.type === "coldEmail";
+  const press = o.type === "pressRelease", cold = press || o.type === "coldEmail";
   const pick = <T,>(n: T, c: T) => (cold ? c : n);
   const out: Check[] = [];
   const add = (id: string, area: CheckArea, title: string, weight: number, result: CheckResult, detail: string, examples: string[] = []) =>
-    out.push({ id, area, title, result, detail, examples: few(examples), weight });
+    out.push({ id, area, title, result: press && result === "fail" ? "warning" : result, detail, examples: few(examples), weight });
 
   const html = email.html;
   const text = bodyText(email);
@@ -60,7 +61,7 @@ export function contentChecks(email: Email, o: { type: Type; brand: string }): C
   const links = allLinks(email);
 
   // spamWords
-  {
+  if (!press) {
     const inSubject = spamWords(email.subject);
     const found = [...new Set([...inSubject, ...spamWords(text)])];
     const r: CheckResult = found.length === 0 ? "pass" : inSubject.length > 0 || found.length >= 3 ? "fail" : "warning";
@@ -150,7 +151,7 @@ export function contentChecks(email: Email, o: { type: Type; brand: string }): C
   {
     const n = links.filter((l) => isWeb(l.href)).length;
     const r: CheckResult = cold ? (n <= 2 ? "pass" : n <= 4 ? "warning" : "fail") : n <= 40 ? "pass" : "warning";
-    add("linkCount", "links", "Number of links", pick(1, 2), r, r === "pass" ? `${n} link${n === 1 ? "" : "s"}.` : `${n} links; ${cold ? "cold email works best with one or two" : "more than 40 looks like a catalogue"}.`);
+    add("linkCount", "links", "Number of links", pick(1, 2), r, r === "pass" ? `${n} link${n === 1 ? "" : "s"}.` : `${n} links; ${press ? "a press release works best with one or two" : cold ? "cold email works best with one or two" : "more than 40 looks like a catalogue"}.`);
   }
 
   // shorteners
@@ -186,12 +187,12 @@ export function contentChecks(email: Email, o: { type: Type; brand: string }): C
     }).map((l) => host(l.href) ?? l.href);
     const any = pixels.length + redirects.length > 0;
     add("tracking", "privacy", "Tracking", pick(0, 2), any ? "warning" : "pass",
-      !any ? "No tracking pixels or click-tracking redirects." : cold ? "Tracking pixels and redirects make cold email more likely to land in spam." : "The email tracks opens or clicks.",
+      !any ? "No tracking pixels or click-tracking redirects." : cold ? `Tracking pixels and redirects make ${press ? "a pitch" : "cold email"} more likely to land in spam.` : "The email tracks opens or clicks.",
       [...pixels.map((p) => `pixel: ${p}`), ...redirects.map((r) => `redirect: ${r}`)]);
   }
 
   // unsubscribe
-  {
+  if (!press) {
     const found = WORDS.unsub.test(text) || links.some((l) => WORDS.unsub.test(l.href) || WORDS.unsub.test(l.text)) || (cold && WORDS.replyNo.test(text));
     add("unsubscribe", "rules", "Way to unsubscribe", pick(3, 1), found ? "pass" : cold ? "warning" : "fail",
       found ? "There is a way to unsubscribe." : cold ? "No line says how to stop getting these. A line such as \"reply no\" is enough." : "No unsubscribe link or line. Newsletters need one.");
@@ -221,14 +222,14 @@ export function contentChecks(email: Email, o: { type: Type; brand: string }): C
   }
 
   // address
-  {
+  if (!press) {
     const hit = ADDRESS.some((re) => re.test(text.slice(-4000)) || re.test(text.slice(0, 4000)));
     add("address", "rules", "Postal address", pick(2, 1), hit ? "pass" : "warning",
       hit ? "A postal address is in the email." : "No postal address found. climbOS looks for common address patterns and can miss one.");
   }
 
   // listUnsubscribe
-  {
+  if (!press) {
     const w = pick(3, 0);
     if (email.source !== "eml") add("listUnsubscribe", "rules", "List-Unsubscribe header", w, "notChecked", "Upload the .eml to check this.");
     else if (!email.listUnsubscribe) {

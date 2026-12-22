@@ -48,9 +48,17 @@ describe("a zip's directory", () => {
     expect(new TextDecoder().decode(zip.subarray(b!.at, b!.at + b!.packed))).toBe("as it is");
   });
   it("refuses a name that points outside, an address, a hidden end or the same name twice", () => {
-    for (const name of ["../evil", "ppt/../../evil", "/etc/passwd", "ppt\\slides\\slide1.xml", "ppt/a\0.png", ""]) expect(zipParts(deck(part(name))), JSON.stringify(name)).toBeNull();
+    for (const name of ["../evil", "ppt/../../evil", "/etc/passwd", "ppt\\slides\\slide1.xml", "ppt/a\0.png", "..", "ppt/..", ""]) expect(zipParts(deck(part(name))), JSON.stringify(name)).toBeNull();
     expect(zipParts(deck(part("ppt/slides/slide1.xml", "another")))).toBeNull();
     expect(zipParts(deck(part("PPT/slides/SLIDE1.xml", "another")))).toBeNull();
+  });
+  it("takes a name with dots in it, and a file padded with zeros", () => {
+    expect(zipParts(deck(part("ppt/media/photo..final.png")))!.at(-1)!.name).toBe("ppt/media/photo..final.png");
+    const zip = deck(), padded = new Uint8Array(zip.length + 700);
+    padded.set(zip);
+    expect(zipParts(padded)).toEqual(zipParts(zip));
+    padded[zip.length + 300] = 1;
+    expect(zipParts(padded)).toBeNull();
   });
   it("refuses a zip64 marker, several disks and more than the most parts", () => {
     expect(zipParts(deck())).not.toBeNull();
@@ -110,6 +118,16 @@ describe("what an Office file holds", () => {
     expect(officeInfo(zipOf([...DECK, ...WORD.slice(1)]))).toBeNull();
     expect(officeInfo(zipOf([part("notes.txt")]))).toBeNull();
   });
+  it("takes the names Word for the web gives its parts, and one main part only", () => {
+    const web = [part("[Content_Types].xml"), part("word/document2.xml"), part("word/_rels/document2.xml.rels"), part("word/styles2.xml"), part("word/numbering2.xml")];
+    expect(officeInfo(zipOf(web))).toMatchObject({ kind: "docx", main: "word/document2.xml" });
+    expect(officeInfo(zipOf(WORD))!.main).toBe("word/document.xml");
+    expect(officeInfo(deck())!.main).toBe("ppt/presentation.xml");
+    expect(refusal(zipOf(web), "docx")).toBeNull();
+    // Another part's links aren't the document's.
+    expect(wanted(zipParts(zipOf([...web, part("word/_rels/document.xml.rels"), part("word/_rels/document3.xml.rels")]))!, "docx").map((p) => p.name)).toEqual(web.map((e) => e.name));
+    for (const two of [[...web, part("word/document.xml")], [...web, part("word/document3.xml")], [...web, ...DECK.slice(1)]]) { expect(officeInfo(zipOf(two))).toBeNull(); expect(refusal(zipOf(two))).toBe(UNKNOWN); }
+  });
   it("finds macros and embedded files whatever the case of their names", () => {
     for (const name of ["ppt/vbaProject.bin", "ppt/VBAPROJECT.BIN", "ppt/vbaData.xml"]) expect(officeInfo(deck(part(name)))!.macros, name).toBe(true);
     expect(officeInfo(deck(part("ppt/embeddings/"), part("ppt/embeddings/sheet.xlsx"), part("ppt/x/oleObject1.bin")))!.embedded).toBe(2);
@@ -118,7 +136,7 @@ describe("what an Office file holds", () => {
     const no = ["ppt/notesSlides/notesSlide1.xml", "ppt/comments/comment1.xml", "ppt/media/image1.emf", "ppt/media/image2.svg", "ppt/media/video.mp4", "ppt/embeddings/sheet.xlsx", "ppt/vbaProject.bin", "customXml/item1.xml", "ppt/slides/slide1.xml.bak", "x/ppt/slides/slide1.xml", "word/document.xml.zip", "word/media/a.png"];
     const zip = zipOf([...DECK, ...no.map((n) => part(n)), part("ppt/media/image3.PNG"), part("ppt/media/image4.jpeg"), { name: "ppt/media/huge.png", bytes: new Uint8Array(MOST_PACKED_PICTURE + 1) }]);
     expect(wanted(zipParts(zip)!, "pptx").map((p) => p.name)).toEqual([...DECK.map((e) => e.name), "ppt/media/image3.PNG", "ppt/media/image4.jpeg"]);
-    expect(wanted(zipParts(zipOf([...WORD, part("word/media/a.webp"), part("word/comments.xml"), part("ppt/media/b.png")]))!, "docx").map((p) => p.name)).toEqual([...WORD.map((e) => e.name), "word/media/a.webp"]);
+    expect(wanted(zipParts(zipOf([...WORD, part("word/media/a.webp"), part("word/footer1.xml"), part("word/header12.xml"), part("word/footnotes.xml"), part("word/comments.xml"), part("ppt/media/b.png")]))!, "docx").map((p) => p.name)).toEqual([...WORD.map((e) => e.name), "word/media/a.webp", "word/footer1.xml", "word/header12.xml"]);
   });
 });
 
@@ -140,10 +158,17 @@ describe("why a file is refused", () => {
     expect(refusal(deck(), "docx")).toBe("Q3 deck.pptx isn’t a file climbOS can read here. Upload a PDF, or a .docx saved from Word or Google Docs.");
   });
   it("refuses what is too large inside, by what the directory says", () => {
-    for (const size of [2 ** 32, 2 ** 32 - 2, MOST_PART + 1]) expect(refusal(deck(part("ppt/slides/slide9.xml", "x", { size }))), String(size)).toBe(LARGE);
+    for (const size of [2 ** 32 - 2, MOST_PART + 1]) expect(refusal(deck(part("ppt/slides/slide9.xml", "x", { size }))), String(size)).toBe(LARGE);
     // Many parts, each small enough.
     expect(refusal(deck(...Array.from({ length: 11 }, (_, i) => part(`ppt/other/${i}`, "x", { size: MOST_PART }))))).toBe(LARGE);
     expect(refusal(zipOf(Array.from({ length: 50_000 }, (_, i) => part(`x/${i}`, "", { deflate: false }))))).toBe(LARGE);
+  });
+  it("asks for a small file with zip64 records to be saved again", () => {
+    for (const change of [
+      (v: DataView, end: number) => { v.setUint16(end + 8, 0xffff, true); v.setUint16(end + 10, 0xffff, true); },
+      (v: DataView, end: number) => v.setUint32(end + 16, 0xffffffff, true),
+      (v: DataView, _end: number, row: number) => { v.setUint32(row + 20, 0xffffffff, true); v.setUint32(row + 24, 0xffffffff, true); v.setUint32(row + 42, 0xffffffff, true); },
+    ]) expect(refusal(changed(deck(), change))).toBe("Q3 deck.pptx is saved in a way climbOS can’t open. Save it again, or export a PDF.");
   });
   it("refuses a slide packed in a way nothing here unpacks, or whose sizes can't both be true", () => {
     expect(refusal(deck(part("ppt/slides/slide9.xml", "x", { method: 14 })))).toBe(DAMAGED);

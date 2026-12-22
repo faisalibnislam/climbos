@@ -1,4 +1,4 @@
-import type { Check, Part, Setup, Subject, SubjectType, text } from "../types.ts";
+import { title, type Check, type Leave, type Part, type Setup, type Subject, type SubjectType, type text } from "../types.ts";
 import type { Says, Want } from "../prompts.ts";
 import { website } from "./website.ts";
 import { page } from "./page.ts";
@@ -78,12 +78,19 @@ export const docScene = (type?: SubjectType): DocScene | undefined => { const s 
 export const socialScene = (type?: SubjectType): SocialScene | undefined => { const s = type && KINDS[type]?.scene; return s && !DOC_SCENES.includes(s) ? (s as SocialScene) : undefined; };
 
 /** Kinds that have their words but can't be started yet. New test, the API, the MCP and the assistant offer none of them. Whoever adds a kind's start takes it out of here. */
-export const COMING: readonly SubjectType[] = ["deck", "proposal", "onePager", "pressRelease", "jobPost"];
+export const COMING: readonly SubjectType[] = [];
+/** The document tests. A Mac app plays them only when it says so, and none of them has a task. */
+export const DOCUMENTS: readonly SubjectType[] = ["deck", "proposal", "onePager", "pressRelease", "jobPost"];
+export const isDocument = (type?: string): boolean => DOCUMENTS.includes(type as SubjectType);
 /** Whether a test of this type can be started. */
 export const startable = (type: string): type is SubjectType => Object.hasOwn(KINDS, type) && !COMING.includes(type as SubjectType);
 
 /** What readers call what they may or may not have noticed. Null for a kind that hides nothing. */
 export const hiddenAs = (k: Kind): "ad" | "post" | null => k.hidden ?? null;
 
+/** Whether a visit can end at climbOS's own limit on steps without being told as giving up: a document without a clock of its own, or a job site. */
+export const byLimit = (kind: Kind): boolean => !kind.timeUp && (kind.scene === "slides" || kind.scene === "paper" || kind.scene === "board");
+/** Why a visit ended, in a few words. A limit of the study's own never reads as someone being in a hurry. */
+export const leaveTitle = (setup: Setup, reason: Leave): string => (reason === "time_up" && byLimit(kindOf(setup)) ? "The study’s step limit ended the visit" : title("leave", reason));
 /** A setup with no subject is a website test, so older tests keep working. */
 export const kindOf = (setup: Setup): Kind => (setup.subject && KINDS[setup.subject.type]) || website;

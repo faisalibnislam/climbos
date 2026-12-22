@@ -5,10 +5,11 @@ import { unsure, whyHtml } from "./insight.ts";
 import { panelCss, panelFigures } from "./panel.ts";
 import { compare, groupKinds, groupRows, isSmall, needsCaution, technical } from "./scoring.ts";
 import { quickFigures } from "./quick.ts";
+import { docPart } from "./docActs.ts";
 import { inboxPart } from "./inbox.ts";
 import { adPart, noticedAd } from "./ad.ts";
 import { checkedWhat, howPlayed, socialPart } from "./social.ts";
-import { kindOf } from "./kinds/index.ts";
+import { kindOf, leaveTitle } from "./kinds/index.ts";
 import { about, addressOf, completed, ids, nameOf, title, viewport, type CheckArea, type Run, type Step, type Visit } from "./types.ts";
 
 /** A team's own name and look on its reports, instead of climbOS's. */
@@ -77,6 +78,8 @@ export function reportHtml(run: Run, o: ReportOptions = {}): string {
   if (ad) section("On the results page", ad.body, ad.note);
   const social = shows("overview") ? socialPart(run, o.face) : null;
   if (social) section(social.heading, social.body, social.note);
+  const doc = shows("overview") ? docPart(run, o.face) : null;
+  if (doc) section(doc.heading, doc.body, doc.note);
   if (a && !quick && shows("findings")) {
     section("Findings", a.findings.length ? a.findings.map((f, i) => {
       const quotes = f.evidence.flatMap((ev) => { const v = visit(ev.visitor), step = v?.steps[ev.step]; return v && step ? [{ v, step }] : []; }), shot = quotes[0] ? picture(quotes[0].step, quotes[0].v, "finding") : "";
@@ -99,16 +102,18 @@ export function reportHtml(run: Run, o: ReportOptions = {}): string {
   if (!quick && shows("visitors")) section(w.People, done.map((v) => {
     const p = v.persona, i = v.interview!;
     let h = `<article class=visit><h3 class=who>${portrait(p, o.face, "rf-big-face")}<span>${e(p.name)} <span class=muted>${e(about(p))} · ${title("device", v.device)}${p.need === "none" ? "" : ` · ${e(title("need", p.need))}`}</span></span></h3>${v.situation ? `<p class=muted>${e(v.situation)}</p>` : ""}`;
-    h += `<p>“${e(i.purpose)}”</p><dl class=marks>${(w.hides && !noticedAd(v) ? [[`Noticed the ${w.it}`, "No"], ["Left", title("leave", v.leaveReason)]] as const : [["Clarity", `${i.clarity} of 5`], ["Ease", `${i.ease} of 5`], ["Trust", `${i.trust} of 5`], [w.hides ? w.again : "Would return", `${i.would_return} of 5`], ["Would act", title("intent", i.intent)], ["Left", title("leave", v.leaveReason)]] as const).map(([k, x]) => `<div><dt>${k}</dt><dd>${e(x)}</dd></div>`).join("")}</dl>`;
+    h += `<p>“${e(i.purpose)}”</p><dl class=marks>${(w.hides && !noticedAd(v) ? [[`Noticed the ${w.it}`, "No"], ["Left", leaveTitle(run.setup, v.leaveReason)]] as const : [["Clarity", `${i.clarity} of 5`], ["Ease", `${i.ease} of 5`], ["Trust", `${i.trust} of 5`], [w.hides ? w.again : "Would return", `${i.would_return} of 5`], ["Would act", title("intent", i.intent)], ["Left", leaveTitle(run.setup, v.leaveReason)]] as const).map(([k, x]) => `<div><dt>${k}</dt><dd>${e(x)}</dd></div>`).join("")}</dl>`;
     h += `<p><b>Best:</b> ${e(i.best)} <b>Worst:</b> ${e(i.worst)} <b>Would change:</b> ${e(i.one_change)}</p>`;
     const steps = v.steps.map((x, n) => `<li id="${v.id}-${n + 1}">${still ? "" : picture(x, v, "step")}<div><b>${e(describe(x.act, w.left))}</b> “${e(x.act.comment)}”${x.act.own_words ? ` <span class=muted lang="und">${e(x.act.own_words)}</span>` : ""}${x.nothingHappened ? " <span class=muted>Nothing happened.</span>" : ""}${x.stoppedAt != null ? ` <span class=muted>${e(maker)} stopped “${e(x.stoppedAt)}” before it was sent.</span>` : ""}</div></li>`).join("");
     return `${h}${still ? `<ol class=steps>${steps}</ol>` : `<details><summary>${plural(v.steps.length, "step")}</summary><ol class=steps>${steps}</ol></details>`}</article>`;
   }).join(""));
   if (run.audit && !quick && shows("technical")) {
     const score = technical(run.audit), checked = checkedWhat(run), worst = { fail: 0, warning: 1, notChecked: 2, pass: 3 };
+    // Some checks name climbOS, which a branded report never does. A website's are left as they always were.
+    const own = (t: string) => (w.site ? t : t.replaceAll("climbOS", () => maker));
     const rows = ids<CheckArea>("check").map((area) => {
       const all = run.audit!.checks.filter((x) => x.area === area).sort((x, y) => worst[x.result] - worst[y.result]);
-      return all.length ? `<h3>${e(title("check", area))}</h3><table>${all.map((x) => `<tr><td class="res ${x.result}">${resultWord[x.result]}</td><td><b>${e(x.title)}</b>${x.weight ? "" : " <span class=muted>· Not graded</span>"}<br>${e(x.detail)}${x.examples.length ? `<ul class=examples>${x.examples.map((y) => `<li>${e(y)}</li>`).join("")}</ul>` : ""}</td></tr>`).join("")}</table>` : "";
+      return all.length ? `<h3>${e(title("check", area))}</h3><table>${all.map((x) => `<tr><td class="res ${x.result}">${resultWord[x.result]}</td><td><b>${e(x.title)}</b>${x.weight ? "" : " <span class=muted>· Not graded</span>"}<br>${e(own(x.detail))}${x.examples.length ? `<ul class=examples>${x.examples.map((y) => `<li>${e(y)}</li>`).join("")}</ul>` : ""}</td></tr>`).join("")}</table>` : "";
     }).join("");
     section("Technical checks", `${squares(run)}${still ? rows : `<details><summary>Every check in words</summary>${rows}</details>`}`, `${checked ? `Checked by ${maker}: ${checked}` : w.serp ? `Checked by ${maker}: the ad’s words, the rules for ads and the landing page` : `Measured by ${maker} on ${plural(run.audit.pages.length, "page")}`}, separately from the ${w.many}.${score === null ? "" : ` Technical score: ${whole(score)} of 100.`}`);
   }

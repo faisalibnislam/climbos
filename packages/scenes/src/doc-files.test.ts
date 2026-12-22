@@ -18,6 +18,14 @@ describe("a document's words, as the runner hands them over", () => {
       expect(doc.sheets[0]!.blocks).toEqual([{ t: "h", text: "Hello", level: 1 }, { t: "p", text: "Picture not shown" }]);
     }
   });
+  it("hands on that a page was shortened and what stands in its headers and footers, and shows neither", () => {
+    const files = [json("doc.json", "a.docx", { ...DOC, trimmed: true, edges: "ada@larkfield.example" }), pic("pic-1.png", "a.docx")], offer = subject("proposal", "a.docx", DOCX);
+    expect(docFacts(offer, files)).toMatchObject({ trimmed: true, edges: "ada@larkfield.example" });
+    const { html, files: more } = scene(offer, files, "desktop");
+    expect([html, ...[...more.values()].map((f) => new TextDecoder().decode(f.bytes))].join("")).not.toContain("ada@");
+    const plain = docFacts(offer, [json("doc.json", "a.docx", { ...DOC, edges: 7 })])!;
+    expect([plain.trimmed, "edges" in plain]).toEqual([undefined, false]);
+  });
   it("gives nothing for a document it can't read, or another file's", () => {
     for (const bad of ["not json", "null", "[]", "{}", "[".repeat(200_000), { sheets: [] }]) expect(docOf([json("doc.json", "a.pptx", bad)], "a.pptx")).toBeNull();
     expect(docOf([json("doc.json", "a.pptx", DOC)], "b.pptx")).toBeNull();
@@ -62,6 +70,11 @@ describe("what the free checks are told about a document", () => {
     expect(docFacts(deck, [])).toBeNull();
     expect(docFacts(deck, pdf(3, null, () => ({ bytes: new Uint8Array(0) })))).toBeNull();
   });
+  it("keeps the place of a page that wasn't drawn, so the ones after it keep their numbers", () => {
+    const facts = docFacts(deck, pdf(4, [1, 2, 3, 4].map((n) => ({ text: `Slide ${n}`, smallest: 0.03 })), (n) => (n === 2 || n === 4 ? { bytes: new Uint8Array(0), late: true } : {})))!;
+    expect(facts).toMatchObject({ total: 4, shown: 2 });
+    expect(facts.sheets.map((s) => [s.text, s.words])).toEqual([["Slide 1", 2], ["", 0], ["Slide 3", 2]]);
+  });
   it("reads a PowerPoint or Word file's words, leaving out what climbOS wrote", () => {
     const facts = docFacts(subject("deck", "a.pptx", PPTX), [json("doc.json", "a.pptx", { ...DOC, total: 44 })])!;
     expect(facts).toMatchObject({ drawn: false, total: 44, shown: 2, scanned: false, embedded: 1, hidden: 1 });
@@ -72,22 +85,14 @@ describe("what the free checks are told about a document", () => {
   it("reads pasted text and an uploaded picture", () => {
     expect(docFacts(subject("proposal", "", "", { text: "# Offer\n\nWe build it for $4,800." }), [])).toMatchObject({ drawn: false, total: 1, shown: 1, sheets: [{ title: "Offer", words: 6 }] });
     expect(docFacts(subject("proposal"), [])).toBeNull();
+    expect(docFacts(subject("proposal", "", "", { text: "\u200b\n\n\u2060" }), [])).toBeNull();
     const one = subject("onePager", "a.png", "image/png"), file: SceneFile = { name: "a.png", mime: "image/png", bytes: png(40, 30) };
     expect(docFacts(one, [file])).toMatchObject({ drawn: true, total: 1, shown: 1, scanned: true });
     expect(docFacts(one, [{ ...file, bytes: SVG }])).toBeNull();
+    // A tall picture is shown, so its checks are made.
+    expect(docFacts(one, [{ ...file, bytes: png(1000, 9000) }])).toMatchObject({ shown: 1 });
   });
   it("has nothing to say about anything else", () => {
     for (const type of ["page", "newsletter", "searchAd", "socialAd", "jobPost", "pressRelease"] as const) expect(docFacts(subject(type, "", "", { text: "Words" }), []), type).toBeNull();
-  });
-});
-
-describe("the document scenes' frame", () => {
-  it("draws each document and job post as an empty page for now, with its title escaped", () => {
-    for (const type of ["deck", "proposal", "onePager", "jobPost"] as const) {
-      const s = scene(subject(type, "", "", { title: "<b>Offer</b>", text: "Words" }), [], "desktop", undefined, undefined, { place: 3 });
-      expect(s.html, type).toContain("<title>&lt;b&gt;Offer&lt;/b&gt;</title>");
-      expect(s.html, type).toContain("<main></main>");
-      expect(s.files.size, type).toBe(0);
-    }
   });
 });

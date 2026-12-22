@@ -1,7 +1,7 @@
 // climbOS's made-up pages have addresses of their own. Reports say in words what each page was, and never show the address.
 import { describe, expect, it } from "vitest";
 import raw from "../shared/examples.json" with { type: "json" };
-import { scenePage } from "./pages.ts";
+import { pageTold, scenePage } from "./pages.ts";
 import { fixPrompt, fixTask, goal, maps, pageMaps, pageOf, reportHtml, transcript, versusHtml } from "./index.ts";
 import { slidesHtml } from "./slides.ts";
 import { completed, type Run, type Setup, type Subject, type SubjectType } from "./types.ts";
@@ -23,6 +23,11 @@ const PATHS: [Subject, string[]][] = [
   [subject("coldEmail"), ["/", "/email", "/email/reply"]],
   [subject("searchAd", { fields: { headlines: "Boots", descriptions: "Warm", finalUrl: "https://larkfield.example" } }), ["/", "/ad/own", "/ad/own/site/2", "/ad/3", "/ad/3/site/1", "/result/2", "/search?q=boots"]],
   [subject("page", { text: "Come in" }), ["/"]],
+  [subject("deck"), ["/", "/s/2", "/all", "/end"]],
+  [subject("proposal"), ["/", "/p/2", "/contents"]],
+  [subject("onePager"), ["/", "/p/2"]],
+  [subject("jobPost"), ["/", "/job/own", "/job/own/apply", "/job/own/save", "/job/own/company", "/job/3"]],
+  [subject("pressRelease"), ["/", "/email", "/other/2"]],
 ];
 const walked = (s: Subject, paths: string[]): Run => {
   const { site: _site, audit: _audit, ...rest } = base, first = completed(base)[0]!.steps[0]!;
@@ -43,6 +48,12 @@ describe("what a made-up page is called", () => {
     expect(names(...PATHS[5]!)).toEqual(["The inbox", "The email", "Started a reply", "Sent a reply", "Reported it as spam", "Deleted it", "Opened a link in it", "Unsubscribed", "Another email"]);
     expect(names(...PATHS[7]!)).toEqual(["The results page", "Clicked the ad", "Clicked a link under the ad", "Another ad", "Another ad", "Another result", "Searched again"]);
   });
+  it("names a deck's slides, a document's pages and a job site's", () => {
+    expect(names(...PATHS[9]!)).toEqual(["Slide 1", "Slide 2", "The slide list", "After the last slide"]);
+    expect(names(...PATHS[10]!)).toEqual(["Page 1", "Page 2", "The contents list"]);
+    expect(names(...PATHS[12]!)).toEqual(["The job site", "Opened the post", "Started to apply", "Saved it", "Opened the company’s page", "Another job post"]);
+    expect(names(subject("deck"), ["/s/x"])).toEqual(["Another page"]);
+  });
   it("calls an uploaded page by its title, and never leaves an unknown address showing", () => {
     expect(names(subject("page"), ["/"])).toEqual(["Larkfield Boots"]);
     expect(names(subject("page", { title: " " }), ["/"])).toEqual(["The page"]);
@@ -55,7 +66,7 @@ describe("what a made-up page is called", () => {
 });
 
 describe("reports of made-up pages", () => {
-  const address = /climbos\.invalid|(?<![\w<])\/(?:own|ad|post|s|end|email|other|result|search|more|link|follow|message)(?:\/|\b)(?!>)/;
+  const address = /climbos\.invalid|(?<![\w<])\/(?:own|ad|post|s|end|email|other|result|search|more|link|follow|message|job|p|all|contents)(?:\/|\b)(?!>)/;
   /** Only what a reader sees: no tags and no styles. */
   const seen = (html: string) => html.replace(/<style>[\s\S]*?<\/style>/g, "").replace(/<[^>]*>/g, " ");
   it.each(PATHS)("shows no address of its own: $type", (s, paths) => {
@@ -67,15 +78,29 @@ describe("reports of made-up pages", () => {
     expect(pageOf(run, f)).toBe(scenePage(run.setup, `${HOST}${paths.at(-1)}`));
   });
   it("counts one row for each kind of page, and keeps a map for each screen", () => {
-    const run = walked(subject("socialPost"), ["/", "/post/1", "/post/2"]), html = reportHtml(run), rows = html.slice(html.indexOf("<div class=rf-pages>"), html.indexOf("Mood on each page") + 9000);
+    const run = walked(subject("socialPost"), ["/", "/post/1", "/post/2"]), html = reportHtml(run), rows = html.slice(html.indexOf("<div class=rf-pages>"), html.indexOf("Mood at each point") + 9000);
     expect(rows.match(/<b>Another post<\/b>/g)).toHaveLength(1);
     const mail = pageMaps(walked(subject("newsletter"), ["/", "/other/1", "/other/2"]));
     expect(mail.filter((m) => m.title === "Another email").length).toBeGreaterThanOrEqual(2);
     expect(new Set(mail.map((m) => m.key)).size).toBe(mail.length);
   });
+  it("says which link, email or result it was, by the words clicked or its number", () => {
+    const told = (s: Subject, steps: [string, string, string?][]) => { const r = walked(s, steps.map(([p]) => p)), v = r.visits.find((x) => x.steps.length)!; v.steps = v.steps.map((x, i) => ({ ...x, act: { ...x.act, action: (steps[i]![2] ?? "click") as never, target: steps[i]![1] } })); return v.steps.map(pageTold(r.setup, v)); };
+    expect(told(PATHS[5]![0], [["/", "Winter news"], ["/email", "Winter  checklist"], ["/email/link/3", "", "scroll_down"], ["/email/link/3", "Back"], ["/", "Rent is due"], ["/other/5", ""]])).toEqual(["The inbox", "The email", "Opened a link in it: “Winter checklist”", "Opened a link in it: “Winter checklist”", "The inbox", "Another email: “Rent is due”"]);
+    expect(told(PATHS[7]![0], [["/", ""], ["/result/2", "", "back"], ["/ad/own", ""], ["/ad/own/site/2", ""], ["/ad/3/site/1", ""]])).toEqual(["The results page", "Another result, number 2", "Clicked the ad", "Clicked a link under the ad, number 2", "Another ad, number 3"]);
+    // In a feed the words are enough, and a report's own names stay short.
+    expect(told(PATHS[0]![0], [["/", "Bakery post"], ["/post/3", ""]])).toEqual(["The feed", "Another post"]);
+  });
+  it("titles what a made-up page shows as points, and leaves a page's and a website's words alone", () => {
+    const post = reportHtml(walked(PATHS[1]![0], PATHS[1]![1])), mail = reportHtml(walked(...PATHS[5]!)), page = reportHtml(walked(subject("page", { text: "Come in" }), ["/"])), clicked = maps(walked(subject("page", { text: "Come in" }), ["/"]), () => undefined);
+    for (const h of [post, mail]) { expect(h).toContain("Mood at each point"); expect(h).not.toContain("Mood on each page"); }
+    expect(mail).toContain("What readers saw and clicked"); expect(mail).not.toContain("Where readers clicked");
+    expect(clicked).toContain("Where readers clicked"); expect(page).not.toContain("Mood at each point");
+    expect(reportHtml(base)).toContain("Where visitors clicked");
+  });
   it("tells the report's writer the words too, so it can't quote an address", () => {
     const v = walked(...PATHS[0]!).visits.find((x) => x.steps.length)!;
-    expect(transcript(v, undefined, undefined, undefined, undefined, (url) => scenePage(setup(PATHS[0]![0]), url))).toContain("[Liked it]");
+    expect(transcript(v, undefined, undefined, undefined, undefined, pageTold(setup(PATHS[0]![0]), v))).toContain("[Liked it]");
     expect(transcript(v)).toContain("[/own/like]");
   });
 });

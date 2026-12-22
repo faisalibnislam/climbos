@@ -12,7 +12,7 @@ type Asks = {
   signIns: { args: object; answer: string[] };
   removeSignIn: { args: { host: string }; answer: null };
   /** `pages` only from builds whose helper plays Page tests. */
-  info: { args: object; answer: { version: string; chatHelper: string; pages?: boolean; /** Its helper plays newsletter and cold email tests. */ emails?: boolean; /** And search ad tests. */ ads?: boolean; /** It plays the second group that confirms findings. */ confirm?: boolean; /** The people of a panel are told what they remember, and leave a memory. */ panels?: boolean; /** People who use a screen reader hear the page there. */ screenReader?: boolean; /** The app has a Go menu with Back and Forward, so the page leaves ⌘[ and ⌘] to it. */ goMenu?: boolean } };
+  info: { args: object; answer: { version: string; chatHelper: string; pages?: boolean; /** Its helper plays newsletter and cold email tests. */ emails?: boolean; /** And search ad tests. */ ads?: boolean; /** And deck, proposal, one-pager, press release and job post tests. */ docs?: boolean; /** It plays people who use a screen reader. */ screenReader?: boolean; /** It plays the second group that confirms findings. */ confirm?: boolean; /** The people of a panel are told what they remember, and leave a memory. */ panels?: boolean; /** The app has a Go menu with Back and Forward, so the page leaves ⌘[ and ⌘] to it. */ goMenu?: boolean } };
   /** Adds climbOS to a chat app's own settings on this Mac. 1.7.0 answers true and knows only `{ app: "claude" }`. */
   connectChat: { args: { app: "claude" } | { target: string }; answer: boolean | { path: string; backup: string | null; label: string; how?: "cli" | "file" | "unchanged"; state?: ChatTarget["state"] } };
   /** Every chat app settings file on this Mac, and whether climbOS is in it. From 1.7.1. */
@@ -35,9 +35,10 @@ export const useMac = () => useSyncExternalStore(never, () => handler() !== unde
 
 /** What the Mac app says of itself, asked once per page load. Undefined until it answers, null in a browser or when it can't say. */
 let infoAsked: Promise<Asks["info"]["answer"] | null> | null = null;
+const askInfo = () => (infoAsked ??= askMac("info", {}).then((i) => i, () => null));
 export function useMacInfo() {
   const mac = useMac(), [info, setInfo] = useState<Asks["info"]["answer"] | null | undefined>(undefined);
-  useEffect(() => { if (!mac) return; infoAsked ??= askMac("info", {}).then((i) => i, () => null); void infoAsked.then(setInfo); }, [mac]);
+  useEffect(() => { if (!mac) return; void askInfo().then(setInfo); }, [mac]);
   return mac ? info : null;
 }
 
@@ -66,15 +67,14 @@ export function onCommand(work: (c: Command) => void) {
   return () => removeEventListener("climbos", hear);
 }
 type ChatStart = { url?: string; visitors?: number; mode?: "blind" | "motivation" | "task"; task?: string; devices?: "mixed" | "desktop" | "phone"; visitor_set?: string; visitor_sets?: string[] };
-/** Whether this copy of the Mac app plays people who use a screen reader. The server refuses a test with them when it doesn't. */
-const playsScreenReader = async () => (await (infoAsked ??= askMac("info", {}).then((i) => i, () => null)))?.screenReader === true || undefined;
 /** A chat app on this Mac asked for a test and will play the visitors itself. Answers null when it started, or why it couldn't. */
 export async function startForChat(team: TeamId, sets: { id: string; name: string }[], app: string, a: ChatStart): Promise<{ problem: string } | { uuid: string }> {
   try {
     const find = (name: string | undefined) => { const wanted = name?.trim().toLowerCase(); return wanted ? sets.find((s) => s.name.toLowerCase() === wanted) : sets[0]; };
     const names = Array.isArray(a.visitor_sets) ? a.visitor_sets.map(String).filter(Boolean) : [], chosen = names.length > 1 ? names.map(find) : [find(a.visitor_set ?? names[0])];
     if (chosen.some((s) => !s)) return { problem: `There is no visitor set with that name. The sets are: ${sets.map((s) => s.name).join("; ")}.` };
-    const common = { team, chat: app, url: String(a.url ?? ""), mode: a.mode, task: a.task, devices: a.devices, count: Math.min(50, Math.max(1, Math.round(Number(a.visitors ?? 3)) || 3)), macScreenReader: await playsScreenReader() };
+    const info = await askInfo();
+    const common = { team, chat: app, macScreenReader: info?.screenReader === true || undefined, url: String(a.url ?? ""), mode: a.mode, task: a.task, devices: a.devices, count: Math.min(50, Math.max(1, Math.round(Number(a.visitors ?? 3)) || 3)) };
     // An audience test: one test per group, played one after another. The chat app gets the next one from next_job.
     const first = chosen.length > 1 ? (await call("tests.startAudiences", { ...common, sets: chosen.map((s) => s!.id) })).runs[0]! : (await call("tests.start", { ...common, place: "mac", set: chosen[0]!.id })).uuid;
     await playHere(team, first);

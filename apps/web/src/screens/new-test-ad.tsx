@@ -46,7 +46,7 @@ export const Labelled = ({ title, count, children }: { title: string; count?: Re
   <label className="flex min-w-0 flex-col gap-1"><span aria-hidden="true" className="flex items-baseline justify-between gap-3"><span className="text-ui font-medium">{title}</span>{count}</span>{children}</label>
 );
 /** How long a text is, as Google counts it, next to how long it may be. */
-const Count = ({ text, limit }: { text: string; limit: number }) => { const n = adLength(text); return <span className={cx("shrink-0 text-meta tabular-nums", n > limit ? "font-medium text-red" : "text-fg-2")}>{n}/{limit}</span>; };
+const Count = ({ text, limit, measure = adLength }: { text: string; limit: number; measure?: (t: string) => number }) => { const n = measure(text); return <span className={cx("shrink-0 text-meta tabular-nums", n > limit ? "font-medium text-red" : "text-fg-2")}>{n}/{limit}</span>; };
 /** A one-line field with its length once something is typed. It is never cut off: the free checks say what is too long. */
 function Counted({ title, label = title, value, limit, onChange, placeholder }: { title: string; label?: string; value: string; limit: number; onChange: (v: string) => void; placeholder?: string }) {
   const text = oneLine(value);
@@ -54,14 +54,14 @@ function Counted({ title, label = title, value, limit, onChange, placeholder }: 
 }
 
 /** One item per line, however the list was pasted. The box keeps what was typed; under it each item shows how long it is, and how many there are. */
-export function LinesField({ label, value, onChange, limit, most, note, title = label, rows = 4, placeholder }: { label: string; value: string; onChange: (v: string) => void; limit: number; most: number; note?: string; title?: string; rows?: number; placeholder?: string }) {
+export function LinesField({ label, value, onChange, limit, most, note, title = label, rows = 4, placeholder, measure }: { label: string; value: string; onChange: (v: string) => void; limit: number; most: number; note?: string; title?: string; rows?: number; placeholder?: string; /** How a line is measured, when it isn’t as Google does. */ measure?: (t: string) => number }) {
   const lines = linesOf(value), shown = lines.slice(0, most + 5);
   return (
     <div className="flex flex-col gap-1.5">
       <Labelled title={title}><TextArea label={label} rows={rows} placeholder={placeholder} value={value} onChange={onChange} /></Labelled>
       <div className="flex items-baseline justify-between gap-4 text-meta text-fg-2"><p className="min-w-0">{note}</p><span className={cx("shrink-0 tabular-nums", lines.length > most && "font-medium text-red")}>{lines.length} of {most}</span></div>
       {shown.length > 0 && <ol aria-label={`Length of each line in ${label}`} className="flex flex-col gap-0.5">
-        {shown.map((text, n) => <li key={n} className="flex items-baseline justify-between gap-4 text-meta"><span dir="auto" className="min-w-0 truncate text-fg-2">{text}</span><Count text={text} limit={limit} /></li>)}
+        {shown.map((text, n) => <li key={n} className="flex items-baseline justify-between gap-4 text-meta"><span dir="auto" className="min-w-0 truncate text-fg-2">{text}</span><Count text={text} limit={limit} measure={measure} /></li>)}
       </ol>}
       {lines.length > shown.length && <p className="text-meta text-fg-2">And {lines.length - shown.length} more</p>}
     </div>

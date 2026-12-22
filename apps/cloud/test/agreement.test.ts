@@ -120,3 +120,25 @@ test("versions of a press release are compared by opens, as a cold email's are",
   // A document has no such count, so its grade decides.
   expect(preferredSide([side(0, "deck", 3, 90), side(1, "deck", 7, 60)])).toBe(0);
 });
+
+describe("versions of a job post", () => {
+  const ids = (s: string) => [...s], side = (n: number, did: string, row: string | undefined, o: { score?: number; counted?: string } = {}) => ({ side: n, subject: "jobPost", score: o.score, signals: { people: 10, clicked: did.length, acted: 0, ...(row === undefined ? {} : { row }), who: { counted: ids(o.counted ?? "0123456789"), did: ids(did) } } });
+  test("go by who opened them, among the same people", () => {
+    expect(preferredSide([side(0, "0123", "a", { score: 90 }), side(1, "45", "b", { score: 10, counted: "456789" })])).toBe(1);
+  });
+  test("have no preferred side when the one that led looks like another in the list", () => {
+    expect(preferredSide([side(0, "0", "a"), side(1, "012345", "a")])).toBeNull();
+    expect(preferredSide([side(0, "0", "a"), side(1, "012345", "a"), side(2, "", "b")])).toBeNull();
+    expect(preferredSide([side(0, "0", "a"), side(1, "", "a"), side(2, "012345", "b")])).toBe(2);
+  });
+  test("have none either when a side doesn't say what it looked like, whatever the grades", () => {
+    expect(preferredSide([side(0, "0", undefined), side(1, "012345", "a")])).toBeNull();
+    expect(preferredSide([{ side: 0, subject: "jobPost", score: 90 }, side(1, "012345", "a", { score: 10 })])).toBeNull();
+    expect(preferredSide([{ side: 0, subject: "jobPost", score: 90 }, { side: 1, subject: "jobPost", score: 10 }])).toBeNull();
+    // Two different kinds go by the grade, as the page does.
+    expect(preferredSide([{ side: 0, subject: "deck", score: 90 }, side(1, "012345", "a", { score: 10 })])).toBe(0);
+  });
+  test("are refused with a row that isn't a short key", () => {
+    expect([soundSignals({ people: 1, acted: 0, row: "1x2y3z4" }), soundSignals({ people: 1, acted: 0, row: "x".repeat(33) })]).toEqual([true, false]);
+  });
+});

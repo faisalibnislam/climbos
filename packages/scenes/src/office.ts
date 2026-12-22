@@ -19,22 +19,26 @@ export function isPdf(bytes: Uint8Array): boolean {
 
 /** `at` is where the packed bytes start in the file and `packed` how many there are; both lie inside it. `size` is only what the directory claims they unpack to. `method` is 0 for stored and 8 for deflated. */
 export type ZipPart = { name: string; method: number; packed: number; size: number; at: number; locked: boolean };
-type Refused = "unknown" | "damaged" | "large";
+type Refused = "unknown" | "damaged" | "large" | "zip64";
 
 const END = 0x06054b50, ROW = 0x02014b50, LOCAL = 0x04034b50, END_BYTES = 22, MOST_COMMENT = 65_535, AES = 99;
-// A size or count of all ones says the real one is in a zip64 record, which a file of 25 MB never needs.
+// A size or count of all ones says the real one is in a zip64 record, which nothing here reads, as a file of 25 MB never needs one.
 const ALL32 = 0xffffffff, ALL16 = 0xffff;
 
 function walk(bytes: Uint8Array): ZipPart[] | Refused {
   if (!startsWith(bytes, ZIP)) return "unknown";
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength), u16 = (at: number) => view.getUint16(at, true), u32 = (at: number) => view.getUint32(at, true);
-  // The record ends the file, but for a comment of the length it gives.
-  let end = bytes.length - END_BYTES;
-  const first = Math.max(0, end - MOST_COMMENT);
-  while (end >= first && !(u32(end) === END && end + END_BYTES + u16(end + 20) === bytes.length)) end--;
+  // The record ends the file, but for a comment of the length it gives and the zeros some storage pads a file with.
+  let last = bytes.length;
+  while (last > 0 && bytes[last - 1] === 0) last--;
+  // Its own last bytes can be zeros too, so it may reach past what is left.
+  let end = Math.min(bytes.length - END_BYTES, last);
+  const first = Math.max(0, end - MOST_COMMENT - END_BYTES), ends = (at: number) => { const to = at + END_BYTES + u16(at + 20); return to >= last && to <= bytes.length; };
+  while (end >= first && !(u32(end) === END && ends(end))) end--;
   if (end < first) return "damaged";
   const count = u16(end + 10), long = u32(end + 12), from = u32(end + 16);
-  if (count === ALL16 || long === ALL32 || from === ALL32 || count > MOST_PARTS) return "large";
+  if (count === ALL16 || long === ALL32 || from === ALL32) return "zip64";
+  if (count > MOST_PARTS) return "large";
   if (u16(end + 4) !== 0 || u16(end + 6) !== 0 || u16(end + 8) !== count) return "unknown";
   if (from + long > end) return "damaged";
 
@@ -45,10 +49,10 @@ function walk(bytes: Uint8Array): ZipPart[] | Refused {
     const flags = u16(row + 8), method = u16(row + 10), packed = u32(row + 20), size = u32(row + 24), length = u16(row + 28), local = u32(row + 42);
     const next = row + 46 + length + u16(row + 30) + u16(row + 32);
     if (next > from + long) return "damaged";
-    if (packed === ALL32 || size === ALL32 || local === ALL32) return "large";
+    if (packed === ALL32 || size === ALL32 || local === ALL32) return "zip64";
     if (u16(row + 34) !== 0) return "unknown";
     const name = text.decode(bytes.subarray(row + 46, row + 46 + length));
-    if (!name || name.includes("..") || name.startsWith("/") || /[\\\0]/.test(name)) return "unknown";
+    if (!name || name.split("/").includes("..") || name.startsWith("/") || /[\\\0]/.test(name)) return "unknown";
     // Two parts of one name could be read as one by us and as the other by PowerPoint, which doesn't tell capitals apart.
     const same = name.toLowerCase();
     if (names.has(same)) return "damaged";
@@ -75,13 +79,16 @@ export function zipParts(bytes: Uint8Array): ZipPart[] | null {
   return typeof parts === "string" ? null : parts;
 }
 
-export type OfficeInfo = { kind: "pptx" | "docx"; sheets: number; parts: number; unpacked: number; macros: boolean; embedded: number; locked: boolean };
+/** `main` is the part that holds the slides' order or the document's words. */
+export type OfficeInfo = { kind: "pptx" | "docx"; main: string; sheets: number; parts: number; unpacked: number; macros: boolean; embedded: number; locked: boolean };
 
+// Word for the web calls its main part document2.xml.
+const MAIN = /^(?:ppt\/presentation|word\/document\d*)\.xml$/;
 function infoOf(parts: ZipPart[]): OfficeInfo | null {
-  const has = (name: string) => parts.some((p) => p.name === name), deck = has("ppt/presentation.xml");
-  if (deck === has("word/document.xml")) return null;
+  const mains = parts.filter((p) => MAIN.test(p.name)), main = mains[0]?.name;
+  if (!main || mains.length > 1) return null;
   return {
-    kind: deck ? "pptx" : "docx", sheets: parts.filter((p) => /^ppt\/slides\/slide\d+\.xml$/.test(p.name)).length, parts: parts.length, unpacked: parts.reduce((sum, p) => sum + p.size, 0),
+    kind: main.startsWith("ppt/") ? "pptx" : "docx", main, sheets: parts.filter((p) => /^ppt\/slides\/slide\d+\.xml$/.test(p.name)).length, parts: parts.length, unpacked: parts.reduce((sum, p) => sum + p.size, 0),
     macros: parts.some((p) => /(?:vbaProject\.bin|vbaData\.xml)$/i.test(p.name)), embedded: parts.filter((p) => !p.name.endsWith("/") && /(?:^|\/)(?:embeddings\/|oleObject[^/]*$)/i.test(p.name)).length,
     locked: parts.some((p) => p.locked),
   };
@@ -92,10 +99,13 @@ export function officeInfo(bytes: Uint8Array): OfficeInfo | null {
   return parts && infoOf(parts);
 }
 
-const TEXTS = { pptx: /^(?:\[Content_Types\]\.xml|ppt\/presentation\.xml|ppt\/_rels\/presentation\.xml\.rels|ppt\/slides\/slide\d+\.xml|ppt\/slides\/_rels\/slide\d+\.xml\.rels)$/, docx: /^(?:\[Content_Types\]\.xml|word\/(?:document|styles|numbering)\.xml|word\/_rels\/document\.xml\.rels)$/ };
+const TEXTS = { pptx: /^(?:\[Content_Types\]\.xml|ppt\/slides\/slide\d+\.xml|ppt\/slides\/_rels\/slide\d+\.xml\.rels)$/, docx: /^(?:\[Content_Types\]\.xml|word\/(?:styles|numbering|header|footer)\d*\.xml)$/ };
 const PICTURES = { pptx: /^ppt\/media\/.+\.(?:png|jpe?g|gif|webp)$/i, docx: /^word\/media\/.+\.(?:png|jpe?g|gif|webp)$/i };
 /** The parts the runner may unpack, and no others: never notes, comments, macros, embedded files or custom XML. */
-export const wanted = (parts: ZipPart[], kind: OfficeInfo["kind"]): ZipPart[] => parts.filter((p) => TEXTS[kind].test(p.name) || (PICTURES[kind].test(p.name) && p.packed <= MOST_PACKED_PICTURE));
+export function wanted(parts: ZipPart[], kind: OfficeInfo["kind"]): ZipPart[] {
+  const main = parts.find((p) => MAIN.test(p.name) && p.name.startsWith(kind === "pptx" ? "ppt/" : "word/"))?.name, links = main?.replace(/^(.*\/)(.*)$/, "$1_rels/$2.rels");
+  return parts.filter((p) => p.name === main || p.name === links || TEXTS[kind].test(p.name) || (PICTURES[kind].test(p.name) && p.packed <= MOST_PACKED_PICTURE));
+}
 
 const INSTEAD = {
   any: "a .pptx or .docx saved from PowerPoint, Keynote, Google Slides, Word or Google Docs",
@@ -109,6 +119,7 @@ export function officeRefusal(bytes: Uint8Array, name: string, want: OfficeInfo[
   const parts = walk(bytes);
   if (parts === "damaged") return damaged;
   if (parts === "large") return large;
+  if (parts === "zip64") return `${file} is saved in a way climbOS can’t open. Save it again, or export a PDF.`;
   const info = parts === "unknown" ? null : infoOf(parts);
   if (parts === "unknown" || !info || (want !== "any" && info.kind !== want)) return `${file} isn’t a file climbOS can read here. Upload a PDF, or ${INSTEAD[want]}.`;
   if (info.macros) return `${file} contains macros. Save it without them, or export a PDF.`;

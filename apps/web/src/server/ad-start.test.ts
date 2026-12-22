@@ -348,6 +348,16 @@ describe("a start that fails late", () => {
     expect(pageIn("runs.create")[0]).toBeTruthy();
   });
 
+  test("and one that takes too long to keep doesn't hold it up", async () => {
+    vi.useFakeTimers();
+    const usual = vi.mocked(cloud).getMockImplementation()!;
+    vi.mocked(cloud).mockImplementation((async (name: string, args: never) => (name === "runs.keepPage" ? await new Promise(() => {}) : await usual(name as never, args))) as never);
+    const made = startTest(web1, ad(), start);
+    await vi.advanceTimersByTimeAsync(3000);
+    await made;
+    expect(pageIn("runs.create")[0]).toBeTruthy();
+  });
+
   test("a website start still sends create once and frees nothing", async () => {
     creates.push(lost());
     expect(await failure(startTest(web1, { url: "larkfield.example" }, start))).toMatch(/couldn’t be reached/);

@@ -5,21 +5,29 @@ import { typeLook, type Words } from "./test-types";
 
 export type Measure = "winner" | "openRate" | "clickRate" | "replyRate" | "conversionRate" | "engagementRate" | "other";
 const NAME: Record<Measure, string> = { winner: "Which side won", openRate: "Open rate", clickRate: "Click rate", replyRate: "Reply rate", conversionRate: "Conversion rate", engagementRate: "Engagement rate", other: "Something else" };
-const RATES: Partial<Record<SubjectType, Measure[]>> = { newsletter: ["openRate", "clickRate"], coldEmail: ["openRate", "replyRate", "clickRate"], searchAd: ["clickRate", "conversionRate"], socialAd: ["clickRate", "engagementRate", "conversionRate"], socialPost: ["engagementRate", "clickRate"], banner: ["clickRate"], profile: [], prototype: [] };
+/** A deal, a signature and what someone remembers come with no rate to copy from anywhere. */
+const NO_NUMBER = { deck: [], proposal: [], onePager: [] } satisfies Partial<Record<SubjectType, Measure[]>>;
+const RATES: Partial<Record<SubjectType, Measure[]>> = { newsletter: ["openRate", "clickRate"], coldEmail: ["openRate", "replyRate", "clickRate"], searchAd: ["clickRate", "conversionRate"], socialAd: ["clickRate", "engagementRate", "conversionRate"], socialPost: ["engagementRate", "clickRate"], banner: ["clickRate"], profile: [], prototype: [], pressRelease: ["openRate", "replyRate"], jobPost: ["clickRate"], ...NO_NUMBER };
 /** The types whose click rate goes by the name ads use. */
 const ADS: SubjectType[] = ["searchAd", "socialAd", "banner"];
 export const isRate = (m: Measure) => m.endsWith("Rate");
 
 /** `sides` is how many sides there are to choose between. An ad and its landing page are two steps, so they have none. */
 export const measuresFor = (type: SubjectType, sides: number): Measure[] => [...(sides >= 2 ? ["winner" as const] : []), ...(RATES[type] ?? ["conversionRate" as const]), "other"];
-export const measureName = (m: Measure, type: SubjectType) => (m === "clickRate" && ADS.includes(type) ? "Click-through rate" : NAME[m]);
+export const measureName = (m: Measure, type: SubjectType) => (m === "clickRate" && ADS.includes(type) ? "Click-through rate" : m === "clickRate" && type === "jobPost" ? "Opened the post" : NAME[m]);
+/** What the Real results card says before anything is added. */
+export function nothingYet(type: SubjectType, sides: number): string {
+  const first = measuresFor(type, sides)[0]!;
+  if (first === "other" && type in NO_NUMBER) return "There is no number to enter for this type yet.";
+  return `Add what happened once the real thing ran${first === "other" ? "" : `, such as ${first === "winner" ? "which side won" : type === "jobPost" ? "how many opened the post" : `the ${measureName(first, type).toLowerCase()}`}`}.`;
+}
 
 /** What this test's simulated people did, beside a real rate. Null when the test doesn't say. */
 export function simLine(m: Measure, signals: Signals | null, words: Words): string | null {
   const key = SIM_OF[m], count = key ? signals?.[key] : undefined;
   if (!signals || !key || count === undefined || signals.people < 1) return null;
   // Only an email's people open something first, and only a feed's can like or share. An article has readers and banners. Otherwise the click was on the ad itself.
-  const clicked = signals.opened !== undefined ? "clicked a link" : signals.engaged !== undefined ? "tapped through" : words.one === "reader" ? "clicked a banner" : "clicked the ad";
+  const clicked = signals.opened !== undefined ? "clicked a link" : signals.engaged !== undefined ? "tapped through" : words.one === "reader" ? "clicked a banner" : words.one === "job seeker" ? "opened the post" : "clicked the ad";
   const did = { opened: "opened it", clicked, replied: "replied", engaged: "liked, commented or shared", acted: "said they would act now" }[key];
   return `In this test, ${count} of ${signals.people} ${signals.people === 1 ? words.one : words.many} ${did}.`;
 }

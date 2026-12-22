@@ -6,9 +6,10 @@ import { quickFigures } from "./quick.ts";
 import { compare, groupRows, scorecard, stats, technical, type GroupKind } from "./scoring.ts";
 import { faceOf } from "./faces.ts";
 import { conditions } from "./prompts.ts";
-import { hiddenAs, kindOf } from "./kinds/index.ts";
+import { hiddenAs, kindOf, leaveTitle } from "./kinds/index.ts";
 import { inboxActs, inboxSummary } from "./inbox.ts";
 import { actedOnIt, adActs, adSummary, grasped, judged, noGrade, noticedAd } from "./ad.ts";
+import { boardSummary } from "./docActs.ts";
 import { mainAct } from "./social.ts";
 import { scenePage } from "./pages.ts";
 import { completed, hostOf, ids, isComplete, nameOf, isFriction, title, type Act, type CheckArea, type Finding, type Leave, type Mood, type Persona, type Run, type Visit } from "./types.ts";
@@ -17,14 +18,14 @@ export const escapeHtml = (s: string) => s.replaceAll("&", "&amp;").replaceAll("
 const e = escapeHtml;
 /** The words a report uses for what was tested and who tested it. A website keeps the words it always had. */
 export const reportWords = (run: Run) => {
-  const k = kindOf(run.setup), site = k.type === "website", it = hiddenAs(k), feed = k.scene === "feed", article = k.scene === "article";
+  const k = kindOf(run.setup), site = k.type === "website", it = hiddenAs(k), feed = k.scene === "feed", article = k.scene === "article", board = k.scene === "board";
   return {
     thing: site ? "site" : k.noun, Thing: site ? "Website" : k.noun.charAt(0).toUpperCase() + k.noun.slice(1),
     simulated: site ? "simulated visitor" : `simulated ${k.reader}`, People: site ? "Visitors" : k.readers.charAt(0).toUpperCase() + k.readers.slice(1),
     /** Rated 4 or 5 on coming back. For an email, that is opening the sender's next one. */
-    back: k.inbox ? "would open the next one" : k.serp ? "would click its ads again" : feed ? "would stop on its next one" : article ? "would notice its next ad" : "would come back",
+    back: k.inbox ? "would open the next one" : k.serp ? "would click its ads again" : feed ? "would stop on its next one" : article ? "would notice its next ad" : board ? "would open its company’s next post" : "would come back",
     /** What the people who got it could do. Someone who never noticed an ad can't say what it offers, which isn't the same as not understanding it. */
-    got: it ? (it === "ad" ? "could say what the ad offers" : "could say what the post was for") : `understood what the ${site ? "site" : k.noun} is for`,
+    got: it ? (it === "ad" ? "could say what the ad offers" : board ? "could say what the job is" : "could say what the post was for") : `understood what the ${site ? "site" : k.noun} is for`,
     /** A website test, whose words never change. */
     site,
     /** Read in an inbox, where the one stopped button is a reply's Send. */
@@ -44,7 +45,7 @@ export const reportWords = (run: Run) => {
     /** A step that ends the visit. An email's readers leave the inbox it sits in. */
     left: site ? "Left the site" : k.inbox ? "Left the inbox" : k.serp ? "Left the results page" : `Left the ${k.place ?? k.noun}`,
     /** The fourth rating, the one on coming back. */
-    again: k.inbox ? "Would open the next one" : k.serp ? "Would click its ads again" : feed ? "Would stop on its next one" : article ? "Would notice its next ad" : "Worth returning to",
+    again: k.inbox ? "Would open the next one" : k.serp ? "Would click its ads again" : feed ? "Would stop on its next one" : article ? "Would notice its next ad" : board ? "Would open its next post" : "Worth returning to",
     caveat: k.caveat,
   };
 };
@@ -131,7 +132,7 @@ function glance(run: Run) {
   const mail = w.inbox ? inboxSummary(run) : null, others = done.reduce((sum, v) => sum + inboxActs(v).others, 0) / Math.max(n, 1);
   // An ad's searchers see one results page, and the only button stopped there is the search button.
   const ads = w.serp ? adSummary(run) : null, opened = done.reduce((sum, v) => { const a = w.serp ? adActs(v) : null; return sum + (a ? a.competitors + a.organic : 0); }, 0) / Math.max(n, 1);
-  const act = mainAct(run), able = judged(run), m = able.length, again = able.filter((v) => v.interview!.would_return >= 4).length, plain: [string, string][] = [
+  const jobs = boardSummary(run), act = mainAct(run) ?? (jobs && ([`${jobs.applied} of ${n}`, "started to apply"] as [string, string])), able = judged(run), m = able.length, again = able.filter((v) => v.interview!.would_return >= 4).length, plain: [string, string][] = [
     mail ? [one(others), "other emails opened, on average"] : ads ? [one(opened), "other ads and results opened, on average"] : [one(t.averagePages), "pages seen, on average"], [one(t.averageSteps), "actions taken, on average"], [`${t.deadClicks} of ${t.clicks}`, "clicks seemed to do nothing"], mail ? [`${mail.replied} of ${n}`, "pressed Send on a reply"] : ads ? [`${ads.searchedAgain} of ${n}`, "searched again"] : act ?? [`${t.reachedFinal} of ${n}`, "pressed a final button, such as Sign up"],
   ];
   return `<section class="rf-block rf-glance" aria-label="At a glance"><div class=rf-facts>${m ? people(grasped(run).length, m, w.got, "good", ofJudged(run)) : ""}${people(t.friction, n, "left because something was hard", "bad")}${m ? people(again, m, w.back, "good", ofJudged(run)) : ""}</div><dl class=rf-plain>${plain.map(([v, l]) => `<div><dt>${e(l)}</dt><dd>${v}</dd></div>`).join("")}</dl></section>`;
@@ -151,7 +152,7 @@ function fixFirst(run: Run) {
 
 const LEVEL: Record<Mood, number> = { delighted: 0, interested: 0.5, neutral: 1.5, bored: 2.2, confused: 2.5, suspicious: 2.6, frustrated: 3 };
 const stepLink = (v: Visit, i: number) => `#${v.id}-${i + 1}`;
-function journey(v: Visit, most: number, still: boolean, from: FaceSource | undefined, left: string) {
+function journey(v: Visit, most: number, still: boolean, from: FaceSource | undefined, left: string, why: string) {
   const x = (i: number) => ((i + 0.5) / most) * 100, y = (m: Mood) => (LEVEL[m] / 3) * 100, p = v.persona;
   const line = v.steps.map((s, i) => `${one(x(i))},${one(y(s.act.mood))}`).join(" ");
   const beads = v.steps.map((s, i) => {
@@ -160,13 +161,13 @@ function journey(v: Visit, most: number, still: boolean, from: FaceSource | unde
     return still ? `<span class=rf-bead style="${at}">${inside}</span>` : `<a class="rf-bead${i >= most / 2 ? " rf-late" : ""}" href="${stepLink(v, i)}" style="${at}" aria-label="${e(`${p.name}, ${says}, ${s.act.mood}`)}">${inside}<span class=rf-tip><b>${e(says)}</b>${e(s.act.comment)}${s.nothingHappened ? "<em>Nothing visible happened.</em>" : ""}${s.stoppedAt != null ? "<em>Stopped before it was sent.</em>" : ""}</span></a>`;
   }).join("");
   const tone = leaveTone(v.leaveReason);
-  return `<div class=rf-row><div class=rf-who>${portrait(p, from)}<span><b>${e(p.name)}</b><small>${p.age}, ${e(title("device", v.device).toLowerCase())}</small></span></div><div class=rf-path><svg viewBox="0 0 100 100" preserveAspectRatio=none aria-hidden=true><line x1=0 x2=100 y1=50 y2=50 /><polyline points="${line}"/></svg>${beads}</div><div class=rf-end>${mark(tone)}<span>${e(title("leave", v.leaveReason))}</span></div></div>`;
+  return `<div class=rf-row><div class=rf-who>${portrait(p, from)}<span><b>${e(p.name)}</b><small>${p.age}, ${e(title("device", v.device).toLowerCase())}</small></span></div><div class=rf-path><svg viewBox="0 0 100 100" preserveAspectRatio=none aria-hidden=true><line x1=0 x2=100 y1=50 y2=50 /><polyline points="${line}"/></svg>${beads}</div><div class=rf-end>${mark(tone)}<span>${e(why)}</span></div></div>`;
 }
 /** Every visit as a line that rises and falls with the visitor's mood. */
 function journeys(run: Run, still: boolean, from?: FaceSource) {
   const done = completed(run).filter((v) => v.steps.length), most = Math.max(1, ...done.map((v) => v.steps.length)), w = reportWords(run), site = w.site;
   if (!done.length) return "";
-  const rows = done.map((v) => journey(v, most, still, from, w.left)), more = rows.slice(12);
+  const rows = done.map((v) => journey(v, most, still, from, w.left, leaveTitle(run.setup, v.leaveReason))), more = rows.slice(12);
   const key = `<ul class=rf-key><li>${mark("good")}Interested or delighted</li><li>${mark("mid")}Neutral</li><li>${mark("bad")}Confused, annoyed, bored or suspicious</li>${done.some((v) => v.steps.some((s) => s.nothingHappened)) ? "<li><i class=rf-dead>×</i>A click that did nothing</li>" : ""}${done.some((v) => v.steps.some((s) => s.stoppedAt != null)) ? `<li><span class=rf-bead>${mark("good")}<i class=rf-flag></i></span>${w.pressed}</li>` : ""}</ul>`;
   return block(site ? "How each visit went" : `How each ${w.one} got on`, `Left to right, one mark for each action. The line climbs when the ${w.one} likes what they see and drops when something goes wrong.${still ? "" : " Point at a mark to read what they thought, or click it to see the step."}`,
     `${key}<div class="rf-journeys${most > 22 ? " rf-tight" : ""}">${rows.slice(0, 12).join("")}${more.length ? (still ? more.join("") : `<details><summary>${plural(more.length, site ? "more visit" : `more ${w.one}`)}</summary>${more.join("")}</details>`) : ""}</div>`);
@@ -178,7 +179,7 @@ function units(rows: [string, number, Tone][], of: number) {
 }
 function endings(run: Run) {
   const t = stats(run), m = judged(run).length, note = m === t.visitors ? "" : m ? `${ofJudged(run)[0]!.toUpperCase()}${ofJudged(run).slice(1)}.` : `Nobody noticed the ${reportWords(run).it}.`;
-  return `<div class="rf-pair">${block("Why they left", "", units(t.leaveReasons.map((r) => [title("leave", r.reason), r.count, leaveTone(r.reason)]), t.visitors))}${block("Would they act?", note, m ? units(t.intents.map((r) => [title("intent", r.intent), r.count, r.intent === "act_now" ? "good" : r.intent === "no" ? "bad" : "mid"]), t.visitors) : "")}</div>`;
+  return `<div class="rf-pair">${block("Why they left", "", units(t.leaveReasons.map((r) => [leaveTitle(run.setup, r.reason), r.count, leaveTone(r.reason)]), t.visitors))}${block("Would they act?", note, m ? units(t.intents.map((r) => [title("intent", r.intent), r.count, r.intent === "act_now" ? "good" : r.intent === "no" ? "bad" : "mid"]), t.visitors) : "")}</div>`;
 }
 
 /** Which pages lift people's mood and which spoil it. */
@@ -198,7 +199,7 @@ function pages(run: Run) {
     const total = p.n.good + p.n.mid + p.n.bad;
     return `<div><span class=rf-page><b>${e(p.name)}</b>${p.path ? `<small>${e(p.path)}</small>` : ""}</span><span class=rf-stack role=img aria-label="${p.n.good} good, ${p.n.mid} neutral and ${p.n.bad} bad moments">${(["good", "mid", "bad"] as const).map((t) => (p.n[t] ? `<i class="rf-${t}" style="flex:${p.n[t]}">${p.n[t] / total >= 0.08 ? p.n[t] : ""}</i>` : "")).join("")}</span><small>${plural(p.who.size, w.one)}${p.dead ? `, ${plural(p.dead, "dead click")}` : ""}</small></div>`;
   };
-  return block("Mood on each page", `Every action counted by how the ${w.one} felt: good on the left, neutral in the middle, bad on the right.`, `<div class=rf-pages>${all.map(row).join("")}</div>`);
+  return block(scenePage(run.setup, run.setup.url) && kindOf(run.setup).type !== "page" ? "Mood at each point" : "Mood on each page", `Every action counted by how the ${w.one} felt: good on the left, neutral in the middle, bad on the right.`, `<div class=rf-pages>${all.map(row).join("")}</div>`);
 }
 
 function grades(run: Run) {

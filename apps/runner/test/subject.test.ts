@@ -236,7 +236,7 @@ describe("PDF pages", () => {
     expect([pages.length, total]).toEqual([1, 1]);
   });
   test("pages past the time limit aren't drawn but are counted", async () => {
-    expect(await pdfPages(makePdf(3), 30, engine, { until: Date.now() })).toEqual({ pages: [], total: 3 });
+    expect(await pdfPages(makePdf(3), 30, engine, { until: Date.now() })).toEqual({ pages: [], texts: [], total: 3 });
   });
   test("a file that isn't a PDF fails", async () => {
     await expect(pdfPages(new TextEncoder().encode("not a pdf"), 30, engine)).rejects.toThrow();

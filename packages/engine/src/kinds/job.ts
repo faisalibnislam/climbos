@@ -25,7 +25,7 @@ export const jobPost: Kind = {
 - They save far more posts than they apply to. Applying takes effort, so they do it only when the job fits.
 - They don't open every post to be thorough, and they don't try to help the study.`, ofJobSite),
   studyName: "job search study", act: reworded(text.act, ofJobSite), interview, wants: ["work"], scene: "board", rotates: true,
-  hidden: "post", own: `a[href$="${BOARD.own}"]`,
+  hidden: "post", own: `.row:has(a[href$="${BOARD.own}"]),a[href$="${BOARD.own}"]`,
   parts: ["title", "pay", "duties", "requirements", "company"],
   caveat: "Simulated job seekers are good at finding problems. They don’t predict how many people apply or who is hired.",
   says: {
@@ -47,7 +47,7 @@ export const jobPost: Kind = {
   arrives: (subject) => `Each of them is looking at ${term(subject) ? `jobs like “${term(subject)}”` : "job posts"} today. Give each a reason in their own working life to be looking now. Don't mention a company or a particular post.`,
   reason: "to be looking at jobs right now",
   describe: "You describe job posts for a job search study.",
-  made: (subject) => `The study made the job site, the other posts and their order. Each person saw the post under test at a different place in the list. Don't report problems with the site or the other posts.${subject.fields.boardBy === "bank" ? " The other posts were climbOS's plain built-in ones, so don't compare their writing with the post's." : ""}`,
+  made: (subject) => `The study made the job site, the other posts and their order. Each person saw the post under test at a different place in the list. Don't report problems with the site or the other posts.${subject.fields.boardBy === "bank" ? " The other posts were the study's plain built-in ones, so don't compare their writing with the post's." : ""}`,
   checks: (subject) => jobChecks(subject),
   shows: () => false,
 };

@@ -1,6 +1,7 @@
 // Everything a signed-in browser may ask for. The Mac app shows the same pages, so it asks in the same way. `direct` goes straight to the backend, which checks who is asking.
 // `custom` needs work here first: a cookie, a check, a picture or another service.
 import { cut } from "@climbos/cloud/cut";
+import { fitsTraffic } from "@climbos/cloud/traffic";
 import { decide, open as openChat, say } from "./assistant";
 import "server-only";
 import { createHmac } from "node:crypto";
@@ -101,20 +102,20 @@ export const custom = {
   },
   "auth.deleteAccount": async (a: Ask, _: object) => { await cloud("auth.deleteAccount", { token: signedIn(a) }); await forget(); },
 
-  "tests.start": async (a: Ask, p: StartInput & { team: Team; signedIn?: boolean; /** "mac" plays it in the Mac app, with `chat` by a chat app on that Mac. The backend lets only staff do that. */ place?: "cloud" | "mac"; chat?: string; /** The Mac app said it plays Page tests. */ macPages?: boolean; /** And newsletter and cold email tests. */ macEmails?: boolean; /** And search ad tests. */ macAds?: boolean; /** And social ad, post, banner, profile and prototype tests. */ macSocial?: boolean; /** And people who use a screen reader. */ macScreenReader?: boolean; /** And the second group that confirms findings. */ macConfirm?: boolean; /** And panel tests. */ macPanels?: boolean }) => {
+  "tests.start": async (a: Ask, p: StartInput & { team: Team; signedIn?: boolean; /** "mac" plays it in the Mac app, with `chat` by a chat app on that Mac. The backend lets only staff do that. */ place?: "cloud" | "mac"; chat?: string; /** The Mac app said it plays Page tests. */ macPages?: boolean; /** And newsletter and cold email tests. */ macEmails?: boolean; /** And search ad tests. */ macAds?: boolean; /** And social ad, post, banner, profile and prototype tests. */ macSocial?: boolean; /** And document tests. */ macDocs?: boolean; /** And people who use a screen reader. */ macScreenReader?: boolean; /** And the second group that confirms findings. */ macConfirm?: boolean; /** And panel tests. */ macPanels?: boolean }) => {
     const token = signedIn(a), start = await cloud("teams.get", { token, team: p.team });
     const mac = p.place === "mac", chat = mac && p.chat ? String(p.chat).slice(0, 40) : undefined;
-    return await startTest({ token, team: p.team, source: chat ? "chat" : mac ? "mac" : "web", place: mac ? "mac" : "cloud", chat, signedIn: p.signedIn === true, macPages: p.macPages === true, macEmails: p.macEmails === true, macAds: p.macAds === true, macSocial: p.macSocial === true, macScreenReader: p.macScreenReader === true, macConfirm: p.macConfirm === true, macPanels: p.macPanels === true }, p, start);
+    return await startTest({ token, team: p.team, source: chat ? "chat" : mac ? "mac" : "web", place: mac ? "mac" : "cloud", chat, signedIn: p.signedIn === true, macPages: p.macPages === true, macEmails: p.macEmails === true, macAds: p.macAds === true, macSocial: p.macSocial === true, macDocs: p.macDocs === true, macScreenReader: p.macScreenReader === true, macConfirm: p.macConfirm === true, macPanels: p.macPanels === true }, p, start);
   },
   /** The website's panel, made from one of the team's groups. */
   "panels.create": async (a: Ask, p: { team: Team; host: string; name: string; set: string; size: number }) => await createPanel({ token: signedIn(a), team: p.team }, p),
   /** How many of its people remember an earlier test. */
   "panels.remember": async (a: Ask, p: { team: Team; panel: string }) => await panelRemembers({ token: signedIn(a), team: p.team }, String(p.panel)),
   /** An audience test: the same choices as a test, with two groups or more in `sets`. One linked test per audience. */
-  "tests.startAudiences": async (a: Ask, p: StartInput & { team: Team; signedIn?: boolean; /** A chat app on the Mac plays every audience, one after another. */ chat?: string; /** The Mac app said it plays Page tests. */ macPages?: boolean; /** And newsletter and cold email tests. */ macEmails?: boolean; /** And search ad tests. */ macAds?: boolean; /** And social ad, post, banner, profile and prototype tests. */ macSocial?: boolean; /** And people who use a screen reader. */ macScreenReader?: boolean }) => {
+  "tests.startAudiences": async (a: Ask, p: StartInput & { team: Team; signedIn?: boolean; /** A chat app on the Mac plays every audience, one after another. */ chat?: string; /** The Mac app said it plays Page tests. */ macPages?: boolean; /** And newsletter and cold email tests. */ macEmails?: boolean; /** And search ad tests. */ macAds?: boolean; /** And social ad, post, banner, profile and prototype tests. */ macSocial?: boolean; /** And document tests. */ macDocs?: boolean; /** And people who use a screen reader. */ macScreenReader?: boolean }) => {
     const token = signedIn(a), sets = audiencesOf(p), chat = p.chat ? String(p.chat).slice(0, 40) : undefined;
     if (!sets) throw new CloudError("invalid", "Choose two groups of visitors or more.");
-    return await startAudiences({ token, team: p.team, source: "web", signedIn: p.signedIn === true, ...(chat ? { place: "mac" as const, chat, macPages: p.macPages === true, macEmails: p.macEmails === true, macAds: p.macAds === true, macSocial: p.macSocial === true, macScreenReader: p.macScreenReader === true } : {}) }, p, await cloud("teams.get", { token, team: p.team }), sets);
+    return await startAudiences({ token, team: p.team, source: "web", signedIn: p.signedIn === true, ...(chat ? { place: "mac" as const, chat, macPages: p.macPages === true, macEmails: p.macEmails === true, macAds: p.macAds === true, macSocial: p.macSocial === true, macDocs: p.macDocs === true, macScreenReader: p.macScreenReader === true } : {}) }, p, await cloud("teams.get", { token, team: p.team }), sets);
   },
   /** The same choices as a test, started by the clock or by an update. */
   "schedules.create": async (a: Ask, p: StartInput & { team: Team; signedIn?: boolean; every: "week" | "month" | "update"; firstAt: number; drop: number }) => {
@@ -165,8 +166,8 @@ export const custom = {
     }
   },
   /** `chat` plays it with a chat app on this Mac; `credit` says the person chose climbOS's own Claude for a report a chat app made. */
-  "tests.retest": async (a: Ask, p: { team: Team; uuid: string; finding: string; chat?: string | null; credit?: boolean; macPages?: boolean; macEmails?: boolean; macAds?: boolean; macSocial?: boolean; macScreenReader?: boolean }) =>
-    await retest({ token: signedIn(a), team: p.team, source: "web" }, String(p.uuid), String(p.finding), { ...(p.chat ? { chat: String(p.chat).slice(0, 40) } : {}), credit: p.credit === true, macPages: p.macPages === true, macEmails: p.macEmails === true, macAds: p.macAds === true, macSocial: p.macSocial === true, macScreenReader: p.macScreenReader === true }),
+  "tests.retest": async (a: Ask, p: { team: Team; uuid: string; finding: string; chat?: string | null; credit?: boolean; macPages?: boolean; macEmails?: boolean; macAds?: boolean; macSocial?: boolean; macDocs?: boolean; macScreenReader?: boolean }) =>
+    await retest({ token: signedIn(a), team: p.team, source: "web" }, String(p.uuid), String(p.finding), { ...(p.chat ? { chat: String(p.chat).slice(0, 40) } : {}), credit: p.credit === true, macPages: p.macPages === true, macEmails: p.macEmails === true, macAds: p.macAds === true, macSocial: p.macSocial === true, macDocs: p.macDocs === true, macScreenReader: p.macScreenReader === true }),
   /** Fix and test again: two subject lines climbOS writes for a subject-line or preview finding, with what testing them would cost. Members and up. */
   "tests.subjectOptions": async (a: Ask, p: { team: Team; uuid: string; finding: string; /** The `set` to write others than. */ fresh?: string; /** Only wait for ones being written. */ wait?: boolean }) =>
     await subjectOptions({ token: signedIn(a), team: p.team }, String(p.uuid), String(p.finding), a.request.signal, typeof p.fresh === "string" ? p.fresh.slice(0, 40) : undefined, p.wait === true),
@@ -249,8 +250,8 @@ export const custom = {
   "window.keep": async (a: Ask, p: { team: Team; id: string; url: string }) => await keepWindow(signedIn(a), p.team, String(p.id), String(p.url)),
   /** Local MCP, in the Mac app only: work queued for a chat app, and what the chat app calls through the Mac app. The backend checks the switch and the Mac session. */
   "chat.queue": async (a: Ask, p: { team: Team; app: string; job: Record<string, unknown> }) => await queueJob({ token: signedIn(a), team: p.team }, p.job, String(p.app ?? "").slice(0, 40)),
-  "chat.assistant": async (a: Ask, p: { team: Team; app: string; id: string | null; text?: string; yes?: boolean; page: string; /** The Mac app said it plays Page tests. */ macPages?: boolean; /** And newsletter and cold email tests. */ macEmails?: boolean; /** And search ad tests. */ macAds?: boolean; /** And social ad, post, banner, profile and prototype tests. */ macSocial?: boolean; /** And people who use a screen reader. */ macScreenReader?: boolean }) =>
-    await queueAssistant({ token: signedIn(a), team: p.team }, String(p.app ?? "").slice(0, 40), { id: p.id ? String(p.id) : null, ...(p.text !== undefined ? { text: String(p.text) } : { yes: p.yes === true }), page: String(p.page ?? "").slice(0, 300), macPages: p.macPages === true, macEmails: p.macEmails === true, macAds: p.macAds === true, macSocial: p.macSocial === true, macScreenReader: p.macScreenReader === true }),
+  "chat.assistant": async (a: Ask, p: { team: Team; app: string; id: string | null; text?: string; yes?: boolean; page: string; /** The Mac app said it plays Page tests. */ macPages?: boolean; /** And newsletter and cold email tests. */ macEmails?: boolean; /** And search ad tests. */ macAds?: boolean; /** And social ad, post, banner, profile and prototype tests. */ macSocial?: boolean; /** And document tests. */ macDocs?: boolean; /** And people who use a screen reader. */ macScreenReader?: boolean }) =>
+    await queueAssistant({ token: signedIn(a), team: p.team }, String(p.app ?? "").slice(0, 40), { id: p.id ? String(p.id) : null, ...(p.text !== undefined ? { text: String(p.text) } : { yes: p.yes === true }), page: String(p.page ?? "").slice(0, 300), macPages: p.macPages === true, macEmails: p.macEmails === true, macAds: p.macAds === true, macSocial: p.macSocial === true, macDocs: p.macDocs === true, macScreenReader: p.macScreenReader === true }),
   "chat.tool": async (a: Ask, p: { team: Team; app: string; tool: string; args: Record<string, unknown> }) => await chatTool({ token: signedIn(a), team: p.team }, String(p.app ?? "").slice(0, 40), String(p.tool), p.args ?? {}),
   "chat.job": async (a: Ask, p: { team: Team; uuid: string }) => { const { input: _, answers: __, ...job } = await cloud("localMcp.get", { token: signedIn(a), team: p.team, uuid: String(p.uuid) }); return job; },
   /** Hands a test to the Mac app, with the address it sends requests to Claude. From here on the test's lease is all it needs. */
@@ -275,12 +276,13 @@ export const custom = {
     const { use } = await cloud("teams.get", { token, team: p.team });
     return await describePeople(token, p.team, list, use.people, a.request.signal, testType(p.type));
   },
-  "people.save": async (a: Ask, p: { team: Team; id: string; name: string; about?: string; people: Persona[] | null; hidden?: boolean; basedOn?: string }) => {
+  "people.save": async (a: Ask, p: { team: Team; id: string; name: string; about?: string; people: Persona[] | null; hidden?: boolean; basedOn?: string; /** The shares its people were matched to. Empty clears them. */ traffic?: string }) => {
     const list = p.people === null ? null : withFaces(people.parse(p.people) as Persona[]);
     const about = z.string().trim().max(200, "Keep the description to 200 characters.").optional().parse(p.about);
-    // The one line Create visitors gave about customer notes. Never the notes themselves.
-    const basedOn = z.string().trim().max(200).regex(/^[^\r\n]*$/).optional().parse(p.basedOn);
-    await cloud("runs.saveSet", { token: signedIn(a), team: p.team, id: p.id, name: p.name, ...(about === undefined ? {} : { about }), people: list && JSON.stringify(list), count: list?.length ?? 0, hidden: p.hidden === true || undefined, ...(basedOn ? { basedOn } : {}) });
+    // The one line about customer notes or traffic. Never the notes or the file themselves.
+    const basedOn = z.string().trim().max(200).regex(/^[^\r\n]*$/).optional().parse(p.basedOn), traffic = z.string().optional().parse(p.traffic);
+    if (traffic && !fitsTraffic(traffic)) throw new CloudError("invalid", "That traffic summary can’t be read.");
+    await cloud("runs.saveSet", { token: signedIn(a), team: p.team, id: p.id, name: p.name, ...(about === undefined ? {} : { about }), people: list && JSON.stringify(list), count: list?.length ?? 0, hidden: p.hidden === true || undefined, ...(basedOn ? { basedOn } : {}), ...(traffic === undefined ? {} : { traffic }) });
   },
 
   /** The team's own key, kept sealed. */

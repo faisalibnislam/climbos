@@ -3,6 +3,7 @@ import { actedOnIt, adShown, judged, neverReached } from "./ad.ts";
 import { block, escapeHtml as e, mark, plural, portrait, type FaceSource } from "./figures.ts";
 import { scenePath, stepBefore, underPath } from "./inbox.ts";
 import { kindOf, type Kind } from "./kinds/index.ts";
+import { BOARD, readDoc } from "./doc.ts";
 import { ARTICLE, BANNER_SIZES, bannersShown, cutText, FEED, isPicture, missingScreen, MOST_SCREENS, PROFILE, readBanner, readPost, SCREENS } from "./post.ts";
 import { completed, type Persona, type Run, type Setup, type Visit } from "./types.ts";
 
@@ -50,18 +51,24 @@ export function feedSummary(run: Run): FeedSummary | null {
   };
 }
 
-/** How many finished viewers left before the post was ever on their screen. Null outside a feed, and when that wasn't looked at for everyone. */
+/** How many finished people left before the post was ever on their screen. Null outside a feed and a job site, and when that wasn't looked at for everyone. */
 export function leftBefore(run: Run): number | null {
   const done = completed(run);
-  return sceneOf(run.setup) !== "feed" || done.some((v) => v.onScreen === undefined && !actedOnIt(v)) ? null : done.filter(neverReached).length;
+  const scene = sceneOf(run.setup);
+  return (scene !== "feed" && scene !== "board") || done.some((v) => v.onScreen === undefined && !actedOnIt(v)) ? null : done.filter(neverReached).length;
+}
+/** The same as a sentence. Null when nobody did, or it isn't known. */
+export function leftNote(run: Run): string | null {
+  const before = leftBefore(run);
+  return before ? `${before} of ${plural(completed(run).length, kindOf(run.setup).reader)} left before reaching it.` : null;
 }
 /** What to know when reading a feed's numbers: who left before reaching the post, and that a real picture or video stood out among climbOS's drawn posts. */
 export function feedNotes(run: Run): string[] {
-  const feed = feedSummary(run), before = leftBefore(run);
+  const feed = feedSummary(run), before = leftNote(run);
   if (!feed) return [];
   const post = readPost(run.setup.subject!), stoodOut = (post.style === "photo" || post.style === "video") && (post.video !== null || post.pictures.length > 0);
   return [
-    ...(before ? [`${before} of ${plural(feed.viewers, "viewer")} left before reaching it.`] : []),
+    ...(before ? [before] : []),
     ...(stoodOut ? ["Yours was the only real picture or video in this feed, so more people may have noticed it here than in a real one."] : []),
   ];
 }
@@ -133,9 +140,9 @@ export function bannerVersus(runs: Run[]): { clicked: number[]; people: number }
  */
 export function whoDecided(run: Run): { counted: string[]; did: string[] } | null {
   const scene = sceneOf(run.setup), post = run.setup.subject?.type === "socialPost", done = completed(run);
-  if (scene !== "feed" && scene !== "article") return null;
+  if (scene !== "feed" && scene !== "article" && scene !== "board") return null;
   const early = new Set(done.filter(neverReached).map((v) => v.persona.id)), people = [...new Map(done.map((v) => [v.persona.id, v])).values()].filter((v) => !early.has(v.persona.id));
-  const act = (v: Visit) => (scene === "article" ? bannerActs(v).clicked.length > 0 : post ? engaged(feedActs(v)) : feedActs(v).clicked);
+  const act = (v: Visit) => (scene === "board" ? pathsOf(v).some((p) => underPath(p, BOARD.own)) : scene === "article" ? bannerActs(v).clicked.length > 0 : post ? engaged(feedActs(v)) : feedActs(v).clicked);
   return { counted: people.map((v) => v.persona.id), did: people.filter(act).map((v) => v.persona.id) };
 }
 
@@ -216,6 +223,8 @@ export function mainAct(run: Run): [string, string] | null {
 const row = (name: string, n: number, of: number, says = `${n} of ${of}`) => `<div><span style="overflow-wrap:anywhere">${e(name)}</span><span class=rf-marks aria-hidden=true>${of <= 25 ? mark("good").repeat(n) + mark("mid").repeat(of - n) : `<i class="rf-bar rf-good" style="width:${Math.round((n / of) * 100)}%"></i>`}</span><b>${e(says)}</b></div>`;
 const rows = (all: [name: string, n: number][], of: number) => `<div class=rf-units>${all.map(([name, n]) => row(name, n, of)).join("")}</div>`;
 const note = (text?: string) => (text ? `<p class=rf-note>${e(text)}</p>` : "");
+/** A row and a note of any figure drawn like these. */
+export { row as figureRow, note as figureNote };
 const SEVERAL = "One person can be in several rows.";
 
 /** `heading` names a report's section, `title` the same rows as a figure of their own. */
@@ -279,6 +288,11 @@ export function howPlayed(run: Run, maker: string): string | null {
   if (kind.scene === "feed") return `The feed and its other posts are made up, and it ${engine}. No real network was opened, and nothing was posted, liked or shared there.${readPost(subject).video ? " The video was shown as still pictures with its captions, not played." : ""}`;
   if (kind.scene === "article") return `The article and its other ads are made up, and it ${engine}. No real ad was clicked.`;
   if (kind.scene === "profile") return `The profile was redrawn from its words and pictures, and it ${engine}. No real account was opened, and nobody was followed or sent a message.`;
+  if (kind.scene === "board") return `The job site and its other posts are made up, and it ${engine}. No real job site was opened, and nobody applied for anything.`;
+  if (kind.scene === "slides" || kind.scene === "paper") {
+    const { file, drawn } = readDoc(subject);
+    return `The ${kind.noun} was shown ${drawn ? "as it was uploaded" : file ? "as its words and pictures, without its design" : "as its words"}, and it ${engine}. No link in it was opened.`;
+  }
   return `The screens ${engine}, one after another, and a click anywhere on a screen went to the next one.`;
 }
 /** What the checks of a kind with a scene looked at. */
@@ -288,5 +302,7 @@ export function checkedWhat(run: Run): string | null {
   if (kind.scene === "feed") return `the ${kind.noun}’s words${subject.files.length ? ` and ${readPost(subject).video ? "video" : "pictures"}` : ""}`;
   if (kind.scene === "article") return "the banners’ sizes and files";
   if (kind.scene === "profile") return "the profile’s words, pictures and link";
+  if (kind.scene === "board") return "the job post’s words";
+  if (kind.scene === "slides" || kind.scene === "paper") return `the ${kind.noun}’s words and layout`;
   return kind.live?.(subject) ? "the share link" : "the screens and their sizes";
 }

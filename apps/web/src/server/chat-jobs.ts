@@ -2,9 +2,10 @@
 // the API path runs, with a brain that only ever gives back answers the chat app submitted (`replay`). climbOS never calls
 // Claude here, and nothing is charged: Spending shows the work as a $0 line "On <chat app>".
 import { cut } from "@climbos/cloud/cut";
+import { fitsTraffic } from "@climbos/cloud/traffic";
 import "server-only";
 import { randomUUID } from "node:crypto";
-import { Analyst, askVisitor, isComplete, jobQuestion, replay, replyFor, withFaces, WrongAnswer, type Answers, type Brain, type Persona, type Reply, type Request, type SubjectType } from "@climbos/engine";
+import { Analyst, askVisitor, isComplete, groupLine, jobQuestion, onDevices, replay, replyFor, withFaces, WrongAnswer, type Answers, type Brain, type Persona, type Reply, type Request, type Shape, type SubjectType } from "@climbos/engine";
 import type { Args } from "@climbos/cloud/client";
 import { cloud, CloudError } from "./cloud";
 import { askEveryone, askLabel, MOST_ROUNDS } from "./ask-all";
@@ -23,13 +24,14 @@ export type JobInput =
     /** Customer notes as given: read, cleaned and turned into `evidence` before the job is stored. */ notes?: Notes;
     /** The cleaned notes, kept only while the job runs. */ evidence?: string; /** The one line the group keeps about them. */ basedOn?: string;
     /** The type of test they are for, when it isn't a website. */ type?: SubjectType;
+    /** The team's traffic a new group is written for, as `fitsTraffic` checks it, and the group's description. */ traffic?: string; about?: string;
   }
   | { kind: "describe"; set: string; /** The type of test they are for, when it isn't a website. */ type?: SubjectType }
   | { kind: "ask"; uuid: string; visit: string; question: string }
   | { kind: "askAll"; uuid: string; question: string }
   | { kind: "search"; query: string; today: string }
   | { kind: "match"; study: string }
-  | { kind: "assistant"; chat: string; page: string; /** The Mac app said it plays Page tests. */ macPages?: boolean; /** The Mac app said it plays newsletter and cold email tests. */ macEmails?: boolean; /** The Mac app said it plays search ad tests. */ macAds?: boolean; /** And social ad, post, banner, profile and prototype tests. */ macSocial?: boolean; macScreenReader?: boolean };
+  | { kind: "assistant"; chat: string; page: string; /** The Mac app said it plays Page tests. */ macPages?: boolean; /** The Mac app said it plays newsletter and cold email tests. */ macEmails?: boolean; /** The Mac app said it plays search ad tests. */ macAds?: boolean; /** And social ad, post, banner, profile and prototype tests. */ macSocial?: boolean; /** And document tests. */ macDocs?: boolean; /** And people who use a screen reader. */ macScreenReader?: boolean };
 type Kind = JobInput["kind"];
 const MOST_PEOPLE = 50;
 /** The longest answer a chat app may submit at once, as JSON. The biggest real one, 50 written visitors, is well under it. */
@@ -81,13 +83,14 @@ async function work(who: Who, input: JobInput, brain: Brain, signal: AbortSignal
 }
 
 /** Keeps a finished job's result where the API path keeps it. Returns what the person and the chat app see. */
-async function apply(who: Who, input: JobInput, value: unknown): Promise<{ result: unknown; text: string }> {
+async function apply(who: Who, uuid: string, input: JobInput, value: unknown): Promise<{ result: unknown; text: string }> {
   const at = { token: who.token, team: who.team };
   switch (input.kind) {
     case "visitors": {
-      const fresh = value as Persona[], all = await cloud("runs.sets", at), into = input.set ? all.find((s) => s.id === input.set) : undefined;
-      const people = withFaces([...(into ? readPeople(into.people) : []), ...fresh].slice(0, MOST_PEOPLE)), id = into?.id ?? randomUUID(), name = into?.name || cut(input.name ?? "", 60) || "New group";
-      await cloud("runs.saveSet", { ...at, id, name, people: JSON.stringify(people), count: people.length, ...(input.basedOn ? { basedOn: input.basedOn } : {}) });
+      const shape = input.traffic && !input.set ? (JSON.parse(input.traffic) as Shape) : null, fresh = shape ? onDevices(value as Persona[], shape) : (value as Persona[]), all = await cloud("runs.sets", at), into = input.set ? all.find((s) => s.id === input.set) : undefined;
+      const people = withFaces([...(into ? readPeople(into.people) : []), ...fresh].slice(0, MOST_PEOPLE)), /* The job’s own id, so work that arrives twice stays one group. */ id = into?.id ?? uuid, name = into?.name || cut(input.name ?? "", 60) || "New group";
+      await cloud("runs.saveSet", { ...at, id, name, people: JSON.stringify(people), count: people.length, ...(input.basedOn ? { basedOn: input.basedOn } : {}), /* New people weren’t matched to the group’s traffic. */ ...(into ? { traffic: "" } : {}),
+        ...(shape ? { traffic: input.traffic, basedOn: groupLine(people, shape), about: input.about ?? "" } : {}) });
       return { result: { set: id, name, added: fresh.length }, text: `Wrote ${fresh.length} visitors into “${name}” in climbOS.` };
     }
     case "describe": {
@@ -143,14 +146,15 @@ export function readInput(raw: unknown): JobInput {
       const notes = readNotes(i.notes, i.files);
       // With customer notes the description may be left empty: the people are like the customers in them.
       const audience = notes && !(typeof i.audience === "string" && i.audience.trim()) ? "" : str(i.audience, 2000, "who the visitors are");
-      return { kind: "visitors", audience, count, ...(i.set ? { set: String(i.set).slice(0, 64) } : {}), ...(i.name ? { name: cut(String(i.name), 60) } : {}), ...(notes ? { notes } : {}), ...typeOf(i.type) };
+      if (i.traffic !== undefined && !fitsTraffic(String(i.traffic))) throw new CloudError("invalid", "That traffic summary can’t be read.");
+      return { kind: "visitors", audience, count, ...(i.traffic ? { traffic: String(i.traffic), about: cut(String(i.about ?? "").trim(), 200) } : {}), ...(i.set ? { set: String(i.set).slice(0, 64) } : {}), ...(i.name ? { name: cut(String(i.name), 60) } : {}), ...(notes ? { notes } : {}), ...typeOf(i.type) };
     }
     case "describe": return { kind: "describe", set: str(i.set, 64, "the group"), ...typeOf(i.type) };
     case "ask": return { kind: "ask", uuid: str(i.uuid, 64, "the test"), visit: str(i.visit, 64, "the visitor"), question: str(i.question, 500, "a question") };
     case "askAll": return { kind: "askAll", uuid: str(i.uuid, 64, "the test"), question: str(i.question, 500, "a question") };
     case "search": return { kind: "search", query: str(i.query, 300, "what you’re looking for"), today: new Date().toISOString().slice(0, 10) };
     case "match": return { kind: "match", study: str(i.study, 64, "the audience test") };
-    case "assistant": return { kind: "assistant", chat: str(i.chat, 64, "the chat"), page: String(i.page ?? "/app").slice(0, 300), ...(i.macPages === true ? { macPages: true } : {}), ...(i.macEmails === true ? { macEmails: true } : {}), ...(i.macAds === true ? { macAds: true } : {}), ...(i.macSocial === true ? { macSocial: true } : {}), ...(i.macScreenReader === true ? { macScreenReader: true } : {}) };
+    case "assistant": return { kind: "assistant", chat: str(i.chat, 64, "the chat"), page: String(i.page ?? "/app").slice(0, 300), ...(i.macPages === true ? { macPages: true } : {}), ...(i.macEmails === true ? { macEmails: true } : {}), ...(i.macAds === true ? { macAds: true } : {}), ...(i.macSocial === true ? { macSocial: true } : {}), ...(i.macDocs === true ? { macDocs: true } : {}), ...(i.macScreenReader === true ? { macScreenReader: true } : {}) };
     default: throw new CloudError("invalid", "climbOS can’t hand that to a chat app.");
   }
 }
@@ -176,8 +180,8 @@ const parse = <T>(s: string | null, fallback: T): T => { try { return s ? (JSON.
 async function advance(who: Who, uuid: string, input: JobInput, answers: Answers, step: number, reply: Reply | null, app?: string) {
   if (input.kind === "assistant") {
     try {
-      const said = await goOn({ ...who, signal: new AbortController().signal, brain: once(reply), chat: app ?? "Chat app", queue: queueFor(who, app), macPages: input.macPages === true, macEmails: input.macEmails === true, macAds: input.macAds === true, macSocial: input.macSocial === true, macScreenReader: input.macScreenReader === true }, input.chat, input.page);
-      const { result, text } = await apply(who, input, { go: said.go, pending: said.pending ?? null });
+      const said = await goOn({ ...who, signal: new AbortController().signal, brain: once(reply), chat: app ?? "Chat app", queue: queueFor(who, app), macPages: input.macPages === true, macEmails: input.macEmails === true, macAds: input.macAds === true, macSocial: input.macSocial === true, macDocs: input.macDocs === true, macScreenReader: input.macScreenReader === true }, input.chat, input.page);
+      const { result, text } = await apply(who, uuid, input, { go: said.go, pending: said.pending ?? null });
       return { saved: await cloud("localMcp.save", { ...who, uuid, answers: "{}", step, result: JSON.stringify(result), ...(app ? { app } : {}) }), text };
     } catch (e) {
       if (!(e instanceof Waiting)) throw e;
@@ -186,7 +190,7 @@ async function advance(who: Who, uuid: string, input: JobInput, answers: Answers
   }
   const r = await replay(answers, (brain, signal) => work(who, input, brain, signal));
   if (!r.done) return { saved: await cloud("localMcp.save", { ...who, uuid, answers: JSON.stringify(answers), step, question: JSON.stringify(r.request), ...(app ? { app } : {}) }), text: null };
-  const { result, text } = await apply(who, input, r.value);
+  const { result, text } = await apply(who, uuid, input, r.value);
   return { saved: await cloud("localMcp.save", { ...who, uuid, answers: JSON.stringify(answers), step, result: JSON.stringify(result), ...(app ? { app } : {}) }), text };
 }
 
@@ -218,11 +222,11 @@ export async function queue(who: Who, raw: unknown, app: string) {
   }
 }
 /** Starts a conversation turn of the assistant on the chat app: the person's words or their yes or no, then a job for Claude's turn. */
-export async function queueAssistant(who: Who, app: string, a: { id: string | null; text?: string; yes?: boolean; page: string; macPages?: boolean; macEmails?: boolean; macAds?: boolean; macSocial?: boolean; macScreenReader?: boolean }) {
-  const w = { ...who, signal: new AbortController().signal, brain: once(null), chat: app, queue: queueFor(who, app), macPages: a.macPages === true, macEmails: a.macEmails === true, macAds: a.macAds === true, macSocial: a.macSocial === true, macScreenReader: a.macScreenReader === true };
+export async function queueAssistant(who: Who, app: string, a: { id: string | null; text?: string; yes?: boolean; page: string; macPages?: boolean; macEmails?: boolean; macAds?: boolean; macSocial?: boolean; macDocs?: boolean; macScreenReader?: boolean }) {
+  const w = { ...who, signal: new AbortController().signal, brain: once(null), chat: app, queue: queueFor(who, app), macPages: a.macPages === true, macEmails: a.macEmails === true, macAds: a.macAds === true, macSocial: a.macSocial === true, macDocs: a.macDocs === true, macScreenReader: a.macScreenReader === true };
   const { id, said, waiting: request } = await sayOrDecide(w, a);
   if (!request) return { id, job: null, said }; // nothing for Claude to do
-  const uuid = await cloud("localMcp.create", { ...who, kind: "assistant", label: "Asked the assistant", app, input: JSON.stringify({ kind: "assistant", chat: id, page: a.page, ...(a.macPages ? { macPages: true } : {}), ...(a.macEmails ? { macEmails: true } : {}), ...(a.macAds ? { macAds: true } : {}), ...(a.macSocial ? { macSocial: true } : {}), ...(a.macScreenReader ? { macScreenReader: true } : {}) }), steps: 1 });
+  const uuid = await cloud("localMcp.create", { ...who, kind: "assistant", label: "Asked the assistant", app, input: JSON.stringify({ kind: "assistant", chat: id, page: a.page, ...(a.macPages ? { macPages: true } : {}), ...(a.macEmails ? { macEmails: true } : {}), ...(a.macAds ? { macAds: true } : {}), ...(a.macSocial ? { macSocial: true } : {}), ...(a.macDocs ? { macDocs: true } : {}), ...(a.macScreenReader ? { macScreenReader: true } : {}) }), steps: 1 });
   await cloud("localMcp.save", { ...who, uuid, answers: "{}", step: 0, question: JSON.stringify(request) });
   return { id, job: uuid, said: null };
 }
