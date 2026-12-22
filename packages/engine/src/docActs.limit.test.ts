@@ -34,6 +34,13 @@ describe("the study's step limit", () => {
       expect(await asked(r), s.type).toContain(`left: ${says}`);
     }
   });
+  it("tells the writer when to credit a point, and which slides nobody could read", async () => {
+    const points = run({ ...subject("onePager"), fields: { points: "Made in Kendal since 2009" } }, [visit([["/"]])]);
+    expect(await asked(points)).toContain("sharing only a year, a price or a number with it isn't enough");
+    const unread: Check = { ...cut, id: "unread", detail: "Slide 2 couldn’t be read, so people saw it empty." }, r = run(subject("deck"), [visit([["/"]])], [unread]);
+    expect(await asked(r)).toContain("Slide 2 couldn’t be read");
+    expect(seen(docFigures(r))).toContain("Slide 2 couldn’t be read, so people saw it empty.");
+  });
   const stopped = visit(long(DECK_STEPS), 0, { leaveReason: "time_up" }, "click"), left = visit(long(6), 1);
   it("isn't told as leaving on that page", () => {
     expect(docLine(run(proposal, [stopped]).setup, stopped)).toBe("  in the proposal: read pages 1 to 23, the study's step limit ended the visit on page 23");
@@ -77,8 +84,8 @@ describe("a file that was only shown in part", () => {
   });
   it("the line says when someone left on the last page", () => {
     const v = visit(end);
-    expect(docLine(run(proposal, [v]).setup, v)).toBe("  in the proposal: read pages 1 and 30, left on page 30, the last page, at step 1");
-    expect(docLine(run(proposal, [v]).setup, v, true)).toContain("left on page 30, the last page shown, at step 1");
+    expect(docLine(run(proposal, [v]).setup, v)).toBe("  in the proposal: read pages 1 and 30, read to the end, on page 30, the last page, at step 1");
+    expect(docLine(run(proposal, [v]).setup, v, true)).toContain("read all that was shown, on page 30, the last page shown, at step 1");
   });
 });
 

@@ -40,7 +40,7 @@ describe("the article", () => {
   const draw = (pics: Pic[], device: Device = "desktop", turn = 0, fields: Record<string, string> = {}, over: Partial<Subject> = {}) =>
     scene(banner(pics, fields, over), loaded(pics), device, undefined, { headlines: [], descriptions: [], sitelinks: [], position: 1, turn });
   /** Each ad place on the page: its name, whether the ad is the tested one, the ad's size and its link. */
-  const places = (html: string) => [...html.matchAll(/<aside class="ad" data-at="([^"]+)"><small>Advertisement<\/small><a( class="own")? href="([^"]+)"><img src="[^"]+" alt="" width="(\d+)" height="(\d+)"><span class="heard">Banner (\d+) × (\d+)<\/span><\/a><\/aside>/g)]
+  const places = (html: string) => [...html.matchAll(/<aside class="ad" data-at="([^"]+)"><small>Advertisement<\/small><a( class="own")? href="([^"]+)"><img decoding="sync" src="[^"]+" alt="" width="(\d+)" height="(\d+)"><span class="heard">Banner (\d+) × (\d+)<\/span><\/a><\/aside>/g)]
     .map(([, at, own, href, w, h, w2, h2]) => { expect([w2, h2]).toEqual([w, h]); return { at: at!, own: !!own, href: href!, size: `${w}x${h}` }; });
   const mine = (html: string) => places(html).filter((p) => p.own);
 
@@ -213,7 +213,7 @@ describe("the screens", () => {
   const draw = (s: Subject, files: SceneFile[]) => scene(s, files, "desktop");
   const pdf = (n: number, bad: Partial<Record<number, "late" | "empty">> = {}): SceneFile[] => Array.from({ length: n }, (_, i) => ({ name: `page-${i + 1}.png`, mime: "image/png", from: "deck.pdf", bytes: bad[i + 1] ? new Uint8Array(0) : png(1280, 720), ...(bad[i + 1] === "late" ? { late: true } : {}) }));
   const DECK = { asset: "d", name: "deck.pdf", mime: "application/pdf", bytes: 100 } as unknown as Subject["files"][number];
-  const next = (html: string) => /<a class="screen" href="([^"]+)"><img src="([^"]+)" alt="([^"]+)"><\/a>/.exec(html)!.slice(1);
+  const next = (html: string) => /<a class="screen" href="([^"]+)"><img decoding="sync" src="([^"]+)" alt="([^"]+)"><\/a>/.exec(html)!.slice(1);
 
   it("clicks through from the first to a plain end, and back", () => {
     const pics: Pic[] = [[1280, 800], [1280, 2400], [1280, 800]], s = draw(subject("prototype", pics), loaded(pics));

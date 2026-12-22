@@ -17,7 +17,7 @@ describe("page scene", () => {
   });
   it("shows page images in order", () => {
     const s = scene(subject({ files: [pdf] }), [png(1), png(2), png(3)], "desktop");
-    const srcs = [...s.html.matchAll(/<img src="([^"]+)"/g)].map((m) => m[1]);
+    const srcs = [...s.html.matchAll(/<img decoding="sync" src="([^"]+)"/g)].map((m) => m[1]);
     expect(srcs).toEqual(["/f/page-1.png", "/f/page-2.png", "/f/page-3.png"]);
     expect([...s.files.keys()]).toEqual(["/f/page-1.png", "/f/page-2.png", "/f/page-3.png"]);
   });
@@ -45,7 +45,7 @@ describe("page scene", () => {
   });
   it("draws an uploaded image under its own name", () => {
     const s = scene(subject({ files: [photo] }), [{ name: "photo one.png", mime: "image/png", bytes: picture(640, 480) }], "desktop");
-    expect(s.html).toContain('<img src="/f/i/photo%20one.png"');
+    expect(s.html).toContain('<img decoding="sync" src="/f/i/photo%20one.png"');
     expect(s.files.has("/f/i/photo%20one.png")).toBe(true);
   });
   const uploads = (...all: Uint8Array[]) => scene(subject({ files: all.map((_, i) => ({ ...photo, name: `p${i + 1}.png` })) }), all.map((bytes, i) => ({ name: `p${i + 1}.png`, mime: "image/png", bytes })), "desktop");

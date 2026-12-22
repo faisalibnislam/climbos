@@ -42,6 +42,14 @@ describe("which job post stood out", () => {
     expect(versionLabels([side(2, 1, { title: "Night baker" }), side(2, 1, { title: "Baker, nights" })])).toEqual(["Night baker", "Baker, nights"]);
     expect(versionLabels([side(2, 1, { pay: "£30,000" }), side(2, 1, { pay: "" })])).toEqual(["£30,000", ""]);
   });
+  it("quotes two posts with one title from where they part, in plain words", () => {
+    const post = (rest: string) => `Bread for three streets.\n# What we ask\n- You like people\n${rest}`;
+    expect(versionLabels([side(2, 1, { text: post("- Two days a week\n- Experience helps\n# What you get\n- Lunch") }), side(2, 1, { text: post("- Experience helps\n# What you get\n- Lunch") })])).toEqual(["…Two days a week. Experience helps. What you get. Lunch.", "…Experience helps. What you get. Lunch."]);
+    // They part early, and the start they share isn't repeated.
+    expect(versionLabels([side(2, 1, { text: "We bake bread" }), side(2, 1, { text: "We bake cakes" })])).toEqual(["…bread.", "…cakes."]);
+    // A mark is no difference anyone saw.
+    expect(versionLabels([side(2, 1, { text: "# Bread\n- Cakes" }), side(2, 1, { text: "Bread\n\nCakes" })])).toEqual(["", ""]);
+  });
 });
 
 describe("versions that look the same in the list", () => {

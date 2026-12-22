@@ -15,6 +15,8 @@ import { about, addressOf, completed, ids, nameOf, title, viewport, type CheckAr
 
 /** A team's own name and look on its reports, instead of climbOS's. */
 export type Brand = { company: string; color: string; website: string; footer: string; /** The logo as a data: address. */ logo?: string };
+/** The team's color, when it is one. */
+export const brandCss = (brand?: Brand | null) => (brand && /^#[0-9a-fA-F]{6}$/.test(brand.color) ? `:root{--accent:light-dark(${brand.color},color-mix(in oklab,${brand.color} 55%,#fff));--wash:${brand.color}}` : "");
 export type ReportOptions = {
   previous?: Run | null; brand?: Brand | null;
   /** The panel's earlier test, when a panel played this one. */
@@ -127,7 +129,7 @@ export function reportHtml(run: Run, o: ReportOptions = {}): string {
   const changed = o.panel && shows("overview") ? panelFigures(o.panel, run, o.face) : "";
   const nav = still || index.length < 3 ? "" : `<nav aria-label="In this report">${index.map(([id, t]) => `<a href="#${id}">${e(t)}</a>`).join("")}</nav>`;
   const foot = brand ? [brand.footer || brand.company, brand.website].filter(Boolean).map(e).join(" · ") : `Made with climbOS · © ${new Date(run.date).getUTCFullYear()} Space Cherries LLC. All rights reserved.`;
-  const color = brand && /^#[0-9a-fA-F]{6}$/.test(brand.color) ? `:root{--accent:light-dark(${brand.color},color-mix(in oklab,${brand.color} 55%,#fff));--wash:${brand.color}}` : "";
+  const color = brandCss(brand);
   return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'"><title>${e(`${maker} report: ${name}`)}</title><style>${vars}${figureCss}${pageCss}${changed && panelCss}${more ? moreCss : ""}${color}</style></head><body><main class=rf>${top}${nav}${!shows("overview") ? "" : quick ? quickFigures(run, o.face) : figures(run, still, o.face, (name) => o.picture?.(name, "map") || undefined)}${changed}${b}<footer>${foot}</footer></main></body></html>`;
 }
 

@@ -131,12 +131,21 @@ describe("documents and job posts", () => {
       draft.now = job({ sets: ["built-in", "us-professionals"], limit: 5 });
       const { each } = adShare(TEAM as never, 5, 2, writing);
       expect(page()).toContain(`For all audiences together: $${each.toFixed(2)} each`);
+      // Posts from an earlier test cost nothing.
+      const again = { subject: { ...job().subject, fields: { company: "Larkfield", boardOf: "r1" } } };
+      draft.now = job({ ...again, kind: "quick" });
+      expect(shown(page())).toBe(deck);
+      draft.now = job({ ...again, sets: ["built-in", "us-professionals"], limit: 5 });
+      expect(page()).toContain("For all audiences together: $2.50 each");
     } finally { TEAM.use.prepare = usual; }
   });
   test("a start says what it is waiting for", () => {
     at.busy = true;
     draft.now = job();
     expect(page()).toContain("Writing the other posts. This can take half a minute.");
+    draft.now = job({ subject: { ...job().subject, fields: { company: "Larkfield", boardOf: "r1" } } });
+    expect(page()).toContain("Getting the earlier test’s other posts. This can take half a minute.");
+    expect(page()).not.toContain("Writing the other posts");
     draft.now = { ...pickType(blank(), "deck"), subject: { type: "deck", title: "A", text: "", files: [{ key: "a", id: "a", name: "a.pdf", mime: "application/pdf", size: 9, progress: 1 }] } };
     expect(page()).toContain("Checking the file. This can take half a minute.");
   });

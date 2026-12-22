@@ -191,7 +191,7 @@ function linked(text: string, go: string): string {
 }
 
 const initials = (name: string) => (name.match(/[\p{L}\p{N}][\p{L}\p{M}\p{N}]*/gu) ?? []).slice(0, 2).map((w) => cutText(w, 1).toUpperCase()).join("");
-const image = (src: string | null, name: string) => (src ? `<img src="${src}" alt="${escape(`Picture from ${name}`)}">` : `<div class="none">Picture not shown</div>`);
+const image = (src: string | null, name: string) => (src ? `<img decoding="sync" src="${src}" alt="${escape(`Picture from ${name}`)}">` : `<div class="none">Picture not shown</div>`);
 const LATE = `<div class="none">This part took too long to draw.</div>`;
 const head = (p: Item) => `<div class="head"><span class="mark" aria-hidden="true">${escape(initials(p.name))}</span><div class="who"><a href="${p.to.profile}" dir="auto">${escape(p.name)}</a>${p.handle ? `<span class="handle" dir="auto">@${escape(p.handle)}</span>` : ""}</div><span class="when">${p.when}</span></div>`;
 const words = (p: Item, style: FeedStyle | null) => {

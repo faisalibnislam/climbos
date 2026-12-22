@@ -166,3 +166,33 @@ describe("after a panel test", () => {
     expect((await exportHtml(who, "new", { pdf: false })).html).not.toContain("Since last time");
   });
 });
+
+describe("people who use a screen reader, on a Mac", () => {
+  const NO = "This Mac’s climbOS app can’t play people who use a screen reader yet. Update it, or run the test on climbOS servers.";
+  const heard = six.map((p, n) => (n === 2 ? { ...p, need: "screenReader" as const } : p)), mine = { id: "mine", name: "Gardeners", about: "", people: JSON.stringify(heard), count: 6 };
+  test("an older Mac app is never given them, and climbOS servers and a newer one are", async () => {
+    sets = [mine];
+    const at = (w: object, more: object = {}) => startTest({ ...who, source: "web", ...w } as never, { url, set: "mine", count: 6, ...more }, start);
+    expect(await failure(at({ place: "mac" }))).toBe(NO);
+    expect(await failure(at({ place: "mac", chat: "Claude Desktop" }))).toBe(NO);
+    expect(called("runs.create")).toEqual([]);
+    await at({}); await at({ place: "mac", macScreenReader: true });
+    expect(called("runs.create")).toHaveLength(2);
+    await at({ place: "mac" }, { set: "built-in" });
+    expect(called("runs.create")).toHaveLength(3);
+  });
+  test("nor in a panel, one of several audiences, or a retest", async () => {
+    panel.people = JSON.stringify(heard);
+    expect(await failure(go({}, { place: "mac", macPanels: true }))).toBe(NO);
+    sets = [mine];
+    expect(await failure(startAudiences({ ...who, source: "chat", place: "mac", chat: "Claude Desktop" }, { url, count: 6 }, start, ["built-in", "mine"]))).toBe(NO);
+    const run = structuredClone(example.run), finding = run.analysis!.findings[0]!;
+    for (const v of run.visits) if (finding.visitors.includes(v.id)) v.persona.need = "screenReader";
+    const { visits, ...rest } = run;
+    runs.r1 = { uuid: "r1", status: "finished", place: "mac", host: "larkfield.example", limit: 1, body: JSON.stringify(rest), visits: visits.map((v) => ({ body: JSON.stringify(v) })) };
+    const again = (by: object = {}) => retest({ ...who, source: "web" }, "r1", finding.id, by);
+    expect(await failure(again())).toBe(NO);
+    await again({ macScreenReader: true });
+    expect(called("runs.create")).toHaveLength(1);
+  });
+});

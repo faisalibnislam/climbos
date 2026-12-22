@@ -12,7 +12,7 @@ import { inboxActs, inboxSummary } from "./inbox.ts";
 import { actedOnIt, adActs, adSummary, grasped, judged, noGrade, noticedAd } from "./ad.ts";
 import { boardSummary } from "./docActs.ts";
 import { mainAct } from "./social.ts";
-import { scenePage } from "./pages.ts";
+import { fileOrder, scenePage } from "./pages.ts";
 import { completed, hostOf, ids, isComplete, nameOf, isFriction, title, type Act, type CheckArea, type Finding, type Leave, type Mood, type Persona, type Run, type Visit } from "./types.ts";
 
 export const escapeHtml = (s: string) => s.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&#39;");
@@ -102,7 +102,7 @@ export function describe(a: Act, left = "Left the site"): string {
 
 type Tone = "good" | "mid" | "bad";
 export const toneOf = (m: Mood): Tone => (m === "delighted" || m === "interested" ? "good" : m === "neutral" ? "mid" : "bad");
-const leaveTone = (l: Leave): Tone => (l === "satisfied" || l === "task_done" ? "good" : isFriction(l) || l === "lost_trust" || l === "bored" ? "bad" : "mid");
+export const leaveTone = (l: Leave): Tone => (l === "satisfied" || l === "task_done" ? "good" : isFriction(l) || l === "lost_trust" || l === "bored" ? "bad" : "mid");
 export const gradeTone = (letter: string) => (letter === "A" || letter === "B" ? "good" : letter === "F" ? "bad" : "warn");
 export const mark = (t: Tone) => `<i class="rf-mark rf-${t}"></i>`;
 export const pct = (v: number) => `${Math.round(v * 100) / 100}%`;
@@ -135,8 +135,9 @@ function glance(run: Run) {
   const mail = w.inbox ? inboxSummary(run) : null, others = done.reduce((sum, v) => sum + inboxActs(v).others, 0) / Math.max(n, 1);
   // An ad's searchers see one results page, and the only button stopped there is the search button.
   const ads = w.serp ? adSummary(run) : null, opened = done.reduce((sum, v) => { const a = w.serp ? adActs(v) : null; return sum + (a ? a.competitors + a.organic : 0); }, 0) / Math.max(n, 1);
-  const jobs = boardSummary(run), act = mainAct(run) ?? (jobs && ([`${jobs.applied} of ${n}`, "started to apply"] as [string, string])), able = judged(run), m = able.length, again = able.filter((v) => v.interview!.would_return >= 4).length, plain: [string, string][] = [
-    mail ? [one(others), "other emails opened, on average"] : ads ? [one(opened), "other ads and results opened, on average"] : [one(t.averagePages), "pages seen, on average"], [one(t.averageSteps), "actions taken, on average"], [`${t.deadClicks} of ${t.clicks}`, "clicks seemed to do nothing"], ...((mail ? [[`${mail.replied} of ${n}`, "pressed Send on a reply"]] : ads ? [[`${ads.searchedAgain} of ${n}`, "searched again"]] : act ? [act] : hasFinal(run) ? [[`${t.reachedFinal} of ${n}`, "pressed a final button, such as Sign up"]] : []) as [string, string][]),
+  // A document has no final button of its own.
+  const doc = fileOrder(run.setup, run.setup.url) !== null, jobs = boardSummary(run), act = mainAct(run) ?? (jobs && ([`${jobs.applied} of ${n}`, "started to apply"] as [string, string])), able = judged(run), m = able.length, again = able.filter((v) => v.interview!.would_return >= 4).length, plain: [string, string][] = [
+    mail ? [one(others), "other emails opened, on average"] : ads ? [one(opened), "other ads and results opened, on average"] : [one(t.averagePages), "pages seen, on average"], [one(t.averageSteps), "actions taken, on average"], ...(doc && !t.clicks ? [] : [[`${t.deadClicks} of ${t.clicks}`, "clicks seemed to do nothing"] as [string, string]]), ...((mail ? [[`${mail.replied} of ${n}`, "pressed Send on a reply"]] : ads ? [[`${ads.searchedAgain} of ${n}`, "searched again"]] : act ? [act] : !doc && hasFinal(run) ? [[`${t.reachedFinal} of ${n}`, "pressed a final button, such as Sign up"]] : []) as [string, string][]),
   ];
   return `<section class="rf-block rf-glance" aria-label="At a glance"><div class=rf-facts>${m ? people(grasped(run).length, m, w.got, "good", ofJudged(run)) : ""}${people(t.friction, n, "left because something was hard", "bad")}${m ? people(again, m, w.back, "good", ofJudged(run)) : ""}</div><dl class=rf-plain>${plain.map(([v, l]) => `<div><dt>${e(l)}</dt><dd>${v}</dd></div>`).join("")}</dl></section>`;
 }
@@ -187,22 +188,22 @@ function endings(run: Run) {
 
 /** Which pages lift people's mood and which spoil it. */
 function pages(run: Run) {
-  const w = reportWords(run), home = hostOf(run.setup.url), found = new Map<string, { name: string; path: string; who: Set<string>; n: Record<Tone, number>; dead: number }>();
+  const w = reportWords(run), home = hostOf(run.setup.url), found = new Map<string, { name: string; path: string; who: Set<string>; n: Record<Tone, number>; dead: number; at: number | null }>();
   for (const v of completed(run)) for (const s of v.steps) {
     const at = /^[a-z]+:\/\/([^/?#]*)([^?#]*)/i.exec(s.url), host = (at?.[1] ?? "").replace(/^www\./, ""), scene = scenePage(run.setup, s.url);
     // Made-up pages of one kind are one row, called by what they are.
     const path = scene ?? (host.split(":")[0] === home ? "" : host) + (at?.[2] || "/");
-    const p = found.get(path) ?? { name: scene ?? (s.pageTitle || path), path: scene ? "" : path, who: new Set<string>(), n: { good: 0, mid: 0, bad: 0 }, dead: 0 };
+    const p = found.get(path) ?? { name: scene ?? (s.pageTitle || path), path: scene ? "" : path, who: new Set<string>(), n: { good: 0, mid: 0, bad: 0 }, dead: 0, at: fileOrder(run.setup, s.url) };
     p.who.add(v.id); p.n[toneOf(s.act.mood)]++; if (s.nothingHappened) p.dead++;
     found.set(path, p);
   }
-  const all = [...found.values()].sort((a, b) => b.who.size - a.who.size || b.n.bad - a.n.bad).slice(0, 8);
+  const all = [...found.values()].sort((a, b) => b.who.size - a.who.size || b.n.bad - a.n.bad).slice(0, 8).sort((a, b) => (a.at ?? 0) - (b.at ?? 0));
   if (all.length < 2) return "";
   const row = (p: (typeof all)[number]) => {
     const total = p.n.good + p.n.mid + p.n.bad;
     return `<div><span class=rf-page><b>${e(p.name)}</b>${p.path ? `<small>${e(p.path)}</small>` : ""}</span><span class=rf-stack role=img aria-label="${p.n.good} good, ${p.n.mid} neutral and ${p.n.bad} bad moments">${(["good", "mid", "bad"] as const).map((t) => (p.n[t] ? `<i class="rf-${t}" style="flex:${p.n[t]}">${p.n[t] / total >= 0.08 ? p.n[t] : ""}</i>` : "")).join("")}</span><small>${plural(p.who.size, w.one)}${p.dead ? `, ${plural(p.dead, "dead click")}` : ""}</small></div>`;
   };
-  return block("Mood on each page", `Every action counted by how the ${w.one} felt: good on the left, neutral in the middle, bad on the right.`, `<div class=rf-pages>${all.map(row).join("")}</div>`);
+  return block(scenePage(run.setup, run.setup.url) && kindOf(run.setup).type !== "page" ? "Mood at each point" : "Mood on each page", `Every action counted by how the ${w.one} felt: good on the left, neutral in the middle, bad on the right.`, `<div class=rf-pages>${all.map(row).join("")}</div>`);
 }
 
 function grades(run: Run) {

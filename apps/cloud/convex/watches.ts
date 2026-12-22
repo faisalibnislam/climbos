@@ -6,7 +6,7 @@ import type { Doc, Id } from "./_generated/dataModel";
 import { internalAction, internalMutation, internalQuery, type MutationCtx, type QueryCtx } from "./_generated/server";
 import { member, membership } from "./access";
 import { LEAST_WATCHERS, MOST_WATCHERS } from "./audiences";
-import { robotsSay } from "../robots";
+import { REFUSES, robotsSay } from "../robots";
 import { bodyOf, budget, firstOf, some } from "./bodies";
 import { cut } from "./cut";
 import { NOISE } from "./digest";
@@ -22,7 +22,7 @@ import { fineLimit } from "./studies";
 
 export const MOST_WATCHES = 10;
 /** What the runner says when a site refuses automated visits, word for word: it ends the watch. */
-export const REFUSES = "This site refuses automated visits, so climbOS didn’t test it.";
+export { REFUSES };
 const LISTED = 24;
 const or = <T extends Parameters<typeof v.union>[0]>(of: T) => v.union(of, v.null());
 

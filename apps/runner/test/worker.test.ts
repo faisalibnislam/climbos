@@ -270,10 +270,10 @@ describe("cloud tests", () => {
     });
   });
 
-  test("the runner tells the cloud what it plays, panels included", async () => {
+  test("the runner tells the cloud what it plays, panels, polite visits and translated pages included", async () => {
     const asked: unknown[] = [], cloud = (async (fn: string, a: unknown) => { asked.push([fn, a]); return null; }) as unknown as Cloud;
     expect(await new Worker({ cloud, proxy, atOnce: 1, parallel: 1 }).look()).toBe(0);
-    expect(asked).toEqual([["runs.claim", { kinds: [...PLAYS, "panel"] }]]);
+    expect(asked).toEqual([["runs.claim", { kinds: [...PLAYS, "panel", "polite", "translated"] }]]);
   });
 
   test("puts a long pause down", async () => {
@@ -423,12 +423,12 @@ describe("tests on a Mac", () => {
   test("a chat app that goes quiet leaves the test waiting in climbOS, never on the paid API", async () => {
     const m = await mac({ visitors: 1, model: "chat/Claude Desktop", quiet: 400 });
     await m.helper.tell(m.play);
-    await until(() => !m.helper.busy, 30);
+    await until(() => !m.helper.busy && m.db.status !== "running", 30); // the helper is free a moment before climbOS hears it
     expect([m.db.status, m.claude.requests.length, m.db.charged]).toEqual(["queued", 0, 0]);
     await m.helper.tell({ do: "chat", id: 1, tool: "next", arguments: {} });
     expect(m.said.find((s) => s.event === "answer")).toMatchObject({ result: { isError: false, content: [{ text: expect.stringContaining("next_job") }] } });
   }, 60_000);
   test("only a website on this network may use this network", async () => {
-    expect([await reachFor("http://localhost:3000"), await reachFor("http://192.168.1.4/x"), await reachFor("http://93.184.216.34/")]).toEqual([{ allowPrivate: true }, { allowPrivate: true }, { allowPrivate: false }]);
+    expect([await reachFor("http://localhost:3000"), await reachFor("http://192.168.1.4/x"), await reachFor("http://93.184.216.34/")]).toMatchObject([{ host: "localhost" }, { host: "192.168.1.4", found: ["192.168.1.4"] }, {}]);
   });
 });

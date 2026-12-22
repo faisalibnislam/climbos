@@ -1,7 +1,7 @@
 // How far people got in a deck or a proposal, what stuck of a one-pager and what they did on a job site, counted from the pages they stood on.
 import { describe, expect, it } from "vitest";
 import raw from "../shared/examples.json" with { type: "json" };
-import { applicants, boardActs, boardPlace, boardSummary, checkedWhat, committee, completed, deckSummary, DOCX, docFigures, docLine, docPart, reportHtml, glanceSummary, judged, leftBefore, method, noGrade, paperSummary, PDF, PPTX, seatOf, sheetActs, signals, unnoticed, type Intent, type Leave, type Mood, type Persona, type Run, type Subject, type Visit, remembered, wordsOnly, type Check } from "./index.ts";
+import { applicants, boardActs, boardPlace, boardSummary, checkedWhat, committee, completed, deckSummary, DOCX, docFigures, docLine, docPart, reportHtml, glanceSummary, judged, leftBefore, method, noGrade, paperSummary, PDF, PPTX, seatOf, sheetActs, signals, unnoticed, type Intent, type Leave, type Mood, type Persona, type Run, type Subject, type Visit, remembered, wordsOnly, maps, pageMaps, REMEMBERED_HOW, type Check } from "./index.ts";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const base = (raw as any).run as Run, one = completed(base)[0]!, host = "https://scene.climbos.invalid";
@@ -36,14 +36,49 @@ describe("how far someone got", () => {
   });
   it("points at the step taken while the slide was on screen", () => {
     const r = run(deck, [visit(three)]), last = deckSummary(r)!.sheets[2]!;
-    expect(last).toEqual({ n: 3, title: "Price", saw: 1, leftHere: 1, bad: 0, step: { visitor: "V01", step: 2 } });
+    expect(last).toEqual({ n: 3, title: "Price", saw: 1, leftHere: 0, ended: 1, bad: 0, step: null });
     expect(r.visits[0]!.steps[2]!.url.endsWith("/s/3")).toBe(true);
-    expect(deckSummary(r)!.sheets[1]).toEqual({ n: 2, title: "Plan", saw: 1, leftHere: 0, bad: 1, step: null });
+    expect(deckSummary(r)!.sheets[1]).toEqual({ n: 2, title: "Plan", saw: 1, leftHere: 0, ended: null, bad: 1, step: null });
   });
   it("counts finished people only, whoever skipped a slide, and nobody who read to the end as leaving on a slide", () => {
     const r = run(deck, [visit(three), visit(["/", "/all", "/s/3"], 1), visit([...three, "/end"], 2), failed(visit(["/"], 3))]), s = deckSummary(r)!;
     expect(s).toMatchObject({ readers: 3, finished: 3, list: 1 });
-    expect(s.sheets.map((x) => [x.saw, x.leftHere])).toEqual([[3, 0], [2, 0], [3, 2]]);
+    expect(s.sheets.map((x) => [x.saw, x.leftHere])).toEqual([[3, 0], [2, 0], [3, 0]]);
+    expect(s.sheets.map((x) => x.ended)).toEqual([null, null, 3]);
+  });
+  it("counts leaving on the last page as reading to the end, unless a problem was the reason", () => {
+    const all = (["satisfied", "not_for_me", "too_expensive", "lost_trust", "confused", "bored"] as Leave[]).map((leaveReason, i) => visit(three, i, {}, { leaveReason })), r = run(deck, all), last = deckSummary(r)!.sheets[2]!;
+    expect(last).toMatchObject({ saw: 6, ended: 3, leftHere: 3, step: { visitor: "V04", step: 2 } });
+    for (const html of [docFigures(r), docPart(r)!.body, reportHtml(r)]) expect(seen(html)).toContain("6 of 6 saw it, 3 read to the end, 3 left here");
+    expect(seen(docFigures(run(deck, all.slice(0, 2))))).toContain("Slide 3: Price 2 of 2 saw it, 2 read to the end ");
+    expect(docLine(r.setup, all[0]!)).toBe("  in the deck: saw slides 1 to 3, read to the end, on slide 3, the last slide, at step 2");
+    expect(docLine(r.setup, all[4]!)).toBe("  in the deck: saw slides 1 to 3, left on slide 3, the last slide, at step 2");
+    // Of a file shown in part nobody read the end.
+    const whole = run(deck, all.slice(0, 1)), part: Run = { ...whole, audit: { ...base.audit!, checks: [{ id: "cut", area: "layout", title: "", result: "warning", detail: "Only the first 3 of 44 were shown.", examples: [], weight: 0 }] } };
+    expect(seen(docFigures(part))).toContain("1 of 1 saw it, 1 read all that was shown");
+    expect(docLine(part.setup, all[0]!, true)).toContain("read all that was shown, on slide 3, the last slide shown, at step 2");
+  });
+  it("lists the pages in the file's order, then the list and the page after the last", () => {
+    const r = run(deck, [visit(["/all", "/s/12", "/s/2", "/end"]), visit(["/s/12", "/s/2"], 1), visit(["/", "/s/2/larger", "/s/2"], 2)]), order = ["Slide 1", "Slide 2", "Slide 2, larger", "Slide 12", "The slide list", "After the last slide"];
+    expect([...new Set(pageMaps(r).map((m) => m.title))]).toEqual(order);
+    const html = reportHtml(r), rows = html.slice(html.indexOf("<div class=rf-pages>"));
+    expect([...rows.matchAll(/<span class=rf-page><b>([^<]*)/g)].map((m) => m[1])).toEqual(order);
+    expect(pageMaps(run(proposal, [visit(["/contents", "/p/2", "/"]), visit(["/p/2"], 1)])).map((m) => m.title)).toEqual(["Page 1", "Page 2", "The contents list"]);
+  });
+  it("gives every row's figures one width", () => {
+    const body = docPart(run(deck, [visit(three), visit(three.slice(0, 1), 1)]))!.body, rows = body.slice(body.indexOf("<div class=rf-units>"), body.indexOf("<ul class=rf-key>"));
+    expect([...rows.matchAll(/<b[^>]*>/g)].map((m) => m[0])).toEqual(Array(5).fill('<b style="width:min(14em,40vw)">'));
+  });
+  it("shows no final button for a document, and no share of clicks when nobody clicked", () => {
+    const glance = (s: Subject | undefined, over: (v: Visit) => Visit = (v) => v) => seen(reportHtml(run(s, [over(visit(["/"]))]))), idle = (v: Visit): Visit => ({ ...v, steps: v.steps.map((x) => ({ ...x, act: { ...x.act, action: "leave" } })) }), click = (v: Visit): Visit => ({ ...v, steps: v.steps.map((x) => ({ ...x, act: { ...x.act, action: "click" } })) });
+    for (const s of [deck, proposal, skim]) { expect(glance(s)).not.toContain("pressed a final button"); expect(glance(s, idle)).not.toContain("seemed to do nothing"); expect(glance(s, click)).toContain("seemed to do nothing"); }
+    expect(glance(job)).toContain("started to apply");
+    expect(glance(undefined)).toContain("pressed a final button");
+  });
+  it("never says that nobody saw the rest of a slide that fits the screen", () => {
+    const tall = (pageHeight: number) => seen(maps(run(deck, [{ ...visit(["/"]), device: "desktop", steps: visit(["/"]).steps.map((x) => ({ ...x, scrolled: 0, windowHeight: 800, pageHeight })) }]), () => undefined));
+    expect(tall(800)).not.toContain("Nobody saw the last");
+    expect(tall(1600)).toContain("Nobody saw the last 50% of this page.");
   });
   it("each kind has its own count", () => {
     expect(deckSummary(run(proposal, [visit(["/"])]))).toBeNull();
@@ -64,7 +99,7 @@ describe("how far someone got", () => {
   });
   it("shows the slides with who saw and who left, and ends with what it can't tell", () => {
     const text = seen(docFigures(run(deck, [visit(three), visit(three.slice(0, 2), 1)])));
-    for (const w of ["Slide by slide", "Slide 1: Hello", "2 of 2 saw it, 0 left here", "Slide 2: Plan", "2 of 2 saw it, 1 left here", "Reached the last slide", "Opened the slide list", "They don’t predict whether a deal closes"]) expect(text).toContain(w);
+    for (const w of ["Slide by slide", "Slide 1: Hello", "2 of 2 saw it, 0 left here", "Slide 2: Plan", "2 of 2 saw it, 1 left here", "1 of 2 saw it, 1 read to the end", "Reached the last slide", "Opened the slide list", "They don’t predict whether a deal closes"]) expect(text).toContain(w);
     expect(docPart(run(deck, []))).toBeNull();
     expect(docFigures(run(deck, [visit([["/", "Slide 1 of 2: <b>x</b>"], "/s/2"])]))).toContain("&lt;b&gt;x&lt;/b&gt;");
   });
@@ -203,12 +238,25 @@ describe("the report of a document", () => {
     for (const s of [deck, proposal, skim]) expect(part(withChecks(run(s, [visit(["/"])]), [bad("trimmed", said), bad("cut", "Only the first 30 of 44 were shown.")]))).toMatch(/Only the first 30 of 44 were shown\..*Some pages hold more/);
   });
   it("shows who remembered each point, from what the writer judged", () => {
-    const s = subject("onePager", { fields: { points: "Saves a  day\nCosts £9" } }), r = run(s, [visit(["/"]), visit(["/"], 1)]);
+    const s = subject("onePager", { fields: { points: "Saves a  day\nCosts £9" } }), r = run(s, [visit(["/"]), visit(["/"], 1, { could_do: ["A day less work"] })]);
     const judged = { ...r, analysis: { ...base.analysis!, features: [{ name: "Saves a day", primary: true, visitors: ["V02", "V09"] }, { name: "Costs £9", primary: true, visitors: [] }] } };
     expect(remembered(judged).map((p) => [p.point, p.people.map((x) => x.name)])).toEqual([["Saves a day", ["Ben Okoro"]], ["Costs £9", []]]);
-    expect(part(judged)).toContain("Who remembered each point Saves a day 1 of 2 Costs £9 0 of 2");
+    expect(part(judged)).toContain(`Who remembered each point Saves a day 1 of 2 Costs £9 0 of 2 ${REMEMBERED_HOW}`);
     expect(remembered(r)).toEqual([]);
     expect(remembered({ ...judged, setup: { ...judged.setup, subject: skim } })).toEqual([]);
+  });
+  it("credits nobody with a point over a shared year, price or number alone", () => {
+    const credited = (point: string, purpose: string, ...could_do: string[]) => { const s = subject("onePager", { fields: { points: point } }), r = run(s, [visit(["/"], 0, { purpose, could_do })]); return remembered({ ...r, analysis: { ...base.analysis!, features: [{ name: point, primary: true, visitors: ["V01"] }] } })[0]!.people.length; };
+    expect(credited("Made in Kendal since 2009", "Winter boots that last", "The oldest pair is from 2009", "Free soles")).toBe(0);
+    expect(credited("Boots at £95", "Shoes", "A bag for £95")).toBe(0);
+    expect(credited("60 days to change your mind", "Open for 60 hours")).toBe(0);
+    expect(credited("Made in Kendal since 2009", "A workshop in Kendal")).toBe(1);
+    expect(credited("Resoled for free, for life", "They resole them")).toBe(1);
+    // The price is all this point says.
+    expect(credited("From £95", "Boots", "£95")).toBe(1);
+    expect(credited("From £95", "Boots", "95 shops")).toBe(0);
+    // Said in other words or another language, without a number in common: the writer's reading stands.
+    expect(credited("Reparatur kostenlos", "Free repairs")).toBe(1);
   });
   it("says when the other posts were the built-in ones, without naming who made them", () => {
     const bank = part(run({ ...job, fields: { ...job.fields, boardBy: "bank" } }, [visit(["/"])]));
@@ -236,6 +284,6 @@ describe("the report of a document", () => {
   });
   it("counts the same people in the part, the figure and the summary", () => {
     const r = run(deck, [visit(three), visit(["/"], 1), failed(visit(three, 2))]), s = deckSummary(r)!;
-    for (const html of [docPart(r)!.body, docFigures(r), reportHtml(r)]) for (const x of s.sheets) expect(seen(html)).toContain(`${x.saw} of 2 saw it, ${x.leftHere} left here`);
+    for (const html of [docPart(r)!.body, docFigures(r), reportHtml(r)]) for (const x of s.sheets) expect(seen(html)).toContain(`${x.saw} of 2 saw it, ${x.ended === null ? `${x.leftHere} left here` : `${x.ended} read to the end`}`);
   });
 });

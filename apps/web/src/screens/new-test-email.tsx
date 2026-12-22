@@ -3,6 +3,7 @@
 // the brand's website and the quick check. An added .eml fills in what is still empty; the server reads the email again when it starts.
 import { cut } from "@climbos/cloud/cut";
 import { KINDS, MOMENT_TITLES, MOMENTS, webAddress, type SubjectType } from "@climbos/engine";
+import { addressWhy } from "@/lib/subject-lines";
 import { refuseFile, typeLook } from "@/lib/test-types";
 import { docWhy, hasDocForm } from "@/lib/doc-draft";
 import { hasMoreForm, moreWhy } from "@/lib/more-draft";
@@ -69,7 +70,7 @@ export function emailWhy(d: Draft): string | null {
   if (early) return early;
   if (!s.title.trim()) return "Add the subject line.";
   if (!from) return "Type the address this email is sent from.";
-  if (!ADDRESS.test(from)) return "Type the From address as name@example.com.";
+  if (!ADDRESS.test(from)) return addressWhy(s.type);
   if (!s.text.trim() && !s.files.length && !link) return "Paste the email or add an .eml or .html file.";
   if (s.files.some((f) => f.refused)) return "Remove the files that can’t be used.";
   if (s.files.some((f) => f.error)) return "Try the failed uploads again, or remove them.";

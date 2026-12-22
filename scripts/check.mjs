@@ -38,7 +38,7 @@ const steps = [
       const env = { HOME: homedir(), TMPDIR: process.env.TMPDIR ?? tmpdir(), PATH: "/usr/bin:/bin", CLIMBOS_HELPER: "1", PLAYWRIGHT_BROWSERS_PATH: join(player, "browsers") };
       const checked = await run(join(player, "node"), [join(player, "helper.mjs"), "--check"], { env, clean: true });
       // Each part the helper needs says so in a line of its own.
-      const missing = ["WebKit ", "pdf.js: ", "email: ", "ad: ", "video: ", "feed: ", "office: ", "docs: slides paper board"].filter((l) => !checked.out.split("\n").some((o) => o.startsWith(l)));
+      const missing = ["WebKit ", "pdf.js: ", "email: ", "ad: ", "video: ", "feed: ", "office: ", "docs: slides paper board", "more: shelf series sheets"].filter((l) => !checked.out.split("\n").some((o) => o.startsWith(l)));
       return { ok: checked.ok && !missing.length, out: packed.out + checked.out + (missing.length ? `\nThe helper's check has no line for: ${missing.map((l) => l.trim()).join(", ")}` : "") };
     } finally {
       await rm(tmp, { recursive: true, force: true });

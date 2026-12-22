@@ -105,7 +105,10 @@ export function JobForm({ d, set, chat = false }: FormProps & { /** A chat app p
       <Website d={d} set={set} note="The company’s website. Job seekers never visit it." />
       <QuickCheck d={d} set={set} />
       <div className="flex flex-col gap-1">
-        {chat ? <Note>With a chat app, climbOS’s built-in posts stand around yours. They cost nothing, and are in English only.</Note> : <>
+        {fields.boardOf?.trim() ? <>
+          <Note>The earlier test’s other posts are used again, at no charge.</Note>
+          <Note>{chat ? "If they can’t be, built-in ones stand around yours, in English only." : "If they can’t be, such as after a new search, climbOS writes seven others for one small charge."}</Note>
+        </> : chat ? <Note>With a chat app, climbOS’s built-in posts stand around yours. They cost nothing, and are in English only.</Note> : <>
           <Note>climbOS writes seven other posts for the same search so yours sits among them. That is one small charge when the test starts.</Note>
           <Note>If they can’t be written, built-in posts are used. Those are in English only.</Note>
         </>}

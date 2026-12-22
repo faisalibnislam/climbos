@@ -3,7 +3,7 @@ import { cut } from "@climbos/cloud/cut";
 import "server-only";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { DOLLAR } from "@climbos/cloud/money";
-import { adSummary, BUYS, COMPANY_SIZES, INBOXES, NETWORKS, WORK_LEVELS, chatApp, MOST_PAGES, USUAL_PAGES, completed, confirmPeople, estimate, estimateConfirm, everyVisit, headlineTable, hostOf, inboxSummary, models, newRun, noGrade, builtIn, docScene, isDocument, isMore, KINDS, problemId, kindOf, readAd, reads, readSeries, startable, testPeople, title, TRAITS, usualReason, webAddress, withFaces, type Devices, type Kind, type Persona, type Run, type Setup, type Subject, type SubjectFile, type Trait, type Visit } from "@climbos/engine";
+import { adSummary, sheetText, BUYS, COMPANY_SIZES, INBOXES, NETWORKS, WORK_LEVELS, chatApp, MOST_PAGES, USUAL_PAGES, completed, confirmPeople, estimate, estimateConfirm, everyVisit, headlineTable, hostOf, inboxSummary, models, newRun, noGrade, builtIn, docScene, isDocument, isMore, KINDS, problemId, kindOf, readAd, reads, readSeries, startable, testPeople, title, TRAITS, usualReason, webAddress, withFaces, type Devices, type Kind, type Persona, type Run, type Setup, type Subject, type SubjectFile, type Trait, type Visit } from "@climbos/engine";
 import { SCENE_URL } from "@climbos/scenes";
 import { EMAILS, MOST_FILES, mimeOf } from "@climbos/cloud/uploads";
 import { decodeHtml, emailOf, htmlInCharset, previewOf, textOf, titleOf, TOO_BIG, type Email, type EmailFile } from "@climbos/email";
@@ -23,7 +23,7 @@ import { anySize, apart, checkPagePictures, filesOf, readFiles } from "./files";
 import { address, fetchLink, fetchPublic, namesOffice, SHOWN, shownFor } from "./link";
 import { lookOf, moreChecked, moreSubject, moreWritten } from "./more-start";
 import { sharedDevices, socialChecked, socialFetched, socialSubject } from "./social-start";
-import { canRewrite, charCount, filled, HIDDEN, MIN_LIMIT, MOST_PREVIEW, MOST_SUBJECT, NOT_REWRITABLE, oneLine, rewritable, same, sideLimit, splitLimit } from "@/lib/subject-lines";
+import { addressWhy, canRewrite, charCount, filled, HIDDEN, MIN_LIMIT, MOST_PREVIEW, MOST_SUBJECT, NOT_REWRITABLE, oneLine, rewritable, same, sideLimit, splitLimit } from "@/lib/subject-lines";
 
 const bad = (message: string): never => { throw new CloudError("invalid", message); };
 const line = (most: number) => z.string().trim().min(1).max(most);
@@ -355,7 +355,7 @@ async function emailSubject(here: { token: string; team: NonNullable<TeamId> }, 
   const title = cut(email.subject.trim(), 200), from = email.fromAddress.trim();
   if (!title) return bad("Add the subject line.");
   if (!from) return bad("Type the address this email is sent from.");
-  if (!ADDRESS.test(from)) return bad("Type the From address as name@example.com.");
+  if (!ADDRESS.test(from)) return bad(addressWhy(kind.type));
   // Everything is checked: now the link's page and the pictures are kept.
   if (page) files.push({ name: page.name, mime: page.mime, size: page.bytes.byteLength, asset: await keep(here, page) });
   files.push(...(await keptPictures(here, picturesOf(email, s.link), s.link ? LINK_SECONDS - (Date.now() - began) / 1000 : undefined)));
@@ -598,6 +598,8 @@ export class AdRun implements Gate {
   page: string | null = null;
   private held = false;
   private unsure = false;
+  /** What was paid for, on its way to being kept. */
+  private saving: Promise<unknown> | undefined;
   private readonly at: { token: string; team: TeamId; once: string; /** This very try, so it never gives back a place that a later one holds. */ mark: string };
   constructor(private readonly who: Who & { key?: string }, input: unknown) {
     this.at = { token: who.token, team: who.team, once: createHash("sha256").update(JSON.stringify(who.key ? ["key", who.key] : ["input", input])).digest("hex"), mark: randomUUID() };
@@ -617,7 +619,7 @@ export class AdRun implements Gate {
   }
   async keep(page: string) {
     const { mark: _, ...at } = this.at;
-    if (this.held) await cloud("runs.keepPage", { ...at, page });
+    if (this.held) await (this.saving = cloud("runs.keepPage", { ...at, page }));
   }
   /** Sends `create`, and once more when no answer came: the ids are the same, so the backend makes one test. `made` answers a second try that finds them taken. */
   async create<T>(send: () => Promise<T>, made?: () => T): Promise<T> {
@@ -635,8 +637,12 @@ export class AdRun implements Gate {
       throw e;
     }
   }
-  /** Gives the place back, so the same can be asked again at once. What was kept stays. */
-  async release() { if (this.held) await cloud("runs.release", this.at).catch(() => {}); }
+  /** Gives the place back, so the same can be asked again at once. What was kept stays, and a slow save is waited for first: the next try would pay again for what isn't there yet. */
+  async release() {
+    if (!this.held) return;
+    await this.saving?.catch(() => {});
+    await cloud("runs.release", this.at).catch(() => {});
+  }
 }
 /** Whether a start asks something outside first, so a second identical one within two minutes is refused rather than made. */
 const guarded = (input: StartInput) => isAd(input.subject?.type) || isSocial(input.subject?.type);
@@ -864,11 +870,13 @@ export function assemble(stored: { body: string; visits: { visit: string; body: 
 /** A stored test's result as the assistant and programs read it, with a word when the site is a competitor's. */
 export const resultOf = (stored: Parameters<typeof assemble>[0] & { competitor?: boolean }) => ({ ...summaryOf(assemble(stored)), ...(stored.competitor ? { competitor: "This is a competitor’s website that the team watches, not its own. The team can’t fix what is found here." } : {}) });
 /** What the API and MCP answer for a finished test: the findings, without every step of every visit. A search ad and an email add what people did there and what that can't tell. */
+/** How far people got in a deck or a proposal, in the report's own words. Null for every other test. */
+const sheetsOf = (run: Run) => { const t = sheetText(run); return t && { readers: t.readers, reached_the_last: t.finished, [`${t.one}s`]: t.sheets.map((s) => ({ number: s.n, title: s.title || null, says: s.says })), notes: t.notes }; };
 export function summaryOf(run: Run) {
   const kind = kindOf(run.setup), note = kind.caveat ?? null;
   return {
     site: run.site ?? null, quick_check: run.setup.quick === true, mode: title("mode", run.setup.mode), task: run.setup.task || null, visitors: run.setup.personas.length, finished: completed(run).length,
     analysis: run.analysis ?? null, technical: run.audit?.checks ?? null, failure: run.failure ?? null,
-    ...(kind.serp ? { searchers: adSummary(run), headlines: headlineTable(run), no_grade: noGrade(run), note } : kind.inbox ? { readers: inboxSummary(run), note } : kind.scene ? { no_grade: noGrade(run), note } : {}),
+    ...(kind.serp ? { searchers: adSummary(run), headlines: headlineTable(run), no_grade: noGrade(run), note } : kind.inbox ? { readers: inboxSummary(run), note } : kind.scene ? { ...(sheetsOf(run) ? { how_far_readers_got: sheetsOf(run) } : {}), no_grade: noGrade(run), note } : {}),
   };
 }
