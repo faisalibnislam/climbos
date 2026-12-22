@@ -9,7 +9,7 @@ vi.mock("server-only", () => ({}));
 vi.mock("react", async (original) => { const react = await original<typeof import("react")>(); return { ...react, useState: (first: unknown) => react.useState(first === "accounts" && tab ? "claude" : first) }; });
 vi.mock("@/lib/call", () => ({ useData: (fn: string, args: unknown) => ({ data: args ? answers[fn] : undefined, error: undefined }), useAct: () => ({ busy: false, error: null, act: async () => true }), call: async () => null, refresh: () => {} }));
 vi.mock("./app", async (original) => ({ ...(await original<object>()), useApp: () => ({ team: "t1", role: "member", me: { staff: true } }) }));
-const { CheckHistory } = await import("./report-technical-extra"), { Benchmarks } = await import("./report-overview-extra"), { Admin } = await import("./admin");
+const { CheckHistory } = await import("./report-technical-extra"), { Benchmarks, SiteContext } = await import("./report-overview-extra"), { Admin } = await import("./admin");
 const text = (el: React.ReactElement) => renderToStaticMarkup(el).replace(/<!-- -->/g, "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
 beforeEach(() => { for (const k of Object.keys(answers)) delete answers[k]; tab = 0; });
 
@@ -27,6 +27,14 @@ test("the comparison with other sites", () => {
   expect(show([{ host: "b.example", grade: 80 }], true)).toContain(says);
   expect(show([{ host: "b.example", grade: 80 }], false)).not.toContain(says);
   expect(show([], true)).toContain(says);
+});
+test("the grade over time", async () => {
+  const { run } = (await import("@climbos/engine/shared/examples.json", { with: { type: "json" } })).default as unknown as { run: import("@climbos/engine").Run };
+  const show = (more: boolean) => { answers["insights.site"] = { history: [{ uuid: "a", date: 1, score: 70, audience: null }, { uuid: "b", date: 2, score: 74, audience: null }], notes: [], others: [], more, othersMore: false }; return text(<SiteContext run={run} info={{ uuid: "b", date: 2, host: "a.example" } as never} />); };
+  expect(show(true)).toContain("The newest full tests of a.example, with the changes your team marked.");
+  expect(show(true)).toContain("There are older tests that aren’t shown.");
+  expect(show(false)).toContain("Every full test of a.example, with the changes your team marked.");
+  expect(show(false)).not.toContain("older tests");
 });
 test("Admin's counts", () => {
   tab = 1;
