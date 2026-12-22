@@ -1,7 +1,8 @@
 // A search ad: what was typed in, which headlines each searcher is shown, and what they did on the results page. No extra question is asked of them.
 import { inEnglish } from "./adChecks.ts";
 import { block, escapeHtml as e, mark, plural, portrait, type FaceSource } from "./figures.ts";
-import { actionRow, fnv1a, scenePath, underPath } from "./inbox.ts";
+import { fnv1a } from "./hash.ts";
+import { actionRow, scenePath, underPath } from "./inbox.ts";
 import { hiddenAs, kindOf, type Kind } from "./kinds/index.ts";
 import { feedActs } from "./social.ts";
 import { completed, deviceFor, type Device, type Persona, type Run, type Setup, type Subject, type Visit } from "./types.ts";

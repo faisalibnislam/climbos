@@ -1,5 +1,6 @@
 // What readers did in an inbox scene, read from the pages they stood on. No extra question is asked of them.
 import { block, escapeHtml as e, mark, plural, portrait, type FaceSource } from "./figures.ts";
+import { fnv1a } from "./hash.ts";
 import { kindOf } from "./kinds/index.ts";
 import { completed, type Persona, type Run, type Visit } from "./types.ts";
 
@@ -51,13 +52,6 @@ export function inboxSummary(run: Run): InboxSummary | null {
   if (!kindOf(run.setup).inbox) return null;
   const done = completed(run).map(inboxActs), n = (f: (a: InboxActs) => boolean) => done.filter(f).length;
   return { readers: done.length, opened: n((a) => a.opened), drafted: n((a) => a.drafted), replied: n((a) => a.replied), spam: n((a) => a.spam), deleted: n((a) => a.deleted), clicked: n((a) => a.clicks > 0), unsubscribed: n((a) => a.unsubscribed) };
-}
-
-/** A steady number for a text (FNV-1a), so the same person or test always gets the same choice. */
-export function fnv1a(text: string): number {
-  let h = 2166136261;
-  for (const c of text) h = Math.imul(h ^ c.charCodeAt(0), 16777619);
-  return h >>> 0;
 }
 
 /** Whether this person reads in dark mode: a steady third, whatever their other traits. */

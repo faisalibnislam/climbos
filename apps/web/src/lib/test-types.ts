@@ -1,6 +1,6 @@
 // What each type of test is called in the app, its icon, and the words its report uses. Later types come from the engine's KINDS and only need a line here.
 import { createContext, useContext } from "react";
-import { hostOf, isPicture, isVideo, kindOf, KINDS, type Run, type Setup, type SubjectType } from "@climbos/engine";
+import { hostOf, isPicture, isVideo, kindOf, KINDS, startable, type Run, type Setup, type SubjectType } from "@climbos/engine";
 import { EMAILS, MAX_SIZE, mimeOf, MOST_FILES } from "@climbos/cloud/uploads";
 import type { IconName } from "@/ui/icons";
 import { HEIC } from "./look";
@@ -17,14 +17,21 @@ const LOOKS: Partial<Record<SubjectType, Look>> = {
   banner: { title: "Banners", note: "Readers meet them in the ad places of an article", short: "Beside an article", icon: "image", shows: "pictures (PNG, JPEG, WebP or GIF)" },
   profile: { title: "Profile", note: "Visitors decide whether to follow", short: "Would they follow?", icon: "circle-user", shows: "pictures (PNG, JPEG, WebP or GIF)" },
   prototype: { title: "Prototype", note: "Visitors click through a design before it is built", short: "A design to click", icon: "pen-ruler", shows: "pictures or a PDF of the screens" },
+  deck: { title: "Deck", note: "Readers flip through your slides", short: "Flipped through", icon: "presentation-screen", shows: "one PDF or PowerPoint file (.pptx)" },
+  proposal: { title: "Proposal", note: "People with a say in the decision read it", short: "Read for a decision", icon: "file-signature", shows: "one PDF or Word file (.docx), or pasted text" },
+  onePager: { title: "One-pager", note: "Readers skim it for half a minute", short: "Skimmed in seconds", icon: "file", shows: "one PDF, Word file (.docx) or picture, or pasted text" },
+  pressRelease: { title: "Press release", note: "Journalists find it in their inbox", short: "Sent to journalists", icon: "tower-broadcast", shows: ".eml or .html files, or pasted text" },
+  jobPost: { title: "Job post", note: "Job seekers meet it among other posts", short: "On a job site", icon: "briefcase" },
 };
 const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 export const typeLook = (type: SubjectType): Look => LOOKS[type] ?? { title: capital(KINDS[type]?.noun ?? type), note: "", icon: "file-lines" };
-/** Every type the New test page offers, website first. */
-export const TYPES = (Object.keys(KINDS) as SubjectType[]).map((id) => ({ id, ...typeLook(id) }));
+/** Types whose form isn't in New test yet. Whoever adds a form takes its type out of here. */
+const NO_FORM: SubjectType[] = ["deck", "proposal", "onePager", "pressRelease", "jobPost"];
+/** Every type the New test page offers, website first: those that can be started and have a form. */
+export const TYPES = (Object.keys(KINDS) as SubjectType[]).filter((id) => startable(id) && !NO_FORM.includes(id)).map((id) => ({ id, ...typeLook(id) }));
 
 /** The picker's groups, in the order people look for them. A type nobody has placed yet comes last, under More. */
-const GROUPS: [title: string, types: SubjectType[]][] = [["Website and pages", ["website", "page"]], ["Email", ["newsletter", "coldEmail"]], ["Ads", ["searchAd", "socialAd", "banner"]], ["Social", ["socialPost", "profile"]], ["Design", ["prototype"]]];
+const GROUPS: [title: string, types: SubjectType[]][] = [["Website and pages", ["website", "page"]], ["Email", ["newsletter", "coldEmail"]], ["Ads", ["searchAd", "socialAd", "banner"]], ["Social", ["socialPost", "profile"]], ["Documents", ["deck", "proposal", "onePager", "pressRelease", "jobPost"]], ["Design", ["prototype"]]];
 export const TYPE_GROUPS = [...GROUPS, ["More", TYPES.map((t) => t.id).filter((id) => !GROUPS.some(([, all]) => all.includes(id)))] as [string, SubjectType[]]]
   .map(([title, ids]) => ({ title, types: ids.flatMap((id) => TYPES.filter((t) => t.id === id)) })).filter((g) => g.types.length);
 

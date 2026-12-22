@@ -93,6 +93,11 @@ describe("fillers", () => {
     expect(fillers("a", "work")).toEqual(fillers("a", "work"));
     expect(fillers("a", "work")).not.toEqual(fillers("b", "work"));
   });
+  it("fill a journalist's inbox too", () => {
+    const f = fillers("a", "press");
+    expect(f).toHaveLength(8);
+    expect(f.every((x) => x.time && x.subject)).toBe(true);
+  });
   it("come from a pool of about 40 each, made up, with no real brand, gender or income", () => {
     for (const inbox of ["personal", "work"] as const) {
       expect(POOL[inbox].length).toBeGreaterThanOrEqual(38);

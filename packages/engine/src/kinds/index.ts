@@ -2,13 +2,18 @@ import type { Check, Part, Setup, Subject, SubjectType, text } from "../types.ts
 import type { Says, Want } from "../prompts.ts";
 import { website } from "./website.ts";
 import { page } from "./page.ts";
-import { coldEmail, newsletter } from "./email.ts";
+import { coldEmail, newsletter, pressRelease } from "./email.ts";
 import { searchAd } from "./searchAd.ts";
 import { socialAd, socialPost } from "./social.ts";
 import { banner } from "./banner.ts";
 import { profile } from "./profile.ts";
 import { prototype } from "./prototype.ts";
+import { deck, onePager, proposal } from "./docs.ts";
+import { jobPost } from "./job.ts";
 
+/** The scenes of social ads, posts, banners, profiles and prototypes, and those of documents and job posts. Each group has its own forms, start and report. */
+export type SocialScene = "feed" | "article" | "profile" | "screens";
+export type DocScene = "slides" | "paper" | "board";
 /** What a kind of test says and checks: its wording, and the free checks that need no reader. */
 export type Kind = {
   type: SubjectType; noun: string; plural: string; reader: string; readers: string;
@@ -31,11 +36,17 @@ export type Kind = {
   /** Whether the scene can show a file of this type. */
   shows(mime: string): boolean;
   /** Drawn in an inbox scene, among other mail of this kind. */
-  inbox?: "personal" | "work";
+  inbox?: "personal" | "work" | "press";
   /** Drawn on a results page, among other ads and results. */
   serp?: boolean;
-  /** The scene that draws it: a feed, an article with ad places, a profile, or screens to click through. */
-  scene?: "feed" | "article" | "profile" | "screens";
+  /** The scene that draws it: a feed, an article with ad places, a profile, screens to click through, slides, pages of paper, or a job site. */
+  scene?: SocialScene | DocScene;
+  /** The most actions one visit takes. 30 when missing. */
+  steps?: number;
+  /** What a reader is told when `steps` ends the visit. Without it, that they've had enough. */
+  timeUp?: string;
+  /** One or two sentences for the report's writer on what the study made, so no finding is about it. */
+  made?(subject: Subject): string;
   /** Whether this subject is played on the open web, from its link, and not in a scene. */
   live?(subject: Subject): boolean;
   /** Each reader sees their own combination, so their browser is told who they are. */
@@ -54,10 +65,19 @@ export type Kind = {
   dark?: boolean;
 };
 
-export const KINDS: Partial<Record<SubjectType, Kind>> = { website, page, newsletter, coldEmail, searchAd, socialAd, socialPost, banner, profile, prototype };
+export const KINDS: Partial<Record<SubjectType, Kind>> = { website, page, newsletter, coldEmail, searchAd, socialAd, socialPost, banner, profile, prototype, deck, proposal, onePager, pressRelease, jobPost };
+
+const DOC_SCENES: readonly string[] = ["slides", "paper", "board"] satisfies DocScene[];
+export const docScene = (type?: SubjectType): DocScene | undefined => { const s = type && KINDS[type]?.scene; return s && DOC_SCENES.includes(s) ? (s as DocScene) : undefined; };
+export const socialScene = (type?: SubjectType): SocialScene | undefined => { const s = type && KINDS[type]?.scene; return s && !DOC_SCENES.includes(s) ? (s as SocialScene) : undefined; };
+
+/** Kinds that have their words but can't be started yet. New test, the API, the MCP and the assistant offer none of them. Whoever adds a kind's start takes it out of here. */
+export const COMING: readonly SubjectType[] = ["deck", "proposal", "onePager", "pressRelease", "jobPost"];
+/** Whether a test of this type can be started. */
+export const startable = (type: string): type is SubjectType => Object.hasOwn(KINDS, type) && !COMING.includes(type as SubjectType);
 
 /** What readers call what they may or may not have noticed. Null for a kind whose readers know from the start what they are looking at. */
-export const hiddenAs = (k: Kind): "ad" | "post" | null => (k.closing ? (k.type === "socialPost" ? "post" : "ad") : null);
+export const hiddenAs = (k: Kind): "ad" | "post" | null => (k.closing ? (k.type === "socialPost" || k.type === "jobPost" ? "post" : "ad") : null);
 
 /** A setup with no subject is a website test, so older tests keep working. */
 export const kindOf = (setup: Setup): Kind => (setup.subject && KINDS[setup.subject.type]) || website;

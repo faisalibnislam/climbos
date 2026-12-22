@@ -1,10 +1,11 @@
 // What the New test forms hold for a social ad, a post, banners, a profile and a prototype: why a test can't start yet, what is sent when it does,
 // and the form for testing one again. No React here. The sentences are the server's own (social-start.ts), for everything that needs no network.
-import { BANNER_SIZES, bannersShown, cutText, FEED_STYLES, graphemes, hostOf, isVideo, KINDS, slotOf, webAddress, type Device, type Devices, type Setup, type Subject, type SubjectType } from "@climbos/engine";
+import { BANNER_SIZES, bannersShown, cutText, FEED_STYLES, graphemes, hostOf, isVideo, KINDS, slotOf, socialScene, webAddress, type Device, type Devices, type Setup, type Subject, type SubjectType } from "@climbos/engine";
 import { cut } from "@climbos/cloud/cut";
 import type { Draft, DraftFile, DraftSubject } from "@/screens/app";
 
-export const sceneOf = (type: SubjectType | undefined) => (type ? KINDS[type]?.scene : undefined);
+/** The scene of a social ad, a post, a banner, a profile or a prototype. Undefined for anything else, documents included. */
+export const sceneOf = socialScene;
 /** The types whose versions can be compared in one start, as on the server. */
 export const canCompare = (type: SubjectType) => ["socialAd", "socialPost", "banner"].includes(type);
 /** The types that open an address on the website, which then names the website by itself. */

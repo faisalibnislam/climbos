@@ -3,7 +3,7 @@ import { cut } from "@climbos/cloud/cut";
 import "server-only";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { DOLLAR } from "@climbos/cloud/money";
-import { adSummary, BUYS, COMPANY_SIZES, INBOXES, NETWORKS, WORK_LEVELS, chatApp, MOST_PAGES, USUAL_PAGES, completed, confirmPeople, estimate, estimateConfirm, everyVisit, headlineTable, hostOf, inboxSummary, models, newRun, noGrade, builtIn, KINDS, problemId, kindOf, readAd, testPeople, title, TRAITS, usualReason, webAddress, withFaces, type Devices, type Kind, type Persona, type Run, type Setup, type Subject, type SubjectFile, type Trait, type Visit } from "@climbos/engine";
+import { adSummary, BUYS, COMPANY_SIZES, INBOXES, NETWORKS, WORK_LEVELS, chatApp, MOST_PAGES, USUAL_PAGES, completed, confirmPeople, estimate, estimateConfirm, everyVisit, headlineTable, hostOf, inboxSummary, models, newRun, noGrade, builtIn, KINDS, problemId, kindOf, readAd, startable, testPeople, title, TRAITS, usualReason, webAddress, withFaces, type Devices, type Kind, type Persona, type Run, type Setup, type Subject, type SubjectFile, type Trait, type Visit } from "@climbos/engine";
 import { SCENE_URL } from "@climbos/scenes";
 import { EMAILS, MOST_FILES, mimeOf } from "@climbos/cloud/uploads";
 import { emailOf, htmlInCharset, previewOf, textOf, TOO_BIG, type Email, type EmailFile } from "@climbos/email";
@@ -26,7 +26,7 @@ const trait = z.number().int().min(0).max(100);
 export const persona = z.object({
   id: z.string().min(1).max(80), name: line(80), age: z.number().int().min(18).max(100), gender: z.string().max(40), country: line(80), language: z.string().max(80),
   english: z.enum(["native", "fluent", "intermediate", "basic"]), occupation: line(120), income: z.enum(["low", "middle", "high"]), temperament: z.string().max(600),
-  device: z.enum(["desktop", "phone"]), face: z.string().regex(/^\d{5}$/).optional(), need: z.enum(["none", "lowVision", "colorBlind", "dyslexia", "limitedMobility", "keyboardOnly"]),
+  device: z.enum(["desktop", "phone"]), face: z.string().regex(/^\d{5}$/).optional(), need: z.enum(["none", "lowVision", "colorBlind", "dyslexia", "limitedMobility", "keyboardOnly", "screenReader"]),
   work: z.object({ level: z.enum(WORK_LEVELS), industry: line(80), companySize: z.enum(COMPANY_SIZES), buys: z.enum(BUYS) }).optional(),
   media: z.object({ networks: z.array(z.enum(NETWORKS)).max(NETWORKS.length).transform((n) => [...new Set(n)]), inbox: z.enum(INBOXES), adBlocker: z.boolean() }).optional(),
   ...(Object.fromEntries(TRAITS.map((t) => [t, trait])) as Record<Trait, typeof trait>),
@@ -36,7 +36,7 @@ export const people = z.array(persona).min(1).max(50);
 /** The smallest spending limit of one test, in dollars. */
 const modelId = z.string().refine((id) => models.some((m) => m.id === id), "Choose one of the listed models.");
 /** What a test is about when it isn't a website. `files` are the ids of files already uploaded to the team. */
-const subjectTypes = Object.keys(KINDS).filter((t) => t !== "website") as [string, ...string[]];
+const subjectTypes = Object.keys(KINDS).filter((t) => t !== "website" && startable(t)) as [string, ...string[]];
 /** The fields that hold more than a line or two, and how a refusal names each field. */
 const LONG_FIELDS = ["captions", "speech", "posts"];
 const FIELD_CALLED: Record<string, string> = { captions: "The captions are", speech: "The words said are", posts: "The posts are", name: "The name is", handle: "The handle is", headline: "The headline is", category: "The category is", link: "The link is", finalUrl: "The address is", preview: "The preview is", headlines: "The headlines are", descriptions: "The descriptions are", sitelinks: "The sitelinks are" };

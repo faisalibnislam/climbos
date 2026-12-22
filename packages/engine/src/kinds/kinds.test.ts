@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { KINDS, kindOf } from "./index.ts";
+import { COMING, docScene, KINDS, kindOf, socialScene, startable } from "./index.ts";
 import { opening, promptsMark } from "../prompts.ts";
 import { Analyst } from "../analyst.ts";
 import type { Brain, Request } from "../claude.ts";
-import { ids, newRun, text, title, type Setup, type Subject } from "../types.ts";
+import { usualReason } from "../run.ts";
+import { DOCX, PDF, PPTX } from "../doc.ts";
+import { ids, isFriction, newRun, slimVisit, text, title, type Setup, type Subject, type Visit } from "../types.ts";
 
 const site = { url: "https://example.com", mode: "blind", task: "buy a mug", devices: "mixed", personas: [], signedIn: false, spendLimit: 5, visitorModel: "m", reportModel: "m", parallelVisitors: 2 } as Setup;
 const pageSubject: Subject = { type: "page", title: "Hello", text: "Some words", files: [], fields: {} };
@@ -409,9 +411,175 @@ Being honest`);
   });
 
   it("social checks have their own areas, after the ad's", () => {
-    expect(ids("check").slice(14)).toEqual(["creative", "words"]);
+    expect(ids("check").slice(14, 16)).toEqual(["creative", "words"]);
     expect(title("check", "creative")).toBe("Picture and video");
     expect(title("check", "words")).toBe("Words");
+  });
+
+  // Four documents and a press release.
+  const DOCS = ["deck", "proposal", "onePager", "pressRelease", "jobPost"] as const, PAPERS = ["deck", "proposal", "onePager"] as const;
+  const doc = (mime: string) => ({ name: "a", mime, size: 1, asset: "a" });
+
+  it("the five document kinds have their own names, people and scene", () => {
+    const shape = {
+      deck: { noun: "deck", plural: "decks", reader: "reader", readers: "readers", studyName: "reading study", describe: "You describe slide decks for a reading study.", wants: ["work"], scene: "slides", steps: 45, parts: ["opening", "slides", "proof", "price", "ask"], caveat: "Simulated readers are good at finding problems. They don’t predict whether a deal closes or money is raised." },
+      proposal: { noun: "proposal", plural: "proposals", reader: "reader", readers: "readers", studyName: "reading study", describe: "You describe proposals and quotes for a reading study.", wants: ["work"], scene: "paper", parts: ["summary", "scope", "price", "terms", "ask"], caveat: "Simulated readers are good at finding problems. They don’t predict whether a proposal is accepted." },
+      onePager: { noun: "one-pager", plural: "one-pagers", reader: "reader", readers: "readers", studyName: "reading study", describe: "You describe short documents for a reading study.", wants: ["work"], scene: "paper", steps: 6, timeUp: "Your half-minute is up, and you put it away.", parts: ["headline", "body", "proof", "ask"], caveat: "Simulated readers are good at finding problems. They don’t predict downloads, leads or sales." },
+      pressRelease: { noun: "press release", plural: "press releases", reader: "journalist", readers: "journalists", studyName: "inbox study", describe: "You describe press releases for an inbox study.", wants: ["work", "media"], inbox: "press", dark: true, parts: ["subject", "preview", "sender", "body"], caveat: "Simulated journalists are good at finding problems. They don’t predict coverage." },
+      jobPost: { noun: "job post", plural: "job posts", place: "job site", reader: "job seeker", readers: "job seekers", studyName: "job search study", describe: "You describe job posts for a job search study.", wants: ["work"], scene: "board", rotates: true, reason: "to be looking at jobs right now", parts: ["title", "pay", "duties", "requirements", "company"], caveat: "Simulated job seekers are good at finding problems. They don’t predict how many people apply or who is hired." },
+    } as const;
+    for (const type of DOCS) expect(KINDS[type]).toMatchObject({ type, ...shape[type] });
+    for (const type of ["proposal", "pressRelease", "jobPost"] as const) expect([KINDS[type]!.steps, KINDS[type]!.timeUp]).toEqual([undefined, undefined]);
+    expect(KINDS.pressRelease!.scene).toBeUndefined();
+  });
+
+  it("a document's scene is never taken for a social one", () => {
+    expect(DOCS.map((type) => docScene(type))).toEqual(["slides", "paper", "paper", undefined, "board"]);
+    expect(FIVE.map((type) => socialScene(type))).toEqual(["feed", "feed", "article", "profile", "screens"]);
+    for (const type of DOCS) expect(socialScene(type)).toBeUndefined();
+    for (const type of [...FIVE, "website", undefined] as const) expect(docScene(type)).toBeUndefined();
+  });
+
+  it("each document kind shows its own files, and never an old, macro or active one", () => {
+    const pics = ["image/png", "image/jpeg", "image/gif", "image/webp"], shows = { deck: [PDF, PPTX], proposal: [PDF, DOCX], onePager: [PDF, DOCX, ...pics], jobPost: [] as string[] };
+    const never = ["image/svg+xml", "text/html", "application/vnd.ms-powerpoint", "application/vnd.ms-powerpoint.presentation.macroEnabled.12", "application/msword", "video/mp4"];
+    for (const type of ["deck", "proposal", "onePager", "jobPost"] as const) for (const m of [PDF, PPTX, DOCX, ...pics, ...never]) expect([type, m, KINDS[type]!.shows(m)]).toEqual([type, m, shows[type].includes(m)]);
+    for (const m of ["message/rfc822", "text/html", "text/plain", ...pics, PDF, "image/svg+xml", "application/vnd.ms-powerpoint"]) expect(KINDS.pressRelease!.shows(m)).toBe(KINDS.coldEmail!.shows(m));
+  });
+
+  it("the document kinds never speak of a website", () => {
+    for (const type of DOCS) {
+      const k = KINDS[type]!, texts = [k.study, JSON.stringify(k.act), JSON.stringify(k.interview), JSON.stringify(k.says), k.describe, k.opening({ ...site, mode: "motivation", subject: subjectOf(type) }, "")];
+      for (const w of texts) {
+        expect(w.replace(/\bjob sites?\b/gi, "")).not.toMatch(/website|\bsites?\b/i);
+        expect(w).not.toMatch(/job job|\ba (?:email|article)\b/);
+      }
+      expect(k.act.input_schema.properties.action.enum).toEqual(text.act.input_schema.properties.action.enum);
+      expect(k.act.input_schema.properties.leave_reason.enum).toEqual(text.act.input_schema.properties.leave_reason.enum);
+      expect(k.study).toContain("\n\nBeing honest");
+      expect(k.study).not.toContain("They glance.");
+    }
+  });
+
+  it("each document study says how real people do it", () => {
+    const says = (type: Subject["type"], doing: string, habits: string) => { for (const w of [doing, `${habits}\n\nBeing honest`]) expect(KINDS[type]!.study).toContain(w); };
+    says("deck", "for a reading study.", `How real people read a deck they were sent
+- They flip. Most slides get a few seconds, and a slide full of text gets skipped.
+- They look for what it is, what it costs or asks, and why they should believe it. Often they jump ahead to find it.
+- They stop when they have their answer or lose interest. Few reach the last slide.
+- They don't read every slide to be polite, and they don't try to help the study.`);
+    says("proposal", "for a reading study.", `How real people read a proposal
+- They look for the price first, then for what they get for it.
+- They read the parts that touch their own job and skim the rest.
+- They look for what could go wrong: a vague scope, missing dates, terms that tie them in.
+- They rarely decide alone. They think about who else must agree and what those people will ask.
+- They don't read every page to be polite, and they don't try to help the study.`);
+    says("onePager", "for a reading study.", `How real people skim a short document
+- They give it half a minute at most.
+- They read the headline, the biggest numbers and whatever is in bold, and look at the pictures.
+- They remember one or two things, often not the ones the writer wanted.
+- They believe a claim more when a name, a number or a customer stands behind it.
+- They don't study it to be polite, and they don't try to help the study.`);
+    says("jobPost", "for a job search study.", `How real people look through job posts
+- They scan titles, companies, places and pay. Most posts are never opened.
+- A post with no pay or no place loses many of them before they open it.
+- Once inside they look for what the work is, what is asked of them and what they get. A long list of requirements puts off people who meet most of it.
+- They save far more posts than they apply to. Applying takes effort, so they do it only when the job fits.
+- They don't open every post to be thorough, and they don't try to help the study.`);
+    expect(KINDS.pressRelease!.study).toBe(KINDS.coldEmail!.study);
+  });
+
+  it("people are told what a real reader would know", () => {
+    const need = "Your train is late", sent = { fields: { sender: "Ada at Larkfield" } };
+    const told = { deck: "sent you this deck. You have a few minutes between other things. Go through it the way you normally would: read what holds you, skip what doesn't, and close it when you have seen enough.", proposal: "sent your company this proposal, and it is on your desk because your company has to decide on it. Read it the way you would before that decision.", onePager: "sent you this. You have about half a minute before your next thing. Skim it the way you normally would." };
+    for (const type of PAPERS) {
+      expect(asked(type, "motivation", sent)).toBe(`Your situation: ${need}\n\nAda at Larkfield ${told[type]}`);
+      expect(asked(type, "blind")).toBe(`Someone ${told[type]}`);
+      expect(KINDS[type]!.opening(site, "")).toBe(`Someone ${told[type]}`);
+    }
+    expect(asked("pressRelease", "blind")).toBe("This is your work inbox as you find it today. Much of it is news that people hope you will cover. Go through it the way you normally would.");
+    const rest = "These are the results. Look through them the way you normally would.";
+    expect(asked("jobPost", "blind", { fields: { term: "plumber jobs" } })).toBe(`You searched a job site for “plumber jobs”. ${rest}`);
+    expect(KINDS.jobPost!.opening(site, "")).toBe(`You searched a job site for jobs like yours. ${rest}`);
+    expect(asked("onePager", "motivation", { fields: { points: "Saves a day a week\nCosts nothing" } })).not.toMatch(/saves a day|costs nothing/i);
+  });
+
+  it("a one-pager asks what stuck, and a journalist whether they would cover it", () => {
+    const one = KINDS.onePager!.interview.input_schema.properties, press = KINDS.pressRelease!.interview.input_schema.properties;
+    expect(one.purpose.description).toBe("What they remember it said, in their own words. Only what stuck.");
+    expect(one.could_do.description).toBe("The claims, names or numbers they remember. Only what they could repeat to a colleague.");
+    expect(press.intent.description).toBe("Whether they would cover it, ask for more or pass it to a colleague");
+    expect(KINDS.coldEmail!.interview.input_schema.properties.intent.description).toBe("Whether they would do what the email asks, such as reply, click or buy");
+  });
+
+  it("a job seeker isn't told which post is under test before the visit ends", () => {
+    const k = KINDS.jobPost!, job = { title: "Boiler wizard", text: "Mend boilers", fields: { company: "Larkfield", wanted: "Gas certified", term: "heating engineer" } }, s = subjectOf("jobPost", job);
+    for (const w of [k.study, JSON.stringify(k.act), JSON.stringify(k.interview), k.arrives!(s), k.reason!, ...(["blind", "motivation", "task"] as const).map((mode) => asked("jobPost", mode, job))]) expect(w).not.toMatch(/boiler wizard|larkfield|gas certified|mend boilers/i);
+    expect(k.arrives!(s)).toBe("Each of them is looking at jobs like “heating engineer” today. Give each a reason in their own working life to be looking now. Don't mention a company or a particular post.");
+    const closing = k.closing!(s);
+    expect(closing).toMatch(/^These questions are about one of the posts you saw: “Boiler wizard” at Larkfield\./);
+    expect(closing).toMatch(/not noticing it/i);
+    expect(closing).not.toContain("Gas certified");
+    for (const q of ["noticed", "purpose", "clarity", "trust", "would_return", "intent"]) expect(closing).toMatch(new RegExp(`^- ${q}: `, "m"));
+    for (const part of [{ title: "" }, { fields: {} }]) expect(k.closing!(subjectOf("jobPost", { ...job, ...part }))).toMatch(/^These questions are about one of the posts you saw\. /);
+    expect(() => k.closing!({ type: "searchAd", title: "", files: [], fields: {} })).not.toThrow();
+    expect(Object.keys(k.interview.input_schema.properties)).toEqual(["noticed", ...Object.keys(text.interview.input_schema.properties)]);
+    expect(k.interview.input_schema.properties.intent.description).toBe("Whether they would apply: now, maybe later, unlikely or no");
+    for (const type of ["deck", "proposal", "onePager", "pressRelease"] as const) expect([KINDS[type]!.closing, "noticed" in KINDS[type]!.interview.input_schema.properties]).toEqual([undefined, false]);
+  });
+
+  it("the report's writer is told what the study made", () => {
+    const made = (type: Subject["type"], over: Partial<Subject> = {}) => KINDS[type]!.made!(subjectOf(type, over)), plain = " The file was shown as words and pictures only. Its fonts, colours, spacing and layout are the study's, not the author's. Report nothing about how it looks.";
+    const deck = "The study made the viewer around the slides: the bar, the buttons and the slide list. Don't report problems with them.", pages = "The study made the viewer around the pages: the bar, the buttons and the contents list. Don't report problems with them.";
+    expect(made("deck", { files: [doc(PPTX)] })).toBe(deck + plain);
+    expect(made("deck", { files: [doc(PDF)] })).toBe(deck);
+    expect(made("proposal", { files: [doc(DOCX)] })).toBe(pages + plain);
+    expect(made("onePager", { text: "Pasted" })).toBe(pages + plain);
+    expect(made("onePager", { files: [doc("image/png")] })).toBe(pages);
+    expect(made("pressRelease")).toBe("The study made the inbox and the other emails. Don't report problems with them.");
+    const board = "The study made the job site, the other posts and their order. Each person saw the post under test at a different place in the list. Don't report problems with the site or the other posts.";
+    expect(made("jobPost", { fields: { boardBy: "written" } })).toBe(board);
+    expect(made("jobPost", { fields: { boardBy: "bank" } })).toBe(`${board} The other posts were climbOS's plain built-in ones, so don't compare their writing with the post's.`);
+    for (const type of ["website", "page", "newsletter", "coldEmail", "searchAd", ...FIVE] as const) expect(KINDS[type]!.made).toBeUndefined();
+  });
+
+  it("the five document kinds mark their own words, and the others keep theirs", () => {
+    const marks = DOCS.map((type) => promptsMark({ ...site, subject: subjectOf(type) }));
+    expect(marks).toEqual(["3d2aee7ce7de289c", "b06cadb223b83d82", "c4cf03bdda88e219", "66783a74a62e47dc", "e0d6d698a153d874"]);
+    for (const m of marks) expect(m).toMatch(/^[0-9a-f]{16}$/);
+    const pinned = ["1b556a5b8b6d6533", "7136afd0365bde2c", "97b5ef5a602ee94a", "ac038b97024b3893", "e1ab6bc03d6c94c0", "d9ae87c85dd31034", "5b3ce265ffa2703d", "9c0140d9ec4dde59", "1466252c12f58744", "17db937b8ce0b5e7"];
+    expect(new Set([...marks, ...pinned]).size).toBe(15);
+    // The mark covers a job post's closing message as it reads when the post's name is known.
+    const k = KINDS.jobPost!, closing = k.closing!;
+    try {
+      k.closing = (s) => closing(s).replace(/: “[^”]+” at /, ": the one at ");
+      expect(promptsMark({ ...site, subject: subjectOf("jobPost") })).not.toBe(marks[4]);
+    } finally { k.closing = closing; }
+  });
+
+  it("someone without a written reason isn't told of a link to it", () => {
+    for (const type of ["deck", "proposal", "onePager", "jobPost"] as const) expect(usualReason(KINDS[type]!)).toMatch(/^(You|It) (?!.*(link|post|undefined))/);
+  });
+
+  it("a kind nobody can start yet is known by its words and offered nowhere", () => {
+    expect(COMING).toEqual([...DOCS]);
+    for (const type of DOCS) expect(startable(type)).toBe(false);
+    for (const type of ["website", "page", "newsletter", "coldEmail", "searchAd", ...FIVE] as const) expect(startable(type)).toBe(true);
+    for (const type of ["sequence", "toString", ""]) expect(startable(type)).toBe(false);
+  });
+
+  it("documents have their own check areas, a screen reader and an end by the clock", () => {
+    expect(ids("check").slice(16)).toEqual(["layout", "substance"]);
+    expect([title("check", "layout"), title("check", "substance")]).toEqual(["Length and layout", "What it says"]);
+    expect([title("need", "screenReader"), title("simulation", "screenReader")]).toEqual(["Screen reader", "They get no picture. They hear the page as a screen reader reads it and move by headings, links and controls."]);
+    expect(title("leave", "time_up")).toBe("Time was up");
+    expect(isFriction("time_up")).toBe(false);
+    expect(text.act.input_schema.properties.leave_reason.enum).not.toContain("time_up");
+  });
+
+  it("a second-group visit is kept without what the screen reader read", () => {
+    const step = { index: 0, url: "/", pageTitle: "", screenshot: "", nothingHappened: false, heard: "Page: “Home”.", act: { comment: "c", issue: "", target: "", text: "" } };
+    expect(slimVisit({ steps: [step] } as unknown as Visit).steps[0]).not.toHaveProperty("heard");
   });
 
   it("the analyst writes an email report for its sender, and a website report for its owner", async () => {

@@ -20,7 +20,7 @@ export type Store = {
 /** Checks what is tested before anyone sees it. A website auditor reads `setup.url`. */
 export type Auditor = (setup: Setup, progress: (text: string) => void, signal: AbortSignal) => Promise<{ audit: Audit; homeDesktop: Uint8Array; homePhone: Uint8Array }>;
 export class Stopped extends Error {}
-const USUAL = { feed: "You have a few minutes to yourself.", article: "You are catching up on the news.", profile: "Someone you know mentioned this account.", screens: "You said you would try out a new design." } as const;
+const USUAL = { feed: "You have a few minutes to yourself.", article: "You are catching up on the news.", profile: "Someone you know mentioned this account.", screens: "You said you would try out a new design.", slides: "You said you would look at it when you had a moment.", paper: "It came up at work this week.", board: "You are thinking about a change of job." } as const;
 /** The reason a visitor gets when none was written for them. Nobody who searched, scrolls or reads is told of a link, an ad or a post. */
 export const usualReason = (kind: Kind) => (kind.scene ? USUAL[kind.scene] : kind.arrives ? "You need an answer to this today." : `A link to this ${kind.noun} caught your eye while you were online.`);
 

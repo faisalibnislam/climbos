@@ -239,9 +239,11 @@ export async function playVisit(start: Visit, t: VisitTools): Promise<Visit> {
       if (events.loadError) notes.push(`The page didn't load: ${events.loadError}`);
       if (b.crashed) notes.push("The page crashed.");
       if (condition === "interrupted" && visit.steps.length === CALLED_AWAY_AFTER) notes.push(calledAway);
-      if (patience.isGone || b.crashed || visit.steps.length >= 30) {
-        visit.leaveReason = b.crashed ? "broken" : "ran_out_of_patience";
-        ending = [...notes, b.crashed ? `You closed the ${place}.` : `You've had enough and closed the ${place}.`].join(" ");
+      if (patience.isGone || b.crashed || visit.steps.length >= (kind.steps ?? 30)) {
+        // A kind with a clock of its own says that time was up, unless the person had enough first.
+        const timeUp = patience.isGone || b.crashed ? undefined : kind.timeUp;
+        visit.leaveReason = b.crashed ? "broken" : timeUp ? "time_up" : "ran_out_of_patience";
+        ending = [...notes, b.crashed ? `You closed the ${place}.` : timeUp ?? `You've had enough and closed the ${place}.`].join(" ");
       } else {
         notes.push(describe(page, moved ? load : null, patience));
         answer(id, [textBlock(notes.join(" ")), imageBlock(picture.jpeg)] as Json);

@@ -36,8 +36,8 @@ const interview = () => {
 // A .txt is read as pasted text; pictures only ever come from the email's own remote images.
 const shows = (mime: string) => mime === "message/rfc822" || mime === "text/html" || mime === "text/plain" || /^image\/(png|jpeg|gif|webp)$/.test(mime);
 
-/** An email, found in an inbox among other mail. Newsletters and cold emails differ only in the inbox and what readers are told about themselves. */
-const email = (type: Extract<SubjectType, "newsletter" | "coldEmail">, noun: string, plural: string, inbox: "personal" | "work", wants: Want[], told: string): Kind => ({
+/** An email, found in an inbox among other mail. Newsletters and cold emails differ only in the inbox and what readers are told about themselves, and a press release also in who reads it. */
+const email = (type: Extract<SubjectType, "newsletter" | "coldEmail" | "pressRelease">, noun: string, plural: string, inbox: NonNullable<Kind["inbox"]>, wants: Want[], told: string): Kind => ({
   type, noun, plural, reader: "reader", readers: "readers",
   study, studyName: "inbox study", act: reworded(text.act), interview: interview(), wants, inbox, dark: true,
   parts: ["subject", "preview", "sender", "body"],
@@ -57,3 +57,13 @@ const email = (type: Extract<SubjectType, "newsletter" | "coldEmail">, noun: str
 
 export const newsletter = email("newsletter", "newsletter", "newsletters", "personal", ["media"], "This is your email inbox as you find it today. Go through it the way you normally would: open what you'd open and skip the rest.");
 export const coldEmail = email("coldEmail", "email", "emails", "work", ["work", "media"], "This is your work inbox as you find it today. Some senders you know and some you don't. Go through it the way you normally would.");
+
+const asked = interview();
+asked.input_schema.properties.intent.description = "Whether they would cover it, ask for more or pass it to a colleague";
+/** A press release, found by a journalist in their inbox among other pitches. */
+export const pressRelease: Kind = {
+  ...email("pressRelease", "press release", "press releases", "press", ["work", "media"], "This is your work inbox as you find it today. Much of it is news that people hope you will cover. Go through it the way you normally would."),
+  reader: "journalist", readers: "journalists", interview: asked,
+  caveat: "Simulated journalists are good at finding problems. They don’t predict coverage.",
+  made: () => "The study made the inbox and the other emails. Don't report problems with them.",
+};

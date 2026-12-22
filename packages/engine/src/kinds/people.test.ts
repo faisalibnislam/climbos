@@ -48,6 +48,16 @@ describe("a person's work and media", () => {
     }
   });
 
+  it("a document's reader is told their work, never gender or income", () => {
+    const p: E.Persona = { ...busy, gender: "Woman", income: "high" };
+    for (const type of ["deck", "proposal", "onePager", "pressRelease", "jobPost"] as const) {
+      const text = E.person(p, "desktop", E.KINDS[type]!.wants, E.KINDS[type]);
+      expect(text).toContain("You work as a director in software");
+      expect(text).not.toMatch(/\bwoman\b/i);
+      expect(text).not.toMatch(/income/i);
+    }
+  });
+
   it("are left out unless the kind wants them", () => {
     expect(E.person(busy, "desktop")).toBe(E.person(hana, "desktop"));
     expect(E.person(busy, "phone", [])).toBe(E.person(hana, "phone"));
@@ -106,6 +116,13 @@ describe("Create visitors", () => {
     const [p] = await new E.Analyst(b, "m", signal).people("Office managers at law firms", 1, () => "id");
     expect(p!.work).toBeUndefined();
     expect(p!.media).toEqual({ networks: ["x"], inbox: "light", adBlocker: true });
+  });
+
+  it("is never offered a screen reader, which a team sets on a person itself", async () => {
+    const b = brain([drafted]);
+    await new E.Analyst(b, "m", signal).people("Nurses in Spain", 1, () => "id");
+    const people = ((b.asked[0]!.schema as E.Schema).properties as E.Schema).people as { items: { properties: Record<string, { enum: string[] }> } };
+    expect(people.items.properties.need!.enum).toEqual(["none", "lowVision", "colorBlind", "dyslexia", "limitedMobility", "keyboardOnly"]);
   });
 
   it("asks nothing new when it isn't", async () => {

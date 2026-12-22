@@ -38,7 +38,9 @@ export type SceneFile = { name: string; mime: string; bytes: Uint8Array; from?: 
 export type Scene = { html: string; files: Map<string, SceneFile>; read?: string; message?: string; email?: Email };
 
 /** `turn` is which of the test's people is looking, counted from 0. */
-const DRAWN: Record<NonNullable<Kind["scene"]>, (subject: Subject, files: SceneFile[], device: Device, turn: number) => Scene> = { feed: feedScene, article: articleScene, profile: profileScene, screens: screensScene };
+const DRAWN: Record<NonNullable<Kind["scene"]>, (subject: Subject, files: SceneFile[], device: Device, turn: number) => Scene> = { feed: feedScene, article: articleScene, profile: profileScene, screens: screensScene,
+  // Drawn as a plain page until each has a scene of its own.
+  slides: pageScene, paper: pageScene, board: pageScene };
 
 // `shown` is the ad's words this searcher is given (adShown in the engine): the scene can't work them out, as they depend on the whole setup.
 export function scene(subject: Subject, given: SceneFile[], device: Device, email?: Email, shown?: Shown): Scene {

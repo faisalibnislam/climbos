@@ -52,6 +52,7 @@ export function person(p: Persona, device: Device, wants: readonly Want[] = [], 
     dyslexia: "- Reading: you have dyslexia. Dense paragraphs, italics and tight lines are tiring, and you skip them.",
     limitedMobility: "- Hands: your hands are unsteady. Clicks sometimes land beside the target, and small targets are hard.",
     keyboardOnly: "- Keyboard: you don't use a mouse. Move with the tab action (count says how many times), press with enter, close with escape, and scroll. The click and hover actions don't work for you. You can tell where you are only if the page shows it.",
+    screenReader: "- Sight: you are blind and use a screen reader. You never see the page. You are told what the screen reader reads out, as a numbered list, and you act on those numbers. You can't know what a picture shows unless it has a description.",
   }[p.need];
   if (need) lines.push(need);
   lines.push("", device === "phone" ? "You are on your phone, tapping with a thumb." : "You are on a laptop.");
@@ -91,7 +92,7 @@ export function promptsMark(setup?: Setup): string {
     ? JSON.stringify([text.study, text.act, text.interview, person(everyone, "desktop"), thinking(everyone), opening(blind, ""), over("")])
     : JSON.stringify([kind.study, kind.act, kind.interview, person(busy, "desktop", kind.wants, kind), thinking(everyone, kind), kind.opening(blind, ""), over(""),
       // Only a kind with closing words of its own marks them, so the others keep their mark. What was tested is a fixed one, with the names each kind reads: the mark names the words, not the test.
-      ...(kind.closing ? [kind.place ?? kind.noun, kind.closing({ type: "searchAd", title: "", files: [], fields: { business: "Example", name: "Example", brand: "example.com" } })] : [])]);
+      ...(kind.closing ? [kind.place ?? kind.noun, kind.closing({ type: "searchAd", title: "Example", files: [], fields: { business: "Example", name: "Example", company: "Example", brand: "example.com" } })] : [])]);
   let a = 0xdeadbeef, b = 0x41c6ce57;
   for (let n = 0; n < words.length; n++) { const c = words.charCodeAt(n); a = Math.imul(a ^ c, 2654435761); b = Math.imul(b ^ c, 1597334677); }
   return (a >>> 0).toString(16).padStart(8, "0") + (b >>> 0).toString(16).padStart(8, "0");

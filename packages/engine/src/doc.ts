@@ -1,0 +1,195 @@
+// What a deck, a proposal, a one-pager and a job post are made of: their limits, the paths their scenes use, a file's words as blocks, and what a stored subject holds.
+// It never imports kinds/index.ts, so the kinds, their checks, the scenes and the server can all read it.
+import { fnv1a } from "./hash.ts";
+import { cutText, isPicture } from "./post.ts";
+import type { Setup, Subject, SubjectFile, SubjectType } from "./types.ts";
+
+export const PPTX = "application/vnd.openxmlformats-officedocument.presentationml.presentation", DOCX = "application/vnd.openxmlformats-officedocument.wordprocessingml.document", PDF = "application/pdf";
+/** A file shown as its words and pictures, without its design. */
+export const isOffice = (mime: string): boolean => mime === PPTX || mime === DOCX;
+
+export const MOST_SHEETS = 30, MOST_BLOCKS = 60, MOST_BLOCK_TEXT = 2000, MOST_ROWS = 40, MOST_CELLS = 8, MOST_DOC_PICTURES = 40, MOST_DOC_WORDS = 20_000;
+/** The words on one page of pasted text, or of a Word file. */
+export const PAGE_WORDS = 450;
+/** The most actions of a half-minute skim and of a visit to a deck, the other posts on a job site, and the places the tested one can take among them. */
+export const GLANCE_STEPS = 6, DECK_STEPS = 45, BOARD_OTHERS = 7, BOARD_PLACES = 5;
+/** Once a page has this many words, a heading starts the next one. */
+const HEADING_WORDS = 250;
+const MOST_TITLE = 60, MOST_SHEET_TITLE = 200, MOST_POINTS = 3;
+
+/** The scenes' paths. A scene draws them and the engine counts them. */
+export const DECK = { first: "/", slide: "/s/", all: "/all", end: "/end" } as const;
+export const PAPER = { first: "/", page: "/p/", contents: "/contents" } as const;
+export const BOARD = { list: "/", own: "/job/own", apply: "/job/own/apply", save: "/job/own/save", company: "/job/own/company", other: "/job/" } as const;
+/** The slide or page a path shows, from 1, or null when it shows neither. */
+export function sheetOf(path: string): number | null {
+  if (path === "/") return 1;
+  const n = /^\/[sp]\/([1-9]\d*)$/.exec(path)?.[1];
+  return n ? Number(n) : null;
+}
+
+/** A paragraph can hold line breaks. A picture is named by its file among the scene's. */
+export type DocBlock = { t: "h"; text: string; level: 1 | 2 | 3 } | { t: "p"; text: string } | { t: "li"; text: string } | { t: "table"; rows: string[][] } | { t: "pic"; name: string; alt: string };
+export type DocSheet = { title: string; blocks: DocBlock[] };
+/** `total` is how many sheets the file has, `embedded` how many files inside it weren't opened, `hidden` how many pictures aren't shown. */
+export type Doc = { sheets: DocSheet[]; total: number; embedded: number; hidden: number };
+
+const segments = new Intl.Segmenter("en", { granularity: "word" });
+export function words(text: string): number {
+  let n = 0;
+  for (const s of segments.segment(text)) if (s.isWordLike) n++;
+  return n;
+}
+/** The text up to its nth word. */
+function firstWords(text: string, n: number): string {
+  let left = n;
+  for (const s of segments.segment(text)) if (s.isWordLike && left-- <= 0) return text.slice(0, s.index).trimEnd();
+  return text;
+}
+
+// Everything but tabs and line breaks.
+// eslint-disable-next-line no-control-regex
+const plain = (s: string) => s.replace(/\r\n?/g, "\n").replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F]/g, "");
+const record = (v: unknown): Record<string, unknown> => (v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : {});
+const whole = (v: unknown) => (typeof v === "number" && Number.isFinite(v) && v > 0 ? Math.floor(v) : 0);
+
+/** Text read from an uploaded file, held to the limits above. Anything of another shape is dropped. Null when there is no sheet at all. */
+export function fitDoc(raw: unknown): Doc | null {
+  const given = record(raw);
+  if (!Array.isArray(given.sheets)) return null;
+  let left = MOST_DOC_WORDS, pictures = MOST_DOC_PICTURES, hidden = whole(given.hidden);
+  /** The words that still fit, or "" when there is none. */
+  const text = (v: unknown, most = MOST_BLOCK_TEXT) => {
+    if (typeof v !== "string" || left <= 0) return "";
+    const cut = cutText(plain(v), most), n = words(cut), kept = n > left ? firstWords(cut, left) : cut;
+    left -= n;
+    return kept;
+  };
+  const block = (v: unknown): DocBlock[] => {
+    const b = record(v);
+    if (b.t === "pic") {
+      if (typeof b.name !== "string" || !b.name) return [];
+      if (pictures-- <= 0) { hidden++; return []; }
+      return [{ t: "pic", name: b.name, alt: typeof b.alt === "string" ? cutText(plain(b.alt), MOST_BLOCK_TEXT) : "" }];
+    }
+    if (b.t === "table") {
+      const rows = (Array.isArray(b.rows) ? b.rows : []).filter((r): r is unknown[] => Array.isArray(r)).slice(0, MOST_ROWS).map((r) => r.slice(0, MOST_CELLS).map((c) => text(c)));
+      return rows.some((r) => r.some(Boolean)) ? [{ t: "table", rows }] : [];
+    }
+    if (b.t !== "h" && b.t !== "p" && b.t !== "li") return [];
+    const said = text(b.text);
+    if (!said.trim()) return [];
+    return [b.t === "h" ? { t: "h", text: said, level: b.level === 1 || b.level === 2 ? b.level : 3 } : { t: b.t, text: said }];
+  };
+  const all = given.sheets.filter((s) => s && typeof s === "object" && !Array.isArray(s)) as Record<string, unknown>[];
+  const sheets = all.slice(0, MOST_SHEETS).map((s) => ({ title: typeof s.title === "string" ? cutText(plain(s.title), MOST_SHEET_TITLE) : "", blocks: (Array.isArray(s.blocks) ? s.blocks : []).flatMap(block).slice(0, MOST_BLOCKS) }));
+  return sheets.length ? { sheets, total: Math.max(whole(given.total), given.sheets.length), embedded: whole(given.embedded), hidden } : null;
+}
+
+const letters = new Intl.Segmenter("en", { granularity: "grapheme" });
+/** A piece of text with no place to break it, in lengths a block can hold. */
+function lengths(piece: string): string[] {
+  if (piece.length <= MOST_BLOCK_TEXT) return [piece];
+  const out: string[] = [];
+  let at = "";
+  for (const { segment } of letters.segment(piece)) {
+    if (at && at.length + segment.length > MOST_BLOCK_TEXT) { out.push(at); at = ""; }
+    at += segment;
+  }
+  return [...out, at];
+}
+/** What a sheet is called: its first heading, or the start of its first words. */
+function titled(blocks: DocBlock[]): string {
+  const heading = blocks.find((b) => b.t === "h");
+  if (heading) return cutText(heading.text, MOST_SHEET_TITLE);
+  for (const b of blocks) {
+    const said = (b.t === "table" ? b.rows.flat().find((c) => c.trim()) ?? "" : b.t === "pic" ? b.alt : b.text).replace(/\s+/g, " ").trim();
+    if (said) return cutText(said, MOST_TITLE).trimEnd();
+  }
+  return "";
+}
+/** Blocks parted into pages: a new one at a heading once the page has 250 words, and at PAGE_WORDS in any case. Only a table longer than a page stays whole. */
+export function sheetsOf(blocks: DocBlock[]): DocSheet[] {
+  const out: DocSheet[] = [];
+  let on: DocBlock[] = [], n = 0;
+  const turn = () => { if (on.length) out.push({ title: titled(on), blocks: on }); on = []; n = 0; };
+  const put = (b: DocBlock, count: number) => { if (on.length >= MOST_BLOCKS) turn(); on.push(b); n += count; };
+  for (const b of blocks) {
+    if (b.t === "pic") { put(b, 0); continue; }
+    if (b.t !== "p" && b.t !== "li") {
+      const count = b.t === "h" ? words(b.text) : b.rows.reduce((sum, r) => sum + r.reduce((m, c) => m + words(c), 0), 0);
+      if ((b.t === "h" && n >= HEADING_WORDS) || n + count > PAGE_WORDS) turn();
+      put(b, count);
+      continue;
+    }
+    // A long paragraph runs on over the page, and is never read twice, however long it is.
+    let part = "", count = 0;
+    const end = () => { const said = part.trim(); if (said) put({ t: b.t, text: said }, count); part = ""; count = 0; };
+    for (const s of segments.segment(b.text)) {
+      if (s.isWordLike && n + count >= PAGE_WORDS) { end(); turn(); }
+      for (const piece of lengths(s.segment)) {
+        if (part.length + piece.length > MOST_BLOCK_TEXT) end();
+        part += piece;
+      }
+      if (s.isWordLike) count++;
+    }
+    end();
+  }
+  turn();
+  return out;
+}
+/** Pasted text: "# " starts a heading, "- " a list item, and an empty line parts paragraphs. */
+export function textDoc(text: string): Doc {
+  const blocks: DocBlock[] = [], lines: string[] = [];
+  const end = () => { if (lines.length) blocks.push({ t: "p", text: lines.join("\n") }); lines.length = 0; };
+  for (const raw of plain(text).split("\n")) {
+    const line = raw.trim(), heading = /^(#{1,3})\s+(.+)$/.exec(line), item = /^[-*•]\s+(.+)$/.exec(line);
+    if (heading) { end(); blocks.push({ t: "h", text: cutText(heading[2]!, MOST_BLOCK_TEXT), level: heading[1]!.length as 1 | 2 | 3 }); }
+    else if (item) { end(); blocks.push({ t: "li", text: item[1]! }); }
+    else if (line) lines.push(line);
+    else end();
+  }
+  end();
+  const sheets = sheetsOf(blocks);
+  return { sheets: sheets.slice(0, MOST_SHEETS), total: sheets.length, embedded: 0, hidden: 0 };
+}
+
+/** What the free checks read. `drawn` is a PDF or a picture, shown as designed. `smallest` is the smallest text's height as a share of the page's, for a PDF. A sheet's `text` is 4,000 characters at most. */
+export type DocFacts = { drawn: boolean; total: number; shown: number; scanned: boolean; embedded: number; hidden: number; sheets: { title: string; words: number; text: string; smallest: number | null }[] };
+
+/** The files each document can be. */
+export function showsDoc(type: SubjectType, mime: string): boolean {
+  if (type === "deck") return mime === PDF || mime === PPTX;
+  return (type === "proposal" || type === "onePager") && (mime === PDF || mime === DOCX || (type === "onePager" && isPicture(mime)));
+}
+export const FORMS = ["onePager", "caseStudy", "leadMagnet"] as const;
+export type DocForm = (typeof FORMS)[number];
+export const FORM_TITLES: Record<DocForm, string> = { onePager: "One-pager", caseStudy: "Case study", leadMagnet: "Lead magnet" };
+
+const fieldOf = (subject: Subject) => (name: string) => (subject.fields[name] ?? "").trim();
+const oneOf = <T extends string>(all: readonly T[], typed: string): T | "" => all.find((x) => x === typed) ?? "";
+
+/** A deck, a proposal or a one-pager. `drawn` is whether people see its design. */
+export function readDoc(subject: Subject): { file: SubjectFile | null; drawn: boolean; form: DocForm; sender: string; points: string[]; seed: string } {
+  const field = fieldOf(subject), file = subject.files.find((f) => showsDoc(subject.type, f.mime)) ?? null;
+  return {
+    file, drawn: file !== null && !isOffice(file.mime), form: oneOf(FORMS, field("form")) || "onePager", sender: field("sender").replace(/\s+/g, " "),
+    points: field("points").split(/\r\n|\n|\r/).map((l) => l.trim().replace(/^[-*•]\s+/, "").trim()).filter(Boolean).slice(0, MOST_POINTS), seed: field("seed"),
+  };
+}
+
+export const JOB_WHERE = ["site", "hybrid", "remote"] as const, JOB_HOURS = ["full", "part", "contract"] as const;
+/** `term` is what people searched for, and `wanted` is who the employer hopes to hear from, told only to the report's writer. */
+export type JobAd = { title: string; company: string; place: string; pay: string; where: (typeof JOB_WHERE)[number] | ""; hours: (typeof JOB_HOURS)[number] | ""; text: string; term: string; wanted: string; seed: string };
+export function readJob(subject: Subject): JobAd {
+  const field = fieldOf(subject), title = subject.title.trim();
+  return { title, company: field("company"), place: field("place"), pay: field("pay"), where: oneOf(JOB_WHERE, field("where")), hours: oneOf(JOB_HOURS, field("hours")), text: (subject.text ?? "").trim(), term: field("term") || title, wanted: field("wanted"), seed: field("seed") };
+}
+/** Another post on the job site. */
+export type OtherJob = { title: string; company: string; place: string; pay: string; where: JobAd["where"]; summary: string; body: string };
+
+/** The tested post's place in the list for one reader, from 1. Places are shared out evenly, and the second group goes on after the first. */
+export function boardPlace(setup: Setup, reader: string): number {
+  const i = [...setup.personas, ...(setup.confirm?.personas ?? [])].findIndex((p) => p.id === reader);
+  return i < 0 ? 1 : 1 + ((fnv1a(`place:${setup.subject?.fields.seed ?? ""}`) + i) % BOARD_PLACES);
+}

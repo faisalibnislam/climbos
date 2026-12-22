@@ -2,24 +2,25 @@
 import shared from "../shared/engine.json" with { type: "json" };
 import second from "../shared/people2.json" with { type: "json" };
 import american from "../shared/us.json" with { type: "json" };
+import roles from "../shared/roles.json" with { type: "json" };
 
 export type Device = "desktop" | "phone";
 export type English = "native" | "fluent" | "intermediate" | "basic";
 export type Income = "low" | "middle" | "high";
-export type Need = "none" | "lowVision" | "colorBlind" | "dyslexia" | "limitedMobility" | "keyboardOnly";
+export type Need = "none" | "lowVision" | "colorBlind" | "dyslexia" | "limitedMobility" | "keyboardOnly" | "screenReader";
 export type Mode = "blind" | "motivation" | "task";
 export type Devices = "mixed" | "desktop" | "phone";
 export type Mood = "delighted" | "interested" | "neutral" | "confused" | "frustrated" | "suspicious" | "bored";
 export type Action = "click" | "hover" | "type" | "choose" | "scroll_down" | "scroll_up" | "back" | "tab" | "enter" | "escape" | "wait" | "leave";
-export type Leave = "not_leaving" | "satisfied" | "task_done" | "not_for_me" | "confused" | "lost_trust" | "too_expensive" | "bored" | "frustrated" | "too_slow" | "broken" | "bot_check" | "ran_out_of_patience";
+export type Leave = "not_leaving" | "satisfied" | "task_done" | "not_for_me" | "confused" | "lost_trust" | "too_expensive" | "bored" | "frustrated" | "too_slow" | "broken" | "bot_check" | "ran_out_of_patience" | /** Said by climbOS when a kind's own clock ended the visit. Nobody can choose it. */ "time_up";
 export type Intent = "act_now" | "maybe_later" | "unlikely" | "no";
 export type TaskOutcome = "not_applicable" | "completed" | "partly" | "gave_up";
-/** Sending, content and rules are an email's own checks; copy, policy and landing are a search ad's; creative and words are a social ad's, a post's, a banner's or a profile's. */
-export type CheckArea = "speed" | "accessibility" | "forms" | "links" | "mobile" | "search" | "privacy" | "security" | "sending" | "content" | "rules" | "copy" | "policy" | "landing" | "creative" | "words";
+/** Sending, content and rules are an email's own checks; copy, policy and landing are a search ad's; creative and words are a social ad's, a post's, a banner's or a profile's; layout and substance are a document's, a press release's or a job post's. */
+export type CheckArea = "speed" | "accessibility" | "forms" | "links" | "mobile" | "search" | "privacy" | "security" | "sending" | "content" | "rules" | "copy" | "policy" | "landing" | "creative" | "words" | "layout" | "substance";
 export type CheckResult = "pass" | "warning" | "fail" | "notChecked";
 export type Severity = "critical" | "high" | "medium" | "low";
-/** Where in an email, an ad, a post or a profile a finding is. */
-export type Part = "subject" | "preview" | "sender" | "body" | "headline" | "description" | "address" | "sitelink" | "creative" | "text" | "button" | "bio" | "posts";
+/** Where in an email, an ad, a post, a profile or a document a finding is. */
+export type Part = "subject" | "preview" | "sender" | "body" | "headline" | "description" | "address" | "sitelink" | "creative" | "text" | "button" | "bio" | "posts" | "opening" | "slides" | "proof" | "ask" | "summary" | "scope" | "price" | "terms" | "title" | "pay" | "duties" | "requirements" | "company";
 export type FindingArea = "clarity" | "navigation" | "trust" | "content" | "forms" | "pricing" | "accessibility" | "performance" | "visual";
 /** How a team voted on one kind of finding: counts only, never names or text. */
 export type Leaning = { area: FindingArea; useful: number; notUseful: number };
@@ -83,6 +84,8 @@ export type Step = {
   index: number; url: string; pageTitle: string; act: Act; screenshot: string; point?: [number, number]; nothingHappened: boolean; stoppedAt?: string; loadSeconds?: number;
   /** Where the page was when they acted: how far down, how tall it is and how much of it their window shows, in the page's own pixels. */
   scrolled?: number; pageHeight?: number; windowHeight?: number;
+  /** What a screen reader read out before this step, 1,200 characters at most. */
+  heard?: string;
 };
 export type Interview = {
   purpose: string; could_do: string[]; clarity: number; ease: number; trust: number; would_return: number; intent: Intent; task_outcome: TaskOutcome;
@@ -104,7 +107,9 @@ export type PageSpeed = { url: string; device: Device; load: number | null; fcp:
 /** What gives people a reason to trust a site, and where it was seen. An empty page means it wasn't found. */
 export type TrustSign = { id: "contact" | "company" | "prices" | "returns" | "reviews"; page: string; example: string };
 export type AuditPage = { url: string; title: string; text: string; loadSeconds: number };
-export type Audit = { pages: AuditPage[]; checks: Check[]; trust?: TrustSign[]; /** Speed per page on desktop and phone. Older reports have none. */ speed?: PageSpeed[] };
+/** One accessibility rule a website breaks: the WCAG criteria it belongs to, how often it is broken, and where. */
+export type AccessRule = { id: string; help: string; impact: string; criteria: string[]; places: number; pages: number; examples: Place[] };
+export type Audit = { pages: AuditPage[]; checks: Check[]; trust?: TrustSign[]; /** Speed per page on desktop and phone. Older reports have none. */ speed?: PageSpeed[]; /** The accessibility rules it breaks. Older reports have none. */ access?: AccessRule[] };
 export type Finding = {
   id: string; title: string; area: FindingArea; severity: Severity; detail: string; recommendation: string; effort: Effort; visitors: string[]; evidence: { visitor: string; step: number }[];
   /** A second look at the screens this finding names: do they show it? */
@@ -145,6 +150,8 @@ export const builtIn: { id: string; name: string; about: string; people: Persona
   { id: "built-in-2", name: "Everyday people 2", about: "Fifty more adults aged 19 to 81 from 39 countries, mostly on phones, with every level of skill and patience. One in five has an access need.", people: people2 },
   // Twelve groups of Americans: two broad mixes and ten narrower ones, of 50, 20 or 10 people.
   ...(american as { id: string; name: string; about: string; people: Persona[] }[]),
+  // Groups of one line of work.
+  ...(roles as { id: string; name: string; about: string; people: Persona[] }[]),
 ];
 export const text = shared;
 
@@ -174,7 +181,7 @@ export const completed = (r: Run) => r.visits.filter(isComplete);
  * The report counts these visits and never quotes them, and the run's body has to stay under the cloud's size limit.
  */
 export function slimVisit(v: Visit): Visit {
-  return { ...v, steps: v.steps.map((s) => { const { own_words: _, ...act } = s.act; return { ...s, act: { ...act, comment: "", issue: "", target: "", text: "" } }; }) };
+  return { ...v, steps: v.steps.map(({ heard: _heard, ...s }) => { const { own_words: _, ...act } = s.act; return { ...s, act: { ...act, comment: "", issue: "", target: "", text: "" } }; }) };
 }
 /** True for a report made by this version of the engine or a later one. Older reports have no version. */
 export const madeSince = (r: Pick<Run, "engine">, version: number) => (r.engine?.version ?? 0) >= version;

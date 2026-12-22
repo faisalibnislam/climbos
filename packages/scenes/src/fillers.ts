@@ -3,14 +3,16 @@ import { INBOX_OTHERS } from "@climbos/engine";
 import POOL from "./fillers.json" with { type: "json" };
 
 export type Filler = { from: string; address: string; subject: string; preview: string; body: string; time: string; unread: boolean };
-export type InboxType = "personal" | "work";
+export type InboxType = "personal" | "work" | "press";
 
 /** How many of the other emails are still unread. */
 const UNREAD = 5;
+const WORK_TIMES = ["10:24 AM", "9:52 AM", "9:15 AM", "8:40 AM", "8:03 AM", "Yesterday", "Yesterday", "Mon", "Fri", "Dec 17"];
 /** When each row of the inbox arrived, newest first. A row takes the time of its place in the list. */
 export const TIMES: Record<InboxType, string[]> = {
   personal: ["9:41 AM", "8:57 AM", "8:12 AM", "7:30 AM", "Yesterday", "Yesterday", "Sat", "Fri", "Thu", "Dec 17"],
-  work: ["10:24 AM", "9:52 AM", "9:15 AM", "8:40 AM", "8:03 AM", "Yesterday", "Yesterday", "Mon", "Fri", "Dec 17"],
+  work: WORK_TIMES,
+  press: WORK_TIMES,
 };
 export const timeAt = (inbox: InboxType, row: number) => TIMES[inbox][Math.min(row, TIMES[inbox].length - 1)]!;
 
@@ -38,7 +40,8 @@ const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLow
 /** `n` other emails for this seed, in list order: never two from one sender, never one with the tested subject (`avoid`), 5 of them unread. */
 export function fillers(seed: string, inbox: InboxType, n = INBOX_OTHERS, avoid = ""): Filler[] {
   const rand = mulberry32(hash(`${inbox}:${seed}`));
-  const pool = POOL[inbox].filter((f) => !avoid.trim() || !same(f.subject, avoid));
+  // A journalist's inbox holds the work emails until it has a bank of its own.
+  const pool = POOL[inbox === "press" ? "work" : inbox].filter((f) => !avoid.trim() || !same(f.subject, avoid));
   for (let i = pool.length - 1; i > 0; i--) {
     const j = Math.floor(rand() * (i + 1));
     [pool[i], pool[j]] = [pool[j]!, pool[i]!];

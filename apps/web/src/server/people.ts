@@ -2,7 +2,7 @@
 import { cut } from "@climbos/cloud/cut";
 import "server-only";
 import { randomUUID } from "node:crypto";
-import { Analyst, askVisitor, batches, ClaudeError, KINDS, StreamReader, translate, type Asked, type Brain, type Persona, type Run, type SubjectType, type Visit } from "@climbos/engine";
+import { Analyst, askVisitor, batches, ClaudeError, KINDS, startable, StreamReader, translate, type Asked, type Brain, type Persona, type Run, type SubjectType, type Visit } from "@climbos/engine";
 import { CloudError, env } from "./cloud";
 import { FROM_NOTES, gatherEvidence, hasNotes, type Notes } from "./evidence";
 
@@ -57,8 +57,8 @@ export async function translateAll(token: string, team: string, model: string, t
  * The engine's kind for a test of something other than a website, so people are written and described for it. A website test passes no kind at all,
  * so its requests stay exactly as they were.
  */
-/** A type of test people may be written for, as asked: only one climbOS knows that isn't a website. */
-export const testType = (t: unknown): SubjectType | undefined => (typeof t === "string" && t !== "website" && Object.hasOwn(KINDS, t) ? (t as SubjectType) : undefined);
+/** A type of test people may be written for, as asked: only one that can be started and isn't a website. */
+export const testType = (t: unknown): SubjectType | undefined => (typeof t === "string" && t !== "website" && startable(t) ? t : undefined);
 export const kindArgs = (type?: SubjectType) => { const kind = type && type !== "website" ? KINDS[type] : undefined; return kind ? [kind] as const : ([] as const); };
 export async function describePeople(token: string, team: string, people: Persona[], model: string, signal: AbortSignal, type?: SubjectType) {
   return await plainly(async () => await new Analyst(gateway(token, team, act("visitors", "Described a visitor group")), model, signal).describe(people, ...kindArgs(type)));

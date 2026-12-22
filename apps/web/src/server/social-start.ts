@@ -2,7 +2,7 @@
 // the team's own files. `socialFetched` then opens the one page outside: the ad's landing page or the prototype's share link. Nothing here is paid for.
 import "server-only";
 import { randomBytes } from "node:crypto";
-import { BANNER_PLACES, BANNER_SIZES, bannersShown, BUTTONS, FEED_STYLES, graphemes, hostOf, isPicture, isPrivate, isVideo, KINDS, MOST_PICTURES, readBanner, readPost, webAddress, type Device, type Devices, type Kind, type Subject, type SubjectFile } from "@climbos/engine";
+import { BANNER_PLACES, BANNER_SIZES, bannersShown, BUTTONS, FEED_STYLES, graphemes, hostOf, isPicture, isPrivate, isVideo, KINDS, MOST_PICTURES, readBanner, readPost, socialScene, webAddress, type Device, type Devices, type SocialScene, type Subject, type SubjectFile } from "@climbos/engine";
 import { PICTURE, pictureSize, videoInfo, videoRefusal, videoSize } from "@climbos/scenes";
 import { oneLine } from "@/lib/subject-lines";
 import { landingFields } from "./ad-start";
@@ -12,13 +12,12 @@ import { address, fetchPublic, type Refused } from "./link";
 import type { StartInput } from "./tests";
 
 const bad = (message: string): never => { throw new CloudError("invalid", message); };
-type Scene = NonNullable<Kind["scene"]>;
 type Asked = NonNullable<StartInput["subject"]>;
 /** What was asked for, once tests.ts has checked its form. */
 export type Shape = { s: Asked; ids: string[]; text?: string };
 
 /** What each test may be told. `sizes`, `seconds`, `videoSize`, `brand` and the landing fields are set here when it starts. */
-const FIELDS: Record<Scene, string[]> = {
+const FIELDS: Record<SocialScene, string[]> = {
   feed: ["feed", "name", "handle", "headline", "button", "finalUrl", "captions", "speech", "seed"],
   article: ["finalUrl", "seed"],
   profile: ["style", "handle", "category", "link", "followers", "avatar", "posts", "seed"],
@@ -26,7 +25,7 @@ const FIELDS: Record<Scene, string[]> = {
 };
 const PICTURES = "PNG, JPEG, WebP or GIF pictures";
 /** What each test shows, for someone who gave it another kind of file. */
-const SHOWS: Record<Scene, string> = { feed: `${PICTURES}, or one MP4 or MOV video`, article: PICTURES, profile: PICTURES, screens: `${PICTURES}, or a PDF` };
+const SHOWS: Record<SocialScene, string> = { feed: `${PICTURES}, or one MP4 or MOV video`, article: PICTURES, profile: PICTURES, screens: `${PICTURES}, or a PDF` };
 const MOST_TEXT = 5000, MOST_BANNERS = 6;
 const NOT_OPENED = "That link didn’t open. Check that anyone with the link can view it, or upload the screens.";
 /** How much of a share link's page is read, and how long it may take. */
@@ -75,7 +74,7 @@ function opens(typed: string | undefined, brand: string, banner = false): string
 
 /** The subject with every check that needs nothing from outside. Its files are the team's own, and their bytes are what they should be. */
 export async function socialChecked(here: Here, input: Pick<StartInput, "url" | "devices">, { s, ids, text }: Shape, o: { mac: boolean; seed?: string }): Promise<Subject> {
-  const type = s.type as Subject["type"], kind = KINDS[type]!, scene = kind.scene!, given = s.fields ?? {}, known = FIELDS[scene];
+  const type = s.type as Subject["type"], kind = KINDS[type]!, scene = socialScene(type)!, given = s.fields ?? {}, known = FIELDS[scene];
   const unknown = Object.keys(given).find((k) => !known.includes(k));
   if (unknown) return bad(`A ${kind.noun} test can’t use ${unknown}. Use ${list(known)}.`);
   if (given.seed !== undefined && !/^[0-9a-f]{8}$/.test(given.seed)) return bad("seed: use 8 hex digits, such as 0a1b2c3d.");

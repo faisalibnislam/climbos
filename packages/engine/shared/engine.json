@@ -2582,6 +2582,14 @@
       {
         "id" : "words",
         "title" : "Words"
+      },
+      {
+        "id" : "layout",
+        "title" : "Length and layout"
+      },
+      {
+        "id" : "substance",
+        "title" : "What it says"
       }
     ],
     "device" : [
@@ -2804,6 +2812,10 @@
       {
         "id" : "ran_out_of_patience",
         "title" : "Ran out of patience"
+      },
+      {
+        "id" : "time_up",
+        "title" : "Time was up"
       }
     ],
     "mode" : [
@@ -2888,6 +2900,10 @@
       {
         "id" : "keyboardOnly",
         "title" : "Keyboard only"
+      },
+      {
+        "id" : "screenReader",
+        "title" : "Screen reader"
       }
     ],
     "severity" : [
@@ -2932,6 +2948,10 @@
       {
         "id" : "keyboardOnly",
         "title" : "Clicking is disabled. The visitor uses Tab, Return and the arrow keys."
+      },
+      {
+        "id" : "screenReader",
+        "title" : "They get no picture. They hear the page as a screen reader reads it and move by headings, links and controls."
       }
     ],
     "task" : [

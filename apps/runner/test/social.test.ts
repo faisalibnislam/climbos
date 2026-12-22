@@ -1,6 +1,6 @@
 // Social ads, posts, banners, profiles and prototypes played by the runner in WebKit. No real Claude and no network.
 import { readFileSync } from "node:fs";
-import { feedActs, KINDS, kindOf, newRun, personas, screenActs, type Block, type Brain, type Device, type Persona, type Reply, type Request, type Run, type Setup, type Subject, type Visit } from "@climbos/engine";
+import { feedActs, KINDS, kindOf, newRun, personas, screenActs, startable, type Block, type Brain, type Device, type Persona, type Reply, type Request, type Run, type Setup, type Subject, type Visit } from "@climbos/engine";
 import { SCENE_HOST, SCENE_URL, type Scene } from "@climbos/scenes";
 import sharp from "sharp";
 import type { Browser } from "playwright";
@@ -199,7 +199,9 @@ describe("social tests in the runner", () => {
   }, 60_000);
 
   test("the runner tells the cloud every kind it plays, and leaves panels to a runner that can", async () => {
-    expect([...PLAYS].sort()).toEqual(Object.keys(KINDS).sort());
+    // It may play a kind before anyone can start one, never the other way round.
+    expect(PLAYS).toEqual(expect.arrayContaining(Object.keys(KINDS).filter(startable)));
+    for (const kind of PLAYS) expect(Object.keys(KINDS)).toContain(kind);
     const asked: unknown[] = [], cloud = (async (fn: string, a: unknown) => { asked.push([fn, a]); return null; }) as never;
     expect(await new Worker({ cloud, proxy, atOnce: 1, parallel: 1 }).look()).toBe(0);
     expect(asked).toEqual([["runs.claim", { kinds: [...PLAYS, "panel"] }]]);

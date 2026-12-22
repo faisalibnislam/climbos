@@ -3,7 +3,7 @@ import { spreadTraits } from "./spread.ts";
 import { LOOKS, withFaces, type Look } from "./faces.ts";
 import { type Block, type Brain, type Job, cutOff, declined, replyText, unreadable } from "./claude.ts";
 import { array, boolean, choice, integer, object, problem, string, type Schema } from "./schema.ts";
-import { completed, type Analysis, type Audit, type Effort, type Finding, type FindingArea, type Leaning, type Media, type Part, type Persona, type Run, type Severity, type Site, type Subject, type Visit, type Work, BUYS, COMPANY_SIZES, ids, hostOf, INBOXES, NETWORKS, patienceBand, skillBand, title, TRAITS, webAddress, WORK_LEVELS } from "./types.ts";
+import { completed, type Analysis, type Audit, type Effort, type Finding, type FindingArea, type Leaning, type Media, type Need, type Part, type Persona, type Run, type Severity, type Site, type Subject, type Visit, type Work, BUYS, COMPANY_SIZES, ids, hostOf, INBOXES, NETWORKS, patienceBand, skillBand, title, TRAITS, webAddress, WORK_LEVELS } from "./types.ts";
 import { imageBlock, textBlock } from "./visitor.ts";
 import { USUAL_PAGES } from "./audit.ts";
 import { outOfCharacter } from "./character.ts";
@@ -15,7 +15,7 @@ import { adActs, adShown, judged, neverReached, noticedAd, SERP, unnoticed, type
 import { didLine } from "./social.ts";
 import { panelLine, rememberedLine } from "./panel.ts";
 
-const USES = { feed: "scroll social feeds", article: "read articles online", profile: "look up profiles", screens: "try out designs" } as const;
+const USES = { feed: "scroll social feeds", article: "read articles online", profile: "look up profiles", screens: "try out designs", slides: "read decks they are sent", paper: "read proposals and short documents", board: "look for jobs" } as const;
 /** Which of the things on the page is under test, so the answer key leaves the rest out. Empty when the page is the thing itself. */
 function underTest(kind: Kind, subject?: Subject): string {
   if (subject && kind.live?.(subject)) return "The design is shown by a design tool, from a share link. The tool's own name, bar and buttons aren't part of it, so leave them out. Where the text is missing, go by the pictures. ";
@@ -103,10 +103,11 @@ export class Analyst {
   async people(audience: string, count: number, newId: () => string, evidence?: string, kind: Kind = website): Promise<Persona[]> {
     const w = wordsOf(kind);
     const snake = (t: string) => t.replace(/[A-Z]/g, (c) => `_${c.toLowerCase()}`);
+    // A screen reader isn't offered here: a team gives it to a person itself.
     const fields: Record<string, Schema> = {
       name: string("First and last name"), gender: string("Woman, Man or Non-binary"), country: string("Where they live"), language: string("First language"), occupation: string("Job, in lower case"),
       temperament: string(`One or two sentences on how they ${w.uses} and what they care about. Habits, not stereotypes`), age: integer("18 to 90"), english: choice("english", "Level of English"),
-      income: choice("income", "Income for their country"), device: choice("device", "What they would use"), need: choice("need", "Access need, usually none"),
+      income: choice("income", "Income for their country"), device: choice("device", "What they would use"), need: { ...choice("need", "Access need, usually none"), enum: ids<Need>("need").filter((n) => n !== "screenReader") },
       look: { type: "string", enum: [...LOOKS], description: "Only picks a profile picture. An appearance that fits their name and country" },
     };
     for (const t of TRAITS) fields[snake(t)] = integer("0 to 100");

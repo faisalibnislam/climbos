@@ -228,3 +228,38 @@ describe("asking a visitor afterwards", () => {
     expect(system[1]).not.toContain(r.setup.url);
   });
 });
+
+describe("how long a visit may last", () => {
+  const lasts = async (setup: E.Setup, over: Partial<E.Persona> = {}, mood: E.Mood = "delighted") => {
+    const brain = new Fake((r) => (JSON.stringify(r.messages.at(-1)).includes("The visit is over") ? [{ type: "tool_use", id: "i", name: "interview", input: interview }] : [{ type: "tool_use", id: "a", name: "act", input: { ...act, action: "tab", leave_reason: "not_leaving", mood } }]));
+    const persona = { ...run.visits[0]!.persona, patience: 100, attention: 100, curiosity: 100, frustrationTolerance: 100, ...over };
+    const still: E.Browsers = async (device) => ({ ...(await browsers(device, "none", signal)), press: async () => {}, settle: async () => 0, takeEvents: () => ({ stopped: null, dialog: null, loadError: null }) });
+    const visit = await E.playVisit({ ...run.visits[0]!, persona, steps: [] }, { setup, brain, browsers: still, signal, save: async () => {}, update: () => {} });
+    return { visit, said: JSON.stringify(brain.asked.at(-1)!.messages.at(-1)) };
+  };
+  const with_ = (type: E.Subject["type"]): E.Setup => ({ ...run.setup, subject: { type, title: "Larkfield", files: [], fields: {} } });
+
+  it("a one-pager ends by the clock after six steps, with its questions asked", async () => {
+    const { visit, said } = await lasts(with_("onePager"));
+    expect(visit.steps).toHaveLength(6);
+    expect(visit.leaveReason).toBe("time_up");
+    expect(said).toContain("Your half-minute is up, and you put it away. The visit is over.");
+    expect(said).not.toContain("had enough");
+    expect(E.isComplete(visit)).toBe(true);
+  });
+  it("someone who runs out of patience first is still out of patience", async () => {
+    const { visit, said } = await lasts(with_("onePager"), { patience: 0, attention: 0, curiosity: 0, frustrationTolerance: 0 }, "frustrated");
+    expect(visit.steps.length).toBeLessThan(6);
+    expect(visit.leaveReason).toBe("ran_out_of_patience");
+    expect(said).toContain("You've had enough and closed the one-pager.");
+  });
+  it("a website visit still ends at 30, and a deck's may go on", async () => {
+    const web = await lasts(run.setup), deck = await lasts(with_("deck"));
+    expect(web.visit.steps).toHaveLength(30);
+    expect(web.visit.patienceLeft).toBeGreaterThan(0);
+    expect(web.said).toContain("You've had enough and closed the website.");
+    expect([web.visit.leaveReason, deck.visit.leaveReason]).toEqual(["ran_out_of_patience", "ran_out_of_patience"]);
+    expect(deck.visit.steps.length).toBeGreaterThan(30);
+    expect(deck.visit.steps.length).toBeLessThanOrEqual(E.DECK_STEPS);
+  });
+});
