@@ -3,9 +3,10 @@
 import { useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { call, refresh, useAct, useData, type Answer } from "@/lib/call";
+import { connectOnMac, forget, useConnecting, useEnded, useForgetOnLeaving } from "@/lib/connecting";
 import { homeOf, MOST, NAME, PROBLEMS, READS_WHAT, REMOVE_AT, type Provider } from "@/lib/connect";
 import { day } from "@/lib/format";
-import { askMac, useMac, useMacInfo } from "@/lib/mac";
+import { useMac, useMacInfo } from "@/lib/mac";
 import { Button, Card, Check, Confirm, Copy, Icon, Notice, Pad, Row, Tag, textLink, Waiting } from "@/ui/kit";
 import { spends, useApp } from "./app";
 
@@ -27,11 +28,15 @@ export const problemIn = (q: { get: (name: string) => string | null }) => { cons
 
 const RemoveThere = ({ provider }: { provider: Provider }) => <a href={REMOVE_AT[provider].url} target="_blank" rel="noreferrer" className={textLink}>{REMOVE_AT[provider].where}</a>;
 
+/** How connecting ended: what the Mac app's window came back with, or what the address says. */
+export function useCameBack() { const q = useSearchParams(); return useEnded() ?? q; }
+
 export function Connections() {
-  const { me, team } = useApp(), { may, on, rows, shown, error } = useAccounts(), q = useSearchParams(), mac = useMac(), info = useMacInfo();
+  const { me, team } = useApp(), { may, on, rows, shown, error } = useAccounts(), q = useCameBack(), late = useEnded() !== null, mac = useMac(), info = useMacInfo();
   // What the address said is over once the person does something here.
-  const [moved, setMoved] = useState(false), [gone, setGone] = useState<Linked | null>(null);
+  const [acted, setActed] = useState(false), moved = acted && !late, [gone, setGone] = useState<Linked | null>(null);
   const came = q.get("connected") ?? "", back = !moved && Object.hasOwn(NAME, came) ? (came as Provider) : null, to = q.get("team"), here = !to || to === team, problem = moved ? null : problemIn(q);
+  useForgetOnLeaving();
   // The team they had open may have changed while they were at the provider.
   const other = back && !here ? me.teams.find((t) => t.id === to) : undefined, { data: theirs } = useData("connections.list", other ? { team: other.id } : null);
   if (!may) return null;
@@ -47,25 +52,29 @@ export function Connections() {
       {gone && <div className="flex flex-col gap-2"><Notice tone="sage" text={gone.ended ? `climbOS has forgotten ${gone.label}.` : `climbOS has stopped using ${gone.label}, and asks ${homeOf(gone.provider)} to end its access.`} /><p className="text-meta text-fg-2">To be sure, remove climbOS in <RemoveThere provider={gone.provider} />.</p></div>}
       {some && !on.canConnect && <p className="text-fg-2">An owner or admin connects accounts.</p>}
       {some && on.canConnect && old && <Card><Row title="Open climbOS in your browser to connect an account. It then works here too."><Copy text={`${location.origin}/app/settings/accounts`} label="Copy address" /></Row></Card>}
-      {shown.map((p) => <Account key={p} provider={p} on={on} rows={rows.filter((r) => r.provider === p)} ready={ready} offer={!old} onMove={() => { setMoved(true); setGone(null); }} onGone={setGone} />)}
+      {shown.map((p) => <Account key={p} provider={p} on={on} rows={rows.filter((r) => r.provider === p)} ready={ready} offer={!old} onMove={() => { setActed(true); forget(); setGone(null); }} onGone={setGone} />)}
     </>
   );
 }
 
 function Account({ provider, on, rows, ready, offer, onMove, onGone }: { provider: Provider; on: On; rows: Linked[]; /** The page knows how to open the provider's page. */ ready: boolean; /** False in a Mac app that can't. */ offer: boolean; onMove: () => void; onGone: (r: Linked) => void }) {
-  const { team } = useApp(), mac = useMac(), { busy, error, act } = useAct(), home = homeOf(provider), can = on[provider] && on.canConnect, connects = can && offer;
+  const { team } = useApp(), mac = useMac(), { busy, error, act } = useAct(), home = homeOf(provider), can = on[provider] && on.canConnect, connects = can && offer, waiting = useConnecting();
   const [ticked, setTicked] = useState<boolean | null>(null), [doing, setDoing] = useState(""), [leaving, setLeaving] = useState(false), [asks, setAsks] = useState<Linked | null>(null), working = rows.filter((r) => !r.ended).length, full = working >= MOST;
   // Connecting again replaces what was allowed before, so Page posts stay in unless the person takes them out.
   const posts = ticked ?? rows.some((r) => r.posts);
   // Shown again from the browser's memory after Back.
   useEffect(() => { const again = () => setLeaving(false); addEventListener("pageshow", again); return () => removeEventListener("pageshow", again); }, []);
   const connect = (withPosts: boolean) => {
-    onMove(); setDoing(`Opening ${home}…`);
+    if (!waiting) onMove();
+    setDoing(`Opening ${home}…`);
     void act(async () => {
-      const { url } = await call("connections.begin", { team, provider, ...(mac ? { mac: true } : {}), ...(provider === "meta" && withPosts ? { posts: true } : {}) });
-      if (mac) await askMac("connect", { url }); else { setLeaving(true); location.assign(url); }
+      const begin = async () => (await call("connections.begin", { team, provider, ...(mac ? { mac: true } : {}), ...(provider === "meta" && withPosts ? { posts: true } : {}) })).url;
+      if (mac) return connectOnMac(provider, begin);
+      const url = await begin(); setLeaving(true); location.assign(url);
     });
   };
+  // While the Mac app's window is open, Connect brings it forward.
+  const still = busy || leaving, held = waiting ? !waiting.url : still;
   const disconnect = (r: Linked) => {
     onMove(); setDoing(`Disconnecting ${r.label}…`);
     void act(async () => { await call("connections.remove", { team, id: r.id }); onGone(r); refresh("connections.list", "teams.history"); });
@@ -81,15 +90,16 @@ function Account({ provider, on, rows, ready, offer, onMove, onGone }: { provide
   };
   return (
     <Card title={NAME[provider]} action={on.fake && <Tag text="Pretend accounts" tone="amber" />} note={<>You can also remove climbOS yourself in <RemoveThere provider={provider} />.</>}>
-      <Row title={on[provider] ? SUBTITLE[provider] : "Switched off. You can disconnect it."} note={can && full && `${working} accounts are connected, which is the most. For a new one, disconnect one first. Connecting one of these again is fine.`}>{connects && <Button kind={rows.length ? "secondary" : "primary"} aria-label={`Connect ${NAME[provider]}`} disabled={!ready || busy || leaving} onClick={() => connect(posts)}>Connect</Button>}</Row>
-      {(busy || leaving) && <Pad><Waiting text={doing} /></Pad>}
+      <Row title={on[provider] ? SUBTITLE[provider] : "Switched off. You can disconnect it."} note={can && full && `${working} accounts are connected, which is the most. For a new one, disconnect one first. Connecting one of these again is fine.`}>{connects && <Button kind={rows.length ? "secondary" : "primary"} aria-label={`Connect ${NAME[provider]}`} disabled={!ready || held} onClick={() => connect(posts)}>Connect</Button>}</Row>
+      {waiting ? waiting.provider === provider && <Pad><Waiting text={waiting.doing} /></Pad> : still && <Pad><Waiting text={doing} /></Pad>}
+      {waiting?.said?.provider === provider && <Pad><Notice tone="amber" text={waiting.said.text} /></Pad>}
       {error && <Pad><Notice text={error} /></Pad>}
       {rows.map((r) => {
         const needs = about(r);
         return (
           <div key={r.id}>
-            <Row title={r.label} note={`Connected by ${r.mine ? "you" : r.by}, ${day(r.connectedAt)}${r.endsAt !== undefined && !needs ? `. Ends ${dayAndMonth(r.endsAt)}.` : ""}`}>{r.canRemove && <Button aria-label={`Disconnect ${r.label}`} disabled={busy || leaving} onClick={() => setAsks(r)}>Disconnect</Button>}</Row>
-            {needs && <div className="px-4 pb-3"><Notice tone={needs.tone} text={needs.text}>{needs.again && <Button className="-my-1.5" aria-label={`Connect ${r.label} again`} disabled={!ready || busy || leaving} onClick={() => connect(ticked ?? r.posts)}>Connect again</Button>}</Notice></div>}
+            <Row title={r.label} note={`Connected by ${r.mine ? "you" : r.by}, ${day(r.connectedAt)}${r.endsAt !== undefined && !needs ? `. Ends ${dayAndMonth(r.endsAt)}.` : ""}`}>{r.canRemove && <Button aria-label={`Disconnect ${r.label}`} disabled={still || waiting !== null} onClick={() => setAsks(r)}>Disconnect</Button>}</Row>
+            {needs && <div className="px-4 pb-3"><Notice tone={needs.tone} text={needs.text}>{needs.again && <Button className="-my-1.5" aria-label={`Connect ${r.label} again`} disabled={!ready || held} onClick={() => connect(ticked ?? r.posts)}>Connect again</Button>}</Notice></div>}
           </div>
         );
       })}

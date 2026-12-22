@@ -39,6 +39,7 @@ export const PROBLEMS: Record<string, string> = {
   no_permission: "climbOS wasn’t given permission to read that. Connect again and leave the box ticked.",
   full: `A team can connect ${MOST} accounts of each kind. Disconnect one first.`,
   off: "That kind of account can’t be connected right now.",
+  offline: "climbOS couldn’t be reached. If the account isn’t listed below, connect it again.",
   failed: "The account couldn’t be connected. Try again in a minute.",
 };
 

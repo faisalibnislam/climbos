@@ -13,8 +13,8 @@ type Asks = {
   removeSignIn: { args: { host: string }; answer: null };
   /** `pages` only from builds whose helper plays Page tests. */
   info: { args: object; answer: { version: string; chatHelper: string; pages?: boolean; /** Its helper plays newsletter and cold email tests. */ emails?: boolean; /** And search ad tests. */ ads?: boolean; /** And deck, proposal, one-pager, press release and job post tests. */ docs?: boolean; /** And email sequences, product emails, app listings, videos, AI answers, brand voices, support replies and translated pages. */ more?: boolean; /** It plays people who use a screen reader. */ screenReader?: boolean; /** It plays the second group that confirms findings. */ confirm?: boolean; /** The people of a panel are told what they remember, and leave a memory. */ panels?: boolean; /** The app has a Go menu with Back and Forward, so the page leaves ⌘[ and ⌘] to it. */ goMenu?: boolean; /** It opens a provider’s consent page in a system window. */ connect?: boolean } };
-  /** Opens the page where Google or Meta asks for access to an account in a system window, since Google refuses one inside an app. The app then finishes it at /link/finish in its own window. */
-  connect: { args: { url: string }; answer: null };
+  /** Opens the page where Google or Meta asks for access to an account in a system window, since Google refuses one inside an app. Answers when that window closes: null when the person closed it, or else where a browser would go next, /link/finish or Settings with a problem. lib/connecting.ts does the rest. */
+  connect: { args: { url: string }; answer: string | null };
   /** Adds climbOS to a chat app's own settings on this Mac. 1.7.0 answers true and knows only `{ app: "claude" }`. */
   connectChat: { args: { app: "claude" } | { target: string }; answer: boolean | { path: string; backup: string | null; label: string; how?: "cli" | "file" | "unchanged"; state?: ChatTarget["state"] } };
   /** Every chat app settings file on this Mac, and whether climbOS is in it. From 1.7.1. */

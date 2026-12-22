@@ -4,20 +4,48 @@ import AuthenticationServices
 /// Google and Facebook refuse to ask for permission inside an app's own web view, so connecting an account happens in a system window.
 /// What it sends back is a code that is worthless alone: the cloud takes it only from the signed-in person who started, and for Google with the verifier it kept.
 @MainActor final class ConnectWindow: NSObject, ASWebAuthenticationPresentationContextProviding {
+    typealias Finished = @Sendable (URL?, (any Error)?) -> Void
     private var running: ASWebAuthenticationSession?
     private weak var window: NSWindow?
+    /// The page's question, answered once: when the window closes.
+    private var asked: (attempt: UUID, answer: CheckedContinuation<URL?, any Error>)?
+    private let begin: (@MainActor (URL, @escaping Finished) -> Bool)?, forward: @MainActor () -> Void
 
-    /// Opens the page where the person says yes, then hands back the page the window should open. Any other address is ignored.
-    func start(url: URL, in window: NSWindow?, open: @escaping @MainActor @Sendable (URL) -> Void) throws {
-        guard running == nil, Self.allowed(url) else { return }
+    /// The tests pass their own `begin` and `forward`, so that they open no window.
+    init(begin: (@MainActor (URL, @escaping Finished) -> Bool)? = nil, forward: @escaping @MainActor () -> Void = ConnectWindow.showBrowser) {
+        self.begin = begin; self.forward = forward
+    }
+
+    /// Opens the page where the person says yes and answers when that window closes: with the page to go to next, or nil when the person closed it.
+    func ask(_ url: URL, in window: NSWindow?) async throws -> URL? {
+        guard Self.allowed(url), let state = Self.value("state", in: url) else { throw Problem("climbOS can’t connect an account at that address.") }
+        if asked != nil { forward(); throw Problem("The window to connect an account is already open.") }
         self.window = window
-        let session = ASWebAuthenticationSession(url: url, callback: .customScheme("climbos"), completionHandler: Self.finished { [weak self] page in
-            self?.running = nil
-            if let page { open(page) }
-        })
+        let attempt = UUID()
+        return try await withCheckedThrowingContinuation { answer in
+            asked = (attempt, answer)
+            let done = Self.finished(state: state) { [weak self] page in self?.end(attempt, .success(page)) }
+            if !(begin ?? open)(url, done) { end(attempt, .failure(Problem("The window to connect the account couldn’t be opened. Try again."))) }
+        }
+    }
+    /// The system may call back twice, or late for a window that never opened. Only the first answer to the question that waits counts.
+    private func end(_ attempt: UUID, _ result: Result<URL?, any Error>) {
+        guard let asked, asked.attempt == attempt else { return }
+        self.asked = nil; running = nil
+        asked.answer.resume(with: result)
+    }
+    private func open(_ url: URL, _ done: @escaping Finished) -> Bool {
+        let session = ASWebAuthenticationSession(url: url, callback: .customScheme("climbos"), completionHandler: done)
         session.presentationContextProvider = self
         running = session
-        if !session.start() { running = nil; throw Problem("The window to connect the account couldn’t be opened. Try again.") }
+        return session.start()
+    }
+    /// The system window belongs to the default browser and can't be asked forward itself, so the browser is.
+    static func showBrowser() {
+        guard let app = NSWorkspace.shared.urlForApplication(toOpen: URL(string: "https://climbos.app")!),
+              let browser = NSWorkspace.shared.runningApplications.first(where: { $0.bundleURL?.standardizedFileURL == app.standardizedFileURL }) else { return }
+        NSApp.yieldActivation(to: browser)
+        browser.activate()
     }
 
     /// Google's and Facebook's own pages, and the site's pretend one, which only a development server has.
@@ -28,9 +56,9 @@ import AuthenticationServices
 
     /// What runs when the window closes. The system calls it on a queue of its own, so it hops to the main thread itself.
     /// No page means the person closed the window.
-    nonisolated static func finished(then: @escaping @MainActor @Sendable (URL?) -> Void) -> @Sendable (URL?, (any Error)?) -> Void {
+    nonisolated static func finished(state: String, then: @escaping @MainActor @Sendable (URL?) -> Void) -> Finished {
         { back, error in
-            let next: URL? = if let back { page(for: back) }
+            let next: URL? = if let back { page(for: back, state: state) }
                 else if (error as? ASWebAuthenticationSessionError)?.code == .canceledLogin { nil }
                 else { settings("failed") }
             Task { @MainActor in then(next) }
@@ -49,12 +77,17 @@ import AuthenticationServices
         return Site.address.appending(path: "app/settings/accounts").appending(queryItems: [URLQueryItem(name: "problem", value: known)])
     }
 
-    /// The website's page that finishes connecting, opened where the session is, or Settings with the reason there is nothing to finish.
-    nonisolated static func page(for back: URL) -> URL? {
+    /// What a page is told: the address without the site, which it has itself.
+    nonisolated static func answer(_ page: URL) -> String { page.path(percentEncoded: true) + (page.query(percentEncoded: true).map { "?" + $0 } ?? "") }
+    nonisolated private static func value(_ name: String, in url: URL) -> String? {
+        URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == name }?.value.flatMap { $0.isEmpty ? nil : $0 }
+    }
+
+    /// The website's page that finishes connecting, or Settings with the reason there is nothing to finish. `state` is the one this app sent: an answer to another start isn't used.
+    nonisolated static func page(for back: URL, state sent: String) -> URL? {
         guard back.scheme == "climbos", back.host() == "connect" else { return nil }
-        let items = URLComponents(url: back, resolvingAgainstBaseURL: false)?.queryItems ?? []
-        func value(_ name: String) -> String? { items.first { $0.name == name }?.value.flatMap { $0.isEmpty ? nil : $0 } }
-        guard value("problem") == nil, let state = value("state"), let code = value("code") else { return settings(value("problem")) }
+        guard let state = value("state", in: back), state == sent else { return settings("failed") }
+        guard value("problem", in: back) == nil, let code = value("code", in: back) else { return settings(value("problem", in: back)) }
         var c = URLComponents(url: Site.address.appending(path: "link/finish"), resolvingAgainstBaseURL: false)!
         c.queryItems = [URLQueryItem(name: "state", value: state), URLQueryItem(name: "code", value: code)]
         c.percentEncodedQuery = c.percentEncodedQuery?.replacingOccurrences(of: "+", with: "%2B")  // the website reads a bare plus as a space

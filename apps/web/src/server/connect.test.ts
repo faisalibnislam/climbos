@@ -83,6 +83,16 @@ describe("while the cloud asks the provider", () => {
     for (const id of ["11111111-1111-4111-8111-111111111111", "", "../x", null, 5]) expect(await (await post(id)).json()).toEqual({ to: SETTINGS });
     expect(at.cloud).not.toHaveBeenCalled();
   });
+  test("the Mac app's page sends the code itself, so it can finish without being left", async () => {
+    const send = (body: object, origin = HERE) => answer.POST(new NextRequest(`${HERE}/link/answer`, { method: "POST", headers: { host: "climbos.test", origin }, body: JSON.stringify(body) }));
+    expect((await send({ state: "m.a", code: "c" }, "https://evil.test")).status).toBe(403);
+    expect(at.cloud).not.toHaveBeenCalled();
+    const r = await send({ state: "m.a&b", code: "c+d=" });
+    expect([await r.json(), r.headers.get("cache-control"), r.headers.get("set-cookie")]).toEqual([{ to: `${SETTINGS}?connected=gmail&team=t1` }, "no-store", null]);
+    expect(at.cloud).toHaveBeenCalledExactlyOnceWith("connections.finish", { token: "s1", state: "m.a&b", code: "c+d=" });
+    at.cloud.mockRejectedValue(new CloudError("no_permission", "x"));
+    expect(await (await send({ state: "m.a", code: "c" })).json()).toEqual({ to: `${SETTINGS}?problem=no_permission` });
+  });
   test("another website can't have it finished", async () => {
     const r = await google.GET(ask("/link/google/back?state=abc&code=one-time"), home("google"));
     expect((await post(idOf(r), cookieOf(r), "https://evil.test")).status).toBe(403);

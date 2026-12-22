@@ -95,29 +95,31 @@ import WebKit
     }
 
     @Test func connectingEndsOnTheSitesFinishPageOrSaysWhyItDidNot() throws {
-        let page = try #require(ConnectWindow.page(for: URL(string: "climbos://connect?state=m.a%26b&code=4%2F0A%2Bb%3D%3D")!), "a page")
+        let page = try #require(ConnectWindow.page(for: URL(string: "climbos://connect?state=m.a%26b&code=4%2F0A%2Bb%3D%3D")!, state: "m.a&b"), "a page")
         #expect(Site.isSame(page, Site.address) && page.path() == "/link/finish" && Site.place(page) == .here)
         // A plus is written as %2B: the website would read a bare one as a space, and the code would be wrong.
         #expect(page.query() == "state=m.a%26b&code=4/0A%2Bb%3D%3D")
         // Only one of climbOS's own words goes on to Settings, which has the sentence for it. Anything else gives the general one.
         func said(_ query: String) throws -> String? {
-            let page = try #require(ConnectWindow.page(for: URL(string: "climbos://connect\(query)")!), "a page")
+            let page = try #require(ConnectWindow.page(for: URL(string: "climbos://connect\(query)")!, state: "m.a"), "a page")
             #expect(Site.isSame(page, Site.address) && page.path() == "/app/settings/accounts" && Site.place(page) == .here)
             return page.query()
         }
         for code in ["cancelled", "provider", "no_permission", "failed"] { #expect(try said("?state=m.a&problem=\(code)") == "problem=\(code)") }
         #expect(try said("?state=m.a&code=b&problem=cancelled") == "problem=cancelled")
+        // Not the attempt this app started.
+        for other in ["?state=m.b&code=b", "?state=m.b&problem=cancelled", "?code=b", "?state=M.A&code=b", "?state=m.b&state=m.a&code=b"] { #expect(try said(other) == "problem=failed", "\(other)") }
         for odd in ["", "?state=m.a", "?code=b", "?state=&code=b", "?state=m.a&code=", "?state=m.a&problem=", "?state=m.a&problem=Call%20us%20now", "?state=m.a&problem=%3Cb%3E", "?state=m.a&problem=cancelled%26connected%3Dgmail", "?state=m.a&error=access_denied&error_description=Theirs"] {
             #expect(try said(odd) == "problem=failed", "\(odd)")
         }
-        for no in ["climbos://google?state=m.a&code=b", "climbos://google?problem=provider", "https://connect?state=m.a&code=b"] { #expect(ConnectWindow.page(for: URL(string: no)!) == nil, "\(no)") }
+        for no in ["climbos://google?state=m.a&code=b", "climbos://google?problem=provider", "https://connect?state=m.a&code=b"] { #expect(ConnectWindow.page(for: URL(string: no)!, state: "m.a") == nil, "\(no)") }
     }
 
     /// As with Google's sign-in, macOS calls back from its own queue.
     @Test func aClosedConnectWindowOpensNothingAndACallbackFromAnotherThreadDoesNotCrash() async {
         func after(_ url: String?, _ code: ASWebAuthenticationSessionError.Code = .canceledLogin) async -> URL? {
             await withCheckedContinuation { (done: CheckedContinuation<URL?, Never>) in
-                let back = ConnectWindow.finished { page in done.resume(returning: page) }
+                let back = ConnectWindow.finished(state: "m.a") { page in done.resume(returning: page) }
                 DispatchQueue.global().async { back(url.map { URL(string: $0)! }, url == nil ? ASWebAuthenticationSessionError(code) : nil) }
             }
         }
@@ -125,6 +127,44 @@ import WebKit
         #expect(await after(nil) == nil)
         #expect(await after("climbos://connect?state=m.a&problem=provider")?.query() == "problem=provider")
         #expect(await after(nil, .presentationContextInvalid)?.query() == "problem=failed")  // the window never opened: nobody closed it
+    }
+
+    /// Without the system's window: the tests open none.
+    @Test func connectAnswersWhenItsWindowClosesAndASecondOneSaysItIsOpen() async throws {
+        let consent = URL(string: "https://accounts.google.com/o/oauth2/v2/auth?state=m.a%26b")!
+        var opened: [URL] = [], shown = 0, close: ConnectWindow.Finished?
+        let connect = ConnectWindow(begin: { url, finished in opened.append(url); close = finished; return true }, forward: { shown += 1 })
+        func problem(_ url: URL) async -> String? { do { _ = try await connect.ask(url, in: nil); return nil } catch { return error.localizedDescription } }
+
+        for no in ["https://evil.test/?state=m.a", "https://accounts.google.com/", "https://accounts.google.com/?state="] { #expect(await problem(URL(string: no)!) == "climbOS can’t connect an account at that address.", "\(no)") }
+        #expect(opened.isEmpty && shown == 0)
+
+        for (back, path) in [("climbos://connect?state=m.a%26b&code=c", "/link/finish"), ("climbos://connect?state=m.b&code=c", "/app/settings/accounts"), (nil, nil)] as [(String?, String?)] {
+            close = nil; shown = 0
+            let answer = Task { try await connect.ask(consent, in: nil) }
+            while close == nil { await Task.yield() }
+            #expect(await problem(consent) == "The window to connect an account is already open." && shown == 1)
+            close?(back.flatMap { URL(string: $0) }, back == nil ? ASWebAuthenticationSessionError(.canceledLogin) : nil)
+            close?(nil, ASWebAuthenticationSessionError(.canceledLogin))  // a second call from the system changes nothing
+            #expect(try await answer.value?.path() == path)
+        }
+        #expect(opened.count == 3)
+        // One that doesn't open says so, its late call changes nothing, and Connect works again.
+        var tries = 0, late: ConnectWindow.Finished?
+        let stuck = ConnectWindow(begin: { _, finished in tries += 1; if tries == 1 { late = finished } else { close = finished }; return tries > 1 }, forward: {})
+        await #expect(throws: Problem.self) { try await stuck.ask(consent, in: nil) }
+        close = nil
+        let again = Task { try await stuck.ask(consent, in: nil) }
+        while close == nil { await Task.yield() }
+        late?(nil, ASWebAuthenticationSessionError(.presentationContextInvalid))
+        for _ in 0..<20 { await Task.yield() }
+        close?(URL(string: "climbos://connect?state=m.a%26b&code=c"), nil)
+        #expect(try await again.value?.path() == "/link/finish")
+    }
+
+    @Test func thePageIsToldTheAddressWithoutTheSite() {
+        let page = URL(string: "https://climbos.app/link/finish?state=m.a%26b&code=4/0A%2Bb")!
+        #expect(ConnectWindow.answer(page) == "/link/finish?state=m.a%26b&code=4/0A%2Bb")
     }
 
     @Test func oldDataGoesAndEverythingElseStays() throws {

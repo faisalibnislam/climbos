@@ -79,7 +79,7 @@ describe("starting to connect", () => {
     expect(url.origin + url.pathname).toBe("https://accounts.google.com/o/oauth2/v2/auth");
     expect(q.get("scope")!.split(" ")).toEqual(SCOPES.gmail);
     expect(q.get("redirect_uri")).toBe("https://staging.climbos.test/link/google/back");
-    expect(Object.fromEntries(q)).toMatchObject({ client_id: "g-id", response_type: "code", access_type: "offline", prompt: "consent", code_challenge_method: "S256" });
+    expect(Object.fromEntries(q)).toMatchObject({ client_id: "g-id", response_type: "code", access_type: "offline", prompt: "consent select_account", code_challenge_method: "S256" });
     const kept = (await t.run((c) => c.db.query("connectStarts").unique()))!;
     expect(kept).toMatchObject({ hash: await sha256(q.get("state")!), expiresAt: Date.now() + 10 * MINUTE });
     expect(q.get("code_challenge")).toBe(await sha256(await unseal(kept.verifier, kept.hash)));

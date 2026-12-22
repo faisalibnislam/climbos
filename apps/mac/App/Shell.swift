@@ -21,6 +21,8 @@ final class Shell: NSObject {
     @ObservationIgnored private var signIn: SignInWindow?
     @ObservationIgnored private let google = GoogleSignIn()
     @ObservationIgnored private let connecting = ConnectWindow()
+    /// How many pages the window has loaded. Moving around inside the web app loads none.
+    @ObservationIgnored private var pages = 0
     private static let home = Site.address.appending(path: "app")
 
     override init() {
@@ -105,8 +107,11 @@ final class Shell: NSObject {
         case "info": return Self.info
         case "connect":
             guard let url = a["url"]?.string.flatMap(URL.init(string:)) else { throw Problem("That isn’t a web address.") }
-            try connecting.start(url: url, in: view.window) { [weak self] page in self?.view.load(URLRequest(url: page)) }
-            return NSNull()
+            let from = pages
+            guard let next = try await connecting.ask(url, in: view.window) else { return NSNull() }
+            // The page that asked finishes it and stays, with whatever is typed in it. If it was reloaded or left meanwhile, nobody would hear the answer.
+            if pages != from { view.load(URLRequest(url: next)); return NSNull() }
+            return ConnectWindow.answer(next)
         case "connectChat":
             // 1.7.0 and older pages ask for Claude Desktop's usual file only.
             let all = ChatApps.targets(), id = a["target"]?.string, helper = Self.chatHelper
@@ -328,6 +333,7 @@ extension Shell: WKNavigationDelegate {
     func webView(_ webView: WKWebView, decidePolicyFor response: WKNavigationResponse) async -> WKNavigationResponsePolicy { response.canShowMIMEType ? .allow : .download }
     func webView(_ webView: WKWebView, navigationAction: WKNavigationAction, didBecome download: WKDownload) { download.delegate = self }
     func webView(_ webView: WKWebView, navigationResponse: WKNavigationResponse, didBecome download: WKDownload) { download.delegate = self }
+    func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) { pages += 1 }
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) { state = .ready }
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: any Error) { failed(error) }
     func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: any Error) { failed(error) }

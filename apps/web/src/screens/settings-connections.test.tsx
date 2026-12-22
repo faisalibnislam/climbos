@@ -159,6 +159,26 @@ describe("connecting", () => {
     expect(at.call).toHaveBeenCalledExactlyOnceWith("connections.begin", { team: "t1", provider: "meta", mac: true });
     expect(location.assign).not.toHaveBeenCalled();
   });
+  test("while the window is open the Mac app says so, and Connect brings it back", async () => {
+    Object.assign(at, { mac: true, info: { version: "9", connect: true } });
+    at.call.mockResolvedValue({ url: "https://accounts.google.com/x" });
+    page(ALL, [row()]);
+    let close!: (to: string | null) => void;
+    at.askMac.mockReturnValueOnce(new Promise((d) => { close = d; })).mockRejectedValueOnce(new Error("The window to connect an account is already open."));
+    at.clicks.get("Connect Gmail")!();
+    await vi.waitFor(() => expect(text(draw(<Connections />))).toContain("Waiting for you in Google’s window…"));
+    expect([...at.clicks.keys()].filter((k) => k.startsWith("Disconnect"))).toEqual([]);
+    at.clicks.get("Connect Meta")!();
+    await vi.waitFor(() => expect(text(draw(<Connections />))).toContain("The window to connect an account is already open."));
+    expect(at.call).toHaveBeenCalledTimes(1);
+    close("/app/settings/accounts?problem=cancelled");
+    await vi.waitFor(() => expect(text(draw(<Connections />))).toContain(PROBLEMS.cancelled));
+    expect(text(draw(<Connections />))).not.toMatch(/Waiting for you|already open/);
+    page(NONE);
+    expect(text(draw(<Settings section="accounts" />))).toContain(PROBLEMS.cancelled);
+    expect(location.assign).not.toHaveBeenCalled();
+    (await import("@/lib/connecting")).forget();
+  });
   test("an older Mac app, or one that can't say, sends the person to a browser", () => {
     for (const info of [{ version: "1" }, null]) {
       Object.assign(at, { mac: true, info });
