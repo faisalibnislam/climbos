@@ -31,7 +31,8 @@ export type Kind = "full" | "quick" | "competitor" | "versions";
 export type Repeat = "once" | "week" | "month" | "update";
 /** A file of a test about something other than a website. It uploads as soon as it is added; `id` is the upload once it has arrived. */
 export type DraftFile = { key: string; name: string; mime: string; size: number; /** 0 to 1. */ progress: number; id?: string; /** Why it didn't upload, in plain words. */ error?: string; /** Refused before uploading: it can only be removed. */ refused?: boolean;
-  /** Being looked at before it uploads: a video's length, a picture's size. */ looking?: boolean; /** A picture's width and height, once read. */ pixels?: [number, number]; /** Something to know about it that doesn't stop the test. */ note?: string; /** Added as the profile's picture, not as a post. */ own?: true };
+  /** Being looked at before it uploads: a video's length, a picture's size. */ looking?: boolean; /** A picture's width and height, once read. */ pixels?: [number, number]; /** Something to know about it that doesn't stop the test. */ note?: string; /** Added as the profile's picture, not as a post. */ own?: true; /** Added as a listing’s icon, not as a screenshot. */ icon?: true;
+  /** An email of a sequence: its subject line, which only an .html file’s can be typed, and the address it says it is from. Missing until it was read here. */ subject?: string; from?: string };
 /** What a test is about when it isn't a website. The brand's website stays in `address`. */
 export type DraftSubject = { type: Exclude<SubjectType, "website">; title: string; text: string; files: DraftFile[];
   /** An email's other parts, such as its sender and preview text. */ fields?: Record<string, string>; /** The web version of an email, fetched when it starts. */ link?: string };
@@ -44,7 +45,9 @@ export type Draft = Pick<Setup, "mode" | "task" | "devices"> & { address: string
   /** Up to two more versions of a social ad, a post or a banner set. Every type's are in this one list; `versionsOf` gives those of the type shown. */ versions?: DraftSubject[];
   /** Whether 3 more people check the findings. Null or missing: the type's usual choice. */ confirm?: boolean | null; /** The template the form was filled from. */ template?: string;
   /** For a search ad: the people who click go on to its landing page, as a second test. */ landing?: boolean;
-  /** Set when the website's panel tests it instead of a group. The panel the website has now is the one used. */ panel?: string };
+  /** Set when the website's panel tests it instead of a group. The panel the website has now is the one used. */ panel?: string;
+  /** Set when the website is a translation: its language, empty until chosen, and the address of the original. Only people who read it take part. */ translated?: { language: string; from: string };
+  /** The competitor watch this test was opened from, and the website it watches. */ watch?: { id: string; host: string } };
 /** Whether 3 more people confirm the findings when the form doesn't say: only a quick check of an email, where three readers are few to go on. */
 export const confirmDefault = (type: SubjectType, kind: Kind) => kind === "quick" && (type === "newsletter" || type === "coldEmail");
 export const blank = (): Draft => ({ address: "", mode: "motivation", task: "", devices: "mixed", set: EVERYDAY, count: null, limit: null, signedIn: false, kind: "full", other: "", more: [], ownLanguage: false, repeat: "once", place: "cloud", day: 1, hour: 9, drop: 10, goalPage: "", goalText: "", condition: "", sets: [], counts: {} });

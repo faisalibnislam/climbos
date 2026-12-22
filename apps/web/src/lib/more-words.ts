@@ -1,12 +1,16 @@
 // What starting a sequence, product email, app listing, video, AI answer, brand voice or support test asks for, shared by the server, which refuses with these
 // sentences, and the New test form, which shows them before the start. Free of React, since the server reads it.
 import {
-  graphemes, isPicture, isVideo, languages, MOMENTS, MOST_ASKERS, MOST_EXCHANGES, MOST_NEVER, MOST_RIVALS, MOST_RULES, MOST_SHOTS, PIECES, piecesOf, readAsk, readExchanges, READS, removedLine, rulesOf, scrubSupport, SERIES, words,
-  type Exchange, type Subject,
+  exchangesText, graphemes, isPicture, isVideo, languages, MOMENTS, MOST_ASKERS, MOST_EXCHANGES, MOST_NEVER, MOST_RIVALS, MOST_RULES, MOST_SHOTS, PIECES, piecesOf, readAsk, readExchanges, READS, removedLine, rulesOf, scrubSupport, SERIES, words,
+  type Exchange, type Removed, type Subject,
 } from "@climbos/engine";
 
 /** The longest description of a listing, a video's, a piece, an exchange, a rule and what an AI answer test is about, in characters. */
 export const MOST_LISTING = 4000, MOST_CLIP = 5000, MOST_PIECE = 6000, MOST_EXCHANGE = 4000, MOST_RULE = 200, MOST_CATEGORY = 120;
+/** The longest subject line, and brand’s name in a product email. */
+export const MOST_NAMED = 200;
+/** name@domain.tld, with letters of any language in the domain. One rule for the server and the forms. */
+export const ADDRESS = /^[^\s@<>()[\]",;:]+@(?:[\p{L}\p{N}](?:[\p{L}\p{N}-]*[\p{L}\p{N}])?\.)+(?:\p{L}{2,}|xn--[a-z0-9-]+)$/iu;
 /** How many people should read each reply. */
 export const READERS_EACH = 3;
 export const NO_TASK_HERE = "This test has no task. Choose blind or motivation.";
@@ -42,13 +46,30 @@ function exchangesTrouble(a: MoreAsked): string | null {
   const need = all * READERS_EACH;
   return a.people !== undefined && a.people < need ? `With ${all} exchange${all === 1 ? "" : "s"} you need at least ${need} people, so each reply is read by three.` : null;
 }
+/** The words that stand in for what was taken out, as the scrub writes them. */
+const MARK: Record<keyof Removed, string> = { emails: "[email]", phones: "[phone]", cards: "[card]", numbers: "[number]", addresses: "[address]", links: "[link]", names: "[name]" };
+const times = (text: string, mark: string) => text.split(mark).length - 1;
+export type Kept = Exchange & { removed: Removed };
+/** Stands in for a side nobody has typed yet, so the exchange is still read as one. */
+const EMPTY_SIDE = "…";
+/**
+ * The exchanges as they are kept, without the personal details climbOS finds, each with what was taken out of it. The form and the server both come through
+ * here, so what the form sends is what the server accepts. They are read as one text, because a name found in one place goes everywhere. `company` is the
+ * company’s own name, which isn’t anyone’s personal detail.
+ */
+export function kept(exchanges: Exchange[], company = ""): Kept[] {
+  const typed = exchanges.map((x) => ({ asked: x.asked.trim() || EMPTY_SIDE, reply: x.reply.trim() || EMPTY_SIDE })), back = readExchanges(scrubSupport(exchangesText(typed), company).text).exchanges;
+  // A text made to upset the scrub loses its cards, so each side is read alone.
+  const out = back.length === typed.length ? back : typed.map((x) => ({ asked: scrubSupport(x.asked, company).text, reply: scrubSupport(x.reply, company).text }));
+  return out.map((x, i) => {
+    const side = (k: "asked" | "reply") => (exchanges[i]![k].trim() ? x[k] : ""), was = `${exchanges[i]!.asked}\n${exchanges[i]!.reply}`, now = `${x.asked}\n${x.reply}`;
+    return { asked: side("asked"), reply: side("reply"), removed: Object.fromEntries(Object.entries(MARK).map(([k, mark]) => [k, Math.max(0, times(now, mark) - times(was, mark))])) as Removed };
+  });
+}
 /** Why support text can't be kept yet, or null. It says what kinds of personal details are left and never repeats them. */
-export function personalTrouble(exchanges: Exchange[]): string | null {
-  for (const [i, x] of exchanges.entries()) for (const side of [x.asked, x.reply]) {
-    const { text, removed } = scrubSupport(side);
-    if (text !== side) return `Exchange ${i + 1} still has personal details in it. ${removedLine(removed).replace(/^Removed: (.*)\.$/, "Take these out first: $1.")}`;
-  }
-  return null;
+export function personalTrouble(exchanges: Exchange[], company?: string): string | null {
+  const n = kept(exchanges, company).findIndex((x, i) => x.asked !== exchanges[i]!.asked.trim() || x.reply !== exchanges[i]!.reply.trim());
+  return n < 0 ? null : `Exchange ${n + 1} still has personal details in it. ${removedLine(kept(exchanges, company)[n]!.removed).replace(/^Removed: (.*)\.$/, "Take these out first: $1.")}`;
 }
 
 /** Why one of these can't start, by everything that needs no look inside a file and no network, in the order the form asks, or null when it can. */
@@ -95,10 +116,13 @@ export function moreTrouble(a: MoreAsked): string | null {
     }
     case "support":
       if (fields.from && fields.from !== "person" && fields.from !== "bot") return "from: use person or bot.";
-      return exchangesTrouble(a) ?? rulesTrouble(a) ?? (link || files.length ? "A support test is pasted text. Leave out links and files." : null) ?? personalTrouble(readExchanges(text ?? "").exchanges);
+      return exchangesTrouble(a) ?? rulesTrouble(a) ?? (link || files.length ? "A support test is pasted text. Leave out links and files." : null) ?? personalTrouble(readExchanges(text ?? "").exchanges, fields.company);
     default: return null;
   }
 }
+/** What a sequence’s email without a subject line needs. An .eml keeps its own; an .html file has none unless its title or the person gives one. */
+export const noSubject = (name: string, html: boolean) => `“${name}” has no subject line. ${html ? "Type one." : "Add one, save the email again and upload it."}`;
+export const NO_SENDER = "Type the address these emails are sent from.", BAD_SENDER = "Type the From address as name@example.com.";
 /** The day each email arrives, or null when what was typed doesn't say one for each, starting at 0 and never going back. */
 export function gapsOf(typed: string, emails: number): number[] | null {
   const days = typed.split(",").map((d) => d.trim());

@@ -35,13 +35,14 @@ describe("the document types", () => {
   });
 });
 
-test("the types of phase 6 have a name and an icon, and every way in but New test takes them until their forms are there", () => {
+test("the types of phase 6 have a name and an icon, and every way in takes them, New test too", () => {
   const seven = ["sequence", "productEmail", "appListing", "youtube", "aiAnswer", "brandVoice", "support"] as const;
   expect(COMING).toEqual([]);
   expect(seven.map((t) => typeLook(t).title)).toEqual(["Email sequence", "Product email", "App listing", "Video title and thumbnail", "AI answer", "Brand voice", "Support replies"]);
   for (const type of seven) {
     expect(icons[typeLook(type).icon]).toHaveLength(2);
-    expect([type, typeLook(type).icon === "file-lines", start(type), testType(type) === type, TYPES.some((t) => t.id === type)]).toEqual([type, false, true, true, false]);
+    expect([type, typeLook(type).icon === "file-lines", start(type), testType(type) === type, TYPES.some((t) => t.id === type)]).toEqual([type, false, true, true, true]);
+    expect(typeLook(type).short!.length).toBeLessThanOrEqual(20);
     for (const file of ["../app/api/mcp/route.ts", "./assistant.ts"]) expect(readFileSync(new URL(file, import.meta.url), "utf8")).toContain(`"${type}"`);
   }
   // The server says these without React, so it has words of its own.

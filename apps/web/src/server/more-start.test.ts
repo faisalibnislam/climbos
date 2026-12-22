@@ -1,7 +1,7 @@
 // Starting the types of phase 6: every refusal comes before anything is paid, support text with personal details is never kept, the one paid call can't stop a start
 // and is never paid twice, and what the price shows follows the test. Nothing here reaches the cloud, Claude, DNS or the internet.
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { estimate, estimateText, MORE, personas, piecesOf, readExchanges, readSeries, type OtherItem, type Persona, type Run, type Subject } from "@climbos/engine";
+import { estimate, estimateText, KINDS, MORE, personas, piecesOf, readExchanges, readSeries, type OtherItem, type Persona, type Run, type Subject } from "@climbos/engine";
 import { SCENE_URL, shelfOf } from "@climbos/scenes";
 import { png } from "../../../../packages/scenes/src/pictures.fixture";
 import { mp4 } from "../../../../packages/scenes/src/video.fixture";
@@ -288,8 +288,23 @@ describe("emails", () => {
     await refuses(sequence(3, { fields: { inbox: "home" } }), "inbox: use personal or work.");
     for (const gaps of ["0,2", "1,2,3", "0,4,2", "0,x,2"]) await refuses(sequence(3, { fields: { gaps } }), "gaps: give the day each email arrives, starting at 0 and never going back, such as 0,2,4.");
     await refuses(sequence(3, { files: [eml(1), eml(2), put("x")] }), "A sequence is .eml or .html files. Upload each email as one of those.");
-    await refuses(sequence(3, { files: [eml(1), put("h", bytes("<p>Hello</p>"), "text/html", "two.html"), eml(3)] }), "“two.html” has no subject line. Save that email as an .eml file.");
+    await refuses(sequence(3, { files: [eml(1), put("h", bytes("<p>Hello</p>"), "text/html", "two.html"), eml(3)] }), "“two.html” has no subject line. Type one.");
+    await refuses(sequence(3, { files: [eml(1), put("e2", bytes("From: mia@larkfield.example\r\nContent-Type: text/plain\r\n\r\nHi"), "message/rfc822", "mail-2.eml"), eml(3)], fields: { subjects: "\nTyped\n" } }), "“mail-2.eml” has no subject line. Add one, save the email again and upload it.");
+    await refuses(sequence(3, { fields: { subjects: "a\nb\nc\nd" } }), "subjects: give one line for each email, in order. Leave a line empty for an .eml file, which has its own.");
     await refuses(sequence(3, { files: [eml(1), eml(2, { from: "" }), eml(3)] }), "Type the address these emails are sent from.");
+  });
+  test("an .html email is accepted with a typed subject, or with its own title; an .eml keeps its own", async () => {
+    const page = (id: string, title = "") => put(id, bytes(`<html><head><title>${title}</title></head><p>Hello</p></html>`), "text/html", `${id}.html`), from = { fromAddress: "mia@larkfield.example" };
+    const { setup } = await go(sequence(4, { title: "", files: [page("h1", "From the title"), eml(2), page("h2", "Not this"), page("h3")], fields: { ...from, subjects: "\nIgnored\nTyped here\n  Last  one " } }));
+    expect(setup.subject!.title).toBe("From the title");
+    expect(readSeries(setup.subject!).subjects).toEqual(["From the title", "", "Typed here", "Last one"]);
+    // Only .eml files: nothing is stored beside them.
+    expect((await go(sequence(3))).setup.subject!.fields).not.toHaveProperty("subjects");
+  });
+  test("a product email keeps the brand's name for the moment it arrives", async () => {
+    const { setup } = await go(of("productEmail", { title: "Welcome", text: "Hello there", fields: { moment: "welcome", company: " Larkfield ", fromAddress: "mia@larkfield.example" } }));
+    expect(setup.subject!.fields).toMatchObject({ company: "Larkfield", brand: "larkfield.example" });
+    expect(KINDS.productEmail!.opening({ ...setup, mode: "blind" }, "")).toContain("You signed up with Larkfield a few minutes ago.");
   });
   test("the pictures of all its emails share one cap, and take turns", async () => {
     const html = (n: number) => Array.from({ length: 15 }, (_, i) => `<img src="https://pics.example/${n}-${i}.png">`).join("");
@@ -361,7 +376,11 @@ describe("the price before Start", () => {
     expect(plain < three.likely && three.likely < five.likely && five.likely < seven.likely).toBe(true);
     for (const c of [three, five, seven]) expect(c.most).toBeGreaterThan(c.likely);
     expect(testCost(use, 10, { type: "sequence" })).toEqual(seven);
-    expect(testCost(use, 10)).toEqual({ likely: plain, most: plain });
+    const site = testCost(use, 10);
+    expect(site.likely).toBe(plain);
+    // A visit can take 30 actions, or as many as its type allows.
+    expect(site.most).toBeCloseTo(estimate(use, 10, { steps: 30 }));
+    expect(testCost(use, 10, { type: "onePager" })).toEqual({ likely: plain, most: plain });
   });
   test("counts an AI answer's searches and writing, and a shelf's one call", async () => {
     const c = testCost(use, 10, { type: "aiAnswer" });

@@ -74,7 +74,7 @@ export function Versions({ d, set, note, children }: Pick<FormProps, "d" | "set"
   const add = () => {
     const now = latest(), s = pageOf(now)!, { headline = "", button = "", captions = "", speech = "" } = s.fields ?? {};
     const files = s.files.filter((f) => f.id).map((f) => ({ ...f, key: `${f.key}-${LETTERS[more.length + 1]}-${Math.random().toString(36).slice(2)}` }));
-    set({ versions: [...(now.versions ?? []), { type, title: "", text: s.text, files, fields: { headline, button, captions, speech } }], place: "cloud" });
+    set({ versions: [...(now.versions ?? []), { type, /* A video’s title is part of what is compared, and the video itself is shared. */ title: type === "youtube" ? s.title : "", text: s.text, files: type === "youtube" ? files.filter((f) => !f.mime.startsWith("video/")) : files, fields: { headline, button, captions, speech } }], place: "cloud" });
   };
   return (
     <Card title="Compare versions" note={more.length > 0 && "Compared on climbOS servers, with one group and without Confirm findings."}>
