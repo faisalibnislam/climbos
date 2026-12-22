@@ -202,7 +202,7 @@ describe("asking for the options", () => {
     const brain = new Fake([two(A, B), two(C, D)]);
     charged.brain = brain;
     const [got, second] = await Promise.all([socialOptions(me, "r1", "F1", signal), failure(socialOptions(me, "r1", "F1", signal))]);
-    expect(second).toMatch(/writing these words already/);
+    expect(second).toMatch(/still writing these/);
     expect(await socialOptions(me, "r1", "F1", signal)).toEqual({ ...got, kept: true });
     expect(brain.asked).toHaveLength(1);
     const more = await socialOptions(me, "r1", "F1", signal, got.set);
@@ -219,12 +219,13 @@ describe("asking for the options", () => {
 });
 
 test("writing stops before its place can lapse, so a second press never pays for the same words beside it", async () => {
-  // The backend holds a place for two minutes.
   const cut = new AbortController(), timer = vi.spyOn(AbortSignal, "timeout").mockReturnValue(cut.signal);
   try {
     charged.brain = { send: (_r, s) => new Promise((_, no) => { s.addEventListener("abort", () => no(s.reason)); queueMicrotask(() => cut.abort(new DOMException("late", "TimeoutError"))); }) };
     expect(await failure(socialOptions(me, "r1", "F1", signal))).toBe("Writing took too long, so climbOS stopped it. Try again.");
-    expect(timer.mock.calls[0]![0]).toBeLessThanOrEqual(110_000);
+    // It has four minutes, and its place is held for five.
+    expect(timer.mock.calls[0]![0]).toBe(240_000);
+    expect(vi.mocked(cloud).mock.calls.find(([name]) => name === "runs.ready")![1]).toMatchObject({ hold: 300 });
     expect(locks.size).toBe(0);
   } finally { timer.mockRestore(); }
 });

@@ -1,7 +1,6 @@
 // Fix and test again: climbOS writes two sets of headlines and descriptions for a finding about a search ad's words, from what the ad and
 // its landing page say. The person edits them and tests them beside the original with the same searchers (`adVersions`).
 import "server-only";
-import { createHash } from "node:crypto";
 import { AD_LIMITS, AD_SUPERLATIVES, adChecks, adLength, array, ClaudeError, declined, estimateText, mainWords, object, problem, readAd, replyText, string, unreadable, type Brain, type Finding, type Json, type Message, type SearchAd } from "@climbos/engine";
 import { namesBrand } from "@climbos/scenes";
 import type { Args } from "@climbos/cloud/client";
@@ -9,15 +8,14 @@ import { DOLLAR } from "@climbos/cloud/money";
 import { adLines, canRewriteAd, hasHidden, NOT_REWRITABLE_AD, sameLines, withoutHidden } from "@/lib/ad-lines";
 import { CONTROL, MIN_LIMIT, sideLimit } from "@/lib/subject-lines";
 import { cloud, CloudError } from "./cloud";
-import { act, gateway, plainly } from "./people";
+import { act, gateway } from "./people";
 import { linked, material } from "./results";
-import { cleanWhy, inTime, quotesOf } from "./rewrite";
-import { AdRun, assemble, OTHER_PAGE_VERSIONS, pageCost, pageFits, sideCost } from "./tests";
+import { cleanWhy, quotesOf, writtenOnce } from "./rewrite";
+import { assemble, OTHER_PAGE_VERSIONS, pageCost, pageFits, sideCost } from "./tests";
 
 export { canRewriteAd, NOT_REWRITABLE_AD } from "@/lib/ad-lines";
 export type AdOption = { headlines: string[]; descriptions: string[]; why: string };
 export const NO_AD_OPTIONS = "climbOS couldn’t write better headlines this time. Try again.";
-const WRITING = "climbOS is writing these headlines already. Try again in a moment.";
 /** How much of the landing page Claude reads: what the test kept of its title and text. */
 const MOST_PAGE = 3200;
 
@@ -156,12 +154,6 @@ export async function writeAds(brain: Brain, model: string, input: Input, signal
 const MOST_OUT = 6000, MOST_IN = 9000;
 /** The most writing one set can cost, in dollars of credit. It usually costs far less. */
 const writingCost = (t: { use: { prepare: string }; pays: string | null }) => estimateText(t.use.prepare, 2 * MOST_IN + MOST_OUT, 2 * MOST_OUT) * (t.pays && t.pays !== "credit" ? 1 : 1.5);
-/** A name for a set of options, so asking for others says which set they replace. */
-const setOf = (options: AdOption[]) => createHash("sha256").update(JSON.stringify(options)).digest("hex").slice(0, 16);
-/** The options an earlier try of this wrote and paid for, whose answer may never have arrived. */
-function keptOptions(page: string | null): AdOption[] | null {
-  try { const { options } = JSON.parse(page ?? "null") as { options: AdOption[] }; return options.length ? options : null; } catch { return null; }
-}
 type Team = Args<"web", "teams.get">["team"];
 /**
  * Two options for a finding about a finished search ad's words (one when only one could be written), with the original, how many people would
@@ -172,7 +164,7 @@ type Team = Args<"web", "teams.get">["team"];
  * `fresh` is the `set` of options the person has and wants others than: only that set is replaced, so the same ask twice still pays once.
  * `kept` says these were written before, and `more` is the most two others can cost in dollars.
  */
-export async function adOptions(who: { token: string; team: Team }, uuid: string, findingId: string, signal: AbortSignal, fresh?: string) {
+export async function adOptions(who: { token: string; team: Team }, uuid: string, findingId: string, signal: AbortSignal, fresh?: string, wait?: boolean) {
   const t = await cloud("teams.get", { token: who.token, team: who.team });
   if (t.role === "viewer") throw new CloudError("forbidden", "Viewers can’t write headlines. Ask a member to do it.");
   const team = who.team ?? (await cloud("models.ofTeam", { token: who.token, team: null })).team;
@@ -180,25 +172,13 @@ export async function adOptions(who: { token: string; team: Team }, uuid: string
   const f = run.analysis?.findings.find((x) => x.id === findingId);
   if (!f || !canRewriteAd(run, f)) throw new CloudError("invalid", NOT_REWRITABLE_AD);
   const subject = run.setup.subject!, ad = readAd(subject), people = run.setup.personas.length;
-  const once = new AdRun({ token: who.token, team }, { options: uuid, finding: findingId });
-  const { options, kept } = await once.whole(async () => {
-    await once.ready({ host: stored.host, tests: 3 }).catch((e: CloudError) => { throw e.code === "slow_down" && e.message.startsWith("This test is already starting") ? new CloudError("slow_down", WRITING) : e; });
-    const before = keptOptions(once.page);
-    if (before && setOf(before) !== fresh) return { options: before, kept: true };
-    // Closed before anything was paid for. From here on it is written and kept, so closing the dialog never loses an answer that was paid for.
-    signal.throwIfAborted();
-    const written = await inTime((late) => plainly(() => writeAds(gateway(who.token, team, act("rewrite", "Wrote ad headlines")), t.use.prepare, {
-      ad, landingText: [subject.fields.landingTitle, subject.fields.landingText].filter(Boolean).join("\n"), finding: f, quotes: quotesOf(run, f), audience: run.setup.audience?.name ?? "", ...(before ? { before } : {}),
-    }, late)));
-    // They are shown all the same. Only a second ask would have to pay again.
-    await once.keep(JSON.stringify({ options: written })).catch((e: unknown) => console.error("ad options", e instanceof Error ? e.message : e));
-    return { options: written, kept: false };
-  });
-  await once.release();
+  const { options, set, kept } = await writtenOnce<AdOption>({ token: who.token, team }, { uuid, finding: findingId, host: stored.host }, { signal, fresh, wait }, (late, before) => writeAds(gateway(who.token, team, act("rewrite", "Wrote ad headlines")), t.use.prepare, {
+    ad, landingText: [subject.fields.landingTitle, subject.fields.landingText].filter(Boolean).join("\n"), finding: f, quotes: quotesOf(run, f), audience: run.setup.audience?.name ?? "", ...(before ? { before } : {}),
+  }, late));
   // The original and each option is a whole test with the same people. Each may spend what `adVersions` will give it.
   const sides = options.length + 1, cost = sideCost(t, people), each = sideLimit(stored.limit / DOLLAR, sides, cost), page = pageFits(subject) ? 0 : pageCost(t);
   return {
-    original: { headlines: ad.headlines, descriptions: ad.descriptions }, options, set: setOf(options), kept, more: writingCost(t), people, limit: { each, total: Math.ceil((each * sides + page) * 100 - 1e-6) / 100, low: !(each >= MIN_LIMIT) }, estimate: sides * cost + page,
+    original: { headlines: ad.headlines, descriptions: ad.descriptions }, options, set, kept, more: writingCost(t), people, limit: { each, total: Math.ceil((each * sides + page) * 100 - 1e-6) / 100, low: !(each >= MIN_LIMIT) }, estimate: sides * cost + page,
     ...(page ? { page, note: OTHER_PAGE_VERSIONS } : {}),
   };
 }

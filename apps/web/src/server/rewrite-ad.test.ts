@@ -248,12 +248,13 @@ const options = [A, B].map(({ headlines, descriptions }) => ({ headlines, descri
 const lost = () => { throw new CloudError("offline", "climbOS couldn’t be reached. Try again in a minute."); };
 
 test("writing stops before its place can lapse, so a second press never pays for the same words beside it", async () => {
-  // The backend holds a place for two minutes.
   const cut = new AbortController(), timer = vi.spyOn(AbortSignal, "timeout").mockReturnValue(cut.signal);
   try {
     charged.brain = { send: (_r, s) => new Promise((_, no) => { s.addEventListener("abort", () => no(s.reason)); queueMicrotask(() => cut.abort(new DOMException("late", "TimeoutError"))); }) };
     expect(await failure(adOptions(me, "r1", "F1", signal))).toBe("Writing took too long, so climbOS stopped it. Try again.");
-    expect(timer.mock.calls[0]![0]).toBeLessThanOrEqual(110_000);
+    // It has four minutes, and its place is held for five.
+    expect(timer.mock.calls[0]![0]).toBe(240_000);
+    expect(vi.mocked(cloud).mock.calls.find(([name]) => name === "runs.ready")![1]).toMatchObject({ hold: 300 });
     expect(locks.size).toBe(0);
   } finally { timer.mockRestore(); }
 });
@@ -417,7 +418,7 @@ describe("asking for the options", () => {
     const brain = new Fake([two(A, B)]);
     charged.brain = brain;
     const [got, second] = await Promise.all([adOptions(me, "r1", "F1", signal), failure(adOptions(me, "r1", "F1", signal))]);
-    expect(second).toMatch(/writing these headlines already/);
+    expect(second).toMatch(/still writing these/);
     expect(await adOptions(me, "r1", "F1", signal)).toEqual({ ...got, kept: true });
     expect(brain.asked).toHaveLength(1);
   });
@@ -431,7 +432,7 @@ describe("asking for the options", () => {
     expect(got.more).toBeGreaterThan(0);
     expect(got.more).toBeLessThan(0.2);
     const [more, twice] = await Promise.all([adOptions(me, "r1", "F1", signal, got.set), failure(adOptions(me, "r1", "F1", signal, got.set))]);
-    expect(twice).toMatch(/writing these headlines already/);
+    expect(twice).toMatch(/still writing these/);
     expect(more.options).toEqual([C, D]);
     expect(more.set).not.toBe(got.set);
     // The same click again, after its answer was lost.
@@ -478,7 +479,7 @@ describe("asking for the options", () => {
     vi.mocked(cloud).mockImplementation((async (name: string, args: never) => { if (name === "runs.keepPage") lost(); return await usual(name as never, args); }) as never);
     charged.brain = new Fake([two(A, B)]);
     expect((await adOptions(me, "r1", "F1", signal)).options).toEqual([A, B]);
-    expect(said).toHaveBeenCalledWith("ad options", expect.stringContaining("couldn’t be reached"));
+    expect(said).toHaveBeenCalledWith("written options", expect.stringContaining("couldn’t be reached"));
     said.mockRestore();
   });
 

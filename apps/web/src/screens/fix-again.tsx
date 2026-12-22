@@ -44,8 +44,8 @@ export function FixAgainButton({ run, uuid, finding }: { run: Run; uuid: string;
 export const written = keeper<Got, Draft>();
 
 /**
- * Starts the comparison, forgets the kept options so opening the sheet again writes new ones instead of starting the same paid
- * comparison twice, then goes to it. A start that fails keeps them to try again.
+ * Starts the comparison, forgets the kept options and edits, then goes to it. A start that fails keeps them to try again.
+ * Opened again within half an hour, the sheet shows the options as they were written, and others can be asked for.
  */
 export async function startComparison(w: Starting<Draft>, go: (to: string) => void) {
   const r = await call("tests.compareSubjects", { team: w.team as never, uuid: w.uuid, finding: w.finding, options: w.drafts.map((d) => ({ subject: oneLine(d.subject), preview: oneLine(d.preview) })), credit: Boolean(w.chat) });
@@ -59,16 +59,16 @@ export function FixAgain({ uuid, finding, chat, onClose }: { uuid: string; findi
   const part: Part = finding.part === "preview" ? "preview" : "subject";
   return (
     <FixAgainSheet<Got, Draft> uuid={uuid} finding={finding.id} chat={chat} onClose={onClose} width="max-w-[560px]" kept={written} sorry="climbOS couldn’t write subject lines. Try again."
-      ask={(team, signal) => call("tests.subjectOptions", { team, uuid, finding: finding.id }, signal)} draftsOf={(g) => g.options.map(({ subject, preview }) => ({ subject, preview }))}
+      ask={(team, signal, more) => call("tests.subjectOptions", { team, uuid, finding: finding.id, ...more }, signal)} draftsOf={(g) => g.options.map(({ subject, preview }) => ({ subject, preview }))}
       ready={(got, drafts) => startable(got, drafts, part)} start={startComparison}>
-      {({ got, drafts, edit, busy }) => <FixAgainView part={part} got={got} drafts={drafts} edit={edit} busy={busy} chat={chat} />}
+      {(v) => <FixAgainView part={part} chat={chat} {...v} />}
     </FixAgainSheet>
   );
 }
 /** Whether the comparison can start: the options are written, every one can be tested, and the limit splits between the sides. */
 export const startable = (got: Got | null, drafts: Draft[], part: Part) => Boolean(got && !got.limit.low && drafts.length && drafts.every((d, n) => !optionTrouble(d, part, got.original, drafts[n - 1])));
 /** The dialog's body: a progress bar until the options come, then the original and each option to edit. */
-export function FixAgainView({ part, got, drafts, edit, busy, chat }: { part: Part; got: Got | null; drafts: Draft[]; edit: (n: number, d: Partial<Draft>) => void; busy: boolean; chat?: string | null }) {
+export function FixAgainView({ part, got, drafts, edit, busy, chat, writeMore }: { part: Part; got: Got | null; drafts: Draft[]; edit: (n: number, d: Partial<Draft>) => void; busy: boolean; chat?: string | null; writeMore: () => void }) {
   if (!got) return <Waiting text="Writing two subject lines" />;
   const sides = drafts.length + 1;
   return (
@@ -89,6 +89,7 @@ export function FixAgainView({ part, got, drafts, edit, busy, chat }: { part: Pa
           </section>
         );
       })}
+      {got.kept && <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-t border-line-2 pt-5"><Button size="small" icon="pen" disabled={busy} onClick={writeMore}>Write two more</Button><p className="text-meta text-fg-2">Costs up to {usd(got.more)} of credit and replaces {drafts.length > 1 ? "these two" : "this one"}.</p></div>}
       <div className="flex flex-col gap-1 border-t border-line-2 pt-5">
         <p>The same {got.people} people read {sides > 2 ? "all three" : "both"}, in the same inbox. About {usd(got.estimate)}.</p>
         <p className="text-meta text-fg-2">Each can spend up to {usd(got.limit.each)}, {usd(got.limit.total)} in all.{chat ? ` ${chat} made this report, so these run on the team’s credit.` : ""}</p>

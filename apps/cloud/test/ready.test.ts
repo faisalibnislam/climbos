@@ -53,6 +53,36 @@ test("the first start goes on, a second identical one within two minutes doesn't
   expect(await t.run(async (c) => (await c.db.query("runs").take(5)).length)).toBe(0);
 });
 
+test("a start may hold its place for longer, five minutes at most, and one that crashed frees itself then", async () => {
+  const t = begin(), who = await owner(t), at = Date.now();
+  expect(await ask(t, who, { hold: 300, mark: "a" })).toEqual(GO);
+  // A press after three minutes, while the first is still writing.
+  vi.setSystemTime(at + 180_000);
+  expect(await ask(t, who, { hold: 300, mark: "b" })).toBe(STARTING);
+  vi.setSystemTime(at + 299_000);
+  expect(await ask(t, who, { hold: 300, mark: "b" })).toBe(STARTING);
+  vi.setSystemTime(at + 301_000);
+  expect(await ask(t, who, { hold: 300, mark: "b" })).toEqual(GO);
+  // The one that hung can't free it, and the one that holds it frees it at once.
+  await message(t.mutation(i.runs.release, { ...who, once: "one", mark: "a" } as never));
+  expect(await ask(t, who, { mark: "c" })).toBe(STARTING);
+  await message(t.mutation(i.runs.release, { ...who, once: "one", mark: "b" } as never));
+  expect(await ask(t, who, { hold: 86_400, mark: "c" })).toEqual(GO);
+  vi.setSystemTime(at + 301_000 + 301_000);
+  expect(await ask(t, who)).toEqual(GO);
+});
+
+test("without a length, as an older web server asks, or with one that means nothing, it is two minutes", async () => {
+  for (const extra of [{}, { hold: 0 }, { hold: -5 }, { hold: Number.NaN }]) {
+    const t = begin(), who = await owner(t), at = Date.now();
+    expect(await ask(t, who, extra)).toEqual(GO);
+    vi.setSystemTime(at + 119_000);
+    expect(await ask(t, who, extra)).toBe(STARTING);
+    vi.setSystemTime(at + 121_000);
+    expect(await ask(t, who, extra)).toEqual(GO);
+  }
+});
+
 test("a key whose test exists says so, even while the first start is fresh", async () => {
   const t = begin(), who = await owner(t);
   expect(await ask(t, who, { key: "k" })).toEqual(GO);
