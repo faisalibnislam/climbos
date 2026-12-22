@@ -25,7 +25,7 @@ export const reportWords = (run: Run) => {
     /** Rated 4 or 5 on coming back. For an email, that is opening the sender's next one. */
     back: k.inbox ? "would open the next one" : k.serp ? "would click its ads again" : feed ? "would stop on its next one" : article ? "would notice its next ad" : board ? "would open its company’s next post" : "would come back",
     /** What the people who got it could do. Someone who never noticed an ad can't say what it offers, which isn't the same as not understanding it. */
-    got: it ? (it === "ad" ? "could say what the ad offers" : board ? "could say what the job is" : "could say what the post was for") : `understood what the ${site ? "site" : k.noun} is for`,
+    got: it ? (it === "ad" ? "could say what the ad offers" : board ? "could say what the job is" : `could say what the ${it} was for`) : `understood what the ${site ? "site" : k.noun} is for`,
     /** A website test, whose words never change. */
     site,
     /** Read in an inbox, where the one stopped button is a reply's Send. */
@@ -36,7 +36,7 @@ export const reportWords = (run: Run) => {
     scene: Boolean(k.scene),
     /** What the one stopped button in the scene is called, once pressed. */
     pressed: k.inbox ? "Pressed Send" : k.serp ? "Pressed Search" : feed ? "Posted a comment" : "Pressed a final button",
-    /** Kept from its readers until the visit is over, so some may never have noticed it, and what it is called: the ad or the post. */
+    /** Kept from its readers until the visit is over, so some may never have noticed it, and what it is called: the ad, the post. */
     hides: it !== null, it: it ?? "ad",
     /** How to read the marks when some never noticed the ad. A test from before that was asked can only say that a 3 may mean it. */
     middle: !it ? null : judged(run).length < completed(run).length ? `Only the ${plural(judged(run).length, k.reader)} who noticed the ${it} ${judged(run).length === 1 ? "is" : "are"} counted.`

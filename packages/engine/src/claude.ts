@@ -14,7 +14,7 @@ export const chatApp = (id: string) => (id.startsWith("chat/") ? id.slice(5) : n
 /** An unknown model (such as a fallback) is priced as Opus, so the spend meter errs high. */
 export const model = (id: string): Model => models.find((m) => m.id === id) ?? (chatApp(id) ? { id, title: chatApp(id)!, input: 0, output: 0, cacheRead: 0 } : OPUS);
 
-export type Usage = { input: number; output: number; cacheRead: number; cacheWrite: number };
+export type Usage = { input: number; output: number; cacheRead: number; cacheWrite: number; /** Web searches, which are billed apart from tokens. */ searches?: number };
 export function dollars(id: string, u: Usage) {
   const m = model(id), times = m.id === "claude-haiku-5-5" && u.input + u.cacheRead + u.cacheWrite > 100_000 ? 5 : 1;
   return (times * (u.input * m.input + u.output * m.output + u.cacheRead * m.cacheRead + u.cacheWrite * m.input * 1.25)) / 1_000_000;

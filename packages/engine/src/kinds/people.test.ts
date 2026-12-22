@@ -48,6 +48,16 @@ describe("a person's work and media", () => {
     }
   });
 
+  it("nobody in the kinds of phase 6 is told their gender or income, and nobody at a shelf which networks they use", () => {
+    const p: E.Persona = { ...busy, gender: "Woman", income: "high", media: { ...media, networks: [...E.NETWORKS] } };
+    for (const type of ["sequence", "productEmail", "appListing", "youtube", "aiAnswer", "brandVoice", "support"] as const) {
+      const text = E.person(p, "phone", E.KINDS[type]!.wants, E.KINDS[type]);
+      expect(text).not.toMatch(/\bwoman\b|income/i);
+      if (E.KINDS[type]!.scene === "shelf") expect(text).not.toMatch(/youtube|instagram|tiktok|facebook|linkedin/i);
+    }
+    expect(E.person(p, "phone", E.KINDS.support!.wants, E.KINDS.support)).not.toMatch(/- (?:Work|Media): /);
+  });
+
   it("a document's reader is told their work, never gender or income", () => {
     const p: E.Persona = { ...busy, gender: "Woman", income: "high" };
     for (const type of ["deck", "proposal", "onePager", "pressRelease", "jobPost"] as const) {

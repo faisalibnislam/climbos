@@ -1,4 +1,4 @@
-import { KINDS, type Device, type Kind, type Shown, type Subject } from "@climbos/engine";
+import { KINDS, type Asked, type Device, type DocSheet, type Kind, type OtherItem, type Shown, type Subject } from "@climbos/engine";
 import type { Email } from "@climbos/email";
 import { articleScene } from "./article.ts";
 import { boardScene } from "./board.ts";
@@ -10,6 +10,9 @@ import { typed } from "./picture.ts";
 import { profileScene } from "./profile.ts";
 import { resultsScene } from "./results.ts";
 import { screensScene } from "./screens.ts";
+import { seriesScene } from "./series.ts";
+import { sheetsFor } from "./sheets.ts";
+import { shelfScene } from "./shelf.ts";
 import { slidesScene } from "./slides.ts";
 
 export { escape } from "./html.ts";
@@ -25,6 +28,10 @@ export { articleScene, boardScene, feedScene, paperScene, profileScene, screensS
 export { INBOX_OTHERS } from "@climbos/engine";
 export { bankResults, fitResults, namesBrand, REAL_BRANDS, type Organic, type OtherAd, type Own, type Results } from "./results-bank.ts";
 export { resultsFor, resultsScene } from "./results.ts";
+export * from "./shelf.ts";
+export * from "./shelf-bank.ts";
+export * from "./series.ts";
+export * from "./sheets.ts";
 
 // The private host the runner serves scenes on.
 export const SCENE_HOST = "scene.climbos.invalid";
@@ -44,21 +51,28 @@ export type SceneFile = { name: string; mime: string; bytes: Uint8Array; from?: 
 // `message` picks out the email itself on that page (its header and body), so the audit's text leaves out the mail app's own words.
 export type Scene = { html: string; files: Map<string, SceneFile>; read?: string; message?: string; email?: Email };
 
+/** What a scene needs to know beyond the subject and its files. `place` is the tested post's or item's row for this reader (boardPlace in the engine), and `others` what stands around it on a shelf. `emails` are a sequence's, in order. `turn` is which support exchange this reader gets (exchangeFor), and `asked` what the assistant answered them. */
+export type SceneOptions = { place?: number; others?: OtherItem[]; emails?: Email[]; turn?: number; asked?: Asked };
+
+/** Paper, over sheets that are ready when a kind has no file to read. */
+const onPaper: (subject: Subject, files: SceneFile[], device: Device, sheets: DocSheet[]) => Scene = paperScene;
 /** `turn` is which of the test's people is looking, counted from 0, and `place` the tested job post's row, from 1. */
-const DRAWN: Record<NonNullable<Kind["scene"]>, (subject: Subject, files: SceneFile[], device: Device, turn: number, place: number) => Scene> = {
+const DRAWN: Record<Exclude<NonNullable<Kind["scene"]>, "shelf">, (subject: Subject, files: SceneFile[], device: Device, turn: number, place: number) => Scene> = {
   feed: feedScene, article: articleScene, profile: profileScene, screens: screensScene, slides: slidesScene, paper: paperScene,
   board: (subject, _files, device, _turn, place) => boardScene(subject, device, place),
 };
 
 // `shown` is the ad's words this searcher is given (adShown in the engine): the scene can't work them out, as they depend on the whole setup.
-// `o.place` is the tested post's place on the job site for this reader (boardPlace in the engine).
-export function scene(subject: Subject, given: SceneFile[], device: Device, email?: Email, shown?: Shown, o?: { place?: number }): Scene {
+export function scene(subject: Subject, given: SceneFile[], device: Device, email?: Email, shown?: Shown, o?: SceneOptions): Scene {
   // Every scene serves a picture under the type its bytes are, not the one its name claims.
   const files = given.map(typed);
   if (KINDS[subject.type]?.serp) return resultsScene(subject, device, shown);
-  const own = KINDS[subject.type]?.scene;
+  const kind = KINDS[subject.type], own = kind?.scene;
+  if (own === "shelf") return shelfScene(subject, files, device, o?.place ?? 1, o?.others);
+  if (subject.type === "sequence") return seriesScene(subject, files, device, o?.emails ?? []);
+  if (own === "paper" && (kind?.rotates || subject.type === "brandVoice")) return onPaper(subject, files, device, sheetsFor(subject, o));
   if (own) return DRAWN[own](subject, files, device, shown?.turn ?? 0, o?.place ?? 1);
-  const inbox = KINDS[subject.type]?.inbox;
+  const inbox = kind?.inbox;
   return inbox ? inboxScene(subject, files, device, email ?? plain(subject), inbox) : pageScene(subject, files, device);
 }
 

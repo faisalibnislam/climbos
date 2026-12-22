@@ -1,8 +1,8 @@
-import { title, type Check, type Leave, type Part, type Setup, type Subject, type SubjectType, type text } from "../types.ts";
+import { title, type Check, type Leave, type Part, type Setup, type Subject, type SubjectType, type text, type Visit } from "../types.ts";
 import type { Says, Want } from "../prompts.ts";
 import { website } from "./website.ts";
 import { page } from "./page.ts";
-import { coldEmail, newsletter, pressRelease } from "./email.ts";
+import { coldEmail, newsletter, pressRelease, productEmail, sequence } from "./email.ts";
 import { searchAd } from "./searchAd.ts";
 import { socialAd, socialPost } from "./social.ts";
 import { banner } from "./banner.ts";
@@ -10,10 +10,14 @@ import { profile } from "./profile.ts";
 import { prototype } from "./prototype.ts";
 import { deck, onePager, proposal } from "./docs.ts";
 import { jobPost } from "./job.ts";
+import { aiAnswer, brandVoice, support } from "./said.ts";
+import { appListing, youtube } from "./shelf.ts";
 
 /** The scenes of social ads, posts, banners, profiles and prototypes, and those of documents and job posts. Each group has its own forms, start and report. */
 export type SocialScene = "feed" | "article" | "profile" | "screens";
 export type DocScene = "slides" | "paper" | "board";
+/** What people may or may not have noticed: the thing under test, in a word. */
+export type Hidden = "ad" | "post" | "app" | "video" | "brand";
 /** What a kind of test says and checks: its wording, and the free checks that need no reader. */
 export type Kind = {
   type: SubjectType; noun: string; plural: string; reader: string; readers: string;
@@ -39,14 +43,20 @@ export type Kind = {
   inbox?: "personal" | "work" | "press";
   /** Drawn on a results page, among other ads and results. */
   serp?: boolean;
-  /** The scene that draws it: a feed, an article with ad places, a profile, screens to click through, slides, pages of paper, or a job site. */
-  scene?: SocialScene | DocScene;
+  /** The scene that draws it: a feed, an article with ad places, a profile, screens to click through, slides, pages of paper, a job site, or a shelf: an app store's results or a video app's suggestions. */
+  scene?: SocialScene | DocScene | "shelf";
   /** The most actions one visit takes. 30 when missing. */
   steps?: number;
   /** What one action costs a reader's patience, as a share of what it costs on a website. 1 when missing. Turning a slide is cheaper than reading a new page. */
   pace?: number;
   /** What a reader is told when `steps` ends the visit. Without it, that they've had enough. */
   timeUp?: string;
+  /** Where a reader who closes the place goes next instead, as a path in the scene, and what they are told there. Null ends the visit. */
+  next?(setup: Setup, visit: Visit): { path: string; told: string } | null;
+  /** The most actions before `next` is tried without the reader closing anything. */
+  daySteps?: number;
+  /** Each person's reason to come is a question, put to an AI assistant before their visit. */
+  asks?: boolean;
   /** One or two sentences for the report's writer on what the study made, so no finding is about it. */
   made?(subject: Subject): string;
   /** Whether this subject is played on the open web, from its link, and not in a scene. */
@@ -54,7 +64,7 @@ export type Kind = {
   /** Each reader sees their own combination, so their browser is told who they are. */
   rotates?: boolean;
   /** What readers call the thing under test when they may miss it, because it sits among others. Missing for a kind whose readers know what they are looking at, or that counts what they open. */
-  hidden?: "ad" | "post";
+  hidden?: Hidden;
   /** What to look for on the screen, as a selector, to know whether someone ever reached the thing under test. Only kinds that can be left before reaching it have one. */
   own?: string;
   /** What the closing questions are about, said only once the visit is over, so nobody is told beforehand what is being tested. On its own it doesn't make a kind `hidden`. */
@@ -63,6 +73,8 @@ export type Kind = {
   arrives?(subject: Subject): string;
   /** What that reason is for, such as "to be scrolling right now". */
   reason?: string;
+  /** The reason of someone nobody wrote one for. Without it, the scene's own. */
+  usual?(subject?: Subject): string;
   /** The parts the analyst places each finding in. */
   parts?: readonly Part[];
   /** The reports' line on what simulated readers can't tell. */
@@ -71,14 +83,15 @@ export type Kind = {
   dark?: boolean;
 };
 
-export const KINDS: Partial<Record<SubjectType, Kind>> = { website, page, newsletter, coldEmail, searchAd, socialAd, socialPost, banner, profile, prototype, deck, proposal, onePager, pressRelease, jobPost };
+export const KINDS: Partial<Record<SubjectType, Kind>> = { website, page, newsletter, coldEmail, searchAd, socialAd, socialPost, banner, profile, prototype, deck, proposal, onePager, pressRelease, jobPost, sequence, productEmail, appListing, youtube, aiAnswer, brandVoice, support };
 
-const DOC_SCENES: readonly string[] = ["slides", "paper", "board"] satisfies DocScene[];
-export const docScene = (type?: SubjectType): DocScene | undefined => { const s = type && KINDS[type]?.scene; return s && DOC_SCENES.includes(s) ? (s as DocScene) : undefined; };
-export const socialScene = (type?: SubjectType): SocialScene | undefined => { const s = type && KINDS[type]?.scene; return s && !DOC_SCENES.includes(s) ? (s as SocialScene) : undefined; };
+const SOCIAL_SCENES: readonly string[] = ["feed", "article", "profile", "screens"] satisfies SocialScene[];
+/** The scene of a document test. An AI answer, a set of pieces and a support reply are drawn on paper too, but aren't documents someone uploads. */
+export const docScene = (type?: SubjectType): DocScene | undefined => (isDocument(type) ? (KINDS[type!]?.scene as DocScene | undefined) : undefined);
+export const socialScene = (type?: SubjectType): SocialScene | undefined => { const s = type && KINDS[type]?.scene; return s && SOCIAL_SCENES.includes(s) ? (s as SocialScene) : undefined; };
 
 /** Kinds that have their words but can't be started yet. New test, the API, the MCP and the assistant offer none of them. Whoever adds a kind's start takes it out of here. */
-export const COMING: readonly SubjectType[] = [];
+export const COMING: readonly SubjectType[] = ["sequence", "productEmail", "appListing", "youtube", "aiAnswer", "brandVoice", "support"];
 /** The document tests. A Mac app plays them only when it says so, and none of them has a task. */
 export const DOCUMENTS: readonly SubjectType[] = ["deck", "proposal", "onePager", "pressRelease", "jobPost"];
 export const isDocument = (type?: string): boolean => DOCUMENTS.includes(type as SubjectType);
@@ -86,10 +99,10 @@ export const isDocument = (type?: string): boolean => DOCUMENTS.includes(type as
 export const startable = (type: string): type is SubjectType => Object.hasOwn(KINDS, type) && !COMING.includes(type as SubjectType);
 
 /** What readers call what they may or may not have noticed. Null for a kind that hides nothing. */
-export const hiddenAs = (k: Kind): "ad" | "post" | null => k.hidden ?? null;
+export const hiddenAs = (k: Kind): Hidden | null => k.hidden ?? null;
 
-/** Whether a visit can end at climbOS's own limit on steps without being told as giving up: a document without a clock of its own, or a job site. */
-export const byLimit = (kind: Kind): boolean => !kind.timeUp && (kind.scene === "slides" || kind.scene === "paper" || kind.scene === "board");
+/** Whether a visit can end at climbOS's own limit on steps without being told as giving up: a document or any other text without a clock of its own, a job site, a shelf, or an inbox met over several days. */
+export const byLimit = (kind: Kind): boolean => !kind.timeUp && (kind.scene === "slides" || kind.scene === "paper" || kind.scene === "board" || kind.scene === "shelf" || kind.daySteps !== undefined);
 /** Why a visit ended, in a few words. A limit of the study's own never reads as someone being in a hurry. */
 export const leaveTitle = (setup: Setup, reason: Leave): string => (reason === "time_up" && byLimit(kindOf(setup)) ? "The study’s step limit ended the visit" : title("leave", reason));
 /** A setup with no subject is a website test, so older tests keep working. */

@@ -1,4 +1,6 @@
-import { text, type SubjectType } from "../types.ts";
+import { DAY_STEPS, momentLine, readSeries, SERIES_STEPS } from "../more.ts";
+import { seriesNext } from "../moreActs.ts";
+import { text, type Subject, type SubjectType } from "../types.ts";
 import type { Want } from "../prompts.ts";
 import type { Kind } from "./index.ts";
 
@@ -37,7 +39,7 @@ const interview = () => {
 const shows = (mime: string) => mime === "message/rfc822" || mime === "text/html" || mime === "text/plain" || /^image\/(png|jpeg|gif|webp)$/.test(mime);
 
 /** An email, found in an inbox among other mail. Newsletters and cold emails differ only in the inbox and what readers are told about themselves, and a press release also in who reads it. */
-const email = (type: Extract<SubjectType, "newsletter" | "coldEmail" | "pressRelease">, noun: string, plural: string, inbox: NonNullable<Kind["inbox"]>, wants: Want[], told: string): Kind => ({
+const email = (type: Extract<SubjectType, "newsletter" | "coldEmail" | "pressRelease" | "sequence" | "productEmail">, noun: string, plural: string, inbox: NonNullable<Kind["inbox"]>, wants: Want[], told: string | ((subject?: Subject) => string)): Kind => ({
   type, noun, plural, reader: "reader", readers: "readers",
   study, studyName: "inbox study", act: reworded(text.act), interview: interview(), wants, inbox, dark: true,
   parts: ["subject", "preview", "sender", "body"],
@@ -48,15 +50,22 @@ const email = (type: Extract<SubjectType, "newsletter" | "coldEmail" | "pressRel
     it: "this email",
   },
   // An email is never tested with a task (see prepare in the web app). A blind reader isn't told why they are here.
-  opening: (setup, situation) => `${setup.mode !== "blind" && situation.trim() ? `Your situation: ${situation}\n\n` : ""}${told}`,
+  opening: (setup, situation) => `${setup.mode !== "blind" && situation.trim() ? `Your situation: ${situation}\n\n` : ""}${typeof told === "string" ? told : told(setup.subject)}`,
   describe: `You describe ${plural} for an inbox study.`,
   // Their checks need the file and DNS, so the runner adds them.
   checks: () => [],
   shows,
 });
 
-export const newsletter = email("newsletter", "newsletter", "newsletters", "personal", ["media"], "This is your email inbox as you find it today. Go through it the way you normally would: open what you'd open and skip the rest.");
-export const coldEmail = email("coldEmail", "email", "emails", "work", ["work", "media"], "This is your work inbox as you find it today. Some senders you know and some you don't. Go through it the way you normally would.");
+const PERSONAL = "This is your email inbox as you find it today. Go through it the way you normally would: open what you'd open and skip the rest.";
+const WORK = "This is your work inbox as you find it today. Some senders you know and some you don't. Go through it the way you normally would.";
+export const newsletter = email("newsletter", "newsletter", "newsletters", "personal", ["media"], PERSONAL);
+export const coldEmail = email("coldEmail", "email", "emails", "work", ["work", "media"], WORK);
+
+const from = ({ fields }: Subject) => fields.fromName?.trim() || fields.fromAddress?.trim() || "";
+/** Which email the closing questions are about, by what everyone could see in the list. */
+const aboutOne = (subject: Subject, sender = from(subject)) => `These questions are about one email in that inbox${subject.title.trim() ? `: “${subject.title.trim()}”` : ""}${sender ? ` from ${sender}` : ""}. “The email” in the questions means that one, so answer about it and not about the inbox or the other emails. Not opening it is normal. If they didn't open it, say so in purpose, answer from what they saw of it in the list, and take the middle of any scale they saw too little to judge.`;
+const made = () => "The study made the inbox and the other emails. Don't report problems with them.";
 
 const asked = interview();
 asked.input_schema.properties.intent.description = "Whether they would cover it, ask for more or pass it to a colleague";
@@ -64,17 +73,32 @@ asked.input_schema.properties.intent.description = "Whether they would cover it,
 export const pressRelease: Kind = {
   ...email("pressRelease", "press release", "press releases", "press", ["work", "media"], "This is your work inbox as you find it today. Much of it is news that people hope you will cover. Go through it the way you normally would."),
   reader: "journalist", readers: "journalists", interview: asked, place: "inbox",
-  closing: ({ title, fields }) => {
-    const name = title.trim(), from = fields.fromName?.trim() || fields.fromAddress?.trim();
-    return `These questions are about one email in that inbox${name ? `: “${name}”` : ""}${from ? ` from ${from}` : ""}. “The email” in the questions means that one, so answer about it and not about the inbox or the other emails. Not opening it is normal. If they didn't open it, say so in purpose, answer from what they saw of it in the list, and take the middle of any scale they saw too little to judge.
+  closing: (subject) => `${aboutOne(subject)}
 - purpose: what the news was, as far as they could tell
 - clarity: how clear that was
 - trust: how much they trust its sender
 - would_return: how likely they are to open the next email from this sender
-- intent: whether they would cover it, ask for more or pass it to a colleague`;
-  },
+- intent: whether they would cover it, ask for more or pass it to a colleague`,
   arrives: () => "Give each a beat and a working day. Don't mention a release, a company or a story.",
   reason: "to be going through their work inbox right now",
   caveat: "Simulated journalists are good at finding problems. They don’t predict coverage.",
-  made: () => "The study made the inbox and the other emails. Don't report problems with them.",
+  made,
+};
+
+/** Emails sent over several days, met one day after the other. Whether the inbox is a personal or a work one is the subject's to say. */
+export const sequence: Kind = {
+  ...email("sequence", "email sequence", "email sequences", "personal", ["work", "media"], (subject) => (subject && readSeries(subject).inbox === "work" ? WORK : PERSONAL)),
+  place: "inbox", steps: SERIES_STEPS, daySteps: DAY_STEPS, next: (setup, visit) => seriesNext(setup, visit), parts: ["subject", "body", "ask", "sequence"],
+  closing: (subject) => `These questions are about the emails that came from ${from(subject) || subject.fields.brand?.trim() || "the same sender"} over those days. “The email” in the questions means all of them together, so answer about them and not about the inbox or the other emails. Not opening them is normal. If they opened none, say so in purpose, answer from what they saw in the list, and take the middle of any scale they saw too little to judge.`,
+  usual: () => "You have a few minutes for your email.",
+  made,
+  caveat: "Simulated readers are good at finding problems. They don’t predict open rates, replies or sales, and a few minutes stand in for days.",
+};
+
+/** An email a product sends on its own, such as a receipt. Readers know what they did just before it came. */
+export const productEmail: Kind = {
+  ...email("productEmail", "product email", "product emails", "personal", ["media"], (subject) => [momentLine(subject?.fields.moment ?? "", subject?.fields.brand ?? ""), PERSONAL].filter(Boolean).join(" ")),
+  place: "inbox", closing: (subject) => aboutOne(subject, from(subject) || subject.fields.brand?.trim()), usual: () => "You have a few minutes for your email.",
+  made,
+  caveat: "Simulated readers are good at finding problems. They don’t predict open rates or what customers do next.",
 };

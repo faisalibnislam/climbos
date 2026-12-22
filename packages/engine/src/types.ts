@@ -15,12 +15,12 @@ export type Action = "click" | "hover" | "type" | "choose" | "scroll_down" | "sc
 export type Leave = "not_leaving" | "satisfied" | "task_done" | "not_for_me" | "confused" | "lost_trust" | "too_expensive" | "bored" | "frustrated" | "too_slow" | "broken" | "bot_check" | "ran_out_of_patience" | /** Said by climbOS when a kind's own clock ended the visit. Nobody can choose it. */ "time_up";
 export type Intent = "act_now" | "maybe_later" | "unlikely" | "no";
 export type TaskOutcome = "not_applicable" | "completed" | "partly" | "gave_up";
-/** Sending, content and rules are an email's own checks; copy, policy and landing are a search ad's; creative and words are a social ad's, a post's, a banner's or a profile's; layout and substance are a document's, a press release's or a job post's. */
-export type CheckArea = "speed" | "accessibility" | "forms" | "links" | "mobile" | "search" | "privacy" | "security" | "sending" | "content" | "rules" | "copy" | "policy" | "landing" | "creative" | "words" | "layout" | "substance";
+/** Sending, content and rules are an email's own checks; copy, policy and landing are a search ad's; creative and words are a social ad's, a post's, a banner's or a profile's; layout and substance are a document's, a press release's or a job post's; voice is a set of pieces' or a support reply's; language is a translated page's. */
+export type CheckArea = "speed" | "accessibility" | "forms" | "links" | "mobile" | "search" | "privacy" | "security" | "sending" | "content" | "rules" | "copy" | "policy" | "landing" | "creative" | "words" | "layout" | "substance" | "voice" | "language";
 export type CheckResult = "pass" | "warning" | "fail" | "notChecked";
 export type Severity = "critical" | "high" | "medium" | "low";
-/** Where in an email, an ad, a post, a profile or a document a finding is. */
-export type Part = "subject" | "preview" | "sender" | "body" | "headline" | "description" | "address" | "sitelink" | "creative" | "text" | "button" | "bio" | "posts" | "opening" | "slides" | "proof" | "ask" | "summary" | "scope" | "price" | "terms" | "title" | "pay" | "duties" | "requirements" | "company";
+/** Where in what was tested a finding is. */
+export type Part = "subject" | "preview" | "sender" | "body" | "headline" | "description" | "address" | "sitelink" | "creative" | "text" | "button" | "bio" | "posts" | "opening" | "slides" | "proof" | "ask" | "summary" | "scope" | "price" | "terms" | "title" | "pay" | "duties" | "requirements" | "company" | "sequence" | "icon" | "screenshots" | "thumbnail" | "answer" | "tone" | "solution";
 export type FindingArea = "clarity" | "navigation" | "trust" | "content" | "forms" | "pricing" | "accessibility" | "performance" | "visual";
 /** How a team voted on one kind of finding: counts only, never names or text. */
 export type Leaning = { area: FindingArea; useful: number; notUseful: number };
@@ -72,6 +72,10 @@ export type Setup = {
   remembers?: Record<string, string[]>;
   /** A second group that plays the same test after the first, to see which findings come up again. Kept out of every count. */
   confirm?: { personas: Persona[] };
+  /** The site under test is a translation: the language it is in, by its id in `languages`, and the address of the original. */
+  translated?: { language: string; from?: string };
+  /** The site isn't the team's own: robots.txt is respected from the first page, and a refusal ends the test. */
+  polite?: boolean;
 };
 /** What a test can be about. Only some have a kind module so far, see kinds/. */
 export type SubjectType = "website" | "page" | "newsletter" | "coldEmail" | "sequence" | "productEmail" | "searchAd" | "socialAd" | "banner" | "adToPage" | "socialPost" | "profile" | "deck" | "proposal" | "onePager" | "pressRelease" | "jobPost" | "appListing" | "youtube" | "aiAnswer" | "brandVoice" | "support" | "campaign" | "prototype";
@@ -90,7 +94,7 @@ export type Step = {
 export type Interview = {
   purpose: string; could_do: string[]; clarity: number; ease: number; trust: number; would_return: number; intent: Intent; task_outcome: TaskOutcome;
   best: string; worst: string; trust_reason: string; confusing_words: string[]; one_change: string;
-  /** Whether they noticed the ad under test. Only kinds that keep what they test to themselves ask (a search ad, a social ad or post, a banner), and older tests didn't. */
+  /** Whether they noticed the ad under test. Only kinds that keep what they test to themselves ask (a search ad, a social ad or post, a banner, a job post, an app listing, a video, an AI answer), and older tests didn't. */
   noticed?: boolean;
 };
 type None = Record<string, never>;
@@ -131,6 +135,8 @@ export type Analysis = {
   /** Findings whose own screens didn’t show the problem. Kept, so nobody has to wonder what was left out. */
   unsure?: Finding[];
 };
+/** What an AI assistant was asked by one person and answered, with the pages it named, how often it searched, when, and which model it was. */
+export type Asked = { question: string; answer: string; sources: { host: string; title: string }[]; searches: number; at: string; model: string };
 export type Run = {
   id: string; date: string; setup: Setup; status: RunStatus; failure?: string; site?: Site; audit?: Audit; visits: Visit[]; analysis?: Analysis; previousRun?: string;
   /** Dollars this test cost whoever pays for it: Anthropic's price on an own key, credit otherwise. */
@@ -139,6 +145,8 @@ export type Run = {
   engine?: { version: number; prompts: string; models: Record<string, string> };
   /** The second group's visits (C01…) and its own findings. Kept here rather than in `visits`, so every count, grade and group is the first group's. `failed` says why the two couldn't be compared. */
   confirm?: { visits: Visit[]; findings: Finding[]; failed?: string };
+  /** In a test of AI answers, what each person was answered, by visit id. */
+  answers?: Record<string, Asked>;
 };
 
 export const personas = shared.personas as Persona[];

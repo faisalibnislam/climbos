@@ -2590,6 +2590,14 @@
       {
         "id" : "substance",
         "title" : "What it says"
+      },
+      {
+        "id" : "voice",
+        "title" : "Voice and rules"
+      },
+      {
+        "id" : "language",
+        "title" : "Language"
       }
     ],
     "device" : [

@@ -4,7 +4,7 @@ import { kindOf, type Kind } from "./kinds/index.ts";
 import { type Brain, ClaudeError, type Waits, dollars, type Reply, type Request } from "./claude.ts";
 import { ENGINE_VERSION, promptsMark } from "./prompts.ts";
 import { settle } from "./settle.ts";
-import { completed, deviceFor, isComplete, newVisit, slimVisit, type Analysis, type Audit, type Leaning, type Run, type Setup, type Visit } from "./types.ts";
+import { completed, deviceFor, isComplete, newVisit, slimVisit, type Analysis, type Audit, type Leaning, type Run, type Setup, type Subject, type Visit } from "./types.ts";
 import { playVisit, type Browsers } from "./visitor.ts";
 
 export type Pause = "owner" | Waits;
@@ -20,9 +20,9 @@ export type Store = {
 /** Checks what is tested before anyone sees it. A website auditor reads `setup.url`. */
 export type Auditor = (setup: Setup, progress: (text: string) => void, signal: AbortSignal) => Promise<{ audit: Audit; homeDesktop: Uint8Array; homePhone: Uint8Array }>;
 export class Stopped extends Error {}
-const USUAL = { feed: "You have a few minutes to yourself.", article: "You are catching up on the news.", profile: "Someone you know mentioned this account.", screens: "You said you would try out a new design.", slides: "You said you would look at it when you had a moment.", paper: "It came up at work this week.", board: "You are thinking about a change of job." } as const;
+const USUAL = { feed: "You have a few minutes to yourself.", article: "You are catching up on the news.", profile: "Someone you know mentioned this account.", screens: "You said you would try out a new design.", slides: "You said you would look at it when you had a moment.", paper: "It came up at work this week.", board: "You are thinking about a change of job.", shelf: "You have a few minutes to yourself." } as const;
 /** The reason a visitor gets when none was written for them. Nobody who searched, scrolls or reads is told of a link, an ad or a post. */
-export const usualReason = (kind: Kind) => (kind.scene ? USUAL[kind.scene] : kind.inbox && kind.reason ? "You have a few minutes for your email before your next deadline." : kind.arrives ? "You need an answer to this today." : `A link to this ${kind.noun} caught your eye while you were online.`);
+export const usualReason = (kind: Kind, subject?: Subject) => kind.usual?.(subject) ?? (kind.scene ? USUAL[kind.scene] : kind.inbox && kind.reason ? "You have a few minutes for your email before your next deadline." : kind.arrives ? "You need an answer to this today." : `A link to this ${kind.noun} caught your eye while you were online.`);
 
 export class RunEngine {
   pause: Pause | null = null;
@@ -119,7 +119,7 @@ export class RunEngine {
       const prepares = run.setup.prepareModel ?? run.setup.reportModel, site = await new Analyst(this.brain, prepares, signal).profile(found.audit, found.homeDesktop, found.homePhone, kind, run.setup.subject);
       if (run.setup.mode === "motivation") {
         const ready = run.setup.situations, reasons = ready && run.visits.every((v) => ready[v.id]) ? new Map(Object.entries(ready)) : await new Analyst(this.brain, run.setup.situationModel ?? prepares, signal).situations(run.visits, site, kind, run.setup.subject);
-        for (const v of run.visits) { v.situation = reasons.get(v.id) ?? usualReason(kind); this.keep(v); }
+        for (const v of run.visits) { v.situation = reasons.get(v.id) ?? usualReason(kind, run.setup.subject); this.keep(v); }
       }
       run.site = site;
     }
@@ -145,7 +145,7 @@ export class RunEngine {
       if (setup.mode === "motivation" && confirm.visits.some((v) => !v.situation)) {
         // On the visitors' signal, so Finish stops this call too.
         const reasons = await new Analyst(this.brain, setup.situationModel ?? setup.prepareModel ?? setup.reportModel, this.visitors.signal).situations(confirm.visits, run.site!, kind, run.setup.subject);
-        for (const v of confirm.visits) v.situation ||= reasons.get(v.id) ?? usualReason(kind);
+        for (const v of confirm.visits) v.situation ||= reasons.get(v.id) ?? usualReason(kind, run.setup.subject);
         await this.save();
       }
       // Stored with the rest of the run once each visit ends, rather than one visit at a time.
