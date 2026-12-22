@@ -1,6 +1,7 @@
 // The pictures in a report: HTML and SVG as text, without scripts, so a shared page, a PDF, the web app and the Mac app all draw the same ones.
 // Color never carries meaning alone: good is a disc, neutral a ring and bad a diamond, everywhere.
 import { goal, insightCss, maps, unsure, wordsAndTrust, type PictureSource } from "./insight.ts";
+import { translatedLine } from "./languages.ts";
 import { breakdownHtml, CONTEXT, executiveHtml, summaryCss } from "./summary.ts";
 import { quickFigures } from "./quick.ts";
 import { compare, groupRows, scorecard, stats, technical, type GroupKind } from "./scoring.ts";
@@ -269,8 +270,8 @@ export function questions(run: Run) {
 
 /** The first thing anyone reads: the verdict, why, and the grade. */
 export function hero(run: Run, meta: string, caution: string) {
-  const a = run.analysis, card = scorecard(run);
-  return `<header class=rf-hero><div><p class=rf-meta>${meta}</p><h1>${e(a?.headline ?? run.site?.name ?? nameOf(run))}</h1>${a ? `<p class=rf-lead>${e(a.summary)}</p>` : ""}${run.setup.mode === "task" ? `<p><b>Their task:</b> ${e(run.setup.task)}</p>` : ""}<p class=rf-note>${e(caution)}</p></div>${card ? dial(card.letter, card.overall) : noGrade(run) ? `<p style="flex:none;max-width:11em;font-weight:600">${noGrade(run)}</p>` : ""}</header>${run.setup.condition ? `<p class=rf-trial><b>Trial conditions, no grade.</b> ${e(conditions[run.setup.condition].says)} Don’t compare this test with ordinary ones.</p>` : ""}`;
+  const a = run.analysis, card = scorecard(run), read = translatedLine(run);
+  return `<header class=rf-hero><div><p class=rf-meta>${meta}</p><h1>${e(a?.headline ?? run.site?.name ?? nameOf(run))}</h1>${a ? `<p class=rf-lead>${e(a.summary)}</p>` : ""}${run.setup.mode === "task" ? `<p><b>Their task:</b> ${e(run.setup.task)}</p>` : ""}<p class=rf-note>${e(caution)}</p></div>${card ? dial(card.letter, card.overall) : noGrade(run) ? `<p style="flex:none;max-width:11em;font-weight:600">${noGrade(run)}</p>` : ""}</header>${read ? `<p style="margin:14px 0 0">${e(read)}</p>` : ""}${run.setup.condition ? `<p class=rf-trial><b>Trial conditions, no grade.</b> ${e(conditions[run.setup.condition].says)} Don’t compare this test with ordinary ones.</p>` : ""}`;
 }
 
 /** The charts every version of the report shows, in reading order. `still` is for paper, where nothing can be pointed at. */

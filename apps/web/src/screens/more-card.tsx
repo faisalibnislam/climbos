@@ -1,6 +1,6 @@
 // What people did in a sequence, on a store's or a video app's shelf, with an AI answer, with pieces of writing and with support replies, at the top of the overview. The engine's `morePart` says the same in an export.
 import {
-  answerSummary, completed, exchangesOf, FINDING, isFinding, kindOf, languages, leftNote, neverReached, SCRUBBED, scrubbedMarks, seriesSummary, shelfActs, shelfSummary, stoppedByLimit, supportSummary, title, voiceSummary,
+  answerSummary, completed, exchangesOf, FINDING, isFinding, kindOf, leftNote, neverReached, SCRUBBED, scrubbedMarks, seriesSummary, shelfActs, shelfSummary, sourcesText, stoppedByLimit, supportSummary, title, voiceSummary,
   type AnswerSummary, type Persona, type Run, type SeriesSummary, type ShelfSummary, type SupportSummary, type VoiceSummary,
 } from "@climbos/engine";
 import { plural } from "@/lib/format";
@@ -94,7 +94,7 @@ function Answer({ run, s }: { run: Run; s: AnswerSummary }) {
             <div className="min-w-0 flex-1 [overflow-wrap:anywhere]">
               <p><bdi>“{p.question}”</bdi></p>
               <Note>{p.named ? `The answer named it${p.intent ? `. Would they look it up? ${title("intent", p.intent)}` : ""}` : "The answer didn’t name it"}</Note>
-              <Reveal name="Read the answer"><Text>{given[i]!.answer}</Text>{given[i]!.sources.length > 0 && <Note>{`Sources: ${given[i]!.sources.map((x) => (x.title && x.title !== x.host ? `${x.title} (${x.host})` : x.host)).join(", ")}`}</Note>}</Reveal>
+              <Reveal name="Read the answer"><Text>{given[i]!.answer}</Text>{sourcesText(given[i]!) && <Note>{sourcesText(given[i]!)}</Note>}</Reveal>
             </div>
           </li>
         ))}
@@ -148,10 +148,4 @@ export function MoreCard({ run, open }: { run: Run; open?: Open }) {
   if (!completed(run).length) return null;
   const series = seriesSummary(run), shelf = shelfSummary(run), answer = answerSummary(run), voice = voiceSummary(run), support = supportSummary(run);
   return series?.emails.length ? <Series s={series} open={open} /> : shelf ? <Shelf run={run} s={shelf} /> : answer ? <Answer run={run} s={answer} /> : voice?.pieces.length ? <Voice run={run} s={voice} /> : support?.exchanges.length ? <Support run={run} s={support} /> : null;
-}
-
-/** Who read a translated website, for right under the verdict. Nothing for other tests. */
-export function TranslatedLine({ run }: { run: Run }) {
-  const { translated } = run.setup, language = translated && languages.find((l) => l.id === translated.language)?.title.replace(/ \(.*/, ""), n = completed(run).length;
-  return language && n > 0 ? <p className="mt-4 text-fg-2">{`Read by ${people(n)} whose first language is ${language}.`}</p> : null;
 }

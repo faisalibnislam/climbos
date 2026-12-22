@@ -7,7 +7,8 @@ import { INBOX, inboxActs, scenePath, stepBefore, underPath } from "./inbox.ts";
 import { kindOf } from "./kinds/index.ts";
 import { dayOf, dayPath, exchangeFor, exchangesOf, firstNamed, inDay, mentions, ordinaryName, piecesOf, readAsk, readSeries, SHELF } from "./more.ts";
 import { figureNote as note, figureRow as row, isFinding, leftNote } from "./social.ts";
-import { completed, title, type Intent, type Persona, type Run, type Setup, type Visit } from "./types.ts";
+import { cutText } from "./post.ts";
+import { completed, title, type Asked, type Intent, type Persona, type Run, type Setup, type Visit } from "./types.ts";
 
 const pathsOf = (v: Visit) => v.steps.map((s) => scenePath(s.url));
 const typeOf = (setup: Setup) => kindOf(setup).type;
@@ -196,15 +197,27 @@ export function moreLine(setup: Setup, v: Visit, run?: Run): string | null {
   return null;
 }
 
-const finding = (words: string) => `<p><b>${e(words)}</b> ${FINDING}</p>`, units = (rows: string[]) => `<div class=rf-units>${rows.join("")}</div>`, notes = (all: (string | null | false)[]) => all.map((t) => (t ? note(t) : "")).join("");
+const finding = (words: string) => `<p><b>${e(words)}</b> ${FINDING}</p>`, units = (rows: string[], long = false) => `<div class="rf-units${long ? " rf-long" : ""}">${rows.join("")}</div>`, notes = (all: (string | null | false)[]) => all.map((t) => (t ? note(t) : "")).join("");
+/** How much of an answer a report holds. */
+export const ANSWER_SHOWN = 1500;
+/** Where an answer says it read, as words. */
+export const sourcesText = (a: Asked) => (a.sources.length ? `Sources: ${a.sources.map((x) => (x.title && x.title !== x.host ? `${x.title} (${x.host})` : x.host)).join(", ")}` : null);
+/** `still` is for paper, where nothing opens. */
+function answerText(a: Asked, still: boolean): string {
+  const shown = cutText(a.answer, ANSWER_SHOWN), sources = sourcesText(a);
+  const body = `${note("The assistant’s words")}<div class=rf-answer dir=auto>${e(shown)}</div>${notes([shown.length < a.answer.length && "The answer goes on. This is its start.", sources])}`;
+  return still ? `<div class=rf-given>${body}</div>` : `<details class=rf-given><summary>Read the answer</summary>${body}</details>`;
+}
+/** Only for a report that holds one of these parts: long words break, and a long figure gets a line of its own on a phone. */
+export const moreCss = ".rf{overflow-wrap:anywhere}.rf-given{margin:8px 0 0 16px}.rf-answer{white-space:pre-wrap;background:var(--tint);border-radius:8px;padding:10px 14px;margin:6px 0}@media(max-width:720px){.rf-acts .rf-long>div{grid-template-columns:minmax(0,1fr);gap:5px}.rf-acts .rf-long b{text-align:left}}";
 type Part = { heading: string; note: string; body: string };
-function part(run: Run, from?: FaceSource, assistant?: string): Part | null {
+function part(run: Run, from?: FaceSource, assistant?: string, still = false): Part | null {
   const kind = kindOf(run.setup), of = completed(run).length;
   if (!of) return null;
   const shown = `Shown to ${plural(of, kind.reader)}.`, series = seriesSummary(run), shelf = shelfSummary(run), answer = answerSummary(run), voice = voiceSummary(run), support = supportSummary(run);
   if (series?.emails.length) {
     const rows = series.emails.map((m) => row(`Email ${m.n}${m.subject ? `: ${m.subject}` : ""}`, m.opened, of, `${m.shown} of ${of} were shown it, ${m.opened} opened it, ${m.stoppedHere} left the list here`));
-    return { heading: "Email by email", note: `${shown} Each day brought the next email.`, body: `${series.emails[0]!.opened ? "" : finding("Nobody opened the first email.")}${units([...rows, row("Still on the list at the end", series.stillThere, of), ...(series.stoppedOpening ? [row("Stopped opening, out of patience", series.stoppedOpening, of)] : [])])}${notes([series.cutShort > 0 && `The study’s step limit ended ${plural(series.cutShort, "visit")} before the last email. That isn’t giving up, and they didn’t unsubscribe.`])}` };
+    return { heading: "Email by email", note: `${shown} Each day brought the next email.`, body: `${series.emails[0]!.opened ? "" : finding("Nobody opened the first email.")}${units([...rows, row("Still on the list at the end", series.stillThere, of), ...(series.stoppedOpening ? [row("Stopped opening, out of patience", series.stoppedOpening, of)] : [])], true)}${notes([series.cutShort > 0 && `The study’s step limit ended ${plural(series.cutShort, "visit")} before the last email. That isn’t giving up, and they didn’t unsubscribe.`])}` };
   }
   if (shelf) {
     const app = kind.type === "appListing", done = completed(run), known = done.every((v) => v.onScreen !== undefined || shelfActs(v).opened), passed = done.filter((v) => !shelfActs(v).opened && !neverReached(v)).length;
@@ -216,10 +229,11 @@ function part(run: Run, from?: FaceSource, assistant?: string): Part | null {
   }
   if (answer) {
     const { brand } = readAsk(run.setup.subject!), n = answer.asked, lost = answer.leftOut.length, day = new Intl.DateTimeFormat("en-US", { dateStyle: "long", timeZone: "UTC" }).format(new Date(answer.at));
-    const people = answer.people.map((p) => quote(`“${e(p.question)}”<br>${p.named ? "The answer named it" : "The answer didn’t name it"}${p.named && p.intent ? `. Would they look it up? ${e(title("intent", p.intent))}` : ""}`, p.persona, from)).join("");
+    const given = run.visits.flatMap((v) => run.answers?.[v.id] ?? []);
+    const people = answer.people.map((p, i) => quote(`“${e(p.question)}”<br>${p.named ? "The answer named it" : "The answer didn’t name it"}${p.named && p.intent ? `. Would they look it up? ${e(title("intent", p.intent))}` : ""}`, p.persona, from) + answerText(given[i]!, still)).join("");
     return {
       heading: "What the assistant said", note: `${plural(n + lost, "question")}, ${n === 1 ? "one answer" : `${n} answers`}.${n === of ? "" : ` ${of} ${of === 1 ? "person" : "people"} finished.`}`,
-      body: `${answer.named ? "" : finding("The assistant never named it.")}${units([row(`Named ${brand}`, answer.named, n), row("Named it first", answer.first, n), ...answer.rivals.map((r) => row(`Named ${r.name}`, r.answers, n, `${r.answers} of ${n}, first in ${r.first}`)), row("Searched the web", answer.searched, n)])}<h3>What each person asked</h3>${people}${answer.leftOut.map((p) => quote(`“${e(p.question)}”<br>${e(p.why)}`, p.persona, from)).join("")}${notes([lost > 0 && `${lost} ${lost === 1 ? "person" : "people"} ${lost === 1 ? "was" : "were"} left out, because the assistant gave them no answer. They aren’t counted above.`, answer.mayMiscount && `“${brand}” is also an everyday word, so these counts may be off. Read the answers to be sure.`, `Asked on ${day}. The answers came from ${assistant ?? answer.model}.`])}`,
+      body: `${answer.named ? "" : finding("The assistant never named it.")}${units([row(`Named ${brand}`, answer.named, n), row("Named it first", answer.first, n), ...answer.rivals.map((r) => row(`Named ${r.name}`, r.answers, n, `${r.answers} of ${n}, first in ${r.first}`)), row("Searched the web", answer.searched, n)], true)}<h3>What each person asked</h3>${people}${answer.leftOut.map((p) => quote(`“${e(p.question)}”<br>${e(p.why)}`, p.persona, from)).join("")}${notes([lost > 0 && `${lost} ${lost === 1 ? "person" : "people"} ${lost === 1 ? "was" : "were"} left out, because the assistant gave them no answer. They aren’t counted above.`, answer.mayMiscount && `“${brand}” is also an everyday word, so these counts may be off. Read the answers to be sure.`, `Asked on ${day}. The answers came from ${assistant ?? answer.model}.`])}`,
     };
   }
   if (voice?.pieces.length) {
@@ -235,10 +249,14 @@ function part(run: Run, from?: FaceSource, assistant?: string): Part | null {
   }
   return null;
 }
+/** A shelf's caveat without its line on the open share, which stands right under that figure. Null for other kinds. */
+const shelfCaveat = (run: Run) => (kindOf(run.setup).scene === "shelf" ? (kindOf(run.setup).caveat ?? "").replace(/ The \w+ under test .*$/, "") : null);
+/** The caveat for the top of a report that holds the part, so the line is there once. Null when the kind's own can stay. */
+export const moreCaveat = (run: Run) => (shelfSummary(run)?.opened ? shelfCaveat(run) : null);
 /** What people did in a test of one of these kinds, ending with what it can't tell. Null for every other kind, and when nobody finished. `assistant` is what a branded report calls the AI assistant, in place of its model's name. */
-export function morePart(run: Run, from?: FaceSource, assistant?: string): Part | null {
-  const p = part(run, from, assistant);
-  return p && { ...p, body: p.body + note(kindOf(run.setup).caveat) };
+export function morePart(run: Run, from?: FaceSource, assistant?: string, still = false): Part | null {
+  const p = part(run, from, assistant, still);
+  return p && { ...p, body: p.body + note(shelfCaveat(run) ?? kindOf(run.setup).caveat) };
 }
 /** The same as a figure of its own. */
 export function moreFigures(run: Run, from?: FaceSource): string {

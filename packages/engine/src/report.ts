@@ -6,7 +6,7 @@ import { panelCss, panelFigures } from "./panel.ts";
 import { compare, groupKinds, groupRows, isSmall, needsCaution, technical } from "./scoring.ts";
 import { quickFigures } from "./quick.ts";
 import { docPart } from "./docActs.ts";
-import { morePart } from "./moreActs.ts";
+import { moreCaveat, moreCss, morePart } from "./moreActs.ts";
 import { inboxPart } from "./inbox.ts";
 import { adPart, noticedAd } from "./ad.ts";
 import { checkedWhat, howPlayed, socialPart } from "./social.ts";
@@ -81,8 +81,8 @@ export function reportHtml(run: Run, o: ReportOptions = {}): string {
   if (social) section(social.heading, social.body, social.note);
   const doc = shows("overview") ? docPart(run, o.face) : null;
   if (doc) section(doc.heading, doc.body, doc.note);
-  const more = shows("overview") ? morePart(run, o.face, brand ? "an AI assistant" : undefined) : null;
-  if (more) section(more.heading, more.body, more.note);
+  const more = shows("overview") ? morePart(run, o.face, brand ? "an AI assistant" : undefined, still) : null;
+  if (more) section(more.heading, `<div class=rf-acts>${more.body}</div>`, more.note);
   if (a && !quick && shows("findings")) {
     section("Findings", a.findings.length ? a.findings.map((f, i) => {
       const quotes = f.evidence.flatMap((ev) => { const v = visit(ev.visitor), step = v?.steps[ev.step]; return v && step ? [{ v, step }] : []; }), shot = quotes[0] ? picture(quotes[0].step, quotes[0].v, "finding") : "";
@@ -123,12 +123,12 @@ export function reportHtml(run: Run, o: ReportOptions = {}): string {
   if (!quick && shows("questions")) b += questions(run) + unsure(run);
   section("How this was made", `<p>${method(run, brand).map(e).join(" ")}</p>`);
 
-  const top = `${brand ? `<div class=brand>${brand.logo ? `<img alt="${e(brand.company)}" src="${e(brand.logo)}">` : `<b>${e(brand.company)}</b>`}</div>` : ""}${hero(run, `<b>${e(name)}</b>${addressOf(run) ? ` · ${e(addressOf(run))}` : ""}<br>${day(run.date, true)} · ${plural(done.length, w.simulated)} · ${e(title("mode", run.setup.mode))}${!brand && chatApp(run.setup.visitorModel) ? ` · Made with ${e(chatApp(run.setup.visitorModel)!)}` : ""}`, `The ${w.People.toLowerCase()} are simulations played by ${brand ? "an AI model" : chatApp(run.setup.visitorModel) ?? "Claude"}. ${w.caveat ?? "They are good at finding problems and poor at predicting how many real people will sign up or buy."} Check important decisions with real people.`)}${o.fromAd ? `<p class=caution>${e(FROM_AD)}</p>` : ""}`;
+  const top = `${brand ? `<div class=brand>${brand.logo ? `<img alt="${e(brand.company)}" src="${e(brand.logo)}">` : `<b>${e(brand.company)}</b>`}</div>` : ""}${hero(run, `<b>${e(name)}</b>${addressOf(run) ? ` · ${e(addressOf(run))}` : ""}<br>${day(run.date, true)} · ${plural(done.length, w.simulated)} · ${e(title("mode", run.setup.mode))}${!brand && chatApp(run.setup.visitorModel) ? ` · Made with ${e(chatApp(run.setup.visitorModel)!)}` : ""}`, `The ${w.People.toLowerCase()} are simulations played by ${brand ? "an AI model" : chatApp(run.setup.visitorModel) ?? "Claude"}. ${(more && moreCaveat(run)) ?? w.caveat ?? "They are good at finding problems and poor at predicting how many real people will sign up or buy."} Check important decisions with real people.`)}${o.fromAd ? `<p class=caution>${e(FROM_AD)}</p>` : ""}`;
   const changed = o.panel && shows("overview") ? panelFigures(o.panel, run, o.face) : "";
   const nav = still || index.length < 3 ? "" : `<nav aria-label="In this report">${index.map(([id, t]) => `<a href="#${id}">${e(t)}</a>`).join("")}</nav>`;
   const foot = brand ? [brand.footer || brand.company, brand.website].filter(Boolean).map(e).join(" · ") : `Made with climbOS · © ${new Date(run.date).getUTCFullYear()} Space Cherries LLC. All rights reserved.`;
   const color = brand && /^#[0-9a-fA-F]{6}$/.test(brand.color) ? `:root{--accent:light-dark(${brand.color},color-mix(in oklab,${brand.color} 55%,#fff));--wash:${brand.color}}` : "";
-  return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'"><title>${e(`${maker} report: ${name}`)}</title><style>${vars}${figureCss}${pageCss}${changed && panelCss}${color}</style></head><body><main class=rf>${top}${nav}${!shows("overview") ? "" : quick ? quickFigures(run, o.face) : figures(run, still, o.face, (name) => o.picture?.(name, "map") || undefined)}${changed}${b}<footer>${foot}</footer></main></body></html>`;
+  return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'"><title>${e(`${maker} report: ${name}`)}</title><style>${vars}${figureCss}${pageCss}${changed && panelCss}${more ? moreCss : ""}${color}</style></head><body><main class=rf>${top}${nav}${!shows("overview") ? "" : quick ? quickFigures(run, o.face) : figures(run, still, o.face, (name) => o.picture?.(name, "map") || undefined)}${changed}${b}<footer>${foot}</footer></main></body></html>`;
 }
 
 /** How the test was done, in sentences. A branded report names neither climbOS nor Claude, and none names a model. */

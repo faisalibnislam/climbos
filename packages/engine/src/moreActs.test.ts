@@ -327,5 +327,39 @@ describe("the export", () => {
     expect(words(help("Where is [number]?"))).toContain(E.SCRUBBED);
     expect(words(help("Where is it?"))).not.toContain(E.SCRUBBED);
   });
+  const text = (html: string) => seen(html.replace(/<style>.*?<\/style>/s, "")), times = (html: string, w: string) => html.split(w).length - 1;
+  it("says once that a shelf's open share is likely too high, whether or not the part is there", () => {
+    for (const type of ["appListing", "youtube"] as const) for (const opened of [true, false]) {
+      const r = plain(run(subject(type), four.map((i) => visit(opened ? ["/", "/item/own"] : ["/"], i))));
+      for (const o of [{}, { brand }, { pdf: true }, { parts: ["findings"] }] as E.ReportOptions[]) expect([type, opened, o, times(text(E.reportHtml(r, o)), "likely too high")]).toEqual([type, opened, o, 1]);
+      expect(text(E.reportHtml(r))).toContain("They don’t predict");
+    }
+  });
+  it("holds the assistant's answers, cut, escaped and with nothing to follow", () => {
+    const long = `<script>x</script> **Acme** https://evil.example ${"👩‍👩‍👧".repeat(E.ANSWER_SHOWN)}THE END`;
+    const r: E.Run = { ...answered, answers: { ...answered.answers, V01: { ...answered.answers!.V01!, answer: long, sources: [{ host: "a.example", title: "<b>Best</b> tools" }, { host: "b.example", title: "" }] }, V02: { ...answered.answers!.V02!, answer: "Short words." } } };
+    for (const o of [{}, { brand }, { pdf: true }] as E.ReportOptions[]) {
+      const html = E.reportHtml(r, o), words = text(html);
+      expect(times(words, "The assistant’s words")).toBe(4);
+      expect(words).toContain("Short words.");
+      expect(times(words, "The answer goes on. This is its start.")).toBe(1);
+      expect(words).toContain("Sources: &lt;b&gt;Best&lt;/b&gt; tools (a.example), b.example");
+      expect(html).toContain("&lt;script&gt;x&lt;/script&gt;");
+      expect(html).not.toMatch(/<script|THE END|href="?https?:/);
+      expect(html.match(/<div class=rf-answer[^>]*>(&lt;script.*?)<\/div>/s)![1]!).not.toContain("�");
+      // Paper has nothing to open.
+      expect(html.includes("<summary>Read the answer</summary>")).toBe(!o.pdf);
+    }
+  });
+  it("lets long words break and long figures stand on their own line, in these kinds only", () => {
+    expect(E.reportHtml(plain(run(five, [visit(quits)])))).toContain(E.moreCss);
+    expect(E.reportHtml(base)).not.toContain("rf-acts");
+  });
+  it("of a translated website says who read it, and so does the overview", () => {
+    const as = (language: string, r = base): E.Run => ({ ...r, setup: { ...r.setup, translated: { language } } }), n = E.completed(base).length, line = `Read by ${n} people whose first language is German.`;
+    for (const html of [E.reportHtml(as("de")), E.reportHtml(as("de"), { pdf: true, brand }), E.reportHtml(as("de"), { parts: ["findings"] }), E.overview(as("de"))]) { expect(times(text(html), line)).toBe(1); expect(html.indexOf(line)).toBeLessThan(html.indexOf("</header>") + 200); }
+    expect(E.translatedLine(as("zh", run(undefined, [visit(["/"])])))).toBe("Read by 1 person whose first language is Chinese.");
+    expect([E.translatedLine(base), E.translatedLine(as("xx")), E.translatedLine({ ...as("de"), visits: [] })]).toEqual([null, null, null]);
+  });
   it("leaves a website's as it was", () => expect(E.morePart(base)).toBeNull());
 });

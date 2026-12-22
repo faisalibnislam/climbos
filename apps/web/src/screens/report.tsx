@@ -29,7 +29,7 @@ import { SeenFor, SeenNote } from "./seen-tag";
 import { InboxCard } from "./inbox-card";
 import { AdCard } from "./ad-card";
 import { DocCard } from "./doc-card";
-import { MoreCard, TranslatedLine } from "./more-card";
+import { MoreCard } from "./more-card";
 import { PanelChange } from "./panel-card";
 import { FixAgainButton } from "./fix-again";
 import { isNegative, moodIcon, StepPicture, type Stored } from "./test";
@@ -155,10 +155,7 @@ export function Parts({ html, run, info, go }: { html: string; run: Run; info: S
   // A quick check has no replays to open.
   const open = reportTabs(run.setup).some((t) => t.id === "visitors") ? (visitor: string, step: number) => go("visitors", visitor, step) : undefined;
   const [head, rest] = html.split(CONTEXT), card = morePart(run) ? <MoreCard run={run} open={open} /> : inboxSummary(run) ? <InboxCard run={run} /> : adSummary(run) ? <AdCard run={run} /> : mainAct(run) ? <SocialCard run={run} /> : docPart(run) && <DocCard run={run} open={open} />;
-  // A translated website says who read it, right under the verdict.
-  const verdict = run.setup.translated ? html.indexOf("</header>") + "</header>".length : 0, top = verdict > "</header>".length && <><Chart html={`${html.slice(0, verdict)}</div>`} /><TranslatedLine run={run} /></>;
-  if (rest !== undefined) return <>{top}<Chart html={top ? `<div class=rf>${head!.slice(verdict)}</div>` : `${head}</div>`} /><SiteContext run={run} info={info} />{card}<Chart html={`<div class=rf>${rest}`} /></>;
-  if (top) return <>{top}<Chart html={`<div class=rf>${html.slice(verdict)}`} /></>;
+  if (rest !== undefined) return <><Chart html={`${head}</div>`} /><SiteContext run={run} info={info} />{card}<Chart html={`<div class=rf>${rest}`} /></>;
   const end = html.indexOf("</header>"), cut = end + "</header>".length;
   return card && end >= 0 ? <><Chart html={`${html.slice(0, cut)}</div>`} />{card}<Chart html={`<div class=rf>${html.slice(cut)}`} /></> : <Chart html={html} />;
 }

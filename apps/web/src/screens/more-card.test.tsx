@@ -1,9 +1,9 @@
 // The overview card of an email sequence, a store or video shelf, an AI answer, a set of pieces and support replies, and the line of a translated website.
 import { describe, expect, test, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
-import { completed, exchangesText, moreFigures, morePart, voiceChecks, type Asked, type Run, type Subject, type Visit } from "@climbos/engine";
+import { completed, exchangesText, moreFigures, morePart, overview, translatedLine, voiceChecks, type Asked, type Run, type Subject, type Visit } from "@climbos/engine";
 import { InboxCard } from "./inbox-card";
-import { MoreCard, TranslatedLine } from "./more-card";
+import { MoreCard } from "./more-card";
 import { Parts } from "./report";
 
 vi.mock("server-only", () => ({}));
@@ -163,16 +163,9 @@ describe("the overview", () => {
     for (const [type, r] of every) expect([type, cards(r).filter((t) => t === MoreCard || t === InboxCard)]).toEqual([type, [MoreCard]]);
     expect(cards(run(subject("productEmail"), [["/", "/email"]])).filter((t) => t === MoreCard || t === InboxCard)).toEqual([InboxCard]);
   });
-  test("says who read a translated website, right under the verdict", () => {
-    const seven = run(undefined, Array.from({ length: 7 }, () => ["/"])), as = (language: string, r = seven): Run => ({ ...r, setup: { ...r.setup, translated: { language } } }), line = (r: Run) => text(renderToStaticMarkup(<TranslatedLine run={r} />));
-    expect(line(as("de"))).toBe("Read by 7 people whose first language is German.");
-    expect(line(as("zh", run(undefined, [["/"]])))).toBe("Read by 1 person whose first language is Chinese.");
-    expect([line(seven), line(as("xx")), line({ ...as("de"), visits: [] })]).toEqual(["", "", ""]);
-    for (const page of ["<div class=rf><header>V</header><p>five</p><i class=rf-context hidden></i><p>rest</p></div>", "<div class=rf><header>V</header><p>rest</p></div>"]) {
-      const all = parts(Parts({ html: page, run: as("de"), info: {} as never, go: () => {} }), () => false), at = all.findIndex((x) => x.type === TranslatedLine);
-      expect(all[at - 1]!.props!.html).toBe("<div class=rf><header>V</header></div>");
-      expect(all.filter((x) => x.props?.html).map((x) => x.props!.html).join("")).toContain("rest");
-      expect(cards(seven, page)).not.toContain(TranslatedLine);
-    }
+  test("leaves who read a translated website to the engine's own line under the verdict", () => {
+    const de: Run = { ...example.run, setup: { ...example.run.setup, translated: { language: "de" } } }, page = overview(de);
+    const drawn = parts(Parts({ html: page, run: de, info: {} as never, go: () => {} }), () => false).flatMap((x) => (x.props?.html as string) ?? []).join("");
+    expect(drawn.split(translatedLine(de)!)).toHaveLength(2);
   });
 });
