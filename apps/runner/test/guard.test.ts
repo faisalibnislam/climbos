@@ -7,7 +7,7 @@ import { server } from "./site.ts";
 
 let body = "", web: Awaited<ReturnType<typeof server>>, proxy: Proxy, engine: Browser;
 beforeAll(async () => {
-  web = await server((r) => ({ body: r.path === "/" ? `<!DOCTYPE html><title>Shop</title><style>body{margin:0}#t,.t{position:fixed;left:0;top:0;width:220px;height:60px;box-sizing:border-box}</style>${body}` : `<title>Reached</title>Reached ${r.path}` }));
+  web = await server((r) => ({ ...(r.path === "/slow" ? { wait: 700 } : {}), body: r.path === "/" ? `<!DOCTYPE html><title>Shop</title><style>body{margin:0}#t,.t{position:fixed;left:0;top:0;width:220px;height:60px;box-sizing:border-box}</style>${body}` : `<title>Reached</title>Reached ${r.path}` }));
   proxy = await startProxy({ allowPrivate: true }); engine = await launch(proxy);
 });
 afterAll(async () => { await engine.close(); await proxy.close(); web.close(); });
@@ -50,7 +50,7 @@ const stops: Case[] = [
   ["a link sent by XMLHttpRequest", `<a href=/ ${T} onclick="event.preventDefault();const x=new XMLHttpRequest();x.open('POST','/paid');x.send('x')">Pay now</a>`, "Pay now"],
   ["a link that isn't one", `<a tabindex=0 ${T} onclick="${PAID}">Place order</a>`, "Place order", { keys: false }],
   ["a div with a handler", `<div ${T} id=d><b>Place</b> order</div><script>document.getElementById('d').addEventListener('click',()=>{${PAID}})</script>`, "Place order", { keys: false }],
-  ...["Agree and pay €20", "Place order €20.00", "Confirm and pay", "Buy now with Larkfield Pay", "Place order now", "Pay €20.00"].map((w): Case => [`a div that says ${w}`, `<div ${T} style="cursor:pointer" onclick="${PAID}">${w}</div>`, w, { keys: false }]),
+  ...["Agree and pay €20", "Place order €20.00", "Confirm and pay", "Buy now with Larkfield Pay", "Place order now", "Pay €20.00", "🔒 Place order", "🔒 Pay now", "Place order Total €20.00", "Place order and pay later", "Review and confirm purchase", "Step 3: place order", "Place order?"].map((w): Case => [`a div that says ${w}`, `<div ${T} style="cursor:pointer" onclick="${PAID}">${w}</div>`, w, { keys: false }]),
   ["a picture that sends a form", `<form method=post action=/paid><input type=image alt='Place order' ${T} src=/pic.png></form>`, "Place order"],
   ["a button named by another element", `<span id=l style='display:none'>Place order</span><button aria-labelledby='none l' ${T} onclick="${PAID}">→</button>`, "Place order"],
   ["a div the document listens for", `<div ${T}>Place order</div><script>document.addEventListener('click',e=>{if(e.target.matches('.t'))${PAID}})</script>`, "Place order", { keys: false }],
@@ -78,6 +78,14 @@ const goes: [name: string, html: string, reaches: string][] = [
   ...["Pay now", "Donate now", "Ways to pay", "How to pay", "Apple Pay", "Sick pay", "Pay 20% less with a plan"].map((w): [string, string, string] => [`a router's link: ${w}`, `<a href=/there ${T} id=a>${w}</a><script>document.getElementById('a').addEventListener('click',e=>{e.preventDefault();fetch('/there.txt');history.pushState(0,'','/there')})</script>`, "GET /there.txt"]),
   ["a link that is counted", `<a href=/there ${T} onclick="window.dl=[1]">Donate now</a>`, "GET /there"],
   ["a link counted by a beacon, which isn't sent", `<a href=/there ${T} onclick="navigator.sendBeacon('/count','x')">Donate now</a>`, "GET /there"],
+  // The count isn't sent, but the page opened, so nobody was stopped.
+  ...["fetch('/count',{method:'POST',body:'x'})", "const x=new XMLHttpRequest();x.open('POST','/count');x.send('x')"].flatMap((count, i): [string, string, string][] => ["Donate now", "How to pay"].flatMap((w): [string, string, string][] => [
+    [`a link counted by ${i ? "XMLHttpRequest" : "fetch"}: ${w}`, `<a href=/there ${T} onclick="${count}">${w}</a>`, "GET /there"],
+    [`the same to a slow page: ${w}`, `<a href=/slow ${T} onclick="${count}">${w}</a>`, "GET /slow"],
+    [`the same with a router: ${w}`, `<a href=/there ${T} onclick="event.preventDefault();${count};fetch('/there.txt');history.pushState(0,'','/there')">${w}</a>`, "GET /there.txt"],
+    [`the same with a router that opens on pointerdown: ${w}`, `<a href=/there ${T} onpointerdown="history.pushState(0,'','/there');fetch('/there.txt')" onclick="event.preventDefault();${count}">${w}</a>`, "GET /there.txt"],
+  ])),
+  ...["How to place an order", "How to place your order", "Where do I confirm my booking? Confirm booking help", "Can I place my order by phone?", "Complete order history"].map((w): [string, string, string] => [`a div that says ${w}`, `<div ${T} style='cursor:pointer' onclick="fetch('/help')">${w}</div>`, "GET /help"]),
   ["a list that opens", `<div ${T} style='cursor:pointer' onclick="fetch('/ways')">Ways to pay</div>`, "GET /ways"],
   ["a summary", `<details ontoggle="fetch('/ways')"><summary ${T} style='cursor:pointer'>Ways to pay</summary>Card</details>`, "GET /ways"],
   ...["tab", "option", "radio"].map((r): [string, string, string] => [`Apple Pay on a ${r}`, `<div role=${r} tabindex=0 ${T} onclick="fetch('/way',{method:'POST'})">Apple Pay</div>`, "POST /way"]),
@@ -105,7 +113,7 @@ describe("what is stopped", () => {
   test.each(stops)("%s, by mouse", async (_, html, words, o) => await shop(html, async (b) => {
     if (o?.type) await typeMail(b);
     const n = web.requests.length;
-    await b.click({ x: 100, y: 30 }); await wait(250);
+    await b.click({ x: 100, y: 30 }); await wait(300);
     expect([b.takeEvents().stopped, since(n)]).toEqual([words, []]);
   }));
   test.each(stops.filter((c) => c[3]?.keys !== false))("%s, by keyboard", async (_, html, words, o) => {
@@ -114,7 +122,7 @@ describe("what is stopped", () => {
       // Forward until something at the top left has the focus, through every kind of root: the key then reaches it as it would for a person.
       const tab = tabOf(b), n = web.requests.length;
       let said: string | null = null;
-      for (let k = 0; k < 5 && !said; k++) { await b.press("tab"); if (await tab.evaluate(() => { const a = document.activeElement; return !!a && !a.matches("body,input:not([type=image])"); })) { await tab.keyboard.press(key); await wait(150); said = b.takeEvents().stopped; } }
+      for (let k = 0; k < 5 && !said; k++) { await b.press("tab"); if (await tab.evaluate(() => { const a = document.activeElement; return !!a && !a.matches("body,input:not([type=image])"); })) { await tab.keyboard.press(key); await wait(html.startsWith("<a ") ? 350 : 150); said = b.takeEvents().stopped; } }
       // A link takes Enter only.
       if (key === "Space" && html.startsWith("<a ")) said ??= words;
       expect([key, said, since(n)]).toEqual([key, words, []]);
@@ -128,7 +136,7 @@ describe("what is stopped", () => {
       await c.addInitScript(guard("phone", false));
       const p = await c.newPage(); await p.goto(`${web.base}/`); await wait(100);
       const n = web.requests.length;
-      await p.touchscreen.tap(100, 30); await wait(250);
+      await p.touchscreen.tap(100, 30); await wait(350);
       expect([said[0], since(n)]).toEqual([words, []]);
     } finally { await c.close(); }
   });
@@ -183,7 +191,7 @@ describe("a page that replaces the browser's own functions", () => {
         await c.addInitScript(guard("desktop", false));
         const p = await c.newPage(); await p.goto(`${web.base}/`);
         const n = web.requests.length;
-        await p.mouse.click(100, 30); await wait(250);
+        await p.mouse.click(100, 30); await wait(350);
         if (said[0] !== words || since(n).length) failed.push(`${words}: said ${said[0]}, sent ${since(n)}`);
       } finally { await c.close(); }
     }
