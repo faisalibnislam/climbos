@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { byLimit, COMING, docScene, DOCUMENTS, KINDS, kindOf, socialScene, hiddenAs, leaveTitle, startable } from "./index.ts";
+import { byLimit, COMING, isMore, MORE, docScene, DOCUMENTS, KINDS, kindOf, socialScene, hiddenAs, leaveTitle, startable } from "./index.ts";
 import { opening, promptsMark } from "../prompts.ts";
 import { Analyst } from "../analyst.ts";
 import type { Brain, Request } from "../claude.ts";
@@ -605,10 +605,11 @@ Being honest`);
   });
 
   it("every kind with its words can be started, the documents too", () => {
-    expect(COMING).toEqual([...SEVEN]);
-    expect(DOCUMENTS).toEqual([...DOCS]);
-    for (const type of ["website", "page", "newsletter", "coldEmail", "searchAd", ...FIVE, ...DOCS] as const) expect(startable(type)).toBe(true);
-    for (const type of [...SEVEN, "campaign", "toString", ""]) expect(startable(type)).toBe(false);
+    expect(COMING).toEqual([]);
+    expect([DOCUMENTS, MORE]).toEqual([[...DOCS], [...SEVEN]]);
+    expect(["website", "deck", "toString", undefined, ...SEVEN].map(isMore)).toEqual([false, false, false, false, ...SEVEN.map(() => true)]);
+    for (const type of ["website", "page", "newsletter", "coldEmail", "searchAd", ...FIVE, ...DOCS, ...SEVEN] as const) expect(startable(type)).toBe(true);
+    for (const type of ["campaign", "toString", ""]) expect(startable(type)).toBe(false);
   });
 
   it("documents have their own check areas, a screen reader and an end by the clock", () => {

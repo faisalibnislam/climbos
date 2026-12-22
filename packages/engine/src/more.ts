@@ -12,6 +12,8 @@ const lines = (text: string) => text.split(/\r\n|\n|\r/).map((l) => l.trim().rep
 export const SERIES = { least: 3, most: 7 } as const;
 /** The most actions a reader takes in one day, and in all of them. */
 export const DAY_STEPS = 8, SERIES_STEPS = SERIES.most * DAY_STEPS;
+/** How many actions a reader is likely to take in all, to plan what a test costs, and the most they can take. Each email has a day of its own: about five actions to open it, read it and close the inbox. */
+export const seriesSteps = (emails: number): { likely: number; most: number } => ({ likely: 5 * emails, most: DAY_STEPS * emails });
 /** Where a day's inbox is. The first day keeps the paths a single email has. */
 export const dayPath = (n: number): string => (n <= 1 ? "" : `/d/${n}`);
 const DAY = /^\/d\/([1-9]\d*)(?=\/|$)/;

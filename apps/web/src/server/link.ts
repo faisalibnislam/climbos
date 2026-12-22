@@ -4,6 +4,7 @@ import "server-only";
 import { lookup } from "node:dns/promises";
 import { isIP } from "node:net";
 import { isPrivate, webAddress, type Kind } from "@climbos/engine";
+import { robotsSay } from "@climbos/cloud/robots";
 import { MAX_SIZE, MIMES } from "@climbos/cloud/uploads";
 import { Agent } from "undici";
 import { CloudError } from "./cloud";
@@ -60,14 +61,14 @@ const pinned = (addresses: { address: string; family: number }[]) => new Agent({
   connect: { lookup: (_host, options, done) => { const cb = done as (e: Error | null, a: unknown, f?: number) => void; if ((options as { all?: boolean }).all) cb(null, addresses); else cb(null, addresses[0]!.address, addresses[0]!.family); } },
 });
 /** How fetchPublic reads one address: the types it takes, the most bytes, how long it waits, what it asks for, and what a refused type is told. */
-export type PublicFetch = { allowed(mime: string): boolean; most: number; seconds: number; accept: string; shown?: string };
+export type PublicFetch = { allowed(mime: string): boolean; most: number; seconds: number; accept: string; shown?: string; /** Stops it early. */ signal?: AbortSignal; /** Asked before each redirect is followed, with the address it leads to. It throws to stay away. */ before?(address: string): Promise<void> };
 /**
  * A file on the open internet, fetched once. The name and every redirect's name are checked against private addresses,
  * and each connection goes only to the addresses checked. Everything, the name lookups too, stops after `seconds`.
  */
 export async function fetchPublic(typed: string, o: PublicFetch): Promise<{ bytes: Uint8Array; mime: string; charset?: string; name: string }> {
   // A timer of our own rather than AbortSignal.timeout, so the wait is the same one the tests' clock moves.
-  const control = new AbortController(), timer = setTimeout(() => control.abort(new Error("timed out")), o.seconds * 1000), signal = control.signal;
+  const control = new AbortController(), timer = setTimeout(() => control.abort(new Error("timed out")), o.seconds * 1000), signal = o.signal ? AbortSignal.any([o.signal, control.signal]) : control.signal;
   let agent: Agent | undefined;
   try {
     let { url, addresses } = await checked(typed, signal), response: Response;
@@ -80,6 +81,7 @@ export async function fetchPublic(typed: string, o: PublicFetch): Promise<{ byte
       await response.body?.cancel();
       agent.close().catch(() => {});
       ({ url, addresses } = await checked(new URL(next, url).toString(), signal).catch(() => refuse(NOT_OPENED)));
+      await o.before?.(url.toString());
       agent = pinned(addresses);
     }
     if (response.status === 401 || response.status === 403) return refuse(SIGN_IN, { status: response.status });
@@ -113,3 +115,15 @@ export const fetchLink = (typed: string, allowed: (mime: string) => boolean) =>
   fetchPublic(typed, { allowed: (m) => MIMES.includes(m) && allowed(m), most: MAX_SIZE, seconds: SECONDS, accept: MIMES.filter(allowed).join(", ") });
 /** Whether a link names a Word or PowerPoint file, which a Page test can't show, so it is refused before anything is opened. */
 export const namesOffice = (typed: string): boolean => { const url = webAddress(typed); return Boolean(url && /\.(?:doc|dot|ppt|pps|pot)[xm]?$/i.test(unescaped(new URL(url).pathname))); };
+/**
+ * Whether a website's robots.txt lets climbOS open this address: a file that allows it, or none at all. Anything that can't be read, such as a
+ * server error or a file over 500 KB, isn't permission. Never throws.
+ */
+export async function robotsAllow(address: string, signal: AbortSignal): Promise<boolean> {
+  try {
+    const url = new URL(address), path = url.pathname + url.search;
+    const answer = await fetchPublic(new URL("/robots.txt", url).href, { allowed: (m) => !m || m.startsWith("text/"), most: 500 * 1024, seconds: 5, accept: "text/plain", signal })
+      .then((r) => ({ status: 200, text: new TextDecoder().decode(r.bytes) }), (e: Refused) => (e.status ? { status: e.status, text: "" } : null));
+    return robotsSay(answer, path) === "yes";
+  } catch { return false; }
+}

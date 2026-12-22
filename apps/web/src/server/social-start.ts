@@ -37,7 +37,7 @@ const across = (size: string) => size.replace("x", "×");
 const list = (all: string[]) => `${all.slice(0, -1).join(", ")} or ${all.at(-1)}`;
 
 /** The files' sizes, and a video's length, from their own bytes. Refuses a file that isn't what a scene can show. */
-async function measured(here: Here, files: SubjectFile[]): Promise<Record<string, string>> {
+export async function measured(here: Here, files: SubjectFile[]): Promise<Record<string, string>> {
   const read = files.filter((f) => isPicture(f.mime) || isVideo(f.mime)), bytes = await readFiles(here, read);
   const of = new Map(read.map((f, i) => [f.asset, bytes[i]!])), sizes: string[] = [], video: Record<string, string> = {};
   for (const f of files) {

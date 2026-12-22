@@ -155,3 +155,22 @@ export function previewFrom(html: string | null, text: string | null): string {
   }
   return squash(text ?? "").slice(0, 140).trimEnd();
 }
+
+// What a page says of itself in its head: its title, its named meta tags (the first of each) and its JSON-LD blocks as text. Nothing in it runs.
+export type PageFacts = { title: string; meta: Record<string, string>; data: string[] };
+export function pageFacts(html: string): PageFacts {
+  const meta: Record<string, string> = Object.create(null) as Record<string, string>, data: string[] = [];
+  let open: string | null = null;
+  const p = new Parser({
+    onopentag(tag, a) {
+      if (tag === "script" && /^application\/ld\+json\b/i.test((a.type ?? "").trim())) open = "";
+      const name = (a.property ?? a.name ?? "").trim().toLowerCase();
+      if (tag === "meta" && name && a.content?.trim() && !(name in meta)) meta[name] = a.content.trim();
+    },
+    ontext(t) { if (open !== null) open += t; },
+    onclosetag(tag) { if (tag === "script" && open !== null) { data.push(open); open = null; } },
+  }, { decodeEntities: true });
+  p.write(html);
+  p.end();
+  return { title: titleOf(html), meta, data };
+}

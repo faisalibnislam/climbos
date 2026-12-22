@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import type { Run } from "@climbos/engine";
 import { SCENE_URL } from "@climbos/scenes";
 import { gif, jpeg, png, webp } from "../../../../packages/scenes/src/pictures.fixture";
+import { be32, box, mp4, QUARTER, word, zeros } from "../../../../packages/scenes/src/video.fixture";
 
 vi.mock("server-only", () => ({}));
 const lookup = vi.hoisted(() => vi.fn(async (_host: string) => [{ address: "93.184.216.34", family: 4 }]));
@@ -27,19 +28,7 @@ const who = { token: "t", team: null };
 const start = { defaults: { spendLimit: 20 * DOLLAR, visitorCount: 5, parallel: 2 }, use: { visitors: MODEL, report: MODEL, prepare: MODEL, situations: MODEL, check: MODEL }, models: false } as unknown as Parameters<typeof prepare>[2];
 const failure = async (work: Promise<unknown>) => work.then(() => null, (e: Error) => e.message);
 
-// An MP4 built box by box. `turn` is the header's turning table: upright, a quarter turn or left out.
-type Bytes = number[];
-const be32 = (n: number): Bytes => [(n >>> 24) & 255, (n >>> 16) & 255, (n >>> 8) & 255, n & 255];
-const word = (s: string): Bytes => [...s].map((c) => c.charCodeAt(0));
-const zeros = (n: number): Bytes => new Array<number>(n).fill(0);
-const box = (type: string, ...inside: Bytes[]): Bytes => { const body = inside.flat(); return [...be32(body.length + 8), ...word(type), ...body]; };
-const ONE = be32(0x10000), NONE = be32(0), END = be32(0x40000000);
-const UPRIGHT = [ONE, NONE, NONE, NONE, ONE, NONE, NONE, NONE, END].flat(), QUARTER = [NONE, ONE, NONE, be32(0xffff0000), NONE, NONE, NONE, NONE, END].flat();
-const mp4 = (seconds: number, w = 1080, h = 1920, turn = UPRIGHT) => new Uint8Array([
-  ...box("ftyp", word("isom"), be32(512), word("isom")),
-  ...box("moov", box("mvhd", be32(0), zeros(8), be32(1000), be32(seconds * 1000), zeros(80)), box("trak", box("tkhd", be32(7), zeros(36), turn, be32(w * 65536), be32(h * 65536)), box("mdia", box("hdlr", zeros(8), word("vide"), zeros(13))))),
-  ...box("mdat", zeros(64)),
-]);
+
 const words = (s: string) => new TextEncoder().encode(s);
 
 /** The team's uploads by id: what the cloud says of them, and the bytes behind their storage address. */
@@ -339,8 +328,8 @@ describe("versions", () => {
   });
   const newsletter = { type: "newsletter", title: "Hi", text: "Hello", fields: { fromAddress: "a@larkfield.example" } } as Asked;
   test.each<[string, () => Input, string, Record<string, unknown>?]>([
-    ["newsletters", () => ({ url: "larkfield.example", subject: newsletter, versions: [newsletter] }), "Only social ads, social posts and banners can be compared as versions here."],
-    ["websites", () => ({ url: "larkfield.example", versions: [other("Dry feet")] }), "Only social ads, social posts and banners can be compared as versions here."],
+    ["newsletters", () => ({ url: "larkfield.example", subject: newsletter, versions: [newsletter] }), "Only social ads, social posts, banners, app listings and videos can be compared as versions here."],
+    ["websites", () => ({ url: "larkfield.example", versions: [other("Dry feet")] }), "Only social ads, social posts, banners, app listings and videos can be compared as versions here."],
     ["two types", () => adOf({}, {}, { versions: [post().subject] }), "Each version must be the same kind of test."],
     ["on a Mac", () => adOf({}, {}, { versions: [other("Dry feet")] }), "A comparison of versions runs on climbOS servers.", { place: "mac", macSocial: true }],
     ["with a chat app", () => adOf({}, {}, { versions: [other("Dry feet")] }), "A comparison of versions runs on climbOS servers.", { place: "mac", chat: "Claude Desktop" }],

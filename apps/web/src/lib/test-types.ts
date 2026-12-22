@@ -1,6 +1,6 @@
 // What each type of test is called in the app, its icon, and the words its report uses. Later types come from the engine's KINDS and only need a line here.
 import { createContext, useContext } from "react";
-import { hostOf, isPicture, isVideo, kindOf, KINDS, startable, type Run, type Setup, type SubjectType } from "@climbos/engine";
+import { hostOf, isMore, isPicture, isVideo, kindOf, KINDS, startable, type Run, type Setup, type SubjectType } from "@climbos/engine";
 import { EMAILS, MAX_SIZE, mimeOf, MOST_FILES } from "@climbos/cloud/uploads";
 import type { IconName } from "@/ui/icons";
 import { DOC_SHOWS, DOC_TITLES, isPaper, ONE_FILE } from "./doc-words";
@@ -34,7 +34,7 @@ const LOOKS: Partial<Record<SubjectType, Look>> = {
 const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 export const typeLook = (type: SubjectType): Look => LOOKS[type] ?? { title: capital(KINDS[type]?.noun ?? type), note: "", icon: "file-lines" };
 /** Every type the New test page offers, website first: those that can be started. */
-export const TYPES = (Object.keys(KINDS) as SubjectType[]).filter(startable).map((id) => ({ id, ...typeLook(id) }));
+export const TYPES = (Object.keys(KINDS) as SubjectType[]).filter((id) => startable(id) && /* Their forms come next. Until then the API, the MCP and the assistant start them. */ !isMore(id)).map((id) => ({ id, ...typeLook(id) }));
 
 /** The picker's groups, in the order people look for them. A type nobody has placed yet comes last, under More. */
 const GROUPS: [title: string, types: SubjectType[]][] = [["Website and pages", ["website", "page"]], ["Email", ["newsletter", "coldEmail"]], ["Ads", ["searchAd", "socialAd", "banner"]], ["Social", ["socialPost", "profile"]], ["Documents", ["deck", "proposal", "onePager", "pressRelease", "jobPost"]], ["Design", ["prototype"]]];

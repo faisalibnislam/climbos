@@ -33,5 +33,5 @@ export const sideLimit = (total: number, sides: number, cost: number) => Math.ce
 
 export const NOT_REWRITABLE = "climbOS writes new subject lines only for a finding about the subject line or preview of a finished email test.";
 /** A finished newsletter or cold email test, and a finding about its subject line or preview. */
-export const rewritable = (run: Pick<Run, "status" | "setup">) => run.status === "finished" && Boolean(run.setup.subject && KINDS[run.setup.subject.type]?.inbox);
+export const rewritable = (run: Pick<Run, "status" | "setup">) => run.status === "finished" && Boolean(run.setup.subject && KINDS[run.setup.subject.type]?.inbox) && /* A sequence has a subject line in each email. */ run.setup.subject!.type !== "sequence";
 export const canRewrite = (run: Pick<Run, "status" | "setup">, f: Pick<Finding, "part">) => rewritable(run) && (f.part === "subject" || f.part === "preview");
