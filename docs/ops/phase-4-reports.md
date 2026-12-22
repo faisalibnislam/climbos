@@ -9,7 +9,7 @@ From phase 4 on, a test's report has a row of its own (`bodies`) instead of a pl
 | `runs`, `held`, `bodies` | Tests, tests that still hold their own report, and reports on a row of their own |
 | `none`, `two`, `orphans` | Tests without a report, tests with more than one, and reports without a test. All three must be 0; `names` lists the first 100 |
 | `ready` | `held`, `none`, `two` and `orphans` are all 0 |
-| `newer` | Rows with something the older code refuses to store. For going back, all but `mark` must be 0: `panel`, `engaged` and `who` on tests and real results, `removedAt` on websites, `traffic` on groups (phase 5), `engagementRate` in real results. `mark` on limits only matters for code older than `ef7b67c1`; the version live before this deploy already stores it |
+| `newer` | Rows with something the older code refuses to store. For going back, all but `mark` must be 0: `panel`, `engaged` and `who` on tests and real results, `removedAt` on websites, `traffic` on groups and `row` on tests and real results (both phase 5, see [phase-5-reports.md](phase-5-reports.md)), `engagementRate` in real results. `mark` on limits only matters for code older than `ef7b67c1`; the version live before this deploy already stores it |
 
 ## Deploy
 
