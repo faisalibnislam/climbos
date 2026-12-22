@@ -31,6 +31,12 @@ Whether the Linux browser can read video shows only on the machine itself. After
 
     fly ssh console -a climbos-runner -C "pnpm -C /app/apps/runner check:video"
 
+What is said in a video is written out by [whisper.cpp](https://github.com/ggml-org/whisper.cpp) on the same machine (`src/speech.ts`), and viewers who turn the sound on read it. No other service gets the sound, and the file is deleted straight after. Words the team typed come first, and then nothing is listened to. Without the program, as on a Mac, the test runs without the words. The Dockerfile builds version 1.9.6 from its source and adds the `ggml-base.bin` model from revision `5359861c739e955e79d9a303bcbc70fb988958b1` of `ggerganov/whisper.cpp` on Hugging Face. Both have their SHA-256 in the Dockerfile. For a newer version, change the tag, the folder names and the checksums together, and check the flags in `src/speech.ts` against `whisper-cli --help`. After a deploy, run this and look for `speech: heard`. Anything else says `speech: FAILED` and exits 1:
+
+    fly ssh console -a climbos-runner -C "pnpm -C /app/apps/runner check:speech"
+
+The made-up posts of a feed show photographs from `packages/scenes/photos`, 69 of them, made with ChatGPT for climbOS on 2026-12-22. No real people, places or brands are in them. `src/photos.ts` lends them to the feed, and `feed-bank.json` says which post has which.
+
 A PowerPoint or Word file under test is a zip of XML from someone nobody knows. `src/office.ts` unpacks it inside a WebKit window of its own that reaches nothing but the file, part by part, with a limit on the size and the time of each. Macros, embedded files and links outside the file are never opened. People see its words and pictures without the design. After a deploy, run this too and look for `office: 3 parts`. Anything else says `office: FAILED` and exits 1:
 
     fly ssh console -a climbos-runner -C "pnpm -C /app/apps/runner check:office"

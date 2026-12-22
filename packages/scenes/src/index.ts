@@ -20,7 +20,7 @@ export { bankBoard, boardOf, fitBoard } from "./board-bank.ts";
 export { docFacts, docOf, firstLine, textsOf } from "./doc-files.ts";
 export { HIDDEN_SLIDE, isOle, isPdf, MOST_PACKED_PICTURE, MOST_PART, MOST_PARTS, MOST_UNPACKED, officeInfo, officeRefusal, SLIDE, wanted, zipParts, type OfficeInfo, type ZipPart } from "./office.ts";
 export { feedBank, feedPosition } from "./feed.ts";
-export { DRAWINGS } from "./feed-art.ts";
+export { DRAWINGS, lendPhotos } from "./feed-art.ts";
 export { fillers, type Filler } from "./fillers.ts";
 export { cueAt, cuesOf, framesOf, frameTimes, speechOf, videoInfo, videoRefusal, videoSize, VIDEO_MIMES, type Cue } from "./media.ts";
 export { PAGE_PICTURE, PAGE_PIXELS, PAGE_WIDTHS } from "./page.ts";

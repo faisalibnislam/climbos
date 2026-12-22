@@ -1,4 +1,5 @@
-// The pictures of the made-up posts: small flat drawings, since climbOS ships no photographs yet. Every one is climbOS's own; nothing a person typed goes in.
+// The pictures of the made-up posts: photographs made for climbOS (../photos, no real people, places or brands), and small flat drawings for where none was lent.
+// Every one is climbOS's own; nothing a person typed goes in.
 import type { SceneFile } from "./index.ts";
 
 /** Background, ground, main, dark and accent, one set per tone. The scene's word cards use the same six. */
@@ -32,12 +33,28 @@ const DRAWN: Record<string, (p: Tone) => string> = {
 };
 export const DRAWINGS = Object.keys(DRAWN);
 
+let lent: (name: string) => Uint8Array | null = () => null;
+const kept = new Map<string, string>();
+/** Gives the feed its photographs. This package reads no files, so whoever draws the feed lends them by name; without them it shows the drawings. */
+export function lendPhotos(read: (name: string) => Uint8Array | null) { lent = read; kept.clear(); }
+function photo(name: string): string {
+  let data = kept.get(name);
+  if (data === undefined) { const bytes = lent(name); kept.set(name, (data = bytes ? Buffer.from(bytes).toString("base64") : "")); }
+  return data;
+}
+
+/** Where a post with several pictures looks at its one photograph: all of it, then closer, at each side in turn. */
+const LOOKS = [[0, 0, 400], [20, 60, 270], [110, 70, 270], [60, 110, 270]] as const;
+
 /**
- * A made-up post's picture, `shape` times as wide as it is tall. `frame` moves in on it a little, for the stills of a video.
- * To use photographs instead, give the post one in feed-bank.json and return its bytes and type here: the feed shows whatever file it gets.
+ * A made-up post's picture, `shape` times as wide as it is tall. `frame` moves in on it a little, for the stills of a video, and `nth` is its place among a post's pictures.
+ * A photograph sits inside the same kind of file as a drawing, so both are cropped the same way.
  */
-export function pictureOf(what: { draw: string; tone: number }, shape = 1, frame = 0): SceneFile {
-  const tone = TONES[what.tone % TONES.length]!, by = Math.min(frame, 6) * 9;
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="${Math.round(1080 / shape)}" preserveAspectRatio="xMidYMid slice" viewBox="${by} ${by} ${400 - 2 * by} ${400 - 2 * by}"><rect width="400" height="400" fill="${tone[0]}"/><rect y="262" width="400" height="138" fill="${tone[1]}"/>${DRAWN[what.draw]!(tone)}</svg>`;
+export function pictureOf(what: { draw: string; tone: number; photo?: string }, shape = 1, frame = 0, nth = 0): SceneFile {
+  const tone = TONES[(what.tone + nth) % TONES.length]!, by = Math.min(frame, 6) * 9, data = what.photo ? photo(what.photo) : "", [x, y, side] = data ? LOOKS[nth % LOOKS.length]! : [0, 0, 400];
+  const inside = data
+    ? `<image width="400" height="400" href="data:image/jpeg;base64,${data}"/>`
+    : `<rect width="400" height="400" fill="${tone[0]}"/><rect y="262" width="400" height="138" fill="${tone[1]}"/>${DRAWN[what.draw]!(tone)}`;
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="${Math.round(1080 / shape)}" preserveAspectRatio="xMidYMid slice" viewBox="${x + by} ${y + by} ${side - 2 * by} ${side - 2 * by}">${inside}</svg>`;
   return { name: "picture.svg", mime: "image/svg+xml", bytes: new TextEncoder().encode(svg) };
 }

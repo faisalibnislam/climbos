@@ -117,7 +117,7 @@ const STYLES: Record<FeedStyle, string> = {
 };
 
 /** A made-up post. `ad` makes it another business's sponsored post, and `card` is a few words on a flat colour in place of its picture. */
-export type Filler = { name: string; handle: string; text: string; draw: string; tone: number; card?: { words: string; tone: number }; ad?: { headline: string; button: string; host: string } };
+export type Filler = { name: string; handle: string; text: string; draw: string; /** Its photograph, by name. */ photo: string; tone: number; card?: { words: string; tone: number }; ad?: { headline: string; button: string; host: string } };
 /** How many of the other posts are sponsored: a lone “Sponsored” would point at the post under test. */
 const OTHER_ADS = 2;
 /** `n` made-up posts for a feed, picked the same way every time for the same seed: ordinary ones, then the sponsored ones. Never one from the tested account. */
@@ -289,12 +289,12 @@ export function feedScene(subject: Subject, files: SceneFile[], device: Device, 
   const others = feedBank(style, own.seed, { name: own.name, host: subject.fields.brand?.trim() || host });
   const captioned = mine.media.kind === "video" && mine.media.stills.some((s) => s.words), known = mine.media.kind !== "video" || mine.media.length !== "";
   const times = mine.media.kind === "video" ? mine.media.stills.flatMap((s) => s.at ?? []) : [];
-  // Drawings beside the tested post's picture have its shape. Upright phone photos may say they lie down, which here only turns a drawing.
+  // Pictures beside the tested post's picture have its shape. Upright phone photos may say they lie down, which here only turns one of these.
   const first = [...out.values()][0], size = first && pictureSize(first.bytes, first.mime), usual = { photo: 1, work: 1.91, short: 1.91, video: 9 / 16 }[style];
   const like = size ? Math.min(100 / WIDEST, Math.max(100 / TALLEST, size.width / size.height)) : usual;
-  const drawing = (i: number, k: number, more: { tone?: number; frame?: number }) => {
+  const drawing = (i: number, k: number, more: { nth?: number; frame?: number }) => {
     const f = others[i]!, path = `/f/b/${i + 1}-${k}.svg`;
-    out.set(path, pictureOf({ draw: f.draw, tone: f.tone + (more.tone ?? 0) }, alike(f, i) ? like : usual, more.frame));
+    out.set(path, pictureOf(f, alike(f, i) ? like : usual, more.frame, more.nth));
     return path;
   };
   /** The other ads and two ordinary posts show the same kind of media as the tested post. The rest vary, as a feed does. */
@@ -305,7 +305,7 @@ export function feedScene(subject: Subject, files: SceneFile[], device: Device, 
     const said = sentences(others[i]!, at.length);
     return { kind: "video", length: known ? clock(8 + (hash(others[i]!.name) % 38)) : "", stills: at.map((t, k) => ({ at: t, src: drawing(i, k, { frame: t }), words: captions ? said[k]! : "" })) };
   };
-  const pictures = (i: number, n: number): Media => ({ kind: "pictures", at: 1, srcs: Array.from({ length: n }, (_, k) => drawing(i, k, { tone: k })) });
+  const pictures = (i: number, n: number): Media => ({ kind: "pictures", at: 1, srcs: Array.from({ length: n }, (_, k) => drawing(i, k, { nth: k })) });
   const mediaOf = (f: Filler, i: number): Media => {
     const seconds = [0, 1, 2, 3], video = mine.media.kind === "video", n = own.pictures.length;
     if (alike(f, i) || (style === "video" && video)) return video ? clip(i, times.length ? times : seconds, captioned) : n || f.ad ? pictures(i, n || 1) : { kind: "none" };

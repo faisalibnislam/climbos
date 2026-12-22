@@ -41,6 +41,8 @@ execFileSync("ditto", [kept, join(out, "browsers", webkit)]);
 
 if (process.arch !== "arm64") throw new Error("The helper is for Apple silicon. Run this with an arm64 Node.");
 cpSync(process.execPath, join(out, "node"));
+// The made-up feed's photographs, which src/photos.ts looks for beside the script.
+cpSync(join(here, "../../packages/scenes/photos"), join(out, "photos"), { recursive: true });
 const { mcp } = JSON.parse(readFileSync(new URL("../../packages/engine/shared/engine.json", import.meta.url), "utf8"));
 writeFileSync(join(out, "mcp.json"), JSON.stringify(mcp));
 writeFileSync(join(out, "package.json"), '{"type":"module"}');

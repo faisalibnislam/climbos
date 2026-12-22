@@ -1,7 +1,7 @@
 // Social ads, posts, banners, profiles and prototypes played by the runner in WebKit. No real Claude and no network.
 import { readFileSync } from "node:fs";
 import { feedActs, KINDS, kindOf, newRun, personas, screenActs, startable, type Block, type Brain, type Device, type Persona, type Reply, type Request, type Run, type Setup, type Subject, type Visit } from "@climbos/engine";
-import { SCENE_HOST, SCENE_URL, type Scene } from "@climbos/scenes";
+import { scene as draw, SCENE_HOST, SCENE_URL, type Scene } from "@climbos/scenes";
 import sharp from "sharp";
 import type { Browser } from "playwright";
 import { afterAll, afterEach, beforeAll, describe, expect, test, vi } from "vitest";
@@ -153,11 +153,25 @@ describe("social tests in the runner", () => {
   test("a video ad shows its frames", async () => {
     const { run, screens } = await play(setupFor(film), { "clip.mp4": CLIP });
     expect(run.status).toBe("finished");
+    expect(run.audit!.checks.find((c) => c.id === "speech")).toMatchObject({ result: "notChecked", detail: "What is said wasn’t written out.", weight: 0 });
     const { scene } = screens[0]!, frames = [...scene.files.keys()].filter((k) => k.startsWith("/f/v/"));
     expect(frames).toEqual([0, 1, 2, 3, 6].map((at) => `/f/v/${at}.jpg`));
     const { scene: watched, asked } = counted(scene);
     await on(watched, "desktop", async (b) => { expect(await b.run<number>(`return [...document.images].filter((i) => i.src.includes("/f/v/") && i.naturalWidth === 320).length`)).toBe(5); }, "/own/watch");
     expect(asked).toEqual(expect.arrayContaining(frames));
+  }, 60_000);
+
+  test("words climbOS wrote out are read by viewers with the sound on, and named in the checks", async () => {
+    const words = `We come today, and ${"we tidy up after ourselves, ".repeat(12)}always.`, said = JSON.stringify([{ from: 0, to: 3, text: words.slice(0, 150) }, { from: 3, to: 6, text: words.slice(150) }]);
+    const files = [...(await subjectFiles(film, async () => CLIP)), { name: "speech.json", mime: "application/json", bytes: new TextEncoder().encode(said), from: "clip.mp4" }];
+    const check = async (subject: Subject) => (await subjectAuditor(engine, Object.assign((d: Device) => draw(subject, files, d), { files }), KINDS[subject.type]!, subject)(setupFor(subject), () => {}, new AbortController().signal)).audit.checks.find((c) => c.id === "speech");
+    const got = await check(film);
+    expect(got).toMatchObject({ result: "pass", area: "creative" });
+    expect(got!.detail).toMatch(/^climbOS wrote out what is said: “We come today, and we tidy.*…”$/);
+    expect(got!.detail.length).toBeLessThan(250);
+    expect(await check({ ...film, fields: { ...film.fields, speech: "My own words" } })).toBeUndefined();
+    const pages = [...draw(film, files, "phone").files.values()].filter((f) => f.mime.startsWith("text/html")).map((f) => new TextDecoder().decode(f.bytes)).join("");
+    expect(pages).toContain("We come today, and we tidy up");
   }, 60_000);
 
   test("everyone meets their own feed, and another runner shows the rest the same one", async () => {

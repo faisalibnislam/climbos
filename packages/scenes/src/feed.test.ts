@@ -1,6 +1,9 @@
+import { readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { BUTTONS, FEED, FEED_STYLES, feedActs, graphemes, POST_LIMITS, type Device, type FeedStyle, type Subject, type SubjectFile, type Visit } from "@climbos/engine";
-import { feedBank, feedPosition, namesBrand, REAL_BRANDS, scene, type Cue, type Scene, type SceneFile } from "./index.ts";
+import { feedBank, feedPosition, lendPhotos, namesBrand, REAL_BRANDS, scene, type Cue, type Scene, type SceneFile } from "./index.ts";
+import { pictureOf } from "./feed-art.ts";
+import { pictureSize } from "./picture.ts";
 import { jpeg, png } from "./pictures.fixture.ts";
 import BANK from "./feed-bank.json" with { type: "json" };
 
@@ -200,7 +203,7 @@ describe("the feed", () => {
         expect(html).not.toMatch(/Larkfield spring ad|clip\.mp4/);
         for (const m of html.matchAll(/border-radius:(\d+)px/g)) expect(Number(m[1])).toBeLessThanOrEqual(12);
       }
-      for (const [path, f] of s.files) if (f.mime === "image/svg+xml") { expect(path).toMatch(/^\/f\/b\//); expect(new TextDecoder().decode(f.bytes).replace("http://www.w3.org/2000/svg", "")).not.toMatch(/<script|href|https?:|url\(| on\w+=/); }
+      for (const [path, f] of s.files) if (f.mime === "image/svg+xml") { expect(path).toMatch(/^\/f\/b\//); expect(new TextDecoder().decode(f.bytes).replace("http://www.w3.org/2000/svg", "").replace(/ href="data:image\/jpeg;base64,[\w+/=]*"/, "")).not.toMatch(/<script|href|https?:|url\(| on\w+=/); }
     }
   });
 });
@@ -403,5 +406,26 @@ describe("the made-up posts", () => {
     expect(namesBrand(all, "")).toBe(false);
     expect(all).not.toMatch(/\b(?:instagram|facebook|tiktok|linkedin|twitter|threads|snapchat|pinterest|reels?|tweets?|x\.com)\b/i);
     expect(all).not.toMatch(/\b(he|she|his|her|hers|him|himself|herself|man|woman|men|women|mum|dad|mother|father|wife|husband|girl|boy|guys|lady|ladies|male|female|gender|income|salary|wage|wages|payroll|rich|poor)\b/i);
+  });
+});
+
+describe("the photographs", () => {
+  const folder = new URL("../photos/", import.meta.url), names = readdirSync(folder).map((f) => f.replace(/\.jpg$/, "")), read = (name: string) => new Uint8Array(readFileSync(new URL(`${name}.jpg`, folder)));
+  it("gives every made-up post one of its own within its feed, and leaves none unused", () => {
+    const all = Object.values(BANK).map((posts) => posts.map((p) => p.photo));
+    for (const style of all) { expect(new Set(style).size).toBe(style.length); expect(style.filter((p) => !names.includes(p))).toEqual([]); }
+    expect(names.filter((n) => !all.flat().includes(n))).toEqual([]);
+    for (const n of names) expect(pictureSize(read(n), "image/jpeg"), n).toMatchObject({ width: 800, height: 800 });
+  });
+  it("shows the photograph once lent, in the same shape as the drawing, and closer in for a post's next pictures", () => {
+    const text = (nth = 0, photo = "mug") => new TextDecoder().decode(pictureOf({ draw: "mug", tone: 0, photo }, 1.91, 0, nth).bytes), drawing = text();
+    lendPhotos((n) => (n === "mug" ? read(n) : null));
+    try {
+      expect(text()).toContain(`href="data:image/jpeg;base64,${Buffer.from(read("mug")).toString("base64")}"`);
+      expect(text().slice(0, 200)).toBe(drawing.slice(0, text().indexOf(">") + 1) + text().slice(text().indexOf(">") + 1, 200));
+      expect(new Set([0, 1, 2, 3].map((n) => text(n).split(">")[0])).size).toBe(4);
+      expect(text(0, "none-such")).toBe(drawing);
+    } finally { lendPhotos(() => null); }
+    expect(text()).toBe(drawing);
   });
 });

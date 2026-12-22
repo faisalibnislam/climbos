@@ -285,12 +285,12 @@ export function howPlayed(run: Run, maker: string): string | null {
   const subject = run.setup.subject, kind = kindOf(run.setup), engine = "ran in Safari’s engine";
   if (!subject || !kind.scene) return null;
   if (kind.live?.(subject)) return `The prototype ${engine}, opened from its share link. ${maker} stopped every final button, so nothing was bought, sent or signed up for.`;
-  if (kind.scene === "feed") return `The feed and its other posts are made up, and it ${engine}. No real network was opened, and nothing was posted, liked or shared there.${readPost(subject).video ? " The video was shown as still pictures with its captions, not played." : ""}`;
+  if (kind.scene === "feed") return `The feed and its other posts are made up, and it ${engine}. No real network was opened, and nothing was posted, liked or shared there.${readPost(subject).video ? " The video was shown as still pictures with its captions, not played. Viewers who turned the sound on read its words, where those were typed or could be written out." : ""}`;
   if (kind.scene === "article") return `The article and its other ads are made up, and it ${engine}. No real ad was clicked.`;
   if (kind.scene === "profile") return `The profile was redrawn from its words and pictures, and it ${engine}. No real account was opened, and nobody was followed or sent a message.`;
   if (kind.scene === "board") return `The job site and its other posts are made up, and it ${engine}. No real job site was opened, and nobody applied for anything.`;
   if (kind.type === "appListing") return `The app store and its other apps are made up, and it ${engine}. No real store was opened, and nothing was installed.`;
-  if (kind.type === "youtube") return `The video app and its other videos are made up, and it ${engine}. No real video app was opened.${subject.files.some((f) => isVideo(f.mime)) ? " The video was shown as still pictures with its captions, not played." : ""}`;
+  if (kind.type === "youtube") return `The video app and its other videos are made up, and it ${engine}. No real video app was opened.${subject.files.some((f) => isVideo(f.mime)) ? " The video was shown as still pictures with its captions, not played. Viewers who turned the sound on read its words, where those were typed or could be written out." : ""}`;
   if (kind.type === "aiAnswer") return `Each buyer’s question was put to an AI assistant, and its answer was shown as plain text on a page that ${engine}. No link in it was opened.`;
   if (kind.type === "brandVoice") return `The pieces were shown as plain text, without their design, on a page that ${engine}. No link in them was opened.`;
   if (kind.type === "support") return `Each customer read one exchange as plain text, on a page that ${engine}. Nobody was written to.`;

@@ -52,7 +52,7 @@ function Creative({ s, feed, ad, version, change, onAdd, remove, retry }: { s: D
       {hasVideo(s) && <>
         <p>People first see the video without sound, as in most feeds. Captions are what they read.</p>
         <LongText label="Captions" note="Paste the captions, or the text of an .srt or .vtt file. Viewers see them with the sound off." value={fields.captions ?? ""} onChange={field("captions")} />
-        <LongText label="What is said" note="Type the words spoken. climbOS doesn’t listen to the video, so only viewers who turn the sound on get what you type here." value={fields.speech ?? ""} onChange={field("speech")} />
+        <LongText label="What is said" note="Leave this empty and climbOS writes out the words itself. Only viewers who turn the sound on get them." value={fields.speech ?? ""} onChange={field("speech")} />
       </>}
       {ad && <div className="grid gap-3 sm:grid-cols-2">
         <Labelled title="Headline (optional)" count={limits && long > 0 && <Count n={long} of={limits.headline} over={long > limits.headline} />}><Field label="Headline" placeholder="Such as Dry feet all winter" maxLength={300} value={fields.headline ?? ""} onChange={field("headline")} /></Labelled>

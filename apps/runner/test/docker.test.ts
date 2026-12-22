@@ -51,3 +51,11 @@ test("every workspace package the runner needs, followed down, is copied into th
   expect(needed.filter((folder) => !copied().includes(folder))).toEqual([]);
   expect(needed.filter((folder) => !allowed().includes(folder))).toEqual([]);
 });
+
+test("whisper is built from files with a checksum, and the runner is told where it is", () => {
+  const file = read("Dockerfile");
+  expect([...file.matchAll(/^ADD --checksum=sha256:[0-9a-f]{64} (?:--chmod=644 )?https:/gm)]).toHaveLength(2);
+  expect(file.match(/^ADD /gm)).toHaveLength(2);
+  expect(file).toMatch(/^COPY --from=whisper .*whisper-cli .*ggml-base\.bin .*jfk\.wav \/opt\/whisper\/$/m);
+  expect(file).toContain("WHISPER_BIN=/opt/whisper/whisper-cli WHISPER_MODEL=/opt/whisper/ggml-base.bin");
+});

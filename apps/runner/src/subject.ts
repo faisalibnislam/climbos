@@ -5,12 +5,13 @@ import path from "node:path";
 import { adShown, boardPlace, cutText, dayPath, DECK, docChecks, docScene, everyVisit, exchangeFor, exchangesOf, INBOX, isOffice, isPicture, isVideo, KINDS, kindOf, listingChecks, MOST_SCREENS, PAPER, PDF, piecesOf, PPTX, pressChecks, productChecks, readBanner, readClip, readDoc, readSeries, seriesChecks, supportChecks, USUAL_PAGES, videoChecks, voiceChecks, type Asked, type AuditPage, type Auditor, type Check, type Device, type DocFacts, type Kind, type Setup, type Subject, type SubjectFile } from "@climbos/engine";
 import { contentChecks, emailOf, linksOf, textOf, type Email } from "@climbos/email";
 import { authChecks, type Dns } from "@climbos/email/node";
-import { docFacts, isPdf as isPdfFile, officeRefusal, scene as draw, SCENE_URL, PAGE_PICTURE, PAGE_PIXELS, PAGE_WIDTHS, pictureSize, shelfOf, type Scene, type SceneFile, type SceneOptions } from "@climbos/scenes";
+import { docFacts, isPdf as isPdfFile, officeRefusal, scene as draw, SCENE_URL, speechOf, PAGE_PICTURE, PAGE_PIXELS, PAGE_WIDTHS, pictureSize, shelfOf, type Scene, type SceneFile, type SceneOptions } from "@climbos/scenes";
 import { webkit, type Browser as Engine, type Route } from "playwright";
 import { CloudBrowser } from "./browser.ts";
 import type { Proxy } from "./net.ts";
 import { officeParts, UNREAD_DOC } from "./office.ts";
 import { shrunk, whole } from "./shrink.ts";
+import "./photos.ts";
 import { UNREAD_VIDEO, videoFrames } from "./video.ts";
 import { TimeUp, within } from "./within.ts";
 
@@ -56,7 +57,7 @@ export const subjectAuditor = (engine: Engine, scene: Scene | (((device: Device)
       pages.push({ url: day, title: (await desktop.state()).title, text: cutText((await desktop.run<string>(MESSAGE_TEXT, { parts: message ?? "body" })) ?? "", AUDIT_TEXT), loadSeconds: took });
     }
     signal.throwIfAborted();
-    const checks = [...kind.checks(subject), ...(facts ? docChecks(subject, facts) : []), ...(email ? await emailChecks(email, subject, sending, emails) : []), ...ownChecks(subject, files)];
+    const checks = [...kind.checks(subject), ...(facts ? docChecks(subject, facts) : []), ...(email ? await emailChecks(email, subject, sending, emails) : []), ...ownChecks(subject, files), ...heard(subject, files)];
     signal.throwIfAborted();
     return { audit: { pages, checks }, homeDesktop, homePhone };
   } finally { await Promise.allSettled([desktop.close(), phone.close()]); }
@@ -92,6 +93,13 @@ const sizeOf = (files: SceneFile[], name?: string): [number, number] | null => {
 };
 /** Said in the Checks tab when a video couldn't be read and its thumbnail and title were tested without it. */
 const NO_OPENING = "The video couldn’t be read, so nobody saw its opening.";
+/** What climbOS heard in a video whose words nobody typed, so the team can see what viewers with the sound on were told. */
+function heard(subject: Subject, files: SceneFile[]): Check[] {
+  const video = subject.files.find((f) => isVideo(f.mime));
+  if (!video || subject.fields.speech?.trim() || !files.some((f) => f.from === video.name && f.at !== undefined && !f.late)) return [];
+  const words = speechOf(files, video.name).map((c) => c.text).join(" "), check = { id: "speech", area: "creative", title: "What is said", weight: 0, examples: [] as string[] } as const;
+  return [words ? { ...check, result: "pass", detail: `climbOS wrote out what is said: “${words.length > 200 ? `${cutText(words, 200)}…` : words}”` } : { ...check, result: "notChecked", detail: "What is said wasn’t written out." }];
+}
 /** The free checks of a listing, a video, a set of pieces and support replies. */
 function ownChecks(subject: Subject, files: SceneFile[]): Check[] {
   switch (subject.type) {
@@ -146,10 +154,11 @@ export async function subjectFiles(subject: Subject, get: (asset: string, signal
       if (f !== video) continue;
       const bytes = time > 0 ? await get(f.asset, AbortSignal.any([...(o.signal ? [o.signal] : []), AbortSignal.timeout(time)])) : null;
       o.signal?.throwIfAborted();
-      const thumb = subject.type === "youtube" && readClip(subject).thumb !== null, read = bytes ? await videoFrames(bytes, { signal: o.signal, until }).catch((e: unknown) => { o.signal?.throwIfAborted(); if (thumb) return null; throw e; }) : null;
+      const thumb = subject.type === "youtube" && readClip(subject).thumb !== null, read = bytes ? await videoFrames(bytes, { signal: o.signal, until, listen: !subject.fields.speech?.trim() }).catch((e: unknown) => { o.signal?.throwIfAborted(); if (thumb) return null; throw e; }) : null;
       if (!read) { if (thumb) continue; throw new Error(UNREAD_VIDEO); }
       until += read.waited;
       read.frames.forEach(({ at, jpeg }, i) => out.push({ name: `frame-${i + 1}.jpg`, mime: "image/jpeg", bytes: jpeg, from: f.name, at }));
+      if (read.speech) out.push({ name: "speech.json", mime: "application/json", bytes: new TextEncoder().encode(JSON.stringify(read.speech)), from: f.name });
       if (read.late) out.push({ name: "frame-late.jpg", mime: "image/jpeg", bytes: new Uint8Array(0), from: f.name, late: true });
       continue;
     }
