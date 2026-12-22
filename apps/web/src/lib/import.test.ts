@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { blank, type DraftFile, type DraftSubject } from "@/screens/app";
+import { blank, type Draft, type DraftFile, type DraftSubject } from "@/screens/app";
 import { asCampaign, partOf, withPart } from "@/screens/new-test-campaign";
 import { pickType, subjectStart } from "@/screens/new-test-types";
 import type { Taken } from "./connect";
@@ -43,7 +43,7 @@ test("a social ad gets its words, its name and its picture; a second import swap
 test("a second import leaves nothing of the first: words, display path and website", () => {
   const post = intoDraft(at(subject("socialPost", { fields: { feed: "work" } })), "socialPost", taken({ text: "New soles", fields: { name: "Larkfield" } }), []).subject!;
   expect(intoDraft(at(post), "socialPost", taken({ fields: { name: "Quiet Lamps" } }), []).subject).toMatchObject({ text: "", fields: { feed: "work", name: "Quiet Lamps" } });
-  const first = intoDraft(at(subject("searchAd")), "searchAd", ad, []), d = at(first.subject!, first.address), again = intoDraft(d, "searchAd", taken({ fields: { headlines: "Lamps" } }), []);
+  const first = intoDraft(at(subject("searchAd")), "searchAd", ad, []), d = { ...at(first.subject!), ...first }, again = intoDraft(d, "searchAd", taken({ fields: { headlines: "Lamps" } }), []);
   expect(again.subject!.fields).toEqual({ headlines: "Lamps" }); expect(again.address).toBe("");
   expect(intoDraft(d, "searchAd", taken({ fields: { headlines: "Lamps", finalUrl: "https://lamps.example/a" } }), []).address).toBe("https://lamps.example");
 });
@@ -56,13 +56,13 @@ test("what the person typed or changed after an import stays where the next one 
 });
 test("so it is for emails, also when the first one's file was taken out, and typed words stay", () => {
   const first = intoDraft(at(subject("newsletter")), "newsletter", taken({ files: [eml("e1")] }), [], [mail(1)]), nameless = [{ id: "m9", subject: "No subject", from: "ann@gmail.com", at: 9 }], next = taken({ files: [eml("e2")] });
-  const out = intoDraft(at({ ...first.subject!, files: [] }, first.address), "newsletter", next, [], nameless);
+  const out = intoDraft({ ...at(first.subject!), ...first, subject: { ...first.subject!, files: [] } }, "newsletter", next, [], nameless);
   expect(out.subject).toMatchObject({ title: "", fields: { fromAddress: "ann@gmail.com" } }); expect(out.subject!.fields).not.toHaveProperty("fromName"); expect(out.address).toBe("");
   const typed = intoDraft(at({ ...first.subject!, title: "Mine", fields: { ...first.subject!.fields, preview: "Look", fromName: "Ann" } }), "newsletter", next, [], nameless);
   expect(typed.subject).toMatchObject({ title: "Mine", fields: { preview: "Look", fromName: "Ann", fromAddress: "ann@gmail.com" } });
 });
 test("another kind of test and back, or a campaign, brings nothing of an earlier import back", () => {
-  const first = intoDraft(at(subject("searchAd")), "searchAd", ad, []), d = { ...at(first.subject!, first.address) };
+  const first = intoDraft(at(subject("searchAd")), "searchAd", ad, []), d = { ...at(first.subject!), ...first };
   const back = pickType(pickType(d, "newsletter"), "searchAd"), second = intoDraft(back, "searchAd", taken({ fields: { headlines: "Lamps" } }), []);
   expect(second.subject!.fields).toEqual({ headlines: "Lamps" }); expect(second.address).toBe("");
   const third = pickType(pickType({ ...back, ...second }, "newsletter"), "searchAd"); expect(third.subject!.fields).toEqual({ headlines: "Lamps" }); expect(third.address).toBe("");
@@ -70,6 +70,23 @@ test("another kind of test and back, or a campaign, brings nothing of an earlier
   let c = withPart(asCampaign(blank()), "searchAd", intoDraft(asCampaign(blank()), "searchAd", ad, [])); c = withPart(c, "sequence", intoDraft(c, "sequence", taken({ files: [eml("e1")] }), [], [mail(1)]));
   expect(c.address).toBe("https://shop.example"); c = withPart(c, "searchAd", intoDraft(c, "searchAd", taken({ fields: { headlines: "Lamps", finalUrl: "https://lamps.example/a" } }), []));
   expect(partOf(c, "searchAd").subject.fields).toEqual({ headlines: "Lamps", finalUrl: "https://lamps.example/a" }); expect(c.address).toBe("https://lamps.example"); expect(partOf(c, "sequence").subject.files).toHaveLength(1);
+});
+test("a website an import filled goes with the next import of any kind, unless the person typed or changed it", () => {
+  const boots = taken({ fields: { headlines: "Boots", finalUrl: "https://aaa.example/x" } }), news = taken({ files: [eml("e1")] }), from = (a: string) => [{ id: "m", subject: "Hello", from: a, at: 1 }];
+  const ads = (d: Draft) => ({ ...d, ...intoDraft(d, "searchAd", boots, []) }), mails = (d: Draft, a = "mia@bbb.example") => ({ ...d, ...intoDraft(d, "newsletter", news, [], from(a)) });
+  const one = ads(pickType(blank(), "searchAd")); expect(one.address).toBe("https://aaa.example");
+  // Only looking at another kind changes nothing.
+  const looked = pickType(one, "newsletter"); expect(looked.address).toBe("https://aaa.example");
+  expect(mails(looked).address).toBe("https://bbb.example"); expect(mails(looked, "ann@gmail.com").address).toBe("");
+  // The other way round, and once more.
+  const two = ads(pickType(mails(pickType(blank(), "newsletter")), "searchAd")); expect(two.address).toBe("https://aaa.example"); expect(mails(pickType(two, "newsletter")).address).toBe("https://bbb.example");
+  expect(mails({ ...looked, address: "https://mine.example" }).address).toBe("https://mine.example"); expect(mails({ ...pickType(blank(), "newsletter"), address: "mine.example" }).address).toBe("mine.example");
+});
+test("in a campaign only the ad's import takes the website out", () => {
+  const more = (d: Draft, a: string) => withPart(d, "sequence", intoDraft(d, "sequence", taken({ files: [eml("e1")] }), [], [{ id: "m", subject: "Hello", from: a, at: 1 }]));
+  const lamps = (d: Draft) => withPart(d, "searchAd", intoDraft(d, "searchAd", taken({ fields: { headlines: "Lamps", finalUrl: "https://lamps.example/a" } }), []));
+  const first = more(asCampaign(blank()), "mia@bbb.example"); expect(first.address).toBe("https://bbb.example");
+  expect(more(first, "mia@ccc.example").address).toBe("https://bbb.example"); expect(lamps(first).address).toBe("https://lamps.example"); expect(more(lamps(first), "ann@gmail.com").address).toBe("https://lamps.example");
 });
 test("what an import filled never leaves with the start", () => {
   const d = at(intoDraft(at(subject("socialPost", { fields: { feed: "work" } })), "socialPost", taken({ text: "New soles" }), []).subject!, "shop.example");

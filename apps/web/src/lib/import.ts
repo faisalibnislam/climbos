@@ -63,13 +63,15 @@ export function intoDraft(d: Draft, type: Type, t: Taken, pictures: Stored[], ma
   const files = series ? [...s.files, ...added.map((f, n) => ({ ...f, ...(mails[n] && mails[n].subject !== NO_SUBJECT ? { subject: mails[n].subject } : {}), ...(senders[n]?.fromAddress ? { from: senders[n].fromAddress } : {}) }))].slice(0, SERIES.most)
     : inbox ? added : [...s.files.filter((f) => !imported(f)), ...added];
 
-  const address = left(d.address, old.address), opens = webAddress(fields.finalUrl ?? ""), sender = senders[0]?.fromAddress ?? "";
+  // The website is the whole draft's. In a campaign it is the page the ad opens, so its emails leave it alone.
+  const mayClear = !(series && d.campaign), address = mayClear ? left(d.address, d.filledAddress) : d.address, opens = webAddress(fields.finalUrl ?? ""), sender = senders[0]?.fromAddress ?? "";
   const site = address.trim() ? "" : opens ? `https://${hostOf(opens)}` : sender && !PUBLIC_MAIL.test(sender) ? senderSite(sender) : "";
   const { filled: _, fields: __, ...rest } = s;
   return {
     subject: { ...rest, title: named || title, text: text || left(s.text, old.text), files, ...(Object.keys(fields).length ? { fields } : {}), origin: t.origin,
-      ...(series ? {} : { filled: { ...(named ? { title: named } : {}), ...(text ? { text } : {}), ...(Object.keys(put).length ? { fields: put } : {}), ...(site ? { address: site } : {}) } }) },
+      ...(series ? {} : { filled: { ...(named ? { title: named } : {}), ...(text ? { text } : {}), ...(Object.keys(put).length ? { fields: put } : {}) } }) },
     ...((site || address) !== d.address ? { address: site || address } : {}),
+    ...(mayClear || site ? { filledAddress: site || undefined } : {}),
   };
 }
 
