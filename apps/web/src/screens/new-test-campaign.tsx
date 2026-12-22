@@ -162,8 +162,8 @@ export function CampaignForm({ d, set }: { d: Draft; set: (part: Partial<Draft>)
               <div className="flex items-center gap-2.5 border-b border-line px-4 py-3"><Icon name="bullhorn" size={14} className="text-fg-2" /><span className="font-medium">Whole campaign</span></div>
               <dl className="grid grid-cols-[88px_minmax(0,1fr)] gap-x-3 gap-y-2 px-4 py-3 text-meta">
                 <dt className="text-fg-2">The ad</dt><dd>{social ? "Social ad" : "Search ad"}</dd>
-                <dt className="text-fg-2">The page</dt><dd className={opens ? "truncate" : "text-fg-3"}>{opens ? `${hostOf(opens)}${new URL(opens).pathname.replace(/\/$/, "")}` : "Not chosen yet"}</dd>
-                <dt className="text-fg-2">The emails</dt><dd className={letters ? undefined : "text-fg-3"}>{letters ? plural(letters, "email") : "Nothing added yet"}</dd>
+                <dt className="text-fg-2">The page</dt><dd className={opens ? "truncate" : "text-fg-2"}>{opens ? `${hostOf(opens)}${new URL(opens).pathname.replace(/\/$/, "")}` : "Not chosen yet"}</dd>
+                <dt className="text-fg-2">The emails</dt><dd className={letters ? undefined : "text-fg-2"}>{letters ? plural(letters, "email") : "Nothing added yet"}</dd>
                 <dt className="text-fg-2">People</dt><dd>{count} from {group.name}</dd>
                 <dt className="text-fg-2">Devices</dt><dd>{title("devices", plays.devices)}</dd>
               </dl>

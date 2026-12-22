@@ -258,7 +258,7 @@ function ThreadCard({ thread: t, data, focused }: { thread: Thread; data: Data; 
 
 function CommentRow({ comment: x, data }: { comment: Thread["comments"][number]; data: Data }) {
   const { team } = useApp(), by = data.people.find((p) => p.id === x.by), [editing, setEditing] = useState(false), [deletes, setDeletes] = useState(false), { busy, error, act } = useAct();
-  if (x.deleted) return <li className="pl-8 text-meta italic text-fg-3">Comment deleted</li>;
+  if (x.deleted) return <li className="pl-8 text-meta italic text-fg-2">Comment deleted</li>;
   const mine = x.by === data.me, name = by?.name ?? "Someone who left";
   return (
     <li className="flex gap-2">
@@ -266,7 +266,7 @@ function CommentRow({ comment: x, data }: { comment: Thread["comments"][number];
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
         <div className="flex items-baseline gap-1.5">
           <span className="truncate font-medium">{name}</span>
-          <span className="shrink-0 text-caption text-fg-3">{when(x.createdAt)}{x.editedAt ? " · edited" : ""}</span>
+          <span className="shrink-0 text-caption text-fg-2">{when(x.createdAt)}{x.editedAt ? " · edited" : ""}</span>
           {(mine || data.manages) && !editing && <span className="ml-auto"><Menu trigger={<IconButton name="ellipsis" kind="ghost" title="More" className="!size-6" disabled={busy} />} items={[
             ...(mine ? [{ title: "Edit", icon: "pen" as IconName, onClick: () => setEditing(true) }] : []),
             { title: "Delete…", icon: "trash" as IconName, danger: true, onClick: () => setDeletes(true) },
@@ -331,7 +331,7 @@ function Composer({ people, send, placeholder, small, focus, initial, label = "S
       )}
       {(body.trim() || onCancel) && (
         <div className="flex items-center justify-end gap-2">
-          {body.length > LONGEST - 500 && <span className="mr-auto text-caption tabular-nums text-fg-3">{body.length} of {LONGEST}</span>}
+          {body.length > LONGEST - 500 && <span className="mr-auto text-caption tabular-nums text-fg-2">{body.length} of {LONGEST}</span>}
           {onCancel && <Button size="small" kind="ghost" onClick={onCancel}>Cancel</Button>}
           <Button size="small" kind="primary" disabled={!body.trim() || busy} onClick={submit}>{busy ? "Sending…" : label}</Button>
         </div>
@@ -364,7 +364,7 @@ export function Bell() {
               <span className="flex min-w-0 flex-1 flex-col gap-0.5">
                 <span className="truncate">{n.kind === "search" ? <><span className="font-medium">{n.count === 1 ? "A new match" : `${n.count} new matches`}</span> for a kept search</> : <><span className="font-medium">{n.by.name}</span> {NEWS[n.kind]}</>}</span>
                 {n.text && <span className="line-clamp-2 text-meta text-fg-2">{n.text}</span>}
-                <span className="truncate text-caption text-fg-3">{n.host} · {when(n.at)}</span>
+                <span className="truncate text-caption text-fg-2">{n.host} · {when(n.at)}</span>
               </span>
               {!n.read && <span className="mt-1.5 size-2 shrink-0 rounded-full bg-sage"><span className="sr-only">Unread</span></span>}
             </button>
