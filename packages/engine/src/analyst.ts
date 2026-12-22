@@ -79,13 +79,13 @@ function moreRules(kind: Kind, run: Run): string[] {
   const { subject, translated } = run.setup, rules: string[] = [];
   if (subject && kind.type === "sequence") {
     const days = readSeries(subject).gaps.at(-1) ?? 0;
-    rules.push(`These emails were sent in this order ${days ? `over ${days} day${days === 1 ? "" : "s"}` : "on one day"}. Say where interest dropped, and name any email that repeats or contradicts an earlier one, quoting both.`);
+    rules.push(`These emails were sent in this order ${days ? `over ${days} day${days === 1 ? "" : "s"}` : "on one day"}. Say where interest dropped, and name any email that repeats or contradicts an earlier one, quoting both.`, "Earlier emails stay in the inbox even after someone deleted them. The study does that, so it's never a finding.");
     const tired = completed(run).filter((v) => outOfPatience(v, readSeries(subject).gaps.length)).map((v) => v.id);
     if (tired.length) rules.push(`${tired.join(", ")} ran out of patience and stopped opening the later emails. That was their own choice and not a limit of the study, and they didn't unsubscribe.`);
   }
   if (subject && kind.type === "aiAnswer") {
     const { brand, category } = readAsk(subject), s = answerSummary(run);
-    rules.push(`“${brand}” hopes to be named when people ask about ${category || "what it does"}.${s ? ` It was named in ${s.named} of ${s.asked} answers.${s.mayMiscount ? ` “${brand}” is also an everyday word, so that count may be off: check it against the answers.` : ""}` : ""} Say how the answers describe it, who was recommended instead and for what stated reason, quoting the answers. The answers are one assistant's on one day: don't say what other assistants would answer, and don't say the brand "ranks" anywhere.`);
+    rules.push(`“${brand}” hopes to be named when people ask about ${category || "what it does"}.${s ? ` It was named in ${s.named} of ${s.asked} answers.${s.mayMiscount ? ` “${brand}” is also an everyday word, so that count may be off: check it against the answers.` : ""}${s.leftOut.length ? ` ${s.leftOut.length === 1 ? "1 person was" : `${s.leftOut.length} people were`} left out because the assistant gave them no answer. They asked: ${quoted(s.leftOut.map((p) => cutText(p.question, 300)))}. Say so in the summary, and never count that as not being named.` : ""}` : ""} Say how the answers describe it, who was recommended instead and for what stated reason, quoting the answers. The answers are one assistant's on one day: don't say what other assistants would answer, and don't say the brand "ranks" anywhere.`);
   }
   if (subject && (kind.type === "brandVoice" || kind.type === "support")) {
     const own = rulesOf(subject), one = kind.type === "support" ? "reply" : "piece";

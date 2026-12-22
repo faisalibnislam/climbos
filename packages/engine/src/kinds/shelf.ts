@@ -32,7 +32,7 @@ export const appListing: Kind = {
   studyName: "app search study", act: reworded(text.act, inStore),
   interview: asks("How likely they are to open it another time", "Whether they would get it: now, maybe later, unlikely or no"),
   parts: ["title", "icon", "screenshots", "description"],
-  caveat: "Simulated shoppers are good at finding problems. They don’t predict installs or ratings.",
+  caveat: "Simulated shoppers are good at finding problems. They don’t predict installs or ratings. The icon under test is the only real one among drawings, so it catches the eye more than it would in a real app store, and the share who opened it is likely too high.",
   says: {
     technology: ["You find apps hard and don't know many common symbols, such as a three-line menu icon.", "You manage the apps you know, but unusual layouts and jargon slow you down.", "You find and install apps without trouble.", "You know how app stores work and compare a few apps before you pick."],
     trust: ["You trust apps easily.", "You trust an app that looks decent.", "You want signs that the maker is real before you install anything.", "You are suspicious of every app until it proves itself."],
@@ -69,7 +69,7 @@ export const youtube: Kind = {
   studyName: "viewing study", act: reworded(text.act, inApp),
   interview: asks("How likely they are to open another one from the same people", "Whether they would watch it: now, maybe later, unlikely or no"),
   parts: ["title", "thumbnail", "opening", "description"],
-  caveat: "Simulated viewers are good at finding problems. They don’t predict views, click-through rate or watch time.",
+  caveat: "Simulated viewers are good at finding problems. They don’t predict views, click-through rate or watch time. The thumbnail under test is the only real one among drawings, so it catches the eye more than it would in a real video app, and the share who opened it is likely too high.",
   says: {
     technology: ["You find apps hard and don't know many common symbols, such as a three-line menu icon.", "You manage the apps you know, but unusual layouts and jargon slow you down.", "You find your way around most apps without trouble.", "You know how apps pick what they suggest to you."],
     trust: ["You trust what you watch easily.", "You trust a channel that looks decent.", "You want signs that a channel knows its subject before you trust it.", "You are suspicious of every title until the video proves it."],

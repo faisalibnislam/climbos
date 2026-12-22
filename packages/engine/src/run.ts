@@ -1,9 +1,12 @@
 // Carries out one test: checks the site, sends the visitors, then writes the report.
 import { Analyst, problemId } from "./analyst.ts";
 import { kindOf, type Kind } from "./kinds/index.ts";
-import { type Brain, ClaudeError, type Waits, dollars, type Reply, type Request } from "./claude.ts";
+import { askAssistant, NoAnswer } from "./answer.ts";
+import { type Brain, chatApp, ClaudeError, NOT_BY_CHAT, type Waits, dollars, type Reply, type Request } from "./claude.ts";
 import { ENGINE_VERSION, promptsMark } from "./prompts.ts";
+import { cutText } from "./post.ts";
 import { settle } from "./settle.ts";
+import { countryCode } from "./traffic.ts";
 import { completed, deviceFor, isComplete, newVisit, slimVisit, type Analysis, type Audit, type Leaning, type Run, type Setup, type Subject, type Visit } from "./types.ts";
 import { playVisit, type Browsers } from "./visitor.ts";
 
@@ -106,8 +109,35 @@ export class RunEngine {
   }
   private keep(v: Visit) { const copy = structuredClone(v); void this.queue(() => this.tools.store.visit(copy)); }
 
+  /**
+   * Asks the assistant each person's question, one after the other, and stores each answer before the next is paid for. Nobody who has an answer
+   * is asked again, so a restart goes on where it stopped. Finish and stop both end it. Someone who got no answer is left out, their visit marked
+   * as failed, and the rest go on while at least half of them can have one. Any other failure is the caller's.
+   */
+  private async askFor(list: Visit[]) {
+    const { run } = this, { setup } = run, { signal } = this.visitors, kind = kindOf(setup);
+    if (!kind.asks) return;
+    for (const [n, v] of list.entries()) {
+      if (run.answers?.[v.id] || "failed" in v.status) continue;
+      await this.at({ stage: "understanding", detail: `Asking the assistant: ${n + 1} of ${list.length}` });
+      const question = v.situation.trim() || usualReason(kind, setup.subject);
+      try {
+        const asked = await askAssistant(this.brain, setup.prepareModel ?? setup.reportModel, question, { country: countryCode(v.persona.country) ?? undefined, signal });
+        run.answers = { ...run.answers, [v.id]: asked };
+      } catch (e) {
+        if (!(e instanceof NoAnswer)) throw e;
+        Object.assign(v, { situation: question, status: { failed: { _0: e.message } } });
+        if (list === run.visits) this.keep(v);
+        const lost = list.filter((x) => "failed" in x.status && !run.answers?.[x.id]).length;
+        if (lost * 2 > list.length) throw new Error(`The assistant left ${lost} of ${list.length} questions without an answer, so the test stopped. The last one was “${cutText(question.replace(/\s+/g, " "), 300)}” ${e.message}`);
+      }
+      await this.save();
+    }
+  }
+
   private async visit() {
     const { run } = this, { signal } = this.all;
+    if (kindOf(run.setup).asks && [run.setup.visitorModel, run.setup.reportModel, run.setup.prepareModel ?? ""].some(chatApp)) throw new ClaudeError(NOT_BY_CHAT);
     if (!run.audit || !run.site) {
       const kind = kindOf(run.setup);
       await this.at({ stage: "checking", detail: kind.type === "website" ? "Opening the site" : `Opening the ${kind.noun}` });
@@ -123,6 +153,7 @@ export class RunEngine {
       }
       run.site = site;
     }
+    await this.askFor(run.visits);
     await this.at({ stage: "visiting" });
     signal.throwIfAborted();
     try { await this.sendVisitors(run.visits, (v) => this.keep(v)); } catch (e) { if (!(e instanceof Stopped) || signal.aborted) throw e; }
@@ -148,6 +179,7 @@ export class RunEngine {
         for (const v of confirm.visits) v.situation ||= reasons.get(v.id) ?? usualReason(kind, run.setup.subject);
         await this.save();
       }
+      await this.askFor(confirm.visits);
       // Stored with the rest of the run once each visit ends, rather than one visit at a time.
       await this.sendVisitors(confirm.visits, () => {});
     } catch (e) {

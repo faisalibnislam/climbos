@@ -47,10 +47,19 @@ describe("the writer of the new types' reports", () => {
     expect(told).not.toMatch(/in the support reply: |not its design/);
     for (const r of await played(s)) expect(r).not.toMatch(/\bbot\b|chatbot|first names/i);
   });
+  it("knows that the marks in a support text are the study's, and so does the customer", async () => {
+    const s = subject("support", { text: "=== Exchange 1 ===\nWhere is order [number]?\n--- reply ---\nHi [name], it left today." });
+    expect(await analyse(as(s, ["/"]))).toContain("Words in square brackets, such as [name] or [number], stand for personal details the study took out. In the real message the details were there, so never report the marks or call the reply a template because of them.");
+    expect(E.KINDS.support!.study).toContain("Words in square brackets, such as [name] or [number], stand for personal details the study took out. In the real message the details were there, so read them as if they were.");
+    for (const type of ["brandVoice", "aiAnswer", "sequence"] as const) expect(E.KINDS[type]!.study).not.toContain("[name]");
+  });
   it("knows the brand an answer should name, which no buyer does before the end", async () => {
     const s = subject("aiAnswer", { fields: { category: "payroll", rivals: "Bolting" } }), answer = (words: string): E.Asked => ({ question: "Which payroll?", answer: words, sources: [], searches: 0, at: "2026-12-22T10:00:00Z", model: "m" });
-    const told = await analyse(as(s, ["/"], { answers: Object.fromEntries(ids.map((id, i) => [id, answer(i ? "Take Bolting because it is quick" : "Take Tidewell")])) }));
-    expect(told).toContain(`- “Tidewell” hopes to be named when people ask about payroll. It was named in 1 of ${ids.length} answers. Say how the answers describe it, who was recommended instead and for what stated reason, quoting the answers. The answers are one assistant's on one day: don't say what other assistants would answer, and don't say the brand "ranks" anywhere.\n`);
+    const told = await analyse(as(s, ["/"], { answers: Object.fromEntries(run.visits.map((v, i) => [v.id, answer(i ? "Take Bolting because it is quick" : "Take Tidewell")])) }));
+    expect(told).toContain(`- “Tidewell” hopes to be named when people ask about payroll. It was named in 1 of ${run.visits.length} answers. Say how the answers describe it, who was recommended instead and for what stated reason, quoting the answers. The answers are one assistant's on one day: don't say what other assistants would answer, and don't say the brand "ranks" anywhere.\n`);
+    // The one whose visit failed got no answer here: not the same as an answer that doesn't name it.
+    const lost = await analyse(as(s, ["/"], { answers: Object.fromEntries(ids.map((id) => [id, answer("Take Tidewell")])), visits: run.visits.map((v) => ({ ...v, situation: "Which\npayroll?" })) }));
+    expect(lost).toContain(`named in ${ids.length} of ${ids.length} answers. 1 person was left out because the assistant gave them no answer. They asked: “Which payroll?”. Say so in the summary, and never count that as not being named. Say how`);
     for (const w of ["Take Bolting because it is quick", "the answer named it: no", "Someone who didn't notice the brand can't judge it."]) expect(told).toContain(w);
     expect(told).not.toContain("owns the AI answer");
     const [first, last] = await played(s);
@@ -89,6 +98,8 @@ describe("the writer of the new types' reports", () => {
     const told = await analyse(r);
     expect(told).toContain("Email 1, day 0: “Welcome”\nEmail 2, day 2: “Three tips”\nEmail 3, day 5: nobody opened it");
     expect(told).toContain("- These emails were sent in this order over 5 days. Say where interest dropped, and name any email that repeats or contradicts an earlier one, quoting both.\n");
+    expect(told).toContain("- Earlier emails stay in the inbox even after someone deleted them. The study does that, so it's never a finding.\n");
+    expect(await analyse(as(subject("productEmail"), ["/"]))).not.toContain("Earlier emails stay");
     expect(told).toContain("\n  in the inbox: opened emails 1 and 2");
     expect(told).not.toContain("\n  inbox: ");
     expect(await analyse(as(subject("productEmail"), ["/", "/email"]))).toContain("\n  inbox: ");
