@@ -52,7 +52,7 @@ describe("how long someone lasts in a document", () => {
 });
 
 describe("whether a job post was ever on someone's screen", () => {
-  const own = 'a[href$="/job/own"]';
+  const own = '.row:has(a[href$="/job/own"]),a[href$="/job/own"]';
   it("is looked for on every screen until it was there", async () => {
     const { visit, looked } = await played("jobPost", one.persona, [down, down], [false, true]);
     expect([visit.onScreen, looked]).toEqual([true, [own, own]]);

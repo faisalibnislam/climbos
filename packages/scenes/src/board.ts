@@ -15,11 +15,16 @@ h1{margin:0 0 4px;font-size:24px;line-height:1.25}
 .count{margin:0 0 16px;color:#5c6068;font-size:15px}
 .jobs{list-style:none;margin:0;padding:0}
 .jobs li{margin:0 0 12px}
-.job{display:block;padding:16px 18px;background:#fff;border:1px solid #dfe1e6;border-radius:10px;color:inherit;text-decoration:none}
-.job h2{margin:0 0 2px;font-size:18px;line-height:1.3;color:#1a5fd0}
-.job p{margin:0;font-size:15px}
-.job .place,.job .pay{color:#5c6068}
-.job .sum{margin-top:8px;font-size:14px;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+.row{position:relative;padding:16px 18px;background:#fff;border:1px solid #dfe1e6;border-radius:10px}
+/* The link is the title alone, which is what its heading reads, and it takes a click anywhere on its row. */
+.job{color:inherit;text-decoration:none}
+.job::after{content:"";position:absolute;inset:0;border-radius:10px}
+.job:focus-visible{outline:2px solid transparent}
+.job:focus-visible::after{outline:auto -webkit-focus-ring-color}
+.row h2{margin:0 0 2px;font-size:18px;line-height:1.3;color:#1a5fd0}
+.row p{margin:0;font-size:15px}
+.row .place,.row .pay{color:#5c6068}
+.row .sum{margin-top:8px;font-size:14px;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
 .post{padding:24px;background:#fff;border:1px solid #dfe1e6;border-radius:10px}
 .facts p{margin:0 0 2px}
 .go{margin:16px 0 0}
@@ -32,7 +37,7 @@ h1{margin:0 0 4px;font-size:24px;line-height:1.25}
 /* The list runs the way its words do. A line in another direction reads its own way, and stays beside its mark. */
 .words li{margin:4px 0;unicode-bidi:plaintext;text-align:match-parent}
 .note{color:#5c6068;font-size:14px}
-@media(max-width:480px){main{padding:16px 12px 32px}.bar a{padding:12px}.job{padding:14px}.post{padding:18px 16px}h1{font-size:21px}.job .sum{display:block}}
+@media(max-width:480px){main{padding:16px 12px 32px}.bar a{padding:12px}.row{padding:14px}.post{padding:18px 16px}h1{font-size:21px}.row .sum{display:block}}
 `;
 const HOURS = { full: "Full-time", part: "Part-time", contract: "Contract", "": "" } as const;
 type Post = OtherJob & { path: string; hours: string };
@@ -65,11 +70,13 @@ export function boardScene(subject: Subject, _device: Device, place: number): Sc
     summary: jobLead(job.text, Math.max(...jobs.map((j) => j.summary.length))), body: job.text, path: BOARD.own, hours: HOURS[job.hours],
   };
   const all = [...others.slice(0, at), mine, ...others.slice(at)], files = new Map<string, SceneFile>();
-  const row = (p: Post) => `<li><a class="job" href="${p.path}"><h2 dir="auto">${escape(p.title)}</h2><p class="co" dir="auto">${escape(p.company)}</p>${line("place", placeLine(p))}${line("pay", p.pay)}<p class="sum" dir="auto">${escape(p.summary)}</p></a></li>`;
+  const row = (p: Post) => `<li><div class="row"><h2 dir="auto"><a class="job" href="${p.path}">${escape(p.title)}</a></h2><p class="co" dir="auto">${escape(p.company)}</p>${line("place", placeLine(p))}${line("pay", p.pay)}<p class="sum" dir="auto">${escape(p.summary)}</p></div></li>`;
   const stop = (title: string, says: string) => pageFile(doc(title, CSS, `<main class="done"><p>${escape(says)}</p><nav aria-label="Job site"><a class="btn" href="${BOARD.list}">Back to results</a></nav></main>`));
   for (const p of all) {
     const { sheets, total } = textDoc(p.body), go = `<p class="go"><a class="btn" href="${p.path}/apply">Apply</a><a class="btn line" href="${p.path}/save">Save</a></p>`;
-    files.set(p.path, pageFile(doc(`${p.title}, ${p.company}`, CSS, `${bar(`<a href="${BOARD.list}">Back to results</a>`)}<main><div class="post"><h1 dir="auto">${escape(p.title)}</h1><div class="facts"><p dir="auto"><a href="${p.path}/company">${escape(p.company)}</a></p>${line("place", placeLine(p))}${line("pay", p.pay)}${line("hours", p.hours)}</div>${go}<div class="words">${wordsOf(sheets.flatMap((s) => s.blocks))}${total > sheets.length ? `<p class="note">The rest of this post isn’t shown.</p>` : ""}</div>${go}</div></main>`)));
+    // The same two at the end, for the eye: a screen reader and the Tab key meet them once.
+    const again = go.replace(">", ` aria-hidden="true">`).replaceAll("<a ", `<a tabindex="-1" `);
+    files.set(p.path, pageFile(doc(`${p.title}, ${p.company}`, CSS, `${bar(`<a href="${BOARD.list}">Back to results</a>`)}<main><div class="post"><h1 dir="auto">${escape(p.title)}</h1><div class="facts"><p dir="auto"><a href="${p.path}/company">${escape(p.company)}</a></p>${line("place", placeLine(p))}${line("pay", p.pay)}${line("hours", p.hours)}</div>${go}<div class="words">${wordsOf(sheets.flatMap((s) => s.blocks))}${total > sheets.length ? `<p class="note">The rest of this post isn’t shown.</p>` : ""}</div>${again}</div></main>`)));
     files.set(`${p.path}/apply`, stop("Apply", "The study stops here. Count your application as started."));
     files.set(`${p.path}/save`, stop("Saved", "Saved."));
     files.set(`${p.path}/company`, stop(p.company, "The study stops here. There is no more to see about this company."));

@@ -4,7 +4,7 @@ import { block, dial, escapeHtml as e, figureCss, one, pct, portrait, reportWord
 import { adSummary, adVersusFigures, grasped, judged, noGrade, readAd } from "./ad.ts";
 import { alikeInList, boardVersus, boardVersusFigures } from "./docActs.ts";
 import { inboxSummary, inboxVersusFigures } from "./inbox.ts";
-import { kindOf } from "./kinds/index.ts";
+import { kindOf, leaveTitle } from "./kinds/index.ts";
 import { cutText, readPost } from "./post.ts";
 import { pageCss, type Brand } from "./report.ts";
 import { scorecard, stats } from "./scoring.ts";
@@ -206,7 +206,7 @@ export function versusFigures(a: Run, b: Run, relation: Relation, from?: FaceSou
   const side = (r: Run, name: string) => `<div>${gradeOf(r)}<div><h2>${e(name)}</h2>${under(w.under(r, [a, b]), w.scene)}<p>${e(r.analysis!.headline)}</p></div></div>`;
   const rows = v.rows.map((r) => `<div><span>${e(r.title)}</span><span class=rf-scale><i class="rf-span rf-mid" style="left:${pct(Math.min(r.a, r.b))};width:${pct(Math.abs(r.a - r.b))}"></i><i class=rf-a style="left:${pct(r.a)}"></i><i class=rf-b style="left:${pct(r.b)}"></i></span><span class=rf-score>${whole(r.a)} · ${whole(r.b)}</span></div>`).join("");
   const heads = `<tr><th></th><th>${e(p)}</th><th>${e(q)}</th></tr>`, counts = v.counts.map((c) => `<tr><th>${e(c.title)}</th><td>${c.a} of ${(c.of ?? v.of)[0]}</td><td>${c.b} of ${(c.of ?? v.of)[1]}</td></tr>`).join("");
-  const people = v.people.map((r) => `<tr><th><span class=rf-who>${portrait(r.a.persona, from, "rf-small-face")}<span>${e(r.a.persona.name)}<small>${r.a.persona.age}, ${e(r.a.persona.occupation)}</small></span></span></th>${[r.a, r.b].map((o, i) => `<td${(i === 0 ? r.gap <= -0.5 : r.gap >= 0.5) ? " class=rf-more" : ""}><b>${one(mean(o))}</b><small>${e(title("leave", o.leaveReason))}</small></td>`).join("")}</tr>`).join("");
+  const people = v.people.map((r) => `<tr><th><span class=rf-who>${portrait(r.a.persona, from, "rf-small-face")}<span>${e(r.a.persona.name)}<small>${r.a.persona.age}, ${e(r.a.persona.occupation)}</small></span></span></th>${[r.a, r.b].map((o, i) => `<td${(i === 0 ? r.gap <= -0.5 : r.gap >= 0.5) ? " class=rf-more" : ""}><b>${one(mean(o))}</b><small>${e(leaveTitle([a, b][i]!.setup, o.leaveReason))}</small></td>`).join("")}</tr>`).join("");
   return `<header class=rf-versus><h1>${e(heading)}</h1><p class=rf-lead>${e(lead)}</p><div class=rf-sides>${side(a, p)}${side(b, q)}</div><p class=rf-note>${w.note(2) ?? `The same visitors tried both${relation === "versions" ? " versions" : " websites"}. They are simulated, and grades move a few points between tests, so treat a small gap as a tie. This shows what each side makes hard. It doesn’t say which one real people will buy from.`}</p></header>`
     // An email's sides start with what its readers did in the inbox, an ad's with what its searchers did on the results page, and a post's with what its viewers did in the feed. They end with what simulated people can't tell.
     + inboxVersusFigures([a, b], [p, q], from) + adVersusFigures([a, b], [p, q], from) + feedVersusFigures([a, b], [p, q], from) + boardVersusFigures([a, b], [p, q], from)
@@ -264,7 +264,7 @@ export function versusManyFigures(all: Run[], from?: FaceSource, relation: Relat
   const cell = (text: string, top: boolean) => `<td${top ? " class=rf-more" : ""}>${text}${top ? " <small>best</small>" : ""}</td>`;
   const grades = v.rows.map((r) => { const b = best(r.values); return `<tr><th>${e(r.title)}</th>${r.values.map((x, i) => cell(`<b>${whole(x)}</b>`, i === b)).join("")}</tr>`; }).join("");
   const counts = v.counts.map((c) => { const b = c.none ? -1 : best(c.values, c.fewer); return `<tr><th>${e(c.title)}</th>${c.values.map((x, i) => cell(`${x} of ${(c.of ?? v.of)[i]}`, i === b)).join("")}</tr>`; }).join("");
-  const people = v.people.map((p) => { const b = best(p.means); return `<tr><th><span class=rf-who>${portrait(p.person, from, "rf-small-face")}<span>${e(p.person.name)}<small>${p.person.age}, ${e(p.person.occupation)}</small></span></span></th>${p.visits.map((o, i) => cell(`<b>${one(p.means[i]!)}</b><small>${e(title("leave", o.leaveReason))}</small>`, i === b)).join("")}</tr>`; }).join("");
+  const people = v.people.map((p) => { const b = best(p.means); return `<tr><th><span class=rf-who>${portrait(p.person, from, "rf-small-face")}<span>${e(p.person.name)}<small>${p.person.age}, ${e(p.person.occupation)}</small></span></span></th>${p.visits.map((o, i) => cell(`<b>${one(p.means[i]!)}</b><small>${e(leaveTitle(all[i]!.setup, o.leaveReason))}</small>`, i === b)).join("")}</tr>`; }).join("");
   const sides = all.map((r, i) => `<div>${gradeOf(r)}<div><h2>${e(v.names[i]!)}</h2>${under(w.under(r, all), w.scene)}<p>${e(r.analysis!.headline)}</p></div></div>`).join("");
   return `<header class=rf-versus><h1>${e(verdict)}</h1><p class=rf-lead>${e(lead)}</p><div class=rf-sides>${sides}</div><p class=rf-note>${w.note(all.length) ?? "The same visitors tried every website. They are simulated, and grades move a few points between tests, so treat a small gap as a tie. This shows what each site makes hard. It doesn’t say which would sell more."}</p></header>`
     + inboxVersusFigures(all, v.names, from) + adVersusFigures(all, v.names, from) + feedVersusFigures(all, v.names, from) + boardVersusFigures(all, v.names, from)

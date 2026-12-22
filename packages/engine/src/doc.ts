@@ -74,7 +74,7 @@ export function fitDoc(raw: unknown): Doc | null {
   const text = (v: unknown, most = MOST_BLOCK_TEXT) => {
     if (typeof v !== "string") return "";
     const all = plain(v), cut = cutText(all, most), n = words(cut), kept = left <= 0 ? "" : n > left ? firstWords(cut, left) : cut;
-    if (n > left || cut !== all) trimmed = true;
+    if (n > left || (cut !== all && visible(all.slice(cut.length)))) trimmed = true;
     if (left <= 0) return "";
     left -= n;
     return kept;
@@ -88,7 +88,7 @@ export function fitDoc(raw: unknown): Doc | null {
     }
     if (b.t === "table") {
       const all = (Array.isArray(b.rows) ? b.rows : []).filter((r): r is unknown[] => Array.isArray(r));
-      if (all.length > MOST_ROWS || all.some((r) => r.length > MOST_CELLS)) trimmed = true;
+      if ([...all.slice(MOST_ROWS).flat(), ...all.flatMap((r) => r.slice(MOST_CELLS))].some((c) => typeof c === "string" && visible(plain(c)))) trimmed = true;
       const rows = all.slice(0, MOST_ROWS).map((r) => r.slice(0, MOST_CELLS).map((c) => text(c)));
       return rows.some((r) => r.some(Boolean)) ? [{ t: "table", rows }] : [];
     }

@@ -216,6 +216,10 @@ describe("the report of a document", () => {
     expect(all).not.toContain("Time was up");
     expect(seen(reportHtml(run(skim, r.visits)))).toContain("Time was up");
   });
+  it("shows a brand's name as it is, whatever is in it", () => {
+    const r = withChecks(run(deck, [visit(["/"])]), [bad("next", "climbOS found no next step.")]);
+    expect(reportHtml(r, { brand: { ...(branded as object), company: "A$& $1 Co" } as never })).toContain("A$&amp; $1 Co found no next step.");
+  });
   it("never names climbOS in a branded report", () => {
     const note = bad("next", "climbOS found no next step or contact details on the slide.");
     for (const s of [deck, proposal, skim, { ...job, fields: { ...job.fields, boardBy: "bank" } }, subject("pressRelease")]) for (const pdf of [true, false]) {

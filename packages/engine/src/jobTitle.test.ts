@@ -33,6 +33,6 @@ describe("jobIn", () => {
 
 describe("withoutCompany", () => {
   it("keeps a word that says which kind of job it is", () => {
-    for (const [said, company, left] of [["Night nurse", "Night Care Ltd", "Night nurse"], ["Kitchen porter", "Kitchen Group", "Kitchen porter"], ["Night nurse", "Night Ltd", "Night nurse"], ["Larkfield nurse", "Larkfield Care Ltd", "nurse"], ["Baker, Larkfield Ltd", "Larkfield Ltd", "Baker"], ["Nurse at Night Care", "Night Care Ltd", "Nurse at"]] as const) expect(withoutCompany(said, company, "We look after people."), said).toBe(left);
+    for (const [said, company, left] of [["Night nurse", "Night Care Ltd", "Night nurse"], ["Kitchen porter", "Kitchen Group", "Kitchen porter"], ["Night nurse", "Night Ltd", "Night nurse"], ["Larkfield nurse", "Larkfield Care Ltd", "nurse"], ["Baker, Larkfield Ltd", "Larkfield Ltd", "Baker"], ["Nurse at Night Care", "Night Care Ltd", "Nurse"], ["Baker at Larkfield", "Larkfield Ltd", "Baker"], ["Baker for Larkfield Ltd", "Larkfield Ltd", "Baker"], ["Baker with Larkfield", "Larkfield", "Baker"], ["Baker @ Larkfield", "Larkfield", "Baker"], ["Baker @Larkfield", "Larkfield", "Baker"], ["Baker – at Larkfield", "Larkfield", "Baker"], ["Baker – Larkfield", "Larkfield", "Baker"], ["Baker at Larkfield, Leeds", "Larkfield", "Baker, Leeds"], ["Care for Larkfield patients", "Larkfield", "Care for patients"], ["Baker to look at", "Larkfield", "Baker to look at"]] as const) expect(withoutCompany(said, company, "We look after people."), said).toBe(left);
   });
 });

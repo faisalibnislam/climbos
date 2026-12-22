@@ -67,5 +67,7 @@ export function withoutCompany(said: string, company: string, text: string): str
   for (const name of [company.trim(), core]) if (name && !ordinary(name)) out = out.replace(whole(escaped(name)), " ");
   // Many are called by the first word of their name alone.
   if (first.length > 2 && first !== core && !ordinary(first)) out = out.replace(whole(escaped(first), "gu"), " ");
-  return out === said ? said : trimmed(out);
+  if (out === said) return said;
+  // "Baker at Larkfield" is a baker, not a "Baker at".
+  return trimmed(out.replace(/(?:\s+(?:at|for|with|bei|chez)|\s*@)(?=\s*(?:[,.;:|–—]|-\s|$))/giu, " ").replace(/\s+(?=[,.;:])/g, ""));
 }

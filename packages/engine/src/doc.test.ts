@@ -29,6 +29,13 @@ describe("fitDoc", () => {
     expect([one([{ t: "p", text: "x".repeat(2000) }])!.trimmed, one([{ t: "p", text: "x".repeat(2001) }])!.trimmed]).toEqual([undefined, true]);
     expect([one([{ t: "table", rows: Array.from({ length: 40 }, () => ["a"]) }])!.trimmed, one([{ t: "table", rows: Array.from({ length: 41 }, () => ["a"]) }])!.trimmed]).toEqual([undefined, true]);
     expect(E.fitDoc(JSON.parse(JSON.stringify(one(p(61)))))!.trimmed).toBe(true);
+    // Nobody misses blank rows, cells or spaces.
+    const rows = (n: number, over: string[]) => one([{ t: "table", rows: [...Array.from({ length: n }, () => ["a"]), over] }])!.trimmed;
+    expect([rows(40, ["", " \u200b"]), rows(40, ["", "b"])]).toEqual([undefined, true]);
+    const cells = (last: string) => one([{ t: "table", rows: [[...Array.from({ length: 8 }, () => "a"), last]] }])!.trimmed;
+    expect([cells(" "), cells("b")]).toEqual([undefined, true]);
+    expect([one([{ t: "p", text: `${"x".repeat(1990)}${" ".repeat(400)}` }])!.trimmed, one([{ t: "p", text: `${"x".repeat(1990)}${" ".repeat(400)}y` }])!.trimmed]).toEqual([undefined, true]);
+    expect(one([...p(60), { t: "p", text: " " }])!.trimmed).toBeUndefined();
   });
   it("keeps words as typed, without control characters", () => {
     expect(one([{ t: "p", text: EVIL }, { t: "h", text: "A\u0000B\u0007", level: 2 }, { t: "li", text: "مرحبا 👋🏽" }])!.sheets[0]!.blocks).toEqual([{ t: "p", text: EVIL }, { t: "h", text: "AB", level: 2 }, { t: "li", text: "مرحبا 👋🏽" }]);

@@ -150,7 +150,7 @@ function Overview({ run, id: uuid, info, go }: { run: Run; id: string; info: Sto
 }
 
 /** The overview's charts, with the site's grade over time and benchmarks after the five-line summary. An email test's inbox card, a search ad test's results-page card or the card of a feed, article, profile, design, document or job post comes next, or right after the verdict in a quick check. */
-function Parts({ html, run, info, go }: { html: string; run: Run; info: Stored; go: Go }) {
+export function Parts({ html, run, info, go }: { html: string; run: Run; info: Stored; go: Go }) {
   // A quick check has no replays to open.
   const open = reportTabs(run.setup).some((t) => t.id === "visitors") ? (visitor: string, step: number) => go("visitors", visitor, step) : undefined;
   const [head, rest] = html.split(CONTEXT), card = inboxSummary(run) ? <InboxCard run={run} /> : adSummary(run) ? <AdCard run={run} /> : mainAct(run) ? <SocialCard run={run} /> : docPart(run) && <DocCard run={run} open={open} />;

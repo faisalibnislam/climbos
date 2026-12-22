@@ -1,6 +1,7 @@
 // A quick check on one page: what three visitors made of the site, and what to fix first.
 import { badge, block, escapeHtml as e, mark, portrait, reportWords, seenNote, seenTag, type FaceSource } from "./figures.ts";
 import { neverReached, noticedAd, unnoticed } from "./ad.ts";
+import { leaveTitle } from "./kinds/index.ts";
 import { completed, title, type Run } from "./types.ts";
 
 export function quickFigures(run: Run, from?: FaceSource) {
@@ -8,7 +9,7 @@ export function quickFigures(run: Run, from?: FaceSource) {
   if (!a || !n) return "";
   const who = done.map((v) => {
     const p = v.persona, i = v.interview!, got = a.understood.includes(v.id), missed = w.hides && !noticedAd(v);
-    return `<li><div class=rf-who>${portrait(p, from, "rf-small-face")}<p><b>${e(p.name)}</b><small>${p.age}, ${e(p.occupation)}, ${e(title("device", v.device).toLowerCase())}</small></p></div><blockquote>“${e(i.worst || i.purpose)}”</blockquote><p>${mark(missed ? "mid" : got ? "good" : "bad")} ${missed ? `${neverReached(v) ? "Left before reaching" : "Didn’t notice"} the ${w.it}` : w.hides ? `${got ? "Could" : "Couldn’t"} say what the ${w.it} ${w.it === "ad" ? "offers" : "was for"}` : got ? `Understood what the ${w.thing} is for` : `Didn’t understand what the ${w.thing} is for`}</p>${missed ? "" : `<dl>${([["Clear", i.clarity], ["Easy", i.ease], ["Trust", i.trust]] as const).map(([k, x]) => `<div><dt>${k}</dt><dd>${x}<small> of 5</small></dd></div>`).join("")}</dl>`}<p class=rf-left><small>Left: ${e(title("leave", v.leaveReason).toLowerCase())}</small></p></li>`;
+    return `<li><div class=rf-who>${portrait(p, from, "rf-small-face")}<p><b>${e(p.name)}</b><small>${p.age}, ${e(p.occupation)}, ${e(title("device", v.device).toLowerCase())}</small></p></div><blockquote>“${e(i.worst || i.purpose)}”</blockquote><p>${mark(missed ? "mid" : got ? "good" : "bad")} ${missed ? `${neverReached(v) ? "Left before reaching" : "Didn’t notice"} the ${w.it}` : w.hides ? `${got ? "Could" : "Couldn’t"} say what the ${w.it} ${w.it === "ad" ? "offers" : "was for"}` : got ? `Understood what the ${w.thing} is for` : `Didn’t understand what the ${w.thing} is for`}</p>${missed ? "" : `<dl>${([["Clear", i.clarity], ["Easy", i.ease], ["Trust", i.trust]] as const).map(([k, x]) => `<div><dt>${k}</dt><dd>${x}<small> of 5</small></dd></div>`).join("")}</dl>`}<p class=rf-left><small>Left: ${e(leaveTitle(run.setup, v.leaveReason).toLowerCase())}</small></p></li>`;
   }).join("");
   const top = a.findings.slice(0, 3), more = a.findings.length - top.length;
   // Findings without proof moved aside when the report was written. Older quick checks have none, so they read as before.

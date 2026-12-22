@@ -110,7 +110,7 @@ export function reportHtml(run: Run, o: ReportOptions = {}): string {
   if (run.audit && !quick && shows("technical")) {
     const score = technical(run.audit), checked = checkedWhat(run), worst = { fail: 0, warning: 1, notChecked: 2, pass: 3 };
     // Some checks name climbOS, which a branded report never does. A website's are left as they always were.
-    const own = (t: string) => (w.site ? t : t.replaceAll("climbOS", maker));
+    const own = (t: string) => (w.site ? t : t.replaceAll("climbOS", () => maker));
     const rows = ids<CheckArea>("check").map((area) => {
       const all = run.audit!.checks.filter((x) => x.area === area).sort((x, y) => worst[x.result] - worst[y.result]);
       return all.length ? `<h3>${e(title("check", area))}</h3><table>${all.map((x) => `<tr><td class="res ${x.result}">${resultWord[x.result]}</td><td><b>${e(x.title)}</b>${x.weight ? "" : " <span class=muted>· Not graded</span>"}<br>${e(own(x.detail))}${x.examples.length ? `<ul class=examples>${x.examples.map((y) => `<li>${e(y)}</li>`).join("")}</ul>` : ""}</td></tr>`).join("")}</table>` : "";

@@ -98,6 +98,16 @@ describe("the page", () => {
     expect(said).not.toMatch(/visitor|website|feed|stopping on|come back|coming back|final button|what the post was for|undefined|NaN/i);
     expect(text(versusManyFigures([a, b, side(10, 1)], undefined, "versions"))).toContain("Version C 1 of 10");
   });
+  it("says the other posts differed when the titles do", () => {
+    const says = "The titles differ, so the other posts in the list differed too.", of = (...all: Run[]) => text(all.length > 2 ? versusManyFigures(all, undefined, "versions") : versusFigures(all[0]!, all[1]!, "versions"));
+    expect(of(a, b)).toContain(says);
+    expect(of(a, a, b)).toContain(says);
+    expect(of(a, side(10, 4, { title: " baker", pay: "£9" }))).not.toContain(says);
+    // The same written posts stood around both.
+    const written = (title: string, board: string) => side(10, 4, { title, fields: { boardBy: "written", board } });
+    expect(of(written("Baker", "[1]"), written("Night baker", "[1]"))).not.toContain(says);
+    expect(of(written("Baker", "[1]"), written("Night baker", "[2]"))).toContain(says);
+  });
   it("says so when nobody can be compared", () => {
     const gone = side(3, 0, { gone: [0, 1, 2] });
     expect(text(versusFigures(gone, side(3, 0), "versions"))).toContain("Nobody reached it on every side, so there is nothing to compare.");

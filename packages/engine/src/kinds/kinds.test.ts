@@ -580,7 +580,7 @@ Being honest`);
     expect(made("pressRelease")).toBe("The study made the inbox and the other emails. Don't report problems with them.");
     const board = "The study made the job site, the other posts and their order. Each person saw the post under test at a different place in the list. Don't report problems with the site or the other posts.";
     expect(made("jobPost", { fields: { boardBy: "written" } })).toBe(board);
-    expect(made("jobPost", { fields: { boardBy: "bank" } })).toBe(`${board} The other posts were climbOS's plain built-in ones, so don't compare their writing with the post's.`);
+    expect(made("jobPost", { fields: { boardBy: "bank" } })).toBe(`${board} The other posts were the study's plain built-in ones, so don't compare their writing with the post's.`);
     for (const type of ["website", "page", "newsletter", "coldEmail", "searchAd", ...FIVE] as const) expect(KINDS[type]!.made).toBeUndefined();
   });
 

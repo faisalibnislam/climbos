@@ -11,7 +11,7 @@ const subject = (over: Partial<Subject> = {}, fields: Record<string, string> = {
   fields: { company: "Larkfield Dental", place: "Leeds", pay: "£27,000 a year", where: "site", hours: "full", term: "receptionist", wanted: "Someone who has run a front desk alone", seed: "ab12cd34", ...fields },
 });
 const board = (s: Subject, place = 1, device: "desktop" | "phone" = "desktop"): Scene => scene(s, [], device, undefined, undefined, { place });
-const rows = (html: string) => [...html.matchAll(/<li><a class="job" href="([^"]+)">(.*?)<\/a><\/li>/g)].map((m) => ({ to: m[1]!, html: m[2]! }));
+const rows = (html: string) => [...html.matchAll(/<li><div class="row">(<h2 dir="auto"><a class="job" href="([^"]+)">.*?)<\/div><\/li>/g)].map((m) => ({ to: m[2]!, html: m[1]!.replace(/ href="[^"]*"/, "") }));
 /** A row's elements, without its words and the two parts a post may lack. */
 const shape = (html: string) => html.replace(/<p class="(?:place|pay)"[^>]*>.*?<\/p>/g, "").replace(/>[^<]+</g, "><");
 const said = (html: string, name: string) => new RegExp(`<p class="${name}"[^>]*>(.*?)</p>`).exec(html)?.[1] ?? "";
@@ -47,7 +47,7 @@ describe("the job site", () => {
     expect(new Set(seen).size).toBe(2);
   });
   it("shows a phone the whole summary, which is what two versions are compared by", () => {
-    for (const device of ["desktop", "phone"] as const) expect(/@media\(max-width:480px\)\{.*\.job \.sum\{display:block\}\}/.test(board(subject(), 1, device).html)).toBe(true);
+    for (const device of ["desktop", "phone"] as const) expect(/@media\(max-width:480px\)\{.*\.row \.sum\{display:block\}\}/.test(board(subject(), 1, device).html)).toBe(true);
   });
   it("gives every row the same parts and no mark, so nothing says which is tested", () => {
     for (const board8 of [subject(), subject({}, { board: JSON.stringify(seven()) }), subject({}, { pay: "", place: "", where: "" })]) {
@@ -87,6 +87,19 @@ describe("the job site", () => {
       expect(html).toMatch(/<ul dir="auto"><li>/);
       expect(html).toMatch(/Full-time|Part-time|Contract/);
     }
+  });
+  it("gives a row's link and heading the job's title and nothing else, and says a post's buttons once", () => {
+    const s = board(subject(), 1);
+    expect(s.html).toContain(`<h2 dir="auto"><a class="job" href="/job/own">Dental receptionist</a></h2><p class="co" dir="auto">Larkfield Dental</p>`);
+    // The whole row still takes the click.
+    expect(s.html).toMatch(/\.row\{position:relative;/);
+    expect(s.html).toMatch(/\.job::after\{content:"";position:absolute;inset:0;/);
+    const goes = [...page(s, BOARD.own).matchAll(/<p class="go"[^>]*>.*?<\/p>/g)].map((m) => m[0]);
+    expect(goes).toHaveLength(2);
+    expect(goes[0]).not.toMatch(/aria-hidden|tabindex/);
+    expect(goes[1]).toContain('<p class="go" aria-hidden="true">');
+    expect(goes[1]!.match(/<a [^>]*tabindex="-1"/g)).toHaveLength(2);
+    expect(goes[1]!.replace(/ aria-hidden="true"| tabindex="-1"/g, "")).toBe(goes[0]);
   });
   it("ends its buttons on one plain sentence and a way back", () => {
     const s = board(subject());

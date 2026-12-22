@@ -127,6 +127,11 @@ function appliedVersus(runs: Run[], names: string[], people: Persona[], from?: F
   const rows = people.map((p) => `<tr><th>${who(p, from)}</th>${asked.map((m) => { const said = m.get(p.id); return `<td>${said ? e(title("intent", said)) : "Didn’t notice it"}</td>`; }).join("")}</tr>`).join("");
   return `<h3>Who would apply</h3><div class=rf-wide><table class="rf-table rf-many"><tr><th></th>${names.map((x) => `<th>${e(x)}</th>`).join("")}</tr><tr><th>${e(title("intent", "act_now"))}</th>${sure.map((x) => `<td><b>${x}</b> of ${people.length}</td>`).join("")}</tr>${rows}</table></div>`;
 }
+/** Said when the other posts can't have been the same: the built-in ones are made around each title. One set of written posts can stand around several titles. */
+function othersDiffer(runs: Run[]): string {
+  const all = runs.map((r) => r.setup.subject!), titles = new Set(all.map((s) => s.title.replace(/\s+/g, " ").trim().toLowerCase())), boards = new Set(all.map((s) => s.fields.board ?? ""));
+  return titles.size > 1 && (boards.size > 1 || boards.has("")) ? note("The titles differ, so the other posts in the list differed too.") : "";
+}
 /** The sides side by side, on the people `boardVersus` counts. */
 export function boardVersusFigures(runs: Run[], names: string[], from?: FaceSource): string {
   const v = boardVersus(runs);
@@ -137,7 +142,7 @@ export function boardVersusFigures(runs: Run[], names: string[], from?: FaceSour
   const sums = line("Noticed it", runs.map((r) => judged(r).filter((x) => same.has(x.persona.id)).length)) + line("Opened it", v.sides.map((s) => s.opened)) + line("Started to apply", v.sides.map((s) => s.applied));
   // A mark under each side the person opened.
   const people = v.people.map((p) => `<tr><th>${who(p.persona, from)}</th>${p.opened.map((s) => `<td>${s ? `${mark("good")}<span class=rf-sr>Opened it</span>` : "<span class=rf-sr>Didn’t open it</span>"}</td>`).join("")}</tr>`).join("");
-  return block(heading, v.dropped ? `${plural(v.dropped, "job seeker")} left out, because they didn’t finish every side${v.gone ? " or left before reaching it" : ""}.` : "The same job seekers saw every side.", `<div class=rf-wide><table class="rf-table rf-many"><tr><th></th>${names.map((x) => `<th>${e(x)}</th>`).join("")}</tr>${sums}${people}</table></div>${runs.some((_, i) => alikeInList(runs, i).length) ? appliedVersus(runs, names, v.people.map((p) => p.persona), from) : ""}${caveat}`);
+  return block(heading, v.dropped ? `${plural(v.dropped, "job seeker")} left out, because they didn’t finish every side${v.gone ? " or left before reaching it" : ""}.` : "The same job seekers saw every side.", `<div class=rf-wide><table class="rf-table rf-many"><tr><th></th>${names.map((x) => `<th>${e(x)}</th>`).join("")}</tr>${sums}${people}</table></div>${runs.some((_, i) => alikeInList(runs, i).length) ? appliedVersus(runs, names, v.people.map((p) => p.persona), from) : ""}${othersDiffer(runs)}${caveat}`);
 }
 /** Who would apply, the likeliest first. Only people who noticed the post: the others' answers aren't about it. */
 export function applicants(run: Run): { persona: Persona; intent: Intent; opened: boolean }[] {
@@ -200,12 +205,12 @@ export function glanceText(run: Run): (GlanceSummary & { heading: string; note: 
 export function boardText(run: Run, maker = ""): { heading: string; note: string; of: number; nobody: string | null; finding: boolean; counts: [name: string, n: number][]; applicants: ReturnType<typeof applicants>; listed: string | null; notes: string[] } | null {
   const board = boardSummary(run), done = completed(run), one = kindOf(run.setup).reader, of = done.length;
   if (!board || !of) return null;
-  const able = applicants(run), unsure = done.some((v) => !boardActs(v).opened && v.onScreen === undefined), left = leftNote(run);
+  const able = applicants(run), unsure = done.some((v) => !boardActs(v).opened && v.onScreen === undefined), left = leftNote(run), halted = done.filter((v) => !boardActs(v).opened && stoppedByLimit(run.setup, v)).length;
   return {
     heading: "On the job site", note: `Shown to ${plural(of, one)}, among made-up posts. ${several}`, of, nobody: board.opened ? null : "Nobody opened it.", finding: isFinding(run),
     counts: [["Noticed it", able.length], ["Opened it", board.opened], ...(unsure ? [] : [["Passed over it", done.filter((v) => !boardActs(v).opened && !neverReached(v)).length] as [string, number]]), ["Started to apply", board.applied], ["Saved it", board.saved], ["Opened other posts", board.others]],
     applicants: able, listed: able.length && able.length < of ? `Only the ${plural(able.length, one)} who noticed it ${able.length === 1 ? "is" : "are"} listed.` : null,
-    notes: [...(left ? [left] : []), "Its place in the list varied from person to person.", ...(run.setup.subject!.fields.boardBy === "bank" ? [`The other posts were ${maker && `${maker}’s `}plain built-in ones.`] : [])],
+    notes: [...(left ? [left] : []), ...(halted ? [`The study’s step limit ended ${plural(halted, "visit")} before the post was opened. That isn’t giving up: with more steps, they might have opened it.`] : []), "Its place in the list varied from person to person.", ...(run.setup.subject!.fields.boardBy === "bank" ? [`The other posts were ${maker && `${maker}’s `}plain built-in ones.`] : [])],
   };
 }
 

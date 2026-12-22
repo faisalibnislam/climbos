@@ -1,7 +1,7 @@
 // What climbOS cuts short isn't the reader's choice, and a page opened larger is still that page.
 import { describe, expect, it } from "vitest";
 import raw from "../shared/examples.json" with { type: "json" };
-import { Analyst, completed, DECK_STEPS, deckSummary, docFigures, docLine, paperSummary, PDF, scenePage, sheetActs, type Brain, type Check, type Request, type Run, type Subject, type Visit } from "./index.ts";
+import { Analyst, quickFigures, versusFigures, versusManyFigures, completed, DECK_STEPS, deckSummary, docFigures, docLine, paperSummary, PDF, scenePage, sheetActs, type Brain, type Check, type Request, type Run, type Subject, type Visit } from "./index.ts";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const base = (raw as any).run as Run, one = completed(base)[0]!, host = "https://scene.climbos.invalid";
@@ -18,7 +18,22 @@ const cut: Check = { id: "cut", area: "layout", title: "How much was shown", res
 const long = (steps: number, of = 30): At[] => Array.from({ length: steps }, (_, i) => { const n = (i >> 1) + 1; return [n === 1 ? "/" : `/p/${n}`, `Page ${n} of ${of}`]; });
 const proposal = subject("proposal"), deck = subject("deck");
 
+/** Everything the report's writer is sent. */
+const asked = async (r: Run) => { const all: Request[] = [], brain: Brain = { send: async (q) => { all.push(structuredClone(q)); throw new Error("recorded"); } }; await new Analyst(brain, "m", new AbortController().signal).analyse(r, base.site!, base.audit!).catch(() => null); return JSON.stringify(all[0]); };
+
 describe("the study's step limit", () => {
+  it("is said beside a job post nobody got to open before it", () => {
+    const post = { ...subject("jobPost"), title: "Baker" }, over = (paths: At[], leaveReason: Visit["leaveReason"]) => ({ ...visit(paths), leaveReason, onScreen: true }), note = "The study’s step limit ended 1 visit before the post was opened. That isn’t giving up: with more steps, they might have opened it.";
+    expect(seen(docFigures(run(post, [over([["/"]], "time_up"), over([["/"], ["/job/own"]], "time_up"), over([["/"]], "gave_up")])))).toContain(note);
+    expect(seen(docFigures(run(post, [over([["/"], ["/job/own"]], "time_up"), over([["/"]], "gave_up")])))).not.toContain("step limit ended");
+  });
+  it("reads the same in a comparison, a quick check and the request as in the report", async () => {
+    for (const s of [proposal, { ...subject("jobPost"), title: "Baker" }, subject("deck"), subject("onePager")]) {
+      const v = { ...visit([["/"]]), leaveReason: "time_up" as const }, r = run(s, [v]), says = s.type === "onePager" ? "Time was up" : "The study’s step limit ended the visit", not = s.type === "onePager" ? "step limit" : "Time was up";
+      for (const html of [versusFigures(r, r, "versions"), versusManyFigures([r, r, r], undefined, "versions"), quickFigures(r)]) { expect(seen(html).toLowerCase(), s.type).toContain(says.toLowerCase()); expect(seen(html), s.type).not.toMatch(new RegExp(not, "i")); }
+      expect(await asked(r), s.type).toContain(`left: ${says}`);
+    }
+  });
   const stopped = visit(long(DECK_STEPS), 0, { leaveReason: "time_up" }, "click"), left = visit(long(6), 1);
   it("isn't told as leaving on that page", () => {
     expect(docLine(run(proposal, [stopped]).setup, stopped)).toBe("  in the proposal: read pages 1 to 23, the study's step limit ended the visit on page 23");
@@ -38,7 +53,6 @@ describe("the study's step limit", () => {
     expect(docLine(run(post, [v]).setup, { ...v, steps: v.steps.slice(0, 3) })).toContain("the study's step limit ended the visit");
   });
   it("is explained to the writer", async () => {
-    const asked = async (r: Run) => { const all: Request[] = [], brain: Brain = { send: async (q) => { all.push(structuredClone(q)); throw new Error("recorded"); } }; await new Analyst(brain, "m", new AbortController().signal).analyse(r, base.site!, base.audit!).catch(() => null); return JSON.stringify(all[0]); };
     expect(await asked(run(proposal, [stopped, left]))).toContain("- The study's step limit ended the visit of V01. They didn't give up, so never say they left, lost patience or lost interest there.");
     expect(await asked(run(proposal, [left]))).not.toContain("step limit");
   });

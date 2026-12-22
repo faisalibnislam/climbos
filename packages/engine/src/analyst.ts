@@ -7,7 +7,7 @@ import { completed, type Analysis, type Audit, type Effort, type Finding, type F
 import { imageBlock, textBlock } from "./visitor.ts";
 import { USUAL_PAGES } from "./audit.ts";
 import { outOfCharacter } from "./character.ts";
-import { hiddenAs, kindOf, type Kind } from "./kinds/index.ts";
+import { hiddenAs, kindOf, leaveTitle, type Kind } from "./kinds/index.ts";
 import { website } from "./kinds/website.ts";
 import { namedAd } from "./kinds/searchAd.ts";
 import { inboxActs, scenePath, stepBefore, type InboxActs } from "./inbox.ts";
@@ -242,7 +242,7 @@ EARLIER PROBLEMS
 ${earlier || "None"}
 ${heard}
 VISITS
-${completed(run).map((v) => transcript(v, odd.get(v.id), kind.inbox ? inboxActs(v) : undefined, kind.serp ? { acts: adActs(v), shown: adShown(run.setup, v.persona.id, v.device) } : undefined, did(v), (url) => scenePage(run.setup, url)) + rememberedLine(run.setup, v.persona)).join("\n\n")}`)], schema, "high", "report");
+${completed(run).map((v) => transcript(v, odd.get(v.id), kind.inbox ? inboxActs(v) : undefined, kind.serp ? { acts: adActs(v), shown: adShown(run.setup, v.persona.id, v.device) } : undefined, did(v), (url) => scenePage(run.setup, url), run.setup) + rememberedLine(run.setup, v.persona)).join("\n\n")}`)], schema, "high", "report");
     return clean(r, run, site, previous);
   }
 
@@ -344,7 +344,7 @@ const adLines = (v: Visit, { acts: a, shown }: { acts: AdActs; shown: Shown }) =
 };
 
 /** One visit as the analyst reads it. A note, when there is one, says why to trust this visit less. `inbox`, for an email test, is what the reader did there, and `ad`, for a search ad test, what the searcher was shown and did. `did` is a line on what someone did in a scene of its own. `called` names climbOS's own pages, so a report never quotes their addresses. */
-export function transcript(v: Visit, note?: string, inbox?: InboxActs, ad?: { acts: AdActs; shown: Shown }, did?: string, called?: (url: string) => string | null): string {
+export function transcript(v: Visit, note?: string, inbox?: InboxActs, ad?: { acts: AdActs; shown: Shown }, did?: string, called?: (url: string) => string | null, setup?: Setup): string {
   const p = v.persona;
   const out = [`${v.id} ${p.name}, ${p.age}, ${p.country}, ${p.occupation}. Device: ${title("device", v.device)}. English: ${title("english", p.english)}. Access need: ${title("need", p.need)}. Technology: ${skillBand(p)}. Patience: ${patienceBand(p)}.`];
   if (v.situation) out.push(`Situation: ${v.situation}`);
@@ -362,7 +362,7 @@ export function transcript(v: Visit, note?: string, inbox?: InboxActs, ad?: { ac
     if (s.loadSeconds != null && s.loadSeconds > 3) line += ` | next page took ${Math.trunc(s.loadSeconds)} s`;
     out.push(line);
   }
-  out.push(`  left: ${title("leave", v.leaveReason)}`);
+  out.push(`  left: ${setup ? leaveTitle(setup, v.leaveReason) : title("leave", v.leaveReason)}`);
   if (inbox) out.push(`  inbox: ${inboxLine(v, inbox)}`);
   if (ad) out.push(...adLines(v, ad));
   if (did) out.push(did);

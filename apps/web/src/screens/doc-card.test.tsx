@@ -5,6 +5,7 @@ import { completed, docFigures, docPart, DOCX, PDF, PPTX, type Mood, type Run, t
 import { askedOf, cardOf } from "@/lib/visitor-cards";
 import { leaving, type Part } from "@/lib/study";
 import { DocCard } from "./doc-card";
+import { Parts } from "./report";
 import { InboxCard } from "./inbox-card";
 
 vi.mock("server-only", () => ({}));
@@ -118,6 +119,28 @@ describe("the card of a job post", () => {
     expect(none(false)).not.toContain("That is the finding");
     expect(none(false)).toMatch(/Passed over it 0 of 2/);
     expect(none(false)).toContain("2 of 2 job seekers left before reaching it.");
+  });
+});
+
+describe("the overview", () => {
+  /** The card as the overview draws it, with the overview's own way to open a replay. */
+  const cardIn = (r: Run, go: (...a: unknown[]) => void) => {
+    const all: React.ReactElement<{ run: Run; open?: (visitor: string, step: number) => void }>[] = [], walk = (node: unknown): void => {
+      if (Array.isArray(node)) return node.forEach(walk);
+      const el = node as React.ReactElement<{ children?: unknown }> | null;
+      if (el?.type === DocCard) all.push(el as never);
+      walk2(el?.props?.children);
+    }, walk2 = (x: unknown) => { if (x) walk(x); };
+    walk(Parts({ html: "<div class=rf><header></header></div>", run: r, info: {} as never, go }));
+    return all;
+  };
+  test("has the card, whose rows open the replay on their own step", () => {
+    const went: unknown[][] = [], r = run(subject("deck", file(PDF)), [[slide(1), slide(2), slide(3), ["/end"]], [slide(1), slide(2), slide(3)]]), [card, ...more] = cardIn(r, (...a) => went.push(a));
+    expect(more).toEqual([]);
+    buttons(card!.props.run, card!.props.open!)[0]!.press();
+    expect(went).toEqual([["visitors", "V02", 2]]);
+    for (const x of [proposal, skim(), job()]) expect(cardIn(x, () => {})).toHaveLength(1);
+    expect(cardIn(run(undefined, [[["/"]]]), () => {})).toEqual([]);
   });
 });
 
