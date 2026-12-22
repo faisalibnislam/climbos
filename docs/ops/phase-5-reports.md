@@ -26,17 +26,17 @@ This order is safe:
 
 ## Going back
 
-The web app and the runner can go back at any time, in that order. Convex can stay on phase 5 when they do.
+The order is always web app, runner, Convex. The web app and the runner can go back at any time, and Convex can stay on phase 5 when they do.
 
 - The older web app shows a document test as a website test. The test itself isn't changed, and it reads right again once phase 5 is back.
 - The older web app refuses to start a test with a group that holds people who use a screen reader, because it doesn't know that need.
-- Before the runner goes back, cancel the waiting and paused tests of the five new types: the older runner never takes them, so they would wait forever. Also cancel those with people who use a screen reader. The older runner does take them, and plays those people as if they could see the page.
+- Once the web app is back, cancel every waiting and paused test before the runner goes back, and tell the people who started them. The older runner never takes the five new types, so those would wait forever. It does take tests with people who use a screen reader, and plays them as if they could see the page. Nothing lists those tests on their own, which is why all of them are cancelled.
 
 Convex can go back only when none of its rows has a field the older code doesn't know:
 
-1. Put the web app back first, so nothing new is written.
+1. Put the web app and the runner back as above, so nothing new is written.
 2. Run `npx convex run reportCheck:all --prod > back.json` and look at `newer`. For going back to phase 4, `traffic` and `row` must both be 0. The other counts are fields phase 4 already stores.
    - `traffic` counts groups matched to real traffic.
    - `row` counts finished job post tests, and real results of job posts.
 3. If either isn't 0, Convex refuses the older code. Leave Convex on phase 5 and fix the problem there.
-4. If both are 0, put the runner back and deploy the old Convex code.
+4. If both are 0, deploy the old Convex code.
