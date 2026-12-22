@@ -141,7 +141,7 @@ async function renew(ctx: ActionCtx, which: Provider, r: { id: Id<"connections">
  * Google also refuses a token that ran out during a slow action, so the first refusal renews it, once for all requests of the action, and asks again. A second one ends the connection, as the first does at Meta, where nothing can be renewed.
  * Nothing ends when it was renewed or connected again meanwhile: then it asks with the newer one.
  */
-const watched = (ctx: ActionCtx, which: Provider, id: Id<"connections">, first: Held): Asker => {
+const watched = (ctx: ActionCtx, which: Provider, id: Id<"connections">, first: Held, before?: () => Promise<void>): Asker => {
   let now = first, renewing: Promise<Held | null> | undefined;
   const fresh = async ({ made, saw }: Held): Promise<Held | null> => {
     const next = await ctx.runMutation(internal.connections.again, { id, made, saw });
@@ -150,6 +150,7 @@ const watched = (ctx: ActionCtx, which: Provider, id: Id<"connections">, first: 
   return async (url, init = {}) => {
     if (which === "meta" && init.token !== undefined) return (init.method ?? "GET") === "GET" ? await ask(url, init) : fail("read_only", "climbOS only reads from connected accounts.");
     for (let n = 0; ; n++) {
+      await before?.();
       const used = now, answer = await ask(url, { ...init, token: used.access }), code = codeOf(answer.json);
       if (n === 2 || !tokenRefused(which, answer.status, code)) return answer;
       const newer = (n === 0 && HOME[which] === "google" ? await (renewing ??= fresh(used).finally(() => { renewing = undefined; })) : null) ?? await ctx.runMutation(internal.connections.failed, { id, made: used.made, saw: used.saw, code: code || String(answer.status), refused: true });
@@ -162,11 +163,11 @@ const watched = (ctx: ActionCtx, which: Provider, id: Id<"connections">, first: 
  * For provider actions. Refuses before any request: not a member, switch off, connection of another team, ended, or a Gmail mailbox that isn't the caller's. Renews Google's token when it is about to end.
  * Ask the provider with the `ask` it gives, never the one in providers.ts: it carries the token, renews it when Google says it has run out, and ends the connection when the provider refuses it for good.
  */
-export async function withToken(ctx: ActionCtx, a: { token: string; team: Id<"teams">; id: Id<"connections">; provider: Provider }): Promise<{ access: string; row: { id: Id<"connections">; subject: string; scopes: string[] }; ask: Asker }> {
+export async function withToken(ctx: ActionCtx, a: { token: string; team: Id<"teams">; id: Id<"connections">; provider: Provider; /** Runs before each request sent with the connection's token, a second or third try included. */ before?: () => Promise<void> }): Promise<{ access: string; row: { id: Id<"connections">; subject: string; scopes: string[] }; ask: Asker }> {
   const found = await ctx.runMutation(internal.connections.use, { token: a.token, team: a.team, id: a.id, provider: a.provider });
   if (!found) fail("ended", ENDED);
   const { made, saw } = found.held, now = found.renew === undefined ? found.held : await renew(ctx, a.provider, { id: found.row.id, refresh: found.renew, made, saw });
-  return { access: now.access, row: found.row, ask: watched(ctx, a.provider, found.row.id, now) };
+  return { access: now.access, row: found.row, ask: watched(ctx, a.provider, found.row.id, now, a.before) };
 }
 
 // Connecting one.

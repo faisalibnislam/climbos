@@ -1,7 +1,7 @@
 // Who is asking, and what they may do. Every function that serves a person, an API key or an app goes through here.
 import type { Doc, Id } from "./_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
-import { fail, MINUTE, normEmail, sha256 } from "./lib";
+import { fail, HOUR, MINUTE, normEmail, sha256 } from "./lib";
 import { hasMacApp } from "./localMcp";
 
 type Ctx = QueryCtx | MutationCtx;
@@ -128,6 +128,17 @@ export async function limit(ctx: MutationCtx, key: string, most: number, per: nu
   else if (row.resetsAt <= now) await ctx.db.patch(row._id, { count: 1, resetsAt: now + per });
   else if (row.count >= most) fail("slow_down", message);
   else await ctx.db.patch(row._id, { count: row.count + 1 });
+}
+/**
+ * As `limit`, but over the 24 hours before now, whenever they began. Requests are counted by the hour, and this hour and all 24 before it
+ * count, so no 24 hours can hold more than `most`. A request stops counting between 24 and 25 hours after it was made.
+ */
+export async function limitDay(ctx: MutationCtx, key: string, most: number, message: string) {
+  const hour = Math.floor(Date.now() / HOUR), of = (h: number) => `${key}:${h}`;
+  const rows = await ctx.db.query("limits").withIndex("by_key", (q) => q.gte("key", of(hour - 24)).lte("key", of(hour))).take(25), now = rows.find((r) => r.key === of(hour));
+  if (rows.reduce((n, r) => n + r.count, 0) >= most) fail("slow_down", message);
+  if (now) await ctx.db.patch(now._id, { count: now.count + 1 });
+  else await ctx.db.insert("limits", { key: of(hour), count: 1, resetsAt: (hour + 25) * HOUR });
 }
 
 export async function note(ctx: MutationCtx, what: string, who: { team?: Id<"teams">; user?: Id<"users"> }) {

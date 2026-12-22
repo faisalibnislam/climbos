@@ -339,7 +339,8 @@ describe("one email", () => {
   });
   test("a newsletter keeps what the checks read, and the reader's own address goes from its routing", async () => {
     const kept = text((await takeMail(by, OWN, "received", "61")).bytes);
-    expect(kept).toContain("List-Unsubscribe: <https://larkfield.test/leave>");
+    expect(kept).toContain("List-Unsubscribe: <https://climbos.invalid/unsubscribe>");
+    expect(kept).not.toMatch(/^List-(?!Unsubscribe)|leave/m);
     expect(kept).toContain("DKIM-Signature: v=1;");
     expect(kept).toContain("spf=pass smtp.mailfrom=@larkfield.test");
     expect(kept).not.toMatch(/owner|alice/);
@@ -371,7 +372,25 @@ describe("stripping", () => {
     const body = new Uint8Array([...bytes(`To: ${ALICE} in the words${end}${end}Caf`), 0xe9, 0, 0xff, 13, 10, 10]), input = new Uint8Array([...bytes(HEAD.join(end) + end + end), ...body]);
     const out = stripEmail(input), at = text(out).indexOf(end + end) + 2 * end.length, head = text(out.subarray(0, at));
     expect([...out.subarray(at)]).toEqual([...body]);
-    expect(head).toBe(["From: Olive <owner@example.test>", "Subject: Hello", "\tthere", "Reply-To: hi@example.test", "Date: Tue, 1 Dec 2026 09:00:00 +0000", "DKIM-Signature: v=1; d=example.test;", " s=k1", "List-Unsubscribe: <https://a.test/x>", "MIME-Version: 1.0", "Content-Type: text/plain; charset=utf-8", "To: undisclosed-recipients:;", "", ""].join(end));
+    expect(head).toBe(["From: Olive <owner@example.test>", "Subject: Hello", "\tthere", "Reply-To: hi@example.test", "Date: Tue, 1 Dec 2026 09:00:00 +0000", "DKIM-Signature: v=1; d=example.test;", " s=k1", "List-Unsubscribe: <https://climbos.invalid/unsubscribe>", "MIME-Version: 1.0", "Content-Type: text/plain; charset=utf-8", "To: undisclosed-recipients:;", "", ""].join(end));
+  });
+  test("the way to unsubscribe stays, without whom it is for", () => {
+    const post = "List-Unsubscribe-Post: List-Unsubscribe=One-Click", web = "<https://climbos.invalid/unsubscribe>", mail = "<mailto:unsubscribe@climbos.invalid>";
+    // What the unsubscribe check in the email package looks for.
+    const passes = (line: string) => /<\s*(?:https:\/\/|mailto:)[^>\s]+\s*>/i.test(line);
+    for (const [was, is] of [
+      ["<https://u-tok3n.larkfield.test/u/tok3n?e=owner%40example.test>", web], ["<mailto:leave-tok3n-owner=example.test@larkfield.test?subject=tok3n>", mail],
+      ["<mailto:leave+tok3n@larkfield.test>,\r\n <https://larkfield.test/tok3n>", `${web}, ${mail}`], ["(tok3n) < HTTPS://larkfield.test/tok3n >", web],
+      ["<http://larkfield.test/tok3n>", "<climbos.invalid>"], ["https://larkfield.test/tok3n", "<climbos.invalid>"], ["owner@example.test", "<climbos.invalid>"],
+    ] as const) {
+      const out = text(stripEmail(bytes(`Subject: Hi\r\nList-Unsubscribe: ${was}\r\nList-Id: Owner <tok3n.larkfield.test>\r\nList-Unsubscribe-Post: List-Unsubscribe=One-Click; tok3n\r\n\r\nWords`)));
+      expect(out).toBe(`Subject: Hi\r\nList-Unsubscribe: ${is}\r\n${post}\r\nTo: undisclosed-recipients:;\r\n\r\nWords`);
+      expect(passes(is)).toBe(passes(was.replace(/\r\n/g, "")));
+    }
+    expect(text(stripEmail(bytes("Subject: Hi\r\nList-Unsubscribe-Post: tok3n\r\nList-Unsubscribe: \r\n\r\nWords")))).toBe("Subject: Hi\r\nTo: undisclosed-recipients:;\r\n\r\nWords");
+    const checks = Object.values(import.meta.glob<string>("../../../packages/email/src/checks.ts", { query: "?raw", import: "default", eager: true }))[0]!;
+    expect(checks).toContain(String.raw`/<\s*(?:https:\/\/|mailto:)[^>\s]+\s*>/i.test(email.listUnsubscribe)`);
+    expect(checks).toContain(String.raw`/List-Unsubscribe\s*=\s*One-Click/i.test(email.listUnsubscribePost`);
   });
   test("a reply still says it is one, without naming the email it answers", () => {
     for (const h of ["In-Reply-To: <real-1@customer.test>", "References: <real-1@customer.test>\r\n <real-2@customer.test>"]) {
@@ -389,8 +408,8 @@ describe("stripping", () => {
     expect(text(stripEmail(bytes(`Subject: Hi\r\n\r\r\nWords`)))).toBe("Subject: Hi\r\nTo: undisclosed-recipients:;\r\n\r\r\nWords");
   });
   test("every header the brief names goes, and those the checks read stay", () => {
-    for (const h of ["To", "Cc", "Bcc", "Delivered-To", "Received", "X-Received", "Return-Path", "In-Reply-To", "References", "X-Forwarded-To", "X-Forwarded-For", "X-Original-To", "Envelope-To", "X-Google-Smtp-Source", "X-Gm-Features"]) expect(KEPT.test(h.toLowerCase())).toBe(false);
-    for (const h of ["From", "Subject", "Date", "Reply-To", "List-Unsubscribe", "List-Unsubscribe-Post", "List-Id", "DKIM-Signature", "Authentication-Results", "MIME-Version", "Content-Type", "Content-Transfer-Encoding"]) expect(KEPT.test(h.toLowerCase())).toBe(true);
+    for (const h of ["To", "Cc", "Bcc", "Delivered-To", "Received", "X-Received", "Return-Path", "In-Reply-To", "References", "X-Forwarded-To", "X-Forwarded-For", "X-Original-To", "Envelope-To", "X-Google-Smtp-Source", "X-Gm-Features", "List-Id", "List-Post", "List-Owner", "List-Archive", "List-Help", "List-Subscribe"]) expect(KEPT.test(h.toLowerCase())).toBe(false);
+    for (const h of ["From", "Subject", "Date", "Reply-To", "List-Unsubscribe", "List-Unsubscribe-Post", "DKIM-Signature", "Authentication-Results", "MIME-Version", "Content-Type", "Content-Transfer-Encoding"]) expect(KEPT.test(h.toLowerCase())).toBe(true);
   });
 });
 

@@ -2,19 +2,19 @@
 import { v } from "convex/values";
 import { internal } from "./_generated/api";
 import { internalAction, internalMutation, type ActionCtx } from "./_generated/server";
-import { limit } from "./access";
+import { limitDay } from "./access";
 import { rate, type Count } from "./accountRules";
 import { withToken } from "./connections";
 import { bag, countOf, daysBack, gone, idOf, list, missing, oneLine, read, short, str, webAddress, type Bag } from "./fromAds";
-import { DAY, fail } from "./lib";
+import { fail } from "./lib";
 import { ADS_VERSION, codeOf, fetched, READS, taken, type Asked, type Asker, type Fetched, type Proposal, type Taken } from "./providers";
 
 export type AdAccount = { id: string; name: string; /** The manager account it is reached through. */ via?: string };
 export type ListedAd = { id: string; campaign: string; group: string; headline: string; paused: boolean };
-/** Requests a day for all of climbOS. Google's first level of access allows 2,880. */
+/** Requests in 24 hours for all of climbOS. Google's first level of access allows 2,880 "based on a sliding 24 hour time period", so there is no hour at which its day begins. */
 export const DAILY = 2500, MOST_ACCOUNTS = 50, MOST_ADS = 200;
-/** Requests a day one team may spend on listing its accounts, so a login with many can't use up everyone's day. */
-export const LISTING = 400;
+/** One team's share of them, and how much of that may go to listing its accounts, so a login with many leaves some for its ads. */
+export const TEAM = 800, LISTING = 400;
 const MOST_LOGINS = 20, MOST_WORDS = 20, SHOWN_WORDS = 5;
 /** What the search ad form takes (`AD_LIMITS` in the engine, which the cloud doesn't use). A test holds the two together. */
 export const LIMITS = { headline: 30, description: 90, path: 15, headlines: 15, descriptions: 4 } as const;
@@ -154,25 +154,25 @@ export function proposals(n: Numbers): Proposal[] {
 const at = { token: v.string(), team: v.id("teams"), id: v.id("connections") }, inside = { ...at, account: v.string(), /** The manager account it is reached through. */ via: v.optional(v.string()) };
 type At = Parameters<typeof withToken>[1];
 
-/** Counts one request to Google Ads against the day's, before it is sent, and one for listing accounts against the team's own share too. */
+/** Counts one request to Google Ads against the team's share and everyone's, before it is sent. Google counts a refused one too, but not a further page; here each one counts. */
 export const count = internalMutation({
-  args: { listing: v.optional(v.id("teams")) }, returns: v.null(),
-  handler: async (ctx, { listing }) => {
-    if (listing) await limit(ctx, `googleAds:list:${listing}`, LISTING, DAY, "Your team has listed its Google Ads accounts many times today. Try again tomorrow.");
-    await limit(ctx, "googleAds:day", DAILY, DAY, "Google Ads has answered its daily number of requests for climbOS. Try again tomorrow.");
+  args: { team: v.id("teams"), listing: v.optional(v.boolean()) }, returns: v.null(),
+  handler: async (ctx, { team, listing }) => {
+    if (listing) await limitDay(ctx, `googleAds:list:${team}`, LISTING, "Your team has listed its Google Ads accounts too many times in 24 hours. Try again later.");
+    await limitDay(ctx, `googleAds:team:${team}`, TEAM, `Your team has used its share of climbOS’s Google Ads requests: ${TEAM} in 24 hours. Try again later.`);
+    await limitDay(ctx, "googleAds:day", DAILY, "Google Ads has answered as many requests as climbOS may make in 24 hours. Try again later.");
     return null;
   },
 });
 /** Asks as the connection, for someone who may use it. */
-async function asker(ctx: ActionCtx, a: Omit<At, "provider">, listing?: At["team"]): Promise<Asker> {
-  const { ask } = await withToken(ctx, { token: a.token, team: a.team, id: a.id, provider: "googleAds" });
-  return async (url, init) => { await ctx.runMutation(internal.googleAds.count, { listing }); return await ask(url, init); };
+async function asker(ctx: ActionCtx, a: Omit<At, "provider" | "before">, listing = false): Promise<Asker> {
+  return (await withToken(ctx, { token: a.token, team: a.team, id: a.id, provider: "googleAds", before: async () => { await ctx.runMutation(internal.googleAds.count, { team: a.team, listing }); } })).ask;
 }
 const accountOf = (a: { account: string; via?: string }): AdAccount => ({ id: idOf(a.account), name: "", ...(a.via === undefined ? {} : { via: idOf(a.via) }) });
 
 export const accounts = internalAction({
   args: at, returns: v.array(v.object({ id: v.string(), name: v.string(), via: v.optional(v.string()) })),
-  handler: async (ctx, a): Promise<AdAccount[]> => await accountsOf(await asker(ctx, a, a.team)),
+  handler: async (ctx, a): Promise<AdAccount[]> => await accountsOf(await asker(ctx, a, true)),
 });
 export const ads = internalAction({
   args: inside, returns: v.array(v.object({ id: v.string(), campaign: v.string(), group: v.string(), headline: v.string(), paused: v.boolean() })),

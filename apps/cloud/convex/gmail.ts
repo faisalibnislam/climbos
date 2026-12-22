@@ -128,12 +128,22 @@ export async function listMail(ask: Asker, box: Box, typed: string, page?: strin
 }
 
 /** The headers an imported email keeps: who it is from, what it is called, and what the checks and the reader need. Every other one goes, known or not. */
-export const KEPT = /^(?:from|subject|date|reply-to|list-[\w-]+|dkim-signature|authentication-results|mime-version|content-[\w-]+)$/;
+export const KEPT = /^(?:from|subject|date|reply-to|list-unsubscribe(?:-post)?|dkim-signature|authentication-results|mime-version|content-[\w-]+)$/;
 /** The part before the @ in the results of the sender's checks. A sender often writes the reader's own address there. */
 const PERSONS = /((?:smtp|header|envelope)[.-]\w+=)?"?[^\s@;:()"<>]{0,320}"?@/gi;
 /** Bytes as text, one character each. */
 function binary(b: Uint8Array): string { let s = ""; for (let i = 0; i < b.length; i += 8192) s += String.fromCharCode(...b.subarray(i, i + 8192)); return s; }
 
+/**
+ * A way to unsubscribe as the email check reads it: a web address, a mail address, or neither. Its own addresses name the reader or hold a token
+ * made for them, in the path, the query or the host itself, so only their kind is kept. Null when there is nothing to say.
+ */
+function leaving(name: string, value: string): string | null {
+  if (name === "list-unsubscribe-post") return /List-Unsubscribe\s*=\s*One-Click/i.test(value) ? "List-Unsubscribe-Post: List-Unsubscribe=One-Click" : null;
+  if (!value.trim()) return null;
+  const ways = [...(/<\s*https:\/\/[^>\s]+\s*>/i.test(value) ? ["<https://climbos.invalid/unsubscribe>"] : []), ...(/<\s*mailto:[^>\s]+\s*>/i.test(value) ? ["<mailto:unsubscribe@climbos.invalid>"] : [])];
+  return `List-Unsubscribe: ${ways.join(", ") || "<climbos.invalid>"}`;
+}
 /** Stands in for the id of the email this one answers. The checks ask only whether it is a reply. */
 const ANSWERS = "In-Reply-To: <an-earlier-email@climbos.invalid>";
 /** The raw email without its recipients and its route. Only the header block is touched. */
@@ -156,6 +166,7 @@ export function stripEmail(raw: Uint8Array): Uint8Array {
     const name = /^([!-9;-~]+)[ \t]*:/.exec(own[0]!)?.[1]?.toLowerCase();
     answers ||= name === "in-reply-to" || name === "references";
     if (!name || !KEPT.test(name)) continue;
+    if (name.startsWith("list-")) { const line = leaving(name, own.join("").replace(/\r/g, " ").replace(/^[^:]*:/, "")); if (line) out.push(line); continue; }
     // A lone return inside a line starts a new header for some readers.
     for (const line of own) { const x = line.replace(/\r+$/, "").replace(/\r/g, " "); out.push(name === "authentication-results" ? x.replace(PERSONS, "$1@") : x); }
   }

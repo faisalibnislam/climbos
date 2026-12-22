@@ -56,6 +56,19 @@ describe("what is shown", () => {
     page(NONE, [row()]);
     expect(text(draw(<Settings section="accounts" />))).toContain("owner@example.test");
   });
+  test("until that is known, a direct visit shows neither the page's name nor another page", () => {
+    for (const q of ["", "problem=expired"]) {
+      at.answers = { "teams.get": at.answers["teams.get"] }; at.q = q;
+      const html = draw(<Settings section="accounts" />), s = text(html);
+      expect(s).not.toMatch(/Accounts|Appearance|Gmail/);
+      expect(s).toContain("Opening settings");
+      expect(html).not.toContain("aria-current");
+    }
+    // The other pages don't wait for it.
+    expect(text(draw(<Settings section="account" />))).toContain("Appearance");
+    page(NONE); expect(text(draw(<Settings section="accounts" />))).toContain("Appearance");
+    page(NONE, [], "problem=expired"); expect(text(draw(<Settings section="accounts" />))).toContain(PROBLEMS.expired);
+  });
   test("a Viewer asks for nothing and sees nothing", () => {
     at.role = "viewer";
     expect(page(ALL, [row()])).toBe("");

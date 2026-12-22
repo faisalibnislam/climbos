@@ -6,12 +6,15 @@ import type { Doc, Id } from "./_generated/dataModel";
 import { internalMutation, internalQuery, type MutationCtx, type QueryCtx } from "./_generated/server";
 import { atLeast, member, staff } from "./access";
 import { agreementOf, comparedSides, LEAST_RESULTS, newestOf, preferredSide, type Side, SIM_OF, simOf } from "./agreement";
+import { available } from "./connections";
 import { fail } from "./lib";
 import { forgetOrigins } from "./origins";
 import { later } from "./same";
+import type { Provider } from "./providers";
 import { provider, signals } from "./schema";
 
 const measure = v.union(v.literal("openRate"), v.literal("clickRate"), v.literal("replyRate"), v.literal("conversionRate"), v.literal("engagementRate"), v.literal("winner"), v.literal("other"));
+const FROM: Record<Provider, string> = { gmail: "Gmail", googleAds: "Google Ads", meta: "Meta" };
 const NOTE_LENGTH = 300, MOST = 50, MOST_PAIRS = 1000;
 /** Fewer compared tests than this say too little to show a score. */
 export const LEAST_PAIRS = 5;
@@ -53,6 +56,7 @@ export const add = internalMutation({
     if (rate && (args.value === undefined || !Number.isFinite(args.value) || args.value < 0 || args.value > 100)) fail("invalid", "Give the rate as a number from 0 to 100.");
     if (args.measure === "other" && !note) fail("invalid", "Say what happened.");
     if (args.source && !rate) fail("invalid", "Only a rate comes from an account.");
+    if (args.source && !(await available(ctx, args.source))) fail("off", `${FROM[args.source]} can’t be read right now, so this can’t be added as a result from there. Type the result instead.`);
     let had: Side[] | undefined;
     if (args.measure === "winner") {
       if (!run.pair || steps(run)) fail("invalid", "Only a comparison has a winner.");

@@ -1,8 +1,8 @@
 // Google Ads: what is asked, what an ad turns into, and what is said when something is missing or refused.
-import { afterEach, beforeEach, describe, expect, test } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { internal } from "../convex/_generated/api";
 import { daysBack, manyLines, oneLine, webAddress } from "../convex/fromAds";
-import { accountsOf, adsOf, DAILY, GAQL, LIMITS, LISTING, numbersOf, proposals, size, takeAd } from "../convex/googleAds";
+import { accountsOf, adsOf, DAILY, GAQL, LIMITS, LISTING, numbersOf, proposals, size, takeAd, TEAM } from "../convex/googleAds";
 import { allowed, ask, type Asker } from "../convex/providers";
 import { begin, end, instead, logged, problem, reply, sent, someone, start, switchOn, used } from "./connected";
 import { seedConnection } from "./seed-connection";
@@ -217,6 +217,9 @@ describe("its numbers", () => {
   });
 });
 
+/** The hour a request is counted in. */
+const hour = () => Math.floor(Date.now() / 3_600_000);
+
 describe("through a connection", () => {
   const ready = async () => {
     const t = start(), owner = await someone(t);
@@ -267,8 +270,8 @@ describe("through a connection", () => {
   });
   test("a team that lists accounts all day stops itself, not everyone", async () => {
     const { t, owner, id } = await ready(), { token, team } = owner, at = { token, team, id };
-    await used(t, `googleAds:list:${team}`, LISTING);
-    expect(await problem(t.action(internal.googleAds.accounts, at))).toEqual({ code: "slow_down", message: "Your team has listed its Google Ads accounts many times today. Try again tomorrow." });
+    await used(t, `googleAds:list:${team}:${hour()}`, LISTING);
+    expect(await problem(t.action(internal.googleAds.accounts, at))).toEqual({ code: "slow_down", message: "Your team has listed its Google Ads accounts too many times in 24 hours. Try again later." });
     expect(sent).toHaveLength(0);
     expect(await t.action(internal.googleAds.ads, { ...at, account: "5555555555" })).toEqual([]);
     const other = await someone(t), theirs = await seedConnection(t, { team: other.team, user: other.user, provider: "googleAds" });
@@ -287,12 +290,48 @@ describe("through a connection", () => {
     expect((await problem(t.action(internal.googleAds.accounts, { token: owner.token, team, id }))).code).toBe("not_found");
     expect(sent).toHaveLength(0);
   });
-  test("the day's 2,501st request isn't sent", async () => {
+  test("a team's share is 800, whatever it asks for, and another team goes on", async () => {
+    const { t, owner, id } = await ready(), at = { token: owner.token, team: owner.team, id }, inside = { ...at, account: "1111111111" };
+    expect([TEAM, DAILY]).toEqual([800, 2500]);
+    await t.action(internal.googleAds.accounts, at); await t.action(internal.googleAds.ads, inside); await t.action(internal.googleAds.take, { ...inside, ad: "101" }); await t.action(internal.googleAds.results, { ...inside, ad: "101", days: 7 });
+    // Every request is counted for the team and for everyone.
+    const count = async (key: string) => (await t.run((c) => c.db.query("limits").collect())).filter((r) => r.key.startsWith(key)).reduce((n, r) => n + r.count, 0);
+    expect([await count(`googleAds:team:${owner.team}:`), await count("googleAds:day:")]).toEqual([sent.length, sent.length]);
+    const before = sent.length;
+    await t.run(async (c) => { const r = (await c.db.query("limits").collect()).find((x) => x.key.startsWith("googleAds:team:"))!; await c.db.patch(r._id, { count: TEAM }); });
+    const said = { code: "slow_down", message: "Your team has used its share of climbOS’s Google Ads requests: 800 in 24 hours. Try again later." };
+    for (const go of [() => t.action(internal.googleAds.accounts, at), () => t.action(internal.googleAds.ads, inside), () => t.action(internal.googleAds.take, { ...inside, ad: "101" }), () => t.action(internal.googleAds.results, { ...inside, ad: "101", days: 7 })]) expect(await problem(go())).toEqual(said);
+    expect(sent).toHaveLength(before);
+    const other = await someone(t), theirs = await seedConnection(t, { team: other.team, user: other.user, provider: "googleAds" });
+    expect(await t.action(internal.googleAds.accounts, { token: other.token, team: other.team, id: theirs })).toHaveLength(4);
+  });
+  test("asking again with a newer token counts as another request", async () => {
+    const { t, owner, id } = await ready();
+    await used(t, `googleAds:day:${hour()}`, DAILY - 1);
+    answers(reply({ error: { status: "UNAUTHENTICATED" } }, 401), { access_token: "fake-access-2", expires_in: 3600 });
+    expect((await problem(t.action(internal.googleAds.ads, { token: owner.token, team: owner.team, id, account: "5555555555" }))).code).toBe("slow_down");
+    expect(sent.filter((s) => s.url.includes("googleads."))).toHaveLength(1);
+  });
+  test("no 24 hours ever hold more than 2,500, and what is older no longer counts", async () => {
+    const t = start(), { team } = await someone(t), T0 = Date.UTC(2026, 11, 1, 10, 59, 59), ask = () => t.mutation(internal.googleAds.count, { team });
+    vi.useFakeTimers({ toFake: ["Date"], now: T0 });
+    try {
+      // All but one within the last second of an hour: a window that began earlier would have let 2,500 more through soon after.
+      await used(t, `googleAds:day:${hour()}`, DAILY - 1); await t.run(async (c) => { await c.db.patch((await c.db.query("limits").first())!._id, { resetsAt: T0 + 26 * 3_600_000 }); });
+      vi.setSystemTime(T0 + 12 * 3_600_000); await ask();
+      for (const later of [13 * 3_600_000, 23 * 3_600_000, 86_400_000 - 1]) { vi.setSystemTime(T0 + later); expect(await problem(ask())).toMatchObject({ code: "slow_down" }); }
+      vi.setSystemTime(T0 + 86_400_000 + 1000); await ask();
+      // The sweep takes away only hours that no longer count.
+      vi.setSystemTime(T0 + 86_400_000); await t.mutation(internal.crons.sweep, {});
+      expect((await t.run((c) => c.db.query("limits").collect())).filter((r) => r.key.startsWith("googleAds:day:"))).toHaveLength(3);
+    } finally { vi.useRealTimers(); }
+  });
+  test("the 2,501st request isn't sent", async () => {
     const { t, owner, id } = await ready(), { token, team } = owner, at = { token, team, id, account: "5555555555" };
-    await used(t, "googleAds:day", DAILY - 1);
+    await used(t, `googleAds:day:${hour()}`, DAILY - 1);
     expect(await t.action(internal.googleAds.ads, at)).toEqual([]);
     expect(sent).toHaveLength(1);
-    expect(await problem(t.action(internal.googleAds.ads, at))).toEqual({ code: "slow_down", message: "Google Ads has answered its daily number of requests for climbOS. Try again tomorrow." });
+    expect(await problem(t.action(internal.googleAds.ads, at))).toEqual({ code: "slow_down", message: "Google Ads has answered as many requests as climbOS may make in 24 hours. Try again later." });
     expect(sent).toHaveLength(1);
   });
   test("a provider's own words are never repeated", async () => {

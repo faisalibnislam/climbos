@@ -73,14 +73,14 @@ function PictureEdit({ user, name, picture, team }: { user: Team["people"][numbe
 
 export function Settings({ section }: { section: string }) {
   const { team } = useApp(), router = useRouter(), { data: t, error } = useData("teams.get", { team }), accounts = useAccounts(), q = useSearchParams(), asked = section === "accounts" && accounts.may;
-  // Open until it is known to be empty, and once open for as long as the person stays, so what happened to a last account can be read.
-  const [stays, setStays] = useState(false), some = Boolean(accounts.shown?.length), lists = accounts.may && (some || (asked && (stays || !accounts.shown || problemIn(q) !== null)));
+  // Listed only once it is known to have something to show, and once open for as long as the person stays, so what happened to a last account can be read.
+  const [stays, setStays] = useState(false), some = Boolean(accounts.shown?.length), waits = asked && !accounts.shown, lists = accounts.may && !waits && (some || (asked && (stays || problemIn(q) !== null)));
   useEffect(() => { if (asked && some) setStays(true); }, [asked, some]);
-  const listed = SECTIONS.filter((s) => s.id !== "accounts" || lists), here = listed.find((s) => s.id === section) ?? listed[0]!, Page = here.page, tabs = useTabInView(here.id, listed.length);
+  const listed = SECTIONS.filter((s) => s.id !== "accounts" || lists), here = waits ? null : listed.find((s) => s.id === section) ?? listed[0]!, Page = here?.page, tabs = useTabInView(here?.id ?? section, listed.length), wrong = error ?? (waits ? accounts.error : undefined);
   return (
     <>
-      <PageHeader width="max-w-[768px]" title="Settings" subtitle={here.subtitle} tabs={<nav ref={tabs} className="-mb-px flex gap-5 overflow-x-auto [scrollbar-width:none]">{listed.map((s) => <button key={s.id} type="button" aria-current={s === here ? "page" : undefined} onClick={() => router.push(`/app/settings/${s.id}`)} className={cx("flex h-9 items-center gap-1.5 whitespace-nowrap border-b-2 outline-offset-[-2px]", s === here ? "border-fg font-medium" : "border-transparent text-fg-2 hover:text-fg")}>{s.title}</button>)}</nav>} />
-      <Scroll key={here.id} width="max-w-[768px]">{t ? <div className="flex flex-col gap-6"><Page t={t} /></div> : error ? <Notice text={error.message} /> : <Waiting text="Opening settings" />}</Scroll>
+      <PageHeader width="max-w-[768px]" title="Settings" subtitle={here?.subtitle} tabs={<nav ref={tabs} className="-mb-px flex gap-5 overflow-x-auto [scrollbar-width:none]">{listed.map((s) => <button key={s.id} type="button" aria-current={s === here ? "page" : undefined} onClick={() => router.push(`/app/settings/${s.id}`)} className={cx("flex h-9 items-center gap-1.5 whitespace-nowrap border-b-2 outline-offset-[-2px]", s === here ? "border-fg font-medium" : "border-transparent text-fg-2 hover:text-fg")}>{s.title}</button>)}</nav>} />
+      <Scroll key={here?.id ?? section} width="max-w-[768px]">{t && Page ? <div className="flex flex-col gap-6"><Page t={t} /></div> : wrong ? <Notice text={wrong.message} /> : <Waiting text="Opening settings" />}</Scroll>
     </>
   );
 }
