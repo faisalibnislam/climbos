@@ -140,3 +140,35 @@ describe("adding files", () => {
     expect(refuseFile({ name: "x.pdf", size: 1, type: "application/pdf" }, 1, "prototype", ["application/pdf"])).toBe("A prototype can have one PDF at most.");
   });
 });
+
+describe("the files of a sequence, a listing and a video", () => {
+  const at = (type: "sequence" | "appListing" | "youtube") => { draft.now = pickType(blank(), type); }, files = () => draft.now.subject!.files;
+  const mail = (text: string, name = "a.eml") => new File([text], name, { type: name.endsWith("html") ? "text/html" : "message/rfc822" });
+  test("an email says its subject line and sender, and a page of HTML only its title", async () => {
+    expect(await look(mail("From: Mia <mia@larkfield.example>\r\nSubject: Day one\r\nContent-Type: text/plain\r\n\r\nHello"), "sequence")).toEqual({ subject: "Day one", from: "mia@larkfield.example" });
+    expect(await look(mail("<title>Day  two</title><p>Hello</p>", "b.html"), "sequence")).toEqual({ subject: "Day two", from: "" });
+    expect(await look(mail("<p>Hello</p>", "b.html"), "sequence")).toEqual({ subject: "", from: "" });
+    expect((await look(mail("From: mia@larkfield.example\r\n\r\nHello"), "sequence")).refused).toBe("“a.eml” has no subject line. Add one, save the email again and upload it.");
+  });
+  test("a sequence takes seven emails and nothing else", () => {
+    expect(refuseFile({ name: "a.eml", size: 9, type: "message/rfc822" }, 6, "sequence")).toBeNull();
+    expect(refuseFile({ name: "a.eml", size: 9, type: "message/rfc822" }, 7, "sequence")).toBe("A sequence takes up to 7 emails.");
+    expect(refuseFile({ name: "a.png", size: 9, type: "image/png" }, 0, "sequence")).not.toBeNull();
+  });
+  test("a listing takes pictures only: one icon, and eight screenshots with or without it", async () => {
+    expect(refuseFile({ name: "a.mp4", size: 9, type: "video/mp4" }, 0, "appListing")).toMatch(/PNG, JPEG, WebP or GIF/);
+    at("appListing");
+    addFiles("t" as never, Array.from({ length: 9 }, (_, i) => picture(png(100, 200), `s${i}.png`)));
+    expect(files().map((f) => f.refused === true)).toEqual([false, false, false, false, false, false, false, false, true]);
+    expect(files()[8]!.error).toBe("A listing takes one icon and up to 8 screenshots.");
+    addFiles("t" as never, [picture(png(90, 90), "icon.png"), picture(png(90, 90), "other.png")], { icon: true });
+    expect(files().filter((f) => f.icon).map((f) => [f.name, f.error])).toEqual([["icon.png", undefined]]);
+    addFiles("t" as never, [picture(png(90, 90), "other.png")], { icon: true });
+    expect(files().at(-1)).toMatchObject({ name: "other.png", refused: true, error: "A listing has one icon. Remove the other one first." });
+  });
+  test("a video takes one picture and one video", () => {
+    at("youtube");
+    addFiles("t" as never, [picture(png(100, 60), "one.png"), clip(), picture(png(100, 60), "two.png"), clip("b.mp4")]);
+    expect(files().map((f) => f.error)).toEqual([undefined, undefined, "A video test takes one thumbnail and one video. Remove the other one first.", "A video test takes one thumbnail and one video. Remove the other one first."]);
+  });
+});

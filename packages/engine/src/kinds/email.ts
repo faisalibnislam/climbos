@@ -101,7 +101,7 @@ export const sequence: Kind = {
 
 /** An email a product sends on its own, such as a receipt. Readers know what they did just before it came. */
 export const productEmail: Kind = {
-  ...email("productEmail", "product email", "product emails", "personal", ["media"], (subject) => [momentLine(subject?.fields.moment ?? "", subject?.fields.brand ?? ""), PERSONAL].filter(Boolean).join(" ")),
+  ...email("productEmail", "product email", "product emails", "personal", ["media"], (subject) => [momentLine(subject?.fields.moment ?? "", subject?.fields.company?.trim() || (subject?.fields.brand ?? "")), PERSONAL].filter(Boolean).join(" ")),
   place: "inbox", closing: (subject) => aboutOne(subject, from(subject) || subject.fields.brand?.trim()), usual: () => "You have a few minutes for your email.",
   made,
   caveat: "Simulated readers are good at finding problems. They don’t predict open rates or what customers do next.",

@@ -7,7 +7,7 @@ import type { Draft, DraftFile, DraftSubject } from "@/screens/app";
 /** The scene of a social ad, a post, a banner, a profile or a prototype. Undefined for anything else, documents included. */
 export const sceneOf = socialScene;
 /** The types whose versions can be compared in one start, as on the server. */
-export const canCompare = (type: SubjectType) => ["socialAd", "socialPost", "banner"].includes(type);
+export const canCompare = (type: SubjectType) => ["socialAd", "socialPost", "banner", "youtube"].includes(type);
 /** The types that open an address on the website, which then names the website by itself. */
 export const opensPage = (type: SubjectType) => Boolean(KINDS[type]?.serp) || type === "socialAd" || type === "banner";
 export const LETTERS = ["A", "B", "C"] as const;

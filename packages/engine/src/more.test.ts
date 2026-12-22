@@ -33,6 +33,9 @@ describe("a sequence", () => {
     const read = E.readSeries(subject("sequence", { files: [mail(1), file("logo.png", "image/png"), ...[2, 3, 4, 5, 6, 7, 8].map(mail)], fields: { inbox: "work", seed: "s" } }));
     expect(read.emails.map((f) => f.name)).toEqual([1, 2, 3, 4, 5, 6, 7].map((n) => `${n}.eml`));
     expect([read.inbox, read.seed, read.gaps.length]).toEqual(["work", "s", 7]);
+    // A typed subject stands beside its email. An empty line is one that has its own.
+    expect(E.readSeries(subject("sequence", { files: [1, 2, 3].map(mail), fields: { subjects: "\n Second \n" } })).subjects).toEqual(["", "Second", ""]);
+    expect(E.readSeries(subject("sequence", { files: [1, 2, 3].map(mail) })).subjects).toEqual(["", "", ""]);
     expect(E.readSeries(subject("sequence", { fields: { inbox: "press" } })).inbox).toBe("personal");
     expect(E.SERIES_STEPS).toBe(56);
   });

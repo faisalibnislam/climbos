@@ -2,7 +2,7 @@
 import type { Devices, SubjectType } from "@climbos/engine";
 import type { Draft } from "@/screens/app";
 
-export type Template = { id: string; type: "newsletter" | "coldEmail" | "searchAd" | "socialAd" | "socialPost" | "banner" | "deck" | "proposal" | "onePager" | "pressRelease" | "jobPost"; title: string; note: string; set: string; count: number; devices: Devices; quick: boolean; confirm: boolean; /** For a search ad: the people who click go on to its landing page. */ landing?: boolean; /** Choices about where it is met, such as the feed, or the kind of document. */ fields?: Record<string, string> };
+export type Template = { id: string; type: "newsletter" | "coldEmail" | "searchAd" | "socialAd" | "socialPost" | "banner" | "deck" | "proposal" | "onePager" | "pressRelease" | "jobPost" | "sequence" | "productEmail" | "appListing" | "youtube" | "aiAnswer" | "brandVoice" | "support"; title: string; note: string; set: string; count: number; devices: Devices; quick: boolean; confirm: boolean; /** For a search ad: the people who click go on to its landing page. */ landing?: boolean; /** Choices about where it is met, such as the feed or the inbox, the kind of document, or when an email arrives. */ fields?: Record<string, string> };
 
 export const TEMPLATES: Template[] = [
   { id: "monthly-newsletter", type: "newsletter", title: "Monthly newsletter", note: "Everyday people on phones and computers", set: "built-in", count: 10, devices: "mixed", quick: false, confirm: true },
@@ -37,9 +37,20 @@ export const TEMPLATES: Template[] = [
   { id: "lead-magnet", type: "onePager", title: "Lead magnet", note: "Everyday people on phones and computers", set: "built-in", count: 10, devices: "mixed", quick: false, confirm: false, fields: { form: "leadMagnet" } },
   { id: "press-journalists", type: "pressRelease", title: "Press release to journalists", note: "Ten journalists and editors, on a computer", set: "journalists", count: 10, devices: "desktop", quick: false, confirm: false },
   { id: "job-post", type: "jobPost", title: "Job post", note: "Or write people for the role on the People page", set: "us-professionals", count: 10, devices: "mixed", quick: false, confirm: false },
+  { id: "sequence-welcome", type: "sequence", title: "Welcome sequence", note: "Everyday people on phones and computers", set: "built-in", count: 10, devices: "mixed", quick: false, confirm: false },
+  { id: "sequence-cold", type: "sequence", title: "Cold follow-ups", note: "Professionals in the US, in a work inbox", set: "us-professionals", count: 10, devices: "desktop", quick: false, confirm: false, fields: { inbox: "work" } },
+  { id: "product-welcome", type: "productEmail", title: "Welcome email", note: "Minutes after someone signs up", set: "built-in", count: 10, devices: "mixed", quick: false, confirm: false, fields: { moment: "welcome" } },
+  { id: "product-receipt", type: "productEmail", title: "Receipt", note: "Minutes after someone buys", set: "built-in", count: 10, devices: "mixed", quick: false, confirm: false, fields: { moment: "receipt" } },
+  { id: "product-trial", type: "productEmail", title: "Trial ending", note: "Professionals whose free trial ends in three days", set: "us-professionals", count: 10, devices: "mixed", quick: false, confirm: false, fields: { moment: "trial" } },
+  { id: "listing", type: "appListing", title: "App listing", note: "Everyday people, on phones", set: "built-in", count: 10, devices: "phone", quick: false, confirm: false },
+  { id: "video", type: "youtube", title: "Video title and thumbnail", note: "Everyday people on phones and computers", set: "built-in", count: 10, devices: "mixed", quick: false, confirm: false },
+  { id: "video-versions", type: "youtube", title: "Two thumbnails, same viewers", note: "Add your second thumbnail as version B", set: "built-in", count: 10, devices: "mixed", quick: false, confirm: false },
+  { id: "ai-answer", type: "aiAnswer", title: "What an AI assistant says", note: "Ten professionals in the US, each with a question", set: "us-professionals", count: 10, devices: "desktop", quick: false, confirm: false },
+  { id: "voice", type: "brandVoice", title: "Brand voice", note: "Everyday people on phones and computers", set: "built-in", count: 10, devices: "mixed", quick: false, confirm: false },
+  { id: "support", type: "support", title: "Support replies", note: "Nine people, enough for three exchanges", set: "built-in", count: 9, devices: "mixed", quick: false, confirm: false },
 ];
 
-/** The templates for one type of test: four each for emails, ads and posts, two for banners, one to three for documents, none for anything else. */
+/** The templates for one type of test: one to four each, none for a website, a page, a profile or a prototype. */
 export const templatesFor = (type: SubjectType): Template[] => TEMPLATES.filter((t) => t.type === type);
 
 /** The draft with the template's readers, devices, checks and landing page choice, and the feed a post is met in. What is tested, the website, a spending limit the person set and everything else typed stay as they are. */

@@ -13,7 +13,7 @@ import { DOLLAR } from "./money";
 import { remember } from "./projects";
 import { audience, runKind } from "./schema";
 import * as signIns from "./signIns";
-import { startRuns } from "./runs";
+import { canBePlayed, needsOf, startRuns } from "./runs";
 import { mayPlayOnMac } from "./localMcp";
 
 const teamArg = v.union(v.id("teams"), v.null());
@@ -111,6 +111,7 @@ export const create = internalMutation({
     if (new Set(tests.map((t) => t.uuid)).size !== tests.length) fail("taken", "Use a new id.");
     if (args.signedIn && (program || !user || !(await signIns.has(ctx, team._id, user._id, args.host)))) fail("invalid", "Sign in to the website first.");
     const host = args.host.trim().toLowerCase().replace(/^www\./, "").slice(0, 253), into = folder ? (await folderOf(ctx, team._id, folder))._id : undefined;
+    if (args.source !== "chat") await canBePlayed(ctx, needsOf(tests.map((t) => t.body)));
     await startRuns(ctx, team, user?._id, tests.map((t) => ({
       uuid: t.uuid, body: t.body, visitors: t.visitors, limit: t.limit, host, date: args.date, source: args.source, place: args.source === "chat" ? ("mac" as const) : ("cloud" as const), chat: args.source === "chat" ? (chat ?? "Chat app") : undefined, signedIn: args.signedIn, kind: args.kind, folder: into, study: args.uuid, audience: t.audience,
     })));

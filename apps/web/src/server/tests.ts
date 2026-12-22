@@ -6,14 +6,14 @@ import { DOLLAR } from "@climbos/cloud/money";
 import { adSummary, BUYS, COMPANY_SIZES, INBOXES, NETWORKS, WORK_LEVELS, chatApp, MOST_PAGES, USUAL_PAGES, completed, confirmPeople, estimate, estimateConfirm, everyVisit, headlineTable, hostOf, inboxSummary, models, newRun, noGrade, builtIn, docScene, isDocument, isMore, KINDS, problemId, kindOf, readAd, reads, readSeries, startable, testPeople, title, TRAITS, usualReason, webAddress, withFaces, type Devices, type Kind, type Persona, type Run, type Setup, type Subject, type SubjectFile, type Trait, type Visit } from "@climbos/engine";
 import { SCENE_URL } from "@climbos/scenes";
 import { EMAILS, MOST_FILES, mimeOf } from "@climbos/cloud/uploads";
-import { emailOf, htmlInCharset, previewOf, textOf, TOO_BIG, type Email, type EmailFile } from "@climbos/email";
+import { decodeHtml, emailOf, htmlInCharset, previewOf, textOf, titleOf, TOO_BIG, type Email, type EmailFile } from "@climbos/email";
 import { z } from "zod";
 import type { Args, Result } from "@climbos/cloud/client";
 import { MOST_AUDIENCES } from "@climbos/cloud/audiences";
 import { adSubject, anotherPage, checkedAd, pageFits, type AdStart, type Kept } from "./ad-start";
 import { adShare, pageCost, writingCost } from "@/lib/ad-limits";
 import { NO_TASK } from "@/lib/doc-words";
-import { gapsOf, languageTrouble, moreTrouble, NO_MORE, NO_TASK_HERE, noReaders, NOT_IN_CHAT } from "@/lib/more-words";
+import { ADDRESS, BAD_SENDER, gapsOf, languageTrouble, moreTrouble, MOST_NAMED, NO_MORE, NO_SENDER, NO_TASK_HERE, noReaders, noSubject, NOT_IN_CHAT } from "@/lib/more-words";
 import { adLines, adTrouble, canRewriteAd, NOT_REWRITABLE_AD, rewritableAd, type AdLines } from "@/lib/ad-lines";
 import { cloud, CloudError } from "./cloud";
 import { docChecked, docSubject, docWritten } from "./doc-start";
@@ -166,9 +166,7 @@ const macRefuses = (kind: Pick<Kind, "type" | "inbox" | "serp" | "scene"> | unde
 /** Why a Mac can't play these people, or null. An older one would show the page to someone who is blind. */
 const macMisses = (people: Persona[], by: MacPlays) => (!by.macScreenReader && people.some((p) => p.need === "screenReader") ? NO_SCREEN_READER : null);
 /** What an email test may be told besides its subject line, text, files and link. `seed` and `brand` are set here when it starts. */
-const EMAIL_FIELDS = ["preview", "fromName", "fromAddress", "format", "seed", "brand"], PRODUCT_FIELDS = [...EMAIL_FIELDS, "moment"], SERIES_FIELDS = ["fromName", "fromAddress", "gaps", "inbox", "seed", "brand"];
-/** name@domain.tld, with letters of any language in the domain. */
-const ADDRESS = /^[^\s@<>()[\]",;:]+@(?:[\p{L}\p{N}](?:[\p{L}\p{N}-]*[\p{L}\p{N}])?\.)+(?:\p{L}{2,}|xn--[a-z0-9-]+)$/iu;
+const EMAIL_FIELDS = ["preview", "fromName", "fromAddress", "format", "seed", "brand"], PRODUCT_FIELDS = [...EMAIL_FIELDS, "moment", "company"], SERIES_FIELDS = ["fromName", "fromAddress", "gaps", "inbox", "subjects", "seed", "brand"];
 /** An email from a link may be this big, like an uploaded one. */
 const MOST_EMAIL = 10 * 1024 * 1024;
 /** Seconds a link to an email's web version and the pictures it shows may take together. */
@@ -226,7 +224,7 @@ async function moreStart(who: Who, input: StartInput, gate: Gate | undefined, at
   const seen = (v: Subject) => JSON.stringify([v.title, v.text, Object.entries(v.fields).filter(([k]) => k !== "icon").sort(), v.files.map((f) => [f.asset, f.name === v.fields.icon])]);
   if (new Set(subjects.map(seen)).size < subjects.length) return bad("Make the versions different.");
   // The gate says no when this start's test exists already: `create` then answers with that one.
-  if (gate && !(await gate.ready(at))) return { subjects, devices };
+  if (gate && !(await gate.ready({ ...at, needs: [first.type] }))) return { subjects, devices };
   const got = await moreWritten(here, subjects, { model, kept: gate, from, seed: asked });
   const said = [got.unread && OTHER_SHELF, lookOf(first.type) && !who.chat && !model && got.subjects[0]!.fields.shelfBy === "bank" && LOW_LIMIT_SHELF].filter(Boolean).join(" ");
   return { subjects: got.subjects, devices, note: said || undefined, called: got.called };
@@ -288,24 +286,29 @@ async function keptPictures(here: { token: string; team: NonNullable<TeamId> }, 
  */
 async function seriesSubject(here: { token: string; team: NonNullable<TeamId> }, input: StartInput, { s, ids, text }: NonNullable<ReturnType<typeof subjectShape>>): Promise<Subject> {
   const type = "sequence" as const, given = s.fields, unknown = Object.keys(given).find((k) => !SERIES_FIELDS.includes(k));
-  if (unknown) return bad(`An email sequence test can’t use ${unknown}. Use fromName, fromAddress, gaps or inbox.`);
+  if (unknown) return bad(`An email sequence test can’t use ${unknown}. Use fromName, fromAddress, gaps, inbox or subjects.`);
   if (given.seed !== undefined && !/^[0-9a-f]{8}$/.test(given.seed)) return bad("seed: use 8 hex digits, such as 0a1b2c3d.");
   const trouble = moreTrouble({ type, text, link: s.link, files: ids.map(() => ({})), fields: given });
   if (trouble) return bad(trouble);
   const files = apart((await filesOf(here, ids)).map((f) => ({ ...f, mime: mimeOf(f.name, f.mime) })));
   if (files.some((f) => !EMAILS.includes(f.mime))) return bad("A sequence is .eml or .html files. Upload each email as one of those.");
   const bytes = await readFiles(here, files), typed = Object.fromEntries((["fromName", "fromAddress"] as const).flatMap((k) => (filled(given[k]) ? [[k, oneLine(given[k]!)]] : []))), emails: Email[] = [];
+  // One line per email. An .html file has no subject line of its own, so what was typed counts, then its <title>. An .eml keeps the one it was sent with.
+  const lines = given.subjects === undefined ? [] : given.subjects.split("\n"), subjects: string[] = [];
+  if (lines.length > files.length) return bad("subjects: give one line for each email, in order. Leave a line empty for an .eml file, which has its own.");
   for (const [i, f] of files.entries()) {
-    const called = `“${cut(f.name, 60)}”`, email = await emailOf({ type, title: "", files: [], fields: typed }, [{ name: f.name, mime: f.mime, bytes: bytes[i]! }]).catch((e: Error) => bad(e.message === TOO_BIG ? TOO_BIG : `${called} couldn’t be read. Upload it again.`));
-    if (!email.subject.trim()) return bad(`${called} has no subject line. Save that email as an .eml file.`);
-    if (!email.fromAddress.trim()) return bad("Type the address these emails are sent from.");
-    if (!ADDRESS.test(email.fromAddress.trim())) return bad("Type the From address as name@example.com.");
+    const html = f.mime === "text/html", subject = html ? cut(oneLine(lines[i] ?? "") || oneLine(titleOf(decodeHtml(bytes[i]!))), MOST_NAMED) : "";
+    const called = `“${cut(f.name, 60)}”`, email = await emailOf({ type, title: subject, files: [], fields: typed }, [{ name: f.name, mime: f.mime, bytes: bytes[i]! }]).catch((e: Error) => bad(e.message === TOO_BIG ? TOO_BIG : `${called} couldn’t be read. Upload it again.`));
+    if (!email.subject.trim()) return bad(noSubject(cut(f.name, 60), html));
+    if (!email.fromAddress.trim()) return bad(NO_SENDER);
+    if (!ADDRESS.test(email.fromAddress.trim())) return bad(BAD_SENDER);
+    subjects.push(subject);
     emails.push(email);
   }
   const each = emails.map((e) => picturesOf(e)), turns = Array.from({ length: Math.max(...each.map((p) => p.length)) }, (_, n) => each.flatMap((p) => p[n] ?? [])).flat();
   const pictures = await keptPictures(here, [...new Set(turns)]), site = webAddress(input.url), title = oneLine(s.title ?? "") || cut(oneLine(emails[0]!.subject), 200);
   const gaps = (filled(given.gaps) ? gapsOf(given.gaps!, files.length)! : readSeries({ type, title, files, fields: {} }).gaps).join(",");
-  return { type, title, files: apart([...files, ...pictures]), fields: { ...typed, gaps, inbox: given.inbox === "work" ? "work" : "personal", seed: given.seed ?? randomBytes(4).toString("hex"), brand: site ? hostOf(site) : "" } };
+  return { type, title, files: apart([...files, ...pictures]), fields: { ...typed, gaps, ...(subjects.some(Boolean) ? { subjects: subjects.join("\n") } : {}), inbox: given.inbox === "work" ? "work" : "personal", seed: given.seed ?? randomBytes(4).toString("hex"), brand: site ? hostOf(site) : "" } };
 }
 /**
  * A newsletter, cold or product email: one email from pasted text, one .eml or .html file, or a link to its web version.
@@ -315,7 +318,7 @@ async function seriesSubject(here: { token: string; team: NonNullable<TeamId> },
 async function emailSubject(here: { token: string; team: NonNullable<TeamId> }, input: StartInput, { s, ids, text }: NonNullable<ReturnType<typeof subjectShape>>): Promise<Subject> {
   const kind = KINDS[s.type as Subject["type"]]!, fields = { ...s.fields };
   const product = s.type === "productEmail", unknown = Object.keys(fields).find((k) => !(product ? PRODUCT_FIELDS : EMAIL_FIELDS).includes(k));
-  if (unknown) return bad(`An email test can’t use ${unknown}. Use preview, fromName, fromAddress${product ? ", moment" : ""} or format.`);
+  if (unknown) return bad(`An email test can’t use ${unknown}. Use preview, fromName, fromAddress${product ? ", moment, company" : ""} or format.`);
   if (fields.format !== undefined && fields.format !== "text" && fields.format !== "html") return bad("format: use text or html.");
   if (fields.seed !== undefined && !/^[0-9a-f]{8}$/.test(fields.seed)) return bad("seed: use 8 hex digits, such as 0a1b2c3d.");
   const own = ids.length ? await cloud("assets.info", { ...here, ids }) : [];
@@ -356,6 +359,8 @@ async function emailSubject(here: { token: string; team: NonNullable<TeamId> }, 
   const site = webAddress(input.url);
   // Journalists are asked about one email once the visit is over, and its sender names it. An .eml says who that is, so nobody has to type it.
   if (s.type === "pressRelease") Object.assign(fields, { fromAddress: from, ...(oneLine(email.fromName) ? { fromName: cut(oneLine(email.fromName), 200) } : {}) });
+  // A product email says who the reader signed up with or bought from.
+  if (fields.company !== undefined) { fields.company = cut(oneLine(fields.company), MOST_NAMED); if (!fields.company) delete fields.company; }
   return {
     type: s.type as Subject["type"], title, ...(text ? { text } : {}), files: apart(files), ...(s.link ? { link: s.link } : {}),
     fields: { ...fields, seed: fields.seed ?? randomBytes(4).toString("hex"), brand: site ? hostOf(site) : "" },
@@ -378,7 +383,7 @@ export async function emailOfTest(here: { token: string; team: NonNullable<TeamI
 /** Checks what was asked for and turns it into the engine's setup. */
 type Who = { token: string; team: TeamId; signedIn?: boolean; /** Played by the Mac app, which can also reach websites on its own network. */ place?: "cloud" | "mac"; /** The chat app that plays the visitors. */ chat?: string; /** The Mac app said it plays the second group that confirms findings. */ macConfirm?: boolean; /** And that the people of a panel are told what they remember there, and leave a memory. */ macPanels?: boolean } & MacPlays;
 /** `ready` is asked once every other check on a search ad, a social or a document test has passed, before anything is fetched or paid for. False when its test exists already. */
-type Gate = Kept & { ready(test: { host: string; tests: number }): Promise<boolean> };
+type Gate = Kept & { ready(test: { host: string; tests: number; /** What a climbOS server has to play for it, beyond a website. */ needs?: string[] }): Promise<boolean> };
 /** Said before “Fix and test again” starts, and with its answer, when the stored results page can't be shown again. */
 export const OTHER_PAGE_VERSIONS = "climbOS couldn’t read the earlier test’s results page, so every version shows the same new one.";
 /** Said with the answer when `resultsOf` named a test whose page couldn't be used, since the two ads then meet different others. */
@@ -595,10 +600,10 @@ export class AdRun implements Gate {
     this.at = { token: who.token, team: who.team, once: createHash("sha256").update(JSON.stringify(who.key ? ["key", who.key] : ["input", input])).digest("hex"), mark: randomUUID() };
   }
   /** `hold` is for how many seconds the place is kept if it isn't released first; the backend's two minutes when left out. */
-  async ready({ host, tests, hold }: { host: string; tests: number; hold?: number }) {
+  async ready({ host, tests, hold, needs }: { host: string; tests: number; hold?: number; needs?: string[] }) {
     const { who } = this;
     if (who.chat) return true;
-    const said = await cloud("runs.ready", { ...this.at, host, tests, place: who.place ?? "cloud", signedIn: who.signedIn, key: who.key, ...(hold === undefined ? {} : { hold }) }).catch((e: unknown) => {
+    const said = await cloud("runs.ready", { ...this.at, host, tests, place: who.place ?? "cloud", signedIn: who.signedIn, key: who.key, ...(hold === undefined ? {} : { hold }), ...(needs ? { needs } : {}) }).catch((e: unknown) => {
       // It may have been taken with only the answer lost, so `whole` gives it back. The mark keeps that from freeing anyone else's.
       if (unanswered(e)) this.held = true;
       throw e;

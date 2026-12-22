@@ -81,9 +81,9 @@ async function earlierShelf(here: Here, uuid: string, look: Look, subjects: Subj
     return !shelf || fits(shelf, look, subjects) ? { ...(term ? { [name]: term } : {}), ...(seed ? { seed } : {}), ...(shelf ? { shelf } : {}) } : null;
   } catch { return null; }
 }
-/** The ones an earlier try of this start paid for, when they are for this search and still fit. A reused Idempotency-Key can bring another test's. */
-function keptShelf(kept: string | null | undefined, look: Look, term: string, subjects: Subject[]): string | null {
-  try { const k = JSON.parse(kept ?? "null") as { look?: string; term?: string; shelf?: string } | null; return k?.look === look && k.term === term && fits(k.shelf, look, subjects) ? k.shelf : null; } catch { return null; }
+/** What an earlier try of this start paid for, when it was for this search: the others, or none when they don't fit. Null when nothing was. A reused Idempotency-Key can bring another test's. */
+function keptShelf(kept: string | null | undefined, look: Look, term: string, subjects: Subject[]): { shelf?: string } | null {
+  try { const k = JSON.parse(kept ?? "null") as { look?: string; term?: string; shelf?: string } | null; return k?.look !== look || k.term !== term || typeof k.shelf !== "string" ? null : fits(k.shelf, look, subjects) ? { shelf: k.shelf } : {}; } catch { return null; }
 }
 
 /** `called`: the others were asked of Claude, so their cost counts. `unread`: `shelfOf` named a test whose others couldn't be used. */
@@ -102,14 +102,14 @@ export async function moreWritten(here: Here & { chat?: string }, subjects: Subj
     const earlier = from ? await earlierShelf(here, from, look, subjects) : null;
     if (earlier) { unread = false; return earlier; }
     const again = keptShelf(o.kept?.page, look, term, subjects);
-    if (again) return { shelf: again };
+    if (again) return again;
     if (!o.model || here.chat || late.signal.aborted) return {};
     called = true;
     const apps = look === "apps", shelf = await writtenShelf(here, o.model, look, { term, hasSubtitle: apps && Boolean(first.fields.subtitle), hasPrice: apps && Boolean(first.fields.price) }, ownOf(first), late.signal);
-    if (!fits(shelf, look, subjects)) return {};
-    // Kept at once, so the same start tried again doesn't pay for others. Not being able to doesn't stop the start.
+    if (typeof shelf !== "string") return {};
+    // Kept at once, also when they don't fit, so the same start tried again doesn't pay for others. Not being able to doesn't stop the start.
     keeping = o.kept?.keep(JSON.stringify({ look, term, shelf })).catch(() => {});
-    return { shelf };
+    return fits(shelf, look, subjects) ? { shelf } : {};
   };
   try {
     const shown = await Promise.race([others().catch((): Record<string, string> => ({})), after]);

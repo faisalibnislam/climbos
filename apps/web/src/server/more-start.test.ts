@@ -1,7 +1,7 @@
 // Starting the types of phase 6: every refusal comes before anything is paid, support text with personal details is never kept, the one paid call can't stop a start
 // and is never paid twice, and what the price shows follows the test. Nothing here reaches the cloud, Claude, DNS or the internet.
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { estimate, estimateText, MORE, personas, piecesOf, readExchanges, readSeries, type OtherItem, type Persona, type Run, type Subject } from "@climbos/engine";
+import { estimate, estimateText, KINDS, MORE, personas, piecesOf, readExchanges, readSeries, type OtherItem, type Persona, type Run, type Subject } from "@climbos/engine";
 import { SCENE_URL, shelfOf } from "@climbos/scenes";
 import { png } from "../../../../packages/scenes/src/pictures.fixture";
 import { mp4 } from "../../../../packages/scenes/src/video.fixture";
@@ -19,7 +19,7 @@ const { LOW_LIMIT_SHELF, OTHER_SHELF, prepare, prepareAudiences, retest, startTe
 const { writingCost } = await import("@/lib/ad-limits");
 const { testCost } = await import("@/lib/more-cost");
 const { NO_MORE, NOT_IN_CHAT } = await import("@/lib/more-words");
-const { startInputOf, summary } = await import("./assistant");
+const { NO_SUPPORT_HERE, run, startInputOf, summary } = await import("./assistant");
 const { readInput } = await import("./chat-jobs");
 const { custom } = await import("./actions");
 const { cloud, CloudError } = await import("./cloud");
@@ -129,13 +129,23 @@ describe("an app listing", () => {
     await begin(listing());
     expect(shelf).toHaveBeenCalledTimes(1);
     expect(sent().subject!.fields).toMatchObject({ shelf: items(), shelfBy: "written" });
+    // One that came back but doesn't fit was paid for all the same, so a retry uses the built-in ones instead of paying again.
+    shelf.mockResolvedValue(items(2)); ready = { go: true, page: null }; calls.length = 0;
+    await begin(listing({ title: "Larkfield Two" }));
+    expect([shelf.mock.calls.length, called("runs.keepPage").length, sent().subject!.fields.shelfBy]).toEqual([2, 1, "bank"]);
+    ready = { go: true, page: String(called("runs.keepPage")[0]!.args.page) }; calls.length = 0;
+    await begin(listing({ title: "Larkfield Two" }));
+    expect([shelf.mock.calls.length, sent().subject!.fields.shelfBy]).toEqual([2, "bank"]);
+    shelf.mockResolvedValue(items());
     // Kept for another search, so it isn't this test's.
     await begin(listing({ fields: { term: "budget" } }));
-    expect(shelf).toHaveBeenCalledTimes(2);
+    expect(shelf).toHaveBeenCalledTimes(3);
     // The test is there already: nothing is written for it.
     ready = { go: false, page: null };
     await begin(listing());
-    expect(shelf).toHaveBeenCalledTimes(2);
+    expect(shelf).toHaveBeenCalledTimes(3);
+    // The backend is told what it takes to play it, so it can say no before anything is paid.
+    expect(called("runs.ready").every((c) => JSON.stringify(c.args.needs) === '["appListing"]')).toBe(true);
   });
   test("one that never answers, or fails, leaves the built-in ones within 27 seconds", async () => {
     vi.useFakeTimers();
@@ -266,6 +276,16 @@ describe("support replies", () => {
     await refuses(support(1, { text: exchange(1, "Where is it?", "Sent to ada@pellowick.example.") }), "Exchange 1 still has personal details in it. Take these out first: 1 email address.");
     expect(JSON.stringify([calls, logs.map((l) => l.mock.calls)])).not.toContain("pellowick");
   });
+  test("so are those in its title, company name, rules and words to avoid", async () => {
+    const left = (where: string) => `${where} still has personal details in it. Take these out first: 1 email address.`, mail = "sarah@pellowick.example";
+    await refuses(support(1, { title: `Replies to ${mail}` }), left("The title"));
+    await refuses(support(1, { fields: { company: `Larkfield ${mail}` } }), left("The company name"));
+    await refuses(support(1, { fields: { company: "Larkfield", rules: `Be kind\nWrite to ${mail}` } }), left("Rule 2"));
+    await refuses(support(1, { fields: { company: "Larkfield", never: `ASAP\n${mail}` } }), left("Word 2 of the ones you never use"));
+    await refuses(support(1, { title: "Card 4242 4242 4242 4242" }), "The title still has personal details in it. Take these out first: 1 card number.");
+    await refuses(support(1, { title: "Order #48213-22" }), "The title still has personal details in it. Take these out first: 1 other number.");
+    expect(await failure(begin(support(1, { title: "Refund Policy", fields: { company: "Larkfield", rules: "We say you, never customers.", never: "unfortunately\nASAP" } })))).toBeNull();
+  });
   test("a finding is checked with a new test, since each customer reads another reply", async () => {
     const { setup } = await go(support(2));
     stored = { status: "finished", place: "cloud", host: "larkfield.example", limit: DOLLAR, body: JSON.stringify({ id: "r1", setup, visits: [], analysis: { findings: [{ id: "F1", title: "Cold", visitors: [] }] } }), visits: [] };
@@ -288,8 +308,23 @@ describe("emails", () => {
     await refuses(sequence(3, { fields: { inbox: "home" } }), "inbox: use personal or work.");
     for (const gaps of ["0,2", "1,2,3", "0,4,2", "0,x,2"]) await refuses(sequence(3, { fields: { gaps } }), "gaps: give the day each email arrives, starting at 0 and never going back, such as 0,2,4.");
     await refuses(sequence(3, { files: [eml(1), eml(2), put("x")] }), "A sequence is .eml or .html files. Upload each email as one of those.");
-    await refuses(sequence(3, { files: [eml(1), put("h", bytes("<p>Hello</p>"), "text/html", "two.html"), eml(3)] }), "“two.html” has no subject line. Save that email as an .eml file.");
+    await refuses(sequence(3, { files: [eml(1), put("h", bytes("<p>Hello</p>"), "text/html", "two.html"), eml(3)] }), "“two.html” has no subject line. Type one.");
+    await refuses(sequence(3, { files: [eml(1), put("e2", bytes("From: mia@larkfield.example\r\nContent-Type: text/plain\r\n\r\nHi"), "message/rfc822", "mail-2.eml"), eml(3)], fields: { subjects: "\nTyped\n" } }), "“mail-2.eml” has no subject line. Add one, save the email again and upload it.");
+    await refuses(sequence(3, { fields: { subjects: "a\nb\nc\nd" } }), "subjects: give one line for each email, in order. Leave a line empty for an .eml file, which has its own.");
     await refuses(sequence(3, { files: [eml(1), eml(2, { from: "" }), eml(3)] }), "Type the address these emails are sent from.");
+  });
+  test("an .html email is accepted with a typed subject, or with its own title; an .eml keeps its own", async () => {
+    const page = (id: string, title = "") => put(id, bytes(`<html><head><title>${title}</title></head><p>Hello</p></html>`), "text/html", `${id}.html`), from = { fromAddress: "mia@larkfield.example" };
+    const { setup } = await go(sequence(4, { title: "", files: [page("h1", "From the title"), eml(2), page("h2", "Not this"), page("h3")], fields: { ...from, subjects: "\nIgnored\nTyped here\n  Last  one " } }));
+    expect(setup.subject!.title).toBe("From the title");
+    expect(readSeries(setup.subject!).subjects).toEqual(["From the title", "", "Typed here", "Last one"]);
+    // Only .eml files: nothing is stored beside them.
+    expect((await go(sequence(3))).setup.subject!.fields).not.toHaveProperty("subjects");
+  });
+  test("a product email keeps the brand's name for the moment it arrives", async () => {
+    const { setup } = await go(of("productEmail", { title: "Welcome", text: "Hello there", fields: { moment: "welcome", company: " Larkfield ", fromAddress: "mia@larkfield.example" } }));
+    expect(setup.subject!.fields).toMatchObject({ company: "Larkfield", brand: "larkfield.example" });
+    expect(KINDS.productEmail!.opening({ ...setup, mode: "blind" }, "")).toContain("You signed up with Larkfield a few minutes ago.");
   });
   test("the pictures of all its emails share one cap, and take turns", async () => {
     const html = (n: number) => Array.from({ length: 15 }, (_, i) => `<img src="https://pics.example/${n}-${i}.png">`).join("");
@@ -361,7 +396,11 @@ describe("the price before Start", () => {
     expect(plain < three.likely && three.likely < five.likely && five.likely < seven.likely).toBe(true);
     for (const c of [three, five, seven]) expect(c.most).toBeGreaterThan(c.likely);
     expect(testCost(use, 10, { type: "sequence" })).toEqual(seven);
-    expect(testCost(use, 10)).toEqual({ likely: plain, most: plain });
+    const site = testCost(use, 10);
+    expect(site.likely).toBe(plain);
+    // A visit can take 30 actions, or as many as its type allows.
+    expect(site.most).toBeCloseTo(estimate(use, 10, { steps: 30 }));
+    expect(testCost(use, 10, { type: "onePager" })).toEqual({ likely: plain, most: plain });
   });
   test("counts an AI answer's searches and writing, and a shelf's one call", async () => {
     const c = testCost(use, 10, { type: "aiAnswer" });
@@ -371,7 +410,15 @@ describe("the price before Start", () => {
     expect(await said("appListing")).toBeGreaterThanOrEqual(await said("page"));
   });
   test("the assistant's words for the new fields reach the start", () => {
-    expect(startInputOf({ website: "larkfield.example", subject: { type: "support", text: "x", answered_by: "bot", rules: "Be kind", never: "synergy" } }).subject!.fields).toEqual({ from: "bot", rules: "Be kind", never: "synergy" });
+    expect(startInputOf({ website: "larkfield.example", subject: { type: "brandVoice", text: "x", rules: "Be kind", never: "synergy" } }).subject!.fields).toEqual({ rules: "Be kind", never: "synergy" });
     expect(startInputOf({ website: "larkfield.example", subject: { type: "aiAnswer", title: "L", category: "apps", rivals: "A\nB" } }).subject!.fields).toEqual({ category: "apps", rivals: "A\nB" });
+  });
+  test("the assistant takes no support replies: neither its card nor its start repeats them, under any type", async () => {
+    const w = { ...who, signal: new AbortController().signal } as never, typed = support().subject!.text!;
+    for (const subject of [{ type: "support", title: "Replies", text: "x" }, { type: "support", text: typed }, { type: "page", title: "Replies", text: typed }, { type: "brandVoice", title: "Replies", text: typed }]) {
+      const asked = { website: "larkfield.example", mode: "blind", subject };
+      for (const work of [summary(w, "start_test", asked), run(w, "start_test", asked)]) expect(await failure(work)).toBe(NO_SUPPORT_HERE);
+    }
+    expect(calls.filter((c) => ["runs.ready", "runs.create"].includes(c.name))).toEqual([]);
   });
 });

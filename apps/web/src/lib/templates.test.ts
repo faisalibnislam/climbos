@@ -9,8 +9,8 @@ import { applyTemplate, edited, TEMPLATES, templatesFor } from "./templates";
 const byId = (id: string) => TEMPLATES.find((t) => t.id === id)!;
 
 describe("templates", () => {
-  test("there are 32, each for a type that has a form, and each uses a group that exists", () => {
-    expect(TEMPLATES).toHaveLength(32);
+  test("there are 43, each for a type that has a form, and each uses a group that exists", () => {
+    expect(TEMPLATES).toHaveLength(43);
     expect(templatesFor("searchAd").map((t) => t.id)).toEqual(["ad-local-service", "ad-online-shop", "ad-business-software", "ad-quick"]);
     expect(templatesFor("newsletter").map((t) => t.id)).toEqual(["monthly-newsletter", "sale-newsletter", "product-update", "newsletter-quick"]);
     expect(templatesFor("coldEmail").map((t) => t.id)).toEqual(["cold-first", "cold-follow-up", "cold-small-business", "cold-quick"]);
@@ -23,9 +23,23 @@ describe("templates", () => {
     expect(templatesFor("proposal").map((t) => t.id)).toEqual(["proposal-committee", "proposal-small"]);
     expect(templatesFor("onePager").map((t) => [t.id, t.fields?.form])).toEqual([["one-pager", "onePager"], ["case-study", "caseStudy"], ["lead-magnet", "leadMagnet"]]);
     expect([...templatesFor("pressRelease"), ...templatesFor("jobPost")].map((t) => [t.id, t.set, t.count, t.devices])).toEqual([["press-journalists", "journalists", 10, "desktop"], ["job-post", "us-professionals", 10, "mixed"]]);
-    expect(TEMPLATES.slice(22).filter((t) => t.confirm).map((t) => t.id)).toEqual(["deck-sales", "proposal-committee"]);
+    expect(TEMPLATES.slice(22, 32).filter((t) => t.confirm).map((t) => t.id)).toEqual(["deck-sales", "proposal-committee"]);
+    expect(TEMPLATES.slice(32).map((t) => [t.id, t.type, t.title, t.set, t.count, t.devices, t.fields])).toEqual([
+      ["sequence-welcome", "sequence", "Welcome sequence", "built-in", 10, "mixed", undefined],
+      ["sequence-cold", "sequence", "Cold follow-ups", "us-professionals", 10, "desktop", { inbox: "work" }],
+      ["product-welcome", "productEmail", "Welcome email", "built-in", 10, "mixed", { moment: "welcome" }],
+      ["product-receipt", "productEmail", "Receipt", "built-in", 10, "mixed", { moment: "receipt" }],
+      ["product-trial", "productEmail", "Trial ending", "us-professionals", 10, "mixed", { moment: "trial" }],
+      ["listing", "appListing", "App listing", "built-in", 10, "phone", undefined],
+      ["video", "youtube", "Video title and thumbnail", "built-in", 10, "mixed", undefined],
+      ["video-versions", "youtube", "Two thumbnails, same viewers", "built-in", 10, "mixed", undefined],
+      ["ai-answer", "aiAnswer", "What an AI assistant says", "us-professionals", 10, "desktop", undefined],
+      ["voice", "brandVoice", "Brand voice", "built-in", 10, "mixed", undefined],
+      ["support", "support", "Support replies", "built-in", 9, "mixed", undefined],
+    ]);
+    expect(templatesFor("youtube")).toHaveLength(2);
     expect(byId("job-post").note).toBe("Or write people for the role on the People page");
-    expect(new Set(TEMPLATES.map((t) => t.id)).size).toBe(32);
+    expect(new Set(TEMPLATES.map((t) => t.id)).size).toBe(43);
     for (const t of TEMPLATES) expect(builtIn.some((b) => b.id === t.set), t.id).toBe(true);
   });
 

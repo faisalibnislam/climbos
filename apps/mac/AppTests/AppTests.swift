@@ -17,6 +17,7 @@ import WebKit
         #expect(info["ads"] as? Bool == true)
         #expect(info["social"] as? Bool == true)
         #expect(info["docs"] as? Bool == true)
+        #expect(info["more"] as? Bool == true)
         #expect(info["screenReader"] as? Bool == true)
         #expect(info["confirm"] as? Bool == true)
         #expect(info["panels"] as? Bool == true)
