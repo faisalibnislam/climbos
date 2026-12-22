@@ -2,7 +2,7 @@
 import { renderSVG } from "uqr";
 import { useCallback, useEffect, useState } from "react";
 import { call, Problem, useAct } from "@/lib/call";
-import { Button, Check, Copy, cx, Field, Notice, textLink, Waiting } from "@/ui/kit";
+import { Button, ButtonLink, Check, Copy, cx, Field, Notice, textLink, Waiting } from "@/ui/kit";
 import { Logo } from "@/ui/logo";
 
 type Step = "enter" | "invite" | "ask" | "choose" | "setup" | "second" | "recovery";
@@ -27,6 +27,8 @@ export function Authenticator({ secret, uri }: { secret: string; uri: string }) 
   const [typed, setTyped] = useState(false);
   return (
     <div className="flex flex-col items-center gap-3">
+      {/* Nobody can scan a code on the phone that shows it, so there the app opens from here. */}
+      <ButtonLink kind="primary" size="large" href={uri} prefetch={false} className="w-full md:hidden">Open your authenticator app</ButtonLink>
       <div className="size-44 rounded-card border border-line-2 bg-white p-2.5 [&_svg]:size-full" role="img" aria-label="QR code for your authenticator app" dangerouslySetInnerHTML={{ __html: renderSVG(uri, { border: 0 }) }} />
       {typed ? <div className="flex w-full flex-col items-center gap-2"><code className="break-all text-center font-mono text-ui">{secret.match(/.{1,4}/g)!.join(" ")}</code><Copy text={secret} label="Copy key" /></div>
         : <button type="button" onClick={() => setTyped(true)} className={textLink}>Can’t scan it? Type a key instead</button>}
