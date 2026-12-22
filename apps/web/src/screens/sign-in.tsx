@@ -48,8 +48,10 @@ export function SignIn({ next, isNew, start, signUp = false, google = false, pro
   const [step, setStep] = useState<Step>(start?.stage ?? (isNew ? (signUp ? "ask" : "invite") : "enter")), [fresh, setFresh] = useState(isNew && signUp);
   const [email, setEmail] = useState(start?.email ?? ""), [password, setPassword] = useState(""), [code, setCode] = useState(""), [name, setName] = useState(""), [needsName, setNeedsName] = useState(start?.needsName ?? true);
   const [secret, setSecret] = useState<{ secret: string; uri: string } | null>(null), [recovery, setRecovery] = useState<string[]>([]), [kept, setKept] = useState(false), [usesRecovery, setUsesRecovery] = useState(false), [sent, setSent] = useState(false);
+  // Where the cursor starts is decided when a step opens. Deciding it while they type would move them to the password after one letter.
+  const [known, setKnown] = useState(Boolean(start?.email));
   const { busy, error, setError, act } = useAct();
-  const go = (s: Step) => { setCode(""); setPassword(""); setError(null); setSent(false); setUsesRecovery(false); setStep(s); };
+  const go = (s: Step) => { setCode(""); setPassword(""); setError(null); setSent(false); setUsesRecovery(false); setKnown(Boolean(email)); setStep(s); };
   const enter = () => location.assign(next);
   const wrong = (message: string): never => { setCode(""); throw new Problem("wrong", message); };
 
@@ -87,8 +89,8 @@ export function SignIn({ next, isNew, start, signUp = false, google = false, pro
       <main className="mx-auto mb-auto mt-[6vh] w-full max-w-[400px] px-5 pb-12">
         <form className="flex flex-col gap-5 rounded-panel border border-line-2 bg-surface p-7 shadow-sm" onSubmit={(e) => { e.preventDefault(); submit(); }}>
           <div><h1 className="text-page-title">{words[step][0]}</h1><p className="mt-1 break-words text-fg-2">{words[step][1]}</p></div>
-          {(step === "enter" || step === "ask") && <label className="flex flex-col gap-1.5"><span className="font-medium">Email</span><Field focus={!email || step === "ask"} label="Email" type="email" name="email" autoComplete="username" placeholder="you@example.com" value={email} onChange={setEmail} height="h-10" required /></label>}
-          {step === "enter" && <label className="flex flex-col gap-1.5"><span className="font-medium">Password</span><Field focus={Boolean(email)} label="Password" type="password" name="password" autoComplete="current-password" maxLength={200} value={password} onChange={setPassword} height="h-10" required /></label>}
+          {(step === "enter" || step === "ask") && <label className="flex flex-col gap-1.5"><span className="font-medium">Email</span><Field focus={!known || step === "ask"} label="Email" type="email" name="email" autoComplete="username" placeholder="you@example.com" value={email} onChange={setEmail} height="h-10" required /></label>}
+          {step === "enter" && <label className="flex flex-col gap-1.5"><span className="font-medium">Password</span><Field focus={known} label="Password" type="password" name="password" autoComplete="current-password" maxLength={200} value={password} onChange={setPassword} height="h-10" required /></label>}
           {step === "choose" && <>
             <div className="flex flex-col gap-1.5"><span className="font-medium">Code from your email</span><CodeField label="Code from your email" value={code} onChange={setCode} onDone={() => {}} /></div>
             <input type="email" name="email" autoComplete="username" value={email} readOnly hidden />
