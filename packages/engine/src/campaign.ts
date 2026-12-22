@@ -45,7 +45,7 @@ export function campaignSetup(setup: Setup, before: Run): Setup {
   if (!setup.subject && typeOf(before.setup) === "searchAd") return landingSetup(setup, before);
   if (!setup.subject && typeOf(before.setup) === "socialAd") return only(setup, before, completed(before).filter((v) => clickedAd(before, v)), (v) => tapped(before, v));
   if (setup.subject?.type !== "sequence" || before.setup.subject) return setup;
-  const { brand, fromName } = setup.subject.fields, from = brand?.trim() || fromName?.trim() || hostOf(before.setup.url);
+  const { brand, fromName } = setup.subject.fields, from = oneLine(brand ?? "") || oneLine(fromName ?? "") || hostOf(before.setup.url);
   return only(setup, before, before.visits.filter(wentOn), (v) => `${ownReason(v.situation)} You saw an ad from ${from}, opened its page and signed up there. What follows arrives over the next days.`.trim());
 }
 
@@ -103,11 +103,18 @@ export function campaignSteps(c: Campaign): { title: string; n: number | null; o
 }
 /** What it means when people came to the page and nobody signed up. */
 export const NO_SIGNUP = "That is the finding: the page didn’t turn a click into a sign-up for these people.";
-const CAVEAT = "Simulated people are good at finding where a campaign loses them. They don’t predict click-through, sign-ups or sales.";
+/** What a campaign's test can't tell. */
+export const CAMPAIGN_CAVEAT = "Simulated people are good at finding where a campaign loses them. They don’t predict click-through, sign-ups or sales.";
+/** What “Signed up” counts, since nobody submits a real form. Said once under the figures. */
+export const SIGNED_UP = "“Signed up” also counts people who only said they would act now.";
 const unfinished = (went: number, came: number, did: string, what: string) => (went > came ? `${went - came} of the ${went} ${went === 1 ? "person" : "people"} who ${did} didn’t finish ${what}.` : "");
 
-/** Why the numbers end where they do. */
-function campaignNote(c: Campaign, page: Run | null, emails: Run | null, broke: { page?: string; emails?: string }): string {
+/** Who went on to a later step and isn't in its numbers, because they didn't finish it. */
+export const campaignMissed = (c: Campaign, page: Run | null, emails: Run | null): string[] =>
+  [page?.analysis ? unfinished(c.clicked, c.arrived, "clicked", "the visit to the page") : "", emails?.analysis ? unfinished(c.signed, c.readers, "signed up", "the emails") : ""].filter(Boolean);
+
+/** Why the numbers end where they do. `broke` says why a later step ended without a report. */
+export function campaignNote(c: Campaign, page: Run | null, emails: Run | null, broke: { page?: string; emails?: string } = {}): string {
   if (!c.clicked) return `Nobody clicked the ad, so nobody reached the page. ${NO_CLICK}`;
   if (!page?.analysis) return broke.page || "The page has no report yet.";
   const missed = [broke.page, unfinished(c.clicked, c.arrived, "clicked", "the visit to the page")];
@@ -121,7 +128,7 @@ export function campaignFigures(ad: Run, page: Run | null, emails: Run | null, f
   if (!c || !c.people) return "";
   const way = [`<b>${c.people}</b> ${c.people === 1 ? "person" : "people"}`, ...campaignSteps(c).flatMap((s) => (s.n === null ? [] : [`<b>${s.n} of ${s.of}</b> ${s.title.charAt(0).toLowerCase()}${s.title.slice(1)}`]))];
   const rows = c.rows.map((r) => `<li>${portrait(r.persona, from, "rf-small-face")}<div><b>${e(r.persona.name)}</b> <small>${e(r.where)}</small>${r.stopped ? `<span style="display:block;overflow-wrap:anywhere">“${e(r.stopped)}”</span>` : ""}</div></li>`).join("");
-  return block("From the ad to the last email", campaignNote(c, page, emails, broke), `<p class=rf-said>${way.join(" → ")}</p><h3>How far each person got, and their first words where they stopped</h3><ul class=rf-out>${rows}</ul><p class=rf-note>${e(CAVEAT)}</p>`);
+  return block("From the ad to the last email", campaignNote(c, page, emails, broke), `<p class=rf-said>${way.join(" → ")}</p><h3>How far each person got, and their first words where they stopped</h3><ul class=rf-out>${rows}</ul>${c.arrived ? `<p class=rf-note>${e(SIGNED_UP)}</p>` : ""}<p class=rf-note>${e(CAMPAIGN_CAVEAT)}</p>`);
 }
 /** The campaign as a file of its own. */
 export function campaignHtml(ad: Run, page: Run | null, emails: Run | null, o: { host: string; brand?: Brand | null; face?: FaceSource; /** Why a later step ended without a report. */ broke?: { page?: string; emails?: string } }): string {

@@ -1,6 +1,6 @@
 import { cleanParts } from "@climbos/engine";
 import { CloudError } from "@/server/cloud";
-import { exportHtml, exportPair, exportSlides, exportStudy, pdfOf, reportResponse } from "@/server/report";
+import { exportAccess, exportHtml, exportPair, exportSlides, exportStudy, pdfOf, reportResponse } from "@/server/report";
 import { token } from "@/server/session";
 
 export const maxDuration = 120;
@@ -13,6 +13,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
   try {
     new Intl.DateTimeFormat("en", { timeZone: zone });
     const who = { token: t, team: team as never };
+    if (asked === "access") { const f = await exportAccess(who, id, q.has("study")); return reportResponse(f.html, f.host, "html", "accessibility"); }
     const { html, host } = q.has("study") ? await exportStudy(who, id, zone) : q.has("pair") ? await exportPair(who, id)
       : slides ? await exportSlides(who, id, { timeZone: zone, parts }) : await exportHtml(who, id, { pdf, timeZone: zone, language: q.get("language") ?? undefined, parts });
     return reportResponse(pdf ? await pdfOf(html) : html, host, pdf ? "pdf" : "html", slides ? "slides" : "report");

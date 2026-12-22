@@ -2,7 +2,7 @@ import { describe, expect, expectTypeOf, test, vi } from "vitest";
 import type { Args, Result } from "@climbos/cloud/client";
 import { KINDS } from "@climbos/engine";
 import { direct } from "@/server/actions";
-import { NAME, PROBLEMS, READS_WHAT, SOURCES, type Origin, type Provider, type Taken } from "./connect";
+import { NAME, PROBLEMS, logged, READS_WHAT, SOURCES, type Origin, type Provider, type Taken } from "./connect";
 
 vi.mock("server-only", () => ({}));
 
@@ -31,5 +31,16 @@ describe("the accounts a team can connect", () => {
     const here = direct.filter((f) => /^(connections|gmail|googleAds|meta|origins)\./.test(f));
     expect(here).toHaveLength(22);
     expect(here).not.toContain("connections.finish");
+  });
+  test("History says what happened to a connection in words, and leaves every other line alone", () => {
+    const codes = ["connect", "disconnect", "disconnectElsewhere", "revokeUnconfirmed"];
+    for (const p of all) {
+      const said = codes.map((c) => logged(`connections.${c} ${p}`));
+      for (const line of said) { expect(line).toContain(p === "meta" ? "Meta" : p === "gmail" ? "Gmail" : "Google Ads"); expect(line).not.toContain("connections."); }
+      expect(new Set(said).size).toBe(codes.length);
+    }
+    expect(logged("connections.disconnectElsewhere meta")).toBe("The Meta account was disconnected, because someone disconnected the same account somewhere else on climbOS");
+    expect(logged("connections.switch gmail off")).toBe("Switched Gmail connections off");
+    for (const other of ["Left the team", "connections.connect tiktok", "connections.toString meta", "connections.connect toString"]) expect(logged(other)).toBe(other);
   });
 });

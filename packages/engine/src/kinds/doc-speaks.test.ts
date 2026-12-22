@@ -47,7 +47,7 @@ describe("the writer of a document's report", () => {
   });
   it("is told what a one-pager should leave behind, which becomes the answer key", async () => {
     const s = subject("onePager", { fields: { points: "Saves a day a week\n- Costs nothing" } });
-    expect(await analyse(as(s, "/"))).toContain("The writer hoped people would remember: “Saves a day a week”; “Costs nothing”. Say who did.");
+    expect(await analyse(as(s, "/"))).toContain("The writer hoped people would remember: “Saves a day a week”; “Costs nothing”. Say who did, and name only");
     const answer = { name: "N", purpose: "p", audience: "a", features: [{ name: "Other", primary: false }] };
     const key = async (x: E.Subject) => (await analyst((a) => a.profile(run.audit!, new Uint8Array([1]), new Uint8Array([2]), E.KINDS[x.type]!, x), answer)).result as E.Site;
     expect((await key(s)).features).toEqual([{ name: "Saves a day a week", primary: true }, { name: "Costs nothing", primary: true }]);

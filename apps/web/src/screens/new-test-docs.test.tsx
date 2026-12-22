@@ -39,7 +39,8 @@ describe("the deck form", () => {
   test("asks for one file, its name, who sends it and the website", () => {
     const out = form(make("deck"));
     labels(out, "Start from a template", "The deck", "Name of this deck", "Who sends it", "Which website is this for?", "Quick check");
-    expect(out).toContain("One PDF or PowerPoint file, up to 25 MB and 30 slides");
+    expect(out).toContain("One PDF or PowerPoint file, up to 25 MB. People see the first 30 slides.");
+    expect(form(make("proposal"))).toContain("One PDF or Word file, up to 25 MB. People see the first 30 pages.");
     expect(out).toContain("As the reader would know them, such as your company’s name.");
     expect(out).toContain("Choose a file");
     expect(out).not.toContain(NO_DESIGN);
@@ -144,6 +145,16 @@ describe("the job post form", () => {
     expect(out).toContain("Job seekers are never told. The report’s writer uses it to say whether the right people would apply.");
     expect(out).toContain("climbOS writes seven other posts for the same search so yours sits among them. That is one small charge when the test starts.");
     expect(out).toContain("in English only");
+  });
+  test("tested again, it says the earlier test's posts are used again, and what happens if they can't be", () => {
+    const d = job({}, { boardOf: "r1" });
+    expect(form(d)).toContain("The earlier test’s other posts are used again, at no charge.");
+    expect(form(d)).toContain("If they can’t be, such as after a new search, climbOS writes seven others for one small charge.");
+    expect(form(d)).not.toContain("so yours sits among them");
+    const chat = form(d, { chat: true });
+    expect(chat).toContain("The earlier test’s other posts are used again, at no charge.");
+    expect(chat).toContain("If they can’t be, built-in ones stand around yours, in English only.");
+    expect(chat).not.toContain("small charge");
   });
   test("with a chat app nothing is charged for the other posts, and they are in English only", () => {
     const out = form(job(), { chat: true });

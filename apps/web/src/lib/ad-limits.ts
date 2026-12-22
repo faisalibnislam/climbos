@@ -21,3 +21,9 @@ export function adShare(t: Pays, total: number, tests: number, writing = pageCos
   const each = splitLimit(total - writing, tests);
   return each >= MIN_LIMIT ? { each, model: t.use.prepare } : { each: splitLimit(total, tests) };
 }
+/** What New test knows of the writing call: a chat app has nothing written, and `boardOf` uses an earlier test's posts again. */
+type Ahead = { chat?: boolean; fields?: Record<string, string> };
+/** The most the writing call before this very test can cost. Reused posts are free; should they turn out not to be usable, the server makes room for new ones itself. */
+export const writingAhead = (type: string | undefined, t: Pays, { chat, fields }: Ahead) => (chat || (type === "jobPost" && fields?.boardOf?.trim()) ? 0 : writingCost(type, t));
+/** What each test may spend, as the server shares the limit out. */
+export const eachShown = (type: string | undefined, t: Pays | undefined, total: number, tests: number, ahead: Ahead) => { const writing = t ? writingAhead(type, t, ahead) : 0; return t && writing > 0 ? adShare(t, total, tests, writing).each : splitLimit(total, tests); };

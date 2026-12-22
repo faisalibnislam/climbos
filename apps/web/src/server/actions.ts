@@ -17,6 +17,7 @@ import { askEveryone, askLabel, MOST_ROUNDS } from "./ask-all";
 import { readListing } from "./listing";
 import { textsOf } from "./report";
 import { deviceName, forget, ipOf, isMacApp, keep } from "./session";
+import type { CampaignInput } from "./campaign-start";
 import { assemble, audiencesOf, people, prepare, prepareAudiences, retest, startAudiences, startTest, adVersions, subjectVersions, type StartInput } from "./tests";
 import { createPanel, panelRemembers } from "./panel";
 import { subjectOptions } from "./rewrite";
@@ -113,6 +114,12 @@ export const custom = {
     const token = signedIn(a), start = await cloud("teams.get", { token, team: p.team });
     const mac = p.place === "mac", chat = mac && p.chat ? String(p.chat).slice(0, 40) : undefined;
     return await startTest({ token, team: p.team, source: chat ? "chat" : mac ? "mac" : "web", place: mac ? "mac" : "cloud", chat, signedIn: p.signedIn === true, macPages: p.macPages === true, macEmails: p.macEmails === true, macAds: p.macAds === true, macSocial: p.macSocial === true, macDocs: p.macDocs === true, macMore: p.macMore === true, macScreenReader: p.macScreenReader === true, macConfirm: p.macConfirm === true, macPanels: p.macPanels === true }, p, start);
+  },
+  /** An ad, the page it opens and the emails that follow, met by the same people. `key` is the form's own, kept until what it asks for changes, so a second press or a lost answer never starts another. */
+  "tests.startCampaign": async (a: Ask, p: CampaignInput & { team: Team; key: string; /** What the Mac app and chat apps send for a test. A campaign is refused there. */ place?: "cloud" | "mac"; chat?: string }) => {
+    const token = signedIn(a), key = String(p.key ?? "");
+    if (!/^[\w-]{16,64}$/.test(key)) throw new CloudError("invalid", "Reload this page and start the campaign again.");
+    return await startTest({ token, team: p.team, source: "web", place: p.place === "mac" || p.chat ? "mac" : "cloud", key: `campaign:${key}` }, { ad: p.ad, page: p.page, emails: p.emails, limit: p.limit }, await cloud("teams.get", { token, team: p.team }));
   },
   /** What an app's public page says of itself, for the person to check in the form. Starts and stores nothing. */
   "listing.read": async (a: Ask, p: { team: Team; address: string }) => {

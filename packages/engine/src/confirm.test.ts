@@ -191,6 +191,16 @@ describe("the comparison is fair and keeps to the limit", () => {
     expect(measured(second!)).toBe("None");
   });
 
+  it("the second group's report is told which pages nobody could see, as the first group's is", async () => {
+    const brain = new Fake(), about = (id: string, detail: string): E.Check => ({ id, area: "layout", title: id, result: "warning", detail, examples: [], weight: 0 });
+    const cut = "Only the first 30 of 44 slides were shown.", unread = "Slide 7 couldn’t be read, so people saw it empty.", trimmed = "Some pages were shortened.";
+    const audit = { ...run.audit!, checks: [...run.audit!.checks, about("cut", cut), about("unread", unread), about("trimmed", trimmed)] };
+    await play(true, brain, undefined, { audit, setup: { ...run.setup, devices: "mixed", subject: { type: "deck", title: "Plan", files: [], fields: {} }, confirm: { personas: others } } });
+    const all = reports(brain).map((r) => JSON.stringify(r));
+    expect(all).toHaveLength(2);
+    for (const r of all) expect(r).toContain(`${cut} ${unread} ${trimmed} Nobody could see the rest, so never report that it is missing.`);
+  });
+
   it("the second group's report and the matching call keep to the spending limit", async () => {
     const brain = new Fake();
     await play(true, brain);

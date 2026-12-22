@@ -1,7 +1,8 @@
 // The New test forms of the types of phase 6 and of a translated page: what each shows, why Start waits, and exactly what a start is given.
+import { testCost } from "@/lib/more-cost";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
-import { exchangesText, personas, type Persona, type Setup } from "@climbos/engine";
+import { estimate, estimateConfirm, exchangesText, likelyVisit, personas, type Persona, type Setup } from "@climbos/engine";
 
 const TEAM = vi.hoisted(() => ({ defaults: { spendLimit: 20_000_000, visitorCount: 10, parallel: 2 }, use: Object.fromEntries(["people", "visitors", "report", "prepare", "situations", "check"].map((k) => [k, "claude-haiku-5-5"])), models: false, pays: "credit" }));
 const at = vi.hoisted(() => ({ mac: false, info: null as unknown, sets: undefined as unknown, q: "", watches: undefined as unknown, clicks: new Map<string, () => void>(), call: vi.fn(async (_fn: string, _args: unknown): Promise<unknown> => ({ uuid: "r1", status: "queued" })) }));
@@ -19,7 +20,7 @@ vi.mock("@/ui/kit", async (original) => {
   return { ...kit, Button: (p: React.ComponentProps<typeof kit.Button>) => { if (p.onClick && !p.disabled) at.clicks.set([p.children].flat().join(""), p.onClick as never); return <kit.Button {...p} />; } };
 });
 const { blank, draft } = await import("./app"), { againOf, macPlays, macSays, fromWatch, pickType, subjectStart, afterStart } = await import("./new-test-types"), { NewTest } = await import("./new-test"), { subjectWhy } = await import("./new-test-email");
-const { cardsOf, daysOf, moved, readInto, withDay, withoutEmail } = await import("@/lib/more-draft"), { LISTING_REFUSED } = await import("@/server/listing"), { readPage } = await import("./new-test-kinds"), { moreTrouble } = await import("@/lib/more-words");
+const { cardsOf, daysOf, moved, readInto, withDay, withoutEmail } = await import("@/lib/more-draft"), { LISTING_REFUSED } = await import("@/server/listing"), { cents, readPage } = await import("./new-test-kinds"), { moreTrouble } = await import("@/lib/more-words");
 type Draft = import("./app").Draft;
 type DraftFile = import("./app").DraftFile;
 type DraftSubject = import("./app").DraftSubject;
@@ -169,10 +170,37 @@ describe("a store page that is read", () => {
     expect(draft.now).toBe(before);
     expect(page()).toMatch(/<input(?=[^>]*aria-label="App name")(?=[^>]*value="Typed")(?![^>]* disabled=)/);
   });
+  test("what was typed while it was read stays, and the rest is filled", async () => {
+    draft.now = now();
+    const set = (part: Partial<Draft>) => { draft.now = { ...draft.now, ...part }; }, typed = (part: Partial<DraftSubject>) => set({ subject: { ...draft.now.subject!, ...part } });
+    at.call.mockImplementationOnce(async () => { typed({ title: "Typed since", fields: { ...draft.now.subject!.fields, maker: "" , category: "Cooking" } }); return GOT; });
+    expect(await readPage("t1" as never, "store.example/larkfield", set)).toEqual({ read: true, kept: true });
+    expect(draft.now.subject).toMatchObject({ title: "Typed since", text: "Plan a week.", fields: { subtitle: "Dinner, sorted", category: "Cooking", price: "$2" } });
+    // Everything it gives was typed over, so nothing may be called read from the page.
+    draft.now = now();
+    at.call.mockImplementationOnce(async () => { typed({ title: "Mine" }); return { ...GOT, subtitle: "", maker: "", category: "", text: "" }; });
+    expect(await readPage("t1" as never, "store.example/larkfield", set)).toEqual({ kept: true });
+    expect(draft.now.subject!.title).toBe("Mine");
+  });
+  test("an answer about an address that was changed meanwhile is dropped, a refusal too", async () => {
+    for (const answer of [GOT, { refused: LISTING_REFUSED }]) {
+      draft.now = now();
+      const set = vi.fn();
+      at.call.mockImplementationOnce(async () => { draft.now = { ...draft.now, subject: { ...draft.now.subject!, fields: { ...draft.now.subject!.fields, page: "store.example/other" } } }; return answer; });
+      expect(await readPage("t1" as never, "store.example/larkfield", set)).toBeNull();
+      expect(set).not.toHaveBeenCalled();
+    }
+  });
+  test("a lost connection leaves the fields alone", async () => {
+    draft.now = now(); at.call.mockRejectedValueOnce(new Error("offline"));
+    const before = draft.now, set = vi.fn();
+    await expect(readPage("t1" as never, "store.example/larkfield", set)).rejects.toThrow("offline");
+    expect([set.mock.calls, draft.now === before]).toEqual([[], true]);
+  });
   test("fills the listing even when another type is shown by then", () => {
     const aside = pickType(now(), "newsletter");
-    expect(readInto(aside, GOT)).toMatchObject({ others: { appListing: { title: "Larkfield Meals" } } });
-    expect(readInto(blank(), GOT)).toBeNull();
+    expect(readInto(aside, GOT, now().subject!).part).toMatchObject({ others: { appListing: { title: "Larkfield Meals" } } });
+    expect(readInto(blank(), GOT, now().subject!)).toEqual({ part: null, kept: false });
   });
   test("what was read about the page isn't sent", async () => {
     const sent = (await started(of("appListing", { ...LISTING, fields: { ...LISTING.fields, page: "store.example/x", pictures: "[]" } }))).subject!;
@@ -227,6 +255,9 @@ describe("what a start is given", () => {
 });
 
 describe("the price before Start", () => {
+  test("a price under a cent is never said as nothing", () => {
+    expect([0, 0.0049, 0.0099, 0.01, 0.034].map(cents)).toEqual(["less than $0.01", "less than $0.01", "less than $0.01", "about $0.01", "about $0.03"]);
+  });
   test("says the likely figure and the most, for every type, never past the limit", () => {
     for (const type of ["page", "sequence", "appListing", "aiAnswer", "support"] as const) expect(page(of(type)), type).toMatch(/At most \$\d+/);
     expect(page({ ...blank(), address: "https://larkfield.example", limit: 3, count: 50 })).toMatch(/At most \$\d+/);
@@ -236,6 +267,22 @@ describe("the price before Start", () => {
     expect(most(7)).toBeGreaterThan(most(3));
     TEAM.use = use;
   });
+});
+
+test("at most is never more than the limit, and a limit below the likely cost says the test will pause", () => {
+  const use = TEAM.use; TEAM.use = Object.fromEntries(Object.keys(use).map((k) => [k, "claude-opus-5-5"]));
+  const PAUSES = "With this limit the test is likely to pause and ask before it is done.";
+  const deck = (limit: number) => page(of("deck", { title: "Plan", files: [file("d", { mime: "application/pdf" })] }, { count: 5, limit, confirm: false }));
+  for (const limit of [1, 2, 3]) { const html = deck(limit); expect(Number(/At most \$(\d+)/.exec(html)![1])).toBeLessThanOrEqual(limit); expect(html).toContain(PAUSES); }
+  expect(deck(400)).toContain("At most $"); expect(deck(400)).not.toContain(PAUSES);
+  TEAM.use = use;
+});
+test("three more people who confirm a deck add what their own visits can cost at most", () => {
+  const use = TEAM.use; TEAM.use = Object.fromEntries(Object.keys(use).map((k) => [k, "claude-opus-5-5"]));
+  const deck = (confirm: boolean) => Number(/At most \$(\d+)/.exec(page(of("deck", { title: "Plan", files: [file("d", { mime: "application/pdf" })] }, { count: 5, limit: 400, confirm })))![1]);
+  const visit = likelyVisit({ subject: { type: "deck" } }), more = (estimateConfirm(TEAM.use as never, visit) + testCost(TEAM.use as never, 3, { type: "deck" }).most - estimate(TEAM.use as never, 3, visit)) * 1.5;
+  expect(Math.abs(deck(true) - deck(false) - more)).toBeLessThan(1);
+  TEAM.use = use;
 });
 
 describe("the Mac app", () => {

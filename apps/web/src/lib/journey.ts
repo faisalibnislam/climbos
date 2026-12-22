@@ -13,10 +13,12 @@ const PAUSED: Record<string, string> = { owner: "is paused", limit: "is paused a
 const resumes = "The landing page test is paused, so it won’t start until someone resumes it.";
 const paused = (s: JourneySide) => PAUSED[s.pause ?? "owner"] ?? PAUSED.owner!;
 
-/** What a landing page test in line waits for, or null for any other test. One with people done has begun before: its runner was lost, or its report is still to be written. */
-export const pageLine = (t: { relation: string | null; side: number }, done: number): string | null => (t.relation === "adToPage" && t.side ? `This test ${done ? "goes on" : "starts"} when the ad test has finished and a spot is free.` : null);
+/** What the page about tests that follow each other is called. Null for a comparison, or a test of its own. */
+export const togetherName = (relation: string | null | undefined): string | null => (relation === "adToPage" ? "Ad to page" : relation === "campaign" ? "Whole campaign" : null);
+/** What a landing page test, or a campaign's emails, in line waits for, or null for any other test. One with people done has begun before: its runner was lost, or its report is still to be written. */
+export const pageLine = (t: { relation: string | null; side: number }, done: number): string | null => ((t.relation === "adToPage" || t.relation === "campaign") && t.side ? `This test ${done ? "goes on" : "starts"} when the ${t.side === 1 ? "ad" : "page"} test has finished and a spot is free.` : null);
 export const begun = (visits: Pick<Visit, "status">[]) => visits.some((v) => !is(v.status, "waiting"));
-/** Whether a landing page test still lists everyone who saw the ad. A runner cuts them down to those who clicked when it begins. */
+/** Whether a landing page test, or a campaign's emails, still lists everyone who saw the ad. A runner cuts them down to those who clicked when it begins. */
 export const heldPage = (t: { relation: string | null; side: number; status: string; visitors: number }, visits: Visit[]) => pageLine(t, 0) !== null && !begun(visits) && (t.status !== "running" || visits.length !== t.visitors);
 
 /** `onPage`: whether anyone's visit to the page has begun. `clicked` is how many people clicked the ad, or null when its visits aren't here yet. Null without either test. */

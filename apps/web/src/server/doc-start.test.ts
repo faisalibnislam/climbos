@@ -140,6 +140,17 @@ describe("a deck, a proposal and a one-pager", () => {
     expect(await said(doc("proposal", { files: [put("w", docx(), DOCX)] }))).toBe("If it has more than 30 pages, people see only the first 30.");
     expect([sheetsIn(pdf(12), PDF), sheetsIn(pdf(44), PDF), sheetsIn(bytes("%PDF-1.7 <</Type /ObjStm>>"), PDF), sheetsIn(png(9, 9), "image/png")]).toEqual([12, null, null, 1]);
   });
+  test("slides their owner hid aren't counted, as nobody is shown them", async () => {
+    const slide = (n: number, root: string, over: Partial<ZipEntry> = {}) => part(`ppt/slides/slide${n}.xml`, `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<p:sld xmlns:a="a" xmlns:p="p" ${root}><p:cSld show="0">${Array.from({ length: 900 }, (_, i) => `<a:t>Van ${(i * 7919) % 9973} left at ${(i * 104729) % 86399}</a:t>`).join("")}</p:cSld></p:sld>`, over);
+    const deck = (hidden: number, shown: number) => pptx(0, [...Array.from({ length: shown }, (_, i) => slide(i + 1, 'showMasterSp="0"')), ...Array.from({ length: hidden }, (_, i) => slide(shown + i + 1, i % 2 ? 'show="0"' : 'show="false"'))]);
+    const said = async (file: Uint8Array) => (await startTest({ ...who, source: "web" }, deckOf(file), start)).note;
+    expect(await said(deck(6, 28))).toBeUndefined();
+    expect(await said(deck(6, 34))).toBe("It has 34 slides. People see only the first 30.");
+    // Stored without packing, and one whose packed bytes are rubbish, which counts as shown.
+    expect(sheetsIn(pptx(0, [slide(1, 'show="0"', { deflate: false }), slide(2, 'show="0"', { deflate: false, method: 8 }), slide(3, 'show="1"')]), PPTX)).toBe(2);
+    // One that grows a thousandfold isn't unpacked, so it counts as shown.
+    expect(sheetsIn(pptx(0, [part("ppt/slides/slide1.xml", `<p:sld show="0">${" ".repeat(50 * 1024 * 1024)}</p:sld>`)]), PPTX)).toBe(1);
+  });
   test("no task, blind when asked, and what the sender hopes for stays out of people's reasons", async () => {
     const input = doc("onePager", { text: "Words", fields: { points: "Open late" } });
     for (const type of ["proposal", "onePager", "jobPost", "pressRelease"]) await refuses(doc(type, { text: "Words" }, { mode: "task", task: "Buy" }), "A document test has no task. Choose blind or motivation.");
@@ -204,6 +215,27 @@ describe("a job post", () => {
     const made = startTest({ ...who, source: "web" }, job(), start);
     await vi.advanceTimersByTimeAsync(3000);
     await made;
+    expect(setupSent().subject!.fields.boardBy).toBe("written");
+  });
+  test("a refused start waits for a slow save, so trying again uses the posts it paid for", async () => {
+    vi.useFakeTimers();
+    board.mockResolvedValue(posts());
+    const usual = vi.mocked(cloud).getMockImplementation()!;
+    let locked = false, refuse = true;
+    vi.mocked(cloud).mockImplementation((async (name: string, args: { page: string }) => {
+      if (name === "runs.keepPage") { await new Promise((done) => setTimeout(done, 5000)); ready.page = args.page; return null; }
+      if (name === "runs.ready") { if (locked) throw new CloudError("slow_down", "Starting."); locked = true; }
+      if (name === "runs.release") locked = false;
+      if (name === "runs.create" && refuse) { refuse = false; throw new CloudError("credit", "No credit."); }
+      return await usual(name as never, args as never);
+    }) as never);
+    const start1 = () => startTest({ ...who, source: "web" }, job(), start), first = failure(start1());
+    await vi.advanceTimersByTimeAsync(3500);
+    expect(await failure(start1())).toBe("Starting.");
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(await first).toBe("No credit.");
+    await start1();
+    expect(board).toHaveBeenCalledTimes(1);
     expect(setupSent().subject!.fields.boardBy).toBe("written");
   });
   test("a limit too low for the writing call says that the built-in posts are used, and why", async () => {
@@ -273,6 +305,7 @@ describe("a press release", () => {
   test("starts through the email path, from text", async () => {
     expect((await go(release())).setup).toMatchObject({ mode: "motivation", subject: { type: "pressRelease", title: "Larkfield opens late", fields: { fromAddress: "news@larkfield.example", brand: "larkfield.example" } } });
     await refuses(release({ fields: {} }), "Type the address this email is sent from.");
+    await refuses(release({ fields: { fromAddress: "news@larkfield" } }), "Type the Sent from address as name@example.com.");
   });
   test("keeps who an .eml is from, and what was typed wins", async () => {
     const eml = put("e", bytes("From: Larkfield News <news@larkfield.example>\r\nTo: a@b.example\r\nSubject: We open late\r\nContent-Type: text/plain\r\n\r\nWe open late."), "message/rfc822", "r.eml");
@@ -330,7 +363,37 @@ describe("where it plays", () => {
     expect(await card({ type: "proposal", title: "Plan", text: "word ".repeat(19_000) })).toMatch(/It has \d\d pages\. People see only the first 30\.$/);
     expect(await card({ type: "proposal", title: "Plan", text: "Short." })).toMatch(/it stops at \$20\.$/);
     const cost = (s: string) => Number(/About \$([\d.]+)/.exec(s)![1]);
-    expect(cost(await card({ type: "jobPost", title: "Cook", text: "Cook." }))).toBeGreaterThan(cost(await card({ type: "onePager", title: "Cook", text: "Cook." })));
+    expect(cost(await card({ type: "jobPost", title: "Cook", text: "Cook." }))).toBeGreaterThan(cost(await card({ type: "pressRelease", title: "Cook", text: "Cook." })));
+  });
+  test("the assistant's card never says more at most than the limit, and says when it is likely to pause", async () => {
+    const { summary } = await import("./assistant"), { jobs } = await import("@climbos/engine"), w = { token: "t", team: "team1", signal: new AbortController().signal } as never;
+    const use = Object.fromEntries(jobs.map((j) => [j.id, "claude-opus-5-5"])) as never, PAUSES = "With this limit it is likely to pause and ask before it is done.";
+    vi.mocked(cloud).mockImplementation((async (name: string) => (name === "teams.get" ? { ...start, use } : [])) as never);
+    const card = async (spend_limit_usd: number, more = {}) => await summary(w, "start_test", { website: "larkfield.example", mode: "blind", visitors: 20, spend_limit_usd, ...more });
+    const cost = (s: string) => Number(/About \$([\d.]+)/.exec(s)![1]), most = (s: string) => Number(/\$([\d.]+) at most/.exec(s)?.[1] ?? NaN);
+    const free = await card(500), likely = cost(free);
+    expect(most(free)).toBeGreaterThan(likely);
+    expect(free).not.toContain(PAUSES);
+    const between = await card(Math.ceil(likely) + 1);
+    expect(most(between)).toBe(Math.ceil(likely) + 1);
+    expect(between).not.toContain(PAUSES);
+    const low = await card(1);
+    expect(low).toContain(PAUSES);
+    expect(low).not.toContain("at most");
+    // Each of two websites has the limit to itself.
+    expect(await card(1, { compare_with: "acme.example" })).toContain("it stops at $1.00 for each website.");
+  });
+  test("the assistant's card and each side's share follow how long a visit of the kind is", async () => {
+    const { summary } = await import("./assistant"), { sideCost } = await import("./tests"), { estimate, jobs } = await import("@climbos/engine"), w = { token: "t", team: "team1", signal: new AbortController().signal } as never;
+    const use = Object.fromEntries(jobs.map((j) => [j.id, "claude-opus-5-5"])) as never;
+    vi.mocked(cloud).mockImplementation((async (name: string) => (name === "teams.get" ? { ...start, use } : [])) as never);
+    const cost = async (subject?: object) => Number(/About \$([\d.]+)/.exec(await summary(w, "start_test", { website: "larkfield.example", mode: "motivation", visitors: 7, ...(subject ? { subject } : {}) }))![1]);
+    const [site, deck, one] = [await cost(), await cost({ type: "deck", title: "Plan" }), await cost({ type: "onePager", title: "Plan", text: "Plan." })];
+    expect(site).toBeCloseTo(estimate(use, 7) * 1.5, 1);
+    expect(deck).toBeCloseTo(estimate(use, 7, { steps: 40 }) * 1.5, 1);
+    expect(one).toBeLessThan(site);
+    expect(sideCost({ use, pays: "credit" }, 7, { subject: { type: "deck" } })).toBe(estimate(use, 7, { steps: 40 }) * 1.5);
+    expect(sideCost({ use, pays: "credit" }, 7, {})).toBe(estimate(use, 7) * 1.5);
   });
 });
 

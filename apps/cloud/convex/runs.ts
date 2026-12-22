@@ -11,7 +11,7 @@ import { bodyOf, budget, changeBody, eraseBody, keepBody, some } from "./bodies"
 import { atLeast, caller, limit, member, membership, type Scope } from "./access";
 import { folderOf } from "./folders";
 import { announce } from "./hooks";
-import { endingsOf, stageBefore, waits, whoClicked, whoWentOn } from "./journeys";
+import { endingsOf, NOBODY, NOBODY_CAME, stageBefore, waits, whoClicked, whoWentOn } from "./journeys";
 import { forget } from "./outcomes";
 import { DAY, fail, MINUTE, normHost, randomToken, text } from "./lib";
 import { liveViewFor, monthLimit } from "./models";
@@ -705,7 +705,7 @@ export const claim = internalMutation({
       if (waits(run) && run.pair && open.has(step(run, 1))) continue;
       const first = await stageBefore(ctx, run, (row) => count(spent, row));
       if (first?.says === "wait") continue;
-      if (first?.says === "end") { const { deleted, unfinished } = endingsOf(run); await end(run, run.done ? deleted : unfinished); continue; }
+      if (first?.says === "end") { const { deleted, unfinished } = endingsOf(run); await end(run, run.done ? deleted : /* A page nobody reached didn’t fail. */ run.side === 2 && first.before?.headline === NOBODY ? NOBODY_CAME : unfinished); continue; }
       if (run.status === "queued" && (await atLimit(run.team))) continue;
       if (first?.says === "play") {
         // A lost page asks again, so its next runner gets the same people.

@@ -253,6 +253,8 @@ function part(run: Run, from?: FaceSource, assistant?: string, still = false): P
 const shelfCaveat = (run: Run) => (kindOf(run.setup).scene === "shelf" ? (kindOf(run.setup).caveat ?? "").replace(/ The \w+ under test .*$/, "") : null);
 /** The caveat for the top of a report that holds the part, so the line is there once. Null when the kind's own can stay. */
 export const moreCaveat = (run: Run) => (shelfSummary(run)?.opened ? shelfCaveat(run) : null);
+/** The same for the overview in the app, whose card says it under "Opened it". */
+export const overviewCaution = (run: Run) => moreCaveat(run) ?? undefined;
 /** What people did in a test of one of these kinds, ending with what it can't tell. Null for every other kind, and when nobody finished. `assistant` is what a branded report calls the AI assistant, in place of its model's name. */
 export function morePart(run: Run, from?: FaceSource, assistant?: string, still = false): Part | null {
   const p = part(run, from, assistant, still);

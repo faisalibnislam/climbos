@@ -28,7 +28,7 @@ const html = (r: Run) => renderToStaticMarkup(<DocCard run={r} open={() => {}} /
 const slide = (n: number, mood?: Mood): At => [n === 1 ? "/" : `/s/${n}`, `Slide ${n} of 3: ${["Hello", "Plan", "Price"][n - 1]}`, mood], page = (n: number): At => [n === 1 ? "/" : `/p/${n}`, `Page ${n} of 3`];
 const deck = run(subject("deck", file(PDF)), [[slide(1), slide(2, "confused"), slide(3)], [slide(1), slide(2), slide(3)], [slide(1), slide(2)], [slide(1)]]);
 const proposal = run(subject("proposal", file(PDF)), [[page(1), page(2)], [page(1)], [page(1), page(2), page(3)], [page(1)]], (i) => ({ worst: i === 0 ? "<i>x</i>" : `Worry ${i}` }));
-const skim = (fields = {}) => run(subject("onePager", { fields }), [[["/"]], [["/"]], [["/"]], [["/"]]], (i) => ({ purpose: `It saves time ${i}`, could_do: i ? [] : ["A day a week"] }), { leaveReason: "time_up" });
+const skim = (fields = {}) => run(subject("onePager", { fields }), [[["/"]], [["/"]], [["/"]], [["/"]]], (i) => ({ purpose: `It saves a day ${i}`, could_do: i ? [] : ["A day a week"] }), { leaveReason: "time_up" });
 const job = (fields = {}) => run(subject("jobPost", { fields: { company: "Larkfield", ...fields } }), [[["/"], ["/job/own"], ["/job/own/apply"]], [["/"], ["/job/own"]], [["/"], ["/job/2"]], [["/"]]], (i) => ({ intent: i ? "unlikely" : "act_now" }), { onScreen: true });
 /** The handlers of the card's buttons, with what each says, found in the drawn tree. */
 function buttons(r: Run, open: (visitor: string, step: number) => void): { says: string; press: () => void }[] {
@@ -47,18 +47,31 @@ function buttons(r: Run, open: (visitor: string, step: number) => void): { says:
 describe("the card of a deck", () => {
   test("has a row for each slide, with who saw it and who left there", () => {
     const s = said(deck);
-    for (const line of ["Slide by slide", "Shown to 4 readers. It has 3 slides.", "Slide 1: Hello 4 of 4 saw it, 1 left here", "Slide 2: Plan 3 of 4 saw it, 1 left here, 1 confused, frustrated or bored there", "Slide 3: Price 2 of 4 saw it, 2 left here", "Reached the last slide 2 of 4", "Opened the slide list 0 of 4", "Didn’t see it"]) expect(s).toContain(line);
+    for (const line of ["Slide by slide", "Shown to 4 readers. It has 3 slides.", "Slide 1: Hello 4 of 4 saw it, 1 left here", "Slide 2: Plan 3 of 4 saw it, 1 left here, 1 confused, frustrated or bored there", "Slide 3: Price 2 of 4 saw it, 2 read to the end", "Reached the last slide 2 of 4", "Opened the slide list 0 of 4", "Didn’t see it"]) expect(s).toContain(line);
   });
   test("a slide someone left on opens the replay at that step, and no other is a button", () => {
-    const opened: [string, number][] = [], r = run(subject("deck", file(PDF)), [[slide(1), slide(2), slide(3), ["/end"]], [slide(1), slide(2), slide(3)]]), all = buttons(r, (v, n) => opened.push([v, n]));
-    expect(all.map((b) => b.says.slice(0, 14))).toEqual(["Slide 3: Price"]);
+    const opened: [string, number][] = [], r = run(subject("deck", file(PDF)), [[slide(1), slide(2), slide(3), ["/end"]], [slide(1), slide(2)]]), all = buttons(r, (v, n) => opened.push([v, n]));
+    expect(all.map((b) => b.says.slice(0, 13))).toEqual(["Slide 2: Plan"]);
     all[0]!.press();
-    expect(opened).toEqual([["V02", 2]]);
-    expect(r.visits[1]!.steps[2]!.url).toBe(`${host}/s/3`);
+    expect(opened).toEqual([["V02", 1]]);
+    expect(r.visits[1]!.steps[1]!.url).toBe(`${host}/s/2`);
+  });
+  test("a long file shows 12 rows, every later one with trouble, and a button for the rest", () => {
+    const at = (n: number, mood?: Mood): At => [n === 1 ? "/" : `/s/${n}`, `Slide ${n} of 30`, mood], to = (n: number, bad = 0) => Array.from({ length: n }, (_, i) => at(i + 1, i + 1 === bad ? "bored" : undefined));
+    const s = said(run(subject("deck", file(PDF)), [to(30, 20), to(15)])), rows = [...s.matchAll(/Slide (\d+) \d of 2 saw it/g)].map((m) => Number(m[1]));
+    expect(rows).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 15, 20]);
+    expect(s).toContain("Show all 30 slides");
+    expect(said(run(subject("deck", file(PDF)), [to(12)]))).not.toContain("Show all");
+    // Nothing is left to show when every later row had trouble.
+    expect(said(run(subject("deck", file(PDF)), [to(13, 13)]))).not.toContain("Show all");
+  });
+  test("the figures have one width, so the dots stand under each other", () => {
+    expect(html(deck).match(/data-figures/g)).toHaveLength(3);
+    expect(new Set([...html(deck).matchAll(/<span data-figures="true" class="([^"]*)"/g)].map((m) => m[1]))).toEqual(new Set([expect.stringMatching(/\bw-\d+ shrink-0\b/)]));
   });
   test("a report without replays has no buttons", () => {
     expect(renderToStaticMarkup(<DocCard run={deck} />)).not.toContain("<button");
-    expect(text(renderToStaticMarkup(<DocCard run={deck} />))).toContain("Slide 3: Price 2 of 4 saw it, 2 left here");
+    expect(text(renderToStaticMarkup(<DocCard run={deck} />))).toContain("Slide 3: Price 2 of 4 saw it, 2 read to the end");
   });
   test("nobody getting past the first slide is the finding", () => {
     expect(said(run(subject("deck", file(PDF)), [[slide(1)], [slide(1)]]))).toContain("Nobody got past the first slide. That is the finding.");
@@ -94,12 +107,12 @@ describe("the card of a proposal", () => {
 describe("the card of a one-pager", () => {
   test("shows what each reader remembered, in their words", () => {
     const s = said(skim());
-    for (const line of ["What stuck after half a minute", "4 of 4 ran out of time.", "“It saves time 0”", "Remembered: “A day a week”", "Ana Reyes"]) expect(s).toContain(line);
+    for (const line of ["What stuck after half a minute", "4 of 4 ran out of time.", "“It saves a day 0”", "Remembered: “A day a week”", "Ana Reyes"]) expect(s).toContain(line);
     expect(s).not.toContain("Who remembered each point");
   });
   test("shows who remembered each point when the test had some", () => {
     const r = skim({ points: "Saves a day\nCosts £9" }), s = said({ ...r, analysis: { ...r.analysis!, features: [{ name: "Saves a day", primary: true, visitors: ["V01", "V03"] }, { name: "Costs £9", primary: true, visitors: [] }] } });
-    expect(s).toMatch(/Who remembered each point Saves a day 2 of 4 .*Ana Reyes.*Cleo Hart.* Costs £9 0 of 4 What they said/);
+    expect(s).toMatch(/Who remembered each point Saves a day 2 of 4 .*Ana Reyes.*Cleo Hart.* Costs £9 0 of 4 Read from what each person said/);
   });
 });
 
@@ -135,10 +148,10 @@ describe("the overview", () => {
     return all;
   };
   test("has the card, whose rows open the replay on their own step", () => {
-    const went: unknown[][] = [], r = run(subject("deck", file(PDF)), [[slide(1), slide(2), slide(3), ["/end"]], [slide(1), slide(2), slide(3)]]), [card, ...more] = cardIn(r, (...a) => went.push(a));
+    const went: unknown[][] = [], r = run(subject("deck", file(PDF)), [[slide(1), slide(2), slide(3), ["/end"]], [slide(1), slide(2)]]), [card, ...more] = cardIn(r, (...a) => went.push(a));
     expect(more).toEqual([]);
     buttons(card!.props.run, card!.props.open!)[0]!.press();
-    expect(went).toEqual([["visitors", "V02", 2]]);
+    expect(went).toEqual([["visitors", "V02", 1]]);
     for (const x of [proposal, skim(), job()]) expect(cardIn(x, () => {})).toHaveLength(1);
     expect(cardIn(run(undefined, [[["/"]]]), () => {})).toEqual([]);
   });

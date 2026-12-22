@@ -1,7 +1,7 @@
 // The words and pictures of a PowerPoint or Word file. The file is a zip of XML from someone nobody knows, so nothing of it is unpacked
 // or read in the runner's own process: that happens in a WebKit window of its own, which reaches nothing but the file, part by part with limits.
 import { cutText, fitDoc, MOST_BLOCK_TEXT, MOST_CELLS, MOST_DOC_PICTURES, MOST_EDGE_TEXT, MOST_ROWS, MOST_SHEETS, sheetsOf, type Doc, type DocBlock, type DocSheet } from "@climbos/engine";
-import { MOST_PART, MOST_PARTS, officeInfo, officeRefusal, pictureSize, typed, wanted, zipParts } from "@climbos/scenes";
+import { HIDDEN_SLIDE, MOST_PART, MOST_PARTS, officeInfo, officeRefusal, pictureSize, typed, wanted, zipParts } from "@climbos/scenes";
 import { webkit, type Browser as Engine, type Page, type Route } from "playwright";
 import { TINY_DECK } from "./tiny-deck.ts";
 import { TimeUp, within } from "./within.ts";
@@ -11,6 +11,8 @@ export const UNREAD_DOC = "The file couldn’t be read. Export it as a PDF and s
 
 const HOST = "office.climbos.invalid";
 const ALL_SECONDS = 60, PART_SECONDS = 10;
+/** How much of a packed slide is unpacked to see whether it is hidden, and how long that may take for all the slides that aren't shown. */
+const SLIDE_START = 2048, HIDDEN_MS = 5000;
 /** The most characters and blocks read from a Word file. That is far more than the pages shown, so the rest can still be counted. */
 const MOST_READ = 400_000, MOST_BLOCKS_READ = 10_000;
 /** The most pieces read of one slide, and the most characters of one answer the page gives. A file of a few KB can grow to gigabytes on its way here, so a longer answer is never sent. */
@@ -53,6 +55,25 @@ const READER = String.raw`(async (known) => {
     const out = new Uint8Array(n);
     let to = 0;
     for (const c of chunks) { out.set(c, to); to += c.length; }
+    return out;
+  };
+
+  // The numbers of those slides that their owner hid. Only the first bytes of each are unpacked, and one that can't be, or that there is no time for, counts as shown.
+  const HIDDEN = ${HIDDEN_SLIDE};
+  const hiddenOf = async (slides) => {
+    const out = [], until = Date.now() + ${HIDDEN_MS};
+    for (const { no, at, packed, method } of slides) {
+      if (Date.now() > until) break;
+      const raw = file.slice(at, at + Math.min(packed, ${SLIDE_START}));
+      let start = raw;
+      if (method !== 0) {
+        const reader = new ReadableStream({ start(c) { c.enqueue(raw); } }).pipeThrough(new DecompressionStream("deflate-raw")).getReader();
+        // Bytes that never unpack to anything give no answer at all.
+        start = (await Promise.race([reader.read().catch(() => ({})), new Promise((done) => setTimeout(done, 500, {}))])).value;
+        reader.cancel().catch(() => {});
+      }
+      if (start && HIDDEN.test(new TextDecoder().decode(start.subarray(0, 65536)))) out.push(no);
+    }
     return out;
   };
 
@@ -263,7 +284,7 @@ const READER = String.raw`(async (known) => {
   window.office = {
     part: async (p) => { const bytes = await unpack(p); if (bytes) parts.set(p.name, bytes); return Boolean(bytes); },
     picture: async (p) => { const bytes = await unpack(p); return bytes && await base64(bytes); },
-    order: sent(order), slide: sent(slide), words: sent(words), edges: sent(edges),
+    order: sent(order), hidden: hiddenOf, slide: sent(slide), words: sent(words), edges: sent(edges),
   };
   return true;
 })`;
@@ -274,7 +295,7 @@ export type Picture = { name: string; mime: string; bytes: Uint8Array };
 /**
  * Reads a PowerPoint or Word file: its first 30 slides or pages as words, tables and pictures, and how many there are in all. A picture that can't be
  * shown keeps its place in `doc` under a name `pictures` doesn't have. Throws UNREAD_DOC for a file that may not be opened, before any browser
- * is, for one that can't be read in time, and when the window or the browser is gone before the end. A slide that can't be read is empty.
+ * is, for one that can't be read in time, and when the window or the browser is gone before the end. A slide that can't be read is empty, and `doc.unread` has its number.
  * `doc.trimmed` is set when anything of the slides or pages shown was left out.
  */
 export async function officeParts(file: Uint8Array, name: string, engine?: Engine, o: { signal?: AbortSignal; until?: number } = {}): Promise<{ doc: Doc; pictures: Picture[] }> {
@@ -313,13 +334,15 @@ export async function officeParts(file: Uint8Array, name: string, engine?: Engin
     if (!(await unpack(main))) throw new Error(UNREAD_DOC);
     await unpack(links);
     const sheets: DocSheet[] = [];
+    const unread: number[] = [];
     let total = 0, trimmed = false;
     if (info.kind === "pptx") {
       const order = await step<{ slides: string[]; total: number }>("office.order", main, links);
       if (!order) throw new Error(UNREAD_DOC);
       total = order.total;
-      for (const no of order.slides) {
-        if (sheets.length >= MOST_SHEETS) break;
+      let next = 0;
+      while (next < order.slides.length && sheets.length < MOST_SHEETS) {
+        const no = order.slides[next++]!;
         const path = named(no);
         let read: Slide | { hidden: true } | null = null;
         if (await unpack(path)) { await unpack(linksOf(path)); read = await step("office.slide", path, linksOf(path)); }
@@ -328,9 +351,14 @@ export async function officeParts(file: Uint8Array, name: string, engine?: Engin
         // One that can't be read keeps its place, so the slides after it keep their numbers.
         else {
           sheets.push(read ?? { title: "", blocks: [] });
-          if (!read || read.short) trimmed = true;
+          if (!read) unread.push(sheets.length);
+          else if (read.short) trimmed = true;
         }
       }
+      // Nor is a hidden one after those, which is only looked at to be left out of the count.
+      const rest = order.slides.slice(next), looked = [...new Set(rest)].flatMap((no) => { const p = place(named(no)); return p ? [{ no, at: p.at, packed: p.packed, method: p.method }] : []; });
+      const off = new Set(looked.length ? await step<string[]>("office.hidden", looked) : []);
+      total -= rest.filter((no) => off.has(no)).length;
     } else {
       const styles = [...parts.keys()].find((p) => /\/styles\d*\.xml$/.test(p)) ?? "";
       if (styles) await unpack(styles);
@@ -344,7 +372,7 @@ export async function officeParts(file: Uint8Array, name: string, engine?: Engin
     // A table says itself that it had more, so one on a page that isn't shown doesn't count.
     if (sheets.some((s) => s.blocks.some((b) => b.t === "table" && "cut" in b))) trimmed = true;
 
-    const doc = fitDoc({ sheets, total, embedded: info.embedded, hidden: 0, trimmed });
+    const doc = fitDoc({ sheets, total, embedded: info.embedded, hidden: 0, trimmed, unread });
     if (!doc) throw new Error(UNREAD_DOC);
     // Only pictures that are on a slide or a page are unpacked. One that is on many is unpacked once.
     const pictures: Picture[] = [], names = new Map<string, string>();

@@ -1,12 +1,13 @@
 "use client";
 // The Technical tab's extras: what to fix with the exact elements and code, speed per page on desktop and phone,
 // and how each check did across the site's earlier tests.
-import { hintFor, one, placeFix, type Check, type PageSpeed, type Run } from "@climbos/engine";
+import { hintFor, hostOf, one, placeFix, type Check, type PageSpeed, type Run } from "@climbos/engine";
 import { useMemo, useState } from "react";
-import { useData } from "@/lib/call";
+import { useAct, useData } from "@/lib/call";
+import { download } from "@/lib/download";
 import { useRunHost } from "@/lib/test-types";
 import { when } from "@/lib/format";
-import { Card, Copy, cx, Icon, Notice, Pad, Select, textLink, Waiting } from "@/ui/kit";
+import { Button, Card, Copy, cx, Icon, Notice, Pad, Select, textLink, Waiting } from "@/ui/kit";
 import { useApp } from "./app";
 
 const path = (url: string) => { try { const u = new URL(url); return u.pathname === "/" ? "Home page" : decodeURI(u.pathname); } catch { return url; } };
@@ -23,6 +24,18 @@ export function TechnicalExtra({ run, uuid }: { run: Run; uuid?: string }) {
       {uuid && host && <CheckHistory host={host} uuid={uuid} />}
     </>
   );
+}
+
+/** A test, or a study with all its audiences. */
+export type AccessFile = { id: string; study?: boolean };
+export const accessAddress = (team: string, f: AccessFile) => `/api/export/${f.id}?team=${team}&format=access${f.study ? "&study=1" : ""}`;
+export const accessName = (run: Run) => `accessibility-${hostOf(run.setup.url)}-${run.date.slice(0, 10)}.html`;
+/** Saves the accessibility report as one file. The server makes it, as it does every export, so the team's logo is in it. Only a website has one. */
+export function AccessReport({ run, file }: { run: Run; file: AccessFile }) {
+  const app = useApp(), { busy, error, act } = useAct();
+  if (!run.audit || run.setup.subject) return null;
+  if (busy) return <Waiting text="Preparing the file" className="w-48" />;
+  return <div className="flex items-center gap-3">{error && <Notice text={error} />}<Button icon="arrow-up-from-bracket" onClick={() => void act(() => download(accessAddress(app.team, file), accessName(run)))}>Accessibility report</Button></div>;
 }
 
 /** Each failed check, worst first, with the elements it was seen on and what to change. */

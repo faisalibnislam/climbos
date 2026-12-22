@@ -60,7 +60,7 @@ export function docFacts(subject: Subject, files: SceneFile[]): DocFacts | null 
   const { file, drawn } = readDoc(subject);
   if (!file || !drawn) {
     const doc = file ? docOf(files, file.name) : textDoc(subject.text ?? "");
-    return doc?.sheets.some((s) => visible(s.title) || s.blocks.some((b) => b.t === "pic" || wordsIn(b).some(visible))) ? { drawn: false, total: doc.total, shown: doc.sheets.length, scanned: false, embedded: doc.embedded, hidden: doc.hidden, ...(doc.trimmed ? { trimmed: true as const } : {}), ...(doc.edges ? { edges: doc.edges } : {}), sheets: doc.sheets.map(sheetFacts) } : null;
+    return doc?.sheets.some((s) => visible(s.title) || s.blocks.some((b) => b.t === "pic" || wordsIn(b).some(visible))) ? { drawn: false, total: doc.total, shown: doc.sheets.length, scanned: false, embedded: doc.embedded, hidden: doc.hidden, ...(doc.trimmed ? { trimmed: true as const } : {}), ...(doc.unread ? { unread: doc.unread } : {}), ...(doc.edges ? { edges: doc.edges } : {}), sheets: doc.sheets.map(sheetFacts) } : null;
   }
   const facts = (total: number, sheets: DocFacts["sheets"], scanned: boolean): DocFacts => ({ drawn: true, total, shown: sheets.length, scanned, embedded: 0, hidden: 0, sheets });
   // An uploaded picture has no words behind it, like a scanned page.

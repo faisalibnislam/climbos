@@ -74,6 +74,18 @@ function recordable(): { type: string; ext: string } | null {
 }
 
 /** The player. With `autoPlay` it starts by itself, unless the person has asked for less motion. */
+/** What the screen reader read out to them at this moment. They never saw the screenshot above it. */
+export function Heard({ step }: { step: Step | undefined }) {
+  if (!step?.heard) return null;
+  return (
+    <div className="flex flex-col gap-1.5">
+      <p className="text-ui font-medium">What the screen reader read</p>
+      <p className="text-meta text-fg-2">They didn’t see this screen.</p>
+      <div tabIndex={0} role="group" aria-label="What the screen reader read" className="max-h-60 overflow-y-auto whitespace-pre-wrap break-words rounded-control bg-surface-2 p-2.5 font-mono text-meta">{step.heard}</div>
+    </div>
+  );
+}
+
 export function Player({ frames, autoPlay, name, onFrame }: { frames: Frame[]; autoPlay?: boolean; /** The downloaded file's name, without the ending. */ name: string; onFrame?: (n: number) => void }) {
   const { team } = useApp(), canvas = useRef<HTMLCanvasElement>(null), images = useRef(new Map<string, HTMLImageElement>()), [n, setN] = useState(0), [playing, setPlaying] = useState(false);
   const clock = useRef({ start: 0, n: 0 }), [recording, setRecording] = useState(false), [error, setError] = useState(""), recorder = useRef<MediaRecorder | null>(null), [glide, setGlide] = useState(true), format = useRef<ReturnType<typeof recordable>>(null), [canRecord, setCanRecord] = useState(false);
@@ -144,6 +156,7 @@ export function Player({ frames, autoPlay, name, onFrame }: { frames: Frame[]; a
           {canRecord && <Button icon="arrow-up-from-bracket" onClick={record}>Download video</Button>}
         </div>
       )}
+      <Heard step={frames[n]?.step} />
       {!glide && !recording && <p className="text-meta text-fg-2">Your device asks for less motion, so the pointer jumps instead of gliding and nothing plays until you press play.</p>}
       {error && <Notice text={error} />}
     </div>

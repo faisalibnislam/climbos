@@ -30,3 +30,18 @@ export const PROBLEMS: Record<string, string> = {
   off: "That kind of account can’t be connected right now.",
   failed: "The account couldn’t be connected. Try again in a minute.",
 };
+
+const LOGGED: Record<string, (name: string, at: string) => string> = {
+  connect: (name) => `Connected a ${name} account`,
+  disconnect: (name) => `Disconnected a ${name} account`,
+  disconnectElsewhere: (name) => `The ${name} account was disconnected, because someone disconnected the same account somewhere else on climbOS`,
+  revokeUnconfirmed: (name, at) => `Couldn’t confirm that climbOS’s access to a ${name} account ended. If nobody uses that account on climbOS now, remove climbOS in its settings at ${at}`,
+};
+/** A line of a team's history as a sentence. The cloud logs what happens to connections as codes; every other line is words already. */
+export function logged(what: string): string {
+  const [, code = "", provider = "", on] = /^connections\.(\w+) (\w+)(?: (on|off))?$/.exec(what) ?? [];
+  if (!Object.hasOwn(NAME, provider)) return what;
+  const name = NAME[provider as Provider];
+  if (code === "switch" && on) return `Switched ${name} connections ${on}`;
+  return Object.hasOwn(LOGGED, code) ? LOGGED[code]!(name, provider === "meta" ? "Meta" : "Google") : what;
+}

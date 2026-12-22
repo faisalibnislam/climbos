@@ -99,7 +99,7 @@ export function articleScene(subject: Subject, files: SceneFile[], device: Devic
       out.set(src, drawn(house, slot));
       stop(href, house.host);
     }
-    ads[place] = `<aside class="ad" data-at="${place}"><small>Advertisement</small><a${own && file ? ` class="own"` : ""} href="${href}"><img src="${src}" alt="" width="${w}" height="${h}"><span class="heard">Banner ${w} × ${h}</span></a></aside>`;
+    ads[place] = `<aside class="ad" data-at="${place}"><small>Advertisement</small><a${own && file ? ` class="own"` : ""} href="${href}"><img decoding="sync" src="${src}" alt="" width="${w}" height="${h}"><span class="heard">Banner ${w} × ${h}</span></a></aside>`;
   }
 
   const said = (from: number, to: number) => story.paragraphs.slice(from, to).map((p) => `<p>${escape(p)}</p>`).join("");
