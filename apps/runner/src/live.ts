@@ -24,7 +24,7 @@ export type Limits = { open?: number; draw?: number; tools?: readonly string[] }
  * and only here do words such as "Log in" mean a wall. Never a tool's publishing addresses (figma.site, framer.website, webflow.io): there, as on any
  * other site, the page is the design.
  */
-export const TOOL_HOSTS = ["figma.com", "www.figma.com", "embed.figma.com", "sketch.com", "www.sketch.com", "xd.adobe.com", "framer.com", "www.framer.com", "marvelapp.com", "www.marvelapp.com", "projects.invisionapp.com", "cloud.protopie.io", "preview.uxpin.com", "design.penpot.app", "miro.com"];
+export const TOOL_HOSTS = ["figma.com", "www.figma.com", "embed.figma.com", "sketch.com", "www.sketch.com", "xd.adobe.com", "framer.com", "www.framer.com", "marvelapp.com", "www.marvelapp.com", "cloud.protopie.io", "preview.uxpin.com", "design.penpot.app", "miro.com"];
 /** On a tool's address, the design is a frame or a canvas that fills this much of the window. */
 const MOST_OF_IT = 0.4;
 /** A page with fewer characters than this says one thing, such as "Log in". */
