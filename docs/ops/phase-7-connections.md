@@ -8,7 +8,7 @@ Phase 7 lets teams connect Gmail, Google Ads and Meta for climbOS to read. It go
 2. Deploy Convex. Check at once that the live web app still opens reports and that a test still starts.
 3. Deploy the web app by pushing `main`. The Mac app comes last.
 
-The runner has nothing new in this phase and can stay as it is.
+The runner gets one small change: more ways to leave a newsletter are recognised (`packages/scenes`). Deploy it after Convex; the older one keeps working until then.
 
 This order is safe:
 

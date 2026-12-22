@@ -223,3 +223,13 @@ The final fix wave took most of these; what was done is in the change log of HAN
 - Ruling: `.html` emails in a sequence are accepted with a typed subject (Task 10). Task 10: a4bd, same checkout. Task 14: testCost per side; call gate.ready before a sequence stores its pictures.
 - Ruling: a Mac test without a chat app pays for its shelf (credit). Release order for phase 6: Convex, Fly (Task 8), then web - never the web first. Task 8's runner must also say `translated` in its kinds.
 - Ruling: campaignSteps for 3 emails has 8 rows (the brief's titles add up to 8, not 7).
+
+## Phase 7
+
+- Ruling: a team may use 800 of the 2,500 Google Ads requests a day, counted over a rolling 24 hours, so one team can't use up everyone's. Cost if wrong: one number.
+- Ruling: closing the sign-in window on the Mac says nothing; a no, a fault or a missing permission says the same sentence as the browser.
+- Ruling: connecting an account again replaces it and never counts against the three allowed. Ended accounts are listed for 30 days without their tokens; removed ones are gone within the hour.
+- Ruling: a fetched result replaces the last one of the same measure from the same kind of account. A typed result is never replaced. Any Member may replace a fetched one.
+- Ruling: a campaign remembers only where its ad came from, not its emails.
+- Ruling: words that also cancel a paid plan count as leaving a newsletter only beside a word for newsletter, email or list.
+- Ruling: the Settings tab is called Connections, not Accounts, because it stood beside Account.
