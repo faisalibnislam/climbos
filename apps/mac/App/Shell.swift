@@ -20,6 +20,7 @@ final class Shell: NSObject {
     @ObservationIgnored private var watchers: [NSKeyValueObservation] = []
     @ObservationIgnored private var signIn: SignInWindow?
     @ObservationIgnored private let google = GoogleSignIn()
+    @ObservationIgnored private let connecting = ConnectWindow()
     private static let home = Site.address.appending(path: "app")
 
     override init() {
@@ -102,6 +103,10 @@ final class Shell: NSObject {
         case "signIns": return SignIns.hosts
         case "removeSignIn": SignIns.remove(a["host"]?.string ?? ""); return NSNull()
         case "info": return Self.info
+        case "connect":
+            guard let url = a["url"]?.string.flatMap(URL.init(string:)) else { throw Problem("That isn’t a web address.") }
+            try connecting.start(url: url, in: view.window) { [weak self] page in self?.view.load(URLRequest(url: page)) }
+            return NSNull()
         case "connectChat":
             // 1.7.0 and older pages ask for Claude Desktop's usual file only.
             let all = ChatApps.targets(), id = a["target"]?.string, helper = Self.chatHelper
@@ -150,7 +155,7 @@ final class Shell: NSObject {
     /// `social` that it plays social ad, social post, banner, profile and prototype tests,
     /// `docs` that it plays deck, proposal, one-pager, press release and job post tests,
     /// `more` that it plays email sequences, product emails, app listings, videos, AI answers, brand voices, support replies and translated pages, `screenReader` that it plays people who use a screen reader, `confirm` that it plays the second group that confirms a test's findings. The web offers This Mac and chat apps for them only when the key is true, whatever the version says.
-    static var info: [String: Any] { ["version": AboutView.version, "chatHelper": chatHelper, "pages": true, "emails": true, "ads": true, "social": true, "docs": true, "more": true, "screenReader": true, "confirm": true, "panels": true, "goMenu": true] }
+    static var info: [String: Any] { ["version": AboutView.version, "chatHelper": chatHelper, "pages": true, "emails": true, "ads": true, "social": true, "docs": true, "more": true, "screenReader": true, "confirm": true, "panels": true, "goMenu": true, "connect": true] }
     static var chatHelper: String { Bundle.main.bundleURL.appending(path: "Contents/Helpers/climbos-mcp").path(percentEncoded: false) }
     @ObservationIgnored private var lastSeen = Date.distantPast
     /// The last call from each chat app since climbOS opened, and how many of its calls are being answered now.

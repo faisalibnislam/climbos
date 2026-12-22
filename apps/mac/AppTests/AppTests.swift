@@ -24,6 +24,7 @@ import WebKit
         #expect(info["version"] as? String == AboutView.version)
         #expect(info["chatHelper"] as? String == Shell.chatHelper)
         #expect(info["goMenu"] as? Bool == true)
+        #expect(info["connect"] as? Bool == true)
     }
 
     @Test func aSavedFrameOnAMissingDisplayComesBackToTheMainScreen() {
@@ -49,6 +50,10 @@ import WebKit
         #expect(at("https://climbos.app/app/tests/1") == .here && at("https://climbos.app/sign-in?next=/app") == .here)
         #expect(at("https://climbos.app/") == .signIn)
         #expect(at("https://climbos.app/auth/google?next=/app") == .google && at("https://climbos.app/auth/google/finish?ticket=x") == .here)
+        // Connecting an account ends here: the first hands over the code, the second shows progress. The rest of /link belongs to the system window.
+        #expect(at("https://climbos.app/link/finish?state=m.a&code=b") == .here && at("https://climbos.app/link/wait?with=app&id=x") == .here)
+        #expect(at("https://climbos.app/link/google/back?code=b") == .browser && at("https://climbos.app/link/fake") == .browser && at("https://climbos.app/link/finish/more") == .browser)
+        #expect(at("https://climbos.app.evil.com/link/finish") == .browser)
         #expect(at("https://climbos.app/privacy") == .browser && at("https://polar.sh/checkout") == .browser)
         #expect(at("https://climbos.app.evil.com/app") == .browser && at("http://climbos.app/app") == .browser)
         #expect(at("file:///etc/passwd") == .nowhere && at("javascript:alert(1)") == .nowhere)
@@ -76,6 +81,39 @@ import WebKit
             DispatchQueue.global().async { back(nil, NSError(domain: "x", code: 9)) }
         }
         #expect(failed?.query()?.contains("google=failed") == true)
+    }
+
+    @Test func connectingOpensOnlyGoogleFacebookAndTheSitesOwnPretendPage() {
+        let base = URL(string: "https://climbos.app")!
+        func ok(_ s: String) -> Bool { ConnectWindow.allowed(URL(string: s)!, base: base) }
+        #expect(ok("https://accounts.google.com/o/oauth2/v2/auth?state=m.a") && ok("https://www.facebook.com/v25.0/dialog/oauth?state=m.a"))
+        #expect(ok("https://climbos.app/link/fake?state=m.a&for=gmail"))
+        for no in ["https://accounts.google.com.evil.test/", "https://accounts.google.com@evil.test/", "http://accounts.google.com/", "https://accounts.google.com:8443/", "https://google.com/", "https://facebook.com.evil.test/",
+                   "file:///etc/passwd", "climbos://connect?state=a&code=b", "javascript:alert(1)",
+                   "https://climbos.app/", "https://climbos.app/link/finish?state=a&code=b", "http://climbos.app/link/fake", "https://evil.test/link/fake"] { #expect(!ok(no), "\(no)") }
+    }
+
+    @Test func connectingEndsOnTheSitesFinishPageOnlyWithBothAStateAndACode() throws {
+        let page = try #require(ConnectWindow.page(for: URL(string: "climbos://connect?state=m.a%26b&code=4%2F0A%2Bb%3D%3D")!), "a page")
+        #expect(Site.isSame(page, Site.address) && page.path() == "/link/finish" && Site.place(page) == .here)
+        // A plus is written as %2B: the website would read a bare one as a space, and the code would be wrong.
+        #expect(page.query() == "state=m.a%26b&code=4/0A%2Bb%3D%3D")
+        for no in ["climbos://connect", "climbos://connect?state=m.a", "climbos://connect?code=b", "climbos://connect?state=&code=b", "climbos://connect?state=m.a&code=", "climbos://google?state=m.a&code=b", "https://connect?state=m.a&code=b"] {
+            #expect(ConnectWindow.page(for: URL(string: no)!) == nil, "\(no)")
+        }
+    }
+
+    /// As with Google's sign-in, macOS calls back from its own queue.
+    @Test func aClosedConnectWindowOpensNothingAndACallbackFromAnotherThreadDoesNotCrash() async {
+        func after(_ url: String?) async -> URL? {
+            await withCheckedContinuation { (done: CheckedContinuation<URL?, Never>) in
+                let back = ConnectWindow.finished { page in done.resume(returning: page) }
+                DispatchQueue.global().async { back(url.map { URL(string: $0)! }, url == nil ? NSError(domain: "x", code: 1) : nil) }
+            }
+        }
+        #expect(await after("climbos://connect?state=m.a&code=b")?.path() == "/link/finish")
+        #expect(await after(nil) == nil)
+        #expect(await after("climbos://connect?state=m.a") == nil)
     }
 
     @Test func oldDataGoesAndEverythingElseStays() throws {

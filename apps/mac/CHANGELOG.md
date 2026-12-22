@@ -4,6 +4,7 @@ climbOS 1.5.14 and older were a different app for leads and outreach. They are i
 
 ## Unreleased
 
+- Connects a Gmail, Google Ads or Meta account in Settings. Google’s or Facebook’s page opens in a system window, then climbOS shows the account.
 - Plays deck, proposal, one-pager, press release and job post tests, and people who use a screen reader.
 - Plays email sequence, product email, app listing, video, AI answer, brand voice and support reply tests, and translated pages read by people whose first language it is.
 

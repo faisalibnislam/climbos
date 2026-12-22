@@ -22,6 +22,7 @@ enum Site {
         switch first {
         case nil: return .signIn  // signing out leads to the front page, which isn't part of the app
         case "app", "sign-in", "api": return .here
+        case "link": return ["/link/finish", "/link/wait"].contains(url.path()) ? .here : .browser  // the end of connecting an account; ConnectWindow has the rest
         case "auth": return url.path() == "/auth/google" ? .google : .here
         default: return .browser
         }
