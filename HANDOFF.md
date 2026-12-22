@@ -45,6 +45,20 @@ climbOS belongs to Space Cherries LLC, not to Macloving or Airly Studio.
 - 8 templates for newsletters and cold emails.
 - The built-in people have work and media profiles, so email tests can use them.
 
+**Search ad tests**
+
+- Type the search term, 3 to 15 headlines, 2 to 4 descriptions, the address and optional links. People meet the ad on an unbranded results page with three rival ads and eight other results. Claude writes those once per test in one small paid call; a built-in page takes over if that fails and for every chat-app test.
+- Each person sees three headlines (two on a phone) and the ad in first, second or third place, spread evenly. They aren't told an ad is being tested until the visit is over.
+- The report counts clicks on the ad, on rivals and on other results, and shows how each headline did. People who never noticed the ad don't count toward clarity or trust. With too few of them there is no grade, and the report says so first.
+- 19 free checks on lengths, repeats, policy words and the landing page.
+- *Then test the landing page*: the people who clicked go on to the page the ad opens, knowing the words they clicked on. One page shows the whole journey. It runs on climbOS servers only.
+- *Fix and test again*: two new sets of headlines, tested against the original with the same people, rivals and places. Clicks decide, and a small gap is called too close.
+- 4 templates.
+
+**Real results**
+
+- After a test, type in what really happened: open, reply, click-through or conversion rate, or which version won. climbOS shows what its simulated people did beside it, and how often both pointed the same way, per type of test, from 5 results. It never calls this a forecast. Tests finished before 2026-12-22 have no stored share. Landing pages tested after an ad aren't counted.
+
 **Visitors**
 
 - Fifty ready-made everyday people. The order is fixed, so tests can be compared over time. A second fifty has evenly spread behavior, for wider coverage.
@@ -207,6 +221,7 @@ There is one engine, in TypeScript. Prompts, people and prices are in `packages/
 - Phase 1 of the test types (page, PDF and picture tests, better people) is live since 2026-12-21: Convex production, the Fly runner and Vercel at 32088d2a. Mac 1.7.1 (build 30) is built and published.
 - Phase 1.5 (improvements) is live. Mac 1.7.2 (build 31) is published.
 - Phase 2 (email tests) went live on 2026-12-22. Convex `dynamic-jellyfish-88` is deployed at 6e8ebd4b. The Fly runner is deployed and healthy; its image now includes `packages/email`. Vercel is deployed from `main` at 6e8ebd4b. Mac 1.7.3 (build 32) is being released; it plays email tests and the second group. Not tried yet: a real paid email test in production. The plan's by-hand step was skipped, so the owner can try one with their own newsletter.
+- Phase 3 (search ads, ad to landing page, real results) went live on 2026-12-22: Convex, the Fly runner and Vercel from `main` at 41f27f08, after the full check passed. Mac 1.7.4 (build 33) follows; until then This Mac says it can't play search ad tests yet. Not tried yet: a real paid search ad test.
 - Error tracking (Sentry) and a staging copy are built but off until the owner approves them. The owner's steps are in [docs/ops/sentry-and-staging.md](docs/ops/sentry-and-staging.md); the plan is [docs/superpowers/plans/2026-12-21-test-types-1b-improvements.md](docs/superpowers/plans/2026-12-21-test-types-1b-improvements.md).
 - The Convex project `climbos` holds an older product's data. Nothing here uses it.
 - The version with website testing only went live on 2026-12-20: backend, test server and website. All tests, the browser walkthrough (26 steps) and the production build passed first. The live pages answer, and nobody has signed in yet.
@@ -231,8 +246,7 @@ To bring email verification back, revert the commit that removed it.
 ## Next steps
 
 Test types (spec: [docs/superpowers/specs/2026-12-21-more-test-types-design.md](docs/superpowers/specs/2026-12-21-more-test-types-design.md)):
-- Phase 2 is done. Next is phase 3 (search ads, ad-to-page, real results for each test type), then phases 4 to 7: 4 social, 5 documents, 6 the rest, 7 connections. Phase 7 needs the owner to create the Google and Meta apps. Each phase gets its own plan when it starts. Still scheduled in the spec's "Improvements" section: real results, panels and prototypes with phases 3 and 4; the rest with 5 and 6; tidying the six built-in people at the next release.
-- Check that Mac 1.7.3 is published on the update feed, and run the Mac's Swift tests (`Scripts/xc.sh test`), which the phase 2 checks didn't cover.
+- Phases 1 to 3 are done. Phase 4 (social ads, posts, banners, profiles, design prototypes, panels) is being built on `test-types-4` and its worktrees in `climbos-wt/`. Phase 5 (documents, traffic groups, screen-reader people) and phase 6 (the rest) have plans in `docs/superpowers/plans/`. Phase 7 (Gmail, Google Ads, Meta) needs the owner to create the Google and Meta apps.
 - The runner image has not been built with Docker (not installed on the build Mac). Fly built it fine, but a local build is still worth doing once.
 
 Known small issues (phase 2, none block use):
@@ -244,7 +258,8 @@ Known small issues (phase 2, none block use):
 - Web: a 10 MB .eml is parsed on the main thread with no progress shown; `emailOfTest` loads the whole file before the size check; the people tabs assume equal widths.
 - Second group: its visits are saved only at the end, so there is no live progress.
 - Built-in profile tests don't pin the page mark, and the gender pattern in them would match "human".
-- A subject-line comparison's headline verdict still comes from grades.
+- Search ads: the built-in results page is in English only (the report says so); "Test again" on an ad that had a landing test starts with that switch off; ad to page isn't in the API, MCP or assistant; the other businesses' names and addresses were not checked against real ones.
+- The website list reads whole tests, so it can fail for a team with hundreds of very large reports. The fix comes with phase 4, with the same for deleting such a website.
 - Ask the owner before creating the Sentry account or the staging projects.
 
 Owner decisions of 2026-12-21, in build order:
@@ -270,6 +285,7 @@ Only the owner can do 1 to 4. The Resend key is in place since 2026-12-21.
 
 ## Change log
 
+- 2026-12-22: Phase 3 (search ads) deployed from `test-types-3`. New type `searchAd` (engine `ad.ts`, `adChecks.ts`, `journey.ts`, `signals.ts`; scene `results.ts`), relation `adToPage` (cloud `journeys.ts`: the page side waits for the ad side and gets only its clickers), `outcomes` by type with stored shares, `runs.ready`, `keepPage` and `release` so a start is never paid for twice. `runs.claim` reads the line of tests within one budget and never passes Convex's read limit; it could before, which would have stopped every test. Emails: a report's "opened the email at step N" now names the right step, slides say "readers", comparisons go by opens, and Fix and test again can't start twice. The live screen uses each type's own words. New test keeps a draft per type and says why Start is off. Decisions are in docs/plans/2026-12-22-build-rulings.md. Order: Convex, Fly, Vercel, Mac.
 - 2026-12-22: Phase 2 (email tests) deployed. It adds newsletter and cold email tests (.eml, .html, pasted text or HTML, or a "view in browser" link), an inbox scene with 8 other emails, SPF, DKIM, DMARC, MX and content checks, email cleaning inside a scene-owned box, confirmed findings (a second group of 3, tags, cost), fix and test again (two new subject lines, up to three versions with the same readers and inbox), 8 templates, and work and media profiles for the built-in people. Plan: [docs/superpowers/plans/2026-12-22-test-types-2-email.md](docs/superpowers/plans/2026-12-22-test-types-2-email.md). Deploy order: Convex (new optional `runs.second`), then Fly, then Vercel (from `main` at 6e8ebd4b), then Mac 1.7.3 (build 32, commit cb057c9c). A real paid email test in production has not been run.
 - 2026-12-22: Phase 2 (email tests) fix wave on `test-types-2`; it shipped with phase 2 (see the entry above). The runner image now copies `packages/email` (it crashed on boot without it); `apps/runner/test/docker.test.ts` follows the runner's workspace dependencies down and checks each one is copied and let through. Fix and test again gives each side its share of the limit or what it is expected to cost plus a quarter, and the dialog shows the total first; started options are forgotten, and Cancel comes back after 10 s if the comparison's page doesn't open. Confirm findings on This Mac only when the Mac app says `confirm: true` (Mac Unreleased), and is refused when fewer than 3 unused people are left. A finished report keeps only the second group's short step fields; the worker cuts any body over the cloud's 700,000 limit (`apps/runner/src/body.ts`, `@climbos/cloud/sizes`). Lists and API v1 count the first group (new optional `runs.second`). SPF with an include that didn't answer says it couldn't be fully checked. Unsubscribe links need a whole part of the address or words about the emails. A link and its pictures share one 30-second wait, and the page is kept as UTF-8 when its charset was only in the HTTP header. Cold emails with Re:/Fwd: warn only when there is no In-Reply-To or References. Scenes carry `script-src 'none'; object-src 'none'; base-uri 'none'`. Email files are known by type as well as name. Finish before or during the second group's reasons to read pays for none.
 - 2026-12-22: Test types phase 1.5 finished on `test-types-1`, deployed 2026-12-22. Final fixes: the "Check with people" list shows each finding's detail with the reason under it; "Why it ranks here" says when a hit visit was out of character and no longer says "None of them left over a problem." next to "couldn't go on"; "people" wording in the assistant and Spending; `pnpm check` builds the web app without a Sentry token; Mac version 1.7.2 (build 31) with release notes. Added docs/ops/sentry-and-staging.md. Not run yet: the deploy.
