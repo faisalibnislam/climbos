@@ -9,7 +9,7 @@ import { scene as draw, SCENE_URL, pictureSize, type Scene, type SceneFile } fro
 import { webkit, type Browser as Engine, type Route } from "playwright";
 import { CloudBrowser } from "./browser.ts";
 import type { Proxy } from "./net.ts";
-import { shrunk } from "./shrink.ts";
+import { shrunk, whole } from "./shrink.ts";
 import { UNREAD_VIDEO, videoFrames } from "./video.ts";
 import { TimeUp, within } from "./within.ts";
 
@@ -94,7 +94,14 @@ export async function subjectFiles(subject: Subject, get: (asset: string, signal
     const bytes = await get(f.asset, AbortSignal.any([...(o.signal ? [o.signal] : []), AbortSignal.timeout(time)]));
     o.signal?.throwIfAborted();
     if (!bytes) { if (Date.now() >= until) out.push(late); continue; }
-    if (!isPdf(f)) { out.push({ name: f.name, mime: f.mime, bytes: smaller(bytes, f) ? await shrunk(bytes) : bytes }); continue; }
+    if (!isPdf(f)) {
+      const small = smaller(bytes, f) ? await shrunk(bytes) : bytes;
+      // One that was made smaller has been read to its end already. One the scene would refuse is named below.
+      if (kind?.scene && small === bytes && pictureSize(bytes, f.mime) !== null && !(await whole(bytes))) throw new Error(unreadPicture(f.name));
+      o.signal?.throwIfAborted();
+      out.push({ name: f.name, mime: f.mime, bytes: small });
+      continue;
+    }
     const read = await pdfPages(bytes, left, o.engine, { signal: o.signal, until }).catch((e: unknown) => { if (o.signal?.aborted) throw e; return null; });
     if (!read) { if (Date.now() >= until) out.push(late); continue; }
     const drawn = read.pages.length, room = left, cut = drawn < Math.min(read.total, room);
@@ -107,7 +114,7 @@ export async function subjectFiles(subject: Subject, get: (asset: string, signal
   return out;
 }
 
-/** Said when a picture, a banner or a PDF of screens under test can't be shown: it is missing, came too late, is empty or isn't what it claims to be. */
+/** Said when a picture, a banner or a PDF of screens under test can't be shown: it is missing, came too late, is empty, is damaged or isn't what it claims to be. */
 export const unreadPicture = (name: string) => `The picture “${cutText(name, 60)}” couldn’t be shown. Start a new test with it saved as a PNG or JPEG.`;
 export const wrongSize = (name: string) => `The banner “${cutText(name, 60)}” isn’t the size this test was started with. Upload it again and start a new test.`;
 export const unreadScreens = (name: string) => `Some screens in “${cutText(name, 60)}” couldn’t be shown. Start a new test with the screens saved as pictures.`;

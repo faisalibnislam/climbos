@@ -5,7 +5,7 @@ import sharp from "sharp";
 import { webkit, type Browser } from "playwright";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { subjectFiles, TOO_MANY_SCREENS, unreadPicture, unreadScreens, wrongSize } from "../src/subject.ts";
-import { tinyFrames, UNREAD_VIDEO, videoFrames } from "../src/video.ts";
+import { tinyFrames, UNREAD_HEVC, UNREAD_VIDEO, videoFrames } from "../src/video.ts";
 
 const clip = (name: string) => new Uint8Array(readFileSync(new URL(`fixtures/${name}`, import.meta.url)));
 const MP4 = clip("clip.mp4"), MOV = clip("clip.mov");
@@ -184,4 +184,18 @@ describe("files under test", () => {
     const files = ["svg", "huge", "gone", "p"].map((asset) => ({ name: `${asset}.png`, mime: "image/png", size: 1, asset }));
     expect((await subjectFiles({ ...post(files), type: "page" }, from({ svg: SVG, huge: HUGE, p: PNG }))).map((f) => f.name)).toEqual(["svg.png", "huge.png", "p.png"]);
   });
+});
+
+describe("a video this browser has no player for", () => {
+  // A real recording can't be made here without a new tool, so these are the test clip saying it is HEVC, with a picture that isn't.
+  test.each(["hvc1", "hev1", "dvh1"])("one that says it is HEVC (%s) says how to export it", async (name) => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    for (const video of [MP4, MOV]) await expect(videoFrames(changed(video, (b) => { rename("avc1", name)(b); rename("avcC", "hvcC")(b); }))).rejects.toThrow(UNREAD_HEVC);
+    expect(UNREAD_HEVC).toContain("MP4 (H.264)");
+  }, 60_000);
+  test("the letters somewhere else in a broken file aren't taken for the format", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const video = new Uint8Array(Buffer.concat([changed(MP4, rename("avc1", "zzz1")), Buffer.from("hvc1 stsd")]));
+    await expect(videoFrames(video)).rejects.toThrow(UNREAD_VIDEO);
+  }, 60_000);
 });

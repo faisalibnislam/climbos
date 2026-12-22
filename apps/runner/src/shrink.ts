@@ -16,9 +16,22 @@ export function shrunk(bytes: Uint8Array): Promise<Uint8Array> {
   // Its own header first: only a PNG, JPEG, GIF or WebP of a sane size is ever opened.
   const size = pictureSize(bytes, "", MOST);
   if (!size || Math.max(size.width, size.height) <= WIDEST) return Promise.resolve(bytes);
-  const next = line.then(() => shrink(bytes).catch(() => bytes));
+  return inLine(() => shrink(bytes).catch(() => bytes));
+}
+/** One picture at a time on the whole machine. `work` never throws. */
+function inLine<T>(work: () => Promise<T>): Promise<T> {
+  const next = line.then(work);
   line = next;
   return next;
+}
+
+/**
+ * Whether the picture can be read to its end, so a file cut short or damaged past its header isn't shown half grey. Small faults that a browser
+ * shrugs off, such as extra bytes, are fine. A moving picture is read up to its first frame. One at a time on the whole machine.
+ */
+export function whole(bytes: Uint8Array): Promise<boolean> {
+  if (!pictureSize(bytes, "", MOST)) return Promise.resolve(false);
+  return inLine(() => sharp(bytes, { limitInputPixels: MOST.pixels, sequentialRead: true, failOn: "error" }).resize(16, 16, { fit: "fill" }).timeout({ seconds: SECONDS }).raw().toBuffer().then(() => true, () => false));
 }
 
 async function shrink(bytes: Uint8Array): Promise<Uint8Array> {

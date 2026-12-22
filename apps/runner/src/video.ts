@@ -8,6 +8,8 @@ import { TimeUp, within } from "./within.ts";
 
 /** Said when a video test's video can't be shown: it isn't a video, it is too long, or the browser can't play it. */
 export const UNREAD_VIDEO = "The video couldn’t be read. Upload an MP4 or MOV of up to 60 seconds, or test a picture.";
+/** Said for a video in the format many phones record in, when this browser has no player for it. */
+export const UNREAD_HEVC = "This video is in HEVC, a format climbOS couldn’t play. Export it as MP4 (H.264) and start a new test with that file.";
 
 const VIDEO_HOST = "video.climbos.invalid";
 const MOST_BYTES = 25 * 1024 * 1024, MOST_SECONDS = 60, MOST_SIDE = 4096, FRAME_SIDE = 960, MOST_JPEG = 3_000_000;
@@ -19,6 +21,13 @@ const LEAST_SECONDS = 5;
 export type Frame = { /** The second it stands for. */ at: number; jpeg: Uint8Array };
 /** `late`: the time ran out, or the video broke off, before every frame was taken. `speech` is what is said in it, when that was written out. */
 export type Frames = { frames: Frame[]; seconds: number; late: boolean; speech: Cue[] | null };
+
+/** Whether one of the file's tracks says it is HEVC. The track's format is the first thing in its "stsd" box, after the box's 16 bytes of its own. */
+function isHevc(video: Uint8Array): boolean {
+  const b = Buffer.from(video.buffer, video.byteOffset, video.byteLength);
+  for (let i = b.indexOf("stsd"); i >= 0; i = b.indexOf("stsd", i + 4)) if (/^(?:hvc1|hev1|dvh1|dvhe)$/.test(b.toString("latin1", i + 16, i + 20))) return true;
+  return false;
+}
 
 async function serveVideo(route: Route, video: Uint8Array) {
   const url = new URL(route.request().url());
@@ -87,7 +96,7 @@ async function openTab(browser: Engine, video: Uint8Array): Promise<Tab> {
 
 /**
  * Still frames of a video at the times a scene shows, at most 960 pixels on the longer side, and never past the first minute whatever its header says.
- * A frame that takes too long, or a moment with no picture, is left out. Throws UNREAD_VIDEO when there is no frame at all, before any browser opens for a file that
+ * A frame that takes too long, or a moment with no picture, is left out. Throws UNREAD_VIDEO (or UNREAD_HEVC) when there is no frame at all, before any browser opens for a file that
  * isn't a video, and throws the signal's reason when the test stops.
  */
 export async function videoFrames(video: Uint8Array, o: { signal?: AbortSignal; until?: number } = {}): Promise<Frames> {
@@ -133,7 +142,7 @@ export async function videoFrames(video: Uint8Array, o: { signal?: AbortSignal; 
   } catch (e) {
     signal?.throwIfAborted();
     console.error("video", e instanceof Error ? e.message.split("\n")[0] : e);
-    throw new Error(UNREAD_VIDEO);
+    throw new Error(isHevc(video) ? UNREAD_HEVC : UNREAD_VIDEO);
   } finally {
     // Playwright kills a browser that doesn't close. The test needn't wait for that.
     await within(10, launching.then((browser) => browser.close())).catch(() => {});
