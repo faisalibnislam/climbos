@@ -132,7 +132,7 @@ function Quotes({ entries, open }: { entries: Entry[]; open: (key: string, step:
 function AskEveryone({ uuid, entries, filtered }: { uuid: string; entries: Entry[]; filtered: boolean }) {
   const w = useWords();
   const { team, role } = useApp(), { data: asked } = useData("afterwards.questions", { team, uuid }), { data: quote } = useData("visitor.askAll", { team, uuid, question: "", go: false });
-  const [text, setText] = useState(""), [pending, setPending] = useState(""), [note, setNote] = useState(""), { busy, error, act } = useAct(), { chat, picker } = useChatChoice(), [job, setJob] = useState<string | null>(null);
+  const [text, setText] = useState(""), [pending, setPending] = useState(""), [note, setNote] = useState(""), { busy, error, setError, act } = useAct(), { chat, picker } = useChatChoice(), [job, setJob] = useState<string | null>(null);
   const byVisit = useMemo(() => new Map(entries.map((e) => [e.visit.id, e])), [entries]), rounds = useMemo(() => {
     const groups = Map.groupBy((asked ?? []).filter((q) => q.batch), (q) => q.batch!);
     return [...groups.values()].map((qs) => ({ question: qs[0]!.question, at: qs[0]!.at, answers: qs.filter((q) => byVisit.has(q.visit)) })).sort((a, b) => b.at - a.at);
@@ -150,7 +150,7 @@ function AskEveryone({ uuid, entries, filtered }: { uuid: string; entries: Entry
         </form>
       )}
       {busy && <div className="flex flex-col gap-2"><p className="font-semibold">{pending}</p><Waiting now text={`Asking ${quote ? plural(quote.count, w.one) : "everyone"}. A few answer at a time, so this takes up to a minute.`} /></div>}
-      {job && <div className="flex flex-col gap-2"><p className="font-semibold">{pending}</p><ChatJob uuid={job} done={() => { setJob(null); refresh("afterwards.questions"); }} /></div>}
+      {job && <div className="flex flex-col gap-2"><p className="font-semibold">{pending}</p><ChatJob uuid={job} done={(j) => { setJob(null); if (j.status === "done") return refresh("afterwards.questions"); setText((now) => now || pending); setError(j.status === "cancelled" ? "Cancelled." : j.error ?? "The chat app couldn’t answer."); }} /></div>}
       {error && <Notice text={error} />}
       {note && <Notice tone="amber" text={note} />}
       {!asked ? <Waiting text="Loading earlier answers" /> : !rounds.length ? (!busy && <p className="text-fg-2">Nothing asked of everyone yet. Try “What would have made you stay?” or “What did you expect to find first?”</p>) : rounds.map((r) => (

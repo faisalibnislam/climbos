@@ -78,7 +78,7 @@ export function StudyReport({ id }: { id: string }) {
 }
 
 function Combined({ study, running }: { study: Study; running: boolean }) {
-  const { team, role } = useApp(), router = useRouter(), q = useSearchParams(), { busy, error, act } = useAct(), [shares, setShares] = useState(false), [exporting, setExporting] = useState(false);
+  const { team, role } = useApp(), router = useRouter(), q = useSearchParams(), { busy, error, setError, act } = useAct(), [shares, setShares] = useState(false), [exporting, setExporting] = useState(false);
   const finished = study.audiences.filter((a) => a.test?.status === "finished"), { runs, failed } = useRuns(team, finished.map((a) => a.run));
   const parts: Part[] = useMemo(() => finished.flatMap((a) => { const run = runs.get(a.run); return run ? [{ name: a.name, set: a.set, uuid: a.run, run }] : []; }), [finished, runs]);
   const colors = useMemo(() => new Map(study.audiences.map((a, n) => [a.run, colorOf(n)])), [study.audiences]), color = (p: Part) => colors.get(p.uuid)!;
@@ -88,7 +88,7 @@ function Combined({ study, running }: { study: Study; running: boolean }) {
   const setup = parts[0]?.run.setup, subject = setup?.subject, tabs = reportTabs({ subject }), words = wordsOf({ subject });
   const asked = q.get("tab") as Tab, tab = tabs.some((t) => t.id === asked) ? asked : "overview";
   const go: Go = (t, visitor, step) => { const p = new URLSearchParams(t === "overview" ? {} : { tab: t }); if (visitor) { p.set("visitor", visitor); p.set("step", String(step ?? 0)); } history.replaceState(null, "", `${location.pathname}${p.size ? `?${p}` : ""}`); };
-  const weigh = (w: Weight) => { setChosen(w); if (spends(role)) void call("studies.setWeight", { team, uuid: study.uuid, weight: w }).then(() => refresh("studies.get", "projects.list")).catch(() => {}); };
+  const weigh = (w: Weight) => { setChosen(w); if (spends(role)) void call("studies.setWeight", { team, uuid: study.uuid, weight: w }).then(() => { setError(null); refresh("studies.get", "projects.list"); }, (e: Error) => { setChosen(null); setError(`The weighting wasn’t saved. ${e.message}`); }); };
   const testAgain = () => {
     if (!parts.length) return;
     draft.now = studyAgain(study, parts.map((p) => ({ set: p.set, setup: p.run.setup, uuid: p.uuid })));
@@ -236,7 +236,7 @@ function Overview({ parts, color, weight, weigh, merged }: { parts: Part[]; colo
 type Filter = "all" | "shared" | "one" | `set:${string}`;
 function Findings({ parts, color, weight, merged, matching, go }: { parts: Part[]; color: (p: Part) => string; weight: Weight; merged: MergedFinding[]; matching: ReturnType<typeof useMatching>; go: Go }) {
   const [filter, setFilter] = useState<Filter>("all"), options: Filter[] = ["all", ...(parts.length > 1 ? ["shared", "one"] as const : []), ...parts.map((p) => `set:${p.set}` as const)];
-  const name = (f: Filter) => (f === "all" ? "Everything" : f === "shared" ? "Shared by all audiences" : f === "one" ? "Only one audience" : `${parts.find((p) => `set:${p.set}` === f)?.name ?? ""} only`);
+  const name = (f: Filter) => (f === "all" ? "Everything" : f === "shared" ? "Shared by all audiences" : f === "one" ? "Only one audience" : `Reached ${parts.find((p) => `set:${p.set}` === f)?.name ?? ""}`);
   const shown = merged.filter((m) => filter === "all" || (filter === "shared" ? everyone(m) : filter === "one" ? onlyOne(m) : m.reach[parts.findIndex((p) => `set:${p.set}` === filter)]!.hit > 0));
   return (
     <div className="flex flex-col gap-3">
