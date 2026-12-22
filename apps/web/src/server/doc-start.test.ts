@@ -206,6 +206,27 @@ describe("a job post", () => {
     await made;
     expect(setupSent().subject!.fields.boardBy).toBe("written");
   });
+  test("a refused start waits for a slow save, so trying again uses the posts it paid for", async () => {
+    vi.useFakeTimers();
+    board.mockResolvedValue(posts());
+    const usual = vi.mocked(cloud).getMockImplementation()!;
+    let locked = false, refuse = true;
+    vi.mocked(cloud).mockImplementation((async (name: string, args: { page: string }) => {
+      if (name === "runs.keepPage") { await new Promise((done) => setTimeout(done, 5000)); ready.page = args.page; return null; }
+      if (name === "runs.ready") { if (locked) throw new CloudError("slow_down", "Starting."); locked = true; }
+      if (name === "runs.release") locked = false;
+      if (name === "runs.create" && refuse) { refuse = false; throw new CloudError("credit", "No credit."); }
+      return await usual(name as never, args as never);
+    }) as never);
+    const start1 = () => startTest({ ...who, source: "web" }, job(), start), first = failure(start1());
+    await vi.advanceTimersByTimeAsync(3500);
+    expect(await failure(start1())).toBe("Starting.");
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(await first).toBe("No credit.");
+    await start1();
+    expect(board).toHaveBeenCalledTimes(1);
+    expect(setupSent().subject!.fields.boardBy).toBe("written");
+  });
   test("a limit too low for the writing call says that the built-in posts are used, and why", async () => {
     const low = { spendLimit: MIN_LIMIT }, ids = [undefined, "r1"];
     for (const boardOf of ids) {
@@ -273,6 +294,7 @@ describe("a press release", () => {
   test("starts through the email path, from text", async () => {
     expect((await go(release())).setup).toMatchObject({ mode: "motivation", subject: { type: "pressRelease", title: "Larkfield opens late", fields: { fromAddress: "news@larkfield.example", brand: "larkfield.example" } } });
     await refuses(release({ fields: {} }), "Type the address this email is sent from.");
+    await refuses(release({ fields: { fromAddress: "news@larkfield" } }), "Type the Sent from address as name@example.com.");
   });
   test("keeps who an .eml is from, and what was typed wins", async () => {
     const eml = put("e", bytes("From: Larkfield News <news@larkfield.example>\r\nTo: a@b.example\r\nSubject: We open late\r\nContent-Type: text/plain\r\n\r\nWe open late."), "message/rfc822", "r.eml");
