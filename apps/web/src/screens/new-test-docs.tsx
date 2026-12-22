@@ -33,7 +33,7 @@ export function DeckForm({ d, set, add, remove, retry }: FormProps) {
       <section className="flex flex-col gap-4">
         <h2 className="text-section-title">The deck</h2>
         <div className="flex flex-col gap-2">
-          <Files label="The deck" one files={s.files} accept={[...PDF, ...SLIDES]} limits={`One PDF or PowerPoint file, up to 25 MB and ${MOST_SHEETS} slides`} onAdd={(files) => add(files)} remove={remove} retry={retry} />
+          <Files label="The deck" one files={s.files} accept={[...PDF, ...SLIDES]} limits={`One PDF or PowerPoint file, up to 25 MB. People see the first ${MOST_SHEETS} slides.`} onAdd={(files) => add(files)} remove={remove} retry={retry} />
           <Notes d={d} />
         </div>
         <Labelled title="Name of this deck"><Field label="Name of this deck" placeholder="Such as Larkfield for retailers" maxLength={200} value={s.title} onChange={(title) => change({ title })} /></Labelled>
@@ -63,7 +63,7 @@ export function PaperForm({ d, set, add, remove, retry }: FormProps) {
           {text ? <>
             <TextArea label="The text" rows={10} maxLength={100_000} placeholder="Paste the text readers should see." value={s.text} onChange={(t) => change({ text: t })} />
             <Note>Start a line with # for a heading.</Note>
-          </> : <Files label="File" one files={s.files} accept={[...PDF, ...WORD, ...(one ? PICTURES : [])]} limits={one ? `One PDF, Word file or picture, up to 25 MB. ${NO_HEIC}` : `One PDF or Word file, up to 25 MB and ${MOST_SHEETS} pages`} onAdd={(files) => add(files)} remove={remove} retry={retry} />}
+          </> : <Files label="File" one files={s.files} accept={[...PDF, ...WORD, ...(one ? PICTURES : [])]} limits={one ? `One PDF, Word file or picture, up to 25 MB. ${NO_HEIC}` : `One PDF or Word file, up to 25 MB. People see the first ${MOST_SHEETS} pages.`} onAdd={(files) => add(files)} remove={remove} retry={retry} />}
           <Notes d={d} />
         </div>
         <Labelled title="Name"><Field label="Name" placeholder={one ? "Such as Larkfield in one page" : "Such as New boots for Harbour Stores"} maxLength={200} value={s.title} onChange={(title) => change({ title })} /></Labelled>

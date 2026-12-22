@@ -140,6 +140,17 @@ describe("a deck, a proposal and a one-pager", () => {
     expect(await said(doc("proposal", { files: [put("w", docx(), DOCX)] }))).toBe("If it has more than 30 pages, people see only the first 30.");
     expect([sheetsIn(pdf(12), PDF), sheetsIn(pdf(44), PDF), sheetsIn(bytes("%PDF-1.7 <</Type /ObjStm>>"), PDF), sheetsIn(png(9, 9), "image/png")]).toEqual([12, null, null, 1]);
   });
+  test("slides their owner hid aren't counted, as nobody is shown them", async () => {
+    const slide = (n: number, root: string, over: Partial<ZipEntry> = {}) => part(`ppt/slides/slide${n}.xml`, `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<p:sld xmlns:a="a" xmlns:p="p" ${root}><p:cSld show="0">${Array.from({ length: 900 }, (_, i) => `<a:t>Van ${(i * 7919) % 9973} left at ${(i * 104729) % 86399}</a:t>`).join("")}</p:cSld></p:sld>`, over);
+    const deck = (hidden: number, shown: number) => pptx(0, [...Array.from({ length: shown }, (_, i) => slide(i + 1, 'showMasterSp="0"')), ...Array.from({ length: hidden }, (_, i) => slide(shown + i + 1, i % 2 ? 'show="0"' : 'show="false"'))]);
+    const said = async (file: Uint8Array) => (await startTest({ ...who, source: "web" }, deckOf(file), start)).note;
+    expect(await said(deck(6, 28))).toBeUndefined();
+    expect(await said(deck(6, 34))).toBe("It has 34 slides. People see only the first 30.");
+    // Stored without packing, and one whose packed bytes are rubbish, which counts as shown.
+    expect(sheetsIn(pptx(0, [slide(1, 'show="0"', { deflate: false }), slide(2, 'show="0"', { deflate: false, method: 8 }), slide(3, 'show="1"')]), PPTX)).toBe(2);
+    // One that grows a thousandfold isn't unpacked, so it counts as shown.
+    expect(sheetsIn(pptx(0, [part("ppt/slides/slide1.xml", `<p:sld show="0">${" ".repeat(50 * 1024 * 1024)}</p:sld>`)]), PPTX)).toBe(1);
+  });
   test("no task, blind when asked, and what the sender hopes for stays out of people's reasons", async () => {
     const input = doc("onePager", { text: "Words", fields: { points: "Open late" } });
     for (const type of ["proposal", "onePager", "jobPost", "pressRelease"]) await refuses(doc(type, { text: "Words" }, { mode: "task", task: "Buy" }), "A document test has no task. Choose blind or motivation.");
