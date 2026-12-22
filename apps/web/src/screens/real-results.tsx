@@ -39,7 +39,7 @@ export function RealResults({ uuid, pair }: { uuid: string; pair: string | null 
       <Card title="Real results" note={`Simulated ${w.many} don’t predict real results. What they did is listed beside each real rate so you can compare the two.${landing ? ` These ${w.many} are only the people who clicked your ad, so this page’s numbers are shown here but the page isn’t counted in how often climbOS pointed the same way.` : ""}`}>
         {error ? <Pad2><Notice text={error.message} /></Pad2> : !data || !names ? <Pad2><Waiting text="Looking for results" /></Pad2> : <>
           {data.outcomes.map((o) => (
-            <Row key={o.id} title={says(o) || o.note} note={says(o) ? <>{isRate(o.measure) && <span className="block tabular-nums">{simLine(o.measure, data.signals, w) ?? simMissing(o.measure, data.signals, w)}</span>} {o.note && <span className="block">{o.note}</span>}</> : undefined}>
+            <Row key={o.id} title={says(o) || o.note} note={says(o) ? <>{isRate(o.measure) && <span className="block tabular-nums">{simLine(o.measure, data.signals, w, type) ?? simMissing(o.measure, data.signals, w)}</span>} {o.note && <span className="block">{o.note}</span>}</> : undefined}>
               {(o.mine || data.canRemoveAny) && <IconButton name="trash" title="Remove this result" disabled={busy} onClick={() => void act(async () => { await call("outcomes.remove", { team, id: o.id }); again(); })} />}
             </Row>
           ))}

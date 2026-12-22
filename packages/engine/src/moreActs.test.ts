@@ -301,3 +301,31 @@ it("names the pages the new scenes make up", () => {
   expect([page("appListing", "/"), page("appListing", "/item/own"), page("appListing", "/item/own/shot/2"), page("appListing", "/item/own/get"), page("appListing", "/item/3")]).toEqual(["The results", "The app", "Picture 2", "Pressed Get", "Another app"]);
   expect([page("youtube", "/"), page("youtube", "/item/own/watch"), page("youtube", "/item/own/watch/sound"), page("youtube", "/item/3")]).toEqual(["The suggestions", "Kept watching", "Turned the sound on", "Another video"]);
 });
+
+describe("the export", () => {
+  const brand = { company: "Agency", color: "#112233", website: "", footer: "" }, words = (r: E.Run, o: E.ReportOptions = {}) => seen(E.reportHtml(r, o).replace(/<style>.*?<\/style>/s, ""));
+  const plain = (r: E.Run): E.Run => ({ ...r, audit: { ...base.audit!, checks: [] }, analysis: { ...base.analysis!, findings: [], strengths: [], unsure: [] } });
+  const four = [0, 1, 2, 3], ask = subject("aiAnswer", { title: "Acme", fields: { category: "payroll" } });
+  const answered = plain(run(ask, four.map((i) => visit(["/"], i)), { answers: Object.fromEntries(four.map((i) => [`V0${i + 1}`, { question: "Which one?", answer: "Acme", sources: [], searches: 0, at: "2026-12-22T10:00:00Z", model: "claude-test-1" }])) }));
+  it("has the part of each kind once, with what it can't tell", () => {
+    const html = words(plain(run(five, four.map((i) => visit(quits, i)))));
+    expect(html).toContain("Email by email");
+    expect(html).toContain(E.KINDS.sequence!.caveat!);
+    expect(E.reportHtml(plain(run(five, [visit(quits)]))).match(/<h2>Email by email<\/h2>/g)).toHaveLength(1);
+    expect(E.reportHtml(plain(run(five, [visit(quits)])), { parts: ["findings"] })).not.toContain("<h2>Email by email</h2>");
+  });
+  it("names the assistant in climbOS's own report, and in a branded one neither it nor climbOS", () => {
+    expect(words(answered)).toContain("The answers came from claude-test-1.");
+    for (const pdf of [false, true]) {
+      const html = E.reportHtml(answered, { brand, pdf });
+      expect(html).toContain("The answers came from an AI assistant.");
+      expect(html).not.toMatch(/claude|climbos/i);
+    }
+  });
+  it("says that a support text's personal details were taken out, when they were", () => {
+    const help = (asked: string) => plain(run(subject("support", { text: E.exchangesText([{ asked, reply: "On its way." }]) }), four.map((i) => visit(["/"], i))));
+    expect(words(help("Where is [number]?"))).toContain(E.SCRUBBED);
+    expect(words(help("Where is it?"))).not.toContain(E.SCRUBBED);
+  });
+  it("leaves a website's as it was", () => expect(E.morePart(base)).toBeNull());
+});

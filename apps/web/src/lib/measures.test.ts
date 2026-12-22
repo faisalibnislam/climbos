@@ -30,6 +30,15 @@ describe("the measures of each type", () => {
     expect(nothingYet("deck", 2)).toBe("Add what happened once the real thing ran, such as which side won.");
     expect(nothingYet("profile", 0)).toBe("Add what happened once the real thing ran.");
   });
+  test("the newest types have an email's, an install rate, a click-through rate or none", () => {
+    expect(measuresFor("sequence", 0)).toEqual(["openRate", "replyRate", "clickRate", "other"]);
+    expect(measuresFor("productEmail", 0)).toEqual(["openRate", "clickRate", "other"]);
+    expect(measuresFor("appListing", 0)).toEqual(["conversionRate", "other"]);
+    expect(measuresFor("youtube", 0)).toEqual(["clickRate", "other"]);
+    expect([measureName("conversionRate", "appListing"), measureName("clickRate", "youtube"), measureName("conversionRate", "website")]).toEqual(["Install rate", "Click-through rate", "Conversion rate"]);
+    expect([nothingYet("appListing", 0), nothingYet("youtube", 0)]).toEqual(["install rate", "click-through rate"].map((r) => `Add what happened once the real thing ran, such as the ${r}.`));
+    for (const type of ["aiAnswer", "brandVoice", "support"] as const) { expect(measuresFor(type, 0)).toEqual(["other"]); expect(nothingYet(type, 0)).toBe("There is no number to enter for this type yet."); }
+  });
   test("a winner comes first, and only with sides to choose between", () => {
     expect(measuresFor("searchAd", 3)[0]).toBe("winner");
     expect(measuresFor("newsletter", 2)).toEqual(["winner", "openRate", "clickRate", "other"]);
@@ -64,6 +73,13 @@ describe("what the simulated people did, beside a real rate", () => {
   });
   test("a job post was opened, not clicked", () => {
     expect(simLine("clickRate", { people: 10, clicked: 4, acted: 1 }, words("jobPost"))).toBe("In this test, 4 of 10 job seekers opened the post.");
+  });
+  test("a shelf and a sequence say what was counted", () => {
+    const shelf = { people: 10, clicked: 4, acted: 2 };
+    expect(simLine("conversionRate", shelf, words("appListing"), "appListing")).toBe("In this test, 2 of 10 shoppers pressed Get.");
+    expect(simLine("clickRate", shelf, words("youtube"), "youtube")).toBe("In this test, 4 of 10 viewers opened the video.");
+    expect(simLine("openRate", mail, words("sequence"), "sequence")).toBe("In this test, 5 of 8 readers opened the first email.");
+    expect(simLine("clickRate", mail, words("sequence"), "sequence")).toBe("In this test, 2 of 8 readers clicked a link.");
   });
   test("is nothing without that count", () => {
     expect(simLine("openRate", ad, words("searchAd"))).toBeNull();

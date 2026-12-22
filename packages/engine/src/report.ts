@@ -6,6 +6,7 @@ import { panelCss, panelFigures } from "./panel.ts";
 import { compare, groupKinds, groupRows, isSmall, needsCaution, technical } from "./scoring.ts";
 import { quickFigures } from "./quick.ts";
 import { docPart } from "./docActs.ts";
+import { morePart } from "./moreActs.ts";
 import { inboxPart } from "./inbox.ts";
 import { adPart, noticedAd } from "./ad.ts";
 import { checkedWhat, howPlayed, socialPart } from "./social.ts";
@@ -80,6 +81,8 @@ export function reportHtml(run: Run, o: ReportOptions = {}): string {
   if (social) section(social.heading, social.body, social.note);
   const doc = shows("overview") ? docPart(run, o.face) : null;
   if (doc) section(doc.heading, doc.body, doc.note);
+  const more = shows("overview") ? morePart(run, o.face, brand ? "an AI assistant" : undefined) : null;
+  if (more) section(more.heading, more.body, more.note);
   if (a && !quick && shows("findings")) {
     section("Findings", a.findings.length ? a.findings.map((f, i) => {
       const quotes = f.evidence.flatMap((ev) => { const v = visit(ev.visitor), step = v?.steps[ev.step]; return v && step ? [{ v, step }] : []; }), shot = quotes[0] ? picture(quotes[0].step, quotes[0].v, "finding") : "";

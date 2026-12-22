@@ -154,6 +154,9 @@ export function voiceSummary(run: Run): VoiceSummary | null {
 }
 
 // Support replies.
+/** Said where a support text still holds the marks the scrub put in. */
+export const SCRUBBED = "Personal details were taken out before the test. Marks such as [name] stand for them.";
+export const scrubbedMarks = (run: Run) => typeOf(run.setup) === "support" && /\[(?:email|phone|card|number|address|link|name)\]/.test(run.setup.subject!.text ?? "");
 /** How many must have read a reply before its figure says anything. */
 const ENOUGH = 3;
 export type SupportSummary = { exchanges: { n: number; readers: number; solved: number; partly: number; not: number; /** Their trust, on average. */ tone: number | null; worries: { persona: Persona; text: string }[] }[] };
@@ -228,7 +231,7 @@ function part(run: Run, from?: FaceSource, assistant?: string): Part | null {
       const silent = x.readers - x.solved - x.partly - x.not, head = `<h3>Reply ${x.n}</h3>`, worries = x.worries.map((w) => quote(`“${e(w.text)}”`, w.persona, from)).join("");
       return `${head}${x.readers < ENOUGH ? `<p>Too few read it to say.</p>` : units([row("Solved their problem", x.solved, x.readers), row("Solved part of it", x.partly, x.readers), row("Didn’t solve it", x.not, x.readers), ...(silent ? [row("Couldn’t say", silent, x.readers)] : [])]) + note(`Trust in who wrote it: ${Math.round(x.tone! * 10) / 10} of 5.`)}${worries}`;
     }).join("");
-    return { heading: "Reply by reply", note: `${shown} Each read one reply.`, body };
+    return { heading: "Reply by reply", note: `${shown} Each read one reply.`, body: `${scrubbedMarks(run) ? note(SCRUBBED) : ""}${body}` };
   }
   return null;
 }

@@ -1,7 +1,7 @@
 "use client";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
-import { adSummary, chatApp, checkedWhat, checks as squares, colorsOn, CONTEXT, completed, describe, docPart, faceUrl, figureCss, overview, groupKinds, inboxSummary, leaveTitle, mainAct, reportWords, groupRows, ids, isComplete, isFriction, isSmall, needsCaution, noGrade, noticedAd, one, scorecard, stats, technical, why, title, whole, about as summary, type Check, type CheckArea, type Finding, type GroupKind, type Run, type Severity, type Visit, characterTag, scenePage, unsureNote } from "@climbos/engine";
+import { adSummary, chatApp, checkedWhat, checks as squares, colorsOn, CONTEXT, completed, describe, docPart, faceUrl, figureCss, overview, groupKinds, inboxSummary, leaveTitle, mainAct, morePart, reportWords, groupRows, ids, isComplete, isFriction, isSmall, needsCaution, noGrade, noticedAd, one, scorecard, stats, technical, why, title, whole, about as summary, type Check, type CheckArea, type Finding, type GroupKind, type Run, type Severity, type Visit, characterTag, scenePage, unsureNote } from "@climbos/engine";
 import { call, refresh, useAct, useData } from "@/lib/call";
 import { download as fetchFile } from "@/lib/download";
 import { plural, when } from "@/lib/format";
@@ -29,6 +29,7 @@ import { SeenFor, SeenNote } from "./seen-tag";
 import { InboxCard } from "./inbox-card";
 import { AdCard } from "./ad-card";
 import { DocCard } from "./doc-card";
+import { MoreCard, TranslatedLine } from "./more-card";
 import { PanelChange } from "./panel-card";
 import { FixAgainButton } from "./fix-again";
 import { isNegative, moodIcon, StepPicture, type Stored } from "./test";
@@ -153,8 +154,11 @@ function Overview({ run, id: uuid, info, go }: { run: Run; id: string; info: Sto
 export function Parts({ html, run, info, go }: { html: string; run: Run; info: Stored; go: Go }) {
   // A quick check has no replays to open.
   const open = reportTabs(run.setup).some((t) => t.id === "visitors") ? (visitor: string, step: number) => go("visitors", visitor, step) : undefined;
-  const [head, rest] = html.split(CONTEXT), card = inboxSummary(run) ? <InboxCard run={run} /> : adSummary(run) ? <AdCard run={run} /> : mainAct(run) ? <SocialCard run={run} /> : docPart(run) && <DocCard run={run} open={open} />;
-  if (rest !== undefined) return <><Chart html={`${head}</div>`} /><SiteContext run={run} info={info} />{card}<Chart html={`<div class=rf>${rest}`} /></>;
+  const [head, rest] = html.split(CONTEXT), card = morePart(run) ? <MoreCard run={run} open={open} /> : inboxSummary(run) ? <InboxCard run={run} /> : adSummary(run) ? <AdCard run={run} /> : mainAct(run) ? <SocialCard run={run} /> : docPart(run) && <DocCard run={run} open={open} />;
+  // A translated website says who read it, right under the verdict.
+  const verdict = run.setup.translated ? html.indexOf("</header>") + "</header>".length : 0, top = verdict > "</header>".length && <><Chart html={`${html.slice(0, verdict)}</div>`} /><TranslatedLine run={run} /></>;
+  if (rest !== undefined) return <>{top}<Chart html={top ? `<div class=rf>${head!.slice(verdict)}</div>` : `${head}</div>`} /><SiteContext run={run} info={info} />{card}<Chart html={`<div class=rf>${rest}`} /></>;
+  if (top) return <>{top}<Chart html={`<div class=rf>${html.slice(verdict)}`} /></>;
   const end = html.indexOf("</header>"), cut = end + "</header>".length;
   return card && end >= 0 ? <><Chart html={`${html.slice(0, cut)}</div>`} />{card}<Chart html={`<div class=rf>${html.slice(cut)}`} /></> : <Chart html={html} />;
 }
