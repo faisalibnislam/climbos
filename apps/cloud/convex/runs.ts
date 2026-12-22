@@ -167,12 +167,12 @@ export function subjectTitle(r: { subject?: string; body: string }): string | nu
   if (!r.subject) return null;
   try { const t = (JSON.parse(r.body) as { setup?: { subject?: { title?: unknown } } }).setup?.subject?.title; return typeof t === "string" ? cut(t, 200) : null; } catch { return null; }
 }
-/** Whether a website test is of a translation. */
-function isTranslated(body: string): boolean {
-  try { return Boolean((JSON.parse(body) as { setup?: { translated?: unknown } }).setup?.translated); } catch { return false; }
+/** Whether a test is of a translation, or visits politely: robots.txt first. */
+function has(body: string, what: "translated" | "polite"): boolean {
+  try { return Boolean((JSON.parse(body) as { setup?: Record<string, unknown> }).setup?.[what]); } catch { return false; }
 }
 /** What runners learned to play after they were first put to work. A test that needs one of these isn't started while no runner says it can, since it would wait in line for good. */
-const LEARNED = ["sequence", "productEmail", "appListing", "youtube", "aiAnswer", "brandVoice", "support", "translated"];
+const LEARNED = ["sequence", "productEmail", "appListing", "youtube", "aiAnswer", "brandVoice", "support", "translated", "polite"];
 const NOT_YET = "climbOS servers can’t play this type of test yet, so nothing was started or charged.";
 /** One row in `limits`: when a runner last said it plays each of LEARNED, as JSON in `page`. */
 const RUNNERS = "runners";
@@ -195,7 +195,7 @@ export async function canBePlayed(ctx: QueryCtx | MutationCtx, needs: string[]) 
   if (asked.some((k) => (at[k] ?? 0) < Date.now() - DAY)) fail("invalid", NOT_YET);
 }
 /** What these tests need a runner to play. */
-export const needsOf = (bodies: string[]): string[] => bodies.flatMap((b) => [subjectType(b) ?? "", ...(isTranslated(b) ? ["translated"] : [])]);
+export const needsOf = (bodies: string[]): string[] => bodies.flatMap((b) => [subjectType(b) ?? "", ...(["translated", "polite"] as const).filter((k) => has(b, k))]);
 const titleOf = (body: string) => { const title = subjectTitle({ subject: subjectType(body), body }); return title === null ? {} : { title }; };
 export async function imageUrl(ctx: QueryCtx, run: Id<"runs">, name: string) {
   const row = await ctx.db.query("images").withIndex("by_run", (q) => q.eq("run", run).eq("name", name)).unique();
@@ -292,7 +292,7 @@ export async function startRuns(ctx: MutationCtx, team: Doc<"teams">, user: Id<"
   }
   const now = Date.now(), ids: Id<"runs">[] = [];
   for (const { date, limit: most, signedIn, body, watch: _, ...r } of news) ids.push(await ctx.db.insert("runs", {
-    ...r, watch: watches.get(r.uuid), subject: subjectType(body), translated: isTranslated(body) || undefined, ...titleOf(body), second: secondOf(body), team: team._id, by: user, host: r.host.slice(0, 253), status: "queued", kind: r.kind === "quick" ? "quick" : undefined,
+    ...r, watch: watches.get(r.uuid), subject: subjectType(body), translated: has(body, "translated") || undefined, polite: has(body, "polite") || undefined, ...titleOf(body), second: secondOf(body), team: team._id, by: user, host: r.host.slice(0, 253), status: "queued", kind: r.kind === "quick" ? "quick" : undefined,
     signedIn: signedIn || undefined, done: 0, charged: 0, held: 0, limit: Math.min(500 * DOLLAR, Math.max(DOLLAR / 10, Math.round(most))), attempts: 0, date: Math.min(date, now), updatedAt: now,
   }));
   for (const [n, id] of ids.entries()) await keepBody(ctx, id, news[n]!.body);
@@ -648,13 +648,13 @@ const FIRST_KINDS = ["website", "page", "newsletter", "coldEmail", "searchAd"];
 /**
  * Hands the oldest waiting test to a runner, or one whose runner went silent. `kinds` is what this runner can play: the types of test,
  * "website" for one without a type, and "panel" for tests played by a panel. A campaign's page needs a runner that also plays "sequence": an older one
- * doesn't know who sent its visitors. A competitor watch's test needs one that says "polite": an older one would visit without asking robots.txt.
+ * doesn't know who sent its visitors. A competitor watch's test, or any other polite one, needs one that says "polite": an older one would visit without asking robots.txt.
  * It waits a day for that, then ends. A translated page needs one that says "translated": an older one would test it as any other page. Any other test stays in line for a runner that can.
  */
 export const claim = internalMutation({
   args: { kinds: v.optional(v.array(v.string())) },
   handler: async (ctx, args) => {
-    const kinds = new Set(args.kinds ?? FIRST_KINDS), plays = (run: Doc<"runs">) => kinds.has(run.subject ?? "website") && (!run.panel || kinds.has("panel")) && (run.relation !== "campaign" || !run.side || kinds.has("sequence")) && (!byWatch(run) || kinds.has("polite")) && (!run.translated || kinds.has("translated"));
+    const kinds = new Set(args.kinds ?? FIRST_KINDS), plays = (run: Doc<"runs">) => kinds.has(run.subject ?? "website") && (!run.panel || kinds.has("panel")) && (run.relation !== "campaign" || !run.side || kinds.has("sequence")) && (!(byWatch(run) || run.polite) || kinds.has("polite")) && (!run.translated || kinds.has("translated"));
     await hear(ctx, args.kinds ?? []);
     const now = Date.now(), spent: Spent = { read: 0 }, MOST = 200;
     const all = async (status: "running" | "paused") => {

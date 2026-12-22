@@ -44,7 +44,7 @@ async function ready(t: T): Promise<Who> {
   const team = (await t.query(i.auth.me, { token: r.token })).team as Id<"teams">;
   await t.run(async (c) => { await post(c, { team, ref: "t:1", kind: "grant", amount: 50 * DOLLAR, note: "test" }); });
   // A runner that plays everything has asked for work, as one does all day.
-  await claim(t, [...PLAYS, "translated"]);
+  await claim(t, [...PLAYS, "translated", "polite"]);
   return { token: r.token, team };
 }
 
@@ -427,5 +427,12 @@ describe("what no runner can play", () => {
     expect((await claim(t, undefined))!.uuid).toBe(other.uuid);
     expect(await claim(t, OLD)).toBeNull();
     expect((await claim(t, [...OLD, "translated"]))!.uuid).toBe(page.uuid);
+  });
+  test("a polite test somebody starts, such as a retest of a watch's report, waits for a runner that asks robots.txt too", async () => {
+    const t = start(), ann = await ready(t), polite = JSON.stringify({ status: "running", setup: { url: "https://larkfield.example", mode: "motivation", polite: true } }), run = await create(t, ann, polite);
+    expect(await claim(t, OLD)).toBeNull();
+    expect((await claim(t, [...OLD, "polite"]))!.uuid).toBe(run.uuid);
+    await forget(t);
+    expect(await message(create(t, ann, polite))).toBe(NOT_YET);
   });
 });
