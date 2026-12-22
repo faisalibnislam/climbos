@@ -195,7 +195,7 @@ async function run(w: Who, name: string, i: Record<string, unknown>): Promise<{ 
       const { people: fresh } = await writePeople(token, team, str(i.audience), count, use.people, w.signal), people = withFaces([...(into?.people ?? []), ...fresh]);
       const id = into?.id ?? randomUUID(), name = into?.name ?? (str(i.new_group_name, 60) || "New group");
       const about = into ? undefined : await describePeople(token, team, people, use.people, w.signal).catch(() => undefined);
-      await cloud("runs.saveSet", { ...at, id, name, ...(about ? { about } : {}), people: JSON.stringify(people), count: people.length });
+      await cloud("runs.saveSet", { ...at, id, name, ...(about ? { about } : {}), people: JSON.stringify(people), count: people.length, /* New people weren’t matched to the group’s traffic. */ ...(into ? { traffic: "" } : {}) });
       return { result: { group_id: id, name, people: people.length, added: fresh.map((p) => `${p.name}, ${p.age}, ${p.occupation}`) }, go: `/app/visitors?set=${id}` };
     }
     case "ask_visitor": {
