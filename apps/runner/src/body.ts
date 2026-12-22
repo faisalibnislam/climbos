@@ -1,6 +1,6 @@
 // The test as the worker saves it: everything but the visits, which are saved one by one. The cloud refuses a body over its limit,
 // and a save it refuses would stop the test, so a body that is too big gives up the least needed parts first.
-import { signals, slimVisit, type Run, type Signals } from "@climbos/engine";
+import { completed, memoryLine, signals, slimVisit, type Run, type Signals } from "@climbos/engine";
 import { soundSignals } from "@climbos/cloud/agreement";
 import { MOST_BODY } from "@climbos/cloud/sizes";
 
@@ -32,4 +32,16 @@ export function signalsOf(run: Run): { signals?: Signals } {
     console.error("signals", run.id, JSON.stringify(counted));
   } catch (e) { console.error("signals", run.id, e instanceof Error ? e.message : e); }
   return {};
+}
+
+/**
+ * What each person of a panel who finished will remember, sent once, with the save that ends the test. Nothing without a panel.
+ * The second group isn't on the panel. A line that can't be written is left out and noted: it never costs a test its report.
+ */
+export function memoriesOf(run: Run, at = Date.now()): { memories?: { person: string; line: string }[] } {
+  if (run.setup.remembers === undefined || !["finished", "interrupted", "failed"].includes(run.status)) return {};
+  return { memories: completed(run).flatMap((v) => {
+    try { const line = memoryLine(run, v, at); return line ? [{ person: v.persona.id, line }] : []; }
+    catch (e) { console.error("memory", run.id, e instanceof Error ? e.message : e); return []; }
+  }) };
 }

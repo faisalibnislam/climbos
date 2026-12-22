@@ -7,7 +7,7 @@ import { startProxy, type Proxy } from "../src/net.ts";
 import { Helper, reachFor, type Play, type Says, type ToolResult } from "../src/mac.ts";
 import { pdf, serve } from "../src/server.ts";
 import { SCENE_URL } from "../src/subject.ts";
-import { Worker } from "../src/worker.ts";
+import { PLAYS, Worker } from "../src/worker.ts";
 import { fakeClaude, server, site } from "./site.ts";
 
 // Error tracking is never really started in tests; this only notes what would have been sent.
@@ -214,6 +214,66 @@ describe("cloud tests", () => {
       const first = JSON.stringify(playing.find((b) => JSON.stringify(b.system).includes(v.persona.name))!.messages[0]);
       expect(first).toContain(`Your balcony is bare, number ${i + 2}. You typed “balcony pots” into a search engine and clicked this ad: “${adShown(ad.setup, v.persona.id, "desktop").headlines.join(" | ")}`);
     }
+  });
+
+  describe("a panel's memories", () => {
+    const remember = (db: { body: string }, remembers: Record<string, string[]> = {}) => { const r = JSON.parse(db.body) as Run; r.setup.remembers = remembers; db.body = JSON.stringify(r); return r.setup.personas; };
+    const kept = (db: { saves: Any[] }) => db.saves.filter((s) => "memories" in s);
+
+    test("the last save keeps one from everyone who finished, and none from the second group; who came before is told", async () => {
+      const { db, worker, claude } = await setUp({ visitors: 2, confirm: 1 }), w = worker(), people = remember(db, { [personas.filter((p) => p.need === "none")[0]!.id]: ["On 2 December 2026 you saw the website larkfield.example."] });
+      await w.look();
+      await w.idle();
+      expect(db.status).toBe("finished");
+      expect(kept(db)).toEqual([db.saves.at(-1)]);
+      expect(kept(db)[0]!.memories.map((m: Any) => m.person)).toEqual(people.map((p) => p.id));
+      for (const m of kept(db)[0]!.memories) expect(m.line).toMatch(/^On \d+ \w+ \d{4} you saw the website 127\.0\.0\.1\. .+ You said .+\.$/);
+      // Everyone on the panel is stored as they were given.
+      expect(db.run().setup.personas).toEqual(people);
+      const told = claude.requests.map((r) => r.body).filter((b) => b.includes("You have taken part in this study before."));
+      expect(told.length).toBeGreaterThan(0);
+      expect(told.every((b) => JSON.stringify(JSON.parse(b).system).includes(people[0]!.name))).toBe(true);
+    });
+
+    test("a test without a panel sends none", async () => {
+      const { db, worker } = await setUp(), w = worker();
+      await w.look();
+      await w.idle();
+      expect([db.status, kept(db)]).toEqual(["finished", []]);
+    });
+
+    test("given to another runner and then stopped half-way, it keeps one once, from the one who finished", async () => {
+      let second = "";
+      const { db, worker } = await setUp({ visitors: 2, claude: { before: (r) => { const b = JSON.parse(r.body || "{}"); return b.tools && JSON.stringify(b.system).includes(second) ? { status: 200, body: "", wait: 60_000 } : null; } } });
+      const people = remember(db), w = worker();
+      second = people[1]!.name;
+      await w.look();
+      await until(() => db.done === 1);
+      await w.stop();
+      expect([db.status, kept(db)]).toEqual(["queued", []]);
+      const next = worker();
+      await next.look();
+      db.command = "cancel";
+      await next.idle();
+      expect(db.status).toBe("interrupted");
+      expect(kept(db).map((s) => [s.status, s.memories.map((m: Any) => m.person)])).toEqual([["interrupted", [people[0]!.id]]]);
+    });
+
+    test("a failed test leaves none", async () => {
+      const { db, gateway, worker } = await setUp();
+      remember(db);
+      gateway.key = "bad-key";
+      const w = worker();
+      await w.look();
+      await w.idle();
+      expect([db.status, kept(db).flatMap((s) => s.memories)]).toEqual(["failed", []]);
+    });
+  });
+
+  test("the runner tells the cloud what it plays, panels included", async () => {
+    const asked: unknown[] = [], cloud = (async (fn: string, a: unknown) => { asked.push([fn, a]); return null; }) as unknown as Cloud;
+    expect(await new Worker({ cloud, proxy, atOnce: 1, parallel: 1 }).look()).toBe(0);
+    expect(asked).toEqual([["runs.claim", { kinds: [...PLAYS, "panel"] }]]);
   });
 
   test("puts a long pause down", async () => {

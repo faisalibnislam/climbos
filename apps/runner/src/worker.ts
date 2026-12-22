@@ -9,10 +9,13 @@ import { CannotOpen, CloudBrowser, launch } from "./browser.ts";
 import { send, type Cloud, type Gateway } from "./gateway.ts";
 import type { Proxy, Reach } from "./net.ts";
 import { emailFrom, scenes, subjectAuditor, subjectFiles } from "./subject.ts";
-import { bodyOf, signalsOf } from "./body.ts";
+import { bodyOf, memoriesOf, signalsOf } from "./body.ts";
 
 export type Claimed = NonNullable<Awaited<ReturnType<typeof claim>>>;
-const claim = (c: Cloud) => c("runs.claim", {});
+/** The kinds of test this runner plays, "website" for one without a type. The cloud keeps any other in line for a runner that can. */
+export const PLAYS = ["website", "page", "newsletter", "coldEmail", "searchAd"];
+/** "panel" says that the people of a panel are told what they remember here, and leave a memory. */
+const claim = (c: Cloud) => c("runs.claim", { kinds: [...PLAYS, "panel"] });
 const DOLLAR = 1_000_000, words: Record<Progress["stage"], string> = { checking: "Checking the site", understanding: "Reading the site", visiting: "Visitors are browsing", writing: "Writing the report" };
 
 /** Ten seconds without the cloud is a hiccup. Try again before giving a test up. */
@@ -109,6 +112,7 @@ export class Worker {
           uuid, by, body: bodyOf(r), status: r.status === "running" && pause ? "paused" : r.status, pause,
           stage: progress ? (progress.detail ?? words[progress.stage]) : "", done: doneIn(full), visits: [],
           ...(card ? { score: card.overall } : {}), ...counts, ...(r.analysis ? { headline: r.analysis.headline } : r.failure ? { headline: r.failure } : {}),
+          ...memoriesOf({ ...r, visits: full.visits }),
         }));
       },
       visit: async (v) => { await steady(() => cloud("runs.save", { uuid, by, done: doneIn(engine.run), visits: [{ visit: v.id, body: JSON.stringify(v) }] })); },
