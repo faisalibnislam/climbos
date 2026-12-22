@@ -1,5 +1,5 @@
 // The other posts on the job site: what makes a written one usable, and made-up ones for any search when there are none.
-import { amountOf, BOARD_OTHERS, JOB_WHERE, jobIn, payIn, readJob, textDoc, words, type JobAd, type OtherJob, type Subject } from "@climbos/engine";
+import { amountOf, ANY_SEX, BOARD_OTHERS, JOB_WHERE, jobIn, looksLikeJob, payIn, readJob, textDoc, words, type JobAd, type OtherJob, type Subject } from "@climbos/engine";
 import BANK from "./board-bank.json" with { type: "json" };
 import { visible } from "./doc-files.ts";
 import { hash, mulberry32 } from "./fillers.ts";
@@ -45,14 +45,24 @@ function fitted(body: string, job: JobAd): string {
 /** A post under 60 words is dropped, unless the tested one is that short itself: a post cut to its length must still pass when it is read again. */
 const leastWords = (job: JobAd) => Math.min(LEAST_WORDS, Math.ceil((1 - NEAR) * words(job.text)));
 
-/** Words that name an age, a sex or an origin, which no post around the tested one may. "Children aged 3 to 5" and "here for 25 years" are fine. */
-const PERSONAL = new RegExp([
-  String.raw`\b(?:he|she|him|his|hers?|m[ae]n|wom[ae]n|females?|males?|lady|ladies|gentlem[ae]n)\b`, String.raw`\b[mwfdhx]\/[mwfdhx](?:\/[mwfdhx])?\b`,
-  String.raw`(?<!\b(?:child|children|kids|pupils|students|patients|residents) )\bage[ds]? (?:(?:between|from|over|under|up to|of) )?(?:1[6-9]|[2-7]\d)\b`,
-  String.raw`\b(?:1[6-9]|[2-7]\d) ?(?:to|and|-|–) ?[2-7]\d years? (?:old|of age)\b`, String.raw`\b(?:1[6-9]|[2-7]\d) (?:years old )?(?:or|and) (?:over|older|under|younger)\b`, String.raw`\b(?:over|under|at least) (?:1[6-9]|[2-7]\d) years? (?:old|of age)\b`,
-  String.raw`\b(?:young|youthful|mature)(?:,| and)? (?:\w+ )?(?:team|person|candidates?|applicants?|professionals?|workers?|colleagues?)\b`,
-  String.raw`\b(?:nationals|nationality|citizens?|citizenship|ethnicity|ethnic|immigrants?|foreigners?|native (?:speakers?|english)|mother tongue|(?:country|place) of (?:birth|origin))\b`,
+const SEX = "(?:(?:fe)?males?|m[ae]n|wom[ae]n|lad(?:y|ies)|gentlem[ae]n)", PEOPLE = "(?:applicants?|candidates?|workers?|employees?|staff|colleagues?|persons?)";
+/** English that says who of an age, a sex or an origin is wanted, which no post around the tested one may. The same words about the work are fine: "you support women", "men's suits". */
+const WANTED = new RegExp([
+  String.raw`\b${SEX} (?:(?:or|and) ${SEX} )?(?:${PEOPLE}|only|preferred|wanted|needed|required|welcome)\b`, String.raw`\b(?:want|need|hire|hiring|prefer|seek|seeking|looking for|recruiting|suits?|ideal for|open to)(?: only)?(?: an?)?(?: (?!out)[a-z]+)? ${SEX}\b(?!['’]s?|-)`,
+  String.raw`\b(?:s?he|he\/she|she\/he) (?:will|must|should|needs to|has to|reports)\b`, String.raw`\b(?:he\/she|she\/he|s\/he|his\/her|her\/his)\b`,
+  String.raw`(?<!\b(?:child|children|kids|pupils|students|patients|residents|people|guests|clients) )\bage[ds]? (?:(?:between|from|over|under|up to|of) )?(?:1[6-9]|[2-7]\d)\b`,
+  String.raw`\b(?:1[6-9]|[2-7]\d) ?(?:to|and|-|–) ?[2-7]\d years? (?:old|of age)\b`, String.raw`\b(?:over|under|at least) (?:1[6-9]|[2-7]\d) years? (?:old|of age)\b`, String.raw`\b(?:must be|you are|you're) (?:under|below|younger than) (?:1[6-9]|[2-7]\d)\b(?! (?:minutes|miles|km))`,
+  String.raw`\b(?:young|youthful|mature)(?:,| and)? (?:[a-z]+ )?(?:team|person|professionals?|${PEOPLE})\b`,
+  String.raw`\b(?:only|must be|be an?) (?:[a-z]+ ){0,2}(?:citizens?|nationals?)\b|\b(?:citizens|nationals) only\b`, String.raw`\b(?:nationality|native (?:speakers?|english)|mother tongue|(?:country|place) of (?:birth|origin))\b`,
 ].join("|"), "i");
+/** A lowest age the law sets, for alcohol, nights or driving, is a condition of the work: "you must be 18 or over". */
+const LEGAL_AGE = /\b(?:(?:minimum age(?: of| is)?|aged?|over|at least)(?:[: ]+))?(?:16|18|21)(?: years?(?: old| of age)?)?(?: ?\+| (?:or|and) (?:over|older|above)\b)|\b(?:minimum age(?: of| is)?|over|at least)[: ]+(?:16|18|21)(?: years?(?: old| of age)?)?\b(?! ?(?:to|-|–|and) ?\d)/gi;
+const picks = (text: string) => WANTED.test(text.replace(/\s+/g, " ").replace(LEGAL_AGE, " "));
+/** Whether a post is in English: other languages have words that look like these and mean something else ("men" is "but" in Norwegian). */
+const ENGLISH = new Set(["the", "and", "you", "your", "our", "with", "are", "this", "have"]);
+const inEnglish = (text: string) => { const all = text.toLowerCase().match(/\p{L}+/gu) ?? []; return all.filter((w) => ENGLISH.has(w)).length >= all.length * 0.03; };
+/** "Female carer": a title that names who should do the job. */
+const sexed = (title: string) => new RegExp(String.raw`\b(?:fe)?male\b|\b(?:lady|man|woman)\b(?!['’])`, "i").test(title) && looksLikeJob(title);
 /** Whether two texts are the same but for spaces and capitals. */
 const alike = (text: string) => text.toLowerCase().replace(/\s+/g, " ").trim();
 
@@ -69,12 +79,13 @@ export function fitBoard(raw: unknown, job: JobAd, own: { company: string; host:
     for (const k of Object.keys(MOST) as (keyof typeof MOST)[]) {
       const v = given[k];
       if (typeof v !== "string" || v.includes("<") || [...v].length > MOST[k]) return [];
-      fields[k] = k === "body" ? v.split(/\r\n?|\n/).map(plain).join("\n").trim() : plain(v);
+      const typed = v.replace(ANY_SEX, "");
+      fields[k] = k === "body" ? typed.split(/\r\n?|\n/).map(plain).join("\n").trim() : plain(typed);
       if (host && v.toLowerCase().includes(host)) return [];
     }
     const { title, company, place, pay, body } = fields;
-    if (!visible(title) || !visible(company) || isOwn({ host: "", business: own.company }, "", company) || [title, company, place].some((t) => namesBrand(t, "")) || words(body) < leastWords(job)) return [];
-    if (Object.values(fields).some((t) => PERSONAL.test(t.replace(/\s+/g, " "))) || companies.has(alike(company)) || bodies.has(alike(body))) return [];
+    if (!visible(title) || !visible(company) || isOwn({ host: "", business: own.company }, "", company) || namesBrand(title, `${job.title} ${job.term}`) || [company, place].some((t) => namesBrand(t, "")) || words(body) < leastWords(job)) return [];
+    if ((inEnglish(body) && (sexed(title) || picks(title) || picks(body))) || companies.has(alike(company)) || bodies.has(alike(body))) return [];
     companies.add(alike(company)); bodies.add(alike(body));
     const said = fitted(body, job), where = JOB_WHERE.find((w) => w === given.where) ?? "";
     return [{ title, company, place, pay, where, summary: lead(said), body: said }];
@@ -82,15 +93,15 @@ export function fitBoard(raw: unknown, job: JobAd, own: { company: string; host:
   return kept.length < LEAST ? null : kept.slice(0, BOARD_OTHERS);
 }
 
-/** The job in a search: "senior accountant jobs in Leeds" is about an accountant. Empty when the search names none, or names a real company. */
+/** The job in a search: "senior accountant jobs in Leeds" is about an accountant. Empty when the search names none. */
 function role(asked: string, company: string): string {
   const said = plain(asked).replace(/\s+in\s+\p{Lu}.*$/u, "").replace(/(?<![\p{L}\p{N}])(?:jobs?|vacanc(?:y|ies)|careers?|positions?|openings?|hiring|near me|remote|part[- ]time|full[- ]time|senior|junior|lead|experienced)(?![\p{L}\p{N}])/giu, " ")
     .replace(/\s+/g, " ").replace(/^[\s,.\-–|"']+|[\s,.\-–|"'?!]+$/g, "");
-  return usable(said, company, 40);
+  return usable(said, company, 40, asked);
 }
-/** A job as the start of a title, or nothing when it names a real company, the tested one or who should do it. */
-function usable(job: string, company: string, most: number): string {
-  if (!/\p{L}/u.test(job) || namesBrand(job, "") || PERSONAL.test(job) || (company && job.toLowerCase().includes(company.toLowerCase()))) return "";
+/** A job as the start of a title, or nothing when it names the tested company, who should do it, or a real brand that isn't in `named`, the words it comes from: a Google Ads specialist works with one. */
+function usable(job: string, company: string, most: number, named: string): string {
+  if (!/\p{L}/u.test(job) || namesBrand(job, named) || sexed(job) || picks(job) || (company && job.toLowerCase().includes(company.toLowerCase()))) return "";
   const short = cut(job, most), first = [...short][0]!;
   return first.toUpperCase() + short.slice(first.length);
 }
@@ -102,8 +113,8 @@ const near = (pay: string, by: number) => pay.replace(AMOUNT, (t, mark: string |
   const step = n >= 1e6 ? 1e4 : n >= 1e5 ? 5000 : n >= 1e4 ? 500 : 50;
   if (indian || mark) return String(Math.round(n / step) * step).replace(indian ? /\B(?=(?:\d{2})*\d{3}$)/g : /\B(?=(?:\d{3})+$)/g, indian ? "," : mark!);
   const point = /[.,](\d+)$/.exec(t);
-  if (point) { const parts = point[1]!.length > 1 ? 4 : 2; return (Math.round(n * parts) / parts).toFixed(point[1]!.length).replace(".", t[point.index]!); }
-  return String(n >= 1000 ? Math.round(n / step) * step : Math.max(1, Math.round(n)));
+  if (point) { const parts = point[1]!.length > 1 ? 4 : 10; return (Math.round(n * parts) / parts).toFixed(point[1]!.length).replace(".", t[point.index]!); }
+  return String(n >= 1000 ? Math.round(n / step) * step : n >= 100 ? Math.round(n / 5) * 5 : Math.max(1, Math.round(n)));
 });
 /** Said where a post shows pay but the tested one gives no amount to go by. A made-up figure would be in the wrong range, the wrong currency or both. */
 const NO_AMOUNT = ["Pay agreed at the interview", "Pay depends on experience"];
@@ -120,9 +131,9 @@ export function bankBoard(job: JobAd, seed: string, n = BOARD_OTHERS): OtherJob[
     for (let i = all.length - 1; i > 0; i--) { const j = Math.floor(rand() * (i + 1)); [all[i], all[j]] = [all[j]!, all[i]!]; }
     return all;
   };
-  const own = usable(jobIn(job.title, job.company), job.company, 60);
+  const own = usable(jobIn(job.title, job.company, job.place), job.company, 60, job.title);
   // With nothing searched for, the job in the title is the search, and it is said as it is.
-  const searched = own && alike(job.term) === alike(own) ? own : role(job.term, job.company), T = searched || own || "Team member";
+  const searched = own && alike(job.term) === alike(own) ? own : alike(job.term) === alike(job.title) ? "" : role(job.term, job.company), T = searched || own || "Team member";
   const pay = payIn(job.pay);
   const here = PLACE.test(job.place) && !(job.company && job.place.toLowerCase().includes(job.company.toLowerCase())) ? [job.place, job.place] : [], places = [...here, ...BANK.places];
   const companies = mixed(BANK.companies.filter((c) => !isOwn({ host: "", business: job.company }, "", c.name)));

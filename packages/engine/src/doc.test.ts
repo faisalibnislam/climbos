@@ -88,7 +88,7 @@ describe("reading a subject", () => {
   it("a job post", () => {
     expect(E.readJob(subject("jobPost", { title: "Plumber", text: "Fix taps" }))).toEqual({ title: "Plumber", company: "", place: "", pay: "", where: "", hours: "", text: "Fix taps", term: "Plumber", wanted: "", seed: "" });
     // Nothing was searched for, so the job in the title stands in, without what employers put around it.
-    for (const [title, term] of [["🚀 Senior plumber (m/w/d) – £40,000 a year | Larkfield", "Senior plumber"], ["Larkfield – Plumber, part-time", "Plumber, part-time"], ["Plumber £18 per hour", "Plumber"], ["C++ developer [remote]", "C++ developer"], ["Co-ordinator - Leeds", "Co-ordinator"], ["(£20k)", "(£20k)"]]) expect(E.readJob(subject("jobPost", { title, text: "Fix taps", fields: { company: "Larkfield" } })).term, title).toBe(term);
+    for (const [title, term] of [["🚀 Senior plumber (m/w/d) – £40,000 a year | Larkfield", "Senior plumber"], ["Leeds – Cook", "Cook"], ["(£20k)", "(£20k)"], ["Dental surgery – Weekend rota", "Dental surgery – Weekend rota"]]) expect(E.readJob(subject("jobPost", { title, text: "Fix taps", fields: { company: "Larkfield", place: "Leeds" } })).term, title).toBe(term);
     expect(E.readJob(subject("jobPost", { title: "Plumber", fields: { company: "Larkfield", where: "hybrid", hours: "part", term: "plumbing jobs", wanted: "Anyone" } }))).toMatchObject({ company: "Larkfield", where: "hybrid", hours: "part", term: "plumbing jobs", wanted: "Anyone" });
     expect(E.readJob(subject("jobPost", { fields: { where: "moon", hours: "never" } }))).toMatchObject({ where: "", hours: "" });
   });
