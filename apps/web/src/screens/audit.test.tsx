@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 // Faults found in the audit of 23 December 2026, each as the person met it.
 import { act, useState } from "react";
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 vi.mock("server-only", () => ({}));
 const place = { search: "", path: "/app", pushed: [] as string[] };
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: (to: string) => place.pushed.push(to), replace: () => {} }), useSearchParams: () => new URLSearchParams(place.search), usePathname: () => place.path }));
@@ -274,4 +274,55 @@ test("leaving the replay while it records downloads nothing", async () => {
   const frame = { uuid: "r", step: { screenshot: "", act: { comment: "Looking" }, action: {} } } as never;
   await draw(<Team><Player frames={[frame]} name="Ann" /></Team>); await wait(); await click("button", /Record|Download|Save|video/i);
   await clear(); expect(stopped).toBe(1); expect(saved).not.toHaveBeenCalled();
+});
+
+describe("what the browser walk found", () => {
+  test("white never sits on a color that is light in dark mode", async () => {
+    const { readdirSync, readFileSync } = await import("node:fs"), bad: string[] = [];
+    for (const dir of ["src/screens", "src/ui"]) for (const f of readdirSync(dir)) if (f.endsWith(".tsx") && !f.includes(".test."))
+      for (const l of readFileSync(`${dir}/${f}`, "utf8").split("\n")) if (/bg-(sage|red|leaf|amber)\b[^"]*\btext-white\b/.test(l)) bad.push(f);
+    expect(bad).toEqual([]);
+  });
+
+  test("words people read aren’t in the grey meant for icons", async () => {
+    const { Projects } = await import("./projects"), { Dashboard } = await import("./projects-dashboard"), quiet = site("a.com", { problems: 0, grade: null });
+    server.answer = (fn) => (fn === "projects.list" ? [quiet] : null); refresh("projects.list");
+    await draw(<Team><Projects /><Dashboard sites={[quiet] as never} /></Team>); await wait();
+    const grey = [...document.querySelectorAll(".text-fg-3")].map((e) => e.textContent!.trim()).filter((t) => /\w/.test(t));
+    expect(said()).toContain("No problems"); expect(said()).toContain("Not scheduled"); expect(grey).toEqual([]);
+  });
+
+  test("the live figures are a list a screen reader can read", async () => {
+    const { Counters } = await import("./live"); await draw(<Team><Counters run={run("A") as never} /></Team>);
+    const terms = [...document.querySelectorAll("dt")]; expect(terms).toHaveLength(5);
+    for (const dt of terms) { expect(dt.parentElement!.parentElement!.tagName).toBe("DL"); expect(dt.nextElementSibling!.tagName).toBe("DD"); }
+  });
+
+  test("a chart’s own title is under the page’s, not a second one", async () => {
+    const { Chart } = await import("./report"); await draw(<Chart html="<h1>What we found</h1>" />);
+    expect(document.querySelector("h1:not([aria-level='2'])")).toBeNull(); expect(said()).toContain("What we found");
+  });
+
+  test("on a phone the authenticator app opens from the page", async () => {
+    const { Authenticator } = await import("./sign-in"); await draw(<Authenticator secret="ABCDEFGH" uri="otpauth://totp/x?secret=ABCDEFGH" />);
+    const link = [...document.querySelectorAll("a")].find((a) => a.textContent === "Open your authenticator app")!;
+    expect(link.getAttribute("href")).toBe("otpauth://totp/x?secret=ABCDEFGH"); expect(link.className).toContain("md:hidden");
+    expect(link.compareDocumentPosition(find("img", /QR code/)!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    await click("button", /Type a key/); expect(said()).toContain("ABCD EFGH");
+  });
+
+  test("the project list is asked for often only while something runs", async () => {
+    const { whileRunning } = await import("@/lib/call");
+    expect(whileRunning([{ running: true }])).toBe(6000); expect(whileRunning([{ running: false }])).toBe(30_000);
+    const { useData: read } = await import("@/lib/call"); let running = true, asked = 0;
+    server.answer = () => { asked++; return [site("a.com", { running })]; };
+    const Poll = () => { read("projects.list", { team: "poll" } as never, (d) => ((d as { running: boolean }[] | undefined)?.[0]?.running === false ? 100_000 : 20)); return null; };
+    await draw(<Poll />); await wait(90); expect(asked).toBeGreaterThan(2);
+    running = false; await wait(50); const then = asked; await wait(90); expect(asked).toBe(then);
+  });
+
+  test("links inside sentences are underlined", async () => {
+    const { ButtonLinkText } = await import("./report"); await draw(<p>Add your logo in <ButtonLinkText href="/x">Branding</ButtonLinkText></p>);
+    expect(document.querySelector("a")!.className.split(" ")).toContain("underline");
+  });
 });
