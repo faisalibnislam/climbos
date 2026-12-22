@@ -1,0 +1,44 @@
+import { Branded } from "@/site/branded";
+import { big, Closing, Facets, lede, More, Questions, Top, wrap } from "@/site/parts";
+import { asked, crumbs, Facts, meta } from "@/site/seo";
+
+export const metadata = meta("/for/agencies");
+const ASKED = [
+  ["Does the client see climbOS anywhere?", "No. The report’s pages, the PDF and the link carry your name. The report still says that the visitors were simulated, and we ask you to leave that in."],
+  ["Can I use our own domain?", "Yes. Point an address such as reports.youragency.com at climbOS and shared reports open there."],
+  ["Can I test a site before I’ve won the client?", "You need permission to test a site, unless you only read public pages as any visitor could and the site’s terms allow it. Asking for that permission is a good first conversation."],
+  ["Can everyone at the agency use one balance?", "Yes. A team shares its credit. You choose who can start tests and who can only read reports, and team members cost nothing extra."],
+] as const;
+export default function Agencies() {
+  return (
+    <>
+      <Facts data={[crumbs([["Agencies", "/for/agencies"]]), asked(ASKED)]} />
+      <Top title="Open the pitch with what visitors said"><p>“Your checkout is confusing” starts an argument. A simulated visitor hunting for the delivery price, step by step and out loud, doesn’t. Bring one to the first meeting, under your own name.</p></Top>
+      <section className={`${wrap} grid items-center gap-12 py-16 sm:py-24 lg:grid-cols-[1fr_1.15fr] lg:gap-16`}>
+        <div><h2 className={big}>It’s your report</h2><p className={`${lede} mt-5`}>Add your logo, color and company, and share it on your own domain or as a PDF. climbOS isn’t mentioned in the pages or the link.</p></div>
+        <Branded />
+      </section>
+      <section className="bg-shell py-20 sm:py-28">
+        <div className={wrap}>
+          <h2 className={`${big} max-w-[20ch]`}>From the first call to the monthly report</h2>
+          <ol className="mt-12 border-t border-line-3">
+            {([
+              ["Before the pitch", "Run a quick check with the site’s owner’s permission: three visitors and one page of answers. Pick the two problems they’ll recognize at once."],
+              ["At the start of the work", "Test with people like their customers, described in a sentence. The findings, worst first, become the plan."],
+              ["While you design", "Show visitors a prototype, or two versions of a page, before anyone writes code."],
+              ["At handover", "Run the same people again. The comparison shows which problems are gone, and which are still there."],
+              ["Every month after", "Put the site on a schedule. climbOS emails you if the grade drops, so you can call before they do."],
+            ] as const).map(([t, d]) => <li key={t} className="grid gap-x-12 gap-y-2 border-b border-line-3 py-7 md:grid-cols-[360px_1fr]"><h3 className="font-display text-site-headline">{t}</h3><p className="text-[17px] leading-7 text-fg-2">{d}</p></li>)}
+          </ol>
+        </div>
+      </section>
+      <section className={`${wrap} grid gap-12 py-20 sm:py-28 lg:grid-cols-[360px_1fr] lg:gap-16`}>
+        <h2 className={big}>Room for all your clients</h2>
+        <Facets items={[["A project per client", "Every site keeps its own tests, problems and history. Group them in folders."], ["Roles for your team", "Some people start tests, some only read. Clients get a link and need no account."], ["Into your own tools", "Start tests and read results over the API, or get a webhook when one finishes."], ["More than websites", "Test the client’s newsletter, ads, proposal or app listing from the same place."]]} />
+      </section>
+      <Questions list={ASKED} />
+      <More title="Read next" paths={["/test/websites", "/pricing", "/guides/simulated-users-or-real-people"]} />
+      <Closing title="Bring visitors to your next pitch" />
+    </>
+  );
+}

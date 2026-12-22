@@ -1,7 +1,7 @@
-import type { Metadata } from "next";
 import Link from "next/link";
+import { meta } from "@/site/seo";
 
-export const metadata: Metadata = { title: "Developer documentation", description: "Start climbOS tests, read reports and receive webhooks from your own service, or connect climbOS to a chat app with MCP." };
+export const metadata = meta("/docs");
 
 const link = "rounded-tiny text-sage underline underline-offset-2 hover:text-fg";
 const Code = ({ children, label }: { children: string; label: string }) => <pre tabIndex={0} aria-label={label} className="theme-dark mt-4 overflow-x-auto rounded-card bg-[#171f13] p-5 font-mono text-[12.5px] leading-[20px] text-fg">{children}</pre>;

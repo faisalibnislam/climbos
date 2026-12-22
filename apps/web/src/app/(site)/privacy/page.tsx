@@ -1,8 +1,8 @@
-import type { Metadata } from "next";
 import Link from "next/link";
 import { Legal } from "@/site/legal";
+import { meta } from "@/site/seo";
 
-export const metadata: Metadata = { title: "Privacy policy", description: "What climbOS collects, why, who helps us run it and how to have it deleted." };
+export const metadata = meta("/privacy");
 
 // Every statement here describes what the code does. Change both together: apps/cloud/convex, apps/runner, apps/web/src/server.
 export default function Privacy() {

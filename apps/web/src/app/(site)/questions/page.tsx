@@ -1,0 +1,43 @@
+import Link from "next/link";
+import { Closing, link, Top, wrap } from "@/site/parts";
+import { asked, crumbs, Facts, meta } from "@/site/seo";
+
+export const metadata = meta("/questions");
+const GROUPS: [string, string, [string, string][]][] = [
+  ["accuracy", "How far to trust it", [
+    ["How accurate are simulated visitors?", "They’re good at finding what is confusing, broken, missing or hard to read, because those things are on the screen. They’re poor at predicting how many real people will buy, click or sign up. We don’t publish an accuracy figure, because we haven’t yet measured one we’d stand behind."],
+    ["How do I know a finding is real?", "Open it. Each one shows who ran into it, their words and the screen at that moment. climbOS also checks each finding against that evidence a second time before listing it."],
+    ["Should I still talk to real customers?", "Yes. Every report ends with the questions that only they can answer."],
+  ]],
+  ["safety", "What happens on your site", [
+    ["Can a visitor place an order or send a form?", "No. They may fill it in, but climbOS stops the final request before it leaves the browser. No such check is perfect, so don’t test a page where one wrong click would do real harm."],
+    ["Can it test pages behind a login?", "Yes. You sign in yourself in a separate window, and climbOS keeps that sign-in encrypted for up to 90 days, for your tests only. Visitors can look around but not change the account."],
+    ["Will it slow my site down?", "A test is a handful of people browsing at a normal pace, a few at a time."],
+    ["May I test a competitor’s site?", "Reading public pages as any visitor would is fine where that site’s terms allow it. climbOS doesn’t get around logins, paywalls or bot checks."],
+  ]],
+  ["data", "Your data", [
+    ["Who can see my reports?", "Your team. A report stays private until someone on your team makes a link to it, and they can turn the link off again."],
+    ["Where does my data go?", "To the companies that run climbOS for us, all listed in the privacy policy: Convex, Fly.io, Vercel and Anthropic among them. We don’t sell it or use it for advertising."],
+    ["Is it used to train AI?", "No. We don’t train models with it, and Anthropic’s commercial terms say it doesn’t either."],
+    ["Can I delete everything?", "Yes. Delete a test or the whole team at any time. It disappears at once and is erased for good after 30 days."],
+  ]],
+  ["using", "Using it", [
+    ["How long does a test take?", "Usually 10 to 40 minutes. A quick check with three visitors is faster. You can close the tab, and climbOS emails you when it’s done."],
+    ["Can I use it from my own tools?", "Yes. There’s an API with webhooks, and you can connect climbOS to Claude or ChatGPT and ask for a test in your own words."],
+    ["Can I send reports to clients under my own name?", "Yes, with your logo and color, on your own domain. The report still says its visitors were simulated."],
+    ["Which languages does it work in?", "Visitors can read sites in other languages and think in their own first language. Reports are written in English and can be translated."],
+  ]],
+];
+export default function All() {
+  return (
+    <>
+      <Facts data={[crumbs([["Questions", "/questions"]]), asked(GROUPS.flatMap(([, , list]) => list))]} />
+      <Top title="Fair questions, straight answers" start={false}><p>If yours isn’t here, write to <a className={link} href="mailto:hello@climbos.app">hello@climbos.app</a>.</p></Top>
+      <div className={`${wrap} pb-24 pt-8`}>
+        {GROUPS.map(([id, name, list]) => <section key={id} id={id} className="grid scroll-mt-20 gap-x-16 gap-y-8 border-t-2 border-fg py-12 lg:grid-cols-[320px_1fr]"><h2 className="font-display text-site-headline">{name}</h2><dl className="space-y-9">{list.map(([q, a]) => <div key={q}><dt className="text-[18px] font-semibold leading-7">{q}</dt><dd className="mt-2 max-w-[44rem] text-[17px] leading-7 text-fg-2">{a}</dd></div>)}</dl></section>)}
+        <p className="border-t border-line-2 pt-8 text-[17px] leading-7 text-fg-2">The full details are in the <Link href="/privacy" className={link}>privacy policy</Link> and the <Link href="/terms" className={link}>terms</Link>.</p>
+      </div>
+      <Closing />
+    </>
+  );
+}
