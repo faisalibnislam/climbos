@@ -1,8 +1,9 @@
 // One visitor's private browser in the cloud: WebKit, with its own cookies and storage, gone when the visit ends.
 import { differs, extraScripts, imageScale, text, viewport, type Browser, type Device, type Need, type Page, type Picture, type Point } from "@climbos/engine";
 import { SCENE_HOST, type Scene } from "@climbos/scenes";
-import { webkit, type Browser as Engine, type BrowserContext, type Page as Tab, type Request, type Route } from "playwright";
+import { webkit, type Browser as Engine, type BrowserContext, type Frame, type Page as Tab, type Request, type Route } from "playwright";
 import sharp from "sharp";
+import { Ears } from "./heard.ts";
 import type { Proxy } from "./net.ts";
 
 export { differs };
@@ -11,12 +12,23 @@ const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 export class CannotOpen extends Error { constructor(why: string) { super(`The website didn’t open. ${why}`); this.name = "CannotOpen"; } }
 
 /**
+ * Someone who hears the page presses with the keyboard, and a button made of a plain element may act on the key itself, before any click.
+ * So for them a final button is stopped at the key press too. Everyone else's guard is untouched.
+ */
+const BEFORE_KEYS = "const stopForm = form =>";
+const KEYS = `for (const kind of ['keydown', 'keypress', 'keyup']) window.addEventListener(kind, e => {
+    if (e.key !== 'Enter' && e.key !== ' ') return;
+    const r = e.target && finalReason(e.target);
+    if (r !== null && r !== undefined) { stop(e); if (kind === 'keydown') post('stopped', r); }
+}, true);
+`;
+/**
  * The same guard the Mac app puts in every page. It stops anything final: sending a form, paying, changing an account.
  * Reports go through a binding that the page can't find, and links that open a new tab load in this one.
  */
-const guard = (device: Device, signedIn: boolean) => `(() => {
+const guard = (device: Device, signedIn: boolean, keys = false) => `(() => {
 const wgPost = window.__climbPost; try { delete window.__climbPost } catch (e) {}
-${s.guard.replace("webkit.messageHandlers.wg.postMessage", "wgPost").replace("signedIn = false, phone = false", `signedIn = ${signedIn}, phone = ${device === "phone"}`)}
+${s.guard.replace("webkit.messageHandlers.wg.postMessage", "wgPost").replace("signedIn = false, phone = false", `signedIn = ${signedIn}, phone = ${device === "phone"}`).replace(BEFORE_KEYS, () => (keys ? `${KEYS}${BEFORE_KEYS}` : BEFORE_KEYS))}
 window.open = u => { if (u) location.href = u; return null; };
 window.addEventListener('click', e => {
   const a = e.target && e.target.closest && e.target.closest('a[href],area[href]'); if (!a) return;
@@ -59,9 +71,10 @@ export class CloudBrowser implements Browser {
   private pending: Request | null = null;
   private zoom: number;
   private closed = false;
+  private readonly ears: Ears;
 
   private constructor(readonly device: Device, private need: Need, readonly context: BrowserContext, readonly tab: Tab, private proxy: Proxy, private scene: Scene | undefined,
-    /** In a scene: the addresses it asked for outside itself, all refused. */ readonly blocked: string[]) { this.zoom = need === "lowVision" ? 1.5 : 1; }
+    /** In a scene: the addresses it asked for outside itself, all refused. */ readonly blocked: string[]) { this.zoom = need === "lowVision" ? 1.5 : 1; this.ears = new Ears(tab); }
 
   /** With a scene, the browser shows that page on its private host and nothing else. `colorScheme` is the screen's light or dark mode, when the test asks for one. */
   static async open(engine: Engine, device: Device, need: Need, proxy: Proxy, signal?: AbortSignal, signIn?: string | null, locale = "en-US", scene?: Scene, colorScheme?: "light" | "dark"): Promise<CloudBrowser> {
@@ -75,7 +88,7 @@ export class CloudBrowser implements Browser {
     try {
       let browser: CloudBrowser | null = null;
       await context.exposeBinding("__climbPost", (_, m: { kind?: string; label?: string }) => browser?.received(String(m?.kind), String(m?.label ?? "")));
-      await context.addInitScript(guard(device, Boolean(signIn)));
+      await context.addInitScript(guard(device, Boolean(signIn), need === "screenReader"));
       const blocked: string[] = [];
       if (scene) {
         // Before any other rule: a scene's requests never reach the proxy or the network.
@@ -125,9 +138,9 @@ export class CloudBrowser implements Browser {
   }
 
   /** Runs one of the engine's scripts, whose words are the names of its inputs. */
-  async run<T>(script: string, inputs: Record<string, unknown> = {}): Promise<T | null> {
+  async run<T>(script: string, inputs: Record<string, unknown> = {}, where: Pick<Tab, "evaluate"> | Frame = this.tab): Promise<T | null> {
     try {
-      const work = this.tab.evaluate(([body, names, values]) => (new Function(...names, body) as (...a: unknown[]) => unknown)(...values), [script, Object.keys(inputs), Object.values(inputs)] as [string, string[], unknown[]]);
+      const work = where.evaluate(([body, names, values]) => (new Function(...names, body) as (...a: unknown[]) => unknown)(...values), [script, Object.keys(inputs), Object.values(inputs)] as [string, string[], unknown[]]);
       return (await Promise.race([work, wait(8000).then(() => null)])) as T | null;
     } catch { return null; }
   }
@@ -178,6 +191,12 @@ export class CloudBrowser implements Browser {
   links = async <T>() => (await this.run<T[]>(s.links)) ?? [];
   measure = async <T>() => await this.run<T>(s.audit);
 
+  // For someone who hears the page
+
+  heard = async (own?: string): Promise<string | null> => await Promise.race([this.ears.heard(own), wait(8000).then(() => null)]);
+  focusOn = async (ref: string): Promise<boolean | null> => await Promise.race([this.ears.focusOn(ref), wait(8000).then(() => false)]);
+  async reveal(ref: string) { await this.act(() => this.ears.reveal(ref)); await wait(300); }
+
   // For the site's checks, never during a visit
 
   /** Runs axe-core on the page and returns the rules it breaks. The library goes in as text, because a strict site would refuse to load it. */
@@ -202,15 +221,17 @@ export class CloudBrowser implements Browser {
     await wait(60);
     await this.act(() => this.tab.mouse.up());
   }
-  async press(key: "tab" | "enter" | "escape") {
+  async press(key: "tab" | "enter" | "escape" | "space") {
     // WebKit on a Mac skips links unless Option is held. Safari users who need the keyboard turn that off.
-    await this.act(() => this.tab.keyboard.press(key === "tab" ? (process.platform === "darwin" ? "Alt+Tab" : "Tab") : key === "enter" ? "Enter" : "Escape"));
+    await this.act(() => this.tab.keyboard.press(key === "tab" ? (process.platform === "darwin" ? "Alt+Tab" : "Tab") : key === "enter" ? "Enter" : key === "space" ? "Space" : "Escape"));
     await wait(80);
   }
   async type(words: string): Promise<boolean> {
-    if (await this.run<boolean>(s.setPickerValue, { text: words })) return true;
-    if (!(await this.run<boolean>(s.clearField))) return false;
-    const searching = await this.run<boolean>(`${s.isSearch}; return isSearch(document.activeElement);`);
+    // Only an item someone heard can be in a frame of its own.
+    const where = this.ears.frame ?? this.tab;
+    if (await this.run<boolean>(s.setPickerValue, { text: words }, where)) return true;
+    if (!(await this.run<boolean>(s.clearField, {}, where))) return false;
+    const searching = await this.run<boolean>(`${s.isSearch}; return isSearch(document.activeElement);`, {}, where);
     // Before the words go in, so they are watched from the first one.
     if (!searching && words.length >= 3) await this.watch(words.slice(0, 400));
     await this.act(() => this.tab.keyboard.insertText(words.slice(0, 400)));
@@ -234,7 +255,7 @@ export class CloudBrowser implements Browser {
     this.typed.push(words);
     await this.context.addInitScript((list) => { (window as unknown as { __wg?: { remember(l: string[]): void } }).__wg?.remember(list); }, [...this.typed]);
   }
-  choose = async (words: string, p: Point) => (await this.run<boolean>(s.choose, { ...this.at(p), text: words })) ?? false;
+  choose = async (words: string, p: Point) => (await this.run<boolean>(s.choose, { ...this.at(p), text: words }, this.ears.frame ?? this.tab)) ?? false;
   async scroll(pages: number) {
     const size = viewport(this.device);
     await this.run(`let e = document.elementFromPoint(x, y);

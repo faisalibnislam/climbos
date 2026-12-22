@@ -7,6 +7,7 @@ climbOS 1.5.14 and older were a different app for leads and outreach. They are i
 - Plays search ad tests.
 - Plays social ad, social post, banner, profile and prototype tests.
 - Plays panel tests.
+- Plays people who use a screen reader. They hear the page and use the keyboard.
 
 ## 1.7.3
 

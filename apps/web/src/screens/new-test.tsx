@@ -20,7 +20,7 @@ import { MoreCompetitors } from "./compare-extra";
 import { ChatPrompt, RunOn, useChatApp, useLocalMcp } from "./chat-app";
 import { adShare } from "@/lib/ad-limits";
 import { splitLimit } from "@/lib/subject-lines";
-import { afterStart, fromLink, macPlaysAds, macPlaysConfirm, macPlaysEmails, macPlaysPages, macPlaysPanels, macPlaysSocial, offersConfirm, offersMac, waitsForMac, pageOf, pickType, subjectStart, TypePicker } from "./new-test-types";
+import { afterStart, fromLink, macPlaysAds, macPlaysConfirm, macPlaysEmails, macPlaysPages, macPlaysPanels, macPlaysScreenReader, macPlaysSocial, offersConfirm, offersMac, waitsForMac, pageOf, pickType, subjectStart, TypePicker } from "./new-test-types";
 import { edited } from "@/lib/templates";
 import { noteStart } from "./start-note";
 import { isInbox, SubjectForm, subjectWhy } from "./new-test-email";
@@ -127,7 +127,7 @@ function Starting() {
       // Anything but a website is met as it is, so (but for a prototype, which can have a task) there is no task, sign-in or trial condition, and the website only names the brand.
       ...(page ? { mode: "motivation" as const, task: "", ...subjectStart({ ...d, landing, subject: page }), signedIn: false, goal: undefined, condition: undefined } : {}) };
     const run = scheduled ? await call("schedules.create", { ...test, every: repeat, firstAt: repeat === "update" ? 0 : firstTime(repeat, d.day, d.hour), drop: d.drop }).then(() => null)
-      : many ? await call("tests.startAudiences", { ...test, ...(chat ? { chat, signedIn: false } : {}), macPages: macPlaysPages(macInfo) || undefined, macEmails: macPlaysEmails(macInfo) || undefined, macAds: macPlaysAds(macInfo) || undefined, macSocial: macPlaysSocial(macInfo) || undefined }) : await call("tests.start", { ...test, place: here ? "mac" : undefined, macPages: macPlaysPages(macInfo) || undefined, macEmails: macPlaysEmails(macInfo) || undefined, macAds: macPlaysAds(macInfo) || undefined, macSocial: macPlaysSocial(macInfo) || undefined, macConfirm: macPlaysConfirm(macInfo) || undefined, macPanels: macPlaysPanels(macInfo) || undefined, ...(chat ? { chat, signedIn: false } : {}), other: two ? { url: d.other, relation: d.kind as "competitor" | "versions", ...(typed.length ? { more: typed } : {}) } : undefined });
+      : many ? await call("tests.startAudiences", { ...test, ...(chat ? { chat, signedIn: false } : {}), macPages: macPlaysPages(macInfo) || undefined, macEmails: macPlaysEmails(macInfo) || undefined, macAds: macPlaysAds(macInfo) || undefined, macSocial: macPlaysSocial(macInfo) || undefined, macScreenReader: macPlaysScreenReader(macInfo) || undefined }) : await call("tests.start", { ...test, place: here ? "mac" : undefined, macPages: macPlaysPages(macInfo) || undefined, macEmails: macPlaysEmails(macInfo) || undefined, macAds: macPlaysAds(macInfo) || undefined, macSocial: macPlaysSocial(macInfo) || undefined, macScreenReader: macPlaysScreenReader(macInfo) || undefined, macConfirm: macPlaysConfirm(macInfo) || undefined, macPanels: macPlaysPanels(macInfo) || undefined, ...(chat ? { chat, signedIn: false } : {}), other: two ? { url: d.other, relation: d.kind as "competitor" | "versions", ...(typed.length ? { more: typed } : {}) } : undefined });
     draft.now = afterStart(draft.now, type);
     refresh("runs.list", "schedules.list", "projects.list", "panels.ofHost");
     if (run && "runs" in run) { if (chat) await playHere(team, run.runs[0]!).catch(() => undefined); noteStart(run, `/app/studies/${run.study}`); go(`/app/studies/${run.study}`); return; }

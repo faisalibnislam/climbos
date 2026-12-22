@@ -141,16 +141,19 @@ const NO_ADS = "This Mac can’t play search ad tests yet. Update climbOS, or ru
 const NO_SOCIAL = "This Mac can’t play this kind of test yet. Update climbOS, or run the test on climbOS servers.";
 const NO_CONFIRM = "This Mac can’t confirm findings yet. Update climbOS, or run the test on climbOS servers.";
 const NO_PANELS = "This Mac can’t play panel tests yet. Update climbOS, or run the test on climbOS servers.";
+const NO_SCREEN_READER = "This Mac’s climbOS app can’t play people who use a screen reader yet. Update it, or run the test on climbOS servers.";
 const PANEL_ALONE = "A panel test uses the panel alone.";
 const LANDING_ONE_GROUP = "An ad-to-page test uses one group of people.";
 const VERSIONS_ONE_GROUP = "A comparison of versions uses one group of people and nothing else.";
 /** The types whose versions can be started together. The others are compared from their report, or as websites. */
 const VERSIONED = ["socialAd", "socialPost", "banner"];
 /** What the Mac app said its helper plays, one word for each kind of scene. */
-type MacPlays = { /** Page tests. */ macPages?: boolean; /** Newsletter and cold email tests. */ macEmails?: boolean; /** Search ad tests. */ macAds?: boolean; /** Social ad, post, banner, profile and prototype tests. */ macSocial?: boolean };
+type MacPlays = { /** Page tests. */ macPages?: boolean; /** Newsletter and cold email tests. */ macEmails?: boolean; /** Search ad tests. */ macAds?: boolean; /** Social ad, post, banner, profile and prototype tests. */ macSocial?: boolean; /** People who use a screen reader. An older app would show them pictures. */ macScreenReader?: boolean };
 /** Why a Mac or a chat app can't play this kind of test, or null when the Mac app said it can. */
 const macRefuses = (kind: Pick<Kind, "inbox" | "serp" | "scene"> | undefined, by: MacPlays) =>
   kind?.scene ? (by.macSocial ? null : NO_SOCIAL) : kind?.serp ? (by.macAds ? null : NO_ADS) : kind?.inbox ? (by.macEmails ? null : NO_EMAILS) : by.macPages ? null : NO_PAGES;
+/** The same for its people. */
+const macRefusesPeople = (people: Persona[], by: MacPlays) => (people.some((p) => p.need === "screenReader") && !by.macScreenReader ? NO_SCREEN_READER : null);
 /** What an email test may be told besides its subject line, text, files and link. `seed` and `brand` are set here when it starts. */
 const EMAIL_FIELDS = ["preview", "fromName", "fromAddress", "format", "seed", "brand"];
 /** name@domain.tld, with letters of any language in the domain. */
@@ -388,6 +391,8 @@ export async function prepare(who: Who, input: StartInput, start: Start, resolve
   // The second group is 3 others from the same set, with faces of their own.
   const first = panel ? all : testPeople(all, i.count ?? defaults.visitorCount, i.quick === true), second = i.confirm ? confirmPeople(all, first) : [], faced = withFaces([...first, ...second]);
   if (i.confirm && !second.length) return bad("Confirming findings needs 3 more people from this group who aren’t in the test already. Choose fewer visitors or a bigger group.");
+  const unheard = who.place === "mac" || who.chat ? macRefusesPeople(faced, who) : null;
+  if (unheard) return bad(unheard);
   const setup: Setup = {
     url: subject ? SCENE_URL : url, mode, task: mode === "task" ? i.task.trim() : "", devices: i.devices, personas: faced.slice(0, first.length), signedIn: who.signedIn === true, spendLimit: limit,
     ...(who.chat ? { visitorModel: `chat/${who.chat}`, reportModel: `chat/${who.chat}`, prepareModel: `chat/${who.chat}`, parallelVisitors: 1 }
@@ -579,6 +584,8 @@ export async function retest(who: { token: string; team: TeamId; source: Source;
   const refused = before.setup.subject && (chat || stored.place === "mac") ? macRefuses(kindOf(before.setup), by) : null;
   if (refused) return bad(refused);
   const hit = before.visits.filter((v) => f.visitors.includes(v.id)).slice(0, 10), others = before.visits.filter((v) => !hit.includes(v)), chosen = [...hit, ...others.slice(0, Math.max(0, 3 - hit.length))];
+  const unheard = chat || stored.place === "mac" ? macRefusesPeople(chosen.map((v) => v.persona), by) : null;
+  if (unheard) return bad(unheard);
   // On credit after a chat app: the team's own models. With a chat app: that app does all of it, one visitor at a time.
   const use = !chat && made ? (await cloud("models.ofTeam", { token: who.token, team: who.team })).use : null;
   const models = chat ? { visitorModel: `chat/${chat}`, reportModel: `chat/${chat}`, prepareModel: `chat/${chat}`, parallelVisitors: 1 }

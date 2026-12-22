@@ -27,6 +27,8 @@ export function pageMaps(run: Run): PageMap[] {
   if (kindOf(run.setup).rotates) return [];
   const home = hostOf(run.setup.url), maps = new Map<string, PageMap & { seen: Map<string, number>; at: { name: string; top: number; height: number }[] }>();
   for (const v of completed(run)) v.steps.forEach((s, i) => {
+    // Someone who heard the page saw none of it.
+    if (s.heard !== undefined) return;
     const size = viewport(v.device), before = v.steps[i - 1];
     // Older tests didn't keep the scroll position. Only a page that has just opened is known to be at its top.
     const known = s.scrolled !== undefined && s.windowHeight !== undefined, fresh = !before || (before.url !== s.url && before.act.action !== "back");

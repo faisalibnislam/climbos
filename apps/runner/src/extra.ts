@@ -1,12 +1,10 @@
 // Collects what the ungraded checks need. Each part may fail on its own: a check that couldn't be made is left out, and the test goes on.
-import { readFileSync } from "node:fs";
-import { createRequire } from "node:module";
 import { extraScripts, ruledElsewhere, text, type Extra, type Facts } from "@climbos/engine";
 import type { Browser as Engine } from "playwright";
 import { CloudBrowser } from "./browser.ts";
+import { axe } from "./heard.ts";
 import { fetchText, resolve, type Proxy, type Reach } from "./net.ts";
 
-const axe = readFileSync(createRequire(import.meta.url).resolve("axe-core/axe.min.js"), "utf8");
 type Rule = NonNullable<Extra["rules"]>[number];
 
 /** One page after another, while the browser is there anyway. */
