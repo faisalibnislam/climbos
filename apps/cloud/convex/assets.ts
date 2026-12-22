@@ -6,11 +6,11 @@ import { internal } from "./_generated/api";
 import { internalMutation, internalQuery } from "./_generated/server";
 import { caller, member } from "./access";
 import { DAY, fail } from "./lib";
-import { EMAILS, FETCHED_MIMES, MAX_SIZE, MIMES, mimeOf, NOTES, UNKNOWN } from "./uploads";
+import { DOCS, EMAILS, FETCHED_MIMES, MAX_SIZE, MIMES, mimeOf, NOTES, UNKNOWN } from "./uploads";
 
 export { MAX_SIZE, MIMES };
-/** What the web server reads itself before a test starts. A PDF is only ever read by the runner. */
-const READ_AT_START = [...EMAILS, ...FETCHED_MIMES, "video/mp4", "video/quicktime"];
+/** What the web server reads itself before a test starts. */
+const READ_AT_START = [...EMAILS, ...DOCS, ...FETCHED_MIMES, "video/mp4", "video/quicktime"];
 
 /** A place to send one file. Whoever may start a test: members and up, or a key or app with runs:write. */
 export const uploadUrl = internalMutation({
@@ -57,8 +57,8 @@ export const info = internalQuery({
 });
 
 /**
- * Links to the team's own email files (.eml or HTML), pictures and videos, for the web server to read once when a test starts:
- * an email for its words, a picture or a video for its size.
+ * Links to the team's own email files (.eml or HTML), documents (PDF, PowerPoint, Word), pictures and videos, for the web server to read once when a test starts:
+ * an email for its words, a document to see that it is one, a picture or a video for its size.
  * Whoever may start a test asks. Any other file, or another team's, is left out.
  */
 export const sources = internalQuery({
