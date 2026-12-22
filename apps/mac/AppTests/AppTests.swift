@@ -131,7 +131,8 @@ import WebKit
 
     /// Without the system's window: the tests open none.
     @Test func connectAnswersWhenItsWindowClosesAndASecondOneSaysItIsOpen() async throws {
-        let consent = URL(string: "https://accounts.google.com/o/oauth2/v2/auth?state=m.a%26b")!
+        func start(_ state: String) -> URL { URL(string: "https://accounts.google.com/o/oauth2/v2/auth?state=\(state)")! }
+        let consent = start("m.a%26b")
         var opened: [URL] = [], shown = 0, close: ConnectWindow.Finished?
         let connect = ConnectWindow(begin: { url, finished in opened.append(url); close = finished; return true }, forward: { shown += 1 })
         func problem(_ url: URL) async -> String? { do { _ = try await connect.ask(url, in: nil); return nil } catch { return error.localizedDescription } }
@@ -139,14 +140,16 @@ import WebKit
         for no in ["https://evil.test/?state=m.a", "https://accounts.google.com/", "https://accounts.google.com/?state="] { #expect(await problem(URL(string: no)!) == "climbOS can’t connect an account at that address.", "\(no)") }
         #expect(opened.isEmpty && shown == 0)
 
-        for (back, path) in [("climbos://connect?state=m.a%26b&code=c", "/link/finish"), ("climbos://connect?state=m.b&code=c", "/app/settings/accounts"), (nil, nil)] as [(String?, String?)] {
+        for (state, back, path) in [("m.1", "climbos://connect?state=m.1&code=c", "/link/finish"), ("m.2", "climbos://connect?state=m.b&code=c", "/app/settings/accounts"), ("m.3", nil, nil)] as [(String, String?, String?)] {
             close = nil; shown = 0
-            let answer = Task { try await connect.ask(consent, in: nil) }
+            let answer = Task { try await connect.ask(start(state), in: nil) }
             while close == nil { await Task.yield() }
-            #expect(await problem(consent) == "The window to connect an account is already open." && shown == 1)
+            #expect(await problem(start(state)) == "The window to connect an account is already open." && shown == 1)
             close?(back.flatMap { URL(string: $0) }, back == nil ? ASWebAuthenticationSessionError(.canceledLogin) : nil)
             close?(nil, ASWebAuthenticationSessionError(.canceledLogin))  // a second call from the system changes nothing
             #expect(try await answer.value?.path() == path)
+            // A click just as the window closed arrives late: the old address isn't opened again.
+            #expect(await problem(start(state)) == "That window has closed. Connect again.")
         }
         #expect(opened.count == 3)
         // One that doesn't open says so, its late call changes nothing, and Connect works again.

@@ -3,8 +3,8 @@
 import { useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { call, refresh, useAct, useData, type Answer } from "@/lib/call";
-import { connectOnMac, forget, useConnecting, useEnded, useForgetOnLeaving } from "@/lib/connecting";
-import { homeOf, MOST, NAME, PROBLEMS, READS_WHAT, REMOVE_AT, type Provider } from "@/lib/connect";
+import { connectOnMac, forget, useConnecting, useEnded, useReadHere } from "@/lib/connecting";
+import { homeOf, MOST, NAME, PROBLEMS, problemTone, READS_WHAT, REMOVE_AT, type Provider } from "@/lib/connect";
 import { day } from "@/lib/format";
 import { useMac, useMacInfo } from "@/lib/mac";
 import { Button, Card, Check, Confirm, Copy, Icon, Notice, Pad, Row, Tag, textLink, Waiting } from "@/ui/kit";
@@ -36,7 +36,7 @@ export function Connections() {
   // What the address said is over once the person does something here.
   const [acted, setActed] = useState(false), moved = acted && !late, [gone, setGone] = useState<Linked | null>(null);
   const came = q.get("connected") ?? "", back = !moved && Object.hasOwn(NAME, came) ? (came as Provider) : null, to = q.get("team"), here = !to || to === team, problem = moved ? null : problemIn(q);
-  useForgetOnLeaving();
+  useReadHere();
   // The team they had open may have changed while they were at the provider.
   const other = back && !here ? me.teams.find((t) => t.id === to) : undefined, { data: theirs } = useData("connections.list", other ? { team: other.id } : null);
   if (!may) return null;
@@ -46,7 +46,7 @@ export function Connections() {
   const old = mac && info !== undefined && !info?.connect, ready = !mac || info?.connect === true;
   return (
     <>
-      {problem && <Notice text={problem} tone={["cancelled", "session"].includes(q.get("problem") ?? "") ? "amber" : "red"} />}
+      {problem && <Notice text={problem} tone={problemTone(q.get("problem") ?? "")} />}
       {connected && <Notice tone="sage" text={`${NAME[back]} is connected.`} />}
       {back && other && theirs?.some((r) => r.provider === back && !r.ended) && <Notice tone="sage" text={`${NAME[back]} is connected in ${other.name}, the team you started from. Switch to it to see the account.`} />}
       {gone && <div className="flex flex-col gap-2"><Notice tone="sage" text={gone.ended ? `climbOS has forgotten ${gone.label}.` : `climbOS has stopped using ${gone.label}, and asks ${homeOf(gone.provider)} to end its access.`} /><p className="text-meta text-fg-2">To be sure, remove climbOS in <RemoveThere provider={gone.provider} />.</p></div>}

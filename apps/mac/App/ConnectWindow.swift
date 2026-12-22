@@ -9,6 +9,8 @@ import AuthenticationServices
     private weak var window: NSWindow?
     /// The page's question, answered once: when the window closes.
     private var asked: (attempt: UUID, answer: CheckedContinuation<URL?, any Error>)?
+    /// The starts whose window has closed. A click that arrives just after it closed must not open the old address again.
+    private var closed: Set<String> = []
     private let begin: (@MainActor (URL, @escaping Finished) -> Bool)?, forward: @MainActor () -> Void
 
     /// The tests pass their own `begin` and `forward`, so that they open no window.
@@ -20,11 +22,16 @@ import AuthenticationServices
     func ask(_ url: URL, in window: NSWindow?) async throws -> URL? {
         guard Self.allowed(url), let state = Self.value("state", in: url) else { throw Problem("climbOS can’t connect an account at that address.") }
         if asked != nil { forward(); throw Problem("The window to connect an account is already open.") }
+        guard !closed.contains(state) else { throw Problem("That window has closed. Connect again.") }
         self.window = window
         let attempt = UUID()
         return try await withCheckedThrowingContinuation { answer in
             asked = (attempt, answer)
-            let done = Self.finished(state: state) { [weak self] page in self?.end(attempt, .success(page)) }
+            let done = Self.finished(state: state) { [weak self] page in
+                guard let self, asked?.attempt == attempt else { return }
+                closed.insert(state)
+                end(attempt, .success(page))
+            }
             if !(begin ?? open)(url, done) { end(attempt, .failure(Problem("The window to connect the account couldn’t be opened. Try again."))) }
         }
     }
