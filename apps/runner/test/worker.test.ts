@@ -16,7 +16,7 @@ vi.mock("@climbos/errors/node", () => errors);
 
 type Any = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 /** The parts of the cloud a runner sees, in memory. Money works as in apps/cloud. */
-async function fakeCloud(o: { /** The ad side of an ad-to-page test, as the cloud hands it over with every claim. */ ad?: { body: string; visits: string[] }; leanings?: { area: string; useful: number; notUseful: number }[]; balance?: number; limit?: number; visitors?: number; /** People in a second group that confirms the findings. */ confirm?: number; model?: string; url: string }) {
+async function fakeCloud(o: { /** The ad side of an ad-to-page test, as the cloud hands it over with every claim. */ ad?: { body: string; visits: string[] }; /** The same for a later step of a campaign. */ before?: { body: string; visits: string[] }; leanings?: { area: string; useful: number; notUseful: number }[]; balance?: number; limit?: number; visitors?: number; /** People in a second group that confirms the findings. */ confirm?: number; model?: string; url: string }) {
   const everyone = personas.filter((p) => p.need === "none"), people = everyone.slice(0, o.visitors ?? 1), second = o.confirm ? everyone.slice(people.length, people.length + o.confirm) : [];
   const who = o.model ?? "claude-opus-5-5", run = newRun("0D9F2C4E-1111-4222-8333-000000000001", { url: o.url, mode: "blind", task: "", devices: "desktop", personas: people, signedIn: false, spendLimit: 5, visitorModel: who, reportModel: who, prepareModel: o.model, parallelVisitors: 2, ...(second.length ? { confirm: { personas: second } } : {}) });
   const files = await server(() => ({ type: "application/json", body: '{"storageId":"f1"}' }));
@@ -31,7 +31,7 @@ async function fakeCloud(o: { /** The ad side of an ad-to-page test, as the clou
       Object.assign(db, { status: "running", lease: `lease${++db.leases}` });
       const command = db.command;
       db.command = null;
-      return { lease: db.lease, uuid: run.id, body: db.body, visits: [...db.visits].map(([visit, body]) => ({ visit, body })), command, previous: null, ad: o.ad ?? null, leanings: o.leanings ?? [] };
+      return { lease: db.lease, uuid: run.id, body: db.body, visits: [...db.visits].map(([visit, body]) => ({ visit, body })), command, previous: null, ad: o.ad ?? null, before: o.before ?? null, leanings: o.leanings ?? [] };
     },
     "runs.beat": () => { const command = db.command; db.command = null; return { command, limit: db.limit, charged: db.charged }; },
     "runs.letGo": (a) => { Object.assign(db, { status: a.paused ? "paused" : "queued", lease: "" }); },

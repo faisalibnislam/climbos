@@ -31,7 +31,21 @@ const allLoopback = (list: readonly string[]) => list.length > 0 && list.every((
  * the router or another machine at home. A site on this Mac itself is often made of several names, such as shop.test with its styles on
  * localhost:5173, so when `host` was only ever this Mac, every name that is only this Mac opens too. Never set on climbOS servers.
  */
-export type Reach = { allowPrivate?: boolean; host?: string; found?: readonly string[]; /** Asked before each address of a site that isn't the team's own, redirects included. Anything but "yes" isn't opened. */ may?: (address: string) => Promise<"yes" | "no" | "unknown"> };
+export type Reach = { allowPrivate?: boolean; host?: string; found?: readonly string[]; /** Asked before each address of a site that isn't the team's own, redirects included. Anything but "yes" isn't opened. */ may?: (address: string) => Promise<"yes" | "no" | "unknown">; /** Ends a read when the test is stopped. */ signal?: AbortSignal };
+/** The most seconds one read may take in all. A server that keeps sending a little is never silent, so waiting for silence alone could last for ever. */
+const MOST_SECONDS = 30;
+/** Does something that ends after `seconds` or when `stop` says so, whichever comes first. `work` gets the signal to let go of what it holds. */
+async function within<T>(seconds: number, stop: AbortSignal | undefined, work: (signal: AbortSignal) => Promise<T>): Promise<T> {
+  const signal = AbortSignal.any([AbortSignal.timeout(seconds * 1000), ...(stop ? [stop] : [])]);
+  return await until(signal, work(signal));
+}
+/** Waits for `work` until `signal` ends the wait. The work itself goes on. */
+export async function until<T>(signal: AbortSignal | undefined, work: Promise<T>): Promise<T> {
+  if (!signal) return await work;
+  let end = () => {};
+  try { return await Promise.race([work, new Promise<never>((_, fail) => { end = () => fail(signal.reason as Error); if (signal.aborted) end(); else signal.addEventListener("abort", end, { once: true }); })]); }
+  finally { signal.removeEventListener("abort", end); }
+}
 class Closed extends Error {}
 const welcome = async (url: URL, { may }: Reach) => { if (may && (await may(url.href)) !== "yes") throw new Closed(); };
 const plainName = (host: string) => host.replace(/^\[|\]$/g, "").replace(/\.$/, "").toLowerCase();
@@ -160,19 +174,19 @@ async function connect(list: LookupAddress[], port: number): Promise<net.Socket>
 
 /** A link's final status, following redirects. 0 means no answer, and -1 that the site asks not to be visited there, so nobody looked. Every hop is checked. */
 export async function linkStatus(address: string, agent: string, reach: Reach = {}): Promise<number> {
-  const once = async (method: string, url: URL): Promise<{ status: number; next?: string }> => {
+  const once = (method: string, url: URL): Promise<{ status: number; next?: string }> => within(MOST_SECONDS, reach.signal, async (signal) => {
     await welcome(url, reach);
     const port = Number(url.port || (url.protocol === "https:" ? 443 : 80));
     if (!/^https?:$/.test(url.protocol) || !portAllowed(port)) return { status: 0 };
     const to = await answering(await resolve(url.hostname, reach), port, reach);
     return await new Promise((done, fail) => {
-      const r = (url.protocol === "https:" ? https : http).request({ host: to!.address, family: to!.family, port, method, path: url.pathname + url.search, servername: net.isIP(url.hostname) ? undefined : url.hostname, headers: { host: url.host, "user-agent": agent, accept: "*/*" }, timeout: 15_000 }, (a) => {
+      const r = (url.protocol === "https:" ? https : http).request({ host: to!.address, family: to!.family, port, method, path: url.pathname + url.search, servername: net.isIP(url.hostname) ? undefined : url.hostname, headers: { host: url.host, "user-agent": agent, accept: "*/*" }, timeout: 15_000, signal }, (a) => {
         a.destroy(); // the status is enough
         done({ status: a.statusCode ?? 0, next: a.headers.location });
       });
       r.on("timeout", () => r.destroy(new Error("Timed out"))).on("error", fail).end();
     });
-  };
+  });
   for (const method of ["HEAD", "GET"]) {
     try {
       let url = new URL(address), answer = await once(method, url);
@@ -183,9 +197,9 @@ export async function linkStatus(address: string, agent: string, reach: Reach = 
   return 0;
 }
 
-/** A page as the server sends it, before any script runs. Follows redirects and checks every hop. Null without an answer. */
-export async function fetchText(address: string, agent: string, reach: Reach = {}, most = 2_000_000): Promise<{ status: number; headers: Record<string, string>; text: string } | null> {
-  try {
+/** A page as the server sends it, before any script runs. Follows redirects and checks every hop. Null without an answer, or without a whole one after `seconds`. */
+export async function fetchText(address: string, agent: string, reach: Reach = {}, most = 2_000_000, seconds = MOST_SECONDS): Promise<{ status: number; headers: Record<string, string>; text: string } | null> {
+  return await within(seconds, reach.signal, async (signal) => {
     let url = new URL(address);
     for (let hops = 0; hops < 8; hops++) {
       await welcome(url, reach);
@@ -193,7 +207,7 @@ export async function fetchText(address: string, agent: string, reach: Reach = {
       if (!/^https?:$/.test(url.protocol) || !portAllowed(port)) return null;
       const to = await answering(await resolve(url.hostname, reach), port, reach);
       const at = url, answer = await new Promise<{ status: number; next?: string; headers: Record<string, string>; text: string }>((done, fail) => {
-        const r = (at.protocol === "https:" ? https : http).request({ host: to!.address, family: to!.family, port, method: "GET", path: at.pathname + at.search, servername: net.isIP(at.hostname) ? undefined : at.hostname, headers: { host: at.host, "user-agent": agent, accept: "text/html,*/*", "accept-encoding": "identity" }, timeout: 15_000 }, (a) => {
+        const r = (at.protocol === "https:" ? https : http).request({ host: to!.address, family: to!.family, port, method: "GET", path: at.pathname + at.search, servername: net.isIP(at.hostname) ? undefined : at.hostname, headers: { host: at.host, "user-agent": agent, accept: "text/html,*/*", "accept-encoding": "identity" }, timeout: 15_000, signal }, (a) => {
           const parts: Buffer[] = []; let size = 0;
           const end = () => done({ status: a.statusCode ?? 0, next: a.headers.location, headers: Object.fromEntries(Object.entries(a.headers).map(([k, v]) => [k, String(v)])), text: Buffer.concat(parts).toString("utf8") });
           a.on("data", (p: Buffer) => { size += p.length; parts.push(p); if (size > most) { a.destroy(); end(); } }).on("end", end).on("error", fail);
@@ -203,6 +217,6 @@ export async function fetchText(address: string, agent: string, reach: Reach = {
       if (answer.status < 300 || answer.status >= 400 || !answer.next) return answer;
       url = new URL(answer.next, at);
     }
-  } catch { /* no answer */ }
-  return null;
+    return null;
+  }).catch(() => null);
 }

@@ -425,6 +425,31 @@ describe("what no runner can play", () => {
     expect(await message(t.mutation(i.studies.create, { ...ann, uuid: crypto.randomUUID(), host: "larkfield.example", date: Date.now(), source: "web", tests } as never))).toBe(NOT_YET);
     expect(await message(create(t, ann, subject("brandVoice"), { source: "mac", place: "mac" }))).not.toBe(NOT_YET);
   });
+  test("a test that was started and that no runner can play any more ends after a day with a reason, and its credit comes back once", async () => {
+    const t = start(), ann = await ready(t), at = Date.now(), one = await create(t, ann, subject("support")), other = await create(t, ann, subject("youtube")), c = await campaign(t, ann, subject("searchAd"));
+    const now = (uuid: string) => t.run(async (x) => (await x.db.query("runs").withIndex("by_uuid", (q) => q.eq("uuid", uuid)).unique())!), row = await now(one.uuid), balance = async () => (await t.run(async (x) => (await x.db.get(ann.team))!)).balance, before = await balance();
+    // A newer runner had begun it and paid for a call before it was rolled back.
+    await t.run(async (x) => {
+      await x.db.insert("usage", { team: ann.team, run: row._id, ref: "u1", model: "claude-opus-5-5", input: 1, output: 1, cacheRead: 0, cacheWrite: 0, cost: 2000, charge: 3000, customKey: false, at });
+      await x.db.patch(row._id, { charged: 3000 }); await x.db.patch(ann.team, { balance: before - 3000 });
+    });
+    const kinds = [...OLD, "searchAd"], later = async (hours: number) => { vi.setSystemTime(at + hours * 3600_000); return await claim(t, kinds); };
+    await t.run(async (x) => { await x.db.patch(c.ad._id, { status: "finished" }); });
+    await later(23);
+    expect((await now(one.uuid)).status).toBe("queued");
+    await claim(t, [...OLD, "youtube"].filter((k) => k !== "website")); // one that still plays the other
+    await later(25);
+    const why = "climbOS servers can’t play this type of test any more, so it ended before it was done. What it had cost is back in your credit.";
+    expect(await now(one.uuid)).toMatchObject({ status: "failed", headline: why, held: 0 });
+    expect(await balance()).toBe(before);
+    expect((await now(other.uuid)).status).toBe("queued");
+    expect((await c.sides()).slice(1).map((r) => r.status)).toEqual(["failed", "failed"]);
+    await later(26);
+    expect(await balance()).toBe(before);
+    expect((await t.run(async (x) => await x.db.query("ledger").collect())).filter((e) => e.kind === "refund").map((e) => e.amount)).toEqual([3000]);
+    await later(50);
+    expect((await now(other.uuid)).headline).toBe("climbOS servers can’t play this type of test any more, so it ended before it was done. It cost nothing.");
+  });
   test("a translated page goes only to a runner that says it can; an older one takes the next test", async () => {
     const t = start(), ann = await ready(t), page = await create(t, ann, german), other = await create(t, ann, site);
     expect((await claim(t, undefined))!.uuid).toBe(other.uuid);

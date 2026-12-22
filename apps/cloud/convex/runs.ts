@@ -10,6 +10,7 @@ import { leaningsOf } from "./votes";
 import { bodyOf, budget, changeBody, eraseBody, keepBody, some } from "./bodies";
 import { atLeast, caller, limit, member, membership, type Scope } from "./access";
 import { folderOf } from "./folders";
+import { post } from "./credits";
 import { announce } from "./hooks";
 import { endingsOf, NOBODY, NOBODY_CAME, stageBefore, waits, whoClicked, whoWentOn } from "./journeys";
 import { forget } from "./outcomes";
@@ -194,6 +195,8 @@ export async function canBePlayed(ctx: QueryCtx | MutationCtx, needs: string[]) 
   const at = lastSaid((await runnersRow(ctx))?.page);
   if (asked.some((k) => (at[k] ?? 0) < Date.now() - DAY)) fail("invalid", NOT_YET);
 }
+/** Which of LEARNED a test in line needs. The same as `needsOf` finds in a body, with the page and the emails of a campaign, which only a runner that knows sequences plays. */
+const neededBy = (run: Doc<"runs">) => LEARNED.filter((k) => k === (run.subject ?? "") || (k === "polite" && (byWatch(run) || run.polite)) || (k === "translated" && run.translated) || (k === "sequence" && run.relation === "campaign" && Boolean(run.side)));
 /** What these tests need a runner to play. */
 export const needsOf = (bodies: string[]): string[] => bodies.flatMap((b) => [subjectType(b) ?? "", ...(["translated", "polite"] as const).filter((k) => has(b, k))]);
 const titleOf = (body: string) => { const title = subjectTitle({ subject: subjectType(body), body }); return title === null ? {} : { title }; };
@@ -642,6 +645,15 @@ async function* inLine(ctx: MutationCtx, lost: Doc<"runs">[], spent: Spent) {
   yield* within(ctx.db.query("runs").withIndex("by_status", (q) => q.eq("place", "cloud").eq("status", "queued")), spent, READ.line, (n) => hiddenInLine(ctx, "waiting tests", n, spent), MOST_LOOK);
 }
 
+/** Said when a test was started and then no runner that can play it was left. */
+const NO_LONGER = "climbOS servers can’t play this type of test any more, so it ended before it was done.", BACK = "What it had cost is back in your credit.";
+/** Gives a team back what a test's calls have cost its credit, once. The calls stay on the books. False when they cost it nothing, as with the team's own key. */
+async function giveBack(ctx: MutationCtx, run: Doc<"runs">, spent: Spent): Promise<boolean> {
+  if (!run.charged) return false;
+  let paid = 0;
+  for await (const u of ctx.db.query("usage").withIndex("by_run", (q) => q.eq("run", run._id))) { count(spent, u); paid += u.charge; }
+  return paid > 0 && (await post(ctx, { team: run.team, ref: `unplayed:${run.uuid}`, kind: "refund", amount: paid, note: `A test of ${run.host} that couldn’t be played` }));
+}
 const DAY_IN_LINE = "No climbOS server that keeps to other websites’ rules was free for a day, so this test ";
 /** What a runner that doesn't say what it can play can play: every kind from before runners said so. */
 const FIRST_KINDS = ["website", "page", "newsletter", "coldEmail", "searchAd"];
@@ -649,7 +661,7 @@ const FIRST_KINDS = ["website", "page", "newsletter", "coldEmail", "searchAd"];
  * Hands the oldest waiting test to a runner, or one whose runner went silent. `kinds` is what this runner can play: the types of test,
  * "website" for one without a type, and "panel" for tests played by a panel. A campaign's page needs a runner that also plays "sequence": an older one
  * doesn't know who sent its visitors. A competitor watch's test, or any other polite one, needs one that says "polite": an older one would visit without asking robots.txt.
- * It waits a day for that, then ends. A translated page needs one that says "translated": an older one would test it as any other page. Any other test stays in line for a runner that can.
+ * It waits a day for that, then ends. So does any test that needs something no runner has said it plays for a day, such as after going back to an older runner. A translated page needs one that says "translated": an older one would test it as any other page. Any other test stays in line for a runner that can.
  */
 export const claim = internalMutation({
   args: { kinds: v.optional(v.array(v.string())) },
@@ -667,6 +679,9 @@ export const claim = internalMutation({
     // Sides known to be unfinished, so the step after one of them waits without another read. A side is in line before the step after it.
     const step = (run: Doc<"runs">, back = 0) => `${run.pair}/${(run.side ?? 0) - back}`;
     const open = new Set([...busy, ...paused].filter((r) => r.pair && !r.deletedAt).map((r) => step(r)));
+    /** Whether no runner has said within a day that it plays what a test needs. */
+    let said: Record<string, number> | null = null;
+    const unheard = async (run: Doc<"runs">) => { const needs = neededBy(run); if (!needs.length) return false; said ??= lastSaid((await runnersRow(ctx))?.page); return needs.some((k) => (said![k] ?? 0) < now - DAY); };
     // The step after a side that ends here ends in the same claim.
     const end = async (run: Doc<"runs">, why: string) => { await endPage(ctx, run, why, spent); open.delete(step(run)); };
     // When `busy` may have left some out, a team below its limit there is asked about once by itself.
@@ -695,8 +710,9 @@ export const claim = internalMutation({
         if (run.status === "running") {
           await ctx.db.patch(run._id, { status: "queued", lease: undefined, leaseUntil: undefined, updatedAt: now });
           busy.splice(busy.indexOf(run), 1);
-        } else if (byWatch(run) && run.updatedAt < now - DAY) {
-          await endPage(ctx, run, DAY_IN_LINE + (run.done || run.charged ? "stopped." : "didn’t start. It cost nothing."), spent);
+        } else if (run.updatedAt < now - DAY && (byWatch(run) || (await unheard(run)))) {
+          const back = await giveBack(ctx, run, spent), free = !run.charged && !run.done;
+          await end(run, byWatch(run) ? DAY_IN_LINE + (free ? "didn’t start. It cost nothing." : back ? `stopped. ${BACK}` : "stopped.") : NO_LONGER + (back ? ` ${BACK}` : free ? " It cost nothing." : ""));
           await noteAfter(ctx, run);
         }
         continue;

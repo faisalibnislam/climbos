@@ -59,12 +59,16 @@ async function serveScene(route: Route, scene: Scene, blocked: string[]) {
   return await route.fulfill({ status: 200, contentType: file.mime, headers, body: Buffer.from(file.bytes) });
 }
 
+/** The ways of asking that send nothing. */
+const READS = new Set(["GET", "HEAD", "OPTIONS"]);
 export class CloudBrowser implements Browser {
   crashed = false;
   /** The server's answer for the page on screen. */
   status = 200;
   /** What a site that isn't the team's own says about the page it was last sent to. Anything but "yes" means a page of the study's own is shown instead. */
   said: Said = "yes";
+  /** The language its pages are asked for, as WebKit asks: a page the runner fetches itself would ask for none. */
+  private speaks = "en-US,en;q=0.9";
   private hops = 0; private going = false; private explained: Request | null = null;
   readonly errors: string[] = [];
   private typed: string[] = [];
@@ -103,6 +107,11 @@ export class CloudBrowser implements Browser {
       const tab = await context.newPage();
       browser = new CloudBrowser(device, need, context, tab, proxy, scene, blocked);
       browser.listen();
+      if (manners && !scene) {
+        // WebKit makes de-DE of de, so it is asked rather than told.
+        const own = (await browser.run<string>("return navigator.languages[0]")) || locale, short = own.split("-")[0]!;
+        browser.speaks = own === short ? own : `${own},${short};q=0.9`;
+      }
       signal?.addEventListener("abort", () => void browser!.close().catch(() => {}), { once: true });
       signal?.throwIfAborted();
       return browser;
@@ -111,11 +120,11 @@ export class CloudBrowser implements Browser {
 
   /**
    * Opens a page of a site that isn't the team's own only when its robots.txt lets it, asking again at every redirect, and never sends a form.
-   * What a page is made of (pictures, scripts, other sites' frames) loads as it always does.
+   * What a page is made of (pictures, scripts, other sites' frames) loads as it always does, and what its scripts send isn't sent.
    */
   private async politely(route: Route, manners: Manners) {
     const r = route.request(), url = r.url();
-    if (!r.isNavigationRequest()) return await route.continue();
+    if (!r.isNavigationRequest()) return await (READS.has(r.method()) ? route.continue() : route.abort("blockedbyclient"));
     const main = r.frame() === this.tab.mainFrame(), show = (body: string, status = 200) => route.fulfill({ status, contentType: "text/html; charset=utf-8", body });
     if (main) { this.said = "yes"; this.going = false; }
     if (r.method() !== "GET" || new URL(url).search === NOT_SENT) { this.hops = 0; return await show(FORM_PAGE); }
@@ -124,12 +133,14 @@ export class CloudBrowser implements Browser {
     if (main) this.said = said;
     if (said !== "yes") { this.hops = 0; return await show(CLOSED_PAGE); }
     let answer;
-    try { answer = await route.fetch({ maxRedirects: 0, timeout: 45_000 }); }
+    try { answer = await route.fetch({ headers: { ...r.headers(), "accept-language": this.speaks }, maxRedirects: 0, timeout: 45_000 }); }
     catch (e) { if (main) { this.loadError = this.explain(url, e instanceof Error ? e.message : ""); this.explained = r; } return await route.abort("failed"); }
     const status = answer.status(), to = answer.headers().location;
     if (status < 300 || status > 399) { if (main) this.hops = 0; return await route.fulfill({ response: answer }); }
     if (!to || !URL.canParse(to, url) || ++this.hops > 10) { this.hops = 0; if (main) { this.loadError = "The site kept sending the visit elsewhere."; this.explained = r; } return await route.abort("failed"); }
     const next = new URL(to, url);
+    // An app's own link is no page. WebKit would wait for one that never comes.
+    if (!/^https?:$/.test(next.protocol)) { this.hops = 0; if (main) { this.loadError = this.explain(url, ""); this.explained = r; } return await route.abort("failed"); }
     if (!next.hash) next.hash = new URL(url).hash;
     if (main) this.going = true;
     await show(onward(next.href));

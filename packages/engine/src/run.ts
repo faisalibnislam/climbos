@@ -37,8 +37,10 @@ export class RunEngine {
   private saved = Promise.resolve();
   /** Set when the store stops taking writes, such as when another runner has the test. */
   private broken: unknown = null;
+  /** Set when the page was checked before a restart, until it is looked at again. */
+  private asks = false;
 
-  constructor(readonly run: Run, private tools: { brain: Brain; browsers: Browsers; audit: Auditor; store: Store; previous?: Run; /** What the team found useful, by finding area. */ leanings?: Leaning[] }) {}
+  constructor(readonly run: Run, private tools: { brain: Brain; browsers: Browsers; audit: Auditor; /** For a test that goes on after its page was checked: throws when nobody may be sent there any more. */ again?: (setup: Setup, signal: AbortSignal) => Promise<void>; store: Store; previous?: Run; /** What the team found useful, by finding area. */ leanings?: Leaning[] }) {}
 
   // Control
 
@@ -153,6 +155,7 @@ export class RunEngine {
       }
       run.site = site;
     }
+    else this.asks = true;
     await this.askFor(run.visits);
     await this.at({ stage: "visiting" });
     signal.throwIfAborted();
@@ -195,6 +198,7 @@ export class RunEngine {
     const { run } = this, { signal } = this.visitors;
     // After a restart, visitors who finished or failed stay as they are.
     const waiting = list.filter((v) => !isComplete(v) && !("failed" in v.status));
+    if (this.asks && waiting.length) { await this.tools.again?.(run.setup, signal); this.asks = false; }
     const put = (v: Visit) => { const n = list.findIndex((x) => x.id === v.id); list[n] = v; keep(v); };
     let fatal: unknown = null;
     const worker = async () => {

@@ -273,11 +273,12 @@ export async function emailFrom(subject: Subject, files: SceneFile[]): Promise<E
 
 /** Said when one email of a sequence can't be read. The others are nothing without it. */
 export const unreadEmail = (name: string) => `The email “${cutText(name, 60)}” couldn’t be read. Start a new test.`;
-/** The emails of a sequence, in order. Each keeps its own subject line: what the sequence is called is nobody's. */
+/** The emails of a sequence, in order. Each keeps its own subject line, or the one typed beside a file that has none: what the sequence is called is nobody's. */
 export async function emailsFrom(subject: Subject, files: SceneFile[]): Promise<Email[]> {
   const { preview: _, ...fields } = subject.fields;
-  return await Promise.all(readSeries(subject).emails.map(async (f) => {
-    try { return await emailFrom({ ...subject, title: "", text: undefined, files: [f], fields }, files.filter((x) => x.name === f.name)); }
+  const { emails, subjects } = readSeries(subject);
+  return await Promise.all(emails.map(async (f, i) => {
+    try { return await emailFrom({ ...subject, title: subjects[i] ?? "", text: undefined, files: [f], fields }, files.filter((x) => x.name === f.name)); }
     catch { throw new Error(unreadEmail(f.name)); }
   }));
 }
