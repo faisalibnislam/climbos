@@ -2,8 +2,9 @@
 import "server-only";
 import { landing } from "@climbos/cloud/same";
 import type { Result } from "@climbos/cloud/client";
-import { faceOf, faceUrl, inLanguage, journey, journeyHtml, languages, phrases, reportHtml, slidesHtml, versusHtml, type Brand, type ReportPart, type Run } from "@climbos/engine";
+import { campaign, campaignHtml, faceOf, faceUrl, inLanguage, journey, journeyHtml, languages, phrases, reportHtml, slidesHtml, versusHtml, type Brand, type ReportPart, type Run } from "@climbos/engine";
 import { AD_UNFINISHED } from "@climbos/cloud/journeys";
+import { brokenParts } from "@/lib/campaign";
 import { isOver, journeyNow } from "@/lib/journey";
 import { namesOfSides } from "@/lib/side-names";
 import { cloud, CloudError, env } from "./cloud";
@@ -83,8 +84,8 @@ export async function textsOf(who: Who, uuid: string, language: string) {
   return { known, missing: [...all].filter((t) => !Object.hasOwn(known, t)) };
 }
 /** Both sides of a comparison. An ad and its page are ready once the ad test has finished and the page’s test is over, with or without a report: when nobody clicked, that is the result. */
-export async function pairOf(who: Who, pair: string) {
-  const [a, b, ...more] = await cloud("runs.pair", { ...who, pair });
+export async function pairOf(who: Who, pair: string, rows?: Result<"web", "runs.pair">) {
+  const [a, b, ...more] = rows ?? (await cloud("runs.pair", { ...who, pair }));
   if (a?.relation === "adToPage") {
     if (!b) throw new CloudError("invalid", "One of the two tests was deleted. Read the report of the other one instead.");
     if (isOver(a) && a.status !== "finished") throw new CloudError("invalid", AD_UNFINISHED);
@@ -100,8 +101,19 @@ function brokeOff(ad: Run, page: Run, [a, b]: Awaited<ReturnType<typeof pairOf>>
   const now = journeyNow(a, b, journey(ad, page)?.clicked ?? null);
   return now?.state === "stopped" ? [now.text, now.more].filter(Boolean).join(" ") : undefined;
 }
+/** A whole campaign as a file, once its ad test has finished and the two after it are over, with or without a report: where people stopped is the result. */
+async function exportCampaign(who: Who, rows: Result<"web", "runs.pair">) {
+  const [ad, page, emails] = [0, 1, 2].map((n) => rows.find((r) => r.side === n));
+  if (!ad || !page || !emails) throw new CloudError("invalid", "One of the three tests was deleted. Read the reports of the others instead.");
+  if (isOver(ad) && ad.status !== "finished") throw new CloudError("invalid", AD_UNFINISHED);
+  if (![ad, page, emails].every(isOver)) throw new CloudError("invalid", "The numbers are ready when all three tests are over.");
+  const [a, b, c] = [assemble(ad), assemble(page), assemble(emails)], [brand, face] = await Promise.all([cloud("shares.brand", who).then(brandOf), facesOf(a)]);
+  return { html: campaignHtml(a, b, c, { host: ad.host, brand, face, broke: brokenParts(campaign(a, b, c), page, emails) }), host: ad.host };
+}
 export async function exportPair(who: Who, pair: string) {
-  const { a, b, more, relation, host, sides, counted, names } = await pairOf(who, pair), [brand, face] = await Promise.all([cloud("shares.brand", who).then(brandOf), facesOf(a)]);
+  const rows = await cloud("runs.pair", { ...who, pair });
+  if (rows[0]?.relation === "campaign") return await exportCampaign(who, rows);
+  const { a, b, more, relation, host, sides, counted, names } = await pairOf(who, pair, rows), [brand, face] = await Promise.all([cloud("shares.brand", who).then(brandOf), facesOf(a)]);
   return { html: relation === "adToPage" ? journeyHtml(a, b, { host, brand, face, broke: brokeOff(a, b, sides) }) : versusHtml(a, b, relation, { brand, face, more, counted, names }), host };
 }
 export async function pdfOf(html: string) {

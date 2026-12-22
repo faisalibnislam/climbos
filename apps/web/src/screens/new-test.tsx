@@ -25,6 +25,7 @@ import { splitLimit } from "@/lib/subject-lines";
 import { afterStart, fromLink, fromWatch, macPlaysMore, macPlaysConfirm, macPlaysPanels, macSays, macUnheard, offersConfirm, offersMac, waitsForMac, pageOf, pickType, subjectStart, TypePicker } from "./new-test-types";
 import { edited } from "@/lib/templates";
 import { noteStart } from "./start-note";
+import { asCampaign, CampaignEntry, CampaignForm, ELSEWHERE } from "./new-test-campaign";
 import { isInbox, SubjectForm, subjectWhy } from "./new-test-email";
 import { AdForm, isSerp, StartState, testsLanding } from "./new-test-ad";
 import { SocialForm } from "./new-test-social";
@@ -73,7 +74,7 @@ export function NewTest() {
 }
 function Starting() {
   const { team, me } = useApp(), router = useRouter(), q = useSearchParams(), { sets } = useSets(), { data: t } = useData("teams.get", { team }), { data: credit } = useData("credits.balance", { team });
-  const [d, setD] = useState<Draft>(() => { if (q.get("repeat") === "week" && draft.now.repeat === "once") draft.now = { ...draft.now, repeat: "week" }; const live = q.get("versions"), preview = q.get("with"); if (live && preview) draft.now = fromLink(draft.now, live, preview); draft.now = fromWatch(draft.now, { watch: q.get("watch"), type: q.get("type"), site: q.get("site") }); return draft.now; }), { busy: working, error, setError, act } = useAct();
+  const [d, setD] = useState<Draft>(() => { if (q.get("repeat") === "week" && draft.now.repeat === "once") draft.now = { ...draft.now, repeat: "week", campaign: undefined }; const live = q.get("versions"), preview = q.get("with"); if (live && preview) draft.now = fromLink(draft.now, live, preview); draft.now = fromWatch(draft.now, { watch: q.get("watch"), type: q.get("type"), site: q.get("site") }); return draft.now; }), { busy: working, error, setError, act } = useAct();
   // Still busy while the next page opens, so a second press can't start the test twice.
   const [leaving, leave] = useTransition(), busy = working || leaving, go = (to: string) => leave(() => router.push(to));
   const [custom, setCustom] = useState(false), [adjusting, setAdjusting] = useState(false), mcp = useLocalMcp(), [chatApp, setChatApp] = useChatApp(), [byChat, setByChat] = useState(false);
@@ -155,6 +156,7 @@ function Starting() {
   // A search ad can take half a minute to start, and so can reading a video or a document, or opening a landing page.
   const slow = Boolean(serp || scene || docs || more);
   const label = busy ? (scheduled ? "Saving…" : "Starting…") : scheduled ? "Schedule tests" : two ? (sites > 2 ? `Start ${sites} tests` : "Start both tests") : landing ? "Start both tests" : compared ? `Start ${versions} tests` : quick ? "Start quick check" : many ? `Start ${picked.length} tests` : "Start test";
+  if (d.campaign) return <CampaignForm d={d} set={set} />;
   return (
     <>
       <PageHeader width={WIDE} title="New test" subtitle={serp ? "Simulated searchers meet your ad on a results page and tell you what they think" : looks ? `Simulated ${words.many} ${looks.does} and tell you what they think` : page ? `Simulated ${words.many} ${inbox ? "find" : "read"} your ${typeLook(page.type).title.toLowerCase()}${inbox ? " in their inbox" : ""} and tell you what they think` : "Simulated visitors explore your website and tell you what they think"}>
@@ -171,7 +173,8 @@ function Starting() {
           {error && !slow && <Notice text={error} />}
           {broke && <Notice tone="amber" text={me.staff ? "This team has no credit. Give it some in Admin, or choose that climbOS pays." : "This team has no credit left. Ask climbOS for more."}>{me.staff && <Link href="/app/admin" className="font-medium underline underline-offset-2">Open Admin</Link>}</Notice>}
           {watch && <div className="flex items-center justify-between gap-3 rounded-card border border-line-2 bg-surface px-4 py-2"><p>For your watch on {watched}.</p><IconButton name="xmark" kind="ghost" title="Leave it out of the watch" className="!h-7 !w-7" onClick={() => set({ watch: undefined })} /></div>}
-          <section className="flex flex-col gap-2"><h2 className="text-section-title">What to test</h2><TypePicker value={page?.type ?? "website"} onChange={(type) => set({ ...pickType(draft.now, type), ...(type !== "website" && !opensPage(type) && !draft.now.address.trim() && lastProject ? { address: `https://${lastProject}` } : {}) })} /></section>
+          <section className="flex flex-col gap-2"><h2 className="text-section-title">What to test</h2><TypePicker value={page?.type ?? "website"} onChange={(type) => set({ ...pickType(draft.now, type), ...(type !== "website" && !opensPage(type) && !draft.now.address.trim() && lastProject ? { address: `https://${lastProject}` } : {}) })} />
+            <CampaignEntry on={false} why={chat ? ELSEWHERE.chat : onMac ? ELSEWHERE.mac : null} onChoose={() => set(asCampaign(draft.now))} /></section>
           {page && serp ? <AdForm d={d} set={set} here={here} chat={chat !== null} landing={landing} /> : looks ? <looks.Form key={type} d={d} set={set} {...(type === "jobPost" ? { chat: chat !== null } : {})} team={team} add={(files, into) => addFiles(team, files, into)} remove={removeFile} retry={(key) => retryFile(team, key)} /> : page ? <SubjectForm d={d} set={set} add={(files) => addFiles(team, files)} remove={removeFile} retry={(key) => retryFile(team, key)} /> : <>
           <section className="flex flex-col gap-2"><h2 className="text-section-title">Kind of test</h2><Tiles<Kind> label="Kind of test" value={d.kind} onChange={(kind) => set({ kind, limit: null })} options={panel ? KINDS.filter((k) => k.id !== "quick") : KINDS} /></section>
           <section className="flex flex-col gap-2">

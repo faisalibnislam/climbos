@@ -15,6 +15,7 @@ import { adShare, pageCost, writingCost } from "@/lib/ad-limits";
 import { NO_TASK } from "@/lib/doc-words";
 import { ADDRESS, BAD_SENDER, gapsOf, languageTrouble, moreTrouble, MOST_NAMED, NO_MORE, NO_SENDER, NO_TASK_HERE, noReaders, noSubject, NOT_IN_CHAT } from "@/lib/more-words";
 import { adLines, adTrouble, canRewriteAd, NOT_REWRITABLE_AD, rewritableAd, type AdLines } from "@/lib/ad-lines";
+import { campaignStart, type CampaignInput } from "./campaign-start";
 import { cloud, CloudError } from "./cloud";
 import { docChecked, docSubject, docWritten } from "./doc-start";
 import { fetchImages, picturesOf } from "./email-images";
@@ -133,7 +134,7 @@ async function keep(who: { token: string; team: NonNullable<TeamId> }, file: { b
   return await cloud("assets.add", { token: who.token, team: who.team, file: stored as never, name: file.name, mime: file.mime, size: file.bytes.byteLength });
 }
 /** A subject as asked for, with every check that needs no network. */
-function subjectShape(asked: StartInput["subject"]) {
+export function subjectShape(asked: StartInput["subject"]) {
   const found = startInput.shape.subject.safeParse(asked);
   if (!found.success) return bad(readable(found.error));
   const s = found.data;
@@ -173,7 +174,7 @@ const MOST_EMAIL = 10 * 1024 * 1024;
 const LINK_SECONDS = 30;
 const EXTENSIONS: Record<string, string> = { "image/png": "png", "image/jpeg": "jpg", "image/gif": "gif", "image/webp": "webp" };
 /** A search ad's subject, with what its results page cost and where it came from. */
-async function adStart(who: Who, input: StartInput, model: string | undefined, kept?: Kept): Promise<AdStart> {
+export async function adStart(who: Who, input: StartInput, model: string | undefined, kept?: Kept): Promise<AdStart> {
   const team = who.team ?? (await cloud("models.ofTeam", { token: who.token, team: null })).team;
   return await adSubject({ token: who.token, team, ...(who.chat ? { chat: who.chat } : {}) }, input, subjectShape(input.subject)!.s, model, kept);
 }
@@ -232,7 +233,7 @@ async function moreStart(who: Who, input: StartInput, gate: Gate | undefined, at
 const sceneStart = (who: Who, input: StartInput, gate: Gate | undefined, at: { host: string; tests: number }, model?: string): Promise<Started> =>
   isMore(input.subject?.type) ? moreStart(who, input, gate, at, model) : docScene(input.subject?.type as Subject["type"]) ? docStart(who, input, gate, at, model) : socialStart(who, input, gate, at);
 /** Puts a subject into its test. A live prototype is played at its own address, everything else on the scene's. */
-const placed = (setup: Setup, subject: Subject, devices: Devices): void => { Object.assign(setup, { subject, devices, url: KINDS[subject.type]?.live?.(subject) ? subject.link! : SCENE_URL }); };
+export const placed = (setup: Setup, subject: Subject, devices: Devices): void => { Object.assign(setup, { subject, devices, url: KINDS[subject.type]?.live?.(subject) ? subject.link! : SCENE_URL }); };
 /**
  * What the test is about: the team's own uploaded files, and a link fetched once now. Nothing here holds credit.
  * A text link becomes the page's own text; the kind refuses a file its scene can't show.
@@ -249,7 +250,7 @@ export async function subjectOf(who: Who, input: StartInput, o: { /** Writes a s
   if (kind.scene && isMore(kind.type)) return await moreSubject({ ...here, ...(who.chat ? { chat: who.chat } : {}) }, input, shape, { model: o.model });
   if (docScene(kind.type)) return await docSubject({ ...here, ...(who.chat ? { chat: who.chat } : {}) }, input, shape, { model: o.model });
   if (kind.scene) return await socialSubject(here, input, shape, { mac: who.place === "mac" });
-  if (s.type === "sequence") return await seriesSubject(here, input, shape);
+  if (s.type === "sequence") return await seriesPictured(here, await seriesChecked(here, input, shape));
   if (kind.inbox) return await emailSubject(here, input, shape);
   if (s.link && namesOffice(s.link)) return bad(SHOWN);
   const own = ids.length ? await cloud("assets.info", { ...here, ids }) : [];
@@ -282,9 +283,9 @@ async function keptPictures(here: { token: string; team: NonNullable<TeamId> }, 
 }
 /**
  * A sequence: three to seven emails, each a file with its own subject line, in the order they are sent. A From that was typed is every email's; else each has its file's.
- * Every email is read and checked before a picture is fetched. The pictures of all of them share one cap, and take turns so that no email has them all.
+ * Every email is read and checked here, before a picture is fetched. `pictures` are the addresses of all of them, which share one cap and take turns so that no email has them all.
  */
-async function seriesSubject(here: { token: string; team: NonNullable<TeamId> }, input: StartInput, { s, ids, text }: NonNullable<ReturnType<typeof subjectShape>>): Promise<Subject> {
+export async function seriesChecked(here: { token: string; team: NonNullable<TeamId> }, input: StartInput, { s, ids, text }: NonNullable<ReturnType<typeof subjectShape>>): Promise<{ subject: Subject; pictures: string[] }> {
   const type = "sequence" as const, given = s.fields, unknown = Object.keys(given).find((k) => !SERIES_FIELDS.includes(k));
   if (unknown) return bad(`An email sequence test can’t use ${unknown}. Use fromName, fromAddress, gaps, inbox or subjects.`);
   if (given.seed !== undefined && !/^[0-9a-f]{8}$/.test(given.seed)) return bad("seed: use 8 hex digits, such as 0a1b2c3d.");
@@ -306,10 +307,12 @@ async function seriesSubject(here: { token: string; team: NonNullable<TeamId> },
     emails.push(email);
   }
   const each = emails.map((e) => picturesOf(e)), turns = Array.from({ length: Math.max(...each.map((p) => p.length)) }, (_, n) => each.flatMap((p) => p[n] ?? [])).flat();
-  const pictures = await keptPictures(here, [...new Set(turns)]), site = webAddress(input.url), title = oneLine(s.title ?? "") || cut(oneLine(emails[0]!.subject), 200);
+  const site = webAddress(input.url), title = oneLine(s.title ?? "") || cut(oneLine(emails[0]!.subject), 200);
   const gaps = (filled(given.gaps) ? gapsOf(given.gaps!, files.length)! : readSeries({ type, title, files, fields: {} }).gaps).join(",");
-  return { type, title, files: apart([...files, ...pictures]), fields: { ...typed, gaps, ...(subjects.some(Boolean) ? { subjects: subjects.join("\n") } : {}), inbox: given.inbox === "work" ? "work" : "personal", seed: given.seed ?? randomBytes(4).toString("hex"), brand: site ? hostOf(site) : "" } };
+  return { pictures: [...new Set(turns)], subject: { type, title, files, fields: { ...typed, gaps, ...(subjects.some(Boolean) ? { subjects: subjects.join("\n") } : {}), inbox: given.inbox === "work" ? "work" : "personal", seed: given.seed ?? randomBytes(4).toString("hex"), brand: site ? hostOf(site) : "" } } };
 }
+/** The same with its pictures fetched and kept. */
+export const seriesPictured = async (here: { token: string; team: NonNullable<TeamId> }, { subject, pictures }: Awaited<ReturnType<typeof seriesChecked>>): Promise<Subject> => ({ ...subject, files: apart([...subject.files, ...(await keptPictures(here, pictures))]) });
 /**
  * A newsletter, cold or product email: one email from pasted text, one .eml or .html file, or a link to its web version.
  * The subject line and From come from what was typed, else from the file. The pictures it links to are fetched once now
@@ -381,13 +384,13 @@ export async function emailOfTest(here: { token: string; team: NonNullable<TeamI
   return { preview: previewOf(email), text: email.text ?? textOf(email.html ?? "") };
 }
 /** Checks what was asked for and turns it into the engine's setup. */
-type Who = { token: string; team: TeamId; signedIn?: boolean; /** Played by the Mac app, which can also reach websites on its own network. */ place?: "cloud" | "mac"; /** The chat app that plays the visitors. */ chat?: string; /** The Mac app said it plays the second group that confirms findings. */ macConfirm?: boolean; /** And that the people of a panel are told what they remember there, and leave a memory. */ macPanels?: boolean } & MacPlays;
+export type Who = { token: string; team: TeamId; signedIn?: boolean; /** Played by the Mac app, which can also reach websites on its own network. */ place?: "cloud" | "mac"; /** The chat app that plays the visitors. */ chat?: string; /** The Mac app said it plays the second group that confirms findings. */ macConfirm?: boolean; /** And that the people of a panel are told what they remember there, and leave a memory. */ macPanels?: boolean } & MacPlays;
 /** `ready` is asked once every other check on a search ad, a social or a document test has passed, before anything is fetched or paid for. False when its test exists already. */
 type Gate = Kept & { ready(test: { host: string; tests: number; /** What a climbOS server has to play for it, beyond a website. */ needs?: string[] }): Promise<boolean> };
 /** Said before “Fix and test again” starts, and with its answer, when the stored results page can't be shown again. */
 export const OTHER_PAGE_VERSIONS = "climbOS couldn’t read the earlier test’s results page, so every version shows the same new one.";
 /** Said with the answer when `resultsOf` named a test whose page couldn't be used, since the two ads then meet different others. */
-const OTHER_PAGE = "climbOS couldn’t reuse the earlier test’s results page, so this test shows a different one.";
+export const OTHER_PAGE = "climbOS couldn’t reuse the earlier test’s results page, so this test shows a different one.";
 /** The same for a job post test and the other posts of the test `boardOf` named. */
 export const OTHER_BOARD = "climbOS couldn’t reuse the earlier test’s other posts, so this test shows different ones.";
 /** Why a job post test has the built-in posts when the writing call doesn't fit under its limit (lib/ad-limits.ts). */
@@ -535,7 +538,7 @@ export async function prepare(who: Who, input: StartInput, start: Start, resolve
   return { setup, host: hostOf(url), limit: Math.round(limit * DOLLAR), kind: i.quick ? ("quick" as const) : ("full" as const), other: beside, versions, audience, note, panel: i.panel as PanelId | undefined, watch: i.watch };
 }
 /** Holds a subject's place while only the free checks run. */
-const standIn = (s: { type: string; title?: string }): Subject => ({ type: s.type as Subject["type"], title: s.title ?? "", files: [], fields: {} });
+export const standIn = (s: { type: string; title?: string }): Subject => ({ type: s.type as Subject["type"], title: s.title ?? "", files: [], fields: {} });
 /** The groups of an audience test, or null for a test of one group. */
 export function audiencesOf(input: StartInput) {
   // Checked here, before anything is looked up per group: the whole input is only checked later, once per group.
@@ -638,7 +641,7 @@ export class AdRun implements Gate {
 /** Whether a start asks something outside first, so a second identical one within two minutes is refused rather than made. */
 const guarded = (input: StartInput) => isAd(input.subject?.type) || isSocial(input.subject?.type);
 /** Something the person should know about how their test was started. */
-type Noted = { note?: string };
+export type Noted = { note?: string };
 /** Starts an audience test: one linked test per group. */
 export async function startAudiences(who: Who & { source: "web" | "api" | "mcp" | "chat" }, input: StartInput, start: Start, sets: string[]): Promise<Result<"web", "studies.create"> & Noted> {
   if (who.place === "mac" && !who.chat) return bad("An audience test runs on climbOS servers, or with a chat app on your Mac.");
@@ -659,7 +662,9 @@ function studyOf(who: Who & { source: "web" | "api" | "mcp" | "chat" }, parts: A
     tests: parts.map((p) => { const uuid = randomUUID(); return { uuid, body: JSON.stringify({ ...newRun(uuid, p.setup), visits: [] }), visitors: p.setup.personas.length, limit: p.limit, audience: p.audience }; }),
   };
 }
-export async function startTest(who: Who & { source: Source; key?: string }, input: StartInput, start: Start): Promise<Result<"web", "runs.create"> & Noted> {
+/** Starts a test, two that belong together, or a whole campaign (campaign-start.ts). */
+export async function startTest(who: Who & { source: Source; key?: string }, input: StartInput | CampaignInput, start: Start): Promise<Result<"web", "runs.create"> & Noted> {
+  if ("emails" in input) return await campaignStart(who, input, start);
   if (!guarded(input)) return await cloud("runs.create", testOf(who, await prepareOne(who, input, start)));
   const run = new AdRun(who, input);
   return await run.whole(async () => {

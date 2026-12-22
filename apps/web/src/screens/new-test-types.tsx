@@ -62,9 +62,9 @@ export const offersMac = (type: SubjectType, info: MacInfo) => macPlays(type, in
 export const waitsForMac = (type: SubjectType, info: MacInfo) => type !== "website" && info === undefined;
 
 /** Every type in groups, each group a row with its name beside it. One radio group: the arrow keys go through all of them. */
-export function TypePicker({ value, onChange }: { value: SubjectType; onChange: (t: SubjectType) => void }) {
+export function TypePicker({ value, onChange }: { /** Null when none is chosen, as while a whole campaign is shown. */ value: SubjectType | null; onChange: (t: SubjectType) => void }) {
   const refs = useRef(new Map<SubjectType, HTMLButtonElement | null>()), all = TYPE_GROUPS.flatMap((g) => g.types.map((t) => t.id));
-  const move = (by: number) => { const to = all[tileStep(all.indexOf(value), by, all.length)]!; onChange(to); refs.current.get(to)?.focus(); };
+  const move = (by: number) => { const to = all[tileStep(value ? all.indexOf(value) : -1, by, all.length)]!; onChange(to); refs.current.get(to)?.focus(); };
   return (
     <div role="radiogroup" aria-label="Type of test" className="flex flex-col gap-3 sm:gap-2">
       {TYPE_GROUPS.map((g) => (
@@ -74,7 +74,7 @@ export function TypePicker({ value, onChange }: { value: SubjectType; onChange: 
             {g.types.map((t) => {
               const on = t.id === value;
               return (
-                <button key={t.id} ref={(e) => { refs.current.set(t.id, e); }} type="button" role="radio" aria-checked={on} tabIndex={on ? 0 : -1} onClick={() => onChange(t.id)}
+                <button key={t.id} ref={(e) => { refs.current.set(t.id, e); }} type="button" role="radio" aria-checked={on} tabIndex={on || (!value && t.id === all[0]) ? 0 : -1} onClick={() => onChange(t.id)}
                   onKeyDown={(e) => { const by = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[e.key]; if (by) { e.preventDefault(); move(by); } }}
                   className={cx("flex min-w-0 items-start gap-2.5 rounded-card border px-3 py-2 text-left transition-[border-color,background-color,box-shadow] duration-150", on ? "border-leaf bg-lime-soft/40 shadow-[0_0_0_1px_var(--leaf)]" : "border-line-2 bg-surface hover:border-line-3 hover:bg-surface-2")}>
                   <Icon name={t.icon} size={14} className={cx("mt-[3px]", on ? "text-sage" : "text-fg-2")} />
@@ -94,20 +94,20 @@ export const pageOf = (d: Draft): DraftSubject | undefined => (d.type && d.type 
 
 /** The draft with another type of test. Each type keeps what was typed for it while the person looks at the others and comes back. */
 export function pickType(d: Draft, type: SubjectType): Draft {
-  if (type === "website") return { ...d, type: "website" };
+  if (type === "website") return { ...d, type: "website", campaign: undefined };
   const id = type as DraftSubject["type"], kept = d.subject && d.subject.type !== id ? { ...d.others, [d.subject.type]: d.subject } : { ...d.others };
   const subject: DraftSubject = d.subject?.type === id ? d.subject : (kept[id] ?? { type: id, title: "", text: "", files: [] });
   delete kept[id];
   // Three people are too few for the exchanges of a support test, and an AI answer test has no quick check to switch off.
   const whole = id === "aiAnswer" || id === "support";
   // Only a website can be compared with another, or visited signed in.
-  return { ...d, type, subject, others: Object.keys(kept).length ? kept : undefined, kind: whole || d.kind === "competitor" || d.kind === "versions" ? "full" : d.kind, signedIn: false };
+  return { ...d, campaign: undefined, type, subject, others: Object.keys(kept).length ? kept : undefined, kind: whole || d.kind === "competitor" || d.kind === "versions" ? "full" : d.kind, signedIn: false };
 }
 
 /** A link that asks to compare two versions opens the Website form; whatever was typed for other types is cleared. */
 export function fromLink(d: Draft, live: string, preview: string): Draft {
   if (d.subject || d.others || d.versions) stopUploads();
-  return { ...d, type: "website", subject: undefined, others: undefined, versions: undefined, kind: "versions", address: live.slice(0, 2000), other: preview.slice(0, 2000), more: [] };
+  return { ...d, type: "website", campaign: undefined, subject: undefined, others: undefined, versions: undefined, kind: "versions", address: live.slice(0, 2000), other: preview.slice(0, 2000), more: [] };
 }
 
 /** The form after a test starts. Starting can take half a minute, so another type may be shown by then: the one that was started is cleared, and the one shown stays as it is. */

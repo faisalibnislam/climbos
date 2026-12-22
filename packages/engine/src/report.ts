@@ -32,7 +32,7 @@ export type ReportOptions = {
   fromAd?: boolean;
 };
 /** Said on the report of a landing page that was tested after an ad. */
-export const FROM_AD = "These visitors came from an ad. In a simulated test of a search ad they clicked it, and this is the page it opened. So they are only the people that ad brought, not this website’s usual visitors.";
+export const FROM_AD = "These visitors came from an ad. In a simulated test of an ad they clicked it, and this is the page it opened. So they are only the people that ad brought, not this website’s usual visitors.";
 /** Parts of a report that can be left out of a shared link or an export. */
 export const REPORT_PARTS = ["overview", "findings", "compare", "groups", "visitors", "technical", "questions"] as const;
 export type ReportPart = (typeof REPORT_PARTS)[number];

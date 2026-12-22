@@ -1,7 +1,7 @@
 // The landing page test of an ad-to-page pair, opened on its own: while it waits, and when it ended without a report.
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
-import { AD_DELETED, AD_UNFINISHED, NOBODY, PAGE_LOST } from "@climbos/cloud/journeys";
+import { AD_DELETED, AD_UNFINISHED, NOBODY, NOBODY_SIGNED, PAGE_LOST } from "@climbos/cloud/journeys";
 import type { Run } from "@climbos/engine";
 import type { Stored } from "./test";
 
@@ -52,6 +52,28 @@ describe("while it waits", () => {
     expect(text(html)).toContain("Waiting for a free spot.");
     expect(text(html)).toContain(names[0]);
     expect(html).not.toContain("/app/compare/");
+  });
+});
+
+describe("the parts of a campaign", () => {
+  const part = (side: number, status: string, o: object = {}) => info(status, { relation: "campaign", side, ...o });
+  test("each says what it waits for, lists nobody who may never come, and links to the whole campaign", () => {
+    for (const [side, waits, empty] of [[1, "This test starts when the ad test has finished and a spot is free.", "The people who click the ad appear here."], [2, "This test starts when the page test has finished and a spot is free.", "The people who sign up on the page appear here."]] as const) {
+      const html = live(page(0), part(side, "queued")), said = text(html);
+      expect(said).toContain(waits);
+      expect(said).toContain(empty);
+      expect(said).toContain("Whole campaign");
+      expect(html).toContain('href="/app/compare/ad"');
+      for (const n of names) expect(said).not.toContain(n);
+    }
+    expect(text(live(page(0), part(2, "paused", { pause: "owner" })))).toContain("Nobody has the emails yet.");
+    expect(text(live(page(0), part(0, "queued")))).toContain("Waiting for a free spot.");
+  });
+  test("emails that nobody got are the finding, not a failure", () => {
+    const html = ended(page(0, { failure: NOBODY_SIGNED }), part(2, "failed", { headline: NOBODY_SIGNED })), said = text(html);
+    expect(said).toContain("Nobody signed up on the page So nobody got these emails. That is the finding");
+    expect(said).not.toMatch(/didn’t finish|Test again/);
+    expect(said).toContain("Whole campaign");
   });
 });
 
