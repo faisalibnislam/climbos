@@ -7,23 +7,26 @@ import { namesOfSides } from "@/lib/side-names";
 import { useWords } from "@/lib/test-types";
 import { Button, Card, Field, IconButton, Notice, NumberField, Row, Select, Waiting } from "@/ui/kit";
 import { spends, useApp } from "./app";
+import { FetchResults } from "./real-results-fetch";
 
 const Pad2 = ({ children }: { children: React.ReactNode }) => <div className="p-4">{children}</div>;
 const again = () => refresh("outcomes.forRun", "outcomes.score", "outcomes.byType");
 const LISTED = 200;
 
-/** The names of a comparison's sides that are still there, or undefined while they load. */
+/** The sides of a comparison that are still there, with their names by number, or undefined while they load. */
 function useSides(pair: string | null, sides: number) {
   const { team } = useApp(), { data: list, error } = useData("runs.list", pair && sides >= 2 ? { team, limit: LISTED } : null), here = (list ?? []).filter((r) => r.pair === pair);
   // An old comparison isn't in the list any more, so it is asked for directly. A shorter list that isn't cut (`more`) holds every test: what it lacks was deleted.
   const old = list !== undefined && (list.length >= LISTED || list.some((r) => r.more)) && here.length < sides, { data: asked, error: lost } = useData("runs.pair", pair && old ? { team, pair } : null);
-  if (sides < 2 || error || lost) return new Map<number, string>();
-  return !list || (old && !asked) ? undefined : namesOfSides(asked ?? here);
+  if (sides < 2 || error || lost) return { names: new Map<number, string>(), tests: [] };
+  if (!list || (old && !asked)) return undefined;
+  const rows = asked ?? here, names = namesOfSides(rows);
+  return { names, tests: [...rows].sort((a, b) => a.side - b.side).map((r) => ({ uuid: r.uuid, name: names.get(r.side) ?? "", subject: r.title ?? "" })) };
 }
 
 /** What really happened, beside what the simulated people did. Rates are listed, never turned into a forecast. */
-export function RealResults({ uuid, pair }: { uuid: string; pair: string | null }) {
-  const { team, role } = useApp(), w = useWords(), { data, error } = useData("outcomes.forRun", { team, uuid }), names = useSides(pair, data?.sides ?? 0);
+export function RealResults({ uuid, pair, title = "" }: { uuid: string; pair: string | null; /** What the test’s subject is called: an email’s subject line. */ title?: string }) {
+  const { team, role } = useApp(), w = useWords(), { data, error } = useData("outcomes.forRun", { team, uuid }), compared = useSides(pair, data?.sides ?? 0), names = compared?.names;
   const [picked, setPicked] = useState<Measure | null>(null), [value, setValue] = useState(0), [won, setWon] = useState<number | null>(null), [note, setNote] = useState("");
   const { busy, error: failed, act } = useAct(), type = (data?.subject ?? "website") as SubjectType, options = measuresFor(type, names?.size ?? 0), measure = picked && options.includes(picked) ? picked : options[0]!;
   const sides = [...(names?.keys() ?? [])], side = won !== null && sides.includes(won) ? won : sides[0], called = (n: number) => names?.get(n) ?? `Side ${n + 1}`;
@@ -46,6 +49,7 @@ export function RealResults({ uuid, pair }: { uuid: string; pair: string | null 
           {data.grade !== null && <Row title={`${w.Many}’ grade: ${Math.round(data.grade)}`} note={`What the simulated ${w.many} said, beside what happened.`} />}
           {!data.outcomes.length && <Row title="Nothing added yet" note={nothingYet(type, names.size)} />}
         </>}
+        {data && compared && <FetchResults uuid={uuid} type={type} subject={title} sides={compared.tests} added={again} />}
         {spends(role) && data && names && <div className="flex flex-wrap items-center gap-2 p-4">
           <Select label="What happened" value={measure} options={options} title={(m) => measureName(m, type)} onChange={setPicked} className="w-44" />
           {isRate(measure) && <NumberField label="Rate in percent" value={value} min={0} max={100} onChange={setValue} />}

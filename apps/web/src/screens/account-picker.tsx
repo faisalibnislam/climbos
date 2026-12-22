@@ -30,7 +30,8 @@ export function useAccounts(type: SubjectType): Accounts | null {
 
 /** What may work the next time. Any other refusal is about the one that was picked. */
 const AGAIN = new Set(["offline", "slow_down", "server"]);
-const plainly = (e: unknown) => (e instanceof Problem ? e : new Problem("server", "Something went wrong. Try again."));
+/** A failure as the screens say it. */
+export const plainly = (e: unknown) => (e instanceof Problem ? e : new Problem("server", "Something went wrong. Try again."));
 type Loaded<T> = { items: T[]; next?: string; busy: boolean; problem?: Problem; more: () => void; again: () => void };
 /** A list asked for page by page. A new `key` starts over and drops what the last one was still waiting for; without one nothing is asked. */
 function useList<T>(key: string | null, load: (page: string | undefined, signal: AbortSignal) => Promise<{ items: T[]; next?: string }>): Loaded<T> {
