@@ -9,6 +9,7 @@ import { conditions } from "./prompts.ts";
 import { hiddenAs, kindOf } from "./kinds/index.ts";
 import { inboxActs, inboxSummary } from "./inbox.ts";
 import { actedOnIt, adActs, adSummary, grasped, judged, noGrade, noticedAd } from "./ad.ts";
+import { boardSummary } from "./docActs.ts";
 import { mainAct } from "./social.ts";
 import { scenePage } from "./pages.ts";
 import { completed, hostOf, ids, isComplete, nameOf, isFriction, title, type Act, type CheckArea, type Finding, type Leave, type Mood, type Persona, type Run, type Visit } from "./types.ts";
@@ -17,14 +18,14 @@ export const escapeHtml = (s: string) => s.replaceAll("&", "&amp;").replaceAll("
 const e = escapeHtml;
 /** The words a report uses for what was tested and who tested it. A website keeps the words it always had. */
 export const reportWords = (run: Run) => {
-  const k = kindOf(run.setup), site = k.type === "website", it = hiddenAs(k), feed = k.scene === "feed", article = k.scene === "article";
+  const k = kindOf(run.setup), site = k.type === "website", it = hiddenAs(k), feed = k.scene === "feed", article = k.scene === "article", board = k.scene === "board";
   return {
     thing: site ? "site" : k.noun, Thing: site ? "Website" : k.noun.charAt(0).toUpperCase() + k.noun.slice(1),
     simulated: site ? "simulated visitor" : `simulated ${k.reader}`, People: site ? "Visitors" : k.readers.charAt(0).toUpperCase() + k.readers.slice(1),
     /** Rated 4 or 5 on coming back. For an email, that is opening the sender's next one. */
-    back: k.inbox ? "would open the next one" : k.serp ? "would click its ads again" : feed ? "would stop on its next one" : article ? "would notice its next ad" : "would come back",
+    back: k.inbox ? "would open the next one" : k.serp ? "would click its ads again" : feed ? "would stop on its next one" : article ? "would notice its next ad" : board ? "would open its company’s next post" : "would come back",
     /** What the people who got it could do. Someone who never noticed an ad can't say what it offers, which isn't the same as not understanding it. */
-    got: it ? (it === "ad" ? "could say what the ad offers" : "could say what the post was for") : `understood what the ${site ? "site" : k.noun} is for`,
+    got: it ? (it === "ad" ? "could say what the ad offers" : board ? "could say what the job is" : "could say what the post was for") : `understood what the ${site ? "site" : k.noun} is for`,
     /** A website test, whose words never change. */
     site,
     /** Read in an inbox, where the one stopped button is a reply's Send. */
@@ -44,7 +45,7 @@ export const reportWords = (run: Run) => {
     /** A step that ends the visit. An email's readers leave the inbox it sits in. */
     left: site ? "Left the site" : k.inbox ? "Left the inbox" : k.serp ? "Left the results page" : `Left the ${k.place ?? k.noun}`,
     /** The fourth rating, the one on coming back. */
-    again: k.inbox ? "Would open the next one" : k.serp ? "Would click its ads again" : feed ? "Would stop on its next one" : article ? "Would notice its next ad" : "Worth returning to",
+    again: k.inbox ? "Would open the next one" : k.serp ? "Would click its ads again" : feed ? "Would stop on its next one" : article ? "Would notice its next ad" : board ? "Would open its next post" : "Worth returning to",
     caveat: k.caveat,
   };
 };
@@ -131,7 +132,7 @@ function glance(run: Run) {
   const mail = w.inbox ? inboxSummary(run) : null, others = done.reduce((sum, v) => sum + inboxActs(v).others, 0) / Math.max(n, 1);
   // An ad's searchers see one results page, and the only button stopped there is the search button.
   const ads = w.serp ? adSummary(run) : null, opened = done.reduce((sum, v) => { const a = w.serp ? adActs(v) : null; return sum + (a ? a.competitors + a.organic : 0); }, 0) / Math.max(n, 1);
-  const act = mainAct(run), able = judged(run), m = able.length, again = able.filter((v) => v.interview!.would_return >= 4).length, plain: [string, string][] = [
+  const jobs = boardSummary(run), act = mainAct(run) ?? (jobs && ([`${jobs.applied} of ${n}`, "started to apply"] as [string, string])), able = judged(run), m = able.length, again = able.filter((v) => v.interview!.would_return >= 4).length, plain: [string, string][] = [
     mail ? [one(others), "other emails opened, on average"] : ads ? [one(opened), "other ads and results opened, on average"] : [one(t.averagePages), "pages seen, on average"], [one(t.averageSteps), "actions taken, on average"], [`${t.deadClicks} of ${t.clicks}`, "clicks seemed to do nothing"], mail ? [`${mail.replied} of ${n}`, "pressed Send on a reply"] : ads ? [`${ads.searchedAgain} of ${n}`, "searched again"] : act ?? [`${t.reachedFinal} of ${n}`, "pressed a final button, such as Sign up"],
   ];
   return `<section class="rf-block rf-glance" aria-label="At a glance"><div class=rf-facts>${m ? people(grasped(run).length, m, w.got, "good", ofJudged(run)) : ""}${people(t.friction, n, "left because something was hard", "bad")}${m ? people(again, m, w.back, "good", ofJudged(run)) : ""}</div><dl class=rf-plain>${plain.map(([v, l]) => `<div><dt>${e(l)}</dt><dd>${v}</dd></div>`).join("")}</dl></section>`;

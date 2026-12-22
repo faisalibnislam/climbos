@@ -3,7 +3,7 @@ import { actedOnIt, adShown, judged, neverReached } from "./ad.ts";
 import { block, escapeHtml as e, mark, plural, portrait, type FaceSource } from "./figures.ts";
 import { scenePath, stepBefore, underPath } from "./inbox.ts";
 import { kindOf, type Kind } from "./kinds/index.ts";
-import { readDoc } from "./doc.ts";
+import { BOARD, readDoc } from "./doc.ts";
 import { ARTICLE, BANNER_SIZES, bannersShown, cutText, FEED, isPicture, missingScreen, MOST_SCREENS, PROFILE, readBanner, readPost, SCREENS } from "./post.ts";
 import { completed, type Persona, type Run, type Setup, type Visit } from "./types.ts";
 
@@ -140,9 +140,9 @@ export function bannerVersus(runs: Run[]): { clicked: number[]; people: number }
  */
 export function whoDecided(run: Run): { counted: string[]; did: string[] } | null {
   const scene = sceneOf(run.setup), post = run.setup.subject?.type === "socialPost", done = completed(run);
-  if (scene !== "feed" && scene !== "article") return null;
+  if (scene !== "feed" && scene !== "article" && scene !== "board") return null;
   const early = new Set(done.filter(neverReached).map((v) => v.persona.id)), people = [...new Map(done.map((v) => [v.persona.id, v])).values()].filter((v) => !early.has(v.persona.id));
-  const act = (v: Visit) => (scene === "article" ? bannerActs(v).clicked.length > 0 : post ? engaged(feedActs(v)) : feedActs(v).clicked);
+  const act = (v: Visit) => (scene === "board" ? pathsOf(v).some((p) => underPath(p, BOARD.own)) : scene === "article" ? bannerActs(v).clicked.length > 0 : post ? engaged(feedActs(v)) : feedActs(v).clicked);
   return { counted: people.map((v) => v.persona.id), did: people.filter(act).map((v) => v.persona.id) };
 }
 

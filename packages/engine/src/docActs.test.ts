@@ -137,7 +137,7 @@ describe("on the job site", () => {
   });
   it("gives the real results their counts", () => {
     const r = run(job, [visit(["/", "/job/own", "/job/own/apply"], 0), visit(["/", "/job/own"], 1), visit(["/"], 2)]);
-    expect(signals(r)).toEqual({ people: 3, clicked: 2, acted: 1 });
+    expect(signals(r)).toEqual({ people: 3, clicked: 2, acted: 1, who: { counted: ["p0", "p1", "p2"], did: ["p0", "p1"] } });
     expect(signals(run(subject("pressRelease"), [visit(["/", "/email"], 0)]))).toMatchObject({ people: 1, opened: 1, clicked: 0, replied: 0 });
   });
 });

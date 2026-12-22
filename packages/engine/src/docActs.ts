@@ -1,7 +1,7 @@
 // What readers did with a deck, a proposal, a one-pager or a job post, read from the pages they stood on. No extra question is asked of them.
 import { judged, neverReached } from "./ad.ts";
 import { BOARD, BOARD_OTHERS, boardPlace, DECK, isLarger, PAPER, sheetOf } from "./doc.ts";
-import { block, escapeHtml as e, plural, portrait, type FaceSource } from "./figures.ts";
+import { block, escapeHtml as e, mark, plural, portrait, type FaceSource } from "./figures.ts";
 import { scenePath, stepBefore, underPath } from "./inbox.ts";
 import { byLimit, kindOf } from "./kinds/index.ts";
 import { figureNote as note, figureRow as row, isFinding, leftNote } from "./social.ts";
@@ -91,6 +91,30 @@ export function boardSummary(run: Run): BoardSummary | null {
   if (kindOf(run.setup).scene !== "board") return null;
   const acts = completed(run).map(boardActs), n = (f: (a: BoardActs) => boolean) => acts.filter(f).length;
   return { seekers: acts.length, opened: n((a) => a.opened), applied: n((a) => a.applied), saved: n((a) => a.saved), others: n((a) => a.others > 0), nothing: n((a) => a.first === null) };
+}
+export type BoardVersus = { sides: { opened: number; applied: number }[]; people: { persona: Persona; opened: boolean[] }[]; dropped: number; /** How many of those finished every side but left one before reaching it. */ gone: number };
+/** Versions of a job post on the same people: those who finished every side and reached the post on each. The rest are left out, and counted. */
+export function boardVersus(runs: Run[]): BoardVersus | null {
+  if (runs.length < 2 || runs.some((r) => kindOf(r.setup).scene !== "board")) return null;
+  const finished = runs.map((r) => new Map(completed(r).map((v) => [v.persona.id, v]))), everyone = new Map(runs.flatMap((r) => r.visits.map((v) => [v.persona.id, v.persona] as const)));
+  const all = [...everyone.keys()].filter((id) => finished.every((m) => m.has(id))), keep = all.filter((id) => !finished.some((m) => neverReached(m.get(id)!)));
+  const acts = finished.map((m) => keep.map((id) => boardActs(m.get(id)!)));
+  return {
+    sides: acts.map((a) => ({ opened: a.filter((x) => x.opened).length, applied: a.filter((x) => x.applied).length })),
+    people: keep.map((id, i) => ({ persona: everyone.get(id)!, opened: acts.map((a) => a[i]!.opened) })), dropped: everyone.size - keep.length, gone: all.length - keep.length,
+  };
+}
+/** The sides side by side, on the people `boardVersus` counts. */
+export function boardVersusFigures(runs: Run[], names: string[], from?: FaceSource): string {
+  const v = boardVersus(runs);
+  if (!v) return "";
+  const n = v.people.length, heading = "What job seekers did on the job site", caveat = note(kindOf(runs[0]!.setup).caveat);
+  if (!n) return block(heading, `Nobody ${v.gone ? "reached it on" : "finished"} every side, so there is nothing to compare.`, caveat);
+  const same = new Set(v.people.map((p) => p.persona.id)), line = (name: string, all: number[]) => `<tr><th>${name}</th>${all.map((x) => `<td><b>${x}</b> of ${n}</td>`).join("")}</tr>`;
+  const sums = line("Noticed it", runs.map((r) => judged(r).filter((x) => same.has(x.persona.id)).length)) + line("Opened it", v.sides.map((s) => s.opened)) + line("Started to apply", v.sides.map((s) => s.applied));
+  // A mark under each side the person opened.
+  const people = v.people.map((p) => `<tr><th>${who(p.persona, from)}</th>${p.opened.map((s) => `<td>${s ? `${mark("good")}<span class=rf-sr>Opened it</span>` : "<span class=rf-sr>Didn’t open it</span>"}</td>`).join("")}</tr>`).join("");
+  return block(heading, v.dropped ? `${plural(v.dropped, "job seeker")} left out, because they didn’t finish every side${v.gone ? " or left before reaching it" : ""}.` : "The same job seekers saw every side.", `<div class=rf-wide><table class="rf-table rf-many"><tr><th></th>${names.map((x) => `<th>${e(x)}</th>`).join("")}</tr>${sums}${people}</table></div>${caveat}`);
 }
 /** Who would apply, the likeliest first. Only people who noticed the post: the others' answers aren't about it. */
 export function applicants(run: Run): { persona: Persona; intent: Intent; opened: boolean }[] {

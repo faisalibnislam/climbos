@@ -6,7 +6,7 @@ import { bannerSummary, feedSummary, whoDecided } from "./social.ts";
 import { completed, type Run } from "./types.ts";
 
 /** `people` finished, and each count is how many of them did it. The cloud has the same shape (its `agreement.ts`). */
-export type Signals = { people: number; opened?: number; clicked?: number; replied?: number; /** Liked, commented or shared. */ engaged?: number; /** Would do what it asks. For a job post, who started to apply. */ acted: number; /** For an ad, a post or banners: the simulated people a comparison counts, and those of them who did what decides it. */ who?: { counted: string[]; did: string[] } };
+export type Signals = { people: number; opened?: number; clicked?: number; replied?: number; /** Liked, commented or shared. */ engaged?: number; /** Would do what it asks. For a job post, who started to apply. */ acted: number; /** For an ad, a post, banners or a job post: the simulated people a comparison counts, and those of them who did what decides it. */ who?: { counted: string[]; did: string[] } };
 
 /** Counted from the first group's visits as the report counts them, so saving a test again gives the same numbers. */
 export function signals(run: Run): Signals {
