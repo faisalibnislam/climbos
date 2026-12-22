@@ -1,0 +1,67 @@
+// A backend for scripts/web-check.mjs: the real functions on an empty database in memory, one signed-in person and one finished report.
+// Nothing leaves this computer, and everything is gone when it stops. Prints one line of JSON once it listens on its own free port.
+// Convex gives upload and file addresses on .convex.cloud, as in production. The check brings those here too.
+import { readdirSync, readFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
+import { convexTest } from "convex-test";
+import type { Id } from "../convex/_generated/dataModel";
+import { internal as i } from "../convex/_generated/api";
+import { b64url, totpAt } from "../convex/lib";
+import schema from "../convex/schema";
+import { createTeam } from "../convex/teams";
+
+const SECRET = process.env.WEB_SECRET!, EMAIL = "ann@climbos.test";
+Object.assign(process.env, { MAIL: "off", SEAL_KEY: b64url(new Uint8Array(32).fill(7)), SITE_URL: process.env.SITE_URL ?? "https://climbos.test" });
+globalThis.fetch = async (to) => { throw new Error(`The check's backend asked for ${String(to instanceof Request ? to.url : to)}. Nothing outside may be used.`); };
+
+const folder = new URL("../convex/", import.meta.url);
+const modules = Object.fromEntries(readdirSync(folder, { recursive: true, encoding: "utf8" }).filter((f) => /\.[jt]s$/.test(f) && !f.endsWith(".d.ts")).map((f) => [`../convex/${f}`, () => import(new URL(f, folder).href)]));
+const t = convexTest(schema, modules);
+/** Every stored file, by its hash: convex-test's file addresses end in that. */
+const kept = new Map<string, { bytes: Uint8Array; type: string }>();
+const keep = (bytes: Buffer, type: string) => { kept.set(createHash("sha256").update(bytes).digest("base64"), { bytes, type }); return new Blob([new Uint8Array(bytes)], { type }); };
+
+await t.run(async (c) => { await c.db.insert("users", { email: EMAIL, name: "", staff: false, recovery: [], createdAt: Date.now() }); });
+await t.mutation(i.auth.start, { email: EMAIL, ip: "check" });
+const mail = await t.run(async (c) => (await c.db.query("outbox").collect()).filter((m) => /^\d{6}/.test(m.subject)).at(-1)!);
+const signed = await t.action(i.auth.choose, { email: EMAIL, code: mail.subject.slice(0, 6), password: "three plain copper spoons", ip: "check", client: "web", device: "Check" });
+if (!signed.ok) throw new Error(signed.message);
+const { secret } = await t.mutation(i.auth.beginTotp, { token: signed.token });
+await t.mutation(i.auth.confirmTotp, { token: signed.token, code: await totpAt(secret, Math.floor(Date.now() / 30_000)), name: "Ann Lee" });
+
+const { run } = JSON.parse(readFileSync(new URL("../../../packages/engine/shared/examples.json", import.meta.url), "utf8")) as { run: { id: string; setup: { url: string; personas: { name: string }[] }; analysis: { findings: { title: string }[] }; visits: { id: string }[] } };
+await t.run(async (c) => {
+  const user = (await c.db.query("users").withIndex("by_email", (q) => q.eq("email", EMAIL)).unique())!;
+  const team: Id<"teams"> = user.lastTeam ?? (await createTeam(c, user._id, "Ann’s team"));
+  await c.db.patch(user._id, { lastTeam: team });
+  const now = Date.now(), n = run.visits.length;
+  const id = await c.db.insert("runs", { team, by: user._id, uuid: run.id, source: "web", place: "cloud", host: new URL(run.setup.url).hostname.replace(/^www\./, ""), status: "finished", visitors: n, done: n, charged: 0, held: 0, limit: 1_000_000, attempts: 0, date: now, updatedAt: now, score: 62, body: JSON.stringify({ ...run, visits: [] }) });
+  // Visits are kept beside their test, one row each.
+  for (const v of run.visits) await c.db.insert("visits", { run: id, visit: v.id, body: JSON.stringify(v), updatedAt: now });
+  // One small picture stands in for every screen the visitors saw.
+  const screen = await c.storage.store(keep(Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64"), "image/png"));
+  for (const name of new Set(JSON.stringify(run).match(/[\w-]+\.(?:jpg|png)/g))) await c.db.insert("images", { run: id, name, file: screen });
+});
+
+/** One call at a time: the database in memory takes no two at once. */
+let line: Promise<unknown> = Promise.resolve();
+const inTurn = <T>(go: () => Promise<T>): Promise<T> => { const next = line.then(go, go); line = next.catch(() => {}); return next; };
+const server = createServer((q, r) => void (async () => {
+  const parts: Buffer[] = [];
+  for await (const p of q) parts.push(p as Buffer);
+  const body = Buffer.concat(parts), url = new URL(q.url!, "http://local"), say = (status: number, type: string, out: string | Uint8Array) => r.writeHead(status, { "content-type": type, "access-control-allow-origin": "*", "access-control-allow-headers": "content-type" }).end(out);
+  if (q.method === "OPTIONS") return say(204, "text/plain", "");
+  if (url.pathname === "/api/storage/upload") return say(200, "application/json", JSON.stringify({ storageId: await inTurn(() => t.run((c) => c.storage.store(keep(body, q.headers["content-type"] ?? "")))) }));
+  // What arrived, for the check to compare with what it sent.
+  if (url.pathname === "/check/assets") return say(200, "application/json", JSON.stringify(await inTurn(() => t.run(async (c) => (await c.db.query("assets").collect()).map((a) => ({ name: a.name, mime: a.mime, size: a.size }))))));
+  if (url.pathname.startsWith("/api/storage/")) {
+    const file = kept.get(decodeURIComponent(url.pathname.slice("/api/storage/".length)));
+    return file ? say(200, file.type, file.bytes) : say(404, "text/plain", "");
+  }
+  const a = await inTurn(() => t.fetch(url.pathname, { method: q.method, headers: { authorization: q.headers.authorization ?? "", "content-type": "application/json" }, body: body.toString() }));
+  say(a.status, a.headers.get("content-type") ?? "application/json", await a.text());
+})().catch((e: unknown) => { console.error(e); r.writeHead(500).end(); }));
+if (!SECRET) throw new Error("WEB_SECRET is not set");
+server.listen(0, "127.0.0.1", () => console.log(JSON.stringify({ port: (server.address() as AddressInfo).port, token: signed.token, run: run.id, finding: run.analysis.findings[0]!.title, visitor: run.setup.personas[0]!.name })));
