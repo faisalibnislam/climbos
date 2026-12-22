@@ -3,7 +3,7 @@
 import "server-only";
 import type { Args } from "@climbos/cloud/client";
 import { isPicture, type SubjectFile } from "@climbos/engine";
-import { PAGE_PICTURE, PAGE_PIXELS, PAGE_WIDTHS, pictureSize } from "@climbos/scenes";
+import { PAGE_PICTURE, PAGE_PIXELS, PAGE_WIDTHS, PICTURE, pictureSize } from "@climbos/scenes";
 import { cloud, CloudError } from "./cloud";
 
 const bad = (message: string): never => { throw new CloudError("invalid", message); };
@@ -67,6 +67,12 @@ export async function readFiles(here: Here, files: SubjectFile[]): Promise<Uint8
 }
 
 export const millions = (n: number) => (n / 1_000_000).toLocaleString("en-US", { maximumFractionDigits: 0 });
+/** The size of a picture a scene shows, by its own bytes. Refuses one that is no picture, or too large. */
+export function scenePicture(f: Pick<SubjectFile, "name" | "mime">, bytes: Uint8Array): Size {
+  const size = pictureSize(bytes, f.mime), real = size ?? anySize(bytes);
+  if (!size && real && Math.max(real.width, real.height) <= PICTURE.side && real.width * real.height > PICTURE.pixels) return bad(`${f.name} is ${Math.ceil((real.width * real.height) / 1_000_000)} million pixels. A picture can be ${millions(PICTURE.pixels)} million at most.`);
+  return size ?? bad(`${f.name} isn’t a picture climbOS can show. Use a PNG, JPEG, WebP or GIF of up to 8,000 pixels a side.`);
+}
 /** The width the test server can draw a large picture down to. Its height follows, and no picture is made larger. */
 const DRAWN_WIDTH = Math.min(...PAGE_WIDTHS);
 /**

@@ -212,8 +212,8 @@ describe("the retest sheet", () => {
   test("tells the server whether this Mac app plays pages and emails", async () => {
     const { retestArgs } = await import("./problems");
     const base = { team: "t1" as never, uuid: "r1", finding: "F1" };
-    expect(retestArgs({ ...base, chat: "Claude Desktop", info: { version: "1.7.1", pages: true } })).toEqual({ ...base, chat: "Claude Desktop", credit: false, macPages: true, macEmails: false, macAds: false, macSocial: false });
-    expect(retestArgs({ ...base, chat: null, info: null })).toEqual({ ...base, chat: null, credit: true, macPages: false, macEmails: false, macAds: false, macSocial: false });
+    expect(retestArgs({ ...base, chat: "Claude Desktop", info: { version: "1.7.1", pages: true } })).toEqual({ ...base, chat: "Claude Desktop", credit: false, macPages: true, macEmails: false, macAds: false, macSocial: false, macDocs: false, macScreenReader: false });
+    expect(retestArgs({ ...base, chat: null, info: null })).toEqual({ ...base, chat: null, credit: true, macPages: false, macEmails: false, macAds: false, macSocial: false, macDocs: false, macScreenReader: false });
     expect(retestArgs({ ...base, chat: "Claude Desktop", info: { pages: true, emails: true } })).toMatchObject({ macPages: true, macEmails: true });
     expect(retestArgs({ ...base, chat: "Claude Desktop", info: undefined }).macPages).toBe(false);
   });

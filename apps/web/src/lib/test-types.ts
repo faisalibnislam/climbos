@@ -3,6 +3,7 @@ import { createContext, useContext } from "react";
 import { hostOf, isPicture, isVideo, kindOf, KINDS, startable, type Run, type Setup, type SubjectType } from "@climbos/engine";
 import { EMAILS, MAX_SIZE, mimeOf, MOST_FILES } from "@climbos/cloud/uploads";
 import type { IconName } from "@/ui/icons";
+import { DOC_SHOWS, DOC_TITLES, isPaper, ONE_FILE } from "./doc-words";
 import { HEIC } from "./look";
 
 type Look = { title: string; note: string; icon: IconName; /** The note under its name in the picker, short enough for one line. */ short?: string; /** What its scene can show, for refusals. */ shows?: string };
@@ -17,18 +18,16 @@ const LOOKS: Partial<Record<SubjectType, Look>> = {
   banner: { title: "Banners", note: "Readers meet them in the ad places of an article", short: "Beside an article", icon: "image", shows: "pictures (PNG, JPEG, WebP or GIF)" },
   profile: { title: "Profile", note: "Visitors decide whether to follow", short: "Would they follow?", icon: "circle-user", shows: "pictures (PNG, JPEG, WebP or GIF)" },
   prototype: { title: "Prototype", note: "Visitors click through a design before it is built", short: "A design to click", icon: "pen-ruler", shows: "pictures or a PDF of the screens" },
-  deck: { title: "Deck", note: "Readers flip through your slides", short: "Flipped through", icon: "presentation-screen", shows: "one PDF or PowerPoint file (.pptx)" },
-  proposal: { title: "Proposal", note: "People with a say in the decision read it", short: "Read for a decision", icon: "file-signature", shows: "one PDF or Word file (.docx), or pasted text" },
-  onePager: { title: "One-pager", note: "Readers skim it for half a minute", short: "Skimmed in seconds", icon: "file", shows: "one PDF, Word file (.docx) or picture, or pasted text" },
+  deck: { title: DOC_TITLES.deck, note: "Readers flip through your slides", short: "Flipped through", icon: "presentation-screen", shows: DOC_SHOWS.deck },
+  proposal: { title: DOC_TITLES.proposal, note: "People with a say in the decision read it", short: "Read for a decision", icon: "file-signature", shows: DOC_SHOWS.proposal },
+  onePager: { title: DOC_TITLES.onePager, note: "Readers skim it for half a minute", short: "Skimmed in seconds", icon: "file", shows: DOC_SHOWS.onePager },
   pressRelease: { title: "Press release", note: "Journalists find it in their inbox", short: "Sent to journalists", icon: "tower-broadcast", shows: ".eml or .html files, or pasted text" },
   jobPost: { title: "Job post", note: "Job seekers meet it among other posts", short: "On a job site", icon: "briefcase" },
 };
 const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 export const typeLook = (type: SubjectType): Look => LOOKS[type] ?? { title: capital(KINDS[type]?.noun ?? type), note: "", icon: "file-lines" };
-/** Types whose form isn't in New test yet. Whoever adds a form takes its type out of here. */
-const NO_FORM: SubjectType[] = ["deck", "proposal", "onePager", "pressRelease", "jobPost"];
-/** Every type the New test page offers, website first: those that can be started and have a form. */
-export const TYPES = (Object.keys(KINDS) as SubjectType[]).filter((id) => startable(id) && !NO_FORM.includes(id)).map((id) => ({ id, ...typeLook(id) }));
+/** Every type the New test page offers, website first: those that can be started. */
+export const TYPES = (Object.keys(KINDS) as SubjectType[]).filter(startable).map((id) => ({ id, ...typeLook(id) }));
 
 /** The picker's groups, in the order people look for them. A type nobody has placed yet comes last, under More. */
 const GROUPS: [title: string, types: SubjectType[]][] = [["Website and pages", ["website", "page"]], ["Email", ["newsletter", "coldEmail"]], ["Ads", ["searchAd", "socialAd", "banner"]], ["Social", ["socialPost", "profile"]], ["Documents", ["deck", "proposal", "onePager", "pressRelease", "jobPost"]], ["Design", ["prototype"]]];
@@ -44,6 +43,8 @@ export function rowLook(t: { subject: string | null; title: string | null }): { 
 
 /** Why a file can't be used by this type, said plainly. */
 export const notShown = (type: SubjectType) => `A ${typeLook(type).title} test can show ${typeLook(type).shows ?? "only some files"}. Upload one of those instead.`;
+/** Older office files, those that can hold macros, and other apps' own: none of them can be read. */
+const UNREADABLE = /\.(?:pptm?|docm?|key|pages|odp)$/i;
 /** The biggest email the server reads, in bytes. */
 const MOST_EMAIL = 10 * 1024 * 1024;
 /**
@@ -57,6 +58,10 @@ export function refuseFile(file: { name: string; size: number; type: string }, c
     if (count >= 1) return "An email test takes one file. Remove the other one first.";
     if (file.size > MOST_EMAIL) return `${file.name} is over 10 MB. An email can be 10 MB at most.`;
     return null;
+  }
+  if (isPaper(type)) {
+    if (count >= 1) return `${ONE_FILE} Remove the other one first.`;
+    if (UNREADABLE.test(file.name)) return `${file.name} can’t be read here. Save it as a PDF, or as .pptx or .docx.`;
   }
   const scene = KINDS[type]?.scene;
   if (KINDS[type]?.shows("image/jpeg") && (/^image\/hei[cf]/.test(mime) || /\.hei[cf]$/i.test(file.name))) return HEIC(file.name);

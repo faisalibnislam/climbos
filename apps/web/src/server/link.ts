@@ -110,4 +110,6 @@ export async function fetchPublic(typed: string, o: PublicFetch): Promise<{ byte
 }
 /** The file a link leads to, if `allowed` takes its type. Follows a few redirects, each checked like the first address. */
 export const fetchLink = (typed: string, allowed: (mime: string) => boolean) =>
-  fetchPublic(typed, { allowed: (m) => MIMES.includes(m) && allowed(m), most: MAX_SIZE, seconds: SECONDS, accept: MIMES.join(", ") });
+  fetchPublic(typed, { allowed: (m) => MIMES.includes(m) && allowed(m), most: MAX_SIZE, seconds: SECONDS, accept: MIMES.filter(allowed).join(", ") });
+/** Whether a link names a Word or PowerPoint file, which a Page test can't show, so it is refused before anything is opened. */
+export const namesOffice = (typed: string): boolean => { const url = webAddress(typed); return Boolean(url && /\.(?:doc|dot|ppt|pps|pot)[xm]?$/i.test(unescaped(new URL(url).pathname))); };

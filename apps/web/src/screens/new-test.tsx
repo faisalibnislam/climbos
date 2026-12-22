@@ -1,8 +1,8 @@
 "use client";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useCallback, useState, useTransition } from "react";
-import { conditions, confirmPeople, estimate, estimateConfirm, hostOf, testPeople, ids, isPrivate, model, title, webAddress, type Condition, type Devices, type Mode } from "@climbos/engine";
+import { useCallback, useState, useTransition, type ComponentProps } from "react";
+import { conditions, confirmPeople, estimate, estimateConfirm, hostOf, isDocument, testPeople, ids, isPrivate, model, title, webAddress, type Condition, type Devices, type Mode } from "@climbos/engine";
 import { call, refresh, useAct, useData } from "@/lib/call";
 import { about, DOLLAR, money, plural } from "@/lib/format";
 import { askMac, playHere, useMac, useMacInfo, useMacSignIns } from "@/lib/mac";
@@ -18,9 +18,10 @@ import { SignInWindow } from "./window";
 import { confirmNote } from "./seen-tag";
 import { MoreCompetitors } from "./compare-extra";
 import { ChatPrompt, RunOn, useChatApp, useLocalMcp } from "./chat-app";
-import { adShare } from "@/lib/ad-limits";
+import { DeckForm, JobForm, PaperForm } from "./new-test-docs";
+import { adShare, writingCost } from "@/lib/ad-limits";
 import { splitLimit } from "@/lib/subject-lines";
-import { afterStart, fromLink, macPlaysAds, macPlaysConfirm, macPlaysEmails, macPlaysPages, macPlaysPanels, macPlaysSocial, offersConfirm, offersMac, waitsForMac, pageOf, pickType, subjectStart, TypePicker } from "./new-test-types";
+import { afterStart, fromLink, macPlaysConfirm, macPlaysPanels, macSays, macUnheard, offersConfirm, offersMac, waitsForMac, pageOf, pickType, subjectStart, TypePicker } from "./new-test-types";
 import { edited } from "@/lib/templates";
 import { noteStart } from "./start-note";
 import { isInbox, SubjectForm, subjectWhy } from "./new-test-email";
@@ -48,6 +49,14 @@ const SCENES = {
   profile: { who: "Who visits", does: "look at your profile", Form: ProfileForm },
   screens: { who: "Who tries it", does: "click through your prototype", Form: PrototypeForm },
 } as const;
+/** The same for each document with a form of its own. A press release is found in an inbox, as an email is. */
+const DOCS: Partial<Record<string, { who: string; does: string; Form: (p: ComponentProps<typeof JobForm>) => React.ReactNode }>> = {
+  deck: { who: "Who reads", does: "flip through your deck", Form: DeckForm },
+  proposal: { who: "Who reads", does: "read your proposal", Form: PaperForm },
+  onePager: { who: "Who reads", does: "skim your one-pager", Form: PaperForm },
+  jobPost: { who: "Who looks for a job", does: "find your job post on a job site", Form: JobForm },
+};
+const PRESS = "journalists";
 const COUNTS = [5, 10, 15, 25, 50], CUSTOM = -1, WIDE = "max-w-[1120px]";
 /** Pages the site's own checks may look at. More pages take longer but cost no credit. */
 const PAGE_COUNTS = [5, 10, 25, 50];
@@ -83,19 +92,23 @@ function Starting() {
   const page = pageOf(d), words = wordsOf({ subject: page && { type: page.type, title: "", files: [], fields: {} } });
   const macInfo = useMacInfo(), quick = d.kind === "quick", two = !page && (d.kind === "competitor" || d.kind === "versions"), repeat = two || page ? "once" : d.repeat, scheduled = repeat !== "once", usual = t ? t.defaults.spendLimit / DOLLAR : 20;
   // Only a Mac app that says it plays Page tests (or emails, or search ads) offers This Mac or a chat app for one. Until it has answered, such a test waits.
-  const type = page?.type ?? "website", inbox = isInbox(type), serp = isSerp(type), scene = sceneOf(page?.type), looks = scene && SCENES[scene], macPages = offersMac(type, macInfo), asking = waitsForMac(type, macInfo);
+  const type = page?.type ?? "website", inbox = isInbox(type), serp = isSerp(type), scene = sceneOf(page?.type), looks = scene ? SCENES[scene] : DOCS[type], docs = isDocument(type), macPages = offersMac(type, macInfo), asking = waitsForMac(type, macInfo);
   // A social ad, a post or a banner set can be tested beside up to two more versions: one test each, on climbOS servers, with one group.
   const versions = page ? versionsOf(d).length + 1 : 1, compared = versions > 1, plays = playsOn(d);
   const canChat = Boolean(mcp?.canStart) && !compared && !two && !scheduled && !quick && macPages, chat = canChat && byChat ? chatApp : null, mac = useMac();
-  // The people who click a search ad go on to its landing page, on climbOS servers and with one group.
-  const landing = testsLanding(d, chat !== null || (mac && macPages && d.place === "mac"));
+  const ticked = (d.sets.length ? d.sets : [d.set]).flatMap((id) => sets.filter((x) => x.id === id)), picked = ticked.length ? ticked : [sets[0]!];
   // The website's panel, when it has one: the same people as last time, who remember. It plays one test at a time.
-  const site = usePanel(d, projects), panelWhy = two || scheduled || compared || landing ? "The panel plays one test at a time, started now." : (chat !== null || (mac && macPages && d.place === "mac")) && !macPlaysPanels(macInfo) ? "This Mac can’t play panel tests yet. Update climbOS, or run the test on climbOS servers." : null;
+  const site = usePanel(d, projects), wanted = d.count ?? t?.defaults.visitorCount ?? 10;
+  // Why this Mac can't play the chosen people, though it plays this type of test. A panel's people are only known to the server.
+  const groups = d.kind === "full" && !compared ? picked : picked.slice(0, 1), unheard = macPages && !asking && !(d.panel && !quick && site.panel && macPlaysPanels(macInfo)) ? macUnheard(macInfo, groups.flatMap((g) => testPeople(g.people, (groups.length > 1 ? d.counts[g.id] : undefined) ?? wanted, quick))) : null;
+  const onMac = mac && macPages && d.place === "mac" && !unheard;
+  // The people who click a search ad go on to its landing page, on climbOS servers and with one group.
+  const landing = testsLanding(d, chat !== null || onMac);
+  const panelWhy = two || scheduled || compared || landing ? "The panel plays one test at a time, started now." : (chat !== null || onMac) && !macPlaysPanels(macInfo) ? "This Mac can’t play panel tests yet. Update climbOS, or run the test on climbOS servers." : null;
   const panel = d.panel && !quick && !panelWhy ? site.panel : null;
   // Several groups make an audience test: one test per group. Quick checks and comparisons use one.
-  const ticked = (d.sets.length ? d.sets : [d.set]).flatMap((id) => sets.filter((x) => x.id === id)), picked = ticked.length ? ticked : [sets[0]!];
   const single = d.kind !== "full" || landing || compared || panel !== null, many = !single && picked.length > 1, people = picked[0]!, most = many ? Math.max(...picked.map((x) => x.people.length)) : people.people.length, own = t !== undefined && t.pays !== "credit", real = own || me.staff;
-  const count = panel ? panel.size : quick ? testPeople(people.people, 0, true).length : Math.min(d.count ?? t?.defaults.visitorCount ?? 10, most);
+  const count = panel ? panel.size : quick ? testPeople(people.people, 0, true).length : Math.min(wanted, most);
   /** Visitors from one audience: its own number from Adjust, or the shared one, at most the group's size. */
   const countOf = (g: typeof people) => Math.min(d.counts[g.id] ?? count, g.people.length), counts = many ? picked.map(countOf) : [count], allSame = counts.every((n) => n === counts[0]);
   // The people the test will use, the same ones the server picks when it starts.
@@ -104,22 +117,23 @@ function Starting() {
   const typed = d.kind === "competitor" ? (d.more ?? []).filter((m) => m.trim()) : [], extras = typed.map((m) => webAddress(m)), sites = two ? 2 + typed.length : 1;
   const extraWrong = extras.some((x) => !x || isPrivate(x)) || new Set([webAddress(d.address), webAddress(d.other), ...extras]).size !== sites;
   const second = two ? webAddress(d.other) : null;
-  const here = (mac && macPages && !compared && !two && !scheduled && !many && d.place === "mac") || chat !== null;
+  const here = (onMac && !compared && !two && !scheduled && !many) || chat !== null;
   // 3 more people can confirm the findings of one test of one group on credit. A quick check of an email does unless switched off.
   // On This Mac only when the Mac app says it plays the second group.
-  // And only when the group has 3 people left who aren't in the test.
-  const confirms = !panel && !two && !compared && !landing && !many && !scheduled && !chat && offersConfirm(here, macInfo) && confirmPeople(people.people, using).length > 0, confirm = confirms && (d.confirm ?? confirmDefault(type, d.kind)), extra = t ? estimateConfirm(t.use) : 0;
+  // And only when the group has 3 people left who aren't in the test, whom this Mac can play too.
+  const others = confirmPeople(people.people, using);
+  const confirms = !panel && !two && !compared && !landing && !many && !scheduled && !chat && offersConfirm(here, macInfo) && others.length > 0 && !(here && macUnheard(macInfo, others)), confirm = confirms && (d.confirm ?? confirmDefault(type, d.kind)), extra = t ? estimateConfirm(t.use) : 0;
   // What one side costs, and all of it: a landing page test costs at most as much as the ad's, when everyone clicks.
-  const side = t ? counts.reduce((sum, n) => sum + estimate(t.use, n), 0) * (real ? 1 : 1.5) : null, cost = t && side !== null ? side * (landing ? 2 : compared ? versions : sites) + (confirm ? extra : 0) * (real ? 1 : 1.5) : null;
+  const writing = t && type === "jobPost" && !chat ? writingCost(type, t) / (t.pays === "credit" ? 1.5 : 1) : 0, side = t ? counts.reduce((sum, n) => sum + estimate(t.use, n), 0) * (real ? 1 : 1.5) : null, cost = t && side !== null ? side * (landing ? 2 : compared ? versions : sites) + ((confirm ? extra : 0) + writing) * (real ? 1 : 1.5) : null;
   const priced = (dollars: number | null) => (dollars === null ? "…" : quick ? `About ${money(dollars * DOLLAR)}` : about(dollars));
   // The usual limit makes room for the second group. The limit counts credit, which costs half again.
   // An ad and its landing page share one limit, and so do versions, so the usual one is taken once for each.
   const limit = d.limit ?? Math.min(500, (quick ? Math.min(usual, 4) : usual) * (landing ? 2 : versions)) + (confirm ? Math.ceil(extra * (own ? 1 : 1.5)) : 0);
-  /** What each test may spend, the way the server shares the limit out: writing an ad's results page comes off first. */
-  const eachOf = (tests: number) => (serp && t ? adShare(t, limit, tests).each : splitLimit(limit, tests)).toFixed(2);
+  /** What each test may spend, the way the server shares the limit out: writing an ad's results page, or a job post's other posts, comes off first. */
+  const eachOf = (tests: number) => (t && writingCost(type, t) > 0 ? adShare(t, limit, tests, writingCost(type, t)).each : splitLimit(limit, tests)).toFixed(2);
   const url = webAddress(d.address), macSignIns = useMacSignIns(), local = url !== null && isPrivate(url) && !here, broke = credit !== undefined && !own && credit.balance <= 0 && !chat;
-  const host = url ? hostOf(url) : "", { data: kept } = useData("signIns.list", { team }), saved = here ? Boolean(macSignIns.hosts?.includes(host)) : Boolean(kept?.some((k) => k.host === host)), needs = !two && !page && d.signedIn && !saved && !chat, held = !url || local || needs || asking || subjectWhy(d) !== null || (two && (!second || isPrivate(second) || second === url)) || (typed.length > 0 && extraWrong) || site.waits || (!page && d.mode === "task" && !d.task.trim()), [signing, setSigning] = useState(false);
-  const why = subjectWhy(d) ? subjectWhy(d) : asking ? "Checking what this Mac can play." : !url ? "Type the website’s address." : local ? "That address isn’t open to the internet." : two && !second ? "Type the second address." : two && second && (isPrivate(second) || second === url) ? "Check the second address." : needs ? "Sign in to the website first." : typed.length > 0 && extraWrong ? "Check the competitors’ addresses." : !page && d.mode === "task" && !d.task.trim() ? "Type the task for visitors." : site.waits ? site.lost ?? "Looking up the panel." : broke && !scheduled ? "The team has no credit." : null;
+  const host = url ? hostOf(url) : "", { data: kept } = useData("signIns.list", { team }), saved = here ? Boolean(macSignIns.hosts?.includes(host)) : Boolean(kept?.some((k) => k.host === host)), needs = !two && !page && d.signedIn && !saved && !chat, held = !url || local || needs || asking || subjectWhy(d) !== null || (chat !== null && unheard !== null) || (two && (!second || isPrivate(second) || second === url)) || (typed.length > 0 && extraWrong) || site.waits || (!page && d.mode === "task" && !d.task.trim()), [signing, setSigning] = useState(false);
+  const why = subjectWhy(d) ? subjectWhy(d) : asking ? "Checking what this Mac can play." : chat && unheard ? unheard : !url ? "Type the website’s address." : local ? "That address isn’t open to the internet." : two && !second ? "Type the second address." : two && second && (isPrivate(second) || second === url) ? "Check the second address." : needs ? "Sign in to the website first." : typed.length > 0 && extraWrong ? "Check the competitors’ addresses." : !page && d.mode === "task" && !d.task.trim() ? "Type the task for visitors." : site.waits ? site.lost ?? "Looking up the panel." : broke && !scheduled ? "The team has no credit." : null;
   const start = () => act(async () => {
     const test = { team, url: d.address, mode: d.mode, task: d.task, devices: d.devices, ...(panel ? { panel: panel.id } : { set: people.id, count }), spendLimit: limit, signedIn: !two && d.signedIn, quick: quick || undefined, ownLanguage: d.ownLanguage || undefined, confirm: confirm || undefined,
       goal: d.mode === "task" && (d.goalPage.trim() || d.goalText.trim()) ? { page: d.goalPage.trim() || undefined, text: d.goalText.trim() || undefined } : undefined, condition: d.kind === "full" && !scheduled && !many ? d.condition || undefined : undefined,
@@ -127,7 +141,7 @@ function Starting() {
       // Anything but a website is met as it is, so (but for a prototype, which can have a task) there is no task, sign-in or trial condition, and the website only names the brand.
       ...(page ? { mode: "motivation" as const, task: "", ...subjectStart({ ...d, landing, subject: page }), signedIn: false, goal: undefined, condition: undefined } : {}) };
     const run = scheduled ? await call("schedules.create", { ...test, every: repeat, firstAt: repeat === "update" ? 0 : firstTime(repeat, d.day, d.hour), drop: d.drop }).then(() => null)
-      : many ? await call("tests.startAudiences", { ...test, ...(chat ? { chat, signedIn: false } : {}), macPages: macPlaysPages(macInfo) || undefined, macEmails: macPlaysEmails(macInfo) || undefined, macAds: macPlaysAds(macInfo) || undefined, macSocial: macPlaysSocial(macInfo) || undefined }) : await call("tests.start", { ...test, place: here ? "mac" : undefined, macPages: macPlaysPages(macInfo) || undefined, macEmails: macPlaysEmails(macInfo) || undefined, macAds: macPlaysAds(macInfo) || undefined, macSocial: macPlaysSocial(macInfo) || undefined, macConfirm: macPlaysConfirm(macInfo) || undefined, macPanels: macPlaysPanels(macInfo) || undefined, ...(chat ? { chat, signedIn: false } : {}), other: two ? { url: d.other, relation: d.kind as "competitor" | "versions", ...(typed.length ? { more: typed } : {}) } : undefined });
+      : many ? await call("tests.startAudiences", { ...test, ...(chat ? { chat, signedIn: false } : {}), ...macSays(macInfo) }) : await call("tests.start", { ...test, place: here ? "mac" : undefined, ...macSays(macInfo), macConfirm: macPlaysConfirm(macInfo) || undefined, macPanels: macPlaysPanels(macInfo) || undefined, ...(chat ? { chat, signedIn: false } : {}), other: two ? { url: d.other, relation: d.kind as "competitor" | "versions", ...(typed.length ? { more: typed } : {}) } : undefined });
     draft.now = afterStart(draft.now, type);
     refresh("runs.list", "schedules.list", "projects.list", "panels.ofHost");
     if (run && "runs" in run) { if (chat) await playHere(team, run.runs[0]!).catch(() => undefined); noteStart(run, `/app/studies/${run.study}`); go(`/app/studies/${run.study}`); return; }
@@ -138,24 +152,26 @@ function Starting() {
     go(next);
   });
   const files = scene && page!.files.length > 0, opens = scene && (opensPage(type) || Boolean(page!.link && page!.fields?.from === "link"));
-  const doing = scene ? (files && opens ? "Checking the files and the page it opens. This can take half a minute." : files ? "Checking the files. This can take half a minute." : opens ? "Opening the link" : "Starting the test") : undefined;
+  const doing = type === "jobPost" ? (chat ? "Starting the test" : "Writing the other posts. This can take half a minute.") : docs ? (page!.files.length || page!.link ? "Checking the file. This can take half a minute." : "Starting the test") : scene ? (files && opens ? "Checking the files and the page it opens. This can take half a minute." : files ? "Checking the files. This can take half a minute." : opens ? "Opening the link" : "Starting the test") : undefined;
+  // A search ad can take half a minute to start, and so can reading a video or a document, or opening a landing page.
+  const slow = Boolean(serp || scene || docs);
   const label = busy ? (scheduled ? "Saving…" : "Starting…") : scheduled ? "Schedule tests" : two ? (sites > 2 ? `Start ${sites} tests` : "Start both tests") : landing ? "Start both tests" : compared ? `Start ${versions} tests` : quick ? "Start quick check" : many ? `Start ${picked.length} tests` : "Start test";
   return (
     <>
       <PageHeader width={WIDE} title="New test" subtitle={serp ? "Simulated searchers meet your ad on a results page and tell you what they think" : looks ? `Simulated ${words.many} ${looks.does} and tell you what they think` : page ? `Simulated ${words.many} ${inbox ? "find" : "read"} your ${typeLook(page.type).title.toLowerCase()}${inbox ? " in their inbox" : ""} and tell you what they think` : "Simulated visitors explore your website and tell you what they think"}>
         <Button kind="primary" className="xl:hidden" icon={scheduled ? "calendar-clock" : "play"} disabled={busy || held || (broke && !scheduled)} onClick={() => void start()}>{label}</Button>
       </PageHeader>
-      {/* A search ad can take half a minute to start, and so can reading a video or opening a landing page. Under the button, wherever the button is. */}
-      {(serp || scene) && (busy || error) && <div className="shrink-0 px-gutter pt-3 xl:hidden"><StartState busy={busy} error={error} chat={chat !== null} doing={doing} className={`mx-auto w-full ${WIDE}`} /></div>}
+      {/* What a slow start is doing. Under the button, wherever the button is. */}
+      {slow && (busy || error) && <div className="shrink-0 px-gutter pt-3 xl:hidden"><StartState busy={busy} error={error} chat={chat !== null} doing={doing} className={`mx-auto w-full ${WIDE}`} /></div>}
       {/* Why Start waits. On a wide screen the summary says it under its own button. */}
       {why && !busy && !error && <div className="shrink-0 px-gutter pt-3 xl:hidden"><p className={`mx-auto w-full text-right text-meta text-fg-2 ${WIDE}`}>{why}</p></div>}
       <Scroll width={WIDE}>
         <div className="grid items-start gap-8 xl:grid-cols-[minmax(0,1fr)_300px]">
         <form className="flex min-w-0 flex-col gap-7" onSubmit={(e) => { e.preventDefault(); if (!held && !busy && (!broke || scheduled)) void start(); }}>
-          {error && !serp && !scene && <Notice text={error} />}
+          {error && !slow && <Notice text={error} />}
           {broke && <Notice tone="amber" text={me.staff ? "This team has no credit. Give it some in Admin, or choose that climbOS pays." : "This team has no credit left. Ask climbOS for more."}>{me.staff && <Link href="/app/admin" className="font-medium underline underline-offset-2">Open Admin</Link>}</Notice>}
           <section className="flex flex-col gap-2"><h2 className="text-section-title">What to test</h2><TypePicker value={page?.type ?? "website"} onChange={(type) => set({ ...pickType(draft.now, type), ...(type !== "website" && !opensPage(type) && !draft.now.address.trim() && lastProject ? { address: `https://${lastProject}` } : {}) })} /></section>
-          {page && serp ? <AdForm d={d} set={set} here={here} chat={chat !== null} landing={landing} /> : looks ? <looks.Form key={type} d={d} set={set} add={(files, into) => addFiles(team, files, into)} remove={removeFile} retry={(key) => retryFile(team, key)} /> : page ? <SubjectForm d={d} set={set} add={(files) => addFiles(team, files)} remove={removeFile} retry={(key) => retryFile(team, key)} /> : <>
+          {page && serp ? <AdForm d={d} set={set} here={here} chat={chat !== null} landing={landing} /> : looks ? <looks.Form key={type} d={d} set={set} {...(type === "jobPost" ? { chat: chat !== null } : {})} add={(files, into) => addFiles(team, files, into)} remove={removeFile} retry={(key) => retryFile(team, key)} /> : page ? <SubjectForm d={d} set={set} add={(files) => addFiles(team, files)} remove={removeFile} retry={(key) => retryFile(team, key)} /> : <>
           <section className="flex flex-col gap-2"><h2 className="text-section-title">Kind of test</h2><Tiles<Kind> label="Kind of test" value={d.kind} onChange={(kind) => set({ kind, limit: null })} options={panel ? KINDS.filter((k) => k.id !== "quick") : KINDS} /></section>
           <section className="flex flex-col gap-2">
             <h2 className="text-section-title">{d.kind === "competitor" ? "Your website" : d.kind === "versions" ? "Version A" : "Website"}</h2>
@@ -187,6 +203,7 @@ function Starting() {
               {single ? <Select label="Who visits" value={people.id} options={sets.map((s) => s.id)} title={(id) => sets.find((s) => s.id === id)?.name ?? ""} onChange={(id) => set({ set: id, sets: [] })} />
                 : <Picks label="Who visits" value={picked.map((x) => x.id)} options={sets.map((s) => s.id)} most={MOST_AUDIENCES} title={(id) => sets.find((s) => s.id === id)?.name ?? ""} note={(id) => plural(sets.find((s) => s.id === id)?.people.length ?? 0, "person", "people")} onChange={(ids) => set({ set: ids[0]!, sets: ids })} />}
             </Row>
+            {type === "pressRelease" && !picked.some((g) => g.id === PRESS) && sets.some((g) => g.id === PRESS) && <Row title={<span className="text-fg-2">Journalists read press releases differently from other people.</span>}><Button size="small" onClick={() => set({ set: PRESS, sets: [] })}>Use {sets.find((g) => g.id === PRESS)!.name}</Button></Row>}
             {many ? <Pad className="flex flex-col gap-2">
               <ul className="flex flex-col gap-1.5" aria-label="Audiences">{picked.map((g, n) => <li key={g.id} className="flex items-center gap-2.5"><span aria-hidden className="size-2.5 shrink-0 rounded-full" style={{ background: colorOf(n) }} /><span className="min-w-0 flex-1 truncate">{g.name}</span><span className="tabular-nums text-fg-2">{plural(countOf(g), words.one)}</span></li>)}</ul>
               <div className="flex flex-wrap items-center justify-between gap-2 pt-1"><p className="text-fg-2">{picked.length} audiences · {allSame ? `${counts[0]} ${words.many} each` : `${counts.reduce((a, b) => a + b, 0)} ${words.many} in all`} · {cost === null ? "…" : `${about(cost).toLowerCase()} in all`}</p><Button size="small" onClick={() => setAdjusting(true)}>Adjust</Button></div>
@@ -206,11 +223,11 @@ function Starting() {
           </Card>}
           {!two && (!page || canChat || (mac && (!many || compared))) && <Card title="When and where" note={here ? "This Mac can also reach websites that run on it or on your network. Keep it awake until the test is done." : repeat === "update" ? "climbOS looks at the page once a day. On the Schedules page you get an address your host can call after each update." : undefined}>
             {!two && !page && <Row title="Repeat"><Select label="Repeat" value={repeat} options={["once", "week", "month", "update"] as Repeat[]} title={(r) => (r === "once" ? "Only once" : REPEATS[r])} onChange={(r) => set({ repeat: r, day: 1 })} /></Row>}
-            {canChat && <Row title="AI" note={chat ? `${chat} plays every visitor on your own plan. No credit is used.` : undefined}><RunOn label="AI" value={chat} onChange={(app) => { setByChat(app !== null); if (app) setChatApp(app); }} /></Row>}
+            {canChat && <Row title="AI" note={chat ? `${chat} plays every visitor on your own plan. No credit is used.${unheard ? ` ${unheard}` : ""}` : undefined}><RunOn label="AI" value={chat} onChange={(app) => { setByChat(app !== null); if (app) setChatApp(app); }} /></Row>}
             {chat && <div className="px-4 pb-3"><p className="pb-2 text-meta text-fg-2">After you press Start, paste this into {chat}:</p><ChatPrompt app={chat} />{!mcp?.seen && <p className="pt-2 text-meta text-amber">No chat app has called climbOS yet. <Link href="/app/settings/connections" className={textLink}>Connect {chat} and test the connection</Link> first.</p>}</div>}
-            {mac && !macPages && !compared && !asking && !many && <Row title={<span className="text-fg-2">Update climbOS to play {inbox ? "email" : serp ? "search ad" : looks ? typeLook(type).title.toLowerCase() : "Page"} tests on this Mac or with a chat app.</span>} />}
+            {mac && !macPages && !compared && !asking && !many && <Row title={<span className="text-fg-2">Update climbOS to play {docs ? typeLook(type).title.toLowerCase() : inbox ? "email" : serp ? "search ad" : looks ? typeLook(type).title.toLowerCase() : "Page"} tests on this Mac or with a chat app.</span>} />}
             {mac && compared && <Row title="Runs on" note="A comparison of versions runs on climbOS servers."><Select label="Runs on" value="cloud" disabled options={["cloud"] as const} title={() => "climbOS servers"} onChange={() => {}} /></Row>}
-            {mac && macPages && !compared && !two && !scheduled && !many && !chat && <Row title="Runs on"><Select label="Runs on" value={d.place} options={["cloud", "mac"] as const} title={(p) => (p === "mac" ? "This Mac" : "climbOS servers")} onChange={(place) => set({ place })} /></Row>}
+            {mac && macPages && !compared && !two && !scheduled && !many && !chat && <Row title="Runs on" note={unheard ?? undefined}><Select label="Runs on" value={unheard ? "cloud" : d.place} disabled={unheard !== null} options={["cloud", "mac"] as const} title={(p) => (p === "mac" ? "This Mac" : "climbOS servers")} onChange={(place) => set({ place })} /></Row>}
             {(repeat === "week" || repeat === "month") && <Row title="On" note={`First test ${new Intl.DateTimeFormat(undefined, { dateStyle: "full", timeStyle: "short" }).format(firstTime(repeat, d.day, d.hour))}`}>
               <Select label="Day" value={d.day} options={repeat === "week" ? [1, 2, 3, 4, 5, 6, 0] : Array.from({ length: 31 }, (_, n) => n + 1)} title={(n) => (repeat === "week" ? DAYS[n]! : `Day ${n}`)} onChange={(day) => set({ day })} /><Select label="Hour" value={d.hour} options={Array.from({ length: 24 }, (_, n) => n)} title={hourName} onChange={(hour) => set({ hour })} />
             </Row>}
@@ -246,7 +263,7 @@ function Starting() {
             </div>
             <div className="border-t border-line p-3">
               <Button kind="primary" size="large" className="w-full" icon={scheduled ? "calendar-clock" : "play"} disabled={busy || held || (broke && !scheduled)} onClick={() => void start()}>{label}</Button>
-              {(serp || scene) && <StartState busy={busy} error={error} chat={chat !== null} doing={doing} className="mt-2.5" />}
+              {slow && <StartState busy={busy} error={error} chat={chat !== null} doing={doing} className="mt-2.5" />}
               {why && !busy && <p className="mt-2 text-center text-meta text-fg-2">{why}</p>}
             </div>
           </div>

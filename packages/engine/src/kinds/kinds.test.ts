@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { COMING, docScene, KINDS, kindOf, socialScene, hiddenAs, startable } from "./index.ts";
+import { COMING, docScene, DOCUMENTS, KINDS, kindOf, socialScene, hiddenAs, startable } from "./index.ts";
 import { opening, promptsMark } from "../prompts.ts";
 import { Analyst } from "../analyst.ts";
 import type { Brain, Request } from "../claude.ts";
@@ -602,10 +602,10 @@ Being honest`);
     for (const type of ["deck", "proposal", "onePager", "jobPost"] as const) expect(usualReason(KINDS[type]!)).toMatch(/^(You|It) (?!.*(link|post|undefined))/);
   });
 
-  it("a kind nobody can start yet is known by its words and offered nowhere", () => {
-    expect(COMING).toEqual([...DOCS]);
-    for (const type of DOCS) expect(startable(type)).toBe(false);
-    for (const type of ["website", "page", "newsletter", "coldEmail", "searchAd", ...FIVE] as const) expect(startable(type)).toBe(true);
+  it("every kind with its words can be started, the documents too", () => {
+    expect(COMING).toEqual([]);
+    expect(DOCUMENTS).toEqual([...DOCS]);
+    for (const type of ["website", "page", "newsletter", "coldEmail", "searchAd", ...FIVE, ...DOCS] as const) expect(startable(type)).toBe(true);
     for (const type of ["sequence", "toString", ""]) expect(startable(type)).toBe(false);
   });
 
