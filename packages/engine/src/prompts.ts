@@ -92,7 +92,7 @@ export function promptsMark(setup?: Setup): string {
     ? JSON.stringify([text.study, text.act, text.interview, person(everyone, "desktop"), thinking(everyone), opening(blind, ""), over("")])
     : JSON.stringify([kind.study, kind.act, kind.interview, person(busy, "desktop", kind.wants, kind), thinking(everyone, kind), kind.opening(blind, ""), over(""),
       // Only a kind with closing words of its own marks them, so the others keep their mark. What was tested is a fixed one, with the names each kind reads: the mark names the words, not the test.
-      ...(kind.closing ? [kind.place ?? kind.noun, kind.closing({ type: "searchAd", title: "Example", files: [], fields: { business: "Example", name: "Example", company: "Example", brand: "example.com" } })] : [])]);
+      ...(kind.closing ? [kind.place ?? kind.noun, kind.closing({ type: "searchAd", title: "Example", files: [], fields: { business: "Example", name: "Example", company: "Example", brand: "example.com", fromName: "Example" } })] : [])]);
   let a = 0xdeadbeef, b = 0x41c6ce57;
   for (let n = 0; n < words.length; n++) { const c = words.charCodeAt(n); a = Math.imul(a ^ c, 2654435761); b = Math.imul(b ^ c, 1597334677); }
   return (a >>> 0).toString(16).padStart(8, "0") + (b >>> 0).toString(16).padStart(8, "0");

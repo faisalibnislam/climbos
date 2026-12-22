@@ -1,4 +1,4 @@
-// The free checks of a deck, a proposal, a one-pager, a job post and a press release.
+// The free checks of a deck, a proposal, a one-pager, a job post and a press release. Empty until Task 3.
 import type { DocFacts } from "./doc.ts";
 import type { Check, Subject } from "./types.ts";
 

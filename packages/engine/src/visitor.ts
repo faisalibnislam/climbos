@@ -2,7 +2,6 @@
 import { type Block, type Brain, type Message, declined, unreadable } from "./claude.ts";
 import { localeOf } from "./locale.ts";
 import { kindOf } from "./kinds/index.ts";
-import { OWN_POST } from "./post.ts";
 import { prefersDark } from "./inbox.ts";
 import { recall } from "./panel.ts";
 import { CALLED_AWAY_AFTER, calledAway, circumstance, over, person, SLOWER, thinking } from "./prompts.ts";
@@ -13,10 +12,11 @@ import { type Act, type Device, type Interview, type Mood, type Need, type Perso
 export class Patience {
   left = 100;
   private perStep: number; private annoyance: number;
-  constructor(p: Persona) {
+  /** `pace` is what one step costs in this kind, as a share of the usual price. What annoys someone costs the same everywhere. */
+  constructor(p: Persona, pace = 1) {
     // From about 5 screens for the least patient to about 22 for the most.
     const stamina = (p.patience * 0.5 + p.attention * 0.3 + p.curiosity * 0.2) / 100;
-    this.perStep = 100 / (5 + 17 * stamina);
+    this.perStep = (100 / (5 + 17 * stamina)) * pace;
     this.annoyance = 22 - (16 * p.frustrationTolerance) / 100;
   }
   spend(mood: Mood, nothingHappened: boolean, loadSeconds: number) {
@@ -167,15 +167,15 @@ export async function playVisit(start: Visit, t: VisitTools): Promise<Visit> {
     // Whether a tested post was ever on the screen is looked at too. One screen that can't be read leaves it unknown, unless the post shows later.
     let unread = false;
     const passed = async () => {
-      if (kind.scene !== "feed" || visit.onScreen || !b.sees) return;
-      const there = await b.sees(OWN_POST);
+      if (!kind.own || visit.onScreen || !b.sees) return;
+      const there = await b.sees(kind.own);
       unread ||= there === null;
       visit.onScreen = there || (unread ? undefined : false);
     };
     let load = (await b.open(t.setup.url)) + slower, picture = await look(), page = await b.state();
     await arrived(page.url, 0);
     await passed();
-    const patience = new Patience(p);
+    const patience = new Patience(p, kind.pace);
     // The first block is the same for every visitor, so they share its cached copy.
     const system: Block[] = [{ ...textBlock(kind.study), cache_control: { type: "ephemeral" } }, textBlock(person(p, visit.device, kind.wants, kind) + (own ? thinking(p, kind) : ""))];
     const acts = own ? ownWords(kind.act) : kind.act, tools = [acts, kind.interview] as unknown as Schema[];

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { COMING, docScene, KINDS, kindOf, socialScene, startable } from "./index.ts";
+import { COMING, docScene, KINDS, kindOf, socialScene, hiddenAs, startable } from "./index.ts";
 import { opening, promptsMark } from "../prompts.ts";
 import { Analyst } from "../analyst.ts";
 import type { Brain, Request } from "../claude.ts";
@@ -422,14 +422,15 @@ Being honest`);
 
   it("the five document kinds have their own names, people and scene", () => {
     const shape = {
-      deck: { noun: "deck", plural: "decks", reader: "reader", readers: "readers", studyName: "reading study", describe: "You describe slide decks for a reading study.", wants: ["work"], scene: "slides", steps: 45, parts: ["opening", "slides", "proof", "price", "ask"], caveat: "Simulated readers are good at finding problems. They don’t predict whether a deal closes or money is raised." },
-      proposal: { noun: "proposal", plural: "proposals", reader: "reader", readers: "readers", studyName: "reading study", describe: "You describe proposals and quotes for a reading study.", wants: ["work"], scene: "paper", parts: ["summary", "scope", "price", "terms", "ask"], caveat: "Simulated readers are good at finding problems. They don’t predict whether a proposal is accepted." },
+      deck: { noun: "deck", plural: "decks", reader: "reader", readers: "readers", studyName: "reading study", describe: "You describe slide decks for a reading study.", wants: ["work"], scene: "slides", steps: 45, pace: 0.35, parts: ["opening", "slides", "proof", "price", "ask"], caveat: "Simulated readers are good at finding problems. They don’t predict whether a deal closes or money is raised." },
+      proposal: { noun: "proposal", plural: "proposals", reader: "reader", readers: "readers", studyName: "reading study", describe: "You describe proposals and quotes for a reading study.", wants: ["work"], scene: "paper", steps: 45, pace: 0.35, parts: ["summary", "scope", "price", "terms", "ask"], caveat: "Simulated readers are good at finding problems. They don’t predict whether a proposal is accepted." },
       onePager: { noun: "one-pager", plural: "one-pagers", reader: "reader", readers: "readers", studyName: "reading study", describe: "You describe short documents for a reading study.", wants: ["work"], scene: "paper", steps: 6, timeUp: "Your half-minute is up, and you put it away.", parts: ["headline", "body", "proof", "ask"], caveat: "Simulated readers are good at finding problems. They don’t predict downloads, leads or sales." },
-      pressRelease: { noun: "press release", plural: "press releases", reader: "journalist", readers: "journalists", studyName: "inbox study", describe: "You describe press releases for an inbox study.", wants: ["work", "media"], inbox: "press", dark: true, parts: ["subject", "preview", "sender", "body"], caveat: "Simulated journalists are good at finding problems. They don’t predict coverage." },
+      pressRelease: { noun: "press release", plural: "press releases", reader: "journalist", readers: "journalists", studyName: "inbox study", describe: "You describe press releases for an inbox study.", wants: ["work", "media"], inbox: "press", place: "inbox", dark: true, parts: ["subject", "preview", "sender", "body"], caveat: "Simulated journalists are good at finding problems. They don’t predict coverage." },
       jobPost: { noun: "job post", plural: "job posts", place: "job site", reader: "job seeker", readers: "job seekers", studyName: "job search study", describe: "You describe job posts for a job search study.", wants: ["work"], scene: "board", rotates: true, reason: "to be looking at jobs right now", parts: ["title", "pay", "duties", "requirements", "company"], caveat: "Simulated job seekers are good at finding problems. They don’t predict how many people apply or who is hired." },
     } as const;
     for (const type of DOCS) expect(KINDS[type]).toMatchObject({ type, ...shape[type] });
-    for (const type of ["proposal", "pressRelease", "jobPost"] as const) expect([KINDS[type]!.steps, KINDS[type]!.timeUp]).toEqual([undefined, undefined]);
+    for (const type of ["pressRelease", "jobPost"] as const) expect([KINDS[type]!.steps, KINDS[type]!.timeUp, KINDS[type]!.pace]).toEqual([undefined, undefined, undefined]);
+    expect([KINDS.proposal!.timeUp, KINDS.onePager!.pace]).toEqual([undefined, undefined]);
     expect(KINDS.pressRelease!.scene).toBeUndefined();
   });
 
@@ -477,7 +478,6 @@ Being honest`);
     says("onePager", "for a reading study.", `How real people skim a short document
 - They give it half a minute at most.
 - They read the headline, the biggest numbers and whatever is in bold, and look at the pictures.
-- They remember one or two things, often not the ones the writer wanted.
 - They believe a claim more when a name, a number or a customer stands behind it.
 - They don't study it to be polite, and they don't try to help the study.`);
     says("jobPost", "for a job search study.", `How real people look through job posts
@@ -504,10 +504,19 @@ Being honest`);
     expect(asked("onePager", "motivation", { fields: { points: "Saves a day a week\nCosts nothing" } })).not.toMatch(/saves a day|costs nothing/i);
   });
 
-  it("a one-pager asks what stuck, and a journalist whether they would cover it", () => {
-    const one = KINDS.onePager!.interview.input_schema.properties, press = KINDS.pressRelease!.interview.input_schema.properties;
-    expect(one.purpose.description).toBe("What they remember it said, in their own words. Only what stuck.");
-    expect(one.could_do.description).toBe("The claims, names or numbers they remember. Only what they could repeat to a colleague.");
+  it("a one-pager asks what stuck only once it is put away", () => {
+    const k = KINDS.onePager!, closing = k.closing!(subjectOf("onePager", { fields: { points: "Saves a day a week" } }));
+    for (const w of [k.study, JSON.stringify(k.act), JSON.stringify(k.interview), k.reason!, k.timeUp!, asked("onePager", "motivation")]) expect(w).not.toMatch(/remember|stuck|recall|from memory|repeat/i);
+    expect(k.interview.input_schema.properties.purpose.description).toBe("What this one-pager is for, as this person understood it. Say if they aren't sure");
+    expect(closing).toMatch(/^- purpose: what they remember it said, in their own words. Only what stuck$/m);
+    expect(closing).toMatch(/^- could_do: the claims, names or numbers they remember\. Only what they could repeat to a colleague/m);
+    expect(closing).not.toContain("Saves a day");
+    expect(KINDS.deck!.closing).toBeUndefined();
+  });
+
+  it("a document offers things, and a journalist is asked whether they would cover it", () => {
+    const press = KINDS.pressRelease!.interview.input_schema.properties;
+    for (const type of PAPERS) expect(KINDS[type]!.interview.input_schema.properties.could_do.description).toBe("Things it offers that this person noticed, in their own words. Only what they saw");
     expect(press.intent.description).toBe("Whether they would cover it, ask for more or pass it to a colleague");
     expect(KINDS.coldEmail!.interview.input_schema.properties.intent.description).toBe("Whether they would do what the email asks, such as reply, click or buy");
   });
@@ -517,15 +526,41 @@ Being honest`);
     for (const w of [k.study, JSON.stringify(k.act), JSON.stringify(k.interview), k.arrives!(s), k.reason!, ...(["blind", "motivation", "task"] as const).map((mode) => asked("jobPost", mode, job))]) expect(w).not.toMatch(/boiler wizard|larkfield|gas certified|mend boilers/i);
     expect(k.arrives!(s)).toBe("Each of them is looking at jobs like “heating engineer” today. Give each a reason in their own working life to be looking now. Don't mention a company or a particular post.");
     const closing = k.closing!(s);
-    expect(closing).toMatch(/^These questions are about one of the posts you saw: “Boiler wizard” at Larkfield\./);
+    expect(closing).toMatch(/^These questions are about one of the posts on that job site: “Boiler wizard” at Larkfield\./);
     expect(closing).toMatch(/not noticing it/i);
     expect(closing).not.toContain("Gas certified");
     for (const q of ["noticed", "purpose", "clarity", "trust", "would_return", "intent"]) expect(closing).toMatch(new RegExp(`^- ${q}: `, "m"));
-    for (const part of [{ title: "" }, { fields: {} }]) expect(k.closing!(subjectOf("jobPost", { ...job, ...part }))).toMatch(/^These questions are about one of the posts you saw\. /);
+    for (const part of [{ title: "" }, { fields: {} }]) expect(k.closing!(subjectOf("jobPost", { ...job, ...part }))).toMatch(/^These questions are about one of the posts on that job site\. /);
     expect(() => k.closing!({ type: "searchAd", title: "", files: [], fields: {} })).not.toThrow();
     expect(Object.keys(k.interview.input_schema.properties)).toEqual(["noticed", ...Object.keys(text.interview.input_schema.properties)]);
     expect(k.interview.input_schema.properties.intent.description).toBe("Whether they would apply: now, maybe later, unlikely or no");
-    for (const type of ["deck", "proposal", "onePager", "pressRelease"] as const) expect([KINDS[type]!.closing, "noticed" in KINDS[type]!.interview.input_schema.properties]).toEqual([undefined, false]);
+    for (const type of ["deck", "proposal", "onePager", "pressRelease"] as const) expect("noticed" in KINDS[type]!.interview.input_schema.properties).toBe(false);
+  });
+
+  it("only what readers may miss is hidden, whatever its closing message", () => {
+    const hidden = (type: keyof typeof KINDS) => hiddenAs(KINDS[type]!);
+    expect((["searchAd", "socialAd", "banner", "socialPost", "jobPost"] as const).map(hidden)).toEqual(["ad", "ad", "ad", "post", "post"]);
+    for (const type of ["website", "page", "newsletter", "coldEmail", "profile", "prototype", "deck", "proposal", "onePager", "pressRelease"] as const) expect(hidden(type)).toBeNull();
+  });
+
+  it("a journalist is asked about one email, named by its subject line and sender", () => {
+    const k = KINDS.pressRelease!, about = (over: Partial<Subject>) => k.closing!(subjectOf("pressRelease", over));
+    const full = about({ title: "Larkfield opens a bakery", fields: { fromName: "Ada Lark", fromAddress: "ada@larkfield.example" } });
+    expect(full).toMatch(/^These questions are about one email in that inbox: “Larkfield opens a bakery” from Ada Lark\. /);
+    expect(full).toContain("Not opening it is normal.");
+    for (const q of ["purpose", "clarity", "trust", "would_return", "intent"]) expect(full).toMatch(new RegExp(`^- ${q}: `, "m"));
+    expect(full).not.toMatch(/noticed:|press release/);
+    expect(about({ title: "News", fields: { fromAddress: "ada@larkfield.example" } })).toContain("“News” from ada@larkfield.example.");
+    expect(about({ title: " " })).toMatch(/^These questions are about one email in that inbox\. /);
+  });
+
+  it("nobody is told a press release is why they opened their inbox", () => {
+    const k = KINDS.pressRelease!;
+    expect(k.reason).toBe("to be going through their work inbox right now");
+    expect(k.arrives!(subjectOf("pressRelease"))).toBe("Give each a beat and a working day. Don't mention a release, a company or a story.");
+    expect(usualReason(k)).toMatch(/inbox|email/);
+    expect(usualReason(k)).not.toMatch(/link|release|story/);
+    expect((["newsletter", "coldEmail"] as const).map((t) => usualReason(KINDS[t]!))).toEqual(["A link to this newsletter caught your eye while you were online.", "A link to this email caught your eye while you were online."]);
   });
 
   it("the report's writer is told what the study made", () => {
@@ -545,7 +580,7 @@ Being honest`);
 
   it("the five document kinds mark their own words, and the others keep theirs", () => {
     const marks = DOCS.map((type) => promptsMark({ ...site, subject: subjectOf(type) }));
-    expect(marks).toEqual(["3d2aee7ce7de289c", "b06cadb223b83d82", "c4cf03bdda88e219", "66783a74a62e47dc", "e0d6d698a153d874"]);
+    expect(marks).toEqual(["355c82fecef8171a", "c5fc25a54c1017d5", "0cedfec4cd02ec70", "e0f06a1eb6106a1e", "2801131a4300e59e"]);
     for (const m of marks) expect(m).toMatch(/^[0-9a-f]{16}$/);
     const pinned = ["1b556a5b8b6d6533", "7136afd0365bde2c", "97b5ef5a602ee94a", "ac038b97024b3893", "e1ab6bc03d6c94c0", "d9ae87c85dd31034", "5b3ce265ffa2703d", "9c0140d9ec4dde59", "1466252c12f58744", "17db937b8ce0b5e7"];
     expect(new Set([...marks, ...pinned]).size).toBe(15);

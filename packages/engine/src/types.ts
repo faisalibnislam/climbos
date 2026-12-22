@@ -95,7 +95,7 @@ export type Interview = {
 };
 type None = Record<string, never>;
 export type VisitStatus = { waiting: None } | { browsing: None } | { interview: None } | { finished: None } | { stopped: None } | { failed: { _0: string } };
-export type Visit = { id: string; persona: Persona; device: Device; situation: string; status: VisitStatus; steps: Step[]; leaveReason: Leave; interview?: Interview; patienceLeft: number; /** How many steps it took to reach what counts as success. 0 is the first screen. */ reachedAt?: number; /** In a feed, whether the tested post was ever on their screen. Missing when that wasn't looked at. */ onScreen?: boolean;
+export type Visit = { id: string; persona: Persona; device: Device; situation: string; status: VisitStatus; steps: Step[]; leaveReason: Leave; interview?: Interview; patienceLeft: number; /** How many steps it took to reach what counts as success. 0 is the first screen. */ reachedAt?: number; /** In a feed and on a job site, whether the tested post was ever on their screen. Missing when that wasn't looked at. */ onScreen?: boolean;
   /** In a combined report of several audiences: whose visit this was. Never stored. */ audience?: string };
 
 export type Site = { name: string; purpose: string; audience: string; features: { name: string; primary: boolean }[] };

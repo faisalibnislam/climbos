@@ -50,7 +50,7 @@ const term = (subject?: Pick<Subject, "title">) => (subject?.title.trim() ? `“
 /** An ad met on a results page, among other ads and results. */
 export const searchAd: Kind = {
   type: "searchAd", noun: "search ad", place: "results page", plural: "search ads", reader: "searcher", readers: "searchers",
-  study, studyName: "search study", act: reworded(text.act), interview: askAboutIt(), wants: ["media"], serp: true, rotates: true,
+  study, studyName: "search study", act: reworded(text.act), interview: askAboutIt(), wants: ["media"], serp: true, rotates: true, hidden: "ad",
   parts: ["headline", "description", "address", "sitelink"],
   caveat: "Simulated searchers are good at finding problems. They don’t predict click-through rate, cost per click or conversions.",
   says: {
