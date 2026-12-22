@@ -32,6 +32,7 @@ import type * as fake_meta from "../fake/meta.js";
 import type * as fake_oauth from "../fake/oauth.js";
 import type * as fixes from "../fixes.js";
 import type * as folders from "../folders.js";
+import type * as fromAds from "../fromAds.js";
 import type * as gmail from "../gmail.js";
 import type * as googleAds from "../googleAds.js";
 import type * as hooks from "../hooks.js";
@@ -106,6 +107,7 @@ declare const fullApi: ApiFromModules<{
   "fake/oauth": typeof fake_oauth;
   fixes: typeof fixes;
   folders: typeof folders;
+  fromAds: typeof fromAds;
   gmail: typeof gmail;
   googleAds: typeof googleAds;
   hooks: typeof hooks;
