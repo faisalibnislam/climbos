@@ -71,6 +71,15 @@ describe("a search ad's landing page", () => {
   });
 });
 
+describe("several audiences", () => {
+  const two = (counts: Record<string, number>) => { draft.now = { ...blank(), address: "https://shop.com", sets: ["built-in", "us-shoppers"], count: 5, counts, limit: 10 }; return page(); };
+  test("show what each may spend: one amount when alike, else the smallest and the largest by size", async () => {
+    const { audienceShares } = await import("@/lib/ad-limits"), [large, small] = audienceShares(TEAM.use as never, 10, [40, 5]);
+    expect(two({})).toContain("For all audiences together: $5.00 each");
+    expect(two({ "built-in": 40 })).toContain(`For all audiences together, shared by size: $${small!.toFixed(2)} to $${large!.toFixed(2)} each`);
+  });
+});
+
 describe("a social ad, a post, banners, a profile and a prototype", () => {
   const pic = (key: string) => ({ key, name: `${key}.png`, mime: "image/png", size: 9, progress: 1, id: key, pixels: [300, 250] as [number, number] });
   const social = (more: object = {}) => ({ ...pickType(blank(), "socialAd"), address: "larkfield.example", subject: { type: "socialAd" as const, title: "", text: "Dry feet", files: [pic("a")], fields: { feed: "photo", finalUrl: "larkfield.example" } }, ...more });

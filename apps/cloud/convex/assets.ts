@@ -3,7 +3,8 @@
 import { cut } from "./cut";
 import { v } from "convex/values";
 import { internal } from "./_generated/api";
-import { internalMutation, internalQuery } from "./_generated/server";
+import type { Id } from "./_generated/dataModel";
+import { internalMutation, internalQuery, type MutationCtx } from "./_generated/server";
 import { caller, member } from "./access";
 import { DAY, fail } from "./lib";
 import { DOCS, EMAILS, FETCHED_MIMES, MAX_SIZE, MIMES, mimeOf, NOTES, UNKNOWN } from "./uploads";
@@ -120,6 +121,37 @@ export const sweep = internalMutation({
     const old = await ctx.db.query("assets").withIndex("by_linked_at", (q) => q.eq("linked", false).lt("at", Date.now() - DAY)).take(500);
     for (const a of old) { await ctx.storage.delete(a.file); await ctx.db.delete(a._id); }
     if (old.length === 500) await ctx.scheduler.runAfter(0, internal.assets.sweep, {});
+    return null;
+  },
+});
+
+/** How old a stored file is before it can be one that was left behind, and how many days of files each day's round looks at. */
+const LEFT = 7 * DAY, ROUND = 7 * DAY, LOOK = 100;
+/**
+ * Whether anything still names a stored file. These are all the places in the schema that can hold one, which a test checks: a test, a version, a
+ * schedule or a shared report names an upload by its row in `assets`, never by its file.
+ */
+async function named(ctx: MutationCtx, file: Id<"_storage">): Promise<boolean> {
+  return Boolean(
+    (await ctx.db.query("assets").withIndex("by_file", (q) => q.eq("file", file)).first())
+    ?? (await ctx.db.query("images").withIndex("by_file", (q) => q.eq("file", file)).first())
+    ?? (await ctx.db.query("users").withIndex("by_picture", (q) => q.eq("picture", file)).first())
+    ?? (await ctx.db.query("teams").withIndex("by_picture", (q) => q.eq("picture", file)).first())
+    ?? (await ctx.db.query("teams").withIndex("by_logo", (q) => q.eq("branding.logo", file)).first()),
+  );
+}
+/**
+ * Removes stored files that nothing names, such as an upload that was sent and never added. Each day looks at the files that turned a week
+ * old in the last seven days, so a missed round is made up for. `from` 0 looks at every older one, once.
+ */
+export const sweepFiles = internalMutation({
+  args: { from: v.optional(v.number()), until: v.optional(v.number()) },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    const until = Math.min(args.until ?? Infinity, Date.now() - LEFT), from = args.from ?? until - ROUND;
+    const files = await ctx.db.system.query("_storage").withIndex("by_creation_time", (q) => q.gt("_creationTime", from).lt("_creationTime", until)).take(LOOK);
+    for (const f of files) if (!(await named(ctx, f._id))) await ctx.storage.delete(f._id);
+    if (files.length === LOOK) await ctx.scheduler.runAfter(0, internal.assets.sweepFiles, { from: files.at(-1)!._creationTime, until });
     return null;
   },
 });

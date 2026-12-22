@@ -122,6 +122,18 @@ describe("who may delete a website", () => {
 
 describe("schedules of a deleted website", () => {
   const plan = (t: T, who: Who, host: string, o: Partial<Doc<"schedules">> = {}) => t.run((c) => c.db.insert("schedules", { team: who.team, by: who.user, host, url: `https://${host}/`, kind: "full", setup: "{}", visitors: 5, limit: DOLLAR, every: "week", on: true, nextAt: NOW + 1000, drop: 10, hook: crypto.randomUUID(), createdAt: 1, ...o }));
+  test("go off in pieces when they are too large for one, and one made since stays on", async () => {
+    const t = start(), ann = await join(t, "ann@x.test"), setup = JSON.stringify({ x: "x".repeat(690_000) });
+    await put(t, ann, 1);
+    for (let n = 0; n < 14; n++) { await plan(t, ann, n % 5 ? HOST : "other.example", { setup, nextAt: NOW + 1e9 }); later(1000); }
+    const on = () => t.run(async (c) => (await c.db.query("schedules").collect()).filter((s) => s.on).map((s) => s.host));
+    await remove(ann, t);
+    expect((await on()).length).toBeGreaterThan(8); // only one piece so far
+    later(1000);
+    await plan(t, ann, HOST, { nextAt: NOW + 1e9 });
+    await settle(t);
+    expect((await on()).sort()).toEqual([HOST, "other.example", "other.example", "other.example"]);
+  });
   test("are turned off with it and start nothing, until someone turns one on", async () => {
     const t = start(), ann = await join(t, "ann@x.test"), bea = await join(t, "bea@x.test"), row = (id: Id<"schedules">) => t.run(async (c) => (await c.db.get(id))!);
     await put(t, ann, 1); await put(t, bea, 1);

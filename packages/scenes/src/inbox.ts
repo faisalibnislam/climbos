@@ -2,6 +2,7 @@
 // did (INBOX in the engine), so nothing is asked of them. No script, no logo, system fonts, grey and one blue.
 import { INBOX, INBOX_OTHERS, type Device, type Subject } from "@climbos/engine";
 import { clean, previewOf, type Email } from "@climbos/email";
+import { readableHost } from "./host.ts";
 import { escape } from "./html.ts";
 import { fillers, hash, mulberry32, timeAt, type Filler, type InboxType } from "./fillers.ts";
 import { shown as isPicture, typed } from "./picture.ts";
@@ -94,6 +95,9 @@ const PHONE = `.ptop{position:sticky;top:0;z-index:1;background:#fff;padding:12p
 // Dark mode darkens the mail app's own parts. The message box keeps the email's own colours.
 const DARK = `@media (prefers-color-scheme: dark){body{background:#16171a;color:#e6e7ea}.top,.side,.bar,.row,.ptop,.fld{border-color:#2a2c31}.ptop{background:#16171a}.search input{background:#222429;border-color:#34373d}.side a,.row,.bar a,.bar button,.face{color:#d5d7db}.side .f{color:#6b7078}.side .on{background:#1c2d4a;color:#8fb4f5}.bar .back{color:#8fb4f5}.bar .send,.btn{color:#fff}.pre,.when,.addr,.to,.lbl,.empty{color:#9a9fa7}.sub,.unread .who,.unread .sub,.unread .when{color:#f1f2f4}.face{background:#2a2d33}.row:hover,.bar a:hover{background:#1f2125}.letter{border-color:#2a2c31}}`;
 
+/** Only on an email that has the button, so every other page reads as it did. */
+const UNSUB = `.unsub{font-size:13px;color:${BLUE};white-space:nowrap}@media (prefers-color-scheme: dark){.unsub{color:#8fb4f5}}`;
+
 type Row = { from: string; address: string; subject: string; preview: string; time: string; unread: boolean; href: string };
 type Ctx = { device: Device; css: string; unread: number; /** Where this inbox's list is. */ home: string };
 
@@ -119,8 +123,8 @@ function list(c: Ctx, rows: Row[]): string {
 }
 
 // The sender line under the subject, as a mail app shows it.
-const head = (subject: string, name: string, address: string, time: string) =>
-  `<div class="head"><h1 dir="auto">${escape(subject)}</h1><div class="from"><span class="face" aria-hidden="true">${initial(name)}</span><div class="id"><b dir="auto">${escape(name)}</b>${address ? ` <span class="addr">&lt;${escape(address)}&gt;</span>` : ""}<div class="to">to me</div></div><span class="when">${time}</span></div></div>`;
+const head = (subject: string, name: string, address: string, time: string, leave = "") =>
+  `<div class="head"><h1 dir="auto">${escape(subject)}</h1><div class="from"><span class="face" aria-hidden="true">${initial(name)}</span><div class="id"><b dir="auto">${escape(name)}</b>${address ? ` <span class="addr">&lt;${escape(address)}&gt;</span>` : ""}${leave ? ` <a class="unsub" href="${leave}">Unsubscribe</a>` : ""}<div class="to">to me</div></div><span class="when">${time}</span></div></div>`;
 const back = (href: string, label: string) => `<header class="bar"><a class="back" href="${href}">${label}</a></header>`;
 const done = (c: Ctx, title: string, words: string) => doc(c, title, `${back(c.home, "‹ Inbox")}<div class="done"><p>${words}</p><a class="btn" href="${c.home}">Back to Inbox</a></div>`, { full: true });
 
@@ -128,8 +132,8 @@ const done = (c: Ctx, title: string, words: string) => doc(c, title, `${back(c.h
 function linkWords(href: string): string {
   try {
     const u = new URL(href);
-    if (/^https?:$/.test(u.protocol) && u.hostname) return `This link opens ${escape(u.hostname)} in your browser. In this study it goes no further.`;
-    if (u.protocol === "mailto:") return `This link writes a new email to ${escape(decodeURIComponent(u.pathname))}. In this study it goes no further.`;
+    if (/^https?:$/.test(u.protocol) && u.hostname) return `This link opens ${escape(readableHost(u.hostname))} in your browser. In this study it goes no further.`;
+    if (u.protocol === "mailto:") return `This link writes a new email to ${escape(decodeURIComponent(u.pathname).replace(/@([^@,]+)/g, (_m, host: string) => `@${readableHost(host)}`))}. In this study it goes no further.`;
   } catch { /* not an address */ }
   return "This link doesn't open anything. In this study it goes no further.";
 }
@@ -253,10 +257,14 @@ export function inboxScene(subject: Subject, files: SceneFile[], device: Device,
   const unsubscribes = new Set(found.flatMap((l, i) => (isUnsubscribe(l.href, l.text, email.listUnsubscribe) ? [i + 1] : [])));
   const linkPath = (n: number) => `${unsubscribes.has(n) ? IN.unsubscribe : IN.link}${n}`;
   const cleaned = clean(email, { image: imageIn(email), link: linkPath });
+  // As a mail app does: an email that names a way out only in its header gets "Unsubscribe" beside the sender. The address is never used.
+  const leave = !unsubscribes.size && /<\s*(?:https?|mailto):[^>]+>/i.test(email.listUnsubscribe ?? "") ? `${IN.unsubscribe}0` : "";
+  const leaving = html(done(c, "Unsubscribe", `You’d be unsubscribed from ${escape(name)}. In this study nothing goes further.`));
+  if (leave) out.set(leave, leaving);
 
   const bar = `<header class="bar"><a class="back" href="${IN.list}">‹ Inbox</a><span class="acts"><a href="${IN.reply}">Reply</a><a href="${IN.spam}">Report spam</a><a href="${IN.deleted}">Delete</a></span></header>`;
   const letter = (inside: string) => `<div class="box">${inside.trim() ? `<div class="mail">${inside}</div>` : `<p class="empty">This email has no text.</p>`}</div>`;
-  out.set(IN.email, html(doc(c, o.title ?? title, `${bar}${head(title, name, email.fromAddress, today)}${letter(cleaned.html)}`, { full: true, css: cleaned.css })));
+  out.set(IN.email, html(doc(leave ? { ...c, css: c.css + UNSUB } : c, o.title ?? title, `${bar}${head(title, name, email.fromAddress, today, leave)}${letter(cleaned.html)}`, { full: true, css: cleaned.css })));
 
   const to = email.replyTo || email.fromAddress || name;
   const re = /^re:/i.test(title) ? title : `Re: ${title}`;
@@ -266,7 +274,7 @@ export function inboxScene(subject: Subject, files: SceneFile[], device: Device,
   out.set(IN.deleted, html(done(c, "Deleted", "Deleted.")));
   cleaned.links.forEach((l, i) => {
     const path = linkPath(i + 1);
-    if (path.startsWith(IN.unsubscribe)) out.set(path, html(done(c, "Unsubscribe", `You’d be unsubscribed from ${escape(name)}. In this study nothing goes further.`)));
+    if (path.startsWith(IN.unsubscribe)) out.set(path, leaving);
     else out.set(path, html(doc(c, "Link", `${back(IN.email, "Back")}<div class="done"><p>${linkWords(l.href)}</p></div>`, { full: true })));
   });
   others.forEach((f, i) => {

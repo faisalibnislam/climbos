@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { contentChecks, parseEml, spamWords, type Email } from "../src/index.ts";
+import { contentChecks, parseEml, spamWords, textOf, type Email } from "../src/index.ts";
 
 const fx = (n: string) => new Uint8Array(readFileSync(new URL(`./fixtures/${n}`, import.meta.url)));
 const BODY = "<p>" + "A useful sentence about your week. ".repeat(12) + "</p>";
@@ -354,5 +354,28 @@ describe("a sequence and a product email", () => {
     expect(all.map((c) => c.id)).toEqual(["subjectLine", "linkCount", "shorteners", "linkText", "tracking"]);
     expect(all.map((c) => c.result)).toEqual(["pass", "pass", "pass", "pass", "pass"]);
     expect(all).toEqual(run(receipt).filter((c) => all.some((x) => x.id === c.id)));
+  });
+});
+
+describe("opacity that isn't zero", () => {
+  it.each(["inherit", "var(--o)", "var(--o, 0)", "initial"])("%s stays visible", (v) => {
+    expect(textOf(`<div style="opacity:${v}">Seen</div>`)).toBe("Seen");
+  });
+  it.each(["0", "0.0", ".0", "0%"])("%s hides", (v) => {
+    expect(textOf(`<div style="opacity:${v}">Seen</div>`)).toBe("");
+  });
+});
+
+describe("an address in a long email", () => {
+  const filler = "A useful sentence about your week. ".repeat(300);
+  it("is found in the middle", () => {
+    expect(get(withBody(`<p>${filler}</p><p>12 Main Street, Springfield</p><p>${filler}</p>`), "address")!.result).toBe("pass");
+  });
+  it("stays quick on 2 MB of near-misses", () => {
+    for (const bit of ["1 a a a a a ", "99999 ", "weg 1 a, ", "Sydney ", "P O ", "a".repeat(5000) + " 1 "]) {
+      const t = Date.now();
+      get(mk({ html: null, source: "text", text: bit.repeat(Math.ceil(2_100_000 / bit.length)) }), "address");
+      expect(Date.now() - t, bit.slice(0, 20)).toBeLessThan(3000);
+    }
   });
 });

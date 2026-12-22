@@ -201,3 +201,17 @@ describe("a page that replaces the browser's own functions", () => {
     expect(failed).toEqual([]);
   });
 });
+test("two refused orders right after each other are both told", async () => {
+  const link = (id: string, words: string) => `<a id=${id} href=/x onclick="event.preventDefault();${PAID}">${words}</a> `;
+  body = link("a", "Place order") + link("b", "Pay now");
+  const c = await engine.newContext(), said: string[] = [];
+  try {
+    await c.exposeBinding("__climbPost", (_s, m: { kind: string; label: string }) => { if (m.kind === "stopped") said.push(m.label); });
+    await c.addInitScript(guard("desktop", false));
+    const p = await c.newPage(); await p.goto(`${web.base}/`);
+    const n = web.requests.length;
+    await p.evaluate("a.click();setTimeout(()=>b.click(),80)"); await wait(450);
+    expect(said).toEqual(["Place order", "Pay now"]);
+    expect(since(n)).toEqual([]);
+  } finally { await c.close(); }
+});

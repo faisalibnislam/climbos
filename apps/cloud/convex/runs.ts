@@ -156,6 +156,16 @@ const THREE_VERSIONS = ["newsletter", "coldEmail", "pressRelease", "searchAd", "
 const ONE_KIND = [...THREE_VERSIONS, "sequence", "productEmail", "aiAnswer", "brandVoice", "support"];
 /** The kinds of test that can show a video. */
 const PLAYS_VIDEO = ["socialAd", "socialPost", "youtube"];
+/** The kinds of test that are only words: they show no file at all. */
+const ONLY_WORDS = ["searchAd", "jobPost", "aiAnswer", "brandVoice", "support"];
+/** What kind of file an email test's own email is, from its upload: "" for pasted text. */
+async function emailFormat(ctx: MutationCtx, team: Id<"teams">, body: string): Promise<string> {
+  const own = subjectFiles(body).filter((f) => f.source == null);
+  return (await Promise.all(own.map(async (f) => {
+    const id = ctx.db.normalizeId("assets", f.asset), row = id ? await ctx.db.get(id) : null;
+    return row && row.team === team ? row.mime : String(f.mime ?? "");
+  }))).join();
+}
 /** Whether a body is a website test: it reads, and names no subject at all. */
 function isWebsite(body: string): boolean {
   try { const { setup } = JSON.parse(body) as { setup?: { subject?: unknown } }; return Boolean(setup) && setup!.subject === undefined; } catch { return false; }
@@ -267,15 +277,18 @@ export async function startRuns(ctx: MutationCtx, team: Doc<"teams">, user: Id<"
   // What a file is comes from its upload, not from what the test says it is.
   for (const r of news) {
     const files = subjectFiles(r.body), type = subjectType(r.body) ?? "";
-    let videos = 0, emails = 0;
+    let videos = 0, emails = 0, unseen = false;
     for (const a of uniqueAssets(files)) {
       const asset = ctx.db.normalizeId("assets", a), row = asset ? await ctx.db.get(asset) : null;
       const named = files.filter((f) => f.asset === a), mime = row && row.team === team._id ? row.mime : named[0]!.mime;
       if (typeof mime === "string" && EMAIL_MIMES.includes(mime)) emails += named.filter((f) => f.source == null).length;
       if (row && row.team === team._id && OFFICE.includes(row.mime) && !DOCUMENTS.includes(type)) fail("invalid", "Only a deck, proposal or one-pager can use a PowerPoint or Word file.");
+      // The pictures of an email are fetched from it, and have a source.
+      if (row && row.team === team._id && row.mime.startsWith("image/") && (ONLY_WORDS.includes(type) || (EMAILS.includes(type) && named.some((f) => f.source == null)))) unseen = true;
       if (row && row.team === team._id && row.mime.startsWith("video/")) videos += named.length;
     }
     if (type === "sequence" && (emails < SERIES.least || emails > SERIES.most)) fail("invalid", `A sequence has ${SERIES.least} to ${SERIES.most} emails.`);
+    if (unseen) fail("invalid", "This kind of test can’t show an uploaded picture.");
     if (videos && !PLAYS_VIDEO.includes(type)) fail("invalid", "Only a social ad, a social post or a video test can show a video.");
     if (videos > 1) fail("invalid", "A test can show one video.");
   }
@@ -353,6 +366,11 @@ export const create = internalMutation({
     // Two versions too: when any side is one of those kinds, every side is the same kind.
     const kinds = other?.relation === "versions" ? [args.body, other.body, ...more.map((m) => m.body)].map((b) => subjectType(b) ?? "") : [];
     if (kinds.some((k) => ONE_KIND.includes(k)) && kinds.some((k) => k !== kinds[0])) fail("invalid", "Each version must be the same kind of test.");
+    // Fix and test again changes an email's words, never what it is: a .eml file beside pasted text would be two different emails.
+    if (kinds.length && EMAILS.includes(kind)) {
+      const formats = await Promise.all([args.body, other!.body, ...more.map((m) => m.body)].map((b) => emailFormat(ctx, team._id, b)));
+      if (formats.some((f) => f !== formats[0])) fail("invalid", "Each version must be the same type of file.");
+    }
     const extra = [...(other ? [other.uuid] : []), ...more.map((m) => m.uuid)];
     if (new Set([args.uuid, ...extra]).size !== extra.length + 1) fail("taken", "Use a new id.");
     for (const u of extra) if (await ctx.db.query("runs").withIndex("by_uuid", (q) => q.eq("uuid", u)).unique()) fail("taken", "Use a new id.");
@@ -497,6 +515,7 @@ export const control = internalMutation({
     else if (args.command === "cancel") Object.assign(change, { status: run.done ? "interrupted" : "failed", pause: undefined });
     else Object.assign(change, { status: "queued", pause: undefined, command: args.command === "finish" ? "finish" : undefined });
     await ctx.db.patch(run._id, change);
+    if (!over && args.command === "cancel") await freeMonth(ctx, run);
     return summary((await ctx.db.get(run._id))!);
   },
 });
@@ -508,6 +527,7 @@ export const remove = internalMutation({
     if (!program && run.by !== user?._id) await member(ctx, args.token, team._id, "admin");
     const now = Date.now();
     await ctx.db.patch(run._id, { deletedAt: now, updatedAt: now, command: "cancel" });
+    if (["queued", "running", "paused"].includes(run.status)) await freeMonth(ctx, run);
     await forget(ctx, run);
     await forgetMemories(ctx, [run.uuid]);
     await endIfEmpty(ctx, run.study);
@@ -647,12 +667,54 @@ async function* inLine(ctx: MutationCtx, lost: Doc<"runs">[], spent: Spent) {
 
 /** Said when a test was started and then no runner that can play it was left. */
 const NO_LONGER = "climbOS servers can’t play this type of test any more, so it ended before it was done.", BACK = "What it had cost is back in your credit.";
-/** Gives a team back what a test's calls have cost its credit, once. The calls stay on the books. False when they cost it nothing, as with the team's own key. */
+/**
+ * Gives a team back what a test has cost its credit and it hasn't had back yet. The calls stay on the books. A test that ends like this a second time, such
+ * as a stopped one whose report was asked for, gets back what it cost since. False when there is nothing to give, as with the team's own key.
+ */
 async function giveBack(ctx: MutationCtx, run: Doc<"runs">, spent: Spent): Promise<boolean> {
-  if (!run.charged) return false;
-  let paid = 0;
+  const ref = `unplayed:${run.uuid}`, note = `A test of ${run.host} that couldn’t be played`;
+  const wrote = await writtenFor(ctx, run, spent), written = wrote !== null && (await post(ctx, { team: run.team, ref: `unwritten:${wrote.ref}`, kind: "refund", amount: wrote.charge, note }));
+  if (!run.charged) return written;
+  let paid = 0, had = 0;
   for await (const u of ctx.db.query("usage").withIndex("by_run", (q) => q.eq("run", run._id))) { count(spent, u); paid += u.charge; }
-  return paid > 0 && (await post(ctx, { team: run.team, ref: `unplayed:${run.uuid}`, kind: "refund", amount: paid, note: `A test of ${run.host} that couldn’t be played` }));
+  // ";" comes right after ":", so these are the test's own refunds: the first, and any later ones, named by what had been paid by then.
+  for await (const e of ctx.db.query("ledger").withIndex("by_ref", (q) => q.gte("ref", ref).lt("ref", `${ref};`))) { count(spent, e); had += e.amount; }
+  return (paid > had && (await post(ctx, { team: run.team, ref: had ? `${ref}:${paid}` : ref, kind: "refund", amount: paid - had, note }))) || written;
+}
+/** The kinds of test whose start has something written on the team's credit: a results page, the other job posts, or the other apps or videos. */
+const WRITTEN = ["searchAd", "jobPost", "appListing", "youtube"];
+/** How long before its test such a call can have been paid. A start holds its place no longer than this. */
+const WROTE = 5 * MINUTE;
+/**
+ * The writing call paid for when this test started. The call doesn't say which start it was for, so it counts only when there is no doubt: the only
+ * one this person paid for just before, with no other start of theirs around it that could have used it. Tests started together share it, so it
+ * comes back with the last of them that ends unplayed, and not at all when one was played.
+ */
+async function writtenFor(ctx: MutationCtx, run: Doc<"runs">, spent: Spent): Promise<Doc<"usage"> | null> {
+  if (!WRITTEN.includes(run.subject ?? "") || run.schedule || run.place !== "cloud") return null;
+  const at = run._creationTime, calls: Doc<"usage">[] = [];
+  let seen = 0;
+  for await (const u of ctx.db.query("usage").withIndex("by_team_run", (q) => q.eq("team", run.team).eq("run", undefined).gte("at", at - WROTE).lte("at", at))) {
+    count(spent, u);
+    if (++seen > 200) return null;
+    if (u.kind === "results" && u.by === run.by) calls.push(u);
+  }
+  const [call] = calls;
+  if (!call || calls.length > 1 || !call.charge) return null;
+  const together = (r: Doc<"runs">) => (run.pair !== undefined && r.pair === run.pair) || (run.study !== undefined && r.study === run.study);
+  const near = async (deleted: boolean) => {
+    // A deleted one can't be found by its date, so the newest hundred are looked through.
+    const rows = deleted ? ctx.db.query("runs").withIndex("by_team_date", (q) => q.eq("team", run.team).gt("deletedAt", at - WROTE)) : ctx.db.query("runs").withIndex("by_team_date", (q) => q.eq("team", run.team).eq("deletedAt", undefined).gte("date", at - 2 * WROTE).lte("date", at + 2 * WROTE));
+    let n = 0;
+    for await (const r of rows) {
+      count(spent, r);
+      if (++n > 100 || spent.read > READ.earlier) return false;
+      if (r._id === run._id || r.by !== run.by || !WRITTEN.includes(r.subject ?? "") || Math.abs(r._creationTime - at) > WROTE) continue;
+      if (!together(r) || r.status !== "failed" || r.done) return false;
+    }
+    return true;
+  };
+  return (await near(false)) && (await near(true)) ? call : null;
 }
 const DAY_IN_LINE = "No climbOS server that keeps to other websites’ rules was free for a day, so this test ";
 /** What a runner that doesn't say what it can play can play: every kind from before runners said so. */
@@ -768,6 +830,15 @@ export async function cancelWaiting(ctx: MutationCtx, team: Id<"teams">, whose: 
     if (++looked >= 200) break;
   }
   for (const r of found) await endPage(ctx, r, `${why} before this test started, so it was cancelled. It cost nothing.`, { read: 0 });
+  for (const r of found) await freeMonth(ctx, r);
+}
+/**
+ * After someone cancels a watch's own test, that month has had none. Nothing starts by itself, or each cancelled test would bring the next one:
+ * `lastAt` 0 lets the month's test start when someone turns the watch on again, and `looked` ends the turn, whose second look may still be to come.
+ */
+async function freeMonth(ctx: MutationCtx, run: Doc<"runs">) {
+  const s = run.watch && run.schedule === run.watch ? await ctx.db.get(run.watch) : null;
+  if (s?.watch && s.lastAt && run.date >= s.lastAt) await ctx.db.patch(s._id, { lastAt: 0, watch: { ...s.watch, looked: Date.now() } });
 }
 export const TURNED_OFF = "The watch was turned off";
 

@@ -202,11 +202,41 @@ function bodyStyle(html: string): string {
   return out;
 }
 
+// The text of each <style> that is closed. A parser reads them, so one written inside a comment is left out.
+function styleBlocks(html: string): string[] {
+  const out: string[] = [];
+  let cur: string | null = null;
+  const p = new Parser({
+    onopentag(tag) { if (tag === "style") cur = ""; },
+    ontext(t) { if (cur !== null) cur += t; },
+    onclosetag(tag, implied) { if (tag === "style" && cur !== null) { if (!implied) out.push(cur); cur = null; } },
+  });
+  p.write(html);
+  p.end();
+  return out;
+}
+
+// What a link is called when it is only a picture that says nothing of itself.
+function pictureLabel(href: string): string {
+  try {
+    const u = new URL(href);
+    if (/^https?:$/.test(u.protocol) && u.hostname) return `Link to ${u.hostname.replace(/^www\./, "")}`;
+    if (u.protocol === "mailto:" && u.pathname) return `Email to ${u.pathname}`;
+  } catch { /* not an address */ }
+  return "Link";
+}
+
+// A blocked picture's size: a percentage stays one, anything else is in pixels.
+const size = (v: string | undefined, d: number, max: number) => {
+  const n = /^\s*(\d{1,4}(?:\.\d{1,4})?)\s*%\s*$/.exec(v ?? "");
+  return n ? `${Math.min(Math.max(Number(n[1]), 1), 100)}%` : `${px(v, d, max)}px`;
+};
+
 export function clean(email: Email, o: CleanOptions): Cleaned {
   const source = email.html ?? (email.text ? htmlOfText(email.text) : "");
   if (!source.trim()) return { html: "", css: "", blocked: 0, links: [] };
 
-  const blocks = [...source.matchAll(/<style\b[^>]*>([\s\S]*?)<\/style\s*>/gi)].map((m) => m[1]!);
+  const blocks = styleBlocks(source);
   const body = bodyStyle(source);
   const sheets = [body ? `body{${body}}` : "", ...blocks].filter(Boolean);
   const names = keyframeNames(sheets);
@@ -219,6 +249,7 @@ export function clean(email: Email, o: CleanOptions): Cleaned {
   // Link text is gathered while the HTML is cleaned, so it always belongs to the link number it sits in.
   const open: (number | null)[] = [];
   let blocked = 0;
+  const pictured = new Set<number>();
 
   const html = sanitizeHtml(source, {
     allowedTags: TAGS,
@@ -262,20 +293,24 @@ export function clean(email: Email, o: CleanOptions): Cleaned {
         const mine = src && !/^(?:data|javascript|vbscript|blob|file):/i.test(src) ? o.image(src) : null;
         const alt = (attribs.alt ?? "").trim();
         const link = open[open.length - 1];
+        if (link != null) pictured.add(link);
         if (link != null && alt) links[link - 1]!.text += ` ${alt} `;
         if (scenePath(mine)) return { tagName: tag, attribs: { ...attribs, src: mine } as Record<string, string> };
         blocked++;
-        const w = px(attribs.width, 160, 600);
-        const h = px(attribs.height, 60, 2000);
+        const w = size(attribs.width, 160, 600);
+        const h = size(attribs.height, 60, 2000);
         skip = true;
         return {
           tagName: "span",
-          attribs: { "data-b": mark, class: "blocked", style: `display:inline-block;overflow:hidden;width:${w}px;height:${h}px` },
+          attribs: { "data-b": mark, class: "blocked", style: `display:inline-block;overflow:hidden;width:${w};height:${h}` },
           text: alt ? `Image not shown: ${alt}` : "Image not shown",
         };
       },
     },
   });
-  for (const l of links) l.text = l.text.replace(/\s+/g, " ").trim();
+  links.forEach((l, i) => {
+    l.text = l.text.replace(/\s+/g, " ").trim();
+    if (!l.text && pictured.has(i + 1)) l.text = pictureLabel(l.href);
+  });
   return { html, css, blocked, links };
 }

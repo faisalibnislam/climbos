@@ -373,3 +373,44 @@ describe("fix round 1", () => {
     for (const text of ["Cancelar suscripción anual por correo", "İptal Et", "Newsletter"]) expect([text, leaves(text)]).toEqual([text, false]);
   });
 });
+
+describe("an international address in a link", () => {
+  const said = (href: string) => page(scene(subject(), [], "desktop", email({ html: `<a href="${href}">Go</a>` })), "/email/link/1");
+  it("is named as it reads", () => {
+    for (const host of ["münchen.de", "www.bücher.ch", "café.fr", "españa.es", "пример.рф", "почта.example", "ελλάδα.gr", "例え.jp", "テスト.example", "中国.cn", "한국.kr", "مثال.example", "דוגמה.example", "भारत.example"]) {
+      expect(said(`https://${host}/a`)).toContain(`This link opens ${host} in your browser.`);
+    }
+    expect(said("mailto:a@münchen.de")).toContain("a new email to a@münchen.de.");
+  });
+  it("keeps its punycode name when it could pass for another", () => {
+    // Mixed scripts, a Cyrillic or Greek word that reads as Latin, accents where the country has none, dotless i, and unknown scripts.
+    for (const host of ["gооgle.com", "gοogle.com", "аррӏе.com", "аррӏе.рф", "οο.gr", "gmaíl.com", "gmaıl.com", "münchen.com", "ｇｏｏｇｌｅ日本.jp", "shop日本.jp", "օօ.am"]) {
+      const ascii = new URL(`https://${host}/`).hostname;
+      expect([host, ascii.includes("xn--")]).toEqual([host, true]);
+      expect(said(`https://${host}/a`)).toContain(`This link opens ${ascii} in your browser.`);
+      expect(said(`https://${ascii}/a`)).toContain(`This link opens ${ascii} in your browser.`);
+    }
+    expect(said("mailto:a@gооgle.com")).toContain(`a new email to a@${new URL("https://gооgle.com").hostname}.`);
+  });
+});
+
+describe("a List-Unsubscribe header with no link in the email", () => {
+  const header = "<mailto:leave@pinecone.example?subject=unsubscribe>, <https://pinecone.example/u/8f2>";
+  it("puts Unsubscribe beside the sender, to a page of its own that goes no further", () => {
+    for (const device of ["desktop", "phone"] as const) {
+      const s = scene(subject(), [], device, email({ listUnsubscribe: header }));
+      const body = page(s, "/email");
+      expect(body).toMatch(/<div class="id">.*<a class="unsub" href="\/email\/unsubscribe\/0">Unsubscribe<\/a>/);
+      expect(page(s, "/email/unsubscribe/0")).toContain("You’d be unsubscribed from Pinecone Outfitters. In this study nothing goes further.");
+      for (const f of s.files.values()) expect(new TextDecoder().decode(f.bytes)).not.toMatch(/8f2|leave@/);
+    }
+  });
+  it("adds nothing without a usable header, or when the email has its own unsubscribe link", () => {
+    for (const over of [{}, { listUnsubscribe: "nonsense" }, { listUnsubscribe: header, html: `<a href="https://pinecone.example/unsubscribe">Unsubscribe</a>` }]) {
+      const s = scene(subject(), [], "desktop", email(over));
+      expect(page(s, "/email")).not.toContain("unsub\"");
+      expect(s.files.has("/email/unsubscribe/0")).toBe(false);
+      expect(page(s, "/email")).not.toContain(".unsub");
+    }
+  });
+});

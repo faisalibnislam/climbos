@@ -36,11 +36,17 @@ describe("built-in work and media profiles", () => {
       }
     });
   }
+  /** Whole words only: "human resources" is a job. */
+  const PRIVATE = /\b(?:wom[ae]n|m[ae]n|females?|males?|incomes?|wages?|salar(?:y|ies))\b/;
+  it("tells gender and income words from words that hold them", () => {
+    for (const text of ["human resources", "talent management", "a german roman"]) expect(text).not.toMatch(PRIVATE);
+    for (const text of ["a man", "two women", "female", "males", "salaries", "low wages", "her income"]) expect(text).toMatch(PRIVATE);
+  });
   it("fits the person: owners decide, and the profile never mentions gender or income", () => {
     for (const p of group("us-small-business")) expect(p.work!.level, p.id).toBe("owner");
     for (const id of media) for (const p of group(id)) {
       const text = JSON.stringify({ w: p.work, m: p.media }).toLowerCase();
-      expect(text, p.id).not.toMatch(/woman|man\b|female|male|income|wage|salary/);
+      expect(text, p.id).not.toMatch(PRIVATE);
     }
   });
   it("everyday people have habits that fit a reader of anything, not only of a website", () => {
@@ -49,5 +55,6 @@ describe("built-in work and media profiles", () => {
   });
   it("website and page words are unchanged", () => {
     expect(E.promptsMark()).toBe("1b556a5b8b6d6533");
+    expect(E.promptsMark({ subject: { type: "page", title: "", files: [], fields: {} } } as unknown as E.Setup)).toBe("7136afd0365bde2c");
   });
 });

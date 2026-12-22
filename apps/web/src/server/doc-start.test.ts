@@ -394,7 +394,13 @@ describe("where it plays", () => {
     expect(low).toContain(PAUSES);
     expect(low).not.toContain("at most");
     // Each of two websites has the limit to itself.
-    expect(await card(1, { compare_with: "acme.example" })).toContain("it stops at $1.00 for each website.");
+    expect(await card(1, { compare_with: "acme.example" })).toContain("it stops at $1.00 for each website, $2.00 in all.");
+    // Rounded to whole dollars, $12.60 would read as $13. A limit past what a start takes is shown as the one it gets.
+    const near = Math.ceil(likely) + 0.6, card2 = await card(near);
+    expect(card2).toContain(`$${near.toFixed(2)} at most; it stops at $${near.toFixed(2)}.`);
+    expect(await card(900)).toContain("it stops at $500.");
+    const pair = await card(Math.ceil(likely) + 1, { compare_with: "acme.example" }), all = Number(/, \$([\d.]+) in all/.exec(pair)![1]);
+    expect(most(pair)).toBeLessThanOrEqual(all);
   });
   test("the assistant's card and each side's share follow how long a visit of the kind is", async () => {
     const { summary } = await import("./assistant"), { sideCost } = await import("./tests"), { estimate, jobs } = await import("@climbos/engine"), w = { token: "t", team: "team1", signal: new AbortController().signal } as never;

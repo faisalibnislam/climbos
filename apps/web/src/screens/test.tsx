@@ -54,8 +54,8 @@ export function Test({ id }: { id: string }) {
   if (!state) return problem ? <Empty fill icon="circle-exclamation" title={problem.code === "not_found" ? "This test isn’t here" : "The test can’t be opened"} text={problem.code === "not_found" ? "It was deleted, or it belongs to another team." : problem.message}><ButtonLink href="/app">New test</ButtonLink></Empty> : <div className="p-gutter"><Waiting text="Opening the test" /></div>;
   const { run, info } = state;
   const testAgain = () => {
-    const s = run.setup;
-    draft.now = { ...blank(), kind: s.quick ? "quick" : "full", ownLanguage: s.ownLanguage === true, ...againOf(s, info.host, id), mode: s.mode, task: s.task, devices: s.devices, ...(s.remembers ? { panel: "again" } : {}), set: (s.remembers ? undefined : s.audience?.set) ?? builtIn.find((b) => b.people.some((p) => p.id === s.personas[0]?.id))?.id ?? EVERYDAY, sets: [], count: s.personas.length, limit: s.spendLimit, signedIn: s.signedIn, place: info.place, goalPage: s.goal?.page ?? "", goalText: s.goal?.text ?? "", condition: s.condition ?? "" };
+    const s = run.setup, landing = info.relation === "adToPage" && !info.side;
+    draft.now = { ...blank(), kind: s.quick ? "quick" : "full", ownLanguage: s.ownLanguage === true, ...againOf(s, info.host, id), mode: s.mode, task: s.task, devices: s.devices, ...(s.remembers ? { panel: "again" } : {}), set: (s.remembers ? undefined : s.audience?.set) ?? builtIn.find((b) => b.people.some((p) => p.id === s.personas[0]?.id))?.id ?? EVERYDAY, sets: [], count: s.personas.length, /* An ad and its landing page shared one limit, half each. */ limit: landing ? Math.min(500, s.spendLimit * 2) : s.spendLimit, ...(landing ? { landing } : {}), signedIn: s.signedIn, place: info.place, goalPage: s.goal?.page ?? "", goalText: s.goal?.text ?? "", condition: s.condition ?? "" };
     router.push("/app");
   };
   if (info.status === "finished") return <Report run={run} info={info} testAgain={testAgain} testFully={() => { testAgain(); draft.now = { ...draft.now, kind: "full", count: null, limit: null }; }} />;

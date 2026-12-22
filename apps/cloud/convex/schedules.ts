@@ -1,5 +1,5 @@
 // Tests that start by themselves: every week, every month, or after the website changes.
-import { ConvexError, v } from "convex/values";
+import { ConvexError, getDocumentSize, v } from "convex/values";
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internalAction, internalMutation, internalQuery, type MutationCtx } from "./_generated/server";
@@ -39,7 +39,7 @@ export const list = internalQuery({
       room.more = false;
       const tests = await some(room, ctx.db.query("runs").withIndex("by_schedule", (q) => q.eq("schedule", s._id)).order("desc"), 12);
       out.push({
-      id: s._id as string, host: s.host, url: s.url, every: s.every, on: s.on, nextAt: s.nextAt, lastAt: s.lastAt ?? null, visitors: s.visitors, limit: s.limit, kind: s.kind, drop: s.drop, folder: (s.folder ?? null) as string | null,
+      id: s._id as string, host: s.host, url: s.url, every: s.every, on: s.on, nextAt: s.nextAt, lastAt: s.lastAt || null, visitors: s.visitors, limit: s.limit, kind: s.kind, drop: s.drop, folder: (s.folder ?? null) as string | null,
       problem: s.problem ?? null, hook: `${site()}/api/updated/${s.hook}`, by: (await ctx.db.get(s.by))?.name ?? "",
       more: room.more && tests.length < 12,
       grades: tests.filter((r) => !r.deletedAt && r.status === "finished").map((r) => ({ uuid: r.uuid, score: r.score ?? null, date: r.date })).reverse(),
@@ -97,25 +97,46 @@ export const change = internalMutation({
     if (args.on !== undefined) {
       // Turned on again by someone else while its maker can't start tests: it runs as the person who turned it on.
       const seat = args.on ? await membership(ctx, s.by, s.team) : null, takeOver = args.on && (!seat || !atLeast(seat.role, "member"));
-      await ctx.db.patch(s._id, { on: args.on, problem: undefined, nextAt: args.on ? next(s, Date.now()) : s.nextAt, ...(takeOver ? { by: s.caller } : {}) });
+      await ctx.db.patch(s._id, { on: args.on, problem: undefined, nextAt: args.on ? (!s.on && (await monthOpen(ctx, s)) ? Date.now() : next(s, Date.now())) : s.nextAt, ...(takeOver ? { by: s.caller } : {}) });
     }
     if (args.now) { const why = await begin(ctx, (await ctx.db.get(s._id))!); if (why) fail("invalid", why); }
   },
 });
+/** Whether this month's test of a watch was cancelled before it finished, so the month can have another. */
+async function monthOpen(ctx: MutationCtx, s: Doc<"schedules">) {
+  if (!s.watch || s.lastAt !== 0) return false;
+  const last = await ctx.db.query("runs").withIndex("by_schedule", (q) => q.eq("schedule", s._id)).order("desc").first();
+  // One that finished all the same, or goes on, is the month's test after all.
+  return !last || Boolean(last.deletedAt) || last.status === "failed" || last.status === "interrupted";
+}
 export const remove = internalMutation({ args: { token: v.string(), team: v.id("teams"), id: v.string() }, handler: async (ctx, args) => {
   const s = await own(ctx, args.token, args.team, args.id);
   if (s.watch) await cancelWaiting(ctx, s.team, { watch: s._id }, "The watch was deleted");
   await ctx.db.delete(s._id);
 } });
 
-/** Turns off the schedules of websites someone deleted, or they would go on testing them, and spending. `hosts` are without www. */
-export async function turnOffFor(ctx: MutationCtx, team: Id<"teams">, hosts: string[]) {
-  for (const s of await ctx.db.query("schedules").withIndex("by_team", (q) => q.eq("team", team)).take(300)) {
+/** How much of a team's schedules one step reads, in bytes. Each can be near 1 MB, and changing one writes it whole. */
+const PIECE = 3_000_000;
+/**
+ * Turns off the schedules of websites someone deleted, or they would go on testing them, and spending. `hosts` are without www.
+ * One piece at a time, oldest first: the rest follows by itself. One made after `before` stays on.
+ */
+export async function turnOffFor(ctx: MutationCtx, team: Id<"teams">, hosts: string[], before = Infinity, after = 0) {
+  let read = 0;
+  for await (const s of ctx.db.query("schedules").withIndex("by_team", (q) => q.eq("team", team).gt("_creationTime", after))) {
+    if (s._creationTime > before) return;
+    if (read > PIECE) { await ctx.scheduler.runAfter(0, internal.schedules.turnOffRest, { team, hosts, before: Math.min(before, Date.now()), after }); return; }
+    read += getDocumentSize(s);
+    after = s._creationTime;
     if (!s.on || !hosts.includes(normHost(s.host))) continue;
     await ctx.db.patch(s._id, { on: false, waiting: undefined, problem: s.watch ? `${s.watch.name}’s website was deleted in Projects, so climbOS stopped watching it. Turn it on to watch it again.` : "The website was deleted in Projects, so this is off. Turn it on to test it again." });
     if (s.watch) await cancelWaiting(ctx, team, { watch: s._id }, TURNED_OFF);
   }
 }
+export const turnOffRest = internalMutation({
+  args: { team: v.id("teams"), hosts: v.array(v.string()), before: v.number(), after: v.number() }, returns: v.null(),
+  handler: async (ctx, a) => { await turnOffFor(ctx, a.team, a.hosts, a.before, a.after); return null; },
+});
 
 /** The next time after `now`, at the same hour and on the same day. The 31st becomes the month's last day. */
 export function next(s: Pick<Doc<"schedules">, "every" | "nextAt">, now: number) {

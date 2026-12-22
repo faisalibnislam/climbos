@@ -505,7 +505,28 @@ describe("everything else starts as before", () => {
   });
 });
 
+describe("an ad-to-page test without a limit of its own", () => {
+  test.each([[4, 8], [400, 500]])("gets twice the usual $%d, shared by the ad and its page: $%d", async (usual, most) => {
+    await startTest({ ...who, source: "web" }, ad({}, { landing: true, spendLimit: undefined }), { ...start, defaults: { ...start.defaults, spendLimit: usual * DOLLAR } });
+    const { limit } = called("runs.create")[0]!.args as { limit: number };
+    expect(limit * 2).toBeLessThanOrEqual(most * DOLLAR);
+    expect(limit * 2).toBeGreaterThan((most - 2) * DOLLAR);
+  });
+});
+
 describe("the assistant speaks of search ads", () => {
+  test("with the landing page too, the card says so and names the limit both share", async () => {
+    const { startInputOf, summary } = await import("./assistant"), asked = { website: "larkfield.example", mode: "motivation", visitors: 4, landing_page: true, subject: { type: "searchAd", title: "emergency plumber" } };
+    expect(startInputOf(asked).landing).toBe(true);
+    expect(startInputOf({ ...asked, landing_page: false }).landing).toBeUndefined();
+    vi.mocked(cloud).mockImplementation((async (name: string) => (name === "teams.get" ? { defaults: { visitorCount: 5, spendLimit: 20 * DOLLAR }, use: start.use } : name === "runs.sets" ? [] : null)) as never);
+    const say = (more: object) => summary({ token: "t", team: "team1" } as never, "start_test", { ...asked, ...more }), about = (s: string) => Number(/About \$([\d.]+)/.exec(s)![1]);
+    const card = await say({});
+    expect(card).toContain("Those who click go on to the landing page");
+    expect(card).toContain("it stops at $40 for both tests together.");
+    expect(about(card)).toBeGreaterThan(about(await say({ landing_page: false })));
+    expect(await say({ spend_limit_usd: 12.6 })).toContain("it stops at $12.60 for both tests together.");
+  });
   test("start_test passes an ad's fields on and counts its searchers", async () => {
     const { startInputOf, startWho, summary } = await import("./assistant");
     const input = startInputOf({ website: "larkfield.example", mode: "motivation", subject: { type: "searchAd", title: "emergency plumber", headlines: FIELDS.headlines, descriptions: FIELDS.descriptions, final_url: FIELDS.finalUrl, business: FIELDS.business } });

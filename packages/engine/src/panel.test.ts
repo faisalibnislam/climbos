@@ -51,6 +51,20 @@ describe("what a returning person is told", () => {
     expect(E.recall(setup, run.visits[1]!.persona)).toBe("");
   });
 
+  it("a question afterwards reads the same memories, and nobody else's prompt changes", async () => {
+    const asked = async (setup: E.Setup) => {
+      let sent: E.Request | undefined;
+      await E.askVisitor({ send: async (r) => { sent = structuredClone(r); throw new Error("recorded"); } }, "m", { ...run, setup }, first, [], "What changed?", signal).catch(() => {});
+      return sent!;
+    };
+    const setup: E.Setup = { ...run.setup, remembers: { [first.persona.id]: [LINE] } }, mine = await asked(setup), plain = await asked({ ...setup, remembers: undefined });
+    const text = (r: E.Request) => String((r.system![1] as unknown as { text: string }).text), block = E.recall(setup, first.persona);
+    expect(text(mine)).toContain(`${block}\n\nTHE VISIT TO `);
+    expect(text(mine).replace(block, "")).toBe(text(plain));
+    expect([mine.system![0], mine.messages]).toEqual([plain.system![0], plain.messages]);
+    expect(await asked({ ...setup, remembers: { someone: [LINE] } })).toEqual(plain);
+  });
+
   it("tells the newest five, one bounded line each", () => {
     const text = (lines: string[]) => E.recall({ ...run.setup, remembers: { [first.persona.id]: lines } }, first.persona);
     expect(E.MOST_MEMORIES).toBe(5);

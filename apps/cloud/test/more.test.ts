@@ -450,6 +450,91 @@ describe("what no runner can play", () => {
     await later(50);
     expect((await now(other.uuid)).headline).toBe("climbOS servers can’t play this type of test any more, so it ended before it was done. It cost nothing.");
   });
+  describe("what comes back", () => {
+    const model = "claude-haiku-5-5", tokens = { input: 100_000, output: 1000, cacheRead: 0, cacheWrite: 0 }, price = charge(cost(model, tokens)), HOURS = 3600_000;
+    const balance = (t: T, who: Who) => t.run(async (c) => (await c.db.get(who.team))!.balance);
+    const refunds = (t: T) => t.run(async (c) => (await c.db.query("ledger").collect()).filter((e) => e.kind === "refund").map((e) => e.amount));
+    /** One writing call, as the web server makes it just before a start. */
+    const write = async (t: T, who: Who, kind = "results") => { const ref = crypto.randomUUID(); await t.mutation(i.credits.reserve, { by: { ...who, act: { id: ref, label: "Wrote the other job posts", kind } }, run: null, ref, model, estimate: DOLLAR / 10, pastLimit: false }); await t.mutation(i.credits.settle, { ref, model, usage: tokens }); vi.setSystemTime(Date.now() + 1000); };
+    const spend = (t: T, uuid: string, amount: number, own = false) => t.run(async (c) => {
+      const r = (await c.db.query("runs").withIndex("by_uuid", (q) => q.eq("uuid", uuid)).unique())!, team = (await c.db.get(r.team))!;
+      await c.db.insert("usage", { team: r.team, run: r._id, ref: crypto.randomUUID(), model, input: 1, output: 1, cacheRead: 0, cacheWrite: 0, cost: amount, charge: own ? 0 : amount, customKey: own, at: Date.now() });
+      await c.db.patch(r._id, { charged: r.charged + amount }); if (!own) await c.db.patch(team._id, { balance: team.balance - amount });
+    });
+    const get = (t: T, uuid: string) => t.run(async (c) => (await c.db.query("runs").withIndex("by_uuid", (q) => q.eq("uuid", uuid)).unique())!);
+    const dayLater = async (t: T) => { vi.setSystemTime(Date.now() + 26 * HOURS); await claim(t, OLD); await claim(t, OLD); };
+    const known = (t: T) => claim(t, [...OLD, "youtube", "appListing", "support"]);
+    const BACK = "What it had cost is back in your credit.";
+    test("the writing before a test nobody could play, once, and said so", async () => {
+      const t = start(), ann = await ready(t), before = await balance(t, ann);
+      await known(t); await write(t, ann);
+      expect(await balance(t, ann)).toBe(before - price);
+      const run = await create(t, ann, subject("youtube"));
+      await dayLater(t); await dayLater(t);
+      expect((await get(t, run.uuid)).headline).toContain(BACK);
+      expect([await balance(t, ann), await refunds(t)]).toEqual([before, [price]]);
+    });
+    test("with what the test itself had cost", async () => {
+      const t = start(), ann = await ready(t), before = await balance(t, ann);
+      await known(t); await write(t, ann);
+      await spend(t, (await create(t, ann, subject("appListing"))).uuid, 700);
+      await dayLater(t);
+      expect([await balance(t, ann), (await refunds(t)).sort((a, b) => a - b)]).toEqual([before, [700, price]]);
+    });
+    test("not when there is doubt whose writing it was, nor for another kind of call or test", async () => {
+      for (const make of [
+        async (t: T, w: Who) => { await write(t, w); await write(t, w); await create(t, w, subject("youtube")); },
+        async (t: T, w: Who) => { await write(t, w); await create(t, w, subject("youtube")); await create(t, w, subject("youtube")); },
+        async (t: T, w: Who) => { await write(t, w, "questions"); await create(t, w, subject("youtube")); },
+        async (t: T, w: Who) => { await write(t, w); await create(t, w, subject("support")); },
+        async (t: T, w: Who) => { await write(t, w); vi.setSystemTime(Date.now() + 6 * 60_000); await create(t, w, subject("youtube")); },
+        async (t: T, w: Who) => { await write(t, w); await create(t, w, subject("youtube")); const other = await create(t, w, subject("youtube")); await t.mutation(i.runs.remove, { ...w, uuid: other.uuid }); },
+      ]) {
+        const t = start(), ann = await ready(t);
+        await known(t); await make(t, ann); await dayLater(t);
+        expect((await t.run((c) => c.db.query("runs").collect())).filter((r) => r.status === "queued" && !r.deletedAt)).toEqual([]);
+        expect(await refunds(t)).toEqual([]);
+      }
+    });
+    test("versions share it: back once when none was played, and kept when one was", async () => {
+      for (const played of [false, true]) {
+        const t = start(), ann = await ready(t), before = await balance(t, ann);
+        await known(t); await write(t, ann);
+        const run = await create(t, ann, subject("youtube"), { other: { ...side(subject("youtube", "B")), relation: "versions" } });
+        if (played) await patch(t, (await get(t, run.uuid))._id, { status: "finished", done: 5 });
+        await dayLater(t);
+        expect([await balance(t, ann), await refunds(t)]).toEqual(played ? [before - price, []] : [before, [price]]);
+      }
+    });
+    test("a second such ending gives back what was paid since, and a third nothing", async () => {
+      const t = start(), ann = await ready(t), before = await balance(t, ann);
+      const run = await create(t, ann, subject("support")), id = (await get(t, run.uuid))._id;
+      await spend(t, run.uuid, 3000); await patch(t, id, { done: 2 });
+      await dayLater(t);
+      expect([(await get(t, run.uuid)).status, await balance(t, ann)]).toEqual(["interrupted", before]);
+      const again = async () => { await t.run(async (c) => { for (const x of await c.db.query("sessions").collect()) await c.db.patch(x._id, { expiresAt: Date.now() + 90 * 24 * HOURS }); }); await t.mutation(i.runs.control, { ...ann, uuid: run.uuid, command: "finish" }); expect((await get(t, run.uuid)).status).toBe("queued"); };
+      await again(); await spend(t, run.uuid, 500); await dayLater(t);
+      expect([await balance(t, ann), await refunds(t)]).toEqual([before, [3000, 500]]);
+      expect((await get(t, run.uuid)).headline).toContain(BACK);
+      await again(); await dayLater(t);
+      expect([await balance(t, ann), await refunds(t)]).toEqual([before, [3000, 500]]);
+      expect((await get(t, run.uuid)).headline).not.toContain(BACK);
+      await t.mutation(i.credits.check, { team: ann.team, cursor: null, sum: 0, until: Date.now() });
+      expect((await t.run((c) => c.db.query("audit").collect())).filter((a) => a.what.startsWith("The balance"))).toEqual([]);
+    });
+    test("nothing to a team that paid with its own key", async () => {
+      const t = start(), ann = await ready(t), before = await balance(t, ann);
+      await known(t);
+      await t.run((c) => c.db.insert("usage", { team: ann.team, ref: "w", model, input: 1, output: 1, cacheRead: 0, cacheWrite: 0, cost: 900, charge: 0, customKey: true, kind: "results", act: "w", at: Date.now() }));
+      await t.run(async (c) => { const u = (await c.db.query("users").first())!; await c.db.patch((await c.db.query("usage").first())!._id, { by: u._id }); });
+      vi.setSystemTime(Date.now() + 1000);
+      const run = await create(t, ann, subject("youtube"));
+      await spend(t, run.uuid, 400, true);
+      await dayLater(t);
+      expect([(await get(t, run.uuid)).status, await balance(t, ann), await refunds(t)]).toEqual(["failed", before, []]);
+      expect((await get(t, run.uuid)).headline).not.toContain(BACK);
+    });
+  });
   test("a translated page goes only to a runner that says it can; an older one takes the next test", async () => {
     const t = start(), ann = await ready(t), page = await create(t, ann, german), other = await create(t, ann, site);
     expect((await claim(t, undefined))!.uuid).toBe(other.uuid);

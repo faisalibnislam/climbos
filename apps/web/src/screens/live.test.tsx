@@ -23,6 +23,16 @@ const WORDS: [SubjectType, string[]][] = [
 ];
 
 describe("the live test screen", () => {
+  test("shows the second group on its own while it visits, and counts only the first", () => {
+    const ended = { ...waiting, status: { finished: {} }, interview: {} } as unknown as Visit, now = { ...waiting, id: "C01", persona: builtIn[0]!.people[1]!, status: { browsing: {} } } as unknown as Visit;
+    const at = (second: Visit[]) => renderToStaticMarkup(<LiveDetail run={{ ...run("website", [ended]), site: { name: "Shop" }, confirm: { visits: second, findings: [] } } as unknown as Run} info={{ uuid: "u", date: 0 } as Stored} />);
+    const out = at([now]), step = (html: string) => /aria-current="step".*?<span>([^<]+)<\/span>/.exec(html)?.[1];
+    expect(out).toContain("Second group"); expect(out).toContain("0 of 1 done"); expect(out).toContain("1 of 1 done");
+    expect(step(out)).toBe("Visiting"); expect(out).not.toContain("minutes left");
+    expect(step(at([{ ...now, status: { finished: {} }, interview: {} } as unknown as Visit]))).toBe("Writing the report");
+    expect(at([])).not.toContain("Second group");
+  });
+
   test.each(WORDS)("%s: its steps and counters", (type, words) => {
     const out = screen(type);
     for (const w of [...words, "Answering questions", "Writing the report", "Clicks and typing", "Left over a problem", "Done"]) expect(out).toContain(`>${w}<`);

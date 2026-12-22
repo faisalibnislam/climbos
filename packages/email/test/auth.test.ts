@@ -225,3 +225,52 @@ it("a sequence and a product email are looked up as a newsletter is", async () =
   expect(usual).toHaveLength(4);
   expect([await of("sequence"), await of("productEmail")]).toEqual([usual, usual]);
 });
+
+describe("DMARC sp=", () => {
+  const org = (rec: string) => get(mk(), fake({ "_dmarc.example.com": [rec] }).dns, "dmarc");
+  it("judges a subdomain by sp= when the organisation's record has one, else by p=", async () => {
+    expect((await org("v=DMARC1; p=reject; sp=none")).result).toBe("warning");
+    expect((await org("v=DMARC1; p=reject; sp=none")).detail).toMatch(/sp=none/);
+    expect((await org("v=DMARC1; p=none; sp=reject")).result).toBe("pass");
+    expect((await org("v=DMARC1; p=reject")).result).toBe("pass");
+  });
+  it("ignores sp= for the domain's own record", async () => {
+    const own = await get(mk({ fromAddress: "a@example.com" }), fake({ "_dmarc.example.com": ["v=DMARC1; p=reject; sp=none"] }).dns, "dmarc");
+    expect(own.result).toBe("pass");
+    expect((await get(mk(), fake({ "_dmarc.news.example.com": ["v=DMARC1; p=reject; sp=none"] }).dns, "dmarc")).result).toBe("pass");
+  });
+});
+
+describe("SPF empty lookups", () => {
+  const spf = (rec: string, more: Record<string, Ans> = {}) => get(mk(), fake({ "news.example.com": [rec], ...more }).dns, "spf");
+  it("allows two names with no record, fails at three", async () => {
+    expect((await spf("v=spf1 include:a.x.com include:b.x.com -all")).result).toBe("pass");
+    const c = await spf("v=spf1 include:a.x.com include:b.x.com include:c.x.com -all");
+    expect(c.result).toBe("fail");
+    expect(c.detail).toMatch(/limit is 2/);
+  });
+  it("counts an empty redirect, not a name with other TXT records or one with macros", async () => {
+    expect((await spf("v=spf1 include:a.x.com include:b.x.com redirect=c.x.com")).result).toBe("fail");
+    const other = { "c.x.com": ["hello"] };
+    expect((await spf("v=spf1 include:a.x.com include:b.x.com include:c.x.com include:%{d}.x.com -all", other)).result).toBe("pass");
+  });
+});
+
+describe("DKIM with a rejected lookup", () => {
+  const key = "v=DKIM1; k=rsa; p=MIGfMA0GCS", bad = new Error("x");
+  const dkim = (domains: string[], txt: Record<string, Ans>) => get(mk({ dkim: domains.map((domain, i) => ({ domain, selector: "s" + i })) }), fake(txt).dns, "dkim");
+  it("still counts the other signatures' answers", async () => {
+    expect((await dkim(["mailer.net", "example.com"], { "s0._domainkey.mailer.net": bad, "s1._domainkey.example.com": [key] })).result).toBe("pass");
+    expect((await dkim(["mailer.net", "other.net"], { "s0._domainkey.mailer.net": bad, "s1._domainkey.other.net": [key] })).result).toBe("warning");
+  });
+  it("is notChecked when the unanswered one could change the result", async () => {
+    expect((await dkim(["example.com", "mailer.net"], { "s0._domainkey.example.com": bad, "s1._domainkey.mailer.net": [key] })).result).toBe("notChecked");
+    expect((await dkim(["mailer.net", "other.net"], { "s0._domainkey.mailer.net": bad })).result).toBe("notChecked");
+  });
+});
+
+it("knows the second-level names under .jp", () => {
+  for (const s of ["co", "or", "ne", "ac", "ad", "ed", "go", "gr", "lg"]) expect(orgDomain(`news.shop.${s}.jp`)).toBe(`shop.${s}.jp`);
+  expect(orgDomain("news.shop.or.de")).toBe("or.de");
+  expect(orgDomain("news.shop.jp")).toBe("shop.jp");
+});

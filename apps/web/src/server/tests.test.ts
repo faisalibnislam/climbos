@@ -34,6 +34,14 @@ describe("audience tests", () => {
     // Too little for each audience to have the smallest limit of one test.
     expect(await failure(prepareAudiences(who, { url: "https://example.com", spendLimit: 0.15, count: 2 }, start, ["built-in", "built-in-2"]))).toMatch(/too low for 2 audiences/);
   });
+  test("a larger audience gets a larger share, as the form shows it", async () => {
+    const { audienceShares } = await import("@/lib/ad-limits"), sets = ["built-in", "built-in-2"];
+    const parts = await prepareAudiences(who, { url: "https://example.com", spendLimit: 10, count: 5, counts: { "built-in": 40 } }, start, sets);
+    expect(parts.map((p) => p.setup.spendLimit)).toEqual(audienceShares(start.use, 10, [40, 5]));
+    expect(parts.map((p) => p.limit)).toEqual(parts.map((p) => Math.round(p.setup.spendLimit * DOLLAR)));
+    expect(parts[0]!.limit).toBeGreaterThan(2 * parts[1]!.limit);
+    expect(parts[0]!.limit + parts[1]!.limit).toBeLessThanOrEqual(10 * DOLLAR);
+  });
 });
 
 describe("a retest of a report a chat app made", () => {

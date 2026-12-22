@@ -1,7 +1,7 @@
 // Fix and test again: climbOS writes two subject lines for a subject-line finding, then tests them beside the original with the same people.
 // A fake brain answers; nothing here reaches Claude, the cloud or the internet.
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import type { Block, Brain, Finding, Reply, Request, Run, Setup } from "@climbos/engine";
+import type { Block, Brain, Finding, Reply, Request, Run, Setup, Subject } from "@climbos/engine";
 
 vi.mock("server-only", () => ({}));
 vi.mock("./cloud", () => ({
@@ -546,5 +546,26 @@ describe("joiners are words, other hidden characters are not", () => {
   test("sixty emoji made of several characters fit in a subject line", async () => {
     await subjectVersions(who, "r1", [{ subject: "👩‍💻".repeat(60), preview: "" }]);
     expect(created).toHaveLength(1);
+  });
+});
+
+describe("reading a stored email again", () => {
+  const eml = (size: number): Subject => ({ type: "newsletter", title: "Hi", files: [{ asset: "a1", name: "a.eml", mime: "message/rfc822", size }], fields: {} }) as unknown as Subject;
+  const here = { token: "t", team: "team1" as never };
+  test("one over 10 MB is refused before anything is loaded", async () => {
+    const { emailOfTest } = await import("./tests"), web = vi.fn();
+    vi.stubGlobal("fetch", web);
+    vi.mocked(cloud).mockClear();
+    await expect(emailOfTest(here, eml(11 * 1024 * 1024))).rejects.toThrow("too big");
+    expect(cloud).not.toHaveBeenCalled(); expect(web).not.toHaveBeenCalled();
+    vi.unstubAllGlobals();
+  });
+  test("one that turns out larger than was stored is let go unread", async () => {
+    const { emailOfTest } = await import("./tests"), cancel = vi.fn(async () => {}), arrayBuffer = vi.fn();
+    vi.mocked(cloud).mockImplementation((async () => [{ id: "a1", url: "https://files.example/a1" }]) as never);
+    vi.stubGlobal("fetch", async () => ({ ok: true, headers: new Headers({ "content-length": String(11 * 1024 * 1024) }), body: { cancel }, arrayBuffer }));
+    await expect(emailOfTest(here, eml(2048))).rejects.toThrow("too big");
+    expect(cancel).toHaveBeenCalled(); expect(arrayBuffer).not.toHaveBeenCalled();
+    vi.unstubAllGlobals();
   });
 });

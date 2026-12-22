@@ -1,5 +1,6 @@
 // How the spending limit of a search ad or a job post is shared out. The server starts tests with it and New test shows it, so both say the same numbers.
-import { estimateText } from "@climbos/engine";
+import { estimateText, type ModelUse } from "@climbos/engine";
+import { testCost } from "./more-cost";
 import { MIN_LIMIT, splitLimit } from "./subject-lines";
 
 /** More tokens than writing a results page (server/results.ts) reads and may answer with. */
@@ -27,3 +28,16 @@ type Ahead = { chat?: boolean; fields?: Record<string, string> };
 export const writingAhead = (type: string | undefined, t: Pays, { chat, fields }: Ahead) => (chat || (type === "jobPost" && fields?.boardOf?.trim()) ? 0 : writingCost(type, t));
 /** What each test may spend, as the server shares the limit out. */
 export const eachShown = (type: string | undefined, t: Pays | undefined, total: number, tests: number, ahead: Ahead) => { const writing = t ? writingAhead(type, t, ahead) : 0; return t && writing > 0 ? adShare(t, total, tests, writing).each : splitLimit(total, tests); };
+/**
+ * What each audience may spend: more people, a larger share. The shares follow what each is likely to cost, since a part of that, such as the report, is
+ * the same for a small audience. `writing` is the one call before them all and comes off first, if that leaves enough. `emails` is how many a sequence has.
+ * Each is rounded down to the cent, so together they never pass the limit. Every audience gets at least MIN_LIMIT, which the caller has checked there is room for.
+ */
+export function audienceShares(use: ModelUse, total: number, people: number[], { type, emails, writing = 0 }: { type?: string; emails?: number; writing?: number } = {}): number[] {
+  const cents = (dollars: number) => Math.floor(dollars * 100 + 1e-9), all = cents(splitLimit(total - writing, people.length) >= MIN_LIMIT ? total - writing : total), least = cents(MIN_LIMIT);
+  const weights = people.map((n) => testCost(use, n, { type, emails }).likely), sum = weights.reduce((a, b) => a + b, 0), out = weights.map((w) => Math.floor((all * w) / sum + 1e-9));
+  let spare = all - out.reduce((a, b) => a + b, 0);
+  // A tiny audience is topped up to the least with the cents left over, then by the largest.
+  for (let n = 0; n < out.length; n++) while (out[n]! < least && Math.max(...out) + spare > least) { if (spare > 0) spare--; else out[out.indexOf(Math.max(...out))]!--; out[n]!++; }
+  return out.map((c) => c / 100);
+}

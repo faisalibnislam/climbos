@@ -59,6 +59,7 @@ export default function Docs() {
             [<C key="a">quick_check</C>, <><C>true</C> sends three visitors and returns a one-page answer. It finds only the obvious problems</>],
             [<C key="a">trial_condition</C>, <>Makes one thing harder for everyone: <C>slow</C> connection, <C>largeText</C>, <C>returning</C> for a second visit, or <C>interrupted</C> halfway. Such a test gets no grade</>],
             [<C key="a">compare_with</C>, <>A second website for the same visitors, at twice the cost. <C>compare_as</C> is <C>competitor</C> (the default) or <C>versions</C> of one design</>],
+            [<C key="a">landing_page</C>, <>With a <C>subject</C> of type <C>searchAd</C>, <C>true</C> sends the people who click the ad on to its landing page, as a second test. Both share the spending limit. Without one, they get twice the team’s own</>],
             [<C key="a">own_language</C>, <><C>true</C> lets visitors who grew up with another language think in it, and see the site in it when it has one</>],
             [<C key="a">visitors</C>, "1 to 50"],
             [<C key="a">visitor_set</C>, <>An id from <C>GET /visitor-sets</C>. Without one, climbOS uses its fifty everyday people</>],

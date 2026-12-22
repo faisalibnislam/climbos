@@ -11,7 +11,7 @@ import { z } from "zod";
 import type { Args, Result } from "@climbos/cloud/client";
 import { MOST_AUDIENCES } from "@climbos/cloud/audiences";
 import { adSubject, anotherPage, checkedAd, pageFits, type AdStart, type Kept } from "./ad-start";
-import { adShare, pageCost, writingCost } from "@/lib/ad-limits";
+import { adShare, audienceShares, pageCost, writingCost } from "@/lib/ad-limits";
 import { NO_TASK, quickLimit } from "@/lib/doc-words";
 import { ADDRESS, BAD_SENDER, gapsOf, languageTrouble, moreTrouble, MOST_NAMED, NO_MORE, NO_SENDER, NO_TASK_HERE, noReaders, noSubject, NOT_IN_CHAT } from "@/lib/more-words";
 import { adLines, adTrouble, canRewriteAd, NOT_REWRITABLE_AD, rewritableAd, type AdLines } from "@/lib/ad-lines";
@@ -370,11 +370,13 @@ async function emailSubject(here: { token: string; team: NonNullable<TeamId> }, 
 /** The preview and text of a stored email test, read again from its pasted text or own file. Pictures fetched from it are left out. */
 export async function emailOfTest(here: { token: string; team: NonNullable<TeamId> }, subject: Subject): Promise<{ preview: string; text: string }> {
   const own = subject.files.filter((f) => f.source == null && EMAILS.includes(f.mime)), read: EmailFile[] = [];
+  if (own.some((f) => f.size > MOST_EMAIL)) return bad(TOO_BIG);
   if (own.length) {
     const found = await cloud("assets.sources", { ...here, ids: own.map((f) => f.asset) });
     for (const f of own) {
       const at = found.find((x) => x.id === f.asset), got = at && (await fetch(at.url, { signal: AbortSignal.timeout(30_000) }).catch(() => null));
       if (!got?.ok) return bad("This email’s file isn’t available any more.");
+      if (Number(got.headers.get("content-length")) > MOST_EMAIL) { void got.body?.cancel().catch(() => {}); return bad(TOO_BIG); }
       read.push({ name: f.name, mime: f.mime, bytes: new Uint8Array(await got.arrayBuffer()) });
     }
   }
@@ -497,7 +499,7 @@ export async function prepare(who: Who, input: StartInput, start: Start, resolve
   if (missed) return bad(missed);
   const subject = i.subject ? (resolved ?? ad ?? (social ? standIn(i.subject) : await subjectOf(who, input))) : undefined;
   const audience = { set: group.id, name: cut(group.name, 80) };
-  const usual = defaults.spendLimit / DOLLAR, total = i.spendLimit ?? (i.quick ? Math.min(usual, quickLimit(i.subject?.type) * (1 + others.length)) : usual) + (i.confirm ? confirmLimit({ use, pays }, { subject }) : 0);
+  const usual = defaults.spendLimit / DOLLAR, base = i.quick ? Math.min(usual, quickLimit(i.subject?.type) * (1 + others.length)) : usual, /* An ad and its landing page share one limit, so the usual one counts twice, as on the form. */ total = i.spendLimit ?? (i.landing ? Math.min(500, base * 2) : base) + (i.confirm ? confirmLimit({ use, pays }, { subject }) : 0);
   if (i.landing && !(splitLimit(total, 2) >= MIN_LIMIT)) return bad(`A spending limit of $${total.toFixed(2)} is too low for an ad and its landing page. Each needs at least $${MIN_LIMIT.toFixed(2)}.`);
   const tests = i.landing ? 2 : 1 + others.length, share = isWritten(i.subject?.type) && !resolved ? shareOf(who, { use, pays }, total, tests, i.subject!.type) : null;
   if (others.length && !(splitLimit(total, tests) >= MIN_LIMIT)) return bad(`A spending limit of $${total.toFixed(2)} is too low for ${tests} versions. Each needs at least $${MIN_LIMIT.toFixed(2)}.`);
@@ -553,7 +555,7 @@ export function audiencesOf(input: StartInput) {
   return sets;
 }
 /**
- * Prepares one test per audience with the same address and settings. The spending limit is split evenly;
+ * Prepares one test per audience with the same address and settings. The spending limit is shared by their size (lib/ad-limits.ts);
  * each audience has the visitor count asked for, or its own from `counts`.
  */
 export async function prepareAudiences(who: Who, input: StartInput, start: Start, sets: string[], gate?: Gate) {
@@ -565,23 +567,27 @@ export async function prepareAudiences(who: Who, input: StartInput, start: Start
   if (!(each >= MIN_LIMIT)) return bad(`A spending limit of $${total.toFixed(2)} is too low for ${sets.length} audiences. Each audience needs at least $${MIN_LIMIT.toFixed(2)}.`);
   // Everything else is checked first, with a stand-in for the subject, so a bad request never fetches or stores a link.
   const shape = subjectShape(input.subject), stand: Subject | undefined = shape && ad ? checkedAd(input, shape.s) : shape && standIn(shape.s);
-  const parts = [];
+  const parts: Awaited<ReturnType<typeof prepare>>[] = [];
   for (const set of sets) parts.push(await prepare(who, { ...input, sets: undefined, counts: undefined, set, count: input.counts?.[set] ?? input.count, spendLimit: each }, start, stand));
+  // Known only now: a group can have fewer people than were asked for. `writing` is what writing something for all of them can cost.
+  const share = (writing: number) => audienceShares(start.use, total, parts.map((p) => p.setup.personas.length), { type: input.subject?.type, emails: input.subject?.type === "sequence" ? input.subject.files?.length : undefined, writing }).forEach((limit, n) => { const p = parts[n]!; p.setup.spendLimit = limit; p.limit = Math.round(limit * DOLLAR); });
+  share(model ? writingCost(input.subject?.type, start) : 0);
   if (stand && isSocial(stand.type)) {
     const { subjects: [own], devices, note, called } = await sceneStart(who, input, gate, { host: parts[0]!.host, tests: parts.length }, model);
     for (const p of parts) {
       placed(p.setup, own!, devices);
       if (note) p.note = note;
-      if (model && !called) { p.setup.spendLimit = splitLimit(total, sets.length); p.limit = Math.round(p.setup.spendLimit * DOLLAR); }
     }
+    // What was free leaves the whole limit to the tests.
+    if (model && !called) share(0);
   } else if (stand) {
     if (ad) await gate?.ready({ host: parts[0]!.host, tests: parts.length });
     const got = ad ? await adStart(who, input, model, gate) : { subject: (await subjectOf(who, input))!, called: false, unread: false };
     for (const p of parts) {
       p.setup.subject = got.subject;
       if (got.unread) p.note = OTHER_PAGE;
-      if (ad && !got.called) { p.setup.spendLimit = splitLimit(total, sets.length); p.limit = Math.round(p.setup.spendLimit * DOLLAR); }
     }
+    if (ad && !got.called) share(0);
   }
   return parts;
 }
@@ -857,7 +863,7 @@ async function stands(who: { token: string; team: NonNullable<TeamId> }, made: P
   try { await cloud("runs.get", { token: who.token, team: who.team, uuid: made.uuid }); return true; } catch (e) { if ((e as { code?: string }).code === "not_found") return false; throw e; }
 }
 /** The names programs use for a test's settings, where they differ from ours. */
-const outside: Record<string, string> = { count: "visitors", spendLimit: "spend_limit_usd", set: "visitor_set", visitorModel: "visitor_model", reportModel: "report_model", other: "compare_with", ownLanguage: "own_language", condition: "trial_condition" };
+const outside: Record<string, string> = { count: "visitors", spendLimit: "spend_limit_usd", set: "visitor_set", visitorModel: "visitor_model", reportModel: "report_model", other: "compare_with", ownLanguage: "own_language", condition: "trial_condition", landing: "landing_page" };
 export const readable = (e: z.ZodError) => { const i = e.issues[0]!; return i.code === "custom" ? i.message : `${i.path.map((p) => outside[String(p)] ?? String(p)).join(".") || "The request"}: ${i.message}`; };
 
 export function assemble(stored: { body: string; visits: { visit: string; body: string }[] }): Run {

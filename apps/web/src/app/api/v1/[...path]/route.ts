@@ -22,7 +22,7 @@ async function answer(request: Request, path: string[]): Promise<Response> {
     }
     if (m === "POST") {
       const b = (await request.json()) as Record<string, unknown>;
-      const input = { url: b.url, subject: b.subject, versions: b.versions, mode: b.mode, task: b.task, devices: b.devices, set: b.visitor_set, count: b.visitors, spendLimit: b.spend_limit_usd, visitorModel: b.visitor_model, reportModel: b.report_model, parallel: b.parallel, quick: b.quick_check, goal: b.goal, condition: b.trial_condition, ownLanguage: b.own_language, translated: b.translated, panel: b.panel,
+      const input = { url: b.url, subject: b.subject, versions: b.versions, mode: b.mode, task: b.task, devices: b.devices, set: b.visitor_set, count: b.visitors, spendLimit: b.spend_limit_usd, visitorModel: b.visitor_model, reportModel: b.report_model, parallel: b.parallel, quick: b.quick_check, goal: b.goal, condition: b.trial_condition, ownLanguage: b.own_language, translated: b.translated, panel: b.panel, landing: b.landing_page,
         other: b.compare_with === undefined ? undefined : { url: b.compare_with, relation: b.compare_as ?? "competitor" } } as StartInput;
       return json(await api.start(who, input, request.headers.get("idempotency-key") ?? undefined), 201);
     }

@@ -46,6 +46,7 @@ async function checked(typed: string, signal: AbortSignal): Promise<{ url: URL; 
   if (!address || isPrivate(address)) return refuse(NOT_OPENED);
   const url = new URL(address);
   const host = url.hostname.replace(/^\[|\]$/g, "");
+  if (signal.aborted) return refuse(NOT_OPENED);
   const stopped = new Promise<never>((_, reject) => { if (signal.aborted) reject(signal.reason); else signal.addEventListener("abort", () => reject(signal.reason), { once: true }); });
   stopped.catch(() => {});
   const found = isIP(host) ? [{ address: host, family: isIP(host) }] : await Promise.race([lookup(host, { all: true }), stopped]).catch(() => []);
@@ -81,16 +82,16 @@ export type PublicFetch = { allowed(mime: string): boolean; most: number; second
 export async function fetchPublic(typed: string, o: PublicFetch): Promise<{ bytes: Uint8Array; mime: string; charset?: string; name: string }> {
   // A timer of our own rather than AbortSignal.timeout, so the wait is the same one the tests' clock moves.
   const control = new AbortController(), timer = setTimeout(() => control.abort(new Error("timed out")), o.seconds * 1000), signal = o.signal ? AbortSignal.any([o.signal, control.signal]) : control.signal;
-  let agent: Agent | undefined;
+  let agent: Agent | undefined, response: Response | undefined, whole = false;
   try {
-    let { url, addresses } = await checked(typed, signal), response: Response;
+    let { url, addresses } = await checked(typed, signal);
     agent = pinned(addresses);
     for (let hop = 0; ; hop++) {
       response = await fetch(url, { redirect: "manual", signal, dispatcher: agent, headers: { accept: o.accept, "user-agent": "climbOS link reader" } } as RequestInit);
       const next = response.status >= 300 && response.status < 400 ? response.headers.get("location") : null;
       if (!next) break;
       if (hop >= MOST_HOPS) return refuse(NOT_OPENED);
-      await response.body?.cancel();
+      await response.body?.cancel().catch(() => {});
       agent.close().catch(() => {});
       ({ url, addresses } = await checked(new URL(next, url).toString(), signal).catch(() => refuse(NOT_OPENED)));
       await o.before?.(url.toString());
@@ -111,18 +112,24 @@ export async function fetchPublic(typed: string, o: PublicFetch): Promise<{ byte
       const { done, value } = reader ? await reader.read() : { done: true as const, value: undefined };
       if (done || !value) break;
       size += value.byteLength;
-      if (size > o.most) { await reader!.cancel(); return tooBig(); }
+      if (size > o.most) { await reader!.cancel().catch(() => {}); return tooBig(); }
       parts.push(value);
     }
     const bytes = new Uint8Array(size);
     let at = 0;
     for (const p of parts) { bytes.set(p, at); at += p.byteLength; }
+    whole = true;
     const charset = /charset\s*=\s*"?([\w.:-]+)/i.exec(response.headers.get("content-type") ?? "")?.[1];
     return { bytes, mime, ...(charset ? { charset } : {}), name: nameOf(url, mime) };
   } catch (e) {
     if (e instanceof CloudError) throw e;
     return refuse(NOT_OPENED);
-  } finally { clearTimeout(timer); agent?.close().catch(() => {}); }
+  } finally {
+    clearTimeout(timer);
+    // What was refused isn't read to its end: its body and its connection are let go at once.
+    if (whole) agent?.close().catch(() => {});
+    else { response?.body?.cancel().catch(() => {}); agent?.destroy().catch(() => {}); }
+  }
 }
 /** The file a link leads to, if `allowed` takes its type. Follows a few redirects, each checked like the first address. */
 export const fetchLink = (typed: string, allowed: (mime: string) => boolean) =>

@@ -74,11 +74,11 @@ const open: { close(): void }[] = [];
 beforeAll(async () => { web = await server(site); proxy = await startProxy({ allowPrivate: true }); });
 afterAll(async () => { await proxy.close(); web.close(); });
 afterEach(() => { for (const o of open.splice(0)) o.close(); });
-async function setUp(o: Partial<Parameters<typeof fakeCloud>[0]> & { claude?: Parameters<typeof fakeClaude>[0]; pauseLimit?: number } = {}) {
+async function setUp(o: Partial<Parameters<typeof fakeCloud>[0]> & { claude?: Parameters<typeof fakeClaude>[0]; pauseLimit?: number; second?: number } = {}) {
   const claude = await server(fakeClaude(o.claude)), { db, call } = await fakeCloud({ url: web.base, ...o });
   open.push(claude, db.files);
   const gateway: Gateway = { cloud: call, key: "good-key", baseURL: claude.base };
-  const worker = () => new Worker({ cloud: call, gateway, proxy, reach: { allowPrivate: true }, atOnce: 2, parallel: 4, beat: 100, pauseLimit: o.pauseLimit });
+  const worker = () => new Worker({ cloud: call, gateway, proxy, reach: { allowPrivate: true }, atOnce: 2, parallel: 4, beat: 100, pauseLimit: o.pauseLimit, second: o.second });
   return { claude, db, gateway, worker };
 }
 const until = async (ok: () => boolean, seconds = 30) => { const end = Date.now() + seconds * 1000; while (!ok()) { if (Date.now() > end) throw new Error("Waited too long"); await new Promise((r) => setTimeout(r, 20)); } };
@@ -100,6 +100,58 @@ describe("cloud tests", () => {
     expect(db.saves.some((s) => s.body && !("signals" in s))).toBe(true);
     // The second group's visits stay in the run's body, out of the first group's rows.
     expect([...db.visits.keys()].sort()).toEqual(["V01", "V02"]);
+  });
+
+  describe("the second group, step by step", () => {
+    /** Two of the first group, then one of the second, who waits before the third action while `hold` is set. */
+    const midway = async (more: Partial<Parameters<typeof setUp>[0]> = {}) => {
+      const held = { hold: true }, name = personas.filter((p) => p.need === "none")[2]!.name;
+      const s = await setUp({ visitors: 2, confirm: 1, second: 0, ...more, claude: { before: (r) => { const b = JSON.parse(r.body || "{}"); return held.hold && b.tools && b.messages.length > 4 && JSON.stringify(b.system).includes(name) ? { status: 200, body: "", wait: 60_000 } : null; } } });
+      const w = s.worker();
+      await w.look();
+      const second = () => db.run().confirm?.visits[0], { db } = s;
+      await until(() => (second()?.steps.length ?? 0) > 0);
+      return { ...s, w, held, second };
+    };
+
+    test("is saved in the test's body while they browse, and out of every count of the first group", async () => {
+      const { db, w, worker, held, second } = await midway();
+      expect(second()!.status).toEqual({ browsing: {} });
+      expect([db.status, db.done, [...db.visits.keys()].sort()]).toEqual(["running", 2, ["V01", "V02"]]);
+      expect(db.stage).toBe("A second group of 1 checks the findings");
+      const going = db.saves.filter((s) => s.body && !("status" in s));
+      expect(going.length).toBeGreaterThan(0);
+      for (const s of going) expect([Object.keys(s).sort(), s.visits, s.done, (JSON.parse(s.body) as Run).status]).toEqual([["body", "by", "done", "uuid", "visits"], [], 2, "running"]);
+      held.hold = false;
+      await w.stop();
+      expect([db.status, db.done]).toEqual(["queued", 2]);
+      // A restart goes on with the second group alone.
+      const next = worker();
+      await next.look();
+      await next.idle();
+      expect([db.status, db.done, db.leases, db.run().confirm!.visits[0]!.status]).toEqual(["finished", 3, 2, { finished: {} }]);
+      expect(db.saves.at(-1)).toMatchObject({ status: "finished", signals: { people: 2 } });
+    });
+
+    test("ends with a report when it is finished in the middle, also from a pause", async () => {
+      for (const paused of [false, true]) {
+        const { db, w, held } = await midway();
+        if (paused) { db.command = "pause"; await until(() => db.status === "paused"); }
+        held.hold = false;
+        db.command = "finish";
+        await w.idle();
+        const run = db.run();
+        expect([db.status, run.status, db.done, run.confirm!.visits[0]!.status, run.confirm!.failed]).toEqual(["finished", "finished", 2, { stopped: {} }, "The test was finished before the groups could be compared."]);
+        expect(db.held).toBe(0);
+      }
+    });
+
+    test("isn't sent more often than asked, as the body can be big", async () => {
+      const { db, worker } = await setUp({ visitors: 1, confirm: 1, second: 60_000 }), w = worker();
+      await w.look();
+      await w.idle();
+      expect([db.status, db.saves.filter((s) => s.body && !("status" in s)).length]).toEqual(["finished", 1]);
+    });
   });
 
   test("plays a test from start to report", async () => {

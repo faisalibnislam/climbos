@@ -1,6 +1,7 @@
 "use client";
 // The New test form for a newsletter, a cold email or a press release: its subject line and sender, the email itself (pasted, a file or a link),
 // the brand's website and the quick check. An added .eml fills in what is still empty; the server reads the email again when it starts.
+import { useState } from "react";
 import { cut } from "@climbos/cloud/cut";
 import { KINDS, MOMENT_TITLES, MOMENTS, webAddress, type SubjectType } from "@climbos/engine";
 import { addressWhy } from "@/lib/subject-lines";
@@ -8,11 +9,12 @@ import { refuseFile, typeLook } from "@/lib/test-types";
 import { docWhy, hasDocForm } from "@/lib/doc-draft";
 import { senderSite } from "@/lib/import";
 import { hasMoreForm, moreWhy } from "@/lib/more-draft";
+import { readEml } from "@/lib/read-eml";
 import { ADDRESS, MOST_NAMED, moreTrouble } from "@/lib/more-words";
 import { applyTemplate, templatesFor } from "@/lib/templates";
 import { canRetry, mimeOf } from "@/lib/uploads";
 import { FileDrop } from "@/ui/file-drop";
-import { Card, Field, Icon, Row, Segmented, Switch, TextArea, Tiles, type IconName } from "@/ui/kit";
+import { Card, Field, Icon, Row, Segmented, Switch, TextArea, Tiles, Waiting, type IconName } from "@/ui/kit";
 import { draft, type Draft, type DraftSubject } from "./app";
 import { FromAccount } from "./from-account";
 import { sceneOf, socialWhy } from "@/lib/social-draft";
@@ -27,8 +29,7 @@ export type Prefill = { title?: string; preview?: string; fromName?: string; fro
 /** Reads an .eml for its subject line, sender and first words. Anything it can't read gives nothing. */
 export async function prefill(bytes: Uint8Array): Promise<Prefill> {
   try {
-    // Loaded only when an email is added, and without the cleaning code the server uses.
-    const { parseEml } = await import("@climbos/email/parse"), e = await parseEml(bytes);
+    const e = await readEml(bytes);
     const found: Prefill = { title: e.subject, preview: e.preview, fromName: e.fromName, fromAddress: e.fromAddress };
     return Object.fromEntries(Object.entries(found).flatMap(([k, v]) => (v?.trim() ? [[k, cut(v.trim(), 200)]] : [])));
   } catch { return {}; }
@@ -103,9 +104,13 @@ export function EmailForm({ d, set, add, remove, retry }: FormProps) {
   const change = (part: Partial<DraftSubject>) => set({ subject: { ...s, ...part } });
   const field = (k: string, v: string) => change({ fields: { ...fields, [k]: v } });
   // The latest draft, since an .eml is read after the person may have typed more or looked at another type.
+  const [reading, setReading] = useState<File[]>([]);
   const fill = async (file: File) => {
-    const found = await prefill(new Uint8Array(await file.arrayBuffer())), part = filledLate(draft.now, s.type, file, found);
-    if (part) set(part);
+    setReading((all) => [...all, file]);
+    try {
+      const found = await file.arrayBuffer().then((b) => prefill(new Uint8Array(b)), (): Prefill => ({})), part = filledLate(draft.now, s.type, file, found);
+      if (part) set(part);
+    } finally { setReading((all) => all.filter((f) => f !== file)); }
   };
   const adding = (files: File[]) => {
     const kept = s.files.filter((f) => !f.refused).length, eml = files.find((f, n) => mimeOf(f) === "message/rfc822" && refuseFile(f, kept + n, s.type) === null);
@@ -149,6 +154,8 @@ export function EmailForm({ d, set, add, remove, retry }: FormProps) {
           <TextArea label={press ? "Paste the release" : "Paste the email"} rows={8} maxLength={100_000} spellCheck={!html} placeholder={html ? "Paste the email’s HTML, from <html> to </html>." : "Paste the email’s text, as readers would see it."} value={s.text} onChange={(text) => change({ text })} />
         </div>
         <FileDrop label="Email file" files={s.files.map((f) => ({ key: f.key, name: f.name, mime: f.mime, size: f.size, progress: f.progress, done: Boolean(f.id), error: f.error, retry: Boolean(f.error && !f.refused && retry && canRetry(f.key)) }))} accept={ACCEPT} limits={LIMITS} onAdd={adding} onRemove={remove} onRetry={retry} />
+        {/* A large one takes a while, so its bar is there from the start. */}
+        {reading.length > 0 && <Waiting now={reading.some((f) => f.size > 1024 * 1024)} text="Reading the email’s subject line and sender" />}
         <p className="text-meta text-fg-2">{press ? "The email as you would send it to a journalist: an .eml or .html file, or pasted text." : "An .eml file gives the most checks: its headers show DKIM and List-Unsubscribe."}</p>
         <Labelled title="Or a link to the web version"><Field label="Link to the web version" inputMode="url" placeholder="Such as shop.com/news/spring" maxLength={2000} autoCapitalize="none" spellCheck={false} value={s.link ?? ""} onChange={(link) => change({ link })} /></Labelled>
       </section>

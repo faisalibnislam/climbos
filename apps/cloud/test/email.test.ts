@@ -185,6 +185,46 @@ describe("own and fetched files", () => {
   });
 });
 
+describe("files a kind of test has no place for", () => {
+  const NONE = "This kind of test can’t show an uploaded picture.";
+  test("an uploaded picture is refused where nothing shows it, whatever the test calls it, and stays allowed where it is shown", async () => {
+    const t = start(), ann = await join(t, "ann@x.test");
+    await t.mutation(i.runs.claim, { kinds: ["website", "aiAnswer", "brandVoice", "support", "productEmail", "appListing", "youtube"] });
+    await credit(t, ann.team);
+    const picture = await upload(t, ann, "a.png", "image/png"), eml = await upload(t, ann, "a.eml", "message/rfc822");
+    for (const type of ["searchAd", "jobPost", "aiAnswer", "brandVoice", "support", "newsletter", "coldEmail", "pressRelease", "productEmail"]) expect([type, await message(create(t, ann, body(type, [{ asset: picture, mime: "message/rfc822" } as never])))]).toEqual([type, NONE]);
+    expect(await message(create(t, ann, body("newsletter", [{ asset: eml }, { asset: picture }])))).toBe(NONE);
+    // Both its own file and one with a source: the first is refused.
+    expect(await message(create(t, ann, body("newsletter", [{ asset: picture, source: "https://img.test/a.png" }, { asset: picture }])))).toBe(NONE);
+    for (const type of ["page", "socialAd", "socialPost", "banner", "profile", "prototype", "deck", "proposal", "onePager", "appListing", "youtube"]) expect([type, await message(create(t, ann, body(type, [{ asset: picture }])))]).toEqual([type, "ok"]);
+    expect(await message(create(t, ann, body("newsletter", [{ asset: eml }, { asset: picture, source: "https://img.test/a.png" }])))).toBe("ok");
+  });
+  test("every version of an email is the same type of file", async () => {
+    const t = start(), ann = await join(t, "ann@x.test"), DIFFER = "Each version must be the same type of file.";
+    await credit(t, ann.team);
+    const eml = { asset: await upload(t, ann, "a.eml", "message/rfc822") }, html = { asset: await upload(t, ann, "a.html", "text/html") }, picture = { asset: await upload(t, ann, "a.png", "image/png"), source: "https://img.test/a.png" };
+    const versions = (...of: File[][]) => create(t, ann, body("newsletter", of[0]), { other: { ...side(body("newsletter", of[1])), relation: "versions" }, ...(of[2] ? { more: [side(body("newsletter", of[2]))] } : {}) });
+    expect(await message(versions([eml], [html]))).toBe(DIFFER);
+    expect(await message(versions([eml], [eml], [html]))).toBe(DIFFER);
+    expect(await message(versions([], [eml]))).toBe(DIFFER);
+    expect(await message(versions([eml, picture], [eml, picture], [eml]))).toBe("ok");
+    expect(await message(versions([], []))).toBe("ok");
+  });
+  test("another team’s file named as a fetched picture is never linked, read or kept", async () => {
+    const t = start(), ann = await join(t, "ann@x.test"), bob = await join(t, "bob@x.test");
+    await credit(t, ann.team);
+    const theirs = await upload(t, bob, "secret.png", "image/png"), run = await create(t, ann, body("newsletter", [{ asset: theirs, source: "https://img.test/a.png" }]));
+    expect(await t.run(async (c) => (await c.db.query("runAssets").collect()).length)).toBe(0);
+    const got = await t.mutation(i.runs.claim, {});
+    expect(got!.uuid).toBe(run.uuid);
+    expect(await t.query(i.runs.asset, { uuid: run.uuid, lease: got!.lease, asset: theirs })).toBeNull();
+    // Erasing Ann's test leaves Bob's file, and the clean-up still sees it as one no test of Bob's uses.
+    const { eraseRun } = await import("../convex/teams");
+    await t.run(async (c) => { await eraseRun(c, (await c.db.query("runs").first())!); });
+    expect(await t.run(async (c) => c.db.get(theirs))).toMatchObject({ team: bob.team, linked: false });
+  });
+});
+
 describe("three-side subject comparisons", () => {
   const sides = (t: T, pair: string) => t.run(async (c) => (await c.db.query("runs").withIndex("by_pair", (q) => q.eq("pair", pair)).take(10)).map((r) => [r.side ?? null, r.relation ?? null, r.subject ?? null]).sort());
 

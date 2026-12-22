@@ -5,6 +5,7 @@ import { pictureSize } from "@climbos/scenes/picture";
 import { cut } from "@climbos/cloud/cut";
 import { EMAILS, mimeOf } from "@climbos/cloud/uploads";
 import { MOST_NAMED, noSubject } from "./more-words";
+import { readEml } from "./read-eml";
 import { videoLength } from "./video-length";
 
 export type Seen = { /** Why it can't be used. */ refused?: string; /** A picture's width and height. */ pixels?: [number, number]; /** Something to know about it, though it may work. */ note?: string; /** An email’s subject line and the address it is from. */ subject?: string; from?: string };
@@ -27,7 +28,7 @@ async function lookEmail(file: File, html: boolean): Promise<Seen> {
     const bytes = new Uint8Array(await file.arrayBuffer());
     // Loaded only when an email is added, and without the cleaning code the server uses.
     if (html) { const { decodeHtml } = await import("@climbos/email/read"), { titleOf } = await import("@climbos/email/html"); return { subject: cut(titleOf(decodeHtml(bytes)).replace(/\s+/g, " ").trim(), MOST_NAMED), from: "" }; }
-    const { parseEml } = await import("@climbos/email/parse"), e = await parseEml(bytes);
+    const e = await readEml(bytes);
     return e.subject.trim() ? { subject: e.subject.trim(), from: e.fromAddress.trim() } : { refused: noSubject(cut(file.name, 60), false) };
   } catch { return {}; }
 }

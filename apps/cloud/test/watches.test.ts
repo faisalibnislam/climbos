@@ -466,6 +466,56 @@ describe("a watch that ends while its test waits", () => {
     await t.mutation(i.teams.remove, { ...x.ann, user: x.bob });
     expect((await t.run(async (c) => c.db.get(kept._id)))!.status).toBe("queued");
   });
+  describe("a cancelled test isn't the month's test", () => {
+    const at = Date.UTC(2027, 0, 12, 9), H = 3600_000;
+    const turn = async (t: T, x: Case, on: boolean) => { await t.mutation(i.schedules.change, { ...x.ann, id: x.id, on }); };
+    /** The clock's turn at this time, with the look it brings when one is due. */
+    const pass = async (t: T, x: Case, when: number) => { await go(t, when); const due = (await row(t, x.id)).nextAt <= when; await t.mutation(i.schedules.tick, {}); if (due) await t.action(i.watches.visit, { id: x.id }); return (await runs(t)).length; };
+    /** A test the clock started, as `month` leaves the next turn where it was. */
+    const begun = async (t: T) => { const x = await waiting(t); await t.run((c) => c.db.patch(x.id, { nextAt: at + 31 * 24 * H })); return x; };
+    const cancel = (t: T, x: Case, uuid: string) => t.mutation(i.runs.control, { ...x.ann, uuid, command: "cancel" });
+    test("nothing starts by itself after it, and turning the watch on again starts one, once", async () => {
+      const t = start(), x = await begun(t);
+      await cancel(t, x, x.run.uuid);
+      expect((await x.now()).status).toBe("failed");
+      // The second look, five minutes after the first, and the days after.
+      await go(t, at + 5 * 60_000); await t.action(i.watches.visit, { id: x.id });
+      expect([await pass(t, x, at + 6 * 60_000), await pass(t, x, at + 30 * H), await pass(t, x, at + 60 * H)]).toEqual([1, 1, 1]);
+      // Already on: pressing it again changes nothing.
+      await turn(t, x, true);
+      expect(await pass(t, x, at + 61 * H)).toBe(1);
+      await turn(t, x, false); await turn(t, x, true); await turn(t, x, false); await turn(t, x, true);
+      expect([await pass(t, x, at + 62 * H), await pass(t, x, at + 63 * H)]).toEqual([2, 2]);
+      // The new one counts: off and on brings no third.
+      await turn(t, x, false); // cancels it while it waits, so this month is open again
+      await turn(t, x, true);
+      expect(await pass(t, x, at + 64 * H)).toBe(3);
+      const third = (await runs(t)).at(-1)!;
+      await end(t, third, { score: 70 });
+      await turn(t, x, false); await turn(t, x, true);
+      expect(await pass(t, x, at + 65 * H)).toBe(3);
+      expect((await row(t, x.id)).nextAt).toBeGreaterThan(at + 20 * 24 * H);
+    });
+    test("one that is being played counts until it has stopped; one that finished all the same, or failed, counts", async () => {
+      for (const how of ["stopped", "finished", "failed"] as const) {
+        const t = start(), x = await begun(t), got = (await t.mutation(i.runs.claim, POLITE))!;
+        if (how !== "failed") await cancel(t, x, got.uuid);
+        await turn(t, x, false); await turn(t, x, true);
+        expect(await pass(t, x, at + 2 * H)).toBe(1);
+        await t.mutation(i.runs.save, { uuid: got.uuid, by: { lease: got.lease }, visits: [], status: how === "finished" ? "finished" : "failed", ...(how === "finished" ? { score: 70, body: JSON.stringify({ id: got.uuid, setup: {}, analysis: { findings: [], earlier: [] } }) } : {}) });
+        await turn(t, x, false); await turn(t, x, true);
+        expect([how, await pass(t, x, at + 30 * H)]).toEqual([how, how === "stopped" ? 2 : 1]);
+      }
+    });
+    test("a cancelled test of an earlier month leaves this month's alone", async () => {
+      const t = start(), x = await waiting(t);
+      await t.mutation(i.runs.claim, POLITE);
+      const next = (await month(t, x.id, Date.UTC(2027, 1, 12, 9)))!;
+      expect(next.uuid).not.toBe(x.run.uuid);
+      await cancel(t, x, x.run.uuid);
+      expect((await row(t, x.id)).lastAt).toBe(Date.UTC(2027, 1, 12, 9));
+    });
+  });
   test("deleting the site ends the watch too, with its waiting test, until someone turns it on", async () => {
     const t = start(), x = await waiting(t);
     const watched = async () => (await t.query(i.projects.list, x.ann)).find((p) => p.host === "rival.example")?.watched;

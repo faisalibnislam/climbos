@@ -284,3 +284,46 @@ describe("visitors from your customers", () => {
     expect((await t.query(i.runs.sets, ann)).find((s) => s.id === "g1")?.basedOn).toBe("");
   });
 });
+
+describe("files left behind", () => {
+  const WEEK = 7 * 24 * 3600_000, there = (t: T, id: Id<"_storage">) => t.run(async (c) => (await c.db.system.get(id)) !== null);
+  test("a week-old file nothing names goes, and everything something names stays", async () => {
+    const t = start(), ann = await join(t, "ann@x.test"), used = await upload(t, ann), lonely = await put(t);
+    await credit(t, ann.team);
+    const run = await create(t, ann, bodyWith(used)), file = (await t.run((c) => c.db.get(used)))!.file, [image, face, logo, team] = [await put(t), await put(t), await put(t), await put(t)] as const;
+    await t.run(async (c) => {
+      const r = (await c.db.query("runs").withIndex("by_uuid", (q) => q.eq("uuid", run.uuid)).unique())!;
+      await c.db.insert("images", { run: r._id, name: "V01-01.jpg", file: image });
+      await c.db.patch((await c.db.query("users").first())!._id, { picture: face });
+      await c.db.patch(ann.team, { picture: team, branding: { on: true, company: "", color: "#112233", website: "", footer: "", logo } });
+    });
+    vi.setSystemTime(Date.now() + WEEK - 60_000);
+    await t.mutation(i.assets.sweepFiles, {});
+    expect(await there(t, lonely)).toBe(true);
+    vi.setSystemTime(Date.now() + 120_000);
+    await t.mutation(i.assets.sweepFiles, {});
+    expect(await there(t, lonely)).toBe(false);
+    for (const f of [file, image, face, logo, team]) expect(await there(t, f)).toBe(true);
+    // Its test in the trash still has it.
+    await t.mutation(i.runs.remove, { ...ann, uuid: run.uuid });
+    await t.mutation(i.assets.sweepFiles, { from: 0 });
+    expect(await there(t, file)).toBe(true);
+  });
+  test("it goes on past the first hundred, and older ones go only when asked for", async () => {
+    vi.useFakeTimers();
+    const t = start(), old = await put(t);
+    vi.setSystemTime(Date.now() + 2 * WEEK);
+    for (let n = 0; n < 230; n++) await put(t, 1);
+    vi.setSystemTime(Date.now() + WEEK + 60_000);
+    const left = () => t.run(async (c) => (await c.db.system.query("_storage").collect()).length), round = async (args: { from?: number }) => { await t.mutation(i.assets.sweepFiles, args); await t.finishAllScheduledFunctions(vi.runAllTimers); };
+    await round({});
+    expect([await left(), await there(t, old)]).toEqual([1, true]);
+    await round({ from: 0 });
+    expect(await left()).toBe(0);
+  });
+  test("the schema holds files only where the round looks", () => {
+    const code = Object.values(import.meta.glob<string>("../convex/schema.ts", { query: "?raw", import: "default", eager: true }))[0]!;
+    expect([...code.matchAll(/(\w+): (?:v\.optional\()?v\.(?:array\()?(?:v\.)?id\("_storage"\)/g)].map((m) => m[1]), "add the new place to `named` in assets.ts, or its files are deleted").toEqual(["picture", "logo", "picture", "file", "file"]);
+    expect(code.split('"_storage"')).toHaveLength(6);
+  });
+});

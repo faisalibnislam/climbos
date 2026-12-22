@@ -47,7 +47,7 @@ const doneIn = (r: Run) => completed(r).length + (r.confirm?.visits.filter(isCom
 export class Worker {
   private playing = new Map<string, { engine: RunEngine; lease: string; done: Promise<void> }>();
   private stopping = false;
-  constructor(private o: { cloud: Cloud; /** Pays for and sends requests to Claude. The Mac app gives a brain with each test instead. */ gateway?: Gateway; proxy: Proxy; reach?: Reach; atOnce: number; parallel: number; pauseLimit?: number; beat?: number; /** Where an email's sender is looked up. Tests give a fake one. */ dns?: Dns }) {}
+  constructor(private o: { cloud: Cloud; /** Pays for and sends requests to Claude. The Mac app gives a brain with each test instead. */ gateway?: Gateway; proxy: Proxy; reach?: Reach; atOnce: number; parallel: number; pauseLimit?: number; beat?: number; /** At least this long between two saves of what the second group is doing. */ second?: number; /** Where an email's sender is looked up. Tests give a fake one. */ dns?: Dns }) {}
 
   get busy() { return this.playing.size; }
   /** Takes tests while there is room. Returns how many it took. */
@@ -119,6 +119,16 @@ export class Worker {
 
     // The second look at the findings needs the screens again. The cloud gives out the ones from before a restart.
     const kept = new Map<string, Uint8Array>();
+    /**
+     * The second group while it browses, saved in the test's body with each picture. The cloud takes no visit of its own from them, and the first group's
+     * counts never look there. The body can be big, so not every step sends it: each visitor's end does.
+     */
+    let toldAt = 0;
+    const tellSecond = async () => {
+      if (engine.run.status !== "running" || engine.run.analysis || Date.now() - toldAt < (this.o.second ?? 10_000)) return;
+      toldAt = Date.now();
+      await steady(() => cloud("runs.save", { uuid, by, body: bodyOf(engine.run), done: doneIn(engine.run), visits: [] }));
+    };
     const store: Store = {
       picture: async (name) => {
         const here = kept.get(name);
@@ -144,6 +154,7 @@ export class Worker {
           if (!sent?.ok) throw new CloudError("offline", "A picture couldn’t be stored.");
           await cloud("runs.addImage", { uuid, by, name, file: ((await sent.json()) as { storageId: string }).storageId as never });
         });
+        if (name.startsWith("C")) await tellSecond();
       },
     };
     // One for the whole test, so each robots.txt is read once.

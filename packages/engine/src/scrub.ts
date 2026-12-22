@@ -291,10 +291,17 @@ function learn(known: Known, name: string, lower = false, sure = false): void {
 const EVERYWHERE = /(?<![\p{L}\p{M}\p{N}_@])\p{L}[\p{L}\p{M}]*(?:['’-](?!s(?!\p{L}))[\p{L}\p{M}]+)*(?![\p{L}\p{M}\p{N}_])/giu, LINKED = new RegExp(`(${LINK})`, "giu"), RUNS = /[\p{Script=Han}々]+|[\p{Script=Katakana}ー・]+|\p{Script=Hangul}+/gu, HELD = "\uE000";
 /** The line without the names already known. A name that is an everyday word goes beside the rest of its name, after a comma at the end of a sentence, and in front of one at the start of a line. */
 function without(line: string, known: Known, gone: Count): string {
+  // A product word that was taken for a surname ("Hi Google Pay"): the word before it goes too, so no product is left cut in half.
+  const WHOLE = "\uE001";
   const word = (m: string, at: number, all: string): string => {
     const cut = /^\p{L}{1,2}['’](?=\p{Lu})/u.exec(m)?.[0] ?? "", w = m.slice(cut.length), f = fold(w);
     if (!capital(w) && !uncased(w)) return m;
-    if (known.words.has(f) || (f.includes("-") && f.split("-").some((x) => known.words.has(x)))) return cut + HELD;
+    if (known.words.has(f) || (f.includes("-") && f.split("-").some((x) => known.words.has(x)))) {
+      const maker = GOODS.test(w) ? /([\p{L}\p{M}'’-]+)[ \t]$/u.exec(all.slice(Math.max(0, at - 42), at))?.[1] : undefined;
+      // The company's own product stays whole.
+      if (maker && ours(maker)) return m;
+      return cut + (maker && known.firms.has(fold(maker)) ? WHOLE : HELD);
+    }
     if (!known.everyday.has(f) && !ours(f)) return m;
     const end = at + m.length, before = all.slice(Math.max(0, at - 42), at), after = all.slice(end, end + 42), next = /^[ \t]([\p{L}\p{M}'’-]+)/u.exec(after)?.[1], last = /([\p{L}\p{M}'’-]+)[ \t]$/u.exec(before)?.[1];
     if ((next && known.pairs.has(`${f} ${fold(next)}`)) || (last && known.pairs.has(`${fold(last)} ${f}`))) return cut + HELD;
@@ -316,13 +323,14 @@ function without(line: string, known: Known, gone: Count): string {
     }
     return out;
   };
-  const all = line.split(LINKED).map((part, i) => { if (i % 2 || !part) return part ?? ""; const l = known.words.size || known.everyday.size ? part.replace(EVERYWHERE, word) : part; return known.runs.size ? l.replace(RUNS, run) : l; }).join("");
+  const all = line.split(LINKED).map((part, i) => { if (i % 2 || !part) return part ?? ""; const l = known.words.size || known.everyday.size ? part.replace(EVERYWHERE, word) : part; return known.runs.size ? l.replace(RUNS, run) : l; }).join("").replace(/[\p{L}\p{M}'’-]+[ \t]\uE001/gu, HELD).replaceAll(WHOLE, HELD);
   // "Petra Schulz" goes whole when only "Petra" is known.
   return all === line ? line : all.replace(/\uE000(?:[ \t]\p{Lu}[\p{L}\p{M}'’-]{1,40}){1,2}/gu, (m) => { const words = m.slice(2).split(/[ \t]/), n = words.findIndex((w) => common(w) || ours(w) || THINGS.has(bare(w)) || EVERYDAY.has(bare(w)) || PRODUCT.test(w) || known.firms.has(fold(w))); return n < 0 ? HELD : `${HELD}${words.slice(n).map((w) => ` ${w}`).join("")}`; }).replace(/\uE000(?:[ \t]\uE000)*/g, () => gone("names"));
 }
 
 /** What stands after a company's name and not after a person's: "Beanline Support", "Beanline GmbH", "Google Pay", "Samsung TVs". */
-const PRODUCT = /^(?:Pay|Maps?|Drive|Home|Watch|Store|Shop|App|Apps|TVs?|Cards?|Accounts?|Cloud|Music|Play|Pro|Plus|Premium|Phones?|Wallet|Prime|Express|Warranty|Website|Newsletter)$|\p{Lu}{2}|\p{N}/u;
+const GOODS = /^(?:Pay|Maps?|Drive|Home|Watch|Store|Shop|App|Apps|TVs?|Cards?|Accounts?|Cloud|Music|Play|Pro|Plus|Premium|Phones?|Wallet|Prime|Express|Warranty|Website|Newsletter)$/u;
+const PRODUCT = new RegExp(`${GOODS.source}|\\p{Lu}{2}|\\p{N}`, "u");
 const STOP = String.raw`(?![\p{L}\p{N}])`, FIRMS = [
   new RegExp(String.raw`(?<![\p{L}\p{M}\p{N}_])((?:\p{Lu}[\p{L}\p{M}'’-]{0,40}[ \t]){1,3})(?:Ltd|LTD|Limited|LLC|Inc|GmbH|AG|KG|UG|SARL|SAS|SA|SL|BV|NV|PLC|plc|Corp|Company|Oy|AB|SRL)${STOP}`, "gu"),
   new RegExp(String.raw`(?<![\p{L}\p{M}\p{N}_])(\p{Lu}[\p{L}\p{M}'’-]{0,40}[ \t])(?:[Tt]eam|[Ss]upport|[Cc]rew|[Ss]taff|[Ss]ervice|[Cc]ustomer (?:[Cc]are|[Ss]ervice)|Kundenservice|Kundendienst|Pay|Maps|Drive|Home|Watch|Store|Shop|Apps?|TVs?|Cards?|Accounts?|Cloud|Music|Play|Pro|Plus|Premium|Phones?|Wallet|Prime|Express|Warranty|Website|Newsletter)${STOP}`, "gu"),

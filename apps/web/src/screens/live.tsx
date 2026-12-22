@@ -1,7 +1,7 @@
 "use client";
 // A running test, step by step: one visitor on the stage, everyone else in the roster.
 import { useEffect, useMemo, useState } from "react";
-import { completed, is, isFriction, kindOf, leaveTitle, stepPage, title, viewport, type Act, type Run, type Setup, type SubjectType, type Visit } from "@climbos/engine";
+import { completed, is, isComplete, isFriction, kindOf, leaveTitle, stepPage, title, viewport, type Act, type Run, type Setup, type SubjectType, type Visit } from "@climbos/engine";
 import { wordsOf } from "@/lib/test-types";
 import { lower, plural } from "@/lib/format";
 import { cx, Icon, type IconName, Meter } from "@/ui/kit";
@@ -55,24 +55,28 @@ export function unfinishedText(run: Run, done: number): string {
   const who = wordsOf(run.setup), why = run.failure ?? (done ? "It was stopped before the report was written." : `It was stopped before any ${who.one} finished.`);
   return done ? `${why} ${done} of ${plural(run.visits.length, who.one, who.many)} finished.` : why;
 }
+/** The group that plays the test again to check the findings. It is shown on its own and never counted with the first. */
+const secondOf = (run: Run): Visit[] => run.confirm?.visits ?? [];
 function phaseOf(run: Run) {
   const v = run.visits, done = completed(run).length;
   if (!run.site) return 0;
   if (v.every((x) => is(x.status, "waiting"))) return 1;
-  if (done === v.length) return 4;
+  // The second group visits after the first is done.
+  if (done === v.length) return secondOf(run).some((x) => is(x.status, "browsing") || is(x.status, "waiting")) ? 2 : 4;
   if (v.some((x) => is(x.status, "browsing") || is(x.status, "waiting"))) return 2;
   return 3;
 }
 
 export function LiveDetail({ run, info }: { run: Run; info: Stored }) {
   const [picked, setPicked] = useState<string | null>(null), [followed, setFollowed] = useState<string | null>(null);
-  const browsing = run.visits.filter((v) => is(v.status, "browsing"));
+  const second = secondOf(run), everyone = [...run.visits, ...second], browsing = everyone.filter((v) => is(v.status, "browsing"));
   // Follows someone who is browsing; when they finish, moves on to the next.
   useEffect(() => {
-    const now = run.visits.find((v) => v.id === followed);
-    if (!now || !is(now.status, "browsing")) setFollowed(browsing.sort((a, b) => b.steps.length - a.steps.length)[0]?.id ?? run.visits.find((v) => v.steps.length)?.id ?? run.visits[0]?.id ?? null);
-  }, [run, followed, browsing]);
-  const watched = run.visits.find((v) => v.id === (picked ?? followed)) ?? run.visits[0];
+    const now = everyone.find((v) => v.id === followed);
+    if (!now || !is(now.status, "browsing")) setFollowed(browsing.sort((a, b) => b.steps.length - a.steps.length)[0]?.id ?? everyone.find((v) => v.steps.length)?.id ?? run.visits[0]?.id ?? null);
+  }, [run, followed, browsing, everyone]);
+  const watched = everyone.find((v) => v.id === (picked ?? followed)) ?? run.visits[0];
+  const pick = (id: string) => setPicked(id === followed ? null : id);
   return (
     <div className="flex flex-col gap-4">
       <Phases run={run} info={info} />
@@ -82,7 +86,10 @@ export function LiveDetail({ run, info }: { run: Run; info: Stored }) {
           {watched && <Stage run={info.uuid} called={(s) => stepPage(run, s)} words={liveWords(run.setup)} visit={watched} following={!picked} onFollow={() => setPicked(null)} />}
           <Impressions run={run} onPick={setPicked} />
         </div>
-        <Roster run={run} watched={watched?.id} onPick={(id) => setPicked(id === followed ? null : id)} />
+        <div className="flex min-w-0 flex-col gap-4 lg:sticky lg:top-0 lg:max-h-[calc(100dvh-200px)]">
+          {second.length > 0 && <Roster run={run} visits={second} name="Second group" watched={watched?.id} onPick={pick} />}
+          <Roster run={run} visits={run.visits} name={wordsOf(run.setup).Many} watched={watched?.id} onPick={pick} />
+        </div>
       </div>
     </div>
   );
@@ -91,7 +98,7 @@ export function LiveDetail({ run, info }: { run: Run; info: Stored }) {
 function Phases({ run, info }: { run: Run; info: Stored }) {
   const at = phaseOf(run), phases = [...liveWords(run.setup).steps, "Answering questions", "Writing the report"], done = completed(run).length, all = run.visits.length, [now, setNow] = useState(() => Date.now());
   useEffect(() => { const t = setInterval(() => setNow(Date.now()), 15_000); return () => clearInterval(t); }, []);
-  const left = at === 2 && done > 0 ? Math.max(1, Math.round((((now - info.date) / done) * (all - done)) / 60_000)) : null;
+  const left = at === 2 && done > 0 && done < all ? Math.max(1, Math.round((((now - info.date) / done) * (all - done)) / 60_000)) : null;
   return (
     <ol aria-label="How far the test is" className="grid grid-cols-5 gap-1.5">
       {phases.map((p, n) => (
@@ -180,12 +187,12 @@ export function Stage({ run, called, words, visit: v, following, onFollow }: { r
   );
 }
 
-function Roster({ run, watched, onPick }: { run: Run; watched?: string; onPick: (id: string) => void }) {
+function Roster({ run, visits, name, watched, onPick }: { run: Run; visits: Visit[]; name: string; watched?: string; onPick: (id: string) => void }) {
   const order = (v: Visit) => (is(v.status, "browsing") ? 0 : is(v.status, "interview") ? 1 : is(v.status, "waiting") ? 3 : 2);
-  const list = useMemo(() => [...run.visits].sort((a, b) => order(a) - order(b)), [run]), w = wordsOf(run.setup), words = liveWords(run.setup);
+  const list = useMemo(() => [...visits].sort((a, b) => order(a) - order(b)), [visits]), words = liveWords(run.setup);
   return (
-    <section aria-label={w.Many} className="flex flex-col overflow-hidden rounded-panel border border-line-2 bg-surface lg:sticky lg:top-0 lg:max-h-[calc(100dvh-200px)]">
-      <h2 className="border-b border-line px-4 py-3 text-section-title">{w.Many} <span className="font-normal text-fg-2 tabular-nums">{completed(run).length} of {run.visits.length} done</span></h2>
+    <section aria-label={name} className={cx("flex flex-col overflow-hidden rounded-panel border border-line-2 bg-surface", visits === run.visits ? "min-h-0" : "shrink-0")}>
+      <h2 className="border-b border-line px-4 py-3 text-section-title">{name} <span className="font-normal text-fg-2 tabular-nums">{visits.filter(isComplete).length} of {visits.length} done</span></h2>
       <ul className="min-h-0 flex-1 overflow-y-auto p-1.5">
         {list.map((v) => {
           const s = v.status, step = v.steps.at(-1), on = v.id === watched;

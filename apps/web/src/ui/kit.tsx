@@ -8,7 +8,7 @@ import { Slider as BaseSlider } from "@base-ui/react/slider";
 import { Switch as BaseSwitch } from "@base-ui/react/switch";
 import { Tooltip } from "@base-ui/react/tooltip";
 import Link from "next/link";
-import { useEffect, useId, useRef, useState, type ComponentProps, type ReactNode } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ComponentProps, type ReactNode } from "react";
 import { projectHref, useBelongsTo } from "@/lib/where";
 import { icons, type IconName } from "./icons";
 export type { IconName };
@@ -211,9 +211,18 @@ export function segmentTo(key: string, at: number, n: number): number | null {
 export function Segmented<T extends string>({ label, value, options, onChange, disabled }: { label: string; value: T; options: { id: T; title: string }[]; onChange: (v: T) => void; disabled?: boolean }) {
   const refs = useRef<(HTMLButtonElement | null)[]>([]), at = Math.max(0, options.findIndex((o) => o.id === value));
   const move = (n: number) => { onChange(options[n]!.id); refs.current[n]?.focus(); };
+  // The thumb goes where the picked one really is: in a narrow place a long label takes more room than a short one. Until that is measured, all count as equally wide.
+  const box = useRef<HTMLDivElement>(null), [thumb, setThumb] = useState<{ left: number; width: number } | null>(null);
+  useLayoutEffect(() => {
+    const measure = () => { const b = refs.current[at]; if (b?.offsetWidth) setThumb((t) => (t?.left === b.offsetLeft && t.width === b.offsetWidth ? t : { left: b.offsetLeft, width: b.offsetWidth })); };
+    measure();
+    const seen = new ResizeObserver(measure);
+    for (const e of [box.current, ...refs.current.slice(0, options.length)]) if (e) seen.observe(e);
+    return () => seen.disconnect();
+  }, [at, options.length]);
   return (
-    <div role="radiogroup" aria-label={label} aria-disabled={disabled || undefined} className={cx("relative grid w-fit rounded-control bg-surface-2 p-0.5", disabled && "opacity-50")} style={{ gridTemplateColumns: `repeat(${options.length}, minmax(0, 1fr))` }}>
-      <span aria-hidden className="absolute inset-y-0.5 left-0.5 rounded-chip bg-surface shadow-sm transition-transform duration-200 ease-in-out" style={{ width: `calc((100% - 4px) / ${options.length})`, transform: `translateX(${at * 100}%)` }} />
+    <div ref={box} role="radiogroup" aria-label={label} aria-disabled={disabled || undefined} className={cx("relative grid w-fit rounded-control bg-surface-2 p-0.5", disabled && "opacity-50")} style={{ gridTemplateColumns: `repeat(${options.length}, minmax(min-content, 1fr))` }}>
+      <span aria-hidden className="absolute inset-y-0.5 left-0 rounded-chip bg-surface shadow-sm transition-[transform,width] duration-200 ease-in-out" style={thumb ? { width: thumb.width, transform: `translateX(${thumb.left}px)` } : { width: `calc((100% - 4px) / ${options.length})`, transform: `translateX(calc(${at * 100}% + 2px))` }} />
       {options.map((o, n) => (
         <button key={o.id} ref={(e) => { refs.current[n] = e; }} type="button" role="radio" disabled={disabled} aria-checked={n === at} tabIndex={n === at ? 0 : -1} onClick={() => onChange(o.id)}
           onKeyDown={(e) => { const to = segmentTo(e.key, at, options.length); if (to !== null) { e.preventDefault(); move(to); } }}

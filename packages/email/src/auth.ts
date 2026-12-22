@@ -8,6 +8,7 @@ export type Dns = { txt(name: string): Promise<string[]>; mx(name: string): Prom
 
 const BUDGET_MS = 15_000;
 const SPF_LIMIT = 10;
+const SPF_VOID_LIMIT = 2;
 const FALLBACK_SELECTORS = ["google", "selector1", "selector2", "k1", "s1", "default", "mail", "dkim"];
 const NO_ANSWER = "The DNS lookup didn’t answer. Try the test again later.";
 const PARTLY = "The SPF record couldn’t be fully checked: a DNS lookup for part of it didn’t answer. Try the test again later.";
@@ -53,7 +54,14 @@ export async function authChecks(email: Email, o: { dns: Dns; type: "newsletter"
     if (recs.length > 1) return mkCheck("spf", T, 3, "fail", `${from} has ${recs.length} SPF records. There must be only one, or SPF fails.`, recs);
     // Walk include: and redirect=, counting every term that costs a DNS lookup.
     // `partly` says a lookup for an include or a redirect didn't answer, so whatever the rest says can't be a pass.
-    let lookups = 0, partly = false;
+    // `empty` counts the included or redirected names that have no record at all (RFC 7208, "void lookups").
+    let lookups = 0, empty = 0, partly = false;
+    const recordsOf = async (d: string) => {
+      const found = await txt(d);
+      // A name built from a macro isn't the one a receiver would ask for, so it doesn't count.
+      if (found.length === 0 && !d.includes("%")) empty++;
+      return found.filter((x) => /^v=spf1(\s|$)/i.test(x.trim()));
+    };
     const seen = new Set<string>([from]);
     const walk = async (rec: string, top: boolean): Promise<string | null> => {
       let all: string | null = null, redirect: string | null = null;
@@ -66,7 +74,7 @@ export async function authChecks(email: Email, o: { dns: Dns; type: "newsletter"
           const d = clean(t.slice(8));
           if (d && !seen.has(d) && lookups <= SPF_LIMIT) {
             seen.add(d);
-            try { const r = (await txt(d)).filter((x) => /^v=spf1(\s|$)/i.test(x.trim())); if (r.length === 1) await walk(r[0]!, false); } catch { partly = true; }
+            try { const r = await recordsOf(d); if (r.length === 1) await walk(r[0]!, false); } catch { partly = true; }
           }
         } else if (/^(?:a|mx|ptr)(?:[:/]|$)/.test(t) || t.startsWith("exists:")) lookups++;
       }
@@ -74,13 +82,14 @@ export async function authChecks(email: Email, o: { dns: Dns; type: "newsletter"
         const d = clean(redirect);
         if (d && !seen.has(d) && lookups <= SPF_LIMIT) {
           seen.add(d);
-          try { const r = (await txt(d)).filter((x) => /^v=spf1(\s|$)/i.test(x.trim())); if (r.length === 1) all = await walk(r[0]!, true); } catch { partly = true; }
+          try { const r = await recordsOf(d); if (r.length === 1) all = await walk(r[0]!, true); } catch { partly = true; }
         }
       }
       return all;
     };
     const all = await walk(recs[0]!, true);
     if (lookups > SPF_LIMIT) return mkCheck("spf", T, 3, "fail", `The SPF record needs ${lookups} DNS lookups. The limit is 10, so receivers can reject it.`, recs);
+    if (empty > SPF_VOID_LIMIT) return mkCheck("spf", T, 3, "fail", `The SPF record points to ${empty} names that have no DNS record. The limit is 2, so receivers can reject it.`, recs);
     if (partly) return mkCheck("spf", T, 3, "notChecked", PARTLY, recs);
     if (all === "-" || all === "~") return mkCheck("spf", T, 3, "pass", "SPF is set up and ends in a rule that blocks other senders.", recs);
     return mkCheck("spf", T, 3, "warning", all ? "The SPF record allows any sender to pass. End it with -all or ~all." : "The SPF record has no closing -all or ~all rule.", recs);
@@ -94,10 +103,19 @@ export async function authChecks(email: Email, o: { dns: Dns; type: "newsletter"
       // Only a release that was sent has a signature, and it is tested before that.
       if (sigs.length === 0 && o.type === "pressRelease") return unchecked("dkim", T, 3, "It was saved before it was sent, so it isn't signed yet.");
       if (sigs.length === 0) return mkCheck("dkim", T, 3, "fail", "The email has no DKIM signature, so receivers can't tell it wasn't changed on the way.");
-      const found: { d: string; rec: string }[] = [];
-      for (const s of sigs) { const d = clean(s.domain); const rec = d ? keyOk(await txt(`${s.selector.toLowerCase()}._domainkey.${d}`)) : undefined; if (rec) found.push({ d, rec }); }
-      if (found.length === 0) return mkCheck("dkim", T, 3, "fail", "The signature points to a key that isn't published (or is empty), so it can't be checked.");
+      // Each signature is asked about on its own, so one lookup that doesn't answer leaves the others standing.
+      const unanswered: string[] = [];
+      const answers = await Promise.all(sigs.map(async (s) => {
+        const d = clean(s.domain);
+        if (!d) return null;
+        try { const rec = keyOk(await txt(`${s.selector.toLowerCase()}._domainkey.${d}`)); return rec ? { d, rec } : null; }
+        catch { unanswered.push(d); return null; }
+      }));
+      const found = answers.filter((a) => a !== null);
       const aligned = found.find((f) => orgDomain(f.d) === orgDomain(from));
+      // The one that didn't answer matters if it could be the sender's own, or if nothing else was found.
+      if (!aligned && unanswered.length && (found.length === 0 || unanswered.some((d) => orgDomain(d) === orgDomain(from)))) return unchecked("dkim", T, 3);
+      if (found.length === 0) return mkCheck("dkim", T, 3, "fail", "The signature points to a key that isn't published (or is empty), so it can't be checked.");
       if (aligned) return mkCheck("dkim", T, 3, "pass", `The email is signed by ${aligned.d} and the key is published.`, [aligned.rec]);
       return mkCheck("dkim", T, 3, "warning", `The key is published, but the signature is from ${found[0]!.d}, not ${orgDomain(from)}. Receivers may not count it.`, [found[0]!.rec]);
     }
@@ -118,9 +136,11 @@ export async function authChecks(email: Email, o: { dns: Dns; type: "newsletter"
       const recs = (await txt("_dmarc." + n)).filter((r) => /^v=DMARC1\b/i.test(r.trim()));
       if (recs.length === 0) continue;
       if (recs.length > 1) return mkCheck("dmarc", T, 3, "fail", `_dmarc.${n} has ${recs.length} DMARC records. There must be only one.`, recs);
-      const p = (tags(recs[0]!).get("p") ?? "").toLowerCase();
+      // The organisation's record speaks for its subdomains with sp=, when it has one.
+      const t = tags(recs[0]!), tag = n !== from && t.has("sp") ? "sp" : "p";
+      const p = (t.get(tag) ?? "").toLowerCase();
       if (p === "quarantine" || p === "reject") return mkCheck("dmarc", T, 3, "pass", `DMARC is on and tells receivers to ${p} mail that fails.`, recs);
-      return mkCheck("dmarc", T, 3, "warning", p === "none" ? "DMARC is set to watch only (p=none). It doesn't stop forged mail." : "The DMARC record has no clear policy.", recs);
+      return mkCheck("dmarc", T, 3, "warning", p === "none" ? `DMARC is set to watch only (${tag}=none). It doesn't stop forged mail.` : "The DMARC record has no clear policy.", recs);
     }
     return mkCheck("dmarc", T, 3, "fail", `${from} has no DMARC record.`);
   }

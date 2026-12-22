@@ -17,13 +17,15 @@ function styleOf(style: string): Record<string, string> {
   return out;
 }
 const zero = (v: string | undefined) => v !== undefined && v.includes("0") && /^0*\.?0*[a-z%]*$/.test(v);
+// Only a written zero: "inherit" and var() aren't known to hide anything.
+const noOpacity = (v: string | undefined) => !!v && Number(v.replace(/%$/, "")) === 0;
 // The usual ways a preheader hides: display, size or opacity tricks.
 function hiddenStyle(style: string): boolean {
   if (!style) return false;
   const d = styleOf(style);
   return d.display === "none" || d.visibility === "hidden" || d["mso-hide"] === "all" ||
     (zero(d["max-height"]) && d.overflow === "hidden") || zero(d["font-size"]) || zero(d["line-height"]) ||
-    (d.opacity !== undefined && !/[1-9]/.test(d.opacity)) || (zero(d.width) && zero(d.height));
+    noOpacity(d.opacity) || (zero(d.width) && zero(d.height));
 }
 
 const squash = (s: string) => s.replace(/\s+/g, " ").trim();

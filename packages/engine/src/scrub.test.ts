@@ -256,3 +256,20 @@ it("what was removed is said in a line", () => {
   expect(E.removedLine({ emails: 1, phones: 2, cards: 1, numbers: 2, addresses: 2, links: 1, names: 1 })).toBe("Removed: 1 email address, 2 phone numbers, 1 card number, 2 other numbers, 2 postal addresses, 1 link, 1 name.");
   expect(E.removedLine(none)).toBe("Nothing personal was found.");
 });
+
+describe("a product named after a greeting", () => {
+  it("is never cut in half later", () => {
+    for (const [company, text, out] of [
+      ["", "Hi Google Pay,\nGoogle Pay fails.", "Hi [name],\n[name] fails."],
+      ["", "Dear Apple Music,\nApple Music broke", "Dear [name],\n[name] broke"],
+      ["", "Hi Acme Wallet,\nAcme Wallet froze.", "Hi [name],\n[name] froze."],
+      // The company's own product stays whole.
+      ["Google", "Hi Google Pay,\nGoogle Pay fails.", "Hi [name],\nGoogle Pay fails."],
+    ] as const) expect([company, text, E.scrubSupport(text, company).text]).toEqual([company, text, out]);
+  });
+  it("still takes out a person's name wherever it stands", () => {
+    loses("Hi Sarah Khan,\nSarah paid with Google Pay. Khan is waiting.", ["Sarah", "Khan"], ["Google Pay"]);
+    loses("Hi Tom Wallet,\nthe Beanline Wallet broke. Wallet said so.", ["Tom", "Wallet said", "Beanline Wallet"], []);
+    expect(E.scrubSupport("Hi Anna KHAN,\nGoogle KHAN", "Google").text).not.toContain("KHAN");
+  });
+});

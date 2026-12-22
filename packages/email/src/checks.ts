@@ -9,16 +9,19 @@ const SHORTENERS = ["bit.ly", "tinyurl.com", "t.co", "ow.ly", "goo.gl", "rebrand
 const FREE_MAIL = ["gmail.com", "googlemail.com", "outlook.com", "hotmail.com", "live.com", "yahoo.com", "icloud.com", "aol.com", "proton.me", "gmx.com"];
 const PRODUCT = new Set(["subjectLine", "linkCount", "shorteners", "linkText", "tracking"]);
 const MAX_HTML_BYTES = 102 * 1024;
+// The postal address is looked for in this much text; a longer email is read at its start and its end.
+const MAX_ADDRESS_TEXT = 2 * 1024 * 1024;
 
 const host = (u: string): string | null => {
   try { const h = new URL(u).hostname.toLowerCase().replace(/^www\./, ""); return h || null; } catch { return null; }
 };
 const isWeb = (u: string) => /^https?:\/\//i.test(u);
 const underHost = (h: string, base: string) => h === base || h.endsWith("." + base);
-// The part of a domain someone owns: the last two labels, three under a country code such as co.uk.
+// The part of a domain someone owns: the last two labels, three under a country code such as co.uk or or.jp.
 export const registrable = (d: string) => {
   const l = d.split(".");
-  return l.length > 2 && l.at(-1)!.length === 2 && /^(?:co|com|org|net|gov|ac|edu)$/.test(l.at(-2)!) ? l.slice(-3).join(".") : l.slice(-2).join(".");
+  const second = l.at(-1) === "jp" ? /^(?:co|com|org|net|gov|ac|edu|or|ne|ad|ed|go|gr|lg)$/ : /^(?:co|com|org|net|gov|ac|edu)$/;
+  return l.length > 2 && l.at(-1)!.length === 2 && second.test(l.at(-2)!) ? l.slice(-3).join(".") : l.slice(-2).join(".");
 };
 const domainOf = (addr: string) => addr.slice(addr.lastIndexOf("@") + 1).toLowerCase();
 const few = (xs: string[]) => [...new Set(xs)].slice(0, 5);
@@ -225,7 +228,9 @@ export function contentChecks(email: Email, o: { type: Type; brand: string; /** 
 
   // address
   if (!press) {
-    const hit = ADDRESS.some((re) => re.test(text.slice(-4000)) || re.test(text.slice(0, 4000)));
+    const half = MAX_ADDRESS_TEXT / 2;
+    const where = text.length > MAX_ADDRESS_TEXT ? `${text.slice(0, half)}\n${text.slice(-half)}` : text;
+    const hit = ADDRESS.some((re) => re.test(where));
     add("address", "rules", "Postal address", pick(2, 1), hit ? "pass" : "warning",
       hit ? "A postal address is in the email." : "No postal address found. climbOS looks for common address patterns and can miss one.");
   }

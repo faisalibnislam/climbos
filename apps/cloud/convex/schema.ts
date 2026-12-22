@@ -82,7 +82,7 @@ export default defineSchema({
     /** The chat app that last asked the Mac app's local MCP server for work, and when. */
     chatSeen: v.optional(v.object({ app: v.string(), at: v.number() })),
     createdAt: v.number(),
-  }).index("by_email", ["email"]),
+  }).index("by_email", ["email"]).index("by_picture", ["picture"]),
 
   /** A code sent by email, waiting to be typed. */
   emailCodes: defineTable({ email: v.string(), hash: v.string(), tries: v.number(), expiresAt: v.number() })
@@ -154,7 +154,7 @@ export default defineSchema({
     updatedAt: v.number(),
     deletedAt: v.optional(v.number()),
     createdAt: v.number(),
-  }).index("by_owner", ["owner"]).index("by_domain", ["domain.host"]).index("by_deleted", ["deletedAt"])
+  }).index("by_picture", ["picture"]).index("by_logo", ["branding.logo"]).index("by_owner", ["owner"]).index("by_domain", ["domain.host"]).index("by_deleted", ["deletedAt"])
     .searchIndex("by_name", { searchField: "name" }),
 
   members: defineTable({
@@ -347,12 +347,12 @@ export default defineSchema({
   visits: defineTable({ run: v.id("runs"), visit: v.string(), body: v.string(), updatedAt: v.number() })
     .index("by_run", ["run", "visit"]),
 
-  images: defineTable({ run: v.id("runs"), name: v.string(), file: v.id("_storage") }).index("by_run", ["run", "name"]),
+  images: defineTable({ run: v.id("runs"), name: v.string(), file: v.id("_storage") }).index("by_run", ["run", "name"]).index("by_file", ["file"]),
 
   /** A file a person uploaded for a test (a PDF, a picture). It belongs to a team; it joins its tests when they start, and is removed after a day if no test took it. */
   assets: defineTable({
     team: v.id("teams"), file: v.id("_storage"), name: v.string(), mime: v.string(), size: v.number(), by: v.id("users"), at: v.number(), /** Some test uses it. */ linked: v.boolean(),
-  }).index("by_team", ["team"]).index("by_linked_at", ["linked", "at"]),
+  }).index("by_team", ["team"]).index("by_linked_at", ["linked", "at"]).index("by_file", ["file"]),
   /** Which tests use which uploaded file. A file with no test after a day is removed; erasing the last test that uses it removes it too. */
   runAssets: defineTable({ run: v.id("runs"), asset: v.id("assets") }).index("by_run", ["run"]).index("by_asset", ["asset"]),
   // What really happened after a test: a rate, or which side won. Kept next to the readers' grade, never turned into a forecast.

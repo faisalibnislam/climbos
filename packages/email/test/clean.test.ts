@@ -242,3 +242,24 @@ describe("clean: fix round 2", () => {
     expect(r.html).toContain("Image not shown: Shop");
   });
 });
+
+describe("clean: small fixes", () => {
+  const run = (h: string) => clean(email(h), o);
+
+  it("ignores a <style> inside an HTML comment", () => {
+    const r = run(`<!-- <style>.a{color:red}</style> --><!--[if mso]><style>.b{color:red}</style><![endif]--><!--[if !mso]><!--><style>.c{color:red}</style><!--<![endif]--><style><!-- .d{color:red} --></style><p>x</p>`);
+    expect(r.css).toBe(".mail .m-c{color:red}\n.mail .m-d{color:red}");
+  });
+  it("still ignores a <style> that never closes", () => {
+    expect(run(`<p>x</p><style>.a{color:red}`).css).toBe("");
+  });
+  it("keeps percentage sizes on a blocked picture's box", () => {
+    expect(run(`<img src="https://x/y.png" width="100%" height="50 %">`).html).toContain("width:100%;height:50%");
+    expect(run(`<img src="https://x/y.png" width="900%">`).html).toContain("width:100%;height:60px");
+    expect(run(`<img src="https://x/y.png" width="100%;position:fixed">`).html).toContain("width:160px");
+  });
+  it("labels a link that is only a picture with no alt text", () => {
+    const r = run(`<a href="https://www.shop.example/a?b=1"><img src="cid:hero@mail"></a><a href="mailto:hi@shop.example"><img src="https://x/y.png" alt=""></a><a href="#top"><img src="https://x/y.png"></a><a href="https://a.example">Read <img src="https://x/y.png"></a><a href="https://b.example"></a>`);
+    expect(r.links.map((l) => l.text)).toEqual(["Link to shop.example", "Email to hi@shop.example", "Link", "Read", ""]);
+  });
+});
