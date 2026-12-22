@@ -55,6 +55,7 @@ const ASKS: Tool[] = [
       sender: s("For a proposal or a one-pager: who sends it, as the reader knows them"), form: oneOf([...FORMS], "For a one-pager: what kind of document it is"), points: s("For a proposal or a one-pager: up to 3 things people should remember, one per line. Readers are never told"),
       company: s("For a job post: the company's name (needed)"), place: s("For a job post: where the work is"), pay: s("For a job post: the pay as the post shows it. Leave out when it shows none"), where: oneOf([...JOB_WHERE], "For a job post: on site, hybrid or remote"), hours: oneOf([...JOB_HOURS], "For a job post: full-time, part-time or contract"),
       search: s("For a job post: what people search for. Its title when left out"), wanted: s("For a job post: who should apply, in 300 characters. Job seekers are never told"),
+      same_posts_as: s("For a job post: the id of an earlier job post test. The new version is shown among the same other posts, for the same search"),
     } },
   }, ["website", "mode"]),
   tool("control_test", "Pauses, resumes, finishes early (report from the visits so far) or cancels a running test.", { id: s("The test's id"), command: oneOf(["pause", "resume", "finish", "cancel"], "What to do") }, ["id", "command"]),
@@ -162,7 +163,7 @@ async function testName(w: Who, id: string) {
 function subjectFields(p: Record<string, unknown>) {
   const fields = Object.fromEntries(([["fromName", p.from_name, 200], ["fromAddress", p.from_address, 320], ["preview", p.preview, 200], ["headlines", p.headlines, 2000], ["descriptions", p.descriptions, 2000], ["sitelinks", p.sitelinks, 2000], ["finalUrl", p.final_url, 2000], ["business", p.business, 200], ["path1", p.path1, 200], ["path2", p.path2, 200],
     ["feed", p.feed, 20], ["name", p.name, 200], ["handle", p.handle, 200], ["style", p.style, 20], ["category", p.category, 200], ["link", p.profile_link, 2000], ["followers", p.followers, 40], ["posts", p.posts, Infinity], ["device", p.device, 20],
-    ["sender", p.sender, 200], ["form", p.form, 20], ["points", p.points, Infinity], ["company", p.company, 200], ["place", p.place, 200], ["pay", p.pay, 200], ["where", p.where, 20], ["hours", p.hours, 20], ["term", p.search, 200], ["wanted", p.wanted, Infinity]] as const).map(([k, v, most]) => [k, str(v, most)] as const).filter(([, v]) => v));
+    ["sender", p.sender, 200], ["form", p.form, 20], ["points", p.points, Infinity], ["company", p.company, 200], ["place", p.place, 200], ["pay", p.pay, 200], ["where", p.where, 20], ["hours", p.hours, 20], ["term", p.search, 200], ["wanted", p.wanted, Infinity], ["boardOf", p.same_posts_as, 64]] as const).map(([k, v, most]) => [k, str(v, most)] as const).filter(([, v]) => v));
   return Object.keys(fields).length ? { fields } : {};
 }
 /** What start_test asks for, as tests.start takes it. A page goes on as the test's subject; the website is then its brand's. */

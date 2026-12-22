@@ -180,7 +180,8 @@ async function docStart(who: Who, input: StartInput, gate: Gate | undefined, at:
   // The gate says no when this start's test exists already: `create` then answers with that one.
   if (gate && !(await gate.ready(at))) return { subjects: [subject], devices, note };
   const got = await docWritten(here, subject, { model, kept: gate, from, seed });
-  return { subjects: [got.subject], devices, note: got.unread ? OTHER_BOARD : note, called: got.called };
+  const said = [got.unread && OTHER_BOARD, shape.s.type === "jobPost" && !who.chat && !model && got.subject.fields.boardBy === "bank" && LOW_LIMIT_BOARD, note].filter(Boolean).join(" ");
+  return { subjects: [got.subject], devices, note: said || undefined, called: got.called };
 }
 /**
  * A test with a scene of its own (a social ad, a post, banners, a profile, a prototype), or all versions of one, and the devices they play on.
@@ -325,11 +326,13 @@ export const OTHER_PAGE_VERSIONS = "climbOS couldn’t read the earlier test’s
 const OTHER_PAGE = "climbOS couldn’t reuse the earlier test’s results page, so this test shows a different one.";
 /** The same for a job post test and the other posts of the test `boardOf` named. */
 export const OTHER_BOARD = "climbOS couldn’t reuse the earlier test’s other posts, so this test shows different ones.";
+/** Why a job post test has the built-in posts when the writing call doesn't fit under its limit (lib/ad-limits.ts). */
+export const LOW_LIMIT_BOARD = "The spending limit is too low to have the other posts written, so this test shows climbOS’s built-in ones, in English only.";
 export { pageCost, pageFits };
 /** Whether something is written on the team's credit before the test starts: a search ad's results page, or the other posts around a job post. */
 const isWritten = (type?: string) => type === "searchAd" || type === "jobPost";
 /** One test's share of such a test's limit (lib/ad-limits.ts). A chat app has nothing written, so its tests share all of it. */
-const shareOf = (who: Who, start: Pick<Start, "use" | "pays">, total: number, tests: number, type?: string): { each: number; model?: string } => (who.chat ? { each: splitLimit(total, tests) } : adShare(start, total, tests, writingCost(type, start)));
+export const shareOf = (who: Who, start: Pick<Start, "use" | "pays">, total: number, tests: number, type?: string): { each: number; model?: string } => (who.chat ? { each: splitLimit(total, tests) } : adShare(start, total, tests, writingCost(type, start)));
 const isAd = (type?: string) => KINDS[type as Subject["type"]]?.serp === true;
 /** A test drawn by a scene of its own: a social ad, a post, banners, a profile, a prototype, or any document but a press release. */
 const isSocial = (type?: string) => KINDS[type as Subject["type"]]?.scene !== undefined;
@@ -404,6 +407,11 @@ export async function prepare(who: Who, input: StartInput, start: Start, resolve
   const screens = KINDS[i.subject?.type as Subject["type"]]?.scene === "screens";
   if (i.mode === "task" && !i.task.trim() && (!i.subject || screens)) return bad("Type the task for the visitors.");
   const panel = i.panel ? await panelOf(who, i.panel, hostOf(url)) : null, group = panel ?? (await groupOf(who, i.set ?? EVERYDAY)), all = group.people;
+  // The second group is 3 others from the same set, with faces of their own.
+  const first = panel ? all : testPeople(all, i.count ?? defaults.visitorCount, i.quick === true), second = i.confirm ? confirmPeople(all, first) : [], faced = withFaces([...first, ...second]);
+  // Known without the subject, so nothing is fetched or stored for people this Mac can't play.
+  const missed = who.place === "mac" || who.chat ? macMisses(faced, who) : null;
+  if (missed) return bad(missed);
   const subject = i.subject ? (resolved ?? ad ?? (social ? standIn(i.subject) : await subjectOf(who, input))) : undefined;
   const audience = { set: group.id, name: cut(group.name, 80) };
   const usual = defaults.spendLimit / DOLLAR, total = i.spendLimit ?? (i.quick ? Math.min(usual, QUICK_LIMIT * (1 + others.length)) : usual) + (i.confirm ? confirmLimit({ use, pays }) : 0);
@@ -414,10 +422,6 @@ export async function prepare(who: Who, input: StartInput, start: Start, resolve
   // Page tests use reasons to read; a task and a goal are for websites, and blind mode for those and documents.
   const mode = subject && !screens && !isDocument(subject.type) ? "motivation" : i.mode;
   const page = i.goal?.page, text = i.goal?.text, goal = !subject && mode === "task" && (page || text) ? { ...(page ? { page } : {}), ...(text ? { text } : {}) } : undefined;
-  // The second group is 3 others from the same set, with faces of their own.
-  const first = panel ? all : testPeople(all, i.count ?? defaults.visitorCount, i.quick === true), second = i.confirm ? confirmPeople(all, first) : [], faced = withFaces([...first, ...second]);
-  const missed = who.place === "mac" || who.chat ? macMisses(faced, who) : null;
-  if (missed) return bad(missed);
   if (i.confirm && !second.length) return bad("Confirming findings needs 3 more people from this group who aren’t in the test already. Choose fewer visitors or a bigger group.");
   const setup: Setup = {
     url: subject ? SCENE_URL : url, mode, task: mode === "task" ? i.task.trim() : "", devices: i.devices, personas: faced.slice(0, first.length), signedIn: who.signedIn === true, spendLimit: limit,

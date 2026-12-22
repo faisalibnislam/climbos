@@ -15,9 +15,10 @@ vi.mock("./cloud", () => ({
 const board = vi.hoisted(() => vi.fn());
 vi.mock("./board", () => ({ SECONDS: 27, writtenBoard: board }));
 const { DOLLAR } = await import("@climbos/cloud/money");
-const { OTHER_BOARD, prepare, prepareAudiences, retest, startAudiences, startTest, subjectOf } = await import("./tests");
+const { LOW_LIMIT_BOARD, OTHER_BOARD, prepare, prepareAudiences, retest, startAudiences, startTest, subjectOf } = await import("./tests");
 const { sheetsIn } = await import("./doc-start");
 const { writingCost } = await import("@/lib/ad-limits");
+const { MIN_LIMIT } = await import("@/lib/subject-lines");
 const { cloud, CloudError } = await import("./cloud");
 
 type Input = Parameters<typeof prepare>[1];
@@ -195,6 +196,29 @@ describe("a job post", () => {
     await vi.advanceTimersByTimeAsync(27_000);
     expect((await made).setup.subject!.fields.boardBy).toBe("bank");
   });
+  test("posts that can't be kept in time don't hold up the start", async () => {
+    vi.useFakeTimers();
+    board.mockResolvedValue(posts());
+    const usual = vi.mocked(cloud).getMockImplementation()!;
+    vi.mocked(cloud).mockImplementation((async (name: string, args: never) => (name === "runs.keepPage" ? await new Promise(() => {}) : await usual(name as never, args))) as never);
+    const made = startTest({ ...who, source: "web" }, job(), start);
+    await vi.advanceTimersByTimeAsync(3000);
+    await made;
+    expect(setupSent().subject!.fields.boardBy).toBe("written");
+  });
+  test("a limit too low for the writing call says that the built-in posts are used, and why", async () => {
+    const low = { spendLimit: MIN_LIMIT }, ids = [undefined, "r1"];
+    for (const boardOf of ids) {
+      const said = (await prepare(who, job(boardOf ? { boardOf } : {}, {}, low), start)).note;
+      expect(said).toBe(boardOf ? `${OTHER_BOARD} ${LOW_LIMIT_BOARD}` : LOW_LIMIT_BOARD);
+    }
+    expect(board).not.toHaveBeenCalled();
+    // Posts that are there already need no call, and a chat app never makes one.
+    stored = { body: JSON.stringify({ setup: { subject: { type: "jobPost", title: "Clinic receptionist", text: TEXT, files: [], fields: { company: "Larkfield Dental", term: "front desk", board: posts() } } } }) };
+    expect((await prepare(who, job({ boardOf: "r1" }, {}, low), start)).note).toBeUndefined();
+    expect((await prepare({ ...who, place: "mac", chat: "Claude Desktop", macDocs: true }, job({}, {}, low), start)).note).toBeUndefined();
+    expect((await go(job())).note).toBeUndefined();
+  });
   test("a chat app's test never asks Claude, and has its whole limit", async () => {
     const { setup } = await go(job(), { ...who, place: "mac", chat: "Claude Desktop", macDocs: true });
     expect(board).not.toHaveBeenCalled();
@@ -214,6 +238,7 @@ describe("a job post", () => {
     const got = await go(job({ boardOf: "r1" }));
     expect(got.setup.subject!.fields).toMatchObject({ term: "front desk", seed: "0a1b2c3d", board: posts(), boardBy: "written" });
     expect(got.setup.subject!.fields).not.toHaveProperty("boardOf");
+    expect(got.note).toBeUndefined();
     stored = before({ boardBy: "bank" });
     expect((await go(job({ boardOf: "r1", seed: "ffffffff" }))).setup.subject!.fields).toMatchObject({ term: "front desk", seed: "ffffffff", boardBy: "bank" });
     expect(board).not.toHaveBeenCalled();
@@ -229,6 +254,17 @@ describe("a job post", () => {
     expect(board).toHaveBeenCalledTimes(1);
     expect(new Set(parts.map((p) => JSON.stringify(p.setup.subject))).size).toBe(1);
     expect(parts[0]!.setup.spendLimit * 2).toBeLessThanOrEqual(20 - writingCost("jobPost", start));
+  });
+  test("posts kept from an earlier try give the audiences the whole limit back", async () => {
+    const term = readJob({ type: "jobPost", title: "Dental receptionist", files: [], fields: { company: "Larkfield Dental" } }).term;
+    const gate = { page: JSON.stringify({ term, board: posts() }), ready: async () => true, keep: async () => {} };
+    const ids = (await import("@climbos/engine")).builtIn.slice(0, 2).map((b) => b.id), parts = await prepareAudiences(who, job(), start, ids, gate);
+    expect(board).not.toHaveBeenCalled();
+    expect(parts.map((p) => [p.setup.spendLimit, p.limit, p.setup.subject!.fields.boardBy])).toEqual(ids.map(() => [10, 10 * DOLLAR, "written"]));
+  });
+  test("a deck's audiences are each told that only the first 30 are shown", async () => {
+    const ids = (await import("@climbos/engine")).builtIn.slice(0, 2).map((b) => b.id), parts = await prepareAudiences(who, deckOf(pptx(31)), start, ids);
+    expect(parts.map((p) => p.note)).toEqual(ids.map(() => "It has 31 slides. People see only the first 30."));
   });
 });
 
@@ -284,6 +320,8 @@ describe("where it plays", () => {
     expect(readInput({ kind: "assistant", chat: "c1", page: "/app" })).not.toHaveProperty("macDocs");
     const asked = startInputOf({ website: "larkfield.example", mode: "motivation", subject: { type: "jobPost", title: "Cook", text: "Cook lunch. ".repeat(9), company: "Larkfield", where: "site", search: "chef", wanted: "Calm" } });
     expect((await go(asked)).setup.subject!.fields).toMatchObject({ company: "Larkfield", where: "site", term: "chef", wanted: "Calm" });
+    // A new version among an earlier test's other posts.
+    expect(startInputOf({ website: "larkfield.example", mode: "motivation", subject: { type: "jobPost", title: "Cook", text: "Cook lunch.", company: "Larkfield", same_posts_as: "r1" } }).subject!.fields).toEqual({ company: "Larkfield", boardOf: "r1" });
   });
   test("the assistant's card says before the yes that the end isn't shown, and counts the writing", async () => {
     const { summary } = await import("./assistant"), w = { token: "t", team: "team1", signal: new AbortController().signal } as never;

@@ -6,7 +6,7 @@ import { cutText, hostOf, isOffice, isPicture, KINDS, MOST_SHEETS, PDF, readJob,
 import { boardOf, fitBoard, isPdf, officeInfo, officeRefusal } from "@climbos/scenes";
 import { cutNote, docTrouble, isPaper } from "@/lib/doc-words";
 import { oneLine } from "@/lib/subject-lines";
-import type { Kept } from "./ad-start";
+import { keptSoon, type Kept } from "./ad-start";
 import { SECONDS, writtenBoard } from "./board";
 import { cloud, CloudError } from "./cloud";
 import { filesOf, readFiles, scenePicture, type Here } from "./files";
@@ -85,7 +85,7 @@ function keptBoard(kept: string | null | undefined, job: JobAd, own: Own): strin
 export type DocStart = { subject: Subject; called: boolean; unread: boolean };
 /**
  * The subject with the other posts of a job post's site; any other document as it is. Without a model, or for a chat app, nothing is written.
- * Whatever goes wrong leaves the built-in posts, and it is over within 27 seconds.
+ * Whatever goes wrong leaves the built-in posts, and it is over within 27 seconds, and keeping the posts within 3 more.
  */
 export async function docWritten(here: Here & { chat?: string }, subject: Subject, o: { model?: string; kept?: Kept; from?: string; /** The seed that was asked for, which wins over the earlier test's. */ seed?: string } = {}): Promise<DocStart> {
   if (subject.type !== "jobPost") return { subject, called: false, unread: false };
@@ -108,7 +108,7 @@ export async function docWritten(here: Here & { chat?: string }, subject: Subjec
   };
   try {
     const shown = await Promise.race([posts().catch((): Record<string, string> => ({})), after]);
-    await keeping;
+    await keptSoon(keeping);
     const { board, ...rest }: Record<string, string> = { ...subject.fields, ...shown, ...(o.seed ? { seed: o.seed } : {}) };
     const full: Subject = { ...subject, fields: { ...rest, ...(board ? { board } : {}) } }, written = boardOf(full).written;
     return { subject: { ...full, fields: { ...(written ? full.fields : rest), boardBy: written ? "written" : "bank" } }, called, unread };
