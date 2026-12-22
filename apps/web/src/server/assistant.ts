@@ -5,7 +5,7 @@ import { cut } from "@climbos/cloud/cut";
 import "server-only";
 import { randomUUID } from "node:crypto";
 import type { Args } from "@climbos/cloud/client";
-import { builtIn, estimate, FORMS, JOB_HOURS, JOB_WHERE, KINDS, replyText, textDoc, withFaces, type Block, type Brain, type Message, type Persona, type Request, type Schema } from "@climbos/engine";
+import { builtIn, estimate, FORMS, JOB_HOURS, JOB_WHERE, KINDS, likelyVisit, replyText, textDoc, withFaces, type Block, type Brain, type Message, type Persona, type Request, type Schema } from "@climbos/engine";
 import { writingCost } from "@/lib/ad-limits";
 import { cutNote, isPaper } from "@/lib/doc-words";
 import { cloud, CloudError, site } from "./cloud";
@@ -134,7 +134,7 @@ export async function summary(w: Who, name: string, i: Record<string, unknown>) 
       const count = i.quick ? 3 : int(i.visitors, 1, 50) ?? team.defaults.visitorCount, limit = typeof i.spend_limit_usd === "number" ? i.spend_limit_usd : team.defaults.spendLimit / 1e6;
       const how = { blind: "looking around", motivation: `arriving with a reason: ${str(i.task, 200)}`, task: `trying to ${str(i.task, 200)}` }[String(i.mode)] ?? "looking around";
             const p = i.subject && typeof i.subject === "object" ? (i.subject as Record<string, unknown>) : null, kind = p ? KINDS[str(p.type, 40) as "page"] : undefined, named = p ? str(p.title, 200) : "";
-      const cost = estimate(team.use, count) * (i.compare_with ? 2 : 1) * 1.5 + (p && !w.chat ? writingCost(str(p.type, 40), team) : 0);
+      const cost = estimate(team.use, count, likelyVisit(p ? { subject: { type: str(p.type, 40) as "page" } } : {})) * (i.compare_with ? 2 : 1) * 1.5 + (p && !w.chat ? writingCost(str(p.type, 40), team) : 0);
       // Said before the person agrees, as nobody should pay to learn that the end wasn't shown.
       const cutShort = p && isPaper(str(p.type, 40)) ? cutNote(str(p.type, 40) as "deck", textDoc(str(p.text, 100_000)).total) : null;
       // A page reads as before; an email or an ad is named by its kind's own word.

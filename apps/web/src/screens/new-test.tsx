@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useState, useTransition, type ComponentProps } from "react";
-import { conditions, confirmPeople, estimate, estimateConfirm, hostOf, isDocument, testPeople, ids, isPrivate, model, title, webAddress, type Condition, type Devices, type Mode } from "@climbos/engine";
+import { conditions, confirmPeople, estimate, estimateConfirm, hostOf, isDocument, likelyVisit, testPeople, ids, isPrivate, model, title, webAddress, type Condition, type Devices, type Mode } from "@climbos/engine";
 import { call, refresh, useAct, useData } from "@/lib/call";
 import { about, DOLLAR, money, plural } from "@/lib/format";
 import { askMac, playHere, useMac, useMacInfo, useMacSignIns } from "@/lib/mac";
@@ -121,9 +121,9 @@ function Starting() {
   // On This Mac only when the Mac app says it plays the second group.
   // And only when the group has 3 people left who aren't in the test, whom this Mac can play too.
   const others = confirmPeople(people.people, using);
-  const confirms = !panel && !two && !compared && !landing && !many && !scheduled && !chat && offersConfirm(here, macInfo) && others.length > 0 && !(here && macUnheard(macInfo, others)), confirm = confirms && (d.confirm ?? confirmDefault(type, d.kind)), extra = t ? estimateConfirm(t.use) : 0;
+  const confirms = !panel && !two && !compared && !landing && !many && !scheduled && !chat && offersConfirm(here, macInfo) && others.length > 0 && !(here && macUnheard(macInfo, others)), confirm = confirms && (d.confirm ?? confirmDefault(type, d.kind)), visit = likelyVisit(page ? { subject: { type: page.type } } : {}), extra = t ? estimateConfirm(t.use, visit) : 0;
   // What one side costs, and all of it: a landing page test costs at most as much as the ad's, when everyone clicks.
-  const ahead = { chat: chat !== null, fields: page?.fields }, writing = t && type === "jobPost" ? writingAhead(type, t, ahead) / (t.pays === "credit" ? 1.5 : 1) : 0, side = t ? counts.reduce((sum, n) => sum + estimate(t.use, n), 0) * (real ? 1 : 1.5) : null, cost = t && side !== null ? side * (landing ? 2 : compared ? versions : sites) + ((confirm ? extra : 0) + writing) * (real ? 1 : 1.5) : null;
+  const ahead = { chat: chat !== null, fields: page?.fields }, writing = t && type === "jobPost" ? writingAhead(type, t, ahead) / (t.pays === "credit" ? 1.5 : 1) : 0, side = t ? counts.reduce((sum, n) => sum + estimate(t.use, n, visit), 0) * (real ? 1 : 1.5) : null, cost = t && side !== null ? side * (landing ? 2 : compared ? versions : sites) + ((confirm ? extra : 0) + writing) * (real ? 1 : 1.5) : null;
   const priced = (dollars: number | null) => (dollars === null ? "…" : quick ? `About ${money(dollars * DOLLAR)}` : about(dollars));
   // The usual limit makes room for the second group. The limit counts credit, which costs half again.
   // An ad and its landing page share one limit, and so do versions, so the usual one is taken once for each.

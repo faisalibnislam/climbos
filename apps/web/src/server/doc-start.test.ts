@@ -352,7 +352,19 @@ describe("where it plays", () => {
     expect(await card({ type: "proposal", title: "Plan", text: "word ".repeat(19_000) })).toMatch(/It has \d\d pages\. People see only the first 30\.$/);
     expect(await card({ type: "proposal", title: "Plan", text: "Short." })).toMatch(/it stops at \$20\.$/);
     const cost = (s: string) => Number(/About \$([\d.]+)/.exec(s)![1]);
-    expect(cost(await card({ type: "jobPost", title: "Cook", text: "Cook." }))).toBeGreaterThan(cost(await card({ type: "onePager", title: "Cook", text: "Cook." })));
+    expect(cost(await card({ type: "jobPost", title: "Cook", text: "Cook." }))).toBeGreaterThan(cost(await card({ type: "pressRelease", title: "Cook", text: "Cook." })));
+  });
+  test("the assistant's card and each side's share follow how long a visit of the kind is", async () => {
+    const { summary } = await import("./assistant"), { sideCost } = await import("./tests"), { estimate, jobs } = await import("@climbos/engine"), w = { token: "t", team: "team1", signal: new AbortController().signal } as never;
+    const use = Object.fromEntries(jobs.map((j) => [j.id, "claude-opus-5-5"])) as never;
+    vi.mocked(cloud).mockImplementation((async (name: string) => (name === "teams.get" ? { ...start, use } : [])) as never);
+    const cost = async (subject?: object) => Number(/About \$([\d.]+)/.exec(await summary(w, "start_test", { website: "larkfield.example", mode: "motivation", visitors: 7, ...(subject ? { subject } : {}) }))![1]);
+    const [site, deck, one] = [await cost(), await cost({ type: "deck", title: "Plan" }), await cost({ type: "onePager", title: "Plan", text: "Plan." })];
+    expect(site).toBeCloseTo(estimate(use, 7) * 1.5, 1);
+    expect(deck).toBeCloseTo(estimate(use, 7, { steps: 40 }) * 1.5, 1);
+    expect(one).toBeLessThan(site);
+    expect(sideCost({ use, pays: "credit" }, 7, { subject: { type: "deck" } })).toBe(estimate(use, 7, { steps: 40 }) * 1.5);
+    expect(sideCost({ use, pays: "credit" }, 7, {})).toBe(estimate(use, 7) * 1.5);
   });
 });
 
