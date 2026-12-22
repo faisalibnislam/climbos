@@ -199,6 +199,9 @@ describe("coming back", () => {
     for (const [code, said] of Object.entries(PROBLEMS)) expect(page(ALL, [], `problem=${code}`)).toContain(said);
     expect(page(NONE, [], "problem=off")).toBe(PROBLEMS.off);
     expect(text(draw(<Settings section="accounts" />))).toContain(PROBLEMS.off);
+    Object.assign(at, { mac: true, info: { connect: true } });
+    for (const code of ["cancelled", "provider", "no_permission", "failed"]) expect(page(ALL, [], `problem=${code}`), code).toContain(PROBLEMS[code]);
+    Object.assign(at, { mac: false, info: null });
   });
 });
 

@@ -1,3 +1,4 @@
+import AuthenticationServices
 import Foundation
 import Testing
 import WebKit
@@ -93,27 +94,37 @@ import WebKit
                    "https://climbos.app/", "https://climbos.app/link/finish?state=a&code=b", "http://climbos.app/link/fake", "https://evil.test/link/fake"] { #expect(!ok(no), "\(no)") }
     }
 
-    @Test func connectingEndsOnTheSitesFinishPageOnlyWithBothAStateAndACode() throws {
+    @Test func connectingEndsOnTheSitesFinishPageOrSaysWhyItDidNot() throws {
         let page = try #require(ConnectWindow.page(for: URL(string: "climbos://connect?state=m.a%26b&code=4%2F0A%2Bb%3D%3D")!), "a page")
         #expect(Site.isSame(page, Site.address) && page.path() == "/link/finish" && Site.place(page) == .here)
         // A plus is written as %2B: the website would read a bare one as a space, and the code would be wrong.
         #expect(page.query() == "state=m.a%26b&code=4/0A%2Bb%3D%3D")
-        for no in ["climbos://connect", "climbos://connect?state=m.a", "climbos://connect?code=b", "climbos://connect?state=&code=b", "climbos://connect?state=m.a&code=", "climbos://google?state=m.a&code=b", "https://connect?state=m.a&code=b"] {
-            #expect(ConnectWindow.page(for: URL(string: no)!) == nil, "\(no)")
+        // Only one of climbOS's own words goes on to Settings, which has the sentence for it. Anything else gives the general one.
+        func said(_ query: String) throws -> String? {
+            let page = try #require(ConnectWindow.page(for: URL(string: "climbos://connect\(query)")!), "a page")
+            #expect(Site.isSame(page, Site.address) && page.path() == "/app/settings/accounts" && Site.place(page) == .here)
+            return page.query()
         }
+        for code in ["cancelled", "provider", "no_permission", "failed"] { #expect(try said("?state=m.a&problem=\(code)") == "problem=\(code)") }
+        #expect(try said("?state=m.a&code=b&problem=cancelled") == "problem=cancelled")
+        for odd in ["", "?state=m.a", "?code=b", "?state=&code=b", "?state=m.a&code=", "?state=m.a&problem=", "?state=m.a&problem=Call%20us%20now", "?state=m.a&problem=%3Cb%3E", "?state=m.a&problem=cancelled%26connected%3Dgmail", "?state=m.a&error=access_denied&error_description=Theirs"] {
+            #expect(try said(odd) == "problem=failed", "\(odd)")
+        }
+        for no in ["climbos://google?state=m.a&code=b", "climbos://google?problem=provider", "https://connect?state=m.a&code=b"] { #expect(ConnectWindow.page(for: URL(string: no)!) == nil, "\(no)") }
     }
 
     /// As with Google's sign-in, macOS calls back from its own queue.
     @Test func aClosedConnectWindowOpensNothingAndACallbackFromAnotherThreadDoesNotCrash() async {
-        func after(_ url: String?) async -> URL? {
+        func after(_ url: String?, _ code: ASWebAuthenticationSessionError.Code = .canceledLogin) async -> URL? {
             await withCheckedContinuation { (done: CheckedContinuation<URL?, Never>) in
                 let back = ConnectWindow.finished { page in done.resume(returning: page) }
-                DispatchQueue.global().async { back(url.map { URL(string: $0)! }, url == nil ? NSError(domain: "x", code: 1) : nil) }
+                DispatchQueue.global().async { back(url.map { URL(string: $0)! }, url == nil ? ASWebAuthenticationSessionError(code) : nil) }
             }
         }
         #expect(await after("climbos://connect?state=m.a&code=b")?.path() == "/link/finish")
         #expect(await after(nil) == nil)
-        #expect(await after("climbos://connect?state=m.a") == nil)
+        #expect(await after("climbos://connect?state=m.a&problem=provider")?.query() == "problem=provider")
+        #expect(await after(nil, .presentationContextInvalid)?.query() == "problem=failed")  // the window never opened: nobody closed it
     }
 
     @Test func oldDataGoesAndEverythingElseStays() throws {

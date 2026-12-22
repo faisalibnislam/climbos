@@ -27,10 +27,12 @@ import AuthenticationServices
     }
 
     /// What runs when the window closes. The system calls it on a queue of its own, so it hops to the main thread itself.
-    /// No page means that nothing was allowed: the person closed the window or said no.
+    /// No page means the person closed the window.
     nonisolated static func finished(then: @escaping @MainActor @Sendable (URL?) -> Void) -> @Sendable (URL?, (any Error)?) -> Void {
-        { back, _ in
-            let next = back.flatMap { page(for: $0) }
+        { back, error in
+            let next: URL? = if let back { page(for: back) }
+                else if (error as? ASWebAuthenticationSessionError)?.code == .canceledLogin { nil }
+                else { settings("failed") }
             Task { @MainActor in then(next) }
         }
     }
@@ -39,12 +41,20 @@ import AuthenticationServices
         MainActor.assumeIsolated { window ?? NSApp.keyWindow ?? ASPresentationAnchor() }
     }
 
-    /// The website's page that finishes connecting, opened where the session is. Nil without both a state and a code.
+    /// Why connecting didn't work, in the website's own words: PROBLEMS in apps/web/src/lib/connect.ts has the sentence for each.
+    nonisolated private static let problems: Set = ["cancelled", "provider", "no_permission", "failed"]
+    /// Settings, with the sentence for one of those. Nothing else from the callback is passed on; another word gives the general sentence.
+    nonisolated private static func settings(_ problem: String?) -> URL {
+        let known = problem.flatMap { problems.contains($0) ? $0 : nil } ?? "failed"
+        return Site.address.appending(path: "app/settings/accounts").appending(queryItems: [URLQueryItem(name: "problem", value: known)])
+    }
+
+    /// The website's page that finishes connecting, opened where the session is, or Settings with the reason there is nothing to finish.
     nonisolated static func page(for back: URL) -> URL? {
         guard back.scheme == "climbos", back.host() == "connect" else { return nil }
         let items = URLComponents(url: back, resolvingAgainstBaseURL: false)?.queryItems ?? []
         func value(_ name: String) -> String? { items.first { $0.name == name }?.value.flatMap { $0.isEmpty ? nil : $0 } }
-        guard let state = value("state"), let code = value("code") else { return nil }
+        guard value("problem") == nil, let state = value("state"), let code = value("code") else { return settings(value("problem")) }
         var c = URLComponents(url: Site.address.appending(path: "link/finish"), resolvingAgainstBaseURL: false)!
         c.queryItems = [URLQueryItem(name: "state", value: state), URLQueryItem(name: "code", value: code)]
         c.percentEncodedQuery = c.percentEncodedQuery?.replacingOccurrences(of: "+", with: "%2B")  // the website reads a bare plus as a space

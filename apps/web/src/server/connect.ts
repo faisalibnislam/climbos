@@ -40,9 +40,10 @@ const COOKIE = { httpOnly: true, secure: process.env.NODE_ENV === "production", 
 /** Where the provider's redirect goes at once. Only an answer that needs the cloud goes by the page that waits for it. */
 export function arrive(from: From, q: URLSearchParams, session: string | null): NextResponse {
   const state = q.get("state") ?? "", code = q.get("code") ?? "", error = q.get("error");
-  // The Mac app's system window has no climbOS session, so the app finishes it in its own. Without a code the window only closes.
-  if (from !== "app" && state.startsWith("m.")) return sendOn(`climbos://connect?${new URLSearchParams({ state, ...(code && error === null ? { code } : {}) })}`);
-  if (error !== null) return sendOn(problem(error === "access_denied" ? "cancelled" : "provider"));
+  const why = error === null ? null : error === "access_denied" ? "cancelled" : "provider";
+  // The Mac app's system window has no climbOS session, so the app goes on in its own: it finishes a code, or shows why there is none.
+  if (from !== "app" && state.startsWith("m.")) return sendOn(`climbos://connect?${new URLSearchParams({ state, ...(code && !why ? { code } : { problem: why ?? "failed" }) })}`);
+  if (why) return sendOn(problem(why));
   if (!session) return sendOn(SIGN_IN);
   const both = new URLSearchParams({ from, state, code }).toString();
   // A browser drops a cookie over 4 KB. Real codes are a few hundred letters.

@@ -1,4 +1,5 @@
 // Where a provider's redirect goes next: only to climbOS's own addresses, with one of climbOS's own words, never the provider's.
+import { readFileSync } from "node:fs";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import { PROBLEMS } from "@/lib/connect";
 import { safeNext } from "./google";
@@ -20,8 +21,17 @@ describe("coming back from a provider", () => {
     const to = new URL(goes("meta", q({ state: "m.a&b", code: "c=d&e" }), null));
     expect([to.protocol, to.host, to.searchParams.get("state"), to.searchParams.get("code")]).toEqual(["climbos:", "connect", "m.a&b", "c=d&e"]);
   });
-  test("one cancelled for the Mac app closes its window with nothing to finish", () => {
-    expect(goes("google", q({ state: "m.a", error: "access_denied", error_description: "<script>", code: "x" }), null)).toBe("climbos://connect?state=m.a");
+  test("one that ended without a code tells the Mac app why, in the same words as the browser's address and never the provider's", () => {
+    for (const o of [{ error: "access_denied", error_description: "<script>", code: "x" }, { error: "server_error", error_description: "Their words" }, { error: "<b>" }, { error: "" }, {}]) {
+      const web = new URLSearchParams(goes("google", q({ state: "abc", ...o } as Record<string, string>)).split("?")[1]).get("problem")!;
+      expect(goes("google", q({ state: "m.a", ...o } as Record<string, string>), null)).toBe(`climbos://connect?state=m.a&problem=${web}`);
+      expect(Object.keys(PROBLEMS)).toContain(web);
+    }
+  });
+  test("the Mac app knows every word it can be sent, and no other", () => {
+    const swift = readFileSync(new URL("../../../mac/App/ConnectWindow.swift", import.meta.url), "utf8"), known = [.../problems: Set = \[([^\]]*)\]/.exec(swift)![1]!.matchAll(/"(\w+)"/g)].map((m) => m[1]!);
+    expect(known).toEqual(expect.arrayContaining(["cancelled", "provider", "no_permission", "failed"]));
+    for (const code of known) expect(Object.keys(PROBLEMS)).toContain(code);
   });
   test("a cancelled one says so, and a provider's own fault isn't called cancelled; never in its words", () => {
     expect(goes("google", q({ state: "abc", error: "access_denied", error_description: "<script>alert(1)</script>", error_reason: "user_denied" }))).toBe(`${SETTINGS}?problem=cancelled`);
