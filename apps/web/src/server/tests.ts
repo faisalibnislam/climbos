@@ -20,7 +20,7 @@ import { fetchImages, picturesOf } from "./email-images";
 import { anySize, apart, checkPagePictures } from "./files";
 import { address, fetchLink, fetchPublic, namesOffice, SHOWN, shownFor } from "./link";
 import { sharedDevices, socialChecked, socialFetched, socialSubject } from "./social-start";
-import { canRewrite, charCount, filled, HIDDEN, MIN_LIMIT, MOST_PREVIEW, MOST_SUBJECT, NOT_REWRITABLE, oneLine, rewritable, same, sideLimit, splitLimit } from "@/lib/subject-lines";
+import { addressWhy, canRewrite, charCount, filled, HIDDEN, MIN_LIMIT, MOST_PREVIEW, MOST_SUBJECT, NOT_REWRITABLE, oneLine, rewritable, same, sideLimit, splitLimit } from "@/lib/subject-lines";
 
 const bad = (message: string): never => { throw new CloudError("invalid", message); };
 const line = (most: number) => z.string().trim().min(1).max(most);
@@ -285,7 +285,7 @@ async function emailSubject(here: { token: string; team: NonNullable<TeamId> }, 
   const title = cut(email.subject.trim(), 200), from = email.fromAddress.trim();
   if (!title) return bad("Add the subject line.");
   if (!from) return bad("Type the address this email is sent from.");
-  if (!ADDRESS.test(from)) return bad("Type the From address as name@example.com.");
+  if (!ADDRESS.test(from)) return bad(addressWhy(kind.type));
   // Everything is checked: now the link's page and the pictures are kept.
   if (page) files.push({ name: page.name, mime: page.mime, size: page.bytes.byteLength, asset: await keep(here, page) });
   const pictures = await fetchImages(picturesOf(email, s.link), s.link ? LINK_SECONDS - (Date.now() - began) / 1000 : undefined);
@@ -511,6 +511,8 @@ export class AdRun implements Gate {
   page: string | null = null;
   private held = false;
   private unsure = false;
+  /** What was paid for, on its way to being kept. */
+  private saving: Promise<unknown> | undefined;
   private readonly at: { token: string; team: TeamId; once: string; /** This very try, so it never gives back a place that a later one holds. */ mark: string };
   constructor(private readonly who: Who & { key?: string }, input: unknown) {
     this.at = { token: who.token, team: who.team, once: createHash("sha256").update(JSON.stringify(who.key ? ["key", who.key] : ["input", input])).digest("hex"), mark: randomUUID() };
@@ -530,7 +532,7 @@ export class AdRun implements Gate {
   }
   async keep(page: string) {
     const { mark: _, ...at } = this.at;
-    if (this.held) await cloud("runs.keepPage", { ...at, page });
+    if (this.held) await (this.saving = cloud("runs.keepPage", { ...at, page }));
   }
   /** Sends `create`, and once more when no answer came: the ids are the same, so the backend makes one test. `made` answers a second try that finds them taken. */
   async create<T>(send: () => Promise<T>, made?: () => T): Promise<T> {
@@ -548,8 +550,12 @@ export class AdRun implements Gate {
       throw e;
     }
   }
-  /** Gives the place back, so the same can be asked again at once. What was kept stays. */
-  async release() { if (this.held) await cloud("runs.release", this.at).catch(() => {}); }
+  /** Gives the place back, so the same can be asked again at once. What was kept stays, and a slow save is waited for first: the next try would pay again for what isn't there yet. */
+  async release() {
+    if (!this.held) return;
+    await this.saving?.catch(() => {});
+    await cloud("runs.release", this.at).catch(() => {});
+  }
 }
 /** Whether a start asks something outside first, so a second identical one within two minutes is refused rather than made. */
 const guarded = (input: StartInput) => isAd(input.subject?.type) || isSocial(input.subject?.type);

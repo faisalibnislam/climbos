@@ -145,6 +145,16 @@ describe("the job post form", () => {
     expect(out).toContain("climbOS writes seven other posts for the same search so yours sits among them. That is one small charge when the test starts.");
     expect(out).toContain("in English only");
   });
+  test("tested again, it says the earlier test's posts are used again, and what happens if they can't be", () => {
+    const d = job({}, { boardOf: "r1" });
+    expect(form(d)).toContain("The earlier test’s other posts are used again, at no charge.");
+    expect(form(d)).toContain("If they can’t be, such as after a new search, climbOS writes seven others for one small charge.");
+    expect(form(d)).not.toContain("so yours sits among them");
+    const chat = form(d, { chat: true });
+    expect(chat).toContain("The earlier test’s other posts are used again, at no charge.");
+    expect(chat).toContain("If they can’t be, built-in ones stand around yours, in English only.");
+    expect(chat).not.toContain("small charge");
+  });
   test("with a chat app nothing is charged for the other posts, and they are in English only", () => {
     const out = form(job(), { chat: true });
     expect(out).not.toContain("small charge");
