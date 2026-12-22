@@ -1,9 +1,11 @@
-// One check before every release: types, tests, the web build, its pages in WebKit and the packed Mac helper.
+// One check before every release: types, tests, the web build, its pages in WebKit, the packed Mac helper and connected accounts.
+// The last step asks the production cloud one question, so it needs the internet and a signed-in Convex.
 // Usage: pnpm check. Exit 0 when every step passed, 1 otherwise. Steps run one at a time.
 import { spawn } from "node:child_process";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { pretendOff, tableComplete } from "./connections-check.mjs";
 
 const root = resolve(import.meta.dirname, "..");
 const run = (cmd, args, { cwd = root, env = {}, clean = false } = {}) =>
@@ -18,6 +20,7 @@ const run = (cmd, args, { cwd = root, env = {}, clean = false } = {}) =>
 
 const tests = (dir) => ["npx", ["vitest", "run", "--exclude", "**/preview.harness*"], { cwd: join(root, dir) }];
 const steps = [
+  ["connections table", async () => tableComplete(await readFile(join(root, "apps/cloud/convex/connections.ts"), "utf8"), await readFile(join(root, "apps/cloud/table.ts"), "utf8"))],
   ["typecheck", async () => run("pnpm", ["-r", "--if-present", "typecheck"])],
   ...[["engine", "packages/engine"], ["scenes", "packages/scenes"], ["email", "packages/email"], ["errors", "packages/errors"], ["cloud", "apps/cloud"], ["runner", "apps/runner"], ["web", "apps/web"]].map(
     ([name, dir]) => [`${name} tests`, async () => run(...tests(dir))],
@@ -44,6 +47,7 @@ const steps = [
       await rm(tmp, { recursive: true, force: true });
     }
   }],
+  ["pretend accounts off in production", async () => pretendOff((cmd, args) => run(cmd, args, { cwd: join(root, "apps/cloud") }))],
 ];
 
 const failed = [];

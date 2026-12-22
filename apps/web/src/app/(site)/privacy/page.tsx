@@ -7,7 +7,7 @@ export const metadata: Metadata = { title: "Privacy policy", description: "What 
 // Every statement here describes what the code does. Change both together: apps/cloud/convex, apps/runner, apps/web/src/server.
 export default function Privacy() {
   return (
-    <Legal title="Privacy policy" date="20 December 2026">
+    <Legal title="Privacy policy" date="22 December 2026">
       <p>This policy explains what climbOS collects, why, who helps us run the service, how long we keep things and how to have them deleted. If anything is unclear, email privacy@climbos.app.</p>
 
       <h2>Who we are</h2>
@@ -25,10 +25,11 @@ export default function Privacy() {
         <li><strong>Your visitors:</strong> the simulated people you write or have written. Don’t describe real people.</li>
         <li><strong>Websites you sign in to for a test:</strong> if you use the sign-in window on climbos.app, the website’s cookies and site data, encrypted, for 90 days or until you remove them. Only your own tests use them. What you type in that window passes through our server to the website and isn’t stored.</li>
         <li><strong>Your branding and connections:</strong> logo, company name, your own domain, webhook addresses, and API keys, which we store so we can check them but not read them back. If we have turned on an Anthropic key of your own, it is encrypted.</li>
+        <li><strong>Accounts your team connects:</strong> if someone in your team connects Gmail, Google Ads or Meta, what we read from it is listed under <a href="#connected-accounts">Connected accounts</a>.</li>
         <li><strong>Money:</strong> the credit you were given, what each test used and what is left. Nothing is on sale yet. When credit goes on sale, Polar will take the payment and we will never see your card number.</li>
         <li><strong>Records of use:</strong> who did what and when for changes that matter to security or money. Our hosts also keep short-lived technical logs, which can include IP addresses.</li>
       </ul>
-      <p>We use two cookies of our own: one keeps you signed in and one remembers light or dark. There are no advertising or analytics cookies on climbos.app.</p>
+      <p>We use two cookies of our own: one keeps you signed in and one remembers light or dark. Signing in with Google or connecting an account sets one more, which only carries that step through and lasts ten minutes at most. There are no advertising or analytics cookies on climbos.app.</p>
 
       <h2>Why we use it</h2>
       <ul>
@@ -42,6 +43,24 @@ export default function Privacy() {
       <p>Claude, made by Anthropic, plays the visitors and writes the report. For each step we send it a picture of the page and a description of the simulated person. For the report we also send text from the pages and a record of the visits. Gender and income are left out of what the visitor is told, so they can’t steer how it behaves. Under Anthropic’s commercial terms, it doesn’t train its models on this data.</p>
       <p>If you connect a chat app, such as Claude or ChatGPT, that app plays the visitor under your own agreement with the company that makes it.</p>
 
+      <h2 id="connected-accounts">Connected accounts</h2>
+      <p>If your team connects an account at Google or Meta, climbOS reads from it so you can test an email or an ad you already have, and compare a report with the real numbers. It only reads. It never sends an email, and never changes an ad, a post, a budget or anything else in the account. Google’s permission for Google Ads would allow changes too, but climbOS makes none.</p>
+      <ul>
+        <li><strong>Gmail:</strong> the subject, sender and date of your drafts, sent emails and newsletters, so you can pick one. Newsletters are looked up only when you search for one. We read the full email only when you pick it, and remove the addresses it was sent to from its headers before we store it, including your own address in a newsletter’s unsubscribe lines. If you ask how many people replied to a subject line, we read the headers of those conversations and return only counts. Only the person who connected a mailbox can open it in climbOS.</li>
+        <li><strong>Google Ads:</strong> the names of your ad accounts and your search ads, so you can pick one. For the ad you pick: its text, web address and approval status, and up to 20 keywords of its ad group. For results: impressions, clicks and conversions. We don’t read what you spend.</li>
+        <li><strong>Meta:</strong> the names of your ad accounts and your ads. For the ad you pick: its text, pictures, button and link. For results: impressions, clicks and engagements. If you also allow Page posts, we read the names of your Pages, what a Page itself published, and how many views and clicks a post had. We don’t read who commented or what they wrote, or what you spend.</li>
+        <li><strong>The account itself:</strong> its name or email address, who connected it and when, and the tokens Google or Meta gives us to read it. We encrypt the tokens ourselves, on top of the encryption of the database, and never show them to anyone.</li>
+      </ul>
+      <p>Lists of emails and ads are shown to you and not kept. The email or ad you pick becomes part of a test, so it is stored with the test, your team can see it, and it is sent to Anthropic like anything else you test. An email or picture you pick but never test is deleted within about two days. We note which account and ad or email a test came from, so you can ask for its numbers later. Numbers are saved only when you add them to a report, and are then part of that report.</p>
+      <p>climbOS’s use of information received from Google APIs follows the <a href="https://developers.google.com/terms/api-services-user-data-policy">Google API Services User Data Policy</a>, including its Limited Use requirements. We don’t use information from a connected account for advertising, sell it, or use it to train AI models.</p>
+      <h3 className="mt-6 font-semibold">How to disconnect an account and delete its data</h3>
+      <ul>
+        <li><strong>In climbOS:</strong> open Settings → Accounts and press Disconnect. climbOS stops using the account at once, asks Google or Meta to end its access, and deletes the connection and its tokens within the hour. The same happens when the person who connected it leaves the team, becomes a viewer or deletes their account, and when the team is deleted. Google and Meta end access for a whole account at once. So Gmail and Google Ads of the same Google account disconnect together, and an account also disconnects in any other team that connected it.</li>
+        <li><strong>At Google or Meta:</strong> remove climbOS in <a href="https://myaccount.google.com/connections">your Google Account’s third-party connections</a> or in <a href="https://www.facebook.com/settings?tab=business_tools">your Facebook settings, under Business integrations</a>. climbOS finds out the next time it uses the account, and deletes the tokens within the hour after that. The account stays listed in Settings by name, without its tokens, for up to 30 days so your team can see why it stopped. Press Disconnect to remove it sooner. A Meta permission that simply runs out no longer works, but its token can stay stored, encrypted, for about a day more.</li>
+        <li><strong>What you already tested:</strong> disconnecting doesn’t delete tests made from an email or ad, or numbers added to a report. Delete the test and both go with it: it disappears at once and is erased for good after 30 days. A number can also be removed from a report on its own, by whoever added it or an admin.</li>
+      </ul>
+      <p>If you can’t sign in, write to privacy@climbos.app and we will do it for you.</p>
+
       <h2>Reports you share</h2>
       <p>A shared report can be opened by anyone with its link, including the pictures in it. Turn the link off and it stops working. Search engines are asked not to list shared reports.</p>
 
@@ -51,7 +70,7 @@ export default function Privacy() {
         <li><strong>Fly.io:</strong> the browsers that visit the websites, and the server that passes requests to Claude. Test data while a test runs. United States.</li>
         <li><strong>Vercel:</strong> hosts climbos.app, the API and shared reports. The requests you make. Global network, with functions in the United States.</li>
         <li><strong>Anthropic:</strong> plays the visitors and writes reports. The data in each AI request. United States.</li>
-        <li><strong>Google:</strong> only if you choose to sign in with Google. Google tells us your email address and that it has checked it. We don’t ask for anything else and keep nothing from Google but that address. United States.</li>
+        <li><strong>Google:</strong> only if you choose to sign in with Google. For signing in, Google tells us your email address and that it has checked it. We don’t ask for anything else and keep only that address. An account your team connects is separate: see <a href="#connected-accounts">Connected accounts</a>. United States.</li>
         <li><strong>Resend:</strong> sends codes for setting a password, invitations and notices. Your email address and the message. United States.</li>
         <li><strong>Polar:</strong> will sell the credit as merchant of record once it’s on sale, and gets nothing until then. Your billing name, email, address and payment details.</li>
       </ul>
@@ -64,6 +83,7 @@ export default function Privacy() {
       <ul>
         <li>Your account, team and reports: until you delete them.</li>
         <li>A deleted test or team: erased for good after 30 days.</li>
+        <li>A connected account: until someone disconnects it, then deleted within the hour. One that Google or Meta ended stays listed, without its tokens, for up to 30 days.</li>
         <li>Codes for setting a password: 10 minutes, then removed within hours. Webhook deliveries: 30 days.</li>
         <li>The record of security and money changes: 400 days.</li>
         <li>Billing records: as long as tax law requires, kept by Polar and by us.</li>
@@ -74,7 +94,7 @@ export default function Privacy() {
       <p>You can also complain to the UK Information Commissioner’s Office (<a href="https://ico.org.uk">ico.org.uk</a>) or to the authority where you live. We’d like the chance to put things right first.</p>
 
       <h2>Security</h2>
-      <p>Data is encrypted on its way and where it is stored. Everyone signs in with a password or Google, and then an authenticator app. Authenticator secrets and Anthropic keys are encrypted a second time by us. Our own access is limited and recorded.</p>
+      <p>Data is encrypted on its way and where it is stored. Everyone signs in with a password or Google, and then an authenticator app. Authenticator secrets, Anthropic keys and the tokens of connected accounts are encrypted a second time by us. Our own access is limited and recorded.</p>
 
       <h2>Children</h2>
       <p>climbOS is for businesses and isn’t meant for anyone under 18.</p>
