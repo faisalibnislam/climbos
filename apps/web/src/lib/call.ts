@@ -20,7 +20,7 @@ export async function call<F extends Fn>(fn: F, args: Calls[F]["args"], signal?:
   if (!body || body.error) {
     const e = body?.error ?? { code: "server", message: "climbOS had a problem. Try again in a minute." };
     if (e.code === "prove" && proof.ask) { if (await proof.ask()) return await call(fn, args, signal); throw new Problem("cancelled", ""); }
-    if ((e.code === "signed_out" || e.code === "second_step") && location.pathname.startsWith("/app")) location.assign(`/sign-in?next=${encodeURIComponent(location.pathname)}`);
+    if ((e.code === "signed_out" || e.code === "second_step") && location.pathname.startsWith("/app")) location.assign(`/sign-in?next=${encodeURIComponent(location.pathname + location.search)}`);
     throw new Problem(e.code, e.message);
   }
   return body.value as Answer<F>;
@@ -33,7 +33,9 @@ const keyOf = (fn: string, args: unknown) => `${fn} ${JSON.stringify(args)}`;
 function load<F extends Fn>(fn: F, args: Calls[F]["args"]) {
   const key = keyOf(fn, args), old = kept.get(key);
   if (old?.loading) return old.loading;
-  const loading = call(fn, args).then((value) => { kept.set(key, { value, at: Date.now() }); }, (error: Problem) => { kept.set(key, { value: kept.get(key)?.value, error, at: Date.now() }); }).then(tell);
+  // A refresh asks again before the first answer is here. Only the newest question may write, or a late old answer would undo it.
+  const write = (entry: Entry) => { if (kept.get(key)?.loading === loading) { kept.set(key, entry); tell(); } };
+  const loading: Promise<void> = call(fn, args).then((value) => write({ value, at: Date.now() }), (error: Problem) => write({ value: kept.get(key)?.value, error, at: Date.now() }));
   kept.set(key, { ...old, at: old?.at ?? 0, loading });
   return loading;
 }
