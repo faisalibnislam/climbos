@@ -5,9 +5,9 @@ import { internalAction, internalMutation, type ActionCtx } from "./_generated/s
 import { limit } from "./access";
 import { withToken } from "./connections";
 import { cut } from "./cut";
-import { bag, countOf, daysBack, gone, idOf, list, manyLines, missing, oneLine, rate, read, short, str, webAddress, type Bag, type Count } from "./fromAds";
+import { accountGone, bag, countOf, daysBack, gone, idOf, list, manyLines, missing, oneLine, rate, read, short, str, webAddress, type Bag, type Count } from "./fromAds";
 import { fail, MINUTE } from "./lib";
-import { ask, fetched, GRAPH, READS, taken, type Asker, type Fetched, type Proposal, type Taken } from "./providers";
+import { fetched, GRAPH, READS, taken, type Asker, type Fetched, type Proposal, type Taken } from "./providers";
 
 /** Requests a team may make in five minutes, which keeps under what Meta allows an app in development. */
 export const PER_FIVE_MINUTES = 40;
@@ -21,7 +21,11 @@ export const BUTTON: Record<string, string> = {
 
 const HOST = READS.find((r) => r.host.startsWith("graph."))!.host;
 const address = (path: string, q: Record<string, string>) => `https://${HOST}/${GRAPH}/${path}?${new URLSearchParams(q)}`;
-const get = async (ask: Asker, path: string, q: Record<string, string>): Promise<Bag> => read("meta", await ask(address(path, q)));
+/** Reads one thing. `lost` says that it isn't there any more, or isn't this person's to see: Meta has one answer for both. */
+async function get(ask: Asker, path: string, q: Record<string, string>, lost: () => never = accountGone): Promise<Bag> {
+  const r = await ask(address(path, q));
+  return r.status === 404 || bag(bag(r.json).error).error_subcode === 33 ? lost() : read("meta", r);
+}
 /** The place to go on from, only while Meta says there is more. Its own link to the next page holds the token, so it isn't used. */
 function nextOf(body: Bag): string | undefined {
   const paging = bag(body.paging), after = str(bag(paging.cursors).after);
@@ -70,10 +74,7 @@ function pictureOf(x: unknown): string | null {
 const TAKES = "name,account_id,effective_status,creative.thumbnail_width(1080).thumbnail_height(1080){body,title,image_url,thumbnail_url,video_id,call_to_action_type,link_url,object_story_spec}";
 /** One ad as the social ad form takes it, and the ad account it is in. */
 export async function takeAd(ask: Asker, ad: string): Promise<Pick<Taken, "title" | "text" | "fields" | "pictures" | "notes"> & { account: string }> {
-  const r = await ask(address(idOf(ad), { fields: TAKES }));
-  // Meta's way of saying that something isn't there, or isn't this person's to see.
-  if (r.status === 404 || bag(bag(r.json).error).error_subcode === 33) return gone();
-  const row = read("meta", r), status = str(row.effective_status), notes: string[] = [], fields: Record<string, string> = {};
+  const row = await get(ask, idOf(ad), { fields: TAKES }, gone), status = str(row.effective_status), notes: string[] = [], fields: Record<string, string> = {};
   if (status === "DELETED") return gone();
   const { c, link, video, isVideo, type, text, headline, opens } = creativeOf(row);
   const shown = (isVideo ? [c.thumbnail_url, video.image_url, c.image_url] : [c.image_url, link.picture, c.thumbnail_url]).filter(Boolean), picture = shown.map(pictureOf).find((p) => p !== null);
@@ -99,7 +100,7 @@ export async function takeAd(ask: Asker, ad: string): Promise<Pick<Taken, "title
 type Numbers = { shown: Count; clicks: Count; engaged: Count };
 /** How often an ad was shown, its link clicked, and people did something with it. A count Meta doesn't give is null. */
 export async function numbersOf(ask: Asker, ad: string, from: string, to: string): Promise<Numbers> {
-  const n = bag(list((await get(ask, `${idOf(ad)}/insights`, { fields: "impressions,inline_link_clicks,actions", time_range: JSON.stringify({ since: from, until: to }) })).data)[0]);
+  const n = bag(list((await get(ask, `${idOf(ad)}/insights`, { fields: "impressions,inline_link_clicks,actions", time_range: JSON.stringify({ since: from, until: to }) }, gone)).data)[0]);
   return { shown: countOf(n.impressions), clicks: countOf(n.inline_link_clicks), engaged: countOf(list(n.actions).map(bag).find((a) => a.action_type === "post_engagement")?.value) };
 }
 export function proposals(n: Numbers): Proposal[] {
@@ -107,7 +108,7 @@ export function proposals(n: Numbers): Proposal[] {
 }
 /** The time zone of the account an ad is in, or "" when Meta doesn't say. */
 async function zoneOf(ask: Asker, ad: string): Promise<string> {
-  const account = str((await get(ask, idOf(ad), { fields: "account_id" })).account_id);
+  const account = str((await get(ask, idOf(ad), { fields: "account_id" }, gone)).account_id);
   return /^\d{1,20}$/.test(account) ? oneLine((await get(ask, `act_${account}`, { fields: "timezone_name" })).timezone_name) : "";
 }
 
@@ -122,8 +123,8 @@ export const count = internalMutation({
 });
 /** Asks as the connection, for someone who may use it. */
 async function asker(ctx: ActionCtx, a: Omit<At, "provider">): Promise<Asker> {
-  const { access } = await withToken(ctx, { token: a.token, team: a.team, id: a.id, provider: "meta" });
-  return async (url, init) => { await ctx.runMutation(internal.meta.count, { team: a.team }); return await ask(url, { ...init, token: access }); };
+  const { ask } = await withToken(ctx, { token: a.token, team: a.team, id: a.id, provider: "meta" });
+  return async (url, init) => { await ctx.runMutation(internal.meta.count, { team: a.team }); return await ask(url, init); };
 }
 
 export const accounts = internalAction({ args: at, returns: named, handler: async (ctx, a): Promise<{ id: string; name: string }[]> => await accountsOf(await asker(ctx, a)) });
@@ -143,7 +144,7 @@ export const results = internalAction({
   args: { ...at, ad: v.string(), days: v.union(v.literal(7), v.literal(14), v.literal(30), v.literal(90)) }, returns: fetched,
   handler: async (ctx, a): Promise<Fetched> => {
     const by = await asker(ctx, a), { from, to, note } = daysBack(a.days, await zoneOf(by, a.ad)), n = await numbersOf(by, a.ad, from, to);
-    const notes = missing("meta", [["times it was shown", n.shown], ["link clicks", n.clicks], ["engagements", n.engaged]]);
+    const notes = missing("meta", [["times it was shown", n.shown], ["link clicks there were", n.clicks], ["engagements there were", n.engaged]]);
     if (n.engaged !== null) notes.push(n.shown !== null && n.engaged > n.shown ? "More engagements than times shown were counted, so there is no engagement rate." : "Engagements are Meta’s own count, which includes link clicks.");
     return { from, to, proposals: proposals(n), notes: [...notes, note] };
   },

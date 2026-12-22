@@ -66,6 +66,30 @@ describe("the list of ads", () => {
   });
 });
 
+describe("a refusal that won't pass", () => {
+  const no = (code: number, status = 400, error_subcode?: number) => reply({ error: { code, error_subcode } }, status);
+  const range = ["2026-12-01", "2026-12-07"] as const;
+  test("no permission for the account, in the list and for the numbers", async () => {
+    const said = { code: "no_access", message: "This connection can’t open that account. Pick another account, or connect again as someone who can." };
+    for (const [code, status] of [[10, 403], [200, 403], [294, 400], [10, 400], [1, 403]] as const) {
+      answers(no(code, status), no(code, status));
+      expect(await problem(adsOf(by, "1001"))).toEqual(said);
+      expect(await problem(numbersOf(by, "9001", ...range))).toEqual(said);
+    }
+  });
+  test("an account or an ad that is gone", async () => {
+    expect(await problem(adsOf(by, "4444"))).toEqual({ code: "not_found", message: "That ad account isn’t there any more. Pick another one." });
+    expect(await problem(numbersOf(by, "8888", ...range))).toEqual(GONE);
+    answers(reply({}, 404));
+    expect(await problem(numbersOf(by, "9001", ...range))).toEqual(GONE);
+  });
+  test("being busy or at fault is still worth another try", async () => {
+    answers(no(17, 403), no(2, 500), no(100));
+    expect((await problem(adsOf(by, "1001"))).code).toBe("slow_down");
+    for (let n = 0; n < 2; n++) expect((await problem(adsOf(by, "1001"))).message).toBe("Meta couldn’t be read just now. Try again in a minute.");
+  });
+});
+
 describe("one ad", () => {
   test("a picture ad fills the form's own fields", async () => {
     expect(await takeAd(by, "9001")).toEqual({
@@ -167,6 +191,12 @@ describe("through a connection", () => {
     const none = await t.action(internal.meta.results, { ...at, ad: "9003" });
     expect([none.proposals, none.notes[0]]).toEqual([[], "Meta has no numbers for this ad on these days."]);
     expect((await t.action(internal.meta.results, { ...at, ad: "9007" })).proposals).toEqual([{ measure: "clickRate", value: null, counts: "2 of 40 times shown" }, { measure: "engagementRate", value: null, counts: "3 of 40 times shown" }]);
+  });
+  test("results of an ad deleted since say so, and a missing first count is plain English", async () => {
+    const { t, owner, id } = await ready(), { token, team } = owner, at = { token, team, id, days: 7 as const };
+    expect(await problem(t.action(internal.meta.results, { ...at, ad: "8888" }))).toEqual(GONE);
+    answers({ account_id: "1001" }, { timezone_name: "UTC" }, { data: [{ inline_link_clicks: "4" }] });
+    expect((await t.action(internal.meta.results, { ...at, ad: "9001" })).notes.slice(0, 2)).toEqual(["Meta didn’t say how many times it was shown.", "Meta didn’t say how many engagements there were."]);
   });
   test("a Viewer is refused before a request", async () => {
     const { t, owner, id } = await ready(), { token, team } = await someone(t, "viewer", owner.team), at = { token, team, id };

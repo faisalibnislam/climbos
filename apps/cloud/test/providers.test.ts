@@ -170,6 +170,15 @@ describe("the guard", () => {
   });
 });
 
+test("a place in Meta's list that only looks like a token inside goes through, a token doesn't", async () => {
+  const chance = `QVFIUabcEAA${"b1".repeat(15)}ZD`, token = `EAA${"b1".repeat(15)}`, at = (q: string) => `${GRAPH}/act_1/ads?fields=name&${q}`;
+  for (const k of ["after", "before"]) expect(allowed("GET", at(`${k}=${chance}`))).toBe(true);
+  for (const q of [`after=${token}`, `after=x%3D${token}`, `after=%2545AA${token.slice(3)}`, `before=${token}`, `after=${chance}&after=${token}`, `since=${chance}`, `fields=${chance}`, `after=ya29.abc`, `after=x&q=${token}`]) expect(allowed("GET", at(q)), q).toBe(false);
+  // The connection's own token never leaves in an address, wherever it stands.
+  expect((await problem(ask(at(`after=ab${token}`), { token }))).code).toBe("read_only");
+  expect(fetched).toHaveBeenCalledTimes(0);
+});
+
 describe("asking", () => {
   test("the token goes in a header, never in the address, and a redirect is not followed", async () => {
     await ask(`${GRAPH}/me?fields=id`, { token: METAS });

@@ -2,7 +2,7 @@
 // rates, which days a number covers, and what is said when a provider refuses. No Convex functions here.
 import { cut } from "./cut";
 import { DAY, fail } from "./lib";
-import { codeOf, sentence, type Asked, type Proposal, type Provider } from "./providers";
+import { codeOf, sentence, tokenRefused, type Asked, type Proposal, type Provider } from "./providers";
 
 export type Bag = Record<string, unknown>;
 export const bag = (x: unknown): Bag => (x && typeof x === "object" && !Array.isArray(x) ? (x as Bag) : {});
@@ -20,24 +20,36 @@ export const manyLines = (x: unknown): string => seen(str(x)).replace(/\r\n?|[\u
 /** The start of a one-line text, for a list. */
 export const short = (x: unknown, most: number): string => cut(oneLine(x), most).trim();
 
-/** A web address an ad opens, or "" when it isn't one a form would take. */
+/** A web address an ad opens, or "" when the start of a test would refuse it. The same rule as the engine's `webAddress`, for an address written in full. */
 export function webAddress(x: unknown): string {
   const text = oneLine(x);
   try {
-    const u = new URL(text);
-    return /^https?:$/.test(u.protocol) && !u.username && !u.password && text.length <= 2000 ? text : "";
+    const u = new URL(text), host = u.hostname;
+    return /^https?:$/.test(u.protocol) && !text.includes(" ") && !u.username && !u.password && (host.includes(".") || host === "localhost" || host.includes(":")) && text.length <= 2000 ? text : "";
   } catch { return ""; }
 }
 
 /** An id as both providers write theirs. Anything else is refused before it can reach an address or a query. */
 export const idOf = (x: string): string => (/^\d{1,20}$/.test(x) ? x : fail("invalid", "That isn’t an account or an ad climbOS can read."));
 
-/** The answer's body, or the reason there is none in plain words. */
+/** Google's codes for an account that is closed or was never finished, and for climbOS's own project not being let in. */
+const CLOSED = ["CUSTOMER_NOT_ENABLED", "INCOMPLETE_SIGNUP"], OURS = ["PROJECT_DISABLED", "MISSING_TOS", "SERVICE_ACCESS_DENIED", "CLOUD_PROJECT_NOT_UNDER_ORGANIZATION"];
+/** The answer's body, or the reason there is none in plain words: what to do when it won't pass, and to try again only when that may help. */
 export function read(provider: Provider, r: Asked): Bag {
   if (r.status >= 200 && r.status < 300 && r.json && typeof r.json === "object") return r.json as Bag;
   const code = codeOf(r.json), said = sentence(provider, r.status, code), like = (status: number) => said === sentence(provider, status, "");
-  return fail(like(401) ? "ended" : like(429) ? "slow_down" : code === "CLOUD_PROJECT_NOT_APPROVED_FOR_PRODUCTION" ? "not_approved" : "offline", said);
+  if (code === "CUSTOMER_NOT_FOUND") return accountGone();
+  if (tokenRefused(provider, r.status, code) || like(401)) fail("ended", said);
+  if (like(429)) fail("slow_down", said);
+  if (code === "CLOUD_PROJECT_NOT_APPROVED_FOR_PRODUCTION") fail("not_approved", said);
+  if (code === "NOT_ADS_USER") fail("no_ads", said);
+  if (OURS.includes(code)) fail("not_approved", "Google isn’t letting climbOS read Google Ads right now. climbOS staff can fix it.");
+  if (CLOSED.includes(code)) fail("closed", "That Google Ads account is closed or not active yet.");
+  // Meta's codes for a missing permission can come with status 400.
+  if (r.status === 403 || (provider === "meta" && /^(10|2\d\d)$/.test(code))) fail("no_access", "This connection can’t open that account. Pick another account, or connect again as someone who can.");
+  return fail("offline", said);
 }
+export const accountGone = () => fail("not_found", "That ad account isn’t there any more. Pick another one.");
 export const gone = () => fail("not_found", "That ad isn’t in the account any more. Pick another one.");
 
 /** A count a provider gave, or null when it gave none. A missing count is never 0. */
@@ -52,11 +64,11 @@ export function rate(measure: Proposal["measure"], part: Count, whole: Count, le
   if (part === null || whole === null || part > whole) return [];
   return [{ measure, value: whole < least ? null : Math.round((part / whole) * 1000) / 10, counts: `${said(part)} of ${said(whole)} ${of}` }];
 }
-/** What the person should know about counts that are missing, or that make no rate. The first count is what the others are out of. */
+/** What the person should know about counts that are missing. `what` follows "how many". */
 export function missing(provider: Provider, counts: [what: string, n: Count][]): string[] {
   const name = provider === "meta" ? "Meta" : "Google Ads";
   if (counts.every(([, n]) => n === null)) return [`${name} has no numbers for this ad on these days.`];
-  return counts.filter(([, n]) => n === null).map(([what]) => `${name} didn’t say how many ${what} there were.`);
+  return counts.filter(([, n]) => n === null).map(([what]) => `${name} didn’t say how many ${what}.`);
 }
 
 /** The whole days before today in the account's own time zone, which is how both providers count them. */

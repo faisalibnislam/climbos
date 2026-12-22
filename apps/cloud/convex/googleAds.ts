@@ -6,12 +6,14 @@ import { limit } from "./access";
 import { withToken } from "./connections";
 import { bag, countOf, daysBack, gone, idOf, list, missing, oneLine, rate, read, short, str, webAddress, type Bag, type Count } from "./fromAds";
 import { DAY, fail } from "./lib";
-import { ADS_VERSION, ask, fetched, READS, taken, type Asked, type Asker, type Fetched, type Proposal, type Taken } from "./providers";
+import { ADS_VERSION, codeOf, fetched, READS, taken, type Asked, type Asker, type Fetched, type Proposal, type Taken } from "./providers";
 
 export type AdAccount = { id: string; name: string; /** The manager account it is reached through. */ via?: string };
 export type ListedAd = { id: string; campaign: string; group: string; headline: string; paused: boolean };
 /** Requests a day for all of climbOS. Google's first level of access allows 2,880. */
 export const DAILY = 2500, MOST_ACCOUNTS = 50, MOST_ADS = 200;
+/** Requests a day one team may spend on listing its accounts, so a login with many can't use up everyone's day. */
+export const LISTING = 400;
 const MOST_LOGINS = 20, MOST_WORDS = 20, SHOWN_WORDS = 5;
 /** What the search ad form takes (`AD_LIMITS` in the engine, which the cloud doesn't use). A test holds the two together. */
 export const LIMITS = { headline: 30, description: 90, path: 15, headlines: 15, descriptions: 4 } as const;
@@ -58,7 +60,7 @@ export async function accountsOf(ask: Asker): Promise<AdAccount[]> {
   const from = async (id: string, query: string, via?: string) => {
     const got = await search(ask, { id, via }, query, MOST_ACCOUNTS);
     // An ended connection, a busy account or a fault at Google says nothing of this one account.
-    if (got.refused && ![400, 403, 404].includes(got.refused.status)) read("googleAds", got.refused);
+    if (got.refused && ![400, 403, 404].includes(got.refused.status) && codeOf(got.refused.json) !== "CUSTOMER_NOT_FOUND") read("googleAds", got.refused);
     refused ??= got.refused;
     return got.rows;
   };
@@ -97,10 +99,10 @@ function clip(s: string, most: number): string {
 }
 /** A place where Google puts in the words of the search, the person's town or a value of the account's own, with what stands there otherwise. */
 const SWAP = /\{(?:keyword|customizer\.[^:{}]+|location\([^(){}]*\)):([^{}]*)\}/gi;
-/** The texts of an ad, one line each, with each swapped word as its stand-in. */
-function texts(x: unknown): { lines: string[]; swapped: boolean } {
+/** The texts of an ad, one line each, with each swapped word as its stand-in. A line with a part only Google can fill in, such as a countdown, is left out. */
+function texts(x: unknown): { lines: string[]; swapped: boolean; left: boolean } {
   const all = list(x).map((t) => oneLine(bag(t).text)), lines = all.map((t) => oneLine(t.replace(SWAP, "$1")));
-  return { lines: lines.filter(Boolean), swapped: lines.some((t, i) => t !== all[i]) };
+  return { lines: lines.filter((t) => t && !t.includes("{")), swapped: lines.some((t, i) => t !== all[i] && !t.includes("{")), left: lines.some((t) => t.includes("{")) };
 }
 
 /** One search ad as the form takes it. The words people search for are only a note: the person picks the search. */
@@ -125,6 +127,7 @@ export async function takeAd(ask: Asker, a: AdAccount, ad: string): Promise<Pick
   if (top.status === "PAUSED") notes.push("This ad is paused in Google Ads.");
   if (bag(top.policySummary).approvalStatus === "DISAPPROVED") notes.push("Google turned this ad down, so people don’t see it.");
   if (headlines.swapped || descriptions.swapped) notes.push("Google swaps some words in this ad for each search. The ad’s own stand-ins were used.");
+  if (headlines.left || descriptions.left) notes.push("Google fills in part of some lines when it shows them, so those lines were left out.");
   if (cut) notes.push("Lines over Google’s limit were cut short. Check them before you start.");
   const group = str(bag(row.adGroup).id);
   if (/^\d{1,20}$/.test(group)) {
@@ -150,21 +153,25 @@ export function proposals(n: Numbers): Proposal[] {
 const at = { token: v.string(), team: v.id("teams"), id: v.id("connections") }, inside = { ...at, account: v.string(), /** The manager account it is reached through. */ via: v.optional(v.string()) };
 type At = Parameters<typeof withToken>[1];
 
-/** Counts one request to Google Ads against the day's, before it is sent. */
+/** Counts one request to Google Ads against the day's, before it is sent, and one for listing accounts against the team's own share too. */
 export const count = internalMutation({
-  args: {}, returns: v.null(),
-  handler: async (ctx) => { await limit(ctx, "googleAds:day", DAILY, DAY, "Google Ads has answered its daily number of requests for climbOS. Try again tomorrow."); return null; },
+  args: { listing: v.optional(v.id("teams")) }, returns: v.null(),
+  handler: async (ctx, { listing }) => {
+    if (listing) await limit(ctx, `googleAds:list:${listing}`, LISTING, DAY, "Your team has listed its Google Ads accounts many times today. Try again tomorrow.");
+    await limit(ctx, "googleAds:day", DAILY, DAY, "Google Ads has answered its daily number of requests for climbOS. Try again tomorrow.");
+    return null;
+  },
 });
 /** Asks as the connection, for someone who may use it. */
-async function asker(ctx: ActionCtx, a: Omit<At, "provider">): Promise<Asker> {
-  const { access } = await withToken(ctx, { token: a.token, team: a.team, id: a.id, provider: "googleAds" });
-  return async (url, init) => { await ctx.runMutation(internal.googleAds.count, {}); return await ask(url, { ...init, token: access }); };
+async function asker(ctx: ActionCtx, a: Omit<At, "provider">, listing?: At["team"]): Promise<Asker> {
+  const { ask } = await withToken(ctx, { token: a.token, team: a.team, id: a.id, provider: "googleAds" });
+  return async (url, init) => { await ctx.runMutation(internal.googleAds.count, { listing }); return await ask(url, init); };
 }
 const accountOf = (a: { account: string; via?: string }): AdAccount => ({ id: idOf(a.account), name: "", ...(a.via === undefined ? {} : { via: idOf(a.via) }) });
 
 export const accounts = internalAction({
   args: at, returns: v.array(v.object({ id: v.string(), name: v.string(), via: v.optional(v.string()) })),
-  handler: async (ctx, a): Promise<AdAccount[]> => await accountsOf(await asker(ctx, a)),
+  handler: async (ctx, a): Promise<AdAccount[]> => await accountsOf(await asker(ctx, a, a.team)),
 });
 export const ads = internalAction({
   args: inside, returns: v.array(v.object({ id: v.string(), campaign: v.string(), group: v.string(), headline: v.string(), paused: v.boolean() })),
@@ -182,7 +189,7 @@ export const results = internalAction({
   handler: async (ctx, a): Promise<Fetched> => {
     const account = accountOf(a), item = idOf(a.ad), by = await asker(ctx, a);
     const { from, to, note } = daysBack(a.days, oneLine(bag((await found(by, account, GAQL.zone))[0]?.customer).timeZone));
-    const n = await numbersOf(by, account, item, from, to), notes = missing("googleAds", [["times it was shown", n.shown], ["clicks", n.clicks], ["conversions", n.conversions]]);
+    const n = await numbersOf(by, account, item, from, to), notes = missing("googleAds", [["times it was shown", n.shown], ["clicks there were", n.clicks], ["conversions there were", n.conversions]]);
     if (n.conversions !== null && n.clicks !== null && n.conversions > n.clicks) notes.push("More conversions than clicks were counted, so there is no conversion rate.");
     return { from, to, proposals: proposals(n), notes: [...notes, note] };
   },

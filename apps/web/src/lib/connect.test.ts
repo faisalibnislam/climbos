@@ -17,6 +17,9 @@ describe("the accounts a team can connect", () => {
     expect(READS_WHAT.gmail.never).toBe("climbOS can’t send, delete or change anything in your mailbox.");
     for (const p of all) { expect(READS_WHAT[p].reads).toHaveLength(3); expect(READS_WHAT[p].never).toMatch(/^climbOS can’t /); }
     for (const p of ["googleAds", "meta"] as const) expect(READS_WHAT[p].never).toContain("never reads what it cost");
+    // Every number the results read is named before anyone connects.
+    expect(READS_WHAT.googleAds.reads[2]).toMatch(/shown.*clicked.*conversions/);
+    expect(READS_WHAT.meta.reads[2]).toMatch(/shown.*clicked.*engagements/);
   });
   test("a redirect may carry only these problems", () => {
     expect(Object.keys(PROBLEMS)).toEqual(["cancelled", "expired", "other_person", "no_permission", "full", "off", "failed"]);

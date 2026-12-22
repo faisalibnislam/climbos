@@ -1,8 +1,8 @@
 // Google Ads: what is asked, what an ad turns into, and what is said when something is missing or refused.
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
 import { internal } from "../convex/_generated/api";
-import { daysBack, manyLines, oneLine } from "../convex/fromAds";
-import { accountsOf, adsOf, DAILY, GAQL, LIMITS, numbersOf, proposals, size, takeAd } from "../convex/googleAds";
+import { daysBack, manyLines, oneLine, webAddress } from "../convex/fromAds";
+import { accountsOf, adsOf, DAILY, GAQL, LIMITS, LISTING, numbersOf, proposals, size, takeAd } from "../convex/googleAds";
 import { allowed, ask, type Asker } from "../convex/providers";
 import { begin, end, instead, logged, problem, reply, sent, someone, start, switchOn, used } from "./connected";
 import { seedConnection } from "./seed-connection";
@@ -93,6 +93,30 @@ describe("the list of ads", () => {
   });
 });
 
+describe("a refusal that won't pass", () => {
+  const no = (code: string, status = 403, kind = "authorizationError") => reply({ error: { code: status, status: "X", details: [{ errors: [{ errorCode: { [kind]: code } }] }] } }, status);
+  const CLOSED = { code: "closed", message: "That Google Ads account is closed or not active yet." }, DENIED = { code: "no_access", message: "This connection can’t open that account. Pick another account, or connect again as someone who can." };
+  const LOST = { code: "not_found", message: "That ad account isn’t there any more. Pick another one." }, OURS = { code: "not_approved", message: "Google isn’t letting climbOS read Google Ads right now. climbOS staff can fix it." };
+  test("says what is true and what to do, in the list and for the numbers", async () => {
+    const cases: [() => Response, object][] = [
+      [() => no("USER_PERMISSION_DENIED"), DENIED], [() => reply({}, 403), DENIED], [() => no("CUSTOMER_NOT_ENABLED"), CLOSED], [() => no("INCOMPLETE_SIGNUP"), CLOSED],
+      [() => no("CUSTOMER_NOT_FOUND", 401, "authenticationError"), LOST], [() => no("PROJECT_DISABLED"), OURS],
+    ];
+    for (const [answer, said] of cases) {
+      answers(answer(), answer());
+      expect(await problem(adsOf(by, PLAIN))).toEqual(said);
+      expect(await problem(numbersOf(by, PLAIN, "101", "2026-12-01", "2026-12-07"))).toEqual(said);
+    }
+  });
+  test("a fault or half an answer is still worth another try", async () => {
+    for (const r of [reply({}, 500), reply({}, 503), new Response("{", { status: 200 })]) { answers(r); expect((await problem(adsOf(by, PLAIN))).message).toBe("Google couldn’t be read just now. Try again in a minute."); }
+  });
+  test("a customer Google doesn't know is left out of the list like any refused one", async () => {
+    answers({ resourceNames: ["customers/1", "customers/2"] }, no("CUSTOMER_NOT_FOUND", 401, "authenticationError"), { results: [{ customer: { id: "2", descriptiveName: "Two" } }] });
+    expect(await accountsOf(by)).toEqual([{ id: "2", name: "Two" }]);
+  });
+});
+
 describe("one ad", () => {
   const lines = (s: string | undefined) => (s ?? "").split("\n");
   test("fills the form's own fields, with the searches as a note", async () => {
@@ -116,6 +140,17 @@ describe("one ad", () => {
     const { fields, notes } = await takeAd(by, PLAIN, "102");
     expect(lines(fields.headlines)[0]).toBe("Walking Boots In Stock");
     expect(notes).toContain("Google swaps some words in this ad for each search. The ad’s own stand-ins were used.");
+  });
+  test("a line Google fills in itself is left out, which is said", async () => {
+    const rsa = { headlines: ["Sale ends in {COUNTDOWN(2026/12/31 23:59:59)}", "Boots from {CUSTOMIZER.price}", "Now in {LOCATION(City)}", "{=IF(device=mobile,Call now)}", "Dry feet"].map((text) => ({ text })), descriptions: [{ text: "Order in {CUSTOMIZER.days:two days}." }] };
+    answers({ results: [{ adGroupAd: { ad: { id: "5", type: "RESPONSIVE_SEARCH_AD", finalUrls: ["https://a.test"], responsiveSearchAd: rsa } } }] });
+    const got = await takeAd(by, PLAIN, "5");
+    expect([got.fields.headlines, got.fields.descriptions]).toEqual(["Dry feet", "Order in two days."]);
+    expect(got.notes).toEqual(["Google swaps some words in this ad for each search. The ad’s own stand-ins were used.", "Google fills in part of some lines when it shows them, so those lines were left out."]);
+  });
+  test("an address the start would refuse isn't filled in", () => {
+    for (const x of ["https://a.test/a b", "https://intranet/x", "ftp://a.test", "https://me@a.test", ""]) expect(webAddress(x)).toBe("");
+    for (const x of ["https://a.test/a?b=c#d", "http://a.test"]) expect(webAddress(x)).toBe(x);
   });
   test("a paused ad and one Google turned down can be tested, and say so", async () => {
     expect((await takeAd(by, PLAIN, "103")).notes).toContain("This ad is paused in Google Ads.");
@@ -202,6 +237,34 @@ describe("through a connection", () => {
     expect(got.proposals).toEqual([]);
     expect(got.notes[0]).toBe("Google Ads has no numbers for this ad on these days.");
   });
+  test("a missing first count is said in plain English", async () => {
+    const { t, owner, id } = await ready(), { token, team } = owner;
+    answers({ results: [{ customer: { timeZone: "UTC" } }] }, { results: [{ metrics: { conversions: 3 } }] });
+    expect((await t.action(internal.googleAds.results, { token, team, id, account: "1", ad: "1", days: 7 })).notes.slice(0, 2)).toEqual(["Google Ads didn’t say how many times it was shown.", "Google Ads didn’t say how many clicks there were."]);
+  });
+  test("a login without Google Ads is told so and stays connected, and a refused token still ends it", async () => {
+    const { t, owner, id } = await ready(), { token, team } = owner, at = { token, team, id };
+    const no = (code: string) => reply({ error: { code: 401, status: "UNAUTHENTICATED", details: [{ errors: [{ errorCode: { authenticationError: code } }] }] } }, 401);
+    answers(no("NOT_ADS_USER"));
+    expect(await problem(t.action(internal.googleAds.accounts, at))).toEqual({ code: "no_ads", message: "That Google account has no Google Ads. Connect the Google account you open Google Ads with." });
+    expect((await t.run((c) => c.db.get(id)))!.ended).toBeUndefined();
+    answers(no("CUSTOMER_NOT_FOUND"));
+    expect((await problem(t.action(internal.googleAds.ads, { ...at, account: "1" }))).code).toBe("not_found");
+    expect((await t.run((c) => c.db.get(id)))!.ended).toBeUndefined();
+    answers(no("OAUTH_TOKEN_REVOKED"));
+    expect((await problem(t.action(internal.googleAds.accounts, at))).code).toBe("ended");
+    expect((await t.run((c) => c.db.get(id)))!.ended).toMatchObject({ why: "refused" });
+  });
+  test("a team that lists accounts all day stops itself, not everyone", async () => {
+    const { t, owner, id } = await ready(), { token, team } = owner, at = { token, team, id };
+    await used(t, `googleAds:list:${team}`, LISTING);
+    expect(await problem(t.action(internal.googleAds.accounts, at))).toEqual({ code: "slow_down", message: "Your team has listed its Google Ads accounts many times today. Try again tomorrow." });
+    expect(sent).toHaveLength(0);
+    expect(await t.action(internal.googleAds.ads, { ...at, account: "5555555555" })).toEqual([]);
+    const other = await someone(t), theirs = await seedConnection(t, { team: other.team, user: other.user, provider: "googleAds" });
+    expect(await t.action(internal.googleAds.accounts, { token: other.token, team: other.team, id: theirs })).toHaveLength(4);
+    expect(LISTING * 5).toBeLessThanOrEqual(DAILY);
+  });
   test("counts that make no rate are explained", async () => {
     const { t, owner, id } = await ready(), { token, team } = owner;
     answers({ results: [{ customer: { timeZone: "UTC" } }] }, { results: [{ metrics: { impressions: "500", clicks: "40", conversions: 60 } }] });
@@ -242,11 +305,13 @@ describe("what is asked", () => {
     expect(everything.length).toBeGreaterThan(20);
   });
   test("limits and hidden characters are the forms' own", () => {
-    const files = import.meta.glob<string>(["../../../packages/engine/src/ad.ts", "../../web/src/lib/subject-lines.ts", "../../web/src/lib/ad-lines.ts", "../convex/fromAds.ts", "../convex/googleAds.ts"], { query: "?raw", import: "default", eager: true });
+    const files = import.meta.glob<string>(["../../../packages/engine/src/ad.ts", "../../web/src/lib/subject-lines.ts", "../../web/src/lib/ad-lines.ts", "../../../packages/engine/src/types.ts", "../convex/fromAds.ts", "../convex/googleAds.ts"], { query: "?raw", import: "default", eager: true });
     const of = (end: string) => Object.entries(files).find(([f]) => f.endsWith(end))![1], between = (code: string, start: string) => new RegExp(`${start} = /(\\[.*?\\])/`).exec(code)![1];
     expect(between(of("fromAds.ts"), "HIDDEN")).toBe(between(of("subject-lines.ts"), "HIDDEN"));
     expect(between(of("fromAds.ts"), "UNSEEN")).toBe(between(of("ad-lines.ts"), "UNSEEN"));
     expect(between(of("googleAds.ts"), "WIDE")).toBe(between(of("src/ad.ts"), "WIDE"));
+    const hosts = 'host.includes(".") || host === "localhost" || host.includes(":")';
+    for (const f of ["fromAds.ts", "src/types.ts"]) expect(of(f)).toContain(hosts);
     const { headline, description, path, headlines, descriptions } = LIMITS, engine = of("src/ad.ts");
     for (const x of [`headline: ${headline},`, `description: ${description},`, `path: ${path},`, `headlines: [3, ${headlines}]`, `descriptions: [2, ${descriptions}]`]) expect(engine).toContain(x);
   });

@@ -7,7 +7,7 @@ import { internalAction, internalMutation, internalQuery, type ActionCtx, type M
 import { atLeast, limit, member, note, person, provedStaff, staff } from "./access";
 import { cut } from "./cut";
 import { DAY, fail, fromB64, HOUR, MINUTE, randomToken, seal, sha256, unseal } from "./lib";
-import { ask, AT, codeOf, fakeOn, GRAPH, HOME, keysOf, META_POSTS, MOST_PER_PROVIDER, NEEDS, PROVIDERS, SCOPES, sentence, site, type Asked, type Asker, type Provider } from "./providers";
+import { ask, AT, codeOf, fakeOn, GRAPH, HOME, keysOf, META_POSTS, MOST_PER_PROVIDER, NEEDS, PROVIDERS, SCOPES, sentence, site, tokenRefused, type Asked, type Asker, type Provider } from "./providers";
 import { provider } from "./schema";
 
 /** What `sealed` holds. */
@@ -125,7 +125,7 @@ const watched = (ctx: ActionCtx, which: Provider, id: Id<"connections">, first: 
   let now = first;
   return async (url, init = {}) => {
     const { access, made, saw } = now, answer = await ask(url, { ...init, token: access }), code = codeOf(answer.json);
-    if (answer.status !== 401 && !(which === "meta" && code === "190")) return answer;
+    if (!tokenRefused(which, answer.status, code)) return answer;
     const newer = await ctx.runMutation(internal.connections.failed, { id, made, saw, code: code || String(answer.status), refused: true });
     if (!newer) return answer;
     now = newer;

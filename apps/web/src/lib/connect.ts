@@ -16,8 +16,8 @@ export const READS_WHAT: Record<Provider, { reads: string[]; never: string }> = 
     reads: ["Your drafts and sent emails, when you pick one to test", "Newsletters you received, when you search for one", "How many of a cold email’s recipients answered, as two numbers"],
     never: "climbOS can’t send, delete or change anything in your mailbox.",
   },
-  googleAds: { reads: ["Your search ads, when you pick one to test", "An ad’s text and the words people search for", "How often an ad was shown and clicked, as numbers"], never: NEVER_AD },
-  meta: { reads: ["Your ads, when you pick one to test", "An ad’s text and its picture", "How often an ad was shown and clicked, as numbers"], never: NEVER_AD },
+  googleAds: { reads: ["Your search ads, when you pick one to test", "An ad’s text and the words people search for", "How often an ad was shown and clicked, and its conversions, as numbers"], never: NEVER_AD },
+  meta: { reads: ["Your ads, when you pick one to test", "An ad’s text and its picture", "How often an ad was shown and clicked, and its engagements, as numbers"], never: NEVER_AD },
 };
 
 /** Why connecting didn't work. The address a provider sends the person back to carries only one of these names, never the provider's words. */
