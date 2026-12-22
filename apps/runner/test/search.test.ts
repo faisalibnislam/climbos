@@ -56,6 +56,15 @@ describe("money", () => {
     expect(last.messages.map((m: Any) => m.role)).toEqual(["user", "assistant", "assistant"]);
     expect(last.messages[1].content[1].content[0].encrypted_content).toBe("x");
   });
+  test("holds and settles a second try with twice the tokens like any other call", async () => {
+    const { gateway, holds, settled, claude } = await setUp((_b, n) => (n === 1 ? stream(start + block(0, { type: "text", text: "I'll look." }) + searched(1) + end("max_tokens", 1)) : whole()));
+    const asked = await askAssistant({ send: async (r, s) => (await send(gateway, r, { lease: "l" }, "run", s)).reader.reply }, "claude-opus-5-5", "Which?", { signal: new AbortController().signal });
+    expect([asked.answer, claude.requests.map((r) => (JSON.parse(r.body) as Any).max_tokens)]).toEqual(["Try Tidewell.", [2500, 5000]]);
+    expect(settled().map((u) => u.searches)).toEqual([1, 2]);
+    const [first, second] = holds().map((c) => c.a), asks = { ...request, search: { most: 3 }, messages: [{ role: "user" as const, content: "Which?" }] };
+    expect([first!.estimate, second!.estimate]).toEqual([estimate(asks), estimate({ ...asks, maxTokens: 5000 })]);
+    expect(second!.ref).not.toBe(first!.ref);
+  });
   test("counts the searches of an answer that broke off, and none it doesn't know of", async () => {
     const { gateway, settled } = await setUp((_b, n) => (n === 1 ? stream(start + searched(0)) : stream(start + block(0, { type: "text", text: "Hi" }) + end("end_turn", 0))));
     await ask(gateway);

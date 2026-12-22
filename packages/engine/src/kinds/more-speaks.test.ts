@@ -49,8 +49,11 @@ describe("the writer of the new types' reports", () => {
   });
   it("knows the brand an answer should name, which no buyer does before the end", async () => {
     const s = subject("aiAnswer", { fields: { category: "payroll", rivals: "Bolting" } }), answer = (words: string): E.Asked => ({ question: "Which payroll?", answer: words, sources: [], searches: 0, at: "2026-12-22T10:00:00Z", model: "m" });
-    const told = await analyse(as(s, ["/"], { answers: Object.fromEntries(ids.map((id, i) => [id, answer(i ? "Take Bolting because it is quick" : "Take Tidewell")])) }));
-    expect(told).toContain(`- “Tidewell” hopes to be named when people ask about payroll. It was named in 1 of ${ids.length} answers. Say how the answers describe it, who was recommended instead and for what stated reason, quoting the answers. The answers are one assistant's on one day: don't say what other assistants would answer, and don't say the brand "ranks" anywhere.\n`);
+    const told = await analyse(as(s, ["/"], { answers: Object.fromEntries(run.visits.map((v, i) => [v.id, answer(i ? "Take Bolting because it is quick" : "Take Tidewell")])) }));
+    expect(told).toContain(`- “Tidewell” hopes to be named when people ask about payroll. It was named in 1 of ${run.visits.length} answers. Say how the answers describe it, who was recommended instead and for what stated reason, quoting the answers. The answers are one assistant's on one day: don't say what other assistants would answer, and don't say the brand "ranks" anywhere.\n`);
+    // The one whose visit failed got no answer here: not the same as an answer that doesn't name it.
+    const lost = await analyse(as(s, ["/"], { answers: Object.fromEntries(ids.map((id) => [id, answer("Take Tidewell")])), visits: run.visits.map((v) => ({ ...v, situation: "Which\npayroll?" })) }));
+    expect(lost).toContain(`named in ${ids.length} of ${ids.length} answers. 1 person was left out because the assistant gave them no answer. They asked: “Which payroll?”. Say so in the summary, and never count that as not being named. Say how`);
     for (const w of ["Take Bolting because it is quick", "the answer named it: no", "Someone who didn't notice the brand can't judge it."]) expect(told).toContain(w);
     expect(told).not.toContain("owns the AI answer");
     const [first, last] = await played(s);

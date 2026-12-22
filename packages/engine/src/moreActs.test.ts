@@ -159,6 +159,17 @@ describe("an AI answer", () => {
     const five = given(6); five.visits[5]!.interview = undefined;
     expect(seen(E.moreFigures(five))).toContain("6 questions, 6 answers. 5 people finished.");
   });
+  it("says who was left out, why, and what they asked", () => {
+    const why = "The assistant was asked twice and declined to answer.", lost = run(ask, three.visits.map((v, i) => (i ? v : { ...v, situation: "Which <b>one</b>?", status: { failed: { _0: why } }, interview: undefined })), { answers: { V02: three.answers!.V02!, V03: three.answers!.V03! } });
+    const html = E.moreFigures(lost), words = seen(html);
+    expect(words).toContain("3 questions, 2 answers.");
+    expect(words).toContain("1 person was left out, because the assistant gave them no answer. They aren’t counted above.");
+    expect(html).toContain(`“Which &lt;b&gt;one&lt;/b&gt;?”<br>${why}`);
+    expect(words).toContain("Named Acme 1 of 2");
+    expect(seen(E.moreFigures(three))).not.toContain("left out");
+    // Someone whose visit failed later had an answer.
+    expect(E.answerSummary(run(ask, three.visits.map((v) => ({ ...v, status: { failed: { _0: "x" } } })), { answers: three.answers }))!.leftOut).toEqual([]);
+  });
   it("is told to the writer in one line", () => {
     expect([E.moreLine(three.setup, three.visits[0]!, three), E.moreLine(three.setup, three.visits[2]!, three), E.moreLine(three.setup, three.visits[0]!)]).toEqual(["  asked: “Which payroll tool?” · the answer named it: yes", "  asked: “Which payroll tool?” · the answer named it: no", null]);
   });
@@ -205,6 +216,12 @@ describe("a change of voice that no piece's title names", () => {
   it("isn't held against the one piece that sounded right", () => {
     for (const x of ["Only Home page sounded normal", "The Home page was the only one that sounded right", "Only the Careers page sounded like you"]) expect([x, flagged(x), E.voiceSummary(of([[x]]))!.unplaced]).toEqual([x, [], 1]);
     for (const x of ["Only Home page sounded off", "Only the Home page didn't sound normal", "The Home page was the only one that did not sound right"]) expect([x, flagged(x)]).toEqual([x, ["Home page"]]);
+    // What is said of the others afterwards is no praise of the piece it names.
+    for (const x of ["Only the Home page sounded off, the rest sounded normal", "The only one out of place was the Home page, the others were fine", "Only Home page sounded like a lawyer, all the others like the company", "Only the Home page was odd and the others were fine", "Only the Home page sounded cold; everything else sounded human", "Only the Home page felt stiff while the rest was natural"]) expect([x, flagged(x)]).toEqual([x, ["Home page"]]);
+    expect(flagged("Only the Home page sounded normal, the rest were off")).toEqual([]);
+    // A title can hold a comma or an “and” of its own.
+    const legal = run(subject("brandVoice", { text: "=== Terms, and all the rest ===\nOne.\n=== Home page ===\nTwo." }), [visit(["/"], 0, { could_do: ["Only Terms, and all the rest sounded normal"], worst: "" })]);
+    expect(E.voiceSummary(legal)!.pieces.map((p) => [p.title, p.flagged])).toEqual([["Terms, and all the rest", 0], ["Home page", 0]]);
   });
   it("wasn't heard only when everyone says so", () => {
     const r = of([[], ""], [["None"], "Nothing stood out"], [["none of them"], "None."], [["They all sounded alike"], "n/a"], [[" "], "-"], [["No one piece stood out"], "No difference"]);
