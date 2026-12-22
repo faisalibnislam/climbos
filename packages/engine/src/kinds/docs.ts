@@ -6,7 +6,10 @@ import type { Kind } from "./index.ts";
 
 const sender = (subject?: Subject) => (subject && readDoc(subject).sender) || "Someone";
 /** What the study drew around the document, and that a file shown without its design isn't to blame for how it looks. */
-const around = (what: string, list: string) => (subject: Subject) => `The study made the viewer around the ${what}: the bar, the buttons and the ${list}. Don't report problems with them.${readDoc(subject).drawn ? "" : " The file was shown as words and pictures only. Its fonts, colours, spacing and layout are the study's, not the author's. Report nothing about how it looks."}`;
+const around = (what: string, list: string) => (subject: Subject) => `The study made the viewer around the ${what}: the bar, the buttons and the ${list}. Don't report problems with them.${readDoc(subject).drawn ? " On a phone or a zoomed-in screen it was drawn small. Don't report small text that only readers on those met, unless the check of the smallest text flags it too." : " The file was shown as words and pictures only. Its fonts, colours, spacing and layout are the study's, not the author's. Report nothing about how it looks."}`;
+
+/** Said to someone who sees a file as it was drawn: the viewer shows a “Larger” link where that makes its words small. Without a subject it is said too, so the kind's mark covers it. */
+const zoom = (subject?: Subject) => (!subject || readDoc(subject).drawn ? " You can’t pinch to zoom here. Where a page is too small to read, “Larger” opens it bigger." : "");
 
 /** What the three documents share. Someone sent it, and people know from the start what they are looking at. */
 const sent = (type: Extract<SubjectType, "deck" | "proposal" | "onePager">, noun: string, doing: string, habits: string, told: string) => {
@@ -20,7 +23,7 @@ const sent = (type: Extract<SubjectType, "deck" | "proposal" | "onePager">, noun
       trust: ["You trust what you read easily.", `You trust a ${noun} that looks decent.`, "You want signs that the sender is real before you trust it.", `You are suspicious until a ${noun} proves itself.`],
       it: `this ${noun}`,
     },
-    opening: (setup, situation) => situated(setup.mode, situation, `${sender(setup.subject)} ${told}`),
+    opening: (setup, situation) => situated(setup.mode, situation, `${sender(setup.subject)} ${told}${zoom(setup.subject)}`),
     // Their checks need the file's words, so the runner adds them.
     checks: (subject) => docChecks(subject),
     shows: (mime) => showsDoc(type, mime),

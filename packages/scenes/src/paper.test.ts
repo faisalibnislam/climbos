@@ -48,7 +48,7 @@ describe("pasted text", () => {
 describe("an uploaded document", () => {
   it("shows one picture as one page", () => {
     const one = subject({ type: "onePager", ...file("a.png", "image/png") }), s = draw(one, [{ name: "a.png", mime: "image/png", bytes: png(800, 1100) }]);
-    expect(pages(s)).toEqual(["/"]);
+    expect(pages(s)).toEqual(["/", "/larger", "/larger/2"]);
     expect(titleOf(s.html)).toBe("Page 1 of 1");
     expect(s.html).not.toContain("Next page");
     expect(s.html).toContain(`alt="Page 1, a picture with no text behind it"`);
@@ -67,7 +67,23 @@ describe("an uploaded document", () => {
     expect(page(word, "/p/30")).toContain("Pages 31 to 44 aren’t shown.");
     sound(word);
   });
+  it("opens a page larger on a phone, in parts read from top to bottom", () => {
+    const s = draw(subject(file("a.pdf", PDF)), [1, 2].map((n) => ({ name: `page-${n}.png`, mime: "image/png", from: "a.pdf", bytes: png(1280, 1810) })), "phone");
+    expect(pages(s).filter((p) => p.includes("larger"))).toEqual(["/larger", "/larger/2", "/p/2/larger", "/p/2/larger/2"]);
+    const one = page(s, "/larger"), two = page(s, "/larger/2");
+    expect([titleOf(one), titleOf(two)]).toEqual(["Page 1 of 2, larger", "Page 1 of 2, larger"]);
+    expect(nav(one)).toContain("Page 1 of 2, part 1 of 2");
+    expect([link(nav(one), "Next part"), link(nav(one), "Next page"), link(nav(one), "Back to normal size")]).toEqual(["/larger/2", "/p/2", "/"]);
+    expect([link(nav(two), "Previous part"), link(nav(two), "Next part"), link(nav(two), "Next page")]).toEqual(["/larger", undefined, "/p/2"]);
+    // The first part starts at the top, the last ends at the bottom, and they overlap, so no line is lost between them.
+    const spans = [one, two].map((h) => { const [, ratio, top] = /aspect-ratio:1\/([\d.]+)"><img [^>]*margin:-?([\d.]+)% /.exec(h)!; return [Number(top) / 100, Number(top) / 100 + Number(ratio)]; });
+    expect(spans[0]![0]).toBe(0);
+    expect(spans[1]![0]).toBeLessThan(spans[0]![1]!);
+    expect(spans[1]![1]).toBeCloseTo((1810 / 1280) * 1.85, 2);
+    sound(s);
+    expect(nav(draw(subject({ text: long }), [], "phone").html)).not.toContain("Larger");
+  });
   it("throws when there is nothing to read", () => {
-    for (const s of [subject(), subject({ text: " \n " }), subject(file("a.docx", DOCX)), subject({ text: "Words", ...file("a.pdf", PDF) })]) expect(() => draw(s)).toThrow(/^unread$/);
+    for (const s of [subject(), subject({ text: " \n " }), subject({ text: "\u200b\u2060\n\n\u00ad \u3164" }), subject(file("a.docx", DOCX)), subject({ text: "Words", ...file("a.pdf", PDF) })]) expect(() => draw(s)).toThrow(/^unread$/);
   });
 });

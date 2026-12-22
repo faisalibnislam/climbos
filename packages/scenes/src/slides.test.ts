@@ -15,12 +15,14 @@ const deck = (sheets: unknown[], more: object = {}, files: SceneFile[] = [], dev
 const main = (html: string) => /<main[^>]*>([\s\S]*)<\/main>/.exec(html)![1]!;
 const nav = (html: string) => /<nav aria-label="Slides">([\s\S]*)<\/nav>/.exec(html)![1]!;
 const link = (html: string, words: string) => new RegExp(`<a [^>]*href="([^"]+)"[^>]*>${words}</a>`).exec(html)?.[1];
+/** The pages at normal size. */
+const plain = (s: Scene) => pages(s).filter((p) => !p.includes("/larger"));
 const slides = (s: Scene) => pages(s).filter((p) => sheetOf(p) !== null);
 
 describe("a PDF deck", () => {
   const s = drawn(pdf(3));
   it("has a page for each slide, the list and the end", () => {
-    expect(pages(s).sort()).toEqual(["/", "/all", "/end", "/s/2", "/s/3"]);
+    expect(plain(s).sort()).toEqual(["/", "/all", "/end", "/s/2", "/s/3"]);
     sound(s);
   });
   it("names each slide by its number and first line, and gives a screen reader its words", () => {
@@ -41,6 +43,8 @@ describe("a PDF deck", () => {
     expect([...main(list).matchAll(/href="([^"]+)"/g)].map((m) => m[1])).toEqual(["/", "/s/2", "/s/3"]);
     expect(main(list)).toContain("Part 3");
     expect(titleOf(list)).toBe("All slides");
+    // The list has a page of its own and is never beside a slide.
+    for (const p of slides(s)) expect(page(s, p)).not.toContain("<aside");
     expect(page(s, DECK.end)).toContain("End of the deck");
     expect(link(page(s, DECK.end), "Back to the first slide")).toBe("/");
   });
@@ -64,6 +68,27 @@ describe("a PDF deck", () => {
     expect(page(long, "/s/30")).toContain("Slides 31 to 44 aren’t shown.");
     expect(page(long, "/s/29")).not.toContain("aren’t shown");
     expect(page(drawn(pdf(31, (n) => (n > 30 ? { bytes: new Uint8Array(0) } : {}))), "/s/30")).toContain("Slide 31 isn’t shown.");
+  });
+  it("opens a slide larger on a phone or a zoomed screen, with Next still one link away", () => {
+    for (const device of ["phone", "desktop"] as const) {
+      const s = drawn(pdf(3), device), at = page(s, "/s/2"), to = link(nav(at), "Larger")!;
+      expect(to).toBe("/s/2/larger");
+      expect(link(nav(s.html), "Larger")).toBe("/larger");
+      const big = page(s, to);
+      expect(titleOf(big)).toBe("Slide 2 of 3: Part 2, larger");
+      expect([link(nav(big), "Back to normal size"), link(nav(big), "Next"), link(nav(big), "Next part")]).toEqual(["/s/2", "/s/3", undefined]);
+      expect(link(nav(page(s, "/s/3/larger")), "Next")).toBe(DECK.end);
+      // The same picture twice: its left half, then its right.
+      expect([...main(big).matchAll(/<p class="half">([^<]+)<\/p>/g)].map((m) => m[1])).toEqual(["Left half", "Right half"]);
+      expect(main(big).match(/src="\/f\/d\/2"/g)).toHaveLength(2);
+      sound(s);
+    }
+    // A computer at its normal size shows slides large enough already.
+    expect(drawn(pdf(3)).html).toMatch(/\.zoomed\{display:none\}[\s\S]*@media\(max-width:1000px\)\{\.zoomed\{display:inline-block\}\}/);
+    expect(nav(drawn(pdf(3), "phone").html)).not.toContain("zoomed");
+    expect(nav(drawn(pdf(3)).html)).toContain(`class="zoomed">Larger`);
+    // Nothing to enlarge on one that wasn't drawn.
+    expect(page(drawn(pdf(2, (n) => (n === 2 ? { bytes: new Uint8Array(0), late: true } : {})), "phone"), "/s/2")).not.toContain("Larger");
   });
   it("throws when nothing could be read", () => {
     for (const files of [[], pdf(3, () => ({ bytes: new Uint8Array(0), late: true })), [{ name: "a.pdf", mime: PDF, bytes: new Uint8Array(0), late: true }]]) expect(() => drawn(files)).toThrow(/^unread$/);
@@ -91,9 +116,10 @@ describe("a PowerPoint deck", () => {
     expect(main(html)).not.toMatch(/<a |<script|<b>/);
     expect(main(html)).toContain(`<p dir="auto">שלום`);
     expect(html).toMatch(/\.wide\{[^}]*overflow-x:auto/);
-    expect(main(html)).toMatch(/<div class="wide"[^>]*><table>/);
+    expect(main(html)).toMatch(/<div class="wide"[^>]*><table dir="ltr">/);
     expect(main(html)).toContain("Tables are shown up to 40 rows and 8 columns.");
-    expect(main(html)).toContain("Picture not shown");
+    expect(main(html)).toContain("This picture couldn’t be shown. That is a fault of this study, not of the deck.");
+    expect(pages(s).some((p) => p.includes("larger"))).toBe(false);
     sound(s, true);
   });
   it("shows the first 30 of 44 and says so", () => {
@@ -101,10 +127,14 @@ describe("a PowerPoint deck", () => {
     expect(slides(s)).toHaveLength(30);
     expect(page(s, "/s/30")).toContain("Slides 31 to 44 aren’t shown.");
   });
+  it("runs a right-to-left table from the right", () => {
+    const s = deck([{ title: "", blocks: [{ t: "table", rows: [["12 שם", "Price"], ["דנה", "$48"]] }, { t: "table", rows: [["Name", "שם"]] }] }]);
+    expect([...s.html.matchAll(/<table[^>]*>/g)].map((m) => m[0])).toEqual([`<table dir="rtl">`, `<table dir="ltr">`]);
+  });
   it("says when one slide holds nothing, and throws when all do", () => {
     const s = deck([{ title: "", blocks: [p("One")] }, { title: "", blocks: [] }]);
     expect(main(page(s, "/s/2"))).toContain("Nothing on this slide could be shown.");
-    for (const none of [[{ title: "", blocks: [] }], [{ title: "", blocks: [{ t: "pic", name: "x.png", alt: "Van" }] }]]) expect(() => deck(none)).toThrow(/^unread$/);
+    for (const none of [[{ title: "", blocks: [] }], [{ title: "", blocks: [{ t: "pic", name: "x.png", alt: "Van" }] }], [{ title: "\u200b", blocks: [p("\u200b \u2060")] }]]) expect(() => deck(none)).toThrow(/^unread$/);
     expect(() => scene(subject("a.pptx", PPTX), [json("doc.json", "a.pptx", "not json")], "desktop")).toThrow(/^unread$/);
     expect(() => scene({ ...subject("a.pptx", PPTX), files: [] }, [], "desktop")).toThrow(/^unread$/);
   });

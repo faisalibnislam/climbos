@@ -14,5 +14,5 @@ const PHONE = ".sheet:not(:has(>.drawn)){padding:20px 18px}\n";
 /** A proposal or a short document, one page after another, with its contents. */
 export const paperScene = (subject: Subject, files: SceneFile[], device: Device): Scene => sheetsScene(subject, files, {
   noun: "page", thing: "document", at: (n) => (n === 1 ? PAPER.first : `${PAPER.page}${n}`), list: PAPER.contents, listName: "Contents", previous: "Previous page", next: "Next page",
-  beside: device === "desktop", css: device === "phone" ? CSS + PHONE : CSS,
+  phone: device === "phone", beside: device === "desktop", css: device === "phone" ? CSS + PHONE : CSS,
 });

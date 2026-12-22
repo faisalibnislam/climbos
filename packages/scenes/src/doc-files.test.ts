@@ -72,6 +72,7 @@ describe("what the free checks are told about a document", () => {
   it("reads pasted text and an uploaded picture", () => {
     expect(docFacts(subject("proposal", "", "", { text: "# Offer\n\nWe build it for $4,800." }), [])).toMatchObject({ drawn: false, total: 1, shown: 1, sheets: [{ title: "Offer", words: 6 }] });
     expect(docFacts(subject("proposal"), [])).toBeNull();
+    expect(docFacts(subject("proposal", "", "", { text: "\u200b\n\n\u2060" }), [])).toBeNull();
     const one = subject("onePager", "a.png", "image/png"), file: SceneFile = { name: "a.png", mime: "image/png", bytes: png(40, 30) };
     expect(docFacts(one, [file])).toMatchObject({ drawn: true, total: 1, shown: 1, scanned: true });
     expect(docFacts(one, [{ ...file, bytes: SVG }])).toBeNull();
