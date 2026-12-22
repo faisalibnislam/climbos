@@ -1,5 +1,6 @@
 // The Gmail, Google Ads and Meta accounts a team connected, for climbOS to read. A connection's tokens are sealed, are never sent
-// out of the cloud, and are only used through `withToken`. Ending one stops it at once, tells the provider, then deletes it.
+// out of the cloud, and are only used through `withToken`. Disconnecting one stops it at once,
+// tells the provider, then deletes it within the hour. One the provider ended loses its tokens within the hour and is listed for 30 days, so people see why.
 import { v, type Infer } from "convex/values";
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
@@ -247,8 +248,8 @@ const noPermission = (which: Provider) => fail("no_permission", `${HOME[which] =
 
 /** Trades the code a provider sent the person back with. If anything is wrong after that, the access is given up again. */
 export const finish = internalAction({
-  args: { token: v.string(), state: v.string(), code: v.string() }, returns: v.object({ provider, label: v.string() }),
-  handler: async (ctx, args): Promise<{ provider: Provider; label: string }> => {
+  args: { token: v.string(), state: v.string(), code: v.string() }, returns: v.object({ provider, label: v.string(), /** Where it went: the person may have changed team meanwhile. */ team: v.id("teams") }),
+  handler: async (ctx, args): Promise<{ provider: Provider; label: string; team: Id<"teams"> }> => {
     const c = await ctx.runMutation(internal.connections.claim, { token: args.token, state: args.state }), which = c.provider, home = HOME[which], keys = keysOf(home) ?? notConnected();
     const mine = { token: args.token, team: c.team, provider: which, had: c.had };
     let access = "", subject: string | undefined;
@@ -262,7 +263,7 @@ export const finish = internalAction({
         if (!refresh || !granted.includes(NEEDS[which])) noPermission(which);
         if (!by?.checked) return notConnected();
         await ctx.runMutation(internal.connections.keep, { ...mine, subject: by.subject, label: by.label, scopes: SCOPES[which].filter((s) => granted.includes(s)), access, refresh, expiresAt: until(got.expires_in, HOUR) });
-        return { provider: which, label: by.label };
+        return { provider: which, label: by.label, team: c.team };
       }
       const short = given(await ask(`${AT.meta}/oauth/access_token?${form({ client_id: keys.id, client_secret: keys.secret, redirect_uri: back(home), code: args.code })}`));
       access = words(short.access_token);
@@ -280,7 +281,7 @@ export const finish = internalAction({
       if (!granted.includes(NEEDS[which])) noPermission(which);
       const label = words(name) || "Meta account";
       await ctx.runMutation(internal.connections.keep, { ...mine, subject, label, scopes: [...SCOPES.meta, ...(c.posts ? META_POSTS : [])].filter((s) => granted.includes(s)), access, expiresAt: until(long.expires_in, 60 * DAY) });
-      return { provider: which, label: cut(label, 200) };
+      return { provider: which, label: cut(label, 200), team: c.team };
     } catch (e) {
       // Ending this access ends every connection to the account, so never when one works, and never when it isn't known whose it is.
       if (access && !(subject && (await ctx.runQuery(internal.connections.inUse, { provider: which, subject }))) && (!subject || (await revoke(which, access)) !== "yes")) await ctx.runMutation(internal.connections.unconfirmed, { team: c.team, user: c.user, provider: which });
@@ -295,7 +296,7 @@ export const list = internalQuery({
   args: who,
   returns: v.array(v.object({
     id: v.id("connections"), provider, label: v.string(), by: v.string(), mine: v.boolean(), connectedAt: v.number(), usedAt: v.optional(v.number()), endsAt: v.optional(v.number()), ended: v.optional(ended),
-    canRemove: v.boolean(), /** The team's other connections that end with this one. */ shares: v.array(provider),
+    /** Whether it was allowed to read page posts too, so connecting it again asks for the same. */ posts: v.boolean(), canRemove: v.boolean(), /** The team's other connections that end with this one. */ shares: v.array(provider),
   })),
   handler: async (ctx, args) => {
     const { team, user, role } = await member(ctx, args.token, args.team), admin = atLeast(role, "admin"), now = Date.now(), all: Row[] = [];
@@ -308,7 +309,7 @@ export const list = internalQuery({
       const by = await ctx.db.get(r.user), mine = r.user === user._id, canRemove = admin || mine;
       return {
         id: r._id, provider: r.provider, label: r.label, by: by?.name || by?.email || "Someone who left", mine, connectedAt: r.connectedAt, usedAt: r.usedAt, endsAt: r.endsAt,
-        ended: r.ended ?? (r.endsAt !== undefined && r.endsAt <= now ? { at: r.endsAt, why: "expired" as const } : undefined), canRemove,
+        ended: r.ended ?? (r.endsAt !== undefined && r.endsAt <= now ? { at: r.endsAt, why: "expired" as const } : undefined), posts: r.provider === "meta" && r.scopes.some((s) => META_POSTS.includes(s)), canRemove,
         // Only for who can disconnect it: a Member isn't told of someone's mailbox.
         shares: canRemove && alive(r) ? all.filter((x) => x._id !== r._id && alive(x) && x.subject === r.subject && HOME[x.provider] === HOME[r.provider]).map((x) => x.provider) : [],
       };
@@ -369,7 +370,9 @@ export const leaving = internalMutation({
     return { provider: row.provider, subject: row.subject, token: kept ? kept.refresh ?? kept.access : undefined };
   },
 });
-/** Deletes ended connections. When the provider never said it ended the access, the log says that. */
+/** Writes down that a provider never said it ended the access of a connection that goes. Google had said so before when it refused to renew one. */
+const unsaid = async (ctx: MutationCtx, r: Row) => { if (r.last?.code !== "invalid_grant") await note(ctx, `connections.revokeUnconfirmed ${r.provider}`, { team: r.team, user: r.user }); };
+/** Deletes disconnected connections. When the provider never said it ended the access, the log says that. */
 export const erase = internalMutation({
   args: { ids: v.array(v.id("connections")), confirmed: v.boolean() }, returns: v.null(),
   handler: async (ctx, { ids, confirmed }) => {
@@ -377,7 +380,7 @@ export const erase = internalMutation({
       const row = await ctx.db.get(id);
       if (row?.ended?.why !== "removed") continue;
       await ctx.db.delete(id);
-      if (!confirmed) await note(ctx, `connections.revokeUnconfirmed ${row.provider}`, { team: row.team, user: row.user });
+      if (!confirmed) await unsaid(ctx, row);
     }
     return null;
   },
@@ -406,30 +409,36 @@ export const goodbye = internalAction({
   },
 });
 
+/** Connections the provider ended or that ran out are listed this long, so whoever comes back sees why an account stopped. */
+const LISTED = 30 * DAY, DEAD = ["refused", "expired"] as const;
+/** Takes the tokens out of the dead ones that ended since then. Not in the first minutes: a renewal still under way may bring one back. */
+async function dropTokens(ctx: MutationCtx, since: number) {
+  for (const why of DEAD) for (const r of await ctx.db.query("connections").withIndex("by_why", (q) => q.eq("ended.why", why).gt("ended.at", since).lt("ended.at", Date.now() - 10 * MINUTE)).filter((q) => q.neq(q.field("sealed"), "")).take(200)) await ctx.db.patch(r._id, { sealed: "" });
+}
 /**
  * Every half hour: a disconnect whose tries never came back, as when the machine running them was lost, is deleted all the same.
- * The tries take three minutes, so the tokens are gone within the hour whatever happens.
+ * The tries take three minutes, so the tokens are gone within the hour whatever happens. So are those of one the provider ended.
  */
 export const tidy = internalMutation({
   args: {}, returns: v.null(),
   handler: async (ctx) => {
     for (const r of await ctx.db.query("connections").withIndex("by_why", (q) => q.eq("ended.why", "removed").lt("ended.at", Date.now() - 10 * MINUTE)).take(500)) {
       await ctx.db.delete(r._id);
-      await note(ctx, `connections.revokeUnconfirmed ${r.provider}`, { team: r.team, user: r.user });
+      await unsaid(ctx, r);
     }
+    await dropTokens(ctx, Date.now() - DAY);
     return null;
   },
 });
 
-/** Once a day: deletes what ended, and asks Meta for more time on what ends within a week. */
+/** Once a day: clears what ended 30 days ago and says why it had, and asks Meta for more time on what ends within a week. */
 export const tend = internalMutation({
   args: {}, returns: v.null(),
   handler: async (ctx) => {
-    const now = Date.now(), old = await ctx.db.query("connections").withIndex("by_ended", (q) => q.gt("ended.at", 0).lt("ended.at", now - HOUR)).take(200);
-    for (const r of old) {
-      await ctx.db.delete(r._id);
-      if (r.ended?.why === "removed") await note(ctx, `connections.revokeUnconfirmed ${r.provider}`, { team: r.team, user: r.user });
-    }
+    const now = Date.now(), ended = (why: "removed" | (typeof DEAD)[number], before: number) => ctx.db.query("connections").withIndex("by_why", (q) => q.eq("ended.why", why).lt("ended.at", before)).take(200);
+    for (const r of await ended("removed", now - HOUR)) { await ctx.db.delete(r._id); await unsaid(ctx, r); }
+    for (const why of DEAD) for (const r of await ended(why, now - LISTED)) { await ctx.db.delete(r._id); await note(ctx, `connections.cleared ${r.provider} ${why}`, { team: r.team }); }
+    await dropTokens(ctx, now - LISTED - DAY);
     for (const r of await ctx.db.query("connections").withIndex("by_ends", (q) => q.gt("endsAt", 0).lt("endsAt", now + 7 * DAY)).take(200)) {
       if (r.ended) continue;
       if (r.endsAt! <= now) await expire(ctx, r);

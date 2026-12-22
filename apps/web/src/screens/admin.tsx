@@ -6,7 +6,7 @@ import { call, refresh, useAct, useData, type Answer } from "@/lib/call";
 import { models } from "@climbos/engine";
 import { day, DOLLAR, money } from "@/lib/format";
 import { bestModels, typesName } from "@/lib/measures";
-import { Button, Card, Confirm, cx, Empty, Field, Icon, Menu, Meter, Notice, NumberField, Pad, Radios, Row, Scroll, Search, Select, Sheet, Switch, Tag, Waiting } from "@/ui/kit";
+import { Button, Card, Confirm, cx, Empty, Field, Icon, Menu, Meter, Notice, NumberField, Pad, Radios, Row, Scroll, Search, Select, Sheet, Switch, Tag, useTabInView, Waiting } from "@/ui/kit";
 import { Logo } from "@/ui/logo";
 import { roleName, useApp } from "./app";
 import { Avatar } from "@/ui/avatar";
@@ -20,7 +20,7 @@ import { ModelJobs, ModelPrices } from "./models";
 type Found = Answer<"admin.search">;
 export function Admin() {
   const { me } = useApp(), [typed, setTyped] = useState(""), [text, setText] = useState(""), { data: o } = useData("admin.overview", me.staff ? {} : null, 15_000), { data, error: failed } = useData("admin.search", me.staff ? { text } : null), { error, act } = useAct(), { data: account } = useData("models.account", me.staff ? {} : null);
-  const [tab, setTab] = useState<"accounts" | "invites" | "claude" | "connections">("accounts"), [credit, setCredit] = useState<Found["teams"][number] | null>(null), [access, setAccess] = useState<Found["teams"][number] | null>(null), [asks, setAsks] = useState<{ title: string; text: string; go: string; run: () => Promise<unknown> } | null>(null);
+  const [tab, setTab] = useState<"accounts" | "invites" | "claude" | "connections">("accounts"), tabs = useTabInView(tab), [credit, setCredit] = useState<Found["teams"][number] | null>(null), [access, setAccess] = useState<Found["teams"][number] | null>(null), [asks, setAsks] = useState<{ title: string; text: string; go: string; run: () => Promise<unknown> } | null>(null);
   useEffect(() => { const t = setTimeout(() => setText(typed.trim()), 300); return () => clearTimeout(t); }, [typed]);
   if (!me.staff) return <Empty fill icon="lock" title="Nothing here" />;
   const change = (work: () => Promise<unknown>) => void act(async () => { await work(); refresh("admin.search"); });
@@ -28,7 +28,7 @@ export function Admin() {
     <>
       <header className="flex h-14 shrink-0 items-center gap-4 border-b sm:gap-6 border-line-2 px-gutter in-data-mac:pl-[84px]">
         <span className="flex shrink-0 items-center gap-2"><span className="hidden sm:contents"><Logo size={16} /></span><span className="rounded-control bg-red px-1.5 py-0.5 text-meta font-semibold text-white">Admin</span></span>
-        <nav className="-mb-px flex h-full min-w-0 flex-1 gap-5 overflow-x-auto whitespace-nowrap [scrollbar-width:none] sm:flex-none">{([["accounts", "Teams and people"], ["invites", "Invites"], ["claude", "Claude and cost"], ["connections", "Connections"]] as const).map(([id, name]) => <button key={id} type="button" aria-current={id === tab ? "page" : undefined} onClick={() => setTab(id)} className={cx("flex h-full items-center border-b-2 outline-offset-[-2px]", id === tab ? "border-fg font-medium" : "border-transparent text-fg-2 hover:text-fg")}>{name}</button>)}</nav>
+        <nav ref={tabs} className="-mb-px flex h-full min-w-0 flex-1 gap-5 overflow-x-auto whitespace-nowrap [scrollbar-width:none] sm:flex-none">{([["accounts", "Teams and people"], ["invites", "Invites"], ["claude", "Claude and cost"], ["connections", "Connections"]] as const).map(([id, name]) => <button key={id} type="button" aria-current={id === tab ? "page" : undefined} onClick={() => setTab(id)} className={cx("flex h-full items-center border-b-2 outline-offset-[-2px]", id === tab ? "border-fg font-medium" : "border-transparent text-fg-2 hover:text-fg")}>{name}</button>)}</nav>
         <span className="hidden flex-1 sm:block" />
         <Search value={typed} onChange={(v) => { setTyped(v); setTab("accounts"); }} placeholder="Email or team name" className="hidden w-64 md:block" />
         <Link href="/app" aria-label="Back to climbOS" className="flex h-8 shrink-0 items-center gap-2 whitespace-nowrap rounded-control border border-line px-2.5 hover:bg-hover sm:px-3"><Icon name="chevron-left" size={12} /><span className="hidden sm:inline">Back to climbOS</span></Link>

@@ -20,7 +20,7 @@ describe("the accounts a team can connect", () => {
     for (const p of ["googleAds", "meta"] as const) expect(READS_WHAT[p].never).toContain("never reads what it cost");
   });
   test("a redirect may carry only these problems", () => {
-    expect(Object.keys(PROBLEMS)).toEqual(["cancelled", "expired", "other_person", "no_permission", "full", "off", "failed"]);
+    expect(Object.keys(PROBLEMS)).toEqual(["cancelled", "provider", "session", "forbidden", "slow_down", "expired", "other_person", "no_permission", "full", "off", "failed"]);
   });
   test("an import has the shape the cloud answers with", () => {
     expectTypeOf<Result<"web", "gmail.take">>().toExtend<Taken>(); expectTypeOf<Taken>().toExtend<Result<"web", "gmail.take">>();
@@ -42,7 +42,9 @@ describe("the accounts a team can connect", () => {
     }
     expect(logged("connections.disconnectElsewhere meta")).toBe("The Meta account was disconnected, because someone disconnected the same account somewhere else on climbOS");
     expect(logged("connections.switch gmail off")).toBe("Switched Gmail connections off");
-    for (const other of ["Left the team", "connections.connect tiktok", "connections.toString meta", "connections.connect toString"]) expect(logged(other)).toBe(other);
+    expect(logged("connections.cleared gmail refused")).toBe("Cleared an ended Gmail account from the list after 30 days. Google had ended climbOS’s access");
+    expect(logged("connections.cleared meta expired")).toBe("Cleared an ended Meta account from the list after 30 days. climbOS’s access had run out");
+    for (const other of ["connections.cleared gmail", "connections.connect gmail refused", "Left the team", "connections.connect tiktok", "connections.toString meta", "connections.connect toString"]) expect(logged(other)).toBe(other);
   });
 });
 test("the most accounts of a kind is the cloud's number", () => {

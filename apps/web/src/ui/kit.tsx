@@ -271,9 +271,16 @@ export function PageHeader({ title, subtitle, children, tabs, width = WIDTH, pro
     </header>
   );
 }
+/** Keeps the chosen tab in sight in a row of tabs that is wider than the screen. The row needs `aria-current` on that tab. */
+export function useTabInView(...changes: unknown[]) {
+  const row = useRef<HTMLElement>(null);
+  useEffect(() => { const el = row.current, tab = el?.querySelector<HTMLElement>("[aria-current=page]"); if (el && tab) el.scrollLeft += tab.getBoundingClientRect().left - el.getBoundingClientRect().left - (el.clientWidth - tab.offsetWidth) / 2; }, changes);
+  return row;
+}
 export function Tabs<T extends string>({ tabs, value, onChange }: { tabs: { id: T; title: string }[]; value: T; onChange: (t: T) => void }) {
+  const row = useTabInView(value);
   return (
-    <nav className="-mb-px flex gap-5 overflow-x-auto [scrollbar-width:none]">
+    <nav ref={row} className="-mb-px flex gap-5 overflow-x-auto [scrollbar-width:none]">
       {tabs.map((t) => <button key={t.id} type="button" aria-current={t.id === value ? "page" : undefined} onClick={() => onChange(t.id)} className={cx("h-9 whitespace-nowrap border-b-2 text-ui outline-offset-[-2px]", t.id === value ? "border-fg font-medium text-fg" : "border-transparent text-fg-2 hover:text-fg")}>{t.title}</button>)}
     </nav>
   );

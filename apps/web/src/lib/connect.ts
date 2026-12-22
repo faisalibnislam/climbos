@@ -30,6 +30,10 @@ export const READS_WHAT: Record<Provider, { reads: string[]; never: string }> = 
 /** Why connecting didn't work. The address a provider sends the person back to carries only one of these names, never the provider's words. */
 export const PROBLEMS: Record<string, string> = {
   cancelled: "Nothing was connected. You can try again whenever you like.",
+  provider: "Google or Meta had a problem, so nothing was connected. Try again in a minute.",
+  session: "You were signed out before the account was connected. Connect it again.",
+  forbidden: "Only the team’s owner and admins can connect accounts, so nothing was connected.",
+  slow_down: "Too many tries. Wait a few minutes, then connect again.",
   expired: "That took too long, so nothing was connected. Connect again.",
   other_person: "Someone else started connecting this account. Sign in as them, or connect it yourself.",
   no_permission: "climbOS wasn’t given permission to read that. Connect again and leave the box ticked.",
@@ -46,9 +50,10 @@ const LOGGED: Record<string, (name: string, at: string) => string> = {
 };
 /** A line of a team's history as a sentence. The cloud logs what happens to connections as codes; every other line is words already. */
 export function logged(what: string): string {
-  const [, code = "", provider = "", on] = /^connections\.(\w+) (\w+)(?: (on|off))?$/.exec(what) ?? [];
+  const [, code = "", provider = "", how] = /^connections\.(\w+) (\w+)(?: (on|off|refused|expired))?$/.exec(what) ?? [];
   if (!Object.hasOwn(NAME, provider)) return what;
   const name = NAME[provider as Provider];
-  if (code === "switch" && on) return `Switched ${name} connections ${on}`;
-  return Object.hasOwn(LOGGED, code) ? LOGGED[code]!(name, homeOf(provider as Provider)) : what;
+  if (code === "switch" && (how === "on" || how === "off")) return `Switched ${name} connections ${how}`;
+  if (code === "cleared" && (how === "refused" || how === "expired")) return `Cleared an ended ${name} account from the list after 30 days. ${how === "refused" ? `${homeOf(provider as Provider)} had ended climbOS’s access` : "climbOS’s access had run out"}`;
+  return !how && Object.hasOwn(LOGGED, code) ? LOGGED[code]!(name, homeOf(provider as Provider)) : what;
 }

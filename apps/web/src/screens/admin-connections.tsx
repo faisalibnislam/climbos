@@ -31,7 +31,7 @@ export function AdminConnections() {
           const keys = data.keys[homeOf(p) === "Meta" ? "meta" : "google"], errors = data.errors.filter((e) => e.provider === p).slice(0, ERRORS);
           return (
             <div key={p}>
-              <Row title={NAME[p]} note={`${plural(data.live[p], "account")} connected${keys ? "" : ". Add its keys to the cloud’s settings first."}`}><Switch label={`${NAME[p]} connections`} on={data.on[p]} disabled={!keys || busy} onChange={(on) => turn(p, on)} /></Row>
+              <Row title={NAME[p]} note={`${plural(data.live[p], "account")} connected${keys ? "" : data.on[p] ? ". Its keys are missing, so nobody can use it." : ". Add its keys to the cloud’s settings first."}`}><Switch label={`${NAME[p]} connections`} on={data.on[p]} disabled={busy || (!keys && !data.on[p])} onChange={(on) => turn(p, on)} /></Row>
               {errors.length > 0 && <div className="px-4 pb-3"><p className="mb-1.5 text-meta text-fg-2">Last errors</p><ul className="flex flex-col gap-1.5">{errors.map((e, n) => <li key={n} className="flex flex-wrap items-center gap-2.5 text-meta"><Tag tone="red" text={e.code || "unknown"} /><span className="tabular-nums text-fg-2">{when(e.at)}</span></li>)}</ul></div>}
             </div>
           );

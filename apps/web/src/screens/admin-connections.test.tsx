@@ -34,6 +34,12 @@ describe("the switches", () => {
     draw({ keys: { google: true, meta: true } });
     expect(at.switches.size).toBe(3);
   });
+  test("one that is on without its keys can be switched off, and not on again", () => {
+    expect(text(draw({ on: { ...NONE, meta: true } }))).toContain("4 accounts connected. Its keys are missing, so nobody can use it.");
+    expect(at.switches.has("Meta connections")).toBe(true);
+    draw({ on: NONE });
+    expect(at.switches.has("Meta connections")).toBe(false);
+  });
   test("each says how many accounts are connected, and its own last errors as a code and a time", () => {
     const s = text(draw({ errors: [{ provider: "meta", code: "190", at: Date.UTC(2026, 11, 20, 12) }, { provider: "gmail", code: "offline", at: Date.UTC(2026, 11, 19, 12) }] }));
     expect(s).toMatch(/Gmail 0 accounts connected.*offline .*2026.*Google Ads 1 account connected.*Meta 4 accounts connected.*190 .*2026/);

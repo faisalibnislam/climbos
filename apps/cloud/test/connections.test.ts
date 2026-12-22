@@ -101,7 +101,7 @@ describe("starting to connect", () => {
     const url = await begin(t, owner);
     expect(url.origin + url.pathname).toBe("https://staging.climbos.test/link/fake");
     expect(url.searchParams.get("for")).toBe("gmail");
-    expect(await finish(t, owner, url)).toEqual({ provider: "gmail", label: "owner@example.test" });
+    expect(await finish(t, owner, url)).toEqual({ provider: "gmail", label: "owner@example.test", team: owner.team });
     expect(fetched).toHaveBeenCalledTimes(0);
   });
   test("a provider that is off, or without keys, isn't there", async () => {
@@ -128,7 +128,7 @@ describe("starting to connect", () => {
   test("connecting one of the three again replaces it", async () => {
     const { t, owner } = await ready(), mine = await connect(t, owner);
     for (const n of [1, 2]) { const id = await seedConnection(t, { team: owner.team, user: owner.user, provider: "gmail" }); await t.run((c) => c.db.patch(id, { subject: `other-${n}` })); }
-    expect(await see(finish(t, owner, await begin(t, owner)))).toEqual({ provider: "gmail", label: "owner@example.test" });
+    expect(await see(finish(t, owner, await begin(t, owner)))).toEqual({ provider: "gmail", label: "owner@example.test", team: owner.team });
     expect(await rows(t)).toHaveLength(3);
     expect((await row(t, mine._id))!.connectedAt).toBeGreaterThan(mine.connectedAt);
     expect(revoked).toEqual([]);
@@ -143,7 +143,7 @@ describe("starting to connect", () => {
 describe("finishing", () => {
   test("Google's tokens are sealed, for this team alone", async () => {
     const { t, owner } = await ready();
-    expect(await see(finish(t, owner, await begin(t, owner)))).toEqual({ provider: "gmail", label: "owner@example.test" });
+    expect(await see(finish(t, owner, await begin(t, owner)))).toEqual({ provider: "gmail", label: "owner@example.test", team: owner.team });
     const [r] = await rows(t);
     expect(r).toMatchObject({ team: owner.team, user: owner.user, provider: "gmail", subject: "fake-sub", label: "owner@example.test", scopes: SCOPES.gmail });
     expect(JSON.stringify(r)).not.toMatch(TOKENS);
@@ -155,7 +155,7 @@ describe("finishing", () => {
   });
   test("Meta's long token, and when it ends", async () => {
     const { t, owner } = await ready();
-    expect(await see(finish(t, owner, await begin(t, owner, "meta")))).toEqual({ provider: "meta", label: "Olive Owner" });
+    expect(await see(finish(t, owner, await begin(t, owner, "meta")))).toEqual({ provider: "meta", label: "Olive Owner", team: owner.team });
     const [r] = await rows(t);
     expect(r).toMatchObject({ provider: "meta", subject: "1000000001", scopes: ["ads_read"], endsAt: Date.now() + 60 * DAY });
     expect((await inside(t, r!._id)).access).toBe("fake-meta-long");
@@ -287,6 +287,19 @@ describe("what people see", () => {
     expect(await on(member)).toMatchObject({ gmail: true, canConnect: false });
     process.env.CONNECT_FAKE = "1";
     expect(await on(viewer)).toEqual({ gmail: false, googleAds: false, meta: false, fake: false, canConnect: false });
+  });
+  test("each says whether it reads page posts", async () => {
+    const { t, owner } = await ready(), said = async () => (await t.query(i.connections.list, at(owner))).map((r) => [r.provider, r.posts]);
+    // The pretend Meta grants only the ads permission.
+    fetched.mockImplementation(async (u, init) => (u.includes("/me/permissions") ? json({ data: [...SCOPES.meta, ...META_POSTS].map((permission) => ({ permission, status: "granted" })) }) : fakeFetch(u, init)));
+    await connect(t, owner);
+    await see(finish(t, owner, await begin(t, owner, "meta", { posts: true })));
+    expect(await said()).toEqual([["gmail", false], ["meta", true]]);
+    // One of the three was declined, or taken back: connecting again must still ask for them.
+    await t.run(async (c) => { const m = (await c.db.query("connections").collect()).find((r) => r.provider === "meta")!; await c.db.patch(m._id, { scopes: [...SCOPES.meta, META_POSTS[0]!] }); });
+    expect(await said()).toEqual([["gmail", false], ["meta", true]]);
+    await see(finish(t, owner, await begin(t, owner, "meta")));
+    expect(await said()).toEqual([["gmail", false], ["meta", false]]);
   });
   test("one whose provider was switched off is still shown to whoever can disconnect it", async () => {
     const { t, owner } = await ready(), member = await someone(t, "member", owner.team);
@@ -701,14 +714,57 @@ describe("the daily round", () => {
     await t.mutation(i.connections.tend, {});
     expect((await row(t, past))!.ended!.why).toBe("expired");
   });
-  test("rows that ended over an hour ago go, and one Google was never told about is logged", async () => {
-    const { t, owner } = await ready(), a = { team: owner.team, user: owner.user, provider: "gmail" as const }, old = [await seedConnection(t, { ...a, ended: "refused" }), await seedConnection(t, { ...a, ended: "removed" })], live = await seedConnection(t, a);
+  test("one someone removed goes within the hour, and one Google was never told about is logged", async () => {
+    const { t, owner } = await ready(), a = { team: owner.team, user: owner.user, provider: "gmail" as const }, old = await seedConnection(t, { ...a, ended: "removed" }), live = await seedConnection(t, a);
     vi.setSystemTime(Date.now() + HOUR + 1);
-    const fresh = await seedConnection(t, { ...a, ended: "refused" });
     await t.mutation(i.connections.tend, {});
-    expect([await row(t, old[0]!), await row(t, old[1]!)]).toEqual([null, null]);
-    expect([await row(t, live), await row(t, fresh)]).not.toContain(null);
+    expect(await row(t, old)).toBeNull();
+    expect(await row(t, live)).not.toBeNull();
     expect((await audit(t)).filter((x) => x.includes("Unconfirmed"))).toEqual(["connections.revokeUnconfirmed gmail"]);
+  });
+  test.each([["gmail", "refused"], ["meta", "expired"]] as const)("a %s one that was %s stays 30 days, without its tokens within the hour, and the log says why it went", async (provider, why) => {
+    const { t, owner } = await ready(), from = Date.now(), id = await seedConnection(t, { team: owner.team, user: owner.user, provider, ended: why }), before = await row(t, id);
+    vi.setSystemTime(from + 9 * MINUTE);
+    await t.mutation(i.connections.tidy, {});
+    expect((await row(t, id))!.sealed).toBe(before!.sealed);
+    vi.setSystemTime(from + 40 * MINUTE);
+    await t.mutation(i.connections.tidy, {});
+    expect(await row(t, id)).toEqual({ ...before, sealed: "" });
+    vi.setSystemTime(from + 30 * DAY - MINUTE);
+    await t.mutation(i.connections.tend, {});
+    expect((await see(t.query(i.connections.list, at(owner)))).map((r) => [r.id, r.ended])).toEqual([[id, { at: from, why }]]);
+    expect(await audit(t)).toEqual([]);
+    vi.setSystemTime(from + 30 * DAY + MINUTE);
+    await t.mutation(i.connections.tend, {});
+    expect(await row(t, id)).toBeNull();
+    const said = await t.run((c) => c.db.query("audit").collect());
+    expect(said.map((x) => [x.what, x.team, x.user])).toEqual([[`connections.cleared ${provider} ${why}`, owner.team, undefined]]);
+  });
+  test("a working one's tokens are never dropped, and the daily round drops what the half-hourly one missed", async () => {
+    const { t, owner } = await ready(), a = { team: owner.team, user: owner.user, provider: "gmail" as const }, dead = await seedConnection(t, { ...a, ended: "refused" }), live = await seedConnection(t, a), before = await row(t, live);
+    vi.setSystemTime(Date.now() + 3 * DAY);
+    await t.mutation(i.connections.tidy, {}); await t.mutation(i.connections.tend, {});
+    expect((await row(t, dead))!.sealed).toBe("");
+    expect(await row(t, live)).toEqual(before);
+  });
+  test("dead ones never count against the three, and connecting one again brings its row back", async () => {
+    const { t, owner } = await ready(), dead = await seedConnection(t, { team: owner.team, user: owner.user, provider: "gmail", ended: "refused" });
+    await t.run(async (c) => { const { _id, _creationTime, ...rest } = (await c.db.get(dead))!; for (const n of [1, 2, 3, 4]) await c.db.insert("connections", { ...rest, subject: `other-${n}`, sealed: "" }); await c.db.patch(dead, { sealed: "" }); });
+    expect((await connect(t, owner))._id).toBe(dead);
+    expect(await row(t, dead)).not.toHaveProperty("ended");
+    expect((await inside(t, dead)).refresh).toBe("fake-refresh-1");
+    expect((await open(t, owner, dead)).row.id).toBe(dead);
+  });
+  test("disconnecting one whose tokens are gone asks nobody, and is unconfirmed unless Google said the permission had ended", async () => {
+    for (const [provider, code, lines] of [["gmail", "invalid_grant", 0], ["gmail", "401", 1], ["meta", "190", 1]] as const) {
+      const { t, owner } = await ready(), id = await seedConnection(t, { team: owner.team, user: owner.user, provider, ended: "refused" });
+      await t.run((c) => c.db.patch(id, { sealed: "", last: { ok: false, code, at: Date.now() } }));
+      fetched.mockClear();
+      await t.mutation(i.connections.remove, { ...at(owner), id }); await settle(t);
+      expect(await row(t, id)).toBeNull();
+      expect(fetched).not.toHaveBeenCalled();
+      expect((await audit(t)).filter((x) => x.includes("Unconfirmed"))).toHaveLength(lines);
+    }
   });
   test("a start nobody finished is swept", async () => {
     const { t, owner } = await ready();
