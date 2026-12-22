@@ -2,7 +2,7 @@
 import { cut } from "@climbos/cloud/cut";
 import { useSearchParams } from "next/navigation";
 import { useMemo, useRef, useState } from "react";
-import { builtIn, spread, chooseFace, faceOf, faceUrl, lookOf, about as summary, ids, title, BUYS, COMPANY_SIZES, INBOXES, NETWORKS, WORK_LEVELS, type Device, type English, type Income, type Media, type Need, type Persona, type Trait, type SubjectType, type Work } from "@climbos/engine";
+import { builtIn, sameMix, spread, chooseFace, faceOf, faceUrl, lookOf, about as summary, ids, title, BUYS, COMPANY_SIZES, INBOXES, NETWORKS, WORK_LEVELS, type Device, type English, type Income, type Media, type Need, type Persona, type Trait, type SubjectType, type Work } from "@climbos/engine";
 import { call, refresh, useAct } from "@/lib/call";
 import { initials, plural } from "@/lib/format";
 import Link from "next/link";
@@ -11,6 +11,7 @@ import { ChatJob, queueChat, useChatChoice } from "./chat-app";
 import { EVERYDAY, useApp, type Set, spends } from "./app";
 import { isBuiltIn, useSets } from "./sets";
 import { BasedOn, CustomerNotes } from "./visitors-notes";
+import { ComeBack, TrafficSheet } from "./people-traffic";
 import { useNoteFiles } from "@/lib/notes";
 
 /**
@@ -36,18 +37,21 @@ const blank = (): Persona => ({
 
 export function Visitors() {
   const { team, role } = useApp(), { sets, loaded: ready } = useSets(), loaded = ready && spends(role), asked = useSearchParams().get("set");
-  const [chosen, setChosen] = useState(asked ?? EVERYDAY), [find, setFind] = useState(""), [editing, setEditing] = useState<Persona | null>(null), [writing, setWriting] = useState(false), [making, setMaking] = useState(false), [asks, setAsks] = useState<"delete" | null>(null);
+  const [chosen, setChosen] = useState(asked ?? EVERYDAY), [find, setFind] = useState(""), [editing, setEditing] = useState<Persona | null>(null), [writing, setWriting] = useState(false), [making, setMaking] = useState(false), [matching, setMatching] = useState(false), [asks, setAsks] = useState<"delete" | null>(null);
   const { error, act } = useAct(), set = sets.find((s) => s.id === chosen) ?? sets[0]!;
   const shown = useMemo(() => { const q = find.trim().toLowerCase(); return set.people.filter((p) => !q || `${p.name} ${summary(p)} ${p.language} ${title("need", p.need)} ${title("device", p.device)}`.toLowerCase().includes(q)); }, [set, find]);
   /** Saves a group. Leave out what doesn't change; people null deletes the group, or restores a built-in one. */
   const save = (s: Set, change: { name?: string; about?: string; people?: Persona[] | null; hidden?: boolean }) => act(async () => {
-    await call("people.save", { team, id: s.id, name: change.name ?? s.name, ...(change.about === undefined ? {} : { about: change.about }), people: change.people === undefined ? s.people : change.people, ...(change.hidden ? { hidden: true } : {}) });
+    await call("people.save", { team, id: s.id, name: change.name ?? s.name, ...(change.about === undefined ? {} : { about: change.about }), people: change.people === undefined ? s.people : change.people, ...(change.hidden ? { hidden: true } : {}),
+      // Other people, countries or devices no longer match the group’s traffic.
+      ...(change.people && !sameMix(s.people, change.people) ? { traffic: "" } : {}) });
     refresh("runs.sets");
   });
   const put = (p: Persona) => save(set, { people: set.people.some((x) => x.id === p.id) ? set.people.map((x) => (x.id === p.id ? p : x)) : [...set.people, p] });
   return (
     <>
       <PageHeader width="max-w-[1180px]" title="People" subtitle={`${plural(set.people.length, "person", "people")} in ${set.name}`}>
+        <Button icon="globe" disabled={!loaded} onClick={() => setMatching(true)}>From your traffic</Button>
         <Button icon="sparkles" disabled={!loaded} onClick={() => setWriting(true)}>Create people</Button>
         {set.people.length >= 50 ? <Tip text="A group holds up to 50 people. Delete one first."><span tabIndex={0}><Button kind="primary" icon="plus" disabled>Add a person</Button></span></Tip> : <Button kind="primary" icon="plus" disabled={!loaded} onClick={() => setEditing(blank())}>Add a person</Button>}
       </PageHeader>
@@ -81,6 +85,7 @@ export function Visitors() {
       </div></div>
       {editing && <Editor person={editing} others={set.people.filter((p) => p.id !== editing.id).flatMap((p) => p.face ?? [])} isNew={!set.people.some((p) => p.id === editing.id)} onClose={() => setEditing(null)} onSave={async (p) => { if (await put(p)) setEditing(null); }} />}
       {writing && <Write set={set} onClose={() => setWriting(false)} onDone={(id) => { setWriting(false); setChosen(id); }} />}
+      {matching && <TrafficSheet sets={sets} from={set.id} onClose={() => setMatching(false)} onDone={(id) => { setMatching(false); setFind(""); setChosen(id); }} />}
       {making && <NewGroup from={set} onClose={() => setMaking(false)} onDone={(id) => { setMaking(false); setFind(""); setChosen(id); }} />}
       <Confirm open={asks === "delete"} title={`Delete “${set.name}”?`} text="The whole team loses this group. Reports keep the people they were made with." actions={[{ title: "Delete", danger: true, onClick: () => { setChosen(sets.find((s) => s.id !== set.id)!.id); void save(set, isBuiltIn(set.id) ? { people: [], hidden: true } : { people: null }); } }]} onClose={() => setAsks(null)} />
     </>
@@ -208,7 +213,7 @@ function Write({ set, onClose, onDone, type }: { set: Set; onClose: () => void; 
     const id = where === "here" ? set.id : crypto.randomUUID();
     // A new group from notes alone has no description yet: Claude writes one from its people, as New group does.
     const about = cut(audience.trim(), 200) || (where === "new" && people.length ? await call("people.describe", { team, people, ...forTest(type, where) }, stop.signal).catch(() => "") : "");
-    await call("people.save", where === "here" ? { team, id, name: set.name, people: [...set.people, ...people], ...(basedOn ? { basedOn } : {}) } : { team, id, name: name.trim(), about, people, ...(basedOn ? { basedOn } : {}) });
+    await call("people.save", where === "here" ? { team, id, name: set.name, people: [...set.people, ...people], traffic: "", ...(basedOn ? { basedOn } : {}) } : { team, id, name: name.trim(), about, people, ...(basedOn ? { basedOn } : {}) });
     refresh("runs.sets", "credits.balance");
     onDone(id);
   });
@@ -261,6 +266,7 @@ function Details({ set, ready, onSave }: { set: Set; ready: boolean; onSave: (na
           {set.people.length ? <Button size="small" icon="sparkles" disabled={!ready || busy} onClick={() => void describe()}>{busy ? "Writing…" : "Write for me"}</Button> : <span>Claude can describe the group once it has people.</span>}
         </div>
         <BasedOn line={set.basedOn} />
+        <ComeBack traffic={set.traffic} />
         {error && <Notice text={error} />}
       </div>
     </section>

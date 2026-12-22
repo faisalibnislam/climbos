@@ -96,6 +96,14 @@ describe("chat-app jobs", () => {
     expect(fetched).toBe(0);
   });
 
+  test("people a chat app adds to a group clear its traffic, since they weren't matched to it", async () => {
+    db.sets.push({ id: "g1", name: "Shoppers", people: "[]", count: 0 });
+    await queue(who, { kind: "visitors", audience: "Bakers in Lisbon", count: 1, set: "g1" }, "ChatGPT");
+    const r = await chatTool(who, "ChatGPT", "next_job", {}), schema = schemaOf(r.text) as { properties: { people: { items: Record<string, unknown> } } };
+    await chatTool(who, "ChatGPT", "submit_job", { ...numberOf(r.text), answer: { people: [least(schema.properties.people.items)] } });
+    expect(db.sets.at(-1)).toMatchObject({ id: "g1", count: 1, traffic: "" });
+  });
+
   test("Create visitors from customer notes: the chat app sees the cleaned notes, and the group keeps one line", async () => {
     notes.set("n1", "Customers in Porto said delivery took three weeks. Write to ana@cafe.pt");
     await queue(who, { kind: "visitors", audience: "", notes: "They pay by card.", files: ["n1"], count: 1, name: "Porto" }, "ChatGPT");

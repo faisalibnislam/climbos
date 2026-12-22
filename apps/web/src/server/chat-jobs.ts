@@ -87,7 +87,7 @@ async function apply(who: Who, input: JobInput, value: unknown): Promise<{ resul
     case "visitors": {
       const fresh = value as Persona[], all = await cloud("runs.sets", at), into = input.set ? all.find((s) => s.id === input.set) : undefined;
       const people = withFaces([...(into ? readPeople(into.people) : []), ...fresh].slice(0, MOST_PEOPLE)), id = into?.id ?? randomUUID(), name = into?.name || cut(input.name ?? "", 60) || "New group";
-      await cloud("runs.saveSet", { ...at, id, name, people: JSON.stringify(people), count: people.length, ...(input.basedOn ? { basedOn: input.basedOn } : {}) });
+      await cloud("runs.saveSet", { ...at, id, name, people: JSON.stringify(people), count: people.length, ...(input.basedOn ? { basedOn: input.basedOn } : {}), /* New people weren’t matched to the group’s traffic. */ ...(into ? { traffic: "" } : {}) });
       return { result: { set: id, name, added: fresh.length }, text: `Wrote ${fresh.length} visitors into “${name}” in climbOS.` };
     }
     case "describe": {

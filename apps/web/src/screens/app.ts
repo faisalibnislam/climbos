@@ -24,7 +24,7 @@ export const roleNote: Record<Role, string> = {
 
 /** The set everyone starts with. The Mac app uses the same id. */
 export const EVERYDAY = "built-in";
-export type Set = { id: string; name: string; /** Who they are, at most 200 characters. */ about: string; people: Persona[]; /** One line on the customer notes its people were written from. */ basedOn?: string };
+export type Set = { id: string; name: string; /** Who they are, at most 200 characters. */ about: string; people: Persona[]; /** One line on the customer notes its people were written from, or the traffic they match. */ basedOn?: string; /** The traffic they match, as `Shape` in JSON. */ traffic?: string };
 
 /** What kind of test it is. The last two send the same visitors to a second website. */
 export type Kind = "full" | "quick" | "competitor" | "versions";

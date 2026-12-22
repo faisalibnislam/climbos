@@ -79,4 +79,16 @@ describe("a group's traffic", () => {
     await save({ people: null }); await save();
     expect(await traffic()).toBe("");
   });
+  test("an empty one clears it and the line about the match; a line about something else stays", async () => {
+    const { t, who, save, traffic } = await start(), line2 = async () => (await t.query(i.runs.sets, who))[0]!.basedOn;
+    await save({ traffic: line, basedOn: "Matched to your traffic" });
+    await save({ traffic: "" });
+    expect([await traffic(), await line2()]).toEqual(["", ""]);
+    await save({ basedOn: "Written from 2 files" });
+    await save({ traffic: "" });
+    expect(await line2()).toBe("Written from 2 files");
+    await save({ traffic: line, basedOn: "Matched to your traffic" });
+    await save({ traffic: "", basedOn: "Written from 1 file" });
+    expect([await traffic(), await line2()]).toEqual(["", "Written from 1 file"]);
+  });
 });

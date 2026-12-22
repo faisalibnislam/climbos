@@ -1,6 +1,7 @@
 // Everything a signed-in browser may ask for. The Mac app shows the same pages, so it asks in the same way. `direct` goes straight to the backend, which checks who is asking.
 // `custom` needs work here first: a cookie, a check, a picture or another service.
 import { cut } from "@climbos/cloud/cut";
+import { fitsTraffic } from "@climbos/cloud/traffic";
 import { decide, open as openChat, say } from "./assistant";
 import "server-only";
 import { createHmac } from "node:crypto";
@@ -275,12 +276,13 @@ export const custom = {
     const { use } = await cloud("teams.get", { token, team: p.team });
     return await describePeople(token, p.team, list, use.people, a.request.signal, testType(p.type));
   },
-  "people.save": async (a: Ask, p: { team: Team; id: string; name: string; about?: string; people: Persona[] | null; hidden?: boolean; basedOn?: string }) => {
+  "people.save": async (a: Ask, p: { team: Team; id: string; name: string; about?: string; people: Persona[] | null; hidden?: boolean; basedOn?: string; /** The shares its people were matched to. Empty clears them. */ traffic?: string }) => {
     const list = p.people === null ? null : withFaces(people.parse(p.people) as Persona[]);
     const about = z.string().trim().max(200, "Keep the description to 200 characters.").optional().parse(p.about);
-    // The one line Create visitors gave about customer notes. Never the notes themselves.
-    const basedOn = z.string().trim().max(200).regex(/^[^\r\n]*$/).optional().parse(p.basedOn);
-    await cloud("runs.saveSet", { token: signedIn(a), team: p.team, id: p.id, name: p.name, ...(about === undefined ? {} : { about }), people: list && JSON.stringify(list), count: list?.length ?? 0, hidden: p.hidden === true || undefined, ...(basedOn ? { basedOn } : {}) });
+    // The one line about customer notes or traffic. Never the notes or the file themselves.
+    const basedOn = z.string().trim().max(200).regex(/^[^\r\n]*$/).optional().parse(p.basedOn), traffic = z.string().optional().parse(p.traffic);
+    if (traffic && !fitsTraffic(traffic)) throw new CloudError("invalid", "That traffic summary can’t be read.");
+    await cloud("runs.saveSet", { token: signedIn(a), team: p.team, id: p.id, name: p.name, ...(about === undefined ? {} : { about }), people: list && JSON.stringify(list), count: list?.length ?? 0, hidden: p.hidden === true || undefined, ...(basedOn ? { basedOn } : {}), ...(traffic === undefined ? {} : { traffic }) });
   },
 
   /** The team's own key, kept sealed. */
