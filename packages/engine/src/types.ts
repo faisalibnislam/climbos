@@ -117,7 +117,7 @@ export type AuditPage = { url: string; title: string; text: string; loadSeconds:
 export type AccessRule = { id: string; help: string; impact: string; criteria: string[]; places: number; pages: number; examples: Place[] };
 export type Audit = { pages: AuditPage[]; checks: Check[]; trust?: TrustSign[]; /** Speed per page on desktop and phone. Older reports have none. */ speed?: PageSpeed[]; /** The accessibility rules it breaks. Older reports have none. */ access?: AccessRule[]; /** The rules couldn't be tried on this website, which isn't the same as a report from before they were kept. */ accessMissed?: boolean };
 export type Finding = {
-  id: string; title: string; area: FindingArea; severity: Severity; detail: string; recommendation: string; effort: Effort; visitors: string[]; evidence: { visitor: string; step: number }[];
+  id: string; title: string; area: FindingArea; /** Every area it was found in, when several audiences' findings were joined. */ areas?: FindingArea[]; severity: Severity; detail: string; recommendation: string; effort: Effort; visitors: string[]; evidence: { visitor: string; step: number }[];
   /** A second look at the screens this finding names: do they show it? */
   shown?: "yes" | "partly" | "no"; shownWhy?: string;
   /** The problem this is, across tests of the same site, and the dates of the tests that saw it before. */

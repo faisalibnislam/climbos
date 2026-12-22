@@ -261,7 +261,7 @@ const e = s.els.get(n);
 if (!e || !e.isConnected) return null;
 const free = x => x.matches('a[href],area[href],button,input:not([type=hidden]),select,textarea,summary,[tabindex],[contenteditable]:not([contenteditable=false])') && x.tabIndex >= 0 && !x.matches(':disabled') && !x.closest('[inert]') && (!x.checkVisibility || x.checkVisibility({ visibilityProperty: true }));
 const all = (r, out) => { for (const x of r.querySelectorAll('*')) { if (out.length >= most) break; if (free(x)) out.push(x); if (x.shadowRoot) all(x.shadowRoot, out); } return out; };
-const to = x => { const h = x.matches('a,area') ? x.getAttribute('href') || '' : ''; return h && !h.trim().startsWith('#') && /^https?:/.test(x.href) ? x.href.slice(0, 2000) : ''; };
+const to = x => { const h = x.matches('a,area') ? x.getAttribute('href') || '' : ''; return h && h.trim() !== '#' && /^https?:/.test(x.href) ? x.href.slice(0, 2000) : ''; };
 return { inside: all(s.cards.get(e) || e, []).map(to), page: [...new Set(all(document, []).map(to).filter(Boolean))] };`;
 /** Presses element `n`: "keys" when it has the focus and answers to a key by itself, else a click is sent to it through the page's own events, as VoiceOver and NVDA do. */
 const PRESS = String.raw`

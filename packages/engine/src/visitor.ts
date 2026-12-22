@@ -244,7 +244,7 @@ export async function playVisit(start: Visit, t: VisitTools): Promise<Visit> {
       const heard = await reader?.listen(page);
       const events = b.takeEvents(), moved = page.url !== before.page.url;
       if (moved) step.loadSeconds = load += slower;
-      const reach = done.unreached ? otherWay(done.around, moved ? page.url : null) : "same";
+      const reach = done.unreached ? otherWay(done.around, moved ? page.url : null, before.page.url) : "same";
       if (reach !== "same") { step[reach === "none" ? "outOfReach" : "maybeOutOfReach"] = true; if (done.pressed) step.pressed = sayWhat(done.pressed); }
       await arrived(page.url, index + 1);
       await passed();

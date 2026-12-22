@@ -169,15 +169,16 @@ const place = (u: string) => u.replace(/\/(?=$|[?#])/, "");
 /** An address without a # that only leads down the same page. One that starts with #/ is a page of its own. */
 const placeOnly = (u: string) => place(u.replace(/#(?![/!]).*$/, ""));
 /**
- * Whether the keyboard has another way to what a press outside its reach did. "same": a link to where the press went, or the
- * only control in the card. "unsure": the card has other controls, and nobody can tell whether one of them does it. "none": nothing.
+ * Whether the keyboard has another way to what a press outside its reach did. "same": a link to where the press went, in the card
+ * or elsewhere on the page. "unsure": the card has other controls, and nobody can tell whether one of them does it. "none": nothing.
+ * `went` is null when the address stayed the same.
  */
-export function otherWay(around: Around | undefined, went: string | null): "same" | "unsure" | "none" {
+export function otherWay(around: Around | undefined, went: string | null, from: string): "same" | "unsure" | "none" {
   if (!around) return "none";
-  const links = new Set(around.inside.filter(Boolean).map(placeOnly)), only = around.inside.filter((x) => !x).length + links.size;
-  if (went && [...links, ...around.page.map(placeOnly)].includes(placeOnly(went))) return "same";
-  if (!only) return "none";
-  return only === 1 && (!went || !links.size) ? "same" : "unsure";
+  // Down the same page, only a link to that very part gets there. A link to the page itself doesn't.
+  const down = went !== null && placeOnly(went) === placeOnly(from), as = down ? place : placeOnly;
+  if (went !== null && [...around.inside, ...around.page].some((l) => l && as(l) === as(went))) return "same";
+  return around.inside.length ? "unsure" : "none";
 }
 
 /** What came of an action. `reading` is moving through what is read, which can't fail and presses nothing. */

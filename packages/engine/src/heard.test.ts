@@ -191,7 +191,13 @@ describe("a visit by ear", () => {
     expect(await flags({ inside: [pot], page: [pot] }, pot)).toBe("yes"); // a link to the same place
     expect(await flags({ inside: [pot], page: [pot] }, `${pot}/`)).toBe("yes");
     expect(await flags({ inside: ["", pot, ""], page: [pot] }, pot)).toBe("yes");
-    expect(await flags({ inside: [""], page: [] }, pot)).toBe("yes"); // the only control in it
+    expect(await flags({ inside: [""], page: [] }, pot)).toBe("maybe"); // its only control may be "Add to basket"
+    expect(await flags({ inside: ["https://a.com/terms"], page: [] }, null)).toBe("maybe"); // it opened a panel, and its link goes elsewhere
+    // A tab that only moved down the page: a link to the page itself doesn't get there, one to the same part does.
+    expect(await flags({ inside: [], page: ["https://a.com/"] }, "https://a.com/#reviews")).toBe("no");
+    expect(await flags({ inside: ["https://a.com/"], page: ["https://a.com/"] }, "https://a.com/#reviews")).toBe("maybe");
+    expect(await flags({ inside: [], page: ["https://a.com/#reviews"] }, "https://a.com/#reviews")).toBe("yes");
+    expect(await flags({ inside: [], page: [`${pot}#reviews`] }, pot)).toBe("yes");
     expect(await flags({ inside: [], page: [pot] }, pot)).toBe("yes"); // the same place, from a link beside it
     expect(await flags({ inside: ["https://a.com/terms"], page: [] }, pot)).toBe("maybe"); // its link goes elsewhere
     expect(await flags({ inside: ["", "", ""], page: [] }, null)).toBe("maybe"); // three buttons: which one is it?
@@ -199,7 +205,7 @@ describe("a visit by ear", () => {
     expect(await flags({ inside: [], page: [] }, pot)).toBe("no");
     expect(await flags(undefined, pot)).toBe("no");
     expect((await card({ inside: ["", ""], page: [] }, null)).pressed).toBeTruthy();
-    expect(await card({ inside: [""], page: [] }, null)).not.toHaveProperty("pressed");
+    expect(await card({ inside: [pot], page: [] }, pot)).not.toHaveProperty("pressed");
   });
   it("words need the keyboard, so a field that never takes it says so after a press", async () => {
     const { did, told } = await play({ snapshot: SNAPSHOT, unreachable: ["e15"] }, [act("type", { count: 11, text: "ann" }), leave]);

@@ -28,6 +28,18 @@ test("a problem two audiences met is one finding with everyone who met it", () =
   const parts = [part("Students", "screenReader", [{ title: "Same", problem: "p1" }]), part("Parents", "screenReader", [{ title: "Same again", problem: "p2" }])];
   expect(mergedRun(parts, "equal", [["p1", "p2"]]).analysis!.findings.map((f) => f.visitors)).toEqual([[`1-${first}`, `2-${first}`]]);
 });
+test("a joined problem keeps every area it was found in", () => {
+  const parts = [part("Students", "screenReader", [{ problem: "p1", area: "trust", severity: "critical" }]), part("Parents", "screenReader", [{ problem: "p1", severity: "low" }])], m = mergedRun(parts);
+  expect(m.analysis!.findings.map((f) => [f.area, f.areas])).toEqual([["trust", ["trust", "accessibility"]]]);
+  expect(accessReport(m)!.people.map((p) => p.hit)).toEqual([2]);
+});
+test("a first audience without an analysis doesn't take the others' findings with it", () => {
+  const parts = [part("Students", "none", []), part("Parents", "screenReader", [{ title: "Silent button" }])];
+  delete parts[0]!.run.analysis;
+  expect(mergedRun(parts).analysis!.findings.map((f) => [f.title, f.visitors])).toEqual([["Silent button", [`2-${first}`]]]);
+  delete parts[1]!.run.analysis;
+  expect(mergedRun(parts).analysis).toBeUndefined();
+});
 test("the accessibility file covers every audience, whichever comes first", () => {
   const parts = [part("Students", "none", []), part("Parents", "screenReader", [{ title: "Silent button" }])], m = mergedRun(parts), r = accessReport(m)!;
   expect(r.criteria.map((c) => [c.id, c.items[0]!.examples])).toEqual([["2.1.1", [expect.stringContaining("button “Parents”")]]]);

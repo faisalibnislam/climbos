@@ -45,6 +45,7 @@ const pages: Record<string, string> = {
 <div class=c onclick="document.title='x'"><p>Three ways</p><button>A</button><button>B</button><button>C</button></div>
 <div class=c onclick="location.href='/pot'"><p>Alone</p><h4>More words</h4></div>
 <div class=c onclick="location.href='/pot'"><p>Hidden and off</p><h4>Words</h4><button disabled>Off</button><a href=/pot style="display:none">No</a><a href=/pot tabindex=-1>Skipped</a></div>
+<div class=c onclick="document.title=1"><p>Parts of the page</p><a href="#more">More</a><a href="#">Top</a></div>
 <label><span class=c>Small</span><input type=radio name=s></label>
 <table><tr class=c onclick="location.href='/pot'"><td>Row pot</td><td><a href=/pot>Open</a></td></tr></table>`,
   "/menus": `<title>Menus</title><div role=menu id=m tabindex=0 aria-label=Edit aria-activedescendant=m1><div role=menuitem id=m1>Copy</div><div role=menuitem id=m2>Paste</div></div>
@@ -178,6 +179,8 @@ describe("what is pressed", () => {
     expect(await look("Alone")).toEqual([null, []]);
     expect(await look("Hidden and off")).toEqual([null, []]);
     expect((await b.around(named(items, "Alone").ref!))!.page).toContain(at("/pot"));
+    // A link down the same page is an address too. One that only says # is not.
+    expect((await b.around(named(items, "Parts of the page").ref!))!.inside).toEqual([at("/cards#more"), ""]);
     // The words of a label press the radio they belong to, which the keyboard reaches.
     expect(await b.focusOn(named(items, "Small").ref!)).toBe(true);
     expect(await look("Row pot")).toEqual([null, [at("/pot")]]);

@@ -84,7 +84,8 @@ function whereOf(c: Check, pages: { url: string }[]): string {
   return c.id === "keys" || c.id === "zoom" ? ` On the home page, ${home}.` : pages.length === 1 ? ` On ${home}, the only page checked.` : "";
 }
 
-export function accessReport(run: Run): AccessReport | null {
+/** `maker` is who the report says made it. */
+export function accessReport(run: Run, maker = "climbOS"): AccessReport | null {
   const { audit } = run;
   if (!audit || run.setup.subject) return null;
   const found = new Map<string, AccessReport["criteria"][number]>();
@@ -126,7 +127,7 @@ export function accessReport(run: Run): AccessReport | null {
   if (pictures.size) add("1.1.1", "warning", { title: "Pictures read out without a description", detail: `${plural(pictures.size, "picture")} had no description to read out. ${silent}`, examples: listed([...pictures]), places: [] });
 
   const passed = ORDER.filter((id) => !found.has(id) && own.some((c) => c.result === "pass" && OWN[c.id]!.includes(id)) && !own.some((c) => (c.result === "fail" || c.result === "warning") && OWN[c.id]!.includes(id)));
-  const people = (run.analysis?.findings ?? []).filter((f) => f.area === "accessibility").flatMap((finding) => {
+  const people = (run.analysis?.findings ?? []).filter((f) => (f.areas ?? [f.area]).includes("accessibility")).flatMap((finding) => {
     const who = finished.filter((v) => finding.visitors.includes(v.id));
     return who.length ? [{ finding, needs: [...new Set(who.map((v) => title("need", v.persona.need)))], hit: who.length }] : [];
   });
@@ -137,8 +138,8 @@ export function accessReport(run: Run): AccessReport | null {
     "The size of things to tap is in the test’s technical checks and not here, because its WCAG rule has exceptions a program can’t judge.",
     audit.checks.some((c) => c.id === "keys" || c.id === "zoom") ? "The walk with the Tab key and the zoom to 400% covered the home page only." : "Nobody walked through the pages with the Tab key or zoomed in to 400%.",
     ...(!readers.length ? ["Nobody in this test used a screen reader, so nothing here comes from listening to the pages."] : [
-      ...(long.size ? [`climbOS reads only the start of a very long page. The rest of ${long.size === 1 ? "this page" : "these pages"} wasn’t read out to anyone: ${listed([...long]).join("; ")}.`] : []),
-      "Some things that take a click look like plain text to a program, because neither the element nor the mouse pointer over it says so. climbOS read those out as words, and the people in this test couldn’t press them. Try each thing you can click with a real screen reader.",
+      ...(long.size ? [`${maker} reads only the start of a very long page. The rest of ${long.size === 1 ? "this page" : "these pages"} wasn’t read out to anyone: ${listed([...long]).join("; ")}.`] : []),
+      `Some things that take a click look like plain text to a program, because neither the element nor the mouse pointer over it says so. ${maker} read those out as words, and the people in this test couldn’t press them. Try each thing you can click with a real screen reader.`,
       "Parts of a page that its code closes off from other programs (closed shadow roots) may not have been read out.",
       "Names were worked out the way browsers do it. VoiceOver, NVDA and other screen readers can say some of them differently.",
     ]),
@@ -154,27 +155,28 @@ const WORD = { problem: "Problem", warning: "Could be better" } as const;
 
 /** The report as one page, with no script and nothing loaded from outside. Empty when the test has none. A branded one never names climbOS. */
 export function accessHtml(run: Run, brand?: Brand | null): string {
-  const r = accessReport(run);
+  const maker = brand ? brand.company || "this test" : "climbOS", r = accessReport(run, maker);
   if (!r) return "";
-  const maker = brand?.company || "this test", e = (s: string) => escapeHtml(brand ? s.replaceAll("climbOS", () => maker) : s);
+  // Words from the page under test stay as they are, whatever they name: those go through `page`.
+  const page = escapeHtml, e = (s: string) => escapeHtml(brand ? s.replaceAll("climbOS", () => maker) : s);
   const day = new Intl.DateTimeFormat("en-US", { dateStyle: "long", timeZone: "UTC" }).format(new Date(r.tested.date)), everyone = r.took.reduce((n, t) => n + t.count, 0);
   const section = (heading: string, note: string, body: string) => `<section class="rf-block part"><h2>${e(heading)}</h2>${note && `<p class=rf-note>${e(note)}</p>`}${body}</section>`;
-  const list = (all: string[]) => (all.length ? `<ul class=examples>${all.map((x) => `<li>${e(x)}</li>`).join("")}</ul>` : "");
-  const item = (i: AccessItem) => `<li><b>${e(i.title)}</b><br>${e(i.detail)}${i.places.length ? i.places.map((p) => `<div class=place><span class=muted>${e(p.page)}</span><br><code>${e(p.selector)}</code><pre>${e(p.snippet)}</pre></div>`).join("") : list(i.examples)}</li>`;
+  const list = (all: string[]) => (all.length ? `<ul class=examples>${all.map((x) => `<li>${page(x)}</li>`).join("")}</ul>` : "");
+  const item = (i: AccessItem) => `<li><b>${e(i.title)}</b><br>${e(i.detail)}${i.places.length ? i.places.map((p) => `<div class=place><span class=muted>${page(p.page)}</span><br><code>${page(p.selector)}</code><pre>${page(p.snippet)}</pre></div>`).join("") : list(i.examples)}</li>`;
   const rule = (id: string) => `${id} ${CRITERIA[id]!.name} (level ${CRITERIA[id]!.level})`;
   const quotes = (f: Finding) => f.evidence.flatMap((ev) => {
     const v = withNeed(run).find((x) => x.id === ev.visitor), s = v?.steps[ev.step];
-    return v && s?.act.comment.trim() ? [`<blockquote>“${e(s.act.comment)}”<span class=muted>${e([v.persona.name, title("need", v.persona.need), ...(r.audiences.length > 1 && v.audience ? [v.audience] : []), `on ${pageOf(s)}`].join(", "))}</span>${s.heard ? `<details><summary>What the screen reader read</summary><pre>${e(s.heard)}</pre></details>` : ""}</blockquote>`] : [];
+    return v && s?.act.comment.trim() ? [`<blockquote>“${e(s.act.comment)}”<span class=muted>${page([v.persona.name, title("need", v.persona.need), ...(r.audiences.length > 1 && v.audience ? [v.audience] : []), `on ${pageOf(s)}`].join(", "))}</span>${s.heard ? `<details><summary>What the screen reader read</summary><pre>${page(s.heard.replace(/^climbOS/m, () => maker))}</pre></details>` : ""}</blockquote>`] : [];
   }).slice(0, 3).join("");
 
   const problems = `${r.full ? "" : `<p class=caution>${e(r.missed ? MISSED : NOT_FULL)}</p>`}${r.criteria.length ? r.criteria.map((c) => `<article><h3>${e(rule(c.id))} <span class="res ${c.result === "problem" ? "fail" : "warning"}">${WORD[c.result]}</span></h3><ul class=items>${c.items.map(item).join("")}</ul></article>`).join("") : "<p>The checks that were run found nothing. That doesn’t show there is nothing to find.</p>"}`;
   const felt = !everyone ? "<p>Nobody in this test had an access need.</p>" : r.people.length ? r.people.map((p) => `<article><h3>${e(p.finding.title)}</h3><p class=muted>${e(`${p.hit} of ${everyone} simulated ${everyone === 1 ? "person" : "people"} with an access need: ${p.needs.join(", ")}`)}</p><p>${e(p.finding.detail)}</p>${quotes(p.finding)}<p class=fix><b>Fix</b>${e(p.finding.recommendation)}</p></article>`).join("") : "<p>None of them ran into an accessibility problem that made it into the findings. Real people still might.</p>";
   const head = brand ? `<div class=brand>${brand.logo ? `<img alt="${escapeHtml(brand.company)}" src="${escapeHtml(brand.logo)}">` : `<b>${escapeHtml(brand.company)}</b>`}</div>` : "";
   const foot = brand ? [brand.footer || brand.company, brand.website].filter(Boolean).map(escapeHtml).join(" · ") : "Made with climbOS";
-  return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'"><title>${e(`Accessibility report: ${run.setup.url}`)}</title><style>${vars}${figureCss}${pageCss}${css}${brandCss(brand)}</style></head><body><main class=rf>${head}<h1>Accessibility report</h1><p>${escapeHtml(run.setup.url)}<br><span class=muted>${e(`${day} · ${plural(r.tested.pages, "page")} checked${r.audiences.length ? ` · ${r.audiences.length > 1 ? "Audiences" : "Audience"}: ${r.audiences.join(", ")}` : ""}`)}</span></p><p class=caution>${e(NOT_CONFORMANCE)}</p>${
+  return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'"><title>${page(`Accessibility report: ${run.setup.url}`)}</title><style>${vars}${figureCss}${pageCss}${css}${brandCss(brand)}</style></head><body><main class=rf>${head}<h1>Accessibility report</h1><p>${escapeHtml(run.setup.url)}<br><span class=muted>${e(`${day} · ${plural(r.tested.pages, "page")} checked${r.audiences.length ? ` · ${r.audiences.length > 1 ? "Audiences" : "Audience"}: ${r.audiences.join(", ")}` : ""}`)}</span></p><p class=caution>${e(NOT_CONFORMANCE)}</p>${
     section("Problems by WCAG rule", "Facts about the pages, from the checks and from what a screen reader met during the visits. Numbers and names are from WCAG 2.2, levels A and AA.", problems)}${
     section("What people with access needs ran into", everyone ? `What simulated people said and did, kept apart from the facts above. Finished their visit: ${r.took.map((t) => `${t.need} ${t.count}`).join(", ")}.` : "", felt)}${
     section("Rules that passed", "The checks for these found nothing wrong. Each check covers part of its rule, so the rest of the rule may still be broken.", r.passed.length ? `<ul class=dots>${r.passed.map((id) => `<li>${e(rule(id))}</li>`).join("")}</ul>` : "<p>None.</p>")}${
-    section("Not checked", "", `<ul class=dots>${r.notChecked.map((n) => `<li>${e(n)}</li>`).join("")}</ul><p class=last>Simulated people don’t replace a test with people who use a screen reader or another aid every day. Nothing here says whether a law is met.</p>`)}<footer>${foot}</footer></main></body></html>`;
+    section("Not checked", "", `<ul class=dots>${r.notChecked.map((n) => `<li>${page(n)}</li>`).join("")}</ul><p class=last>Simulated people don’t replace a test with people who use a screen reader or another aid every day. Nothing here says whether a law is met.</p>`)}<footer>${foot}</footer></main></body></html>`;
 }
 const css = `.part .last{margin-top:14px}h1{margin:0 0 8px;font-size:28px;line-height:1.2}.part article{padding:4px 0 12px}.items{padding-left:18px;margin:0;display:grid;gap:14px}.part h3 .res{margin-left:8px;font-size:13px}.place{margin-top:8px;overflow-wrap:anywhere}pre{margin:6px 0 0;padding:10px 12px;border-radius:8px;background:var(--tint);white-space:pre-wrap;overflow-wrap:anywhere;font:12px/1.5 ui-monospace,Menlo,monospace}code{font:12px ui-monospace,Menlo,monospace}`;

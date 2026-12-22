@@ -20,7 +20,7 @@ const LOOKS: Partial<Record<SubjectType, Look>> = {
   prototype: { title: "Prototype", note: "Visitors click through a design before it is built", short: "A design to click", icon: "pen-ruler", shows: "pictures or a PDF of the screens" },
   deck: { title: DOC_TITLES.deck, note: "Readers flip through your slides", short: "Flipped through", icon: "presentation-screen", shows: DOC_SHOWS.deck },
   proposal: { title: DOC_TITLES.proposal, note: "People with a say in the decision read it", short: "Read for a decision", icon: "file-signature", shows: DOC_SHOWS.proposal },
-  onePager: { title: DOC_TITLES.onePager, note: "Readers skim it for half a minute", short: "Skimmed in seconds", icon: "file", shows: DOC_SHOWS.onePager },
+  onePager: { title: DOC_TITLES.onePager, note: "Readers skim it for half a minute", short: "Skimmed quickly", icon: "file", shows: DOC_SHOWS.onePager },
   pressRelease: { title: "Press release", note: "Journalists find it in their inbox", short: "Sent to journalists", icon: "tower-broadcast", shows: ".eml or .html files, or pasted text" },
   jobPost: { title: "Job post", note: "Job seekers meet it among other posts", short: "On a job site", icon: "briefcase" },
 };

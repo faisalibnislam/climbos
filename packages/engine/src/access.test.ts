@@ -140,6 +140,21 @@ describe("what a screen reader visit finds about the page", () => {
   });
 });
 
+describe("areas and brands", () => {
+  test("a problem that another audience filed under accessibility is in the file", () => {
+    const [a] = ids(base), run = runWith({ needs: ["screenReader"], findings: [{ area: "trust", areas: ["trust", "accessibility"], visitors: [a!] }] });
+    expect(E.accessReport(run)!.people).toHaveLength(1);
+  });
+  test("a branded file leaves the page's own words alone", () => {
+    const name = "climbOS Shop", heard = `Page: “${name}”. ${E.MOST_HEARD} items or more; you are hearing 1 to 40.\n1 button “Ask climbOS”\nclimbOS reads no further than this. The page goes on.`, [a] = ids(base);
+    const run = runWith({ needs: ["screenReader"], checks: [check("alt", "fail", { detail: "climbOS saw it.", places: [{ page: HOST, selector: "#climbOS", snippet: "<img title=climbOS>" }] })], steps: [{ outOfReach: true, pressed: "button “Ask climbOS”", pageTitle: name, heard }], findings: [{ visitors: [a!], evidence: [{ visitor: a!, step: 0 }] }] });
+    const said = E.accessHtml(run, { company: "Lark", color: "#123456", website: "", footer: "" });
+    for (const kept of ["#climbOS", "&lt;img title=climbOS&gt;", "button “Ask climbOS”, on “climbOS Shop” (/shop)", "Page: “climbOS Shop”", "1 button “Ask climbOS”", "Lark saw it.", "\nLark reads no further", "Lark reads only the start of a very long page"]) expect(said).toContain(kept);
+    // Outside the page's words it is never named.
+    expect(said.replaceAll(name, "").replaceAll("Ask climbOS", "").replaceAll("#climbOS", "").replaceAll("title=climbOS", "")).not.toContain("climbOS");
+  });
+});
+
 describe("what people ran into", () => {
   const needs: E.Persona["need"][] = ["screenReader", "lowVision", "none"];
   test("counts only people with an access need", () => {
