@@ -11,19 +11,19 @@ export type Look = "apps" | "videos";
 const MOST = { title: 70, by: 40, line: 60, category: 40, body: 600 };
 /** Fewer written items than this and the built-in ones are used. */
 const LEAST = 4;
-/** How many of the built-in apps are picked for what was searched. The rest are a mix, as real results are. */
+/** How many of the built-in ones are picked for what was searched, or for a video's topic. The rest are a mix, as real results are. */
 const NEAR = 4;
 
 const named = (names: string[]) => new RegExp(String.raw`(?<![\p{L}\p{N}])(?:${names.join("|")})(?![\p{L}\p{N}])`, "u");
 /** Real stores, assistants, apps and channels that REAL_BRANDS doesn't hold. They count as written here, capitals included. */
 const REAL = named([
   "App Store", "Google Play", "Play Store", "Gemini", "Copilot", "Perplexity", "Siri", "Alexa", "Android", "iPhone", "iPad", "iCloud", "Vimeo", "Twitch", "Telegram", "Discord", "Duolingo", "Babbel", "Busuu", "Memrise", "Quizlet", "Anki", "Headspace", "Strava",
-  "MyFitnessPal", "Fitbit", "Garmin", "Peloton", "Noom", "Todoist", "TickTick", "Evernote", "Goodnotes", "Obsidian", "OneNote", "YNAB", "Venmo", "Revolut", "Monzo", "Splitwise", "Rocket Money", "NerdWallet", "PocketGuard", "Goodbudget", "Robinhood", "Coinbase", "AllTrails", "Komoot", "Citymapper", "Waze",
+  "MyFitnessPal", "Fitbit", "Garmin", "Peloton", "Noom", "Todoist", "TickTick", "Evernote", "Goodnotes", "Obsidian", "OneNote", "YNAB", "Venmo", "Revolut", "Monzo", "Splitwise", "Rocket Money", "NerdWallet", "PocketGuard", "Goodbudget", "Expensify", "Zelle", "Cash App", "Truebill", "Simplifi", "Bitwarden", "LastPass", "1Password", "Dashlane", "EveryDollar", "Mvelopes", "Monarch Money", "Quicken", "Credit Karma", "Experian", "Honeydue", "Mobills", "Afterpay", "SoFi", "Betterment", "Wealthfront", "Nubank", "Paytm", "PhonePe", "GCash", "Robinhood", "Coinbase", "AllTrails", "Komoot", "Citymapper", "Waze",
   "Snapseed", "VSCO", "Lightroom", "Photoshop", "CapCut", "InShot", "Shazam", "SoundCloud", "Audible", "Kindle", "Goodreads", "Coursera", "Udemy", "Khan Academy", "Skillshare", "Roblox", "Minecraft", "Fortnite", "Candy Crush", "Wordle", "Tinder", "Lyft", "DoorDash", "Instacart", "AccuWeather",
   "MrBeast", "Veritasium", "Kurzgesagt", "Vsauce", "Mark Rober", "PewDiePie", "MKBHD", "Marques Brownlee", "Linus Tech Tips", "Tasty", "Bon Appétit", "Babish", "Joshua Weissman", "Ali Abdaal", "Crash Course", "TED-Ed", "National Geographic", "Vox", "Buzzfeed", "BuzzFeed", "Yoga With Adriene", "Bob Ross",
 ]);
 /** Real apps called by an everyday word. Only a whole name is one: "keep calm" is fine, an app called "Calm" isn't. */
-const EVERYDAY = new Set("calm signal mint zoom bear things strong forest flo hevy finch threads tasks notes chrome maps messenger blinkist mimo nike".split(" "));
+const EVERYDAY = new Set("calm signal mint zoom bear things strong forest flo hevy finch threads tasks notes chrome maps messenger blinkist mimo nike chime acorns wise cleo affirm plum".split(" "));
 /** Who someone is or what they earn is never said on a shelf. The short words mean something else in other languages, so those count in English only. */
 const WHO = /\b(?:wom[ae]n|girls?|females?|lad(?:y|ies)|gentlem[ae]n|mums?|mommy|mothers?|fathers?|husbands?|wife|wives|boyfriends?|girlfriends?|incomes?|salar(?:y|ies)|wages?|pa(?:yday|ychecks?))(?![\p{L}])/iu, WHO_ENGLISH = /\b(?:m[ae]n|males?|boys?|moms?|dads?|s?he|hers?|his|him|(?:her|him)self)\b/i;
 
@@ -64,13 +64,13 @@ const tokens = (text: string) => text.toLowerCase().match(/[\p{L}\p{N}]{3,}/gu) 
 /** "Workouts" is about a workout, but "car" isn't about care. */
 const meets = (a: string, b: string) => a === b || (Math.min(a.length, b.length) >= 4 && (a.startsWith(b) || b.startsWith(a)));
 
-/** Made-up apps or videos, picked the same way every time for the same seed. Apps lean to what was searched for. */
+/** Made-up apps or videos, picked the same way every time for the same seed. They lean to what was searched for, or to the tested video's topic. */
 export function bankShelf(look: Look, term: string, seed: string, n = SHELF_OTHERS): OtherItem[] {
   const rand = mulberry32(hash(`shelf:${look}:${seed}`)), pool = BANK[look].map((x) => ({ item: x as OtherItem & { words?: string }, near: 0 }));
   for (let i = pool.length - 1; i > 0; i--) { const j = Math.floor(rand() * (i + 1)); [pool[i], pool[j]] = [pool[j]!, pool[i]!]; }
   const asked = [...new Set(tokens(term))];
   for (const p of pool) { const about = tokens(`${p.item.words ?? ""} ${p.item.category}`); p.near = asked.filter((t) => about.some((w) => meets(t, w))).length; }
-  const picked = look === "apps" ? pool.filter((p) => p.near > 0).sort((a, b) => b.near - a.near).slice(0, NEAR) : [], rest = pool.filter((p) => !picked.includes(p));
+  const picked = pool.filter((p) => p.near > 0).sort((a, b) => b.near - a.near).slice(0, NEAR), rest = pool.filter((p) => !picked.includes(p));
   // Two of the same drawing side by side would look made up, so those come last.
   const used = new Set(picked.map((p) => p.item.draw)), fresh = rest.filter((p) => !used.has(p.item.draw) && used.add(p.item.draw));
   return [...picked, ...fresh, ...rest.filter((p) => !fresh.includes(p))].slice(0, n).map(({ item: { words: _, ...x } }) => x);

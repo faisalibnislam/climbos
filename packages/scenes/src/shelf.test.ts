@@ -63,11 +63,14 @@ describe("the results of an app search", () => {
   });
   it("is free all round for a free app, and one of several prices for one that costs money", () => {
     expect(rows(store().html).map((r) => said(r, "price"))).toEqual(Array(8).fill("Free"));
-    for (const price of ["$4.99", "4,99 €", "¥600", "£2.99 a month"]) {
+    for (const price of ["$4.99", "4,99 €", "¥600", "£2.99 a month", "$1,999.00", "€1.299,00", "1 299,00 €", "1\u00a0299,00\u00a0€", "₹1,29,999.00", "CHF 1’250.50", "$2,400"]) {
       const all = rows(store(app({}, { price })).html).slice(1).map((r) => said(r, "price")), paid = all.filter((p) => p !== "Free");
       expect(paid.length, price).toBeGreaterThanOrEqual(3); expect(paid.length, price).toBeLessThanOrEqual(5);
-      for (const p of paid) expect(p.replace(/[\d.,]+/g, "#"), price).toBe(price.replace(/[\d.,]+/g, "#"));
+      for (const p of paid) expect(p.replace(/\d(?:[\d., \u00a0’]*\d)?/g, "#"), price).toBe(price.replace(/\d(?:[\d., \u00a0’]*\d)?/g, "#"));
       expect(new Set(paid).size, price).toBeGreaterThan(1);
+      // The same decimals, and the same mark between the thousands.
+      const cents = (t: string) => /[.,]\d\d(?![\d.,])/.exec(t)?.[0], mark = (t: string) => /\d([., \u00a0’])\d{3}/.exec(t)?.[1];
+      for (const p of paid) { expect(cents(p), `${price}: ${p}`).toBe(cents(price)); if (mark(p)) expect(mark(p), `${price}: ${p}`).toBe(mark(price)); }
     }
   });
   it("cuts the tested line to the length of the longest other one", () => {
@@ -187,6 +190,22 @@ describe("what a video app suggests", () => {
     expect(page(s, SHELF.sound)).toContain("Hello there");
     expect(page(suggested(), SHELF.sound)).toContain("You can’t make out any words.");
   });
+  it("has others with no words in their sound, and others with more to read", () => {
+    for (let k = 0; k < 20; k++) {
+      const s = suggested(video({}, { seed: `q${k}` })), at = [1, 2, 3, 4, 5, 6, 7].map((n) => `${SHELF.other}${n}`), quiet = at.filter((p) => page(s, `${p}/watch/sound`).includes("You can’t make out any words."));
+      expect(quiet.length).toBeGreaterThanOrEqual(2); expect(quiet.length).toBeLessThanOrEqual(3);
+      for (const p of quiet) expect(page(s, `${p}/watch/sound`)).not.toContain("What is said");
+      const more = at.filter((p) => s.files.has(`${p}/more`)).length;
+      expect(more, `q${k}`).toBeGreaterThan(0); expect(more, `q${k}`).toBeLessThan(7);
+      sound(s);
+    }
+  });
+  it("never lets a video speak that says it has no talking", () => {
+    for (const x of BANK.videos.filter((v) => /no (?:talking|voice)/i.test(v.body))) {
+      const s = scene(video(), VIDEO_FILES, "desktop", undefined, undefined, { place: 1, others: [...seven().slice(0, 6), { ...x, category: "" }] });
+      expect(page(s, `${SHELF.other}7/watch/sound`), x.title).toContain("You can’t make out any words.");
+    }
+  });
   it("says so without an opening, for every video alike", () => {
     for (const [s, files] of [[noClip(), [THUMB]], [video(), [THUMB]], [video(), [THUMB, frame(0, { late: true, bytes: new Uint8Array() })]]] as const) {
       const got = suggested(s, 1, [...files]);
@@ -231,18 +250,18 @@ it("no page names a real store, app or maker, a gender or an income", () => {
 });
 
 describe("the built-in apps and videos", () => {
-  it("are 24 of each, whole, made up and within the limits a written one has", () => {
+  it("are 24 apps and 32 videos, whole, made up and within the limits a written one has", () => {
     for (const look of ["apps", "videos"] as const) {
       const all = BANK[look];
-      expect(all).toHaveLength(24);
-      expect(new Set(all.map((x) => x.title)).size).toBe(24); expect(new Set(all.map((x) => x.by)).size).toBe(24);
+      const many = look === "apps" ? 24 : 32; expect(all).toHaveLength(many);
+      expect(new Set(all.map((x) => x.title)).size).toBe(many); expect(new Set(all.map((x) => x.by)).size).toBe(many);
       for (const x of all) {
         const t = `${x.title} ${x.by} ${x.line} ${x.category} ${x.body}`;
         expect(namesBrand(t, ""), x.title).toBe(false); expect(t).not.toMatch(REAL); expect(t).not.toMatch(GENDER); expect(t).not.toMatch(INCOME);
         expect(DRAWINGS).toContain(x.draw); expect(x.category !== "").toBe(look === "apps");
       }
       // In fours, since a written shelf needs that many.
-      for (let i = 0; i < 24; i += 4) expect(fitShelf(all.slice(i, i + 4), look, { title: "", by: "" })).toHaveLength(4);
+      for (let i = 0; i < many; i += 4) expect(fitShelf(all.slice(i, i + 4), look, { title: "", by: "" })).toHaveLength(4);
     }
   });
   it("are the same for the same seed, and others for another", () => {
@@ -260,6 +279,15 @@ describe("the built-in apps and videos", () => {
       expect(bankShelf("apps", "Workouts at home", seed).some((x) => x.title === "Liftnote")).toBe(true);
     }
   });
+  it("lean to videos on the tested one's topic, and never all of them", () => {
+    const near: [string, RegExp][] = [["money habits", /money|budget|bill|spend/i], ["Baking for beginners", /loaf|cake|bak/i], ["bike repair", /tyre|bike/i], ["gardening", /garden|plant/i], ["learning languages", /language/i], ["productivity at work", /work|desk|week|email|inbox/i]];
+    for (const [topic, about] of near) for (const seed of ["one", "two", "three", "four"]) {
+      const got = bankShelf("videos", topic, seed).filter((x) => about.test(`${x.title} ${x.line} ${x.body}`));
+      expect(got.length, `${topic} ${seed}`).toBeGreaterThan(0); expect(got.length, `${topic} ${seed}`).toBeLessThan(7);
+    }
+    expect(shelfOf(video()).others.some((x) => /money|budget|bill|spend/i.test(x.title))).toBe(true);
+    for (const x of BANK.videos) expect(x.words, x.title).toMatch(/^[a-z ]{10,}$/);
+  });
 });
 
 describe("written items", () => {
@@ -271,6 +299,11 @@ describe("written items", () => {
     const bad: Partial<OtherItem>[] = [{ title: " " }, { title: "\u200b" }, { by: "" }, { title: "tidewell" }, { by: "TIDEWELL WORKS" }, { title: "Tidewell: Bills" }, { title: "x".repeat(71) }, { by: "x".repeat(41) }, { line: "x".repeat(61) }, { body: "x".repeat(601) }, { category: "" }, { category: "x".repeat(41) }, { title: 4 as never }, { body: "Ask Siri to add a bill." }, { title: "Duolingo Buddy" }, { by: "Headspace" }, { body: "Made for busy women." }, { body: "Enter your salary first." }, { title: "Pellowick 1" }];
     for (const b of bad) expect(fitShelf(seven((n) => (n === 3 ? b : {})), "apps", own), JSON.stringify(b)).toHaveLength(6);
     for (const raw of [null, "x", {}, [], [null, 1, "a"], seven().slice(0, 3)]) expect(fitShelf(raw, "apps", own)).toBeNull();
+  });
+  it("name no finance app that exists", () => {
+    for (const name of ["Expensify", "Zelle", "Cash App", "Truebill", "Simplifi", "Bitwarden", "Credit Karma", "EveryDollar", "Monarch Money", "Afterpay", "SoFi"]) for (const b of [{ title: name }, { by: `${name} Inc` }, { body: `Works well with ${name}.` }]) expect(fitShelf(seven((n) => (n === 3 ? b : {})), "apps", own), JSON.stringify(b)).toHaveLength(6);
+    for (const name of ["Chime", "Acorns", "Wise", "Cleo"]) expect(fitShelf(seven((n) => (n === 3 ? { title: name } : {})), "apps", own), name).toHaveLength(6);
+    expect(fitShelf(seven((n) => (n === 3 ? { body: "A chime tells you a bill is due. It simplifies your cash. A wise way to save." } : {})), "apps", own)).toHaveLength(7);
   });
   it("keep one with an unknown drawing, and get one from its name", () => {
     const got = fitShelf(seven((n) => (n === 2 ? { draw: "dragon", tone: -4 } : n === 3 ? { draw: "toString" } : {})), "apps", own)!;

@@ -93,8 +93,13 @@ const mixer = (seed: string) => {
   const mixed = <T>(from: T[]): T[] => { const all = [...from]; for (let i = all.length - 1; i > 0; i--) { const j = between(0, i); [all[i], all[j]] = [all[j]!, all[i]!]; } return all; };
   return { between, mixed };
 };
-/** A price near this one, written the same way. One that ends in .99 still does. */
-const like = (price: string, by: number) => (/\d[., '’]\d{3}/.test(price) || !/\d[.,]\d\d(?!\d)/.test(price) ? near(price, by) : price.replace(/(\d+)([.,]\d\d)(?!\d)/g, (_, n: string, rest: string) => `${Math.max(1, Math.round((Number(n) + 1) * by)) - 1}${rest}`));
+const PRICED = /(\d{1,3}(?:[., '’\u00a0\u202f]\d{2,3})*[., '’\u00a0\u202f]\d{3}|\d+)([.,]\d\d)?(?!\d)/g;
+/** A price near this one, written the same way: its marks between the thousands and its decimals. One that ends in .99 still does. */
+function like(price: string, by: number): string {
+  if (![...price.matchAll(PRICED)].some(([, n, cents]) => cents || /\D/.test(n!))) return near(price, by);
+  const rupees = /₹|\binr\b|\brs\b/i.test(price) ? "₹" : "";
+  return price.replace(PRICED, (all, n: string, cents = "") => (/\D/.test(n) ? near(rupees + n, by).slice(rupees.length) + cents : cents ? `${Math.max(1, Math.round((Number(n) + 1) * by)) - 1}${cents}` : all));
+}
 /** What the other apps cost. All are free around a free one. Around one that costs money some do too, so its price isn't the only one. */
 function pricesFor(own: string, seed: string): string[] {
   if (!/[1-9]/.test(own)) return Array<string>(SHELF_OTHERS).fill(own);
@@ -104,6 +109,13 @@ function pricesFor(own: string, seed: string): string[] {
 function lengthsFor(seed: string): number[] {
   const { between, mixed } = mixer(`lengths:${seed}`);
   return mixed([between(12, 24), between(27, 43), between(46, 59), between(130, 290), between(320, 530), between(560, 880), between(1080, 2800)]);
+}
+
+/** Which of the other videos have no words in their sound: two or three, those that say so first. A tested clip without speech is then not the only one. */
+function quietOf(others: OtherItem[], seed: string): Set<number> {
+  const { between, mixed } = mixer(`quiet:${seed}`), says = (i: number) => Number(/\bno (?:talking|voice)\b/i.test(others[i]!.body));
+  const all = mixed(others.map((_, i) => i)).sort((a, b) => says(b) - says(a));
+  return new Set(all.slice(0, Math.max(between(2, 3), all.filter(says).length)));
 }
 
 /** A still: its second, its picture (null when it took too long to draw), the caption that shows then and what is said. */
@@ -151,12 +163,12 @@ export function shelfScene(subject: Subject, files: SceneFile[], device: Device,
   };
   // The others' pictures have the shape of the tested listing's.
   const first = out.get("/f/shot/1"), size = first && pictureSize(first.bytes, first.mime), shape = size ? Math.min(2, Math.max(0.45, size.width / size.height)) : 0.5;
-  const rest = others.map((x, i): Item => {
+  const quiet = quietOf(others, seed), rest = others.map((x, i): Item => {
     const at = `/f/b/${i + 1}`, says = x.body.split(/(?<=[.!?])\s+|\n/).filter(visible), nth = (k: number) => says[Math.min(k, says.length - 1)] ?? "";
     return {
       path: `${SHELF.other}${i + 1}`, title: x.title, by: has.by ? x.by : "", line: has.line ? firstOf(x) : "", category: has.category ? x.category : "", price: prices[i % prices.length]!, body: has.body ? x.body : "",
       icon: draw(`${at}.svg`, art[i]!, apps ? 1 : 16 / 9), shots: mine.shots.map((_, k) => draw(`${at}-s${k}.svg`, { ...art[i]!, tone: art[i]!.tone + k + 1 }, shape, k)), long: clock(lengths[i % lengths.length]!),
-      stills: own.map((s, k) => { const frame = Math.min(s.at ?? 6, 6); return { at: s.at, src: draw(`${at}-v${frame}.svg`, art[i]!, 16 / 9, frame), words: captioned ? nth(k) : "", said: nth(k) }; }),
+      stills: own.map((s, k) => { const frame = Math.min(s.at ?? 6, 6); return { at: s.at, src: draw(`${at}-v${frame}.svg`, art[i]!, 16 / 9, frame), words: captioned ? nth(k) : "", said: quiet.has(i) ? "" : nth(k) }; }),
     };
   });
   const spot = Math.min(Math.max(1, Math.floor(place) || 1), rest.length + 1) - 1, all = [...rest.slice(0, spot), mine, ...rest.slice(spot)];
