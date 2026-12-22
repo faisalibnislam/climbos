@@ -202,6 +202,6 @@ describe("social tests in the runner", () => {
     expect([...PLAYS].sort()).toEqual(Object.keys(KINDS).sort());
     const asked: unknown[] = [], cloud = (async (fn: string, a: unknown) => { asked.push([fn, a]); return null; }) as never;
     expect(await new Worker({ cloud, proxy, atOnce: 1, parallel: 1 }).look()).toBe(0);
-    expect(asked).toEqual([["runs.claim", { kinds: PLAYS }]]);
+    expect(asked).toEqual([["runs.claim", { kinds: [...PLAYS, "panel"] }]]);
   });
 });

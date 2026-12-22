@@ -13,6 +13,7 @@ import { namedAd } from "./kinds/searchAd.ts";
 import { inboxActs, scenePath, stepBefore, type InboxActs } from "./inbox.ts";
 import { adActs, adShown, judged, neverReached, noticedAd, SERP, unnoticed, type AdActs, type Shown } from "./ad.ts";
 import { didLine } from "./social.ts";
+import { panelLine, rememberedLine } from "./panel.ts";
 
 const USES = { feed: "scroll social feeds", article: "read articles online", profile: "look up profiles", screens: "try out designs" } as const;
 /** Which of the things on the page is under test, so the answer key leaves the rest out. Empty when the page is the thing itself. */
@@ -200,7 +201,7 @@ Features:
 ${site.features.map((f) => `- ${f.name}${f.primary ? " (primary)" : ""}`).join("\n")}
 
 TEST
-${title("mode", run.setup.mode)}${run.setup.mode === "task" ? `: ${run.setup.task}` : ""}
+${title("mode", run.setup.mode)}${run.setup.mode === "task" ? `: ${run.setup.task}` : ""}${panelLine(run.setup, completed(run))}
 
 MEASURED PROBLEMS
 ${failed || "None"}
@@ -209,7 +210,7 @@ EARLIER PROBLEMS
 ${earlier || "None"}
 ${heard}
 VISITS
-${completed(run).map((v) => transcript(v, odd.get(v.id), kind.inbox ? inboxActs(v) : undefined, kind.serp ? { acts: adActs(v), shown: adShown(run.setup, v.persona.id, v.device) } : undefined, did(v))).join("\n\n")}`)], schema, "high", "report");
+${completed(run).map((v) => transcript(v, odd.get(v.id), kind.inbox ? inboxActs(v) : undefined, kind.serp ? { acts: adActs(v), shown: adShown(run.setup, v.persona.id, v.device) } : undefined, did(v)) + rememberedLine(run.setup, v.persona)).join("\n\n")}`)], schema, "high", "report");
     return clean(r, run, site, previous);
   }
 

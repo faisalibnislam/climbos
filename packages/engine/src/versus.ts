@@ -1,6 +1,6 @@
 // Two tests side by side: a website and a competitor, or two versions of one website, seen by the same visitors.
 // Every number is counted from the visits. Only visitors who finished both sides are compared one to one.
-import { block, dial, escapeHtml as e, figureCss, one, pct, portrait, reportWords, vars, whole, type FaceSource } from "./figures.ts";
+import { block, dial, escapeHtml as e, figureCss, one, pct, portrait, reportWords, vars, whole, tableCss, wideCss, type FaceSource } from "./figures.ts";
 import { adSummary, adVersusFigures, grasped, judged, noGrade, readAd } from "./ad.ts";
 import { inboxSummary, inboxVersusFigures } from "./inbox.ts";
 import { kindOf } from "./kinds/index.ts";
@@ -174,7 +174,7 @@ export function versusFigures(a: Run, b: Run, relation: Relation, from?: FaceSou
 }
 export const versusCss = `.rf-versus h1{font-size:30px;font-weight:700;line-height:1.15;margin:0 0 8px;text-wrap:balance;overflow-wrap:anywhere}.rf-sides{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(300px,100%),1fr));gap:28px;margin:22px 0 14px}.rf-sides>div{display:flex;gap:20px;align-items:center}.rf-sides h2{margin:0;font-size:17px;font-weight:650;overflow-wrap:anywhere}.rf-sides .rf-note{margin:0 0 6px;overflow-wrap:anywhere}
 .rf i.rf-a,.rf i.rf-b{width:14px;height:14px;border-radius:50%;box-sizing:border-box;flex:none;display:inline-block}.rf i.rf-a{background:var(--accent);border:3px solid var(--accent)}.rf i.rf-b{background:var(--bg);border:3px solid var(--text)}.rf-both .rf-scale>i.rf-a,.rf-both .rf-scale>i.rf-b{position:absolute;top:50%;transform:translate(-50%,-50%);z-index:1}
-.rf-table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}.rf-table th,.rf-table td{text-align:left;padding:9px 14px 9px 0;border-bottom:1px solid var(--line);vertical-align:top;font-weight:400}.rf-table th:first-child{width:44%}.rf-table tr:first-child th{color:var(--muted);font-size:12.5px;overflow-wrap:anywhere}.rf-table small{display:block;color:var(--muted)}.rf-table b{font-weight:500}.rf-table .rf-more b{font-weight:750}.rf-table .rf-who{display:flex;gap:10px;align-items:center}
+${tableCss}
 .rf-lists h3{font-size:15px;margin:0 0 8px;overflow-wrap:anywhere}.rf-lists ol,.rf-lists ul{margin:0;padding:0 0 0 20px;display:grid;gap:10px}.rf-lists ol{list-style:decimal}.rf-lists ul{list-style:disc}.rf-lists small{display:block;color:var(--muted)}`;
 
 /** A page about two tests or more as a file of its own, with the team's branding. `named` is its title after climbOS or the company. */
@@ -230,4 +230,4 @@ export function versusManyFigures(all: Run[], from?: FaceSource, relation: Relat
     + (people ? block(w.byOne, w.marks, `<div class=rf-wide><table class="rf-table rf-many">${heads}${people}</table></div>`) : "")
     + block("What was hard", `The most serious problems on each ${w.site ? "site" : "side"}.`, `<div class=rf-n>${all.map((r, i) => hard(r, v.names[i]!)).join("")}</div>`, "rf-lists") + block("What worked", "", `<div class=rf-n>${all.map((r, i) => works(r, v.names[i]!)).join("")}</div>`, "rf-lists");
 }
-export const versusManyCss = `.rf-wide{overflow-x:auto}.rf-many th:first-child{width:auto;min-width:11em}.rf-many td small{font-size:12px}.rf-n{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(220px,100%),1fr));gap:24px}`;
+export const versusManyCss = `${wideCss}.rf-n{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(220px,100%),1fr));gap:24px}`;

@@ -4,6 +4,7 @@ import { localeOf } from "./locale.ts";
 import { kindOf } from "./kinds/index.ts";
 import { OWN_POST } from "./post.ts";
 import { prefersDark } from "./inbox.ts";
+import { recall } from "./panel.ts";
 import { CALLED_AWAY_AFTER, calledAway, circumstance, over, person, SLOWER, thinking } from "./prompts.ts";
 import { problem, type Json, type Schema } from "./schema.ts";
 import { type Act, type Device, type Interview, type Mood, type Need, type Persona, type Setup, type Step, type Visit, imageScale, speaksOwn, text, viewport } from "./types.ts";
@@ -179,7 +180,7 @@ export async function playVisit(start: Visit, t: VisitTools): Promise<Visit> {
     const system: Block[] = [{ ...textBlock(kind.study), cache_control: { type: "ephemeral" } }, textBlock(person(p, visit.device, kind.wants, kind) + (own ? thinking(p, kind) : ""))];
     const acts = own ? ownWords(kind.act) : kind.act, tools = [acts, kind.interview] as unknown as Schema[];
     // This conversation is only ever added to: Claude's thinking blocks are valid only with their exact history.
-    const messages: Message[] = [{ role: "user", content: [textBlock(`${kind.opening(t.setup, visit.situation)}${circumstance(t.setup, t.purpose)}\n\n${describe(page, load, patience)}`), imageBlock(picture.jpeg)] as Json }];
+    const messages: Message[] = [{ role: "user", content: [textBlock(`${kind.opening(t.setup, visit.situation)}${circumstance(t.setup, t.purpose)}${recall(t.setup, p)}\n\n${describe(page, load, patience)}`), imageBlock(picture.jpeg)] as Json }];
     const answer = (id: string, content: Json, wrong = false) => messages.push({ role: "user", content: [{ type: "tool_result", tool_use_id: id, ...(wrong ? { is_error: true } : {}), content }] });
 
     const ask = async <T>(tool: "act" | "interview"): Promise<{ id: string; input: T }> => {

@@ -8,7 +8,7 @@ import { isOver, journeyNow } from "@/lib/journey";
 import { namesOfSides } from "@/lib/side-names";
 import { cloud, CloudError, env } from "./cloud";
 import { studyHtml } from "./study-html";
-import { assemble } from "./tests";
+import { assemble, teamOf } from "./tests";
 
 type StoredBrand = Result<"web", "shares.brand">;
 const dataUrl = async (url: string | null, type: string) => {
@@ -40,13 +40,18 @@ async function previousOf(who: Who, uuid: string): Promise<Run | undefined> {
   const before = await cloud("runs.previous", { ...who, uuid });
   return before ? assemble(await cloud("runs.get", { ...who, uuid: before })) : undefined;
 }
+/** The panel's earlier test of the same kind, for a report a panel played. */
+async function panelBefore(who: Who, uuid: string, run: Run): Promise<Run | undefined> {
+  const before = run.setup.remembers ? await cloud("panels.previous", { token: who.token, team: await teamOf(who), uuid }) : null;
+  return before ? assemble(await cloud("runs.get", { ...who, uuid: before })) : undefined;
+}
 type Who = { token: string; team: Parameters<typeof cloud<"runs.get">>[1]["team"] };
 export async function exportHtml(who: Who, uuid: string, o: { pdf: boolean; timeZone?: string; language?: string; parts?: ReportPart[] }) {
   const stored = await cloud("runs.get", { ...who, uuid });
   if (stored.status !== "finished") throw new CloudError("invalid", "The report is ready when the test has finished.");
   const words = o.language ? await wordsOf(who, uuid, o.language) : null;
-  const run = assemble(stored), [brand, face, previous] = await Promise.all([cloud("shares.brand", who).then(brandOf), facesOf(run), previousOf(who, uuid)]);
-  const html = await withPictures((pic) => reportHtml(run, { brand, face, previous, fromAd: landing(stored), pdf: o.pdf, timeZone: words ? "UTC" : o.timeZone, parts: o.parts, picture: (name, use) => (o.pdf && use === "step" ? "" : (pic(name) ?? "")) }), (name) => cloud("runs.image", { ...who, uuid, name }));
+  const run = assemble(stored), [brand, face, previous, panel] = await Promise.all([cloud("shares.brand", who).then(brandOf), facesOf(run), previousOf(who, uuid), panelBefore(who, uuid, run)]);
+  const html = await withPictures((pic) => reportHtml(run, { brand, face, previous, panel, fromAd: landing(stored), pdf: o.pdf, timeZone: words ? "UTC" : o.timeZone, parts: o.parts, picture: (name, use) => (o.pdf && use === "step" ? "" : (pic(name) ?? "")) }), (name) => cloud("runs.image", { ...who, uuid, name }));
   return { html: words ? inLanguage(html, words, o.language!) : html, host: stored.host };
 }
 /** The report as a slide deck, with the team's branding. Each top finding brings its screenshot. */
@@ -70,10 +75,11 @@ export async function textsOf(who: Who, uuid: string, language: string) {
   if (!languages.some((l) => l.id === language)) throw new CloudError("invalid", "Choose one of the languages.");
   const stored = await cloud("runs.get", { ...who, uuid });
   if (stored.status !== "finished") throw new CloudError("invalid", "The report is ready when the test has finished.");
-  const [brand, previous, kept] = await Promise.all([cloud("shares.brand", who).then((b) => b && { ...b, logo: undefined }), previousOf(who, uuid), cloud("afterwards.text", { ...who, uuid, key: `language:${language}` })]);
-  const run = assemble(stored), known = kept ? (JSON.parse(kept) as Record<string, string>) : {};
+  const run = assemble(stored);
+  const [brand, previous, kept, panel] = await Promise.all([cloud("shares.brand", who).then((b) => b && { ...b, logo: undefined }), previousOf(who, uuid), cloud("afterwards.text", { ...who, uuid, key: `language:${language}` }), panelBefore(who, uuid, run)]);
+  const known = kept ? (JSON.parse(kept) as Record<string, string>) : {};
   const names = [...run.setup.personas.flatMap((p) => [p.name, p.name.split(" ")[0]!]), run.site?.name ?? "", brand?.company ?? "", "climbOS"], picture = () => "";
-  const all = new Set([{ previous, pdf: true }, { previous, pdf: false }, {}].flatMap((o) => phrases(reportHtml(run, { brand, timeZone: "UTC", picture, fromAd: landing(stored), ...o }), names)));
+  const all = new Set([{ previous, panel, pdf: true }, { previous, panel, pdf: false }, {}].flatMap((o) => phrases(reportHtml(run, { brand, timeZone: "UTC", picture, fromAd: landing(stored), ...o }), names)));
   return { known, missing: [...all].filter((t) => !Object.hasOwn(known, t)) };
 }
 /** Both sides of a comparison. An ad and its page are ready once the ad test has finished and the page’s test is over, with or without a report: when nobody clicked, that is the result. */

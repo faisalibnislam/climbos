@@ -16,6 +16,7 @@ import { AgreementCard } from "./agreement-card";
 import { useSets } from "./sets";
 import { Dashboard } from "./projects-dashboard";
 import { PreviewSheet } from "./compare-extra";
+import { ProjectPanel } from "./panel-card";
 
 export type Site = Answer<"projects.list">[number];
 type Test = Answer<"projects.tests">["tests"][number];
@@ -227,6 +228,7 @@ export function Project({ host }: { host: string }) {
             <Tile label="Open problems" href="/app/problems"><span className="text-figure tabular-nums">{site?.problems ?? 0}</span></Tile>
           </div>
           <Audiences host={data.host} audiences={data.audiences} />
+          <ProjectPanel team={team} host={data.host} />
           <Card title="Tests" note={site?.nextAt ? <>The next scheduled test is on {day(site.nextAt)}. <Link href="/app/schedules" className="text-sage hover:underline">Schedules</Link></> : undefined}>
             {data.tests.map((t) => { const look = rowLook(t), page = pageNow(t); return (
               <Row key={t.uuid} title={<span className="flex min-w-0 items-center gap-2"><Icon name={look.icon} size={14} label={look.type ?? "Website"} className="shrink-0 text-fg-3" /><Link href={t.pair ? `/app/compare/${t.pair}` : `/app/tests/${t.uuid}`} className="truncate font-medium hover:underline">{look.title ?? t.headline ?? kindOf(t)}</Link></span>} note={`${when(t.date)} · ${look.type ? `${look.type}, ${kindOf(t).toLowerCase()}` : kindOf(t)}${t.audience ? ` · ${t.audience}` : ""}${STATUS[t.status] ? ` · ${t.status === "running" ? `${t.done} of ${t.visitors} done` : STATUS[t.status]}` : page ? ` · ${page.text}` : ""}`}>

@@ -28,6 +28,7 @@ import { SocialCard } from "./social-card";
 import { SeenFor, SeenNote } from "./seen-tag";
 import { InboxCard } from "./inbox-card";
 import { AdCard } from "./ad-card";
+import { PanelChange } from "./panel-card";
 import { FixAgainButton } from "./fix-again";
 import { isNegative, moodIcon, StepPicture, type Stored } from "./test";
 import { KindWords, reportTabs, RunHost, typeLook, wordsOf, type Tab as ReportTab } from "@/lib/test-types";
@@ -77,7 +78,7 @@ export function Report({ run, info, testAgain, testFully }: { run: Run; info: St
       <div className="flex min-h-0 flex-1">
         <div ref={body} className="flex min-h-0 min-w-0 flex-1 flex-col">
           {tab === "visitors" ? <VisitorsTab run={run} id={info.uuid} visitor={q.get("visitor")} step={Number(q.get("step")) || 0} go={go} /> : (
-            <Scroll key={tab} width="max-w-[1080px]"><div data-selectable>{tab === "overview" ? <>{info.retest && <><Retested run={run} info={info} /><BeforeAfter run={run} info={info} /></>}<Overview run={run} id={info.uuid} info={info} go={go} /><RealResults uuid={info.uuid} pair={info.pair ?? null} />{run.setup.quick && <QuickNext run={run} onClick={testFully} />}</> : tab === "findings" ? <Findings run={run} id={info.uuid} go={go} /> : tab === "groups" ? <Groups run={run} /> : tab === "technical" ? <Technical run={run} place={info.place} uuid={info.uuid} /> : <CompareTab run={run} info={info} testAgain={testAgain} />}</div></Scroll>
+            <Scroll key={tab} width="max-w-[1080px]"><div data-selectable>{tab === "overview" ? <>{info.retest && <><Retested run={run} info={info} /><BeforeAfter run={run} info={info} /></>}<PanelChange run={run} uuid={info.uuid} /><Overview run={run} id={info.uuid} info={info} go={go} /><RealResults uuid={info.uuid} pair={info.pair ?? null} />{run.setup.quick && <QuickNext run={run} onClick={testFully} />}</> : tab === "findings" ? <Findings run={run} id={info.uuid} go={go} /> : tab === "groups" ? <Groups run={run} /> : tab === "technical" ? <Technical run={run} place={info.place} uuid={info.uuid} /> : <CompareTab run={run} info={info} testAgain={testAgain} />}</div></Scroll>
           )}
         </div>
         <CommentsPanel />

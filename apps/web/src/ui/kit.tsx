@@ -208,14 +208,14 @@ export function segmentTo(key: string, at: number, n: number): number | null {
   return by ? (at + by + n) % n : null;
 }
 /** Two to four views of the same thing, such as pasted text or HTML. The thumb slides to the one picked; arrow keys, Home and End move it. */
-export function Segmented<T extends string>({ label, value, options, onChange }: { label: string; value: T; options: { id: T; title: string }[]; onChange: (v: T) => void }) {
+export function Segmented<T extends string>({ label, value, options, onChange, disabled }: { label: string; value: T; options: { id: T; title: string }[]; onChange: (v: T) => void; disabled?: boolean }) {
   const refs = useRef<(HTMLButtonElement | null)[]>([]), at = Math.max(0, options.findIndex((o) => o.id === value));
   const move = (n: number) => { onChange(options[n]!.id); refs.current[n]?.focus(); };
   return (
-    <div role="radiogroup" aria-label={label} className="relative grid w-fit rounded-control bg-surface-2 p-0.5" style={{ gridTemplateColumns: `repeat(${options.length}, minmax(0, 1fr))` }}>
+    <div role="radiogroup" aria-label={label} aria-disabled={disabled || undefined} className={cx("relative grid w-fit rounded-control bg-surface-2 p-0.5", disabled && "opacity-50")} style={{ gridTemplateColumns: `repeat(${options.length}, minmax(0, 1fr))` }}>
       <span aria-hidden className="absolute inset-y-0.5 left-0.5 rounded-chip bg-surface shadow-sm transition-transform duration-200 ease-in-out" style={{ width: `calc((100% - 4px) / ${options.length})`, transform: `translateX(${at * 100}%)` }} />
       {options.map((o, n) => (
-        <button key={o.id} ref={(e) => { refs.current[n] = e; }} type="button" role="radio" aria-checked={n === at} tabIndex={n === at ? 0 : -1} onClick={() => onChange(o.id)}
+        <button key={o.id} ref={(e) => { refs.current[n] = e; }} type="button" role="radio" disabled={disabled} aria-checked={n === at} tabIndex={n === at ? 0 : -1} onClick={() => onChange(o.id)}
           onKeyDown={(e) => { const to = segmentTo(e.key, at, options.length); if (to !== null) { e.preventDefault(); move(to); } }}
           className={cx("relative h-7 whitespace-nowrap rounded-chip px-3 text-ui", n === at ? "font-medium text-fg" : "text-fg-2 hover:text-fg")}>{o.title}</button>
       ))}
