@@ -22,15 +22,18 @@ export const DECK = { first: "/", slide: "/s/", all: "/all", end: "/end" } as co
 export const PAPER = { first: "/", page: "/p/", contents: "/contents" } as const;
 export const BOARD = { list: "/", own: "/job/own", apply: "/job/own/apply", save: "/job/own/save", company: "/job/own/company", other: "/job/" } as const;
 /** The slide or page a path shows, from 1, or null when it shows neither. */
+const SHEET = /^(?:\/([sp])\/([1-9]\d*))?(\/larger(?:\/[1-9]\d*)?)?$/;
+/** Someone who opens a page larger, in one part or several, is still on that page. */
 export function sheetOf(path: string): number | null {
-  if (path === "/") return 1;
-  const n = /^\/[sp]\/([1-9]\d*)$/.exec(path)?.[1];
-  return n ? Number(n) : null;
+  const m = path === "/" ? null : SHEET.exec(path);
+  return path === "/" ? 1 : m && Number(m[2] ?? 1);
 }
+export const isLarger = (path: string): boolean => Boolean(SHEET.exec(path)?.[3]);
+const sheetName = (word: string, path: string, other: string): string | null => { const n = path.startsWith(other) ? null : sheetOf(path); return n ? `${word} ${n}${isLarger(path) ? ", larger" : ""}` : null; };
 
 /** What the page at a path was, in the words a report uses. Null for a path the scene doesn't have. */
-export const deckPage = (path: string): string | null => { const n = path.startsWith("/p/") ? null : sheetOf(path); return n ? `Slide ${n}` : path === DECK.all ? "The slide list" : path === DECK.end ? "After the last slide" : null; };
-export const paperPage = (path: string): string | null => { const n = path.startsWith("/s/") ? null : sheetOf(path); return n ? `Page ${n}` : path === PAPER.contents ? "The contents list" : null; };
+export const deckPage = (path: string): string | null => sheetName("Slide", path, PAPER.page) ?? (path === DECK.all ? "The slide list" : path === DECK.end ? "After the last slide" : null);
+export const paperPage = (path: string): string | null => sheetName("Page", path, DECK.slide) ?? (path === PAPER.contents ? "The contents list" : null);
 export function boardPage(path: string): string | null {
   if (/^\/job\/[1-9]\d*(?:\/|$)/.test(path)) return "Another job post";
   return { [BOARD.list]: "The job site", [BOARD.own]: "Opened the post", [BOARD.apply]: "Started to apply", [BOARD.save]: "Saved it", [BOARD.company]: "Opened the company’s page" }[path] ?? null;

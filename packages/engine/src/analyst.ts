@@ -14,7 +14,7 @@ import { inboxActs, scenePath, stepBefore, type InboxActs } from "./inbox.ts";
 import { adActs, adShown, judged, neverReached, noticedAd, SERP, unnoticed, type AdActs, type Shown } from "./ad.ts";
 import { didLine } from "./social.ts";
 import { readDoc, readJob } from "./doc.ts";
-import { docLine } from "./docActs.ts";
+import { cutNote, docLine, stoppedByLimit } from "./docActs.ts";
 import { scenePage } from "./pages.ts";
 import { panelLine, rememberedLine } from "./panel.ts";
 
@@ -56,6 +56,8 @@ function behind(kind: Kind, run: Run): string {
   if (points.length) rules.push(`The writer hoped people would remember: ${points.map((p) => `“${p}”`).join("; ")}. Say who did.`);
   const heard = completed(run).filter((v) => v.persona.need === "screenReader").map((v) => v.id);
   if (heard.length) rules.push(`${heard.join(", ")} used a screen reader and got no picture, only what it read out. Their problems are real for blind people even when the screen looks fine. Don't mark them down for missing what was only visible.`);
+  const stopped = completed(run).filter((v) => stoppedByLimit(run.setup, v)).map((v) => v.id);
+  if (stopped.length) rules.push(`The study's step limit ended the visit of ${stopped.join(", ")}. They didn't give up, so never say they left, lost patience or lost interest there.`);
   return rules.map((r) => `- ${r}\n`).join("");
 }
 
@@ -212,7 +214,7 @@ export class Analyst {
     const heard = known.length ? `\nWHAT THIS TEAM FOUND USEFUL IN EARLIER REPORTS\n${known.map((l) => `- ${l.area}: ${l.useful} useful, ${l.notUseful} not useful`).join("\n")}\nUse this only to choose wording and order among findings of similar weight. Keep every serious problem. A low count never means leave a real problem out, and never add a finding only because its area is popular.\n` : "";
     const few = unnoticed(run), it = hiddenAs(kind);
     /** What someone did in a scene of its own, and whether they noticed what was tested. */
-    const did = (v: Visit) => { const line = didLine(run.setup, v) ?? docLine(run.setup, v); return line ? `${line}${it && !noticedAd(v) && !neverReached(v) ? `, didn't notice the ${it}` : ""}` : undefined; };
+    const did = (v: Visit) => { const line = didLine(run.setup, v) ?? docLine(run.setup, v, cutNote(run) !== null); return line ? `${line}${it && !noticedAd(v) && !neverReached(v) ? `, didn't notice the ${it}` : ""}` : undefined; };
     const r = await this.ask<Draft>(`You are a senior usability researcher writing up a study of simulated ${w.readers}. ${w.Owner} ${w.owns} the ${w.site} and will act on your findings.
 
 - Every finding must rest on what ${w.readers} did or said in the records. Cite the ${w.readers} and steps that show it.

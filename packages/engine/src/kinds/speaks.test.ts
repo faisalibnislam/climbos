@@ -258,7 +258,12 @@ describe("how long a visit may last", () => {
     expect(web.visit.steps).toHaveLength(30);
     expect(web.visit.patienceLeft).toBeGreaterThan(0);
     expect(web.said).toContain("You've had enough and closed the website.");
-    expect([web.visit.leaveReason, deck.visit.leaveReason]).toEqual(["ran_out_of_patience", "ran_out_of_patience"]);
+    expect(web.visit.leaveReason).toBe("ran_out_of_patience");
+    // The study stops someone who still had patience, so nobody says they had enough.
+    expect(deck.visit.patienceLeft).toBeGreaterThan(0);
+    expect([deck.visit.leaveReason, E.stoppedByLimit(with_("deck"), deck.visit), E.isFriction(deck.visit.leaveReason)]).toEqual(["time_up", true, false]);
+    expect(deck.said).toContain("You have to stop here, and you closed the deck.");
+    expect(deck.said).not.toContain("had enough");
     expect(deck.visit.steps.length).toBeGreaterThan(30);
     expect(deck.visit.steps.length).toBeLessThanOrEqual(E.DECK_STEPS);
   });

@@ -85,5 +85,7 @@ export const startable = (type: string): type is SubjectType => Object.hasOwn(KI
 /** What readers call what they may or may not have noticed. Null for a kind that hides nothing. */
 export const hiddenAs = (k: Kind): "ad" | "post" | null => k.hidden ?? null;
 
+/** Whether a visit can end at climbOS's own limit on steps without being told as giving up: a document without a clock of its own, or a job site. */
+export const byLimit = (kind: Kind): boolean => !kind.timeUp && (kind.scene === "slides" || kind.scene === "paper" || kind.scene === "board");
 /** A setup with no subject is a website test, so older tests keep working. */
 export const kindOf = (setup: Setup): Kind => (setup.subject && KINDS[setup.subject.type]) || website;

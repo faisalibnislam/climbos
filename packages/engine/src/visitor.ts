@@ -1,7 +1,7 @@
 // Plays one visitor from the first screen to the closing questions.
 import { type Block, type Brain, type Message, declined, unreadable } from "./claude.ts";
 import { localeOf } from "./locale.ts";
-import { kindOf } from "./kinds/index.ts";
+import { byLimit, kindOf } from "./kinds/index.ts";
 import { prefersDark } from "./inbox.ts";
 import { recall } from "./panel.ts";
 import { CALLED_AWAY_AFTER, calledAway, circumstance, over, person, SLOWER, thinking } from "./prompts.ts";
@@ -240,8 +240,8 @@ export async function playVisit(start: Visit, t: VisitTools): Promise<Visit> {
       if (b.crashed) notes.push("The page crashed.");
       if (condition === "interrupted" && visit.steps.length === CALLED_AWAY_AFTER) notes.push(calledAway);
       if (patience.isGone || b.crashed || visit.steps.length >= (kind.steps ?? 30)) {
-        // A kind with a clock of its own says that time was up, unless the person had enough first.
-        const timeUp = patience.isGone || b.crashed ? undefined : kind.timeUp;
+        // A kind with a clock of its own says that time was up, unless the person had enough first. A document or a job site says the study stopped it.
+        const timeUp = patience.isGone || b.crashed ? undefined : kind.timeUp ?? (byLimit(kind) ? `You have to stop here, and you closed the ${place}.` : undefined);
         visit.leaveReason = b.crashed ? "broken" : timeUp ? "time_up" : "ran_out_of_patience";
         ending = [...notes, b.crashed ? `You closed the ${place}.` : timeUp ?? `You've had enough and closed the ${place}.`].join(" ");
       } else {
