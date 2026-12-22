@@ -69,6 +69,23 @@ describe("hidden preheaders", () => {
   });
 });
 
+describe("an MJML email", () => {
+  // MJML wraps every block in font-size:0 to close the gaps between columns, and gives the text its own size further in.
+  const mjml = `<div style="display:none;font-size:1px;max-height:0;overflow:hidden">Three pots for one balcony</div><div style="line-height:1.5"><table><tr><td style="direction:ltr;font-size:0px;padding:20px 0">
+<div style="font-size:0px;text-align:left"><div style="font-family:Arial;font-size:13px;line-height:1">Hello Pat, your pots are ready.</div></div></td></tr></table></div>`;
+  it("shows the text that sets its own size inside font-size:0", () => {
+    expect(textOf(mjml)).toContain("Hello Pat, your pots are ready.");
+    expect(textOf(mjml)).not.toContain("Three pots");
+    expect(preheaderOf(mjml)).toBe("Three pots for one balcony");
+  });
+  it.each(["font-size:2em", "font-size:120%", "font-size:inherit", "color:red"])("still hides %s inside font-size:0", (style) => {
+    expect(textOf(`<div style="font-size:0"><p style="${style}">Secret</p></div><p>Body</p>`)).toBe("Body");
+  });
+  it("never shows a size inside display:none", () => {
+    expect(textOf('<div style="display:none"><p style="font-size:14px">Secret</p></div><p>Body</p>')).toBe("Body");
+  });
+});
+
 describe(".html file encoding", () => {
   const f = (bytes: Uint8Array) => ({ name: "a.html", mime: "text/html", bytes });
   it("reads a meta charset", async () => {
