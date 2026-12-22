@@ -22,6 +22,7 @@ import type * as checks from "../checks.js";
 import type * as comments from "../comments.js";
 import type * as credits from "../credits.js";
 import type * as crons from "../crons.js";
+import type * as cut from "../cut.js";
 import type * as digest from "../digest.js";
 import type * as fixes from "../fixes.js";
 import type * as folders from "../folders.js";
@@ -61,6 +62,7 @@ import type * as topUp from "../topUp.js";
 import type * as trafficRules from "../trafficRules.js";
 import type * as uploads from "../uploads.js";
 import type * as votes from "../votes.js";
+import type * as watches from "../watches.js";
 
 import type {
   ApiFromModules,
@@ -83,6 +85,7 @@ declare const fullApi: ApiFromModules<{
   comments: typeof comments;
   credits: typeof credits;
   crons: typeof crons;
+  cut: typeof cut;
   digest: typeof digest;
   fixes: typeof fixes;
   folders: typeof folders;
@@ -122,6 +125,7 @@ declare const fullApi: ApiFromModules<{
   trafficRules: typeof trafficRules;
   uploads: typeof uploads;
   votes: typeof votes;
+  watches: typeof watches;
 }>;
 
 /**

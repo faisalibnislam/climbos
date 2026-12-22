@@ -150,14 +150,14 @@ describe("assets", () => {
     const a = await clip(), b = await clip({ name: "clip.mov", mime: "video/quicktime" }), pdf = await upload(t, ann);
     const as = (type: string, ...assets: Id<"assets">[]) => create(t, ann, bodyWith(...assets).replace('"type":"page"', `"type":"${type}"`));
     const said = async (reply: Promise<unknown>) => reply.then(() => "ok", (e) => (typeof e.data === "string" ? JSON.parse(e.data) : e.data).message);
-    for (const type of ["page", "banner", "profile", "newsletter"]) expect(await said(as(type, pdf, a))).toBe("Only a social ad or post can show a video.");
+    for (const type of ["page", "banner", "profile", "newsletter"]) expect(await said(as(type, pdf, a))).toBe("Only a social ad, a social post or a video test can show a video.");
     for (const type of ["socialAd", "socialPost"]) {
       expect(await said(as(type, a, b))).toBe("A test can show one video.");
       expect(await said(as(type, a, a))).toBe("A test can show one video.");
       expect(await said(as(type, a))).toBe("ok");
     }
     // Another side of a comparison is held to the same.
-    expect(await said(create(t, ann, bodyWith(pdf), { other: { uuid: crypto.randomUUID(), body: bodyWith(b), host: "x.example", relation: "versions" } }))).toBe("Only a social ad or post can show a video.");
+    expect(await said(create(t, ann, bodyWith(pdf), { other: { uuid: crypto.randomUUID(), body: bodyWith(b), host: "x.example", relation: "versions" } }))).toBe("Only a social ad, a social post or a video test can show a video.");
     // Another team's file is no file of this test: the runner never gets it.
     expect(await said(as("page", await upload(t, bo, { name: "clip.mp4", mime: "video/mp4" })))).toBe("ok");
   });

@@ -26,10 +26,10 @@ export async function historyOf(ctx: QueryCtx, team: Id<"teams">, host: string, 
   return found.slice(0, MOST_HISTORY).reverse()
     .map((r) => ({ uuid: r.uuid, date: r.date, score: r.score!, audience: r.audience?.name ?? null }));
 }
-/** The newest grade of each of the team's other sites, from tests of the same subject. */
+/** The newest grade of each of the team's other sites, from tests of the same subject. A competitor it watches isn't one of them. */
 export async function othersOf(ctx: QueryCtx, team: Id<"teams">, host: string, subject?: string, room = budget(6_000_000)) {
   const recent = await some(room, ctx.db.query("runs").withIndex("by_team_date", (q) => q.eq("team", team).eq("deletedAt", undefined)).order("desc"), 300), seen = new Map<string, number>();
-  for (const r of recent) { const h = norm(r.host); if (h !== host && graded(r) && sameSubject(r.subject, subject) && !seen.has(h)) seen.set(h, r.score!); }
+  for (const r of recent) { const h = norm(r.host); if (h !== host && !r.watch && graded(r) && sameSubject(r.subject, subject) && !seen.has(h)) seen.set(h, r.score!); }
   return [...seen].map(([h, grade]) => ({ host: h, grade }));
 }
 async function notesOf(ctx: QueryCtx, team: Id<"teams">, host: string, user: Id<"users">) {

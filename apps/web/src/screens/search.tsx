@@ -38,6 +38,15 @@ function Understood({ plan }: { plan: Planned["plan"] }) {
   return <div className="flex flex-wrap items-center gap-1.5"><span className="text-meta text-fg-2">Looking in</span>{tags.map((t, n) => <Tag key={n} text={t} />)}</div>;
 }
 
+/** One match, with a mark when its site is a competitor's. */
+export function PickRow({ p }: { p: Ranked["picks"][number] }) {
+  return (
+    <Row title={<span className="flex min-w-0 items-center gap-2"><Link href={p.href} className="min-w-0 font-medium hover:underline">{p.title}</Link>{p.competitor && <Tag text="Competitor" />}</span>} note={<><span className="block text-fg">{p.reason}</span><span className="block">{p.host} · {day(p.date)}{p.detail ? ` · ${p.detail}` : ""}</span></>}>
+      {p.type === "reports" && p.score !== null && <Grade letter={letter(p.score)} size={26} />}
+    </Row>
+  );
+}
+
 export function SearchPage({ q }: { q: string }) {
   const { team } = useApp(), router = useRouter(), key = `${team} ${q}`, [again, setAgain] = useState(0), [typed, setTyped] = useState(q);
   const [plan, setPlan] = useState<Planned["plan"] | null>(null), [result, setResult] = useState<Ranked | null>(null), [problem, setProblem] = useState<Problem | null>(null);
@@ -103,11 +112,7 @@ export function SearchPage({ q }: { q: string }) {
                   <p className="text-pretty">{result.summary}</p>
                   {GROUPS.filter((g) => result.picks.some((p) => p.type === g.kind)).map((g) => (
                     <Card key={g.kind} title={g.title}>
-                      {result.picks.filter((p) => p.type === g.kind).map((p) => (
-                        <Row key={p.id} title={<Link href={p.href} className="font-medium hover:underline">{p.title}</Link>} note={<><span className="block text-fg">{p.reason}</span><span className="block">{p.host} · {day(p.date)}{p.detail ? ` · ${p.detail}` : ""}</span></>}>
-                          {g.kind === "reports" && p.score !== null && <Grade letter={letter(p.score)} size={26} />}
-                        </Row>
-                      ))}
+                      {result.picks.filter((p) => p.type === g.kind).map((p) => <PickRow key={p.id} p={p} />)}
                     </Card>
                   ))}
                   <p className="text-meta text-fg-2">Picked from {plural(result.considered, "possible match", "possible matches")} in {plural(result.scanned.reports, "recent report")} and {plural(result.scanned.visits, "visit")}.</p>

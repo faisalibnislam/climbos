@@ -91,6 +91,7 @@ export async function pairOf(who: Who, pair: string) {
     if (a.status !== "finished" || !isOver(b)) throw new CloudError("invalid", "The numbers are ready when the ad test has finished and the landing page test is over.");
     return { a: assemble(a), b: assemble(b), more: [], relation: a.relation, host: a.host, sides: [a, b] as const, counted: true, names: undefined };
   }
+  if (a?.relation === "campaign") throw new CloudError("invalid", "The parts of a campaign aren’t compared. Read the report of each part.");
   if (!a?.relation || !b || [a, b, ...more].some((r) => r.status !== "finished")) throw new CloudError("invalid", "The comparison is ready when every test has finished.");
   return { a: assemble(a), b: assemble(b), more: more.map(assemble), relation: a.relation, host: a.host, sides: [a, b] as const, counted: [a, b, ...more].every((r) => r.counted !== false), names: a.relation === "versions" ? [...namesOfSides([a, b, ...more]).values()] : undefined };
 }

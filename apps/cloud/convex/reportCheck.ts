@@ -6,7 +6,7 @@ import { internalAction, internalQuery } from "./_generated/server";
 import { sha256 } from "./lib";
 
 const cursor = v.union(v.string(), v.null()), NAMES = 100;
-const newer = v.object({ panel: v.number(), engaged: v.number(), who: v.number(), mark: v.number(), removedAt: v.number(), engagementRate: v.number(), /** From phase 5. */ traffic: v.number() });
+const newer = v.object({ panel: v.number(), engaged: v.number(), who: v.number(), mark: v.number(), removedAt: v.number(), engagementRate: v.number(), /** From phase 5. */ traffic: v.number(), /** From phase 6. */ campaign: v.number(), watch: v.number(), searches: v.number() });
 const part = v.object({
   runs: v.number(), /** Tests that hold their report themselves. */ held: v.number(), bodies: v.number(),
   /** Tests without a report, or with more than one, by uuid; reports without a test, by id. */ none: v.array(v.string()), two: v.array(v.string()), orphans: v.array(v.string()),
@@ -16,10 +16,10 @@ const part = v.object({
 
 /** A few rows of one table at a time: a test's report can be 0.7 MB. */
 export const some = internalQuery({
-  args: { of: v.union(v.literal("runs"), v.literal("bodies"), v.literal("projects"), v.literal("outcomes"), v.literal("limits"), v.literal("visitorSets")), cursor },
+  args: { of: v.union(v.literal("runs"), v.literal("bodies"), v.literal("projects"), v.literal("outcomes"), v.literal("limits"), v.literal("visitorSets"), v.literal("schedules"), v.literal("usage")), cursor },
   returns: part,
   handler: async (ctx, { of, cursor }) => {
-    const found = { runs: 0, held: 0, bodies: 0, none: [] as string[], two: [] as string[], orphans: [] as string[], hashes: [] as string[], newer: { panel: 0, engaged: 0, who: 0, mark: 0, removedAt: 0, engagementRate: 0, traffic: 0 } };
+    const found = { runs: 0, held: 0, bodies: 0, none: [] as string[], two: [] as string[], orphans: [] as string[], hashes: [] as string[], newer: { panel: 0, engaged: 0, who: 0, mark: 0, removedAt: 0, engagementRate: 0, traffic: 0, campaign: 0, watch: 0, searches: 0 } };
     const on = (p: { isDone: boolean; continueCursor: string }) => ({ ...found, next: p.isDone ? null : p.continueCursor });
     if (of === "runs") {
       const page = await ctx.db.query("runs").paginate({ cursor, numItems: 5 });
@@ -28,6 +28,8 @@ export const some = internalQuery({
         found.runs++;
         if (r.body !== undefined) found.held++;
         if (r.panel) found.newer.panel++;
+        if (r.relation === "campaign") found.newer.campaign++;
+        if (r.watch) found.newer.watch++;
         if (r.signals?.engaged !== undefined) found.newer.engaged++;
         if (r.signals?.who) found.newer.who++;
         if (all.length !== 1) found[all.length ? "two" : "none"].push(r.uuid);
@@ -55,6 +57,16 @@ export const some = internalQuery({
       found.newer.traffic = page.page.filter((s) => s.traffic !== undefined).length;
       return on(page);
     }
+    if (of === "schedules") {
+      const page = await ctx.db.query("schedules").paginate({ cursor, numItems: 5 }); // each can be over 0.7 MB
+      found.newer.watch = page.page.filter((s) => s.watch !== undefined).length;
+      return on(page);
+    }
+    if (of === "usage") {
+      const page = await ctx.db.query("usage").paginate({ cursor, numItems: 2000 });
+      found.newer.searches = page.page.filter((u) => u.searches !== undefined).length;
+      return on(page);
+    }
     const page = await ctx.db.query("outcomes").paginate({ cursor, numItems: 200 });
     for (const o of page.page) { if (o.measure === "engagementRate") found.newer.engagementRate++; if (o.sides?.some((s) => s.signals?.engaged !== undefined)) found.newer.engaged++; if (o.sides?.some((s) => s.signals?.who)) found.newer.who++; }
     return on(page);
@@ -70,14 +82,14 @@ export const all = internalAction({
     /** One line for each test that isn't running, by uuid. One text, because Convex limits how long a list can be. */ hashes: v.string(),
   }),
   handler: async (ctx) => {
-    const sum = { runs: 0, held: 0, bodies: 0, none: 0, two: 0, orphans: 0 }, more = { panel: 0, engaged: 0, who: 0, mark: 0, removedAt: 0, engagementRate: 0, traffic: 0 }, names: string[] = [], hashes: string[] = [];
-    for (const of of ["runs", "bodies", "projects", "outcomes", "limits", "visitorSets"] as const) {
+    const sum = { runs: 0, held: 0, bodies: 0, none: 0, two: 0, orphans: 0 }, more = { panel: 0, engaged: 0, who: 0, mark: 0, removedAt: 0, engagementRate: 0, traffic: 0, campaign: 0, watch: 0, searches: 0 }, names: string[] = [], hashes: string[] = [];
+    for (const of of ["runs", "bodies", "projects", "outcomes", "limits", "visitorSets", "schedules", "usage"] as const) {
       let cursor: string | null = null;
       do {
         const p: typeof part.type = await ctx.runQuery(internal.reportCheck.some, { of, cursor });
         sum.runs += p.runs; sum.held += p.held; sum.bodies += p.bodies;
         for (const k of ["none", "two", "orphans"] as const) { sum[k] += p[k].length; names.push(...p[k].map((x) => `${k} ${x}`)); }
-        for (const k of ["panel", "engaged", "who", "mark", "removedAt", "engagementRate", "traffic"] as const) more[k] += p.newer[k];
+        for (const k of ["panel", "engaged", "who", "mark", "removedAt", "engagementRate", "traffic", "campaign", "watch", "searches"] as const) more[k] += p.newer[k];
         hashes.push(...p.hashes);
         cursor = p.next;
       } while (cursor);

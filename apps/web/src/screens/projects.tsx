@@ -88,14 +88,20 @@ export function Trend({ scores, className, w = 64, h = 20 }: { scores: number[];
 
 // Changes
 
+/** What deleting these websites does. `list` is every website of the team; until it is there, whether these have a schedule isn't known. */
+export function deleteText(hosts: string[], tests: number, list: (Pick<Site, "host" | "nextAt"> & { watched?: boolean })[] | undefined) {
+  const one = hosts.length === 1, its = one ? "Its" : "Their", these = list?.filter((s) => hosts.includes(s.host));
+  const off = !these ? "Any schedules are turned off. " : these.some((s) => s.watched) ? `${its} competitor ${one ? "watch" : "watches"} and any schedules are turned off. ` : these.some((s) => s.nextAt !== null) ? `${its} schedules are turned off. ` : "";
+  return `This deletes ${plural(tests, "test")} and ${tests === 1 ? "its report" : "their reports"} for the whole team, and the problems followed on ${one ? "this website" : "these websites"}. ${off}It can’t be undone.`;
+}
 /** Asks before deleting every test of the sites. */
 export function DeleteConfirm({ hosts, tests, onClose, onDone }: { hosts: string[]; tests: number; onClose: () => void; onDone?: () => void }) {
-  const { team } = useApp(), [problem, setProblem] = useState<string | null>(null);
+  const { team } = useApp(), { data: list } = useData("projects.list", { team }), [problem, setProblem] = useState<string | null>(null);
   const name = hosts.length === 1 ? hosts[0]! : plural(hosts.length, "project");
   return (
     <>
-      <Confirm open={!problem} title={`Delete ${name}?`} text={`This deletes ${plural(tests, "test")} and ${tests === 1 ? "its report" : "their reports"} for the whole team, and the problems followed on ${hosts.length === 1 ? "this website" : "these websites"}. Schedules stay. It can’t be undone.`}
-        actions={[{ title: "Delete", danger: true, onClick: () => void call("projects.remove", { team, hosts }).then(() => { refresh("projects.list", "projects.tests", "runs.list", "problems.list"); onDone?.(); onClose(); }, (e: Error) => setProblem(e.message)) }]} onClose={() => { if (!problem) onClose(); }} />
+      <Confirm open={!problem} title={`Delete ${name}?`} text={deleteText(hosts, tests, list)}
+        actions={[{ title: "Delete", danger: true, onClick: () => void call("projects.remove", { team, hosts }).then(() => { refresh("projects.list", "projects.tests", "runs.list", "problems.list", "schedules.list", "watches.list"); onDone?.(); onClose(); }, (e: Error) => setProblem(e.message)) }]} onClose={() => { if (!problem) onClose(); }} />
       {problem && <Confirm open title="Couldn’t delete" text={problem} actions={[]} cancel="Close" onClose={onClose} />}
     </>
   );
@@ -129,7 +135,7 @@ function SiteRow({ s, picked, onPick }: { s: Site; picked: boolean; onPick: (on:
       <button type="button" role="checkbox" aria-checked={picked} aria-label={`Select ${s.host}`} onClick={() => onPick(!picked)} className={cx("relative z-10 grid size-4 shrink-0 place-items-center rounded-tiny border", picked ? "border-leaf bg-leaf text-white" : "border-line-3 bg-surface")}>{picked && <Icon name="check" size={10} />}</button>
       <SiteIcon site={s} size={30} />
       <div className="min-w-0 flex-1">
-        <div className="flex min-w-0 items-center gap-2"><Link href={projectHref(s.host)} className="truncate font-medium after:absolute after:inset-0 hover:underline">{s.host}</Link>{s.pinned && <Icon name="star" size={11} label="Pinned" className="text-fg-3" />}</div>
+        <div className="flex min-w-0 items-center gap-2"><Link href={projectHref(s.host)} className="truncate font-medium after:absolute after:inset-0 hover:underline">{s.host}</Link>{s.competitor && <Tag text="Competitor" />}{s.pinned && <Icon name="star" size={11} label="Pinned" className="text-fg-3" />}</div>
         <div className="truncate text-meta text-fg-2">{s.running ? "Testing now" : `Last tested ${day(s.latest.date)}`}{` · ${plural(s.tests, "test")}`}{s.nextAt ? ` · Next ${day(s.nextAt)}` : ""}</div>
       </div>
       <Trend scores={s.trend} className="hidden sm:block" />
@@ -215,6 +221,7 @@ export function Project({ host }: { host: string }) {
   return (
     <>
       <PageHeader title={data.host} subtitle={[plural(data.tests.length, "test"), site ? plural(site.problems, "open problem") : null, data.archived ? "Archived" : null].filter(Boolean).join(" · ")}>
+        {data.competitor && <Tag text="Competitor" />}
         <Menu trigger={<IconButton name="ellipsis" title={`More for ${data.host}`} />} items={items} />
         {spends(role) && <Button icon="code-compare" onClick={() => setSheet("preview")}>Compare a preview</Button>}
         <Button kind="primary" icon="plus" onClick={() => start(data.host)}>New test</Button>

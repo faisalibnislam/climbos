@@ -7,20 +7,25 @@ import { atLeast, limit, member, membership } from "./access";
 import { budget, firstOf, inPart, PART, some } from "./bodies";
 import { folderOf } from "./folders";
 import { announce, checkUrl } from "./hooks";
-import { bytes, DAY, fail, HOUR, MINUTE, randomToken } from "./lib";
+import { bytes, DAY, fail, HOUR, MINUTE, normHost, randomToken } from "./lib";
 import { send } from "./mail";
 import { modelsOf } from "./models";
-import { startRuns } from "./runs";
+import { cancelWaiting, hasRoom, startRuns, TURNED_OFF } from "./runs";
 import { every, runKind } from "./schema";
 import { MOST_AUDIENCES } from "./audiences";
 import { fineLimit, keptAudience, startStudy } from "./studies";
 import * as signIns from "./signIns";
+import { missed, noteAfter, stopWatch } from "./watches";
 
 /** Tests after updates start at most once in this time, however often a website changes. */
 const GAP = 20 * HOUR;
-const MOST = 50;
+/** A watch tests a site once a month. The shortest month is 28 days, and a start can come a little late. */
+const MONTH = 27 * DAY;
+/** A watch looks at the page once more this long after a look began, should that look be lost. */
+const LOST = 5 * MINUTE;
+export const MOST = 50;
 export const letter = (v: number) => (v >= 90 ? "A" : v >= 80 ? "B" : v >= 70 ? "C" : v >= 60 ? "D" : "F");
-const site = () => process.env.SITE_URL ?? "https://climbos.app";
+export const site = () => process.env.SITE_URL ?? "https://climbos.app";
 
 export const list = internalQuery({
   args: { token: v.string(), team: v.id("teams") },
@@ -29,7 +34,8 @@ export const list = internalQuery({
     const rows = await ctx.db.query("schedules").withIndex("by_team", (q) => q.eq("team", team._id)).take(MOST);
     const room = budget(), out = [];
     // One after another, so every schedule's newest grades come before the budget ends. `more`: this one has older grades that were too much to read.
-    for (const s of rows) {
+    // Watches have a list of their own (watches.ts).
+    for (const s of rows) if (!s.watch) {
       room.more = false;
       const tests = await some(room, ctx.db.query("runs").withIndex("by_schedule", (q) => q.eq("schedule", s._id)).order("desc"), 12);
       out.push({
@@ -71,7 +77,7 @@ export const create = internalMutation({
     return id as string;
   },
 });
-const points = (n: number) => Math.min(50, Math.max(1, Math.round(n) || 10));
+export const points = (n: number) => Math.min(50, Math.max(1, Math.round(n) || 10));
 
 async function own(ctx: MutationCtx, token: string, team: Id<"teams">, id: string) {
   const { user } = await member(ctx, token, team);
@@ -83,8 +89,11 @@ export const change = internalMutation({
   args: { token: v.string(), team: v.id("teams"), id: v.string(), on: v.optional(v.boolean()), drop: v.optional(v.number()), folder: v.optional(v.union(v.string(), v.null())), /** Starts the next one now. */ now: v.optional(v.boolean()) },
   handler: async (ctx, args) => {
     const s = await own(ctx, args.token, args.team, args.id);
+    if (s.watch && args.now) fail("invalid", "A watch starts by itself, once a month.");
+    if (s.watch?.refused && args.on) fail("invalid", `${s.watch.name}’s site refuses automated visits, so climbOS can’t watch it.`);
     if (args.drop !== undefined) await ctx.db.patch(s._id, { drop: points(args.drop) });
     if (args.folder !== undefined) await ctx.db.patch(s._id, { folder: args.folder ? (await folderOf(ctx, s.team, args.folder))._id : undefined });
+    if (args.on === false && s.watch) await cancelWaiting(ctx, s.team, { watch: s._id }, TURNED_OFF);
     if (args.on !== undefined) {
       // Turned on again by someone else while its maker can't start tests: it runs as the person who turned it on.
       const seat = args.on ? await membership(ctx, s.by, s.team) : null, takeOver = args.on && (!seat || !atLeast(seat.role, "member"));
@@ -93,7 +102,20 @@ export const change = internalMutation({
     if (args.now) { const why = await begin(ctx, (await ctx.db.get(s._id))!); if (why) fail("invalid", why); }
   },
 });
-export const remove = internalMutation({ args: { token: v.string(), team: v.id("teams"), id: v.string() }, handler: async (ctx, args) => { await ctx.db.delete((await own(ctx, args.token, args.team, args.id))._id); } });
+export const remove = internalMutation({ args: { token: v.string(), team: v.id("teams"), id: v.string() }, handler: async (ctx, args) => {
+  const s = await own(ctx, args.token, args.team, args.id);
+  if (s.watch) await cancelWaiting(ctx, s.team, { watch: s._id }, "The watch was deleted");
+  await ctx.db.delete(s._id);
+} });
+
+/** Turns off the schedules of websites someone deleted, or they would go on testing them, and spending. `hosts` are without www. */
+export async function turnOffFor(ctx: MutationCtx, team: Id<"teams">, hosts: string[]) {
+  for (const s of await ctx.db.query("schedules").withIndex("by_team", (q) => q.eq("team", team)).take(300)) {
+    if (!s.on || !hosts.includes(normHost(s.host))) continue;
+    await ctx.db.patch(s._id, { on: false, waiting: undefined, problem: s.watch ? `${s.watch.name}’s website was deleted in Projects, so climbOS stopped watching it. Turn it on to watch it again.` : "The website was deleted in Projects, so this is off. Turn it on to test it again." });
+    if (s.watch) await cancelWaiting(ctx, team, { watch: s._id }, TURNED_OFF);
+  }
+}
 
 /** The next time after `now`, at the same hour and on the same day. The 31st becomes the month's last day. */
 export function next(s: Pick<Doc<"schedules">, "every" | "nextAt">, now: number) {
@@ -113,26 +135,40 @@ export const tick = internalMutation({
   handler: async (ctx) => {
     const now = Date.now();
     for (const s of await ctx.db.query("schedules").withIndex("by_next", (q) => q.eq("on", true).lte("nextAt", now)).take(50)) {
+      // A start that came late leaves less than a month to the next one: that one waits, so no month is skipped.
+      if (s.watch && (s.lastAt ?? 0) > now - MONTH) { await ctx.db.patch(s._id, { nextAt: s.lastAt! + MONTH }); continue; }
       await ctx.db.patch(s._id, { nextAt: next(s, now) });
       if (s.every === "update") await ctx.scheduler.runAfter(0, internal.schedules.look, { id: s._id });
-      else await ctx.scheduler.runAfter(0, internal.schedules.start, { id: s._id });
+      else if (s.watch) {
+        // A new month: what stopped the last one is over.
+        await ctx.db.patch(s._id, { problem: undefined, watch: { ...s.watch, looked: undefined, tries: undefined } });
+        await lookAt(ctx, s._id);
+      } else await ctx.scheduler.runAfter(0, internal.schedules.start, { id: s._id });
     }
   },
 });
-export const start = internalMutation({ args: { id: v.id("schedules") }, handler: async (ctx, { id }) => { const s = await ctx.db.get(id); if (s?.on) await begin(ctx, s); } });
+/** A watch's look, which starts its test, and a second one in case the first is lost: that one finds this turn over. */
+export async function lookAt(ctx: MutationCtx, id: Id<"schedules">, wait = 0) {
+  for (const after of [wait, wait + LOST]) await ctx.scheduler.runAfter(after, internal.watches.visit, { id });
+}
+/** A watch's test starts only after its look at the site, in watches.ts. */
+export const start = internalMutation({ args: { id: v.id("schedules") }, handler: async (ctx, { id }) => { const s = await ctx.db.get(id); if (s?.on && !s.watch) await begin(ctx, s); } });
 
 /** A random version 4 UUID. */
 function newId() {
   const b = [...bytes(16)].map((x, n) => (n === 6 ? (x & 15) | 64 : n === 8 ? (x & 63) | 128 : x).toString(16).padStart(2, "0")).join("");
   return `${b.slice(0, 8)}-${b.slice(8, 12)}-${b.slice(12, 16)}-${b.slice(16, 20)}-${b.slice(20)}`;
 }
-/** Starts the test, or says why it can't and tells the person who set it up. */
-async function begin(ctx: MutationCtx, s: Doc<"schedules">): Promise<string | null> {
+/** Starts the test, or says why it can't and tells the person who set it up. `wording`: for a watch, whether its home page reads differently from last time.
+ * With `ask`, only says whether it could start, so a watch visits nobody for a test that can't. */
+export async function begin(ctx: MutationCtx, s: Doc<"schedules">, wording?: boolean, ask = false): Promise<string | null> {
   const team = await ctx.db.get(s.team), person = await ctx.db.get(s.by), now = Date.now();
   if (!team || team.deletedAt) { await ctx.db.delete(s._id); return "That team doesn’t exist."; }
+  if (s.watch && (s.watch.refused || (s.lastAt ?? 0) > now - MONTH)) return "This month’s test has started already.";
   const owner = await ctx.db.get(team.owner);
   const stop = async (why: string, off: boolean) => {
     await ctx.db.patch(s._id, { problem: why, ...(off ? { on: false } : {}) });
+    if (off && s.watch) await cancelWaiting(ctx, s.team, { watch: s._id }, TURNED_OFF);
     const to = off ? owner : person;
     if (to && s.problem !== why) await send(ctx, to.email, `A scheduled test of ${s.host} couldn’t start`, `${why}\n\n${off ? "The schedule is off now." : "climbOS will try again at the next time."}\n\n${site()}/app/schedules`);
     return why;
@@ -141,9 +177,17 @@ async function begin(ctx: MutationCtx, s: Doc<"schedules">): Promise<string | nu
   if (!person || person.suspended || !owner || owner.suspended || !seat) return await stop("The person who set it up isn’t in the team any more.", true);
   // Someone made a Viewer since can't start tests, so neither can their schedules.
   if (!atLeast(seat.role, "member")) return await stop("The person who set it up is a Viewer now, and Viewers can’t start tests. A member can turn the schedule on again to run it as their own.", true);
+  // A watch's tests never pile up in line: they would all be played, and paid for, at once.
+  const last = s.watch && (await firstOf(budget(3_000_000), ctx.db.query("runs").withIndex("by_schedule", (q) => q.eq("schedule", s._id)).order("desc"), 20, (r) => !r.deletedAt));
+  if (s.watch && last && last !== "cut" && last.status === "queued") {
+    const why = `The last test of ${s.watch.name} is still waiting in line, so this month’s didn’t start.`;
+    await missed(ctx, s, why);
+    return why;
+  }
   try {
     const setup = JSON.parse(s.setup) as { signedIn?: boolean };
     if (setup.signedIn && !(await signIns.has(ctx, s.team, s.by, s.host))) return await stop("The saved sign-in has ended. Sign in to the website again and make a new schedule.", true);
+    if (ask) { await hasRoom(ctx, team, s.by, 1); return null; }
     const { use } = await modelsOf(ctx, team), uuid = newId();
     const models = { visitorModel: use.visitors, reportModel: use.report, prepareModel: use.prepare, situationModel: use.situations, checkModel: use.check };
     if (s.audiences && s.audiences.length > 1) {
@@ -154,12 +198,15 @@ async function begin(ctx: MutationCtx, s: Doc<"schedules">): Promise<string | nu
       return null;
     }
     const run = { id: uuid, date: new Date(now).toISOString().replace(/\.\d+Z$/, "Z"), setup: { ...setup, ...models }, status: "running", visits: [], spent: 0 };
-    await startRuns(ctx, team, s.by, [{ uuid, body: JSON.stringify(run), host: s.host, visitors: s.visitors, limit: s.limit, date: now, source: "schedule", place: "cloud", signedIn: setup.signedIn, kind: s.kind, schedule: s._id }]);
+    await startRuns(ctx, team, s.by, [{ uuid, body: JSON.stringify(run), host: s.host, visitors: s.visitors, limit: s.limit, date: now, source: "schedule", place: "cloud", signedIn: setup.signedIn, kind: s.kind, schedule: s._id, ...(s.watch ? { watch: s._id, wording } : {}) }]);
     await ctx.db.patch(s._id, { lastAt: now, problem: undefined, waiting: undefined });
     return null;
   } catch (e) {
     if (!(e instanceof ConvexError)) throw e;
-    return await stop((typeof e.data === "string" ? (JSON.parse(e.data) as { message: string }) : (e.data as { message: string })).message, false);
+    const { code, message } = (typeof e.data === "string" ? JSON.parse(e.data) : e.data) as { code: string; message: string };
+    // Nobody is looking when a watch spends, so it stops when the credit or climbOS's own limit has run out. Anything else can pass.
+    if (s.watch && (code === "credit" || code === "month")) { await stopWatch(ctx, s, message); return message; }
+    return await stop(message, false);
   }
 }
 
@@ -184,9 +231,13 @@ export const updated = internalMutation({
 /** The words a page shows. A page that is drawn by a script shows none, so there the names of its files count: they change with each update. */
 export function words(page: string) {
   const files = [...page.matchAll(/(?:src|href)=["']([^"'?#]+\.(?:js|css))/gi)].map((m) => m[1]!.split("/").pop()!);
+  const found = shown(page);
+  return found.length >= 30 ? found : [...new Set(files)].sort().slice(0, 4000);
+}
+/** Only the words a reader sees. */
+export function shown(page: string) {
   const seen = page.replace(/<(script|style|noscript|template|svg)\b[\s\S]*?<\/\1>/gi, " ").replace(/<!--[\s\S]*?-->/g, " ").replace(/<[^>]+>/g, " ").replace(/&[a-z#0-9]+;/gi, " ").toLowerCase().match(/\p{L}{3,}/gu) ?? [];
-  const found = [...new Set(seen)];
-  return (found.length >= 30 ? found : [...new Set(files)]).sort().slice(0, 4000);
+  return [...new Set(seen)].sort().slice(0, 4000);
 }
 /** True when more than a tenth of the words differ. A new date or a rotating quote isn't an update. */
 export function changed(before: string[], now: string[]) {
@@ -194,21 +245,31 @@ export function changed(before: string[], now: string[]) {
   const a = new Set(before), both = now.filter((w) => a.has(w)).length;
   return both / (a.size + now.length - both) < 0.9;
 }
+export const AGENT = "climbOS update check (+https://climbos.app)";
+/** Reads a web page. For a site that isn't the team's own, `allowed` is asked before each address, and an answer that turns visitors away is a refusal. */
+export async function readPage(url: string, polite?: { allowed: (url: string) => Promise<"yes" | "no" | "unknown">; wait: number }): Promise<{ page: string | null; refused: boolean; /** Nobody could say whether it may be opened, so it wasn't. */ unsure?: boolean }> {
+  const none = { page: null, refused: false };
+  let at = url;
+  // Redirects are followed by hand, so each address is checked.
+  for (let n = 0; n < 5; n++) {
+    try { at = checkUrl(at.replace(/^http:/, "https:")); } catch { return none; }
+    const may = polite ? await polite.allowed(at) : "yes";
+    if (may !== "yes") return { page: null, refused: may === "no", unsure: may === "unknown" };
+    const r = await fetch(at, { redirect: "manual", headers: { "user-agent": AGENT, accept: "text/html" }, ...(polite ? { signal: AbortSignal.timeout(polite.wait) } : {}) }).catch(() => null);
+    const to = r && r.status >= 300 && r.status < 400 ? r.headers.get("location") : null;
+    if (to) { at = new URL(to, at).toString(); continue; }
+    if (polite && r && [401, 403, 429].includes(r.status)) return { page: null, refused: true };
+    if (!r?.ok || !/text\/html/.test(r.headers.get("content-type") ?? "")) return none;
+    return { page: (await r.text()).slice(0, 3_000_000), refused: false };
+  }
+  return none;
+}
 export const look = internalAction({
   args: { id: v.id("schedules") },
   handler: async (ctx, { id }) => {
     const url = await ctx.runQuery(internal.schedules.address, { id });
     if (!url) return;
-    // Redirects are followed by hand, so each address is checked.
-    let at = url, page: string | null = null;
-    for (let n = 0; n < 5 && page === null; n++) {
-      try { at = checkUrl(at.replace(/^http:/, "https:")); } catch { return; }
-      const r = await fetch(at, { redirect: "manual", headers: { "user-agent": "climbOS update check (+https://climbos.app)", accept: "text/html" } }).catch(() => null);
-      const to = r && r.status >= 300 && r.status < 400 ? r.headers.get("location") : null;
-      if (to) { at = new URL(to, at).toString(); continue; }
-      if (!r?.ok || !/text\/html/.test(r.headers.get("content-type") ?? "")) return;
-      page = (await r.text()).slice(0, 3_000_000);
-    }
+    const { page } = await readPage(url);
     if (page) await ctx.runMutation(internal.schedules.looked, { id, words: words(page).join(" ") });
   },
 });
@@ -229,6 +290,7 @@ export const looked = internalMutation({
 /** After a scheduled test: tells the person when the grade fell. Folders, and the client emails they sent, were removed on 2026-12-21. */
 export async function tellAfter(ctx: MutationCtx, run: Doc<"runs">) {
   if (!run.schedule) return;
+  if (run.watch) return await noteAfter(ctx, run); // its note says how the grade moved
   // It runs while a report is being saved, so it must never read too much for that.
   const before = await firstOf(budget(3_000_000), earlierOf(ctx, run), LOOKED, comparable);
   if (before === "cut") {

@@ -12,7 +12,8 @@ import { fail, normHost } from "./lib";
 import { dropPanels, forgetMemories, othersPanel } from "./panels";
 import { folderOf } from "./folders";
 import { shownPeople } from "./runs";
-import { landing } from "./same";
+import { turnOffFor } from "./schedules";
+import { landing, later } from "./same";
 import { MOST_AUDIENCES } from "./audiences";
 import { audience } from "./schema";
 import { gradeOf } from "./studies";
@@ -44,6 +45,18 @@ async function testsOf(ctx: QueryCtx | MutationCtx, team: Id<"teams">, host: str
   const rows = await some(room, ctx.db.query("runs").withIndex("by_team_host", (q) => q.eq("team", team).eq("host", host).eq("deletedAt", undefined)).order("desc"), most);
   return rows.filter((r) => !r.side);
 }
+/** Whether every test of a site belongs to a competitor watch, so it isn't the team's own. `tests` may be the newest only: then the older ones are asked too. */
+async function watchedOnly(ctx: QueryCtx, p: Doc<"projects"> | null | undefined, team: Id<"teams">, host: string, tests: Doc<"runs">[], room: Budget) {
+  if (!tests.length || !tests.every((r) => r.watch)) return false;
+  const all = await testsOf(ctx, team, host, 200, room);
+  return all.length > 0 && all.every((r) => r.watch || leaving(p, r)); // none when there was no room left to read them
+}
+/** The same for a site some of whose tests aren't at hand. It reads little: a site that is only watched has few tests. */
+export async function isCompetitor(ctx: QueryCtx, team: Id<"teams">, host: string, room = budget(300_000)) {
+  const site = normHost(host), p = await ctx.db.query("projects").withIndex("by_team_host", (q) => q.eq("team", team).eq("host", site)).unique();
+  const all = await testsOf(ctx, team, site, 200, room);
+  return all.length > 0 && all.every((r) => r.watch || leaving(p, r));
+}
 /** A test of a deleted site that is still waiting to be deleted. */
 const leaving = (p: Doc<"projects"> | null | undefined, r: Doc<"runs">) => p?.removedAt !== undefined && r._creationTime <= p.removedAt;
 const hostsArg = v.array(v.string());
@@ -72,6 +85,9 @@ export const list = internalQuery({
     // The other site of a comparison: its first competitor, whichever sides are left.
     const others = new Map(recent.filter((r) => r.pair && r.side).sort((a, b) => b.side! - a.side!).map((r) => [r.pair!, r.host]));
     const pages = new Map(recent.filter((r) => r.pair && r.side && landing(r)).map((r) => [r.pair!, r])), pageOf = (r: Doc<"runs">) => (r.pair ? pages.get(r.pair) : undefined);
+    // The step of an ad-to-page test or a campaign that is on now: each waits for the one before, so it counts once that has finished.
+    const steps = new Map(recent.filter((r) => r.pair && later(r)).map((r) => [`${r.pair}/${r.side}`, r]));
+    const nowOf = (r: Doc<"runs">): Doc<"runs"> => { const after = r.pair && r.status === "finished" ? steps.get(`${r.pair}/${(r.side ?? 0) + 1}`) : undefined; return after ? nowOf(after) : r; };
     const rows = await rowsOf(ctx, team._id), meta = new Map(rows.map((p) => [p.host, p]));
     const byHost = new Map<string, Doc<"runs">[]>();
     for (const r of recent) if (!r.side) { const h = normHost(r.host); if (!leaving(meta.get(h), r)) byHost.set(h, [...(byHost.get(h) ?? []), r]); }
@@ -79,26 +95,27 @@ export const list = internalQuery({
     const folders = new Set((await ctx.db.query("folders").withIndex("by_team", (q) => q.eq("team", team._id)).take(300)).map((f) => f._id as string));
     const open = new Map<string, number>();
     for (const p of await ctx.db.query("problems").withIndex("by_site", (q) => q.eq("team", team._id)).take(4000)) if (p.state === "open") open.set(normHost(p.host), (open.get(normHost(p.host)) ?? 0) + 1);
-    const next = new Map<string, number>();
-    for (const s of await ctx.db.query("schedules").withIndex("by_team", (q) => q.eq("team", team._id)).take(300)) if (s.on) { const h = normHost(s.host); next.set(h, Math.min(next.get(h) ?? Infinity, s.nextAt)); }
+    const next = new Map<string, number>(), watched = new Set<string>();
+    for (const s of await ctx.db.query("schedules").withIndex("by_team", (q) => q.eq("team", team._id)).take(300)) if (s.on) { const h = normHost(s.host); next.set(h, Math.min(next.get(h) ?? Infinity, s.nextAt)); if (s.watch) watched.add(h); }
     // When the newest graded test was part of an audience test, the site's grade is that test's combined grade.
     const studied = new Map<string, number | null>(), unread = new Set<string>();
     for (const r of byHost.values()) {
       const g = r.find(siteGraded);
       if (g?.study && !studied.has(g.study)) { const st = await ctx.db.query("studies").withIndex("by_uuid", (q) => q.eq("uuid", g.study!)).unique(); const its = st && !st.deletedAt ? await gradeOf(ctx, st, room, byUuid) : null; studied.set(g.study, its?.score ?? null); if (its?.cut) unread.add(g.study); }
     }
+    const competitors = new Set<string>();
+    for (const [host, tests] of byHost) if (await watchedOnly(ctx, meta.get(host), team._id, host, tests, room)) competitors.add(host);
     const out = [...byHost].map(([host, tests]) => {
       const latest = tests[0]!, p = meta.get(host), grades = tests.filter(siteGraded), folder = (p?.folder as string | undefined) ?? tests.find((t) => t.folder)?.folder;
       // Not every audience could be read, so there is no combined grade to show, and one audience's would pass for it.
       const first = grades[0], none = Boolean(first?.study && unread.has(first.study)), combinedGrade = first?.study ? (studied.get(first.study) ?? null) : null;
       return {
-        host, pinned: Boolean(p?.pinned), order: p?.order ?? null, folder: folder && folders.has(folder) ? folder : null,
+        host, /** The team only watches it: a competitor's site. */ competitor: competitors.has(host), /** A competitor watch of it is on. */ watched: watched.has(host), pinned: Boolean(p?.pinned), order: p?.order ?? null, folder: folder && folders.has(folder) ? folder : null,
         /** A new test brings an archived site back. */ archived: p?.archivedAt !== undefined && latest.date <= p.archivedAt,
         latest: brief(latest, latest.pair ? (others.get(latest.pair) ?? null) : null, pageOf(latest)),
         grade: none ? null : (combinedGrade ?? first?.score ?? null), gradeAt: none ? null : (first?.date ?? null), trend: grades.slice(0, 8).map((r) => r.score!).reverse(),
         /** The grade is the combined grade of the newest audience test. */ combined: combinedGrade !== null,
-        /** A landing page waits for its ad test, so it counts once that has finished. */
-        running: tests.some((t) => ["queued", "running"].includes((t.status === "finished" ? (pageOf(t) ?? t) : t).status)), tests: tests.length, problems: open.get(host) ?? 0, nextAt: next.get(host) ?? null,
+        running: tests.some((t) => ["queued", "running"].includes(nowOf(t).status)), tests: tests.length, problems: open.get(host) ?? 0, nextAt: next.get(host) ?? null,
         /** Older tests were too much to read: sites tested only then, and older tests of these, may be missing. On every row, since the answer is a list. */ more: room.more,
       };
     });
@@ -121,7 +138,7 @@ export const tests = internalQuery({
       const own = rows.filter((r) => r.audience?.set === a.set && siteGraded(r));
       return { set: a.set, name: a.name, grade: own[0]?.score ?? null, gradeAt: own[0]?.date ?? null, run: own[0]?.uuid ?? null, trend: own.slice(0, 8).map((r) => r.score!).reverse() };
     });
-    return { host, pinned: Boolean(p?.pinned), folder: folder && (await ctx.db.get(folder as Id<"folders">)) ? folder : null, archived: p?.archivedAt !== undefined && (rows[0]?.date ?? 0) <= p.archivedAt, tests: rows.map((r, n) => brief(r, sides[n]?.host ?? null, sides[n] && landing(sides[n]) ? sides[n] : undefined)), audiences, /** There are older tests than these, or the other side of some couldn't be read. */ more: room.more || beside.more };
+    return { host, competitor: rows.length > 0 && rows.every((r) => r.watch), pinned: Boolean(p?.pinned), folder: folder && (await ctx.db.get(folder as Id<"folders">)) ? folder : null, archived: p?.archivedAt !== undefined && (rows[0]?.date ?? 0) <= p.archivedAt, tests: rows.map((r, n) => brief(r, sides[n]?.host ?? null, sides[n] && landing(sides[n]) ? sides[n] : undefined)), audiences, /** There are older tests than these, or the other side of some couldn't be read. */ more: room.more || beside.more };
   },
 });
 
@@ -235,7 +252,7 @@ async function deleteTests(ctx: MutationCtx, team: Id<"teams">, host: string, be
 const newPiece = (): Piece => ({ bytes: 0, tests: 0, studies: new Set() });
 
 /**
- * Deletes every test of the sites, as deleting one test does, what was followed about them and their panels. Schedules stay.
+ * Deletes every test of the sites, as deleting one test does, what was followed about them and their panels. Their schedules are turned off.
  * What doesn't fit in one step follows in pieces; until then `removedAt` keeps it out of the lists. Says how many tests went at once.
  */
 export const remove = internalMutation({
@@ -248,6 +265,7 @@ export const remove = internalMutation({
       if (await othersTest(ctx, team._id, host, m.user._id)) await member(ctx, args.token, team._id, "admin");
       if (await othersPanel(ctx, team._id, host, m.user._id)) fail("forbidden", "Someone else made this website’s panel. Ask the owner or an admin to delete the website.");
     }
+    await turnOffFor(ctx, team._id, hosts);
     const left: string[] = [];
     for (const host of hosts) {
       await dropPanels(ctx, team._id, host, now);

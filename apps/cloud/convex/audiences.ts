@@ -4,6 +4,8 @@
 export type Weight = "equal" | "visitors";
 /** At most this many audiences in one test. */
 export const MOST_AUDIENCES = 6;
+/** People in each month's test of a watched competitor. */
+export const LEAST_WATCHERS = 3, MOST_WATCHERS = 10;
 /** Two audiences are compared on a measure only when each has at least this many visitors who finished. */
 export const SMALLEST = 5;
 /** A gap must be more than this many points, out of 100, before it is shown. */

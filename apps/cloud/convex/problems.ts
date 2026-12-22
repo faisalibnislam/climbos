@@ -16,7 +16,8 @@ type Body = { id: string; analysis?: { findings: Found[]; earlier?: { title: str
 /** Called once, when a report is finished. */
 export async function note(ctx: MutationCtx, run: Doc<"runs">) {
   // Problems are the website's. A page or another subject's findings stay in its own report for now.
-  if (run.kind === "quick" || run.relation || run.subject) return;
+  // A watched site isn't the team's to fix, so its problems stay in its reports too.
+  if (run.kind === "quick" || run.relation || run.subject || run.watch) return;
   let body: Body;
   try { body = JSON.parse(await bodyOf(ctx, run)) as Body; } catch { return; }
   if (!body.analysis || body.setup?.condition) return;

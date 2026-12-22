@@ -11,6 +11,10 @@ export const MIMES = ["application/pdf", "image/png", "image/jpeg", "image/webp"
 export const NOTES = ["text/plain", "text/csv", "application/pdf"];
 /** What an email file may be: the web server reads these when an email test starts. */
 export const EMAILS = ["message/rfc822", "text/html"];
+/** How many emails a sequence has. */
+export const SERIES = { least: 3, most: 7 } as const;
+/** The most people an AI answer test takes. */
+export const MOST_ASKERS = 10;
 /** Files one test can have, besides pictures fetched from an email. */
 export const MOST_FILES = 10;
 /** Pictures the web server may fetch from one email's own links, what they may be and how big. */

@@ -119,3 +119,25 @@ describe("who may delete a website", () => {
     expect(await t.run(async (c) => c.db.query("panels").collect())).toEqual([]);
   });
 });
+
+describe("schedules of a deleted website", () => {
+  const plan = (t: T, who: Who, host: string, o: Partial<Doc<"schedules">> = {}) => t.run((c) => c.db.insert("schedules", { team: who.team, by: who.user, host, url: `https://${host}/`, kind: "full", setup: "{}", visitors: 5, limit: DOLLAR, every: "week", on: true, nextAt: NOW + 1000, drop: 10, hook: crypto.randomUUID(), createdAt: 1, ...o }));
+  test("are turned off with it and start nothing, until someone turns one on", async () => {
+    const t = start(), ann = await join(t, "ann@x.test"), bea = await join(t, "bea@x.test"), row = (id: Id<"schedules">) => t.run(async (c) => (await c.db.get(id))!);
+    await put(t, ann, 1); await put(t, bea, 1);
+    const own = [await plan(t, ann, HOST), await plan(t, ann, `www.${HOST}`, { every: "update", waiting: true })], stay = [await plan(t, ann, "other.example"), await plan(t, bea, HOST)], off = await plan(t, ann, HOST, { on: false, problem: "Old reason." });
+    await remove(ann, t);
+    const problem = "The website was deleted in Projects, so this is off. Turn it on to test it again.";
+    for (const id of own) expect(await row(id)).toMatchObject({ on: false, problem });
+    for (const id of stay) expect((await row(id)).on).toBe(true);
+    expect(await row(off)).toMatchObject({ on: false, problem: "Old reason." });
+    later(); await t.mutation(i.schedules.tick, {});
+    // A start that was on its way when the website was deleted.
+    await t.mutation(i.schedules.start, { id: own[0]! });
+    expect((await t.run(async (c) => (await c.db.system.query("_scheduled_functions").collect()).map((f) => (f.args[0] as { id?: string }).id))).filter((id) => own.includes(id as never))).toEqual([]);
+    expect(await live(t)).toBe(1); // Bea's
+    await t.mutation(i.schedules.change, { token: ann.token, team: ann.team, id: own[0]!, on: true });
+    expect(await row(own[0]!)).toMatchObject({ on: true });
+    expect((await row(own[0]!)).problem).toBeUndefined();
+  });
+});

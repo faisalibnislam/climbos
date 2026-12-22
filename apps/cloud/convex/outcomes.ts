@@ -7,7 +7,7 @@ import { internalMutation, internalQuery, type MutationCtx, type QueryCtx } from
 import { atLeast, member, staff } from "./access";
 import { agreementOf, comparedSides, LEAST_RESULTS, newestOf, preferredSide, type Side, SIM_OF, simOf } from "./agreement";
 import { fail } from "./lib";
-import { landing } from "./same";
+import { later } from "./same";
 import { signals } from "./schema";
 
 const measure = v.union(v.literal("openRate"), v.literal("clickRate"), v.literal("replyRate"), v.literal("conversionRate"), v.literal("engagementRate"), v.literal("winner"), v.literal("other"));
@@ -22,8 +22,10 @@ async function runOf(ctx: QueryCtx, team: Id<"teams">, uuid: string) {
 }
 const shape = (o: Doc<"outcomes">) => ({ id: o._id as string, measure: o.measure, value: o.value ?? null, winnerSide: o.winnerSide ?? null, note: o.note, at: o.at, by: o.by });
 
-/** The sides of a comparison that are still there, as the score compares them. An ad and its landing page are two steps, not two choices. */
-const sidesOf = (runs: Doc<"runs">[], team: Id<"teams">): Side[] => runs.filter((s) => !s.deletedAt && s.team === team && s.side !== undefined && s.relation !== "adToPage")
+/** One of the steps people go through one after the other. */
+const steps = (r: Doc<"runs">) => r.relation === "adToPage" || r.relation === "campaign";
+/** The sides of a comparison that are still there, as the score compares them. An ad, its landing page and a campaign’s emails are steps, not choices. */
+const sidesOf = (runs: Doc<"runs">[], team: Id<"teams">): Side[] => runs.filter((s) => !s.deletedAt && s.team === team && s.side !== undefined && !steps(s))
   .map((s) => ({ side: s.side!, ...(s.subject === undefined ? {} : { subject: s.subject }), ...(s.score === undefined ? {} : { score: s.score }), ...(s.signals ? { signals: s.signals } : {}) }));
 /** Its grade and counts won't change any more. A stopped test can still be finished later. */
 const settled = (r: Doc<"runs">) => r.status === "finished" || r.status === "failed";
@@ -47,14 +49,14 @@ export const add = internalMutation({
     if (args.measure === "other" && !note) fail("invalid", "Say what happened.");
     let had: Side[] | undefined;
     if (args.measure === "winner") {
-      if (!run.pair || run.relation === "adToPage") fail("invalid", "Only a comparison has a winner.");
+      if (!run.pair || steps(run)) fail("invalid", "Only a comparison has a winner.");
       const sides = await ctx.db.query("runs").withIndex("by_pair", (q) => q.eq("pair", run.pair)).take(4);
       if (args.winnerSide === undefined || !sides.some((s) => s.side === args.winnerSide)) fail("invalid", "Choose which side won.");
       if (sides.every((s) => s.deletedAt || settled(s))) had = sidesOf(sides, team._id);
     }
     if ((await ctx.db.query("outcomes").withIndex("by_run", (q) => q.eq("run", run._id)).take(MOST)).length >= MOST) fail("invalid", `A report keeps up to ${MOST} results. Remove an old one first.`);
-    // Only the people who clicked the ad play its landing page, so their share isn't one of a website's visitors.
-    const sim = landing(run) ? undefined : simOf(args.measure, run.signals);
+    // Only the people who went on play a landing page or a campaign's emails, so their share isn't one of a website's visitors or a list's readers.
+    const sim = later(run) ? undefined : simOf(args.measure, run.signals);
     return await ctx.db.insert("outcomes", { team: team._id, run: run._id, measure: args.measure, subject: run.subject ?? "website", ...(run.model ? { model: run.model } : {}), ...(rate ? { value: args.value } : {}), ...(sim === undefined ? {} : { sim }), ...(args.measure === "winner" ? { winnerSide: args.winnerSide, pair: run.pair, ...(had ? { sides: had } : {}) } : {}), note, by: user._id, at: Date.now() });
   },
 });
@@ -79,7 +81,7 @@ export const forRun = internalQuery({
     outcomes: v.array(v.object({ id: v.string(), measure, value: v.union(v.number(), v.null()), winnerSide: v.union(v.number(), v.null()), note: v.string(), at: v.number(), by: v.id("users"), mine: v.boolean() })),
     grade: v.union(v.number(), v.null()), pair: v.union(v.string(), v.null()), side: v.union(v.number(), v.null()),
     /** An admin may remove anyone's result; others only their own. */ canRemoveAny: v.boolean(),
-    /** Its type, what its people did, and how many sides of its comparison are still there. An ad and its landing page aren't sides to choose between: 0. */
+    /** Its type, what its people did, and how many sides of its comparison are still there. The steps of an ad-to-page test or a campaign aren't sides to choose between: 0. */
     subject: v.string(), signals: v.union(signals, v.null()), sides: v.number(),
   }),
   handler: async (ctx, args) => {

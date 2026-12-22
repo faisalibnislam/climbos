@@ -93,7 +93,9 @@ export const check = internalMutation({
       const now = Date.now();
       await ctx.db.patch(s._id, { known: [...fresh.map((i) => i.href), ...s.known].slice(0, KNOWN), news: (s.news ?? 0) + fresh.length, lastAt: now });
       await ctx.db.insert("notifications", { user: s.user, team: run.team, kind: "search", run: run._id, by: s.user, at: now, search: s._id, count: fresh.length });
-      if (s.email) await send(ctx, person.email, `New results for “${cut(s.query, 80)}”`, `Your kept search found ${fresh.length === 1 ? "something new" : `${fresh.length} new things`} in the ${run.host} report:\n\n${fresh.slice(0, 8).map((i) => `- ${i.title}`).join("\n")}\n\nSee them: ${site()}/app/search?saved=${s._id}\n\nTo stop these emails, open the search and turn email off.`);
+      // What a competitor's site does wrong isn't mailed: the watch sends a note of its own.
+      const own = fresh.filter((i) => !i.competitor);
+      if (s.email && own.length) await send(ctx, person.email, `New results for “${cut(s.query, 80)}”`, `Your kept search found ${own.length === 1 ? "something new" : `${own.length} new things`} in the ${run.host} report:\n\n${own.slice(0, 8).map((i) => `- ${i.title}`).join("\n")}\n\nSee them: ${site()}/app/search?saved=${s._id}\n\nTo stop these emails, open the search and turn email off.`);
     }
   },
 });
