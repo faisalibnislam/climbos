@@ -277,17 +277,17 @@ describe("a share link and private addresses", () => {
     expect(seen).toEqual([]);
   }, 60_000);
 
-  test("on a Mac a private link opens its own host on any port, and no other machine at home", async () => {
-    const own = await inside((b) => b.replace("127.0.0.1", "localhost")), p = await startProxy({ host: "127.0.0.1" }), w = { proxy: p, engine: await launch(p) };
+  test("on a Mac a link to this Mac opens its other names on any port, and no other machine at home", async () => {
+    const own = await inside((b) => b.replace("127.0.0.1", "localhost")), p = await startProxy({ host: "127.0.0.1", found: ["127.0.0.1"] }), w = { proxy: p, engine: await launch(p) };
     try {
       expect(await visit(`${web.base}/parts`, w)).toBe("localhost");
       expect(own.seen).toEqual(expect.arrayContaining(["/img", "/js", "/frame", "/fetch", "/hop", "/click"]));
       // Another private address, which nobody answers at: it is refused before anyone is asked.
-      const other = await inside((b) => b.replace("127.0.0.1", "127.0.0.2"));
+      const other = await inside((b) => b.replace("127.0.0.1", "10.255.255.1"));
       await expect(audit(`${web.base}/hop`, { draw: 2 }, w)).rejects.toThrow(LINK_CLOSED);
-      expect(await visit(`${web.base}/parts`, w)).not.toBe("127.0.0.2");
+      expect(await visit(`${web.base}/parts`, w)).not.toBe("10.255.255.1");
       expect(other.seen).toEqual([]);
-      expect([...p.refused]).toEqual(["127.0.0.2"]);
+      expect([...p.refused]).toEqual(["10.255.255.1"]);
     } finally { await w.engine.close(); await p.close(); }
   }, 60_000);
 });

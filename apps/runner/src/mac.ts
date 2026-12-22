@@ -5,7 +5,7 @@ import { createInterface } from "node:readline";
 import { Readable } from "node:stream";
 import type { ReadableStream } from "node:stream/web";
 import { CloudError } from "@climbos/cloud/client";
-import { ChatBrain, chatApp, chatSummary, ClaudeError, isPrivate, StreamReader, WrongAnswer, type Brain, type Run, type Subject } from "@climbos/engine";
+import { ChatBrain, chatApp, chatSummary, ClaudeError, StreamReader, WrongAnswer, type Brain, type Run, type Subject } from "@climbos/engine";
 import { clean, parseEml } from "@climbos/email";
 import { scene, SCENE_URL } from "@climbos/scenes";
 import { startErrors } from "@climbos/errors/node";
@@ -59,14 +59,13 @@ export const paid = (gateway: string, test: Pick<Claimed, "uuid" | "lease">): Br
 });
 
 /**
- * A website on this Mac or this network may be tested from here, and then its own host is the only private one that opens. Any other website
- * stays cut off from the network, as in the cloud, so no page can send visitors to the router.
+ * A website on this Mac or this network may be tested from here, and then its own host is the only one at home that opens, at the addresses found now.
+ * One on this Mac itself may use this Mac's other names too. Any other website stays cut off from the network, as in the cloud, so no page can send
+ * visitors to the router.
  */
 export async function reachFor(url: string): Promise<Reach> {
-  const host = new URL(url).hostname;
-  if (isPrivate(url)) return { host };
-  const found = await resolve(host, { allowPrivate: true }).catch(() => []);
-  return found.length > 0 && found.every((a) => !isPublic(a.address)) ? { host } : {};
+  const host = new URL(url).hostname, found = (await resolve(host, { allowPrivate: true }).catch(() => [])).map((a) => a.address);
+  return found.length > 0 && found.every((a) => !isPublic(a)) ? { host, found } : {};
 }
 
 export class Helper {

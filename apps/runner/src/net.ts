@@ -20,13 +20,26 @@ export function isPublic(address: string): boolean {
   return kind === 6 && global6.check(address, "ipv6") && !odd6.check(address, "ipv6");
 }
 
+const loopback = new net.BlockList();
+loopback.addSubnet("127.0.0.0", 8, "ipv4");
+loopback.addAddress("::1", "ipv6");
+const allLoopback = (list: readonly string[]) => list.length > 0 && list.every((a) => loopback.check(a, net.isIP(a) === 6 ? "ipv6" : "ipv4"));
+
 /**
- * What may be opened besides public addresses. `allowPrivate` is every address, for climbOS's own tests only. `host` is the one private host a test
- * on a Mac was started for, on any port: its page can't send anyone to the router or another machine at home.
+ * What may be opened besides public addresses. `allowPrivate` is every address, for climbOS's own tests only.
+ * On a Mac, `host` is the private host the test was started for, on any port, at the addresses it had then (`found`): its page can't send anyone to
+ * the router or another machine at home. A site on this Mac itself is often made of several names, such as shop.test with its styles on
+ * localhost:5173, so when `host` was only ever this Mac, every name that is only this Mac opens too. Never set on climbOS servers.
  */
-export type Reach = { allowPrivate?: boolean; host?: string };
-/** This computer's own names are one host. */
-const oneName = (host: string) => { const bare = host.replace(/^\[|\]$/g, "").toLowerCase(); return bare === "localhost" || bare === "::1" ? "127.0.0.1" : bare; };
+export type Reach = { allowPrivate?: boolean; host?: string; found?: readonly string[] };
+const plainName = (host: string) => host.replace(/^\[|\]$/g, "").replace(/\.$/, "").toLowerCase();
+/** Whether a test on a Mac may open this name at these addresses. Any machine at home can answer for a .local name, so one never opens more than itself. */
+function atHome(name: string, addresses: string[], { host, found = [] }: Reach): boolean {
+  if (host === undefined || !addresses.length) return false;
+  const own = plainName(host);
+  if (plainName(name) === own && addresses.every((a) => found.includes(a))) return true;
+  return allLoopback(found) && !own.endsWith(".local") && allLoopback(addresses);
+}
 /** A protocol or port nobody may use. It says nothing about the host, which stays open for the rest. */
 class NotOpened extends Error {}
 export class Refused extends Error { constructor(host: string) { super(`${host} is on a private network, so climbOS can’t open it from the internet.`); this.name = "Refused"; } }
@@ -34,7 +47,7 @@ export class Refused extends Error { constructor(host: string) { super(`${host} 
 export async function resolve(host: string, reach: Reach = {}): Promise<LookupAddress[]> {
   const bare = host.replace(/^\[|\]$/g, "");
   const all = net.isIP(bare) ? [{ address: bare, family: net.isIP(bare) }] : await new Promise<LookupAddress[]>((done, fail) => dnsLookup(bare, { all: true }, (e, list) => (e ? fail(e) : done(list))));
-  if (reach.allowPrivate || (reach.host !== undefined && all.length && oneName(reach.host) === oneName(bare))) return all;
+  if (reach.allowPrivate || atHome(bare, all.map((a) => a.address), reach)) return all;
   // One private answer is enough to refuse: a public site has no reason to give one.
   if (!all.length || !all.every((a) => isPublic(a.address))) throw new Refused(bare);
   return all;
@@ -142,8 +155,9 @@ async function connect(list: LookupAddress[], port: number): Promise<net.Socket>
 /** A link's final status, following redirects. 0 means no answer. Every hop is checked. */
 export async function linkStatus(address: string, agent: string, reach: Reach = {}): Promise<number> {
   const once = async (method: string, url: URL): Promise<{ status: number; next?: string }> => {
-    const port = Number(url.port || (url.protocol === "https:" ? 443 : 80)), to = await answering(await resolve(url.hostname, reach), port, reach);
+    const port = Number(url.port || (url.protocol === "https:" ? 443 : 80));
     if (!/^https?:$/.test(url.protocol) || !portAllowed(port)) return { status: 0 };
+    const to = await answering(await resolve(url.hostname, reach), port, reach);
     return await new Promise((done, fail) => {
       const r = (url.protocol === "https:" ? https : http).request({ host: to!.address, family: to!.family, port, method, path: url.pathname + url.search, servername: net.isIP(url.hostname) ? undefined : url.hostname, headers: { host: url.host, "user-agent": agent, accept: "*/*" }, timeout: 15_000 }, (a) => {
         a.destroy(); // the status is enough
@@ -167,8 +181,9 @@ export async function fetchText(address: string, agent: string, reach: Reach = {
   try {
     let url = new URL(address);
     for (let hops = 0; hops < 8; hops++) {
-      const port = Number(url.port || (url.protocol === "https:" ? 443 : 80)), to = await answering(await resolve(url.hostname, reach), port, reach);
+      const port = Number(url.port || (url.protocol === "https:" ? 443 : 80));
       if (!/^https?:$/.test(url.protocol) || !portAllowed(port)) return null;
+      const to = await answering(await resolve(url.hostname, reach), port, reach);
       const at = url, answer = await new Promise<{ status: number; next?: string; headers: Record<string, string>; text: string }>((done, fail) => {
         const r = (at.protocol === "https:" ? https : http).request({ host: to!.address, family: to!.family, port, method: "GET", path: at.pathname + at.search, servername: net.isIP(at.hostname) ? undefined : at.hostname, headers: { host: at.host, "user-agent": agent, accept: "text/html,*/*", "accept-encoding": "identity" }, timeout: 15_000 }, (a) => {
           const parts: Buffer[] = []; let size = 0;
