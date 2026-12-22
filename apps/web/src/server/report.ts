@@ -1,6 +1,6 @@
 // The report as one page: for exports, shared links, the API and MCP.
 import "server-only";
-import { earlierOf, landing } from "@climbos/cloud/same";
+import { landing } from "@climbos/cloud/same";
 import type { Result } from "@climbos/cloud/client";
 import { faceOf, faceUrl, inLanguage, journey, journeyHtml, languages, phrases, reportHtml, slidesHtml, versusHtml, type Brand, type ReportPart, type Run } from "@climbos/engine";
 import { AD_UNFINISHED } from "@climbos/cloud/journeys";
@@ -35,13 +35,17 @@ export async function facesOf(run: Run) {
   const found = new Map(files);
   return (id: string) => found.get(id);
 }
+/** The report this one is compared with, as the runner that played it found it. */
+async function previousOf(who: Who, uuid: string): Promise<Run | undefined> {
+  const before = await cloud("runs.previous", { ...who, uuid });
+  return before ? assemble(await cloud("runs.get", { ...who, uuid: before })) : undefined;
+}
 type Who = { token: string; team: Parameters<typeof cloud<"runs.get">>[1]["team"] };
 export async function exportHtml(who: Who, uuid: string, o: { pdf: boolean; timeZone?: string; language?: string; parts?: ReportPart[] }) {
   const stored = await cloud("runs.get", { ...who, uuid });
   if (stored.status !== "finished") throw new CloudError("invalid", "The report is ready when the test has finished.");
   const words = o.language ? await wordsOf(who, uuid, o.language) : null;
-  const run = assemble(stored), [brand, face, list] = await Promise.all([cloud("shares.brand", who).then(brandOf), facesOf(run), cloud("runs.list", { ...who, before: stored.date, limit: 200 })]);
-  const before = earlierOf(stored, list), previous: Run | undefined = before && assemble(await cloud("runs.get", { ...who, uuid: before.uuid }));
+  const run = assemble(stored), [brand, face, previous] = await Promise.all([cloud("shares.brand", who).then(brandOf), facesOf(run), previousOf(who, uuid)]);
   const html = await withPictures((pic) => reportHtml(run, { brand, face, previous, fromAd: landing(stored), pdf: o.pdf, timeZone: words ? "UTC" : o.timeZone, parts: o.parts, picture: (name, use) => (o.pdf && use === "step" ? "" : (pic(name) ?? "")) }), (name) => cloud("runs.image", { ...who, uuid, name }));
   return { html: words ? inLanguage(html, words, o.language!) : html, host: stored.host };
 }
@@ -50,7 +54,7 @@ export async function exportSlides(who: Who, uuid: string, o: { timeZone?: strin
   const stored = await cloud("runs.get", { ...who, uuid });
   if (stored.status !== "finished") throw new CloudError("invalid", "The report is ready when the test has finished.");
   const run = assemble(stored), [brand, face] = await Promise.all([cloud("shares.brand", who).then(brandOf), facesOf(run)]);
-  const html = await withPictures((pic) => slidesHtml(run, { brand, face, timeZone: o.timeZone, parts: o.parts, picture: (name) => pic(name) ?? "" }), (name) => cloud("runs.image", { ...who, uuid, name }));
+  const html = await withPictures((pic) => slidesHtml(run, { brand, face, fromAd: landing(stored), timeZone: o.timeZone, parts: o.parts, picture: (name) => pic(name) ?? "" }), (name) => cloud("runs.image", { ...who, uuid, name }));
   return { html, host: stored.host };
 }
 async function wordsOf(who: Who, uuid: string, language: string) {
@@ -66,8 +70,8 @@ export async function textsOf(who: Who, uuid: string, language: string) {
   if (!languages.some((l) => l.id === language)) throw new CloudError("invalid", "Choose one of the languages.");
   const stored = await cloud("runs.get", { ...who, uuid });
   if (stored.status !== "finished") throw new CloudError("invalid", "The report is ready when the test has finished.");
-  const [brand, list, kept] = await Promise.all([cloud("shares.brand", who).then((b) => b && { ...b, logo: undefined }), cloud("runs.list", { ...who, before: stored.date, limit: 200 }), cloud("afterwards.text", { ...who, uuid, key: `language:${language}` })]);
-  const run = assemble(stored), before = earlierOf(stored, list), previous = before && assemble(await cloud("runs.get", { ...who, uuid: before.uuid })), known = kept ? (JSON.parse(kept) as Record<string, string>) : {};
+  const [brand, previous, kept] = await Promise.all([cloud("shares.brand", who).then((b) => b && { ...b, logo: undefined }), previousOf(who, uuid), cloud("afterwards.text", { ...who, uuid, key: `language:${language}` })]);
+  const run = assemble(stored), known = kept ? (JSON.parse(kept) as Record<string, string>) : {};
   const names = [...run.setup.personas.flatMap((p) => [p.name, p.name.split(" ")[0]!]), run.site?.name ?? "", brand?.company ?? "", "climbOS"], picture = () => "";
   const all = new Set([{ previous, pdf: true }, { previous, pdf: false }, {}].flatMap((o) => phrases(reportHtml(run, { brand, timeZone: "UTC", picture, fromAd: landing(stored), ...o }), names)));
   return { known, missing: [...all].filter((t) => !Object.hasOwn(known, t)) };

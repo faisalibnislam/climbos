@@ -3,7 +3,7 @@
 import "server-only";
 import { randomBytes } from "node:crypto";
 import { decodeHtml, htmlInCharset, textOf, titleOf } from "@climbos/email";
-import { AD_LIMITS, adLength, estimateText, hostOf, isPrivate, linesOf, readAd, webAddress, type SearchAd, type Subject } from "@climbos/engine";
+import { AD_LIMITS, adLength, hostOf, isPrivate, linesOf, readAd, webAddress, type SearchAd, type Subject } from "@climbos/engine";
 import { fitResults, type Own } from "@climbos/scenes";
 import { oneLine } from "@/lib/subject-lines";
 import { cloud, CloudError } from "./cloud";
@@ -20,10 +20,7 @@ const TOO_LONG = { headline: 90, description: 180 } as const;
 const MOST_PAGE = 2 * 1024 * 1024, PAGE_SECONDS = 10, MOST_TITLE = 200, MOST_TEXT = 3000;
 /** The longest a start waits for the landing page and the written results, which run side by side. */
 export const WAIT_SECONDS = Math.max(SECONDS, PAGE_SECONDS);
-/** More tokens than writing a results page (results.ts) reads and may answer with. */
-const MOST_IN = 6000, MOST_OUT = 4000;
-/** The most one written results page can cost, in dollars at Claude's price. A test's spending limit makes room for it. */
-export const mostCost = (model: string) => estimateText(model, MOST_IN, MOST_OUT);
+export { mostCost } from "@/lib/ad-limits";
 
 type Asked = NonNullable<StartInput["subject"]>;
 type Here = { token: string; team: string; chat?: string };

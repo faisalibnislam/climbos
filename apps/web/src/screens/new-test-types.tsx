@@ -62,12 +62,12 @@ export function fromLink(d: Draft, live: string, preview: string): Draft {
   return { ...d, type: "website", subject: undefined, others: undefined, kind: "versions", address: live.slice(0, 2000), other: preview.slice(0, 2000), more: [] };
 }
 
-/** The form after a test starts. After a page it goes back to Website with that project's website kept; the page is done with, and so is what was typed for other types. */
+/** The form after a test starts. After a test of something typed it goes back to Website with that project's website kept. What was typed and uploaded for the other types stays. */
 export function afterStart(d: Draft): Draft {
   const reset = { other: "", more: [], task: "", repeat: "once" as const };
-  // Start waited for this test's own files, so any upload left is for a type that is cleared.
-  if (pageOf(d) && d.others) stopUploads();
-  return pageOf(d) ? { ...d, ...reset, type: "website", subject: undefined, others: undefined, landing: undefined } : { ...d, ...reset, address: "" };
+  const started = pageOf(d);
+  // The landing page choice is the search ad's.
+  return started ? { ...d, ...reset, type: "website", subject: undefined, landing: KINDS[started.type]?.serp ? undefined : d.landing } : { ...d, ...reset, address: "" };
 }
 
 /** Why a Page test can't start yet, or null. */

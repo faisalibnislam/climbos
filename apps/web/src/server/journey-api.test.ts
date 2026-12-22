@@ -76,6 +76,24 @@ describe("two sets of headlines", () => {
     expect(html).toContain("Option A got more clicks in this test");
     expect(html).toContain("Original has no grade: too few searchers noticed the ad.");
   });
+  test("an older pair of newsletters without kept counts is answered as its page shows it: by the grades", async () => {
+    const news = (opened: number): Run => ({ ...example.run, setup: { ...example.run.setup, personas: visits.map((v) => v.persona), subject: { type: "newsletter", title: "News", files: [], fields: {} } },
+      visits: visits.map((v, i) => ({ ...v, id: `V0${i + 1}`, steps: ["/", ...(i < opened ? ["/email"] : [])].map((p) => ({ ...v.steps[0]!, url: `https://scene.climbos.invalid${p}` })) })) });
+    const pairs = (counted: boolean) => [0, 1].map((n) => row(n, "finished", news(n ? 4 : 0), { relation: "versions", subject: "newsletter", title: "News", counted }));
+    cloud.rows = pairs(true);
+    expect(await compare(who, "ad")).toMatchObject({ compared_by: "opens", too_close_to_call: false });
+    cloud.rows = pairs(false);
+    const r = await compare(who, "ad");
+    // The same people gave the same answers, so by the grades neither side is ahead.
+    expect(r).toMatchObject({ too_close_to_call: true });
+    expect(r).not.toHaveProperty("compared_by");
+  });
+  test("each count says out of how many: an ad's own only out of those who noticed it", async () => {
+    const missed = ad(1);
+    cloud.rows = [row(0, "finished", { ...missed, visits: missed.visits.map((v, i) => (i ? { ...v, interview: { ...v.interview!, noticed: i > 1 } } : v)) }, { relation: "versions", subject: "searchAd", title: "emergency plumber" }), sides()[1]!];
+    const r = (await compare(who, "ad")) as unknown as { counts: { what: string; of: number[] | null }[] };
+    expect(r.counts.map((c) => c.of)).toEqual([[3, 4], null, [3, 4], null]);
+  });
   test("a website comparison has none of these fields", async () => {
     cloud.rows = [row(0, "finished", page, { relation: "competitor", subject: null }), row(1, "finished", page, { relation: "competitor", subject: null })];
     const r = await compare(who, "ad");

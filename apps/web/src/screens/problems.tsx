@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { chatApp, estimate, problemId, title, type Finding, type FindingArea, type Run, type Severity } from "@climbos/engine";
+import { chatApp, estimate, kindOf, problemId, title, type Finding, type FindingArea, type Run, type Severity } from "@climbos/engine";
 import { call, refresh, useAct, useData, type Answer } from "@/lib/call";
 import { useRunHost, useWords } from "@/lib/test-types";
 import { day, DOLLAR, money, plural } from "@/lib/format";
@@ -58,7 +58,8 @@ export function Retest({ uuid, finding, visitors, madeWith, onClose }: { uuid: s
 /** Under a finding: what earlier tests said about it, and what can be done now. */
 export function Follow({ run, id, finding: f }: { run: Run; id: string; finding: Finding }) {
   const { team, role } = useApp(), host = useRunHost(run), { data } = useData("problems.list", host ? { team, host } : null), { busy, error, act } = useAct(), [asks, setAsks] = useState(false), p = data?.find((x) => x.key === problemId(run, f));
-  if (run.setup.quick || run.setup.condition) return null;
+  // Each searcher sees other headlines, so an ad's finding is checked with Fix and test again or a new test.
+  if (run.setup.quick || run.setup.condition || kindOf(run.setup).rotates) return null;
   return (
     <div className="flex flex-col gap-2 pt-1">
       {p && <p className="text-meta text-fg-2">{p.state === "fixed" ? standing(p) : statusLine(p)}</p>}

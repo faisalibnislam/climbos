@@ -134,3 +134,21 @@ test("a project's grade, trend and audience grades are the website's; page tests
   expect(one.audiences[0]).toMatchObject({ grade: 80, run: "site1", trend: [80] });
   expect(one.tests.map((x) => [x.uuid, x.score, x.subject])).toEqual([["page1", 30, "page"], ["site1", 80, null]]);
 });
+
+test("the report to compare with is found by website, however many other tests the team ran since, as the runner finds it", async () => {
+  const t = convexTest(schema, modules), ann = await join(t, "ann@climbos.test"), bo = await join(t, "bo@climbos.test"), now = Date.now();
+  await t.run(async (c) => {
+    await c.db.insert("runs", row(ann.team, "first", now - 9000));
+    for (let n = 0; n < 220; n++) await c.db.insert("runs", { ...row(ann.team, `other${n}`, now - 5000 + n), host: "other.example" });
+    await c.db.insert("runs", row(bo.team, "theirs", now - 2000));
+    await c.db.insert("runs", row(ann.team, "page", now - 1500, { subject: true }));
+    await c.db.insert("runs", row(ann.team, "latest", now - 1000));
+    await c.db.insert("runs", { ...row(ann.team, "retest", now - 500), retestOf: "first" });
+  });
+  const previous = (who: typeof ann, uuid: string) => t.query(i.runs.previous, { ...who, uuid });
+  expect(await previous(ann, "latest")).toBe("first");
+  expect(await previous(ann, "retest")).toBe("first");
+  expect(await previous(ann, "first")).toBeNull();
+  expect(await previous(ann, "page")).toBeNull();
+  await expect(previous(bo, "latest")).rejects.toThrow();
+});

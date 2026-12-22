@@ -1,4 +1,5 @@
 // A search ad: what was typed in, which headlines each searcher is shown, and what they did on the results page. No extra question is asked of them.
+import { inEnglish } from "./adChecks.ts";
 import { block, escapeHtml as e, mark, plural, portrait, type FaceSource } from "./figures.ts";
 import { actionRow, fnv1a, scenePath, underPath } from "./inbox.ts";
 import { kindOf } from "./kinds/index.ts";
@@ -166,21 +167,26 @@ function words(run: Run, side?: string): string {
 }
 /** Who may never see a real ad. Null when nobody blocks ads. */
 const blocking = (s: AdSummary) => (s.blockers ? `${s.blockers} of ${plural(s.searchers, "searcher")} block${s.searchers === 1 ? "s" : ""} ads. On a real results page they may never see yours.` : null);
-/** What to know when reading the numbers: how many didn't notice the ad, that it moved among the ads, and who blocks ads. */
-export function adNotes(run: Run): { missed: string | null; place: string | null; blockers: string | null } {
+/** What to know when reading the numbers: how many didn't notice the ad, that it moved among the ads, who blocks ads, and that an ad in another language stood among English results. */
+export function adNotes(run: Run): { missed: string | null; place: string | null; blockers: string | null; language: string | null } {
   const s = adSummary(run);
-  if (!s) return { missed: null, place: null, blockers: null };
+  if (!s) return { missed: null, place: null, blockers: null, language: null };
   const missed = s.searchers - judged(run).length;
   const places = new Set(completed(run).map((v) => adShown(run.setup, v.persona.id, v.device).position));
-  return { missed: missed ? `${missed} of ${plural(s.searchers, "searcher")} didn’t notice the ad.` : null, place: places.size > 1 ? "The ad’s place among the ads varied from person to person." : null, blockers: blocking(s) };
+  return { missed: missed ? `${missed} of ${plural(s.searchers, "searcher")} didn’t notice the ad.` : null, place: places.size > 1 ? "The ad’s place among the ads varied from person to person." : null, blockers: blocking(s), language: amongEnglish(run) };
+}
+/** The built-in results, shown when none were written for the search, are in English. */
+function amongEnglish(run: Run): string | null {
+  const subject = run.setup.subject!, ad = readAd(subject);
+  return subject.fields.results || inEnglish([ad.term, ...ad.headlines, ...ad.descriptions]) ? null : "The other ads and results on the page were in English.";
 }
 const asides = (all: (string | null | undefined)[]) => all.map((t) => (t ? `<p class=rf-note>${e(t)}</p>` : "")).join("");
 
 /** What the searchers did, one row per action, then the ad's words and how to read them. The report's top says what it can't tell. Null without a results page or anyone who finished. */
 export function adPart(run: Run): { note: string; body: string } | null {
-  const s = adSummary(run), { missed, place, blockers } = adNotes(run);
+  const s = adSummary(run), { missed, place, blockers, language } = adNotes(run);
   if (!s || !s.searchers) return null;
-  return { note: `Shown to ${plural(s.searchers, "searcher")}, among other ads and results. One person can be in several rows.`, body: `<div class=rf-units>${ROWS.map(([name, key]) => actionRow(name, s[key], s.searchers)).join("")}</div>${words(run)}${asides([missed, place, blockers])}` };
+  return { note: `Shown to ${plural(s.searchers, "searcher")}, among other ads and results. One person can be in several rows.`, body: `<div class=rf-units>${ROWS.map(([name, key]) => actionRow(name, s[key], s.searchers)).join("")}</div>${words(run)}${asides([missed, place, language, blockers])}` };
 }
 /** The same rows as a figure of their own, ending with what it can't tell. */
 export function adFigures(run: Run, _from?: FaceSource): string {

@@ -123,7 +123,8 @@ export function Section({ heading, note, children }: { heading: string; note?: s
 export function Point({ icon, color = "text-fg-3", head, children }: { icon: IconName; color?: string; head?: string; children: ReactNode }) {
   return <li className="flex items-start gap-2.5"><Icon name={icon} size={14} className={cx("mt-0.5", color)} /><div>{head && <p className="font-semibold">{head}</p>}<p className={head && "text-fg-2"}>{children}</p></div></li>;
 }
-const look = colorsOn(".rf") + figureCss;
+// The engine's own reset (.rf dl) comes after the padding of the five lines, so their words touched the border. Exports are pinned, so it is put back here.
+const look = `${colorsOn(".rf")}${figureCss}.rf .rf-exec dl{margin:14px 0 0;padding:4px 18px}`;
 /** Charts the engine draws as text. Everything from the test is escaped there. */
 export const Chart = ({ html }: { html: string }) => <><style>{look}</style><div dangerouslySetInnerHTML={{ __html: html }} /></>;
 /** The same charts a shared report shows. Their marks and findings open the tab that explains them. */

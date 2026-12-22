@@ -48,6 +48,17 @@ describe("landingSetup", () => {
     expect(texts[0]).not.toBe(texts[1]);
   });
 
+  test("whoever clicked a link under the ad is told which one; a click on the ad itself comes first", () => {
+    const links = { ...subject, fields: { ...subject.fields, sitelinks: "Prices\nAreas\nReviews" } }, ad = adRun(["V02"]), go = (...paths: string[]) => paths.map((p) => step(`https://scene.climbos.invalid${p}`));
+    ad.setup = { ...ad.setup, subject: links };
+    for (const [n, paths] of [["/", "/ad/own/site/2"], ["/", "/ad/own", "/", "/ad/own/site/1"], ["/", "/ad/own/site/9"]].entries()) ad.visits[n] = { ...ad.visits[n]!, steps: go(...paths) };
+    const { V01, V02, V03 } = landingSetup(page, ad).situations!;
+    expect(V01).toContain("You typed “emergency plumber” into a search engine and clicked the link “Areas” in this ad: “");
+    expect(V01!.endsWith("You are now on the page it opened.")).toBe(true);
+    // A link nobody was shown says nothing about a link.
+    for (const s of [V02, V03]) expect(s).toContain("into a search engine and clicked this ad: “");
+  });
+
   test("a searcher without a reason still knows what they typed and clicked", () => {
     const ad = adRun(["V01"]);
     ad.visits[0]!.situation = " ";

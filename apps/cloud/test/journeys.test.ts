@@ -345,6 +345,11 @@ describe("the line of waiting tests", () => {
     const first = await measured(t);
     expect(first).toMatchObject({ uuid: null, left: [expect.stringMatching(/^A claim left out waiting tests after \d+: it had read \d+\.\d MB\.$/)] });
     expect(first.mb).toBeLessThan(10);
+    // The next claims of a line that is still blocked read the same and say nothing, until an hour has passed.
+    expect(await measured(t)).toMatchObject({ uuid: null, left: [] });
+    await t.run(async (c) => { const said = await c.db.query("limits").withIndex("by_key", (q) => q.eq("key", "said:waiting tests")).unique(); await c.db.patch(said!._id, { resetsAt: Date.now() - 1 }); });
+    expect((await measured(t)).left).toHaveLength(1);
+    expect((await measured(t)).left).toEqual([]);
     const waiting = () => t.run(async (c) => c.db.query("runs").withIndex("by_status", (q) => q.eq("place", "cloud").eq("status", "queued")).collect());
     const line = await waiting();
     expect(line).toHaveLength(list.filter((r) => (r.status ?? "queued") === "queued").length + 1);

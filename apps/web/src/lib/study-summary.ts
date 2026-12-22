@@ -1,5 +1,5 @@
 // The combined report's five lines, counted from every audience's test. The web page and the shared page both use this.
-import { completed, grasped, judged, reportWords, stats, type Effort, type Severity } from "@climbos/engine";
+import { completed, grasped, judged, reportWords, stats, unnoticed, type Effort, type Severity } from "@climbos/engine";
 import { gradeOf, lead, type MergedFinding, type Part } from "./study";
 
 const SEVERITY: Record<Severity, number> = { critical: 4, high: 3, medium: 2, low: 1 };
@@ -12,18 +12,27 @@ function wordsFor(parts: Part[]) {
   return w.serp ? { who: w.People, noticed: parts.reduce((t, p) => t + judged(p.run).length, 0), got: w.got, again: w.back } : { who: "Visitors", noticed: null, got: "understood what the site is for", again: "would come back" };
 }
 
+/** What the people did, in one or two sentences. When nobody noticed the ad, nothing is counted out of them. */
+function lineOf(p: { of: number; understood: number; friction: number; back: number; noticed: number | null; got: string; again: string }) {
+  const hard = "left because something was hard";
+  if (p.noticed === null) return `${p.understood} of ${p.of} ${p.got}, ${p.friction} ${hard}, and ${p.back} ${p.again}.`;
+  return `${p.noticed ? `${p.understood} of the ${p.noticed} who noticed it ${p.got}, and ${p.back} ${p.again}.` : "Nobody noticed the ad."} ${p.friction} of all ${p.of} ${hard}.`;
+}
+
 export function studySummary(parts: Part[], merged: MergedFinding[]) {
   const n = parts.reduce((t, p) => t + completed(p.run).length, 0);
   if (!n) return null;
   const graded = parts.filter((p) => gradeOf(p) !== null), byGrade = [...graded].sort((a, b) => gradeOf(a)! - gradeOf(b)!);
   const best = byGrade.at(-1) ?? parts[0]!, value = (m: MergedFinding) => { const f = lead(m).finding, s = shareOf(m); return (SEVERITY[f.severity] * Math.max(1, s.hit)) / Math.max(1, s.of) / EFFORT[f.effort]; };
   const first = [...merged].sort((a, b) => value(b) - value(a))[0], strength = best.run.analysis?.strengths[0];
+  const people = { of: n, understood: parts.reduce((t, p) => t + grasped(p.run).length, 0), friction: parts.reduce((t, p) => t + stats(p.run).friction, 0), back: parts.reduce((t, p) => t + judged(p.run).filter((v) => v.interview!.would_return >= 4).length, 0), ...wordsFor(parts) };
+  // When most of everyone missed the ad, most of at least one audience did.
+  const missed = people.noticed !== null && (n - people.noticed) * 2 > n ? parts.map((p) => unnoticed(p.run)?.advice).find(Boolean) : undefined;
   return {
     weakest: graded.length > 1 ? { name: byGrade[0]!.name, grade: gradeOf(byGrade[0]!)! } : null,
     problems: merged.slice(0, 3).map((m) => ({ key: m.key, title: lead(m).finding.title, ...shareOf(m) })),
     best: strength ? { title: strength.title, detail: strength.detail, audience: parts.length > 1 ? best.name : null } : null,
-    first: first ? { title: lead(first).finding.title, fix: lead(first).finding.recommendation } : null,
-    people: { of: n, understood: parts.reduce((t, p) => t + grasped(p.run).length, 0), friction: parts.reduce((t, p) => t + stats(p.run).friction, 0), back: parts.reduce((t, p) => t + judged(p.run).filter((v) => v.interview!.would_return >= 4).length, 0),
-      ...wordsFor(parts) },
+    first: missed ? { title: missed, fix: null } : first ? { title: `${lead(first).finding.title}.`, fix: lead(first).finding.recommendation } : null,
+    people: { ...people, line: lineOf(people) },
   };
 }

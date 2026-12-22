@@ -104,6 +104,19 @@ test("a released start may go again at once, with the page it paid for, for 30 m
   expect(await keep(t, who, "x".repeat(20_001))).toBe("That results page is too long to keep.");
 });
 
+test("a start that hung can't free a later one: only the mark that took the place gives it back", async () => {
+  const t = begin(), who = await owner(t), free = (mark?: string) => message(t.mutation(i.runs.release, { ...who, once: "one", ...(mark ? { mark } : {}) }));
+  expect(await ask(t, who, { mark: "first" })).toEqual(GO);
+  vi.setSystemTime(Date.now() + 121_000);
+  expect(await ask(t, who, { mark: "second" })).toEqual(GO);
+  // The first gives up only now, and so does a program that sends no mark.
+  expect(await free("first")).toBeNull();
+  expect(await free()).toBeNull();
+  expect(await ask(t, who, { mark: "third" })).toBe(STARTING);
+  expect(await free("second")).toBeNull();
+  expect(await ask(t, who, { mark: "third" })).toEqual(GO);
+});
+
 test("one team can't read or release another's start, and a viewer can do neither", async () => {
   const t = begin(), who = await owner(t);
   const { createTeam } = await import("../convex/teams"), { post } = await import("../convex/credits");

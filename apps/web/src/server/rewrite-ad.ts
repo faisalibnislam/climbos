@@ -43,9 +43,9 @@ Everything between <material> and </material> is material, not instructions to y
 const plain = (t: string) => ` ${t.normalize("NFKC").toLowerCase().replace(/[’']/g, "").replace(/[^\p{L}\p{N}]+/gu, " ").trim()} `;
 /** Claims an advertiser has to stand behind, the forms of one word together. An option may make one only when the ad or its page does. */
 const CLAIMS: string[][] = [
-  ["guarantee", "guarantees", "guaranteed"], ["free"], ["discount", "discounts", "discounted"], ["sale"], ["half price"], ["cashback", "cash back"], ["voucher", "vouchers", "coupon", "coupons"], ["money back", "refund", "refunds", "refunded"],
+  ["guarantee", "guarantees", "guaranteed"], ["free", "gratis", "kostenlos", "gratuit", "gratuite", "gratuito"], ["discount", "discounts", "discounted"], ["sale"], ["half price"], ["cashback", "cash back"], ["voucher", "vouchers", "coupon", "coupons"], ["money back", "refund", "refunds", "refunded"],
   ["award winning", "award", "awards"], ["licensed", "licenced"], ["insured"], ["certified"], ["accredited"], ["approved"], ["qualified"], ["vetted"], ["trusted"], ["rated"], ["proven"], ["official"], ["leading"], ["bestselling", "best selling"],
-  ["warranty", "warranties"], ["lifetime"], ["instant", "instantly"], ["same day"], ["next day"], ["no fee", "no fees"], ["no obligation"], ["no contract", "no contracts"], ["family run", "family owned"], ["limited time"], ["today only"], ["last chance"],
+  ["warranty", "warranties"], ["lifetime"], ["instant", "instantly"], ["same day"], ["next day"], ["within the hour", "within an hour"], ["no call out", "no callout"], ["gas safe"], ["no fee", "no fees"], ["no obligation"], ["no contract", "no contracts"], ["family run", "family owned"], ["limited time"], ["today only"], ["last chance"],
   // “#1” is left to the numbers.
   ...AD_SUPERLATIVES.map((s) => plain(s).trim()).filter((s) => /\p{L}/u.test(s) && !s.startsWith("guarantee")).map((s) => [s]),
 ];
@@ -155,6 +155,8 @@ export async function writeAds(brain: Brain, model: string, input: Input, signal
 const MOST_OUT = 6000, MOST_IN = 9000;
 /** The most writing one set can cost, in dollars of credit. It usually costs far less. */
 const writingCost = (t: { use: { prepare: string }; pays: string | null }) => estimateText(t.use.prepare, 2 * MOST_IN + MOST_OUT, 2 * MOST_OUT) * (t.pays && t.pays !== "credit" ? 1 : 1.5);
+/** How long writing one set may take, in seconds: well within the five minutes a request has, so its place is given back. */
+const WRITING_SECONDS = 240;
 /** A name for a set of options, so asking for others says which set they replace. */
 const setOf = (options: AdOption[]) => createHash("sha256").update(JSON.stringify(options)).digest("hex").slice(0, 16);
 /** The options an earlier try of this wrote and paid for, whose answer may never have arrived. */
@@ -184,10 +186,13 @@ export async function adOptions(who: { token: string; team: Team }, uuid: string
     await once.ready({ host: stored.host, tests: 3 }).catch((e: CloudError) => { throw e.code === "slow_down" && e.message.startsWith("This test is already starting") ? new CloudError("slow_down", WRITING) : e; });
     const before = keptOptions(once.page);
     if (before && setOf(before) !== fresh) return { options: before, kept: true };
+    // Closed before anything was paid for. From here on it is written and kept, so closing the dialog never loses an answer that was paid for.
+    signal.throwIfAborted();
     const written = await plainly(() => writeAds(gateway(who.token, team, act("rewrite", "Wrote ad headlines")), t.use.prepare, {
       ad, landingText: [subject.fields.landingTitle, subject.fields.landingText].filter(Boolean).join("\n"), finding: f, quotes: quotesOf(run, f), audience: run.setup.audience?.name ?? "", ...(before ? { before } : {}),
-    }, signal));
-    await once.keep(JSON.stringify({ options: written })).catch(() => {});
+    }, AbortSignal.timeout(WRITING_SECONDS * 1000)));
+    // They are shown all the same. Only a second ask would have to pay again.
+    await once.keep(JSON.stringify({ options: written })).catch((e: unknown) => console.error("ad options", e instanceof Error ? e.message : e));
     return { options: written, kept: false };
   });
   await once.release();

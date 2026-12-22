@@ -84,6 +84,15 @@ export const get = internalQuery({
     return { ...(await whole(ctx, run, args.since)), ...costOf(run, { user, program }), mine: Boolean(user && run.by === user._id), /** Show each visitor step by step while it runs. */ detail: await liveViewFor(ctx, user), /** Something is playing it right now. */ held: Boolean(run.lease && (run.leaseUntil ?? 0) > Date.now()) };
   },
 });
+/** The id of the report a test is compared with: the one its runner was given, whatever else the team has tested since. Null without one. */
+export const previous = internalQuery({
+  args: { token: v.string(), team: teamArg, uuid: v.string() },
+  returns: v.union(v.string(), v.null()),
+  handler: async (ctx, args): Promise<string | null> => {
+    const { run } = await find(ctx, args.token, args.team, args.uuid, "runs:read");
+    return alone(run) ? null : ((await earlier(ctx, run, { read: 0 }))?.uuid ?? null);
+  },
+});
 export async function whole(ctx: QueryCtx, run: Doc<"runs">, since = 0) {
   const visits = await ctx.db.query("visits").withIndex("by_run", (q) => q.eq("run", run._id)).take(60);
   return { ...summary(run), body: await bodyOf(ctx, run), visits: visits.filter((x) => x.updatedAt > since).map((x) => ({ visit: x.visit, body: x.body })) };
@@ -301,6 +310,8 @@ export const ready = internalMutation({
   args: {
     token: v.string(), team: teamArg, host: v.string(), tests: v.number(), place: v.union(v.literal("cloud"), v.literal("mac")),
     signedIn: v.optional(v.boolean()), key: v.optional(v.string()), once: v.string(),
+    /** A random text of this very try, which `release` has to know. */
+    mark: v.optional(v.string()),
   },
   returns: v.object({ go: v.boolean(), page: v.union(v.string(), v.null()) }),
   handler: async (ctx, args) => {
@@ -315,7 +326,10 @@ export const ready = internalMutation({
     await hasRoom(ctx, team, user?._id, args.tests);
     const today = await ctx.db.query("limits").withIndex("by_key", (q) => q.eq("key", `runs:${team._id}`)).unique();
     if (today && today.resetsAt > Date.now() && today.count + args.tests > MOST_A_DAY) fail("slow_down", TOO_MANY_TODAY);
-    await limit(ctx, startKey("starting", team._id, args.once), 1, 2 * MINUTE, "This test is already starting. Look for it in your tests, or try again in two minutes.");
+    const starting = startKey("starting", team._id, args.once);
+    await limit(ctx, starting, 1, 2 * MINUTE, "This test is already starting. Look for it in your tests, or try again in two minutes.");
+    const place = await ctx.db.query("limits").withIndex("by_key", (q) => q.eq("key", starting)).unique();
+    if (place) await ctx.db.patch(place._id, { mark: args.mark?.slice(0, 64) });
     const kept = await ctx.db.query("limits").withIndex("by_key", (q) => q.eq("key", startKey("page", team._id, args.once))).unique();
     return { go: true, page: kept && kept.resetsAt > Date.now() ? (kept.page ?? null) : null };
   },
@@ -335,14 +349,14 @@ export const keepPage = internalMutation({
     return null;
   },
 });
-/** Lets a start that made no test be tried again at once. Its page stays. */
+/** Lets a start that made no test be tried again at once. Its page stays. Only the try that took the place gives it back: one that hung past its two minutes can't free a later one's. */
 export const release = internalMutation({
-  args: { token: v.string(), team: teamArg, once: v.string() },
+  args: { token: v.string(), team: teamArg, once: v.string(), mark: v.optional(v.string()) },
   returns: v.null(),
   handler: async (ctx, args) => {
     const { team } = await caller(ctx, args.token, args.team, "runs:write");
     const row = await ctx.db.query("limits").withIndex("by_key", (q) => q.eq("key", startKey("starting", team._id, args.once))).unique();
-    if (row) await ctx.db.delete(row._id);
+    if (row && row.mark === args.mark?.slice(0, 64)) await ctx.db.delete(row._id);
     return null;
   },
 });
@@ -513,13 +527,20 @@ const READ = { running: 2_000_000, paused: 3_000_000, line: 8_000_000, earlier: 
 const MOST_LOOK = 500;
 const count = (spent: Spent, ...docs: (Parameters<typeof getDocumentSize>[0] | null)[]) => { for (const d of docs) if (d) spent.read += getDocumentSize(d); };
 const hidden = (what: string, after: number, spent: Spent) => console.warn(`A claim left out ${what} after ${after}: it had read ${(spent.read / 1e6).toFixed(1)} MB.`);
+/** The same for the line, which every claim reads again: said once an hour for as long as it stays blocked. */
+async function hiddenInLine(ctx: MutationCtx, what: string, after: number, spent: Spent) {
+  const key = `said:${what}`, now = Date.now(), row = await ctx.db.query("limits").withIndex("by_key", (q) => q.eq("key", key)).first();
+  if (row && row.resetsAt > now) return;
+  hidden(what, after, spent);
+  if (row) await ctx.db.patch(row._id, { resetsAt: now + 60 * MINUTE }); else await ctx.db.insert("limits", { key, count: 1, resetsAt: now + 60 * MINUTE });
+}
 /** Rows read one by one until the claim has read `most` bytes in all, or has seen `rows` of them. Says so when that leaves some out. */
-async function* within(query: AsyncIterable<Doc<"runs">>, spent: Spent, most: number, what: string, rows = Infinity) {
+async function* within(query: AsyncIterable<Doc<"runs">>, spent: Spent, most: number, say: (after: number) => unknown, rows = Infinity) {
   let n = 0;
   for await (const run of query) {
     const full = n >= rows || spent.read > most;
     count(spent, run);
-    if (full) return hidden(what, n, spent);
+    if (full) { await say(n); return; }
     n++;
     yield run;
   }
@@ -538,8 +559,8 @@ async function hand(ctx: MutationCtx, run: Doc<"runs">, situations: Record<strin
 
 /** Lost tests first, then the line, read one by one so a claim stops at the first test it can hand out. */
 async function* inLine(ctx: MutationCtx, lost: Doc<"runs">[], spent: Spent) {
-  for (const [n, run] of lost.entries()) { if (spent.read > READ.line) return hidden("lost tests", n, spent); yield run; }
-  yield* within(ctx.db.query("runs").withIndex("by_status", (q) => q.eq("place", "cloud").eq("status", "queued")), spent, READ.line, "waiting tests", MOST_LOOK);
+  for (const [n, run] of lost.entries()) { if (spent.read > READ.line) { await hiddenInLine(ctx, "lost tests", n, spent); return; } yield run; }
+  yield* within(ctx.db.query("runs").withIndex("by_status", (q) => q.eq("place", "cloud").eq("status", "queued")), spent, READ.line, (n) => hiddenInLine(ctx, "waiting tests", n, spent), MOST_LOOK);
 }
 
 /** What a runner that doesn't say what it can play can play: every kind from before runners said so. */
@@ -555,7 +576,7 @@ export const claim = internalMutation({
     const now = Date.now(), spent: Spent = { read: 0 }, MOST = 200;
     const all = async (status: "running" | "paused") => {
       const rows: Doc<"runs">[] = [];
-      for await (const run of within(ctx.db.query("runs").withIndex("by_status", (q) => q.eq("place", "cloud").eq("status", status)), spent, READ[status], `${status} tests`, MOST)) rows.push(run);
+      for await (const run of within(ctx.db.query("runs").withIndex("by_status", (q) => q.eq("place", "cloud").eq("status", status)), spent, READ[status], (n) => hiddenInLine(ctx, `${status} tests`, n, spent), MOST)) rows.push(run);
       return rows;
     };
     const busy = await all("running"), allBusy = busy.length < MOST && spent.read <= READ.running, paused = await all("paused");
@@ -647,7 +668,7 @@ async function earlier(ctx: MutationCtx | QueryCtx, run: Doc<"runs">, spent: Spe
   }
   let match: Doc<"runs"> | undefined, seen = 0;
   const list = ctx.db.query("runs").withIndex("by_team_host", (q) => q.eq("team", run.team).eq("host", run.host).eq("deletedAt", undefined).lt("date", run.date)).order("desc");
-  for await (const old of within(list, spent, READ.earlier, "earlier reports")) {
+  for await (const old of within(list, spent, READ.earlier, (n) => hidden("earlier reports", n, spent))) {
     if (earlierOf(run, [old])) {
       match ??= old;
       // An older report by the same audience is better than a newer one from before audiences were recorded.

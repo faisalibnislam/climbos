@@ -12,7 +12,7 @@ vi.mock("@/lib/call", async (orig) => ({ ...(await orig<typeof import("@/lib/cal
 const { FixAgainButton } = await import("./fix-again"), { FixAgainFooter } = await import("./fix-again-sheet");
 const { AdOptionsView, startableAd, startAds, writtenAds } = await import("./fix-again-ad");
 const { call } = await import("@/lib/call");
-const { Pair, pairName, sideName, tabTitle } = await import("./pair");
+const { Pair, pairName, nameTab, sideName, tabTitle } = await import("./pair"), { Follow } = await import("./problems");
 const example = (await import("@climbos/engine/shared/examples.json", { with: { type: "json" } })).default as unknown as { run: Run };
 const text = (html: string) => html.replace(/<!-- -->/g, "").replace(/<style>.*?<\/style>/gs, "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").replace(/ ([.,])/g, "$1");
 
@@ -34,6 +34,12 @@ test("the button is on a headline or description finding of a finished search ad
   expect(button(run("searchAd", 5, 2), finding())).toBe("");
   app.role = "viewer";
   expect(button(run("searchAd", 5, 2), finding("headline"))).toBe("");
+});
+
+test("a search ad's finding has no Retest, which the server refuses; a website's has", () => {
+  const follow = (r: Run) => renderToStaticMarkup(<Follow run={r} id="r1" finding={finding("headline")} />);
+  expect(follow(run("website", 5, 2))).toContain("Retest this");
+  expect(follow(run("searchAd", 5, 2))).toBe("");
 });
 
 const lines = (o: { headlines: string[]; descriptions: string[] }) => ({ headlines: o.headlines.join("\n"), descriptions: o.descriptions.join("\n") });
@@ -158,6 +164,19 @@ describe("the comparison page", () => {
     expect(tabTitle({ ...s, relation: "adToPage" })).toBe("larkfield.example, ad to page · climbOS");
     expect(tabTitle(s)).toBeNull();
     expect(tabTitle(undefined)).toBeNull();
+  });
+  test("the tab gets its earlier title back when the journey closes, unless the next page has named it", () => {
+    const tab = { title: "climbOS" };
+    vi.stubGlobal("document", tab);
+    let back = nameTab("larkfield.example, ad to page · climbOS");
+    expect(tab.title).toBe("larkfield.example, ad to page · climbOS");
+    back();
+    expect(tab.title).toBe("climbOS");
+    back = nameTab("larkfield.example, ad to page · climbOS");
+    tab.title = "Projects · climbOS";
+    back();
+    expect(tab.title).toBe("Projects · climbOS");
+    vi.unstubAllGlobals();
   });
 });
 

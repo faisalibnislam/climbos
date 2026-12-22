@@ -64,6 +64,20 @@ describe("writing two sets of headlines", () => {
     for (const o of [A, B]) expect(adChecks(subject({ headlines: o.headlines.join("\n"), descriptions: o.descriptions.join("\n") })).filter((c) => c.area !== "landing" && c.result === "fail")).toEqual([]);
   });
 
+  test.each([
+    ["No call out fee", "a claim about call-outs"], ["Pay no callout charge", "a claim about call-outs"], ["With you within the hour", "a claim about time"], ["There within an hour", "a claim about time"], ["Gas Safe plumbers", "a register"],
+    ["Angebot gratis", "German free"], ["Kostenlos anfragen", "German free"], ["Devis gratuit", "French free"], ["Estimation gratuite", "French free"], ["Presupuesto gratuito", "Spanish free"],
+  ])("“%s” is a claim the ad has to make first (%s)", async (headline) => {
+    const ad = readAd(subject({ descriptions: "We come out day and night.\nBook online." })), bad = option([headline, "Plumber Tonight", "Fixed Prices"], B.descriptions);
+    const brain = new Fake([two(bad, B), two(option(A.headlines, ["Book a plumber online.", "Fixed prices."]), B)]);
+    await writeAds(brain, "m", input({ ad }), signal);
+    expect(said(brain.asked[1]!, 2)).toContain("which the ad and its page don't");
+    // Said on the landing page, it may be said again.
+    const again = new Fake([two(bad, B)]);
+    await writeAds(again, "m", input({ ad, landingText: `${FIELDS.landingText} ${headline}.` }), signal);
+    expect(again.asked).toHaveLength(1);
+  });
+
   test("nothing in the request says who the people are, even when the group's name or a quote does", async () => {
     const brain = new Fake([two(A, B)]);
     await writeAds(brain, "m", input({ audience: "Women over 40 on a high income", quotes: ["As a man I skipped it.", "Too vague for me."] }), signal);
@@ -434,6 +448,27 @@ describe("asking for the options", () => {
     expect(await failure(adOptions(me, "r1", "F1", signal))).toBeTruthy();
     charged.brain = new Fake([two(A, B)]);
     expect((await adOptions(me, "r1", "F1", signal)).options).toHaveLength(2);
+  });
+
+  test("closing the dialog while they are written loses nothing: they are kept for the next time", async () => {
+    const closing = new AbortController(), fake = new Fake([two(A, B)]);
+    charged.brain = { send: async (r, s) => { closing.abort(); s.throwIfAborted(); return await fake.send(r); } };
+    expect((await adOptions(me, "r1", "F1", closing.signal)).options).toEqual([A, B]);
+    expect(await adOptions(me, "r1", "F1", signal)).toMatchObject({ options: [A, B], kept: true });
+    // One that was closed before Claude was asked pays for nothing.
+    pages.clear(); charged.brain = new Fake([]); charged.acts.length = 0;
+    await expect(adOptions(me, "r1", "F1", closing.signal)).rejects.toThrow();
+    expect(charged.acts).toEqual([]);
+    expect(locks.size).toBe(0);
+  });
+
+  test("options that can't be kept still come back, and the failure is reported", async () => {
+    const said = vi.spyOn(console, "error").mockImplementation(() => {}), usual = vi.mocked(cloud).getMockImplementation()!;
+    vi.mocked(cloud).mockImplementation((async (name: string, args: never) => { if (name === "runs.keepPage") lost(); return await usual(name as never, args); }) as never);
+    charged.brain = new Fake([two(A, B)]);
+    expect((await adOptions(me, "r1", "F1", signal)).options).toEqual([A, B]);
+    expect(said).toHaveBeenCalledWith("ad options", expect.stringContaining("couldn’t be reached"));
+    said.mockRestore();
   });
 
   test("a viewer and an address finding are refused before Claude is asked", async () => {

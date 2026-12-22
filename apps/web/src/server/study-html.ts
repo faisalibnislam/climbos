@@ -26,8 +26,8 @@ function five(parts: Part[], merged: ReturnType<typeof findingsOf>, overall: num
     ["Grade", overall === null ? "No audience has a grade yet." : `<b>${letter(overall)}</b>, ${whole(overall)} of 100 for all audiences.${x.weakest ? ` Lowest: ${e(x.weakest.name)}, ${whole(x.weakest.grade)}.` : ""}`],
     ["Top problems", x.problems.length ? `<ol>${x.problems.map((p) => `<li>${e(p.title)} <span class=muted>${p.hit} of ${p.of}</span></li>`).join("")}</ol>` : "No problems stood out."],
     ["Best thing", x.best ? `${e(x.best.title)}. <span class=muted>${e(x.best.detail)}${x.best.audience ? ` (${e(x.best.audience)})` : ""}</span>` : "Nothing stood out."],
-    ["Do first", x.first ? `${e(x.first.title)}. <span class=muted>${e(x.first.fix)}</span>` : "Nothing urgent."],
-    [x.people.who, `${x.people.understood} of ${x.people.noticed === null ? x.people.of : `the ${x.people.noticed} who noticed it`} ${x.people.got}, ${x.people.friction} left because something was hard, and ${x.people.back} ${x.people.again}.`],
+    ["Do first", x.first ? `${e(x.first.title)}${x.first.fix === null ? "" : ` <span class=muted>${e(x.first.fix)}</span>`}` : "Nothing urgent."],
+    [x.people.who, x.people.line],
   ];
   return `<section><h2>In five lines</h2><table class=five>${rows.map(([k, v]) => `<tr><th>${k}</th><td>${v}</td></tr>`).join("")}</table></section>`;
 }
