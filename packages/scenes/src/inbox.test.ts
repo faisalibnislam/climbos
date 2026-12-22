@@ -344,4 +344,20 @@ describe("fix round 1", () => {
     for (const text of ["Unsubscribe", "unsubscribe here", "Opt out", "Opt-out of these emails", "Click here to unsubscribe from this list", "Stop getting these emails? Opt out"]) expect(isUnsubscribe("https://a.example/x", text, null)).toBe(true);
     for (const text of ["Opt out of cookies", "Opt-out of tracking", "Adopt outdoor gear", "Our privacy policy explains how to opt out of data sharing"]) expect(isUnsubscribe("https://a.example/x", text, null)).toBe(false);
   });
+  it("words for leaving in the languages people speak count, and an ordinary link with the same words doesn't", () => {
+    const leaves = (text: string) => isUnsubscribe("https://track.example/c/8f2", text, "<https://climbos.invalid/unsubscribe>");
+    for (const text of [
+      "Stop receiving these emails", "Stop receiving emails from us", "Click here to stop receiving our newsletter.", "STOP RECEIVING THIS EMAIL",
+      "Abmelden", "Hier abmelden", "Vom Newsletter abmelden", "Newsletter abbestellen", "Hier klicken, um sich abzumelden", "Se désinscrire", "Se de\u0301sinscrire", "Cliquez ici pour vous désabonner", "Désinscription", "SE DÉSABONNER",
+      "Darse de baja", "Date de baja aquí", "Cancelar suscripción", "Cancelar inscrição", "Descadastre-se", "Annulla l’iscrizione", "Disiscriviti", "Afmelden", "Uitschrijven voor deze nieuwsbrief",
+      "Avregistrera dig", "Avprenumerera", "Afmeld nyhedsbrev", "Meld deg av", "Peruuta uutiskirjeen tilaus", "Wypisz się", "Odhlásit se", "Dezabonare", "Отписаться от рассылки", "Відписатися", "Κατάργηση εγγραφής", "Abonelikten çık",
+      "إلغاء الاشتراك", "להסרה מרשימת התפוצה", "ביטול הרשמה", "ان سبسکرائب کریں", "सदस्यता समाप्त करें", "আনসাবস্ক্রাইব করুন", "குழுவிலகு", "અનસબ્સ્ક્રાઇબ કરો", "Berhenti berlangganan", "Hủy đăng ký", "Jiondoe", "Dezabòne", "Mag-unsubscribe",
+      "수신거부", "구독 취소", "配信停止はこちら", "メルマガの配信停止", "退订", "點此取消訂閱", "ยกเลิกการรับข่าวสาร",
+    ]) expect([text, leaves(text)]).toEqual([text, true]);
+    for (const text of [
+      "Stop receiving scam calls", "Stop receiving spam emails: our guide", "Nonstop receiving", "Auto abmelden leicht gemacht", "Abmeldenummer", "Jetzt anmelden", "Inscrivez-vous", "S’inscrire à la newsletter",
+      "Cómo darse de baja del gimnasio", "Cancelar pedido", "Baja de precios", "Suscripción anual", "Peruuta tilaus", "Afmeldingen voor de marathon", "Annulla ordine", "Hier klicken", "Newsletter", "Here", "Отписанные истории", "Подписаться на рассылку",
+      "الاشتراك", "Đăng ký", "구독하기", "購読する", "ライブ配信停止のお知らせ", "订阅", "取消订单", "สมัครสมาชิก", "", "→",
+    ]) expect([text, leaves(text)]).toEqual([text, false]);
+  });
 });

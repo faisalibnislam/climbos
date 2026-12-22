@@ -158,9 +158,9 @@ type At = Parameters<typeof withToken>[1];
 export const count = internalMutation({
   args: { team: v.id("teams"), listing: v.optional(v.boolean()) }, returns: v.null(),
   handler: async (ctx, { team, listing }) => {
-    if (listing) await limitDay(ctx, `googleAds:list:${team}`, LISTING, "Your team has listed its Google Ads accounts too many times in 24 hours. Try again later.");
-    await limitDay(ctx, `googleAds:team:${team}`, TEAM, `Your team has used its share of climbOS’s Google Ads requests: ${TEAM} in 24 hours. Try again later.`);
-    await limitDay(ctx, "googleAds:day", DAILY, "Google Ads has answered as many requests as climbOS may make in 24 hours. Try again later.");
+    if (listing) await limitDay(ctx, `googleAds:list:${team}`, LISTING, "Your team has listed its Google Ads accounts too many times in 24 hours. Requests free up about a day after they were made.");
+    await limitDay(ctx, `googleAds:team:${team}`, TEAM, `Your team has used its share of climbOS’s Google Ads requests: ${TEAM} in 24 hours. Requests free up about a day after they were made.`);
+    await limitDay(ctx, "googleAds:day", DAILY, "Google Ads has answered as many requests as climbOS may make in 24 hours. Requests free up about a day after they were made.");
     return null;
   },
 });

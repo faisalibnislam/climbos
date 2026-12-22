@@ -6,6 +6,7 @@ import { escape } from "./html.ts";
 import { fillers, hash, mulberry32, timeAt, type Filler, type InboxType } from "./fillers.ts";
 import { shown as isPicture, typed } from "./picture.ts";
 import type { Scene, SceneFile } from "./index.ts";
+import { saysLeave } from "./leaving.ts";
 
 const BLUE = "#1a5fd0";
 
@@ -142,11 +143,11 @@ function leavesByAddress(href: string): boolean {
   const word = (p: string) => { try { return LEAVE.test(decodeURIComponent(p)); } catch { return LEAVE.test(p); } };
   return u.pathname.split("/").some(word) || [...u.searchParams].some(([k, v]) => LEAVE.test(k) || LEAVE.test(v));
 }
-/** Whether a link's words are mainly about leaving the emails: "Unsubscribe", "Opt out of these emails", not "Opt out of cookies". */
+/** Whether a link's words are mainly about leaving the emails: "Unsubscribe", "Opt out of these emails", "Abmelden", not "Opt out of cookies". */
 function leavesByWords(text: string): boolean {
   const t = text.replace(/\s+/g, " ").trim();
   if (t.length > 80) return false;
-  if (/\bunsubscribe\b/i.test(t)) return true;
+  if (/\bunsubscribe\b/i.test(t) || saysLeave(t)) return true;
   return /\bopt[\s-]?out\b/i.test(t) && (/^opt[\s-]?out[.!]?$/i.test(t) || /\b(?:e-?mails?|newsletters?|mailings?|list|messages?|subscriptions?)\b/i.test(t));
 }
 /** Whether a link is plainly an unsubscribe link: its words or address say so, or the List-Unsubscribe header points at it. */

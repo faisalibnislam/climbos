@@ -271,7 +271,7 @@ describe("through a connection", () => {
   test("a team that lists accounts all day stops itself, not everyone", async () => {
     const { t, owner, id } = await ready(), { token, team } = owner, at = { token, team, id };
     await used(t, `googleAds:list:${team}:${hour()}`, LISTING);
-    expect(await problem(t.action(internal.googleAds.accounts, at))).toEqual({ code: "slow_down", message: "Your team has listed its Google Ads accounts too many times in 24 hours. Try again later." });
+    expect(await problem(t.action(internal.googleAds.accounts, at))).toEqual({ code: "slow_down", message: "Your team has listed its Google Ads accounts too many times in 24 hours. Requests free up about a day after they were made." });
     expect(sent).toHaveLength(0);
     expect(await t.action(internal.googleAds.ads, { ...at, account: "5555555555" })).toEqual([]);
     const other = await someone(t), theirs = await seedConnection(t, { team: other.team, user: other.user, provider: "googleAds" });
@@ -299,7 +299,7 @@ describe("through a connection", () => {
     expect([await count(`googleAds:team:${owner.team}:`), await count("googleAds:day:")]).toEqual([sent.length, sent.length]);
     const before = sent.length;
     await t.run(async (c) => { const r = (await c.db.query("limits").collect()).find((x) => x.key.startsWith("googleAds:team:"))!; await c.db.patch(r._id, { count: TEAM }); });
-    const said = { code: "slow_down", message: "Your team has used its share of climbOS’s Google Ads requests: 800 in 24 hours. Try again later." };
+    const said = { code: "slow_down", message: "Your team has used its share of climbOS’s Google Ads requests: 800 in 24 hours. Requests free up about a day after they were made." };
     for (const go of [() => t.action(internal.googleAds.accounts, at), () => t.action(internal.googleAds.ads, inside), () => t.action(internal.googleAds.take, { ...inside, ad: "101" }), () => t.action(internal.googleAds.results, { ...inside, ad: "101", days: 7 })]) expect(await problem(go())).toEqual(said);
     expect(sent).toHaveLength(before);
     const other = await someone(t), theirs = await seedConnection(t, { team: other.team, user: other.user, provider: "googleAds" });
@@ -331,7 +331,7 @@ describe("through a connection", () => {
     await used(t, `googleAds:day:${hour()}`, DAILY - 1);
     expect(await t.action(internal.googleAds.ads, at)).toEqual([]);
     expect(sent).toHaveLength(1);
-    expect(await problem(t.action(internal.googleAds.ads, at))).toEqual({ code: "slow_down", message: "Google Ads has answered as many requests as climbOS may make in 24 hours. Try again later." });
+    expect(await problem(t.action(internal.googleAds.ads, at))).toEqual({ code: "slow_down", message: "Google Ads has answered as many requests as climbOS may make in 24 hours. Requests free up about a day after they were made." });
     expect(sent).toHaveLength(1);
   });
   test("a provider's own words are never repeated", async () => {
