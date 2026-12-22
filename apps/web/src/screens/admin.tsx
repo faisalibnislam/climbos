@@ -50,6 +50,7 @@ export function Admin() {
           </>}
           {tab === "invites" && <Invites />}
           {tab === "connections" && <AdminConnections />}
+          {tab === "accounts" && <Search value={typed} onChange={setTyped} placeholder="Email or team name" className="md:hidden" />}
           {tab !== "accounts" ? null : !data || typed.trim() !== text ? <Waiting text="Searching" /> : <>
             <Card title="Teams" note="Choose who pays for a team’s tests. When climbOS pays, they need no credit, and the real cost is under Claude and cost.">
               {!data.teams.length && <Row title={<span className="text-fg-2">No team matches</span>} />}
@@ -105,8 +106,8 @@ function Extras({ label, of, owner, change }: { label: string; of: { customKeyAl
 }
 /** climbOS's own Anthropic key and what it may spend. */
 function Account() {
-  const owner = useApp().me.platformOwner, { data: a } = useData("models.account", {}, 15_000), [key, setKey] = useState(""), [edits, setEdits] = useState(false), [removes, setRemoves] = useState(false), [most, setMost] = useState<number | null>(null), { busy, error, act } = useAct();
-  if (!a) return <Waiting text="Opening the account" />;
+  const owner = useApp().me.platformOwner, { data: a, error: lost } = useData("models.account", {}, 15_000), [key, setKey] = useState(""), [edits, setEdits] = useState(false), [removes, setRemoves] = useState(false), [most, setMost] = useState<number | null>(null), { busy, error, act } = useAct();
+  if (!a) return lost ? <Notice text={lost.message} /> : <Waiting text="Opening the account" />;
   const limit = most ?? a.monthLimit / DOLLAR, share = Math.min(100, (a.spent / a.monthLimit) * 100), again = () => refresh("models.account");
   const form = <form className="flex flex-1 gap-2" onSubmit={(e) => { e.preventDefault(); void act(async () => { await call("models.saveKey", { key }); setKey(""); setEdits(false); again(); }); }}><Field focus={edits} label="Anthropic API key" type="password" autoComplete="off" placeholder="sk-ant-…" value={key} onChange={setKey} />{edits && <Button onClick={() => { setEdits(false); setKey(""); }}>Cancel</Button>}<Button kind="primary" type="submit" disabled={busy || !key.trim()}>{busy ? "Checking…" : "Check and save"}</Button></form>;
   return (
@@ -194,8 +195,8 @@ function Invites() {
 const LIVE_TO = ["everyone", "staff", "nobody"] as const;
 /** Whether a running test shows each visitor step by step, and to whom. */
 function LiveView() {
-  const owner = useApp().me.platformOwner, { data } = useData("models.account", {}), { error, act } = useAct();
-  if (!data) return null;
+  const owner = useApp().me.platformOwner, { data, error: lost } = useData("models.account", {}), { error, act } = useAct();
+  if (!data) return lost ? <Notice text={lost.message} /> : <Waiting text="Reading the live view setting" />;
   return (
     <Card title="Live test view" note="Shows each visitor's screen, clicks and thoughts while a test runs. Anyone it's off for sees a simple card per visitor.">
       <Row title="Who sees it">
@@ -208,9 +209,9 @@ function LiveView() {
 
 /** Who can make an account. The website changes its buttons with it, within a few minutes. */
 function SignUpRule() {
-  const owner = useApp().me.platformOwner, { data } = useData("models.account", {}), { busy, error, act } = useAct(), [ask, setAsk] = useState(false);
+  const owner = useApp().me.platformOwner, { data, error: lost } = useData("models.account", {}), { busy, error, act } = useAct(), [ask, setAsk] = useState(false);
   const set = (open: boolean) => void act(async () => { await call("models.setSignUp", { open }); refresh("models.account"); });
-  if (!data) return null;
+  if (!data) return lost ? <Notice text={lost.message} /> : <Waiting text="Reading the sign-up setting" />;
   return (
     <Card title="Sign-up" note="Off, only people you invite can make an account, and the website says climbOS is invite only.">
       <Row title="Anyone can sign up" note="New people get a team of their own, with no credit. The website shows Sign up within five minutes.">
