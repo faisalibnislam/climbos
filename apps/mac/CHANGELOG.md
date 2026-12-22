@@ -5,6 +5,7 @@ climbOS 1.5.14 and older were a different app for leads and outreach. They are i
 ## Unreleased
 
 - Plays email sequence, product email, app listing, video, AI answer, brand voice and support reply tests, and translated pages read by people whose first language it is.
+- Six built-in people describe their habits in plainer words. Website tests made from today aren’t strictly comparable, person by person, with earlier ones.
 
 ## 1.7.4
 

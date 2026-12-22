@@ -43,6 +43,10 @@ describe("built-in work and media profiles", () => {
       expect(text, p.id).not.toMatch(/woman|man\b|female|male|income|wage|salary/);
     }
   });
+  it("everyday people have habits that fit a reader of anything, not only of a website", () => {
+    expect(E.personas).toHaveLength(50);
+    for (const p of E.personas) expect(p.temperament, p.name).not.toMatch(/\b(?:web ?)?sites?\b/i);
+  });
   it("website and page words are unchanged", () => {
     expect(E.promptsMark()).toBe("1b556a5b8b6d6533");
   });

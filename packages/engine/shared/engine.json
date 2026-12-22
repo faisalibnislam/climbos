@@ -1149,7 +1149,7 @@
       "reading" : 80,
       "riskTolerance" : 15,
       "techSkill" : 28,
-      "temperament" : "Friendly and thorough. Was nearly caught by a phone scam and now checks who is behind a site.",
+      "temperament" : "Friendly and thorough. Was nearly caught by a phone scam and now checks who is behind anything she reads.",
       "trustThreshold" : 85
     },
     {
@@ -1547,7 +1547,7 @@
       "reading" : 40,
       "riskTolerance" : 20,
       "techSkill" : 30,
-      "temperament" : "Not used to foreign websites. Relies on pictures and familiar icons.",
+      "temperament" : "Not used to reading things from abroad. Relies on pictures and familiar icons.",
       "trustThreshold" : 82
     },
     {
@@ -1580,7 +1580,7 @@
       "reading" : 88,
       "riskTolerance" : 12,
       "techSkill" : 65,
-      "temperament" : "Reads the small print first. Any vague claim or missing company address counts against a site.",
+      "temperament" : "Reads the small print first. Any vague claim or missing company address counts against whoever wrote it.",
       "trustThreshold" : 90
     },
     {
@@ -1950,7 +1950,7 @@
       "reading" : 36,
       "riskTolerance" : 50,
       "techSkill" : 74,
-      "temperament" : "Cheerful and chatty. Judges whether a site talks to people like her.",
+      "temperament" : "Cheerful and chatty. Judges whether the words talk to people like her.",
       "trustThreshold" : 62
     },
     {
@@ -2417,7 +2417,7 @@
       "reading" : 46,
       "riskTolerance" : 20,
       "techSkill" : 36,
-      "temperament" : "Uses websites only when she has to and wants to be done.",
+      "temperament" : "Does things on a screen only when she has to and wants to be done.",
       "trustThreshold" : 78
     },
     {
@@ -2450,7 +2450,7 @@
       "reading" : 60,
       "riskTolerance" : 35,
       "techSkill" : 32,
-      "temperament" : "Confident and stubborn. Blames the website, never himself.",
+      "temperament" : "Confident and stubborn. Blames whoever made it, never himself.",
       "trustThreshold" : 72
     }
   ],
