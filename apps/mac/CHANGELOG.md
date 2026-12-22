@@ -2,11 +2,11 @@
 
 climbOS 1.5.14 and older were a different app for leads and outreach. They are in this repository's history up to the tag `mac-v1.5.14`.
 
-## Unreleased
+## 1.7.5
 
-- Connects a Gmail, Google Ads or Meta account in Settings. Google’s or Facebook’s page opens in a system window, then climbOS shows the account.
 - Plays email sequence, product email, app listing, video, AI answer, brand voice and support reply tests, and translated pages read by people whose first language it is.
 - Six built-in people describe their habits in plainer words. Website tests made from today aren’t strictly comparable, person by person, with earlier ones.
+- Can connect a Gmail, Google Ads or Meta account in Settings, once a climbOS admin has switched that on. Google’s or Facebook’s page opens in a system window.
 
 ## 1.7.4
 
