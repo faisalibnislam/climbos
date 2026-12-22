@@ -56,7 +56,8 @@ const tally = (names: string[]): SpreadPart[] => {
 };
 const byCount = (a: SpreadPart, b: SpreadPart) => b.count - a.count || (a.name < b.name ? -1 : 1);
 /** How a group divides by age, country, device and technology skill. With 5 or more people, a part holding 70% or more is named. */
-export function groupSpread(people: Persona[], devices: Devices): GroupSpread {
+/** `fixed` is for a test that can only be seen on one device: nobody chose it, so it isn't lopsided. */
+export function groupSpread(people: Persona[], devices: Devices, fixed = false): GroupSpread {
   const total = people.length, ageOrder = ["18–29", "30–44", "45–59", "60+"], skillOrder = ["Low", "Medium", "High"];
   const inOrder = (parts: SpreadPart[], order: string[]) => order.flatMap((o) => parts.filter((p) => p.name === o));
   const ages = inOrder(tally(people.map(ageBand)), ageOrder), skill = inOrder(tally(people.map(skillBand)), skillOrder);
@@ -68,7 +69,7 @@ export function groupSpread(people: Persona[], devices: Devices): GroupSpread {
   const big = (n: number) => total >= 5 && n / total >= 0.7, share = (n: number, rest: string) => (n === total ? `All ${total} ${rest}.` : `${n} of ${total} ${rest}.`);
   for (const a of ages) if (big(a.count)) lopsided.push(share(a.count, `are ${a.name}`));
   for (const c of all) if (big(c.count)) lopsided.push(share(c.count, `live in ${c.name}`));
-  for (const d of dev) if (big(d.count)) lopsided.push(share(d.count, d.name === "Phone" ? "are on phones" : "are on computers"));
+  if (!fixed) for (const d of dev) if (big(d.count)) lopsided.push(share(d.count, d.name === "Phone" ? "are on phones" : "are on computers"));
   for (const s of skill) if (big(s.count)) lopsided.push(share(s.count, `have ${s.name.toLowerCase()} technology skill`));
   return { total, ages, countries, devices: dev, skill, lopsided };
 }

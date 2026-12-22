@@ -19,8 +19,8 @@ function Bars({ title, parts, total }: { title: string; parts: SpreadPart[]; tot
   );
 }
 
-export function SpreadCard({ people, devices, audiences, words }: { people: Persona[]; devices: Devices; audiences?: number; words?: { one: string; many?: string } }) {
-  const g = groupSpread(people, devices);
+export function SpreadCard({ people, devices, fixed, audiences, words }: { people: Persona[]; devices: Devices; /** What is tested decides the device, so everyone being on it is no warning. */ fixed?: boolean; audiences?: number; words?: { one: string; many?: string } }) {
+  const g = groupSpread(people, devices, fixed);
   if (!g.total) return null;
   return (
     <section aria-label="Group spread" className="flex flex-col gap-3 py-3">

@@ -13,6 +13,7 @@ import { namedAd } from "./kinds/searchAd.ts";
 import { inboxActs, scenePath, stepBefore, type InboxActs } from "./inbox.ts";
 import { adActs, adShown, judged, neverReached, noticedAd, SERP, unnoticed, type AdActs, type Shown } from "./ad.ts";
 import { didLine } from "./social.ts";
+import { scenePage } from "./pages.ts";
 import { panelLine, rememberedLine } from "./panel.ts";
 
 const USES = { feed: "scroll social feeds", article: "read articles online", profile: "look up profiles", screens: "try out designs" } as const;
@@ -212,7 +213,7 @@ EARLIER PROBLEMS
 ${earlier || "None"}
 ${heard}
 VISITS
-${completed(run).map((v) => transcript(v, odd.get(v.id), kind.inbox ? inboxActs(v) : undefined, kind.serp ? { acts: adActs(v), shown: adShown(run.setup, v.persona.id, v.device) } : undefined, did(v)) + rememberedLine(run.setup, v.persona)).join("\n\n")}`)], schema, "high", "report");
+${completed(run).map((v) => transcript(v, odd.get(v.id), kind.inbox ? inboxActs(v) : undefined, kind.serp ? { acts: adActs(v), shown: adShown(run.setup, v.persona.id, v.device) } : undefined, did(v), (url) => scenePage(run.setup, url)) + rememberedLine(run.setup, v.persona)).join("\n\n")}`)], schema, "high", "report");
     return clean(r, run, site, previous);
   }
 
@@ -231,7 +232,7 @@ ${completed(run).map((v) => transcript(v, odd.get(v.id), kind.inbox ? inboxActs(
         const v = run.visits.find((x) => x.id === ev.visitor), s = v?.steps[ev.step], jpeg = s && (await picture(s.screenshot).catch(() => null));
         if (!v || !s) continue;
         const next = v.steps[ev.step + 1], after = s.nothingHappened && next ? await picture(next.screenshot).catch(() => null) : null;
-        content.push(textBlock(transcript({ ...v, situation: "", steps: [s], interview: undefined }).split("\n").slice(1, 2).join("")));
+        content.push(textBlock(transcript({ ...v, situation: "", steps: [s], interview: undefined }, undefined, undefined, undefined, undefined, (url) => scenePage(run.setup, url)).split("\n").slice(1, 2).join("")));
         if (jpeg) content.push(imageBlock(jpeg));
         if (after) content.push(textBlock("The same screen after that action:"), imageBlock(after));
       }
@@ -312,14 +313,16 @@ const adLines = (v: Visit, { acts: a, shown }: { acts: AdActs; shown: Shown }) =
   return [`  saw: ${[...list("headlines", shown.headlines), ...list("descriptions", shown.descriptions), ...list("links", shown.sitelinks), `place ${shown.position} of 4`].join("; ")}`, `  results page: ${did}${noticedAd(v) ? "" : ", didn't notice the ad"}`];
 };
 
-/** One visit as the analyst reads it. A note, when there is one, says why to trust this visit less. `inbox`, for an email test, is what the reader did there, and `ad`, for a search ad test, what the searcher was shown and did. `did` is a line on what someone did in a scene of its own. */
-export function transcript(v: Visit, note?: string, inbox?: InboxActs, ad?: { acts: AdActs; shown: Shown }, did?: string): string {
+/** One visit as the analyst reads it. A note, when there is one, says why to trust this visit less. `inbox`, for an email test, is what the reader did there, and `ad`, for a search ad test, what the searcher was shown and did. `did` is a line on what someone did in a scene of its own. `called` names climbOS's own pages, so a report never quotes their addresses. */
+export function transcript(v: Visit, note?: string, inbox?: InboxActs, ad?: { acts: AdActs; shown: Shown }, did?: string, called?: (url: string) => string | null): string {
   const p = v.persona;
   const out = [`${v.id} ${p.name}, ${p.age}, ${p.country}, ${p.occupation}. Device: ${title("device", v.device)}. English: ${title("english", p.english)}. Access need: ${title("need", p.need)}. Technology: ${skillBand(p)}. Patience: ${patienceBand(p)}.`];
   if (v.situation) out.push(`Situation: ${v.situation}`);
   for (const s of v.steps) {
     let path = s.url;
-    try { path = decodeURI(new URL(s.url).pathname).replace(/(.)\/$/, "$1") || "/"; } catch { /* keep the address */ }
+    const scene = called?.(s.url);
+    if (scene) path = scene;
+    else try { path = decodeURI(new URL(s.url).pathname).replace(/(.)\/$/, "$1") || "/"; } catch { /* keep the address */ }
     let line = `  step ${s.index} [${path}] ${s.act.mood}: “${s.act.comment}” → ${s.act.action}`;
     if (s.act.target) line += ` “${s.act.target}”`;
     if (s.act.text) line += ` text “${s.act.text}”`;

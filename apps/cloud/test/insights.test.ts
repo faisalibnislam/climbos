@@ -61,6 +61,15 @@ describe("a site's grade over time, notes and benchmarks", () => {
     expect(s.history.map((h) => h.score)).toEqual([60, 70]);
     expect(s.others.sort((x, y) => x.host.localeCompare(y.host))).toEqual([{ host: "other.com", grade: 80 }, { host: "rival.com", grade: 55 }]);
   });
+  test("says there are older grades only when some are left out", async () => {
+    const t = start(), a = await join(t, "ann@example.com"), read = () => t.query(i.insights.site, { ...a, host: "example.com" });
+    for (let n = 0; n < 40; n++) await graded(t, a.team, "example.com", 60, n + 1);
+    expect(await read()).toMatchObject({ more: false });
+    await graded(t, a.team, "example.com", 60, 50);
+    const s = await read();
+    expect(s.more).toBe(true);
+    expect(s.history).toHaveLength(40);
+  });
   test("members mark what changed; viewers only read; only the author or an admin removes a note", async () => {
     const t = start(), a = await join(t, "ann@example.com"), viewer = await add(t, a, "vic@example.com", "viewer"), bob = await add(t, a, "bob@example.com", "member");
     expect(await code(t.mutation(i.insights.addNote, { ...viewer, host: "example.com", at: Date.now(), text: "New pricing page" }))).toBe("forbidden");

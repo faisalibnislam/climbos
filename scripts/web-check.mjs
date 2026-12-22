@@ -22,17 +22,19 @@ const MP4 = Buffer.from("AAAAIGZ0eXBpc29tAAACAGlzb21pc28yYXZjMW1wNDEAAAN2bW9vdgA
 
 const began = Date.now(), wrong = [], closers = [], children = [];
 const fail = (where, what) => { const line = `${where}: ${what}`; if (!wrong.includes(line)) wrong.push(line); };
-let closed = false;
-async function close() {
-  if (closed) return;
-  closed = true;
+let closing = null;
+/** Closes everything once, however many reasons there are to stop. */
+const close = () => (closing ??= closeAll());
+async function closeAll() {
   for (const c of closers.reverse()) await Promise.race([Promise.resolve().then(c).catch(() => {}), new Promise((r) => setTimeout(r, 3000))]);
   // A group each, so what they started goes too.
   for (const p of children) { try { process.kill(-p.pid, "SIGKILL"); } catch { /* gone */ } }
 }
 const end = async (code, why) => { if (why) console.error(why); await close(); process.exit(code); };
 const timer = setTimeout(() => void end(1, `The web check took over ${LIMIT / 1000} seconds.\n${wrong.join("\n")}`), LIMIT);
-for (const s of ["SIGINT", "SIGTERM"]) process.on(s, () => void end(1, "Stopped."));
+for (const s of ["SIGINT", "SIGTERM", "SIGHUP"]) process.on(s, () => void end(1, "Stopped."));
+// A mistake here must not leave a browser or a server running.
+for (const s of ["uncaughtException", "unhandledRejection"]) process.on(s, (e) => void end(1, `The web check broke: ${e instanceof Error ? e.stack : e}`));
 
 const listen = (server) => new Promise((done) => server.listen(0, "127.0.0.1", () => { closers.push(() => { server.closeAllConnections?.(); server.close(); }); done(server.address().port); }));
 const freePort = () => new Promise((done) => { const s = net.createServer().listen(0, "127.0.0.1", () => { const { port } = s.address(); s.close(() => done(port)); }); });
@@ -63,8 +65,10 @@ async function main() {
     const port = q.headers.host === SITE ? nextPort : backend.port;
     q.pipe(http.request({ host: "127.0.0.1", port, path: q.url, method: q.method, headers: q.headers }, (a) => {
       const headers = { ...a.headers };
-      // To see the check fail: WEB_CHECK_POLICY="default-src 'self'; connect-src 'self'" stands in for the app's header.
-      if (process.env.WEB_CHECK_POLICY && headers["content-security-policy"]) headers["content-security-policy"] = process.env.WEB_CHECK_POLICY;
+      // To see the check fail: WEB_CHECK_POLICY="default-src 'self'; connect-src 'self'" stands in for the app's header, and WEB_CHECK_POLICY=none takes it away.
+      const policy = process.env.WEB_CHECK_POLICY;
+      if (policy === "none") delete headers["content-security-policy"];
+      else if (policy && headers["content-security-policy"]) headers["content-security-policy"] = policy;
       r.writeHead(a.statusCode, headers); a.pipe(r);
     }).on("error", () => r.destroy()));
   }));
@@ -93,12 +97,27 @@ async function main() {
   page.on("response", (r) => { if (r.status() >= 500) fail(where, `${new URL(r.url()).pathname} answered ${r.status()}`); });
   /** WEB_CHECK_SHOTS=folder keeps a picture of each page. */
   const shot = async (name) => { if (process.env.WEB_CHECK_SHOTS) await page.screenshot({ path: join(process.env.WEB_CHECK_SHOTS, `${name}.png`) }); };
-  /** Opens a page and gives it a moment to load what it shows. */
+  const open = new Set();
+  let quietSince = Date.now();
+  page.on("request", (q) => { open.add(q); });
+  for (const over of ["requestfinished", "requestfailed"]) page.on(over, (q) => { open.delete(q); quietSince = Date.now(); });
+  /** Waits until nothing has been loading for half a second. Pages ask again every few seconds, which is far enough apart. */
+  const settled = async (name) => {
+    quietSince = Date.now();
+    for (const until = Date.now() + 10_000; open.size || Date.now() - quietSince < 500;) {
+      if (Date.now() > until) return fail(name, `still loading after 10 seconds: ${[...open].map((q) => new URL(q.url()).pathname).join(", ") || "it keeps asking"}`);
+      await page.waitForTimeout(50);
+    }
+  };
+  /** Opens a page, checks that it came with the security header, and waits for what it shows to load. */
   const visit = async (name, path, shows) => {
     where = name;
-    await page.goto(`https://${SITE}${path}`);
+    // What the page before was still loading stops with it.
+    open.clear();
+    const answer = await page.goto(`https://${SITE}${path}`);
+    if (!answer?.headers()["content-security-policy"]) fail(name, "the page came without its security header");
     await shows().first().waitFor().catch(() => fail(name, "the page didn’t show what it should"));
-    await page.waitForTimeout(700);
+    await settled(name);
     await shot(name);
   };
 

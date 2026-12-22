@@ -22,8 +22,9 @@ export function SiteContext({ run, info }: { run: Run; info: Stored }) {
   const history = data.history.some((h) => h.uuid === info.uuid) ? data.history : [...data.history, { uuid: info.uuid, date: info.date, score: card.overall, audience: info.audience?.name ?? null }].sort((a, b) => a.date - b.date);
   return (
     <div className="pb-2">
-      <Block heading="Grade over time" note={info.audience ? `Tests of ${info.host} with ${info.audience.name}, and older ones without an audience.` : `Every full ${ad ? "search ad test for" : "test of"} ${info.host}, with the changes your team marked.`} action={spends(role) && <Button size="small" icon="plus" onClick={() => setMarking(true)}>Mark a change</Button>}>
+      <Block heading="Grade over time" note={info.audience ? `Tests of ${info.host} with ${info.audience.name}, and older ones without an audience.` : `${data.more ? "The newest" : "Every"} full ${ad ? "search ad test" : "test"}${data.more ? "s" : ""} ${ad ? "for" : "of"} ${info.host}, with the changes your team marked.`} action={spends(role) && <Button size="small" icon="plus" onClick={() => setMarking(true)}>Mark a change</Button>}>
         {history.length > 1 ? <Trend points={history} notes={data.notes} current={info.uuid} /> : <p className="text-fg-2">{ad ? "The grade over time appears after your next search ad test." : "The grade over time appears after the next test of this website."}</p>}
+        {data.more && <p className="text-meta text-fg-2">There are older tests that aren’t shown.</p>}
         {data.notes.length > 0 && <NoteList numbered notes={[...data.notes].sort((a, b) => a.at - b.at)} />}
       </Block>
       <Benchmarks host={info.host} grade={card.overall} others={data.others} cut={data.othersMore} ad={ad} />

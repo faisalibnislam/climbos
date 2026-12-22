@@ -29,6 +29,12 @@ export function readAd(subject: Subject): SearchAd {
 
 /** The scene's paths. The scene draws them and the engine counts them. */
 export const SERP = { list: "/", own: "/ad/own", sitelink: "/ad/own/site/", ad: "/ad/", result: "/result/", search: "/search" } as const;
+/** What the page at a results path was, in the words a report uses. Null for a path a results page doesn't have. */
+export function resultsPage(path: string): string | null {
+  if (path.startsWith(SERP.sitelink)) return "Clicked a link under the ad";
+  if (underPath(path, SERP.own)) return "Clicked the ad";
+  return path === SERP.list ? "The results page" : path.startsWith(SERP.ad) ? "Another ad" : path.startsWith(SERP.result) ? "Another result" : underPath(path, SERP.search) ? "Searched again" : null;
+}
 
 /** What one searcher is shown: the ad's words, and its place among the four ads from the top. `turn` is which of the test's people it is, counted from 0: other scenes give people their places by it. */
 export type Shown = { headlines: string[]; descriptions: string[]; sitelinks: string[]; position: 1 | 2 | 3; turn?: number };
