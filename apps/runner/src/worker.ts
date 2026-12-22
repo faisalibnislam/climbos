@@ -5,6 +5,7 @@ import { nodeDns, type Dns } from "@climbos/email/node";
 import { reportError } from "@climbos/errors/node";
 import type { Scene } from "@climbos/scenes";
 import { auditor } from "./audit.ts";
+import { heaviness, room, ROOM } from "./room.ts";
 import { CannotOpen, CloudBrowser, launch } from "./browser.ts";
 import { send, type Cloud, type Gateway } from "./gateway.ts";
 import { liveAuditor, openLive } from "./live.ts";
@@ -27,6 +28,18 @@ async function steady<T>(work: () => Promise<T>): Promise<T> {
     try { return await work(); }
     catch (e) { if (n === 5 || (e instanceof CloudError && !["offline", "server"].includes(e.code))) throw e; await new Promise((go) => setTimeout(go, 500 * 2 ** n)); }
   }
+}
+
+/** Room for huge pictures, shared by every test on this machine. */
+const seat = room(ROOM);
+/** A browser that holds its room until it is closed. */
+async function seated(scene: Scene, signal: AbortSignal | undefined, open: (scene: Scene) => Promise<CloudBrowser>): Promise<CloudBrowser> {
+  const free = await seat(heaviness(scene), signal);
+  try {
+    const browser = await open(scene), close = browser.close.bind(browser);
+    browser.close = async () => { try { await close(); } finally { free(); } };
+    return browser;
+  } catch (e) { free(); throw e; }
 }
 
 /** Visitors who finished, the second group that confirms the findings included, as the cloud counts them against `visitors`. */
@@ -143,7 +156,10 @@ export class Worker {
         if (subject && live) return await liveAuditor(await engineOf(), proxy, kindOf(setup), subject)(setup, progress, signal);
         if (subject) {
           progress("Getting the files");
-          return await subjectAuditor(await engineOf(), await sceneOf(signal), kindOf(setup), subject, { dns: this.o.dns ?? nodeDns() })(setup, progress, signal);
+          const scene = await sceneOf(signal);
+          // It looks at the page on a computer and on a phone, both open at once.
+          const free = await seat(heaviness(scene("desktop")) + heaviness(scene("phone")), signal);
+          try { return await subjectAuditor(await engineOf(), scene, kindOf(setup), subject, { dns: this.o.dns ?? nodeDns() })(setup, progress, signal); } finally { free(); }
         }
         if (run.setup.signedIn && !c.signIn) throw new CannotOpen("The saved sign-in is gone. Sign in to the website again, then start a new test.");
         return await auditor(await engineOf(), proxy, reach, c.signIn, run.setup.pages, undefined, { manners, translated: run.setup.translated })(setup.url, progress, signal);
@@ -152,7 +168,7 @@ export class Worker {
       browsers: async (device, need, signal, locale, look) => live
         ? await openLive(await engineOf(), device, need, proxy, signal, locale)
         : subject
-        ? await CloudBrowser.open(await engineOf(), device, need, proxy, signal, null, locale, (await sceneOf(signal))(device, look?.reader), look?.dark === undefined ? undefined : look.dark ? "dark" : "light")
+        ? await seated((await sceneOf(signal))(device, look?.reader), signal, async (scene) => CloudBrowser.open(await engineOf(), device, need, proxy, signal, null, locale, scene, look?.dark === undefined ? undefined : look.dark ? "dark" : "light"))
         : await CloudBrowser.open(await engineOf(), device, need, proxy, signal, run.setup.signedIn ? c.signIn : null, locale, undefined, undefined, manners),
     });
 

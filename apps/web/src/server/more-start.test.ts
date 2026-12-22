@@ -400,7 +400,11 @@ describe("the price before Start", () => {
     expect(site.likely).toBe(plain);
     // A visit can take 30 actions, or as many as its type allows.
     expect(site.most).toBeCloseTo(estimate(use, 10, { steps: 30 }));
-    expect(testCost(use, 10, { type: "onePager" })).toEqual({ likely: plain, most: plain });
+    // A one-pager is read in a few steps and a deck in many, so each is likely to cost what `likelyVisit` says.
+    const short = estimate(use, 10, { steps: 6 }), deck = testCost(use, 10, { type: "deck" });
+    expect(testCost(use, 10, { type: "onePager" })).toEqual({ likely: short, most: short });
+    expect(deck.likely).toBeCloseTo(estimate(use, 10, { steps: 40 }));
+    expect(deck.most).toBeGreaterThanOrEqual(deck.likely);
   });
   test("counts an AI answer's searches and writing, and a shelf's one call", async () => {
     const c = testCost(use, 10, { type: "aiAnswer" });

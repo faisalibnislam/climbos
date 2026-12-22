@@ -3,7 +3,7 @@ import { cut } from "@climbos/cloud/cut";
 import "server-only";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { DOLLAR } from "@climbos/cloud/money";
-import { adSummary, sheetText, BUYS, COMPANY_SIZES, INBOXES, NETWORKS, WORK_LEVELS, chatApp, MOST_PAGES, USUAL_PAGES, completed, confirmPeople, estimate, estimateConfirm, everyVisit, headlineTable, hostOf, inboxSummary, models, newRun, noGrade, builtIn, docScene, isDocument, isMore, KINDS, problemId, kindOf, readAd, reads, readSeries, startable, testPeople, title, TRAITS, usualReason, webAddress, withFaces, type Devices, type Kind, type Persona, type Run, type Setup, type Subject, type SubjectFile, type Trait, type Visit } from "@climbos/engine";
+import { adSummary, sheetText, BUYS, COMPANY_SIZES, INBOXES, NETWORKS, WORK_LEVELS, chatApp, MOST_PAGES, USUAL_PAGES, completed, confirmPeople, estimate, estimateConfirm, everyVisit, headlineTable, hostOf, inboxSummary, models, newRun, noGrade, builtIn, docScene, isDocument, isMore, KINDS, problemId, kindOf, readAd, reads, readSeries, startable, testPeople, title, TRAITS, usualReason, webAddress, withFaces, type Devices, type Kind, type Persona, type Run, type Setup, type Subject, type SubjectFile, type Trait, type Visit, likelyVisit } from "@climbos/engine";
 import { SCENE_URL } from "@climbos/scenes";
 import { EMAILS, MOST_FILES, mimeOf } from "@climbos/cloud/uploads";
 import { decodeHtml, emailOf, htmlInCharset, previewOf, textOf, titleOf, TOO_BIG, type Email, type EmailFile } from "@climbos/email";
@@ -114,7 +114,7 @@ export type StartInput = z.input<typeof startInput>;
 export type Start = Pick<Result<"web", "teams.get">, "defaults" | "use" | "models"> & Partial<Pick<Result<"web", "teams.get">, "pays" | "role">>;
 const ONE_GROUP = "Confirming findings works with one test of one group.";
 /** What a second group adds to the usual spending limit, in whole dollars rounded up. The limit counts credit, which costs half again. */
-const confirmLimit = (start: Pick<Start, "use" | "pays">) => Math.ceil(estimateConfirm(start.use) * (start.pays && start.pays !== "credit" ? 1 : 1.5));
+const confirmLimit = (start: Pick<Start, "use" | "pays">, setup: { subject?: Pick<Subject, "type"> }) => Math.ceil(estimateConfirm(start.use, likelyVisit(setup)) * (start.pays && start.pays !== "credit" ? 1 : 1.5));
 /** Everyone a test sends, the second group included. */
 export const peopleIn = (setup: Setup) => setup.personas.length + (setup.confirm?.personas.length ?? 0);
 type TeamId = Args<"web", "runs.create">["team"];
@@ -499,7 +499,7 @@ export async function prepare(who: Who, input: StartInput, start: Start, resolve
   if (missed) return bad(missed);
   const subject = i.subject ? (resolved ?? ad ?? (social ? standIn(i.subject) : await subjectOf(who, input))) : undefined;
   const audience = { set: group.id, name: cut(group.name, 80) };
-  const usual = defaults.spendLimit / DOLLAR, total = i.spendLimit ?? (i.quick ? Math.min(usual, QUICK_LIMIT * (1 + others.length)) : usual) + (i.confirm ? confirmLimit({ use, pays }) : 0);
+  const usual = defaults.spendLimit / DOLLAR, total = i.spendLimit ?? (i.quick ? Math.min(usual, QUICK_LIMIT * (1 + others.length)) : usual) + (i.confirm ? confirmLimit({ use, pays }, { subject }) : 0);
   if (i.landing && !(splitLimit(total, 2) >= MIN_LIMIT)) return bad(`A spending limit of $${total.toFixed(2)} is too low for an ad and its landing page. Each needs at least $${MIN_LIMIT.toFixed(2)}.`);
   const tests = i.landing ? 2 : 1 + others.length, share = isWritten(i.subject?.type) && !resolved ? shareOf(who, { use, pays }, total, tests, i.subject!.type) : null;
   if (others.length && !(splitLimit(total, tests) >= MIN_LIMIT)) return bad(`A spending limit of $${total.toFixed(2)} is too low for ${tests} versions. Each needs at least $${MIN_LIMIT.toFixed(2)}.`);
@@ -733,8 +733,8 @@ export async function retest(who: { token: string; team: TeamId; source: Source;
     signedIn: setup.signedIn || undefined, retest: f.problem ?? problemId(before, f), retestOf: uuid, audience: before.setup.audience,
   });
 }
-/** What one side of "Fix and test again" is expected to cost in dollars: a whole test with the same people, on the team's models. */
-export const sideCost = (t: Pick<Result<"web", "teams.get">, "use" | "pays">, people: number) => estimate(t.use, people) * (t.pays === "credit" ? 1.5 : 1);
+/** What one side of "Fix and test again" is expected to cost in dollars: a whole test of the same kind with the same people, on the team's models. */
+export const sideCost = (t: Pick<Result<"web", "teams.get">, "use" | "pays">, people: number, setup: { subject?: Pick<Subject, "type"> }) => estimate(t.use, people, likelyVisit(setup)) * (t.pays === "credit" ? 1.5 : 1);
 /**
  * Fix and test again: the original email and one or two new subject lines, as one comparison of "versions" with the same people.
  * Each side is a copy of the stored setup with only its subject line and preview changed: the same people, seed, files, models and
@@ -797,7 +797,7 @@ async function versionsBase(who: { token: string; team: NonNullable<TeamId> }, b
   if (made && !credit) return bad(`${made} made this report. Choose the team’s credit to test ${what}.`);
   const use = made ? (await cloud("models.ofTeam", { token: who.token, team: who.team })).use : null;
   const models = use && { visitorModel: use.visitors, reportModel: use.report, situationModel: use.situations, checkModel: use.check, prepareModel: use.prepare };
-  const total = limit / DOLLAR, each = sideLimit(total, count, sideCost(t, before.setup.personas.length));
+  const total = limit / DOLLAR, each = sideLimit(total, count, sideCost(t, before.setup.personas.length, before.setup));
   if (!(each >= MIN_LIMIT)) return bad(`This test’s spending limit of $${total.toFixed(2)} is too low for ${count} versions. Each needs at least $${MIN_LIMIT.toFixed(2)}.`);
   // Every side gets the same others in the same places, and the same reasons to come.
   const seed = subject.fields.seed ?? randomBytes(4).toString("hex");

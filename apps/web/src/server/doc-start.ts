@@ -2,8 +2,9 @@
 // what it says. `docWritten` then asks for the other posts on a job post's site, the one paid call, which can't stop a start. A press release starts as an email (tests.ts).
 import "server-only";
 import { randomBytes } from "node:crypto";
+import { constants, inflateRawSync } from "node:zlib";
 import { cutText, hostOf, isOffice, isPicture, KINDS, MOST_SHEETS, PDF, readJob, textDoc, webAddress, type JobAd, type Subject, type SubjectFile } from "@climbos/engine";
-import { boardOf, fitBoard, isPdf, officeInfo, officeRefusal } from "@climbos/scenes";
+import { boardOf, fitBoard, HIDDEN_SLIDE, isPdf, officeInfo, officeRefusal, SLIDE, zipParts, type ZipPart } from "@climbos/scenes";
 import { cutNote, docTrouble, isPaper } from "@/lib/doc-words";
 import { oneLine } from "@/lib/subject-lines";
 import { keptSoon, type Kept } from "./ad-start";
@@ -18,10 +19,17 @@ const bad = (message: string): never => { throw new CloudError("invalid", messag
 const PAPER = ["sender", "form", "points", "seed"], JOB = ["company", "place", "pay", "where", "hours", "term", "wanted", "seed", "boardOf"];
 const list = (all: string[]) => `${all.slice(0, -1).join(", ")} or ${all.at(-1)}`;
 
-/** How many slides or pages a file has, or null when only opening it would tell. A PDF that packs its pages away doesn't say, and nor does a Word file. */
+/** How much of a packed slide is unpacked to read its first tag, and the most that may become: a file from someone nobody knows can grow to gigabytes. */
+const SLIDE_START = 2048, SLIDE_GROWN = 256 * 1024;
+/** The first letters of a slide, or nothing when they can't be unpacked. */
+function startOf(bytes: Uint8Array, p: ZipPart): string {
+  const packed = bytes.subarray(p.at, p.at + Math.min(p.packed, SLIDE_START));
+  try { return new TextDecoder().decode(p.method === 0 ? packed : inflateRawSync(packed, { finishFlush: constants.Z_SYNC_FLUSH, maxOutputLength: SLIDE_GROWN })); } catch { return ""; }
+}
+/** How many slides or pages a file shows, or null when only opening it would tell. Slides their owner hid don't count. A PDF that packs its pages away doesn't say, and nor does a Word file. */
 export function sheetsIn(bytes: Uint8Array, mime: string): number | null {
   if (isPicture(mime)) return 1;
-  if (mime !== PDF) { const info = officeInfo(bytes); return info?.kind === "pptx" ? info.sheets : null; }
+  if (mime !== PDF) return officeInfo(bytes)?.kind === "pptx" ? zipParts(bytes)!.filter((p) => SLIDE.test(p.name) && !HIDDEN_SLIDE.test(startOf(bytes, p))).length : null;
   const text = new TextDecoder("latin1").decode(bytes), pages = text.match(/\/Type\s*\/Page(?![A-Za-z])/g)?.length ?? 0;
   // A PDF saved again keeps its old pages in the file, so more than are shown is only a maybe.
   return /\/ObjStm\b/.test(text) || !pages || pages > MOST_SHEETS ? null : pages;

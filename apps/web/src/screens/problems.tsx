@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { chatApp, estimate, kindOf, problemId, title, type Finding, type FindingArea, type Run, type Severity } from "@climbos/engine";
+import { chatApp, estimate, kindOf, likelyVisit, problemId, title, type Finding, type FindingArea, type ModelUse, type Run, type Severity, type Subject } from "@climbos/engine";
 import { call, refresh, useAct, useData, type Answer } from "@/lib/call";
 import { useRunHost, useWords } from "@/lib/test-types";
 import { day, DOLLAR, money, plural } from "@/lib/format";
@@ -29,17 +29,22 @@ function standing(p: Problem) {
 /**
  * Asks before it spends: the same visitors look for one problem again. A report a chat app made is retested by that chat app
  * unless the person picks credit; without local MCP here it says plainly that the retest uses credit.
- * `madeWith`: the chat app that made the report, null for climbOS's own Claude, undefined when the caller doesn't know.
+ * `made.with`: the chat app that made the report, null for climbOS's own Claude. Without `made` the report is looked up.
  */
 /** What the Retest sheet asks for. A test of anything but a website goes back to a Mac only when that Mac app said it plays it. */
 export const retestArgs = ({ info, chat, ...at }: { team: Parameters<typeof call<"tests.retest">>[1]["team"]; uuid: string; finding: string; chat: string | null; info: MacInfo }) =>
   ({ ...at, chat, credit: !chat, ...macSays(info) });
-export function Retest({ uuid, finding, visitors, madeWith, onClose }: { uuid: string; finding: string; visitors?: number; madeWith?: string | null; onClose: () => void }) {
+type Tested = { subject?: Pick<Subject, "type"> };
+/** What a retest is expected to cost in dollars, by how long a visit of its kind is. Credit costs half again; climbOS's own people see Anthropic's price. */
+export const retestCost = (t: { use: ModelUse; pays: string }, count: number, staff: boolean, setup: Tested) => estimate(t.use, count, likelyVisit(setup)) * (t.pays === "credit" && !staff ? 1.5 : 1);
+/** `made`: what the caller already knows about the report, so it isn't fetched again. */
+export function Retest({ uuid, finding, visitors, made: known, onClose }: { uuid: string; finding: string; visitors?: number; made?: { with: string | null; setup: Tested }; onClose: () => void }) {
   const { team, me } = useApp(), w = useWords(), router = useRouter(), { data: t } = useData("teams.get", { team }), { busy, error, act } = useAct(), count = Math.min(10, Math.max(3, visitors ?? 3));
-  const { data: stored, error: lost } = useData("runs.get", madeWith === undefined ? { team, uuid } : null);
-  const made = madeWith !== undefined ? madeWith : stored ? chatApp((JSON.parse(stored.body) as { setup: { visitorModel: string } }).setup.visitorModel) : lost ? null : undefined;
+  const { data: stored, error: lost } = useData("runs.get", known ? null : { team, uuid });
+  const setup = known?.setup ?? (stored ? (JSON.parse(stored.body) as { setup: Tested & { visitorModel: string } }).setup : lost ? {} : undefined);
+  const made = known ? known.with : stored ? chatApp((setup as { visitorModel: string }).visitorModel) : lost ? null : undefined;
   const mcp = useLocalMcp(), macInfo = useMacInfo(), [picked, setPicked] = useState<string | null | undefined>(undefined), chat = mcp?.canStart ? (picked !== undefined ? picked : made ?? null) : null;
-  const cost = t && estimate(t.use, count) * (t.pays === "credit" && !me.staff ? 1.5 : 1);
+  const cost = t && setup && retestCost(t, count, me.staff, setup);
   const start = () => act(async () => { const r = await call("tests.retest", retestArgs({ team, uuid, finding, chat, info: macInfo })); refresh("runs.list"); router.push(`/app/tests/${r.uuid}`); });
   return (
     <Sheet open title="Retest this problem" onClose={onClose} onSubmit={() => void start()} footer={<><Button onClick={onClose}>Cancel</Button><Button kind="primary" type="submit" icon="play" disabled={busy || !t || made === undefined}>{busy ? "Starting…" : chat ? `Hand to ${chat}` : made ? "Start retest on credit" : "Start retest"}</Button></>}>
@@ -69,7 +74,7 @@ export function Follow({ run, id, finding: f }: { run: Run; id: string; finding:
         {p && <Button size="small" icon={p.state === "fixed" ? undefined : "circle-check"} disabled={busy} onClick={() => void act(async () => { await call("problems.mark", { team, key: p.key, fixed: p.state !== "fixed" }); refresh("problems.list"); })}>{p.state === "fixed" ? "Not fixed" : "Mark as fixed"}</Button>}
       </div>}
       {error && <Notice text={error} />}
-      {asks && <Retest uuid={id} finding={f.id} visitors={f.visitors.length} madeWith={chatApp(run.setup.visitorModel)} onClose={() => setAsks(false)} />}
+      {asks && <Retest uuid={id} finding={f.id} visitors={f.visitors.length} made={{ with: chatApp(run.setup.visitorModel), setup: run.setup }} onClose={() => setAsks(false)} />}
     </div>
   );
 }

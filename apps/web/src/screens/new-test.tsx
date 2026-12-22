@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useState, useTransition, type ComponentProps } from "react";
-import { conditions, confirmPeople, estimate, estimateConfirm, MOST_ASKERS, hostOf, isDocument, isMore, testPeople, ids, isPrivate, model, title, webAddress, type Condition, type Devices, type Mode } from "@climbos/engine";
+import { conditions, confirmPeople, estimate, estimateConfirm, MOST_ASKERS, hostOf, isDocument, isMore, testPeople, ids, isPrivate, model, title, webAddress, type Condition, type Devices, type Mode, likelyVisit } from "@climbos/engine";
 import { call, refresh, useAct, useData } from "@/lib/call";
 import { firstTime, hourName } from "@/lib/first-time";
 import { about, DOLLAR, money, plural } from "@/lib/format";
@@ -116,7 +116,7 @@ function Starting() {
   // And only when the group has 3 people left who aren't in the test, whom this Mac can play too.
   const others = confirmPeople(people.people, using);
   // An AI answer test has room for ten questions, theirs included.
-  const confirms = !panel && !two && !compared && !landing && !many && !scheduled && !chat && offersConfirm(here, macInfo) && (type !== "aiAnswer" || count + 3 <= MOST_ASKERS) && others.length > 0 && !(here && macUnheard(macInfo, others)), confirm = confirms && (d.confirm ?? confirmDefault(type, d.kind)), extra = t ? estimateConfirm(t.use) : 0;
+  const confirms = !panel && !two && !compared && !landing && !many && !scheduled && !chat && offersConfirm(here, macInfo) && (type !== "aiAnswer" || count + 3 <= MOST_ASKERS) && others.length > 0 && !(here && macUnheard(macInfo, others)), confirm = confirms && (d.confirm ?? confirmDefault(type, d.kind)), extra = t ? estimateConfirm(t.use, likelyVisit(page ? { subject: { type: page.type } } : {})) : 0;
   // What one side costs, and all of it: a landing page test costs at most as much as the ad's, when everyone clicks.
   // The one writing call before some tests is counted once, however many tests share it. `likely` and `most` say what the visits cost, and what they would if everyone took every action.
   const ahead = { chat: chat !== null, fields: page?.fields }, writing = t ? writingAhead(type, t, ahead) / (t.pays === "credit" ? 1.5 : 1) : 0, each = t ? counts.map((n) => testCost(t.use, n, { type, emails: type === "sequence" && page?.files.length ? emailsOf(page).length : undefined })) : [], sum = (of: "likely" | "most") => each.reduce((all, c) => all + c[of], 0), times = landing ? 2 : compared ? versions : sites, side = t ? sum("likely") * (real ? 1 : 1.5) : null, cost = t && side !== null ? side * times + ((confirm ? extra : 0) + writing) * (real ? 1 : 1.5) : null;

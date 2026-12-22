@@ -39,7 +39,8 @@ describe("the deck form", () => {
   test("asks for one file, its name, who sends it and the website", () => {
     const out = form(make("deck"));
     labels(out, "Start from a template", "The deck", "Name of this deck", "Who sends it", "Which website is this for?", "Quick check");
-    expect(out).toContain("One PDF or PowerPoint file, up to 25 MB and 30 slides");
+    expect(out).toContain("One PDF or PowerPoint file, up to 25 MB. People see the first 30 slides.");
+    expect(form(make("proposal"))).toContain("One PDF or Word file, up to 25 MB. People see the first 30 pages.");
     expect(out).toContain("As the reader would know them, such as your company’s name.");
     expect(out).toContain("Choose a file");
     expect(out).not.toContain(NO_DESIGN);

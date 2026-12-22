@@ -174,6 +174,6 @@ export async function subjectOptions(who: { token: string; team: Team }, uuid: s
   }, late));
   // The original and each option is a whole test with the same people. Each may spend what `subjectVersions` will give it,
   // and `total` is what they may spend together, which the dialog says before anything starts.
-  const sides = options.length + 1, cost = sideCost(t, people), each = sideLimit(stored.limit / DOLLAR, sides, cost);
+  const sides = options.length + 1, cost = sideCost(t, people, run.setup), each = sideLimit(stored.limit / DOLLAR, sides, cost);
   return { original: { subject: subject.title, preview: email.preview }, options, set, kept, more: writingCost(t), people, limit: { each, total: Math.round(each * sides * 100) / 100, low: !(each >= MIN_LIMIT) }, estimate: sides * cost };
 }

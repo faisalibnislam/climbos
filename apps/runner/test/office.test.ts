@@ -54,6 +54,19 @@ describe("a PowerPoint file", () => {
     expect(doc.sheets.slice(0, 2).map((s) => s.title)).toEqual(["Slide no 1", "Slide no 3"]);
     expect(doc.total).toBe(33);
   });
+  test("nor the hidden ones after the 30th, which are never read whole", async () => {
+    const off = [1, 30, 32, 40, 43], slides = Array.from({ length: 44 }, (_, i) => ({ xml: slide(title(`Slide no ${i + 1}`), off.includes(i) ? (i === 40 ? ` show="false"` : ` show="0"`) : ` showMasterSp="0"`) }));
+    const { doc } = await officeParts(pptx(slides), "a.pptx", engine);
+    expect([doc.sheets.length, doc.sheets.at(-1)!.title, doc.total]).toEqual([30, "Slide no 32", 39]);
+    // A long slide, of which only the start is unpacked.
+    const long = Array.from({ length: 900 }, (_, i) => para(`Van ${(i * 7919) % 9973} left at ${(i * 104729) % 86399}`)).join("");
+    const far = await officeParts(pptx([...Array.from({ length: 30 }, () => ({ xml: slide(title("One")) })), { xml: slide(shape(long), ` show="0"`) }, { xml: slide(shape(long)) }]), "a.pptx", engine);
+    expect(far.doc.total).toBe(31);
+    // One that unpacks to 50 MB costs only its first bytes, and one that can't be unpacked counts as shown.
+    const bomb = `${slide("", ` show="0"`).replace("</p:sld>", "")}${" ".repeat(50 * 1024 * 1024)}</p:sld>`;
+    const odd = await officeParts(pptx([...Array.from({ length: 30 }, () => ({ xml: slide(title("One")) })), { xml: bomb, over: { size: 1024 } }, { xml: slide("", ` show="0"`), over: { deflate: false, method: 8 } }]), "a.pptx", engine);
+    expect(odd.doc.total).toBe(31);
+  }, 60_000);
 
   test("cuts off a part that unpacks to more than it says, and still reads the other slides", async () => {
     const bomb = `${slide(title("Bomb")).replace("</p:sld>", "")}${" ".repeat(50 * 1024 * 1024)}</p:sld>`;

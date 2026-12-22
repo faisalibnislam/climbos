@@ -82,13 +82,17 @@ export function zipParts(bytes: Uint8Array): ZipPart[] | null {
 /** `main` is the part that holds the slides' order or the document's words. */
 export type OfficeInfo = { kind: "pptx" | "docx"; main: string; sheets: number; parts: number; unpacked: number; macros: boolean; embedded: number; locked: boolean };
 
+/** A slide of a PowerPoint file, by its name. */
+export const SLIDE = /^ppt\/slides\/slide\d+\.xml$/;
+/** Whether a slide's owner hid it, from the first letters of its XML: only the tag that opens it says so. The runner's sealed page uses the same words. */
+export const HIDDEN_SLIDE = /^[^<]*(?:<\?[^>]*>\s*)?<(?:[\w.-]+:)?sld\s(?:[^>]*\s)?show\s*=\s*["'](?:0|false)["']/;
 // Word for the web calls its main part document2.xml.
 const MAIN = /^(?:ppt\/presentation|word\/document\d*)\.xml$/;
 function infoOf(parts: ZipPart[]): OfficeInfo | null {
   const mains = parts.filter((p) => MAIN.test(p.name)), main = mains[0]?.name;
   if (!main || mains.length > 1) return null;
   return {
-    kind: main.startsWith("ppt/") ? "pptx" : "docx", main, sheets: parts.filter((p) => /^ppt\/slides\/slide\d+\.xml$/.test(p.name)).length, parts: parts.length, unpacked: parts.reduce((sum, p) => sum + p.size, 0),
+    kind: main.startsWith("ppt/") ? "pptx" : "docx", main, sheets: parts.filter((p) => SLIDE.test(p.name)).length, parts: parts.length, unpacked: parts.reduce((sum, p) => sum + p.size, 0),
     macros: parts.some((p) => /(?:vbaProject\.bin|vbaData\.xml)$/i.test(p.name)), embedded: parts.filter((p) => !p.name.endsWith("/") && /(?:^|\/)(?:embeddings\/|oleObject[^/]*$)/i.test(p.name)).length,
     locked: parts.some((p) => p.locked),
   };

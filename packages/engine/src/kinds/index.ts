@@ -1,4 +1,5 @@
 import { title, type Check, type Leave, type Part, type Setup, type Subject, type SubjectType, type text, type Visit } from "../types.ts";
+import type { LikelyVisit } from "../claude.ts";
 import type { Says, Want } from "../prompts.ts";
 import { website } from "./website.ts";
 import { page } from "./page.ts";
@@ -110,3 +111,16 @@ export const byLimit = (kind: Kind): boolean => !kind.timeUp && (kind.scene === 
 export const leaveTitle = (setup: Setup, reason: Leave): string => (reason === "time_up" && byLimit(kindOf(setup)) ? "The study’s step limit ended the visit" : title("leave", reason));
 /** A setup with no subject is a website test, so older tests keep working. */
 export const kindOf = (setup: Setup): Kind => (setup.subject && KINDS[setup.subject.type]) || website;
+
+/** The most actions one visit takes when its kind doesn't say. */
+export const MOST_STEPS = 30;
+/** About how many steps patience lasts someone of middling patience at a website's pace. */
+const PATIENT_STEPS = 14;
+/**
+ * How long a visit is likely to be, for the cost shown before a test: what patience allows at the kind's pace, up to its limit on steps.
+ * Undefined for a kind that sets neither, whose cost is a website's.
+ */
+export function likelyVisit(setup: { subject?: Pick<Subject, "type"> }): LikelyVisit | undefined {
+  const { steps, pace } = (setup.subject && KINDS[setup.subject.type]) || website;
+  return steps || pace ? { steps: Math.min(steps ?? MOST_STEPS, Math.round(PATIENT_STEPS / (pace ?? 1))) } : undefined;
+}

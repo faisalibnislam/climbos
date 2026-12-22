@@ -2,7 +2,7 @@
 import { type Block, type Brain, type Message, declined, unreadable } from "./claude.ts";
 import { localeOf } from "./locale.ts";
 import { otherWay, sayWhat, type Around, heardAct, heardAway, heardStudy, MOST_HEARD_KEPT, Reader, type HeardDone } from "./heard.ts";
-import { byLimit, kindOf } from "./kinds/index.ts";
+import { byLimit, kindOf, MOST_STEPS } from "./kinds/index.ts";
 import { prefersDark } from "./inbox.ts";
 import { recall } from "./panel.ts";
 import { cutText } from "./post.ts";
@@ -291,7 +291,7 @@ export async function playVisit(start: Visit, t: VisitTools): Promise<Visit> {
       if (mute && !b.crashed) {
         visit.leaveReason = "broken";
         ending = [...notes, `The screen reader found nothing to read, so there was no way to go on. You closed the ${place}.`].join(" ");
-      } else if (patience.isGone || b.crashed || visit.steps.length >= (kind.steps ?? 30)) {
+      } else if (patience.isGone || b.crashed || visit.steps.length >= (kind.steps ?? MOST_STEPS)) {
         // A kind with a clock of its own says that time was up, unless the person had enough first. A document or a job site says the study stopped it.
         const timeUp = patience.isGone || b.crashed ? undefined : kind.timeUp ?? (byLimit(kind) ? `You have to stop here, and you closed the ${place}.` : undefined);
         visit.leaveReason = b.crashed ? "broken" : timeUp ? "time_up" : "ran_out_of_patience";

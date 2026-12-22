@@ -89,7 +89,7 @@ test("the hashes are the same before and after the move, and after putting it ba
   expect([before.ready, after.ready]).toEqual([false, true]);
 });
 test("says what the code from before phase 4 can't store", async () => {
-  const t = convexTest(schema, modules), w = await world(t), none = { panel: 0, engaged: 0, who: 0, mark: 0, removedAt: 0, engagementRate: 0, traffic: 0, campaign: 0, watch: 0, searches: 0, translated: 0, polite: 0 };
+  const t = convexTest(schema, modules), w = await world(t), none = { panel: 0, engaged: 0, who: 0, mark: 0, removedAt: 0, engagementRate: 0, traffic: 0, row: 0, campaign: 0, watch: 0, searches: 0, translated: 0, polite: 0 };
   const run = await add(t, w, "a", report(1), [], { signals: { people: 5, acted: 1 } });
   expect((await t.action(i.reportCheck.all, {})).newer).toEqual(none);
   await t.run(async (c) => {
@@ -102,5 +102,13 @@ test("says what the code from before phase 4 can't store", async () => {
     await c.db.insert("visitorSets", { team: w.team, setId: "g", name: "G", people: "[]", count: 0, updatedAt: 1, traffic: "{}" });
     await c.db.insert("limits", { key: "starting:x", count: 1, resetsAt: 1, mark: "m" }); await c.db.insert("limits", { key: "k", count: 1, resetsAt: 1 });
   });
-  expect((await t.action(i.reportCheck.all, {})).newer).toEqual({ panel: 1, engaged: 2, who: 1, mark: 1, removedAt: 1, engagementRate: 1, traffic: 1, campaign: 0, watch: 0, searches: 0, translated: 0, polite: 0 });
+  expect((await t.action(i.reportCheck.all, {})).newer).toEqual({ panel: 1, engaged: 2, who: 1, mark: 1, removedAt: 1, engagementRate: 1, traffic: 1, row: 0, campaign: 0, watch: 0, searches: 0, translated: 0, polite: 0 });
+});
+test("counts a job post's row of results on tests and on real results, which the code from before phase 5 can't store", async () => {
+  const t = convexTest(schema, modules), w = await world(t), signals = { people: 5, acted: 1, row: "Baker" };
+  const run = await add(t, w, "a", report(1), [], { signals });
+  await add(t, w, "b", report(2), [], { signals: { ...signals, row: "" } });
+  const outcome = { team: w.team, run, note: "", by: w.user, at: 1, measure: "winner" as const, winnerSide: 0 };
+  await t.run(async (c) => { await c.db.insert("outcomes", { ...outcome, sides: [{ side: 0, signals }, { side: 1, signals }] }); await c.db.insert("outcomes", { ...outcome, sides: [{ side: 0, signals: { people: 5, acted: 1 } }] }); });
+  expect((await t.action(i.reportCheck.all, {})).newer).toEqual({ panel: 0, engaged: 0, who: 0, mark: 0, removedAt: 0, engagementRate: 0, traffic: 0, row: 3, campaign: 0, watch: 0, searches: 0, translated: 0, polite: 0 });
 });

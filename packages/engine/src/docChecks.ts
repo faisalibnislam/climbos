@@ -94,8 +94,12 @@ const ALONE = /^[ \t]*(?:[\p{L}\p{N}][\p{L}\p{N}-]+\.)+(?!(?:pdf|docx?|pptx?|xls
 // A word that asks for something starts its clause, or has a capital where the line before it ran on: "Thank you Contact Ada". What follows it is whom or what to turn to.
 const STARTS = String.raw`(?<![\p{L}\p{N}'’][ \t]{0,3})`, BEFORE = String.raw`(?<!\p{L})(?:please|just|simply|ready to|like to|love to|want to|can|or|let['’]?s) `;
 const WHOM = String.raw`(?:us|me|him|her|them|our|your|the|an?|this|it|now|today|here|back|free|directly|details?|information|in person)(?!\p{L})`;
-const starting = (verbs: string, then: string) => [new RegExp(`(?:${STARTS}|${BEFORE})(?:${verbs})(?!\\p{L})${then}`, "iu"), new RegExp(`(?<!\\p{L})(?:${verbs.replace(/(^|\|)(\p{L})/gu, (_, bar: string, c: string) => bar + c.toUpperCase())})(?!\\p{L})${then}`, "u")];
-const NAME = String.raw`(?-i:\p{Lu}(?!(?:entres?|enters?|osts?|ounts?|ates?|olumes?|umbers?)(?!\p{L}))\p{Ll}+(?: \p{Lu}\p{Ll}+)?)(?=\s*(?:$|[\n.,:;!?()])| (?:for|on|at|or|to|and|in|by|with|today|now)(?!\p{L}))`, STOP = String.raw`(?=\s*(?:$|[\n.:!?_]))`;
+/** A name: words with a capital, and not the capital a line's first letter has in "Centres". */
+const PROPER = String.raw`\p{Lu}(?!(?:entres?|enters?|osts?|ounts?|ates?|olumes?|umbers?)(?!\p{L}))\p{Ll}+(?: \p{Lu}\p{Ll}+)?`;
+const NAME = `(?:${PROPER})` + String.raw`(?=\s*(?:$|[\n.,:;!?()])| (?:for|on|at|or|to|and|in|by|with|today|now)(?!\p{L}))`, STOP = String.raw`(?=\s*(?:$|[\n.:!?_]))`;
+/** The pattern with each of its letters in either case, but a name's. `(?-i:…)` would say so, and Node 22 and older browsers can't read it. */
+const anyCase = (source: string) => source.split(PROPER).map((part) => part.replace(/\\(?:p\{\w+\}|.)|\[[^\]]*\]|\p{L}/gu, (c) => c.length > 1 ? c : `[${c.toLowerCase()}${c.toUpperCase()}]`)).join(PROPER);
+const starting = (verbs: string, then: string) => [new RegExp(anyCase(`(?:${STARTS}|${BEFORE})(?:${verbs})(?!\\p{L})${then}`), "u"), new RegExp(`(?<!\\p{L})(?:${verbs.replace(/(^|\|)(\p{L})/gu, (_, bar: string, c: string) => bar + c.toUpperCase())})(?!\\p{L})${then}`, "u")];
 const NEXT = [
   ...starting("contact|call|e-?mail|visit", `(?: (?:${WHOM}|${NAME}|on (?:${NAME}|\\d))|${STOP})`),
   ...starting("book|reply|join|try|accept|confirm|approve|download", `(?: (?:${WHOM}|${NAME}|by|to|on|and|before|with|below|for)(?!\\p{L})|${STOP})`),

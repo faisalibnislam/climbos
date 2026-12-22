@@ -12,7 +12,7 @@ vi.mock("@/lib/call", async (original) => ({
   useAct: () => ({ busy: at.busy, error: at.error, setError: () => {}, act: async () => true }),
 }));
 vi.mock("./app", async (original) => ({ ...(await original<object>()), useApp: () => ({ team: "t1", role: "owner", me: { staff: false } }) }));
-const { blank, draft } = await import("./app"), { pickType } = await import("./new-test-types"), { NewTest } = await import("./new-test"), { AdForm } = await import("./new-test-ad"), { adShare, writingCost } = await import("@/lib/ad-limits"), { personas } = await import("@climbos/engine");
+const { blank, draft } = await import("./app"), { pickType } = await import("./new-test-types"), { NewTest } = await import("./new-test"), { AdForm } = await import("./new-test-ad"), { adShare, writingCost } = await import("@/lib/ad-limits"), { estimate, estimateConfirm, personas } = await import("@climbos/engine");
 
 const page = () => renderToStaticMarkup(<NewTest />);
 /** What stands under the header where the Start button is in it, below 1280 px. */
@@ -116,6 +116,16 @@ describe("documents and job posts", () => {
       expect(out, type).toContain(does);
     }
   });
+  test("a deck's estimate follows its longer visits, with its second group's", () => {
+    const usual = { ...TEAM.use }, shown = (out: string) => Number(out.match(/leading-tight">About \$([\d.]+)/)![1]);
+    for (const k of Object.keys(TEAM.use)) TEAM.use[k] = "claude-opus-5-5";
+    try {
+      const at = (type: string, confirm: boolean) => { draft.now = { ...pickType(blank(), type as never), kind: "quick", confirm }; return shown(page()); };
+      expect(at("deck", false)).toBeCloseTo(estimate(TEAM.use as never, 3, { steps: 40 }) * 1.5, 1);
+      expect(at("onePager", false)).toBeLessThan(at("pressRelease", false));
+      expect(at("deck", true) - at("deck", false)).toBeCloseTo(estimateConfirm(TEAM.use as never, { steps: 40 }) * 1.5, 1);
+    } finally { Object.assign(TEAM.use, usual); }
+  });
   test("a job post's estimate and its shares make room for writing the other posts", () => {
     const shown = (out: string) => Number(out.match(/leading-tight">About \$([\d.]+)/)![1]);
     // A dearer writer, so its one call shows in cents.
@@ -124,17 +134,17 @@ describe("documents and job posts", () => {
     try {
       draft.now = job({ kind: "quick" });
       const post = shown(page()), writing = writingCost("jobPost", TEAM as never);
-      draft.now = { ...pickType(blank(), "deck"), kind: "quick" };
-      const deck = shown(page());
-      expect(post).toBeGreaterThan(deck);
-      expect(post - deck).toBeCloseTo(writing, 1);
+      draft.now = { ...pickType(blank(), "pressRelease"), kind: "quick", confirm: false };
+      const release = shown(page());
+      expect(post).toBeGreaterThan(release);
+      expect(post - release).toBeCloseTo(writing, 1);
       draft.now = job({ sets: ["built-in", "us-professionals"], limit: 5 });
       const { each } = adShare(TEAM as never, 5, 2, writing);
       expect(page()).toContain(`For all audiences together: $${each.toFixed(2)} each`);
       // Posts from an earlier test cost nothing.
       const again = { subject: { ...job().subject, fields: { company: "Larkfield", boardOf: "r1" } } };
       draft.now = job({ ...again, kind: "quick" });
-      expect(shown(page())).toBe(deck);
+      expect(shown(page())).toBe(release);
       draft.now = job({ ...again, sets: ["built-in", "us-professionals"], limit: 5 });
       expect(page()).toContain("For all audiences together: $2.50 each");
     } finally { TEAM.use.prepare = usual; }

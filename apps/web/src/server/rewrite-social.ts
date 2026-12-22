@@ -152,7 +152,7 @@ export async function socialOptions(who: { token: string; team: Team }, uuid: st
     post, finding: f, quotes: quotesOf(run, f), audience: run.setup.audience?.name ?? "", ...(before ? { before } : {}),
   }, late));
   // The original and each option is a whole test with the same people. Each may spend what `socialVersions` will give it.
-  const sides = options.length + 1, cost = sideCost(t, people), each = sideLimit(stored.limit / DOLLAR, sides, cost);
+  const sides = options.length + 1, cost = sideCost(t, people, run.setup), each = sideLimit(stored.limit / DOLLAR, sides, cost);
   return {
     original: { text: post.text, headline: post.headline }, options, set, kept, more: writingCost(t), people, feed: post.style, ad: post.sponsored,
     shows: post.video ? "video" as const : post.pictures.length > 1 ? "pictures" as const : post.pictures.length ? "picture" as const : null,
@@ -193,7 +193,7 @@ async function sharedSetup(who: Starter, before: Run, t: Pick<Result<"web", "tea
   if (made && !credit) return bad(`${made} made this report. Choose the team’s credit to test new words.`);
   const use = made ? (await cloud("models.ofTeam", { token: who.token, team: who.team })).use : null;
   const models = use && { visitorModel: use.visitors, reportModel: use.report, situationModel: use.situations, checkModel: use.check, prepareModel: use.prepare };
-  const total = limit / DOLLAR, each = sideLimit(total, count, sideCost(t, before.setup.personas.length));
+  const total = limit / DOLLAR, each = sideLimit(total, count, sideCost(t, before.setup.personas.length, before.setup));
   if (!(each >= MIN_LIMIT)) return bad(`This test’s spending limit of $${total.toFixed(2)} is too low for ${count} versions. Each needs at least $${MIN_LIMIT.toFixed(2)}.`);
   // The seed places the post and the others around it, so every side has them alike. Someone who never got a reason has the engine's own on every side.
   const seed = subject.fields.seed || randomBytes(4).toString("hex"), situations = Object.fromEntries(before.visits.map((v) => [v.id, v.situation || usualReason(kindOf(before.setup))]));

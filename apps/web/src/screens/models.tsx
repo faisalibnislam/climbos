@@ -1,7 +1,7 @@
 "use client";
 // Which Claude model does which job, and what each costs. Only climbOS staff and the teams they allow see this.
 import type { ReactNode } from "react";
-import { estimate, estimateJob, inTest, jobs, model, models, type Job, type ModelUse } from "@climbos/engine";
+import { estimate, estimateJob, inTest, jobs, likelyVisit, model, models, type Job, type ModelUse } from "@climbos/engine";
 import { Card, Pad, Row, Select } from "@/ui/kit";
 
 const usd = (v: number) => `$${v > 0 && v < 0.001 ? "0.001" : v < 0.1 ? v.toFixed(3) : v.toFixed(2)}`;
@@ -19,7 +19,7 @@ const sameUse = (a: ModelUse, b: ModelUse) => jobs.every((j) => a[j.id] === b[j.
 
 type Spent = Partial<Record<string, { cost: number; calls: number }>>;
 export function ModelJobs({ use, onChange, disabled, note, share, visitors, spent }: { use: ModelUse; onChange: (use: ModelUse) => void; disabled: boolean; note: ReactNode; share: number; visitors: number; /** What each job really cost in 30 days, in micro-dollars. */ spent?: Spent }) {
-  const total = estimate(use, visitors), rows = (list: Job[]) => list.map((id) => {
+  const cost = (dollars: number) => <span className="text-right tabular-nums">{usd(dollars)} at Anthropic{share > 1 && <span className="block text-fg-2">{usd(dollars * share)} of credit</span>}</span>, rows = (list: Job[]) => list.map((id) => {
     const j = jobs.find((x) => x.id === id)!, was = spent?.[id];
     return (
       <Row key={id} title={j.title} note={<>{j.note} <span className="whitespace-nowrap">{j.suits}.</span></>}>
@@ -38,7 +38,8 @@ export function ModelJobs({ use, onChange, disabled, note, share, visitors, spen
         </Pad>
         {head}
         {rows(inTest)}
-        <Row title={`A test with ${visitors} visitors`} note="An estimate. A long or slow site takes more."><span className="text-right tabular-nums">{usd(total)} at Anthropic{share > 1 && <span className="block text-fg-2">{usd(total * share)} of credit</span>}</span></Row>
+        <Row title={`A website test with ${visitors} visitors`} note="An estimate. A long or slow site takes more.">{cost(estimate(use, visitors))}</Row>
+        <Row title={`A deck or proposal test with ${visitors} readers`} note="Turning a page is quick, so readers take more steps.">{cost(estimate(use, visitors, likelyVisit({ subject: { type: "deck" } })))}</Row>
       </Card>
       <Card title="Before and after a test" note="Estimates are for ten new visitors, one question and one translated report.">{rows(jobs.map((j) => j.id).filter((id) => !inTest.includes(id)))}</Card>
     </>
