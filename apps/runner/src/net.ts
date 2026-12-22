@@ -20,14 +20,21 @@ export function isPublic(address: string): boolean {
   return kind === 6 && global6.check(address, "ipv6") && !odd6.check(address, "ipv6");
 }
 
-/** Tests run against a website on this computer. Never set outside them. */
-export type Reach = { allowPrivate?: boolean };
+/**
+ * What may be opened besides public addresses. `allowPrivate` is every address, for climbOS's own tests only. `host` is the one private host a test
+ * on a Mac was started for, on any port: its page can't send anyone to the router or another machine at home.
+ */
+export type Reach = { allowPrivate?: boolean; host?: string };
+/** This computer's own names are one host. */
+const oneName = (host: string) => { const bare = host.replace(/^\[|\]$/g, "").toLowerCase(); return bare === "localhost" || bare === "::1" ? "127.0.0.1" : bare; };
+/** A protocol or port nobody may use. It says nothing about the host, which stays open for the rest. */
+class NotOpened extends Error {}
 export class Refused extends Error { constructor(host: string) { super(`${host} is on a private network, so climbOS can’t open it from the internet.`); this.name = "Refused"; } }
 
 export async function resolve(host: string, reach: Reach = {}): Promise<LookupAddress[]> {
   const bare = host.replace(/^\[|\]$/g, "");
   const all = net.isIP(bare) ? [{ address: bare, family: net.isIP(bare) }] : await new Promise<LookupAddress[]>((done, fail) => dnsLookup(bare, { all: true }, (e, list) => (e ? fail(e) : done(list))));
-  if (reach.allowPrivate) return all;
+  if (reach.allowPrivate || (reach.host !== undefined && all.length && oneName(reach.host) === oneName(bare))) return all;
   // One private answer is enough to refuse: a public site has no reason to give one.
   if (!all.length || !all.every((a) => isPublic(a.address))) throw new Refused(bare);
   return all;
@@ -46,7 +53,7 @@ export async function startProxy(reach: Reach = {}): Promise<Proxy> {
       try { url = new URL(req.url ?? ""); } catch { res.writeHead(400).end(); return; }
       try {
         const port = Number(url.port || 80);
-        if (url.protocol !== "http:" || !portAllowed(port)) throw new Refused(url.hostname);
+        if (url.protocol !== "http:" || !portAllowed(port)) throw new NotOpened();
         const [to] = await resolve(url.hostname, reach);
         const headers = { ...req.headers };
         delete headers["proxy-connection"]; delete headers["proxy-authorization"];
@@ -60,18 +67,42 @@ export async function startProxy(reach: Reach = {}): Promise<Proxy> {
       } catch (e) { note(url.hostname, e); res.writeHead(502).end(); }
     })();
   });
+  // A plain web socket, such as a development server's live reload. The browser sends the whole address, and what comes back isn't HTTP for long.
+  server.on("upgrade", (req, client: net.Socket, head: Buffer) => {
+    void (async () => {
+      client.on("error", () => client.destroy());
+      let host = "";
+      try {
+        const url = new URL(req.url ?? ""), port = Number(url.port || 80);
+        host = url.hostname;
+        if (!/^(ws|http):$/.test(url.protocol) || !portAllowed(port)) throw new NotOpened();
+        const upstream = await connect(await resolve(host, reach), port);
+        if (!join(client, upstream)) return;
+        const lines: string[] = [];
+        for (let i = 0; i < req.rawHeaders.length; i += 2) if (!/^(proxy-|host$)/i.test(req.rawHeaders[i]!)) lines.push(`${req.rawHeaders[i]}: ${req.rawHeaders[i + 1]}`);
+        upstream.write(`${req.method} ${url.pathname}${url.search} HTTP/1.1\r\nHost: ${url.host}\r\n${lines.join("\r\n")}\r\n\r\n`, "latin1");
+        if (head.length) upstream.write(head);
+        upstream.pipe(client).pipe(upstream);
+      } catch (e) { note(host, e); client.end("HTTP/1.1 502 Bad Gateway\r\nConnection: close\r\n\r\n"); }
+    })();
+  });
+  /** Ties two ends together, so neither outlives the other. False when the browser has already gone. */
+  const join = (client: net.Socket, upstream: net.Socket) => {
+    if (client.destroyed) { upstream.destroy(); return false; }
+    sockets.add(upstream);
+    upstream.setTimeout(120_000, () => upstream.destroy());
+    upstream.on("error", () => client.destroy()).on("close", () => { sockets.delete(upstream); client.destroy(); });
+    client.on("close", () => upstream.destroy());
+    return true;
+  };
   server.on("connect", (req, client: net.Socket, head: Buffer) => {
     void (async () => {
       client.on("error", () => client.destroy());
       const at = /^(\[[^\]]+\]|[^:]+):(\d+)$/.exec(req.url ?? ""), host = at?.[1] ?? "", port = Number(at?.[2]);
       try {
-        if (!at || !portAllowed(port)) throw new Refused(host);
+        if (!at || !portAllowed(port)) throw new NotOpened();
         const upstream = await connect(await resolve(host, reach), port);
-        if (client.destroyed) { upstream.destroy(); return; }
-        sockets.add(upstream);
-        upstream.setTimeout(120_000, () => upstream.destroy());
-        upstream.on("error", () => client.destroy()).on("close", () => { sockets.delete(upstream); client.destroy(); });
-        client.on("close", () => upstream.destroy());
+        if (!join(client, upstream)) return;
         client.write("HTTP/1.1 200 Connection Established\r\n\r\n");
         if (head.length) upstream.write(head);
         upstream.pipe(client).pipe(upstream);
