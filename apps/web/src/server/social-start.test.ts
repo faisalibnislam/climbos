@@ -149,6 +149,12 @@ describe("refused before anything outside is asked", () => {
   test.each<[string, () => Input, string]>([
     ["an SVG called a PNG", () => adOf({ files: [put("x", words('<svg xmlns="http://www.w3.org/2000/svg"/>'))] }), PICTURE("x.png")],
     ["a header of 30,000 pixels", () => adOf({ files: [put("x", png(30_000, 30_000))] }), PICTURE("x.png")],
+    ["a picture of 49 million pixels, though no side is too long", () => adOf({ files: [put("x", png(7000, 7000))] }), "x.png is 49 million pixels. A picture can be 40 million at most."],
+    ["captions of 20,001 characters", () => adOf({}, { captions: "x".repeat(20_001) }), "The captions are over 20,000 characters."],
+    ["words said of 20,001 characters", () => adOf({}, { speech: "x".repeat(20_001) }), "The words said are over 20,000 characters."],
+    ["posts of 20,001 characters", () => social("profile", { text: "Hi" }, { posts: "x".repeat(20_001) }), "The posts are over 20,000 characters."],
+    ["a name of 2,001 characters", () => adOf({}, { name: "x".repeat(2001) }), "The name is over 2,000 characters."],
+    ["a field nobody knows, far too long", () => adOf({}, { colour: "x".repeat(2001) }), "colour is over 2,000 characters."],
     ["an HTML file called a video", () => adOf({ files: [put("x", words("<!doctype html><script>alert(1)</script>"), "video/mp4", "x.mp4")] }), VIDEO("x.mp4")],
     ["a video cut off", () => adOf({ files: [put("x", mp4(10).slice(0, 200), "video/mp4", "x.mp4")] }), VIDEO("x.mp4")],
     ["a fragmented video, which keeps no length", () => adOf({ files: [put("x", mp4(0), "video/mp4", "x.mp4")] }), VIDEO("x.mp4")],
@@ -229,14 +235,32 @@ describe("a prototype's share link", () => {
     ["leads inside", () => new Response(null, { status: 302, headers: { location: "http://127.0.0.1/" } })],
     ["is gone", () => html("Gone", { status: 404 })],
     ["asks for a sign-in", () => html("Sign in", { status: 401 })],
+    ["is broken", () => html("Oops", { status: 503 })],
     ["is a PDF", () => new Response("%PDF", { headers: { "content-type": "application/pdf" } })],
-    ["is huge", () => html("x".repeat(3 * 1024 * 1024))],
   ])("that %s is refused, and nothing starts", async (_, answer) => {
     web.mockImplementation(async () => answer());
     expect(await failure(startTest({ ...who, source: "web" }, proto("https://proto.example/x"), start))).toBe(NOT_OPENED);
     expect(web).toHaveBeenCalledTimes(1);
     expect(called("runs.create")).toEqual([]);
     expect(locks.size).toBe(0);
+  });
+  test.each<[string, () => Response]>([
+    ["turns our reader away", () => html("Forbidden", { status: 403 })],
+    ["has had enough of our reader", () => html("Slow down", { status: 429 })],
+    ["is over 2 MB", () => html("x".repeat(3 * 1024 * 1024))],
+    ["says it is over 2 MB", () => html("x", { headers: { "content-type": "text/html", "content-length": "9000000" } })],
+  ])("that %s still starts, since that says nothing about the people", async (_, answer) => {
+    web.mockImplementation(async () => answer());
+    expect((await go(proto("https://proto.example/x"))).setup.url).toBe("https://proto.example/x");
+  });
+  test("on a Mac, a name that leads to its own network is left to the Mac, but a redirect inside is still refused", async () => {
+    const mac = { ...who, place: "mac" as const, macSocial: true };
+    lookup.mockResolvedValueOnce([{ address: "192.168.1.20", family: 4 }]);
+    expect((await go(proto("https://design.example/x"), mac)).setup.url).toBe("https://design.example/x");
+    expect(web).not.toHaveBeenCalled();
+    web.mockImplementation(async () => new Response(null, { status: 302, headers: { location: "https://inside.example/" } }));
+    lookup.mockImplementation(async (host) => [{ address: host === "inside.example" ? "10.0.0.5" : "93.184.216.34", family: 4 }]);
+    expect(await failure(go(proto("https://proto.example/x"), mac))).toBe(NOT_OPENED);
   });
   test("whose name leads to a private address is never asked", async () => {
     lookup.mockResolvedValue([{ address: "169.254.169.254", family: 4 }]);
@@ -323,6 +347,7 @@ describe("versions", () => {
     ["four", () => adOf({}, {}, { versions: [other("a"), other("b"), other("c")] }), "Compare up to three versions."],
     ["with too little to spend", () => adOf({}, {}, { versions: [other("a"), other("b")], spendLimit: 0.2 }), "A spending limit of $0.20 is too low for 3 versions. Each needs at least $0.10."],
     ["in two feeds", () => adOf({}, {}, { versions: [other("a", { feed: "work" })] }), "Every version must be shown in the same feed."],
+    ["that are the same, whatever they are called", () => adOf({}, {}, { versions: [other("a"), { ...other(" a "), title: "Another name" }] }), "Make the versions different."],
     ["with a bad picture in the last", () => adOf({}, {}, { versions: [other("a"), { ...other("b"), files: [put("x", words("<svg/>"))] }] }), "x.png isn’t a picture climbOS can show. Use a PNG, JPEG, WebP or GIF of up to 8,000 pixels a side."],
     ["of banners with no device in common", () => banners([[320, 50]], {}, { versions: [banners([[728, 90]]).subject] }), "These versions have no size for the same device. Give each one a size for phones, or each one a size for computers."],
   ])("refuses %s", async (_, input, said, w) => { await refuses(input(), said, w); });
@@ -372,26 +397,38 @@ describe("started once", () => {
 
 describe("pictures in a Page test", () => {
   const page = (files: string[], more: Partial<Asked> = {}): Input => ({ url: "larkfield.example", subject: { type: "page", title: "Menu", files, ...more } });
-  test("too many pixels are refused before the link is opened or anything is kept", async () => {
-    await refuses(page([put("a", png(8000, 8000)), put("b", png(8000, 8000)), put("c", png(1000, 1000))], { link: "https://larkfield.example/x.png" }), "These pictures come to 129 million pixels together. A page can show 128 million, so use smaller pictures or fewer.");
-    await refuses(page([put("a", png(400, 30_001))]), "a.png is too large to show. A picture on a page can be 30,000 pixels a side and 64 million pixels at most.");
-    await refuses(page([put("a", png(8001, 8000))]), "a.png is too large to show. A picture on a page can be 30,000 pixels a side and 64 million pixels at most.");
+  const SIDE = "is too large to show. A picture on a page can be 30,000 pixels a side at most.", PIXELS = "is too large to show. A picture on a page can be 64 million pixels at most.";
+  test("one that is too large is refused before the link is opened, and told which limit it is over", async () => {
+    await refuses(page([put("a", png(400, 30_001))], { link: "https://larkfield.example/x.png" }), `a.png ${SIDE}`);
+    await refuses(page([put("a", png(8001, 8000))]), `a.png ${PIXELS}`);
     await refuses(page([put("a", words("<svg/>"))]), "a.png isn’t a picture climbOS can show. Use a PNG, JPEG, WebP or GIF.");
   });
-  test("a picture from the link counts too, and isn't kept", async () => {
-    web.mockImplementation(async () => new Response(png(8000, 8000) as BodyInit, { headers: { "content-type": "image/png" } }));
-    expect(await failure(go(page([put("a", png(8000, 8000)), put("b", png(100, 100))], { link: "https://larkfield.example/x.png" })))).toMatch(/^These pictures come to 129 million pixels together\./);
+  test("one from the link that is too large isn't kept", async () => {
+    web.mockImplementation(async () => new Response(png(9000, 9000) as BodyInit, { headers: { "content-type": "image/png" } }));
+    expect(await failure(go(page([], { link: "https://larkfield.example/x.png" })))).toBe(`x.png ${PIXELS}`);
     expect(called("assets.uploadUrl")).toEqual([]);
   });
-  test("128 million pixels, a long screenshot and a page without pictures are as before", async () => {
+  test("six 24-megapixel phone photos start: together they are never added up", async () => {
+    expect((await go(page([1, 2, 3, 4, 5, 6].map((n) => put(`p${n}`, jpeg(4284, 5712), "image/jpeg", `p${n}.jpg`))))).setup.subject!.files).toHaveLength(6);
+  });
+  test("64 million pixels, a long screenshot and a page without pictures are as before", async () => {
     const { setup } = await go(page([put("a", png(8000, 8000)), put("b", png(8000, 8000), "image/jpeg", "b.jpg")]));
-    expect(setup.subject).toEqual({ type: "page", title: "Menu", files: [{ name: "a.png", mime: "image/png", size: 33, asset: "a" }, { name: "b.jpg", mime: "image/jpeg", size: 33, asset: "b" }].map((f) => ({ ...f, size: uploads.get(f.asset)!.bytes.length })), fields: {} });
+    expect(setup.subject).toEqual({ type: "page", title: "Menu", files: [{ name: "a.png", mime: "image/png", asset: "a" }, { name: "b.jpg", mime: "image/jpeg", asset: "b" }].map((f) => ({ ...f, size: uploads.get(f.asset)!.bytes.length })), fields: {} });
     expect(await failure(go(page([put("long", png(1280, 30_000))])))).toBeNull();
     calls.length = 0;
     await go(page([], { text: "Soup" }));
     expect(called("assets.sources")).toEqual([]);
     expect(called("runs.ready")).toEqual([]);
   });
+});
+
+test("long captions, words said and posts are kept whole, also through the assistant", async () => {
+  const long = "a ".repeat(9_999) + "z", { startInputOf } = await import("./assistant");
+  put("clip", mp4(10), "video/mp4", "clip.mp4");
+  expect((await go(adOf({ files: ["clip"] }, { captions: long, speech: long }))).setup.subject!.fields).toMatchObject({ captions: long, speech: long });
+  const asked = (posts: string) => startInputOf({ website: "larkfield.example", mode: "motivation", subject: { type: "profile", title: "Lark", text: "Boots", posts } });
+  expect((await go(asked(long))).setup.subject!.fields.posts).toBe(long);
+  expect(await failure(go(asked("x".repeat(20_001))))).toBe("The posts are over 20,000 characters.");
 });
 
 test("subjectOf reads one on its own, and what programs read of a finished one says what it can't tell", async () => {

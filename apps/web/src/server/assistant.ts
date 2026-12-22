@@ -146,10 +146,10 @@ async function testName(w: Who, id: string) {
   return r ? `of ${r.host} from ${new Date(r.date).toLocaleDateString("en-US", { month: "short", day: "numeric" })}` : id;
 }
 
-/** An email's From and preview, or what a search ad, a post, a profile or a prototype is told, under the names tests.start uses. Nothing for a page. */
+/** An email's From and preview, or what a search ad, a post, a profile or a prototype is told, under the names tests.start uses. Nothing for a page. Posts go on whole, and tests.start says when they are too long. */
 function subjectFields(p: Record<string, unknown>) {
   const fields = Object.fromEntries(([["fromName", p.from_name, 200], ["fromAddress", p.from_address, 320], ["preview", p.preview, 200], ["headlines", p.headlines, 2000], ["descriptions", p.descriptions, 2000], ["sitelinks", p.sitelinks, 2000], ["finalUrl", p.final_url, 2000], ["business", p.business, 200], ["path1", p.path1, 200], ["path2", p.path2, 200],
-    ["feed", p.feed, 20], ["name", p.name, 200], ["handle", p.handle, 200], ["style", p.style, 20], ["category", p.category, 200], ["link", p.profile_link, 2000], ["followers", p.followers, 40], ["posts", p.posts, 2000], ["device", p.device, 20]] as const).map(([k, v, most]) => [k, str(v, most)] as const).filter(([, v]) => v));
+    ["feed", p.feed, 20], ["name", p.name, 200], ["handle", p.handle, 200], ["style", p.style, 20], ["category", p.category, 200], ["link", p.profile_link, 2000], ["followers", p.followers, 40], ["posts", p.posts, Infinity], ["device", p.device, 20]] as const).map(([k, v, most]) => [k, str(v, most)] as const).filter(([, v]) => v));
   return Object.keys(fields).length ? { fields } : {};
 }
 /** What start_test asks for, as tests.start takes it. A page goes on as the test's subject; the website is then its brand's. */

@@ -3,7 +3,8 @@
 
 /** The widest or tallest picture shown, and the most pixels in one. */
 export type PictureLimit = { side: number; pixels: number };
-const LIMIT: PictureLimit = { side: 8000, pixels: 40_000_000 };
+/** A picture in a scene. A Page test allows larger ones (PAGE_PICTURE). */
+export const PICTURE: PictureLimit = { side: 8000, pixels: 40_000_000 };
 
 type Size = { width: number; height: number };
 
@@ -72,7 +73,7 @@ function read(bytes: Uint8Array): { mime: string; size: Size } | null {
 }
 
 /** The picture's size, when its bytes are a PNG, JPEG, GIF or WebP and the size is sane. Null when it must not be shown. The type it claims doesn't matter, as in a browser. */
-export function pictureSize(bytes: Uint8Array, _mime: string, limit: PictureLimit = LIMIT): Size | null {
+export function pictureSize(bytes: Uint8Array, _mime: string, limit: PictureLimit = PICTURE): Size | null {
   const size = read(bytes)?.size;
   if (!size || size.width < 1 || size.height < 1 || size.width > limit.side || size.height > limit.side || size.width * size.height > limit.pixels) return null;
   return size;

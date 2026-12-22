@@ -36,10 +36,20 @@ export const people = z.array(persona).min(1).max(50);
 const modelId = z.string().refine((id) => models.some((m) => m.id === id), "Choose one of the listed models.");
 /** What a test is about when it isn't a website. `files` are the ids of files already uploaded to the team. */
 const subjectTypes = Object.keys(KINDS).filter((t) => t !== "website") as [string, ...string[]];
+/** The fields that hold more than a line or two, and how a refusal names each field. */
+const LONG_FIELDS = ["captions", "speech", "posts"];
+const FIELD_CALLED: Record<string, string> = { captions: "The captions are", speech: "The words said are", posts: "The posts are", name: "The name is", handle: "The handle is", headline: "The headline is", category: "The category is", link: "The link is", finalUrl: "The address is", preview: "The preview is", headlines: "The headlines are", descriptions: "The descriptions are", sitelinks: "The sitelinks are" };
+/** What a subject is told besides its text and files. The same for the web app, the API and chat apps. */
+export const fieldsInput = z.record(z.string().max(60), z.string()).superRefine((fields, ctx) => {
+  for (const [k, v] of Object.entries(fields)) {
+    const most = LONG_FIELDS.includes(k) ? 20_000 : 2000;
+    if (v.length > most) ctx.addIssue({ code: "custom", path: [k], message: `${Object.hasOwn(FIELD_CALLED, k) ? FIELD_CALLED[k] : `${k} is`} over ${most.toLocaleString("en-US")} characters.` });
+  }
+});
 const subjectInput = z.object({
   type: z.enum(subjectTypes), title: z.string().trim().max(200).optional(), text: z.string().max(100_000).optional(), link: z.string().trim().max(2000).optional(),
   files: z.array(z.string().min(1).max(100)).max(MOST_FILES, `A test can have at most ${MOST_FILES} files.`).default([]),
-  fields: z.record(z.string().max(60), z.string().max(2000)).default({}),
+  fields: fieldsInput.default({}),
 }).superRefine((s, ctx) => {
   // An email's subject line can come from its file, and an ad asks for its search term in its own words (ad-start.ts).
   // Anything else needs a title, refused in the same words as always.
@@ -160,7 +170,10 @@ async function socialStart(who: Who, input: StartInput, gate: Gate | undefined, 
   const seed = first!.s.fields.seed ?? randomBytes(4).toString("hex");
   const checked = await Promise.allSettled([first!, ...more.map((v) => ({ ...v, s: { ...v.s, fields: { ...v.s.fields, ...(feed ? { feed } : {}) } } }))].map((shape) => socialChecked(here, input, shape, { mac, seed })));
   // The first version's trouble is told first, whichever was read soonest.
-  const subjects = checked.map((c) => { if (c.status === "rejected") throw c.reason; return c.value; }), devices = sharedDevices(subjects, input.devices ?? "mixed");
+  const subjects = checked.map((c) => { if (c.status === "rejected") throw c.reason; return c.value; });
+  // What people see decides, so another title or file name doesn't make a version different.
+  if (new Set(subjects.map((v) => JSON.stringify({ ...v, title: "", files: v.files.map((f) => f.asset) }))).size < subjects.length) return bad("Make the versions different.");
+  const devices = sharedDevices(subjects, input.devices ?? "mixed");
   // The gate says no when this start's test exists already: `create` then answers with that one.
   if (gate && !(await gate.ready(at))) return { subjects, devices };
   return { subjects: await Promise.all(subjects.map((s) => socialFetched(s, { mac }))), devices };

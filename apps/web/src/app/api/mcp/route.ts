@@ -4,6 +4,7 @@ import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/
 import { z } from "zod";
 import * as api from "@/server/api";
 import { CloudError, site } from "@/server/cloud";
+import { fieldsInput } from "@/server/tests";
 
 export const maxDuration = 120;
 const id = z.string().uuid().describe("The test's id");
@@ -14,7 +15,7 @@ const subject = z.object({
   type: z.enum(["page", "newsletter", "coldEmail", "searchAd", "socialAd", "socialPost", "banner", "profile", "prototype"]).describe("What is tested when it isn't the website itself: page is pasted text, or a PDF or picture shown as a plain page; newsletter and coldEmail are an email readers find in an inbox among other mail; searchAd is an ad searchers meet on a results page among other ads and results; socialAd and socialPost are met in a feed between made-up posts; banner is a set of banners in an article; profile is a social profile as its visitor sees it; prototype is a design clicked through"),
   title: z.string().max(200).optional().describe("A page's name (needed for a page), an email's subject line, the search term people type before they see a search ad, the name a profile shows, or what to call a post, a set of banners or a prototype"),
   text: z.string().max(100_000).optional().describe("The text itself, shown as plain text. For an email: its text, or its HTML with fields.format html. For a social ad or post: its text. For a profile: its description"), link: z.string().max(2000).optional().describe("A public link to a PDF, picture or plain text file (text becomes the page's text), to an email's web version, or a prototype's share link that anyone can view. Other kinds of file can't be shown. Left out if it needs a sign-in"),
-  fields: z.record(z.string().max(60), z.string().max(2000)).optional().describe("For an email: fromAddress (needed), fromName, preview (the words inboxes show after the subject) and format (text or html). For a search ad: headlines (3 to 15, one per line), descriptions (2 to 4, one per line) and finalUrl (the address it opens, on the website) are needed; sitelinks (up to 4, one per line), path1, path2 and business are not. "
+  fields: fieldsInput.optional().describe("For an email: fromAddress (needed), fromName, preview (the words inboxes show after the subject) and format (text or html). For a search ad: headlines (3 to 15, one per line), descriptions (2 to 4, one per line) and finalUrl (the address it opens, on the website) are needed; sitelinks (up to 4, one per line), path1, path2 and business are not. "
     + "For a socialAd or socialPost: feed (needed: photo, work, short or video), name, handle, captions and speech (what a video says); a socialAd also needs finalUrl and takes headline and button. For a banner: finalUrl (needed). For a profile: style (photo, work or short), handle, category, link, followers and posts (an empty line between them). For a prototype: device (phone or desktop)"),
   files: z.array(z.string().max(100)).max(10).optional().describe("Ids of files the team has uploaded to climbOS. A socialAd needs pictures or a video and a banner needs pictures; without ids, ask the person to start that test on climbOS's New test page"),
 });
