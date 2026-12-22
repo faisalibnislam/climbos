@@ -1,6 +1,6 @@
 "use client";
 import { renderSVG } from "uqr";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { call, Problem, useAct } from "@/lib/call";
 import { Button, Check, Copy, cx, Field, Notice, textLink, Waiting } from "@/ui/kit";
 import { Logo } from "@/ui/logo";
@@ -44,7 +44,7 @@ const GoogleMark = () => (
   </svg>
 );
 
-export function SignIn({ next, isNew, start, signUp = false, google = false, problem = null }: { next: string; isNew: boolean; /** Anyone may make an account, not only invited people. */ signUp?: boolean; start: Start; google?: boolean; problem?: string | null }) {
+export function SignIn({ next, isNew, start, signUp = false, google = false, mac = false, problem = null }: { next: string; isNew: boolean; /** Anyone may make an account, not only invited people. */ signUp?: boolean; start: Start; google?: boolean; /** In the Mac app, where nobody makes an account. */ mac?: boolean; problem?: string | null }) {
   const [step, setStep] = useState<Step>(start?.stage ?? (isNew ? (signUp ? "ask" : "invite") : "enter")), [fresh, setFresh] = useState(isNew && signUp);
   const [email, setEmail] = useState(start?.email ?? ""), [password, setPassword] = useState(""), [code, setCode] = useState(""), [name, setName] = useState(""), [needsName, setNeedsName] = useState(start?.needsName ?? true);
   const [secret, setSecret] = useState<{ secret: string; uri: string } | null>(null), [recovery, setRecovery] = useState<string[]>([]), [kept, setKept] = useState(false), [usesRecovery, setUsesRecovery] = useState(false), [sent, setSent] = useState(false);
@@ -55,10 +55,8 @@ export function SignIn({ next, isNew, start, signUp = false, google = false, pro
   const enter = () => location.assign(next);
   const wrong = (message: string): never => { setCode(""); throw new Problem("wrong", message); };
 
-  useEffect(() => {
-    if (step !== "setup") return;
-    void act(async () => { const me = await call("auth.me", {}); if (me.stage !== "full") setNeedsName(me.needsName!); setSecret(await call("auth.beginTotp", {})); });
-  }, [step, act]);
+  const begin = useCallback(() => act(async () => { const me = await call("auth.me", {}); if (me.stage !== "full") setNeedsName(me.needsName!); setSecret(await call("auth.beginTotp", {})); }), [act]);
+  useEffect(() => { if (step === "setup") void begin(); }, [step, begin]);
 
   const first = () => act(async () => { const r = await call("auth.enter", { email, password }); if (r.ok) go(r.stage); else { setPassword(""); throw new Problem("wrong", r.message); } });
   const sendCode = (again = false) => act(async () => { await call("auth.start", { email }); if (again) { setCode(""); setSent(true); } else go("choose"); });
@@ -73,7 +71,7 @@ export function SignIn({ next, isNew, start, signUp = false, google = false, pro
   const submit = () => { if (busy) return; void { enter: first, invite: () => go("enter"), ask: () => sendCode(), choose, setup: () => confirm(code), second: () => second(code), recovery: enter }[step](); };
 
   const words: Record<Step, [string, string]> = {
-    enter: ["Sign in to climbOS", signUp ? "Use the email address of your account." : "climbOS is invite only for now."],
+    enter: ["Sign in to climbOS", signUp || mac ? "Use the email address of your account." : "climbOS is invite only for now."],
     invite: ["climbOS is invite only", "We’re starting with a small group, so you can’t create an account yourself yet. If someone invited you, set a password with the email address they used."],
     ask: fresh ? ["Create your account", "Type your work email. We’ll send it a code, then you choose a password."] : ["Set your password", signUp ? "Type the email address you sign in with. We’ll send it a code." : "Type the email address you were invited with, or the one you sign in with. We’ll send it a code."],
     choose: ["Check your email", signUp ? `A code is on its way to ${email}. Type it here and choose a password.` : `If ${email} has an invitation or an account, a code is on its way. Type it here and choose a password.`],
@@ -104,7 +102,7 @@ export function SignIn({ next, isNew, start, signUp = false, google = false, pro
           {step === "second" && (usesRecovery ? <Field focus label="Recovery code" value={code} onChange={setCode} height="h-11" className="!text-center font-mono" /> : <CodeField label="Code from your authenticator app" value={code} onChange={setCode} onDone={second} />)}
           {step === "recovery" && <><Codes codes={recovery} /><Check label="I’ve saved these codes" on={kept} onChange={setKept} /></>}
           {step === "enter" && problem && !error && <Notice text={problem} />}
-          {error && <Notice text={error} />}
+          {error && <Notice text={error}>{step === "setup" && !secret && <Button size="small" type="button" onClick={() => void begin()}>Try again</Button>}</Notice>}
           {sent && step === "choose" && !error && <Notice tone="sage" text="Sent again. Only the newest code works." />}
           <Button type="submit" kind="primary" size="large" disabled={busy || !ready}>{{ enter: busy ? "Checking…" : "Continue", invite: "Sign in", ask: busy ? "Sending…" : "Email me a code", choose: busy ? "Saving…" : "Set password and continue", setup: busy ? "Checking…" : "Turn on and continue", second: busy ? "Checking…" : "Sign in", recovery: "Open climbOS" }[step]}</Button>
           {(step === "enter" || (step === "ask" && fresh)) && google && <>
