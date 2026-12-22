@@ -12,6 +12,7 @@ import { fail, normHost } from "./lib";
 import { dropPanels, forgetMemories, othersPanel } from "./panels";
 import { folderOf } from "./folders";
 import { shownPeople } from "./runs";
+import { turnOffFor } from "./schedules";
 import { landing } from "./same";
 import { MOST_AUDIENCES } from "./audiences";
 import { audience } from "./schema";
@@ -235,7 +236,7 @@ async function deleteTests(ctx: MutationCtx, team: Id<"teams">, host: string, be
 const newPiece = (): Piece => ({ bytes: 0, tests: 0, studies: new Set() });
 
 /**
- * Deletes every test of the sites, as deleting one test does, what was followed about them and their panels. Schedules stay.
+ * Deletes every test of the sites, as deleting one test does, what was followed about them and their panels. Their schedules are turned off.
  * What doesn't fit in one step follows in pieces; until then `removedAt` keeps it out of the lists. Says how many tests went at once.
  */
 export const remove = internalMutation({
@@ -248,6 +249,7 @@ export const remove = internalMutation({
       if (await othersTest(ctx, team._id, host, m.user._id)) await member(ctx, args.token, team._id, "admin");
       if (await othersPanel(ctx, team._id, host, m.user._id)) fail("forbidden", "Someone else made this website’s panel. Ask the owner or an admin to delete the website.");
     }
+    await turnOffFor(ctx, team._id, hosts);
     const left: string[] = [];
     for (const host of hosts) {
       await dropPanels(ctx, team._id, host, now);

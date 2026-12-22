@@ -7,7 +7,7 @@ import { atLeast, limit, member, membership } from "./access";
 import { budget, firstOf, inPart, PART, some } from "./bodies";
 import { folderOf } from "./folders";
 import { announce, checkUrl } from "./hooks";
-import { bytes, DAY, fail, HOUR, MINUTE, randomToken } from "./lib";
+import { bytes, DAY, fail, HOUR, MINUTE, normHost, randomToken } from "./lib";
 import { send } from "./mail";
 import { modelsOf } from "./models";
 import { startRuns } from "./runs";
@@ -94,6 +94,13 @@ export const change = internalMutation({
   },
 });
 export const remove = internalMutation({ args: { token: v.string(), team: v.id("teams"), id: v.string() }, handler: async (ctx, args) => { await ctx.db.delete((await own(ctx, args.token, args.team, args.id))._id); } });
+
+/** Turns off the schedules of websites someone deleted, or they would go on testing them, and spending. `hosts` are without www. */
+export async function turnOffFor(ctx: MutationCtx, team: Id<"teams">, hosts: string[]) {
+  for (const s of await ctx.db.query("schedules").withIndex("by_team", (q) => q.eq("team", team)).take(300)) {
+    if (s.on && hosts.includes(normHost(s.host))) await ctx.db.patch(s._id, { on: false, waiting: undefined, problem: "The website was deleted in Projects, so this is off. Turn it on to test it again." });
+  }
+}
 
 /** The next time after `now`, at the same hour and on the same day. The 31st becomes the month's last day. */
 export function next(s: Pick<Doc<"schedules">, "every" | "nextAt">, now: number) {
