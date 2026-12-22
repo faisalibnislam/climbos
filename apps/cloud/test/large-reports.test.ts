@@ -274,3 +274,22 @@ describe("a report on a row of its own", () => {
     expect([await counts(t), await bodies()]).toEqual([{ held: 7, apart: 0 }, before]);
   });
 });
+
+describe("a pile-up of landing pages whose ad tests failed", () => {
+  for (const old of [true, false]) test(`every claim answers, the pile is worked off and an ordinary test gets its turn (${old ? "old" : "new"} tests)`, async () => {
+    const t = start(), a = await join(t), said = vi.spyOn(console, "warn").mockImplementation(() => {});
+    await seed(t, a, 60, 350, { old, more: (n) => { const pair = `run-${n - (n % 2)}`; return { pair, relation: "adToPage", side: n % 2, date: 1, done: 0, headline: undefined, score: undefined, ...(n % 2 ? { status: "queued" } : { subject: "searchAd", status: "failed" }) }; } });
+    await seed(t, a, 1, 1, { old, more: { uuid: "ordinary", status: "queued", done: 0, date: 2 } });
+    const left = () => t.run(async (c) => (await c.db.query("runs").withIndex("by_status", (q) => q.eq("place", "cloud").eq("status", "queued")).collect()).length);
+    let got = null as string | null, before = await left();
+    for (let n = 0; n < 12 && !got; n++) {
+      got = (await within(() => t.mutation(i.runs.claim, {})))?.uuid ?? null;
+      const now = await left();
+      expect(now, "worked off").toBeLessThan(before);
+      before = now;
+    }
+    expect(got).toBe("ordinary");
+    expect(before).toBe(0);
+    said.mockRestore();
+  });
+});
