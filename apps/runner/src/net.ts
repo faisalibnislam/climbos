@@ -54,7 +54,7 @@ export async function startProxy(reach: Reach = {}): Promise<Proxy> {
       try {
         const port = Number(url.port || 80);
         if (url.protocol !== "http:" || !portAllowed(port)) throw new NotOpened();
-        const [to] = await resolve(url.hostname, reach);
+        const to = await answering(await resolve(url.hostname, reach), port, reach);
         const headers = { ...req.headers };
         delete headers["proxy-connection"]; delete headers["proxy-authorization"];
         const out = http.request({ host: to!.address, family: to!.family, port, method: req.method, path: url.pathname + url.search, headers: { ...headers, host: url.host }, timeout: 60_000 }, (answer) => {
@@ -118,6 +118,13 @@ export async function startProxy(reach: Reach = {}): Promise<Proxy> {
     close: () => new Promise((done) => { for (const s of sockets) s.destroy(); server.close(() => done()); }),
   };
 }
+/** The address to ask. A site on this Mac often listens on only one of its two, so the one that answers is taken. Any other site keeps its first. */
+async function answering(list: LookupAddress[], port: number, reach: Reach): Promise<LookupAddress | undefined> {
+  if (reach.host === undefined || list.length < 2) return list[0];
+  const s = await connect(list, port), address = s.remoteAddress!;
+  s.destroy();
+  return list.find((a) => a.address === address) ?? list[0];
+}
 async function connect(list: LookupAddress[], port: number): Promise<net.Socket> {
   let last: unknown = new Error("No address");
   for (const a of [...list].sort((x, y) => x.family - y.family).slice(0, 4)) {
@@ -135,7 +142,7 @@ async function connect(list: LookupAddress[], port: number): Promise<net.Socket>
 /** A link's final status, following redirects. 0 means no answer. Every hop is checked. */
 export async function linkStatus(address: string, agent: string, reach: Reach = {}): Promise<number> {
   const once = async (method: string, url: URL): Promise<{ status: number; next?: string }> => {
-    const [to] = await resolve(url.hostname, reach), port = Number(url.port || (url.protocol === "https:" ? 443 : 80));
+    const port = Number(url.port || (url.protocol === "https:" ? 443 : 80)), to = await answering(await resolve(url.hostname, reach), port, reach);
     if (!/^https?:$/.test(url.protocol) || !portAllowed(port)) return { status: 0 };
     return await new Promise((done, fail) => {
       const r = (url.protocol === "https:" ? https : http).request({ host: to!.address, family: to!.family, port, method, path: url.pathname + url.search, servername: net.isIP(url.hostname) ? undefined : url.hostname, headers: { host: url.host, "user-agent": agent, accept: "*/*" }, timeout: 15_000 }, (a) => {
@@ -160,7 +167,7 @@ export async function fetchText(address: string, agent: string, reach: Reach = {
   try {
     let url = new URL(address);
     for (let hops = 0; hops < 8; hops++) {
-      const [to] = await resolve(url.hostname, reach), port = Number(url.port || (url.protocol === "https:" ? 443 : 80));
+      const port = Number(url.port || (url.protocol === "https:" ? 443 : 80)), to = await answering(await resolve(url.hostname, reach), port, reach);
       if (!/^https?:$/.test(url.protocol) || !portAllowed(port)) return null;
       const at = url, answer = await new Promise<{ status: number; next?: string; headers: Record<string, string>; text: string }>((done, fail) => {
         const r = (at.protocol === "https:" ? https : http).request({ host: to!.address, family: to!.family, port, method: "GET", path: at.pathname + at.search, servername: net.isIP(at.hostname) ? undefined : at.hostname, headers: { host: at.host, "user-agent": agent, accept: "text/html,*/*", "accept-encoding": "identity" }, timeout: 15_000 }, (a) => {
