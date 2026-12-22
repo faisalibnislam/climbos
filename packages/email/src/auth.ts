@@ -91,6 +91,8 @@ export async function authChecks(email: Email, o: { dns: Dns; type: "newsletter"
     const T = "DKIM signature";
     if (email.source === "eml") {
       const sigs = email.dkim.slice(0, 3);
+      // Only a release that was sent has a signature, and it is tested before that.
+      if (sigs.length === 0 && o.type === "pressRelease") return unchecked("dkim", T, 3, "It was saved before it was sent, so it isn't signed yet.");
       if (sigs.length === 0) return mkCheck("dkim", T, 3, "fail", "The email has no DKIM signature, so receivers can't tell it wasn't changed on the way.");
       const found: { d: string; rec: string }[] = [];
       for (const s of sigs) { const d = clean(s.domain); const rec = d ? keyOk(await txt(`${s.selector.toLowerCase()}._domainkey.${d}`)) : undefined; if (rec) found.push({ d, rec }); }
