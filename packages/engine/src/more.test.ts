@@ -166,7 +166,7 @@ describe("who reads a translated page", () => {
   });
 });
 
-it("the free checks have nothing to say about nothing, and a campaign waits for its own task", () => {
+it("the free checks have nothing to say about nothing, and a campaign leaves any other test alone", () => {
   const s = subject("support");
   expect([E.voiceChecks(s), E.supportChecks(s), E.seriesChecks([], []), E.translatedChecks({ language: "de" }, [])]).toEqual([[], [], [], []]);
   const one = setup(s, 1);

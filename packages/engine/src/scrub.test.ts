@@ -145,11 +145,29 @@ describe("the company's name", () => {
   it("stays wherever it stands when the form gives it", () => {
     const t = "Hi Beanline,\nmy Beanline grinder broke. Beanline's warranty covers it.\n\nThanks,\nSarah\n--- reply ---\nHi Sarah,\nthanks for choosing Beanline. A new one ships today, Sarah.\n\nKind regards,\nBeanline";
     expect(as("Beanline", t)).toBe(t.replaceAll("Sarah", "[name]"));
-    for (const [company, text] of [["Google", "Hi Google,\nGoogle Pay fails. Google is slow."], ["Samsung", "Dear Samsung,\nSamsung TVs are bad"], ["Will & Grace Ltd", "Hi Will,\nWill is closed, says Grace.\nBest,\nWill & Grace"], ["Café Zoë", "Hello Cafe Zoe,\nZOË is great"], ["田中商店", "田中商店様\n田中商店の注文です"], ["Beanline", "Dear Mr Beanline,\nthis is Beanline, I'm Beanline. My name is Beanline"], ["Beanline", "Beanline: hello\nBeanline: bye\nAsk @beanline"], ["Beanline", "It broke.\n\nBeanline, Support"], ["Beanline", "Thanks Beanline, it works"]] as const) expect([company, text, as(company, text)]).toEqual([company, text, text]);
+    for (const [company, text] of [["Google", "Hi Google,\nGoogle Pay fails. Google is slow."], ["Samsung", "Dear Samsung,\nSamsung TVs are bad"], ["Will & Grace Ltd", "Hi Will,\nWill is closed, says Grace.\nBest,\nWill & Grace"], ["Café Zoë", "Hello Cafe Zoe,\nZOË is great"], ["田中商店", "田中商店様\n田中商店の注文です"], ["Beanline", "Hello,\nthis is Beanline, and Beanline is slow"], ["Beanline", "Beanline: hello\nBeanline: bye\nAsk @beanline"], ["Beanline", "It broke.\n\nBeanline, Support"], ["Beanline", "Thanks Beanline, it works"]] as const) expect([company, text, as(company, text)]).toEqual([company, text, text]);
   });
   it("doesn't protect the person beside it", () => {
-    for (const [text, out] of [["It broke.\n\nBest,\nSarah Beanline", "It broke.\n\nBest,\n[name] Beanline"], ["It broke.\n\nBest,\nBeanline\nSarah Khan", "It broke.\n\nBest,\nBeanline\n[name]"], ["Hi Tom Beanline,\nTom is here", "Hi [name] Beanline,\n[name] is here"], ["It broke. Thanks, Sarah Beanline", "It broke. Thanks, [name] Beanline"], ["From: Sarah Beanline <s@beanline.example>", "From: [name] Beanline <[email]>"], ["Agent: hi\nTom Beanline: hello", "Agent: hi\n[name] Beanline: hello"], ["It is done.\n\nTom\nBeanline", "It is done.\n\n[name]\nBeanline"]] as const) expect([text, as("Beanline", text)]).toEqual([text, out]);
+    for (const [text, out] of [["It broke.\n\nBest,\nSarah Beanline", "It broke.\n\nBest,\n[name]"], ["It broke.\n\nBest,\nBeanline\nSarah Khan", "It broke.\n\nBest,\nBeanline\n[name]"], ["Hi Tom Beanline,\nTom is here", "Hi [name],\n[name] is here"], ["It broke. Thanks, Sarah Beanline", "It broke. Thanks, [name]"], ["From: Sarah Beanline <s@beanline.example>", "From: [name] <[email]>"], ["Agent: hi\nTom Beanline: hello", "Agent: hi\n[name]: hello"], ["It is done.\n\nTom\nBeanline", "It is done.\n\n[name]\nBeanline"]] as const) expect([text, as("Beanline", text)]).toEqual([text, out]);
     expect(as("田中商店", "田中様\n田中商店です。田中のお荷物")).toBe("[name]様\n田中商店です。[name]のお荷物");
+  });
+  it("goes with the rest of a person's name, and only there", () => {
+    for (const [company, text, out] of [
+      ["Müller GmbH", "Ich bin Petra Müller und warte. Müller ist langsam, sagt Petra.", "Ich bin [name] und warte. Müller ist langsam, sagt [name]."],
+      ["Müller GmbH", "Petra Müller here, late", "[name] here, late"],
+      ["Müller GmbH", "Guten Tag Frau Müller,\nMüller liefert morgen.", "Guten Tag [name],\nMüller liefert morgen."],
+      ["Emma", "My name is Emma Clarke. My Emma mattress sags.", "My name is [name]. My Emma mattress sags."],
+      ["Emma", "My Emma sags.\n\nBest,\nEmma Clarke", "My Emma sags.\n\nBest,\n[name]"],
+      ["Emma", "[10:02] Emma Clarke: hi\n[10:03] Emma: hello", "[10:02] [name]: hi\n[10:03] Emma: hello"],
+      ["Emma", "Emma Clarke wrote:\nI bought an Emma. Emma Clarke ordered it, not Clarke.", "[name] wrote:\nI bought an Emma. [name] ordered it, not [name]."],
+      ["Emma", "I'm Emma. My name is Emma.", "I'm [name]. My name is [name]."],
+      ["Casper", "Hi Casper Jones,\nyour Casper pillow left.", "Hi [name],\nyour Casper pillow left."],
+      ["Jack Wills", "Dear Mr Wills,\nJack Wills is closed.", "Dear [name],\nJack Wills is closed."],
+      ["Emma", "It broke.\nEmma Clarke, Support", "It broke.\n[name], Support"],
+      ["Emma", "Thanks Emma Clarke, it works", "Thanks [name], it works"],
+      ["Tom Ford", "Mr Tom Ford called. Tom Ford perfume broke.", "[name] called. Tom Ford perfume broke."],
+    ] as const) expect([company, text, as(company, text)]).toEqual([company, text, out]);
+    for (const text of ["Hi Emma,\nmy Emma sags.", "Best wishes.\nThanks,\nEmma Support", "Hi Emma team,", "It broke.\n\nBest,\nEmma GmbH"]) expect(as("Emma", text)).toBe(text);
   });
   it("isn't spread from a greeting or a signature when the text shows it is one", () => {
     for (const [text, out] of [
@@ -172,6 +190,9 @@ describe("clear signs that used to stay", () => {
     expect(clean("Sarah: my order is late\nTom: it left today")).toBe("[name]: my order is late\n[name]: it left today");
     expect(clean("Sarah Khan: my order is late\n\nTom Baker: it left today, Sarah")).toBe("[name]: my order is late\n\n[name]: it left today, [name]");
     for (const t of ["Here is what I bought:\nWeight: 2 kg\nHeight: 30 cm", "Here it is:\nGrinder: black\nKettle: red\nToaster: blue\nMixer: white", "Try this.\nRouter: reboot\nModem: wait", "Your refund is on its way.\nGrinder: 20 euros\nKettle: $30"]) expect(clean(t)).toBe(t);
+  });
+  it("aren't the labels of a German or French form", () => {
+    for (const t of ["Produkt: Lampe\nFehler: flackert\nDas Produkt ist neu, der Fehler kam sofort.", "Hallo,\nGerät: Mixer\nLieferung: gestern", "Grund: kaputt\nWunsch: Ersatz", "Produit : lampe\nMotif : cassée", "Artikel: Lampe\nMenge: 2", "Kitchen: fine\nTop: scratched", "Expected: blue\nLeft: green"]) expect(clean(t)).toBe(t);
   });
   it("are thanks and a sorry with a name and a comma", () => {
     for (const [t, out] of [["Thanks Sarah, your refund is on its way.", "Thanks [name], your refund is on its way."], ["We looked. Sorry Sarah, we missed this. Sarah, it ships today.", "We looked. Sorry [name], we missed this. [name], it ships today."], ["Thank you Will, it works", "Thank you [name], it works"], ["Danke Petra, das Paket ist da.", "Danke [name], das Paket ist da."], ["Merci Élodie, c’est réglé.", "Merci [name], c’est réglé."], ["Agent: Thanks Sarah, one moment", "Agent: Thanks [name], one moment"]] as const) expect([t, clean(t)]).toEqual([t, out]);
