@@ -349,15 +349,27 @@ describe("fix round 1", () => {
     for (const text of [
       "Stop receiving these emails", "Stop receiving emails from us", "Click here to stop receiving our newsletter.", "STOP RECEIVING THIS EMAIL",
       "Abmelden", "Hier abmelden", "Vom Newsletter abmelden", "Newsletter abbestellen", "Hier klicken, um sich abzumelden", "Se désinscrire", "Se de\u0301sinscrire", "Cliquez ici pour vous désabonner", "Désinscription", "SE DÉSABONNER",
-      "Darse de baja", "Date de baja aquí", "Cancelar suscripción", "Cancelar inscrição", "Descadastre-se", "Annulla l’iscrizione", "Disiscriviti", "Afmelden", "Uitschrijven voor deze nieuwsbrief",
-      "Avregistrera dig", "Avprenumerera", "Afmeld nyhedsbrev", "Meld deg av", "Peruuta uutiskirjeen tilaus", "Wypisz się", "Odhlásit se", "Dezabonare", "Отписаться от рассылки", "Відписатися", "Κατάργηση εγγραφής", "Abonelikten çık",
-      "إلغاء الاشتراك", "להסרה מרשימת התפוצה", "ביטול הרשמה", "ان سبسکرائب کریں", "सदस्यता समाप्त करें", "আনসাবস্ক্রাইব করুন", "குழுவிலகு", "અનસબ્સ્ક્રાઇબ કરો", "Berhenti berlangganan", "Hủy đăng ký", "Jiondoe", "Dezabòne", "Mag-unsubscribe",
-      "수신거부", "구독 취소", "配信停止はこちら", "メルマガの配信停止", "退订", "點此取消訂閱", "ยกเลิกการรับข่าวสาร",
+      "Darse de baja", "Date de baja aquí", "Descadastre-se", "Disiscriviti", "Afmelden", "Uitschrijven voor deze nieuwsbrief",
+      "Avregistrera dig", "Avprenumerera", "Afmeld nyhedsbrev", "Meld deg av", "Peruuta uutiskirjeen tilaus", "Wypisz się", "Odhlásit se", "Dezabonare", "Отписаться от рассылки", "Відписатися", "Κατάργηση εγγραφής", "Abonelikten çık", "ABONELİKTEN ÇIKIN",
+      "להסרה מרשימת התפוצה", "ان سبسکرائب کریں", "अनसब्सक्राइब करें", "আনসাবস্ক্রাইব করুন", "குழுவிலகு", "અનસબ્સ્ક્રાઇબ કરો", "Jiondoe", "Dezabòne", "Mag-unsubscribe",
+      "수신거부", "配信停止はこちら", "メルマガの配信停止", "ยกเลิกการรับข่าวสาร",
     ]) expect([text, leaves(text)]).toEqual([text, true]);
     for (const text of [
       "Stop receiving scam calls", "Stop receiving spam emails: our guide", "Nonstop receiving", "Auto abmelden leicht gemacht", "Abmeldenummer", "Jetzt anmelden", "Inscrivez-vous", "S’inscrire à la newsletter",
       "Cómo darse de baja del gimnasio", "Cancelar pedido", "Baja de precios", "Suscripción anual", "Peruuta tilaus", "Afmeldingen voor de marathon", "Annulla ordine", "Hier klicken", "Newsletter", "Here", "Отписанные истории", "Подписаться на рассылку",
       "الاشتراك", "Đăng ký", "구독하기", "購読する", "ライブ配信停止のお知らせ", "订阅", "取消订单", "สมัครสมาชิก", "", "→",
     ]) expect([text, leaves(text)]).toEqual([text, false]);
+  });
+  it("words that also cancel a paid plan count only beside a word for newsletter, email or list", () => {
+    const leaves = (text: string) => isUnsubscribe("https://track.example/c/8f2", text, "<https://climbos.invalid/unsubscribe>");
+    for (const [plan, list] of [
+      ["Cancelar suscripción", "Cancelar suscripción al boletín"], ["Anular mi suscripción aquí", "Anular mi suscripción a esta lista"], ["Cancelar assinatura", "Cancelar assinatura da newsletter"], ["Cancelar inscrição", "Cancelar inscrição na lista de emails"],
+      ["Annulla l’iscrizione", "Annulla l’iscrizione alla newsletter"], ["Avsluta prenumerationen", "Avsluta prenumerationen på nyhetsbrevet"], ["Anuluj subskrypcję", "Anuluj subskrypcję newslettera"], ["Zrezygnuj z subskrypcji", "Zrezygnuj z subskrypcji newslettera"], ["Zrušit odběr", "Zrušit odběr newsletteru"],
+      ["Отменить подписку", "Отменить подписку на рассылку"], ["Скасувати підписку", "Скасувати підписку на розсилку"], ["Aboneliği İptal Et", "E-posta Aboneliği İptal Et"], ["إلغاء الاشتراك", "إلغاء الاشتراك في النشرة البريدية"],
+      ["ביטול מינוי", "ביטול מינוי לניוזלטר"], ["ביטול הרשמה", "ביטול הרשמה לרשימת התפוצה"], ["सदस्यता समाप्त करें", "ईमेल सदस्यता समाप्त करें"], ["Berhenti berlangganan", "Berhenti berlangganan email ini"], ["Batalkan berlangganan", "Batalkan berlangganan newsletter"],
+      ["Hủy đăng ký", "Hủy đăng ký nhận email"], ["구독 취소", "뉴스레터 구독 취소"], ["구독해지하기", "이메일 구독해지하기"], ["購読解除", "メルマガの購読解除"], ["登録解除はこちら", "ニュースレターの登録解除はこちら"], ["退订", "退订此邮件"], ["點此取消訂閱", "點此取消訂閱電子報"], ["取消订阅", "邮件取消订阅"],
+    ] as const) expect([plan, leaves(plan), list, leaves(list)]).toEqual([plan, false, list, true]);
+    // A word that is neither still makes it an ordinary link.
+    for (const text of ["Cancelar suscripción anual por correo", "İptal Et", "Newsletter"]) expect([text, leaves(text)]).toEqual([text, false]);
   });
 });
