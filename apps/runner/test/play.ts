@@ -22,7 +22,7 @@ export const press = (selector: string): Step => async (b) => {
 export const type = (selector: string, text: string): Step => async (b) => ({ ...(await (press(selector) as (b: CloudBrowser) => Promise<Any>)(b)), action: "type", text });
 
 /** `script` gives the act of each turn, the last of them again and again, or a script for each visitor in the order they come. */
-export async function play(proxy: Proxy, setup: Setup, o: { assets?: Record<string, Uint8Array>; script?: Step[] | ((visitor: number) => Step[]); answers?: Record<string, Asked> } = {}) {
+export async function play(proxy: Proxy, setup: Setup, o: { assets?: Record<string, Uint8Array>; script?: Step[] | ((visitor: number) => Step[]); answers?: Record<string, Asked>; /** What the assistant says to a question. Nothing leaves that person out. */ assistant?: (question: string) => string; /** Visits from before a restart. */ visits?: Visit[]; /** The side before a later step of a campaign, as the cloud hands it over. */ before?: Run } = {}) {
   const { assets = {}, script = [leave] } = o, run = { ...newRun("0D9F2C4E-1111-4222-8333-00000000000E", setup), ...(o.answers ? { answers: o.answers } : {}) }, body = JSON.stringify({ ...run, visits: [] });
   const asked: Request[] = [], screens: Scene[] = [], pages: string[] = [];
   let page: CloudBrowser | null = null, visitor = -1;
@@ -30,6 +30,7 @@ export async function play(proxy: Proxy, setup: Setup, o: { assets?: Record<stri
     send: async (r) => {
       asked.push(structuredClone(r));
       const reply = (content: Block[], stopReason: string): Reply => ({ content, stopReason, usage: { input: 10, output: 10, cacheRead: 0, cacheWrite: 0 }, model: r.model });
+      if (r.search) return reply([{ type: "text", text: o.assistant?.(String(r.messages[0]!.content)) ?? "" }], "end_turn");
       if (r.schema) {
         const keys = (r.schema as Any).properties, answer = fakeAnswer(keys, JSON.stringify(r.messages.at(-1)?.content)), part = keys.findings?.items?.properties?.part?.enum?.[0];
         if (part) for (const f of (answer.findings ?? []) as Any[]) f.part = part;
@@ -49,7 +50,7 @@ export async function play(proxy: Proxy, setup: Setup, o: { assets?: Record<stri
     "runs.save": (a) => { if (a.body) db.body = a.body; for (const v of a.visits ?? []) db.visits.set(v.visit, v.body); return { updatedAt: 0, deleted: false }; },
     "runs.uploadUrl": () => files.base, "runs.addImage": () => null, "runs.picture": () => null, "runs.asset": (a) => (assets[a.asset] ? `${files.base}/asset/${encodeURIComponent(a.asset)}` : null),
   };
-  const claimed = { lease: "lease1", uuid: run.id, body, visits: [], command: null, previous: null } as unknown as Claimed;
+  const claimed = { lease: "lease1", uuid: run.id, body, visits: (o.visits ?? []).map((v) => ({ visit: v.id, body: JSON.stringify(v) })), command: null, previous: null, ad: null, before: o.before ? { body: JSON.stringify({ ...o.before, visits: [] }), visits: o.before.visits.map((v) => JSON.stringify(v)) } : null } as unknown as Claimed;
   const real = CloudBrowser.open.bind(CloudBrowser);
   const spy = vi.spyOn(CloudBrowser, "open").mockImplementation(async (...a) => { page = await real(...a); screens.push(a[7]!); return page; });
   try { await new Worker({ cloud: (async (fn: string, a: Any) => table[fn]!(a)) as never, proxy, reach: { allowPrivate: true }, atOnce: 1, parallel: 1, beat: 100, dns: { txt: async () => [], mx: async () => [] } }).play(claimed, brain); }
