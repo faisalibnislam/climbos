@@ -34,7 +34,7 @@ export const PROBLEMS: Record<string, string> = {
   session: "You were signed out before the account was connected. Connect it again.",
   forbidden: "Only the team’s owner and admins can connect accounts, so nothing was connected.",
   slow_down: "Too many tries. Wait a few minutes, then connect again.",
-  expired: "That took too long, so nothing was connected. Connect again.",
+  expired: "That link was used already or took too long. If the account isn’t listed below, connect it again.",
   other_person: "Someone else started connecting this account. Sign in as them, or connect it yourself.",
   no_permission: "climbOS wasn’t given permission to read that. Connect again and leave the box ticked.",
   full: `A team can connect ${MOST} accounts of each kind. Disconnect one first.`,

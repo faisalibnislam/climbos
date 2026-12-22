@@ -25,6 +25,9 @@ describe("the accounts a team can connect", () => {
   test("a redirect may carry only these problems", () => {
     expect(Object.keys(PROBLEMS)).toEqual(["cancelled", "provider", "session", "forbidden", "slow_down", "expired", "other_person", "no_permission", "full", "off", "failed"]);
   });
+  test("a link that was used already doesn't say that nothing was connected: a page loaded twice may have connected it the first time", () => {
+    expect(PROBLEMS.expired).toBe("That link was used already or took too long. If the account isn’t listed below, connect it again.");
+  });
   test("an import has the shape the cloud answers with", () => {
     expectTypeOf<Result<"web", "gmail.take">>().toExtend<Taken>(); expectTypeOf<Taken>().toExtend<Result<"web", "gmail.take">>();
     expectTypeOf<Result<"web", "googleAds.take">>().toExtend<Taken>(); expectTypeOf<Taken>().toExtend<Result<"web", "googleAds.take">>();

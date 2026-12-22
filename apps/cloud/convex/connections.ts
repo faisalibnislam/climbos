@@ -1,6 +1,6 @@
 // The Gmail, Google Ads and Meta accounts a team connected, for climbOS to read. A connection's tokens are sealed, are never sent
 // out of the cloud, and are only used through `withToken`. Disconnecting one stops it at once,
-// tells the provider, then deletes it within the hour. One the provider ended loses its tokens within the hour and is listed for 30 days, so people see why.
+// tells the provider, then deletes it within the hour. One the provider ended loses its tokens within the hour of climbOS noticing and is listed for 30 days, so people see why.
 import { v, type Infer } from "convex/values";
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
@@ -212,7 +212,7 @@ export const claim = internalMutation({
   returns: v.object({ team: v.id("teams"), user: v.id("users"), provider, verifier: v.string(), posts: v.boolean(), had }),
   handler: async (ctx, args) => {
     const { user } = await person(ctx, args.token), hash = await sha256(args.state), row = await ctx.db.query("connectStarts").withIndex("by_hash", (q) => q.eq("hash", hash)).unique();
-    if (!row || row.expiresAt < Date.now()) fail("expired", "That took too long, so nothing was connected. Connect again.");
+    if (!row || row.expiresAt < Date.now()) fail("expired", "That link was used already or took too long. If the account isn’t listed, connect it again.");
     if (row.user !== user._id) fail("other_person", "Someone else started connecting this account. Sign in as them, or connect it yourself.");
     await member(ctx, args.token, row.team, "admin");
     if (!(await available(ctx, row.provider))) fail("off", "That kind of account can’t be connected right now.");
@@ -445,7 +445,8 @@ async function dropTokens(ctx: MutationCtx, since: number) {
 }
 /**
  * Every half hour: a disconnect whose tries never came back, as when the machine running them was lost, is deleted all the same.
- * The tries take three minutes, so the tokens are gone within the hour whatever happens. So are those of one the provider ended.
+ * The tries take three minutes, so the tokens are gone within the hour whatever happens. So are those of one the provider
+ * ended, counted from when climbOS noticed: at its next use, or for Meta at the latest in the daily round after its end.
  */
 export const tidy = internalMutation({
   args: {}, returns: v.null(),
@@ -467,8 +468,7 @@ export const tend = internalMutation({
     for (const r of await ended("removed", now - HOUR)) { await ctx.db.delete(r._id); await forgetOrigins(ctx, { connection: r._id }); await unsaid(ctx, r); }
     for (const why of DEAD) for (const r of await ended(why, now - LISTED)) { await ctx.db.delete(r._id); await forgetOrigins(ctx, { connection: r._id }); await note(ctx, `connections.cleared ${r.provider} ${why}`, { team: r.team }); }
     await dropTokens(ctx, now - LISTED - DAY);
-    for (const r of await ctx.db.query("connections").withIndex("by_ends", (q) => q.gt("endsAt", 0).lt("endsAt", now + 7 * DAY)).take(200)) {
-      if (r.ended) continue;
+    for (const r of await ctx.db.query("connections").withIndex("by_ends", (q) => q.gt("endsAt", 0).lt("endsAt", now + 7 * DAY)).filter((q) => q.eq(q.field("ended"), undefined)).take(200)) {
       if (r.endsAt! <= now) await expire(ctx, r);
       else await ctx.scheduler.runAfter(0, internal.connections.extend, { id: r._id });
     }

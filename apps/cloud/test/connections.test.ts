@@ -173,7 +173,7 @@ describe("finishing", () => {
     expect(fetched).toHaveBeenCalledTimes(0);
     expect((await problem(finish(t, owner, url))).code).toBe("ok");
     const calls = fetched.mock.calls.length, before = await rows(t);
-    expect((await problem(finish(t, owner, url))).code).toBe("expired");
+    expect(await problem(finish(t, owner, url))).toMatchObject({ code: "expired", message: "That link was used already or took too long. If the account isn’t listed, connect it again." });
     expect(await rows(t)).toEqual(before);
     const late = await begin(t, owner);
     vi.setSystemTime(Date.now() + 10 * MINUTE + 1);
@@ -765,6 +765,17 @@ describe("the daily round", () => {
     expect((await row(t, soon))!.endsAt).toBeGreaterThanOrEqual(now + 60 * DAY);
     expect((await inside(t, soon)).access).toBe("fake-meta-long");
     expect(await row(t, far)).toEqual(before);
+    expect(asked("fb_exchange_token")).toBe(1);
+  });
+  test("many dead ones that ended before it never hide a live one", async () => {
+    const { t, owner } = await ready(), dead = await meta(t, owner, 1), live = await meta(t, owner, 3), now = Date.now();
+    await t.run(async (c) => {
+      await c.db.patch(dead, { ended: { at: now, why: "refused" } });
+      const { _id, _creationTime, ...rest } = (await c.db.get(dead))!;
+      for (let n = 0; n < 200; n++) await c.db.insert("connections", { ...rest, subject: `dead-${n}` });
+    });
+    await t.mutation(i.connections.tend, {}); await settle(t);
+    expect((await row(t, live))!.endsAt).toBeGreaterThanOrEqual(now + 60 * DAY);
     expect(asked("fb_exchange_token")).toBe(1);
   });
   test("a shorter answer never replaces a later end", async () => {
