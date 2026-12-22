@@ -33,12 +33,10 @@ const allLoopback = (list: readonly string[]) => list.length > 0 && list.every((
  */
 export type Reach = { allowPrivate?: boolean; host?: string; found?: readonly string[] };
 const plainName = (host: string) => host.replace(/^\[|\]$/g, "").replace(/\.$/, "").toLowerCase();
-/** Whether a test on a Mac may open this name at these addresses. Any machine at home can answer for a .local name, so one never opens more than itself. */
-function atHome(name: string, addresses: string[], { host, found = [] }: Reach): boolean {
+/** Whether a test on a Mac may open a name other than its own, which has these addresses. Any machine at home can answer for a .local name, so one never opens more than itself. */
+function atHome(addresses: string[], { host, found = [] }: Reach): boolean {
   if (host === undefined || !addresses.length) return false;
-  const own = plainName(host);
-  if (plainName(name) === own && addresses.every((a) => found.includes(a))) return true;
-  return allLoopback(found) && !own.endsWith(".local") && allLoopback(addresses);
+  return allLoopback(found) && !plainName(host).endsWith(".local") && allLoopback(addresses);
 }
 /** A protocol or port nobody may use. It says nothing about the host, which stays open for the rest. */
 class NotOpened extends Error {}
@@ -47,7 +45,13 @@ export class Refused extends Error { constructor(host: string) { super(`${host} 
 export async function resolve(host: string, reach: Reach = {}): Promise<LookupAddress[]> {
   const bare = host.replace(/^\[|\]$/g, "");
   const all = net.isIP(bare) ? [{ address: bare, family: net.isIP(bare) }] : await new Promise<LookupAddress[]>((done, fail) => dnsLookup(bare, { all: true }, (e, list) => (e ? fail(e) : done(list))));
-  if (reach.allowPrivate || atHome(bare, all.map((a) => a.address), reach)) return all;
+  if (reach.allowPrivate) return all;
+  // The tested host keeps the addresses it had at the start. With a public one its page would come from the internet and still reach this Mac.
+  if (reach.host !== undefined && plainName(reach.host) === plainName(bare)) {
+    if (!all.length || !all.every((a) => reach.found?.includes(a.address))) throw new Refused(bare);
+    return all;
+  }
+  if (atHome(all.map((a) => a.address), reach)) return all;
   // One private answer is enough to refuse: a public site has no reason to give one.
   if (!all.length || !all.every((a) => isPublic(a.address))) throw new Refused(bare);
   return all;

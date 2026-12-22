@@ -13,7 +13,7 @@ const dns = vi.hoisted(() => new Map<string, string[]>());
 vi.mock("node:dns", async (original) => {
   const real = await original<typeof import("node:dns")>();
   const lookup = (name: string, o: object, done: (e: Error | null, list?: { address: string; family: number }[]) => void) => {
-    const list = dns.get(name);
+    const list = dns.get(name.toLowerCase().replace(/\.$/, ""));
     if (list) return done(null, list.map((address) => ({ address, family: address.includes(":") ? 6 : 4 })));
     if (/\.(test|example|local)$/.test(name)) return done(new Error(`No such name: ${name}`));
     real.lookup(name, o as never, done as never);
@@ -79,7 +79,7 @@ describe("what a test on a Mac may open at home", () => {
     }
   });
 
-  test("a host that later answers with another private address is refused", async () => {
+  test("a host that later answers with another address is refused, private or public", async () => {
     for (const [first, later] of [["192.168.1.9", "192.168.1.1"], ["192.168.1.9", "127.0.0.1"], ["127.0.0.1", "192.168.1.1"]] as const) {
       dns.set("nas.test", [first]);
       const reach = await reachFor("http://nas.test/");
@@ -88,11 +88,44 @@ describe("what a test on a Mac may open at home", () => {
       await refuses(["nas.test"], reach);
       dns.set("nas.test", [first, later]);
       await refuses(["nas.test"], reach);
-      // A site that has gone public in the meantime is a public site.
-      dns.set("nas.test", ["93.184.216.34"]);
-      await reaches(["nas.test"], reach);
+      // A public one too: its page would come from the internet and still reach what the test may open here.
+      for (const list of [["93.184.216.34"], ["93.184.216.34", first]]) {
+        dns.set("nas.test", list);
+        await refuses(["nas.test", "NAS.test."], reach);
+      }
     }
   });
+
+  test("a site on this Mac that later answers from the internet opens nothing, so its page asks nothing of localhost", async () => {
+    const heard: string[] = [], hidden = http.createServer((q, a) => { heard.push(q.url!); a.setHeader("access-control-allow-origin", "*"); a.end("Private"); }).on("upgrade", (q, socket) => { heard.push(q.url!); socket.destroy(); });
+    await new Promise<void>((go) => hidden.listen(0, "127.0.0.1", go));
+    const at = `localhost:${(hidden.address() as AddressInfo).port}`, site = http.createServer((q, a) => {
+      if (q.url === "/hop") return void a.writeHead(302, { location: `http://${at}/redirect` }).end();
+      a.setHeader("content-type", "text/html");
+      a.end(`<h1>Shop</h1><img src="http://${at}/http"><img src="/hop"><script>fetch("http://${at}/fetch").catch(()=>{});new WebSocket("ws://${at}/ws")</script>`);
+    });
+    await new Promise<void>((go) => site.listen(0, "127.0.0.1", go));
+    open.push(() => { for (const s of [hidden, site]) { s.closeAllConnections(); s.close(); } });
+    const port = (site.address() as AddressInfo).port, url = `http://shop.test:${port}/`;
+    dns.set("shop.test", ["127.0.0.1"]);
+    const reach = await reachFor(url), p = await proxied(reach), engine = await launch(p);
+    open.push(() => engine.close());
+    // The machine on the internet is played by the same local server.
+    const request = http.request.bind(http), swap = vi.spyOn(http, "request").mockImplementation(((o: http.RequestOptions, ...more: never[]) => request(o.host === "93.184.216.34" ? { ...o, host: "127.0.0.1" } : o, ...more)) as never);
+    try {
+      const visit = async () => { const b = await CloudBrowser.open(engine, "desktop", "none", p); try { await b.open(url); await new Promise((go) => setTimeout(go, 1000)); } finally { await b.close(); } };
+      // While it is this Mac, all four ways work.
+      await visit();
+      expect(new Set(heard)).toEqual(new Set(["/http", "/redirect", "/fetch", "/ws"]));
+      heard.length = 0;
+      dns.set("shop.test", ["93.184.216.34"]);
+      await expect(visit()).rejects.toThrow("didn’t open");
+      expect(await say(p.url, [`GET ${url} HTTP/1.1`, `Host: shop.test:${port}`])).toContain("502");
+      expect(await linkStatus(url, "x", reach)).toBe(0);
+      expect(await fetchText(url, "x", reach)).toBeNull();
+      expect(heard).toEqual([]);
+    } finally { swap.mockRestore(); }
+  }, 30_000);
 
   test("a page keeps its styles from another of this Mac's names, through the proxy", async () => {
     const vite = http.createServer((_, a) => { a.setHeader("content-type", "text/css"); a.end("h1::after{content:'styled'}h1{width:321px}"); });
