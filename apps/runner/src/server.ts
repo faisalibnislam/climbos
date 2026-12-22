@@ -2,7 +2,7 @@
 import { createHash, timingSafeEqual } from "node:crypto";
 import http, { type IncomingMessage, type ServerResponse } from "node:http";
 import { cloud, CloudError } from "@climbos/cloud/client";
-import { ClaudeError, jobs, type Request } from "@climbos/engine";
+import { ClaudeError, jobs, MOST_SEARCHES, type Request } from "@climbos/engine";
 import { startErrors } from "@climbos/errors/node";
 import { chromium, type Browser } from "playwright";
 import { send, type Gateway } from "./gateway.ts";
@@ -21,13 +21,16 @@ async function read(req: IncomingMessage, most: number): Promise<string> {
 }
 
 /** Only what climbOS's own engine asks for. The gateway isn't a general way to use Claude. */
-function parse(raw: string): Request {
+function parse(raw: string, test: boolean): Request {
   let b: Partial<Request>;
   try { b = JSON.parse(raw) as Partial<Request>; } catch { throw new Bad(400, "invalid", "That request can’t be read."); }
+  // Only a test may search the web, with a plain question and nothing else.
+  const s = b?.search, asks = test && typeof s === "object" && s !== null && Number.isInteger(s.most) && s.most > 0 && s.most <= MOST_SEARCHES && (s.country === undefined || /^[A-Z]{2}$/.test(s.country)) && !b.system?.length && !b.tools?.length && !b.schema;
+  if (b?.search && !asks) throw new Bad(400, "invalid", "That request can’t be read.");
   const ok = b && typeof b.model === "string" && Array.isArray(b.system) && Array.isArray(b.messages) && b.messages.length > 0 && Array.isArray(b.tools) && ["low", "medium", "high"].includes(b.effort ?? "")
-    && Number.isInteger(b.maxTokens) && b.maxTokens! > 0 && b.maxTokens! <= 96_000 && (b.schema === null || typeof b.schema === "object") && (b.tools.length > 0 || b.schema);
+    && Number.isInteger(b.maxTokens) && b.maxTokens! > 0 && b.maxTokens! <= 96_000 && (b.schema === null || typeof b.schema === "object") && (b.tools.length > 0 || b.schema || asks);
   if (!ok) throw new Bad(400, "invalid", "That request can’t be read.");
-  return { model: b.model!, system: b.system!, messages: b.messages!, tools: b.tools!, schema: b.schema ?? null, effort: b.effort!, maxTokens: b.maxTokens!, pastLimit: b.pastLimit === true, job: jobs.some((j) => j.id === b.job) ? b.job : undefined };
+  return { model: b.model!, system: b.system!, messages: b.messages!, tools: b.tools!, schema: b.schema ?? null, effort: b.effort!, maxTokens: b.maxTokens!, pastLimit: b.pastLimit === true, job: jobs.some((j) => j.id === b.job) ? b.job : undefined, ...(asks ? { search: { most: s.most, ...(s.country ? { country: s.country } : {}) } } : {}) };
 }
 
 /** What the person is doing, such as one Create visitors, so its calls show as one line in Spending. */
@@ -43,7 +46,7 @@ async function messages(g: Gateway, req: IncomingMessage, res: ServerResponse) {
   // A test played on a Mac pays with its lease. The web server pays for a person, and then there is no test.
   const by = run ? { lease: token ?? "" } : { token: token ?? "", team, ...action(req.headers["x-climbos-act"]) };
   if (!token || (!run && !team)) throw new Bad(401, "signed_out", "Sign in to climbOS first.");
-  const request = parse(await read(req, 32_000_000)), gone = new AbortController();
+  const request = parse(await read(req, 32_000_000), run !== null), gone = new AbortController();
   res.on("close", () => { if (!res.writableEnded) gone.abort(); });
   const line = (v: { type: string }) => `event: ${v.type}\ndata: ${JSON.stringify(v)}\n\n`;
   const ready = () => { if (!res.headersSent) res.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-store", "x-accel-buffering": "no" }); };

@@ -4,7 +4,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import type { cloud } from "@climbos/cloud/client";
 import { CloudError } from "@climbos/cloud/client";
 import { MODELS } from "@climbos/cloud/money";
-import { body, ClaudeError, StreamReader, type Request, type Usage } from "@climbos/engine";
+import { body, ClaudeError, SEARCH_OFF, StreamReader, type Request, type Usage } from "@climbos/engine";
 
 export type Cloud = ReturnType<typeof cloud<"runner">>;
 export type Payer = { lease: string } | { token: string; team: string; act?: { id: string; label: string; kind: string } };
@@ -12,27 +12,33 @@ export type Charge = { charged: number; total: number } | null;
 /** The key comes from the backend with each call. `key` is only for tests, when the backend has none. */
 export type Gateway = { cloud: Cloud; key?: string; baseURL?: string };
 
+/** What an earlier search of the same turn found. Its tokens are in what a search is held for. */
+const SEALED = new Set(["encrypted_content", "encrypted_index"]);
+/** What one web search costs, in micro-dollars, and the tokens of what it finds, which Claude reads as input. */
+const SEARCH = { cost: 10_000, tokens: 15_000 };
 /** A cautious guess at what a call costs, in micro-dollars before the markup. Cached text is counted at full price. */
-export function estimate(r: Pick<Request, "model" | "system" | "messages" | "tools" | "schema" | "maxTokens">): number {
+export function estimate(r: Pick<Request, "model" | "system" | "messages" | "tools" | "schema" | "maxTokens" | "search">): number {
   let letters = 0, pictures = 0;
   const count = (v: unknown): void => {
     if (typeof v === "string") letters += v.length;
     else if (Array.isArray(v)) v.forEach(count);
-    else if (v && typeof v === "object") { if ((v as { type?: string }).type === "base64") pictures++; else Object.values(v).forEach(count); }
+    else if (v && typeof v === "object") { if ((v as { type?: string }).type === "base64") pictures++; else for (const [k, x] of Object.entries(v)) if (!SEALED.has(k)) count(x); }
   };
   count([r.system, r.messages, r.tools, r.schema]);
-  const p = MODELS[r.model]!, input = letters / 2.5 + pictures * 2500, times = p.long && input > p.long.over ? p.long.times : 1;
-  return Math.ceil(times * (input * p.input * 1.25 + Math.min(r.maxTokens, 8000) * p.output));
+  const p = MODELS[r.model]!, searches = r.search?.most ?? 0, input = letters / 2.5 + pictures * 2500 + searches * SEARCH.tokens, times = p.long && input > p.long.over ? p.long.times : 1;
+  return Math.ceil(times * (input * p.input * 1.25 + Math.min(r.maxTokens, 8000) * p.output) + searches * SEARCH.cost);
 }
 
 const problems: Record<string, string> = {
   credit: "The team is out of credit.", month: "climbOS has reached its limit for this month.", limit: "This test reached its spending limit.",
+  search: "Web search is turned off for the team’s own Claude account, so the assistant can’t be asked. Turn it on in the Claude Console.",
   key: "Anthropic didn’t accept the team’s own API key. Check it in Team settings.", service: "climbOS can’t reach Claude right now. Try again in a few minutes.",
 };
 /** Turns a failed call into words for the person, and says whether every other visitor would hit it too. */
 function explain(e: unknown, own: boolean): ClaudeError {
   if (e instanceof ClaudeError) return e;
   if (e instanceof Anthropic.APIError) {
+    if (e.status === 400 && /web.?search[^.]*\b(?:not|isn[’']t) (?:been )?enabled|web.?search[^.]*\bdisabled/i.test(e.message)) return new ClaudeError(own ? problems.search! : SEARCH_OFF, { stopsRun: true });
     const account = e.status === 401 || e.status === 403 || (e.status === 400 && /credit balance|billing/i.test(e.message));
     console.error("claude", e.status, e.type ?? "", e.requestID ?? "");
     if (account) return new ClaudeError(own ? problems.key! : problems.service!, { stopsRun: true });
@@ -64,10 +70,12 @@ export async function send(g: Gateway, r: Request, by: Payer, run: string | null
       if (!reader.finished) throw new Error("The answer ended early");
     } catch (e) { failure = e; }
     // An answer that broke off is still billed by Anthropic for what it read and wrote.
-    const u = reader.usage, read = u.input + u.cacheRead + u.cacheWrite, usage: Usage | null = read ? { ...u, output: Math.max(u.output, failure ? Math.ceil(written / 3) : 0) } : null;
+    const u = reader.usage, read = u.input + u.cacheRead + u.cacheWrite, searches = reader.searched, usage: Usage | null = read ? { ...u, output: Math.max(u.output, failure ? Math.ceil(written / 3) : 0), ...(searches ? { searches } : {}) } : null;
     const charge = await settle(g, ref, reader.model || r.model, usage);
     if (!failure) return { reader, charge };
     signal.throwIfAborted();
+    // Anthropic doesn't take every country. The question is worth more than where it is asked from.
+    if (r.search?.country && failure instanceof Anthropic.APIError && failure.status === 400 && /user_location|country/i.test(failure.message)) { r = { ...r, search: { most: r.search.most } }; continue; }
     const again = !onEvent && attempt < 2 && read > 0; // broke off midway; the SDK has retried everything else
     if (!again) throw explain(failure, held.own);
     await new Promise((go) => setTimeout(go, 2000 * (attempt + 1)));
