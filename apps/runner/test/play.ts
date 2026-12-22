@@ -1,5 +1,5 @@
 // Plays a whole test through the worker with a scripted Claude, its files handed out as the cloud does. No real Claude and no network.
-import { newRun, personas, type Asked, type Block, type Brain, type Persona, type Reply, type Request, type Run, type Setup, type Subject, type Visit } from "@climbos/engine";
+import { newRun, personas, type RunEngine, type Asked, type Block, type Brain, type Persona, type Reply, type Request, type Run, type Setup, type Subject, type Visit } from "@climbos/engine";
 import { SCENE_URL, type Scene } from "@climbos/scenes";
 import { vi } from "vitest";
 import { CloudBrowser } from "../src/browser.ts";
@@ -22,8 +22,8 @@ export const press = (selector: string): Step => async (b) => {
 export const type = (selector: string, text: string): Step => async (b) => ({ ...(await (press(selector) as (b: CloudBrowser) => Promise<Any>)(b)), action: "type", text });
 
 /** `script` gives the act of each turn, the last of them again and again, or a script for each visitor in the order they come. */
-export async function play(proxy: Proxy, setup: Setup, o: { assets?: Record<string, Uint8Array>; script?: Step[] | ((visitor: number) => Step[]); answers?: Record<string, Asked>; /** What the assistant says to a question. Nothing leaves that person out. */ assistant?: (question: string) => string; /** Visits from before a restart. */ visits?: Visit[]; /** The side before a later step of a campaign, as the cloud hands it over. */ before?: Run } = {}) {
-  const { assets = {}, script = [leave] } = o, run = { ...newRun("0D9F2C4E-1111-4222-8333-00000000000E", setup), ...(o.answers ? { answers: o.answers } : {}) }, body = JSON.stringify({ ...run, visits: [] });
+export async function play(proxy: Proxy, setup: Setup, o: { assets?: Record<string, Uint8Array>; script?: Step[] | ((visitor: number) => Step[]); answers?: Record<string, Asked>; /** What the assistant says to a question. Nothing leaves that person out. */ assistant?: (question: string) => string; /** Visits from before a restart. */ visits?: Visit[]; /** What was stored with the test before a restart. */ stored?: Partial<Run>; /** Called once the test is being played. */ during?: (engine: RunEngine) => void; /** The side before a later step of a campaign, as the cloud hands it over. */ before?: Run } = {}) {
+  const { assets = {}, script = [leave] } = o, run = { ...newRun("0D9F2C4E-1111-4222-8333-00000000000E", setup), ...(o.answers ? { answers: o.answers } : {}), ...o.stored }, body = JSON.stringify({ ...run, visits: [] });
   const asked: Request[] = [], screens: Scene[] = [], pages: string[] = [];
   let page: CloudBrowser | null = null, visitor = -1;
   const brain: Brain = {
@@ -53,7 +53,7 @@ export async function play(proxy: Proxy, setup: Setup, o: { assets?: Record<stri
   const claimed = { lease: "lease1", uuid: run.id, body, visits: (o.visits ?? []).map((v) => ({ visit: v.id, body: JSON.stringify(v) })), command: null, previous: null, ad: null, before: o.before ? { body: JSON.stringify({ ...o.before, visits: [] }), visits: o.before.visits.map((v) => JSON.stringify(v)) } : null } as unknown as Claimed;
   const real = CloudBrowser.open.bind(CloudBrowser);
   const spy = vi.spyOn(CloudBrowser, "open").mockImplementation(async (...a) => { page = await real(...a); screens.push(a[7]!); return page; });
-  try { await new Worker({ cloud: (async (fn: string, a: Any) => table[fn]!(a)) as never, proxy, reach: { allowPrivate: true }, atOnce: 1, parallel: 1, beat: 100, dns: { txt: async () => [], mx: async () => [] } }).play(claimed, brain); }
+  try { const worker = new Worker({ cloud: (async (fn: string, a: Any) => table[fn]!(a)) as never, proxy, reach: { allowPrivate: true }, atOnce: 1, parallel: 1, beat: 100, dns: { txt: async () => [], mx: async () => [] } }), done = worker.play(claimed, brain); o.during?.(worker.engine(run.id)!); await done; }
   finally { spy.mockRestore(); files.close(); }
   return {
     run: { ...(JSON.parse(db.body) as Run), visits: [...db.visits.values()].map((v) => JSON.parse(v) as Visit).sort((a, b) => a.id.localeCompare(b.id)) } as Run,

@@ -4,7 +4,7 @@ import { campaignSetup, completed, everyVisit, isComplete, kindOf, landingSetup,
 import { nodeDns, type Dns } from "@climbos/email/node";
 import { reportError } from "@climbos/errors/node";
 import type { Scene } from "@climbos/scenes";
-import { auditor } from "./audit.ts";
+import { auditor, stillWelcome } from "./audit.ts";
 import { heaviness, room, ROOM } from "./room.ts";
 import { CannotOpen, CloudBrowser, launch } from "./browser.ts";
 import { send, type Cloud, type Gateway } from "./gateway.ts";
@@ -164,6 +164,7 @@ export class Worker {
         if (run.setup.signedIn && !c.signIn) throw new CannotOpen("The saved sign-in is gone. Sign in to the website again, then start a new test.");
         return await auditor(await engineOf(), proxy, reach, c.signIn, run.setup.pages, undefined, { manners, translated: run.setup.translated })(setup.url, progress, signal);
       },
+      again: manners ? async (setup, signal) => await stillWelcome(await engineOf(), proxy, manners, setup.url, signal) : undefined,
       // `look` says whether an email reader's screen is dark, and which searcher this is.
       browsers: async (device, need, signal, locale, look) => live
         ? await openLive(await engineOf(), device, need, proxy, signal, locale)

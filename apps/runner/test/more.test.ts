@@ -1,4 +1,6 @@
 // Sequences, product emails, shelves and sheets played by the runner in WebKit, a translated page, and a site that refuses automated visits. No real Claude and no network.
+import http from "node:http";
+import type { AddressInfo } from "node:net";
 import { answerSummary, boardPlace, personas, readSeries, SHELF, type Asked, type Setup, type Subject, type SubjectFile } from "@climbos/engine";
 import { REFUSES } from "@climbos/cloud/robots";
 import type { Scene } from "@climbos/scenes";
@@ -10,7 +12,7 @@ import { startProxy, type Proxy } from "../src/net.ts";
 import { Manners, UNSURE } from "../src/polite.ts";
 import { TINY_CLIP } from "../src/tiny-clip.ts";
 import { UNREAD_VIDEO } from "../src/video.ts";
-import { NO_ANSWER, unreadEmail } from "../src/subject.ts";
+import { NO_ANSWER, scenes, unreadEmail } from "../src/subject.ts";
 import { PLAYS } from "../src/worker.ts";
 import { desktop, ids, leave, paths, play, press, setupFor, type } from "./play.ts";
 import { act, server, type Answer } from "./site.ts";
@@ -167,6 +169,10 @@ describe("sheets", () => {
     expect(run.visits.map((v) => ["finished" in v.status, v.steps.length])).toEqual([[true, 1], [true, 1], [false, 0]]);
     expect(answerSummary(run)!.leftOut.map((x) => x.persona.id)).toEqual([people[2]!.id]);
     expect(NO_ANSWER).toBe("The assistant’s answer is missing.");
+    // A page is never drawn without its answer, also when someone without one gets that far.
+    const drawn = scenes(setupFor(ask, people), [], undefined, { answers: () => ({ V01: answered(situations.V01, "Oat & Rye is a good pick.") }) });
+    expect(() => drawn("desktop", people[0]!.id)).not.toThrow();
+    expect(() => drawn("desktop", people[1]!.id)).toThrow(NO_ANSWER);
     // The audit's page is nobody's answer, so it names no brand.
     expect(JSON.stringify(run.audit!.pages)).not.toMatch(/Larkfield|Oat & Rye/);
   }, 90_000);
@@ -253,6 +259,68 @@ describe("a site that isn't the team's own", () => {
     } finally { await b.close(); }
     expect(s.requests.filter((r) => r.path.startsWith("/sent"))).toEqual([]);
   }, 90_000);
+  test("a robots.txt that never ends counts as unread after a while, and Stop ends the wait at once", async () => {
+    const slow = http.createServer((_, a) => { a.writeHead(200, { "content-type": "text/plain" }); const t = setInterval(() => a.write("#"), 50); a.on("close", () => clearInterval(t)); });
+    await new Promise<void>((go) => slow.listen(0, "127.0.0.1", go));
+    open.push({ close: () => { slow.closeAllConnections(); slow.close(); } });
+    const base = `http://127.0.0.1:${(slow.address() as AddressInfo).port}`, since = Date.now();
+    expect(await new Manners({ allowPrivate: true }, 1).may(`${base}/`)).toBe("unknown");
+    expect(Date.now() - since).toBeLessThan(3000);
+    const begun = Date.now(), { run, asked } = await play(proxy, polite(base), { during: (e) => void setTimeout(() => e.cancel(), 1000) });
+    expect(Date.now() - begun).toBeLessThan(6000);
+    expect([run.status, run.failure, asked.length]).toEqual(["failed", undefined, 0]);
+  }, 60_000);
+  test("a test that goes on after a restart asks again before anyone is played", async () => {
+    let robots = rules(""), home: Answer | undefined;
+    const s = await server((r) => shop(robots, { home })(r)); open.push(s);
+    const setup = polite(s.base, { personas: desktop.slice(0, 2) }), whole = (await play(proxy, setup)).run, stored = { audit: whole.audit, site: whole.site }, first = whole.visits.slice(0, 1);
+    expect(whole.status).toBe("finished");
+    for (const [answer, page, why] of [[{ status: 503, body: "" }, undefined, UNSURE], [rules("User-agent: *\nDisallow: /"), undefined, REFUSES], [rules(""), { status: 403, body: "No" }, REFUSES]] as [Answer, Answer | undefined, string][]) {
+      robots = answer; home = page;
+      const fresh = await play(proxy, setup, { stored }), one = await play(proxy, setup, { stored, visits: first });
+      expect([fresh.run.status, fresh.run.failure, fresh.asked.length, fresh.run.visits.flatMap((v) => v.steps).length]).toEqual(["failed", why, 0, 0]);
+      // Who was played already stays as they were: nothing is written over them, and nobody else has a step.
+      expect([one.run.status, one.run.failure, one.asked.length]).toEqual(["interrupted", why, 0]);
+      expect(one.run.visits.map((v) => [v.id, v.steps.length])).toEqual([["V02", 0]]);
+    }
+    // When everyone was played, only the report is left, and that asks nothing of the site.
+    const report = await play(proxy, setup, { stored, visits: whole.visits });
+    expect([report.run.status, report.run.failure]).toEqual(["finished", undefined]);
+    robots = rules(""); home = undefined;
+    expect((await play(proxy, setup, { stored, visits: first })).run.status).toBe("finished");
+  }, 180_000);
+  test("a polite visit asks for its language, and a redirect to an app ends as it does on any visit", async () => {
+    const s = await server((r) => (r.path === "/app" ? { status: 302, body: "", headers: { location: "larkfield://open" } } : shop(rules(""))(r))); open.push(s);
+    const seen: unknown[] = [], ends: string[] = [];
+    for (const manners of [undefined, new Manners({ allowPrivate: true })]) for (const locale of ["de-DE", "en-US", "fr"]) {
+      const b = await CloudBrowser.open(engine, "desktop", "none", proxy, undefined, null, locale, undefined, undefined, manners);
+      try {
+        await b.open(`${s.base}/menu`);
+        seen.push(s.requests.filter((r) => r.path === "/menu").at(-1)!.headers["accept-language"]);
+        if (locale !== "fr") continue;
+        const since = Date.now();
+        ends.push(await b.open(`${s.base}/app`).then(() => "opened", (e: Error) => e.message));
+        expect(Date.now() - since).toBeLessThan(10_000);
+      } finally { await b.close(); }
+    }
+    expect(seen.slice(3)).toEqual(seen.slice(0, 3));
+    expect(seen[0]).toMatch(/^de-DE/);
+    expect(ends[1]).toBe(ends[0]);
+  }, 120_000);
+  test("what a page's own script sends is held back on a polite visit, and goes out on any other", async () => {
+    const body = "<!doctype html><title>Home</title><h1>Home</h1><p>Words</p>", s = await site(rules(""), { home: { body } });
+    const send = "fetch('/did/fetch', { method: 'POST', body: '1' }).catch(() => {}); fetch('/did/read').catch(() => {}); const x = new XMLHttpRequest(); x.open('PUT', '/did/xhr'); x.send('1'); navigator.sendBeacon('/did/beacon', '1');";
+    for (const manners of [undefined, new Manners({ allowPrivate: true })]) {
+      const b = await CloudBrowser.open(engine, "desktop", "none", proxy, undefined, null, undefined, undefined, undefined, manners), from = s.requests.length;
+      try {
+        await b.open(`${s.base}/`);
+        await b.run(send);
+        await new Promise((go) => setTimeout(go, 1500));
+        const did = s.requests.slice(from).filter((r) => r.path.startsWith("/did")).map((r) => r.path).sort();
+        expect(did).toEqual(manners ? ["/did/read"] : ["/did/beacon", "/did/fetch", "/did/read", "/did/xhr"]);
+      } finally { await b.close(); }
+    }
+  }, 60_000);
   test("a site that sends visits in circles doesn't open, and a closed page isn't shown in a frame either", async () => {
     const s = await server((r): Answer => (r.path === "/robots.txt" ? rules("User-agent: *\nDisallow: /closed") : r.path === "/round" ? { status: 302, body: "", headers: { location: "/round" } } : r.path === "/closed" ? { body: "<p>Never</p>" } : { body: '<!doctype html><title>Home</title><h1>Home</h1><iframe src="/closed"></iframe>' }));
     open.push(s);

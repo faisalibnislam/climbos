@@ -58,7 +58,7 @@ describe("a sequence's days", () => {
   });
   it("someone who never closes it is moved on after 8 steps, and the study's limit ends the last day", async () => {
     const { visit, said } = await played([0, 2, 4, 6, 8, 10, 12], patient, [{ ...down, mood: "delighted" }]);
-    expect(visit.steps).toHaveLength(E.SERIES_STEPS);
+    expect(visit.steps).toHaveLength(7 * E.DAY_STEPS);
     for (let day = 1; day <= 7; day++) expect([day, visit.steps.filter((s) => E.dayOf(s.url.slice(host.length)) === day).length]).toEqual([day, E.DAY_STEPS]);
     expect(visit.leaveReason).toBe("time_up");
     expect(said[8]).toMatch(/It is 2 days later/);
@@ -84,6 +84,25 @@ describe("a sequence's days", () => {
       expect(paths(visit)).toEqual([...Array(8).fill("/"), "/email/spam"]);
       expect(E.seriesActs(visit, gaps.length).stopped).toEqual({ day: 1, how: "spam" });
     }
+  });
+  it("what someone opens with a day's last step is seen and counted before the next day", async () => {
+    const quiet = Array.from({ length: 7 }, () => ({ ...down, mood: "delighted" })), last = (path: string) => [...quiet, to(path, { mood: "delighted" }), { ...down, mood: "delighted" }], first = async (path: string) => { const r = await played([0, 2], patient, [...last(path), leave]); return { ...r, day: E.seriesActs(r.visit, 2).days[0]! }; };
+    const opened = await first("/email");
+    expect(opened.day).toMatchObject({ opened: true, openedAt: 7 });
+    expect(paths(opened.visit)).toEqual([...Array(8).fill("/"), "/email", "/d/2/"]);
+    // The email comes with its picture, and the next day only after that look.
+    expect([opened.blocks[8], opened.said[8]!.includes("days later"), opened.said[9]!.includes("It is 2 days later")]).toEqual([["text", "image"], false, true]);
+    expect((await first("/email/link/1")).day.clicked).toBe(1);
+    expect((await first("/email/sent")).day.replied).toBe(true);
+    // Someone who leaves the list with that extra step has left it too.
+    const off = await played([0, 2, 4], patient, [...quiet, to("/email", { mood: "delighted" }), to("/email/unsubscribe/2", { mood: "delighted" }), down]);
+    expect([E.seriesActs(off.visit, 3).stopped, off.opened.length]).toEqual([{ day: 1, how: "unsubscribed" }, 1]);
+  });
+  it("seven days that each end on an opened email all get their look, and the last email is counted", async () => {
+    const day = (n: number) => [...Array.from({ length: 7 }, () => ({ ...down, mood: "delighted" })), to(`${E.dayPath(n)}/email`, { mood: "delighted" }), { ...down, mood: "delighted" }];
+    const { visit } = await played([0, 2, 4, 6, 8, 10, 12], patient, [1, 2, 3, 4, 5, 6, 7].flatMap(day));
+    expect([visit.steps.length, visit.leaveReason]).toEqual([E.SERIES_STEPS, "time_up"]);
+    expect(E.seriesActs(visit, 7).days.map((d) => d.opened)).toEqual(Array(7).fill(true));
   });
   it("a reader who hears the page is read the next day's inbox", async () => {
     const { visit, said, blocks } = await played([0, 2], { ...patient, need: "screenReader" }, [leave], { heard: true });

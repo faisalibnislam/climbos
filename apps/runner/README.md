@@ -17,9 +17,11 @@ A Node service for Fly. It takes waiting tests, plays the visitors in Playwright
 
 ## Sites that aren't the team's own
 
-A test with `polite` in its setup, which every competitor watch has, asks the site first. `src/polite.ts` reads each site's `robots.txt` once per test, with the rules in `apps/cloud/robots.ts`. Every page is asked about before it is opened, and so is every address a redirect leads to: WebKit follows redirects on its own, so the runner fetches the page itself and hands over one step at a time. No form is sent. In place of a closed page or a form's answer, visitors get a short page that says so.
+A test with `polite` in its setup, which every competitor watch has, asks the site first. `src/polite.ts` reads each site's `robots.txt` once per test, with the rules in `apps/cloud/robots.ts`. Every page is asked about before it is opened, and so is every address a redirect leads to: WebKit follows redirects on its own, so the runner fetches the page itself and hands over one step at a time. No form is sent, and nothing a page's own script sends either: every request but GET, HEAD and OPTIONS is held back. In place of a closed page or a form's answer, visitors get a short page that says so.
 
-When the home page is closed, answers 401, 403 or 429, or is a robot check, the test ends with `REFUSES` before anyone is played. When `robots.txt` can't be read it ends with `UNSURE`, since that isn't a refusal. The claim sends `polite` in its `kinds`, so an older runner never gets such a test.
+When the home page is closed, answers 401, 403 or 429, or is a robot check, the test ends with `REFUSES` before anyone is played. When `robots.txt` can't be read it ends with `UNSURE`, since that isn't a refusal. The claim sends `polite` in its `kinds`, so an older runner never gets such a test. A test that goes on after a restart asks again before anyone is played, and ends with the same two sentences. One `robots.txt` may take 15 seconds in all.
+
+Any other test keeps to the guard's rules alone: a final button, a form with personal fields and any request holding what a visitor typed are stopped, and a search goes out. What a page's own script sends with nothing typed in it, such as a POST from a button outside a form, goes out as well.
 
 ## Video
 
