@@ -1,11 +1,12 @@
 // Two tests side by side: a website and a competitor, or two versions of one website, seen by the same visitors.
 // Every number is counted from the visits. Only visitors who finished both sides are compared one to one.
-import { block, dial, escapeHtml as e, figureCss, one, pct, portrait, reportWords, vars, whole, tableCss, wideCss, type FaceSource } from "./figures.ts";
-import { adSummary, adVersusFigures, grasped, judged, noGrade, readAd } from "./ad.ts";
+import { block, dial, escapeHtml as e, figureCss, hasFinal, one, pct, portrait, reportWords, vars, whole, tableCss, wideCss, type FaceSource } from "./figures.ts";
+import { adSummary, adVersusFigures, grasped, judged, namedTo, noGrade, readAd } from "./ad.ts";
 import { alikeInList, boardVersus, boardVersusFigures } from "./docActs.ts";
-import { inboxSummary, inboxVersusFigures } from "./inbox.ts";
+import { inboxSummary, inboxVersusFigures, openedFirst } from "./inbox.ts";
 import { kindOf, leaveTitle } from "./kinds/index.ts";
 import { cutText, readPost } from "./post.ts";
+import { shelfSummary } from "./moreActs.ts";
 import { pageCss, type Brand } from "./report.ts";
 import { scorecard, stats } from "./scoring.ts";
 import { bannerSummary, bannerVersus, feedSummary, feedVersus, feedVersusFigures } from "./social.ts";
@@ -32,8 +33,14 @@ const sceneCount = (r: Run): { by: "clicks" | "engaged" | "opens"; title: string
   return type === "socialPost" ? { by: "engaged", title: "Liked, commented or shared", most: (word) => `had ${word} viewers like, comment or share`, none: "Nobody liked, commented or shared" }
     : { by: "clicks", title: "Tapped through", most: (word) => `was tapped through by ${word} viewers`, none: "Nobody tapped through" };
 };
-/** The last thing counted on each side of what has no scene: a final button pressed, an email reply's Send or an ad clicked. */
-const plainCount = (r: Run) => (reportWords(r).serp ? { title: "Clicked the ad", n: adSummary(r)?.clicked ?? 0 } : reportWords(r).inbox ? { title: "Pressed Send on a reply", n: inboxSummary(r)?.replied ?? 0 } : { title: "Pressed a final button", n: stats(r).reachedFinal });
+/** The last thing counted on each side of what has no scene: a final button pressed, an email reply's Send, an ad clicked, or what a new kind has instead. Null for one with nothing to press. */
+const plainCount = (r: Run): { title: string; n: number } | null => {
+  const { type } = kindOf(r.setup), shelf = shelfSummary(r);
+  if (shelf) return type === "appListing" ? { title: "Pressed Get", n: shelf.got } : { title: "Kept watching", n: shelf.watched };
+  if (type === "aiAnswer") return { title: "Read an answer that named it", n: completed(r).filter((v) => namedTo(v, r)).length };
+  return hasFinal(r) ? pressedLast(r) : null;
+};
+const pressedLast = (r: Run) => (reportWords(r).serp ? { title: "Clicked the ad", n: adSummary(r)?.clicked ?? 0 } : reportWords(r).inbox ? { title: "Pressed Send on a reply", n: inboxSummary(r)?.replied ?? 0 } : { title: "Pressed a final button", n: stats(r).reachedFinal });
 /** What a version shows, in short, to tell it from the others: an ad's headline or the start of the text, or the banners' files. */
 function shownBy(r: Run): string {
   if (kindOf(r.setup).scene === "board") return short(flat(r.setup.subject!.title), 90);
@@ -96,7 +103,7 @@ export type Verdict = { /** The side that stood out, or null when no single one 
 const LEAST_PEOPLE = 3, LEAST_SHARE = 0.2;
 type Did = { n: number; of: number };
 /** How many of a side's finished people did what decides its comparison. */
-const decidingOne = (r: Run): Did => { const ad = adSummary(r), inbox = inboxSummary(r); return ad ? { n: ad.clicked, of: ad.searchers } : { n: inbox?.opened ?? 0, of: inbox?.readers ?? 0 }; };
+const decidingOne = (r: Run): Did => { const ad = adSummary(r), readers = reportWords(r).inbox ? completed(r) : []; return ad ? { n: ad.clicked, of: ad.searchers } : { n: readers.filter(openedFirst).length, of: readers.length }; };
 const alike = (runs: Run[]) => runs.every((r) => r.setup.subject?.type === runs[0]!.setup.subject?.type);
 /** The same for every side. Versions of an ad, a post or banners are counted on the people who finished them all, and in a feed reached every one, so every count is of the same people. */
 function deciding(runs: Run[]): Did[] {
@@ -111,7 +118,7 @@ type Count = { title: string; values: number[]; of?: number[]; fewer?: boolean; 
 /** The last count of every side. For an ad, a post or banners it is what decides, of the same people, so the table can't point another way than the heading. Null when no one can be counted. */
 function finalCount(runs: Run[]): Count | null {
   const scene = alike(runs) ? sceneCount(runs[0]!) : null;
-  if (!scene) { const all = runs.map(plainCount); return { title: all[0]!.title, values: all.map((c) => c.n) }; }
+  if (!scene) { const all = runs.map(plainCount); return all[0] ? { title: all[0].title, values: all.map((c) => c?.n ?? 0) } : null; }
   const did = deciding(runs);
   return did[0]!.of ? { title: scene.title, values: did.map((d) => d.n), of: did.map((d) => d.of), ...(versionsVerdict(runs).alike ? { none: true } : {}) } : null;
 }
@@ -148,10 +155,10 @@ function verdictWords(runs: Run[], names: string[], versions: boolean, counted?:
   }
   const name = v.side === null ? "" : names[v.side] === "Original" ? "The original" : names[v.side]!;
   if (scene && !did[0]!.of) return { title: "No side stood out", text: `Nobody ${nobodyReached(runs) ? "reached it on" : "finished"} every side, so there is nothing to compare.` };
-  const what = scene ? scene.most(more ? "the most" : "more") : ad ? `got ${more ? "the most" : "more"} clicks` : `was opened by ${more ? "the most" : "more"} readers`;
+  const first = Boolean(kindOf(runs[0]!.setup).daySteps), what = scene ? scene.most(more ? "the most" : "more") : ad ? `got ${more ? "the most" : "more"} clicks` : first ? `had its first email opened by ${more ? "the most" : "more"} readers` : `was opened by ${more ? "the most" : "more"} readers`;
   const asked = scene ? new Set(runs.flatMap((r) => r.visits.map((x) => x.persona.id))).size : 0, { one, many } = reportWords(runs[0]!), of = did[0]!.of;
   const counts = scene ? `${did.every((d) => !d.n) ? `${scene.none} on ${more ? "any" : "either"} side. ` : ""}${scene.title}: ${names.map((n, i) => `${n} ${did[i]!.n} of ${did[i]!.of}`).join(", ")}.${asked > of ? ` Each count is of the ${of === 1 ? `one ${one}` : `${of} ${many}`} who finished every side${metIn(runs)?.gone ? " and reached it on each" : ""}.` : ""}`
-    : `${ad ? "Clicked the ad" : "Opened the email"}: ${names.map((n, i) => `${n} ${did[i]!.n} of ${did[i]!.of}`).join(", ")}.${did.some((d) => d.of !== did[0]!.of) ? " Each count is of everyone who finished that side." : ""}`;
+    : `${ad ? "Clicked the ad" : first ? "Opened the first email" : "Opened the email"}: ${names.map((n, i) => `${n} ${did[i]!.n} of ${did[i]!.of}`).join(", ")}.${did.some((d) => d.of !== did[0]!.of) ? " Each count is of everyone who finished that side." : ""}`;
   if (v.alike) return { title: "No side stood out", text: `${list.format(v.alike.map((i) => names[i]!))} look the same in the list of jobs, so who opened them says nothing about which is better. Who would apply on each side is shown below. ${counts}` };
   if (v.side === null) return { title: "No side stood out", text: counts };
   return v.close ? { title: "Too close to call", text: `${name} ${what}, but the difference is too small to call. ${counts}` } : { title: `${versions && scene ? called(runs, names, v.side) : name} ${what} in this test`, text: counts };

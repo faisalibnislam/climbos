@@ -1,21 +1,21 @@
 // Visitors as printable cards: who they are, what they did and what they said. One self-contained web page, so it prints
 // and opens anywhere. Everything from the test is escaped. Gender and income are left off, as everywhere a visitor is described.
-import { faceOf, faceUrl, isComplete, leaveTitle, neverReached, noticedAd, pagesSeen, reportWords, title, TRAIT_NAMES, TRAITS, type Run, type Setup, type Visit } from "@climbos/engine";
+import { faceOf, faceUrl, isComplete, leaveTitle, namedTo, neverReached, noticedAd, pagesSeen, reportWords, title, TRAIT_NAMES, TRAITS, type Run, type Setup, type Visit } from "@climbos/engine";
 
 const escape = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 
 /** What the visitors were asked about, in the test's own words. `missed` is what is said of someone who never noticed it, for what may go unnoticed. */
-export type Asked = { one: string; about: string; back: string; missed: string | null; /** The test, when its own words tell why someone left. */ setup?: Setup };
+export type Asked = { one: string; about: string; back: string; missed: string | null; /** The test, when its own words tell why someone left. */ setup?: Setup; /** The same test, which holds an AI assistant's answers. */ run?: Run };
 const SITE: Asked = { one: "visitor", about: "Thought the site was for", back: "would return", missed: null };
 export function askedOf(run?: Run): Asked {
   const w = run && reportWords(run);
   if (!w || !(w.hides || w.scene)) return SITE;
-  return { one: w.one, about: !w.hides ? `Thought the ${w.thing} was for` : w.it === "ad" ? "What the ad offers" : `What the ${w.it} was for`, back: w.back, missed: w.hides ? `Didn’t notice the ${w.it}.` : null, setup: run.setup };
+  return { one: w.one, about: !w.hides ? `Thought the ${w.thing} was for` : w.it === "ad" ? "What the ad offers" : `What the ${w.it} was for`, back: w.back, missed: w.hides ? `Didn’t notice the ${w.it}.` : null, setup: run.setup, run };
 }
 
 /** What a card says, as data. */
 export function cardOf(v: Visit, asked = SITE) {
-  const p = v.persona, i = v.interview, missed = i !== undefined && !noticedAd(v) ? (asked.missed && neverReached(v) ? asked.missed.replace("Didn’t notice", "Left before reaching") : asked.missed) : null;
+  const p = v.persona, i = v.interview, of = asked.run?.visits.includes(v) ? asked.run : undefined, missed = i !== undefined && !noticedAd(v, of) ? of && namedTo(v, of) === false ? "The answer didn’t name it." : (asked.missed && neverReached(v) ? asked.missed.replace("Didn’t notice", "Left before reaching") : asked.missed) : null;
   return {
     name: p.name, about: `${p.age}, ${p.occupation}, ${p.country}`, device: title("device", v.device), need: p.need === "none" ? "" : title("need", p.need), face: faceUrl(faceOf(p), 512),
     situation: v.situation, traits: TRAITS.map((t) => ({ name: TRAIT_NAMES[t], value: p[t] })),

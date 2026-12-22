@@ -15,7 +15,7 @@ export type Signals = { people: number; opened?: number; clicked?: number; repli
 export function signals(run: Run): Signals {
   const done = completed(run), inbox = inboxSummary(run), ad = adSummary(run), feed = feedSummary(run), article = bannerSummary(run), board = boardSummary(run), who = whoDecided(run), series = seriesSummary(run), shelf = shelfSummary(run);
   return {
-    people: done.length, acted: board ? board.applied : shelf ? (kindOf(run.setup).type === "appListing" ? shelf.got : shelf.watched) : (feed ? judged(run) : done).filter((v) => v.interview!.intent === "act_now").length,
+    people: done.length, acted: board ? board.applied : shelf ? (kindOf(run.setup).type === "appListing" ? shelf.got : shelf.watched) : (feed || kindOf(run.setup).type === "aiAnswer" ? judged(run) : done).filter((v) => v.interview!.intent === "act_now").length,
     ...(inbox ? { opened: inbox.opened, clicked: inbox.clicked, replied: inbox.replied } : {}),
     // Whether a sequence starts well is its first email's to say. A click or a reply counts in any of them.
     ...(series ? { opened: series.emails[0]?.opened ?? 0 } : {}),

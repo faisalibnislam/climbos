@@ -693,7 +693,7 @@ Being honest`);
     // What the test is about, and its rules, are nobody's to know before the end.
     for (const w of before("brandVoice", over)) expect(w).not.toMatch(/\btone|\bvoice|someone else|\bpieces?\b|\bparts\b|stiff|jokey|salesy|sounds?\b|consisten|the rest\b/i);
     const closing = KINDS.brandVoice!.closing!(subjectOf("brandVoice", over));
-    expect(closing).toMatch(/^- could_do: the pieces, by title, that sounded as if someone else wrote them/m);
+    expect(closing).toMatch(/^- could_do: the pieces, by title exactly as written, that sounded as if someone else wrote them/m);
     expect(closing).toMatch(/^- worst: the one sentence that sounded least like the rest, quoted/m);
     expect(closing).not.toMatch(/shout|cheap|Tidewell/);
     expect(KINDS.support!.closing).toBeUndefined();
@@ -759,7 +759,7 @@ Being honest`);
 
   it("the seven mark their own words", () => {
     const marks = SEVEN.map((type) => promptsMark({ ...site, subject: subjectOf(type) }));
-    expect(marks).toEqual(["09b5a6917d549c0d", "1f65b3c93b7bc375", "32dddf0311d5c91f", "0cd3459880ecc384", "20de25f031dd25f8", "05c6e6505d4a5948", "ea6776e9bc9a3179"]);
+    expect(marks).toEqual(["09b5a6917d549c0d", "1f65b3c93b7bc375", "32dddf0311d5c91f", "0cd3459880ecc384", "20de25f031dd25f8", "f9e32b1b4518fe73", "ea6776e9bc9a3179"]);
     const pinned = ["1b556a5b8b6d6533", "7136afd0365bde2c", "97b5ef5a602ee94a", "ac038b97024b3893", "e1ab6bc03d6c94c0", "d9ae87c85dd31034", "5b3ce265ffa2703d", "9c0140d9ec4dde59", "1466252c12f58744", "17db937b8ce0b5e7", "7205e1ae345bce92", "e25f0c8556201631", "0d2d01440e2478c4", "e0f06a1eb6106a1e", "2801131a4300e59e"];
     expect(new Set([...marks, ...pinned]).size).toBe(22);
     for (const type of SEVEN) expect(() => KINDS[type]!.closing?.({ type: "searchAd", title: "", files: [], fields: {} })).not.toThrow();

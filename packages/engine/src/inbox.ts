@@ -2,7 +2,7 @@
 import { block, escapeHtml as e, mark, plural, portrait, type FaceSource } from "./figures.ts";
 import { fnv1a } from "./hash.ts";
 import { kindOf } from "./kinds/index.ts";
-import { inDay } from "./more.ts";
+import { dayOf, inDay } from "./more.ts";
 import { completed, type Persona, type Run, type Visit } from "./types.ts";
 
 /** The scene's paths. The scene draws them and the engine counts them. */
@@ -47,8 +47,8 @@ export function inboxActs(v: Visit): InboxActs {
     if (underPath(path, INBOX.spam)) acts.spam = true;
     if (underPath(path, INBOX.deleted)) acts.deleted = true;
     if (path.startsWith(INBOX.unsubscribe)) acts.unsubscribed = true;
-    if (path.startsWith(INBOX.link)) links.add(path);
-    if (path.startsWith(INBOX.other)) others.add(path);
+    if (path.startsWith(INBOX.link)) links.add(scenePath(s.url));
+    if (path.startsWith(INBOX.other)) others.add(scenePath(s.url));
   });
   acts.clicks = links.size;
   acts.others = others.size;
@@ -71,6 +71,8 @@ export function prefersDark(p: Persona): boolean {
 
 export type InboxVersus = { sides: { opened: number; replied: number; spam: number }[]; people: { persona: Persona; opened: boolean[] }[]; dropped: number };
 
+/** Whether someone opened the email that was tested. For a sequence that is its first one, which says whether it starts well. */
+export const openedFirst = (v: Visit) => inboxActs({ ...v, steps: v.steps.filter((s) => dayOf(scenePath(s.url)) === 1) }).opened;
 /** Sides compared on the same people. Anyone who didn't finish every side is left out, and counted. */
 export function inboxVersus(runs: Run[]): InboxVersus | null {
   if (runs.length < 2 || runs.some((r) => !kindOf(r.setup).inbox)) return null;
@@ -79,8 +81,8 @@ export function inboxVersus(runs: Run[]): InboxVersus | null {
   const keep = [...everyone.keys()].filter((id) => finished.every((m) => m.has(id)));
   const acts = (side: number, id: string) => inboxActs(finished[side]!.get(id)!);
   return {
-    sides: runs.map((_, i) => ({ opened: keep.filter((id) => acts(i, id).opened).length, replied: keep.filter((id) => acts(i, id).replied).length, spam: keep.filter((id) => acts(i, id).spam).length })),
-    people: keep.map((id) => ({ persona: everyone.get(id)!, opened: runs.map((_, i) => acts(i, id).opened) })),
+    sides: runs.map((_, i) => ({ opened: keep.filter((id) => openedFirst(finished[i]!.get(id)!)).length, replied: keep.filter((id) => acts(i, id).replied).length, spam: keep.filter((id) => acts(i, id).spam).length })),
+    people: keep.map((id) => ({ persona: everyone.get(id)!, opened: runs.map((_, i) => openedFirst(finished[i]!.get(id)!)) })),
     dropped: everyone.size - keep.length,
   };
 }
@@ -113,5 +115,5 @@ export function inboxVersusFigures(runs: Run[], names: string[], from?: FaceSour
   // A mark under each side the person opened.
   const people = v.people.map((p) => `<tr><th><span class=rf-who>${portrait(p.persona, from, "rf-small-face")}<span>${e(p.persona.name)}</span></span></th>${p.opened.map((o) => `<td>${o ? `${mark("good")}<span class=rf-sr>Opened</span>` : "<span class=rf-sr>Not opened</span>"}</td>`).join("")}</tr>`).join("");
   const note = v.dropped ? `${plural(v.dropped, "reader")} left out, because they didn’t finish every side.` : "The same readers saw every side.";
-  return block("What readers did in the inbox", note, `<div class=rf-wide><table class="rf-table rf-many">${heads}${sums("Opened", "opened")}${sums("Replied", "replied")}${sums("Reported spam", "spam")}${people}</table></div>${v.dropped ? "<p class=rf-note>Only people who finished every side are compared.</p>" : ""}<p class=rf-note>${e(caveat)}</p>`);
+  return block("What readers did in the inbox", note, `<div class=rf-wide><table class="rf-table rf-many">${heads}${sums(kindOf(runs[0]!.setup).daySteps ? "Opened the first email" : "Opened", "opened")}${sums("Replied", "replied")}${sums("Reported spam", "spam")}${people}</table></div>${v.dropped ? "<p class=rf-note>Only people who finished every side are compared.</p>" : ""}<p class=rf-note>${e(caveat)}</p>`);
 }

@@ -47,7 +47,7 @@ export function memoryLine(run: Run, v: Visit, at: number): string | null {
   if (!isComplete(v)) return null;
   const kind = kindOf(run.setup), i = v.interview!, p = v.persona, on = `On ${day.format(at)} you`, place = kind.place ?? kind.noun;
   // Saying they saw an ad they missed would be a false memory.
-  if (hiddenAs(kind) && !noticedAd(v)) return `${on} looked through ${/^[aeiou]/.test(place) ? "an" : "a"} ${place}. You don’t remember anything in particular from it.`;
+  if (hiddenAs(kind) && !noticedAd(v, run)) return `${on} looked through ${/^[aeiou]/.test(place) ? "an" : "a"} ${place}. You don’t remember anything in particular from it.`;
   const plain = (s: string) => { const t = oneLine(s).replace(/["“”„«»]/g, "'").replace(/[\s.]+$/, ""); return tells(t, p) ? "" : t; };
   const name = run.setup.subject ? cut(plain(run.setup.subject.title), NAME) : "";
   const saw = !run.setup.subject ? `the website ${cut(hostOf(run.setup.url), NAME)}` : name ? `the ${kind.noun} “${name}”` : `a ${kind.noun}`;

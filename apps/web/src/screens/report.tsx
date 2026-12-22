@@ -267,7 +267,7 @@ function StepMarks({ marks, count, at, pick }: { marks: ReturnType<typeof useSte
   );
 }
 function Answers({ visit: v, of }: { visit: Visit; /** The test the questions were about. */ of?: Run }) {
-  const a = v.interview, w = of && reportWords(of), missed = Boolean(w?.hides && !noticedAd(v));
+  const a = v.interview, w = of && reportWords(of), missed = Boolean(w?.hides && !noticedAd(v, of));
   if (!a) return null;
   const about = w?.hides ? (w.it === "ad" ? "What the ad offers" : `What the ${w.it} was for`) : `What the ${w?.scene ? w.thing : "site"} is for`;
   const rows: [string, string][] = [[about, a.purpose], ...(missed ? [[`Noticed the ${w!.it}`, "No"] as [string, string]] : []), ["Ratings", `Clarity ${a.clarity} · Ease ${a.ease} · Trust ${a.trust} · ${w?.hides || w?.scene ? w.again : "Would return"} ${a.would_return}, out of 5`], ["Would act", title("intent", a.intent)], ["Best", a.best], ["Worst", a.worst], ["Trust", a.trust_reason], ["Confusing words", a.confusing_words.join(", ")], ["Would change", a.one_change], ["Left", of ? leaveTitle(of.setup, v.leaveReason) : title("leave", v.leaveReason)]];

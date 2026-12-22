@@ -87,10 +87,15 @@ export function adActs(v: Visit): AdActs {
 export const actedOnIt = (v: Visit) => { const f = feedActs(v); return adActs(v).clicked || f.stopped || f.hid || v.steps.some((s) => { const p = scenePath(s.url); return underPath(p, BOARD.own) || underPath(p, SHELF.own); }); };
 /** Whether someone left a feed, a job site or a shelf before what was tested was ever on their screen. They say nothing about it, good or bad. */
 export const neverReached = (v: Visit) => v.onScreen === false && !actedOnIt(v);
-/** Whether a finished reader noticed what was tested. Doing something to it is noticing it, nobody notices a post that was never on their screen, and a test that didn't ask counts everyone. */
-export const noticedAd = (v: Visit) => (v.interview?.noticed !== false && v.onScreen !== false) || actedOnIt(v);
+/** Whether an AI assistant's answer to this person named the brand. Null for anything else, and for a test whose answers aren't there. */
+export const namedTo = (v: Visit, run: Run): boolean | null => kindOf(run.setup).type !== "aiAnswer" || !run.answers || !run.setup.subject ? null : mentions(run.answers[v.id]?.answer ?? "", readAsk(run.setup.subject).brand) > 0;
+/**
+ * Whether a finished reader noticed what was tested. Doing something to it is noticing it, nobody notices a post that was never on their screen, and a test that didn't ask counts everyone.
+ * With the `run`, nobody noticed a brand that the AI answer they read doesn't name, whatever they say.
+ */
+export const noticedAd = (v: Visit, run?: Run) => !(run && namedTo(v, run) === false) && ((v.interview?.noticed !== false && v.onScreen !== false) || actedOnIt(v));
 /** The finished people whose answers are about what was tested: everyone, except those who never noticed the ad or post. */
-export const judged = (run: Run): Visit[] => (hiddenAs(kindOf(run.setup)) ? completed(run).filter(noticedAd) : completed(run));
+export const judged = (run: Run): Visit[] => (hiddenAs(kindOf(run.setup)) ? completed(run).filter((v) => noticedAd(v, run)) : completed(run));
 /** Whom the report says understood it, leaving out those who never noticed it. */
 export const grasped = (run: Run): string[] => {
   const ids = run.analysis?.understood ?? [];
@@ -133,6 +138,11 @@ export function unnoticed(run: Run): { missed: number; of: number; headline: str
     summary: `So this test says little about the ${it} itself.${missed > left ? ` ${missed - left} more reached it and didn’t notice it.` : ""}${thought}`,
     advice: `Test again with more ${kind.readers}, so that enough of them reach it.`, told: `${left} of ${of} ${kind.readers} left before the ${it} was on their screen. Lead with that, and don't call the ${it} unclear or say it was missed because of how it looks.`,
   };
+  const untold = completed(run).filter((v) => namedTo(v, run) === false).length;
+  if (untold) {
+    const rare = rarelyNamed(run), says = `The answer didn’t name it for ${untold} of ${plural(of, kind.reader)}.`, overlooked = missed > untold ? ` ${missed - untold} more read its name and didn’t notice it.` : "";
+    return { missed, of, headline: rare ? `${capital(rare)}.` : says, summary: `${rare ? "" : "Most people can’t judge it. "}So this test says little about how clear or trustworthy it is.${overlooked}${thought}`, advice: advice(kind), told: `${says.replace("’", "'")}${overlooked.replace("’", "'")} Lead with that and don't call the ${it} unclear.` };
+  }
   const never = kind.scene === "shelf" ? "most people never opened it" : rarelyNamed(run), didnt = `${missed} of ${plural(of, kind.reader)} didn’t notice your ${it}.`;
   if (never) return {
     missed, of, headline: `${capital(never)}.`, summary: `${didnt} So this test says little about how clear or trustworthy it is.${gone ? ` ${gone} of them left before reaching it.` : ""}${thought}`, advice: advice(kind),

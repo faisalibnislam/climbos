@@ -126,6 +126,8 @@ export function dial(letter: string, value: number) {
 function people(n: number, of: number, label: string, tone: Tone, said = `of ${of}`) {
   return `<div class="rf-fact rf-${tone}"><p class=rf-big>${n}<small> ${said}</small></p><p>${e(label)}</p><div class="rf-people${of > 12 ? " rf-many" : ""}">${Array.from({ length: of }, (_, i) => person(i < n)).join("")}</div></div>`;
 }
+/** Whether a test's people can reach a final button, such as Sign up. A listing counts Get instead, and an answer, pieces of writing and a support reply have none. */
+export const hasFinal = (run: Run) => { const { scene, type } = kindOf(run.setup); return scene !== "shelf" && type !== "aiAnswer" && type !== "brandVoice" && type !== "support"; };
 function glance(run: Run) {
   const t = stats(run), n = t.visitors, done = completed(run), w = reportWords(run);
   // An email's readers see one inbox, not pages, and the only button stopped is a reply's Send.
@@ -133,7 +135,7 @@ function glance(run: Run) {
   // An ad's searchers see one results page, and the only button stopped there is the search button.
   const ads = w.serp ? adSummary(run) : null, opened = done.reduce((sum, v) => { const a = w.serp ? adActs(v) : null; return sum + (a ? a.competitors + a.organic : 0); }, 0) / Math.max(n, 1);
   const jobs = boardSummary(run), act = mainAct(run) ?? (jobs && ([`${jobs.applied} of ${n}`, "started to apply"] as [string, string])), able = judged(run), m = able.length, again = able.filter((v) => v.interview!.would_return >= 4).length, plain: [string, string][] = [
-    mail ? [one(others), "other emails opened, on average"] : ads ? [one(opened), "other ads and results opened, on average"] : [one(t.averagePages), "pages seen, on average"], [one(t.averageSteps), "actions taken, on average"], [`${t.deadClicks} of ${t.clicks}`, "clicks seemed to do nothing"], mail ? [`${mail.replied} of ${n}`, "pressed Send on a reply"] : ads ? [`${ads.searchedAgain} of ${n}`, "searched again"] : act ?? [`${t.reachedFinal} of ${n}`, "pressed a final button, such as Sign up"],
+    mail ? [one(others), "other emails opened, on average"] : ads ? [one(opened), "other ads and results opened, on average"] : [one(t.averagePages), "pages seen, on average"], [one(t.averageSteps), "actions taken, on average"], [`${t.deadClicks} of ${t.clicks}`, "clicks seemed to do nothing"], ...((mail ? [[`${mail.replied} of ${n}`, "pressed Send on a reply"]] : ads ? [[`${ads.searchedAgain} of ${n}`, "searched again"]] : act ? [act] : hasFinal(run) ? [[`${t.reachedFinal} of ${n}`, "pressed a final button, such as Sign up"]] : []) as [string, string][]),
   ];
   return `<section class="rf-block rf-glance" aria-label="At a glance"><div class=rf-facts>${m ? people(grasped(run).length, m, w.got, "good", ofJudged(run)) : ""}${people(t.friction, n, "left because something was hard", "bad")}${m ? people(again, m, w.back, "good", ofJudged(run)) : ""}</div><dl class=rf-plain>${plain.map(([v, l]) => `<div><dt>${e(l)}</dt><dd>${v}</dd></div>`).join("")}</dl></section>`;
 }

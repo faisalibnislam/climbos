@@ -43,8 +43,11 @@ export function seriesNext(setup: Setup, visit: Visit): { path: string; told: st
   return { path: `${dayPath(day + 1)}/`, told: `It is ${wait === 0 ? "later the same day" : wait === 1 ? "the next day" : `${wait} days later`}. This is your inbox again.` };
 }
 
-/** `subject` is empty for an email nobody opened. `shown` leaves out who had stopped before that day. `step` opens the replay where the first person who left the list there did so. `stillThere` was shown the last email and didn't leave the list. */
-export type SeriesSummary = { readers: number; emails: { n: number; subject: string; shown: number; opened: number; clicked: number; replied: number; stoppedHere: number; step: { visitor: string; step: number } | null }[]; stillThere: number };
+/** Whether someone's patience ran out before the last email reached them. They stay on the list and stop opening, which is their choice and no lack of steps. */
+export const outOfPatience = (v: Visit, emails: number) => v.leaveReason === "ran_out_of_patience" && !leftList(v) && !seriesActs(v, emails).days.at(-1)?.shown;
+
+/** `stoppedOpening` ran out of patience before the last email, and `cutShort` met the study's step limit before it. `subject` is empty for an email nobody opened. `shown` leaves out who had stopped before that day. `step` opens the replay where the first person who left the list there did so. `stillThere` was shown the last email and didn't leave the list. */
+export type SeriesSummary = { readers: number; emails: { n: number; subject: string; shown: number; opened: number; clicked: number; replied: number; stoppedHere: number; step: { visitor: string; step: number } | null }[]; stillThere: number; stoppedOpening: number; cutShort: number };
 export function seriesSummary(run: Run): SeriesSummary | null {
   if (typeOf(run.setup) !== "sequence") return null;
   const count = readSeries(run.setup.subject!).gaps.length, done = completed(run).map((v) => ({ v, acts: seriesActs(v, count), left: leftList(v) }));
@@ -56,7 +59,7 @@ export function seriesSummary(run: Run): SeriesSummary | null {
       stoppedHere: leavers.length, step: first ? { visitor: first.v.id, step: stepBefore(first.v, first.left!.at) } : null,
     };
   });
-  return { readers: done.length, emails, stillThere: count ? done.filter((d) => d.acts.days.at(-1)!.shown && !d.left).length : 0 };
+  return { readers: done.length, emails, stillThere: count ? done.filter((d) => d.acts.days.at(-1)!.shown && !d.left).length : 0, stoppedOpening: done.filter((d) => outOfPatience(d.v, count)).length, cutShort: done.filter((d) => !d.left && !d.acts.days.at(-1)?.shown && stoppedByLimit(run.setup, d.v)).length };
 }
 
 // An app store's results and a video app's suggestions.
@@ -95,16 +98,48 @@ export function answerSummary(run: Run): AnswerSummary | null {
 }
 
 // Pieces of a company's writing.
-export type VoiceSummary = { readers: number; pieces: { title: string; flagged: number; quotes: { persona: Persona; text: string }[] }[] };
+type Said = { persona: Persona; text: string };
+/** `heard` said something sounded different. `unplaced` are those of them whose words fit no piece, and `words` is everything said that fits none. */
+export type VoiceSummary = { readers: number; heard: number; unplaced: number; words: Said[]; pieces: { title: string; flagged: number; quotes: Said[] }[] };
 /** Words without what a quote may change: spaces, case and the shape of quotation marks. */
 const bare = (s: string) => s.toLowerCase().replace(/[“”„«»]/g, '"').replace(/[‘’]/g, "'").replace(/\s+/g, " ").trim();
+const wordsIn = (s: string) => (bare(s).match(/[\p{L}\p{N}\p{M}]+/gu) ?? []).map((w) => (w.length > 3 ? w.replace(/s$/, "") : w));
+/** What a title can be called without, and what says nothing about which piece is meant. */
+const LOOSE = new Set(wordsIn("the a an one ones page pages piece pieces text texts part section copy email mail post message our your their this that it its of on for in"));
+const ALIKE = /^(?:they|the pieces|these|those|it)?\s*(?:were |was |are )?(?:all|everything|both)\b.*\b(?:alike|same|similar|consistent|one (?:person|voice|writer))\b/;
+/** Whether an answer says that nothing sounded different. "None except the second" doesn't. */
+const silent = (s: string) => {
+  const t = bare(s).replace(/[^\p{L}\p{N}\p{M}']+/gu, " ").trim();
+  return !t || (!/\b(?:except|but|apart|aside|besides|other than|though|although|however)\b/.test(t) && (/^(?:none|nothing|nope|neither|na|n a|not any)\b|^no(?: (?:pieces?|changes?|differences?))?$|^no one piece\b/.test(t) || ALIKE.test(t)));
+};
+/** The pieces an answer names, by their places: by title, or by words only that piece's title has when it says nothing else. None when it isn't clear which is meant. */
+function placed(item: string, titles: string[]): number[] {
+  const text = bare(item), named = titles.filter((t) => mentions(text, t)), longest = named.filter((t) => !named.some((o) => o !== t && mentions(o, t)));
+  if (longest.length) {
+    if (longest.length > 1 && /\b(?:or|either)\b/.test(longest.reduce((s, t) => s.replaceAll(t, " "), text))) return [];
+    // "Everything except the careers page" names it and means the others.
+    const spared = (t: string) => /(?:\b(?:not|except|excluding|but|besides|unlike|nor|neither|without)|\b(?:apart|aside) from|\bother than|n't)(?: for)?(?: (?:the|our|your|their))?["' ]*$/.test(text.slice(0, text.indexOf(t)));
+    return longest.flatMap((t) => { const at = titles.indexOf(t); return at !== titles.lastIndexOf(t) || spared(t) ? [] : [at]; });
+  }
+  const said = wordsIn(item).filter((w) => !LOOSE.has(w)), fits = titles.flatMap((t, i) => { const own = wordsIn(t); return said.length && said.every((w) => own.includes(w)) ? [i] : []; });
+  return fits.length === 1 ? fits : [];
+}
 export function voiceSummary(run: Run): VoiceSummary | null {
   if (typeOf(run.setup) !== "brandVoice") return null;
-  const pieces = piecesOf(run.setup.subject!.text ?? "").map((p) => ({ ...p, bare: bare(p.text) })), titles = pieces.map((p) => bare(p.title)), done = completed(run);
-  // "Home delivery" names that piece and not the one called "Home".
-  const picked = done.map((v) => new Set(v.interview!.could_do.flatMap((item) => { const found = titles.filter((t) => mentions(bare(item), t)); return found.filter((t) => !found.some((o) => o !== t && mentions(o, t))); })));
-  const quotes = done.flatMap((v) => { const text = v.interview!.worst.trim().replace(/^["“'‘]+|["”'’]+$/g, "").trim(), words = bare(text); return words.length < 8 || /^nothing\b/.test(words) ? [] : [{ at: pieces.findIndex((p) => p.bare.includes(words)), persona: v.persona, text }]; });
-  return { readers: done.length, pieces: pieces.map((p, i) => ({ title: p.title, flagged: picked.filter((s) => s.has(titles[i]!)).length, quotes: quotes.filter((q) => q.at === i).map(({ persona, text }) => ({ persona, text })) })) };
+  const pieces = piecesOf(run.setup.subject!.text ?? "").map((p) => ({ ...p, bare: bare(p.text) })), titles = pieces.map((p) => bare(p.title));
+  const all = completed(run).map((v) => {
+    const at = new Set<number>(), words: string[] = [], text = v.interview!.worst.trim().replace(/^["“'‘]+|["”'’]+$/g, "").trim();
+    for (const item of v.interview!.could_do) { if (silent(item)) continue; const found = placed(item, titles); for (const i of found) at.add(i); if (!found.length) words.push(item.trim()); }
+    // A few letters are in every piece.
+    const quoted = silent(text) || bare(text).length < 8 ? -1 : pieces.findIndex((p) => p.bare.includes(bare(text)));
+    if (quoted < 0 && !silent(text)) words.push(text);
+    return { persona: v.persona, at, words, text, quoted };
+  });
+  const heard = all.filter((r) => r.at.size || r.quoted >= 0 || r.words.length);
+  return {
+    readers: all.length, heard: heard.length, unplaced: heard.filter((r) => !r.at.size && r.quoted < 0).length, words: all.flatMap(({ persona, words }) => words.map((text) => ({ persona, text }))),
+    pieces: pieces.map((p, i) => ({ title: p.title, flagged: all.filter((r) => r.at.has(i)).length, quotes: all.filter((r) => r.quoted === i).map(({ persona, text }) => ({ persona, text })) })),
+  };
 }
 
 // Support replies.
@@ -129,10 +164,10 @@ export function moreLine(setup: Setup, v: Visit, run?: Run): string | null {
   if (!subject) return null;
   const which = (n: number[]) => `email${n.length === 1 ? "" : "s"} ${spoken(n)}`;
   if (kind.type === "sequence") {
-    const count = readSeries(subject).gaps.length, { days, stopped } = seriesActs(v, count), of = (f: (d: SeriesActs["days"][number]) => boolean) => days.filter(f).map((d) => d.day), opened = of((d) => d.opened), clicked = of((d) => d.clicked > 0), replied = of((d) => d.replied), shown = of((d) => d.shown), left = leftList(v);
+    const count = readSeries(subject).gaps.length, { days, stopped } = seriesActs(v, count), of = (f: (d: SeriesActs["days"][number]) => boolean) => days.filter(f).map((d) => d.day), opened = of((d) => d.opened), clicked = of((d) => d.clicked > 0), replied = of((d) => d.replied), shown = of((d) => d.shown), left = leftList(v), tired = outOfPatience(v, count);
     return `  in the inbox: ${said([
       opened.length ? `opened ${which(opened)}` : "opened no email", clicked.length > 0 && `clicked a link in ${which(clicked)}`, replied.length > 0 && `replied to ${which(replied)}`,
-      stopped && `${stopped.how === "spam" ? "reported" : "unsubscribed on"} email ${stopped.day}${stopped.how === "spam" ? " as spam" : ""} at step ${stepBefore(v, left!.at)}`, !stopped && shown.length > 0 && shown.length < count && `saw the inbox for ${which(shown)} of ${count}`, limit,
+      stopped && `${stopped.how === "spam" ? "reported" : "unsubscribed on"} email ${stopped.day}${stopped.how === "spam" ? " as spam" : ""} at step ${stepBefore(v, left!.at)}`, tired && `ran out of patience on the day of email ${shown.at(-1) ?? 1} of ${count} and stopped opening the rest`, !stopped && !tired && shown.length > 0 && shown.length < count && `saw the inbox for ${which(shown)} of ${count}`, limit,
     ])}`;
   }
   if (kind.scene === "shelf") {
@@ -155,7 +190,7 @@ function part(run: Run, from?: FaceSource, assistant?: string): Part | null {
   const shown = `Shown to ${plural(of, kind.reader)}.`, series = seriesSummary(run), shelf = shelfSummary(run), answer = answerSummary(run), voice = voiceSummary(run), support = supportSummary(run);
   if (series?.emails.length) {
     const rows = series.emails.map((m) => row(`Email ${m.n}${m.subject ? `: ${m.subject}` : ""}`, m.opened, of, `${m.shown} of ${of} were shown it, ${m.opened} opened it, ${m.stoppedHere} left the list here`));
-    return { heading: "Email by email", note: `${shown} Each day brought the next email.`, body: `${series.emails[0]!.opened ? "" : finding("Nobody opened the first email.")}${units([...rows, row("Still on the list at the end", series.stillThere, of)])}` };
+    return { heading: "Email by email", note: `${shown} Each day brought the next email.`, body: `${series.emails[0]!.opened ? "" : finding("Nobody opened the first email.")}${units([...rows, row("Still on the list at the end", series.stillThere, of), ...(series.stoppedOpening ? [row("Stopped opening, out of patience", series.stoppedOpening, of)] : [])])}${notes([series.cutShort > 0 && `The study’s step limit ended ${plural(series.cutShort, "visit")} before the last email. That isn’t giving up, and they didn’t unsubscribe.`])}` };
   }
   if (shelf) {
     const app = kind.type === "appListing", done = completed(run), known = done.every((v) => v.onScreen !== undefined || shelfActs(v).opened), passed = done.filter((v) => !shelfActs(v).opened && !neverReached(v)).length;
@@ -167,15 +202,15 @@ function part(run: Run, from?: FaceSource, assistant?: string): Part | null {
   }
   if (answer) {
     const { brand } = readAsk(run.setup.subject!), n = answer.asked, day = new Intl.DateTimeFormat("en-US", { dateStyle: "long", timeZone: "UTC" }).format(new Date(answer.at));
-    const people = answer.people.map((p) => quote(`“${e(p.question)}”<br>${p.named ? "The answer named it" : "The answer didn’t name it"}${p.intent ? `. Would they look it up? ${e(title("intent", p.intent))}` : ""}`, p.persona, from)).join("");
+    const people = answer.people.map((p) => quote(`“${e(p.question)}”<br>${p.named ? "The answer named it" : "The answer didn’t name it"}${p.named && p.intent ? `. Would they look it up? ${e(title("intent", p.intent))}` : ""}`, p.persona, from)).join("");
     return {
-      heading: "What the assistant said", note: `${plural(n, "question")}, ${n === 1 ? "one answer" : `${n} answers`}.`,
+      heading: "What the assistant said", note: `${plural(n, "question")}, ${n === 1 ? "one answer" : `${n} answers`}.${n === of ? "" : ` ${of} ${of === 1 ? "person" : "people"} finished.`}`,
       body: `${answer.named ? "" : finding("The assistant never named it.")}${units([row(`Named ${brand}`, answer.named, n), row("Named it first", answer.first, n), ...answer.rivals.map((r) => row(`Named ${r.name}`, r.answers, n, `${r.answers} of ${n}, first in ${r.first}`)), row("Searched the web", answer.searched, n)])}<h3>What each person asked</h3>${people}${notes([answer.mayMiscount && `“${brand}” is also an everyday word, so these counts may be off. Read the answers to be sure.`, `Asked on ${day}. The answers came from ${assistant ?? answer.model}.`])}`,
     };
   }
   if (voice?.pieces.length) {
     const quotes = voice.pieces.map((p) => (p.quotes.length ? `<h4>${e(p.title)}</h4>${p.quotes.map((q) => quote(`“${e(q.text)}”`, q.persona, from)).join("")}` : "")).join("");
-    return { heading: "Where the voice changed", note: `${shown} Counted is who said a piece sounded as if someone else wrote it.`, body: `${voice.pieces.some((p) => p.flagged || p.quotes.length) ? "" : finding("Nobody heard a change of voice.")}${units(voice.pieces.map((p) => row(p.title, p.flagged, of)))}${quotes && `<h3>What sounded least like the rest</h3>${quotes}`}` };
+    return { heading: "Where the voice changed", note: `${shown} Counted is who said a piece sounded as if someone else wrote it.`, body: `${voice.heard ? "" : finding("Nobody heard a change of voice.")}${units([...voice.pieces.map((p) => row(p.title, p.flagged, of)), ...(voice.unplaced ? [row("Heard a change, but not in a piece we could place", voice.unplaced, of)] : [])])}${quotes && `<h3>What sounded least like the rest</h3>${quotes}`}${voice.words.length ? `<h3>What they said that fits no piece</h3>${voice.words.map((q) => quote(`“${e(q.text)}”`, q.persona, from)).join("")}` : ""}` };
   }
   if (support?.exchanges.length) {
     const body = support.exchanges.map((x) => {

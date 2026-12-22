@@ -121,6 +121,12 @@ describe("the rest of the report", () => {
     expect(text(cardsHtml(r.visits, "Larkfield", asked).replace(/<style>[\s\S]*<\/style>/, ""))).not.toMatch(/visitor|searcher|the site|the ad/i);
     expect(cardOf(saw!, askedOf(run(subject("profile"), idle(1)))).said[0]![0]).toBe("Thought the profile was for");
   });
+  test("a card has no marks from someone whose AI answer never named the brand", () => {
+    const answer = (words: string) => ({ question: "Which one?", answer: words, sources: [], searches: 0, at: "2026-12-22T10:00:00Z", model: "m" });
+    const r = { ...run(subject("aiAnswer"), idle(2)), answers: { v0: answer("Take Larkfield."), v1: answer("Take another.") } }, [told, untold] = r.visits, asked = askedOf(r);
+    expect(cardOf(untold!, asked).ratings).toBe("The answer didn’t name it.");
+    expect(cardOf(told!, asked).ratings).not.toBe("The answer didn’t name it.");
+  });
   test("a test of several audiences counts only those who noticed it", () => {
     const of = (n: number): Part[] => [{ name: "Owners", set: "a", uuid: "1", run: run(subject("socialPost"), idle(4), (i) => i < n) }], cells = (n: number) => Object.fromEntries(matrix(of(n)).map((m) => [m.measure.title, m.cells[0]!.text]));
     expect(cells(2)).toMatchObject({ "Could say what the post was for": "2 of 2" });

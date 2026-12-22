@@ -140,6 +140,23 @@ describe("an AI answer", () => {
     expect(seen(E.moreFigures(three))).not.toContain("everyday word");
     expect([E.answerSummary(run(ask, three.visits)), E.moreFigures(run(ask, three.visits))]).toEqual([null, ""]);
   });
+  it("is graded and counted by what the answers say, whatever people think they noticed", () => {
+    const six = [0, 1, 2, 3, 4, 5].map((i) => visit(["/"], i, { noticed: true, intent: "act_now" })), given = (n: number) => run(ask, six, { answers: Object.fromEntries(six.map((v, i) => [v.id, asked(i < n ? "Acme" : "Bolting")])) });
+    expect([E.judged(given(0)).length, E.noGrade(given(0)), E.scorecard(given(0)), E.signals(given(0)).acted]).toEqual([0, "No grade: the assistant didn’t name it.", null, 0]);
+    expect([E.judged(given(4)).length, E.noGrade(given(4)), E.signals(given(4))]).toEqual([4, null, expect.objectContaining({ people: 6, acted: 4 })]);
+    // Being named isn't being noticed.
+    const half = given(6); half.visits[0]!.interview!.noticed = false;
+    expect([E.judged(half).length, E.noticedAd(half.visits[0]!, half), E.noticedAd(given(0).visits[0]!, given(0))]).toEqual([5, false, false]);
+    expect(E.unnoticed(given(0))!.summary).not.toContain("didn’t notice");
+    expect(seen(E.moreFigures(given(0)))).not.toContain("Would they look it up?");
+    expect(seen(E.moreFigures(given(1))).match(/Would they look it up\?/g)).toHaveLength(1);
+    const quick = given(4); quick.analysis = { findings: [], strengths: [], understood: [] } as unknown as E.Analysis;
+    expect(seen(E.quickFigures(quick)).match(/The answer didn’t name it/g)).toHaveLength(2);
+    // The one who read its name and missed it.
+    expect(seen(E.quickFigures(quick)).match(/Didn’t notice/g)).toHaveLength(1);
+    const five = given(6); five.visits[5]!.interview = undefined;
+    expect(seen(E.moreFigures(five))).toContain("6 questions, 6 answers. 5 people finished.");
+  });
   it("is told to the writer in one line", () => {
     expect([E.moreLine(three.setup, three.visits[0]!, three), E.moreLine(three.setup, three.visits[2]!, three), E.moreLine(three.setup, three.visits[0]!)]).toEqual(["  asked: “Which payroll tool?” · the answer named it: yes", "  asked: “Which payroll tool?” · the answer named it: no", null]);
   });
@@ -151,9 +168,82 @@ it("a change of voice is placed at the piece it is in", () => {
   expect(E.voiceSummary(r)!.pieces.map((p) => [p.title, p.flagged, p.quotes.map((q) => q.persona.id)])).toEqual([["Home", 1, []], ["Home delivery", 2, ["p0"]], ["Jobs", 0, []]]);
   const html = seen(E.moreFigures(r));
   for (const w of ["Where the voice changed", "Home delivery 2 of 3", "Customers must adhere"]) expect(html).toContain(w);
-  expect(html).not.toContain("made up");
-  expect(seen(E.moreFigures(run(voice, [visit(["/"], 0, { could_do: [], worst: "" })])))).toContain("Nobody heard a change of voice. That is the finding.");
+  // Words found in no piece are shown as this person's, and never under a piece.
+  expect(html.indexOf("made up")).toBeGreaterThan(html.indexOf("What they said that fits no piece"));
   expect(E.moreLine(r.setup, r.visits[0]!)).toBeNull();
+});
+
+describe("a change of voice that no piece's title names", () => {
+  const voice = subject("brandVoice", { text: "=== Home page ===\nWe make bread.\n=== Careers page ===\nCome and bake with us.\n=== Pricing email ===\nBread costs money.\n=== Pricing FAQ ===\nIt does." });
+  const of = (...all: [could_do: string[], worst?: string][]) => run(voice, all.map(([could_do, worst = "Nothing"], i) => visit(["/"], i, { could_do, worst })));
+  const flagged = (...items: string[]) => E.voiceSummary(of([items]))!.pieces.filter((p) => p.flagged).map((p) => p.title);
+  const FINDING = "Nobody heard a change of voice. That is the finding.";
+  it("is matched by the word only that piece has", () => {
+    expect(["The careers one", "career page", "the Careers page, it was stiff", "The FAQ"].map((x) => flagged(x))).toEqual([["Careers page"], ["Careers page"], ["Careers page"], ["Pricing FAQ"]]);
+  });
+  it("is never credited to a piece when it is unclear", () => {
+    for (const x of ["the second piece", "the pricing one", "The page", "not the careers one", "Everything except the Careers page", "Careers or home", "Someone who cares about careers in baking wrote it"]) expect([x, flagged(x)]).toEqual([x, []]);
+    expect(E.voiceSummary(run(subject("brandVoice", { text: "=== Email ===\na\n=== Email ===\nb" }), [visit(["/"], 0, { could_do: ["Email"] })]))!.pieces.map((p) => p.flagged)).toEqual([0, 0]);
+  });
+  it("is said to be heard, with the person's words", () => {
+    const r = of([["the second piece"], "It went <b>cold</b>"], [["Careers page"]], [["None"], "Nothing stood out"]), s = E.voiceSummary(r)!, html = E.moreFigures(r);
+    expect([s.heard, s.unplaced, s.words.map((w) => [w.persona.id, w.text])]).toEqual([2, 1, [["p0", "the second piece"], ["p0", "It went <b>cold</b>"]]]);
+    expect(seen(html)).toContain("Heard a change, but not in a piece we could place 1 of 3");
+    expect(html).toContain("“It went &lt;b&gt;cold&lt;/b&gt;”");
+    expect(seen(E.moreFigures(of([["the second piece"]])))).not.toContain(FINDING);
+    expect(seen(E.moreFigures(of([[], "a sentence nobody wrote"])))).not.toContain(FINDING);
+  });
+  it("wasn't heard only when everyone says so", () => {
+    const r = of([[], ""], [["None"], "Nothing stood out"], [["none of them"], "None."], [["They all sounded alike"], "n/a"], [[" "], "-"], [["No one piece stood out"], "No difference"]);
+    expect([E.voiceSummary(r)!.heard, E.voiceSummary(r)!.words]).toEqual([0, []]);
+    expect(seen(E.moreFigures(r))).toContain(FINDING);
+    expect(seen(E.moreFigures(r))).not.toContain("could place");
+    expect(E.voiceSummary(of([["None except the second"]]))!.heard).toBe(1);
+  });
+});
+
+describe("people whose patience runs out in a sequence", () => {
+  const r = run(five, [visit(["/", "/email", "/d/2/"], 0, {}, { leaveReason: "ran_out_of_patience" }), visit(["/", "/d/2/", "/d/3/"], 1), visit(["/"], 2, {}, { leaveReason: "time_up" }), visit(["/", "/d/2/", "/d/3/"], 3, {}, { leaveReason: "ran_out_of_patience" }), visit(quits, 4, {}, { leaveReason: "ran_out_of_patience" })]);
+  it("stopped opening, which is neither leaving the list nor a lack of steps", () => {
+    expect(E.seriesSummary(r)).toMatchObject({ stillThere: 2, stoppedOpening: 1, cutShort: 1 });
+    const words = seen(E.moreFigures(r));
+    expect(words).toContain("Still on the list at the end 2 of 5 Stopped opening, out of patience 1 of 5");
+    expect(words).toContain("The study’s step limit ended 1 visit before the last email. That isn’t giving up, and they didn’t unsubscribe.");
+    expect(seen(E.moreFigures(run(five, [r.visits[0]!])))).not.toContain("step limit");
+  });
+  it("are told to the writer as that", () => {
+    expect(E.moreLine(r.setup, r.visits[0]!)).toBe("  in the inbox: opened email 1, ran out of patience on the day of email 2 of 3 and stopped opening the rest");
+    expect(E.moreLine(r.setup, r.visits[3]!)).toBe("  in the inbox: opened no email");
+  });
+});
+
+describe("two versions", () => {
+  const cards = (type: "sequence" | "productEmail", all: At[][]) => run(subject(type, { fields: { gaps: "0,2,5" } }), all.map((p, i) => visit(p, i)));
+  it("of a sequence are decided by the first email, as the signals are", () => {
+    const late: At[] = ["/", "/d/2/", "/d/3/", "/d/3/email"], a = cards("sequence", [late, late, late, late, late]), b = cards("sequence", [["/", "/email"], ["/", "/email"], ["/"], ["/"], ["/"]]);
+    expect([E.signals(a).opened, E.signals(b).opened]).toEqual([0, 2]);
+    expect(E.versionsVerdict([a, b])).toMatchObject({ side: 1, by: "opens" });
+    expect(E.inboxVersus([a, b])!.sides.map((s) => s.opened)).toEqual([0, 2]);
+    const words = seen(E.versusHtml(a, b, "versions"));
+    expect(words).toContain("Opened the first email: ");
+    expect(words).not.toContain("Opened the email: ");
+  });
+  it("of a product email go by who opened it", () => {
+    const a = cards("productEmail", [["/", "/email"], ["/", "/email"], ["/", "/email"]]), b = cards("productEmail", [["/"], ["/"], ["/"]]);
+    expect([E.signals(a).opened, E.signals(b).opened]).toEqual([3, 0]);
+    expect(E.versionsVerdict([a, b])).toMatchObject({ side: 0, by: "opens" });
+    expect(seen(E.versusHtml(a, b, "versions"))).toContain("Opened the email: ");
+  });
+  it("count what a kind has, and no final button where there is none", () => {
+    const app = (n: number) => run(subject("appListing"), [visit(n ? ["/", "/item/own", "/item/own/get"] : ["/"])]), ask = run(subject("aiAnswer"), [visit(["/"])]);
+    expect(seen(E.versusHtml(app(1), app(0), "versions"))).toContain("Pressed Get");
+    for (const pair of [[app(1), app(0)], [ask, ask]] as const) expect(seen(E.versusHtml(pair[0], pair[1], "versions"))).not.toMatch(/final button/i);
+    for (const r of [app(1), ask, run(subject("youtube"), [visit(["/"])]), run(subject("support"), [visit(["/"])]), run(subject("brandVoice"), [visit(["/"])])]) expect(seen(E.figures(r))).not.toContain("pressed a final button, such as Sign up");
+  });
+});
+
+it("other emails and links of different days are different ones", () => {
+  expect(E.inboxActs(visit(["/", "/other/1", "/d/2/", "/d/2/other/1", "/email/link/1", "/d/2/email/link/1"]))).toMatchObject({ others: 2, clicks: 2 });
 });
 
 it("a reply is judged by the people who got it, and not by two of them", () => {

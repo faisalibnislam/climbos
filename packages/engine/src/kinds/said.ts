@@ -68,7 +68,7 @@ export const brandVoice: Kind = {
   },
   opening: (setup, situation) => situated(setup.mode, situation, `These are a few things ${setup.subject?.fields.company?.trim() || "one company"} has written: pages, emails or posts. Read them the way you normally would.`),
   closing: () => `These questions are about everything you read on that page, which all comes from one company. Two of them ask for this:
-- could_do: the pieces, by title, that sounded as if someone else wrote them. None if they all sounded alike, which is normal
+- could_do: the pieces, by title exactly as written, that sounded as if someone else wrote them. None if they all sounded alike, which is normal
 - worst: the one sentence that sounded least like the rest, quoted. Nothing if none did`,
   usual: () => "You came across this company this week and want to know what it is like.",
   made,
