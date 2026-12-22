@@ -15,6 +15,7 @@ import { act, answerOf, describePeople, gateway, plainly, testType, translateAll
 import { plan as planSearch, rank as rankSearch, type Plan } from "./ask";
 import { askEveryone, askLabel, MOST_ROUNDS } from "./ask-all";
 import { readListing } from "./listing";
+import { pictures } from "./import";
 import { textsOf } from "./report";
 import { deviceName, forget, ipOf, isMacApp, keep } from "./session";
 import type { CampaignInput } from "./campaign-start";
@@ -127,6 +128,8 @@ export const custom = {
     if (t.role === "viewer") throw new CloudError("forbidden", "Viewers can’t start tests. Ask a member to do it.");
     return await readListing(String(p.address ?? "").slice(0, 2000), a.request.signal);
   },
+  /** The pictures of an ad or post taken from a connected account, kept as the team's uploads. */
+  "import.pictures": pictures,
   /** The website's panel, made from one of the team's groups. */
   "panels.create": async (a: Ask, p: { team: Team; host: string; name: string; set: string; size: number }) => await createPanel({ token: signedIn(a), team: p.team }, p),
   /** How many of its people remember an earlier test. */

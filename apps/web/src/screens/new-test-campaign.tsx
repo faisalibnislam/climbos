@@ -9,6 +9,7 @@ import { call, refresh, useAct, useData } from "@/lib/call";
 import { writingCost } from "@/lib/ad-limits";
 import { CAMPAIGN_LINE, campaignCosts, campaignShares, FEW, LEAST_PEOPLE, limitWhy, MOST_LIMIT, SERVERS } from "@/lib/campaign-limits";
 import { DOLLAR, money, plural } from "@/lib/format";
+import { importedOf } from "@/lib/import";
 import { emailsOf, moreWhy } from "@/lib/more-draft";
 import { playsOn } from "@/lib/social-draft";
 import { edited } from "@/lib/templates";
@@ -102,6 +103,9 @@ export function CampaignForm({ d, set }: { d: Draft; set: (part: Partial<Draft>)
     const body = JSON.stringify(asked), before = draft.now.campaign?.asked, key = before?.body === body ? before.key : crypto.randomUUID();
     if (draft.now.campaign) draft.now = { ...draft.now, campaign: { ...draft.now.campaign, asked: { body, key } } };
     const run = await call("tests.startCampaign", { ...asked, key }), next = `/app/compare/${run.pair}`;
+    // The answer names the ad's own test. The emails' real numbers are asked for in a mailbox, not by where they came from.
+    const from = importedOf(ad.subject);
+    if (from) void call("origins.remember", { team, uuid: run.uuid, origin: from }).catch(() => undefined);
     draft.now = afterCampaign(draft.now, c.ad);
     refresh("runs.list", "projects.list");
     noteStart(run, next);

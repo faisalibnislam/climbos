@@ -36,7 +36,8 @@ export type DraftFile = { key: string; name: string; mime: string; size: number;
   /** An email of a sequence: its subject line, which only an .html file’s can be typed, and the address it says it is from. Missing until it was read here. */ subject?: string; from?: string };
 /** What a test is about when it isn't a website. The brand's website stays in `address`. */
 export type DraftSubject = { type: Exclude<SubjectType, "website">; title: string; text: string; files: DraftFile[];
-  /** An email's other parts, such as its sender and preview text. */ fields?: Record<string, string>; /** The web version of an email, fetched when it starts. */ link?: string };
+  /** An email's other parts, such as its sender and preview text. */ fields?: Record<string, string>; /** The web version of an email, fetched when it starts. */ link?: string;
+  /** The ad, post or email of a connected account this was filled from, so its real numbers can be fetched later. It belongs to one type of test, and never leaves with the start. */ origin?: Origin };
 /** The test being prepared. It stays while the person looks at other pages. */
 export type Draft = Pick<Setup, "mode" | "task" | "devices"> & { address: string; set: string; count: number | null; limit: number | null; signedIn: boolean; kind: Kind; other: string; /** Up to two more competitors. */ more: string[]; ownLanguage: boolean; repeat: Repeat; /** Where it plays. Only the Mac app offers this Mac. */ place: "cloud" | "mac"; /** Day of the week (0 is Sunday) or of the month. */ day: number; hour: number; drop: number; /** What counts as success in a task. */ goalPage: string; goalText: string; condition: Condition | ""; /** Pages the site’s own checks look at; five when missing. */ pages?: number;
   /** Two or more groups make an audience test, one test each. Empty means just `set`. */ sets: string[]; /** Visitors for one audience, when it differs from `count`. */ counts: Record<string, number>;
@@ -49,8 +50,7 @@ export type Draft = Pick<Setup, "mode" | "task" | "devices"> & { address: string
   /** Set when the website's panel tests it instead of a group. The panel the website has now is the one used. */ panel?: string;
   /** Set when the website is a translation: its language, empty until chosen, and the address of the original. Only people who read it take part. */ translated?: { language: string; from: string };
   /** Set while the form of a whole campaign is shown: its kind of ad, its one spending limit as typed, and what was last asked for with the key it was asked with. The ad and the emails are kept as their own types. */ campaign?: { ad: "searchAd" | "socialAd"; limit: string; asked?: { body: string; key: string } };
-  /** The competitor watch this test was opened from, and the website it watches. */ watch?: { id: string; host: string };
-  /** The ad or email of a connected account the form was filled from, so its real numbers can be fetched later. */ origin?: Origin };
+  /** The competitor watch this test was opened from, and the website it watches. */ watch?: { id: string; host: string } };
 /** Whether 3 more people confirm the findings when the form doesn't say: only a quick check of an email, where three readers are few to go on. */
 export const confirmDefault = (type: SubjectType, kind: Kind) => kind === "quick" && (type === "newsletter" || type === "coldEmail");
 export const blank = (): Draft => ({ address: "", mode: "motivation", task: "", devices: "mixed", set: EVERYDAY, count: null, limit: null, signedIn: false, kind: "full", other: "", more: [], ownLanguage: false, repeat: "once", place: "cloud", day: 1, hour: 9, drop: 10, goalPage: "", goalText: "", condition: "", sets: [], counts: {} });

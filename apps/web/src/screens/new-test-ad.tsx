@@ -6,6 +6,7 @@ import { charCount, oneLine } from "@/lib/subject-lines";
 import { applyTemplate, templatesFor } from "@/lib/templates";
 import { Card, cx, Field, Icon, Notice, Row, Switch, TextArea, Tiles, Waiting } from "@/ui/kit";
 import { draft, type Draft, type DraftSubject } from "./app";
+import { FromAccount } from "./from-account";
 import { inCampaign } from "./new-test-parts";
 import { pageOf } from "./new-test-types";
 
@@ -100,6 +101,7 @@ export function AdForm({ d, set, here = false, chat = false, landing }: { d: Dra
       </section>
       <section className="flex flex-col gap-4">
         <h2 className="text-section-title">The ad</h2>
+        <FromAccount type={s.type} set={set} />
         <LinesField label="Headlines" rows={5} limit={AD_LIMITS.headline} most={AD_LIMITS.headlines[1]} note="3 to 15, one per line. Each searcher sees two or three of them." value={fields.headlines ?? ""} onChange={field("headlines")} />
         <LinesField label="Descriptions" limit={AD_LIMITS.description} most={AD_LIMITS.descriptions[1]} note="2 to 4, one per line." value={fields.descriptions ?? ""} onChange={field("descriptions")} />
         <Labelled title="Address the ad opens"><Field label="Address the ad opens" inputMode="url" placeholder="Such as shop.com/offers" maxLength={2000} autoCapitalize="none" spellCheck={false} value={fields.finalUrl ?? ""} onChange={field("finalUrl")} onBlur={site} /></Labelled>

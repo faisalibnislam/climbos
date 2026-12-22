@@ -5,6 +5,7 @@ import { hasVideo, MOST_LONG, socialWhy } from "@/lib/social-draft";
 import { oneLine } from "@/lib/subject-lines";
 import { Field, Select, TextArea, Tiles, type IconName } from "@/ui/kit";
 import type { DraftSubject } from "./app";
+import { FromAccount } from "./from-account";
 import { Labelled } from "./new-test-ad";
 import { Count, edits, Files, NO_HEIC, OpensField, PICTURES, QuickCheck, Templates, Versions, VIDEOS, Website, type FormProps } from "./new-test-parts";
 import { pageOf } from "./new-test-types";
@@ -74,6 +75,7 @@ export function SocialForm({ d, set, add, remove, retry }: FormProps) {
       </section>
       <section className="flex flex-col gap-4">
         <h2 className="text-section-title">{ad ? "The ad" : "The post"}</h2>
+        <FromAccount key={s.type} type={s.type} set={set} />
         <Creative s={s} feed={feed} ad={ad} change={(part) => change(part)} onAdd={(files) => add(files)} remove={remove} retry={retry} />
         <div className="grid gap-3 sm:grid-cols-2">
           <Labelled title="Name shown (optional)"><Field label="Name shown" placeholder="The website’s name if left empty" maxLength={200} value={fields.name ?? ""} onChange={(v) => field("name", v)} /></Labelled>
