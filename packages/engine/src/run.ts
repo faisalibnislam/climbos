@@ -23,14 +23,26 @@ export type Store = {
 /** Checks what is tested before anyone sees it. A website auditor reads `setup.url`. */
 export type Auditor = (setup: Setup, progress: (text: string) => void, signal: AbortSignal) => Promise<{ audit: Audit; homeDesktop: Uint8Array; homePhone: Uint8Array }>;
 export class Stopped extends Error {}
+/** Waits, or ends the moment `signal` does. */
+const quiet = (ms: number, signal: AbortSignal) => new Promise<void>((go, no) => {
+  const stop = () => { clearTimeout(timer); no(signal.reason as Error); }, timer = setTimeout(() => { signal.removeEventListener("abort", stop); go(); }, ms);
+  signal.addEventListener("abort", stop, { once: true });
+});
 const USUAL = { feed: "You have a few minutes to yourself.", article: "You are catching up on the news.", profile: "Someone you know mentioned this account.", screens: "You said you would try out a new design.", slides: "You said you would look at it when you had a moment.", paper: "It came up at work this week.", board: "You are thinking about a change of job.", shelf: "You have a few minutes to yourself." } as const;
 /** The reason a visitor gets when none was written for them. Nobody who searched, scrolls or reads is told of a link, an ad or a post. */
 export const usualReason = (kind: Kind, subject?: Subject) => kind.usual?.(subject) ?? (kind.scene ? USUAL[kind.scene] : kind.inbox && kind.reason ? "You have a few minutes for your email before your next deadline." : kind.arrives ? "You need an answer to this today." : `A link to this ${kind.noun} caught your eye while you were online.`);
+
+/** How long a test tries again while Claude can't answer, before it waits for its owner, and the pauses between the tries. */
+export const BUSY = { most: 4 * 60_000, waits: [5000, 10_000, 20_000, 30_000] };
+/** What the test shows while it waits after that. It holds no credit in the meantime. */
+export const BUSY_PAUSE = "The AI service is busy, so the test is paused. Resume it to try again.";
 
 export class RunEngine {
   pause: Pause | null = null;
   progress: Progress | null = null;
   private ending = false;
+  /** What the test was doing when it paused because Claude was busy, to show again after. */
+  private busyBefore: Progress | null | undefined;
   private all = new AbortController();
   private visitors = new AbortController();
   private waiters: (() => void)[] = [];
@@ -40,14 +52,22 @@ export class RunEngine {
   /** Set when the page was checked before a restart, until it is looked at again. */
   private asks = false;
 
-  constructor(readonly run: Run, private tools: { brain: Brain; browsers: Browsers; audit: Auditor; /** For a test that goes on after its page was checked: throws when nobody may be sent there any more. */ again?: (setup: Setup, signal: AbortSignal) => Promise<void>; store: Store; previous?: Run; /** What the team found useful, by finding area. */ leanings?: Leaning[] }) {}
+  private playing = false;
+
+  constructor(readonly run: Run, private tools: { brain: Brain; browsers: Browsers; audit: Auditor; /** For a test that goes on after its page was checked: throws when nobody may be sent there any more. */ again?: (setup: Setup, signal: AbortSignal) => Promise<void>; store: Store; previous?: Run; /** What the team found useful, by finding area. */ leanings?: Leaning[]; /** Shorter in climbOS's own tests. */ busy?: typeof BUSY }) { if (run.ending) { this.ending = true; this.visitors.abort(new Stopped()); } }
 
   // Control
 
   stopForOwner() { if (!this.pause) this.setPause("owner"); }
-  resume() { this.setPause(null); for (const go of this.waiters.splice(0)) go(); }
+  resume() { if (this.busyBefore !== undefined) { this.progress = this.busyBefore; this.busyBefore = undefined; } this.setPause(null); for (const go of this.waiters.splice(0)) go(); }
   /** Stops the visitors who are still browsing and reports on the finished ones. */
-  finishNow() { this.ending = true; this.visitors.abort(new Stopped()); this.resume(); }
+  finishNow(): Promise<void> {
+    this.ending = this.run.ending = true;
+    this.visitors.abort(new Stopped());
+    this.resume();
+    // Before the test plays, its status is still the one it had. Its first save comes right after.
+    return this.playing ? this.save() : this.saved;
+  }
   /** Ends everything without a report. Finished visits are kept. */
   cancel() { this.ending = true; this.all.abort(new Stopped()); this.visitors.abort(new Stopped()); this.resume(); }
   /** Ends everything and writes nothing more, because another runner will go on with this test. `play` then throws. */
@@ -60,15 +80,16 @@ export class RunEngine {
     return this.saved;
   }
   private save() { const copy = structuredClone({ ...this.run, visits: [] }), { pause, progress } = this; return this.queue(() => this.tools.store.run(copy, pause, progress)); }
-  private at(progress: Progress) { this.progress = progress; return this.save(); }
+  private at(progress: Progress) { this.progress = progress; this.busyBefore = undefined; return this.save(); }
 
   /** Waits while the test is paused, and turns "out of credit" and "limit reached" into a pause instead of a failure. */
   private brain: Brain = { send: (request, signal) => this.send(request, signal, true) };
   /** The same, but "out of credit" and "limit reached" are thrown instead: for optional work that isn't worth pausing the test for. */
   private once: Brain = { send: (request, signal) => this.send(request, signal, false) };
   private async send(request: Request, signal: AbortSignal, waits: boolean): Promise<Reply> {
-    for (;;) {
-      while (this.pause) await new Promise<void>((go) => this.waiters.push(go));
+    const { most, waits: pauses } = this.tools.busy ?? BUSY;
+    for (let since = 0, tries = 0; ;) {
+      if (this.pause) { while (this.pause) await new Promise<void>((go) => this.waiters.push(go)); since = tries = 0; }
       signal.throwIfAborted();
       try {
         const reply = await this.tools.brain.send(request, signal);
@@ -76,6 +97,15 @@ export class RunEngine {
         return reply;
       } catch (e) {
         signal.throwIfAborted();
+        if (e instanceof ClaudeError && e.busy) {
+          since ||= Date.now();
+          const wait = pauses[Math.min(tries++, pauses.length - 1)]!;
+          if (Date.now() - since + wait <= most) { await quiet(wait, signal); continue; }
+          if (!waits) throw e;
+          // Nobody's fault and it may pass, so nothing is lost: the test waits as if its owner had paused it.
+          if (!this.pause) { this.busyBefore = this.progress; this.progress = { stage: this.progress?.stage ?? "visiting", detail: BUSY_PAUSE }; this.setPause("owner"); }
+          continue;
+        }
         if (!(e instanceof ClaudeError) || !e.needs || !waits) throw e;
         if (!this.pause) this.setPause(e.needs);
       }
@@ -88,12 +118,14 @@ export class RunEngine {
   async play(): Promise<Run> {
     const { run } = this;
     try {
+      this.playing = true;
       run.status = "running";
+      // What an earlier runner stopped on isn't why this one may stop.
+      delete run.failure;
       run.engine = { version: ENGINE_VERSION, prompts: promptsMark(run.setup), models: { visitors: run.setup.visitorModel, report: run.setup.reportModel, prepare: run.setup.prepareModel ?? run.setup.reportModel } };
       if (!this.ending) await this.visit();
       await this.report();
       run.status = "finished";
-      delete run.failure;
       // Compared now, so the second group's steps are only counted from here on.
       if (run.confirm) run.confirm.visits = run.confirm.visits.map(slimVisit);
     } catch (e) {
@@ -105,6 +137,7 @@ export class RunEngine {
     for (const v of run.confirm?.visits ?? []) if (!("finished" in v.status) && !("failed" in v.status)) v.status = { stopped: {} };
     this.pause = null;
     this.progress = null;
+    delete run.ending;
     await this.save();
     if (this.broken) throw this.broken;
     return run;
