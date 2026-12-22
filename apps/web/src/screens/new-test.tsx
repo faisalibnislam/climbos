@@ -126,7 +126,7 @@ function Starting() {
   const limit = d.limit ?? Math.min(500, (quick ? Math.min(usual, 4) : usual) * (landing ? 2 : versions)) + (confirm ? Math.ceil(extra * (own ? 1 : 1.5)) : 0);
   // The most it can cost: every visit at its longest (a landing page's visit is a website's), and never past the limit, where the test pauses and asks.
   const longest = t ? (landing ? sum("most") + counts.reduce((all, n) => all + testCost(t.use, n).most, 0) : sum("most") * times) + (confirm ? extra + testCost(t.use, 3, { type }).most - estimate(t.use, 3, visit) : 0) + writing : 0;
-  const atMost = cost === null || !t ? null : Math.max(cost, Math.min(longest * (real ? 1 : 1.5), (limit * (two ? sites : 1)) / (real && !own ? 1.5 : 1))), mostLine = atMost === null ? null : `At most $${Math.ceil(atMost)}`;
+  const cap = (limit * (two ? sites : 1)) / (real && !own ? 1.5 : 1), atMost = cost === null || !t ? null : Math.min(longest * (real ? 1 : 1.5), cap), mostLine = atMost === null ? null : `At most $${Math.ceil(atMost)}`, pauses = cost !== null && cost > cap ? "With this limit the test is likely to pause and ask before it is done." : null;
   /** What each test may spend, the way the server shares the limit out: writing an ad's results page, or a job post's other posts, comes off first. */
   const eachOf = (tests: number) => eachShown(type, t, limit, tests, ahead).toFixed(2);
   const url = webAddress(d.address), macSignIns = useMacSignIns(), local = url !== null && isPrivate(url) && !here, broke = credit !== undefined && !own && credit.balance <= 0 && !chat;
@@ -243,6 +243,7 @@ function Starting() {
           {chat ? <Card title="Cost"><Row title="Estimate"><span className="text-fg-2">$0, on your {chat} plan</span></Row></Card> : <Card title="Cost" note={t && <>{t.pays === "key" ? "Anthropic charges your own API key." : t.pays === "climbos" ? "climbOS pays for this test. This is what Anthropic charges for it." : real ? "This is what Anthropic charges. The team’s credit pays 1.5 times as much, and the limit below counts credit." : "Tests use your team’s credit. You pay for what the test used, not the estimate."}{t.models && <> Visitors play on {model(t.use.visitors).title}; change that in <Link href="/app/settings/testing" className={textLink}>Settings</Link>.</>}</>}>
             {landing && <><Row title="The ad"><span className="tabular-nums text-fg-2">{priced(side)}</span></Row><Row title="The landing page" note="Less when fewer people click"><span className="tabular-nums text-fg-2">{side === null ? "…" : `Up to ${quick ? money(side * DOLLAR) : side < 1 ? "$1" : `$${Math.round(side)}`}`}</span></Row></>}
             <Row title={scheduled ? (many ? "Estimate for each run of all audiences" : "Estimate for each test") : two || landing ? "Estimate for both" : compared ? `Estimate for all ${versions} versions` : many ? "Estimate for all audiences" : "Estimate"} note={mostLine ?? undefined}><span className="tabular-nums text-fg-2">{priced(cost)}</span></Row>
+            {pauses && <div className="px-4 py-2.5 text-meta text-amber">{pauses}</div>}
             <Row title="Pause and ask at" note={two ? "For each website" : landing ? `For the ad and its landing page together: $${eachOf(2)} each` : compared ? `For all versions together: $${eachOf(versions)} each` : many ? `For all audiences together: $${eachOf(picked.length)} each` : undefined}><NumberField label="Pause and ask at" prefix="$" min={1} max={500} value={limit} onChange={(n) => set({ limit: n })} /></Row>
           </Card>}
         </form>
@@ -264,6 +265,7 @@ function Starting() {
               <p className="text-meta text-fg-2">{scheduled ? "Estimate for each test" : two ? (sites > 2 ? `Estimate for all ${sites}` : "Estimate for both") : landing ? "Estimate for both" : compared ? `Estimate for all ${versions} versions` : many ? "Estimate for all audiences" : "Estimate"}</p>
               <p className="text-[22px] font-semibold tabular-nums leading-tight">{chat ? "$0" : priced(cost)}</p>
               {!chat && mostLine && <p className="mt-0.5 text-meta tabular-nums text-fg-2">{mostLine}</p>}
+              {!chat && pauses && <p className="mt-0.5 text-meta text-amber">{pauses}</p>}
               <p className="mt-0.5 text-meta text-fg-2">{chat ? `On your ${chat} plan` : <>Pauses and asks at ${limit}{two ? " for each website" : landing ? " for both" : compared ? " for all versions" : many ? " for all audiences" : ""}</>}</p>
             </div>
             <div className="border-t border-line p-3">

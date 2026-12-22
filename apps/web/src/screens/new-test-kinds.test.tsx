@@ -269,6 +269,14 @@ describe("the price before Start", () => {
   });
 });
 
+test("at most is never more than the limit, and a limit below the likely cost says the test will pause", () => {
+  const use = TEAM.use; TEAM.use = Object.fromEntries(Object.keys(use).map((k) => [k, "claude-opus-5-5"]));
+  const PAUSES = "With this limit the test is likely to pause and ask before it is done.";
+  const deck = (limit: number) => page(of("deck", { title: "Plan", files: [file("d", { mime: "application/pdf" })] }, { count: 5, limit, confirm: false }));
+  for (const limit of [1, 2, 3]) { const html = deck(limit); expect(Number(/At most \$(\d+)/.exec(html)![1])).toBeLessThanOrEqual(limit); expect(html).toContain(PAUSES); }
+  expect(deck(400)).toContain("At most $"); expect(deck(400)).not.toContain(PAUSES);
+  TEAM.use = use;
+});
 test("three more people who confirm a deck add what their own visits can cost at most", () => {
   const use = TEAM.use; TEAM.use = Object.fromEntries(Object.keys(use).map((k) => [k, "claude-opus-5-5"]));
   const deck = (confirm: boolean) => Number(/At most \$(\d+)/.exec(page(of("deck", { title: "Plan", files: [file("d", { mime: "application/pdf" })] }, { count: 5, limit: 400, confirm })))![1]);
