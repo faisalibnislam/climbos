@@ -5,16 +5,17 @@ import { v } from "convex/values";
 import { internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { internalAction, type ActionCtx } from "./_generated/server";
+import { MOST_THREADS, THREADS_PER_CALL } from "./accountRules";
 import { withToken } from "./connections";
 import { cut } from "./cut";
-import { bag, countOf, list as listOf, oneLine, rate, read, short, str, type Bag } from "./fromAds";
+import { bag, countOf, list as listOf, oneLine, read, short, str, type Bag } from "./fromAds";
 import { DAY, fail, fromB64, text } from "./lib";
-import { READS, taken, type Asker, type Proposal, type Taken } from "./providers";
+import { READS, taken, type Asker, type Taken } from "./providers";
 import { MAX_SIZE, SERIES } from "./uploads";
 
 export type Box = "drafts" | "sent" | "received";
 export type Listed = { id: string; subject: string; from: string; at: number };
-export const MOST_LISTED = 20, MOST_THREADS = 300, THREADS_PER_CALL = 50;
+export const MOST_LISTED = 20;
 /** The biggest email a test can read (`MAX_EMAIL` in the email package, which the cloud doesn't use). A test holds the two together. */
 export const MOST_READ = 10 * 1024 * 1024;
 
@@ -284,12 +285,6 @@ export async function takeMail(ask: Asker, own: string, box: Box, id: string): P
   return { name: picked.name, bytes: await bytesOf(ask, picked) };
 }
 
-/** What the counts leave out, to be said beside them. */
-export const NOT_COUNTED = "Only emails with exactly this subject are counted, 300 at most. Automatic answers, bounces and answers in a new thread aren’t counted as replies.";
-/** The fewest emails that arrived for a reply rate. */
-export const LEAST_SENT = 30;
-/** The reply rate over all pages together: no value when there are too few to say, nothing at all when none arrived. */
-export const replyRate = (n: { sent: number; replied: number; bounced: number }): Proposal[] => (n.sent > n.bounced ? rate("replyRate", n.replied, n.sent - n.bounced, LEAST_SENT, "emails that arrived") : []);
 const plainSubject = (x: string) => oneLine(oneLine(x).replace(/["\\]/g, " "));
 /** One page of the emails the person started with this subject in these days: how many, how many a person answered, how many bounced. `next` holds how many were looked at. */
 export async function countReplies(ask: Asker, own: string, subject: string, days: number, page?: string): Promise<{ sent: number; replied: number; bounced: number; next?: string }> {

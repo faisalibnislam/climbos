@@ -1,7 +1,8 @@
 // Meta: what is asked, what an ad turns into, and what is said when something is missing or refused.
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
 import { internal } from "../convex/_generated/api";
-import { accountsOf, adsOf, BUTTON, numbersOf, PER_FIVE_MINUTES, PICTURE_HOSTS, proposals, takeAd } from "../convex/meta";
+import { accountsOf, adsOf, BUTTON, numbersOf, PER_FIVE_MINUTES, proposals, takeAd } from "../convex/meta";
+import { PICTURE_HOSTS } from "../convex/accountRules";
 import { ask, META_POSTS, SCOPES, type Asker } from "../convex/providers";
 import { asked, begin, end, instead, logged, problem, reply, sent, someone, start, switchOn, used } from "./connected";
 import { seedConnection } from "./seed-connection";

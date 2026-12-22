@@ -3,16 +3,15 @@ import { v } from "convex/values";
 import { internal } from "./_generated/api";
 import { internalAction, internalMutation, type ActionCtx } from "./_generated/server";
 import { limit } from "./access";
+import { pictureOf, rate, type Count } from "./accountRules";
 import { withToken } from "./connections";
 import { cut } from "./cut";
-import { accountGone, bag, countOf, daysBack, gone, idOf, list, manyLines, missing, oneLine, rate, read, short, str, webAddress, type Bag, type Count } from "./fromAds";
+import { accountGone, bag, countOf, daysBack, gone, idOf, list, manyLines, missing, oneLine, read, short, str, webAddress, type Bag } from "./fromAds";
 import { fail, MINUTE } from "./lib";
 import { codeOf, fetched, GRAPH, META_POSTS, READS, taken, tokenRefused, type Asker, type Fetched, type Proposal, type Taken } from "./providers";
 
 /** Requests a team may make in five minutes, which keeps under what Meta allows an app in development. */
 export const PER_FIVE_MINUTES = 40;
-/** Where Meta keeps an ad's pictures. A picture from anywhere else isn't fetched. */
-export const PICTURE_HOSTS = /(^|\.)fbcdn\.net$|(^|\.)facebook\.com$/;
 const MOST_TEXT = 5000, MOST_TITLE = 200, MOST_HEADLINE = 300, MOST_PAGES = 4;
 /** Meta's buttons as the social ad form names them (`BUTTONS` in the engine). Any other is left for the person to choose. */
 export const BUTTON: Record<string, string> = {
@@ -63,13 +62,6 @@ export async function adsOf(ask: Asker, account: string, after?: string): Promis
   return { items, ...(next ? { next } : {}) };
 }
 
-/** A picture's address, when it is one of Meta's own. `l.php` is Meta's way out to any other address. */
-function pictureOf(x: unknown): string | null {
-  try {
-    const u = new URL(str(x));
-    return u.protocol === "https:" && !u.port && !u.username && !u.password && PICTURE_HOSTS.test(u.hostname) && !/^\/l\.php\b/i.test(u.pathname) ? u.href : null;
-  } catch { return null; }
-}
 /** Meta makes a still 64 pixels wide unless it is asked for a larger one. */
 const TAKES = "name,account_id,effective_status,creative.thumbnail_width(1080).thumbnail_height(1080){body,title,image_url,thumbnail_url,video_id,call_to_action_type,link_url,object_story_spec}";
 /** One ad as the social ad form takes it, and the ad account it is in. */

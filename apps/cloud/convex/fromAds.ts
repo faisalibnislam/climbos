@@ -1,8 +1,9 @@
-// What importing an ad from Google Ads and from Meta have in common: tidying text that came from an account, turning counts into
-// rates, which days a number covers, and what is said when a provider refuses. No Convex functions here.
+// What importing an ad from Google Ads and from Meta have in common: tidying text that came from an account, reading
+// counts, which days a number covers, and what is said when a provider refuses. No Convex functions here.
+import type { Count } from "./accountRules";
 import { cut } from "./cut";
 import { DAY, fail } from "./lib";
-import { codeOf, sentence, tokenRefused, type Asked, type Proposal, type Provider } from "./providers";
+import { codeOf, sentence, tokenRefused, type Asked, type Provider } from "./providers";
 
 export type Bag = Record<string, unknown>;
 export const bag = (x: unknown): Bag => (x && typeof x === "object" && !Array.isArray(x) ? (x as Bag) : {});
@@ -52,17 +53,10 @@ export function read(provider: Provider, r: Asked): Bag {
 export const accountGone = () => fail("not_found", "That ad account isn’t there any more. Pick another one.");
 export const gone = () => fail("not_found", "That ad isn’t in the account any more. Pick another one.");
 
-/** A count a provider gave, or null when it gave none. A missing count is never 0. */
-export type Count = number | null;
+/** A count a provider gave, or null when it gave none. */
 export function countOf(x: unknown): Count {
   const n = typeof x === "number" ? x : typeof x === "string" && x.trim() ? Number(x) : NaN;
   return Number.isFinite(n) && n >= 0 ? n : null;
-}
-const said = (n: number) => n.toLocaleString("en-US", { maximumFractionDigits: 1 });
-/** One rate, to one decimal: none without both counts or when the part is more than the whole, and an empty one when there are too few to say. */
-export function rate(measure: Proposal["measure"], part: Count, whole: Count, least: number, of: string): Proposal[] {
-  if (part === null || whole === null || part > whole) return [];
-  return [{ measure, value: whole < least ? null : Math.round((part / whole) * 1000) / 10, counts: `${said(part)} of ${said(whole)} ${of}` }];
 }
 /** What the person should know about counts that are missing. `what` follows "how many". */
 export function missing(provider: Provider, counts: [what: string, n: Count][], whose = "this ad on these days"): string[] {
