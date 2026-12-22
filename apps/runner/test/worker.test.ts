@@ -423,7 +423,7 @@ describe("tests on a Mac", () => {
   test("a chat app that goes quiet leaves the test waiting in climbOS, never on the paid API", async () => {
     const m = await mac({ visitors: 1, model: "chat/Claude Desktop", quiet: 400 });
     await m.helper.tell(m.play);
-    await until(() => !m.helper.busy, 30);
+    await until(() => !m.helper.busy && m.db.status !== "running", 30); // the helper is free a moment before climbOS hears it
     expect([m.db.status, m.claude.requests.length, m.db.charged]).toEqual(["queued", 0, 0]);
     await m.helper.tell({ do: "chat", id: 1, tool: "next", arguments: {} });
     expect(m.said.find((s) => s.event === "answer")).toMatchObject({ result: { isError: false, content: [{ text: expect.stringContaining("next_job") }] } });
