@@ -466,11 +466,24 @@ describe("a watch that ends while its test waits", () => {
     await t.mutation(i.teams.remove, { ...x.ann, user: x.bob });
     expect((await t.run(async (c) => c.db.get(kept._id)))!.status).toBe("queued");
   });
-  test("deleting the site takes its waiting test along", async () => {
+  test("deleting the site ends the watch too, with its waiting test, until someone turns it on", async () => {
     const t = start(), x = await waiting(t);
+    const watched = async () => (await t.query(i.projects.list, x.ann)).find((p) => p.host === "rival.example")?.watched;
+    expect(await watched()).toBe(true);
     await t.mutation(i.projects.remove, { ...x.ann, hosts: ["rival.example"] });
     expect((await x.now()).deletedAt).toBeDefined();
     expect(await t.mutation(i.runs.claim, POLITE)).toBeNull();
+    expect(await row(t, x.id)).toMatchObject({ on: false, problem: "Rival’s website was deleted in Projects, so climbOS stopped watching it. Turn it on to watch it again." });
+    const asked = web({ "/": html(page()) });
+    await due(t, x.id, Date.UTC(2027, 2, 12, 9)); await t.action(i.watches.visit, { id: x.id });
+    expect(asked).toEqual([]);
+    expect((await runs(t)).filter((r) => !r.deletedAt)).toEqual([]);
+    // Its tests come back only when someone turns it on.
+    await t.mutation(i.schedules.change, { ...x.ann, id: x.id, on: true });
+    await month(t, x.id, Date.UTC(2027, 3, 12, 9));
+    expect((await runs(t)).filter((r) => !r.deletedAt)).toHaveLength(1);
+    await t.mutation(i.schedules.change, { ...x.ann, id: x.id, on: false });
+    expect(await watched()).toBe(false);
   });
 });
 

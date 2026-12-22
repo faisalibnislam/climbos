@@ -89,9 +89,10 @@ export function Trend({ scores, className, w = 64, h = 20 }: { scores: number[];
 // Changes
 
 /** What deleting these websites does. `list` is every website of the team; until it is there, whether these have a schedule isn't known. */
-export function deleteText(hosts: string[], tests: number, list: Pick<Site, "host" | "nextAt">[] | undefined) {
-  const one = hosts.length === 1, scheduled = list?.some((s) => hosts.includes(s.host) && s.nextAt !== null);
-  return `This deletes ${plural(tests, "test")} and ${tests === 1 ? "its report" : "their reports"} for the whole team, and the problems followed on ${one ? "this website" : "these websites"}. ${!list ? "Any schedules are turned off. " : scheduled ? `${one ? "Its" : "Their"} schedules are turned off. ` : ""}It can’t be undone.`;
+export function deleteText(hosts: string[], tests: number, list: (Pick<Site, "host" | "nextAt"> & { watched?: boolean })[] | undefined) {
+  const one = hosts.length === 1, its = one ? "Its" : "Their", these = list?.filter((s) => hosts.includes(s.host));
+  const off = !these ? "Any schedules are turned off. " : these.some((s) => s.watched) ? `${its} competitor ${one ? "watch" : "watches"} and any schedules are turned off. ` : these.some((s) => s.nextAt !== null) ? `${its} schedules are turned off. ` : "";
+  return `This deletes ${plural(tests, "test")} and ${tests === 1 ? "its report" : "their reports"} for the whole team, and the problems followed on ${one ? "this website" : "these websites"}. ${off}It can’t be undone.`;
 }
 /** Asks before deleting every test of the sites. */
 export function DeleteConfirm({ hosts, tests, onClose, onDone }: { hosts: string[]; tests: number; onClose: () => void; onDone?: () => void }) {
@@ -100,7 +101,7 @@ export function DeleteConfirm({ hosts, tests, onClose, onDone }: { hosts: string
   return (
     <>
       <Confirm open={!problem} title={`Delete ${name}?`} text={deleteText(hosts, tests, list)}
-        actions={[{ title: "Delete", danger: true, onClick: () => void call("projects.remove", { team, hosts }).then(() => { refresh("projects.list", "projects.tests", "runs.list", "problems.list", "schedules.list"); onDone?.(); onClose(); }, (e: Error) => setProblem(e.message)) }]} onClose={() => { if (!problem) onClose(); }} />
+        actions={[{ title: "Delete", danger: true, onClick: () => void call("projects.remove", { team, hosts }).then(() => { refresh("projects.list", "projects.tests", "runs.list", "problems.list", "schedules.list", "watches.list"); onDone?.(); onClose(); }, (e: Error) => setProblem(e.message)) }]} onClose={() => { if (!problem) onClose(); }} />
       {problem && <Confirm open title="Couldn’t delete" text={problem} actions={[]} cancel="Close" onClose={onClose} />}
     </>
   );
