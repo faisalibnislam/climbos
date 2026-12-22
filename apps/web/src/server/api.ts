@@ -47,7 +47,7 @@ export async function compare(w: Who, id: string) {
     };
   }
   const v = versus(a, b, counted), runs = [a, b, ...more], told = versionsVerdict(runs, counted);
-  // Search ads are compared by clicks and emails by opens, over every side. A search ad with no grade says why.
+  // Ads and banners are compared by clicks, emails by opens and posts by who liked, commented or shared, over every side. An ad or a post with no grade says why.
   const by = told.by === "grade" ? {} : { compared_by: told.by, stood_out: told.side === null || told.close ? null : names[told.side]!, too_close_to_call: told.side === null || told.close };
   const missing = runs.flatMap((r, n) => (noGrade(r) ? [{ side: names[n]!, why: noGrade(r)! }] : []));
   return v && {

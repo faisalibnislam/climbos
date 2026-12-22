@@ -1,5 +1,5 @@
 // What people did in the feed, on the article, on the profile or through the screens, at the top of the overview. Counted from the pages they stood on.
-import { bannerNames, bannerSummary, didNothing, feedNotes, feedSummary, judged, screensNote, nobodyActed, profileSummary, screensMissing, screensSummary, type Persona, type Run } from "@climbos/engine";
+import { bannerNames, bannerSummary, didNothing, feedNotes, feedSummary, isFinding, judged, screensNote, nobodyActed, profileSummary, screensMissing, screensSummary, type Persona, type Run } from "@climbos/engine";
 import { plural } from "@/lib/format";
 import { cx } from "@/ui/kit";
 import { Badge } from "./visitors";
@@ -49,7 +49,7 @@ export function SocialCard({ run }: { run: Run }) {
     const of = feed.viewers, nobody = nobodyActed(feed);
     return (
       <Frame title="In the feed" note={`Shown to ${plural(of, "viewer")}, among made-up posts. One person can be in several rows.`}>
-        {nobody && <p><span className="font-semibold">{nobody}</span> That is the finding.</p>}
+        {nobody && <p><span className="font-semibold">{nobody}</span>{isFinding(run) && " That is the finding."}</p>}
         <Tiles of={of} all={[["Did something with it", feed.stopped], ["Liked, commented or shared", feed.engaged], ["Tapped through", feed.clicked], ...(feed.video ? [["Watched past 3 seconds", feed.watched] as Count] : [])]} />
         <Lines all={outOf([["Noticed it", judged(run).length], ["Did nothing with it", didNothing(run)], ["Read the whole text", feed.more], ...(feed.video ? [["Turned the sound on", feed.sound] as Count] : []), ["Liked it", feed.liked], ["Commented", feed.commented], ["Shared it", feed.shared], ["Hid it", feed.hid]], of)} />
         {feed.comments.length > 0 && <Wrote all={feed.comments} />}
@@ -78,7 +78,7 @@ export function SocialCard({ run }: { run: Run }) {
     const of = screens.visitors, lost = new Set(screensMissing(run).map((m) => m.n)), missing = screensNote(run);
     return (
       <Frame title="Through the screens" note={`Shown to ${plural(of, "visitor")}, one screen after another.`}>
-        <Lines all={[["Reached the last screen", `${screens.finished} of ${of}`], ...screens.screens.map((s): [string, string] => [`Screen ${s.n}`, lost.has(s.n) ? "Couldn’t be shown" : `${s.saw} of ${of} saw it, ${s.leftHere} left here`])]} />
+        <Lines all={[["Reached the last screen", `${screens.finished} of ${of}`], ...screens.screens.map((s): [string, string] => [`Screen ${s.n}`, lost.has(s.n) ? `Couldn’t be shown, ${s.leftHere} left here` : `${s.saw} of ${of} saw it, ${s.leftHere} left here`])]} />
         {missing && <Note>{missing}</Note>}
       </Frame>
     );

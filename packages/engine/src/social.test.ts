@@ -1,7 +1,7 @@
 // What people did in the feed, on the article, on the profile and through the screens, counted from the pages they stood on.
 import { describe, expect, it, test } from "vitest";
 import raw from "../shared/examples.json" with { type: "json" };
-import { bannerActs, bannersShown, bannerSummary, chatSummary, clean, completed, didLine, escapeHtml, executive, feedActs, feedSummary, feedVersus, feedVersusFigures, groupRows, judged, KINDS, kindOf, leftBefore, method, missingScreen, noGrade, noticedAd, overview, profileActs, profileSummary, reportHtml, reportWords, scorecard, screenActs, screensMissing, screensSummary, slidesHtml, socialFigures, socialPart, unnoticed, type Act, type Persona, type Run, type Subject, type SubjectFile, type Visit } from "./index.ts";
+import { bannerActs, bannersShown, bannerSummary, chatSummary, clean, completed, didLine, escapeHtml, executive, feedActs, feedSummary, feedVersus, feedVersusFigures, groupRows, judged, KINDS, kindOf, leftBefore, method, missingScreen, noGrade, noticedAd, overview, profileActs, profileSummary, reportHtml, reportWords, scorecard, screenActs, screensMissing, screensSummary, signals, slidesHtml, socialFigures, socialPart, unnoticed, type Act, type Persona, type Run, type Subject, type SubjectFile, type Visit } from "./index.ts";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const base = (raw as any).run as Run, one = completed(base)[0]!, host = "https://scene.climbos.invalid";
@@ -194,7 +194,7 @@ describe("the screens", () => {
     for (const v of r.visits) v.steps = v.steps.map((s) => (s.url.endsWith("/s/2") ? { ...s, pageTitle: missingScreen(2) } : s));
     expect(screensMissing(r)).toEqual([{ n: 2, name: "2.png" }]);
     const h = socialFigures(r);
-    expect(h).toMatch(/Screen 2<\/span>.*?<b>Couldn’t be shown<\/b>/);
+    expect(h).toMatch(/Screen 2<\/span>.*?<b>Couldn’t be shown, \d left here<\/b>/);
     expect(h).toContain("2.png");
     expect(h).not.toContain("2 of 3 saw it");
     expect(didLine(r.setup, r.visits[1]!)).toBe("  in the prototype: reached screen 2, came to screen 2, which couldn't be shown (a fault of the test, not of the design)");
@@ -317,6 +317,40 @@ describe("the exported report", () => {
   it("nobody doing anything with it is said to be the finding", () => {
     expect(plain(reportHtml(group(ad, ["/"], ["/"], ["/"])))).toContain("Nobody tapped, liked or opened it. That is the finding.");
   });
+  it("people who left before reaching it aren't said to have missed it, and the ad isn't blamed", () => {
+    // Seven people: the first `gone` never had it on their screen, and `blind` more didn't notice it.
+    const seven = (s: Subject, gone: number, blind = 0) => { const r = group(s, ...Array.from({ length: 7 }, (): At[] => ["/"])); r.visits = r.visits.map((v, i) => ({ ...v, onScreen: i >= gone, interview: { ...v.interview!, noticed: i >= gone + blind, intent: "act_now" as const } })); return r; };
+    const r = seven(ad, 4), few = unnoticed(r)!;
+    expect(few).toMatchObject({ headline: "4 of 7 viewers left before reaching your ad.", advice: "Test again with more viewers, so that enough of them reach it." });
+    expect(few.told).toContain("4 of 7 viewers left before the ad was on their screen.");
+    expect(noGrade(r)).toBe("No grade: too few viewers reached the ad.");
+    expect(didLine(r.setup, r.visits[0]!)).toBe("  in the feed: left before the post was on their screen");
+    expect(didLine(r.setup, r.visits[6]!)).toBe("  in the feed: did nothing with it");
+    for (const h of [overview(r), reportHtml(r), slidesHtml(r), chatSummary(r).text]) expect(h).not.toMatch(/didn’t notice|stronger picture/i);
+    expect(reportHtml({ ...r, setup: { ...r.setup, quick: true } })).toContain("Left before reaching the ad");
+    expect(unnoticed(seven(post, 3, 1))!.summary).toContain("1 more reached it and didn’t notice it.");
+    // Most of them reached it, so it was missed.
+    expect(unnoticed(seven(post, 1, 4))).toMatchObject({ headline: "5 of 7 viewers didn’t notice your post.", advice: "Give it a stronger picture or first line, then test again." });
+    expect(unnoticed(seven(post, 1, 4))!.summary).toContain("1 of them left before reaching it.");
+    // Doing something with it is having reached it, whatever was looked at.
+    expect(didLine(r.setup, { ...visit(["/", "/own/like"]), onScreen: false })).toContain("liked it");
+    // Would act now, of those who noticed it.
+    expect(signals(r)).toMatchObject({ people: 7, acted: 3 });
+  });
+  it("nobody reaching it isn't a finding about it", () => {
+    const r = group(ad, ["/"], ["/"], ["/"]);
+    r.visits = r.visits.map((v) => ({ ...v, onScreen: false }));
+    expect(plain(reportHtml(r))).not.toContain("That is the finding");
+    expect(plain(reportHtml(r))).toContain("3 of 3 viewers left before reaching it.");
+  });
+  it("the export has the same rows as the card", () => {
+    expect(plain(reportHtml(group(ad, ["/", "/own/like", "/own/share"], ["/"], ["/"])))).toContain("Liked, commented or shared 1 of 3");
+    const h = plain(reportHtml(group(subject("profile"), ["/"], ["/"], ["/"])));
+    expect(h.indexOf("Opened a post")).toBeLessThan(h.indexOf("Opened a message"));
+    const lost = group(design, ["/", "/s/2"], ["/"], ["/"]);
+    lost.visits[0]!.steps[1]!.pageTitle = missingScreen(2);
+    expect(plain(reportHtml(lost))).toContain("Couldn’t be shown, 1 left here");
+  });
   it("counts who left before it was on their screen, only when that was looked at", () => {
     const r = group(ad, ["/"], ["/"], ["/"], ["/ad/own"]);
     expect(leftBefore(r)).toBeNull();
@@ -331,7 +365,7 @@ describe("the exported report", () => {
     expect(leftBefore(group(subject("banner"), ["/"]))).toBeNull();
   });
   it("a picture or a video in a photo or video feed is said to have stood out", () => {
-    const says = "Yours was the only photograph in this feed, so more people may have noticed it here than in a real one.", has = (s: Subject) => plain(reportHtml(group(s, ["/"], ["/"], ["/"]))).includes(says);
+    const says = "Yours was the only real picture or video in this feed, so more people may have noticed it here than in a real one.", has = (s: Subject) => plain(reportHtml(group(s, ["/"], ["/"], ["/"]))).includes(says);
     for (const s of [ad, post, film("socialAd", "video"), film("socialPost", "photo")]) expect(has(s)).toBe(true);
     for (const s of [subject("socialPost", { files: [] }), subject("socialAd", { fields: { feed: "work" } }), subject("socialPost", { fields: { feed: "short" } }), subject("banner")]) expect(has(s)).toBe(false);
   });

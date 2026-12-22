@@ -1,5 +1,5 @@
 // What a finished test's simulated people did, as counts. The cloud keeps them beside the numbers people type in after the real thing ran.
-import { adSummary } from "./ad.ts";
+import { adSummary, judged } from "./ad.ts";
 import { inboxSummary } from "./inbox.ts";
 import { bannerSummary, feedSummary } from "./social.ts";
 import { completed, type Run } from "./types.ts";
@@ -11,7 +11,7 @@ export type Signals = { people: number; opened?: number; clicked?: number; repli
 export function signals(run: Run): Signals {
   const done = completed(run), inbox = inboxSummary(run), ad = adSummary(run), feed = feedSummary(run), article = bannerSummary(run);
   return {
-    people: done.length, acted: done.filter((v) => v.interview!.intent === "act_now").length,
+    people: done.length, acted: (feed ? judged(run) : done).filter((v) => v.interview!.intent === "act_now").length,
     ...(inbox ? { opened: inbox.opened, clicked: inbox.clicked, replied: inbox.replied } : {}),
     ...(ad ? { clicked: ad.clicked } : {}),
     ...(feed ? { clicked: feed.clicked, engaged: feed.engaged } : {}),

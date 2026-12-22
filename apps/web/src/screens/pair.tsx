@@ -18,9 +18,11 @@ const look = colorsOn(".rf") + figureCss + versusCss + versusManyCss;
 const inInbox = (s: Pick<Side, "subject">) => Boolean(s.subject && KINDS[s.subject as SubjectType]?.inbox);
 /** A search ad test: its versions are its original headlines and the options tested beside them. */
 const onResults = (s: Pick<Side, "subject">) => Boolean(s.subject && KINDS[s.subject as SubjectType]?.serp);
-export const pairName = (a: Pick<Side, "host" | "relation" | "subject">, b?: Pick<Side, "host">, sides = 2) => (a.relation === "adToPage" ? `${a.host}, ad to page` : a.relation === "versions" ? (inInbox(a) ? `${a.host}, subject lines` : onResults(a) ? `${a.host}, headlines` : `${a.host}, two versions`) : sides > 2 ? `${a.host} and ${sides - 1} competitors` : `${a.host} and ${b?.host ?? "a competitor"}`);
+/** A test met in a scene of its own, such as a feed or an article, and what its people are called. */
+const sceneOf = (s: Pick<Side, "subject">) => { const kind = s.subject ? KINDS[s.subject as SubjectType] : undefined; return kind?.scene ? kind : undefined; };
+export const pairName = (a: Pick<Side, "host" | "relation" | "subject">, b?: Pick<Side, "host">, sides = 2) => (a.relation === "adToPage" ? `${a.host}, ad to page` : a.relation === "versions" ? (inInbox(a) ? `${a.host}, subject lines` : onResults(a) ? `${a.host}, headlines` : sceneOf(a) ? `${a.host}, versions` : `${a.host}, two versions`) : sides > 2 ? `${a.host} and ${sides - 1} competitors` : `${a.host} and ${b?.host ?? "a competitor"}`);
 /** What side `n` is called, the way the comparison names it. */
-export const sideName = (s: Pick<Side, "host" | "relation" | "subject">, n: number) => (s.relation === "adToPage" ? (n ? "The landing page" : "The ad") : s.relation !== "versions" ? s.host : inInbox(s) || onResults(s) ? (n ? `Option ${"AB"[n - 1]}` : "Original") : `Version ${n ? "B" : "A"}`);
+export const sideName = (s: Pick<Side, "host" | "relation" | "subject">, n: number) => (s.relation === "adToPage" ? (n ? "The landing page" : "The ad") : s.relation !== "versions" ? s.host : inInbox(s) || onResults(s) ? (n ? `Option ${"AB"[n - 1]}` : "Original") : `Version ${"ABC"[n] ?? n + 1}`);
 /** The browser tab of an ad and its landing page. Null for a comparison, whose tab says so. */
 export const tabTitle = (first?: Pick<Side, "host" | "relation" | "subject">) => (first?.relation === "adToPage" ? `${pairName(first)} · climbOS` : null);
 /** Names the browser tab, and gives back its earlier title when called, unless the next page has named it by then. */
@@ -29,12 +31,12 @@ export function nameTab(title: string): () => void {
   document.title = title;
   return () => { if (document.title === title) document.title = before; };
 }
-/** The comparison's figures: an email's start with what its readers did in the inbox, and a search ad's with what its searchers did on the results page. */
+/** The comparison's figures: an email's start with what its readers did in the inbox, a search ad's with what its searchers did on the results page, and a social ad's or a post's with what its viewers did in the feed. */
 export const pairHtml = (runs: Run[], relation: Relation | null, o: VersusOptions = {}) => (runs.length > 2 ? versusManyFigures(runs, (f) => faceUrl(f), relation ?? "competitor", o) : runs.length === 2 && relation ? versusFigures(runs[0]!, runs[1]!, relation, (f) => faceUrl(f), o) : "");
 
 /** One side while the comparison waits: its name, an email's subject line (whole in a tooltip when cut off), how far it got and what it used. */
 export function SideProgress({ s, n, mail }: { s: Side; n: number; mail: boolean }) {
-  const name = sideName(s, n), one = mail ? "reader" : onResults(s) ? "searcher" : "visitor";
+  const name = sideName(s, n), one = mail ? "reader" : onResults(s) ? "searcher" : (sceneOf(s)?.reader ?? "visitor");
   return (
     <section className="flex flex-col gap-3 rounded-card border border-line-2 p-4">
       <div><h2 className="text-section-title">{name}</h2>{mail && s.title && <Tip text={s.title}><p className="truncate font-medium">{s.title}</p></Tip>}<p className="text-fg-2">{{ queued: "Waiting to start", running: s.done ? `${s.done} of ${plural(s.visitors, one)} done` : "Getting ready", paused: "Paused. Open it to continue.", finished: "The report is ready", failed: "It didn’t finish", interrupted: "It was stopped" }[s.status]}</p></div>
@@ -72,7 +74,7 @@ export function Pair({ id }: { id: string }) {
   const stuck = sides.length >= 2 && sides.every(over) && !ready;
   return (
     <>
-      <PageHeader width="max-w-[1080px]" project={first.host} title={pairName(first, second, all.length)} subtitle={isTrip ? `Whoever clicks the ad goes on to the page it opens · ${when(first.date)}` : `The same ${mail ? "readers" : onResults(first) ? "searchers" : "visitors"} on ${all.length > 2 ? `all ${all.length}` : "both"} · ${when(first.date)}`}>
+      <PageHeader width="max-w-[1080px]" project={first.host} title={pairName(first, second, all.length)} subtitle={isTrip ? `Whoever clicks the ad goes on to the page it opens · ${when(first.date)}` : `The same ${mail ? "readers" : onResults(first) ? "searchers" : (sceneOf(first)?.readers ?? "visitors")} on ${all.length > 2 ? `all ${all.length}` : "both"} · ${when(first.date)}`}>
         {whole && <Menu trigger={<Button icon="arrow-up-from-bracket" disabled={busy}>Export</Button>} items={[{ title: "PDF", onClick: () => void save("pdf") }, { title: "Web page", onClick: () => void save("html") }]} />}
         {!isTrip && all.map((s) => s && <ButtonLink key={s.uuid} href={`/app/tests/${s.uuid}`}>{name(s, s.side)}</ButtonLink>)}
         {((data?.every((d) => d.mine) ?? false) || manages(role)) && <Menu trigger={<IconButton name="ellipsis" title="More" />} items={[{ title: all.length > 2 ? `Delete all ${all.length} reports…` : all.length < 2 ? "Delete this report…" : "Delete both reports…", danger: true, onClick: () => setDeletes(true) }]} />}
