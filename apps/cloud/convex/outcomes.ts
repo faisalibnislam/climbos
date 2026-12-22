@@ -9,7 +9,7 @@ import { agreementOf, comparedSides, LEAST_RESULTS, newestOf, preferredSide, typ
 import { fail } from "./lib";
 import { forgetOrigins } from "./origins";
 import { later } from "./same";
-import { signals } from "./schema";
+import { provider, signals } from "./schema";
 
 const measure = v.union(v.literal("openRate"), v.literal("clickRate"), v.literal("replyRate"), v.literal("conversionRate"), v.literal("engagementRate"), v.literal("winner"), v.literal("other"));
 const NOTE_LENGTH = 300, MOST = 50, MOST_PAIRS = 1000;
@@ -21,7 +21,7 @@ async function runOf(ctx: QueryCtx, team: Id<"teams">, uuid: string) {
   if (!run || run.team !== team || run.deletedAt) fail("not_found", "That report doesn’t exist.");
   return run;
 }
-const shape = (o: Doc<"outcomes">) => ({ id: o._id as string, measure: o.measure, value: o.value ?? null, winnerSide: o.winnerSide ?? null, note: o.note, at: o.at, by: o.by });
+const shape = (o: Doc<"outcomes">) => ({ id: o._id as string, measure: o.measure, value: o.value ?? null, winnerSide: o.winnerSide ?? null, note: o.note, source: o.source ?? null, at: o.at, by: o.by });
 
 /** One of the steps people go through one after the other. */
 const steps = (r: Doc<"runs">) => r.relation === "adToPage" || r.relation === "campaign";
@@ -39,9 +39,12 @@ export async function forget(ctx: MutationCtx, run: Doc<"runs">) {
   for (const o of await ctx.db.query("outcomes").withIndex("by_pair", (q) => q.eq("pair", run.pair)).take(4 * MOST)) if (o.sides) await ctx.db.patch(o._id, { sides: o.sides.filter((s) => s.side !== run.side) });
 }
 
-/** Members and up add what really happened. */
+/**
+ * Members and up add what really happened. A rate fetched from an account (`source`) takes the place of the one fetched from there before.
+ * Any Member may do that, also when a colleague fetched the first: it is the same reading, taken later. What someone typed has no source and is never replaced.
+ */
 export const add = internalMutation({
-  args: { token: v.string(), team: v.id("teams"), uuid: v.string(), measure, value: v.optional(v.number()), winnerSide: v.optional(v.number()), note: v.string() },
+  args: { token: v.string(), team: v.id("teams"), uuid: v.string(), measure, value: v.optional(v.number()), winnerSide: v.optional(v.number()), note: v.string(), source: v.optional(provider) },
   returns: v.id("outcomes"),
   handler: async (ctx, args) => {
     const { team, user } = await member(ctx, args.token, args.team), run = await runOf(ctx, team._id, args.uuid), note = args.note.trim().replace(/\s+/g, " ");
@@ -49,6 +52,7 @@ export const add = internalMutation({
     const rate = args.measure.endsWith("Rate");
     if (rate && (args.value === undefined || !Number.isFinite(args.value) || args.value < 0 || args.value > 100)) fail("invalid", "Give the rate as a number from 0 to 100.");
     if (args.measure === "other" && !note) fail("invalid", "Say what happened.");
+    if (args.source && !rate) fail("invalid", "Only a rate comes from an account.");
     let had: Side[] | undefined;
     if (args.measure === "winner") {
       if (!run.pair || steps(run)) fail("invalid", "Only a comparison has a winner.");
@@ -56,10 +60,14 @@ export const add = internalMutation({
       if (args.winnerSide === undefined || !sides.some((s) => s.side === args.winnerSide)) fail("invalid", "Choose which side won.");
       if (sides.every((s) => s.deletedAt || settled(s))) had = sidesOf(sides, team._id);
     }
-    if ((await ctx.db.query("outcomes").withIndex("by_run", (q) => q.eq("run", run._id)).take(MOST)).length >= MOST) fail("invalid", `A report keeps up to ${MOST} results. Remove an old one first.`);
+    const rows = await ctx.db.query("outcomes").withIndex("by_run", (q) => q.eq("run", run._id)).take(MOST), before = args.source && rows.find((o) => o.measure === args.measure && o.source === args.source);
+    if (!before && rows.length >= MOST) fail("invalid", `A report keeps up to ${MOST} results. Remove an old one first.`);
     // Only the people who went on play a landing page or a campaign's emails, so their share isn't one of a website's visitors or a list's readers.
     const sim = later(run) ? undefined : simOf(args.measure, run.signals);
-    return await ctx.db.insert("outcomes", { team: team._id, run: run._id, measure: args.measure, subject: run.subject ?? "website", ...(run.model ? { model: run.model } : {}), ...(rate ? { value: args.value } : {}), ...(sim === undefined ? {} : { sim }), ...(args.measure === "winner" ? { winnerSide: args.winnerSide, pair: run.pair, ...(had ? { sides: had } : {}) } : {}), note, by: user._id, at: Date.now() });
+    const row = { team: team._id, run: run._id, measure: args.measure, subject: run.subject ?? "website", ...(run.model ? { model: run.model } : {}), ...(rate ? { value: args.value } : {}), ...(sim === undefined ? {} : { sim }), ...(args.measure === "winner" ? { winnerSide: args.winnerSide, pair: run.pair, ...(had ? { sides: had } : {}) } : {}), ...(args.source ? { source: args.source } : {}), note, by: user._id, at: Date.now() };
+    // One row changes, so it is never there twice or missing in between.
+    if (before) { await ctx.db.replace(before._id, row); return before._id; }
+    return await ctx.db.insert("outcomes", row);
   },
 });
 
@@ -80,7 +88,7 @@ export const remove = internalMutation({
 export const forRun = internalQuery({
   args: { token: v.string(), team: v.id("teams"), uuid: v.string() },
   returns: v.object({
-    outcomes: v.array(v.object({ id: v.string(), measure, value: v.union(v.number(), v.null()), winnerSide: v.union(v.number(), v.null()), note: v.string(), at: v.number(), by: v.id("users"), mine: v.boolean() })),
+    outcomes: v.array(v.object({ id: v.string(), measure, value: v.union(v.number(), v.null()), winnerSide: v.union(v.number(), v.null()), note: v.string(), source: v.union(provider, v.null()), at: v.number(), by: v.id("users"), mine: v.boolean() })),
     grade: v.union(v.number(), v.null()), pair: v.union(v.string(), v.null()), side: v.union(v.number(), v.null()),
     /** An admin may remove anyone's result; others only their own. */ canRemoveAny: v.boolean(),
     /** Its type, what its people did, and how many sides of its comparison are still there. The steps of an ad-to-page test or a campaign aren't sides to choose between: 0. */

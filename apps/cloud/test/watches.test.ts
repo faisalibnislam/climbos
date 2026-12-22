@@ -573,6 +573,15 @@ test("robots.txt: our own group before everyone's, the longest rule, allow on a 
   expect(all("User-agent: *\nDisallow: /a\nAllow: /a", "/a")).toBe(true);
   expect(all(`User-agent: *\nDisallow: /${"*a".repeat(5000)}b`, `/${"a".repeat(5000)}`)).toBe(true);
 });
+test("robots.txt: a path is the same path however it is written, and our name counts with a version behind it", () => {
+  const closed = (rule: string, path: string) => !allows(`User-agent: *\nDisallow: ${rule}`, path);
+  for (const rule of ["/café", "/caf%c3%a9", "/caf%C3%A9"]) expect([rule, closed(rule, "/caf%C3%A9/menu")]).toEqual([rule, true]);
+  expect([closed("/~a", "/%7Ea"), closed("/%7ea", "/~a"), closed("/{x}", "/%7Bx%7D"), closed("/a b", "/a%20b"), closed("/😀", "/%F0%9F%98%80")]).toEqual([true, true, true, true, true]);
+  // A slash, a star or a dollar that is part of a name isn't the sign.
+  expect([closed("/a%2Fb", "/a/b"), closed("/a%2A", "/abc"), closed("/a%24", "/a"), closed("/100%", "/100%")]).toEqual([false, false, false, true]);
+  expect(allows("User-agent: climbOS/1.0\nDisallow: /", "/")).toBe(false);
+  expect(allows("User-agent: climbOSaurus\nDisallow: /", "/")).toBe(true);
+});
 test("only a robots.txt that isn't there is permission without reading one", () => {
   const say = (status: number, text = "") => robotsSay({ status, text }, "/");
   for (const status of [404, 410]) expect(say(status)).toBe("yes");

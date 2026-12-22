@@ -169,7 +169,7 @@ export async function postResults(ask: Asker, page: string, post: string): Promi
   const shown = of("post_media_view"), clicks = of("post_clicks"), day = (at: number) => new Date(at).toISOString().slice(0, 10);
   const notes = missing("meta", [["times it was shown", shown], ["clicks there were", clicks]], "this post");
   if (clicks !== null) notes.push(shown !== null && clicks > shown ? "More clicks than times shown were counted, so there is no engagement rate." : "Engagements are clicks anywhere on the post. Likes, comments and shares aren’t counted.");
-  return { from: day(out), to: day(Date.now()), proposals: rate("engagementRate", clicks, shown, 100, "times shown"), notes: [...notes, "Meta counts a post from the day it went out until now, whichever days you choose. Days are in UTC."] };
+  return { from: day(out), to: day(Date.now()), proposals: rate("engagementRate", clicks, shown, 100, "times shown"), notes: [...notes, "Meta counts a post from the day it went out until now. Days are in UTC."] };
 }
 
 const at = { token: v.string(), team: v.id("teams"), id: v.id("connections") }, named = v.array(v.object({ id: v.string(), name: v.string() }));

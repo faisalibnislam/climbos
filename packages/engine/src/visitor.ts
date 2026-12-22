@@ -297,10 +297,10 @@ export async function playVisit(start: Visit, t: VisitTools): Promise<Visit> {
         visit.leaveReason = b.crashed ? "broken" : timeUp ? "time_up" : "ran_out_of_patience";
         ending = [...notes, b.crashed ? `You closed the ${place}.` : timeUp ?? `You've had enough and closed the ${place}.`].join(" ");
       } else if (kind.daySteps && ++today >= kind.daySteps) {
-        // Nobody who has just left the list gets the next email. The page that says so is on record only once they act on it, so a last step that opened a page is given one more.
+        // A page is on record only once someone acts on it, so what the day's last step opened is given one more. The page that says they left the list always is, and nobody who has just left gets the next email.
         const on = kind.next?.(t.setup, visit), stays = on && kind.next?.(t.setup, { ...visit, steps: [...visit.steps, { ...step, url: page.url }] });
-        if (on && stays) await moveOn(on, id, notes);
-        else if (moved && today === kind.daySteps) answer(id, shown([...notes, describe(page, load, patience, !!reader)].join(" ")));
+        if (moved && (today === kind.daySteps || (on && !stays && today === kind.daySteps + 1))) answer(id, shown([...notes, describe(page, load, patience, !!reader)].join(" ")));
+        else if (on && stays) await moveOn(on, id, notes);
         else { visit.leaveReason = "time_up"; ending = [...notes, `You have to stop here, and you closed the ${place}.`].join(" "); }
       } else {
         notes.push(describe(page, moved ? load : null, patience, !!reader));

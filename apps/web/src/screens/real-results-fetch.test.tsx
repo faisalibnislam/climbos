@@ -38,17 +38,29 @@ describe("Google Ads", () => {
     expect(said()).toContain("Click-through rate 4.2%"); expect(said()).toContain("212 of 5,048 times shown, 22 November to 21 December"); expect(said()).toContain("Days are in the account’s time zone, Europe/London.");
     expect(fns()).not.toContain("outcomes.add");
     await click("button", /^Add/);
-    expect(asked.filter((a) => a.fn === "outcomes.add")).toEqual([{ fn: "outcomes.add", args: { team: "t1", uuid: "r1", measure: "clickRate", value: 4.2, note: NOTE } }]);
+    expect(asked.filter((a) => a.fn === "outcomes.add")).toEqual([{ fn: "outcomes.add", args: { team: "t1", uuid: "r1", measure: "clickRate", value: 4.2, note: NOTE, source: "googleAds" } }]);
     expect(added).toHaveBeenCalledTimes(1);
     expect(find("button", /^Add/)).toBeUndefined(); expect(said()).toContain("Added");
     // Once the report lists it, removing it there offers it again.
-    data["outcomes.forRun"] = { outcomes: [{ measure: "clickRate", note: NOTE }] }; await show(); expect(find("button", /^Add/)).toBeUndefined();
+    data["outcomes.forRun"] = { outcomes: [{ measure: "clickRate", note: NOTE, source: "googleAds" }] }; await show(); expect(find("button", /^Add/)).toBeUndefined();
     data["outcomes.forRun"] = { outcomes: [] }; await show(); expect(find("button", /^Add/)).toBeDefined();
   });
   test("a line that is on the report already can't be added", async () => {
-    data["outcomes.forRun"] = { outcomes: [{ measure: "clickRate", note: NOTE }] };
+    data["outcomes.forRun"] = { outcomes: [{ measure: "clickRate", note: NOTE, source: "googleAds" }] };
     await show(); await click("button", "Get from Google Ads");
     expect(find("button", /^Add/)).toBeUndefined(); expect(said()).toContain("Added");
+  });
+  test("other numbers from the same account say Update; a typed result, even one that reads the same, is left alone", async () => {
+    data["outcomes.forRun"] = { outcomes: [{ measure: "clickRate", note: "From Google Ads: 9 of 200 times shown, 1 Nov to 30 Nov", source: "googleAds" }] };
+    await show(); await click("button", "Get from Google Ads"); expect(find("button", /^Add/)).toBeUndefined(); await click("button", /^Update/);
+    expect(asked.at(-1)!.args).toMatchObject({ measure: "clickRate", value: 4.2, source: "googleAds" }); expect(said()).toContain("Added"); await clear();
+    data["outcomes.forRun"] = { outcomes: [{ measure: "clickRate", note: NOTE, source: null }] };
+    await show(); await click("button", "Get from Google Ads"); expect(find("button", /^Add/)).toBeDefined();
+  });
+  test("while it is added it says so", async () => {
+    const wait = later<unknown>(); answers["outcomes.add"] = () => wait.promise;
+    await show(); await click("button", "Get from Google Ads"); await click("button", /^Add/); expect(waits()).toContain("Adding the click-through rate…");
+    await wait.give("o1"); expect(waits()).toHaveLength(0);
   });
   test("two quick presses add one", async () => {
     const wait = later<unknown>(); answers["outcomes.add"] = () => wait.promise;
@@ -110,7 +122,7 @@ test("Meta is asked in its own words", async () => {
 describe("a Page's post", () => {
   const post = (o: object = {}) => from({ provider: "meta", via: undefined, account: "5001", item: "5001_3", ...o }), numbers = () => got({ from: "2026-12-01", to: "2026-12-22", proposals: [{ measure: "engagementRate", value: 3, counts: "30 of 1,000 times shown" }], notes: ["Meta counts a post from the day it went out until now."] });
   const radios = () => all("radio").map((r) => r.textContent);
-  beforeEach(() => { data["connections.list"] = [connection({ provider: "meta" })]; answers["meta.results"] = numbers; });
+  beforeEach(() => { data["connections.list"] = [connection({ provider: "meta", posts: true })]; answers["meta.results"] = numbers; });
   test("is asked with its Page and offers no choice of days", async () => {
     data["origins.of"] = post(); await show("socialPost"); expect(radios()).toEqual([]);
     await click("button", "Get from Meta");
@@ -144,7 +156,7 @@ describe("nothing shows", () => {
 
 test("when the only connection has ended, that is said, with no button", async () => {
   data["origins.of"] = from({ usable: false, connection: "", account: "", item: "" }); data["connections.list"] = [connection({ ended: { at: 1, why: "expired" } })];
-  await show(); expect(said()).toContain("This account’s connection has ended."); expect(all("button")).toHaveLength(0);
+  await show(); expect(said()).toContain("Your Google Ads connection has ended."); expect(all("button")).toHaveLength(0);
 });
 
 describe("counting replies in Gmail", () => {
@@ -164,7 +176,7 @@ describe("counting replies in Gmail", () => {
     await tick(20_000); expect(asked).toHaveLength(3);
     expect(said()).toMatch(/Reply rate 7\.8%/); expect(said()).toContain("9 of 116 emails that arrived, 4 bounced, 30 days to 22 December"); expect(said()).toContain("Only emails with exactly this subject are counted, 300 at most.");
     await click("button", /^Add/);
-    expect(asked.at(-1)).toMatchObject({ fn: "outcomes.add", args: { measure: "replyRate", value: 7.8, note: "From Gmail: 9 of 116 emails that arrived, 4 bounced, 30 days to 22 Dec" } });
+    expect(asked.at(-1)).toMatchObject({ fn: "outcomes.add", args: { measure: "replyRate", value: 7.8, source: "gmail", note: "From Gmail: 9 of 116 emails that arrived, 4 bounced, 30 days to 22 Dec" } });
   });
   test("Stop asks nothing more and proposes nothing; starting again keeps the pace", async () => {
     await show("coldEmail"); await click("button", "Count replies in Gmail"); await tick(5_000); await click("button", "Stop"); await tick(60_000);

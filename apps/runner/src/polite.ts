@@ -2,7 +2,7 @@
 // sent. In place of a page that stays closed, and of a form that isn't sent, visitors get a short page of the study's own, so they know to go back.
 import { text } from "@climbos/engine";
 import { robotsSay } from "@climbos/cloud/robots";
-import { fetchText, type Reach } from "./net.ts";
+import { fetchText, until, type Reach } from "./net.ts";
 
 /** Said when nobody could tell whether the site may be visited. That isn't a refusal, so a watch tries again. */
 export const UNSURE = "climbOS couldn’t read this site’s robots.txt, so it didn’t test it.";
@@ -11,15 +11,16 @@ export type Said = "yes" | "no" | "unknown";
 /** Reads each site's robots.txt once and answers for its pages. One for a whole test. */
 export class Manners {
   private sites = new Map<string, ReturnType<typeof fetchText>>();
-  constructor(private reach: Reach = {}) {}
-  /** Whether an address may be opened. "unknown" when its robots.txt couldn't be read, and then it isn't opened either. */
-  async may(address: string): Promise<Said> {
+  /** `seconds` is how long one robots.txt may take in all. */
+  constructor(private reach: Reach = {}, private seconds = 15) {}
+  /** Whether an address may be opened. "unknown" when its robots.txt couldn't be read, and then it isn't opened either. `signal` ends the wait, and the answer is still kept for whoever asks next. */
+  async may(address: string, signal?: AbortSignal): Promise<Said> {
     if (!URL.canParse(address)) return "unknown";
     const url = new URL(address);
     if (!/^https?:$/.test(url.protocol) || url.pathname === "/robots.txt") return "yes";
     let answer = this.sites.get(url.origin);
-    if (!answer) this.sites.set(url.origin, (answer = fetchText(`${url.origin}/robots.txt`, text.agents.desktop, { ...this.reach, may: undefined }, 500_000)));
-    return robotsSay(await answer, url.pathname + url.search);
+    if (!answer) this.sites.set(url.origin, (answer = fetchText(`${url.origin}/robots.txt`, text.agents.desktop, { ...this.reach, may: undefined }, 500_000, this.seconds)));
+    return robotsSay(await until(signal, answer), url.pathname + url.search);
   }
 }
 

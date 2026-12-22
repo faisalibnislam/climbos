@@ -1,4 +1,4 @@
-// What an import from a connected account puts into New test. It fills what a person could have typed or uploaded, and nothing typed is lost to an empty answer.
+// What an import from a connected account puts into New test. It fills what a person could have typed or uploaded. Nothing typed is lost to an empty answer, and nothing of an earlier import is left behind.
 import { cut } from "@climbos/cloud/cut";
 import { hostOf, KINDS, SERIES, webAddress } from "@climbos/engine";
 import type { Draft, DraftFile, DraftSubject } from "@/screens/app";
@@ -45,25 +45,33 @@ export const heldOf = (d: Draft, type: Type): DraftSubject => (d.subject?.type =
 /** How many of these emails a sequence has no room for. */
 export const leftOver = (d: Draft, type: Type, adding: number) => (type === "sequence" ? Math.max(0, heldOf(d, type).files.length + adding - SERIES.most) : 0);
 
-/** The change an import makes to the draft. `mails` are the emails as listed, in the order of `t.files`: an .eml's subject line and sender are read from there. */
+/**
+ * The change an import makes to the draft. `mails` are the emails as listed, in the order of `t.files`: an .eml's subject line and sender are read from there.
+ * What the last import filled goes first, wherever it is still exactly that, so two ads never mix. What the person typed or changed stays, unless this import has a value for it.
+ */
 export function intoDraft(d: Draft, type: Type, t: Taken, pictures: Stored[], mails: Mail[] = []): Partial<Draft> {
   const s = heldOf(d, type), series = type === "sequence", inbox = Boolean(KINDS[type]?.inbox) && !series, senders = mails.map((m) => senderOf(m.from));
-  // An earlier import's subject line, preview and sender belong to the email that now goes.
-  const swap = inbox && s.files.some(imported), fields = { ...s.fields }, title = swap ? "" : s.title;
-  if (swap) for (const k of ["preview", "fromName", "fromAddress"]) delete fields[k];
-  if (inbox) for (const [k, v] of Object.entries(senders[0] ?? {})) if (!fields[k]?.trim()) fields[k] = v;
-  for (const k of KNOWN[type] ?? []) if (t.fields[k]?.trim()) fields[k] = t.fields[k];
-  const named = t.title ?? (inbox && mails[0]?.subject !== NO_SUBJECT ? mails[0]?.subject : undefined);
+  // A sequence only gets more emails, so nothing of the earlier ones goes.
+  const old = (series ? undefined : s.filled) ?? {}, left = (now: string, was: string | undefined) => (now === was ? "" : now);
+  const fields = Object.fromEntries(Object.entries(s.fields ?? {}).filter(([k, v]) => old.fields?.[k] !== v)), put: Record<string, string> = {};
+  if (inbox) for (const [k, v] of Object.entries(senders[0] ?? {})) if (!fields[k]?.trim()) put[k] = v;
+  for (const k of KNOWN[type] ?? []) if (t.fields[k]?.trim()) put[k] = t.fields[k];
+  Object.assign(fields, put);
+  const title = left(s.title, old.title), named = title.trim() ? "" : cut(t.title ?? (inbox && mails[0] && mails[0].subject !== NO_SUBJECT ? mails[0].subject : ""), 200), text = t.text?.trim() ? t.text : "";
 
   const added = [...t.files, ...pictures].map(fileOf);
   const files = series ? [...s.files, ...added.map((f, n) => ({ ...f, ...(mails[n] && mails[n].subject !== NO_SUBJECT ? { subject: mails[n].subject } : {}), ...(senders[n]?.fromAddress ? { from: senders[n].fromAddress } : {}) }))].slice(0, SERIES.most)
     : inbox ? added : [...s.files.filter((f) => !imported(f)), ...added];
 
-  const opens = webAddress(fields.finalUrl ?? ""), sender = senders[0]?.fromAddress ?? "";
-  const site = d.address.trim() ? "" : opens ? `https://${hostOf(opens)}` : sender && !PUBLIC_MAIL.test(sender) ? senderSite(sender) : "";
+  // The website is the whole draft's. In a campaign it is the page the ad opens, so its emails leave it alone.
+  const mayClear = !(series && d.campaign), address = mayClear ? left(d.address, d.filledAddress) : d.address, opens = webAddress(fields.finalUrl ?? ""), sender = senders[0]?.fromAddress ?? "";
+  const site = address.trim() ? "" : opens ? `https://${hostOf(opens)}` : sender && !PUBLIC_MAIL.test(sender) ? senderSite(sender) : "";
+  const { filled: _, fields: __, ...rest } = s;
   return {
-    subject: { ...s, title: title.trim() ? title : cut(named ?? title, 200), text: t.text?.trim() ? t.text : s.text, files, ...(Object.keys(fields).length ? { fields } : {}), origin: t.origin },
-    ...(site ? { address: site } : {}),
+    subject: { ...rest, title: named || title, text: text || left(s.text, old.text), files, ...(Object.keys(fields).length ? { fields } : {}), origin: t.origin,
+      ...(series ? {} : { filled: { ...(named ? { title: named } : {}), ...(text ? { text } : {}), ...(Object.keys(put).length ? { fields: put } : {}) } }) },
+    ...((site || address) !== d.address ? { address: site || address } : {}),
+    ...(mayClear || site ? { filledAddress: site || undefined } : {}),
   };
 }
 

@@ -154,6 +154,38 @@ async function versions(t: T, team: Id<"teams">, sides: More[], relation: "versi
   return uuids;
 }
 
+describe("a fetched result", () => {
+  const rate = (t: T, who: Who, uuid: string, value: number, more: { source?: "googleAds" | "meta" | "gmail"; measure?: "clickRate" | "conversionRate"; note?: string } = {}) => t.mutation(i.outcomes.add, { ...who, uuid, measure: "clickRate", value, note: `From Google Ads: ${value}`, ...more });
+  const rows = async (t: T, who: Who, uuid: string) => (await t.query(i.outcomes.forRun, { ...who, uuid })).outcomes.map((o) => [o.measure, o.value, o.source]);
+  test("takes the place of the same rate from the same account, and of nothing else", async () => {
+    const t = start(), ann = await join(t, "ann@example.com"), [a, b] = await pair(t, ann.team, [80, 60]), source = "googleAds" as const;
+    await rate(t, ann, a, 4, { source }); await rate(t, ann, a, 9); await rate(t, ann, a, 3, { source: "meta" }); await rate(t, ann, a, 14, { source, measure: "conversionRate" }); await rate(t, ann, b, 1, { source });
+    vi.setSystemTime(Date.now() + 86_400_000); await rate(t, ann, a, 5, { source });
+    expect((await rows(t, ann, a)).sort()).toEqual([["clickRate", 3, "meta"], ["clickRate", 5, source], ["clickRate", 9, null], ["conversionRate", 14, source]]);
+    expect((await t.query(i.outcomes.forRun, { ...ann, uuid: a })).outcomes.find((o) => o.value === 5)).toMatchObject({ note: "From Google Ads: 5", at: Date.now() });
+    expect(await rows(t, ann, b)).toEqual([["clickRate", 1, source]]);
+    // A typed one never takes a place, whatever its note says.
+    await rate(t, ann, a, 6); expect(await rows(t, ann, a)).toHaveLength(5);
+  });
+  test("can be fetched again on a full report", async () => {
+    const t = start(), ann = await join(t, "ann@example.com"), [a] = await pair(t, ann.team, [80, 60]);
+    await rate(t, ann, a, 4, { source: "googleAds" }); for (let k = 0; k < 49; k++) await rate(t, ann, a, 9);
+    expect(await code(rate(t, ann, a, 9))).toBe("invalid"); expect(await code(rate(t, ann, a, 9, { source: "meta" }))).toBe("invalid");
+    expect(await code(rate(t, ann, a, 5, { source: "googleAds" }))).toBe("ok"); expect(await rows(t, ann, a)).toHaveLength(50);
+  });
+  test("may be fetched again by any Member, who can't touch what someone else typed; a Viewer can't", async () => {
+    const t = start(), ann = await join(t, "ann@example.com"), me = await add(t, ann, "me@example.com", "member"), vi_ = await add(t, ann, "vi@example.com", "viewer"), [a] = await pair(t, ann.team, [80, 60]);
+    const typed = await rate(t, ann, a, 9); await rate(t, ann, a, 4, { source: "googleAds" });
+    expect(await code(rate(t, vi_, a, 5, { source: "googleAds" }))).toBe("forbidden"); await rate(t, me, a, 5, { source: "googleAds" });
+    expect((await t.query(i.outcomes.forRun, { ...me, uuid: a })).outcomes.map((o) => [o.value, o.mine])).toEqual(expect.arrayContaining([[9, false], [5, true]])); expect(await rows(t, me, a)).toHaveLength(2);
+    expect(await code(t.mutation(i.outcomes.remove, { ...me, id: typed }))).toBe("forbidden");
+  });
+  test("is a rate: a winner has no source", async () => {
+    const t = start(), ann = await join(t, "ann@example.com"), [a] = await pair(t, ann.team, [80, 60]);
+    expect(await code(t.mutation(i.outcomes.add, { ...ann, uuid: a, measure: "winner", winnerSide: 0, note: "", source: "googleAds" }))).toBe("invalid");
+  });
+});
+
 describe("real results by test type", () => {
   test("a result keeps the type, the model and the simulated share of that moment", async () => {
     const t = start(), owner = await join(t, "ann@example.com");

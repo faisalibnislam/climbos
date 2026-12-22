@@ -321,7 +321,7 @@ describe("a Page's own posts", () => {
     const { t, at } = await ready(), today = new Date().toISOString().slice(0, 10);
     expect(await t.action(internal.meta.results, { ...at, ad: "5001_101", page: "5001", days: 7 })).toEqual({
       from: "2026-12-01", to: today, proposals: [{ measure: "engagementRate", value: 4, counts: "80 of 2,000 times shown" }],
-      notes: ["Engagements are clicks anywhere on the post. Likes, comments and shares aren’t counted.", "Meta counts a post from the day it went out until now, whichever days you choose. Days are in UTC."],
+      notes: ["Engagements are clicks anywhere on the post. Likes, comments and shares aren’t counted.", "Meta counts a post from the day it went out until now. Days are in UTC."],
     });
     expect(asked(sent.at(-1)!).get("metric")).toBe("post_media_view,post_clicks");
     expect(bearers()).toEqual(["fake-meta-long", "fake-page-5001", "fake-page-5001"]);

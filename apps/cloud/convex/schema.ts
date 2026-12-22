@@ -364,6 +364,7 @@ export default defineSchema({
     note: v.string(), by: v.id("users"), at: v.number(),
     /** The compared test's pair, copied from its run so the score doesn't load the run. */ pair: v.optional(v.string()),
     /** Copied from the run when the result was added: its type ("website" for a run without one) and the model. Older rows have neither. */ subject: v.optional(v.string()), model: v.optional(v.string()),
+    /** The kind of account a rate was fetched from. The next one from there takes its place. Missing when someone typed it. */ source: v.optional(provider),
     /** For a rate: the simulated people's own share, in percent, when the run had its counts. */ sim: v.optional(v.number()),
     /** For a winner: what every side had when it was added, once all were over, so the score doesn't open the tests. Older rows go by their runs. */
     sides: v.optional(v.array(v.object({ side: v.number(), subject: v.optional(v.string()), score: v.optional(v.number()), signals: v.optional(signals) }))),

@@ -29,12 +29,26 @@ type Speed = { load: number | null; fcp: number | null; lcp: number | null; cls:
 /** Checks a website at an address. The engine hands it the whole setup; pass it `setup.url`. */
 export type SiteAuditor = (url: string, progress: (text: string) => void, signal: AbortSignal) => ReturnType<Auditor>;
 
+/** Ends the test before anyone is played when the site turns visits away, or when nobody can tell. */
+const refused = (said: Said) => { if (said !== "yes") throw new Error(said === "no" ? REFUSES : UNSURE); };
+/** The same for the page a browser has just opened: closed by robots.txt after a redirect, refused by the server, or a check for robots. */
+async function turnedAway(b: CloudBrowser) {
+  refused(b.said);
+  if ([401, 403, 429].includes(b.status) || robotCheck(`${(await b.state()).title}\n${await b.text()}`, b.tab.frames().map((f) => f.url()))) refused("no");
+}
+/** Asks a site that isn't the team's own again, for a test that goes on after a restart. A page that only doesn't open is left to the visits, as it always is. */
+export async function stillWelcome(engine: Engine, proxy: Proxy, manners: Manners, url: string, signal: AbortSignal): Promise<void> {
+  refused(await manners.may(url, signal));
+  try {
+    const b = await CloudBrowser.open(engine, "desktop", "none", proxy, signal, null, undefined, undefined, undefined, manners);
+    try { await b.open(url); await turnedAway(b); } finally { await b.close(); }
+  } catch (e) { signal.throwIfAborted(); if (!(e instanceof CannotOpen)) throw e; }
+}
+
 /** `manners` is for a site that isn't the team's own, and `translated` for a page checked for its language. */
 export const auditor = (engine: Engine, proxy: Proxy, from: Reach = {}, signIn: string | null = null, maxPages = USUAL_PAGES, speedKey = process.env.CRUX_KEY, o: { manners?: Manners; translated?: Setup["translated"] } = {}): SiteAuditor => async (url, progress, signal) => {
-  const { manners, translated } = o, reach: Reach = manners ? { ...from, may: (at) => manners.may(at) } : from, langs = new Map<string, string | null>();
-  /** Ends the test before anyone is played when the site turns visits away, or when nobody can tell. */
-  const refused = (said: Said) => { if (said !== "yes") throw new Error(said === "no" ? REFUSES : UNSURE); };
-  if (manners) refused(await manners.may(url));
+  const { manners, translated } = o, reach: Reach = { ...from, signal, ...(manners ? { may: (at: string) => manners.may(at, signal) } : {}) }, langs = new Map<string, string | null>();
+  if (manners) refused(await manners.may(url, signal));
   const open = (device: "desktop" | "phone") => (manners ? CloudBrowser.open(engine, device, "none", proxy, signal, signIn, undefined, undefined, undefined, manners) : CloudBrowser.open(engine, device, "none", proxy, signal, signIn));
   const desktop = await open("desktop"), phone = await open("phone"), lang = async (at: string) => { if (translated) langs.set(at, await desktop.run<string>("return document.documentElement.lang")); };
   const most = pagesOf(maxPages), speed: PageSpeed[] = [];
@@ -42,10 +56,7 @@ export const auditor = (engine: Engine, proxy: Proxy, from: Reach = {}, signIn: 
   try {
     progress("Opening the home page");
     const seconds = await desktop.open(url);
-    if (manners) {
-      refused(desktop.said);
-      if ([401, 403, 429].includes(desktop.status) || robotCheck(`${(await desktop.state()).title}\n${await desktop.text()}`, desktop.tab.frames().map((f) => f.url()))) refused("no");
-    }
+    if (manners) await turnedAway(desktop);
     if (desktop.status >= 400) throw new CannotOpen(desktop.status === 403 || desktop.status === 429 ? `The server refused the visit (error ${desktop.status}). It may block automated browsers.` : `The server answered with error ${desktop.status}.`);
     const homeDesktop = (await desktop.picture()).jpeg, home = await desktop.measure<Measured>();
     if (!home) throw new CannotOpen("The page couldn’t be read.");
@@ -72,7 +83,7 @@ export const auditor = (engine: Engine, proxy: Proxy, from: Reach = {}, signIn: 
       if (!next) break;
       tried.push(next);
       signal.throwIfAborted();
-      if (manners && (await manners.may(next)) !== "yes") continue;
+      if (manners && (await manners.may(next, signal)) !== "yes") continue;
       const path = new URL(next).pathname;
       progress(most > USUAL_PAGES ? `Checking ${path} (${measured.length + 1} of up to ${most})` : `Checking ${path}`);
       // Each page has its own time, so the crawl's end can't be passed by much.
