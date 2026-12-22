@@ -9,7 +9,7 @@ import { withToken } from "./connections";
 import { cut } from "./cut";
 import { bag, countOf, list as listOf, oneLine, read, short, str, type Bag } from "./fromAds";
 import { DAY, fail, fromB64, text } from "./lib";
-import { ask, READS, taken, type Asker, type Taken } from "./providers";
+import { READS, taken, type Asker, type Taken } from "./providers";
 import { MAX_SIZE, SERIES } from "./uploads";
 
 export type Box = "drafts" | "sent" | "received";
@@ -212,8 +212,8 @@ const at = { token: v.string(), team: v.id("teams"), id: v.id("connections") }, 
 type At = { token: string; team: Id<"teams">; id: Id<"connections"> };
 /** Asks as the mailbox's own person. Anyone else is refused before a request. */
 async function asker(ctx: ActionCtx, a: At): Promise<{ by: Asker; subject: string }> {
-  const { access, row } = await withToken(ctx, { token: a.token, team: a.team, id: a.id, provider: "gmail" });
-  return { by: (url, init) => ask(url, { ...init, token: access }), subject: row.subject };
+  const { ask, row } = await withToken(ctx, { token: a.token, team: a.team, id: a.id, provider: "gmail" });
+  return { by: ask, subject: row.subject };
 }
 
 export const list = internalAction({

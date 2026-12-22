@@ -358,6 +358,12 @@ describe("through a connection", () => {
     expect((await problem(t.action(internal.gmail.list, { ...at, token: people[0]!.token, box: "sent" }))).message).toBe("Only the person who connected this mailbox can open it.");
     expect(sent).toEqual([]);
   });
+  test("a 401 on the way ends the connection", async () => {
+    const { t, at } = await ready();
+    instead.push(null, reply({ error: { code: 401, status: "UNAUTHENTICATED" } }, 401));
+    expect((await problem(t.action(internal.gmail.list, { ...at, box: "sent" }))).code).toBe("ended");
+    expect(await t.run(async (c) => (await c.db.get(at.id))?.ended)).toBeTruthy();
+  });
   test("a file isn't left behind when it can't be kept", async () => {
     const { t, owner, at } = await ready();
     // The person signs out while the email is on its way.
