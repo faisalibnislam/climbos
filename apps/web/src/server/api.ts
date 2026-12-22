@@ -22,6 +22,8 @@ export const shape = (r: Summary) => ({
 const all = (w: Who) => ({ token: w.token, team: null });
 
 export async function start(w: Who, input: StartInput, key?: string) {
+  // Left out in silence, it would be a test with a group, on the team's credit.
+  if (input.panel !== undefined) throw new CloudError("invalid", "Panel tests start in climbOS, not here. Leave panel out.");
   const t = await startTest({ ...all(w), source: w.source, key }, input, await cloud("models.ofTeam", all(w)));
   return { ...shape(t), ...(t.note ? { note: t.note } : {}) };
 }

@@ -324,7 +324,8 @@ async function panelOf(who: Who, id: string, host: string) {
   if (p.host !== host) return bad("This panel belongs to another website.");
   const all = readPeople(p.people);
   if (!all.length) return bad("This panel’s people can’t be read. Retire it and make a new one.");
-  return { id: "panel", name: p.name, people: all, remembers: p.remembers };
+  // Each panel is an audience of its own, so a new one is never compared with the one it replaced.
+  return { id: `panel:${id}`, name: p.name, people: all, remembers: p.remembers };
 }
 /**
  * `resolved` is a subject read already, or a stand-in when only the free checks are wanted; its caller also splits the limit.

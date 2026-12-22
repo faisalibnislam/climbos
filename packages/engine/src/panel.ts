@@ -100,12 +100,12 @@ export const panelCss = `${tableCss}${wideCss}`;
 export function panelFigures(before: Run, after: Run, from?: FaceSource): string {
   const c = panelChange(before, after);
   if (!c) return "";
-  const kind = kindOf(after.setup), it = hiddenAs(kind), again = noticedAgain(kind), n = c.people, pair = (name: string, a: string, b: string) => `<tr><th>${name}</th><td>${a}</td><td>${b}</td></tr>`;
+  const kind = kindOf(after.setup), other = before.setup.mode !== after.setup.mode || before.setup.task !== after.setup.task, it = hiddenAs(kind), again = noticedAgain(kind), n = c.people, pair = (name: string, a: string, b: string) => `<tr><th>${name}</th><td>${a}</td><td>${b}</td></tr>`;
   const sums = pair("Trust, out of 5", one(c.trust[0]), one(c.trust[1])) + pair("Would act now", `${c.would[0]} of ${n}`, `${c.would[1]} of ${n}`);
   const people = c.rows.map((r) => {
     const cell = (at: 0 | 1) => `Ease ${r.ease[at]}, trust ${r.trust[at]}<small>${e(title("intent", r.intent[at]))}</small>`;
     return pair(`<span class=rf-who>${portrait(r.persona, from, "rf-small-face")}<span>${e(r.persona.name)}</span></span>`, cell(0), cell(1));
   }).join("");
   return block("Since last time", `${c.easier} of ${n} found it easier, ${c.harder} harder. Only people who ${it ? `noticed the ${it}` : "finished"} both times are counted.`,
-    `<div class=rf-wide><table class="rf-table rf-many"><tr><th></th><th>Then</th><th>Now</th></tr>${sums}${people}</table></div>${again ? `<p class=rf-note>${e(again)}</p>` : ""}<p class=rf-note>${e(kind.caveat ?? "Good for finding problems, not for predicting sales or sign-ups.")}</p>`);
+    `<div class=rf-wide><table class="rf-table rf-many"><tr><th></th><th>Then</th><th>Now</th></tr>${sums}${people}</table></div>${other ? "<p class=rf-note>People were told something else last time, so some of the change can come from that.</p>" : ""}${again ? `<p class=rf-note>${e(again)}</p>` : ""}<p class=rf-note>${e(kind.caveat ?? "Good for finding problems, not for predicting sales or sign-ups.")}</p>`);
 }

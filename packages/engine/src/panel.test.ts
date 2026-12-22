@@ -204,6 +204,12 @@ describe("a panel's figures in a report", () => {
     for (const kind of [undefined, E.KINDS.newsletter, E.KINDS.profile, E.KINDS.prototype]) expect(E.noticedAgain(kind)).toBeNull();
     expect(E.panelFigures(before, after)).not.toContain("be compared with a first test");
   });
+  it("say when the task or what people were told was different", () => {
+    const NOTE = "People were told something else last time, so some of the change can come from that.", then = (o: Partial<E.Setup>) => E.panelFigures({ ...before, setup: { ...before.setup, ...o } }, after);
+    expect(then({})).not.toContain(NOTE);
+    expect(then({ mode: run.setup.mode === "blind" ? "motivation" : "blind" })).toContain(NOTE);
+    expect(then({ task: "Find something else" })).toContain(NOTE);
+  });
   it("count who remembers an earlier visit", () => {
     expect(E.remembering({ ...run.setup, remembers: { [run.setup.personas[0]!.id]: [LINE], someone: [LINE] } })).toBe(1);
     expect(E.remembering({ ...run.setup, remembers: {} })).toBe(0);

@@ -13,6 +13,7 @@ const { audiencesOf, prepare, retest, startAudiences, startTest } = await import
 const { createPanel, panelRemembers } = await import("./panel");
 const { exportHtml, textsOf } = await import("./report");
 const { cloud, CloudError } = await import("./cloud");
+const { earlierOf } = await import("@climbos/cloud/same");
 const { builtIn, estimate } = await import("@climbos/engine");
 const example = (await import("@climbos/engine/shared/examples.json", { with: { type: "json" } })).default as unknown as { run: Run; previous: Run };
 
@@ -33,6 +34,8 @@ beforeEach(() => {
     if (name === "panels.start") return panel;
     if (name === "panels.create") { if (viewer) throw new CloudError("forbidden", "Viewers can’t do this."); return "p1"; }
     if (name === "panels.previous") return earlier;
+    if (name === "keys.touch") return null;
+    if (name === "credits.balance") return { balance: 5 * DOLLAR, held: 0 };
     if (name === "models.ofTeam") return { team: "team1", use: start.use };
     if (name === "runs.create") return { uuid: args.uuid, status: "queued" };
     if (name === "runs.get") return runs[String(args.uuid)];
@@ -77,7 +80,7 @@ describe("starting a test with the panel", () => {
     panel.remembers = { [six[0]!.id]: ["On 2 December 2026 you saw the website larkfield.example."] };
     await go({ set: "built-in-2", count: 2 });
     const sent = called("runs.create")[0]!.args, setup = setupSent();
-    expect(sent).toMatchObject({ panel: "p1", host: "larkfield.example", visitors: 6, audience: { set: "panel", name: "Regulars" } });
+    expect(sent).toMatchObject({ panel: "p1", host: "larkfield.example", visitors: 6, audience: { set: "panel:p1", name: "Regulars" } });
     expect(setup.personas).toEqual(six);
     expect(setup.remembers).toEqual(panel.remembers);
     expect(setup.quick).toBeUndefined();
@@ -92,6 +95,14 @@ describe("starting a test with the panel", () => {
     expect(setupSent()).not.toHaveProperty("remembers");
     expect(called("runs.create")[0]!.args).not.toHaveProperty("panel");
     expect(called("panels.start")).toEqual([]);
+  });
+  test("a new panel of the website is another audience, so its tests don’t follow the old one’s", async () => {
+    await go(); await go({ panel: "p2" });
+    const [old, fresh] = called("runs.create").map((c) => c.args.audience as { set: string });
+    expect([old!.set, fresh!.set]).toEqual(["panel:p1", "panel:p2"]);
+    const run = (uuid: string, date: number, audience: { set: string }) => ({ uuid, date, audience, host: "larkfield.example", status: "finished" });
+    expect(earlierOf(run("c", 3, fresh!), [run("b", 2, old!), run("a", 1, fresh!)])?.uuid).toBe("a");
+    expect(earlierOf(run("c", 3, fresh!), [run("b", 2, old!)])).toBeUndefined();
   });
   test("a page for the website is played by it too", async () => {
     await go({ subject: { type: "page", title: "Spring sale", text: "Hello", files: [], fields: {} } });
@@ -114,6 +125,19 @@ describe("starting a test with the panel", () => {
     expect(await failure(go({ url: "https://other.example" }))).toBe("This panel belongs to another website.");
     panel.people = "[]";
     expect(await failure(go())).toBe("This panel’s people can’t be read. Retire it and make a new one.");
+    expect(called("runs.create")).toEqual([]);
+  });
+});
+
+describe("the API and the connected chat apps", () => {
+  const NO = "Panel tests start in climbOS, not here. Leave panel out.", post = (path: string, body: object) => new Request(`https://climbos.test${path}`, { method: "POST", headers: { authorization: `Bearer cos_live_${"a".repeat(43)}`, "content-type": "application/json", accept: "application/json, text/event-stream" }, body: JSON.stringify(body) });
+  test("refuse a panel instead of testing with a group", async () => {
+    const v1 = await import("@/app/api/v1/[...path]/route"), mcp = await import("@/app/api/mcp/route");
+    const answer = await v1.POST(post("/api/v1/tests", { url, panel: "p1" }), { params: Promise.resolve({ path: ["tests"] }) });
+    expect(answer.status).toBe(400);
+    expect(await answer.text()).toContain(NO);
+    const said = await (await mcp.POST(post("/api/mcp", { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "start_test", arguments: { url, panel: "p1" } } }))).text();
+    expect(said).toContain(NO);
     expect(called("runs.create")).toEqual([]);
   });
 });
