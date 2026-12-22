@@ -1,4 +1,4 @@
-import { KINDS, type Asked, type Device, type DocSheet, type Kind, type OtherItem, type Shown, type Subject } from "@climbos/engine";
+import { KINDS, type Asked, type Device, type Kind, type OtherItem, type Shown, type Subject } from "@climbos/engine";
 import type { Email } from "@climbos/email";
 import { articleScene } from "./article.ts";
 import { boardScene } from "./board.ts";
@@ -20,6 +20,7 @@ export { bankBoard, boardOf, fitBoard } from "./board-bank.ts";
 export { docFacts, docOf, firstLine, textsOf } from "./doc-files.ts";
 export { isOle, isPdf, MOST_PACKED_PICTURE, MOST_PART, MOST_PARTS, MOST_UNPACKED, officeInfo, officeRefusal, wanted, zipParts, type OfficeInfo, type ZipPart } from "./office.ts";
 export { feedBank, feedPosition } from "./feed.ts";
+export { DRAWINGS } from "./feed-art.ts";
 export { fillers, type Filler } from "./fillers.ts";
 export { cueAt, cuesOf, framesOf, frameTimes, speechOf, videoInfo, videoRefusal, videoSize, VIDEO_MIMES, type Cue } from "./media.ts";
 export { PAGE_PICTURE, PAGE_PIXELS, PAGE_WIDTHS } from "./page.ts";
@@ -54,11 +55,10 @@ export type Scene = { html: string; files: Map<string, SceneFile>; read?: string
 /** What a scene needs to know beyond the subject and its files. `place` is the tested post's or item's row for this reader (boardPlace in the engine), and `others` what stands around it on a shelf. `emails` are a sequence's, in order. `turn` is which support exchange this reader gets (exchangeFor), and `asked` what the assistant answered them. */
 export type SceneOptions = { place?: number; others?: OtherItem[]; emails?: Email[]; turn?: number; asked?: Asked };
 
-/** Paper, over sheets that are ready when a kind has no file to read. */
-const onPaper: (subject: Subject, files: SceneFile[], device: Device, sheets: DocSheet[]) => Scene = paperScene;
 /** `turn` is which of the test's people is looking, counted from 0, and `place` the tested job post's row, from 1. */
 const DRAWN: Record<Exclude<NonNullable<Kind["scene"]>, "shelf">, (subject: Subject, files: SceneFile[], device: Device, turn: number, place: number) => Scene> = {
-  feed: feedScene, article: articleScene, profile: profileScene, screens: screensScene, slides: slidesScene, paper: paperScene,
+  feed: feedScene, article: articleScene, profile: profileScene, screens: screensScene, slides: slidesScene,
+  paper: (subject, files, device) => paperScene(subject, files, device),
   board: (subject, _files, device, _turn, place) => boardScene(subject, device, place),
 };
 
@@ -70,7 +70,7 @@ export function scene(subject: Subject, given: SceneFile[], device: Device, emai
   const kind = KINDS[subject.type], own = kind?.scene;
   if (own === "shelf") return shelfScene(subject, files, device, o?.place ?? 1, o?.others);
   if (subject.type === "sequence") return seriesScene(subject, files, device, o?.emails ?? []);
-  if (own === "paper" && (kind?.rotates || subject.type === "brandVoice")) return onPaper(subject, files, device, sheetsFor(subject, o));
+  if (own === "paper" && (kind?.rotates || subject.type === "brandVoice")) return paperScene(subject, files, device, sheetsFor(subject, o));
   if (own) return DRAWN[own](subject, files, device, shown?.turn ?? 0, o?.place ?? 1);
   const inbox = kind?.inbox;
   return inbox ? inboxScene(subject, files, device, email ?? plain(subject), inbox) : pageScene(subject, files, device);

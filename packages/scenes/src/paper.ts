@@ -1,4 +1,4 @@
-import { PAPER, type Device, type Subject } from "@climbos/engine";
+import { PAPER, type Device, type DocSheet, type Subject } from "@climbos/engine";
 import type { Scene, SceneFile } from "./index.ts";
 import { sheetsScene } from "./sheet.ts";
 
@@ -11,8 +11,8 @@ aside [aria-current]{background:#eef1f5;color:#1d1f23}
 `;
 const PHONE = ".sheet:not(:has(>.drawn)){padding:20px 18px}\n";
 
-/** A proposal or a short document, one page after another, with its contents. */
-export const paperScene = (subject: Subject, files: SceneFile[], device: Device): Scene => sheetsScene(subject, files, {
+/** A proposal or a short document, one page after another, with its contents. `sheets` are pages that are ready, drawn in place of what the subject holds. */
+export const paperScene = (subject: Subject, files: SceneFile[], device: Device, sheets?: DocSheet[]): Scene => sheetsScene(subject, files, {
   noun: "page", thing: "document", at: (n) => (n === 1 ? PAPER.first : `${PAPER.page}${n}`), list: PAPER.contents, listName: "Contents", previous: "Previous page", next: "Next page",
   phone: device === "phone", beside: device === "desktop", css: device === "phone" ? CSS + PHONE : CSS,
-});
+}, sheets);

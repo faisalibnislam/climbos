@@ -164,9 +164,9 @@ const OWN: Links = { ...FEED, slide: (n) => `${FEED.slide}${n}` };
 /** A made-up post answers every tap as the tested one does, under a path of its own. */
 const linksTo = (path: string): Links => ({ more: path, go: `${path}/go`, watch: `${path}/watch`, sound: `${path}/sound`, like: `${path}/like`, comment: `${path}/comment`, sent: `${path}/comment/sent`, share: `${path}/share`, hide: `${path}/hide`, profile: `${path}/profile`, slide: (n) => `${path}/slide/${n}` });
 
-const clock = (seconds: number) => { const s = Math.round(seconds); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; };
+export const clock = (seconds: number) => { const s = Math.round(seconds); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; };
 /** Without characters nobody sees and halves of broken ones. Line breaks stay. */
-const clean = (text: string) => text.replace(/\r\n?/g, "\n").replace(/(?![\n\t])\p{Cc}|\p{Cs}/gu, "");
+export const clean = (text: string) => text.replace(/\r\n?/g, "\n").replace(/(?![\n\t])\p{Cc}|\p{Cs}/gu, "");
 /** The most lines of a post that show before “more”, so one made of empty lines doesn't push the feed away. */
 const MOST_LINES = 8;
 /** What shows of a text in the feed, and whether that is less than all of it. */

@@ -37,10 +37,10 @@ export function mulberry32(seed: number): () => number {
 
 const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
 
-/** `n` other emails for this seed, in list order: never two from one sender, never one with the tested subject (`avoid`), 5 of them unread. */
-export function fillers(seed: string, inbox: InboxType, n = INBOX_OTHERS, avoid = ""): Filler[] {
+/** `n` other emails for this seed, in list order: never two from one sender, never one with the tested subject (`avoid`), 5 of them unread. Those from an address in `shown` are left out, which can leave fewer than `n`. */
+export function fillers(seed: string, inbox: InboxType, n = INBOX_OTHERS, avoid = "", shown: string[] = []): Filler[] {
   const rand = mulberry32(hash(`${inbox}:${seed}`));
-  const pool = POOL[inbox].filter((f) => !avoid.trim() || !same(f.subject, avoid));
+  const pool = POOL[inbox].filter((f) => (!avoid.trim() || !same(f.subject, avoid)) && !shown.includes(f.address));
   for (let i = pool.length - 1; i > 0; i--) {
     const j = Math.floor(rand() * (i + 1));
     [pool[i], pool[j]] = [pool[j]!, pool[i]!];

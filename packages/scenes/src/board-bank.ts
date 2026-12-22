@@ -54,7 +54,7 @@ const LEGAL_AGE = /\b(?:(?:minimum age(?: of| is)?|aged?|over|at least)(?:[: ]+)
 const picks = (text: string) => WANTED.test(text.replace(/\s+/g, " ").replace(LEGAL_AGE, " "));
 /** Whether a post is in English: other languages have words that look like these and mean something else ("men" is "but" in Norwegian). */
 const ENGLISH = new Set(["the", "and", "you", "your", "our", "with", "are", "this", "have"]);
-const inEnglish = (text: string) => { const all = text.toLowerCase().match(/\p{L}+/gu) ?? []; return all.filter((w) => ENGLISH.has(w)).length >= all.length * 0.03; };
+export const inEnglish = (text: string) => { const all = text.toLowerCase().match(/\p{L}+/gu) ?? []; return all.filter((w) => ENGLISH.has(w)).length >= all.length * 0.03; };
 /** "Female carer": a title that names who should do the job. */
 const sexed = (title: string) => new RegExp(String.raw`\b(?:fe)?male\b|\b(?:lady|man|woman)\b(?!['’])`, "i").test(title) && looksLikeJob(title);
 /** Whether two texts are the same but for spaces and capitals. */
@@ -102,7 +102,7 @@ function usable(job: string, company: string, most: number, named: string): stri
 
 const AMOUNT = /\d{1,3}(?:(?:,\d{2})+,\d{3}|(?:([., '’\u00a0\u202f])\d{3})+)(?:[.,]\d{2}(?!\d))?|\d+(?:[.,]\d{1,2})?/g;
 /** A pay near this one, written the same way: its marks between the thousands, Indian ones too, and its decimals. */
-const near = (pay: string, by: number) => pay.replace(AMOUNT, (t, mark: string | undefined) => {
+export const near = (pay: string, by: number) => pay.replace(AMOUNT, (t, mark: string | undefined) => {
   const n = amountOf(t) * by, indian = /^\d{1,2}(?:,\d{2})+,/.test(t) || (/₹|\binr\b|\brs\b/i.test(pay) && mark === ",");
   const step = n >= 1e6 ? 1e4 : n >= 1e5 ? 5000 : n >= 1e4 ? 500 : 50;
   if (indian || mark) return String(Math.round(n / step) * step).replace(indian ? /\B(?=(?:\d{2})*\d{3}$)/g : /\B(?=(?:\d{3})+$)/g, indian ? "," : mark!);
