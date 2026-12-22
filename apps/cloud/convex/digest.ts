@@ -7,6 +7,7 @@ import { internalMutation, internalQuery, type MutationCtx } from "./_generated/
 import { person } from "./access";
 import { budget, some } from "./bodies";
 import { DAY } from "./lib";
+import { button, letter, list, p, quiet, small } from "./letters";
 import { send } from "./mail";
 import { earlierOf } from "./same";
 
@@ -20,7 +21,6 @@ export type Moved = { host: string; before: number; after: number; uuid: string 
 export type Seen = { host: string; title: string; severity: string };
 export type Week = { team: string; moved: Moved[]; fresh: Seen[]; fixed: Seen[]; /** Some older tests were too much to read, so a moved grade may be missing. */ cut?: boolean };
 
-const esc = (s: string) => s.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;");
 const round = (n: number) => Math.round(n);
 const sign = (d: number) => (d > 0 ? `+${d}` : String(d));
 
@@ -37,12 +37,14 @@ export function digestOf(w: Week, base = site()): { subject: string; text: strin
   const subject = `${w.team}: your week in climbOS (${counts})`;
   const foot = `Open the dashboard: ${base}/app/projects?view=dashboard\nStop these emails in Settings > Account: ${base}/app/settings/account`;
   const text = `${w.team}, the last seven days.\n\n${parts.filter(([, l]) => l.length).map(([h, l]) => `${h}\n${l.map((x) => `- ${x}`).join("\n")}`).join("\n\n")}\n\nGrades are from simulated visitors. Moves of ${NOISE} points or fewer are left out as normal variation.${w.cut ? ` ${CUT}` : ""}\n\n${foot}`;
-  const list = (items: string[]) => `<ul style="margin:6px 0 18px;padding-left:20px">${items.map((x) => `<li style="margin:4px 0">${x}</li>`).join("")}</ul>`;
-  const html = `<div style="font:15px/1.5 -apple-system,Segoe UI,Inter,sans-serif;color:#161815;max-width:560px"><p style="margin:0 0 16px"><b>${esc(w.team)}</b>, the last seven days.</p>`
-    + (moved.length ? `<h3 style="font-size:15px;margin:0">Grades that moved</h3>${list([...moved.map((m) => `<a href="${esc(base)}/app/tests/${esc(m.uuid)}" style="color:#4d6043">${esc(m.host)}</a>: <span style="font-variant-numeric:tabular-nums">${round(m.before)} → <b>${round(m.after)}</b> (${sign(round(m.after) - round(m.before))})</span>`), ...more(w.moved, moved)])}` : "")
-    + (fresh.length ? `<h3 style="font-size:15px;margin:0">New problems</h3>${list([...fresh.map((p) => `${esc(p.host)}: ${esc(p.title)} <span style="color:#62635f">(${esc(p.severity)})</span>`), ...more(w.fresh, fresh)])}` : "")
-    + (fixed.length ? `<h3 style="font-size:15px;margin:0">Fixed problems</h3>${list([...fixed.map((p) => `${esc(p.host)}: ${esc(p.title)}`), ...more(w.fixed, fixed)])}` : "")
-    + `<p style="color:#62635f;font-size:13px">Grades are from simulated visitors. Moves of ${NOISE} points or fewer are left out as normal variation.${w.cut ? ` ${CUT}` : ""}</p><p style="font-size:13px"><a href="${esc(base)}/app/projects?view=dashboard" style="color:#4d6043">Open the dashboard</a> · <a href="${esc(base)}/app/settings/account" style="color:#62635f">Stop these emails</a></p></div>`;
+  const rest = (all: unknown[], shown: unknown[]) => more(all, shown).map((text) => ({ text }));
+  const html = letter({ title: "Your week in climbOS", art: "week", peek: `${w.team}: ${counts}`,
+    body: p(`${w.team}, the last seven days.`)
+      + list("Grades that moved", [...moved.map((m) => { const d = round(m.after) - round(m.before); return { text: m.host, href: `${base}/app/tests/${m.uuid}`, side: `${round(m.before)} → ${round(m.after)} (${sign(d)})`, tone: d < 0 ? "bad" as const : "good" as const }; }), ...rest(w.moved, moved)])
+      + list("New problems", [...fresh.map((x) => ({ text: `${x.host}: ${x.title}`, side: x.severity, ...(x.severity === "critical" ? { tone: "bad" as const } : {}) })), ...rest(w.fresh, fresh)])
+      + list("Fixed problems", [...fixed.map((x) => ({ text: `${x.host}: ${x.title}` })), ...rest(w.fixed, fixed)])
+      + button("Open the dashboard", `${base}/app/projects?view=dashboard`) + small(`Grades are from simulated visitors. Moves of ${NOISE} points or fewer are left out as normal variation.${w.cut ? ` ${CUT}` : ""}`),
+    why: quiet("Stop these emails", `${base}/app/settings/account`) });
   return { subject, text, html };
 }
 

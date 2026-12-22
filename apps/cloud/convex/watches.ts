@@ -13,6 +13,7 @@ import { NOISE } from "./digest";
 import { folderOf } from "./folders";
 import { checkUrl } from "./hooks";
 import { DAY, fail, HOUR, normHost, randomToken } from "./lib";
+import { button, letter as mailOf, p, small } from "./letters";
 import { send } from "./mail";
 import { DOLLAR } from "./money";
 import { AGENT, begin, changed, letter, lookAt, MOST, points, readPage, shown, site } from "./schedules";
@@ -180,28 +181,28 @@ export const seen = internalMutation({
 // Stopping, and the note
 
 /** Mails the person who set it up, for as long as they are in the team. */
-async function tell(ctx: MutationCtx, s: Doc<"schedules">, subject: string, text: string) {
+async function tell(ctx: MutationCtx, s: Doc<"schedules">, subject: string, text: string, look: { said: string; label: string; href: string; more?: string }) {
   const person = await ctx.db.get(s.by);
-  if (person && (await membership(ctx, s.by, s.team))) await send(ctx, person.email, subject, text);
+  if (person && (await membership(ctx, s.by, s.team))) await send(ctx, person.email, subject, text, { html: mailOf({ title: subject, art: "watch", peek: look.said.split("\n")[0]!, body: look.said.split(/\n{2,}/).map((x) => p(x)).join("") + button(look.label, look.href) + (look.more ?? "") }) });
 }
 const pageOf = (id: Id<"schedules">) => `${site()}/app/schedules/${id}`;
 async function refuse(ctx: MutationCtx, s: Doc<"schedules">) {
   if (!s.watch || s.watch.refused) return;
   await ctx.db.patch(s._id, { on: false, problem: undefined, watch: { ...s.watch, refused: true } });
   await cancelWaiting(ctx, s.team, { watch: s._id }, TURNED_OFF);
-  await tell(ctx, s, `climbOS stopped watching ${s.watch.name}`, `${s.watch.name}’s site refuses automated visits, so climbOS stopped watching it.\n\nIts earlier reports stay: ${pageOf(s._id)}`);
+  await tell(ctx, s, `climbOS stopped watching ${s.watch.name}`, `${s.watch.name}’s site refuses automated visits, so climbOS stopped watching it.\n\nIts earlier reports stay: ${pageOf(s._id)}`, { said: `${s.watch.name}’s site refuses automated visits, so climbOS stopped watching it.\n\nIts earlier reports stay.`, label: "See the reports", href: pageOf(s._id) });
 }
 /** A month without a report: the watch goes on, and says why, once. */
 export async function missed(ctx: MutationCtx, s: Doc<"schedules">, why: string) {
   if (!s.on || s.problem === why) return;
   await ctx.db.patch(s._id, { problem: why });
-  await tell(ctx, s, `No report on ${s.watch!.name} this month`, `${why}\n\nclimbOS will try again next month: ${pageOf(s._id)}`);
+  await tell(ctx, s, `No report on ${s.watch!.name} this month`, `${why}\n\nclimbOS will try again next month: ${pageOf(s._id)}`, { said: `${why}\n\nclimbOS will try again next month.`, label: "Open it", href: pageOf(s._id) });
 }
 /** Turns a watch off and says why, once. */
 export async function stopWatch(ctx: MutationCtx, s: Doc<"schedules">, why: string, link = pageOf(s._id)) {
   await ctx.db.patch(s._id, { on: false, problem: why });
   await cancelWaiting(ctx, s.team, { watch: s._id }, TURNED_OFF);
-  if (s.on) await tell(ctx, s, `climbOS stopped watching ${s.watch!.name}`, `${why}\n\nTurn it on again when you want it to go on: ${link}`);
+  if (s.on) await tell(ctx, s, `climbOS stopped watching ${s.watch!.name}`, `${why}\n\nTurn it on again when you want it to go on: ${link}`, { said: why, label: "Turn it on again", href: link });
 }
 
 /** After a watch's own test stopped, for good or for now: says what is new, a moment later, so it can never cost a report its place. */
@@ -229,7 +230,7 @@ export const write = internalMutation({
     await ctx.db.patch(run._id, { note });
     await ctx.db.patch(s._id, { watch: { ...s.watch, note, noteAt: run.date } });
     await tell(ctx, s, before ? `${s.watch.name} this month` : `${s.watch.name}’s first test is ready`,
-      `${note}\n\nThe report: ${site()}/app/tests/${run.uuid}\n\nSeen one of their newsletters or ads this month? Add it: ${pageOf(s._id)}\n\nSimulated visitors are good at finding problems. They don’t predict sales.`);
+      `${note}\n\nThe report: ${site()}/app/tests/${run.uuid}\n\nSeen one of their newsletters or ads this month? Add it: ${pageOf(s._id)}\n\nSimulated visitors are good at finding problems. They don’t predict sales.`, { said: note, label: "Read the report", href: `${site()}/app/tests/${run.uuid}`, more: small("Simulated visitors are good at finding problems. They don’t predict sales.") + small(`Seen one of their newsletters or ads this month? Add it: ${pageOf(s._id)}`) });
     return null;
   },
 });

@@ -7,6 +7,7 @@ import { atLeast, limit, member, membership, note, person, proved, roleIn, staff
 import { pictureOf } from "./pictures";
 import { cancelWaiting } from "./runs";
 import { DAY, fail, HOUR, isEmail, normEmail, seal, text } from "./lib";
+import { button, letter, p, small } from "./letters";
 import { send } from "./mail";
 import { modelsOf, signUpOpen } from "./models";
 import { DOLLAR } from "./money";
@@ -51,7 +52,7 @@ export async function giveTeam(ctx: MutationCtx, teamId: Id<"teams">, user: Id<"
 export async function inviteMail(ctx: MutationCtx, email: string, from: string, teamName: string, owns: boolean) {
   const plain = (s: string) => s.replace(/[\r\n]+/g, " ").replace(/(https?:\/\/|www\.)\S*/gi, "").replace(/\./g, " ");
   const what = owns ? `${plain(from)} made the team “${plain(teamName)}” for you on climbOS. You’ll be its owner.` : `${plain(from)} invited you to join the team “${plain(teamName)}” on climbOS.`;
-  await send(ctx, email, owns ? "Your climbOS team is ready" : "You’re invited to a climbOS team", `${what}\n\nOpen ${SITE()}/sign-in and continue with Google, or choose “Set your password” if you’re new, using this email address.\n\nThe invitation ends in 14 days.`);
+  await send(ctx, email, owns ? "Your climbOS team is ready" : "You’re invited to a climbOS team", `${what}\n\nOpen ${SITE()}/sign-in and continue with Google, or choose “Set your password” if you’re new, using this email address.\n\nThe invitation ends in 14 days.`, { html: letter({ title: owns ? "Your team is ready" : "You’re invited", art: "people", peek: what, body: p(what) + button(owns ? "Open your team" : "Join the team", `${SITE()}/sign-in`) + small("Continue with Google, or choose “Set your password” if you’re new, using this email address. The invitation ends in 14 days.") }) });
 }
 
 /** Off until climbOS staff turn it on for the team or for its owner. */

@@ -8,6 +8,7 @@ import { budget, firstOf, inPart, PART, some } from "./bodies";
 import { folderOf } from "./folders";
 import { announce, checkUrl } from "./hooks";
 import { bytes, DAY, fail, HOUR, MINUTE, normHost, randomToken } from "./lib";
+import { button, letter as page, p, pair, small } from "./letters";
 import { send } from "./mail";
 import { modelsOf } from "./models";
 import { cancelWaiting, hasRoom, startRuns, TURNED_OFF } from "./runs";
@@ -191,7 +192,7 @@ export async function begin(ctx: MutationCtx, s: Doc<"schedules">, wording?: boo
     await ctx.db.patch(s._id, { problem: why, ...(off ? { on: false } : {}) });
     if (off && s.watch) await cancelWaiting(ctx, s.team, { watch: s._id }, TURNED_OFF);
     const to = off ? owner : person;
-    if (to && s.problem !== why) await send(ctx, to.email, `A scheduled test of ${s.host} couldn’t start`, `${why}\n\n${off ? "The schedule is off now." : "climbOS will try again at the next time."}\n\n${site()}/app/schedules`);
+    if (to && s.problem !== why) await send(ctx, to.email, `A scheduled test of ${s.host} couldn’t start`, `${why}\n\n${off ? "The schedule is off now." : "climbOS will try again at the next time."}\n\n${site()}/app/schedules`, { html: page({ title: "A scheduled test couldn’t start", art: "watch", peek: why, body: p(`The test of ${s.host} didn’t run.`) + p(why) + p(off ? "The schedule is off now." : "climbOS will try again at the next time.") + button("Open your schedules", `${site()}/app/schedules`) }) });
     return why;
   };
   const seat = await membership(ctx, s.by, s.team);
@@ -340,7 +341,7 @@ async function tellDrop(ctx: MutationCtx, run: Doc<"runs">, before: Doc<"runs">)
   const s = run.schedule ? await ctx.db.get(run.schedule) : null;
   if (s && run.score !== undefined && before.score! - run.score >= s.drop) {
     const person = await ctx.db.get(s.by), was = `${letter(before.score!)} (${Math.round(before.score!)})`, is = `${letter(run.score)} (${Math.round(run.score)})`;
-    if (person) await send(ctx, person.email, `${run.host} dropped from ${was} to ${is}`, `The last scheduled test of ${run.host} graded it ${is}. The one before it was ${was}.\n\n${(run.headline ?? "").replace(/\s+/g, " ")}\n\nSee what changed: ${site()}/app/tests/${run.uuid}\n\nGrades move a little between tests of the same website. The report shows which problems are new.`);
+    if (person) await send(ctx, person.email, `${run.host} dropped from ${was} to ${is}`, `The last scheduled test of ${run.host} graded it ${is}. The one before it was ${was}.\n\n${(run.headline ?? "").replace(/\s+/g, " ")}\n\nSee what changed: ${site()}/app/tests/${run.uuid}\n\nGrades move a little between tests of the same website. The report shows which problems are new.`, { html: page({ title: `${run.host} dropped a grade`.replace("dropped a grade", letter(before.score!) === letter(run.score) ? "lost points" : "dropped a grade"), art: "drop", peek: `From ${was} to ${is}.`, body: pair(["Before", was], ["Now", is]) + p((run.headline ?? "").replace(/\s+/g, " ")) + button("See what changed", `${site()}/app/tests/${run.uuid}`) + small("Grades move a little between tests of the same website. The report shows which problems are new.") }) });
     await announce(ctx, run.team, "grade.dropped", { id: run.uuid, host: run.host, before: Math.round(before.score!), after: Math.round(run.score), previous: before.uuid });
   }
 }

@@ -6,6 +6,7 @@ import { internalMutation, internalQuery, type MutationCtx, type QueryCtx } from
 import { budget, spend } from "./bodies";
 import { atLeast, limit, member, membership } from "./access";
 import { fail, MINUTE } from "./lib";
+import { button, letter, p, quote } from "./letters";
 import { send } from "./mail";
 import { pictureOf } from "./pictures";
 import { commentAnchor } from "./schema";
@@ -102,7 +103,7 @@ async function tell(ctx: MutationCtx, t: Doc<"threads">, run: Doc<"runs">, by: D
   for (const user of mentioned) {
     if (!(await ring(user, "mention"))) continue;
     const to = await ctx.db.get(user);
-    if (to && !to.suspended) await send(ctx, to.email, `${by.name || "A teammate"} mentioned you on the ${run.host} report`, `${by.name || "A teammate"} wrote:\n\n${short(body, 600)}\n\nOpen the comment: ${linkOf(t, run)}`);
+    if (to && !to.suspended) await send(ctx, to.email, `${by.name || "A teammate"} mentioned you on the ${run.host} report`, `${by.name || "A teammate"} wrote:\n\n${short(body, 600)}\n\nOpen the comment: ${linkOf(t, run)}`, { html: letter({ title: `${by.name || "A teammate"} mentioned you`, art: "words", peek: short(body, 120), body: p(`On the ${run.host} report:`) + quote(by.name || "A teammate", short(body, 600)) + button("Open the comment", linkOf(t, run)) }) });
   }
   if (mentioned.length) {
     const names = (await Promise.all(mentioned.map((m) => ctx.db.get(m)))).flatMap((u) => (u ? [u.name || u.email.split("@")[0]!] : []));
