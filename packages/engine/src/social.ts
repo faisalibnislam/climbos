@@ -1,5 +1,5 @@
 // What people did in the feed, on the article, on the profile and through the screens, read from the pages they stood on. No extra question is asked of them.
-import { actedOnIt, adShown, judged } from "./ad.ts";
+import { actedOnIt, adShown, judged, neverReached } from "./ad.ts";
 import { block, escapeHtml as e, mark, plural, portrait, type FaceSource } from "./figures.ts";
 import { scenePath, stepBefore, underPath } from "./inbox.ts";
 import { kindOf, type Kind } from "./kinds/index.ts";
@@ -53,16 +53,16 @@ export function feedSummary(run: Run): FeedSummary | null {
 /** How many finished viewers left before the post was ever on their screen. Null outside a feed, and when that wasn't looked at for everyone. */
 export function leftBefore(run: Run): number | null {
   const done = completed(run);
-  return sceneOf(run.setup) !== "feed" || done.some((v) => v.onScreen === undefined && !actedOnIt(v)) ? null : done.filter((v) => !v.onScreen && !actedOnIt(v)).length;
+  return sceneOf(run.setup) !== "feed" || done.some((v) => v.onScreen === undefined && !actedOnIt(v)) ? null : done.filter(neverReached).length;
 }
-/** What to know when reading a feed's numbers: who left before reaching the post, and that a photograph stood out among climbOS's drawn posts. */
+/** What to know when reading a feed's numbers: who left before reaching the post, and that a real picture or video stood out among climbOS's drawn posts. */
 export function feedNotes(run: Run): string[] {
   const feed = feedSummary(run), before = leftBefore(run);
   if (!feed) return [];
   const post = readPost(run.setup.subject!), stoodOut = (post.style === "photo" || post.style === "video") && (post.video !== null || post.pictures.length > 0);
   return [
     ...(before ? [`${before} of ${plural(feed.viewers, "viewer")} left before reaching it.`] : []),
-    ...(stoodOut ? ["Yours was the only photograph in this feed, so more people may have noticed it here than in a real one."] : []),
+    ...(stoodOut ? ["Yours was the only real picture or video in this feed, so more people may have noticed it here than in a real one."] : []),
   ];
 }
 /** How many viewers neither did anything with the post nor hid it. */
@@ -80,16 +80,20 @@ export function screensNote(run: Run): string | null {
 /** Said when nobody did anything with the post. Null when someone did. */
 export const nobodyActed = (feed: FeedSummary) => (feed.stopped ? null : feed.hid ? "Nobody did anything with it except hide it." : "Nobody tapped, liked or opened it.");
 
-export type FeedVersus = { sides: { stopped: number; engaged: number; clicked: number }[]; people: { persona: Persona; stopped: boolean[] }[]; dropped: number };
-/** Sides compared on the same people. Anyone who didn't finish every side is left out, and counted. */
+/** Whether that nobody did anything says something about the post. It doesn't when nobody reached it. */
+export const isFinding = (run: Run) => { const n = completed(run).length; return n > 0 && leftBefore(run) !== n; };
+
+export type FeedVersus = { sides: { stopped: number; engaged: number; clicked: number }[]; people: { persona: Persona; stopped: boolean[] }[]; dropped: number; /** How many of those finished every side but left one before reaching it. */ gone: number };
+/** Sides compared on the same people. Anyone who didn't finish every side, or left one before the post was on their screen, says nothing about which is better: they are left out, and counted. */
 export function feedVersus(runs: Run[]): FeedVersus | null {
   if (runs.length < 2 || runs.some((r) => sceneOf(r.setup) !== "feed")) return null;
   const finished = runs.map((r) => new Map(completed(r).map((v) => [v.persona.id, feedActs(v)]))), everyone = new Map(runs.flatMap((r) => r.visits.map((v) => [v.persona.id, v.persona] as const)));
-  const keep = [...everyone.keys()].filter((id) => finished.every((m) => m.has(id)));
+  const all = [...everyone.keys()].filter((id) => finished.every((m) => m.has(id)));
+  const early = new Set(runs.flatMap((r) => completed(r).filter(neverReached).map((v) => v.persona.id))), keep = all.filter((id) => !early.has(id));
   return {
     sides: finished.map((m) => { const acts = keep.map((id) => m.get(id)!); return { stopped: acts.filter((a) => a.stopped).length, engaged: acts.filter(engaged).length, clicked: acts.filter((a) => a.clicked).length }; }),
     people: keep.map((id) => ({ persona: everyone.get(id)!, stopped: finished.map((m) => m.get(id)!.stopped) })),
-    dropped: everyone.size - keep.length,
+    dropped: everyone.size - keep.length, gone: all.length - keep.length,
   };
 }
 
@@ -169,7 +173,7 @@ export function didLine(setup: Setup, v: Visit): string | null {
       a.stopped && `first tapped it at step ${stepBefore(v, a.stoppedAt!)}`, a.more && "read the whole text", a.slides > 0 && `looked at ${count(a.slides, "other picture")}`, a.watched && "watched past 3 seconds", a.sound && "turned the sound on", a.liked && "liked it",
       a.commented ? (a.comment ? `wrote “${a.comment}”` : "commented") : paths.includes(FEED.comment) && "started a comment and didn't post it",
       a.shared && "shared it", a.profile && "opened the account's profile", a.clicked && `tapped through at step ${stepBefore(v, paths.findIndex((p) => underPath(p, FEED.go)))}`, a.hid && "hid it",
-    ], "did nothing with it");
+    ], neverReached(v) ? "left before the post was on their screen" : "did nothing with it");
     return `  in the feed: ${did}${a.others ? `, tapped ${count(a.others, "other post")}` : ""}`;
   }
   if (scene === "article") {
@@ -210,11 +214,11 @@ function part(run: Run, from?: FaceSource): Part | null {
   if (feed) {
     const of = feed.viewers, none = nobodyActed(feed);
     const table = rows([
-      ["Noticed it", judged(run).length], ["Did something with it", feed.stopped], ["Did nothing with it", didNothing(run)], ["Read the whole text", feed.more], ...(feed.video ? [["Watched past 3 seconds", feed.watched], ["Turned the sound on", feed.sound]] as [string, number][] : []),
+      ["Noticed it", judged(run).length], ["Did something with it", feed.stopped], ["Did nothing with it", didNothing(run)], ["Liked, commented or shared", feed.engaged], ["Read the whole text", feed.more], ...(feed.video ? [["Watched past 3 seconds", feed.watched], ["Turned the sound on", feed.sound]] as [string, number][] : []),
       ["Liked it", feed.liked], ["Commented", feed.commented], ["Shared it", feed.shared], ["Tapped through", feed.clicked], ["Hid it", feed.hid],
     ], of);
     const wrote = feed.comments.map((c) => `<blockquote><bdi>“${e(c.text)}”</bdi> <span class="rf-who muted">${portrait(c.persona, from, "rf-small-face")}<span>${e(c.persona.name)}</span></span></blockquote>`).join("");
-    return { heading: "In the feed", title: "What viewers did in the feed", note: `Shown to ${plural(of, "viewer")}, among made-up posts. ${SEVERAL}`, body: `${none ? `<p><b>${none}</b> That is the finding.</p>` : ""}${table}${wrote && `<h3>What they wrote</h3>${wrote}`}${feedNotes(run).map(note).join("")}` };
+    return { heading: "In the feed", title: "What viewers did in the feed", note: `Shown to ${plural(of, "viewer")}, among made-up posts. ${SEVERAL}`, body: `${none ? `<p><b>${none}</b>${isFinding(run) ? " That is the finding." : ""}</p>` : ""}${table}${wrote && `<h3>What they wrote</h3>${wrote}`}${feedNotes(run).map(note).join("")}` };
   }
   if (article) {
     const named = bannerNames(article);
@@ -222,11 +226,11 @@ function part(run: Run, from?: FaceSource): Part | null {
   }
   if (profile) return {
     heading: "On the profile", title: "What visitors did on the profile", note: `Shown to ${plural(profile.visitors, "visitor")}. ${SEVERAL}`,
-    body: `${rows([["Followed", profile.followed], ["Opened the link", profile.linked], ["Opened a message", profile.messaged], ["Opened a post", profile.opened], ["Read the whole description", profile.more], ["Did none of these", profile.nothing]], profile.visitors)}`,
+    body: `${rows([["Followed", profile.followed], ["Opened the link", profile.linked], ["Opened a post", profile.opened], ["Opened a message", profile.messaged], ["Read the whole description", profile.more], ["Did none of these", profile.nothing]], profile.visitors)}`,
   };
   if (screens) {
     const of = screens.visitors, lost = new Set(screensMissing(run).map((m) => m.n));
-    return { heading: "Through the screens", title: "How far visitors got", note: `Shown to ${plural(of, "visitor")}, one screen after another.`, body: `<div class=rf-units>${screens.screens.map((s) => (lost.has(s.n) ? row(`Screen ${s.n}`, 0, 0, "Couldn’t be shown") : row(`Screen ${s.n}`, s.saw, of, `${s.saw} of ${of} saw it, ${s.leftHere} left here`))).join("")}${row("Reached the last screen", screens.finished, of)}</div>${note(screensNote(run) ?? "")}` };
+    return { heading: "Through the screens", title: "How far visitors got", note: `Shown to ${plural(of, "visitor")}, one screen after another.`, body: `<div class=rf-units>${screens.screens.map((s) => (lost.has(s.n) ? row(`Screen ${s.n}`, 0, 0, `Couldn’t be shown, ${s.leftHere} left here`) : row(`Screen ${s.n}`, s.saw, of, `${s.saw} of ${of} saw it, ${s.leftHere} left here`))).join("")}${row("Reached the last screen", screens.finished, of)}</div>${note(screensNote(run) ?? "")}` };
   }
   return null;
 }
@@ -246,13 +250,13 @@ export function feedVersusFigures(runs: Run[], names: string[], from?: FaceSourc
   const v = feedVersus(runs);
   if (!v) return "";
   const n = v.people.length, title = "What viewers did in the feed", caveat = note(kindOf(runs[0]!.setup).caveat);
-  if (!n) return block(title, "Nobody finished every side, so there is nothing to compare.", caveat);
+  if (!n) return block(title, v.gone ? "Nobody reached it on every side, so there is nothing to compare." : "Nobody finished every side, so there is nothing to compare.", caveat);
   const heads = `<tr><th></th>${names.map((x) => `<th>${e(x)}</th>`).join("")}</tr>`;
   const same = new Set(v.people.map((p) => p.persona.id)), noticed = `<tr><th>Noticed it</th>${runs.map((r) => `<td><b>${judged(r).filter((x) => same.has(x.persona.id)).length}</b> of ${n}</td>`).join("")}</tr>`;
   const sums = noticed + ([["Did something with it", "stopped"], ["Liked, commented or shared", "engaged"], ["Tapped through", "clicked"]] as const).map(([name, key]) => `<tr><th>${name}</th>${v.sides.map((s) => `<td><b>${s[key]}</b> of ${n}</td>`).join("")}</tr>`).join("");
   // A mark under each side the person did something with.
   const people = v.people.map((p) => `<tr><th><span class=rf-who>${portrait(p.persona, from, "rf-small-face")}<span>${e(p.persona.name)}</span></span></th>${p.stopped.map((s) => `<td>${s ? `${mark("good")}<span class=rf-sr>Did something</span>` : "<span class=rf-sr>Did nothing</span>"}</td>`).join("")}</tr>`).join("");
-  return block(title, v.dropped ? `${plural(v.dropped, "viewer")} left out, because they didn’t finish every side.` : "The same viewers saw every side.", `<div class=rf-wide><table class="rf-table rf-many">${heads}${sums}${people}</table></div>${caveat}`);
+  return block(title, v.dropped ? `${plural(v.dropped, "viewer")} left out, because they didn’t finish every side${v.gone ? " or left before reaching it" : ""}.` : "The same viewers saw every side.", `<div class=rf-wide><table class="rf-table rf-many">${heads}${sums}${people}</table></div>${caveat}`);
 }
 
 /** How the test was done, for the end of its report. Null for a kind without a scene of its own. `maker` is who the report says made it. */

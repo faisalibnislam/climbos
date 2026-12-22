@@ -172,7 +172,7 @@ export class CloudBrowser implements Browser {
     return await encode(png, size.width * scale, size.height * scale, this.need === "colorBlind");
   }
   shows = async (words: string) => (await this.run<boolean>(extraScripts.shows, { words })) ?? false;
-  sees = async (part: string) => await this.run<boolean>(`return [...document.querySelectorAll(part)].some((e) => { const r = e.getBoundingClientRect(); return r.height > 0 && r.bottom > 0 && r.top < innerHeight; });`, { part });
+  sees = async (part: string) => await this.run<boolean>(`return [...document.querySelectorAll(part)].some((e) => { const r = e.getBoundingClientRect(); return r.height > 0 && Math.min(r.bottom, innerHeight) - Math.max(r.top, 0) >= Math.min(40, r.height); });`, { part });
   async enlarge() { if (await this.run<number>(extraScripts.enlarge)) await wait(200); }
   text = async () => (await this.run<string>(s.text)) ?? "";
   links = async <T>() => (await this.run<T[]>(s.links)) ?? [];

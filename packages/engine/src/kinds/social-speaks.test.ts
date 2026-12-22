@@ -83,6 +83,14 @@ describe("the analyst of the five", () => {
     expect(userText(asked)).toContain("in the feed: first tapped it at step 0, liked it\n");
     expect(system(asked)).toContain(`${n - 1} of ${n} viewers didn't notice the post. Lead with that and don't call the post unclear.`);
   });
+  it("tells who left before reaching it apart from who missed it", async () => {
+    const r = as(subject("socialPost"), "/"), n = E.completed(r).length;
+    for (const v of E.completed(r)) { v.interview!.noticed = false; v.onScreen = false; }
+    const asked = await analyse(r);
+    expect(userText(asked).match(/in the feed: left before the post was on their screen\n/g)).toHaveLength(n);
+    expect(userText(asked)).not.toContain("didn't notice the post");
+    expect(system(asked)).toContain(`${n} of ${n} viewers left before the post was on their screen. Lead with that`);
+  });
   it("describes only what is under test", async () => {
     const told = async (s: E.Subject) => system(await analyst((a) => a.profile(run.audit!, new Uint8Array([1]), new Uint8Array([2]), E.KINDS[s.type]!, s)));
     expect(await told(subject("socialAd"))).toContain("The ad under test is the ad from “Larkfield Plumbing”. The other posts in the feed aren't part of it, so leave them out.");

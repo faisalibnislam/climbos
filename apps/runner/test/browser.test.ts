@@ -93,8 +93,13 @@ test("knows whether the tested post has been on the screen", async () => {
     const b = await CloudBrowser.open(engine, device, "none", proxy, undefined, null, "en-US", feedScene(post, [], device));
     try {
       await b.open(SCENE_URL);
-      const top = await b.run<number>("return document.querySelector(part).getBoundingClientRect().top", { part: OWN_POST }), first = await b.sees(OWN_POST);
-      expect([device, first]).toEqual([device, top! < (await b.state()).view]);
+      const box = await b.run<{ top: number; height: number }>("const { top, height } = document.querySelector(part).getBoundingClientRect(); return { top, height };", { part: OWN_POST }), first = await b.sees(OWN_POST);
+      const view = (await b.state()).view, enough = Math.min(40, box!.height);
+      expect([device, first]).toEqual([device, view - box!.top >= enough]);
+      // A sliver at the edge isn't having seen it.
+      const showing = async (px: number) => { await b.run("const e = document.querySelector(part); e.style.position = 'fixed'; e.style.top = (innerHeight - px) + 'px'; return true;", { part: OWN_POST, px }); return await b.sees(OWN_POST); };
+      expect([await showing(39), await showing(41)]).toEqual([false, true]);
+      await b.run("const e = document.querySelector(part); e.style.position = ''; e.style.top = ''; return true;", { part: OWN_POST });
       let seen = first;
       for (let n = 0; n < 12 && !seen; n++) { await b.scroll(0.85); seen = await b.sees(OWN_POST); }
       expect(seen).toBe(true);

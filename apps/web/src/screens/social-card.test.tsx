@@ -50,6 +50,9 @@ describe("the card of a feed", () => {
     expect(s).toContain("Did something with it 0 of 4");
     expect(s).not.toMatch(/NaN|undefined/);
     expect(said(ten)).not.toContain("That is the finding");
+    // Nobody reached it, so that says nothing about it.
+    const none = run(subject("socialPost"), idle(4));
+    expect(said({ ...none, visits: none.visits.map((v) => ({ ...v, onScreen: false })) })).not.toContain("That is the finding");
   });
   test("only a video has seconds and sound", () => {
     const video = said(run(subject("socialPost", { files: [file("a.mp4", "video/mp4")] }), [["/", "/own/watch/sound"], ["/"]]));
@@ -58,7 +61,7 @@ describe("the card of a feed", () => {
     expect(said(ten)).not.toMatch(/3 seconds|sound/);
   });
   test("says who left before reaching it and that a photograph stood out, when that is known", () => {
-    const stood = "Yours was the only photograph in this feed, so more people may have noticed it here than in a real one.";
+    const stood = "Yours was the only real picture or video in this feed, so more people may have noticed it here than in a real one.";
     expect(said(ten)).toContain(stood);
     expect(said(run(subject("socialPost", { files: [] }), idle(2)))).not.toContain(stood);
     expect(said(ten)).not.toContain("before reaching");
@@ -114,6 +117,7 @@ describe("the rest of the report", () => {
     expect(cardOf(saw!, asked).ratings).toContain("would stop on its next one");
     expect(cardOf(saw!, asked).said[0]![0]).toBe("What the post was for");
     expect(cardOf(missed!, asked).ratings).toBe("Didn’t notice the post.");
+    expect(cardOf({ ...missed!, onScreen: false }, asked).ratings).toBe("Left before reaching the post.");
     expect(text(cardsHtml(r.visits, "Larkfield", asked).replace(/<style>[\s\S]*<\/style>/, ""))).not.toMatch(/visitor|searcher|the site|the ad/i);
     expect(cardOf(saw!, askedOf(run(subject("profile"), idle(1)))).said[0]![0]).toBe("Thought the profile was for");
   });

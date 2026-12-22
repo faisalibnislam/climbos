@@ -7,7 +7,7 @@ import { kindOf } from "./kinds/index.ts";
 import { cutText, readPost } from "./post.ts";
 import { pageCss, type Brand } from "./report.ts";
 import { scorecard, stats } from "./scoring.ts";
-import { bannerSummary, bannerVersus, feedSummary, feedVersus, feedVersusFigures } from "./social.ts";
+import { bannerSummary, bannerVersus, feedSummary, feedVersus, feedVersusFigures, leftBefore } from "./social.ts";
 import { addressOf, completed, nameOf, title, type Run, type Visit } from "./types.ts";
 
 export type Relation = "competitor" | "versions" | "adToPage";
@@ -31,9 +31,11 @@ const sceneCount = (r: Run): { by: "clicks" | "engaged"; title: string; most: (w
     : { by: "clicks", title: "Tapped through", most: (word) => `was tapped through by ${word} viewers`, none: "Nobody tapped through" };
 };
 /** The last thing counted on each side: a final button pressed, or for an email a reply's Send. An ad, a post and a banner have neither, so what decides between them. */
-const finalCount = (r: Run) => {
+const finalCount = (r: Run): { title: string; n: number; reached?: number } => {
   const scene = sceneCount(r), feed = feedSummary(r);
-  return scene ? { title: scene.title, n: (scene.by === "engaged" ? feed?.engaged : (feed ?? bannerSummary(r))?.clicked) ?? 0 } : plainCount(r);
+  if (!scene) return plainCount(r);
+  // Someone who left before a post was on their screen had no chance to do it.
+  return { title: scene.title, n: (scene.by === "engaged" ? feed?.engaged : (feed ?? bannerSummary(r))?.clicked) ?? 0, reached: feed ? feed.viewers - (leftBefore(r) ?? 0) : undefined };
 };
 const plainCount = (r: Run) => (reportWords(r).serp ? { title: "Clicked the ad", n: adSummary(r)?.clicked ?? 0 } : reportWords(r).inbox ? { title: "Pressed Send on a reply", n: inboxSummary(r)?.replied ?? 0 } : { title: "Pressed a final button", n: stats(r).reachedFinal });
 /** What a version shows, in short, to tell it from the others: an ad's headline or the start of the text, or the banners' files. */
@@ -73,7 +75,7 @@ type Did = { n: number; of: number };
 /** How many of a side's finished people did what decides its comparison. */
 const decidingOne = (r: Run): Did => { const ad = adSummary(r), inbox = inboxSummary(r); return ad ? { n: ad.clicked, of: ad.searchers } : { n: inbox?.opened ?? 0, of: inbox?.readers ?? 0 }; };
 const alike = (runs: Run[]) => runs.every((r) => r.setup.subject?.type === runs[0]!.setup.subject?.type);
-/** The same for every side. Versions of an ad, a post or banners are counted on the people who finished them all, so every count is of the same people. */
+/** The same for every side. Versions of an ad, a post or banners are counted on the people who finished them all, and in a feed reached every one, so every count is of the same people. */
 function deciding(runs: Run[]): Did[] {
   const scene = alike(runs) ? sceneCount(runs[0]!) : null;
   if (!scene) return runs.map(decidingOne);
@@ -106,10 +108,10 @@ function verdictWords(runs: Run[], names: string[], counted?: boolean): { title:
     return { title: "No side stood out", text: none.length ? `Nobody finished ${list.format(none)}, so the clicks can’t be compared.` : "These are different kinds of test, so the clicks can’t be compared." };
   }
   const name = v.side === null ? "" : names[v.side] === "Original" ? "The original" : names[v.side]!;
-  if (scene && !did[0]!.of) return { title: "No side stood out", text: "Nobody finished every side, so there is nothing to compare." };
+  if (scene && !did[0]!.of) return { title: "No side stood out", text: `Nobody ${feedVersus(runs)?.gone ? "reached it on" : "finished"} every side, so there is nothing to compare.` };
   const what = scene ? scene.most(more ? "the most" : "more") : ad ? `got ${more ? "the most" : "more"} clicks` : `was opened by ${more ? "the most" : "more"} readers`;
   const asked = scene ? new Set(runs.flatMap((r) => r.visits.map((x) => x.persona.id))).size : 0, { one, many } = reportWords(runs[0]!), of = did[0]!.of;
-  const counts = scene ? `${did.every((d) => !d.n) ? `${scene.none} on ${more ? "any" : "either"} side. ` : ""}${scene.title}: ${names.map((n, i) => `${n} ${did[i]!.n} of ${did[i]!.of}`).join(", ")}.${asked > of ? ` Each count is of the ${of === 1 ? `one ${one}` : `${of} ${many}`} who finished every side.` : ""}`
+  const counts = scene ? `${did.every((d) => !d.n) ? `${scene.none} on ${more ? "any" : "either"} side. ` : ""}${scene.title}: ${names.map((n, i) => `${n} ${did[i]!.n} of ${did[i]!.of}`).join(", ")}.${asked > of ? ` Each count is of the ${of === 1 ? `one ${one}` : `${of} ${many}`} who finished every side${feedVersus(runs)?.gone ? " and reached it on each" : ""}.` : ""}`
     : `${ad ? "Clicked the ad" : "Opened the email"}: ${names.map((n, i) => `${n} ${did[i]!.n} of ${did[i]!.of}`).join(", ")}.${did.some((d) => d.of !== did[0]!.of) ? " Each count is of everyone who finished that side." : ""}`;
   if (v.side === null) return { title: "No side stood out", text: counts };
   return v.close ? { title: "Too close to call", text: `${name} ${what}, but the difference is too small to call. ${counts}` } : { title: `${name} ${what} in this test`, text: counts };
@@ -142,7 +144,7 @@ export function versus(a: Run, b: Run, counted = true) {
     rows, people, verdict, close: verdict.side === null || verdict.close,
     counts: [
       { title: versusWords(a).got, a: grasped(a).length, b: grasped(b).length, ...sure }, { title: "Left because something was hard", a: s.friction, b: t.friction },
-      { title: versusWords(a).again, a: back(a), b: back(b), ...sure }, { title: p.title, a: p.n, b: q.n },
+      { title: versusWords(a).again, a: back(a), b: back(b), ...sure }, { title: p.title, a: p.n, b: q.n, ...(p.reached === undefined || q.reached === undefined ? {} : { of: [p.reached, q.reached] }) },
     ], of: [s.visitors, t.visitors] as const, preferred: [people.filter((p) => p.gap <= -0.5).length, people.filter((p) => p.gap >= 0.5).length] as const,
   };
 }
@@ -201,7 +203,7 @@ export function versusMany(all: Run[], relation: Relation = "competitor") {
     names, rows, people, close: order.length > 1 && order[0]!.g - order[1]!.g < CLOSE, best: order[0]!.i, of: all.map((r) => completed(r).length),
     counts: [
       { title: versusWords(all[0]!, relation).got, values: all.map((r) => grasped(r).length), ...sure }, { title: "Left because something was hard", values: all.map((r) => stats(r).friction), fewer: true },
-      { title: versusWords(all[0]!, relation).again, values: all.map(back), ...sure }, { title: finals[0]!.title, values: finals.map((f) => f.n) },
+      { title: versusWords(all[0]!, relation).again, values: all.map(back), ...sure }, { title: finals[0]!.title, values: finals.map((f) => f.n), ...(finals.some((f) => f.reached === undefined) ? {} : { of: finals.map((f) => f.reached!) }) },
     ],
     /** How many visitors rated each site the highest of all, by a clear half point. */
     favourite: all.map((_, i) => people.filter((p) => p.means.every((m, j) => j === i || p.means[i]! - m >= 0.5)).length),

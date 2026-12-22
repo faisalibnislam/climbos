@@ -1,6 +1,6 @@
 // Visitors as printable cards: who they are, what they did and what they said. One self-contained web page, so it prints
 // and opens anywhere. Everything from the test is escaped. Gender and income are left off, as everywhere a visitor is described.
-import { faceOf, faceUrl, isComplete, noticedAd, pagesSeen, reportWords, title, TRAIT_NAMES, TRAITS, type Run, type Visit } from "@climbos/engine";
+import { faceOf, faceUrl, isComplete, neverReached, noticedAd, pagesSeen, reportWords, title, TRAIT_NAMES, TRAITS, type Run, type Visit } from "@climbos/engine";
 
 const escape = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 
@@ -15,7 +15,7 @@ export function askedOf(run?: Run): Asked {
 
 /** What a card says, as data. */
 export function cardOf(v: Visit, asked = SITE) {
-  const p = v.persona, i = v.interview, missed = i !== undefined && !noticedAd(v) ? asked.missed : null;
+  const p = v.persona, i = v.interview, missed = i !== undefined && !noticedAd(v) ? (asked.missed && neverReached(v) ? asked.missed.replace("Didn’t notice", "Left before reaching") : asked.missed) : null;
   return {
     name: p.name, about: `${p.age}, ${p.occupation}, ${p.country}`, device: title("device", v.device), need: p.need === "none" ? "" : title("need", p.need), face: faceUrl(faceOf(p), 512),
     situation: v.situation, traits: TRAITS.map((t) => ({ name: TRAIT_NAMES[t], value: p[t] })),

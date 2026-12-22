@@ -1,7 +1,7 @@
 // Versions of a social ad, a post and a set of banners side by side: which one more of the same people tapped, liked or clicked, in this test and never in the next.
 import { describe, expect, test } from "vitest";
 import raw from "../shared/examples.json" with { type: "json" };
-import { completed, KINDS, personas, sideNames, versionsVerdict, versus, versusFigures, versusHtml, versusManyFigures, type Run, type Subject, type Visit } from "./index.ts";
+import { completed, feedVersus, KINDS, personas, sideNames, versionsVerdict, versus, versusFigures, versusHtml, versusManyFigures, type Run, type Subject, type Visit } from "./index.ts";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const base = (raw as any).run as Run, one = completed(base)[0]!, SCENE = "https://scene.climbos.invalid";
@@ -85,6 +85,19 @@ describe("the page", () => {
   test("people who missed a side are said to be left out of the counts", () => {
     const said = text(versusFigures(side("socialAd", 10, 9), side("socialAd", 10, 2, { finished: (i) => i > 1 }), "versions"));
     expect(said).toContain("Tapped through: Version A 7 of 8, Version B 0 of 8. Each count is of the 8 viewers who finished every side.");
+  });
+  test("someone who left before reaching one version says nothing about either", () => {
+    // The first four tapped A, but two of them never had B on their screen.
+    const a = side("socialAd", 10, 4), b = side("socialAd", 10, 0);
+    b.visits = b.visits.map((v, i) => ({ ...v, onScreen: i > 1 }));
+    expect(feedVersus([a, b])).toMatchObject({ sides: [{ clicked: 2 }, { clicked: 0 }], dropped: 2, gone: 2 });
+    const said = text(versusFigures(a, b, "versions"));
+    expect(said).toContain("Tapped through: Version A 2 of 8, Version B 0 of 8. Each count is of the 8 viewers who finished every side and reached it on each.");
+    expect(said).toContain("2 viewers left out, because they didn’t finish every side or left before reaching it.");
+    expect(versus(a, b)!.counts.at(-1)).toMatchObject({ title: "Tapped through", a: 4, b: 0, of: [10, 8] });
+    const never = { ...b, visits: b.visits.map((v) => ({ ...v, onScreen: false })) };
+    expect(versionsVerdict([a, never])).toEqual({ side: null, by: "clicks", close: true });
+    expect(text(versusFigures(a, never, "versions"))).toContain("Nobody reached it on every side, so there is nothing to compare.");
   });
   test("banners are named by their files and keep their caveat", () => {
     const html = versusFigures(side("banner", 10, 8), side("banner", 10, 2), "versions"), said = text(html);

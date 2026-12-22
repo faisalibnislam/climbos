@@ -11,7 +11,7 @@ import { hiddenAs, kindOf, type Kind } from "./kinds/index.ts";
 import { website } from "./kinds/website.ts";
 import { namedAd } from "./kinds/searchAd.ts";
 import { inboxActs, scenePath, stepBefore, type InboxActs } from "./inbox.ts";
-import { adActs, adShown, judged, noticedAd, SERP, unnoticed, type AdActs, type Shown } from "./ad.ts";
+import { adActs, adShown, judged, neverReached, noticedAd, SERP, unnoticed, type AdActs, type Shown } from "./ad.ts";
 import { didLine } from "./social.ts";
 
 const USES = { feed: "scroll social feeds", article: "read articles online", profile: "look up profiles", screens: "try out designs" } as const;
@@ -184,7 +184,7 @@ export class Analyst {
     const heard = known.length ? `\nWHAT THIS TEAM FOUND USEFUL IN EARLIER REPORTS\n${known.map((l) => `- ${l.area}: ${l.useful} useful, ${l.notUseful} not useful`).join("\n")}\nUse this only to choose wording and order among findings of similar weight. Keep every serious problem. A low count never means leave a real problem out, and never add a finding only because its area is popular.\n` : "";
     const few = unnoticed(run), it = hiddenAs(kind);
     /** What someone did in a scene of its own, and whether they noticed what was tested. */
-    const did = (v: Visit) => { const line = didLine(run.setup, v); return line ? `${line}${it && !noticedAd(v) ? `, didn't notice the ${it}` : ""}` : undefined; };
+    const did = (v: Visit) => { const line = didLine(run.setup, v); return line ? `${line}${it && !noticedAd(v) && !neverReached(v) ? `, didn't notice the ${it}` : ""}` : undefined; };
     const r = await this.ask<Draft>(`You are a senior usability researcher writing up a study of simulated ${w.readers}. ${w.Owner} ${w.owns} the ${w.site} and will act on your findings.
 
 - Every finding must rest on what ${w.readers} did or said in the records. Cite the ${w.readers} and steps that show it.
@@ -192,7 +192,7 @@ export class Analyst {
 - Keep unusual problems. A serious problem that one ${w.reader} hit belongs in the list, marked with that one ${w.reader}.
 - Describe groups only by what they did here. Don't explain results by stereotypes about age, gender, income or country, and don't generalise from one or two people.
 - These are simulations. Don't predict conversion rates or claim that real people will behave this way.
-${ground(kind, run.setup.subject)}${few ? `- ${few.missed} of ${few.of} ${w.readers} didn't notice the ${it}. Lead with that and don't call the ${it} unclear.\n` : ""}- If the ${w.site} did well, say so and list few findings.
+${ground(kind, run.setup.subject)}${few ? `- ${few.told}\n` : ""}- If the ${w.site} did well, say so and list few findings.
 - Write in plain, short sentences. No marketing language.
 - ${w.rule}`, [textBlock(`ANSWER KEY
 The ${w.site}: ${site.name}. ${site.purpose} For: ${site.audience}
