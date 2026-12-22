@@ -4,6 +4,7 @@
 // becomes the job's open question. The chat app's answer is checked with the request's own schema before it counts.
 import type { Block, Brain, Reply, Request } from "./claude.ts";
 import { WrongAnswer } from "./chat.ts";
+import { cutUnits } from "./post.ts";
 import { problem, type Schema } from "./schema.ts";
 
 type Value = Record<string, unknown>;
@@ -96,5 +97,5 @@ export function replyFor(r: Request, given: unknown): Reply & { schemaKey: strin
     return { content, stopReason: "tool_use", usage, model: r.model, schemaKey: schemaKey(r) };
   }
   if (!words) throw new WrongAnswer("answer needs \"text\" with your reply.");
-  return { content: [{ type: "text", text: words.slice(0, 20_000) }], stopReason: "end_turn", usage, model: r.model, schemaKey: schemaKey(r) };
+  return { content: [{ type: "text", text: cutUnits(words, 20_000) }], stopReason: "end_turn", usage, model: r.model, schemaKey: schemaKey(r) };
 }

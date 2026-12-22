@@ -65,6 +65,10 @@ export function graphemes(s: string): number {
   for (const _ of clusters.segment(s)) n++;
   return n;
 }
+/** The first `n` units of a text, as `slice` counts them, but never half an emoji: Claude refuses a request that holds one. */
+export const cutUnits = (s: string, n: number): string => s.slice(0, n).replace(/[\uD800-\uDBFF]$/, "");
+/** A text without the halves of emoji that a cut somewhere else left in it. */
+export const noHalves = (s: string): string => (s.isWellFormed() ? s : s.replace(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g, ""));
 /** The first `n` characters a person sees. */
 export function cutText(s: string, n: number): string {
   let out = "", left = n;
