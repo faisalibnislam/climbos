@@ -21,7 +21,7 @@ async function read(team: App["team"], provider: "gmail" | "googleAds" | "meta",
 export function FromAccount({ type, set }: { type: DraftSubject["type"]; set: (part: Partial<Draft>) => void }): React.ReactNode {
   const accounts = useAccounts(type), [open, setOpen] = useState(false), [notes, setNotes] = useState<string[]>([]);
   if (!accounts) return null;
-  if (!accounts.live.length && !open) return <Ended canConnect={accounts.canConnect} />;
+  if (!accounts.live.length && !open) return <Ended way={accounts} />;
   const { team } = accounts;
   const take = async (c: Choice, say: (doing: string) => void, signal: AbortSignal) => {
     const t = await read(team, accounts.provider, c, signal), told = [...t.notes];

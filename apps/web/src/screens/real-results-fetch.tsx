@@ -21,29 +21,31 @@ export type FetchSide = { uuid: string; name: string; /** An email's subject lin
 /** 2026-11-22 as 22 November, or 22 Nov in a note. */
 const dateOf = (at: string | number, month: Length) => new Intl.DateTimeFormat("en-GB", { day: "numeric", month, ...(typeof at === "string" ? { timeZone: "UTC" } : {}) }).format(new Date(at));
 
-/** Each number with what it was counted from, and Add. A line the report has already says so. */
+/** Each number with what it was counted from, and Add. A line the report has already says so, and newer numbers from the same account take the earlier ones' place. */
 function Lines({ team, uuid, type, provider, proposals, about, added }: { team: App["team"]; uuid: string; type: SubjectType; provider: Origin["provider"]; proposals: Proposal[]; /** What each was counted from, and when: long on the screen, short in the saved note. */ about: (p: Proposal, month: Length) => string; added: () => void }) {
-  const { data } = useData("outcomes.forRun", { team, uuid }), { busy, error, act } = useAct(), going = useRef(false), [sent, setSent] = useState<string[]>([]);
-  const all = (data?.outcomes ?? []).map((o) => `${o.measure} ${o.note}`).join("\n"), listed = all.split("\n");
+  const { data } = useData("outcomes.forRun", { team, uuid }), { busy, error, act } = useAct(), going = useRef(false), [doing, setDoing] = useState(""), [sent, setSent] = useState<string[]>([]);
+  // Only what was fetched from this account counts as listed: a typed result can read the same.
+  const fetched = (data?.outcomes ?? []).filter((o) => o.source === provider), all = fetched.map((o) => `${o.measure} ${o.note}`).join("\n"), listed = all.split("\n");
   // Just added counts as added until the report lists it. After that the report decides, so a result removed there can be added again.
   useEffect(() => { const now = new Set(all.split("\n")); setSent((s) => (s.some((k) => now.has(k)) ? s.filter((k) => !now.has(k)) : s)); }, [all]);
-  const add = (p: Proposal, note: string) => {
+  const add = (p: Proposal, note: string, say: string) => {
     if (going.current || p.value === null) return;
     const value = p.value;
-    going.current = true;
-    void act(async () => { await call("outcomes.add", { team, uuid, measure: p.measure, value, note }); setSent((s) => [...s, `${p.measure} ${note}`]); added(); }).finally(() => { going.current = false; });
+    going.current = true; setDoing(say);
+    void act(async () => { await call("outcomes.add", { team, uuid, measure: p.measure, value, note, source: provider }); setSent((s) => [...s, `${p.measure} ${note}`]); added(); }).finally(() => { going.current = false; });
   };
   return (
     <>
       <ul className="divide-y divide-line rounded-card border border-line-2 bg-surface">{proposals.map((p) => {
-        const note = `From ${NAME[provider]}: ${about(p, "short")}`, key = `${p.measure} ${note}`, name = measureName(p.measure, type);
+        const note = `From ${NAME[provider]}: ${about(p, "short")}`, key = `${p.measure} ${note}`, name = measureName(p.measure, type), rate = name.toLowerCase(), had = fetched.some((o) => o.measure === p.measure);
         return (
           <li key={p.measure} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-2.5">
             <div className="min-w-0 flex-1 basis-40"><p>{name} <span className="font-medium tabular-nums">{p.value === null ? "–" : `${p.value}%`}</span></p><p className="text-meta tabular-nums text-fg-2">{about(p, "long")}{p.value === null && ". Too few to give a rate."}</p></div>
-            {p.value !== null && (listed.includes(key) || sent.includes(key) ? <Tag tone="green" icon="check" text="Added" /> : <Button size="small" disabled={busy} aria-label={`Add the ${name.toLowerCase()} of ${p.value}%`} onClick={() => add(p, note)}>Add</Button>)}
+            {p.value !== null && (listed.includes(key) || sent.includes(key) ? <Tag tone="green" icon="check" text="Added" /> : <Button size="small" disabled={busy} aria-label={had ? `Update the ${rate} to ${p.value}%` : `Add the ${rate} of ${p.value}%`} onClick={() => add(p, note, `${had ? "Updating" : "Adding"} the ${rate}…`)}>{had ? "Update" : "Add"}</Button>)}
           </li>
         );
       })}</ul>
+      {busy && <Waiting text={doing} />}
       {error && <Notice text={error} />}
     </>
   );
@@ -79,7 +81,7 @@ function AdNumbers({ team, type, side, days: chosen, accounts, origin: known, fi
     if (signal.aborted) return;
     refresh("origins.of"); setPicked(o); setChoosing(false); void ask(o);
   };
-  if (!origin && !canPick) return accounts ? <Ended canConnect={accounts.canConnect} /> : null;
+  if (!origin && !canPick) return accounts ? <Ended way={accounts} /> : null;
   const got = now?.got;
   return (
     <>
@@ -88,7 +90,7 @@ function AdNumbers({ team, type, side, days: chosen, accounts, origin: known, fi
         {origin && canPick && <Button kind="ghost" disabled={now?.busy} onClick={() => setChoosing(true)}>{type === "socialPost" ? "Choose another" : "Choose another ad"}</Button>}
       </div>
       {now?.busy && <Waiting text={`Asking ${name} how the ${thing} did…`} />}
-      {now?.problem && <Trouble problem={now.problem} canConnect={accounts?.canConnect ?? false} again={origin ? () => void ask(origin) : undefined} />}
+      {now?.problem && <Trouble problem={now.problem} way={accounts ?? { provider, canConnect: false }} again={origin ? () => void ask(origin) : undefined} />}
       {got && got.proposals.length > 0 && <Lines team={team} uuid={side.uuid} type={type} provider={provider} proposals={got.proposals} about={(p, m) => `${p.counts}, ${dateOf(got.from, m)} to ${dateOf(got.to, m)}`} added={added} />}
       {got && <Notes notes={got.notes} />}
       {choosing && accounts && <AccountPicker type={type} accounts={accounts} take={pick} onClose={() => setChoosing(false)} />}
@@ -133,7 +135,7 @@ function Replies({ team, type, side, days, accounts, origin, added }: SideProps)
     } catch (e) { if (!mine.signal.aborted) setState({ days, busy: false, so, problem: plainly(e) }); }
   };
   if (!side.subject.trim()) return null;
-  if (!box) return accounts ? <Ended canConnect={accounts.canConnect} /> : null;
+  if (!box) return accounts ? <Ended way={accounts} /> : null;
   const stop = () => { work.current?.abort(); setState(null); }, so = now?.so, done = now?.at;
   return (
     <>
@@ -142,7 +144,7 @@ function Replies({ team, type, side, days, accounts, origin, added }: SideProps)
         {now?.busy ? <Button icon="stop" onClick={stop}>Stop</Button> : <Button icon="reply" onClick={() => void count(box, NONE)}>Count replies in Gmail</Button>}
       </div>
       {now?.busy && so && (so.looked ? <div role="status" className="flex flex-col gap-1.5"><Meter value={so.looked} total={MOST_THREADS} label="Emails looked at" /><p className="text-meta tabular-nums text-fg-2">Looked at {so.looked} emails, {MOST_THREADS} at most. Gmail allows a few hundred a minute.</p></div> : <Waiting text="Looking for the emails you sent with this subject line. Gmail allows a few hundred a minute." />)}
-      {now?.problem && so && <Trouble problem={now.problem} canConnect={accounts?.canConnect ?? false} again={() => void count(box, so)} />}
+      {now?.problem && so && <Trouble problem={now.problem} way={accounts ?? { provider: "gmail", canConnect: false }} again={() => void count(box, so)} />}
       {done && so && <>
         {so.sent > so.bounced ? <Lines team={team} uuid={side.uuid} type={type} provider="gmail" proposals={replyRate(so)} about={(p, m) => `${p.counts}, ${so.bounced} bounced, ${days} days to ${dateOf(done, m)}`} added={added} />
           : <p>{!so.sent ? "No email with this subject line was sent from this mailbox in these days." : so.sent === 1 ? "The one email bounced, so there is no reply rate." : `All ${so.sent} emails bounced, so there is no reply rate.`}</p>}
@@ -167,7 +169,7 @@ export function FetchResults({ uuid, type, subject, sides, added }: { uuid: stri
   const accounts = useAccounts(type), { data: origin } = useData("origins.of", may ? { team, uuid } : null), [days, setDays] = useState<Days>(30);
   const [still, setStill] = useState<Record<string, boolean>>({}), fixed = useCallback((id: string, is: boolean) => setStill((s) => (s[id] === is ? s : { ...s, [id]: is })), []);
   if (!may || origin === undefined || (!origin?.usable && !accounts) || (provider === "gmail" && !subject.trim())) return null;
-  if (!origin?.usable && !accounts?.live.length) return <div className="p-4"><Ended canConnect={accounts!.canConnect} /></div>;
+  if (!origin?.usable && !accounts?.live.length) return <div className="p-4"><Ended way={accounts!} /></div>;
   const shown = sides && sides.length > 1 ? sides : [{ uuid, name: "", subject }];
   const choose = !shown.every((s) => still[s.uuid] ?? (s.uuid === uuid && origin?.usable && isPost(origin as Origin)));
   return (

@@ -51,7 +51,7 @@ describe("the button", () => {
   test("with only ended connections it says so instead, and only an Admin gets the way to connect again", async () => {
     data["connections.list"] = [connection({ ended: { at: 1, why: "expired" } })];
     await show("newsletter");
-    expect(find("button", "From Gmail")).toBeUndefined(); expect(said()).toContain("This account’s connection has ended."); expect(document.querySelector("a[href='/app/settings/accounts']")).not.toBeNull();
+    expect(find("button", "From Gmail")).toBeUndefined(); expect(said()).toContain("Your Gmail connection has ended."); expect(document.querySelector("a[href='/app/settings/accounts']")).not.toBeNull();
     await clear(); data["connections.on"] = { ...ON, canConnect: false }; await show("newsletter");
     expect(said()).toContain("An owner or admin can connect it again in Settings."); expect(document.querySelector("a[href='/app/settings/accounts']")).toBeNull();
     // One that still works is offered alone.
@@ -75,7 +75,7 @@ describe("Gmail", () => {
     expect(waits()).toContain("Asking Gmail for your drafts…");
     await list.give({ items: [mail(1), mail(2)] });
     expect(said()).toMatch(/Day 1.*Mia <mia@larkfield.example>.*Dec 1, 2026/);
-    expect(said()).toContain("A social network’s alert may hold someone’s message");
+    expect(said()).not.toContain("social network");
     await click("button", "Use this email: Day 2");
     expect(asked[1]).toEqual({ fn: "gmail.take", args: { team: "t1", id: "c1", box: "drafts", messages: ["m2"] } });
     expect(waits()).toContain("Reading the email…");
@@ -89,7 +89,7 @@ describe("Gmail", () => {
     answers["gmail.list"] = (a: { box: string }) => ({ items: a.box === "received" ? [mail(3)] : [] });
     await show("newsletter"); await click("button", "From Gmail");
     expect(said()).toContain("No drafts in this mailbox.");
-    await click("radio", "Received");
+    await click("radio", "Received"); expect(said()).toContain("A social network’s alert may hold someone’s message.");
     expect(said()).toContain("Type a sender or a subject to search newsletters you received.");
     const tick = async () => await act(async () => { await vi.advanceTimersByTimeAsync(1000); });
     await write("Search received emails", "la"); await tick();
@@ -166,7 +166,7 @@ describe("Google Ads", () => {
   test("an ended connection says so, and only an Admin gets the way to connect it again", async () => {
     answers["googleAds.accounts"] = () => { throw new Problem("ended", "This account’s connection has ended. An owner or admin can connect it again in Settings."); };
     await show("searchAd"); await click("button", "From Google Ads");
-    expect(said()).toContain("This account’s connection has ended.");
+    expect(said()).toContain("Your Google Ads connection has ended.");
     expect(document.querySelector("a[href='/app/settings/accounts']")).not.toBeNull(); expect(find("button", "Try again")).toBeUndefined();
     await clear(); role = "member"; data["connections.on"] = { ...ON, canConnect: false };
     await show("searchAd"); await click("button", "From Google Ads");
@@ -223,7 +223,7 @@ describe("Meta", () => {
 describe("a Page's own posts", () => {
   const post = (n: number, text = `Post ${n}`) => ({ id: `5001_${n}`, text, at: Date.UTC(2026, 11, n, 12) });
   beforeEach(() => {
-    data["connections.list"] = [connection({ provider: "meta" })]; answers["meta.accounts"] = () => [{ id: "55", name: "Larkfield" }]; answers["meta.ads"] = () => ({ items: [{ id: "9001", name: "A", text: "Dry feet all winter", paused: false, video: false }] });
+    data["connections.list"] = [connection({ provider: "meta", posts: true })]; answers["meta.accounts"] = () => [{ id: "55", name: "Larkfield" }]; answers["meta.ads"] = () => ({ items: [{ id: "9001", name: "A", text: "Dry feet all winter", paused: false, video: false }] });
     answers["meta.pages"] = () => [{ id: "5001", name: "Larkfield Boots" }, { id: "5002", name: "Quiet Lamps" }]; answers["meta.posts"] = (a: { page: string; after?: string }) => (a.page === "5002" ? { items: [] } : a.after ? { items: [post(1)] } : { items: [post(3), post(2, "")], next: "n" });
   });
   test("a post fills the text, the picture and the Page's name, and every note is shown", async () => {
@@ -246,6 +246,11 @@ describe("a Page's own posts", () => {
     await show("socialPost"); await click("button", "From Meta"); expect(find("radio", "Page posts")).toBeUndefined(); expect(said()).not.toContain("Page posts"); expect(find("button", "Use this ad: Dry feet all winter")).toBeDefined(); await clear();
     // A connection that says it has none isn't asked.
     asked.length = 0; data["connections.list"] = [connection({ provider: "meta", posts: false })]; await show("socialPost"); await click("button", "From Meta"); expect(fns()).not.toContain("meta.pages"); expect(find("radio", "Page posts")).toBeUndefined();
+  });
+  test("while the Pages load the tab is there and says so, and the ads can be used", async () => {
+    const wait = later<unknown>(); answers["meta.pages"] = () => wait.promise;
+    await show("socialPost"); await click("button", "From Meta"); expect(find("button", "Use this ad: Dry feet all winter")).toBeDefined();
+    await click("radio", "Page posts"); expect(waits()).toContain("Asking Meta for your Pages…"); await wait.give([{ id: "5001", name: "Larkfield Boots" }, { id: "5002", name: "Quiet Lamps" }]); expect(find("button", /Quiet Lamps/)).toBeDefined();
   });
   test("when the Pages can't be read the tab says why", async () => {
     answers["meta.pages"] = () => { throw new Problem("offline", "Meta couldn’t be read just now. Try again in a minute."); };
