@@ -1,11 +1,11 @@
 // The parts of a test where Claude works as a researcher rather than a visitor. The wording is tested against ClimbOSKit's.
 import { spreadTraits } from "./spread.ts";
 import { LOOKS, withFaces, type Look } from "./faces.ts";
-import { type Block, type Brain, type Job, cutOff, declined, replyText, unreadable } from "./claude.ts";
+import { type Block, type Brain, type Job, type Message, cutOff, declined, replyText, unreadable } from "./claude.ts";
 import { array, boolean, choice, integer, object, problem, string, type Schema } from "./schema.ts";
 import { completed, type Analysis, type Audit, type Effort, type Finding, type FindingArea, type Leaning, type Media, type Need, type Part, type Persona, type Run, type Setup, type Severity, type Site, type Step, type Subject, type Visit, type Work, BUYS, COMPANY_SIZES, ids, hostOf, INBOXES, NETWORKS, patienceBand, skillBand, title, TRAITS, webAddress, WORK_LEVELS } from "./types.ts";
-import { imageBlock, textBlock } from "./visitor.ts";
-import { cutText } from "./post.ts";
+import { imageBlock, MOST_AGAIN, textBlock } from "./visitor.ts";
+import { cutText, cutUnits } from "./post.ts";
 import { USUAL_PAGES } from "./audit.ts";
 import { outOfCharacter } from "./character.ts";
 import { hiddenAs, kindOf, leaveTitle, type Kind } from "./kinds/index.ts";
@@ -147,15 +147,18 @@ export class Analyst {
   constructor(private brain: Brain, private model: string, private signal: AbortSignal, private pastLimit = false) {}
 
   private async ask<T>(system: string, content: Block[], schema: Schema, effort: "low" | "medium" | "high", job: Job): Promise<T> {
-    let limit = 32_000;
-    for (let n = 0; n < 2; n++) {
-      const reply = await this.brain.send({ model: this.model, system: [textBlock(system)], messages: [{ role: "user", content: content as never }], tools: [], schema, effort, maxTokens: limit, pastLimit: this.pastLimit, job }, this.signal);
+    let limit = 32_000, wrong = 0;
+    const messages: Message[] = [{ role: "user", content: content as never }];
+    for (let n = 0; n < 2 + wrong; n++) {
+      const reply = await this.brain.send({ model: this.model, system: [textBlock(system)], messages: [...messages], tools: [], schema, effort, maxTokens: limit, pastLimit: this.pastLimit, job }, this.signal);
       if (reply.stopReason === "refusal") throw declined();
       if (reply.stopReason === "max_tokens") { limit = 96_000; continue; }
-      let value: unknown;
-      try { value = JSON.parse(replyText(reply)); } catch { throw unreadable(); }
-      if (problem(value, schema, "answer")) throw unreadable();
-      return value as T;
+      let value: unknown, why: string | null;
+      try { value = JSON.parse(replyText(reply)); why = problem(value, schema, "answer"); } catch { why = "it isn't whole JSON."; }
+      if (why === null) return value as T;
+      // Everything the visitors cost is lost without this answer, so it is asked for again.
+      if (++wrong > MOST_AGAIN) throw unreadable();
+      if (reply.content.length) messages.push({ role: "assistant", content: reply.content as never }, { role: "user", content: `That answer can't be read: ${cutUnits(why, 300)} Give the whole answer again.` });
     }
     throw cutOff();
   }

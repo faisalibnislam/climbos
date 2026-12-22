@@ -5,7 +5,7 @@ import { otherWay, sayWhat, type Around, heardAct, heardAway, heardStudy, MOST_H
 import { byLimit, kindOf, MOST_STEPS } from "./kinds/index.ts";
 import { prefersDark } from "./inbox.ts";
 import { recall } from "./panel.ts";
-import { cutText } from "./post.ts";
+import { cutText, cutUnits } from "./post.ts";
 import { CALLED_AWAY_AFTER, calledAway, circumstance, over, person, SLOWER, thinking } from "./prompts.ts";
 import { problem, type Json, type Schema } from "./schema.ts";
 import { type Act, type Device, type Interview, type Mood, type Need, type Persona, type Setup, type Step, type Visit, imageScale, speaksOwn, text, viewport } from "./types.ts";
@@ -151,6 +151,8 @@ async function perform(act: Act, b: Browser, p: Persona, step: number): Promise<
   return { note: null };
 }
 
+/** How often a visitor or the analyst is asked again after an answer that can't be read. */
+export const MOST_AGAIN = 2;
 /** After this many looks in a row with nothing to read, someone who hears the page has no way to go on. */
 const SILENT_LOOKS = 3;
 
@@ -189,7 +191,7 @@ export async function playVisit(start: Visit, t: VisitTools): Promise<Visit> {
       unread ||= there === null;
       visit.onScreen = there || (unread ? undefined : false);
     };
-    let load = (await b.open(t.setup.url)) + slower, picture = await look(), page = await b.state();
+    let load = (await b.open(t.setup.url)) + slower, picture = await look().catch((e: unknown) => { throw b.crashed ? new Error("The page crashed as it opened.") : e; }), page = await b.state();
     await reader?.listen(page);
     await arrived(page.url, 0);
     await passed();
@@ -206,8 +208,8 @@ export async function playVisit(start: Visit, t: VisitTools): Promise<Visit> {
     const answer = (id: string, content: Json, wrong = false) => messages.push({ role: "user", content: [{ type: "tool_result", tool_use_id: id, ...(wrong ? { is_error: true } : {}), content }] });
 
     const ask = async <T>(tool: "act" | "interview"): Promise<{ id: string; input: T }> => {
-      let limit = 6000;
-      for (let n = 0; n < 4; n++) {
+      let limit = 6000, wrong = 0;
+      for (let n = 0; n < 4 + wrong; n++) {
         const reply = await t.brain.send({ model: t.setup.visitorModel, job: "visitors", system, messages, tools, schema: null, effort: "low", maxTokens: limit }, t.signal);
         if (reply.stopReason === "refusal") throw declined();
         if (reply.stopReason === "max_tokens") { limit *= 2; continue; }
@@ -216,7 +218,9 @@ export async function playVisit(start: Visit, t: VisitTools): Promise<Visit> {
         const use = reply.content.find((c) => c.type === "tool_use");
         if (!use) { messages.push({ role: "user", content: `Use the ${tool} tool now.` }); continue; }
         if (use.name !== tool) { answer(String(use.id), `Use the ${tool} tool now.`, true); continue; }
-        if (problem(use.input, (tool === "act" ? acts : kind.interview).input_schema as unknown as Schema, tool)) throw unreadable();
+        const why = problem(use.input, (tool === "act" ? acts : kind.interview).input_schema as unknown as Schema, tool);
+        // One bad answer isn't worth a visit that is paid for already.
+        if (why) { if (++wrong > MOST_AGAIN) throw unreadable(); answer(String(use.id), `That can't be read: ${cutUnits(why, 300)} Use the ${tool} tool again.`, true); continue; }
         return { id: String(use.id), input: use.input as T };
       }
       throw unreadable();
@@ -258,7 +262,8 @@ export async function playVisit(start: Visit, t: VisitTools): Promise<Visit> {
       const done: HeardDone & { point?: Point } = (await reader?.perform(act)) ?? (await perform(act, b, p, index)), { note, point } = done;
       if (point) step.point = [point.x, point.y];
             load = await b.settle(started);
-      picture = await look();
+      // A page that crashed has no picture any more. They last saw the one before, and leave below.
+      picture = await look().catch((e: unknown) => { if (b.crashed) return before.picture; throw e; });
       page = await b.state();
       const heard = await reader?.listen(page);
       const events = b.takeEvents(), moved = page.url !== before.page.url;
@@ -268,10 +273,10 @@ export async function playVisit(start: Visit, t: VisitTools): Promise<Visit> {
       await arrived(page.url, index + 1);
       await passed();
       if (events.stopped !== null) step.stoppedAt = events.stopped;
-      step.nothingHappened = ["click", "choose", "enter", "back"].includes(act.action) && !moved && events.stopped === null && events.dialog === null && note === null
+      step.nothingHappened = !b.crashed && ["click", "choose", "enter", "back"].includes(act.action) && !moved && events.stopped === null && events.dialog === null && note === null
         && !differs(picture, (done.before ?? before).picture) && page.y === (done.before?.y ?? before.page.y) && !done.reading && !heard?.changed;
       // What only changed on the screen is silence to someone who hears the page.
-      const silent = !!heard && ["click", "choose", "enter", "back"].includes(act.action) && !moved && events.stopped === null && events.dialog === null && note === null && !done.reading && !heard.changed;
+      const silent = !!heard && !b.crashed && ["click", "choose", "enter", "back"].includes(act.action) && !moved && events.stopped === null && events.dialog === null && note === null && !done.reading && !heard.changed;
       visit.steps.push(step);
       patience.spend(act.mood, (heard ? silent : step.nothingHappened) || events.loadError !== null, moved ? load : 0);
       visit.patienceLeft = Math.trunc(patience.left);
@@ -283,7 +288,7 @@ export async function playVisit(start: Visit, t: VisitTools): Promise<Visit> {
       for (const words of heard?.announced ?? []) notes.push(`The screen reader says: “${words}”.`);
       // The label may be one that only shows, so someone who hears the page is told the name they heard.
       if (events.stopped !== null) notes.push(`You pressed ${!reader ? `“${events.stopped}”` : done.pressed?.name ? `“${done.pressed.name}”` : done.pressed ? "a button with no name" : "the final button"}. The study stops it here, so count it as done.`);
-      if (events.dialog !== null) notes.push(`A message popped up and was closed: “${events.dialog.slice(0, 200)}”`);
+      if (events.dialog !== null) notes.push(`A message popped up and was closed: “${cutUnits(events.dialog, 200)}”`);
       if (events.loadError) notes.push(`The page didn't load: ${events.loadError}`);
       if (b.crashed) notes.push("The page crashed.");
       if (condition === "interrupted" && visit.steps.length === CALLED_AWAY_AFTER) notes.push(reader ? heardAway : calledAway);
