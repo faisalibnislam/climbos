@@ -12,6 +12,7 @@ import { modelsOf } from "./models";
 import { DOLLAR } from "./money";
 import { forget } from "./signIns";
 import { forget as forgetConnections } from "./connections";
+import { forgetOrigins } from "./origins";
 import { forgetBell } from "./comments";
 import { eraseBody } from "./bodies";
 import { erasePanels, forgetMemories } from "./panels";
@@ -236,6 +237,7 @@ export const destroy = internalMutation({
     await ctx.db.patch(team._id, { deletedAt: Date.now(), domain: undefined, customKey: undefined });
     await forget(ctx, team._id);
     await forgetConnections(ctx, team._id);
+    await forgetOrigins(ctx, { team: team._id });
     await note(ctx, "Deleted the team", { team: team._id, user: user._id });
   },
 });
@@ -334,6 +336,7 @@ export const purge = internalMutation({
     const team = await ctx.db.query("teams").withIndex("by_deleted", (q) => q.gt("deletedAt", 0).lt("deletedAt", Date.now() - 30 * DAY)).first();
     if (!team) return;
     await forgetConnections(ctx, team._id);
+    await forgetOrigins(ctx, { team: team._id });
     const run = await ctx.db.query("runs").withIndex("by_team_updated", (q) => q.eq("team", team._id)).first();
     if (run) await eraseRun(ctx, run);
     else if (await erasePanels(ctx, team._id)) {

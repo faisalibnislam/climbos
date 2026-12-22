@@ -8,7 +8,8 @@ import { internalAction, internalMutation, internalQuery, type ActionCtx, type M
 import { atLeast, limit, member, note, person, provedStaff, staff } from "./access";
 import { cut } from "./cut";
 import { DAY, fail, fromB64, HOUR, MINUTE, randomToken, seal, sha256, unseal } from "./lib";
-import { ask, AT, codeOf, fakeOn, GRAPH, HOME, keysOf, META_POSTS, MOST_PER_PROVIDER, NEEDS, PROVIDERS, SCOPES, sentence, site, type Asked, type Asker, type Provider } from "./providers";
+import { forgetOrigins } from "./origins";
+import { ask, AT, codeOf, fakeOn, GRAPH, HOME, keysOf, META_POSTS, MOST_PER_PROVIDER, NEEDS, PROVIDERS, SCOPES, sentence, site, tokenRefused, type Asked, type Asker, type Provider } from "./providers";
 import { provider } from "./schema";
 
 /** What `sealed` holds. */
@@ -36,7 +37,7 @@ async function ofAccount(ctx: QueryCtx | MutationCtx, which: Provider, subject: 
   return found;
 }
 /** Whether a connection still works, as far as climbOS knows. */
-const alive = (r: Row) => !r.ended && (r.endsAt === undefined || r.endsAt > Date.now());
+export const alive = (r: Row) => !r.ended && (r.endsAt === undefined || r.endsAt > Date.now());
 const inTeam = (ctx: QueryCtx | MutationCtx, team: Id<"teams">, which: Provider) => ctx.db.query("connections").withIndex("by_team", (q) => q.eq("team", team).eq("provider", which)).take(100);
 
 // Using one.
@@ -68,7 +69,7 @@ const expire = (ctx: MutationCtx, row: Row) => ctx.db.patch(row._id, { ended: { 
 
 /** Keeps a renewed token and answers with the one to use. The one that lasts longer wins, so an answer that comes late never replaces a newer token. Null when the connection has ended. */
 export const save = internalMutation({
-  args: { id: v.id("connections"), made: v.number(), access: v.string(), refresh: v.optional(v.string()), expiresAt: v.number() },
+  args: { id: v.id("connections"), made: v.number(), access: v.string(), refresh: v.optional(v.string()), expiresAt: v.number(), /** The `saw` of a token that was refused before its time. It is replaced, even by one that ends sooner. */ refused: v.optional(v.number()) },
   returns: v.union(held, v.null()),
   handler: async (ctx, a) => {
     const row = await ctx.db.get(a.id);
@@ -76,9 +77,23 @@ export const save = internalMutation({
     if (!row || (row.ended && (row.ended.why !== "refused" || row.connectedAt !== a.made))) return null;
     const kept = await opens(row);
     if (row.connectedAt !== a.made) return { access: kept.access, made: row.connectedAt, saw: kept.expiresAt };
-    const next: Tokens = a.expiresAt > kept.expiresAt ? { access: a.access, refresh: a.refresh ?? kept.refresh, expiresAt: a.expiresAt } : kept;
+    // A later time is also how others see that there is a newer token.
+    const expiresAt = kept.expiresAt === a.refused ? Math.max(a.expiresAt, kept.expiresAt + 1) : a.expiresAt;
+    const next: Tokens = expiresAt > kept.expiresAt ? { access: a.access, refresh: a.refresh ?? kept.refresh, expiresAt } : kept;
     await ctx.db.patch(row._id, { sealed: await seal(JSON.stringify(next), boundTo(row)), ended: undefined, last: { ok: true, code: "", at: Date.now() }, ...(row.provider === "meta" ? { endsAt: next.expiresAt } : {}) });
     return { access: next.access, made: row.connectedAt, saw: next.expiresAt };
+  },
+});
+/** After Google refused an access token: the newer one when there is one already, or else what to renew it with. Only `withToken`’s `ask` calls this. Null when the connection has ended or can’t be renewed. */
+export const again = internalMutation({
+  args: { id: v.id("connections"), made: v.number(), saw: v.number() },
+  returns: v.union(v.object({ held: v.optional(held), renew: v.optional(v.string()) }), v.null()),
+  handler: async (ctx, a): Promise<{ held?: Held; renew?: string } | null> => {
+    const row = await ctx.db.get(a.id);
+    if (!row || row.ended) return null;
+    const { access, refresh, expiresAt } = await opens(row);
+    if (row.connectedAt !== a.made || expiresAt > a.saw) return { held: { access, made: row.connectedAt, saw: expiresAt } };
+    return refresh ? { renew: refresh } : null;
   },
 });
 /** Writes down that a provider didn’t take a token, and ends the connection when it was refused. Answers with the newer token when it was renewed or connected again meanwhile: then nothing ends. */
@@ -104,7 +119,7 @@ const words = (x: unknown) => (typeof x === "string" ? x : "");
 const until = (seconds: unknown, usual: number) => Date.now() + (typeof seconds === "number" && seconds > 0 ? seconds * 1000 : usual);
 const exchange = (keys: { id: string; secret: string }, access: string) => ask(`${AT.meta}/oauth/access_token?${form({ grant_type: "fb_exchange_token", client_id: keys.id, client_secret: keys.secret, fb_exchange_token: access })}`);
 
-async function renew(ctx: ActionCtx, which: Provider, r: { id: Id<"connections">; refresh: string; made: number; saw: number }): Promise<Held> {
+async function renew(ctx: ActionCtx, which: Provider, r: { id: Id<"connections">; refresh: string; made: number; saw: number; /** Google has just refused the token it replaces. */ early?: true }): Promise<Held> {
   const keys = keysOf(HOME[which]);
   if (!keys) fail("not_found", GONE);
   const no = async (code: string, refused: boolean) => await ctx.runMutation(internal.connections.failed, { id: r.id, made: r.made, saw: r.saw, code, refused });
@@ -115,27 +130,37 @@ async function renew(ctx: ActionCtx, which: Provider, r: { id: Id<"connections">
     throw e;
   }
   const got = given(answer), access = words(got.access_token), code = codeOf(answer.json);
-  if (access) return (await ctx.runMutation(internal.connections.save, { id: r.id, made: r.made, access, refresh: words(got.refresh_token) || undefined, expiresAt: until(got.expires_in, HOUR) })) ?? fail("ended", ENDED);
+  if (access) return (await ctx.runMutation(internal.connections.save, { id: r.id, made: r.made, access, refresh: words(got.refresh_token) || undefined, expiresAt: until(got.expires_in, HOUR), ...(r.early ? { refused: r.saw } : {}) })) ?? fail("ended", ENDED);
   // Only this code means the person's permission is gone. A 401 here is about climbOS's own keys.
   const refused = code === "invalid_grant", other = await no(code || String(answer.status), refused);
   return other ?? fail(refused ? "ended" : "provider", sentence(which, refused || answer.status === 429 ? answer.status : 500, refused ? code : ""));
 }
 
-/** Asks with a connection's token. When the provider refuses that token the connection ends, unless it was renewed or connected again meanwhile: then it asks once more with the newer one. */
+/**
+ * Asks with a connection's token, or at Meta with the token of a Page that it gave, which may only read: being refused with that one says nothing about the connection.
+ * Google also refuses a token that ran out during a slow action, so the first refusal renews it, once for all requests of the action, and asks again. A second one ends the connection, as the first does at Meta, where nothing can be renewed.
+ * Nothing ends when it was renewed or connected again meanwhile: then it asks with the newer one.
+ */
 const watched = (ctx: ActionCtx, which: Provider, id: Id<"connections">, first: Held): Asker => {
-  let now = first;
+  let now = first, renewing: Promise<Held | null> | undefined;
+  const fresh = async ({ made, saw }: Held): Promise<Held | null> => {
+    const next = await ctx.runMutation(internal.connections.again, { id, made, saw });
+    return next?.renew ? await renew(ctx, which, { id, refresh: next.renew, made, saw, early: true }) : next?.held ?? null;
+  };
   return async (url, init = {}) => {
-    const { access, made, saw } = now, answer = await ask(url, { ...init, token: access }), code = codeOf(answer.json);
-    if (answer.status !== 401 && !(which === "meta" && code === "190")) return answer;
-    const newer = await ctx.runMutation(internal.connections.failed, { id, made, saw, code: code || String(answer.status), refused: true });
-    if (!newer) return answer;
-    now = newer;
-    return await ask(url, { ...init, token: newer.access });
+    if (which === "meta" && init.token !== undefined) return (init.method ?? "GET") === "GET" ? await ask(url, init) : fail("read_only", "climbOS only reads from connected accounts.");
+    for (let n = 0; ; n++) {
+      const used = now, answer = await ask(url, { ...init, token: used.access }), code = codeOf(answer.json);
+      if (n === 2 || !tokenRefused(which, answer.status, code)) return answer;
+      const newer = (n === 0 && HOME[which] === "google" ? await (renewing ??= fresh(used).finally(() => { renewing = undefined; })) : null) ?? await ctx.runMutation(internal.connections.failed, { id, made: used.made, saw: used.saw, code: code || String(answer.status), refused: true });
+      if (!newer) return answer;
+      now = newer;
+    }
   };
 };
 /**
  * For provider actions. Refuses before any request: not a member, switch off, connection of another team, ended, or a Gmail mailbox that isn't the caller's. Renews Google's token when it is about to end.
- * Ask the provider with the `ask` it gives, never the one in providers.ts: it carries the token, and ends the connection when the provider refuses it.
+ * Ask the provider with the `ask` it gives, never the one in providers.ts: it carries the token, renews it when Google says it has run out, and ends the connection when the provider refuses it for good.
  */
 export async function withToken(ctx: ActionCtx, a: { token: string; team: Id<"teams">; id: Id<"connections">; provider: Provider }): Promise<{ access: string; row: { id: Id<"connections">; subject: string; scopes: string[] }; ask: Asker }> {
   const found = await ctx.runMutation(internal.connections.use, { token: a.token, team: a.team, id: a.id, provider: a.provider });
@@ -328,11 +353,14 @@ async function end(ctx: MutationCtx, rows: Row[], by?: Id<"users">): Promise<Row
     if (!(await working(r)).length) { going.set(r._id, r); continue; }
     // A dead one of an account that works somewhere: telling the provider would end that one, so only the row goes.
     await ctx.db.delete(r._id);
+    await forgetOrigins(ctx, { connection: r._id });
     await note(ctx, `connections.disconnect ${r.provider}`, { team: r.team, user: by });
   }
   const all = [...going.values()], ids = all.map((r) => r._id);
   for (const r of all) {
     await ctx.db.patch(r._id, { ended: { at: Date.now(), why: "removed" } });
+    // Nothing brings a removed one back, so what was taken through it is forgotten now.
+    await forgetOrigins(ctx, { connection: r._id });
     // Another team learns why its connection went, and neither who nor which team it was.
     if (r.team === here) await note(ctx, `connections.disconnect ${r.provider}`, { team: r.team, user: by });
     else await note(ctx, `connections.disconnectElsewhere ${r.provider}`, { team: r.team });
@@ -436,8 +464,8 @@ export const tend = internalMutation({
   args: {}, returns: v.null(),
   handler: async (ctx) => {
     const now = Date.now(), ended = (why: "removed" | (typeof DEAD)[number], before: number) => ctx.db.query("connections").withIndex("by_why", (q) => q.eq("ended.why", why).lt("ended.at", before)).take(200);
-    for (const r of await ended("removed", now - HOUR)) { await ctx.db.delete(r._id); await unsaid(ctx, r); }
-    for (const why of DEAD) for (const r of await ended(why, now - LISTED)) { await ctx.db.delete(r._id); await note(ctx, `connections.cleared ${r.provider} ${why}`, { team: r.team }); }
+    for (const r of await ended("removed", now - HOUR)) { await ctx.db.delete(r._id); await forgetOrigins(ctx, { connection: r._id }); await unsaid(ctx, r); }
+    for (const why of DEAD) for (const r of await ended(why, now - LISTED)) { await ctx.db.delete(r._id); await forgetOrigins(ctx, { connection: r._id }); await note(ctx, `connections.cleared ${r.provider} ${why}`, { team: r.team }); }
     await dropTokens(ctx, now - LISTED - DAY);
     for (const r of await ctx.db.query("connections").withIndex("by_ends", (q) => q.gt("endsAt", 0).lt("endsAt", now + 7 * DAY)).take(200)) {
       if (r.ended) continue;

@@ -46,6 +46,12 @@ const COST = /cost|spen[dt]|budget|bid|amount|roas|(?<![a-z])cp[acemvp](?![a-z])
 const UNNAMED = /(?:^|[,{])\s*insights(?!(?:\.\w+\([^)]*\))*\{)/i;
 /** Something shaped like a provider's token or secret, wherever it stands. */
 const GOOGLES = /ya29\.\w|1\/\/[\w-]{20,}|GOCSPX-/, METAS = /EAA[A-Za-z0-9]{20,}/, PRETEND = /fake-(?:access|refresh|meta)-/;
+/** Meta's address without its places in a list: their letters can hold "EAA" by chance. One that starts like a token stays, and is refused. */
+function withoutPlaces(u: URL): string {
+  const rest = new URL(u);
+  for (const k of ["after", "before"]) if (!u.searchParams.getAll(k).some((x) => /(?<![A-Za-z0-9])EAA/.test(plain(x)))) rest.searchParams.delete(k);
+  return rest.href;
+}
 /** An address as a server might come to read it: decoded, however often it was encoded. */
 function plain(url: string): string {
   for (let n = 0, was = ""; n < 5 && was !== url; n++) { was = url; try { url = decodeURIComponent(url); } catch { /* a lone % */ } }
@@ -80,7 +86,7 @@ export const allowed = (method: string, url: string, body?: string): boolean => 
   if (u.search.includes(";") || [...u.searchParams.keys()].some(sly)) return false;
   // Meta's token exchange carries a token and climbOS's secret in its address. No other address may.
   const at = plain(u.href), trade = u.host === META && u.pathname.endsWith("/oauth/access_token");
-  if (GOOGLES.test(at) || (!trade && (METAS.test(at) || PRETEND.test(at) || ["fb_exchange_token", "client_secret", "code"].some((k) => u.searchParams.has(k))))) return false;
+  if (GOOGLES.test(at) || (!trade && (METAS.test(u.host === META ? plain(withoutPlaces(u)) : at) || PRETEND.test(at) || ["fb_exchange_token", "client_secret", "code"].some((k) => u.searchParams.has(k))))) return false;
   if (u.host === META && !trade) {
     // Its fields can carry their own instructions. A page's cursor is only letters by chance.
     const asked = [...u.searchParams].filter(([k]) => k !== "after" && k !== "before").map(([, x]) => x);
@@ -162,11 +168,19 @@ export const codeOf = (json: unknown): string => {
   return /^[\w.]{1,60}$/.test(text) && !/^(ya29\.|EAA|GOCSPX)/.test(text) ? text : "";
 };
 
+/** Google Ads may give these as a 401, though they are about the account and not the token: the login has no Google Ads, no account has that number, or the person or their organization has something to switch on first. */
+const NOT_THE_TOKEN = ["NOT_ADS_USER", "CUSTOMER_NOT_FOUND", "TWO_STEP_VERIFICATION_NOT_ENROLLED", "ORGANIZATION_NOT_APPROVED"];
+/** Whether a provider refused the token itself, which ends the connection. */
+export const tokenRefused = (provider: Provider, status: number, code: string): boolean => (status === 401 && !NOT_THE_TOKEN.includes(code)) || (provider === "meta" && code === "190");
+
 const META_BUSY = new Set(["4", "17", "32", "613", ...Array.from({ length: 15 }, (_, n) => String(80_000 + n))]);
 /** What went wrong, for the person. */
 export const sentence = (provider: Provider, status: number, code: string): string => {
   const meta = provider === "meta";
   if (code === "CLOUD_PROJECT_NOT_APPROVED_FOR_PRODUCTION") return "Google hasn’t approved climbOS to read real Google Ads accounts yet. climbOS staff can apply for it.";
+  if (code === "NOT_ADS_USER") return "That Google account has no Google Ads. Connect the Google account you open Google Ads with.";
+  if (code === "TWO_STEP_VERIFICATION_NOT_ENROLLED") return "Google Ads opens only for accounts with 2-Step Verification. Turn it on for that Google account, then try again.";
+  if (code === "ORGANIZATION_NOT_APPROVED") return "The organization behind that Google account hasn’t allowed climbOS. Ask its Google admin to allow it, then try again.";
   // Meta says a token has ended with its code 190, often with status 400.
   if (status === 401 || code === "invalid_grant" || (meta && code === "190")) return "This account’s connection has ended. An owner or admin can connect it again in Settings.";
   if (status === 429 || (meta && META_BUSY.has(code))) return "That account has answered too many requests for now. Try again in a few minutes.";

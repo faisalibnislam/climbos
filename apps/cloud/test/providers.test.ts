@@ -6,7 +6,7 @@ import type { ActionCtx } from "../convex/_generated/server";
 import type { Role } from "../convex/access";
 import { withToken } from "../convex/connections";
 import { b64url, HOUR, seal, sha256 } from "../convex/lib";
-import { allowed, ask, codeOf, fakeOn, keysOf, READS, SCOPES, sentence, type Provider } from "../convex/providers";
+import { META_POSTS, allowed, ask, codeOf, fakeOn, keysOf, READS, SCOPES, sentence, type Provider } from "../convex/providers";
 import schema from "../convex/schema";
 import { createTeam } from "../convex/teams";
 import { web } from "../table";
@@ -170,6 +170,15 @@ describe("the guard", () => {
   });
 });
 
+test("a place in Meta's list that only looks like a token inside goes through, a token doesn't", async () => {
+  const chance = `QVFIUabcEAA${"b1".repeat(15)}ZD`, token = `EAA${"b1".repeat(15)}`, at = (q: string) => `${GRAPH}/act_1/ads?fields=name&${q}`;
+  for (const k of ["after", "before"]) expect(allowed("GET", at(`${k}=${chance}`))).toBe(true);
+  for (const q of [`after=${token}`, `after=x%3D${token}`, `after=%2545AA${token.slice(3)}`, `before=${token}`, `after=${chance}&after=${token}`, `since=${chance}`, `fields=${chance}`, `after=ya29.abc`, `after=x&q=${token}`]) expect(allowed("GET", at(q)), q).toBe(false);
+  // The connection's own token never leaves in an address, wherever it stands.
+  expect((await problem(ask(at(`after=ab${token}`), { token }))).code).toBe("read_only");
+  expect(fetched).toHaveBeenCalledTimes(0);
+});
+
 describe("asking", () => {
   test("the token goes in a header, never in the address, and a redirect is not followed", async () => {
     await ask(`${GRAPH}/me?fields=id`, { token: METAS });
@@ -295,12 +304,12 @@ describe("pretend accounts", () => {
     const long = await trade({ grant_type: "fb_exchange_token", client_id: "1", client_secret: "s", fb_exchange_token: short.access_token });
     expect(long).toMatchObject({ access_token: "fake-meta-long", expires_in: 5_184_000 });
     expect((await ask(`${GRAPH}/me?fields=id,name`, { token: long.access_token })).json).toMatchObject({ id: expect.any(String), name: expect.any(String) });
-    expect((await ask(`${GRAPH}/me/permissions`, { token: long.access_token })).json).toEqual({ data: [{ permission: "ads_read", status: "granted" }] });
+    expect((await ask(`${GRAPH}/me/permissions`, { token: long.access_token })).json).toEqual({ data: ["ads_read", ...META_POSTS].map((permission) => ({ permission, status: "granted" })) });
     expect((await ask(`${GRAPH}/me/permissions`, { method: "DELETE", token: long.access_token })).json).toEqual({ success: true });
     expect(revoked).toContain("fake-meta-long");
     const no = await trade({ client_id: "1", client_secret: "s", code: "fake-declined" });
     const noLong = await trade({ grant_type: "fb_exchange_token", client_id: "1", client_secret: "s", fb_exchange_token: no.access_token });
-    expect((await ask(`${GRAPH}/me/permissions`, { token: noLong.access_token })).json).toEqual({ data: [{ permission: "ads_read", status: "declined" }] });
+    expect((await ask(`${GRAPH}/me/permissions`, { token: noLong.access_token })).json).toEqual({ data: ["ads_read", ...META_POSTS].map((permission) => ({ permission, status: "declined" })) });
     expect((await ask(`${GRAPH}/me`)).status).toBe(401);
   });
   test("anything it doesn't know is a 404", async () => {

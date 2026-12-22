@@ -6,6 +6,7 @@ import { isPlatformOwner, membership, note, platformOwner, provedStaff, staff, S
 import { budget, some } from "./bodies";
 import { forget } from "./signIns";
 import { forget as forgetConnections } from "./connections";
+import { forgetOrigins } from "./origins";
 import { pictureOf } from "./pictures";
 import { post } from "./credits";
 import { DAY, fail, isEmail, normEmail, randomToken, text } from "./lib";
@@ -208,6 +209,7 @@ export const deleteTeam = internalMutation({
     await ctx.db.patch(team._id, { deletedAt: Date.now(), domain: undefined, customKey: undefined });
     await forget(ctx, team._id);
     await forgetConnections(ctx, team._id);
+    await forgetOrigins(ctx, { team: team._id });
     await note(ctx, `The platform owner (${me.user.email}) deleted the team`, { team: team._id });
   },
 });
