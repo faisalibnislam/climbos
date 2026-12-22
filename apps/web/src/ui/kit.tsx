@@ -259,7 +259,7 @@ export function Notice({ text, children, tone = "red" }: { text: string; childre
 }
 /** With fill, it stands in for a whole page and sits in the middle of the panel. */
 export function Empty({ icon, title, text, children, fill }: { icon: IconName; title: string; text?: string; children?: ReactNode; fill?: boolean }) {
-  const body = <div className="mx-auto flex w-full max-w-[420px] flex-col items-center gap-1.5 px-6 py-16 text-center"><span className="mb-2.5 grid size-12 place-items-center rounded-panel border border-line-2 bg-surface text-fg-2 shadow-xs"><Icon name={icon} size={20} /></span><h2 className="text-title">{title}</h2>{text && <p className="text-pretty text-fg-2">{text}</p>}{children && <div className="mt-3 flex flex-wrap justify-center gap-2">{children}</div>}</div>;
+  const body = <div className="mx-auto flex w-full max-w-[420px] flex-col items-center gap-1.5 px-6 py-16 text-center"><span className="mb-2.5 grid size-12 place-items-center rounded-panel border border-line-2 bg-surface text-fg-2 shadow-xs"><Icon name={icon} size={20} /></span>{/* Filling the page, it is the page, so its title is the page's heading. */}{fill ? <h1 className="text-title">{title}</h1> : <h2 className="text-title">{title}</h2>}{text && <p className="text-pretty text-fg-2">{text}</p>}{children && <div className="mt-3 flex flex-wrap justify-center gap-2">{children}</div>}</div>;
   return fill ? <div className="flex min-h-0 flex-1 items-center justify-center overflow-y-auto">{body}</div> : body;
 }
 export function Tag({ text, icon, tone = "gray" }: { text: string; icon?: IconName; tone?: "gray" | "red" | "amber" | "green" }) {

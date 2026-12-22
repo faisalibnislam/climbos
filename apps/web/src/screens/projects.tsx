@@ -74,10 +74,10 @@ export function SiteIcon({ site, size = 26 }: { site: Site; size?: number }) {
     </span>
   );
 }
-const BADGE: Record<string, string> = { A: "bg-leaf", B: "bg-leaf", C: "bg-amber", D: "bg-amber", F: "bg-red" };
+const BADGE: Record<string, string> = { A: "bg-leaf text-lime-ink", B: "bg-leaf text-lime-ink", C: "bg-amber text-surface", D: "bg-amber text-surface", F: "bg-red text-surface" };
 /** The grade letter in a site icon's corner, strong enough to read at this size. */
 function Badge({ letter: l }: { letter: string }) {
-  return <span role="img" aria-label={`Grade ${l}`} className={cx("absolute -right-1.5 -bottom-1.5 grid size-4 place-items-center rounded-[5px] text-[9.5px] font-bold leading-none text-surface ring-2 ring-shell", BADGE[l] ?? "bg-fg-3")}>{l}</span>;
+  return <span role="img" aria-label={`Grade ${l}`} className={cx("absolute -right-1.5 -bottom-1.5 grid size-4 place-items-center rounded-[5px] text-[9.5px] font-bold leading-none ring-2 ring-shell", BADGE[l] ?? "bg-fg-3 text-surface")}>{l}</span>;
 }
 /** The last few grades as a line, oldest first. */
 export function Trend({ scores, className, w = 64, h = 20 }: { scores: number[]; className?: string; w?: number; h?: number }) {

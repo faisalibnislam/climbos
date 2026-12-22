@@ -150,6 +150,12 @@ describe("abuse while sign-up is open", () => {
   });
 });
 
+test("a schedule says what all its audiences together may spend", async () => {
+  const t = start(), a = await someone(t, "ann@example.com");
+  const audience = (set: string, limit: number) => ({ set, name: set, setup: "{}", visitors: 3, limit });
+  await t.run(async (c) => { const row = { team: a.team, by: a.user, host: "a.example", url: "https://a.example", every: "week", on: true, nextAt: 1, lastAt: 0, setup: "{}", visitors: 3, limit: 5, kind: "full", drop: 10, hook: "h", createdAt: 1 }; await c.db.insert("schedules", { ...row, audiences: [audience("x", 5), audience("y", 20)] } as never); await c.db.insert("schedules", { ...row, hook: "i" } as never); });
+  expect((await t.query(i.schedules.list, { token: a.token, team: a.team })).map((s) => s.most)).toEqual([25, 5]);
+});
 test("an open problem stays on the list however many are fixed", async () => {
   const t = start(), a = await someone(t, "ann@example.com");
   await t.run(async (c) => { for (let n = 0; n < 1001; n++) await c.db.insert("problems", { team: a.team, host: n < 1000 ? "a.example" : "z.example", key: `k${n}`, title: `P${n}`, area: "Trust", severity: "low", fix: "", first: 1, last: n, times: 1, run: "r", finding: "F1", state: n < 1000 ? "fixed" : "open", missed: 0 } as never); });

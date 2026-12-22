@@ -200,7 +200,7 @@ function Roster({ run, visits, name, watched, onPick }: { run: Run; visits: Visi
           const state = is(s, "waiting") ? "Waiting" : is(s, "browsing") ? (step ? `Step ${v.steps.length} · ${did(step.act, words.left)}` : "Arriving") : is(s, "interview") ? "Answering questions" : is(s, "finished") ? `Left: ${lower(leaveTitle(run.setup, v.leaveReason))}` : is(s, "stopped") ? "Stopped" : "Couldn’t finish";
           return (
             <li key={v.id}>
-              <button type="button" aria-current={on || undefined} onClick={() => onPick(v.id)} className={cx("flex w-full items-center gap-2.5 rounded-control px-2.5 py-2 text-left", on ? "bg-lime-soft/50" : "hover:bg-hover", is(s, "waiting") && "opacity-55")}>
+              <button type="button" aria-current={on || undefined} onClick={() => onPick(v.id)} className={cx("flex w-full items-center gap-2.5 rounded-control px-2.5 py-2 text-left", on ? "bg-lime-soft/50" : "hover:bg-hover")}>
                 <span className="relative shrink-0"><Badge person={v.persona} size={30} />{is(s, "browsing") && <span className="breathe absolute -right-0.5 -bottom-0.5 size-2.5 rounded-full border-2 border-surface bg-leaf" />}{is(s, "finished") && <span className={cx("absolute -right-0.5 -bottom-0.5 size-2.5 rounded-full border-2 border-surface", isFriction(v.leaveReason) ? "bg-amber" : "bg-sage")} />}</span>
                 <span className="min-w-0 flex-1"><span className="block truncate font-medium">{v.persona.name}</span><span className={cx("block truncate text-meta", is(s, "finished") && isFriction(v.leaveReason) ? "text-amber" : "text-fg-2")}>{state}</span></span>
               </button>

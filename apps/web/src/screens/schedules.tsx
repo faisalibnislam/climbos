@@ -32,7 +32,7 @@ function One({ s }: { s: Schedule }) {
   return (
     <Card title={s.host} action={<span className="flex items-center gap-2.5 text-fg-2">{s.on ? "On" : "Off"}<Switch label={`Schedule for ${s.host}`} on={s.on} disabled={busy} onChange={(on) => void change({ on })} /></span>}>
       <Pad className="flex flex-wrap items-center justify-between gap-4">
-        <div><p className="flex items-center gap-2">{REPEATS[s.every]}{s.kind === "quick" && <Tag text="Quick check" />}</p><p className="text-meta text-fg-2">{!s.on ? "It starts no tests while it is off." : s.every === "update" ? (s.lastAt ? `Last test ${when(s.lastAt)}` : "Looking at the website for the first time") : `Next test ${when(s.nextAt)}`}</p><p className="text-meta text-fg-2">{s.audiences ? `${s.audiences.length} audiences (${s.audiences.join(", ")}), up to ${money(s.limit * s.audiences.length)} in all each time.` : `${plural(s.visitors, "visitor")}, up to ${money(s.limit)} each time.`} Set up by {s.by || "someone who left"}.</p></div>
+        <div><p className="flex items-center gap-2">{REPEATS[s.every]}{s.kind === "quick" && <Tag text="Quick check" />}</p><p className="text-meta text-fg-2">{!s.on ? "It starts no tests while it is off." : s.every === "update" ? (s.lastAt ? `Last test ${when(s.lastAt)}` : "Looking at the website for the first time") : `Next test ${when(s.nextAt)}`}</p><p className="text-meta text-fg-2">{s.audiences ? `${s.audiences.length} audiences (${s.audiences.join(", ")}), up to ${money(s.most)} in all each time.` : `${plural(s.visitors, "visitor")}, up to ${money(s.limit)} each time.`} Set up by {s.by || "someone who left"}.</p></div>
         <Grades grades={s.grades} />
       </Pad>
       {(error ?? s.problem) && <Pad><Notice text={(error ?? s.problem)!} tone={error ? undefined : "amber"}>{!error && role === "owner" && /credit/i.test(s.problem!) && <ButtonLink size="small" href="/app/settings/credits">Add credit</ButtonLink>}</Notice></Pad>}
@@ -47,7 +47,7 @@ function One({ s }: { s: Schedule }) {
 export function Schedules() {
   const { team, role } = useApp(), list = useData("schedules.list", { team }, 20_000), watched = useData("watches.list", { team }, 20_000), [adding, setAdding] = useState(false);
   const { data } = list, watches = watched.data, error = list.error ?? watched.error, add = () => setAdding(true);
-  const most = (data ?? []).filter((s) => s.on && s.every !== "update").reduce((n, s) => n + s.limit * (s.audiences?.length ?? 1) * (s.every === "week" ? 52 / 12 : 1), 0) + (watches ?? []).filter((w) => w.on).reduce((n, w) => n + w.limit, 0);
+  const most = (data ?? []).filter((s) => s.on && s.every !== "update").reduce((n, s) => n + s.most * (s.every === "week" ? 52 / 12 : 1), 0) + (watches ?? []).filter((w) => w.on).reduce((n, w) => n + w.limit, 0);
   return (
     <>
       <PageHeader title="Schedules" subtitle="Tests that start by themselves, and an email when a grade drops">{spends(role) ? <ButtonLink kind="primary" icon="plus" href="/app?repeat=week">New schedule</ButtonLink> : <span className="text-meta text-fg-2">{VIEWER_NOTE}</span>}</PageHeader>

@@ -158,7 +158,7 @@ test("a project that couldn’t be pinned says why", async () => {
 
 test("the most schedules can cost counts every audience, rounded up", async () => {
   const { Schedules } = await import("./schedules"), { DOLLAR } = await import("@/lib/format");
-  const s = { id: "s", host: "a.com", url: "", every: "month", on: true, nextAt: 9e12, lastAt: null, visitors: 5, limit: 2.4 * DOLLAR, kind: "full", drop: 10, folder: null, audiences: ["A", "B", "C"], by: "Ann", grades: [], problem: null, hook: "" };
+  const s = { id: "s", host: "a.com", url: "", every: "month", on: true, nextAt: 9e12, lastAt: null, visitors: 5, limit: 2.4 * DOLLAR, most: 7.2 * DOLLAR, kind: "full", drop: 10, folder: null, audiences: ["A", "B", "C"], by: "Ann", grades: [], problem: null, hook: "" };
   server.answer = (fn) => (fn === "schedules.list" ? [s] : fn === "watches.list" ? [] : null);
   await draw(<Team role="viewer"><Schedules /></Team>); await wait();
   expect(said()).toContain("at most $8.00 of credit a month");
