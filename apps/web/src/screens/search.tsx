@@ -9,7 +9,8 @@ import { letter, title } from "@climbos/engine";
 import { call, Problem, useData, type Answer } from "@/lib/call";
 import { day, plural } from "@/lib/format";
 import { Button, ButtonLink, Card, Empty, Field, Grade, Notice, PageHeader, Row, Scroll, Tag, Waiting, type IconName } from "@/ui/kit";
-import { useApp } from "./app";
+import { spends, useApp, VIEWER_NOTE } from "./app";
+import { useMoreCredit } from "./more-credit";
 import { projectHref, SiteIcon } from "./projects";
 import { askHref } from "./sidebar-projects";
 import { KeepSearch, KeptSearches } from "./search-saved";
@@ -47,11 +48,15 @@ export function PickRow({ p }: { p: Ranked["picks"][number] }) {
   );
 }
 
+/** A question uses the team's credit, so viewers get the searches others kept. */
 export function SearchPage({ q }: { q: string }) {
+  return spends(useApp().role) ? <Asking q={q} /> : <><PageHeader title="Search" subtitle="Searches your team kept" /><Scroll><div className="flex flex-col gap-6"><Notice tone="amber" text={`${VIEWER_NOTE} Asking a question uses credit too.`} /><KeptSearches /></div></Scroll></>;
+}
+function Asking({ q }: { q: string }) {
   const { team } = useApp(), router = useRouter(), key = `${team} ${q}`, [again, setAgain] = useState(0), [typed, setTyped] = useState(q);
   const [plan, setPlan] = useState<Planned["plan"] | null>(null), [result, setResult] = useState<Ranked | null>(null), [problem, setProblem] = useState<Problem | null>(null);
   const { data: sites } = useData("projects.list", { team }), quick = q.length >= 2 ? (sites ?? []).filter((s) => s.host.includes(q.toLowerCase())).slice(0, 6) : [];
-  const { chat, picker, known } = useChatChoice("search"), [job, setJob] = useState<string | null>(null), jobKey = `${key} ${chat}`;
+  const { chat, picker, known } = useChatChoice("search"), [job, setJob] = useState<string | null>(null), jobKey = `${key} ${chat}`, credit = useMoreCredit(problem?.code === "credit");
   useEffect(() => setTyped(q), [q]);
   useEffect(() => {
     // In the Mac app the search waits until it's known who does it, so a search meant for the chat app never spends credit first.
@@ -102,8 +107,8 @@ export function SearchPage({ q }: { q: string }) {
             {quick.length > 0 && <Card title="Projects">{quick.map((s) => <Row key={s.host} title={<Link href={projectHref(s.host)} className="flex items-center gap-2.5 font-medium hover:underline"><SiteIcon site={s} size={22} />{s.host}</Link>} note={`${plural(s.tests, "test")} · last tested ${day(s.latest.date)}`} />)}</Card>}
             {plan && <div className="flex flex-wrap items-center justify-between gap-3"><Understood plan={plan} />{result && <KeepSearch query={q} plan={plan} />}</div>}
             {problem ? (
-              <Notice text={problem.message}>
-                {problem.code === "credit" ? <ButtonLink size="small" href="/app/settings/credits">Add credit</ButtonLink> : <Button size="small" onClick={retry}>Try again</Button>}
+              <Notice text={problem.code === "credit" && !credit.buys ? `${problem.message} ${credit.ask}.` : problem.message}>
+                {problem.code === "credit" ? credit.buys && <ButtonLink size="small" href="/app/settings/credits">Add credit</ButtonLink> : <Button size="small" onClick={retry}>Try again</Button>}
               </Notice>
             ) : job && !result ? <ChatJob uuid={job} done={finished} />
               : !result ? <Waiting text={plan ? "Searching your tests and picking the best matches" : "Understanding your question"} />
