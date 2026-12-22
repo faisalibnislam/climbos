@@ -299,11 +299,13 @@ export const create = internalMutation({
   },
 });
 
+/** The longest a start holds its place, so one that crashed doesn't keep it. */
+const MOST_HOLD = 5 * MINUTE;
 /** Where a start's lock and the page it paid for are kept. The team comes from the caller, so no team reaches another's. */
 const startKey = (what: "starting" | "page", team: Id<"teams">, once: string) => `${what}:${team}:${once.slice(0, 64)}`;
 /**
  * Asked before a start pays for something of its own, such as a search ad's results page: refuses what `create` would refuse the team
- * for, so nobody pays for a test that can't start. `once` stands for this very start: a second one within two minutes is refused, so a
+ * for, so nobody pays for a test that can't start. `once` stands for this very start: a second one while it holds its place is refused, so a
  * double click or a program that tries again doesn't pay twice. `page` is one an earlier try of this start paid for, to use again.
  * `go` is false when the key's test exists already; `create` then answers with it.
  */
@@ -313,6 +315,8 @@ export const ready = internalMutation({
     signedIn: v.optional(v.boolean()), key: v.optional(v.string()), once: v.string(),
     /** A random text of this very try, which `release` has to know. */
     mark: v.optional(v.string()),
+    /** For how many seconds the place is held unless `release` comes first: up to five minutes, and two when it isn't given. */
+    hold: v.optional(v.number()),
   },
   returns: v.object({ go: v.boolean(), page: v.union(v.string(), v.null()) }),
   handler: async (ctx, args) => {
@@ -328,7 +332,8 @@ export const ready = internalMutation({
     const today = await ctx.db.query("limits").withIndex("by_key", (q) => q.eq("key", `runs:${team._id}`)).unique();
     if (today && today.resetsAt > Date.now() && today.count + args.tests > MOST_A_DAY) fail("slow_down", TOO_MANY_TODAY);
     const starting = startKey("starting", team._id, args.once);
-    await limit(ctx, starting, 1, 2 * MINUTE, "This test is already starting. Look for it in your tests, or try again in two minutes.");
+    const hold = args.hold !== undefined && args.hold > 0 ? Math.min(args.hold * 1000, MOST_HOLD) : 2 * MINUTE;
+    await limit(ctx, starting, 1, hold, "This test is already starting. Look for it in your tests, or try again in two minutes.");
     const place = await ctx.db.query("limits").withIndex("by_key", (q) => q.eq("key", starting)).unique();
     if (place) await ctx.db.patch(place._id, { mark: args.mark?.slice(0, 64) });
     const kept = await ctx.db.query("limits").withIndex("by_key", (q) => q.eq("key", startKey("page", team._id, args.once))).unique();
@@ -350,7 +355,7 @@ export const keepPage = internalMutation({
     return null;
   },
 });
-/** Lets a start that made no test be tried again at once. Its page stays. Only the try that took the place gives it back: one that hung past its two minutes can't free a later one's. */
+/** Lets a start that made no test be tried again at once. Its page stays. Only the try that took the place gives it back: one that hung past its time can't free a later one's. */
 export const release = internalMutation({
   args: { token: v.string(), team: teamArg, once: v.string(), mark: v.optional(v.string()) },
   returns: v.null(),
