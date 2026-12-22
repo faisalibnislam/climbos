@@ -3,8 +3,13 @@ import { cutText, fitDoc, KINDS, MOST_SHEETS, readDoc, textDoc, words, type Doc,
 import type { SceneFile } from "./index.ts";
 import { shown } from "./picture.ts";
 
+/** Whether a text has anything in it a reader could see. Zero-width marks and spaces of any kind aren't. */
+export const visible = (text: string): boolean => /[^\p{C}\p{Z}\p{DI}]/u.test(text);
+
 type PageText = { text: string; smallest: number | null };
-const MOST_PAGE_TEXT = 4000, MOST_LINE = 60, NOT_SHOWN = "Picture not shown";
+const MOST_PAGE_TEXT = 4000, MOST_LINE = 60;
+/** Stands where a picture that can't be shown was. */
+export const NOT_SHOWN = "Picture not shown";
 /** A character can be many units long, so a text is held to this many before its characters are counted. */
 const MOST_UNITS = MOST_PAGE_TEXT * 10;
 const cut = (text: string) => cutText(text.slice(0, MOST_UNITS).toWellFormed(), MOST_PAGE_TEXT);
@@ -40,7 +45,8 @@ export function textsOf(files: SceneFile[], from: string): PageText[] {
 /** What a PDF's page is called: its first line with words. */
 export const firstLine = (text: string): string => cutText(text.split("\n").map((l) => l.replace(/\s+/g, " ").trim()).find(Boolean) ?? "", MOST_LINE).trimEnd();
 
-const pageNo = (f: SceneFile) => Number(/^page-(\d+)\.png$/.exec(f.name)?.[1]);
+/** Which page of a PDF a drawn picture is, from its name. */
+export const pageNo = (f: SceneFile) => Number(/^page-(\d+)\.png$/.exec(f.name)?.[1]);
 const wordsIn = (b: DocBlock) => (b.t === "pic" || (b.t === "p" && b.text === NOT_SHOWN) ? [] : b.t === "table" ? b.rows.map((r) => r.filter(Boolean).join(" ")) : [b.text]);
 function sheetFacts({ title, blocks }: DocSheet): DocFacts["sheets"][number] {
   const text = blocks.flatMap(wordsIn).join("\n");
@@ -54,7 +60,7 @@ export function docFacts(subject: Subject, files: SceneFile[]): DocFacts | null 
   const { file, drawn } = readDoc(subject);
   if (!file || !drawn) {
     const doc = file ? docOf(files, file.name) : textDoc(subject.text ?? "");
-    return doc?.sheets.length ? { drawn: false, total: doc.total, shown: doc.sheets.length, scanned: false, embedded: doc.embedded, hidden: doc.hidden, sheets: doc.sheets.map(sheetFacts) } : null;
+    return doc?.sheets.some((s) => visible(s.title) || s.blocks.some((b) => b.t === "pic" || wordsIn(b).some(visible))) ? { drawn: false, total: doc.total, shown: doc.sheets.length, scanned: false, embedded: doc.embedded, hidden: doc.hidden, sheets: doc.sheets.map(sheetFacts) } : null;
   }
   const facts = (total: number, sheets: DocFacts["sheets"], scanned: boolean): DocFacts => ({ drawn: true, total, shown: sheets.length, scanned, embedded: 0, hidden: 0, sheets });
   // An uploaded picture has no words behind it, like a scanned page.

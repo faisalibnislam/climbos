@@ -1,6 +1,7 @@
 // What a deck, a proposal, a one-pager and a job post are made of: their limits, the paths their scenes use, a file's words as blocks, and what a stored subject holds.
 // It never imports kinds/index.ts, so the kinds, their checks, the scenes and the server can all read it.
 import { fnv1a } from "./hash.ts";
+import { jobIn } from "./pay.ts";
 import { cutText, isPicture } from "./post.ts";
 import type { Setup, Subject, SubjectFile, SubjectType } from "./types.ts";
 
@@ -190,11 +191,11 @@ export function readDoc(subject: Subject): { file: SubjectFile | null; drawn: bo
 }
 
 export const JOB_WHERE = ["site", "hybrid", "remote"] as const, JOB_HOURS = ["full", "part", "contract"] as const;
-/** `term` is what people searched for, and `wanted` is who the employer hopes to hear from, told only to the report's writer. */
+/** `term` is what people searched for, or the job in the title when nobody said, and `wanted` is who the employer hopes to hear from, told only to the report's writer. */
 export type JobAd = { title: string; company: string; place: string; pay: string; where: (typeof JOB_WHERE)[number] | ""; hours: (typeof JOB_HOURS)[number] | ""; text: string; term: string; wanted: string; seed: string };
 export function readJob(subject: Subject): JobAd {
   const field = fieldOf(subject), title = subject.title.trim();
-  return { title, company: field("company"), place: field("place"), pay: field("pay"), where: oneOf(JOB_WHERE, field("where")), hours: oneOf(JOB_HOURS, field("hours")), text: (subject.text ?? "").trim(), term: field("term") || title, wanted: field("wanted"), seed: field("seed") };
+  return { title, company: field("company"), place: field("place"), pay: field("pay"), where: oneOf(JOB_WHERE, field("where")), hours: oneOf(JOB_HOURS, field("hours")), text: (subject.text ?? "").trim(), term: field("term") || jobIn(title, field("company")) || title, wanted: field("wanted"), seed: field("seed") };
 }
 /** Another post on the job site. */
 export type OtherJob = { title: string; company: string; place: string; pay: string; where: JobAd["where"]; summary: string; body: string };

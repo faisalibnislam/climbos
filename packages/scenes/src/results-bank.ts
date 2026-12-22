@@ -30,9 +30,9 @@ const HOST = /^[a-z0-9-]+(\.[a-z0-9-]+)+$/;
 const HIDDEN = /[\p{Cc}\p{Cs}\u200B\u200E\u200F\u202A-\u202E\u2060-\u206F\uFEFF]/gu;
 
 /** Plain text: whole tags go first, then any bracket left over. Whitespace of any kind becomes one space. */
-const plain = (text: string) => text.replace(/\s+/g, " ").replace(HIDDEN, "").replace(/<[/!]?[a-z][^<>]*>/gi, "").replace(/[<>]/g, "").replace(/ +/g, " ").trim();
+export const plain = (text: string) => text.replace(/\s+/g, " ").replace(HIDDEN, "").replace(/<[/!]?[a-z][^<>]*>/gi, "").replace(/[<>]/g, "").replace(/ +/g, " ").trim();
 /** At most `most` characters, ending on a whole word where one is near, with … in place of the rest. */
-function cut(text: string, most: number): string {
+export function cut(text: string, most: number): string {
   const all = [...text];
   if (all.length <= most) return text;
   const room = all.slice(0, most - 1).join(""), space = room.lastIndexOf(" ");
