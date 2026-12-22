@@ -9,7 +9,7 @@ export const PPTX = "application/vnd.openxmlformats-officedocument.presentationm
 /** A file shown as its words and pictures, without its design. */
 export const isOffice = (mime: string): boolean => mime === PPTX || mime === DOCX;
 
-export const MOST_SHEETS = 30, MOST_BLOCKS = 60, MOST_BLOCK_TEXT = 2000, MOST_ROWS = 40, MOST_CELLS = 8, MOST_DOC_PICTURES = 40, MOST_DOC_WORDS = 20_000;
+export const MOST_SHEETS = 30, MOST_BLOCKS = 60, MOST_BLOCK_TEXT = 2000, MOST_ROWS = 40, MOST_CELLS = 8, MOST_DOC_PICTURES = 40, MOST_DOC_WORDS = 20_000, MOST_EDGE_TEXT = 4000;
 /** The words on one page of pasted text, or of a Word file. */
 export const PAGE_WORDS = 450;
 /** The most actions of a half-minute skim and of a visit to a deck, the other posts on a job site, and the places the tested one can take among them. */
@@ -45,8 +45,8 @@ export function boardPage(path: string): string | null {
 /** A paragraph can hold line breaks. A picture is named by its file among the scene's. */
 export type DocBlock = { t: "h"; text: string; level: 1 | 2 | 3 } | { t: "p"; text: string } | { t: "li"; text: string } | { t: "table"; rows: string[][] } | { t: "pic"; name: string; alt: string };
 export type DocSheet = { title: string; blocks: DocBlock[] };
-/** `total` is how many sheets the file has, `embedded` how many files inside it weren't opened, `hidden` how many pictures aren't shown. `trimmed` is set when some of a page didn't fit. */
-export type Doc = { sheets: DocSheet[]; total: number; embedded: number; hidden: number; trimmed?: true };
+/** `total` is how many sheets the file has, `embedded` how many files inside it weren't opened, `hidden` how many pictures aren't shown. `trimmed` is set when some of a page didn't fit. `edges` is what a Word file's page headers and footers say, which nobody is shown. */
+export type Doc = { sheets: DocSheet[]; total: number; embedded: number; hidden: number; trimmed?: true; edges?: string };
 
 const segments = new Intl.Segmenter("en", { granularity: "word" });
 export function words(text: string): number {
@@ -85,7 +85,7 @@ export function fitDoc(raw: unknown): Doc | null {
     const b = record(v);
     if (b.t === "pic") {
       if (typeof b.name !== "string" || !b.name) return [];
-      if (pictures-- <= 0) { hidden++; return []; }
+      if (pictures-- <= 0) { hidden++; trimmed = true; return []; }
       return [{ t: "pic", name: b.name, alt: typeof b.alt === "string" ? cutText(plain(b.alt), MOST_BLOCK_TEXT) : "" }];
     }
     if (b.t === "table") {
@@ -101,8 +101,9 @@ export function fitDoc(raw: unknown): Doc | null {
   };
   const held = (blocks: DocBlock[]) => { if (blocks.length > MOST_BLOCKS) trimmed = true; return blocks.slice(0, MOST_BLOCKS); };
   const all = given.sheets.filter((s) => s && typeof s === "object" && !Array.isArray(s)) as Record<string, unknown>[];
+  const edges = typeof given.edges === "string" ? cutText(plain(given.edges), MOST_EDGE_TEXT).trim() : "";
   const sheets = all.slice(0, MOST_SHEETS).map((s) => ({ title: typeof s.title === "string" ? cutText(plain(s.title), MOST_SHEET_TITLE) : "", blocks: held((Array.isArray(s.blocks) ? s.blocks : []).flatMap(block)) }));
-  return sheets.length ? { sheets, total: Math.max(whole(given.total), given.sheets.length), embedded: whole(given.embedded), hidden, ...(trimmed ? { trimmed } : {}) } : null;
+  return sheets.length ? { sheets, total: Math.max(whole(given.total), given.sheets.length), embedded: whole(given.embedded), hidden, ...(trimmed ? { trimmed } : {}), ...(edges ? { edges } : {}) } : null;
 }
 
 const letters = new Intl.Segmenter("en", { granularity: "grapheme" });
@@ -173,8 +174,8 @@ export function textDoc(text: string): Doc {
   return { sheets: sheets.slice(0, MOST_SHEETS), total: sheets.length, embedded: 0, hidden: 0 };
 }
 
-/** What the free checks read. `drawn` is a PDF or a picture, shown as designed. `smallest` is the smallest text's height as a share of the page's, for a PDF. A sheet's `text` is 4,000 characters at most. `trimmed` is set when pages were shown shortened. */
-export type DocFacts = { drawn: boolean; total: number; shown: number; scanned: boolean; embedded: number; hidden: number; trimmed?: true; sheets: { title: string; words: number; text: string; smallest: number | null }[] };
+/** What the free checks read. `drawn` is a PDF or a picture, shown as designed. `smallest` is the smallest text's height as a share of the page's, for a PDF. A sheet's `text` is 4,000 characters at most. `trimmed` is set when pages were shown shortened. `edges` is the text of a Word file's page headers and footers. */
+export type DocFacts = { drawn: boolean; total: number; shown: number; scanned: boolean; embedded: number; hidden: number; trimmed?: true; edges?: string; sheets: { title: string; words: number; text: string; smallest: number | null }[] };
 
 /** The files each document can be. */
 export function showsDoc(type: SubjectType, mime: string): boolean {

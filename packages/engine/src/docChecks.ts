@@ -103,8 +103,10 @@ const NEXT = [
   ...starting("sign", " (?:here|below|up|and|the|this|it)(?!\\p{L})"), ...starting("agreed|signed", "(?: (?:by|for|on)(?!\\p{L})|\\s*:)"), ...starting("signature", STOP),
   /(?<!\p{L})(?:next steps?|get in touch|get started|start (?:your|a|the) (?:free )?trial|request (?:a|an|your) (?:free )?(?:quote|demo|call|sample|callback)|drop (?:us|me) a (?:line|note|message)|scan (?:the|this|our) (?:qr )?code|let(?:['’]?s| us) (?:talk|chat|meet|speak)|(?:love|like|happy|glad|pleased|keen|hope|forward) to hear(?:ing)? from you)(?!\p{L})/iu,
 ];
-/** A way on: an address, a phone number, or a word that asks for something. */
-const leadsOn = (text: string) => /@|https?:\/\//i.test(text) || SITE.test(text) || ALONE.test(text) || hasPhone(text) || NEXT.some((re) => re.test(text));
+/** An address or a phone number. */
+const reaches = (text: string) => /@|https?:\/\//i.test(text) || SITE.test(text) || ALONE.test(text) || hasPhone(text);
+/** A way on: one of those, or a word that asks for something. */
+const leadsOn = (text: string) => reaches(text) || NEXT.some((re) => re.test(text));
 
 const MANY_SLIDES = 20, SLIDE_WORDS = 75, SMALL = 0.025, PROPOSAL_WORDS = 4000, WORDS_A_MINUTE = 230, ONE_PAGER_WORDS = 600;
 const NO_WORDS = "There are no words behind the pictures to check.", UNCOUNTED = "Some pages were shortened, so not all of their words were counted.";
@@ -134,6 +136,7 @@ export function docChecks(subject: Subject, facts?: DocFacts): Check[] {
   if (mute) add("next", "substance", "Next step", "notChecked", NO_WORDS);
   else if (cut && !(skim && leads)) add("next", "substance", "Next step", "notChecked", "The end wasn’t shown, so it wasn’t read.");
   else if (leads) add("next", "substance", "Next step", "pass", "The end says what to do next or how to reach you.");
+  else if (facts.edges && reaches(facts.edges)) add("next", "substance", "Next step", "pass", "The page header or footer says how to reach you. The people in this test weren’t shown it.");
   else if (short) add("next", "substance", "Next step", "notChecked", "Some pages were shortened, and what was read names no next step.");
   else if (clipped(skim ? sheets : sheets.slice(-3))) add("next", "substance", "Next step", "notChecked", "Only the start of a long page was read, and it names no next step.");
   else if (!inEnglish(texts)) add("next", "substance", "Next step", "notChecked", "climbOS looks for a next step in English only.");

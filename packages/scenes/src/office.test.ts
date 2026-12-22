@@ -136,7 +136,7 @@ describe("what an Office file holds", () => {
     const no = ["ppt/notesSlides/notesSlide1.xml", "ppt/comments/comment1.xml", "ppt/media/image1.emf", "ppt/media/image2.svg", "ppt/media/video.mp4", "ppt/embeddings/sheet.xlsx", "ppt/vbaProject.bin", "customXml/item1.xml", "ppt/slides/slide1.xml.bak", "x/ppt/slides/slide1.xml", "word/document.xml.zip", "word/media/a.png"];
     const zip = zipOf([...DECK, ...no.map((n) => part(n)), part("ppt/media/image3.PNG"), part("ppt/media/image4.jpeg"), { name: "ppt/media/huge.png", bytes: new Uint8Array(MOST_PACKED_PICTURE + 1) }]);
     expect(wanted(zipParts(zip)!, "pptx").map((p) => p.name)).toEqual([...DECK.map((e) => e.name), "ppt/media/image3.PNG", "ppt/media/image4.jpeg"]);
-    expect(wanted(zipParts(zipOf([...WORD, part("word/media/a.webp"), part("word/comments.xml"), part("ppt/media/b.png")]))!, "docx").map((p) => p.name)).toEqual([...WORD.map((e) => e.name), "word/media/a.webp"]);
+    expect(wanted(zipParts(zipOf([...WORD, part("word/media/a.webp"), part("word/footer1.xml"), part("word/header12.xml"), part("word/footnotes.xml"), part("word/comments.xml"), part("ppt/media/b.png")]))!, "docx").map((p) => p.name)).toEqual([...WORD.map((e) => e.name), "word/media/a.webp", "word/footer1.xml", "word/header12.xml"]);
   });
 });
 

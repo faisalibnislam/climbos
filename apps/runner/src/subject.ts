@@ -2,7 +2,7 @@
 import { readFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import path from "node:path";
-import { adShown, boardPlace, cutText, DECK, docChecks, isOffice, isPicture, isVideo, KINDS, kindOf, MOST_SCREENS, PAPER, PPTX, pressChecks, readBanner, readDoc, USUAL_PAGES, type AuditPage, type Auditor, type Check, type Device, type DocFacts, type Kind, type Setup, type Subject, type SubjectFile } from "@climbos/engine";
+import { adShown, boardPlace, cutText, DECK, docChecks, isOffice, isPicture, isVideo, KINDS, kindOf, MOST_SCREENS, PAPER, PDF, PPTX, pressChecks, readBanner, readDoc, USUAL_PAGES, type AuditPage, type Auditor, type Check, type Device, type DocFacts, type Kind, type Setup, type Subject, type SubjectFile } from "@climbos/engine";
 import { contentChecks, emailOf, textOf, type Email } from "@climbos/email";
 import { authChecks, type Dns } from "@climbos/email/node";
 import { docFacts, isPdf as isPdfFile, officeRefusal, scene as draw, SCENE_URL, PAGE_PICTURE, PAGE_PIXELS, PAGE_WIDTHS, pictureSize, type Scene, type SceneFile } from "@climbos/scenes";
@@ -82,7 +82,7 @@ async function emailChecks(email: Email, subject: Subject, sending: Promise<Chec
  * is left out: the scene then shows it as missing and the test goes on. A file or page the time ran out for is kept as late, with no bytes,
  * so the scene says it took too long. Stopping the test stops this too.
  * A post's video becomes its still frames. In a feed, an article, a profile or a prototype every file is what is being tested, so one that can't be
- * shown throws, and the test stops before anyone is paid for: people would be judged on something nobody saw. A document throws UNREAD_DOC.
+ * shown throws, and the test stops before anyone is paid for: people would be judged on something nobody saw. A document throws UNREAD_DOC, or for a PDF one of its own sentences.
  */
 export async function subjectFiles(subject: Subject, get: (asset: string, signal: AbortSignal) => Promise<Uint8Array | null>, o: { engine?: Engine; signal?: AbortSignal; until?: number } = {}): Promise<SceneFile[]> {
   let until = o.until ?? Date.now() + FILES_SECONDS * 1000;
@@ -128,6 +128,9 @@ export async function subjectFiles(subject: Subject, get: (asset: string, signal
   return subject.type === "page" ? await fitted(subject, out, o.signal) : out;
 }
 
+/** Said when an uploaded PDF can't be shown: it needs a password to open, or it is missing, came too late, is damaged or has no pages. */
+export const LOCKED_PDF = "This PDF has a password. Save it without one and start a new test.", UNREAD_PDF = "This PDF couldn’t be read. Save it again and start a new test.";
+const unreadDoc = (subject: Subject) => new Error(readDoc(subject).file?.mime === PDF ? UNREAD_PDF : UNREAD_DOC);
 const isDoc = (subject: Subject) => { const kind = KINDS[subject.type]?.scene; return kind === "slides" || kind === "paper"; };
 const json = (name: string, from: string, value: unknown): SceneFile => ({ name, mime: "application/json", bytes: new TextEncoder().encode(JSON.stringify(value)), from });
 /** A picture no larger than anyone could see, or null for one that can't be read to its end. */
@@ -142,7 +145,7 @@ async function docFiles(subject: Subject, get: (asset: string, signal: AbortSign
   if (file) {
     const time = until - Date.now(), bytes = time > 0 ? await get(file.asset, AbortSignal.any([...stop, AbortSignal.timeout(time)])) : null, from = file.name;
     signal?.throwIfAborted();
-    if (!bytes) throw new Error(UNREAD_DOC);
+    if (!bytes) throw unreadDoc(subject);
     if (isOffice(file.mime)) {
       // A PowerPoint file under a Word file's name isn't what this test was started with.
       if (officeRefusal(bytes, from, file.mime === PPTX ? "pptx" : "docx") !== null) throw new Error(UNREAD_DOC);
@@ -154,14 +157,14 @@ async function docFiles(subject: Subject, get: (asset: string, signal: AbortSign
       const good = pictureSize(bytes, file.mime, PAGE_PICTURE) && (await sound(bytes, signal));
       if (good) out.push({ name: from, mime: file.mime, bytes: good });
     } else {
-      const read = isPdfFile(bytes) ? await pdfPages(bytes, MOST_PAGES, o.engine, { signal, until }).catch(() => null) : null;
+      const read = isPdfFile(bytes) ? await pdfPages(bytes, MOST_PAGES, o.engine, { signal, until }).catch((e: unknown) => { if (e instanceof Error && e.message === LOCKED_PDF) throw e; return null; }) : null;
       signal?.throwIfAborted();
-      if (!read?.pages.length) throw new Error(UNREAD_DOC);
+      if (!read?.pages.length) throw unreadDoc(subject);
       out.push(...pagesOf(read, MOST_PAGES, from), json("text.json", from, read.texts));
     }
   }
   signal?.throwIfAborted();
-  if (!docFacts(subject, out)) throw new Error(UNREAD_DOC);
+  if (!docFacts(subject, out)) throw unreadDoc(subject);
   return out;
 }
 
@@ -234,7 +237,7 @@ export function scenes(setup: Setup, files: SceneFile[], email?: Email): ((devic
     if (!s) {
       try {
         s = kind === "board" ? draw(subject, files, device, email, undefined, { place: boardPlace(setup, own ?? "") }) : draw(subject, files, device, email, own === undefined ? undefined : adShown(setup, own, device));
-      } catch (e) { throw e instanceof Error && e.message === "unread" ? new Error(UNREAD_DOC) : e; }
+      } catch (e) { throw e instanceof Error && e.message === "unread" ? unreadDoc(subject) : e; }
       drawn.set(key, s);
     }
     return s;
@@ -270,8 +273,8 @@ async function servePdf(route: Route, pdf: Uint8Array, folder: string) {
 const OPEN = `(async () => {
   const lib = await import("/pdfjs/build/pdf.mjs");
   lib.GlobalWorkerOptions.workerSrc = "/pdfjs/build/pdf.worker.mjs";
-  window.doc = await lib.getDocument({ url: "/file.pdf", cMapUrl: "/pdfjs/cmaps/", standardFontDataUrl: "/pdfjs/standard_fonts/", wasmUrl: "/pdfjs/wasm/", iccUrl: "/pdfjs/iccs/", enableXfa: false, isEvalSupported: false }).promise;
-  return window.doc.numPages;
+  window.doc = await lib.getDocument({ url: "/file.pdf", cMapUrl: "/pdfjs/cmaps/", standardFontDataUrl: "/pdfjs/standard_fonts/", wasmUrl: "/pdfjs/wasm/", iccUrl: "/pdfjs/iccs/", enableXfa: false, isEvalSupported: false }).promise.catch((e) => { if (e && e.name === "PasswordException") return null; throw e; });
+  return window.doc && window.doc.numPages;
 })()`;
 const DRAW = `async (n, width, tallest) => {
   const page = await window.doc.getPage(n), plain = page.getViewport({ scale: 1 });
@@ -306,7 +309,7 @@ type PageText = { text: string; smallest: number | null };
 /**
  * Draws a PDF's first `most` pages as PNGs 1280 pixels wide (narrower only for a very tall page), and counts all its pages.
  * Pages not drawn by `until` are left undrawn. `texts` holds the words of each drawn page and the height of its smallest text as a share of
- * the page's, or neither when they can't be read. Throws for a file that isn't a readable PDF, or when `signal` stops it.
+ * the page's, or neither when they can't be read. Throws LOCKED_PDF for one that needs a password to open, and otherwise for a file that isn't a readable PDF, or when `signal` stops it.
  */
 export async function pdfPages(pdf: Uint8Array, most = MOST_PAGES, engine?: Engine, o: { signal?: AbortSignal; until?: number } = {}): Promise<{ pages: Uint8Array[]; total: number; texts: PageText[] }> {
   o.signal?.throwIfAborted();
@@ -320,7 +323,8 @@ export async function pdfPages(pdf: Uint8Array, most = MOST_PAGES, engine?: Engi
     await tab.goto(`https://${PDF_HOST}/`);
     const left = () => ((o.until ?? Infinity) - Date.now()) / 1000;
     // Counting the pages is quick, so it gets a few seconds even when the time is up.
-    const total = await within(Math.min(OPEN_SECONDS, Math.max(5, left())), tab.evaluate<number>(OPEN), o.signal);
+    const total = await within(Math.min(OPEN_SECONDS, Math.max(5, left())), tab.evaluate<number | null>(OPEN), o.signal);
+    if (total === null) throw new Error(LOCKED_PDF);
     const pages: Uint8Array[] = [], texts: PageText[] = [];
     for (let n = 1; n <= Math.min(total, most) && left() > 0; n++) {
       const data = await within(Math.min(PAGE_SECONDS, left()), tab.evaluate<string>(`(${DRAW})(${n}, ${WIDTH}, ${TALLEST})`), o.signal).catch((e: unknown) => { if (e instanceof TimeUp) return null; throw e; });

@@ -6,6 +6,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, test, vi } from "vite
 import { CloudBrowser, launch } from "../src/browser.ts";
 import { startProxy, type Proxy } from "../src/net.ts";
 import { UNREAD_DOC } from "../src/office.ts";
+import { LOCKED_PDF, UNREAD_PDF } from "../src/subject.ts";
 import { PLAYS, Worker, type Claimed } from "../src/worker.ts";
 import { bullet, para, pdf, pptx, shape, slide } from "./office-files.ts";
 import { act, fakeAnswer, interviewAnswer, server } from "./site.ts";
@@ -117,7 +118,9 @@ describe("documents in the runner", () => {
   test("a document that can't be read stops its test before anyone is paid for", async () => {
     const plainZip = pptx([], []).slice(0, 40);
     const locked = await play(setupFor({ ...deck, files: [{ name: "a.pdf", mime: "application/pdf", size: 1, asset: "a" }] }), { a: pdf([[["Vans on time", 30]]], "larkfield") });
-    expect([locked.run.status, locked.run.failure, locked.asked.length, locked.scenes.length]).toEqual(["failed", UNREAD_DOC, 0, 0]);
+    expect([locked.run.status, locked.run.failure, locked.asked.length, locked.scenes.length]).toEqual(["failed", LOCKED_PDF, 0, 0]);
+    const broken = await play(setupFor({ ...deck, files: [{ name: "a.pdf", mime: "application/pdf", size: 1, asset: "a" }] }), { a: new TextEncoder().encode("%PDF-1.4\nnot really") });
+    expect([broken.run.status, broken.run.failure, broken.asked.length, broken.scenes.length]).toEqual(["failed", UNREAD_PDF, 0, 0]);
     for (const assets of [{}, { a: plainZip }, { a: new TextEncoder().encode("MZ a program") }] as Record<string, Uint8Array>[]) {
       const { run, asked, scenes } = await play(setupFor(deck), assets);
       expect([run.status, run.failure]).toEqual(["failed", UNREAD_DOC]);

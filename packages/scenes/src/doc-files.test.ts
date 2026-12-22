@@ -18,6 +18,14 @@ describe("a document's words, as the runner hands them over", () => {
       expect(doc.sheets[0]!.blocks).toEqual([{ t: "h", text: "Hello", level: 1 }, { t: "p", text: "Picture not shown" }]);
     }
   });
+  it("hands on that a page was shortened and what stands in its headers and footers, and shows neither", () => {
+    const files = [json("doc.json", "a.docx", { ...DOC, trimmed: true, edges: "ada@larkfield.example" }), pic("pic-1.png", "a.docx")], offer = subject("proposal", "a.docx", DOCX);
+    expect(docFacts(offer, files)).toMatchObject({ trimmed: true, edges: "ada@larkfield.example" });
+    const { html, files: more } = scene(offer, files, "desktop");
+    expect([html, ...[...more.values()].map((f) => new TextDecoder().decode(f.bytes))].join("")).not.toContain("ada@");
+    const plain = docFacts(offer, [json("doc.json", "a.docx", { ...DOC, edges: 7 })])!;
+    expect([plain.trimmed, "edges" in plain]).toEqual([undefined, false]);
+  });
   it("gives nothing for a document it can't read, or another file's", () => {
     for (const bad of ["not json", "null", "[]", "{}", "[".repeat(200_000), { sheets: [] }]) expect(docOf([json("doc.json", "a.pptx", bad)], "a.pptx")).toBeNull();
     expect(docOf([json("doc.json", "a.pptx", DOC)], "b.pptx")).toBeNull();
