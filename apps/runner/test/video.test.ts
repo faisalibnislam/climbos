@@ -44,7 +44,7 @@ beforeEach(() => {
   });
 });
 // Whatever happened, no browser is left running.
-afterEach(() => { expect(opened.filter((b) => b.isConnected())).toEqual([]); vi.restoreAllMocks(); });
+afterEach(async () => { await vi.waitFor(() => expect(opened.filter((b) => b.isConnected())).toEqual([]), 12_000); vi.restoreAllMocks(); });
 
 describe("still frames of a video", () => {
   test.each([["an MP4", MP4], ["a MOV", MOV]])("%s gives a frame at each time, and nothing outside is asked for", async (_, video) => {
@@ -180,9 +180,10 @@ describe("files under test", () => {
     expect(await subjectFiles({ ...proto([]), link: "https://design.example/share" }, from({}))).toEqual([]);
   }, 60_000);
 
-  test("a page's files are taken as before, whatever they are", async () => {
-    const files = ["svg", "huge", "gone", "p"].map((asset) => ({ name: `${asset}.png`, mime: "image/png", size: 1, asset }));
-    expect((await subjectFiles({ ...post(files), type: "page" }, from({ svg: SVG, huge: HUGE, p: PNG }))).map((f) => f.name)).toEqual(["svg.png", "huge.png", "p.png"]);
+  test("a page goes on without a file that is missing or no picture, and stops for a damaged one", async () => {
+    const of = (names: string[]) => names.map((asset) => ({ name: `${asset}.png`, mime: "image/png", size: 1, asset }));
+    expect((await subjectFiles({ ...post(of(["svg", "gone", "p"])), type: "page" }, from({ svg: SVG, p: PNG }))).map((f) => f.name)).toEqual(["svg.png", "p.png"]);
+    await expect(subjectFiles({ ...post(of(["p", "huge"])), type: "page" }, from({ huge: HUGE, p: PNG }))).rejects.toThrow(unreadPicture("huge.png"));
   });
 });
 
@@ -199,3 +200,18 @@ describe("a video this browser has no player for", () => {
     await expect(videoFrames(video)).rejects.toThrow(UNREAD_VIDEO);
   }, 60_000);
 });
+
+test("two videos never have a browser open at once, and one whose test stops leaves the queue", async () => {
+  let most = 0;
+  meddle = () => { most = Math.max(most, opened.filter((b) => b.isConnected()).length); };
+  const stop = new AbortController(), one = videoFrames(MP4), two = videoFrames(MOV, { until: Date.now() + 1500 }), three = videoFrames(MP4, { signal: stop.signal });
+  const start = Date.now();
+  stop.abort(new Error("stopped"));
+  await expect(three).rejects.toThrow("stopped");
+  expect(Date.now() - start).toBeLessThan(500);
+  expect((await one).frames).toHaveLength(5);
+  // Its time starts at its turn.
+  expect((await two).waited).toBeGreaterThan(300);
+  expect(opened).toHaveLength(2);
+  expect(most).toBe(1);
+}, 90_000);

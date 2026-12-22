@@ -71,7 +71,8 @@ async function emailChecks(email: Email, subject: Subject, sending: Promise<Chec
  * shown throws, and the test stops before anyone is paid for: people would be judged on something nobody saw.
  */
 export async function subjectFiles(subject: Subject, get: (asset: string, signal: AbortSignal) => Promise<Uint8Array | null>, o: { engine?: Engine; signal?: AbortSignal; until?: number } = {}): Promise<SceneFile[]> {
-  const out: SceneFile[] = [], until = o.until ?? Date.now() + FILES_SECONDS * 1000, kind = KINDS[subject.type], shows = kind?.shows ?? (() => false);
+  let until = o.until ?? Date.now() + FILES_SECONDS * 1000;
+  const out: SceneFile[] = [], kind = KINDS[subject.type], shows = kind?.shows ?? (() => false);
   // A post shows one video, its first.
   const video = subject.files.find((f) => isVideo(f.mime));
   // Large photos are made smaller, which nobody can see. A banner keeps its exact size, an email its own files, and a picture the scene would refuse stays refused.
@@ -86,6 +87,7 @@ export async function subjectFiles(subject: Subject, get: (asset: string, signal
       o.signal?.throwIfAborted();
       if (!bytes) throw new Error(UNREAD_VIDEO);
       const read = await videoFrames(bytes, { signal: o.signal, until });
+      until += read.waited;
       read.frames.forEach(({ at, jpeg }, i) => out.push({ name: `frame-${i + 1}.jpg`, mime: "image/jpeg", bytes: jpeg, from: f.name, at }));
       if (read.late) out.push({ name: "frame-late.jpg", mime: "image/jpeg", bytes: new Uint8Array(0), from: f.name, late: true });
       continue;
@@ -95,9 +97,9 @@ export async function subjectFiles(subject: Subject, get: (asset: string, signal
     o.signal?.throwIfAborted();
     if (!bytes) { if (Date.now() >= until) out.push(late); continue; }
     if (!isPdf(f)) {
-      const small = smaller(bytes, f) ? await shrunk(bytes) : bytes;
-      // One that was made smaller has been read to its end already. One the scene would refuse is named below.
-      if (kind?.scene && small === bytes && pictureSize(bytes, f.mime) !== null && !(await whole(bytes))) throw new Error(unreadPicture(f.name));
+      const small = smaller(bytes, f) ? await shrunk(bytes, { signal: o.signal }) : bytes;
+      // One that was made smaller has been read to its end already. One the scene would refuse has its own words.
+      if ((kind?.scene || subject.type === "page") && small === bytes && isPicture(f.mime) && pictureSize(bytes, "", PAGE_PICTURE) !== null && !(await whole(bytes, o.signal))) throw new Error(unreadPicture(f.name));
       o.signal?.throwIfAborted();
       out.push({ name: f.name, mime: f.mime, bytes: small });
       continue;
@@ -111,7 +113,26 @@ export async function subjectFiles(subject: Subject, get: (asset: string, signal
     for (let n = 1; n <= read.total; n++) out.push({ name: `page-${n}.png`, mime: "image/png", bytes: read.pages[n - 1] ?? new Uint8Array(0), from: f.name, ...(cut && n > drawn && n <= room ? { late: true } : {}) });
   }
   if (kind?.scene) allShown(subject, out);
-  return out;
+  return subject.type === "page" ? await fitted(subject, out, o.signal) : out;
+}
+
+/** The largest picture a page shows, and the most pixels all of its pictures have together. page.ts leaves out what is past them, and a test that started must never get that far. */
+const PAGE_PICTURE = { side: 30_000, pixels: 64_000_000 }, PAGE_PIXELS = 128_000_000;
+/** How wide a page's pictures become when they don't fit at 2,560 pixels, until they do. The last is a little under the page's own width, for long phone screenshots. */
+const NARROWER = [1920, 1440, 1200];
+export const TOO_MUCH_PAGE = "The pictures on this page are too large to show together. Start a new test with fewer or shorter pictures.";
+/** A page's files with its pictures small enough to all be shown. Throws when they can't be, before anyone is paid for. */
+async function fitted(subject: Subject, files: SceneFile[], signal?: AbortSignal): Promise<SceneFile[]> {
+  const isOwn = (f: SceneFile) => f.from === undefined && isPicture(f.mime) && !f.late, wanted = new Set(subject.files.map((f) => f.name));
+  const pixels = (list: SceneFile[]) => list.reduce((sum, f) => { const s = f.from !== undefined || wanted.has(f.name) ? pictureSize(f.bytes, f.mime, PAGE_PICTURE) : null; return sum + (s ? s.width * s.height : 0); }, 0);
+  // Pages of a PDF are always shown, so without a picture there is nothing to leave out.
+  if (!files.some(isOwn) || pixels(files) <= PAGE_PIXELS) return files;
+  for (const widest of NARROWER) {
+    const small: SceneFile[] = [];
+    for (const f of files) small.push(isOwn(f) ? { ...f, bytes: await shrunk(f.bytes, { widest, signal }) } : f);
+    if (pixels(small) <= PAGE_PIXELS) return small;
+  }
+  throw new Error(TOO_MUCH_PAGE);
 }
 
 /** Said when a picture, a banner or a PDF of screens under test can't be shown: it is missing, came too late, is empty, is damaged or isn't what it claims to be. */

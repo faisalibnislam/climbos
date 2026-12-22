@@ -4,7 +4,7 @@ import { frameTimes, shown, videoInfo, videoRefusal, type Cue } from "@climbos/s
 import { webkit, type Browser as Engine, type Page as Tab, type Route } from "playwright";
 import sharp from "sharp";
 import { TINY_CLIP } from "./tiny-clip.ts";
-import { TimeUp, within } from "./within.ts";
+import { queue, TimeUp, within } from "./within.ts";
 
 /** Said when a video test's video can't be shown: it isn't a video, it is too long, or the browser can't play it. */
 export const UNREAD_VIDEO = "The video couldn’t be read. Upload an MP4 or MOV of up to 60 seconds, or test a picture.";
@@ -20,7 +20,8 @@ const LEAST_SECONDS = 5;
 
 export type Frame = { /** The second it stands for. */ at: number; jpeg: Uint8Array };
 /** `late`: the time ran out, or the video broke off, before every frame was taken. `speech` is what is said in it, when that was written out. */
-export type Frames = { frames: Frame[]; seconds: number; late: boolean; speech: Cue[] | null };
+export type Frames = { frames: Frame[]; seconds: number; late: boolean; speech: Cue[] | null; /** How long it waited for another test's video, in milliseconds. */ waited: number };
+const inLine = queue();
 
 /** Whether one of the file's tracks says it is HEVC. The track's format is the first thing in its "stsd" box, after the box's 16 bytes of its own. */
 function isHevc(video: Uint8Array): boolean {
@@ -97,14 +98,20 @@ async function openTab(browser: Engine, video: Uint8Array): Promise<Tab> {
 /**
  * Still frames of a video at the times a scene shows, at most 960 pixels on the longer side, and never past the first minute whatever its header says.
  * A frame that takes too long, or a moment with no picture, is left out. Throws UNREAD_VIDEO (or UNREAD_HEVC) when there is no frame at all, before any browser opens for a file that
- * isn't a video, and throws the signal's reason when the test stops.
+ * isn't a video, and throws the signal's reason when the test stops. One video at a time on the whole machine, since each has a browser of its own; waiting for
+ * another test's video takes nothing off this one's time.
  */
 export async function videoFrames(video: Uint8Array, o: { signal?: AbortSignal; until?: number } = {}): Promise<Frames> {
   const { signal } = o;
   signal?.throwIfAborted();
   const info = video.length <= MOST_BYTES ? videoInfo(video) : null;
   if (!info || videoRefusal(info)) throw new Error(UNREAD_VIDEO);
-  const end = Math.min(o.until ?? Infinity, Date.now() + FILE_SECONDS * 1000), left = () => (end - Date.now()) / 1000;
+  const asked = Date.now();
+  return await inLine(async () => { const waited = Date.now() - asked; return { ...(await read(video, info, { signal, until: (o.until ?? Infinity) + waited })), waited }; }, signal);
+}
+
+async function read(video: Uint8Array, info: NonNullable<ReturnType<typeof videoInfo>>, { signal, until }: { signal?: AbortSignal; until: number }): Promise<Omit<Frames, "waited">> {
+  const end = Math.min(until, Date.now() + FILE_SECONDS * 1000), left = () => (end - Date.now()) / 1000;
   const step = <T>(most: number, work: Promise<T>) => within(Math.min(most, Math.max(LEAST_SECONDS, left())), work, signal);
   // The proxy leads nowhere, so anything that got past the page's one rule would still reach nothing.
   const launching = webkit.launch({ proxy: { server: "http://127.0.0.1:9" }, timeout: OPEN_SECONDS * 1000 });

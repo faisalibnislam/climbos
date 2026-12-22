@@ -3,7 +3,9 @@ import type { Subject } from "@climbos/engine";
 import sharp, { type Color, type Sharp } from "sharp";
 import { describe, expect, test } from "vitest";
 import { shrunk, whole } from "../src/shrink.ts";
-import { subjectFiles, unreadPicture } from "../src/subject.ts";
+import { scene as draw } from "@climbos/scenes";
+import { queue } from "../src/within.ts";
+import { subjectFiles, TOO_MUCH_PAGE, unreadPicture } from "../src/subject.ts";
 
 const of = async (s: Sharp) => new Uint8Array(await s.toBuffer());
 const flat = (width: number, height: number, background: Color = "#07c") => sharp({ create: { width, height, channels: typeof background === "string" ? 3 : 4, background } });
@@ -75,7 +77,7 @@ describe("a picture whose header is fine and whose body isn't", () => {
     expect(await whole(new Uint8Array(Buffer.concat([await of(speckled(400, 300).jpeg()), Buffer.from("extra")])))).toBe(true);
   });
 
-  test("stops a post, a banner, a profile and a prototype, and is left to a page's own words", async () => {
+  test("stops a post, a banner, a profile and a prototype, and a page", async () => {
     const file = (name: string) => ({ name, mime: "image/jpeg", size: 1, asset: name });
     const small = await of(speckled(320, 50).jpeg()), large = await of(speckled(3000, 400).jpeg());
     const subject = (type: Subject["type"], fields: Record<string, string> = {}): Subject => ({ type, title: "T", files: [file("a.jpg")], fields });
@@ -87,6 +89,41 @@ describe("a picture whose header is fine and whose body isn't", () => {
     }
     // A banner that is fine is served byte for byte.
     expect((await subjectFiles(subject("banner", { sizes: "320x50" }), async () => small))[0]!.bytes).toBe(small);
-    expect(await subjectFiles(subject("page"), async () => half(small))).toHaveLength(1);
+    for (const good of [small, large]) await expect(subjectFiles(subject("page"), async () => half(good))).rejects.toThrow(unreadPicture("a.jpg"));
+  });
+});
+
+describe("a page with more pictures than fit", () => {
+  const page = (n: number, more: Subject["files"] = []): Subject => ({ type: "page", title: "T", fields: {}, files: [...Array.from({ length: n }, (_, i) => ({ name: `${i}.png`, mime: "image/png", size: 1, asset: String(i) })), ...more] });
+  test.each([[5, 2560, 12_000, 1920], [5, 2880, 14_000, 1920], [7, 1290, 15_000, 1200]])("%i of %ix%i play whole, %i wide", async (n, width, height, wide) => {
+    const one = await of(flat(width, height).png()), files = await subjectFiles(page(n), async () => one);
+    for (const f of files) expect((await size(f.bytes)).width).toBe(wide);
+    const { html, files: served } = draw(page(n), files, "desktop");
+    expect(served.size).toBe(n);
+    expect(html).not.toMatch(/not shown|too large/);
+  }, 120_000);
+  test("ten of 1290x30000 stop, and pages that fit stay as they are", async () => {
+    const long = await of(flat(1290, 30_000).png());
+    await expect(subjectFiles(page(10), async () => long)).rejects.toThrow(TOO_MUCH_PAGE);
+    expect((await subjectFiles(page(3), async () => long)).every((f) => f.bytes === long)).toBe(true);
+  }, 120_000);
+});
+
+describe("the queue for heavy work", () => {
+  const later = () => { let done!: () => void; const p = new Promise<void>((go) => { done = go; }); return { p, done }; };
+  test("one at a time, and a stopped test leaves at once without letting the next in early", async () => {
+    const line = queue(), first = later(), log: string[] = [], stop = new AbortController(), gone = new AbortController();
+    const a = line(async () => { log.push("a"); await first.p; log.push("a ended"); }, stop.signal), b = line(async () => { log.push("b"); }, gone.signal), c = line(async () => { log.push("c"); });
+    await new Promise((r) => setTimeout(r, 10));
+    gone.abort(new Error("stopped b")); await expect(b).rejects.toThrow("stopped b");
+    stop.abort(new Error("stopped a")); await expect(a).rejects.toThrow("stopped a");
+    expect(log).toEqual(["a"]);
+    first.done(); await c;
+    expect(log).toEqual(["a", "a ended", "c"]);
+  });
+  test("work that fails lets the next one in", async () => {
+    const line = queue();
+    await expect(line(async () => { throw new Error("no"); })).rejects.toThrow("no");
+    expect(await line(async () => 1)).toBe(1);
   });
 });
