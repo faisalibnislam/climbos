@@ -14,6 +14,8 @@ const said = (type: Extract<SubjectType, "aiAnswer" | "brandVoice" | "support">,
   } satisfies Partial<Kind>;
 };
 const made = () => "The study made the page around the text. Don't report problems with it.";
+/** What the marks in a scrubbed text are. Without this, "Hi [name]," reads like a template nobody filled in. */
+const MARKED = "Words in square brackets, such as [name] or [number], stand for personal details the study took out. In the real message the details were there, so";
 const atTheEnd = "What the message at the end asks for";
 const technology = ["You find screens hard and don't know many common symbols, such as a three-line menu icon.", "You manage familiar layouts, but unusual ones and jargon slow you down.", "You read on screens every day without trouble."];
 
@@ -80,7 +82,8 @@ export const support: Kind = {
 - They look for the answer to their own question first. Anything before it is in the way.
 - A reply that answers a different question, or asks for something they already gave, makes them angry.
 - They forgive a no that is clear and kind. They don't forgive being passed along.
-- They don't praise a reply to be polite, and they don't try to help the study.`,
+- They don't praise a reply to be polite, and they don't try to help the study.
+- ${MARKED} read them as if they were.`,
   { purpose: "What the reply told them to do, as far as they could tell.", task_outcome: "Whether their problem is solved by this reply", intent: "Whether they would do what the reply says: now, maybe later, unlikely or no. No when they would write again or give up" }),
   plural: "support replies", reader: "customer", readers: "customers", studyName: "support study", describe: "You describe customer support replies for a support study.", wants: [], rotates: true, steps: 10, parts: ["solution", "tone"],
   caveat: "Simulated customers are good at finding unclear or cold replies. They don’t predict satisfaction scores.",
@@ -92,5 +95,5 @@ export const support: Kind = {
   // What they wrote is their situation. Another one could contradict it, so none is passed on.
   opening: (setup) => `You wrote to ${(setup.subject && readSupport(setup.subject).company) || "a company"}’s support, and this is what you wrote and what came back. Read the reply the way you would if the problem were yours.`,
   usual: () => "You wrote to customer support and are waiting for an answer.",
-  made,
+  made: () => `${made()} ${MARKED} never report the marks or call the reply a template because of them.`,
 };

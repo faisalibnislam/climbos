@@ -140,6 +140,57 @@ describe("clear signs of a name", () => {
   });
 });
 
+describe("the company's name", () => {
+  const as = (company: string, text: string) => { const out = E.scrubSupport(text, company).text; expect(E.scrubbed(out, company)).toBe(true); return out; };
+  it("stays wherever it stands when the form gives it", () => {
+    const t = "Hi Beanline,\nmy Beanline grinder broke. Beanline's warranty covers it.\n\nThanks,\nSarah\n--- reply ---\nHi Sarah,\nthanks for choosing Beanline. A new one ships today, Sarah.\n\nKind regards,\nBeanline";
+    expect(as("Beanline", t)).toBe(t.replaceAll("Sarah", "[name]"));
+    for (const [company, text] of [["Google", "Hi Google,\nGoogle Pay fails. Google is slow."], ["Samsung", "Dear Samsung,\nSamsung TVs are bad"], ["Will & Grace Ltd", "Hi Will,\nWill is closed, says Grace.\nBest,\nWill & Grace"], ["Café Zoë", "Hello Cafe Zoe,\nZOË is great"], ["田中商店", "田中商店様\n田中商店の注文です"], ["Beanline", "Dear Mr Beanline,\nthis is Beanline, I'm Beanline. My name is Beanline"], ["Beanline", "Beanline: hello\nBeanline: bye\nAsk @beanline"], ["Beanline", "It broke.\n\nBeanline, Support"], ["Beanline", "Thanks Beanline, it works"]] as const) expect([company, text, as(company, text)]).toEqual([company, text, text]);
+  });
+  it("doesn't protect the person beside it", () => {
+    for (const [text, out] of [["It broke.\n\nBest,\nSarah Beanline", "It broke.\n\nBest,\n[name] Beanline"], ["It broke.\n\nBest,\nBeanline\nSarah Khan", "It broke.\n\nBest,\nBeanline\n[name]"], ["Hi Tom Beanline,\nTom is here", "Hi [name] Beanline,\n[name] is here"], ["It broke. Thanks, Sarah Beanline", "It broke. Thanks, [name] Beanline"], ["From: Sarah Beanline <s@beanline.example>", "From: [name] Beanline <[email]>"], ["Agent: hi\nTom Beanline: hello", "Agent: hi\n[name] Beanline: hello"], ["It is done.\n\nTom\nBeanline", "It is done.\n\n[name]\nBeanline"]] as const) expect([text, as("Beanline", text)]).toEqual([text, out]);
+    expect(as("田中商店", "田中様\n田中商店です。田中のお荷物")).toBe("[name]様\n田中商店です。[name]のお荷物");
+  });
+  it("isn't spread from a greeting or a signature when the text shows it is one", () => {
+    for (const [text, out] of [
+      ["Hi Beanline,\nmy Beanline grinder broke. I wrote to Beanline Support.", "Hi [name],\nmy Beanline grinder broke. I wrote to Beanline Support."],
+      ["Thanks for choosing Beanline. The Beanline team is on it.\n\nKind regards,\nBeanline", "Thanks for choosing Beanline. The Beanline team is on it.\n\nKind regards,\n[name]"],
+      ["Hallo Weißmüller,\nWeißmüller GmbH liefert spät. Weißmüller ist teuer.", "Hallo [name],\nWeißmüller GmbH liefert spät. Weißmüller ist teuer."],
+      ["Hi Google,\nGoogle Pay fails", "Hi [name],\nGoogle Pay fails"], ["Dear Samsung,\nSamsung TVs are bad", "Dear [name],\nSamsung TVs are bad"],
+    ] as const) expect([text, clean(text)]).toEqual([text, out]);
+    // Only the word right before it: "Sarah" isn't part of the company.
+    expect(clean("Hi Sarah,\nI told Sarah Google Pay fails.")).toBe("Hi [name],\nI told [name] Google Pay fails.");
+    // A name said to be one goes all the same.
+    loses("My name is Sarah Khan. Sarah Support isn't a name. Sarah left.", ["Sarah left"], []);
+    expect(clean("Hi Sarah,\nyour parcel left. Sarah, the Beanline team packed it.")).toBe("Hi [name],\nyour parcel left. [name], the Beanline team packed it.");
+  });
+});
+
+describe("clear signs that used to stay", () => {
+  it("are two speakers on lines that follow each other", () => {
+    expect(clean("It is about my order.\nSarah: my order is late\nTom: it left today")).toBe("It is about my order.\n[name]: my order is late\n[name]: it left today");
+    expect(clean("Sarah: my order is late\nTom: it left today")).toBe("[name]: my order is late\n[name]: it left today");
+    expect(clean("Sarah Khan: my order is late\n\nTom Baker: it left today, Sarah")).toBe("[name]: my order is late\n\n[name]: it left today, [name]");
+    for (const t of ["Here is what I bought:\nWeight: 2 kg\nHeight: 30 cm", "Here it is:\nGrinder: black\nKettle: red\nToaster: blue\nMixer: white", "Try this.\nRouter: reboot\nModem: wait", "Your refund is on its way.\nGrinder: 20 euros\nKettle: $30"]) expect(clean(t)).toBe(t);
+  });
+  it("are thanks and a sorry with a name and a comma", () => {
+    for (const [t, out] of [["Thanks Sarah, your refund is on its way.", "Thanks [name], your refund is on its way."], ["We looked. Sorry Sarah, we missed this. Sarah, it ships today.", "We looked. Sorry [name], we missed this. [name], it ships today."], ["Thank you Will, it works", "Thank you [name], it works"], ["Danke Petra, das Paket ist da.", "Danke [name], das Paket ist da."], ["Merci Élodie, c’est réglé.", "Merci [name], c’est réglé."], ["Agent: Thanks Sarah, one moment", "Agent: Thanks [name], one moment"]] as const) expect([t, clean(t)]).toEqual([t, out]);
+    for (const t of ["Thanks, it works", "Sorry Sir, we missed this", "Thanks DHL, it came", "Thanks Everyone, it works", "Sorry about Monday, we were closed"]) expect(clean(t)).toBe(t);
+  });
+  it("are a name over the team's line at the end", () => {
+    for (const [t, out] of [["Your refund is on its way.\n\nTom\nBeanline Support", "Your refund is on its way.\n\n[name]\nBeanline Support"], ["Your refund is on its way.\nTom\nBeanline Support", "Your refund is on its way.\n[name]\nBeanline Support"], ["Your refund is on its way.\n\nTom Baker\nSupport", "Your refund is on its way.\n\n[name]\nSupport"], ["Tom sent it.\n\nTom\nCustomer Care\nBeanline Ltd", "[name] sent it.\n\n[name]\nCustomer Care\nBeanline Ltd"]] as const) expect([t, clean(t)]).toEqual([t, out]);
+    for (const t of ["Two ways:\nUpdate\nCustomer support", "It is about\nthe refund\nBeanline Support", "Hello,\nmy order is late.\nBeanline Support"]) expect(clean(t)).toBe(t);
+  });
+  it("are one word after “I’m”", () => {
+    for (const [t, out] of [["I'm Paul.", "I'm [name]."], ["Hello. I’m Paul and my order is late. Paul", "Hello. I’m [name] and my order is late. [name]"], ["I am Sarah\nmy order is late", "I am [name]\nmy order is late"], ["Ich bin Petra und warte seit Montag.", "Ich bin [name] und warte seit Montag."], ["Je suis Élodie.", "Je suis [name]."], ["Hola, soy Íñigo y no llegó.", "Hola, soy [name] y no llegó."], ["I'm Ahmed.", "I'm [name]."]] as const) expect([t, clean(t)]).toEqual([t, out]);
+    for (const t of ["This is Paul.", "I'm British.", "I am Furious!", "I'm Disappointed.", "I'm Frustrated and tired", "Ich bin Rentner und warte.", "Ich bin Kunde.", "I am Groot fan"]) expect(clean(t)).toBe(t);
+  });
+  it("are a title before “van der” and a neighbour", () => {
+    for (const [t, out] of [["Beste mevrouw van der Berg,", "Beste [name],"], ["Wir haben Frau von der Leyen gefragt", "Wir haben [name] gefragt"], ["Le colis est chez votre voisin M. Lefèvre", "Le colis est chez votre voisin [name]"]] as const) expect([t, clean(t)]).toEqual([t, out]);
+    expect(clean("Meine Frau von der Arbeit kam")).toBe("Meine Frau von der Arbeit kam");
+  });
+});
+
 describe("secrets with a label", () => {
   it("lose the value and keep the label", () => {
     for (const [t, out] of [["My password was Tulip!2024.", "My password was [number]."], ["password=Tulip2024", "password=[number]"], ["Password: correcthorse", "Password: [number]"], ["PIN: 4471", "PIN: [number]"], ["my pin is 4471, thanks", "my pin is [number], thanks"], ["CVV 123", "CVV [number]"], ["the one-time code is 90 21 7", "the one-time code is [number]"], ["OTP 4821", "OTP [number]"], ["Your verification code: 4821", "Your verification code: [number]"], ["Passwort: Geheim99", "Passwort: [number]"], ["mein Kennwort ist Blume7", "mein Kennwort ist [number]"], ["mot de passe : Tulipe!7", "mot de passe : [number]"], ["mi contraseña es Rosa2024", "mi contraseña es [number]"], ["passcode is tom@home1", "passcode is [number]"]] as const) expect([t, clean(t)]).toEqual([t, out]);
@@ -154,25 +205,29 @@ it("an address in a Japanese paragraph takes its own sentence only", () => {
   expect(clean("お問い合わせありがとうございます。〒150-0002 東京都渋谷区渋谷2-1-1に送りました。明日届きます！ご不明な点はありますか？")).toBe("お問い合わせありがとうございます。[address]明日届きます！ご不明な点はありますか？");
 });
 
+// Many texts: a busy Mac needs longer than the usual 5 seconds for all of them together.
 it("a scrubbed text is accepted, whatever it was", () => {
   let seed = 7;
   const rand = (n: number) => { seed = (Math.imul(seed, 1103515245) + 12345) >>> 0; return Math.floor((seed / 2 ** 32) * n); };
-  const bits = ["Will", "Will ", "Grace, ", "this is ", "I'm ", " here", "Mrs ", "M. ", "password: ", "PIN ", "born on ", " 3 May 1987", "Tom (Support): ", "Router: ", ", Support", "Best wishes,", "Beste Grüße", "'s ", "。", "様", "田中", "Hi ", "Dear Mr ", "Sarah", "Khan", "tom", " ", " ", "\n", "\n", "\r\n", "Thanks,", "Best", "regards", "--", "—", "- ", ": ", ":", ",", ".", "?", "#", "@", " at ", "(at)", " dot ", "example.com", ".com", "https://", "www.", "/", "?a=", "4242", "12", "7", "0", "+44", "(0)", "-", "2026-12-22", "14:30", "$", "€", "1,299.00", "order ", "ref", "account no. ", "Street", " Road ", "Hauptstraße ", "NW1 6XE", "10115 Berlin", "Via ", "GB29", "NWBK", "version ", "[name]", "[", "]", "[email]", "[number]", "[address]", "=== Exchange 1 ===", "--- reply ---", "\\", "王小明", "様", "你好，", "님", "x", "ext.", "\u200b", "\u00a0", "\u2028", "é", "٤٥", "😀", "Tel: ", "<", ">", "my name is ", "From: ", "wrote:", "and "];
+  const bits = ["Thanks ", "Sorry ", "Beanline ", "Support", "GmbH", "Tom: ", "Sarah: ", "von der ", "Pay ", "TVs", " and ", "Will", "Will ", "Grace, ", "this is ", "I'm ", " here", "Mrs ", "M. ", "password: ", "PIN ", "born on ", " 3 May 1987", "Tom (Support): ", "Router: ", ", Support", "Best wishes,", "Beste Grüße", "'s ", "。", "様", "田中", "Hi ", "Dear Mr ", "Sarah", "Khan", "tom", " ", " ", "\n", "\n", "\r\n", "Thanks,", "Best", "regards", "--", "—", "- ", ": ", ":", ",", ".", "?", "#", "@", " at ", "(at)", " dot ", "example.com", ".com", "https://", "www.", "/", "?a=", "4242", "12", "7", "0", "+44", "(0)", "-", "2026-12-22", "14:30", "$", "€", "1,299.00", "order ", "ref", "account no. ", "Street", " Road ", "Hauptstraße ", "NW1 6XE", "10115 Berlin", "Via ", "GB29", "NWBK", "version ", "[name]", "[", "]", "[email]", "[number]", "[address]", "=== Exchange 1 ===", "--- reply ---", "\\", "王小明", "様", "你好，", "님", "x", "ext.", "\u200b", "\u00a0", "\u2028", "é", "٤٥", "😀", "Tel: ", "<", ">", "my name is ", "From: ", "wrote:", "and "];
   for (let i = 0; i < 20_000; i++) {
     const text = Array.from({ length: 1 + rand(24) }, () => bits[rand(bits.length)]!).join(""), once = E.scrubSupport(text);
     if (!E.scrubbed(once.text) || /undefined|NaN/.test(once.text)) expect([text, once.text, clean(once.text)]).toEqual([text, once.text, once.text]);
+    // With a company too, and a word of it is never lost.
+    const named = i % 5 ? once : E.scrubSupport(text, "Khan & Will Ltd");
+    if (i % 5 === 0 && !E.scrubbed(named.text, "Khan & Will Ltd")) expect([text, named.text]).toEqual([text, ""]);
     if (once.text !== text) expect(Object.values(once.removed).some((n) => n > 0)).toBe(true);
   }
-});
+}, 30_000);
 
 it("100,000 characters of anything take under half a second", () => {
-  for (const unit of ["田様", "田中様 田中", "Sarah, ", "Sarah,\n", "Hi Aa,\n", "Mr Aa ", "this is Aa Bb ", "Aa here ", "password: a ", "password ", "PIN 12 ", "born on 3 May ", "Aa (Support): ", "Aa's ", "Aa-", "a'", "Hi Sarah,\nSarah Khan Sarah ", "。1", "1 ", "1", "12 ", "1-", "4242 ", "a", "a ", "A1", "a.", "a@", "@", "a@a.", " at ", "Sarah ", "Hi ", "Hi Sarah ", "Hi\n", "Thanks\n", "Thanks,\n\n", "\n", " \n", "12 Baker ", "12 a ", "https://", "https://a.b/", "a.b/", "www.", "order ", "order #", "#", "GB29 ", "GB29 abcd ", "Sarah: ", "Sarah: a\n", "[10:32] ", "(", "+", ".", "-", "=", "=== a ===\n", "2026-12-22 ", "$1,", "1.2.", "王", "様", "\u0301", "<a", "x. ", "Str. ", "J. "]) {
+  for (const unit of ["Aa: a\nBb: b\n", "Thanks Aa, ", "Aa Support ", "Aa Bb Cc Support ", "I'm Aa. ", "Aa\nSupport\n", "Frau von der Aa ", "田様", "田中様 田中", "Sarah, ", "Sarah,\n", "Hi Aa,\n", "Mr Aa ", "this is Aa Bb ", "Aa here ", "password: a ", "password ", "PIN 12 ", "born on 3 May ", "Aa (Support): ", "Aa's ", "Aa-", "a'", "Hi Sarah,\nSarah Khan Sarah ", "。1", "1 ", "1", "12 ", "1-", "4242 ", "a", "a ", "A1", "a.", "a@", "@", "a@a.", " at ", "Sarah ", "Hi ", "Hi Sarah ", "Hi\n", "Thanks\n", "Thanks,\n\n", "\n", " \n", "12 Baker ", "12 a ", "https://", "https://a.b/", "a.b/", "www.", "order ", "order #", "#", "GB29 ", "GB29 abcd ", "Sarah: ", "Sarah: a\n", "[10:32] ", "(", "+", ".", "-", "=", "=== a ===\n", "2026-12-22 ", "$1,", "1.2.", "王", "様", "\u0301", "<a", "x. ", "Str. ", "J. "]) {
     const text = unit.repeat(Math.ceil(100_000 / unit.length)).slice(0, 100_000), at = performance.now();
     const out = E.scrubSupport(text), took = performance.now() - at;
     expect([unit, took < 500 ? "fast" : took]).toEqual([unit, "fast"]);
     expect([unit, E.scrubbed(out.text)]).toEqual([unit, true]);
   }
-});
+}, 30_000);
 
 it("what was removed is said in a line", () => {
   const none = { emails: 0, phones: 0, cards: 0, numbers: 0, addresses: 0, links: 0, names: 0 };
