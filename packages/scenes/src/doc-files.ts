@@ -4,7 +4,9 @@ import type { SceneFile } from "./index.ts";
 import { shown } from "./picture.ts";
 
 type PageText = { text: string; smallest: number | null };
-const MOST_PAGE_TEXT = 4000, MOST_LINE = 60, NOT_SHOWN = "Picture not shown";
+const MOST_PAGE_TEXT = 4000, MOST_LINE = 60;
+/** Stands where a picture that can't be shown was. */
+export const NOT_SHOWN = "Picture not shown";
 /** A character can be many units long, so a text is held to this many before its characters are counted. */
 const MOST_UNITS = MOST_PAGE_TEXT * 10;
 const cut = (text: string) => cutText(text.slice(0, MOST_UNITS).toWellFormed(), MOST_PAGE_TEXT);
@@ -40,7 +42,8 @@ export function textsOf(files: SceneFile[], from: string): PageText[] {
 /** What a PDF's page is called: its first line with words. */
 export const firstLine = (text: string): string => cutText(text.split("\n").map((l) => l.replace(/\s+/g, " ").trim()).find(Boolean) ?? "", MOST_LINE).trimEnd();
 
-const pageNo = (f: SceneFile) => Number(/^page-(\d+)\.png$/.exec(f.name)?.[1]);
+/** Which page of a PDF a drawn picture is, from its name. */
+export const pageNo = (f: SceneFile) => Number(/^page-(\d+)\.png$/.exec(f.name)?.[1]);
 const wordsIn = (b: DocBlock) => (b.t === "pic" || (b.t === "p" && b.text === NOT_SHOWN) ? [] : b.t === "table" ? b.rows.map((r) => r.filter(Boolean).join(" ")) : [b.text]);
 function sheetFacts({ title, blocks }: DocSheet): DocFacts["sheets"][number] {
   const text = blocks.flatMap(wordsIn).join("\n");

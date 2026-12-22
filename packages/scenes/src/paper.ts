@@ -1,6 +1,18 @@
-import type { Device, Subject } from "@climbos/engine";
+import { PAPER, type Device, type Subject } from "@climbos/engine";
 import type { Scene, SceneFile } from "./index.ts";
-import { shell } from "./shell.ts";
+import { sheetsScene } from "./sheet.ts";
 
-/** The scene for a document, page by page. Only its frame so far. */
-export const paperScene = (subject: Subject, _files: SceneFile[], _device: Device): Scene => ({ html: shell(subject.title, ""), files: new Map() });
+const CSS = `.sheet{max-width:816px;margin:0 auto}
+.sheet:not(:has(>.drawn)){max-width:720px;padding:32px 24px}
+.sheet:has(>.drawn)>.note{margin:12px}
+.beside{display:grid;grid-template-columns:clamp(180px,22vw,260px) minmax(0,1fr)}
+aside{min-width:0;padding:16px 10px;border-right:1px solid #dcdfe4;font-size:14px;line-height:20px}
+aside [aria-current]{background:#eef1f5;color:#1d1f23}
+`;
+const PHONE = ".sheet:not(:has(>.drawn)){padding:20px 18px}\n";
+
+/** A proposal or a short document, one page after another, with its contents. */
+export const paperScene = (subject: Subject, files: SceneFile[], device: Device): Scene => sheetsScene(subject, files, {
+  noun: "page", thing: "document", at: (n) => (n === 1 ? PAPER.first : `${PAPER.page}${n}`), list: PAPER.contents, listName: "Contents", previous: "Previous page", next: "Next page",
+  beside: device === "desktop", css: device === "phone" ? CSS + PHONE : CSS,
+});

@@ -81,13 +81,10 @@ describe("what the free checks are told about a document", () => {
   });
 });
 
-describe("the document scenes' frame", () => {
-  it("draws each document and job post as an empty page for now, with its title escaped", () => {
-    for (const type of ["deck", "proposal", "onePager", "jobPost"] as const) {
-      const s = scene(subject(type, "", "", { title: "<b>Offer</b>", text: "Words" }), [], "desktop", undefined, undefined, { place: 3 });
-      expect(s.html, type).toContain("<title>&lt;b&gt;Offer&lt;/b&gt;</title>");
-      expect(s.html, type).toContain("<main></main>");
-      expect(s.files.size, type).toBe(0);
-    }
+describe("the job site's frame", () => {
+  it("is an empty page for now, with its title escaped", () => {
+    const s = scene(subject("jobPost", "", "", { title: "<b>Offer</b>", text: "Words" }), [], "desktop", undefined, undefined, { place: 3 });
+    expect(s.html).toContain("<title>&lt;b&gt;Offer&lt;/b&gt;</title>");
+    expect(s.html).toContain("<main></main>");
   });
 });
