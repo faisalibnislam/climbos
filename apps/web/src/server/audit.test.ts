@@ -79,3 +79,8 @@ test("a body that isn't an object is the caller's mistake, not climbOS's", async
   for (const path of [["tests"], ["problems"], ["tests", "x", "questions"], ["tests", "x", "retest"], ["tests", "x", "pause"]]) expect((await send(path)).status, path.join("/")).toBe(400);
   expect((await oauth.POST(new Request("https://x.example", { method: "POST", body: "null" }), { params: Promise.resolve({ action: "register" }) })).status).toBeLessThan(500);
 });
+
+test("the app is told which address was asked for, and a visitor can't make it up", () => {
+  const r = proxy(new NextRequest("http://localhost:3000/app/tests/abc?tab=findings", { headers: { host: "localhost:3000", "x-path": "https://evil.example" } }));
+  expect(r.headers.get("x-middleware-request-x-path")).toBe("/app/tests/abc?tab=findings");
+});

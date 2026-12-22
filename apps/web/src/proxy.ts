@@ -6,6 +6,8 @@ const home = new URL(process.env.SITE_URL ?? "http://localhost:3000").host;
 export function proxy(request: NextRequest) {
   const headers = new Headers(request.headers), host = (request.headers.get("host") ?? "").toLowerCase(), path = request.nextUrl.pathname;
   headers.delete("x-report-host");
+  // For the app's layout, which can't see the address: where to come back to after signing in.
+  headers.set("x-path", path + request.nextUrl.search);
   const own = host === home || host === `www.${home}` || host.startsWith("localhost") || host.startsWith("127.0.0.1") || host.endsWith(".vercel.app");
   if (!own) {
     // Only reports and the link that stops emailed ones answer here, so an unknown address never shows the app or a sign-in page.
@@ -16,7 +18,7 @@ export function proxy(request: NextRequest) {
     return NextResponse.rewrite(url, { request: { headers } });
   }
   const dev = process.env.NODE_ENV !== "production", response = NextResponse.next({ request: { headers } });
-  if (!/^\/(r|p|stop)\//.test(path)) response.headers.set("content-security-policy", policy(dev, process.env.CLOUD_URL));
+  if (!/^\/(r|stop)\//.test(path)) response.headers.set("content-security-policy", policy(dev, process.env.CLOUD_URL));
   response.headers.set("x-content-type-options", "nosniff");
   // What is set here wins over a route's own header. An address under /link/ holds a one-time code or state, so no other page is told of it.
   response.headers.set("referrer-policy", path.startsWith("/link/") ? "no-referrer" : "strict-origin-when-cross-origin");
