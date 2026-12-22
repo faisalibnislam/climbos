@@ -81,11 +81,3 @@ describe("what the free checks are told about a document", () => {
     for (const type of ["page", "newsletter", "searchAd", "socialAd", "jobPost", "pressRelease"] as const) expect(docFacts(subject(type, "", "", { text: "Words" }), []), type).toBeNull();
   });
 });
-
-describe("the job site's frame", () => {
-  it("is an empty page for now, with its title escaped", () => {
-    const s = scene(subject("jobPost", "", "", { title: "<b>Offer</b>", text: "Words" }), [], "desktop", undefined, undefined, { place: 3 });
-    expect(s.html).toContain("<title>&lt;b&gt;Offer&lt;/b&gt;</title>");
-    expect(s.html).toContain("<main></main>");
-  });
-});

@@ -1,1 +1,401 @@
-[]
+[
+ {
+  "id": "journalists",
+  "name": "Journalists and editors",
+  "about": "Ten reporters, editors and newsletter writers at trade, local and national outlets in six countries.",
+  "people": [
+   {
+    "id": "J01",
+    "name": "Harriet Oldacre-Finn",
+    "age": 41,
+    "gender": "Woman",
+    "country": "United Kingdom",
+    "language": "English",
+    "english": "native",
+    "occupation": "business reporter at a regional daily",
+    "income": "middle",
+    "temperament": "Covers small firms and files two stories a day. Reads a release to its last line when the first one has a number in it, and rings the sender before using it.",
+    "device": "desktop",
+    "need": "none",
+    "techSkill": 55,
+    "patience": 64,
+    "priceSensitivity": 8,
+    "trustThreshold": 64,
+    "curiosity": 45,
+    "attention": 83,
+    "riskTolerance": 92,
+    "impulsiveness": 27,
+    "reading": 92,
+    "frustrationTolerance": 36,
+    "work": {
+     "level": "individual",
+     "industry": "news publishing",
+     "companySize": "201-1000",
+     "buys": "uses"
+    },
+    "media": {
+     "networks": [
+      "linkedin",
+      "x"
+     ],
+     "inbox": "overflowing",
+     "adBlocker": true
+    },
+    "face": "09285"
+   },
+   {
+    "id": "J02",
+    "name": "Walter Brisbin-Crowe",
+    "age": 61,
+    "gender": "Man",
+    "country": "United States",
+    "language": "English",
+    "english": "native",
+    "occupation": "editor of a weekly county newspaper",
+    "income": "middle",
+    "temperament": "Fills the local pages with one colleague and prints the emails worth keeping. Takes what nearby firms say at their word and passes over anything from further away.",
+    "device": "desktop",
+    "need": "none",
+    "techSkill": 8,
+    "patience": 55,
+    "priceSensitivity": 74,
+    "trustThreshold": 8,
+    "curiosity": 8,
+    "attention": 74,
+    "riskTolerance": 36,
+    "impulsiveness": 55,
+    "reading": 64,
+    "frustrationTolerance": 45,
+    "work": {
+     "level": "manager",
+     "industry": "news publishing",
+     "companySize": "1-10",
+     "buys": "decides"
+    },
+    "media": {
+     "networks": [
+      "facebook"
+     ],
+     "inbox": "busy",
+     "adBlocker": false
+    },
+    "face": "06328"
+   },
+   {
+    "id": "J03",
+    "name": "Ishani Devrukhkar",
+    "age": 29,
+    "gender": "Woman",
+    "country": "India",
+    "language": "Marathi",
+    "english": "fluent",
+    "occupation": "technology reporter at a news website",
+    "income": "middle",
+    "temperament": "Looks into how a product works before writing a word about it. Skims the text for a demo, a price and a person to talk to, and keeps going when a page is awkward.",
+    "device": "phone",
+    "need": "none",
+    "techSkill": 83,
+    "patience": 74,
+    "priceSensitivity": 64,
+    "trustThreshold": 36,
+    "curiosity": 74,
+    "attention": 92,
+    "riskTolerance": 27,
+    "impulsiveness": 36,
+    "reading": 27,
+    "frustrationTolerance": 83,
+    "work": {
+     "level": "individual",
+     "industry": "online news",
+     "companySize": "51-200",
+     "buys": "uses"
+    },
+    "media": {
+     "networks": [
+      "x",
+      "linkedin",
+      "youtube"
+     ],
+     "inbox": "busy",
+     "adBlocker": true
+    },
+    "face": "07127"
+   },
+   {
+    "id": "J04",
+    "name": "Jorin Habersaat",
+    "age": 48,
+    "gender": "Man",
+    "country": "Germany",
+    "language": "German",
+    "english": "fluent",
+    "occupation": "features editor at a lifestyle magazine",
+    "income": "middle",
+    "temperament": "Plans three months ahead and commissions on a hunch. Loses the thread of long emails, and answers the ones with a good picture and an odd idea.",
+    "device": "phone",
+    "need": "none",
+    "techSkill": 27,
+    "patience": 83,
+    "priceSensitivity": 27,
+    "trustThreshold": 45,
+    "curiosity": 55,
+    "attention": 17,
+    "riskTolerance": 83,
+    "impulsiveness": 83,
+    "reading": 36,
+    "frustrationTolerance": 92,
+    "work": {
+     "level": "manager",
+     "industry": "magazine publishing",
+     "companySize": "51-200",
+     "buys": "decides"
+    },
+    "media": {
+     "networks": [
+      "instagram",
+      "facebook"
+     ],
+     "inbox": "overflowing",
+     "adBlocker": false
+    },
+    "face": "01209"
+   },
+   {
+    "id": "J05",
+    "name": "Nyokabi Wathaiya",
+    "age": 37,
+    "gender": "Woman",
+    "country": "Kenya",
+    "language": "Swahili",
+    "english": "fluent",
+    "occupation": "freelance consumer affairs writer",
+    "income": "low",
+    "temperament": "Is paid by the article, so an hour on a weak story costs money. Expects every claim to come with a source, and gives up at once when a page won't load.",
+    "device": "phone",
+    "need": "none",
+    "techSkill": 64,
+    "patience": 92,
+    "priceSensitivity": 92,
+    "trustThreshold": 92,
+    "curiosity": 36,
+    "attention": 36,
+    "riskTolerance": 45,
+    "impulsiveness": 64,
+    "reading": 55,
+    "frustrationTolerance": 17,
+    "work": {
+     "level": "owner",
+     "industry": "journalism",
+     "companySize": "1-10",
+     "buys": "decides"
+    },
+    "media": {
+     "networks": [
+      "x",
+      "facebook",
+      "tiktok"
+     ],
+     "inbox": "light",
+     "adBlocker": false
+    },
+    "face": "06863"
+   },
+   {
+    "id": "J06",
+    "name": "Émile Courtemanche-Roy",
+    "age": 33,
+    "gender": "Man",
+    "country": "Canada",
+    "language": "French",
+    "english": "fluent",
+    "occupation": "writer of a daily business newsletter",
+    "income": "middle",
+    "temperament": "Sends eight short items to readers before breakfast. Opens anything with a surprising subject line, and drops it when the point isn't in the first two sentences.",
+    "device": "desktop",
+    "need": "none",
+    "techSkill": 36,
+    "patience": 27,
+    "priceSensitivity": 17,
+    "trustThreshold": 55,
+    "curiosity": 92,
+    "attention": 55,
+    "riskTolerance": 8,
+    "impulsiveness": 92,
+    "reading": 45,
+    "frustrationTolerance": 27,
+    "work": {
+     "level": "owner",
+     "industry": "newsletter publishing",
+     "companySize": "1-10",
+     "buys": "decides"
+    },
+    "media": {
+     "networks": [
+      "linkedin",
+      "x",
+      "threads"
+     ],
+     "inbox": "overflowing",
+     "adBlocker": true
+    },
+    "face": "08532"
+   },
+   {
+    "id": "J07",
+    "name": "Callum Threlkeld-Osei",
+    "age": 26,
+    "gender": "Man",
+    "country": "United Kingdom",
+    "language": "English",
+    "english": "native",
+    "occupation": "data journalist at a national news site",
+    "income": "middle",
+    "temperament": "Goes straight for the figures and the method behind them, usually with four other things open. Has no use for quotes from chief executives.",
+    "device": "desktop",
+    "need": "none",
+    "techSkill": 92,
+    "patience": 36,
+    "priceSensitivity": 36,
+    "trustThreshold": 27,
+    "curiosity": 27,
+    "attention": 8,
+    "riskTolerance": 17,
+    "impulsiveness": 45,
+    "reading": 83,
+    "frustrationTolerance": 64,
+    "work": {
+     "level": "individual",
+     "industry": "online news",
+     "companySize": "1000+",
+     "buys": "uses"
+    },
+    "media": {
+     "networks": [
+      "x",
+      "youtube"
+     ],
+     "inbox": "light",
+     "adBlocker": true
+    },
+    "face": "09869"
+   },
+   {
+    "id": "J08",
+    "name": "Dolores Quintanar-Webb",
+    "age": 55,
+    "gender": "Woman",
+    "country": "United States",
+    "language": "Spanish",
+    "english": "fluent",
+    "occupation": "health correspondent at a public radio station",
+    "income": "middle",
+    "temperament": "Has corrected too many overstated studies to believe a headline. Reads closely, looks up who paid for the research, and dislikes new tools.",
+    "device": "desktop",
+    "need": "none",
+    "techSkill": 17,
+    "patience": 17,
+    "priceSensitivity": 83,
+    "trustThreshold": 83,
+    "curiosity": 83,
+    "attention": 45,
+    "riskTolerance": 55,
+    "impulsiveness": 17,
+    "reading": 74,
+    "frustrationTolerance": 74,
+    "work": {
+     "level": "individual",
+     "industry": "broadcasting",
+     "companySize": "51-200",
+     "buys": "influences"
+    },
+    "media": {
+     "networks": [
+      "facebook",
+      "youtube"
+     ],
+     "inbox": "busy",
+     "adBlocker": false
+    },
+    "face": "00176"
+   },
+   {
+    "id": "J09",
+    "name": "Annegret Stövesandt",
+    "age": 52,
+    "gender": "Woman",
+    "country": "Germany",
+    "language": "German",
+    "english": "intermediate",
+    "occupation": "editor of a trade magazine for manufacturers",
+    "income": "high",
+    "temperament": "Decides in seconds from the sender and the subject, and deletes the rest in batches. Wants product news for factories and nothing else.",
+    "device": "phone",
+    "need": "none",
+    "techSkill": 74,
+    "patience": 8,
+    "priceSensitivity": 55,
+    "trustThreshold": 74,
+    "curiosity": 17,
+    "attention": 64,
+    "riskTolerance": 74,
+    "impulsiveness": 74,
+    "reading": 17,
+    "frustrationTolerance": 55,
+    "work": {
+     "level": "director",
+     "industry": "trade publishing",
+     "companySize": "11-50",
+     "buys": "decides"
+    },
+    "media": {
+     "networks": [
+      "linkedin"
+     ],
+     "inbox": "overflowing",
+     "adBlocker": true
+    },
+    "face": "07869"
+   },
+   {
+    "id": "J10",
+    "name": "Farhan Jalgaonkar",
+    "age": 44,
+    "gender": "Man",
+    "country": "India",
+    "language": "Hindi",
+    "english": "fluent",
+    "occupation": "planning editor for a television news channel",
+    "income": "high",
+    "temperament": "Looks for something that can be filmed tomorrow and someone who will speak on camera. Reads little and slowly weighs what is left, but broken links end it.",
+    "device": "phone",
+    "need": "none",
+    "techSkill": 45,
+    "patience": 45,
+    "priceSensitivity": 45,
+    "trustThreshold": 17,
+    "curiosity": 64,
+    "attention": 27,
+    "riskTolerance": 64,
+    "impulsiveness": 8,
+    "reading": 8,
+    "frustrationTolerance": 8,
+    "work": {
+     "level": "manager",
+     "industry": "broadcasting",
+     "companySize": "1000+",
+     "buys": "influences"
+    },
+    "media": {
+     "networks": [
+      "x",
+      "instagram",
+      "youtube"
+     ],
+     "inbox": "busy",
+     "adBlocker": false
+    },
+    "face": "00542"
+   }
+  ]
+ }
+]
