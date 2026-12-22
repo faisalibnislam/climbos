@@ -14,7 +14,8 @@ export const relation = v.union(v.literal("competitor"), v.literal("versions"), 
 export const every = v.union(v.literal("week"), v.literal("month"), v.literal("update"));
 export const trackerKind = v.union(v.literal("github"), v.literal("linear"), v.literal("jira"));
 /** What a finished test's people did, as its runner counted them. Same shape as `Signals` in agreement.ts. */
-export const signals = v.object({ people: v.number(), opened: v.optional(v.number()), clicked: v.optional(v.number()), replied: v.optional(v.number()), /** Liked, commented, shared, saved, followed or opened a message. */ engaged: v.optional(v.number()), acted: v.number() });
+export const signals = v.object({ people: v.number(), opened: v.optional(v.number()), clicked: v.optional(v.number()), replied: v.optional(v.number()), /** Liked, commented, shared, saved, followed or opened a message. */ engaged: v.optional(v.number()), acted: v.number(),
+  /** For an ad, a post or banners: the ids of the simulated people a comparison counts, and of those who did what decides it. */ who: v.optional(v.object({ counted: v.array(v.string()), did: v.array(v.string()) })) });
 /** One line a person of a panel keeps from a finished test. */
 export const memory = v.object({ person: v.string(), line: v.string() });
 /** The visitor group a test used: its id and its name at the time. */

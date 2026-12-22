@@ -54,6 +54,31 @@ test("soundSignals refuses counts that can't be right", () => {
   for (const bad of [{ people: 4, acted: 5 }, { people: 4, clicked: 9, acted: 0 }, { people: 4, engaged: 5, acted: 0 }, { people: 4, acted: -1 }, { people: NaN, acted: 0 }]) expect(soundSignals(bad)).toBe(false);
 });
 
+describe("preferredSide, by who counted on every side", () => {
+  const ids = (s: string) => [...s].map((c) => `p${c}`);
+  /** Everyone of `counted` finished and reached it, and those of `did` did what decides. */
+  const side = (n: number, counted: string, did: string, o: { subject?: string; score?: number } = {}) => ({ side: n, subject: o.subject ?? "socialAd", score: o.score, signals: { people: 10, clicked: did.length, engaged: did.length, acted: 0, who: { counted: ids(counted), did: ids(did) } } });
+  test("only the same people are compared", () => {
+    expect(preferredSide([side(0, "0123456789", "0123"), side(1, "456789", "45")])).toBe(1);
+    expect(preferredSide([side(0, "0123456789", "01234"), side(1, "56789", "5678"), side(2, "0123456789", "01")])).toBe(1);
+    for (const subject of ["socialPost", "banner"]) expect(preferredSide([side(0, "0123456789", "012", { subject }), side(1, "3456789", "34", { subject })])).toBe(1);
+  });
+  test("nobody in common, or a tie among them, is no preference", () => {
+    expect(preferredSide([side(0, "01", "01", { score: 90 }), side(1, "23", "", { score: 10 })])).toBeNull();
+    expect(preferredSide([side(0, "0123", "01"), side(1, "23", "")])).toBeNull();
+  });
+  test("a side saved without it keeps the rule of before, and so does every other type", () => {
+    const old = { side: 1, subject: "socialAd", score: 10, signals: { people: 6, clicked: 2, acted: 0 } };
+    expect(preferredSide([side(0, "0123456789", "0123"), old])).toBe(0);
+    expect(preferredSide([side(0, "0123456789", "0123", { subject: "searchAd" }), { ...side(1, "456789", "45", { subject: "searchAd" }) }])).toBe(0);
+  });
+  test("a list that can't be right is refused with its counts", () => {
+    const s = { people: 3, clicked: 1, acted: 0 };
+    expect(soundSignals({ ...s, who: { counted: ["a", "b"], did: ["a"] } })).toBe(true);
+    for (const who of [{ counted: ["a", "b", "c", "d"], did: [] }, { counted: ["a"], did: ["b"] }, { counted: ["a", "a"], did: [] }, { counted: ["a", "b"], did: ["a", "a"] }]) expect(soundSignals({ ...s, who })).toBe(false);
+  });
+});
+
 describe("preferredSide", () => {
   const side = (n: number, subject: string | undefined, score: number | undefined, signals?: { people: number; opened?: number; clicked?: number; engaged?: number; acted: number }) => ({ side: n, subject, score, signals });
   test("search ads by clicks, emails by opens, websites by grade", () => {

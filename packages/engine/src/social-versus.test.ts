@@ -94,10 +94,20 @@ describe("the page", () => {
     const said = text(versusFigures(a, b, "versions"));
     expect(said).toContain("Tapped through: Version A 2 of 8, Version B 0 of 8. Each count is of the 8 viewers who finished every side and reached it on each.");
     expect(said).toContain("2 viewers left out, because they didn’t finish every side or left before reaching it.");
-    expect(versus(a, b)!.counts.at(-1)).toMatchObject({ title: "Tapped through", a: 4, b: 0, of: [10, 8] });
+    expect(versus(a, b)!.counts.at(-1)).toMatchObject({ title: "Tapped through", a: 2, b: 0, of: [8, 8] });
     const never = { ...b, visits: b.visits.map((v) => ({ ...v, onScreen: false })) };
     expect(versionsVerdict([a, never])).toEqual({ side: null, by: "clicks", close: true });
-    expect(text(versusFigures(a, never, "versions"))).toContain("Nobody reached it on every side, so there is nothing to compare.");
+    const page = text(versusFigures(a, never, "versions"));
+    expect(page).toContain("Nobody reached it on every side, so there is nothing to compare.");
+    // Not reaching it says it all: nobody could have noticed it, and there is no count to show.
+    expect(versus(a, never)!.counts.map((c) => c.title)).not.toContain("Tapped through");
+    expect(page).not.toMatch(/Nobody noticed|No viewer noticed/);
+    expect(text(versusManyFigures([never, never, never], undefined, "versions"))).not.toMatch(/Nobody noticed|No viewer noticed/);
+  });
+  test("each side without a grade has its own reason", () => {
+    const missed = side("socialAd", 10, 0, { noticed: 0 }), left = { ...missed, visits: missed.visits.map((v) => ({ ...v, onScreen: false })) };
+    expect(text(versusFigures(left, missed, "versions"))).toContain("Version A has no grade: too few viewers reached the ad. Version B has no grade: too few viewers noticed the ad.");
+    expect(text(versusFigures(missed, missed, "versions"))).toContain("Version A and Version B have no grade: too few viewers noticed the ad.");
   });
   test("banners are named by their files and keep their caveat", () => {
     const html = versusFigures(side("banner", 10, 8), side("banner", 10, 2), "versions"), said = text(html);

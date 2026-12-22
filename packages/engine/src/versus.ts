@@ -7,7 +7,7 @@ import { kindOf } from "./kinds/index.ts";
 import { cutText, readPost } from "./post.ts";
 import { pageCss, type Brand } from "./report.ts";
 import { scorecard, stats } from "./scoring.ts";
-import { bannerSummary, bannerVersus, feedSummary, feedVersus, feedVersusFigures, leftBefore } from "./social.ts";
+import { bannerSummary, bannerVersus, feedSummary, feedVersus, feedVersusFigures } from "./social.ts";
 import { addressOf, completed, nameOf, title, type Run, type Visit } from "./types.ts";
 
 export type Relation = "competitor" | "versions" | "adToPage";
@@ -30,13 +30,7 @@ const sceneCount = (r: Run): { by: "clicks" | "engaged"; title: string; most: (w
   return type === "socialPost" ? { by: "engaged", title: "Liked, commented or shared", most: (word) => `had ${word} viewers like, comment or share`, none: "Nobody liked, commented or shared" }
     : { by: "clicks", title: "Tapped through", most: (word) => `was tapped through by ${word} viewers`, none: "Nobody tapped through" };
 };
-/** The last thing counted on each side: a final button pressed, or for an email a reply's Send. An ad, a post and a banner have neither, so what decides between them. */
-const finalCount = (r: Run): { title: string; n: number; reached?: number } => {
-  const scene = sceneCount(r), feed = feedSummary(r);
-  if (!scene) return plainCount(r);
-  // Someone who left before a post was on their screen had no chance to do it.
-  return { title: scene.title, n: (scene.by === "engaged" ? feed?.engaged : (feed ?? bannerSummary(r))?.clicked) ?? 0, reached: feed ? feed.viewers - (leftBefore(r) ?? 0) : undefined };
-};
+/** The last thing counted on each side of what has no scene: a final button pressed, an email reply's Send or an ad clicked. */
 const plainCount = (r: Run) => (reportWords(r).serp ? { title: "Clicked the ad", n: adSummary(r)?.clicked ?? 0 } : reportWords(r).inbox ? { title: "Pressed Send on a reply", n: inboxSummary(r)?.replied ?? 0 } : { title: "Pressed a final button", n: stats(r).reachedFinal });
 /** What a version shows, in short, to tell it from the others: an ad's headline or the start of the text, or the banners' files. */
 function shownBy(r: Run): string {
@@ -82,10 +76,21 @@ function deciding(runs: Run[]): Did[] {
   const feed = feedVersus(runs), article = bannerVersus(runs);
   return feed ? feed.sides.map((s) => ({ n: scene.by === "engaged" ? s.engaged : s.clicked, of: feed.people.length })) : article ? article.clicked.map((n) => ({ n, of: article.people })) : runs.map(decidingOne);
 }
+/** One count, a number a side. `of` is whom it is of when that isn't everyone who finished, and `fewer` says the lowest is the best. */
+type Count = { title: string; values: number[]; of?: number[]; fewer?: boolean };
+/** The last count of every side. For an ad, a post or banners it is what decides, of the same people, so the table can't point another way than the heading. Null when no one can be counted. */
+function finalCount(runs: Run[]): Count | null {
+  const scene = alike(runs) ? sceneCount(runs[0]!) : null;
+  if (!scene) { const all = runs.map(plainCount); return { title: all[0]!.title, values: all.map((c) => c.n) }; }
+  const did = deciding(runs);
+  return did[0]!.of ? { title: scene.title, values: did.map((d) => d.n), of: did.map((d) => d.of) } : null;
+}
+/** Whether a feed comparison has nobody to count because someone left before reaching it on every side. */
+const nobodyReached = (runs: Run[]) => { const feed = feedVersus(runs); return Boolean(feed?.gone && !feed.people.length); };
 /**
  * The side most people clicked (search ads, social ads and banners), opened (emails), or liked, commented on or shared (posts), as a share of those
  * who finished it, or the one graded highest (everything else). For a social ad, a post and banners that is a share of those who finished every side.
- * It names the same side as the cloud's `preferredSide`, which scores real results, as long as the same people finished every side. `counted` is false for emails from before their counts were
+ * It names the same side as the cloud's `preferredSide`, which scores real results and compares the same people (`whoDecided`). `counted` is false for emails from before their counts were
  * kept with the test: those go by the grade there, so they do here.
  */
 export function versionsVerdict(runs: Run[], counted = true): Verdict {
@@ -108,7 +113,7 @@ function verdictWords(runs: Run[], names: string[], counted?: boolean): { title:
     return { title: "No side stood out", text: none.length ? `Nobody finished ${list.format(none)}, so the clicks can’t be compared.` : "These are different kinds of test, so the clicks can’t be compared." };
   }
   const name = v.side === null ? "" : names[v.side] === "Original" ? "The original" : names[v.side]!;
-  if (scene && !did[0]!.of) return { title: "No side stood out", text: `Nobody ${feedVersus(runs)?.gone ? "reached it on" : "finished"} every side, so there is nothing to compare.` };
+  if (scene && !did[0]!.of) return { title: "No side stood out", text: `Nobody ${nobodyReached(runs) ? "reached it on" : "finished"} every side, so there is nothing to compare.` };
   const what = scene ? scene.most(more ? "the most" : "more") : ad ? `got ${more ? "the most" : "more"} clicks` : `was opened by ${more ? "the most" : "more"} readers`;
   const asked = scene ? new Set(runs.flatMap((r) => r.visits.map((x) => x.persona.id))).size : 0, { one, many } = reportWords(runs[0]!), of = did[0]!.of;
   const counts = scene ? `${did.every((d) => !d.n) ? `${scene.none} on ${more ? "any" : "either"} side. ` : ""}${scene.title}: ${names.map((n, i) => `${n} ${did[i]!.n} of ${did[i]!.of}`).join(", ")}.${asked > of ? ` Each count is of the ${of === 1 ? `one ${one}` : `${of} ${many}`} who finished every side${feedVersus(runs)?.gone ? " and reached it on each" : ""}.` : ""}`
@@ -117,19 +122,20 @@ function verdictWords(runs: Run[], names: string[], counted?: boolean): { title:
   return v.close ? { title: "Too close to call", text: `${name} ${what}, but the difference is too small to call. ${counts}` } : { title: `${name} ${what} in this test`, text: counts };
 }
 const list = new Intl.ListFormat("en-US", { type: "conjunction" });
-/** Which sides have no grade and why, for ads and posts that too few people noticed. Null when every side has one. */
+/** Which sides have no grade and why, for ads and posts that too few people noticed or reached. Sides with the same reason share a sentence. Null when every side has a grade. */
 function ungraded(runs: Run[], names: string[]): string | null {
-  const none = names.filter((_, i) => !scorecard(runs[i]!)), why = runs.map(noGrade).find(Boolean)?.replace(/^No grade: /, "");
-  return none.length ? `${list.format(none)} ${none.length > 1 ? "have" : "has"} no grade${why ? `: ${why}` : "."}` : null;
+  const why = new Map<string, string[]>();
+  runs.forEach((r, i) => { if (!scorecard(r)) { const reason = noGrade(r)?.replace(/^No grade: /, "") ?? ""; why.set(reason, [...(why.get(reason) ?? []), names[i]!]); } });
+  return why.size ? [...why].map(([reason, none]) => `${list.format(none)} ${none.length > 1 ? "have" : "has"} no grade${reason ? `: ${reason}` : "."}`).join(" ") : null;
 }
 /** A side's grade, or why it has none. */
 const gradeOf = (r: Run) => { const c = scorecard(r); return c ? dial(c.letter, c.overall) : `<p style="flex:none;width:7.5em;margin:0;font-weight:600">${e(noGrade(r) ?? "No grade")}</p>`; };
 /** Whether sides can be compared: each has a written report and a grade. Ads and posts are compared by what people did, so they need no grade. */
 const comparable = (runs: Run[]) => runs.every((r) => r.analysis && (scorecard(r) || reportWords(r).hides));
 
-/** Said instead of ratings when nobody noticed an ad or a post on every side. A search ad's words never change. */
+/** Said instead of ratings when nobody noticed an ad or a post on every side. Nothing when nobody reached it, which was just said. A search ad's words never change. */
 const unrated = (runs: Run[], w: ReturnType<typeof versusWords>, sides: { every: string; any: string }) =>
-  w.scene && runs.every((r) => !judged(r).length) ? `Nobody noticed the ${w.it} on ${sides.any} side.` : `No ${w.one} noticed the ${w.it} on ${sides.every}, so their ratings aren’t compared.`;
+  nobodyReached(runs) ? "" : w.scene && runs.every((r) => !judged(r).length) ? `Nobody noticed the ${w.it} on ${sides.any} side.` : `No ${w.one} noticed the ${w.it} on ${sides.every}, so their ratings aren’t compared.`;
 const mean = (v: Visit) => { const i = v.interview!; return (i.clarity + i.ease + i.trust + i.would_return) / 4; };
 /** `rows` is empty when a side has no grade. */
 export function versus(a: Run, b: Run, counted = true) {
@@ -138,13 +144,13 @@ export function versus(a: Run, b: Run, counted = true) {
   const rows = !x || !y ? [] : [{ title: "Overall", a: x.overall, b: y.overall }, ...x.scores.flatMap((s) => { const o = y.scores.find((t) => t.id === s.id); return o ? [{ title: s.title, a: s.value, b: o.value }] : []; })];
   const others = new Map(judged(b).map((v) => [v.persona.id, v]));
   const people = judged(a).flatMap((v) => { const o = others.get(v.persona.id); return o ? [{ a: v, b: o, gap: mean(o) - mean(v) }] : []; });
-  const s = stats(a), t = stats(b), back = (r: Run) => judged(r).filter((v) => v.interview!.would_return >= 4).length, [p, q] = [finalCount(a), finalCount(b)];
+  const s = stats(a), t = stats(b), back = (r: Run) => judged(r).filter((v) => v.interview!.would_return >= 4).length, last = finalCount([a, b]);
   const sure: { of?: number[] } = among([a, b], [judged(a).length, judged(b).length]);
   return {
     rows, people, verdict, close: verdict.side === null || verdict.close,
     counts: [
       { title: versusWords(a).got, a: grasped(a).length, b: grasped(b).length, ...sure }, { title: "Left because something was hard", a: s.friction, b: t.friction },
-      { title: versusWords(a).again, a: back(a), b: back(b), ...sure }, { title: p.title, a: p.n, b: q.n, ...(p.reached === undefined || q.reached === undefined ? {} : { of: [p.reached, q.reached] }) },
+      { title: versusWords(a).again, a: back(a), b: back(b), ...sure }, ...(last ? [{ title: last.title, a: last.values[0]!, b: last.values[1]!, ...(last.of ? { of: last.of } : {}) }] : []),
     ], of: [s.visitors, t.visitors] as const, preferred: [people.filter((p) => p.gap <= -0.5).length, people.filter((p) => p.gap >= 0.5).length] as const,
   };
 }
@@ -193,7 +199,7 @@ export function versusHtml(a: Run, b: Run, relation: Relation, o: { brand?: Bran
 export function versusMany(all: Run[], relation: Relation = "competitor") {
   const cards = all.map((r) => scorecard(r));
   if (all.length < 2 || !comparable(all)) return null;
-  const names = sideNames(all[0]!, all[1]!, relation, all.slice(2)), graded = cards.every(Boolean), finals = all.map(finalCount);
+  const names = sideNames(all[0]!, all[1]!, relation, all.slice(2)), graded = cards.every(Boolean), last = finalCount(all);
   const rows = !graded ? [] : [{ title: "Overall", values: cards.map((c) => c!.overall) }, ...cards[0]!.scores.flatMap((s) => { const v = cards.map((c) => c!.scores.find((t) => t.id === s.id)?.value); return v.every((x) => x !== undefined) ? [{ title: s.title, values: v as number[] }] : []; })];
   const byPerson = all.map((r) => new Map(judged(r).map((v) => [v.persona.id, v])));
   const people = judged(all[0]!).flatMap((v) => { const each = byPerson.map((m) => m.get(v.persona.id)); return each.every(Boolean) ? [{ person: v.persona, visits: each as Visit[], means: (each as Visit[]).map(mean) }] : []; });
@@ -203,8 +209,8 @@ export function versusMany(all: Run[], relation: Relation = "competitor") {
     names, rows, people, close: order.length > 1 && order[0]!.g - order[1]!.g < CLOSE, best: order[0]!.i, of: all.map((r) => completed(r).length),
     counts: [
       { title: versusWords(all[0]!, relation).got, values: all.map((r) => grasped(r).length), ...sure }, { title: "Left because something was hard", values: all.map((r) => stats(r).friction), fewer: true },
-      { title: versusWords(all[0]!, relation).again, values: all.map(back), ...sure }, { title: finals[0]!.title, values: finals.map((f) => f.n), ...(finals.some((f) => f.reached === undefined) ? {} : { of: finals.map((f) => f.reached!) }) },
-    ],
+      { title: versusWords(all[0]!, relation).again, values: all.map(back), ...sure }, ...(last ? [last] : []),
+    ] as Count[],
     /** How many visitors rated each site the highest of all, by a clear half point. */
     favourite: all.map((_, i) => people.filter((p) => p.means.every((m, j) => j === i || p.means[i]! - m >= 0.5)).length),
   };
@@ -220,7 +226,7 @@ export function versusManyFigures(all: Run[], from?: FaceSource, relation: Relat
   const heads = `<tr><th></th>${v.names.map((x, i) => `<th>${e(x)}${i || versions ? "" : " <small>yours</small>"}</th>`).join("")}</tr>`;
   const cell = (text: string, top: boolean) => `<td${top ? " class=rf-more" : ""}>${text}${top ? " <small>best</small>" : ""}</td>`;
   const grades = v.rows.map((r) => { const b = best(r.values); return `<tr><th>${e(r.title)}</th>${r.values.map((x, i) => cell(`<b>${whole(x)}</b>`, i === b)).join("")}</tr>`; }).join("");
-  const counts = v.counts.map((c) => { const b = best(c.values, c.fewer); return `<tr><th>${e(c.title)}</th>${c.values.map((x, i) => cell(`${x} of ${(("of" in c && c.of) || v.of)[i]}`, i === b)).join("")}</tr>`; }).join("");
+  const counts = v.counts.map((c) => { const b = best(c.values, c.fewer); return `<tr><th>${e(c.title)}</th>${c.values.map((x, i) => cell(`${x} of ${(c.of ?? v.of)[i]}`, i === b)).join("")}</tr>`; }).join("");
   const people = v.people.map((p) => { const b = best(p.means); return `<tr><th><span class=rf-who>${portrait(p.person, from, "rf-small-face")}<span>${e(p.person.name)}<small>${p.person.age}, ${e(p.person.occupation)}</small></span></span></th>${p.visits.map((o, i) => cell(`<b>${one(p.means[i]!)}</b><small>${e(title("leave", o.leaveReason))}</small>`, i === b)).join("")}</tr>`; }).join("");
   const sides = all.map((r, i) => `<div>${gradeOf(r)}<div><h2>${e(v.names[i]!)}</h2><p class=rf-note>${e(w.under(r))}</p><p>${e(r.analysis!.headline)}</p></div></div>`).join("");
   return `<header class=rf-versus><h1>${e(verdict)}</h1><p class=rf-lead>${e(lead)}</p><div class=rf-sides>${sides}</div><p class=rf-note>${w.note(all.length) ?? "The same visitors tried every website. They are simulated, and grades move a few points between tests, so treat a small gap as a tie. This shows what each site makes hard. It doesn’t say which would sell more."}</p></header>`

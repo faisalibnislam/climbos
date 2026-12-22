@@ -2,7 +2,7 @@
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { preferredSide } from "@climbos/cloud/agreement";
-import { KINDS, scorecard, signals, versionsVerdict, type Finding, type Run, type Visit } from "@climbos/engine";
+import { KINDS, scorecard, signals, versionsVerdict, versusFigures, versusManyFigures, type Finding, type Run, type Visit } from "@climbos/engine";
 
 const app = vi.hoisted(() => ({ role: "member", data: {} as Record<string, unknown> }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
@@ -125,6 +125,26 @@ describe("the comparison page", () => {
     }
     expect(pairName({ host: "a.example", relation: "versions", subject: null })).toBe("a.example, two versions");
   });
+});
+
+/** One person a letter: d did it, n didn't, g left before reaching it, f never finished. */
+const lettered = (type: string, row: string): Run => {
+  const r = run(type, row.length, 0), did = run(type, row.length, row.length);
+  r.visits = r.visits.map((v, i) => ({ ...(row[i] === "d" ? did.visits[i]! : v), ...(row[i] === "f" ? { status: { failed: { _0: "x" } }, interview: undefined } : {}), ...(type === "banner" ? {} : { onScreen: row[i] !== "g" }) }));
+  return r;
+};
+test("when some never reached or finished a side, the heading, the table and the score still name the same one", () => {
+  const cases: [string[], string[], string][] = [
+    [["socialAd", "socialPost"], ["ddddnnnnnn", "ggggddnnnn"], "0 of 6 2 of 6"],
+    [["banner"], ["dddnnnnnnn", "fffddnnnnn"], "0 of 7 2 of 7"],
+    [["socialAd", "socialPost", "banner"], ["dddddnnnnn", "fffffddddn", "ddnnnnnnnn"], "0 of 5 4 of 5 best 0 of 5"],
+  ];
+  for (const [types, rows, counts] of cases) for (const type of types) {
+    const runs = rows.map((x) => lettered(type, x)), html = runs.length > 2 ? versusManyFigures(runs, undefined, "versions") : versusFigures(runs[0]!, runs[1]!, "versions");
+    expect(versionsVerdict(runs).side, `${type} ${rows}`).toBe(1);
+    expect(preferredSide(runs.map((r, side) => ({ side, subject: type, signals: signals(r) }))), `${type} ${rows}`).toBe(1);
+    expect(text(html).split(/What (?:viewers|readers) did (?!in)/).at(-1)).toContain(counts);
+  }
 });
 
 // The page and the score of real results each have the rule, so the same cases go through both.
