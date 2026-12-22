@@ -247,6 +247,11 @@ describe("reply, spam and delete", () => {
 });
 
 describe("look", () => {
+  it("wraps the bar on a phone's screen that zoom makes narrower than 320 px", () => {
+    const css = (d: "phone" | "desktop") => /<style>(.*?)<\/style>/s.exec(scene(subject(), [], d, email()).html)![1]!, rule = /@media\(max-width:320px\)\{\.bar\{[^}]*flex-wrap:wrap[^}]*\}/;
+    expect(css("phone")).toMatch(rule); expect(css("phone").search(rule)).toBeGreaterThan(css("phone").indexOf(".bar{padding:0 6px}"));
+    expect(css("desktop")).not.toMatch(rule);
+  });
   it("phone rows: a round initial, sender and time, subject on one line, preview on two", () => {
     const s = scene(subject(), [], "phone", email());
     expect(s.html).toMatch(/<span class="face" aria-hidden="true">P<\/span>/);

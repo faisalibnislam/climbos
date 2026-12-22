@@ -87,6 +87,7 @@ const PHONE = `.ptop{position:sticky;top:0;z-index:1;background:#fff;padding:12p
 .head{padding:14px 16px 10px}
 .box,.letter{padding-left:16px;padding-right:16px}
 .fld,.compose textarea{padding-left:16px;padding-right:16px}
+@media(max-width:320px){.bar{flex-wrap:wrap;height:auto;min-height:52px}}
 `;
 
 // Dark mode darkens the mail app's own parts. The message box keeps the email's own colours.
