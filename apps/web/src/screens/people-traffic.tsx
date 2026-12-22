@@ -74,12 +74,19 @@ type Group = { id: string; name: string; about: string; shape: Shape };
 export const saveMatched = (team: TeamId, g: Group & { people: Persona[] }) =>
   call("people.save", { team, id: g.id, name: g.name.trim(), about: cut(g.about.trim(), 200), people: g.people, basedOn: groupLine(g.people, g.shape), traffic: JSON.stringify(g.shape) });
 /** Has Claude write people for this traffic, then saves them and returns them. `kept` holds what was paid for, so trying again after a failed save doesn't pay again. */
-export async function writeMatched(team: TeamId, g: Group & { count: number }, kept: { current: { of: string; people: Persona[] } | null }, signal: AbortSignal) {
+export async function writeMatched(team: TeamId, g: Group & { count: number }, kept: { current: { of: string; people: Persona[] } | null }) {
   const audience = shapeAudience(g.shape, g.about, g.count), of = JSON.stringify([audience, g.count]);
-  if (kept.current?.of !== of) kept.current = { of, people: (await call("people.write", { team, audience, count: g.count }, signal)).people };
+  if (kept.current?.of !== of) kept.current = { of, people: (await call("people.write", { team, audience, count: g.count })).people };
   const people = onDevices(kept.current.people, g.shape);
   await saveMatched(team, { ...g, people });
   return people;
+}
+export type Late = { tone: "sage" | "red"; text: string };
+const savedIn = (count: number, name: string, asked = count) => `${count < asked ? `${count} of the ${asked} people you asked for are` : plural(count, "person is", "people are")} saved in “${name.trim()}”.`;
+/** Waits for people being written. Closing the sheet doesn't stop it, since they are paid for: the page then gets a notice in place of the sheet. */
+export async function writeLate(work: Promise<Persona[]>, name: string, closed: { current: boolean }, show: (people: Persona[]) => void, tell: (n: Late) => void) {
+  try { const people = await work; if (closed.current) tell({ tone: "sage", text: savedIn(people.length, name) }); else show(people); }
+  catch (e) { if (!closed.current) throw e; tell({ tone: "red", text: `The people for “${name.trim()}” couldn’t be written or saved.` }); }
 }
 /** Dollars at Claude's price for writing this many people. */
 const writingCost = (model: string, count: number) => estimateText(model, 2000 + 100 * count, 500 * count);
@@ -192,18 +199,18 @@ export function GroupStep({ sets, from, onFrom, shape, count, onCount, name, onN
 }
 
 /** Step 3, after writing: who came back, beside the traffic they were asked to match. */
-export function WrittenStep({ people, shape, name }: { /** Null until the saved group is here. */ people: Persona[] | null; shape: Shape; name: string }) {
+export function WrittenStep({ people, shape, name, asked }: { /** Null until the saved group is here. */ people: Persona[] | null; shape: Shape; name: string; asked: number }) {
   if (!people) return <Waiting now text="Loading the group" />;
-  return <div className="flex flex-col gap-4"><Notice tone="sage" text={`${plural(people.length, "person is", "people are")} saved in “${name.trim()}”.`} /><Columns shape={shape} people={people} /><Gaps shape={shape} people={people} written /></div>;
+  return <div className="flex flex-col gap-4"><Notice tone="sage" text={savedIn(people.length, name, asked)} /><Columns shape={shape} people={people} /><Gaps shape={shape} people={people} written /></div>;
 }
 
 const today = () => { const d = new Date(), two = (n: number) => String(n).padStart(2, "0"); return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`; };
 
-export function TrafficSheet({ sets, from, onClose, onDone }: { sets: Set[]; /** The group on screen. */ from: string; onClose: () => void; onDone: (id: string) => void }) {
+export function TrafficSheet({ sets, from, onClose, onDone, onLate }: { sets: Set[]; /** The group on screen. */ from: string; /** How writing ended after the sheet was closed. */ onLate: (n: Late) => void; onClose: () => void; onDone: (id: string) => void }) {
   const { team } = useApp(), { data: t } = useData("teams.get", { team }), pools = useMemo(() => sets.filter((s) => s.people.length > 0), [sets]);
   const [, redraw] = useReducer((n: number) => n + 1, 0), [files] = useState(() => trafficFiles(redraw)), [typed, setTyped] = useState(typedNothing), [shape, setShape] = useState<Shape | null>(null), [wrong, setWrong] = useState<string | null>(null);
   const [pool, setPool] = useState(pools.some((s) => s.id === from) ? from : pools[0]?.id ?? ""), [count, setCount] = useState(20), [name, setName] = useState("My traffic"), [about, setAbout] = useState(""), [step, setStep] = useState("");
-  const { busy, error, setError, act } = useAct(), work = useRef<AbortController | null>(null), kept = useRef<{ of: string; people: Persona[] } | null>(null), [id] = useState(() => crypto.randomUUID());
+  const { busy, error, setError, act } = useAct(), closed = useRef(false), kept = useRef<{ of: string; people: Persona[] } | null>(null), [id] = useState(() => crypto.randomUUID());
   const { chat, picker } = useChatChoice(), [job, setJob] = useState<{ uuid: string; over: boolean } | null>(null), [made, setMade] = useState<{ id: string; people: Persona[] | null } | null>(null);
   const set = pools.find((s) => s.id === pool), reading = files.files().some((f) => f.looking), handed = job !== null && !job.over, going = busy || handed;
   const next = () => { const s = shapeNow(files.tables(), typed, today()); if ("error" in s) setWrong(s.error); else { setWrong(null); setShape(s); } };
@@ -215,13 +222,11 @@ export function TrafficSheet({ sets, from, onClose, onDone }: { sets: Set[]; /**
       const uuid = await queueChat(team, chat, { kind: "visitors", audience: shapeAudience(shape, about, count), count, name: name.trim(), about: about.trim(), traffic: JSON.stringify(shape) });
       return setJob({ uuid, over: false });
     }
-    const stop = (work.current = new AbortController());
-    setStep(`Claude is creating ${plural(count, "person", "people")}. This can take a minute.`);
-    const people = await writeMatched(team, { id, name, about, shape, count }, kept, stop.signal);
-    refresh("runs.sets", "credits.balance");
-    setMade({ id, people });
+    setStep(`Claude is creating ${plural(count, "person", "people")}. This can take a minute. It goes on if you close this.`);
+    const work = writeMatched(team, { id, name, about, shape, count }, kept).finally(() => refresh("runs.sets", "credits.balance"));
+    await writeLate(work, name, closed, (people) => setMade({ id, people }), onLate);
   });
-  const close = () => { work.current?.abort(); if (made) onDone(made.id); else onClose(); };
+  const close = () => { closed.current = true; if (made) onDone(made.id); else onClose(); };
   const cost = t ? dollars(writingCost(t.use.people, count) * (t.pays === "credit" ? 1.5 : 1)) : null;
   const progress = job && <ChatJob key={job.uuid} uuid={job.uuid} done={(j) => {
     const into = j.status === "done" ? (JSON.parse(j.result ?? "{}") as { set?: string }).set : undefined;
@@ -232,7 +237,7 @@ export function TrafficSheet({ sets, from, onClose, onDone }: { sets: Set[]; /**
     <Sheet open title={made ? "The people written" : shape ? "The group" : "Your numbers"} width="max-w-[640px]" onClose={close} onSubmit={() => { if (made) return close(); if (going || reading) return; if (!shape) next(); else if (set && name.trim()) void save(); }}
       footer={made ? <Button kind="primary" type="submit">Done</Button> : shape ? <><Button disabled={going} onClick={() => { setShape(null); setError(null); }}>Back</Button><Button kind="primary" type="submit" disabled={going || !set || !name.trim()}>Save this group</Button></>
         : <><Button onClick={close}>Cancel</Button><Button kind="primary" type="submit" disabled={reading}>Next</Button></>}>
-      {made && shape ? <WrittenStep people={made.people ?? sets.find((s) => s.id === made.id)?.people ?? null} shape={shape} name={name} />
+      {made && shape ? <WrittenStep people={made.people ?? sets.find((s) => s.id === made.id)?.people ?? null} shape={shape} name={name} asked={count} />
         : shape ? <GroupStep sets={pools} from={pool} onFrom={setPool} shape={shape} count={count} onCount={setCount} name={name} onName={setName} about={about} onAbout={setAbout} cost={cost} onWrite={() => void write()} chat={chat} picker={picker} job={progress} going={going} busy={busy ? step : null} error={error} />
         : <div className="flex flex-col gap-4"><NumbersStep files={files.files()} tables={files.tables()} onAdd={(f) => void files.add(f)} onRemove={files.remove} typed={typed} onType={setTyped} />{wrong && <Notice text={wrong} />}</div>}
     </Sheet>

@@ -6,12 +6,12 @@ import { builtIn, spread, chooseFace, faceOf, faceUrl, lookOf, about as summary,
 import { call, refresh, useAct } from "@/lib/call";
 import { initials, plural } from "@/lib/format";
 import Link from "next/link";
-import { Button, Card, Check, Confirm, cx, Empty, Field, Icon, Menu, Notice, NumberField, Pad, PageHeader, Radios, Row, Search, Select, Sheet, Slider, Switch, TextArea, textLink, Tip, Waiting } from "@/ui/kit";
+import { Button, Card, Check, Confirm, cx, Empty, Field, Icon, IconButton, Menu, Notice, NumberField, Pad, PageHeader, Radios, Row, Search, Select, Sheet, Slider, Switch, TextArea, textLink, Tip, Waiting } from "@/ui/kit";
 import { ChatJob, queueChat, useChatChoice } from "./chat-app";
 import { EVERYDAY, useApp, type Set, spends } from "./app";
 import { isBuiltIn, useSets } from "./sets";
 import { BasedOn, CustomerNotes } from "./visitors-notes";
-import { ComeBack, TrafficSheet } from "./people-traffic";
+import { ComeBack, TrafficSheet, type Late } from "./people-traffic";
 import { useNoteFiles } from "@/lib/notes";
 
 /**
@@ -37,7 +37,7 @@ const blank = (): Persona => ({
 
 export function Visitors() {
   const { team, role } = useApp(), { sets, loaded: ready } = useSets(), loaded = ready && spends(role), asked = useSearchParams().get("set");
-  const [chosen, setChosen] = useState(asked ?? EVERYDAY), [find, setFind] = useState(""), [editing, setEditing] = useState<Persona | null>(null), [writing, setWriting] = useState(false), [making, setMaking] = useState(false), [matching, setMatching] = useState(false), [asks, setAsks] = useState<"delete" | null>(null);
+  const [chosen, setChosen] = useState(asked ?? EVERYDAY), [find, setFind] = useState(""), [editing, setEditing] = useState<Persona | null>(null), [writing, setWriting] = useState(false), [making, setMaking] = useState(false), [matching, setMatching] = useState(false), [late, setLate] = useState<Late | null>(null), [asks, setAsks] = useState<"delete" | null>(null);
   const { error, act } = useAct(), set = sets.find((s) => s.id === chosen) ?? sets[0]!;
   const shown = useMemo(() => { const q = find.trim().toLowerCase(); return set.people.filter((p) => !q || `${p.name} ${summary(p)} ${p.language} ${title("need", p.need)} ${title("device", p.device)}`.toLowerCase().includes(q)); }, [set, find]);
   /** Saves a group. Leave out what doesn't change; people null deletes the group, or restores a built-in one. */
@@ -64,6 +64,7 @@ export function Visitors() {
       <Details key={set.id} set={set} ready={loaded} onSave={(name, about) => save(set, { name, about })} />
       <div className="pt-1">
         {error && <div className="pb-3"><Notice text={error} /></div>}
+        {late && <div className="pb-3"><Notice tone={late.tone} text={late.text}><IconButton name="xmark" kind="ghost" title="Close" className="!h-6 !w-6" onClick={() => setLate(null)} /></Notice></div>}
         {!set.people.length ? <Empty icon="users" title="Nobody in this group yet" text="Let Claude create people from the description, or add them one by one."><Button kind="primary" icon="sparkles" onClick={() => setWriting(true)}>Create people</Button><Button icon="plus" onClick={() => setEditing(blank())}>Add a person</Button></Empty>
           : !shown.length && <Empty icon="magnifying-glass" title={`No one matches “${find}”`}><Button onClick={() => setFind("")}>Clear search</Button></Empty>}
         {!find.trim() && set.people.length > 1 && <Differences people={set.people} />}
@@ -83,7 +84,7 @@ export function Visitors() {
       </div></div>
       {editing && <Editor person={editing} others={set.people.filter((p) => p.id !== editing.id).flatMap((p) => p.face ?? [])} isNew={!set.people.some((p) => p.id === editing.id)} onClose={() => setEditing(null)} onSave={async (p) => { if (await put(p)) setEditing(null); }} />}
       {writing && <Write set={set} onClose={() => setWriting(false)} onDone={(id) => { setWriting(false); setChosen(id); }} />}
-      {matching && <TrafficSheet sets={sets} from={set.id} onClose={() => setMatching(false)} onDone={(id) => { setMatching(false); setFind(""); setChosen(id); }} />}
+      {matching && <TrafficSheet sets={sets} from={set.id} onLate={setLate} onClose={() => setMatching(false)} onDone={(id) => { setMatching(false); setFind(""); setChosen(id); }} />}
       {making && <NewGroup from={set} onClose={() => setMaking(false)} onDone={(id) => { setMaking(false); setFind(""); setChosen(id); }} />}
       <Confirm open={asks === "delete"} title={`Delete “${set.name}”?`} text="The whole team loses this group. Reports keep the people they were made with." actions={[{ title: "Delete", danger: true, onClick: () => { setChosen(sets.find((s) => s.id !== set.id)!.id); void save(set, isBuiltIn(set.id) ? { people: [], hidden: true } : { people: null }); } }]} onClose={() => setAsks(null)} />
     </>

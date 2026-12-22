@@ -92,7 +92,8 @@ describe("chat-app jobs", () => {
     const schema = schemaOf(r.text) as { properties: { people: { items: Record<string, unknown> } } };
     const done = await chatTool(who, "ChatGPT", "submit_job", { ...numberOf(r.text), answer: { people: [least(schema.properties.people.items), least(schema.properties.people.items)] } });
     expect(done.text).toContain("IS DONE");
-    expect(db.sets).toEqual([expect.objectContaining({ name: "Bakers", count: 2 })]);
+    // The group has the job’s id, so an answer that arrives twice can’t make a second one.
+    expect(db.sets).toEqual([expect.objectContaining({ id: numberOf(r.text).job, name: "Bakers", count: 2 })]);
     expect(fetched).toBe(0);
   });
 

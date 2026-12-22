@@ -6,7 +6,7 @@ import { fitsTraffic } from "@climbos/cloud/traffic";
 
 const call = vi.hoisted(() => vi.fn(async (_fn: string, _args: Record<string, unknown>): Promise<unknown> => null));
 vi.mock("@/lib/call", async (orig) => ({ ...(await orig<typeof import("@/lib/call")>()), call, refresh: () => {} }));
-const { ComeBack, foundIn, GroupStep, NumbersStep, shapeNow, saveMatched, trafficFiles, typedNothing, writeMatched, WrittenStep } = await import("./people-traffic");
+const { ComeBack, foundIn, GroupStep, NumbersStep, shapeNow, saveMatched, trafficFiles, typedNothing, writeLate, writeMatched, WrittenStep } = await import("./people-traffic");
 
 const html = (node: React.ReactElement) => renderToStaticMarkup(node).replace(/&quot;/g, '"').replace(/&#x27;/g, "'");
 const team = "t" as never, today = "2026-12-22", pool = builtIn[0]!.people;
@@ -104,9 +104,26 @@ describe("the group", () => {
     expect(html(<GroupStep {...props} chat="ChatGPT" going job={<i>its progress</i>} />)).toContain("its progress");
   });
   test("what was written is shown against the traffic before the sheet closes", () => {
-    const people = pool.filter((p) => p.country === "United States").slice(0, 5), out = html(<WrittenStep people={people} shape={shape} name="Shoppers" />);
+    const people = pool.filter((p) => p.country === "United States").slice(0, 5), out = html(<WrittenStep people={people} shape={shape} name="Shoppers" asked={5} />);
     for (const words of ["5 people are saved in “Shoppers”.", "Your traffic", "This group", "Nobody in this group lives in Fiji", "0 of 1 place for other countries was filled."]) expect(out).toContain(words);
-    expect(html(<WrittenStep people={null} shape={shape} name="Shoppers" />)).toContain('role="status"');
+    expect(html(<WrittenStep people={null} shape={shape} name="Shoppers" asked={5} />)).toContain('role="status"');
+  });
+  test("fewer people than asked for is said", () => {
+    expect(html(<WrittenStep people={pool.slice(0, 18)} shape={shape} name="Shoppers" asked={20} />)).toContain("18 of the 20 people you asked for are saved in “Shoppers”.");
+  });
+  test("closing the sheet while Claude writes keeps the work, and the page is told how it ended", async () => {
+    const told: unknown[] = [], shown: unknown[] = [], closed = { current: false };
+    let come: (p: Persona[]) => void = () => {};
+    const work = writeLate(new Promise<Persona[]>((r) => { come = r; }), "Shoppers", closed, (p) => shown.push(p), (n) => told.push(n));
+    closed.current = true; come(pool.slice(0, 5)); await work;
+    expect(shown).toEqual([]);
+    expect(told).toEqual([{ tone: "sage", text: "5 people are saved in “Shoppers”." }]);
+    await writeLate(Promise.reject(new Error("away")), "Shoppers", closed, () => {}, (n) => told.push(n)).catch(() => {});
+    expect(told[1]).toEqual({ tone: "red", text: "The people for “Shoppers” couldn’t be written or saved." });
+    closed.current = false;
+    await writeLate(Promise.resolve(pool.slice(0, 5)), "Shoppers", closed, (p) => shown.push(p), (n) => told.push(n));
+    expect([shown.length, told.length]).toEqual([1, 2]);
+    await expect(writeLate(Promise.reject(new Error("away")), "Shoppers", closed, () => {}, (n) => told.push(n))).rejects.toThrow("away");
   });
   test("a small group says how many it gives; waiting shows a progress bar and an error its sentence", () => {
     expect(html(<GroupStep {...props} sets={[{ ...props.sets[0]!, people: pool.slice(0, 4) }]} />)).toContain("Everyday people has 4 people, so this group gets 4.");
@@ -123,21 +140,21 @@ describe("the group", () => {
     expect(fitsTraffic(JSON.stringify(shape))).toBe(true);
   });
   test("people are written for the traffic, put on its devices and saved; a failed save never pays twice", async () => {
-    const back = pool.slice(0, 5).map((p): Persona => ({ ...p, device: "desktop" })), kept = { current: null }, group = { id: "g1", name: "Shoppers", about: "Café owners", shape, count: 5 }, signal = new AbortController().signal;
+    const back = pool.slice(0, 5).map((p): Persona => ({ ...p, device: "desktop" })), kept = { current: null }, group = { id: "g1", name: "Shoppers", about: "Café owners", shape, count: 5 };
     let fails = true;
     call.mockImplementation(async (fn) => { if (fn === "people.write") return { people: back }; if (fails) throw new Error("away"); return null; });
-    await expect(writeMatched(team, group, kept, signal)).rejects.toThrow("away");
+    await expect(writeMatched(team, group, kept)).rejects.toThrow("away");
     fails = false;
-    const made = await writeMatched(team, group, kept, signal);
+    const made = await writeMatched(team, group, kept);
     const written = call.mock.calls.filter(([fn]) => fn === "people.write"), saved = call.mock.calls.at(-1)![1] as { id: string; people: Persona[]; traffic: string; basedOn: string };
     expect(written).toHaveLength(1);
-    expect(written[0]![1]).toEqual({ team, count: 5, audience: "Café owners\nWhere they live, 5 people in all: 3 in the United States, 1 in Brazil, 1 in other countries\nWhat they use: 2 a computer, 3 a phone" });
+    expect(written[0]![1]).toEqual({ team, count: 5, audience: "Café owners\nWhere they live, 5 people in all: 3 in the United States, 1 in Brazil, 1 in other countries. Give only the name of the country.\nWhat they use: 2 a computer, 3 a phone" });
     expect(saved).toMatchObject({ id: "g1", traffic: JSON.stringify(shape), basedOn: groupLine(saved.people, shape) });
     expect(made).toEqual(saved.people);
     expect(saved.people.map((p) => p.id)).toEqual(back.map((p) => p.id));
     expect(saved.people.filter((p) => p.device === "phone")).toHaveLength(3);
     // Another audience is new work.
-    await writeMatched(team, { ...group, about: "Bakers" }, kept, signal);
+    await writeMatched(team, { ...group, about: "Bakers" }, kept);
     expect(call.mock.calls.filter(([fn]) => fn === "people.write")).toHaveLength(2);
   });
 });

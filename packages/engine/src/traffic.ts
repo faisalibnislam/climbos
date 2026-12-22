@@ -141,12 +141,14 @@ const names = (t: Table) => new Set(t.rows.map(([n]) => n)).size;
 /**
  * Reads the tables of a CSV export that count countries, devices, or new and returning visitors. Every other column is left unread.
  * An export can hold several tables, such as a chart's and the full one: each ends at an empty line, a comment or a new header, and none are
- * added together. Of two on the same thing, the one that names the most is kept.
+ * added together. Of two on the same thing, the one that names the most is kept, and of two that name as many the shorter one: the other splits them up, such as by day.
+ * An empty line after the header and after each row belongs to the table.
  */
 export function readTables(text: string): Table[] | Failed {
   type Head = { by: string; kind: Table["kind"] | null; name: number; number: number; counted: string };
-  const found: Table[] = [];
-  let head: Head | null = null, rows: Table["rows"] = [], shares = false, first = true, lines = 0, cut = false, headers = 0, without: Table["kind"] | null = null;
+  const found: Table[] = [], start = text.slice(0, 1000);
+  if (start.split("\0").length - 1 > start.length * 0.3) return failed("climbOS can’t read how this file was saved. Save it as CSV UTF-8 and add it again.");
+  let head: Head | null = null, rows: Table["rows"] = [], shares = false, first = true, lines = 0, cut = false, headers = 0, spaced = false, since = 0, without: Table["kind"] | null = null;
   const end = () => {
     const kind = head && rows.length ? head.kind ?? kindOfRows(rows) : null;
     if (kind) { headers++; found.push({ kind, rows, counted: shares ? "" : head!.counted }); } else if (head?.kind) headers++;
@@ -154,7 +156,13 @@ export function readTables(text: string): Table[] | Failed {
   };
   for (const line of linesOf(text)) {
     if (++lines > MOST_LINES) { cut = true; break; }
-    if (!line.trim() || line.startsWith("#")) { if (rows.length) end(); continue; }
+    if (!line.trim() || line.startsWith("#")) {
+      if (head && !since && !rows.length && !line.trim()) spaced = true;
+      else if (rows.length && !(spaced && since === 1 && !line.trim())) end();
+      since = 0;
+      continue;
+    }
+    since++;
     // A line that names a number climbOS knows is a header, whatever its other columns are.
     let header = false;
     const marks: string[] = head ? [(head as Head).by] : [",", ";", "\t"];
@@ -165,7 +173,7 @@ export function readTables(text: string): Table[] | Failed {
       if ((header || (first && cells.length > 1)) && cells.some((c) => PERSONAL.test(c))) return failed("This file lists individual people. Export a summary by country or by device instead. Nothing was kept.");
       const name = cells.findIndex((c) => DIMENSIONS.some(([, words]) => words.includes(c))), kind = name < 0 ? null : DIMENSIONS.find(([, words]) => words.includes(cells[name]!))![0], any = cells.findIndex((c) => ANYTHING.includes(c));
       if (header) {
-        end();
+        end(); spaced = false; since = 0;
         if (kind || any >= 0) head = { by, kind, name: kind ? name : any, number: cells.indexOf(counted!), counted: counted! };
         break;
       }
@@ -179,7 +187,7 @@ export function readTables(text: string): Table[] | Failed {
     rows.push([name, n]);
   }
   end();
-  const best = (["country", "device", "returning"] as const).flatMap((kind) => found.filter((t) => t.kind === kind).sort((a, b) => names(b) - names(a) || b.rows.length - a.rows.length).slice(0, 1));
+  const best = (["country", "device", "returning"] as const).flatMap((kind) => found.filter((t) => t.kind === kind).sort((a, b) => names(b) - names(a) || a.rows.length - b.rows.length).slice(0, 1));
   if (best.length) return best.map((t) => (cut ? { ...t, cut: true as const } : t));
   if (headers) return failed("This file has no numbers climbOS can use.");
   if (without) return failed(`climbOS found ${FOUND[without]} here but no column of users, sessions, visits or clicks.`);
@@ -274,15 +282,16 @@ export const percent = (n: number) => (n > 0 && n < 0.005 ? "under 1%" : `${Math
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 /** What a group picked for a traffic is based on, from the people in it: one line of at most 200 characters. It says matched only when every country's places are filled. */
 export function groupLine(people: Persona[], shape: Shape): string {
-  const [year, month, day] = shape.at.split("-").map(Number), on = `your traffic on ${day} ${MONTHS[month! - 1]} ${year}: `, fit = fitOf(people, shape), short = fit.filter((f) => f.got < f.places).sort((a, b) => b.places - b.got - (a.places - a.got));
+  const [year, month, day] = shape.at.split("-").map(Number), date = `${day} ${MONTHS[month! - 1]} ${year}`, fit = fitOf(people, shape), short = fit.filter((f) => f.got < f.places).sort((a, b) => b.places - b.got - (a.places - a.got));
   const of = (n: number) => percent(people.length ? n / people.length : 0);
+  if (phoneShare(shape) === null && !fit.some((f) => f.code !== REST)) return `Picked on ${date}. No country or device in your traffic was recognised.`;
   if (!short.length) {
     const phones = phoneShare(shape) === null ? "" : `${of(people.filter((p) => p.device === "phone").length)} on phones`, named = fit.filter((f) => f.code !== REST && f.got), top = (named.length ? named : fit).slice(0, 3).map((f) => `${countryName(f.code)} ${of(f.got)}`).join(", ");
-    return cutText(`Matched to ${on}${[phones, top].filter(Boolean).join("; ")}`, 200);
+    return cutText(`Matched to your traffic on ${date}. This group: ${[phones, top].filter(Boolean).join("; ")}`, 200);
   }
   const parts = short.map((f, i) => `${f.got} of ${people.length} in ${inCountry(f.code)} (${percent(f.share)}${i ? "" : " of your traffic"})`);
   for (let kept = parts.length; ; kept--) {
-    const line = `Picked for ${on}${parts.slice(0, kept).join(", ")}${kept < parts.length ? `, and ${parts.length - kept} more` : ""}`;
+    const line = `Picked for your traffic on ${date}: ${parts.slice(0, kept).join(", ")}${kept < parts.length ? `, and ${parts.length - kept} more` : ""}`;
     if (line.length <= 200 || kept === 1) return cutText(line, 200);
   }
 }
@@ -290,7 +299,7 @@ export function groupLine(people: Persona[], shape: Shape): string {
 export function shapeAudience(shape: Shape, about: string, count: number): string {
   const seats = places(shape.countries.map(([, s]) => s), count), phones = phonesOf(shape, count);
   const live = shape.countries.flatMap(([c], i) => (seats[i] ? [`${seats[i]} in ${inCountry(c)}`] : []));
-  return [about.trim(), live.length ? `Where they live, ${count} people in all: ${live.join(", ")}` : "", phones === null ? "" : `What they use: ${count - phones} a computer, ${phones} a phone`].filter(Boolean).join("\n");
+  return [about.trim(), live.length ? `Where they live, ${count} people in all: ${live.join(", ")}. Give only the name of the country.` : "", phones === null ? "" : `What they use: ${count - phones} a computer, ${phones} a phone`].filter(Boolean).join("\n");
 }
 /** Whether half or more of a saved traffic's visitors had been before. */
 export function mostlyReturning(traffic?: string): boolean {

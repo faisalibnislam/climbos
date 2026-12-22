@@ -83,12 +83,12 @@ async function work(who: Who, input: JobInput, brain: Brain, signal: AbortSignal
 }
 
 /** Keeps a finished job's result where the API path keeps it. Returns what the person and the chat app see. */
-async function apply(who: Who, input: JobInput, value: unknown): Promise<{ result: unknown; text: string }> {
+async function apply(who: Who, uuid: string, input: JobInput, value: unknown): Promise<{ result: unknown; text: string }> {
   const at = { token: who.token, team: who.team };
   switch (input.kind) {
     case "visitors": {
       const shape = input.traffic && !input.set ? (JSON.parse(input.traffic) as Shape) : null, fresh = shape ? onDevices(value as Persona[], shape) : (value as Persona[]), all = await cloud("runs.sets", at), into = input.set ? all.find((s) => s.id === input.set) : undefined;
-      const people = withFaces([...(into ? readPeople(into.people) : []), ...fresh].slice(0, MOST_PEOPLE)), id = into?.id ?? randomUUID(), name = into?.name || cut(input.name ?? "", 60) || "New group";
+      const people = withFaces([...(into ? readPeople(into.people) : []), ...fresh].slice(0, MOST_PEOPLE)), /* The job’s own id, so work that arrives twice stays one group. */ id = into?.id ?? uuid, name = into?.name || cut(input.name ?? "", 60) || "New group";
       await cloud("runs.saveSet", { ...at, id, name, people: JSON.stringify(people), count: people.length, ...(input.basedOn ? { basedOn: input.basedOn } : {}), /* New people weren’t matched to the group’s traffic. */ ...(into ? { traffic: "" } : {}),
         ...(shape ? { traffic: input.traffic, basedOn: groupLine(people, shape), about: input.about ?? "" } : {}) });
       return { result: { set: id, name, added: fresh.length }, text: `Wrote ${fresh.length} visitors into “${name}” in climbOS.` };
@@ -181,7 +181,7 @@ async function advance(who: Who, uuid: string, input: JobInput, answers: Answers
   if (input.kind === "assistant") {
     try {
       const said = await goOn({ ...who, signal: new AbortController().signal, brain: once(reply), chat: app ?? "Chat app", queue: queueFor(who, app), macPages: input.macPages === true, macEmails: input.macEmails === true, macAds: input.macAds === true, macSocial: input.macSocial === true }, input.chat, input.page);
-      const { result, text } = await apply(who, input, { go: said.go, pending: said.pending ?? null });
+      const { result, text } = await apply(who, uuid, input, { go: said.go, pending: said.pending ?? null });
       return { saved: await cloud("localMcp.save", { ...who, uuid, answers: "{}", step, result: JSON.stringify(result), ...(app ? { app } : {}) }), text };
     } catch (e) {
       if (!(e instanceof Waiting)) throw e;
@@ -190,7 +190,7 @@ async function advance(who: Who, uuid: string, input: JobInput, answers: Answers
   }
   const r = await replay(answers, (brain, signal) => work(who, input, brain, signal));
   if (!r.done) return { saved: await cloud("localMcp.save", { ...who, uuid, answers: JSON.stringify(answers), step, question: JSON.stringify(r.request), ...(app ? { app } : {}) }), text: null };
-  const { result, text } = await apply(who, input, r.value);
+  const { result, text } = await apply(who, uuid, input, r.value);
   return { saved: await cloud("localMcp.save", { ...who, uuid, answers: JSON.stringify(answers), step, result: JSON.stringify(result), ...(app ? { app } : {}) }), text };
 }
 

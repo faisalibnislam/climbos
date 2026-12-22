@@ -41,6 +41,20 @@ describe("reading an export", () => {
     // A chart by day has more rows, not more countries.
     expect(read(`Country,Day,Users\n${Array.from({ length: 20 }, (_, i) => `France,${i},5`).join("\n")}\n\n${full}`).rows).toHaveLength(4);
   });
+  test("of two tables with the same countries, the shorter one is the full one", () => {
+    const full = "Country,Users\nSpain,5\nChile,5", daily = "Country,Day,Users\nSpain,1,3\nSpain,2,1\nChile,1,1\nSpain,3,2";
+    for (const text of [`${daily}\n\n${full}`, `${full}\n\n${daily}`]) expect(read(text).rows).toEqual([["Spain", 5], ["Chile", 5]]);
+  });
+  test("an empty line after every row doesn't end the table; two do", () => {
+    expect(read("Country,Users\n\nFrance,30\n\nSpain,10\n\nChile,5\n").rows).toHaveLength(3);
+    expect(read("Country,Users\n\nFrance,30\n\nSpain,10\n\n\nParis,20").rows).toHaveLength(2);
+    // A table of one row still ends at one.
+    expect(read("Country,Users\nFrance,30\n\nCity,Rate\nParis,20").rows).toHaveLength(1);
+  });
+  test("UTF-16 without a mark says how to save it", () => {
+    const text = "Country,Users\nFrance,5\n", wide = new Uint8Array(text.length * 2); [...text].forEach((c, i) => { wide[i * 2] = c.charCodeAt(0); });
+    expect(readTables(decodeText(wide))).toEqual({ error: "climbOS can’t read how this file was saved. Save it as CSV UTF-8 and add it again." });
+  });
   test("a table by country ends where one by city or language starts", () => {
     for (const gap of ["\n\n", "\n# City\n", "\n"]) expect(all(`Country,Users\nFrance,30\nSpain,10${gap}City,Users\nParis,20\nSingapore,10${gap}Language,Users\nde,20\nfr,7`)).toEqual([{ kind: "country", rows: [["France", 30], ["Spain", 10]], counted: "users" }]);
   });
@@ -205,14 +219,16 @@ describe("who is picked", () => {
 describe("in words", () => {
   test("the line is about the people picked, and says matched only when every place is filled", () => {
     const s = shape({ devices: [0.4, 0.6, 0] }), people = matchPeople([...pool, ...from("Germany", 3), ...from("Brazil", 3)], s, 10);
-    expect(groupLine(people, s)).toBe("Matched to your traffic on 22 Dec 2026: 60% on phones; United States 50%, Germany 30%, Brazil 20%");
+    expect(groupLine(people, s)).toBe("Matched to your traffic on 22 Dec 2026. This group: 60% on phones; United States 50%, Germany 30%, Brazil 20%");
     const us = shape({ countries: [["US", 0.9], ["ZZ", 0.1]] });
     expect(groupLine(matchPeople(pool, us, 50), us)).toBe("Picked for your traffic on 22 Dec 2026: 7 of 50 in the United States (90% of your traffic)");
     const none = shape({ countries: [["FJ", 0.6], ["US", 0.4]], devices: [0, 0, 0] });
     expect(groupLine(matchPeople(from("Kenya", 10), none, 10), none)).toBe("Picked for your traffic on 22 Dec 2026: 0 of 10 in Fiji (60% of your traffic), 0 of 10 in the United States (40%)");
     const rest = shape({ countries: [["US", 0.5], ["ZZ", 0.5]] });
     expect(groupLine(matchPeople(from("United States", 10), rest, 10), rest)).toContain("0 of 10 in other countries (50% of your traffic)");
-    expect(groupLine(matchPeople(pool, shape({ countries: [], devices: [0.5, 0.5, 0] }), 10), shape({ countries: [], devices: [0.5, 0.5, 0] }))).toBe("Matched to your traffic on 22 Dec 2026: 50% on phones");
+    expect(groupLine(matchPeople(pool, shape({ countries: [], devices: [0.5, 0.5, 0] }), 10), shape({ countries: [], devices: [0.5, 0.5, 0] }))).toBe("Matched to your traffic on 22 Dec 2026. This group: 50% on phones");
+    const unknown = shape({ countries: [["ZZ", 1]], devices: [0, 0, 0] });
+    expect(groupLine(pool, unknown)).toBe("Picked on 22 Dec 2026. No country or device in your traffic was recognised.");
     const long = groupLine(from("Kenya", 40), shape({ countries: ["GS", "BQ", "VC", "BA", "PM", "TC", "CC", "ST"].map((c): [string, number] => [c, 0.125]) }));
     expect(long.length).toBeLessThanOrEqual(200);
     expect(long).toMatch(/, and \d more$/);
@@ -220,10 +236,10 @@ describe("in words", () => {
   test("country names in a sentence", () => { expect(["US", "GB", "NL", "KY", "FR", "ZZ"].map(inCountry)).toEqual(["the United States", "the United Kingdom", "the Netherlands", "the Cayman Islands", "France", "other countries"]); });
   test("what Claude is told: the person's own words, then whole people by country and device, and nothing else of the file", () => {
     const s = made(trafficShape([read("Country,City,Gender,Users\nFrance,zzcity,zzgender,3\nzzland,zzcity,zzgender,1")], "2026-12-22"));
-    expect(shapeAudience(s, " Café owners ", 8)).toBe("Café owners\nWhere they live, 8 people in all: 6 in France, 2 in other countries");
-    expect(shapeAudience(shape(), "", 10)).toBe("Where they live, 10 people in all: 5 in the United States, 3 in Germany, 2 in Brazil\nWhat they use: 4 a computer, 6 a phone");
+    expect(shapeAudience(s, " Café owners ", 8)).toBe("Café owners\nWhere they live, 8 people in all: 6 in France, 2 in other countries. Give only the name of the country.");
+    expect(shapeAudience(shape(), "", 10)).toBe("Where they live, 10 people in all: 5 in the United States, 3 in Germany, 2 in Brazil. Give only the name of the country.\nWhat they use: 4 a computer, 6 a phone");
     // A country without a place isn't asked for.
-    expect(shapeAudience(shape({ countries: [["US", 0.99], ["FJ", 0.01]], devices: [0, 0, 0] }), "", 5)).toBe("Where they live, 5 people in all: 5 in the United States");
+    expect(shapeAudience(shape({ countries: [["US", 0.99], ["FJ", 0.01]], devices: [0, 0, 0] }), "", 5)).toBe("Where they live, 5 people in all: 5 in the United States. Give only the name of the country.");
   });
   test("mostly returning is half or more", () => {
     expect([0.6, 0.5, 0.3, null].map((returning) => mostlyReturning(JSON.stringify(shape({ returning }))))).toEqual([true, true, false, false]);
