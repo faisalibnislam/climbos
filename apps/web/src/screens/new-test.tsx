@@ -4,6 +4,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useState, useTransition, type ComponentProps } from "react";
 import { conditions, confirmPeople, estimate, estimateConfirm, hostOf, isDocument, testPeople, ids, isPrivate, model, title, webAddress, type Condition, type Devices, type Mode } from "@climbos/engine";
 import { call, refresh, useAct, useData } from "@/lib/call";
+import { firstTime, hourName } from "@/lib/first-time";
 import { about, DOLLAR, money, plural } from "@/lib/format";
 import { askMac, playHere, useMac, useMacInfo, useMacSignIns } from "@/lib/mac";
 import { Button, Card, Field, Icon, NumberField, Pad, PageHeader, Picks, Row, Scroll, Select, Sheet, Switch, TextArea, Tiles, textLink, Notice, Empty, type IconName } from "@/ui/kit";
@@ -62,17 +63,6 @@ const COUNTS = [5, 10, 15, 25, 50], CUSTOM = -1, WIDE = "max-w-[1120px]";
 const PAGE_COUNTS = [5, 10, 25, 50];
 const CONDITIONS = ["", ...Object.keys(conditions)] as (Condition | "")[];
 const DAYS = Array.from({ length: 7 }, (_, n) => new Intl.DateTimeFormat("en", { weekday: "long", timeZone: "UTC" }).format(new Date(Date.UTC(2027, 0, 3 + n)))); // 3 January 2027 is a Sunday
-const hourName = (h: number) => new Intl.DateTimeFormat(undefined, { hour: "numeric" }).format(new Date(2027, 0, 1, h));
-/** The next time it is that hour on that day, where the person is. */
-export function firstTime(repeat: Repeat, day: number, hour: number, now = new Date()) {
-  const at = (add: number) => {
-    if (repeat === "week") return new Date(now.getFullYear(), now.getMonth(), now.getDate() + ((day - now.getDay() + 7) % 7) + add * 7, hour);
-    const last = new Date(now.getFullYear(), now.getMonth() + add + 1, 0).getDate();
-    return new Date(now.getFullYear(), now.getMonth() + add, Math.min(day, last), hour);
-  };
-  return (at(0) > now ? at(0) : at(1)).getTime();
-}
-
 export function NewTest() {
   const { role } = useApp();
   if (!spends(role)) return <><PageHeader title="New test" /><Scroll center><Empty icon="eye" title="You can read this team’s reports" text={`${VIEWER_NOTE} Ask an admin to make you a member.`} /></Scroll></>;

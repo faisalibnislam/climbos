@@ -241,6 +241,8 @@ export default defineSchema({
     schedule: v.optional(v.id("schedules")),
     /** The competitor watch it belongs to, whether the watch started it or a person added it. */
     watch: v.optional(v.id("schedules")),
+    /** Of a test a watch started: what was new that month, and whether the home page read differently. */
+    note: v.optional(v.string()), wording: v.optional(v.boolean()),
     /** A test that looks for one problem again: its key, and the test it came from. */
     retest: v.optional(v.string()), retestOf: v.optional(v.string()),
     /** One thing made harder for every visitor. Such a test has no grade and isn't compared with others. */

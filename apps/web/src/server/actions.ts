@@ -32,7 +32,7 @@ export const direct = [
   "runs.list", "runs.get", "runs.pair", "runs.file", "runs.control", "runs.remove", "runs.sets",
   "projects.list", "projects.tests", "projects.set", "projects.reorder", "projects.remove", "projects.setAudiences",
   "studies.get", "studies.ofHost", "studies.setWeight", "shares.createStudy", "shares.removeStudy", "shares.ofStudy",
-  "schedules.list", "schedules.change", "schedules.remove", "topUp.set", "topUp.stop", "topUp.again",
+  "schedules.list", "schedules.change", "schedules.remove", "watches.list", "watches.tests", "topUp.set", "topUp.stop", "topUp.again",
   "problems.list", "problems.mark", "problems.assign", "afterwards.questions", "afterwards.languages", "fixes.connect", "fixes.disconnect", "fixes.of",
   "signIns.list", "signIns.remove", "shares.create", "shares.remove", "shares.of", "keys.create", "keys.remove", "keys.list", "keys.client", "keys.approve", "keys.disconnect", "hooks.add", "hooks.remove", "hooks.list",
   "models.get", "models.set", "models.account", "models.removeKey", "models.setMonthLimit", "models.setLiveView", "admin.payFor", "models.setForTeam", "admin.overview", "admin.search", "admin.allowCustomKey", "admin.allowFixes", "admin.grant", "admin.suspend", "admin.resetSecond", "admin.invite", "admin.invites", "admin.teams", "admin.resendInvite", "admin.cancelInvite", "chats.list", "chats.remove",
@@ -129,6 +129,13 @@ export const custom = {
     if (other) throw new CloudError("invalid", "A comparison can’t be scheduled. Schedule a test of your own website.");
     return await cloud("schedules.create", { ...who, url: setup.url, host: hostOf(setup.url), setup: JSON.stringify(setup), visitors: setup.personas.length, limit, kind, every: p.every, firstAt: Number(p.firstAt), drop: Number(p.drop),
       ...(parts ? { audiences: parts.map((x) => ({ set: x.audience.set, name: x.audience.name, setup: JSON.stringify(x.setup), visitors: x.setup.personas.length, limit: x.limit })) } : {}) });
+  },
+  /** A monthly test of a competitor's public site. The limit is the one the person typed: nothing here fills one in. */
+  "watches.create": async (a: Ask, p: { team: Team; name: string; url: string; set?: string; visitors: number; limit?: number | null; firstAt: number }) => {
+    if (typeof p.limit !== "number" || !(p.limit > 0)) throw new CloudError("invalid", "Set a spending limit for each month’s test.");
+    const token = signedIn(a), who = { token, team: p.team }, start = await cloud("teams.get", who);
+    const { setup, host, limit, kind } = await prepare(who, { url: String(p.url), mode: "motivation", set: p.set, count: Number(p.visitors), spendLimit: p.limit }, start);
+    return await cloud("watches.create", { ...who, name: String(p.name), url: setup.url, host, setup: JSON.stringify({ ...setup, polite: true }), visitors: setup.personas.length, kind, every: "month", limit, firstAt: Number(p.firstAt), drop: 10 });
   },
   /** Smart search, in two steps so the page can say what is happening: the question as filters, then the best matches. Both are one action in Spending. */
   "search.plan": async (a: Ask, p: { team: Team; query: string }) => {

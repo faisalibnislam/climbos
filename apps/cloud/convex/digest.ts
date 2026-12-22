@@ -46,7 +46,7 @@ export function digestOf(w: Week, base = site()): { subject: string; text: strin
   return { subject, text, html };
 }
 
-const counted = (r: Doc<"runs">) => r.status === "finished" && r.score !== undefined && !r.condition && !r.retest && !r.retestOf && !r.side && r.relation !== "versions";
+const counted = (r: Doc<"runs">) => r.status === "finished" && r.score !== undefined && !r.watch && !r.condition && !r.retest && !r.retestOf && !r.side && r.relation !== "versions";
 
 /** What happened in a team's sites during the week before `now`. */
 export async function weekOf(ctx: MutationCtx, team: Doc<"teams">, now: number): Promise<Week> {

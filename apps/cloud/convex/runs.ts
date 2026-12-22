@@ -25,6 +25,7 @@ import { tellAfter } from "./schedules";
 import { audience, command, memory, pauseReason, relation, runKind, runStatus, signals } from "./schema";
 import * as signIns from "./signIns";
 import { eraseRun, payer } from "./teams";
+import { noteAfter } from "./watches";
 import { mayPlayOnMac } from "./localMcp";
 import { fitsTraffic, sameMix } from "./trafficRules";
 import { EMAILS as EMAIL_MIMES, FETCHED_MIMES, FETCHED_SIZE, MOST_ASKERS, MOST_FETCHED, MOST_FILES, OFFICE, SERIES } from "./uploads";
@@ -175,7 +176,7 @@ type New = {
   uuid: string; body: string; host: string; visitors: number; limit: number; date: number; source: Doc<"runs">["source"]; place: "cloud" | "mac"; signedIn?: boolean;
   kind?: "quick" | "full"; folder?: Id<"folders">; schedule?: Id<"schedules">; pair?: string; side?: number; relation?: Doc<"runs">["relation"]; retest?: string; retestOf?: string; condition?: string;
   study?: string; audience?: { set: string; name: string }; chat?: string; panel?: Id<"panels">;
-  /** The id of a competitor watch of the same team. */ watch?: string;
+  /** The id of a competitor watch of the same team. */ watch?: string; /** For a watch: its home page reads differently from last time. */ wording?: boolean;
 };
 /** The most people in a test's first group, and in a second group that confirms the findings. */
 const MOST_PEOPLE = 50, MOST_CONFIRM = 3;
@@ -526,6 +527,7 @@ export const save = internalMutation({
       const event = args.status === "finished" ? "run.finished" : args.status === "paused" ? "run.paused" : args.status === "failed" || args.status === "interrupted" ? "run.failed" : null;
       if (event) await announce(ctx, run.team, event, { ...summary({ ...run, ...change }), id: run.uuid });
       if (event === "run.finished") await problems.note(ctx, { ...run, ...change });
+      if (event && event !== "run.finished") await noteAfter(ctx, { ...run, ...change });
       if (event === "run.finished") await tellAfter(ctx, { ...run, ...change });
       if (event === "run.finished") { await gradeDropped(ctx, { ...run, ...change }); await searchesAfter(ctx, { ...run, ...change }); }
     }

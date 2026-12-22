@@ -13,7 +13,7 @@ import schema from "../convex/schema";
 
 const modules = import.meta.glob("../convex/**/*.ts");
 beforeEach(() => {
-  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.useFakeTimers({ toFake: ["Date", "setTimeout"] });
   vi.setSystemTime(Date.UTC(2027, 0, 11, 9));
   Object.assign(process.env, { MAIL: "off", SEAL_KEY: b64url(new Uint8Array(32).fill(7)), STAFF_EMAILS: "boss@climbos.test", SITE_URL: "https://climbos.test" });
 });
@@ -378,12 +378,9 @@ describe("a competitor watch", () => {
     for (const watch of [await plan(t, bo, { name: "Theirs" }), await plan(t, ann.team), "nonsense"]) expect(await message(create(t, ann, site, { watch }))).toBe("That watch doesn’t exist.");
     expect(await t.run(async (c) => (await c.db.query("runs").collect()).length)).toBe(0);
   });
-  test("its functions are there, and say they aren't built yet", async () => {
-    const t = start(), ann = await ready(t), { web } = await import("../table");
+  test("its functions are there", async () => {
+    const { web } = await import("../table");
     expect(Object.keys(web).filter((k) => k.startsWith("watches."))).toEqual(["watches.create", "watches.list", "watches.tests"]);
-    expect(await message(t.query(i.watches.list, ann))).toBe("Not built yet.");
-    expect(await message(t.query(i.watches.tests, { ...ann, id: "x" }))).toBe("Not built yet.");
-    expect(await message(t.mutation(i.watches.create, { ...ann, name: "R", url: "https://r.example", host: "r.example", setup: "{}", visitors: 3, kind: "full", every: "month", firstAt: 1, drop: 10 }))).toBe("Not built yet.");
   });
 });
 

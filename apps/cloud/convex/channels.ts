@@ -56,8 +56,8 @@ export async function tellChannels(ctx: MutationCtx, team: Id<"teams">, e: Chann
   }
 }
 
-/** A graded test of the team's own site: no competitor side, trial condition, retest, version comparison or quick test, and no ad that sends its people on to a page. */
-const ownGraded = (r: Doc<"runs">) => r.score !== undefined && !r.condition && !r.side && !r.retest && !r.retestOf && !["versions", "adToPage", "campaign"].includes(r.relation ?? "") && r.kind !== "quick";
+/** A graded test of the team's own site: no competitor side, trial condition, retest, version comparison or quick test, no ad that sends its people on to a page, and nothing of a watched competitor. */
+const ownGraded = (r: Doc<"runs">) => r.score !== undefined && !r.watch && !r.condition && !r.side && !r.retest && !r.retestOf && !["versions", "adToPage", "campaign"].includes(r.relation ?? "") && r.kind !== "quick";
 /** After a test finishes: tells channels when the grade fell from the site's previous graded test (same audience and subject, no trial conditions). */
 export async function gradeDropped(ctx: MutationCtx, run: Doc<"runs">) {
   if (!ownGraded(run) || run.deletedAt) return;

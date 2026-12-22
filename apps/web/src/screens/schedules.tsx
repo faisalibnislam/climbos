@@ -5,6 +5,7 @@ import { letter } from "@climbos/engine";
 import { call, refresh, useAct, useData, type Answer } from "@/lib/call";
 import { DOLLAR, money, plural, when } from "@/lib/format";
 import { Button, ButtonLink, Card, Confirm, Copy, Empty, Grade, Notice, NumberField, Pad, PageHeader, Row, Scroll, Select, Switch, Tag, Waiting } from "@/ui/kit";
+import { Competitors, HOW, WatchSheet } from "./watch";
 import { useApp, spends, VIEWER_NOTE } from "./app";
 
 type Schedule = Answer<"schedules.list">[number];
@@ -42,14 +43,17 @@ function One({ s }: { s: Schedule }) {
 }
 
 export function Schedules() {
-  const { team, role } = useApp(), { data, error } = useData("schedules.list", { team }, 20_000), most = (data ?? []).filter((s) => s.on && s.every !== "update").reduce((n, s) => n + s.limit * (s.every === "week" ? 52 / 12 : 1), 0);
+  const { team, role } = useApp(), list = useData("schedules.list", { team }, 20_000), watched = useData("watches.list", { team }, 20_000), [adding, setAdding] = useState(false);
+  const { data } = list, watches = watched.data, error = list.error ?? watched.error, add = () => setAdding(true);
+  const most = (data ?? []).filter((s) => s.on && s.every !== "update").reduce((n, s) => n + s.limit * (s.every === "week" ? 52 / 12 : 1), 0) + (watches ?? []).filter((w) => w.on).reduce((n, w) => n + w.limit, 0);
   return (
     <>
       <PageHeader title="Schedules" subtitle="Tests that start by themselves, and an email when a grade drops">{spends(role) ? <ButtonLink kind="primary" icon="plus" href="/app?repeat=week">New schedule</ButtonLink> : <span className="text-meta text-fg-2">{VIEWER_NOTE}</span>}</PageHeader>
-      <Scroll center={!error && data?.length === 0}>
-        {error ? <Notice text={error.message} /> : !data ? <Waiting text="Loading schedules" /> : !data.length ? <Empty icon="clock" title="No schedules yet" text="Test a website every week, every month or after each update, and hear about it when the grade drops."><ButtonLink kind="primary" href="/app?repeat=week">New schedule</ButtonLink></Empty>
-          : <div className="flex flex-col gap-6">{most > 0 && <p className="text-fg-2">Weekly and monthly tests use at most {money(Math.round(most / DOLLAR) * DOLLAR)} of credit a month. Most use less than their limit.</p>}{data.map((s) => <One key={s.id} s={s} />)}</div>}
+      <Scroll center={!error && data?.length === 0 && watches?.length === 0}>
+        {error ? <Notice text={error.message} /> : !data || !watches ? <Waiting text="Loading schedules" /> : !data.length && !watches.length ? <Empty icon="clock" title="No schedules yet" text="Test a website every week, every month or after each update, and hear about it when the grade drops."><ButtonLink kind="primary" href="/app?repeat=week">New schedule</ButtonLink>{spends(role) && <Button onClick={add}>Watch a competitor</Button>}</Empty>
+          : <div className="flex flex-col gap-6">{most > 0 && <p className="text-fg-2">Weekly and monthly tests use at most {money(Math.round(most / DOLLAR) * DOLLAR)} of credit a month. Most use less than their limit.</p>}{data.map((s) => <One key={s.id} s={s} />)}{watches.length ? <Competitors watches={watches} onAdd={add} /> : spends(role) && <Card title="Competitors"><Row title="See what changes at a competitor each month" note={HOW}><Button onClick={add}>Watch a competitor</Button></Row></Card>}</div>}
       </Scroll>
+      {adding && <WatchSheet onClose={() => setAdding(false)} />}
     </>
   );
 }
