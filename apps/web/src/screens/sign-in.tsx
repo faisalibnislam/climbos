@@ -44,8 +44,8 @@ const GoogleMark = () => (
   </svg>
 );
 
-export function SignIn({ next, isNew, start, google = false, problem = null }: { next: string; isNew: boolean; start: Start; google?: boolean; problem?: string | null }) {
-  const [step, setStep] = useState<Step>(start?.stage ?? (isNew ? "invite" : "enter"));
+export function SignIn({ next, isNew, start, signUp = false, google = false, problem = null }: { next: string; isNew: boolean; /** Anyone may make an account, not only invited people. */ signUp?: boolean; start: Start; google?: boolean; problem?: string | null }) {
+  const [step, setStep] = useState<Step>(start?.stage ?? (isNew ? (signUp ? "ask" : "invite") : "enter")), [fresh, setFresh] = useState(isNew && signUp);
   const [email, setEmail] = useState(start?.email ?? ""), [password, setPassword] = useState(""), [code, setCode] = useState(""), [name, setName] = useState(""), [needsName, setNeedsName] = useState(start?.needsName ?? true);
   const [secret, setSecret] = useState<{ secret: string; uri: string } | null>(null), [recovery, setRecovery] = useState<string[]>([]), [kept, setKept] = useState(false), [usesRecovery, setUsesRecovery] = useState(false), [sent, setSent] = useState(false);
   const { busy, error, setError, act } = useAct();
@@ -71,10 +71,10 @@ export function SignIn({ next, isNew, start, google = false, problem = null }: {
   const submit = () => { if (busy) return; void { enter: first, invite: () => go("enter"), ask: () => sendCode(), choose, setup: () => confirm(code), second: () => second(code), recovery: enter }[step](); };
 
   const words: Record<Step, [string, string]> = {
-    enter: ["Sign in to climbOS", "climbOS is invite only for now."],
+    enter: ["Sign in to climbOS", signUp ? "Use the email address of your account." : "climbOS is invite only for now."],
     invite: ["climbOS is invite only", "We’re starting with a small group, so you can’t create an account yourself yet. If someone invited you, set a password with the email address they used."],
-    ask: ["Set your password", "Type the email address you were invited with, or the one you sign in with. We’ll send it a code."],
-    choose: ["Check your email", `If ${email} has an invitation or an account, a code is on its way. Type it here and choose a password.`],
+    ask: fresh ? ["Create your account", "Type your work email. We’ll send it a code, then you choose a password."] : ["Set your password", signUp ? "Type the email address you sign in with. We’ll send it a code." : "Type the email address you were invited with, or the one you sign in with. We’ll send it a code."],
+    choose: ["Check your email", signUp ? `A code is on its way to ${email}. Type it here and choose a password.` : `If ${email} has an invitation or an account, a code is on its way. Type it here and choose a password.`],
     setup: ["Add an authenticator app", "Scan this with an app such as Apple Passwords, 1Password or Google Authenticator. You’ll need its code each time you sign in."],
     second: usesRecovery ? ["Use a recovery code", "Each code works once."] : ["Enter your second code", "Open your authenticator app and type the code for climbOS."],
     recovery: ["Save your recovery codes", "If you lose your phone, these are the only way back in. We won’t show them again."],
@@ -105,14 +105,15 @@ export function SignIn({ next, isNew, start, google = false, problem = null }: {
           {error && <Notice text={error} />}
           {sent && step === "choose" && !error && <Notice tone="sage" text="Sent again. Only the newest code works." />}
           <Button type="submit" kind="primary" size="large" disabled={busy || !ready}>{{ enter: busy ? "Checking…" : "Continue", invite: "Sign in", ask: busy ? "Sending…" : "Email me a code", choose: busy ? "Saving…" : "Set password and continue", setup: busy ? "Checking…" : "Turn on and continue", second: busy ? "Checking…" : "Sign in", recovery: "Open climbOS" }[step]}</Button>
-          {step === "enter" && google && <>
+          {(step === "enter" || (step === "ask" && fresh)) && google && <>
             <div className="flex items-center gap-3 text-meta text-fg-2"><span className="h-px flex-1 bg-line-2" />or<span className="h-px flex-1 bg-line-2" /></div>
             {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
             <a href={`/auth/google?${new URLSearchParams({ next })}`} className="inline-flex h-10 select-none items-center justify-center gap-2.5 rounded-control border border-line-2 bg-surface px-4 text-ui font-medium text-fg shadow-xs hover:border-line-3 hover:bg-surface-2 active:scale-[0.97]"><GoogleMark />Continue with Google</a>
           </>}
-          {step === "enter" && <button type="button" className={cx(textLink, "self-center")} onClick={() => go("ask")}>Invited, or forgot your password? Set it here</button>}
+          {step === "enter" && <button type="button" className={cx(textLink, "self-center")} onClick={() => { setFresh(false); go("ask"); }}>{signUp ? "Forgot your password?" : "Invited, or forgot your password? Set it here"}</button>}
+          {step === "enter" && signUp && <button type="button" className={cx(textLink, "self-center")} onClick={() => { setFresh(true); go("ask"); }}>New here? Create an account</button>}
           {step === "invite" && <button type="button" className={cx(textLink, "self-center")} onClick={() => go("ask")}>I was invited. Set my password</button>}
-          {step === "ask" && <button type="button" className={cx(textLink, "self-center")} onClick={() => go("enter")}>I have a password</button>}
+          {step === "ask" && <button type="button" className={cx(textLink, "self-center")} onClick={() => go("enter")}>{fresh ? "I have an account" : "I have a password"}</button>}
           {step === "ask" && <p className="text-center text-meta text-fg-2">By continuing you agree to the <a href="/terms" className="underline underline-offset-2">terms</a> and <a href="/privacy" className="underline underline-offset-2">privacy policy</a>.</p>}
           {step === "choose" && <div className="flex justify-between"><button type="button" className={textLink} onClick={() => go("ask")}>Use another address</button><button type="button" className={textLink} disabled={busy} onClick={() => void sendCode(true)}>Send a new code</button></div>}
           {(step === "second" || step === "setup") && <div className={cx("flex", step === "second" ? "justify-between" : "justify-center")}>

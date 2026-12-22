@@ -32,7 +32,7 @@ export const history = internalQuery({
     const entries = await ctx.db.query("ledger").withIndex("by_team", (q) => q.eq("team", team._id)).order("desc").take(50);
     const room = budget(), runs = await some(room, ctx.db.query("runs").withIndex("by_team_date", (q) => q.eq("team", team._id).eq("deletedAt", undefined)).order("desc"), 50);
     return {
-      balance: team.balance, held: team.held, packs: PACKS.map((p) => p * DOLLAR), /** Nobody can buy until Polar is set up. */ buying: Boolean(process.env.POLAR_TOKEN && Object.keys(products()).length),
+      balance: team.balance, held: team.held, packs: PACKS.map((p) => p * DOLLAR), /** Nobody can buy until Polar is set up. */ buying: selling(),
       topUp: team.topUp ? { on: team.topUp.on, pack: team.topUp.pack, below: team.topUp.below, monthLimit: team.topUp.monthLimit, problem: team.topUp.problem ?? null, payUrl: team.topUp.payUrl ?? null } : null,
       entries: entries.map((e) => ({ kind: e.kind, amount: e.amount, note: e.note, at: e.at })),
       runs: runs.filter((r) => r.charged > 0 && !r.house).map((r) => ({ uuid: r.uuid, host: r.host, charged: r.charged, at: r.date })),
@@ -151,6 +151,8 @@ export const expireHolds = internalMutation({
 // Buying credit with Polar
 
 type Products = Record<string, string>; // "5": Polar product id
+/** Nobody can buy until Polar is set up. */
+export const selling = () => Boolean(process.env.POLAR_TOKEN && Object.keys(products()).length);
 export const products = () => JSON.parse(process.env.POLAR_PRODUCTS ?? "{}") as Products;
 
 export const buyer = internalMutation({

@@ -1,14 +1,16 @@
-// Sign-in: email and password, then a code from an authenticator app. Only invited people get an account.
+// Sign-in: email and password, then a code from an authenticator app. Only invited people get an account, unless sign-up is open (Admin).
 import { teamFace } from "./pictures";
 import { v } from "convex/values";
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internalAction, internalMutation, internalQuery, type MutationCtx } from "./_generated/server";
-import { anyStage, isPlatformOwner, limit, membership, note, person, proved } from "./access";
+import { anyStage, isPlatformOwner, limit, limitDay, membership, note, person, proved } from "./access";
 import { hasMacApp } from "./localMcp";
 import { pictureOf } from "./pictures";
 import { base32, bytes, checkPassword, DAY, fail, hashPassword, hmac, HOUR, isEmail, MINUTE, normEmail, plainRecovery, randomToken, recoveryCode, same, seal, sha256, sixDigits, text, totpStep, unseal } from "./lib";
 import { CODE_LIFE, send } from "./mail";
+import { selling } from "./credits";
+import { signUpOpen } from "./models";
 import { cancelWaiting } from "./runs";
 import { createTeam, giveTeam, MAKER_LEFT } from "./teams";
 import { forget } from "./signIns";
@@ -17,8 +19,14 @@ import { forget as forgetConnections } from "./connections";
 const client = v.union(v.literal("web"), v.literal("mac"));
 const LIFE = { web: 30 * DAY, mac: 180 * DAY };
 
-/** climbOS is invite only: an address needs an account, an invitation that still holds, or a place among the staff. */
-async function welcome(ctx: MutationCtx, email: string) {
+/** Emails a day to addresses climbOS doesn't know, so that a flood of made-up ones can't spoil the mail domain. */
+const NEW_A_DAY = 500;
+/** What the website and the sign-in page offer: whether anyone may make an account, and whether credit is on sale. */
+export const openings = internalQuery({ args: {}, handler: async (ctx) => ({ signUp: await signUpOpen(ctx), buying: selling() }) });
+
+/** While sign-up is open every address is welcome. Otherwise it needs an account, an invitation that still holds, or a place among the staff. */
+const welcome = async (ctx: MutationCtx, email: string) => (await known(ctx, email)) || (await signUpOpen(ctx));
+async function known(ctx: MutationCtx, email: string) {
   if (isStaff(email) || (await ctx.db.query("users").withIndex("by_email", (q) => q.eq("email", email)).unique())) return true;
   return (await invitesOf(ctx, email)).length > 0;
 }
@@ -83,7 +91,7 @@ export const enter = internalAction({
 
 /**
  * Google in place of the password. The web server has already checked with Google that the address is theirs.
- * The rules stay the same: only invited people get in, and the authenticator code still follows.
+ * The rules stay the same: whoever may have an account gets in, and the authenticator code still follows.
  */
 export const google = internalMutation({
   args: { email: v.string(), ip: v.string(), client, device: v.string() },
@@ -107,7 +115,10 @@ export const start = internalMutation({
     if (!isEmail(email)) fail("invalid", "That isn’t an email address.");
     await limit(ctx, `start:${email}`, 5, 15 * MINUTE, "Too many codes sent to this address. Try again in 15 minutes.");
     await limit(ctx, `start-ip:${args.ip}`, 30, HOUR);
-    if (!(await welcome(ctx, email))) return;
+    if (!(await known(ctx, email))) {
+      if (!(await signUpOpen(ctx))) return;
+      await limitDay(ctx, "start-new", NEW_A_DAY, "climbOS can’t take more new accounts today. Try again tomorrow.");
+    }
     const code = sixDigits();
     for (const old of await ctx.db.query("emailCodes").withIndex("by_email", (q) => q.eq("email", email)).take(20)) await ctx.db.delete(old._id);
     await ctx.db.insert("emailCodes", { email, hash: await hmac(`${email}:${code}`), tries: 0, expiresAt: Date.now() + CODE_LIFE });
@@ -193,7 +204,7 @@ async function newRecovery(ctx: MutationCtx, user: Id<"users">) {
   return codes;
 }
 
-/** Turns the authenticator on with its first code. New people also give their name, and join the teams that invited them. */
+/** Turns the authenticator on with its first code. New people also give their name, and join the teams that invited them. With none, someone who signed up gets a team of their own. */
 export const confirmTotp = internalMutation({
   args: { token: v.string(), code: v.string(), name: v.optional(v.string()) },
   handler: async (ctx, args) => {
@@ -223,7 +234,7 @@ export const confirmTotp = internalMutation({
         await note(ctx, "Joined the team", { team, user: user._id });
         if (i.role === "owner") await giveTeam(ctx, team, user._id);
       }
-      if (!team && isStaff(user.email)) team = await createTeam(ctx, user._id, `${name.split(" ")[0]}’s team`);
+      if (!team && (isStaff(user.email) || (await signUpOpen(ctx)))) team = await createTeam(ctx, user._id, `${name.split(" ")[0]}’s team`);
       if (team) await ctx.db.patch(user._id, { lastTeam: team });
     }
     return { ok: true as const, recovery };
@@ -286,7 +297,7 @@ export const me = internalQuery({
       if (t && !t.deletedAt && i.expiresAt > Date.now()) invites.push({ id: i._id, team: t.name, role: i.role });
     }
     const team = teams.find((t) => t.id === user.lastTeam) ?? teams[0] ?? null;
-    return { stage: "full" as const, id: user._id, email: user.email, name: user.name, picture: pictureOf(user), staff: user.staff, /** The product owner, above other staff. */ platformOwner: user.staff && isPlatformOwner(user.email), recoveryLeft: user.recovery.length, team: team?.id ?? null, teams, invites };
+    return { stage: "full" as const, /** Anyone may sign up, so anyone may make a team. */ openSignUp: await signUpOpen(ctx), id: user._id, email: user.email, name: user.name, picture: pictureOf(user), staff: user.staff, /** The product owner, above other staff. */ platformOwner: user.staff && isPlatformOwner(user.email), recoveryLeft: user.recovery.length, team: team?.id ?? null, teams, invites };
   },
 });
 

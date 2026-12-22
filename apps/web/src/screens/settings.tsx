@@ -210,7 +210,7 @@ function Credits({ t }: { t: Team }) {
     <>
       {error && <Notice text={error} />}
       {paid && (arrived ? <Notice tone="sage" text="Your credit is here." /> : <Waiting now text="Waiting for the payment to arrive. This usually takes a few seconds." />)}
-      <Card title="Balance" note={{ key: "This team uses its own Anthropic key, so tests don’t use credit.", climbos: "climbOS pays for your tests, so they don’t use credit.", credit: c.buying ? "Tests use credit as they run. Your card is only charged when you buy a pack or turn on automatic top-up." : "Tests use credit as they run. climbOS adds credit for you while it’s invite only." }[t.pays]}>
+      <Card title="Balance" note={{ key: "This team uses its own Anthropic key, so tests don’t use credit.", climbos: "climbOS pays for your tests, so they don’t use credit.", credit: c.buying ? "Tests use credit as they run. Your card is only charged when you buy a pack or turn on automatic top-up." : "Tests use credit as they run. Buying credit isn’t open yet; climbOS can add some for you." }[t.pays]}>
         <Pad className="flex items-baseline gap-3"><span className={cx("text-figure tabular-nums", c.balance <= 0 && "text-amber")}>{money(c.balance)}</span>{c.held > 0 && <span className="text-fg-2">{money(c.held)} set aside for tests that are running</span>}</Pad>
       </Card>
       {!c.buying && t.pays === "credit" && <Card title="Credit packs" note="Packs aren’t on sale yet. Ask climbOS when you need more credit.">

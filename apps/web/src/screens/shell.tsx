@@ -67,7 +67,7 @@ function Sidebar() {
         </button>} items={[
           { title: `${me.name || "Your account"} · ${me.email}`, icon: "user" as IconName, onClick: () => router.push("/app/settings/account") }, null,
           ...me.teams.map((t) => ({ title: t.name, icon: (t.id === team ? "check" : "users") as IconName, onClick: () => void switchTeam(t.id) })),
-          ...(me.staff ? [{ title: "New team…", icon: "plus" as IconName, onClick: () => setNaming(true) }, null, { title: "Admin", icon: "shield-exclamation" as IconName, onClick: () => router.push("/app/admin") }] : []), null,
+          ...(me.openSignUp && !me.staff ? [{ title: "New team…", icon: "plus" as IconName, onClick: () => setNaming(true) }] : []), ...(me.staff ? [{ title: "New team…", icon: "plus" as IconName, onClick: () => setNaming(true) }, null, { title: "Admin", icon: "shield-exclamation" as IconName, onClick: () => router.push("/app/admin") }] : []), null,
           ...THEMES.map((t) => ({ title: themeTitle[t], icon: ({ light: "sun", dark: "moon", system: "laptop" } as const)[t] as IconName, on: look === t, onClick: () => { setTheme(t); setLook(t); } })), null,
           { title: "Sign out", icon: "arrow-right-from-bracket", onClick: () => void call("auth.signOut", {}).then(() => location.assign("/sign-in")) },
         ]} />
@@ -175,10 +175,10 @@ function NoTeam({ me }: { me: Me }) {
   const [naming, setNaming] = useState(false), { busy, error, act } = useAct(), out = () => void call("auth.signOut", {}).then(() => location.assign("/sign-in"));
   return (
     <div className="grid h-dvh place-items-center bg-shell">
-      <Empty icon="users" title="You aren’t in a team" text={me.invites.length ? "Join a team to see its tests." : me.staff ? "Make a team to run tests and invite people." : "climbOS is invite only. Ask the person who runs your team to invite you."}>
+      <Empty icon="users" title="You aren’t in a team" text={me.invites.length ? "Join a team to see its tests." : me.staff || me.openSignUp ? "Make a team to run tests and invite people." : "climbOS is invite only. Ask the person who runs your team to invite you."}>
         {error && <Notice text={error} />}
         {me.invites.map((i) => <Button key={i.id} kind="primary" disabled={busy} onClick={() => void act(async () => { await call("teams.answerInvite", { id: i.id, accept: true }); location.assign("/app"); })}>Join {i.team}</Button>)}
-        {me.staff && <Button kind="primary" onClick={() => setNaming(true)}>New team…</Button>}
+        {(me.staff || me.openSignUp) && <Button kind="primary" onClick={() => setNaming(true)}>New team…</Button>}
         <Button onClick={out}>Sign out</Button>
       </Empty>
       {naming && <NewTeam onClose={() => setNaming(false)} onDone={async () => location.assign("/app")} />}

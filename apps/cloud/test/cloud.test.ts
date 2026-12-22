@@ -147,6 +147,43 @@ describe("signing in", () => {
     await t.run(async (c) => { for (const x of await c.db.query("invites").collect()) await c.db.delete(x._id); });
     expect((await t.action(i.auth.choose, { email: "bo@example.com", code: (await codeFor(t, "bo@example.com"))!, password: PASSWORD, ip: "1", client: "web", device: "" })).ok).toBe(false);
   });
+  test("open sign-up: anyone gets an account and a team of their own, and it can be closed again", async () => {
+    const t = start(), boss = await join(t, "boss@climbos.test", "Boss"), google = (email: string) => t.mutation(i.auth.google, { email, ip: "1", client: "web", device: "Test" });
+    expect(await t.query(i.auth.openings, {})).toEqual({ signUp: false, buying: false });
+    await t.mutation(i.models.setSignUp, { token: boss.token, open: true });
+    expect((await t.query(i.auth.openings, {})).signUp).toBe(true);
+    const r = await choose(t, "new@example.com");
+    if (!r.ok) throw new Error(r.message);
+    await finish(t, r.token, "Nia Oduya");
+    const me = await t.query(i.auth.me, { token: r.token });
+    expect(me).toMatchObject({ stage: "full", staff: false, openSignUp: true, teams: [{ name: "Nia’s team", role: "owner" }] });
+    expect((await t.run((c) => c.db.get(me.team as Id<"teams">)))!.balance).toBe(0); // no free credit
+    expect(await google("eve@example.com")).toMatchObject({ ok: true, stage: "setup" });
+    // Three more teams a day, and only the platform owner holds the switch.
+    for (const name of ["B", "C", "D"]) await t.mutation(i.teams.create, { token: r.token, name });
+    expect(await code(t.mutation(i.teams.create, { token: r.token, name: "E" }))).toBe("slow_down");
+    expect(await code(t.mutation(i.models.setSignUp, { token: r.token, open: true }))).not.toBe("ok");
+    // Someone invited joins that team and gets no other.
+    await t.mutation(i.teams.invite, { token: boss.token, team: boss.team, email: "ann@example.com", role: "member" });
+    const a = await choose(t, "ann@example.com");
+    if (!a.ok) throw new Error(a.message);
+    await finish(t, a.token, "Ann Lee");
+    expect((await t.query(i.auth.me, { token: a.token })).teams).toHaveLength(1);
+    await t.mutation(i.models.setSignUp, { token: boss.token, open: false });
+    expect(await choose(t, "late@example.com")).toMatchObject({ ok: false });
+    expect(await codeFor(t, "late@example.com")).toBeNull();
+    expect(await code(t.mutation(i.teams.create, { token: r.token, name: "F" }))).not.toBe("ok");
+    expect(await enter(t, "new@example.com")).toMatchObject({ ok: true }); // accounts made meanwhile stay
+  });
+
+  test("a flood of made-up addresses stops, and people with an account still get their code", async () => {
+    const t = start(), boss = await join(t, "boss@climbos.test", "Boss");
+    await t.mutation(i.models.setSignUp, { token: boss.token, open: true });
+    await t.run((c) => c.db.insert("limits", { key: `start-new:${Math.floor(Date.now() / 3_600_000)}`, count: 500, resetsAt: Date.now() + 3_600_000 }));
+    expect(await code(t.mutation(i.auth.start, { email: "bot@example.com", ip: "2" }))).toBe("slow_down");
+    expect(await code(t.mutation(i.auth.start, { email: "boss@climbos.test", ip: "2" }))).toBe("ok");
+  });
+
   test("Google replaces only the password: invite only, and the authenticator still follows", async () => {
     const t = start(), boss = await join(t, "boss@climbos.test", "Boss");
     const google = (email: string, client: "web" | "mac" = "web") => t.mutation(i.auth.google, { email, ip: "1", client, device: "Test" });

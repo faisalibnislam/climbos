@@ -8,7 +8,7 @@ import { pictureOf } from "./pictures";
 import { cancelWaiting } from "./runs";
 import { DAY, fail, HOUR, isEmail, normEmail, seal, text } from "./lib";
 import { send } from "./mail";
-import { modelsOf } from "./models";
+import { modelsOf, signUpOpen } from "./models";
 import { DOLLAR } from "./money";
 import { forget } from "./signIns";
 import { forget as forgetConnections } from "./connections";
@@ -51,7 +51,7 @@ export async function giveTeam(ctx: MutationCtx, teamId: Id<"teams">, user: Id<"
 export async function inviteMail(ctx: MutationCtx, email: string, from: string, teamName: string, owns: boolean) {
   const plain = (s: string) => s.replace(/[\r\n]+/g, " ").replace(/(https?:\/\/|www\.)\S*/gi, "").replace(/\./g, " ");
   const what = owns ? `${plain(from)} made the team “${plain(teamName)}” for you on climbOS. You’ll be its owner.` : `${plain(from)} invited you to join the team “${plain(teamName)}” on climbOS.`;
-  await send(ctx, email, owns ? "Your climbOS team is ready" : "You’re invited to a climbOS team", `${what}\n\nclimbOS is invite only, and this address has a place. Open ${SITE()}/sign-in and continue with Google, or choose “Set your password” if you’re new, using this email address.\n\nThe invitation ends in 14 days.`);
+  await send(ctx, email, owns ? "Your climbOS team is ready" : "You’re invited to a climbOS team", `${what}\n\nOpen ${SITE()}/sign-in and continue with Google, or choose “Set your password” if you’re new, using this email address.\n\nThe invitation ends in 14 days.`);
 }
 
 /** Off until climbOS staff turn it on for the team or for its owner. */
@@ -69,12 +69,12 @@ export async function payer(ctx: QueryCtx | MutationCtx, team: Doc<"teams">, use
   return team.house || (user && (await ctx.db.get(user))?.house) ? "climbos" : "credit";
 }
 
-/** climbOS is invite only, so staff make the teams. */
+/** While climbOS is invite only, staff make the teams. While sign-up is open, anyone may. */
 export const create = internalMutation({
   args: { token: v.string(), name: v.string() },
   handler: async (ctx, { token, name }) => {
-    const { user } = await staff(ctx, token);
-    await limit(ctx, `team:${user._id}`, 10, DAY, "You’ve made 10 teams today. Try again tomorrow.");
+    const { user } = (await signUpOpen(ctx)) ? await person(ctx, token) : await staff(ctx, token), most = user.staff ? 10 : 3;
+    await limit(ctx, `team:${user._id}`, most, DAY, `You’ve made ${most} teams today. Try again tomorrow.`);
     const id = await createTeam(ctx, user._id, name);
     await ctx.db.patch(user._id, { lastTeam: id });
     return id;

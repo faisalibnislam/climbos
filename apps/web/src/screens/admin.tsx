@@ -161,6 +161,7 @@ function Invites() {
   });
   return (
     <>
+      <SignUpRule />
       <Card title="Invite someone" note="They get an email, sign in with Google or set a password with this address, then set up their authenticator.">
         <Pad className="flex flex-col gap-4">
           <Field label="Email" type="email" placeholder="name@company.com" autoComplete="off" value={email} onChange={(v) => { setEmail(v); setSent(""); }} />
@@ -201,6 +202,22 @@ function LiveView() {
         <Select label="Who sees the live test view" className="w-56" disabled={!owner} value={data.liveView} options={LIVE_TO} title={(w) => ({ everyone: "Everyone", staff: "Only climbOS staff", nobody: "Nobody" })[w]} onChange={(to) => void act(async () => { await call("models.setLiveView", { to }); refresh("models.account"); })} />
       </Row>
       {error && <Pad><Notice text={error} /></Pad>}
+    </Card>
+  );
+}
+
+/** Who can make an account. The website changes its buttons with it, within a few minutes. */
+function SignUpRule() {
+  const owner = useApp().me.platformOwner, { data } = useData("models.account", {}), { busy, error, act } = useAct(), [ask, setAsk] = useState(false);
+  const set = (open: boolean) => void act(async () => { await call("models.setSignUp", { open }); refresh("models.account"); });
+  if (!data) return null;
+  return (
+    <Card title="Sign-up" note="Off, only people you invite can make an account, and the website says climbOS is invite only.">
+      <Row title="Anyone can sign up" note="New people get a team of their own, with no credit. The website shows Sign up within five minutes.">
+        <Switch label="Anyone can sign up" on={data.openSignUp} disabled={!owner || busy} onChange={(on) => (on ? setAsk(true) : set(false))} />
+      </Row>
+      {error && <Pad><Notice text={error} /></Pad>}
+      <Confirm open={ask} title="Let anyone sign up?" text="Do this once people can buy credit and the terms have been reviewed. You can turn it off again; accounts made meanwhile stay." actions={[{ title: "Open sign-up", onClick: () => set(true) }]} onClose={() => setAsk(false)} />
     </Card>
   );
 }

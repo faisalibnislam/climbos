@@ -51,6 +51,8 @@ export default defineSchema({
     liveView: v.optional(v.union(v.literal("everyone"), v.literal("staff"), v.literal("nobody"))),
     /** The accounts teams may connect. Each also needs its keys in the cloud's settings. */
     connect: v.optional(v.object({ gmail: v.optional(v.boolean()), googleAds: v.optional(v.boolean()), meta: v.optional(v.boolean()) })),
+    /** Anyone may make an account. Off, only invited people can. */
+    openSignUp: v.optional(v.boolean()),
     by: v.id("users"), updatedAt: v.number(),
   }),
   /** What climbOS's own key spent in a month, and what is set aside for calls in progress. */

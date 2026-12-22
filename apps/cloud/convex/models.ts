@@ -68,7 +68,7 @@ export const account = internalQuery({
   handler: async (ctx, { token }) => {
     await staff(ctx, token);
     const s = await ctx.db.query("settings").first(), now = await spentIn(ctx, monthNow());
-    return { key: s?.key ? { tail: s.key.tail, addedAt: s.key.addedAt } : null, monthLimit: monthLimit(s), spent: now?.cost ?? 0, held: now?.held ?? 0, liveView: s?.liveView ?? "everyone" };
+    return { key: s?.key ? { tail: s.key.tail, addedAt: s.key.addedAt } : null, monthLimit: monthLimit(s), spent: now?.cost ?? 0, held: now?.held ?? 0, liveView: s?.liveView ?? "everyone", openSignUp: Boolean(s?.openSignUp) };
   },
 });
 /** The web server has asked Anthropic whether the key works. */
@@ -100,6 +100,16 @@ export const setLiveView = internalMutation({
     const me = await platformOwner(ctx, token);
     await change(ctx, me.user._id, { liveView: to });
     await note(ctx, `climbOS staff (${me.user.email}) showed the live test view to ${to}`, { user: me.user._id });
+  },
+});
+/** Whether anyone may make an account, or only people who were invited. */
+export const signUpOpen = async (ctx: QueryCtx | MutationCtx) => Boolean((await ctx.db.query("settings").first())?.openSignUp);
+export const setSignUp = internalMutation({
+  args: { token: v.string(), open: v.boolean() },
+  handler: async (ctx, { token, open }) => {
+    const me = await platformOwner(ctx, token);
+    await change(ctx, me.user._id, { openSignUp: open });
+    await note(ctx, `climbOS staff (${me.user.email}) ${open ? "opened sign-up to everyone" : "made climbOS invite only"}`, { user: me.user._id });
   },
 });
 export const setMonthLimit = internalMutation({
