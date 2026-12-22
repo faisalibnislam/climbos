@@ -3,8 +3,8 @@
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { letter, NOISE } from "@climbos/engine";
-import { day } from "@/lib/format";
-import { cx, Grade, Icon, Select } from "@/ui/kit";
+import { day, plural } from "@/lib/format";
+import { cx, Grade, Icon, Select, Tip } from "@/ui/kit";
 import { SiteIcon, Trend, type Site } from "./projects";
 
 const ORDERS = ["attention", "problems", "name", "latest"] as const;
@@ -19,7 +19,8 @@ function Tile({ label, children, note }: { label: string; children: React.ReactN
 export function Move({ by }: { by: number | null }) {
   if (by === null) return <span className="text-fg-3">—</span>;
   const still = Math.abs(by) <= NOISE;
-  return <span className={cx("inline-flex items-center gap-1 tabular-nums", still ? "text-fg-2" : by > 0 ? "text-leaf" : "text-amber")} title={still ? "Within normal variation" : undefined}>{!still && <Icon name="arrow-right" size={11} className={by > 0 ? "-rotate-45" : "rotate-45"} />}{by > 0 ? `+${by}` : by}{still && by !== 0 ? <span className="sr-only"> (normal variation)</span> : null}</span>;
+  const shown = <span className={cx("inline-flex items-center gap-1 tabular-nums", still ? "text-fg-2" : by > 0 ? "text-leaf" : "text-amber")}>{!still && <Icon name="arrow-right" size={11} className={by > 0 ? "-rotate-45" : "rotate-45"} />}{by > 0 ? `+${by}` : by}{still && by !== 0 ? <span className="sr-only"> (normal variation)</span> : null}</span>;
+  return still ? <Tip text="Within normal variation">{shown}</Tip> : shown;
 }
 
 export function Dashboard({ sites }: { sites: Site[] }) {
@@ -35,7 +36,7 @@ export function Dashboard({ sites }: { sites: Site[] }) {
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <Tile label="Websites" note={`${graded.length} with a grade`}><span className="text-figure tabular-nums">{live.length}</span></Tile>
         <Tile label="Average grade" note="Of each site’s newest grade">{average === null ? <span className="text-fg-3">—</span> : <span className="flex items-center gap-2.5"><Grade letter={letter(average)} size={28} /><span className="text-figure tabular-nums">{Math.round(average)}</span></span>}</Tile>
-        <Tile label="Open problems" note={problems ? `Across ${live.filter((s) => s.problems).length} sites` : "Nothing open"}><Link href="/app/problems" className="text-figure tabular-nums hover:underline">{problems}</Link></Tile>
+        <Tile label="Open problems" note={problems ? `Across ${plural(live.filter((s) => s.problems).length, "website")}` : "Nothing open"}><Link href="/app/problems" className="text-figure tabular-nums hover:underline">{problems}</Link></Tile>
         <Tile label="Next test" note={next ? next.host : "Nothing scheduled"}>{next ? <span className="text-figure">{day(next.nextAt!)}</span> : <Link href="/app/schedules" className="text-fg-2 underline underline-offset-2">Schedule one</Link>}</Tile>
       </div>
       {moved.length > 0 && <section className="flex flex-col gap-2">

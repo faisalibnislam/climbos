@@ -2,7 +2,7 @@
 // Which Claude model does which job, and what each costs. Only climbOS staff and the teams they allow see this.
 import type { ReactNode } from "react";
 import { estimate, estimateJob, inTest, jobs, likelyVisit, model, models, type Job, type ModelUse } from "@climbos/engine";
-import { Card, Pad, Row, Select } from "@/ui/kit";
+import { Card, Pad, Row, Select, Tip } from "@/ui/kit";
 
 const usd = (v: number) => `$${v > 0 && v < 0.001 ? "0.001" : v < 0.1 ? v.toFixed(3) : v.toFixed(2)}`;
 const perMillion = (v: number) => `$${v < 1 ? v.toFixed(2) : v}`;
@@ -23,7 +23,7 @@ export function ModelJobs({ use, onChange, disabled, note, share, visitors, spen
     const j = jobs.find((x) => x.id === id)!, was = spent?.[id];
     return (
       <Row key={id} title={j.title} note={<>{j.note} <span className="whitespace-nowrap">{j.suits}.</span></>}>
-        {spent && <span className="w-20 text-right tabular-nums text-fg-2" title={was ? `${was.calls.toLocaleString()} requests` : undefined}>{was ? usd(was.cost / 1e6) : "–"}</span>}
+        {spent && (was ? <Tip text={`${was.calls.toLocaleString()} ${was.calls === 1 ? "request" : "requests"}`}><span tabIndex={0} className="w-20 text-right tabular-nums text-fg-2">{usd(was.cost / 1e6)}</span></Tip> : <span className="w-20 text-right tabular-nums text-fg-2">–</span>)}
         <span className="w-16 text-right tabular-nums">{usd(estimateJob(id, use, visitors))}</span>
         <Select label={j.title} className="w-44" disabled={disabled} value={use[id]} options={models.map((m) => m.id)} title={(x) => model(x).title} onChange={(x) => onChange({ ...use, [id]: x })} />
       </Row>
