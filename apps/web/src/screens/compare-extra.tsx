@@ -64,7 +64,9 @@ export function NoteList({ notes, numbered }: { notes: Note[]; numbered?: boolea
 
 // Compare tab
 
-type Test = { uuid: string; date: number; score: number | null; status: string; kind: string; relation: string | null; retest: boolean; condition: string | null; audience: string | null; subject?: string | null };
+type Test = { uuid: string; date: number; score: number | null; status: string; kind: string; relation: string | null; retest: boolean; condition: string | null; audience: string | null; /** The audience's id, a panel's own included. */ audienceSet?: string | null; subject?: string | null };
+/** Two audiences can share a name, as a new panel can take an old one's, so the id decides. The name does only where there is no id. */
+export const sameAudience = (mine: { set: string; name: string } | null | undefined, t: Pick<Test, "audience" | "audienceSet">) => !mine || !t.audience || (t.audienceSet ? t.audienceSet === mine.set : t.audience === mine.name);
 const key = (f: Finding) => f.problem ?? f.title.trim().toLowerCase();
 const list = (heading: string, items: string[], icon: IconName, color: string) => items.length > 0 && (
   <section className="flex min-w-0 flex-col gap-3"><h2 className="text-section-title">{heading}</h2><ul className="flex flex-col gap-2">{items.map((t) => <li key={t} className="flex items-start gap-2.5"><Icon name={icon} size={14} className={`mt-0.5 ${color}`} /><p>{t}</p></li>)}</ul></section>
@@ -76,7 +78,7 @@ export function CompareTab({ run, info, testAgain }: { run: Run; info: Stored; t
   const { data: context } = useData("insights.site", { team, host: info.host, subject: info.subject ?? undefined }), [picked, setPicked] = useState<string | null>(null), [marking, setMarking] = useState(false);
   const usual = runs ? (earlierOf(info, runs)?.uuid ?? null) : undefined;
   const choices = useMemo(() => ((site?.tests ?? []) as Test[]).filter((t) => t.uuid !== info.uuid && t.status === "finished" && t.score !== null && !t.condition && !t.retest && t.relation !== "versions" && t.kind === (info.kind ?? "full") && (t.subject ?? null) === (info.subject ?? null)
-    && (!info.audience || !t.audience || t.audience === info.audience.name)), [site, info]);
+    && sameAudience(info.audience, t)), [site, info]);
   const other = picked ?? usual ?? choices.find((t) => t.date < info.date)?.uuid ?? null;
   const { data, error } = useData("runs.get", other ? { team, uuid: other } : null);
   const them = useMemo(() => (data ? { ...(JSON.parse(data.body) as Run), visits: everyVisit((JSON.parse(data.body) as Run).setup, data.visits.map((v) => JSON.parse(v.body) as Visit)) } : null), [data]);
