@@ -65,10 +65,19 @@ export function TextArea({ label, value, onChange, className, ...p }: { label: s
   useTypedEarly(ref, value, onChange);
   return <textarea ref={ref} aria-label={label} value={value} onChange={(e) => onChange(e.target.value)} rows={3} className={cx(frame, "block resize-none py-2", className)} {...p} />;
 }
+/** The number someone typed, with a point or a comma for decimals: "1,5" is 1.5 and "1,500" is 1500. Null when it isn't one. */
+export function readNumber(typed: string): number | null {
+  let t = typed.replace(/[^\d.,]/g, "");
+  if (!/\d/.test(t)) return null;
+  const comma = t.lastIndexOf(","), point = t.lastIndexOf(".");
+  if (comma > point && (point >= 0 || (t.indexOf(",") === comma && !/^[1-9]\d{0,2},\d{3}$/.test(t)))) t = t.replace(/\./g, "").replace(",", ".");
+  const n = Number(t.replace(/,/g, ""));
+  return Number.isFinite(n) ? n : null;
+}
 /** A whole or decimal number, kept in range when the person leaves it. */
 export function NumberField({ label, value, onChange, min, max, prefix, className }: { label: string; value: number; onChange: (v: number) => void; min: number; max: number; prefix?: string; className?: string }) {
   const [typed, setTyped] = useState<string | null>(null);
-  const done = () => { if (typed !== null) { const n = Number(typed.replace(/[^\d.]/g, "")); if (typed.trim() && Number.isFinite(n)) onChange(Math.min(max, Math.max(min, n))); setTyped(null); } };
+  const done = () => { if (typed !== null) { const n = readNumber(typed); if (n !== null) onChange(Math.min(max, Math.max(min, n))); setTyped(null); } };
   return <Field label={label} inputMode="decimal" value={typed ?? `${prefix ?? ""}${value}`} onFocus={() => setTyped(String(value))} onChange={setTyped} onBlur={done} onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }} className={cx("!w-24 text-right tabular-nums", className)} />;
 }
 export function Search({ value, onChange, placeholder, className, ...p }: { value: string; onChange: (v: string) => void; placeholder: string } & Omit<ComponentProps<"input">, "value" | "onChange" | "height">) {
@@ -329,12 +338,13 @@ export function Sheet({ title, open, onClose, width = "max-w-[500px]", footer, c
     </Dialog.Root>
   );
 }
-export function Confirm({ open, title, text, actions, cancel = "Cancel", onClose }: { open: boolean; title: string; text: string; actions: { title: string; danger?: boolean; onClick: () => void }[]; cancel?: string; onClose: () => void }) {
+export function Confirm({ open, title, text, actions, cancel = "Cancel", busy, error, onClose }: { open: boolean; title: string; text: string; actions: { title: string; danger?: boolean; /** The question stays open until the caller closes it, to show `busy` and `error`. */ stays?: boolean; onClick: () => void }[]; cancel?: string; /** What is happening, while it can't be closed. */ busy?: string | false; error?: string | null; onClose: () => void }) {
   return (
-    <AlertDialog.Root open={open} onOpenChange={(o) => { if (!o) onClose(); }}>
+    <AlertDialog.Root open={open} onOpenChange={(o) => { if (!o && !busy) onClose(); }}>
       <AlertDialog.Portal><AlertDialog.Backdrop className={scrim} /><AlertDialog.Popup className={cx(sheet, "max-w-[420px] gap-1.5 p-5")}>
         <AlertDialog.Title className="text-title">{title}</AlertDialog.Title><AlertDialog.Description className="text-fg-2">{text}</AlertDialog.Description>
-        <div className="mt-4 flex flex-wrap justify-end gap-2"><AlertDialog.Close render={<Button />}>{cancel}</AlertDialog.Close>{actions.map((a) => <Button key={a.title} kind={a.danger ? "destructive" : "primary"} onClick={() => { onClose(); a.onClick(); }}>{a.title}</Button>)}</div>
+        {error && <div className="mt-2"><Notice text={error} /></div>}{busy && <div className="mt-2"><Waiting text={busy} /></div>}
+        <div className="mt-4 flex flex-wrap justify-end gap-2"><AlertDialog.Close render={<Button disabled={Boolean(busy)} />}>{cancel}</AlertDialog.Close>{actions.map((a) => <Button key={a.title} disabled={Boolean(busy)} kind={a.danger ? "destructive" : "primary"} onClick={() => { if (!a.stays) onClose(); a.onClick(); }}>{a.title}</Button>)}</div>
       </AlertDialog.Popup></AlertDialog.Portal>
     </AlertDialog.Root>
   );

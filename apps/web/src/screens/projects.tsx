@@ -97,14 +97,11 @@ export function deleteText(hosts: string[], tests: number, list: (Pick<Site, "ho
 }
 /** Asks before deleting every test of the sites. */
 export function DeleteConfirm({ hosts, tests, onClose, onDone }: { hosts: string[]; tests: number; onClose: () => void; onDone?: () => void }) {
-  const { team } = useApp(), { data: list } = useData("projects.list", { team }), [problem, setProblem] = useState<string | null>(null);
+  const { team } = useApp(), { data: list } = useData("projects.list", { team }), { busy, error, act } = useAct();
   const name = hosts.length === 1 ? hosts[0]! : plural(hosts.length, "project");
   return (
-    <>
-      <Confirm open={!problem} title={`Delete ${name}?`} text={deleteText(hosts, tests, list)}
-        actions={[{ title: "Delete", danger: true, onClick: () => void call("projects.remove", { team, hosts }).then(() => { refresh("projects.list", "projects.tests", "runs.list", "problems.list", "schedules.list", "watches.list"); onDone?.(); onClose(); }, (e: Error) => setProblem(e.message)) }]} onClose={() => { if (!problem) onClose(); }} />
-      {problem && <Confirm open title="Couldn’t delete" text={problem} actions={[]} cancel="Close" onClose={onClose} />}
-    </>
+    <Confirm open title={`Delete ${name}?`} text={deleteText(hosts, tests, list)} busy={busy && "Deleting"} error={error} onClose={onClose}
+      actions={[{ title: "Delete", danger: true, stays: true, onClick: () => void act(async () => { await call("projects.remove", { team, hosts }); refresh("projects.list", "projects.tests", "runs.list", "problems.list", "schedules.list", "watches.list"); onDone?.(); onClose(); }) }]} />
   );
 }
 /** What can be done with one site, for its menu. */
