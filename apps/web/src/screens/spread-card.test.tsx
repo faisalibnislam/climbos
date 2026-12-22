@@ -17,6 +17,13 @@ describe("the spread card", () => {
     expect(out).toContain("All 10 are 60+.");
     expect(out).toContain("text-amber");
   });
+  test("doesn't warn about a device that what is tested decides", () => {
+    const show = (fixed: boolean) => renderToStaticMarkup(<SpreadCard people={crowd(10, { age: 65 })} devices="desktop" fixed={fixed} />);
+    expect(show(false)).toContain("All 10 are on computers.");
+    expect(show(true)).not.toContain("are on computers");
+    expect(show(true)).toContain("All 10 are 60+.");
+    expect(show(true)).toContain(">Devices<");
+  });
   test("says how many audiences it spans, and uses the kind's words", () => {
     expect(renderToStaticMarkup(<SpreadCard people={crowd(6)} devices="mixed" audiences={3} />)).toContain("Across 3 audiences");
     expect(renderToStaticMarkup(<SpreadCard people={crowd(6)} devices="mixed" words={{ one: "reader", many: "readers" }} />)).toContain("6 readers");

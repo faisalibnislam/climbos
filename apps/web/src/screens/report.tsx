@@ -1,7 +1,7 @@
 "use client";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
-import { adSummary, chatApp, checkedWhat, checks as squares, colorsOn, CONTEXT, completed, describe, faceUrl, figureCss, overview, groupKinds, inboxSummary, mainAct, reportWords, groupRows, ids, isComplete, isFriction, isSmall, needsCaution, noGrade, noticedAd, one, scorecard, stats, technical, why, title, whole, about as summary, type Check, type CheckArea, type Finding, type GroupKind, type Run, type Severity, type Visit, characterTag, unsureNote } from "@climbos/engine";
+import { adSummary, chatApp, checkedWhat, checks as squares, colorsOn, CONTEXT, completed, describe, faceUrl, figureCss, overview, groupKinds, inboxSummary, mainAct, reportWords, groupRows, ids, isComplete, isFriction, isSmall, needsCaution, noGrade, noticedAd, one, scorecard, stats, technical, why, title, whole, about as summary, type Check, type CheckArea, type Finding, type GroupKind, type Run, type Severity, type Visit, characterTag, scenePage, unsureNote } from "@climbos/engine";
 import { call, refresh, useAct, useData } from "@/lib/call";
 import { download as fetchFile } from "@/lib/download";
 import { plural, when } from "@/lib/format";
@@ -241,7 +241,7 @@ export function Replay({ run, id, visitor, step, go, entries, only }: { run?: Ru
             {s.act.issue && <p className="flex gap-2 text-amber"><Icon name="circle-exclamation" size={14} className="mt-0.5" />{s.act.issue}</p>}
             {s.nothingHappened && <p className="flex gap-2 text-fg-2"><Icon name="arrow-pointer" size={14} className="mt-0.5" />Nothing seemed to happen.</p>}
             {s.stoppedAt && <p className="flex gap-2 text-fg-2"><Icon name="hand" size={14} className="mt-0.5" />climbOS stopped “{s.stoppedAt}” before anything was sent.</p>}
-            <p className="truncate text-meta text-fg-3">{s.url}</p>
+            <p className="truncate text-meta text-fg-3">{(owner && scenePage(owner.setup, s.url)) ?? s.url}</p>
           </div>
           <Answers visit={v} of={owner} />
           <Ask key={e.key} id={uuid} visit={v} />

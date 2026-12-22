@@ -1,6 +1,7 @@
 // A question to a visitor after the test. They answer from the record of their own visit.
 import { transcript } from "./analyst.ts";
 import { type Brain, declined, model as priced, replyText, unreadable } from "./claude.ts";
+import { scenePage } from "./pages.ts";
 import { person } from "./prompts.ts";
 import { object, problem, string } from "./schema.ts";
 import type { Run, Visit } from "./types.ts";
@@ -28,7 +29,7 @@ export async function askVisitor(brain: Brain, model: string, run: Run, visit: V
   // A page's address is climbOS's own scene, so a page is named by its title instead.
   const site = kind.type !== "website" ? run.site?.name || run.setup.subject?.title || `the ${kind.noun}` : run.site ? `${run.site.name}: ${run.setup.url}` : run.setup.url;
   const r = await brain.send({
-    model, job: "questions", tools: [], schema: reply, effort: "low", maxTokens: 3000, system: [textBlock(rules(kind)), textBlock(`${person(visit.persona, visit.device, kind.wants, kind)}\n\nTHE VISIT TO ${site}\n${transcript(visit)}`)],
+    model, job: "questions", tools: [], schema: reply, effort: "low", maxTokens: 3000, system: [textBlock(rules(kind)), textBlock(`${person(visit.persona, visit.device, kind.wants, kind)}\n\nTHE VISIT TO ${site}\n${transcript(visit, undefined, undefined, undefined, undefined, (url) => scenePage(run.setup, url))}`)],
     messages: [...before.slice(-6).flatMap((a) => [{ role: "user" as const, content: a.question }, { role: "assistant" as const, content: JSON.stringify({ answer: a.answer }) }]), { role: "user", content: question }],
   }, signal);
   if (r.stopReason === "refusal") throw declined();

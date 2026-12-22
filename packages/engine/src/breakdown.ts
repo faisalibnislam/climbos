@@ -3,6 +3,7 @@
 // Everything is counted from the visit records. Nothing here claims a cause.
 import { grasped, judged } from "./ad.ts";
 import { hiddenAs, kindOf } from "./kinds/index.ts";
+import { scenePage } from "./pages.ts";
 import { groupOf, type GroupKind } from "./scoring.ts";
 import { completed, isComplete, isFriction, TRAITS, type Finding, type Mood, type Run, type Step, type Trait, type Visit } from "./types.ts";
 
@@ -78,11 +79,11 @@ export function quadrantOf(f: Finding, visitors: number): Quadrant {
   const wide = visitors > 0 && f.visitors.length / visitors >= WIDE_REACH, small = f.effort === "small";
   return wide ? (small ? "quick" : "big") : small ? "minor" : "later";
 }
-/** The page a finding was seen on: the address of its first piece of evidence, without the query. */
+/** The page a finding was seen on: the address of its first piece of evidence, without the query, or what climbOS's own page is called. */
 export function pageOf(run: Run, f: Finding): string {
   for (const e of f.evidence) {
     const s = run.visits.find((v) => v.id === e.visitor)?.steps[e.step];
-    if (s?.url) { try { const u = new URL(s.url); return u.pathname || "/"; } catch { return s.url; } }
+    if (s?.url) { const scene = scenePage(run.setup, s.url); if (scene) return scene; try { const u = new URL(s.url); return u.pathname || "/"; } catch { return s.url; } }
   }
   return "";
 }

@@ -4,6 +4,7 @@ import { block, escapeHtml as e, mark, pct, plural, portrait, reportWords, type 
 import { judged } from "./ad.ts";
 import { kindOf } from "./kinds/index.ts";
 import { outOfCharacter } from "./character.ts";
+import { scenePage } from "./pages.ts";
 import { dropOffs, dropText } from "./summary.ts";
 import { completed, hostOf, isFriction, madeSince, title, viewport, type Check, type CheckArea, type Device, type Finding, type FindingArea, type Run, type Step, type Visit } from "./types.ts";
 
@@ -11,7 +12,7 @@ import { completed, hostOf, isFriction, madeSince, title, viewport, type Check, 
 
 type Spot = { visitor: Visit; step: Step; /** Percent of the page's width. */ x: number; /** In the page's own pixels, from its top. */ y: number; kind: "click" | "dead" | "final" | "trouble" | "pause" };
 export type PageMap = {
-  key: string; path: string; title: string; device: Device; /** Zoomed pages are laid out differently, so they get a map of their own. */ zoomed: boolean;
+  key: string; /** Empty for a page climbOS made up: its title says what it is. */ path: string; title: string; device: Device; /** Zoomed pages are laid out differently, so they get a map of their own. */ zoomed: boolean;
   width: number; /** As far down as anyone got. */ height: number; /** The page's full height, when it was recorded. */ full: number | null;
   shots: { name: string; top: number; height: number }[]; spots: Spot[]; /** How far down each visitor got, in pixels. */ reach: { visitor: Visit; bottom: number }[];
 };
@@ -30,8 +31,8 @@ export function pageMaps(run: Run): PageMap[] {
     // Older tests didn't keep the scroll position. Only a page that has just opened is known to be at its top.
     const known = s.scrolled !== undefined && s.windowHeight !== undefined, fresh = !before || (before.url !== s.url && before.act.action !== "back");
     if (!known && !fresh) return;
-    const top = s.scrolled ?? 0, view = s.windowHeight ?? size.height, zoomed = v.persona.need === "lowVision", path = pathOf(s.url, home), key = `${path}|${v.device}|${zoomed}`;
-    const m: PageMap & { seen: Map<string, number>; at: PageMap["shots"] } = maps.get(key) ?? { key, path, title: s.pageTitle || path, device: v.device, zoomed, width: Math.round((size.width * view) / size.height), height: 0, full: null, shots: [], spots: [], reach: [], seen: new Map(), at: [] };
+    const top = s.scrolled ?? 0, view = s.windowHeight ?? size.height, zoomed = v.persona.need === "lowVision", path = pathOf(s.url, home), scene = scenePage(run.setup, s.url), key = `${path}|${v.device}|${zoomed}`;
+    const m: PageMap & { seen: Map<string, number>; at: PageMap["shots"] } = maps.get(key) ?? { key, path: scene ? "" : path, title: scene ?? (s.pageTitle || path), device: v.device, zoomed, width: Math.round((size.width * view) / size.height), height: 0, full: null, shots: [], spots: [], reach: [], seen: new Map(), at: [] };
     maps.set(key, m);
     m.height = Math.max(m.height, top + view);
     if (s.pageHeight) m.full = Math.max(m.full ?? 0, s.pageHeight);
@@ -111,7 +112,7 @@ function map(run: Run, m: PageMap, id: string, picture: PictureSource, o: { stil
   const note = `${plural(n, w.one)} here, ${plural(count("click") + count("dead") + count("final"), "click")}${count("dead") ? `, ${count("dead")} did nothing` : ""}`;
   const pick = o.still ? "" : `<div class=rf-pick role=radiogroup aria-label="What to show"><label><input type=radio name="${id}" value=clicks checked>Clicks</label><label><input type=radio name="${id}" value=trouble>Trouble</label><label><input type=radio name="${id}" value=heat>Attention</label></div>`;
   const tail = `<p class=rf-note>Where ${plural(completed(run).length, w.simulated)} clicked. Not real traffic.${rest ? ` Nobody saw the last ${rest}% of this page.` : ""}</p>`;
-  const top = `<b>${e(m.title)}</b><small>${e(m.path)} · ${e(name)}</small><small>${note}</small>`;
+  const top = `<b>${e(m.title)}</b><small>${m.path ? `${e(m.path)} · ` : ""}${e(name)}</small><small>${note}</small>`;
   return o.still ? `<div class=rf-map><p class=rf-top>${top}</p>${body}${tail}</div>` : `<details class=rf-map name=rf-maps${o.open ? " open" : ""}><summary class=rf-top>${top}</summary>${pick}<div class=rf-window>${body}</div>${tail}</details>`;
 }
 /** Each page as visitors saw it, with their clicks on it. */
@@ -146,7 +147,7 @@ export function goal(run: Run, from?: FaceSource) {
   const drops = dropOffs(p), steps = `<ol class=rf-steps>${p.stages.map((s, i) => `<li><b>${s.who.length}<small> of ${n}</small></b><span>${e(s.title)}${s.note ? `<small>${e(s.note)}</small>` : ""}${dropText(drops[i]!) ? `<small class=rf-drop>${e(dropText(drops[i]!))}</small>` : ""}</span>${faces(s.who)}</li>`).join("")}</ol>`;
   const both = `<p class=rf-said><b>${p.said.length} of ${n}</b> said they did it. ${p.got ? `<b>${p.got.length} of ${n}</b> ${run.setup.goal?.page || run.setup.goal?.text ? "got there" : reportWords(run).inbox ? "pressed Send" : "pressed a final button"}.` : "Name the page or words that count as success, and the next test shows who got there."}</p>`;
   const not = p.got && completed(run).filter((v) => !p.got!.includes(v));
-  const out = not?.length ? `<h3>What stopped the others</h3><ul class=rf-out>${not.slice(0, 8).map((v) => { const last = v.steps.at(-1)!; return `<li>${portrait(v.persona, from, "rf-small-face")}<div><b>${e(v.persona.name)}</b> <small>${e(title("leave", v.leaveReason).toLowerCase())}, at ${e(last.pageTitle || pathOf(last.url, hostOf(run.setup.url)))}</small><p>“${e(v.interview!.worst || last.act.comment)}”</p></div></li>`; }).join("")}</ul>` : "";
+  const out = not?.length ? `<h3>What stopped the others</h3><ul class=rf-out>${not.slice(0, 8).map((v) => { const last = v.steps.at(-1)!, scene = scenePage(run.setup, last.url); return `<li>${portrait(v.persona, from, "rf-small-face")}<div><b>${e(v.persona.name)}</b> <small>${e(title("leave", v.leaveReason).toLowerCase())}, ${scene ? `last page: ${e(scene)}` : `at ${e(last.pageTitle || pathOf(last.url, hostOf(run.setup.url)))}`}</small><p>“${e(v.interview!.worst || last.act.comment)}”</p></div></li>`; }).join("")}</ul>` : "";
   const clicks = p.firstClicks.length ? `<h3>Their first click</h3><div class=rf-units>${p.firstClicks.slice(0, 6).map((c) => `<div><span>${e(c.target)}</span><span class=rf-marks aria-hidden=true>${c.who.map((v) => mark(p.got?.includes(v) ? "good" : "mid")).join("")}</span><b>${c.who.length}</b></div>`).join("")}</div>${p.got ? `<ul class=rf-key><li>${mark("good")}Got there</li><li>${mark("mid")}Didn’t</li></ul>` : ""}` : "";
   return block("The path to the goal", run.setup.task, `${both}${steps}${out}${clicks}`, "rf-goal");
 }

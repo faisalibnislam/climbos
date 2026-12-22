@@ -25,6 +25,13 @@ describe("findings as data", () => {
     expect(lines[1]).toContain(",2026-12-03,3,yes,Open,");
     expect(lines[1]).toContain(`https://climbos.test/app/tests/abc?tab=findings#${f.id}`);
   });
+  test("a finding on a made-up page is grouped and exported by what the page was", () => {
+    const f = { ...all[0]!, id: "x", evidence: [{ visitor: run.visits.find((v) => v.steps.length)!.id, step: 0 }] }, post: Run = { ...run, setup: { ...run.setup, subject: { type: "socialPost", title: "Boots", files: [], fields: {} } }, visits: run.visits.map((v) => ({ ...v, steps: v.steps.map((s) => ({ ...s, url: "https://scene.climbos.invalid/own/like" })) })) };
+    expect(groupFindings(post, [f], "page").map((g) => g.name)).toEqual(["Liked it"]);
+    const csv = findingsCsv(post, "abc", [f], [], [], "https://climbos.test");
+    expect(csv).toContain(",Liked it,");
+    expect(csv).not.toContain("/own/");
+  });
   test("before and after: the screen where it was seen, and the same person's screen on that page in the retest", () => {
     const f = all[0]!, key = problemId(run, f), first = f.evidence[0]!, person = run.visits.find((v) => v.id === first.visitor)!;
     const after: Run = { ...run, date: "2027-01-02T00:00:00Z", analysis: { ...run.analysis!, findings: [] }, visits: [person] };

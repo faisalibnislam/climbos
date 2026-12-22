@@ -1,7 +1,7 @@
 "use client";
 // A running test, step by step: one visitor on the stage, everyone else in the roster.
 import { useEffect, useMemo, useState } from "react";
-import { completed, is, isFriction, kindOf, title, viewport, type Act, type Run, type Setup, type SubjectType, type Visit } from "@climbos/engine";
+import { completed, is, isFriction, kindOf, stepPage, title, viewport, type Act, type Run, type Setup, type SubjectType, type Visit } from "@climbos/engine";
 import { wordsOf } from "@/lib/test-types";
 import { lower, plural } from "@/lib/format";
 import { cx, Icon, type IconName, Meter } from "@/ui/kit";
@@ -79,7 +79,7 @@ export function LiveDetail({ run, info }: { run: Run; info: Stored }) {
       <Counters run={run} />
       <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_340px]">
         <div className="flex min-w-0 flex-col gap-4">
-          {watched && <Stage run={info.uuid} words={liveWords(run.setup)} visit={watched} following={!picked} onFollow={() => setPicked(null)} />}
+          {watched && <Stage run={info.uuid} called={(s) => stepPage(run, s)} words={liveWords(run.setup)} visit={watched} following={!picked} onFollow={() => setPicked(null)} />}
           <Impressions run={run} onPick={setPicked} />
         </div>
         <Roster run={run} watched={watched?.id} onPick={(id) => setPicked(id === followed ? null : id)} />
@@ -125,7 +125,7 @@ function Counters({ run }: { run: Run }) {
   );
 }
 
-function Stage({ run, words, visit: v, following, onFollow }: { run: string; words: typeof WEBSITE_WORDS; visit: Visit; following: boolean; onFollow: () => void }) {
+export function Stage({ run, called, words, visit: v, following, onFollow }: { run: string; /** What the page of a step is called. */ called: (step: Visit["steps"][number]) => string; words: typeof WEBSITE_WORDS; visit: Visit; following: boolean; onFollow: () => void }) {
   const step = v.steps.at(-1), size = viewport(v.device), phone = v.device === "phone";
   return (
     <section aria-label={`Watching ${v.persona.name}`} className="overflow-hidden rounded-panel border border-line-2 bg-surface">
@@ -150,7 +150,7 @@ function Stage({ run, words, visit: v, following, onFollow }: { run: string; wor
                 </span>
               )}
             </div>
-            <div className="mt-2 w-full truncate text-center text-meta text-fg-3">{step.pageTitle || step.url}</div>
+            <div className="mt-2 w-full truncate text-center text-meta text-fg-3">{called(step)}</div>
           </div>
         ) : (
           <div className="flex flex-col items-center gap-3 p-8 text-center">

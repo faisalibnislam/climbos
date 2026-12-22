@@ -9,7 +9,7 @@ From phase 4 on, a test's report has a row of its own (`bodies`) instead of a pl
 | `runs`, `held`, `bodies` | Tests, tests that still hold their own report, and reports on a row of their own |
 | `none`, `two`, `orphans` | Tests without a report, tests with more than one, and reports without a test. All three must be 0; `names` lists the first 100 |
 | `ready` | `held`, `none`, `two` and `orphans` are all 0 |
-| `newer` | Rows with something the older code refuses to store. For going back, all must be 0: `panel`, `engaged` and `who` on tests and real results, `mark` on limits, `removedAt` on websites, `engagementRate` in real results. `traffic` on visitor groups comes from phase 5 and matters only for going back to before it |
+| `newer` | Rows with something the older code refuses to store. For going back, all but `mark` must be 0: `panel`, `engaged` and `who` on tests and real results, `removedAt` on websites, `traffic` on groups (phase 5), `engagementRate` in real results. `mark` on limits only matters for code older than `ef7b67c1`; the version live before this deploy already stores it |
 
 ## Deploy
 
@@ -35,7 +35,7 @@ Running `runs:apart` with `back` is not enough: Convex refuses the older code if
 1. Put the old web app and the old runner back, from what you wrote down in step 3 above. Then stop the runner: `fly scale count 0 -a climbos-runner`.
    - climbOS has no switch that keeps people from starting a test. One started now waits in line, with its report in `bodies`. That is why step 3 below is repeated until Convex takes the old code.
    - Macs that already updated don't go back by themselves, because an update is never an older build. Release the old Mac code under a new, higher build number (ask the owner before publishing), and ask the team to quit climbOS on their Macs until it is installed. Until then those Macs play tests with the new code.
-2. Run `npx convex run reportCheck:all --prod > back-before.json`. If anything under `newer` isn't 0, don't go back: fix the problem in the new code. The one exception is `mark`, which the hourly clean-up removes once a start is over; wait and check again. Also cancel waiting and paused tests of the types phase 4 added, since the old runner can't play them.
+2. Run `npx convex run reportCheck:all --prod > back-before.json`. If anything under `newer` except `mark` isn't 0, or `two` isn't 0, don't go back: fix the problem in the new code. Also cancel waiting and paused tests of the types phase 4 added, since the old runner can't play them.
 3. Run `npx convex run runs:apart '{"cursor":null,"back":true}' --prod` and wait for the `Done` line in the Convex log. Then run `npx convex run reportCheck:all --prod > back-after.json`: `bodies` must be 0 and `held` equal to `runs`. `ready` is false here, as it should be, since it means that every report is on a row of its own.
 4. A test without a report is skipped, and the log names it. Convex refuses the older code for such a row too, so `none` must be 0. Restore that report from the export, or let the owner decide what happens to the test.
 5. Compare back-before.json with back-after.json as in step 7 above.

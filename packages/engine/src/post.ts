@@ -22,6 +22,26 @@ export const PROFILE = { page: "/", more: "/more", link: "/link", follow: "/foll
 export const SCREENS = { first: "/", screen: "/s/", end: "/end" } as const;
 export const missingScreen = (n: number) => `Screen ${n} couldn’t be shown`;
 
+/** What the page at a path was, in the words a report uses. Null for a path the scene doesn't have. The other scenes' are `inboxPage` and `resultsPage`, and `scenePage` asks the right one. */
+export function feedPage(path: string): string | null {
+  const slide = path.startsWith(FEED.slide) ? path.slice(FEED.slide.length) : "";
+  if (slide) return `Picture ${slide}`;
+  if (path.startsWith(FEED.other)) return "Another post";
+  return { [FEED.list]: "The feed", [FEED.go]: "Opened its link", [FEED.more]: "Read the whole post", [FEED.watch]: "Watched the video", [FEED.sound]: "Watched it with sound", [FEED.like]: "Liked it", [FEED.comment]: "Opened the comments", [FEED.sent]: "Commented on it", [FEED.share]: "Shared it", [FEED.hide]: "Hid it", [FEED.profile]: "Opened its profile" }[path] ?? null;
+}
+/** `banners` are the numbers of the banners under test. With more than one, each is called by its place among them. */
+export function articlePage(path: string, banners: number[]): string | null {
+  if (path.startsWith(ARTICLE.go)) return banners.length > 1 ? `Clicked banner ${banners.indexOf(Number(path.slice(ARTICLE.go.length))) + 1 || path.slice(ARTICLE.go.length)}` : "Clicked the banner";
+  return path === ARTICLE.read ? "The article" : path.startsWith(ARTICLE.other) ? "Another ad" : path.startsWith(ARTICLE.more) ? "Another story" : null;
+}
+export function profilePage(path: string): string | null {
+  if (path.startsWith(PROFILE.post)) return `Post ${path.slice(PROFILE.post.length)}`;
+  return { [PROFILE.page]: "The profile", [PROFILE.more]: "Read the whole bio", [PROFILE.link]: "Opened its link", [PROFILE.follow]: "Followed it", [PROFILE.message]: "Opened a message" }[path] ?? null;
+}
+export function designPage(path: string): string | null {
+  return path === SCREENS.first ? "Screen 1" : path.startsWith(SCREENS.screen) ? `Screen ${path.slice(SCREENS.screen.length)}` : path === SCREENS.end ? "After the last screen" : null;
+}
+
 export const MOST_PICTURES = 10, MOST_VIDEO_SECONDS = 60, MOST_FRAMES = 24, MOST_SCREENS = 30;
 
 /**
