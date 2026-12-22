@@ -53,11 +53,13 @@ export function arrive(from: From, q: URLSearchParams, session: string | null): 
   return out;
 }
 
-/** What /link/wait asks: finishes the connection that was set aside under this id, and says where to go. */
+/** Finishes the connection that /link/wait set aside under this id, or the one the Mac app's page got a code for, and says where to go. */
 export async function finishHeld(request: NextRequest): Promise<NextResponse> {
   const headers = { "cache-control": "no-store" };
   if (!sameOrigin(request)) return NextResponse.json({}, { status: 403, headers });
-  const { id } = (await request.json().catch(() => null) ?? {}) as { id?: unknown }, name = held(typeof id === "string" ? id : ""), kept = request.cookies.get(name)?.value;
+  const { id, state, code } = (await request.json().catch(() => null) ?? {}) as { id?: unknown; state?: unknown; code?: unknown };
+  if (typeof state === "string" && typeof code === "string") return NextResponse.json({ to: await finish("app", new URLSearchParams({ state, code }), await token()) }, { headers });
+  const name = held(typeof id === "string" ? id : ""), kept = request.cookies.get(name)?.value;
   // Nothing is left when the page is opened a second time: Settings shows what is connected.
   if (!kept) return NextResponse.json({ to: SETTINGS }, { headers });
   const q = new URLSearchParams(kept), from = q.get("from"), out = NextResponse.json({ to: await finish(from === "google" || from === "meta" ? from : "app", q, await token()) }, { headers });

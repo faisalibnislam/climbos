@@ -23,7 +23,7 @@ describe("the accounts a team can connect", () => {
     expect(READS_WHAT.meta.reads[2]).toMatch(/shown.*clicked.*engagements/);
   });
   test("a redirect may carry only these problems", () => {
-    expect(Object.keys(PROBLEMS)).toEqual(["cancelled", "provider", "session", "forbidden", "slow_down", "expired", "other_person", "no_permission", "full", "off", "failed"]);
+    expect(Object.keys(PROBLEMS)).toEqual(["cancelled", "provider", "session", "forbidden", "slow_down", "expired", "other_person", "no_permission", "full", "off", "offline", "failed"]);
   });
   test("a link that was used already doesn't say that nothing was connected: a page loaded twice may have connected it the first time", () => {
     expect(PROBLEMS.expired).toBe("That link was used already or took too long. If the account isn’t listed below, connect it again.");

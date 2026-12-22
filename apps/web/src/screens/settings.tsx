@@ -14,7 +14,7 @@ import { ModelJobs, ModelPrices } from "./models";
 import { Spending } from "./spending";
 import { currentTheme, setTheme, themeTitle, type Theme } from "@/ui/theme";
 import { Channels } from "./settings-channels";
-import { Connections as Accounts, problemIn, useAccounts } from "./settings-connections";
+import { Connections as Accounts, problemIn, useAccounts, useCameBack } from "./settings-connections";
 import { Authenticator, CodeField, Codes } from "./sign-in";
 import { DigestCard } from "./settings-digest";
 
@@ -72,7 +72,7 @@ function PictureEdit({ user, name, picture, team }: { user: Team["people"][numbe
 }
 
 export function Settings({ section }: { section: string }) {
-  const { team } = useApp(), router = useRouter(), { data: t, error } = useData("teams.get", { team }), accounts = useAccounts(), q = useSearchParams(), asked = section === "accounts" && accounts.may;
+  const { team } = useApp(), router = useRouter(), { data: t, error } = useData("teams.get", { team }), accounts = useAccounts(), q = useCameBack(), asked = section === "accounts" && accounts.may;
   // Listed only once it is known to have something to show, and once open for as long as the person stays, so what happened to a last account can be read.
   const [stays, setStays] = useState(false), some = Boolean(accounts.shown?.length), waits = asked && !accounts.shown, lists = accounts.may && !waits && (some || (asked && (stays || problemIn(q) !== null)));
   useEffect(() => { if (asked && some) setStays(true); }, [asked, some]);

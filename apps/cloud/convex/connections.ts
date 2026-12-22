@@ -201,7 +201,7 @@ export const begin = internalMutation({
     if (fakeOn()) return { url: `${site()}/link/fake?${form({ state, for: args.provider })}` };
     const usual = { client_id: keys.id, redirect_uri: back(home), response_type: "code", state };
     if (home === "meta") return { url: `https://www.facebook.com/${GRAPH}/dialog/oauth?${form({ ...usual, scope: [...SCOPES.meta, ...(args.posts ? META_POSTS : [])].join(",") })}` };
-    return { url: `https://accounts.google.com/o/oauth2/v2/auth?${form({ ...usual, scope: SCOPES[args.provider].join(" "), code_challenge: await sha256(verifier), code_challenge_method: "S256", access_type: "offline", prompt: "consent" })}` };
+    return { url: `https://accounts.google.com/o/oauth2/v2/auth?${form({ ...usual, scope: SCOPES[args.provider].join(" "), code_challenge: await sha256(verifier), code_challenge_method: "S256", access_type: "offline", prompt: "consent select_account" })}` };
   },
 });
 
