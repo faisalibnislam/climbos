@@ -43,7 +43,8 @@ export type Draft = Pick<Setup, "mode" | "task" | "devices"> & { address: string
   /** What was typed for the other types, one each, put aside while `subject` is shown. */ others?: Partial<Record<DraftSubject["type"], DraftSubject>>;
   /** Up to two more versions of a social ad, a post or a banner set. Every type's are in this one list; `versionsOf` gives those of the type shown. */ versions?: DraftSubject[];
   /** Whether 3 more people check the findings. Null or missing: the type's usual choice. */ confirm?: boolean | null; /** The template the form was filled from. */ template?: string;
-  /** For a search ad: the people who click go on to its landing page, as a second test. */ landing?: boolean };
+  /** For a search ad: the people who click go on to its landing page, as a second test. */ landing?: boolean;
+  /** Set when the website's panel tests it instead of a group. The panel the website has now is the one used. */ panel?: string };
 /** Whether 3 more people confirm the findings when the form doesn't say: only a quick check of an email, where three readers are few to go on. */
 export const confirmDefault = (type: SubjectType, kind: Kind) => kind === "quick" && (type === "newsletter" || type === "coldEmail");
 export const blank = (): Draft => ({ address: "", mode: "motivation", task: "", devices: "mixed", set: EVERYDAY, count: null, limit: null, signedIn: false, kind: "full", other: "", more: [], ownLanguage: false, repeat: "once", place: "cloud", day: 1, hour: 9, drop: 10, goalPage: "", goalText: "", condition: "", sets: [], counts: {} });

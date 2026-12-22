@@ -15,6 +15,7 @@ import { askEveryone, askLabel, MOST_ROUNDS } from "./ask-all";
 import { textsOf } from "./report";
 import { deviceName, forget, ipOf, isMacApp, keep } from "./session";
 import { assemble, audiencesOf, people, prepare, prepareAudiences, retest, startAudiences, startTest, adVersions, subjectVersions, type StartInput } from "./tests";
+import { createPanel, panelRemembers } from "./panel";
 import { subjectOptions } from "./rewrite";
 import { adOptions } from "./rewrite-ad";
 import { looseFindings, MATCH_LABEL, matchFindings } from "./match";
@@ -40,6 +41,7 @@ export const direct = [
   "channels.list", "channels.add", "channels.change", "channels.remove", "channels.test",
   "votes.set", "votes.mine",
   "outcomes.add", "outcomes.remove", "outcomes.forRun", "outcomes.score", "outcomes.byType", "outcomes.models", "assets.uploadUrl", "assets.add", "assets.drop", "localMcp.status", "localMcp.list", "localMcp.cancel", "localMcp.seen", "localMcp.adminOf", "localMcp.adminSet",
+  "panels.ofHost", "panels.retire", "panels.previous",
 ] as const;
 export type Direct = (typeof direct)[number];
 
@@ -97,11 +99,15 @@ export const custom = {
   },
   "auth.deleteAccount": async (a: Ask, _: object) => { await cloud("auth.deleteAccount", { token: signedIn(a) }); await forget(); },
 
-  "tests.start": async (a: Ask, p: StartInput & { team: Team; signedIn?: boolean; /** "mac" plays it in the Mac app, with `chat` by a chat app on that Mac. The backend lets only staff do that. */ place?: "cloud" | "mac"; chat?: string; /** The Mac app said it plays Page tests. */ macPages?: boolean; /** And newsletter and cold email tests. */ macEmails?: boolean; /** And search ad tests. */ macAds?: boolean; /** And social ad, post, banner, profile and prototype tests. */ macSocial?: boolean; /** And the second group that confirms findings. */ macConfirm?: boolean }) => {
+  "tests.start": async (a: Ask, p: StartInput & { team: Team; signedIn?: boolean; /** "mac" plays it in the Mac app, with `chat` by a chat app on that Mac. The backend lets only staff do that. */ place?: "cloud" | "mac"; chat?: string; /** The Mac app said it plays Page tests. */ macPages?: boolean; /** And newsletter and cold email tests. */ macEmails?: boolean; /** And search ad tests. */ macAds?: boolean; /** And social ad, post, banner, profile and prototype tests. */ macSocial?: boolean; /** And the second group that confirms findings. */ macConfirm?: boolean; /** And panel tests. */ macPanels?: boolean }) => {
     const token = signedIn(a), start = await cloud("teams.get", { token, team: p.team });
     const mac = p.place === "mac", chat = mac && p.chat ? String(p.chat).slice(0, 40) : undefined;
-    return await startTest({ token, team: p.team, source: chat ? "chat" : mac ? "mac" : "web", place: mac ? "mac" : "cloud", chat, signedIn: p.signedIn === true, macPages: p.macPages === true, macEmails: p.macEmails === true, macAds: p.macAds === true, macSocial: p.macSocial === true, macConfirm: p.macConfirm === true }, p, start);
+    return await startTest({ token, team: p.team, source: chat ? "chat" : mac ? "mac" : "web", place: mac ? "mac" : "cloud", chat, signedIn: p.signedIn === true, macPages: p.macPages === true, macEmails: p.macEmails === true, macAds: p.macAds === true, macSocial: p.macSocial === true, macConfirm: p.macConfirm === true, macPanels: p.macPanels === true }, p, start);
   },
+  /** The website's panel, made from one of the team's groups. */
+  "panels.create": async (a: Ask, p: { team: Team; host: string; name: string; set: string; size: number }) => await createPanel({ token: signedIn(a), team: p.team }, p),
+  /** How many of its people remember an earlier test. */
+  "panels.remember": async (a: Ask, p: { team: Team; panel: string }) => await panelRemembers({ token: signedIn(a), team: p.team }, String(p.panel)),
   /** An audience test: the same choices as a test, with two groups or more in `sets`. One linked test per audience. */
   "tests.startAudiences": async (a: Ask, p: StartInput & { team: Team; signedIn?: boolean; /** A chat app on the Mac plays every audience, one after another. */ chat?: string; /** The Mac app said it plays Page tests. */ macPages?: boolean; /** And newsletter and cold email tests. */ macEmails?: boolean; /** And search ad tests. */ macAds?: boolean; /** And social ad, post, banner, profile and prototype tests. */ macSocial?: boolean }) => {
     const token = signedIn(a), sets = audiencesOf(p), chat = p.chat ? String(p.chat).slice(0, 40) : undefined;
@@ -111,6 +117,7 @@ export const custom = {
   /** The same choices as a test, started by the clock or by an update. */
   "schedules.create": async (a: Ask, p: StartInput & { team: Team; signedIn?: boolean; every: "week" | "month" | "update"; firstAt: number; drop: number }) => {
     if (p.subject) throw new CloudError("invalid", "A test of something other than a website can’t be scheduled yet.");
+    if (p.panel) throw new CloudError("invalid", "A panel test can’t be scheduled yet.");
     // The second group would be left out of the schedule's count of people, and the New test page doesn't offer it.
     if (p.confirm) throw new CloudError("invalid", "Confirming findings works with a test started now.");
     const token = signedIn(a), who = { token, team: p.team, signedIn: p.signedIn === true }, start = await cloud("teams.get", { token, team: p.team }), sets = audiencesOf(p);

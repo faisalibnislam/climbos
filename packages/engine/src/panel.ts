@@ -1,7 +1,7 @@
 // A panel is the same people coming back to a later test. Each remembers their earlier visits as one short line per test.
 import { judged, noticedAd } from "./ad.ts";
-import { block, escapeHtml as e, one, portrait, type FaceSource } from "./figures.ts";
-import { hiddenAs, kindOf } from "./kinds/index.ts";
+import { block, escapeHtml as e, one, portrait, tableCss, wideCss, type FaceSource } from "./figures.ts";
+import { hiddenAs, kindOf, type Kind } from "./kinds/index.ts";
 import { hostOf, isComplete, title, type Intent, type Persona, type Run, type Setup, type Visit } from "./types.ts";
 
 /** How many earlier tests a person is told about: their newest. */
@@ -68,6 +68,11 @@ export const panelLine = (setup: Setup, visits: Visit[]) => (visits.some((v) => 
 /** The end of a returning person's record. */
 export const rememberedLine = (setup: Setup, p: Persona) => { const n = memories(setup, p).length; return n ? `\n  remembers: ${n} earlier ${n === 1 ? "test" : "tests"}` : ""; };
 
+/** How many of these people remember an earlier visit. A test that never finished leaves no memories, so it can be fewer than all. */
+export const remembering = (setup: Setup): number => setup.personas.filter((p) => memories(setup, p).length).length;
+/** Why noticing isn't among a panel's figures: whoever saw an earlier ad, post or banner looks out for this one. Null for anything people open themselves. */
+export const noticedAgain = (kind: Kind | undefined): string | null => (kind && hiddenAs(kind) ? `People who saw an earlier ${kind.noun} know what is being tested, so how many notice this one can’t be compared with a first test.` : null);
+
 export type PanelChange = { people: number; easier: number; harder: number; trust: [number, number]; would: [number, number]; rows: { persona: Persona; ease: [number, number]; trust: [number, number]; intent: [Intent, Intent] }[] };
 /** What changed for the people who finished both tests. Someone who never noticed an ad or a post didn't rate it, so they don't count. Null with nobody in both. */
 export function panelChange(before: Run, after: Run): PanelChange | null {
@@ -81,16 +86,18 @@ export function panelChange(before: Run, after: Run): PanelChange | null {
   return { people: rows.length, easier: rows.filter((r) => r.ease[1] > r.ease[0]).length, harder: rows.filter((r) => r.ease[1] < r.ease[0]).length, trust: [mean(0), mean(1)], would: [now(0), now(1)], rows };
 }
 
+/** The table's own look, which reports don't carry. */
+export const panelCss = `${tableCss}${wideCss}`;
 /** What changed since the panel's last test, for a report. Empty when nobody was in both. */
 export function panelFigures(before: Run, after: Run, from?: FaceSource): string {
   const c = panelChange(before, after);
   if (!c) return "";
-  const kind = kindOf(after.setup), it = hiddenAs(kind), n = c.people, pair = (name: string, a: string, b: string) => `<tr><th>${name}</th><td>${a}</td><td>${b}</td></tr>`;
+  const kind = kindOf(after.setup), it = hiddenAs(kind), again = noticedAgain(kind), n = c.people, pair = (name: string, a: string, b: string) => `<tr><th>${name}</th><td>${a}</td><td>${b}</td></tr>`;
   const sums = pair("Trust, out of 5", one(c.trust[0]), one(c.trust[1])) + pair("Would act now", `${c.would[0]} of ${n}`, `${c.would[1]} of ${n}`);
   const people = c.rows.map((r) => {
     const cell = (at: 0 | 1) => `Ease ${r.ease[at]}, trust ${r.trust[at]}<small>${e(title("intent", r.intent[at]))}</small>`;
     return pair(`<span class=rf-who>${portrait(r.persona, from, "rf-small-face")}<span>${e(r.persona.name)}</span></span>`, cell(0), cell(1));
   }).join("");
   return block("Since last time", `${c.easier} of ${n} found it easier, ${c.harder} harder. Only people who ${it ? `noticed the ${it}` : "finished"} both times are counted.`,
-    `<div class=rf-wide><table class="rf-table rf-many"><tr><th></th><th>Then</th><th>Now</th></tr>${sums}${people}</table></div><p class=rf-note>${e(kind.caveat ?? "Good for finding problems, not for predicting sales or sign-ups.")}</p>`);
+    `<div class=rf-wide><table class="rf-table rf-many"><tr><th></th><th>Then</th><th>Now</th></tr>${sums}${people}</table></div>${again ? `<p class=rf-note>${e(again)}</p>` : ""}<p class=rf-note>${e(kind.caveat ?? "Good for finding problems, not for predicting sales or sign-ups.")}</p>`);
 }

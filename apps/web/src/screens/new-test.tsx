@@ -20,13 +20,14 @@ import { MoreCompetitors } from "./compare-extra";
 import { ChatPrompt, RunOn, useChatApp, useLocalMcp } from "./chat-app";
 import { adShare } from "@/lib/ad-limits";
 import { splitLimit } from "@/lib/subject-lines";
-import { afterStart, fromLink, macPlaysAds, macPlaysConfirm, macPlaysEmails, macPlaysPages, macPlaysSocial, offersConfirm, offersMac, waitsForMac, pageOf, pickType, subjectStart, TypePicker } from "./new-test-types";
+import { afterStart, fromLink, macPlaysAds, macPlaysConfirm, macPlaysEmails, macPlaysPages, macPlaysPanels, macPlaysSocial, offersConfirm, offersMac, waitsForMac, pageOf, pickType, subjectStart, TypePicker } from "./new-test-types";
 import { edited } from "@/lib/templates";
 import { noteStart } from "./start-note";
 import { isInbox, SubjectForm, subjectWhy } from "./new-test-email";
 import { AdForm, isSerp, StartState, testsLanding } from "./new-test-ad";
 import { SocialForm } from "./new-test-social";
 import { BannerForm, ProfileForm, PrototypeForm } from "./new-test-more";
+import { usePanel, WhoTests } from "./panel-card";
 import { opensPage, playsOn, sceneOf, versionsOf } from "@/lib/social-draft";
 import { addFiles, removeFile, retryFile, useDraftChanges } from "@/lib/uploads";
 import { typeLook, wordsOf } from "@/lib/test-types";
@@ -80,18 +81,21 @@ function Starting() {
   // A page belongs to a website: the project tested last, unless the person came from another project's page.
   const { data: projects } = useData("projects.list", { team }), lastProject = projects?.filter((p) => !p.archived).sort((a, b) => b.latest.date - a.latest.date)[0]?.host;
   const page = pageOf(d), words = wordsOf({ subject: page && { type: page.type, title: "", files: [], fields: {} } });
-  const quick = d.kind === "quick", two = !page && (d.kind === "competitor" || d.kind === "versions"), repeat = two || page ? "once" : d.repeat, scheduled = repeat !== "once", usual = t ? t.defaults.spendLimit / DOLLAR : 20;
+  const macInfo = useMacInfo(), quick = d.kind === "quick", two = !page && (d.kind === "competitor" || d.kind === "versions"), repeat = two || page ? "once" : d.repeat, scheduled = repeat !== "once", usual = t ? t.defaults.spendLimit / DOLLAR : 20;
   // Only a Mac app that says it plays Page tests (or emails, or search ads) offers This Mac or a chat app for one. Until it has answered, such a test waits.
-  const macInfo = useMacInfo(), type = page?.type ?? "website", inbox = isInbox(type), serp = isSerp(type), scene = sceneOf(page?.type), looks = scene && SCENES[scene], macPages = offersMac(type, macInfo), asking = waitsForMac(type, macInfo);
+  const type = page?.type ?? "website", inbox = isInbox(type), serp = isSerp(type), scene = sceneOf(page?.type), looks = scene && SCENES[scene], macPages = offersMac(type, macInfo), asking = waitsForMac(type, macInfo);
   // A social ad, a post or a banner set can be tested beside up to two more versions: one test each, on climbOS servers, with one group.
   const versions = page ? versionsOf(d).length + 1 : 1, compared = versions > 1, plays = playsOn(d);
   const canChat = Boolean(mcp?.canStart) && !compared && !two && !scheduled && !quick && macPages, chat = canChat && byChat ? chatApp : null, mac = useMac();
   // The people who click a search ad go on to its landing page, on climbOS servers and with one group.
   const landing = testsLanding(d, chat !== null || (mac && macPages && d.place === "mac"));
+  // The website's panel, when it has one: the same people as last time, who remember. It plays one test at a time.
+  const site = usePanel(d, projects), panelWhy = two || scheduled || compared || landing ? "The panel plays one test at a time, started now." : (chat !== null || (mac && macPages && d.place === "mac")) && !macPlaysPanels(macInfo) ? "This Mac can’t play panel tests yet. Update climbOS, or run the test on climbOS servers." : null;
+  const panel = d.panel && !quick && !panelWhy ? site.panel : null;
   // Several groups make an audience test: one test per group. Quick checks and comparisons use one.
   const ticked = (d.sets.length ? d.sets : [d.set]).flatMap((id) => sets.filter((x) => x.id === id)), picked = ticked.length ? ticked : [sets[0]!];
-  const single = d.kind !== "full" || landing || compared, many = !single && picked.length > 1, people = picked[0]!, most = many ? Math.max(...picked.map((x) => x.people.length)) : people.people.length, own = t !== undefined && t.pays !== "credit", real = own || me.staff;
-  const count = quick ? testPeople(people.people, 0, true).length : Math.min(d.count ?? t?.defaults.visitorCount ?? 10, most);
+  const single = d.kind !== "full" || landing || compared || panel !== null, many = !single && picked.length > 1, people = picked[0]!, most = many ? Math.max(...picked.map((x) => x.people.length)) : people.people.length, own = t !== undefined && t.pays !== "credit", real = own || me.staff;
+  const count = panel ? panel.size : quick ? testPeople(people.people, 0, true).length : Math.min(d.count ?? t?.defaults.visitorCount ?? 10, most);
   /** Visitors from one audience: its own number from Adjust, or the shared one, at most the group's size. */
   const countOf = (g: typeof people) => Math.min(d.counts[g.id] ?? count, g.people.length), counts = many ? picked.map(countOf) : [count], allSame = counts.every((n) => n === counts[0]);
   // The people the test will use, the same ones the server picks when it starts.
@@ -104,7 +108,7 @@ function Starting() {
   // 3 more people can confirm the findings of one test of one group on credit. A quick check of an email does unless switched off.
   // On This Mac only when the Mac app says it plays the second group.
   // And only when the group has 3 people left who aren't in the test.
-  const confirms = !two && !compared && !landing && !many && !scheduled && !chat && offersConfirm(here, macInfo) && confirmPeople(people.people, using).length > 0, confirm = confirms && (d.confirm ?? confirmDefault(type, d.kind)), extra = t ? estimateConfirm(t.use) : 0;
+  const confirms = !panel && !two && !compared && !landing && !many && !scheduled && !chat && offersConfirm(here, macInfo) && confirmPeople(people.people, using).length > 0, confirm = confirms && (d.confirm ?? confirmDefault(type, d.kind)), extra = t ? estimateConfirm(t.use) : 0;
   // What one side costs, and all of it: a landing page test costs at most as much as the ad's, when everyone clicks.
   const side = t ? counts.reduce((sum, n) => sum + estimate(t.use, n), 0) * (real ? 1 : 1.5) : null, cost = t && side !== null ? side * (landing ? 2 : compared ? versions : sites) + (confirm ? extra : 0) * (real ? 1 : 1.5) : null;
   const priced = (dollars: number | null) => (dollars === null ? "…" : quick ? `About ${money(dollars * DOLLAR)}` : about(dollars));
@@ -114,18 +118,18 @@ function Starting() {
   /** What each test may spend, the way the server shares the limit out: writing an ad's results page comes off first. */
   const eachOf = (tests: number) => (serp && t ? adShare(t, limit, tests).each : splitLimit(limit, tests)).toFixed(2);
   const url = webAddress(d.address), macSignIns = useMacSignIns(), local = url !== null && isPrivate(url) && !here, broke = credit !== undefined && !own && credit.balance <= 0 && !chat;
-  const host = url ? hostOf(url) : "", { data: kept } = useData("signIns.list", { team }), saved = here ? Boolean(macSignIns.hosts?.includes(host)) : Boolean(kept?.some((k) => k.host === host)), needs = !two && !page && d.signedIn && !saved && !chat, held = !url || local || needs || asking || subjectWhy(d) !== null || (two && (!second || isPrivate(second) || second === url)) || (typed.length > 0 && extraWrong) || (!page && d.mode === "task" && !d.task.trim()), [signing, setSigning] = useState(false);
-  const why = subjectWhy(d) ? subjectWhy(d) : asking ? "Checking what this Mac can play." : !url ? "Type the website’s address." : local ? "That address isn’t open to the internet." : two && !second ? "Type the second address." : two && second && (isPrivate(second) || second === url) ? "Check the second address." : needs ? "Sign in to the website first." : typed.length > 0 && extraWrong ? "Check the competitors’ addresses." : !page && d.mode === "task" && !d.task.trim() ? "Type the task for visitors." : broke && !scheduled ? "The team has no credit." : null;
+  const host = url ? hostOf(url) : "", { data: kept } = useData("signIns.list", { team }), saved = here ? Boolean(macSignIns.hosts?.includes(host)) : Boolean(kept?.some((k) => k.host === host)), needs = !two && !page && d.signedIn && !saved && !chat, held = !url || local || needs || asking || subjectWhy(d) !== null || (two && (!second || isPrivate(second) || second === url)) || (typed.length > 0 && extraWrong) || site.waits || (!page && d.mode === "task" && !d.task.trim()), [signing, setSigning] = useState(false);
+  const why = subjectWhy(d) ? subjectWhy(d) : asking ? "Checking what this Mac can play." : !url ? "Type the website’s address." : local ? "That address isn’t open to the internet." : two && !second ? "Type the second address." : two && second && (isPrivate(second) || second === url) ? "Check the second address." : needs ? "Sign in to the website first." : typed.length > 0 && extraWrong ? "Check the competitors’ addresses." : !page && d.mode === "task" && !d.task.trim() ? "Type the task for visitors." : site.waits ? site.lost ?? "Looking up the panel." : broke && !scheduled ? "The team has no credit." : null;
   const start = () => act(async () => {
-    const test = { team, url: d.address, mode: d.mode, task: d.task, devices: d.devices, set: people.id, count, spendLimit: limit, signedIn: !two && d.signedIn, quick: quick || undefined, ownLanguage: d.ownLanguage || undefined, confirm: confirm || undefined,
+    const test = { team, url: d.address, mode: d.mode, task: d.task, devices: d.devices, ...(panel ? { panel: panel.id } : { set: people.id, count }), spendLimit: limit, signedIn: !two && d.signedIn, quick: quick || undefined, ownLanguage: d.ownLanguage || undefined, confirm: confirm || undefined,
       goal: d.mode === "task" && (d.goalPage.trim() || d.goalText.trim()) ? { page: d.goalPage.trim() || undefined, text: d.goalText.trim() || undefined } : undefined, condition: d.kind === "full" && !scheduled && !many ? d.condition || undefined : undefined,
       ...(many ? { sets: picked.map((x) => x.id), counts: Object.fromEntries(picked.map((x) => [x.id, countOf(x)])) } : {}), ...(!quick && !page && (d.pages ?? 5) !== 5 ? { pages: d.pages } : {}),
       // Anything but a website is met as it is, so (but for a prototype, which can have a task) there is no task, sign-in or trial condition, and the website only names the brand.
       ...(page ? { mode: "motivation" as const, task: "", ...subjectStart({ ...d, landing, subject: page }), signedIn: false, goal: undefined, condition: undefined } : {}) };
     const run = scheduled ? await call("schedules.create", { ...test, every: repeat, firstAt: repeat === "update" ? 0 : firstTime(repeat, d.day, d.hour), drop: d.drop }).then(() => null)
-      : many ? await call("tests.startAudiences", { ...test, ...(chat ? { chat, signedIn: false } : {}), macPages: macPlaysPages(macInfo) || undefined, macEmails: macPlaysEmails(macInfo) || undefined, macAds: macPlaysAds(macInfo) || undefined, macSocial: macPlaysSocial(macInfo) || undefined }) : await call("tests.start", { ...test, place: here ? "mac" : undefined, macPages: macPlaysPages(macInfo) || undefined, macEmails: macPlaysEmails(macInfo) || undefined, macAds: macPlaysAds(macInfo) || undefined, macSocial: macPlaysSocial(macInfo) || undefined, macConfirm: macPlaysConfirm(macInfo) || undefined, ...(chat ? { chat, signedIn: false } : {}), other: two ? { url: d.other, relation: d.kind as "competitor" | "versions", ...(typed.length ? { more: typed } : {}) } : undefined });
+      : many ? await call("tests.startAudiences", { ...test, ...(chat ? { chat, signedIn: false } : {}), macPages: macPlaysPages(macInfo) || undefined, macEmails: macPlaysEmails(macInfo) || undefined, macAds: macPlaysAds(macInfo) || undefined, macSocial: macPlaysSocial(macInfo) || undefined }) : await call("tests.start", { ...test, place: here ? "mac" : undefined, macPages: macPlaysPages(macInfo) || undefined, macEmails: macPlaysEmails(macInfo) || undefined, macAds: macPlaysAds(macInfo) || undefined, macSocial: macPlaysSocial(macInfo) || undefined, macConfirm: macPlaysConfirm(macInfo) || undefined, macPanels: macPlaysPanels(macInfo) || undefined, ...(chat ? { chat, signedIn: false } : {}), other: two ? { url: d.other, relation: d.kind as "competitor" | "versions", ...(typed.length ? { more: typed } : {}) } : undefined });
     draft.now = afterStart(draft.now);
-    refresh("runs.list", "schedules.list", "projects.list");
+    refresh("runs.list", "schedules.list", "projects.list", "panels.ofHost");
     if (run && "runs" in run) { if (chat) await playHere(team, run.runs[0]!).catch(() => undefined); noteStart(run, `/app/studies/${run.study}`); go(`/app/studies/${run.study}`); return; }
     const next = !run ? "/app/schedules" : run.pair ? `/app/compare/${run.pair}` : `/app/tests/${run.uuid}`;
     // Something to know about the start, such as an earlier results page that couldn't be reused, is said on the next page.
@@ -152,7 +156,7 @@ function Starting() {
           {broke && <Notice tone="amber" text={me.staff ? "This team has no credit. Give it some in Admin, or choose that climbOS pays." : "This team has no credit left. Ask climbOS for more."}>{me.staff && <Link href="/app/admin" className="font-medium underline underline-offset-2">Open Admin</Link>}</Notice>}
           <section className="flex flex-col gap-2"><h2 className="text-section-title">What to test</h2><TypePicker value={page?.type ?? "website"} onChange={(type) => set({ ...pickType(draft.now, type), ...(type !== "website" && !opensPage(type) && !draft.now.address.trim() && lastProject ? { address: `https://${lastProject}` } : {}) })} /></section>
           {page && serp ? <AdForm d={d} set={set} here={here} chat={chat !== null} landing={landing} /> : looks ? <looks.Form key={type} d={d} set={set} add={(files, into) => addFiles(team, files, into)} remove={removeFile} retry={(key) => retryFile(team, key)} /> : page ? <SubjectForm d={d} set={set} add={(files) => addFiles(team, files)} remove={removeFile} retry={(key) => retryFile(team, key)} /> : <>
-          <section className="flex flex-col gap-2"><h2 className="text-section-title">Kind of test</h2><Tiles<Kind> label="Kind of test" value={d.kind} onChange={(kind) => set({ kind, limit: null })} options={KINDS} /></section>
+          <section className="flex flex-col gap-2"><h2 className="text-section-title">Kind of test</h2><Tiles<Kind> label="Kind of test" value={d.kind} onChange={(kind) => set({ kind, limit: null })} options={panel ? KINDS.filter((k) => k.id !== "quick") : KINDS} /></section>
           <section className="flex flex-col gap-2">
             <h2 className="text-section-title">{d.kind === "competitor" ? "Your website" : d.kind === "versions" ? "Version A" : "Website"}</h2>
             <div className="relative"><Icon name="globe" size={15} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-fg-3" /><Field focus={!d.address} label="Website" inputMode="url" placeholder="example.com" height="h-11" className="!pl-10 text-[15px]" value={d.address} onChange={(address) => set({ address })} autoCapitalize="none" spellCheck={false} /></div>
@@ -178,7 +182,8 @@ function Starting() {
           </Card>}
           </>}
           <Card title={words.Many} note={quick ? "Three people who know technology poorly, fairly well and well. They find the obvious problems and miss others." : undefined}>
-            <Row title={serp ? "Who searches" : looks ? looks.who : page ? "Who reads" : "Who visits"} note={landing ? "An ad and its landing page use one group." : compared ? "Every version meets the same group." : single ? "Quick checks and comparisons use one group." : "Tick several groups to test each as its own audience."}>
+            {(site.panel || site.gone || site.lost) && <WhoTests panel={site.panel} gone={site.gone} lost={site.lost} on={panel !== null} why={panelWhy} host={host} type={type} onChange={(on) => set(on ? { panel: site.panel!.id, ...(quick ? { kind: "full" as const, limit: null } : {}) } : { panel: undefined })} />}
+            {!panel && <><Row title={serp ? "Who searches" : looks ? looks.who : page ? "Who reads" : "Who visits"} note={landing ? "An ad and its landing page use one group." : compared ? "Every version meets the same group." : single ? "Quick checks and comparisons use one group." : "Tick several groups to test each as its own audience."}>
               {single ? <Select label="Who visits" value={people.id} options={sets.map((s) => s.id)} title={(id) => sets.find((s) => s.id === id)?.name ?? ""} onChange={(id) => set({ set: id, sets: [] })} />
                 : <Picks label="Who visits" value={picked.map((x) => x.id)} options={sets.map((s) => s.id)} most={MOST_AUDIENCES} title={(id) => sets.find((s) => s.id === id)?.name ?? ""} note={(id) => plural(sets.find((s) => s.id === id)?.people.length ?? 0, "person", "people")} onChange={(ids) => set({ set: ids[0]!, sets: ids })} />}
             </Row>
@@ -187,8 +192,8 @@ function Starting() {
               <div className="flex flex-wrap items-center justify-between gap-2 pt-1"><p className="text-fg-2">{picked.length} audiences · {allSame ? `${counts[0]} ${words.many} each` : `${counts.reduce((a, b) => a + b, 0)} ${words.many} in all`} · {cost === null ? "…" : `${about(cost).toLowerCase()} in all`}</p><Button size="small" onClick={() => setAdjusting(true)}>Adjust</Button></div>
               <p className="text-meta text-fg-2">Each audience gets its own report, and a combined report puts them side by side.</p>
             </Pad> : !quick && <Pad><Glance set={people} /></Pad>}
-            <Pad><SpreadCard people={using} devices={plays.devices} audiences={many ? picked.length : undefined} words={words} /></Pad>
-            {!quick && <Row title={many ? `${words.Many} per audience` : `Number of ${words.many}`} note={many ? "The same for each, unless you adjust one" : `Up to ${most} in this group`}>{(custom || !COUNTS.includes(count)) && <NumberField label="Number of visitors" min={1} max={most} value={count} onChange={(n) => set({ count: n })} />}<Select label="Number of visitors" value={custom || !COUNTS.includes(count) ? CUSTOM : count} options={[...COUNTS.filter((n) => n <= most), CUSTOM]} title={(n) => (n === CUSTOM ? "Custom" : String(n))} onChange={(n) => { setCustom(n === CUSTOM); if (n !== CUSTOM) set({ count: n }); }} /></Row>}
+            <Pad><SpreadCard people={using} devices={plays.devices} audiences={many ? picked.length : undefined} words={words} /></Pad></>}
+            {!quick && !panel && <Row title={many ? `${words.Many} per audience` : `Number of ${words.many}`} note={many ? "The same for each, unless you adjust one" : `Up to ${most} in this group`}>{(custom || !COUNTS.includes(count)) && <NumberField label="Number of visitors" min={1} max={most} value={count} onChange={(n) => set({ count: n })} />}<Select label="Number of visitors" value={custom || !COUNTS.includes(count) ? CUSTOM : count} options={[...COUNTS.filter((n) => n <= most), CUSTOM]} title={(n) => (n === CUSTOM ? "Custom" : String(n))} onChange={(n) => { setCustom(n === CUSTOM); if (n !== CUSTOM) set({ count: n }); }} /></Row>}
             <Row title="Devices" note={plays.why}>{plays.why ? <span className="text-fg-2">{title("devices", plays.devices)}</span> : <Select label="Devices" value={d.devices} options={ids<Devices>("devices")} title={(id) => title("devices", id)} onChange={(devices) => set({ devices })} />}</Row>
             <Row title="Think in their own language" note={page ? `${words.Many} who grew up with another language think in it. Reports stay in English.` : "Visitors who grew up with another language think in it, and get your site in it if it has one. Reports stay in English."}><Switch label="Think in their own language" on={d.ownLanguage} onChange={(ownLanguage) => set({ ownLanguage })} /></Row>
             {confirms && <Row title="Confirm findings" note={confirmNote(t ? extra * (real ? 1 : 1.5) : null)}><Switch label="Confirm findings" on={confirm} onChange={(on) => set({ confirm: on })} /></Row>}
@@ -228,7 +233,7 @@ function Starting() {
               {compared && <><dt className="text-fg-2">Versions</dt><dd>{versions}, compared</dd></>}
               <dt className="text-fg-2">Website</dt><dd className={url ? "truncate" : "text-fg-3"}>{url ? hostOf(url) : "Not chosen yet"}</dd>
               {two && <><dt className="text-fg-2">{d.kind === "competitor" ? (typed.length ? "Competitors" : "Competitor") : "Version B"}</dt><dd className={second ? "truncate" : "text-fg-3"}>{second ? [second, ...extras].map((x) => (x ? hostOf(x) : "…")).join(", ") : "Not chosen yet"}</dd></>}
-              <dt className="text-fg-2">{many ? "Audiences" : words.Many}</dt><dd>{many ? `${picked.length}, ${allSame ? `${counts[0]} ${words.many} each` : `${counts.reduce((a, b) => a + b, 0)} ${words.many}`}` : `${count} from ${people.name}`}</dd>
+              <dt className="text-fg-2">{many ? "Audiences" : words.Many}</dt><dd>{many ? `${picked.length}, ${allSame ? `${counts[0]} ${words.many} each` : `${counts.reduce((a, b) => a + b, 0)} ${words.many}`}` : `${count} from ${panel ? panel.name : people.name}`}</dd>
               {!page && <><dt className="text-fg-2">Told</dt><dd>{title("mode", d.mode)}</dd></>}
               {landing && <><dt className="text-fg-2">Then</dt><dd>The landing page, for people who click</dd></>}
               <dt className="text-fg-2">Devices</dt><dd>{title("devices", plays.devices)}</dd>

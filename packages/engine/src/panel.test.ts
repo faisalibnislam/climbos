@@ -166,3 +166,26 @@ describe("what changed since last time", () => {
     expect(E.panelFigures(before, odd)).not.toContain("<script>");
   });
 });
+
+describe("a panel's figures in a report", () => {
+  const seen = (persona: E.Persona, more: object = {}) => ({ ...finished(persona), ...more });
+  const people = run.visits.slice(0, 2).map((v) => v.persona), before = { ...run, visits: people.map((p) => seen(p)) }, after = { ...before };
+  it("come with the look their table needs, and leave every other report as it was", () => {
+    const plain = E.reportHtml(run, {}), html = E.reportHtml(after, { panel: before });
+    expect(html).toContain("Since last time");
+    expect(html).toContain(".rf-table{");
+    expect(html).toContain(".rf-many th:first-child{");
+    expect(E.reportHtml(run, { panel: null })).toBe(plain);
+    expect(plain).not.toContain(".rf-table{");
+    expect(E.reportHtml(after, { panel: before, parts: ["findings"] })).not.toContain("Since last time");
+  });
+  it("say why noticing isn't compared, for what people come across and not for what they open", () => {
+    for (const type of ["socialAd", "socialPost", "banner"] as const) expect(E.noticedAgain(E.KINDS[type])).toBe(`People who saw an earlier ${E.KINDS[type]!.noun} know what is being tested, so how many notice this one can’t be compared with a first test.`);
+    for (const kind of [undefined, E.KINDS.newsletter, E.KINDS.profile, E.KINDS.prototype]) expect(E.noticedAgain(kind)).toBeNull();
+    expect(E.panelFigures(before, after)).not.toContain("be compared with a first test");
+  });
+  it("count who remembers an earlier visit", () => {
+    expect(E.remembering({ ...run.setup, remembers: { [run.setup.personas[0]!.id]: [LINE], someone: [LINE] } })).toBe(1);
+    expect(E.remembering({ ...run.setup, remembers: {} })).toBe(0);
+  });
+});

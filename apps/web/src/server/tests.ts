@@ -92,6 +92,8 @@ export const startInput = z.object({
   landing: z.boolean().optional(),
   /** For a social ad, a post or a banner set: up to two more versions, met by the same people in the same place. */
   versions: z.array(subjectInput).refine((v) => v.length <= 2, "Compare up to three versions.").optional(),
+  /** The website's panel. Its people play the test, and remember its earlier ones. */
+  panel: z.string().min(1).max(64).optional(),
 });
 /** What a quick check may use before it asks, in dollars. It usually takes about half. */
 const QUICK_LIMIT = 4;
@@ -104,6 +106,7 @@ const confirmLimit = (start: Pick<Start, "use" | "pays">) => Math.ceil(estimateC
 export const peopleIn = (setup: Setup) => setup.personas.length + (setup.confirm?.personas.length ?? 0);
 type TeamId = Args<"web", "runs.create">["team"];
 type Source = Args<"web", "runs.create">["source"];
+type PanelId = Args<"web", "panels.start">["panel"];
 
 /** The set everyone starts with. A changed copy is stored under the same id the Mac app uses. */
 export const EVERYDAY = "built-in";
@@ -136,6 +139,8 @@ const NO_EMAILS = "This Mac can’t play email tests yet. Update climbOS, or run
 const NO_ADS = "This Mac can’t play search ad tests yet. Update climbOS, or run the test on climbOS servers.";
 const NO_SOCIAL = "This Mac can’t play this kind of test yet. Update climbOS, or run the test on climbOS servers.";
 const NO_CONFIRM = "This Mac can’t confirm findings yet. Update climbOS, or run the test on climbOS servers.";
+const NO_PANELS = "This Mac can’t play panel tests yet. Update climbOS, or run the test on climbOS servers.";
+const PANEL_ALONE = "A panel test uses the panel alone.";
 const LANDING_ONE_GROUP = "An ad-to-page test uses one group of people.";
 const VERSIONS_ONE_GROUP = "A comparison of versions uses one group of people and nothing else.";
 /** The types whose versions can be started together. The others are compared from their report, or as websites. */
@@ -287,7 +292,7 @@ export async function emailOfTest(here: { token: string; team: NonNullable<TeamI
   return { preview: previewOf(email), text: email.text ?? textOf(email.html ?? "") };
 }
 /** Checks what was asked for and turns it into the engine's setup. */
-type Who = { token: string; team: TeamId; signedIn?: boolean; /** Played by the Mac app, which can also reach websites on its own network. */ place?: "cloud" | "mac"; /** The chat app that plays the visitors. */ chat?: string; /** The Mac app said it plays the second group that confirms findings. */ macConfirm?: boolean } & MacPlays;
+type Who = { token: string; team: TeamId; signedIn?: boolean; /** Played by the Mac app, which can also reach websites on its own network. */ place?: "cloud" | "mac"; /** The chat app that plays the visitors. */ chat?: string; /** The Mac app said it plays the second group that confirms findings. */ macConfirm?: boolean; /** And that the people of a panel are told what they remember there, and leave a memory. */ macPanels?: boolean } & MacPlays;
 /** `ready` is asked once every other check on a search ad or a social test has passed, before anything is fetched or paid for. False when its test exists already. */
 type Gate = Kept & { ready(test: { host: string; tests: number }): Promise<boolean> };
 /** Said before “Fix and test again” starts, and with its answer, when the stored results page can't be shown again. */
@@ -300,6 +305,26 @@ const shareOf = (who: Who, start: Pick<Start, "use" | "pays">, total: number, te
 const isAd = (type?: string) => KINDS[type as Subject["type"]]?.serp === true;
 /** A test drawn by a scene of its own: a social ad, a post, banners, a profile or a prototype. */
 const isSocial = (type?: string) => KINDS[type as Subject["type"]]?.scene !== undefined;
+/** A group of people by its id: the team's own copy, or the built-in one. */
+export async function groupOf(who: Pick<Who, "token" | "team">, id: string): Promise<{ id: string; name: string; people: Persona[] }> {
+  const sets = await cloud("runs.sets", { token: who.token, team: who.team });
+  const chosen = sets.find((s) => s.id === id);
+  const original = builtIn.find((b) => b.id === id);
+  if ((!original && !chosen) || chosen?.hidden) return bad("That group of visitors doesn’t exist.");
+  const all = chosen ? readPeople(chosen.people) : original!.people;
+  if (!all.length) return bad(`${chosen?.name || original?.name || "That group"} has no people yet. Add some on the People page.`);
+  return { id, name: chosen?.name || original?.name || "Visitors", people: all };
+}
+/** The team, also for a key, which belongs to one and doesn't name it. */
+export const teamOf = async (who: Pick<Who, "token" | "team">) => who.team ?? (await cloud("models.ofTeam", { token: who.token, team: null })).team;
+/** A panel's people as they were saved, and what each remembers. */
+async function panelOf(who: Who, id: string, host: string) {
+  const p = await cloud("panels.start", { token: who.token, team: await teamOf(who), panel: id as PanelId });
+  if (p.host !== host) return bad("This panel belongs to another website.");
+  const all = readPeople(p.people);
+  if (!all.length) return bad("This panel’s people can’t be read. Retire it and make a new one.");
+  return { id: "panel", name: p.name, people: all, remembers: p.remembers };
+}
 /**
  * `resolved` is a subject read already, or a stand-in when only the free checks are wanted; its caller also splits the limit.
  * A search ad and a social test are read last, after everything here has passed; what they open outside waits for the gate's yes.
@@ -308,6 +333,11 @@ export async function prepare(who: Who, input: StartInput, start: Start, resolve
   const found = startInput.safeParse(input);
   if (!found.success) return bad(readable(found.error));
   const { defaults, use, models: chooses, pays } = start, i = found.data, url = address(i.url, who.place === "mac"), social = isSocial(i.subject?.type), others = i.versions ?? [];
+  if (i.panel) {
+    if (i.sets?.length || i.confirm || i.other || others.length || i.landing) return bad(PANEL_ALONE);
+    if (i.quick) return bad("A panel test uses everyone on the panel. Turn off Quick check.");
+    if ((who.place === "mac" || who.chat) && !who.macPanels) return bad(NO_PANELS);
+  }
   if (others.length) {
     if (!VERSIONED.includes(i.subject?.type ?? "")) return bad("Only social ads, social posts and banners can be compared as versions here.");
     if (others.some((v) => v.type !== i.subject!.type)) return bad("Each version must be the same kind of test.");
@@ -342,14 +372,9 @@ export async function prepare(who: Who, input: StartInput, start: Start, resolve
   // A prototype is tried like a website, with a task when there is one. Everything else is met for a reason.
   const screens = KINDS[i.subject?.type as Subject["type"]]?.scene === "screens";
   if (i.mode === "task" && !i.task.trim() && (!i.subject || screens)) return bad("Type the task for the visitors.");
-  const sets = await cloud("runs.sets", { token: who.token, team: who.team }), id = i.set ?? EVERYDAY;
-  const chosen = sets.find((s) => s.id === id);
-  const original = builtIn.find((b) => b.id === id);
-  if ((!original && !chosen) || chosen?.hidden) return bad("That group of visitors doesn’t exist.");
-  const all = chosen ? readPeople(chosen.people) : original!.people;
-  if (!all.length) return bad(`${chosen?.name || original?.name || "That group"} has no people yet. Add some on the People page.`);
+  const panel = i.panel ? await panelOf(who, i.panel, hostOf(url)) : null, group = panel ?? (await groupOf(who, i.set ?? EVERYDAY)), all = group.people;
   const subject = i.subject ? (resolved ?? ad ?? (social ? standIn(i.subject) : await subjectOf(who, input))) : undefined;
-  const audience = { set: id, name: (chosen?.name || original?.name || "Visitors").slice(0, 80) };
+  const audience = { set: group.id, name: group.name.slice(0, 80) };
   const usual = defaults.spendLimit / DOLLAR, total = i.spendLimit ?? (i.quick ? Math.min(usual, QUICK_LIMIT * (1 + others.length)) : usual) + (i.confirm ? confirmLimit({ use, pays }) : 0);
   if (i.landing && !(splitLimit(total, 2) >= MIN_LIMIT)) return bad(`A spending limit of $${total.toFixed(2)} is too low for an ad and its landing page. Each needs at least $${MIN_LIMIT.toFixed(2)}.`);
   const tests = i.landing ? 2 : 1 + others.length, share = ad && !resolved ? shareOf(who, { use, pays }, total, tests) : null;
@@ -359,14 +384,14 @@ export async function prepare(who: Who, input: StartInput, start: Start, resolve
   const mode = subject && !screens ? "motivation" : i.mode;
   const page = i.goal?.page, text = i.goal?.text, goal = !subject && mode === "task" && (page || text) ? { ...(page ? { page } : {}), ...(text ? { text } : {}) } : undefined;
   // The second group is 3 others from the same set, with faces of their own.
-  const first = testPeople(all, i.count ?? defaults.visitorCount, i.quick === true), second = i.confirm ? confirmPeople(all, first) : [], faced = withFaces([...first, ...second]);
+  const first = panel ? all : testPeople(all, i.count ?? defaults.visitorCount, i.quick === true), second = i.confirm ? confirmPeople(all, first) : [], faced = withFaces([...first, ...second]);
   if (i.confirm && !second.length) return bad("Confirming findings needs 3 more people from this group who aren’t in the test already. Choose fewer visitors or a bigger group.");
   const setup: Setup = {
     url: subject ? SCENE_URL : url, mode, task: mode === "task" ? i.task.trim() : "", devices: i.devices, personas: faced.slice(0, first.length), signedIn: who.signedIn === true, spendLimit: limit,
     ...(who.chat ? { visitorModel: `chat/${who.chat}`, reportModel: `chat/${who.chat}`, prepareModel: `chat/${who.chat}`, parallelVisitors: 1 }
       : { visitorModel: i.visitorModel ?? use.visitors, reportModel: i.reportModel ?? use.report, prepareModel: use.prepare, situationModel: use.situations, checkModel: i.reportModel ?? use.check, parallelVisitors: i.parallel ?? defaults.parallel }),
     ...(i.quick ? { quick: true } : {}), ...(i.ownLanguage ? { ownLanguage: true } : {}), ...(subject ? { subject } : {}), ...(goal ? { goal } : {}), ...(i.condition ? { condition: i.condition } : {}), audience,
-    ...(i.pages && !i.quick && i.pages !== USUAL_PAGES ? { pages: i.pages } : {}), ...(second.length ? { confirm: { personas: faced.slice(first.length) } } : {}),
+    ...(i.pages && !i.quick && i.pages !== USUAL_PAGES ? { pages: i.pages } : {}), ...(second.length ? { confirm: { personas: faced.slice(first.length) } } : {}), ...(panel ? { remembers: panel.remembers } : {}),
   };
   if (share && (!gate || (await gate.ready({ host: hostOf(url), tests })))) {
     const got = await adStart(who, input, share.model, gate);
@@ -383,7 +408,7 @@ export async function prepare(who: Who, input: StartInput, start: Start, resolve
   }
   const beside = i.landing ? { url: opens!, relation: "adToPage" as const, more: [] as string[] } : other ? { url: other, relation: i.other!.relation, more } : undefined;
   // A typed test is played on the scene address, but belongs to the brand's website.
-  return { setup, host: hostOf(url), limit: Math.round(limit * DOLLAR), kind: i.quick ? ("quick" as const) : ("full" as const), other: beside, versions, audience, note };
+  return { setup, host: hostOf(url), limit: Math.round(limit * DOLLAR), kind: i.quick ? ("quick" as const) : ("full" as const), other: beside, versions, audience, note, panel: i.panel as PanelId | undefined };
 }
 /** Holds a subject's place while only the free checks run. */
 const standIn = (s: { type: string; title?: string }): Subject => ({ type: s.type as Subject["type"], title: s.title ?? "", files: [], fields: {} });
@@ -394,6 +419,7 @@ export function audiencesOf(input: StartInput) {
   if (!asked.success) return bad(asked.error.issues[0]?.code === "too_big" ? `Choose at most ${MOST_AUDIENCES} audiences.` : readable(asked.error));
   const sets = [...new Set(asked.data ?? [])];
   if (sets.length < 2) return null;
+  if (input.panel) return bad(PANEL_ALONE);
   if (input.landing) return bad(LANDING_ONE_GROUP);
   if (input.versions?.length) return bad(VERSIONS_ONE_GROUP);
   if (input.confirm) return bad(ONE_GROUP);
@@ -407,6 +433,7 @@ export function audiencesOf(input: StartInput) {
  */
 export async function prepareAudiences(who: Who, input: StartInput, start: Start, sets: string[], gate?: Gate) {
   const total = input.spendLimit ?? start.defaults.spendLimit / DOLLAR, ad = isAd(input.subject?.type);
+  if (input.panel) return bad(PANEL_ALONE);
   if (input.versions?.length) return bad(VERSIONS_ONE_GROUP);
   const { each, model } = ad ? shareOf(who, start, total, sets.length) : { each: splitLimit(total, sets.length), model: undefined };
   // Each audience's share is rounded down, so together they never pass the limit asked for.
@@ -509,17 +536,17 @@ export async function startTest(who: Who & { source: Source; key?: string }, inp
   });
 }
 const prepareOne = (who: Who, input: StartInput, start: Start, gate?: Gate) =>
-  // One group, so `sets` is left out; an ad-to-page test and a comparison of versions keep it, to say why they can't have several.
-  prepare(who, { ...input, sets: input.landing || input.versions?.length ? input.sets : undefined, counts: undefined }, start, undefined, gate);
+  // One group, so `sets` is left out; an ad-to-page test, a comparison of versions and a panel test keep it, to say why they can't have several.
+  prepare(who, { ...input, sets: input.landing || input.versions?.length || input.panel ? input.sets : undefined, counts: undefined }, start, undefined, gate);
 /** What the backend is sent for a test, or for two that belong together. */
-function testOf(who: Who & { source: Source; key?: string }, { setup, host, limit, kind, other, versions }: Awaited<ReturnType<typeof prepare>>): Args<"web", "runs.create"> {
+function testOf(who: Who & { source: Source; key?: string }, { setup, host, limit, kind, other, versions, panel }: Awaited<ReturnType<typeof prepare>>): Args<"web", "runs.create"> {
   // The page an ad opens is an ordinary website test: it has no subject.
   const { subject: _, ...site } = setup, beside: Setup = other?.relation === "adToPage" ? site : setup;
   const body = (url: string, of = beside) => { const uuid = randomUUID(); return { uuid, host: url === setup.url ? host : hostOf(url), body: JSON.stringify({ ...newRun(uuid, { ...of, url }), visits: [] }) }; };
   // Versions share the whole setup and differ only in what is tested.
   const [second, ...third] = versions.map((subject) => body(setup.url, { ...setup, subject }));
   return {
-    token: who.token, team: who.team, ...body(setup.url, setup), visitors: peopleIn(setup), limit, date: Date.now(), source: who.source, place: who.place ?? "cloud", ...(who.chat ? { chat: who.chat } : {}), key: who.key, signedIn: who.signedIn, kind, condition: setup.condition, audience: setup.audience,
+    token: who.token, team: who.team, ...body(setup.url, setup), visitors: peopleIn(setup), limit, date: Date.now(), source: who.source, place: who.place ?? "cloud", ...(who.chat ? { chat: who.chat } : {}), key: who.key, signedIn: who.signedIn, kind, condition: setup.condition, audience: setup.audience, ...(panel ? { panel } : {}),
     other: second ? { ...second, relation: "versions" } : other && { ...body(other.url), relation: other.relation }, more: third.length ? third : other?.more.length ? other.more.map((u) => body(u)) : undefined,
   };
 }
@@ -549,8 +576,8 @@ export async function retest(who: { token: string; team: TeamId; source: Source;
   const use = !chat && made ? (await cloud("models.ofTeam", { token: who.token, team: who.team })).use : null;
   const models = chat ? { visitorModel: `chat/${chat}`, reportModel: `chat/${chat}`, prepareModel: `chat/${chat}`, parallelVisitors: 1 }
     : use && { visitorModel: use.visitors, reportModel: use.report, situationModel: use.situations, checkModel: use.check, prepareModel: use.prepare };
-  // A retest looks for one problem, so it has no second group.
-  const setup: Setup = { ...before.setup, ...models, quick: undefined, condition: undefined, situations: undefined, confirm: undefined, personas: chosen.map((v) => v.persona) }, id = randomUUID(), limit = stored.limit;
+  // A retest looks for one problem, so it has no second group. It isn't the panel's test either: whoever plays it remembers nothing.
+  const setup: Setup = { ...before.setup, ...models, quick: undefined, condition: undefined, situations: undefined, confirm: undefined, remembers: undefined, personas: chosen.map((v) => v.persona) }, id = randomUUID(), limit = stored.limit;
   return await cloud("runs.create", {
     token: who.token, team: who.team, uuid: id, host: stored.host, body: JSON.stringify({ ...newRun(id, setup), visits: [] }), visitors: setup.personas.length, limit, date: Date.now(),
     // A website only a Mac can reach is tested from a Mac again; a chat app always plays on the Mac.
@@ -628,7 +655,7 @@ async function versionsBase(who: { token: string; team: NonNullable<TeamId> }, b
   const seed = subject.fields.seed ?? randomBytes(4).toString("hex");
   // Someone who never got a reason has the engine's own fallback on every side, so no side writes new ones.
   const situations = Object.fromEntries(before.visits.map((v) => [v.id, v.situation || usualReason(kindOf(before.setup))]));
-  return { ...before.setup, ...models, spendLimit: each, condition: undefined, confirm: undefined, situations, subject: { ...subject, fields: { ...subject.fields, seed } } };
+  return { ...before.setup, ...models, spendLimit: each, condition: undefined, confirm: undefined, remembers: undefined, situations, subject: { ...subject, fields: { ...subject.fields, seed } } };
 }
 /** What the backend is sent for the sides of "Fix and test again", the original first. */
 function versionsArgs(who: { token: string; team: NonNullable<TeamId>; source: Source }, host: string, sides: Setup[], key?: string): Args<"web", "runs.create"> {
