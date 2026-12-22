@@ -70,3 +70,37 @@ describe("a search ad's landing page", () => {
     }
   });
 });
+
+describe("a social ad, a post, banners, a profile and a prototype", () => {
+  const pic = (key: string) => ({ key, name: `${key}.png`, mime: "image/png", size: 9, progress: 1, id: key, pixels: [300, 250] as [number, number] });
+  const social = (more: object = {}) => ({ ...pickType(blank(), "socialAd"), address: "larkfield.example", subject: { type: "socialAd" as const, title: "", text: "Dry feet", files: [pic("a")], fields: { feed: "photo", finalUrl: "larkfield.example" } }, ...more });
+  const other = { type: "socialAd" as const, title: "", text: "Warm feet", files: [pic("b")], fields: {} };
+  test("each shows its own form, and says why Start waits under the header too", () => {
+    for (const [type, label, why] of [["socialAd", "Where people see it", "Choose where people see it."], ["socialPost", "Where people see it", "Choose where people see it."], ["banner", "Banners", "Add 1 to 6 banners."], ["profile", "Where the profile is", "Type the name on the profile."], ["prototype", "Screens", "Upload the screens or give a share link."]] as const) {
+      draft.now = pickType(blank(), type);
+      const out = page();
+      expect(out, type).toContain(`aria-label="${label}"`);
+      expect(narrow(out), type).toContain(why);
+    }
+  });
+  test("versions are costed together, run on climbOS servers and switch Confirm findings off", () => {
+    Object.assign(at, { mac: true, info: { social: true, confirm: true } });
+    draft.now = social({ place: "mac" }) as never;
+    expect(page()).toContain("This Mac");
+    draft.now = social({ place: "mac", confirm: true, versions: [other], sets: ["built-in", "us-shoppers"], limit: 5 }) as never;
+    const out = page();
+    expect(out).toContain("Start 2 tests");
+    expect(out).toContain("Estimate for all 2 versions");
+    expect(out).toContain("For all versions together: $2.50 each");
+    expect(out).toContain("A comparison of versions runs on climbOS servers.");
+    expect(out).not.toContain("This Mac");
+    const confirm = out.match(/<[^>]*aria-label="Confirm findings"[^>]*>/)![0];
+    expect(confirm).toContain('aria-checked="false"');
+    expect(confirm).toContain("data-disabled");
+  });
+  test("a vertical video feed plays on phones, whatever was chosen", () => {
+    const d = social({ devices: "desktop" });
+    draft.now = { ...d, subject: { ...d.subject, fields: { ...d.subject.fields, feed: "video" } } } as never;
+    expect(page()).toContain("A vertical video feed is only on phones.");
+  });
+});

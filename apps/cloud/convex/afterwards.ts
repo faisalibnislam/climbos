@@ -1,4 +1,5 @@
 // What people do with a finished test: ask a visitor, read it in another language. The web server makes the calls to Claude; here the answers are kept.
+import { cut } from "./cut";
 import { v } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internalMutation, internalQuery, type MutationCtx, type QueryCtx } from "./_generated/server";
@@ -31,7 +32,7 @@ export const answered = internalMutation({
   handler: async (ctx, args) => {
     const { run, user } = await finished(ctx, args, "runs:write");
     if (!/^V\d\d$/.test(args.visit)) fail("invalid", "That visitor isn’t in this test.");
-    await ctx.db.insert("questions", { run: run._id, visit: args.visit, question: clean(args.question, "The question", 500), answer: args.answer.slice(0, 4000), by: user?._id, at: Date.now() });
+    await ctx.db.insert("questions", { run: run._id, visit: args.visit, question: clean(args.question, "The question", 500), answer: cut(args.answer, 4000), by: user?._id, at: Date.now() });
   },
 });
 
@@ -86,7 +87,7 @@ export const answeredMany = internalMutation({
     for (const a of good) {
       if (already.has(a.visit)) continue;
       already.add(a.visit);
-      await ctx.db.insert("questions", { run: run._id, visit: a.visit, question, answer: a.answer.slice(0, 4000), by: user?._id, at, batch: args.batch });
+      await ctx.db.insert("questions", { run: run._id, visit: a.visit, question, answer: cut(a.answer, 4000), by: user?._id, at, batch: args.batch });
     }
   },
 });

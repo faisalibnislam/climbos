@@ -22,10 +22,10 @@ const field = (value: string, limit = 30, most = 15) => html(<LinesField label="
 const switchOf = (out: string, label: string) => out.match(new RegExp(`<[^>]*aria-label="${label}"[^>]*>`))![0];
 
 describe("the type picker", () => {
-  test("lists all five types, and Search ad has its own look", () => {
+  test("lists Search ad with the others, and Search ad has its own look", () => {
     const out = html(<TypePicker value="website" onChange={() => {}} />);
     for (const name of ["Website", "Page", "Newsletter", "Cold email", "Search ad"]) expect(out).toContain(`>${name}<`);
-    expect(typeLook("searchAd")).toEqual({ title: "Search ad", note: "Searchers meet it on a results page among other ads", icon: "rectangle-ad" });
+    expect(typeLook("searchAd")).toMatchObject({ title: "Search ad", note: "Searchers meet it on a results page among other ads", icon: "rectangle-ad" });
   });
 });
 

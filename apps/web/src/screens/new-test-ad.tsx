@@ -42,7 +42,7 @@ export function adWhy(d: Draft): string | null {
 }
 
 /** A field with its name above it. A click on the name focuses the field; screen readers hear the field's own label, once. */
-const Labelled = ({ title, count, children }: { title: string; count?: React.ReactNode; children: React.ReactNode }) => (
+export const Labelled = ({ title, count, children }: { title: string; count?: React.ReactNode; children: React.ReactNode }) => (
   <label className="flex min-w-0 flex-col gap-1"><span aria-hidden="true" className="flex items-baseline justify-between gap-3"><span className="text-ui font-medium">{title}</span>{count}</span>{children}</label>
 );
 /** How long a text is, as Google counts it, next to how long it may be. */
@@ -69,8 +69,8 @@ export function LinesField({ label, value, onChange, limit, most, note, title = 
 }
 
 /** A start on its way, with what is happening, or why it was refused. */
-export function StartState({ busy, error, chat, className }: { busy: boolean; error: string | null; /** A chat app plays the test, so nothing is written first. */ chat: boolean; className?: string }) {
-  if (busy) return <Waiting className={className} text={chat ? "Starting the test" : "Writing the results page. This can take half a minute."} />;
+export function StartState({ busy, error, chat, doing, className }: { busy: boolean; error: string | null; /** A chat app plays the test, so nothing is written first. */ chat: boolean; /** What is happening, when it isn’t a results page being written. */ doing?: string; className?: string }) {
+  if (busy) return <Waiting className={className} text={doing ? doing : chat ? "Starting the test" : "Writing the results page. This can take half a minute."} />;
   return error ? <div className={className}><Notice text={error} /></div> : null;
 }
 

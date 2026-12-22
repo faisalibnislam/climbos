@@ -1,4 +1,4 @@
-// One check before every release: types, tests, the web build and the packed Mac helper.
+// One check before every release: types, tests, the web build, its pages in WebKit and the packed Mac helper.
 // Usage: pnpm check. Exit 0 when every step passed, 1 otherwise. Steps run one at a time.
 import { spawn } from "node:child_process";
 import { mkdtemp, rm } from "node:fs/promises";
@@ -26,6 +26,8 @@ const steps = [
     cwd: join(root, "apps/web"),
     env: { CLOUD_URL: "http://127.0.0.1:9", WEB_SECRET: "ci-placeholder", NEXT_DIST_DIR: ".next-check", SENTRY_AUTH_TOKEN: "" },
   })],
+  // The header and the pages as a browser meets them: nothing before this step sees a refused upload.
+  ["web pages in WebKit", async () => run("node", [join(root, "scripts/web-check.mjs"), ".next-check"])],
   ["Mac helper", async () => {
     const tmp = await mkdtemp(join(tmpdir(), "climbos-check-"));
     try {

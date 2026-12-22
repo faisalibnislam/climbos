@@ -1,4 +1,5 @@
 // Turns a finding into a task in GitHub, Linear or Jira. Off until climbOS staff turn it on for a person or a team.
+import { cut } from "./cut";
 import { v } from "convex/values";
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
@@ -77,7 +78,7 @@ export const keep = internalMutation({
   args: { token: v.string(), team: v.id("teams"), kind: trackerKind, label: v.string(), place: v.string(), secret: v.string() },
   handler: async (ctx, args) => {
     const { team, user } = await member(ctx, args.token, args.team, "admin"), all = await ctx.db.query("trackers").withIndex("by_team", (q) => q.eq("team", team._id)).take(20);
-    const row = { kind: args.kind, label: args.label.slice(0, 200), place: args.place, sealed: await seal(args.secret, team._id), by: user._id, createdAt: Date.now() }, old = all.find((t) => t.kind === args.kind && t.label === row.label);
+    const row = { kind: args.kind, label: cut(args.label, 200), place: args.place, sealed: await seal(args.secret, team._id), by: user._id, createdAt: Date.now() }, old = all.find((t) => t.kind === args.kind && t.label === row.label);
     if (!old && all.length >= 20) fail("invalid", "A team can connect 20 trackers.");
     if (old) await ctx.db.patch(old._id, row); else await ctx.db.insert("trackers", { team: team._id, ...row });
     await note(ctx, `Connected ${NAMES[args.kind]}: ${row.label}`, { team: team._id, user: user._id });

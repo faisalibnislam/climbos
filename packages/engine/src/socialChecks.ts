@@ -144,7 +144,7 @@ function banner(subject: Subject): Check[] {
 }
 
 /** How long a description may be. None of these is confirmed on the network's own page. */
-const BIO_MOST = { photo: 150, short: 160, work: 2000 } as const;
+export const BIO_MOST = { photo: 150, short: 160, work: 2000 } as const;
 const actions = phrase([...AD_ACTIONS, "follow"]);
 
 function profile(subject: Subject): Check[] {

@@ -1,5 +1,6 @@
 // Runs before every request: sends a team's own address to its shared reports, and sets the security headers.
 import { NextResponse, type NextRequest } from "next/server";
+import { policy } from "@/lib/csp";
 
 const home = new URL(process.env.SITE_URL ?? "http://localhost:3000").host;
 export function proxy(request: NextRequest) {
@@ -16,10 +17,7 @@ export function proxy(request: NextRequest) {
     return NextResponse.rewrite(url, { request: { headers } });
   }
   const dev = process.env.NODE_ENV !== "production", response = NextResponse.next({ request: { headers } });
-  if (!/^\/(r|p|stop)\//.test(path)) response.headers.set("content-security-policy", [
-    "default-src 'self'", `script-src 'self' 'unsafe-inline'${dev ? " 'unsafe-eval'" : ""}`, "style-src 'self' 'unsafe-inline'", `img-src 'self' data: blob: https:${dev ? " http://127.0.0.1:*" : ""}`, "font-src 'self'", `connect-src 'self'${dev ? " ws:" : ""}`,
-    "object-src 'none'", "base-uri 'none'", "form-action 'self'", "frame-ancestors 'none'",
-  ].join("; "));
+  if (!/^\/(r|p|stop)\//.test(path)) response.headers.set("content-security-policy", policy(dev, process.env.CLOUD_URL));
   response.headers.set("x-content-type-options", "nosniff");
   response.headers.set("referrer-policy", "strict-origin-when-cross-origin");
   response.headers.set("permissions-policy", "camera=(), microphone=(), geolocation=()");

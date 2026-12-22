@@ -1,6 +1,7 @@
 // Kept searches. Keeping one stores the filters Claude already made of it. When a test finishes, the free candidate
 // search runs again on that test alone, and anything new rings the person's bell (and emails them, if they asked).
 // Nothing here calls Claude: ranking the matches again is a person's choice on the search page, and is charged then.
+import { cut } from "./cut";
 import { v } from "convex/values";
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
@@ -31,7 +32,7 @@ export const save = internalMutation({
   handler: async (ctx, args) => {
     const { team, user } = await member(ctx, args.token, args.team, "viewer");
     await limit(ctx, `keepSearch:${user._id}`, 30, 10 * MINUTE, "That’s a lot of searches. Wait a few minutes.");
-    const query = args.query.replace(/\s+/g, " ").trim().slice(0, 300);
+    const query = cut(args.query.replace(/\s+/g, " ").trim(), 300);
     if (query.length < 2) fail("invalid", "Type what you’re looking for.");
     const mine = await ctx.db.query("savedSearches").withIndex("by_user", (q) => q.eq("user", user._id).eq("team", team._id)).take(MOST);
     const same = mine.find((s) => s.query.toLowerCase() === query.toLowerCase());
@@ -92,7 +93,7 @@ export const check = internalMutation({
       const now = Date.now();
       await ctx.db.patch(s._id, { known: [...fresh.map((i) => i.href), ...s.known].slice(0, KNOWN), news: (s.news ?? 0) + fresh.length, lastAt: now });
       await ctx.db.insert("notifications", { user: s.user, team: run.team, kind: "search", run: run._id, by: s.user, at: now, search: s._id, count: fresh.length });
-      if (s.email) await send(ctx, person.email, `New results for “${s.query.slice(0, 80)}”`, `Your kept search found ${fresh.length === 1 ? "something new" : `${fresh.length} new things`} in the ${run.host} report:\n\n${fresh.slice(0, 8).map((i) => `- ${i.title}`).join("\n")}\n\nSee them: ${site()}/app/search?saved=${s._id}\n\nTo stop these emails, open the search and turn email off.`);
+      if (s.email) await send(ctx, person.email, `New results for “${cut(s.query, 80)}”`, `Your kept search found ${fresh.length === 1 ? "something new" : `${fresh.length} new things`} in the ${run.host} report:\n\n${fresh.slice(0, 8).map((i) => `- ${i.title}`).join("\n")}\n\nSee them: ${site()}/app/search?saved=${s._id}\n\nTo stop these emails, open the search and turn email off.`);
     }
   },
 });

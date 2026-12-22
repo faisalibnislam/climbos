@@ -147,8 +147,8 @@ final class Shell: NSObject {
 
     /// What the page asks of this build. `pages` says its helper plays Page tests (a PDF, a picture or text drawn as a page),
     /// `emails` that it plays newsletter and cold email tests in an inbox, `ads` that it plays search ad tests on a results page,
-    /// `confirm` that it plays the second group that confirms a test's findings. The web offers This Mac and chat apps for them only when the key is true, whatever the version says.
-    static var info: [String: Any] { ["version": AboutView.version, "chatHelper": chatHelper, "pages": true, "emails": true, "ads": true, "confirm": true, "goMenu": true] }
+    /// `social` that it plays social ad, social post, banner, profile and prototype tests, `confirm` that it plays the second group that confirms a test's findings. The web offers This Mac and chat apps for them only when the key is true, whatever the version says.
+    static var info: [String: Any] { ["version": AboutView.version, "chatHelper": chatHelper, "pages": true, "emails": true, "ads": true, "social": true, "confirm": true, "goMenu": true] }
     static var chatHelper: String { Bundle.main.bundleURL.appending(path: "Contents/Helpers/climbos-mcp").path(percentEncoded: false) }
     @ObservationIgnored private var lastSeen = Date.distantPast
     /// The last call from each chat app since climbOS opened, and how many of its calls are being answered now.

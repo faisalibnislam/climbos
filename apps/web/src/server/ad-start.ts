@@ -1,5 +1,6 @@
 // Starting a search ad test: what was typed is checked first, for free. Then the landing page is read once and the other ads
 // and results are written, side by side. Neither can stop a start: a page that won't open is a finding, and the scene has a built-in page.
+import { cut } from "@climbos/cloud/cut";
 import "server-only";
 import { randomBytes } from "node:crypto";
 import { decodeHtml, htmlInCharset, textOf, titleOf } from "@climbos/email";
@@ -66,7 +67,7 @@ export async function landingFields(url: string): Promise<Record<string, string>
   try {
     const got = await fetchPublic(url, { allowed: (m) => m === "text/html", most: MOST_PAGE, seconds: PAGE_SECONDS, accept: "text/html" });
     const html = decodeHtml(htmlInCharset(got.bytes, got.charset));
-    return { landing: "ok", landingTitle: titleOf(html).slice(0, MOST_TITLE), landingText: textOf(html).slice(0, MOST_TEXT) };
+    return { landing: "ok", landingTitle: cut(titleOf(html), MOST_TITLE), landingText: cut(textOf(html), MOST_TEXT) };
   } catch (e) { return UNKNOWN_READER.includes((e as { status?: number }).status ?? 0) ? {} : { landing: "failed" }; }
 }
 

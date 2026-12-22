@@ -1,4 +1,5 @@
 // Conversations with climbOS's assistant. Each belongs to one person in one team, and only they see it.
+import { cut } from "./cut";
 import { v } from "convex/values";
 import { internalMutation, internalQuery, type MutationCtx, type QueryCtx } from "./_generated/server";
 import { member } from "./access";
@@ -33,7 +34,7 @@ export const save = internalMutation({
   args: { token: v.string(), team: v.id("teams"), id: v.optional(v.string()), title: v.string(), body: v.string() },
   handler: async (ctx, args) => {
     if (args.body.length > BIGGEST) fail("invalid", "This chat is too long. Start a new one.");
-    const title = args.title.replace(/\s+/g, " ").trim().slice(0, 80) || "New chat", now = Date.now();
+    const title = cut(args.title.replace(/\s+/g, " ").trim(), 80) || "New chat", now = Date.now();
     if (args.id) { const c = await own(ctx, args.token, args.team, args.id); await ctx.db.patch(c._id, { title, body: args.body, updatedAt: now }); return c._id as string; }
     const { user, team } = await member(ctx, args.token, args.team);
     const rows = await ctx.db.query("chats").withIndex("by_user_team", (q) => q.eq("user", user._id).eq("team", team._id)).order("desc").take(MOST + 5);

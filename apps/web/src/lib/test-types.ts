@@ -1,26 +1,32 @@
 // What each type of test is called in the app, its icon, and the words its report uses. Later types come from the engine's KINDS and only need a line here.
 import { createContext, useContext } from "react";
-import { hostOf, kindOf, KINDS, type Run, type Setup, type SubjectType } from "@climbos/engine";
+import { hostOf, isPicture, isVideo, kindOf, KINDS, type Run, type Setup, type SubjectType } from "@climbos/engine";
 import { EMAILS, MAX_SIZE, mimeOf, MOST_FILES } from "@climbos/cloud/uploads";
 import type { IconName } from "@/ui/icons";
+import { HEIC } from "./look";
 
-type Look = { title: string; note: string; icon: IconName; /** What its scene can show, for refusals. */ shows?: string };
+type Look = { title: string; note: string; icon: IconName; /** The note under its name in the picker, short enough for one line. */ short?: string; /** What its scene can show, for refusals. */ shows?: string };
 const LOOKS: Partial<Record<SubjectType, Look>> = {
-  website: { title: "Website", note: "Visitors explore your website", icon: "globe" },
-  page: { title: "Page", note: "Readers read pasted text, a PDF or a picture", icon: "file-lines", shows: "PDFs, pictures and pasted text" },
-  newsletter: { title: "Newsletter", note: "Readers find it in their inbox", icon: "newspaper", shows: ".eml or .html files, or pasted text" },
-  coldEmail: { title: "Cold email", note: "The people you target find it in a busy work inbox", icon: "paper-plane", shows: ".eml or .html files, or pasted text" },
-  searchAd: { title: "Search ad", note: "Searchers meet it on a results page among other ads", icon: "rectangle-ad" },
-  socialAd: { title: "Social ad", note: "Viewers meet it in a feed between other posts", icon: "bullhorn", shows: "pictures, or one MP4 or MOV video" },
-  socialPost: { title: "Social post", note: "Viewers scroll past it, stop, like, comment or share", icon: "hashtag", shows: "pictures, or one MP4 or MOV video" },
-  banner: { title: "Banners", note: "Readers meet them in the ad places of an article", icon: "image", shows: "pictures (PNG, JPEG, WebP or GIF)" },
-  profile: { title: "Profile", note: "Visitors decide whether to follow", icon: "circle-user", shows: "pictures (PNG, JPEG, WebP or GIF)" },
-  prototype: { title: "Prototype", note: "Visitors click through a design before it is built", icon: "pen-ruler", shows: "pictures or a PDF of the screens" },
+  website: { title: "Website", note: "Visitors explore your website", short: "Visitors explore it", icon: "globe" },
+  page: { title: "Page", note: "Readers read pasted text, a PDF or a picture", short: "Text, PDF or picture", icon: "file-lines", shows: "PDFs, pictures and pasted text" },
+  newsletter: { title: "Newsletter", note: "Readers find it in their inbox", short: "Found in an inbox", icon: "newspaper", shows: ".eml or .html files, or pasted text" },
+  coldEmail: { title: "Cold email", note: "The people you target find it in a busy work inbox", short: "In a work inbox", icon: "paper-plane", shows: ".eml or .html files, or pasted text" },
+  searchAd: { title: "Search ad", note: "Searchers meet it on a results page among other ads", short: "On a results page", icon: "rectangle-ad" },
+  socialAd: { title: "Social ad", note: "Viewers meet it in a feed between other posts", short: "In a feed", icon: "bullhorn", shows: "pictures, or one MP4 or MOV video" },
+  socialPost: { title: "Social post", note: "Viewers scroll past it, stop, like, comment or share", short: "Met while scrolling", icon: "hashtag", shows: "pictures, or one MP4 or MOV video" },
+  banner: { title: "Banners", note: "Readers meet them in the ad places of an article", short: "Beside an article", icon: "image", shows: "pictures (PNG, JPEG, WebP or GIF)" },
+  profile: { title: "Profile", note: "Visitors decide whether to follow", short: "Would they follow?", icon: "circle-user", shows: "pictures (PNG, JPEG, WebP or GIF)" },
+  prototype: { title: "Prototype", note: "Visitors click through a design before it is built", short: "A design to click", icon: "pen-ruler", shows: "pictures or a PDF of the screens" },
 };
 const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 export const typeLook = (type: SubjectType): Look => LOOKS[type] ?? { title: capital(KINDS[type]?.noun ?? type), note: "", icon: "file-lines" };
 /** Every type the New test page offers, website first. */
 export const TYPES = (Object.keys(KINDS) as SubjectType[]).map((id) => ({ id, ...typeLook(id) }));
+
+/** The picker's groups, in the order people look for them. A type nobody has placed yet comes last, under More. */
+const GROUPS: [title: string, types: SubjectType[]][] = [["Website and pages", ["website", "page"]], ["Email", ["newsletter", "coldEmail"]], ["Ads", ["searchAd", "socialAd", "banner"]], ["Social", ["socialPost", "profile"]], ["Design", ["prototype"]]];
+export const TYPE_GROUPS = [...GROUPS, ["More", TYPES.map((t) => t.id).filter((id) => !GROUPS.some(([, all]) => all.includes(id)))] as [string, SubjectType[]]]
+  .map(([title, ids]) => ({ title, types: ids.flatMap((id) => TYPES.filter((t) => t.id === id)) })).filter((g) => g.types.length);
 
 /** How a test row in a list looks: its type's icon, and for anything but a website, the type and its own title. */
 export function rowLook(t: { subject: string | null; title: string | null }): { icon: IconName; type: string | null; title: string | null } {
@@ -37,7 +43,7 @@ const MOST_EMAIL = 10 * 1024 * 1024;
  * Why a file can't be added, before it uploads, or null. `count` is how many the test has already.
  * A browser often gives an .eml no type, so its name says what it is, as on the server. An email test takes one .eml or .html file.
  */
-export function refuseFile(file: { name: string; size: number; type: string }, count: number, type: SubjectType): string | null {
+export function refuseFile(file: { name: string; size: number; type: string }, count: number, type: SubjectType, /** The types of the files it has already. */ have: string[] = []): string | null {
   const mime = mimeOf(file.name, file.type);
   if (KINDS[type]?.inbox) {
     if (!EMAILS.includes(mime)) return notShown(type);
@@ -45,6 +51,12 @@ export function refuseFile(file: { name: string; size: number; type: string }, c
     if (file.size > MOST_EMAIL) return `${file.name} is over 10 MB. An email can be 10 MB at most.`;
     return null;
   }
+  const scene = KINDS[type]?.scene;
+  if (KINDS[type]?.shows("image/jpeg") && (/^image\/hei[cf]/.test(mime) || /\.hei[cf]$/i.test(file.name))) return HEIC(file.name);
+  if (scene === "feed" && KINDS[type]!.shows(mime) && (count >= MOST_FILES || (isVideo(mime) ? count > 0 : have.some(isVideo)))) return "A post can show one video, or up to 10 pictures.";
+  if (scene === "article" && count >= 6 && isPicture(mime)) return "Add 1 to 6 banners.";
+  if (scene === "profile" && count >= 9 && isPicture(mime)) return "A profile can show its 9 latest pictures.";
+  if (scene === "screens" && mime === "application/pdf" && have.includes(mime)) return "A prototype can have one PDF at most.";
   if (count >= MOST_FILES) return `A test can have at most ${MOST_FILES} files.`;
   if (!KINDS[type]?.shows(mime)) return notShown(type);
   if (file.size > MAX_SIZE) return `${file.name} is over 25 MB. Files can be 25 MB at most.`;

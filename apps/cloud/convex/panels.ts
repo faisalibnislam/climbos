@@ -1,5 +1,6 @@
 // A panel: a fixed group of people for one website, who remember its earlier tests. Its people never change once saved.
 // Each finished test leaves one line per person (`panelNotes`). The lines go with the test they came from, and everything goes with the website or the team.
+import { cut } from "./cut";
 import { getDocumentSize, v } from "convex/values";
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
@@ -130,7 +131,7 @@ export async function checkPanel(ctx: QueryCtx, id: Id<"panels">, team: Id<"team
 }
 
 /** One line of plain text. The cut never leaves half a character, which Convex would refuse. */
-const oneLine = (line: string) => line.replace(/[\p{Cc}\u2028\u2029\s]+/gu, " ").trim().slice(0, MEMORY_LENGTH).replace(/[\ud800-\udbff]$/, "").trim();
+const oneLine = (line: string) => cut(line.replace(/[\p{Cc}\u2028\u2029\s]+/gu, " ").trim(), MEMORY_LENGTH).trim();
 /** Keeps what each person of a panel remembers of a finished test, once. What can't be kept is left out: it never costs a finished test its report. */
 export async function keepMemories(ctx: MutationCtx, run: Doc<"runs">, memories: { person: string; line: string }[]) {
   const panel = run.panel && !run.deletedAt ? await ctx.db.get(run.panel) : null;

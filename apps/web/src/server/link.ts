@@ -1,4 +1,5 @@
 // A link a test is about, fetched once on our server and kept as a file, so the runner never has to reach out for it.
+import { cut } from "@climbos/cloud/cut";
 import "server-only";
 import { lookup } from "node:dns/promises";
 import { isIP } from "node:net";
@@ -52,7 +53,7 @@ async function checked(typed: string, signal: AbortSignal): Promise<{ url: URL; 
   return { url, addresses: found };
 }
 const unescaped = (s: string) => { try { return decodeURIComponent(s); } catch { return s; } };
-const nameOf = (url: URL, mime: string) => unescaped(url.pathname.split("/").filter(Boolean).at(-1) ?? "").slice(0, 120) || `link.${mime === "application/pdf" ? "pdf" : mime === "text/html" ? "html" : "txt"}`;
+const nameOf = (url: URL, mime: string) => cut(unescaped(url.pathname.split("/").filter(Boolean).at(-1) ?? ""), 120) || `link.${mime === "application/pdf" ? "pdf" : mime === "text/html" ? "html" : "txt"}`;
 
 /** A connection that only goes to the addresses that were checked, so a name that answers differently the second time can't lead inside. */
 const pinned = (addresses: { address: string; family: number }[]) => new Agent({

@@ -1,6 +1,7 @@
 // AI work done by a chat app on the person's own plan, through the Mac app's local MCP server. Each kind runs the very code
 // the API path runs, with a brain that only ever gives back answers the chat app submitted (`replay`). climbOS never calls
 // Claude here, and nothing is charged: Spending shows the work as a $0 line "On <chat app>".
+import { cut } from "@climbos/cloud/cut";
 import "server-only";
 import { randomUUID } from "node:crypto";
 import { Analyst, askVisitor, isComplete, jobQuestion, replay, replyFor, withFaces, WrongAnswer, type Answers, type Brain, type Persona, type Reply, type Request, type SubjectType } from "@climbos/engine";
@@ -85,7 +86,7 @@ async function apply(who: Who, input: JobInput, value: unknown): Promise<{ resul
   switch (input.kind) {
     case "visitors": {
       const fresh = value as Persona[], all = await cloud("runs.sets", at), into = input.set ? all.find((s) => s.id === input.set) : undefined;
-      const people = withFaces([...(into ? readPeople(into.people) : []), ...fresh].slice(0, MOST_PEOPLE)), id = into?.id ?? randomUUID(), name = into?.name || input.name?.slice(0, 60) || "New group";
+      const people = withFaces([...(into ? readPeople(into.people) : []), ...fresh].slice(0, MOST_PEOPLE)), id = into?.id ?? randomUUID(), name = into?.name || cut(input.name ?? "", 60) || "New group";
       await cloud("runs.saveSet", { ...at, id, name, people: JSON.stringify(people), count: people.length, ...(input.basedOn ? { basedOn: input.basedOn } : {}) });
       return { result: { set: id, name, added: fresh.length }, text: `Wrote ${fresh.length} visitors into “${name}” in climbOS.` };
     }
@@ -121,7 +122,7 @@ async function describeJob(who: Who, input: JobInput): Promise<{ label: string; 
       if (!count) throw new CloudError("invalid", "Nobody finished this test, so there is nobody to ask.");
       return { label: askLabel(count, input.question), steps: count };
     }
-    case "search": return { label: `Searched: ${input.query.length > 70 ? `${input.query.slice(0, 70)}…` : input.query}`, steps: 2 };
+    case "search": return { label: `Searched: ${input.query.length > 70 ? `${cut(input.query, 70)}…` : input.query}`, steps: 2 };
     case "match": return { label: MATCH_LABEL, steps: 1 };
     case "assistant": return { label: "Asked the assistant", steps: 1 };
   }
@@ -142,7 +143,7 @@ export function readInput(raw: unknown): JobInput {
       const notes = readNotes(i.notes, i.files);
       // With customer notes the description may be left empty: the people are like the customers in them.
       const audience = notes && !(typeof i.audience === "string" && i.audience.trim()) ? "" : str(i.audience, 2000, "who the visitors are");
-      return { kind: "visitors", audience, count, ...(i.set ? { set: String(i.set).slice(0, 64) } : {}), ...(i.name ? { name: String(i.name).slice(0, 60) } : {}), ...(notes ? { notes } : {}), ...typeOf(i.type) };
+      return { kind: "visitors", audience, count, ...(i.set ? { set: String(i.set).slice(0, 64) } : {}), ...(i.name ? { name: cut(String(i.name), 60) } : {}), ...(notes ? { notes } : {}), ...typeOf(i.type) };
     }
     case "describe": return { kind: "describe", set: str(i.set, 64, "the group"), ...typeOf(i.type) };
     case "ask": return { kind: "ask", uuid: str(i.uuid, 64, "the test"), visit: str(i.visit, 64, "the visitor"), question: str(i.question, 500, "a question") };

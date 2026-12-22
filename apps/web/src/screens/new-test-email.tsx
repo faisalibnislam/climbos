@@ -1,6 +1,7 @@
 "use client";
 // The New test form for a newsletter or a cold email: its subject line and sender, the email itself (pasted, a file or a link),
 // the brand's website and the quick check. An added .eml fills in what is still empty; the server reads the email again when it starts.
+import { cut } from "@climbos/cloud/cut";
 import { KINDS, webAddress, type SubjectType } from "@climbos/engine";
 import { refuseFile } from "@/lib/test-types";
 import { applyTemplate, templatesFor } from "@/lib/templates";
@@ -8,6 +9,7 @@ import { canRetry, mimeOf } from "@/lib/uploads";
 import { FileDrop } from "@/ui/file-drop";
 import { Card, Field, Icon, Row, Segmented, Switch, TextArea, Tiles } from "@/ui/kit";
 import { draft, type Draft, type DraftSubject } from "./app";
+import { sceneOf, socialWhy } from "@/lib/social-draft";
 import { adWhy, isSerp } from "./new-test-ad";
 import { PageForm, pageOf, pageWhy } from "./new-test-types";
 
@@ -34,7 +36,7 @@ export async function prefill(bytes: Uint8Array): Promise<Prefill> {
     // Loaded only when an email is added, and without the cleaning code the server uses.
     const { parseEml } = await import("@climbos/email/parse"), e = await parseEml(bytes);
     const found: Prefill = { title: e.subject, preview: e.preview, fromName: e.fromName, fromAddress: e.fromAddress };
-    return Object.fromEntries(Object.entries(found).flatMap(([k, v]) => (v?.trim() ? [[k, v.trim().slice(0, 200)]] : [])));
+    return Object.fromEntries(Object.entries(found).flatMap(([k, v]) => (v?.trim() ? [[k, cut(v.trim(), 200)]] : [])));
   } catch { return {}; }
 }
 /** The email with what an .eml found, only where nothing is typed yet; and the website from the sender when that is empty too. */
@@ -78,7 +80,7 @@ export function emailWhy(d: Draft): string | null {
 /** Why the test being prepared can't start because of its subject, or null: an email's question for an email, an ad's for an ad, a page's for a page. */
 export function subjectWhy(d: Draft): string | null {
   const s = pageOf(d);
-  return !s ? null : isInbox(s.type) ? emailWhy(d) : isSerp(s.type) ? adWhy(d) : pageWhy(d);
+  return !s ? null : isInbox(s.type) ? emailWhy(d) : isSerp(s.type) ? adWhy(d) : sceneOf(s.type) ? socialWhy(d) : pageWhy(d);
 }
 
 type FormProps = { d: Draft; set: (part: Partial<Draft>) => void; add: (files: File[]) => void; remove: (key: string) => void; retry?: (key: string) => void };

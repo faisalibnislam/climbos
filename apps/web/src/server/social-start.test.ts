@@ -181,6 +181,9 @@ describe("refused before anything outside is asked", () => {
     ["only wide banners on phones", () => banners([[728, 90]], {}, { devices: "phone" }), "None of these banners fits a phone. Add one of 320×50, 320×100, 300×250 or 336×280, or test on computers."],
     ["only small banners on computers", () => banners([[320, 50]], {}, { devices: "desktop" }), "None of these banners fits a computer. Add one of 728×90, 970×250, 300×600, 160×600, 300×250 or 336×280, or test on phones."],
     ["an empty profile", () => social("profile", {}, { handle: "@lark" }), "Add a description or some pictures."],
+    ["an empty work profile", () => social("profile", {}, { style: "work" }), "Add a description or some posts."],
+    ["a banner without an address", () => social("banner", { files: [put("b", png(300, 250))] }), "Type the address the banners open."],
+    ["a banner for another website", () => social("banner", { files: [put("b", png(300, 250))] }, { finalUrl: "https://notlarkfield.example/" }), "The banner’s address must be on larkfield.example or one of its subdomains."],
     ["a profile in a feed of videos", () => social("profile", { text: "Hi" }, { style: "video" }), "style: use photo, work or short."],
     ["a picture that isn't there", () => social("profile", { text: "Hi" }, { avatar: "gone.png" }), "avatar: name one of the uploaded pictures."],
     ["screens and a link", () => social("prototype", { files: [put("s", png(1440, 900))], link: "https://proto.example/x" }), "Upload the screens or give a share link, not both."],
@@ -408,8 +411,20 @@ describe("pictures in a Page test", () => {
     expect(await failure(go(page([], { link: "https://larkfield.example/x.png" })))).toBe(`x.png ${PIXELS}`);
     expect(called("assets.uploadUrl")).toEqual([]);
   });
-  test("six 24-megapixel phone photos start: together they are never added up", async () => {
+  test("six 24-megapixel phone photos and five long screenshots start: the test server draws them smaller", async () => {
     expect((await go(page([1, 2, 3, 4, 5, 6].map((n) => put(`p${n}`, jpeg(4284, 5712), "image/jpeg", `p${n}.jpg`))))).setup.subject!.files).toHaveLength(6);
+    expect((await go(page([1, 2, 3, 4, 5].map((n) => put(`s${n}`, png(2560, 12_000), "image/png", `s${n}.png`))))).setup.subject!.files).toHaveLength(5);
+  });
+  test("ten 30,000-pixel phone screenshots are too much together, and refused before anything is paid or fetched", async () => {
+    const long = (n: number) => put(`l${n}`, png(1290, 30_000), "image/png", `l${n}.png`), MANY = "These pictures are too large to show together. Use fewer or shorter pictures.";
+    calls.length = 0;
+    await refuses(page([1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(long)), MANY);
+    // Never drawn larger than they are: three of these fit, and a link's picture counts with them.
+    expect(await failure(go(page([1, 2, 3].map(long))))).toBeNull();
+    web.mockImplementation(async () => new Response(png(1290, 30_000) as BodyInit, { headers: { "content-type": "image/png" } }));
+    calls.length = 0;
+    expect(await failure(go(page([1, 2, 3].map(long), { link: "https://larkfield.example/x.png" })))).toBe(MANY);
+    expect(called("assets.uploadUrl")).toEqual([]);
   });
   test("64 million pixels, a long screenshot and a page without pictures are as before", async () => {
     const { setup } = await go(page([put("a", png(8000, 8000)), put("b", png(8000, 8000), "image/jpeg", "b.jpg")]));
@@ -420,6 +435,10 @@ describe("pictures in a Page test", () => {
     expect(called("assets.sources")).toEqual([]);
     expect(called("runs.ready")).toEqual([]);
   });
+});
+
+test("a profile of posts alone starts", async () => {
+  expect((await go(social("profile", {}, { style: "short", posts: "We’re open" }))).setup.subject!.fields).toMatchObject({ style: "short", posts: "We’re open" });
 });
 
 test("long captions, words said and posts are kept whole, also through the assistant", async () => {

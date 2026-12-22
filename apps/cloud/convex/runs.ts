@@ -1,3 +1,4 @@
+import { cut } from "./cut";
 import { getDocumentSize, v } from "convex/values";
 import { gradeDropped } from "./channels";
 import { afterFinish as searchesAfter } from "./savedSearches";
@@ -157,7 +158,7 @@ function subjectType(body: string): string | undefined {
 /** What a subject test is called, read from its body. Only used when a test starts and by the `titles` backfill; lists read the `title` field. */
 export function subjectTitle(r: { subject?: string; body: string }): string | null {
   if (!r.subject) return null;
-  try { const t = (JSON.parse(r.body) as { setup?: { subject?: { title?: unknown } } }).setup?.subject?.title; return typeof t === "string" ? t.slice(0, 200) : null; } catch { return null; }
+  try { const t = (JSON.parse(r.body) as { setup?: { subject?: { title?: unknown } } }).setup?.subject?.title; return typeof t === "string" ? cut(t, 200) : null; } catch { return null; }
 }
 const titleOf = (body: string) => { const title = subjectTitle({ subject: subjectType(body), body }); return title === null ? {} : { title }; };
 export async function imageUrl(ctx: QueryCtx, run: Id<"runs">, name: string) {
@@ -222,7 +223,7 @@ export async function startRuns(ctx: MutationCtx, team: Doc<"teams">, user: Id<"
     if (videos && !PLAYS_VIDEO.includes(subjectType(r.body) ?? "")) fail("invalid", "Only a social ad or post can show a video.");
     if (videos > 1) fail("invalid", "A test can show one video.");
   }
-  for (const r of news) if (r.audience) r.audience = { set: r.audience.set.slice(0, 64), name: r.audience.name.slice(0, 80) };
+  for (const r of news) if (r.audience) r.audience = { set: r.audience.set.slice(0, 64), name: cut(r.audience.name, 80) };
   for (const r of news) if (r.chat !== undefined) r.chat = r.chat.trim().slice(0, 40) || "Chat app";
   if (news[0]!.place === "cloud" || news[0]!.source !== "chat") {
     await hasRoom(ctx, team, user, news.length);
@@ -478,7 +479,7 @@ export const save = internalMutation({
     if (args.pause !== undefined) change.pause = args.pause ?? undefined;
     if (args.done !== undefined) change.done = args.done;
     if (args.score !== undefined) change.score = args.score;
-    if (args.headline !== undefined) change.headline = args.headline.slice(0, 300);
+    if (args.headline !== undefined) change.headline = cut(args.headline, 300);
     // Counts that can't be right are left out. They never cost a finished test its report.
     if (args.signals !== undefined && soundSignals(args.signals)) change.signals = args.signals;
     if (args.model !== undefined) change.model = args.model.slice(0, 80);

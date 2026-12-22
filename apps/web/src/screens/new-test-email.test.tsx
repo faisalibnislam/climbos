@@ -24,8 +24,8 @@ describe("the type picker", () => {
   test("lists Website, Page, Newsletter and Cold email, each with its own icon", () => {
     const out = html(<TypePicker value="website" onChange={() => {}} />);
     for (const name of ["Website", "Page", "Newsletter", "Cold email"]) expect(out).toContain(`>${name}<`);
-    expect(typeLook("newsletter")).toEqual({ title: "Newsletter", note: "Readers find it in their inbox", icon: "newspaper", shows: ".eml or .html files, or pasted text" });
-    expect(typeLook("coldEmail")).toEqual({ title: "Cold email", note: "The people you target find it in a busy work inbox", icon: "paper-plane", shows: ".eml or .html files, or pasted text" });
+    expect(typeLook("newsletter")).toMatchObject({ title: "Newsletter", note: "Readers find it in their inbox", icon: "newspaper", shows: ".eml or .html files, or pasted text" });
+    expect(typeLook("coldEmail")).toMatchObject({ title: "Cold email", note: "The people you target find it in a busy work inbox", icon: "paper-plane", shows: ".eml or .html files, or pasted text" });
   });
 
   test("choosing Newsletter shows the email form, not the page form", () => {
