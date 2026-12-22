@@ -1,18 +1,25 @@
 // What the release check asks about connected accounts. check.mjs runs both; apps/cloud/test/release-check.test.ts tests them.
 
 const PRODUCTION = "dynamic-jellyfish-88", FAKE = "CONNECT_FAKE";
-/** The cloud calls these itself. They handle tokens or tidy up, so the table must never offer them to the site. */
-const INSIDE = ["use", "save", "again", "failed", "claim", "keep", "inUse", "unconfirmed", "leaving", "erase", "goodbye", "tidy", "tend", "lasting", "extend", "takeOut", "takeSources", "takeAllOut", "waiting"];
+/** The cloud calls these itself. They handle tokens, count or tidy up, so the table must never offer them to the site. */
+const INSIDE = {
+  connections: ["use", "save", "again", "failed", "claim", "keep", "inUse", "unconfirmed", "leaving", "erase", "goodbye", "tidy", "tend", "lasting", "extend", "takeOut", "takeSources", "takeAllOut", "waiting"],
+  gmail: [], googleAds: ["count"], meta: ["count"], origins: ["rest"],
+};
+/** The files whose functions are checked, in apps/cloud/convex. */
+export const FILES = Object.keys(INSIDE);
 
-/** Every function in connections.ts is either in the table or known to be the cloud's own. Without its line in the table a page fails only when someone opens it. */
+/** Every function of those files is either in the table or known to be the cloud's own. `functions` holds each file's text by its name. */
 export function tableComplete(functions, table) {
-  const names = [...functions.matchAll(/^export const (\w+) = (?:internal)?(?:query|mutation|action)\(/gim)].map((m) => m[1]);
-  const lines = table.replace(/^\s*\/\/.*$/gm, ""), listed = new Set([...lines.matchAll(/"connections\.(\w+)": \["\w+", i\.connections\.(\w+)\]/g)].filter((m) => m[1] === m[2]).map((m) => m[1]));
-  const wrong = [
-    ...(names.length ? [] : ["No functions found in apps/cloud/convex/connections.ts, so nothing was checked."]),
-    ...names.filter((n) => !listed.has(n) && !INSIDE.includes(n)).map((n) => `connections.${n} isn’t in apps/cloud/table.ts. Add it there, or to INSIDE in scripts/connections-check.mjs if only the cloud calls it.`),
-    ...INSIDE.filter((n) => listed.has(n)).map((n) => `connections.${n} is for the cloud alone and must not be in apps/cloud/table.ts.`),
-  ];
+  const lines = table.replace(/^\s*\/\/.*$/gm, ""), listed = new Set([...lines.matchAll(/"(\w+\.\w+)": \["\w+", i\.(\w+\.\w+)\]/g)].filter((m) => m[1] === m[2]).map((m) => m[1]));
+  const wrong = FILES.flatMap((file) => {
+    const names = [...(functions[file] ?? "").matchAll(/^export const (\w+) = (?:internal)?(?:query|mutation|action)\(/gim)].map((m) => m[1]), own = INSIDE[file];
+    return [
+      ...(names.length ? [] : [`No functions found in apps/cloud/convex/${file}.ts, so nothing was checked there.`]),
+      ...names.filter((n) => !listed.has(`${file}.${n}`) && !own.includes(n)).map((n) => `${file}.${n} isn’t in apps/cloud/table.ts. Add it there, or to INSIDE in scripts/connections-check.mjs if only the cloud calls it.`),
+      ...own.filter((n) => listed.has(`${file}.${n}`)).map((n) => `${file}.${n} is for the cloud alone and must not be in apps/cloud/table.ts.`),
+    ];
+  });
   return { ok: !wrong.length, out: wrong.join("\n") };
 }
 

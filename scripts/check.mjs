@@ -5,7 +5,7 @@ import { spawn } from "node:child_process";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { pretendOff, tableComplete } from "./connections-check.mjs";
+import { FILES, pretendOff, tableComplete } from "./connections-check.mjs";
 
 const root = resolve(import.meta.dirname, "..");
 const run = (cmd, args, { cwd = root, env = {}, clean = false } = {}) =>
@@ -20,7 +20,7 @@ const run = (cmd, args, { cwd = root, env = {}, clean = false } = {}) =>
 
 const tests = (dir) => ["npx", ["vitest", "run", "--exclude", "**/preview.harness*"], { cwd: join(root, dir) }];
 const steps = [
-  ["connections table", async () => tableComplete(await readFile(join(root, "apps/cloud/convex/connections.ts"), "utf8"), await readFile(join(root, "apps/cloud/table.ts"), "utf8"))],
+  ["connections table", async () => tableComplete(Object.fromEntries(await Promise.all(FILES.map(async (f) => [f, await readFile(join(root, `apps/cloud/convex/${f}.ts`), "utf8")]))), await readFile(join(root, "apps/cloud/table.ts"), "utf8"))],
   ["typecheck", async () => run("pnpm", ["-r", "--if-present", "typecheck"])],
   ...[["engine", "packages/engine"], ["scenes", "packages/scenes"], ["email", "packages/email"], ["errors", "packages/errors"], ["cloud", "apps/cloud"], ["runner", "apps/runner"], ["web", "apps/web"]].map(
     ([name, dir]) => [`${name} tests`, async () => run(...tests(dir))],

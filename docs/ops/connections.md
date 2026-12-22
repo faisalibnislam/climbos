@@ -101,7 +101,7 @@ Until then, climbOS says "Google hasn't approved climbOS to read real Google Ads
 2. Open [developers.facebook.com/apps/creation](https://developers.facebook.com/apps/creation/).
 3. Name the app `climbOS connections`, enter your email and press **Next**.
 4. Under use cases, choose **Measure ad performance data with Marketing API**. For Page posts, also choose **Manage everything on your Page**. If it is greyed out, continue without it and ask before going further with Page posts. Press **Next**.
-5. When asked about a business portfolio, choose **I don't want to connect a business portfolio yet**. With a portfolio connected, you would manage people's roles in Business Manager instead of in step 18.
+5. When asked about a business portfolio, choose **I don't want to connect a business portfolio yet**. With a portfolio connected, you would manage people's roles in Business Manager instead of the way this guide describes.
 6. Press **Next** through the requirements, then **Go to dashboard**. You should see your new app's dashboard.
 
 Meta adds some permissions to these use cases by itself, such as `ads_management`. climbOS doesn't ask people for them.
@@ -130,13 +130,7 @@ Meta adds some permissions to these use cases by itself, such as `ads_management
 16. On the same page, copy the **App ID** and the **App secret** into the cloud's settings, as described below. You may have to press **Show** and enter your Facebook password to see the secret. **(not confirmed)**
 17. Leave the app in **Development mode**. Don't press Publish or switch it to Live. You don't need App Review or Business Verification while it stays there.
 
-### Give people a role
-
-Only people with a role on the app can connect their Meta account. Start with yourself. You already have one, because you made the app.
-
-18. After you have done the visitor's post check below, open **App roles**, then **Roles**, and press **Add People**.
-19. Add each person who will connect, as **Developer**. They first need a Meta developer account of their own, from **Get Started** at developers.facebook.com. **Tester** gives them less access to your app and Meta's pages say it works for ordinary Facebook users too.
-20. Ask each person to accept the invitation. They should find it in their Meta developer account. **(not confirmed)** They can't connect until they accept.
+Only people with a role on the app can connect their Meta account. You already have one, because you made the app. The others get theirs at the end, under [Give people a role](#give-people-a-role).
 
 ## Put the keys into the cloud
 
@@ -171,6 +165,11 @@ The switches count for every team on climbOS, so check each kind yourself before
 5. Start a new test, choose **Search ad** and press **From Google Ads**. Choose an ad. Its text should appear in the form. You don't have to start the test.
 6. Open a finished search ad report and press **Get from Google Ads**. Compare the numbers with the ones in Google Ads for the same dates. Press **Add** only if they belong to that report.
 
+climbOS reads Google Ads without a separate "developer token". Google's documentation says one is no longer needed and that access now belongs to the Cloud project. Nobody has tried this with a real account yet, so step 5 is the first test. If it fails, open **Admin → Connections**, look at **Last errors** under Google Ads and report the code there. These two say the most:
+
+- `CLOUD_PROJECT_NOT_APPROVED_FOR_PRODUCTION`: the project isn't on Explorer yet. See [Ask to read real Google Ads accounts](#ask-to-read-real-google-ads-accounts). If its page already says Explorer, report it.
+- Any code that starts with `DEVELOPER_TOKEN`: Google wants a token after all. Turn the switch off and report it.
+
 ### Gmail
 
 1. Turn on **Gmail** in **Admin → Connections**.
@@ -196,6 +195,14 @@ Do this before anyone else gets a role on the Meta app. climbOS must only offer 
 3. Start a new test, choose **Social post**, press **From Meta**, choose **Page posts** and then that Page.
 4. Look through the list, pressing **More** until it ends. The Page's own posts should be there. The visitor's post should not.
 5. If you see the visitor's post, turn **Meta** off in **Admin → Connections**, disconnect the account in **Settings → Accounts**, and report it. Don't give anyone else a role until it is fixed.
+
+### Give people a role
+
+If you use Page posts, finish the visitor's post check first.
+
+1. Open your app at [developers.facebook.com/apps](https://developers.facebook.com/apps/), then **App roles**, then **Roles**, and press **Add People**.
+2. Add each person who will connect, as **Developer**. They first need a Meta developer account of their own, from **Get Started** at developers.facebook.com. **Tester** gives them less access to your app, and Meta's pages say it works for ordinary Facebook users too.
+3. Ask each person to accept the invitation. They should find it in their Meta developer account. **(not confirmed)** They can't connect until they accept.
 
 ## What the warning means
 
@@ -224,6 +231,6 @@ To remove the warning, or to go past 100 accounts, Google has to verify the app.
 
 All read on 22 December 2026.
 
-- Google: [who can use the app](https://support.google.com/cloud/answer/15549945), [setting up the consent screen](https://developers.google.com/workspace/guides/configure-oauth-consent), [Branding](https://support.google.com/cloud/answer/15549049), [clients and secrets](https://support.google.com/cloud/answer/15549257), [when verification isn't needed](https://support.google.com/cloud/answer/13464323), [Google Ads access levels](https://developers.google.com/google-ads/api/docs/api-policy/access-levels)
+- Google: [who can use the app](https://support.google.com/cloud/answer/15549945), [setting up the consent screen](https://developers.google.com/workspace/guides/configure-oauth-consent), [Branding](https://support.google.com/cloud/answer/15549049), [clients and secrets](https://support.google.com/cloud/answer/15549257), [when verification isn't needed](https://support.google.com/cloud/answer/13464323), [Google Ads access levels](https://developers.google.com/google-ads/api/docs/api-policy/access-levels), [developer tokens](https://developers.google.com/google-ads/api/docs/api-policy/developer-token)
 - Meta: [creating an app](https://developers.facebook.com/documentation/development/create-an-app), [the Marketing API use cases](https://developers.facebook.com/documentation/development/create-an-app/marketing-api-use-cases.md), [the Pages use case](https://developers.facebook.com/documentation/development/create-an-app/pages-use-case), [app roles](https://developers.facebook.com/documentation/development/build-and-test/app-roles), [app modes](https://developers.facebook.com/documentation/development/build-and-test/app-modes), [Facebook Login for Business](https://developers.facebook.com/documentation/facebook-login/facebook-login-for-business), [long-lived tokens](https://developers.facebook.com/docs/facebook-login/guides/access-tokens/get-long-lived)
 - Convex: [deployment settings](https://docs.convex.dev/dashboard/deployments/deployment-settings)
