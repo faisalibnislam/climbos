@@ -1,7 +1,7 @@
 // The live test screen says what is happening in the words of the thing under test. A website's words are the ones it always had.
 import { describe, expect, test } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
-import { builtIn, type Run, type SubjectType, type Visit } from "@climbos/engine";
+import { builtIn, reportWords, type Run, type SubjectType, type Visit } from "@climbos/engine";
 import { did, LiveDetail, liveWords, stageOf, unfinishedText } from "./live";
 import type { Stored } from "./test";
 
@@ -15,6 +15,11 @@ const WORDS: [SubjectType, string[]][] = [
   ["newsletter", ["Reading the email", "Reasons to read", "In the inbox", "Screens seen", "In the inbox now"]],
   ["coldEmail", ["Reading the email", "Reasons to read", "In the inbox", "Screens seen", "In the inbox now"]],
   ["searchAd", ["Checking the ad", "Reasons to search", "Searching", "Pages seen", "Searching now"]],
+  ["socialAd", ["Checking the ad", "Reasons to scroll", "In the feed", "Screens seen", "In the feed now"]],
+  ["socialPost", ["Checking the post", "Reasons to scroll", "In the feed", "Screens seen", "In the feed now"]],
+  ["banner", ["Checking the banners", "Reasons to read", "On the article", "Pages seen", "Reading now"]],
+  ["profile", ["Checking the profile", "Reasons to look", "On the profile", "Pages seen", "On the profile now"]],
+  ["prototype", ["Checking the prototype", "Reasons to try it", "Trying it", "Screens seen", "Trying it now"]],
 ];
 
 describe("the live test screen", () => {
@@ -30,7 +35,7 @@ describe("the live test screen", () => {
   });
 
   test("someone not there yet arrives at the right place", () => {
-    for (const [type, where] of [["website", "Arriving at the website."], ["page", "Opening the page."], ["newsletter", "Opening the inbox."], ["searchAd", "Opening the results page."]] as const)
+    for (const [type, where] of [["website", "Arriving at the website."], ["page", "Opening the page."], ["newsletter", "Opening the inbox."], ["searchAd", "Opening the results page."], ["socialPost", "Opening the feed."], ["banner", "Opening the article."], ["profile", "Opening the profile."], ["prototype", "Opening the prototype."]] as const)
       expect(screen(type, [{ ...waiting, status: { browsing: {} } } as Visit])).toContain(where);
   });
 
@@ -38,6 +43,7 @@ describe("the live test screen", () => {
     const said = (type: SubjectType) => ["Reading the site", "Visitors are browsing", "Writing the report", "Opening the inbox"].map((s) => stageOf(run(type).setup, s));
     expect(said("searchAd")).toEqual(["Checking the ad", "Searchers are searching", "Writing the report", "Opening the inbox"]);
     expect(said("newsletter")).toEqual(["Reading the email", "Readers are reading", "Writing the report", "Opening the inbox"]);
+    expect((["socialAd", "banner", "profile", "prototype"] as const).map((t) => said(t)[1])).toEqual(["Viewers are scrolling", "Readers are reading", "Visitors are looking around", "Visitors are trying it"]);
     expect(said("website")).toEqual(["Reading the site", "Visitors are browsing", "Writing the report", "Opening the inbox"]);
   });
 
@@ -48,6 +54,7 @@ describe("the live test screen", () => {
   });
 
   test("leaving is said of the thing under test", () => {
+    for (const t of ["socialAd", "socialPost", "banner", "profile", "prototype"] as const) expect(liveWords(run(t).setup).left).toBe(reportWords(run(t)).left);
     const leave = { action: "leave" } as Parameters<typeof did>[0];
     expect(did(leave)).toBe("Left the website");
     expect((["searchAd", "newsletter", "page"] as const).map((t) => did(leave, liveWords(run(t).setup).left))).toEqual(["Left the results page", "Left the inbox", "Left the page"]);

@@ -44,7 +44,7 @@ export function RealResults({ uuid, pair }: { uuid: string; pair: string | null 
             </Row>
           ))}
           {data.grade !== null && <Row title={`${w.Many}’ grade: ${Math.round(data.grade)}`} note={`What the simulated ${w.many} said, beside what happened.`} />}
-          {!data.outcomes.length && <Row title="Nothing added yet" note={`Add what happened once the real thing ran, such as ${options[0] === "winner" ? "which side won" : `the ${measureName(options[0]!, type).toLowerCase()}`}.`} />}
+          {!data.outcomes.length && <Row title="Nothing added yet" note={`Add what happened once the real thing ran${options[0] === "other" ? "" : `, such as ${options[0] === "winner" ? "which side won" : `the ${measureName(options[0]!, type).toLowerCase()}`}`}.`} />}
         </>}
         {spends(role) && data && names && <div className="flex flex-wrap items-center gap-2 p-4">
           <Select label="What happened" value={measure} options={options} title={(m) => measureName(m, type)} onChange={setPicked} className="w-44" />

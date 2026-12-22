@@ -1,5 +1,5 @@
 // What people did in the feed, on the article, on the profile and through the screens, read from the pages they stood on. No extra question is asked of them.
-import { adShown, judged } from "./ad.ts";
+import { actedOnIt, adShown, judged } from "./ad.ts";
 import { block, escapeHtml as e, mark, plural, portrait, type FaceSource } from "./figures.ts";
 import { scenePath, stepBefore, underPath } from "./inbox.ts";
 import { kindOf, type Kind } from "./kinds/index.ts";
@@ -49,6 +49,36 @@ export function feedSummary(run: Run): FeedSummary | null {
     comments: done.flatMap(({ persona, acts }) => (acts.commented && acts.comment ? [{ persona, text: acts.comment }] : [])),
   };
 }
+
+/** How many finished viewers left before the post was ever on their screen. Null outside a feed, and when that wasn't looked at for everyone. */
+export function leftBefore(run: Run): number | null {
+  const done = completed(run);
+  return sceneOf(run.setup) !== "feed" || done.some((v) => v.onScreen === undefined && !actedOnIt(v)) ? null : done.filter((v) => !v.onScreen && !actedOnIt(v)).length;
+}
+/** What to know when reading a feed's numbers: who left before reaching the post, and that a photograph stood out among climbOS's drawn posts. */
+export function feedNotes(run: Run): string[] {
+  const feed = feedSummary(run), before = leftBefore(run);
+  if (!feed) return [];
+  const post = readPost(run.setup.subject!), stoodOut = (post.style === "photo" || post.style === "video") && (post.video !== null || post.pictures.length > 0);
+  return [
+    ...(before ? [`${before} of ${plural(feed.viewers, "viewer")} left before reaching it.`] : []),
+    ...(stoodOut ? ["Yours was the only photograph in this feed, so more people may have noticed it here than in a real one."] : []),
+  ];
+}
+/** How many viewers neither did anything with the post nor hid it. */
+export const didNothing = (run: Run) => completed(run).map(feedActs).filter((a) => !a.stopped && !a.hid).length;
+/** What each banner's row is called. Two banners of one size are told apart by their order. */
+export function bannerNames(article: NonNullable<ReturnType<typeof bannerSummary>>): string[] {
+  const names = article.sizes.map((s) => (s.slot ? `${s.name}, ${s.slot.replace("x", " × ")}` : s.name)), seen = new Map<string, number>();
+  return names.map((name) => { const n = (seen.get(name) ?? 0) + 1; seen.set(name, n); return names.filter((x) => x === name).length > 1 ? `${name} (${n})` : name; });
+}
+/** Which screens of a design couldn't be shown, and what to do about it. Null when all could. */
+export function screensNote(run: Run): string | null {
+  const missing = screensMissing(run), one = missing.length === 1, list = missing.map((m) => (m.name ? `${m.n} (${m.name})` : `${m.n}`)).join(", ");
+  return missing.length ? `${one ? "This screen" : "These screens"} couldn’t be shown, so nobody saw ${one ? "it" : "them"}: ${list}. Upload ${one ? "it" : "them"} again as PNG or JPEG.` : null;
+}
+/** Said when nobody did anything with the post. Null when someone did. */
+export const nobodyActed = (feed: FeedSummary) => (feed.stopped ? null : feed.hid ? "Nobody did anything with it except hide it." : "Nobody tapped, liked or opened it.");
 
 export type FeedVersus = { sides: { stopped: number; engaged: number; clicked: number }[]; people: { persona: Persona; stopped: boolean[] }[]; dropped: number };
 /** Sides compared on the same people. Anyone who didn't finish every side is left out, and counted. */
@@ -165,45 +195,43 @@ const rows = (all: [name: string, n: number][], of: number) => `<div class=rf-un
 const note = (text?: string) => (text ? `<p class=rf-note>${e(text)}</p>` : "");
 const SEVERAL = "One person can be in several rows.";
 
-type Part = { title: string; note: string; body: string };
+/** `heading` names a report's section, `title` the same rows as a figure of their own. */
+type Part = { heading: string; title: string; note: string; body: string };
 function part(run: Run, from?: FaceSource): Part | null {
   if (!completed(run).length) return null;
-  const caveat = note(kindOf(run.setup).caveat), feed = feedSummary(run), article = bannerSummary(run), profile = profileSummary(run), screens = screensSummary(run);
+  const feed = feedSummary(run), article = bannerSummary(run), profile = profileSummary(run), screens = screensSummary(run);
   if (feed) {
-    const of = feed.viewers, idle = completed(run).map(feedActs).filter((a) => !a.stopped && !a.hid).length;
+    const of = feed.viewers, none = nobodyActed(feed);
     const table = rows([
-      ["Noticed it", judged(run).length], ["Did something with it", feed.stopped], ["Did nothing with it", idle], ["Read the whole text", feed.more], ...(feed.video ? [["Watched past 3 seconds", feed.watched], ["Turned the sound on", feed.sound]] as [string, number][] : []),
+      ["Noticed it", judged(run).length], ["Did something with it", feed.stopped], ["Did nothing with it", didNothing(run)], ["Read the whole text", feed.more], ...(feed.video ? [["Watched past 3 seconds", feed.watched], ["Turned the sound on", feed.sound]] as [string, number][] : []),
       ["Liked it", feed.liked], ["Commented", feed.commented], ["Shared it", feed.shared], ["Tapped through", feed.clicked], ["Hid it", feed.hid],
     ], of);
     const wrote = feed.comments.map((c) => `<blockquote><bdi>“${e(c.text)}”</bdi> <span class="rf-who muted">${portrait(c.persona, from, "rf-small-face")}<span>${e(c.persona.name)}</span></span></blockquote>`).join("");
-    return { title: "What viewers did in the feed", note: `Shown to ${plural(of, "viewer")}, among made-up posts. ${SEVERAL}`, body: `${feed.stopped ? "" : "<p><b>Nobody tapped, liked or opened it.</b></p>"}${table}${wrote && `<h3>What they wrote</h3>${wrote}`}${caveat}` };
+    return { heading: "In the feed", title: "What viewers did in the feed", note: `Shown to ${plural(of, "viewer")}, among made-up posts. ${SEVERAL}`, body: `${none ? `<p><b>${none}</b> That is the finding.</p>` : ""}${table}${wrote && `<h3>What they wrote</h3>${wrote}`}${feedNotes(run).map(note).join("")}` };
   }
   if (article) {
-    const names = article.sizes.map((s) => (s.slot ? `${s.name}, ${s.slot.replace("x", " × ")}` : s.name)), seen = new Map<string, number>();
-    // Two banners of one size are told apart by their order.
-    const named = names.map((name) => { const n = (seen.get(name) ?? 0) + 1; seen.set(name, n); return names.filter((x) => x === name).length > 1 ? `${name} (${n})` : name; });
-    return { title: "What readers did on the article", note: `Shown to ${plural(article.readers, "reader")}, beside made-up ads. Not every size fits every page, so each is counted out of the readers who could see it.`, body: `<div class=rf-units>${row("Clicked a banner", article.clicked, article.readers)}${row("Clicked something else", article.others, article.readers)}${article.sizes.map((s, i) => row(named[i]!, s.clicked, s.shown, s.shown ? `${s.clicked} of ${s.shown} who could see it` : "Not shown")).join("")}</div>${caveat}` };
+    const named = bannerNames(article);
+    return { heading: "On the article", title: "What readers did on the article", note: `Shown to ${plural(article.readers, "reader")}, beside made-up ads. Not every size fits every page, so each is counted out of the readers who could see it.`, body: `<div class=rf-units>${row("Clicked a banner", article.clicked, article.readers)}${row("Clicked something else", article.others, article.readers)}${row("Noticed the ad", judged(run).length, article.readers)}${article.sizes.map((s, i) => row(named[i]!, s.clicked, s.shown, s.shown ? `${s.clicked} of ${s.shown} who could see it` : "Not shown")).join("")}</div>` };
   }
   if (profile) return {
-    title: "What visitors did on the profile", note: `Shown to ${plural(profile.visitors, "visitor")}. ${SEVERAL}`,
-    body: `${rows([["Followed", profile.followed], ["Opened the link", profile.linked], ["Opened a message", profile.messaged], ["Opened a post", profile.opened], ["Read the whole description", profile.more], ["Did none of these", profile.nothing]], profile.visitors)}${caveat}`,
+    heading: "On the profile", title: "What visitors did on the profile", note: `Shown to ${plural(profile.visitors, "visitor")}. ${SEVERAL}`,
+    body: `${rows([["Followed", profile.followed], ["Opened the link", profile.linked], ["Opened a message", profile.messaged], ["Opened a post", profile.opened], ["Read the whole description", profile.more], ["Did none of these", profile.nothing]], profile.visitors)}`,
   };
   if (screens) {
-    const of = screens.visitors, missing = screensMissing(run), lost = new Set(missing.map((m) => m.n));
-    const list = missing.map((m) => (m.name ? `${m.n} (${m.name})` : `${m.n}`)).join(", ");
-    return { title: "How far visitors got", note: `Shown to ${plural(of, "visitor")}, one screen after another.`, body: `<div class=rf-units>${screens.screens.map((s) => (lost.has(s.n) ? row(`Screen ${s.n}`, 0, 0, "Couldn’t be shown") : row(`Screen ${s.n}`, s.saw, of, `${s.saw} of ${of} saw it, ${s.leftHere} left here`))).join("")}${row("Reached the last screen", screens.finished, of)}</div>${missing.length ? note(`${missing.length === 1 ? "This screen" : "These screens"} couldn’t be shown, so nobody saw ${missing.length === 1 ? "it" : "them"}: ${list}. Upload ${missing.length === 1 ? "it" : "them"} again as PNG or JPEG.`) : ""}${caveat}` };
+    const of = screens.visitors, lost = new Set(screensMissing(run).map((m) => m.n));
+    return { heading: "Through the screens", title: "How far visitors got", note: `Shown to ${plural(of, "visitor")}, one screen after another.`, body: `<div class=rf-units>${screens.screens.map((s) => (lost.has(s.n) ? row(`Screen ${s.n}`, 0, 0, "Couldn’t be shown") : row(`Screen ${s.n}`, s.saw, of, `${s.saw} of ${of} saw it, ${s.leftHere} left here`))).join("")}${row("Reached the last screen", screens.finished, of)}</div>${note(screensNote(run) ?? "")}` };
   }
   return null;
 }
-/** What people did, one row per action, ending with what it can't tell. Null without a scene of its own or anyone who finished. */
-export function socialPart(run: Run, from?: FaceSource): { note: string; body: string } | null {
+/** What people did, one row per action, for a report's own section. The report's top says what it can't tell. Null without a scene of its own or anyone who finished. */
+export function socialPart(run: Run, from?: FaceSource): { heading: string; note: string; body: string } | null {
   const p = part(run, from);
-  return p && { note: p.note, body: p.body };
+  return p && { heading: p.heading, note: p.note, body: p.body };
 }
-/** The same rows as a figure of their own. */
+/** The same rows as a figure of their own, ending with what it can't tell. */
 export function socialFigures(run: Run, from?: FaceSource): string {
   const p = part(run, from);
-  return p ? block(p.title, p.note, p.body) : "";
+  return p ? block(p.title, p.note, p.body + note(kindOf(run.setup).caveat)) : "";
 }
 
 /** The sides side by side, on the people who finished every one. */
@@ -218,4 +246,24 @@ export function feedVersusFigures(runs: Run[], names: string[], from?: FaceSourc
   // A mark under each side the person did something with.
   const people = v.people.map((p) => `<tr><th><span class=rf-who>${portrait(p.persona, from, "rf-small-face")}<span>${e(p.persona.name)}</span></span></th>${p.stopped.map((s) => `<td>${s ? `${mark("good")}<span class=rf-sr>Did something</span>` : "<span class=rf-sr>Did nothing</span>"}</td>`).join("")}</tr>`).join("");
   return block(title, v.dropped ? `${plural(v.dropped, "viewer")} left out, because they didn’t finish every side.` : "The same viewers saw every side.", `<div class=rf-wide><table class="rf-table rf-many">${heads}${sums}${people}</table></div>${caveat}`);
+}
+
+/** How the test was done, for the end of its report. Null for a kind without a scene of its own. `maker` is who the report says made it. */
+export function howPlayed(run: Run, maker: string): string | null {
+  const subject = run.setup.subject, kind = kindOf(run.setup), engine = "ran in Safari’s engine";
+  if (!subject || !kind.scene) return null;
+  if (kind.live?.(subject)) return `The prototype ${engine}, opened from its share link. ${maker} stopped every final button, so nothing was bought, sent or signed up for.`;
+  if (kind.scene === "feed") return `The feed and its other posts are made up, and it ${engine}. No real network was opened, and nothing was posted, liked or shared there.${readPost(subject).video ? " The video was shown as still pictures with its captions, not played." : ""}`;
+  if (kind.scene === "article") return `The article and its other ads are made up, and it ${engine}. No real ad was clicked.`;
+  if (kind.scene === "profile") return `The profile was redrawn from its words and pictures, and it ${engine}. No real account was opened, and nobody was followed or sent a message.`;
+  return `The screens ${engine}, one after another, and a click anywhere on a screen went to the next one.`;
+}
+/** What the checks of a kind with a scene looked at. */
+export function checkedWhat(run: Run): string | null {
+  const subject = run.setup.subject, kind = kindOf(run.setup);
+  if (!subject || !kind.scene) return null;
+  if (kind.scene === "feed") return `the ${kind.noun}’s words${subject.files.length ? ` and ${readPost(subject).video ? "video" : "pictures"}` : ""}`;
+  if (kind.scene === "article") return "the banners’ sizes and files";
+  if (kind.scene === "profile") return "the profile’s words, pictures and link";
+  return kind.live?.(subject) ? "the share link" : "the screens and their sizes";
 }

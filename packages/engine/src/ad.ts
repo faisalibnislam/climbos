@@ -76,8 +76,8 @@ export function adActs(v: Visit): AdActs {
 
 /** Whether someone did something to what was tested: clicked it, or in a feed stopped on it or hid it. */
 export const actedOnIt = (v: Visit) => { const f = feedActs(v); return adActs(v).clicked || f.stopped || f.hid; };
-/** Whether a finished reader noticed what was tested. Doing something to it is noticing it, and a test that didn't ask counts everyone. */
-export const noticedAd = (v: Visit) => v.interview?.noticed !== false || actedOnIt(v);
+/** Whether a finished reader noticed what was tested. Doing something to it is noticing it, nobody notices a post that was never on their screen, and a test that didn't ask counts everyone. */
+export const noticedAd = (v: Visit) => (v.interview?.noticed !== false && v.onScreen !== false) || actedOnIt(v);
 /** The finished people whose answers are about what was tested: everyone, except those who never noticed the ad or post. */
 export const judged = (run: Run): Visit[] => (hiddenAs(kindOf(run.setup)) ? completed(run).filter(noticedAd) : completed(run));
 /** Whom the report says understood it, leaving out those who never noticed it. */

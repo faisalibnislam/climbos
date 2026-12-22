@@ -2,6 +2,7 @@
 import { type Block, type Brain, type Message, declined, unreadable } from "./claude.ts";
 import { localeOf } from "./locale.ts";
 import { kindOf } from "./kinds/index.ts";
+import { OWN_POST } from "./post.ts";
 import { prefersDark } from "./inbox.ts";
 import { CALLED_AWAY_AFTER, calledAway, circumstance, over, person, SLOWER, thinking } from "./prompts.ts";
 import { problem, type Json, type Schema } from "./schema.ts";
@@ -70,6 +71,8 @@ export interface Browser {
   takeEvents(): { stopped: string | null; dialog: string | null; loadError: string | null };
   /** Whether the page shows these words, anywhere on it. */
   shows?(words: string): Promise<boolean>;
+  /** Whether any part of what a selector finds is on the screen now. Null when it couldn't be told. */
+  sees?(part: string): Promise<boolean | null>;
   /** Makes the text larger and leaves the rest alone. */
   enlarge?(): Promise<void>;
   crashed: boolean;
@@ -146,7 +149,7 @@ export type VisitTools = {
 
 export async function playVisit(start: Visit, t: VisitTools): Promise<Visit> {
   // A visit cut short by a restart begins again: its browser is gone.
-  const visit: Visit = { ...start, steps: [], leaveReason: "not_leaving", interview: undefined, reachedAt: undefined, patienceLeft: 100, status: { browsing: {} } };
+  const visit: Visit = { ...start, steps: [], leaveReason: "not_leaving", interview: undefined, reachedAt: undefined, onScreen: undefined, patienceLeft: 100, status: { browsing: {} } };
   const p = visit.persona, kind = kindOf(t.setup), place = kind.place ?? kind.noun, own = speaksOwn(t.setup, p), locale = own ? localeOf(p) : undefined;
   // Only a kind with a look or a version per reader says so, so a website or page browser is opened exactly as before.
   const seenAs = { ...(kind.dark ? { dark: prefersDark(p) } : {}), ...(kind.rotates ? { reader: p.id } : {}) };
@@ -160,8 +163,17 @@ export async function playVisit(start: Visit, t: VisitTools): Promise<Visit> {
       if (visit.reachedAt !== undefined || !(goal?.page || goal?.text) || (goal.page && !onPage(url, goal.page))) return;
       if (!goal.text || (await b.shows?.(goal.text))) visit.reachedAt = step;
     };
+    // Whether a tested post was ever on the screen is looked at too. One screen that can't be read leaves it unknown, unless the post shows later.
+    let unread = false;
+    const passed = async () => {
+      if (kind.scene !== "feed" || visit.onScreen || !b.sees) return;
+      const there = await b.sees(OWN_POST);
+      unread ||= there === null;
+      visit.onScreen = there || (unread ? undefined : false);
+    };
     let load = (await b.open(t.setup.url)) + slower, picture = await look(), page = await b.state();
     await arrived(page.url, 0);
+    await passed();
     const patience = new Patience(p);
     // The first block is the same for every visitor, so they share its cached copy.
     const system: Block[] = [{ ...textBlock(kind.study), cache_control: { type: "ephemeral" } }, textBlock(person(p, visit.device, kind.wants, kind) + (own ? thinking(p, kind) : ""))];
@@ -209,6 +221,7 @@ export async function playVisit(start: Visit, t: VisitTools): Promise<Visit> {
       const events = b.takeEvents(), moved = page.url !== before.page.url;
       if (moved) step.loadSeconds = load += slower;
       await arrived(page.url, index + 1);
+      await passed();
       if (events.stopped !== null) step.stoppedAt = events.stopped;
       step.nothingHappened = ["click", "choose", "enter", "back"].includes(act.action) && !moved && events.stopped === null && events.dialog === null && note === null
         && !differs(picture, before.picture) && page.y === before.page.y;

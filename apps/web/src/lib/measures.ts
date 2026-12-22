@@ -5,19 +5,22 @@ import { typeLook, type Words } from "./test-types";
 
 export type Measure = "winner" | "openRate" | "clickRate" | "replyRate" | "conversionRate" | "engagementRate" | "other";
 const NAME: Record<Measure, string> = { winner: "Which side won", openRate: "Open rate", clickRate: "Click rate", replyRate: "Reply rate", conversionRate: "Conversion rate", engagementRate: "Engagement rate", other: "Something else" };
-const RATES: Partial<Record<SubjectType, Measure[]>> = { newsletter: ["openRate", "clickRate"], coldEmail: ["openRate", "replyRate", "clickRate"], searchAd: ["clickRate", "conversionRate"] };
+const RATES: Partial<Record<SubjectType, Measure[]>> = { newsletter: ["openRate", "clickRate"], coldEmail: ["openRate", "replyRate", "clickRate"], searchAd: ["clickRate", "conversionRate"], socialAd: ["clickRate", "engagementRate", "conversionRate"], socialPost: ["engagementRate", "clickRate"], banner: ["clickRate"], profile: [], prototype: [] };
+/** The types whose click rate goes by the name ads use. */
+const ADS: SubjectType[] = ["searchAd", "socialAd", "banner"];
 export const isRate = (m: Measure) => m.endsWith("Rate");
 
 /** `sides` is how many sides there are to choose between. An ad and its landing page are two steps, so they have none. */
 export const measuresFor = (type: SubjectType, sides: number): Measure[] => [...(sides >= 2 ? ["winner" as const] : []), ...(RATES[type] ?? ["conversionRate" as const]), "other"];
-export const measureName = (m: Measure, type: SubjectType) => (m === "clickRate" && type === "searchAd" ? "Click-through rate" : NAME[m]);
+export const measureName = (m: Measure, type: SubjectType) => (m === "clickRate" && ADS.includes(type) ? "Click-through rate" : NAME[m]);
 
 /** What this test's simulated people did, beside a real rate. Null when the test doesn't say. */
 export function simLine(m: Measure, signals: Signals | null, words: Words): string | null {
   const key = SIM_OF[m], count = key ? signals?.[key] : undefined;
   if (!signals || !key || count === undefined || signals.people < 1) return null;
-  // Only an email's people open something first. Without that, the click was on the ad itself.
-  const did = { opened: "opened it", clicked: signals.opened === undefined ? "clicked the ad" : "clicked a link", replied: "replied", engaged: "liked, commented or shared", acted: "said they would act now" }[key];
+  // Only an email's people open something first, and only a feed's can like or share. An article has readers and banners. Otherwise the click was on the ad itself.
+  const clicked = signals.opened !== undefined ? "clicked a link" : signals.engaged !== undefined ? "tapped through" : words.one === "reader" ? "clicked a banner" : "clicked the ad";
+  const did = { opened: "opened it", clicked, replied: "replied", engaged: "liked, commented or shared", acted: "said they would act now" }[key];
   return `In this test, ${count} of ${signals.people} ${signals.people === 1 ? words.one : words.many} ${did}.`;
 }
 /** Why a real rate has no simulated count beside it. */

@@ -23,7 +23,7 @@ const shown = (el: React.ReactElement) => {
 };
 const outcome = (o: object) => ({ id: "o1", measure: "clickRate", value: 3, winnerSide: null, note: "", at: 1, by: "u1", mine: true, ...o });
 const report = (o: object = {}) => ({ outcomes: [], grade: 70, pair: null, side: null, canRemoveAny: false, subject: "searchAd", signals: { people: 10, clicked: 4, acted: 0 }, sides: 0, ...o });
-const results = (type: "searchAd" | "newsletter" | null, pair: string | null = null) => shown(<KindWords.Provider value={wordsOf({ subject: type ? ({ type, title: "", files: [], fields: {} } as never) : undefined })}><RealResults uuid="r1" pair={pair} /></KindWords.Provider>);
+const results = (type: "searchAd" | "newsletter" | "socialPost" | "profile" | null, pair: string | null = null) => shown(<KindWords.Provider value={wordsOf({ subject: type ? ({ type, title: "", files: [], fields: {} } as never) : undefined })}><RealResults uuid="r1" pair={pair} /></KindWords.Provider>);
 beforeEach(() => { for (const k of Object.keys(answers)) delete answers[k]; asked.length = 0; });
 
 describe("real results on a report", () => {
@@ -33,6 +33,15 @@ describe("real results on a report", () => {
     expect(s).toContain("Click-through rate");
     expect(s).not.toContain("Open rate");
     expect(s).not.toContain("Which side won");
+  });
+  test("a post offers its engagement rate, and a profile names no rate", () => {
+    answers["outcomes.forRun"] = report({ subject: "socialPost", signals: { people: 10, clicked: 2, engaged: 3, acted: 0 }, outcomes: [outcome({ measure: "engagementRate" })] });
+    const s = results("socialPost");
+    expect(s).toContain("Engagement rate: 3% In this test, 3 of 10 viewers liked, commented or shared.");
+    expect(s).not.toContain("Open rate");
+    answers["outcomes.forRun"] = report({ subject: "profile", signals: { people: 10, acted: 0 } });
+    expect(results("profile")).toContain("Add what happened once the real thing ran. ");
+    expect(results("profile")).not.toContain("such as");
   });
   test("the simulated share stands under each real rate", () => {
     answers["outcomes.forRun"] = report({ outcomes: [outcome({ note: "October" })] });

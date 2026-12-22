@@ -15,6 +15,8 @@ export const PLACE: Record<FeedStyle, string> = { photo: "a photo and video app"
  * A screen that couldn't be shown keeps its place, and its page is called `missingScreen`, which is how a report knows.
  */
 export const FEED = { list: "/", go: "/ad/own", more: "/own/more", watch: "/own/watch", sound: "/own/watch/sound", slide: "/own/slide/", like: "/own/like", comment: "/own/comment", sent: "/own/comment/sent", share: "/own/share", hide: "/own/hide", profile: "/own/profile", other: "/post/" } as const;
+/** The tested post among the others, wherever it stands in the feed. The scene gives it this class. */
+export const OWN_POST = "article.own";
 export const ARTICLE = { read: "/", go: "/ad/own/", other: "/ad/", more: "/more/" } as const;
 export const PROFILE = { page: "/", more: "/more", link: "/link", follow: "/follow", message: "/message", post: "/post/" } as const;
 export const SCREENS = { first: "/", screen: "/s/", end: "/end" } as const;

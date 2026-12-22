@@ -2,12 +2,12 @@
 // The Visitors tab: filters, and five ways to look at the visitors who match them: replays, a reel of the hardest
 // moments, a wall of quotes, one question to everyone, and printable cards.
 import { useMemo, useState } from "react";
-import { hardest, isComplete, kindOf, quotesOf, title, type Leave, type Mood, type Need, type QuoteKind, type Run, type TaskOutcome, type Visit } from "@climbos/engine";
+import { hardest, isComplete, quotesOf, title, type Leave, type Mood, type Need, type QuoteKind, type Run, type TaskOutcome, type Visit } from "@climbos/engine";
 import { call, refresh, useAct, useData } from "@/lib/call";
 import { useWords } from "@/lib/test-types";
 import { DOLLAR, money, plural, when } from "@/lib/format";
 import { useMac } from "@/lib/mac";
-import { cardOf, cardsHtml } from "@/lib/visitor-cards";
+import { askedOf, cardOf, cardsHtml, type Asked } from "@/lib/visitor-cards";
 import { Button, Copy, cx, Empty, Field, Icon, Notice, Scroll, Select, Waiting } from "@/ui/kit";
 import { ChatJob, queueChat, useChatChoice } from "./chat-app";
 import { spends, useApp, VIEWER_NOTE } from "./app";
@@ -61,7 +61,7 @@ export function VisitorsTab({ run, id, entries: given, visitor, step, go }: { ru
             : mode === "reel" ? <Reel entries={shown} open={openReplay} />
             : mode === "quotes" ? <Quotes entries={shown} open={openReplay} />
             : mode === "ask" ? <AskEveryone uuid={id!} entries={shown} filtered={on > 0} />
-            : <Cards entries={shown} site={run?.setup.subject?.title ?? run?.site?.name ?? (run ? new URL(run.setup.url).hostname : "Visitors")} ad={Boolean((run ?? shown[0]?.run) && kindOf((run ?? shown[0]!.run!).setup).serp)} />}
+            : <Cards entries={shown} site={run?.setup.subject?.title ?? run?.site?.name ?? (run ? new URL(run.setup.url).hostname : "Visitors")} asked={askedOf(run ?? shown[0]?.run)} />}
         </Scroll>}
     </div>
   );
@@ -163,14 +163,14 @@ function AskEveryone({ uuid, entries, filtered }: { uuid: string; entries: Entry
 }
 
 /** A card per visitor, to print or keep. */
-function Cards({ entries, site, ad }: { entries: Entry[]; site: string; /** From a search ad test. */ ad?: boolean }) {
+function Cards({ entries, site, asked }: { entries: Entry[]; site: string; asked: Asked }) {
   const w = useWords();
   const mac = useMac(), visits = entries.map((e) => e.visit);
-  const file = () => { const url = URL.createObjectURL(new Blob([cardsHtml(visits, site, ad)], { type: "text/html" })), a = document.createElement("a"); a.href = url; a.download = `${site} ${w.many}.html`; a.click(); setTimeout(() => URL.revokeObjectURL(url), 1000); };
+  const file = () => { const url = URL.createObjectURL(new Blob([cardsHtml(visits, site, asked)], { type: "text/html" })), a = document.createElement("a"); a.href = url; a.download = `${site} ${w.many}.html`; a.click(); setTimeout(() => URL.revokeObjectURL(url), 1000); };
   const print = () => {
     const frame = document.createElement("iframe");
     frame.style.cssText = "position:fixed;width:0;height:0;border:0;visibility:hidden";
-    frame.srcdoc = cardsHtml(visits, site, ad);
+    frame.srcdoc = cardsHtml(visits, site, asked);
     frame.onload = () => { frame.contentWindow?.print(); setTimeout(() => frame.remove(), 60_000); };
     document.body.append(frame);
   };
@@ -178,7 +178,7 @@ function Cards({ entries, site, ad }: { entries: Entry[]; site: string; /** From
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center gap-2.5"><div className="mr-auto"><h2 className="text-section-title">{w.One} cards</h2><p className="text-meta text-fg-2">Who each {w.one} is, what they did and what they said.</p></div>{!mac && <Button onClick={print}>Print</Button>}<Button icon="arrow-up-from-bracket" onClick={file}>Download</Button></div>
       <div className="grid gap-3 sm:grid-cols-2">
-        {visits.map((v) => { const c = cardOf(v, ad); return (
+        {visits.map((v) => { const c = cardOf(v, asked); return (
           <article key={v.id} className="flex flex-col gap-3 rounded-card border border-line-2 p-4">
             <div className="flex items-center gap-3"><Badge person={v.persona} size={56} /><div className="min-w-0"><h3 className="font-semibold">{c.name}</h3><p className="text-meta text-fg-2">{c.about}</p><p className="text-meta text-fg-2">{[c.device, c.need].filter(Boolean).join(" · ")}</p></div></div>
             {c.situation && <p className="text-meta">{c.situation}</p>}

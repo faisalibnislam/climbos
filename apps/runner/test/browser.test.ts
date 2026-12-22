@@ -1,4 +1,5 @@
-import { differs, type Need } from "@climbos/engine";
+import { differs, OWN_POST, type Need, type Subject } from "@climbos/engine";
+import { feedScene, SCENE_URL } from "@climbos/scenes";
 import type { Browser } from "playwright";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import { auditor } from "../src/audit.ts";
@@ -84,6 +85,24 @@ describe("acting", () => {
       await visit(async (b) => { const m = await sharp((await b.picture()).jpeg).metadata(); expect([m.width, m.height]).toEqual([width, height]); }, { device, need });
     }
   });
+});
+
+test("knows whether the tested post has been on the screen", async () => {
+  const post: Subject = { type: "socialPost", title: "Larkfield", text: "Fresh bread every morning.", files: [], fields: { name: "Larkfield", feed: "short", seed: "one" } };
+  for (const device of ["desktop", "phone"] as const) {
+    const b = await CloudBrowser.open(engine, device, "none", proxy, undefined, null, "en-US", feedScene(post, [], device));
+    try {
+      await b.open(SCENE_URL);
+      const top = await b.run<number>("return document.querySelector(part).getBoundingClientRect().top", { part: OWN_POST }), first = await b.sees(OWN_POST);
+      expect([device, first]).toEqual([device, top! < (await b.state()).view]);
+      let seen = first;
+      for (let n = 0; n < 12 && !seen; n++) { await b.scroll(0.85); seen = await b.sees(OWN_POST); }
+      expect(seen).toBe(true);
+      for (let n = 0; n < 12; n++) await b.scroll(0.85);
+      expect(await b.sees(OWN_POST)).toBe(false);
+      expect(await b.sees("article.nothing")).toBe(false);
+    } finally { await b.close(); }
+  }
 });
 
 describe("guard", () => {

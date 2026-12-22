@@ -42,7 +42,7 @@ export function slidesHtml(run: Run, o: SlideOptions = {}): string {
   }
   if (run.audit && shows("technical")) {
     const score = technical(run.audit), bad = run.audit.checks.filter((c) => c.result === "fail" || (c.result === "warning" && c.weight > 0)).sort((x, y) => (x.result === "fail" ? 0 : 1) - (y.result === "fail" ? 0 : 1) || y.weight - x.weight).slice(0, 6);
-    slide("Technical checks", `${score === null ? "" : `<p class=lead>${whole(score)} of 100${w.serp ? "" : ` on ${plural(run.audit.pages.length, "page")}`}</p>`}${bad.length ? `<ul class=checks>${bad.map((c) => `<li class=${c.result}><b>${e(c.title)}</b> ${e(c.detail)}</li>`).join("")}</ul>` : "<p>Every graded check passed.</p>"}`);
+    slide("Technical checks", `${score === null ? "" : `<p class=lead>${whole(score)} of 100${w.serp || w.scene ? "" : ` on ${plural(run.audit.pages.length, "page")}`}</p>`}${bad.length ? `<ul class=checks>${bad.map((c) => `<li class=${c.result}><b>${e(c.title)}</b> ${e(c.detail)}</li>`).join("")}</ul>` : "<p>Every graded check passed.</p>"}`);
   }
   if (a?.checkWithPeople.length && shows("questions")) slide("Ask real people", `<ul class=works>${a.checkWithPeople.slice(0, 5).map((q) => `<li>${e(q)}</li>`).join("")}</ul>`);
   slide("How this was made", `<p>${method(run, brand).map(e).join(" ")}</p><p class=note>${e(w.caveat ?? "The visitors are simulations. They are good at finding problems and poor at predicting how many real people will sign up or buy.")}</p>`, "small");

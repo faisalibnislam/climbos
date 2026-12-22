@@ -29,11 +29,14 @@ export function said(m: Measure, values: number[]) {
   if (!values.length) return m.none ?? "No visitors";
   return m.rating ? `${(1 + (mean(values) / 100) * 4).toFixed(1)} of 5` : `${values.filter((x) => x === 100).length} of ${values.length}`;
 }
-/** What two measures are called for a search ad, whose searchers were asked about the ad. */
-const AD_TITLES: Record<string, string> = { understood: "Could say what the ad offers", return: "Would click its ads again" };
+const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+/** An ad, a post, a profile and a design are asked about by name, so two measures are called by what was asked. */
 export const measuresFor = (parts: Part[]) => {
   const all = MEASURES.filter((m) => !m.applies || parts.every((p) => m.applies!(p.run)));
-  return parts[0] && reportWords(parts[0].run).serp ? all.map((m) => ({ ...m, title: AD_TITLES[m.id] ?? m.title, none: "Nobody noticed the ad" })) : all;
+  const w = parts[0] && reportWords(parts[0].run);
+  if (!w || !(w.hides || w.scene)) return all;
+  const titles: Record<string, string> = { understood: capital(w.got), return: capital(w.back) };
+  return all.map((m) => ({ ...m, title: titles[m.id] ?? m.title, none: w.hides ? `Nobody noticed the ${w.it}` : `No ${w.many}` }));
 };
 
 /** Audiences against measures, with the number in every cell. `good` is from 0 to 1, for the colour. */

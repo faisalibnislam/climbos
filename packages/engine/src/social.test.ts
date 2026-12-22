@@ -1,7 +1,7 @@
 // What people did in the feed, on the article, on the profile and through the screens, counted from the pages they stood on.
 import { describe, expect, it, test } from "vitest";
 import raw from "../shared/examples.json" with { type: "json" };
-import { bannerActs, bannersShown, bannerSummary, chatSummary, clean, completed, didLine, escapeHtml, executive, feedActs, feedSummary, feedVersus, feedVersusFigures, groupRows, judged, KINDS, missingScreen, noGrade, noticedAd, overview, profileActs, profileSummary, reportHtml, reportWords, scorecard, screenActs, screensMissing, screensSummary, slidesHtml, socialFigures, socialPart, unnoticed, type Act, type Persona, type Run, type Subject, type SubjectFile, type Visit } from "./index.ts";
+import { bannerActs, bannersShown, bannerSummary, chatSummary, clean, completed, didLine, escapeHtml, executive, feedActs, feedSummary, feedVersus, feedVersusFigures, groupRows, judged, KINDS, kindOf, leftBefore, method, missingScreen, noGrade, noticedAd, overview, profileActs, profileSummary, reportHtml, reportWords, scorecard, screenActs, screensMissing, screensSummary, slidesHtml, socialFigures, socialPart, unnoticed, type Act, type Persona, type Run, type Subject, type SubjectFile, type Visit } from "./index.ts";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const base = (raw as any).run as Run, one = completed(base)[0]!, host = "https://scene.climbos.invalid";
@@ -281,5 +281,82 @@ describe("people who never noticed it", () => {
     expect(reportWords(base)).toMatchObject({ left: "Left the site", hides: false, middle: null });
     expect(overview(mixed(post, 4, 0, "/ad/own"))).toContain("tapped through");
     expect(overview(mixed(post, 4, 0))).not.toContain("such as Sign up");
+  });
+});
+
+describe("the exported report", () => {
+  const plain = (html: string) => html.replace(/<style>[\s\S]*?<\/style>/, "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+  const film = (type: "socialAd" | "socialPost", feed: string) => subject(type, { files: [file("a.mp4", "video/mp4")], fields: { feed } });
+  const design = subject("prototype", { files: [file("1.png"), file("2.png")] }), live = subject("prototype", { files: [], link: "https://x.example/p" });
+  const all: [string, Run, string][] = [
+    ["social ad", group(ad, ["/", "/own/like"], ["/"], ["/"]), "In the feed"], ["social post", group(post, ["/", "/own/share"], ["/"], ["/"]), "In the feed"],
+    ["banner", group(subject("banner", { fields: { sizes: "300x250" } }), ["/", "/ad/own/1"], ["/"], ["/"]), "On the article"],
+    ["profile", group(subject("profile"), ["/", "/follow"], ["/"], ["/"]), "On the profile"], ["prototype", group(design, ["/", "/s/2", "/end"], ["/"], ["/"]), "Through the screens"],
+  ];
+  it.each(all)("a %s has its own section, and says what it can't tell once", (_, r, title) => {
+    for (const quick of [false, true]) {
+      const h = reportHtml({ ...r, setup: { ...r.setup, quick } });
+      expect(h).toContain(`<h2>${title}</h2>`);
+      expect(h.split(escapeHtml(kindOf(r.setup).caveat!))).toHaveLength(2);
+      expect(h).not.toMatch(/NaN|undefined/);
+    }
+    expect(reportHtml(r, { parts: ["findings"] })).not.toContain(`<h2>${title}</h2>`);
+  });
+  it("other kinds and a prototype on the open web have no such section", () => {
+    for (const s of [undefined, subject("page"), subject("newsletter"), subject("searchAd"), live]) expect(reportHtml(group(s, ["/"], ["/"], ["/"]))).not.toMatch(/<h2>(?:In the feed|On the article|On the profile|Through the screens)<\/h2>/);
+  });
+  it("words typed in a comment and a file's name are shown and never run", () => {
+    const bad = '"><img src=x onerror=alert(1)>', r = group(ad, ["/", { path: "/own/comment", type: bad }, "/own/comment/sent"], ["/"], ["/"]);
+    expect(reportHtml(r)).toContain(escapeHtml(bad));
+    expect(reportHtml(r)).not.toContain("<img src=x");
+    const lost = group(subject("prototype", { files: [file("1.png"), file(bad)] }), ["/", "/s/2"], ["/"], ["/"]);
+    lost.visits[0]!.steps[1]!.pageTitle = missingScreen(2);
+    expect(reportHtml(lost)).toContain(escapeHtml(bad));
+    expect(reportHtml(lost)).not.toContain("<img src=x");
+  });
+  it("nobody doing anything with it is said to be the finding", () => {
+    expect(plain(reportHtml(group(ad, ["/"], ["/"], ["/"])))).toContain("Nobody tapped, liked or opened it. That is the finding.");
+  });
+  it("counts who left before it was on their screen, only when that was looked at", () => {
+    const r = group(ad, ["/"], ["/"], ["/"], ["/ad/own"]);
+    expect(leftBefore(r)).toBeNull();
+    expect(plain(reportHtml(r))).not.toContain("before reaching");
+    r.visits = r.visits.map((v, i) => ({ ...v, onScreen: i > 0 }));
+    expect(leftBefore(r)).toBe(1);
+    // Someone who never had it on screen can't have noticed it, whatever they say.
+    expect(judged(r)).toHaveLength(3);
+    expect(plain(reportHtml(r))).toContain("1 of 4 viewers left before reaching it.");
+    r.visits = r.visits.map((v) => ({ ...v, onScreen: true }));
+    expect(plain(reportHtml(r))).not.toContain("before reaching");
+    expect(leftBefore(group(subject("banner"), ["/"]))).toBeNull();
+  });
+  it("a picture or a video in a photo or video feed is said to have stood out", () => {
+    const says = "Yours was the only photograph in this feed, so more people may have noticed it here than in a real one.", has = (s: Subject) => plain(reportHtml(group(s, ["/"], ["/"], ["/"]))).includes(says);
+    for (const s of [ad, post, film("socialAd", "video"), film("socialPost", "photo")]) expect(has(s)).toBe(true);
+    for (const s of [subject("socialPost", { files: [] }), subject("socialAd", { fields: { feed: "work" } }), subject("socialPost", { fields: { feed: "short" } }), subject("banner")]) expect(has(s)).toBe(false);
+  });
+  it("says how each type was played", () => {
+    const how = (s: Subject | undefined) => method(group(s, ["/"])).join(" ");
+    expect(how(ad)).toContain("The feed and its other posts are made up");
+    expect(how(ad)).not.toContain("video");
+    expect(how(film("socialAd", "video"))).toContain("The video was shown as still pictures with its captions, not played.");
+    expect(how(subject("banner"))).toContain("The article and its other ads are made up");
+    expect(how(subject("profile"))).toContain("nobody was followed or sent a message");
+    expect(how(design)).toContain("a click anywhere on a screen went to the next one");
+    expect(how(live)).toContain("opened from its share link");
+    for (const s of [ad, post, subject("banner"), subject("profile"), design]) expect(how(s)).not.toContain("nothing was bought");
+  });
+  it("its checks are never called measured pages or part of the grade", () => {
+    for (const [name, r] of all) {
+      const h = reportHtml(r);
+      expect([name, h.includes("Checked by climbOS: ")]).toEqual([name, true]);
+      for (const x of [h, slidesHtml(r)]) expect(x).not.toMatch(/Measured by climbOS on|of 100 on \d|and from measured checks/);
+    }
+    expect(reportHtml(base)).toContain("Measured by climbOS on");
+  });
+  it("a posted comment isn't called a final button", () => {
+    const r = group(ad, ["/", { path: "/own/comment", type: "Hi", stopped: "Post" }], ["/"], ["/"]);
+    expect(overview(r)).toContain("Posted a comment");
+    expect(overview(r)).not.toContain("Pressed a final button");
   });
 });

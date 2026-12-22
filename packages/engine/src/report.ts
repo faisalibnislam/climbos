@@ -6,6 +6,7 @@ import { compare, groupKinds, groupRows, isSmall, needsCaution, technical } from
 import { quickFigures } from "./quick.ts";
 import { inboxPart } from "./inbox.ts";
 import { adPart, noticedAd } from "./ad.ts";
+import { checkedWhat, howPlayed, socialPart } from "./social.ts";
 import { kindOf } from "./kinds/index.ts";
 import { about, addressOf, completed, ids, nameOf, title, viewport, type CheckArea, type Run, type Step, type Visit } from "./types.ts";
 
@@ -71,6 +72,8 @@ export function reportHtml(run: Run, o: ReportOptions = {}): string {
   if (inbox) section("In the inbox", inbox.body, inbox.note);
   const ad = shows("overview") ? adPart(run) : null;
   if (ad) section("On the results page", ad.body, ad.note);
+  const social = shows("overview") ? socialPart(run, o.face) : null;
+  if (social) section(social.heading, social.body, social.note);
   if (a && !quick && shows("findings")) {
     section("Findings", a.findings.length ? a.findings.map((f, i) => {
       const quotes = f.evidence.flatMap((ev) => { const v = visit(ev.visitor), step = v?.steps[ev.step]; return v && step ? [{ v, step }] : []; }), shot = quotes[0] ? picture(quotes[0].step, quotes[0].v, "finding") : "";
@@ -99,12 +102,12 @@ export function reportHtml(run: Run, o: ReportOptions = {}): string {
     return `${h}${still ? `<ol class=steps>${steps}</ol>` : `<details><summary>${plural(v.steps.length, "step")}</summary><ol class=steps>${steps}</ol></details>`}</article>`;
   }).join(""));
   if (run.audit && !quick && shows("technical")) {
-    const score = technical(run.audit), worst = { fail: 0, warning: 1, notChecked: 2, pass: 3 };
+    const score = technical(run.audit), checked = checkedWhat(run), worst = { fail: 0, warning: 1, notChecked: 2, pass: 3 };
     const rows = ids<CheckArea>("check").map((area) => {
       const all = run.audit!.checks.filter((x) => x.area === area).sort((x, y) => worst[x.result] - worst[y.result]);
       return all.length ? `<h3>${e(title("check", area))}</h3><table>${all.map((x) => `<tr><td class="res ${x.result}">${resultWord[x.result]}</td><td><b>${e(x.title)}</b>${x.weight ? "" : " <span class=muted>· Not graded</span>"}<br>${e(x.detail)}${x.examples.length ? `<ul class=examples>${x.examples.map((y) => `<li>${e(y)}</li>`).join("")}</ul>` : ""}</td></tr>`).join("")}</table>` : "";
     }).join("");
-    section("Technical checks", `${squares(run)}${still ? rows : `<details><summary>Every check in words</summary>${rows}</details>`}`, `${w.serp ? `Checked by ${maker}: the ad’s words, the rules for ads and the landing page` : `Measured by ${maker} on ${plural(run.audit.pages.length, "page")}`}, separately from the ${w.many}.${score === null ? "" : ` Technical score: ${whole(score)} of 100.`}`);
+    section("Technical checks", `${squares(run)}${still ? rows : `<details><summary>Every check in words</summary>${rows}</details>`}`, `${checked ? `Checked by ${maker}: ${checked}` : w.serp ? `Checked by ${maker}: the ad’s words, the rules for ads and the landing page` : `Measured by ${maker} on ${plural(run.audit.pages.length, "page")}`}, separately from the ${w.many}.${score === null ? "" : ` Technical score: ${whole(score)} of 100.`}`);
   }
   if (!quick && shows("questions")) b += questions(run) + unsure(run);
   section("How this was made", `<p>${method(run, brand).map(e).join(" ")}</p>`);
@@ -122,7 +125,7 @@ export function method(run: Run, brand?: Brand | null): string[] {
   return [
     `${completed(run).length} of ${run.visits.length} ${w.many} finished.`,
     brand ? `AI models played the ${w.many} and wrote the analysis.` : `${app} played the ${w.many}, and ${chatApp(run.setup.reportModel) ?? "Claude"} wrote the analysis.`,
-    inbox ? `The inbox ran in Safari’s engine. ${maker} stopped every Send button, so no email was sent.` : w.serp ? "The results page ran in Safari’s engine, with other ads and results that are made up. No real search was made and no real ad was clicked." : `Pages ran in Safari’s engine. ${maker} stopped every final button, so nothing was bought, sent or signed up for.`,
+    inbox ? `The inbox ran in Safari’s engine. ${maker} stopped every Send button, so no email was sent.` : w.serp ? "The results page ran in Safari’s engine, with other ads and results that are made up. No real search was made and no real ad was clicked." : howPlayed(run, maker) ?? `Pages ran in Safari’s engine. ${maker} stopped every final button, so nothing was bought, sent or signed up for.`,
     "Their pictures are portraits made by AI, not photos of real people.",
     ...(run.setup.ownLanguage ? [`${w.People} thought in their own languages. Their words are shown in English, with the original beside each step.`] : []),
     ...(run.setup.quick ? [`This was a quick check. Three ${w.many} find the obvious problems and miss others.`] : []),

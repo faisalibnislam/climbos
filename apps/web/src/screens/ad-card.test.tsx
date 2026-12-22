@@ -2,7 +2,7 @@
 import { describe, expect, test, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { headlineTable, overview, type Run, type Visit } from "@climbos/engine";
-import { cardOf, cardsHtml } from "@/lib/visitor-cards";
+import { askedOf, cardOf, cardsHtml } from "@/lib/visitor-cards";
 import { findingsOf, matrix, type Part } from "@/lib/study";
 import { studySummary } from "@/lib/study-summary";
 import { studyHtml } from "@/server/study-html";
@@ -43,11 +43,11 @@ describe("the rest of the report, when some never noticed the ad", () => {
     expect(text(renderToStaticMarkup(<Technical run={example.run} place="cloud" />))).toContain("Only the accessibility checks count toward the grade.");
   });
   test("a searcher's card is about the ad, without marks from someone who missed it", () => {
-    const [saw, , , missed] = missing().visits;
-    expect(cardOf(saw!, true).ratings).toContain("would click its ads again");
-    expect(cardOf(missed!, true).ratings).toBe("Didn’t notice the ad.");
-    expect(cardOf(saw!, true).said.map(([k]) => k)).toContain("What the ad offers");
-    expect(text(cardsHtml([saw!, missed!], "Larkfield", true).replace(/<style>[\s\S]*<\/style>/, ""))).not.toMatch(/visitor|the site/i);
+    const [saw, , , missed] = missing().visits, asked = askedOf(missing());
+    expect(cardOf(saw!, asked).ratings).toContain("would click its ads again");
+    expect(cardOf(missed!, asked).ratings).toBe("Didn’t notice the ad.");
+    expect(cardOf(saw!, asked).said.map(([k]) => k)).toContain("What the ad offers");
+    expect(text(cardsHtml([saw!, missed!], "Larkfield", asked).replace(/<style>[\s\S]*<\/style>/, ""))).not.toMatch(/visitor|the site/i);
     expect(cardOf(saw!).said.map(([k]) => k)).toContain("Thought the site was for");
   });
   test("a test of several audiences counts only those who noticed it", () => {

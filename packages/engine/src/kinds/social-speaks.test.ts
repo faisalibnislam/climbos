@@ -98,3 +98,25 @@ describe("the export", () => {
     expect(html).toContain(E.escapeHtml(E.KINDS.socialAd!.caveat!));
   });
 });
+
+describe("whether a post was ever on someone's screen", () => {
+  const leave = { action: "leave", comment: "Enough", count: 1, issue: "", leave_reason: "satisfied", mood: "bored", target: "", text: "", x: 0, y: 0 }, down = { ...leave, action: "scroll_down", leave_reason: "not_leaving" };
+  /** Plays one viewer who does `acts`. `seen` is what the screen answers each time it is asked. */
+  const played = async (s: E.Subject | undefined, acts: object[], seen?: boolean[]) => {
+    const looked: string[] = [], one = run.visits.find((v) => v.interview)!;
+    let n = 0;
+    const brain: E.Brain = { send: async (r) => { const act = acts[n++]; return { content: [{ type: "tool_use", id: `t${n}`, name: act ? "act" : "interview", input: act ?? { ...one.interview, noticed: true } }] as unknown as E.Block[], stopReason: "end_turn", usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }, model: r.model }; } };
+    const browsers: E.Browsers = async (device) => ({
+      device, crashed: false, open: async () => 1, picture: async () => ({ jpeg: new Uint8Array([1]), grey: new Uint8Array(1) }), state: async () => ({ url: `${scene}/`, title: "Feed", y: 0, height: 1, view: 1, textLength: 1 }), scroll: async () => {},
+      settle: async () => 0, takeEvents: () => ({ stopped: null, dialog: null, loadError: null }), close: async () => {}, ...(seen ? { sees: async (part: string) => { looked.push(part); return seen.shift()!; } } : {}),
+    }) as unknown as E.Browser;
+    const v = await E.playVisit({ ...one, steps: [] }, { setup: { ...run.setup, ownLanguage: false, condition: undefined, goal: undefined, subject: s }, brain, browsers, signal, save: async () => {}, update: () => {} });
+    return { at: v.onScreen, looked };
+  };
+  it("is looked at on every screen until it was there, in a feed only", async () => {
+    expect(await played(subject("socialAd"), [down, down, leave], [false, true])).toEqual({ at: true, looked: [E.OWN_POST, E.OWN_POST] });
+    expect((await played(subject("socialPost"), [down, leave], [false, false])).at).toBe(false);
+    expect((await played(subject("socialPost"), [leave])).at).toBeUndefined();
+    for (const s of [undefined, subject("banner"), subject("profile"), subject("searchAd")]) expect(await played(s, [leave], [true])).toEqual({ at: undefined, looked: [] });
+  });
+});

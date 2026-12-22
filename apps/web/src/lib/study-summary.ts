@@ -6,17 +6,18 @@ const SEVERITY: Record<Severity, number> = { critical: 4, high: 3, medium: 2, lo
 const EFFORT: Record<Effort, number> = { small: 1, medium: 2, large: 3 };
 export const shareOf = (m: MergedFinding) => ({ hit: m.reach.reduce((t, r) => t + r.hit, 0), of: m.reach.reduce((t, r) => t + r.of, 0) });
 
-/** Who the people are and what they could do, for the last line. In a search ad test it counts only those who noticed the ad. */
+/** Who the people are and what they could do, for the last line. When an ad or a post could go unnoticed, it counts only those who noticed it. */
 function wordsFor(parts: Part[]) {
   const w = reportWords(parts[0]!.run);
-  return w.serp ? { who: w.People, noticed: parts.reduce((t, p) => t + judged(p.run).length, 0), got: w.got, again: w.back } : { who: "Visitors", noticed: null, got: "understood what the site is for", again: "would come back" };
+  if (!w.hides && !w.scene) return { who: "Visitors", noticed: null, got: "understood what the site is for", again: "would come back", it: w.it };
+  return { who: w.People, noticed: w.hides ? parts.reduce((t, p) => t + judged(p.run).length, 0) : null, got: w.got, again: w.back, it: w.it };
 }
 
-/** What the people did, in one or two sentences. When nobody noticed the ad, nothing is counted out of them. */
-function lineOf(p: { of: number; understood: number; friction: number; back: number; noticed: number | null; got: string; again: string }) {
+/** What the people did, in one or two sentences. When nobody noticed the ad or post, nothing is counted out of them. */
+function lineOf(p: { of: number; understood: number; friction: number; back: number; noticed: number | null; got: string; again: string; it: string }) {
   const hard = "left because something was hard";
   if (p.noticed === null) return `${p.understood} of ${p.of} ${p.got}, ${p.friction} ${hard}, and ${p.back} ${p.again}.`;
-  return `${p.noticed ? `${p.understood} of the ${p.noticed} who noticed it ${p.got}, and ${p.back} ${p.again}.` : "Nobody noticed the ad."} ${p.friction} of all ${p.of} ${hard}.`;
+  return `${p.noticed ? `${p.understood} of the ${p.noticed} who noticed it ${p.got}, and ${p.back} ${p.again}.` : `Nobody noticed the ${p.it}.`} ${p.friction} of all ${p.of} ${hard}.`;
 }
 
 export function studySummary(parts: Part[], merged: MergedFinding[]) {

@@ -1,7 +1,7 @@
 "use client";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
-import { adSummary, chatApp, checks as squares, colorsOn, CONTEXT, completed, describe, faceUrl, figureCss, overview, groupKinds, inboxSummary, reportWords, groupRows, ids, isComplete, isFriction, isSmall, needsCaution, noGrade, noticedAd, one, scorecard, stats, technical, why, title, whole, about as summary, type Check, type CheckArea, type Finding, type GroupKind, type Run, type Severity, type Visit, characterTag, unsureNote } from "@climbos/engine";
+import { adSummary, chatApp, checkedWhat, checks as squares, colorsOn, CONTEXT, completed, describe, faceUrl, figureCss, overview, groupKinds, inboxSummary, mainAct, reportWords, groupRows, ids, isComplete, isFriction, isSmall, needsCaution, noGrade, noticedAd, one, scorecard, stats, technical, why, title, whole, about as summary, type Check, type CheckArea, type Finding, type GroupKind, type Run, type Severity, type Visit, characterTag, unsureNote } from "@climbos/engine";
 import { call, refresh, useAct, useData } from "@/lib/call";
 import { download as fetchFile } from "@/lib/download";
 import { plural, when } from "@/lib/format";
@@ -24,6 +24,7 @@ import { ExportSheet, ShareParts } from "./report-sharing";
 import { Badge } from "./visitors";
 import { CharacterTag } from "./character-tag";
 import { RealResults } from "./real-results";
+import { SocialCard } from "./social-card";
 import { SeenFor, SeenNote } from "./seen-tag";
 import { InboxCard } from "./inbox-card";
 import { AdCard } from "./ad-card";
@@ -146,9 +147,9 @@ function Overview({ run, id: uuid, info, go }: { run: Run; id: string; info: Sto
   );
 }
 
-/** The overview's charts, with the site's grade over time and benchmarks after the five-line summary. An email test's inbox card or a search ad test's results-page card comes next, or right after the verdict in a quick check. */
+/** The overview's charts, with the site's grade over time and benchmarks after the five-line summary. An email test's inbox card, a search ad test's results-page card or the card of a feed, article, profile or design comes next, or right after the verdict in a quick check. */
 function Parts({ html, run, info }: { html: string; run: Run; info: Stored }) {
-  const [head, rest] = html.split(CONTEXT), card = inboxSummary(run) ? <InboxCard run={run} /> : adSummary(run) && <AdCard run={run} />;
+  const [head, rest] = html.split(CONTEXT), card = inboxSummary(run) ? <InboxCard run={run} /> : adSummary(run) ? <AdCard run={run} /> : mainAct(run) && <SocialCard run={run} />;
   if (rest !== undefined) return <><Chart html={`${head}</div>`} /><SiteContext run={run} info={info} />{card}<Chart html={`<div class=rf>${rest}`} /></>;
   const end = html.indexOf("</header>"), cut = end + "</header>".length;
   return card && end >= 0 ? <><Chart html={`${html.slice(0, cut)}</div>`} />{card}<Chart html={`<div class=rf>${html.slice(cut)}`} /></> : <Chart html={html} />;
@@ -241,7 +242,7 @@ export function Replay({ run, id, visitor, step, go, entries, only }: { run?: Ru
             {s.stoppedAt && <p className="flex gap-2 text-fg-2"><Icon name="hand" size={14} className="mt-0.5" />climbOS stopped “{s.stoppedAt}” before anything was sent.</p>}
             <p className="truncate text-meta text-fg-3">{s.url}</p>
           </div>
-          <Answers visit={v} ad={owner && reportWords(owner).serp} />
+          <Answers visit={v} of={owner} />
           <Ask key={e.key} id={uuid} visit={v} />
         </div>
       </div>
@@ -261,12 +262,13 @@ function StepMarks({ marks, count, at, pick }: { marks: ReturnType<typeof useSte
     </div>
   );
 }
-function Answers({ visit: v, ad }: { visit: Visit; /** The questions were about a search ad. */ ad?: boolean }) {
-  const a = v.interview;
+function Answers({ visit: v, of }: { visit: Visit; /** The test the questions were about. */ of?: Run }) {
+  const a = v.interview, w = of && reportWords(of), missed = Boolean(w?.hides && !noticedAd(v));
   if (!a) return null;
-  const rows: [string, string][] = [[ad ? "What the ad offers" : "What the site is for", a.purpose], ...(ad && !noticedAd(v) ? [["Noticed the ad", "No"] as [string, string]] : []), ["Ratings", `Clarity ${a.clarity} · Ease ${a.ease} · Trust ${a.trust} · ${ad ? "Would click its ads again" : "Would return"} ${a.would_return}, out of 5`], ["Would act", title("intent", a.intent)], ["Best", a.best], ["Worst", a.worst], ["Trust", a.trust_reason], ["Confusing words", a.confusing_words.join(", ")], ["Would change", a.one_change], ["Left", title("leave", v.leaveReason)]];
-  // Someone who never noticed the ad didn't judge it.
-  const empty = ad && !noticedAd(v) ? ["Ratings", "Would act", "Trust"] : [];
+  const about = w?.hides ? (w.it === "ad" ? "What the ad offers" : "What the post was for") : `What the ${w?.scene ? w.thing : "site"} is for`;
+  const rows: [string, string][] = [[about, a.purpose], ...(missed ? [[`Noticed the ${w!.it}`, "No"] as [string, string]] : []), ["Ratings", `Clarity ${a.clarity} · Ease ${a.ease} · Trust ${a.trust} · ${w?.hides || w?.scene ? w.again : "Would return"} ${a.would_return}, out of 5`], ["Would act", title("intent", a.intent)], ["Best", a.best], ["Worst", a.worst], ["Trust", a.trust_reason], ["Confusing words", a.confusing_words.join(", ")], ["Would change", a.one_change], ["Left", title("leave", v.leaveReason)]];
+  // Someone who never noticed the ad or post didn't judge it.
+  const empty = missed ? ["Ratings", "Would act", "Trust"] : [];
   return <div className="pt-2"><Section heading="After the visit"><dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2">{rows.filter(([k, x]) => x && !empty.includes(k)).map(([k, x]) => <div key={k} className="contents"><dt className="text-fg-2">{k}</dt><dd>{x}</dd></div>)}</dl></Section></div>;
 }
 
@@ -274,14 +276,14 @@ const head = "border-b border-line-2 pb-2 text-meta font-medium text-fg-2";
 const groupName = (k: GroupKind) => (k === "audience" ? "Audience" : title("group", k));
 /** In a combined report `kinds` starts with "audience", and `named` keeps the audiences in their order. */
 export function Groups({ run, kinds = groupKinds, named }: { run: Run; kinds?: GroupKind[]; named?: string[] }) {
-  const w = wordsOf(run.setup), ad = reportWords(run).serp, [kind, setKind] = useState<GroupKind>(kinds[0]!), rows = groupRows(kind, run, kind === "audience" ? named : undefined), notes = run.analysis?.groupNotes ?? [];
+  const w = wordsOf(run.setup), { hides, it } = reportWords(run), [kind, setKind] = useState<GroupKind>(kinds[0]!), rows = groupRows(kind, run, kind === "audience" ? named : undefined), notes = run.analysis?.groupNotes ?? [];
   return (
     <div className="flex flex-col gap-5">
       {notes.length > 0 && <Section heading="Differences that stood out"><ul className="flex flex-col gap-2">{notes.map((n) => <Point key={n} icon="arrow-right-arrow-left">{n}</Point>)}</ul></Section>}
       <div className="flex items-center gap-2.5"><span className="text-fg-2">Compare by</span><Select label="Compare by" value={kind} options={kinds} title={groupName} onChange={setKind} /></div>
-      <div className="overflow-x-auto rounded-card border border-line-2 p-4"><table className="w-full tabular-nums"><thead><tr><th className={cx(head, "text-left")}>{groupName(kind)}</th>{[w.Many, ...(ad ? ["Noticed the ad", "Could say what it offers"] : ["Understood"]), "Problem exits", "Clarity", "Ease", "Trust"].map((h) => <th key={h} className={cx(head, "pl-4.5 text-right")}>{h}</th>)}</tr></thead>
-        <tbody>{rows.map((r) => <tr key={r.name} className={cx("[&>td]:pt-2", isSmall(r) && "text-fg-2")}><td>{r.name}</td>{[r.count, ...(ad ? [r.noticed] : []), r.understood, r.friction, ...[r.clarity, r.ease, r.trust].map((x) => (r.noticed === 0 ? "–" : one(x)))].map((v, n) => <td key={n} className="text-right">{v}</td>)}</tr>)}</tbody></table></div>
-      <div className="flex flex-col gap-1 text-meta text-fg-2"><p>Ratings are out of 5{ad && " and come only from searchers who noticed the ad"}. Problem exits are {w.many} who left because something was hard, slow or broken.</p>{rows.some(isSmall) && <p>{ad ? "In gray rows, fewer than 3 noticed the ad." : `Gray rows have one or two ${w.many}.`} They describe those individuals, not a group.</p>}{needsCaution(kind) && <p>Read this one with care: differences here can come from the AI model’s assumptions about people.</p>}</div>
+      <div className="overflow-x-auto rounded-card border border-line-2 p-4"><table className="w-full tabular-nums"><thead><tr><th className={cx(head, "text-left")}>{groupName(kind)}</th>{[w.Many, ...(hides ? [`Noticed the ${it}`, `Could say what it ${it === "ad" ? "offers" : "was for"}`] : ["Understood"]), "Problem exits", "Clarity", "Ease", "Trust"].map((h) => <th key={h} className={cx(head, "pl-4.5 text-right")}>{h}</th>)}</tr></thead>
+        <tbody>{rows.map((r) => <tr key={r.name} className={cx("[&>td]:pt-2", isSmall(r) && "text-fg-2")}><td>{r.name}</td>{[r.count, ...(hides ? [r.noticed] : []), r.understood, r.friction, ...[r.clarity, r.ease, r.trust].map((x) => (r.noticed === 0 ? "–" : one(x)))].map((v, n) => <td key={n} className="text-right">{v}</td>)}</tr>)}</tbody></table></div>
+      <div className="flex flex-col gap-1 text-meta text-fg-2"><p>Ratings are out of 5{hides && ` and come only from ${w.many} who noticed the ${it}`}. Problem exits are {w.many} who left because something was hard, slow or broken.</p>{rows.some(isSmall) && <p>{hides ? `In gray rows, fewer than 3 noticed the ${it}.` : `Gray rows have one or two ${w.many}.`} They describe those individuals, not a group.</p>}{needsCaution(kind) && <p>Read this one with care: differences here can come from the AI model’s assumptions about people.</p>}</div>
       {kinds.length > 1 && <GroupsExtra run={run} kinds={kinds} named={named} />}
     </div>
   );
@@ -289,11 +291,11 @@ export function Groups({ run, kinds = groupKinds, named }: { run: Run; kinds?: G
 
 const results: Record<Check["result"], [IconName, string, string]> = { pass: ["circle-check", "text-sage", "Pass"], warning: ["circle-exclamation", "text-amber", "Could be better"], fail: ["circle-xmark", "text-red", "Problem"], notChecked: ["circle-minus", "text-fg-3", "Not checked"] };
 export function Technical({ run, place, uuid }: { run: Run; place: string; /** Shows the site's check history. */ uuid?: string }) {
-  const a = run.audit, score = a ? technical(a) : null;
+  const a = run.audit, score = a ? technical(a) : null, checked = checkedWhat(run) ?? (reportWords(run).serp ? "the ad’s words, the rules for ads and the landing page" : null);
   if (!a) return <Empty icon="circle-minus" title="No technical checks" />;
   return (
     <div className="flex flex-col gap-6">
-      <p className="text-fg-2">{reportWords(run).serp ? "Checked by climbOS: the ad’s words, the rules for ads and the landing page." : `Measured by climbOS on ${plural(a.pages.length, "page")} with Safari’s engine, from ${place === "mac" ? "a Mac" : "a server in the United States"}.`}{score !== null && ` Technical score: ${whole(score)} of 100. ${reportWords(run).serp ? "These checks don’t count toward the grade." : "Only the accessibility checks count toward the grade."}`}</p>
+      <p className="text-fg-2">{checked ? `Checked by climbOS: ${checked}.` : `Measured by climbOS on ${plural(a.pages.length, "page")} with Safari’s engine, from ${place === "mac" ? "a Mac" : "a server in the United States"}.`}{score !== null && ` Technical score: ${whole(score)} of 100. ${checked ? "These checks don’t count toward the grade." : "Only the accessibility checks count toward the grade."}`}</p>
       <div className="rounded-card border border-line-2 p-4"><Chart html={`<div class=rf>${squares(run)}</div>`} /></div>
       {ids<CheckArea>("check").map((area) => { const checks = a.checks.filter((c) => c.area === area); return checks.length > 0 && <Card key={area} title={title("check", area)}>{checks.map((c) => { const [icon, color, word] = results[c.result]; return <Pad key={c.id} className="flex items-start gap-2.5"><Icon name={icon} label={word} className={cx("mt-0.5", color)} /><div className="min-w-0"><p className="font-semibold">{c.title}{c.weight === 0 && <span className="font-normal text-fg-3"> · Not graded</span>}</p><p className="text-fg-2">{c.detail}</p>{c.examples.length > 0 && <details className="group pt-1"><summary className="flex w-fit list-none items-center gap-1.5 rounded-tiny text-sage [&::-webkit-details-marker]:hidden"><Icon name="chevron-right" size={9} className="transition-transform group-open:rotate-90" />Examples</summary><ul className="flex flex-col gap-1 pt-1 text-meta text-fg-2">{c.examples.map((x) => <li key={x} className="line-clamp-3 break-all">{x}</li>)}</ul></details>}</div></Pad>; })}</Card>; })}
       <TechnicalExtra run={run} uuid={uuid} />

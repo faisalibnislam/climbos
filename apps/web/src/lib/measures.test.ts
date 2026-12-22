@@ -13,6 +13,11 @@ describe("the measures of each type", () => {
     expect(measuresFor("newsletter", 0)).toEqual(["openRate", "clickRate", "other"]);
     expect(measuresFor("coldEmail", 0)).toEqual(["openRate", "replyRate", "clickRate", "other"]);
     expect(measuresFor("searchAd", 0)).toEqual(["clickRate", "conversionRate", "other"]);
+    expect(measuresFor("socialAd", 0)).toEqual(["clickRate", "engagementRate", "conversionRate", "other"]);
+    expect(measuresFor("socialPost", 0)).toEqual(["engagementRate", "clickRate", "other"]);
+    expect(measuresFor("banner", 0)).toEqual(["clickRate", "other"]);
+    expect(measuresFor("profile", 0)).toEqual(["other"]);
+    expect(measuresFor("prototype", 2)).toEqual(["winner", "other"]);
   });
   test("a winner comes first, and only with sides to choose between", () => {
     expect(measuresFor("searchAd", 3)[0]).toBe("winner");
@@ -24,6 +29,7 @@ describe("the measures of each type", () => {
     expect(measureName("clickRate", "newsletter")).toBe("Click rate");
     expect(measureName("winner", "searchAd")).toBe("Which side won");
     expect(measureName("engagementRate", "socialPost")).toBe("Engagement rate");
+    expect((["socialAd", "banner", "socialPost"] as const).map((t) => measureName("clickRate", t))).toEqual(["Click-through rate", "Click-through rate", "Click rate"]);
   });
 });
 
@@ -36,6 +42,14 @@ describe("what the simulated people did, beside a real rate", () => {
     expect(simLine("clickRate", mail, words("newsletter"))).toMatch(/2 of 8 \w+ clicked a link\.$/);
     expect(simLine("replyRate", mail, words("coldEmail"))).toMatch(/1 of 8 \w+ replied\.$/);
     expect(simLine("clickRate", { ...ad, people: 1, clicked: 1 }, words("searchAd"))).toBe("In this test, 1 of 1 searcher clicked the ad.");
+  });
+  test("a feed and an article have their own words", () => {
+    const feed = { people: 10, clicked: 2, engaged: 3, acted: 1 };
+    for (const type of ["socialAd", "socialPost"] as const) {
+      expect(simLine("engagementRate", feed, words(type))).toBe("In this test, 3 of 10 viewers liked, commented or shared.");
+      expect(simLine("clickRate", feed, words(type))).toBe("In this test, 2 of 10 viewers tapped through.");
+    }
+    expect(simLine("clickRate", { people: 10, clicked: 2, acted: 1 }, words("banner"))).toBe("In this test, 2 of 10 readers clicked a banner.");
   });
   test("is nothing without that count", () => {
     expect(simLine("openRate", ad, words("searchAd"))).toBeNull();

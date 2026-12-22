@@ -46,9 +46,9 @@ function TwoWay({ run, kinds, named }: { run: Run; kinds: GroupKind[]; named?: s
 
 const STEP = 5, LOW = 10;
 function HighLow({ run }: { run: Run }) {
-  const w = wordsOf(run.setup), ad = reportWords(run).serp, sure = (t: Tally) => t.noticed ?? t.count;
+  const w = wordsOf(run.setup), { hides, it } = reportWords(run), sure = (t: Tally) => t.noticed ?? t.count;
   const [trait, setTrait] = useState<Trait>("patience"), [at, setAt] = useState(50), { low, high } = useMemo(() => split(run, trait, at), [run, trait, at]);
-  const row = (label: string, t: Tally) => <tr className={cx("[&>td]:pt-2", sure(t) < FEW && "text-fg-2")}><td>{label}</td>{[t.count, ...(ad ? [t.noticed] : []), t.understood, t.friction, percent(t.friction, t.count), sure(t) ? one(t.clarity) : "–", sure(t) ? one(t.ease) : "–", sure(t) ? one(t.trust) : "–"].map((v, n) => <td key={n} className="pl-4.5 text-right">{v}</td>)}</tr>;
+  const row = (label: string, t: Tally) => <tr className={cx("[&>td]:pt-2", sure(t) < FEW && "text-fg-2")}><td>{label}</td>{[t.count, ...(hides ? [t.noticed] : []), t.understood, t.friction, percent(t.friction, t.count), sure(t) ? one(t.clarity) : "–", sure(t) ? one(t.ease) : "–", sure(t) ? one(t.trust) : "–"].map((v, n) => <td key={n} className="pl-4.5 text-right">{v}</td>)}</tr>;
   return (
     <section className="flex flex-col gap-3">
       <Heading title="High against low" note={`Split ${w.many} on one trait, from 0 to 100, and compare the two sides.`} />
@@ -56,9 +56,9 @@ function HighLow({ run }: { run: Run }) {
         <Select label="Trait" value={trait} options={TRAITS} title={(t) => TRAIT_NAMES[t]} onChange={setTrait} />
         <div className="flex min-w-60 flex-1 items-center gap-3"><span className="text-fg-2">Split at</span><Slider label="Split at" value={(at - LOW) / STEP} max={(90 - LOW) / STEP} valueText={String(at)} onChange={(n) => setAt(LOW + n * STEP)} className="flex-1" /><span className="w-8 text-right tabular-nums">{at}</span></div>
       </div>
-      <div className="overflow-x-auto rounded-card border border-line-2 p-4"><table className="w-full tabular-nums"><thead><tr><th className={cx(head, "text-left")}>{TRAIT_NAMES[trait]}</th>{[w.Many, ...(ad ? ["Noticed the ad", "Could say what it offers"] : ["Understood"]), "Problem exits", "Share", "Clarity", "Ease", "Trust"].map((h) => <th key={h} className={cx(head, "pl-4.5 text-right")}>{h}</th>)}</tr></thead>
+      <div className="overflow-x-auto rounded-card border border-line-2 p-4"><table className="w-full tabular-nums"><thead><tr><th className={cx(head, "text-left")}>{TRAIT_NAMES[trait]}</th>{[w.Many, ...(hides ? [`Noticed the ${it}`, `Could say what it ${it === "ad" ? "offers" : "was for"}`] : ["Understood"]), "Problem exits", "Share", "Clarity", "Ease", "Trust"].map((h) => <th key={h} className={cx(head, "pl-4.5 text-right")}>{h}</th>)}</tr></thead>
         <tbody>{row(`Below ${at}`, low)}{row(`${at} and above`, high)}</tbody></table></div>
-      <p className="text-meta text-fg-2">Ratings are out of 5{ad && " and come only from searchers who noticed the ad"}.{(sure(low) < FEW || sure(high) < FEW) ? ` One side has fewer than ${FEW} ${w.many}${ad ? " who noticed the ad" : ""}, so it describes individuals.` : ""} The traits are the ones each {w.one} was given, not measured.</p>
+      <p className="text-meta text-fg-2">Ratings are out of 5{hides && ` and come only from ${w.many} who noticed the ${it}`}.{(sure(low) < FEW || sure(high) < FEW) ? ` One side has fewer than ${FEW} ${w.many}${hides ? ` who noticed the ${it}` : ""}, so it describes individuals.` : ""} The traits are the ones each {w.one} was given, not measured.</p>
     </section>
   );
 }

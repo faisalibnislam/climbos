@@ -30,12 +30,18 @@ const ACTION_ICON: Partial<Record<Act["action"], IconName>> = { click: "arrow-po
 
 /** What the screen calls the steps and counts of each type of test. `doing` finishes "still …". */
 const EMAIL_WORDS = { steps: ["Reading the email", "Reasons to read", "In the inbox"], seen: "Screens seen", now: "In the inbox now", arriving: "Opening the inbox.", left: "Left the inbox", doing: "reading" };
+const FEED_WORDS = { steps: ["Checking the post", "Reasons to scroll", "In the feed"], seen: "Screens seen", now: "In the feed now", arriving: "Opening the feed.", left: "Left the feed", doing: "scrolling" };
 const WEBSITE_WORDS = { steps: ["Reading the website", "Reasons to visit", "Visiting"], seen: "Pages seen", now: "Browsing now", arriving: "Arriving at the website.", left: "Left the website", doing: "browsing" };
 const LIVE_WORDS: Partial<Record<SubjectType, typeof WEBSITE_WORDS>> = {
   website: WEBSITE_WORDS,
   page: { steps: ["Reading the page", "Reasons to read", "Reading"], seen: "Screens seen", now: "Reading now", arriving: "Opening the page.", left: "Left the page", doing: "reading" },
   newsletter: EMAIL_WORDS, coldEmail: EMAIL_WORDS,
   searchAd: { steps: ["Checking the ad", "Reasons to search", "Searching"], seen: "Pages seen", now: "Searching now", arriving: "Opening the results page.", left: "Left the results page", doing: "searching" },
+  socialAd: { ...FEED_WORDS, steps: ["Checking the ad", ...FEED_WORDS.steps.slice(1)] },
+  socialPost: FEED_WORDS,
+  banner: { steps: ["Checking the banners", "Reasons to read", "On the article"], seen: "Pages seen", now: "Reading now", arriving: "Opening the article.", left: "Left the article", doing: "reading" },
+  profile: { steps: ["Checking the profile", "Reasons to look", "On the profile"], seen: "Pages seen", now: "On the profile now", arriving: "Opening the profile.", left: "Left the profile", doing: "looking around" },
+  prototype: { steps: ["Checking the prototype", "Reasons to try it", "Trying it"], seen: "Screens seen", now: "Trying it now", arriving: "Opening the prototype.", left: "Left the prototype", doing: "trying it" },
 };
 export const liveWords = (setup: Pick<Setup, "subject">) => LIVE_WORDS[kindOf(setup as Setup).type] ?? WEBSITE_WORDS;
 /** What the runner says it is doing. Its fixed texts are a website's, so a test of something else puts them in its own words. */

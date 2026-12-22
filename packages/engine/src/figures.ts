@@ -30,6 +30,10 @@ export const reportWords = (run: Run) => {
     inbox: Boolean(k.inbox),
     /** Met on a results page, where the one stopped button is the search button. */
     serp: Boolean(k.serp),
+    /** Met in a scene of its own: a feed, an article, a profile or a design's screens. Its checks read what was uploaded, and measure no page. */
+    scene: Boolean(k.scene),
+    /** What the one stopped button in the scene is called, once pressed. */
+    pressed: k.inbox ? "Pressed Send" : k.serp ? "Pressed Search" : feed ? "Posted a comment" : "Pressed a final button",
     /** Kept from its readers until the visit is over, so some may never have noticed it, and what it is called: the ad or the post. */
     hides: it !== null, it: it ?? "ad",
     /** How to read the marks when some never noticed the ad. A test from before that was asked can only say that a 3 may mean it. */
@@ -162,7 +166,7 @@ function journeys(run: Run, still: boolean, from?: FaceSource) {
   const done = completed(run).filter((v) => v.steps.length), most = Math.max(1, ...done.map((v) => v.steps.length)), w = reportWords(run), site = w.site;
   if (!done.length) return "";
   const rows = done.map((v) => journey(v, most, still, from, w.left)), more = rows.slice(12);
-  const key = `<ul class=rf-key><li>${mark("good")}Interested or delighted</li><li>${mark("mid")}Neutral</li><li>${mark("bad")}Confused, annoyed, bored or suspicious</li>${done.some((v) => v.steps.some((s) => s.nothingHappened)) ? "<li><i class=rf-dead>×</i>A click that did nothing</li>" : ""}${done.some((v) => v.steps.some((s) => s.stoppedAt != null)) ? `<li><span class=rf-bead>${mark("good")}<i class=rf-flag></i></span>${w.inbox ? "Pressed Send" : w.serp ? "Pressed Search" : "Pressed a final button"}</li>` : ""}</ul>`;
+  const key = `<ul class=rf-key><li>${mark("good")}Interested or delighted</li><li>${mark("mid")}Neutral</li><li>${mark("bad")}Confused, annoyed, bored or suspicious</li>${done.some((v) => v.steps.some((s) => s.nothingHappened)) ? "<li><i class=rf-dead>×</i>A click that did nothing</li>" : ""}${done.some((v) => v.steps.some((s) => s.stoppedAt != null)) ? `<li><span class=rf-bead>${mark("good")}<i class=rf-flag></i></span>${w.pressed}</li>` : ""}</ul>`;
   return block(site ? "How each visit went" : `How each ${w.one} got on`, `Left to right, one mark for each action. The line climbs when the ${w.one} likes what they see and drops when something goes wrong.${still ? "" : " Point at a mark to read what they thought, or click it to see the step."}`,
     `${key}<div class="rf-journeys${most > 22 ? " rf-tight" : ""}">${rows.slice(0, 12).join("")}${more.length ? (still ? more.join("") : `<details><summary>${plural(more.length, site ? "more visit" : `more ${w.one}`)}</summary>${more.join("")}</details>`) : ""}</div>`);
 }
@@ -198,7 +202,7 @@ function grades(run: Run) {
   const card = scorecard(run);
   if (!card) return "";
   const zones = `<span class=rf-zones aria-hidden=true><i style="flex:60"></i><i style="flex:10"></i><i style="flex:10"></i><i style="flex:10"></i><i style="flex:10"></i></span>`;
-  return block("Grades", `Counted from what ${reportWords(run).many} did and said${reportWords(run).serp ? "" : ", and from measured checks"}.`, `<div class=rf-grades><div class=rf-axis aria-hidden=true><span></span><span class=rf-letters>${[["F", 60], ["D", 10], ["C", 10], ["B", 10], ["A", 10]].map(([l, w]) => `<i style="flex:${w}">${l}</i>`).join("")}</span><span></span></div>${card.scores.map((s) => `<div><span class=rf-name><b>${e(s.title)}</b><small>${e(s.basis)}</small></span><span class=rf-scale>${zones}<i class="rf-pin rf-${gradeTone(s.letter)}" style="left:${pct(Math.max(1.5, Math.min(98.5, s.value)))}"></i></span><span class=rf-score>${whole(s.value)} <b>${s.letter}</b></span></div>`).join("")}</div>`);
+  return block("Grades", `Counted from what ${reportWords(run).many} did and said${reportWords(run).serp || reportWords(run).scene ? "" : ", and from measured checks"}.`, `<div class=rf-grades><div class=rf-axis aria-hidden=true><span></span><span class=rf-letters>${[["F", 60], ["D", 10], ["C", 10], ["B", 10], ["A", 10]].map(([l, w]) => `<i style="flex:${w}">${l}</i>`).join("")}</span><span></span></div>${card.scores.map((s) => `<div><span class=rf-name><b>${e(s.title)}</b><small>${e(s.basis)}</small></span><span class=rf-scale>${zones}<i class="rf-pin rf-${gradeTone(s.letter)}" style="left:${pct(Math.max(1.5, Math.min(98.5, s.value)))}"></i></span><span class=rf-score>${whole(s.value)} <b>${s.letter}</b></span></div>`).join("")}</div>`);
 }
 
 function ratings(run: Run) {
