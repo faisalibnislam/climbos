@@ -7,7 +7,7 @@ import { logged } from "@/lib/connect";
 import { day, DOLLAR, money, plural, when } from "@/lib/format";
 import { askMac, useMacSignIns } from "@/lib/mac";
 import { ChatApps, useLocalMcp } from "./chat-app";
-import { Button, Card, Check, Confirm, Copy, cx, Field, Icon, type IconName, Menu, Notice, NumberField, Pad, PageHeader, Row, Scroll, Select, Sheet, Switch, Tag, TextArea, useTabInView, textLink, Waiting } from "@/ui/kit";
+import { Button, Card, Check, Confirm, Copy, cx, Field, Icon, type IconName, Menu, Notice, NumberField, Pad, PageHeader, Row, Scroll, Select, Sheet, Switch, Tag, TextArea, useTabInView, textLink, Waiting, inlineLink } from "@/ui/kit";
 import { manages, type Role, roleName, roleNote, spends, useApp, VIEWER_NOTE } from "./app";
 import { Avatar, TeamAvatar, squarePicture } from "@/ui/avatar";
 import { ModelJobs, ModelPrices } from "./models";
@@ -290,7 +290,7 @@ function TeamModels({ t, can }: { t: Team; can: boolean }) {
   return (
     <>
       {error && <Notice text={error} />}
-      <ModelJobs use={t.use} disabled={!can || busy} onChange={change} note={t.ownModels ? <>Your team’s own choice. {can && <button type="button" className={textLink} disabled={busy} onClick={() => change(null)}>Use climbOS’s choice</button>}</> : "climbOS’s choice. Change one to make your own."} share={t.pays === "credit" ? 1.5 : 1} visitors={t.defaults.visitorCount} />
+      <ModelJobs use={t.use} disabled={!can || busy} onChange={change} note={t.ownModels ? <>Your team’s own choice. {can && <button type="button" className={inlineLink} disabled={busy} onClick={() => change(null)}>Use climbOS’s choice</button>}</> : "climbOS’s choice. Change one to make your own."} share={t.pays === "credit" ? 1.5 : 1} visitors={t.defaults.visitorCount} />
       <ModelPrices />
     </>
   );
@@ -432,7 +432,7 @@ function Connections({ t }: { t: Team }) {
       <Channels />
       {!can ? <OnlyAdmins what="API keys and webhooks" /> : <>
         {k && k.apps.length > 0 && <Card title="Connected apps">{k.apps.map((a) => <Row key={a.family} title={a.name} note={`Connected by ${a.person}, ${day(a.at)}`}><Button disabled={busy} onClick={() => void act(async () => { await call("keys.disconnect", { team, family: a.family }); refresh("keys.list"); })}>Disconnect</Button></Row>)}</Card>}
-        <Card title="API keys" action={<Button size="small" icon="plus" onClick={() => setMakes("key")}>New key</Button>} note={<>Use a key from your own server to run tests and fetch white-label reports. <a href="/docs" className={textLink}>API documentation</a></>}>
+        <Card title="API keys" action={<Button size="small" icon="plus" onClick={() => setMakes("key")}>New key</Button>} note={<>Use a key from your own server to run tests and fetch white-label reports. <a href="/docs" className={inlineLink}>API documentation</a></>}>
           {k && !k.keys.length && <Row title={<span className="text-fg-2">No keys yet</span>} />}
           {k?.keys.map((x) => <Row key={x.id} title={x.name} note={<><span className="font-mono">cos_live_…{x.tail}</span>. {x.usedAt ? `Last used ${day(x.usedAt)}` : "Not used yet"}</>}><Button disabled={busy} onClick={() => setRemoves({ title: `Delete “${x.name}”?`, text: "Programs that use this key stop working right away.", go: () => call("keys.remove", { team, id: x.id }) })}>Delete…</Button></Row>)}
         </Card>

@@ -47,6 +47,8 @@ export function IconButton({ name, title, kind = "secondary", className, ...p }:
   return <Tip text={title}><button type="button" aria-label={title} className={cx(look({ kind }), "w-8 !px-0", className)} {...p}><Icon name={name} size={14} /></button></Tip>;
 }
 export const textLink = "rounded-tiny text-sage hover:underline underline-offset-2";
+/** A link inside a sentence, where color alone doesn't set it apart. */
+export const inlineLink = "rounded-tiny text-sage underline underline-offset-2";
 
 const frame = "w-full rounded-control border border-line-3 bg-surface px-3 text-ui text-fg outline-none placeholder:text-fg-3 focus:border-sage focus:ring-3 focus:ring-sage/20 disabled:opacity-55";
 /** On a slow connection people type before the page's code has loaded. This picks up what is already there. */
@@ -123,7 +125,7 @@ export function Picks<T extends string>({ label, value, options, title, note, on
               const on = value.includes(o), full = Boolean(most && !on && value.length >= most);
               return (
                 <BaseSelect.Item key={o} value={o} disabled={full} className={cx(item, note && "!h-auto py-1.5")}>
-                  <span aria-hidden className={cx("grid size-4 shrink-0 place-items-center rounded-tiny border", on ? "border-leaf bg-leaf text-white" : "border-line-3 bg-surface")}>{on && <Icon name="check" size={10} />}</span>
+                  <span aria-hidden className={cx("grid size-4 shrink-0 place-items-center rounded-tiny border", on ? "border-leaf bg-leaf text-surface" : "border-line-3 bg-surface")}>{on && <Icon name="check" size={10} />}</span>
                   {note ? <span className="min-w-0 flex-1"><BaseSelect.ItemText className="block">{title(o)}</BaseSelect.ItemText><span className="block text-caption text-fg-2">{note(o)}</span></span> : <BaseSelect.ItemText className="flex-1">{title(o)}</BaseSelect.ItemText>}
                 </BaseSelect.Item>
               );
@@ -165,7 +167,7 @@ export function Slider({ label, value, max, onChange, onDone, className, disable
 export function Check({ label, on, onChange, note }: { label: string; on: boolean; onChange: (v: boolean) => void; note?: string }) {
   return (
     <button type="button" role="checkbox" aria-checked={on} onClick={() => onChange(!on)} className="flex w-full items-start gap-2.5 rounded-chip py-1 text-left">
-      <span className={cx("mt-0.5 grid size-4 shrink-0 place-items-center rounded-tiny border", on ? "border-leaf bg-leaf text-white" : "border-line-3 bg-surface")}>{on && <Icon name="check" size={10} />}</span>
+      <span className={cx("mt-0.5 grid size-4 shrink-0 place-items-center rounded-tiny border", on ? "border-leaf bg-leaf text-surface" : "border-line-3 bg-surface")}>{on && <Icon name="check" size={10} />}</span>
       <span><span className="block text-ui text-fg">{label}</span>{note && <span className="block text-meta text-fg-2">{note}</span>}</span>
     </button>
   );
@@ -200,7 +202,7 @@ export function Tiles<T extends string>({ label, value, options, onChange, colum
           <button key={o.id} ref={(e) => { refs.current[n] = e; }} type="button" role="radio" aria-checked={on} tabIndex={on || (n === 0 && !options.some((x) => x.id === value)) ? 0 : -1} onClick={() => onChange(o.id)}
             onKeyDown={(e) => { const by = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[e.key]; if (by) { e.preventDefault(); move(by); } }}
             className={cx("relative flex items-start gap-3 rounded-card border p-3.5 text-left transition-[border-color,background-color,box-shadow] duration-150", on ? "border-leaf bg-lime-soft/40 shadow-[0_0_0_1px_var(--leaf)]" : "border-line-2 bg-surface hover:border-line-3 hover:bg-surface-2")}>
-            <span className={cx("grid size-8 shrink-0 place-items-center rounded-control", on ? "bg-leaf text-white" : "bg-hover text-fg-2")}><Icon name={o.icon} size={15} /></span>
+            <span className={cx("grid size-8 shrink-0 place-items-center rounded-control", on ? "bg-leaf text-surface" : "bg-hover text-fg-2")}><Icon name={o.icon} size={15} /></span>
             <span className="min-w-0 flex-1 pr-5"><span className="block font-medium text-fg">{o.title}</span><span className="mt-0.5 block text-meta text-fg-2">{o.note}</span></span>
             <span className={cx("absolute right-3 top-3 grid size-4 place-items-center rounded-full border", on ? "border-leaf bg-leaf" : "border-line-3 bg-surface")}>{on && <span className="size-1.5 rounded-full bg-white" />}</span>
           </button>
