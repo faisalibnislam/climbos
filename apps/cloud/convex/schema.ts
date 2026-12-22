@@ -15,6 +15,8 @@ export const runKind = v.union(v.literal("full"), v.literal("quick"));
  */
 export const relation = v.union(v.literal("competitor"), v.literal("versions"), v.literal("adToPage"), v.literal("campaign"));
 export const every = v.union(v.literal("week"), v.literal("month"), v.literal("update"));
+/** An account a team connects, for climbOS to read. */
+export const provider = v.union(v.literal("gmail"), v.literal("googleAds"), v.literal("meta"));
 export const trackerKind = v.union(v.literal("github"), v.literal("linear"), v.literal("jira"));
 /** What a finished test's people did, as its runner counted them. Same shape as `Signals` in agreement.ts. */
 export const signals = v.object({ people: v.number(), opened: v.optional(v.number()), clicked: v.optional(v.number()), replied: v.optional(v.number()), /** Liked, commented, shared, saved, followed or opened a message. */ engaged: v.optional(v.number()), acted: v.number(),
@@ -47,6 +49,8 @@ export default defineSchema({
     monthLimit: v.optional(v.number()),
     /** Who sees a running test step by step: everyone (the default), only climbOS staff, or nobody. */
     liveView: v.optional(v.union(v.literal("everyone"), v.literal("staff"), v.literal("nobody"))),
+    /** The accounts teams may connect. Each also needs its keys in the cloud's settings. */
+    connect: v.optional(v.object({ gmail: v.optional(v.boolean()), googleAds: v.optional(v.boolean()), meta: v.optional(v.boolean()) })),
     by: v.id("users"), updatedAt: v.number(),
   }),
   /** What climbOS's own key spent in a month, and what is set aside for calls in progress. */
@@ -512,6 +516,23 @@ export default defineSchema({
     /** A visitors job holding customer notes: when they are deleted if no chat app has finished it. */
     notesUntil: v.optional(v.number()),
   }).index("by_uuid", ["uuid"]).index("by_team", ["team", "createdAt"]).index("by_by", ["by", "team", "status", "createdAt"]).index("by_notes", ["notesUntil"]),
+
+  /** An account at Google or Meta that climbOS reads for a team. Its tokens never leave the cloud. */
+  connections: defineTable({
+    team: v.id("teams"), provider, /** Who connected it. */ user: v.id("users"),
+    /** The provider's own id for the account: Google's `sub`, Meta's user id. */ subject: v.string(),
+    /** Shown to the team: an email address or a name. */ label: v.string(),
+    /** JSON { access, refresh?, expiresAt }, sealed, bound to `${team}:${provider}:${subject}`. */ sealed: v.string(),
+    scopes: v.array(v.string()), connectedAt: v.number(), usedAt: v.optional(v.number()),
+    /** When Meta's token stops working. */ endsAt: v.optional(v.number()),
+    ended: v.optional(v.object({ at: v.number(), why: v.union(v.literal("removed"), v.literal("refused"), v.literal("expired")) })),
+    last: v.optional(v.object({ ok: v.boolean(), code: v.string(), at: v.number() })),
+  }).index("by_team", ["team", "provider"]).index("by_subject", ["provider", "subject"]).index("by_user", ["user"]).index("by_ended", ["ended.at"]),
+  /** Someone on their way to a provider's consent screen and back. Used once. */
+  connectStarts: defineTable({ hash: v.string(), team: v.id("teams"), user: v.id("users"), provider, /** Sealed PKCE verifier, bound to the hash. */ verifier: v.string(), mac: v.optional(v.boolean()), posts: v.optional(v.boolean()), expiresAt: v.number() })
+    .index("by_hash", ["hash"]).index("by_expiry", ["expiresAt"]),
+  /** Which ad or email a test was filled from, so its real numbers can be fetched later. */
+  origins: defineTable({ team: v.id("teams"), run: v.id("runs"), provider, connection: v.id("connections"), account: v.string(), via: v.optional(v.string()), item: v.string(), by: v.id("users"), at: v.number() }).index("by_run", ["run"]),
 
   /** Security changes: who did what. */
   audit: defineTable({ team: v.optional(v.id("teams")), user: v.optional(v.id("users")), what: v.string(), at: v.number() })

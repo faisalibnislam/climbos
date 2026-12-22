@@ -54,6 +54,11 @@ export const web = {
   "assets.uploadUrl": ["mutation", i.assets.uploadUrl], "assets.add": ["mutation", i.assets.add], "assets.info": ["query", i.assets.info], "assets.sources": ["query", i.assets.sources], "assets.evidence": ["query", i.assets.evidence], "assets.drop": ["mutation", i.assets.drop],
   "localMcp.adminOf": ["query", i.localMcp.adminOf], "localMcp.adminSet": ["mutation", i.localMcp.adminSet],
   "channels.list": ["query", i.channels.list], "channels.add": ["mutation", i.channels.add], "channels.change": ["mutation", i.channels.change], "channels.remove": ["mutation", i.channels.remove], "channels.test": ["mutation", i.channels.test],
+  "connections.on": ["query", i.connections.on], "connections.begin": ["mutation", i.connections.begin], "connections.finish": ["action", i.connections.finish], "connections.list": ["query", i.connections.list], "connections.remove": ["mutation", i.connections.remove], "connections.switches": ["query", i.connections.switches], "connections.setSwitch": ["mutation", i.connections.setSwitch],
+  "gmail.list": ["action", i.gmail.list], "gmail.take": ["action", i.gmail.take], "gmail.replies": ["action", i.gmail.replies],
+  "googleAds.accounts": ["action", i.googleAds.accounts], "googleAds.ads": ["action", i.googleAds.ads], "googleAds.take": ["action", i.googleAds.take], "googleAds.results": ["action", i.googleAds.results],
+  "meta.accounts": ["action", i.meta.accounts], "meta.ads": ["action", i.meta.ads], "meta.take": ["action", i.meta.take], "meta.results": ["action", i.meta.results], "meta.pages": ["action", i.meta.pages], "meta.posts": ["action", i.meta.posts], "meta.takePost": ["action", i.meta.takePost],
+  "origins.remember": ["mutation", i.origins.remember], "origins.of": ["query", i.origins.of],
 } as const;
 
 export const runner = {

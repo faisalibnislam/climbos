@@ -46,6 +46,12 @@ export const direct = [
   "votes.set", "votes.mine",
   "outcomes.add", "outcomes.remove", "outcomes.forRun", "outcomes.score", "outcomes.byType", "outcomes.models", "assets.uploadUrl", "assets.add", "assets.drop", "localMcp.status", "localMcp.list", "localMcp.cancel", "localMcp.seen", "localMcp.adminOf", "localMcp.adminSet",
   "panels.ofHost", "panels.retire", "panels.previous",
+  // connections.finish is called by the server alone, when a provider sends the person back.
+  "connections.on", "connections.begin", "connections.list", "connections.remove", "connections.switches", "connections.setSwitch",
+  "gmail.list", "gmail.take", "gmail.replies",
+  "googleAds.accounts", "googleAds.ads", "googleAds.take", "googleAds.results",
+  "meta.accounts", "meta.ads", "meta.take", "meta.results", "meta.pages", "meta.posts", "meta.takePost",
+  "origins.remember", "origins.of",
 ] as const;
 export type Direct = (typeof direct)[number];
 

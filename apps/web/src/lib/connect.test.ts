@@ -1,0 +1,35 @@
+import { describe, expect, expectTypeOf, test, vi } from "vitest";
+import type { Args, Result } from "@climbos/cloud/client";
+import { KINDS } from "@climbos/engine";
+import { direct } from "@/server/actions";
+import { NAME, PROBLEMS, READS_WHAT, SOURCES, type Origin, type Provider, type Taken } from "./connect";
+
+vi.mock("server-only", () => ({}));
+
+const all = Object.keys(NAME) as Provider[];
+
+describe("the accounts a team can connect", () => {
+  test("every type that can be filled from one is a real type", () => {
+    for (const [type, from] of Object.entries(SOURCES)) { expect(Object.hasOwn(KINDS, type), type).toBe(true); expect(all).toContain(from); }
+    expect(SOURCES.website).toBeUndefined();
+  });
+  test("each says what is read, and that nothing is changed", () => {
+    expect(READS_WHAT.gmail.never).toBe("climbOS can’t send, delete or change anything in your mailbox.");
+    for (const p of all) { expect(READS_WHAT[p].reads).toHaveLength(3); expect(READS_WHAT[p].never).toMatch(/^climbOS can’t /); }
+    for (const p of ["googleAds", "meta"] as const) expect(READS_WHAT[p].never).toContain("never reads what it cost");
+  });
+  test("a redirect may carry only these problems", () => {
+    expect(Object.keys(PROBLEMS)).toEqual(["cancelled", "expired", "other_person", "no_permission", "full", "off", "failed"]);
+  });
+  test("an import has the shape the cloud answers with", () => {
+    expectTypeOf<Result<"web", "gmail.take">>().toExtend<Taken>(); expectTypeOf<Taken>().toExtend<Result<"web", "gmail.take">>();
+    expectTypeOf<Result<"web", "googleAds.take">>().toExtend<Taken>(); expectTypeOf<Taken>().toExtend<Result<"web", "googleAds.take">>();
+    expectTypeOf<Result<"web", "meta.takePost">>().toExtend<Taken>(); expectTypeOf<Taken>().toExtend<Result<"web", "meta.takePost">>();
+    expectTypeOf<Args<"web", "origins.remember">["origin"]>().toEqualTypeOf<Origin>();
+  });
+  test("a browser may call every connection function but the one that finishes a sign-in", () => {
+    const here = direct.filter((f) => /^(connections|gmail|googleAds|meta|origins)\./.test(f));
+    expect(here).toHaveLength(22);
+    expect(here).not.toContain("connections.finish");
+  });
+});

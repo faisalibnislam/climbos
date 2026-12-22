@@ -1,0 +1,32 @@
+// The accounts a team can connect, in words: what each is called, which types it fills, what climbOS reads there, and what can go wrong.
+import type { SubjectType } from "@climbos/engine";
+
+export type Provider = "gmail" | "googleAds" | "meta";
+export const NAME: Record<Provider, string> = { gmail: "Gmail", googleAds: "Google Ads", meta: "Meta" };
+/** Which account a test type can be filled from. */
+export const SOURCES: Partial<Record<SubjectType, Provider>> = { newsletter: "gmail", coldEmail: "gmail", sequence: "gmail", productEmail: "gmail", searchAd: "googleAds", socialAd: "meta", socialPost: "meta" };
+/** The ad or email something was taken from. `via` is the manager account an ad account is reached through. */
+export type Origin = { provider: Provider; connection: string; account: string; via?: string; item: string };
+/** What an import gives the form: only what a person could have typed or uploaded. Same shape as `taken` in the cloud's providers.ts. */
+export type Taken = { title?: string; text?: string; fields: Record<string, string>; files: { id: string; name: string; mime: string; size: number }[]; pictures: string[]; notes: string[]; origin: Origin };
+
+const NEVER_AD = "climbOS can’t change an ad, a budget or anything else in the account, and never reads what it cost.";
+export const READS_WHAT: Record<Provider, { reads: string[]; never: string }> = {
+  gmail: {
+    reads: ["Your drafts and sent emails, when you pick one to test", "Newsletters you received, when you search for one", "How many of a cold email’s recipients answered, as two numbers"],
+    never: "climbOS can’t send, delete or change anything in your mailbox.",
+  },
+  googleAds: { reads: ["Your search ads, when you pick one to test", "An ad’s text and the words people search for", "How often an ad was shown and clicked, as numbers"], never: NEVER_AD },
+  meta: { reads: ["Your ads, when you pick one to test", "An ad’s text and its picture", "How often an ad was shown and clicked, as numbers"], never: NEVER_AD },
+};
+
+/** Why connecting didn't work. The address a provider sends the person back to carries only one of these names, never the provider's words. */
+export const PROBLEMS: Record<string, string> = {
+  cancelled: "Nothing was connected. You can try again whenever you like.",
+  expired: "That took too long, so nothing was connected. Connect again.",
+  other_person: "Someone else started connecting this account. Sign in as them, or connect it yourself.",
+  no_permission: "climbOS wasn’t given permission to read that. Connect again and leave the box ticked.",
+  full: "A team can connect 3 accounts of each kind. Disconnect one first.",
+  off: "That kind of account can’t be connected right now.",
+  failed: "The account couldn’t be connected. Try again in a minute.",
+};

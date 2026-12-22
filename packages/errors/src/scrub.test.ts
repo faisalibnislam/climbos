@@ -22,6 +22,15 @@ describe("scrubText", () => {
     expect(scrubText("run 550e8400-e29b-41d4-a716-446655440000 at 2026-12-21T10:00:00Z, call 415-555-0100")).toBe("run 550e8400-e29b-41d4-a716-446655440000 at 2026-12-21T10:00:00Z, call [phone]");
     expect(scrubText("on 2026-12-21 and 12345678-1234-1234-1234-123456789012")).toBe("on 2026-12-21 and 12345678-1234-1234-1234-123456789012");
   });
+  it("removes the tokens of connected accounts, in an address too", () => {
+    const tokens = ["ya29.a0AfH6SMBx-9_z", "ya29.c.b0Aaek-1", "1//0gHx-9_1234567890", "EAABsbCS1iHgBAKZCqZCZA1234567", "fake-access-1", "fake-refresh-1", "fake-meta-long"];
+    for (const t of tokens) {
+      expect(scrubText(`Refused ${t} for now`)).toBe("Refused [token] for now");
+      expect(scrubText(`GET https://x.test/a/${t}/b failed`)).not.toContain(t);
+      expect(scrubText(`token=${t}`)).toBe("token=[token]");
+    }
+    expect(scrubText("EACH of 1/2 fake-news and EAAshort")).toBe("EACH of 1/2 fake-news and EAAshort");
+  });
   it("clips long text to 300 characters", () => {
     expect(scrubText("a".repeat(2000)).length).toBeLessThanOrEqual(300);
   });

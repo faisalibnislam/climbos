@@ -13,6 +13,8 @@ const ID_DATE_PHONE = new RegExp([
 // Text a page or a person wrote: anything in quotes, and markup from the first tag to the last.
 const QUOTED = /'[^'\n]*'|"[^"\n]*"|`[^`\n]*`|‘[^’\n]*’|“[^”\n]*”/g;
 const MARKUP = /<[a-z!/][^\n]*>/gi;
+// The tokens of connected Google and Meta accounts, and the pretend ones tests use.
+const TOKEN = /\bya29\.[\w-]+(?:\.[\w-]+)*|\b1\/\/[\w-]+|\bEAA[A-Za-z0-9]{20,}|\bfake-(?:access|refresh|meta)-\w+/g;
 const MOST = 300;
 
 /** Text up to its query or fragment, without a sign-in part. Keeps addresses like app:///_next/x.js as they are. */
@@ -34,10 +36,10 @@ function pathOnly(raw: unknown): string | undefined {
   try { return new URL(raw, "http://x.invalid").pathname; } catch { return raw.replace(/[?#].*$/, ""); }
 }
 
-/** The first line only, without quoted text, markup, emails, phone numbers or URL queries, at most 300 characters. */
+/** The first line only, without tokens, quoted text, markup, emails, phone numbers or URL queries, at most 300 characters. */
 export function scrubText(text: string): string {
   const first = text.trimStart().split("\n", 1)[0]!.trimEnd();
-  return first.replace(MARKUP, "…").replace(QUOTED, (q) => `${q[0]}…${q.at(-1)}`).replace(URL_LIKE, urlPath).replace(EMAIL, "[email]")
+  return first.replace(TOKEN, "[token]").replace(MARKUP, "…").replace(QUOTED, (q) => `${q[0]}…${q.at(-1)}`).replace(URL_LIKE, urlPath).replace(EMAIL, "[email]")
     .replace(ID_DATE_PHONE, (m, phone?: string) => (phone ? "[phone]" : m)).slice(0, MOST);
 }
 
