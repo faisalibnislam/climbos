@@ -10,7 +10,7 @@ import { DOLLAR } from "../convex/money";
 
 const modules = import.meta.glob("../convex/**/*.ts"), NOW = Date.UTC(2027, 0, 11, 9), LIMIT = 16_777_216, HOST = "larkfield.example", DAY = 86_400_000;
 beforeEach(() => { vi.useFakeTimers({ now: NOW }); Object.assign(process.env, { MAIL: "off", SEAL_KEY: b64url(new Uint8Array(32).fill(7)), SITE_URL: "https://climbos.test" }); });
-afterEach(() => { vi.useRealTimers(); });
+afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks(); });
 type T = ReturnType<typeof convexTest>;
 type Who = { token: string; team: Id<"teams"> };
 
@@ -114,6 +114,20 @@ describe("lists of a team with 24 MB of reports", () => {
     for (const s of got) { expect(s).toMatchObject({ more: true, score: 70 }); expect(s.audiences.every((x) => x.test)).toBe(true); }
     expect((await within(() => t.query(i.projects.list, { token: a.token, team: a.team })))[0]).toMatchObject({ combined: true, grade: 70, more: true });
   });
+  test("projects: no grade when the newest audience test can't be read whole, rather than one audience's", async () => {
+    const t = start(), a = await join(t), who = { token: a.token, team: a.team };
+    await seed(t, a, COUNT, KB, { old: true });
+    // Its other audience is the oldest test, past what one list reads.
+    await t.run(async (c) => {
+      const at = async (n: number) => (await c.db.query("runs").withIndex("by_uuid", (q) => q.eq("uuid", `run-${n}`)).unique())!._id;
+      await c.db.patch(await at(COUNT - 1), { study: "s", score: 95 }); await c.db.patch(await at(0), { study: "s", score: 35 });
+      await c.db.insert("studies", { team: a.team, uuid: "s", host: HOST, audiences: [COUNT - 1, 0].map((n) => ({ set: `a${n}`, name: "A", run: `run-${n}` })), weight: "equal", createdAt: 1 });
+    });
+    expect((await within(() => t.query(i.projects.list, who)))[0]).toMatchObject({ grade: null, gradeAt: null, combined: false, more: true });
+    // Once the reports are apart, it is read whole and has its combined grade.
+    await t.mutation(i.runs.apart, { cursor: null }); await t.finishAllScheduledFunctions(vi.runAllTimers);
+    expect((await within(() => t.query(i.projects.list, who)))[0]).toMatchObject({ grade: 65, combined: true, more: false });
+  });
   test("search looks at the newest and says when it left some out; a kept search costs one reading of a new test", async () => {
     const t = start(), a = await join(t), who = { token: a.token, team: a.team }, plan = { types: [], hosts: [], terms: ["price"], severities: [], leave: [] };
     await seed(t, a, COUNT, KB, { old: false });
@@ -155,6 +169,54 @@ describe("changes to a team with 24 MB of reports", () => {
     expect(run).not.toHaveProperty("body");
     expect((await t.query(i.runs.get, { token: a.token, team: a.team, uuid: "now" })).body).toBe(body);
     expect(await t.run(async (c) => (await c.db.query("outbox").collect()).map((m) => m.subject))).toEqual([expect.stringContaining("dropped from")]);
+  });
+  describe("a drop whose comparison lies behind large tests that can't be compared", () => {
+    /** `gap` failed tests of 300 KB stand between the finished one and the last graded one. */
+    const drop = async (gap: number, o: { schedule: boolean; before?: number }) => {
+      const t = start(), a = await join(t), warned = vi.spyOn(console, "warn").mockImplementation(() => {});
+      const schedule = await t.run(async (c) => {
+        if (!o.schedule) await c.db.insert("channels", { team: a.team, kind: "slack", label: "l", sealed: "s", tail: "t", events: ["grade.dropped"], drop: 5, by: a.user, createdAt: 1 });
+        return o.schedule ? await c.db.insert("schedules", { team: a.team, by: a.user, host: HOST, url: "https://x.example", kind: "full", setup: "{}", visitors: 5, limit: 1, every: "week", on: true, nextAt: 1, drop: 5, hook: "h", createdAt: 1 }) : undefined;
+      }) ?? undefined;
+      await seed(t, a, COUNT, KB, { old: true, more: (n) => ({ schedule, score: o.before ?? 70, status: n < COUNT - gap ? "finished" : "failed" }) });
+      await t.run(async (c) => { await c.db.insert("runs", { team: a.team, by: a.user, uuid: "now", host: HOST, schedule, body: "{}", status: "running", lease: "l", leaseUntil: NOW * 2, visitors: 5, done: 5, charged: 0, held: 0, limit: 1, attempts: 1, place: "cloud", source: "schedule", date: NOW, updatedAt: 1 }); });
+      await within(() => t.mutation(i.runs.save, { uuid: "now", by: { lease: "l" }, visits: [], body: report(1), status: "finished", score: 40 }));
+      const planned = (what: string) => t.run(async (c) => (await c.db.system.query("_scheduled_functions").collect()).filter((f) => f.name.includes(what)));
+      const waiting = async () => (await planned("lookBack")).filter((f) => f.state.kind === "pending").map((f) => f.args[0]);
+      const told = async () => (o.schedule ? await t.run(async (c) => (await c.db.query("outbox").collect()).map((m) => m.subject)) : (await planned("post")).map((f) => (f.args[0] as { title: string }).title));
+      return { t, warned, waiting, told, look: o.schedule ? i.schedules.lookBack : i.channels.lookBack };
+    };
+    for (const schedule of [true, false]) test(`${schedule ? "the schedule's email" : "the channel's message"} is logged, and looked for again in small parts`, async () => {
+      const { t, warned, waiting, told, look } = await drop(15, { schedule });
+      expect(await told()).toEqual([]);
+      expect(warned).toHaveBeenCalledWith(expect.stringContaining("now"));
+      let parts = 0;
+      for (let next: unknown = (await waiting())[0]; next; parts++) {
+        read.bytes = 0;
+        const left: object | null = await t.mutation(look, next as never);
+        expect(read.bytes).toBeLessThan(6_000_000);
+        next = left && { ...(next as object), ...left };
+      }
+      expect(parts).toBeGreaterThan(1);
+      expect(await told()).toEqual([schedule ? `${HOST} dropped from C (70) to F (40)` : `${HOST} dropped 30 points, from 70 to 40`]);
+    });
+    test("the parts follow by themselves, tell it once, and stop at the usual number of tests", async () => {
+      const near = await drop(15, { schedule: true });
+      await near.t.finishAllScheduledFunctions(vi.runAllTimers);
+      expect(await near.told()).toHaveLength(1);
+      const far = await drop(25, { schedule: true });
+      await far.t.finishAllScheduledFunctions(vi.runAllTimers);
+      expect([await far.told(), await far.waiting()]).toEqual([[], []]);
+    });
+    test("nothing is told when the grade didn't drop, or the test was deleted meanwhile", async () => {
+      const same = await drop(15, { schedule: true, before: 41 });
+      await same.t.finishAllScheduledFunctions(vi.runAllTimers);
+      expect(await same.told()).toEqual([]);
+      const gone = await drop(15, { schedule: true });
+      await gone.t.run(async (c) => { await c.db.patch((await c.db.query("runs").withIndex("by_uuid", (q) => q.eq("uuid", "now")).unique())!._id, { deletedAt: 1 }); });
+      await gone.t.finishAllScheduledFunctions(vi.runAllTimers);
+      expect(await gone.told()).toEqual([]);
+    });
   });
   test("filing goes in pieces and reaches every test, both ways; a later filing wins", async () => {
     const t = start(), a = await join(t), who = { token: a.token, team: a.team };

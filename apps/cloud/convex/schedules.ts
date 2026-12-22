@@ -4,7 +4,7 @@ import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internalAction, internalMutation, internalQuery, type MutationCtx } from "./_generated/server";
 import { atLeast, limit, member, membership } from "./access";
-import { budget, firstOf, some } from "./bodies";
+import { budget, firstOf, inPart, PART, some } from "./bodies";
 import { folderOf } from "./folders";
 import { announce, checkUrl } from "./hooks";
 import { bytes, DAY, fail, HOUR, MINUTE, randomToken } from "./lib";
@@ -228,11 +228,34 @@ export const looked = internalMutation({
 
 /** After a scheduled test: tells the person when the grade fell. Folders, and the client emails they sent, were removed on 2026-12-21. */
 export async function tellAfter(ctx: MutationCtx, run: Doc<"runs">) {
-  const s = run.schedule ? await ctx.db.get(run.schedule) : null;
   if (!run.schedule) return;
   // It runs while a report is being saved, so it must never read too much for that.
-  const before = await firstOf(budget(3_000_000), ctx.db.query("runs").withIndex("by_schedule", (q) => q.eq("schedule", run.schedule).lt("date", run.date)).order("desc"), 20, (r) => r.status === "finished" && r.score !== undefined && !r.deletedAt);
-  if (s && before && run.score !== undefined && before.score! - run.score >= s.drop) {
+  const before = await firstOf(budget(3_000_000), earlierOf(ctx, run), LOOKED, comparable);
+  if (before === "cut") {
+    console.warn(`Schedule alert of test ${run.uuid}: the earlier tests are too large to read at once, so it looks on in parts`);
+    await ctx.scheduler.runAfter(0, internal.schedules.lookBack, { run: run._id, cursor: null, looked: 0 });
+  } else if (before) await tellDrop(ctx, run, before);
+}
+/** How many earlier tests are looked through for the one to compare with. */
+const LOOKED = 20;
+const earlierOf = (ctx: MutationCtx, run: Doc<"runs">) => ctx.db.query("runs").withIndex("by_schedule", (q) => q.eq("schedule", run.schedule).lt("date", run.date)).order("desc");
+const comparable = (r: Doc<"runs">) => r.status === "finished" && r.score !== undefined && !r.deletedAt;
+/** `tellAfter` once more, a few tests at a time, when they were too large to read while the report was being saved. */
+export const lookBack = internalMutation({
+  args: { run: v.id("runs"), cursor: v.union(v.string(), v.null()), looked: v.number() },
+  returns: v.union(v.object({ cursor: v.string(), looked: v.number() }), v.null()),
+  handler: async (ctx, args) => {
+    const run = await ctx.db.get(args.run);
+    if (!run?.schedule || run.deletedAt) return null;
+    const { row, next } = inPart(await earlierOf(ctx, run).paginate({ cursor: args.cursor, numItems: PART }), args.looked, LOOKED, comparable);
+    if (row) await tellDrop(ctx, run, row);
+    if (next) await ctx.scheduler.runAfter(0, internal.schedules.lookBack, { run: run._id, ...next });
+    return next;
+  },
+});
+async function tellDrop(ctx: MutationCtx, run: Doc<"runs">, before: Doc<"runs">) {
+  const s = run.schedule ? await ctx.db.get(run.schedule) : null;
+  if (s && run.score !== undefined && before.score! - run.score >= s.drop) {
     const person = await ctx.db.get(s.by), was = `${letter(before.score!)} (${Math.round(before.score!)})`, is = `${letter(run.score)} (${Math.round(run.score)})`;
     if (person) await send(ctx, person.email, `${run.host} dropped from ${was} to ${is}`, `The last scheduled test of ${run.host} graded it ${is}. The one before it was ${was}.\n\n${(run.headline ?? "").replace(/\s+/g, " ")}\n\nSee what changed: ${site()}/app/tests/${run.uuid}\n\nGrades move a little between tests of the same website. The report shows which problems are new.`);
     await announce(ctx, run.team, "grade.dropped", { id: run.uuid, host: run.host, before: Math.round(before.score!), after: Math.round(run.score), previous: before.uuid });

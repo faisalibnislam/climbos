@@ -4,7 +4,7 @@ import { v } from "convex/values";
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internalAction, internalMutation, internalQuery, type MutationCtx } from "./_generated/server";
-import { budget, firstOf } from "./bodies";
+import { budget, firstOf, inPart, PART } from "./bodies";
 import { member, note } from "./access";
 import { fail, seal, unseal } from "./lib";
 import { sameSubject } from "./same";
@@ -63,8 +63,30 @@ export async function gradeDropped(ctx: MutationCtx, run: Doc<"runs">) {
   const channels = (await ctx.db.query("channels").withIndex("by_team", (q) => q.eq("team", run.team)).take(MOST)).filter((c) => c.events.includes("grade.dropped"));
   if (!channels.length) return;
   // Nearly always the first one. It runs while a report is being saved, so it must never read too much for that.
-  const before = await firstOf(budget(3_000_000), ctx.db.query("runs").withIndex("by_team_host", (q) => q.eq("team", run.team).eq("host", run.host).eq("deletedAt", undefined).lt("date", run.date)).order("desc"), 30, (r) => r.status === "finished" && ownGraded(r) && (r.audience?.set ?? null) === (run.audience?.set ?? null) && sameSubject(r.subject, run.subject));
-  if (!before) return;
+  const before = await firstOf(budget(3_000_000), earlierOf(ctx, run), LOOKED, likeIt(run));
+  if (before === "cut") {
+    console.warn(`Grade drop of test ${run.uuid}: the earlier tests are too large to read at once, so it looks on in parts`);
+    await ctx.scheduler.runAfter(0, internal.channels.lookBack, { run: run._id, cursor: null, looked: 0 });
+  } else if (before) await tellDrop(ctx, run, before);
+}
+/** How many earlier tests are looked through for the one to compare with. */
+const LOOKED = 30;
+const earlierOf = (ctx: MutationCtx, run: Doc<"runs">) => ctx.db.query("runs").withIndex("by_team_host", (q) => q.eq("team", run.team).eq("host", run.host).eq("deletedAt", undefined).lt("date", run.date)).order("desc");
+const likeIt = (run: Doc<"runs">) => (r: Doc<"runs">) => r.status === "finished" && ownGraded(r) && (r.audience?.set ?? null) === (run.audience?.set ?? null) && sameSubject(r.subject, run.subject);
+/** `gradeDropped` once more, a few tests at a time, when they were too large to read while the report was being saved. */
+export const lookBack = internalMutation({
+  args: { run: v.id("runs"), cursor: v.union(v.string(), v.null()), looked: v.number() },
+  returns: v.union(v.object({ cursor: v.string(), looked: v.number() }), v.null()),
+  handler: async (ctx, args) => {
+    const run = await ctx.db.get(args.run);
+    if (!run || run.deletedAt || !ownGraded(run)) return null;
+    const { row, next } = inPart(await earlierOf(ctx, run).paginate({ cursor: args.cursor, numItems: PART }), args.looked, LOOKED, likeIt(run));
+    if (row) await tellDrop(ctx, run, row);
+    if (next) await ctx.scheduler.runAfter(0, internal.channels.lookBack, { run: run._id, ...next });
+    return next;
+  },
+});
+async function tellDrop(ctx: MutationCtx, run: Doc<"runs">, before: Doc<"runs">) {
   const fell = before.score! - run.score!;
   const who = run.audience ? ` (${run.audience.name})` : "";
   await tellChannels(ctx, run.team, "grade.dropped", {

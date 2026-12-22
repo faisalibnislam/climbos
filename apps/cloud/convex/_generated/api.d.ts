@@ -43,6 +43,7 @@ import type * as pictures from "../pictures.js";
 import type * as portals from "../portals.js";
 import type * as problems from "../problems.js";
 import type * as projects from "../projects.js";
+import type * as reportCheck from "../reportCheck.js";
 import type * as runs from "../runs.js";
 import type * as same from "../same.js";
 import type * as savedSearches from "../savedSearches.js";
@@ -102,6 +103,7 @@ declare const fullApi: ApiFromModules<{
   portals: typeof portals;
   problems: typeof problems;
   projects: typeof projects;
+  reportCheck: typeof reportCheck;
   runs: typeof runs;
   same: typeof same;
   savedSearches: typeof savedSearches;

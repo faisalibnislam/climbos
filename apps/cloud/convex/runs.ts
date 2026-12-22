@@ -781,16 +781,24 @@ export const titles = internalMutation({
  * On production: `npx convex run runs:apart '{"cursor":null}' --prod`
  */
 export const apart = internalMutation({
-  args: { cursor: v.union(v.string(), v.null()), back: v.optional(v.boolean()) },
+  args: { cursor: v.union(v.string(), v.null()), back: v.optional(v.boolean()), /** Counted by the pages before this one. */ skipped: v.optional(v.number()) },
   returns: v.null(),
-  handler: async (ctx, { cursor, back }) => {
+  handler: async (ctx, { cursor, back, skipped = 0 }) => {
     // Two at a time: each can be 0.7 MB, and moving one writes it twice.
     const page = await ctx.db.query("runs").paginate({ cursor, numItems: 2 });
     for (const r of page.page) {
-      if (back) { if (r.body === undefined) { await ctx.db.patch(r._id, { body: await bodyOf(ctx, r) }); await eraseBody(ctx, r._id); } }
+      if (back) {
+        if (r.body !== undefined) continue;
+        // One without a report stays as it is, for a person to look at. An empty report in its place would hide the loss.
+        const row = await ctx.db.query("bodies").withIndex("by_run", (q) => q.eq("run", r._id)).unique();
+        if (!row) { skipped++; console.error(`Test ${r._id} has no report to put back`); continue; }
+        await ctx.db.patch(r._id, { body: row.body }); await ctx.db.delete(row._id);
+      }
       else if (r.body !== undefined) { await keepBody(ctx, r._id, r.body); await ctx.db.patch(r._id, { body: undefined }); }
     }
-    if (!page.isDone) await ctx.scheduler.runAfter(200, internal.runs.apart, { cursor: page.continueCursor, back });
+    if (!page.isDone) await ctx.scheduler.runAfter(200, internal.runs.apart, { cursor: page.continueCursor, back, skipped });
+    else if (skipped) console.warn(`Done, but ${skipped} ${skipped === 1 ? "test has" : "tests have"} no report and ${skipped === 1 ? "was" : "were"} skipped. reportCheck:all names them.`);
+    else console.log("Done: every report was moved.");
     return null;
   },
 });
