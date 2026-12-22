@@ -1,4 +1,4 @@
-import type { Check, Part, Setup, Subject, SubjectType, text } from "../types.ts";
+import { title, type Check, type Leave, type Part, type Setup, type Subject, type SubjectType, type text } from "../types.ts";
 import type { Says, Want } from "../prompts.ts";
 import { website } from "./website.ts";
 import { page } from "./page.ts";
@@ -87,5 +87,7 @@ export const hiddenAs = (k: Kind): "ad" | "post" | null => k.hidden ?? null;
 
 /** Whether a visit can end at climbOS's own limit on steps without being told as giving up: a document without a clock of its own, or a job site. */
 export const byLimit = (kind: Kind): boolean => !kind.timeUp && (kind.scene === "slides" || kind.scene === "paper" || kind.scene === "board");
+/** Why a visit ended, in a few words. A limit of the study's own never reads as someone being in a hurry. */
+export const leaveTitle = (setup: Setup, reason: Leave): string => (reason === "time_up" && byLimit(kindOf(setup)) ? "The study’s step limit ended the visit" : title("leave", reason));
 /** A setup with no subject is a website test, so older tests keep working. */
 export const kindOf = (setup: Setup): Kind => (setup.subject && KINDS[setup.subject.type]) || website;

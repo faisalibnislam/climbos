@@ -14,7 +14,7 @@ import { inboxActs, scenePath, stepBefore, type InboxActs } from "./inbox.ts";
 import { adActs, adShown, judged, neverReached, noticedAd, SERP, unnoticed, type AdActs, type Shown } from "./ad.ts";
 import { didLine } from "./social.ts";
 import { readDoc, readJob } from "./doc.ts";
-import { cutNote, docLine, stoppedByLimit } from "./docActs.ts";
+import { cutNote, docLine, stoppedByLimit, trimNote } from "./docActs.ts";
 import { scenePage } from "./pages.ts";
 import { panelLine, rememberedLine } from "./panel.ts";
 
@@ -54,6 +54,9 @@ function behind(kind: Kind, run: Run): string {
   const wanted = subject && kind.scene === "board" && oneLine(readJob(subject).wanted), points = subject && kind.timeUp ? readDoc(subject).points.map(oneLine) : [];
   if (wanted) rules.push(`The employer hopes to hear from: “${wanted}”. In the group notes say whether the people who would apply look like that, and whether the others were right to pass. Judge by occupation and experience only.`);
   if (points.length) rules.push(`The writer hoped people would remember: ${points.map((p) => `“${p}”`).join("; ")}. Say who did.`);
+  // Read from the run, so a second group's writer is told as well.
+  const unseen = [cutNote(run), trimNote(run)].filter(Boolean).join(" ");
+  if (unseen) rules.push(`${unseen} Nobody could see the rest, so never report that it is missing.`);
   const heard = completed(run).filter((v) => v.persona.need === "screenReader").map((v) => v.id);
   if (heard.length) rules.push(`${heard.join(", ")} used a screen reader and got no picture, only what it read out. Their problems are real for blind people even when the screen looks fine. Don't mark them down for missing what was only visible.`);
   const stopped = completed(run).filter((v) => stoppedByLimit(run.setup, v)).map((v) => v.id);

@@ -54,13 +54,15 @@ export function jobIn(title: string, company = "", place = ""): string {
   return parts.length === 1 ? parts[0]! : jobs.find((p) => !LEVEL.test(p)) ?? jobs[0] ?? "";
 }
 
+/** Words that say which kind of job it is, and that many companies are named after: a night nurse at Night Care is no nurse of just any kind. */
+const KIND_OF_JOB = whole(String.raw`night|day|evening|weekend|care|home|health|healthcare|medical|clinical|dental|nursing|pharmacy|veterinary|animal|dog|pet|child|childcare|family|youth|community|social|support|school|nursery|kitchen|pastry|bakery|bread|coffee|food|restaurant|bar|hotel|house|room|laundry|cleaning|garden|farm|warehouse|factory|production|assembly|machine|quality|delivery|parcel|van|truck|bus|taxi|train|transport|logistics|store|shop|retail|sales|customer|office|front|field|site|building|construction|property|fire|gas|electrical|plumbing|heating|solar|energy|security|legal|tax|finance|payroll|insurance|marketing|media|digital|design|data|software|web|cloud|network|systems|technical|project|product|business|people|talent|travel|event|events|sports|fitness|music|art|language|beauty|hair|nail|massage|fashion|flower`, "iu");
 /**
  * A text without the tested company's name, for a request that may not hold it. `text` is the post's own words: a name it also uses in small letters
- * ("care" for a company called Care) is an ordinary word and stays.
+ * ("care" for a company called Care) is an ordinary word and stays, and so does one that says which kind of job it is.
  */
 export function withoutCompany(said: string, company: string, text: string): string {
   const core = coreOf(company), first = /^[\p{L}\p{N}]+/u.exec(core)?.[0] ?? "";
-  const ordinary = (name: string) => !/[^\p{L}\p{N}]/u.test(name) && whole(escaped(name.toLowerCase()), "u").test(text);
+  const ordinary = (name: string) => !/[^\p{L}\p{N}]/u.test(name) && (KIND_OF_JOB.test(name) || whole(escaped(name.toLowerCase()), "u").test(text));
   let out = said;
   for (const name of [company.trim(), core]) if (name && !ordinary(name)) out = out.replace(whole(escaped(name)), " ");
   // Many are called by the first word of their name alone.

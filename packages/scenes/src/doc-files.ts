@@ -1,11 +1,10 @@
 // What the runner hands a scene for a document, read back with the same distrust as the file it came from.
-import { cutText, fitDoc, KINDS, MOST_SHEETS, readDoc, textDoc, words, type Doc, type DocBlock, type DocFacts, type DocSheet, type Subject } from "@climbos/engine";
+import { cutText, fitDoc, KINDS, MOST_SHEETS, readDoc, textDoc, visible, words, type Doc, type DocBlock, type DocFacts, type DocSheet, type Subject } from "@climbos/engine";
 import type { SceneFile } from "./index.ts";
 import { PAGE_PICTURE } from "./page.ts";
 import { shown } from "./picture.ts";
 
-/** Whether a text has anything in it a reader could see. Zero-width marks and spaces of any kind aren't. */
-export const visible = (text: string): boolean => /[^\p{C}\p{Z}\p{DI}]/u.test(text);
+export { visible };
 
 type PageText = { text: string; smallest: number | null };
 const MOST_PAGE_TEXT = 4000, MOST_LINE = 60;
@@ -61,7 +60,7 @@ export function docFacts(subject: Subject, files: SceneFile[]): DocFacts | null 
   const { file, drawn } = readDoc(subject);
   if (!file || !drawn) {
     const doc = file ? docOf(files, file.name) : textDoc(subject.text ?? "");
-    return doc?.sheets.some((s) => visible(s.title) || s.blocks.some((b) => b.t === "pic" || wordsIn(b).some(visible))) ? { drawn: false, total: doc.total, shown: doc.sheets.length, scanned: false, embedded: doc.embedded, hidden: doc.hidden, sheets: doc.sheets.map(sheetFacts) } : null;
+    return doc?.sheets.some((s) => visible(s.title) || s.blocks.some((b) => b.t === "pic" || wordsIn(b).some(visible))) ? { drawn: false, total: doc.total, shown: doc.sheets.length, scanned: false, embedded: doc.embedded, hidden: doc.hidden, ...(doc.trimmed ? { trimmed: true as const } : {}), sheets: doc.sheets.map(sheetFacts) } : null;
   }
   const facts = (total: number, sheets: DocFacts["sheets"], scanned: boolean): DocFacts => ({ drawn: true, total, shown: sheets.length, scanned, embedded: 0, hidden: 0, sheets });
   // An uploaded picture has no words behind it, like a scanned page.

@@ -74,6 +74,15 @@ export function cutText(s: string, n: number): string {
   }
   return out;
 }
+/** At most `most` characters, ending on a whole word where one is near, with … in place of the rest. */
+export function cutWords(text: string, most: number): string {
+  const all = [...text];
+  if (all.length <= most) return text;
+  const room = all.slice(0, most - 1).join(""), space = room.lastIndexOf(" ");
+  return `${(space > room.length * 0.6 ? room.slice(0, space) : room).trimEnd()}…`;
+}
+/** Whether a text has anything in it a reader could see. Zero-width marks and spaces of any kind aren't. */
+export const visible = (text: string): boolean => /[^\p{C}\p{Z}\p{DI}]/u.test(text);
 /** The hashtags in a text, also when several are written as one word. A number isn't one, and neither is the end of a word or of a web address. */
 export function tagsOf(text: string): string[] {
   const plain = text.replace(/(?:https?:\/\/|www\.)\S+|[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)+\/\S*/giu, " ");

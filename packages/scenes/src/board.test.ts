@@ -1,6 +1,6 @@
 // The job site: a results list with the tested post among made-up ones, each post in full, and where the buttons end.
 import { describe, expect, it } from "vitest";
-import { BOARD, BOARD_OTHERS, readJob, words, type OtherJob, type Subject } from "@climbos/engine";
+import { BOARD, BOARD_OTHERS, jobRow, readJob, words, type OtherJob, type Subject } from "@climbos/engine";
 import BANK from "./board-bank.json" with { type: "json" };
 import { bankBoard, boardOf, fitBoard, namesBrand, scene, type Scene } from "./index.ts";
 import { page, pages, sound, titleOf } from "./sheet.fixture.ts";
@@ -35,6 +35,19 @@ describe("the job site", () => {
   it("shows the same others in the same order wherever the tested post stands", () => {
     const others = (place: number) => rows(board(subject(), place).html).filter((r) => r.to !== BOARD.own);
     expect(others(1)).toEqual(others(4));
+  });
+  it("shows the same row for two versions exactly when the engine says they look the same", () => {
+    const row = (s: Subject) => rows(board(s, 3).html)[2]!.html, was = subject();
+    const cases: Subject[] = [
+      subject({ text: `${BODY}\n\nThere is free parking.` }), subject({}, { hours: "part" }), subject({}, { seed: "zz" }), subject({ title: "Dental  receptionist" }), subject({ text: BODY.replace("four dentists", "five dentists") }), subject({ text: BODY.replace("front desk", "desk") }),
+      subject({ title: "Receptionist" }), subject({ title: "" }), subject({}, { company: "" }), subject({}, { company: "Larkfield" }), subject({}, { place: "York" }), subject({}, { place: "" }), subject({}, { where: "hybrid" }), subject({}, { where: "remote" }), subject({}, { pay: "" }), subject({}, { pay: "£27,000" }),
+    ];
+    const seen = cases.map((s) => row(s).replace(/\s+/g, " ") === row(was).replace(/\s+/g, " "));
+    expect(cases.map((s) => JSON.stringify(jobRow(s)) === JSON.stringify(jobRow(was)))).toEqual(seen);
+    expect(new Set(seen).size).toBe(2);
+  });
+  it("shows a phone the whole summary, which is what two versions are compared by", () => {
+    for (const device of ["desktop", "phone"] as const) expect(/@media\(max-width:480px\)\{.*\.job \.sum\{display:block\}\}/.test(board(subject(), 1, device).html)).toBe(true);
   });
   it("gives every row the same parts and no mark, so nothing says which is tested", () => {
     for (const board8 of [subject(), subject({}, { board: JSON.stringify(seven()) }), subject({}, { pay: "", place: "", where: "" })]) {

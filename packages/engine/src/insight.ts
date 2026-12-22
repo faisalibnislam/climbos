@@ -2,7 +2,7 @@
 // No Claude here. Every number comes from the visit records.
 import { block, escapeHtml as e, mark, pct, plural, portrait, reportWords, type FaceSource } from "./figures.ts";
 import { judged } from "./ad.ts";
-import { kindOf } from "./kinds/index.ts";
+import { kindOf, leaveTitle } from "./kinds/index.ts";
 import { outOfCharacter } from "./character.ts";
 import { scenePage } from "./pages.ts";
 import { dropOffs, dropText } from "./summary.ts";
@@ -147,7 +147,7 @@ export function goal(run: Run, from?: FaceSource) {
   const drops = dropOffs(p), steps = `<ol class=rf-steps>${p.stages.map((s, i) => `<li><b>${s.who.length}<small> of ${n}</small></b><span>${e(s.title)}${s.note ? `<small>${e(s.note)}</small>` : ""}${dropText(drops[i]!) ? `<small class=rf-drop>${e(dropText(drops[i]!))}</small>` : ""}</span>${faces(s.who)}</li>`).join("")}</ol>`;
   const both = `<p class=rf-said><b>${p.said.length} of ${n}</b> said they did it. ${p.got ? `<b>${p.got.length} of ${n}</b> ${run.setup.goal?.page || run.setup.goal?.text ? "got there" : reportWords(run).inbox ? "pressed Send" : "pressed a final button"}.` : "Name the page or words that count as success, and the next test shows who got there."}</p>`;
   const not = p.got && completed(run).filter((v) => !p.got!.includes(v));
-  const out = not?.length ? `<h3>What stopped the others</h3><ul class=rf-out>${not.slice(0, 8).map((v) => { const last = v.steps.at(-1)!, scene = scenePage(run.setup, last.url); return `<li>${portrait(v.persona, from, "rf-small-face")}<div><b>${e(v.persona.name)}</b> <small>${e(title("leave", v.leaveReason).toLowerCase())}, ${scene ? `last page: ${e(scene)}` : `at ${e(last.pageTitle || pathOf(last.url, hostOf(run.setup.url)))}`}</small><p>“${e(v.interview!.worst || last.act.comment)}”</p></div></li>`; }).join("")}</ul>` : "";
+  const out = not?.length ? `<h3>What stopped the others</h3><ul class=rf-out>${not.slice(0, 8).map((v) => { const last = v.steps.at(-1)!, scene = scenePage(run.setup, last.url); return `<li>${portrait(v.persona, from, "rf-small-face")}<div><b>${e(v.persona.name)}</b> <small>${e(leaveTitle(run.setup, v.leaveReason).toLowerCase())}, ${scene ? `last page: ${e(scene)}` : `at ${e(last.pageTitle || pathOf(last.url, hostOf(run.setup.url)))}`}</small><p>“${e(v.interview!.worst || last.act.comment)}”</p></div></li>`; }).join("")}</ul>` : "";
   const clicks = p.firstClicks.length ? `<h3>Their first click</h3><div class=rf-units>${p.firstClicks.slice(0, 6).map((c) => `<div><span>${e(c.target)}</span><span class=rf-marks aria-hidden=true>${c.who.map((v) => mark(p.got?.includes(v) ? "good" : "mid")).join("")}</span><b>${c.who.length}</b></div>`).join("")}</div>${p.got ? `<ul class=rf-key><li>${mark("good")}Got there</li><li>${mark("mid")}Didn’t</li></ul>` : ""}` : "";
   return block("The path to the goal", run.setup.task, `${both}${steps}${out}${clicks}`, "rf-goal");
 }

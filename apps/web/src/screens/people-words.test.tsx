@@ -26,3 +26,9 @@ test("the people page says People, not visitors", () => {
   for (const words of [">People<", "Create people", "Add a person", "Search people", "Group"]) expect(out).toContain(words);
   expect(out).not.toMatch(/Create visitors|Add visitor|Search visitors|Visitor group/);
 });
+
+test("the people page offers a group from traffic beside creating people", () => {
+  const out = renderToStaticMarkup(<Visitors />);
+  expect(out.indexOf("From your traffic")).toBeGreaterThan(-1);
+  expect(out.indexOf("From your traffic")).toBeLessThan(out.indexOf("Create people"));
+});

@@ -44,7 +44,7 @@ export function sumsIn(text: string): Sum[] {
   });
 }
 
-const EXTRA = String.raw`(?:bonus(?:es)?|commission|allowances?|budget|vouchers?|discount|tips|fund)`, KIND = String.raw`(?:joining|sign(?:ing)?[ -]?on|signing|welcome|referral|retention|annual|yearly|quarterly|monthly|performance|attendance|training|learning|travel|car|meal|clothing|relocation|christmas|holiday|one[- ]off|cash|golden|wellness|loyalty)`;
+const EXTRA = String.raw`(?:bonus(?:es)?|commission|allowances?|budget|vouchers?|discount|tips|fund|premium|supplement|weighting)`, KIND = String.raw`(?:joining|sign(?:ing)?[ -]?on|signing|welcome|referral|retention|annual|yearly|quarterly|monthly|performance|attendance|training|learning|travel|car|meal|clothing|relocation|christmas|holiday|one[- ]off|cash|golden|wellness|loyalty|night|evening|weekend|shift|overtime|unsocial hours|inner|outer|london)`;
 const NOT_PAY = [new RegExp(String.raw`(?<!\p{L})${EXTRA}[ :(-]{1,3}(?:(?:of|up to|worth|is|from|around) ){0,2}$`, "iu"), new RegExp(String.raw`^[ -]?(?:${KIND} ){0,2}${EXTRA}(?!\p{L})`, "iu")];
 const TARGET = [/(?<!\p{L})(?:ote|on[- ]target earnings)[ :(-]{1,3}(?:(?:of|up to|is) ){0,2}$/iu, /^[ -]?(?:ote|on[- ]target)(?!\p{L})/iu], BASIC = [/(?<!\p{L})(?:basic|base)(?: (?:salary|pay|of|is))*[ :(-]{1,3}$/iu, /^[ -]?(?:basic|base)(?!\p{L})/iu];
 const near = ([before, after]: RegExp[], text: string, s: Sum) => before!.test(text.slice(Math.max(0, s.at - 40), s.at)) || after!.test(text.slice(s.end, s.end + 40));

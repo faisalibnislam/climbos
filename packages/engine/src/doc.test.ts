@@ -22,6 +22,14 @@ describe("sheets and words", () => {
 });
 
 describe("fitDoc", () => {
+  it("says when some of a page didn't fit, and keeps saying it", () => {
+    const p = (n: number, text = "x") => Array.from({ length: n }, () => ({ t: "p", text }));
+    expect([one(p(60))!.trimmed, one(p(61))!.trimmed]).toEqual([undefined, true]);
+    expect([one(p(10, "word ".repeat(400)))!.trimmed, one(p(51, "word ".repeat(400)))!.trimmed]).toEqual([undefined, true]);
+    expect([one([{ t: "p", text: "x".repeat(2000) }])!.trimmed, one([{ t: "p", text: "x".repeat(2001) }])!.trimmed]).toEqual([undefined, true]);
+    expect([one([{ t: "table", rows: Array.from({ length: 40 }, () => ["a"]) }])!.trimmed, one([{ t: "table", rows: Array.from({ length: 41 }, () => ["a"]) }])!.trimmed]).toEqual([undefined, true]);
+    expect(E.fitDoc(JSON.parse(JSON.stringify(one(p(61)))))!.trimmed).toBe(true);
+  });
   it("keeps words as typed, without control characters", () => {
     expect(one([{ t: "p", text: EVIL }, { t: "h", text: "A\u0000B\u0007", level: 2 }, { t: "li", text: "مرحبا 👋🏽" }])!.sheets[0]!.blocks).toEqual([{ t: "p", text: EVIL }, { t: "h", text: "AB", level: 2 }, { t: "li", text: "مرحبا 👋🏽" }]);
   });

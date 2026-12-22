@@ -37,7 +37,7 @@ export function FileDrop({ label, files, accept, limits, onAdd, onRemove, onRetr
             <div className="min-w-0 flex-1">
               <div className="flex items-baseline justify-between gap-3"><span className="truncate">{f.name}</span><span className="shrink-0 text-meta tabular-nums text-fg-2">{size(f.size)}</span></div>
               {f.error ? <p className="text-meta text-red">{f.error}</p>
-                : f.looking ? <Waiting now text={f.mime.startsWith("video/") ? "Reading the video’s length" : "Reading the picture"} className="mt-1.5" />
+                : f.looking ? <Waiting now text={f.mime.startsWith("video/") ? "Reading the video’s length" : f.mime.startsWith("image/") ? "Reading the picture" : "Reading the file"} className="mt-1.5" />
                 : !f.done ? <Meter value={Math.round(f.progress * 100)} label={`Uploading ${f.name}`} className="mt-1.5" />
                 : <p className="text-meta text-fg-2">{f.note ?? "Uploaded"}</p>}
             </div>

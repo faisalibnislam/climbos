@@ -19,16 +19,16 @@ function Tiles({ all, of }: { all: Count[]; of: number }) {
   );
 }
 /** Smaller rows: a name and what is said of it. */
-function Lines({ all }: { all: [name: string, says: string][] }) {
+export function Lines({ all }: { all: [name: string, says: string][] }) {
   return (
     <dl className="divide-y divide-line-2 rounded-card border border-line-2 px-4">
       {all.map(([name, says], i) => <div key={i} className="flex items-baseline justify-between gap-4 py-2"><dt className="min-w-0 [overflow-wrap:anywhere]">{name}</dt><dd className="shrink-0 text-right text-fg-2 tabular-nums">{says}</dd></div>)}
     </dl>
   );
 }
-const outOf = (all: Count[], of: number) => all.map(([name, n]): [string, string] => [name, `${n} of ${of}`]);
-const Note = ({ children }: { children: React.ReactNode }) => <p className="text-meta text-fg-2">{children}</p>;
-function Frame({ title, note, children }: { title: string; note: string; children: React.ReactNode }) {
+export const outOf = (all: Count[], of: number) => all.map(([name, n]): [string, string] => [name, `${n} of ${of}`]);
+export const Note = ({ children }: { children: React.ReactNode }) => <p className="text-meta text-fg-2">{children}</p>;
+export function Frame({ title, note, children }: { title: string; note: string; children: React.ReactNode }) {
   return <section className="mt-10 flex min-w-0 flex-col gap-3"><div><h2 className="text-section-title">{title}</h2><Note>{note}</Note></div>{children}</section>;
 }
 function Wrote({ all }: { all: { persona: Persona; text: string }[] }) {

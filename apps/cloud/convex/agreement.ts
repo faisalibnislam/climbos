@@ -2,8 +2,8 @@
 // Pure: no Convex imports, so the web app can use it too.
 
 /** What a finished test's people did, saved on its row by the runner. The engine has the same shape (its `signals.ts`). */
-export type Signals = { people: number; opened?: number; clicked?: number; replied?: number; engaged?: number; acted: number; /** The people a comparison counts (finished, and in a feed reached the post), and those who did what decides it. Not on older tests, nor on other types. */ who?: { counted: string[]; did: string[] } };
-type Signal = Exclude<keyof Signals, "people" | "who">;
+export type Signals = { people: number; opened?: number; clicked?: number; replied?: number; engaged?: number; acted: number; /** The people a comparison counts (finished, and in a feed reached the post), and those who did what decides it. Not on older tests, nor on other types. */ who?: { counted: string[]; did: string[] }; /** For a job post: a key for what its row in the list showed. */ row?: string };
+type Signal = Exclude<keyof Signals, "people" | "who" | "row">;
 
 /** Fewer results than this say too little to show how often they agreed. */
 export const LEAST_RESULTS = 5;
@@ -17,6 +17,7 @@ export const SIM_OF: Record<string, Signal | null> = { openRate: "opened", click
 export function soundSignals(s: Signals): boolean {
   const { counted, did } = s.who ?? { counted: [], did: [] }, among = new Set(counted);
   if (among.size !== counted.length || counted.length > s.people || new Set(did).size !== did.length || did.some((id) => !among.has(id))) return false;
+  if (s.row !== undefined && !/^[a-z0-9]{1,32}$/.test(s.row)) return false;
   return Number.isFinite(s.people) && s.people >= 0 && [s.opened, s.clicked, s.replied, s.engaged, s.acted].every((n) => n === undefined || (n >= 0 && n <= s.people));
 }
 
@@ -55,7 +56,7 @@ export function agreementOf(rows: Row[]): { results: number; pairs: number; agre
 }
 
 /** The types compared on the same people, as the comparison page compares them. */
-const BY_PERSON = ["socialAd", "socialPost", "banner"];
+const BY_PERSON = ["socialAd", "socialPost", "banner", "jobPost"];
 /** Of the people who count on every side, the share who did what decides on each. Null when any side was saved without them, or is another type. */
 function sharedShares(sides: Side[]): number[] | null {
   const who = sides.flatMap((s) => (s.signals?.who && s.subject === sides[0]!.subject && BY_PERSON.includes(s.subject ?? "") ? [s.signals.who] : []));
@@ -65,10 +66,10 @@ function sharedShares(sides: Side[]): number[] | null {
 }
 
 /** The signal that decides a comparison of each type. Every other type goes by the grade. */
-const DECIDES: Record<string, Signal> = { searchAd: "clicked", newsletter: "opened", coldEmail: "opened", pressRelease: "opened", socialAd: "clicked", banner: "clicked", socialPost: "engaged" };
+const DECIDES: Record<string, Signal> = { searchAd: "clicked", newsletter: "opened", coldEmail: "opened", pressRelease: "opened", socialAd: "clicked", banner: "clicked", socialPost: "engaged", jobPost: "clicked" };
 export type Side = { side: number; subject?: string; score?: number; signals?: Signals };
 /**
- * The sides that can be compared, with what decides: their share of the people who finished, or for an ad, a post and banners, of the
+ * The sides that can be compared, with what decides: their share of the people who finished, or for an ad, a post, banners and a job post, of the
  * people who count on every side. The page does the same (`versionsVerdict` in the engine). Nobody in common gives every side 0, so no preference.
  * When any side lacks the counts, as every test from before they were saved does, all sides go by their grade.
  */
@@ -77,10 +78,19 @@ export function comparedSides(sides: Side[]): { side: number; value: number }[] 
   const values = shares.includes(undefined) ? sides.map((s) => s.score) : shares;
   return sides.flatMap((s, n) => (values[n] === undefined ? [] : [{ side: s.side, value: values[n]! }]));
 }
+/**
+ * Whether who opened a job post can't decide for this side: another version looked the same in the list, or a side doesn't say what it looked like.
+ * The page names no winner then either (`alikeInList` in the engine).
+ */
+function undecided(sides: Side[], side: number): boolean {
+  if (!sides.every((s) => s.subject === "jobPost")) return false;
+  const rows = sides.map((s) => s.signals?.row), own = rows[sides.findIndex((s) => s.side === side)];
+  return rows.includes(undefined) || rows.filter((r) => r === own).length > 1;
+}
 /** The side the simulated people preferred, or null without a single highest one. */
 export function preferredSide(sides: Side[]): number | null {
   const known = comparedSides(sides);
   if (known.length < 2) return null; // nothing to compare it with
   const most = Math.max(...known.map((k) => k.value)), top = known.filter((k) => k.value === most);
-  return top.length === 1 ? top[0]!.side : null;
+  return top.length === 1 && !undecided(sides, top[0]!.side) ? top[0]!.side : null;
 }
