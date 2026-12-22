@@ -59,13 +59,14 @@ export const paid = (gateway: string, test: Pick<Claimed, "uuid" | "lease">): Br
 });
 
 /**
- * A website on this Mac or this network may be tested from here. Any other website stays cut off from the network, as in the cloud,
- * so a page on the internet can't send visitors to the router.
+ * A website on this Mac or this network may be tested from here, and then its own host is the only private one that opens. Any other website
+ * stays cut off from the network, as in the cloud, so no page can send visitors to the router.
  */
 export async function reachFor(url: string): Promise<Reach> {
-  if (isPrivate(url)) return { allowPrivate: true };
-  const found = await resolve(new URL(url).hostname, { allowPrivate: true }).catch(() => []);
-  return { allowPrivate: found.length > 0 && found.every((a) => !isPublic(a.address)) };
+  const host = new URL(url).hostname;
+  if (isPrivate(url)) return { host };
+  const found = await resolve(host, { allowPrivate: true }).catch(() => []);
+  return found.length > 0 && found.every((a) => !isPublic(a.address)) ? { host } : {};
 }
 
 export class Helper {

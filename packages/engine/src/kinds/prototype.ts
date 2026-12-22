@@ -27,7 +27,7 @@ export const prototype: Kind = {
     trust: ["You trust what is on a screen easily.", "You trust a product that looks decent.", "You want signs that a company is real before you trust it.", "You are suspicious until a product proves itself."],
     it: "this prototype",
   },
-  opening: (setup, situation) => `${opened(setup, situation)}\n\nThis is an early design, not the finished product. Some things don't respond yet. Click where you would expect to.${setup.subject && prototype.live!(setup.subject) ? " A design tool shows it. The tool's own bar, buttons and messages, such as its name, zoom, comments, sharing or signing in, aren't part of the design, so leave them alone." : ""}`,
+  opening: (setup, situation) => `${opened(setup, situation)}\n\nThis is an early design, not the finished product. Some things don't respond yet. Click where you would expect to.${setup.subject && prototype.live!(setup.subject) ? " A design tool shows it. The tool's own bar, buttons and messages, such as its name, zoom, comments, sharing or signing in, aren't part of the design, so leave them alone. A button that would sign you in, pay or send something is stopped by the study, on the design's own screens too. That isn't a fault in the design." : ""}`,
   reason: "to want something like this and try an early design of it",
   describe: "You describe design prototypes for a usability study.",
   checks: (subject) => socialChecks(subject),
