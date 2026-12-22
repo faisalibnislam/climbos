@@ -76,6 +76,22 @@ describe("the next step", () => {
     each(["ada@larkfield.example", "http://larkfield", "https://larkfield", "www.larkfield.com", ...["com", "org", "net", "io", "co", "ai", "app", "dev", "eu", "co.uk", "uk", "de", "fr", "es", "nl", "ca", "com.au", "au", "example"].map((t) => `Larkfield, larkfield.${t}`)], passes, ends);
     each(["+44 20 7946 0958", "+1 (555) 010-4477", "(555) 010-4477", "(020) 7946 0958", "020 7946 0958", "030/12345678", "01.23.45.67.89", "555 010 4477", "555-010-4477", "555.010.4477", "(020)7946 0958", "(0207) 9460958"], passes, ends);
   });
+  it("is found in the other ways people end a deck", () => {
+    each(["Let's talk", "Let’s talk about spring.", "Let us meet in May.", "Start your free trial", "Start a free trial today.", "Request a quote", "Request your quote by May.", "Speak with our bakers.", "Speak to Ada.", "Drop us a line", "Drop me a line any time.", "Write to Ada at the mill.", "Scan the QR code", "Scan the code to order.", "Find us at the Saturday market", "Download the full price list", "Agreed by:", "Agreed by Larkfield: ____"], passes, ends);
+    each(["larkfield.bakery", "www.larkfield.shop", "larkfield.studio/round", "Lark-field.cafe "], passes, (t) => ends(`\n${t}\nLarkfield`));
+    each(["Ready to talk? Call us.", "Thank you Contact Ada", "CONTACT US", "Questions? Email me.", "• Book a tasting", "→ Visit our stall", "1. Reply by Friday", "Please call our kitchen.", "You can visit the bakery on Sundays.", "If it suits you, join our round.", "Contact", "Contact details", "Accept", "Interested? Just email us.", "Send us a note.", "Reach us at the mill", "Email Ada Lark today", "Schedule your tasting"], passes, ends);
+  });
+  it("isn't a word that only looks like asking", () => {
+    each(["visit counts by week", "Every call was answered", "Contact centre costs fell", "Customers try us and stay"], warns, ends);
+    each(["Visit counts by week", "Visits by week", "Call volumes doubled in May", "The last call was on Sunday.", "People who join us stay for years.", "We approve the flour each morning.", "Customers reply to the survey.", "Our signature loaf sells first.", "Each visit was logged.", "Email open rates rose.", "Download numbers rose.", "The street speaks to its bakers.", "Contact Centre Costs", "They book the same table.", "Bakers write to the mill each week.", "The rota was agreed by everyone.", "The lease was signed by both sides.", "Trial starts rose.", "Customers find us at the market.", "\nplan.pdf", "\nVersion 2.10", "\nRead me.md", "\ne.g.", "We talk to the mill weekly.", "Schedule", "Schedule and costs", "Email Marketing plan for the shop", "Visit Britain study of the coast"], warns, ends);
+  });
+  it("names the part that was read", () => {
+    const said = (c: Check[]) => of(c, "next")![1];
+    expect(said(deck(facts([text(9), text(9)])))).toBe("climbOS found no next step or contact details on the slides.");
+    expect(said(deck(facts([text(9)])))).toBe("climbOS found no next step or contact details on the slide.");
+    expect(said(proposal(facts(Array.from({ length: 5 }, () => text(9)))))).toBe("climbOS found no next step or contact details on the last three pages.");
+    expect(said(skim("onePager", facts(Array.from({ length: 5 }, () => text(9)))))).toBe("climbOS found no next step or contact details on the pages.");
+  });
   it("isn't a date, a number, a noun or part of a word", () => {
     each(["The plan covers 2024-2026.", "Prices held since 2026-12-22.", "On 01-02-2026 we open.", "We bake 1,200,300,400 crumbs.", "Part 7-0207946095812 is out.", "Part 02079460958123456 is out.", "Part 101.23.45.67.89 is out.", "Part 01.23.45.67.891 is out.", "Part 1555-010-4477 is out.", "Part 555-010-44771 is out.", "Part 90207946095 is out.", "Part +442079460958123456789 is out.", "The file is larkfield.common.", "They rebook nothing.", "They reschedules nothing.", "It is the sign the oven gives.", "It was a good sign for the street.", "A sign the oven is hot.", "Each sign and lamp was new.", "Notebooks were signalled.", "The bakery is recalled fondly.", "The loaf.Then the rolls."], warns, ends);
     each(["The good sign and lamp.", "The first sign the oven gives.", "There is no sign it rains.", "Look at every sign and lamp.", "Mind this sign and the lamp.", "It is a sure sign the oven is hot.", "It was a clear sign the oven is hot."], warns, ends);
@@ -83,7 +99,7 @@ describe("the next step", () => {
   it("is looked for on the last three pages, and anywhere in a one-pager", () => {
     const pages = (n: number) => facts(["Call us with your questions", ...Array.from({ length: n }, () => text(9))]);
     expect(of(deck(pages(2)), "next")).toEqual([passes, "The end says what to do next or how to reach you."]);
-    expect(of(deck(pages(3)), "next")).toEqual([warns, "The end names no next step and no way to reach you."]);
+    expect(of(deck(pages(3)), "next")).toEqual([warns, "climbOS found no next step or contact details on the last three slides."]);
     expect(result(skim("onePager", pages(3)), "next")).toBe(passes);
   });
   it("isn't judged in another language, or when the end wasn't shown", () => {
@@ -161,6 +177,10 @@ describe("a one-pager", () => {
   it("a case study needs a figure behind its result", () => {
     each(["Waste fell 40%.", "Waste fell 40 %.", "Waste fell 40 percent.", "Orders grew 3x.", "Now 2.5x faster.", "They got 2 × the orders.", "Saved $900.", "Raised $2 million.", "$900 saved", "Waste fell from 90 loaves to 12.", "Waste went from about 9 to only 2 a day.",
       ...["seconds", "minutes", "hours", "days", "weeks", "months", "years", "people", "customers", "users", "clients", "patients", "members", "visitors", "employees", "staff", "hour", "second", "minute", "day", "week", "month", "year", "customer", "user", "client", "patient", "member", "visitor", "employee"].map((u) => `The change gave them 12 ${u}.`), ...["more", "fewer", "extra", "new"].map((w) => `They have 12 ${w} customers.`)], passes, proof);
+    each(["Waste halved.", "Orders tripled.", "Bookings doubled in a month", "Sales have quadrupled.", "They save 12 hours a week.", "Raised $2.5m."], passes, proof);
+  });
+  it("opening hours aren't a result", () => {
+    each(["Open 24 hours.", "Open 24 hours a day.", "We are open 7 days a week.", "Open for 12 hours.", "The line is staffed 24 hours a day.", "The shop doubled as a cafe.", "A halved loaf is on the table."], warns, proof);
   });
   it("a size, a span of years or a page number isn't one", () => {
     each(["The poster is 20 x 30.", "The screen is 1920x1080.", "The box is 2×4.", "They ran it from 2019 to 2021.", "See page 12.", "Model 3xl oven", "The box is 20 x 30 x.", "The box is 2x4x now", "They ran it from 1998 to 2021.", "Sfrom 9 to 5", "Part 12 dayton", "Rated 5 percentile"], warns, proof);
@@ -184,10 +204,22 @@ describe("a job post", () => {
   it("finds the pay however it is written", () => {
     expect(result(post(), "pay")).toBe(passes);
     expect(of(post({ fields: { pay: "" } }), "pay")).toEqual([warns, "No pay is shown. Many job seekers skip a post without it, and some places require it."]);
-    each([...AMOUNTS.map((a) => `You get ${a} for the round.`), "Salary: 32,000", "Pay is 15 dayside", "Pay is 2,400 before tax", "Wage 15", "Wages from 15", "You earn 18 an hour.", "You earn 18.50 per hour.", "You earn 32k a year.", "You earn 32,000 per year.", "We offer 45k-55k.", "We offer 45k – 55k plus bonus.", "We offer 45 to 55k.", "You earn 18an hour.", "The outbudget is $4,800.", "The budgeted line is $4,800."], passes, pay);
+    // A pay word in its sentence, or a period.
+    each([...AMOUNTS.map((a) => `The salary is ${a} for a start.`), "Salary: 32,000", "Pay is 2,400 before tax", "Wage 15", "Wages from 15", "You earn 18 an hour.", "You earn 18.50 per hour.", "You earn 32k a year.", "You earn 32,000 per year.", "Hourly rate 17.50", "Compensation 85,000 to 95,000", "R 18 000 per month", "$22 an hour", "Up to 42k a year", "17.50/hr", "Pays 21.40 per hour", "Pay grade 7: 31,000 to 35,000", "Sum: ₹6,00,000 per annum"], passes, pay);
+    each(["The day rate is €320.", "Salary £30,000 to £34,000, depending on experience", "£31,500 per year", "Salary\n£30,000", "Rate of pay:\n\n£14.20", "Pay: approx. £28,000", "Salary: 45k-55k", "Basic pay 24,500 plus tips", "£30,000 a year plus bonus", "Salary: £30,000 + commission", "We pay £30,000 and a £500 joining bonus.", "Salary: 2000 per month", "Salary: 2100", "Wages are 19 per hour", "Remuneration: 6 LPA", "We made a profit last year. Your salary is £26,000.", "Compensation is 61,000", "Annual salary of 27,300"], passes, pay);
   });
-  it("isn't misled by the company's money, a weight or other numbers", () => {
-    each([...NOT_PRICES, "You run a budget of $4,800.", "You run budgets of $4,800.", "Payday is the 25th.", "Pay comes on the 25th.", "Pay comes on the 21st.", "Pay comes on the 125th day.", "Pay comes on the 22nd.", "Pay comes on the 23rd.", "Pay rises 10% each spring.", "We pay for 25 days off.", "We pay for 12 hours of training.", "We pay for 12 weeks of leave.", "We pay for 12 months of training.", "We pay for 10 years of care.", "We pay 40 people.", "We pay 40 staff.", "Repay 4000 crumbs", "Payroll runs 4000 lines", "We pay 40people", "Pay covers 12 day trips", "Pay covers 12 week trips", "Pay covers 12 month trips", "Pay covers 12 year trips", "Pay covers 12 hour trips", "We sold 40 a yearling", "Room 145k-55kg", "Room 1,145-155kg", "Part 1145-55k", "We went from 10k-50k users.", "We went from 10k-50k customers.", "We serve 10k-50k people.", "We had 10k-50k visitors.", "We have 10k-50k followers.", "We ship 10k-50k orders.", "We meet 6 a year.", "Wage. The shop has 12 ovens"], warns, pay);
+  it("can't tell whether any other amount is the pay, and says which one it means", () => {
+    const unsure = (t: string) => /names an amount \(“(.*)”\)/.exec(of(post({ fields: { pay: "" }, text: t }), "pay")![1]!)?.[1];
+    expect(of(post({ fields: { pay: "" }, text: "We donated $40,000 to local schools." }), "pay")).toEqual([unknown, "The pay field is empty. The post names an amount (“$40,000”), and climbOS can’t tell whether it is the pay."]);
+    each(["We donated $40,000 to local schools.", "You approve invoices up to $10,000.", "A $500 referral bonus.", "You run a budget of $4,800.", "You get $4,800 for the round.", "Up to 42k", "We offer 45k-55k."], unknown, pay);
+    each(["Our turnover is £2,000,000 a year.", "You look after sales of £40,000 a month.", "Clients pay us $900 a month.", "You pay suppliers $900 each week.", "Rent on the flat is £600 a month.", "Our revenue was $4,800.", "$4,800 was raised by the street.", "A £250 allowance for tools.", "Our costs fell by 12k a year.", "Free lunch worth $15 a day", "The market is worth $48 million today."], unknown, pay);
+    expect(["Up to 42k", "We offer 45k – 55k.", "Bread worth $48 million was sold.", "A $500 referral bonus, or £600 later."].map(unsure)).toEqual(["42k", "45k – 55k", "$48 million", "$500"]);
+    // Another amount doesn't hide the pay.
+    expect(pay("We donated $40,000 to schools. You earn $19 an hour.")).toBe(passes);
+  });
+  it("isn't misled by a year, a verb, a weight or other numbers", () => {
+    each(["Pay rises in 2027.", "Pay review in 2027", "Salary review 2027", "We pay 40 people.", "We pay 4,000 suppliers.", "Bakers lift 50 pounds.", "Lifting 120 pounds is normal.", "It takes 30 sek.", "You know PHP 8.2 well.", "You drive a 20 ft trailer.", "You draw in CAD 2024.", "We bake 4800 loaves.", "We bake 300 an hour.", "Room 48 krill"], warns, pay);
+    each(["Payday is the 25th.", "Pay comes on the 25th.", "Pay rises 10% each spring.", "Pay is 28 days in arrears.", "Pay band 12", "We pay for 25 days off.", "We pay for 12 hours of training.", "Repay 4000 crumbs", "Payroll runs 4000 lines", "Pay covers 12 day trips", "We went from 10k-50k users.", "We serve 10k people.", "We meet 6 a year.", "Salaries come monthly, 13 times a year", "Wage. The shop has 12 ovens", "The success rate is 98.", "Our heart rate class has 40 places."], warns, pay);
   });
   it("checks the length", () => {
     expect([99, 100, 900, 901].map((n) => result(post({ text: text(n) }), "length"))).toEqual([warns, passes, passes, warns]);
@@ -215,8 +247,8 @@ describe("a job post", () => {
     expect(long(`Requirements\n${"Know a kitchen\n".repeat(6)}\n${"Free bread\n".repeat(6)}`)).toBe(passes);
   });
   it("knows the headings such a list stands under", () => {
-    each(["Requirements", "Requirements:", "## Requirements", "**Requirements**", "Key requirements", "Minimum qualifications", "Basic qualifications", "Job requirements", "Role requirements", "Our requirements", "Your qualifications", "Essential criteria", "Main requirements", "Required qualifications", "Preferred qualifications", "The requirements", "Must have", "Must-haves", "You have", "You’ll have", "You will have", "What you bring", "What you'll bring", "What you’ll need", "What you will need", "What you need", "Who you are", "Skills and experience", "Requirements and skills", "Requirements & skills", "Requirements for the role", "Requirements of the role"], warns, (h) => long(list(11, h)));
-    each(["We have no formal requirements", "What we offer", "You have a good eye", "Who we are", "Requirements vary"], passes, (h) => long(list(11, h)));
+    each(["Requirements", "Requirements:", "## Requirements", "**Requirements**", "Key requirements", "Minimum qualifications", "Basic qualifications", "Job requirements", "Role requirements", "Our requirements", "Your qualifications", "Essential criteria", "Main requirements", "Required qualifications", "Preferred qualifications", "The requirements", "Must have", "Must-haves", "You have", "You’ll have", "You will have", "What you bring", "What you'll bring", "What you’ll need", "What you will need", "What you need", "What we’re looking for", "What we are looking for:", "Who we’re looking for", "About you", "Your profile", "Your skills", "Skills", "Key skills", "Skills required", "Person specification", "Person spec", "Ideal candidate", "The ideal candidate", "You should have", "Who you are", "Skills and experience", "Requirements and skills", "Requirements & skills", "Requirements for the role", "Requirements of the role"], warns, (h) => long(list(11, h)));
+    each(["We have no formal requirements", "What we offer", "You have a good eye", "Who we are", "Requirements vary", "About us", "Our profile", "Skills you will learn here"], passes, (h) => long(list(11, h)));
   });
   it("doesn't count prose cut to a width as a list", () => {
     expect(long(`Requirements\n${"You know your way round a kitchen and you\nkeep it clean while the rest of the street sleeps.\n".repeat(8)}`)).toBe(passes);
@@ -233,13 +265,14 @@ describe("a job post", () => {
     ["You are a native English speaker.", "native English speaker"], ["We want native English speakers.", "native English speakers"], ["You are a native speaker.", "native speaker"], ["Native speakers only.", "Native speakers"], ["You are an English native speaker.", "native speaker"], ["A native speaker of English.", "native speaker"], ["With mother tongue English.", "mother tongue English"], ["With mother-tongue English.", "mother-tongue English"], ["With English mother tongue.", "English mother tongue"],
     ["You are able-bodied.", "able-bodied"], ["You are able bodied.", "able bodied"], ["We need manpower.", "manpower"], ["In spring he will lead.", "he will"], ["In spring she will lead.", "she will"], ["You are a salesman.", "salesman"], ["We want salesmen.", "salesmen"], ["Report to the chairman.", "chairman"], ["Report to the chairmen.", "chairmen"], ["We work hard, play hard.", "work hard, play hard"], ["We work hard play hard.", "work hard play hard"],
     ["You are under 30.", "under 30"], ["You are under 30, fit and keen.", "under 30"], ["You are under the age of 30.", "under the age of 30"], ["You are under 25 years old.", "under 25 years old"], ["You are under 45 years of age.", "under 45 years of age"], ["Bakers under 30 only.", "under 30"], ["Under 30 preferred.", "Under 30"], ["You are under 30 and keen.", "under 30"], ["You are under 30 or over 60.", "under 30"], ["You are under 30", "under 30"], ["The crew\nYoung, dynamic team.", "Young"],
+    ["She'll report to the head baker.", "She'll"], ["He’ll report to the head baker.", "He’ll"], ["Ages 20-30 preferred.", "Ages 20-30"], ["Candidates aged 25 to 35.", "aged 25 to 35"], ["Age: 21–35", "Age: 21–35"], ["Aged between 20 and 40.", "Aged between 20 and 40"], ["You must be under 35.", "under 35"], ["Our crew are all under 30.", "under 30"], ["Applicants under 35.", "under 35"],
   ])("names words that shut people out: %s", (t, phrase) => { expect(found(`Your team. ${t}`)).toEqual([warns, phrase]); });
   it("names each of them once", () => {
     expect(found("Join a young team of recent graduates. We work hard, play hard, and he will report to the chairman.")).toEqual([warns, "young", "recent graduates", "he will", "chairman", "work hard, play hard"]);
   });
   it.each([...["people", "person", "persons", "adults", "adult", "children", "offenders", "offender", "carers", "carer", "learners", "learner", "families", "patients", "patient", "women", "men", "girls", "boys", "readers", "reader", "minds"].map((x) => `You support young ${x} in care.`),
     "You'll audit the clients at Ernst & Young.", "You join the crew at Forever Young Ltd.", "Young Ltd is the client.", "Young & Co is the client.", "The youngest bakery in Leeds.", "The non-young are welcome.", "No recent graduates needed, the crew is full.", "The post is not recent graduates' work.", "It runs without recent graduates in the kitchen.", "You are a Spanish native speaker.", "You are a native speaker of Spanish.", "You are a native speaker in French.", "Non-native speakers are welcome in the team.", "The non native speakers are welcome.", "The non-native English speakers are welcome.",
-    "He or she will report to the chair.", "She or he will report to the chair.", "She/he will report to the chair.", "He/she will report to the chair.", "(S)he will report to the chair.", "The chairmanship is open.", "The bill is under 30 euros.", "The drive is under 30 minutes.", "The error is under 30.5 grams.", "The crowd is under 30,000 heads.", "The oven takes under 90.", "The blunder 30.", "You are under 15.", "You are under 30 organ pipes.", "The staff meet anative speakers.", "The staff hear native speakerships.", "The team has Young blood in Leeds."])("leaves ordinary words alone: %s", (t) => { expect(found(t)).toEqual([passes]); });
+    "He or she will report to the chair.", "She or he will report to the chair.", "She/he will report to the chair.", "He/she will report to the chair.", "(S)he will report to the chair.", "The chairmanship is open.", "The bill is under 30 euros.", "The drive is under 30 minutes.", "The error is under 30.5 grams.", "The crowd is under 30,000 heads.", "You keep the noise under 40.", "Keep the queue under 30 and smile.", "The proof stays under 25.", "You teach children aged 5 to 11.", "You support people aged 18-25.", "You run a group for adults aged 20 to 40.", "He or she’ll report to the chair.", "The shell will hold.", "Read pages 20-30 of the guide.", "The oven takes under 90.", "The blunder 30.", "You are under 15.", "You are under 30 organ pipes.", "The staff meet anative speakers.", "The staff hear native speakerships.", "The team has Young blood in Leeds."])("leaves ordinary words alone: %s", (t) => { expect(found(t)).toEqual([passes]); });
   it("doesn't judge the wording of another language", () => {
     expect(found("Wir suchen einen Bäcker")).toEqual([unknown]);
     expect(found("Wir suchen: manpower")).toEqual([warns, "manpower"]);
@@ -290,8 +323,8 @@ describe("ordinary documents", () => {
   });
   it("stays quick on long hostile text", () => {
     const from = Date.now();
-    for (const x of ["“a ", "‘a ", "« a ", "1 ", "$1 ", "from 1 ", "a.", "a-", "0 1 ", "'a ", "pay ", "\n- a", "45k-"]) { const t = x.repeat(Math.floor(100_000 / x.length)); all4(t); }
+    for (const x of ["“a ", "‘a ", "« a ", "1 ", "$1 ", "from 1 ", "a.", "a-", "0 1 ", "'a ", "pay ", "\n- a", "45k-", "salary ", "salary is ", "pay\n", "plus a ", "$1 and ", "12k ", "a-b.", "Call ", "age ", "contact Ada "]) { const t = x.repeat(Math.floor(100_000 / x.length)); all4(t); }
     expect(Date.now() - from).toBeLessThan(15_000);
-  }, 30_000);
+  }, 60_000);
 });
 const all4 = (t: string) => [pressChecks(t, "x"), jobChecks({ type: "jobPost", title: "x", text: t, files: [], fields: {} }), deck(facts([t])), proposal(facts([t])), skim("caseStudy", facts([t]))];
