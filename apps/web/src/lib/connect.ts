@@ -43,6 +43,9 @@ export const PROBLEMS: Record<string, string> = {
   failed: "The account couldn’t be connected. Try again in a minute.",
 };
 
+/** Stopping is not an error: it is the person's own choice, or a sign-in that ran out. */
+export const problemTone = (code: string) => (["cancelled", "session"].includes(code) ? "amber" : "red") as "amber" | "red";
+
 const LOGGED: Record<string, (name: string, at: string) => string> = {
   connect: (name) => `Connected a ${name} account`,
   disconnect: (name) => `Disconnected a ${name} account`,

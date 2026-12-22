@@ -7,7 +7,7 @@ import { homeOf, type Provider } from "./connect";
 import { askMac } from "./mac";
 
 type Connecting = { provider: Provider; doing: string; /** Set while the window is open. */ url?: string; /** What the app said to a second Connect, and where that was pressed. */ said?: { provider: Provider; text: string } };
-let now: Connecting | null = null, end: URLSearchParams | null = null;
+let now: Connecting | null = null, end: URLSearchParams | null = null, read = false;
 const heard = new Set<() => void>(), tell = () => { for (const h of heard) h(); }, hear = (h: () => void) => { heard.add(h); return () => { heard.delete(h); }; };
 const set = (next: Connecting | null) => { now = next; tell(); };
 
@@ -17,9 +17,15 @@ export const ended = () => end;
 export const forget = () => { if (end) { end = null; tell(); } };
 export const useConnecting = () => useSyncExternalStore(hear, connecting, connecting);
 export const useEnded = () => useSyncExternalStore(hear, ended, ended);
-/** Forgets how it ended once the page that says so is left. Not when React only draws that page again. */
+/** Whether the Accounts page has said how it ended, so that the note on other pages needn't. */
+export const wasRead = () => read;
+/** For the Accounts page: notes that it says how it ended, and forgets that once the page is left. Not when React only draws it again. */
 let leaving: ReturnType<typeof setTimeout> | undefined;
-export const useForgetOnLeaving = () => useEffect(() => { clearTimeout(leaving); return () => { leaving = setTimeout(forget); }; }, []);
+export function useReadHere() {
+  const ended = useEnded();
+  useEffect(() => { if (ended) read = true; }, [ended]);
+  useEffect(() => { clearTimeout(leaving); return () => { leaving = setTimeout(() => { if (read) forget(); }); }; }, []);
+}
 
 /** Has the cloud finish what the app's answer holds, and returns how it went. */
 async function finish(answer: string, home: string): Promise<URLSearchParams> {
@@ -41,7 +47,7 @@ export async function connectOnMac(provider: Provider, begin: () => Promise<stri
     return;
   }
   const home = homeOf(provider);
-  end = null; set({ provider, doing: `Opening ${home}…` });
+  end = null; read = false; set({ provider, doing: `Opening ${home}…` });
   try {
     const url = await begin();
     set({ provider, url, doing: `Waiting for you in ${home}’s window…` });
