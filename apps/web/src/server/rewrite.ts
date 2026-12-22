@@ -112,6 +112,17 @@ export const quotesOf = (run: Run, f: Finding) => f.evidence.flatMap((e) => {
   return said ? [said.slice(0, 300)] : [];
 }).slice(0, 5);
 
+/**
+ * How long writing two options for an ad or a post may take, in seconds. The backend holds the place of a writing for two minutes, so this ends
+ * inside them, with time to keep the options: a second press can't start to pay for the same words while the first is still being written.
+ */
+const WRITING_SECONDS = 110;
+/** Runs a paid writing within that time, and says so plainly when it took longer. */
+export async function inTime<T>(write: (signal: AbortSignal) => Promise<T>): Promise<T> {
+  const late = AbortSignal.timeout(WRITING_SECONDS * 1000);
+  try { return await write(late); } catch (e) { throw late.aborted ? new CloudError("claude", "Writing took too long, so climbOS stopped it. Try again.") : e; }
+}
+
 type Team = Args<"web", "teams.get">["team"];
 /**
  * Two options for a subject-line finding (one when only one could be written), with the original, how many people would read every side,

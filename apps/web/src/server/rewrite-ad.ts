@@ -11,7 +11,7 @@ import { CONTROL, MIN_LIMIT, sideLimit } from "@/lib/subject-lines";
 import { cloud, CloudError } from "./cloud";
 import { act, gateway, plainly } from "./people";
 import { linked, material } from "./results";
-import { cleanWhy, quotesOf } from "./rewrite";
+import { cleanWhy, inTime, quotesOf } from "./rewrite";
 import { AdRun, assemble, OTHER_PAGE_VERSIONS, pageCost, pageFits, sideCost } from "./tests";
 
 export { canRewriteAd, NOT_REWRITABLE_AD } from "@/lib/ad-lines";
@@ -156,8 +156,6 @@ export async function writeAds(brain: Brain, model: string, input: Input, signal
 const MOST_OUT = 6000, MOST_IN = 9000;
 /** The most writing one set can cost, in dollars of credit. It usually costs far less. */
 const writingCost = (t: { use: { prepare: string }; pays: string | null }) => estimateText(t.use.prepare, 2 * MOST_IN + MOST_OUT, 2 * MOST_OUT) * (t.pays && t.pays !== "credit" ? 1 : 1.5);
-/** How long writing one set may take, in seconds: well within the five minutes a request has, so its place is given back. */
-const WRITING_SECONDS = 240;
 /** A name for a set of options, so asking for others says which set they replace. */
 const setOf = (options: AdOption[]) => createHash("sha256").update(JSON.stringify(options)).digest("hex").slice(0, 16);
 /** The options an earlier try of this wrote and paid for, whose answer may never have arrived. */
@@ -189,9 +187,9 @@ export async function adOptions(who: { token: string; team: Team }, uuid: string
     if (before && setOf(before) !== fresh) return { options: before, kept: true };
     // Closed before anything was paid for. From here on it is written and kept, so closing the dialog never loses an answer that was paid for.
     signal.throwIfAborted();
-    const written = await plainly(() => writeAds(gateway(who.token, team, act("rewrite", "Wrote ad headlines")), t.use.prepare, {
+    const written = await inTime((late) => plainly(() => writeAds(gateway(who.token, team, act("rewrite", "Wrote ad headlines")), t.use.prepare, {
       ad, landingText: [subject.fields.landingTitle, subject.fields.landingText].filter(Boolean).join("\n"), finding: f, quotes: quotesOf(run, f), audience: run.setup.audience?.name ?? "", ...(before ? { before } : {}),
-    }, AbortSignal.timeout(WRITING_SECONDS * 1000)));
+    }, late)));
     // They are shown all the same. Only a second ask would have to pay again.
     await once.keep(JSON.stringify({ options: written })).catch((e: unknown) => console.error("ad options", e instanceof Error ? e.message : e));
     return { options: written, kept: false };
