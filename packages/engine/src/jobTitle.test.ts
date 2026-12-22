@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { jobIn } from "./jobTitle.ts";
+import { jobIn, withoutCompany } from "./jobTitle.ts";
 
 /** A title as typed, the job in it, and the post's place when it matters. "" where it can't be told, so the title is kept whole. */
 const TITLES: [title: string, job: string, place?: string][] = [
@@ -28,5 +28,11 @@ describe("jobIn", () => {
     const at = performance.now();
     for (const t of ["(".repeat(20_000), " - ".repeat(7000), "hiring ".repeat(3000), "m/w/".repeat(5000), "£1 ".repeat(7000), "a".repeat(20_000)]) jobIn(t, "Larkfield", "Leeds");
     expect(performance.now() - at).toBeLessThan(500);
+  });
+});
+
+describe("withoutCompany", () => {
+  it("keeps a word that says which kind of job it is", () => {
+    for (const [said, company, left] of [["Night nurse", "Night Care Ltd", "Night nurse"], ["Kitchen porter", "Kitchen Group", "Kitchen porter"], ["Night nurse", "Night Ltd", "Night nurse"], ["Larkfield nurse", "Larkfield Care Ltd", "nurse"], ["Baker, Larkfield Ltd", "Larkfield Ltd", "Baker"], ["Nurse at Night Care", "Night Care Ltd", "Nurse at"]] as const) expect(withoutCompany(said, company, "We look after people."), said).toBe(left);
   });
 });

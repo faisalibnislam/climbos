@@ -46,6 +46,9 @@ describe("the job site", () => {
     expect(cases.map((s) => JSON.stringify(jobRow(s)) === JSON.stringify(jobRow(was)))).toEqual(seen);
     expect(new Set(seen).size).toBe(2);
   });
+  it("shows a phone the whole summary, which is what two versions are compared by", () => {
+    for (const device of ["desktop", "phone"] as const) expect(/@media\(max-width:480px\)\{.*\.job \.sum\{display:block\}\}/.test(board(subject(), 1, device).html)).toBe(true);
+  });
   it("gives every row the same parts and no mark, so nothing says which is tested", () => {
     for (const board8 of [subject(), subject({}, { board: JSON.stringify(seven()) }), subject({}, { pay: "", place: "", where: "" })]) {
       const list = rows(board(board8, 3).html);

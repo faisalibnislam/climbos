@@ -32,7 +32,7 @@ h1{margin:0 0 4px;font-size:24px;line-height:1.25}
 /* The list runs the way its words do. A line in another direction reads its own way, and stays beside its mark. */
 .words li{margin:4px 0;unicode-bidi:plaintext;text-align:match-parent}
 .note{color:#5c6068;font-size:14px}
-@media(max-width:480px){main{padding:16px 12px 32px}.bar a{padding:12px}.job{padding:14px}.post{padding:18px 16px}h1{font-size:21px}}
+@media(max-width:480px){main{padding:16px 12px 32px}.bar a{padding:12px}.job{padding:14px}.post{padding:18px 16px}h1{font-size:21px}.job .sum{display:block}}
 `;
 const HOURS = { full: "Full-time", part: "Part-time", contract: "Contract", "": "" } as const;
 type Post = OtherJob & { path: string; hours: string };

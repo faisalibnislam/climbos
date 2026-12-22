@@ -19,6 +19,23 @@ const warns = "warning", passes = "pass", unknown = "notChecked";
 /** Each text on its own row, so a failure names it. */
 const each = (rows: string[], want: string, check: (t: string) => string | undefined) => expect(rows.map((t) => [t, check(t)])).toEqual(rows.map((t) => [t, want]));
 
+describe("the pay when its field is empty", () => {
+  const said = (text: string) => of(jobChecks(subject("jobPost", null, { pay: "" }, { title: "Baker", text })), "pay")!;
+  it("quotes the amount it took for the pay, so a perk can't pass as one unseen", () => {
+    for (const [text, amount] of [["Tuition help up to $5,250 per year.", "$5,250 per year"], ["Salary: 24,000 per year", "24,000 per year"], ["Earn up to 42k a year", "42k a year"], ["We pay £13 per hour.", "£13 per hour"], ["£2 per hour night premium, £13 per hour", "£13 per hour"]] as const)
+      expect(said(text), text).toEqual([passes, `The post seems to show the pay: “${amount}”. The pay field is empty.`]);
+    expect(of(jobChecks(subject("jobPost", null, { pay: "£24,000" }, { title: "Baker", text: "Tuition help up to $5,250 per year." })), "pay")).toEqual([passes, "The pay is shown."]);
+  });
+  it("knows a job or a team from an amount of something else", () => {
+    each(["Sales assistant, £24,000 a year", "Customer service adviser: £24,000 a year", "Client account manager, £40k a year", "Grants officer £31,000 per year", "Rent officer, £28,000 a year", "Cost engineer, £45,000 a year", "Join our sales team for £12.60 an hour", "Customer support engineer, 45k a year"], passes, (t) => said(t)[0]);
+    each(["Sales of £24,000 a year", "Our customers save £900 a year", "Client budgets of £40,000 a year", "Grants of £5,000 a year", "Rent is £900 a month", "The cost of the service is £45 a month", "Sales for the team were £24,000 a year"], unknown, (t) => said(t)[0]);
+  });
+});
+describe("more ways to ask for the next step", () => {
+  const ends = (t: string) => result(deck(facts([text(20), `${text(20)}. ${t}`])), "next");
+  it("counts them", () => each(["Come and see us at stand 9", "Come to see our bakery", "We would love to hear from you", "Looking forward to hearing from you", "Order your sample box", "Order now"], passes, ends));
+  it("and not what only sounds like them", () => each(["Customers come and see the ovens", "In order of size", "The order of the day", "Order in the kitchen matters", "They hear from bakers daily"], warns, ends));
+});
 describe("every document", () => {
   it("has no checks without facts, no weight, and never a fail", () => {
     for (const type of ["deck", "proposal", "onePager"] as const) {

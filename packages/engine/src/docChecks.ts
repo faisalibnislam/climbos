@@ -36,8 +36,11 @@ const priced = (text: string) => moneyIn(spaced(text)).some((m) => !m.huge && !N
 // The pay is an amount with a word for pay or a period in its sentence, and nothing there that makes it another amount.
 const PAID = String.raw`(?:salary|salaries|wages?|pay|rates?|compensation|remuneration)`, PAY_WORD = new RegExp(String.raw`(?<!(?:you|they|clients|customers) )(?<!\p{L})${PAID}(?!\p{L})`, "iu");
 const OTHER = /(?<!\p{L})(?:turnover|revenues?|sales|profits?|clients?|customers?|suppliers?|bonus(?:es)?|commission|referral|budgets?|spend(?:ing)?|donat\p{L}*|rais(?:ed|ing)|fund(?:s|ed|ing)?|invoices?|grants?|allowances?|discounts?|fees?|rent|worth|costs?|expenses|sav(?:e|es|ing|ings))(?!\p{L})/iu;
+/** "Sales assistant" and "customer service" name a job or a team, and no other amount. */
+const ROLE = /(?<!\p{L})(?:sales|customer|client|grants?|rent|cost)(?= (?:(?!(?:per|of|for|to|from|and|or|in|on|at|by|with|a|the|is|are|was|were|our|your|their|we|you|pays?|paid)(?!\p{L}))[\p{L}-]+ )?(?:assistant|advis[eo]r|manager|officer|engineer|executive|rep(?:resentative)?|associate|consultant|agent|director|lead(?:er)?|specialist|analyst|administrator|co-?ordinator|controller|supervisor|accountant|negotiator|collector|clerk|service|support|success|care|team|department|floor|staff|role|job)s?(?!\p{L}))/giu;
 /** "£30,000 plus bonus" is still the pay. */
 const EXTRAS = /(?:\+|&|(?<!\p{L})(?:plus|and|with|excluding|before)(?!\p{L}))[^.!?;+&]{0,40}?(?<!\p{L})(?:bonus(?:es)?|commission|allowances?)(?!\p{L})/giu;
+const isOther = (around: string) => OTHER.test(around.replace(EXTRAS, "").replace(ROLE, ""));
 /** The heading "Salary" on a line of its own belongs to the amount under it. */
 const HEADED = new RegExp(String.raw`^([ \t#*_•-]*(?:\p{L}+ ){0,2}${PAID}(?: \p{L}+){0,2})[ \t:*_]*\n\s*(?=\P{L})`, "gimu");
 const RANGE = String.raw`${PAY_NUMBER}(?: ?(?:-|–|—|to|and) ?${PAY_NUMBER})?`;
@@ -54,21 +57,25 @@ const BARE = [
 ];
 /** A year isn't an amount, unless the word for pay stands right before it: "Salary: 2000". */
 const YEAR = /^(?:19|20)\d\d(?: ?(?:-|–|—|to|and) ?(?:19|20)\d\d)?$/, SAYS_SO = new RegExp(String.raw`${PAID}\s*(?::|is|of|from)\s*$`, "iu"), PERIOD = new RegExp(`^(?:${PAY_PERIOD})`, "iu");
-const bare = (text: string) => BARE.some((re) => [...text.matchAll(re)].some((m) => {
-  const n = m.groups!.n!, at = m.index + m[0].lastIndexOf(n), size = /\d/.test(n) && /\d\d/.test(n);
-  return size && (!YEAR.test(n) || SAYS_SO.test(text.slice(Math.max(0, at - 40), at)) || PERIOD.test(text.slice(at + n.length)));
-}));
+const bare = (text: string): string | null => BARE.flatMap((re) => [...text.matchAll(re)].flatMap((m) => {
+  const n = m.groups!.n!, at = m.index + m[0].lastIndexOf(n), per = PERIOD.exec(text.slice(at + n.length))?.[0] ?? "";
+  return /\d\d/.test(n) && (!YEAR.test(n) || SAYS_SO.test(text.slice(Math.max(0, at - 40), at)) || per) ? [n + per] : [];
+}))[0] ?? null;
 /** "Up to 42k a year" and "17.50/hr": thousands or cents, paid for a period. */
 const TIMED = new RegExp(String.raw`(?<![\p{L}\p{N}.,-])(?:\d{2,3} ?k|\d{1,3}[.,]\d{2})(?=${PAY_PERIOD})`, "giu");
-const timed = (text: string) => [...text.matchAll(TIMED)].some((m) => !OTHER.test(`${text.slice(Math.max(0, m.index - LOOK), m.index).split(ENDS).at(-1)} ${text.slice(m.index + m[0].length, m.index + LOOK).split(ENDS)[0]}`.replace(EXTRAS, "")));
+const timed = (text: string): string | null => [...text.matchAll(TIMED)].flatMap((m) => {
+  const after = text.slice(m.index + m[0].length, m.index + LOOK);
+  return isOther(`${text.slice(Math.max(0, m.index - LOOK), m.index).split(ENDS).at(-1)} ${after.split(ENDS)[0]}`) ? [] : [m[0] + (PERIOD.exec(after)?.[0] ?? "")];
+})[0] ?? null;
 /** "45k-55k" with nothing that says what it is. */
 const THOUSANDS = new RegExp(String.raw`(?<![\p{L}\p{N}.,-])(?:\d{2,3} ?k? ?(?:-|–|—|to) ?)?\d{2,3} ?k(?![\p{L}\p{N}])${NEXT_TO}`, "iu");
-/** What a job post's own words say of the pay: that it is there, an amount that may be something else, or nothing. */
-function payRead(raw: string): { paid: boolean; amount: string | null } {
+const PERK = /^\W*(?:\p{L}+ ){0,2}(?:premium|supplement|weighting)(?!\p{L})/iu;
+/** What a post's own words say of the pay: the amount that is said to be it, and any amount, which may be something else. */
+function payRead(raw: string): { paid: string | null; amount: string | null } {
   const text = spaced(raw).replace(HEADED, "$1: "), all = moneyIn(text);
-  const paid = all.some((m) => !m.huge && (m.period || PAY_WORD.test(`${m.before} ${m.after}`)) && ![m.before, m.after].some((t) => OTHER.test(t.replace(EXTRAS, ""))));
+  const said = all.filter((m) => !m.huge && (m.period || PAY_WORD.test(`${m.before} ${m.after}`)) && ![m.before, m.after].some(isOther)), pay = said.find((m) => !PERK.test(m.after)) ?? said[0];
   const rest = sumsIn(text).reduceRight((t, s) => (CURRENCY.test(text.slice(s.at, s.end)) ? `${t.slice(0, s.at)}; ${t.slice(s.end)}` : t), text);
-  return { paid: paid || bare(rest) || timed(rest), amount: all[0]?.said.trim() ?? THOUSANDS.exec(rest)?.[0].trim() ?? null };
+  return { paid: pay?.said.trim() ?? bare(rest) ?? timed(rest), amount: all[0]?.said.trim() ?? THOUSANDS.exec(rest)?.[0].trim() ?? null };
 }
 // A result with a number behind it: a share, a multiple, money, a change from one number to another, or time and people counted.
 const UNITS = "seconds?|minutes?|hours?|days?|weeks?|months?|years?|people|customers?|users?|clients?|patients?|members?|visitors?|employees?|staff";
@@ -92,9 +99,9 @@ const NAME = String.raw`(?-i:\p{Lu}(?!(?:entres?|enters?|osts?|ounts?|ates?|olum
 const NEXT = [
   ...starting("contact|call|e-?mail|visit", `(?: (?:${WHOM}|${NAME}|on (?:${NAME}|\\d))|${STOP})`),
   ...starting("book|reply|join|try|accept|confirm|approve|download", `(?: (?:${WHOM}|${NAME}|by|to|on|and|before|with|below|for)(?!\\p{L})|${STOP})`),
-  ...starting("talk|speak", " (?:to|with)(?!\\p{L})"), ...starting("write", " to(?!\\p{L})"), ...starting("schedule", " (?:an?|the|your|our|now|today|with)(?!\\p{L})"), ...starting("find us|reach us|reach me", " (?:at|on|in)(?!\\p{L})"), ...starting("send", " (?:us|me|an? (?:e-?mail|note|message))(?!\\p{L})"),
+  ...starting("talk|speak", " (?:to|with)(?!\\p{L})"), ...starting("write", " to(?!\\p{L})"), ...starting("schedule", " (?:an?|the|your|our|now|today|with)(?!\\p{L})"), ...starting("find us|reach us|reach me", " (?:at|on|in)(?!\\p{L})"), ...starting("come", "(?: and| to)? (?:see|meet|visit|find|join|talk to|speak to) (?:us|me|our)(?!\\p{L})"), ...starting("order", " (?:yours?|now|today|online|here|(?:an? )?(?:free )?samples?)(?!\\p{L})"), ...starting("send", " (?:us|me|an? (?:e-?mail|note|message))(?!\\p{L})"),
   ...starting("sign", " (?:here|below|up|and|the|this|it)(?!\\p{L})"), ...starting("agreed|signed", "(?: (?:by|for|on)(?!\\p{L})|\\s*:)"), ...starting("signature", STOP),
-  /(?<!\p{L})(?:next steps?|get in touch|get started|start (?:your|a|the) (?:free )?trial|request (?:a|an|your) (?:free )?(?:quote|demo|call|sample|callback)|drop (?:us|me) a (?:line|note|message)|scan (?:the|this|our) (?:qr )?code|let(?:['’]?s| us) (?:talk|chat|meet|speak))(?!\p{L})/iu,
+  /(?<!\p{L})(?:next steps?|get in touch|get started|start (?:your|a|the) (?:free )?trial|request (?:a|an|your) (?:free )?(?:quote|demo|call|sample|callback)|drop (?:us|me) a (?:line|note|message)|scan (?:the|this|our) (?:qr )?code|let(?:['’]?s| us) (?:talk|chat|meet|speak)|(?:love|like|happy|glad|pleased|keen|hope|forward) to hear(?:ing)? from you)(?!\p{L})/iu,
 ];
 /** A way on: an address, a phone number, or a word that asks for something. */
 const leadsOn = (text: string) => /@|https?:\/\//i.test(text) || SITE.test(text) || ALONE.test(text) || hasPhone(text) || NEXT.some((re) => re.test(text));
@@ -210,11 +217,11 @@ const APPLY = /@|https?:\/\/|www\.|(?<!\p{L})(?:apply|applying|applications?|cv|
 export function jobChecks(subject: Subject): Check[] {
   const ad = readJob(subject), n = words(ad.text), english = inEnglish([ad.title, ad.text]), long = graphemes(ad.title);
   const hype = HYPE.exec(ad.title)?.[0], title = long > TITLE_LENGTH ? `The title is ${long} characters. Job sites cut it off after about ${TITLE_LENGTH}.` : shouts(ad.title) ? "The title is all capitals." : hype ? `Few people search for “${hype}”. Use the name of the job.` : null;
-  const read = payRead(ad.text), paid = ad.pay !== "" || read.paid, placed = ad.place !== "" || ad.where !== "", list = needs(ad.text), flat = ad.text.replace(/\s+/g, " "), found = WORDING.flatMap((re, i) => re.exec(i ? flat : ad.text)?.[0] ?? []), told = APPLY.test(ad.text) || hasPhone(ad.text);
+  const read = payRead(ad.text), paid = ad.pay !== "" || read.paid !== null, placed = ad.place !== "" || ad.where !== "", list = needs(ad.text), flat = ad.text.replace(/\s+/g, " "), found = WORDING.flatMap((re, i) => re.exec(i ? flat : ad.text)?.[0] ?? []), told = APPLY.test(ad.text) || hasPhone(ad.text);
   return [
     check("title", "substance", "Job title", title ? "warning" : "pass", title ?? "The title is short and plain."),
     !paid && read.amount ? check("pay", "substance", "Pay", "notChecked", `The pay field is empty. The post names an amount (“${read.amount}”), and climbOS can’t tell whether it is the pay.`)
-      : check("pay", "substance", "Pay", paid ? "pass" : "warning", paid ? "The pay is shown." : "No pay is shown. Many job seekers skip a post without it, and some places require it."),
+      : check("pay", "substance", "Pay", paid ? "pass" : "warning", ad.pay ? "The pay is shown." : read.paid ? `The post seems to show the pay: “${read.paid}”. The pay field is empty.` : "No pay is shown. Many job seekers skip a post without it, and some places require it."),
     check("place", "substance", "Place", placed ? "pass" : "warning", placed ? "The post says where the work is." : "Nothing says where the work is, or whether it can be done from home."),
     check("length", "layout", "Length", n < 100 || n > 900 ? "warning" : "pass", `${count(n)} ${n === 1 ? "word" : "words"}.${n < 100 ? " That is too short to tell what the job is like." : n > 900 ? " Few people read a post this long to the end." : ""}`),
     check("requirements", "substance", "Requirements", list > MOST_NEEDS ? "warning" : "pass", list > MOST_NEEDS ? `${list} requirements in one list. People who could do the job rule themselves out. Keep what is really needed.` : "No long list of requirements."),
