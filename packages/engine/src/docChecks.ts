@@ -1,6 +1,6 @@
 // The free checks of a deck, a proposal, a one-pager, a job post and a press release. They count and look for words, warn at most, and never lower a grade.
 import { inEnglish } from "./adChecks.ts";
-import { readDoc, readJob, words, type DocFacts } from "./doc.ts";
+import { PPTX, readDoc, readJob, words, type DocFacts } from "./doc.ts";
 import { plural } from "./figures.ts";
 import { PAY_CURRENCY, PAY_NUMBER, PAY_PERIOD, sumsIn } from "./pay.ts";
 import { graphemes } from "./post.ts";
@@ -117,14 +117,17 @@ export function docChecks(subject: Subject, facts?: DocFacts): Check[] {
   const { file, form } = readDoc(subject), { sheets, total, shown } = facts, deck = subject.type === "deck", skim = subject.type === "onePager", one = deck ? "slide" : "page", One = deck ? "Slide" : "Page";
   const texts = sheets.map((s) => s.text), all = texts.join("\n"), spoken = sheets.reduce((n, s) => n + s.words, 0), mute = facts.scanned || spoken === 0, cut = total > shown, picture = !!file?.mime.startsWith("image/");
   // A long page's text is cut, so what isn't found in it may still be there.
-  const clipped = (some: DocFacts["sheets"]) => some.some((s) => words(s.text) < s.words), short = facts.trimmed === true, part = cut || short || clipped(sheets);
+  const clipped = (some: DocFacts["sheets"]) => some.some((s) => words(s.text) < s.words), unread = facts.unread ?? [], short = facts.trimmed === true || unread.length > 0, part = cut || short || clipped(sheets);
   const out: Check[] = [], add = (...a: Parameters<typeof check>) => out.push(check(...a));
 
   add("look", "layout", "The design", facts.drawn ? "pass" : "notChecked", facts.drawn ? "Shown as designed."
     : file ? "Uploaded as a PowerPoint or Word file, so people saw its words and pictures without the design. Export a PDF to test the real look."
       : "Pasted as text, so people saw the words without a design. Upload a PDF to test the real look.");
   add("cut", "layout", "How much was shown", cut ? "warning" : "pass", cut ? `Only the first ${shown} of ${total} were shown.` : short ? "All pages were shown." : "All of it was shown.");
-  if (short) add("trimmed", "layout", "Long pages", "warning", "Some pages hold more than a test can show, so they were shortened or left empty.");
+  const lost = unread.length ? `${unread.length === 1 ? "Slide" : "Slides"} ${new Intl.ListFormat("en-GB").format(unread.map(String))} couldn’t be read` : "";
+  const uncounted = facts.trimmed ? UNCOUNTED : `${lost}, so not all words were counted.`;
+  if (lost) add("unread", "layout", "Slides that couldn’t be read", "warning", `${lost}, so people saw ${unread.length === 1 ? "it" : "them"} empty.`);
+  if (facts.trimmed) add("trimmed", "layout", "Long pages", "warning", "Some pages hold more than a test can show, so they were shortened or left empty.");
   if (facts.hidden > 0) add("pictures", "layout", "Pictures", "warning", facts.hidden === 1 ? "1 picture is in a format climbOS can’t show, such as EMF or SVG, and was left out." : `${facts.hidden} pictures are in a format climbOS can’t show, such as EMF or SVG, and were left out.`);
   else if (facts.embedded > 0) add("pictures", "layout", "Pictures", "notChecked", facts.embedded === 1 ? "1 embedded file wasn’t opened." : `${facts.embedded} embedded files weren’t opened.`);
   else add("pictures", "layout", "Pictures", "pass", "No picture was left out.");
@@ -132,20 +135,22 @@ export function docChecks(subject: Subject, facts?: DocFacts): Check[] {
     : picture ? "This is a picture with no text behind it. A screen reader, a search and copy-and-paste get nothing." : "The pages are pictures with no text behind them. A screen reader, a search and copy-and-paste get nothing.");
 
   const last = skim ? sheets.length : Math.min(3, sheets.length), there = last < sheets.length ? `last three ${one}s` : last === 1 ? one : `${one}s`;
+  // A PowerPoint file's footers aren't part of its words, and contact details often stand there.
+  const footers = file?.mime === PPTX ? " Slide footers weren’t read." : "";
   const end = skim ? all : texts.slice(-3).join("\n"), leads = leadsOn(end);
   if (mute) add("next", "substance", "Next step", "notChecked", NO_WORDS);
   else if (cut && !(skim && leads)) add("next", "substance", "Next step", "notChecked", "The end wasn’t shown, so it wasn’t read.");
   else if (leads) add("next", "substance", "Next step", "pass", "The end says what to do next or how to reach you.");
   else if (facts.edges && reaches(facts.edges)) add("next", "substance", "Next step", "pass", "The page header or footer says how to reach you. The people in this test weren’t shown it.");
-  else if (short) add("next", "substance", "Next step", "notChecked", "Some pages were shortened, and what was read names no next step.");
-  else if (clipped(skim ? sheets : sheets.slice(-3))) add("next", "substance", "Next step", "notChecked", "Only the start of a long page was read, and it names no next step.");
+  else if (short) add("next", "substance", "Next step", "notChecked", (facts.trimmed ? "Some pages were shortened, and what was read names no next step." : `${lost}, and the rest names no next step.`) + footers);
+  else if (clipped(skim ? sheets : sheets.slice(-3))) add("next", "substance", "Next step", "notChecked", `Only the start of a long page was read, and it names no next step.${footers}`);
   else if (!inEnglish(texts)) add("next", "substance", "Next step", "notChecked", "climbOS looks for a next step in English only.");
-  else add("next", "substance", "Next step", "warning", `climbOS found no next step or contact details on the ${there}.`);
+  else add("next", "substance", "Next step", "warning", `climbOS found no next step or contact details on the ${there}.${footers}`);
 
   if (deck) {
     add("slides", "layout", "Number of slides", total > MANY_SLIDES ? "warning" : "pass", total > MANY_SLIDES ? `${total} slides. People who are sent a deck rarely get past 15 to 20.` : `${plural(total, "slide")}.`);
     const wordy = sheets.flatMap((s, i) => (s.words > SLIDE_WORDS ? [`Slide ${i + 1}: ${s.words} words`] : []));
-    if (mute || (short && !wordy.length)) add("wordy", "layout", "Words on a slide", "notChecked", mute ? NO_WORDS : UNCOUNTED);
+    if (mute || (short && !wordy.length)) add("wordy", "layout", "Words on a slide", "notChecked", mute ? NO_WORDS : uncounted);
     else add("wordy", "layout", "Words on a slide", wordy.length ? "warning" : "pass", wordy.length ? `${plural(wordy.length, "slide")} ${wordy.length === 1 ? "has" : "have"} more than ${SLIDE_WORDS} words.` : `No slide has more than ${SLIDE_WORDS} words.`, wordy);
     const small = sheets.flatMap((s, i) => (s.smallest !== null && s.smallest < SMALL ? [`Slide ${i + 1}`] : []));
     if (!facts.drawn || mute || sheets.every((s) => s.smallest === null)) add("small", "layout", "Small text", "notChecked", "The size of text is only known from a PDF with real text.");
@@ -167,7 +172,7 @@ export function docChecks(subject: Subject, facts?: DocFacts): Check[] {
     if (most) add("pages", "layout", "Number of pages", total > most ? "warning" : "pass", `${facts.drawn ? "" : "About "}${plural(total, one)}.${total > most ? ` A ${form === "caseStudy" ? "case study" : "one-pager"} reads best in ${most} or fewer.` : ""}`);
     if (form === "onePager") {
       const wordy = spoken > ONE_PAGER_WORDS;
-      if (mute || (short && !wordy)) add("wordy", "layout", "Words", "notChecked", mute ? NO_WORDS : UNCOUNTED);
+      if (mute || (short && !wordy)) add("wordy", "layout", "Words", "notChecked", mute ? NO_WORDS : uncounted);
       else add("wordy", "layout", "Words", wordy ? "warning" : "pass", wordy ? `${count(spoken)} words. A one-pager gets a glance, so keep it under ${ONE_PAGER_WORDS}.` : `${plural(spoken, "word")}.`);
     }
     if (form === "caseStudy") {

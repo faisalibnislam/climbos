@@ -1,5 +1,6 @@
 // Two tests side by side: a website and a competitor, or two versions of one website, seen by the same visitors.
 // Every number is counted from the visits. Only visitors who finished both sides are compared one to one.
+import { textDoc } from "./doc.ts";
 import { block, dial, escapeHtml as e, figureCss, one, pct, portrait, reportWords, vars, whole, tableCss, wideCss, type FaceSource } from "./figures.ts";
 import { adSummary, adVersusFigures, grasped, judged, noGrade, readAd } from "./ad.ts";
 import { alikeInList, boardVersus, boardVersusFigures } from "./docActs.ts";
@@ -48,6 +49,8 @@ function short(s: string, most: number): string {
   const word = /^\s/.test(s.slice(cut.length)) ? cut.length : cut.lastIndexOf(" ");
   return `${(word >= cut.length / 2 ? cut.slice(0, word) : cut).replace(/[\s,;:–-]+$/, "")}…`;
 }
+/** A post's text as people read it: without the marks for headings and lists, and each line closed like a sentence. */
+const plainWords = (text = "") => textDoc(text).sheets.flatMap((s) => s.blocks).flatMap((b) => (b.t === "pic" ? [] : b.t === "table" ? b.rows.map((r) => r.join(", ")) : b.text.split("\n"))).map((l) => l.trim()).filter(Boolean).map((l) => (/[\p{P}]$/u.test(l) ? l : `${l}.`)).join(" ");
 const repeats = (all: string[]) => new Set(all).size < all.length;
 /**
  * What tells each version of something in a feed, an article, a profile or a design from the others: its headline, else the first words of its text, else its pictures' names, else its button.
@@ -56,11 +59,12 @@ const repeats = (all: string[]) => new Set(all).size < all.length;
 export function versionLabels(runs: Run[], most = 90): string[] {
   const none = runs.map(() => "");
   if (!alike(runs) || !runs.every((r) => r.setup.subject && kindOf(r.setup).scene)) return none;
-  const has = runs.map(({ setup, setup: { subject: s } }) => kindOf(setup).scene === "board" ? [s!.title, s!.fields.pay, s!.fields.place, s!.text].map(flat) : [flat(s!.fields.headline), flat(s!.text || s!.fields.bio), s!.files.map((f) => f.name).join(", "), flat(s!.fields.button)]);
-  const columns = has[0]!.map((_, k) => has.map((h) => h[k]!)).filter((all) => new Set(all).size > 1).map((all) => {
+  const has = runs.map(({ setup, setup: { subject: s } }) => kindOf(setup).scene === "board" ? [s!.title, s!.fields.pay, s!.fields.place, plainWords(s!.text)].map(flat) : [flat(s!.fields.headline), flat(s!.text || s!.fields.bio), s!.files.map((f) => f.name).join(", "), flat(s!.fields.button)]);
+  const columns = has[0]!.map((_, k) => ({ k, all: has.map((h) => h[k]!) })).filter(({ all }) => new Set(all).size > 1).map(({ k, all }) => {
     const cut = all.map((s) => short(s, most));
-    if (!repeats(cut) || repeats(all)) return cut;
-    // They begin alike, so each is quoted from the word where they part.
+    // Two posts are quoted from the word where they part, as is anything whose quotes would be the same.
+    const post = k === 3 && runs.every((r) => kindOf(r.setup).scene === "board");
+    if ((!repeats(cut) && !post) || repeats(all)) return cut;
     let at = 0;
     while (at < all[0]!.length && all.every((s) => s[at] === all[0]![at])) at++;
     const from = all[0]!.lastIndexOf(" ", at - 1) + 1;

@@ -3,7 +3,7 @@ import { cut } from "@climbos/cloud/cut";
 import "server-only";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { DOLLAR } from "@climbos/cloud/money";
-import { adSummary, BUYS, COMPANY_SIZES, INBOXES, NETWORKS, WORK_LEVELS, chatApp, MOST_PAGES, USUAL_PAGES, completed, confirmPeople, estimate, estimateConfirm, everyVisit, headlineTable, hostOf, inboxSummary, models, newRun, noGrade, builtIn, docScene, isDocument, KINDS, problemId, kindOf, readAd, startable, testPeople, title, TRAITS, usualReason, webAddress, withFaces, type Devices, type Kind, type Persona, type Run, type Setup, type Subject, type SubjectFile, type Trait, type Visit } from "@climbos/engine";
+import { adSummary, sheetText, BUYS, COMPANY_SIZES, INBOXES, NETWORKS, WORK_LEVELS, chatApp, MOST_PAGES, USUAL_PAGES, completed, confirmPeople, estimate, estimateConfirm, everyVisit, headlineTable, hostOf, inboxSummary, models, newRun, noGrade, builtIn, docScene, isDocument, KINDS, problemId, kindOf, readAd, startable, testPeople, title, TRAITS, usualReason, webAddress, withFaces, type Devices, type Kind, type Persona, type Run, type Setup, type Subject, type SubjectFile, type Trait, type Visit } from "@climbos/engine";
 import { SCENE_URL } from "@climbos/scenes";
 import { EMAILS, MOST_FILES, mimeOf } from "@climbos/cloud/uploads";
 import { emailOf, htmlInCharset, previewOf, textOf, TOO_BIG, type Email, type EmailFile } from "@climbos/email";
@@ -777,11 +777,13 @@ export function assemble(stored: { body: string; visits: { visit: string; body: 
   return run;
 }
 /** What the API and MCP answer for a finished test: the findings, without every step of every visit. A search ad and an email add what people did there and what that can't tell. */
+/** How far people got in a deck or a proposal, in the report's own words. Null for every other test. */
+const sheetsOf = (run: Run) => { const t = sheetText(run); return t && { readers: t.readers, reached_the_last: t.finished, [`${t.one}s`]: t.sheets.map((s) => ({ number: s.n, title: s.title || null, says: s.says })), notes: t.notes }; };
 export function summaryOf(run: Run) {
   const kind = kindOf(run.setup), note = kind.caveat ?? null;
   return {
     site: run.site ?? null, quick_check: run.setup.quick === true, mode: title("mode", run.setup.mode), task: run.setup.task || null, visitors: run.setup.personas.length, finished: completed(run).length,
     analysis: run.analysis ?? null, technical: run.audit?.checks ?? null, failure: run.failure ?? null,
-    ...(kind.serp ? { searchers: adSummary(run), headlines: headlineTable(run), no_grade: noGrade(run), note } : kind.inbox ? { readers: inboxSummary(run), note } : kind.scene ? { no_grade: noGrade(run), note } : {}),
+    ...(kind.serp ? { searchers: adSummary(run), headlines: headlineTable(run), no_grade: noGrade(run), note } : kind.inbox ? { readers: inboxSummary(run), note } : kind.scene ? { ...(sheetsOf(run) ? { how_far_readers_got: sheetsOf(run) } : {}), no_grade: noGrade(run), note } : {}),
   };
 }
