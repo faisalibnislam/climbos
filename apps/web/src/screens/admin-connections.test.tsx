@@ -71,7 +71,7 @@ describe("what staff set up", () => {
     const s = text(draw({}));
     expect(s).toContain("https://climbos.test/link/google/back");
     expect(s).toContain("https://climbos.test/link/meta/back");
-    expect(s).toContain("Paste this at Google as an authorised redirect address.");
+    expect(s).toContain("Paste this at Google as an authorized redirect address.");
     expect(s.match(/Copy/g)).toHaveLength(2);
   });
   test("says whether the keys are there, and never what they are", () => {

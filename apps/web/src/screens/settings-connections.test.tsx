@@ -1,4 +1,4 @@
-// Settings → Accounts: who sees which account, what they can do with it, and what is said when one is connected, ends or is disconnected.
+// Settings → Connections: who sees which account, what they can do with it, and what is said when one is connected, ends or is disconnected.
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { PROBLEMS, READS_WHAT, REMOVE_AT } from "@/lib/connect";
@@ -52,7 +52,7 @@ describe("what is shown", () => {
   });
   test("Settings lists the page when one is on, or when one that is off is still connected", () => {
     page({ ...NONE, gmail: true });
-    expect(text(draw(<Settings section="account" />))).toContain("Accounts");
+    expect(text(draw(<Settings section="account" />))).toContain("Connections");
     page(NONE, [row()]);
     expect(text(draw(<Settings section="accounts" />))).toContain("owner@example.test");
   });

@@ -159,7 +159,7 @@ The switches count for every team on climbOS, so check each kind yourself before
 ### Google Ads
 
 1. In **Admin → Connections**, turn on **Google Ads**. climbOS may ask for a code from your authenticator app.
-2. Open **Settings → Accounts** and press **Connect** under Google Ads.
+2. Open **Settings → Connections** and press **Connect** under Google Ads.
 3. Choose the Google account you open Google Ads with. If you see "Google hasn't verified this app", read [What the warning means](#what-the-warning-means).
 4. Leave the Google Ads permission ticked and continue. You should come back to climbOS and see "Google Ads is connected."
 5. Start a new test, choose **Search ad** and press **From Google Ads**. Choose an ad. Its text should appear in the form. You don't have to start the test.
@@ -173,13 +173,13 @@ climbOS reads Google Ads without a separate "developer token". Google's document
 ### Gmail
 
 1. Turn on **Gmail** in **Admin → Connections**.
-2. Connect it in **Settings → Accounts**. You should see "Gmail is connected."
+2. Connect it in **Settings → Connections**. You should see "Gmail is connected."
 3. Start a new test, choose **Newsletter** or **Cold email** and press **From Gmail**. Choose an email you sent. It should appear in the form.
 
 ### Meta
 
 1. Turn on **Meta** in **Admin → Connections**.
-2. In **Settings → Accounts**, tick **Page posts too** if you want Page posts, and press **Connect** under Meta.
+2. In **Settings → Connections**, tick **Page posts too** if you want Page posts, and press **Connect** under Meta.
 3. Say yes to what Meta asks. You should see "Meta is connected."
 4. Start a new test, choose **Social ad** and press **From Meta**. Choose an ad. Its text and picture should appear in the form.
 5. Open a finished social ad report and press **Get from Meta**. Compare the numbers with Meta Ads Manager.
@@ -194,7 +194,7 @@ Do this before anyone else gets a role on the Meta app. climbOS must only offer 
 2. Connect Meta with **Page posts too** ticked.
 3. Start a new test, choose **Social post**, press **From Meta**, choose **Page posts** and then that Page.
 4. Look through the list, pressing **More** until it ends. The Page's own posts should be there. The visitor's post should not.
-5. If you see the visitor's post, turn **Meta** off in **Admin → Connections**, disconnect the account in **Settings → Accounts**, and report it. Don't give anyone else a role until it is fixed.
+5. If you see the visitor's post, turn **Meta** off in **Admin → Connections**, disconnect the account in **Settings → Connections**, and report it. Don't give anyone else a role until it is fixed.
 
 ### Give people a role
 
@@ -214,8 +214,8 @@ To remove the warning, or to go past 100 accounts, Google has to verify the app.
 
 ## Keeping it working
 
-- **Meta connections last about 60 days.** climbOS asks Meta for more time during the last week, but we couldn't confirm that Meta grants it. During the last 5 days, **Settings → Accounts** says when it ends. Press **Connect again** there.
-- **Disconnecting:** press **Disconnect** in **Settings → Accounts**. Gmail and Google Ads of the same Google account end together, and so does the same account in any other team.
+- **Meta connections last about 60 days.** climbOS asks Meta for more time during the last week, but we couldn't confirm that Meta grants it. During the last 5 days, **Settings → Connections** says when it ends. Press **Connect again** there.
+- **Disconnecting:** press **Disconnect** in **Settings → Connections**. Gmail and Google Ads of the same Google account end together, and so does the same account in any other team.
 - **Turning a switch off** hides that kind of account and stops climbOS using it. It doesn't delete what is connected. For that, each account has to be disconnected.
 - **When something fails,** look at **Last errors** in **Admin → Connections**. It shows a short code and a time, which are safe to pass on.
 

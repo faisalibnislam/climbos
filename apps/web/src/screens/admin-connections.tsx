@@ -21,7 +21,7 @@ export function AdminConnections() {
     <>
       {data.fake && <Notice tone="amber" text="Pretend accounts are on. Never on the live site." />}
       <Card title="Redirect addresses" note="Google and Meta send people back to these after they say yes or no.">
-        {HOMES.map(({ id, name }) => <Row key={id} title={<span className="break-all font-mono">{data.redirect[id]}</span>} note={`Paste this at ${name} as an authorised redirect address.`}><Copy text={data.redirect[id]} /></Row>)}
+        {HOMES.map(({ id, name }) => <Row key={id} title={<span className="break-all font-mono">{data.redirect[id]}</span>} note={`Paste this at ${name} as an authorized redirect address.`}><Copy text={data.redirect[id]} /></Row>)}
       </Card>
       <Card title="Keys" note="They are kept in the cloud’s settings and never shown here.">
         {HOMES.map(({ id, name }) => <Row key={id} title={`${name} keys: ${data.keys[id] ? "found" : "missing"}`} />)}

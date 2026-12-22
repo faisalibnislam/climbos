@@ -33,7 +33,7 @@ describe("the note when connecting an account ended while the person was on anot
     expect(says("connected=meta&team=t2")).toContain("Meta is connected in Larkfield, the team you started from.");
     expect(says("problem=cancelled")).toMatch(/role="status"/);
     expect(says("problem=provider")).toMatch(/role="alert"/);
-    for (const [code, said] of Object.entries(PROBLEMS)) expect(says(`problem=${code}`), code).toContain(said.replace("listed below", "listed in Settings, Accounts"));
+    for (const [code, said] of Object.entries(PROBLEMS)) expect(says(`problem=${code}`), code).toContain(said.replace("listed below", "listed in Settings, Connections"));
     for (const code of ["expired", "offline"]) expect(says(`problem=${code}`)).not.toContain("below");
   });
   test("not on the Accounts page, not once it was read there, and never words from elsewhere", () => {

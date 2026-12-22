@@ -28,7 +28,7 @@ export function StartNote() { return <StartNoteBar path={usePathname()} />; }
 export function ConnectNoteBar({ path, ended: q, read, team, teams }: { path: string; ended: URLSearchParams | null; read: boolean; team: string; teams: { id: string; name: string }[] }) {
   if (!q || read || path === "/app/settings/accounts") return null;
   const code = q.get("problem") ?? "", came = q.get("connected") ?? "", to = q.get("team"), other = to !== team && teams.find((t) => t.id === to);
-  if (Object.hasOwn(PROBLEMS, code)) return <Bar tone={problemTone(code)} text={PROBLEMS[code]!.replace("listed below", "listed in Settings, Accounts")} onDismiss={forget} />;
+  if (Object.hasOwn(PROBLEMS, code)) return <Bar tone={problemTone(code)} text={PROBLEMS[code]!.replace("listed below", "listed in Settings, Connections")} onDismiss={forget} />;
   return Object.hasOwn(NAME, came) ? <Bar tone="sage" text={`${NAME[came as Provider]} is connected${other ? ` in ${other.name}, the team you started from` : ""}.`} onDismiss={forget} /> : null;
 }
 export function ConnectNote() { const { me, team } = useApp(); return <ConnectNoteBar path={usePathname()} ended={useEnded()} read={wasRead()} team={team} teams={me.teams} />; }

@@ -1,5 +1,5 @@
 "use client";
-// Settings → Accounts: the Gmail, Google Ads and Meta accounts a team connected, for climbOS to read.
+// Settings → Connections: the Gmail, Google Ads and Meta accounts a team connected, for climbOS to read.
 import { useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { call, refresh, useAct, useData, type Answer } from "@/lib/call";

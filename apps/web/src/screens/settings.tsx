@@ -26,7 +26,7 @@ const SECTIONS: { id: string; title: string; icon: IconName; subtitle: string; p
   { id: "testing", title: "Testing", icon: "play", subtitle: "What new tests start with", page: Testing },
   { id: "branding", title: "Branding", icon: "image", subtitle: "Your name on reports you share", page: Branding },
   // Listed only when there is something in it: see Settings.
-  { id: "accounts", title: "Accounts", icon: "key", subtitle: "Accounts climbOS can read from", page: Accounts },
+  { id: "accounts", title: "Connections", icon: "key", subtitle: "Accounts climbOS can read from", page: Accounts },
   { id: "connections", title: "API and apps", icon: "plug", subtitle: "Use climbOS from other services", page: Connections },
 ];
 
