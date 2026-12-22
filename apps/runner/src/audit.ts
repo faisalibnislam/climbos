@@ -1,7 +1,7 @@
 // Measures the site itself, without Claude: the home page on desktop and phone, and pages linked from it.
 // Five pages unless the test asks for more; a longer crawl stays on the same site and respects robots.txt.
 import { REFUSES } from "@climbos/cloud/robots";
-import { accessOf, extraChecks, judge, judgeLinks, linksToCheck, pagesOf, pagesToVisit, robotsRules, sameSite, speedScript, text, translatedChecks, trustSigns, USUAL_PAGES, type Auditor, type Link, type Measured, type PageSpeed, type Setup } from "@climbos/engine";
+import { accessOf, cutUnits, extraChecks, judge, judgeLinks, linksToCheck, pagesOf, pagesToVisit, robotsRules, sameSite, speedScript, text, translatedChecks, trustSigns, USUAL_PAGES, type Auditor, type Link, type Measured, type PageSpeed, type Setup } from "@climbos/engine";
 import type { Browser as Engine } from "playwright";
 import { CannotOpen, CloudBrowser } from "./browser.ts";
 import { Gather } from "./extra.ts";
@@ -50,7 +50,7 @@ export const auditor = (engine: Engine, proxy: Proxy, from: Reach = {}, signIn: 
   const { manners, translated } = o, reach: Reach = { ...from, signal, ...(manners ? { may: (at: string) => manners.may(at, signal) } : {}) }, langs = new Map<string, string | null>();
   if (manners) refused(await manners.may(url, signal));
   const open = (device: "desktop" | "phone") => (manners ? CloudBrowser.open(engine, device, "none", proxy, signal, signIn, undefined, undefined, undefined, manners) : CloudBrowser.open(engine, device, "none", proxy, signal, signIn));
-  const desktop = await open("desktop"), phone = await open("phone"), lang = async (at: string) => { if (translated) langs.set(at, await desktop.run<string>("return document.documentElement.lang")); };
+  const desktop = await open("desktop"), phone = await open("phone").catch(async (e: unknown) => { await desktop.close().catch(() => {}); throw e; }), lang = async (at: string) => { if (translated) langs.set(at, await desktop.run<string>("return document.documentElement.lang")); };
   const most = pagesOf(maxPages), speed: PageSpeed[] = [];
   const timed = async (b: CloudBrowser, at: string, device: PageSpeed["device"]) => { const s = await b.run<Speed>(speedScript); if (s) speed.push({ url: at, device, ...s }); };
   try {
@@ -100,7 +100,7 @@ export const auditor = (engine: Engine, proxy: Proxy, from: Reach = {}, signIn: 
           await timed(desktop, m.url, "desktop");
           await lang(m.url);
           measured.push(m);
-          pages.push({ url: m.url, title: m.title, text: pages.length < USUAL_PAGES ? words : words.slice(0, TEXT_PAST_USUAL), loadSeconds });
+          pages.push({ url: m.url, title: m.title, text: pages.length < USUAL_PAGES ? words : cutUnits(words, TEXT_PAST_USUAL), loadSeconds });
           links.push(...found);
           await more.page(desktop);
           if (onPhone.length < PHONE_PAGES && !page.late) await look(next);

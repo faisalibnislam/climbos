@@ -1,5 +1,5 @@
 // One visitor's private browser in the cloud: WebKit, with its own cookies and storage, gone when the visit ends.
-import { differs, extraScripts, imageScale, sameSite, text, viewport, type Around, type Browser, type Device, type Need, type Page, type Picture, type Point } from "@climbos/engine";
+import { cutUnits, differs, extraScripts, imageScale, noHalves, sameSite, text, viewport, type Around, type Browser, type Device, type Need, type Page, type Picture, type Point } from "@climbos/engine";
 import { SCENE_HOST, type Scene } from "@climbos/scenes";
 import { webkit, type Browser as Engine, type BrowserContext, type Frame, type Page as Tab, type Request, type Route } from "playwright";
 import sharp from "sharp";
@@ -9,6 +9,8 @@ import { CLOSED_PAGE, FORM_PAGE, noForms, NOT_SENT, onward, type Manners, type S
 
 export { differs };
 const s = text.scripts;
+/** What a page's script gave back. The scripts cut long texts, which can leave half an emoji. */
+const clean = <T>(v: T): T => (typeof v === "string" ? noHalves(v) : Array.isArray(v) ? v.map(clean) : v && typeof v === "object" ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, clean(x)])) : v) as T;
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 export class CannotOpen extends Error { constructor(why: string) { super(`The website didn’t open. ${why}`); this.name = "CannotOpen"; } }
 
@@ -38,6 +40,23 @@ window.open = u => { if (u) location.href = u; return null; };
 })();`;
 
 export async function launch(proxy: Proxy): Promise<Engine> { return await webkit.launch({ proxy: { server: proxy.url } }); }
+
+/** One browser for many callers. It starts when it is first needed, and a new one starts after it failed to start or broke, such as when the memory ran out. */
+export class Shared {
+  private now: Promise<Engine> | null = null;
+  constructor(private start: () => Promise<Engine>, private lost: (engine: Engine) => void = () => {}) {}
+  get(): Promise<Engine> {
+    if (this.now) return this.now;
+    const forget = () => { if (this.now === mine) this.now = null; };
+    const mine: Promise<Engine> = this.start().then((b) => {
+      b.on("disconnected", () => { forget(); this.lost(b); });
+      if (!b.isConnected()) forget();
+      return b;
+    }, (e: unknown) => { forget(); throw e; });
+    return (this.now = mine);
+  }
+  async close() { const e = this.now; this.now = null; await e?.then((b) => b.close()).catch(() => {}); }
+}
 
 /**
  * Headers on every scene response. A scene is climbOS's own HTML around text a stranger wrote (an email, a page), so the page
@@ -147,8 +166,8 @@ export class CloudBrowser implements Browser {
   }
 
   private received(kind: string, label: string) {
-    if (kind === "stopped") this.stopped.push(label.slice(0, 120) || "Submit");
-    if (kind === "error" && this.errors.length < 50) this.errors.push(label.slice(0, 200));
+    if (kind === "stopped") this.stopped.push(cutUnits(label, 120) || "Submit");
+    if (kind === "error" && this.errors.length < 50) this.errors.push(cutUnits(label, 200));
   }
   private listen() {
     const main = this.tab.mainFrame(), ours = (r: Request) => { try { return r.isNavigationRequest() && r.frame() === main; } catch { return false; } };
@@ -184,7 +203,7 @@ export class CloudBrowser implements Browser {
   async run<T>(script: string, inputs: Record<string, unknown> = {}, where: Pick<Tab, "evaluate"> | Frame = this.tab): Promise<T | null> {
     try {
       const work = where.evaluate(([body, names, values]) => (new Function(...names, body) as (...a: unknown[]) => unknown)(...values), [script, Object.keys(inputs), Object.values(inputs)] as [string, string[], unknown[]]);
-      return (await Promise.race([work, wait(8000).then(() => null)])) as T | null;
+      return clean((await Promise.race([work, wait(8000).then(() => null)])) as T | null);
     } catch { return null; }
   }
 

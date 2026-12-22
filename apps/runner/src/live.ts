@@ -1,6 +1,6 @@
 // A design prototype played from its public share link, on the open web. The design tool that shows it is somebody else's site: climbOS never
 // signs in to it, never asks for access, never answers a robot check, and never changes the shared file.
-import { viewport, type Auditor, type Check, type Device, type Kind, type Need, type Page, type Picture, type Subject } from "@climbos/engine";
+import { cutUnits, viewport, type Auditor, type Check, type Device, type Kind, type Need, type Page, type Picture, type Subject } from "@climbos/engine";
 import type { Browser as Engine, Frame, Route } from "playwright";
 import { CloudBrowser } from "./browser.ts";
 import type { Proxy } from "./net.ts";
@@ -208,7 +208,7 @@ export async function openLive(engine: Engine, device: Device, need: Need, proxy
     const loading = new Set<object>();
     b.context.on("request", (r) => loading.add(r)).on("requestfinished", (r) => loading.delete(r)).on("requestfailed", (r) => loading.delete(r));
     b.tab.on("framenavigated", (f) => { if (f === b.tab.mainFrame()) loading.clear(); });
-    await b.context.exposeBinding("__climbTool", (_, label: unknown) => { stopped ??= String(label).slice(0, 120) || "Submit"; });
+    await b.context.exposeBinding("__climbTool", (_, label: unknown) => { stopped ??= cutUnits(String(label), 120) || "Submit"; });
     await b.context.addInitScript(toolGuard(tools));
     // The proxy refuses private addresses. WebKit on a Mac can skip a proxy for this computer, so each address is also checked before it is asked for.
     const checked = new Map<string, Promise<boolean>>();
@@ -287,7 +287,8 @@ export const liveAuditor = (engine: Engine, proxy: Proxy, kind: Kind, subject: S
     const loadSeconds = await desktop.open(setup.url), homeDesktop = (await desktop.picture()).jpeg, { url, title } = await desktop.state(), seen = await see(desktop, limits.tools ?? TOOL_HOSTS);
     // In a tool, only the frame with the design. Elsewhere the whole page is the design, with any frame that fills it.
     const frames = !seen ? [] : seen.tool || !seen.framed ? [seen.frame] : [desktop.tab.mainFrame(), seen.frame];
-    const all = (await Promise.all(frames.map((f) => within(8, f.evaluate<string>(TEXT)).catch(() => "")))).filter((t) => t.trim()).join("\n\n").slice(0, AUDIT_TEXT);
+    const said = (await Promise.all(frames.map((f) => within(8, f.evaluate<string>(TEXT)).catch(() => "")))).filter((t) => t.trim()).join("\n\n");
+    const all = cutUnits(said, AUDIT_TEXT);
     // Few words around a tool's canvas are the tool's, not the design's.
     const text = all.trim().length < (seen?.tool && seen.design.canvas ? SHORT : NO_TEXT) ? "" : all;
     phone = await openLive(engine, "phone", "none", proxy, signal, undefined, limits);
