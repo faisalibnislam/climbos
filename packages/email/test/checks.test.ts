@@ -11,8 +11,8 @@ const mk = (o: Partial<Email> = {}): Email => ({
   size: 1000, droppedInline: 0, htmlCut: false, ...o,
 });
 const withBody = (b: string, o: Partial<Email> = {}) => mk({ html: `<html><body>${b}</body></html>`, ...o });
-const run = (e: Email, type: "newsletter" | "coldEmail" = "newsletter") => contentChecks(e, { type, brand: "example.com" });
-const get = (e: Email, id: string, type: "newsletter" | "coldEmail" = "newsletter") => run(e, type).find((c) => c.id === id);
+const run = (e: Email, type: "newsletter" | "coldEmail" | "pressRelease" = "newsletter") => contentChecks(e, { type, brand: "example.com" });
+const get = (e: Email, id: string, type: "newsletter" | "coldEmail" | "pressRelease" = "newsletter") => run(e, type).find((c) => c.id === id);
 
 describe("spamWords", () => {
   it("finds whole phrases, ignoring case", () => {
@@ -308,6 +308,21 @@ describe("listUnsubscribe", () => {
   it("cold email without the header is fine; without an .eml it isn't checked", () => {
     expect(get(mk(), "listUnsubscribe", "coldEmail")!.result).toBe("pass");
     expect(get(mk({ source: "html" }), "listUnsubscribe")!.result).toBe("notChecked");
+  });
+});
+
+describe("a press release", () => {
+  const NOT_FOR_PRESS = ["spamWords", "unsubscribe", "address", "listUnsubscribe"], ids = (t: "coldEmail" | "pressRelease", e = mk()) => run(e, t).map((c) => c.id);
+  it("gets a cold email's checks without spam words, unsubscribe and a postal address", () => {
+    expect(ids("pressRelease")).toEqual(ids("coldEmail").filter((id) => !NOT_FOR_PRESS.includes(id)));
+    expect(ids("pressRelease")).toEqual(expect.arrayContaining(["subjectLine", "linkCount", "shorteners", "linkText", "tracking"]));
+    expect(ids("pressRelease", mk({ subject: "Free swimming for every child in Leeds" }))).not.toContain("spamWords");
+  });
+  it("warns where a cold email would fail", () => {
+    const links = withBody(`${BODY}${'<a href="https://example.com/a">Photo</a>'.repeat(5)}<a href="https://bit.ly/x">Kit</a>`, { subject: "" });
+    for (const id of ["subjectLine", "linkCount", "shorteners"]) expect([id, get(links, id, "coldEmail")!.result, get(links, id, "pressRelease")!.result]).toEqual([id, "fail", "warning"]);
+    expect(get(links, "linkCount", "pressRelease")!.detail).not.toMatch(/cold email/);
+    expect(run(mk(), "pressRelease").filter((c) => c.result !== "pass").map((c) => c.id)).toEqual(["preview"]);
   });
 });
 
