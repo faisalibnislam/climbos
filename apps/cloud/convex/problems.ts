@@ -48,7 +48,9 @@ export const list = internalQuery({
   args: { token: v.string(), team: teamArg, host: v.optional(v.string()) },
   handler: async (ctx, { token, team: id, host }) => {
     const { team } = await caller(ctx, token, id, "runs:read");
-    const rows = await ctx.db.query("problems").withIndex("by_site", (q) => (host === undefined ? q.eq("team", team._id) : q.eq("team", team._id).eq("host", host))).take(1000);
+    // Open ones first, so a long history of fixed problems can't push one that still needs work off the list.
+    const of = (state: "open" | "fixed", most: number) => ctx.db.query("problems").withIndex("by_state", (q) => (host === undefined ? q.eq("team", team._id).eq("state", state) : q.eq("team", team._id).eq("state", state).eq("host", host))).take(most);
+    const open = await of("open", 1000), rows = [...open, ...(open.length < 1000 ? await of("fixed", 1000 - open.length) : [])];
     return rows.sort((a, b) => b.last - a.last).map(shape);
   },
 });

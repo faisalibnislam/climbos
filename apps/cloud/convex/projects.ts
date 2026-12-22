@@ -94,7 +94,7 @@ export const list = internalQuery({
     for (const p of rows) if (!byHost.has(p.host)) { const older = (await testsOf(ctx, team._id, p.host, 12, room)).filter((r) => !leaving(p, r)); if (older.length) byHost.set(p.host, older); }
     const folders = new Set((await ctx.db.query("folders").withIndex("by_team", (q) => q.eq("team", team._id)).take(300)).map((f) => f._id as string));
     const open = new Map<string, number>();
-    for (const p of await ctx.db.query("problems").withIndex("by_site", (q) => q.eq("team", team._id)).take(4000)) if (p.state === "open") open.set(normHost(p.host), (open.get(normHost(p.host)) ?? 0) + 1);
+    for (const p of await ctx.db.query("problems").withIndex("by_state", (q) => q.eq("team", team._id).eq("state", "open")).take(4000)) open.set(normHost(p.host), (open.get(normHost(p.host)) ?? 0) + 1);
     const next = new Map<string, number>(), watched = new Set<string>();
     for (const s of await ctx.db.query("schedules").withIndex("by_team", (q) => q.eq("team", team._id)).take(300)) if (s.on) { const h = normHost(s.host); next.set(h, Math.min(next.get(h) ?? Infinity, s.nextAt)); if (s.watch) watched.add(h); }
     // When the newest graded test was part of an audience test, the site's grade is that test's combined grade.

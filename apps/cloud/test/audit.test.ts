@@ -150,6 +150,14 @@ describe("abuse while sign-up is open", () => {
   });
 });
 
+test("an open problem stays on the list however many are fixed", async () => {
+  const t = start(), a = await someone(t, "ann@example.com");
+  await t.run(async (c) => { for (let n = 0; n < 1001; n++) await c.db.insert("problems", { team: a.team, host: n < 1000 ? "a.example" : "z.example", key: `k${n}`, title: `P${n}`, area: "Trust", severity: "low", fix: "", first: 1, last: n, times: 1, run: "r", finding: "F1", state: n < 1000 ? "fixed" : "open", missed: 0 } as never); });
+  const list = await t.query(i.problems.list, { token: a.token, team: a.team });
+  expect(list).toHaveLength(1000);
+  expect(list.filter((p) => p.state === "open").map((p) => p.host)).toEqual(["z.example"]);
+});
+
 describe("the assistant", () => {
   test("a proposal is taken once", async () => {
     const t = start(), a = await someone(t, "ann@example.com"), at = { token: a.token, team: a.team };

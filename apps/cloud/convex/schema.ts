@@ -228,7 +228,7 @@ export default defineSchema({
     audience: v.optional(v.string()),
     /** Who is fixing it, by when (the end of that day), and who said so. */
     owner: v.optional(v.id("users")), due: v.optional(v.number()), ownedBy: v.optional(v.id("users")),
-  }).index("by_site", ["team", "host"]).index("by_key", ["team", "key"]),
+  }).index("by_site", ["team", "host"]).index("by_key", ["team", "key"]).index("by_state", ["team", "state", "host"]),
 
   runs: defineTable({
     team: v.id("teams"),
