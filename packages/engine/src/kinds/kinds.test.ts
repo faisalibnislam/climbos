@@ -382,6 +382,8 @@ Being honest`);
   it("a prototype opens as a website does, in its own words, and leaves what the owner typed alone", () => {
     const early = "\n\nThis is an early design, not the finished product. Some things don't respond yet. Click where you would expect to.";
     expect(asked("prototype", "motivation", {}, "Your website costs $& too much")).toBe(`Your situation: Your website costs $& too much\n\nYou've just opened this prototype. Decide for yourself whether it's worth your time.${early}`);
+    // From a share link, people are also told to leave the tool around it alone.
+    expect(asked("prototype", "blind", { files: [], link: "https://x.example/p" })).toMatch(new RegExp(`${early.trim()} A design tool shows it\\. The tool's own bar`));
     expect(asked("prototype", "blind")).toBe(`You've just landed on a prototype. Nobody told you what it is or what it does. Look at it the way you normally would, for as long as you'd care to.${early}`);
     expect(KINDS.prototype!.opening({ ...site, mode: "task", task: "Find the site map" }, "")).toBe(`You've just opened this prototype because you want to do this: Find the site map\n\nGo about it your own way. Give up if you normally would. When you've done it, leave with the reason task_done.${early}`);
   });

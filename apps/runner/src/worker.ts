@@ -7,6 +7,7 @@ import type { Scene } from "@climbos/scenes";
 import { auditor } from "./audit.ts";
 import { CannotOpen, CloudBrowser, launch } from "./browser.ts";
 import { send, type Cloud, type Gateway } from "./gateway.ts";
+import { liveAuditor, openLive } from "./live.ts";
 import type { Proxy, Reach } from "./net.ts";
 import { emailFrom, scenes, subjectAuditor, subjectFiles } from "./subject.ts";
 import { bodyOf, memoriesOf, signalsOf } from "./body.ts";
@@ -126,9 +127,12 @@ export class Worker {
         });
       },
     };
+    // A prototype's share link is played where it is, on the open web, and never with a saved sign-in.
+    const live = subject !== undefined && kindOf(run.setup).live?.(subject) === true;
     const engine = new RunEngine(run, {
       brain, store, previous: c.previous ? (JSON.parse(c.previous.body) as Run) : undefined, leanings: c.leanings as Leaning[],
       audit: async (setup, progress, signal) => {
+        if (subject && live) return await liveAuditor(await engineOf(), proxy, kindOf(setup), subject)(setup, progress, signal);
         if (subject) {
           progress("Getting the files");
           return await subjectAuditor(await engineOf(), await sceneOf(signal), kindOf(setup), subject, { dns: this.o.dns ?? nodeDns() })(setup, progress, signal);
@@ -137,7 +141,9 @@ export class Worker {
         return await auditor(await engineOf(), proxy, reach, c.signIn, run.setup.pages)(setup.url, progress, signal);
       },
       // `look` says whether an email reader's screen is dark, and which searcher this is.
-      browsers: async (device, need, signal, locale, look) => subject
+      browsers: async (device, need, signal, locale, look) => live
+        ? await openLive(await engineOf(), device, need, proxy, signal, locale)
+        : subject
         ? await CloudBrowser.open(await engineOf(), device, need, proxy, signal, null, locale, (await sceneOf(signal))(device, look?.reader), look?.dark === undefined ? undefined : look.dark ? "dark" : "light")
         : await CloudBrowser.open(await engineOf(), device, need, proxy, signal, run.setup.signedIn ? c.signIn : null, locale),
     });
