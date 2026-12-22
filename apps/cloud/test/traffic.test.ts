@@ -91,4 +91,20 @@ describe("a group's traffic", () => {
     await save({ traffic: "", basedOn: "Written from 1 file" });
     expect([await traffic(), await line2()]).toEqual(["", "Written from 1 file"]);
   });
+  test("the cloud itself sees that the people changed, whatever an old tab sends; a new name or age keeps the match", async () => {
+    const { t, who, save, traffic } = await start(), basedOn = "Matched to your traffic", mix = (...people: object[]) => ({ people: JSON.stringify(people), count: people.length });
+    const ann = { id: "a", name: "Ann", age: 30, country: "France", device: "phone" }, bob = { ...ann, id: "b", device: "desktop" };
+    const kept = async () => [await traffic(), (await t.query(i.runs.sets, who))[0]!.basedOn], reset = () => save({ ...mix(ann, bob), traffic: line, basedOn });
+    await reset();
+    await save(mix({ ...ann, name: "Anne", age: 31, face: "f1" }, bob));
+    expect(await kept()).toEqual([line, basedOn]);
+    for (const other of [mix(ann), mix(ann, bob, { ...bob, id: "c" }), mix({ ...ann, country: "Spain" }, bob), mix({ ...ann, device: "desktop" }, bob), mix(ann, { ...bob, id: "c" }), { people: "{", count: 0 }]) {
+      await reset();
+      await save(other);
+      expect(await kept()).toEqual(["", ""]);
+    }
+    await reset();
+    await save({ ...mix(ann), basedOn });
+    expect(await kept()).toEqual(["", ""]);
+  });
 });

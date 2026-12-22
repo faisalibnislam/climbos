@@ -3,32 +3,35 @@
 // The file is read in this browser and never sent. A group keeps shares by country and device, and nothing else.
 import { useMemo, useReducer, useRef, useState } from "react";
 import { cut } from "@climbos/cloud/cut";
-import { conditions, countryCode, countryCodes, countryName, estimateText, matchPeople, MOST_LINES, MOST_NAMED, mostlyReturning, percent, phoneShare, readTable, REST, shapeAudience, shapeLine, trafficShape, typedShape, type Persona, type Shape, type Table } from "@climbos/engine";
+import { conditions, countryCode, countryCodes, countryName, decodeText, estimateText, fitOf, groupLine, inCountry, matchPeople, MOST_LINES, MOST_NAMED, mostlyReturning, onDevices, percent, phoneShare, readTables, REST, shapeAudience, trafficShape, typedShape, unknownShare, type Persona, type Shape, type Table } from "@climbos/engine";
 import { call, refresh, useAct, useData } from "@/lib/call";
 import { about as dollars, plural } from "@/lib/format";
 import { FileDrop, type DropFile } from "@/ui/file-drop";
 import { Button, Field, Icon, IconButton, Notice, NumberField, Select, Sheet, TextArea, Waiting } from "@/ui/kit";
 import { useApp, type Set, type TeamId } from "./app";
+import { ChatJob, queueChat, useChatChoice } from "./chat-app";
 
 /** The most files at once, and the most bytes in one. */
 export const MOST_FILES = 3, MOST_SIZE = 2 * 1024 * 1024;
+/** From this share on, names climbOS doesn’t know get a warning. */
+const MUCH = 0.2;
 const FEWEST = 5, MOST = 50, MOST_ABOUT = 1400;
-type TrafficFile = DropFile & { table?: Table };
+type TrafficFile = DropFile & { tables?: Table[] };
 
-/** What a read file held, in one line. */
+/** What one table of a file held, in one line. */
 export function foundIn(t: Table): string {
   const names = new Set(t.rows.map(([name]) => (t.kind === "country" ? countryCode(name) ?? name : name.toLowerCase()))).size, total = t.rows.reduce((s, [, n]) => s + n, 0);
   const what = { country: `Countries: ${names}`, device: `Devices: ${names}`, returning: "New and returning visitors" }[t.kind];
   return `${what}, ${t.counted ? `from ${Math.round(total).toLocaleString("en-US")} ${t.counted}` : "as percentages"}${t.cut ? `. Only the first ${MOST_LINES.toLocaleString("en-US")} lines were read.` : ""}`;
 }
 
-/** The files of one sheet. Each is read as it is added; only its table stays. */
+/** The files of one sheet. Each is read as it is added; only its tables stay. */
 export function trafficFiles(changed: () => void) {
   let list: TrafficFile[] = [];
   const set = (next: TrafficFile[]) => { list = next; changed(); };
   return {
     files: () => list,
-    tables: () => list.flatMap((f) => (f.table ? [f.table] : [])),
+    tables: () => list.flatMap((f) => f.tables ?? []),
     remove: (key: string) => set(list.filter((f) => f.key !== key)),
     async add(files: File[]) {
       let count = list.filter((f) => !f.error).length;
@@ -40,8 +43,8 @@ export function trafficFiles(changed: () => void) {
       set([...list, ...added.map((a) => a.row)]);
       await Promise.all(added.map(async ({ file, row }) => {
         if (row.error) return;
-        const read = await file.text().then(readTable, () => ({ error: "This file couldn’t be opened. Export it again." }));
-        set(list.map((f) => (f.key !== row.key ? f : { ...f, looking: undefined, progress: 1, ...("error" in read ? { error: read.error } : { done: true, note: foundIn(read), table: read }) })));
+        const read = await file.arrayBuffer().then((b) => readTables(decodeText(new Uint8Array(b))), () => ({ error: "This file couldn’t be opened. Export it again." }));
+        set(list.map((f) => (f.key !== row.key ? f : { ...f, looking: undefined, progress: 1, ...("error" in read ? { error: read.error } : { done: true, note: read.map(foundIn).join(". "), tables: read }) })));
       }));
     },
   };
@@ -69,13 +72,14 @@ export function shapeNow(tables: Table[], typed: Typed, today: string): Shape | 
 
 type Group = { id: string; name: string; about: string; shape: Shape };
 export const saveMatched = (team: TeamId, g: Group & { people: Persona[] }) =>
-  call("people.save", { team, id: g.id, name: g.name.trim(), about: cut(g.about.trim(), 200), people: g.people, basedOn: shapeLine(g.shape), traffic: JSON.stringify(g.shape) });
-/** Has Claude write people for this traffic, then saves them. `kept` holds what was paid for, so trying again after a failed save doesn't pay again. */
+  call("people.save", { team, id: g.id, name: g.name.trim(), about: cut(g.about.trim(), 200), people: g.people, basedOn: groupLine(g.people, g.shape), traffic: JSON.stringify(g.shape) });
+/** Has Claude write people for this traffic, then saves them and returns them. `kept` holds what was paid for, so trying again after a failed save doesn't pay again. */
 export async function writeMatched(team: TeamId, g: Group & { count: number }, kept: { current: { of: string; people: Persona[] } | null }, signal: AbortSignal) {
-  const audience = shapeAudience(g.shape, g.about), of = JSON.stringify([audience, g.count]);
+  const audience = shapeAudience(g.shape, g.about, g.count), of = JSON.stringify([audience, g.count]);
   if (kept.current?.of !== of) kept.current = { of, people: (await call("people.write", { team, audience, count: g.count }, signal)).people };
-  const { people } = matchPeople(kept.current.people, { ...g.shape, countries: [] }, kept.current.people.length);
+  const people = onDevices(kept.current.people, g.shape);
   await saveMatched(team, { ...g, people });
+  return people;
 }
 /** Dollars at Claude's price for writing this many people. */
 const writingCost = (model: string, count: number) => estimateText(model, 2000 + 100 * count, 500 * count);
@@ -98,7 +102,8 @@ export function NumbersStep({ files, tables, onAdd, onRemove, typed, onType }: {
       <div className="flex flex-col gap-2">
         <FileDrop label="Files from your analytics" files={files} accept={[".csv", "text/csv"]} limits={`CSV, up to ${MOST_FILES} files of 2 MB each`} onAdd={onAdd} onRemove={onRemove} />
         <p className="text-meta text-fg-2">The file is read here in your browser and never uploaded. climbOS keeps percentages only.</p>
-        <p className="text-meta text-fg-2">Export a table by country or by device from your analytics as CSV. In Google Analytics: a report under User attributes or Tech, then Share, Download file. In PostHog: a Trends insight broken down by country or device type, then Export.</p>
+        <p className="text-meta text-fg-2">Export a table by country or by device from your analytics as CSV, in English. In Google Analytics: a report under User attributes or Tech, then Share, Download file.</p>
+        {tables.filter((t) => unknownShare(t) >= MUCH).map((t, i) => <Notice key={i} tone="amber" text={`${percent(unknownShare(t))} of your ${{ country: "countries", device: "devices", returning: "new and returning visitors" }[t.kind]} file is in names climbOS doesn’t know. An export in English works best.`} />)}
       </div>
       <p className="text-fg-2">Without a file, type the shares you know. They are scaled to add up to 100%.</p>
       <Part title="Countries" known={has("country")}>
@@ -125,12 +130,11 @@ function Shares({ title, parts }: { title: string; parts: { name: string; share:
   return (
     <section aria-label={title} className="flex min-w-0 flex-col gap-1.5">
       <h3 className="font-medium">{title}</h3>
-      <ul className="flex flex-col gap-1">
+      <ul className="flex flex-col gap-2">
         {parts.map((p) => (
-          <li key={p.name} className="flex items-center gap-2 text-meta">
-            <span className="w-28 shrink-0 truncate">{p.name}</span>
-            <span className="h-1.5 min-w-0 flex-1 rounded-full bg-line"><span className="block h-full rounded-full bg-leaf" style={{ width: `${Math.round(p.share * 100)}%` }} /></span>
-            <span className="w-14 shrink-0 text-right font-sans tabular-nums text-fg-2">{percent(p.share)}</span>
+          <li key={p.name} className="flex flex-col gap-1 text-meta">
+            <span className="flex items-baseline justify-between gap-3"><span className="min-w-0 break-words">{p.name}</span><span className="shrink-0 font-sans tabular-nums text-fg-2">{percent(p.share)}</span></span>
+            <span className="h-1.5 rounded-full bg-line"><span className="block h-full rounded-full bg-leaf" style={{ width: `${Math.round(p.share * 100)}%` }} /></span>
           </li>
         ))}
       </ul>
@@ -146,35 +150,51 @@ function sharesOf(shape: Shape, people?: Persona[]): { name: string; share: numb
     ...(phones === null ? [] : [{ name: "On computers", share: 1 - onPhones! }, { name: "On phones", share: onPhones! }])];
 }
 
+const Columns = ({ shape, people }: { shape: Shape; people: Persona[] }) => (
+  <div className="grid gap-x-6 gap-y-4 rounded-card border border-line-2 p-4 sm:grid-cols-2"><Shares title="Your traffic" parts={sharesOf(shape)} /><Shares title="This group" parts={sharesOf(shape, people)} /></div>
+);
+/** A line for every country with fewer people than its places, and for those nobody lives in. */
+function Gaps({ shape, people, written, children }: { shape: Shape; people: Persona[]; written?: boolean; children?: React.ReactNode }) {
+  const lines = fitOf(people, shape).flatMap((f) => (f.code !== REST && !f.got ? [`Nobody in this group lives in ${inCountry(f.code)} (${percent(f.share)} of your traffic).`]
+    : f.got < f.places ? [`${f.got} of ${plural(f.places, "place")} for ${inCountry(f.code)} ${written ? `${f.places === 1 ? "was" : "were"} filled.` : "could be filled from this group."}`] : []));
+  return lines.length || children ? <div className="flex flex-col gap-1 text-meta text-fg-2">{lines.map((l) => <p key={l}>{l}</p>)}{children}</div> : null;
+}
+
 /** Step 2: where the people come from, and how close they get. */
-export function GroupStep({ sets, from, onFrom, shape, count, onCount, name, onName, about, onAbout, cost, onWrite, busy, error }: {
+export function GroupStep({ sets, from, onFrom, shape, count, onCount, name, onName, about, onAbout, cost, onWrite, chat, picker, job, going, busy, error }: {
   sets: Set[]; from: string; onFrom: (id: string) => void; shape: Shape; count: number; onCount: (n: number) => void; name: string; onName: (v: string) => void; about: string; onAbout: (v: string) => void;
-  /** What writing takes, in words. Null until known. */ cost: string | null; onWrite: () => void; /** What is happening. */ busy: string | null; error: string | null;
+  /** What writing takes on credit, in words. Null until known. */ cost: string | null; onWrite: () => void; /** The chat app chosen to write. */ chat: string | null; /** The "Done by" choice, for those who have it. */ picker: React.ReactNode; /** The chat app's progress. */ job: React.ReactNode;
+  /** Something is under way, here or in the chat app. */ going: boolean; /** What is happening here. */ busy: string | null; error: string | null;
 }) {
-  const set = sets.find((s) => s.id === from) ?? sets[0], { people, missing } = useMemo(() => matchPeople(set?.people ?? [], shape, count), [set, shape, count]);
-  const moved = people.filter((p) => set!.people.find((o) => o.id === p.id)!.device !== p.device).length, going = busy !== null;
+  const set = sets.find((s) => s.id === from) ?? sets[0], people = useMemo(() => matchPeople(set?.people ?? [], shape, count), [set, shape, count]);
+  const moved = people.filter((p) => set!.people.find((o) => o.id === p.id)!.device !== p.device).length, price = chat ? `$0, on your ${chat} plan` : cost;
   return (
     <div className="flex flex-col gap-5">
-      <label className="flex flex-col gap-1.5"><span className="font-medium">Name</span><Field label="Group name" value={name} maxLength={80} disabled={going} onChange={onName} /></label>
+      <label className="flex flex-col gap-1.5"><span className="font-medium">Name</span><Field label="Group name" value={name} maxLength={60} disabled={going} onChange={onName} /></label>
       <div className="flex flex-col gap-2">
         <div className="flex flex-wrap items-center justify-between gap-3">Pick people from<Select label="Pick people from" disabled={going} value={set?.id ?? ""} options={sets.map((s) => s.id)} title={(id) => sets.find((s) => s.id === id)?.name ?? ""} onChange={onFrom} /></div>
-        <div className="flex items-center justify-between gap-3">Number of people<NumberField label="Number of people" min={FEWEST} max={MOST} value={count} onChange={(n) => onCount(Math.round(n))} /></div>
+        <div className="flex items-center justify-between gap-3">Number of people<NumberField label="Number of people" min={FEWEST} max={MOST} value={count} onChange={(n) => { if (!going) onCount(Math.round(n)); }} /></div>
         {set && set.people.length < count && <p className="text-meta text-fg-2">{set.name} has {plural(set.people.length, "person", "people")}, so this group gets {set.people.length}.</p>}
       </div>
-      <div className="grid gap-x-6 gap-y-4 rounded-card border border-line-2 p-4 sm:grid-cols-2"><Shares title="Your traffic" parts={sharesOf(shape)} /><Shares title="This group" parts={sharesOf(shape, people)} /></div>
-      {(missing.length > 0 || moved > 0) && <div className="flex flex-col gap-1 text-meta text-fg-2">
-        {missing.map((m) => <p key={m.code}>Nobody in this group lives in {countryName(m.code)} ({percent(m.share)} of your traffic).</p>)}
-        {moved > 0 && <p>{plural(moved, "person changes", "people change")} device here to fit. {set!.name} stays as it is.</p>}
-      </div>}
+      <Columns shape={shape} people={people} />
+      <Gaps shape={shape} people={people}>{moved > 0 && <p>{plural(moved, "person changes", "people change")} device here to fit. {set!.name} stays as it is.</p>}</Gaps>
       <div className="flex flex-col gap-2 border-t border-line pt-4">
-        <span className="font-medium">Or have Claude write new people</span>
+        <span className="font-medium">Or have new people written</span>
         <TextArea label="Who they are" rows={2} maxLength={MOST_ABOUT} disabled={going} placeholder="Optional: who your visitors are, such as café owners who do their own bookkeeping" value={about} onChange={onAbout} />
-        <div className="flex flex-wrap items-center justify-between gap-3"><span className="text-meta text-fg-2">Estimate for {plural(count, "person", "people")}: <span className="tabular-nums">{cost ?? "…"}</span></span><Button icon="sparkles" disabled={going || !cost || !name.trim()} onClick={onWrite}>Write people to match</Button></div>
+        {picker && !going && <div className="flex items-center justify-between gap-3">Done by{picker}</div>}
+        <div className="flex flex-wrap items-center justify-between gap-3"><span className="text-meta text-fg-2">Estimate for {plural(count, "person", "people")}: <span className="tabular-nums">{price ?? "…"}</span></span><Button icon="sparkles" disabled={going || !price || !name.trim()} onClick={onWrite}>{chat ? `Hand to ${chat}` : "Write people to match"}</Button></div>
+        {job}
       </div>
       {error && <Notice text={error} />}
       {busy !== null && <Waiting now text={busy} />}
     </div>
   );
+}
+
+/** Step 3, after writing: who came back, beside the traffic they were asked to match. */
+export function WrittenStep({ people, shape, name }: { /** Null until the saved group is here. */ people: Persona[] | null; shape: Shape; name: string }) {
+  if (!people) return <Waiting now text="Loading the group" />;
+  return <div className="flex flex-col gap-4"><Notice tone="sage" text={`${plural(people.length, "person is", "people are")} saved in “${name.trim()}”.`} /><Columns shape={shape} people={people} /><Gaps shape={shape} people={people} written /></div>;
 }
 
 const today = () => { const d = new Date(), two = (n: number) => String(n).padStart(2, "0"); return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`; };
@@ -184,24 +204,36 @@ export function TrafficSheet({ sets, from, onClose, onDone }: { sets: Set[]; /**
   const [, redraw] = useReducer((n: number) => n + 1, 0), [files] = useState(() => trafficFiles(redraw)), [typed, setTyped] = useState(typedNothing), [shape, setShape] = useState<Shape | null>(null), [wrong, setWrong] = useState<string | null>(null);
   const [pool, setPool] = useState(pools.some((s) => s.id === from) ? from : pools[0]?.id ?? ""), [count, setCount] = useState(20), [name, setName] = useState("My traffic"), [about, setAbout] = useState(""), [step, setStep] = useState("");
   const { busy, error, setError, act } = useAct(), work = useRef<AbortController | null>(null), kept = useRef<{ of: string; people: Persona[] } | null>(null), [id] = useState(() => crypto.randomUUID());
-  const set = pools.find((s) => s.id === pool), reading = files.files().some((f) => f.looking);
+  const { chat, picker } = useChatChoice(), [job, setJob] = useState<{ uuid: string; over: boolean } | null>(null), [made, setMade] = useState<{ id: string; people: Persona[] | null } | null>(null);
+  const set = pools.find((s) => s.id === pool), reading = files.files().some((f) => f.looking), handed = job !== null && !job.over, going = busy || handed;
   const next = () => { const s = shapeNow(files.tables(), typed, today()); if ("error" in s) setWrong(s.error); else { setWrong(null); setShape(s); } };
-  const finish = () => { refresh("runs.sets", "credits.balance"); onDone(id); };
-  const save = () => act(async () => { if (!set || !shape) return; setStep("Saving the group"); await saveMatched(team, { id, name, about: set.about, shape, people: matchPeople(set.people, shape, count).people }); finish(); });
+  const save = () => act(async () => { if (!set || !shape) return; setStep("Saving the group"); await saveMatched(team, { id, name, about: "", shape, people: matchPeople(set.people, shape, count) }); refresh("runs.sets"); onDone(id); });
   const write = () => act(async () => {
     if (!shape) return;
+    if (chat) {
+      setStep(`Handing it to ${chat}`);
+      const uuid = await queueChat(team, chat, { kind: "visitors", audience: shapeAudience(shape, about, count), count, name: name.trim(), about: about.trim(), traffic: JSON.stringify(shape) });
+      return setJob({ uuid, over: false });
+    }
     const stop = (work.current = new AbortController());
     setStep(`Claude is creating ${plural(count, "person", "people")}. This can take a minute.`);
-    await writeMatched(team, { id, name, about, shape, count }, kept, stop.signal);
-    finish();
+    const people = await writeMatched(team, { id, name, about, shape, count }, kept, stop.signal);
+    refresh("runs.sets", "credits.balance");
+    setMade({ id, people });
   });
-  const close = () => { work.current?.abort(); onClose(); };
+  const close = () => { work.current?.abort(); if (made) onDone(made.id); else onClose(); };
   const cost = t ? dollars(writingCost(t.use.people, count) * (t.pays === "credit" ? 1.5 : 1)) : null;
+  const progress = job && <ChatJob key={job.uuid} uuid={job.uuid} done={(j) => {
+    const into = j.status === "done" ? (JSON.parse(j.result ?? "{}") as { set?: string }).set : undefined;
+    setJob({ uuid: job.uuid, over: true });
+    if (into) { refresh("runs.sets"); setMade({ id: into, people: null }); }
+  }} />;
   return (
-    <Sheet open title={shape ? "The group" : "Your numbers"} width="max-w-[640px]" onClose={close} onSubmit={() => { if (busy || reading) return; if (!shape) next(); else if (set && name.trim()) void save(); }}
-      footer={shape ? <><Button disabled={busy} onClick={() => { setShape(null); setError(null); }}>Back</Button><Button kind="primary" type="submit" disabled={busy || !set || !name.trim()}>Save this group</Button></>
+    <Sheet open title={made ? "The people written" : shape ? "The group" : "Your numbers"} width="max-w-[640px]" onClose={close} onSubmit={() => { if (made) return close(); if (going || reading) return; if (!shape) next(); else if (set && name.trim()) void save(); }}
+      footer={made ? <Button kind="primary" type="submit">Done</Button> : shape ? <><Button disabled={going} onClick={() => { setShape(null); setError(null); }}>Back</Button><Button kind="primary" type="submit" disabled={going || !set || !name.trim()}>Save this group</Button></>
         : <><Button onClick={close}>Cancel</Button><Button kind="primary" type="submit" disabled={reading}>Next</Button></>}>
-      {shape ? <GroupStep sets={pools} from={pool} onFrom={setPool} shape={shape} count={count} onCount={setCount} name={name} onName={setName} about={about} onAbout={setAbout} cost={cost} onWrite={() => void write()} busy={busy ? step : null} error={error} />
+      {made && shape ? <WrittenStep people={made.people ?? sets.find((s) => s.id === made.id)?.people ?? null} shape={shape} name={name} />
+        : shape ? <GroupStep sets={pools} from={pool} onFrom={setPool} shape={shape} count={count} onCount={setCount} name={name} onName={setName} about={about} onAbout={setAbout} cost={cost} onWrite={() => void write()} chat={chat} picker={picker} job={progress} going={going} busy={busy ? step : null} error={error} />
         : <div className="flex flex-col gap-4"><NumbersStep files={files.files()} tables={files.tables()} onAdd={(f) => void files.add(f)} onRemove={files.remove} typed={typed} onType={setTyped} />{wrong && <Notice text={wrong} />}</div>}
     </Sheet>
   );

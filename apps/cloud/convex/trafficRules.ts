@@ -21,3 +21,13 @@ export function fitsTraffic(json: string): boolean {
   return v === 1 && Array.isArray(countries) && countries.length <= MOST_COUNTRIES && countries.every(country)
     && Array.isArray(devices) && devices.length === 3 && devices.every(share) && (returning === null || share(returning)) && day(at);
 }
+
+/**
+ * Whether two lists of people, as a group stores them, are the same people in the same countries on the same devices. A new name, age or picture
+ * changes nothing. Lists that can't be read aren't the same, so a group never keeps a match by mistake.
+ */
+export function sameMix(before: string, after: string): boolean {
+  if (before === after) return true;
+  const read = (json: string) => (JSON.parse(json) as Record<string, unknown>[]).map((p) => JSON.stringify([p.id, String(p.country).trim().toLowerCase(), p.device])).sort().join();
+  try { return read(before) === read(after); } catch { return false; }
+}

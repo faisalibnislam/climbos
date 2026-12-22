@@ -2,7 +2,7 @@
 import { cut } from "@climbos/cloud/cut";
 import { useSearchParams } from "next/navigation";
 import { useMemo, useRef, useState } from "react";
-import { builtIn, sameMix, spread, chooseFace, faceOf, faceUrl, lookOf, about as summary, ids, title, BUYS, COMPANY_SIZES, INBOXES, NETWORKS, WORK_LEVELS, type Device, type English, type Income, type Media, type Need, type Persona, type Trait, type SubjectType, type Work } from "@climbos/engine";
+import { builtIn, spread, chooseFace, faceOf, faceUrl, lookOf, about as summary, ids, title, BUYS, COMPANY_SIZES, INBOXES, NETWORKS, WORK_LEVELS, type Device, type English, type Income, type Media, type Need, type Persona, type Trait, type SubjectType, type Work } from "@climbos/engine";
 import { call, refresh, useAct } from "@/lib/call";
 import { initials, plural } from "@/lib/format";
 import Link from "next/link";
@@ -42,9 +42,7 @@ export function Visitors() {
   const shown = useMemo(() => { const q = find.trim().toLowerCase(); return set.people.filter((p) => !q || `${p.name} ${summary(p)} ${p.language} ${title("need", p.need)} ${title("device", p.device)}`.toLowerCase().includes(q)); }, [set, find]);
   /** Saves a group. Leave out what doesn't change; people null deletes the group, or restores a built-in one. */
   const save = (s: Set, change: { name?: string; about?: string; people?: Persona[] | null; hidden?: boolean }) => act(async () => {
-    await call("people.save", { team, id: s.id, name: change.name ?? s.name, ...(change.about === undefined ? {} : { about: change.about }), people: change.people === undefined ? s.people : change.people, ...(change.hidden ? { hidden: true } : {}),
-      // Other people, countries or devices no longer match the group’s traffic.
-      ...(change.people && !sameMix(s.people, change.people) ? { traffic: "" } : {}) });
+    await call("people.save", { team, id: s.id, name: change.name ?? s.name, ...(change.about === undefined ? {} : { about: change.about }), people: change.people === undefined ? s.people : change.people, ...(change.hidden ? { hidden: true } : {}) });
     refresh("runs.sets");
   });
   const put = (p: Persona) => save(set, { people: set.people.some((x) => x.id === p.id) ? set.people.map((x) => (x.id === p.id ? p : x)) : [...set.people, p] });
