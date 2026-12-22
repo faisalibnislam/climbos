@@ -65,7 +65,7 @@ function sharedShares(sides: Side[]): number[] | null {
 }
 
 /** The signal that decides a comparison of each type. Every other type goes by the grade. */
-const DECIDES: Record<string, Signal> = { searchAd: "clicked", newsletter: "opened", coldEmail: "opened", socialAd: "clicked", banner: "clicked", socialPost: "engaged" };
+const DECIDES: Record<string, Signal> = { searchAd: "clicked", newsletter: "opened", coldEmail: "opened", pressRelease: "opened", socialAd: "clicked", banner: "clicked", socialPost: "engaged" };
 export type Side = { side: number; subject?: string; score?: number; signals?: Signals };
 /**
  * The sides that can be compared, with what decides: their share of the people who finished, or for an ad, a post and banners, of the

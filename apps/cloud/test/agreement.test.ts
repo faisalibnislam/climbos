@@ -113,3 +113,10 @@ describe("preferredSide", () => {
     expect(preferredSide([side(0, undefined, 70), side(1, undefined, undefined)])).toBeNull();
   });
 });
+
+test("versions of a press release are compared by opens, as a cold email's are", () => {
+  const side = (n: number, subject: string, opened: number, score: number) => ({ side: n, subject, score, signals: { people: 10, opened, acted: 0 } });
+  for (const subject of ["coldEmail", "pressRelease"]) expect(preferredSide([side(0, subject, 3, 90), side(1, subject, 7, 60)])).toBe(1);
+  // A document has no such count, so its grade decides.
+  expect(preferredSide([side(0, "deck", 3, 90), side(1, "deck", 7, 60)])).toBe(0);
+});

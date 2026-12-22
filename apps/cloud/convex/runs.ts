@@ -26,7 +26,8 @@ import { audience, command, memory, pauseReason, relation, runKind, runStatus, s
 import * as signIns from "./signIns";
 import { eraseRun, payer } from "./teams";
 import { mayPlayOnMac } from "./localMcp";
-import { FETCHED_MIMES, FETCHED_SIZE, MOST_FETCHED, MOST_FILES } from "./uploads";
+import { fitsTraffic } from "./trafficRules";
+import { FETCHED_MIMES, FETCHED_SIZE, MOST_FETCHED, MOST_FILES, OFFICE } from "./uploads";
 import { MOST_BODY } from "./sizes";
 
 const teamArg = v.union(v.id("teams"), v.null());
@@ -142,8 +143,10 @@ export const subjectAssets = (body: string): string[] => uniqueAssets(subjectFil
 export const ownFiles = (body: string): string[] => uniqueAssets(subjectFiles(body).filter((f) => f.source == null));
 /** The pictures the web server fetched from an email's own links: those with a `source`. */
 export const fetchedFiles = (body: string): string[] => uniqueAssets(subjectFiles(body).filter((f) => f.source != null));
-/** The kinds of test whose pictures the web server fetches. */
-const EMAILS = ["newsletter", "coldEmail"];
+/** The kinds of test that are an email: their pictures are fetched by the web server. */
+const EMAILS = ["newsletter", "coldEmail", "pressRelease"];
+/** The kinds of test about one document. */
+const DOCUMENTS = ["deck", "proposal", "onePager"];
 /** The kinds of test whose versions may be compared three at a time: "Fix and test again" tries two new subject lines, headlines or texts beside the first. */
 const THREE_VERSIONS = [...EMAILS, "searchAd", "socialAd", "socialPost", "banner"];
 /** The kinds of test that can show a video. */
@@ -204,6 +207,7 @@ async function hasRoom(ctx: QueryCtx | MutationCtx, team: Doc<"teams">, user: Id
 /** Puts tests in line once the team's credit and limits have been checked: one, or a pair that starts together or not at all. */
 export async function startRuns(ctx: MutationCtx, team: Doc<"teams">, user: Id<"users"> | undefined, news: New[]) {
   for (const r of news) if (!UUID.test(r.uuid) || tooBig(r.body) || !fitsPeople(r.body, r.visitors) || !r.host) fail("invalid", "That test can’t be read.");
+  for (const r of news) if (DOCUMENTS.includes(subjectType(r.body) ?? "") && subjectFiles(r.body).length > 1) fail("invalid", "A document test takes one file.");
   for (const r of news) if (ownFiles(r.body).length > MOST_FILES) fail("invalid", `A test can have at most ${MOST_FILES} files.`);
   for (const r of news) if (fetchedFiles(r.body).length > MOST_FETCHED) fail("invalid", `A test can have at most ${MOST_FETCHED} pictures from the email.`);
   for (const r of news) if (fetchedFiles(r.body).length && !EMAILS.includes(subjectType(r.body) ?? "")) fail("invalid", "Only an email test can use pictures fetched from an email.");
@@ -218,6 +222,7 @@ export async function startRuns(ctx: MutationCtx, team: Doc<"teams">, user: Id<"
     let videos = 0;
     for (const a of uniqueAssets(files)) {
       const asset = ctx.db.normalizeId("assets", a), row = asset ? await ctx.db.get(asset) : null;
+      if (row && row.team === team._id && OFFICE.includes(row.mime) && !DOCUMENTS.includes(subjectType(r.body) ?? "")) fail("invalid", "Only a deck, proposal or one-pager can use a PowerPoint or Word file.");
       if (row && row.team === team._id && row.mime.startsWith("video/")) videos += files.filter((f) => f.asset === a).length;
     }
     if (videos && !PLAYS_VIDEO.includes(subjectType(r.body) ?? "")) fail("invalid", "Only a social ad or post can show a video.");
@@ -733,21 +738,24 @@ export const sets = internalQuery({
   handler: async (ctx, args) => {
     const { team } = await caller(ctx, args.token, args.team, "runs:read");
     const rows = await ctx.db.query("visitorSets").withIndex("by_team", (q) => q.eq("team", team._id)).take(300);
-    return rows.filter((s) => !s.deletedAt).map((s) => ({ id: s.setId, name: s.name, about: s.about ?? "", people: s.people, count: s.count, updatedAt: s.updatedAt, hidden: s.hidden ?? false, basedOn: s.basedOn ?? "" }));
+    return rows.filter((s) => !s.deletedAt).map((s) => ({ id: s.setId, name: s.name, about: s.about ?? "", people: s.people, count: s.count, updatedAt: s.updatedAt, hidden: s.hidden ?? false, basedOn: s.basedOn ?? "", /** Its team's real traffic, as `fitsTraffic` checks it. */ traffic: s.traffic ?? "" }));
   },
 });
 export const saveSet = internalMutation({
-  args: { token: v.string(), team: v.id("teams"), id: v.string(), name: v.string(), about: v.optional(v.string()), people: v.union(v.string(), v.null()), count: v.number(), hidden: v.optional(v.boolean()), basedOn: v.optional(v.string()) },
+  args: { token: v.string(), team: v.id("teams"), id: v.string(), name: v.string(), about: v.optional(v.string()), people: v.union(v.string(), v.null()), count: v.number(), hidden: v.optional(v.boolean()), basedOn: v.optional(v.string()), traffic: v.optional(v.string()) },
   handler: async (ctx, args) => {
     const { team } = await member(ctx, args.token, args.team);
     if (args.basedOn !== undefined && (args.basedOn.length > 200 || /[\r\n]/.test(args.basedOn))) fail("invalid", "What a group was based on is one line of at most 200 characters.");
+    if (args.traffic !== undefined && !fitsTraffic(args.traffic)) fail("invalid", "That traffic summary can’t be read.");
     if (!/^[\w-]{1,64}$/.test(args.id) || (args.people?.length ?? 0) > BODY) fail("invalid", "Those visitors can’t be read.");
     const old = await ctx.db.query("visitorSets").withIndex("by_team_set", (q) => q.eq("team", team._id).eq("setId", args.id)).unique();
     const now = Date.now();
     if (args.about !== undefined && args.about.length > 200) fail("invalid", "Keep the description to 200 characters.");
     // A deleted or restored group forgets its description too.
     const row = { name: text(args.name, "The name", 80), about: args.people === null ? undefined : (args.about?.trim() ?? (old?.deletedAt ? undefined : old?.about)), people: args.people ?? "[]", count: args.count, updatedAt: now, deletedAt: args.people === null ? now : undefined, hidden: args.people !== null && args.hidden ? true : undefined,
-      basedOn: args.people === null ? undefined : (args.basedOn?.trim() || (old?.deletedAt ? undefined : old?.basedOn)) };
+      basedOn: args.people === null ? undefined : (args.basedOn?.trim() || (old?.deletedAt ? undefined : old?.basedOn)),
+      // Kept by a later save, until the people come from something else.
+      traffic: args.people === null ? undefined : (args.traffic ?? (old?.deletedAt || (args.basedOn?.trim() && args.basedOn.trim() !== old?.basedOn) ? undefined : old?.traffic)) };
     if (old) return void (await ctx.db.patch(old._id, row));
     if (args.people === null) return;
     const all = await ctx.db.query("visitorSets").withIndex("by_team", (q) => q.eq("team", team._id)).take(300);

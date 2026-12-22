@@ -89,7 +89,7 @@ test("the hashes are the same before and after the move, and after putting it ba
   expect([before.ready, after.ready]).toEqual([false, true]);
 });
 test("says what the code from before phase 4 can't store", async () => {
-  const t = convexTest(schema, modules), w = await world(t), none = { panel: 0, engaged: 0, who: 0, mark: 0, removedAt: 0, engagementRate: 0 };
+  const t = convexTest(schema, modules), w = await world(t), none = { panel: 0, engaged: 0, who: 0, mark: 0, removedAt: 0, engagementRate: 0, traffic: 0 };
   const run = await add(t, w, "a", report(1), [], { signals: { people: 5, acted: 1 } });
   expect((await t.action(i.reportCheck.all, {})).newer).toEqual(none);
   await t.run(async (c) => {
@@ -99,7 +99,8 @@ test("says what the code from before phase 4 can't store", async () => {
     const outcome = { team: w.team, run, note: "", by: w.user, at: 1 };
     await c.db.insert("outcomes", { ...outcome, measure: "engagementRate", value: 2 });
     await c.db.insert("outcomes", { ...outcome, measure: "winner", winnerSide: 0, sides: [{ side: 0, signals: { people: 5, acted: 1, engaged: 0, who: { counted: ["a"], did: [] } } }] });
+    await c.db.insert("visitorSets", { team: w.team, setId: "g", name: "G", people: "[]", count: 0, updatedAt: 1, traffic: "{}" });
     await c.db.insert("limits", { key: "starting:x", count: 1, resetsAt: 1, mark: "m" }); await c.db.insert("limits", { key: "k", count: 1, resetsAt: 1 });
   });
-  expect((await t.action(i.reportCheck.all, {})).newer).toEqual({ panel: 1, engaged: 2, who: 1, mark: 1, removedAt: 1, engagementRate: 1 });
+  expect((await t.action(i.reportCheck.all, {})).newer).toEqual({ panel: 1, engaged: 2, who: 1, mark: 1, removedAt: 1, engagementRate: 1, traffic: 1 });
 });

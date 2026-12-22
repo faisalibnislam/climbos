@@ -17,6 +17,7 @@ beforeEach(() => {
 });
 afterEach(() => { vi.useRealTimers(); });
 const start = () => convexTest(schema, modules);
+const PPTX = "application/vnd.openxmlformats-officedocument.presentationml.presentation", DOCX = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
 type T = ReturnType<typeof start>;
 type Who = { token: string; team: Id<"teams"> };
 const data = (e: { data?: unknown }) => { const d = e.data; return (typeof d === "string" ? JSON.parse(d) : d) as { code?: string; message?: string } | undefined; };
@@ -74,12 +75,12 @@ describe("email files", () => {
     expect(await code(upload(t, ann, "spring.eml", "application/zip"))).toBe("invalid");
   });
 
-  test("sources gives a member a link to the team's own email files, and nothing for a PDF or another team's file", async () => {
+  test("sources gives a member a link to the team's own email files and documents, and nothing for another team's file", async () => {
     const t = start(), ann = await join(t, "ann@x.test"), bob = await join(t, "bob@x.test");
     const eml = await upload(t, ann, "spring.eml", "message/rfc822"), html = await upload(t, ann, "spring.html", "text/html");
-    const pdf = await upload(t, ann, "brief.pdf", "application/pdf"), theirs = await upload(t, bob, "theirs.eml", "message/rfc822");
-    const got = await t.query(i.assets.sources, { ...ann, ids: [eml, html, pdf, theirs, "nonsense", eml] });
-    expect(got.map((s) => [s.id, s.mime])).toEqual([[eml, "message/rfc822"], [html, "text/html"]]);
+    const pdf = await upload(t, ann, "brief.pdf", "application/pdf"), theirs = await upload(t, bob, "theirs.eml", "message/rfc822"), deck = await upload(t, ann, "deck.pptx", PPTX), doc = await upload(t, ann, "offer.docx", DOCX), brief = await upload(t, bob, "brief.pdf", "application/pdf");
+    const got = await t.query(i.assets.sources, { ...ann, ids: [eml, html, pdf, deck, doc, theirs, brief, "nonsense", eml] });
+    expect(got.map((s) => [s.id, s.mime])).toEqual([[eml, "message/rfc822"], [html, "text/html"], [pdf, "application/pdf"], [deck, PPTX], [doc, DOCX]]);
     for (const s of got) expect(s.url).toMatch(/^https?:\/\//);
     expect(await code(t.query(i.assets.sources, { token: bob.token, team: ann.team, ids: [eml] }))).toBe("not_found");
   });
@@ -105,6 +106,45 @@ describe("email files", () => {
   test("the web server may call sources", async () => {
     const { web } = await import("../table");
     expect(web["assets.sources"]).toEqual(["query", i.assets.sources]);
+  });
+});
+
+describe("document files", () => {
+  const OFFICE = "Only a deck, proposal or one-pager can use a PowerPoint or Word file.", ONE = "A document test takes one file.";
+  test("a PowerPoint or Word file is kept, by its name when it came without a type; older and macro files are refused", async () => {
+    const t = start(), ann = await join(t, "ann@x.test");
+    expect(await mimeOf(t, await upload(t, ann, "deck.pptx", PPTX))).toBe(PPTX);
+    expect(await mimeOf(t, await upload(t, ann, "Deck.PPTX", "application/octet-stream"))).toBe(PPTX);
+    expect(await mimeOf(t, await upload(t, ann, "offer.docx", "", ""))).toBe(DOCX);
+    expect(await mimeOf(t, await upload(t, ann, "offer.docx", DOCX, "application/octet-stream"))).toBe(DOCX);
+    for (const name of ["deck.pptm", "offer.docm", "deck.ppt", "offer.doc", "deck.pptx.zip"]) for (const type of ["", "application/octet-stream"]) expect(await message(upload(t, ann, name, type))).toBe("climbOS can’t read that kind of file.");
+    for (const type of ["application/vnd.ms-powerpoint", "application/msword", "application/vnd.ms-powerpoint.presentation.macroEnabled.12", "application/zip"]) expect(await code(upload(t, ann, "deck.pptx", type))).toBe("invalid");
+  });
+  test("a document test takes one file, and only a document test takes a PowerPoint or Word file", async () => {
+    const t = start(), ann = await join(t, "ann@x.test");
+    await credit(t, ann.team);
+    const pdf = { asset: await upload(t, ann, "a.pdf", "application/pdf") }, deck = { asset: await upload(t, ann, "a.pptx", PPTX) }, doc = { asset: await upload(t, ann, "a.docx", DOCX) };
+    for (const type of ["deck", "proposal", "onePager"]) {
+      expect(await message(create(t, ann, body(type, [pdf, deck])))).toBe(ONE);
+      expect(await message(create(t, ann, body(type, [pdf, pdf])))).toBe(ONE);
+      expect(await create(t, ann, body(type, [type === "deck" ? deck : doc]))).toMatchObject({ status: "queued", subject: type });
+    }
+    expect(await message(create(t, ann, body("proposal")))).toBe("ok"); // pasted text
+    // What a file is comes from its upload: the test here calls it an email.
+    for (const type of ["page", "newsletter", "pressRelease", "jobPost", "socialPost"]) for (const f of [deck, doc]) expect(await message(create(t, ann, body(type, [f])))).toBe(OFFICE);
+    expect(await message(create(t, ann, body("page", [pdf])))).toBe("ok");
+  });
+  test("the new types wait for a runner that says it plays them", async () => {
+    const t = start(), ann = await join(t, "ann@x.test"), types = ["deck", "proposal", "onePager", "pressRelease", "jobPost"];
+    await credit(t, ann.team);
+    for (const type of types) {
+      await create(t, ann, body(type));
+      expect(await t.mutation(i.runs.claim, {})).toBeNull();
+      expect(await t.mutation(i.runs.claim, { kinds: ["website", "page", "newsletter", "coldEmail", "searchAd", "socialAd", "socialPost", "banner", "profile", "prototype", "panel"] })).toBeNull();
+      const got = await t.mutation(i.runs.claim, { kinds: ["website", type] });
+      expect(got?.subject).toBe(type);
+      await t.mutation(i.runs.save, { uuid: got!.uuid, by: { lease: got!.lease }, visits: [], status: "finished", score: 70 });
+    }
   });
 });
 
@@ -163,6 +203,16 @@ describe("three-side subject comparisons", () => {
     expect((await sides(t, run.uuid)).map((s) => s[0])).toEqual([0, 1, 2]);
   });
 
+  test("a press release is an email too: three subject lines, and pictures fetched from it, but never beside a cold email", async () => {
+    const t = start(), ann = await join(t, "ann@x.test");
+    await credit(t, ann.team);
+    const picture = await upload(t, ann, "logo.png", "image/png");
+    expect(await message(create(t, ann, body("pressRelease", [{ asset: picture, source: "https://img.test/a.png" }])))).toBe("ok");
+    expect(await message(create(t, ann, body("deck", [{ asset: picture, source: "https://img.test/a.png" }])))).toBe("Only an email test can use pictures fetched from an email.");
+    const run = await create(t, ann, body("pressRelease"), { other: { ...side(body("pressRelease")), relation: "versions" }, more: [side(body("pressRelease"))] });
+    expect(await sides(t, run.uuid)).toEqual([[0, "versions", "pressRelease"], [1, "versions", "pressRelease"], [2, "versions", "pressRelease"]]);
+    expect(await message(create(t, ann, body("pressRelease"), { other: { ...side(body("coldEmail")), relation: "versions" } }))).toBe("Each version must be the same kind of test.");
+  });
   test("websites, mixed types and a fourth version are refused with the old message", async () => {
     const t = start(), ann = await join(t, "ann@x.test"), site = JSON.stringify({ setup: { url: "https://shop.com/" } });
     await credit(t, ann.team);

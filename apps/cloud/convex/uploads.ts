@@ -1,7 +1,12 @@
 // What an uploaded file may be. The cloud checks it on upload; the web server checks a fetched link the same way.
 
 export const MAX_SIZE = 25 * 1024 * 1024;
-export const MIMES = ["application/pdf", "image/png", "image/jpeg", "image/webp", "image/gif", "video/mp4", "video/quicktime", "message/rfc822", "text/html", "text/plain", "text/csv"];
+/** PowerPoint and Word files of today. Older ones (.ppt, .doc) and those that can hold macros (.pptm, .docm) have types of their own, and are refused. */
+export const PPTX = "application/vnd.openxmlformats-officedocument.presentationml.presentation", DOCX = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+export const OFFICE = [PPTX, DOCX];
+/** What a document test's file may be, besides a picture: the web server reads these when the test starts. */
+export const DOCS = ["application/pdf", ...OFFICE];
+export const MIMES = ["application/pdf", "image/png", "image/jpeg", "image/webp", "image/gif", "video/mp4", "video/quicktime", "message/rfc822", "text/html", "text/plain", "text/csv", ...OFFICE];
 /** What customer notes for Create visitors may be. Read as text, then deleted. */
 export const NOTES = ["text/plain", "text/csv", "application/pdf"];
 /** What an email file may be: the web server reads these when an email test starts. */
@@ -15,8 +20,8 @@ export const FETCHED_SIZE = 2 * 1024 * 1024;
 
 /** Types a browser or a mail app often gives an email file it doesn't know. */
 export const UNKNOWN = ["", "application/octet-stream"];
-const BY_NAME: [RegExp, string][] = [[/\.eml$/i, "message/rfc822"], [/\.html?$/i, "text/html"], [/\.txt$/i, "text/plain"], [/\.mp4$/i, "video/mp4"], [/\.mov$/i, "video/quicktime"]];
-/** A file's type, read from its name when it came without a real one: an .eml, .html, .htm, .txt, .mp4 or .mov. Any other file keeps what it says. */
+const BY_NAME: [RegExp, string][] = [[/\.eml$/i, "message/rfc822"], [/\.html?$/i, "text/html"], [/\.txt$/i, "text/plain"], [/\.mp4$/i, "video/mp4"], [/\.mov$/i, "video/quicktime"], [/\.pptx$/i, PPTX], [/\.docx$/i, DOCX]];
+/** A file's type, read from its name when it came without a real one: an .eml, .html, .htm, .txt, .mp4, .mov, .pptx or .docx. Any other file keeps what it says. */
 export function mimeOf(name: string, mime: string): string {
   if (!UNKNOWN.includes(mime)) return mime;
   return BY_NAME.find(([end]) => end.test(name))?.[1] ?? mime;
