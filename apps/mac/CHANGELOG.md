@@ -4,7 +4,6 @@ climbOS 1.5.14 and older were a different app for leads and outreach. They are i
 
 ## Unreleased
 
-- Plays deck, proposal, one-pager, press release and job post tests, and people who use a screen reader.
 - Plays email sequence, product email, app listing, video, AI answer, brand voice and support reply tests, and translated pages read by people whose first language it is.
 
 ## 1.7.4
@@ -12,6 +11,8 @@ climbOS 1.5.14 and older were a different app for leads and outreach. They are i
 - Plays search ad tests.
 - Plays social ad, social post, banner, profile and prototype tests.
 - Plays panel tests.
+- Plays deck, proposal, one-pager, press release and job post tests, and people who use a screen reader.
+- Recognizes more kinds of order and payment buttons, so simulated people stop before they place an order.
 
 ## 1.7.3
 
