@@ -5,7 +5,7 @@ import path from "node:path";
 import { adShown, cutText, isPicture, isVideo, KINDS, kindOf, MOST_SCREENS, readBanner, type Auditor, type Check, type Device, type Kind, type Setup, type Subject, type SubjectFile } from "@climbos/engine";
 import { contentChecks, emailOf, type Email } from "@climbos/email";
 import { authChecks, type Dns } from "@climbos/email/node";
-import { scene as draw, SCENE_URL, pictureSize, type Scene, type SceneFile } from "@climbos/scenes";
+import { scene as draw, SCENE_URL, PAGE_PICTURE, PAGE_PIXELS, PAGE_WIDTHS, pictureSize, type Scene, type SceneFile } from "@climbos/scenes";
 import { webkit, type Browser as Engine, type Route } from "playwright";
 import { CloudBrowser } from "./browser.ts";
 import type { Proxy } from "./net.ts";
@@ -116,10 +116,6 @@ export async function subjectFiles(subject: Subject, get: (asset: string, signal
   return subject.type === "page" ? await fitted(subject, out, o.signal) : out;
 }
 
-/** The largest picture a page shows, and the most pixels all of its pictures have together. page.ts leaves out what is past them, and a test that started must never get that far. */
-const PAGE_PICTURE = { side: 30_000, pixels: 64_000_000 }, PAGE_PIXELS = 128_000_000;
-/** How wide a page's pictures become when they don't fit at 2,560 pixels, until they do. The last is a little under the page's own width, for long phone screenshots. */
-const NARROWER = [1920, 1440, 1200];
 export const TOO_MUCH_PAGE = "The pictures on this page are too large to show together. Start a new test with fewer or shorter pictures.";
 /** A page's files with its pictures small enough to all be shown. Throws when they can't be, before anyone is paid for. */
 async function fitted(subject: Subject, files: SceneFile[], signal?: AbortSignal): Promise<SceneFile[]> {
@@ -127,7 +123,7 @@ async function fitted(subject: Subject, files: SceneFile[], signal?: AbortSignal
   const pixels = (list: SceneFile[]) => list.reduce((sum, f) => { const s = f.from !== undefined || wanted.has(f.name) ? pictureSize(f.bytes, f.mime, PAGE_PICTURE) : null; return sum + (s ? s.width * s.height : 0); }, 0);
   // Pages of a PDF are always shown, so without a picture there is nothing to leave out.
   if (!files.some(isOwn) || pixels(files) <= PAGE_PIXELS) return files;
-  for (const widest of NARROWER) {
+  for (const widest of PAGE_WIDTHS) {
     const small: SceneFile[] = [];
     for (const f of files) small.push(isOwn(f) ? { ...f, bytes: await shrunk(f.bytes, { widest, signal }) } : f);
     if (pixels(small) <= PAGE_PIXELS) return small;

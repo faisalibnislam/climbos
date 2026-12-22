@@ -414,6 +414,8 @@ describe("pictures in a Page test", () => {
   test("six 24-megapixel phone photos and five long screenshots start: the test server draws them smaller", async () => {
     expect((await go(page([1, 2, 3, 4, 5, 6].map((n) => put(`p${n}`, jpeg(4284, 5712), "image/jpeg", `p${n}.jpg`))))).setup.subject!.files).toHaveLength(6);
     expect((await go(page([1, 2, 3, 4, 5].map((n) => put(`s${n}`, png(2560, 12_000), "image/png", `s${n}.png`))))).setup.subject!.files).toHaveLength(5);
+    // Long phone screenshots, which the test server draws at its narrowest width.
+    for (const [count, tall] of [[7, 15_000], [4, 26_000]] as const) expect((await go(page(Array.from({ length: count }, (_, n) => put(`t${tall}-${n}`, png(1290, tall), "image/png", `t${n}.png`))))).setup.subject!.files).toHaveLength(count);
   });
   test("ten 30,000-pixel phone screenshots are too much together, and refused before anything is paid or fetched", async () => {
     const long = (n: number) => put(`l${n}`, png(1290, 30_000), "image/png", `l${n}.png`), MANY = "These pictures are too large to show together. Use fewer or shorter pictures.";

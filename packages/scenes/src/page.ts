@@ -9,6 +9,8 @@ const MAX_PAGES = 30;
 export const PAGE_PICTURE = { side: 30_000, pixels: 64_000_000 };
 // The most pixels all of a page's pictures have together: the test server has 4 GB, and every open page keeps its pictures there.
 export const PAGE_PIXELS = 128_000_000;
+/** The widths a page's pictures are drawn at when they don't fit at full size, tried in this order. The web server refuses only what doesn't fit at the last. */
+export const PAGE_WIDTHS = [1920, 1440, 1200] as const;
 
 const isPdf = (mime: string, name: string) => mime === "application/pdf" || /\.pdf$/i.test(name);
 const isImage = (mime: string) => /^image\/(png|jpeg|webp|gif)$/.test(mime);
