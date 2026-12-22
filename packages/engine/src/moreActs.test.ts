@@ -85,10 +85,12 @@ describe("a shelf", () => {
     const r = run(app, [visit(["/", "/item/own", "/item/own/get"], 0, {}, { onScreen: true }), visit(["/", "/item/2"], 1, { noticed: false }, { onScreen: true }), visit(["/"], 2, { noticed: false }, { onScreen: false })]);
     expect(E.shelfSummary(r)).toEqual({ people: 3, opened: 1, got: 1, watched: 0, others: 1, nothing: 1 });
     const html = seen(E.moreFigures(r));
-    for (const words of ["What shoppers did", "Opened it 1 of 3", "Passed over it 1 of 3", "Pressed Get 1 of 3", "Opened others 1 of 3", "1 of 3 shoppers left before reaching it.", "Its place varied from person to person."]) expect(html).toContain(words);
+    for (const words of ["What shoppers did", "Opened it 1 of 3", "Passed over it 1 of 3", "Pressed Get 1 of 3", "Opened others 1 of 3", "1 of 3 shoppers left before reaching it.", "Its place varied from person to person.", "Its icon is the only real one: the other apps have drawings. It catches the eye more than it would in a real app store, so the share who opened it is likely too high."]) expect(html).toContain(words);
     expect(E.signals(r)).toMatchObject({ clicked: 1, acted: 1 });
     const f = run(film, [visit(["/", "/item/own", "/item/own/watch"], 0, { intent: "no" })]);
     expect(seen(E.moreFigures(f))).toMatch(/What viewers did.*Kept watching 1 of 1/);
+    expect(seen(E.moreFigures(f))).toContain("Its thumbnail is the only real one: the other videos have drawings. It catches the eye more than it would in a real video app, so the share who opened it is likely too high.");
+    for (const type of ["appListing", "youtube"] as const) expect(E.KINDS[type]!.caveat).toMatch(/catches the eye more than it would in a real \S+ (?:store|app), and the share who opened it is likely too high\.$/);
     // Whether it was on someone's screen isn't known for everyone, so nobody is said to have passed over it.
     expect(seen(E.moreFigures(run(app, [visit(["/"])])))).not.toContain("Passed over it");
     expect(seen(E.moreFigures(run(app, [visit(["/"], 0, {}, { onScreen: true })])))).toContain("Nobody opened it. That is the finding.");
@@ -192,6 +194,17 @@ describe("a change of voice that no piece's title names", () => {
     expect(html).toContain("“It went &lt;b&gt;cold&lt;/b&gt;”");
     expect(seen(E.moreFigures(of([["the second piece"]])))).not.toContain(FINDING);
     expect(seen(E.moreFigures(of([[], "a sentence nobody wrote"])))).not.toContain(FINDING);
+  });
+  it("wasn't heard by someone who says so in a sentence", () => {
+    for (const x of ["No, they all sounded the same", "I didn't notice any difference", "I didn’t hear a change in tone.", "No sentence stood out", "No sentence stood out to me.", "No, nothing"]) {
+      expect([x, E.voiceSummary(of([[x], x]))!.heard]).toEqual([x, 0]);
+    }
+    // These start the same way and did hear something.
+    for (const x of ["I didn't notice any difference until the careers one", "No sentence stood out except the last", "No, the second piece was colder", "I didn't notice any warmth", "No sentence sounded friendly"]) expect([x, E.voiceSummary(of([[x]]))!.heard]).toEqual([x, 1]);
+  });
+  it("isn't held against the one piece that sounded right", () => {
+    for (const x of ["Only Home page sounded normal", "The Home page was the only one that sounded right", "Only the Careers page sounded like you"]) expect([x, flagged(x), E.voiceSummary(of([[x]]))!.unplaced]).toEqual([x, [], 1]);
+    for (const x of ["Only Home page sounded off", "Only the Home page didn't sound normal", "The Home page was the only one that did not sound right"]) expect([x, flagged(x)]).toEqual([x, ["Home page"]]);
   });
   it("wasn't heard only when everyone says so", () => {
     const r = of([[], ""], [["None"], "Nothing stood out"], [["none of them"], "None."], [["They all sounded alike"], "n/a"], [[" "], "-"], [["No one piece stood out"], "No difference"]);
