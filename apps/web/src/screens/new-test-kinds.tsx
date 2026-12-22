@@ -10,6 +10,7 @@ import { kept, MOST_CATEGORY, MOST_CLIP, MOST_EXCHANGE, MOST_LISTING, MOST_NAMED
 import { canRetry } from "@/lib/uploads";
 import { Button, Card, cx, Field, IconButton, Meter, Notice, NumberField, Pad, Row, Segmented, Select, Sheet, Switch, TextArea, textLink, Waiting } from "@/ui/kit";
 import { draft, type Draft, type DraftFile, type App, type DraftSubject, type Set } from "./app";
+import { FromAccount } from "./from-account";
 import { Labelled, LinesField } from "./new-test-ad";
 import { Count, edits, Files, NO_HEIC, PICTURES, QuickCheck, Templates, Versions, VIDEOS, Website, type FormProps } from "./new-test-parts";
 import { LongText } from "./new-test-social";
@@ -66,6 +67,7 @@ export function SeriesForm({ d, set, add, remove, retry }: FormProps) {
       <Templates d={d} set={set} note="Sets who gets them and in which inbox. Your emails stay as they are." />
       <section className="flex flex-col gap-4">
         <h2 className="text-section-title">The emails, in the order they are sent</h2>
+        <FromAccount type="sequence" set={set} />
         <div className="flex flex-col gap-2">
           <Files label="The emails, in the order they are sent" files={s.files.filter((f) => f.refused || f.error)} accept={EMAIL_FILES} limits={`${SERIES.least} to ${SERIES.most} .eml or .html files, up to 10 MB each`} onAdd={(files) => add(files)} remove={out} retry={retry} />
           {going.length > 0 && <ol aria-label="The emails" className="divide-y divide-line rounded-card border border-line-2 bg-surface">

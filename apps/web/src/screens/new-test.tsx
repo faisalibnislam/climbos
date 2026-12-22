@@ -22,6 +22,7 @@ import { ChatPrompt, RunOn, useChatApp, useLocalMcp } from "./chat-app";
 import { DeckForm, JobForm, PaperForm } from "./new-test-docs";
 import { eachShown, writingAhead } from "@/lib/ad-limits";
 import { afterStart, fromLink, fromWatch, macPlaysMore, macPlaysConfirm, macPlaysPanels, macSays, macUnheard, offersConfirm, offersMac, waitsForMac, pageOf, pickType, subjectStart, TypePicker } from "./new-test-types";
+import { importedOf, originsToKeep } from "@/lib/import";
 import { edited } from "@/lib/templates";
 import { noteStart } from "./start-note";
 import { asCampaign, CampaignEntry, CampaignForm, ELSEWHERE } from "./new-test-campaign";
@@ -141,6 +142,9 @@ function Starting() {
       ...(page ? { mode: "motivation" as const, task: "", ...subjectStart({ ...d, landing, subject: page }), signedIn: false, goal: undefined, condition: undefined } : {}) };
     const run = scheduled ? await call("schedules.create", { ...test, every: repeat, firstAt: repeat === "update" ? 0 : firstTime(repeat, d.day, d.hour), drop: d.drop }).then(() => null)
       : many ? await call("tests.startAudiences", { ...test, ...(chat ? { chat, signedIn: false } : {}), ...macSays(macInfo) }) : await call("tests.start", { ...test, place: here ? "mac" : undefined, ...macSays(macInfo), macConfirm: macPlaysConfirm(macInfo) || undefined, macPanels: macPlaysPanels(macInfo) || undefined, ...(chat ? { chat, signedIn: false } : {}), other: two ? { url: d.other, relation: d.kind as "competitor" | "versions", ...(typed.length ? { more: typed } : {}) } : undefined });
+    // Where the ad or email came from, so a report can fetch its real numbers. The test has started, so a failure here is no reason to say it hasn't.
+    const from = importedOf(page);
+    if (from) for (const uuid of originsToKeep(run)) void call("origins.remember", { team, uuid, origin: from }).catch(() => undefined);
     draft.now = afterStart(draft.now, type);
     refresh("runs.list", "schedules.list", "projects.list", "panels.ofHost");
     if (run && "runs" in run) { if (chat) await playHere(team, run.runs[0]!).catch(() => undefined); noteStart(run, `/app/studies/${run.study}`); go(`/app/studies/${run.study}`); return; }

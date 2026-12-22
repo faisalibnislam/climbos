@@ -126,7 +126,7 @@ export const EVERYDAY = "built-in";
 export const readPeople = (json: string): Persona[] => { try { return people.parse(JSON.parse(json)) as Persona[]; } catch { return []; } };
 
 /** Keeps a file the web server holds, the way the browser would: a place to send it, the file, then the team's record of it. */
-async function keep(who: { token: string; team: NonNullable<TeamId> }, file: { bytes: Uint8Array; mime: string; name: string }): Promise<string> {
+export async function keep(who: { token: string; team: NonNullable<TeamId> }, file: { bytes: Uint8Array; mime: string; name: string }): Promise<string> {
   const where = await cloud("assets.uploadUrl", { token: who.token, team: who.team });
   const sent = await fetch(where, { method: "POST", headers: { "content-type": file.mime }, body: new Blob([file.bytes as BlobPart], { type: file.mime }), signal: AbortSignal.timeout(60_000) }).catch(() => null);
   const stored = sent?.ok ? ((await sent.json().catch(() => null)) as { storageId?: string } | null)?.storageId : undefined;

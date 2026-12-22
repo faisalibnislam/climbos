@@ -6,6 +6,7 @@ import { KINDS, MOMENT_TITLES, MOMENTS, webAddress, type SubjectType } from "@cl
 import { addressWhy } from "@/lib/subject-lines";
 import { refuseFile, typeLook } from "@/lib/test-types";
 import { docWhy, hasDocForm } from "@/lib/doc-draft";
+import { senderSite } from "@/lib/import";
 import { hasMoreForm, moreWhy } from "@/lib/more-draft";
 import { ADDRESS, MOST_NAMED, moreTrouble } from "@/lib/more-words";
 import { applyTemplate, templatesFor } from "@/lib/templates";
@@ -13,23 +14,14 @@ import { canRetry, mimeOf } from "@/lib/uploads";
 import { FileDrop } from "@/ui/file-drop";
 import { Card, Field, Icon, Row, Segmented, Switch, TextArea, Tiles, type IconName } from "@/ui/kit";
 import { draft, type Draft, type DraftSubject } from "./app";
+import { FromAccount } from "./from-account";
 import { sceneOf, socialWhy } from "@/lib/social-draft";
 import { adWhy, isSerp } from "./new-test-ad";
 import { PageForm, pageOf, pageWhy } from "./new-test-types";
 
+export { senderSite };
 /** Whether readers find this type of test in an inbox. */
 export const isInbox = (type: SubjectType) => Boolean(KINDS[type]?.inbox);
-/** Subdomains that only send mail, such as mail.shop.com: the website is the domain under them. */
-const SENDING = /^(?:mail|email|e|em|news|newsletters?|mailer|mg|send|marketing)\./;
-
-/** The website an address sends from, such as https://shop.com for news@mail.shop.com, or "" when it has no domain. */
-export function senderSite(from: string): string {
-  const t = from.trim().toLowerCase(), domain = t.slice(t.lastIndexOf("@") + 1);
-  if (!t.includes("@") || !domain.includes(".")) return "";
-  const under = domain.replace(SENDING, "");
-  return webAddress(under.includes(".") ? under : domain) ?? "";
-}
-
 /** What an added .eml fills in. */
 export type Prefill = { title?: string; preview?: string; fromName?: string; fromAddress?: string };
 /** Reads an .eml for its subject line, sender and first words. Anything it can't read gives nothing. */
@@ -142,6 +134,7 @@ export function EmailForm({ d, set, add, remove, retry }: FormProps) {
       </section>}
       <section className="flex flex-col gap-3">
         <h2 className="text-section-title">{press ? "The release" : "The email"}</h2>
+        <FromAccount key={s.type} type={s.type} set={set} />
         <Labelled title="Subject line"><Field label="Subject line" placeholder={press ? "Such as Larkfield opens its first shop in Leeds" : "Such as Our spring sale starts today"} maxLength={200} height="h-10" value={s.title} onChange={(title) => change({ title })} /></Labelled>
         <div className="flex flex-col gap-1">
           <Labelled title="Preview text (optional)"><Field label="Preview text" placeholder="Such as Three days only, everything 20% off" maxLength={200} value={fields.preview ?? ""} onChange={(v) => field("preview", v)} /></Labelled>
