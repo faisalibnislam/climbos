@@ -11,7 +11,7 @@ import { CONTROL, MIN_LIMIT, sideLimit } from "@/lib/subject-lines";
 import { cloud, CloudError } from "./cloud";
 import { act, gateway, plainly } from "./people";
 import { linked, material } from "./results";
-import { cleanWhy, quotesOf } from "./rewrite";
+import { cleanWhy, inTime, quotesOf } from "./rewrite";
 import { invented, WHO } from "./rewrite-ad";
 import { AdRun, assemble, peopleIn, sideCost } from "./tests";
 
@@ -132,8 +132,6 @@ const MOST_TEXT = 5000, MOST_SAID = 1500;
 const MOST_OUT = 10_000, MOST_IN = 22_000;
 /** The most writing two options can cost, in dollars of credit. It usually costs far less. */
 const writingCost = (t: { use: { prepare: string }; pays: string | null }) => estimateText(t.use.prepare, 2 * MOST_IN + MOST_OUT, 2 * MOST_OUT) * (t.pays && t.pays !== "credit" ? 1 : 1.5);
-/** How long writing may take, in seconds: well within the five minutes a request has, so its place is given back. */
-const WRITING_SECONDS = 240;
 /** A name for a set of options, so asking for others says which set they replace. */
 const setOf = (options: TextOption[]) => createHash("sha256").update(JSON.stringify(options)).digest("hex").slice(0, 16);
 /** The options an earlier try of this wrote and paid for, whose answer may never have arrived. */
@@ -164,9 +162,9 @@ export async function socialOptions(who: { token: string; team: Team }, uuid: st
     if (before && setOf(before) !== fresh) return { options: before, kept: true };
     // Closed before anything was paid for. From here on it is written and kept, so closing the dialog never loses an answer that was paid for.
     signal.throwIfAborted();
-    const written = await plainly(() => writeTexts(gateway(who.token, team, act("rewrite", "Wrote post text")), t.use.prepare, {
+    const written = await inTime((late) => plainly(() => writeTexts(gateway(who.token, team, act("rewrite", "Wrote post text")), t.use.prepare, {
       post, finding: f, quotes: quotesOf(run, f), audience: run.setup.audience?.name ?? "", ...(before ? { before } : {}),
-    }, AbortSignal.timeout(WRITING_SECONDS * 1000)));
+    }, late)));
     // They are shown all the same. Only a second ask would have to pay again.
     await once.keep(JSON.stringify({ options: written })).catch((e: unknown) => console.error("post options", e instanceof Error ? e.message : e));
     return { options: written, kept: false };

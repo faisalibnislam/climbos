@@ -218,6 +218,17 @@ describe("asking for the options", () => {
   });
 });
 
+test("writing stops before its place can lapse, so a second press never pays for the same words beside it", async () => {
+  // The backend holds a place for two minutes.
+  const cut = new AbortController(), timer = vi.spyOn(AbortSignal, "timeout").mockReturnValue(cut.signal);
+  try {
+    charged.brain = { send: (_r, s) => new Promise((_, no) => { s.addEventListener("abort", () => no(s.reason)); queueMicrotask(() => cut.abort(new DOMException("late", "TimeoutError"))); }) };
+    expect(await failure(socialOptions(me, "r1", "F1", signal))).toBe("Writing took too long, so climbOS stopped it. Try again.");
+    expect(timer.mock.calls[0]![0]).toBeLessThanOrEqual(110_000);
+    expect(locks.size).toBe(0);
+  } finally { timer.mockRestore(); }
+});
+
 describe("testing the new words with the same viewers", () => {
   test("three sides differ only in text and headline, share files, seed and reasons, and spend what the dialog said", async () => {
     charged.brain = new Fake([two(A, B)]);
