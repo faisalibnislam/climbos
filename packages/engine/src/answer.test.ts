@@ -108,12 +108,37 @@ describe("one question", () => {
     for (const r of brain.asked) expect(r.search).toEqual(brain.asked[0]!.search);
     expect(a).toMatchObject({ answer: "Tidewell is good.", searches: 3, sources: [{ host: "a.example", title: "A page" }] });
     const stuck = new Fake(() => reply([text("…")], "pause_turn"));
-    await expect(ask(stuck)).rejects.toThrow(E.cutOff().message);
-    expect(stuck.asked).toHaveLength(4);
+    await expect(ask(stuck)).rejects.toThrow("cut off before it began");
+    // Four turns, twice.
+    expect(stuck.asked).toHaveLength(8);
   });
-  it("fails in words when it is refused or empty, and keeps an answer that was cut off", async () => {
-    await expect(ask(new Fake([reply([text("I")], "refusal")]))).rejects.toThrow(E.declined().message);
-    await expect(ask(new Fake([reply([search("s1"), text(" \n ")])]))).rejects.toThrow(E.unreadable().message);
+  it("is asked once more with twice the tokens when it is refused, empty or cut off before it began", async () => {
+    const lead = text("I'll look for good options."), looked = [lead, search("s1"), found("s1")];
+    const none: [E.Reply, string][] = [
+      [reply([text("I")], "refusal"), "declined to answer"],
+      [reply([search("s1"), found("s1"), text(" \n ")]), "came back empty"],
+      [reply([{ type: "thinking", thinking: "", signature: "sig" }], "max_tokens"), "cut off before it began"],
+      [reply(looked, "max_tokens"), "cut off before it began"],
+      [reply([...looked, text("Let me check one more."), search("s2")], "max_tokens"), "cut off before it began"],
+      [reply([...looked, text(" \n")], "max_tokens"), "cut off before it began"],
+    ];
+    for (const [first, why] of none) {
+      const twice = new Fake([first, reply([text("Try Tidewell.")])]);
+      expect((await ask(twice)).answer, why).toBe("Try Tidewell.");
+      expect(twice.asked.map((r) => r.maxTokens)).toEqual([2500, 5000]);
+      expect({ ...twice.asked[1]!, maxTokens: 2500 }).toEqual(twice.asked[0]);
+      const never = new Fake([first, first]), failed = await ask(never).catch((e: unknown) => e);
+      expect(failed).toBeInstanceOf(E.NoAnswer);
+      expect((failed as Error).message).toContain(why);
+      expect(never.asked).toHaveLength(2);
+    }
+  });
+  it("doesn't ask again for any other failure", async () => {
+    const busy = new Fake([new E.ClaudeError("Claude is busy.")]), failed = await ask(busy).catch((e: unknown) => e);
+    expect([(failed as Error).message, failed instanceof E.NoAnswer, busy.asked.length]).toEqual(["Claude is busy.", false, 1]);
+  });
+  it("keeps an answer that was cut off after it began", async () => {
+    expect((await ask(new Fake([reply([text("I'll look."), search("s1"), found("s1"), text("Tidewell is")], "max_tokens")]))).answer).toBe("I'll look.\n\nTidewell is …");
     expect((await ask(new Fake([reply([text("Try Tidewell, bec")], "max_tokens")]))).answer).toBe("Try Tidewell, bec …");
   });
   it("is kept as plain text of a bounded length", async () => {
@@ -182,22 +207,56 @@ describe("a test of AI answers", () => {
     expect(played.answers!.V02).toMatchObject({ question: "Question of V02?", answer: "Answer to Question of V02?", searches: 1 });
     expect(played.spent).toBeCloseTo((questions.length + others.length) * (100 * 4 + 10 * 20) / 1e6 + 0.03, 9);
   });
-  it("stops with the assistant's failure before any visit, keeps what was paid for, and asks nothing twice", async () => {
-    const first = await play(fresh(), (q, n) => (n === 2 ? E.declined() : good(q)));
-    expect(first.played).toMatchObject({ status: "failed", failure: E.declined().message });
-    expect(first.others.some((r) => r.job === "visitors")).toBe(false);
-    expect(Object.keys(first.played.answers!)).toEqual(["V01"]);
-    const kept = structuredClone(first.played.answers!.V01), again = await play({ ...structuredClone(first.played), visits: fresh().visits.map((v, n) => ({ ...v, situation: first.played.visits[n]!.situation })) }, good);
-    expect(again.questions.map((r) => r.messages[0]!.content)).toEqual(["Question of V02?", "Question of V03?"]);
-    expect(again.played.answers!.V01).toEqual(kept);
+  const no = () => reply([text("I can't")], "refusal", 1), about = (id: string) => (q: string) => q.includes(id);
+  it("leaves out the person whose question got no answer, and says so", async () => {
+    const { played, questions, others } = await play(fresh(), (q) => (about("V02")(q) ? no() : good(q)));
+    expect([played.status, played.failure]).toEqual(["finished", undefined]);
+    expect(questions.map((r) => [r.messages[0]!.content, r.maxTokens])).toEqual([["Question of V01?", 2500], ["Question of V02?", 2500], ["Question of V02?", 5000], ["Question of V03?", 2500]]);
+    expect(Object.keys(played.answers!)).toEqual(["V01", "V03"]);
+    expect(played.visits.map((v) => Object.keys(v.status)[0])).toEqual(["finished", "failed", "finished"]);
+    expect(E.completed(played).map((v) => v.id)).toEqual(["V01", "V03"]);
+    // Both tries are paid for.
+    expect(played.spent).toBeCloseTo((questions.length + others.length) * (100 * 4 + 10 * 20) / 1e6 + 0.04, 9);
+    const s = E.answerSummary(played)!;
+    expect([s.asked, s.leftOut]).toEqual([2, [{ persona: played.visits[1]!.persona, question: "Question of V02?", why: "The assistant was asked twice and declined to answer." }]]);
+    expect(JSON.stringify(others.find((r) => r.job === "report"))).toContain("1 person was left out");
+  });
+  it("goes on with half the answers and stops with fewer, naming the question", async () => {
+    const four = E.personas.filter((p) => p.need === "none").slice(0, 4), run = () => fresh({ personas: four, situations: Object.fromEntries([1, 2, 3, 4].map((n) => [`V0${n}`, `Question of V0${n}?`])) });
+    const half = await play(run(), (q) => (/V0[12]/.test(q) ? no() : good(q)));
+    expect([half.played.status, half.questions.length, half.played.failure]).toEqual(["finished", 6, undefined]);
+    const less = await play(run(), (q) => (/V0[124]/.test(q) ? no() : good(q)));
+    expect(less.played.status).toBe("failed");
+    expect(less.played.failure).toBe("The assistant left 3 of 4 questions without an answer, so the test stopped. The last one was “Question of V04?” The assistant was asked twice and declined to answer.");
+    // No visit was paid for, and what was answered is kept.
+    expect(less.others.some((r) => r.job === "visitors")).toBe(false);
+    expect(Object.keys(less.played.answers!)).toEqual(["V03"]);
+    // It stops at once when too few can be left.
+    expect((await play(run(), no)).questions).toHaveLength(6);
+  });
+  it("asks nobody twice after a restart, answered or left out", async () => {
+    const first = await play(fresh(), (q, n) => (about("V01")(q) ? no() : n === 4 ? new E.ClaudeError("Claude is busy.") : good(q)));
+    expect(first.played).toMatchObject({ status: "failed", failure: "Claude is busy." });
+    expect(Object.keys(first.played.answers!)).toEqual(["V02"]);
+    const kept = structuredClone(first.played), visits = kept.visits.map((v) => ("failed" in v.status ? v : { ...v, status: { waiting: {} } })), again = await play({ ...kept, visits }, good);
+    expect(again.questions.map((r) => r.messages[0]!.content)).toEqual(["Question of V03?"]);
+    expect(again.played.answers!.V02).toEqual(first.played.answers!.V02);
     expect([again.audits, again.played.status]).toEqual([0, "finished"]);
+  });
+  it("leaves someone out of the second group in the same way, and its failure takes nothing from the report", async () => {
+    const extra = E.personas.filter((p) => p.need === "none").slice(3, 5);
+    const one = await play(fresh({ confirm: { personas: extra } }), (q) => (about("C01")(q) ? no() : good(q)));
+    expect([one.played.status, one.played.confirm!.failed, E.answerSummary(one.played)!.leftOut]).toEqual(["finished", undefined, []]);
+    const both = await play(fresh({ confirm: { personas: extra } }), (q) => (/C0/.test(q) ? no() : good(q)));
+    expect(both.played.status).toBe("finished");
+    expect(both.played.confirm!.failed).toContain("2 of 2 questions");
   });
   it("stores each answer before it pays for the next", async () => {
     const run = fresh(), stored: number[] = [];
     let most = 0;
     const engine = new E.RunEngine(run, { browsers, audit: async () => ({ audit: structuredClone(example.audit!), homeDesktop: new Uint8Array([1]), homePhone: new Uint8Array([2]) }),
       store: { run: async (r) => { await new Promise((go) => setTimeout(go, 5)); most = Object.keys(r.answers ?? {}).length; }, visit: async () => {}, image: async () => {} },
-      brain: { send: async (r) => { if (r.job === "situations") return reply([text(JSON.stringify({ items: [] }))]); if (!r.search) throw E.declined(); stored.push(most); return good("q"); } } });
+      brain: { send: async (r) => { if (r.job === "situations") return reply([text(JSON.stringify({ items: [] }))]); if (!r.search) throw E.unreadable(); stored.push(most); return good("q"); } } });
     await engine.play();
     expect(stored).toEqual([0, 1, 2]);
   });

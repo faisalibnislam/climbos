@@ -1,6 +1,6 @@
 // Asks an AI assistant one buyer's question, the way the buyer would: nothing about the study, web search on. What comes back holds text
 // from the open web. It is kept as plain words with the names of its sources, and no address in it is ever opened.
-import { chatApp, ClaudeError, cutOff, declined, NOT_BY_CHAT, unreadable, type Block, type Brain, type Message, type Request } from "./claude.ts";
+import { chatApp, ClaudeError, NOT_BY_CHAT, type Block, type Brain, type Message, type Request } from "./claude.ts";
 import type { Json } from "./schema.ts";
 import { MOST_ANSWER, MOST_SEARCHES } from "./more.ts";
 import { cutText } from "./post.ts";
@@ -34,24 +34,41 @@ function sourcesOf(blocks: Block[]): Asked["sources"] {
   return [...found].map(([host, title]) => ({ host, title }));
 }
 
-/** Asks one question. Searches add up over the pauses. A refusal, no answer, or a turn that never ends throws. An answer cut off by its length is kept. */
+/** The assistant was asked twice and gave no answer either time. Only the person who asked is left out, so this never means that asking doesn't work. */
+export class NoAnswer extends ClaudeError {
+  constructor(why: string) { super(`The assistant was asked twice and ${why}.`); this.name = "NoAnswer"; }
+}
+const REFUSED = "declined to answer", EMPTY = "its answer came back empty", CUT = "its answer was cut off before it began";
+/** The tokens for one answer, thinking included, and for the second try. */
+const TOKENS = 2500, MORE_TOKENS = 5000;
+/** Whether anything was said after the last search. Before it, the assistant only says that it will look. */
+const saidSince = (blocks: Block[]) => wordsOf(blocks.slice(blocks.findLastIndex((b) => b.type !== "text" && b.type !== "thinking") + 1)) !== "";
+
+/** Asks one question, and once more with twice the tokens when nothing comes of it: a refusal, no words, or a cut before the answer began. An answer cut off by its length is kept. */
 export async function askAssistant(brain: Brain, model: string, question: string, o: { country?: string; signal: AbortSignal }): Promise<Asked> {
   if (chatApp(model)) throw new ClaudeError(NOT_BY_CHAT, { stopsRun: true });
-  const request: Omit<Request, "messages"> = { model, system: [], tools: [], schema: null, search: { most: MOST_SEARCHES, ...(o.country ? { country: o.country } : {}) }, effort: "medium", maxTokens: 2500, job: "prepare" };
+  const first = await oneTry(brain, model, question, TOKENS, o), given = typeof first === "string" ? await oneTry(brain, model, question, MORE_TOKENS, o) : first;
+  if (typeof given === "string") throw new NoAnswer(given);
+  return given;
+}
+/** One try: the answer, or why there is none. Searches add up over the pauses. */
+async function oneTry(brain: Brain, model: string, question: string, maxTokens: number, o: { country?: string; signal: AbortSignal }): Promise<Asked | string> {
+  const request: Omit<Request, "messages"> = { model, system: [], tools: [], schema: null, search: { most: MOST_SEARCHES, ...(o.country ? { country: o.country } : {}) }, effort: "medium", maxTokens, job: "prepare" };
   const messages: Message[] = [{ role: "user", content: question }], blocks: Block[] = [];
   let searches = 0;
   for (let pauses = 0; ; pauses++) {
     const r = await brain.send({ ...request, messages: [...messages] }, o.signal);
     searches += r.usage.searches ?? 0;
     blocks.push(...r.content);
-    if (r.stopReason === "refusal") throw declined();
+    if (r.stopReason === "refusal") return REFUSED;
     if (r.stopReason === "pause_turn") {
-      if (pauses === MOST_PAUSES) throw cutOff();
+      if (pauses === MOST_PAUSES) return CUT;
       messages.push({ role: "assistant", content: r.content as Json });
       continue;
     }
     const said = wordsOf(blocks), short = r.stopReason === "max_tokens";
-    if (!said) throw unreadable();
+    if (short && !saidSince(blocks)) return CUT;
+    if (!said) return EMPTY;
     return { question, answer: short ? `${cutText(said, MOST_ANSWER - 2)} …` : cutText(said, MOST_ANSWER), sources: sourcesOf(blocks), searches, at: new Date().toISOString(), model: r.model || model };
   }
 }
