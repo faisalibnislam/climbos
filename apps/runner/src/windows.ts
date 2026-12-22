@@ -27,7 +27,7 @@ class Window {
   loading = false;
   /** Acts happen one after another, in the order they were sent. */
   private line: Promise<unknown> = Promise.resolve();
-  constructor(readonly owner: string, readonly context: BrowserContext) {
+  constructor(readonly owner: string, readonly person: string, readonly context: BrowserContext) {
     context.on("page", (p) => this.add(p)); // "Sign in with…" often opens a window of its own
   }
   get tab() { return this.tabs.at(-1); }
@@ -68,17 +68,18 @@ export class Windows {
   static machineOf = (id: string) => id.split(".")[0] ?? "";
   elsewhere = (id: string) => (Windows.machineOf(id) !== this.machine ? Windows.machineOf(id) : null);
 
-  async open(owner: string, address: string, state?: string): Promise<string> {
+  /** `person` is the same for all of someone's signed-in browsers, so they have one window in all. */
+  async open(owner: string, address: string, state?: string, person = owner): Promise<string> {
     const url = webAddress(address);
     if (!url) throw new WindowError("invalid", "That isn’t a web address.");
-    for (const [id, w] of this.open_) if (w.owner === owner) await this.close(id); // one each
+    for (const [id, w] of this.open_) if (w.person === person) await this.close(id); // one each
     if (this.open_.size >= this.most) throw new WindowError("busy", "Every sign-in window is in use. Try again in a few minutes.");
     const id = `${this.machine}.${randomBytes(24).toString("base64url")}`, engine = await (this.engine ??= launch(this.proxy));
     const context = await engine.newContext({
       viewport: SIZE, deviceScaleFactor: 1, userAgent: text.agents.desktop, locale: "en-US", acceptDownloads: false, serviceWorkers: "block",
       ...(state ? { storageState: JSON.parse(state) as never } : {}),
     });
-    const w = new Window(owner, context);
+    const w = new Window(owner, person, context);
     this.open_.set(id, w);
     const tab = await context.newPage();
     w.loading = true;

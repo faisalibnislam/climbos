@@ -8,6 +8,12 @@ import { readable, type StartInput } from "@/server/tests";
 export const maxDuration = 120;
 const json = (body: unknown, status = 200, headers: Record<string, string> = {}) => Response.json(body, { status, headers: { "cache-control": "no-store", ...headers } });
 const nothing = (): never => { throw new CloudError("not_found", "Nothing here. See https://climbos.app/docs."); };
+/** The body as named fields. `none`: it may be left out. */
+async function bodyOf(request: Request, none = false): Promise<Record<string, unknown>> {
+  const said = (await request.text()).trim(), body: unknown = none && !said ? {} : JSON.parse(said);
+  if (!body || typeof body !== "object" || Array.isArray(body)) throw new CloudError("invalid", "Send a JSON object.");
+  return body as Record<string, unknown>;
+}
 const COMMANDS = ["pause", "resume", "finish", "cancel"] as const;
 
 async function answer(request: Request, path: string[]): Promise<Response> {
@@ -21,7 +27,7 @@ async function answer(request: Request, path: string[]): Promise<Response> {
       return json({ data, next_before: data.length === limit ? data.at(-1)!.created_at : null });
     }
     if (m === "POST") {
-      const b = (await request.json()) as Record<string, unknown>;
+      const b = await bodyOf(request);
       const input = { url: b.url, subject: b.subject, versions: b.versions, mode: b.mode, task: b.task, devices: b.devices, set: b.visitor_set, count: b.visitors, spendLimit: b.spend_limit_usd, visitorModel: b.visitor_model, reportModel: b.report_model, parallel: b.parallel, quick: b.quick_check, goal: b.goal, condition: b.trial_condition, ownLanguage: b.own_language, translated: b.translated, panel: b.panel, landing: b.landing_page,
         other: b.compare_with === undefined ? undefined : { url: b.compare_with, relation: b.compare_as ?? "competitor" } } as StartInput;
       return json(await api.start(who, input, request.headers.get("idempotency-key") ?? undefined), 201);
@@ -41,13 +47,13 @@ async function answer(request: Request, path: string[]): Promise<Response> {
     if (action === "share" && m === "POST") return json(await api.share(who, id));
     if (action === "share" && m === "DELETE") { await api.unshare(who, id); return new Response(null, { status: 204 }); }
     if (action === "questions" && m === "POST") {
-      const b = (await request.json()) as { visitor?: unknown; question?: unknown };
+      const b = await bodyOf(request);
       return json(await api.ask(who, id, String(b.visitor ?? ""), String(b.question ?? ""), request.signal), 201);
     }
-    if (action === "retest" && m === "POST") return json(await api.retestFinding(who, id, String(((await request.json()) as { finding?: unknown }).finding ?? "")), 201);
+    if (action === "retest" && m === "POST") return json(await api.retestFinding(who, id, String((await bodyOf(request)).finding ?? "")), 201);
     const command = COMMANDS.find((c) => c === action);
     if (command && m === "POST") {
-      const body = (await request.text()).trim(), limit = body ? (JSON.parse(body) as { spend_limit_usd?: number }).spend_limit_usd : undefined;
+      const limit = (await bodyOf(request, true)).spend_limit_usd;
       if (limit !== undefined && !(typeof limit === "number" && limit > 0 && limit <= 500)) throw new CloudError("invalid", "spend_limit_usd: use an amount up to 500.");
       return json(await api.control(who, id, command, limit));
     }
@@ -58,7 +64,7 @@ async function answer(request: Request, path: string[]): Promise<Response> {
   }
   if (kind === "problems" && !id && m === "GET") return json({ data: await api.problems(who, q.get("website") ?? undefined) });
   if (kind === "problems" && !id && m === "POST") {
-    const b = (await request.json()) as { id?: unknown; fixed?: unknown };
+    const b = await bodyOf(request);
     if (typeof b.fixed !== "boolean") throw new CloudError("invalid", "fixed: use true or false.");
     return json(await api.markProblem(who, String(b.id ?? ""), b.fixed));
   }

@@ -8,7 +8,14 @@ import { assemble } from "@/server/tests";
 
 const missing = () => new Response("<!doctype html><meta charset=utf-8><meta name=viewport content='width=device-width'><title>Not found</title><body style='font:16px system-ui;display:grid;place-items:center;min-height:90vh;margin:0;color:#333'><p>This report isn’t here. The link may have been turned off.", { status: 404, headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "x-robots-tag": "noindex" } });
 
-export async function GET(request: Request, { params }: { params: Promise<{ share: string; image?: string[] }> }) {
+/** climbOS's own trouble. The page belongs to the team whose link it is, so it names nobody. */
+const later = () => new Response("<!doctype html><meta charset=utf-8><meta name=viewport content='width=device-width'><title>Not available right now</title><body style='font:16px system-ui;display:grid;place-items:center;min-height:90vh;margin:0;color:#333'><p>This page can’t be loaded right now. Try again in a minute.", { status: 503, headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "retry-after": "60", "x-robots-tag": "noindex, nofollow" } });
+
+type At = { params: Promise<{ share: string; image?: string[] }> };
+export async function GET(request: Request, at: At) {
+  try { return await answer(request, at); } catch (e) { console.error("shared report", e instanceof Error ? e.message : e); return later(); }
+}
+async function answer(request: Request, { params }: At) {
   const { share, image } = await params, host = request.headers.get("x-report-host"); // set by proxy.ts, which drops any sent from outside
   if (!/^[\w-]{20,64}$/.test(share) || (image && image.length > 1)) return missing();
   if (image) {

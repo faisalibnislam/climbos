@@ -3,8 +3,9 @@
 import { v } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internalMutation, internalQuery, type MutationCtx, type QueryCtx } from "./_generated/server";
-import { member } from "./access";
-import { DAY, fail, seal, unseal } from "./lib";
+import { limit, member } from "./access";
+import { DAY, fail, HOUR, seal, unseal } from "./lib";
+import { payer } from "./teams";
 
 export const KEPT = 90 * DAY;
 const bound = (r: { team: Id<"teams">; user: Id<"users">; host: string }) => `${r.team}:${r.user}:${r.host}`;
@@ -17,6 +18,17 @@ export const list = internalQuery({
     const { team, user } = await member(ctx, args.token, args.team, "viewer");
     const rows = await ctx.db.query("signIns").withIndex("by_team_user", (q) => q.eq("team", team._id).eq("user", user._id)).take(100);
     return rows.map((r) => ({ host: r.host, savedAt: r.savedAt }));
+  },
+});
+
+/** Before a sign-in window opens on a climbOS server: whose it is. A window is a real browser there, so it's for people whose team can start a test. */
+export const begin = internalMutation({
+  args: { token: v.string(), team: v.id("teams") },
+  handler: async (ctx, args) => {
+    const { team, user } = await member(ctx, args.token, args.team);
+    if ((await payer(ctx, team, user._id)) === "credit" && team.balance <= 0) fail("credit", "This team needs credit before visitors can start signed in.");
+    await limit(ctx, `window:${user._id}`, 20, HOUR, "You’ve opened many sign-in windows. Try again in an hour.");
+    return user._id as string;
   },
 });
 

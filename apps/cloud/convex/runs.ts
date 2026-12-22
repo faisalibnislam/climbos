@@ -10,7 +10,7 @@ import { leaningsOf } from "./votes";
 import { bodyOf, budget, changeBody, eraseBody, keepBody, some } from "./bodies";
 import { atLeast, caller, limit, member, membership, type Scope } from "./access";
 import { folderOf } from "./folders";
-import { post } from "./credits";
+import { post, selling } from "./credits";
 import { announce } from "./hooks";
 import { endingsOf, NOBODY, NOBODY_CAME, stageBefore, waits, whoClicked, whoWentOn } from "./journeys";
 import { forget } from "./outcomes";
@@ -243,7 +243,7 @@ const MOST_WAITING = 20, MOST_A_DAY = 100, TOO_MANY_TODAY = "This team has start
 /** Refuses when the team can't pay, climbOS's month is spent or too many of the team's tests are waiting. Changes nothing. */
 export async function hasRoom(ctx: QueryCtx | MutationCtx, team: Doc<"teams">, user: Id<"users"> | undefined, tests: number) {
   const pays = await payer(ctx, team, user);
-  if (pays === "credit" && team.balance - team.held <= 0) fail("credit", "This team has no credit left. Ask climbOS for more.");
+  if (pays === "credit" && team.balance - team.held <= 0) fail("credit", selling() ? "This team has no credit left. Its owner can buy more in Settings, under Credit." : "This team has no credit left. Ask climbOS for more.");
   if (pays !== "key") {
     const now = await spentIn(ctx, monthNow());
     if ((now?.cost ?? 0) + (now?.held ?? 0) >= monthLimit(await ctx.db.query("settings").first())) fail("month", "climbOS has reached its limit for this month, so new tests have to wait.");

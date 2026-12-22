@@ -12,8 +12,7 @@ export function proxy(request: NextRequest) {
     if (/^\/stop\/[\w-]+$/.test(path)) return NextResponse.next({ request: { headers } });
     headers.set("x-report-host", host.replace(/:\d+$/, ""));
     const url = request.nextUrl.clone();
-    // A client page keeps its own address; everything else is a report.
-    url.pathname = /^\/p\/[\w-]+$/.test(path) ? path : `/r${path === "/" ? "/none" : path}`;
+    url.pathname = `/r${path === "/" ? "/none" : path}`;
     return NextResponse.rewrite(url, { request: { headers } });
   }
   const dev = process.env.NODE_ENV !== "production", response = NextResponse.next({ request: { headers } });

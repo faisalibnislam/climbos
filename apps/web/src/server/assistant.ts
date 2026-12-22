@@ -5,7 +5,7 @@ import { cut } from "@climbos/cloud/cut";
 import "server-only";
 import { randomUUID } from "node:crypto";
 import type { Args } from "@climbos/cloud/client";
-import { MOST_ASKERS, readExchanges, builtIn, FORMS, JOB_HOURS, JOB_WHERE, MOMENTS, KINDS, replyText, textDoc, withFaces, type Block, type Brain, type Message, type Persona, type Request, type Schema } from "@climbos/engine";
+import { MOST_ASKERS, readExchanges, builtIn, isComplete, FORMS, JOB_HOURS, JOB_WHERE, MOMENTS, KINDS, replyText, textDoc, withFaces, type Block, type Brain, type Message, type Persona, type Request, type Schema } from "@climbos/engine";
 import { writingCost } from "@/lib/ad-limits";
 import { testCost } from "@/lib/more-cost";
 import { cutNote, isPaper, quickLimit } from "@/lib/doc-words";
@@ -242,8 +242,10 @@ export async function run(w: Who, name: string, i: Record<string, unknown>): Pro
     }
     case "ask_visitor": {
       const which = { ...at, uuid: String(i.test_id) }, [stored, before, { use }] = await Promise.all([cloud("runs.get", which), cloud("afterwards.questions", which), cloud("teams.get", at)]);
-      const r = assemble(stored), who = str(i.visitor, 80).toLowerCase(), visit = r.visits.find((v) => v.persona.name.toLowerCase() === who || v.persona.name.toLowerCase().startsWith(who));
+      const r = assemble(stored), who = str(i.visitor, 80).toLowerCase(), named = (fits: (name: string) => boolean) => r.visits.find((v) => fits(v.persona.name.toLowerCase()));
+      const visit = who ? named((x) => x === who) ?? named((x) => x.startsWith(who)) : undefined;
       if (!visit) throw new CloudError("not_found", "No visitor of that test has that name.");
+      if (!isComplete(visit)) throw new CloudError("invalid", "This visitor didn’t finish the visit, so there is nobody to ask.");
       if (w.chat && w.queue) { const job = await w.queue({ kind: "ask", uuid: String(i.test_id), visit: visit.id, question: str(i.question, 500) }); return { result: { queued: job, note: `${w.chat} answers as ${visit.persona.name} next, as its own job.` } }; }
       const question = str(i.question, 500), answer = await answerOf(token, team, use.questions, r, visit, before.filter((q) => q.visit === visit.id), question, w.signal);
       await cloud("afterwards.answered", { ...which, visit: visit.id, question, answer });
@@ -345,14 +347,16 @@ export async function say(w: Who, id: string | null, text: string, page: string)
 export async function decide(w: Who, id: string, yes: boolean, page: string): Promise<Said> {
   const chat = await load(w, id), p = chat.body.pending;
   if (!p || p.kind !== "approve") throw new CloudError("invalid", "Nothing is waiting for a yes.");
+  const answered = (answer: Block): Body => ({ messages: [...chat.body.messages, { role: "user", content: [...chat.body.results, answer] as never }], pending: null, results: [] });
+  // Kept before anything is done. If the answer never comes back, the chat says so and nobody is offered the same button again.
+  await cloud("chats.take", { token: w.token, team: w.team, id: chat.id!, pending: p.id, body: JSON.stringify(answered({ type: "tool_result", tool_use_id: p.id, content: yes ? "They approved it and it was begun, but its result didn’t come back. Look up whether it was done before proposing it again." : "They said no. It wasn’t done.", ...(yes ? { is_error: true } : {}) })) });
   let go: string | null = null, answer: Block;
   if (!yes) answer = { type: "tool_result", tool_use_id: p.id, content: "They said no. It wasn’t done." };
   else {
     try { const r = await run(w, p.name, p.input); go = r.go ?? null; answer = { type: "tool_result", tool_use_id: p.id, content: clip(r.result) }; }
     catch (e) { answer = { type: "tool_result", tool_use_id: p.id, content: e instanceof Error ? e.message : "That didn’t work.", is_error: true }; }
   }
-  chat.body.messages.push({ role: "user", content: [...chat.body.results, answer] as never });
-  chat.body.pending = null; chat.body.results = [];
+  chat.body = answered(answer);
   const later = await turns(w, chat.body, page, chat.title).catch(async (e: unknown) => { await keep(w, chat).catch(() => {}); throw e; });
   return said(await keep(w, chat), chat.title, chat.body, later ?? go);
 }

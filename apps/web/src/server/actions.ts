@@ -106,8 +106,8 @@ export const custom = {
   "auth.enter": async (a: Ask, p: { email: string; password: string }) => await opened(a, await cloud("auth.enter", { email: String(p.email), password: String(p.password), ...from(a) })),
   "auth.choose": async (a: Ask, p: { email: string; code: string; password: string }) => await opened(a, await cloud("auth.choose", { email: String(p.email), code: String(p.code), password: String(p.password), ...from(a) })),
   "auth.signOut": async (a: Ask, _: object) => {
-    if (a.token) await cloud("auth.signOut", { token: a.token });
-    await forget();
+    // This browser forgets the person even when the backend can't be told.
+    try { if (a.token) await cloud("auth.signOut", { token: a.token }); } finally { await forget(); }
   },
   "auth.deleteAccount": async (a: Ask, _: object) => { await cloud("auth.deleteAccount", { token: signedIn(a) }); await forget(); },
 

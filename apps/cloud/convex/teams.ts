@@ -141,6 +141,9 @@ export const invite = internalMutation({
     if (!isEmail(email)) fail("invalid", "That isn’t an email address.");
     await limit(ctx, `invite:${team._id}`, 50, DAY, "This team has sent 50 invitations today. Try again tomorrow.");
     await limit(ctx, `invite-to:${email}`, 5, HOUR);
+    // Anyone may have an account while sign-up is open, so someone nobody has given or sold credit can't send mail to many strangers.
+    const known = user.staff || team.house || !(await signUpOpen(ctx)) || Boolean(await ctx.db.query("ledger").withIndex("by_team", (q) => q.eq("team", team._id)).first()), most = known ? 100 : 10;
+    await limit(ctx, `invite-by:${user._id}`, most, DAY, `You’ve sent ${most} invitations today. Try again tomorrow.`);
     const existing = await ctx.db.query("users").withIndex("by_email", (q) => q.eq("email", email)).unique();
     if (existing && (await membership(ctx, existing._id, team._id))) fail("invalid", "That person is in the team already.");
     const old = (await ctx.db.query("invites").withIndex("by_email", (q) => q.eq("email", email)).take(50)).filter((i) => i.team === team._id);

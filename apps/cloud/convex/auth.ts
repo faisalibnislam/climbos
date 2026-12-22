@@ -7,7 +7,7 @@ import { internalAction, internalMutation, internalQuery, type MutationCtx } fro
 import { anyStage, isPlatformOwner, isStaff, limit, limitDay, membership, note, person, proved } from "./access";
 import { hasMacApp } from "./localMcp";
 import { pictureOf } from "./pictures";
-import { base32, bytes, checkPassword, DAY, fail, hashPassword, hmac, HOUR, isEmail, MINUTE, normEmail, plainRecovery, randomToken, recoveryCode, same, seal, sha256, sixDigits, text, totpStep, unseal } from "./lib";
+import { base32, bytes, checkPassword, DAY, fail, hashPassword, hmac, HOUR, isEmail, MINUTE, netOf, normEmail, plainRecovery, randomToken, recoveryCode, same, seal, sha256, sixDigits, text, totpStep, unseal } from "./lib";
 import { CODE_LIFE, send } from "./mail";
 import { selling } from "./credits";
 import { signUpOpen } from "./models";
@@ -61,7 +61,7 @@ function usable(password: string, email = "") {
 export const door = internalMutation({
   args: { email: v.string(), ip: v.string() },
   handler: async (ctx, { email, ip }) => {
-    await limit(ctx, `password-ip:${ip}`, 60, HOUR);
+    await limit(ctx, `password-ip:${netOf(ip)}`, 60, HOUR);
     await limit(ctx, `password:${email}`, 10, 15 * MINUTE, "Too many tries. Wait 15 minutes, or set a new password.");
     const user = await ctx.db.query("users").withIndex("by_email", (q) => q.eq("email", email)).unique();
     return user?.password ? { user: user._id, password: user.password } : null;
@@ -93,7 +93,7 @@ export const google = internalMutation({
   args: { email: v.string(), ip: v.string(), client, device: v.string() },
   handler: async (ctx, args): Promise<Opened | { ok: false; reason: "invite" | "suspended" | "mac" }> => {
     const email = normEmail(args.email);
-    await limit(ctx, `google-ip:${args.ip}`, 60, HOUR);
+    await limit(ctx, `google-ip:${netOf(args.ip)}`, 60, HOUR);
     if (!isEmail(email) || !(await welcome(ctx, email))) return { ok: false, reason: "invite" };
     const old = await ctx.db.query("users").withIndex("by_email", (q) => q.eq("email", email)).unique();
     if (old?.suspended) return { ok: false, reason: "suspended" };
@@ -110,9 +110,10 @@ export const start = internalMutation({
     const email = normEmail(args.email);
     if (!isEmail(email)) fail("invalid", "That isn’t an email address.");
     await limit(ctx, `start:${email}`, 5, 15 * MINUTE, "Too many codes sent to this address. Try again in 15 minutes.");
-    await limit(ctx, `start-ip:${args.ip}`, 30, HOUR);
+    await limit(ctx, `start-ip:${netOf(args.ip)}`, 30, HOUR);
     if (!(await known(ctx, email))) {
       if (!(await signUpOpen(ctx))) return;
+      await limit(ctx, `start-new-ip:${netOf(args.ip)}`, 20, DAY, "Too many new accounts from this connection today. Try again tomorrow.");
       await limitDay(ctx, "start-new", NEW_A_DAY, "climbOS can’t take more new accounts today. Try again tomorrow.");
     }
     const code = sixDigits();
@@ -126,7 +127,7 @@ export const redeem = internalMutation({
   args: { email: v.string(), code: v.string(), password: v.string(), ip: v.string(), client, device: v.string() },
   handler: async (ctx, args): Promise<Opened> => {
     const { email } = args, code = args.code.replace(/\D/g, "");
-    await limit(ctx, `code-ip:${args.ip}`, 60, HOUR);
+    await limit(ctx, `code-ip:${netOf(args.ip)}`, 60, HOUR);
     const row = await ctx.db.query("emailCodes").withIndex("by_email", (q) => q.eq("email", email)).first();
     // A refusal is returned, not thrown: a throw would undo the count of wrong tries.
     const wrong = { ok: false as const, message: "That code isn’t right, or it has expired. Check it, or send a new one." };

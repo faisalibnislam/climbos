@@ -162,8 +162,8 @@ export const image = internalQuery({
 });
 /** The team's branding, for exports and the API. */
 export const brand = internalQuery({
-  args: { token: v.string(), team: teamArg },
-  handler: async (ctx, args) => await brandOf(ctx, (await caller(ctx, args.token, args.team, "branding:read")).team),
+  args: { token: v.string(), team: teamArg, /** To put on a report, which a key that reads reports may have. */ report: v.optional(v.boolean()) },
+  handler: async (ctx, args) => await brandOf(ctx, (await caller(ctx, args.token, args.team, args.report ? "runs:read" : "branding:read")).team),
 });
 /** Whether an address belongs to a team. The web server asks before it answers for a host it doesn't know. */
 export const host = internalQuery({

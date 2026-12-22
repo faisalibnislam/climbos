@@ -42,6 +42,16 @@ export const save = internalMutation({
     return (await ctx.db.insert("chats", { user: user._id, team: team._id, title, body: args.body, updatedAt: now })) as string;
   },
 });
+/** Takes the waiting proposal out of a chat before it is carried out, so a second tab or a second click can't have it done twice. */
+export const take = internalMutation({
+  args: { token: v.string(), team: v.id("teams"), id: v.string(), /** The proposal the person answered. */ pending: v.string(), body: v.string() },
+  handler: async (ctx, args) => {
+    const c = await own(ctx, args.token, args.team, args.id), waiting = (JSON.parse(c.body) as { pending?: { id?: string } | null }).pending;
+    if (waiting?.id !== args.pending) fail("taken", "That was answered already. Open the chat again to see it.");
+    if (args.body.length > BIGGEST) fail("invalid", "This chat is too long. Start a new one.");
+    await ctx.db.patch(c._id, { body: args.body, updatedAt: Date.now() });
+  },
+});
 export const remove = internalMutation({
   args: { token: v.string(), team: v.id("teams"), id: v.string() },
   handler: async (ctx, args) => { const c = await own(ctx, args.token, args.team, args.id); await ctx.db.delete(c._id); },

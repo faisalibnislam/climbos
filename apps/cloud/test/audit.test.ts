@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import type { Doc, Id } from "../convex/_generated/dataModel";
 import { internal as i } from "../convex/_generated/api";
 import schema from "../convex/schema";
-import { b64url, DAY, randomToken, sha256, totpAt } from "../convex/lib";
+import { b64url, DAY, netOf, randomToken, sha256, totpAt } from "../convex/lib";
 import { DOLLAR } from "../convex/money";
 
 const modules = import.meta.glob("../convex/**/*.ts");
@@ -111,6 +111,61 @@ describe("signing in", () => {
     });
     await t.mutation(i.auth.deleteAccount, { token: b.token });
     expect(await t.run(async (c) => (await c.db.query("savedSearches").collect()).length)).toBe(0);
+  });
+});
+
+describe("abuse while sign-up is open", () => {
+  const openUp = (t: T, by: Id<"users">) => t.run(async (c) => { await c.db.insert("settings", { openSignUp: true, by, updatedAt: 1 } as never); });
+  test("a new account without credit can invite ten people a day, over all its teams", async () => {
+    const t = start(), a = await someone(t, "ann@example.com");
+    await openUp(t, a.user);
+    const second = await t.mutation(i.teams.create, { token: a.token, name: "Two" }) as Id<"teams">;
+    const send = (n: number) => code(t.mutation(i.teams.invite, { token: a.token, team: n % 2 ? a.team : second, email: `p${n}@example.com`, role: "member" }));
+    for (let n = 0; n < 10; n++) expect(await send(n)).toBe("ok");
+    expect(await send(10)).toBe("slow_down");
+    const { post } = await import("../convex/credits");
+    await t.run(async (c) => { await post(c, { team: a.team, ref: "g", kind: "grant", amount: DOLLAR, note: "test" }); });
+    expect(await send(11)).toBe("ok"); // a team climbOS knows may go on
+  });
+  test("one network can't use up the day's new accounts by changing its address", async () => {
+    const t = start(), a = await someone(t, "ann@example.com");
+    await openUp(t, a.user);
+    const from = (n: number, ip: string) => code(t.mutation(i.auth.start, { email: `n${n}@example.com`, ip }));
+    for (let n = 0; n < 20; n++) expect(await from(n, `2001:db8:1:2::${n + 1}`)).toBe("ok");
+    expect(await from(20, "2001:db8:1:2:aaaa::9")).toBe("slow_down");
+    expect(await from(21, "2001:db8:1:3::1")).toBe("ok");
+  });
+  test("networks", () => {
+    expect(netOf("203.0.113.9")).toBe("203.0.113.9");
+    expect(netOf("::ffff:203.0.113.9")).toBe("203.0.113.9");
+    expect(netOf("2001:0db8:1:2:3:4:5:6")).toBe(netOf("2001:db8:1:2::1"));
+    expect(netOf("2001:db8::1")).toBe("2001:db8:0:0::/64");
+  });
+  test("a sign-in window is for members of a team that can start a test", async () => {
+    const t = start(), a = await someone(t, "ann@example.com"), b = await someone(t, "bo@example.com"), begin = (who: Who) => code(t.mutation(i.signIns.begin, { token: who.token, team: a.team }));
+    expect(await begin(a)).toBe("credit");
+    await t.run(async (c) => { await c.db.patch(a.team, { balance: DOLLAR }); await c.db.insert("members", { team: a.team, user: b.user, role: "viewer", joinedAt: 1 } as never); });
+    expect(await begin(a)).toBe("ok");
+    expect(await begin(b)).toBe("forbidden");
+  });
+});
+
+describe("the assistant", () => {
+  test("a proposal is taken once", async () => {
+    const t = start(), a = await someone(t, "ann@example.com"), at = { token: a.token, team: a.team };
+    const id = await t.mutation(i.chats.save, { ...at, title: "Hi", body: JSON.stringify({ messages: [], pending: { kind: "approve", id: "p1" }, results: [] }) });
+    const take = () => code(t.mutation(i.chats.take, { ...at, id, pending: "p1", body: JSON.stringify({ messages: [], pending: null, results: [] }) }));
+    expect(await take()).toBe("ok");
+    expect(await take()).toBe("taken");
+  });
+});
+
+describe("keys", () => {
+  test("a key that reads reports gets the branding a report carries, and only that way", async () => {
+    const t = start(), a = await someone(t, "ann@example.com"), token = `cos_live_${randomToken()}`, hash = await sha256(token);
+    await t.run(async (c) => { await c.db.insert("apiKeys", { team: a.team, by: a.user, name: "K", hash, tail: "x", scopes: ["runs:read"], createdAt: 1 } as never); });
+    expect(await code(t.query(i.shares.brand, { token, team: null, report: true }))).toBe("ok");
+    expect(await code(t.query(i.shares.brand, { token, team: null }))).toBe("forbidden");
   });
 });
 

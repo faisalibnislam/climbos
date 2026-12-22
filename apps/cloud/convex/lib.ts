@@ -56,6 +56,13 @@ export function same(a: string, b: string): boolean {
 
 /** A website as its tests and its project store it: lower case, without "www.". */
 export const normHost = (host: string) => host.trim().toLowerCase().replace(/^www\./, "");
+/** What one connection counts as for a limit. A home or office gets a whole IPv6 /64, so its addresses count as one. */
+export function netOf(ip: string): string {
+  if (!ip.includes(":") || ip.includes(".")) return ip.replace(/^::ffff:/i, "");
+  const [head = "", tail] = ip.toLowerCase().split("::"), a = head.split(":").filter(Boolean), b = (tail ?? "").split(":").filter(Boolean);
+  const all = tail === undefined ? a : [...a, ...Array<string>(Math.max(0, 8 - a.length - b.length)).fill("0"), ...b];
+  return `${all.slice(0, 4).map((x) => x.replace(/^0+(?=.)/, "")).join(":")}::/64`;
+}
 export const normEmail = (e: string) => e.trim().toLowerCase();
 export const isEmail = (e: string) => e.length <= 254 && /^[^\s@<>"]+@[^\s@<>"]+\.[^\s@<>"]+$/.test(e);
 
