@@ -104,14 +104,14 @@ function Phases({ run, info }: { run: Run; info: Stored }) {
       {phases.map((p, n) => (
         <li key={p} aria-current={n === at ? "step" : undefined} className="flex min-w-0 flex-col gap-1.5">
           <div className={cx("h-1.5 overflow-hidden rounded-full", n < at ? "bg-leaf" : "bg-press")}>{n === at && <div className="slide h-full w-[35%] rounded-full bg-leaf" />}</div>
-          <span className={cx("text-meta leading-tight text-balance", n === at ? "font-medium text-fg" : n < at ? "text-fg-2" : "text-fg-3")}>{n < at && <Icon name="check" size={10} className="mr-1 inline text-sage" />}<span>{p}</span>{n === at && left !== null ? ` · about ${plural(left, "minute")} left` : ""}</span>
+          <span className={cx("text-meta leading-tight text-balance", n === at ? "font-medium text-fg" : "text-fg-2")}>{n < at && <Icon name="check" size={10} className="mr-1 inline text-sage" />}<span>{p}</span>{n === at && left !== null ? ` · about ${plural(left, "minute")} left` : ""}</span>
         </li>
       ))}
     </ol>
   );
 }
 
-function Counters({ run }: { run: Run }) {
+export function Counters({ run }: { run: Run }) {
   const steps = run.visits.flatMap((v) => v.steps), done = completed(run), w = liveWords(run.setup);
   const stats: [string, number, IconName][] = [
     [w.seen, new Set(steps.map((s) => s.url.split("#")[0])).size, "globe"],
@@ -123,9 +123,10 @@ function Counters({ run }: { run: Run }) {
   return (
     <dl className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-5">
       {stats.map(([k, n, icon]) => (
-        <div key={k} className="flex items-center gap-3 rounded-card border border-line-2 bg-surface px-3.5 py-2.5">
-          <Icon name={icon} size={14} className="shrink-0 text-fg-3" />
-          <div className="min-w-0"><dd key={n} className="rise text-section-title tabular-nums">{n}</dd><dt className="text-meta leading-tight text-fg-2">{k}</dt></div>
+        // Each name comes before its figure, straight in the list, so a screen reader pairs them. The figure is drawn on top.
+        <div key={k} className="relative flex min-w-0 flex-col-reverse justify-center rounded-card border border-line-2 bg-surface py-2.5 pr-3.5 pl-10">
+          <dt className="text-meta leading-tight text-fg-2">{k}<Icon name={icon} size={14} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-fg-3" /></dt>
+          <dd key={n} className="rise text-section-title tabular-nums">{n}</dd>
         </div>
       ))}
     </dl>
@@ -157,7 +158,7 @@ export function Stage({ run, called, words, visit: v, following, onFollow }: { r
                 </span>
               )}
             </div>
-            <div className="mt-2 w-full truncate text-center text-meta text-fg-3">{called(step)}</div>
+            <div className="mt-2 w-full truncate text-center text-meta text-fg-2">{called(step)}</div>
           </div>
         ) : (
           <div className="flex flex-col items-center gap-3 p-8 text-center">
@@ -175,7 +176,7 @@ export function Stage({ run, called, words, visit: v, following, onFollow }: { r
             <ol aria-label="Earlier steps" className="max-h-[300px] min-h-0 flex-1 overflow-y-auto px-4 py-2">
               {v.steps.slice(0, -1).reverse().map((s) => (
                 <li key={s.index} className="flex gap-2.5 py-1.5 text-meta">
-                  <span className="w-5 shrink-0 text-right tabular-nums text-fg-3">{s.index + 1}</span>
+                  <span className="w-5 shrink-0 text-right tabular-nums text-fg-2">{s.index + 1}</span>
                   <div className="min-w-0"><div className="font-medium">{did(s.act, words.left)}</div><div className="text-fg-2">{s.act.comment}</div></div>
                 </li>
               ))}
