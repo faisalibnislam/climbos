@@ -63,7 +63,18 @@ asked.input_schema.properties.intent.description = "Whether they would cover it,
 /** A press release, found by a journalist in their inbox among other pitches. */
 export const pressRelease: Kind = {
   ...email("pressRelease", "press release", "press releases", "press", ["work", "media"], "This is your work inbox as you find it today. Much of it is news that people hope you will cover. Go through it the way you normally would."),
-  reader: "journalist", readers: "journalists", interview: asked,
+  reader: "journalist", readers: "journalists", interview: asked, place: "inbox",
+  closing: ({ title, fields }) => {
+    const name = title.trim(), from = fields.fromName?.trim() || fields.fromAddress?.trim();
+    return `These questions are about one email in that inbox${name ? `: “${name}”` : ""}${from ? ` from ${from}` : ""}. “The email” in the questions means that one, so answer about it and not about the inbox or the other emails. Not opening it is normal. If they didn't open it, say so in purpose, answer from what they saw of it in the list, and take the middle of any scale they saw too little to judge.
+- purpose: what the news was, as far as they could tell
+- clarity: how clear that was
+- trust: how much they trust its sender
+- would_return: how likely they are to open the next email from this sender
+- intent: whether they would cover it, ask for more or pass it to a colleague`;
+  },
+  arrives: () => "Give each a beat and a working day. Don't mention a release, a company or a story.",
+  reason: "to be going through their work inbox right now",
   caveat: "Simulated journalists are good at finding problems. They don’t predict coverage.",
   made: () => "The study made the inbox and the other emails. Don't report problems with them.",
 };

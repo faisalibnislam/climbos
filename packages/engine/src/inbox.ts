@@ -17,6 +17,14 @@ export const scenePath = (url: string) => (/^[a-z]+:\/\/[^/?#]*([^?#]*)/i.exec(u
 /** Whether a path is this page or one below it. */
 export const underPath = (path: string, page: string) => path === page || path.startsWith(`${page}/`);
 
+/** What the page at an inbox path was, in the words a report uses. Null for a path an inbox doesn't have. */
+export function inboxPage(path: string): string | null {
+  if (path.startsWith(INBOX.link)) return "Opened a link in it";
+  if (path.startsWith(INBOX.unsubscribe)) return "Unsubscribed";
+  if (path.startsWith(INBOX.other)) return "Another email";
+  return { [INBOX.list]: "The inbox", [INBOX.email]: "The email", [INBOX.reply]: "Started a reply", [INBOX.sent]: "Sent a reply", [INBOX.spam]: "Reported it as spam", [INBOX.deleted]: "Deleted it" }[path] ?? null;
+}
+
 /** The step whose action led to the page at `at`: the one before it, where the person was when they clicked. */
 export const stepBefore = (v: Visit, at: number) => v.steps[Math.max(0, at - 1)]?.index ?? Math.max(0, at - 1);
 

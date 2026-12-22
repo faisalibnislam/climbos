@@ -24,7 +24,7 @@ export const banner: Kind = {
 - Their eyes skip the places where ads usually sit, unless something there catches them.
 - Reading on, opening something else on the page and leaving are all normal.
 - They don't read or click anything to be polite, and they don't try to help the study.`, ofArticle),
-  studyName: "reading study", act: reworded(text.act, ofArticle), interview, wants: [], scene: "article", rotates: true,
+  studyName: "reading study", act: reworded(text.act, ofArticle), interview, wants: [], scene: "article", rotates: true, hidden: "ad",
   caveat: "Simulated readers are good at finding problems. They don’t predict viewability, click-through rate or sales.",
   says: {
     technology: ["You find screens hard and don't know many common symbols, such as a three-line menu icon.", "You manage familiar layouts, but unusual ones and jargon slow you down.", "You read the news on screens every day without trouble.", "You know how online articles are put together and try shortcuts."],

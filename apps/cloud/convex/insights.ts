@@ -12,6 +12,8 @@ import { sameSubject } from "./same";
 const graded = (r: Doc<"runs">) => r.status === "finished" && r.score !== undefined && !r.condition && !r.retestOf && !r.retest && !r.side && (r.kind ?? "full") === "full" && r.relation !== "versions";
 const MOST_NOTES = 200;
 const NOTE_LENGTH = 200;
+/** Grades a site's line shows. With more, the answer says there are older ones. */
+const MOST_HISTORY = 40;
 
 /**
  * The site's graded full tests, oldest first. With an audience, that audience's tests and those from before audiences were recorded.
@@ -19,7 +21,9 @@ const NOTE_LENGTH = 200;
  */
 export async function historyOf(ctx: QueryCtx, team: Id<"teams">, host: string, audience?: string, subject?: string, room = budget(6_000_000)) {
   const rows = await some(room, ctx.db.query("runs").withIndex("by_team_host", (q) => q.eq("team", team).eq("host", host).eq("deletedAt", undefined)).order("desc"), 200);
-  return rows.filter((r) => graded(r) && sameSubject(r.subject, subject) && (!audience || !r.audience || r.audience.set === audience)).slice(0, 40).reverse()
+  const found = rows.filter((r) => graded(r) && sameSubject(r.subject, subject) && (!audience || !r.audience || r.audience.set === audience));
+  if (found.length > MOST_HISTORY) room.more = true;
+  return found.slice(0, MOST_HISTORY).reverse()
     .map((r) => ({ uuid: r.uuid, date: r.date, score: r.score!, audience: r.audience?.name ?? null }));
 }
 /** The newest grade of each of the team's other sites, from tests of the same subject. */

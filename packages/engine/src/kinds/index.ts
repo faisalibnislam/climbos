@@ -43,6 +43,8 @@ export type Kind = {
   scene?: SocialScene | DocScene;
   /** The most actions one visit takes. 30 when missing. */
   steps?: number;
+  /** What one action costs a reader's patience, as a share of what it costs on a website. 1 when missing. Turning a slide is cheaper than reading a new page. */
+  pace?: number;
   /** What a reader is told when `steps` ends the visit. Without it, that they've had enough. */
   timeUp?: string;
   /** One or two sentences for the report's writer on what the study made, so no finding is about it. */
@@ -51,7 +53,11 @@ export type Kind = {
   live?(subject: Subject): boolean;
   /** Each reader sees their own combination, so their browser is told who they are. */
   rotates?: boolean;
-  /** What the closing questions are about, said only once the visit is over, so nobody is told beforehand what is being tested. */
+  /** What readers call the thing under test when they may miss it, because it sits among others. Missing for a kind whose readers know what they are looking at, or that counts what they open. */
+  hidden?: "ad" | "post";
+  /** What to look for on the screen, as a selector, to know whether someone ever reached the thing under test. Only kinds that can be left before reaching it have one. */
+  own?: string;
+  /** What the closing questions are about, said only once the visit is over, so nobody is told beforehand what is being tested. On its own it doesn't make a kind `hidden`. */
   closing?(subject: Subject): string;
   /** One more line for whoever writes the readers' reasons to come. */
   arrives?(subject: Subject): string;
@@ -76,8 +82,8 @@ export const COMING: readonly SubjectType[] = ["deck", "proposal", "onePager", "
 /** Whether a test of this type can be started. */
 export const startable = (type: string): type is SubjectType => Object.hasOwn(KINDS, type) && !COMING.includes(type as SubjectType);
 
-/** What readers call what they may or may not have noticed. Null for a kind whose readers know from the start what they are looking at. */
-export const hiddenAs = (k: Kind): "ad" | "post" | null => (k.closing ? (k.type === "socialPost" || k.type === "jobPost" ? "post" : "ad") : null);
+/** What readers call what they may or may not have noticed. Null for a kind that hides nothing. */
+export const hiddenAs = (k: Kind): "ad" | "post" | null => k.hidden ?? null;
 
 /** A setup with no subject is a website test, so older tests keep working. */
 export const kindOf = (setup: Setup): Kind => (setup.subject && KINDS[setup.subject.type]) || website;

@@ -1,4 +1,4 @@
-import { readJob } from "../doc.ts";
+import { BOARD, readJob } from "../doc.ts";
 import { jobChecks } from "../docChecks.ts";
 import { text, type Subject } from "../types.ts";
 import { askAboutIt } from "./searchAd.ts";
@@ -25,6 +25,7 @@ export const jobPost: Kind = {
 - They save far more posts than they apply to. Applying takes effort, so they do it only when the job fits.
 - They don't open every post to be thorough, and they don't try to help the study.`, ofJobSite),
   studyName: "job search study", act: reworded(text.act, ofJobSite), interview, wants: ["work"], scene: "board", rotates: true,
+  hidden: "post", own: `a[href$="${BOARD.own}"]`,
   parts: ["title", "pay", "duties", "requirements", "company"],
   caveat: "Simulated job seekers are good at finding problems. They don’t predict how many people apply or who is hired.",
   says: {
@@ -35,7 +36,7 @@ export const jobPost: Kind = {
   opening: (setup, situation) => situated(setup.mode, situation, `You searched a job site for ${term(setup.subject) ? `“${term(setup.subject)}”` : "jobs like yours"}. These are the results. Look through them the way you normally would.`),
   closing: (subject) => {
     const { title, company } = readJob(subject);
-    return `These questions are about one of the posts you saw${title && company ? `: “${title}” at ${company}` : ""}. “It” in the questions means that post, so answer about the post and not about the job site or the other posts. Not noticing it, passing over it and not applying are all normal. If they didn't notice it, say so in purpose, and take the middle of any scale they saw too little to judge.
+    return `These questions are about one of the posts on that job site${title && company ? `: “${title}” at ${company}` : ""}. “It” in the questions means that post, so answer about the post and not about the job site or the other posts. Not noticing it, passing over it and not applying are all normal. If they didn't notice it, say so in purpose, and take the middle of any scale they saw too little to judge.
 - noticed: whether they noticed that post during the visit, before this message
 - purpose: what the job is, as far as they could tell
 - clarity: how clear that was

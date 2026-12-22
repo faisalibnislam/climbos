@@ -1,7 +1,7 @@
 // Versions of a social ad, a post and a set of banners side by side: which one more of the same people tapped, liked or clicked, in this test and never in the next.
 import { describe, expect, test } from "vitest";
 import raw from "../shared/examples.json" with { type: "json" };
-import { completed, feedVersus, KINDS, personas, sideNames, versionsVerdict, versus, versusFigures, versusHtml, versusManyFigures, type Run, type Subject, type Visit } from "./index.ts";
+import { completed, feedVersus, KINDS, personas, sideNames, versionLabels, versionsVerdict, versus, versusFigures, versusHtml, versusManyFigures, type Run, type Subject, type Visit } from "./index.ts";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const base = (raw as any).run as Run, one = completed(base)[0]!, SCENE = "https://scene.climbos.invalid";
@@ -50,7 +50,7 @@ describe("which version stood out", () => {
 describe("the page", () => {
   test("three posts: who liked which, one row a person, above the grades, with what it can't tell", () => {
     const html = versusManyFigures([side("socialPost", 10, 2, { text: "Old words" }), side("socialPost", 10, 7, { text: "Fresh words" }), side("socialPost", 10, 3)], undefined, "versions"), said = text(html);
-    expect(h1(html)).toBe("Version B had the most viewers like, comment or share in this test");
+    expect(h1(html)).toBe("Version B, “Fresh words”, had the most viewers like, comment or share in this test");
     expect(said).toContain("Liked, commented or shared: Version A 2 of 10, Version B 7 of 10, Version C 3 of 10.");
     expect(html.indexOf("What viewers did in the feed")).toBeGreaterThan(0);
     expect(html.indexOf("What viewers did in the feed")).toBeLessThan(html.indexOf("Grades side by side"));
@@ -61,12 +61,39 @@ describe("the page", () => {
   });
   test("two ads say who tapped through, and an even result says so", () => {
     const html = versusFigures(side("socialAd", 10, 8, { headline: "Dry feet" }), side("socialAd", 10, 1), "versions");
-    expect(h1(html)).toBe("Version A was tapped through by more viewers in this test");
+    expect(h1(html)).toBe("Version A, “Dry feet”, was tapped through by more viewers in this test");
     expect(text(html)).toContain("Tapped through: Version A 8 of 10, Version B 1 of 10.");
     expect(text(html)).toContain("Dry feet");
     const even = versusFigures(side("socialAd", 10, 4), side("socialAd", 10, 4), "versions");
     expect(h1(even)).toBe("No side stood out");
     expect(text(even)).toContain("Version A 4 of 10, Version B 4 of 10");
+  });
+  test("versions are told apart by what differs between them", () => {
+    const boots = { headline: "Wool-lined winter boots" }, many = (all: Run[]) => versionLabels(all);
+    // The same headline on both sides names neither.
+    const a = side("socialAd", 10, 8, { ...boots, text: "Dry feet all winter" }), b = side("socialAd", 10, 1, { ...boots, text: "Boots that last ten years" }), html = versusFigures(a, b, "versions");
+    expect(many([a, b])).toEqual(["Dry feet all winter", "Boots that last ten years"]);
+    expect(h1(html)).toBe("Version A, “Dry feet all winter”, was tapped through by more viewers in this test");
+    expect(text(html)).toContain("Version B Boots that last ten years");
+    expect(text(versusHtml(a, b, "versions"))).not.toContain("Wool-lined");
+    // A headline comes first, and where two of three share one, the text tells those two apart.
+    const c = side("socialAd", 10, 1, { headline: "Snow is no problem", text: "Dry feet all winter" });
+    expect(many([a, c])).toEqual(["Wool-lined winter boots", "Snow is no problem"]);
+    expect(many([a, b, c])).toEqual(["Wool-lined winter boots, Dry feet all winter", "Wool-lined winter boots, Boots that last ten years", "Snow is no problem"]);
+    expect(text(versusManyFigures([a, b, c], undefined, "versions"))).toContain("Version C Snow is no problem");
+  });
+  test("long texts that begin alike are quoted from where they part", () => {
+    const start = "We have made boots by hand in the same small workshop by the harbour since 1974, with the same two machines, and ", of = (end: string) => side("socialPost", 10, 3, { text: start + end });
+    expect(versionLabels([of("today they are half price"), of("tomorrow we open a second shop")])).toEqual(["…today they are half price", "…tomorrow we open a second shop"]);
+  });
+  test("a picture's name tells sides apart when the words don't, and nothing readable leaves the letter alone", () => {
+    const a = side("socialAd", 10, 8), b = side("socialAd", 10, 1), other = { ...b, setup: { ...b.setup, subject: { ...b.setup.subject!, files: [{ ...b.setup.subject!.files[0]!, name: "snow.png" }] } } };
+    expect(versionLabels([a, other])).toEqual(["boots.png", "snow.png"]);
+    expect(versionLabels([a, b])).toEqual(["", ""]);
+    const html = versusFigures(a, b, "versions");
+    expect(h1(html)).toBe("Version A was tapped through by more viewers in this test");
+    expect(html).not.toContain("<p class=rf-note></p>");
+    expect(versionLabels([base, base])).toEqual(["", ""]);
   });
   test("nobody doing or noticing anything is said plainly, without a grade", () => {
     const quiet = (t: string) => side(t, 10, 0, { noticed: 0 });
@@ -109,10 +136,10 @@ describe("the page", () => {
     expect(text(versusFigures(left, missed, "versions"))).toContain("Version A has no grade: too few viewers reached the ad. Version B has no grade: too few viewers noticed the ad.");
     expect(text(versusFigures(missed, missed, "versions"))).toContain("Version A and Version B have no grade: too few viewers noticed the ad.");
   });
-  test("banners are named by their files and keep their caveat", () => {
+  test("banners keep their caveat", () => {
     const html = versusFigures(side("banner", 10, 8), side("banner", 10, 2), "versions"), said = text(html);
     expect(h1(html)).toBe("Version A got more clicks in this test");
-    for (const t of ["Clicked a banner: Version A 8 of 10, Version B 2 of 10.", "boots.png", KINDS.banner!.caveat!, "The same readers met both versions"]) expect(said).toContain(t);
+    for (const t of ["Clicked a banner: Version A 8 of 10, Version B 2 of 10.", KINDS.banner!.caveat!, "The same readers met both versions"]) expect(said).toContain(t);
     expect(said).not.toMatch(/visitor|final button/i);
     expect(versus(side("banner", 10, 8), side("banner", 10, 2))!.counts.at(-1)).toMatchObject({ title: "Clicked a banner", a: 8, b: 2 });
   });

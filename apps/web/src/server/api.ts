@@ -3,7 +3,7 @@ import "server-only";
 import { DOLLAR } from "@climbos/cloud/money";
 import type { Result } from "@climbos/cloud/client";
 import { cloud, CloudError, site } from "./cloud";
-import { builtIn, isComplete, journey, journeySteps, KINDS, messageMatch, sideNames, noGrade, versionsVerdict, versus } from "@climbos/engine";
+import { builtIn, isComplete, journey, journeySteps, KINDS, messageMatch, sideNames, noGrade, versionLabels, versionsVerdict, versus } from "@climbos/engine";
 import { journeyNow } from "@/lib/journey";
 import { answerOf } from "./people";
 import { pairOf } from "./report";
@@ -51,9 +51,9 @@ export async function compare(w: Who, id: string) {
   const v = versus(a, b, counted), runs = [a, b, ...more], told = versionsVerdict(runs, counted);
   // Ads and banners are compared by clicks, emails by opens and posts by who liked, commented or shared, over every side. An ad or a post with no grade says why.
   const by = told.by === "grade" ? {} : { compared_by: told.by, stood_out: told.side === null || told.close ? null : names[told.side]!, too_close_to_call: told.side === null || told.close };
-  const missing = runs.flatMap((r, n) => (noGrade(r) ? [{ side: names[n]!, why: noGrade(r)! }] : []));
+  const labels = relation === "versions" ? versionLabels(runs) : [], missing = runs.flatMap((r, n) => (noGrade(r) ? [{ side: names[n]!, why: noGrade(r)! }] : []));
   return v && {
-    what: relation, sides: [first, second], too_close_to_call: v.close, scores: v.rows.map((r) => ({ what: r.title, first: Math.round(r.a), second: Math.round(r.b) })), counts: v.counts.map((c) => ({ what: c.title, first: c.a, second: c.b, of: c.of ?? null })),
+    what: relation, sides: [first, second], ...(labels.some(Boolean) ? { what_differs: names.map((side, n) => ({ side, shows: labels[n]! })) } : {}), too_close_to_call: v.close, scores: v.rows.map((r) => ({ what: r.title, first: Math.round(r.a), second: Math.round(r.b) })), counts: v.counts.map((c) => ({ what: c.title, first: c.a, second: c.b, of: c.of ?? null })),
     visitors_who_finished_both: v.people.length, rated_first_higher: v.preferred[0], rated_second_higher: v.preferred[1], problems: { first: a.analysis!.findings.map((f) => f.title), second: b.analysis!.findings.map((f) => f.title) }, ...by, ...(missing.length ? { no_grade: missing } : {}),
   };
 }

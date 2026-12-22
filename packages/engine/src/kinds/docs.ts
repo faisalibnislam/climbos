@@ -10,10 +10,11 @@ const around = (what: string, list: string) => (subject: Subject) => `The study 
 
 /** What the three documents share. Someone sent it, and people know from the start what they are looking at. */
 const sent = (type: Extract<SubjectType, "deck" | "proposal" | "onePager">, noun: string, doing: string, habits: string, told: string) => {
-  const say = wordsFor(noun);
+  const say = wordsFor(noun), interview = reworded(text.interview, say);
+  interview.input_schema.properties.could_do.description = "Things it offers that this person noticed, in their own words. Only what they saw";
   return {
     type, noun, plural: `${noun}s`, reader: "reader", readers: "readers", study: studyOf(doing, habits, say), studyName: "reading study",
-    act: reworded(text.act, say), interview: reworded(text.interview, say), wants: ["work"],
+    act: reworded(text.act, say), interview, wants: ["work"],
     says: {
       technology: ["You find screens hard and don't know many common symbols, such as a three-line menu icon.", "You manage familiar layouts, but unusual ones and jargon slow you down.", "You read on screens every day without trouble.", "You know how documents are put together and try shortcuts."],
       trust: ["You trust what you read easily.", `You trust a ${noun} that looks decent.`, "You want signs that the sender is real before you trust it.", `You are suspicious until a ${noun} proves itself.`],
@@ -26,6 +27,9 @@ const sent = (type: Extract<SubjectType, "deck" | "proposal" | "onePager">, noun
   } satisfies Partial<Kind>;
 };
 
+/** Turning a slide or a page takes little of someone's patience: at a website's price, the middle person would have had enough around the 14th and nobody could reach a 20th. */
+const PACE = 0.35;
+
 /** A sales or pitch deck, flipped through slide by slide. */
 export const deck: Kind = {
   ...sent("deck", "deck", "going through a deck they were sent, for a reading study", `How real people read a deck they were sent
@@ -34,7 +38,7 @@ export const deck: Kind = {
 - They stop when they have their answer or lose interest. Few reach the last slide.
 - They don't read every slide to be polite, and they don't try to help the study.`,
   "sent you this deck. You have a few minutes between other things. Go through it the way you normally would: read what holds you, skip what doesn't, and close it when you have seen enough."),
-  describe: "You describe slide decks for a reading study.", scene: "slides", steps: DECK_STEPS, parts: ["opening", "slides", "proof", "price", "ask"],
+  describe: "You describe slide decks for a reading study.", scene: "slides", steps: DECK_STEPS, pace: PACE, parts: ["opening", "slides", "proof", "price", "ask"],
   reason: "to have been sent this deck",
   made: around("slides", "slide list"),
   caveat: "Simulated readers are good at finding problems. They don’t predict whether a deal closes or money is raised.",
@@ -49,26 +53,26 @@ export const proposal: Kind = {
 - They rarely decide alone. They think about who else must agree and what those people will ask.
 - They don't read every page to be polite, and they don't try to help the study.`,
   "sent your company this proposal, and it is on your desk because your company has to decide on it. Read it the way you would before that decision."),
-  describe: "You describe proposals and quotes for a reading study.", scene: "paper", parts: ["summary", "scope", "price", "terms", "ask"],
+  describe: "You describe proposals and quotes for a reading study.", scene: "paper", steps: DECK_STEPS, pace: PACE, parts: ["summary", "scope", "price", "terms", "ask"],
   reason: "to have a part in what their company decides about this proposal",
   made: around("pages", "contents list"),
   caveat: "Simulated readers are good at finding problems. They don’t predict whether a proposal is accepted.",
 };
 
-const skim = sent("onePager", "one-pager", "skimming a short document they were sent, for a reading study", `How real people skim a short document
-- They give it half a minute at most.
-- They read the headline, the biggest numbers and whatever is in bold, and look at the pictures.
-- They remember one or two things, often not the ones the writer wanted.
-- They believe a claim more when a name, a number or a customer stands behind it.
-- They don't study it to be polite, and they don't try to help the study.`,
-"sent you this. You have about half a minute before your next thing. Skim it the way you normally would.");
-skim.interview.input_schema.properties.purpose.description = "What they remember it said, in their own words. Only what stuck.";
-skim.interview.input_schema.properties.could_do.description = "The claims, names or numbers they remember. Only what they could repeat to a colleague.";
 /** A one-pager, a case study or a lead magnet, skimmed for half a minute. What it hopes people remember (`points`) is told only to the report's writer. */
 export const onePager: Kind = {
-  ...skim,
+  ...sent("onePager", "one-pager", "skimming a short document they were sent, for a reading study", `How real people skim a short document
+- They give it half a minute at most.
+- They read the headline, the biggest numbers and whatever is in bold, and look at the pictures.
+- They believe a claim more when a name, a number or a customer stands behind it.
+- They don't study it to be polite, and they don't try to help the study.`,
+  "sent you this. You have about half a minute before your next thing. Skim it the way you normally would."),
   describe: "You describe short documents for a reading study.", scene: "paper", steps: GLANCE_STEPS, timeUp: "Your half-minute is up, and you put it away.", parts: ["headline", "body", "proof", "ask"],
   reason: "to have been sent this",
+  // Said only now: someone who knows they will be asked what they remember reads differently.
+  closing: () => `The document is put away, so answer from memory and not by looking through the pictures again. Forgetting most of it is normal.
+- purpose: what they remember it said, in their own words. Only what stuck
+- could_do: the claims, names or numbers they remember. Only what they could repeat to a colleague. Leave it empty when nothing stuck`,
   made: around("pages", "contents list"),
   caveat: "Simulated readers are good at finding problems. They don’t predict downloads, leads or sales.",
 };
