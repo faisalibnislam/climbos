@@ -582,6 +582,7 @@ export const save = internalMutation({
     }
     const change: Partial<Doc<"runs">> = { updatedAt: now };
     if (args.body !== undefined) { await keepBody(ctx, run._id, args.body); change.body = undefined; }
+    if (run.command === "finish" && !run.pause && args.body?.includes('"ending":true')) change.command = undefined; // the next runner reads it there
     if (args.stage !== undefined) change.stage = args.stage.slice(0, 200);
     if (args.pause !== undefined) change.pause = args.pause ?? undefined;
     if (args.done !== undefined) change.done = args.done;
@@ -907,7 +908,10 @@ export const beat = internalMutation({
   args: { uuid: v.string(), lease: v.string() },
   handler: async (ctx, args) => {
     const run = await writer(ctx, { uuid: args.uuid, by: { lease: args.lease } });
-    await ctx.db.patch(run._id, { leaseUntil: Date.now() + LEASE, command: undefined });
+    // "finish" stays until the test's own body says that it is ending (see save), so it isn't lost with a runner that goes away. A runner from before that never says so, and is told each time,
+    // which changes nothing for it. A paused test is told once, because "finish" also resumes.
+    const again = run.command === "finish" && !run.pause;
+    await ctx.db.patch(run._id, { leaseUntil: Date.now() + LEASE, command: again ? "finish" : undefined });
     return { command: run.deletedAt ? ("cancel" as const) : (run.command ?? null), limit: run.limit, charged: run.charged };
   },
 });
