@@ -50,7 +50,7 @@ export async function compare(w: Who, id: string) {
   }
   const v = versus(a, b, counted), runs = [a, b, ...more], told = versionsVerdict(runs, counted);
   // Ads and banners are compared by clicks, emails by opens and posts by who liked, commented or shared, over every side. An ad or a post with no grade says why.
-  const by = told.by === "grade" ? {} : { compared_by: told.by, stood_out: told.side === null || told.close ? null : names[told.side]!, too_close_to_call: told.side === null || told.close };
+  const by = told.by === "grade" ? {} : { compared_by: told.by, stood_out: told.side === null || told.close ? null : names[told.side]!, too_close_to_call: told.side === null || told.close, ...(told.alike ? { look_the_same_in_the_list: told.alike.map((i) => names[i]!) } : {}) };
   const labels = relation === "versions" ? versionLabels(runs) : [], missing = runs.flatMap((r, n) => (noGrade(r) ? [{ side: names[n]!, why: noGrade(r)! }] : []));
   return v && {
     what: relation, sides: [first, second], ...(labels.some(Boolean) ? { what_differs: names.map((side, n) => ({ side, shows: labels[n]! })) } : {}), too_close_to_call: v.close, scores: v.rows.map((r) => ({ what: r.title, first: Math.round(r.a), second: Math.round(r.b) })), counts: v.counts.map((c) => ({ what: c.title, first: c.a, second: c.b, of: c.of ?? null })),

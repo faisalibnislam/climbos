@@ -1,5 +1,5 @@
 // The other posts on the job site: what makes a written one usable, and made-up ones for any search when there are none.
-import { amountOf, ANY_SEX, BOARD_OTHERS, JOB_WHERE, jobIn, looksLikeJob, payIn, readJob, textDoc, words, type JobAd, type OtherJob, type Subject } from "@climbos/engine";
+import { amountOf, ANY_SEX, BOARD_OTHERS, JOB_WHERE, jobIn, jobLead, looksLikeJob, payIn, readJob, textDoc, words, type JobAd, type OtherJob, type Subject } from "@climbos/engine";
 import BANK from "./board-bank.json" with { type: "json" };
 import { visible } from "./doc-files.ts";
 import { hash, mulberry32 } from "./fillers.ts";
@@ -8,15 +8,9 @@ import { cut, isOwn, namesBrand, plain } from "./results-bank.ts";
 const MOST = { title: 80, company: 60, place: 60, pay: 60, summary: 200, body: 2500 };
 /** Fewer written posts than this and the built-in ones are used. */
 const LEAST = 4;
-const LEAST_WORDS = 60, NEAR = 0.3, MOST_BANK_WORDS = 400, LEAD = 150;
+const LEAST_WORDS = 60, NEAR = 0.3, MOST_BANK_WORDS = 400;
 /** A heading in a post, as pasted text marks one. */
 const HEADING = /^#{1,3} +/gm;
-
-/** The start of a post's own words, which is what the list shows of every post. */
-export function lead(text: string, most = LEAD): string {
-  const blocks = textDoc(text).sheets.flatMap((s) => s.blocks), said = blocks.flatMap((b) => (b.t === "p" || b.t === "li" ? [b.text] : []));
-  return cut((said.length ? said : blocks.flatMap((b) => ("text" in b ? [b.text] : []))).join(" ").replace(/\s+/g, " ").trim(), most);
-}
 
 /** The text up to the last sentence that fits in `most` words, without a heading left hanging at the end. Shorter than `least`, it is cut at a word instead. */
 function ended(text: string, most: number, least: number): string {
@@ -88,7 +82,7 @@ export function fitBoard(raw: unknown, job: JobAd, own: { company: string; host:
     if ((inEnglish(body) && (sexed(title) || picks(title) || picks(body))) || companies.has(alike(company)) || bodies.has(alike(body))) return [];
     companies.add(alike(company)); bodies.add(alike(body));
     const said = fitted(body, job), where = JOB_WHERE.find((w) => w === given.where) ?? "";
-    return [{ title, company, place, pay, where, summary: lead(said), body: said }];
+    return [{ title, company, place, pay, where, summary: jobLead(said), body: said }];
   });
   return kept.length < LEAST ? null : kept.slice(0, BOARD_OTHERS);
 }
@@ -157,7 +151,7 @@ export function bankBoard(job: JobAd, seed: string, n = BOARD_OTHERS): OtherJob[
     const said = fitted(body(), job);
     return {
       title: titles[i % titles.length]!, company: c.name, place: placed[i] ? places[Math.floor(rand() * places.length)]! : "", pay: i % 2 !== first ? "" : pay ? near(pay, 0.92 + rand() * 0.18) : NO_AMOUNT[Math.floor(rand() * NO_AMOUNT.length)]!,
-      where: i === away ? "remote" : "", summary: lead(said), body: said,
+      where: i === away ? "remote" : "", summary: jobLead(said), body: said,
     };
   });
 }

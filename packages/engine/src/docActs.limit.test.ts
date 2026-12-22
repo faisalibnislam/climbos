@@ -31,8 +31,11 @@ describe("the study's step limit", () => {
     const all = [visit(long(DECK_STEPS), 0), visit(long(DECK_STEPS), 1, { patienceLeft: 0, leaveReason: "ran_out_of_patience" }, "click"), visit(long(DECK_STEPS), 2, { leaveReason: "broken" }, "click"), visit(long(DECK_STEPS - 1), 3, {}, "click")];
     expect(paperSummary(run(proposal, all))!.stopped).toEqual([]);
     expect(docLine(run(proposal, all).setup, all[1]!)).toContain("left on page 23 at step 44");
-    const post = subject("jobPost"), v = visit(Array.from({ length: 30 }, () => ["/"] as At), 0, {}, "click");
+    const post = subject("jobPost"), v = visit(Array.from({ length: 30 }, () => ["/"] as At), 0, { leaveReason: "time_up" }, "click");
     expect(docLine(run(post, [v]).setup, v)).toContain("the study's step limit ended the visit");
+    // What the visit records decides, not how many steps it took.
+    expect(docLine(run(post, [v]).setup, { ...v, leaveReason: "satisfied" })).not.toContain("step limit");
+    expect(docLine(run(post, [v]).setup, { ...v, steps: v.steps.slice(0, 3) })).toContain("the study's step limit ended the visit");
   });
   it("is explained to the writer", async () => {
     const asked = async (r: Run) => { const all: Request[] = [], brain: Brain = { send: async (q) => { all.push(structuredClone(q)); throw new Error("recorded"); } }; await new Analyst(brain, "m", new AbortController().signal).analyse(r, base.site!, base.audit!).catch(() => null); return JSON.stringify(all[0]); };

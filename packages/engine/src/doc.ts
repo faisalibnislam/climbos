@@ -2,7 +2,7 @@
 // It never imports kinds/index.ts, so the kinds, their checks, the scenes and the server can all read it.
 import { fnv1a } from "./hash.ts";
 import { jobIn } from "./jobTitle.ts";
-import { cutText, isPicture } from "./post.ts";
+import { cutText, cutWords, isPicture, visible } from "./post.ts";
 import type { Setup, Subject, SubjectFile, SubjectType } from "./types.ts";
 
 export const PPTX = "application/vnd.openxmlformats-officedocument.presentationml.presentation", DOCX = "application/vnd.openxmlformats-officedocument.wordprocessingml.document", PDF = "application/pdf";
@@ -197,6 +197,26 @@ export function readJob(subject: Subject): JobAd {
   const field = fieldOf(subject), title = subject.title.trim();
   return { title, company: field("company"), place: field("place"), pay: field("pay"), where: oneOf(JOB_WHERE, field("where")), hours: oneOf(JOB_HOURS, field("hours")), text: (subject.text ?? "").trim(), term: field("term") || jobIn(title, field("company"), field("place")) || title, wanted: field("wanted"), seed: field("seed") };
 }
+const JOB_LEAD = 150;
+/** The start of a post's own words, which is what the list shows of every post. */
+export function jobLead(text: string, most = JOB_LEAD): string {
+  const blocks = textDoc(text).sheets.flatMap((s) => s.blocks), said = blocks.flatMap((b) => (b.t === "p" || b.t === "li" ? [b.text] : []));
+  return cutWords((said.length ? said : blocks.flatMap((b) => ("text" in b ? [b.text] : []))).join(" ").replace(/\s+/g, " ").trim(), most);
+}
+/** The line that says where a job is, and whether it can be done from home. */
+export const placeLine = (p: Pick<JobAd, "place" | "where">): string => [p.place, p.where === "remote" && !/remote/i.test(p.place) ? "Remote" : p.where === "hybrid" && !/hybrid/i.test(p.place) ? "Hybrid" : ""].filter(visible).join(" · ");
+/** What the list shows of the tested post besides its summary. */
+export const jobFace = (job: JobAd) => ({ title: visible(job.title) ? job.title : "Job without a title", company: visible(job.company) ? job.company : "Company not named", place: placeLine(job), pay: visible(job.pay) ? job.pay : "" });
+/**
+ * What the tested post's row in the list shows, to tell whether two versions look the same there. The list can cut a summary a few characters
+ * shorter, so that it isn't the longest, and a difference in its last word doesn't count.
+ */
+export function jobRow(subject: Subject): string[] {
+  const job = readJob(subject), { title, company, place, pay } = jobFace(job);
+  return [title, company, place, pay, jobLead(job.text, JOB_LEAD - 10)].map((s) => s.replace(/\s+/g, " ").trim());
+}
+/** The same as a short key, for the cloud. */
+export const jobRowKey = (subject: Subject): string => fnv1a(JSON.stringify(jobRow(subject))).toString(36);
 /** Another post on the job site. */
 export type OtherJob = { title: string; company: string; place: string; pay: string; where: JobAd["where"]; summary: string; body: string };
 

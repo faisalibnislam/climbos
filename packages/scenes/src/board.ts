@@ -1,7 +1,7 @@
 // A job site with no name: the results of a search, each post in full, and where its buttons end.
 // The tested post is made of the same parts as the others and nothing but its address tells them apart.
-import { BOARD, readJob, textDoc, type Device, type DocBlock, type OtherJob, type Subject } from "@climbos/engine";
-import { boardOf, lead } from "./board-bank.ts";
+import { BOARD, jobFace, jobLead, placeLine, readJob, textDoc, type Device, type DocBlock, type OtherJob, type Subject } from "@climbos/engine";
+import { boardOf } from "./board-bank.ts";
 import { doc, pageFile } from "./doc.ts";
 import { visible } from "./doc-files.ts";
 import { escape } from "./html.ts";
@@ -39,7 +39,6 @@ type Post = OtherJob & { path: string; hours: string };
 
 /** What the posts around the tested one say of their hours, so it isn't the only one that does. */
 const hoursOf = (j: OtherJob) => (/\bpart[- ]time\b/i.test(j.title) ? HOURS.part : /\b(?:contract|freelance|temporary)\b/i.test(j.title) ? HOURS.contract : HOURS.full);
-const placeOf = (p: Post) => [p.place, p.where === "remote" && !/remote/i.test(p.place) ? "Remote" : p.where === "hybrid" && !/hybrid/i.test(p.place) ? "Hybrid" : ""].filter(visible).join(" · ");
 const line = (name: string, words: string) => (visible(words) ? `<p class="${name}" dir="auto">${escape(words)}</p>` : "");
 const bar = (inside: string) => `<nav aria-label="Job site" class="bar">${inside}</nav>`;
 
@@ -62,15 +61,15 @@ export function boardScene(subject: Subject, _device: Device, place: number): Sc
   const { jobs } = boardOf(subject), at = Math.min(Math.max(1, Math.floor(place) || 1), jobs.length + 1) - 1;
   const others = jobs.map((j, i): Post => ({ ...j, path: `${BOARD.other}${i + 1}`, hours: hoursOf(j) }));
   const mine: Post = {
-    title: visible(job.title) ? job.title : "Job without a title", company: visible(job.company) ? job.company : "Company not named", place: job.place, pay: job.pay, where: job.where,
-    summary: lead(job.text, Math.max(...jobs.map((j) => j.summary.length))), body: job.text, path: BOARD.own, hours: HOURS[job.hours],
+    ...jobFace(job), place: job.place, where: job.where,
+    summary: jobLead(job.text, Math.max(...jobs.map((j) => j.summary.length))), body: job.text, path: BOARD.own, hours: HOURS[job.hours],
   };
   const all = [...others.slice(0, at), mine, ...others.slice(at)], files = new Map<string, SceneFile>();
-  const row = (p: Post) => `<li><a class="job" href="${p.path}"><h2 dir="auto">${escape(p.title)}</h2><p class="co" dir="auto">${escape(p.company)}</p>${line("place", placeOf(p))}${line("pay", p.pay)}<p class="sum" dir="auto">${escape(p.summary)}</p></a></li>`;
+  const row = (p: Post) => `<li><a class="job" href="${p.path}"><h2 dir="auto">${escape(p.title)}</h2><p class="co" dir="auto">${escape(p.company)}</p>${line("place", placeLine(p))}${line("pay", p.pay)}<p class="sum" dir="auto">${escape(p.summary)}</p></a></li>`;
   const stop = (title: string, says: string) => pageFile(doc(title, CSS, `<main class="done"><p>${escape(says)}</p><nav aria-label="Job site"><a class="btn" href="${BOARD.list}">Back to results</a></nav></main>`));
   for (const p of all) {
     const { sheets, total } = textDoc(p.body), go = `<p class="go"><a class="btn" href="${p.path}/apply">Apply</a><a class="btn line" href="${p.path}/save">Save</a></p>`;
-    files.set(p.path, pageFile(doc(`${p.title}, ${p.company}`, CSS, `${bar(`<a href="${BOARD.list}">Back to results</a>`)}<main><div class="post"><h1 dir="auto">${escape(p.title)}</h1><div class="facts"><p dir="auto"><a href="${p.path}/company">${escape(p.company)}</a></p>${line("place", placeOf(p))}${line("pay", p.pay)}${line("hours", p.hours)}</div>${go}<div class="words">${wordsOf(sheets.flatMap((s) => s.blocks))}${total > sheets.length ? `<p class="note">The rest of this post isn’t shown.</p>` : ""}</div>${go}</div></main>`)));
+    files.set(p.path, pageFile(doc(`${p.title}, ${p.company}`, CSS, `${bar(`<a href="${BOARD.list}">Back to results</a>`)}<main><div class="post"><h1 dir="auto">${escape(p.title)}</h1><div class="facts"><p dir="auto"><a href="${p.path}/company">${escape(p.company)}</a></p>${line("place", placeLine(p))}${line("pay", p.pay)}${line("hours", p.hours)}</div>${go}<div class="words">${wordsOf(sheets.flatMap((s) => s.blocks))}${total > sheets.length ? `<p class="note">The rest of this post isn’t shown.</p>` : ""}</div>${go}</div></main>`)));
     files.set(`${p.path}/apply`, stop("Apply", "The study stops here. Count your application as started."));
     files.set(`${p.path}/save`, stop("Saved", "Saved."));
     files.set(`${p.path}/company`, stop(p.company, "The study stops here. There is no more to see about this company."));

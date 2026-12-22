@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DECK, PDF, PPTX, sheetOf, type Device, type Subject } from "@climbos/engine";
+import { DECK, isLarger, PDF, PPTX, sheetOf, type Device, type Subject } from "@climbos/engine";
 import { scene, type Scene, type SceneFile } from "./index.ts";
 import { json, page, pages, PIC, sound, titleOf } from "./sheet.fixture.ts";
 import { png } from "./pictures.fixture.ts";
@@ -63,7 +63,7 @@ describe("a PDF deck", () => {
   });
   it("shows the first 30 of a long one and says so on the last", () => {
     const long = drawn(pdf(44, (n) => (n > 30 ? { bytes: new Uint8Array(0) } : {})));
-    expect(slides(long)).toHaveLength(30);
+    expect(slides(long).filter((p) => !isLarger(p))).toHaveLength(30);
     expect(titleOf(page(long, "/s/30"))).toBe("Slide 30 of 30: Part 30");
     expect(page(long, "/s/30")).toContain("Slides 31 to 44 aren’t shown.");
     expect(page(long, "/s/29")).not.toContain("aren’t shown");

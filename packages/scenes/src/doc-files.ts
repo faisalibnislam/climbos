@@ -1,10 +1,9 @@
 // What the runner hands a scene for a document, read back with the same distrust as the file it came from.
-import { cutText, fitDoc, KINDS, MOST_SHEETS, readDoc, textDoc, words, type Doc, type DocBlock, type DocFacts, type DocSheet, type Subject } from "@climbos/engine";
+import { cutText, fitDoc, KINDS, MOST_SHEETS, readDoc, textDoc, visible, words, type Doc, type DocBlock, type DocFacts, type DocSheet, type Subject } from "@climbos/engine";
 import type { SceneFile } from "./index.ts";
 import { shown } from "./picture.ts";
 
-/** Whether a text has anything in it a reader could see. Zero-width marks and spaces of any kind aren't. */
-export const visible = (text: string): boolean => /[^\p{C}\p{Z}\p{DI}]/u.test(text);
+export { visible };
 
 type PageText = { text: string; smallest: number | null };
 const MOST_PAGE_TEXT = 4000, MOST_LINE = 60;

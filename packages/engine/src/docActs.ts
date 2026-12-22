@@ -1,6 +1,6 @@
 // What readers did with a deck, a proposal, a one-pager or a job post, read from the pages they stood on. No extra question is asked of them.
 import { judged, neverReached } from "./ad.ts";
-import { BOARD, BOARD_OTHERS, boardPlace, DECK, isLarger, PAPER, sheetOf } from "./doc.ts";
+import { BOARD, BOARD_OTHERS, boardPlace, DECK, isLarger, jobRowKey, PAPER, sheetOf } from "./doc.ts";
 import { block, escapeHtml as e, mark, plural, portrait, type FaceSource } from "./figures.ts";
 import { scenePath, stepBefore, underPath } from "./inbox.ts";
 import { byLimit, kindOf } from "./kinds/index.ts";
@@ -19,11 +19,8 @@ export function sheetActs(v: Visit): SheetActs {
   return { seen, reached, of, finished: paths.includes(DECK.end) || (of !== null && reached >= of), list: paths.includes(DECK.all) || paths.includes(PAPER.contents), leftOn: last < 0 ? null : on[last]!, leftAt: last < 0 ? null : v.steps[last]!.index };
 }
 
-/** Whether climbOS's own limit on steps ended a visit to a document or a job site: the person still had patience and hadn't left. */
-export function stoppedByLimit(setup: Setup, v: Visit): boolean {
-  const kind = kindOf(setup);
-  return byLimit(kind) && v.steps.length >= (kind.steps ?? 30) && v.patienceLeft > 0 && v.leaveReason !== "broken" && v.steps.at(-1)!.act.action !== "leave";
-}
+/** Whether climbOS's own limit on steps ended a visit to a document or a job site: the visit records that its time was up, and these have no clock of their own. */
+export const stoppedByLimit = (setup: Setup, v: Visit): boolean => byLimit(kindOf(setup)) && v.leaveReason === "time_up";
 /** What the checks say when only the first pages of a file were shown. Null when all of it was, or nobody knows. */
 export const cutNote = (run: Run): string | null => run.audit?.checks.find((c) => c.id === "cut" && c.result === "warning")?.detail ?? null;
 
@@ -104,6 +101,17 @@ export function boardVersus(runs: Run[]): BoardVersus | null {
     people: keep.map((id, i) => ({ persona: everyone.get(id)!, opened: acts.map((a) => a[i]!.opened) })), dropped: everyone.size - keep.length, gone: all.length - keep.length,
   };
 }
+/** The sides whose row in the list looked just like this one's, itself included, when there is another. Whoever opened one of them could have opened the other. */
+export function alikeInList(runs: Run[], side: number): number[] {
+  const keys = runs.map((r) => (kindOf(r.setup).scene === "board" ? jobRowKey(r.setup.subject!) : null)), same = keys.flatMap((k, i) => (k !== null && k === keys[side] ? [i] : []));
+  return same.length > 1 ? same : [];
+}
+/** Who would apply, on each side: what the same people said, for versions that opening can't tell apart. */
+function appliedVersus(runs: Run[], names: string[], people: Persona[], from?: FaceSource): string {
+  const asked = runs.map((r) => new Map(judged(r).map((v) => [v.persona.id, v.interview!.intent]))), sure = asked.map((m) => people.filter((p) => m.get(p.id) === "act_now").length);
+  const rows = people.map((p) => `<tr><th>${who(p, from)}</th>${asked.map((m) => { const said = m.get(p.id); return `<td>${said ? e(title("intent", said)) : "Didn’t notice it"}</td>`; }).join("")}</tr>`).join("");
+  return `<h3>Who would apply</h3><div class=rf-wide><table class="rf-table rf-many"><tr><th></th>${names.map((x) => `<th>${e(x)}</th>`).join("")}</tr><tr><th>${e(title("intent", "act_now"))}</th>${sure.map((x) => `<td><b>${x}</b> of ${people.length}</td>`).join("")}</tr>${rows}</table></div>`;
+}
 /** The sides side by side, on the people `boardVersus` counts. */
 export function boardVersusFigures(runs: Run[], names: string[], from?: FaceSource): string {
   const v = boardVersus(runs);
@@ -114,7 +122,7 @@ export function boardVersusFigures(runs: Run[], names: string[], from?: FaceSour
   const sums = line("Noticed it", runs.map((r) => judged(r).filter((x) => same.has(x.persona.id)).length)) + line("Opened it", v.sides.map((s) => s.opened)) + line("Started to apply", v.sides.map((s) => s.applied));
   // A mark under each side the person opened.
   const people = v.people.map((p) => `<tr><th>${who(p.persona, from)}</th>${p.opened.map((s) => `<td>${s ? `${mark("good")}<span class=rf-sr>Opened it</span>` : "<span class=rf-sr>Didn’t open it</span>"}</td>`).join("")}</tr>`).join("");
-  return block(heading, v.dropped ? `${plural(v.dropped, "job seeker")} left out, because they didn’t finish every side${v.gone ? " or left before reaching it" : ""}.` : "The same job seekers saw every side.", `<div class=rf-wide><table class="rf-table rf-many"><tr><th></th>${names.map((x) => `<th>${e(x)}</th>`).join("")}</tr>${sums}${people}</table></div>${caveat}`);
+  return block(heading, v.dropped ? `${plural(v.dropped, "job seeker")} left out, because they didn’t finish every side${v.gone ? " or left before reaching it" : ""}.` : "The same job seekers saw every side.", `<div class=rf-wide><table class="rf-table rf-many"><tr><th></th>${names.map((x) => `<th>${e(x)}</th>`).join("")}</tr>${sums}${people}</table></div>${runs.some((_, i) => alikeInList(runs, i).length) ? appliedVersus(runs, names, v.people.map((p) => p.persona), from) : ""}${caveat}`);
 }
 /** Who would apply, the likeliest first. Only people who noticed the post: the others' answers aren't about it. */
 export function applicants(run: Run): { persona: Persona; intent: Intent; opened: boolean }[] {

@@ -1,5 +1,5 @@
 // The other ads and results on the page: what makes a written set usable, and a made-up set for when there is none.
-import { AD_LIMITS, type Device } from "@climbos/engine";
+import { cutWords as cut, AD_LIMITS, type Device } from "@climbos/engine";
 import { hash, mulberry32 } from "./fillers.ts";
 import BANK from "./results-bank.json" with { type: "json" };
 
@@ -31,13 +31,7 @@ const HIDDEN = /[\p{Cc}\p{Cs}\u200B\u200E\u200F\u202A-\u202E\u2060-\u206F\uFEFF]
 
 /** Plain text: whole tags go first, then any bracket left over. Whitespace of any kind becomes one space. */
 export const plain = (text: string) => text.replace(/\s+/g, " ").replace(HIDDEN, "").replace(/<[/!]?[a-z][^<>]*>/gi, "").replace(/[<>]/g, "").replace(/ +/g, " ").trim();
-/** At most `most` characters, ending on a whole word where one is near, with … in place of the rest. */
-export function cut(text: string, most: number): string {
-  const all = [...text];
-  if (all.length <= most) return text;
-  const room = all.slice(0, most - 1).join(""), space = room.lastIndexOf(" ");
-  return `${(space > room.length * 0.6 ? room.slice(0, space) : room).trimEnd()}…`;
-}
+export { cut };
 
 const bare = (host: string) => host.trim().toLowerCase().replace(/^www\./, "");
 /** Whether a host or a name is the tested advertiser's own. */
