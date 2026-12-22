@@ -44,6 +44,12 @@ async function testsOf(ctx: QueryCtx | MutationCtx, team: Id<"teams">, host: str
   const rows = await some(room, ctx.db.query("runs").withIndex("by_team_host", (q) => q.eq("team", team).eq("host", host).eq("deletedAt", undefined)).order("desc"), most);
   return rows.filter((r) => !r.side);
 }
+/** Whether every test of a site belongs to a competitor watch, so it isn't the team's own. `tests` may be the newest only: then the older ones are asked too. */
+async function watchedOnly(ctx: QueryCtx, p: Doc<"projects"> | null | undefined, team: Id<"teams">, host: string, tests: Doc<"runs">[], room: Budget) {
+  if (!tests.length || !tests.every((r) => r.watch)) return false;
+  const all = await testsOf(ctx, team, host, 200, room);
+  return all.length > 0 && all.every((r) => r.watch || leaving(p, r)); // none when there was no room left to read them
+}
 /** A test of a deleted site that is still waiting to be deleted. */
 const leaving = (p: Doc<"projects"> | null | undefined, r: Doc<"runs">) => p?.removedAt !== undefined && r._creationTime <= p.removedAt;
 const hostsArg = v.array(v.string());
@@ -90,12 +96,14 @@ export const list = internalQuery({
       const g = r.find(siteGraded);
       if (g?.study && !studied.has(g.study)) { const st = await ctx.db.query("studies").withIndex("by_uuid", (q) => q.eq("uuid", g.study!)).unique(); const its = st && !st.deletedAt ? await gradeOf(ctx, st, room, byUuid) : null; studied.set(g.study, its?.score ?? null); if (its?.cut) unread.add(g.study); }
     }
+    const competitors = new Set<string>();
+    for (const [host, tests] of byHost) if (await watchedOnly(ctx, meta.get(host), team._id, host, tests, room)) competitors.add(host);
     const out = [...byHost].map(([host, tests]) => {
       const latest = tests[0]!, p = meta.get(host), grades = tests.filter(siteGraded), folder = (p?.folder as string | undefined) ?? tests.find((t) => t.folder)?.folder;
       // Not every audience could be read, so there is no combined grade to show, and one audience's would pass for it.
       const first = grades[0], none = Boolean(first?.study && unread.has(first.study)), combinedGrade = first?.study ? (studied.get(first.study) ?? null) : null;
       return {
-        host, pinned: Boolean(p?.pinned), order: p?.order ?? null, folder: folder && folders.has(folder) ? folder : null,
+        host, /** The team only watches it: a competitor's site. */ competitor: competitors.has(host), pinned: Boolean(p?.pinned), order: p?.order ?? null, folder: folder && folders.has(folder) ? folder : null,
         /** A new test brings an archived site back. */ archived: p?.archivedAt !== undefined && latest.date <= p.archivedAt,
         latest: brief(latest, latest.pair ? (others.get(latest.pair) ?? null) : null, pageOf(latest)),
         grade: none ? null : (combinedGrade ?? first?.score ?? null), gradeAt: none ? null : (first?.date ?? null), trend: grades.slice(0, 8).map((r) => r.score!).reverse(),
@@ -123,7 +131,7 @@ export const tests = internalQuery({
       const own = rows.filter((r) => r.audience?.set === a.set && siteGraded(r));
       return { set: a.set, name: a.name, grade: own[0]?.score ?? null, gradeAt: own[0]?.date ?? null, run: own[0]?.uuid ?? null, trend: own.slice(0, 8).map((r) => r.score!).reverse() };
     });
-    return { host, pinned: Boolean(p?.pinned), folder: folder && (await ctx.db.get(folder as Id<"folders">)) ? folder : null, archived: p?.archivedAt !== undefined && (rows[0]?.date ?? 0) <= p.archivedAt, tests: rows.map((r, n) => brief(r, sides[n]?.host ?? null, sides[n] && landing(sides[n]) ? sides[n] : undefined)), audiences, /** There are older tests than these, or the other side of some couldn't be read. */ more: room.more || beside.more };
+    return { host, competitor: rows.length > 0 && rows.every((r) => r.watch), pinned: Boolean(p?.pinned), folder: folder && (await ctx.db.get(folder as Id<"folders">)) ? folder : null, archived: p?.archivedAt !== undefined && (rows[0]?.date ?? 0) <= p.archivedAt, tests: rows.map((r, n) => brief(r, sides[n]?.host ?? null, sides[n] && landing(sides[n]) ? sides[n] : undefined)), audiences, /** There are older tests than these, or the other side of some couldn't be read. */ more: room.more || beside.more };
   },
 });
 

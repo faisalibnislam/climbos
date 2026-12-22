@@ -11,7 +11,7 @@ vi.mock("./app", async (original) => ({ ...(await original<object>()), useApp: (
 vi.mock("@/ui/kit", async (original) => ({ ...(await original<object>()), Sheet: ({ title, footer, children }: Record<string, React.ReactNode>) => <form><h2>{title}</h2>{children}{footer}</form> }));
 vi.mock("../server/cloud", () => ({ CloudError: class CloudError extends Error { constructor(public code: string, message: string) { super(message); } }, cloud: async (fn: string, args: Record<string, unknown>) => { at.sent.push([fn, args]); return at.data[fn]; }, site: "", env: () => "" }));
 vi.mock("node:dns/promises", () => ({ lookup: async () => [{ address: "93.184.216.34", family: 4 }] }));
-const { byMonth, limitOf, WatchPage, WatchSheet, watchWhy } = await import("./watch"), { Schedules } = await import("./schedules");
+const { byMonth, limitOf, WatchPage, WatchSheet, watchWhy } = await import("./watch"), { Schedules } = await import("./schedules"), { Project, Projects } = await import("./projects");
 
 const HAIKU = "claude-haiku-5-5", DAY = 86_400_000, NOW = Date.UTC(2027, 1, 12, 9);
 const TEAM = { use: { visitors: HAIKU, report: HAIKU, prepare: HAIKU, situations: HAIKU, check: HAIKU }, pays: "credit", defaults: { visitorCount: 10, spendLimit: 20_000_000, parallel: 2 }, models: false, role: "member" };
@@ -70,4 +70,15 @@ test("the server fills in no limit, and sends a polite, signed-out visitor", asy
   const args = at.sent.find(([fn]) => fn === "watches.create")![1];
   expect(args).toMatchObject({ limit: 3_000_000, every: "month", kind: "full", host: "rival.example", visitors: 5 });
   expect(JSON.parse(args.setup as string)).toMatchObject({ polite: true, signedIn: false, mode: "motivation", spendLimit: 3 });
+});
+test("Projects marks a site that is only watched, with a tag and not a pill", () => {
+  const site = { host: "rival.example", competitor: true, pinned: false, order: null, folder: null, archived: false, latest: TESTS[1], grade: 84, gradeAt: NOW, trend: [72, 84], combined: false, running: false, tests: 2, problems: 0, nextAt: null, more: false };
+  const tests = { host: "rival.example", competitor: true, pinned: false, folder: null, archived: false, tests: [], audiences: [], more: false };
+  const marks = (competitor: boolean) => [<Projects key="a" />, <Project key="b" host="rival.example" />].map((el) => {
+    at.data = { ...at.data, "projects.list": [{ ...site, competitor }], "projects.tests": { ...tests, competitor, tests: TESTS }, "folders.list": [] };
+    return renderToStaticMarkup(el).match(/<span[^>]*>Competitor<\/span>/g) ?? [];
+  });
+  expect(marks(true).map((m) => m.length)).toEqual([1, 1]);
+  expect(marks(true).flat().join()).not.toContain("rounded-full");
+  expect(marks(false)).toEqual([[], []]);
 });

@@ -6,7 +6,8 @@ import { internal as i } from "../convex/_generated/api";
 import { bodyOf } from "../convex/bodies";
 import { b64url, DAY, totpAt } from "../convex/lib";
 import { DOLLAR } from "../convex/money";
-import { allows, MOST_WATCHES, REFUSES } from "../convex/watches";
+import { MOST_WATCHES, REFUSES } from "../convex/watches";
+import { allows, robotsSay } from "../robots";
 import schema from "../convex/schema";
 
 const modules = import.meta.glob("../convex/**/*.ts");
@@ -63,9 +64,11 @@ const web = (answers: Record<string, () => Response>) => {
 const html = (body: string, status = 200) => () => new Response(body, { status, headers: { "content-type": "text/html" } });
 /** Moves the clock, and keeps Ann signed in. */
 async function go(t: T, at: number) { vi.setSystemTime(at); await t.run(async (c) => { for (const x of await c.db.query("sessions").collect()) await c.db.patch(x._id, { expiresAt: at + DAY }); }); }
+/** The clock's own turn, at this time. */
+async function due(t: T, id: Id<"schedules">, at: number) { await go(t, at); await t.run(async (c) => { await c.db.patch(id, { nextAt: at }); }); await t.mutation(i.schedules.tick, {}); }
 /** The month's turn: the clock, the look at the home page, and the start that follows. */
 async function month(t: T, id: Id<"schedules">, at: number) { await go(t, at); await t.action(i.watches.visit, { id }); return (await runs(t)).at(-1); }
-type Found = { id: string; title: string; problem?: string; check?: string };
+type Found = { id: string; title: string; problem?: string; before?: string[] };
 /** Plays a test to its end as a runner would. */
 async function end(t: T, run: Doc<"runs">, o: { score?: number; headline?: string; findings?: Found[]; gone?: string[]; failure?: string; pause?: "limit" | "credit" | "owner" } = {}) {
   const lease = "l";
@@ -91,9 +94,14 @@ describe("setting up a watch", () => {
     expect(await said({ url: "http://localhost/" })).not.toBe("ok");
     expect(await t.run(async (c) => (await c.db.query("schedules").collect()).length)).toBe(0);
   });
+  test("a site is watched once in a team, with or without www", async () => {
+    const t = start(), ann = await ready(t);
+    await add(t, ann);
+    expect(await message(t.mutation(i.watches.create, ask(ann, { name: "Again", host: "WWW.rival.example" })))).toBe("Your team watches that site already, as Rival.");
+  });
   test("a team has ten at most", async () => {
     const t = start(), ann = await ready(t);
-    for (let n = 0; n < MOST_WATCHES; n++) await add(t, ann, { name: `Rival ${n}` });
+    for (let n = 0; n < MOST_WATCHES; n++) await add(t, ann, { name: `Rival ${n}`, host: `rival${n}.example` });
     expect(await message(t.mutation(i.watches.create, ask(ann)))).toBe("A team can watch 10 competitors.");
   });
   test("its visitors come as a polite, signed-out visitor with no task, whatever was sent", async () => {
@@ -114,13 +122,43 @@ describe("setting up a watch", () => {
 });
 
 describe("a month's test", () => {
-  test("the clock looks at the site first, and starts the test even when that look is lost", async () => {
+  test("the clock looks at the site first, and looks again when that look is lost", async () => {
     const t = start(), ann = await ready(t), id = await add(t, ann);
     vi.setSystemTime(Date.now() + DAY + 1000);
     await t.mutation(i.schedules.tick, {});
-    expect([await jobs(t, "watches:visit"), await jobs(t, "schedules:start")]).toEqual([1, 1]);
+    expect([await jobs(t, "watches:visit"), await jobs(t, "schedules:start")]).toEqual([2, 0]);
+    // A start without a look never happens.
     await t.mutation(i.schedules.start, { id });
-    expect(await runs(t)).toHaveLength(1);
+    expect(await runs(t)).toEqual([]);
+  });
+  test("a month whose turn comes too soon after the last test waits, and isn't skipped", async () => {
+    const t = start(), ann = await ready(t), id = await add(t, ann), late = Date.UTC(2027, 1, 2, 9);
+    web({ "/": html(page()) });
+    await month(t, id, late);
+    await t.run(async (c) => { await c.db.patch(id, { nextAt: Date.UTC(2027, 1, 28, 9) }); });
+    await go(t, Date.UTC(2027, 1, 28, 9, 1)); await t.mutation(i.schedules.tick, {});
+    expect(await jobs(t, "watches:visit")).toBe(0);
+    expect((await row(t, id)).nextAt).toBe(late + 27 * DAY);
+    await go(t, late + 27 * DAY); await t.mutation(i.schedules.tick, {});
+    expect(await jobs(t, "watches:visit")).toBe(2);
+    await month(t, id, late + 27 * DAY);
+    expect(await runs(t)).toHaveLength(2);
+  });
+  test("the site isn't visited when no test can start, and each month says why", async () => {
+    const t = start(), ann = await ready(t), id = await add(t, ann);
+    web({ "/": html(page()) }); await month(t, id, Date.UTC(2027, 0, 12, 9));
+    const again = web({ "/": html(page(WORDS.map((w) => `${w}x`))) }), print = (await row(t, id)).print;
+    await month(t, id, Date.UTC(2027, 0, 20, 9));
+    expect((await row(t, id)).print).toBe(print);
+    // Twenty tests are waiting: that can pass, so the watch stays on and tells its maker, once each month.
+    await t.run(async (c) => { const { _id, _creationTime, ...copy } = (await c.db.query("runs").collect())[0]!; void _id; void _creationTime; for (let n = 0; n < 20; n++) await c.db.insert("runs", { ...copy, uuid: crypto.randomUUID(), watch: undefined, schedule: undefined }); });
+    for (const m of [1, 2]) { await due(t, id, Date.UTC(2027, m, 12, 9)); await t.action(i.watches.visit, { id }); await t.action(i.watches.visit, { id }); }
+    expect((await mails(t)).filter((x) => x.text.includes("20 tests are waiting already"))).toHaveLength(2);
+    expect((await row(t, id)).on).toBe(true);
+    await t.run(async (c) => { const m = (await c.db.query("members").collect()).find((x) => x.team === ann.team)!; await c.db.patch(m._id, { role: "viewer" }); });
+    await month(t, id, Date.UTC(2027, 4, 12, 9));
+    expect((await row(t, id)).on).toBe(false);
+    expect(again).toEqual([]);
   });
   test("starts under the watch's own limit, once a month however often it is asked", async () => {
     const t = start(), ann = await ready(t), id = await add(t, ann), asked = web({ "/": html(page()) });
@@ -129,11 +167,10 @@ describe("a month's test", () => {
     expect(run).toMatchObject({ limit: 3 * DOLLAR, watch: id, schedule: id, source: "schedule", host: "rival.example" });
     expect(JSON.parse(await t.run(async (c) => bodyOf(c, run))).setup).toMatchObject({ polite: true, signedIn: false });
     await t.action(i.watches.visit, { id });
-    await t.mutation(i.schedules.start, { id });
     await month(t, id, Date.UTC(2027, 0, 30, 9));
     expect(await message(t.mutation(i.schedules.change, { ...ann, id, now: true }))).toBe("A watch starts by itself, once a month.");
     await t.mutation(i.schedules.change, { ...ann, id, on: false }); await t.mutation(i.schedules.change, { ...ann, id, on: true });
-    await t.mutation(i.schedules.start, { id });
+    await t.action(i.watches.visit, { id });
     expect(await runs(t)).toHaveLength(1);
     await month(t, id, Date.UTC(2027, 1, 12, 9));
     expect(await runs(t)).toHaveLength(2);
@@ -160,7 +197,7 @@ describe("a month's test", () => {
     const t = start(), ann = await ready(t), id = await add(t, ann);
     web({ "/": html(page()) });
     await t.run(async (c) => { await c.db.patch(ann.team, { balance: 0 }); });
-    await month(t, id, Date.UTC(2027, 0, 12, 9)); await t.mutation(i.schedules.start, { id });
+    await month(t, id, Date.UTC(2027, 0, 12, 9)); await t.action(i.watches.visit, { id });
     expect(await runs(t)).toEqual([]);
     expect(await row(t, id)).toMatchObject({ on: false, problem: "This team has no credit left. Ask climbOS for more." });
     expect((await mails(t)).map((m) => [m.to, m.subject])).toEqual([["ann@x.test", "climbOS stopped watching Rival"]]);
@@ -170,7 +207,6 @@ describe("a month's test", () => {
     await t.run(async (c) => { await c.db.patch(ann.team, { deletedAt: 1 }); });
     await month(t, id, Date.UTC(2027, 0, 12, 9));
     expect(asked).toEqual([]);
-    await t.mutation(i.schedules.start, { id });
     expect(await t.run(async (c) => c.db.get(id))).toBeNull();
   });
 });
@@ -209,19 +245,48 @@ describe("a site that refuses", () => {
     await written(t, run); await written(t, run);
     await gone(t, ann, id);
   });
-  test("a site that can't be reached hasn't refused: its test starts and finds out", async () => {
+  test("a page that can't be reached hasn't refused: its test starts and finds out", async () => {
     const t = start(), ann = await ready(t), id = await add(t, ann);
-    vi.stubGlobal("fetch", async () => { throw new Error("down"); });
-    expect(await month(t, id, Date.UTC(2027, 0, 12, 9))).toMatchObject({ watch: id });
-    const run = (await runs(t))[0]!;
-    await end(t, run, { failure: "The website didn’t answer." }); await written(t, run);
+    web({ "/": html("down", 503) });
+    const run = (await month(t, id, Date.UTC(2027, 0, 12, 9)))!;
+    expect(run).toMatchObject({ watch: id });
+    await end(t, run, { failure: "The website didn’t answer." }); await written(t, run); await written(t, run);
     expect(await row(t, id)).toMatchObject({ on: true, problem: "The last test didn’t finish: The website didn’t answer." });
+    expect((await mails(t)).map((m) => m.subject)).toEqual(["No report on Rival this month"]);
+  });
+  const unread: [string, () => Response][] = [["500", () => new Response("", { status: 500 })], ["403", () => new Response("", { status: 403 })], ["no answer", () => { throw new Error("timed out"); }], ["sent to a private address", () => new Response("", { status: 302, headers: { location: "http://127.0.0.1/robots.txt" } })]];
+  for (const [name, answer] of unread) test(`robots.txt that can't be read (${name}) is no permission: a try a day, three at most, then a word`, async () => {
+    const t = start(), ann = await ready(t), id = await add(t, ann), asked = web({ "/robots.txt": answer, "/": html(page()) }), at = Date.UTC(2027, 0, 12, 9);
+    await month(t, id, at);
+    expect(await jobs(t, "watches:visit")).toBe(2); // tomorrow's look, and the one that stands in for it
+    await month(t, id, at + 5 * 60_000); // today's stand-in finds that today's look is done
+    expect(asked).toHaveLength(1);
+    await month(t, id, at + DAY);
+    expect(await mails(t)).toEqual([]);
+    await month(t, id, at + 2 * DAY); await month(t, id, at + 2 * DAY + 5 * 60_000);
+    expect(asked).toEqual(Array(3).fill("https://rival.example/robots.txt"));
+    expect(await jobs(t, "watches:visit")).toBe(4);
+    expect(await runs(t)).toEqual([]);
+    const why = "climbOS couldn’t read robots.txt on Rival’s site three days in a row, so it wasn’t tested this month.";
+    expect(await row(t, id)).toMatchObject({ on: true, problem: why });
+    expect((await mails(t)).map((m) => m.text.split("\n")[0])).toEqual([why]);
+    // The next month starts afresh.
+    web({ "/robots.txt": () => new Response("", { status: 410 }), "/": html(page()) });
+    await due(t, id, Date.UTC(2027, 1, 12, 9)); await t.action(i.watches.visit, { id });
+    expect(await runs(t)).toHaveLength(1);
+    expect((await row(t, id)).problem).toBeUndefined();
+  });
+  test("a robots.txt that moved is followed", async () => {
+    const t = start(), ann = await ready(t), id = await add(t, ann), asked = web({ "/robots.txt": () => new Response("", { status: 301, headers: { location: "/r.txt" } }), "/r.txt": () => new Response("User-agent: *\nDisallow: /") });
+    await month(t, id, Date.UTC(2027, 0, 12, 9));
+    expect(asked).toEqual(["https://rival.example/robots.txt", "https://rival.example/r.txt"]);
+    expect(await row(t, id)).toMatchObject({ watch: { refused: true } });
   });
 });
 
 describe("the note", () => {
   test("says what changed since last month, about the site itself, and that it is simulated", async () => {
-    const t = start(), ann = await ready(t), id = await add(t, ann), old = { id: "F1", title: "Hidden prices", problem: "a/F1" }, stays = { id: "F2", title: "Slow menu", problem: "a/F2" };
+    const t = start(), ann = await ready(t), id = await add(t, ann), old = { id: "F1", title: "Hidden prices", problem: "a/F1" }, stays = { id: "F2", title: "Slow menu", problem: "a/F2" }, seen = { before: ["x"] };
     web({ "/": html(page()) });
     const first = (await month(t, id, Date.UTC(2027, 0, 12, 9)))!;
     await end(t, first, { score: 72, findings: [old, stays] }); await written(t, first);
@@ -230,8 +295,8 @@ describe("the note", () => {
     await t.run(async (c) => { const { _id, _creationTime, ...copy } = first; void _id; void _creationTime; await c.db.insert("runs", { ...copy, uuid: crypto.randomUUID(), watch: undefined, schedule: undefined, status: "finished", score: 10, date: Date.UTC(2027, 1, 1) }); });
     web({ "/": html(page([...WORDS.slice(0, 20), "fresh", "words", "about", "winter", "boots", "sale", "today", "only", "free", "returns", "and", "delivery"])) });
     const second = (await month(t, id, Date.UTC(2027, 1, 12, 9)))!;
-    await end(t, second, { score: 84, headline: "Prices are\nclear now.", findings: [{ ...stays, id: "F1" }, { id: "F2", title: "Tiny text" }], gone: ["Hidden prices"] }); await written(t, second);
-    const note = "Simulated visitors graded it B (84), was C (72) last month. 1 new problem, and 1 from before not seen this time. The home page’s wording changed. Prices are clear now.";
+    await end(t, second, { score: 84, headline: "Prices are\nclear now.", findings: [{ ...stays, ...seen, id: "F1" }, { id: "F2", title: "Tiny text" }], gone: ["Hidden prices"] }); await written(t, second);
+    const note = "Simulated visitors graded it B (84), was C (72) last month. They hit 1 problem not seen last time, and 1 from last time wasn’t seen again. The home page’s wording changed. Prices are clear now.";
     expect((await row(t, id)).watch).toMatchObject({ note, noteAt: second.date });
     const mail = (await mails(t)).at(-1)!;
     expect(mail.to).toBe("ann@x.test");
@@ -248,14 +313,35 @@ describe("the note", () => {
     const first = (await month(t, id, Date.UTC(2027, 0, 12, 9)))!; await end(t, first, { score: 72 }); await written(t, first);
     web({ "/": html("<html><body><script src='/b.js'></script></body></html>") });
     const later = (await month(t, id, Date.UTC(2027, 3, 12, 9)))!; await end(t, later, { score: 72, headline: "Same." }); await written(t, later);
-    expect((await row(t, id)).watch!.note).toBe("Simulated visitors graded it C (72), was C (72) in January. No new problems. Same.");
+    expect((await row(t, id)).watch!.note).toBe("Simulated visitors graded it about the same as in January: 72 points, 72 then. They hit no problem that wasn’t seen last time. Same.");
+  });
+  for (const [now, says] of [[79, "about the same as last month: 79 points, 80 then."], [75, "about the same as last month: 75 points, 80 then."], [74, "C (74), was B (80) last month."], [86, "B (86), was B (80) last month."]] as const) test(`80 points and then ${now} is said for what it is`, async () => {
+    const t = start(), ann = await ready(t), id = await add(t, ann);
+    web({ "/": html(page()) });
+    for (const [n, score] of [80, now].entries()) { const run = (await month(t, id, Date.UTC(2027, n, 12, 9)))!; await end(t, run, { score }); await written(t, run); }
+    expect((await row(t, id)).watch!.note).toContain(`Simulated visitors graded it ${says}`);
+  });
+  test("its test is compared with the watch's own last report, not one run by hand in between", async () => {
+    const t = start(), ann = await ready(t), id = await add(t, ann);
+    web({ "/": html(page()) });
+    const first = (await month(t, id, Date.UTC(2027, 0, 12, 9)))!;
+    await end(t, first, { score: 72, findings: [{ id: "F1", title: "Hidden prices" }] });
+    await t.run(async (c) => { const { _id, _creationTime, ...copy } = first; void _id; void _creationTime; const hand = await c.db.insert("runs", { ...copy, uuid: crypto.randomUUID(), watch: undefined, schedule: undefined, status: "finished", score: 10, date: Date.UTC(2027, 1, 1) }); await c.db.insert("bodies", { run: hand, body: "{}" }); });
+    await month(t, id, Date.UTC(2027, 1, 12, 9));
+    expect((await t.mutation(i.runs.claim, { kinds: ["website", "polite"] }))!.previous!.uuid).toBe(first.uuid);
+  });
+  test("a report that wasn't compared says nothing about problems", async () => {
+    const t = start(), ann = await ready(t), id = await add(t, ann);
+    web({ "/": html(page()) });
+    for (const n of [0, 1]) { const run = (await month(t, id, Date.UTC(2027, n, 12, 9)))!; await end(t, run, { score: 72, findings: [{ id: "F1", title: "Hidden prices" }] }); await written(t, run); }
+    expect((await row(t, id)).watch!.note).toBe("Simulated visitors graded it about the same as last month: 72 points, 72 then. Clear prices.");
   });
   test("one mail for one test, and none about a dropped grade besides", async () => {
     const t = start(), ann = await ready(t), id = await add(t, ann);
     await t.run(async (c) => { await c.db.insert("channels", { team: ann.team, kind: "slack", label: "l", sealed: "s", tail: "t", events: ["grade.dropped"], drop: 5, by: (await c.db.query("users").first())!._id, createdAt: 1 }); });
     web({ "/": html(page()) });
     for (const [n, score] of [90, 30].entries()) { const run = (await month(t, id, Date.UTC(2027, n, 12, 9)))!; await end(t, run, { score }); await written(t, run); await written(t, run); }
-    expect((await mails(t)).map((m) => m.subject)).toEqual(["Rival’s first test is ready", "What changed at Rival this month"]);
+    expect((await mails(t)).map((m) => m.subject)).toEqual(["Rival’s first test is ready", "Rival this month"]);
     expect(await jobs(t, "channels:post")).toBe(0);
   });
   test("a newsletter added by hand joins the list and writes no note", async () => {
@@ -265,6 +351,69 @@ describe("the note", () => {
     await end(t, run, { score: 50 });
     expect(await jobs(t, "watches:write")).toBe(0);
     expect(await t.query(i.watches.tests, { ...ann, id })).toMatchObject([{ subject: "newsletter", title: "Spring sale", scheduled: false, note: null }]);
+  });
+});
+
+describe("who may play it", () => {
+  const kinds = ["website", "page", "panel"];
+  test("only a runner that says it is polite; an older one leaves it in line and takes the next test", async () => {
+    const t = start(), ann = await ready(t), id = await add(t, ann);
+    web({ "/": html(page()) });
+    const run = (await month(t, id, Date.UTC(2027, 0, 12, 9)))!;
+    for (const args of [{}, { kinds }]) expect(await t.mutation(i.runs.claim, args)).toBeNull();
+    const other = crypto.randomUUID();
+    await t.mutation(i.runs.create, { ...ann, uuid: other, body: "{}", host: "own.example", visitors: 5, limit: DOLLAR, date: Date.now(), source: "web", place: "cloud" } as never);
+    expect((await t.mutation(i.runs.claim, { kinds }))!.uuid).toBe(other);
+    expect((await t.mutation(i.runs.claim, { kinds: [...kinds, "polite"] }))!.uuid).toBe(run.uuid);
+    // Its runner is lost, and the next one is an old one.
+    await t.run(async (c) => { await c.db.patch(run._id, { leaseUntil: 1 }); });
+    expect(await t.mutation(i.runs.claim, { kinds })).toBeNull();
+    expect((await runs(t)).find((r) => r.uuid === run.uuid)!.status).toBe("queued");
+  });
+  test("after a day in line it ends with a plain reason, costs nothing, and the watch says so", async () => {
+    const t = start(), ann = await ready(t), id = await add(t, ann), at = Date.UTC(2027, 0, 12, 9);
+    web({ "/": html(page()) });
+    const run = (await month(t, id, at))!, now = () => t.run(async (c) => (await c.db.get(run._id))!);
+    await go(t, at + DAY - 60_000); await t.mutation(i.runs.claim, { kinds });
+    expect((await now()).status).toBe("queued");
+    await go(t, at + DAY + 60_000); await t.mutation(i.runs.claim, { kinds });
+    const why = "No climbOS server that keeps to other websites’ rules was free for a day, so this test didn’t start. It cost nothing.";
+    expect(await now()).toMatchObject({ status: "failed", headline: why, charged: 0, held: 0 });
+    expect(JSON.parse(await t.run(async (c) => bodyOf(c, (await c.db.get(run._id))!)))).toMatchObject({ status: "failed", failure: why });
+    expect(await jobs(t, "watches:write")).toBe(1);
+    await written(t, run);
+    expect(await row(t, id)).toMatchObject({ on: true, problem: `The last test didn’t finish: ${why}` });
+  });
+});
+
+describe("a watched site isn't the team's own", () => {
+  const plain = (who: Who, host: string) => ({ ...who, uuid: crypto.randomUUID(), body: "{}", host, visitors: 5, limit: DOLLAR, date: Date.now(), source: "web", place: "cloud" }) as never;
+  test("its problems stay in its reports, and Projects marks it until the team tests it too", async () => {
+    const t = start(), ann = await ready(t), id = await add(t, ann);
+    web({ "/": html(page()) });
+    const run = (await month(t, id, Date.UTC(2027, 0, 12, 9)))!;
+    await end(t, run, { score: 40, findings: [{ id: "F1", title: "Hidden prices" }] });
+    expect(await t.query(i.problems.list, ann)).toEqual([]);
+    const both = async () => [(await t.query(i.projects.list, ann)).find((p) => p.host === "rival.example")!, await t.query(i.projects.tests, { ...ann, host: "rival.example" })] as const;
+    expect((await both())[0]).toMatchObject({ competitor: true, problems: 0, grade: 40 });
+    expect((await both())[1].competitor).toBe(true);
+    expect((await t.query(i.insights.site, { ...ann, host: "own.example" })).others).toEqual([]);
+    // It keeps its own history, and the mark when the watch is deleted.
+    expect((await t.query(i.insights.site, { ...ann, host: "rival.example" })).history).toHaveLength(1);
+    await t.mutation(i.schedules.remove, { ...ann, id });
+    expect((await both())[0].competitor).toBe(true);
+    await t.mutation(i.runs.create, plain(ann, "rival.example"));
+    expect((await both()).map((x) => x.competitor)).toEqual([false, false]);
+  });
+  test("a test of the team's own behind hundreds of newer ones still counts", async () => {
+    const t = start(), ann = await ready(t), id = await add(t, ann);
+    await t.run(async (c) => {
+      const base = { team: ann.team, status: "finished" as const, visitors: 1, done: 1, charged: 0, held: 0, limit: 1, attempts: 1, place: "cloud" as const, source: "web" as const, updatedAt: 1 };
+      await c.db.insert("runs", { ...base, uuid: "old", host: "rival.example", date: 1 });
+      await c.db.insert("runs", { ...base, uuid: "new", host: "rival.example", date: 1000, watch: id });
+      for (let n = 0; n < 310; n++) await c.db.insert("runs", { ...base, uuid: `n${n}`, host: "own.example", date: 100 + n });
+    });
+    expect((await t.query(i.projects.list, ann)).find((p) => p.host === "rival.example")!.competitor).toBe(false);
   });
 });
 
@@ -282,4 +431,12 @@ test("robots.txt: our own group before everyone's, the longest rule, allow on a 
   expect(all("User-agent: *\nDisallow: /*/cart*.php$", "/en/cart-1.php5")).toBe(true);
   expect(all("User-agent: *\nDisallow: /a\nAllow: /a", "/a")).toBe(true);
   expect(all(`User-agent: *\nDisallow: /${"*a".repeat(5000)}b`, `/${"a".repeat(5000)}`)).toBe(true);
+});
+test("only a robots.txt that isn't there is permission without reading one", () => {
+  const say = (status: number, text = "") => robotsSay({ status, text }, "/");
+  for (const status of [404, 410]) expect(say(status)).toBe("yes");
+  for (const status of [0, 304, 401, 403, 429, 500, 503]) expect(say(status)).toBe("unknown");
+  expect(robotsSay(null, "/")).toBe("unknown");
+  expect(say(200, "User-agent: *\nDisallow: /")).toBe("no");
+  expect(say(200, "User-agent: *\nDisallow: /admin")).toBe("yes");
 });

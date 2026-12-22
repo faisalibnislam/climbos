@@ -129,7 +129,7 @@ function SiteRow({ s, picked, onPick }: { s: Site; picked: boolean; onPick: (on:
       <button type="button" role="checkbox" aria-checked={picked} aria-label={`Select ${s.host}`} onClick={() => onPick(!picked)} className={cx("relative z-10 grid size-4 shrink-0 place-items-center rounded-tiny border", picked ? "border-leaf bg-leaf text-white" : "border-line-3 bg-surface")}>{picked && <Icon name="check" size={10} />}</button>
       <SiteIcon site={s} size={30} />
       <div className="min-w-0 flex-1">
-        <div className="flex min-w-0 items-center gap-2"><Link href={projectHref(s.host)} className="truncate font-medium after:absolute after:inset-0 hover:underline">{s.host}</Link>{s.pinned && <Icon name="star" size={11} label="Pinned" className="text-fg-3" />}</div>
+        <div className="flex min-w-0 items-center gap-2"><Link href={projectHref(s.host)} className="truncate font-medium after:absolute after:inset-0 hover:underline">{s.host}</Link>{s.competitor && <Tag text="Competitor" />}{s.pinned && <Icon name="star" size={11} label="Pinned" className="text-fg-3" />}</div>
         <div className="truncate text-meta text-fg-2">{s.running ? "Testing now" : `Last tested ${day(s.latest.date)}`}{` · ${plural(s.tests, "test")}`}{s.nextAt ? ` · Next ${day(s.nextAt)}` : ""}</div>
       </div>
       <Trend scores={s.trend} className="hidden sm:block" />
@@ -215,6 +215,7 @@ export function Project({ host }: { host: string }) {
   return (
     <>
       <PageHeader title={data.host} subtitle={[plural(data.tests.length, "test"), site ? plural(site.problems, "open problem") : null, data.archived ? "Archived" : null].filter(Boolean).join(" · ")}>
+        {data.competitor && <Tag text="Competitor" />}
         <Menu trigger={<IconButton name="ellipsis" title={`More for ${data.host}`} />} items={items} />
         {spends(role) && <Button icon="code-compare" onClick={() => setSheet("preview")}>Compare a preview</Button>}
         <Button kind="primary" icon="plus" onClick={() => start(data.host)}>New test</Button>

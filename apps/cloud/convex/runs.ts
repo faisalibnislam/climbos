@@ -19,7 +19,7 @@ import { DOLLAR } from "./money";
 import { monthNow, spentIn } from "./months";
 import { checkPanel, forgetMemories, keepMemories } from "./panels";
 import * as problems from "./problems";
-import { alone, earlierOf } from "./same";
+import { alone, byWatch, earlierOf } from "./same";
 import { endIfEmpty } from "./studyEnd";
 import { tellAfter } from "./schedules";
 import { audience, command, memory, pauseReason, relation, runKind, runStatus, signals } from "./schema";
@@ -60,7 +60,7 @@ function secondOf(body: string): number | undefined {
 const summary = (r: Doc<"runs">) => ({
   uuid: r.uuid, host: r.host, status: r.status, pause: r.pause ?? null, stage: r.stage ?? null, place: r.place, source: r.source, date: r.date,
   score: r.score ?? null, headline: r.headline ?? null, ...shownPeople(r), charged: r.charged, limit: r.limit, updatedAt: r.updatedAt,
-  kind: r.kind ?? "full" as const, folder: r.folder ?? null, schedule: r.schedule ?? null, pair: r.pair ?? null, side: r.side ?? 0, relation: r.relation ?? null, retest: r.retest ?? null, retestOf: r.retestOf ?? null, condition: r.condition ?? null,
+  kind: r.kind ?? "full" as const, folder: r.folder ?? null, schedule: r.schedule ?? null, watch: r.watch ?? null, pair: r.pair ?? null, side: r.side ?? 0, relation: r.relation ?? null, retest: r.retest ?? null, retestOf: r.retestOf ?? null, condition: r.condition ?? null,
   study: r.study ?? null, audience: r.audience ?? null, chat: r.chat ?? null, subject: r.subject ?? null, title: r.title ?? null,
 });
 
@@ -195,7 +195,7 @@ function fitsPeople(body: string, visitors: number): boolean {
 /** The most tests one team may have waiting, and start in a day. */
 const MOST_WAITING = 20, MOST_A_DAY = 100, TOO_MANY_TODAY = "This team has started 100 tests today. Try again tomorrow.";
 /** Refuses when the team can't pay, climbOS's month is spent or too many of the team's tests are waiting. Changes nothing. */
-async function hasRoom(ctx: QueryCtx | MutationCtx, team: Doc<"teams">, user: Id<"users"> | undefined, tests: number) {
+export async function hasRoom(ctx: QueryCtx | MutationCtx, team: Doc<"teams">, user: Id<"users"> | undefined, tests: number) {
   const pays = await payer(ctx, team, user);
   if (pays === "credit" && team.balance - team.held <= 0) fail("credit", "This team has no credit left. Ask climbOS for more.");
   if (pays !== "key") {
@@ -602,17 +602,19 @@ async function* inLine(ctx: MutationCtx, lost: Doc<"runs">[], spent: Spent) {
   yield* within(ctx.db.query("runs").withIndex("by_status", (q) => q.eq("place", "cloud").eq("status", "queued")), spent, READ.line, (n) => hiddenInLine(ctx, "waiting tests", n, spent), MOST_LOOK);
 }
 
+const DAY_IN_LINE = "No climbOS server that keeps to other websites’ rules was free for a day, so this test ";
 /** What a runner that doesn't say what it can play can play: every kind from before runners said so. */
 const FIRST_KINDS = ["website", "page", "newsletter", "coldEmail", "searchAd"];
 /**
  * Hands the oldest waiting test to a runner, or one whose runner went silent. `kinds` is what this runner can play: the types of test,
  * "website" for one without a type, and "panel" for tests played by a panel. A campaign's page needs a runner that also plays "sequence": an older one
- * doesn't know who sent its visitors. Any other test stays in line for a runner that can.
+ * doesn't know who sent its visitors. A competitor watch's test needs one that says "polite": an older one would visit without asking robots.txt.
+ * It waits a day for that, then ends. Any other test stays in line for a runner that can.
  */
 export const claim = internalMutation({
   args: { kinds: v.optional(v.array(v.string())) },
   handler: async (ctx, args) => {
-    const kinds = new Set(args.kinds ?? FIRST_KINDS), plays = (run: Doc<"runs">) => kinds.has(run.subject ?? "website") && (!run.panel || kinds.has("panel")) && (run.relation !== "campaign" || !run.side || kinds.has("sequence"));
+    const kinds = new Set(args.kinds ?? FIRST_KINDS), plays = (run: Doc<"runs">) => kinds.has(run.subject ?? "website") && (!run.panel || kinds.has("panel")) && (run.relation !== "campaign" || !run.side || kinds.has("sequence")) && (!byWatch(run) || kinds.has("polite"));
     const now = Date.now(), spent: Spent = { read: 0 }, MOST = 200;
     const all = async (status: "running" | "paused") => {
       const rows: Doc<"runs">[] = [];
@@ -652,6 +654,9 @@ export const claim = internalMutation({
         if (run.status === "running") {
           await ctx.db.patch(run._id, { status: "queued", lease: undefined, leaseUntil: undefined, updatedAt: now });
           busy.splice(busy.indexOf(run), 1);
+        } else if (byWatch(run) && run.updatedAt < now - DAY) {
+          await endPage(ctx, run, DAY_IN_LINE + (run.done || run.charged ? "stopped." : "didn’t start. It cost nothing."), spent);
+          await noteAfter(ctx, run);
         }
         continue;
       }
@@ -681,7 +686,7 @@ export const claim = internalMutation({
 });
 
 /**
- * Ends a landing page or a campaign's emails that nobody will play, or play on, and says why. Nobody is told: the side before has said what happened.
+ * Ends a watch's test that waited too long, or a landing page or a campaign's emails that nobody will play, or play on, and says why. Nobody is told: the side before has said what happened.
  * One that had begun counts as stopped. What a lost runner had set aside comes back when its call settles or its hold runs out, never sooner: the call may still be answered.
  */
 async function endPage(ctx: MutationCtx, run: Doc<"runs">, why: string, spent: Spent) {
@@ -715,9 +720,9 @@ async function earlier(ctx: MutationCtx | QueryCtx, run: Doc<"runs">, spent: Spe
     return old && old.team === run.team && !old.deletedAt ? earlierOf(run, [old]) : undefined;
   }
   let match: Doc<"runs"> | undefined, seen = 0;
-  const list = ctx.db.query("runs").withIndex("by_team_host", (q) => q.eq("team", run.team).eq("host", run.host).eq("deletedAt", undefined).lt("date", run.date)).order("desc");
+  const list = byWatch(run) ? ctx.db.query("runs").withIndex("by_schedule", (q) => q.eq("schedule", run.schedule).lt("date", run.date)).order("desc") : ctx.db.query("runs").withIndex("by_team_host", (q) => q.eq("team", run.team).eq("host", run.host).eq("deletedAt", undefined).lt("date", run.date)).order("desc");
   for await (const old of within(list, spent, READ.earlier, (n) => hidden("earlier reports", n, spent))) {
-    if (earlierOf(run, [old])) {
+    if (!old.deletedAt && earlierOf(run, [old])) {
       match ??= old;
       // An older report by the same audience is better than a newer one from before audiences were recorded.
       if (!run.audience || old.audience) return old;

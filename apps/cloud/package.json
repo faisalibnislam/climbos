@@ -14,7 +14,8 @@
     "./traffic": "./convex/trafficRules.ts",
     "./uploads": "./convex/uploads.ts",
     "./cut": "./convex/cut.ts",
-    "./sizes": "./convex/sizes.ts"
+    "./sizes": "./convex/sizes.ts",
+    "./robots": "./robots.ts"
   },
   "scripts": {
     "dev": "convex dev",

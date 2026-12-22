@@ -15,7 +15,7 @@ import { useSets } from "./sets";
 
 type Watch = Answer<"watches.list">[number];
 type Test = Answer<"watches.tests">[number];
-export const HOW = "climbOS tests their public site once a month, as a visitor would, and leaves if the site refuses.";
+export const HOW = "climbOS tests their public site once a month and leaves if it refuses visits.";
 const REFUSED = "This site refuses automated visits, so climbOS stopped watching it.", NEVER = "Simulated visitors are good at finding problems. They don’t predict sales.";
 const stands = (w: Watch) => (w.on && !w.refused ? `Next test ${day(w.nextAt)}` : "Off");
 

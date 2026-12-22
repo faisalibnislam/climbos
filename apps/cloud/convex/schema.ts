@@ -398,7 +398,8 @@ export default defineSchema({
     /** Runs every audience at once: each one's setup (JSON text) and visitor count. Without it, `setup` is the one test. */
     audiences: v.optional(v.array(v.object({ set: v.string(), name: v.string(), setup: v.string(), visitors: v.number(), limit: v.number() }))),
     /** A competitor’s site looked at once a month: its name, what the last test found new, and whether the site refuses automated visits. */
-    watch: v.optional(v.object({ name: v.string(), note: v.optional(v.string()), noteAt: v.optional(v.number()), refused: v.optional(v.boolean()) })),
+    watch: v.optional(v.object({ name: v.string(), note: v.optional(v.string()), noteAt: v.optional(v.number()), refused: v.optional(v.boolean()),
+      /** When this month's turn last ended without a test, and how often robots.txt couldn't be read in it. */ looked: v.optional(v.number()), tries: v.optional(v.number()) })),
   }).index("by_team", ["team"]).index("by_next", ["on", "nextAt"]).index("by_hook", ["hook"]).index("by_folder", ["folder"]),
 
   /** What someone asked a visitor after the test, and the answer. */

@@ -11,7 +11,7 @@ import { send } from "./mail";
 import { earlierOf } from "./same";
 
 /** Points a grade moves between two tests of an unchanged website. The report calls smaller changes normal variation. */
-const NOISE = 5;
+export const NOISE = 5;
 const MOST = 8;
 const CUT = "Some older tests weren’t looked at, so a grade that moved may be missing here.";
 const site = () => process.env.SITE_URL ?? "https://climbos.app";

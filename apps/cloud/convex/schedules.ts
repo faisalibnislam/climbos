@@ -10,7 +10,7 @@ import { announce, checkUrl } from "./hooks";
 import { bytes, DAY, fail, HOUR, MINUTE, randomToken } from "./lib";
 import { send } from "./mail";
 import { modelsOf } from "./models";
-import { startRuns } from "./runs";
+import { hasRoom, startRuns } from "./runs";
 import { every, runKind } from "./schema";
 import { MOST_AUDIENCES } from "./audiences";
 import { fineLimit, keptAudience, startStudy } from "./studies";
@@ -21,7 +21,7 @@ import { noteAfter, stopWatch } from "./watches";
 const GAP = 20 * HOUR;
 /** A watch tests a site once a month. The shortest month is 28 days, and a start can come a little late. */
 const MONTH = 27 * DAY;
-/** A watch's test starts this long after its look at the page began, should that look be lost. */
+/** A watch looks at the page once more this long after a look began, should that look be lost. */
 const LOST = 5 * MINUTE;
 export const MOST = 50;
 export const letter = (v: number) => (v >= 90 ? "A" : v >= 80 ? "B" : v >= 70 ? "C" : v >= 60 ? "D" : "F");
@@ -121,25 +121,33 @@ export const tick = internalMutation({
   handler: async (ctx) => {
     const now = Date.now();
     for (const s of await ctx.db.query("schedules").withIndex("by_next", (q) => q.eq("on", true).lte("nextAt", now)).take(50)) {
+      // A start that came late leaves less than a month to the next one: that one waits, so no month is skipped.
+      if (s.watch && (s.lastAt ?? 0) > now - MONTH) { await ctx.db.patch(s._id, { nextAt: s.lastAt! + MONTH }); continue; }
       await ctx.db.patch(s._id, { nextAt: next(s, now) });
       if (s.every === "update") await ctx.scheduler.runAfter(0, internal.schedules.look, { id: s._id });
       else if (s.watch) {
-        // The look starts the test. Whichever of the two comes second finds this month's test started.
-        await ctx.scheduler.runAfter(0, internal.watches.visit, { id: s._id });
-        await ctx.scheduler.runAfter(LOST, internal.schedules.start, { id: s._id });
+        // A new month: what stopped the last one is over.
+        await ctx.db.patch(s._id, { problem: undefined, watch: { ...s.watch, looked: undefined, tries: undefined } });
+        await lookAt(ctx, s._id);
       } else await ctx.scheduler.runAfter(0, internal.schedules.start, { id: s._id });
     }
   },
 });
-export const start = internalMutation({ args: { id: v.id("schedules") }, handler: async (ctx, { id }) => { const s = await ctx.db.get(id); if (s?.on) await begin(ctx, s); } });
+/** A watch's look, which starts its test, and a second one in case the first is lost: that one finds this turn over. */
+export async function lookAt(ctx: MutationCtx, id: Id<"schedules">, wait = 0) {
+  for (const after of [wait, wait + LOST]) await ctx.scheduler.runAfter(after, internal.watches.visit, { id });
+}
+/** A watch's test starts only after its look at the site, in watches.ts. */
+export const start = internalMutation({ args: { id: v.id("schedules") }, handler: async (ctx, { id }) => { const s = await ctx.db.get(id); if (s?.on && !s.watch) await begin(ctx, s); } });
 
 /** A random version 4 UUID. */
 function newId() {
   const b = [...bytes(16)].map((x, n) => (n === 6 ? (x & 15) | 64 : n === 8 ? (x & 63) | 128 : x).toString(16).padStart(2, "0")).join("");
   return `${b.slice(0, 8)}-${b.slice(8, 12)}-${b.slice(12, 16)}-${b.slice(16, 20)}-${b.slice(20)}`;
 }
-/** Starts the test, or says why it can't and tells the person who set it up. `wording`: for a watch, whether its home page reads differently from last time. */
-export async function begin(ctx: MutationCtx, s: Doc<"schedules">, wording?: boolean): Promise<string | null> {
+/** Starts the test, or says why it can't and tells the person who set it up. `wording`: for a watch, whether its home page reads differently from last time.
+ * With `ask`, only says whether it could start, so a watch visits nobody for a test that can't. */
+export async function begin(ctx: MutationCtx, s: Doc<"schedules">, wording?: boolean, ask = false): Promise<string | null> {
   const team = await ctx.db.get(s.team), person = await ctx.db.get(s.by), now = Date.now();
   if (!team || team.deletedAt) { await ctx.db.delete(s._id); return "That team doesn’t exist."; }
   if (s.watch && (s.watch.refused || (s.lastAt ?? 0) > now - MONTH)) return "This month’s test has started already.";
@@ -157,6 +165,7 @@ export async function begin(ctx: MutationCtx, s: Doc<"schedules">, wording?: boo
   try {
     const setup = JSON.parse(s.setup) as { signedIn?: boolean };
     if (setup.signedIn && !(await signIns.has(ctx, s.team, s.by, s.host))) return await stop("The saved sign-in has ended. Sign in to the website again and make a new schedule.", true);
+    if (ask) { await hasRoom(ctx, team, s.by, 1); return null; }
     const { use } = await modelsOf(ctx, team), uuid = newId();
     const models = { visitorModel: use.visitors, reportModel: use.report, prepareModel: use.prepare, situationModel: use.situations, checkModel: use.check };
     if (s.audiences && s.audiences.length > 1) {
@@ -216,13 +225,14 @@ export function changed(before: string[], now: string[]) {
 }
 export const AGENT = "climbOS update check (+https://climbos.app)";
 /** Reads a web page. For a site that isn't the team's own, `allowed` is asked before each address, and an answer that turns visitors away is a refusal. */
-export async function readPage(url: string, polite?: { allowed: (url: string) => Promise<boolean>; wait: number }): Promise<{ page: string | null; refused: boolean }> {
+export async function readPage(url: string, polite?: { allowed: (url: string) => Promise<"yes" | "no" | "unknown">; wait: number }): Promise<{ page: string | null; refused: boolean; /** Nobody could say whether it may be opened, so it wasn't. */ unsure?: boolean }> {
   const none = { page: null, refused: false };
   let at = url;
   // Redirects are followed by hand, so each address is checked.
   for (let n = 0; n < 5; n++) {
     try { at = checkUrl(at.replace(/^http:/, "https:")); } catch { return none; }
-    if (polite && !(await polite.allowed(at))) return { page: null, refused: true };
+    const may = polite ? await polite.allowed(at) : "yes";
+    if (may !== "yes") return { page: null, refused: may === "no", unsure: may === "unknown" };
     const r = await fetch(at, { redirect: "manual", headers: { "user-agent": AGENT, accept: "text/html" }, ...(polite ? { signal: AbortSignal.timeout(polite.wait) } : {}) }).catch(() => null);
     const to = r && r.status >= 300 && r.status < 400 ? r.headers.get("location") : null;
     if (to) { at = new URL(to, at).toString(); continue; }
