@@ -13,6 +13,7 @@ import { CloudBrowser, launch } from "./browser.ts";
 import type { Cloud } from "./gateway.ts";
 import { isPublic, resolve, startProxy, type Reach } from "./net.ts";
 import { pdfPages } from "./subject.ts";
+import { tinyFrames } from "./video.ts";
 import { Worker, type Claimed } from "./worker.ts";
 
 export type Play = { do: "play"; /** https://climbos.app */ server: string; gateway: string; test: Claimed; /** Cookies of a website the person signed in to on this Mac, as Playwright keeps them. */ signIn?: string };
@@ -168,6 +169,9 @@ const TINY_EML = "From: Shop <shop@example.com>\r\nSubject: Packed\r\nMIME-Versi
 /** The smallest search ad: drawing its results page uses the built-in ads and results. */
 const TINY_AD: Subject = { type: "searchAd", title: "emergency plumber", files: [], fields: { headlines: "Open now\nFast repairs\nCall today", descriptions: "We fix leaks.\nDay and night.", finalUrl: "https://larkfield.example/", seed: "check" } };
 
+/** The smallest social ad: drawing its feed uses the built-in posts and their pictures. */
+const TINY_POST: Subject = { type: "socialAd", title: "Kettles", text: "Tea in a minute.", files: [], fields: { feed: "photo", name: "Larkfield Kettles", button: "Learn more", finalUrl: "https://larkfield.example/", seed: "check" } };
+
 async function main() {
   startErrors({ app: "helper" }); // off unless the Mac app passes SENTRY_DSN, which a release build only does when it has one
   if (process.argv.includes("--check")) { // the release script asks whether everything the helper needs is in the app
@@ -187,7 +191,15 @@ async function main() {
     const ad = await visit.run<{ term: string; results: number }>(`return { term: document.querySelector("input[name=q]").value, results: document.querySelectorAll('h2 a[href^="/result/"]').length }`);
     if (!ad?.results) throw new Error("The results page wasn’t drawn.");
     console.log(`ad: ${ad.term}, ${ad.results} results`);
-    await visit.close(); await browser.close(); await proxy.close();
+    await visit.close();
+    // A video drawn as stills in its own browser, then a feed drawn as visitors meet it.
+    console.log(`video: ${await tinyFrames()} frames`);
+    const viewer = await CloudBrowser.open(browser, "phone", "none", proxy, undefined, null, "en-US", scene(TINY_POST, [], "phone"));
+    await viewer.open(SCENE_URL);
+    const posts = await viewer.run<number>("return document.querySelectorAll('article.post').length");
+    if (!posts) throw new Error("The feed wasn’t drawn.");
+    console.log(`feed: ${posts} posts`);
+    await viewer.close(); await browser.close(); await proxy.close();
     return;
   }
   const helper = new Helper((s) => { process.stdout.write(`${JSON.stringify(s)}\n`); });

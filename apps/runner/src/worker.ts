@@ -12,7 +12,9 @@ import { emailFrom, scenes, subjectAuditor, subjectFiles } from "./subject.ts";
 import { bodyOf, signalsOf } from "./body.ts";
 
 export type Claimed = NonNullable<Awaited<ReturnType<typeof claim>>>;
-const claim = (c: Cloud) => c("runs.claim", {});
+/** The kinds of test this runner plays, "website" for one without a type. The cloud keeps any other in line for a runner that can. */
+export const PLAYS = ["website", "page", "newsletter", "coldEmail", "searchAd", "socialAd", "socialPost", "banner", "profile", "prototype"];
+const claim = (c: Cloud) => c("runs.claim", { kinds: PLAYS } as object);
 const DOLLAR = 1_000_000, words: Record<Progress["stage"], string> = { checking: "Checking the site", understanding: "Reading the site", visiting: "Visitors are browsing", writing: "Writing the report" };
 
 /** Ten seconds without the cloud is a hiccup. Try again before giving a test up. */

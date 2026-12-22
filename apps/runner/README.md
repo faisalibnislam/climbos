@@ -15,6 +15,16 @@ A Node service for Fly. It takes waiting tests, plays the visitors in Playwright
 
 `src/net.ts` is the proxy that keeps visitors off private addresses. `start.sh` adds a firewall on the server. `ALLOW_PRIVATE=for-tests-only` turns the proxy's rule off and must never be set in production.
 
+## Video
+
+A video under test is shown as still frames. `src/video.ts` takes them with WebKit's own player, in a browser opened for that one file, with no network, a limit on every step and no share in the visitors' browser. Nothing extra is installed for it.
+
+Whether the Linux browser can read video shows only on the machine itself. After a deploy, run this and look for `video: 2 frames`. Anything else says `video: FAILED` and exits 1:
+
+    fly ssh console -a climbos-runner -C "pnpm -C /app/apps/runner check:video"
+
+`test/fixtures/clip.mp4`, `test/fixtures/clip.mov` and `src/tiny-clip.ts` were made once with `test/fixtures/make-clips.sh`, which needs ffmpeg on the Mac that runs it. The runner and the Mac helper never use ffmpeg.
+
 ## Staging and the smoke test
 
 Staging is a separate copy for checking a release before it goes live: the Convex project `climbos-staging`, the Fly app `climbos-runner-staging` (`fly.staging.toml`) and a Vercel Preview deployment at `staging.climbos.app`. It never holds production data and never sends email (`CLIMBOS_ENV=staging`, `MAIL=off` on its Convex deployment).
