@@ -113,15 +113,25 @@ describe("starting to connect", () => {
   });
   test("three of a kind at most, and ended ones don't count", async () => {
     const { t, owner } = await ready(), a = { team: owner.team, user: owner.user, provider: "gmail" as const };
-    for (let k = 0; k < 2; k++) await seedConnection(t, a);
-    await seedConnection(t, { ...a, ended: "refused" });
-    const early = await begin(t, owner);
-    await seedConnection(t, a);
-    const full = { code: "full", message: "A team can connect 3 accounts of each kind. Disconnect one first." };
-    expect(await problem(begin(t, owner))).toEqual(full);
-    expect(await problem(finish(t, owner, early))).toEqual(full);
-    expect(fetched).toHaveBeenCalledTimes(0);
+    const other = async (n: number) => { const id = await seedConnection(t, a); await t.run((c) => c.db.patch(id, { subject: `other-${n}` })); };
+    await other(1); await other(2);
+    const dead = await seedConnection(t, { ...a, ended: "refused" });
+    await t.run((c) => c.db.patch(dead, { subject: "other-dead" }));
+    expect((await problem(finish(t, owner, await begin(t, owner)))).code).toBe("ok");
+    await t.run(async (c) => { for (const r of await c.db.query("connections").collect()) if (r.subject === "fake-sub") await c.db.patch(r._id, { subject: "other-3" }); });
+    expect(await problem(finish(t, owner, await begin(t, owner)))).toEqual({ code: "full", message: "A team can connect 3 accounts of each kind. Disconnect one first." });
+    // What came back for the fourth is given up, and the three stay.
+    expect(revoked).toEqual(["fake-access-1"]);
+    expect((await rows(t)).filter((x) => !x.ended)).toHaveLength(3);
     expect((await problem(begin(t, owner, "googleAds"))).code).toBe("ok");
+  });
+  test("connecting one of the three again replaces it", async () => {
+    const { t, owner } = await ready(), mine = await connect(t, owner);
+    for (const n of [1, 2]) { const id = await seedConnection(t, { team: owner.team, user: owner.user, provider: "gmail" }); await t.run((c) => c.db.patch(id, { subject: `other-${n}` })); }
+    expect(await see(finish(t, owner, await begin(t, owner)))).toEqual({ provider: "gmail", label: "owner@example.test" });
+    expect(await rows(t)).toHaveLength(3);
+    expect((await row(t, mine._id))!.connectedAt).toBeGreaterThan(mine.connectedAt);
+    expect(revoked).toEqual([]);
   });
   test("ten tries an hour", async () => {
     const { t, owner } = await ready();
@@ -197,6 +207,49 @@ describe("finishing", () => {
     expect(revoked).toEqual([]);
     expect((await rows(t)).map((r) => [r.provider, r.ended])).toEqual([["gmail", undefined]]);
   });
+  /** Answers `part` of an address with this once it's asked for, and everything else as usual. */
+  const failing = (part: string, answer: () => Response) => fetched.mockImplementation(async (u, init) => (u.includes(part) && init.method !== "DELETE" ? answer() : fakeFetch(u, init)));
+  test.each(["fb_exchange_token", "/me?", "/me/permissions"])("Meta failing at %s while connecting again leaves the working connection alone, in any team", async (part) => {
+    for (const same of [true, false]) {
+      const { t, owner } = await ready(), again = same ? owner : await someone(t), first = await connect(t, owner, "meta");
+      failing(part, () => json({ error: { code: 2 } }, 503));
+      expect((await problem(finish(t, again, await begin(t, again, "meta")))).code).toBe("failed");
+      expect(revoked).toEqual([]);
+      expect(await rows(t)).toEqual([first]);
+      fetched.mockImplementation(async (u, init) => fakeFetch(u, init));
+    }
+  });
+  test("an account that never became known isn't revoked, and the log says so", async () => {
+    const { t, owner } = await ready();
+    failing("/me?", () => json({}, 503));
+    expect((await problem(finish(t, owner, await begin(t, owner, "meta")))).code).toBe("failed");
+    expect(await audit(t)).toContain("connections.revokeUnconfirmed meta");
+    await connect(t, owner);
+    fetched.mockImplementationOnce(async () => json({ access_token: "fake-access-8", refresh_token: "fake-refresh-8", expires_in: 3600, scope: SCOPES.googleAds.join(" "), id_token: "nonsense" }));
+    expect((await problem(finish(t, owner, await begin(t, owner, "googleAds")))).code).toBe("failed");
+    expect(await audit(t)).toContain("connections.revokeUnconfirmed googleAds");
+    expect(revoked).toEqual([]);
+  });
+  test("Meta's exchange failing for a new account gives the access back", async () => {
+    const { t, owner } = await ready();
+    failing("fb_exchange_token", () => json({}, 503));
+    expect((await problem(finish(t, owner, await begin(t, owner, "meta")))).code).toBe("failed");
+    expect(revoked).toEqual(["fake-meta-short"]);
+  });
+  test("disconnected while it was being connected again: it stays disconnected", async () => {
+    for (const provider of ["gmail", "meta"] as const) {
+      const { t, owner } = await ready(), old = await connect(t, owner, provider), url = await begin(t, owner, provider);
+      let once = false;
+      fetched.mockImplementation(async (u, init) => {
+        const answer = await fakeFetch(u, init);
+        if (!once) { once = true; await t.mutation(i.connections.remove, { ...at(owner), id: old._id }); await t.action(i.connections.goodbye, { ids: [old._id], tries: 1 }); }
+        return answer;
+      });
+      expect((await problem(finish(t, owner, url))).code).toBe("failed");
+      expect(await rows(t)).toEqual([]);
+      fetched.mockImplementation(async (u, init) => fakeFetch(u, init));
+    }
+  });
   test("a code Google doesn't take, an address it never checked, and Google being away", async () => {
     const { t, owner } = await ready();
     expect((await problem(finish(t, owner, await begin(t, owner), "nonsense"))).code).toBe("failed");
@@ -234,6 +287,13 @@ describe("what people see", () => {
     expect(await on(member)).toMatchObject({ gmail: true, canConnect: false });
     process.env.CONNECT_FAKE = "1";
     expect(await on(viewer)).toEqual({ gmail: false, googleAds: false, meta: false, fake: false, canConnect: false });
+  });
+  test("one whose provider was switched off is still shown to whoever can disconnect it", async () => {
+    const { t, owner } = await ready(), member = await someone(t, "member", owner.team);
+    await connect(t, owner, "googleAds");
+    await turn(t, {}, owner.user);
+    expect((await t.query(i.connections.list, at(owner))).map((r) => r.provider)).toEqual(["googleAds"]);
+    expect(await t.query(i.connections.list, at(member))).toEqual([]);
   });
   test("staff see switches and codes, never a key", async () => {
     const { t, owner } = await ready(), boss = await someone(t, "owner", undefined, { staff: true, provedAt: Date.now() });
@@ -314,6 +374,15 @@ describe("disconnecting", () => {
     expect(await row(t, id)).toBeNull();
     expect((await audit(t)).filter((x) => x.includes("Unconfirmed"))).toEqual(["connections.revokeUnconfirmed gmail"]);
   });
+  test("five hundred others that ended don't hold it up", async () => {
+    const { t, owner } = await ready(), a = { team: owner.team, user: owner.user, provider: "gmail" as const }, one = await seedConnection(t, { ...a, ended: "refused" });
+    await t.run(async (c) => { const { _id, _creationTime, ...rest } = (await c.db.get(one))!; for (let k = 0; k < 500; k++) await c.db.insert("connections", rest); });
+    vi.setSystemTime(Date.now() + 1);
+    const id = await seedConnection(t, { ...a, ended: "removed" });
+    vi.setSystemTime(Date.now() + 11 * MINUTE);
+    await t.mutation(i.connections.tidy, {});
+    expect(await row(t, id)).toBeNull();
+  });
   test("a token Google already ended counts as ended", async () => {
     const { t, owner } = await ready(), id = await seedConnection(t, { team: owner.team, user: owner.user, provider: "gmail" });
     fetched.mockImplementation(async () => json({ error: "invalid_token" }, 400));
@@ -337,7 +406,53 @@ describe("disconnecting", () => {
     expect((await rows(t)).map((r) => r.provider)).toEqual(["meta"]);
     // The other team's log says what happened, and doesn't name someone from outside it.
     const theirs = (await t.run((c) => c.db.query("audit").collect())).filter((x) => x.team === other.team && x.what.startsWith("connections.disconnect"));
-    expect(theirs.map((x) => [x.what, x.user])).toEqual([["connections.disconnect googleAds", undefined]]);
+    expect(theirs.map((x) => [x.what, x.user])).toEqual([["connections.disconnectElsewhere googleAds", undefined]]);
+  });
+  test("one confirmed answer covers every row of the account, and the other team learns why", async () => {
+    for (const first of ["", "fake-down"]) {
+      const { t, owner } = await ready(), other = await someone(t), a = await connect(t, owner, "meta"), b = await connect(t, other, "meta");
+      // Whichever row is asked about first, one is already dead at Meta once the other was ended.
+      let ended = false;
+      fetched.mockImplementation(async (u, init) => { if (init.method !== "DELETE") return fakeFetch(u, init); if (ended || (first && !fetched.mock.calls.some(([, x]) => x !== init && x.method === "DELETE"))) return json({ error: { code: 190 } }, 400); ended = true; return fakeFetch(u, init); });
+      fetched.mockClear();
+      await remove(t, owner, a._id); await settle(t);
+      expect([await row(t, a._id), await row(t, b._id)]).toEqual([null, null]);
+      expect((await audit(t)).join()).not.toContain("Unconfirmed");
+      const said = await t.run((c) => c.db.query("audit").collect());
+      expect(said.filter((x) => x.team === other.team).at(-1)).toMatchObject({ what: "connections.disconnectElsewhere meta" });
+      expect(said.filter((x) => x.what.includes("Elsewhere")).every((x) => x.user === undefined)).toBe(true);
+      fetched.mockImplementation(async (u, init) => fakeFetch(u, init));
+    }
+  });
+  test("a provider that is away holds up every row of the account, and a later yes covers them all", async () => {
+    for (const back of [true, false]) {
+      const { t, owner } = await ready(), other = await someone(t), a = await connect(t, owner, "meta"), b = await connect(t, other, "meta");
+      let tries = 0;
+      fetched.mockImplementation(async (u, init) => (init.method !== "DELETE" ? fakeFetch(u, init) : back && ++tries > 2 ? fakeFetch(u, init) : json({}, 503)));
+      await remove(t, owner, a._id); await settle(t);
+      expect([await row(t, a._id), await row(t, b._id)]).toEqual([null, null]);
+      expect((await audit(t)).filter((x) => x.includes("Unconfirmed"))).toHaveLength(back ? 0 : 2);
+      fetched.mockImplementation(async (u, init) => fakeFetch(u, init));
+    }
+  });
+  test("clearing away a dead one leaves the same account's working ones alone", async () => {
+    for (const [dead, live, why] of [["gmail", "gmail", "refused"], ["meta", "meta", "expired"], ["gmail", "googleAds", "refused"], ["meta", "meta", "late"]] as const) for (const how of ["remove", "leave"] as const) {
+      const { t, owner } = await ready(), admin = await someone(t, "admin", owner.team), other = dead === live ? await someone(t) : owner;
+      const id = await seedConnection(t, { team: owner.team, user: admin.user, provider: dead, ...(why === "late" ? { expiresAt: Date.now() - DAY } : { ended: why }) }), works = await connect(t, other, live), calls = fetched.mock.calls.length;
+      expect((await t.query(i.connections.list, at(owner))).find((r) => r.id === id)!.shares).toEqual([]);
+      if (how === "remove") expect(await remove(t, owner, id)).toEqual({ also: [] }); else await t.mutation(i.teams.remove, { ...at(owner), user: admin.user });
+      await settle(t);
+      expect(await row(t, id)).toBeNull();
+      expect(await row(t, works._id)).toEqual(works);
+      expect(fetched).toHaveBeenCalledTimes(calls);
+      expect(await audit(t)).toContain(`connections.disconnect ${dead}`);
+      expect((await audit(t)).join()).not.toMatch(/Unconfirmed|Elsewhere/);
+    }
+  });
+  test("a dead one with nothing else on the account is still given up at the provider", async () => {
+    const { t, owner } = await ready(), id = await seedConnection(t, { team: owner.team, user: owner.user, provider: "gmail", ended: "refused" });
+    await remove(t, owner, id); await settle(t);
+    expect([await row(t, id), revoked]).toEqual([null, ["fake-refresh-1"]]);
   });
   test("connected again before Google was told: the new one isn't ended", async () => {
     const { t, owner } = await ready(), old = await connect(t, owner);
@@ -501,6 +616,53 @@ describe("renewing", () => {
       expect((await row(t, id))!.ended).toBeUndefined();
       expect(await inside(t, id)).toMatchObject({ access: "fake-access-1", refresh: "fake-refresh-1" });
     }
+  });
+  describe("a provider that refuses the token on use", () => {
+    const LIST = { gmail: "https://gmail.googleapis.com/gmail/v1/users/me/messages", meta: "https://graph.facebook.com/v27.0/me/accounts" };
+    const dead = { gmail: () => json({ error: { status: "UNAUTHENTICATED" } }, 401), meta: () => json({ error: { code: 190 } }, 400) };
+    const held = async (provider: "gmail" | "meta") => { const { t, owner } = await ready(), id = await seedConnection(t, { team: owner.team, user: owner.user, provider }); return { t, owner, id, use: await open(t, owner, id, provider) }; };
+    test.each(["gmail", "meta"] as const)("%s: ends it", async (provider) => {
+      const { t, owner, id, use } = await held(provider);
+      fetched.mockImplementation(async () => dead[provider]());
+      expect((await use.ask(LIST[provider])).status).toBe(provider === "gmail" ? 401 : 400);
+      expect(new Headers(fetched.mock.calls[0]![1].headers).get("authorization")).toBe(`Bearer ${use.access}`);
+      expect(await row(t, id)).toMatchObject({ ended: { why: "refused" }, last: { ok: false, code: provider === "gmail" ? "UNAUTHENTICATED" : "190" } });
+      expect((await problem(open(t, owner, id, provider))).code).toBe("ended");
+      expect(fetched).toHaveBeenCalledTimes(1);
+    });
+    test("any other trouble doesn't", async () => {
+      const { t, id, use } = await held("gmail");
+      for (const status of [400, 403, 404, 429, 500]) { fetched.mockImplementationOnce(async () => json({ error: { code: 190 } }, status)); expect((await use.ask(LIST.gmail)).status).toBe(status); }
+      expect((await row(t, id))!.ended).toBeUndefined();
+    });
+    test("renewed or connected again meanwhile: it stays, and the newer token is asked with once", async () => {
+      for (const how of ["renewed", "again"] as const) {
+        fetched.mockImplementation(async (u, init) => fakeFetch(u, init));
+        const { t, owner, id, use } = await held("gmail");
+        if (how === "again") await connect(t, owner);
+        else await t.mutation(i.connections.save, { id, made: (await row(t, id))!.connectedAt, access: "fake-access-new", expiresAt: Date.now() + 2 * HOUR });
+        fetched.mockClear();
+        fetched.mockImplementationOnce(async () => dead.gmail()).mockImplementation(async () => json({ messages: [] }));
+        expect((await use.ask(LIST.gmail)).status).toBe(200);
+        expect(fetched.mock.calls.map(([, x]) => new Headers(x.headers).get("authorization"))).toEqual(["Bearer fake-access-1", `Bearer ${how === "again" ? "fake-access-1" : "fake-access-new"}`]);
+        expect((await row(t, id))!.ended).toBeUndefined();
+        // The newer one refused as well is the end of it.
+        fetched.mockImplementation(async () => dead.gmail());
+        await use.ask(LIST.gmail);
+        expect((await row(t, id))!.ended!.why).toBe("refused");
+      }
+    });
+    test("one just renewed by this very use can be ended too", async () => {
+      const { t, owner, id } = await stale(), use = await open(t, owner, id);
+      fetched.mockImplementation(async () => dead.gmail());
+      await use.ask(LIST.gmail);
+      expect((await row(t, id))!.ended!.why).toBe("refused");
+    });
+    test("nobody who holds a connection asks around it", () => {
+      const files = import.meta.glob<string>("../convex/*.ts", { query: "?raw", import: "default", eager: true });
+      const around = Object.entries(files).filter(([f, code]) => !f.endsWith("/connections.ts") && /\bwithToken\b/.test(code) && /import \{[^}]*(?<!type )\bask\b[^}]*\} from "\.\/providers"/.test(code)).map(([f]) => f);
+      expect(around, "use the `ask` that withToken gives, which ends a connection the provider refuses").toEqual([]);
+    });
   });
   test("a Meta connection past its end is ended", async () => {
     const { t, owner } = await ready(), id = await seedConnection(t, { team: owner.team, user: owner.user, provider: "meta", expiresAt: Date.now() - DAY });

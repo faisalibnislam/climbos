@@ -7,7 +7,7 @@ import { internalAction, internalMutation, internalQuery, type ActionCtx, type M
 import { atLeast, limit, member, note, person, provedStaff, staff } from "./access";
 import { cut } from "./cut";
 import { DAY, fail, fromB64, HOUR, MINUTE, randomToken, seal, sha256, unseal } from "./lib";
-import { ask, AT, codeOf, fakeOn, GRAPH, HOME, keysOf, META_POSTS, MOST_PER_PROVIDER, NEEDS, PROVIDERS, SCOPES, sentence, site, type Asked, type Provider } from "./providers";
+import { ask, AT, codeOf, fakeOn, GRAPH, HOME, keysOf, META_POSTS, MOST_PER_PROVIDER, NEEDS, PROVIDERS, SCOPES, sentence, site, type Asked, type Asker, type Provider } from "./providers";
 import { provider } from "./schema";
 
 /** What `sealed` holds. */
@@ -34,13 +34,16 @@ async function ofAccount(ctx: QueryCtx | MutationCtx, which: Provider, subject: 
   for (const p of sameHome(which)) found.push(...(await ctx.db.query("connections").withIndex("by_subject", (q) => q.eq("provider", p).eq("subject", subject)).take(100)));
   return found;
 }
+/** Whether a connection still works, as far as climbOS knows. */
+const alive = (r: Row) => !r.ended && (r.endsAt === undefined || r.endsAt > Date.now());
 const inTeam = (ctx: QueryCtx | MutationCtx, team: Id<"teams">, which: Provider) => ctx.db.query("connections").withIndex("by_team", (q) => q.eq("team", team).eq("provider", which)).take(100);
 
 // Using one.
 
-/** What a renewal needs. `made` and `saw` tell whether the row was connected again or renewed by someone else meanwhile. */
-const renewal = v.object({ id: v.id("connections"), refresh: v.string(), made: v.number(), saw: v.number() });
-const opened = v.object({ access: v.string(), row: v.object({ id: v.id("connections"), subject: v.string(), scopes: v.array(v.string()) }), renew: v.optional(renewal) });
+/** A token to use now. `made` and `saw` tell a late answer whether the row was connected again or renewed meanwhile. */
+const held = v.object({ access: v.string(), made: v.number(), saw: v.number() });
+type Held = Infer<typeof held>;
+const opened = v.object({ held, row: v.object({ id: v.id("connections"), subject: v.string(), scopes: v.array(v.string()) }), /** The refresh token, when the other is about to end. */ renew: v.optional(v.string()) });
 /** Only `withToken` calls this: it answers with a token, so it is never in table.ts. A session token that isn't a person's, such as an API key, is refused by `member`. Null when the connection has just run out. */
 export const use = internalMutation({
   args: { token: v.string(), team: v.id("teams"), id: v.id("connections"), provider },
@@ -56,8 +59,8 @@ export const use = internalMutation({
     await limit(ctx, `use:${team._id}`, 600, HOUR);
     const { access, refresh, expiresAt } = await opens(row);
     await ctx.db.patch(row._id, { usedAt: now });
-    const out = { access, row: { id: row._id, subject: row.subject, scopes: row.scopes } };
-    return HOME[row.provider] === "google" && expiresAt <= now + MINUTE ? { ...out, renew: { id: row._id, refresh: refresh ?? "", made: row.connectedAt, saw: expiresAt } } : out;
+    const out = { held: { access, made: row.connectedAt, saw: expiresAt }, row: { id: row._id, subject: row.subject, scopes: row.scopes } };
+    return HOME[row.provider] === "google" && expiresAt <= now + MINUTE ? { ...out, renew: refresh ?? "" } : out;
   },
 });
 const expire = (ctx: MutationCtx, row: Row) => ctx.db.patch(row._id, { ended: { at: Date.now(), why: "expired" }, last: { ok: false, code: "expired", at: Date.now() } });
@@ -65,27 +68,27 @@ const expire = (ctx: MutationCtx, row: Row) => ctx.db.patch(row._id, { ended: { 
 /** Keeps a renewed token and answers with the one to use. The one that lasts longer wins, so an answer that comes late never replaces a newer token. Null when the connection has ended. */
 export const save = internalMutation({
   args: { id: v.id("connections"), made: v.number(), access: v.string(), refresh: v.optional(v.string()), expiresAt: v.number() },
-  returns: v.union(v.string(), v.null()),
+  returns: v.union(held, v.null()),
   handler: async (ctx, a) => {
     const row = await ctx.db.get(a.id);
     // Another renewal may just have been refused. This one wasn't, so the connection works.
     if (!row || (row.ended && (row.ended.why !== "refused" || row.connectedAt !== a.made))) return null;
     const kept = await opens(row);
-    if (row.connectedAt !== a.made) return kept.access;
+    if (row.connectedAt !== a.made) return { access: kept.access, made: row.connectedAt, saw: kept.expiresAt };
     const next: Tokens = a.expiresAt > kept.expiresAt ? { access: a.access, refresh: a.refresh ?? kept.refresh, expiresAt: a.expiresAt } : kept;
     await ctx.db.patch(row._id, { sealed: await seal(JSON.stringify(next), boundTo(row)), ended: undefined, last: { ok: true, code: "", at: Date.now() }, ...(row.provider === "meta" ? { endsAt: next.expiresAt } : {}) });
-    return next.access;
+    return { access: next.access, made: row.connectedAt, saw: next.expiresAt };
   },
 });
-/** Writes down a renewal that failed, and ends the connection when the provider refused it. Answers with a token when someone else renewed it meanwhile. */
+/** Writes down that a provider didn’t take a token, and ends the connection when it was refused. Answers with the newer token when it was renewed or connected again meanwhile: then nothing ends. */
 export const failed = internalMutation({
   args: { id: v.id("connections"), made: v.number(), saw: v.number(), code: v.string(), refused: v.boolean() },
-  returns: v.union(v.string(), v.null()),
+  returns: v.union(held, v.null()),
   handler: async (ctx, a) => {
     const row = await ctx.db.get(a.id);
     if (!row || row.ended) return null;
     const kept = await opens(row), now = Date.now();
-    if (row.connectedAt !== a.made || kept.expiresAt > a.saw) return kept.access;
+    if (row.connectedAt !== a.made || kept.expiresAt > a.saw) return { access: kept.access, made: row.connectedAt, saw: kept.expiresAt };
     await ctx.db.patch(row._id, { last: { ok: false, code: a.code, at: now }, ...(a.refused ? { ended: { at: now, why: "refused" as const } } : {}) });
     return null;
   },
@@ -100,7 +103,7 @@ const words = (x: unknown) => (typeof x === "string" ? x : "");
 const until = (seconds: unknown, usual: number) => Date.now() + (typeof seconds === "number" && seconds > 0 ? seconds * 1000 : usual);
 const exchange = (keys: { id: string; secret: string }, access: string) => ask(`${AT.meta}/oauth/access_token?${form({ grant_type: "fb_exchange_token", client_id: keys.id, client_secret: keys.secret, fb_exchange_token: access })}`);
 
-async function renew(ctx: ActionCtx, which: Provider, r: { id: Id<"connections">; refresh: string; made: number; saw: number }): Promise<string> {
+async function renew(ctx: ActionCtx, which: Provider, r: { id: Id<"connections">; refresh: string; made: number; saw: number }): Promise<Held> {
   const keys = keysOf(HOME[which]);
   if (!keys) fail("not_found", GONE);
   const no = async (code: string, refused: boolean) => await ctx.runMutation(internal.connections.failed, { id: r.id, made: r.made, saw: r.saw, code, refused });
@@ -117,19 +120,36 @@ async function renew(ctx: ActionCtx, which: Provider, r: { id: Id<"connections">
   return other ?? fail(refused ? "ended" : "provider", sentence(which, refused || answer.status === 429 ? answer.status : 500, refused ? code : ""));
 }
 
-/** For provider actions. Refuses before any request: not a member, switch off, connection of another team, ended, or a Gmail mailbox that isn't the caller's. Renews Google's token when it is about to end. */
-export async function withToken(ctx: ActionCtx, a: { token: string; team: Id<"teams">; id: Id<"connections">; provider: Provider }): Promise<{ access: string; row: { id: Id<"connections">; subject: string; scopes: string[] } }> {
+/** Asks with a connection's token. When the provider refuses that token the connection ends, unless it was renewed or connected again meanwhile: then it asks once more with the newer one. */
+const watched = (ctx: ActionCtx, which: Provider, id: Id<"connections">, first: Held): Asker => {
+  let now = first;
+  return async (url, init = {}) => {
+    const { access, made, saw } = now, answer = await ask(url, { ...init, token: access }), code = codeOf(answer.json);
+    if (answer.status !== 401 && !(which === "meta" && code === "190")) return answer;
+    const newer = await ctx.runMutation(internal.connections.failed, { id, made, saw, code: code || String(answer.status), refused: true });
+    if (!newer) return answer;
+    now = newer;
+    return await ask(url, { ...init, token: newer.access });
+  };
+};
+/**
+ * For provider actions. Refuses before any request: not a member, switch off, connection of another team, ended, or a Gmail mailbox that isn't the caller's. Renews Google's token when it is about to end.
+ * Ask the provider with the `ask` it gives, never the one in providers.ts: it carries the token, and ends the connection when the provider refuses it.
+ */
+export async function withToken(ctx: ActionCtx, a: { token: string; team: Id<"teams">; id: Id<"connections">; provider: Provider }): Promise<{ access: string; row: { id: Id<"connections">; subject: string; scopes: string[] }; ask: Asker }> {
   const found = await ctx.runMutation(internal.connections.use, { token: a.token, team: a.team, id: a.id, provider: a.provider });
   if (!found) fail("ended", ENDED);
-  return { access: found.renew ? await renew(ctx, a.provider, found.renew) : found.access, row: found.row };
+  const { made, saw } = found.held, now = found.renew === undefined ? found.held : await renew(ctx, a.provider, { id: found.row.id, refresh: found.renew, made, saw });
+  return { access: now.access, row: found.row, ask: watched(ctx, a.provider, found.row.id, now) };
 }
 
 // Connecting one.
 
 const who = { token: v.string(), team: v.id("teams") }, ended = v.object({ at: v.number(), why: v.union(v.literal("removed"), v.literal("refused"), v.literal("expired")) });
 const back = (home: "google" | "meta") => `${site()}/link/${home}/back`;
-async function room(ctx: MutationCtx, team: Id<"teams">, which: Provider, except?: Id<"connections">) {
-  if ((await inTeam(ctx, team, which)).filter((r) => !r.ended && r._id !== except).length >= MOST_PER_PROVIDER) fail("full", `A team can connect ${MOST_PER_PROVIDER} accounts of each kind. Disconnect one first.`);
+/** Asked only once the account is known: connecting one of the three again takes its place. */
+async function room(ctx: MutationCtx, team: Id<"teams">, which: Provider, except: Id<"connections"> | undefined) {
+  if ((await inTeam(ctx, team, which)).filter((r) => alive(r) && r._id !== except).length >= MOST_PER_PROVIDER) fail("full", `A team can connect ${MOST_PER_PROVIDER} accounts of each kind. Disconnect one first.`);
 }
 
 /** Which providers a person in the team may use, and whether they may connect one. */
@@ -149,7 +169,6 @@ export const begin = internalMutation({
     const { team, user } = await member(ctx, args.token, args.team, "admin"), home = HOME[args.provider], keys = keysOf(home);
     if (!keys || !(await available(ctx, args.provider))) fail("not_found", "That kind of account can’t be connected right now.");
     await limit(ctx, `connect:${user._id}`, 10, HOUR);
-    await room(ctx, team._id, args.provider);
     const state = `${args.mac ? "m." : ""}${randomToken(32)}`, hash = await sha256(state), verifier = home === "google" ? randomToken(48) : "";
     await ctx.db.insert("connectStarts", { hash, team: team._id, user: user._id, provider: args.provider, verifier: await seal(verifier, hash), mac: args.mac, posts: args.posts, expiresAt: Date.now() + 10 * MINUTE });
     if (fakeOn()) return { url: `${site()}/link/fake?${form({ state, for: args.provider })}` };
@@ -159,29 +178,34 @@ export const begin = internalMutation({
   },
 });
 
+/** The team's working connections when a sign-in came back, to see whether one was disconnected before it finished. */
+const had = v.array(v.object({ id: v.id("connections"), subject: v.string() }));
 /** Takes the start a redirect belongs to, after every check that can be made before a provider is asked. */
 export const claim = internalMutation({
   args: { token: v.string(), state: v.string() },
-  returns: v.object({ team: v.id("teams"), user: v.id("users"), provider, verifier: v.string(), posts: v.boolean() }),
+  returns: v.object({ team: v.id("teams"), user: v.id("users"), provider, verifier: v.string(), posts: v.boolean(), had }),
   handler: async (ctx, args) => {
     const { user } = await person(ctx, args.token), hash = await sha256(args.state), row = await ctx.db.query("connectStarts").withIndex("by_hash", (q) => q.eq("hash", hash)).unique();
     if (!row || row.expiresAt < Date.now()) fail("expired", "That took too long, so nothing was connected. Connect again.");
     if (row.user !== user._id) fail("other_person", "Someone else started connecting this account. Sign in as them, or connect it yourself.");
     await member(ctx, args.token, row.team, "admin");
     if (!(await available(ctx, row.provider))) fail("off", "That kind of account can’t be connected right now.");
-    await room(ctx, row.team, row.provider);
     await ctx.db.delete(row._id);
-    return { team: row.team, user: user._id, provider: row.provider, verifier: await unseal(row.verifier, hash), posts: row.posts === true };
+    const had = [];
+    for (const p of sameHome(row.provider)) had.push(...(await inTeam(ctx, row.team, p)).filter(alive).map((r) => ({ id: r._id, subject: r.subject })));
+    return { team: row.team, user: user._id, provider: row.provider, verifier: await unseal(row.verifier, hash), posts: row.posts === true, had };
   },
 });
 
 const account = { provider, subject: v.string(), label: v.string(), scopes: v.array(v.string()), access: v.string(), refresh: v.optional(v.string()), expiresAt: v.number() };
 /** Keeps a new connection, or puts it in the place of the same account's old one, so what points at that still works. */
 export const keep = internalMutation({
-  args: { ...who, ...account }, returns: v.null(),
+  args: { ...who, ...account, had }, returns: v.null(),
   handler: async (ctx, a) => {
     const { team, user } = await member(ctx, a.token, a.team, "admin"), now = Date.now();
     if (!(await available(ctx, a.provider))) fail("off", "That kind of account can’t be connected right now.");
+    // Disconnected since the sign-in came back: the provider may have ended the new access with the old.
+    for (const h of a.had) if (h.subject === a.subject) { const was = await ctx.db.get(h.id); if (!was || was.ended?.why === "removed") notConnected(); }
     // One that is being taken away stays on its way out.
     const old = (await inTeam(ctx, team._id, a.provider)).find((r) => r.subject === a.subject && r.ended?.why !== "removed");
     await room(ctx, team._id, a.provider, old?._id);
@@ -196,7 +220,7 @@ export const keep = internalMutation({
 });
 
 /** Whether climbOS still has a working connection to the account: ending one token would end that too. */
-export const inUse = internalQuery({ args: { provider, subject: v.string() }, returns: v.boolean(), handler: async (ctx, a) => (await ofAccount(ctx, a.provider, a.subject)).some((r) => !r.ended) });
+export const inUse = internalQuery({ args: { provider, subject: v.string() }, returns: v.boolean(), handler: async (ctx, a) => (await ofAccount(ctx, a.provider, a.subject)).some(alive) });
 export const unconfirmed = internalMutation({ args: { team: v.id("teams"), user: v.id("users"), provider }, returns: v.null(), handler: async (ctx, a) => { await note(ctx, `connections.revokeUnconfirmed ${a.provider}`, { team: a.team, user: a.user }); return null; } });
 
 /** Tells a provider to end climbOS's access. "no" when it can't be known that it did, and "never" when trying again can't help. */
@@ -226,7 +250,7 @@ export const finish = internalAction({
   args: { token: v.string(), state: v.string(), code: v.string() }, returns: v.object({ provider, label: v.string() }),
   handler: async (ctx, args): Promise<{ provider: Provider; label: string }> => {
     const c = await ctx.runMutation(internal.connections.claim, { token: args.token, state: args.state }), which = c.provider, home = HOME[which], keys = keysOf(home) ?? notConnected();
-    const mine = { token: args.token, team: c.team, provider: which };
+    const mine = { token: args.token, team: c.team, provider: which, had: c.had };
     let access = "", subject: string | undefined;
     try {
       if (home === "google") {
@@ -243,20 +267,23 @@ export const finish = internalAction({
       const short = given(await ask(`${AT.meta}/oauth/access_token?${form({ client_id: keys.id, client_secret: keys.secret, redirect_uri: back(home), code: args.code })}`));
       access = words(short.access_token);
       if (!access) notConnected();
+      // Whose account it is comes first: whatever fails after this, climbOS knows whether ending the access would end a working connection.
+      const me = await ask(`${AT.meta}/me?fields=id,name`, { token: access }), { id, name } = (me.status === 200 ? me.json ?? {} : {}) as { id?: unknown; name?: unknown };
+      subject = words(id) || undefined;
+      if (!subject) return notConnected();
       const long = given(await exchange(keys, access));
       access = words(long.access_token) || access;
       if (!long.access_token) notConnected();
-      const me = await ask(`${AT.meta}/me?fields=id,name`, { token: access }), { id, name } = (me.status === 200 ? me.json ?? {} : {}) as { id?: unknown; name?: unknown };
-      subject = words(id) || undefined;
       const may = await ask(`${AT.meta}/me/permissions`, { token: access }), list = (may.status === 200 ? (may.json as { data?: unknown } | null)?.data : null) ?? null;
-      if (!subject || !Array.isArray(list)) return notConnected();
+      if (!Array.isArray(list)) return notConnected();
       const granted = (list as { permission?: unknown; status?: unknown }[]).filter((p) => p?.status === "granted").map((p) => p.permission);
       if (!granted.includes(NEEDS[which])) noPermission(which);
       const label = words(name) || "Meta account";
       await ctx.runMutation(internal.connections.keep, { ...mine, subject, label, scopes: [...SCOPES.meta, ...(c.posts ? META_POSTS : [])].filter((s) => granted.includes(s)), access, expiresAt: until(long.expires_in, 60 * DAY) });
       return { provider: which, label: cut(label, 200) };
     } catch (e) {
-      if (access && !(subject && (await ctx.runQuery(internal.connections.inUse, { provider: which, subject }))) && (await revoke(which, access)) !== "yes") await ctx.runMutation(internal.connections.unconfirmed, { team: c.team, user: c.user, provider: which });
+      // Ending this access ends every connection to the account, so never when one works, and never when it isn't known whose it is.
+      if (access && !(subject && (await ctx.runQuery(internal.connections.inUse, { provider: which, subject }))) && (!subject || (await revoke(which, access)) !== "yes")) await ctx.runMutation(internal.connections.unconfirmed, { team: c.team, user: c.user, provider: which });
       throw e;
     }
   },
@@ -272,14 +299,18 @@ export const list = internalQuery({
   })),
   handler: async (ctx, args) => {
     const { team, user, role } = await member(ctx, args.token, args.team), admin = atLeast(role, "admin"), now = Date.now(), all: Row[] = [];
-    for (const p of PROVIDERS) if (await available(ctx, p)) all.push(...(await inTeam(ctx, team._id, p)).filter((r) => r.ended?.why !== "removed"));
+    for (const p of PROVIDERS) {
+      const open = await available(ctx, p);
+      // One whose provider was switched off is shown only to who can disconnect it.
+      all.push(...(await inTeam(ctx, team._id, p)).filter((r) => r.ended?.why !== "removed" && (open || admin || r.user === user._id)));
+    }
     return await Promise.all(all.filter((r) => admin || r.provider !== "gmail" || r.user === user._id).map(async (r) => {
       const by = await ctx.db.get(r.user), mine = r.user === user._id, canRemove = admin || mine;
       return {
         id: r._id, provider: r.provider, label: r.label, by: by?.name || by?.email || "Someone who left", mine, connectedAt: r.connectedAt, usedAt: r.usedAt, endsAt: r.endsAt,
         ended: r.ended ?? (r.endsAt !== undefined && r.endsAt <= now ? { at: r.endsAt, why: "expired" as const } : undefined), canRemove,
         // Only for who can disconnect it: a Member isn't told of someone's mailbox.
-        shares: canRemove ? all.filter((x) => x._id !== r._id && !x.ended && x.subject === r.subject && HOME[x.provider] === HOME[r.provider]).map((x) => x.provider) : [],
+        shares: canRemove && alive(r) ? all.filter((x) => x._id !== r._id && alive(x) && x.subject === r.subject && HOME[x.provider] === HOME[r.provider]).map((x) => x.provider) : [],
       };
     }));
   },
@@ -287,14 +318,23 @@ export const list = internalQuery({
 
 // Ending them.
 
-/** Ends connections at once, with every other one of the same accounts, since the provider ends those too. Then tells the provider and deletes them. */
+/** Ends connections at once, with every other working one of the same accounts, since the provider ends those too. Then tells the provider and deletes them. */
 async function end(ctx: MutationCtx, rows: Row[], by?: Id<"users">): Promise<Row[]> {
-  const going = new Map<Id<"connections">, Row>();
-  for (const r of rows) for (const x of [r, ...(await ofAccount(ctx, r.provider, r.subject))]) if (x.ended?.why !== "removed") going.set(x._id, x);
+  const going = new Map<Id<"connections">, Row>(), here = rows[0]?.team;
+  const working = async (r: Row) => (await ofAccount(ctx, r.provider, r.subject)).filter(alive);
+  for (const r of rows.filter(alive)) for (const x of [r, ...(await working(r))]) going.set(x._id, x);
+  for (const r of rows) if (!alive(r) && r.ended?.why !== "removed" && !going.has(r._id)) {
+    if (!(await working(r)).length) { going.set(r._id, r); continue; }
+    // A dead one of an account that works somewhere: telling the provider would end that one, so only the row goes.
+    await ctx.db.delete(r._id);
+    await note(ctx, `connections.disconnect ${r.provider}`, { team: r.team, user: by });
+  }
   const all = [...going.values()], ids = all.map((r) => r._id);
   for (const r of all) {
     await ctx.db.patch(r._id, { ended: { at: Date.now(), why: "removed" } });
-    await note(ctx, `connections.disconnect ${r.provider}`, { team: r.team, user: r.team === rows[0]!.team ? by : undefined });
+    // Another team learns why its connection went, and neither who nor which team it was.
+    if (r.team === here) await note(ctx, `connections.disconnect ${r.provider}`, { team: r.team, user: by });
+    else await note(ctx, `connections.disconnectElsewhere ${r.provider}`, { team: r.team });
   }
   if (!ids.length) return all;
   // Only ids: what waits to run is kept for days, so no token may be in it.
@@ -319,14 +359,14 @@ export async function forget(ctx: MutationCtx, team: Id<"teams">, user?: Id<"use
 
 /** The token to end a removed connection with. Null when there is nothing to tell the provider, `token` missing when it can't or mustn't be told. */
 export const leaving = internalMutation({
-  args: { id: v.id("connections") }, returns: v.union(v.null(), v.object({ provider, token: v.optional(v.string()) })),
+  args: { id: v.id("connections") }, returns: v.union(v.null(), v.object({ provider, subject: v.string(), token: v.optional(v.string()) })),
   handler: async (ctx, { id }) => {
     const row = await ctx.db.get(id);
     if (row?.ended?.why !== "removed") return null;
     // Connected again meanwhile: ending the old access would end the new one.
-    if ((await ofAccount(ctx, row.provider, row.subject)).some((r) => !r.ended)) return { provider: row.provider };
+    if ((await ofAccount(ctx, row.provider, row.subject)).some(alive)) return { provider: row.provider, subject: row.subject };
     const kept = await opens(row).catch(() => null);
-    return { provider: row.provider, token: kept ? kept.refresh ?? kept.access : undefined };
+    return { provider: row.provider, subject: row.subject, token: kept ? kept.refresh ?? kept.access : undefined };
   },
 });
 /** Deletes ended connections. When the provider never said it ended the access, the log says that. */
@@ -346,13 +386,20 @@ export const erase = internalMutation({
 export const goodbye = internalAction({
   args: { ids: v.array(v.id("connections")), tries: v.number() }, returns: v.null(),
   handler: async (ctx, { ids, tries }): Promise<null> => {
-    const again: Id<"connections">[] = [];
+    const again: Id<"connections">[] = [], accounts = new Map<string, Id<"connections">[]>();
     for (const id of ids) {
       const row = await ctx.runMutation(internal.connections.leaving, { id });
-      if (!row) continue;
-      const done = row.token ? await revoke(row.provider, row.token) : "never";
-      if (done === "no" && tries < 3) again.push(id);
-      else await ctx.runMutation(internal.connections.erase, { ids: [id], confirmed: done === "yes" });
+      if (row) accounts.set(`${HOME[row.provider]}:${row.subject}`, [...(accounts.get(`${HOME[row.provider]}:${row.subject}`) ?? []), id]);
+    }
+    // One confirmed answer covers every row of an account: the provider ends all its access at once.
+    for (const same of accounts.values()) {
+      const said: ("yes" | "no" | "never")[] = [];
+      for (const id of same) if (!said.includes("yes")) {
+        const row = await ctx.runMutation(internal.connections.leaving, { id });
+        if (row) said.push(row.token ? await revoke(row.provider, row.token) : "never");
+      }
+      if (!said.includes("yes") && said.includes("no") && tries < 3) again.push(...same);
+      else await ctx.runMutation(internal.connections.erase, { ids: same, confirmed: said.includes("yes") });
     }
     if (again.length) await ctx.scheduler.runAfter(MINUTE, internal.connections.goodbye, { ids: again, tries: tries + 1 });
     return null;
@@ -366,7 +413,7 @@ export const goodbye = internalAction({
 export const tidy = internalMutation({
   args: {}, returns: v.null(),
   handler: async (ctx) => {
-    for (const r of await ctx.db.query("connections").withIndex("by_ended", (q) => q.gt("ended.at", 0).lt("ended.at", Date.now() - 10 * MINUTE)).take(500)) if (r.ended?.why === "removed") {
+    for (const r of await ctx.db.query("connections").withIndex("by_why", (q) => q.eq("ended.why", "removed").lt("ended.at", Date.now() - 10 * MINUTE)).take(500)) {
       await ctx.db.delete(r._id);
       await note(ctx, `connections.revokeUnconfirmed ${r.provider}`, { team: r.team, user: r.user });
     }

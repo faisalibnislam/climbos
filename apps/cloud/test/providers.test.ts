@@ -359,7 +359,7 @@ describe("who gets a token", () => {
 
   test("the person who connected it", async () => {
     const { t, owner, id } = await ready();
-    expect(await open(t, { ...owner, id, provider: "gmail" })).toEqual({ access: "fake-access-1", row: { id, subject: "fake-sub", scopes: SCOPES.gmail } });
+    expect(await open(t, { ...owner, id, provider: "gmail" })).toMatchObject({ access: "fake-access-1", row: { id, subject: "fake-sub", scopes: SCOPES.gmail } });
     const row = await t.run((c) => c.db.get(id));
     expect(row!.usedAt).toBeGreaterThan(0);
     expect(JSON.stringify(row)).not.toMatch(/fake-access|fake-refresh/);
