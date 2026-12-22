@@ -299,11 +299,13 @@ export const create = internalMutation({
   },
 });
 
+/** The longest a start holds its place, so one that crashed doesn't keep it. */
+const MOST_HOLD = 5 * MINUTE;
 /** Where a start's lock and the page it paid for are kept. The team comes from the caller, so no team reaches another's. */
 const startKey = (what: "starting" | "page", team: Id<"teams">, once: string) => `${what}:${team}:${once.slice(0, 64)}`;
 /**
  * Asked before a start pays for something of its own, such as a search ad's results page: refuses what `create` would refuse the team
- * for, so nobody pays for a test that can't start. `once` stands for this very start: a second one within two minutes is refused, so a
+ * for, so nobody pays for a test that can't start. `once` stands for this very start: a second one while it holds its place is refused, so a
  * double click or a program that tries again doesn't pay twice. `page` is one an earlier try of this start paid for, to use again.
  * `go` is false when the key's test exists already; `create` then answers with it.
  */
@@ -313,6 +315,8 @@ export const ready = internalMutation({
     signedIn: v.optional(v.boolean()), key: v.optional(v.string()), once: v.string(),
     /** A random text of this very try, which `release` has to know. */
     mark: v.optional(v.string()),
+    /** For how many seconds the place is held unless `release` comes first: up to five minutes, and two when it isn't given. */
+    hold: v.optional(v.number()),
   },
   returns: v.object({ go: v.boolean(), page: v.union(v.string(), v.null()) }),
   handler: async (ctx, args) => {
@@ -328,7 +332,8 @@ export const ready = internalMutation({
     const today = await ctx.db.query("limits").withIndex("by_key", (q) => q.eq("key", `runs:${team._id}`)).unique();
     if (today && today.resetsAt > Date.now() && today.count + args.tests > MOST_A_DAY) fail("slow_down", TOO_MANY_TODAY);
     const starting = startKey("starting", team._id, args.once);
-    await limit(ctx, starting, 1, 2 * MINUTE, "This test is already starting. Look for it in your tests, or try again in two minutes.");
+    const hold = args.hold !== undefined && args.hold > 0 ? Math.min(args.hold * 1000, MOST_HOLD) : 2 * MINUTE;
+    await limit(ctx, starting, 1, hold, "This test is already starting. Look for it in your tests, or try again in two minutes.");
     const place = await ctx.db.query("limits").withIndex("by_key", (q) => q.eq("key", starting)).unique();
     if (place) await ctx.db.patch(place._id, { mark: args.mark?.slice(0, 64) });
     const kept = await ctx.db.query("limits").withIndex("by_key", (q) => q.eq("key", startKey("page", team._id, args.once))).unique();
@@ -350,7 +355,7 @@ export const keepPage = internalMutation({
     return null;
   },
 });
-/** Lets a start that made no test be tried again at once. Its page stays. Only the try that took the place gives it back: one that hung past its two minutes can't free a later one's. */
+/** Lets a start that made no test be tried again at once. Its page stays. Only the try that took the place gives it back: one that hung past its time can't free a later one's. */
 export const release = internalMutation({
   args: { token: v.string(), team: teamArg, once: v.string(), mark: v.optional(v.string()) },
   returns: v.null(),
@@ -782,23 +787,20 @@ export const titles = internalMutation({
  * On production: `npx convex run runs:apart '{"cursor":null}' --prod`
  */
 export const apart = internalMutation({
-  args: { cursor: v.union(v.string(), v.null()), back: v.optional(v.boolean()), /** Counted by the pages before this one. */ skipped: v.optional(v.number()) },
+  args: { cursor: v.union(v.string(), v.null()), back: v.optional(v.boolean()), /** Tests without a report on the pages before this one: how many, and the first 20 by uuid. */ lost: v.optional(v.number()), names: v.optional(v.array(v.string())) },
   returns: v.null(),
-  handler: async (ctx, { cursor, back, skipped = 0 }) => {
+  handler: async (ctx, { cursor, back, lost = 0, names = [] }) => {
     // Two at a time: each can be 0.7 MB, and moving one writes it twice.
     const page = await ctx.db.query("runs").paginate({ cursor, numItems: 2 });
     for (const r of page.page) {
-      if (back) {
-        if (r.body !== undefined) continue;
-        // One without a report stays as it is, for a person to look at. An empty report in its place would hide the loss.
-        const row = await ctx.db.query("bodies").withIndex("by_run", (q) => q.eq("run", r._id)).unique();
-        if (!row) { skipped++; console.error(`Test ${r._id} has no report to put back`); continue; }
-        await ctx.db.patch(r._id, { body: row.body }); await ctx.db.delete(row._id);
-      }
-      else if (r.body !== undefined) { await keepBody(ctx, r._id, r.body); await ctx.db.patch(r._id, { body: undefined }); }
+      if (r.body !== undefined) { if (!back) { await keepBody(ctx, r._id, r.body); await ctx.db.patch(r._id, { body: undefined }); } continue; }
+      const row = await ctx.db.query("bodies").withIndex("by_run", (q) => q.eq("run", r._id)).first();
+      // One without a report stays as it is, for a person to look at. An empty report in its place would hide the loss.
+      if (!row) { lost++; if (names.length < 20) names = [...names, r.uuid]; }
+      else if (back) { await ctx.db.patch(r._id, { body: row.body }); await ctx.db.delete(row._id); }
     }
-    if (!page.isDone) await ctx.scheduler.runAfter(200, internal.runs.apart, { cursor: page.continueCursor, back, skipped });
-    else if (skipped) console.warn(`Done, but ${skipped} ${skipped === 1 ? "test has" : "tests have"} no report and ${skipped === 1 ? "was" : "were"} skipped. reportCheck:all names them.`);
+    if (!page.isDone) await ctx.scheduler.runAfter(200, internal.runs.apart, { cursor: page.continueCursor, back, lost, names });
+    else if (lost) console.warn(`Done, but ${lost} ${lost === 1 ? "test has" : "tests have"} no report: ${names.join(", ")}${lost > names.length ? " and more (see reportCheck:all)" : ""}`);
     else console.log("Done: every report was moved.");
     return null;
   },

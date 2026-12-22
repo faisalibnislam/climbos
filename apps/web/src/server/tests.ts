@@ -324,7 +324,8 @@ async function panelOf(who: Who, id: string, host: string) {
   if (p.host !== host) return bad("This panel belongs to another website.");
   const all = readPeople(p.people);
   if (!all.length) return bad("This panel’s people can’t be read. Retire it and make a new one.");
-  return { id: "panel", name: p.name, people: all, remembers: p.remembers };
+  // Each panel is an audience of its own, so a new one is never compared with the one it replaced.
+  return { id: `panel:${id}`, name: p.name, people: all, remembers: p.remembers };
 }
 /**
  * `resolved` is a subject read already, or a stand-in when only the free checks are wanted; its caller also splits the limit.
@@ -472,10 +473,15 @@ export class AdRun implements Gate {
   constructor(private readonly who: Who & { key?: string }, input: unknown) {
     this.at = { token: who.token, team: who.team, once: createHash("sha256").update(JSON.stringify(who.key ? ["key", who.key] : ["input", input])).digest("hex"), mark: randomUUID() };
   }
-  async ready({ host, tests }: { host: string; tests: number }) {
+  /** `hold` is for how many seconds the place is kept if it isn't released first; the backend's two minutes when left out. */
+  async ready({ host, tests, hold }: { host: string; tests: number; hold?: number }) {
     const { who } = this;
     if (who.chat) return true;
-    const said = await cloud("runs.ready", { ...this.at, host, tests, place: who.place ?? "cloud", signedIn: who.signedIn, key: who.key });
+    const said = await cloud("runs.ready", { ...this.at, host, tests, place: who.place ?? "cloud", signedIn: who.signedIn, key: who.key, ...(hold === undefined ? {} : { hold }) }).catch((e: unknown) => {
+      // It may have been taken with only the answer lost, so `whole` gives it back. The mark keeps that from freeing anyone else's.
+      if (unanswered(e)) this.held = true;
+      throw e;
+    });
     this.held = said.go;
     this.page = said.page;
     return said.go;

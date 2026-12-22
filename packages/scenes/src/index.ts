@@ -13,7 +13,7 @@ export { escape } from "./html.ts";
 export { feedBank, feedPosition } from "./feed.ts";
 export { fillers, type Filler } from "./fillers.ts";
 export { cueAt, cuesOf, framesOf, frameTimes, speechOf, videoInfo, videoRefusal, videoSize, VIDEO_MIMES, type Cue } from "./media.ts";
-export { PAGE_PICTURE, PAGE_PIXELS } from "./page.ts";
+export { PAGE_PICTURE, PAGE_PIXELS, PAGE_WIDTHS } from "./page.ts";
 export { PICTURE, pictureSize, shown, type PictureLimit } from "./picture.ts";
 export { articleScene, feedScene, profileScene, screensScene };
 export { INBOX_OTHERS } from "@climbos/engine";

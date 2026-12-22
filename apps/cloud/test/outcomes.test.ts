@@ -246,7 +246,7 @@ describe("runs.save keeps the counts", () => {
   test("signals and model are stored, a long model name is cut, and counts that can't be right are left out", async () => {
     const t = start(), owner = await join(t, "ann@example.com"), uuid = await typed(t, owner.team), lease = "lease";
     await patch(t, uuid, { lease, leaseUntil: Date.now() + 60_000, status: "running" });
-    const signals = { people: 10, clicked: 4, engaged: 3, acted: 1 };
+    const signals = { people: 10, clicked: 4, engaged: 3, acted: 1, who: { counted: ["p1", "p2"], did: ["p2"] } };
     await t.mutation(i.runs.save, { uuid, by: { lease }, visits: [], signals, model: "m".repeat(100) });
     expect(await runNamed(t, uuid)).toMatchObject({ signals, model: "m".repeat(80) });
     await t.mutation(i.runs.save, { uuid, by: { lease }, visits: [] });

@@ -58,7 +58,7 @@ function cleanHosts(hosts: string[]) {
 const brief = (r: Doc<"runs">, other: string | null, page?: Doc<"runs">) => ({
   uuid: r.uuid, pair: r.pair ?? null, other, status: r.status, date: r.date, score: graded(r) ? r.score! : null, kind: r.kind ?? ("full" as const),
   ...shownPeople(r), relation: r.relation ?? null, retest: Boolean(r.retest), condition: r.condition ?? null, headline: r.headline ?? null,
-  study: r.study ?? null, audience: r.audience?.name ?? null, subject: r.subject ?? null, title: r.title ?? null, page: page ? { status: page.status, done: page.done, visitors: page.visitors } : null,
+  study: r.study ?? null, audience: r.audience?.name ?? null, audienceSet: r.audience?.set ?? null, subject: r.subject ?? null, title: r.title ?? null, page: page ? { status: page.status, done: page.done, visitors: page.visitors } : null,
 });
 
 export const list = internalQuery({

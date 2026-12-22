@@ -3,7 +3,7 @@
 import "server-only";
 import type { Args } from "@climbos/cloud/client";
 import { isPicture, type SubjectFile } from "@climbos/engine";
-import { PAGE_PICTURE, PAGE_PIXELS, pictureSize } from "@climbos/scenes";
+import { PAGE_PICTURE, PAGE_PIXELS, PAGE_WIDTHS, pictureSize } from "@climbos/scenes";
 import { cloud, CloudError } from "./cloud";
 
 const bad = (message: string): never => { throw new CloudError("invalid", message); };
@@ -68,7 +68,7 @@ export async function readFiles(here: Here, files: SubjectFile[]): Promise<Uint8
 
 export const millions = (n: number) => (n / 1_000_000).toLocaleString("en-US", { maximumFractionDigits: 0 });
 /** The width the test server can draw a large picture down to. Its height follows, and no picture is made larger. */
-const DRAWN_WIDTH = 1440;
+const DRAWN_WIDTH = Math.min(...PAGE_WIDTHS);
 /**
  * Refuses a Page test that would play with pictures missing: one that is no picture, one too large on its own, or more than a page shows
  * together, counted at the size the test server draws them. A PDF's pages can't be measured here: the test server counts those. `more` are pictures on their way in, such as a link's.

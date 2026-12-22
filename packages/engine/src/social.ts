@@ -127,6 +127,18 @@ export function bannerVersus(runs: Run[]): { clicked: number[]; people: number }
   return { clicked: finished.map((m) => keep.filter((id) => m.get(id)).length), people: keep.length };
 }
 
+/**
+ * Who counts when versions of an ad, a post or banners are compared, and which of them did what decides it, by person: whoever finished and, in a
+ * feed, had it on their screen. The decision is a like, comment or share for a post, and a click for an ad or a banner. Null for every other kind.
+ */
+export function whoDecided(run: Run): { counted: string[]; did: string[] } | null {
+  const scene = sceneOf(run.setup), post = run.setup.subject?.type === "socialPost", done = completed(run);
+  if (scene !== "feed" && scene !== "article") return null;
+  const early = new Set(done.filter(neverReached).map((v) => v.persona.id)), people = [...new Map(done.map((v) => [v.persona.id, v])).values()].filter((v) => !early.has(v.persona.id));
+  const act = (v: Visit) => (scene === "article" ? bannerActs(v).clicked.length > 0 : post ? engaged(feedActs(v)) : feedActs(v).clicked);
+  return { counted: people.map((v) => v.persona.id), did: people.filter(act).map((v) => v.persona.id) };
+}
+
 export type ProfileActs = { more: boolean; linked: boolean; followed: boolean; messaged: boolean; posts: number };
 export function profileActs(v: Visit): ProfileActs {
   const paths = pathsOf(v), on = (page: string) => paths.includes(page);

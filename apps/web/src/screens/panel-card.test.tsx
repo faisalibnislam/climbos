@@ -78,6 +78,9 @@ describe("New test", () => {
     expect(out).not.toMatch(/Quick check|aria-label="Who visits"|aria-label="Number of visitors"|aria-label="Confirm findings"/);
     expect(s).toContain("20 from Regulars");
     expect(s).not.toContain("know what is being tested");
+    at.answers["panels.ofHost"] = { ...PANEL, tests: 0, last: null };
+    expect(text(page())).toContain(`The 20 people of Regulars. They will remember this one in later tests of ${HOST}.`);
+    expect(text(page())).not.toContain("They remember the earlier tests");
   });
   test("says that noticing an ad, a post or a banner can’t be compared with a first test", () => {
     at.answers["panels.ofHost"] = PANEL;
@@ -133,12 +136,22 @@ describe("what changed, on a report", () => {
     expect(out).toContain('href="/app/tests/old"');
     expect(out).toContain(".rf-table{");
   });
-  test("the first test says so, and a test without a panel shows nothing", () => {
+  test("a test with none before it says so, and a test without a panel shows nothing", () => {
     at.answers["panels.previous"] = null;
-    expect(text(shown(before))).toContain("This is the panel’s first test of this kind. The next one shows what changed.");
+    expect(text(shown(before))).toContain("There is no earlier test of this kind to compare with.");
     at.asked.length = 0;
     expect(shown(run([visit(1, {})]))).toBe("");
     expect(at.asked).toEqual([]);
+  });
+  test("a test with a trial condition isn’t compared, and nothing is looked up for it", () => {
+    at.asked.length = 0;
+    expect(text(shown({ ...after, setup: { ...after.setup, condition: "slow" } }))).toContain("A test with a trial condition isn’t compared with others.");
+    expect(at.asked).toEqual([]);
+  });
+  test("an ad nobody noticed both times says that", () => {
+    const ad = (r: Run): Run => ({ ...r, setup: { ...r.setup, subject: { type: "socialAd", title: "Pots", files: [], fields: {} } } });
+    Object.assign(at.answers, { "panels.previous": "old", "runs.get": stored(ad(run([visit(9, {})], {}))) });
+    expect(text(shown(ad(after)))).toContain("Nobody noticed it both times, so there is nothing to compare.");
   });
   test("says so when nobody finished both", () => {
     Object.assign(at.answers, { "panels.previous": "old", "runs.get": stored(run([visit(9, {})], {})) });

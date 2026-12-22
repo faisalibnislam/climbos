@@ -282,6 +282,14 @@ describe("the panel's earlier tests", () => {
     expect(await t.query(i.panels.ofHost, { ...ann, host: HOST })).toMatchObject({ tests: 3 });
     expect(await code(before(one))).toBe("not_found");
   });
+  test("a test with a trial condition is never compared, whichever of the two came first", async () => {
+    const t = start(), ann = await join(t, "ann@x.test"), panel = await make(t, ann), before = (uuid: string) => t.query(i.panels.previous, { ...ann, uuid }), slow = { condition: "slow" };
+    const first = await play(t, ann, panel, undefined, slow), one = await play(t, ann, panel), hard = await play(t, ann, panel, undefined, slow), two = await play(t, ann, panel);
+    expect(await before(first)).toBeNull();
+    expect(await before(one)).toBeNull(); // only a trial came before it
+    expect(await before(hard)).toBeNull(); // it is a trial itself
+    expect(await before(two)).toBe(one); // the trial in between is passed over
+  });
   test("large reports never add up to more than one query may read", async () => {
     const t = start(), ann = await join(t, "ann@x.test"), panel = await make(t, ann), body = JSON.stringify({ pad: "x".repeat(600_000) });
     const finished = (uuid: string): Omit<Doc<"runs">, "_id" | "_creationTime"> => ({ team: ann.team, uuid, panel, host: HOST, body, status: "finished", visitors: 5, done: 5, charged: 0, held: 0, limit: DOLLAR, attempts: 0, place: "cloud", source: "web", subject: "page", date: 1, updatedAt: 1 });

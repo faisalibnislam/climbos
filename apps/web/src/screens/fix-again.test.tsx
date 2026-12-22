@@ -8,7 +8,7 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
 vi.mock("./app", async (orig) => ({ ...(await orig<typeof import("./app")>()), useApp: () => ({ team: "t", role: app.role }) }));
 vi.mock("@/lib/call", async (orig) => ({ ...(await orig<typeof import("@/lib/call")>()), useData: () => ({ data: undefined }), call: vi.fn(), refresh: vi.fn() }));
 
-const { FixAgainButton, FixAgainFooter, FixAgainView, optionTrouble, startComparison, startable, STUCK_AFTER, written } = await import("./fix-again");
+const { FixAgainButton, FixAgainFooter, FixAgainView, optionTrouble, startComparison, startable, STUCK_AFTER, written } = await import("./fix-again"), { askOrWait } = await import("./fix-again-sheet"), { Problem } = await import("@/lib/call");
 const { call } = await import("@/lib/call");
 const { pairHtml, pairName, SideProgress, sideName } = await import("./pair");
 const example = (await import("@climbos/engine/shared/examples.json", { with: { type: "json" } })).default as unknown as { run: Run };
@@ -35,14 +35,37 @@ describe("the button on a finding", () => {
   });
 });
 
-const got = { original: { subject: "Newsletter #12", preview: "Hello again" }, options: [{ subject: "Spring jackets are in", preview: "Three new jackets", why: "Says what is inside." }, { subject: "Boots you asked for", preview: "And two new jackets", why: "Answers what readers asked." }], people: 5, estimate: 1.2, limit: { each: 1.7, total: 5.1, low: false } };
+const got = { original: { subject: "Newsletter #12", preview: "Hello again" }, options: [{ subject: "Spring jackets are in", preview: "Three new jackets", why: "Says what is inside." }, { subject: "Boots you asked for", preview: "And two new jackets", why: "Answers what readers asked." }], people: 5, estimate: 1.2, limit: { each: 1.7, total: 5.1, low: false }, set: "s1", kept: false, more: 0.12 };
 const drafts = got.options.map(({ subject, preview }) => ({ subject, preview }));
 type View = Parameters<typeof FixAgainView>[0];
 /** The dialog's body and its footer, as the dialog shows them. */
 const view = (over: Partial<View> = {}) => {
-  const p: View = { part: "subject", got, drafts, edit: () => {}, busy: false, ...over };
+  const p: View = { part: "subject", got, drafts, edit: () => {}, busy: false, writeMore: () => {}, ...over };
   return renderToStaticMarkup(<><FixAgainView {...p} /><FixAgainFooter ready={startable(p.got, p.drafts, p.part)} busy={false} failed={false} onCancel={() => {}} onRetry={() => {}} /></>);
 };
+test("options written before can be replaced, and the price is said", () => {
+  expect(view()).not.toContain("Write two more");
+  const html = view({ got: { ...got, kept: true } }).replace(/<!-- -->/g, "");
+  expect(html).toContain("Write two more");
+  expect(html).toContain("Costs up to $0.12 of credit and replaces these two.");
+});
+
+describe("a press while the options are still being written", () => {
+  const writing = () => new Problem("writing", "climbOS is still writing these. Try again in a moment.");
+  test("waits, says so once it is known, and gets them without asking for a new writing", async () => {
+    const asked: boolean[] = [], told = vi.fn();
+    const got = await askOrWait(async (wait) => { asked.push(wait); if (asked.length < 3) throw writing(); return "options"; }, new AbortController().signal, told, 1);
+    expect([got, asked]).toEqual(["options", [false, true, true]]);
+    expect(told).toHaveBeenCalled();
+  });
+  test("any other problem is said, and closing the dialog ends the wait", async () => {
+    await expect(askOrWait(async () => { throw new Problem("credit", "No credit."); }, new AbortController().signal, () => {}, 1)).rejects.toThrow("No credit.");
+    const closed = new AbortController(), ask = vi.fn(async () => { throw writing(); });
+    await expect(askOrWait(ask, closed.signal, () => closed.abort(), 1)).rejects.toThrow();
+    expect(ask).toHaveBeenCalledTimes(1);
+  });
+});
+
 /** The Start button's markup. */
 const start = (html: string) => (/<button[^>]*\sdisabled=""[^>]*>Start(ing…)?<\/button>/.test(html) ? "disabled" : html.includes(">Start</button>") ? "enabled" : "");
 

@@ -5,21 +5,21 @@ import { internal } from "./_generated/api";
 import { internalAction, internalQuery } from "./_generated/server";
 import { sha256 } from "./lib";
 
-const cursor = v.union(v.string(), v.null()), OVER = ["finished", "failed", "interrupted"], NAMES = 100;
-const newer = v.object({ panel: v.number(), engaged: v.number(), removedAt: v.number(), engagementRate: v.number() });
+const cursor = v.union(v.string(), v.null()), NAMES = 100;
+const newer = v.object({ panel: v.number(), engaged: v.number(), who: v.number(), mark: v.number(), removedAt: v.number(), engagementRate: v.number() });
 const part = v.object({
   runs: v.number(), /** Tests that hold their report themselves. */ held: v.number(), bodies: v.number(),
   /** Tests without a report, or with more than one, by uuid; reports without a test, by id. */ none: v.array(v.string()), two: v.array(v.string()), orphans: v.array(v.string()),
-  /** "uuid hash" of each test that is over: a running one's report still changes. */ hashes: v.array(v.string()),
+  /** "uuid status hash" of each test but the running ones, whose reports still change. */ hashes: v.array(v.string()),
   /** Rows with something the code from before phase 4 refuses to store. */ newer, next: cursor,
 });
 
 /** A few rows of one table at a time: a test's report can be 0.7 MB. */
 export const some = internalQuery({
-  args: { of: v.union(v.literal("runs"), v.literal("bodies"), v.literal("projects"), v.literal("outcomes")), cursor },
+  args: { of: v.union(v.literal("runs"), v.literal("bodies"), v.literal("projects"), v.literal("outcomes"), v.literal("limits")), cursor },
   returns: part,
   handler: async (ctx, { of, cursor }) => {
-    const found = { runs: 0, held: 0, bodies: 0, none: [] as string[], two: [] as string[], orphans: [] as string[], hashes: [] as string[], newer: { panel: 0, engaged: 0, removedAt: 0, engagementRate: 0 } };
+    const found = { runs: 0, held: 0, bodies: 0, none: [] as string[], two: [] as string[], orphans: [] as string[], hashes: [] as string[], newer: { panel: 0, engaged: 0, who: 0, mark: 0, removedAt: 0, engagementRate: 0 } };
     const on = (p: { isDone: boolean; continueCursor: string }) => ({ ...found, next: p.isDone ? null : p.continueCursor });
     if (of === "runs") {
       const page = await ctx.db.query("runs").paginate({ cursor, numItems: 5 });
@@ -29,8 +29,9 @@ export const some = internalQuery({
         if (r.body !== undefined) found.held++;
         if (r.panel) found.newer.panel++;
         if (r.signals?.engaged !== undefined) found.newer.engaged++;
+        if (r.signals?.who) found.newer.who++;
         if (all.length !== 1) found[all.length ? "two" : "none"].push(r.uuid);
-        else if (OVER.includes(r.status)) found.hashes.push(`${r.uuid} ${await sha256(all[0]!)}`);
+        else if (r.status !== "running") found.hashes.push(`${r.uuid} ${r.status} ${await sha256(all[0]!)}`);
       }
       return on(page);
     }
@@ -44,8 +45,13 @@ export const some = internalQuery({
       found.newer.removedAt = page.page.filter((p) => p.removedAt !== undefined).length;
       return on(page);
     }
+    if (of === "limits") {
+      const page = await ctx.db.query("limits").paginate({ cursor, numItems: 100 });
+      found.newer.mark = page.page.filter((l) => l.mark !== undefined).length;
+      return on(page);
+    }
     const page = await ctx.db.query("outcomes").paginate({ cursor, numItems: 200 });
-    for (const o of page.page) { if (o.measure === "engagementRate") found.newer.engagementRate++; if (o.sides?.some((s) => s.signals?.engaged !== undefined)) found.newer.engaged++; }
+    for (const o of page.page) { if (o.measure === "engagementRate") found.newer.engagementRate++; if (o.sides?.some((s) => s.signals?.engaged !== undefined)) found.newer.engaged++; if (o.sides?.some((s) => s.signals?.who)) found.newer.who++; }
     return on(page);
   },
 });
@@ -56,17 +62,17 @@ export const all = internalAction({
   returns: v.object({
     runs: v.number(), held: v.number(), bodies: v.number(), none: v.number(), two: v.number(), orphans: v.number(), /** The first 100 of those last three. */ names: v.array(v.string()),
     /** Every report is on a row of its own, one for each test. */ ready: v.boolean(), newer,
-    /** One line for each test that is over, by uuid. One text, because Convex limits how long a list can be. */ hashes: v.string(),
+    /** One line for each test that isn't running, by uuid. One text, because Convex limits how long a list can be. */ hashes: v.string(),
   }),
   handler: async (ctx) => {
-    const sum = { runs: 0, held: 0, bodies: 0, none: 0, two: 0, orphans: 0 }, more = { panel: 0, engaged: 0, removedAt: 0, engagementRate: 0 }, names: string[] = [], hashes: string[] = [];
-    for (const of of ["runs", "bodies", "projects", "outcomes"] as const) {
+    const sum = { runs: 0, held: 0, bodies: 0, none: 0, two: 0, orphans: 0 }, more = { panel: 0, engaged: 0, who: 0, mark: 0, removedAt: 0, engagementRate: 0 }, names: string[] = [], hashes: string[] = [];
+    for (const of of ["runs", "bodies", "projects", "outcomes", "limits"] as const) {
       let cursor: string | null = null;
       do {
         const p: typeof part.type = await ctx.runQuery(internal.reportCheck.some, { of, cursor });
         sum.runs += p.runs; sum.held += p.held; sum.bodies += p.bodies;
         for (const k of ["none", "two", "orphans"] as const) { sum[k] += p[k].length; names.push(...p[k].map((x) => `${k} ${x}`)); }
-        for (const k of ["panel", "engaged", "removedAt", "engagementRate"] as const) more[k] += p.newer[k];
+        for (const k of ["panel", "engaged", "who", "mark", "removedAt", "engagementRate"] as const) more[k] += p.newer[k];
         hashes.push(...p.hashes);
         cursor = p.next;
       } while (cursor);

@@ -176,3 +176,29 @@ The final fix wave took most of these; what was done is in the change log of HAN
 - Minor (final wave): afterStart keeps the other types' drafts (drop stopUploads there); new-test-email.tsx:92 fills subject and sender even if the type was switched while the .eml was read; the landing note names the menu option as it is called ("climbOS").
 - Minor (final wave): runs.release matches a random mark in the row, so a hung start can't free a second one; someone who clicked a sitelink is told so; rewrite-ad's claim list adds "no call-out", "within the hour", "Gas Safe" and "free" in German, French, Spanish, Italian and Dutch; closing the dialog while options are written keeps what was paid for.
 - Final review (fable, a595): no Critical; With fixes. The list is final-fixes.md (17 items, one implementer). Left for later as the reviewer lists, except:
+
+## Phase 4: social, panels
+
+- Ruling: photo hashtags: over 30 fails, over 5 only warns ("Fewer usually works better, and some accounts may be limited to 5"), since sources disagree. Cost if wrong: one mild warning. Goes to Task 3.
+- Ruling for Task 5: the feed also shows at least two made-up sponsored posts from other businesses, as rich as the tested one, or a lone "Sponsored" post gives itself away. Cost if wrong: slightly more filler to write.
+- Ruling for Task 3: a short post over 280 characters only warns until the limit is confirmed on the network's own page.
+- Ruling: page tests are live, and long full-page screenshots and 48 MP photos are ordinary there. Their limit is 30,000 px a side and 64 million pixels, not 8,000 and 40. Social and banner pictures keep the plan's limit. Cost if wrong: more memory per page picture on the runner.
+- Ruling: the row says "Opened a message", not "Sent a message", because the scene never sends one. Task 3's agent changes it in passing.
+- Ruling: a picture under 600 px warns, and only fails under 200 px, because 600 is climbOS's own line. Goes to Task 3's fix round.
+- Ruling: every scene serves a picture under the type its bytes show, never SVG or HTML. This overrides "first bytes are the type it claims". Cost if wrong: a mislabelled picture is shown.
+- Ruling: pages cap all pictures together at 128 million pixels. Cost if wrong: a very heavy page loses its last pictures.
+- Ruling: memories copied into a later test stay with that test and go when it is deleted. Cost if wrong: one sentence from a deleted test survives in a later one.
+- Ruling: deleting a website removes its panel. Own review after this.
+- Ruling: "Did something with it" and "Did nothing with it" replace "Stopped on it" and "Scrolled past"; honest about what is known. Cost if wrong: plainer words than the plan's.
+- Ruling: made-up posts answer every tap like the tested one. Cost if wrong: more scene pages.
+- Ruling: the runner shrinks Page pictures wider than 2,560 px with sharp, instead of refusing or dropping them. Replaces the 128-million start check. Cost if wrong: a very detailed picture loses fine detail nobody sees at page width.
+- Ruling: run runs:apart right after the Convex deploy, once claims are checked and a rehearsal on the local backend passed. Cost if wrong: `"back": true` undoes it; it must run before any rollback to older Convex code.
+- Ruling: put live alone, ahead of phase 4: a broken live feature, a tested 37-line change. Cost if wrong: revert one commit.
+- Ruling: when a page's pictures don't fit at 2,560 px, shrink to 1,920, then 1,440, and only then refuse. Cost if wrong: softer screenshots on very heavy pages.
+- Ruling: for ads, posts and banners a returning panel's noticing is left out of the before-and-after figures, with one sentence why. Cost if wrong: one figure fewer.
+- Ruling: people who left before the post was on screen are named as such and say nothing about the post; on screen means about 40 px. Cost if wrong: a softer headline on feeds many leave early.
+- Ruling: price opinions ("can't afford", "too expensive", "my budget") stay in memories; statements of income go. Cost if wrong: a hint of means in a memory.
+- Ruling: the same-people rule decides everywhere for social kinds; older rows keep today's rule.
+- Ruling: the hold in runs.ready gets an optional length, longer than the writing can take and released when it ends; writing goes back to 240 s; email rewrites use the same hold and keep their options (live fault: two presses pay twice). Cost if wrong: after a crash a person waits up to 5 minutes to ask again. Fix round 2: abcaa.
+- Ruling: projects.tests returns the audience set, so the Compare tab doesn't mix a new panel with an old one (a4bd).
+- Ruling: Mac 1.7.4 ships once, with phase 3 and 4 — the changelog already combines them; cost: search ad tests can't play on This Mac until then (the cloud plays them).

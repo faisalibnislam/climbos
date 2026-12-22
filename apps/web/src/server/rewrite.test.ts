@@ -1,6 +1,6 @@
 // Fix and test again: climbOS writes two subject lines for a subject-line finding, then tests them beside the original with the same people.
 // A fake brain answers; nothing here reaches Claude, the cloud or the internet.
-import { beforeEach, describe, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import type { Block, Brain, Finding, Reply, Request, Run, Setup } from "@climbos/engine";
 
 vi.mock("server-only", () => ({}));
@@ -45,6 +45,9 @@ const input = (over: Partial<Parameters<typeof writeSubjects>[2]> = {}): Paramet
   subject: "Newsletter #12", preview: "Hello again", text: `Our spring range is in: 3 new jackets and the walking boots you asked for. ${"More about the shop. ".repeat(400)}`,
   finding: finding("subject"), quotes: ["I had no idea what this email was about."], audience: "Everyday shoppers", ...over,
 });
+
+const places = new Map<string, { until: number; mark: unknown }>(), pages = new Map<string, { text: string; until: number }>();
+let loseReady = false;
 
 describe("writing two subject lines", () => {
   test("two good options come back as given, from one request with the rules and the email", async () => {
@@ -162,11 +165,23 @@ const created: (Record<string, unknown> & { status: string })[] = [];
 let deleted: string[] = [];
 beforeEach(() => {
   stored = newsletter(); role = "member"; limitOf = 5 * DOLLAR; created.length = 0; deleted = []; charged.acts.length = 0;
+  places.clear(); pages.clear(); loseReady = false;
   vi.mocked(cloud).mockImplementation((async (name: string, args: Record<string, unknown>) => {
     if (name === "teams.get") return { role, use, pays: "credit", defaults: { spendLimit: 20 * DOLLAR, visitorCount: 5, parallel: 2 }, models: false };
     if (name === "models.ofTeam") return { team: "team1", use };
     if (name === "runs.get" && deleted.includes(String(args.uuid))) throw new CloudError("not_found", "That test doesn’t exist.");
     if (name === "runs.get") return { status: "finished", host: "shop.example.com", place: "cloud", limit: limitOf, folder: null, body: JSON.stringify({ ...stored, visits: [] }), visits: stored.visits.map((v) => ({ visit: v.id, body: JSON.stringify(v) })) };
+    // As the backend does: a place is held for as long as was asked, and only by who took it.
+    const once = String(args.once), place = places.get(once);
+    if (name === "runs.ready") {
+      if (place && place.until > Date.now()) throw new CloudError("slow_down", "This test is already starting. Look for it in your tests, or try again in two minutes.");
+      places.set(once, { until: Date.now() + (Number(args.hold) || 120) * 1000, mark: args.mark });
+      if (loseReady) { loseReady = false; throw new CloudError("offline", "climbOS couldn’t be reached. Try again in a minute."); }
+      const page = pages.get(once);
+      return { go: true, page: page && page.until > Date.now() ? page.text : null };
+    }
+    if (name === "runs.keepPage") { pages.set(once, { text: String(args.page), until: Date.now() + 30 * 60_000 }); return null; }
+    if (name === "runs.release") { if (place?.mark === args.mark) places.delete(once); return null; }
     // As the backend does: one test per key.
     if (name === "runs.create") {
       const old = args.key === undefined ? undefined : created.find((c) => c.key === args.key);
@@ -322,8 +337,8 @@ describe("asking for the options", () => {
     expect(both.limit.each).toBeGreaterThanOrEqual(side * 1.25);
     expect(both.limit.total).toBeCloseTo(both.limit.each * 3, 10);
     expect(both.limit.low).toBe(false);
-    charged.brain = new Fake([two(option("Spring jackets are in"), option("Act now")), two(option("Buy now"), option("Click here"))]);
-    const one = await subjectOptions({ token: "t", team: "team1" as never }, "r1", "F1", signal);
+    charged.brain = new Fake([two(option("Two jackets for spring"), option("Act now")), two(option("Buy now"), option("Click here"))]);
+    const one = await subjectOptions({ token: "t", team: "team1" as never }, "r1", "F1", signal, both.set);
     expect(one.options).toHaveLength(1);
     expect(one.limit.each).toBe(Math.ceil(Math.max(2.5, side * 1.25) * 100 - 1e-9) / 100);
     expect(one.limit.total).toBeCloseTo(one.limit.each * 2, 10);
@@ -354,6 +369,84 @@ describe("asking for the options", () => {
     expect(await failure(subjectOptions({ token: "t", team: "team1" as never }, "r1", "F1", signal))).toMatch(/subject line/);
     expect(brain.asked).toHaveLength(0);
     expect(charged.acts).toHaveLength(0);
+  });
+});
+
+describe("paying once for subject lines", () => {
+  const me = { token: "t", team: "team1" as never }, A = option("Spring jackets are in"), B = option("Boots you asked for"), C = option("Three jackets, one pair of boots"), D = option("Walk into spring");
+  const ask = (fresh?: string, wait?: boolean) => subjectOptions(me, "r1", "F1", signal, fresh, wait);
+  /** A brain that answers only when told to. */
+  const slow = () => { let answer = () => {}; const brain = new Fake([two(A, B)]), now = brain.send.bind(brain), gate = new Promise<void>((go) => { answer = go; }); brain.send = async (r) => { const reply = await now(r); await gate; return reply; }; charged.brain = brain; return { brain, answer }; };
+  afterEach(() => { vi.useRealTimers(); });
+
+  test("two presses at once pay once, and the second gets the same options when they are ready", async () => {
+    const { brain, answer } = slow(), first = ask();
+    await vi.waitFor(() => expect(brain.asked).toHaveLength(1));
+    expect(await codeOf(ask())).toBe("writing");
+    expect(await failure(ask(undefined, true))).toMatch(/still writing these/);
+    answer();
+    const got = await first;
+    expect(got.kept).toBe(false);
+    expect(await ask(undefined, true)).toEqual({ ...got, kept: true });
+    expect(brain.asked).toHaveLength(1);
+    expect(places.size).toBe(0);
+  });
+  test("a press after three minutes, while the first is still writing, is refused", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const { brain, answer } = slow(), first = ask();
+    await vi.waitFor(() => expect(brain.asked).toHaveLength(1));
+    vi.setSystemTime(Date.now() + 180_000);
+    expect(await codeOf(ask())).toBe("writing");
+    answer(); await first;
+    expect(brain.asked).toHaveLength(1);
+  });
+  test("a lost answer comes back without paying for half an hour, and closing the dialog doesn't lose what was paid for", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const { brain, answer } = slow(), closed = new AbortController(), first = subjectOptions(me, "r1", "F1", closed.signal);
+    await vi.waitFor(() => expect(brain.asked).toHaveLength(1));
+    closed.abort(); answer(); await first;
+    vi.setSystemTime(Date.now() + 29 * 60_000);
+    expect((await ask()).options).toEqual([A, B]);
+    expect(brain.asked).toHaveLength(1);
+    vi.setSystemTime(Date.now() + 2 * 60_000);
+    charged.brain = new Fake([two(C, D)]);
+    expect((await ask()).options).toEqual([C, D]);
+  });
+  test("others are paid for on purpose, take another approach, and replace only the set they were asked for", async () => {
+    const brain = new Fake([two(A, B), two(A, C), two(D, C)]);
+    charged.brain = brain;
+    const got = await ask();
+    expect(got.more).toBeGreaterThan(0);
+    expect((await ask(got.set)).options).toEqual([C, D]);
+    expect(userText(brain.asked[0]!)).not.toContain("Written before");
+    expect(userText(brain.asked[1]!)).toContain("Written before, so take other approaches than these:\n- Spring jackets are in");
+    expect((await ask(got.set)).options).toEqual([C, D]);
+    expect(brain.asked).toHaveLength(3);
+  });
+  test("a failure frees the place at once, and one that only waits never pays", async () => {
+    charged.brain = new Fake([]);
+    expect(await failure(ask())).toBe("asked too often");
+    expect(places.size).toBe(0);
+    const brain = new Fake([two(A, B)]);
+    charged.brain = brain;
+    expect(await failure(ask(undefined, true))).toBe("climbOS didn’t finish writing these. Try again.");
+    expect(brain.asked).toHaveLength(0);
+    expect(places.size).toBe(0);
+    expect((await ask()).options).toEqual([A, B]);
+  });
+  test("a place whose answer was lost is given back, and one that crashed frees itself after five minutes", async () => {
+    loseReady = true;
+    expect(await codeOf(ask())).toBe("offline");
+    expect(places.size).toBe(0);
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const { brain } = slow();
+    void ask();
+    await vi.waitFor(() => expect(brain.asked).toHaveLength(1));
+    vi.setSystemTime(Date.now() + 299_000);
+    expect(await codeOf(ask())).toBe("writing");
+    vi.setSystemTime(Date.now() + 2_000);
+    charged.brain = new Fake([two(C, D)]);
+    expect((await ask()).options).toEqual([C, D]);
   });
 });
 

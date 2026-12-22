@@ -106,7 +106,7 @@ export const retire = internalMutation({
   },
 });
 
-/** The panel's finished test of the same type before this one, to say what changed. It looks at the newest 50. */
+/** The panel's finished test of the same type before this one, to say what changed. It looks at the newest 50. A test with a trial condition is never compared, in either place. */
 export const previous = internalQuery({
   args: { token: v.string(), team: v.id("teams"), uuid: v.string() },
   returns: v.union(v.string(), v.null()),
@@ -114,8 +114,8 @@ export const previous = internalQuery({
     const { team } = await caller(ctx, args.token, args.team, "runs:read");
     const run = await ctx.db.query("runs").withIndex("by_uuid", (q) => q.eq("uuid", args.uuid)).unique();
     if (!run || run.team !== team._id || run.deletedAt) fail("not_found", "That report doesn’t exist.");
-    if (!run.panel) return null;
-    for await (const old of testsOf(ctx, run.panel, 50, run._creationTime)) if (finished(old) && old.subject === run.subject) return old.uuid;
+    if (!run.panel || run.condition) return null;
+    for await (const old of testsOf(ctx, run.panel, 50, run._creationTime)) if (finished(old) && !old.condition && old.subject === run.subject) return old.uuid;
     return null;
   },
 });
