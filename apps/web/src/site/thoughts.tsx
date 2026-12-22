@@ -9,7 +9,7 @@ export type SceneId = keyof typeof scenes;
 type Pin = { who: string; age: number; job: string; face: string; say: string; mood: string; x: number; y: number; w?: number; h?: number };
 /** Where each note sits on a wide screen, as a share of the picture. It hangs beside what it is about, never over it. */
 const NOTES: Record<SceneId, [number, number][]> = {
-  website: [[36, 55], [35, 36], [73, 12]], inbox: [[78, 39]], email: [[2, 66], [80, 44]], "search-ad": [[79, 40]], "social-post": [[80, 10], [80, 74]],
+  website: [[4, 67], [35, 36], [73, 12]], inbox: [[78, 39]], email: [[2, 66], [80, 44]], "search-ad": [[79, 40]], "social-post": [[80, 10], [80, 74]],
   deck: [[56, 54], [54, 76]], "app-listing": [[62, 38], [62, 14]], "ai-answer": [[52, 46]],
 };
 const RING: Record<string, string> = { good: "border-leaf", unsure: "border-amber", bad: "border-red" }, MOOD: Record<string, string> = { good: "Liked it", unsure: "Wasn’t sure", bad: "Put off" };
