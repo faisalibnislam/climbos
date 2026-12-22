@@ -22,6 +22,7 @@ import type * as checks from "../checks.js";
 import type * as comments from "../comments.js";
 import type * as credits from "../credits.js";
 import type * as crons from "../crons.js";
+import type * as cut from "../cut.js";
 import type * as digest from "../digest.js";
 import type * as fixes from "../fixes.js";
 import type * as folders from "../folders.js";
@@ -83,6 +84,7 @@ declare const fullApi: ApiFromModules<{
   comments: typeof comments;
   credits: typeof credits;
   crons: typeof crons;
+  cut: typeof cut;
   digest: typeof digest;
   fixes: typeof fixes;
   folders: typeof folders;
