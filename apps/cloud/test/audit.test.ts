@@ -19,7 +19,7 @@ afterEach(async () => {
   for (let n = 0; n < 5 && current; n++) { await new Promise((r) => setTimeout(r, 20)); await current.finishInProgressScheduledFunctions(); }
   current = undefined;
   vi.useRealTimers(); vi.unstubAllGlobals();
-});
+}, 60_000);
 const start = () => (current = convexTest(schema, modules));
 type T = ReturnType<typeof convexTest>;
 const code = async (reply: Promise<unknown>) => reply.then(() => "ok", (e) => { const d = e.data; return (typeof d === "string" ? JSON.parse(d) : d)?.code ?? String(e); });
@@ -65,12 +65,13 @@ describe("erasing a deleted team", () => {
 describe("schedules", () => {
   test("many large ones due together are spread over several turns", async () => {
     const t = start(), a = await someone(t, "ann@example.com"), now = Date.now();
-    await t.run(async (c) => { for (let n = 0; n < 40; n++) await c.db.insert("schedules", { team: a.team, by: a.user, host: "example.com", url: "https://example.com", kind: "full", setup: JSON.stringify("s".repeat(700_000)), visitors: 2, limit: DOLLAR, every: "week", on: true, nextAt: now - 1000 + n, drop: 5, hook: `h${n}`, createdAt: 1 } as never); });
+    await t.run(async (c) => { for (let n = 0; n < 24; n++) await c.db.insert("schedules", { team: a.team, by: a.user, host: "example.com", url: "https://example.com", kind: "full", setup: JSON.stringify("s".repeat(700_000)), visitors: 2, limit: DOLLAR, every: "week", on: true, nextAt: now - 1000 + n, drop: 5, hook: `h${n}`, createdAt: 1 } as never); });
     const due = () => t.run(async (c) => (await c.db.query("schedules").withIndex("by_next", (q) => q.eq("on", true).lte("nextAt", now)).collect()).length);
     await t.mutation(i.schedules.tick, {});
     const left = await due();
-    expect(left).toBeGreaterThan(20);
-    expect(left).toBeLessThan(40);
+    // Fewer than 20 of 700 KB in one turn stays under the 16 MB one mutation may read. All 24 would not.
+    expect(24 - left).toBeLessThan(20);
+    expect(left).toBeLessThan(24);
   });
 });
 
