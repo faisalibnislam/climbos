@@ -3,10 +3,11 @@
 // The form for newsletters and cold emails is in new-test-email.tsx, the one for search ads in new-test-ad.tsx.
 // Files upload as soon as they are added (lib/uploads.ts), so Start only waits for the ones still on their way.
 import { cut } from "@climbos/cloud/cut";
-import { KINDS, linesOf, webAddress, type Setup, type SubjectType } from "@climbos/engine";
+import { isDocument, KINDS, linesOf, webAddress, type Persona, type Setup, type SubjectType } from "@climbos/engine";
 import { useRef } from "react";
 import { sceneOf, socialAgain, socialStart, type SocialStart } from "@/lib/social-draft";
 import { refuseFile, TYPE_GROUPS, typeLook } from "@/lib/test-types";
+import { docAgain, docStart, hasDocForm } from "@/lib/doc-draft";
 import { canRetry, stopUploads } from "@/lib/uploads";
 import { FileDrop } from "@/ui/file-drop";
 import { Card, cx, Field, Icon, Row, Switch, TextArea, tileStep } from "@/ui/kit";
@@ -16,9 +17,10 @@ export { refuseFile };
 
 /**
  * What the Mac app says of itself. `pages` is set only by builds whose helper plays Page tests, `emails` by those that play newsletters
- * and cold emails, `ads` by those that play search ads, `social` by those that play social ads, posts, banners, profiles and prototypes, `confirm` by those that play the second group that confirms findings.
+ * and cold emails, `ads` by those that play search ads, `social` by those that play social ads, posts, banners, profiles and prototypes, `docs` by those that play the document tests,
+ * `screenReader` by those that play people who use a screen reader, `confirm` by those that play the second group that confirms findings.
  */
-export type MacInfo = { version?: string; pages?: boolean; emails?: boolean; ads?: boolean; social?: boolean; confirm?: boolean; panels?: boolean } | null | undefined;
+export type MacInfo = { version?: string; pages?: boolean; emails?: boolean; ads?: boolean; social?: boolean; docs?: boolean; screenReader?: boolean; confirm?: boolean; panels?: boolean } | null | undefined;
 /** Whether the Mac app plays Page tests, on this Mac or with a chat app. Only its own word counts: missing, older or still asking is no. */
 export const macPlaysPages = (info: MacInfo) => info?.pages === true;
 /** Whether the Mac app plays newsletter and cold email tests, in the same way. */
@@ -27,6 +29,12 @@ export const macPlaysEmails = (info: MacInfo) => info?.emails === true;
 export const macPlaysAds = (info: MacInfo) => info?.ads === true;
 /** Whether the Mac app plays social ad, social post, banner, profile and prototype tests, in the same way. */
 export const macPlaysSocial = (info: MacInfo) => info?.social === true;
+/** Whether the Mac app plays deck, proposal, one-pager, press release and job post tests, in the same way. */
+export const macPlaysDocs = (info: MacInfo) => info?.docs === true;
+/** Why the Mac app can't play these people, or null: an older one shows someone who uses a screen reader the page as a picture. */
+export const macUnheard = (info: MacInfo, people: Persona[]) => (info?.screenReader !== true && people.some((p) => p.need === "screenReader") ? "Update the climbOS app to play people who use a screen reader here." : null);
+/** What the Mac app said it plays, as every way to start a test on it passes on. The server refuses what is missing. */
+export const macSays = (info: MacInfo) => ({ macPages: macPlaysPages(info), macEmails: macPlaysEmails(info), macAds: macPlaysAds(info), macSocial: macPlaysSocial(info), macDocs: macPlaysDocs(info), macScreenReader: info?.screenReader === true });
 /** Whether the Mac app plays the second group that confirms a test's findings. 1.7.2 and older ignore it. */
 export const macPlaysConfirm = (info: MacInfo) => info?.confirm === true;
 /** Whether the Mac app said its helper plays panel tests. */
@@ -37,6 +45,8 @@ export const offersConfirm = (here: boolean, info: MacInfo) => !here || macPlays
 export function macPlays(type: SubjectType, info: MacInfo): boolean {
   if (type === "website") return true;
   if (type === "page") return macPlaysPages(info);
+  // Before the scenes and the inbox: a document has one of those too.
+  if (isDocument(type)) return macPlaysDocs(info);
   if (KINDS[type]?.serp) return macPlaysAds(info);
   if (sceneOf(type)) return macPlaysSocial(info);
   return KINDS[type]?.inbox ? macPlaysEmails(info) : false;
@@ -146,6 +156,7 @@ export function subjectStart(d: Draft & { subject: DraftSubject }): SubjectStart
     return { url: d.address, quick: d.kind === "quick" || undefined, subject: { type: s.type, title: cut(s.title.trim(), 200), ...(text ? { text } : {}), ...(link ? { link } : {}), files, fields: fieldsOf(s, text) } };
   }
   if (sceneOf(s.type)) return socialStart(d);
+  if (hasDocForm(s.type)) return docStart(d);
   if (KINDS[s.type]?.serp) return { url: d.address, quick: d.kind === "quick" || undefined, landing: d.landing || undefined, subject: { type: s.type, title: cut(s.title.trim(), 200), files: [], fields: adFieldsOf(s) } };
   return { url: d.address, quick: d.kind === "quick" || undefined, subject: { type: s.type, title: titleOf(s), ...(text ? { text } : {}), files } };
 }
@@ -162,6 +173,7 @@ export function againOf(s: Setup, host: string, uuid?: string): Pick<Draft, "add
     return { address: `https://${host}`, type: s.subject.type, subject: { type: s.subject.type, title: s.subject.title, text: "", files: [], fields: { ...typed, ...(uuid ? { resultsOf: uuid } : {}) } } };
   }
   if (sceneOf(s.subject.type)) return { address: `https://${host}`, type: s.subject.type, subject: socialAgain({ subject: s.subject, mode: s.mode, task: s.task }) };
+  if (hasDocForm(s.subject.type)) return { address: `https://${host}`, type: s.subject.type, subject: docAgain(s.subject, uuid) };
   // A page's link was read into its files when it started, and the Page form has no link: its files stay as they are.
   const email = KINDS[s.subject.type]?.inbox, link = email ? s.subject.link : undefined, fields = email ? s.subject.fields : undefined;
   const files = s.subject.files.filter((f) => !email || (!f.source && !link)).map((f): DraftFile => ({ key: f.asset, id: f.asset, name: f.name, mime: f.mime, size: f.size, progress: 1 }));

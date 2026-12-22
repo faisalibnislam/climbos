@@ -111,12 +111,20 @@ export async function anotherPage(here: Here, model: string, subject: Subject, k
   if (results) await kept.keep(JSON.stringify({ term: ad.term, results })).catch(() => {});
   return results;
 }
+/** How long a start waits for what it paid for to be kept, in seconds. The cloud client itself would wait 30. */
+const KEEP_SECONDS = 3;
+/** Waits for `keeping`, but not for long: a start that isn't tried again never needs what was kept. */
+export async function keptSoon(keeping: Promise<unknown> | undefined): Promise<void> {
+  if (!keeping) return;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try { await Promise.race([keeping, new Promise((done) => { timer = setTimeout(done, KEEP_SECONDS * 1000); })]); } finally { clearTimeout(timer); }
+}
 /** `called`: a page was asked of Claude, so its cost counts. `unread`: `resultsOf` named a test whose page couldn't be used. */
 export type AdStart = { subject: Subject; called: boolean; unread: boolean };
 
 /**
  * A search ad test's subject. Refuses first; then reads the landing page and writes the results page at the same time, since
- * nothing the landing page does can refuse the start. Both are over within WAIT_SECONDS.
+ * nothing the landing page does can refuse the start. Both are over within WAIT_SECONDS, and keeping the page within KEEP_SECONDS more.
  */
 export async function adSubject(here: Here, input: StartInput, s: Asked, model: string | undefined, kept?: Kept): Promise<AdStart> {
   const subject = checkedAd(input, s), ad = readAd(subject), own: Own = { host: subject.fields.brand!, business: ad.business };
@@ -141,7 +149,7 @@ export async function adSubject(here: Here, input: StartInput, s: Asked, model: 
       Promise.race([landingFields(ad.finalUrl), after<Record<string, string>>({ landing: "failed" })]),
       Promise.race([page().catch((): Page => ({})), after<Page>({})]),
     ]);
-    await keeping;
+    await keptSoon(keeping);
     // A seed that was asked for wins over the earlier test's.
     return { subject: { ...subject, fields: { ...subject.fields, ...landing, ...shown, ...(s.fields?.seed ? { seed: s.fields.seed } : {}) } }, called, unread };
   } finally { clearTimeout(timer); }

@@ -1,9 +1,10 @@
 "use client";
-// The New test form for a newsletter or a cold email: its subject line and sender, the email itself (pasted, a file or a link),
+// The New test form for a newsletter, a cold email or a press release: its subject line and sender, the email itself (pasted, a file or a link),
 // the brand's website and the quick check. An added .eml fills in what is still empty; the server reads the email again when it starts.
 import { cut } from "@climbos/cloud/cut";
 import { KINDS, webAddress, type SubjectType } from "@climbos/engine";
-import { refuseFile } from "@/lib/test-types";
+import { refuseFile, typeLook } from "@/lib/test-types";
+import { docWhy, hasDocForm } from "@/lib/doc-draft";
 import { applyTemplate, templatesFor } from "@/lib/templates";
 import { canRetry, mimeOf } from "@/lib/uploads";
 import { FileDrop } from "@/ui/file-drop";
@@ -80,7 +81,7 @@ export function emailWhy(d: Draft): string | null {
 /** Why the test being prepared can't start because of its subject, or null: an email's question for an email, an ad's for an ad, a page's for a page. */
 export function subjectWhy(d: Draft): string | null {
   const s = pageOf(d);
-  return !s ? null : isInbox(s.type) ? emailWhy(d) : isSerp(s.type) ? adWhy(d) : sceneOf(s.type) ? socialWhy(d) : pageWhy(d);
+  return !s ? null : isInbox(s.type) ? emailWhy(d) : isSerp(s.type) ? adWhy(d) : sceneOf(s.type) ? socialWhy(d) : hasDocForm(s.type) ? docWhy(d) : pageWhy(d);
 }
 
 type FormProps = { d: Draft; set: (part: Partial<Draft>) => void; add: (files: File[]) => void; remove: (key: string) => void; retry?: (key: string) => void };
@@ -98,7 +99,7 @@ const Labelled = ({ title, children }: { title: string; children: React.ReactNod
 
 /** What an email test shows its readers, which website it belongs to, and the quick check. */
 export function EmailForm({ d, set, add, remove, retry }: FormProps) {
-  const s = pageOf(d)!, fields = s.fields ?? {}, url = webAddress(d.address), html = fields.format === "html";
+  const s = pageOf(d)!, press = s.type === "pressRelease", sentFrom = press ? "Sent from" : "From address", fields = s.fields ?? {}, url = webAddress(d.address), html = fields.format === "html";
   const change = (part: Partial<DraftSubject>) => set({ subject: { ...s, ...part } });
   const field = (k: string, v: string) => change({ fields: { ...fields, [k]: v } });
   // The latest draft, since an .eml is read after the person may have typed more or looked at another type.
@@ -120,26 +121,26 @@ export function EmailForm({ d, set, add, remove, retry }: FormProps) {
     <>
       {templates.length > 0 && <section className="flex flex-col gap-2">
         <h2 className="text-section-title">Start from a template</h2>
-        <p className="text-meta text-fg-2">Sets who reads it and how. Your email stays as typed.</p>
-        <Tiles<string> label="Start from a template" value={picked?.id ?? ""} onChange={start} options={templates.map((t) => ({ id: t.id, title: t.title, note: t.note, icon: t.quick ? "bolt" : s.type === "newsletter" ? "newspaper" : "paper-plane" }))} />
+        <p className="text-meta text-fg-2">Sets who reads it and how. Your {press ? "release" : "email"} stays as typed.</p>
+        <Tiles<string> label="Start from a template" value={picked?.id ?? ""} onChange={start} options={templates.map((t) => ({ id: t.id, title: t.title, note: t.note, icon: t.quick ? "bolt" : typeLook(s.type).icon }))} />
       </section>}
       <section className="flex flex-col gap-3">
-        <h2 className="text-section-title">The email</h2>
-        <Labelled title="Subject line"><Field label="Subject line" placeholder="Such as Our spring sale starts today" maxLength={200} height="h-10" value={s.title} onChange={(title) => change({ title })} /></Labelled>
+        <h2 className="text-section-title">{press ? "The release" : "The email"}</h2>
+        <Labelled title="Subject line"><Field label="Subject line" placeholder={press ? "Such as Larkfield opens its first shop in Leeds" : "Such as Our spring sale starts today"} maxLength={200} height="h-10" value={s.title} onChange={(title) => change({ title })} /></Labelled>
         <div className="flex flex-col gap-1">
           <Labelled title="Preview text (optional)"><Field label="Preview text" placeholder="Such as Three days only, everything 20% off" maxLength={200} value={fields.preview ?? ""} onChange={(v) => field("preview", v)} /></Labelled>
           <p className="text-meta text-fg-2">The words inboxes show after the subject. Leave empty to use the email’s first words.</p>
         </div>
         <div className="grid gap-3 sm:grid-cols-2">
           <Labelled title="From name (optional)"><Field label="From name" placeholder="Such as Ann at Shop" maxLength={200} value={fields.fromName ?? ""} onChange={(v) => field("fromName", v)} /></Labelled>
-          <Labelled title="From address"><Field label="From address" placeholder="news@shop.com" inputMode="email" maxLength={200} autoCapitalize="none" spellCheck={false} value={fields.fromAddress ?? ""} onChange={(v) => field("fromAddress", v)} onBlur={site} /></Labelled>
+          <Labelled title={sentFrom}><Field label={sentFrom} placeholder="news@shop.com" inputMode="email" maxLength={200} autoCapitalize="none" spellCheck={false} value={fields.fromAddress ?? ""} onChange={(v) => field("fromAddress", v)} onBlur={site} /></Labelled>
         </div>
         <div className="flex flex-col gap-2 pt-1">
           <Segmented label="What you paste" value={html ? "html" : "text"} options={[...FORMATS]} onChange={(format) => field("format", format)} />
-          <TextArea label="Paste the email" rows={8} maxLength={100_000} spellCheck={!html} placeholder={html ? "Paste the email’s HTML, from <html> to </html>." : "Paste the email’s text, as readers would see it."} value={s.text} onChange={(text) => change({ text })} />
+          <TextArea label={press ? "Paste the release" : "Paste the email"} rows={8} maxLength={100_000} spellCheck={!html} placeholder={html ? "Paste the email’s HTML, from <html> to </html>." : "Paste the email’s text, as readers would see it."} value={s.text} onChange={(text) => change({ text })} />
         </div>
         <FileDrop label="Email file" files={s.files.map((f) => ({ key: f.key, name: f.name, mime: f.mime, size: f.size, progress: f.progress, done: Boolean(f.id), error: f.error, retry: Boolean(f.error && !f.refused && retry && canRetry(f.key)) }))} accept={ACCEPT} limits={LIMITS} onAdd={adding} onRemove={remove} onRetry={retry} />
-        <p className="text-meta text-fg-2">An .eml file gives the most checks: its headers show DKIM and List-Unsubscribe.</p>
+        <p className="text-meta text-fg-2">{press ? "The email as you would send it to a journalist: an .eml or .html file, or pasted text." : "An .eml file gives the most checks: its headers show DKIM and List-Unsubscribe."}</p>
         <Labelled title="Or a link to the web version"><Field label="Link to the web version" inputMode="url" placeholder="Such as shop.com/news/spring" maxLength={2000} autoCapitalize="none" spellCheck={false} value={s.link ?? ""} onChange={(link) => change({ link })} /></Labelled>
       </section>
       <section className="flex flex-col gap-2">

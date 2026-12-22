@@ -78,7 +78,10 @@ export const docScene = (type?: SubjectType): DocScene | undefined => { const s 
 export const socialScene = (type?: SubjectType): SocialScene | undefined => { const s = type && KINDS[type]?.scene; return s && !DOC_SCENES.includes(s) ? (s as SocialScene) : undefined; };
 
 /** Kinds that have their words but can't be started yet. New test, the API, the MCP and the assistant offer none of them. Whoever adds a kind's start takes it out of here. */
-export const COMING: readonly SubjectType[] = ["deck", "proposal", "onePager", "pressRelease", "jobPost"];
+export const COMING: readonly SubjectType[] = [];
+/** The document tests. A Mac app plays them only when it says so, and none of them has a task. */
+export const DOCUMENTS: readonly SubjectType[] = ["deck", "proposal", "onePager", "pressRelease", "jobPost"];
+export const isDocument = (type?: string): boolean => DOCUMENTS.includes(type as SubjectType);
 /** Whether a test of this type can be started. */
 export const startable = (type: string): type is SubjectType => Object.hasOwn(KINDS, type) && !COMING.includes(type as SubjectType);
 

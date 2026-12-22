@@ -197,6 +197,13 @@ const setupsOf = (c: Record<string, unknown>) => [c, c.other as Record<string, u
 const options = [{ subject: "Spring jackets are in", preview: "Three new jackets" }, { subject: "Boots you asked for", preview: "And two new jackets" }];
 
 describe("testing the new subject lines with the same people", () => {
+  test("a press release's subject line is written and tested as a cold email's is", async () => {
+    stored = newsletter({ subject: { ...newsletter().setup.subject!, type: "pressRelease" } });
+    charged.brain = new Fake([two(option("Spring jackets are in"), option("Boots you asked for"))]);
+    expect((await subjectOptions({ token: "t", team: "team1" as never }, "r1", "F1", signal)).options).toHaveLength(2);
+    await subjectVersions(who, "r1", options, { finding: "F1" });
+    expect(setupsOf(created[0]!).map((s) => [s.subject!.type, s.subject!.title])).toEqual([["pressRelease", "Newsletter #12"], ["pressRelease", "Spring jackets are in"], ["pressRelease", "Boots you asked for"]]);
+  });
   test("three sides differ only in the subject line and preview, share the reasons to read, and stay within the limit", async () => {
     await subjectVersions(who, "r1", options, { finding: "F1" });
     expect(created).toHaveLength(1);
