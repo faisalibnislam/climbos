@@ -12,7 +12,7 @@ import { colorOf, differences, everyone, findingsOf, gradeOf, lead, leaving, mat
 import { ChatJob, queueChat, useLocalMcp } from "./chat-app";
 import { StudySummary } from "./study-summary";
 import { UsefulVote } from "./useful-vote";
-import { Button, Copy, cx, Empty, Field, Grade, Icon, Menu, Meter, Notice, PageHeader, Scroll, Select, Sheet, Switch, Tabs, Tag, Waiting } from "@/ui/kit";
+import { Button, Copy, cx, Empty, Field, Grade, Icon, Menu, Meter, Notice, PageHeader, Scroll, Select, Sheet, Switch, Tabs, Tag, Waiting, inlineLink } from "@/ui/kit";
 import { blank, draft, spends, useApp, type Draft } from "./app";
 import { againOf } from "./new-test-types";
 import { KindWords, reportTabs, RunHost, typeLook, wordsOf, type Tab as ReportTab } from "@/lib/test-types";
@@ -62,7 +62,7 @@ export function AudienceBar({ study, current }: { study: string; current: string
         <Link href={`/app/studies/${study}`} aria-current={current === null ? "page" : undefined} className={chip(current === null)}><Icon name="users" size={12} />All audiences</Link>
         {data?.audiences.map((a, n) => a.test
           ? <Link key={a.run} href={`/app/tests/${a.run}`} aria-current={current === a.run ? "page" : undefined} className={chip(current === a.run)}><span aria-hidden className="size-2 rounded-full" style={{ background: colorOf(n) }} />{a.name}</Link>
-          : <span key={a.run} className={cx(chip(false), "cursor-default text-fg-3 hover:bg-transparent")}><span aria-hidden className="size-2 rounded-full opacity-50" style={{ background: colorOf(n) }} />{a.name} (deleted)</span>)}
+          : <span key={a.run} className={cx(chip(false), "cursor-default text-fg-2 hover:bg-transparent")}><span aria-hidden className="size-2 rounded-full opacity-50" style={{ background: colorOf(n) }} />{a.name} (deleted)</span>)}
       </div>
     </nav>
   );
@@ -169,7 +169,7 @@ function Progress({ study }: { study: Study }) {
       {study.audiences.map((a, n) => (
         <div key={a.run} className="grid items-center gap-x-3 gap-y-1 sm:grid-cols-[minmax(0,200px)_minmax(0,1fr)_auto]">
           <span className="flex min-w-0 items-center gap-2"><span aria-hidden className="size-2.5 shrink-0 rounded-full" style={{ background: colorOf(n) }} /><span className="truncate font-medium">{a.name}</span></span>
-          {a.test ? <span className="flex min-w-0 items-center gap-3"><Meter className="flex-1" value={a.test.status === "finished" ? a.test.visitors : a.test.done} total={a.test.visitors} label={`Progress of ${a.name}`} /><span className="shrink-0 text-meta tabular-nums text-fg-2">{a.test.status === "running" ? (a.test.done ? `${a.test.done} of ${plural(a.test.visitors, "visitor")} done` : (a.test.stage ?? "Getting ready")) : STATUS[a.test.status]}</span></span> : <span className="text-fg-3">Deleted</span>}
+          {a.test ? <span className="flex min-w-0 items-center gap-3"><Meter className="flex-1" value={a.test.status === "finished" ? a.test.visitors : a.test.done} total={a.test.visitors} label={`Progress of ${a.name}`} /><span className="shrink-0 text-meta tabular-nums text-fg-2">{a.test.status === "running" ? (a.test.done ? `${a.test.done} of ${plural(a.test.visitors, "visitor")} done` : (a.test.stage ?? "Getting ready")) : STATUS[a.test.status]}</span></span> : <span className="text-fg-2">Deleted</span>}
           {a.test && <Link href={`/app/tests/${a.run}`} className="text-meta text-sage hover:underline">{LIVE.includes(a.test.status) ? "Watch" : "Open"}</Link>}
         </div>
       ))}
@@ -179,7 +179,7 @@ function Progress({ study }: { study: Study }) {
 
 const reachText = (parts: Part[], m: MergedFinding) => parts.map((p, n) => `${p.name} ${m.reach[n]!.hit}/${m.reach[n]!.of}`).join(" · ");
 function Reach({ parts, m, color }: { parts: Part[]; m: MergedFinding; color: (p: Part) => string }) {
-  return <span className="flex flex-wrap gap-x-3 gap-y-0.5 text-meta tabular-nums text-fg-2" aria-label={reachText(parts, m)}>{parts.map((p, n) => <span key={p.uuid} className={cx("flex items-center gap-1.5", !m.reach[n]!.hit && "text-fg-3")}><span aria-hidden className="size-2 rounded-full" style={{ background: color(p), opacity: m.reach[n]!.hit ? 1 : 0.35 }} />{p.name} {m.reach[n]!.hit}/{m.reach[n]!.of}</span>)}</span>;
+  return <span className="flex flex-wrap gap-x-3 gap-y-0.5 text-meta tabular-nums text-fg-2" aria-label={reachText(parts, m)}>{parts.map((p, n) => <span key={p.uuid} className={cx("flex items-center gap-1.5", !m.reach[n]!.hit && "text-fg-2")}><span aria-hidden className="size-2 rounded-full" style={{ background: color(p), opacity: m.reach[n]!.hit ? 1 : 0.35 }} />{p.name} {m.reach[n]!.hit}/{m.reach[n]!.of}</span>)}</span>;
 }
 
 function Overview({ parts, color, weight, weigh, merged }: { parts: Part[]; color: (p: Part) => string; weight: Weight; weigh: (w: Weight) => void; merged: MergedFinding[] }) {
@@ -197,7 +197,7 @@ function Overview({ parts, color, weight, weigh, merged }: { parts: Part[]; colo
             <li key={p.uuid} className="grid grid-cols-[minmax(0,150px)_minmax(0,1fr)_64px] items-center gap-3">
               <Link href={`/app/tests/${p.uuid}`} className="flex min-w-0 items-center gap-2 hover:underline"><span aria-hidden className="size-2.5 shrink-0 rounded-full" style={{ background: color(p) }} /><span className="truncate">{p.name}</span></Link>
               <span className="h-2 overflow-hidden rounded-full bg-press"><span className="block h-full rounded-full" style={{ width: `${g ?? 0}%`, background: color(p) }} /></span>
-              <span className="text-right tabular-nums">{g === null ? <span className="text-fg-3">No grade</span> : <>{whole(g)} <span className="text-fg-2">{letter(g)}</span></>}</span>
+              <span className="text-right tabular-nums">{g === null ? <span className="text-fg-2">No grade</span> : <>{whole(g)} <span className="text-fg-2">{letter(g)}</span></>}</span>
             </li>
           ); })}
         </ul>
@@ -225,7 +225,7 @@ function Overview({ parts, color, weight, weigh, merged }: { parts: Part[]; colo
         <div className="overflow-x-auto rounded-card border border-line-2 p-4">
           <table className="w-full tabular-nums">
             <thead><tr><th className="border-b border-line-2 pb-2 text-left text-meta font-medium text-fg-2">Reason</th>{parts.map((p) => <th key={p.uuid} className="border-b border-line-2 pb-2 pl-3 text-right text-meta font-medium text-fg-2"><span className="inline-flex items-center gap-1.5"><span aria-hidden className="size-2 shrink-0 rounded-full" style={{ background: color(p) }} />{p.name}</span></th>)}</tr></thead>
-            <tbody>{leave.map((r) => <tr key={r.reason} className="[&>td]:pt-2"><td>{r.title}</td>{r.counts.map((c, n) => <td key={parts[n]!.uuid} className={cx("pl-3 text-right", !c && "text-fg-3")}>{c} of {completed(parts[n]!.run).length}</td>)}</tr>)}</tbody>
+            <tbody>{leave.map((r) => <tr key={r.reason} className="[&>td]:pt-2"><td>{r.title}</td>{r.counts.map((c, n) => <td key={parts[n]!.uuid} className={cx("pl-3 text-right", !c && "text-fg-2")}>{c} of {completed(parts[n]!.run).length}</td>)}</tr>)}</tbody>
           </table>
         </div>
       </Section>}
@@ -263,7 +263,7 @@ function MergedCard({ parts, m, color, weight, go }: { parts: Part[]; m: MergedF
         <p className="text-fg-2">{f.detail}</p>
         <div className="py-0.5"><p className="font-semibold">Fix ({f.effort} effort)</p><p>{f.recommendation}</p></div>
         {evidence.map((e, n) => <button key={n} type="button" onClick={() => go("visitors", `${e.n + 1}-${e.visit.id}`, e.step.index)} className="flex items-start gap-2 rounded-chip text-left hover:bg-hover"><Badge person={e.visit.persona} size={24} /><span>{e.step.act.comment} <span className="text-fg-2">{e.visit.persona.name}, {e.p.name}</span></span></button>)}
-        {m.members.length > 1 && <p className="text-meta text-fg-2">Found in {plural(new Set(m.members.map((x) => x.audience)).size, "report")}. <Link href={`/app/tests/${part.uuid}?tab=findings`} className="text-sage hover:underline">Open {part.name}’s report</Link></p>}
+        {m.members.length > 1 && <p className="text-meta text-fg-2">Found in {plural(new Set(m.members.map((x) => x.audience)).size, "report")}. <Link href={`/app/tests/${part.uuid}?tab=findings`} className={inlineLink}>Open {part.name}’s report</Link></p>}
       </div>
       {first && <button type="button" aria-label="See this step" onClick={() => go("visitors", `${first.n + 1}-${first.visit.id}`, first.step.index)} className={first.visit.device === "phone" ? "w-28" : "w-60"}><StepPicture run={first.p.uuid} visit={first.visit} step={first.step} className="rounded-control border border-line-2" /></button>}
     </article>

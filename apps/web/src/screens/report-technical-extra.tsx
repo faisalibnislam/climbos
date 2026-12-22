@@ -64,14 +64,14 @@ function FixItem({ check: c }: { check: Check }) {
             const fixed = placeFix(c.id, p);
             return (
               <li key={`${p.selector}${n}`} className="flex flex-col gap-1.5 rounded-control border border-line-2 p-3">
-                <div className="flex flex-wrap items-center gap-2 text-meta"><span className="text-fg-3">{path(p.page)}</span><code className="min-w-0 flex-1 break-all font-mono">{p.selector}</code><Copy text={p.selector} label="Copy selector" /></div>
+                <div className="flex flex-wrap items-center gap-2 text-meta"><span className="text-fg-2">{path(p.page)}</span><code className="min-w-0 flex-1 break-all font-mono">{p.selector}</code><Copy text={p.selector} label="Copy selector" /></div>
                 <Code text={p.snippet} />
-                {fixed && <><p className="text-meta text-fg-3">Suggested change</p><Code text={fixed} copy /></>}
+                {fixed && <><p className="text-meta text-fg-2">Suggested change</p><Code text={fixed} copy /></>}
               </li>
             );
           })}</ul>}
           {!places.length && c.examples.length > 0 && <ul className="flex flex-col gap-1 text-meta text-fg-2">{c.examples.slice(0, 6).map((x) => <li key={x} className="line-clamp-3 break-all">{x}</li>)}</ul>}
-          {hint?.code && <><p className="text-meta text-fg-3">Example</p><Code text={hint.code} copy /></>}
+          {hint?.code && <><p className="text-meta text-fg-2">Example</p><Code text={hint.code} copy /></>}
         </div>
       )}
     </Pad>
@@ -95,7 +95,7 @@ export function SpeedTable({ speed }: { speed: PageSpeed[] }) {
     <Card title="Speed per page" note={`Measured once in the test’s browser, not by real visitors.${noShift ? " Safari’s engine doesn’t report layout shift." : ""}`}>
       <div className="overflow-x-auto">
         <table className="w-full min-w-[560px] text-meta">
-          <thead className="text-fg-3"><tr><th className="px-3 py-2 text-left font-normal">Page</th><th className={cx(cell, "font-normal")}>Loaded</th><th className={cx(cell, "font-normal")}>Largest paint, desktop</th><th className={cx(cell, "font-normal")}>Largest paint, phone</th>{!noShift && <th className={cx(cell, "font-normal")}>Layout shift</th>}</tr></thead>
+          <thead className="text-fg-2"><tr><th className="px-3 py-2 text-left font-normal">Page</th><th className={cx(cell, "font-normal")}>Loaded</th><th className={cx(cell, "font-normal")}>Largest paint, desktop</th><th className={cx(cell, "font-normal")}>Largest paint, phone</th>{!noShift && <th className={cx(cell, "font-normal")}>Layout shift</th>}</tr></thead>
           <tbody>{pages.map((url) => { const d = at(url, "desktop"), p = at(url, "phone"); return (
             <tr key={url} className="border-t border-line-2">
               <td className="max-w-[260px] px-3 py-2"><Tip text={url}><span className="block truncate" tabIndex={0}>{path(url)}</span></Tip></td>
@@ -127,7 +127,7 @@ export function CheckHistory({ host, uuid }: { host: string; uuid: string }) {
       {!rows.length ? <Pad><p className="text-fg-2">No check has changed across these tests.</p></Pad> : (
         <div className="overflow-x-auto">
           <table className="w-full text-meta">
-            <thead><tr><th className="px-3 py-2 text-left font-normal text-fg-3">Check</th>{data.tests.map((t) => <th key={t.uuid} className="px-1 py-2 font-normal"><Tip text={`${when(t.date)} · ${plural(t.pages, "page")}`}><a href={`/app/tests/${t.uuid}?tab=technical`} className={cx(textLink, "whitespace-nowrap", t.uuid === uuid && "font-semibold")}>{new Date(t.date).toLocaleDateString("en", { month: "short", day: "numeric" })}</a></Tip></th>)}</tr></thead>
+            <thead><tr><th className="px-3 py-2 text-left font-normal text-fg-2">Check</th>{data.tests.map((t) => <th key={t.uuid} className="px-1 py-2 font-normal"><Tip text={`${when(t.date)} · ${plural(t.pages, "page")}`}><a href={`/app/tests/${t.uuid}?tab=technical`} className={cx(textLink, "whitespace-nowrap", t.uuid === uuid && "font-semibold")}>{new Date(t.date).toLocaleDateString("en", { month: "short", day: "numeric" })}</a></Tip></th>)}</tr></thead>
             <tbody>{rows.map((c) => (
               <tr key={c.id} className="border-t border-line-2">
                 <td className="px-3 py-2">{c.title}</td>

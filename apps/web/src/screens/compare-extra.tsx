@@ -5,6 +5,7 @@ import { useMemo, useState } from "react";
 import { changes, colorsOn, compare, everyVisit, figureCss, NOISE, type Finding, type Run, type Visit } from "@climbos/engine";
 import { earlierOf } from "@climbos/cloud/same";
 import { call, refresh, useAct, useData } from "@/lib/call";
+import { underPage } from "@/lib/headings";
 import { useWords } from "@/lib/test-types";
 import { day, plural, when } from "@/lib/format";
 import { Button, ButtonLink, Empty, Field, Icon, IconButton, type IconName, Notice, Select, Sheet, Waiting } from "@/ui/kit";
@@ -12,7 +13,7 @@ import { manages, spends, useApp } from "./app";
 import type { Stored } from "./test";
 
 const look = colorsOn(".rf") + figureCss;
-const Chart = ({ html }: { html: string }) => <><style>{look}</style><div dangerouslySetInnerHTML={{ __html: html }} /></>;
+const Chart = ({ html }: { html: string }) => <><style>{look}</style><div dangerouslySetInnerHTML={{ __html: underPage(html) }} /></>;
 
 /** Extra competitor addresses under the first one, up to two. */
 export function MoreCompetitors({ value, onChange }: { value: string[]; onChange: (v: string[]) => void }) {

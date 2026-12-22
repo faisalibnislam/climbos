@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { everyVisit, faceUrl, figureCss, colorsOn, KINDS, versusCss, versusFigures, versusManyCss, versusManyFigures, type Relation, type Run, type SubjectType, type VersusOptions, type Visit } from "@climbos/engine";
 import { call, refresh, useAct, useData, type Answer } from "@/lib/call";
+import { underPage } from "@/lib/headings";
 import { download } from "@/lib/download";
 import { money, plural, when } from "@/lib/format";
 import { isOver as over } from "@/lib/journey";
@@ -86,7 +87,7 @@ export function Pair({ id }: { id: string }) {
       <Scroll width="max-w-[1080px]">
         <div className="flex flex-col gap-6">
           {failed && <Notice text={failed} />}{busy && <Waiting text={doing} />}
-          {isCampaign ? <CampaignCard ad={ad} page={page} emails={emails} open={(uuid) => `/app/tests/${uuid}`} /> : isTrip ? <JourneyCard ad={ad} page={page} /> : html ? <><style>{look}</style><div className="rf" dangerouslySetInnerHTML={{ __html: html }} /></> : ready && data ? (data.length < 2 ? <Empty icon="code-compare" title="Only one side is left" text="The other report was deleted, so there is nothing to compare." /> : <Empty icon="code-compare" title="These reports can’t be compared" text="One of them has no grade or no written findings. Open each report on its own instead." />)
+          {isCampaign ? <CampaignCard ad={ad} page={page} emails={emails} open={(uuid) => `/app/tests/${uuid}`} /> : isTrip ? <JourneyCard ad={ad} page={page} /> : html ? <><style>{look}</style><div className="rf" dangerouslySetInnerHTML={{ __html: underPage(html) }} /></> : ready && data ? (data.length < 2 ? <Empty icon="code-compare" title="Only one side is left" text="The other report was deleted, so there is nothing to compare." /> : <Empty icon="code-compare" title="These reports can’t be compared" text="One of them has no grade or no written findings. Open each report on its own instead." />)
             : stuck ? <Empty icon="circle-exclamation" title="One side didn’t finish" text="A comparison needs a report from every side. Open the one that stopped to see why." />
             : ready ? <Waiting text="Counting both sides" /> : <>
               <p className="text-fg-2">The comparison appears here when {all.length > 2 ? "every test has" : "both tests have"} a report. You can close this page.</p>
