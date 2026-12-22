@@ -79,7 +79,7 @@ function moreRules(kind: Kind, run: Run): string[] {
   const { subject, translated } = run.setup, rules: string[] = [];
   if (subject && kind.type === "sequence") {
     const days = readSeries(subject).gaps.at(-1) ?? 0;
-    rules.push(`These emails were sent in this order ${days ? `over ${days} day${days === 1 ? "" : "s"}` : "on one day"}. Say where interest dropped, and name any email that repeats or contradicts an earlier one, quoting both.`);
+    rules.push(`These emails were sent in this order ${days ? `over ${days} day${days === 1 ? "" : "s"}` : "on one day"}. Say where interest dropped, and name any email that repeats or contradicts an earlier one, quoting both.`, "Earlier emails stay in the inbox even after someone deleted them. The study does that, so it's never a finding.");
     const tired = completed(run).filter((v) => outOfPatience(v, readSeries(subject).gaps.length)).map((v) => v.id);
     if (tired.length) rules.push(`${tired.join(", ")} ran out of patience and stopped opening the later emails. That was their own choice and not a limit of the study, and they didn't unsubscribe.`);
   }
