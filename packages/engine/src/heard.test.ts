@@ -179,6 +179,10 @@ describe("a visit by ear", () => {
     expect(did).toEqual(["focus e13", "click", "focus e12", "enter", "focus e15", "click"]);
     expect(told.join(" ")).not.toContain("keyboard");
     expect(visit.steps.map((s) => s.outOfReach)).toEqual([true, undefined, true, undefined]);
+    // What it was is kept too: the words before a step are cut, so its line may be missing there.
+    const [, , , , , , , , ninth] = E.heardOf(SNAPSHOT);
+    expect(visit.steps.map((s) => s.pressed)).toEqual([E.sayWhat(ninth!), undefined, E.sayWhat(E.heardOf(SNAPSHOT)[10]!), undefined]);
+    expect(E.slimVisit(visit).steps[0]).not.toHaveProperty("pressed");
     expect(visit.steps[0]!.nothingHappened).toBe(false);
   });
   it("words need the keyboard, so a field that never takes it says so after a press", async () => {

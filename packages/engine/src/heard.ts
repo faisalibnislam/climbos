@@ -101,11 +101,23 @@ export function heardOf(snapshot: string): HeardItem[] {
 
 /** The end of what is read isn't the end of the page, and nobody may be told it is. */
 const NO_FURTHER = "climbOS reads no further than this. The page goes on.";
-const sayItem = (i: HeardItem) => {
+/** An item as it is said, without its number. */
+export const sayWhat = (i: HeardItem) => {
   const word = WORDS[i.role] ?? i.role, what = i.role === "text" ? "" : i.role === "heading" ? `heading${i.level ? ` level ${i.level}` : ""}` : `${word}${i.level && i.acts ? `, heading level ${i.level}` : ""}`;
   const name = i.name ? `${what ? `${what} ` : ""}“${i.name}”` : `${what}${i.role === "img" ? ", no description" : i.role === "heading" ? ", empty" : i.acts || GAUGES.has(i.role) ? ", no name" : ""}`;
-  return `${i.n} ${name}${i.state ? `, ${i.state}` : ""}`;
+  return `${name}${i.state ? `, ${i.state}` : ""}`;
 };
+const sayItem = (i: HeardItem) => `${i.n} ${sayWhat(i)}`;
+/** What a step's kept words say about the page itself: what was read without a name, with the item before it, and whether the page goes on past what climbOS reads. */
+export function heardGaps(heard: string): { nameless: { what: string; after: string }[]; more: boolean } {
+  const lines = heard.split("\n"), nameless: { what: string; after: string }[] = [];
+  for (const [n, line] of lines.entries()) {
+    // Everything a page says itself is in quotes, so its words can't pass for one of these.
+    const m = /^\d+ ([a-z][a-z -]*)(?:, heading level \d+)?, no (?:name|description)(?:,|$)/.exec(line);
+    if (m) nameless.push({ what: m[1]!, after: /^\d+ (.*)$/.exec(lines[n - 1] ?? "")?.[1] ?? "" });
+  }
+  return { nameless, more: /”\. \d+ items? or more; you are hearing \d+ to \d+\.$/.test(lines[0] ?? "") };
+}
 /** What is read out from item `from` on (0 is the first), with the page's headings, which a screen reader can list. */
 export function heardText(title: string, items: HeardItem[], from: number): string {
   const page = `Page: “${cutText(tidy(title), MOST_HEARD_NAME)}”.`;

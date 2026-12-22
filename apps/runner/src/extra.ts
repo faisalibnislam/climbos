@@ -19,7 +19,7 @@ export class Gather {
     if (!r) return;
     this.looked++;
     this.passed = Math.max(this.passed, r.passed + r.broken.length);
-    for (const x of r.broken) { const known = this.rules.get(x.id); this.rules.set(x.id, known ? { ...known, places: known.places + x.places, pages: known.pages + 1 } : { ...x, pages: 1 }); }
+    for (const x of r.broken) { const known = this.rules.get(x.id); this.rules.set(x.id, known ? { ...known, places: known.places + x.places, pages: known.pages + 1, examples: [...(known.examples ?? []), ...x.examples].slice(0, 3) } : { ...x, pages: 1 }); }
   }
   async finish(o: { url: string; desktop: CloudBrowser; engine: Engine; proxy: Proxy; reach: Reach; signal: AbortSignal; signedIn: boolean; speedKey?: string }): Promise<Extra> {
     const { extra } = this, { desktop: b } = o, part = async (work: () => Promise<void>) => { try { o.signal.throwIfAborted(); await work(); } catch (e) { o.signal.throwIfAborted(); console.error("check", e instanceof Error ? e.message.split("\n")[0] : e); } };

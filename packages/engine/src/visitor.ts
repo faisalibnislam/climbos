@@ -1,7 +1,7 @@
 // Plays one visitor from the first screen to the closing questions.
 import { type Block, type Brain, type Message, declined, unreadable } from "./claude.ts";
 import { localeOf } from "./locale.ts";
-import { heardAct, heardAway, heardStudy, MOST_HEARD_KEPT, Reader, type HeardDone } from "./heard.ts";
+import { sayWhat, heardAct, heardAway, heardStudy, MOST_HEARD_KEPT, Reader, type HeardDone } from "./heard.ts";
 import { byLimit, kindOf } from "./kinds/index.ts";
 import { prefersDark } from "./inbox.ts";
 import { recall } from "./panel.ts";
@@ -236,7 +236,7 @@ export async function playVisit(start: Visit, t: VisitTools): Promise<Visit> {
       const before = { picture, page }, started = Date.now();
       const done: HeardDone & { point?: Point } = (await reader?.perform(act)) ?? (await perform(act, b, p, index)), { note, point } = done;
       if (point) step.point = [point.x, point.y];
-      if (done.unreached) step.outOfReach = true;
+      if (done.unreached) { step.outOfReach = true; if (done.pressed) step.pressed = sayWhat(done.pressed); }
       load = await b.settle(started);
       picture = await look();
       page = await b.state();

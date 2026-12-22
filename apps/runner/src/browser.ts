@@ -200,10 +200,10 @@ export class CloudBrowser implements Browser {
 
   // For the site's checks, never during a visit
 
-  /** Runs axe-core on the page and returns the rules it breaks. The library goes in as text, because a strict site would refuse to load it. */
+  /** Runs axe-core on the page and returns the rules it breaks, with their tags and up to three places. The library goes in as text, because a strict site would refuse to load it. */
   async rules(source: string, without: string[]) {
     await Promise.race([this.tab.evaluate(source), wait(8000)]).catch(() => {});
-    return await this.run<{ broken: { id: string; impact: string; help: string; places: number }[]; passed: number }>(`return window.axe ? window.axe.run(document, {resultTypes: ['violations', 'passes'], runOnly: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'], rules: Object.fromEntries(without.map(i => [i, {enabled: false}]))}).then(r => ({broken: r.violations.map(v => ({id: v.id, impact: v.impact || 'minor', help: v.help, places: v.nodes.length})), passed: r.passes.length})) : null;`, { without });
+    return await this.run<{ broken: { id: string; impact: string; help: string; places: number; tags: string[]; examples: { page: string; selector: string; snippet: string }[] }[]; passed: number }>(`return window.axe ? window.axe.run(document, {resultTypes: ['violations', 'passes'], runOnly: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'], rules: Object.fromEntries(without.map(i => [i, {enabled: false}]))}).then(r => ({broken: r.violations.map(v => ({id: v.id, impact: v.impact || 'minor', help: v.help, places: v.nodes.length, tags: v.tags, examples: v.nodes.slice(0, 3).map(n => ({page: location.href, selector: Array.from(n.target.flat(9).join(' ')).slice(0, 300).join(''), snippet: Array.from(n.html || '').slice(0, 300).join('')}))})), passed: r.passes.length})) : null;`, { without });
   }
   cookies = async () => (await this.context.cookies()).map((c) => c.name);
   /** Makes the window smaller, as zooming in does, and back. */

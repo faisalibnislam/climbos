@@ -88,6 +88,8 @@ export type Step = {
   heard?: string;
   /** What they pressed can't be reached with the keyboard. A screen reader's click gets there; a keyboard alone doesn't. */
   outOfReach?: boolean;
+  /** What that was, as the screen reader said it: button “Send”. Only with `outOfReach`. */
+  pressed?: string;
 };
 export type Interview = {
   purpose: string; could_do: string[]; clarity: number; ease: number; trust: number; would_return: number; intent: Intent; task_outcome: TaskOutcome;
@@ -183,7 +185,7 @@ export const completed = (r: Run) => r.visits.filter(isComplete);
  * The report counts these visits and never quotes them, and the run's body has to stay under the cloud's size limit.
  */
 export function slimVisit(v: Visit): Visit {
-  return { ...v, steps: v.steps.map(({ heard: _heard, ...s }) => { const { own_words: _, ...act } = s.act; return { ...s, act: { ...act, comment: "", issue: "", target: "", text: "" } }; }) };
+  return { ...v, steps: v.steps.map(({ heard: _heard, pressed: _pressed, ...s }) => { const { own_words: _, ...act } = s.act; return { ...s, act: { ...act, comment: "", issue: "", target: "", text: "" } }; }) };
 }
 /** True for a report made by this version of the engine or a later one. Older reports have no version. */
 export const madeSince = (r: Pick<Run, "engine">, version: number) => (r.engine?.version ?? 0) >= version;
