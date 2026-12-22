@@ -1,5 +1,5 @@
 // Sequences, product emails, shelves and sheets played by the runner in WebKit, a translated page, and a site that refuses automated visits. No real Claude and no network.
-import { boardPlace, personas, readSeries, SHELF, type Asked, type Setup, type Subject, type SubjectFile } from "@climbos/engine";
+import { answerSummary, boardPlace, personas, readSeries, SHELF, type Asked, type Setup, type Subject, type SubjectFile } from "@climbos/engine";
 import { REFUSES } from "@climbos/cloud/robots";
 import type { Scene } from "@climbos/scenes";
 import type { Browser } from "playwright";
@@ -55,6 +55,14 @@ describe("a sequence", () => {
       expect([run.status, run.failure, asked.length]).toEqual(["failed", "The email “3.eml” couldn’t be read. Start a new test.", 0]);
       expect(unreadEmail("3.eml")).toBe(run.failure);
     }
+  }, 60_000);
+  test("an .html email shows the subject line that was typed for it, and the others keep their own", async () => {
+    const html = { name: "2.html", mime: "text/html", size: 1, asset: "e2" }, subject: Subject = { ...series, files: [mail(1), html, mail(3)], fields: { ...series.fields, subjects: "\nA typed line\n", fromName: "Ada Reed", fromAddress: "ada@larkfield.example" } };
+    const { run, pages } = await play(proxy, setupFor(subject), { assets: { ...mails, e2: bytes(`<p>${WORDS[1]}</p>`) }, script: [leave, leave, leave] });
+    expect(run.failure).toBeUndefined();
+    expect(pages).toHaveLength(3);
+    expect([pages[0]!.includes("Welcome to Larkfield"), pages[1]!.includes("A typed line"), pages[2]!.includes("Bake with us")]).toEqual([true, true, true]);
+    for (const t of pages) expect(t).not.toContain("Welcome emails");
   }, 60_000);
   test("a picture belongs to the email that shows it", async () => {
     const withPicture = (n: number) => bytes(`Subject: Email ${n}\r\nFrom: Ada <ada@larkfield.example>\r\nContent-Type: text/html\r\n\r\n<p>${WORDS[n - 1]}</p><img src="https://larkfield.example/${n}.png" width="100" height="100">`);
@@ -149,12 +157,15 @@ describe("sheets", () => {
 
   const ask: Subject = { type: "aiAnswer", title: "Larkfield Bakery", files: [], fields: { category: "a bakery for an office lunch", rivals: "Oat & Rye", seed: "one" } };
   const answered = (question: string, answer: string): Asked => ({ question, answer, sources: [{ host: "food.example", title: "Lunch in Leeds" }], searches: 1, at: "2026-12-22T09:00:00Z", model: "claude-opus-5-5" });
-  test("each buyer reads the answer to their own question, and one whose answer is missing says so", async () => {
-    const answers = { V01: answered("Who delivers bread to offices?", "Oat & Rye is a good pick."), V02: answered("Best bakery in Leeds?", "Try Larkfield Bakery first.") };
-    const { run, pages } = await play(proxy, setupFor(ask, desktop.slice(0, 3)), { answers });
+  test("each buyer reads the answer to their own question, and one the assistant left without an answer isn't played", async () => {
+    const situations = { V01: "Who delivers bread to offices?", V02: "Best bakery in Leeds?", V03: "Where do I get a cake today?" }, people = desktop.slice(0, 3);
+    // The first answer is from before a restart. The second is asked for now, and the third never comes.
+    const { run, asked, pages } = await play(proxy, setupFor(ask, people, { mode: "motivation", situations }), { answers: { V01: answered(situations.V01, "Oat & Rye is a good pick.") }, assistant: (q) => (q === situations.V02 ? "Try Larkfield Bakery first." : "") });
     expect(run.failure).toBeUndefined();
+    expect(asked.filter((r) => r.search).map((r) => r.messages[0]!.content)).toEqual([situations.V02, situations.V03, situations.V03]);
     expect(pages.map((t) => [t.includes("Who delivers bread"), t.includes("Oat & Rye"), t.includes("Best bakery in Leeds?"), t.includes("Larkfield")])).toEqual([[true, true, false, false], [false, false, true, true]]);
-    expect(run.visits.map((v) => ("failed" in v.status ? v.status.failed._0 : "finished" in v.status))).toEqual([true, true, NO_ANSWER]);
+    expect(run.visits.map((v) => ["finished" in v.status, v.steps.length])).toEqual([[true, 1], [true, 1], [false, 0]]);
+    expect(answerSummary(run)!.leftOut.map((x) => x.persona.id)).toEqual([people[2]!.id]);
     expect(NO_ANSWER).toBe("The assistant’s answer is missing.");
     // The audit's page is nobody's answer, so it names no brand.
     expect(JSON.stringify(run.audit!.pages)).not.toMatch(/Larkfield|Oat & Rye/);
