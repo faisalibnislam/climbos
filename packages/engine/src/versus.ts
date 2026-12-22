@@ -37,6 +37,32 @@ function shownBy(r: Run): string {
   const subject = r.setup.subject!, { headline, text } = readPost(subject), line = (headline || text).replace(/\s+/g, " "), cut = cutText(line, 90);
   return line ? (cut === line ? line : `${cut.trimEnd()}…`) : subject.files.map((f) => f.name).join(", ");
 }
+const flat = (s: string | undefined) => (s ?? "").replace(/\s+/g, " ").trim(), short = (s: string, most: number) => { const cut = cutText(s, most); return cut === s ? s : `${cut.trimEnd()}…`; };
+const repeats = (all: string[]) => new Set(all).size < all.length;
+/**
+ * What tells each version of something in a feed, an article, a profile or a design from the others: its headline, else the first words of its text, else its pictures' names, else its button.
+ * Only what differs between the sides is used. Where nothing readable does, every one is empty and the letter is all there is to call a side by.
+ */
+export function versionLabels(runs: Run[], most = 90): string[] {
+  const none = runs.map(() => "");
+  if (!alike(runs) || !runs.every((r) => r.setup.subject && kindOf(r.setup).scene)) return none;
+  const has = runs.map(({ setup: { subject: s } }) => [flat(s!.fields.headline), flat(s!.text || s!.fields.bio), s!.files.map((f) => f.name).join(", "), flat(s!.fields.button)]);
+  const columns = has[0]!.map((_, k) => has.map((h) => h[k]!)).filter((all) => new Set(all).size > 1).map((all) => {
+    const cut = all.map((s) => short(s, most));
+    if (!repeats(cut) || repeats(all)) return cut;
+    // They begin alike, so each is quoted from the word where they part.
+    let at = 0;
+    while (at < all[0]!.length && all.every((s) => s[at] === all[0]![at])) at++;
+    const from = all[0]!.lastIndexOf(" ", at - 1) + 1;
+    return all.map((s) => (from ? `…${short(s.slice(from), most)}` : short(s, most)));
+  });
+  let out = none;
+  // Two sides that share a headline are told apart by the next thing that differs.
+  for (const all of columns) if (repeats(out)) out = out.map((name, i) => (!name ? all[i]! : all[i] && out.filter((x) => x === name).length > 1 ? `${name}, ${all[i]}` : name));
+  return repeats(out) ? none : out;
+}
+/** A version as the heading names it: its letter, and what tells it from the others. */
+const called = (runs: Run[], names: string[], i: number) => { const label = versionLabels(runs, 48)[i]; return label ? `${names[i]}, “${label}”,` : names[i]!; };
 /** The words a comparison uses. A website's never change. */
 const versusWords = (r: Run, relation: Relation = "versions") => {
   const w = reportWords(r), versions = relation === "versions", scene = sceneCount(r), article = kindOf(r.setup).scene === "article";
@@ -46,7 +72,7 @@ const versusWords = (r: Run, relation: Relation = "versions") => {
     inbox: w.inbox, serp: w.serp, site: w.site, one: w.one, many: w.many, again: w.inbox || w.serp || scene ? w.again : "Would come back", got: w.hides ? (w.it === "ad" ? "Could say what the ad offers" : "Could say what the post was for") : "Understood what it is for", byOne: `${w.one.charAt(0).toUpperCase()}${w.one.slice(1)} by ${w.one}`,
     marks: `The average of their marks for clarity, ease, trust and ${w.inbox ? "opening the next one" : w.serp ? "clicking its ads again" : article ? "noticing its next ad" : scene ? "stopping on its next one" : "coming back"}, out of 5, and why they left.`,
     /** What sits under a side's name: the subject line of an email, the first headlines of a search ad, the words of a post, the address of anything else. */
-    under: (x: Run) => (scene ? shownBy(x) : w.serp ? readAd(x.setup.subject!).headlines.slice(0, 2).join(" | ") : w.inbox ? nameOf(x) : addressOf(x)),
+    under: (x: Run, all: Run[]) => (scene ? (versions ? versionLabels(all)[all.indexOf(x)]! : shownBy(x)) : w.serp ? readAd(x.setup.subject!).headlines.slice(0, 2).join(" | ") : w.inbox ? nameOf(x) : addressOf(x)),
     /** The line under the sides. Null for a website, which keeps its own. */
     note: (sides: number) => {
       const each = `${sides > 2 ? "every" : "both"} ${versions ? "version" : w.inbox ? "email" : "side"}${sides > 2 ? "" : "s"}`, tie = "They are simulated, and grades move a few points between tests, so treat a small gap as a tie.";
@@ -105,7 +131,7 @@ export function versionsVerdict(runs: Run[], counted = true): Verdict {
   return { side: gap === 0 ? null : first.side, by, close: by === "grade" ? gap < CLOSE : gap + 1e-9 < LEAST_SHARE || gap * fewest + 1e-9 < LEAST_PEOPLE };
 }
 /** What a comparison decided by clicks, opens or likes says at the top, and the counts behind it. Null when the grades decide, which have their own words. */
-function verdictWords(runs: Run[], names: string[], counted?: boolean): { title: string; text: string } | null {
+function verdictWords(runs: Run[], names: string[], versions: boolean, counted?: boolean): { title: string; text: string } | null {
   const v = versionsVerdict(runs, counted), ad = Boolean(reportWords(runs[0]!).serp), did = deciding(runs), more = runs.length > 2, scene = v.by === "grade" ? null : sceneCount(runs[0]!);
   if (v.by === "grade") {
     if (!ad) return null;
@@ -119,7 +145,7 @@ function verdictWords(runs: Run[], names: string[], counted?: boolean): { title:
   const counts = scene ? `${did.every((d) => !d.n) ? `${scene.none} on ${more ? "any" : "either"} side. ` : ""}${scene.title}: ${names.map((n, i) => `${n} ${did[i]!.n} of ${did[i]!.of}`).join(", ")}.${asked > of ? ` Each count is of the ${of === 1 ? `one ${one}` : `${of} ${many}`} who finished every side${feedVersus(runs)?.gone ? " and reached it on each" : ""}.` : ""}`
     : `${ad ? "Clicked the ad" : "Opened the email"}: ${names.map((n, i) => `${n} ${did[i]!.n} of ${did[i]!.of}`).join(", ")}.${did.some((d) => d.of !== did[0]!.of) ? " Each count is of everyone who finished that side." : ""}`;
   if (v.side === null) return { title: "No side stood out", text: counts };
-  return v.close ? { title: "Too close to call", text: `${name} ${what}, but the difference is too small to call. ${counts}` } : { title: `${name} ${what} in this test`, text: counts };
+  return v.close ? { title: "Too close to call", text: `${name} ${what}, but the difference is too small to call. ${counts}` } : { title: `${versions && scene ? called(runs, names, v.side) : name} ${what} in this test`, text: counts };
 }
 const list = new Intl.ListFormat("en-US", { type: "conjunction" });
 /** Which sides have no grade and why, for ads and posts that too few people noticed or reached. Sides with the same reason share a sentence. Null when every side has a grade. */
@@ -158,15 +184,17 @@ export function versus(a: Run, b: Run, counted = true) {
 const hard = (r: Run, name: string) => `<div><h3>${e(name)}</h3>${r.analysis!.findings.length ? `<ol>${r.analysis!.findings.slice(0, 5).map((f) => `<li><b>${e(f.title)}</b><small>${title("severity", f.severity)}, ${f.visitors.length} of ${completed(r).length} ${reportWords(r).many}</small></li>`).join("")}</ol>` : "<p>No problems stood out.</p>"}</div>`;
 const works = (r: Run, name: string) => `<div><h3>${e(name)}</h3>${r.analysis!.strengths.length ? `<ul>${r.analysis!.strengths.slice(0, 4).map((f) => `<li><b>${e(f.title)}</b><small>${e(f.detail)}</small></li>`).join("")}</ul>` : "<p>Nothing stood out.</p>"}</div>`;
 
+/** The line under a side's name. Only a version with nothing to tell it apart has none. */
+const under = (words: string, scene: boolean) => (words || !scene ? `<p class=rf-note>${e(words)}</p>` : "");
 /** The comparison as part of a page. */
 export function versusFigures(a: Run, b: Run, relation: Relation, from?: FaceSource, o: VersusOptions = {}) {
   const v = versus(a, b, o.counted);
   if (!v) return "";
   const [p, q] = (o.names ?? sideNames(a, b, relation)) as [string, string], w = versusWords(a, relation), key = `<ul class=rf-key><li><i class=rf-a></i>${e(p)}</li><li><i class=rf-b></i>${e(q)}</li></ul>`, n = v.people.length;
-  const said = verdictWords([a, b], [p, q], o.counted), none = ungraded([a, b], [p, q]), heading = said?.title ?? (v.close ? "Too close to call" : `${v.verdict.side === 0 ? p : q} graded higher`);
+  const said = verdictWords([a, b], [p, q], relation === "versions", o.counted), none = ungraded([a, b], [p, q]), heading = said?.title ?? (v.close ? "Too close to call" : `${relation === "versions" ? called([a, b], [p, q], v.verdict.side === 0 ? 0 : 1) : v.verdict.side === 0 ? p : q} graded higher`);
   const rated = w.hides ? (n ? `Of ${n} ${n === 1 ? w.one : w.many} who noticed the ${w.it} on both sides, ${v.preferred[0]} rated ${p} higher, ${v.preferred[1]} rated ${q} higher, and ${n - v.preferred[0] - v.preferred[1]} saw little difference.` : unrated([a, b], w, { every: "both sides", any: "either" })) : n ? `${v.preferred[0]} of ${n} ${w.many} rated ${p} higher, ${v.preferred[1]} rated ${q} higher, and ${n - v.preferred[0] - v.preferred[1]} saw little difference.` : `No ${w.one} finished both sides.`;
   const lead = [said?.text, rated].filter(Boolean).join(" ");
-  const side = (r: Run, name: string) => `<div>${gradeOf(r)}<div><h2>${e(name)}</h2><p class=rf-note>${e(w.under(r))}</p><p>${e(r.analysis!.headline)}</p></div></div>`;
+  const side = (r: Run, name: string) => `<div>${gradeOf(r)}<div><h2>${e(name)}</h2>${under(w.under(r, [a, b]), w.scene)}<p>${e(r.analysis!.headline)}</p></div></div>`;
   const rows = v.rows.map((r) => `<div><span>${e(r.title)}</span><span class=rf-scale><i class="rf-span rf-mid" style="left:${pct(Math.min(r.a, r.b))};width:${pct(Math.abs(r.a - r.b))}"></i><i class=rf-a style="left:${pct(r.a)}"></i><i class=rf-b style="left:${pct(r.b)}"></i></span><span class=rf-score>${whole(r.a)} · ${whole(r.b)}</span></div>`).join("");
   const heads = `<tr><th></th><th>${e(p)}</th><th>${e(q)}</th></tr>`, counts = v.counts.map((c) => `<tr><th>${e(c.title)}</th><td>${c.a} of ${(c.of ?? v.of)[0]}</td><td>${c.b} of ${(c.of ?? v.of)[1]}</td></tr>`).join("");
   const people = v.people.map((r) => `<tr><th><span class=rf-who>${portrait(r.a.persona, from, "rf-small-face")}<span>${e(r.a.persona.name)}<small>${r.a.persona.age}, ${e(r.a.persona.occupation)}</small></span></span></th>${[r.a, r.b].map((o, i) => `<td${(i === 0 ? r.gap <= -0.5 : r.gap >= 0.5) ? " class=rf-more" : ""}><b>${one(mean(o))}</b><small>${e(title("leave", o.leaveReason))}</small></td>`).join("")}</tr>`).join("");
@@ -219,8 +247,8 @@ export function versusManyFigures(all: Run[], from?: FaceSource, relation: Relat
   const found = versusMany(all, relation), v = found && { ...found, names: o.names ?? found.names };
   if (!v) return "";
   const w = versusWords(all[0]!, relation), versions = relation === "versions";
-  const said = verdictWords(all, v.names, o.counted), none = ungraded(all, v.names), n = v.people.length, best = (values: number[], fewer = false) => { const top = fewer ? Math.min(...values) : Math.max(...values); return values.filter((x) => x === top).length === 1 ? values.indexOf(top) : -1; };
-  const verdict = said?.title ?? (v.close ? "Too close to call" : `${v.names[v.best]!} graded highest`), read = w.hides ? `noticed the ${w.it} on` : w.inbox ? "read" : "tried";
+  const said = verdictWords(all, v.names, versions, o.counted), none = ungraded(all, v.names), n = v.people.length, best = (values: number[], fewer = false) => { const top = fewer ? Math.min(...values) : Math.max(...values); return values.filter((x) => x === top).length === 1 ? values.indexOf(top) : -1; };
+  const verdict = said?.title ?? (v.close ? "Too close to call" : `${versions ? called(all, v.names, v.best) : v.names[v.best]!} graded highest`), read = w.hides ? `noticed the ${w.it} on` : w.inbox ? "read" : "tried";
   const rated = !n ? (w.hides ? unrated(all, w, { every: "every side", any: "any" }) : w.site ? "No visitor finished every site." : `No ${w.one} finished every side.`) : v.favourite.every((f) => !f) ? `None of the ${n} ${w.many} who ${read} all ${all.length} rated one clearly highest.` : `Of ${n} ${w.many} who ${read} all ${all.length}: ${v.names.flatMap((name, i) => (v.favourite[i] ? [`${v.favourite[i]} rated ${name} highest`] : [])).join(", ")}.`;
   const lead = [said?.text, rated].filter(Boolean).join(" ");
   const heads = `<tr><th></th>${v.names.map((x, i) => `<th>${e(x)}${i || versions ? "" : " <small>yours</small>"}</th>`).join("")}</tr>`;
@@ -228,7 +256,7 @@ export function versusManyFigures(all: Run[], from?: FaceSource, relation: Relat
   const grades = v.rows.map((r) => { const b = best(r.values); return `<tr><th>${e(r.title)}</th>${r.values.map((x, i) => cell(`<b>${whole(x)}</b>`, i === b)).join("")}</tr>`; }).join("");
   const counts = v.counts.map((c) => { const b = best(c.values, c.fewer); return `<tr><th>${e(c.title)}</th>${c.values.map((x, i) => cell(`${x} of ${(c.of ?? v.of)[i]}`, i === b)).join("")}</tr>`; }).join("");
   const people = v.people.map((p) => { const b = best(p.means); return `<tr><th><span class=rf-who>${portrait(p.person, from, "rf-small-face")}<span>${e(p.person.name)}<small>${p.person.age}, ${e(p.person.occupation)}</small></span></span></th>${p.visits.map((o, i) => cell(`<b>${one(p.means[i]!)}</b><small>${e(title("leave", o.leaveReason))}</small>`, i === b)).join("")}</tr>`; }).join("");
-  const sides = all.map((r, i) => `<div>${gradeOf(r)}<div><h2>${e(v.names[i]!)}</h2><p class=rf-note>${e(w.under(r))}</p><p>${e(r.analysis!.headline)}</p></div></div>`).join("");
+  const sides = all.map((r, i) => `<div>${gradeOf(r)}<div><h2>${e(v.names[i]!)}</h2>${under(w.under(r, all), w.scene)}<p>${e(r.analysis!.headline)}</p></div></div>`).join("");
   return `<header class=rf-versus><h1>${e(verdict)}</h1><p class=rf-lead>${e(lead)}</p><div class=rf-sides>${sides}</div><p class=rf-note>${w.note(all.length) ?? "The same visitors tried every website. They are simulated, and grades move a few points between tests, so treat a small gap as a tie. This shows what each site makes hard. It doesn’t say which would sell more."}</p></header>`
     + inboxVersusFigures(all, v.names, from) + adVersusFigures(all, v.names, from) + feedVersusFigures(all, v.names, from)
     + (none ? block("Grades side by side", "", `<p>${e(none)}</p>`) : block("Grades side by side", "From 0 to 100. The best in each row is marked.", `<div class=rf-wide><table class="rf-table rf-many">${heads}${grades}</table></div>`))

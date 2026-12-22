@@ -62,6 +62,14 @@ describe("an ad and its landing page", () => {
   });
 });
 
+describe("two versions of a post", () => {
+  test("the API says what differs between them", async () => {
+    const post = (text: string) => { const r = ad(1); return { ...r, setup: { ...r.setup, subject: { type: "socialAd" as const, title: "Boots", text, files: [], fields: { headline: "Wool-lined winter boots" } } } }; };
+    cloud.rows = ["Dry feet all winter", "Boots that last"].map((words, n) => row(n, "finished", post(words), { relation: "versions", subject: "socialAd", title: "Boots", counted: true }));
+    expect(await compare(who, "ad")).toMatchObject({ sides: ["Version A", "Version B"], what_differs: [{ side: "Version A", shows: "Dry feet all winter" }, { side: "Version B", shows: "Boots that last" }] });
+  });
+});
+
 describe("two sets of headlines", () => {
   const sides = (o: object = {}) => [0, 1].map((n) => row(n, "finished", ad(n ? 4 : 0), { relation: "versions", subject: "searchAd", title: "emergency plumber", counted: true, ...o }));
   test("the API says which got more clicks, and by what they were compared", async () => {
