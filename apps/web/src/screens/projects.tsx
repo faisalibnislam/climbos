@@ -4,12 +4,12 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { letter } from "@climbos/engine";
-import { call, refresh, useAct, useData, type Answer } from "@/lib/call";
+import { call, refresh, useAct, useData, whileRunning, type Answer } from "@/lib/call";
 import { day, plural, when } from "@/lib/format";
 import { togetherName } from "@/lib/journey";
 import { projectHref } from "@/lib/where";
 import { rowLook } from "@/lib/test-types";
-import { Button, ButtonLink, Card, type Choice, Confirm, cx, Empty, Grade, Icon, IconButton, Menu, Notice, PageHeader, Row, Scroll, Search, Select, Sheet, Tabs, Tag, Waiting } from "@/ui/kit";
+import { Button, ButtonLink, Card, type Choice, Confirm, cx, Empty, Grade, Icon, IconButton, Menu, Notice, PageHeader, Row, Scroll, Search, Select, Sheet, Tabs, Tag, Waiting, inlineLink } from "@/ui/kit";
 import { MOST_AUDIENCES } from "@climbos/cloud/audiences";
 import { colorOf } from "@/lib/study";
 import { blank, draft, spends, useApp } from "./app";
@@ -77,7 +77,7 @@ export function SiteIcon({ site, size = 26 }: { site: Site; size?: number }) {
 const BADGE: Record<string, string> = { A: "bg-leaf", B: "bg-leaf", C: "bg-amber", D: "bg-amber", F: "bg-red" };
 /** The grade letter in a site icon's corner, strong enough to read at this size. */
 function Badge({ letter: l }: { letter: string }) {
-  return <span role="img" aria-label={`Grade ${l}`} className={cx("absolute -right-1.5 -bottom-1.5 grid size-4 place-items-center rounded-[5px] text-[9.5px] font-bold leading-none text-white ring-2 ring-shell", BADGE[l] ?? "bg-fg-3")}>{l}</span>;
+  return <span role="img" aria-label={`Grade ${l}`} className={cx("absolute -right-1.5 -bottom-1.5 grid size-4 place-items-center rounded-[5px] text-[9.5px] font-bold leading-none text-surface ring-2 ring-shell", BADGE[l] ?? "bg-fg-3")}>{l}</span>;
 }
 /** The last few grades as a line, oldest first. */
 export function Trend({ scores, className, w = 64, h = 20 }: { scores: number[]; className?: string; w?: number; h?: number }) {
@@ -132,7 +132,7 @@ function SiteRow({ s, picked, onPick }: { s: Site; picked: boolean; /** Missing 
   const [sheet, setSheet] = useState<"delete" | null>(null), { items, error } = useSiteMenu(s, setSheet, true);
   return (
     <div className={cx("group relative flex min-h-15 items-center gap-3 px-4 py-2.5 hover:bg-hover", picked && "bg-lime-soft/40")}>
-      {onPick && <button type="button" role="checkbox" aria-checked={picked} aria-label={`Select ${s.host}`} onClick={() => onPick(!picked)} className={cx("relative z-10 grid size-4 shrink-0 place-items-center rounded-tiny border", picked ? "border-leaf bg-leaf text-white" : "border-line-3 bg-surface")}>{picked && <Icon name="check" size={10} />}</button>}
+      {onPick && <button type="button" role="checkbox" aria-checked={picked} aria-label={`Select ${s.host}`} onClick={() => onPick(!picked)} className={cx("relative z-10 grid size-4 shrink-0 place-items-center rounded-tiny border", picked ? "border-leaf bg-leaf text-surface" : "border-line-3 bg-surface")}>{picked && <Icon name="check" size={10} />}</button>}
       <SiteIcon site={s} size={30} />
       <div className="min-w-0 flex-1">
         <div className="flex min-w-0 items-center gap-2"><Link href={projectHref(s.host)} className="truncate font-medium after:absolute after:inset-0 hover:underline">{s.host}</Link>{s.competitor && <Tag text="Competitor" />}{s.pinned && <Icon name="star" size={11} label="Pinned" className="text-fg-3" />}</div>
@@ -140,7 +140,7 @@ function SiteRow({ s, picked, onPick }: { s: Site; picked: boolean; /** Missing 
         {error && <div className="text-meta text-red">{error}</div>}
       </div>
       <Trend scores={s.trend} className="hidden sm:block" />
-      <span className="hidden w-24 text-right text-meta sm:block">{s.problems ? <Link href="/app/problems" className="relative z-10 text-fg-2 hover:underline">{plural(s.problems, "open problem")}</Link> : <span className="text-fg-3">No problems</span>}</span>
+      <span className="hidden w-24 text-right text-meta sm:block">{s.problems ? <Link href="/app/problems" className="relative z-10 text-fg-2 hover:underline">{plural(s.problems, "open problem")}</Link> : <span className="text-fg-2">No problems</span>}</span>
       <span className="relative z-10"><Menu trigger={<IconButton name="ellipsis" kind="ghost" title={`More for ${s.host}`} />} items={items} /></span>
       {sheet === "delete" && <DeleteConfirm hosts={[s.host]} tests={s.tests} onClose={() => setSheet(null)} />}
     </div>
@@ -148,7 +148,7 @@ function SiteRow({ s, picked, onPick }: { s: Site; picked: boolean; /** Missing 
 }
 
 export function Projects() {
-  const q = useSearchParams(), { team, role } = useApp(), { data, error } = useData("projects.list", { team }, 10_000);
+  const q = useSearchParams(), { team, role } = useApp(), { data, error } = useData("projects.list", { team }, whileRunning);
   const [sort, setSort] = useSort(), [find, setFind] = useState(""), [view, setView] = useState<"active" | "archived" | "dashboard">(() => (q.get("view") === "dashboard" ? "dashboard" : "active")), [grade, setGrade] = useState<GradeFilter>("");
   const [picked, setPicked] = useState<Set<string>>(new Set()), [sheet, setSheet] = useState<"delete" | null>(null), { busy, error: failed, act } = useAct();
   const counts = { active: (data ?? []).filter((s) => !s.archived).length, archived: (data ?? []).filter((s) => s.archived).length };
@@ -185,7 +185,7 @@ export function Projects() {
             {failed && <Notice text={failed} />}
             {!shown.length ? <Empty icon="globe" title={view === "archived" && !counts.archived ? "Nothing archived" : "No project matches"} text={view === "archived" && !counts.archived ? "Archived projects leave the sidebar and wait here until you restore them." : "Try other filters, or clear the search."} />
               : <Card>
-                  <div className="flex items-center gap-3 px-4 py-2 text-meta text-fg-2">{spends(role) && <button type="button" role="checkbox" aria-checked={chosen.length === shown.length} aria-label="Select all" onClick={() => setPicked(chosen.length === shown.length ? new Set() : new Set(shown.map((s) => s.host)))} className={cx("grid size-4 shrink-0 place-items-center rounded-tiny border", chosen.length === shown.length ? "border-leaf bg-leaf text-white" : "border-line-3 bg-surface")}>{chosen.length === shown.length && <Icon name="check" size={10} />}</button>}<span className="flex-1">{plural(shown.length, "website")}</span><span className="hidden w-16 sm:block">Trend</span><span className="hidden w-24 text-right sm:block">Problems</span><span className="w-8" /></div>
+                  <div className="flex items-center gap-3 px-4 py-2 text-meta text-fg-2">{spends(role) && <button type="button" role="checkbox" aria-checked={chosen.length === shown.length} aria-label="Select all" onClick={() => setPicked(chosen.length === shown.length ? new Set() : new Set(shown.map((s) => s.host)))} className={cx("grid size-4 shrink-0 place-items-center rounded-tiny border", chosen.length === shown.length ? "border-leaf bg-leaf text-surface" : "border-line-3 bg-surface")}>{chosen.length === shown.length && <Icon name="check" size={10} />}</button>}<span className="flex-1">{plural(shown.length, "website")}</span><span className="hidden w-16 sm:block">Trend</span><span className="hidden w-24 text-right sm:block">Problems</span><span className="w-8" /></div>
                   {shown.map((s) => <SiteRow key={s.host} s={s} picked={picked.has(s.host)} onPick={spends(role) ? (on) => pick(s.host, on) : undefined} />)}
                 </Card>}
             {data.some((s) => s.more) && <p className="text-meta text-fg-2">Some older tests aren’t counted here, and a website tested only then may be missing.</p>}
@@ -238,7 +238,7 @@ export function Project({ host }: { host: string }) {
           </div>
           <Audiences host={data.host} audiences={data.audiences} />
           <ProjectPanel team={team} host={data.host} />
-          <Card title="Tests" note={site?.nextAt ? <>The next scheduled test is on {day(site.nextAt)}. <Link href="/app/schedules" className="text-sage hover:underline">Schedules</Link></> : undefined}>
+          <Card title="Tests" note={site?.nextAt ? <>The next scheduled test is on {day(site.nextAt)}. <Link href="/app/schedules" className={inlineLink}>Schedules</Link></> : undefined}>
             {data.tests.map((t) => { const look = rowLook(t), page = pageNow(t); return (
               <Row key={t.uuid} title={<span className="flex min-w-0 items-center gap-2"><Icon name={look.icon} size={14} label={look.type ?? "Website"} className="shrink-0 text-fg-3" /><Link href={t.pair ? `/app/compare/${t.pair}` : `/app/tests/${t.uuid}`} className="truncate font-medium hover:underline">{look.title ?? t.headline ?? kindOf(t)}</Link></span>} note={`${when(t.date)} · ${look.type ? `${look.type}, ${kindOf(t).toLowerCase()}` : kindOf(t)}${t.audience ? ` · ${t.audience}` : ""}${STATUS[t.status] ? ` · ${t.status === "running" ? `${t.done} of ${t.visitors} done` : STATUS[t.status]}` : page ? ` · ${page.text}` : ""}`}>
                 {t.score !== null && !page?.going ? <Grade letter={letter(t.score)} size={26} /> : page?.going || ["queued", "running"].includes(t.status) ? <span role="img" aria-label="Running" className="size-4 animate-spin rounded-full border-2 border-leaf border-t-transparent motion-reduce:animate-none" /> : null}

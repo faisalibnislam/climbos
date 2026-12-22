@@ -2,8 +2,8 @@
 // The sidebar's search and its list of projects: the Projects row opens the Projects page, with pinned sites on top of the list and the rest below. Rows can be dragged into the team's own order.
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useMemo, useState } from "react";
-import { call, refresh, useAct, useData } from "@/lib/call";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { call, refresh, useAct, useData, whileRunning } from "@/lib/call";
 import { day } from "@/lib/format";
 import { togetherName } from "@/lib/journey";
 import { cx, Field, Icon, IconButton, Menu } from "@/ui/kit";
@@ -48,7 +48,10 @@ function SiteLine({ s, active, onDragStart, onDrop, dragging, moves }: { s: Site
 }
 
 export function ProjectList({ find }: { find: string }) {
-  const { team, role } = useApp(), moves = spends(role), { error: failed, act } = useAct(), path = usePathname(), belongs = useBelonging(), router = useRouter(), { data: sites, error } = useData("projects.list", { team }, 6000);
+  const { team, role } = useApp(), moves = spends(role), { error: failed, act } = useAct(), path = usePathname(), belongs = useBelonging(), router = useRouter(), { data: sites, error } = useData("projects.list", { team }, whileRunning);
+  // A test that just started is in the list at once, though the list is asked for seldom while nothing runs.
+  const opened = useRef(path);
+  useEffect(() => { if (opened.current !== path && /^\/app\/(tests|studies|compare)\//.test(path)) refresh("projects.list"); opened.current = path; }, [path]);
   const [sort, setSort] = useSort(), [dragging, setDragging] = useState<string | null>(null);
   const q = find.trim().toLowerCase();
   const all = useMemo(() => sortSites(sites ?? [], sort), [sites, sort]);
@@ -71,13 +74,13 @@ export function ProjectList({ find }: { find: string }) {
     <div className="flex min-h-0 flex-1 flex-col" onDragEnd={() => setDragging(null)}>
       <div className="group relative pb-1">
         <Link href="/app/projects" aria-current={here ? "page" : undefined} className={cx("flex h-8 items-center gap-2.5 rounded-control pl-2.5 pr-9 text-ui", here ? "bg-press font-medium text-fg" : "text-fg-2 hover:bg-hover hover:text-fg")}>
-          <Icon name="globe" size={14} /><span className="flex-1">Projects</span>{sites && <span className="tabular-nums text-caption font-normal text-fg-3">{sites.filter((s) => !s.archived).length}</span>}
+          <Icon name="globe" size={14} /><span className="flex-1">Projects</span>{sites && <span className="tabular-nums text-caption font-normal text-fg-2">{sites.filter((s) => !s.archived).length}</span>}
         </Link>
         <span className="absolute right-1 top-1"><Menu trigger={<IconButton name="sliders" kind="ghost" title="Sort projects" className="!h-6 !w-6" />} items={[...SORTS.map((s) => ({ title: SORT_NAME[s], on: s === sort, onClick: () => setSort(s) })), null, { title: "All projects", icon: "globe" as const, onClick: () => router.push("/app/projects") }]} /></span>
       </div>
       <ul className="-mx-1 relative min-h-0 flex-1 overflow-y-auto px-1">
-        {pinned.length > 0 && <li className="pb-1"><div className="flex h-7 items-center px-2.5 text-caption font-medium text-fg-3">Pinned</div>{lines(pinned)}</li>}
-        {rest.length > 0 && <li className="pb-1">{pinned.length > 0 && <div className="flex h-7 items-center px-2.5 text-caption font-medium text-fg-3">All</div>}{lines(rest)}</li>}
+        {pinned.length > 0 && <li className="pb-1"><div className="flex h-7 items-center px-2.5 text-caption font-medium text-fg-2">Pinned</div>{lines(pinned)}</li>}
+        {rest.length > 0 && <li className="pb-1">{pinned.length > 0 && <div className="flex h-7 items-center px-2.5 text-caption font-medium text-fg-2">All</div>}{lines(rest)}</li>}
         {sites && !shown.length && <li className="px-2.5 py-1 text-meta text-fg-2">{q ? <>No project matches “{find.trim()}”.{moves && " Press Enter to ask."}</> : sites.length ? "Every project is archived." : "Your projects will be listed here."}</li>}
         {(failed ?? error?.message) && <li className="px-2.5 py-1 text-meta text-red">{failed ?? error?.message}</li>}
       </ul>

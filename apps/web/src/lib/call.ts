@@ -48,17 +48,20 @@ export function refresh(...fns: Fn[]) {
   }
 }
 /** An answer from the server, kept fresh: on return to the window, and every `every` milliseconds. */
-export function useData<F extends Fn>(fn: F, args: Calls[F]["args"] | null, every?: number) {
+/** How often to ask for the projects again: often while a test waits or runs, or while there is no answer yet, and seldom otherwise. */
+export const whileRunning = (sites?: { running: boolean }[]) => (!sites || sites.some((s) => s.running) ? 6000 : 30_000);
+export function useData<F extends Fn>(fn: F, args: Calls[F]["args"] | null, /** Milliseconds between looks, or how to tell from the newest answer. */ every?: number | ((data: Answer<F> | undefined) => number)) {
   const key = args === null ? "" : keyOf(fn, args);
   const entry = useSyncExternalStore((l) => { listeners.add(l); return () => listeners.delete(l); }, () => kept.get(key), () => undefined);
+  const wait = typeof every === "function" ? every(entry?.value as Answer<F> | undefined) : every;
   useEffect(() => {
     if (!key) return;
     const again = () => { if (!document.hidden) void load(fn, JSON.parse(key.slice(fn.length + 1)) as never); };
     if (Date.now() - (kept.get(key)?.at ?? 0) > 2000) again();
-    const timer = every ? setInterval(again, every) : undefined;
+    const timer = wait ? setInterval(again, wait) : undefined;
     addEventListener("focus", again);
     return () => { clearInterval(timer); removeEventListener("focus", again); };
-  }, [fn, key, every]);
+  }, [fn, key, wait]);
   return { data: entry?.value as Answer<F> | undefined, error: entry?.value === undefined ? entry?.error : undefined };
 }
 

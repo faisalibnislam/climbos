@@ -51,12 +51,12 @@ export function Dashboard({ sites }: { sites: Site[] }) {
             <thead><tr className="text-meta text-fg-2 [&>th]:px-4 [&>th]:py-2.5 [&>th]:font-medium"><th>Website</th><th>Grade</th><th>Change</th><th>Trend</th><th className="text-right">Open problems</th><th>Last test</th><th>Next test</th></tr></thead>
             <tbody>{rows.map((s) => <tr key={s.host} className="border-t border-line [&>td]:px-4 [&>td]:py-2.5">
               <td><Link href={`/app/projects/${encodeURIComponent(s.host)}`} className="flex min-w-0 items-center gap-2.5 hover:underline"><SiteIcon site={s} size={22} /><span className="truncate">{s.host}</span>{s.running && <span className="text-meta text-fg-2">testing now</span>}</Link></td>
-              <td>{s.grade === null ? <span className="text-fg-3">No grade</span> : <span className="flex items-center gap-2 tabular-nums"><Grade letter={letter(s.grade)} size={22} />{Math.round(s.grade)}</span>}</td>
+              <td>{s.grade === null ? <span className="text-fg-2">No grade</span> : <span className="flex items-center gap-2 tabular-nums"><Grade letter={letter(s.grade)} size={22} />{Math.round(s.grade)}</span>}</td>
               <td><Move by={moveOf(s)} /></td>
               <td><Trend scores={s.trend} /></td>
-              <td className="text-right tabular-nums">{s.problems ? <Link href="/app/problems" className="hover:underline">{s.problems}</Link> : <span className="text-fg-3">0</span>}</td>
+              <td className="text-right tabular-nums">{s.problems ? <Link href="/app/problems" className="hover:underline">{s.problems}</Link> : <span className="text-fg-2">0</span>}</td>
               <td className="text-fg-2">{day(s.latest.date)}</td>
-              <td className={s.nextAt ? undefined : "text-fg-3"}>{s.nextAt ? day(s.nextAt) : "Not scheduled"}</td>
+              <td className={s.nextAt ? undefined : "text-fg-2"}>{s.nextAt ? day(s.nextAt) : "Not scheduled"}</td>
             </tr>)}</tbody>
           </table>
         </div>
