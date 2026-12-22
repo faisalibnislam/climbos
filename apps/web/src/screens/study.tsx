@@ -40,14 +40,14 @@ export function studyAgain(study: { host: string; audiences: { set: string }[] }
 const assemble = (d: Answer<"runs.get">): Run => { const r = JSON.parse(d.body) as Run; return { ...r, visits: everyVisit(r.setup, d.visits.map((v) => JSON.parse(v.body) as Visit)) }; };
 /** Finished reports, each fetched once. */
 function useRuns(team: string, uuids: string[]) {
-  const [runs, setRuns] = useState(new Map<string, Run>()), [failed, setFailed] = useState<string | null>(null), asked = useRef(new Set<string>()), key = uuids.join();
+  const [runs, setRuns] = useState(new Map<string, Run>()), [failed, setFailed] = useState<string | null>(null), asked = useRef(new Set<string>()), here = useRef(team), key = uuids.join();
   useEffect(() => {
-    let over = false;
+    // The list grows as audiences finish. An answer already on its way still counts then: it is asked for once.
+    if (here.current !== team) { here.current = team; asked.current.clear(); setRuns(new Map()); setFailed(null); }
     for (const uuid of uuids) if (!asked.current.has(uuid)) {
       asked.current.add(uuid);
-      call("runs.get", { team: team as never, uuid }).then((d) => { if (!over) setRuns((m) => new Map(m).set(uuid, assemble(d))); }, (e: Error) => { asked.current.delete(uuid); if (!over) setFailed(e.message); });
+      call("runs.get", { team: team as never, uuid }).then((d) => { if (here.current === team) setRuns((m) => new Map(m).set(uuid, assemble(d))); }, (e: Error) => { if (here.current === team) { asked.current.delete(uuid); setFailed(e.message); } });
     }
-    return () => { over = true; };
   }, [team, key]); // eslint-disable-line react-hooks/exhaustive-deps -- `key` stands for the list
   return { runs, failed };
 }
