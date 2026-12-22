@@ -12,23 +12,23 @@ const note = (text: string) => `<p class="note">${escape(text)}</p>`;
 
 const fault = (what: string, thing: string) => note(`${what} That is a fault of this study, not of the ${thing}.`);
 
-/** Which way a table runs: the way its first letter does. */
-const direction = (table: string[][]) => (/^[^\p{L}]*[\p{Script=Hebrew}\p{Script=Arabic}\p{Script=Syriac}\p{Script=Thaana}\p{Script=Nko}]/u.test(table.flat().join(" ")) ? "rtl" : "ltr");
+/** Whether words run right to left: the way their first letter does. */
+const rightToLeft = (words: string) => /^[^\p{L}]*[\p{Script=Hebrew}\p{Script=Arabic}\p{Script=Syriac}\p{Script=Thaana}\p{Script=Nko}]/u.test(words);
 const rows = (table: string[][]) => table.map((r, i) => `<tr>${r.map((c) => (i ? `<td dir="auto">${escape(c)}</td>` : `<th scope="col" dir="auto">${escape(c)}</th>`)).join("")}</tr>`).join("");
 function blockHtml(b: DocBlock, path: (pic: string) => string, thing: string): string {
   if (b.t === "h") return `<h${b.level + 1} dir="auto">${escape(b.text)}</h${b.level + 1}>`;
-  if (b.t === "li") return `<li dir="auto">${escape(b.text)}</li>`;
+  if (b.t === "li") return `<li>${escape(b.text)}</li>`;
   if (b.t === "p") return b.text === NOT_SHOWN ? fault("This picture couldn’t be shown.", thing) : `<p dir="auto">${escape(b.text)}</p>`;
   if (b.t === "pic") return `<img decoding="sync" src="${escape(path(b.name))}" alt="${escape(oneLine(b.alt) || "A picture")}">`;
   // Rows and columns past the most were left out when the file was read, and nothing says how many.
   const cut = b.rows.length >= MOST_ROWS || b.rows.some((r) => r.length >= MOST_CELLS);
-  return `<div class="wide"><table dir="${direction(b.rows)}">${rows(b.rows)}</table></div>${cut ? note(`Tables are shown up to ${MOST_ROWS} rows and ${MOST_CELLS} columns.`) : ""}`;
+  return `<div class="wide"><table dir="${rightToLeft(b.rows.flat().join(" ")) ? "rtl" : "ltr"}">${rows(b.rows)}</table></div>${cut ? note(`Tables are shown up to ${MOST_ROWS} rows and ${MOST_CELLS} columns.`) : ""}`;
 }
 const said = (b: DocBlock) => (b.t === "table" ? b.rows.flat() : [b.t === "pic" ? b.alt : b.text]);
 /** A slide's or a page's words, tables and pictures. Every word is escaped, and an address stays text. The title is said once: as a heading, unless its words are on the sheet already. */
 export function sheetHtml(sheet: DocSheet, path: (pic: string) => string, thing = "document"): string {
   const title = oneLine(sheet.title), there = !title || sheet.blocks.some((b) => said(b).some((t) => oneLine(t).startsWith(title)));
-  const body = sheet.blocks.map((b, i, all) => `${b.t === "li" && all[i - 1]?.t !== "li" ? "<ul>" : ""}${blockHtml(b, path, thing)}${b.t === "li" && all[i + 1]?.t !== "li" ? "</ul>" : ""}`).join("");
+  const body = sheet.blocks.map((b, i, all) => `${b.t === "li" && all[i - 1]?.t !== "li" ? `<ul dir="auto">` : ""}${blockHtml(b, path, thing)}${b.t === "li" && all[i + 1]?.t !== "li" ? "</ul>" : ""}`).join("");
   return (there ? "" : `<h2 dir="auto">${escape(title)}</h2>`) + body;
 }
 
@@ -44,11 +44,11 @@ type Leaf = { title: string; html: string; read: boolean; larger?: string[] };
 const WIDE = 1.85;
 /** The height of one part, in widths of the window, and how much two parts share. A page never has more than MOST_LARGER parts. */
 const PART = 1.35, SHARED = 0.08, MOST_LARGER = 12;
-/** A drawn sheet at nearly twice its size: each part is a band of it, its left half above its right, so nothing is wider than the window. */
-function largerOf(src: string, alt: string, { width, height }: { width: number; height: number }): string[] {
+/** A drawn sheet at nearly twice its size: each part is a band of it, the half that is read first above the other, so nothing is wider than the window. */
+function largerOf(src: string, alt: string, { width, height }: { width: number; height: number }, rtl: boolean): string[] {
   const tall = (height / width) * WIDE, n = Math.min(MOST_LARGER, Math.max(1, Math.ceil(tall / PART))), high = n > 1 ? tall / n + SHARED : tall;
-  const half = (name: string, top: number, left: number, says: string) => `<p class="half">${name} half</p><div class="crop" style="aspect-ratio:1/${high.toFixed(4)}"><img decoding="sync" style="margin:${top ? `-${(top * 100).toFixed(2)}` : "0"}% 0 0 ${left ? `-${(left * 100).toFixed(2)}%` : "0"}" src="${src}" alt="${says}"></div>`;
-  return Array.from({ length: n }, (_, i) => { const top = Math.min((i * tall) / n, tall - high); return half("Left", top, 0, alt) + half("Right", top, WIDE - 1, "The right half of the same picture"); });
+  const half = (name: "Left" | "Right", top: number, says: string) => { const left = name === "Left" ? 0 : WIDE - 1; return `<p class="half">${name} half</p><div class="crop" style="aspect-ratio:1/${high.toFixed(4)}"><img decoding="sync" style="margin:${top ? `-${(top * 100).toFixed(2)}` : "0"}% 0 0 ${left ? `-${(left * 100).toFixed(2)}%` : "0"}" src="${src}" alt="${says}"></div>`; };
+  return Array.from({ length: n }, (_, i) => { const top = Math.min((i * tall) / n, tall - high); return rtl ? half("Right", top, alt) + half("Left", top, "The left half of the same picture") : half("Left", top, alt) + half("Right", top, "The right half of the same picture"); });
 }
 
 /** The subject's sheets, its pictures added to `out`, and how many sheets it has in all. */
@@ -61,7 +61,7 @@ function leavesOf(subject: Subject, files: SceneFile[], view: Viewer, out: Map<s
     const src = `/f/d/${n}`, alt = escape(visible(text) ? text.trim() : `${Noun} ${n}, a picture with no text behind it`);
     out.set(src, f);
     // Drawn before anything else is, or a reader's first look at a large page can be a blank one.
-    return { title: visible(text) ? firstLine(text) : "", larger: largerOf(src, alt, size), html: `<img decoding="sync" class="${size.width > size.height ? "drawn flat" : "drawn"}" src="${src}" alt="${alt}">`, read: true };
+    return { title: visible(text) ? firstLine(text) : "", larger: largerOf(src, alt, size, rightToLeft(text)), html: `<img decoding="sync" class="${size.width > size.height ? "drawn flat" : "drawn"}" src="${src}" alt="${alt}">`, read: true };
   };
   if (file && !isOffice(file.mime)) {
     if (file.mime !== PDF) {
@@ -104,7 +104,8 @@ main h3{font-size:21px}
 main h4{font-size:17px}
 main p{margin:0 0 14px;white-space:pre-line}
 main ul{margin:0 0 14px;padding:0 24px}
-main li{margin:0 0 6px;white-space:pre-line}
+/* The list runs the way its words do. A line in another direction reads its own way, and stays beside its mark. */
+main li{margin:0 0 6px;white-space:pre-line;unicode-bidi:plaintext;text-align:match-parent}
 main img{margin:0 auto 14px}
 main .drawn{margin:0 auto}
 .half{margin:0;padding:6px 12px;background:#f4f5f7;color:#5b6068;font-size:13px;line-height:18px}
@@ -139,9 +140,10 @@ export function sheetsScene(subject: Subject, files: SceneFile[], view: Viewer):
     const larger = l.larger ? `<a href="${bigger(n)}"${view.phone ? "" : ` class="zoomed"`}>Larger</a>` : "";
     const top = bar([n > 1 && link(view.at(n - 1), view.previous), `<span>${Noun} ${n} of ${last}</span>`, next && link(next, view.next), larger, listed && link(view.list, view.listName)].filter(Boolean).join(""));
     const main = `<main><div class="sheet">${l.html}${n === last ? over : ""}</div></main>`;
+    // A reader who made the pages larger keeps them so, as in any PDF reader, until they go back to normal size.
     l.larger?.forEach((inside, p, all) => {
       const part = p + 1, many = all.length;
-      const ways = [link(view.at(n), "Back to normal size"), part > 1 && link(bigger(n, part - 1), "Previous part"), `<span>${Noun} ${n} of ${last}${many > 1 ? `, part ${part} of ${many}` : ""}</span>`, part < many && link(bigger(n, part + 1), "Next part"), next && link(next, view.next)];
+      const ways = [link(view.at(n), "Back to normal size"), part > 1 && link(bigger(n, part - 1), "Previous part"), `<span>${Noun} ${n} of ${last}${many > 1 ? `, part ${part} of ${many}` : ""}</span>`, part < many && link(bigger(n, part + 1), "Next part"), next && link(leaves[n]?.larger ? bigger(n + 1) : next, view.next)];
       out.set(bigger(n, part), pageFile(doc(`${name(l, n)}, larger`, css, `${bar(ways.filter(Boolean).join(""))}<main>${inside}</main>`)));
     });
     // The report reads a sheet's number, how many there are and its title from here.

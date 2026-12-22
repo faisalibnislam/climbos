@@ -16,7 +16,7 @@ const rows = (html: string) => [...html.matchAll(/<li><a class="job" href="([^"]
 const shape = (html: string) => html.replace(/<p class="(?:place|pay)"[^>]*>.*?<\/p>/g, "").replace(/>[^<]+</g, "><");
 const said = (html: string, name: string) => new RegExp(`<p class="${name}"[^>]*>(.*?)</p>`).exec(html)?.[1] ?? "";
 const long = (n: number, say = "People here plan their own work and help each other out when it gets busy.") => Array.from({ length: n }, () => say).join(" ");
-const other = (n: number, over: Partial<OtherJob> = {}): OtherJob => ({ title: `Front desk assistant ${n}`, company: `Pellowick Rooms ${n}`, place: n % 2 ? "Leeds" : "", pay: n % 3 ? "" : "£26,500 a year", where: "", summary: "", body: long(8), ...over });
+const other = (n: number, over: Partial<OtherJob> = {}): OtherJob => ({ title: `Front desk assistant ${n}`, company: `Pellowick Rooms ${n}`, place: n % 2 ? "Leeds" : "", pay: n % 3 ? "" : "£26,500 a year", where: "", summary: "", body: `${long(8)} We are number ${n}.`, ...over });
 const seven = (edit: (n: number) => Partial<OtherJob> = () => ({})) => [1, 2, 3, 4, 5, 6, 7].map((n) => other(n, edit(n)));
 const own = { company: "Larkfield Dental", host: "larkfield.example" };
 const job = (over: Partial<Subject> = {}, fields: Record<string, string> = {}) => readJob(subject(over, fields));
@@ -45,7 +45,11 @@ describe("the job site", () => {
       expect(mine.length).toBeLessThanOrEqual(Math.max(...rest.map((t) => t.length)));
     }
     const s = board(subject());
-    for (const p of pages(s)) expect(page(s, p).replaceAll(/ href="[^"]*"/g, ""), p).not.toMatch(/tested|under test|\bown\b|front desk alone/i);
+    for (const p of pages(s)) {
+      const html = page(s, p).replaceAll(/ href="[^"]*"/g, "");
+      expect(html, p).not.toMatch(/tested|under test|front desk alone/i);
+      for (const [tag] of html.matchAll(/<[a-z][^>]*>/g)) expect(tag, p).not.toMatch(/own/i);
+    }
   });
   it("shows pay on some of the others and not on others, whatever the tested post shows", () => {
     for (const s of [subject(), subject({}, { pay: "" }), subject({}, { pay: "", place: "", where: "remote" })]) {
@@ -67,7 +71,7 @@ describe("the job site", () => {
       for (const [to, words] of [["apply", "Apply"], ["save", "Save"]]) expect(html).toMatch(new RegExp(`<a class="[^"]+" href="${at}/${to}">${words}</a>`));
       expect(html).toContain(`href="${at}/company"`);
       expect(html).toMatch(/<h2 dir="auto">/);
-      expect(html).toContain("<li dir=\"auto\">");
+      expect(html).toMatch(/<ul dir="auto"><li>/);
       expect(html).toMatch(/Full-time|Part-time|Contract/);
     }
   });
@@ -120,10 +124,19 @@ describe("the written posts", () => {
     for (const over of bad) expect(fitBoard(seven((n) => (n === 4 ? over : {})), job(), own), JSON.stringify(over)).toHaveLength(6);
     for (const raw of [null, undefined, "[]", {}, [], [null, 1, "a", []]]) expect(fitBoard(raw, job(), own)).toBeNull();
   });
+  it("are dropped when they repeat another or name an age, a sex or an origin", () => {
+    const at4 = (over: Partial<OtherJob>) => fitBoard(seven((n) => (n === 4 ? over : { body: `${long(8)} We are number ${n}.` })), job(), own)!;
+    const body = (say: string) => ({ body: `${long(8)} ${say}` });
+    expect(at4({ company: "PELLOWICK  rooms 1", ...body("Other words.") })).toHaveLength(6);
+    expect(at4(body("We are number 2."))).toHaveLength(6);
+    for (const say of ["You are 25 to 35 years old.", "You are aged under 30.", "You must be 18 or over.", "We want a young, dynamic team.", "She will report to the manager.", "Female applicants preferred.", "Only British citizens.", "You are a native speaker."]) expect(at4(body(say)), say).toHaveLength(6);
+    expect(at4({ title: "Saleswoman or lady host", ...body("x.") })).toHaveLength(6);
+    for (const say of ["You look after children aged 3 to 5.", "We have been here for 25 years.", "We are a national company with 30 people.", "You manage a handyman."]) expect(at4(body(say)), say).toHaveLength(7);
+  });
   it("are cut to within 30 percent of the tested post, at the end of a sentence, and stay put when read again", () => {
     const n = words(BODY);
     for (const j of [job(), job({ text: long(2) })]) {
-      const kept = fitBoard(seven(() => ({ body: `# The job\n${long(12)}\n\n# How to apply\n${long(12)}` })), j, own)!;
+      const kept = fitBoard(seven((n) => ({ body: `# The job at number ${n}\n${long(12)}\n\n# How to apply\n${long(12)}` })), j, own)!;
       expect(kept).toHaveLength(7);
       for (const k of kept) { expect(words(k.body)).toBeLessThanOrEqual(1.3 * words(j.text)); expect(k.body).toMatch(/\.$/); }
       expect(fitBoard(JSON.parse(JSON.stringify(kept)), j, own)).toEqual(kept);
@@ -154,7 +167,7 @@ describe("the built-in posts", () => {
     }
   });
   it("take their titles from the search", () => {
-    const titles = bankBoard(job({}, { term: "senior accountant jobs in Leeds" }), "a").map((j) => j.title);
+    const titles = bankBoard(job({ title: "Accountant" }, { term: "senior accountant jobs in Leeds" }), "a").map((j) => j.title);
     expect(titles.every((t) => t.includes("ccountant"))).toBe(true);
     expect(bankBoard(job({}, { term: "remote jobs" }), "a").every((j) => /dental receptionist/i.test(j.title))).toBe(true);
   });
@@ -163,8 +176,44 @@ describe("the built-in posts", () => {
       expect(bankBoard(job({}, { company: "Velloway" }), `s${i}`).map((j) => j.company)).not.toContain("Velloway");
       for (const { pay } of bankBoard(job(), `s${i}`)) if (pay) expect(pay).toMatch(/^£\d\d,\d{3} a year$/);
       for (const { pay } of bankBoard(job({}, { pay: "12.50 € per hour" }), `s${i}`)) if (pay) expect(pay).toMatch(/^1\d\.\d\d € per hour$/);
-      for (const { pay } of bankBoard(job({}, { pay: "Bonus from Larkfield Dental, call 0113 496 0000" }), `s${i}`)) if (pay) expect(pay).toMatch(/^\$\d\d,\d{3}/);
+          }
+  });
+  it("pay near what the tested post does, in its currency and for its period, whatever else it says", () => {
+    const paid = (pay: string, fields: Record<string, string> = {}) => Array.from({ length: 12 }, (_, i) => bankBoard(job({}, { pay, ...fields }), `p${i}`)).flat().map((j) => j.pay).filter(Boolean);
+    const amounts = (pay: string) => (pay.match(/\d[\d.,]*\d|\d/g) ?? []).map((t) => (/[.,]\d{3}$/.test(t) ? Number(t.replace(/[.,]/g, "")) : Number(t.replace(",", "."))));
+    for (const [pay, like, from, to] of [
+      ["£24,000 - £27,000 per annum DOE", /^£\d\d,\d{3} - £\d\d,\d{3} per annum$/, 24_000, 27_000],
+      ["£12.50 per hour plus tips", /^£1\d\.\d\d per hour$/, 12.5, 12.5],
+      ["€3.200 brutto/Monat", /^€[23]\.\d{3} brutto\/Monat$/, 3200, 3200],
+      ["₹4,00,000 a year", /^₹\d,\d\d,\d{3} a year$/, 400_000, 400_000],
+      ["Bonus of £500, then £28k–£32k a year", /^£\d\dk–£\d\dk a year$/, 28, 32],
+      ["40 hours a week, 2 800 € par mois", /^[23] \d{3} € par mois$/, null, null],
+    ] as const) {
+      const all = paid(pay);
+      expect(all.length, pay).toBeGreaterThan(30);
+      for (const p of all) {
+        expect(p, pay).toMatch(like);
+        if (from) for (const n of amounts(p)) { expect(n, p).toBeGreaterThanOrEqual(from * 0.88); expect(n, p).toBeLessThanOrEqual(to * 1.14); }
+      }
     }
+    // No amount to go by: words, and never a figure or a currency.
+    for (const pay of ["", "Competitive", "Bonus from Larkfield Dental, call 0113 496 0000", "37.5 hours per week"]) for (const p of paid(pay, { place: "Leeds" })) expect(p, pay).toMatch(/^Pay [a-z ]+$/);
+  });
+  it("carry the tested post's job in two or three titles, so it isn't the only one of its kind", () => {
+    const with_ = (title: string, term: string, want: string) => Array.from({ length: 12 }, (_, i) => bankBoard(job({ title }, { term }), `t${i}`).filter((j) => j.title.toLowerCase().includes(want.toLowerCase())).length);
+    for (const [title, term, want] of [
+      ["Dental receptionist", "receptionist", "Dental receptionist"], ["🦷 Senior dental receptionist, part-time (m/w/d) – £27,000 a year | Larkfield Dental", "receptionist", "Senior dental receptionist, part-time"],
+      ["Larkfield Dental | Practice manager £30k", "receptionist", "Practice manager"],
+    ] as const) for (const n of with_(title, term, want)) { expect(n, title).toBeGreaterThanOrEqual(2); expect(n, title).toBeLessThanOrEqual(3); }
+    for (const j of bankBoard(job({ title: "🦷 Dental receptionist (m/w/d) – £27,000 | Larkfield Dental" }), "a")) expect(j.title).not.toMatch(/🦷|m\/w|£|\||Larkfield/);
+    // The job is the search: every title is about it already.
+    expect(with_("Receptionist", "receptionist", "receptionist").every((n) => n === 7)).toBe(true);
+  });
+  it("go by the cleaned job when nothing was searched for, on the list too", () => {
+    const s = subject({ title: "Senior accountant (hybrid) – £50,000 🚀" }, { term: "" }), jobs = bankBoard(readJob(s), "a");
+    expect(board(s).html).toContain("<h1 dir=\"auto\">Jobs for “Senior accountant”</h1>");
+    expect(jobs.every((j) => j.title.includes("Senior accountant") && !/senior senior|lead senior|experienced senior/i.test(j.title))).toBe(true);
+    expect(new Set(jobs.map((j) => j.title)).size).toBe(7);
   });
   it("say nothing of gender or income, and hold no markup", () => {
     const all = JSON.stringify(BANK);

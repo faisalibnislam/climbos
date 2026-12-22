@@ -76,7 +76,7 @@ describe("a PDF deck", () => {
       expect(link(nav(s.html), "Larger")).toBe("/larger");
       const big = page(s, to);
       expect(titleOf(big)).toBe("Slide 2 of 3: Part 2, larger");
-      expect([link(nav(big), "Back to normal size"), link(nav(big), "Next"), link(nav(big), "Next part")]).toEqual(["/s/2", "/s/3", undefined]);
+      expect([link(nav(big), "Back to normal size"), link(nav(big), "Next"), link(nav(big), "Next part")]).toEqual(["/s/2", "/s/3/larger", undefined]);
       expect(link(nav(page(s, "/s/3/larger")), "Next")).toBe(DECK.end);
       // The same picture twice: its left half, then its right.
       expect([...main(big).matchAll(/<p class="half">([^<]+)<\/p>/g)].map((m) => m[1])).toEqual(["Left half", "Right half"]);
@@ -87,8 +87,10 @@ describe("a PDF deck", () => {
     expect(drawn(pdf(3)).html).toMatch(/\.zoomed\{display:none\}[\s\S]*@media\(max-width:1000px\)\{\.zoomed\{display:inline-block\}\}/);
     expect(nav(drawn(pdf(3), "phone").html)).not.toContain("zoomed");
     expect(nav(drawn(pdf(3)).html)).toContain(`class="zoomed">Larger`);
-    // Nothing to enlarge on one that wasn't drawn.
-    expect(page(drawn(pdf(2, (n) => (n === 2 ? { bytes: new Uint8Array(0), late: true } : {})), "phone"), "/s/2")).not.toContain("Larger");
+    // Nothing to enlarge on one that wasn't drawn, so the one before leads to it at its normal size.
+    const late = drawn(pdf(2, (n) => (n === 2 ? { bytes: new Uint8Array(0), late: true } : {})), "phone");
+    expect(page(late, "/s/2")).not.toContain("Larger");
+    expect(link(nav(page(late, "/larger")), "Next")).toBe("/s/2");
   });
   it("throws when nothing could be read", () => {
     for (const files of [[], pdf(3, () => ({ bytes: new Uint8Array(0), late: true })), [{ name: "a.pdf", mime: PDF, bytes: new Uint8Array(0), late: true }]]) expect(() => drawn(files)).toThrow(/^unread$/);
@@ -102,7 +104,7 @@ describe("a PowerPoint deck", () => {
     for (const at of slides(s)) expect(page(s, at), at).toContain(ONLY);
     const first = main(page(s, "/"));
     expect(first).toContain(`<h2 dir="auto">Our plan</h2>`);
-    expect(first).toMatch(/<ul><li dir="auto">a<\/li><li dir="auto">b<\/li><\/ul>/);
+    expect(first).toMatch(/<ul dir="auto"><li>a<\/li><li>b<\/li><\/ul>/);
     expect(first).toMatch(/<img decoding="sync" src="\/f\/d\/[^"]+" alt="A van"/);
     // A title that is among the slide's words already isn't said twice.
     expect(main(page(s, "/s/2")).match(/Prices/g)).toHaveLength(1);

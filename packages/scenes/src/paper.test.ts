@@ -11,6 +11,7 @@ const link = (html: string, words: string) => new RegExp(`<a [^>]*href="([^"]+)"
 const side = (html: string) => /<aside aria-label="Contents">([\s\S]*?)<\/aside>/.exec(html)?.[1];
 const long = "# The offer\n\n" + Array.from({ length: 100 }, (_, i) => `Sentence ${i} has exactly nine more words in it here.`).join("\n\n");
 const draw = (s: Subject, files: SceneFile[] = [], device: Device = "desktop") => scene(s, files, device);
+const rtlPdf = (text: string): [Subject, SceneFile[], Device] => [subject(file("a.pdf", PDF)), [{ name: "page-1.png", mime: "image/png", from: "a.pdf", bytes: png(1280, 720) }, json("text.json", "a.pdf", [{ text, smallest: null }])], "phone"];
 
 describe("pasted text", () => {
   const s = draw(subject({ text: long }));
@@ -67,14 +68,21 @@ describe("an uploaded document", () => {
     expect(page(word, "/p/30")).toContain("Pages 31 to 44 aren’t shown.");
     sound(word);
   });
+  it("starts a larger right-to-left page with its right half", () => {
+    const say = (html: string) => [...html.matchAll(/<p class="half">(\w+) half/g)].map((m) => m[1]), words = (text: string) => page(draw(...rtlPdf(text)), "/larger");
+    expect(say(words("هذا عرض السعر"))).toEqual(["Right", "Left"]);
+    expect(say(words("12. The offer"))).toEqual(["Left", "Right"]);
+    // The words go with the half that is read first.
+    expect(words("هذا عرض السعر")).toMatch(/Right half.*alt="هذا عرض السعر".*Left half.*alt="The left half of the same picture"/);
+  });
   it("opens a page larger on a phone, in parts read from top to bottom", () => {
     const s = draw(subject(file("a.pdf", PDF)), [1, 2].map((n) => ({ name: `page-${n}.png`, mime: "image/png", from: "a.pdf", bytes: png(1280, 1810) })), "phone");
     expect(pages(s).filter((p) => p.includes("larger"))).toEqual(["/larger", "/larger/2", "/p/2/larger", "/p/2/larger/2"]);
     const one = page(s, "/larger"), two = page(s, "/larger/2");
     expect([titleOf(one), titleOf(two)]).toEqual(["Page 1 of 2, larger", "Page 1 of 2, larger"]);
     expect(nav(one)).toContain("Page 1 of 2, part 1 of 2");
-    expect([link(nav(one), "Next part"), link(nav(one), "Next page"), link(nav(one), "Back to normal size")]).toEqual(["/larger/2", "/p/2", "/"]);
-    expect([link(nav(two), "Previous part"), link(nav(two), "Next part"), link(nav(two), "Next page")]).toEqual(["/larger", undefined, "/p/2"]);
+    expect([link(nav(one), "Next part"), link(nav(one), "Next page"), link(nav(one), "Back to normal size")]).toEqual(["/larger/2", "/p/2/larger", "/"]);
+    expect([link(nav(two), "Previous part"), link(nav(two), "Next part"), link(nav(two), "Next page")]).toEqual(["/larger", undefined, "/p/2/larger"]);
     // The first part starts at the top, the last ends at the bottom, and they overlap, so no line is lost between them.
     const spans = [one, two].map((h) => { const [, ratio, top] = /aspect-ratio:1\/([\d.]+)"><img [^>]*margin:-?([\d.]+)% /.exec(h)!; return [Number(top) / 100, Number(top) / 100 + Number(ratio)]; });
     expect(spans[0]![0]).toBe(0);

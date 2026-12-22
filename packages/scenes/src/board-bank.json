@@ -2,53 +2,43 @@
  "companies": [
   {
    "name": "Harrowmere Group",
-   "about": "Harrowmere Group is a family-run company of 40 people that has looked after customers across the region for more than 20 years. Most of the team have been here for over five years, and new people usually hear about us from someone who works here.",
-   "line": "A settled team of 40 with steady work and a manager who answers questions."
+   "about": "Harrowmere Group is a family-run company of 40 people that has looked after customers across the region for more than 20 years. Most of the team have been here for over five years, and new people usually hear about us from someone who works here."
   },
   {
    "name": "Ostrel & Pine",
-   "about": "Ostrel & Pine is a growing business with 120 people in four locations. We took on 25 new colleagues last year and expect to do the same again, because customers keep coming back and telling others about us.",
-   "line": "A growing team in four locations, with clear steps to move up."
+   "about": "Ostrel & Pine is a growing business with 120 people in four locations. We took on 25 new colleagues last year and expect to do the same again, because customers keep coming back and telling others about us."
   },
   {
    "name": "Tamsley Works",
-   "about": "Tamsley Works is a small, busy company of 12 people. Everyone knows everyone, decisions are made the same day, and you will meet both of the owners in your first week.",
-   "line": "Small team, short lines and work you can see the result of."
+   "about": "Tamsley Works is a small, busy company of 12 people. Everyone knows everyone, decisions are made the same day, and you will meet both of the owners in your first week."
   },
   {
    "name": "Wexmoor Partners",
-   "about": "Wexmoor Partners works for larger organisations that need things done properly and on time. We are 300 people, organised in teams of about ten, so you get a big company’s benefits and a small team’s company.",
-   "line": "Well-organised work in a team of ten, with training from the first week."
+   "about": "Wexmoor Partners works for larger organisations that need things done properly and on time. We are 300 people, organised in teams of about ten, so you get a big company’s benefits and a small team’s company."
   },
   {
    "name": "Brindleton Services",
-   "about": "Brindleton Services has been going for 11 years and has never missed paying anyone on time. We plan the work two weeks ahead and stick to the plan, because people have lives outside it.",
-   "line": "Work planned two weeks ahead and people who stick to the plan."
+   "about": "Brindleton Services has been going for 11 years and has never missed paying anyone on time. We plan the work two weeks ahead and stick to the plan, because people have lives outside it."
   },
   {
    "name": "Velloway",
-   "about": "Velloway is six years old and still finding better ways to do things. If you see one, you can try it out without filling in a form first. We are 60 people, and about a third of us started in another job here.",
-   "line": "Room to try your own ideas in a company of 60 people."
+   "about": "Velloway is six years old and still finding better ways to do things. If you see one, you can try it out without filling in a form first. We are 60 people, and about a third of us started in another job here."
   },
   {
    "name": "Marrowby & Co",
-   "about": "Marrowby & Co was started by one family, who still run it. We turn down work we can’t do well, which is why the customers we have tend to stay for years.",
-   "line": "A family business that takes on fewer jobs and does them well."
+   "about": "Marrowby & Co was started by one family, who still run it. We turn down work we can’t do well, which is why the customers we have tend to stay for years."
   },
   {
    "name": "Quenlow Collective",
-   "about": "Quenlow Collective is owned by the 35 people who work in it. After a year you can become a member too, with a vote and a share of what is left at the end of the year.",
-   "line": "Owned by the people who work here, and after a year by you too."
+   "about": "Quenlow Collective is owned by the 35 people who work in it. After a year you can become a member too, with a vote and a share of what is left at the end of the year."
   },
   {
    "name": "Northfold Co",
-   "about": "Northfold Co looks after 900 regular customers with a team of 28. The phone rings less than you would think, because we call customers before they need to call us.",
-   "line": "Regular customers, a friendly team of 28 and no chasing for new work."
+   "about": "Northfold Co looks after 900 regular customers with a team of 28. The phone rings less than you would think, because we call customers before they need to call us."
   },
   {
    "name": "Ashwick Lane",
-   "about": "Ashwick Lane opened its second location in the spring, and we need more hands. You would join eight people who started together and get along well, and help decide how the new place runs.",
-   "line": "Help set up our second location with a team of eight."
+   "about": "Ashwick Lane opened its second location in the spring, and we need more hands. You would join eight people who started together and get along well, and help decide how the new place runs."
   }
  ],
  "titles": [
@@ -60,7 +50,11 @@
   "{T} for a growing team",
   "{T}, immediate start",
   "Lead {T}",
-  "{T} (new team)"
+  "{T} (new team)",
+  "{T} (small team)",
+  "{T}, two openings",
+  "{T} to start this month",
+  "{T} in a friendly team"
  ],
  "places": [
   "City centre",

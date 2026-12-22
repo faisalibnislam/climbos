@@ -9,7 +9,7 @@ const sender = (subject?: Subject) => (subject && readDoc(subject).sender) || "S
 const around = (what: string, list: string) => (subject: Subject) => `The study made the viewer around the ${what}: the bar, the buttons and the ${list}. Don't report problems with them.${readDoc(subject).drawn ? " On a phone or a zoomed-in screen it was drawn small. Don't report small text that only readers on those met, unless the check of the smallest text flags it too." : " The file was shown as words and pictures only. Its fonts, colours, spacing and layout are the study's, not the author's. Report nothing about how it looks."}`;
 
 /** Said to someone who sees a file as it was drawn: the viewer shows a “Larger” link where that makes its words small. Without a subject it is said too, so the kind's mark covers it. */
-const zoom = (subject?: Subject) => (!subject || readDoc(subject).drawn ? " You can’t pinch to zoom here. Where a page is too small to read, “Larger” opens it bigger." : "");
+const zoom = (subject?: Subject) => (!subject || readDoc(subject).drawn ? " You can’t pinch to zoom here. On a small screen, “Larger” opens a page bigger." : "");
 
 /** What the three documents share. Someone sent it, and people know from the start what they are looking at. */
 const sent = (type: Extract<SubjectType, "deck" | "proposal" | "onePager">, noun: string, doing: string, habits: string, told: string) => {

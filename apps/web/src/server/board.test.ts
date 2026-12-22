@@ -16,8 +16,8 @@ const { builtIn, words } = await import("@climbos/engine");
 
 const own = { company: "Larkfield Dental", host: "larkfield.example" };
 const text = "Run the front desk of our clinic for four dentists. ".repeat(16).trim();
-const job = (over: Partial<JobAd> = {}): JobAd => ({ title: "Dental receptionist", company: own.company, place: "Leeds", pay: "", where: "site", hours: "full", text, term: "receptionist", wanted: "Someone calm", seed: "one", ...over });
-const post = (n: number, over: Partial<OtherJob> = {}) => ({ title: `Front desk assistant ${n}`, company: `Pellowick Rooms ${n}`, place: "Leeds", pay: "", where: "site", body: "People here plan their own work and help each other out when it gets busy. ".repeat(8).trim(), ...over });
+const job = (over: Partial<JobAd> = {}): JobAd => ({ title: "Dental receptionist", company: own.company, place: "Leeds", pay: "£27,000 a year plus a Larkfield bonus", where: "site", hours: "full", text, term: "receptionist", wanted: "Someone calm", seed: "one", ...over });
+const post = (n: number, over: Partial<OtherJob> = {}) => ({ title: `Front desk assistant ${n}`, company: `Pellowick Rooms ${n}`, place: "Leeds", pay: "", where: "site", body: "People here plan their own work and help each other out when it gets busy. ".repeat(8) + `We are number ${n}.`, ...over });
 const good = (edit: (n: number) => Partial<OtherJob> = () => ({})) => ({ jobs: [1, 2, 3, 4, 5, 6, 7].map((n) => post(n, edit(n))) });
 class Fake implements Brain {
   asked: Request[] = [];
@@ -47,9 +47,17 @@ describe("writing the other posts", () => {
     const asked = String(brain.asked[0]!.messages[0]!.content), all = JSON.stringify(brain.asked[0]);
     expect(asked).toContain("receptionist");
     expect(asked).toContain(`${words(text)} words`);
-    expect(asked).toMatch(/place: yes/i);
-    expect(asked).toMatch(/pay: no/i);
+    expect(asked).toContain("<place>Leeds</place>");
+    expect(asked).toContain("<pay>£27,000 a year</pay>");
+    const system = brain.asked[0]!.system.map((b) => String(b.text)).join("\n");
+    expect(system).toMatch(/places? nearby/); expect(system).toMatch(/same currency/);
     for (const secret of ["four dentists", "Larkfield", "Someone calm", "Dental receptionist"]) expect(all).not.toContain(secret);
+  });
+  test("says nothing of a place or a pay that isn't there or names the company", async () => {
+    const brain = new Fake(good());
+    await write(brain, { place: "", pay: "Competitive" });
+    await write(brain, { place: "Larkfield Dental, Leeds", pay: "" });
+    for (const r of brain.asked) expect(String(r.messages[0]!.content)).not.toMatch(/<place>|<pay>|Competitive|Larkfield/);
   });
   test("the search can't break out of its place", async () => {
     const brain = new Fake(good());

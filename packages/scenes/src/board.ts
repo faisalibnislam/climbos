@@ -29,7 +29,8 @@ h1{margin:0 0 4px;font-size:24px;line-height:1.25}
 .words h2{margin:20px 0 6px;font-size:18px;line-height:1.3}
 .words p{margin:12px 0}
 .words ul{margin:8px 0;padding-inline-start:22px}
-.words li{margin:4px 0}
+/* The list runs the way its words do. A line in another direction reads its own way, and stays beside its mark. */
+.words li{margin:4px 0;unicode-bidi:plaintext;text-align:match-parent}
 .note{color:#5c6068;font-size:14px}
 @media(max-width:480px){main{padding:16px 12px 32px}.bar a{padding:12px}.job{padding:14px}.post{padding:18px 16px}h1{font-size:21px}}
 `;
@@ -47,9 +48,9 @@ function wordsOf(blocks: DocBlock[]): string {
   let out = "", on = false;
   for (const b of blocks) {
     if (!("text" in b)) continue;
-    if ((b.t === "li") !== on) { on = !on; out += on ? "<ul>" : "</ul>"; }
+    if ((b.t === "li") !== on) { on = !on; out += on ? `<ul dir="auto">` : "</ul>"; }
     const tag = b.t === "h" ? "h2" : b.t;
-    out += `<${tag} dir="auto">${escape(b.text).replace(/\n/g, "<br>")}</${tag}>`;
+    out += `<${tag}${on ? "" : ` dir="auto"`}>${escape(b.text).replace(/\n/g, "<br>")}</${tag}>`;
   }
   return on ? `${out}</ul>` : out;
 }

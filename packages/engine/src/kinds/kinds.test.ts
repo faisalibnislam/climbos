@@ -492,7 +492,7 @@ Being honest`);
   it("people are told what a real reader would know", () => {
     const need = "Your train is late", sent = { fields: { sender: "Ada at Larkfield" } };
     const told = { deck: "sent you this deck. You have a few minutes between other things. Go through it the way you normally would: read what holds you, skip what doesn't, and close it when you have seen enough.", proposal: "sent your company this proposal, and it is on your desk because your company has to decide on it. Read it the way you would before that decision.", onePager: "sent you this. You have about half a minute before your next thing. Skim it the way you normally would." };
-    const larger = " You can’t pinch to zoom here. Where a page is too small to read, “Larger” opens it bigger.";
+    const larger = " You can’t pinch to zoom here. On a small screen, “Larger” opens a page bigger.";
     for (const type of PAPERS) {
       expect(asked(type, "motivation", sent)).toBe(`Your situation: ${need}\n\nAda at Larkfield ${told[type]}`);
       expect(asked(type, "blind")).toBe(`Someone ${told[type]}`);
@@ -586,7 +586,7 @@ Being honest`);
 
   it("the five document kinds mark their own words, and the others keep theirs", () => {
     const marks = DOCS.map((type) => promptsMark({ ...site, subject: subjectOf(type) }));
-    expect(marks).toEqual(["f162480596129825", "eaf8f06eee66c5ae", "52195a3fae4911af", "e0f06a1eb6106a1e", "2801131a4300e59e"]);
+    expect(marks).toEqual(["7205e1ae345bce92", "e25f0c8556201631", "0d2d01440e2478c4", "e0f06a1eb6106a1e", "2801131a4300e59e"]);
     for (const m of marks) expect(m).toMatch(/^[0-9a-f]{16}$/);
     const pinned = ["1b556a5b8b6d6533", "7136afd0365bde2c", "97b5ef5a602ee94a", "ac038b97024b3893", "e1ab6bc03d6c94c0", "d9ae87c85dd31034", "5b3ce265ffa2703d", "9c0140d9ec4dde59", "1466252c12f58744", "17db937b8ce0b5e7"];
     expect(new Set([...marks, ...pinned]).size).toBe(15);
