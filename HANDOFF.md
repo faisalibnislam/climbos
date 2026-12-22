@@ -55,6 +55,20 @@ climbOS belongs to Space Cherries LLC, not to Macloving or Airly Studio.
 - *Fix and test again*: two new sets of headlines, tested against the original with the same people, rivals and places. Clicks decide, and a small gap is called too close.
 - 4 templates.
 
+**Social ads, posts, banners, profiles and prototypes**
+
+- *Social ad* and *social post*: people scroll an unbranded feed (photo, video, work, short text or general) and meet yours among made-up posts from other people and businesses, which answer every tap the same way. Pictures, up to 10 of them side by side, or a video of up to 60 seconds. A video is read as still pictures with its captions; its speech isn't heard yet.
+- The report counts who noticed it, opened the text, liked, commented, shared, hid it or tapped through, and shows the comments they wrote.
+- *Banners*: up to 5 standard sizes on a made-up article, beside other ads. Each size is counted out of the people who could see it.
+- *Profile*: the page, its description, link and posts. *Prototype*: 2 to 30 screens, a PDF, or a design tool's public share link. Visitors never sign in, comment or ask for access; a link that needs it stops before anyone is paid for.
+- Free checks for each type on lengths, sizes, hashtags, claims and readability.
+- Several versions at once, up to three. The same people meet each version in the same place, and what they did decides. A small gap is called too close.
+- *Fix and test again* writes two new texts for a post or an ad.
+
+**Panels**
+
+- A website can have one panel: the same people come back to later tests and remember the earlier ones in a line each. *Since last time* shows what changed for each person. A test with a trial condition isn't compared.
+
 **Real results**
 
 - After a test, type in what really happened: open, reply, click-through or conversion rate, or which version won. climbOS shows what its simulated people did beside it, and how often both pointed the same way, per type of test, from 5 results. It never calls this a forecast. Tests finished before 2026-12-22 have no stored share. Landing pages tested after an ad aren't counted.
@@ -246,7 +260,7 @@ To bring email verification back, revert the commit that removed it.
 ## Next steps
 
 Test types (spec: [docs/superpowers/specs/2026-12-21-more-test-types-design.md](docs/superpowers/specs/2026-12-21-more-test-types-design.md)):
-- Phases 1 to 3 are done. Phase 4 (social ads, posts, banners, profiles, design prototypes, panels) is being built on `test-types-4` and its worktrees in `climbos-wt/`. Phase 5 (documents, traffic groups, screen-reader people) and phase 6 (the rest) have plans in `docs/superpowers/plans/`. Phase 7 (Gmail, Google Ads, Meta) needs the owner to create the Google and Meta apps.
+- Phases 1 to 3 are done. Phase 4 (social ads, posts, banners, profiles, design prototypes, panels) is finished on `test-types-4-all`; its deploy steps are in [docs/ops/phase-4-reports.md](docs/ops/phase-4-reports.md). Phase 5 (documents, traffic groups, screen-reader people) is being built on `test-types-5` in `climbos-wt/phase5`. Phase 6 (the rest) has a plan in `docs/superpowers/plans/`. Phase 7 (Gmail, Google Ads, Meta) needs the owner to create the Google and Meta apps.
 - The runner image has not been built with Docker (not installed on the build Mac). Fly built it fine, but a local build is still worth doing once.
 
 Known small issues (phase 2, none block use):
@@ -259,7 +273,7 @@ Known small issues (phase 2, none block use):
 - Second group: its visits are saved only at the end, so there is no live progress.
 - Built-in profile tests don't pin the page mark, and the gender pattern in them would match "human".
 - Search ads: the built-in results page is in English only (the report says so); "Test again" on an ad that had a landing test starts with that switch off; ad to page isn't in the API, MCP or assistant; the other businesses' names and addresses were not checked against real ones.
-- The website list reads whole tests, so it can fail for a team with hundreds of very large reports. The fix comes with phase 4, with the same for deleting such a website.
+- Social tests: speech in a video isn't heard (Whisper, about 150 MB, waits for the owner's yes); the feed's other posts use drawings, not photos; "Ask this person" doesn't know what a returning panel member remembers; stored files that no test uses any more aren't swept up.
 - Ask the owner before creating the Sentry account or the staging projects.
 
 Owner decisions of 2026-12-21, in build order:
