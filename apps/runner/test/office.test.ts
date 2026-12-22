@@ -1,12 +1,12 @@
 // PowerPoint and Word files unpacked inside a sealed WebKit, and the words behind a PDF's pages.
-import { DOCX, PPTX, type Doc, type DocBlock, type Subject } from "@climbos/engine";
+import { docChecks, DOCX, PPTX, type Doc, type DocBlock, type Subject } from "@climbos/engine";
 import { docFacts, scene } from "@climbos/scenes";
 import sharp from "sharp";
 import { webkit, type Browser } from "playwright";
 import { afterAll, afterEach, beforeAll, describe, expect, test, vi } from "vitest";
 import { officeParts, UNREAD_DOC } from "../src/office.ts";
-import { pdfPages, subjectFiles } from "../src/subject.ts";
-import { bullet, docx, grid, heading, item, para, part, pdf, photo, pptx, shape, slide, styles, wp, wphoto, wtable, zipOf } from "./office-files.ts";
+import { LOCKED_PDF, pdfPages, subjectFiles, UNREAD_PDF } from "../src/subject.ts";
+import { bullet, docx, grid, heading, item, para, part, pdf, photo, pptx, shape, slide, styles, wp, wphoto, wtable, rels, zipOf } from "./office-files.ts";
 
 let engine: Browser;
 beforeAll(async () => { engine = await webkit.launch(); });
@@ -115,7 +115,124 @@ describe("a PowerPoint file", () => {
   });
 });
 
+// Small files made to grow. Each gets a browser of its own, as the point is that it lives on and that this process stays small.
+describe("a file made to fill the memory", () => {
+  const ORDER = "http://schemas.openxmlformats.org/officeDocument/2006/relationships", LONG = "漢".repeat(250_000);
+  /** Reads a file while the memory of this process is watched, then asks another page of the same browser whether it is still there. */
+  async function grown(file: Uint8Array, name = "a.pptx") {
+    const own = await webkit.launch();
+    try {
+      const other = await (await own.newContext()).newPage(), before = process.memoryUsage().rss;
+      await other.setContent("<p>still here");
+      let peak = before;
+      const timer = setInterval(() => { peak = Math.max(peak, process.memoryUsage().rss); }, 20);
+      try {
+        const read = await officeParts(file, name, own);
+        peak = Math.max(peak, process.memoryUsage().rss);
+        expect(await other.evaluate("document.body.innerText")).toBe("still here");
+        return { ...read, megabytes: (peak - before) / 1e6 };
+      } finally { clearInterval(timer); }
+    } finally { await own.close(); }
+  }
+  test("1,000 pictures that point at one endless name cost next to nothing", async () => {
+    const file = pptx([{ xml: slide(title("Vans") + Array.from({ length: 1000 }, () => photo("rId1")).join("")), rels: [["rId1", LONG]] }]);
+    expect(file.length).toBeLessThan(5_000);
+    const { doc, megabytes } = await grown(file);
+    expect(megabytes).toBeLessThan(200);
+    expect(doc.sheets[0]!.title).toBe("Vans");
+    expect(doc.trimmed).toBe(true);
+    expect(blocks(doc).filter((b) => b.t === "pic")).toHaveLength(40);
+  }, 60_000);
+  test("200,000 slides under one endless name are counted, not carried", async () => {
+    const main = `<p:presentation xmlns:p="p" xmlns:r="${ORDER}"><p:sldIdLst>${'<p:sldId r:id="r"/>'.repeat(200_000)}</p:sldIdLst></p:presentation>`;
+    const { doc, megabytes } = await grown(zipOf([part("ppt/presentation.xml", main), part("ppt/_rels/presentation.xml.rels", rels([["r", LONG]]))]));
+    expect([doc.sheets.length, doc.total, doc.trimmed]).toEqual([30, 200_000, true]);
+    expect(megabytes).toBeLessThan(200);
+  }, 60_000);
+  test("a picture's description is cut by whole characters, however many pictures share it", async () => {
+    const family = "👩‍👩‍👧", many = `<p:sp><p:nvSpPr><p:cNvPr id="1" name="x" descr="${"漢".repeat(400_000)}"/><p:nvPr/></p:nvSpPr>${'<a:blip r:embed="q"/>'.repeat(1000)}</p:sp>`;
+    const { doc, megabytes } = await grown(pptx([{ xml: slide(photo("rId1", family.repeat(3000))) }, { xml: slide(many) }, { xml: slide(title("After")) }]));
+    expect(blocks(doc)[0]).toEqual({ t: "pic", name: "pic-1", alt: family.repeat(2000) });
+    expect(doc.sheets[2]!.title).toBe("After");
+    expect(megabytes).toBeLessThan(200);
+  }, 60_000);
+  test("an answer that would still be too long isn't sent, and its slide is left empty", async () => {
+    const wide = grid(Array.from({ length: 40 }, () => Array.from({ length: 8 }, () => "漢".repeat(2000))));
+    const { doc, megabytes } = await grown(pptx([{ xml: slide(wide.repeat(8)) }, { xml: slide(title("After")) }]));
+    expect(doc.sheets).toEqual([{ title: "", blocks: [] }, { title: "After", blocks: [{ t: "h", level: 1, text: "After" }] }]);
+    expect(doc.trimmed).toBe(true);
+    expect(megabytes).toBeLessThan(200);
+  }, 60_000);
+  test("a Word paragraph of 200,000 pictures, in a table or not, ends early", async () => {
+    const pics = `<w:p><w:r><w:t>Vans</w:t></w:r><w:r>${'<a:blip r:embed="r"/>'.repeat(200_000)}</w:r></w:p>`;
+    for (const body of [pics, `<w:tbl><w:tr><w:tc>${pics}</w:tc><w:tc>${wp("b")}</w:tc></w:tr></w:tbl>`]) {
+      const { doc, megabytes } = await grown(docx(body, [["r", LONG]]), "a.docx");
+      expect(words(doc)).toContain("Vans");
+      expect(doc.total).toBeGreaterThan(doc.sheets.length);
+      expect(megabytes).toBeLessThan(200);
+    }
+  }, 90_000);
+  test("a window, or a whole browser, that closes halfway throws instead of giving empty slides", async () => {
+    const file = pptx(Array.from({ length: 5 }, (_, i) => ({ xml: slide(title(`No ${i}`)) })));
+    for (const what of ["page", "context", "browser"] as const) {
+      const own = await webkit.launch();
+      const closing = Object.assign(Object.create(own) as Browser, { newContext: async (o: never) => {
+        const c = await own.newContext(o), open = c.newPage.bind(c);
+        c.newPage = async () => {
+          const p = await open(), run = p.evaluate.bind(p) as (s: unknown) => Promise<unknown>;
+          let n = 0;
+          return Object.assign(p, { evaluate: async (s: unknown) => { if (++n === 9) await { page: p, context: c, browser: own }[what].close(); return await run(s); } });
+        };
+        return c;
+      } });
+      try { await expect(officeParts(file, "a.pptx", closing), what).rejects.toThrow(UNREAD_DOC); } finally { await own.close(); }
+    }
+  }, 60_000);
+});
+
+describe("a file with more than a test can show", () => {
+  const trimmed = async (file: Uint8Array, name = "a.pptx") => (await officeParts(file, name, engine)).doc.trimmed;
+  const lines = (n: number) => shape(Array.from({ length: n }, (_, i) => para(`Line ${i}`)).join(""));
+  test("says so when a slide has over 60 pieces or a paragraph over 2,000 characters, and not before", async () => {
+    expect(await trimmed(pptx([{ xml: slide(lines(60)) }]))).toBeUndefined();
+    expect(await trimmed(pptx([{ xml: slide(lines(61)) }]))).toBe(true);
+    expect(await trimmed(pptx([{ xml: slide(shape(para("é".repeat(2000)))) }]))).toBeUndefined();
+    expect(await trimmed(pptx([{ xml: slide(shape(para("é".repeat(2001)))) }]))).toBe(true);
+  });
+  test("says so for a slide that couldn't be read, and for a table's rows and cells", async () => {
+    const rows = (n: number, cells = 2) => Array.from({ length: n }, () => Array.from({ length: cells }, () => "a"));
+    expect(await trimmed(pptx([{ xml: slide(title("One")) }, { xml: "<p:sld" }]))).toBe(true);
+    expect([await trimmed(pptx([{ xml: slide(grid(rows(40, 8))) }])), await trimmed(pptx([{ xml: slide(grid(rows(41))) }])), await trimmed(pptx([{ xml: slide(grid(rows(2, 9))) }]))]).toEqual([undefined, true, true]);
+    expect([await trimmed(docx(wtable(rows(40, 8))), "a.docx"), await trimmed(docx(wtable(rows(41))), "a.docx"), await trimmed(docx(wtable(rows(2, 9))), "a.docx")]).toEqual([undefined, true, true]);
+    // The pages that are shown are whole. The long table is on one that isn't.
+    expect(await trimmed(docx(Array.from({ length: 200 }, () => wp("a ".repeat(98))).join("") + wtable(rows(41))), "a.docx")).toBeUndefined();
+  });
+  test("carries it to the report, which then doesn't say that all of it was shown", async () => {
+    const deck: Subject = { type: "deck", title: "Deck", files: [{ name: "a.pptx", mime: PPTX, size: 1, asset: "a" }], fields: {} };
+    const files = await subjectFiles(deck, async () => pptx([{ xml: slide(title("Vans") + lines(80)) }]), { engine }), checks = docChecks(deck, docFacts(deck, files)!);
+    expect(checks.find((c) => c.id === "trimmed")?.result).toBe("warning");
+    expect(checks.find((c) => c.id === "cut")!.detail).not.toContain("All of it");
+  });
+});
+
 describe("a Word file", () => {
+  test("reads its page headers and footers for the next-step check, once each and apart from the pages", async () => {
+    const edge = (name: string, body: string) => part(`word/${name}.xml`, `<w:ftr xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">${body}</w:ftr>`);
+    const file = docx(heading("Offer") + wp("We build it by hand."), [], [edge("footer1", wp("Larkfield Vans") + wp("ada@larkfield.example")), edge("footer2", wp("Larkfield Vans") + wp("ada@larkfield.example")), edge("header1", wp("Offer 12"))]);
+    const { doc } = await officeParts(file, "a.docx", engine);
+    expect(doc.edges).toBe("Larkfield Vans\nada@larkfield.example\nOffer 12");
+    expect(words(doc)).not.toContain("ada@");
+    const proposal: Subject = { type: "proposal", title: "Offer", files: [{ name: "a.docx", mime: DOCX, size: 1, asset: "a" }], fields: {} };
+    const files = await subjectFiles(proposal, async () => file, { engine });
+    expect(docChecks(proposal, docFacts(proposal, files)!).find((c) => c.id === "next")!.result).toBe("pass");
+    expect((await officeParts(docx(wp("Hello")), "a.docx", engine)).doc).not.toHaveProperty("edges");
+  });
+  test("keeps the symbols Word writes by their number", async () => {
+    const sym = (font: string, char: string) => `<w:r><w:sym w:font="${font}" w:char="${char}"/></w:r>`, line = (inside: string) => `<w:p><w:r><w:t xml:space="preserve">a </w:t></w:r>${inside}</w:p>`;
+    const said = blocks((await officeParts(docx([sym("Wingdings", "F0E0"), sym("Wingdings", "F0FC"), sym("Symbol", "F061"), sym("Symbol", "F0B3"), sym("Webdings", "F0AA"), sym("Arial", "00A9"), sym("Arial", "zz")].map(line).join("")), "a.docx", engine)).doc).map((b) => (b as { text: string }).text);
+    expect(said).toEqual(["a →", "a ✓", "a α", "a ≥", "a •", "a ©", "a"]);
+  });
+
   test("gives headings, lists, tables, pictures and a link's words without its address", async () => {
     const link = `<w:p><w:r><w:t xml:space="preserve">Read </w:t></w:r><w:hyperlink r:id="rId5"><w:r><w:t>our terms</w:t></w:r></w:hyperlink></w:p>`;
     const { doc, pictures } = await officeParts(docx(heading("Our offer", "Title") + wp("We move it for you.") + link + heading("Price", "Heading2") + wtable([["Plan", "Price"], ["Small", "$4,800"]]) + item("Pay monthly") + wphoto("rId6", "A van"), [["rId5", "https://larkfield.example/terms", true], ["rId6", "media/image1.png"]], [media("word/media/image1.png")], "document2"), "a.docx", engine);
@@ -176,7 +293,8 @@ describe("the words behind a PDF's pages", () => {
     const deck: Subject = { type: "deck", title: "Deck", files: [{ name: "a.pdf", mime: "application/pdf", size: 1, asset: "a" }], fields: {} };
     const open = await subjectFiles(deck, async () => pdf([[["We fix late vans with one bill", 30]]], ""), { engine });
     expect(docFacts(deck, open)).toMatchObject({ total: 1, shown: 1, sheets: [{ text: "We fix late vans with one bill" }] });
-    await expect(subjectFiles(deck, async () => pdf([[["We fix late vans with one bill", 30]]], "larkfield"), { engine })).rejects.toThrow(UNREAD_DOC);
+    await expect(subjectFiles(deck, async () => pdf([[["We fix late vans with one bill", 30]]], "larkfield"), { engine })).rejects.toThrow(LOCKED_PDF);
+    expect(LOCKED_PDF).toBe("This PDF has a password. Save it without one and start a new test.");
   });
   test("a deck's 45 pages play the first 30 and say so, with the words as text.json", async () => {
     const deck: Subject = { type: "deck", title: "Deck", files: [{ name: "a.pdf", mime: "application/pdf", size: 1, asset: "a" }], fields: {} };
@@ -184,7 +302,10 @@ describe("the words behind a PDF's pages", () => {
     expect(files.filter((f) => f.name.startsWith("page-"))).toHaveLength(45);
     expect(docFacts(deck, files)).toMatchObject({ total: 45, shown: 30, scanned: false });
     expect(new TextDecoder().decode(scene(deck, files, "desktop").files.get("/s/30")!.bytes)).toContain("Slides 31 to 45 aren’t shown.");
-    await expect(subjectFiles(deck, async () => new TextEncoder().encode("<!doctype html>%PD"), { engine })).rejects.toThrow(UNREAD_DOC);
-    await expect(subjectFiles(deck, async () => new TextEncoder().encode("%PDF-1.4\nnot really"), { engine })).rejects.toThrow(UNREAD_DOC);
+    await expect(subjectFiles(deck, async () => new TextEncoder().encode("<!doctype html>%PD"), { engine })).rejects.toThrow(UNREAD_PDF);
+    expect(UNREAD_PDF).toBe("This PDF couldn’t be read. Save it again and start a new test.");
+    await expect(subjectFiles(deck, async () => new TextEncoder().encode("%PDF-1.4\nnot really"), { engine })).rejects.toThrow(UNREAD_PDF);
+    await expect(subjectFiles(deck, async () => null, { engine })).rejects.toThrow(UNREAD_PDF);
+    await expect(subjectFiles(deck, async () => pdf([[["Hello", 30]]]), { engine, until: Date.now() - 1 })).rejects.toThrow(UNREAD_PDF);
   }, 60_000);
 });
