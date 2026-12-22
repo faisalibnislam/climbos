@@ -6,8 +6,8 @@ import { useMemo, useState } from "react";
 import { useAct, useData } from "@/lib/call";
 import { download } from "@/lib/download";
 import { useRunHost } from "@/lib/test-types";
-import { when } from "@/lib/format";
-import { Button, Card, Copy, cx, Icon, Notice, Pad, Select, textLink, Waiting } from "@/ui/kit";
+import { plural, when } from "@/lib/format";
+import { Button, Card, Copy, cx, Icon, Notice, Pad, Select, textLink, Tip, Waiting } from "@/ui/kit";
 import { useApp } from "./app";
 
 const path = (url: string) => { try { const u = new URL(url); return u.pathname === "/" ? "Home page" : decodeURI(u.pathname); } catch { return url; } };
@@ -98,7 +98,7 @@ export function SpeedTable({ speed }: { speed: PageSpeed[] }) {
           <thead className="text-fg-3"><tr><th className="px-3 py-2 text-left font-normal">Page</th><th className={cx(cell, "font-normal")}>Loaded</th><th className={cx(cell, "font-normal")}>Largest paint, desktop</th><th className={cx(cell, "font-normal")}>Largest paint, phone</th>{!noShift && <th className={cx(cell, "font-normal")}>Layout shift</th>}</tr></thead>
           <tbody>{pages.map((url) => { const d = at(url, "desktop"), p = at(url, "phone"); return (
             <tr key={url} className="border-t border-line-2">
-              <td className="max-w-[260px] truncate px-3 py-2" title={url}>{path(url)}</td>
+              <td className="max-w-[260px] px-3 py-2"><Tip text={url}><span className="block truncate" tabIndex={0}>{path(url)}</span></Tip></td>
               <td className={cell}>{sec(d?.load ?? p?.load, 3, 6)}</td><td className={cell}>{sec(d?.lcp, 2.5, 4)}</td><td className={cell}>{sec(p?.lcp, 2.5, 4)}</td>
               {!noShift && <td className={cell}>{shift(Math.max(d?.cls ?? -1, p?.cls ?? -1) < 0 ? null : Math.max(d?.cls ?? 0, p?.cls ?? 0))}</td>}
             </tr>
@@ -127,11 +127,11 @@ export function CheckHistory({ host, uuid }: { host: string; uuid: string }) {
       {!rows.length ? <Pad><p className="text-fg-2">No check has changed across these tests.</p></Pad> : (
         <div className="overflow-x-auto">
           <table className="w-full text-meta">
-            <thead><tr><th className="px-3 py-2 text-left font-normal text-fg-3">Check</th>{data.tests.map((t) => <th key={t.uuid} className="px-1 py-2 font-normal"><a href={`/app/tests/${t.uuid}?tab=technical`} className={cx(textLink, "whitespace-nowrap", t.uuid === uuid && "font-semibold")} title={`${when(t.date)} · ${t.pages} pages`}>{new Date(t.date).toLocaleDateString("en", { month: "short", day: "numeric" })}</a></th>)}</tr></thead>
+            <thead><tr><th className="px-3 py-2 text-left font-normal text-fg-3">Check</th>{data.tests.map((t) => <th key={t.uuid} className="px-1 py-2 font-normal"><Tip text={`${when(t.date)} · ${plural(t.pages, "page")}`}><a href={`/app/tests/${t.uuid}?tab=technical`} className={cx(textLink, "whitespace-nowrap", t.uuid === uuid && "font-semibold")}>{new Date(t.date).toLocaleDateString("en", { month: "short", day: "numeric" })}</a></Tip></th>)}</tr></thead>
             <tbody>{rows.map((c) => (
               <tr key={c.id} className="border-t border-line-2">
                 <td className="px-3 py-2">{c.title}</td>
-                {c.results.map((r, n) => <td key={n} className="px-1 py-2 text-center">{r ? <span role="img" aria-label={MARK[r]?.[1] ?? r} title={MARK[r]?.[1] ?? r} className={cx("inline-block size-3 rounded-full", MARK[r]?.[0] ?? "bg-line-2")} /> : <span className="text-fg-3" title="Not measured then">·</span>}</td>)}
+                {c.results.map((r, n) => <td key={n} className="px-1 py-2 text-center"><Tip text={r ? MARK[r]?.[1] ?? r : "Not measured then"}>{r ? <span role="img" aria-label={MARK[r]?.[1] ?? r} className={cx("inline-block size-3 rounded-full", MARK[r]?.[0] ?? "bg-line-2")} /> : <span role="img" aria-label="Not measured then" className="text-fg-3">·</span>}</Tip></td>)}
               </tr>
             ))}</tbody>
           </table>
