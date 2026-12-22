@@ -6,7 +6,7 @@ import { reportError } from "@climbos/errors/node";
 import type { Scene } from "@climbos/scenes";
 import { auditor, stillWelcome } from "./audit.ts";
 import { heaviness, room, ROOM } from "./room.ts";
-import { CannotOpen, CloudBrowser, launch } from "./browser.ts";
+import { CannotOpen, CloudBrowser, launch, Shared } from "./browser.ts";
 import { send, type Cloud, type Gateway } from "./gateway.ts";
 import { liveAuditor, openLive } from "./live.ts";
 import type { Proxy, Reach } from "./net.ts";
@@ -44,10 +44,27 @@ async function seated(scene: Scene, signal: AbortSignal | undefined, open: (scen
 
 /** Visitors who finished, the second group that confirms the findings included, as the cloud counts them against `visitors`. */
 const doneIn = (r: Run) => completed(r).length + (r.confirm?.visits.filter(isComplete).length ?? 0);
+
+/** The most bytes of pictures one test keeps in memory. */
+const KEPT = 40_000_000;
+/** Pictures kept at hand, the newest first when there is no room for all. The cloud has every one, so a missing one only takes longer. */
+export class Kept {
+  private all = new Map<string, Uint8Array>();
+  bytes = 0;
+  constructor(private most: number) {}
+  get = (name: string) => this.all.get(name);
+  set(name: string, picture: Uint8Array) {
+    this.bytes += picture.length - (this.all.get(name)?.length ?? 0);
+    this.all.delete(name);
+    this.all.set(name, picture);
+    for (const [old, p] of this.all) { if (this.bytes <= this.most) break; this.all.delete(old); this.bytes -= p.length; }
+  }
+}
+
 export class Worker {
   private playing = new Map<string, { engine: RunEngine; lease: string; done: Promise<void> }>();
   private stopping = false;
-  constructor(private o: { cloud: Cloud; /** Pays for and sends requests to Claude. The Mac app gives a brain with each test instead. */ gateway?: Gateway; proxy: Proxy; reach?: Reach; atOnce: number; parallel: number; pauseLimit?: number; beat?: number; /** At least this long between two saves of what the second group is doing. */ second?: number; /** Where an email's sender is looked up. Tests give a fake one. */ dns?: Dns }) {}
+  constructor(private o: { cloud: Cloud; /** Pays for and sends requests to Claude. The Mac app gives a brain with each test instead. */ gateway?: Gateway; proxy: Proxy; reach?: Reach; atOnce: number; parallel: number; pauseLimit?: number; beat?: number; /** At least this long between two saves of what the second group is doing. */ second?: number; /** Where an email's sender is looked up. Tests give a fake one. */ dns?: Dns; /** Tests watch the browser start here. */ launch?: () => ReturnType<typeof launch> }) {}
 
   get busy() { return this.playing.size; }
   /** Takes tests while there is room. Returns how many it took. */
@@ -76,8 +93,10 @@ export class Worker {
   /** Plays one test to its end. `other` answers for the visitors and the analyst instead of the gateway. */
   play(c: Claimed, other?: Brain): Promise<void> {
     const { cloud, gateway, proxy, reach, parallel } = this.o, by = { lease: c.lease }, uuid = c.uuid;
-    let browser: ReturnType<typeof launch> | null = null;
-    const engineOf = () => (browser ??= launch(proxy));
+    // A browser that broke is replaced, so only the visitors who were in it fail.
+    const browser = new Shared(this.o.launch ?? (() => launch(proxy)));
+    let over = false;
+    const engineOf = async () => { if (over) throw new Stopped(); return await browser.get(); };
     const run = { ...(JSON.parse(c.body) as Run) };
     // The page an ad opens is visited by the people who clicked it, worked out from the ad test on every claim.
     if (c.ad) run.setup = landingSetup(run.setup, { ...(JSON.parse(c.ad.body) as Run), visits: c.ad.visits.map((v) => JSON.parse(v) as Visit) });
@@ -118,7 +137,7 @@ export class Worker {
     })().catch((e: unknown) => { drawn = null; throw e; }));
 
     // The second look at the findings needs the screens again. The cloud gives out the ones from before a restart.
-    const kept = new Map<string, Uint8Array>();
+    const kept = new Kept(run.setup.quick ? 0 : KEPT);
     /**
      * The second group while it browses, saved in the test's body with each picture. The cloud takes no visit of its own from them, and the first group's
      * counts never look there. The body can be big, so not every step sends it: each visitor's end does.
@@ -187,7 +206,8 @@ export class Worker {
     const obey = (command: string | null | undefined) => {
       if (command === "pause") engine.stopForOwner();
       else if (command === "resume") engine.resume();
-      else if (command === "finish") engine.finishNow();
+      // A failed save ends the test by itself.
+      else if (command === "finish") void engine.finishNow().catch(() => {});
       else if (command === "cancel") engine.cancel();
     };
     obey(c.command);
@@ -218,7 +238,8 @@ export class Worker {
     }).finally(async () => {
       clearInterval(beat);
       this.playing.delete(uuid);
-      await browser?.then((b) => b.close()).catch(() => {});
+      over = true;
+      await browser.close();
     });
     this.playing.set(uuid, { engine, lease: c.lease, done });
     return done;
