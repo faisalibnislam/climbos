@@ -11,7 +11,7 @@ vi.mock("./app", async (original) => ({ ...(await original<object>()), useApp: (
 vi.mock("@/ui/kit", async (original) => ({ ...(await original<object>()), Sheet: ({ title, footer, children }: Record<string, React.ReactNode>) => <form><h2>{title}</h2>{children}{footer}</form> }));
 vi.mock("../server/cloud", () => ({ CloudError: class CloudError extends Error { constructor(public code: string, message: string) { super(message); } }, cloud: async (fn: string, args: Record<string, unknown>) => { at.sent.push([fn, args]); return at.data[fn]; }, site: "", env: () => "" }));
 vi.mock("node:dns/promises", () => ({ lookup: async () => [{ address: "93.184.216.34", family: 4 }] }));
-const { byMonth, limitOf, WatchPage, WatchSheet, watchWhy } = await import("./watch"), { Schedules } = await import("./schedules"), { Project, Projects } = await import("./projects");
+const { byMonth, limitOf, WatchPage, WatchSheet, watchWhy } = await import("./watch"), { Schedules } = await import("./schedules"), { Project, Projects } = await import("./projects"), { KeptSearch } = await import("./search-saved"), { PickRow } = await import("./search");
 
 const HAIKU = "claude-haiku-5-5", DAY = 86_400_000, NOW = Date.UTC(2027, 1, 12, 9);
 const TEAM = { use: { visitors: HAIKU, report: HAIKU, prepare: HAIKU, situations: HAIKU, check: HAIKU }, pays: "credit", defaults: { visitorCount: 10, spendLimit: 20_000_000, parallel: 2 }, models: false, role: "member" };
@@ -81,4 +81,11 @@ test("Projects marks a site that is only watched, with a tag and not a pill", ()
   expect(marks(true).map((m) => m.length)).toEqual([1, 1]);
   expect(marks(true).flat().join()).not.toContain("rounded-full");
   expect(marks(false)).toEqual([[], []]);
+});
+test("Search marks what comes from a competitor's site", () => {
+  const item = { id: "f1", type: "findings", title: "Hidden prices", detail: "", host: "rival.example", date: NOW, score: null, href: "/app/tests/b", hits: 1, reason: "Prices" };
+  for (const [competitor, many] of [[true, 1], [false, 0]] as const) {
+    at.data = { ...at.data, "savedSearches.results": { id: "s", query: "prices", plan: {}, email: false, news: 0, lastAt: null, createdAt: NOW, items: [{ ...item, competitor }], scanned: { reports: 1, visits: 0, more: false } } };
+    for (const el of [<KeptSearch key="a" id="s" />, <PickRow key="b" p={{ ...item, competitor } as never} />]) expect(renderToStaticMarkup(el).match(/<span[^>]*>Competitor<\/span>/g) ?? []).toHaveLength(many);
+  }
 });

@@ -60,7 +60,7 @@ export function KeptSearch({ id }: { id: string }) {
           {!data.items.length ? <Empty icon="magnifying-glass" title="No matches yet" text={`climbOS looked through ${plural(data.scanned.reports, "report")} and ${plural(data.scanned.visits, "visit")}.`} /> : (
             <Card title={plural(data.items.length, "match", "matches")}>
               {data.items.map((p, n) => (
-                <Row key={`${p.href}-${n}`} title={<Link href={p.href} className="font-medium hover:underline">{p.title}</Link>} note={<span className="block">{TYPE_NAMES[p.type] ?? p.type} · {p.host} · {day(p.date)}{p.detail ? ` · ${p.detail}` : ""}</span>}>
+                <Row key={`${p.href}-${n}`} title={<span className="flex min-w-0 items-center gap-2"><Link href={p.href} className="min-w-0 font-medium hover:underline">{p.title}</Link>{p.competitor && <Tag text="Competitor" />}</span>} note={<span className="block">{TYPE_NAMES[p.type] ?? p.type} · {p.host} · {day(p.date)}{p.detail ? ` · ${p.detail}` : ""}</span>}>
                   {p.type === "reports" && p.score !== null && <Grade letter={letter(p.score)} size={26} />}
                 </Row>
               ))}

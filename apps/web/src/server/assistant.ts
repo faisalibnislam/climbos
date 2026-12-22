@@ -10,7 +10,7 @@ import { writingCost } from "@/lib/ad-limits";
 import { cutNote, isPaper } from "@/lib/doc-words";
 import { cloud, CloudError, site } from "./cloud";
 import { act, answerOf, describePeople, gateway, writePeople } from "./people";
-import { assemble, retest, startTest, summaryOf, type StartInput } from "./tests";
+import { assemble, resultOf, retest, startTest, type StartInput } from "./tests";
 
 type Team = Args<"web", "teams.get">["team"];
 const MODEL = "claude-haiku-5-5", TURNS = 10, CLIP = 12_000;
@@ -179,11 +179,11 @@ export function startInputOf(i: Record<string, unknown>): StartInput {
 }
 
 /** Runs a tool. `go` is a page to open afterwards. */
-async function run(w: Who, name: string, i: Record<string, unknown>): Promise<{ result: unknown; go?: string }> {
+export async function run(w: Who, name: string, i: Record<string, unknown>): Promise<{ result: unknown; go?: string }> {
   const { token, team } = w, at = { token, team };
   switch (name) {
     case "list_tests": return { result: (await cloud("runs.list", { ...at, limit: int(i.limit, 1, 30) ?? 10 })).map((r) => ({ id: r.uuid, website: r.host, status: r.status, score: r.score === null ? null : Math.round(r.score), headline: r.headline, date: new Date(r.date).toISOString().slice(0, 10), folder: r.folder, visitors: r.visitors, kind: r.kind })) };
-    case "get_test": { const r = await cloud("runs.get", { ...at, uuid: String(i.id) }); return { result: { id: r.uuid, website: r.host, status: r.status, page: `/app/tests/${r.uuid}`, ...summaryOf(assemble(r)) } }; }
+    case "get_test": { const r = await cloud("runs.get", { ...at, uuid: String(i.id) }); return { result: { id: r.uuid, website: r.host, status: r.status, page: `/app/tests/${r.uuid}`, ...resultOf(r) } }; }
     case "list_groups": return { result: (await groups(w)).map((g) => ({ id: g.id, name: g.name, people: g.count, about: g.about })) };
     case "list_problems": return { result: (await cloud("problems.list", { ...at, host: str(i.website, 200).toLowerCase().replace(/^https?:\/\//, "").replace(/^www\./, "").replace(/\/.*$/, "") || undefined })).slice(0, 60).map((p) => ({ id: p.key, website: p.host, title: p.title, severity: p.severity, state: p.state, fix: p.fix, last_seen: new Date(p.last).toISOString().slice(0, 10) })) };
     case "get_team": {

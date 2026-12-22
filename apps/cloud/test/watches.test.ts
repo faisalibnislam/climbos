@@ -134,7 +134,7 @@ describe("a month's test", () => {
   test("a month whose turn comes too soon after the last test waits, and isn't skipped", async () => {
     const t = start(), ann = await ready(t), id = await add(t, ann), late = Date.UTC(2027, 1, 2, 9);
     web({ "/": html(page()) });
-    await month(t, id, late);
+    await end(t, (await month(t, id, late))!, { score: 70 });
     await t.run(async (c) => { await c.db.patch(id, { nextAt: Date.UTC(2027, 1, 28, 9) }); });
     await go(t, Date.UTC(2027, 1, 28, 9, 1)); await t.mutation(i.schedules.tick, {});
     expect(await jobs(t, "watches:visit")).toBe(0);
@@ -146,12 +146,12 @@ describe("a month's test", () => {
   });
   test("the site isn't visited when no test can start, and each month says why", async () => {
     const t = start(), ann = await ready(t), id = await add(t, ann);
-    web({ "/": html(page()) }); await month(t, id, Date.UTC(2027, 0, 12, 9));
+    web({ "/": html(page()) }); await end(t, (await month(t, id, Date.UTC(2027, 0, 12, 9)))!, { score: 70 });
     const again = web({ "/": html(page(WORDS.map((w) => `${w}x`))) }), print = (await row(t, id)).print;
     await month(t, id, Date.UTC(2027, 0, 20, 9));
     expect((await row(t, id)).print).toBe(print);
     // Twenty tests are waiting: that can pass, so the watch stays on and tells its maker, once each month.
-    await t.run(async (c) => { const { _id, _creationTime, ...copy } = (await c.db.query("runs").collect())[0]!; void _id; void _creationTime; for (let n = 0; n < 20; n++) await c.db.insert("runs", { ...copy, uuid: crypto.randomUUID(), watch: undefined, schedule: undefined }); });
+    await t.run(async (c) => { const { _id, _creationTime, ...copy } = (await c.db.query("runs").collect())[0]!; void _id; void _creationTime; for (let n = 0; n < 20; n++) await c.db.insert("runs", { ...copy, uuid: crypto.randomUUID(), status: "queued", watch: undefined, schedule: undefined }); });
     for (const m of [1, 2]) { await due(t, id, Date.UTC(2027, m, 12, 9)); await t.action(i.watches.visit, { id }); await t.action(i.watches.visit, { id }); }
     expect((await mails(t)).filter((x) => x.text.includes("20 tests are waiting already"))).toHaveLength(2);
     expect((await row(t, id)).on).toBe(true);
@@ -159,6 +159,29 @@ describe("a month's test", () => {
     await month(t, id, Date.UTC(2027, 4, 12, 9));
     expect((await row(t, id)).on).toBe(false);
     expect(again).toEqual([]);
+  });
+  test("no second test while the last one waits in line; each month says so once", async () => {
+    const t = start(), ann = await ready(t), id = await add(t, ann), asked = web({ "/": html(page()) });
+    await month(t, id, Date.UTC(2027, 0, 12, 9)); asked.length = 0;
+    const why = "The last test of Rival is still waiting in line, so this month’s didn’t start.";
+    for (const m of [1, 2]) {
+      await due(t, id, Date.UTC(2027, m, 12, 9)); await t.action(i.watches.visit, { id }); await t.action(i.watches.visit, { id });
+      expect(await row(t, id)).toMatchObject({ on: true, problem: why });
+      expect((await mails(t)).map((x) => [x.subject, x.text.split("\n")[0]])).toEqual(Array(m).fill(["No report on Rival this month", why]));
+    }
+    expect(await runs(t)).toHaveLength(1);
+    expect(asked).toEqual([]);
+    await end(t, (await runs(t))[0]!, { score: 70 });
+    await due(t, id, Date.UTC(2027, 3, 12, 9)); await t.action(i.watches.visit, { id });
+    expect(await runs(t)).toHaveLength(2);
+    expect((await row(t, id)).problem).toBeUndefined();
+  });
+  test("a watch's waiting test takes none of the team's 20 places", async () => {
+    const t = start(), ann = await ready(t), id = await add(t, ann), own = () => t.mutation(i.runs.create, { ...ann, uuid: crypto.randomUUID(), body: "{}", host: "own.example", visitors: 5, limit: DOLLAR, date: Date.now(), source: "web", place: "cloud" } as never);
+    web({ "/": html(page()) });
+    await month(t, id, Date.UTC(2027, 0, 12, 9));
+    for (let n = 0; n < 20; n++) await own();
+    expect(await message(own())).toBe("20 tests are waiting already. Let some finish first.");
   });
   test("starts under the watch's own limit, once a month however often it is asked", async () => {
     const t = start(), ann = await ready(t), id = await add(t, ann), asked = web({ "/": html(page()) });
@@ -172,6 +195,7 @@ describe("a month's test", () => {
     await t.mutation(i.schedules.change, { ...ann, id, on: false }); await t.mutation(i.schedules.change, { ...ann, id, on: true });
     await t.action(i.watches.visit, { id });
     expect(await runs(t)).toHaveLength(1);
+    await end(t, run, { score: 70 });
     await month(t, id, Date.UTC(2027, 1, 12, 9));
     expect(await runs(t)).toHaveLength(2);
   });
@@ -404,6 +428,46 @@ describe("a watched site isn't the team's own", () => {
     expect((await both())[0].competitor).toBe(true);
     await t.mutation(i.runs.create, plain(ann, "rival.example"));
     expect((await both()).map((x) => x.competitor)).toEqual([false, false]);
+  });
+  test("own, watch, own: the team's test is compared with its own last one, in the report, the digest and Problems", async () => {
+    const t = start(), ann = await ready(t), id = await add(t, ann), prices = { title: "Hidden prices" };
+    web({ "/": html(page()) });
+    const own = async (at: number, score: number) => {
+      await go(t, at); await t.mutation(i.runs.create, { ...(plain(ann, "rival.example") as object), date: at } as never);
+      const got = (await t.mutation(i.runs.claim, {}))!, before = got.previous && (JSON.parse(got.previous.body) as { id: string; analysis: { findings: { id: string; title: string }[] } });
+      // The engine gives a problem the key it had in the report before, and a new one when that report didn't have it.
+      const old = before?.analysis.findings.find((f) => f.title === prices.title);
+      await end(t, (await runs(t)).find((r) => r.uuid === got.uuid)!, { score, findings: [{ id: "F1", ...prices, ...(old ? { problem: `${before!.id}/${old.id}` } : {}) }] });
+      return { uuid: got.uuid, previous: got.previous?.uuid ?? null };
+    };
+    const first = await own(Date.UTC(2027, 0, 12, 8), 60);
+    await end(t, (await month(t, id, Date.UTC(2027, 0, 12, 9)))!, { score: 80, findings: [{ id: "F1", title: "Slow menu" }] });
+    const last = await own(Date.UTC(2027, 0, 12, 10), 61);
+    expect(last.previous).toBe(first.uuid);
+    const { weekOf } = await import("../convex/digest");
+    expect((await t.run(async (c) => weekOf(c as never, (await c.db.get(ann.team))!, Date.now()))).moved).toEqual([]);
+    expect((await t.query(i.problems.list, ann)).map((p) => [p.title, p.times])).toEqual([["Hidden prices", 2]]);
+    expect((await t.query(i.projects.list, ann)).find((p) => p.host === "rival.example")).toMatchObject({ competitor: false, problems: 1 });
+  });
+  test("Search keeps its findings and marks them; a kept search rings the bell and mails nobody", async () => {
+    const t = start(), ann = await ready(t), id = await add(t, ann), plan = { types: ["findings" as const], hosts: [], terms: ["prices"], severities: [], leave: [] };
+    web({ "/": html(page()) });
+    await t.mutation(i.savedSearches.save, { ...ann, query: "hidden prices", plan, email: true });
+    const run = (await month(t, id, Date.UTC(2027, 0, 12, 9)))!, found = async () => (await t.query(i.search.candidates, { ...ann, ...plan })).items.map((x) => [x.title, x.competitor]);
+    await end(t, run, { score: 40, findings: [{ id: "F1", title: "Hidden prices" }] });
+    expect(await found()).toEqual([["Hidden prices", true]]);
+    expect((await t.query(i.runs.get, { ...ann, uuid: run.uuid })).competitor).toBe(true);
+    await t.mutation(i.savedSearches.check, { run: run._id });
+    expect((await t.query(i.savedSearches.list, ann))[0]!.news).toBe(1);
+    expect((await mails(t)).filter((m) => m.subject.startsWith("New results"))).toEqual([]);
+    // The team tests it too, so it isn't a competitor any more, and its own new match is mailed.
+    await t.mutation(i.runs.create, plain(ann, "rival.example"));
+    const own = (await runs(t)).find((r) => !r.watch)!;
+    expect(await found()).toEqual([["Hidden prices", false]]);
+    expect((await t.query(i.runs.get, { ...ann, uuid: run.uuid })).competitor).toBe(false);
+    await end(t, own, { score: 40, findings: [{ id: "F1", title: "Prices in small print" }] });
+    await t.mutation(i.savedSearches.check, { run: own._id });
+    expect((await mails(t)).filter((m) => m.subject.startsWith("New results"))).toHaveLength(1);
   });
   test("a test of the team's own behind hundreds of newer ones still counts", async () => {
     const t = start(), ann = await ready(t), id = await add(t, ann);

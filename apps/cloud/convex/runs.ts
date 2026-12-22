@@ -19,6 +19,7 @@ import { DOLLAR } from "./money";
 import { monthNow, spentIn } from "./months";
 import { checkPanel, forgetMemories, keepMemories } from "./panels";
 import * as problems from "./problems";
+import { isCompetitor } from "./projects";
 import { alone, byWatch, earlierOf } from "./same";
 import { endIfEmpty } from "./studyEnd";
 import { tellAfter } from "./schedules";
@@ -84,7 +85,7 @@ export const get = internalQuery({
   args: { token: v.string(), team: teamArg, uuid: v.string(), since: v.optional(v.number()) },
   handler: async (ctx, args) => {
     const { run, user, program } = await find(ctx, args.token, args.team, args.uuid, "runs:read");
-    return { ...(await whole(ctx, run, args.since)), ...costOf(run, { user, program }), mine: Boolean(user && run.by === user._id), /** Show each visitor step by step while it runs. */ detail: await liveViewFor(ctx, user), /** Something is playing it right now. */ held: Boolean(run.lease && (run.leaseUntil ?? 0) > Date.now()) };
+    return { ...(await whole(ctx, run, args.since)), ...costOf(run, { user, program }), mine: Boolean(user && run.by === user._id), /** Its site is a competitor's: the team only watches it. */ competitor: Boolean(run.watch) && (await isCompetitor(ctx, run.team, run.host)), /** Show each visitor step by step while it runs. */ detail: await liveViewFor(ctx, user), /** Something is playing it right now. */ held: Boolean(run.lease && (run.leaseUntil ?? 0) > Date.now()) };
   },
 });
 /** The id of the report a test is compared with: the one its runner was given, whatever else the team has tested since. Null without one. */
@@ -202,7 +203,13 @@ export async function hasRoom(ctx: QueryCtx | MutationCtx, team: Doc<"teams">, u
     const now = await spentIn(ctx, monthNow());
     if ((now?.cost ?? 0) + (now?.held ?? 0) >= monthLimit(await ctx.db.query("settings").first())) fail("month", "climbOS has reached its limit for this month, so new tests have to wait.");
   }
-  const waiting = await ctx.db.query("runs").withIndex("by_team_status", (q) => q.eq("team", team._id).eq("place", "cloud").eq("status", "queued")).take(MOST_WAITING);
+  const waiting: Doc<"runs">[] = [];
+  let looked = 0;
+  for await (const r of ctx.db.query("runs").withIndex("by_team_status", (q) => q.eq("team", team._id).eq("place", "cloud").eq("status", "queued"))) {
+    // A competitor watch's test may wait a day for its runner, which mustn't keep the team from starting its own.
+    if (!byWatch(r)) waiting.push(r);
+    if (waiting.length >= MOST_WAITING || ++looked >= 100) break;
+  }
   if (waiting.length + tests <= MOST_WAITING) return;
   // A landing page waits for its ad side, which can sit paused, so letting others finish wouldn't help.
   const held = waiting.filter(waits), pages = held.length;

@@ -6,13 +6,14 @@ import { internalQuery, type MutationCtx, type QueryCtx } from "./_generated/ser
 import { member } from "./access";
 import { bodyOf, budget, spend } from "./bodies";
 import { DAY } from "./lib";
+import { isCompetitor } from "./projects";
 import { later } from "./same";
 
 /** The newest tests read, the visits read across them, and how many of each kind go back. */
 const RUNS = 120, VISITS = 300, RUNS_WITH_VISITS = 20, EACH = 40;
 const kind = v.union(v.literal("reports"), v.literal("findings"), v.literal("visitors"), v.literal("checks"));
 export type Kind = "reports" | "findings" | "visitors" | "checks";
-export type Item = { id: string; type: Kind; title: string; detail: string; host: string; date: number; score: number | null; href: string; hits: number };
+export type Item = { id: string; type: Kind; title: string; detail: string; host: string; date: number; score: number | null; href: string; hits: number; /** The team only watches this site: it is a competitor's. */ competitor: boolean };
 
 type Check = { id: string; area: string; title: string; result: string; detail: string; weight: number };
 type Found = { id: string; title: string; area: string; severity: string; detail: string; recommendation: string; problem?: string };
@@ -72,7 +73,9 @@ export async function find(ctx: QueryCtx | MutationCtx, teamId: Id<"teams">, arg
         runs.push({ r, json });
       }
     }
-    const out: Item[] = [], seen = new Set<string>(), add = (i: Omit<Item, "id">) => out.push({ ...i, id: `${i.type[0]}${out.length + 1}` });
+    const out: Item[] = [], seen = new Set<string>(), add = (i: Omit<Item, "id" | "competitor">) => out.push({ ...i, competitor: competitors.has(norm(i.host)), id: `${i.type[0]}${out.length + 1}` });
+    const competitors = new Set<string>(), few = budget(500_000);
+    for (const host of new Set(runs.filter(({ r }) => r.watch).map(({ r }) => norm(r.host)))) if (await isCompetitor(ctx, team._id, host, few)) competitors.add(host);
     const scored: { run: Doc<"runs">; body: Body; tech: number | null; hit: number }[] = [];
     for (const { r, json } of runs) {
       const body = parse<Body>(json) ?? {}, tech = body.audit?.checks ? technical(body.audit.checks) : null;
@@ -89,7 +92,7 @@ export async function find(ctx: QueryCtx | MutationCtx, teamId: Id<"teams">, arg
       }
     }
     if (types.has("findings")) {
-      const found: Omit<Item, "id">[] = [];
+      const found: Omit<Item, "id" | "competitor">[] = [];
       for (const { run: r, body } of scored) for (const f of body.analysis?.findings ?? []) {
         const key = `${norm(r.host)}:${f.problem ?? f.title.toLowerCase()}`;
         if (seen.has(key) || (args.severities.length && !args.severities.includes(f.severity))) continue;
@@ -101,7 +104,7 @@ export async function find(ctx: QueryCtx | MutationCtx, teamId: Id<"teams">, arg
       for (const i of found.sort((a, b) => b.hits - a.hits || b.date - a.date).slice(0, EACH)) add(i);
     }
     if (types.has("checks")) {
-      const found: Omit<Item, "id">[] = [];
+      const found: Omit<Item, "id" | "competitor">[] = [];
       for (const { run: r, body, tech } of scored) {
         if (!techOk(tech)) continue;
         for (const c of body.audit?.checks ?? []) {
@@ -117,7 +120,7 @@ export async function find(ctx: QueryCtx | MutationCtx, teamId: Id<"teams">, arg
     }
     let visits = 0;
     if (types.has("visitors")) {
-      const found: Omit<Item, "id">[] = [];
+      const found: Omit<Item, "id" | "competitor">[] = [];
       // The reports that match best first, so the visits read are the likeliest ones.
       for (const { run: r } of [...scored].sort((a, b) => b.hit - a.hit || b.run.date - a.run.date).slice(0, RUNS_WITH_VISITS)) {
         if (visits >= VISITS || said.left <= 0) { said.more = true; break; }

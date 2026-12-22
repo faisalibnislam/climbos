@@ -15,7 +15,7 @@ import { every, runKind } from "./schema";
 import { MOST_AUDIENCES } from "./audiences";
 import { fineLimit, keptAudience, startStudy } from "./studies";
 import * as signIns from "./signIns";
-import { noteAfter, stopWatch } from "./watches";
+import { missed, noteAfter, stopWatch } from "./watches";
 
 /** Tests after updates start at most once in this time, however often a website changes. */
 const GAP = 20 * HOUR;
@@ -162,6 +162,13 @@ export async function begin(ctx: MutationCtx, s: Doc<"schedules">, wording?: boo
   if (!person || person.suspended || !owner || owner.suspended || !seat) return await stop("The person who set it up isn’t in the team any more.", true);
   // Someone made a Viewer since can't start tests, so neither can their schedules.
   if (!atLeast(seat.role, "member")) return await stop("The person who set it up is a Viewer now, and Viewers can’t start tests. A member can turn the schedule on again to run it as their own.", true);
+  // A watch's tests never pile up in line: they would all be played, and paid for, at once.
+  const last = s.watch && (await firstOf(budget(3_000_000), ctx.db.query("runs").withIndex("by_schedule", (q) => q.eq("schedule", s._id)).order("desc"), 20, (r) => !r.deletedAt));
+  if (s.watch && last && last !== "cut" && last.status === "queued") {
+    const why = `The last test of ${s.watch.name} is still waiting in line, so this month’s didn’t start.`;
+    await missed(ctx, s, why);
+    return why;
+  }
   try {
     const setup = JSON.parse(s.setup) as { signedIn?: boolean };
     if (setup.signedIn && !(await signIns.has(ctx, s.team, s.by, s.host))) return await stop("The saved sign-in has ended. Sign in to the website again and make a new schedule.", true);

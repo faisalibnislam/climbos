@@ -13,12 +13,13 @@ export const alone = (r: Pick<Like, "relation" | "subject" | "condition">) => r.
  * A test of a page, an email or anything else that isn't the website is compared only with tests of the same type on that host.
  * Each audience is compared with itself only: another audience's report would make its problems look gone.
  * A competitor watch's test is compared only with that watch's own: a test someone ran in between isn't last month's.
+ * No other test is compared with a watch's, or the team's own problems would look new.
  * A test of one group may also follow a test from before audiences were recorded; one of an audience test may not.
  */
 export function earlierOf<T extends Like>(run: Like, list: T[]): T | undefined {
   if (alone(run)) return undefined;
   if (run.retestOf) return list.find((r) => r.uuid === run.retestOf && r.status === "finished");
-  const all = list.filter((r) => r.host === run.host && r.date < run.date && r.status === "finished" && (r.kind ?? "full") === (run.kind ?? "full") && (r.subject ?? null) === (run.subject ?? null) && r.relation !== "versions" && !later(r) && !r.retestOf && !r.condition && (!byWatch(run) || r.schedule === run.schedule));
+  const all = list.filter((r) => r.host === run.host && r.date < run.date && r.status === "finished" && (r.kind ?? "full") === (run.kind ?? "full") && (r.subject ?? null) === (run.subject ?? null) && r.relation !== "versions" && !later(r) && !r.retestOf && !r.condition && (byWatch(run) ? r.schedule === run.schedule : !byWatch(r)));
   if (!run.audience) return all.find((r) => !r.audience);
   return all.find((r) => r.audience?.set === run.audience!.set) ?? (run.study ? undefined : all.find((r) => !r.audience));
 }

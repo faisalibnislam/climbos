@@ -770,6 +770,8 @@ export function assemble(stored: { body: string; visits: { visit: string; body: 
   run.visits = everyVisit(run.setup, stored.visits.map((v) => JSON.parse(v.body) as Visit));
   return run;
 }
+/** A stored test's result as the assistant and programs read it, with a word when the site is a competitor's. */
+export const resultOf = (stored: Parameters<typeof assemble>[0] & { competitor?: boolean }) => ({ ...summaryOf(assemble(stored)), ...(stored.competitor ? { competitor: "This is a competitor’s website that the team watches, not its own. The team can’t fix what is found here." } : {}) });
 /** What the API and MCP answer for a finished test: the findings, without every step of every visit. A search ad and an email add what people did there and what that can't tell. */
 export function summaryOf(run: Run) {
   const kind = kindOf(run.setup), note = kind.caveat ?? null;

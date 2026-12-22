@@ -23,6 +23,11 @@ describe("smart search", () => {
     const r = await rank(brain([{ summary: "Mia left over price.", picks: [{ id: "v2", reason: "Left because it cost too much" }, { id: "x9", reason: "made up" }, { id: "v2", reason: "again" }] }]), "price", found, signal);
     expect(r.picks).toEqual([{ ...found[1], reason: "Left because it cost too much" }]);
   });
+  test("says which candidates come from a competitor's site, and keeps the mark on a pick", async () => {
+    const seen: Request[] = [], r = await rank(brain([{ summary: "Theirs.", picks: [{ id: "r1", reason: "Prices" }] }], seen), "price", [{ ...found[0]!, competitor: true }, found[1]!], signal);
+    expect(JSON.stringify(seen[0]!.messages).match(/shop\.com \(a competitor’s site\)/g)).toHaveLength(1);
+    expect(r.picks[0]!.competitor).toBe(true);
+  });
   test("asks Claude nothing when there is nothing to rank", async () => {
     const seen: Request[] = [];
     expect((await rank(brain([], seen), "price", [], signal)).picks).toEqual([]);

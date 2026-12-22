@@ -7,7 +7,7 @@ import { builtIn, isComplete, journey, journeySteps, KINDS, messageMatch, sideNa
 import { journeyNow } from "@/lib/journey";
 import { answerOf } from "./people";
 import { pairOf } from "./report";
-import { assemble, retest, startTest, summaryOf, type StartInput } from "./tests";
+import { assemble, resultOf, retest, startTest, type StartInput } from "./tests";
 
 export type Who = { token: string; source: "api" | "mcp" };
 type Summary = Omit<Result<"web", "runs.list">[number], "cost" | "house" | "more">;
@@ -71,7 +71,8 @@ export async function list(w: Who, o: { before?: number; limit?: number }) {
 }
 export async function get(w: Who, uuid: string) {
   const r = await cloud("runs.get", { ...all(w), uuid });
-  return { ...shape(r), result: summaryOf(assemble(r)) };
+  const { competitor, ...result } = resultOf(r);
+  return { ...shape(r), ...(competitor ? { competitor } : {}), result };
 }
 export async function control(w: Who, uuid: string, command: "pause" | "resume" | "finish" | "cancel", limit?: number) {
   return shape(await cloud("runs.control", { ...all(w), uuid, command, limit: limit === undefined ? undefined : Math.round(limit * DOLLAR) }));

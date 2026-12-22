@@ -190,7 +190,7 @@ async function refuse(ctx: MutationCtx, s: Doc<"schedules">) {
   await tell(ctx, s, `climbOS stopped watching ${s.watch.name}`, `${s.watch.name}’s site refuses automated visits, so climbOS stopped watching it.\n\nIts earlier reports stay: ${pageOf(s._id)}`);
 }
 /** A month without a report: the watch goes on, and says why, once. */
-async function missed(ctx: MutationCtx, s: Doc<"schedules">, why: string) {
+export async function missed(ctx: MutationCtx, s: Doc<"schedules">, why: string) {
   if (!s.on || s.problem === why) return;
   await ctx.db.patch(s._id, { problem: why });
   await tell(ctx, s, `No report on ${s.watch!.name} this month`, `${why}\n\nclimbOS will try again next month: ${pageOf(s._id)}`);

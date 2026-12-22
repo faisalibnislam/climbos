@@ -50,6 +50,12 @@ async function watchedOnly(ctx: QueryCtx, p: Doc<"projects"> | null | undefined,
   const all = await testsOf(ctx, team, host, 200, room);
   return all.length > 0 && all.every((r) => r.watch || leaving(p, r)); // none when there was no room left to read them
 }
+/** The same for a site some of whose tests aren't at hand. It reads little: a site that is only watched has few tests. */
+export async function isCompetitor(ctx: QueryCtx, team: Id<"teams">, host: string, room = budget(300_000)) {
+  const site = normHost(host), p = await ctx.db.query("projects").withIndex("by_team_host", (q) => q.eq("team", team).eq("host", site)).unique();
+  const all = await testsOf(ctx, team, site, 200, room);
+  return all.length > 0 && all.every((r) => r.watch || leaving(p, r));
+}
 /** A test of a deleted site that is still waiting to be deleted. */
 const leaving = (p: Doc<"projects"> | null | undefined, r: Doc<"runs">) => p?.removedAt !== undefined && r._creationTime <= p.removedAt;
 const hostsArg = v.array(v.string());
