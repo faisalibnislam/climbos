@@ -1,0 +1,50 @@
+// A test's report: the engine's JSON, up to 0.7 MB. It has a row of its own, so a test in a list, in line or on a lease is a small row.
+// Tests saved before 2026-12-22 still hold it themselves; it moves out the next time their report is saved. Always read it through here.
+import { getDocumentSize } from "convex/values";
+import type { Doc, Id } from "./_generated/dataModel";
+import type { MutationCtx, QueryCtx } from "./_generated/server";
+
+const rowOf = (ctx: Pick<QueryCtx, "db">, run: Id<"runs">) => ctx.db.query("bodies").withIndex("by_run", (q) => q.eq("run", run)).unique();
+
+export async function bodyOf(ctx: Pick<QueryCtx, "db">, run: Pick<Doc<"runs">, "_id" | "body">): Promise<string> {
+  return run.body ?? (await rowOf(ctx, run._id))?.body ?? "{}";
+}
+/** Keeps a test's report. Whoever calls it also takes `body` off the test's own row, with `body: undefined` in what it saves there. */
+export async function keepBody(ctx: MutationCtx, run: Id<"runs">, body: string) {
+  const row = await rowOf(ctx, run);
+  if (row) await ctx.db.patch(row._id, { body }); else await ctx.db.insert("bodies", { run, body });
+}
+export async function eraseBody(ctx: MutationCtx, run: Id<"runs">) {
+  const row = await rowOf(ctx, run);
+  if (row) await ctx.db.delete(row._id);
+}
+
+/**
+ * What one function may still read of tests, in bytes. Convex stops it at 16.8 MB. Older tests can be 0.7 MB each, so a list ends
+ * when this is used up and says `more`: older ones were left out. The row that crosses it is read too.
+ */
+export type Budget = { left: number; more: boolean };
+export const budget = (left = 9_000_000): Budget => ({ left, more: false });
+export function spend(b: Budget, ...docs: (Parameters<typeof getDocumentSize>[0] | null | undefined)[]) { for (const d of docs) if (d) b.left -= getDocumentSize(d); }
+
+/** At most `rows` rows, in order, while the budget lasts. */
+export async function some<T extends Doc<"runs">>(b: Budget, list: AsyncIterable<T>, rows: number): Promise<T[]> {
+  const out: T[] = [];
+  if (b.left <= 0) { b.more = true; return out; }
+  for await (const row of list) {
+    if (out.length >= rows || b.left <= 0) { b.more = true; break; }
+    spend(b, row);
+    out.push(row);
+  }
+  return out;
+}
+/** The first row that fits, among at most `rows` of them, while the budget lasts. */
+export async function firstOf<T extends Doc<"runs">>(b: Budget, list: AsyncIterable<T>, rows: number, fits: (row: T) => boolean): Promise<T | undefined> {
+  let n = 0;
+  for await (const row of list) {
+    if (n++ >= rows || b.left <= 0) return undefined;
+    spend(b, row);
+    if (fits(row)) return row;
+  }
+  return undefined;
+}

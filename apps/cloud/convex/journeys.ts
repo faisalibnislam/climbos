@@ -38,8 +38,8 @@ export async function adSide(ctx: Pick<QueryCtx, "db">, run: Doc<"runs">): Promi
   if (["queued", "running", "paused"].includes(ad.status)) return { says: "wait", ad };
   return { says: ad.status === "finished" ? "play" : "end", ad };
 }
-/** The finished ad side's report and visits, and how many of its people clicked. */
-export async function whoClicked(ctx: Pick<QueryCtx, "db">, ad: Doc<"runs">): Promise<{ ad: { body: string; visits: string[] }; clicked: number }> {
+/** The finished ad side's report (`body`) and visits, and how many of its people clicked. */
+export async function whoClicked(ctx: Pick<QueryCtx, "db">, ad: Doc<"runs">, body: string): Promise<{ ad: { body: string; visits: string[] }; clicked: number }> {
   const visits = await ctx.db.query("visits").withIndex("by_run", (q) => q.eq("run", ad._id)).take(MOST_VISITS);
-  return { ad: { body: ad.body, visits: visits.map((x) => x.body) }, clicked: clickers(visits) };
+  return { ad: { body, visits: visits.map((x) => x.body) }, clicked: clickers(visits) };
 }

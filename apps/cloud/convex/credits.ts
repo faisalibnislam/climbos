@@ -4,6 +4,7 @@ import { v } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internalAction, internalMutation, internalQuery, type MutationCtx } from "./_generated/server";
 import { internal } from "./_generated/api";
+import { budget, some } from "./bodies";
 import { caller, limit, member, note } from "./access";
 import { DAY, env, fail, MINUTE, unseal } from "./lib";
 import { monthLimit, SEALED_FOR } from "./models";
@@ -29,12 +30,13 @@ export const history = internalQuery({
   handler: async (ctx, args) => {
     const { team } = await member(ctx, args.token, args.team, "viewer");
     const entries = await ctx.db.query("ledger").withIndex("by_team", (q) => q.eq("team", team._id)).order("desc").take(50);
-    const runs = await ctx.db.query("runs").withIndex("by_team_date", (q) => q.eq("team", team._id).eq("deletedAt", undefined)).order("desc").take(50);
+    const room = budget(), runs = await some(room, ctx.db.query("runs").withIndex("by_team_date", (q) => q.eq("team", team._id).eq("deletedAt", undefined)).order("desc"), 50);
     return {
       balance: team.balance, held: team.held, packs: PACKS.map((p) => p * DOLLAR), /** Nobody can buy until Polar is set up. */ buying: Boolean(process.env.POLAR_TOKEN && Object.keys(products()).length),
       topUp: team.topUp ? { on: team.topUp.on, pack: team.topUp.pack, below: team.topUp.below, monthLimit: team.topUp.monthLimit, problem: team.topUp.problem ?? null, payUrl: team.topUp.payUrl ?? null } : null,
       entries: entries.map((e) => ({ kind: e.kind, amount: e.amount, note: e.note, at: e.at })),
       runs: runs.filter((r) => r.charged > 0 && !r.house).map((r) => ({ uuid: r.uuid, host: r.host, charged: r.charged, at: r.date })),
+      /** There are older tests than these. */ more: room.more,
     };
   },
 });

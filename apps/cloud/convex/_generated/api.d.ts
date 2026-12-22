@@ -15,6 +15,7 @@ import type * as agreement from "../agreement.js";
 import type * as assets from "../assets.js";
 import type * as audiences from "../audiences.js";
 import type * as auth from "../auth.js";
+import type * as bodies from "../bodies.js";
 import type * as channels from "../channels.js";
 import type * as chats from "../chats.js";
 import type * as checks from "../checks.js";
@@ -73,6 +74,7 @@ declare const fullApi: ApiFromModules<{
   assets: typeof assets;
   audiences: typeof audiences;
   auth: typeof auth;
+  bodies: typeof bodies;
   channels: typeof channels;
   chats: typeof chats;
   checks: typeof checks;

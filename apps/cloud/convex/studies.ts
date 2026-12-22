@@ -5,6 +5,7 @@ import type { Doc, Id } from "./_generated/dataModel";
 import { internalMutation, internalQuery, type MutationCtx, type QueryCtx } from "./_generated/server";
 import { combined, MOST_AUDIENCES, type Weight } from "./audiences";
 import { caller } from "./access";
+import { type Budget, budget, some } from "./bodies";
 import { folderOf } from "./folders";
 import { fail } from "./lib";
 import { DOLLAR } from "./money";
@@ -31,9 +32,13 @@ export async function findStudy(ctx: QueryCtx | MutationCtx, team: Id<"teams">, 
   return s;
 }
 /** Each audience's test, in the study's order. A deleted one is null. */
-async function testsOf(ctx: QueryCtx | MutationCtx, s: Doc<"studies">) {
-  const rows = await ctx.db.query("runs").withIndex("by_study", (q) => q.eq("study", s.uuid)).take(MOST_AUDIENCES * 2);
-  return s.audiences.map((a) => rows.find((r) => r.uuid === a.run && !r.deletedAt) ?? null);
+async function testsOf(ctx: QueryCtx | MutationCtx, s: Doc<"studies">, room: Budget, known?: Map<string, Doc<"runs">>) {
+  const out: (Doc<"runs"> | null)[] = [];
+  for (const a of s.audiences) {
+    const run = known?.get(a.run) ?? (await some(room, ctx.db.query("runs").withIndex("by_uuid", (q) => q.eq("uuid", a.run)), 1))[0];
+    out.push(run && run.team === s.team && !run.deletedAt ? run : null);
+  }
+  return out;
 }
 const brief = (r: Doc<"runs"> | null) => r && ({
   uuid: r.uuid, status: r.status, pause: r.pause ?? null, stage: r.stage ?? null, done: r.done, visitors: r.visitors, date: r.date, score: graded(r) ? r.score! : null, headline: r.headline ?? null, charged: r.charged, chat: r.chat ?? null,
@@ -43,12 +48,13 @@ const brief = (r: Doc<"runs"> | null) => r && ({
  * A test's `done` is what its runner counted with the engine's `completed()` (visits finished with an interview, apps/runner/src/worker.ts),
  * the same count the web's `overallOf` weighs, so the sidebar and the report agree.
  */
-export async function gradeOf(ctx: QueryCtx | MutationCtx, s: Doc<"studies">) {
-  const tests = await testsOf(ctx, s), parts = tests.map((r) => ({ score: r && graded(r) ? r.score! : null, visitors: r && graded(r) ? r.done : 0 }));
+/** `known` are tests read already, by uuid. When `room` says `more`, some couldn't be read, and the grade is null. */
+export async function gradeOf(ctx: QueryCtx | MutationCtx, s: Doc<"studies">, room = budget(12_000_000), known?: Map<string, Doc<"runs">>) {
+  const tests = await testsOf(ctx, s, room, known), parts = tests.map((r) => ({ score: r && graded(r) ? r.score! : null, visitors: r && graded(r) ? r.done : 0 }));
   return { tests, score: tests.every((r) => r && r.status === "finished") ? combined(parts, s.weight) : null };
 }
-async function shape(ctx: QueryCtx, s: Doc<"studies">, user?: Doc<"users">) {
-  const { tests, score } = await gradeOf(ctx, s);
+async function shape(ctx: QueryCtx, s: Doc<"studies">, user?: Doc<"users">, room?: Budget) {
+  const { tests, score } = await gradeOf(ctx, s, room);
   return {
     uuid: s.uuid, host: s.host, weight: s.weight as Weight, createdAt: s.createdAt, score, mine: Boolean(user && s.by === user._id),
     matching: s.matching ? (JSON.parse(s.matching) as string[][]) : null, matchingFailed: s.matchingFailed === true,
@@ -71,7 +77,10 @@ export const ofHost = internalQuery({
   handler: async (ctx, args) => {
     const { team, user } = await caller(ctx, args.token, args.team, "runs:read");
     const rows = await ctx.db.query("studies").withIndex("by_team_host", (q) => q.eq("team", team._id).eq("host", args.host.trim().toLowerCase().replace(/^www\./, ""))).order("desc").filter((q) => q.eq(q.field("deletedAt"), undefined)).take(20);
-    return await Promise.all(rows.map((s) => shape(ctx, s, user)));
+    const room = budget(), out = [];
+    // One after another. One whose tests can't all be read is left out with those before it, and `more` on every row says so.
+    for (const s of rows) { const one = await shape(ctx, s, user, room); if (room.more) break; out.push(one); }
+    return out.map((s) => ({ ...s, more: room.more }));
   },
 });
 

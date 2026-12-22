@@ -249,8 +249,8 @@ export default defineSchema({
     chat: v.optional(v.string()),
     /** What the test is about when it isn't a website, such as "page". For lists. */
     subject: v.optional(v.string()),
-    /** The run as the engine writes it, without its visits: JSON text. */
-    body: v.string(),
+    /** The run as the engine writes it, without its visits: JSON text. Only older tests hold it here; see bodies.ts. */
+    body: v.optional(v.string()),
     /** For lists: the report's grade and headline. */
     score: v.optional(v.number()),
     headline: v.optional(v.string()),
@@ -281,6 +281,9 @@ export default defineSchema({
   }).index("by_uuid", ["uuid"]).index("by_team_date", ["team", "deletedAt", "date"]).index("by_team_updated", ["team", "updatedAt"])
     .index("by_status", ["place", "status", "date"]).index("by_team_status", ["team", "place", "status"]).index("by_deleted", ["deletedAt"])
     .index("by_pair", ["pair"]).index("by_folder", ["folder", "date"]).index("by_schedule", ["schedule", "date"]).index("by_team_host", ["team", "host", "deletedAt", "date"]).index("by_site_side", ["team", "host", "deletedAt", "side", "by"]).index("by_study", ["study"]).index("by_panel", ["panel"]),
+
+  /** A test's report, apart from the test so lists stay small: the run as the engine writes it, without its visits. */
+  bodies: defineTable({ run: v.id("runs"), body: v.string() }).index("by_run", ["run"]),
 
   /** A fixed group of people for one website, who remember its earlier tests. */
   panels: defineTable({

@@ -4,6 +4,7 @@ import { v } from "convex/values";
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internalAction, internalMutation, internalQuery, type MutationCtx } from "./_generated/server";
+import { budget, firstOf } from "./bodies";
 import { member, note } from "./access";
 import { fail, seal, unseal } from "./lib";
 import { sameSubject } from "./same";
@@ -61,8 +62,8 @@ export async function gradeDropped(ctx: MutationCtx, run: Doc<"runs">) {
   if (!ownGraded(run) || run.deletedAt) return;
   const channels = (await ctx.db.query("channels").withIndex("by_team", (q) => q.eq("team", run.team)).take(MOST)).filter((c) => c.events.includes("grade.dropped"));
   if (!channels.length) return;
-  const earlier = await ctx.db.query("runs").withIndex("by_team_host", (q) => q.eq("team", run.team).eq("host", run.host).eq("deletedAt", undefined).lt("date", run.date)).order("desc").take(30);
-  const before = earlier.find((r) => r.status === "finished" && ownGraded(r) && (r.audience?.set ?? null) === (run.audience?.set ?? null) && sameSubject(r.subject, run.subject));
+  // Nearly always the first one. It runs while a report is being saved, so it must never read too much for that.
+  const before = await firstOf(budget(3_000_000), ctx.db.query("runs").withIndex("by_team_host", (q) => q.eq("team", run.team).eq("host", run.host).eq("deletedAt", undefined).lt("date", run.date)).order("desc"), 30, (r) => r.status === "finished" && ownGraded(r) && (r.audience?.set ?? null) === (run.audience?.set ?? null) && sameSubject(r.subject, run.subject));
   if (!before) return;
   const fell = before.score! - run.score!;
   const who = run.audience ? ` (${run.audience.name})` : "";

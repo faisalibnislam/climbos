@@ -1,4 +1,4 @@
-# Decisions made during the test-types build (phases 1, 1.5 and 2)
+# Decisions made during the test-types build (phases 1, 1.5, 2 and 3)
 
 While phases 1, 1.5 and 2 were built without stopping, I made these calls myself instead of asking. Each line says what I decided, why, and what it costs if it was wrong. The small issues left open are listed after the rulings. The lines are copied from the build logs as written. Tell me any ruling you want changed and I'll redo that part.
 
@@ -132,3 +132,47 @@ While phases 1, 1.5 and 2 were built without stopping, I made these calls myself
 - Task 16: minor (deferred): emailOfTest loads the whole asset before TOO_BIG (uploads already capped).
 - Task 17: minor (deferred to a later phase): subject-line comparison h1 verdict still comes from grades; pair.tsx title= tooltip (consistent with codebase).
 - Task 17: minor (deferred, fix in final wave): clear kept options once a comparison starts (reopen could start an identical second comparison); locked sheet has no escape if navigation stalls.
+
+## 2026-12-22-test-types-3-ads
+
+### Rulings
+
+- Ruling (planner): ad to page = pair with relation adToPage (search ad test, then unchanged website test of the landing page for clickers); cloud-only this phase; nobody clicked → page side fails with a plain message, no credit, no runner.
+- Ruling (planner): Claude writes competitor ads/organic results once at start on team credit; built-in bank fallback, always for chat-app tests.
+- Ruling (planner): invented competitor domains use ordinary endings (.com); ~80 well-known brands refused; scenes can't reach the network.
+- Ruling (planner): one search term per test; 3 headlines + 2 descriptions desktop, 2 + 1 phone, balanced seeded rotation; <3 viewers → "Too few saw it to say"; ad-blockers still see the ad, report says how many block ads; readers called "searchers".
+- Ruling (planner): ad vs ad only via Fix and test again; real results compare a team's tests of one type pairwise; agreement from 5 results; no backfill; CTR reuses clickRate; no CPC; "model that agreed best" staff-only in Admin.
+- Ruling (planner): panels, prototypes and post templates move to phase 4; no new runtime dependency; fetched files gated to email types (T7); subject-line verdict from opens (T15); mixed-kinds message → "Each version must be the same kind of test."; Spending "Subject lines" → "Subject lines and headlines".
+- Ruling (preflight): every proposed ruling F1–F26 in preflight.md is adopted as written and binds the task it names (scenes get adShown from the runner; journey on every claim; reasons() skipped for adToPage; clickers need an interview; free checks before the paid results call; old email pairs fall back to grades; adToPage kept out of winners and baselines; coordinator does preview steps one at a time) — cost if wrong: rework in the named task.
+- Owner 2026-12-22: "speed up the development if possible". Ruling (process), within the owner's max-3-agents limit: (1) plan the next phase while this one builds; (2) start the next lane's independent tasks while a finished task is in review, unless they consume the reviewed interface in a way a fix would break; (3) small low-risk tasks that finish together get one combined review; security, money and live-data tasks (5, 6, 7, 8, 9, 13, 14, 17) keep their own opus review; (4) minors go to the final fix wave, only Critical/Important trigger a fix round; (5) per-task tests are the touched files' suites, full runner suite and pnpm check only once before deploy — cost if wrong: a cross-task break is found at the final review instead of earlier.
+- Ruling: Kind gains optional `closing?(subject)` and `place`; the brief's leaking wording is overridden, because a searcher who knows the ad is tested makes the click count worthless. Cost if wrong: closing questions read slightly differently from the plan.
+- Ruling: capitals warns on unknown acronyms and fails only for three or more capital words in a row or a whole headline of ordinary words in capitals, instead of growing a list forever (still add the named acronyms). Cost if wrong: one shouted word only gets a warning.
+- Ruling: "miracle"/"cure" match claim phrases only. All minors in that review are taken too (accent folding, "may not allow" wording, landingText gate, no action-word warning for ads that aren't in English).
+- Ruling: the page side of an ad-to-page pair is left out of "website" agreement and winners (its people are only the clickers, so its rate isn't comparable). Goes into Task 17's fix round, or the final wave if the review is clean. Cost if wrong: those real numbers show on the test but don't count.
+- Ruling: 3 and 4-sided winners now counting is accepted (the brief asks for it); mention it to the owner at deploy.
+- Ruling: Shown gains `position`; the ad's place varies per person instead of per test. Cost if wrong: a click count can't be read as "when shown first".
+- Ruling: the results-page call's cap goes from 2,000 to 4,000 tokens, because a cut-off answer is paid for and thrown away. Cost if wrong: about twice the ceiling on one small call. Done by Task 8's fix round, or the final wave.
+- Ruling: minor (3) is taken: skip a comparison whose winner isn't among the sides. Cost if wrong: an existing score moves slightly; tell the owner at deploy.
+- Ruling: a bad row in a written page is removed or swapped, never a reason to discard the paid page unless fewer than 6 results are left. Cost if wrong: a page with 6 or 7 results instead of 8.
+- Ruling: never pay for the results call before a landing-page refusal is ruled out, even if the start takes longer.
+- Ruling (proposed, reviewer confirms the shape): people who never noticed the ad must not lower its grade. The searchAd interview gains an optional "noticed" answer; those who didn't are counted and shown, and left out of clarity and trust. Cost if wrong: grades rest on fewer people.
+- Ruling: no gender or income word filter on written results pages. The owner's rule is about the person in a prompt, not product wording on a page, and real tested sites show such words. Cost if wrong: a rival's result may say "women's shoes".
+- Ruling: landing pages answering 401/403/429 are "not opened", not "failed". Cost if wrong: a page truly behind a login isn't flagged.
+- Ruling: signals.acted for ads keeps counting everyone who finished, because a real rate also includes people who missed the ad. Cost if wrong: agreement for ads leans on noticing.
+- Ruling: in Admin, a model is marked as agreeing best only with at least 5 pairs; otherwise show its count without the mark. Goes into Task 18's fix round or the final wave.
+- Ruling: a shared landing-page report that came from an ad must say its visitors came from the ad; the browser tab says the journey's name. Both go to Task 15.
+- Ruling: "too close to call" under 3 people or under a fifth of them is accepted; honest for small groups. Cost if wrong: some comparisons end without a winner.
+- Ruling: the deploy-order guard (runs.claim takes the kinds a runner plays; a runner that sends none gets website, page, newsletter, coldEmail and searchAd) goes into phase 4 before its deploy. Phase 3 is safe by order: every Fly machine on the new release before Vercel.
+
+### Small issues left open
+
+The final fix wave took most of these; what was done is in the change log of HANDOFF.md.
+
+- Task 7: minor (deferred, final fix wave), runs.ts: (1) :422 held pages can fill claim's oldest-100 window while ads are paused → read past them in bounded steps, test 100 held + 1 ordinary; (2) :191 the 20-waiting refusal misleads when the waiters are held pages; (3) :430 end pages whose ad failed/stopped/deleted before the team limit check; (4) :449 partly played page side ends interrupted with no reason; (5) :426 page lost four times ends with no sentence; (6) :458 previousReport reads 100 bodies for nothing on a page side; (7) tests for the limit check order and Finish now on a held page.
+- Task 17: minor (deferred, final wave), outcomes.ts: (1) :125,136 deleted tests keep counting for 30 days → mark outcomes on delete, unmark on restore, skip in counted, don't load runs; (2) :154 models minimum counts rates not runs and can return pairs 0; (3) :99 a deleted or ungraded winner counts as a disagreement; (4) :95 score loads whole bodies, may pass the read limit; (5) :71 forRun counts deleted sides; (6) :136 comment on take(400).
+- Task 5: minor (deferred, final wave): strip a closing ?!. from the term as a label and skip related searches when the term is a question; the bank is English only, so Task 11 or 9 says so when the ad isn't in English and the built-in page was used.
+- Minor (final wave): study-summary.tsx:11-15 and study-html.ts:26-30 mix "of the 4" with "of all 10" and suggest "Do first" when most missed the ad; tests.ts summaryOf adds a no_grade text for API and MCP; api.ts:40 keeps the "of" numbers; body.ts:32 has no test for logging unsound counts.
+- Task 10: minor (deferred): leaving the ad address field fills the shared website address, which shows on the Website form if empty; "Test again" on an ad that had a landing test starts with the switch off.
+- Minor (final wave): afterStart keeps the other types' drafts (drop stopUploads there); new-test-email.tsx:92 fills subject and sender even if the type was switched while the .eml was read; the landing note names the menu option as it is called ("climbOS").
+- Minor (final wave): runs.release matches a random mark in the row, so a hung start can't free a second one; someone who clicked a sitelink is told so; rewrite-ad's claim list adds "no call-out", "within the hour", "Gas Safe" and "free" in German, French, Spanish, Italian and Dutch; closing the dialog while options are written keeps what was paid for.
+- Final review (fable, a595): no Critical; With fixes. The list is final-fixes.md (17 items, one implementer). Left for later as the reviewer lists, except:

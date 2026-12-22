@@ -4,6 +4,7 @@
 import { v } from "convex/values";
 import type { Id } from "./_generated/dataModel";
 import { internalMutation, internalQuery, type MutationCtx, type QueryCtx } from "./_generated/server";
+import { budget, spend } from "./bodies";
 import { member, note } from "./access";
 import { fail, randomToken } from "./lib";
 import { brandOf } from "./shares";
@@ -59,13 +60,15 @@ export const view = internalQuery({
     if (!p || !team || team.deletedAt || !folder || folder.team !== team._id || (args.host && (team.domain?.host !== args.host || !team.domain.verified))) return null;
     // Newest first, however many tests the folder has: the page lists the latest shared reports.
     const reports = [];
+    const room = budget(12_000_000);
     let looked = 0;
     for await (const r of ctx.db.query("runs").withIndex("by_folder", (q) => q.eq("folder", folder._id)).order("desc")) {
-      if (reports.length >= LISTED || ++looked > 1000) break;
+      if (reports.length >= LISTED || ++looked > 1000 || room.left <= 0) { room.more = true; break; }
+      spend(room, r);
       if (r.deletedAt || r.team !== team._id || r.status !== "finished") continue;
       const s = (await ctx.db.query("shares").withIndex("by_run", (q) => q.eq("run", r._id)).take(20)).find((x) => !x.study);
       if (s) reports.push({ share: s.token, host: r.host, date: r.date, score: r.condition ? null : (r.score ?? null), headline: r.headline ?? "", quick: r.kind === "quick", audience: r.audience?.name ?? null });
     }
-    return { folder: folder.name, brand: await brandOf(ctx, team), reports };
+    return { folder: folder.name, brand: await brandOf(ctx, team), reports, /** The folder has older tests that weren't looked at. */ more: room.more };
   },
 });

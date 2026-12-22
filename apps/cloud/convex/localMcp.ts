@@ -1,6 +1,7 @@
 // The Mac app's local MCP server: a chat app on the person's Mac (Claude Desktop, ChatGPT, Claude Code) does climbOS's AI work
 // on their own plan. Who may use it, the jobs it picks up, and what Spending shows for them. Nothing here ever calls Claude:
 // a job is finished only by an answer the chat app submitted, checked by the web server against the same schema as the API path.
+import { budget, some } from "./bodies";
 import { v } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internalMutation, internalQuery, type MutationCtx, type QueryCtx } from "./_generated/server";
@@ -172,9 +173,9 @@ export const hold = internalMutation({
 
 /** Chat tests of this person in this team that wait for a chat app: new, or given back when it went quiet. */
 async function waitingTests(ctx: Ctx, user: Id<"users">, team: Id<"teams">) {
-  const out: Doc<"runs">[] = [];
+  const out: Doc<"runs">[] = [], room = budget();
   for (const status of ["queued", "running", "paused"] as const) {
-    for (const r of await ctx.db.query("runs").withIndex("by_team_status", (q) => q.eq("team", team).eq("place", "mac").eq("status", status)).take(100)) {
+    for (const r of await some(room, ctx.db.query("runs").withIndex("by_team_status", (q) => q.eq("team", team).eq("place", "mac").eq("status", status)), 100)) {
       if (r.source !== "chat" || r.by !== user || r.deletedAt || r.pause === "owner" || (r.lease && (r.leaseUntil ?? 0) > Date.now())) continue;
       out.push(r);
     }

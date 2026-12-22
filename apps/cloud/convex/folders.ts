@@ -1,4 +1,5 @@
 // A folder for each client: its tests, its schedules and who gets the reports by email.
+import { budget, some } from "./bodies";
 import { v } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internalMutation, internalQuery, type MutationCtx, type QueryCtx } from "./_generated/server";
@@ -62,7 +63,7 @@ export const remove = internalMutation({
     for (const s of await ctx.db.query("schedules").withIndex("by_folder", (q) => q.eq("folder", folder._id)).take(500)) await ctx.db.patch(s._id, { folder: undefined });
     for (const p of await ctx.db.query("projects").withIndex("by_folder", (q) => q.eq("folder", folder._id)).take(1000)) await ctx.db.patch(p._id, { folder: undefined, updatedAt: Date.now() });
     // A dead folder id on a very old test does no harm: lists only show folders that exist.
-    for (const r of await ctx.db.query("runs").withIndex("by_folder", (q) => q.eq("folder", folder._id)).take(500)) await ctx.db.patch(r._id, { folder: undefined, updatedAt: Date.now() });
+    for (const r of await some(budget(4_000_000), ctx.db.query("runs").withIndex("by_folder", (q) => q.eq("folder", folder._id)), 500)) await ctx.db.patch(r._id, { folder: undefined, updatedAt: Date.now() });
     await ctx.db.delete(folder._id);
   },
 });
