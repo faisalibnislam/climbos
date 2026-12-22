@@ -628,7 +628,7 @@ Being honest`);
       appListing: { noun: "app listing", place: "app store", plural: "app listings", reader: "shopper", readers: "shoppers", studyName: "app search study", describe: "You describe app listings for an app search study.", wants: ["media"], scene: "shelf", rotates: true, parts: ["title", "icon", "screenshots", "description"], caveat: "Simulated shoppers are good at finding problems. They don’t predict installs or ratings." },
       youtube: { noun: "video", place: "video app", plural: "videos", reader: "viewer", readers: "viewers", studyName: "viewing study", describe: "You describe a video's title, thumbnail and opening for a viewing study.", wants: ["media"], scene: "shelf", rotates: true, parts: ["title", "thumbnail", "opening", "description"], caveat: "Simulated viewers are good at finding problems. They don’t predict views, click-through rate or watch time." },
       aiAnswer: { noun: "AI answer", place: "assistant", plural: "AI answers", reader: "buyer", readers: "buyers", studyName: "buying study", describe: "You describe what an AI assistant answered for a buying study.", wants: ["work", "media"], scene: "paper", rotates: true, asks: true, steps: 12, parts: ["answer"], caveat: "This is what one AI assistant answered on one day. Other assistants, and this one on another day, may answer differently. Simulated buyers don’t predict sales." },
-      brandVoice: { noun: "set of pieces", plural: "sets of pieces", reader: "customer", readers: "customers", studyName: "reading study", describe: "You describe pieces of a company's writing for a reading study.", wants: ["media"], scene: "paper", parts: ["tone"], caveat: "Simulated customers are good at noticing a change of voice. They don’t predict what customers think of the brand." },
+      brandVoice: { noun: "set of pieces", place: "page", plural: "sets of pieces", reader: "customer", readers: "customers", studyName: "reading study", describe: "You describe pieces of a company's writing for a reading study.", wants: ["media"], scene: "paper", parts: ["tone"], caveat: "Simulated customers are good at noticing a change of voice. They don’t predict what customers think of the brand." },
       support: { noun: "support reply", plural: "support replies", reader: "customer", readers: "customers", studyName: "support study", describe: "You describe customer support replies for a support study.", wants: [], scene: "paper", rotates: true, steps: 10, parts: ["solution", "tone"], caveat: "Simulated customers are good at finding unclear or cold replies. They don’t predict satisfaction scores." },
     } as const;
     for (const type of SEVEN) expect(KINDS[type]).toMatchObject({ type, ...shape[type] });
@@ -690,7 +690,12 @@ Being honest`);
   it("brand voice and support readers are told no rules, nor who or what answered", () => {
     const over = { title: "Tidewell", text: "Fresh words", fields: { company: "Larkfield", rules: "Never shout", never: "cheap", from: "bot" } };
     for (const type of ["brandVoice", "support"] as const) for (const w of before(type, over)) expect(w).not.toMatch(/shout|cheap|Tidewell|Fresh words|\bbot\b|chatbot/i);
-    expect(KINDS.brandVoice!.closing).toBeUndefined();
+    // What the test is about, and its rules, are nobody's to know before the end.
+    for (const w of before("brandVoice", over)) expect(w).not.toMatch(/\btone|\bvoice|someone else|\bpieces?\b|\bparts\b|stiff|jokey|salesy|sounds?\b|consisten|the rest\b/i);
+    const closing = KINDS.brandVoice!.closing!(subjectOf("brandVoice", over));
+    expect(closing).toMatch(/^- could_do: the pieces, by title, that sounded as if someone else wrote them/m);
+    expect(closing).toMatch(/^- worst: the one sentence that sounded least like the rest, quoted/m);
+    expect(closing).not.toMatch(/shout|cheap|Tidewell/);
     expect(KINDS.support!.closing).toBeUndefined();
   });
 
@@ -720,8 +725,12 @@ Being honest`);
 
   it("the closing questions fit what was read", () => {
     const asks = (type: (typeof SEVEN)[number]) => KINDS[type]!.interview.input_schema.properties;
-    expect(asks("aiAnswer")).toMatchObject({ noticed: { type: "boolean", description: "Whether the answer mentioned it at all" } });
-    expect([asks("brandVoice").could_do.description, asks("brandVoice").worst.description]).toEqual(["The pieces, by title, that sounded as if someone else wrote them. None if they all sounded alike.", "The one sentence that sounded least like the rest, quoted."]);
+    expect(asks("aiAnswer")).toMatchObject({ noticed: { type: "boolean", description: "Whether this person noticed it during the visit, before this message." } });
+    expect([asks("brandVoice").could_do.description, asks("brandVoice").worst.description]).toEqual(["What the message at the end asks for", "What the message at the end asks for"]);
+    expect([asks("brandVoice").purpose.description, asks("brandVoice").intent.description]).toEqual(["What this company does, as this person understood it. Say if they aren't sure", "Whether they would buy from this company or get in touch"]);
+    expect(asks("support").intent.description).toBe("Whether they would do what the reply says: now, maybe later, unlikely or no. No when they would write again or give up");
+    const leave = (type: (typeof SEVEN)[number]) => KINDS[type]!.act.input_schema.properties.action.description.split("leave: ")[1];
+    expect(SEVEN.map(leave)).toEqual(["close the inbox", "close the email", "close the app store", "close the video app", "close the AI answer", "close the page", "close the support reply"]);
     expect([asks("support").purpose.description, asks("support").task_outcome.description]).toEqual(["What the reply told them to do, as far as they could tell.", "Whether their problem is solved by this reply"]);
     for (const type of ["sequence", "productEmail", "brandVoice", "support"] as const) expect("noticed" in asks(type)).toBe(false);
     expect(KINDS.searchAd!.interview.input_schema.properties).toMatchObject({ noticed: { description: "Whether this person noticed it during the visit, before this message." } });
@@ -742,7 +751,7 @@ Being honest`);
   });
 
   it("each of the five studies says how real people do it", () => {
-    const first = { appListing: "How real people look for an app\n- They scan icons and names.", youtube: "How real people pick a video\n- They decide on the picture and the title together, in about a second each.", aiAnswer: "How real people read an AI assistant's answer\n- They read the first lines", brandVoice: "How real people read a company's writing\n- They skim.", support: "How real people read a support reply\n- They look for the answer to their own question first." } as const;
+    const first = { appListing: "How real people look for an app\n- They scan icons and names.", youtube: "How real people pick a video\n- They decide on the picture and the title together, in about a second each.", aiAnswer: "How real people read an AI assistant's answer\n- They read the first lines", brandVoice: "How real people read a company's writing\n- They skim, and stop at what concerns them.", support: "How real people read a support reply\n- They look for the answer to their own question first." } as const;
     for (const [type, words] of Object.entries(first)) expect(KINDS[type as keyof typeof first]!.study).toContain(words);
     for (const type of ["sequence", "productEmail"] as const) expect(KINDS[type]!.study).toBe(KINDS.newsletter!.study);
     for (const [type, who] of [["aiAnswer", "The assistant's maker"], ["brandVoice", "The company behind them"], ["support", "Whoever wrote the reply"]] as const) expect(KINDS[type]!.study).toContain(`${who} wants to learn`);
@@ -750,7 +759,7 @@ Being honest`);
 
   it("the seven mark their own words", () => {
     const marks = SEVEN.map((type) => promptsMark({ ...site, subject: subjectOf(type) }));
-    expect(marks).toEqual(["4b2134ff2538d9ff", "1f65b3c93b7bc375", "32dddf0311d5c91f", "0cd3459880ecc384", "337bcdca7a4d10ca", "d561c572fd4db2ae", "62c1852074215f50"]);
+    expect(marks).toEqual(["09b5a6917d549c0d", "1f65b3c93b7bc375", "32dddf0311d5c91f", "0cd3459880ecc384", "20de25f031dd25f8", "05c6e6505d4a5948", "ea6776e9bc9a3179"]);
     const pinned = ["1b556a5b8b6d6533", "7136afd0365bde2c", "97b5ef5a602ee94a", "ac038b97024b3893", "e1ab6bc03d6c94c0", "d9ae87c85dd31034", "5b3ce265ffa2703d", "9c0140d9ec4dde59", "1466252c12f58744", "17db937b8ce0b5e7", "7205e1ae345bce92", "e25f0c8556201631", "0d2d01440e2478c4", "e0f06a1eb6106a1e", "2801131a4300e59e"];
     expect(new Set([...marks, ...pinned]).size).toBe(22);
     for (const type of SEVEN) expect(() => KINDS[type]!.closing?.({ type: "searchAd", title: "", files: [], fields: {} })).not.toThrow();

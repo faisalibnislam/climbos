@@ -85,9 +85,13 @@ export const pressRelease: Kind = {
   made,
 };
 
+// Closing one email isn't the end of a day. Closing the inbox is.
+const daily = reworded(text.act), does = daily.input_schema.properties.action;
+does.description = does.description.replace("leave: close the email", "leave: close the inbox");
 /** Emails sent over several days, met one day after the other. Whether the inbox is a personal or a work one is the subject's to say. */
 export const sequence: Kind = {
   ...email("sequence", "email sequence", "email sequences", "personal", ["work", "media"], (subject) => (subject && readSeries(subject).inbox === "work" ? WORK : PERSONAL)),
+  act: daily,
   place: "inbox", steps: SERIES_STEPS, daySteps: DAY_STEPS, next: (setup, visit) => seriesNext(setup, visit), parts: ["subject", "body", "ask", "sequence"],
   closing: (subject) => `These questions are about the emails that came from ${from(subject) || subject.fields.brand?.trim() || "the same sender"} over those days. “The email” in the questions means all of them together, so answer about them and not about the inbox or the other emails. Not opening them is normal. If they opened none, say so in purpose, answer from what they saw in the list, and take the middle of any scale they saw too little to judge.`,
   usual: () => "You have a few minutes for your email.",

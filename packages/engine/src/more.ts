@@ -54,8 +54,8 @@ export function momentLine(moment: string, brand: string): string {
 export const SHELF = { list: "/", own: "/item/own", more: "/item/own/more", shot: "/item/own/shot/", get: "/item/own/get", watch: "/item/own/watch", sound: "/item/own/watch/sound", save: "/item/own/save", other: "/item/" } as const;
 /** How many other apps or videos there are, and the most pictures of a listing that are shown. */
 export const SHELF_OTHERS = 7, MOST_SHOTS = 8;
-/** Another app or video. `line` is its subtitle or its channel's line, and `draw` one of the scenes' DRAWINGS. */
-export type OtherItem = { title: string; by: string; line: string; body: string; draw: string; tone: number };
+/** Another app or video. `line` is its subtitle or its channel's line, `category` an app's own (empty for a video), and `draw` one of the scenes' DRAWINGS. */
+export type OtherItem = { title: string; by: string; line: string; category: string; body: string; draw: string; tone: number };
 
 export type Listing = { name: string; subtitle: string; maker: string; category: string; price: string; text: string; term: string; icon: SubjectFile | null; shots: SubjectFile[]; seed: string };
 export function readListing(subject: Subject): Listing {
@@ -78,30 +78,56 @@ export function readClip(subject: Subject): Clip {
 // What an AI assistant answers when buyers ask it.
 /** The most people who ask, searches per answer, characters of an answer and rivals to look for. */
 export const MOST_ASKERS = 10, MOST_SEARCHES = 3, MOST_ANSWER = 6000, MOST_RIVALS = 5;
-export type Ask = { brand: string; category: string; host: string; rivals: string[] };
+/** `given` is how many rivals were typed, so a start can refuse more than are looked for. */
+export type Ask = { brand: string; category: string; host: string; rivals: string[]; given: number };
 export function readAsk(subject: Subject): Ask {
-  const field = fieldOf(subject), url = subject.link ? webAddress(subject.link) : null;
-  return { brand: subject.title.trim(), category: field("category"), host: field("host") || (url ? hostOf(url) : ""), rivals: lines(subject.fields.rivals ?? "").slice(0, MOST_RIVALS) };
+  const field = fieldOf(subject), url = subject.link ? webAddress(subject.link) : null, rivals = lines(subject.fields.rivals ?? "");
+  return { brand: subject.title.trim(), category: field("category"), host: field("host") || (url ? hostOf(url) : ""), rivals: rivals.slice(0, MOST_RIVALS), given: rivals.length };
 }
 
-/** Without case, accents or curly apostrophes, so a name is found however it is written. */
-const plain = (s: string) => s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replaceAll("’", "'").replace(/\s+/g, " ").trim();
-// Chinese, Japanese and Korean put no space between a name and the next word, so their letters never continue one.
-const UNSPACED = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u, LETTER = /[\p{L}\p{N}]/u;
-const continues = (inside: string | undefined, outside: string | undefined) => [inside, outside].every((c) => c !== undefined && LETTER.test(c) && !UNSPACED.test(c));
-/** Where a name stands in a text as a whole word. */
+/** Without accents or curly apostrophes, so a name is found however it is written. Only the accents of European letters go: the marks of other scripts are part of a letter. */
+const plain = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").normalize("NFC").replaceAll("’", "'").replace(/\s+/g, " ").trim();
+/** Lower case, each character as long as it was, so a place in it is the same place in the text. */
+const lower = (s: string) => [...s].map((c) => { const l = c.toLowerCase(); return l.length === c.length ? l : c; }).join("");
+const LETTER = /[\p{L}\p{N}\p{M}]/u, CAPITAL = /\p{Lu}/u;
+const SCRIPTS: [name: string, of: RegExp][] = [["kana", /[\p{Script=Katakana}ー]/u], ["loose", /[\p{Script=Han}\p{Script=Hiragana}]/u], ["hangul", /\p{Script=Hangul}/u], ["loose", /[\p{Script=Lao}\p{Script=Khmer}\p{Script=Myanmar}]/u], ["thai", /\p{Script=Thai}/u], ["arabic", /[\p{Script=Arabic}ـ]/u]];
+const scriptOf = (c: string | undefined) => (c === undefined || !LETTER.test(c) ? null : SCRIPTS.find(([, of]) => of.test(c))?.[0] ?? "spaced");
+// Korean joins particles to the end of a name, and Arabic puts "and", "with", "for" and "the" before one.
+const PARTICLES = /^(?:은|는|이|가|을|를|의|에|도|로|와|과|만|나|랑|으로|에서|에게|까지|부터|보다|처럼|이나|이랑|라는|이라는|라고|이라고|입니다|이며|이고|이다)+(?!\p{Script=Hangul})/u, JOINED = /(?<!\p{Script=Arabic})[وف]?[بلك]?(?:ال|ل)?$/u;
+let thai: Intl.Segmenter | undefined;
+/** Whether a word goes on past the end of a name (or starts before it), so the name is only a part of it. Scripts without spaces touch their neighbours, so a change of script ends a word. */
+function continues(text: string, at: number, end: number): boolean {
+  const name = [...text.slice(at, end)], before = [...text.slice(Math.max(0, at - 2), at)].at(-1), after = [...text.slice(end, end + 2)][0], front = scriptOf(name[0]), back = scriptOf(name.at(-1));
+  // "C" isn't in "C++" or "C#".
+  if (back === "spaced" && /^(?:#|\+(?![\p{L}\p{N}]))/u.test(text.slice(end, end + 3))) return true;
+  const starts = front !== null && front !== "loose" && front === scriptOf(before), goes = back !== null && back !== "loose" && back === scriptOf(after);
+  if ((starts && front === "thai") || (goes && back === "thai")) {
+    // Thai has no spaces, so its own words say where one ends. A few words around the name are enough.
+    const from = Math.max(0, at - 60), edges = new Set([...(thai ??= new Intl.Segmenter("th", { granularity: "word" })).segment(text.slice(from, end + 60))].map((s) => from + s.index));
+    return (starts && !edges.has(at)) || (goes && !edges.has(end));
+  }
+  return (starts && !(front === "arabic" && JOINED.test(text.slice(Math.max(0, at - 6), at)))) || (goes && !(back === "hangul" && PARTICLES.test(text.slice(end, end + 12))));
+}
+/** Where a name stands in a text as a whole word. A name typed with a capital needs it at the start of each such word, so "square with your budget" doesn't name Square. */
 function places(text: string, name: string): number[] {
-  const all = plain(text), one = plain(name), found: number[] = [];
+  const all = plain(text), low = lower(all), typed = plain(name), one = lower(typed), found: number[] = [];
   if (!one) return found;
-  const letters = [...one], first = letters[0], last = letters.at(-1);
-  for (let at = all.indexOf(one); at >= 0; at = all.indexOf(one, at + one.length)) {
-    const before = [...all.slice(Math.max(0, at - 2), at)].at(-1), after = [...all.slice(at + one.length, at + one.length + 2)][0];
-    if (!continues(first, before) && !continues(last, after)) found.push(at);
+  const capitals = [...typed.matchAll(/[\p{L}\p{N}\p{M}]+/gu)].flatMap((w) => { const at = w[0].search(CAPITAL); return at < 0 ? [] : [w.index + at]; });
+  for (let at = low.indexOf(one); at >= 0; at = low.indexOf(one, at + one.length)) {
+    if (capitals.every((n) => CAPITAL.test(String.fromCodePoint(all.codePointAt(at + n)!))) && !continues(all, at, at + one.length)) found.push(at);
   }
   return found;
 }
-/** How often a text names something, as a whole word. */
+/** How often a text names something, as a whole word. "Acme" is counted in "Acme Pro". */
 export const mentions = (text: string, name: string): number => places(text, name).length;
+// Everyday words that companies are also called, and that start sentences.
+const EVERYDAY = new Set(("access active air alphabet amazon anchor apple arc arrow atlas aura base basecamp beacon bench bill blend block bloom blue bolt boost box branch brave breeze bridge bright bubble buffer cake calm canvas case chart check chime circle clay clear click close cloud compass copper craft cube current dash deep delta direct double drift drop echo edge element ember even fast field figure flex float flow focus folk forge form forward found frame fresh front gap general glide go grain graph ground grow gusto harvest help hive home hopper hub indeed insight intercom jet jump keep key later lattice lead leap level lever lift light lime line linear link list live local loom loop lucid lush make map mark match maze mercury merge method mint mission mode monday motion move next noble north notion now nova oak on one open orbit outreach pace paper path peak pilot pitch pivot plain plan plaid play point post prime pulse pure quest quick ramp rapid reach ready relay remote ring rise robin root scout seed segment sense shape shell shift signal simple slack smart snap solid spark spring sprout square stack stage standard star stripe strong swift switch table tally target tempo tide toast today together true trust unity up vault via visible vital wave way whole wise wonder word work workable zoom").split(" "));
+/** Whether a name is one everyday word, so a sentence that starts with that word is counted as naming it. The report should say the counts may be off. `texts` are what it was looked for in: a word that is also used there without its capital is an everyday one, in any language. */
+export function ordinaryName(name: string, texts: string[] = []): boolean {
+  const one = plain(name);
+  if (!/^\p{L}+$/u.test(one)) return false;
+  return EVERYDAY.has(lower(one)) || (CAPITAL.test(one) && texts.some((t) => places(t, lower(one)).length > places(t, name).length));
+}
 /** The name a text says first. Of two that start together, the longer one. */
 export function firstNamed(text: string, names: string[]): string | null {
   const found = names.flatMap((name) => { const at = places(text, name)[0]; return at === undefined ? [] : [{ name, at }]; });
@@ -116,31 +142,52 @@ function marker(line: string): string | null {
   const t = line.trim();
   return t.length > 6 && t.startsWith("===") && t.endsWith("===") && t[3] !== "=" && t.at(-4) !== "=" ? t.slice(3, -3).trim() : null;
 }
-/** The pieces of a pasted text. One without a title is called by its number, and empty ones are left out. */
-export function piecesOf(text: string): Piece[] {
+/** Whether a line is a reply line, which stands between what a customer asked and what came back. */
+const replyLine = (line: string) => line.trim().toLowerCase() === "--- reply ---";
+/** A line of someone's own words that would be read as one of ours gets a backslash in front, and loses it when it is read. */
+const guard = (text: string, ours: (line: string) => boolean) => text.split(/\r\n|\n|\r/).map((l) => (ours(l.replace(/^\\+/, "")) ? `\\${l}` : l)).join("\n");
+const unguard = (text: string, ours: (line: string) => boolean) => text.split("\n").map((l) => (l.startsWith("\\") && ours(l.replace(/^\\+/, "")) ? l.slice(1) : l)).join("\n").trim();
+const isMarker = (line: string) => marker(line) !== null, ours = (line: string) => isMarker(line) || replyLine(line);
+/** The parts of a stored text as they are written, empty ones left out. */
+function partsOf(text: string): Piece[] {
   const parts: { title: string; lines: string[] }[] = [{ title: "", lines: [] }];
   for (const line of text.split(/\r\n|\n|\r/)) {
     const title = marker(line);
     if (title === null) parts.at(-1)!.lines.push(line);
     else parts.push({ title, lines: [] });
   }
-  return parts.map((p) => ({ title: p.title, text: p.lines.join("\n").trim() })).filter((p) => p.text).map((p, i) => ({ title: p.title || `Piece ${i + 1}`, text: p.text }));
+  return parts.map((p) => ({ title: p.title, text: p.lines.join("\n") })).filter((p) => p.text.trim());
 }
+/** The pieces of a pasted text. One without a title is called by its number, and empty ones are left out. */
+export const piecesOf = (text: string): Piece[] => partsOf(text).map((p, i) => ({ title: p.title || `Piece ${i + 1}`, text: unguard(p.text, isMarker) }));
+/** Pieces as one stored text. `piecesOf` gives them back as they were, whatever their words look like. */
+export const piecesText = (pieces: Piece[]): string => pieces.map((p) => `=== ${p.title.replace(/\s+/g, " ").trim()} ===\n${guard(p.text, isMarker)}`).join("\n");
 /** How many of its own rules a company can give, and words it never uses. */
 export const MOST_RULES = 10, MOST_NEVER = 30;
-export const rulesOf = (subject: Subject): { rules: string[]; never: string[] } => ({ rules: lines(subject.fields.rules ?? "").slice(0, MOST_RULES), never: lines(subject.fields.never ?? "").slice(0, MOST_NEVER) });
+/** `given` is how many were typed, so a start can refuse more than are used. */
+export function rulesOf(subject: Subject): { rules: string[]; never: string[]; given: { rules: number; never: number } } {
+  const rules = lines(subject.fields.rules ?? ""), never = lines(subject.fields.never ?? "");
+  return { rules: rules.slice(0, MOST_RULES), never: never.slice(0, MOST_NEVER), given: { rules: rules.length, never: never.length } };
+}
 
 // Support replies.
 export const MOST_EXCHANGES = 5;
 export type Exchange = { asked: string; reply: string };
-/** What customers asked and what came back. One without both is left out. */
-export function exchangesOf(text: string): Exchange[] {
-  return piecesOf(text).flatMap(({ text: both }) => {
-    const all = both.split("\n"), at = all.findIndex((l) => l.trim().toLowerCase() === "--- reply ---");
-    const asked = all.slice(0, Math.max(at, 0)).join("\n").trim(), reply = all.slice(at + 1).join("\n").trim();
-    return at >= 0 && asked && reply ? [{ asked, reply }] : [];
+/** What customers asked and what came back, and each one that lacks a side, by its number in the text. */
+export function readExchanges(text: string): { exchanges: Exchange[]; broken: { n: number; missing: "question" | "reply" | "both" }[] } {
+  const exchanges: Exchange[] = [], broken: { n: number; missing: "question" | "reply" | "both" }[] = [];
+  partsOf(text).forEach((part, i) => {
+    const all = part.text.split("\n"), found = all.findIndex(replyLine), at = found < 0 ? all.length : found;
+    const asked = unguard(all.slice(0, at).join("\n"), ours), reply = unguard(all.slice(at + 1).join("\n"), ours);
+    if (asked && reply) exchanges.push({ asked, reply });
+    else broken.push({ n: i + 1, missing: asked ? "reply" : reply ? "question" : "both" });
   });
+  return { exchanges, broken };
 }
+/** The whole ones, which readers get. A start refuses a text with a broken one. */
+export const exchangesOf = (text: string): Exchange[] => readExchanges(text).exchanges;
+/** Exchanges as one stored text. `readExchanges` gives them back as they were, whatever their words look like. */
+export const exchangesText = (exchanges: Exchange[]): string => exchanges.map((x, i) => `=== Exchange ${i + 1} ===\n${guard(x.asked, ours)}\n--- reply ---\n${guard(x.reply, ours)}`).join("\n");
 /** Which exchange a reader gets, from 0. The second group goes on after the first. */
 export function exchangeFor(setup: Setup, reader: string): number {
   const count = exchangesOf(setup.subject?.text ?? "").length, at = [...setup.personas, ...(setup.confirm?.personas ?? [])].findIndex((p) => p.id === reader);

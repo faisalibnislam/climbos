@@ -1,7 +1,7 @@
 // How far people got in a deck or a proposal, what stuck of a one-pager and what they did on a job site, counted from the pages they stood on.
 import { describe, expect, it } from "vitest";
 import raw from "../shared/examples.json" with { type: "json" };
-import { applicants, boardActs, boardPlace, boardSummary, checkedWhat, committee, completed, deckSummary, DOCX, docFigures, docLine, docPart, reportHtml, glanceSummary, judged, leftBefore, method, noGrade, paperSummary, PDF, PPTX, seatOf, sheetActs, signals, unnoticed, type Intent, type Leave, type Mood, type Persona, type Run, type Subject, type Visit, remembered, type Check } from "./index.ts";
+import { applicants, boardActs, boardPlace, boardSummary, checkedWhat, committee, completed, deckSummary, DOCX, docFigures, docLine, docPart, reportHtml, glanceSummary, judged, leftBefore, method, noGrade, paperSummary, PDF, PPTX, seatOf, sheetActs, signals, unnoticed, type Intent, type Leave, type Mood, type Persona, type Run, type Subject, type Visit, remembered, wordsOnly, type Check } from "./index.ts";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const base = (raw as any).run as Run, one = completed(base)[0]!, host = "https://scene.climbos.invalid";
@@ -27,6 +27,12 @@ describe("how far someone got", () => {
     expect(sheetActs(visit(three))).toMatchObject({ of: 3, finished: true });
     expect(sheetActs(visit(["/", "/s/2", "/end"]))).toMatchObject({ finished: true, leftOn: 2, leftAt: 1 });
     expect(sheetActs(visit([]))).toEqual({ seen: [], reached: 0, of: null, finished: false, list: false, leftOn: null, leftAt: null });
+  });
+  it("words on paper that nobody uploaded as a document get no page table", () => {
+    for (const type of ["aiAnswer", "brandVoice", "support"] as const) {
+      const r = run(subject(type), [visit([["/", "Page 1 of 1"]])]);
+      expect([type, paperSummary(r), wordsOnly(r), docPart(r), docFigures(r), docLine(r.setup, r.visits[0]!)]).toEqual([type, null, false, null, "", null]);
+    }
   });
   it("points at the step taken while the slide was on screen", () => {
     const r = run(deck, [visit(three)]), last = deckSummary(r)!.sheets[2]!;

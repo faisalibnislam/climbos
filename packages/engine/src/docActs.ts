@@ -3,7 +3,7 @@ import { judged, neverReached } from "./ad.ts";
 import { BOARD, BOARD_OTHERS, boardPlace, DECK, isLarger, jobRowKey, PAPER, readDoc, sheetOf } from "./doc.ts";
 import { block, escapeHtml as e, mark, plural, portrait, type FaceSource } from "./figures.ts";
 import { scenePath, stepBefore, underPath } from "./inbox.ts";
-import { byLimit, kindOf } from "./kinds/index.ts";
+import { byLimit, docScene, isDocument, kindOf } from "./kinds/index.ts";
 import { figureNote as note, figureRow as row, isFinding, leftNote } from "./social.ts";
 import { completed, ids, title, type Intent, type Mood, type Persona, type Run, type Setup, type Step, type Visit } from "./types.ts";
 
@@ -27,7 +27,7 @@ export const cutNote = (run: Run): string | null => warned(run, "cut");
 /** The same when pages were shown, but shortened. */
 export const trimNote = (run: Run): string | null => warned(run, "trimmed");
 /** Whether people saw a file's words and pictures without its design: a PowerPoint or Word file, or pasted text. */
-export const wordsOnly = (run: Run): boolean => { const { scene } = kindOf(run.setup); return (scene === "slides" || scene === "paper") && !readDoc(run.setup.subject!).drawn; };
+export const wordsOnly = (run: Run): boolean => { const scene = docScene(kindOf(run.setup).type); return (scene === "slides" || scene === "paper") && !readDoc(run.setup.subject!).drawn; };
 export const WORDS_ONLY = "People saw the words and pictures, not the design.";
 /** What the report says of how much people could see. */
 const shownNotes = (run: Run): string[] => [...(wordsOnly(run) ? [WORDS_ONLY] : []), ...[trimNote(run)].flatMap((t) => t ?? [])];
@@ -50,7 +50,7 @@ function sheetSummary(run: Run): SheetSummary {
 /** One row per slide, up to the furthest anyone reached. Null for anything but a deck. */
 export const deckSummary = (run: Run): SheetSummary | null => (kindOf(run.setup).scene === "slides" ? sheetSummary(run) : null);
 /** The same for a proposal's pages. Null for a one-pager, where what stuck matters and not how far someone got. */
-export const paperSummary = (run: Run): SheetSummary | null => { const k = kindOf(run.setup); return k.scene === "paper" && !k.timeUp ? sheetSummary(run) : null; };
+export const paperSummary = (run: Run): SheetSummary | null => { const k = kindOf(run.setup); return docScene(k.type) === "paper" && !k.timeUp ? sheetSummary(run) : null; };
 
 export type GlanceSummary = { readers: number; timeUp: number; said: { persona: Persona; purpose: string; items: string[] }[] };
 /** What each person remembered of something they had half a minute for. Null for a kind without a clock of its own. */
@@ -167,7 +167,7 @@ export function docLine(setup: Setup, v: Visit, cut = false): string | null {
       a.saved && "saved it", a.applied && "started to apply", a.company && "opened the company's page", a.others > 0 && `opened ${plural(a.others, "other post")}`, stopped && limit,
     ])}`;
   }
-  if (kind.scene !== "slides" && kind.scene !== "paper") return null;
+  if (!isDocument(kind.type) || (kind.scene !== "slides" && kind.scene !== "paper")) return null;
   const a = sheetActs(v), slides = kind.scene === "slides", one = slides ? "slide" : "page", last = a.of !== null && a.of > 1 && a.leftOn === a.of, here = `${one} ${a.leftOn}${last ? `, the last ${one}${cut ? " shown" : ""}` : ""}`;
   return `  in the ${kind.noun}: ${said([
     a.seen.length > 0 && `${slides ? "saw" : "read"} ${one}${a.seen.length === 1 ? "" : "s"} ${spoken(a.seen)}`, a.list && `opened the ${slides ? "slide" : "contents"} list`,
@@ -225,6 +225,7 @@ function sheetRow(name: string, s: SheetSummary["sheets"][number], of: number): 
 /** `heading` names a report's section, `title` the same rows as a figure of their own. */
 type Part = { heading: string; title: string; note: string; body: string };
 function part(run: Run, from?: FaceSource): Part | null {
+  if (!isDocument(kindOf(run.setup).type)) return null;
   const sheets = sheetText(run), glance = glanceText(run), board = boardText(run), notes = (all: string[]) => all.map(note).join("");
   if (sheets) {
     const of = sheets.readers, One = sheets.one === "slide" ? "Slide" : "Page", seats = committee(run) ?? [], trouble = sheets.sheets.some((s) => s.bad);

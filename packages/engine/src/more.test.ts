@@ -57,15 +57,40 @@ it("a listing and a video read their own files", () => {
 
 describe("an AI answer", () => {
   it("knows the brand, the category and who else might be named", () => {
-    expect(E.readAsk(subject("aiAnswer", { title: "Acme", link: "https://www.acme.example/x", fields: { category: "payroll", rivals: "1. Bolt\n\n- Crane\nD\nE\nF\nG" } }))).toEqual({ brand: "Acme", category: "payroll", host: "acme.example", rivals: ["Bolt", "Crane", "D", "E", "F"] });
+    expect(E.readAsk(subject("aiAnswer", { title: "Acme", link: "https://www.acme.example/x", fields: { category: "payroll", rivals: "1. Bolt\n\n- Crane\nD\nE\nF\nG" } }))).toEqual({ brand: "Acme", category: "payroll", host: "acme.example", rivals: ["Bolt", "Crane", "D", "E", "F"], given: 6 });
   });
 
-  it("finds a name as a whole word, whatever its case and accents", () => {
+  it("finds a name as a whole word, whatever its accents", () => {
     expect(E.mentions("We like Acme. ACME’s plan… acmeworks", "Acme")).toBe(2);
     expect([E.mentions("x", ""), E.mentions("", "Acme"), E.mentions("x", " ")]).toEqual([0, 0, 0]);
-    expect(E.mentions("**Café Noir**, cafe noir and Cafe\nNoir", "Cafe Noir")).toBe(3);
+    expect(E.mentions("**Café Noir**, cafe noir and Cafe\nNoir", "Cafe Noir")).toBe(2);
     expect([E.mentions("Acmeは人気です。", "Acme"), E.mentions("Acme2 and 2Acme", "Acme"), E.mentions("Try C++ or C+++", "C++"), E.mentions("a.b", "a.b")]).toEqual([1, 0, 2, 1]);
     expect(E.mentions("Levi's", "Levi’s")).toBe(1);
+  });
+
+  it("a name with a capital isn't the ordinary word", () => {
+    expect([E.mentions("Pick tools that square with your budget.", "Square"), E.mentions("Tick the box for tax.", "Box"), E.mentions("Let's go. Use Go, or GO.", "Go")]).toEqual([0, 0, 2]);
+    expect(E.firstNamed("Look for a tool that will square with your budget. I'd pick Gusto, then Square.", ["Square", "Gusto"])).toBe("Gusto");
+    // Each word needs its own capital. One further in may be missing.
+    expect([E.mentions("constant Contact, Constant contact, Constant Contact, CONSTANT CONTACT", "Constant Contact"), E.mentions("Quickbooks, QuickBooks, quickbooks", "QuickBooks"), E.mentions("Ebay eBay ebay", "eBay")]).toEqual([2, 2, 1]);
+    expect(E.mentions("notion, Notion and NOTION", "notion")).toBe(3);
+    // A letter whose lower case is longer moves nothing.
+    expect(E.mentions("İİ Acme", "Acme")).toBe(1);
+  });
+
+  it("a name isn't found inside a longer word of any script", () => {
+    expect([E.mentions("C++ and C#, but C too", "C"), E.mentions("Notion+Slack", "Notion"), E.mentions("Acme Pro", "Acme")]).toEqual([1, 1, 1]);
+    expect([E.mentions("バスで行く", "ハス"), E.mentions("アクメソフトとアクメ・プロ", "アクメ"), E.mentions("スーパーとスー", "スー"), E.mentions("アクメは人気", "アクメ")]).toEqual([0, 1, 1, 1]);
+    // Korean joins its particles to a name.
+    expect([E.mentions("각자 쓴다", "가"), E.mentions("토스를 추천합니다. 토스에서는 쉽다. 토스트는 아니다", "토스"), E.mentions("Acme를 쓰세요", "Acme")]).toEqual([0, 2, 1]);
+    expect([E.mentions("ลองใช้Acmeดู", "Acme"), E.mentions("ลองใช้ Acme", "Acme")]).toEqual([1, 1]);
+    expect([E.mentions("أنصح بأكمي وأكمي والأكمي", "أكمي"), E.mentions("سأكمي", "أكمي")]).toEqual([3, 0]);
+  });
+
+  it("says when a name may be miscounted because it is an ordinary word", () => {
+    expect([E.ordinaryName("Square"), E.ordinaryName("Go"), E.ordinaryName("Tidewell"), E.ordinaryName("Box Office"), E.ordinaryName(" ")]).toEqual([true, true, false, false, false]);
+    // A word the answers also use without its capital is one too, in any language.
+    expect([E.ordinaryName("Brücke", ["Brücke hilft.", "Eine brücke bauen"]), E.ordinaryName("Brücke", ["Brücke hilft."]), E.ordinaryName("tidewell", ["tidewell"])]).toEqual([true, false, false]);
   });
 
   it("says who is named first, and the longer of two that start together", () => {
@@ -86,14 +111,26 @@ describe("pieces and support exchanges", () => {
 
   it("reads a company's rules", () => {
     const many = Array.from({ length: 40 }, (_, i) => `- w${i}`).join("\n"), read = E.rulesOf(subject("brandVoice", { fields: { rules: many, never: many } }));
-    expect([read.rules.length, read.never.length, read.rules[0]]).toEqual([10, 30, "w0"]);
-    expect(E.rulesOf(subject("brandVoice"))).toEqual({ rules: [], never: [] });
+    expect([read.rules.length, read.never.length, read.rules[0], read.given]).toEqual([10, 30, "w0", { rules: 40, never: 40 }]);
+    expect(E.rulesOf(subject("brandVoice"))).toEqual({ rules: [], never: [], given: { rules: 0, never: 0 } });
   });
 
   const text = (n: number) => Array.from({ length: n }, (_, i) => `=== ${i} ===\nq${i}\n--- reply ---\nr${i}`).join("\n");
   it("leaves out an exchange that isn't whole", () => {
     expect(E.exchangesOf(`${text(1)}\n=== b ===\nonly asked\n=== c ===\nasked\n--- Reply ---\n \n=== d ===\n--- reply ---\nr`)).toEqual([{ asked: "q0", reply: "r0" }]);
+    expect(E.readExchanges(`${text(1)}\n=== b ===\nonly asked\n=== c ===\nasked\n--- Reply ---\n \n=== d ===\n--- reply ---\nr\n--- reply ---\n=== e ===\n=== f ===\n--- reply ---`).broken).toEqual([{ n: 2, missing: "reply" }, { n: 3, missing: "reply" }, { n: 4, missing: "question" }, { n: 5, missing: "both" }]);
+    expect(E.readExchanges(text(2)).broken).toEqual([]);
     expect(E.exchangesOf("Where is it?\n--- reply ---\nHere.\n\nAda")).toEqual([{ asked: "Where is it?", reply: "Here.\n\nAda" }]);
+  });
+
+  const hostile = ["Hi,\n=== ORDER ===\nShipped.", "=== THIS WEEK ===", "a\n--- reply ---\nb", "\\=== X ===\n\\\\=== Y ===\n\\--- reply ---", "  === in ===\nx\n   === out ===  \ny", "======\n===\n=== ===\n\\", "--- REPLY ---", "\\ plain \\"];
+  it("words that look like a title or a reply line come back as they were typed", () => {
+    const pieces = hostile.map((text, i) => ({ title: i ? `Page ${i}` : "=== Home ===", text }));
+    expect(E.piecesOf(E.piecesText(pieces))).toEqual(pieces.map((p) => ({ ...p, text: p.text.trim() })));
+    expect(E.piecesOf(E.piecesText([{ title: "Two\n=== lines ===", text: "a\r\n=== b ===" }, { title: " ", text: "c" }]))).toEqual([{ title: "Two === lines ===", text: "a\n=== b ===" }, { title: "Piece 2", text: "c" }]);
+    const talks = hostile.flatMap((asked) => hostile.map((reply) => ({ asked, reply })));
+    expect(E.readExchanges(E.exchangesText(talks))).toEqual({ exchanges: talks.map((x) => ({ asked: x.asked.trim(), reply: x.reply.trim() })), broken: [] });
+    expect(E.readExchanges(E.exchangesText([{ asked: "a", reply: "b" }, { asked: "c", reply: " " }, { asked: "", reply: "" }]))).toEqual({ exchanges: [{ asked: "a", reply: "b" }], broken: [{ n: 2, missing: "reply" }, { n: 3, missing: "both" }] });
   });
 
   it("shares the exchanges out, and the second group goes on after the first", () => {
@@ -129,5 +166,7 @@ describe("who reads a translated page", () => {
 it("the free checks, the next day and the rest wait for their own tasks", () => {
   const s = subject("support");
   expect([E.listingChecks(s, []), E.videoChecks(s, { thumb: null, seconds: null }), E.voiceChecks(s), E.supportChecks(s), E.seriesChecks([], []), E.productChecks({ subject: "", text: "", links: [] }, "other"), E.translatedChecks({ language: "de" }, [])]).toEqual([[], [], [], [], [], [], []]);
+  const one = setup(s, 1);
+  expect(E.campaignSetup(one, E.newRun("r", one))).toBe(one);
   expect(E.seriesNext(setup(s, 1), E.newVisit("V01", E.personas[0]!, "phone"))).toBeNull();
 });

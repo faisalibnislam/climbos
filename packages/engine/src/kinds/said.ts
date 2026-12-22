@@ -5,8 +5,8 @@ import { reworded, situated, studyOf, wordsFor } from "./words.ts";
 import type { Kind } from "./index.ts";
 
 /** What the three share: words on a plain page. `from` is who the readers are told wants to learn, where a website's study says its owner. */
-const said = (type: Extract<SubjectType, "aiAnswer" | "brandVoice" | "support">, noun: string, from: string, doing: string, habits: string, asks: Partial<Record<keyof Kind["interview"]["input_schema"]["properties"], string>> = {}) => {
-  const say = wordsFor(noun), interview = reworded(text.interview, say);
+const said = (type: Extract<SubjectType, "aiAnswer" | "brandVoice" | "support">, noun: string, from: string, doing: string, habits: string, asks: Partial<Record<keyof Kind["interview"]["input_schema"]["properties"], string>> = {}, say = wordsFor(noun)) => {
+  const interview = reworded(text.interview, say);
   for (const [name, description] of Object.entries(asks)) interview.input_schema.properties[name as keyof typeof asks].description = description;
   return {
     type, noun, study: studyOf(doing, habits, (t) => say(t.replace("The site's owner", () => from))), act: reworded(text.act, say), interview,
@@ -14,11 +14,8 @@ const said = (type: Extract<SubjectType, "aiAnswer" | "brandVoice" | "support">,
   } satisfies Partial<Kind>;
 };
 const made = () => "The study made the page around the text. Don't report problems with it.";
+const atTheEnd = "What the message at the end asks for";
 const technology = ["You find screens hard and don't know many common symbols, such as a three-line menu icon.", "You manage familiar layouts, but unusual ones and jargon slow you down.", "You read on screens every day without trouble."];
-
-// Buyers can read the closing questions from the first screen on, so they ask about “it”, and only `closing` says which name that is.
-const answered = askAboutIt();
-answered.input_schema.properties.noticed.description = "Whether the answer mentioned it at all";
 
 /** What an AI assistant answers when a buyer asks it for advice. The brand that hopes to be named is told to nobody before the visit is over. */
 export const aiAnswer: Kind = {
@@ -29,7 +26,8 @@ export const aiAnswer: Kind = {
 - They act on a short list: they look up one or two names and forget the others.
 - They don't read to the end to be polite, and they don't try to help the study.`),
   place: "assistant", plural: "AI answers", reader: "buyer", readers: "buyers", studyName: "buying study", describe: "You describe what an AI assistant answered for a buying study.",
-  interview: answered, wants: ["work", "media"], rotates: true, asks: true, steps: 12, hidden: "brand", parts: ["answer"],
+  // Buyers can read the closing questions from the first screen on, so they ask about “it”, and only `closing` says which name that is.
+  interview: askAboutIt(), wants: ["work", "media"], rotates: true, asks: true, steps: 12, hidden: "brand", parts: ["answer"],
   caveat: "This is what one AI assistant answered on one day. Other assistants, and this one on another day, may answer differently. Simulated buyers don’t predict sales.",
   says: {
     technology: [...technology, "You know that AI assistants make mistakes and how to ask them better questions."],
@@ -53,21 +51,25 @@ export const aiAnswer: Kind = {
   made: () => "The study made the page around the answer. The answer itself was written by an AI assistant, not by the brand, so report what it says and never how it is written.",
 };
 
-/** Several pieces of one company's writing, read for a change of voice. Its rules and the words it never uses are told only to the report's writer. */
+/** Several pieces of one company's writing, read for a change of voice. Readers aren't told that before the end: the closing questions can be read from the first screen on, so only `closing` asks about it. The company's rules and the words it never uses are told only to the report's writer. */
 export const brandVoice: Kind = {
   ...said("brandVoice", "set of pieces", "The company behind them", "reading a few things a company has written, for a reading study", `How real people read a company's writing
-- They skim. They notice a change of tone before they could say what changed.
-- A piece that suddenly sounds stiff, salesy or jokey beside the others makes them trust all of it less.
-- They don't compare pieces line by line, and they don't try to help the study.`,
-  { could_do: "The pieces, by title, that sounded as if someone else wrote them. None if they all sounded alike.", worst: "The one sentence that sounded least like the rest, quoted." }),
+- They skim, and stop at what concerns them.
+- Long sentences that say little lose them.
+- They don't read every line to be thorough, and they don't try to help the study.`,
+  { purpose: "What this company does, as this person understood it. Say if they aren't sure", intent: "Whether they would buy from this company or get in touch", could_do: atTheEnd, worst: atTheEnd }, wordsFor("page", "on")),
+  place: "page",
   plural: "sets of pieces", reader: "customer", readers: "customers", studyName: "reading study", describe: "You describe pieces of a company's writing for a reading study.", wants: ["media"], parts: ["tone"],
   caveat: "Simulated customers are good at noticing a change of voice. They don’t predict what customers think of the brand.",
   says: {
-    technology: [...technology, "You know how companies write online and notice when a text was put together from parts."],
-    trust: ["You trust what a company writes easily.", "You trust writing that sounds decent.", "You want signs that a company means what it writes before you trust it.", "You are suspicious of what a company writes until it proves itself."],
+    technology: [...technology, "You know how companies write online and skip the usual phrases."],
+    trust: ["You trust what a company writes easily.", "You trust a page that looks decent.", "You want signs that a company means what it writes before you trust it.", "You are suspicious of what a company writes until it proves itself."],
     it: "this writing",
   },
   opening: (setup, situation) => situated(setup.mode, situation, `These are a few things ${setup.subject?.fields.company?.trim() || "one company"} has written: pages, emails or posts. Read them the way you normally would.`),
+  closing: () => `These questions are about everything you read on that page, which all comes from one company. Two of them ask for this:
+- could_do: the pieces, by title, that sounded as if someone else wrote them. None if they all sounded alike, which is normal
+- worst: the one sentence that sounded least like the rest, quoted. Nothing if none did`,
   usual: () => "You came across this company this week and want to know what it is like.",
   made,
 };
@@ -79,7 +81,7 @@ export const support: Kind = {
 - A reply that answers a different question, or asks for something they already gave, makes them angry.
 - They forgive a no that is clear and kind. They don't forgive being passed along.
 - They don't praise a reply to be polite, and they don't try to help the study.`,
-  { purpose: "What the reply told them to do, as far as they could tell.", task_outcome: "Whether their problem is solved by this reply" }),
+  { purpose: "What the reply told them to do, as far as they could tell.", task_outcome: "Whether their problem is solved by this reply", intent: "Whether they would do what the reply says: now, maybe later, unlikely or no. No when they would write again or give up" }),
   plural: "support replies", reader: "customer", readers: "customers", studyName: "support study", describe: "You describe customer support replies for a support study.", wants: [], rotates: true, steps: 10, parts: ["solution", "tone"],
   caveat: "Simulated customers are good at finding unclear or cold replies. They don’t predict satisfaction scores.",
   says: {
