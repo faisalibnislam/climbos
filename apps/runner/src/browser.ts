@@ -3,7 +3,7 @@ import { differs, extraScripts, imageScale, text, viewport, type Browser, type D
 import { SCENE_HOST, type Scene } from "@climbos/scenes";
 import { webkit, type Browser as Engine, type BrowserContext, type Frame, type Page as Tab, type Request, type Route } from "playwright";
 import sharp from "sharp";
-import { Ears } from "./heard.ts";
+import { Ears, LISTENS } from "./heard.ts";
 import type { Proxy } from "./net.ts";
 
 export { differs };
@@ -11,24 +11,41 @@ const s = text.scripts;
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 export class CannotOpen extends Error { constructor(why: string) { super(`The website didn’t open. ${why}`); this.name = "CannotOpen"; } }
 
+/** TO REMOVE with `keysToo`: the shared guard before it had `onKey`, which also couldn't tell which field inside a component was typed in. */
+const OLD_GUARD = !s.guard.includes("const onKey");
 /**
- * Someone who hears the page presses with the keyboard, and a button made of a plain element may act on the key itself, before any click.
- * So for them a final button is stopped at the key press too. Everyone else's guard is untouched.
+ * TO REMOVE once the shared guard stops keys for everyone, together with the lines that use OLD_GUARD. Until then a final button made of a plain
+ * element could act on the key itself, before any click, so for people who hear the page it is stopped at the key too. With the new guard this does nothing.
  */
-const BEFORE_KEYS = "const stopForm = form =>";
-const KEYS = `for (const kind of ['keydown', 'keypress', 'keyup']) window.addEventListener(kind, e => {
+const keysToo = (made: string) => (!OLD_GUARD ? made : made.replace("const stopForm = form =>", (at) => `for (const kind of ['keydown', 'keypress', 'keyup']) window.addEventListener(kind, e => {
     if (e.key !== 'Enter' && e.key !== ' ') return;
     const r = e.target && finalReason(e.target);
     if (r !== null && r !== undefined) { stop(e); if (kind === 'keydown') post('stopped', r); }
 }, true);
-`;
+${at}`));
+
+/** An engine script that asks for the element with the focus, asking inside components (open shadow roots) too. Without one it is the same element. */
+const FOCUSED = "(() => { let a = document.activeElement; while (a && a.shadowRoot && a.shadowRoot.activeElement) a = a.shadowRoot.activeElement; return a; })()";
+const deep = (script: string) => script.replaceAll("document.activeElement", () => FOCUSED);
+/** Sets a slider of the browser's own to the nearest value it allows. For one a website made, says where it stands. Null for anything else. */
+const SLIDE = `const f = ${FOCUSED}; if (!f) return null;
+if (f.matches('input[type=range]')) {
+  if (want === null || f.disabled) return false;
+  const was = f.value; Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(f, String(want));
+  if (f.value !== was) for (const kind of ['input', 'change']) f.dispatchEvent(new Event(kind, {bubbles: true, composed: kind === 'input'}));
+  return true;
+}
+if (f.getAttribute('role') !== 'slider') return null;
+const n = k => { const v = f.getAttribute('aria-value' + k); return v === null || v.trim() === '' || isNaN(v) ? null : Number(v); };
+return {now: n('now'), min: n('min'), max: n('max')};`;
+
 /**
  * The same guard the Mac app puts in every page. It stops anything final: sending a form, paying, changing an account.
  * Reports go through a binding that the page can't find, and links that open a new tab load in this one.
  */
-const guard = (device: Device, signedIn: boolean, keys = false) => `(() => {
+const guard = (device: Device, signedIn: boolean) => `(() => {
 const wgPost = window.__climbPost; try { delete window.__climbPost } catch (e) {}
-${s.guard.replace("webkit.messageHandlers.wg.postMessage", "wgPost").replace("signedIn = false, phone = false", `signedIn = ${signedIn}, phone = ${device === "phone"}`).replace(BEFORE_KEYS, () => (keys ? `${KEYS}${BEFORE_KEYS}` : BEFORE_KEYS))}
+${s.guard.replace("webkit.messageHandlers.wg.postMessage", "wgPost").replace("signedIn = false, phone = false", `signedIn = ${signedIn}, phone = ${device === "phone"}`)}
 window.open = u => { if (u) location.href = u; return null; };
 window.addEventListener('click', e => {
   const a = e.target && e.target.closest && e.target.closest('a[href],area[href]'); if (!a) return;
@@ -88,7 +105,9 @@ export class CloudBrowser implements Browser {
     try {
       let browser: CloudBrowser | null = null;
       await context.exposeBinding("__climbPost", (_, m: { kind?: string; label?: string }) => browser?.received(String(m?.kind), String(m?.label ?? "")));
-      await context.addInitScript(guard(device, Boolean(signIn), need === "screenReader"));
+      const made = guard(device, Boolean(signIn));
+      await context.addInitScript(need === "screenReader" ? keysToo(made) : made);
+      if (need === "screenReader") await context.addInitScript(LISTENS);
       const blocked: string[] = [];
       if (scene) {
         // Before any other rule: a scene's requests never reach the proxy or the network.
@@ -195,6 +214,7 @@ export class CloudBrowser implements Browser {
 
   heard = async (own?: string): Promise<string | null> => await Promise.race([this.ears.heard(own), wait(8000).then(() => null)]);
   focusOn = async (ref: string): Promise<boolean | null> => await Promise.race([this.ears.focusOn(ref), wait(8000).then(() => false)]);
+  async pressOn(ref: string, key: "enter" | "space") { await this.act(() => this.ears.pressOn(ref, key === "space" ? "Space" : "Enter")); await wait(80); }
   async reveal(ref: string) { await this.act(() => this.ears.reveal(ref)); await wait(300); }
 
   // For the site's checks, never during a visit
@@ -229,14 +249,45 @@ export class CloudBrowser implements Browser {
   async type(words: string): Promise<boolean> {
     // Only an item someone heard can be in a frame of its own.
     const where = this.ears.frame ?? this.tab;
-    if (await this.run<boolean>(s.setPickerValue, { text: words }, where)) return true;
-    if (!(await this.run<boolean>(s.clearField, {}, where))) return false;
-    const searching = await this.run<boolean>(`${s.isSearch}; return isSearch(document.activeElement);`, {}, where);
+    const slid = await this.slide(words, where);
+    if (slid !== null) return slid;
+    if (await this.run<boolean>(deep(s.setPickerValue), { text: words }, where)) return true;
+    if (!(await this.run<boolean>(deep(s.clearField), {}, where))) return false;
+    const searching = await this.run<boolean>(deep(`${s.isSearch}; return isSearch(document.activeElement);`), {}, where);
     // Before the words go in, so they are watched from the first one.
     if (!searching && words.length >= 3) await this.watch(words.slice(0, 400));
+    if (OLD_GUARD && !searching) await this.run("if (document.activeElement && document.activeElement.shadowRoot && window.__wg) window.__wg.remember(words.length >= 3 ? [words] : ['\\u0000typed']);", { words: words.slice(0, 400) }, where);
     await this.act(() => this.tab.keyboard.insertText(words.slice(0, 400)));
     await wait(150);
     return true;
+  }
+  /** Moves the slider that has the focus. False when it won't go there, null when it isn't a slider. */
+  private async slide(words: string, where: Tab | Frame): Promise<boolean | null> {
+    const number = /-?\d[\d,]*(?:\.\d+)?/.exec(words)?.[0].replaceAll(",", ""), want = number === undefined ? null : Number(number);
+    type At = { now: number | null; min: number | null; max: number | null };
+    const look = () => this.run<At | boolean>(SLIDE, { want }, where), first = await look();
+    if (first === null || typeof first === "boolean") return first;
+    if (want === null || first.now === null) return false;
+    const goal = Math.min(first.max ?? Infinity, Math.max(first.min ?? -Infinity, want)), until = Date.now() + 6000;
+    // Up is more on nearly every slider. One that runs the other way is noticed after a press.
+    let now = first.now, more = "ArrowUp", less = "ArrowDown", stuck = 0;
+    const step = async (key: string) => {
+      await this.act(() => this.tab.keyboard.press(key));
+      for (let n = 0; n < 10; n++) { const at = await look(); if (at && typeof at === "object" && at.now !== null && at.now !== now) return at.now; await wait(15); }
+      return now;
+    };
+    while (now !== goal && Date.now() < until) {
+      const was = now, off = Math.abs(goal - was);
+      now = await step(goal > was ? more : less);
+      if (now === was) { if (++stuck > 1) break; [more, less] = ["ArrowRight", "ArrowLeft"]; continue; }
+      if (Math.abs(goal - now) < off) { stuck = 0; if (now > goal === was > goal) continue; break; }
+      // It went away from the goal: past it by more than before, or the wrong way.
+      const passed = now > goal !== was > goal, back = goal > was ? less : more;
+      if (passed) { now = await step(back); break; }
+      if (++stuck > 1) break;
+      [more, less] = [less, more];
+    }
+    return now === goal || now !== first.now;
   }
   /** Made-up details never leave the browser: pages opened later know them too, and no address may carry them. */
   private async watch(words: string) {
@@ -255,7 +306,7 @@ export class CloudBrowser implements Browser {
     this.typed.push(words);
     await this.context.addInitScript((list) => { (window as unknown as { __wg?: { remember(l: string[]): void } }).__wg?.remember(list); }, [...this.typed]);
   }
-  choose = async (words: string, p: Point) => (await this.run<boolean>(s.choose, { ...this.at(p), text: words }, this.ears.frame ?? this.tab)) ?? false;
+  choose = async (words: string, p: Point) => (await this.run<boolean>(deep(s.choose), { ...this.at(p), text: words }, this.ears.frame ?? this.tab)) ?? false;
   async scroll(pages: number) {
     const size = viewport(this.device);
     await this.run(`let e = document.elementFromPoint(x, y);

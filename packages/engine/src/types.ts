@@ -86,6 +86,8 @@ export type Step = {
   scrolled?: number; pageHeight?: number; windowHeight?: number;
   /** What a screen reader read out before this step, 1,200 characters at most. */
   heard?: string;
+  /** What they pressed can't be reached with the keyboard. A screen reader's click gets there; a keyboard alone doesn't. */
+  outOfReach?: boolean;
 };
 export type Interview = {
   purpose: string; could_do: string[]; clarity: number; ease: number; trust: number; would_return: number; intent: Intent; task_outcome: TaskOutcome;

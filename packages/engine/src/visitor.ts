@@ -1,7 +1,7 @@
 // Plays one visitor from the first screen to the closing questions.
 import { type Block, type Brain, type Message, declined, unreadable } from "./claude.ts";
 import { localeOf } from "./locale.ts";
-import { heardAct, heardStudy, MOST_HEARD_KEPT, Reader, type HeardDone } from "./heard.ts";
+import { heardAct, heardAway, heardStudy, MOST_HEARD_KEPT, Reader, type HeardDone } from "./heard.ts";
 import { kindOf } from "./kinds/index.ts";
 import { prefersDark } from "./inbox.ts";
 import { recall } from "./panel.ts";
@@ -78,8 +78,10 @@ export interface Browser {
   sees?(part: string): Promise<boolean | null>;
   /** What a screen reader would read out: an accessibility snapshot, see heardOf. Null when it can't be taken. `own` marks what a selector finds. */
   heard?(own?: string): Promise<string | null>;
-  /** Moves the keyboard's focus to an item of the snapshot. False when it is gone, null when the keyboard can't reach it. */
+  /** Moves the keyboard's focus to an item of the snapshot. False when it is gone, null when the keyboard can't get to it. */
   focusOn?(ref: string): Promise<boolean | null>;
+  /** Presses an item as a screen reader does: the key when it is a control that has the focus, else a click sent to it. */
+  pressOn?(ref: string, key: "enter" | "space"): Promise<void>;
   /** Brings an item of the snapshot on screen, as a screen reader does with what it reads. */
   reveal?(ref: string): Promise<void>;
   /** Makes the text larger and leaves the rest alone. */
@@ -170,7 +172,7 @@ export async function playVisit(start: Visit, t: VisitTools): Promise<Visit> {
   const show = () => t.update(structuredClone(visit));
   try {
     show();
-    const { condition, goal } = t.setup, slower = condition === "slow" ? SLOWER : 0, reader = p.need === "screenReader" && b.heard && b.focusOn ? new Reader(b, kind.own, async () => ({ picture: await b.picture(), y: (await b.state()).y })) : null, look = async () => { if (condition === "largeText" && !reader) await b.enlarge?.(); return await b.picture(); };
+    const { condition, goal } = t.setup, slower = condition === "slow" ? SLOWER : 0, reader = p.need === "screenReader" && b.heard && b.focusOn && b.pressOn ? new Reader(b, kind.own, async () => ({ picture: await b.picture(), y: (await b.state()).y })) : null, look = async () => { if (condition === "largeText" && !reader) await b.enlarge?.(); return await b.picture(); };
     // Whether someone got there is seen by climbOS, not asked. `step` counts the actions it took.
     const arrived = async (url: string, step: number) => {
       if (visit.reachedAt !== undefined || !(goal?.page || goal?.text) || (goal.page && !onPage(url, goal.page))) return;
@@ -197,7 +199,8 @@ export async function playVisit(start: Visit, t: VisitTools): Promise<Visit> {
     const shown = (words: string): Json => (reader ? [textBlock(`${words}\n\n${reader.said}`)] : [textBlock(words), imageBlock(picture.jpeg)]) as Json;
     const setting = reader && condition === "largeText" ? "" : circumstance(t.setup, t.purpose);
     // This conversation is only ever added to: Claude's thinking blocks are valid only with their exact history.
-    const messages: Message[] = [{ role: "user", content: shown(`${kind.opening(t.setup, visit.situation)}${setting}${recall(t.setup, p)}\n\n${describe(page, load, patience, !!reader)}`) }];
+    const opening = reader ? heardStudy(kind.opening(t.setup, visit.situation)) : kind.opening(t.setup, visit.situation);
+    const messages: Message[] = [{ role: "user", content: shown(`${opening}${setting}${recall(t.setup, p)}\n\n${describe(page, load, patience, !!reader)}`) }];
     const answer = (id: string, content: Json, wrong = false) => messages.push({ role: "user", content: [{ type: "tool_result", tool_use_id: id, ...(wrong ? { is_error: true } : {}), content }] });
 
     const ask = async <T>(tool: "act" | "interview"): Promise<{ id: string; input: T }> => {
@@ -233,6 +236,7 @@ export async function playVisit(start: Visit, t: VisitTools): Promise<Visit> {
       const before = { picture, page }, started = Date.now();
       const done: HeardDone & { point?: Point } = (await reader?.perform(act)) ?? (await perform(act, b, p, index)), { note, point } = done;
       if (point) step.point = [point.x, point.y];
+      if (done.unreached) step.outOfReach = true;
       load = await b.settle(started);
       picture = await look();
       page = await b.state();
@@ -260,7 +264,7 @@ export async function playVisit(start: Visit, t: VisitTools): Promise<Visit> {
       if (events.dialog !== null) notes.push(`A message popped up and was closed: “${events.dialog.slice(0, 200)}”`);
       if (events.loadError) notes.push(`The page didn't load: ${events.loadError}`);
       if (b.crashed) notes.push("The page crashed.");
-      if (condition === "interrupted" && visit.steps.length === CALLED_AWAY_AFTER) notes.push(calledAway);
+      if (condition === "interrupted" && visit.steps.length === CALLED_AWAY_AFTER) notes.push(reader ? heardAway : calledAway);
       const mute = reader !== null && reader.empty >= SILENT_LOOKS;
       if (mute && !b.crashed) {
         visit.leaveReason = "broken";

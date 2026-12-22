@@ -27,6 +27,17 @@ const pages: Record<string, string> = {
 <div role=combobox tabindex=0 id=c aria-controls=l aria-expanded=true aria-label=Town>Pick</div><ul role=listbox id=l aria-label=Towns><li role=option id=o0>Leeds<li role=option id=o1>York</ul>
 <script>let n=-1;c.onkeydown=e=>{if(e.key==='ArrowDown'){n=Math.min(1,n+1);c.setAttribute('aria-activedescendant','o'+n)}if(e.key==='Enter')c.textContent=document.getElementById('o'+n).textContent}</script>`,
   "/moves": `<title>Moves</title><button id=a>One</button><button id=b onclick="a.remove()">Two</button><script>window.seen=0;document.addEventListener('focusin',()=>seen++);new MutationObserver(()=>seen++).observe(document,{subtree:true,childList:true,attributes:true})</script>`,
+  "/clicks": `<title>Clicks</title><style>.p{cursor:pointer}.g{width:40px;height:40px}</style><h1>Shop</h1><div id=heard>By listener</div><div class="p g" onclick="fetch('/noname')"></div><h2 onclick="this.textContent='Opened'">More about pots</h2>
+<div role=button tabindex=0 id=quiet onclick="this.textContent='Clicked'">Click only</div><div class=p id=card><h3>Clay pot</h3><p>Holds water</p><img src=/y.png alt="A pot"></div><img src=/z.png alt="Zoom" onclick="fetch('/zoom')">
+<p>Read <span onclick="this.textContent='all of it'">more</span> here</p><label class=p>Agree <input type=checkbox></label><div id=app>Plain words and <a href=/c>a link</a></div><table class=t><tr><th>Pot<th>Price<tr class=p id=row><td>Small<td>9<tr><td>Large<td>12</table>
+<script>heard.addEventListener('click',()=>heard.textContent='It heard');card.onclick=()=>card.querySelector('p').textContent='Card opened';app.addEventListener('click',()=>{});row.onclick=()=>fetch('/row')</script>`,
+  "/slides": `<title>Slides</title><input type=range id=r aria-label=Budget min=0 max=100 step=5 value=20><p id=said>none</p><div role=slider tabindex=0 id=a aria-label=Rooms aria-valuemin=0 aria-valuemax=10 aria-valuenow=2 style="width:90px;height:20px"></div><div role=slider tabindex=0 aria-label=Stuck aria-valuenow=3 style="width:90px;height:20px"></div>
+<script>let log=[];r.oninput=()=>log.push('input '+r.value);r.onchange=()=>{log.push('change '+r.value);said.textContent=log.join(', ')};a.onkeydown=e=>{const d={ArrowUp:1,ArrowRight:1,ArrowDown:-1,ArrowLeft:-1}[e.key];if(d)setTimeout(()=>a.setAttribute('aria-valuenow',Math.max(0,Math.min(10,+a.getAttribute('aria-valuenow')+d))),20)}</script>`,
+  "/roots": `<title>Roots</title><div id=o></div><div id=c></div><script>for(const [h,mode] of [[o,'open'],[c,'closed']]){const r=h.attachShadow({mode});r.innerHTML='<input aria-label="'+mode+' name"><select aria-label="'+mode+' size"><option>Small<option>Large</select><button>'+mode+' button</button>';r.querySelector('button').onclick=e=>e.target.textContent=mode+' pressed'}</script>`,
+  "/chart": `<title>Chart</title><svg width=300 height=100><defs><text>UNUSED</text></defs><desc>DESC</desc><text x=0 y=20>Jan</text><text x=50 y=20>40 pots</text></svg><svg role=img aria-label="Sales by month" width=20 height=20><text>INNER</text></svg>
+<ul aria-label=Steps><li>Dig<li>Plant<ul><li>Water</ul></ul><ul><li aria-hidden=true>GONE</ul><meter aria-label=Stock min=0 max=20 value=5>FALLBACK</meter><progress max=10 value=4></progress><div role=progressbar aria-label=Upload aria-valuenow=70>INSIDE</div>`,
+  "/jobs": `<title>Jobs</title><ul><li><a href=/job><h2>Garden lead</h2><p>Larkfield</p><p>${"You look after our pots and beds all year. ".repeat(9)}The end.</p></a></ul>`,
+  "/selects": `<title>Selects</title>${Array.from({ length: 90 }, (_, n) => `<select aria-label="S${n}">${Array.from({ length: 40 }, (_, k) => `<option>${k}`).join("")}</select>`).join("")}`,
   "/big": `<title>Big</title>${Array.from({ length: 5000 }, (_, n) => `<p>Line ${n} <a href="/${n}">Go ${n}</a></p>`).join("")}`,
 };
 let web: Awaited<ReturnType<typeof server>>, proxy: Proxy, engine: Browser;
@@ -38,13 +49,16 @@ async function on<T>(path: string, work: (b: CloudBrowser, hear: () => Promise<H
 }
 const named = (items: HeardItem[], name: string) => items.find((i) => i.name === name)!;
 /** Presses an item the way a visit does. */
-const press = async (b: CloudBrowser, item: HeardItem, key: "enter" | "space" = "enter") => { const t = Date.now(), there = await b.focusOn(item.ref!); if (there) await b.press(key); await b.settle(t); return there; };
+const press = async (b: CloudBrowser, item: HeardItem, key: "enter" | "space" = "enter") => { const t = Date.now(), there = await b.focusOn(item.ref!); if (there !== false) await b.pressOn(item.ref!, key); await b.settle(t); return there; };
+
+/** What is said, without the numbers. */
+const lines = (items: HeardItem[]) => heardText("T", items, 0).split("\n").map((l) => l.replace(/^\d+ /, ""));
 
 describe("what is read", () => {
   test("order, names, roles and states, with hidden things left out", () => on("/order", async (_b, hear) => {
     const items = await hear(), said = items.map((i) => [i.role, i.name, i.level, i.state].filter((x) => x !== undefined && x !== "").join("|"));
     expect(said).toEqual([
-      "banner", "img", "img|Logo", "navigation|Main", "link|Pricing|current page", "link", "main", "heading|Welcome|1", "text|Some text with", "link|a link", "text|and bold words.", "text|Faded", "text|For readers only", "text|Fake button",
+      "banner", "img", "img|Logo", "navigation|Main", "list|2 items", "link|Pricing|current page", "link", "main", "heading|Welcome|1", "text|Some text with", "link|a link", "text|and bold words.", "text|Faded", "text|For readers only", "clickable|Fake button",
       "link|Card|2", "link|Dry feet Shop now", "button|Close", "button|Menu|collapsed, described as “Opens the menu”", "button|Later|unavailable", "text|Email", "textbox|Email|required", "textbox|Password|holds “•••”", "checkbox|Agree|not checked", "text|Agree", "combobox|Size|set to “Large”", "button|More|collapsed",
       "table|Prices", "row|Pot, Price", "row|Small, 9", "link|First in the page", "link|Second in the page", "button|In shadow", "status", "text|Saved",
     ]);
@@ -76,8 +90,32 @@ describe("what is read", () => {
   test("5,000 lines are read in a moment and bounded", () => on("/big", async (b) => {
     const t = Date.now(), raw = (await b.heard())!;
     expect(Date.now() - t).toBeLessThan(8000);
-    expect(raw.length).toBeLessThan(200_000);
-    expect(heardOf(raw)).toHaveLength(400);
+    expect(raw.length).toBeLessThan(400_000);
+    expect(heardOf(raw)).toHaveLength(2000);
+    expect(heardOf(raw).at(-1)!.more).toBe(true);
+  }));
+  test("a page cut short by its lines, not its items, is known to go on", () => on("/selects", async (b, hear) => {
+    const items = await hear();
+    expect(items.length).toBeLessThan(90);
+    expect(items.at(-1)!.more).toBe(true);
+    await b.open(`${web.base}/order`);
+    expect((await hear()).some((i) => i.more)).toBe(false);
+  }));
+  test("whatever a mouse can press is clickable, named or not, and nothing else is", () => on("/clicks", async (_b, hear) => {
+    expect(lines(await hear()).slice(2)).toEqual(["heading level 1 “Shop”", "clickable “By listener”", "clickable, no name", "heading level 2 “More about pots”, clickable", "button “Click only”", "heading level 3 “Clay pot”, clickable", "“Holds water”, clickable", "picture “A pot”, clickable", "picture “Zoom”, clickable",
+      "“Read”", "clickable “more”", "“here”", "“Agree”", "checkbox “Agree”, not checked", "“Plain words and”", "link “a link”", "table", "row “Pot, Price”", "row “Small, 9”, clickable", "row “Large, 12”"]);
+  }));
+  test("words drawn in a picture of the page's own, lists and how full a meter is", () => on("/chart", async (_b, hear) => {
+    expect(lines(await hear()).slice(1)).toEqual(["“Jan 40 pots”", "picture “Sales by month”", "list “Steps”, 2 items", "“Dig”", "“Plant”", "list, 1 item", "“Water”", "meter “Stock”, at 25%", "progress, no name, at 40%", "progress “Upload”, at 70"]);
+  }));
+  test("a component's own part of the page, closed ones too", () => on("/roots", async (_b, hear) => {
+    expect((await hear()).map((i) => i.name)).toEqual(["open name", "open size", "open button", "closed name", "closed size", "closed button"]);
+  }));
+  test("a long link is read to its end, and the headings list says only the heading in it", () => on("/jobs", async (_b, hear) => {
+    const said = lines(await hear());
+    expect(said[1]).toBe("Headings: 2 “Garden lead”");
+    expect(said[3]).toMatch(/^link, heading level 2 “Garden lead Larkfield You look/);
+    expect(said.at(-1)).toMatch(/The end\.”, same link$/);
   }));
   test("listening leaves the page as it was", () => on("/moves", async (b) => {
     await b.heard(); await b.heard();
@@ -111,8 +149,45 @@ describe("what is pressed", () => {
     const items = await hear();
     expect(await b.focusOn(named(items, "No keyboard").ref!)).toBeNull();
     expect(web.requests.some((r) => r.path === "/clicked")).toBe(false);
+    // A screen reader sends it a click all the same.
+    expect(await press(b, named(items, "No keyboard"))).toBeNull();
+    expect(web.requests.filter((r) => r.path === "/clicked")).toHaveLength(1);
     expect(await press(b, named(items, "York"))).toBe(true);
     expect((await hear()).find((i) => i.role === "combobox")!.state).toContain("York");
+  }));
+  test("a plain element with a click handler is pressed as real screen readers press it", () => on("/clicks", async (b, hear) => {
+    const items = await hear(), n = web.requests.length;
+    // It takes the focus and does nothing with a key.
+    expect(await press(b, named(items, "Click only"))).toBe(true);
+    for (const name of ["By listener", "", "More about pots", "Holds water", "more", "Zoom", "Small, 9"]) expect([name, await press(b, named(items, name))]).toEqual([name, null]);
+    const after = (await hear()).map((i) => i.name);
+    for (const name of ["Clicked", "It heard", "Opened", "Card opened", "all of it"]) expect(after).toContain(name);
+    expect(web.requests.slice(n).map((r) => r.path).filter((p) => /noname|zoom|row/.test(p))).toEqual(["/noname", "/zoom", "/row"]);
+  }));
+  test("sliders go to the nearest value they allow", () => on("/slides", async (b, hear) => {
+    const items = await hear(), set = async (name: string, to: string) => { await b.focusOn(named(items, name).ref!); return await b.type(to); };
+    expect(await set("Budget", "about 63")).toBe(true);
+    expect(await set("Rooms", "7")).toBe(true);
+    let now = await hear();
+    expect([named(now, "Budget").state, named(now, "Rooms").state]).toEqual(["holds “65”", "holds “7”"]);
+    expect(now.some((i) => i.name === "input 65, change 65")).toBe(true);
+    expect(await set("Rooms", "0")).toBe(true);
+    expect(await set("Budget", "900")).toBe(true);
+    expect([await set("Budget", "lots"), await set("Stuck", "9")]).toEqual([false, false]);
+    now = await hear();
+    expect([named(now, "Budget").state, named(now, "Rooms").state]).toEqual(["holds “100”", "holds “0”"]);
+  }));
+  test("fields and lists inside a component take words and choices", () => on("/roots", async (b, hear) => {
+    const items = await hear();
+    for (const mode of ["open", "closed"]) {
+      expect(await b.focusOn(named(items, `${mode} name`).ref!)).toBe(true);
+      expect(await b.type("Ann")).toBe(true);
+      expect(await b.focusOn(named(items, `${mode} size`).ref!)).toBe(true);
+      expect(await b.choose("Large", { x: -1, y: -1 })).toBe(true);
+      expect(await press(b, named(items, `${mode} button`))).toBe(true);
+    }
+    const after = await hear();
+    for (const mode of ["open", "closed"]) expect([named(after, `${mode} name`).state, named(after, `${mode} size`).state, named(after, `${mode} pressed`)?.role]).toEqual(["holds “Ann”", "set to “Large”", "button"]);
   }));
   test("an item that is gone, a new page's old numbers and a made-up ref", async () => {
     await on("/moves", async (b, hear) => { const items = await hear(); await press(b, named(items, "Two")); expect(await b.focusOn(named(items, "One").ref!)).toBe(false); expect(await b.focusOn(named(items, "Two").ref!)).toBe(true); });

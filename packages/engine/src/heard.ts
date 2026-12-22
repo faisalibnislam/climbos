@@ -7,21 +7,24 @@ import type { Browser, Picture } from "./visitor.ts";
 export type HeardItem = {
   n: number; ref: string | null; role: string; name: string; level?: number; state?: string; acts: boolean;
   /** What a list offers. Said only when they open it. */ options?: string[];
+  /** The words of the heading a control has in it, when it says more than those. */ heading?: string;
+  /** The rest of a long control: which kind it is. Pressing any part presses it. */ of?: string;
+  /** The last item read, on a page that goes on. */ more?: boolean;
   /** Has the keyboard's focus; is where the address's # leads; is announced by itself when it changes; belongs to what is under test. None of these is ever said. */
   focused?: boolean; target?: boolean; live?: boolean; own?: boolean;
 };
 /** How many items are read at a time, how many a page can have, and how long one can be. */
-export const HEARD_WINDOW = 40, MOST_HEARD = 400, MOST_HEARD_NAME = 200;
+export const HEARD_WINDOW = 40, MOST_HEARD = 2000, MOST_HEARD_NAME = 200;
 /** How much of what was read out a step keeps. */
 export const MOST_HEARD_KEPT = 1200;
-const MOST_HEADINGS = 12, MOST_OPTIONS = 40;
+const MOST_HEADINGS = 12, MOST_OPTIONS = 40, MOST_PARTS = 10;
 
-const ACTS = new Set(["link", "button", "checkbox", "radio", "switch", "textbox", "searchbox", "combobox", "listbox", "option", "menuitem", "menuitemcheckbox", "menuitemradio", "tab", "treeitem", "slider", "spinbutton"]);
-const FIELDS = new Set(["textbox", "searchbox", "spinbutton"]), LISTS = new Set(["combobox", "listbox"]);
+const ACTS = new Set(["link", "button", "checkbox", "radio", "switch", "textbox", "searchbox", "combobox", "listbox", "option", "menuitem", "menuitemcheckbox", "menuitemradio", "tab", "treeitem", "slider", "spinbutton", /* Nothing says it is a control, but it takes a click. Screen readers say so. */ "clickable"]);
+const FIELDS = new Set(["textbox", "searchbox", "spinbutton"]), LISTS = new Set(["combobox", "listbox"]), GAUGES = new Set(["progressbar", "meter"]);
 /** Said even without a name. */
 const PLACES = new Set(["banner", "navigation", "main", "complementary", "contentinfo", "search", "dialog", "alertdialog", "alert", "status", "table", "video", "audio"]);
 /** Said only with a name. */
-const NAMED = new Set(["region", "form", "group", "radiogroup", "toolbar", "menu", "menubar", "tablist", "tabpanel", "tree", "grid", "row", "iframe", "figure", "article", "progressbar", "meter", "math"]);
+const NAMED = new Set(["region", "form", "group", "radiogroup", "toolbar", "menu", "menubar", "tablist", "tabpanel", "tree", "grid", "row", "iframe", "figure", "article", "math"]);
 const WORDS: Record<string, string> = { img: "picture", radio: "radio button", textbox: "text field", searchbox: "search field", spinbutton: "number field", combobox: "drop-down list", listbox: "list", menuitem: "menu item", menuitemcheckbox: "menu item", menuitemradio: "menu item", treeitem: "tree item", tablist: "tabs", tabpanel: "tab panel", contentinfo: "footer", complementary: "side section", alertdialog: "dialog", iframe: "frame", radiogroup: "group", progressbar: "progress" };
 
 const tidy = (s: string) => s.replace(/\s+/g, " ").trim();
@@ -42,6 +45,7 @@ const SAID: Record<string, (v: string | true) => string | null> = {
   checked: (v) => (v === "false" ? "not checked" : v === "mixed" ? "partly checked" : "checked"), selected: (v) => (v === "false" ? null : "selected"), pressed: (v) => (v === "false" ? "not pressed" : "pressed"),
   expanded: (v) => (v === "false" ? "collapsed" : "expanded"), current: (v) => (v === "false" ? null : v === "page" ? "current page" : v === true || v === "true" ? "current" : `current ${v}`),
   disabled: (v) => (v === "false" ? null : "unavailable"), required: (v) => (v === "false" ? null : "required"), readonly: (v) => (v === "false" ? null : "read only"), invalid: (v) => (v === "false" ? null : "invalid entry"),
+  clickable: () => "clickable", size: (v) => `${v} item${v === "1" ? "" : "s"}`,
 };
 const LINE = /^(\s*)- (.*)$/, HEAD = /^([a-z][\w-]*)(?:\s+("(?:[^"\\]|\\.)*"))?((?:\s+\[[^\]]*\])*)\s*(?::\s*(.*))?$/i;
 
@@ -50,9 +54,11 @@ export function heardOf(snapshot: string): HeardItem[] {
   const items: HeardItem[] = [];
   /** Lines further in than this belong to something hidden. */
   let hidden = Infinity, list: { indent: number; item: HeardItem } | null = null;
+  /** The last control or place, whose parts may follow it. */
+  let owner: HeardItem | null = null;
   const add = (role: string, name: string, more: Partial<HeardItem>) => {
     const item: HeardItem = { n: items.length + 1, ref: null, role, name: cutText(name, MOST_HEARD_NAME), acts: ACTS.has(role), ...more };
-    items.push(item);
+    if (items.length < MOST_HEARD) items.push(item); else items.at(-1)!.more = true;
     return item;
   };
   for (const raw of snapshot.split("\n")) {
@@ -65,6 +71,8 @@ export function heardOf(snapshot: string): HeardItem[] {
     // YAML puts a whole key in single quotes when the name in it needs them.
     const body = line[2]!.replace(/^'((?:[^']|'')*)'/, (_, inner: string) => inner.replace(/''/g, "'"));
     if (body.startsWith("/description:") && items.length) { const about = cutText(string(body.slice(13)), MOST_HEARD_NAME), last = items.at(-1)!; if (about) last.state = [last.state, `described as “${about}”`].filter(Boolean).join(", "); continue; }
+    if (body.startsWith("/heading:") && owner) { owner.heading = cutText(string(body.slice(9)), MOST_HEARD_NAME); continue; }
+    if (body === "/cut" && items.length) items.at(-1)!.more = true;
     if (body.startsWith("/")) continue;
     const head = HEAD.exec(body);
     if (!head) continue;
@@ -73,38 +81,42 @@ export function heardOf(snapshot: string): HeardItem[] {
     if (marks.has("aria-hidden")) { hidden = indent; continue; }
     const inside = string(head[4] ?? ""), given = head[2] ? string(head[2]) : "";
     if (role === "option" && list) { if ((list.item.options ??= []).length < MOST_OPTIONS && given) list.item.options.push(cutText(given, 80)); continue; }
-    if (items.length >= MOST_HEARD) break;
-    const holds = FIELDS.has(role) || LISTS.has(role) || role === "slider", name = given || (holds ? "" : inside), level = Number(marks.get("level")) || undefined;
-    const state = [...[...marks].map(([k, v]) => (Object.hasOwn(SAID, k) ? SAID[k]!(v) : null)), holds && inside ? `${LISTS.has(role) ? "set to" : "holds"} “${cutText(inside, MOST_HEARD_NAME)}”` : null].filter(Boolean).join(", ");
+    if (items.length >= MOST_HEARD) { items.at(-1)!.more = true; break; }
+    const holds = FIELDS.has(role) || LISTS.has(role) || role === "slider" || GAUGES.has(role), name = given || (holds ? "" : inside), level = Number(marks.get("level")) || undefined;
+    const state = [...[...marks].map(([k, v]) => (Object.hasOwn(SAID, k) ? SAID[k]!(v) : null)), GAUGES.has(role) && inside ? `at ${inside}` : null, holds && inside && !GAUGES.has(role) ? `${LISTS.has(role) ? "set to" : "holds"} “${cutText(inside, MOST_HEARD_NAME)}”` : null].filter(Boolean).join(", ");
     const more: Partial<HeardItem> = {
       ref: typeof marks.get("ref") === "string" ? (marks.get("ref") as string) : null, ...(level ? { level } : {}), ...(state ? { state } : {}),
-      ...(marks.has("active") ? { focused: true } : {}), ...(marks.has("target") ? { target: true } : {}), ...(marks.has("live") ? { live: true } : {}), ...(marks.has("own") ? { own: true } : {}),
+      ...(marks.has("active") ? { focused: true } : {}), ...(marks.has("target") ? { target: true } : {}), ...(marks.has("live") ? { live: true } : {}), ...(marks.has("own") ? { own: true } : {}), ...(marks.has("clickable") ? { acts: true } : {}),
     };
-    if (ACTS.has(role) || PLACES.has(role) || role === "img" || role === "heading" || (NAMED.has(role) && given)) {
-      const item = add(role, name, more);
+    if (ACTS.has(role) || PLACES.has(role) || role === "img" || role === "heading" || (NAMED.has(role) && given) || (role === "list" && marks.has("size")) || (GAUGES.has(role) && (given || inside))) {
+      const [first = "", ...rest] = parts(name), item = owner = add(role, first, more);
+      for (const t of rest.slice(0, MOST_PARTS - 1)) add("text", t, { ref: more.ref, ...(item.acts ? { acts: true, of: role, state: `same ${WORDS[role] ?? role}${marks.has("disabled") ? ", unavailable" : ""}` } : {}) });
       if (LISTS.has(role)) list = { indent, item };
       // A place's own words come after it.
-      if (!item.acts && given && inside && inside !== given && role !== "heading" && role !== "img") for (const t of parts(inside)) if (items.length < MOST_HEARD) add("text", t, { ref: more.ref });
-    } else for (const [n, t] of parts(inside).entries()) if (items.length < MOST_HEARD) add("text", t, n ? { ref: more.ref } : more);
+      if (!item.acts && !holds && given && inside && inside !== given && role !== "heading" && role !== "img") for (const t of parts(inside)) add("text", t, { ref: more.ref });
+    } else for (const [n, t] of parts(inside).entries()) add("text", t, n ? { ref: more.ref, ...(more.acts ? { acts: true, state: "clickable" } : {}) } : more);
   }
   return items;
 }
 
+/** The end of what is read isn't the end of the page, and nobody may be told it is. */
+const NO_FURTHER = "climbOS reads no further than this. The page goes on.";
 const sayItem = (i: HeardItem) => {
   const word = WORDS[i.role] ?? i.role, what = i.role === "text" ? "" : i.role === "heading" ? `heading${i.level ? ` level ${i.level}` : ""}` : `${word}${i.level && i.acts ? `, heading level ${i.level}` : ""}`;
-  const name = i.name ? `${what ? `${what} ` : ""}“${i.name}”` : `${what}${i.acts ? ", no name" : i.role === "img" ? ", no description" : i.role === "heading" ? ", empty" : ""}`;
+  const name = i.name ? `${what ? `${what} ` : ""}“${i.name}”` : `${what}${i.role === "img" ? ", no description" : i.role === "heading" ? ", empty" : i.acts || GAUGES.has(i.role) ? ", no name" : ""}`;
   return `${i.n} ${name}${i.state ? `, ${i.state}` : ""}`;
 };
 /** What is read out from item `from` on (0 is the first), with the page's headings, which a screen reader can list. */
 export function heardText(title: string, items: HeardItem[], from: number): string {
   const page = `Page: “${cutText(tidy(title), MOST_HEARD_NAME)}”.`;
   if (!items.length) return `${page} The screen reader finds nothing to read on this page.`;
-  const now = items.slice(from, from + HEARD_WINDOW), all = items.filter((i) => i.name && (i.role === "heading" || i.level)), next = all.findIndex((h) => h.n > from);
+  const now = items.slice(from, from + HEARD_WINDOW), all = items.filter((i) => i.name && (i.role === "heading" || i.level)), more = items.at(-1)!.more, next = all.findIndex((h) => h.n > from);
   const at = Math.max(0, Math.min(next < 0 ? all.length : next, all.length - MOST_HEADINGS)), headings = all.slice(at, at + MOST_HEADINGS);
   return [
-    `${page} ${items.length} item${items.length === 1 ? "" : "s"}${items.length >= MOST_HEARD ? " or more" : ""}; you are hearing ${from + 1} to ${from + now.length}.`,
-    ...(headings.length ? [`Headings: ${headings.map((h) => `${h.n} “${cutText(h.name, 80)}”`).join(", ")}`] : []),
+    `${page} ${items.length} item${items.length === 1 ? "" : "s"}${more ? " or more" : ""}; you are hearing ${from + 1} to ${from + now.length}.`,
+    ...(headings.length ? [`Headings: ${headings.map((h) => `${h.n} “${cutText(h.heading ?? h.name, 80)}”`).join(", ")}`] : []),
     ...now.map(sayItem),
+    ...(more && from + now.length >= items.length ? [NO_FURTHER] : []),
   ].join("\n");
 }
 
@@ -128,12 +140,19 @@ export const HEARD_STUDY: [RegExp, string][] = [
   [/^- Their eyes skip the places where ads usually sit, unless something there catches them\./m, "- They pass over what sounds like an ad, unless something in it catches them."],
   [/A picture or a first line has to earn the stop\./, "A first line has to earn the stop."],
   [/They read the name, the picture and the first line of the description, then glance at the latest posts\./, "They hear the name and the first line of the description, then skip through the latest posts."],
+  [/^- They flip\. /m, "- They skip ahead. "],
+  [/^- They scan /m, "- They listen for "],
+  [/ You can’t pinch to zoom here\.(?: On a small screen, “Larger” opens a page bigger\.)?/, ""],
+  [/ is only something to look at\./, " is only something to read."],
   [/They read the headline, the biggest numbers and whatever is in bold, and look at the pictures\./, "They hear the headline, then go from heading to heading."],
 ];
 export const heardStudy = (study: string) => HEARD_STUDY.reduce((s, [was, now]) => s.replace(was, () => now), study);
 
+/** What someone who was called away is told, without a screen in it. */
+export const heardAway = "Your phone rang and you were away for a few minutes. You're back, on the page you left.";
+
 /** What came of an action. `reading` is moving through what is read, which can't fail and presses nothing. */
-export type HeardDone = { note: string | null; reading?: boolean; /** The control that was pressed. */ pressed?: HeardItem; /** The screen once it had the focus. Its focus ring isn't something that happened. */ before?: Seen };
+export type HeardDone = { note: string | null; reading?: boolean; /** The control that was pressed. */ pressed?: HeardItem; /** The keyboard couldn't get to it. A screen reader's click still did. */ unreached?: boolean; /** The screen once it had the focus. Its focus ring isn't something that happened. */ before?: Seen };
 type Seen = { picture: Picture; y: number };
 const GONE = "That item isn't there any more. Here is the page as it reads now.", UNREACHED = "The keyboard can't reach that item, so nothing was";
 const TOGGLES = new Set(["checkbox", "radio", "switch"]);
@@ -179,19 +198,23 @@ export class Reader {
     if (ref) await this.b.reveal?.(ref);
     return { note: null, reading: true };
   }
-  /** Moves the keyboard's focus to an item. A note when it couldn't. */
+  /** Moves the keyboard's focus to an item someone wants to fill in, with a press first when it won't come by itself. A note when it couldn't. */
   private async reach(item: HeardItem | undefined, doing: string): Promise<string | null> {
     if (!item?.ref) return GONE;
     this.acted = item.ref;
-    const there = await this.b.focusOn!(item.ref);
+    let there = await this.b.focusOn!(item.ref);
+    if (there === null) { await this.b.pressOn!(item.ref, "enter"); there = await this.b.focusOn!(item.ref); }
     return there ? null : there === false ? GONE : `${UNREACHED} ${doing}.`;
   }
   private async press(item: HeardItem): Promise<HeardDone> {
-    const note = await this.reach(item, "pressed");
-    if (note) return { note };
+    if (!item.ref) return { note: GONE };
+    this.acted = item.ref;
+    const there = await this.b.focusOn!(item.ref);
+    if (there === false) return { note: GONE };
     const before = await this.seen?.();
-    await this.b.press(TOGGLES.has(item.role) ? "space" : "enter");
-    return { note: null, pressed: item, ...(before ? { before } : {}) };
+    // Out of the keyboard's reach is a fault of the page, but real screen readers click it all the same.
+    await this.b.pressOn!(item.ref, TOGGLES.has(item.of ?? item.role) ? "space" : "enter");
+    return { note: null, pressed: item, ...(there === null ? { unreached: true } : {}), ...(before ? { before } : {}) };
   }
   /** Does what they asked with a number. Null when the action needs none, such as going back. */
   async perform(act: Act): Promise<HeardDone | null> {
@@ -199,19 +222,25 @@ export class Reader {
     this.acted = null;
     switch (act.action) {
       case "hover": case "tab": return { note: "A screen reader doesn't do that. Use an item's number.", reading: true };
-      case "scroll_down": return end >= this.items.length ? { note: "That was the end of the page.", reading: true } : await this.read(end);
+      case "scroll_down": return end >= this.items.length ? { note: this.items.at(-1)?.more ? NO_FURTHER : "That was the end of the page.", reading: true } : await this.read(end);
       case "scroll_up": return this.from === 0 ? { note: "You are at the start of the page.", reading: true } : await this.read(Math.max(0, this.from - HEARD_WINDOW));
       case "click": {
         if (!item) return { note: GONE };
         if (!item.acts) return await this.read(act.count - 1);
         if (item.state?.split(", ").includes("unavailable")) return { note: "That item is unavailable, so nothing was pressed." };
         if (item.options?.length) return { note: `The list offers: ${item.options.join("; ")}. Use choose to pick one.` };
-        if (!FIELDS.has(item.role) && item.role !== "slider") return await this.press(item);
-        return { note: (await this.reach(item, "selected")) ?? "That field is selected. Use type to fill it in.", pressed: item };
+        const role = item.of ?? item.role;
+        if ((!FIELDS.has(role) && role !== "slider") || !item.ref) return await this.press(item);
+        this.acted = item.ref;
+        const there = await this.b.focusOn!(item.ref);
+        if (there === false) return { note: GONE };
+        if (there) return { note: role === "slider" ? "That slider is selected. Use type to give it a number." : "That field is selected. Use type to fill it in.", pressed: item };
+        await this.b.pressOn!(item.ref, "enter");
+        return { note: null, pressed: item, unreached: true };
       }
       case "type": {
         const note = await this.reach(item, "typed");
-        return { note: note ?? ((await this.b.type(act.text)) ? null : "That isn't a text field, so nothing was typed.") };
+        return { note: note ?? ((await this.b.type(act.text)) ? null : item?.role === "slider" ? "That slider didn't take that. It needs a number it can go to." : "That isn't a text field, so nothing was typed.") };
       }
       case "choose": {
         const want = tidy(act.text).toLowerCase(), offered = this.items.filter((i) => i.role === "option" || i.role === "radio");
