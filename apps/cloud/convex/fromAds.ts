@@ -34,7 +34,7 @@ export function webAddress(x: unknown): string {
 export const idOf = (x: string): string => (/^\d{1,20}$/.test(x) ? x : fail("invalid", "That isn’t an account or an ad climbOS can read."));
 
 /** Google's codes for an account that is closed or was never finished, and for climbOS's own project not being let in. */
-const CLOSED = ["CUSTOMER_NOT_ENABLED", "INCOMPLETE_SIGNUP"], OURS = ["PROJECT_DISABLED", "MISSING_TOS", "SERVICE_ACCESS_DENIED", "CLOUD_PROJECT_NOT_UNDER_ORGANIZATION"];
+const CLOSED = ["CUSTOMER_NOT_ENABLED", "INCOMPLETE_SIGNUP"], OURS = ["PROJECT_DISABLED", "MISSING_TOS", "SERVICE_ACCESS_DENIED", "CLOUD_PROJECT_NOT_UNDER_ORGANIZATION", "DEVELOPER_TOKEN_NOT_APPROVED", "DEVELOPER_TOKEN_PROHIBITED"];
 /** The answer's body, or the reason there is none in plain words: what to do when it won't pass, and to try again only when that may help. */
 export function read(provider: Provider, r: Asked): Bag {
   if (r.status >= 200 && r.status < 300 && r.json && typeof r.json === "object") return r.json as Bag;
@@ -44,6 +44,8 @@ export function read(provider: Provider, r: Asked): Bag {
   if (like(429)) fail("slow_down", said);
   if (code === "CLOUD_PROJECT_NOT_APPROVED_FOR_PRODUCTION") fail("not_approved", said);
   if (code === "NOT_ADS_USER") fail("no_ads", said);
+  if (code === "TWO_STEP_VERIFICATION_NOT_ENROLLED") fail("two_step", said);
+  if (code === "ORGANIZATION_NOT_APPROVED") fail("not_allowed", said);
   if (OURS.includes(code)) fail("not_approved", "Google isn’t letting climbOS read Google Ads right now. climbOS staff can fix it.");
   if (CLOSED.includes(code)) fail("closed", "That Google Ads account is closed or not active yet.");
   // Meta's codes for a missing permission can come with status 400.

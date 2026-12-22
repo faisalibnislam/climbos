@@ -177,33 +177,36 @@ const LETTER_TYPE = /^\s*(?:message\/|multipart\/digest|application\/(?:vnd\.ms-
 /** The same, wherever it stands: a part that is put together oddly is still found by its type. */
 const LETTER_LINE = /^content-type[ \t]*:\s*(?:message\/[\w.-]+|multipart\/digest)[ \t]*(?:;|\r?$)/im;
 
-type Read = { texts: { html: boolean; text: string }[]; inside: boolean };
-/** The words of an email, decoded, and whether another email is attached. `s` holds one byte a character. */
-function readParts(s: string, out: Read = { texts: [], inside: false }, depth = 0): Read {
+/** How much of one text is looked at, before it is decoded. An action has 64 MB for everything, so the rest is never decoded or copied. */
+const LOOKED_AT = 1_400_000, MOST_HEADERS = 256 * 1024;
+type Found = { /** Another email is attached. */ inside: boolean; /** One of its texts is what `see` looks for. */ seen: boolean; /** Its parts can't be told apart. */ odd: boolean };
+/** Goes through an email's parts, and shows `see` the start of each text, decoded, one at a time. `s` holds one byte a character. */
+function readParts(s: string, see: ((text: string, html: boolean) => boolean) | null, out: Found = { inside: false, seen: false, odd: false }, depth = 0): Found {
   const blank = /^\r*\n|\n\r*\n/.exec(s), end = blank ? blank.index + blank[0].length : s.length, headers = new Map<string, string>();
-  for (const line of s.slice(0, end).replace(/\r/g, "").replace(/\n[ \t]+/g, " ").split("\n")) { const h = /^([\w-]+)[ \t]*:(.*)$/.exec(line); if (h && !headers.has(h[1]!.toLowerCase())) headers.set(h[1]!.toLowerCase(), h[2]!); }
+  for (const line of s.slice(0, Math.min(end, MOST_HEADERS)).replace(/\r/g, "").replace(/\n[ \t]+/g, " ").split("\n")) { const h = /^([\w-]+)[ \t]*:(.*)$/.exec(line); if (h && !headers.has(h[1]!.toLowerCase())) headers.set(h[1]!.toLowerCase(), h[2]!); }
   const type = plainly(headers.get("content-type") ?? "text/plain").trim(), named = `${type}; ${plainly(headers.get("content-disposition") ?? "")}`;
   if (LETTER_TYPE.test(type) || LETTER_NAME.test(named)) out.inside = true;
   if (/^multipart\//i.test(type)) {
     const edge = /boundary\s*=\s*(?:"([^"]+)"|([^\s;"]+))/i.exec(headers.get("content-type")!), mark = `--${edge?.[1] ?? edge?.[2] ?? ""}`;
-    if (!edge || depth > 20) return out;
-    const starts: number[] = [];
-    for (let i = s.indexOf(mark, end); i >= 0; i = s.indexOf(mark, i + mark.length)) if (i === end || s[i - 1] === "\n") starts.push(i);
-    starts.forEach((from, n) => {
-      const line = s.indexOf("\n", from);
-      if (line >= 0 && s.slice(from + mark.length, from + mark.length + 2) !== "--") readParts(s.slice(line + 1, starts[n + 1] ?? s.length), out, depth + 1);
-    });
+    if (!edge || depth > 20) { out.odd = true; return out; }
+    const next = (from: number) => { let i = s.indexOf(mark, from); while (i > end && s[i - 1] !== "\n") i = s.indexOf(mark, i + mark.length); return i; };
+    for (let from = next(end); from >= 0;) {
+      const after = next(from + mark.length), line = s.indexOf("\n", from);
+      if (line >= 0 && s.slice(from + mark.length, from + mark.length + 2) !== "--") readParts(s.slice(line + 1, after < 0 ? s.length : after), see, out, depth + 1);
+      from = after;
+    }
     return out;
   }
-  if (!/^text\//i.test(type) || /^\s*attachment/i.test(headers.get("content-disposition") ?? "")) return out;
-  const how = (headers.get("content-transfer-encoding") ?? "").trim().toLowerCase(), body = s.slice(end);
-  let words = body;
-  if (how === "base64") { const x = body.replace(/[^A-Za-z0-9+/]/g, ""); try { words = atob(x.slice(0, x.length % 4 === 1 ? -1 : undefined)); } catch { return unread(); } }
-  else if (how === "quoted-printable") words = unquoted(body);
-  const bytes = Uint8Array.from(words, (c) => c.charCodeAt(0)), charset = /charset\s*=\s*"?([\w.:-]+)/i.exec(type)?.[1] ?? "utf-8";
+  if (!see || out.seen || !/^text\//i.test(type) || /^\s*attachment/i.test(headers.get("content-disposition") ?? "")) return out;
+  const how = (headers.get("content-transfer-encoding") ?? "").trim().toLowerCase(), start = s.slice(end, end + LOOKED_AT);
+  let words = start;
+  if (how === "base64") { const x = start.replace(/[^A-Za-z0-9+/]/g, ""); words = atob(x.slice(0, x.length - (x.length % 4 === 1 ? 1 : 0))); }
+  else if (how === "quoted-printable") words = unquoted(start);
+  const bytes = new Uint8Array(words.length), charset = /charset\s*=\s*"?([\w.:-]+)/i.exec(type)?.[1] ?? "utf-8";
+  for (let i = 0; i < words.length; i++) bytes[i] = words.charCodeAt(i);
   let text: string;
   try { text = new TextDecoder(charset).decode(bytes); } catch { text = new TextDecoder().decode(bytes); }
-  out.texts.push({ html: /^text\/html/i.test(type), text });
+  out.seen = see(text, /^text\/html/i.test(type));
   return out;
 }
 
@@ -212,45 +215,78 @@ const FORWARDED = "forwarded (?:message|by)|weitergeleiteten? nachricht|message 
 const ORIGINAL = "original message|(?:ursprüngliche|original)[ -]?nachricht|message d['’]origine|message original|mensaje original|messaggio originale|mensagem original|(?:oorspronkelijk|origineel) bericht|ursprungligt meddelande|(?:oprindelig|opprinnelig) (?:meddelelse|besked|melding)|alkuperäinen viesti|oryginalna wiadomość|wiadomość oryginalna|(?:orijinal|özgün) (?:ileti|mesaj)|元のメッセージ";
 /** "---- Forwarded message ----", or "Begin forwarded message:" on a line of its own. A plain sentence with the same words is neither. */
 const BANNER = new RegExp(`^[-_—–]{2,}\\s*(?:${FORWARDED}|${ORIGINAL})|^(?:\\S+ ){0,3}(?:${FORWARDED})(?: alkaa)?\\s*[:：]$`, "iu");
-/** From, date and subject on lines of their own, as Outlook writes them above a quoted email. */
-const BLOCK = [
-  "from|von|de|da|van|från|fra|lähettäjä|od|kimden|gönderen|差出人|送信者",
-  "sent|date|gesendet|datum|envoyé|inviato|data|enviad[oa](?: em)?|fecha|verzonden|skickat|sendt|dato|lähetetty|päivämäärä|päiväys|wysłano|tarih|gönderme tarihi|gönderildi|送信日時|日付|日時",
-  "subject|betreff|objet|oggetto|asunto|assunto|onderwerp|ämne|emne|aihe|temat|konu|件名",
-].map((names) => new RegExp(`^(?:${names})\\s*[:：]`, "iu"));
-const SAID = /(?:^|\s)(?:wrote|schrieb|écrit|scritto|escribió|escreveu|schreef|skrev|kirjoitti|napisał\S*|yazdı)(?=\s|[:：]|$)/iu, ADDRESS = /[<[](?:mailto:)?[^\s<>@[\]]+@[^\s<>@[\]]+[>\]]/, CLOCK = /(?:^|[^\d])\d{1,2}[:.h]\d\d(?!\d)/;
+/** The names at the start of the lines Outlook and Apple Mail write above a letter. "Sent" stands apart: trips, events and offers have a From, a Date and a Subject too. */
+const label = (names: string) => new RegExp(`^(?:${names})\\s*[:：]`, "iu");
+const FROM = label("from|von|de|da|van|från|fra|lähettäjä|od|kimden|gönderen|差出人|送信者"), SUBJECT = label("subject|betreff|objet|oggetto|asunto|assunto|onderwerp|ämne|emne|aihe|temat|konu|件名");
+const SENT = label("sent|gesendet|envoyé|inviato|enviad[oa](?: em| el)?|verzonden|skickat|sendt|lähetetty|wysłano|gönderildi|gönderme tarihi|送信日時"), DATE = label("date|datum|data|fecha|dato|päivämäärä|päiväys|tarih|日付|日時"), TO = label("to|an|à|a|para|aan|till|til|vastaanottaja|do|kime|宛先");
+/** Whether the lines from here on are such a block. Its list of recipients can be long. */
+function block(all: Line[], at: number): boolean {
+  if (!FROM.test(all[at]!.bare)) return false;
+  // A From with an address, a Sent line, or a To that doesn't follow From at once, as it does for a trip or a price.
+  let letter = /\S@\S/.test(all[at]!.bare), date = false, subject = false, to = false;
+  for (let k = 1; k <= (to ? 200 : 7) && at + k < all.length; k++) {
+    const line = all[at + k]!.bare;
+    if (SENT.test(line)) letter = date = true;
+    else if (DATE.test(line)) date = true;
+    else if (SUBJECT.test(line)) subject = true;
+    else if (TO.test(line)) { to = true; if (k > 1) letter = true; }
+    if (letter && date && subject) return true;
+  }
+  return false;
+}
+/** "wrote" in the languages where a name can follow it. In English it ends the line. */
+const SAID = /(?:^|\s)(?:schrieb|écrit|scritto|escribió|escreveu|schreef|skrev|kirjoitti|napisał\S*|yazdı)(?=\s|[:：]|$)/iu, WROTE = /\bwrote\b/i, WROTE_LAST = /\bwrote\s*[:：]$/i;
+const ADDRESS = /[<[](?:mailto:)?[^\s<>@[\]]+@[^\s<>@[\]]+[>\]]/, ADDRESS_LAST = /@[^\s<>@[\]]+[>\]]\s*[:：]$/, CLOCK = /(?:^|[^\d])\d{1,2}[:.h]\d\d(?!\d)/;
 /** How the line above an answer's quote starts: "On", or the date itself. */
 const OPENS = /^(?:(?:on|am|le|il|el|em|op|den|w dniu)\s|\d)/iu, DAY_IN = /\d|\b(?:mon|tue|wed|thu|fri|sat|sun)[a-z]*\b/i;
-/** Boxes mail programs put a quoted or forwarded email in. Gmail's own quote button makes a blockquote, which is only a quotation. */
-const BOXES = /<div\b[^<>]{0,500}?\b(?:class|id)\s*=\s*["']?[^"'<>]{0,200}?(?:gmail_quote|gmail_attr|moz-forward-container|moz-cite-prefix|divRplyFwdMsg|yahoo_quoted|protonmail_quote|OutlookMessageHeader)/i;
+/** Whether a line that ends in a colon says who wrote what follows, as mail programs do. `next`: a quoted line follows. `joined`: it was more than one line. */
+function names(line: string, next: boolean, joined: boolean): boolean {
+  const who = ADDRESS.test(line), when = CLOCK.test(line), opens = OPENS.test(line), said = SAID.test(line);
+  if (who && (said || WROTE.test(line))) return true;
+  // Without "wrote" in a language known here: a date in its first words and an address at its end. "Join on Tuesday at 14:30 with Anna <…>:" has only one.
+  if (who && when && ADDRESS_LAST.test(line) && (opens || /[\d,]|[^\x00-\x7f]/.test(line.replace(/\d{1,2}[:.h]\d\d/g, "").split(" ").slice(0, 3).join(" ")))) return true;
+  // Without an address: "On Tue, 1 Dec 2026, Alice wrote:", but not "On 5 January our founder wrote:".
+  if (!opens || !(said || (WROTE_LAST.test(line) && /,|\b\d{4}\b|\byou wrote/i.test(line) && !/\b(?:our|my)(?: \S+){1,2} wrote|\bwe wrote/i.test(line)))) return false;
+  return (next && DAY_IN.test(line)) || (when && !(joined && /[.!?] /.test(line.replace(/\b\S{1,4}\. /g, " "))));
+}
+/** Boxes mail programs put a quoted or forwarded email in. Gmail's own quote button makes a blockquote, which is only a quotation. An empty box holds nothing. */
+const BOXES = /<div\b[^<>]{0,500}?\b(?:class|id)\s*=\s*["']?[^"'<>]{0,200}?(?:gmail_quote|gmail_attr|moz-forward-container|moz-cite-prefix|divRplyFwdMsg|yahoo_quoted|protonmail_quote|OutlookMessageHeader)(?![^<>]*>\s*(?:<br\b[^<>]*>\s*)*<\/div>)/i;
 
+/** Without everything between these two. What never ends is left in, so nothing after it is overlooked. */
+function without(html: string, opens: string, closes: string): string {
+  const low = html.toLowerCase(), out: string[] = [];
+  let at = 0;
+  for (let from = low.indexOf(opens); from >= 0; from = low.indexOf(opens, at)) { const end = low.indexOf(closes, from); if (end < 0) break; out.push(html.slice(at, from)); at = end + closes.length; }
+  return at ? `${out.join(" ")} ${html.slice(at)}` : html;
+}
 function wordsOf(html: string, kept: boolean): string {
-  return (kept ? html : html.replace(/\s+/g, " ")).replace(/<!--[\s\S]*?-->|<(style|script|title)\b[\s\S]*?<\/\1\s*>/gi, " ").replace(/<blockquote\b[^<>]*>/gi, "\n> ").replace(/<(?:br|hr|\/?(?:div|p|tr|li|ul|ol|table|h[1-6]|pre|blockquote))\b[^<>]*>/gi, "\n").replace(/<\/?t[dh]\b[^<>]*>/gi, " ").replace(/<\/?[a-z][^<>]*>/gi, "")
+  const bare = [["<!--", "-->"], ["<style", "</style"], ["<script", "</script"], ["<title", "</title"]].reduce((x, [opens, closes]) => without(x, opens!, closes!), html);
+  return (kept ? bare : bare.replace(/\s+/g, " ")).replace(/<blockquote\b[^<>]*>/gi, "\n> ").replace(/<(?:br|hr|\/?(?:div|p|tr|li|ul|ol|table|h[1-6]|pre|blockquote))\b[^<>]*>/gi, "\n").replace(/<\/?t[dh]\b[^<>]*>/gi, " ").replace(/<\/?[a-z][^<>]*>/gi, "")
     .replace(/&#(x?)([0-9a-f]{1,6});/gi, (all, x: string, n: string) => { try { return String.fromCodePoint(parseInt(n, x ? 16 : 10)); } catch { return all; } })
     .replace(/&(nbsp|lt|gt|quot|apos|amp|[a-z]+);/gi, (all, n: string) => ({ nbsp: " ", lt: "<", gt: ">", quot: "\"", apos: "'", amp: "&" })[n.toLowerCase()] ?? LETTERS(all));
 }
 /** &eacute; and its like, which old mail programs write. */
 const LETTERS = (entity: string) => { const [, letter, mark] = /^&([a-z])(acute|grave|circ|uml|cedil|ring|tilde);$/i.exec(entity) ?? []; return letter ? (letter + { acute: "\u0301", grave: "\u0300", circ: "\u0302", uml: "\u0308", cedil: "\u0327", ring: "\u030a", tilde: "\u0303" }[mark!.toLowerCase()]!).normalize("NFC") : entity; };
 
+type Line = { quoted: boolean; bare: string };
 /** Whether these words hold an email that was forwarded or answered. `answer` is an email whose subject says that it answers one. */
 function quotes(text: string, answer: boolean): boolean {
-  const all = text.normalize("NFC").split("\n").map((raw) => { const line = cut(oneLine(raw), 400), bare = line.replace(/^[>|*\s]+/, "").replace(/\*/g, ""); return { quoted: line.startsWith(">"), bare }; }).filter((x) => x.bare || x.quoted);
+  const all: Line[] = [];
+  for (const raw of text.normalize("NFC").split("\n")) {
+    const line = cut(oneLine(raw.slice(0, 2000)), 400), quoted = line.startsWith(">");
+    if (line) all.push({ quoted, bare: line.replace(/^[>|*\s]+/, "").replace(/\*/g, "") });
+  }
   return all.some(({ bare, quoted }, i) => {
-    if (BANNER.test(bare)) return true;
-    if (BLOCK[0]!.test(bare)) { const near = all.slice(i + 1, i + 8); if (BLOCK.slice(1).every((b) => near.some((x) => b.test(x.bare)))) return true; }
-    if (quoted || !/[:：]$/.test(bare)) return false;
-    const next = all[i + 1]?.quoted === true;
-    if (answer && next) return true;
+    if ((answer && quoted) || BANNER.test(bare) || block(all, i)) return true;
     // A mail program breaks a long line in two or three.
-    return [0, 1, 2].some((n) => {
+    return /[:：]$/.test(bare) && [0, 1, 2].some((n) => {
       if (n > i) return false;
-      const line = all.slice(i - n, i + 1).map((x) => x.bare).join(" "), said = SAID.test(line), who = ADDRESS.test(line), when = CLOCK.test(line);
-      if (n && !OPENS.test(line)) return false;
-      return line.length <= 400 && ((who && when) || (said && (who || (when && OPENS.test(line) && (n === 0 || !/[.!?] /.test(line.replace(/\b\S{1,4}\. /g, " ")))))) || (next && said && OPENS.test(line) && DAY_IN.test(line)));
+      const line = all.slice(i - n, i + 1).map((x) => x.bare).join(" ");
+      return (n === 0 || OPENS.test(line)) && line.length <= 400 && names(line, all[i + 1]?.quoted === true, n > 0);
     });
   });
 }
-const holdsAnother = (texts: Read["texts"], answer: boolean) => texts.some(({ html, text }) => (html ? BOXES.test(text) || quotes(wordsOf(text, false), answer) || quotes(wordsOf(text, true), answer) : quotes(text, answer)));
+const holdsAnother = (text: string, html: boolean, answer: boolean) => (html ? BOXES.test(text) || quotes(wordsOf(text, false), answer) || quotes(wordsOf(text, true), answer) : quotes(text, answer));
 const ANSWER = /^\s*(?:\[[^\]]{0,60}\]\s*)*(?:re|aw|antw|sv|vs|odp|res|ynt)(?:\[\d{1,3}\])?\s*[:：]/i;
 
 type Picked = { id: string; name: string; /** See `mayTake`. */ fresh: boolean; /** Its subject says that it answers another. */ answer: boolean };
@@ -275,9 +311,13 @@ async function bytesOf(ask: Asker, { id, fresh, answer }: Picked): Promise<Uint8
   let bytes: Uint8Array;
   try { bytes = fromB64(raw); } catch { return unread(); }
   tooBig(bytes.length);
-  const all = binary(bytes), { texts, inside } = readParts(all);
-  if (inside || LETTER_LINE.test(all)) fail("forbidden", "That email has another email attached, so it can’t be imported.");
-  if (fresh && holdsAnother(texts, answer)) fail("forbidden", "That email seems to hold someone else’s email, forwarded or quoted, so it can’t be imported. Put only your own words in a new draft and pick that.");
+  const all = binary(bytes);
+  let found: Found;
+  // Someone's own text can be too odd for this. That is said, and never passed over.
+  try { found = readParts(all, fresh ? (text, html) => holdsAnother(text, html, answer) : null); } catch { found = { inside: false, seen: false, odd: true }; }
+  if (found.inside || LETTER_LINE.test(all)) fail("forbidden", "That email has another email attached, so it can’t be imported.");
+  if (found.seen) fail("forbidden", "That email seems to hold someone else’s email, forwarded or quoted, so it can’t be imported. Put only your own words in a new draft and pick that. If it’s all yours, save it as an .eml file and upload it.");
+  if (fresh && found.odd) fail("unreadable", "That email couldn’t be read well enough to import it. Save it as an .eml file and upload it.");
   return stripEmail(bytes);
 }
 export async function takeMail(ask: Asker, own: string, box: Box, id: string): Promise<{ name: string; bytes: Uint8Array }> {

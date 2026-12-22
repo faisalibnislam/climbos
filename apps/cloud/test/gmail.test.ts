@@ -13,7 +13,7 @@ import { seedConnection } from "./seed-connection";
 const OWN = "owner@example.test", ALICE = "alice@customer.test";
 const REFUSED = { code: "forbidden", message: "That email can’t be imported. climbOS imports your own drafts and sent emails, and newsletters. If this is one, save it as an .eml file and upload it." };
 const GROUP = { code: "forbidden", message: "That email came through a group, so climbOS can’t tell whether it’s a newsletter or a letter. If it’s a newsletter, save it as an .eml file and upload it." };
-const QUOTED = { code: "forbidden", message: "That email seems to hold someone else’s email, forwarded or quoted, so it can’t be imported. Put only your own words in a new draft and pick that." };
+const QUOTED = { code: "forbidden", message: "That email seems to hold someone else’s email, forwarded or quoted, so it can’t be imported. Put only your own words in a new draft and pick that. If it’s all yours, save it as an .eml file and upload it." };
 const ATTACHED = { code: "forbidden", message: "That email has another email attached, so it can’t be imported." };
 beforeEach(begin);
 afterEach(() => {
@@ -208,6 +208,65 @@ describe("the mailbox rule", () => {
     for (const [who, words] of PASSED) for (const label of ["SENT", "DRAFT"]) {
       const [headers, body] = make(words), { by } = box(mail("a1", [label], HOUR, headers, { body: body.replace(/(?<!\r)\n/g, "\r\n") }));
       expect([who, await problem(takeMail(by, OWN, label === "SENT" ? "sent" : "drafts", "a1"))]).toEqual([who, QUOTED]);
+    }
+  });
+  const H = { "Content-Type": "text/html; charset=utf-8" };
+  test("letters a second look found: a quoted “On … wrote:” line, a long To list, bare quoted lines under Re:", async () => {
+    const letters: [name: string, body: string, headers?: Record<string, string>][] = [
+      ["Apple reply", `Yes\n\n> On 1 Dec 2026, at 10:00, Alice <${ALICE}> wrote:\n> \n> ${LETTER}`], ["Apple reply, name only", `Yes\n\n> On 1 Dec 2026, at 10:00, Alice Archer wrote:\n> \n> ${LETTER}`],
+      ["iPhone", `Yes<br><br><blockquote type="cite">On 1 Dec 2026, at 10:00, Alice &lt;${ALICE}&gt; wrote:<br><br></blockquote><blockquote type="cite"><div>${LETTER}</div></blockquote>`, H],
+      ["Mac", `Yes<br><div><blockquote type="cite"><div>On 1 Dec 2026, at 10:00, Alice &lt;${ALICE}&gt; wrote:</div><br><div>${LETTER}</div></blockquote></div>`, H],
+      ["Outlook with a long To list", `From: Alice <${ALICE}>\nSent: Tuesday\nTo: ${Array.from({ length: 40 }, (_, i) => `P${i} <p${i}@c.test>;`).join("\n ")}\nCc: Z\nImportance: High\nSubject: Ill\n\n${LETTER}`],
+      ["Outlook with a long To list, HTML", `<p><b>From:</b> Alice<br><b>Sent:</b> Tuesday<br><b>To:</b> ${Array.from({ length: 40 }, (_, i) => `P${i};<br>`).join("")}<b>Subject:</b> Ill</p><p>${LETTER}</p>`, H],
+      ["Apple forward without its first line", `> From: Alice <${ALICE}>\n> Subject: Ill\n> Date: 1 December 2026 at 10:00:00 GMT\n> To: O\n> \n> ${LETTER}`],
+      ["Re: with bare lines", `Yes\n\n> ${LETTER}\n> Bye`, { Subject: "Re: Hello" }], ["Re: with a bare box", `Yes<blockquote><div>${LETTER}</div></blockquote>`, { ...H, Subject: "RE: Hello" }],
+      ["German Gmail", `Ja\n\nAm Di., 1. Dez. 2026 um 10:00 Uhr schrieb Alice <${ALICE}>:\n\n> ${LETTER}`], ["Yahoo", `Yes\n\n    On Tuesday, December 1, 2026 at 10:00:00 AM GMT, Alice <${ALICE}> wrote:  \n \n ${LETTER}`],
+      ["Thunderbird", `Yes\n\nOn 01/12/2026 10:00, Alice Archer wrote:\n> ${LETTER}`], ["Russian", `Да\n\nвт, 1 дек. 2026 г. в 10:00, Alice <${ALICE}>:\n\n> ${LETTER}`], ["Spark", `Yes\nOn 1 Dec 2026 at 10:00 +0100, Alice <${ALICE}>, wrote:\n> ${LETTER}`],
+      ["the name first", `Yes\n\nAlice Archer <${ALICE}> wrote on Tue:\n\n${LETTER}`], ["you wrote", `On Monday you wrote:\n> ${LETTER}`],
+      ["Apple forward, name only", `> From: Alice Archer\n> Subject: Ill\n> Date: 1 December 2026 at 10:00:00 GMT\n> To: O\n> \n> ${LETTER}`], ["Outlook, name only and no To", `From: Alice Archer\nSent: Tuesday\nSubject: Ill\n\n${LETTER}`],
+    ];
+    for (const [who, body, headers = {}] of letters) expect([who, await problem(takeMail(box(mail("a1", ["SENT"], HOUR, headers, { body: body.replace(/\n/g, "\r\n") })).by, OWN, "sent", "a1"))]).toEqual([who, QUOTED]);
+  });
+  test("the reviewer's everyday emails", async () => {
+    const ok: [body: string, html?: true][] = [
+      ["Hi Sam,\n\n\"They cut our costs by 30%.\"\n— Jane Miller, Acme\n\nWorth a call?"], ["Hi Sam,\n\nJane at Acme wrote:\n\"Best boots we have had.\"\n\nWorth a call?"], ["Hi Sam,\n\nJane at Acme wrote:\n> Best boots we have had.\n\nWorth a call?"],
+      ["Hi Sam,\n\nLast week Jane wrote:\n> Best boots we have had.\n\nWorth a call?"], ["Hi Sam,\n\nOn your blog you wrote:\n> Hiring is the hardest part of 2026.\n\nI agree."], ["Hi Sam,\n\nOn Monday you wrote on LinkedIn:\n> Hiring is hard.\n\nI agree."],
+      ["Hi Sam,\n\nOn 3 December you wrote on LinkedIn:\n\"Hiring is hard.\"\n\nI agree."], ["Hi,\n\nIn 2024, Forbes wrote:\n> The best boots.\n"], ["Winter boots\nFrom: $49\nTo: $120\n\nShop now"], ["Your trip\nFrom: London\nTo: Paris\nDate: 5 January\nSubject: to change\n"],
+      ["You are invited\nFrom: 6pm\nDate: 5 January\nWhere: Our shop\n"], ["Speaker slot\nDate: 5 January\nSubject: Hiring in 2027\nFrom: 14:00 to 15:00\n"], ["Webinar\nFrom: 14:00\nDate: 5 January\nSubject: Hiring in 2027\n\nJoin us"], ["From our kitchen to yours\n\nDate night? Subject to stock."],
+      ["Know someone who'd like this? Forward this email to a friend.\nForwarded this email? Subscribe here."], ["Was this a forwarded message? Subscribe here:\nhttps://a.test"], ["Our opening times on Monday 10:00 to 18:00, write to <shop@a.test>:\nMon to Fri"],
+      ["Join on Tuesday 5 January at 14:30 with Anna <anna@a.test>:\nhttps://meet.test/1"], ["Q: What wrote you off?\nA: Nothing.\n\nAnna: I wrote it at 10:30.\nBen: Sure."], ["On 5 January at 10:30 our founder wrote:\nWe are moving."], ["Three things:\n> Cheaper\n> Faster\n> Better\n"],
+      ["<p>Hi</p><p>Jane wrote:</p><blockquote>Best boots</blockquote><p>Call?</p>", true], ["<table><tr><td>From:</td><td>$49</td></tr><tr><td>To:</td><td>$90</td></tr></table>", true], ["<table><tr><td>From:</td><td>London</td></tr><tr><td>Date:</td><td>5 Jan</td></tr><tr><td>Subject:</td><td>Trip</td></tr></table>", true],
+      ["Angebot\nVon: 49 €\nDatum: 5. Januar\nIhr Team"], ["Stay true to the original message.\n\n--- Our story ---\nHi"], ["-- Original recipe --\n1 egg"], ["Best,\nAnna\n--\nAnna <anna@a.test>\nOpen 9:00 to 17:00"], ["Your calls today are with Anna <anna@a.test> at 10:30 and Ben:\n- demo"],
+      ['<div dir="ltr">Hi<div class="gmail_signature">Anna</div></div>', true], ['<div>Hi</div><blockquote class="gmail_quote">Best boots</blockquote>', true], ['<div dir="ltr">Hi<br></div><div class="gmail_quote_container"></div>', true],
+    ];
+    expect(ok).toHaveLength(32);
+    const more: typeof ok = [["On Monday from 10:00 you can reach Anna <anna@a.test> at the shop:\nCome by"], ["On 5 January 2026 at 10:30 our founder wrote:\nWe are moving."], ["On 5 January at 10:30 Jane wrote:\nWe are moving."]];
+    for (const [words, html] of [...ok, ...more]) for (const how of ["8bit", "base64", "quoted-printable"]) {
+      const crlf = words.replace(/\n/g, "\r\n"), body = how === "base64" ? b64(crlf) : how === "8bit" ? crlf : qp(words);
+      const { by } = box(mail("a1", ["SENT"], HOUR, { "Content-Type": `text/${html ? "html" : "plain"}; charset=utf-8`, "Content-Transfer-Encoding": how }, { body }));
+      expect([how, words, (await problem(takeMail(by, OWN, "sent", "a1"))).message]).toEqual([how, words, ""]);
+    }
+    // The 33rd can't be told from an answer that quotes a letter, so it is refused.
+    expect(await problem(takeMail(box(mail("a1", ["SENT"], HOUR, { Subject: "Re: Hello" }, { body: "Three things:\r\n> Cheaper\r\n> Faster\r\n" })).by, OWN, "sent", "a1"))).toEqual(QUOTED);
+  });
+  test("a very long text is looked at from its start, and one made to be slow isn't", async () => {
+    const take = (body: string, headers: Record<string, string> = H) => problem(takeMail(box(mail("a1", ["SENT"], HOUR, headers, { body, size: 1 })).by, OWN, "sent", "a1"));
+    const long = "<p>Our boots are warm and dry, whatever the weather does.</p>\r\n".repeat(150_000), start = Date.now();
+    expect((await take(long)).code).toBe("ok");
+    expect(await take(`<p>-----Original Message-----</p>${long}`)).toEqual(QUOTED);
+    expect(await take(b64(`-----Original Message-----\n${"Words and more words.\n".repeat(90_000)}`), { "Content-Type": "text/plain", "Content-Transfer-Encoding": "base64" })).toEqual(QUOTED);
+    // Only the start is decoded for this, so an action never runs out of memory. What stands after about 1 MB isn't seen.
+    expect((await take(`${long.slice(0, 2_000_000)}<p>-----Original Message-----</p>`)).code).toBe("ok");
+    for (const odd of ["<!-- ", "<style ", "<style>", "<div ", "<", "&#1;", "<div class="]) expect((await take(odd.repeat(200_000))).code).toBe("ok");
+    expect(Date.now() - start).toBeLessThan(15_000);
+  }, 30_000);
+  test("what stands after a comment that never ends is still looked at", async () => {
+    expect(await problem(takeMail(box(mail("a1", ["SENT"], HOUR, H, { body: "<!-- <style><p>-----Original Message-----</p>" })).by, OWN, "sent", "a1"))).toEqual(QUOTED);
+  });
+  test("an email whose parts can't be read says so", async () => {
+    const deep = Array.from({ length: 30 }, (_, i) => `--b${i}.\r\nContent-Type: multipart/mixed; boundary=b${i + 1}.\r\n\r\n`).join("");
+    for (const [type, body] of [["multipart/mixed; boundary=b0.", deep], ["multipart/mixed", "Words"]]) {
+      expect(await problem(takeMail(box(mail("a1", ["SENT"], HOUR, { "Content-Type": type! }, { body: body! })).by, OWN, "sent", "a1"))).toEqual({ code: "unreadable", message: "That email couldn’t be read well enough to import it. Save it as an .eml file and upload it." });
     }
   });
   test("what mail programs put around a quote, and a new Re: that quotes", async () => {

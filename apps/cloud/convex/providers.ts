@@ -168,8 +168,8 @@ export const codeOf = (json: unknown): string => {
   return /^[\w.]{1,60}$/.test(text) && !/^(ya29\.|EAA|GOCSPX)/.test(text) ? text : "";
 };
 
-/** Google Ads may give these as a 401, though they are about the account and not the token: the login has no Google Ads, or no account has that number. */
-const NOT_THE_TOKEN = ["NOT_ADS_USER", "CUSTOMER_NOT_FOUND"];
+/** Google Ads may give these as a 401, though they are about the account and not the token: the login has no Google Ads, no account has that number, or the person or their organization has something to switch on first. */
+const NOT_THE_TOKEN = ["NOT_ADS_USER", "CUSTOMER_NOT_FOUND", "TWO_STEP_VERIFICATION_NOT_ENROLLED", "ORGANIZATION_NOT_APPROVED"];
 /** Whether a provider refused the token itself, which ends the connection. */
 export const tokenRefused = (provider: Provider, status: number, code: string): boolean => (status === 401 && !NOT_THE_TOKEN.includes(code)) || (provider === "meta" && code === "190");
 
@@ -179,6 +179,8 @@ export const sentence = (provider: Provider, status: number, code: string): stri
   const meta = provider === "meta";
   if (code === "CLOUD_PROJECT_NOT_APPROVED_FOR_PRODUCTION") return "Google hasn’t approved climbOS to read real Google Ads accounts yet. climbOS staff can apply for it.";
   if (code === "NOT_ADS_USER") return "That Google account has no Google Ads. Connect the Google account you open Google Ads with.";
+  if (code === "TWO_STEP_VERIFICATION_NOT_ENROLLED") return "Google Ads opens only for accounts with 2-Step Verification. Turn it on for that Google account, then try again.";
+  if (code === "ORGANIZATION_NOT_APPROVED") return "The organization behind that Google account hasn’t allowed climbOS. Ask its Google admin to allow it, then try again.";
   // Meta says a token has ended with its code 190, often with status 400.
   if (status === 401 || code === "invalid_grant" || (meta && code === "190")) return "This account’s connection has ended. An owner or admin can connect it again in Settings.";
   if (status === 429 || (meta && META_BUSY.has(code))) return "That account has answered too many requests for now. Try again in a few minutes.";

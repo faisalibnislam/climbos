@@ -97,10 +97,13 @@ describe("a refusal that won't pass", () => {
   const no = (code: string, status = 403, kind = "authorizationError") => reply({ error: { code: status, status: "X", details: [{ errors: [{ errorCode: { [kind]: code } }] }] } }, status);
   const CLOSED = { code: "closed", message: "That Google Ads account is closed or not active yet." }, DENIED = { code: "no_access", message: "This connection can’t open that account. Pick another account, or connect again as someone who can." };
   const LOST = { code: "not_found", message: "That ad account isn’t there any more. Pick another one." }, OURS = { code: "not_approved", message: "Google isn’t letting climbOS read Google Ads right now. climbOS staff can fix it." };
+  const TWO_STEP = { code: "two_step", message: "Google Ads opens only for accounts with 2-Step Verification. Turn it on for that Google account, then try again." };
+  const BLOCKED = { code: "not_allowed", message: "The organization behind that Google account hasn’t allowed climbOS. Ask its Google admin to allow it, then try again." };
   test("says what is true and what to do, in the list and for the numbers", async () => {
     const cases: [() => Response, object][] = [
       [() => no("USER_PERMISSION_DENIED"), DENIED], [() => reply({}, 403), DENIED], [() => no("CUSTOMER_NOT_ENABLED"), CLOSED], [() => no("INCOMPLETE_SIGNUP"), CLOSED],
       [() => no("CUSTOMER_NOT_FOUND", 401, "authenticationError"), LOST], [() => no("PROJECT_DISABLED"), OURS],
+      [() => no("DEVELOPER_TOKEN_NOT_APPROVED"), OURS], [() => no("DEVELOPER_TOKEN_PROHIBITED"), OURS], [() => no("TWO_STEP_VERIFICATION_NOT_ENROLLED", 401, "authenticationError"), TWO_STEP], [() => no("ORGANIZATION_NOT_APPROVED", 401, "authenticationError"), BLOCKED],
     ];
     for (const [answer, said] of cases) {
       answers(answer(), answer());
@@ -251,6 +254,11 @@ describe("through a connection", () => {
     answers(no("CUSTOMER_NOT_FOUND"));
     expect((await problem(t.action(internal.googleAds.ads, { ...at, account: "1" }))).code).toBe("not_found");
     expect((await t.run((c) => c.db.get(id)))!.ended).toBeUndefined();
+    for (const code of ["TWO_STEP_VERIFICATION_NOT_ENROLLED", "ORGANIZATION_NOT_APPROVED"]) {
+      answers(no(code));
+      expect((await problem(t.action(internal.googleAds.accounts, at))).message).toMatch(/then try again\.$/);
+      expect((await t.run((c) => c.db.get(id)))!.ended).toBeUndefined();
+    }
     answers(no("OAUTH_TOKEN_REVOKED"));
     expect((await problem(t.action(internal.googleAds.accounts, at))).code).toBe("ended");
     expect((await t.run((c) => c.db.get(id)))!.ended).toMatchObject({ why: "refused" });
