@@ -146,7 +146,7 @@ describe("a file made to fill the memory", () => {
   test("200,000 slides under one endless name are counted, not carried", async () => {
     const main = `<p:presentation xmlns:p="p" xmlns:r="${ORDER}"><p:sldIdLst>${'<p:sldId r:id="r"/>'.repeat(200_000)}</p:sldIdLst></p:presentation>`;
     const { doc, megabytes } = await grown(zipOf([part("ppt/presentation.xml", main), part("ppt/_rels/presentation.xml.rels", rels([["r", LONG]]))]));
-    expect([doc.sheets.length, doc.total, doc.trimmed]).toEqual([30, 200_000, true]);
+    expect([doc.sheets.length, doc.total, doc.unread?.length]).toEqual([30, 200_000, 30]);
     expect(megabytes).toBeLessThan(200);
   }, 60_000);
   test("a picture's description is cut by whole characters, however many pictures share it", async () => {
@@ -160,7 +160,7 @@ describe("a file made to fill the memory", () => {
     const wide = grid(Array.from({ length: 40 }, () => Array.from({ length: 8 }, () => "漢".repeat(2000))));
     const { doc, megabytes } = await grown(pptx([{ xml: slide(wide.repeat(8)) }, { xml: slide(title("After")) }]));
     expect(doc.sheets).toEqual([{ title: "", blocks: [] }, { title: "After", blocks: [{ t: "h", level: 1, text: "After" }] }]);
-    expect(doc.trimmed).toBe(true);
+    expect(doc.unread).toEqual([1]);
     expect(megabytes).toBeLessThan(200);
   }, 60_000);
   test("a Word paragraph of 200,000 pictures, in a table or not, ends early", async () => {
@@ -199,13 +199,23 @@ describe("a file with more than a test can show", () => {
     expect(await trimmed(pptx([{ xml: slide(shape(para("é".repeat(2000)))) }]))).toBeUndefined();
     expect(await trimmed(pptx([{ xml: slide(shape(para("é".repeat(2001)))) }]))).toBe(true);
   });
-  test("says so for a slide that couldn't be read, and for a table's rows and cells", async () => {
+  test("says so for a table's rows and cells", async () => {
     const rows = (n: number, cells = 2) => Array.from({ length: n }, () => Array.from({ length: cells }, () => "a"));
-    expect(await trimmed(pptx([{ xml: slide(title("One")) }, { xml: "<p:sld" }]))).toBe(true);
     expect([await trimmed(pptx([{ xml: slide(grid(rows(40, 8))) }])), await trimmed(pptx([{ xml: slide(grid(rows(41))) }])), await trimmed(pptx([{ xml: slide(grid(rows(2, 9))) }]))]).toEqual([undefined, true, true]);
     expect([await trimmed(docx(wtable(rows(40, 8))), "a.docx"), await trimmed(docx(wtable(rows(41))), "a.docx"), await trimmed(docx(wtable(rows(2, 9))), "a.docx")]).toEqual([undefined, true, true]);
     // The pages that are shown are whole. The long table is on one that isn't.
     expect(await trimmed(docx(Array.from({ length: 200 }, () => wp("a ".repeat(98))).join("") + wtable(rows(41))), "a.docx")).toBeUndefined();
+  });
+  test("names a slide that couldn't be read, apart from what was too long, all the way to the check", async () => {
+    const bytes = pptx([{ xml: slide(title("One")) }, { xml: "<p:sld" }]), { doc } = await officeParts(bytes, "a.pptx", engine);
+    expect([doc.unread, doc.trimmed, doc.sheets.length]).toEqual([[2], undefined, 2]);
+    const deck: Subject = { type: "deck", title: "Deck", files: [{ name: "a.pptx", mime: PPTX, size: 1, asset: "a" }], fields: {} }, checks = docChecks(deck, docFacts(deck, await subjectFiles(deck, async () => bytes, { engine }))!);
+    expect(checks.find((c) => c.id === "unread")?.detail).toBe("Slide 2 couldn’t be read, so people saw it empty.");
+    expect(checks.some((c) => c.id === "trimmed")).toBe(false);
+  });
+  test("asks for a damaged picture to be uploaded again", async () => {
+    const skim: Subject = { type: "onePager", title: "One", files: [{ name: "a.png", mime: "image/png", size: 1, asset: "a" }], fields: {} };
+    for (const bytes of [new Uint8Array([137, 80, 78, 71]), null]) await expect(subjectFiles(skim, async () => bytes, { engine })).rejects.toThrow("This picture couldn’t be read. Upload it again and start a new test.");
   });
   test("carries it to the report, which then doesn't say that all of it was shown", async () => {
     const deck: Subject = { type: "deck", title: "Deck", files: [{ name: "a.pptx", mime: PPTX, size: 1, asset: "a" }], fields: {} };

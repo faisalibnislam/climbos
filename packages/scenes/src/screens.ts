@@ -34,7 +34,7 @@ export function screensScene(subject: Subject, files: SceneFile[], device: Devic
     const n = i + 1, src = `/f/s/${n}`, next = n < last ? at(n + 1) : SCREENS.end, under = `<footer class="under"><span>Screen ${n} of ${last}</span>${n > 1 ? `<a href="${at(n - 1)}">Back</a>` : ""}</footer>`;
     if (!file) return doc(missingScreen(n), css, `<main class="done"><p>${missingScreen(n)}. That is a fault of this study, not of the design.</p><a class="btn" href="${next}">Next screen</a></main>${under}`);
     out.set(src, file);
-    return doc(title, css, `<main><a class="screen" href="${next}"><img src="${src}" alt="Screen ${n}"></a></main>${under}`);
+    return doc(title, css, `<main><a class="screen" href="${next}"><img decoding="sync" src="${src}" alt="Screen ${n}"></a></main>${under}`);
   });
   pages.slice(1).forEach((html, i) => out.set(at(i + 2), pageFile(html)));
   out.set(SCREENS.end, pageFile(doc(title, css, `<main class="done"><p>That was the last screen of this design.</p><a class="btn" href="${at(last)}">Back</a></main>`)));

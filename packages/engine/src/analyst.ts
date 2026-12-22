@@ -3,7 +3,7 @@ import { spreadTraits } from "./spread.ts";
 import { LOOKS, withFaces, type Look } from "./faces.ts";
 import { type Block, type Brain, type Job, cutOff, declined, replyText, unreadable } from "./claude.ts";
 import { array, boolean, choice, integer, object, problem, string, type Schema } from "./schema.ts";
-import { completed, type Analysis, type Audit, type Effort, type Finding, type FindingArea, type Leaning, type Media, type Need, type Part, type Persona, type Run, type Setup, type Severity, type Site, type Subject, type Visit, type Work, BUYS, COMPANY_SIZES, ids, hostOf, INBOXES, NETWORKS, patienceBand, skillBand, title, TRAITS, webAddress, WORK_LEVELS } from "./types.ts";
+import { completed, type Analysis, type Audit, type Effort, type Finding, type FindingArea, type Leaning, type Media, type Need, type Part, type Persona, type Run, type Setup, type Severity, type Site, type Step, type Subject, type Visit, type Work, BUYS, COMPANY_SIZES, ids, hostOf, INBOXES, NETWORKS, patienceBand, skillBand, title, TRAITS, webAddress, WORK_LEVELS } from "./types.ts";
 import { imageBlock, textBlock } from "./visitor.ts";
 import { cutText } from "./post.ts";
 import { USUAL_PAGES } from "./audit.ts";
@@ -15,11 +15,11 @@ import { inboxActs, scenePath, stepBefore, type InboxActs } from "./inbox.ts";
 import { adActs, adShown, judged, namedTo, neverReached, noticedAd, SERP, unnoticed, type AdActs, type Shown } from "./ad.ts";
 import { didLine } from "./social.ts";
 import { readDoc, readJob } from "./doc.ts";
-import { cutNote, docLine, stoppedByLimit, trimNote } from "./docActs.ts";
+import { cutNote, docLine, onlyNumberShared, stoppedByLimit, trimNote, unreadNote } from "./docActs.ts";
 import { answerSummary, moreLine, outOfPatience, seriesSummary } from "./moreActs.ts";
 import { exchangesOf, mentions, piecesOf, readAsk, readSeries, readSupport, rulesOf } from "./more.ts";
 import { languages } from "./language.ts";
-import { scenePage } from "./pages.ts";
+import { pageTold, scenePage } from "./pages.ts";
 import { panelLine, rememberedLine } from "./panel.ts";
 
 const USES = { feed: "scroll social feeds", article: "read articles online", profile: "look up profiles", screens: "try out designs", slides: "read decks they are sent", paper: "read proposals and short documents", board: "look for jobs", shelf: "look for apps" } as const;
@@ -50,7 +50,7 @@ function ground(kind: Kind, subject?: Subject): string {
   if (kind.scene === "shelf") return `- Every button of the ${it} ends on a page the study made, so stopping or going back afterwards isn't a problem. Passing over it is normal. Findings are about the ${it} under test only.\n${missed}- Never forecast installs, views or ratings.\n`;
   if (kind.type === "aiAnswer") return `${missed}- Not being named, and not being picked, are both normal results.\n`;
   if (kind.scene === "profile") return `- The study made the page around the profile and the pages its buttons end on. Don't report problems with them. Following, writing and opening the link all end there, so stopping or going back afterwards isn't a problem. Findings are about the profile's own words, pictures and posts.\n${forecast}`;
-  if (subject && kind.live?.(subject)) return "- A design tool shows the design, from a share link. The tool's own bar, buttons, messages and offers to sign in, and the time it takes to load, aren't part of the design. Don't report problems with them. A button the study stopped, such as one for a comment or a sign-in, isn't a problem. Findings are about the design itself.\n";
+  if (subject && kind.live?.(subject)) return "- A design tool shows the design, from a share link. The tool's own bar, buttons, messages and offers to sign in, and the time it takes to load, aren't part of the design. Don't report problems with them. A button that would sign in, sign up, pay, comment or send something is stopped by the study, on the design's own screens too, so nobody gets past such a screen. That is the study's doing: never report it as a problem of the design. Findings are about the design itself.\n";
   if (kind.scene === "screens" && !(subject && kind.live?.(subject))) return "- The study shows the design's screens one after another. A click anywhere on a screen goes to the next one. The study also made the line under each screen and the page after the last. Don't report problems with any of that, or with where a click leads. Findings are about the screens themselves.\n";
   return "";
 }
@@ -62,9 +62,9 @@ function behind(kind: Kind, run: Run): string {
   if (subject && kind.made) rules.push(kind.made(subject));
   const wanted = subject && kind.scene === "board" && oneLine(readJob(subject).wanted), points = subject && kind.timeUp ? readDoc(subject).points.map(oneLine) : [];
   if (wanted) rules.push(`The employer hopes to hear from: “${wanted}”. In the group notes say whether the people who would apply look like that, and whether the others were right to pass. Judge by occupation and experience only.`);
-  if (points.length) rules.push(`The writer hoped people would remember: ${points.map((p) => `“${p}”`).join("; ")}. Say who did.`);
+  if (points.length) rules.push(`The writer hoped people would remember: ${points.map((p) => `“${p}”`).join("; ")}. Say who did, and name only people whose own words say the point: sharing only a year, a price or a number with it isn't enough. When you can't be sure, leave them out.`);
   // Read from the run, so a second group's writer is told as well.
-  const unseen = [cutNote(run), trimNote(run)].filter(Boolean).join(" ");
+  const unseen = [cutNote(run), unreadNote(run), trimNote(run)].filter(Boolean).join(" ");
   if (unseen) rules.push(`${unseen} Nobody could see the rest, so never report that it is missing.`);
   const heard = completed(run).filter((v) => v.persona.need === "screenReader").map((v) => v.id);
   if (heard.length) rules.push(`${heard.join(", ")} used a screen reader and got no picture, only what it read out. Their problems are real for blind people even when the screen looks fine. Don't mark them down for missing what was only visible.`);
@@ -310,7 +310,7 @@ EARLIER PROBLEMS
 ${earlier || "None"}
 ${heard}${whatTheyRead(kind, run)}
 VISITS
-${completed(run).map((v) => transcript(v, odd.get(v.id), kind.inbox && !kind.daySteps ? inboxActs(v) : undefined, kind.serp ? { acts: adActs(v), shown: adShown(run.setup, v.persona.id, v.device) } : undefined, did(v), (url) => scenePage(run.setup, url), run.setup) + rememberedLine(run.setup, v.persona)).join("\n\n")}`)], schema, "high", "report");
+${completed(run).map((v) => transcript(v, odd.get(v.id), kind.inbox && !kind.daySteps ? inboxActs(v) : undefined, kind.serp ? { acts: adActs(v), shown: adShown(run.setup, v.persona.id, v.device) } : undefined, did(v), pageTold(run.setup, v), run.setup) + rememberedLine(run.setup, v.persona)).join("\n\n")}`)], schema, "high", "report");
     return clean(r, run, site, previous);
   }
 
@@ -329,7 +329,7 @@ ${completed(run).map((v) => transcript(v, odd.get(v.id), kind.inbox && !kind.day
         const v = run.visits.find((x) => x.id === ev.visitor), s = v?.steps[ev.step], jpeg = s && (await picture(s.screenshot).catch(() => null));
         if (!v || !s) continue;
         const next = v.steps[ev.step + 1], after = s.nothingHappened && next ? await picture(next.screenshot).catch(() => null) : null;
-        content.push(textBlock(transcript({ ...v, situation: "", steps: [s], interview: undefined }, undefined, undefined, undefined, undefined, (url) => scenePage(run.setup, url)).split("\n").slice(1, 2).join("")));
+        content.push(textBlock(transcript({ ...v, situation: "", steps: [s], interview: undefined }, undefined, undefined, undefined, undefined, pageTold(run.setup, v)).split("\n").slice(1, 2).join("")));
         if (s.heard) content.push(textBlock(`What the screen reader read out at that step:\n${s.heard}`));
         if (jpeg) content.push(imageBlock(jpeg));
         if (after) content.push(textBlock("The same screen after that action:"), imageBlock(after));
@@ -412,13 +412,13 @@ const adLines = (v: Visit, { acts: a, shown }: { acts: AdActs; shown: Shown }) =
 };
 
 /** One visit as the analyst reads it. A note, when there is one, says why to trust this visit less. `inbox`, for an email test, is what the reader did there, and `ad`, for a search ad test, what the searcher was shown and did. `did` is a line on what someone did in a scene of its own. `called` names climbOS's own pages, so a report never quotes their addresses. */
-export function transcript(v: Visit, note?: string, inbox?: InboxActs, ad?: { acts: AdActs; shown: Shown }, did?: string, called?: (url: string) => string | null, setup?: Setup): string {
+export function transcript(v: Visit, note?: string, inbox?: InboxActs, ad?: { acts: AdActs; shown: Shown }, did?: string, called?: (s: Step) => string | null, setup?: Setup): string {
   const p = v.persona;
   const out = [`${v.id} ${p.name}, ${p.age}, ${p.country}, ${p.occupation}. Device: ${title("device", v.device)}. English: ${title("english", p.english)}. Access need: ${title("need", p.need)}. Technology: ${skillBand(p)}. Patience: ${patienceBand(p)}.`];
   if (v.situation) out.push(`Situation: ${v.situation}`);
   for (const s of v.steps) {
     let path = s.url;
-    const scene = called?.(s.url);
+    const scene = called?.(s);
     if (scene) path = scene;
     else try { path = decodeURI(new URL(s.url).pathname).replace(/(.)\/$/, "$1") || "/"; } catch { /* keep the address */ }
     let line = `  step ${s.index} [${path}] ${s.act.mood}: “${s.act.comment}” → ${s.act.action}`;
@@ -450,11 +450,13 @@ export function clean(r: Draft, run: Run, site: Site, previous?: Analysis): Anal
   }).sort((a, b) => rank.indexOf(a.severity) - rank.indexOf(b.severity) || b.visitors.length - a.visitors.length).map((f, n) => ({ ...f, id: `F${n + 1}` }));
   const found = new Map<string, string[]>();
   for (const f of r.features) found.set(f.feature.toLowerCase(), [...(found.get(f.feature.toLowerCase()) ?? []), ...f.visitors]);
+  // For something skimmed the features are its points, so a credit needs more than a number in common.
+  const sure = (name: string, id: string) => !kindOf(run.setup).timeUp || !onlyNumberShared(name, completed(run).find((v) => v.id === id)!);
   const old = previous?.findings ?? [], few = unnoticed(run), able = new Set(judged(run).map((v) => v.id));
   return {
     // When most searchers never noticed the ad, the report leads with that in counted words, whatever the writer wrote.
     headline: few?.headline ?? r.headline, summary: few?.summary ?? r.summary, understood: real(r.understood).filter((id) => able.has(id)),
-    features: site.features.map((f) => ({ name: f.name, primary: f.primary, visitors: real(found.get(f.name.toLowerCase()) ?? []) })),
+    features: site.features.map((f) => ({ name: f.name, primary: f.primary, visitors: real(found.get(f.name.toLowerCase()) ?? []).filter((id) => sure(f.name, id)) })),
     findings, strengths: r.strengths.slice(0, 5).map((s) => ({ title: s.title, detail: s.detail, visitors: real(s.visitors) })), groupNotes: r.group_notes,
     earlier: r.earlier.flatMap((e) => (old[e.number - 1] ? [{ title: old[e.number - 1]!.title, stillPresent: e.still_present }] : [])), checkWithPeople: r.check_with_people,
   };

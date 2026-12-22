@@ -25,7 +25,7 @@ async function look(home: () => Answer, robots: string | null) {
   });
   try {
     const { audit } = await auditor(engine, proxy, { allowPrivate: true })(web.base, () => {}, new AbortController().signal);
-    return { of: Object.fromEntries(audit.checks.map((c) => [c.id, c])), sent: web.to("/sent").length, checks: audit.checks };
+    return { audit, of: Object.fromEntries(audit.checks.map((c) => [c.id, c])), sent: web.to("/sent").length, checks: audit.checks };
   } finally { web.close(); }
 }
 
@@ -44,4 +44,21 @@ test("a careful site", async () => {
   expect(sent).toBe(0);
   const added = new Set(["axe", "keys", "zoom", "keyboards", "autofill", "email", "cookies", "reject", "rejected", "scripts", "robots", "sitemap", "data", "headers", "real"]);
   expect(checks.filter((c) => added.has(c.id)).every((c) => c.weight === 0)).toBe(true);
+}, 90_000);
+
+test("a site where the rules couldn't be tried says so", async () => {
+  // The page takes the library's name for itself and never lets go.
+  const { audit } = await look(() => page("", `<main><h1>Pots</h1><p>${"Clay pots. ".repeat(20)}</p></main><script>Object.defineProperty(window,"axe",{get(){return null},set(){},configurable:false})</script>`), null);
+  expect([audit.access, audit.accessMissed]).toEqual([undefined, true]);
+}, 90_000);
+
+test("a broken rule keeps its WCAG criteria and up to three places", async () => {
+  const { audit } = await look(() => page("", `<main><h1>Pots</h1>${'<div role="checkbox" tabindex="0" style="width:40px;height:40px"></div>'.repeat(5)}<p lang="zz-nope">${"Clay pots. ".repeat(20)}</p></main>`), null);
+  const box = audit.access!.find((r) => r.id === "aria-toggle-field-name")!;
+  expect(audit).not.toHaveProperty("accessMissed");
+  expect(box).toMatchObject({ criteria: ["4.1.2"], places: 5, pages: 1 });
+  expect(box.examples).toHaveLength(3);
+  expect(box.examples[0]!.page).toMatch(/^http/);
+  expect(box.examples[0]!.selector).toContain("div");
+  expect(box.examples[0]!.snippet).toContain('role="checkbox"');
 }, 90_000);

@@ -86,6 +86,14 @@ describe("the page", () => {
     const start = "We have made boots by hand in the same small workshop by the harbour since 1974, with the same two machines, and ", of = (end: string) => side("socialPost", 10, 3, { text: start + end });
     expect(versionLabels([of("today they are half price"), of("tomorrow we open a second shop")])).toEqual(["…today they are half price", "…tomorrow we open a second shop"]);
   });
+  test("a long text is cut at a word", () => {
+    const a = side("socialAd", 10, 8, { text: "Boots that last. Order today and get free returns for 60 days" }), b = side("socialAd", 10, 1, { text: "Dry feet" });
+    expect(h1(versusFigures(a, b, "versions"))).toBe("Version A, “Boots that last. Order today and get free…”, was tapped through by more viewers in this test");
+    const words = a.setup.subject!.text!;
+    for (const n of [20, 33, 47, 48, 49, 60]) { const stem = versionLabels([a, b], n)[0]!.replace("…", ""); expect(words.startsWith(stem), stem).toBe(true); expect(words[stem.length] ?? " ", stem).toMatch(/[ .]/); }
+    // Without spaces there is no word to end at.
+    expect(versionLabels([side("socialAd", 3, 1, { text: "あ".repeat(60) }), b], 48)[0]).toBe(`${"あ".repeat(48)}…`);
+  });
   test("a picture's name tells sides apart when the words don't, and nothing readable leaves the letter alone", () => {
     const a = side("socialAd", 10, 8), b = side("socialAd", 10, 1), other = { ...b, setup: { ...b.setup, subject: { ...b.setup.subject!, files: [{ ...b.setup.subject!.files[0]!, name: "snow.png" }] } } };
     expect(versionLabels([a, other])).toEqual(["boots.png", "snow.png"]);

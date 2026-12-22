@@ -20,8 +20,7 @@ import { confirmNote } from "./seen-tag";
 import { MoreCompetitors } from "./compare-extra";
 import { ChatPrompt, RunOn, useChatApp, useLocalMcp } from "./chat-app";
 import { DeckForm, JobForm, PaperForm } from "./new-test-docs";
-import { adShare, writingCost } from "@/lib/ad-limits";
-import { splitLimit } from "@/lib/subject-lines";
+import { eachShown, writingAhead } from "@/lib/ad-limits";
 import { afterStart, fromLink, macPlaysConfirm, macPlaysPanels, macSays, macUnheard, offersConfirm, offersMac, waitsForMac, pageOf, pickType, subjectStart, TypePicker } from "./new-test-types";
 import { edited } from "@/lib/templates";
 import { noteStart } from "./start-note";
@@ -114,13 +113,13 @@ function Starting() {
   const others = confirmPeople(people.people, using);
   const confirms = !panel && !two && !compared && !landing && !many && !scheduled && !chat && offersConfirm(here, macInfo) && others.length > 0 && !(here && macUnheard(macInfo, others)), confirm = confirms && (d.confirm ?? confirmDefault(type, d.kind)), extra = t ? estimateConfirm(t.use) : 0;
   // What one side costs, and all of it: a landing page test costs at most as much as the ad's, when everyone clicks.
-  const writing = t && type === "jobPost" && !chat ? writingCost(type, t) / (t.pays === "credit" ? 1.5 : 1) : 0, side = t ? counts.reduce((sum, n) => sum + estimate(t.use, n), 0) * (real ? 1 : 1.5) : null, cost = t && side !== null ? side * (landing ? 2 : compared ? versions : sites) + ((confirm ? extra : 0) + writing) * (real ? 1 : 1.5) : null;
+  const ahead = { chat: chat !== null, fields: page?.fields }, writing = t && type === "jobPost" ? writingAhead(type, t, ahead) / (t.pays === "credit" ? 1.5 : 1) : 0, side = t ? counts.reduce((sum, n) => sum + estimate(t.use, n), 0) * (real ? 1 : 1.5) : null, cost = t && side !== null ? side * (landing ? 2 : compared ? versions : sites) + ((confirm ? extra : 0) + writing) * (real ? 1 : 1.5) : null;
   const priced = (dollars: number | null) => (dollars === null ? "…" : quick ? `About ${money(dollars * DOLLAR)}` : about(dollars));
   // The usual limit makes room for the second group. The limit counts credit, which costs half again.
   // An ad and its landing page share one limit, and so do versions, so the usual one is taken once for each.
   const limit = d.limit ?? Math.min(500, (quick ? Math.min(usual, 4) : usual) * (landing ? 2 : versions)) + (confirm ? Math.ceil(extra * (own ? 1 : 1.5)) : 0);
   /** What each test may spend, the way the server shares the limit out: writing an ad's results page, or a job post's other posts, comes off first. */
-  const eachOf = (tests: number) => (t && writingCost(type, t) > 0 ? adShare(t, limit, tests, writingCost(type, t)).each : splitLimit(limit, tests)).toFixed(2);
+  const eachOf = (tests: number) => eachShown(type, t, limit, tests, ahead).toFixed(2);
   const url = webAddress(d.address), macSignIns = useMacSignIns(), local = url !== null && isPrivate(url) && !here, broke = credit !== undefined && !own && credit.balance <= 0 && !chat;
   const host = url ? hostOf(url) : "", { data: kept } = useData("signIns.list", { team }), saved = here ? Boolean(macSignIns.hosts?.includes(host)) : Boolean(kept?.some((k) => k.host === host)), needs = !two && !page && d.signedIn && !saved && !chat, held = !url || local || needs || asking || subjectWhy(d) !== null || (chat !== null && unheard !== null) || (two && (!second || isPrivate(second) || second === url)) || (typed.length > 0 && extraWrong) || site.waits || (!page && d.mode === "task" && !d.task.trim()), [signing, setSigning] = useState(false);
   const why = subjectWhy(d) ? subjectWhy(d) : asking ? "Checking what this Mac can play." : chat && unheard ? unheard : !url ? "Type the website’s address." : local ? "That address isn’t open to the internet." : two && !second ? "Type the second address." : two && second && (isPrivate(second) || second === url) ? "Check the second address." : needs ? "Sign in to the website first." : typed.length > 0 && extraWrong ? "Check the competitors’ addresses." : !page && d.mode === "task" && !d.task.trim() ? "Type the task for visitors." : site.waits ? site.lost ?? "Looking up the panel." : broke && !scheduled ? "The team has no credit." : null;
@@ -142,7 +141,7 @@ function Starting() {
     go(next);
   });
   const files = scene && page!.files.length > 0, opens = scene && (opensPage(type) || Boolean(page!.link && page!.fields?.from === "link"));
-  const doing = type === "jobPost" ? (chat ? "Starting the test" : "Writing the other posts. This can take half a minute.") : docs ? (page!.files.length || page!.link ? "Checking the file. This can take half a minute." : "Starting the test") : scene ? (files && opens ? "Checking the files and the page it opens. This can take half a minute." : files ? "Checking the files. This can take half a minute." : opens ? "Opening the link" : "Starting the test") : undefined;
+  const doing = type === "jobPost" ? (chat ? "Starting the test" : page!.fields?.boardOf?.trim() ? "Getting the earlier test’s other posts. This can take half a minute." : "Writing the other posts. This can take half a minute.") : docs ? (page!.files.length || page!.link ? "Checking the file. This can take half a minute." : "Starting the test") : scene ? (files && opens ? "Checking the files and the page it opens. This can take half a minute." : files ? "Checking the files. This can take half a minute." : opens ? "Opening the link" : "Starting the test") : undefined;
   // A search ad can take half a minute to start, and so can reading a video or a document, or opening a landing page.
   const slow = Boolean(serp || scene || docs);
   const label = busy ? (scheduled ? "Saving…" : "Starting…") : scheduled ? "Schedule tests" : two ? (sites > 2 ? `Start ${sites} tests` : "Start both tests") : landing ? "Start both tests" : compared ? `Start ${versions} tests` : quick ? "Start quick check" : many ? `Start ${picked.length} tests` : "Start test";

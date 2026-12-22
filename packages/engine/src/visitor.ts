@@ -1,9 +1,11 @@
 // Plays one visitor from the first screen to the closing questions.
 import { type Block, type Brain, type Message, declined, unreadable } from "./claude.ts";
 import { localeOf } from "./locale.ts";
+import { otherWay, sayWhat, type Around, heardAct, heardAway, heardStudy, MOST_HEARD_KEPT, Reader, type HeardDone } from "./heard.ts";
 import { byLimit, kindOf } from "./kinds/index.ts";
 import { prefersDark } from "./inbox.ts";
 import { recall } from "./panel.ts";
+import { cutText } from "./post.ts";
 import { CALLED_AWAY_AFTER, calledAway, circumstance, over, person, SLOWER, thinking } from "./prompts.ts";
 import { problem, type Json, type Schema } from "./schema.ts";
 import { type Act, type Device, type Interview, type Mood, type Need, type Persona, type Setup, type Step, type Visit, imageScale, speaksOwn, text, viewport } from "./types.ts";
@@ -66,7 +68,7 @@ export interface Browser {
   type(text: string): Promise<boolean>;
   choose(text: string, p: Point): Promise<boolean>;
   scroll(pages: number): Promise<void>;
-  press(key: "tab" | "enter" | "escape"): Promise<void>;
+  press(key: "tab" | "enter" | "escape" | "space"): Promise<void>;
   back(): Promise<boolean>;
   /** What happened since the last call. */
   takeEvents(): { stopped: string | null; dialog: string | null; loadError: string | null };
@@ -74,6 +76,16 @@ export interface Browser {
   shows?(words: string): Promise<boolean>;
   /** Whether any part of what a selector finds is on the screen now. Null when it couldn't be told. */
   sees?(part: string): Promise<boolean | null>;
+  /** What a screen reader would read out: an accessibility snapshot, see heardOf. Null when it can't be taken. `own` marks what a selector finds. */
+  heard?(own?: string): Promise<string | null>;
+  /** Moves the keyboard's focus to an item of the snapshot. False when it is gone, null when the keyboard can't get to it. */
+  focusOn?(ref: string): Promise<boolean | null>;
+  /** Where the keyboard gets to in the card an item belongs to and on the whole page. Null when that couldn't be told. */
+  around?(ref: string): Promise<Around | null>;
+  /** Presses an item as a screen reader does: the key when it is a control that has the focus, else a click sent to it. */
+  pressOn?(ref: string, key: "enter" | "space"): Promise<void>;
+  /** Brings an item of the snapshot on screen, as a screen reader does with what it reads. */
+  reveal?(ref: string): Promise<void>;
   /** Makes the text larger and leaves the rest alone. */
   enlarge?(): Promise<void>;
   crashed: boolean;
@@ -86,8 +98,9 @@ export const base64 = (b: Uint8Array) => (typeof Buffer === "undefined" ? btoa(A
 export const imageBlock = (jpeg: Uint8Array): Block => ({ type: "image", source: { type: "base64", media_type: "image/jpeg", data: base64(jpeg) } });
 export const textBlock = (t: string): Block => ({ type: "text", text: t });
 
-function describe(page: Page, load: number | null, patience: Patience) {
-  const parts = [position(page)];
+/** `heard`: they were read the page instead of seeing it, so how far down the screen is means nothing to them. */
+function describe(page: Page, load: number | null, patience: Patience, heard = false) {
+  const parts = heard ? [] : [position(page)];
   if (load !== null && load > 3) parts.push(`You waited ${Math.round(load)} seconds for this page.`);
   return [...parts, patience.words].join(" ");
 }
@@ -138,6 +151,9 @@ async function perform(act: Act, b: Browser, p: Persona, step: number): Promise<
   return { note: null };
 }
 
+/** After this many looks in a row with nothing to read, someone who hears the page has no way to go on. */
+const SILENT_LOOKS = 3;
+
 /** The act tool with one more field, which comes first so the thought is in the visitor's language before it is in English. */
 const ownWords = (act: typeof text.act) => ({ ...act, input_schema: { ...act.input_schema, properties: { own_words: { type: "string", description: "What they mutter, in their own language" }, ...act.input_schema.properties }, required: ["own_words", ...act.input_schema.required] } });
 
@@ -158,7 +174,7 @@ export async function playVisit(start: Visit, t: VisitTools): Promise<Visit> {
   const show = () => t.update(structuredClone(visit));
   try {
     show();
-    const { condition, goal } = t.setup, slower = condition === "slow" ? SLOWER : 0, look = async () => { if (condition === "largeText") await b.enlarge?.(); return await b.picture(); };
+    const { condition, goal } = t.setup, slower = condition === "slow" ? SLOWER : 0, reader = p.need === "screenReader" && b.heard && b.focusOn && b.pressOn ? new Reader(b, kind.own, async () => ({ picture: await b.picture(), y: (await b.state()).y })) : null, look = async () => { if (condition === "largeText" && !reader) await b.enlarge?.(); return await b.picture(); };
     // Whether someone got there is seen by climbOS, not asked. `step` counts the actions it took.
     const arrived = async (url: string, step: number) => {
       if (visit.reachedAt !== undefined || !(goal?.page || goal?.text) || (goal.page && !onPage(url, goal.page))) return;
@@ -167,20 +183,26 @@ export async function playVisit(start: Visit, t: VisitTools): Promise<Visit> {
     // Whether a tested post was ever on the screen is looked at too. One screen that can't be read leaves it unknown, unless the post shows later.
     let unread = false;
     const passed = async () => {
+      if (reader && kind.own) { visit.onScreen = visit.onScreen || reader.meets; return; }
       if (!kind.own || visit.onScreen || !b.sees) return;
       const there = await b.sees(kind.own);
       unread ||= there === null;
       visit.onScreen = there || (unread ? undefined : false);
     };
     let load = (await b.open(t.setup.url)) + slower, picture = await look(), page = await b.state();
+    await reader?.listen(page);
     await arrived(page.url, 0);
     await passed();
     const patience = new Patience(p, kind.pace);
     // The first block is the same for every visitor, so they share its cached copy.
-    const system: Block[] = [{ ...textBlock(kind.study), cache_control: { type: "ephemeral" } }, textBlock(person(p, visit.device, kind.wants, kind) + (own ? thinking(p, kind) : ""))];
-    const acts = own ? ownWords(kind.act) : kind.act, tools = [acts, kind.interview] as unknown as Schema[];
+    const system: Block[] = [{ ...textBlock(reader ? heardStudy(kind.study) : kind.study), cache_control: { type: "ephemeral" } }, textBlock(person(p, visit.device, kind.wants, kind) + (own ? thinking(p, kind) : ""))];
+    const tool = reader ? heardAct(kind.act) : kind.act, acts = own ? ownWords(tool) : tool, tools = [acts, kind.interview] as unknown as Schema[];
+    // The page as they get it: a picture, or what is read out and never both.
+    const shown = (words: string): Json => (reader ? [textBlock(`${words}\n\n${reader.said}`)] : [textBlock(words), imageBlock(picture.jpeg)]) as Json;
+    const setting = reader && condition === "largeText" ? "" : circumstance(t.setup, t.purpose);
     // This conversation is only ever added to: Claude's thinking blocks are valid only with their exact history.
-    const messages: Message[] = [{ role: "user", content: [textBlock(`${kind.opening(t.setup, visit.situation)}${circumstance(t.setup, t.purpose)}${recall(t.setup, p)}\n\n${describe(page, load, patience)}`), imageBlock(picture.jpeg)] as Json }];
+    const opening = reader ? heardStudy(kind.opening(t.setup, visit.situation)) : kind.opening(t.setup, visit.situation);
+    const messages: Message[] = [{ role: "user", content: shown(`${opening}${setting}${recall(t.setup, p)}\n\n${describe(page, load, patience, !!reader)}`) }];
     const answer = (id: string, content: Json, wrong = false) => messages.push({ role: "user", content: [{ type: "tool_result", tool_use_id: id, ...(wrong ? { is_error: true } : {}), content }] });
 
     const ask = async <T>(tool: "act" | "interview"): Promise<{ id: string; input: T }> => {
@@ -206,7 +228,7 @@ export async function playVisit(start: Visit, t: VisitTools): Promise<Visit> {
       pending = id;
       const index = visit.steps.length, file = `${visit.id}-${String(index).padStart(2, "0")}.jpg`;
       await t.save(picture.jpeg, file);
-      const step: Step = { index, url: page.url, pageTitle: page.title, act, screenshot: file, nothingHappened: false, ...(page.height > 0 ? { scrolled: page.y, pageHeight: page.height, windowHeight: page.view } : {}) };
+      const step: Step = { index, url: page.url, pageTitle: page.title, act, screenshot: file, nothingHappened: false, ...(reader ? { heard: cutText(reader.said, MOST_HEARD_KEPT) } : page.height > 0 ? { scrolled: page.y, pageHeight: page.height, windowHeight: page.view } : {}) };
       if (act.action === "leave") {
         visit.steps.push(step);
         visit.leaveReason = act.leave_reason === "not_leaving" ? "satisfied" : act.leave_reason;
@@ -214,39 +236,50 @@ export async function playVisit(start: Visit, t: VisitTools): Promise<Visit> {
         break;
       }
       const before = { picture, page }, started = Date.now();
-      const { note, point } = await perform(act, b, p, index);
+      const done: HeardDone & { point?: Point } = (await reader?.perform(act)) ?? (await perform(act, b, p, index)), { note, point } = done;
       if (point) step.point = [point.x, point.y];
-      load = await b.settle(started);
+            load = await b.settle(started);
       picture = await look();
       page = await b.state();
+      const heard = await reader?.listen(page);
       const events = b.takeEvents(), moved = page.url !== before.page.url;
       if (moved) step.loadSeconds = load += slower;
+      const reach = done.unreached ? otherWay(done.around, moved ? page.url : null, before.page.url) : "same";
+      if (reach !== "same") { step[reach === "none" ? "outOfReach" : "maybeOutOfReach"] = true; if (done.pressed) step.pressed = sayWhat(done.pressed); }
       await arrived(page.url, index + 1);
       await passed();
       if (events.stopped !== null) step.stoppedAt = events.stopped;
       step.nothingHappened = ["click", "choose", "enter", "back"].includes(act.action) && !moved && events.stopped === null && events.dialog === null && note === null
-        && !differs(picture, before.picture) && page.y === before.page.y;
+        && !differs(picture, (done.before ?? before).picture) && page.y === (done.before?.y ?? before.page.y) && !done.reading && !heard?.changed;
+      // What only changed on the screen is silence to someone who hears the page.
+      const silent = !!heard && ["click", "choose", "enter", "back"].includes(act.action) && !moved && events.stopped === null && events.dialog === null && note === null && !done.reading && !heard.changed;
       visit.steps.push(step);
-      patience.spend(act.mood, step.nothingHappened || events.loadError !== null, moved ? load : 0);
+      patience.spend(act.mood, (heard ? silent : step.nothingHappened) || events.loadError !== null, moved ? load : 0);
       visit.patienceLeft = Math.trunc(patience.left);
       show();
 
       const notes: string[] = [];
       if (note) notes.push(note);
-      if (step.nothingHappened) notes.push("Nothing seems to have happened.");
-      if (events.stopped !== null) notes.push(`You pressed “${events.stopped}”. The study stops it here, so count it as done.`);
+      if (heard ? silent : step.nothingHappened) notes.push(heard ? "The screen reader said nothing new." : "Nothing seems to have happened.");
+      for (const words of heard?.announced ?? []) notes.push(`The screen reader says: “${words}”.`);
+      // The label may be one that only shows, so someone who hears the page is told the name they heard.
+      if (events.stopped !== null) notes.push(`You pressed ${!reader ? `“${events.stopped}”` : done.pressed?.name ? `“${done.pressed.name}”` : done.pressed ? "a button with no name" : "the final button"}. The study stops it here, so count it as done.`);
       if (events.dialog !== null) notes.push(`A message popped up and was closed: “${events.dialog.slice(0, 200)}”`);
       if (events.loadError) notes.push(`The page didn't load: ${events.loadError}`);
       if (b.crashed) notes.push("The page crashed.");
-      if (condition === "interrupted" && visit.steps.length === CALLED_AWAY_AFTER) notes.push(calledAway);
-      if (patience.isGone || b.crashed || visit.steps.length >= (kind.steps ?? 30)) {
+      if (condition === "interrupted" && visit.steps.length === CALLED_AWAY_AFTER) notes.push(reader ? heardAway : calledAway);
+      const mute = reader !== null && reader.empty >= SILENT_LOOKS;
+      if (mute && !b.crashed) {
+        visit.leaveReason = "broken";
+        ending = [...notes, `The screen reader found nothing to read, so there was no way to go on. You closed the ${place}.`].join(" ");
+      } else if (patience.isGone || b.crashed || visit.steps.length >= (kind.steps ?? 30)) {
         // A kind with a clock of its own says that time was up, unless the person had enough first. A document or a job site says the study stopped it.
         const timeUp = patience.isGone || b.crashed ? undefined : kind.timeUp ?? (byLimit(kind) ? `You have to stop here, and you closed the ${place}.` : undefined);
         visit.leaveReason = b.crashed ? "broken" : timeUp ? "time_up" : "ran_out_of_patience";
         ending = [...notes, b.crashed ? `You closed the ${place}.` : timeUp ?? `You've had enough and closed the ${place}.`].join(" ");
       } else {
-        notes.push(describe(page, moved ? load : null, patience));
-        answer(id, [textBlock(notes.join(" ")), imageBlock(picture.jpeg)] as Json);
+        notes.push(describe(page, moved ? load : null, patience, !!reader));
+        answer(id, shown(notes.join(" ")));
       }
     }
     visit.status = { interview: {} };

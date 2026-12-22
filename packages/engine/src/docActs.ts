@@ -1,9 +1,10 @@
 // What readers did with a deck, a proposal, a one-pager or a job post, read from the pages they stood on. No extra question is asked of them.
 import { judged, neverReached } from "./ad.ts";
 import { BOARD, BOARD_OTHERS, boardPlace, DECK, isLarger, jobRowKey, PAPER, readDoc, sheetOf } from "./doc.ts";
-import { block, escapeHtml as e, mark, plural, portrait, type FaceSource } from "./figures.ts";
+import { block, escapeHtml as e, leaveTone, mark, plural, portrait, type FaceSource } from "./figures.ts";
 import { scenePath, stepBefore, underPath } from "./inbox.ts";
 import { byLimit, docScene, isDocument, kindOf } from "./kinds/index.ts";
+import { PAY_CURRENCY } from "./pay.ts";
 import { figureNote as note, figureRow as row, isFinding, leftNote } from "./social.ts";
 import { completed, ids, title, type Intent, type Mood, type Persona, type Run, type Setup, type Step, type Visit } from "./types.ts";
 
@@ -26,22 +27,26 @@ const warned = (run: Run, id: string): string | null => run.audit?.checks.find((
 export const cutNote = (run: Run): string | null => warned(run, "cut");
 /** The same when pages were shown, but shortened. */
 export const trimNote = (run: Run): string | null => warned(run, "trimmed");
+/** The same when some slides couldn't be read, so they were empty. */
+export const unreadNote = (run: Run): string | null => warned(run, "unread");
 /** Whether people saw a file's words and pictures without its design: a PowerPoint or Word file, or pasted text. */
 export const wordsOnly = (run: Run): boolean => { const scene = docScene(kindOf(run.setup).type); return (scene === "slides" || scene === "paper") && !readDoc(run.setup.subject!).drawn; };
 export const WORDS_ONLY = "People saw the words and pictures, not the design.";
 /** What the report says of how much people could see. */
-const shownNotes = (run: Run): string[] => [...(wordsOnly(run) ? [WORDS_ONLY] : []), ...[trimNote(run)].flatMap((t) => t ?? [])];
+const shownNotes = (run: Run): string[] => [...(wordsOnly(run) ? [WORDS_ONLY] : []), ...[unreadNote(run), trimNote(run)].flatMap((t) => t ?? [])];
 
-/** `leftHere` doesn't count someone who went on to the page after the last slide, or whose visit the step limit ended: `stopped` is where those were. `bad` is who was confused, frustrated or bored there. `step` opens the replay where the first person who left was last on it. */
-export type SheetSummary = { readers: number; finished: number; list: number; stopped: number[]; sheets: { n: number; title: string; saw: number; leftHere: number; bad: number; step: { visitor: string; step: number } | null }[] };
+/** Leaving on the last page is finishing: `ended` counts those who did, or went on to the page after it, and is null on every other page. `leftHere` counts there only who left over a problem, and nowhere someone whose visit the step limit ended: `stopped` is where those were. `bad` is who was confused, frustrated or bored there. `step` opens the replay where the first person who left was last on it. */
+export type SheetSummary = { readers: number; finished: number; list: number; stopped: number[]; sheets: { n: number; title: string; saw: number; leftHere: number; ended: number | null; bad: number; step: { visitor: string; step: number } | null }[] };
 const BAD: Mood[] = ["confused", "frustrated", "bored"];
+/** Whether someone was on the last page and no problem made them leave it. */
+const readToEnd = (v: Visit, a: SheetActs, of = a.of) => of !== null && of > 0 && a.leftOn === of && v.leaveReason !== "time_up" && leaveTone(v.leaveReason) !== "bad";
 function sheetSummary(run: Run): SheetSummary {
-  const done = completed(run).map((v) => { const acts = sheetActs(v), paths = pathsOf(v); return { v, acts, on: paths.map(sheetOf), stopped: stoppedByLimit(run.setup, v), left: paths.at(-1) === DECK.end || stoppedByLimit(run.setup, v) ? null : acts.leftOn }; });
-  const total = Math.max(0, ...done.map((d) => d.acts.of ?? 0));
+  const total = Math.max(0, ...completed(run).map((v) => sheetActs(v).of ?? 0));
+  const done = completed(run).map((v) => { const acts = sheetActs(v), paths = pathsOf(v), stopped = stoppedByLimit(run.setup, v); return { v, acts, on: paths.map(sheetOf), stopped, left: paths.at(-1) === DECK.end || stopped || readToEnd(v, acts, total) ? null : acts.leftOn }; });
   const sheets = Array.from({ length: Math.max(0, ...done.map((d) => d.acts.reached)) }, (_, i) => {
     const n = i + 1, leaver = done.find((d) => d.left === n), steps = done.flatMap((d) => d.v.steps.filter((_s, at) => d.on[at] === n));
     return {
-      n, title: steps.map(titleOf).find((t) => t?.n === n && t.title)?.title ?? "", saw: done.filter((d) => d.acts.seen.includes(n)).length, leftHere: done.filter((d) => d.left === n).length,
+      n, title: steps.map(titleOf).find((t) => t?.n === n && t.title)?.title ?? "", saw: done.filter((d) => d.acts.seen.includes(n)).length, leftHere: done.filter((d) => d.left === n).length, ended: n === total ? done.filter((d) => d.left === null && !d.stopped && d.acts.seen.includes(n)).length : null,
       bad: done.filter((d) => d.v.steps.some((s, at) => d.on[at] === n && BAD.includes(s.act.mood))).length, step: leaver ? { visitor: leaver.v.id, step: leaver.v.steps[leaver.on.lastIndexOf(n)]!.index } : null,
     };
   });
@@ -60,11 +65,27 @@ export function glanceSummary(run: Run): GlanceSummary | null {
   return { readers: done.length, timeUp: done.filter((v) => v.leaveReason === "time_up").length, said: done.map((v) => ({ persona: v.persona, purpose: v.interview!.purpose.trim(), items: v.interview!.could_do.map((x) => x.trim()).filter(Boolean) })) };
 }
 
+const FIGURE = /\d+(?:[.,]\d+)*/gu, wordsOf = new Intl.Segmenter("en", { granularity: "word" });
+/** Words that say nothing of a point by themselves, and those that only announce a price or a year. */
+const SMALL = new Set("the and for you your our its are was were has have had that this these those they them their with from since only just over under about into out per all any can not but who than then more most cost costs price prices priced start starts starting".split(" "));
+const saying = (text: string) => [...wordsOf.segment(text.toLowerCase())].flatMap((s): string[] => (s.isWordLike && !/\d/.test(s.segment) && !SMALL.has(s.segment) && (s.segment.length > 2 || /[^\p{Script=Latin}]/u.test(s.segment)) ? [s.segment] : []));
+/** The same word, or two forms of a longer one: "resoled" and "resole". */
+const sameWord = (a: string, b: string) => a === b || (Math.min(a.length, b.length) > 3 && a.slice(0, Math.max(4, Math.min(a.length, b.length) - 2)) === b.slice(0, Math.max(4, Math.min(a.length, b.length) - 2)));
+/** Whether all that someone's words have in common with a point is a year, a price or another number. A point that is only a price needs that price. */
+export function onlyNumberShared(point: string, v: Visit): boolean {
+  const said = [v.interview?.purpose ?? "", ...(v.interview?.could_do ?? [])].join("\n"), mine = saying(point), theirs = saying(said);
+  const figures: string[] = point.match(FIGURE) ?? [], heard: string[] = said.match(FIGURE) ?? [], shared = figures.filter((n) => heard.includes(n));
+  if (mine.length) return shared.length > 0 && !mine.some((a) => theirs.some((b) => sameWord(a, b)));
+  const priced = (n: string, text: string) => new RegExp(`(?:${PAY_CURRENCY}) ?${n.replace(/\./g, "\\.")}(?!\\d)|(?<!\\d)${n.replace(/\./g, "\\.")} ?(?:${PAY_CURRENCY})`, "iu").test(text);
+  return figures.some((n) => priced(n, point) && !priced(n, said));
+}
+/** Said under who remembered what. */
+export const REMEMBERED_HOW = "Read from what each person said, by the AI that wrote the report. Sharing only a year, a price or a number with a point doesn’t count, and when it wasn’t sure it was told to leave the person out.";
 /** Who remembered each thing the writer hoped would stick, as the report's writer judged it from their words. Empty when the test had no such list. */
 export function remembered(run: Run): { point: string; people: Persona[] }[] {
   if (!glanceSummary(run) || !run.analysis) return [];
   const done = completed(run), { features } = run.analysis;
-  return readDoc(run.setup.subject!).points.flatMap((p) => { const point = p.replace(/\s+/g, " ").trim(), found = features.find((f) => f.name === point); return found ? [{ point, people: done.filter((v) => found.visitors.includes(v.id)).map((v) => v.persona) }] : []; });
+  return readDoc(run.setup.subject!).points.flatMap((p) => { const point = p.replace(/\s+/g, " ").trim(), found = features.find((f) => f.name === point); return found ? [{ point, people: done.filter((v) => found.visitors.includes(v.id) && !onlyNumberShared(point, v)).map((v) => v.persona) }] : []; });
 }
 
 export const SEATS = { decides: "Decides", budget: "Holds the budget", uses: "Would use it", advises: "Advises" } as const;
@@ -171,7 +192,7 @@ export function docLine(setup: Setup, v: Visit, cut = false): string | null {
   const a = sheetActs(v), slides = kind.scene === "slides", one = slides ? "slide" : "page", last = a.of !== null && a.of > 1 && a.leftOn === a.of, here = `${one} ${a.leftOn}${last ? `, the last ${one}${cut ? " shown" : ""}` : ""}`;
   return `  in the ${kind.noun}: ${said([
     a.seen.length > 0 && `${slides ? "saw" : "read"} ${one}${a.seen.length === 1 ? "" : "s"} ${spoken(a.seen)}`, a.list && `opened the ${slides ? "slide" : "contents"} list`,
-    pathsOf(v).at(-1) === DECK.end ? "got to the end" : a.leftOn !== null && (stopped ? `${limit} on ${here}` : `left on ${here}${last ? "," : ""} at step ${a.leftAt}`), Boolean(kind.timeUp) && v.leaveReason === "time_up" && "the half-minute ran out",
+    pathsOf(v).at(-1) === DECK.end ? "got to the end" : a.leftOn !== null && (!stopped && last && readToEnd(v, a) ? `read ${cut ? ALL_SHOWN : TO_THE_END}, on ${here}, at step ${a.leftAt}` : stopped ? `${limit} on ${here}` : `left on ${here}${last ? "," : ""} at step ${a.leftAt}`), Boolean(kind.timeUp) && v.leaveReason === "time_up" && "the half-minute ran out",
   ])}`;
 }
 
@@ -181,14 +202,16 @@ const quote = (words: string, p: Persona, from?: FaceSource) => `<blockquote><bd
 export { who as figureWho, quote as figureQuote, spoken as spokenNumbers };
 const several = "One person can be in several rows.";
 
+const TO_THE_END = "to the end", ALL_SHOWN = "all that was shown";
+const sheetSays = (s: SheetSummary["sheets"][number], of: number, cut: boolean) => [`${s.saw} of ${of} saw it`, s.ended !== null && `${s.ended} read ${cut ? ALL_SHOWN : TO_THE_END}`, (s.ended === null || s.leftHere > 0) && `${s.leftHere} left here`].filter(Boolean).join(", ");
 /** What a deck's or a proposal's rows are called and what stands around them, for the app's card and the report alike. Null for other kinds, and when nobody finished. */
-export type SheetText = SheetSummary & { one: "slide" | "page"; heading: string; note: string; /** Said when nobody got past the first one. */ stuck: string | null; last: string; opened: string; notes: string[] };
+export type SheetText = Omit<SheetSummary, "sheets"> & { sheets: (SheetSummary["sheets"][number] & { /** The row's figures, in words. */ says: string })[]; one: "slide" | "page"; heading: string; note: string; /** Said when nobody got past the first one. */ stuck: string | null; last: string; opened: string; notes: string[] };
 export function sheetText(run: Run): SheetText | null {
   const deck = deckSummary(run), sheets = deck ?? paperSummary(run);
   if (!sheets?.readers) return null;
   const one = deck ? "slide" : "page", all = Math.max(0, ...completed(run).map((v) => sheetActs(v).of ?? 0)), cut = cutNote(run), where = [...new Set(sheets.stopped)];
   return {
-    ...sheets, one, heading: deck ? "Slide by slide" : "How far readers got", note: `Shown to ${plural(sheets.readers, kindOf(run.setup).reader)}.${cut ? ` ${cut}` : all > 1 ? ` It has ${all} ${one}s.` : ""}`,
+    ...sheets, sheets: sheets.sheets.map((s) => ({ ...s, says: sheetSays(s, sheets.readers, cut !== null) })), one, heading: deck ? "Slide by slide" : "How far readers got", note: `Shown to ${plural(sheets.readers, kindOf(run.setup).reader)}.${cut ? ` ${cut}` : all > 1 ? ` It has ${all} ${one}s.` : ""}`,
     stuck: sheets.sheets.length === 1 && all !== 1 && !sheets.finished ? `Nobody got past the first ${one}.` : null, last: `Reached the last ${one}${cut ? " shown" : ""}`, opened: deck ? "Opened the slide list" : "Opened the contents list",
     notes: [...(where.length ? [`The study’s step limit ended ${plural(sheets.stopped.length, "visit")}, on ${one}${where.length > 1 ? "s" : ""} ${spoken(where)}. That isn’t giving up, so it isn’t counted as leaving there.`] : []), ...shownNotes(run)],
   };
@@ -218,10 +241,12 @@ export function boardText(run: Run, maker = ""): { heading: string; note: string
 
 export const FINDING = "That is the finding.";
 export const BAD_THERE = "Confused, frustrated or bored there";
+/** Every row's figures are as wide, so the marks stand under each other. */
+const FIGURES = '<b style="width:min(14em,40vw)">';
 /** A slide's or a page's row: a mark for everyone who had trouble there, for everyone else who saw it, and for whoever didn't. */
-function sheetRow(name: string, s: SheetSummary["sheets"][number], of: number): string {
+function sheetRow(name: string, s: SheetText["sheets"][number], of: number): string {
   const bar = (tone: string, n: number) => (n ? `<i class="rf-bar rf-${tone}" style="width:${Math.round((n / of) * 100)}%"></i>` : ""), marks = of <= 25 ? mark("bad").repeat(s.bad) + mark("good").repeat(s.saw - s.bad) + mark("mid").repeat(of - s.saw) : bar("bad", s.bad) + bar("good", s.saw - s.bad);
-  return `<div><span style="overflow-wrap:anywhere">${e(name)}</span><span class=rf-marks aria-hidden=true>${marks}</span><b>${s.saw} of ${of} saw it, ${s.leftHere} left here${s.bad ? `<span class=rf-sr>, ${s.bad} ${BAD_THERE.toLowerCase()}</span>` : ""}</b></div>`;
+  return `<div><span style="overflow-wrap:anywhere">${e(name)}</span><span class=rf-marks aria-hidden=true>${marks}</span>${FIGURES}${s.says}${s.bad ? `<span class=rf-sr>, ${s.bad} ${BAD_THERE.toLowerCase()}</span>` : ""}</b></div>`;
 }
 
 /** `heading` names a report's section, `title` the same rows as a figure of their own. */
@@ -234,12 +259,12 @@ function part(run: Run, from?: FaceSource): Part | null {
     const table = sheets.sheets.map((s) => sheetRow(`${One} ${s.n}${s.title ? `: ${s.title}` : ""}`, s, of)).join("");
     const key = `<ul class=rf-key><li>${mark("good")}Saw it</li>${trouble ? `<li>${mark("bad")}${BAD_THERE}</li>` : ""}${of <= 25 ? `<li>${mark("mid")}Didn’t see it</li>` : ""}</ul>`;
     const table2 = !seats.length ? "" : `<h3>What each seat at the table worried about</h3>${seats.map((s) => `<h4>${e(SEATS[s.seat])}</h4>${s.worries.length ? s.worries.map((w) => quote(`“${e(w.text)}”`, w.persona, from)).join("") : `<p>${s.people.map((p) => who(p, from)).join(" ")} Named no worry.</p>`}`).join("")}${note(unseatedNote(run) ?? "")}`;
-    return { heading: sheets.heading, title: sheets.heading, note: sheets.note, body: `${sheets.stuck ? `<p><b>${sheets.stuck}</b> ${FINDING}</p>` : ""}<div class=rf-units>${table}${row(sheets.last, sheets.finished, of)}${row(sheets.opened, sheets.list, of)}</div>${key}${notes(sheets.notes)}${table2}` };
+    return { heading: sheets.heading, title: sheets.heading, note: sheets.note, body: `${sheets.stuck ? `<p><b>${sheets.stuck}</b> ${FINDING}</p>` : ""}<div class=rf-units>${table}${[row(sheets.last, sheets.finished, of), row(sheets.opened, sheets.list, of)].map((x) => x.replace("<b>", FIGURES)).join("")}</div>${key}${notes(sheets.notes)}${table2}` };
   }
   if (glance) {
     const said = glance.said.map((s) => quote([s.purpose && `“${e(s.purpose)}”`, ...(s.items.length ? [`Remembered: ${s.items.map((x) => `“${e(x)}”`).join(", ")}`] : [])].filter(Boolean).join("<br>") || "Nothing stuck", s.persona, from)).join("");
     const points = remembered(run);
-    return { heading: glance.heading, title: glance.heading, note: glance.note, body: `${points.length ? `<h3>Who remembered each point</h3><div class=rf-units>${points.map((p) => row(p.point, p.people.length, glance.readers)).join("")}</div><h3>What they said</h3>` : ""}${said}${notes(glance.notes)}` };
+    return { heading: glance.heading, title: glance.heading, note: glance.note, body: `${points.length ? `<h3>Who remembered each point</h3><div class=rf-units>${points.map((p) => row(p.point, p.people.length, glance.readers)).join("")}</div>${note(REMEMBERED_HOW)}<h3>What they said</h3>` : ""}${said}${notes(glance.notes)}` };
   }
   if (board) {
     const list = board.applicants.map((a) => `<tr><th>${who(a.persona, from, a.persona.occupation)}</th><td>${e(title("intent", a.intent))}</td></tr>`).join("");

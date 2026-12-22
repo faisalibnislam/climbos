@@ -60,6 +60,20 @@ describe("every document", () => {
     expect([next()[0], next("Page 2, confidential")[0], next("Visit report")[0]]).toEqual([warns, warns, warns]);
     expect(of(deck(facts([text(20), `${text(20)}. Call us.`], { edges: "ada@larkfield.example" })), "next")![1]).toBe("The end says what to do next or how to reach you.");
   });
+  it("says that slide footers weren't read when a PowerPoint file shows no next step", () => {
+    const f = facts([text(20), text(20)], { drawn: false }), next = (mime: string | null, x = f) => of(deck(x, mime), "next")![1];
+    expect(next(PPTX)).toBe("climbOS found no next step or contact details on the slides. Slide footers weren’t read.");
+    expect(next(PPTX, facts([text(20)], { drawn: false, trimmed: true }))).toContain("Slide footers weren’t read.");
+    for (const mime of [PDF, null]) expect(next(mime)).not.toContain("footers");
+    expect(next(PPTX, facts([`${text(20)}. Call us.`], { drawn: false }))).not.toContain("footers");
+  });
+  it("gives a slide that couldn't be read its own reason", () => {
+    const one = deck(facts([text(20), "", text(20)], { drawn: false, unread: [2] }), PPTX), two = deck(facts([text(20), "", ""], { drawn: false, unread: [2, 3], trimmed: true }), PPTX);
+    expect([of(one, "unread"), of(one, "trimmed"), of(one, "cut")]).toEqual([[warns, "Slide 2 couldn’t be read, so people saw it empty."], undefined, [passes, "All pages were shown."]]);
+    expect([of(two, "unread")![1], of(two, "trimmed")![0]]).toEqual(["Slides 2 and 3 couldn’t be read, so people saw them empty.", warns]);
+    expect(of(one, "next")).toEqual([unknown, "Slide 2 couldn’t be read, and the rest names no next step. Slide footers weren’t read."]);
+    expect(of(deck(facts([text(20)], { drawn: false })), "unread")).toBeUndefined();
+  });
   it("says when pages were shortened, and doesn't judge what may be missing", () => {
     const short = facts([text(20), text(20)], { trimmed: true });
     expect(of(deck(short), "trimmed")).toEqual([warns, "Some pages hold more than a test can show, so they were shortened or left empty."]);

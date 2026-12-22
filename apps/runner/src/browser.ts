@@ -1,8 +1,9 @@
 // One visitor's private browser in the cloud: WebKit, with its own cookies and storage, gone when the visit ends.
-import { differs, extraScripts, imageScale, text, viewport, type Browser, type Device, type Need, type Page, type Picture, type Point } from "@climbos/engine";
+import { differs, extraScripts, imageScale, text, viewport, type Around, type Browser, type Device, type Need, type Page, type Picture, type Point } from "@climbos/engine";
 import { SCENE_HOST, type Scene } from "@climbos/scenes";
-import { webkit, type Browser as Engine, type BrowserContext, type Page as Tab, type Request, type Route } from "playwright";
+import { webkit, type Browser as Engine, type BrowserContext, type Frame, type Page as Tab, type Request, type Route } from "playwright";
 import sharp from "sharp";
+import { Ears, LISTENS } from "./heard.ts";
 import type { Proxy } from "./net.ts";
 
 export { differs };
@@ -10,19 +11,29 @@ const s = text.scripts;
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 export class CannotOpen extends Error { constructor(why: string) { super(`The website didn’t open. ${why}`); this.name = "CannotOpen"; } }
 
+/** An engine script that asks for the element with the focus, asking inside components (open shadow roots) too. Without one it is the same element. */
+const FOCUSED = "(() => { let a = document.activeElement; while (a && a.shadowRoot && a.shadowRoot.activeElement) a = a.shadowRoot.activeElement; return a; })()";
+const deep = (script: string) => script.replaceAll("document.activeElement", () => FOCUSED);
+/** Sets a slider of the browser's own to the nearest value it allows. For one a website made, says where it stands. Null for anything else. */
+const SLIDE = `const f = ${FOCUSED}; if (!f) return null;
+if (f.matches('input[type=range]')) {
+  if (want === null || f.disabled) return false;
+  const was = f.value; Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(f, String(want));
+  if (f.value !== was) for (const kind of ['input', 'change']) f.dispatchEvent(new Event(kind, {bubbles: true, composed: kind === 'input'}));
+  return true;
+}
+if (f.getAttribute('role') !== 'slider') return null;
+const n = k => { const v = f.getAttribute('aria-value' + k); return v === null || v.trim() === '' || isNaN(v) ? null : Number(v); };
+return {now: n('now'), min: n('min'), max: n('max')};`;
+
 /**
  * The same guard the Mac app puts in every page. It stops anything final: sending a form, paying, changing an account.
  * Reports go through a binding that the page can't find, and links that open a new tab load in this one.
  */
-const guard = (device: Device, signedIn: boolean) => `(() => {
+export const guard = (device: Device, signedIn: boolean) => `(() => {
 const wgPost = window.__climbPost; try { delete window.__climbPost } catch (e) {}
 ${s.guard.replace("webkit.messageHandlers.wg.postMessage", "wgPost").replace("signedIn = false, phone = false", `signedIn = ${signedIn}, phone = ${device === "phone"}`)}
 window.open = u => { if (u) location.href = u; return null; };
-window.addEventListener('click', e => {
-  const a = e.target && e.target.closest && e.target.closest('a[href],area[href]'); if (!a) return;
-  const t = a.target || (document.querySelector('base[target]') || {}).target || '';
-  if (t && !/^_(self|top|parent)$/.test(t) && !(t in window.top && window.top[t] && window.top[t].window)) a.target = '_self';
-}, true);
 })();`;
 
 export async function launch(proxy: Proxy): Promise<Engine> { return await webkit.launch({ proxy: { server: proxy.url } }); }
@@ -59,9 +70,10 @@ export class CloudBrowser implements Browser {
   private pending: Request | null = null;
   private zoom: number;
   private closed = false;
+  private readonly ears: Ears;
 
   private constructor(readonly device: Device, private need: Need, readonly context: BrowserContext, readonly tab: Tab, private proxy: Proxy, private scene: Scene | undefined,
-    /** In a scene: the addresses it asked for outside itself, all refused. */ readonly blocked: string[]) { this.zoom = need === "lowVision" ? 1.5 : 1; }
+    /** In a scene: the addresses it asked for outside itself, all refused. */ readonly blocked: string[]) { this.zoom = need === "lowVision" ? 1.5 : 1; this.ears = new Ears(tab); }
 
   /** With a scene, the browser shows that page on its private host and nothing else. `colorScheme` is the screen's light or dark mode, when the test asks for one. */
   static async open(engine: Engine, device: Device, need: Need, proxy: Proxy, signal?: AbortSignal, signIn?: string | null, locale = "en-US", scene?: Scene, colorScheme?: "light" | "dark"): Promise<CloudBrowser> {
@@ -76,6 +88,7 @@ export class CloudBrowser implements Browser {
       let browser: CloudBrowser | null = null;
       await context.exposeBinding("__climbPost", (_, m: { kind?: string; label?: string }) => browser?.received(String(m?.kind), String(m?.label ?? "")));
       await context.addInitScript(guard(device, Boolean(signIn)));
+      if (need === "screenReader") await context.addInitScript(LISTENS);
       const blocked: string[] = [];
       if (scene) {
         // Before any other rule: a scene's requests never reach the proxy or the network.
@@ -125,9 +138,9 @@ export class CloudBrowser implements Browser {
   }
 
   /** Runs one of the engine's scripts, whose words are the names of its inputs. */
-  async run<T>(script: string, inputs: Record<string, unknown> = {}): Promise<T | null> {
+  async run<T>(script: string, inputs: Record<string, unknown> = {}, where: Pick<Tab, "evaluate"> | Frame = this.tab): Promise<T | null> {
     try {
-      const work = this.tab.evaluate(([body, names, values]) => (new Function(...names, body) as (...a: unknown[]) => unknown)(...values), [script, Object.keys(inputs), Object.values(inputs)] as [string, string[], unknown[]]);
+      const work = where.evaluate(([body, names, values]) => (new Function(...names, body) as (...a: unknown[]) => unknown)(...values), [script, Object.keys(inputs), Object.values(inputs)] as [string, string[], unknown[]]);
       return (await Promise.race([work, wait(8000).then(() => null)])) as T | null;
     } catch { return null; }
   }
@@ -178,12 +191,20 @@ export class CloudBrowser implements Browser {
   links = async <T>() => (await this.run<T[]>(s.links)) ?? [];
   measure = async <T>() => await this.run<T>(s.audit);
 
+  // For someone who hears the page
+
+  heard = async (own?: string): Promise<string | null> => await Promise.race([this.ears.heard(own), wait(8000).then(() => null)]);
+  focusOn = async (ref: string): Promise<boolean | null> => await Promise.race([this.ears.focusOn(ref), wait(8000).then(() => false)]);
+  around = async (ref: string): Promise<Around | null> => await Promise.race([this.ears.around(ref), wait(8000).then(() => null)]);
+  async pressOn(ref: string, key: "enter" | "space") { await this.act(() => this.ears.pressOn(ref, key === "space" ? "Space" : "Enter")); await wait(80); }
+  async reveal(ref: string) { await this.act(() => this.ears.reveal(ref)); await wait(300); }
+
   // For the site's checks, never during a visit
 
-  /** Runs axe-core on the page and returns the rules it breaks. The library goes in as text, because a strict site would refuse to load it. */
+  /** Runs axe-core on the page and returns the rules it breaks, with their tags and up to three places. The library goes in as text, because a strict site would refuse to load it. */
   async rules(source: string, without: string[]) {
     await Promise.race([this.tab.evaluate(source), wait(8000)]).catch(() => {});
-    return await this.run<{ broken: { id: string; impact: string; help: string; places: number }[]; passed: number }>(`return window.axe ? window.axe.run(document, {resultTypes: ['violations', 'passes'], runOnly: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'], rules: Object.fromEntries(without.map(i => [i, {enabled: false}]))}).then(r => ({broken: r.violations.map(v => ({id: v.id, impact: v.impact || 'minor', help: v.help, places: v.nodes.length})), passed: r.passes.length})) : null;`, { without });
+    return await this.run<{ broken: { id: string; impact: string; help: string; places: number; tags: string[]; examples: { page: string; selector: string; snippet: string }[] }[]; passed: number }>(`return window.axe ? window.axe.run(document, {resultTypes: ['violations', 'passes'], runOnly: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'], rules: Object.fromEntries(without.map(i => [i, {enabled: false}]))}).then(r => ({broken: r.violations.map(v => ({id: v.id, impact: v.impact || 'minor', help: v.help, places: v.nodes.length, tags: v.tags, examples: v.nodes.slice(0, 3).map(n => ({page: location.href, selector: Array.from(n.target.flat(9).join(' ')).slice(0, 300).join(''), snippet: Array.from(n.html || '').slice(0, 300).join('')}))})), passed: r.passes.length})) : null;`, { without });
   }
   cookies = async () => (await this.context.cookies()).map((c) => c.name);
   /** Makes the window smaller, as zooming in does, and back. */
@@ -202,20 +223,52 @@ export class CloudBrowser implements Browser {
     await wait(60);
     await this.act(() => this.tab.mouse.up());
   }
-  async press(key: "tab" | "enter" | "escape") {
+  async press(key: "tab" | "enter" | "escape" | "space") {
     // WebKit on a Mac skips links unless Option is held. Safari users who need the keyboard turn that off.
-    await this.act(() => this.tab.keyboard.press(key === "tab" ? (process.platform === "darwin" ? "Alt+Tab" : "Tab") : key === "enter" ? "Enter" : "Escape"));
+    await this.act(() => this.tab.keyboard.press(key === "tab" ? (process.platform === "darwin" ? "Alt+Tab" : "Tab") : key === "enter" ? "Enter" : key === "space" ? "Space" : "Escape"));
     await wait(80);
   }
   async type(words: string): Promise<boolean> {
-    if (await this.run<boolean>(s.setPickerValue, { text: words })) return true;
-    if (!(await this.run<boolean>(s.clearField))) return false;
-    const searching = await this.run<boolean>(`${s.isSearch}; return isSearch(document.activeElement);`);
+    // Only an item someone heard can be in a frame of its own.
+    const where = this.ears.frame ?? this.tab;
+    const slid = await this.slide(words, where);
+    if (slid !== null) return slid;
+    if (await this.run<boolean>(deep(s.setPickerValue), { text: words }, where)) return true;
+    if (!(await this.run<boolean>(deep(s.clearField), {}, where))) return false;
+    const searching = await this.run<boolean>(deep(`${s.isSearch}; return isSearch(document.activeElement);`), {}, where);
     // Before the words go in, so they are watched from the first one.
     if (!searching && words.length >= 3) await this.watch(words.slice(0, 400));
     await this.act(() => this.tab.keyboard.insertText(words.slice(0, 400)));
     await wait(150);
     return true;
+  }
+  /** Moves the slider that has the focus. False when it won't go there, null when it isn't a slider. */
+  private async slide(words: string, where: Tab | Frame): Promise<boolean | null> {
+    const number = /-?\d[\d,]*(?:\.\d+)?/.exec(words)?.[0].replaceAll(",", ""), want = number === undefined ? null : Number(number);
+    type At = { now: number | null; min: number | null; max: number | null };
+    const look = () => this.run<At | boolean>(SLIDE, { want }, where), first = await look();
+    if (first === null || typeof first === "boolean") return first;
+    if (want === null || first.now === null) return false;
+    const goal = Math.min(first.max ?? Infinity, Math.max(first.min ?? -Infinity, want)), until = Date.now() + 6000;
+    // Up is more on nearly every slider. One that runs the other way is noticed after a press.
+    let now = first.now, more = "ArrowUp", less = "ArrowDown", stuck = 0;
+    const step = async (key: string) => {
+      await this.act(() => this.tab.keyboard.press(key));
+      for (let n = 0; n < 10; n++) { const at = await look(); if (at && typeof at === "object" && at.now !== null && at.now !== now) return at.now; await wait(15); }
+      return now;
+    };
+    while (now !== goal && Date.now() < until) {
+      const was = now, off = Math.abs(goal - was);
+      now = await step(goal > was ? more : less);
+      if (now === was) { if (++stuck > 1) break; [more, less] = ["ArrowRight", "ArrowLeft"]; continue; }
+      if (Math.abs(goal - now) < off) { stuck = 0; if (now > goal === was > goal) continue; break; }
+      // It went away from the goal: past it by more than before, or the wrong way.
+      const passed = now > goal !== was > goal, back = goal > was ? less : more;
+      if (passed) { now = await step(back); break; }
+      if (++stuck > 1) break;
+      [more, less] = [less, more];
+    }
+    return now === goal || now !== first.now;
   }
   /** Made-up details never leave the browser: pages opened later know them too, and no address may carry them. */
   private async watch(words: string) {
@@ -234,7 +287,7 @@ export class CloudBrowser implements Browser {
     this.typed.push(words);
     await this.context.addInitScript((list) => { (window as unknown as { __wg?: { remember(l: string[]): void } }).__wg?.remember(list); }, [...this.typed]);
   }
-  choose = async (words: string, p: Point) => (await this.run<boolean>(s.choose, { ...this.at(p), text: words })) ?? false;
+  choose = async (words: string, p: Point) => (await this.run<boolean>(deep(s.choose), { ...this.at(p), text: words }, this.ears.frame ?? this.tab)) ?? false;
   async scroll(pages: number) {
     const size = viewport(this.device);
     await this.run(`let e = document.elementFromPoint(x, y);

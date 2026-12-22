@@ -1,6 +1,6 @@
 // More things a browser can measure on a site. All of them are shown and none is graded, so old and new grades still mean the same.
 // The scripts run in the page; the judging runs here. Both apps use both.
-import type { Check, CheckArea, CheckResult, TrustSign } from "./types.ts";
+import type { Check, CheckArea, CheckResult, Place, TrustSign } from "./types.ts";
 
 /** What one page says about itself. */
 export type Facts = {
@@ -11,7 +11,7 @@ export type Facts = {
 export type Extra = {
   facts: Facts[];
   /** Broken rules from axe-core, over all pages. */
-  rules?: { id: string; impact: string; help: string; places: number; pages: number }[]; rulesPassed?: number;
+  rules?: { id: string; impact: string; help: string; places: number; pages: number; /** axe's own tags; the WCAG criteria are among them. */ tags?: string[]; /** Three at most. */ examples?: Place[] }[]; rulesPassed?: number;
   /** A walk over the home page with the Tab key. */
   keys?: { stops: number; unseen: string[]; hidden: string[]; trapped: boolean };
   /** How much wider than the window the home page is at 400%, in pixels. */

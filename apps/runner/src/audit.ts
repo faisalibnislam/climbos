@@ -1,6 +1,6 @@
 // Measures the site itself, without Claude: the home page on desktop and phone, and pages linked from it.
 // Five pages unless the test asks for more; a longer crawl stays on the same site and respects robots.txt.
-import { extraChecks, judge, judgeLinks, linksToCheck, pagesOf, pagesToVisit, robotsRules, sameSite, speedScript, text, trustSigns, USUAL_PAGES, type Auditor, type Link, type Measured, type PageSpeed } from "@climbos/engine";
+import { accessOf, extraChecks, judge, judgeLinks, linksToCheck, pagesOf, pagesToVisit, robotsRules, sameSite, speedScript, text, trustSigns, USUAL_PAGES, type Auditor, type Link, type Measured, type PageSpeed } from "@climbos/engine";
 import type { Browser as Engine } from "playwright";
 import { CannotOpen, CloudBrowser } from "./browser.ts";
 import { Gather } from "./extra.ts";
@@ -91,6 +91,6 @@ export const auditor = (engine: Engine, proxy: Proxy, reach: Reach = {}, signIn:
     const errors = [...new Set([...desktop.errors, ...phone.errors])].sort();
     progress("Checking forms, cookies and the keyboard");
     const extra = await more.finish({ url, desktop, engine, proxy, reach, signal, signedIn: signIn !== null, speedKey }), trust = trustSigns(extra.facts);
-    return { audit: { pages, checks: [...judge(measured, onPhone, judgeLinks(answers), errors, speed), ...extraChecks(extra)], ...(trust ? { trust } : {}), ...(speed.length ? { speed } : {}) }, homeDesktop, homePhone };
+    return { audit: { pages, checks: [...judge(measured, onPhone, judgeLinks(answers), errors, speed), ...extraChecks(extra)], ...(extra.rules ? { access: accessOf(extra) } : { accessMissed: true }), ...(trust ? { trust } : {}), ...(speed.length ? { speed } : {}) }, homeDesktop, homePhone };
   } finally { await Promise.allSettled([desktop.close(), phone.close()]); }
 };

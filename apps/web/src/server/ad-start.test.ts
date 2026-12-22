@@ -358,6 +358,24 @@ describe("a start that fails late", () => {
     expect(pageIn("runs.create")[0]).toBeTruthy();
   });
 
+  test("a refused start waits for a slow save before it gives its place back, so trying again doesn't pay twice", async () => {
+    vi.useFakeTimers();
+    const usual = vi.mocked(cloud).getMockImplementation()!;
+    vi.mocked(cloud).mockImplementation((async (name: string, args: never) => { if (name === "runs.keepPage") await new Promise((done) => setTimeout(done, 5000)); return await usual(name as never, args); }) as never);
+    creates.push(refused);
+    let over = false;
+    const first = failure(startTest(web1, ad(), start)).finally(() => { over = true; });
+    await vi.advanceTimersByTimeAsync(3500);
+    expect(called("runs.create")).toHaveLength(1);
+    expect([over, called("runs.release")]).toEqual([false, []]);
+    // Tried again while the page is still being saved: told to wait, and nothing is written.
+    expect(await failure(startTest(web1, ad(), start))).toBe(STARTING);
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(await first).toMatch(/no credit left/);
+    await startTest(web1, ad(), start);
+    expect(paid.calls).toBe(1);
+  });
+
   test("a website start still sends create once and frees nothing", async () => {
     creates.push(lost());
     expect(await failure(startTest(web1, { url: "larkfield.example" }, start))).toMatch(/couldn’t be reached/);

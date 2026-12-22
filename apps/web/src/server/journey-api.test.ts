@@ -70,6 +70,19 @@ describe("two versions of a post", () => {
   });
 });
 
+describe("three versions of a post", () => {
+  test("the counts, the grades' gap and the one that stood out all come from the same people and every side", async () => {
+    // Four people. The fourth never finished C, so they count on no side. A and B alone would be too close to call.
+    const side = (taps: number, finished = 4): Run => { const r = ad(1); return { ...r, setup: { ...r.setup, subject: { type: "socialAd", title: "Boots", text: `Words ${taps}`, files: [], fields: {} } },
+      visits: r.visits.slice(0, 4).map((v, i) => ({ ...v, ...(i < finished ? {} : { status: { failed: { _0: "x" } }, interview: undefined }), steps: ["/", ...(i < taps ? ["/ad/own"] : [])].map((p, index) => ({ ...v.steps[0]!, index, url: `https://scene.climbos.invalid${p}` })) })) } as Run; };
+    cloud.rows = [side(0), side(0), side(3, 3)].map((r, n) => row(n, "finished", r, { relation: "versions", subject: "socialAd", title: "Boots", counted: true }));
+    const r = (await compare(who, "ad")) as unknown as Record<string, unknown> & { counts: object[] };
+    expect(r).toMatchObject({ sides: ["Version A", "Version B", "Version C"], stood_out: "Version C", too_close_to_call: false, visitors_who_finished_all: 3 });
+    expect(r.counts.at(-1)).toEqual({ what: "Tapped through", first: 0, second: 0, third: 3, of: [3, 3, 3] });
+    expect(Object.keys(r.problems as object)).toEqual(["first", "second", "third"]);
+  });
+});
+
 describe("two sets of headlines", () => {
   const sides = (o: object = {}) => [0, 1].map((n) => row(n, "finished", ad(n ? 4 : 0), { relation: "versions", subject: "searchAd", title: "emergency plumber", counted: true, ...o }));
   test("the API says which got more clicks, and by what they were compared", async () => {

@@ -1,12 +1,10 @@
 // Collects what the ungraded checks need. Each part may fail on its own: a check that couldn't be made is left out, and the test goes on.
-import { readFileSync } from "node:fs";
-import { createRequire } from "node:module";
 import { extraScripts, ruledElsewhere, text, type Extra, type Facts } from "@climbos/engine";
 import type { Browser as Engine } from "playwright";
 import { CloudBrowser } from "./browser.ts";
+import { axe } from "./heard.ts";
 import { fetchText, resolve, type Proxy, type Reach } from "./net.ts";
 
-const axe = readFileSync(createRequire(import.meta.url).resolve("axe-core/axe.min.js"), "utf8");
 type Rule = NonNullable<Extra["rules"]>[number];
 
 /** One page after another, while the browser is there anyway. */
@@ -21,7 +19,7 @@ export class Gather {
     if (!r) return;
     this.looked++;
     this.passed = Math.max(this.passed, r.passed + r.broken.length);
-    for (const x of r.broken) { const known = this.rules.get(x.id); this.rules.set(x.id, known ? { ...known, places: known.places + x.places, pages: known.pages + 1 } : { ...x, pages: 1 }); }
+    for (const x of r.broken) { const known = this.rules.get(x.id); this.rules.set(x.id, known ? { ...known, places: known.places + x.places, pages: known.pages + 1, examples: [...(known.examples ?? []), ...x.examples].slice(0, 3) } : { ...x, pages: 1 }); }
   }
   async finish(o: { url: string; desktop: CloudBrowser; engine: Engine; proxy: Proxy; reach: Reach; signal: AbortSignal; signedIn: boolean; speedKey?: string }): Promise<Extra> {
     const { extra } = this, { desktop: b } = o, part = async (work: () => Promise<void>) => { try { o.signal.throwIfAborted(); await work(); } catch (e) { o.signal.throwIfAborted(); console.error("check", e instanceof Error ? e.message.split("\n")[0] : e); } };
@@ -37,7 +35,7 @@ export class Gather {
       const words = robots?.status === 200 && !/^\s*</.test(robots.text) ? robots.text : null;
       extra.raw = { letters: plain(page.text).length, headers: page.headers, robots: words, sitemap: (map?.status === 200 && /<(urlset|sitemapindex)/.test(map.text)) || /^\s*sitemap\s*:/im.test(words ?? "") };
     });
-    if (o.speedKey && !o.signedIn && !o.reach.allowPrivate) await part(async () => { extra.real = await realSpeed(o.url, o.speedKey!); });
+    if (o.speedKey && !o.signedIn && !o.reach.allowPrivate && !o.reach.host) await part(async () => { extra.real = await realSpeed(o.url, o.speedKey!); });
     return extra;
   }
 }

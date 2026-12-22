@@ -45,7 +45,7 @@ export function person(p: Persona, device: Device, wants: readonly Want[] = [], 
   if (p.media && wants.includes("media")) lines.push(says.media ? `- Media: ${says.media(p.media)}` : mediaLine(p.media));
   if (p.english === "fluent") lines.push(`- Language: ${p.language} is your first language. Your English is fluent, though wordplay and local references can pass you by.`);
   if (p.english === "intermediate") lines.push(`- Language: ${p.language} is your first language. You follow plain English, but idioms, jargon and long sentences lose you.`);
-  if (p.english === "basic") lines.push(`- Language: ${p.language} is your first language. You know common English words only. You skip what you don't understand and lean on pictures, numbers and familiar icons.`);
+  if (p.english === "basic") lines.push(`- Language: ${p.language} is your first language. You know common English words only. You skip what you don't understand${p.need === "screenReader" ? "." : " and lean on pictures, numbers and familiar icons."}`);
   const need = {
     none: "", lowVision: "- Sight: your vision is poor, so the page is zoomed to 150%. Small or pale text is unreadable to you.",
     colorBlind: "- Sight: you are red-green colour blind. The picture already shows colours the way you see them.",
@@ -55,7 +55,7 @@ export function person(p: Persona, device: Device, wants: readonly Want[] = [], 
     screenReader: "- Sight: you are blind and use a screen reader. You never see the page. You are told what the screen reader reads out, as a numbered list, and you act on those numbers. You can't know what a picture shows unless it has a description.",
   }[p.need];
   if (need) lines.push(need);
-  lines.push("", device === "phone" ? "You are on your phone, tapping with a thumb." : "You are on a laptop.");
+  lines.push("", device === "phone" ? (p.need === "screenReader" ? "You are on your phone, with its screen reader on." : "You are on your phone, tapping with a thumb.") : "You are on a laptop.");
   return lines.join("\n");
 }
 
