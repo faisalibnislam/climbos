@@ -1,8 +1,9 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, expectTypeOf, test, vi } from "vitest";
 import type { Args, Result } from "@climbos/cloud/client";
 import { KINDS } from "@climbos/engine";
 import { direct } from "@/server/actions";
-import { NAME, PROBLEMS, logged, READS_WHAT, SOURCES, type Origin, type Provider, type Taken } from "./connect";
+import { MOST, NAME, PROBLEMS, logged, READS_WHAT, SOURCES, type Origin, type Provider, type Taken } from "./connect";
 
 vi.mock("server-only", () => ({}));
 
@@ -43,4 +44,9 @@ describe("the accounts a team can connect", () => {
     expect(logged("connections.switch gmail off")).toBe("Switched Gmail connections off");
     for (const other of ["Left the team", "connections.connect tiktok", "connections.toString meta", "connections.connect toString"]) expect(logged(other)).toBe(other);
   });
+});
+test("the most accounts of a kind is the cloud's number", () => {
+  const cloud = readFileSync(new URL("../../../cloud/convex/providers.ts", import.meta.url), "utf8");
+  expect(Number(/MOST_PER_PROVIDER = (\d+)/.exec(cloud)?.[1])).toBe(MOST);
+  expect(PROBLEMS.full).toBe(`A team can connect ${MOST} accounts of each kind. Disconnect one first.`);
 });

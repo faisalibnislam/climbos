@@ -19,7 +19,8 @@ export function proxy(request: NextRequest) {
   const dev = process.env.NODE_ENV !== "production", response = NextResponse.next({ request: { headers } });
   if (!/^\/(r|p|stop)\//.test(path)) response.headers.set("content-security-policy", policy(dev, process.env.CLOUD_URL));
   response.headers.set("x-content-type-options", "nosniff");
-  response.headers.set("referrer-policy", "strict-origin-when-cross-origin");
+  // What is set here wins over a route's own header. An address under /link/ holds a one-time code or state, so no other page is told of it.
+  response.headers.set("referrer-policy", path.startsWith("/link/") ? "no-referrer" : "strict-origin-when-cross-origin");
   response.headers.set("permissions-policy", "camera=(), microphone=(), geolocation=()");
   if (!dev) response.headers.set("strict-transport-security", "max-age=63072000; includeSubDomains");
   return response;

@@ -3,6 +3,13 @@ import type { SubjectType } from "@climbos/engine";
 
 export type Provider = "gmail" | "googleAds" | "meta";
 export const NAME: Record<Provider, string> = { gmail: "Gmail", googleAds: "Google Ads", meta: "Meta" };
+/** Who is asked for access: Google, for two of them, or Meta. */
+export const homeOf = (p: Provider): "Google" | "Meta" => (p === "meta" ? "Meta" : "Google");
+/** The most accounts of one kind a team can connect. The cloud holds the same number. */
+export const MOST = 3;
+const GOOGLES = { where: "your Google Account’s third-party connections", url: "https://myaccount.google.com/connections" };
+/** Where a person ends climbOS's access themselves. */
+export const REMOVE_AT: Record<Provider, { where: string; url: string }> = { gmail: GOOGLES, googleAds: GOOGLES, meta: { where: "your Facebook settings, under Business integrations", url: "https://www.facebook.com/settings?tab=business_tools" } };
 /** Which account a test type can be filled from. */
 export const SOURCES: Partial<Record<SubjectType, Provider>> = { newsletter: "gmail", coldEmail: "gmail", sequence: "gmail", productEmail: "gmail", searchAd: "googleAds", socialAd: "meta", socialPost: "meta" };
 /** The ad or email something was taken from. `via` is the manager account an ad account is reached through. */
@@ -26,7 +33,7 @@ export const PROBLEMS: Record<string, string> = {
   expired: "That took too long, so nothing was connected. Connect again.",
   other_person: "Someone else started connecting this account. Sign in as them, or connect it yourself.",
   no_permission: "climbOS wasn’t given permission to read that. Connect again and leave the box ticked.",
-  full: "A team can connect 3 accounts of each kind. Disconnect one first.",
+  full: `A team can connect ${MOST} accounts of each kind. Disconnect one first.`,
   off: "That kind of account can’t be connected right now.",
   failed: "The account couldn’t be connected. Try again in a minute.",
 };
@@ -43,5 +50,5 @@ export function logged(what: string): string {
   if (!Object.hasOwn(NAME, provider)) return what;
   const name = NAME[provider as Provider];
   if (code === "switch" && on) return `Switched ${name} connections ${on}`;
-  return Object.hasOwn(LOGGED, code) ? LOGGED[code]!(name, provider === "meta" ? "Meta" : "Google") : what;
+  return Object.hasOwn(LOGGED, code) ? LOGGED[code]!(name, homeOf(provider as Provider)) : what;
 }

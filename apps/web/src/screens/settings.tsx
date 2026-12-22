@@ -14,6 +14,7 @@ import { ModelJobs, ModelPrices } from "./models";
 import { Spending } from "./spending";
 import { currentTheme, setTheme, themeTitle, type Theme } from "@/ui/theme";
 import { Channels } from "./settings-channels";
+import { Connections as Accounts, problemIn, useAccounts } from "./settings-connections";
 import { Authenticator, CodeField, Codes } from "./sign-in";
 import { DigestCard } from "./settings-digest";
 
@@ -24,6 +25,8 @@ const SECTIONS: { id: string; title: string; icon: IconName; subtitle: string; p
   { id: "credits", title: "Credit", icon: "circle-dollar", subtitle: "What tests cost and what is left", page: Credits },
   { id: "testing", title: "Testing", icon: "play", subtitle: "What new tests start with", page: Testing },
   { id: "branding", title: "Branding", icon: "image", subtitle: "Your name on reports you share", page: Branding },
+  // Listed only when there is something in it: see Settings.
+  { id: "accounts", title: "Accounts", icon: "key", subtitle: "Accounts climbOS can read from", page: Accounts },
   { id: "connections", title: "API and apps", icon: "plug", subtitle: "Use climbOS from other services", page: Connections },
 ];
 
@@ -69,10 +72,14 @@ function PictureEdit({ user, name, picture, team }: { user: Team["people"][numbe
 }
 
 export function Settings({ section }: { section: string }) {
-  const { team } = useApp(), router = useRouter(), { data: t, error } = useData("teams.get", { team }), here = SECTIONS.find((s) => s.id === section) ?? SECTIONS[0]!, Page = here.page;
+  const { team } = useApp(), router = useRouter(), { data: t, error } = useData("teams.get", { team }), accounts = useAccounts(), q = useSearchParams(), asked = section === "accounts" && accounts.may;
+  // Open until it is known to be empty, and once open for as long as the person stays, so what happened to a last account can be read.
+  const [stays, setStays] = useState(false), some = Boolean(accounts.shown?.length), lists = accounts.may && (some || (asked && (stays || !accounts.shown || problemIn(q) !== null)));
+  useEffect(() => { if (asked && some) setStays(true); }, [asked, some]);
+  const listed = SECTIONS.filter((s) => s.id !== "accounts" || lists), here = listed.find((s) => s.id === section) ?? listed[0]!, Page = here.page;
   return (
     <>
-      <PageHeader width="max-w-[768px]" title="Settings" subtitle={here.subtitle} tabs={<nav className="-mb-px flex gap-5 overflow-x-auto [scrollbar-width:none]">{SECTIONS.map((s) => <button key={s.id} type="button" aria-current={s === here ? "page" : undefined} onClick={() => router.push(`/app/settings/${s.id}`)} className={cx("flex h-9 items-center gap-1.5 whitespace-nowrap border-b-2 outline-offset-[-2px]", s === here ? "border-fg font-medium" : "border-transparent text-fg-2 hover:text-fg")}>{s.title}</button>)}</nav>} />
+      <PageHeader width="max-w-[768px]" title="Settings" subtitle={here.subtitle} tabs={<nav className="-mb-px flex gap-5 overflow-x-auto [scrollbar-width:none]">{listed.map((s) => <button key={s.id} type="button" aria-current={s === here ? "page" : undefined} onClick={() => router.push(`/app/settings/${s.id}`)} className={cx("flex h-9 items-center gap-1.5 whitespace-nowrap border-b-2 outline-offset-[-2px]", s === here ? "border-fg font-medium" : "border-transparent text-fg-2 hover:text-fg")}>{s.title}</button>)}</nav>} />
       <Scroll key={here.id} width="max-w-[768px]">{t ? <div className="flex flex-col gap-6"><Page t={t} /></div> : error ? <Notice text={error.message} /> : <Waiting text="Opening settings" />}</Scroll>
     </>
   );
