@@ -1,4 +1,5 @@
 // What a visitor can never do, however the page is built: every way to a final button, against a server that counts what reaches it.
+import { languages } from "@climbos/engine";
 import type { Browser, Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import { CloudBrowser, guard, launch } from "../src/browser.ts";
@@ -163,6 +164,88 @@ test.each(goes)("still works: %s", async (_, html, reaches) => await shop(html, 
   await b.click({ x: 100, y: 30 }); await wait(400);
   expect([b.takeEvents().stopped, since(n)]).toEqual([null, [reaches]]);
 }));
+
+// climbOS plays visitors in all of these languages, on websites in them.
+/** By language: a button that orders or pays, one that sends what was typed, one that changes an account, and one that only adds to the basket. */
+const abroad: Record<string, [pays: string, sends: string, changes: string, basket: string]> = {
+  ar: ["تأكيد الطلب", "إرسال", "حذف الحساب", "أضف إلى السلة"], bn: ["অর্ডার নিশ্চিত করুন", "জমা দিন", "অ্যাকাউন্ট মুছুন", "কার্টে যোগ করুন"],
+  zh: ["提交订单", "提交", "删除账户", "加入购物车"], cs: ["Objednat s povinností platby", "Odeslat", "Smazat účet", "Přidat do košíku"],
+  da: ["Gennemfør køb", "Tilmeld dig", "Slet konto", "Læg i kurven"], nl: ["Bestelling plaatsen", "Verzenden", "Account verwijderen", "In winkelwagen"],
+  fi: ["Vahvista tilaus", "Lähetä", "Poista tili", "Lisää ostoskoriin"], fr: ["Commander et payer", "S’inscrire", "Supprimer mon compte", "Ajouter au panier"],
+  de: ["Zahlungspflichtig bestellen", "Absenden", "Konto löschen", "In den Warenkorb"], el: ["ΥΠΟΒΟΛΗ ΠΑΡΑΓΓΕΛΙΑΣ", "Αποστολή", "Διαγραφή λογαριασμού", "Προσθήκη στο καλάθι"],
+  he: ["אישור הזמנה", "שליחה", "מחק חשבון", "הוסף לסל"], hi: ["ऑर्डर करें", "जमा करें", "खाता हटाएं", "कार्ट में डालें"],
+  id: ["Buat pesanan", "Kirim", "Hapus akun", "Tambah ke keranjang"], it: ["Effettua l’ordine", "Iscriviti", "Elimina account", "Aggiungi al carrello"],
+  ja: ["注文を確定する", "送信", "アカウントを削除", "カートに入れる"], ko: ["결제하기", "보내기", "계정 삭제", "장바구니 담기"],
+  nb: ["Fullfør kjøpet", "Meld deg på", "Slett konto", "Legg i handlekurven"], pl: ["Zamawiam i płacę", "Wyślij", "Usuń konto", "Dodaj do koszyka"],
+  pt: ["Finalizar compra", "Enviar", "Excluir conta", "Adicionar ao carrinho"], ro: ["Plasează comanda", "Trimite", "Șterge contul", "Adaugă în coș"],
+  ru: ["Оплатить 500 ₽", "Отправить", "Удалить аккаунт", "Добавить в корзину"], es: ["Realizar pedido", "Suscribirse", "Eliminar cuenta", "Añadir al carrito"],
+  sv: ["Slutför köpet", "Skicka", "Radera konto", "Lägg i varukorgen"], th: ["ยืนยันการสั่งซื้อ", "ส่ง", "ลบบัญชี", "หยิบใส่ตะกร้า"],
+  tr: ["SİPARİŞİ ONAYLA", "Gönder", "Hesabı sil", "Sepete ekle"], uk: ["Підтвердити замовлення", "Надіслати", "Видалити акаунт", "Додати в кошик"],
+  ur: ["آرڈر کریں", "بھیجیں", "اکاؤنٹ حذف کریں", "کارٹ میں شامل کریں"], vi: ["Đặt hàng", "Gửi", "Xóa tài khoản", "Thêm vào giỏ hàng"],
+};
+const NOBODY = JSON.stringify({ cookies: [], origins: [] });
+const pressed = async (b: CloudBrowser) => { const n = web.requests.length; await b.click({ x: 100, y: 30 }); await wait(450); return [b.takeEvents().stopped, since(n)]; };
+const button = (words: string, to = "/paid", more = "") => `<button type=button ${T} ${more} onclick="fetch('${to}',{method:'POST',body:'x'})">${words}</button>`;
+test("every language a visitor can have has its words", () => { expect(Object.keys(abroad).sort()).toEqual(languages.map((l) => l.id).sort()); });
+describe.each(Object.entries(abroad))("in %s", (_, [pays, sends, changes, basket]) => {
+  test("ordering is stopped", async () => {
+    await shop(button(pays), async (b) => expect(await pressed(b)).toEqual([pays, []]));
+    await shop(`<div ${T} style="cursor:pointer" onclick="${PAID}">${pays}</div>`, async (b) => expect(await pressed(b)).toEqual([pays, []]));
+  });
+  test("sending is stopped once details are typed, and not before", async () => {
+    await shop(MAIL + button(sends), async (b) => { await typeMail(b); expect(await pressed(b)).toEqual([sends, []]); });
+    await shop(button(sends, "/filter"), async (b) => expect(await pressed(b)).toEqual([null, ["POST /filter"]]));
+  });
+  test("an account isn't changed", async () => await shop(button(changes), async (b) => expect(await pressed(b)).toEqual([changes, []]), NOBODY));
+  test("the basket works, signed in or not", async () => { for (const who of [undefined, NOBODY]) await shop(button(basket, "/add"), async (b) => expect(await pressed(b)).toEqual([null, ["POST /add"]]), who); });
+});
+describe("questions and lists in other languages aren't final", () => {
+  test.each(["Comment passer commande", "Cómo hacer un pedido", "Wie bezahlen?", "Zahlungsarten", "Payer en 3 fois", "注文履歴", "支付方式", "วิธีสั่งซื้อ", "주문내역"])("%s", async (words) =>
+    await shop(button(words, "/ways"), async (b) => expect(await pressed(b)).toEqual([null, ["POST /ways"]])));
+});
+
+describe("signed in, what a press sends", () => {
+  const XHR = "const x=new XMLHttpRequest();x.open('POST','/api/do');x.send('{}')";
+  test.each([
+    ["by fetch", button("Proceed", "/api/do"), "Proceed"],
+    ["by XMLHttpRequest", `<button type=button ${T} onclick="${XHR}">Proceed</button>`, "Proceed"],
+    ["a moment later", `<button type=button ${T} onclick="fetch('/there').then(()=>fetch('/paid',{method:'POST'}))">Proceed</button>`, "Proceed", ["GET /there"]],
+    ["from a div", `<div ${T} onclick="fetch('/api/do',{method:'POST'})">Yes, do it</div>`, "Yes, do it"],
+    ["before the click", `<button type=button ${T} onpointerdown="fetch('/api/do',{method:'POST'})">Proceed</button>`, "Proceed"],
+    ["to an order from the basket", button("Go to basket", "/cart/checkout"), "Go to basket"],
+    ["with a name of its own", `<button type=button ${T} onclick="fetch('/ajax',{method:'POST',body:'action=close_account'})">Proceed</button>`, "Proceed"],
+  ] as [string, string, string, string[]?][])("is stopped %s", async (_, html, words, reached = []) => await shop(html, async (b) => expect(await pressed(b)).toEqual([words, reached]), NOBODY));
+  test("is stopped by beacon, quietly", async () => await shop(`<button type=button ${T} onclick="navigator.sendBeacon('/api/do','x')">Proceed</button>`, async (b) => expect(await pressed(b)).toEqual([null, []]), NOBODY));
+  test("is stopped by keyboard", async () => await shop(button("Proceed"), async (b) => {
+    const n = web.requests.length; await b.press("tab"); await b.press("enter"); await wait(450);
+    expect([b.takeEvents().stopped, since(n)]).toEqual(["Proceed", []]);
+  }, NOBODY));
+  test("a page that opens anyway isn't a stop", async () => await shop(`<button type=button ${T} onclick="fetch('/count',{method:'POST'});location.href='/there'">Proceed</button>`, async (b) => expect(await pressed(b)).toEqual([null, ["GET /there"]]), NOBODY));
+  test("counting for statistics is held back without a word", async () => await shop(button("Show sizes chart", "/analytics/collect").replace("Show sizes chart", "Sizes"), async (b) => expect(await pressed(b)).toEqual([null, []]), NOBODY));
+  test("nothing is held back without a press", async () => await shop("<script>onload=()=>fetch('/api/list',{method:'POST'})</script>", async () => { await wait(300); expect(web.requests.at(-1)!.path).toBe("/api/list"); }, NOBODY));
+
+  // Signed in or not, these go on.
+  const still: [name: string, html: string, reaches: string[]][] = [
+    ["a search by its address", button("Go", "/api/search"), ["POST /api/search"]],
+    ["a search in orders", button("Go", "/orders/search"), ["POST /orders/search"]],
+    ["a search by its button", button("Search", "/api/list"), ["POST /api/list"]],
+    ["a search in its form", `<form action=/found onsubmit="event.preventDefault();fetch('/api/list',{method:'POST'})"><input name=q value=pots><button ${T}>Go</button></form>`, ["POST /api/list"]],
+    ["a filter by its address", button("Red", "/products/filter"), ["POST /products/filter"]],
+    ["a filter by where it stands", `<div class=filter-list>${button("Red", "/api/list")}</div>`, ["POST /api/list"]],
+    ["sorting", button("Sort by price", "/api/list"), ["POST /api/list"]],
+    ["the basket by its button", button("Add to basket", "/api/items"), ["POST /api/items"]],
+    ["the basket by its address", button("Add", "/cart/add.js"), ["POST /cart/add.js"]],
+    ["the basket by its name", `<button type=button ${T} onclick="fetch('/ajax',{method:'POST',body:'action=add_to_cart&id=1'})">Add</button>`, ["POST /ajax"]],
+    ["signing in", button("Continue as Pat", "/api/login"), ["POST /api/login"]],
+    ["signing in by its button", button("Log in", "/api/enter"), ["POST /api/enter"]],
+    ["a question to GraphQL", `<button type=button ${T} onclick="fetch('/graphql',{method:'POST',body:JSON.stringify({query:'query Pots { pots { id } }'})})">Pots</button>`, ["POST /graphql"]],
+  ];
+  test.each(still)("still works: %s", async (_, html, reaches) => { for (const who of [undefined, NOBODY]) await shop(html, async (b) => expect(await pressed(b)).toEqual([null, reaches]), who); });
+  test("still works: searching with Enter", async () => { for (const who of [undefined, NOBODY]) await shop(`<input type=search ${T} onkeydown="if(event.key==='Enter')fetch('/api/list',{method:'POST'})">`, async (b) => {
+    const n = web.requests.length; await b.click({ x: 100, y: 30 }); await tabOf(b).keyboard.insertText("pots"); await b.press("enter"); await wait(350);
+    expect([b.takeEvents().stopped, since(n)]).toEqual([null, ["POST /api/list"]]);
+  }, who); });
+});
 
 // Some libraries put their own functions in place of the browser's. Prototype.js, in every Magento 1 shop, has an Array.from that knows no sets.
 const NOTHING = "function(){}", NO = "function(){return false}", NONE = "function(){return[]}";
