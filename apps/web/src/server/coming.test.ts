@@ -1,4 +1,4 @@
-// A type whose start doesn't exist yet is known by its words and offered nowhere: not in New test, the API, the MCP or the assistant.
+// The document types can be started from the API, the MCP and the assistant. New test offers each once it has a form (NO_FORM in lib/test-types.ts).
 import { readFileSync } from "node:fs";
 import { describe, expect, test, vi } from "vitest";
 import { COMING, personas, type SubjectType } from "@climbos/engine";
@@ -12,15 +12,15 @@ const { testType } = await import("./people");
 const DOCS = ["deck", "proposal", "onePager", "pressRelease", "jobPost"] as const;
 const start = (type: string) => startInput.safeParse({ url: "https://example.com", subject: { type, title: "Larkfield", text: "Words" } }).success;
 
-describe("types that are coming", () => {
-  test("no way in takes one", () => {
-    for (const type of COMING) {
-      expect([type, start(type), testType(type)]).toEqual([type, false, undefined]);
-      expect(TYPES.map((t) => t.id)).not.toContain(type);
-      expect(TYPE_GROUPS.flatMap((g) => g.types.map((t) => t.id))).not.toContain(type);
-      for (const file of ["../app/api/mcp/route.ts", "./assistant.ts"]) expect(readFileSync(new URL(file, import.meta.url), "utf8")).not.toContain(`"${type}"`);
+describe("the document types", () => {
+  test("every way in takes them", () => {
+    expect(COMING).toEqual([]);
+    for (const type of DOCS) {
+      expect([type, start(type), testType(type)]).toEqual([type, true, type]);
+      for (const file of ["../app/api/mcp/route.ts", "./assistant.ts"]) expect(readFileSync(new URL(file, import.meta.url), "utf8")).toContain(`"${type}"`);
     }
-    expect([start("page"), testType("page")]).toEqual([true, "page"]);
+    expect(["website", "sequence", "toString"].map(start)).toEqual([false, false, false]);
+    expect(TYPE_GROUPS.flatMap((g) => g.types.map((t) => t.id)).sort()).toEqual(TYPES.map((t) => t.id).sort());
   });
 
   test("each has its name, icon and a note that fits", () => {

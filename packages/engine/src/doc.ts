@@ -16,7 +16,9 @@ export const PAGE_WORDS = 450;
 export const GLANCE_STEPS = 6, DECK_STEPS = 45, BOARD_OTHERS = 7, BOARD_PLACES = 5;
 /** Once a page has this many words, a heading starts the next one. */
 const HEADING_WORDS = 250;
-const MOST_TITLE = 60, MOST_SHEET_TITLE = 200, MOST_POINTS = 3;
+const MOST_TITLE = 60, MOST_SHEET_TITLE = 200;
+/** The most things a sender may hope people remember. */
+export const MOST_POINTS = 3;
 
 /** The scenes' paths. A scene draws them and the engine counts them. */
 export const DECK = { first: "/", slide: "/s/", all: "/all", end: "/end" } as const;
@@ -178,6 +180,8 @@ export const FORMS = ["onePager", "caseStudy", "leadMagnet"] as const;
 export type DocForm = (typeof FORMS)[number];
 export const FORM_TITLES: Record<DocForm, string> = { onePager: "One-pager", caseStudy: "Case study", leadMagnet: "Lead magnet" };
 
+/** What a sender hopes people remember, one thing a line, as typed: a list's marks are left out. */
+export const pointsIn = (typed: string): string[] => typed.split(/\r\n|\n|\r/).map((l) => l.trim().replace(/^[-*•]\s+/, "").trim()).filter(Boolean);
 const fieldOf = (subject: Subject) => (name: string) => (subject.fields[name] ?? "").trim();
 const oneOf = <T extends string>(all: readonly T[], typed: string): T | "" => all.find((x) => x === typed) ?? "";
 
@@ -186,7 +190,7 @@ export function readDoc(subject: Subject): { file: SubjectFile | null; drawn: bo
   const field = fieldOf(subject), file = subject.files.find((f) => showsDoc(subject.type, f.mime)) ?? null;
   return {
     file, drawn: file !== null && !isOffice(file.mime), form: oneOf(FORMS, field("form")) || "onePager", sender: field("sender").replace(/\s+/g, " "),
-    points: field("points").split(/\r\n|\n|\r/).map((l) => l.trim().replace(/^[-*•]\s+/, "").trim()).filter(Boolean).slice(0, MOST_POINTS), seed: field("seed"),
+    points: pointsIn(field("points")).slice(0, MOST_POINTS), seed: field("seed"),
   };
 }
 

@@ -345,8 +345,8 @@ export const ready = internalMutation({
     return { go: true, page: kept && kept.resetsAt > Date.now() ? (kept.page ?? null) : null };
   },
 });
-/** The longest results page kept. A written one is a third of it. */
-const MOST_PAGE = 20_000;
+/** The longest text kept: a search ad's results page, or the other posts of a job post test, which can be 25,000. */
+const MOST_PAGE = 40_000;
 /** Keeps the page a start has just paid for, for half an hour, so the same start tried again doesn't pay for another. */
 export const keepPage = internalMutation({
   args: { token: v.string(), team: teamArg, once: v.string(), page: v.string() },
