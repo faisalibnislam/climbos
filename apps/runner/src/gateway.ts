@@ -43,9 +43,9 @@ function explain(e: unknown, own: boolean): ClaudeError {
     console.error("claude", e.status, e.type ?? "", e.requestID ?? "");
     if (account) return new ClaudeError(own ? problems.key! : problems.service!, { stopsRun: true });
     if (e.status === 404 || e.status === 413 || e.status === 400) return new ClaudeError("Claude couldn’t read the request.");
-    if (e.status === 429) return new ClaudeError("Claude is busy. Try again in a few minutes.", { stopsRun: true });
+    if (e.status === 429) return new ClaudeError("Claude is busy. Try again in a few minutes.", { stopsRun: true, busy: true });
   }
-  return new ClaudeError(problems.service!, { stopsRun: true });
+  return new ClaudeError(problems.service!, { stopsRun: true, busy: true });
 }
 
 type Event = Parameters<StreamReader["read"]>[0];
@@ -53,16 +53,17 @@ type Event = Parameters<StreamReader["read"]>[0];
 export async function send(g: Gateway, r: Request, by: Payer, run: string | null, signal: AbortSignal, onEvent?: (e: Event) => void): Promise<{ reader: StreamReader; charge: Charge }> {
   if (!Object.hasOwn(MODELS, r.model)) throw new ClaudeError("That model isn’t available.");
   for (let attempt = 0; ; attempt++) {
-    const ref = randomUUID(), held = await g.cloud("credits.reserve", { by: by as never, run, ref, model: r.model, estimate: estimate(r), pastLimit: r.pastLimit ?? false, job: r.job });
+    const { ref, held } = await reserve(g, r, by, run, signal);
     if (!held.ok) throw new ClaudeError(problems[held.reason]!, { needs: held.reason });
     const key = held.key ?? g.key, reader = new StreamReader();
     if (!key) { await settle(g, ref, r.model, null); throw new ClaudeError("climbOS isn’t connected to Claude yet. An admin can add the key under Admin.", { stopsRun: true }); }
-    let written = 0, failure: unknown = null;
+    let written = 0, heard = false, failure: unknown = null;
     try {
       const claude = new Anthropic({ apiKey: key, authToken: null, baseURL: g.baseURL, maxRetries: 5, timeout: 10 * 60_000 });
       const { stream: _, ...rest } = body(r);
       const events = (await claude.beta.messages.create({ ...rest, stream: true, betas: r.model === "claude-haiku-5-5" ? [] : ["server-side-fallback-2026-07-01"] } as never, { signal })) as unknown as AsyncIterable<Event>;
       for await (const e of events) {
+        heard = true;
         reader.read(e);
         for (const t of [e.delta?.text, e.delta?.thinking, e.delta?.partial_json]) written += t?.length ?? 0;
         onEvent?.(e);
@@ -76,9 +77,27 @@ export async function send(g: Gateway, r: Request, by: Payer, run: string | null
     signal.throwIfAborted();
     // Anthropic doesn't take every country. The question is worth more than where it is asked from.
     if (r.search?.country && failure instanceof Anthropic.APIError && failure.status === 400 && /user_location|country/i.test(failure.message)) { r = { ...r, search: { most: r.search.most } }; continue; }
-    const again = !onEvent && attempt < 2 && read > 0; // broke off midway; the SDK has retried everything else
+    // Broke off midway, or refused inside the answer before a word of it came. The SDK has retried everything else.
+    const early = !heard && failure instanceof Anthropic.APIError && failure.status === undefined && !(failure instanceof Anthropic.APIConnectionError);
+    const again = attempt < 2 && ((!onEvent && read > 0) || early);
     if (!again) throw explain(failure, held.own);
     await new Promise((go) => setTimeout(go, 2000 * (attempt + 1)));
+  }
+}
+/**
+ * Sets money aside for one call. The cloud may be away for a moment, and by now the visit has cost something. When it isn't known whether it was set aside,
+ * that is given back first and a new ref is used, so nothing is held twice.
+ */
+async function reserve(g: Gateway, r: Request, by: Payer, run: string | null, signal: AbortSignal) {
+  for (let n = 0; ; n++) {
+    const ref = randomUUID();
+    try { return { ref, held: await g.cloud("credits.reserve", { by: by as never, run, ref, model: r.model, estimate: estimate(r), pastLimit: r.pastLimit ?? false, job: r.job }) }; }
+    catch (e) {
+      if (n === 4 || !(e instanceof CloudError) || !["offline", "server"].includes(e.code)) { if (n === 4) void settle(g, ref, r.model, null); throw e; }
+      await new Promise((go) => setTimeout(go, 500 * 2 ** n));
+      await settle(g, ref, r.model, null);
+      signal.throwIfAborted();
+    }
   }
 }
 async function settle(g: Gateway, ref: string, model: string, usage: Usage | null): Promise<Charge> {
