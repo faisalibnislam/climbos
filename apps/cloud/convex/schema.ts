@@ -527,7 +527,7 @@ export default defineSchema({
     /** When Meta's token stops working. */ endsAt: v.optional(v.number()),
     ended: v.optional(v.object({ at: v.number(), why: v.union(v.literal("removed"), v.literal("refused"), v.literal("expired")) })),
     last: v.optional(v.object({ ok: v.boolean(), code: v.string(), at: v.number() })),
-  }).index("by_team", ["team", "provider"]).index("by_subject", ["provider", "subject"]).index("by_user", ["user"]).index("by_ended", ["ended.at"]),
+  }).index("by_team", ["team", "provider"]).index("by_subject", ["provider", "subject"]).index("by_user", ["user"]).index("by_ended", ["ended.at"]).index("by_ends", ["endsAt"]),
   /** Someone on their way to a provider's consent screen and back. Used once. */
   connectStarts: defineTable({ hash: v.string(), team: v.id("teams"), user: v.id("users"), provider, /** Sealed PKCE verifier, bound to the hash. */ verifier: v.string(), mac: v.optional(v.boolean()), posts: v.optional(v.boolean()), expiresAt: v.number() })
     .index("by_hash", ["hash"]).index("by_expiry", ["expiresAt"]),

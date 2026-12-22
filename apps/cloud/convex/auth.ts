@@ -12,6 +12,7 @@ import { CODE_LIFE, send } from "./mail";
 import { cancelWaiting } from "./runs";
 import { createTeam, giveTeam, MAKER_LEFT } from "./teams";
 import { forget } from "./signIns";
+import { forget as forgetConnections } from "./connections";
 
 const client = v.union(v.literal("web"), v.literal("mac"));
 const LIFE = { web: 30 * DAY, mac: 180 * DAY };
@@ -349,7 +350,7 @@ export const deleteAccount = internalMutation({
     const { user } = await proved(ctx, token);
     const owned = (await ctx.db.query("teams").withIndex("by_owner", (q) => q.eq("owner", user._id)).take(50)).filter((t) => !t.deletedAt);
     if (owned.length) fail("owns_team", `You own ${owned.map((t) => t.name).join(", ")}. Hand each team over or delete it first.`);
-    for (const m of await ctx.db.query("members").withIndex("by_user", (q) => q.eq("user", user._id)).take(100)) { await cancelWaiting(ctx, m.team, { by: user._id }, MAKER_LEFT); await forget(ctx, m.team, user._id); await ctx.db.delete(m._id); }
+    for (const m of await ctx.db.query("members").withIndex("by_user", (q) => q.eq("user", user._id)).take(100)) { await cancelWaiting(ctx, m.team, { by: user._id }, MAKER_LEFT); await forget(ctx, m.team, user._id); await forgetConnections(ctx, m.team, user._id); await ctx.db.delete(m._id); }
     for (const s of await ctx.db.query("sessions").withIndex("by_user", (q) => q.eq("user", user._id)).take(200)) await ctx.db.delete(s._id);
     for (const g of await ctx.db.query("oauthGrants").withIndex("by_user", (q) => q.eq("user", user._id)).take(200)) await ctx.db.delete(g._id);
     if (user.picture) await ctx.storage.delete(user.picture);

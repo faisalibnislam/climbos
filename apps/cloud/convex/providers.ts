@@ -19,6 +19,8 @@ export const META_POSTS = ["pages_show_list", "pages_read_engagement", "read_ins
 export const NEEDS: Record<Provider, string> = { gmail: SCOPES.gmail[2]!, googleAds: SCOPES.googleAds[2]!, meta: "ads_read" };
 export const ADS_VERSION = "v26", GRAPH = "v27.0";
 export const MOST_PER_PROVIDER = 3;
+/** Where each provider's requests start. No other file spells out a provider's address. */
+export const AT = { token: "https://oauth2.googleapis.com/token", revoke: "https://oauth2.googleapis.com/revoke", meta: `https://graph.facebook.com/${GRAPH}` };
 
 const SEARCH = /^\/v26\/customers\/\d+\/googleAds:search$/, OAUTH = "oauth2.googleapis.com", META = "graph.facebook.com";
 /** Every request climbOS may make to a provider. The two POSTs to Google's sign-in end or renew climbOS's own access, and so does Meta's DELETE. */
