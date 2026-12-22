@@ -45,6 +45,9 @@ async function serveVideo(route: Route, video: Uint8Array) {
 const LOAD = `async (type) => {
   const bytes = await (await fetch("/file")).arrayBuffer(), v = window.v = document.createElement("video");
   v.muted = true; v.playsInline = true; v.preload = "auto";
+  // On Linux, WebKit has a picture only for a video that is in the page. Without this every frame is see-through there, though not on a Mac.
+  v.style.cssText = "position:fixed;left:0;top:0;width:640px;height:360px";
+  document.body.append(v);
   await new Promise((ok, no) => {
     v.addEventListener("loadeddata", ok, { once: true });
     v.addEventListener("error", () => no(new Error("The player gave up: " + (v.error && (v.error.message || v.error.code)))), { once: true });
