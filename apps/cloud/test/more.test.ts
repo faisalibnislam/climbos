@@ -390,7 +390,8 @@ test("the check before going back counts what only this version stores", async (
   const t = start(), ann = await ready(t);
   await campaign(t, ann);
   await t.run(async (c) => { await c.db.insert("usage", { team: ann.team, ref: "u", model: "m", input: 1, output: 1, cacheRead: 0, cacheWrite: 0, searches: 1, cost: 1, charge: 0, customKey: true, at: 1 }); });
-  expect((await t.action(i.reportCheck.all, {})).newer).toMatchObject({ campaign: 3, watch: 0, searches: 1 });
+  for (const more of [{ translated: { language: "de" } }, { translated: { language: "de" }, polite: true }]) await create(t, ann, JSON.stringify({ status: "running", setup: { url: "https://larkfield.example/de", mode: "motivation", ...more } }));
+  expect((await t.action(i.reportCheck.all, {})).newer).toMatchObject({ campaign: 3, watch: 0, searches: 1, translated: 2, polite: 1 });
 });
 
 describe("what no runner can play", () => {

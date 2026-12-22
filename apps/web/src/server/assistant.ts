@@ -5,7 +5,7 @@ import { cut } from "@climbos/cloud/cut";
 import "server-only";
 import { randomUUID } from "node:crypto";
 import type { Args } from "@climbos/cloud/client";
-import { readExchanges, builtIn, FORMS, JOB_HOURS, JOB_WHERE, MOMENTS, KINDS, replyText, textDoc, withFaces, type Block, type Brain, type Message, type Persona, type Request, type Schema } from "@climbos/engine";
+import { MOST_ASKERS, readExchanges, builtIn, FORMS, JOB_HOURS, JOB_WHERE, MOMENTS, KINDS, replyText, textDoc, withFaces, type Block, type Brain, type Message, type Persona, type Request, type Schema } from "@climbos/engine";
 import { writingCost } from "@/lib/ad-limits";
 import { testCost } from "@/lib/more-cost";
 import { cutNote, isPaper } from "@/lib/doc-words";
@@ -139,22 +139,27 @@ function holdsSupport(i: Record<string, unknown>): boolean {
   const p = i.subject && typeof i.subject === "object" ? (i.subject as Record<string, unknown>) : {};
   return p.type === "support" || readExchanges(str(p.text, 100_000)).exchanges.length > 0;
 }
+/** How many people a full test asks for. An AI answer takes ten at most, also when the team's usual number is higher, so the card and the start say the same. */
+function countOf(i: Record<string, unknown>, usual: number): number {
+  const n = int(i.visitors, 1, 50) ?? usual;
+  return (i.subject as { type?: unknown } | undefined)?.type === "aiAnswer" ? Math.min(n, MOST_ASKERS) : n;
+}
 /** What the card says, so the person knows exactly what they approve. */
 export async function summary(w: Who, name: string, i: Record<string, unknown>) {
   switch (name) {
     case "start_test": {
       if (holdsSupport(i)) throw new CloudError("invalid", NO_SUPPORT_HERE);
       const team = await cloud("teams.get", { token: w.token, team: w.team }), all = await groups(w), g = all.find((x) => x.id === i.group_id) ?? all[0]!;
-      const count = i.quick ? 3 : int(i.visitors, 1, 50) ?? team.defaults.visitorCount, limit = typeof i.spend_limit_usd === "number" ? i.spend_limit_usd : team.defaults.spendLimit / 1e6;
+      const credit = !team.pays || team.pays === "credit", count = i.quick ? 3 : countOf(i, team.defaults.visitorCount), limit = typeof i.spend_limit_usd === "number" ? i.spend_limit_usd : team.defaults.spendLimit / 1e6;
       const how = { blind: "looking around", motivation: `arriving with a reason: ${str(i.task, 200)}`, task: `trying to ${str(i.task, 200)}` }[String(i.mode)] ?? "looking around";
             const p = i.subject && typeof i.subject === "object" ? (i.subject as Record<string, unknown>) : null, kind = p ? KINDS[str(p.type, 40) as "page"] : undefined, named = p ? str(p.title, 200) : "";
       const type = p ? str(p.type, 40) : undefined, written = p && !w.chat ? writingCost(type, team) : 0, each = testCost(team.use, count, { type });
-      const [cost, most] = [each.likely, each.most].map((d) => d * (i.compare_with ? 2 : 1) * 1.5 + written) as [number, number];
+      const [cost, most] = [each.likely, each.most].map((d) => d * (i.compare_with ? 2 : 1) * (credit ? 1.5 : 1) + written) as [number, number];
       // Said before the person agrees, as nobody should pay to learn that the end wasn't shown.
       const cutShort = p && isPaper(str(p.type, 40)) ? cutNote(str(p.type, 40) as "deck", textDoc(str(p.text, 100_000)).total) : null;
       // A page reads as before; an email or an ad is named by its kind's own word.
       const page = p ? (kind?.inbox || kind?.serp || kind?.scene ? (named ? `the ${kind.noun} “${named}”` : `a ${kind.noun}`) : `the page “${named || "a page"}”`) : null;
-      return `Test ${page ? `${page} for ${str(i.website, 200)}` : str(i.website, 200)}${i.compare_with ? ` against ${str(i.compare_with, 200)}` : ""}${i.quick ? " as a quick check" : ""}: ${count} ${page ? (kind?.reader ?? "reader") : "visitor"}${count === 1 ? "" : "s"} from “${g.name}”, ${i.devices === "phone" ? "on phones" : i.devices === "desktop" ? "on computers" : "on phones and computers"}, ${how}. About ${money(cost)} of credit${money(most) === money(cost) ? "" : `, ${money(most)} at most`}; it stops at ${money(limit)}.${cutShort ? ` ${cutShort}` : ""}`;
+      return `Test ${page ? `${page} for ${str(i.website, 200)}` : str(i.website, 200)}${i.compare_with ? ` against ${str(i.compare_with, 200)}` : ""}${i.quick ? " as a quick check" : ""}: ${count} ${page ? (kind?.reader ?? "reader") : "visitor"}${count === 1 ? "" : "s"} from “${g.name}”, ${i.devices === "phone" ? "on phones" : i.devices === "desktop" ? "on computers" : "on phones and computers"}, ${how}. About ${money(cost)}${credit ? " of credit" : ""}${money(most) === money(cost) ? "" : `, ${money(most)} at most`}; it stops at ${money(limit)}.${cutShort ? ` ${cutShort}` : ""}`;
     }
     case "control_test": return `${({ pause: "Pause", resume: "Resume", finish: "Finish early, with a report from the visits so far,", cancel: "Cancel" } as Record<string, string>)[String(i.command)] ?? "Change"} the test ${await testName(w, String(i.id))}.`;
     case "write_visitors": {
@@ -210,7 +215,7 @@ export async function run(w: Who, name: string, i: Record<string, unknown>): Pro
     case "start_test": {
       if (holdsSupport(i)) throw new CloudError("invalid", NO_SUPPORT_HERE);
       const start = await cloud("teams.get", at);
-      const r = await startTest(startWho(w), startInputOf(i), start);
+      const r = await startTest(startWho(w), { ...startInputOf(i), ...(i.quick ? {} : { count: countOf(i, start.defaults.visitorCount) }) }, start);
       return { result: { id: r.uuid, website: r.host, status: r.status, page: `/app/tests/${r.uuid}`, ...(r.note ? { note: r.note } : {}) }, go: `/app/tests/${r.uuid}` };
     }
     case "control_test": { const r = await cloud("runs.control", { ...at, uuid: String(i.id), command: String(i.command) as "pause" }); return { result: { id: r.uuid, status: r.status } }; }

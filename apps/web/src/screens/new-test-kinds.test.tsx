@@ -19,7 +19,7 @@ vi.mock("@/ui/kit", async (original) => {
   return { ...kit, Button: (p: React.ComponentProps<typeof kit.Button>) => { if (p.onClick && !p.disabled) at.clicks.set([p.children].flat().join(""), p.onClick as never); return <kit.Button {...p} />; } };
 });
 const { blank, draft } = await import("./app"), { againOf, macPlays, macSays, fromWatch, pickType, subjectStart, afterStart } = await import("./new-test-types"), { NewTest } = await import("./new-test"), { subjectWhy } = await import("./new-test-email");
-const { cardsOf, daysOf, moved, readInto, withDay, withoutEmail } = await import("@/lib/more-draft"), { LISTING_REFUSED } = await import("@/server/listing"), { readPage } = await import("./new-test-kinds"), { moreTrouble } = await import("@/lib/more-words");
+const { cardsOf, daysOf, moved, readInto, withDay, withoutEmail } = await import("@/lib/more-draft"), { LISTING_REFUSED } = await import("@/server/listing"), { cents, readPage } = await import("./new-test-kinds"), { moreTrouble } = await import("@/lib/more-words");
 type Draft = import("./app").Draft;
 type DraftFile = import("./app").DraftFile;
 type DraftSubject = import("./app").DraftSubject;
@@ -169,10 +169,37 @@ describe("a store page that is read", () => {
     expect(draft.now).toBe(before);
     expect(page()).toMatch(/<input(?=[^>]*aria-label="App name")(?=[^>]*value="Typed")(?![^>]* disabled=)/);
   });
+  test("what was typed while it was read stays, and the rest is filled", async () => {
+    draft.now = now();
+    const set = (part: Partial<Draft>) => { draft.now = { ...draft.now, ...part }; }, typed = (part: Partial<DraftSubject>) => set({ subject: { ...draft.now.subject!, ...part } });
+    at.call.mockImplementationOnce(async () => { typed({ title: "Typed since", fields: { ...draft.now.subject!.fields, maker: "" , category: "Cooking" } }); return GOT; });
+    expect(await readPage("t1" as never, "store.example/larkfield", set)).toEqual({ read: true, kept: true });
+    expect(draft.now.subject).toMatchObject({ title: "Typed since", text: "Plan a week.", fields: { subtitle: "Dinner, sorted", category: "Cooking", price: "$2" } });
+    // Everything it gives was typed over, so nothing may be called read from the page.
+    draft.now = now();
+    at.call.mockImplementationOnce(async () => { typed({ title: "Mine" }); return { ...GOT, subtitle: "", maker: "", category: "", text: "" }; });
+    expect(await readPage("t1" as never, "store.example/larkfield", set)).toEqual({ kept: true });
+    expect(draft.now.subject!.title).toBe("Mine");
+  });
+  test("an answer about an address that was changed meanwhile is dropped, a refusal too", async () => {
+    for (const answer of [GOT, { refused: LISTING_REFUSED }]) {
+      draft.now = now();
+      const set = vi.fn();
+      at.call.mockImplementationOnce(async () => { draft.now = { ...draft.now, subject: { ...draft.now.subject!, fields: { ...draft.now.subject!.fields, page: "store.example/other" } } }; return answer; });
+      expect(await readPage("t1" as never, "store.example/larkfield", set)).toBeNull();
+      expect(set).not.toHaveBeenCalled();
+    }
+  });
+  test("a lost connection leaves the fields alone", async () => {
+    draft.now = now(); at.call.mockRejectedValueOnce(new Error("offline"));
+    const before = draft.now, set = vi.fn();
+    await expect(readPage("t1" as never, "store.example/larkfield", set)).rejects.toThrow("offline");
+    expect([set.mock.calls, draft.now === before]).toEqual([[], true]);
+  });
   test("fills the listing even when another type is shown by then", () => {
     const aside = pickType(now(), "newsletter");
-    expect(readInto(aside, GOT)).toMatchObject({ others: { appListing: { title: "Larkfield Meals" } } });
-    expect(readInto(blank(), GOT)).toBeNull();
+    expect(readInto(aside, GOT, now().subject!).part).toMatchObject({ others: { appListing: { title: "Larkfield Meals" } } });
+    expect(readInto(blank(), GOT, now().subject!)).toEqual({ part: null, kept: false });
   });
   test("what was read about the page isn't sent", async () => {
     const sent = (await started(of("appListing", { ...LISTING, fields: { ...LISTING.fields, page: "store.example/x", pictures: "[]" } }))).subject!;
@@ -227,6 +254,9 @@ describe("what a start is given", () => {
 });
 
 describe("the price before Start", () => {
+  test("a price under a cent is never said as nothing", () => {
+    expect([0, 0.0049, 0.0099, 0.01, 0.034].map(cents)).toEqual(["less than $0.01", "less than $0.01", "less than $0.01", "about $0.01", "about $0.03"]);
+  });
   test("says the likely figure and the most, for every type, never past the limit", () => {
     for (const type of ["page", "sequence", "appListing", "aiAnswer", "support"] as const) expect(page(of(type)), type).toMatch(/At most \$\d+/);
     expect(page({ ...blank(), address: "https://larkfield.example", limit: 3, count: 50 })).toMatch(/At most \$\d+/);
