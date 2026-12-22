@@ -1,0 +1,169 @@
+// How far people got in a deck or a proposal, what stuck of a one-pager and what they did on a job site, counted from the pages they stood on.
+import { describe, expect, it } from "vitest";
+import raw from "../shared/examples.json" with { type: "json" };
+import { applicants, boardActs, boardPlace, boardSummary, checkedWhat, committee, completed, deckSummary, DOCX, docFigures, docLine, docPart, glanceSummary, judged, leftBefore, method, noGrade, paperSummary, PDF, PPTX, seatOf, sheetActs, signals, unnoticed, type Intent, type Leave, type Mood, type Persona, type Run, type Subject, type Visit } from "./index.ts";
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const base = (raw as any).run as Run, one = completed(base)[0]!, host = "https://scene.climbos.invalid";
+const names = ["Ana Reyes", "Ben Okoro", "Cleo Hart", "Dev Rao", "Eli Stone", "Fay Lund"];
+const people: Persona[] = names.map((name, i) => ({ ...one.persona, id: `p${i}`, name, occupation: "nurse", work: undefined }));
+type At = string | [path: string, title: string, mood?: Mood];
+const visit = (paths: At[], i = 0, said: Partial<NonNullable<Visit["interview"]>> = {}, over: Partial<Visit> = {}): Visit => ({
+  ...one, id: `V0${i + 1}`, persona: people[i]!, leaveReason: "satisfied", onScreen: undefined, interview: { ...one.interview!, ...said }, ...over,
+  steps: paths.map((p, index) => { const [path, pageTitle = "", mood = "neutral"] = typeof p === "string" ? [p] : p; return { ...one.steps[0]!, index, pageTitle, url: host + path, stoppedAt: undefined, nothingHappened: false, act: { ...one.steps[0]!.act, mood: mood as Mood } }; }),
+});
+const subject = (type: Subject["type"], over: Partial<Subject> = {}): Subject => ({ type, title: "Larkfield", text: "Fresh words", files: [], fields: {}, ...over });
+const run = (s: Subject | undefined, visits: Visit[]): Run => ({ ...base, confirm: undefined, setup: { ...base.setup, subject: s, personas: visits.map((v) => v.persona) }, visits });
+const deck = subject("deck"), proposal = subject("proposal"), skim = subject("onePager"), job = subject("jobPost", { title: "Baker", fields: { company: "Larkfield", seed: "s" } });
+const seen = (html: string) => html.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ");
+const failed = (v: Visit): Visit => ({ ...v, status: { failed: { _0: "x" } }, interview: undefined });
+const three: At[] = [["/", "Slide 1 of 3: Hello"], ["/s/2", "Slide 2 of 3: Plan", "confused"], ["/s/3", "Slide 3 of 3: Price"]];
+
+describe("how far someone got", () => {
+  it("reads each slide from the page it is on", () => {
+    expect(sheetActs(visit(["/", "/s/2", "/s/3"]))).toEqual({ seen: [1, 2, 3], reached: 3, of: null, finished: false, list: false, leftOn: 3, leftAt: 2 });
+    expect(sheetActs(visit(["/", "/all", "/s/9"]))).toMatchObject({ list: true, reached: 9, seen: [1, 9] });
+    expect(sheetActs(visit(["/", "/contents", "/p/4", "/"]))).toMatchObject({ list: true, reached: 4, seen: [1, 4], leftOn: 1, leftAt: 3 });
+    expect(sheetActs(visit(three))).toMatchObject({ of: 3, finished: true });
+    expect(sheetActs(visit(["/", "/s/2", "/end"]))).toMatchObject({ finished: true, leftOn: 2, leftAt: 1 });
+    expect(sheetActs(visit([]))).toEqual({ seen: [], reached: 0, of: null, finished: false, list: false, leftOn: null, leftAt: null });
+  });
+  it("points at the step taken while the slide was on screen", () => {
+    const r = run(deck, [visit(three)]), last = deckSummary(r)!.sheets[2]!;
+    expect(last).toEqual({ n: 3, title: "Price", saw: 1, leftHere: 1, bad: 0, step: { visitor: "V01", step: 2 } });
+    expect(r.visits[0]!.steps[2]!.url.endsWith("/s/3")).toBe(true);
+    expect(deckSummary(r)!.sheets[1]).toEqual({ n: 2, title: "Plan", saw: 1, leftHere: 0, bad: 1, step: null });
+  });
+  it("counts finished people only, whoever skipped a slide, and nobody who read to the end as leaving on a slide", () => {
+    const r = run(deck, [visit(three), visit(["/", "/all", "/s/3"], 1), visit([...three, "/end"], 2), failed(visit(["/"], 3))]), s = deckSummary(r)!;
+    expect(s).toMatchObject({ readers: 3, finished: 3, list: 1 });
+    expect(s.sheets.map((x) => [x.saw, x.leftHere])).toEqual([[3, 0], [2, 0], [3, 2]]);
+  });
+  it("each kind has its own count", () => {
+    expect(deckSummary(run(proposal, [visit(["/"])]))).toBeNull();
+    expect(paperSummary(run(proposal, [visit(["/", "/p/2"])]))!.sheets).toHaveLength(2);
+    for (const s of [undefined, deck, skim, job, subject("prototype")]) expect(paperSummary(run(s, [visit(["/"])]))).toBeNull();
+    for (const s of [undefined, deck, proposal, job]) expect(glanceSummary(run(s, [visit(["/"])]))).toBeNull();
+    for (const s of [undefined, deck, skim, subject("socialPost")]) expect([boardSummary(run(s, [visit(["/job/own"])])), committee(run(s, [visit(["/"])]))]).toEqual([null, null]);
+    for (const s of [undefined, subject("page"), subject("newsletter"), subject("socialPost"), subject("pressRelease")]) expect([docPart(run(s, [visit(["/"])])), docFigures(run(s, [visit(["/"])])), docLine(run(s, []).setup, visit(["/"]))]).toEqual([null, "", null]);
+  });
+  it("says so when nobody got past the first slide", () => {
+    const r = run(deck, [0, 1, 2, 3].map((i) => visit([["/", "Slide 1 of 9: Hi"]], i))), html = docFigures(r);
+    expect(deckSummary(r)!.sheets).toMatchObject([{ n: 1, saw: 4, leftHere: 4 }]);
+    expect(html).toContain("Nobody got past the first slide.");
+    expect(seen(html)).toContain("Nobody got past the first slide. That is the finding.");
+    expect(html).not.toMatch(/NaN|undefined|null/);
+    expect(seen(docFigures(run(deck, [visit([["/", "Slide 1 of 1: Hi"]])])))).not.toContain("That is the finding");
+    expect(seen(docFigures(run(proposal, [visit([["/", "Page 1 of 4"]])])))).toContain("Nobody got past the first page. That is the finding.");
+  });
+  it("shows the slides with who saw and who left, and ends with what it can't tell", () => {
+    const text = seen(docFigures(run(deck, [visit(three), visit(three.slice(0, 2), 1)])));
+    for (const w of ["Slide by slide", "Slide 1: Hello", "2 of 2 saw it, 0 left here", "Slide 2: Plan", "2 of 2 saw it, 1 left here", "Reached the last slide", "Opened the slide list", "They don’t predict whether a deal closes"]) expect(text).toContain(w);
+    expect(docPart(run(deck, []))).toBeNull();
+    expect(docFigures(run(deck, [visit([["/", "Slide 1 of 2: <b>x</b>"], "/s/2"])]))).toContain("&lt;b&gt;x&lt;/b&gt;");
+  });
+});
+
+describe("the seats at the table", () => {
+  const work = (buys: "decides" | "influences" | "uses" | "none") => ({ level: "manager", industry: "health", companySize: "51-200", buys }) as Persona["work"];
+  const as = (occupation: string, buys?: Parameters<typeof work>[0]): Persona => ({ ...people[0]!, occupation, work: buys && work(buys) });
+  it("come from someone's work", () => {
+    expect([as("Finance director", "decides"), as("CFO"), as("accountant", "uses"), as("purchasing lead")].map(seatOf)).toEqual(["budget", "budget", "budget", "budget"]);
+    expect([as("nurse", "uses"), as("nurse", "decides"), as("nurse", "influences"), as("nurse", "none"), as("nurse")].map(seatOf)).toEqual(["uses", "decides", "advises", null, null]);
+    // They sell or serve. They don't hold a buyer's budget.
+    expect([as("account manager", "influences"), as("air traffic controller", "uses")].map(seatOf)).toEqual(["advises", "uses"]);
+  });
+  it("leaves out empty seats and empty worries, and escapes what people said", () => {
+    const v = (i: number, buys: "decides" | "uses" | "none", worst: string, intent: Intent) => { const x = visit(["/"], i, { worst, intent }); return { ...x, persona: { ...x.persona, work: work(buys) } }; };
+    const r = run(proposal, [v(0, "decides", " <b>x</b> ", "no"), v(1, "decides", "  ", "act_now"), v(2, "uses", "No dates", "no"), v(3, "none", "Unseated", "no")]), table = committee(r)!;
+    expect(table.map((s) => [s.seat, s.people.length, s.worries.map((w) => w.text)])).toEqual([["decides", 2, ["<b>x</b>"]], ["uses", 1, ["No dates"]]]);
+    expect(table[0]!.intents).toEqual({ act_now: 1, maybe_later: 0, unlikely: 0, no: 1 });
+    const html = docFigures(r);
+    expect(html).toContain("&lt;b&gt;x&lt;/b&gt;");
+    expect(html).not.toContain("<b>x</b>");
+    expect(html).not.toContain("Unseated");
+    expect(seen(html)).toContain("1 of 4 readers has no seat here");
+    expect(docFigures(run(proposal, [visit(["/"])]))).not.toContain("What each seat");
+  });
+});
+
+describe("what stuck", () => {
+  it("lists what each person remembered, and how many ran out of time", () => {
+    const r = run(skim, [visit(["/"], 0, { purpose: "It <i>saves</i> time", could_do: ["A day a week", " "] }, { leaveReason: "time_up" as Leave }), visit(["/"], 1, { purpose: "", could_do: [] })]);
+    expect(glanceSummary(r)).toMatchObject({ readers: 2, timeUp: 1, said: [{ purpose: "It <i>saves</i> time", items: ["A day a week"] }, { purpose: "", items: [] }] });
+    const html = docFigures(r);
+    expect(html).toContain("It &lt;i&gt;saves&lt;/i&gt; time");
+    for (const w of ["What stuck after half a minute", "A day a week", "Nothing stuck", "Ana Reyes", "Ben Okoro"]) expect(seen(html)).toContain(w);
+  });
+});
+
+describe("on the job site", () => {
+  const gone = { onScreen: false }, there = { onScreen: true };
+  it("reads each act from the page it leads to", () => {
+    expect(boardActs(visit(["/", "/job/own"]))).toEqual({ opened: true, openedAt: 0, applied: false, saved: false, company: false, others: 0, first: "own" });
+    expect(boardActs(visit(["/", "/job/2", "/job/2", "/job/5", "/", "/job/own", "/job/own/save", "/job/own/apply", "/job/own/company"]))).toEqual({ opened: true, openedAt: 4, applied: true, saved: true, company: true, others: 2, first: "other" });
+    expect(boardActs(visit(["/"]))).toEqual({ opened: false, openedAt: null, applied: false, saved: false, company: false, others: 0, first: null });
+  });
+  it("is zeros when nobody opened it, and says so", () => {
+    const r = run(job, [0, 1, 2, 3].map((i) => visit(["/"], i, { noticed: true }, there)));
+    expect(boardSummary(r)).toEqual({ seekers: 4, opened: 0, applied: 0, saved: 0, others: 0, nothing: 4 });
+    expect(seen(docFigures(r))).toContain("Nobody opened it. That is the finding.");
+    expect(docFigures(r)).not.toMatch(/NaN|undefined/);
+  });
+  it("whoever left before reaching the post didn't pass over it", () => {
+    const r = run(job, [visit(["/", "/job/own"], 0, { noticed: false }, there), visit(["/"], 1, { noticed: true }, there), visit(["/"], 2, { noticed: true }, gone), visit(["/"], 3, { noticed: false }, gone)]);
+    expect(leftBefore(r)).toBe(2);
+    // Opening it is noticing it, whatever they said, and nobody noticed what was never on their screen.
+    expect(judged(r).map((v) => v.id)).toEqual(["V01", "V02"]);
+    const text = seen(docFigures(r));
+    expect(text).toMatch(/Noticed it 2 of 4 Opened it 1 of 4 Passed over it 1 of 4/);
+    expect(text).toContain("2 of 4 job seekers left before reaching it.");
+    expect(leftBefore(run(job, [visit(["/"], 0)]))).toBeNull();
+    const all = run(job, [0, 1, 2].map((i) => visit(["/"], i, {}, gone)));
+    expect(seen(docFigures(all))).not.toContain("That is the finding");
+    expect(unnoticed(all)!.headline).toBe("3 of 3 job seekers left before reaching your post.");
+    expect(noGrade(all)).toBe("No grade: too few job seekers reached the post.");
+  });
+  it("what to do when most missed it is about a job post", () => {
+    const r = run(job, [0, 1, 2].map((i) => visit(["/"], i, { noticed: false }, there)));
+    expect(unnoticed(r)).toMatchObject({ headline: "3 of 3 job seekers didn’t notice your post.", advice: "Use the job title people search for and show the pay, then test again." });
+  });
+  it("lists who would apply, the likeliest first, from those who noticed it", () => {
+    const r = run(job, [visit(["/"], 0, { intent: "no", noticed: true }), visit(["/", "/job/own"], 1, { intent: "act_now", noticed: true }), visit(["/"], 2, { intent: "act_now", noticed: false }), visit(["/"], 3, { intent: "maybe_later", noticed: true })]);
+    expect(applicants(r).map((a) => [a.persona.name, a.intent, a.opened])).toEqual([["Ben Okoro", "act_now", true], ["Dev Rao", "maybe_later", false], ["Ana Reyes", "no", false]]);
+    const text = seen(docFigures(r));
+    for (const w of ["What job seekers did", "Who would apply", "nurse", "Its place in the list varied from person to person.", "Only the 3 job seekers who noticed it are listed."]) expect(text).toContain(w);
+    expect(text).not.toMatch(/Cleo/);
+  });
+  it("gives the real results their counts", () => {
+    const r = run(job, [visit(["/", "/job/own", "/job/own/apply"], 0), visit(["/", "/job/own"], 1), visit(["/"], 2)]);
+    expect(signals(r)).toEqual({ people: 3, clicked: 2, acted: 1 });
+    expect(signals(run(subject("pressRelease"), [visit(["/", "/email"], 0)]))).toMatchObject({ people: 1, opened: 1, clicked: 0, replied: 0 });
+  });
+});
+
+describe("the line the report's writer reads", () => {
+  const line = (s: Subject, v: Visit) => docLine(run(s, [v]).setup, v);
+  it("says only what happened", () => {
+    expect(line(deck, visit(["/", "/s/2", "/s/3", "/s/4", "/all", "/s/9", "/s/9"]))).toBe("  in the deck: saw slides 1 to 4 and 9, opened the slide list, left on slide 9 at step 6");
+    expect(line(deck, visit(["/", "/s/2", "/end"]))).toBe("  in the deck: saw slides 1 and 2, got to the end");
+    expect(line(deck, visit(["/"]))).toBe("  in the deck: saw slide 1, left on slide 1 at step 0");
+    expect(line(proposal, visit(["/", "/p/2", "/", "/", "/p/5"]))).toBe("  in the proposal: read pages 1, 2 and 5, left on page 5 at step 4");
+    expect(line(skim, visit(["/"], 0, {}, { leaveReason: "time_up" }))).toBe("  in the one-pager: read page 1, left on page 1 at step 0, the half-minute ran out");
+    const v = visit(["/", "/", "/", "/job/own", "/job/own/save"]), at = boardPlace(run(job, [v]).setup, "p0");
+    expect(line(job, v)).toBe(`  on the job site: the post was at place ${at} of 8, opened it at step 2, saved it`);
+    expect(line(job, visit(["/", "/job/3"]))).toBe(`  on the job site: the post was at place ${at} of 8, didn't open it, opened 1 other post`);
+    expect(line(job, visit(["/"], 0, {}, { onScreen: false }))).toBe(`  on the job site: the post was at place ${at} of 8, left before it was on their screen`);
+  });
+});
+
+describe("how it was done", () => {
+  const told = (s: Subject) => method(run(s, [visit(["/"])])).join(" "), file = (mime: string) => ({ files: [{ name: "a", mime, size: 1, asset: "a" }] });
+  it("never calls a document a design's screens", () => {
+    for (const s of [deck, proposal, skim, job]) { expect(told(s)).not.toMatch(/screens ran|undefined/); expect(checkedWhat(run(s, []))).not.toMatch(/screens/); }
+    expect(told(subject("deck", file(PPTX)))).toContain("The deck was shown as its words and pictures, without its design");
+    expect(told(subject("proposal", file(DOCX)))).toContain("without its design");
+    expect(told(subject("deck", file(PDF)))).toContain("The deck was shown as it was uploaded");
+    expect(told(job)).toContain("The job site and its other posts are made up");
+  });
+});

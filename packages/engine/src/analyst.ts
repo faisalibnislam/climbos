@@ -13,6 +13,8 @@ import { namedAd } from "./kinds/searchAd.ts";
 import { inboxActs, scenePath, stepBefore, type InboxActs } from "./inbox.ts";
 import { adActs, adShown, judged, neverReached, noticedAd, SERP, unnoticed, type AdActs, type Shown } from "./ad.ts";
 import { didLine } from "./social.ts";
+import { readDoc, readJob } from "./doc.ts";
+import { docLine } from "./docActs.ts";
 import { scenePage } from "./pages.ts";
 import { panelLine, rememberedLine } from "./panel.ts";
 
@@ -22,6 +24,10 @@ function underTest(kind: Kind, subject?: Subject): string {
   if (subject && kind.live?.(subject)) return "The design is shown by a design tool, from a share link. The tool's own name, bar and buttons aren't part of it, so leave them out. Where the text is missing, go by the pictures. ";
   const it = hiddenAs(kind);
   if (!subject || !it) return "";
+  if (kind.scene === "board") {
+    const { title: name, company } = readJob(subject);
+    return `The post under test is ${name ? `“${name}”${company ? ` at ${company}` : ""}` : "one post on the page"}. The other posts on the job site aren't part of it, so leave them out. `;
+  }
   const url = webAddress(subject.fields.finalUrl?.trim() ?? ""), from = (kind.scene === "feed" && subject.fields.name?.trim()) || (url && hostOf(url)) || subject.fields.brand?.trim();
   const [name, rest] = kind.serp ? [namedAd(subject), "The other ads and results on the page"] : [from ? `the ${it} from “${from}”` : `one ${it} on the page`, kind.scene === "feed" ? "The other posts in the feed" : "The article and the other ads"];
   return `The ${it} under test is ${name}. ${rest} aren't part of it, so leave them out. `;
@@ -33,10 +39,24 @@ function ground(kind: Kind, subject?: Subject): string {
   if (kind.serp) return `- The study made the results page, the other ads and results, and the page each click ends on. Don't report problems with them. Every click ends there, so stopping or going back afterwards isn't a problem. Skipping an ad is normal. Findings are about the ad only.\n${missed}`;
   if (kind.scene === "feed") return `- The study made the feed, the other posts in it, and the pages a tap ends on. Don't report problems with them. Every tap, like, comment and share ends there, so stopping or going back afterwards isn't a problem. Scrolling past is normal. Findings are about the ${it} only.\n${missed}${forecast}`;
   if (kind.scene === "article") return `- The study made the article, the other ads on it, and the page each click ends on. Don't report problems with them. Every click ends there, so stopping or going back afterwards isn't a problem. Skipping an ad is normal. Findings are about the ad only.\n${missed}${forecast}`;
+  if (kind.scene === "board") return `- Applying, saving and opening the company's page all end on pages the study made, so stopping or going back afterwards isn't a problem. Passing over a post is normal. Findings are about the post under test only.\n${missed}- Never forecast how many people would apply.\n`;
   if (kind.scene === "profile") return `- The study made the page around the profile and the pages its buttons end on. Don't report problems with them. Following, writing and opening the link all end there, so stopping or going back afterwards isn't a problem. Findings are about the profile's own words, pictures and posts.\n${forecast}`;
   if (subject && kind.live?.(subject)) return "- A design tool shows the design, from a share link. The tool's own bar, buttons, messages and offers to sign in, and the time it takes to load, aren't part of the design. Don't report problems with them. A button the study stopped, such as one for a comment or a sign-in, isn't a problem. Findings are about the design itself.\n";
   if (kind.scene === "screens" && !(subject && kind.live?.(subject))) return "- The study shows the design's screens one after another. A click anywhere on a screen goes to the next one. The study also made the line under each screen and the page after the last. Don't report problems with any of that, or with where a click leads. Findings are about the screens themselves.\n";
   return "";
+}
+
+const oneLine = (s: string) => s.replace(/\s+/g, " ").trim();
+/** What only the report's writer is told, after the usual rules: what the study made, whom an employer hopes to hear from, what should be remembered, and who had a screen reader. Empty for most tests. */
+function behind(kind: Kind, run: Run): string {
+  const { subject } = run.setup, rules: string[] = [];
+  if (subject && kind.made) rules.push(kind.made(subject));
+  const wanted = subject && kind.scene === "board" && oneLine(readJob(subject).wanted), points = subject && kind.timeUp ? readDoc(subject).points.map(oneLine) : [];
+  if (wanted) rules.push(`The employer hopes to hear from: “${wanted}”. In the group notes say whether the people who would apply look like that, and whether the others were right to pass. Judge by occupation and experience only.`);
+  if (points.length) rules.push(`The writer hoped people would remember: ${points.map((p) => `“${p}”`).join("; ")}. Say who did.`);
+  const heard = completed(run).filter((v) => v.persona.need === "screenReader").map((v) => v.id);
+  if (heard.length) rules.push(`${heard.join(", ")} used a screen reader and got no picture, only what it read out. Their problems are real for blind people even when the screen looks fine. Don't mark them down for missing what was only visible.`);
+  return rules.map((r) => `- ${r}\n`).join("");
 }
 
 /** The words the analyst uses for what is tested and the people testing it. A website stays "the site", as it always was. */
@@ -79,12 +99,15 @@ export class Analyst {
     const w = wordsOf(kind);
     // Only the usual first pages: a longer crawl measures more, but reading it all would cost more and say little new.
     const read = audit.pages.slice(0, USUAL_PAGES), pages = read.map((p) => `PAGE ${p.url}\nTitle: ${p.title}\n${p.text}`).join("\n\n---\n\n");
-    return await this.ask<Site>(`${kind.describe} Your description is the answer key that ${w.readers}' understanding is compared with. Use only what the pages show. ${underTest(kind, subject)}${w.rule}`,
+    const site = await this.ask<Site>(`${kind.describe} Your description is the answer key that ${w.readers}' understanding is compared with. Use only what the pages show. ${underTest(kind, subject)}${w.rule}`,
       [imageBlock(desktop), imageBlock(phone), textBlock(`The home page on a laptop and a phone, then the text of ${read.length} pages.\n\n${pages}`)],
       object({
         name: string(`The ${w.site}'s name`), purpose: string(`What the ${w.site} is for, in one sentence`), audience: string("Who it is for, in one sentence"),
         features: array(object({ name: string("A short name, such as 'Compare plans'"), primary: boolean(`True for the one to three things the ${w.site} most wants ${w.readers} to find`) }), `The 4 to 8 things a ${w.reader} can do or learn on the ${w.site}, most important first`),
       }), "medium", "prepare");
+    // What the writer hoped would stick is what to look for in people's answers, so it takes the place of what the pages show.
+    const points = subject && kind.timeUp ? readDoc(subject).points.map(oneLine) : [];
+    return points.length ? { ...site, features: points.map((name) => ({ name, primary: true })) } : site;
   }
 
   /** A personal reason to visit, by visitor. With a `subject` of a kind with a `reason` of its own, they are reasons for that, and never mention an ad or a post. */
@@ -189,7 +212,7 @@ export class Analyst {
     const heard = known.length ? `\nWHAT THIS TEAM FOUND USEFUL IN EARLIER REPORTS\n${known.map((l) => `- ${l.area}: ${l.useful} useful, ${l.notUseful} not useful`).join("\n")}\nUse this only to choose wording and order among findings of similar weight. Keep every serious problem. A low count never means leave a real problem out, and never add a finding only because its area is popular.\n` : "";
     const few = unnoticed(run), it = hiddenAs(kind);
     /** What someone did in a scene of its own, and whether they noticed what was tested. */
-    const did = (v: Visit) => { const line = didLine(run.setup, v); return line ? `${line}${it && !noticedAd(v) && !neverReached(v) ? `, didn't notice the ${it}` : ""}` : undefined; };
+    const did = (v: Visit) => { const line = didLine(run.setup, v) ?? docLine(run.setup, v); return line ? `${line}${it && !noticedAd(v) && !neverReached(v) ? `, didn't notice the ${it}` : ""}` : undefined; };
     const r = await this.ask<Draft>(`You are a senior usability researcher writing up a study of simulated ${w.readers}. ${w.Owner} ${w.owns} the ${w.site} and will act on your findings.
 
 - Every finding must rest on what ${w.readers} did or said in the records. Cite the ${w.readers} and steps that show it.
@@ -197,7 +220,7 @@ export class Analyst {
 - Keep unusual problems. A serious problem that one ${w.reader} hit belongs in the list, marked with that one ${w.reader}.
 - Describe groups only by what they did here. Don't explain results by stereotypes about age, gender, income or country, and don't generalise from one or two people.
 - These are simulations. Don't predict conversion rates or claim that real people will behave this way.
-${ground(kind, run.setup.subject)}${few ? `- ${few.told}\n` : ""}- If the ${w.site} did well, say so and list few findings.
+${ground(kind, run.setup.subject)}${behind(kind, run)}${few ? `- ${few.told}\n` : ""}- If the ${w.site} did well, say so and list few findings.
 - Write in plain, short sentences. No marketing language.
 - ${w.rule}`, [textBlock(`ANSWER KEY
 The ${w.site}: ${site.name}. ${site.purpose} For: ${site.audience}
@@ -234,6 +257,7 @@ ${completed(run).map((v) => transcript(v, odd.get(v.id), kind.inbox ? inboxActs(
         if (!v || !s) continue;
         const next = v.steps[ev.step + 1], after = s.nothingHappened && next ? await picture(next.screenshot).catch(() => null) : null;
         content.push(textBlock(transcript({ ...v, situation: "", steps: [s], interview: undefined }, undefined, undefined, undefined, undefined, (url) => scenePage(run.setup, url)).split("\n").slice(1, 2).join("")));
+        if (s.heard) content.push(textBlock(`What the screen reader read out at that step:\n${s.heard}`));
         if (jpeg) content.push(imageBlock(jpeg));
         if (after) content.push(textBlock("The same screen after that action:"), imageBlock(after));
       }

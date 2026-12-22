@@ -28,6 +28,14 @@ export function sheetOf(path: string): number | null {
   return n ? Number(n) : null;
 }
 
+/** What the page at a path was, in the words a report uses. Null for a path the scene doesn't have. */
+export const deckPage = (path: string): string | null => { const n = path.startsWith("/p/") ? null : sheetOf(path); return n ? `Slide ${n}` : path === DECK.all ? "The slide list" : path === DECK.end ? "After the last slide" : null; };
+export const paperPage = (path: string): string | null => { const n = path.startsWith("/s/") ? null : sheetOf(path); return n ? `Page ${n}` : path === PAPER.contents ? "The contents list" : null; };
+export function boardPage(path: string): string | null {
+  if (/^\/job\/[1-9]\d*(?:\/|$)/.test(path)) return "Another job post";
+  return { [BOARD.list]: "The job site", [BOARD.own]: "Opened the post", [BOARD.apply]: "Started to apply", [BOARD.save]: "Saved it", [BOARD.company]: "Opened the company’s page" }[path] ?? null;
+}
+
 /** A paragraph can hold line breaks. A picture is named by its file among the scene's. */
 export type DocBlock = { t: "h"; text: string; level: 1 | 2 | 3 } | { t: "p"; text: string } | { t: "li"; text: string } | { t: "table"; rows: string[][] } | { t: "pic"; name: string; alt: string };
 export type DocSheet = { title: string; blocks: DocBlock[] };

@@ -2,6 +2,7 @@
 import { inEnglish } from "./adChecks.ts";
 import { block, escapeHtml as e, mark, plural, portrait, type FaceSource } from "./figures.ts";
 import { fnv1a } from "./hash.ts";
+import { BOARD } from "./doc.ts";
 import { actionRow, scenePath, underPath } from "./inbox.ts";
 import { hiddenAs, kindOf, type Kind } from "./kinds/index.ts";
 import { feedActs } from "./social.ts";
@@ -81,9 +82,9 @@ export function adActs(v: Visit): AdActs {
   return acts;
 }
 
-/** Whether someone did something to what was tested: clicked it, or in a feed stopped on it or hid it. */
-export const actedOnIt = (v: Visit) => { const f = feedActs(v); return adActs(v).clicked || f.stopped || f.hid; };
-/** Whether someone left a feed before what was tested was ever on their screen. They say nothing about it, good or bad. */
+/** Whether someone did something to what was tested: clicked it, in a feed stopped on it or hid it, or on a job site opened it. */
+export const actedOnIt = (v: Visit) => { const f = feedActs(v); return adActs(v).clicked || f.stopped || f.hid || v.steps.some((s) => underPath(scenePath(s.url), BOARD.own)); };
+/** Whether someone left a feed or a job site before what was tested was ever on their screen. They say nothing about it, good or bad. */
 export const neverReached = (v: Visit) => v.onScreen === false && !actedOnIt(v);
 /** Whether a finished reader noticed what was tested. Doing something to it is noticing it, nobody notices a post that was never on their screen, and a test that didn't ask counts everyone. */
 export const noticedAd = (v: Visit) => (v.interview?.noticed !== false && v.onScreen !== false) || actedOnIt(v);
@@ -104,7 +105,7 @@ export function noGrade(run: Run): string | null {
   return it && of && (saw < 3 || saw * 2 < of) ? `No grade: too few ${kind.readers} ${mostlyGone(run) ? "reached" : "noticed"} the ${it}.` : null;
 }
 /** What to try when most people missed it. */
-const advice = (kind: Kind) => (kind.scene === "feed" ? "Give it a stronger picture or first line, then test again." : kind.scene === "article" ? "Make the banner say one thing in large words, then test again." : "Put the words people search for at the start of your headlines, then test again.");
+const advice = (kind: Kind) => (kind.scene === "feed" ? "Give it a stronger picture or first line, then test again." : kind.scene === "article" ? "Make the banner say one thing in large words, then test again." : kind.scene === "board" ? "Use the job title people search for and show the pay, then test again." : "Put the words people search for at the start of your headlines, then test again.");
 /**
  * What a report leads with when most people didn't notice the ad or post, or left before reaching it. Counted here, never written by the analyst. Null otherwise.
  * `told` is the same for the analyst's instructions.

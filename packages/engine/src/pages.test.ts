@@ -23,6 +23,11 @@ const PATHS: [Subject, string[]][] = [
   [subject("coldEmail"), ["/", "/email", "/email/reply"]],
   [subject("searchAd", { fields: { headlines: "Boots", descriptions: "Warm", finalUrl: "https://larkfield.example" } }), ["/", "/ad/own", "/ad/own/site/2", "/ad/3", "/ad/3/site/1", "/result/2", "/search?q=boots"]],
   [subject("page", { text: "Come in" }), ["/"]],
+  [subject("deck"), ["/", "/s/2", "/all", "/end"]],
+  [subject("proposal"), ["/", "/p/2", "/contents"]],
+  [subject("onePager"), ["/", "/p/2"]],
+  [subject("jobPost"), ["/", "/job/own", "/job/own/apply", "/job/own/save", "/job/own/company", "/job/3"]],
+  [subject("pressRelease"), ["/", "/email", "/other/2"]],
 ];
 const walked = (s: Subject, paths: string[]): Run => {
   const { site: _site, audit: _audit, ...rest } = base, first = completed(base)[0]!.steps[0]!;
@@ -43,6 +48,12 @@ describe("what a made-up page is called", () => {
     expect(names(...PATHS[5]!)).toEqual(["The inbox", "The email", "Started a reply", "Sent a reply", "Reported it as spam", "Deleted it", "Opened a link in it", "Unsubscribed", "Another email"]);
     expect(names(...PATHS[7]!)).toEqual(["The results page", "Clicked the ad", "Clicked a link under the ad", "Another ad", "Another ad", "Another result", "Searched again"]);
   });
+  it("names a deck's slides, a document's pages and a job site's", () => {
+    expect(names(...PATHS[9]!)).toEqual(["Slide 1", "Slide 2", "The slide list", "After the last slide"]);
+    expect(names(...PATHS[10]!)).toEqual(["Page 1", "Page 2", "The contents list"]);
+    expect(names(...PATHS[12]!)).toEqual(["The job site", "Opened the post", "Started to apply", "Saved it", "Opened the company’s page", "Another job post"]);
+    expect(names(subject("deck"), ["/s/x"])).toEqual(["Another page"]);
+  });
   it("calls an uploaded page by its title, and never leaves an unknown address showing", () => {
     expect(names(subject("page"), ["/"])).toEqual(["Larkfield Boots"]);
     expect(names(subject("page", { title: " " }), ["/"])).toEqual(["The page"]);
@@ -55,7 +66,7 @@ describe("what a made-up page is called", () => {
 });
 
 describe("reports of made-up pages", () => {
-  const address = /climbos\.invalid|(?<![\w<])\/(?:own|ad|post|s|end|email|other|result|search|more|link|follow|message)(?:\/|\b)(?!>)/;
+  const address = /climbos\.invalid|(?<![\w<])\/(?:own|ad|post|s|end|email|other|result|search|more|link|follow|message|job|p|all|contents)(?:\/|\b)(?!>)/;
   /** Only what a reader sees: no tags and no styles. */
   const seen = (html: string) => html.replace(/<style>[\s\S]*?<\/style>/g, "").replace(/<[^>]*>/g, " ");
   it.each(PATHS)("shows no address of its own: $type", (s, paths) => {
