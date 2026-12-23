@@ -303,7 +303,10 @@ test("two refused orders right after each other are both told", async () => {
     await c.addInitScript(guard("desktop", false));
     const p = await c.newPage(); await p.goto(`${web.base}/`);
     const n = web.requests.length;
-    await p.evaluate("a.click();setTimeout(()=>b.click(),80)"); await wait(450);
+    await p.evaluate("a.click();setTimeout(()=>b.click(),80)");
+    // Told a little later on a busy computer. The wait after it is for a request that shouldn't come.
+    await expect.poll(() => said, { timeout: 10_000 }).toEqual(["Place order", "Pay now"]);
+    await wait(450);
     expect(said).toEqual(["Place order", "Pay now"]);
     expect(since(n)).toEqual([]);
   } finally { await c.close(); }

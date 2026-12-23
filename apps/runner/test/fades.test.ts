@@ -14,6 +14,8 @@ const pages: Record<string, string> = {
   // Popups are often put where the page's own styles can't reach them.
   "/sealed": `<div id=host></div><script>document.getElementById('host').attachShadow({mode:'open'}).innerHTML=${JSON.stringify(inside)}</script>`,
   "/quick": `<div id=quick style="position:fixed;inset:0;background:#123;transition:opacity .25s linear"></div>`,
+  // Here a fade gets nowhere, as when a busy server draws nothing for seconds.
+  "/stuck": `${inside}<script>document.addEventListener("transitionrun", (e) => { for (const a of e.target.getAnimations()) a.updatePlaybackRate(0.001); })</script>`,
   "/moving": `<style>@keyframes on{to{transform:rotate(1turn)}}@keyframes slow{to{width:90%}}i{display:block;width:40px;height:40px;background:#c30}</style><i style="animation:on 1s linear infinite"></i><i style="animation:slow 60s linear"></i><button aria-label=Nothing style="position:absolute;left:600px;top:100px;width:40px;height:40px">x</button>`,
 };
 let web: Awaited<ReturnType<typeof server>>, proxy: Proxy, engine: Browser;
@@ -43,6 +45,12 @@ describe("a fade after a click", () => {
     expect(differs(p.after, p.later)).toBe(false);
     // The fade isn't loading: nobody loses patience over it.
     expect(p.loaded).toBeLessThan(1.4);
+  });
+  test("is taken to its end when the browser doesn't get there", async () => {
+    const p = await press("/stuck");
+    expect(differs(p.after, p.before)).toBe(true);
+    expect(differs(p.after, p.later)).toBe(false);
+    expect(p.took).toBeLessThan(5000);
   });
   // On a busy server the clock runs on while nothing is drawn. The browser calls such a fade finished, and it is still on the screen.
   test("is drawn to its end, too", async () => {
