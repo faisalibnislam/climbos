@@ -78,6 +78,18 @@ async function serveScene(route: Route, scene: Scene, blocked: string[]) {
   return await route.fulfill({ status: 200, contentType: file.mime, headers, body: Buffer.from(file.bytes) });
 }
 
+/**
+ * Waits for the fades and slides that are running to end, five seconds at most. A server without a graphics chip draws them late, so a popup
+ * that was closed can still be on the screen, whole, a second later. What never ends or takes long, such as a spinner or a slow banner, isn't waited for.
+ * The browser calls a fade finished by the clock, also when it hasn't drawn its end yet, so the next frames are waited for too.
+ */
+export const FADES = `const roots = [document];
+for (const root of roots) for (const e of root.querySelectorAll("*")) if (e.shadowRoot) roots.push(e.shadowRoot);
+const ending = [...new Set(roots.flatMap((r) => r.getAnimations()))].filter((a) => (a.playState === "running" || (a.playState === "finished" && a instanceof CSSTransition)) && a.timeline === document.timeline && a.effect && a.effect.getComputedTiming().endTime - (a.currentTime ?? 0) <= 2000);
+if (!ending.length) return true;
+const drawn = () => new Promise((go) => requestAnimationFrame(() => requestAnimationFrame(go)));
+return Promise.race([Promise.allSettled(ending.map((a) => a.finished)).then(drawn), new Promise((go) => setTimeout(go, 5000))]).then(() => true);`;
+
 /** The ways of asking that send nothing. */
 const READS = new Set(["GET", "HEAD", "OPTIONS"]);
 export class CloudBrowser implements Browser {
@@ -233,6 +245,7 @@ export class CloudBrowser implements Browser {
       last = now;
       await wait(300);
     }
+    if (!this.closed && !this.crashed && !this.loadError) await this.run(FADES);
     return loaded;
   }
   async state(): Promise<Page> {
