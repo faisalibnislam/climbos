@@ -1,0 +1,46 @@
+// Where someone lives and what they observe: who is told what, and what nobody is ever told.
+import { describe, expect, it } from "vitest";
+import * as E from "./index.ts";
+
+const plain = E.personas[0]!;
+const life: E.Life = { place: "village", region: "Sylhet", home: "with a partner and two children", net: "slow", schooling: "vocational", pays: ["bKash", "cash on delivery"], speaks: ["Hindi"], faith: "Muslim",
+  habits: { food: "You don't eat pork or drink alcohol.", public: "You want better roads before new airports." } };
+const nadia: E.Persona = { ...plain, life };
+const HOMES = ["website", "page", "prototype", "appListing", "productEmail", "searchAd"];
+const kinds = Object.values(E.KINDS) as E.Kind[];
+
+describe("a person's life", () => {
+  it("someone without one is told what they always were, in every kind and about every topic", () => {
+    for (const k of kinds) expect(E.person(plain, "phone", k.wants, k, E.TOPICS)).toBe(E.person(plain, "phone", k.wants, k));
+  });
+  it("home, connection and payment are told where they matter, and nowhere else", () => {
+    for (const k of kinds) {
+      const text = E.person(nadia, "phone", k.wants, k), home = text.split("\n").filter((l) => l.startsWith("- Home: "));
+      expect([k.type, home]).toEqual([k.type, HOMES.includes(k.type) ? ["- Home: You live in a village in Sylhet, with a partner and two children. Your internet is slow, so heavy pages take long to load. Online, you pay with bKash or cash on delivery. You also speak Hindi."] : []]);
+    }
+  });
+  it("a habit is told only when the test is about its topic", () => {
+    const told = (topics?: E.Topic[]) => E.person(nadia, "phone", [], E.KINDS.website, topics);
+    for (const topics of [undefined, [], ["money"]] as (E.Topic[] | undefined)[]) expect(told(topics)).not.toMatch(/pork|airports/);
+    expect(told(["food"])).toContain("- Food: You don't eat pork or drink alcohol."); expect(told(["food"])).not.toContain("airports");
+    expect(told(["public", "food"])).toContain("- Public life: You want better roads before new airports.");
+  });
+  it("religion and schooling are never told, whatever the test", () => {
+    for (const k of kinds) expect(E.person(nadia, "phone", k.wants, k, E.TOPICS)).not.toMatch(/muslim|religio|vocational|school/i);
+  });
+  it("one way to pay, no languages, nobody else at home", () => {
+    const text = E.person({ ...plain, life: { place: "metropolis", region: "Dhaka", home: "alone", net: "fast", schooling: "degree", pays: ["Nagad"] } }, "phone", [], E.KINDS.website);
+    expect(text).toContain("- Home: You live in a very large city in Dhaka, alone. Your internet is fast. Online, you pay with Nagad.\n");
+  });
+});
+describe("what a test is about", () => {
+  const asked: { schema?: unknown }[] = [];
+  const analyst = (answer: object) => new E.Analyst({ send: async (r: { schema?: unknown }) => { asked.push(r); return { content: [{ type: "text", text: JSON.stringify(answer) }], stopReason: "end_turn", usage: {} }; } } as never, "m", new AbortController().signal);
+  const site = { name: "Shop", purpose: "Sells sweets.", audience: "Families", features: [{ name: "See prices", primary: true }] }, pages = { pages: [{ url: "https://a.example/", title: "Shop", text: "Sweets" }] } as never;
+  const run = (answer: object, topics?: boolean) => analyst(answer).profile(pages, new Uint8Array([1]), new Uint8Array([2]), E.KINDS.website as E.Kind, undefined, topics);
+  it("is asked only for people who have habits, and the usual question stays as it was", async () => {
+    expect(await run(site)).toEqual(site); expect(JSON.stringify(asked[0])).not.toContain("topics");
+    expect(await run({ ...site, topics: ["food", "food"] }, true)).toEqual({ ...site, topics: ["food"] }); expect(JSON.stringify(asked[1]!.schema)).toContain("topics");
+    expect(await run({ ...site, topics: [] }, true)).toEqual({ ...site, topics: [] });
+  });
+});

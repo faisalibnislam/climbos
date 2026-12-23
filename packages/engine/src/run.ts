@@ -181,7 +181,7 @@ export class RunEngine {
       void this.queue(() => this.tools.store.image("home-desktop.jpg", found.homeDesktop));
       void this.queue(() => this.tools.store.image("home-phone.jpg", found.homePhone));
       await this.at({ stage: "understanding" });
-      const prepares = run.setup.prepareModel ?? run.setup.reportModel, site = await new Analyst(this.brain, prepares, signal).profile(found.audit, found.homeDesktop, found.homePhone, kind, run.setup.subject);
+      const prepares = run.setup.prepareModel ?? run.setup.reportModel, site = await new Analyst(this.brain, prepares, signal).profile(found.audit, found.homeDesktop, found.homePhone, kind, run.setup.subject, [...run.setup.personas, ...(run.setup.confirm?.personas ?? [])].some((p) => p.life?.habits));
       if (run.setup.mode === "motivation") {
         const ready = run.setup.situations, reasons = ready && run.visits.every((v) => ready[v.id]) ? new Map(Object.entries(ready)) : await new Analyst(this.brain, run.setup.situationModel ?? prepares, signal).situations(run.visits, site, kind, run.setup.subject);
         for (const v of run.visits) { v.situation = reasons.get(v.id) ?? usualReason(kind, run.setup.subject); this.keep(v); }
@@ -239,7 +239,7 @@ export class RunEngine {
         const visit = v;
         try {
           signal.throwIfAborted();
-          const done = await playVisit(visit, { setup: run.setup, brain: this.brain, browsers: this.tools.browsers, signal, save: (jpeg, name) => this.queue(() => this.tools.store.image(name, jpeg)), update: put, purpose: run.site?.purpose });
+          const done = await playVisit(visit, { setup: run.setup, brain: this.brain, browsers: this.tools.browsers, signal, save: (jpeg, name) => this.queue(() => this.tools.store.image(name, jpeg)), update: put, topics: run.site?.topics, purpose: run.site?.purpose });
           list[list.findIndex((x) => x.id === done.id)] = done;
           await this.save();
         } catch (e) {

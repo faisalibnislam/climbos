@@ -1,5 +1,5 @@
 // What each visitor is told. Behaviour traits lead, and gender and income are never mentioned. The wording is tested against ClimbOSKit's.
-import { text, type Condition, type Device, type Media, type Persona, type Setup, type Work } from "./types.ts";
+import { text, type Condition, type Device, type Media, type Life, type Persona, type Setup, type Topic, type Work } from "./types.ts";
 import { kindOf, type Kind } from "./kinds/index.ts";
 
 const level = (value: number, words: string[]) => words[Math.min(words.length - 1, Math.floor((Math.max(0, value) * words.length) / 101))]!;
@@ -26,8 +26,16 @@ const list = (words: string[]) => (words.length > 1 ? `${words.slice(0, -1).join
 const workLine = (w: Work) => `- Work: ${w.level === "owner" ? `You own a business in ${w.industry} with ${sizes[w.companySize]} people.` : `You work as ${roles[w.level]} in ${w.industry}, at a company of ${sizes[w.companySize]} people.`} ${buying[w.buys]}`;
 const mediaLine = (m: Media) => `- Media: ${m.networks.length ? `You use ${list(m.networks.map((n) => networks[n]))}.` : "You don't use social networks."} ${inboxes[m.inbox]} ${m.adBlocker ? "You use an ad blocker, so you see few ads." : "You don't block ads."}`;
 
-/** Who a visitor is and how they behave. Work and media lines come only when the kind of test `wants` them and the person has them. */
-export function person(p: Persona, device: Device, wants: readonly Want[] = [], kind?: Pick<Kind, "says">): string {
+/** Kinds of test where it matters where people live, how they get online and how they pay. */
+const HOME = new Set(["website", "page", "prototype", "appListing", "productEmail", "searchAd"]);
+const places: Record<Life["place"], string> = { metropolis: "a very large city", city: "a city", town: "a small town", village: "a village" };
+const nets: Record<Life["net"], string> = { fast: "Your internet is fast.", patchy: "Your internet is fine most of the time and drops now and then.", slow: "Your internet is slow, so heavy pages take long to load." };
+const either = (words: string[]) => (words.length > 1 ? `${words.slice(0, -1).join(", ")} or ${words.at(-1)}` : words[0] ?? "");
+const homeLine = (l: Life) => `- Home: You live in ${places[l.place]} in ${l.region}, ${l.home}. ${nets[l.net]}${l.pays.length ? ` Online, you pay with ${either(l.pays)}.` : ""}${l.speaks?.length ? ` You also speak ${list(l.speaks)}.` : ""}`;
+const topicTitles: Record<Topic, string> = { food: "Food", faith: "Observance", money: "Money", family: "Family", public: "Public life" };
+
+/** Who a visitor is and how they behave. Where they live comes only in a kind of test where it matters, and a habit only when the test is about its topic. Work and media lines come only when the kind of test `wants` them and the person has them. */
+export function person(p: Persona, device: Device, wants: readonly Want[] = [], kind?: Pick<Kind, "says"> & { type?: string }, topics: readonly Topic[] = []): string {
   const says = kind?.says ?? site;
   const lines = [
     `You are ${p.name}, ${p.age}, from ${p.country}. You work as: ${p.occupation}. ${p.temperament}`, "", "How you behave",
@@ -43,6 +51,8 @@ export function person(p: Persona, device: Device, wants: readonly Want[] = [], 
   ];
   if (p.work && wants.includes("work")) lines.push(workLine(p.work));
   if (p.media && wants.includes("media")) lines.push(says.media ? `- Media: ${says.media(p.media)}` : mediaLine(p.media));
+  if (p.life && kind?.type && HOME.has(kind.type)) lines.push(homeLine(p.life));
+  for (const t of topics) { const habit = p.life?.habits?.[t]; if (habit) lines.push(`- ${topicTitles[t]}: ${habit}`); }
   if (p.english === "fluent") lines.push(`- Language: ${p.language} is your first language. Your English is fluent, though wordplay and local references can pass you by.`);
   if (p.english === "intermediate") lines.push(`- Language: ${p.language} is your first language. You follow plain English, but idioms, jargon and long sentences lose you.`);
   if (p.english === "basic") lines.push(`- Language: ${p.language} is your first language. You know common English words only. You skip what you don't understand${p.need === "screenReader" ? "." : " and lean on pictures, numbers and familiar icons."}`);

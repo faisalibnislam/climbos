@@ -38,6 +38,15 @@ export const NETWORKS = ["linkedin", "x", "instagram", "facebook", "tiktok", "yo
 export const INBOXES = ["light", "busy", "overflowing"] as const;
 export type Work = { level: (typeof WORK_LEVELS)[number]; industry: string; companySize: (typeof COMPANY_SIZES)[number]; buys: (typeof BUYS)[number] };
 export type Media = { networks: (typeof NETWORKS)[number][]; inbox: (typeof INBOXES)[number]; adBlocker: boolean };
+/** The kind of place someone lives in, from the largest. */
+export const PLACES = ["metropolis", "city", "town", "village"] as const;
+export const NETS = ["fast", "patchy", "slow"] as const;
+export const SCHOOLING = ["primary", "secondary", "vocational", "degree"] as const;
+/** What a test can be about that people's own habits have a say in. */
+export const TOPICS = ["food", "faith", "money", "family", "public"] as const;
+export type Topic = (typeof TOPICS)[number];
+/** `home` goes after "You live in …," such as "with a partner and two children". `faith` and `schooling` only shape who is written: no visitor is ever told them. A habit is told when a test is about its topic, and says what they do, never what group they belong to. */
+export type Life = { place: (typeof PLACES)[number]; region: string; home: string; net: (typeof NETS)[number]; schooling: (typeof SCHOOLING)[number]; pays: string[]; speaks?: string[]; faith?: string; habits?: Partial<Record<Topic, string>> };
 export type Persona = {
   id: string; name: string; age: number; gender: string; country: string; language: string; english: English; occupation: string; income: Income; temperament: string; device: Device; need: Need;
   /** Their picture, see faces.ts. */
@@ -46,6 +55,8 @@ export type Persona = {
   work?: Work;
   /** Their social networks and inbox. Told to a reader only when the test's kind asks for it. */
   media?: Media;
+  /** Where and how they live. People made before 2026-12-24 have none. */
+  life?: Life;
 } & Record<Trait, number>;
 
 export type Setup = {
@@ -108,7 +119,7 @@ export type VisitStatus = { waiting: None } | { browsing: None } | { interview: 
 export type Visit = { id: string; persona: Persona; device: Device; situation: string; status: VisitStatus; steps: Step[]; leaveReason: Leave; interview?: Interview; patienceLeft: number; /** How many steps it took to reach what counts as success. 0 is the first screen. */ reachedAt?: number; /** In a feed and on a job site, whether the tested post was ever on their screen. Missing when that wasn't looked at. */ onScreen?: boolean;
   /** In a combined report of several audiences: whose visit this was. Never stored. */ audience?: string };
 
-export type Site = { name: string; purpose: string; audience: string; features: { name: string; primary: boolean }[] };
+export type Site = { name: string; purpose: string; audience: string; features: { name: string; primary: boolean }[]; /** What it is about, asked only when someone in the test has habits for it. */ topics?: Topic[] };
 export type Check = { id: string; area: CheckArea; title: string; result: CheckResult; detail: string; examples: string[]; /** 0 for checks that are shown but never graded. */ weight: number;
   /** Where a failed check was seen: the page, a CSS selector for the element and its HTML. Older reports have none. */ places?: Place[] };
 export type Place = { page: string; selector: string; snippet: string };

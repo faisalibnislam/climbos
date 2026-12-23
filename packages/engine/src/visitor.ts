@@ -8,7 +8,7 @@ import { recall } from "./panel.ts";
 import { cutText, cutUnits } from "./post.ts";
 import { CALLED_AWAY_AFTER, calledAway, circumstance, over, person, SLOWER, thinking } from "./prompts.ts";
 import { problem, type Json, type Schema } from "./schema.ts";
-import { type Act, type Device, type Interview, type Mood, type Need, type Persona, type Setup, type Step, type Visit, imageScale, speaksOwn, text, viewport } from "./types.ts";
+import { type Act, type Device, type Interview, type Mood, type Need, type Persona, type Setup, type Step, type Topic, type Visit, imageScale, speaksOwn, text, viewport } from "./types.ts";
 
 /** How long a visitor lasts. climbOS counts this itself, because language models keep going long after people would stop. */
 export class Patience {
@@ -164,6 +164,8 @@ export type VisitTools = {
   save(jpeg: Uint8Array, name: string): Promise<void>; update(v: Visit): void;
   /** What the site is for, told only to visitors who have been there before. */
   purpose?: string;
+  /** What the test is about, for the habits people have. */
+  topics?: readonly Topic[];
 };
 
 export async function playVisit(start: Visit, t: VisitTools): Promise<Visit> {
@@ -197,7 +199,7 @@ export async function playVisit(start: Visit, t: VisitTools): Promise<Visit> {
     await passed();
     let patience = new Patience(p, kind.pace);
     // The first block is the same for every visitor, so they share its cached copy.
-    const system: Block[] = [{ ...textBlock(reader ? heardStudy(kind.study) : kind.study), cache_control: { type: "ephemeral" } }, textBlock(person(p, visit.device, kind.wants, kind) + (own ? thinking(p, kind) : ""))];
+    const system: Block[] = [{ ...textBlock(reader ? heardStudy(kind.study) : kind.study), cache_control: { type: "ephemeral" } }, textBlock(person(p, visit.device, kind.wants, kind, t.topics) + (own ? thinking(p, kind) : ""))];
     const tool = reader ? heardAct(kind.act) : kind.act, acts = own ? ownWords(tool) : tool, tools = [acts, kind.interview] as unknown as Schema[];
     // The page as they get it: a picture, or what is read out and never both.
     const shown = (words: string): Json => (reader ? [textBlock(`${words}\n\n${reader.said}`)] : [textBlock(words), imageBlock(picture.jpeg)]) as Json;

@@ -3,7 +3,7 @@ import { cut } from "@climbos/cloud/cut";
 import "server-only";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { DOLLAR } from "@climbos/cloud/money";
-import { adSummary, sheetText, BUYS, COMPANY_SIZES, INBOXES, NETWORKS, WORK_LEVELS, chatApp, MOST_PAGES, USUAL_PAGES, completed, confirmPeople, estimate, estimateConfirm, everyVisit, headlineTable, hostOf, inboxSummary, models, newRun, noGrade, builtIn, docScene, isDocument, isMore, KINDS, problemId, kindOf, readAd, reads, readSeries, startable, testPeople, title, TRAITS, usualReason, webAddress, withFaces, type Devices, type Kind, type Persona, type Run, type Setup, type Subject, type SubjectFile, type Trait, type Visit, likelyVisit } from "@climbos/engine";
+import { adSummary, sheetText, BUYS, COMPANY_SIZES, INBOXES, NETWORKS, WORK_LEVELS, chatApp, MOST_PAGES, USUAL_PAGES, completed, confirmPeople, estimate, estimateConfirm, everyVisit, headlineTable, hostOf, inboxSummary, models, newRun, noGrade, builtIn, docScene, isDocument, isMore, KINDS, problemId, kindOf, readAd, reads, readSeries, startable, testPeople, title, TRAITS, usualReason, webAddress, withFaces, type Devices, type Kind, type Persona, type Run, type Setup, type Subject, type SubjectFile, type Trait, type Visit, likelyVisit, NETS, PLACES, SCHOOLING, TOPICS, type Topic } from "@climbos/engine";
 import { SCENE_URL } from "@climbos/scenes";
 import { EMAILS, MOST_FILES, mimeOf } from "@climbos/cloud/uploads";
 import { decodeHtml, emailOf, htmlInCharset, previewOf, textOf, titleOf, TOO_BIG, type Email, type EmailFile } from "@climbos/email";
@@ -34,6 +34,10 @@ export const persona = z.object({
   device: z.enum(["desktop", "phone"]), face: z.string().regex(/^\d{5}$/).optional(), need: z.enum(["none", "lowVision", "colorBlind", "dyslexia", "limitedMobility", "keyboardOnly", "screenReader"]),
   work: z.object({ level: z.enum(WORK_LEVELS), industry: line(80), companySize: z.enum(COMPANY_SIZES), buys: z.enum(BUYS) }).optional(),
   media: z.object({ networks: z.array(z.enum(NETWORKS)).max(NETWORKS.length).transform((n) => [...new Set(n)]), inbox: z.enum(INBOXES), adBlocker: z.boolean() }).optional(),
+  life: z.object({
+    place: z.enum(PLACES), region: line(80), home: line(120), net: z.enum(NETS), schooling: z.enum(SCHOOLING), pays: z.array(line(40)).max(5), speaks: z.array(line(40)).max(5).optional(), faith: z.string().max(60).optional(),
+    habits: z.object(Object.fromEntries(TOPICS.map((t) => [t, line(200).optional()])) as Record<Topic, z.ZodOptional<ReturnType<typeof line>>>).strict().optional(),
+  }).optional(),
   ...(Object.fromEntries(TRAITS.map((t) => [t, trait])) as Record<Trait, typeof trait>),
 });
 export const people = z.array(persona).min(1).max(50);

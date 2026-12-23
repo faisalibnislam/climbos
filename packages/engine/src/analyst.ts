@@ -3,7 +3,7 @@ import { spreadTraits } from "./spread.ts";
 import { LOOKS, withFaces, type Look } from "./faces.ts";
 import { type Block, type Brain, type Job, type Message, cutOff, declined, replyText, unreadable } from "./claude.ts";
 import { array, boolean, choice, integer, object, problem, string, type Schema } from "./schema.ts";
-import { completed, type Analysis, type Audit, type Effort, type Finding, type FindingArea, type Leaning, type Media, type Need, type Part, type Persona, type Run, type Setup, type Severity, type Site, type Step, type Subject, type Visit, type Work, BUYS, COMPANY_SIZES, ids, hostOf, INBOXES, NETWORKS, patienceBand, skillBand, title, TRAITS, webAddress, WORK_LEVELS } from "./types.ts";
+import { completed, type Analysis, type Audit, type Effort, type Finding, type FindingArea, type Leaning, type Media, type Need, type Part, type Persona, type Run, type Setup, type Severity, type Site, type Step, type Subject, type Visit, type Work, BUYS, COMPANY_SIZES, ids, hostOf, INBOXES, NETWORKS, patienceBand, skillBand, title, TRAITS, webAddress, WORK_LEVELS, TOPICS } from "./types.ts";
 import { imageBlock, MOST_AGAIN, textBlock } from "./visitor.ts";
 import { cutText, cutUnits } from "./post.ts";
 import { USUAL_PAGES } from "./audit.ts";
@@ -164,7 +164,7 @@ export class Analyst {
   }
 
   /** The answer key that visitors' understanding is compared with. `subject` tells a results page's own ad from the others on it. */
-  async profile(audit: Audit, desktop: Uint8Array, phone: Uint8Array, kind: Kind, subject?: Subject): Promise<Site> {
+  async profile(audit: Audit, desktop: Uint8Array, phone: Uint8Array, kind: Kind, subject?: Subject, /** Someone in the test has habits that one of the topics would bring up. */ topics?: boolean): Promise<Site> {
     // What a brand is for is the team's to say. The page only holds what an assistant answered, so it isn't read.
     if (subject && kind.type === "aiAnswer") { const { brand, category } = readAsk(subject); return { name: brand, purpose: category, audience: category ? `People choosing ${category}` : "", features: [] }; }
     const w = wordsOf(kind);
@@ -175,7 +175,9 @@ export class Analyst {
       object({
         name: string(`The ${w.site}'s name`), purpose: string(`What the ${w.site} is for, in one sentence`), audience: string("Who it is for, in one sentence"),
         features: array(object({ name: string("A short name, such as 'Compare plans'"), primary: boolean(`True for the one to three things the ${w.site} most wants ${w.readers} to find`) }), `The 4 to 8 things a ${w.reader} can do or learn on the ${w.site}, most important first`),
+        ...(topics ? { topics: array({ type: "string", enum: [...TOPICS] }, `Which of these the ${w.site} is really about, usually none. food: what people eat or drink. faith: religious practice or holidays. money: loans, saving, insurance or investing. family: children, marriage or care. public: politics, government, rights, charity or public services`) } : {}),
       }), "medium", "prepare");
+    if (site.topics) site.topics = TOPICS.filter((t) => site.topics!.includes(t));
     // What the writer hoped would stick is what to look for in people's answers, so it takes the place of what the pages show.
     const points = subject && kind.timeUp ? readDoc(subject).points.map(oneLine) : [];
     return points.length ? { ...site, features: points.map((name) => ({ name, primary: true })) } : site;
