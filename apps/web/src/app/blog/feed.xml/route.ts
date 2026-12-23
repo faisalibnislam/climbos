@@ -1,0 +1,4 @@
+import { POSTS } from "@/site/blog/posts";
+export const dynamic = "force-static";
+const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;"), site = process.env.SITE_URL ?? "https://climbos.app";
+export const GET = () => new Response(`<?xml version="1.0" encoding="UTF-8"?><rss version="2.0"><channel><title>The climbOS blog</title><link>${site}/blog</link><description>What stops people, and what to do about it</description><language>en</language>${POSTS.map((p) => `<item><title>${esc(p.title)}</title><link>${site}/blog/${p.slug}</link><guid>${site}/blog/${p.slug}</guid><pubDate>${new Date(`${p.date}T12:00:00Z`).toUTCString()}</pubDate><description>${esc(p.description)}</description></item>`).join("")}</channel></rss>`, { headers: { "content-type": "application/rss+xml; charset=utf-8" } });

@@ -1,0 +1,1 @@
+export const ART: Record<string, string> = { "real-people": "how-many-people-usability-test", "heatmaps-and-recordings": "what-heatmaps-show", "ab-testing": "too-little-traffic-to-ab-test", surveys: "showing-reviews-honestly", chatbots: "can-chatgpt-review-your-website" };

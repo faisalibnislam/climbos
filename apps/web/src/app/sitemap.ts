@@ -1,7 +1,13 @@
 import type { MetadataRoute } from "next";
 import { GUIDES } from "@/site/guides";
+import checklists from "../../content/checklists.json";
+import { COMPARE, POSTS } from "@/site/blog/posts";
 import { PAGES } from "@/site/pages";
 const site = process.env.SITE_URL ?? "https://climbos.app";
 export default function sitemap(): MetadataRoute.Sitemap {
-  return PAGES.map((p) => p.path).map((path) => { const guide = GUIDES.find((g) => g.path === path); return { url: `${site}${path === "/" ? "" : path}`, ...(guide ? { lastModified: guide.date } : {}) }; });
+  const at = (path: string) => `${site}${path === "/" ? "" : path}`;
+  return [
+    ...PAGES.map(({ path }) => { const guide = GUIDES.find((g) => g.path === path); return { url: at(path), ...(guide ? { lastModified: guide.date } : {}) }; }),
+    ...POSTS.map((p) => ({ url: at(`/blog/${p.slug}`), lastModified: p.date })), ...COMPARE.map((p) => ({ url: at(`/compare/${p.slug}`), lastModified: p.date })), ...checklists.map((c) => ({ url: at(`/checklists/${c.slug}`) })),
+  ];
 }

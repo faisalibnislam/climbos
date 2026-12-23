@@ -5,11 +5,13 @@ const home = process.env.SITE_URL ?? "https://climbos.app";
 export const COMPANY = "Space Cherries LLC";
 
 /** What search engines and shared links show for one page. */
-export function meta(path: Path): Metadata {
-  const p = page(path), whole = path === "/", title = whole ? p.title : `${p.title} · climbOS`, image = { url: picture(path), width: 1200, height: 630, alt: p.title };
+export function meta(path: Path): Metadata { return metaOf(page(path), picture(path), path.startsWith("/guides/")); }
+/** The same for a page that isn't in the list, such as a post. */
+export function metaOf(p: { path: string; title: string; description: string }, art: string, article = false): Metadata {
+  const { path } = p, whole = path === "/", title = whole ? p.title : `${p.title} · climbOS`, image = { url: art, width: 1200, height: 630, alt: p.title };
   return {
     title: { absolute: title }, description: p.description, alternates: { canonical: path },
-    openGraph: { type: path.startsWith("/guides/") ? "article" : "website", siteName: "climbOS", title: p.title, description: p.description, url: path, images: [image] },
+    openGraph: { type: article ? "article" : "website", siteName: "climbOS", title: p.title, description: p.description, url: path, images: [image] },
     twitter: { card: "summary_large_image", title: p.title, description: p.description, images: [image.url] },
   };
 }

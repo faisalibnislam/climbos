@@ -17,11 +17,14 @@ const pick = (...paths: Path[]): Item[] => paths.map(page);
 const MENUS: { name: string; items: Item[]; /** Four across, for a short menu. */ wide?: boolean; more?: Item[] }[] = [
   { name: "What you can test", items: [...inGroup("test"), { path: "/test", name: "Everything else", note: "All the kinds of test in one list" }] },
   { name: "Who it’s for", items: [...inGroup("for"), SAMPLE], wide: true },
-  { name: "Learn", items: [...pick("/how-it-works", "/people"), SAMPLE, ...pick("/guides", "/questions", "/docs")], more: inGroup("guide") },
+  { name: "How it works", items: [...pick("/how-it-works", "/people"), SAMPLE, ...pick("/questions", "/docs")] },
+  { name: "Resources", items: pick("/blog", "/guides", "/checklists", "/tools", "/glossary", "/compare"), more: [{ path: "/blog/what-is-ai-user-testing", name: "What is AI user testing?" }, { path: "/blog/cart-abandonment-reasons", name: "Why carts get abandoned" }, { path: "/blog/how-many-people-usability-test", name: "How many testers you need" }] },
 ];
+/** The resources are drawn with the blog's own objects. */
+const PICTURE: Record<string, string> = { "/blog": "questions-after-a-usability-test", "/guides": "usability-test-tasks", "/checklists": "checklists", "/tools": "can-chatgpt-review-your-website", "/glossary": "glossary", "/compare": "compare" };
 const To = ({ to, ...p }: { to: string } & Omit<React.ComponentProps<typeof Link>, "href">) => <Link href={to} {...p} />;
 /** A link with its drawing. */
-const Tile = ({ item }: { item: Item }) => <><Mini path={item.path} /><span className="mt-3 flex items-center gap-1.5 px-1 text-[15px] font-medium leading-5">{item.name}<Icon name="arrow-right" size={10} className="-translate-x-1 opacity-0 transition group-hover:translate-x-0 group-hover:opacity-100" /></span>{item.note && <span className="mt-0.5 block px-1 pb-1 text-ui text-fg-2">{item.note}</span>}</>;
+const Tile = ({ item }: { item: Item }) => <>{PICTURE[item.path] ? <span aria-hidden="true" className="relative block aspect-[230/135] overflow-hidden rounded-control">{/* eslint-disable-next-line @next/next/no-img-element */}<img src={`/blog/${PICTURE[item.path]}-s.webp`} alt="" width={640} height={360} className="size-full object-cover transition-transform duration-500 group-hover:scale-105" /></span> : <Mini path={item.path} />}<span className="mt-3 flex items-center gap-1.5 px-1 text-[15px] font-medium leading-5">{item.name}<Icon name="arrow-right" size={10} className="-translate-x-1 opacity-0 transition group-hover:translate-x-0 group-hover:opacity-100" /></span>{item.note && <span className="mt-0.5 block px-1 pb-1 text-ui text-fg-2">{item.note}</span>}</>;
 const tile = "group block h-full rounded-panel p-2 hover:bg-hover data-[active]:bg-lime-soft";
 
 /** A bar that hangs from the top of the window, over the page. Each menu opens as wide as the bar itself. */
@@ -41,8 +44,8 @@ export function Header({ open }: { open: boolean }) {
                 <Nav.Item key={m.name}>
                   <Nav.Trigger className={top}>{m.name}<Nav.Icon className="transition-transform duration-150 data-[popup-open]:rotate-180"><Icon name="chevron-down" size={9} /></Nav.Icon></Nav.Trigger>
                   <Nav.Content className="w-[calc(min(84rem,100vw)-64px)] p-3">
-                    <ul className={cx("grid gap-1", m.wide ? "grid-cols-4" : "grid-cols-6")}>{m.items.map((i) => <li key={i.path}><Nav.Link closeOnClick active={here === i.path} render={<To to={i.path} />} className={tile}><Tile item={i} /></Nav.Link></li>)}</ul>
-                    {m.more && <ul className="mx-2 mt-2 flex flex-wrap items-center gap-x-7 gap-y-2 border-t border-line-2 px-1 pb-1 pt-4 text-ui"><li className="text-fg-2">Read a guide</li>{m.more.map((i) => <li key={i.path}><Nav.Link closeOnClick render={<Link href={i.path} />} className="rounded-tiny font-medium hover:text-sage hover:underline underline-offset-3">{i.name}</Nav.Link></li>)}</ul>}
+                    <ul className={cx("grid gap-1", m.wide ? "grid-cols-4" : m.items.length === 5 ? "grid-cols-5" : "grid-cols-6")}>{m.items.map((i) => <li key={i.path}><Nav.Link closeOnClick active={here === i.path} render={<To to={i.path} />} className={tile}><Tile item={i} /></Nav.Link></li>)}</ul>
+                    {m.more && <ul className="mx-2 mt-2 flex flex-wrap items-center gap-x-7 gap-y-2 border-t border-line-2 px-1 pb-1 pt-4 text-ui"><li className="text-fg-2">Popular</li>{m.more.map((i) => <li key={i.path}><Nav.Link closeOnClick render={<Link href={i.path} />} className="rounded-tiny font-medium hover:text-sage hover:underline underline-offset-3">{i.name}</Nav.Link></li>)}</ul>}
                   </Nav.Content>
                 </Nav.Item>
               ))}
@@ -74,7 +77,7 @@ export function Header({ open }: { open: boolean }) {
 
 const COLUMNS: [string, Item[]][] = [
   ["What you can test", [page("/test"), ...inGroup("test")]], ["Who it’s for", inGroup("for")],
-  ["Learn", [...pick("/how-it-works", "/people"), SAMPLE, ...pick("/pricing", "/questions", "/docs")]], ["Guides", inGroup("guide")],
+  ["How it works", [...pick("/how-it-works", "/people"), SAMPLE, ...pick("/pricing", "/questions", "/docs")]], ["Resources", pick("/blog", "/guides", "/checklists", "/tools", "/glossary", "/compare")],
 ];
 export function Footer() {
   const link = "rounded-tiny text-fg-2 hover:text-fg";

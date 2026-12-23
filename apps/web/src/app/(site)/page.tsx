@@ -1,4 +1,6 @@
 import Link from "next/link";
+import { card, post } from "@/site/blog/posts";
+import { Tile } from "@/site/blog/shelf";
 import { Hill, Step } from "@/site/hill";
 import { Hero } from "@/site/home/hero";
 import { Prices } from "@/site/home/play";
@@ -92,6 +94,8 @@ export default async function Home() {
       <section className={`${wrap} pb-10`}>
         <Head title="Find problems without us" className="mb-14" />
         <Reading />
+        <div className="mt-14 flex flex-wrap items-end justify-between gap-x-10 gap-y-4"><h3 className="font-display text-[32px] leading-9 tracking-[-0.025em]">New on the blog</h3><Link href="/blog" className={link}>All 50 articles</Link></div>
+        <ul className="mt-6 grid gap-4 md:grid-cols-3">{["cart-abandonment-reasons", "how-many-people-usability-test", "what-is-ai-user-testing"].map((s) => <li key={s}><Tile p={card(post(s))} /></li>)}</ul>
       </section>
 
       <Questions list={ASKED} />
