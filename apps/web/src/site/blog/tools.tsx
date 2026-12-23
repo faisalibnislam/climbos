@@ -19,7 +19,7 @@ export function Testers() {
 }
 
 export function Contrast() {
-  const [a, setA] = useState("#94c256"), [b, setB] = useState("#ffffff"), text = rgb(a), back = rgb(b), r = text && back ? contrast(text, back) : null, shown = r ? Math.floor(r * 100) / 100 : 0;
+  const [a, setA] = useState("#3f5e1c"), [b, setB] = useState("#c3ef88"), text = rgb(a), back = rgb(b), r = text && back ? contrast(text, back) : null, shown = r ? Math.floor(r * 100) / 100 : 0;
   const passes = [["Body text, AA", 4.5], ["Large text and icons, AA", 3], ["Body text, AAA", 7]] as const, better = text && back && r! < 4.5 ? nearest(text, back, 4.5) : null;
   const box = (name: string, value: string, set: (v: string) => void, ok: boolean) => <Row name={name}><div className="flex gap-2.5"><span aria-hidden="true" className="size-11 shrink-0 rounded-control border border-line-2" style={{ background: ok ? hex(rgb(value)!) : "transparent" }} /><input aria-label={name} aria-invalid={!ok} value={value} spellCheck={false} maxLength={7} onChange={(e) => set(e.target.value)} className={input} /></div>{!ok && <p className="mt-2 text-[14px] text-red">Type six letters and digits, such as #1e2719.</p>}</Row>;
   return <div><Panel tone="" controls={<>{box("Text color", a, setA, Boolean(text))}{box("Background color", b, setB, Boolean(back))}
