@@ -64,7 +64,7 @@ function Bar({ mac }: { mac: boolean }) {
     return () => removeEventListener("keydown", key);
   }, []);
   return (
-    <header className="relative z-20 flex h-14 shrink-0 items-center gap-1 border-b border-line-2 bg-surface px-2.5 md:gap-2 in-data-mac:h-10 in-data-mac:pl-[150px] md:px-5">
+    <header className="relative z-20 flex h-14 shrink-0 items-center gap-1 border-b border-line-2 bg-surface px-2.5 md:gap-2 in-data-mac:h-10 md:px-5 in-data-mac:!pl-[150px]">
       {mac && <MacNav />}
       <span className="md:hidden"><Menu align="start" trigger={<IconButton name="bars" title="Menu" kind="ghost" className="!h-9 !w-9" />} items={NAV.map((n) => ({ title: n.title, on: n.on(path), onClick: () => router.push(n.href) }))} /></span>
       <Link href="/app" aria-label="climbOS, your websites" className="shrink-0 rounded-tiny"><span className="md:hidden"><Logo size={16} /></span><span className="hidden md:block"><Logo size={19} /></span></Link>

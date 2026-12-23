@@ -1,6 +1,6 @@
 "use client";
 // The hillside the app stands on. A hill explains; the list under it does the work, so everything on a hill is also in words below it.
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { cx } from "./kit";
 import "./hill.css";
 
@@ -18,27 +18,71 @@ export function stairs(points: [number, number][], r: number, w: number, h: numb
   return `${d}H${w + 9}V${h + 9}Z`;
 }
 
-/** Follows the size of the hill, so its corners and grain are never stretched. */
+/** Follows the size of the hill, so its corners are never stretched. While a window is being resized the last drawing is kept, and drawn again when it rests. */
 function useSize() {
   const ref = useRef<HTMLDivElement>(null), [size, setSize] = useState({ w: 1440, h: 560 });
   useEffect(() => {
     const el = ref.current;
     if (!el || typeof ResizeObserver === "undefined") return;
-    const o = new ResizeObserver(([e]) => { const w = Math.round(e!.contentRect.width), h = Math.round(e!.contentRect.height); if (w && h) setSize((s) => (s.w === w && s.h === h ? s : { w, h })); });
+    let timer: ReturnType<typeof setTimeout> | undefined, first = true;
+    const o = new ResizeObserver(([e]) => {
+      const w = Math.round(e!.contentRect.width), h = Math.round(e!.contentRect.height);
+      if (!w || !h) return;
+      const set = () => setSize((s) => (s.w === w && s.h === h ? s : { w, h }));
+      clearTimeout(timer);
+      if (first) { first = false; set(); } else timer = setTimeout(set, 140);
+    });
     o.observe(el);
-    return () => o.disconnect();
+    return () => { clearTimeout(timer); o.disconnect(); };
   }, []);
   return [ref, size] as const;
 }
 
+type Shade = { ink: string; d: string | null; paint: (c: CanvasRenderingContext2D) => CanvasGradient };
+/** Single dots of a second color, thick where the shade is dark: the grain of the landing page. Drawn once per size and theme, so scrolling and resizing cost nothing. */
+function useGrain(shades: Shade[], w: number, h: number, key: string) {
+  const ref = useRef<HTMLCanvasElement>(null), now = useRef(shades);
+  now.current = shades;
+  useEffect(() => {
+    const el = ref.current, ctx = el?.getContext("2d");
+    if (!el || !ctx) return;
+    const draw = () => {
+      const work = document.createElement("canvas"); work.width = el.width = w; work.height = el.height = h;
+      const c = work.getContext("2d", { willReadFrequently: true })!;
+      let seed = 7; const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+      for (const s of now.current) {
+        const path = s.d ? new Path2D(s.d) : null, mark = el.parentElement?.querySelector(`.${s.ink}`);
+        // What stands in front hides the grain behind it.
+        if (path) { ctx.save(); ctx.globalCompositeOperation = "destination-out"; ctx.fill(path); ctx.restore(); }
+        c.clearRect(0, 0, w, h); c.fillStyle = mark ? getComputedStyle(mark).color : "#0000"; c.fillRect(0, 0, 1, 1); const [r, g, b] = c.getImageData(0, 0, 1, 1).data;
+        c.clearRect(0, 0, w, h); c.fillStyle = s.paint(c); if (path) c.fill(path); else c.fillRect(0, 0, w, h);
+        const px = c.getImageData(0, 0, w, h), a = px.data;
+        for (let n = 3; n < a.length; n += 4) { const most = a[n]!; if (!most) continue; if (rand() * 255 < most) { a[n - 3] = r!; a[n - 2] = g!; a[n - 1] = b!; a[n] = 255; } else a[n] = 0; }
+        c.putImageData(px, 0, 0); ctx.drawImage(work, 0, 0);
+      }
+    };
+    draw();
+    const dark = matchMedia("(prefers-color-scheme: dark)"), theme = new MutationObserver(draw);
+    dark.addEventListener("change", draw); theme.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+    return () => { dark.removeEventListener("change", draw); theme.disconnect(); };
+  }, [w, h, key]);
+  return ref;
+}
+
 function Ground({ tops, w, h }: { tops: number[]; w: number; h: number }) {
-  const id = useId().replace(/:/g, ""), n = tops.length, r = Math.min(34, w / n / 4);
+  const n = tops.length, r = Math.min(34, w / n / 4);
   const main = stairs(tops.map((t, i) => [(i / n) * w, t * h]), r, w, h), last = tops[n - 1]!, first = tops[0]!, rise = (first - last) / Math.max(1, n - 1);
   const far = stairs(Array.from({ length: n + 1 }, (_, i) => [((i - 0.42) / n) * w, Math.min(0.96, first - 0.09 - i * rise) * h] as [number, number]).map(([x, y]) => [x, Math.max(h * 0.12, y)]), r, w, h);
   const near = stairs(Array.from({ length: n }, (_, i) => [((i + 0.3) / n) * w - (i ? 0 : w), Math.min(1.02, first + 0.2 - i * rise * 0.85) * h]), r, w, h);
-  const grain = (k: string, seed: number) => <filter id={`${id}${k}`} x="0" y="0" width="1" height="1" colorInterpolationFilters="sRGB"><feTurbulence type="fractalNoise" baseFrequency="0.85" numOctaves="2" seed={seed} /><feColorMatrix values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1.9 0 0 -0.45" /><feComposite in="SourceAlpha" operator="arithmetic" k2="1" k3="1" k4="-1" /><feComponentTransfer result="d"><feFuncA type="linear" slope="18" /></feComponentTransfer><feFlood className={`ink-${k}`} /><feComposite in2="d" operator="in" /></filter>;
-  const layer = (k: string, d: string, a: [number, number], b: [number, number], most: number) => <><linearGradient id={`${id}${k}s`} gradientUnits="userSpaceOnUse" x1={a[0] * w} y1={a[1] * h} x2={b[0] * w} y2={b[1] * h}><stop stopOpacity={most} /><stop offset="1" stopOpacity="0" /></linearGradient><path className={k} d={d} /><path d={d} fill={`url(#${id}${k}s)`} filter={`url(#${id}${k})`} /></>;
-  return <svg aria-hidden="true" width={w} height={h} viewBox={`0 0 ${w} ${h}`} className="absolute inset-0 block size-full"><defs>{grain("far", 3)}{grain("main", 4)}{grain("near", 5)}{grain("sun", 6)}<radialGradient id={`${id}glow`} gradientUnits="userSpaceOnUse" cx={w * 0.56} cy={h * 0.3} r={Math.min(w, h * 1.6) * 0.42}><stop stopOpacity="0.95" /><stop offset="1" stopOpacity="0" /></radialGradient></defs><rect width={w} height={h} fill={`url(#${id}glow)`} filter={`url(#${id}sun)`} />{layer("far", far, [0.62, 0.95], [0.4, 0.3], 0.9)}{layer("main", main, [1, 1.02], [0.4, 0.42], 0.95)}{layer("near", near, [1, 1], [0.55, 0.78], 0.9)}</svg>;
+  const fade = (a: [number, number], b: [number, number], most: number) => (c: CanvasRenderingContext2D) => { const g = c.createLinearGradient(a[0] * w, a[1] * h, b[0] * w, b[1] * h); g.addColorStop(0, `rgb(0 0 0 / ${most})`); g.addColorStop(1, "rgb(0 0 0 / 0)"); return g; };
+  const sun = (c: CanvasRenderingContext2D) => { const phone = w < 768, y = h * (phone ? 0.5 : 0.3), g = c.createRadialGradient(w * 0.56, y, 0, w * 0.56, y, phone ? h * 0.5 : Math.min(w, h * 1.6) * 0.42); g.addColorStop(0, "rgb(0 0 0 / 0.95)"); g.addColorStop(1, "rgb(0 0 0 / 0)"); return g; };
+  const grain = useGrain([{ ink: "ink-sun", d: null, paint: sun }, { ink: "ink-far", d: far, paint: fade([0.62, 0.95], [0.4, 0.3], 0.9) }, { ink: "ink-main", d: main, paint: fade([1, 1.02], [0.4, 0.42], 0.95) }, { ink: "ink-near", d: near, paint: fade([1, 1], [0.55, 0.78], 0.9) }], w, h, tops.join());
+  return (
+    <div aria-hidden="true" className="absolute inset-0">
+      <svg viewBox={`0 0 ${w} ${h}`} preserveAspectRatio="none" className="absolute inset-0 block size-full"><path className="far" d={far} /><path className="main" d={main} /><path className="near" d={near} /></svg>
+      <canvas ref={grain} className="absolute inset-0 size-full" /><i className="ink-sun" /><i className="ink-far" /><i className="ink-main" /><i className="ink-near" />
+    </div>
+  );
 }
 
 /** A page's opening. The words sit in the sky; `children` stand on the hill, placed with Stand. */

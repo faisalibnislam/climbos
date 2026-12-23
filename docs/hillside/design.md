@@ -12,7 +12,7 @@ Mockups: the "Hillside" page of the artifact "climbOS app redesign proposals".
 5. **Say it in words.** Color, height and faces always come with text. Every person on a hill is a button with a name.
 6. **Same place, every time.** The bar never changes between pages. Back returns where you were.
 7. **Phone, dark, keyboard, reduced motion** work on every screen, on the web and in the Mac app alike.
-8. **Fast.** Hills are drawn by the page from a few shapes and one small grain picture. No large pictures, no moving background.
+8. **Fast.** Hills are drawn by the page from a few shapes, and their grain once per size and theme. No large pictures, no moving background.
 
 ## The frame
 
