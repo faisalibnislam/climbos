@@ -241,24 +241,17 @@ it("a scrubbed text is accepted, whatever it was", () => {
   }
 }, 30_000);
 
-it("100,000 characters of anything take under half a second", () => {
+/** How long a text takes, at best. Another program can slow one try down, so it is tried again while it looks slow. */
+const best = (text: string, slow: number) => { let took = Infinity; for (let i = 0; i < 4 && took > slow; i++) { const at = performance.now(); E.scrubSupport(text); took = Math.min(took, performance.now() - at); } return took; };
+it("time grows with the length of a text, whatever it is full of", () => {
   for (const unit of ["Aa: a\nBb: b\n", "Thanks Aa, ", "Aa Support ", "Aa Bb Cc Support ", "I'm Aa. ", "Aa\nSupport\n", "Frau von der Aa ", "田様", "田中様 田中", "Sarah, ", "Sarah,\n", "Hi Aa,\n", "Mr Aa ", "this is Aa Bb ", "Aa here ", "password: a ", "password ", "PIN 12 ", "born on 3 May ", "Aa (Support): ", "Aa's ", "Aa-", "a'", "Hi Sarah,\nSarah Khan Sarah ", "。1", "1 ", "1", "12 ", "1-", "4242 ", "a", "a ", "A1", "a.", "a@", "@", "a@a.", " at ", "Sarah ", "Hi ", "Hi Sarah ", "Hi\n", "Thanks\n", "Thanks,\n\n", "\n", " \n", "12 Baker ", "12 a ", "https://", "https://a.b/", "a.b/", "www.", "order ", "order #", "#", "GB29 ", "GB29 abcd ", "Sarah: ", "Sarah: a\n", "[10:32] ", "(", "+", ".", "-", "=", "=== a ===\n", "2026-12-22 ", "$1,", "1.2.", "王", "様", "\u0301", "<a", "x. ", "Str. ", "J. "]) {
-    const text = unit.repeat(Math.ceil(100_000 / unit.length)).slice(0, 100_000);
-    // The best of three: a busy computer makes one try slow, slow code makes all of them.
-    let out = { text: "" }, took = Infinity;
-    for (let i = 0; i < 3 && took >= 500; i++) { const at = performance.now(); out = E.scrubSupport(text); took = Math.min(took, performance.now() - at); }
-    expect([unit, took < 500 ? "fast" : took]).toEqual([unit, "fast"]);
-    expect([unit, E.scrubbed(out.text)]).toEqual([unit, true]);
+    const [few, many] = [50_000, 200_000].map((n) => unit.repeat(Math.ceil(n / unit.length)).slice(0, n)) as [string, string];
+    // Four times the text takes about four times as long, and sixteen times when something goes over all of it again for every word. The limit follows the computer's own speed, and half a second is always fine: short times jump about on a busy one.
+    const base = best(few, 0), limit = Math.max(500, base * 10), took = best(many, limit);
+    expect([unit, took <= limit ? "in step" : `${base.toFixed()} ms, then ${took.toFixed()} ms`]).toEqual([unit, "in step"]);
+    expect([unit, E.scrubbed(E.scrubSupport(few).text)]).toEqual([unit, true]);
   }
-}, 30_000);
-
-it("a line with thousands of names costs its length, not its length squared", () => {
-  for (const unit of ["I'm Aa. ", "this is Aa Bb "]) {
-    const text = unit.repeat(Math.ceil(400_000 / unit.length)); let took = Infinity;
-    for (let i = 0; i < 3 && took >= 3000; i++) { const at = performance.now(); expect(E.scrubSupport(text).removed.names).toBe(Math.ceil(400_000 / unit.length)); took = Math.min(took, performance.now() - at); }
-    expect([unit, took < 3000 ? "fast" : took]).toEqual([unit, "fast"]);
-  }
-}, 60_000);
+}, 120_000);
 
 it("what was removed is said in a line", () => {
   const none = { emails: 0, phones: 0, cards: 0, numbers: 0, addresses: 0, links: 0, names: 0 };

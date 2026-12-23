@@ -28,7 +28,8 @@ jobs:
         run: pnpm -r typecheck
       # The runner's tests drive real browsers and have jobs of their own below.
       - name: Tests
-        run: pnpm -r --if-present --workspace-concurrency=1 --filter "!@climbos/runner" test
+        # Every suite runs, also after one has failed.
+        run: pnpm -r --no-bail --if-present --workspace-concurrency=1 --filter "!@climbos/runner" test
 
   runner:
     # One after another these take over 20 minutes, and worker.test.ts alone takes ten. A new test file joins one of the halves by itself.
