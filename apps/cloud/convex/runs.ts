@@ -20,6 +20,7 @@ import { DOLLAR } from "./money";
 import { monthNow, spentIn } from "./months";
 import { checkPanel, forgetMemories, keepMemories } from "./panels";
 import * as problems from "./problems";
+import { tellPerson } from "./ready";
 import { isCompetitor } from "./projects";
 import { alone, byWatch, earlierOf } from "./same";
 import { endIfEmpty } from "./studyEnd";
@@ -520,7 +521,7 @@ export const control = internalMutation({
     else Object.assign(change, { status: "queued", pause: undefined, command: args.command === "finish" ? "finish" : undefined });
     await ctx.db.patch(run._id, change);
     if (change.status === "queued" && run.place === "cloud") await wakeRunner(ctx);
-    if (!over && args.command === "cancel") await freeMonth(ctx, run);
+    if (!over && args.command === "cancel") { await freeMonth(ctx, run); if (change.status) await tellPerson(ctx, { ...run, ...change }); }
     return summary((await ctx.db.get(run._id))!);
   },
 });
@@ -603,6 +604,7 @@ export const save = internalMutation({
       if (event && event !== "run.finished") await noteAfter(ctx, { ...run, ...change });
       if (event === "run.finished") await tellAfter(ctx, { ...run, ...change });
       if (event === "run.finished") { await gradeDropped(ctx, { ...run, ...change }); await searchesAfter(ctx, { ...run, ...change }); }
+      await tellPerson(ctx, { ...run, ...change });
     }
     return { updatedAt: now, deleted: Boolean(run.deletedAt) };
   },
@@ -819,7 +821,7 @@ export const claim = internalMutation({
 });
 
 /**
- * Ends a watch's test that waited too long, or a landing page or a campaign's emails that nobody will play, or play on, and says why. Nobody is told: the side before has said what happened.
+ * Ends a watch's test that waited too long, or a landing page or a campaign's emails that nobody will play, or play on, and says why. No webhook is told: the side before has said what happened. Its person gets the email about the whole test (ready.ts).
  * One that had begun counts as stopped. What a lost runner had set aside comes back when its call settles or its hold runs out, never sooner: the call may still be answered.
  */
 async function endPage(ctx: MutationCtx, run: Doc<"runs">, why: string, spent: Spent) {
@@ -830,6 +832,7 @@ async function endPage(ctx: MutationCtx, run: Doc<"runs">, why: string, spent: S
     status, body: undefined, headline: why,
     lease: undefined, leaseUntil: undefined, command: undefined, pause: undefined, stage: undefined, updatedAt: Date.now(),
   });
+  spent.read += await tellPerson(ctx, { ...run, status, pause: undefined, stage: undefined });
 }
 
 /**

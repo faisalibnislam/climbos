@@ -81,6 +81,8 @@ export default defineSchema({
     picture: v.optional(v.id("_storage")),
     /** They asked not to get the Monday email about their teams' sites. */
     digestOff: v.optional(v.boolean()),
+    /** They asked not to get an email when their test is ready or paused. */
+    readyOff: v.optional(v.boolean()),
     /** The chat app that last asked the Mac app's local MCP server for work, and when. */
     chatSeen: v.optional(v.object({ app: v.string(), at: v.number() })),
     createdAt: v.number(),
@@ -290,6 +292,8 @@ export default defineSchema({
     /** Why it is paused, and what it is doing now, in the engine's words. */
     pause: v.optional(pauseReason),
     stage: v.optional(v.string()),
+    /** What its person was last told by email: "ready", or why it paused (see ready.ts). */
+    told: v.optional(v.string()),
     /** How often a runner has picked it up. */
     attempts: v.number(),
     /** The runner working on it, and until when it may go silent. */

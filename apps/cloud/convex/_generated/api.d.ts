@@ -58,6 +58,7 @@ import type * as portals from "../portals.js";
 import type * as problems from "../problems.js";
 import type * as projects from "../projects.js";
 import type * as providers from "../providers.js";
+import type * as ready from "../ready.js";
 import type * as reportCheck from "../reportCheck.js";
 import type * as runs from "../runs.js";
 import type * as same from "../same.js";
@@ -136,6 +137,7 @@ declare const fullApi: ApiFromModules<{
   problems: typeof problems;
   projects: typeof projects;
   providers: typeof providers;
+  ready: typeof ready;
   reportCheck: typeof reportCheck;
   runs: typeof runs;
   same: typeof same;

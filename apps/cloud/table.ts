@@ -44,7 +44,7 @@ export const web = {
   "votes.set": ["mutation", i.votes.set], "votes.mine": ["query", i.votes.mine],
   "outcomes.add": ["mutation", i.outcomes.add], "outcomes.remove": ["mutation", i.outcomes.remove], "outcomes.forRun": ["query", i.outcomes.forRun], "outcomes.score": ["query", i.outcomes.score], "outcomes.byType": ["query", i.outcomes.byType], "outcomes.models": ["query", i.outcomes.models],
   "panels.create": ["mutation", i.panels.create], "panels.ofHost": ["query", i.panels.ofHost], "panels.start": ["query", i.panels.start], "panels.retire": ["mutation", i.panels.retire], "panels.previous": ["query", i.panels.previous],
-  "insights.site": ["query", i.insights.site], "insights.addNote": ["mutation", i.insights.addNote], "insights.removeNote": ["mutation", i.insights.removeNote], "digest.of": ["query", i.digest.of], "digest.set": ["mutation", i.digest.set],
+  "insights.site": ["query", i.insights.site], "insights.addNote": ["mutation", i.insights.addNote], "insights.removeNote": ["mutation", i.insights.removeNote], "digest.of": ["query", i.digest.of], "digest.set": ["mutation", i.digest.set], "ready.of": ["query", i.ready.of], "ready.set": ["mutation", i.ready.set],
   "comments.resolve": ["mutation", i.comments.resolve], "comments.assign": ["mutation", i.comments.assign], "comments.inbox": ["query", i.comments.inbox], "comments.read": ["mutation", i.comments.read],
   "checks.history": ["query", i.checks.history], "shares.setParts": ["mutation", i.shares.setParts],
   "portals.of": ["query", i.portals.of], "portals.create": ["mutation", i.portals.create], "portals.revoke": ["mutation", i.portals.revoke], "portals.view": ["query", i.portals.view],
