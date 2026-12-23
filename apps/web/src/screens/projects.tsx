@@ -3,13 +3,14 @@
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
-import { letter } from "@climbos/engine";
+import { letter, title as wordOf } from "@climbos/engine";
 import { call, refresh, useAct, useData, whileRunning, type Answer } from "@/lib/call";
 import { day, plural, when } from "@/lib/format";
 import { togetherName } from "@/lib/journey";
 import { projectHref } from "@/lib/where";
+import { bare, worstFirst } from "@/lib/website-hill";
 import { rowLook } from "@/lib/test-types";
-import { Button, ButtonLink, Card, type Choice, Confirm, cx, Empty, Grade, Icon, IconButton, Menu, Notice, PageHeader, Row, Scroll, Search, Select, Sheet, Tabs, Tag, Waiting, inlineLink } from "@/ui/kit";
+import { Button, ButtonLink, Card, type Choice, Confirm, cx, Empty, Grade, Icon, IconButton, Menu, Notice, Pad, Row, Search, Select, Sheet, Tabs, Tag, Waiting, inlineLink, textLink } from "@/ui/kit";
 import { MOST_AUDIENCES } from "@climbos/cloud/audiences";
 import { colorOf } from "@/lib/study";
 import { blank, draft, spends, useApp } from "./app";
@@ -19,6 +20,9 @@ import { Dashboard } from "./projects-dashboard";
 import { FirstHill, WebsitesHill } from "./websites-hill";
 import { PreviewSheet } from "./compare-extra";
 import { ProjectPanel } from "./panel-card";
+import { severity } from "./problems";
+import { WebsiteHill } from "./website-hill";
+import { hillButton, hillDark } from "@/ui/hill";
 
 export type Site = Answer<"projects.list">[number];
 type Test = Answer<"projects.tests">["tests"][number];
@@ -124,7 +128,7 @@ export function useNewTest() {
   return (host: string) => { draft.now = { ...blank(), address: `https://${host}` }; router.push("/app/new"); };
 }
 
-// The Projects page
+// The Websites page
 
 const GRADES = ["", "A", "B", "C", "D", "F", "none"] as const;
 type GradeFilter = (typeof GRADES)[number];
@@ -142,7 +146,7 @@ function SiteRow({ s, picked, onPick, drag }: { s: Site; picked: boolean; /** Mi
         {error && <div className="text-meta text-red">{error}</div>}
       </div>
       <Trend scores={s.trend} className="hidden sm:block" />
-      <span className="hidden w-32 text-right text-meta sm:block">{s.problems ? <Link href="/app/problems" className="relative z-10 text-fg-2 hover:underline">{plural(s.problems, "open problem")}</Link> : <span className="text-fg-2">No problems</span>}</span>
+      <span className="hidden w-32 text-right text-meta sm:block">{s.problems ? <Link href={`/app/problems?site=${encodeURIComponent(s.host)}`} className="relative z-10 text-fg-2 hover:underline">{plural(s.problems, "open problem")}</Link> : <span className="text-fg-2">No problems</span>}</span>
       <span className="relative z-10"><Menu trigger={<IconButton name="ellipsis" kind="ghost" title={`More for ${s.host}`} />} items={items} /></span>
       {sheet === "delete" && <DeleteConfirm hosts={[s.host]} tests={s.tests} onClose={() => setSheet(null)} />}
     </div>
@@ -174,7 +178,7 @@ export function Projects() {
   return (
     <div className="relative min-h-0 flex-1 overflow-y-auto">
       {data && (data.length ? <WebsitesHill sites={data} /> : <FirstHill />)}
-      {(!data || data.length > 0) && <div className="mx-auto w-full max-w-[1080px] px-gutter pb-16 pt-5">
+      {(!data || data.length > 0) && <div className="mx-auto w-full max-w-[1080px] px-gutter pb-28 pt-5">
         {error ? <Notice text={error.message} /> : !data ? <Waiting text="Loading your websites" /> : <>
           <div className="mb-5 border-b border-line-2"><Tabs tabs={[{ id: "active", title: `All websites (${counts.active})` }, { id: "archived", title: `Archived (${counts.archived})` }, { id: "dashboard", title: "Dashboard" }]} value={view} onChange={setView} /></div>
           {view === "dashboard" ? <Dashboard sites={data} /> : (
@@ -208,7 +212,7 @@ export function Projects() {
   );
 }
 
-// One project
+// One website
 
 /** What a row says a test is. Emails and search ads are compared in two or three versions on one website, so theirs names neither. */
 export const kindOf = (t: Test) => (t.pair ? togetherName(t.relation) ? togetherName(t.relation)! : t.relation === "versions" && t.subject ? "Versions" : `${t.relation === "versions" ? "Two versions" : "Compared"}${t.other ? ` with ${t.other}` : ""}` : t.retest ? "Retest of a problem" : t.condition ? "Trial conditions" : t.kind === "quick" ? "Quick check" : "Full test");
@@ -230,38 +234,48 @@ export function Project({ host }: { host: string }) {
   if (error) return <Empty fill icon="circle-exclamation" title="This website can’t be opened" text={error.message}><ButtonLink href="/app/projects">All websites</ButtonLink></Empty>;
   if (!data) return <div className="p-gutter"><Waiting text="Opening the website" /></div>;
   if (!data.tests.length) return <Empty fill icon="globe" title={`No tests of ${data.host}`} text="Its tests were deleted, or it was never tested in this team.">{spends(role) && <Button kind="primary" onClick={() => start(data.host)}>New test</Button>}</Empty>;
+  const running = data.tests.find((x) => ["queued", "running"].includes(x.status));
+  const tags = (data.competitor || data.archived || data.pinned) && <>{data.competitor && <Tag text="Competitor" />}{data.pinned && <Tag text="Pinned" icon="star" />}{data.archived && <Tag text="Archived" />}</>;
+  const actions = <>
+    {spends(role) && <button type="button" className={cx(hillButton, hillDark)} onClick={() => start(data.host)}><Icon name="plus" size={14} className="max-md:hidden" />New test</button>}
+    {spends(role) && <Button className="!h-11" onClick={() => setSheet("preview")}><Icon name="code-compare" size={13} className="max-md:hidden" />Compare a preview</Button>}
+    {items.length > 0 && <Menu trigger={<IconButton name="ellipsis" className="!h-11 !w-11" title={`More for ${data.host}`} />} items={items} />}
+  </>;
   return (
     <>
-      <PageHeader title={data.host} subtitle={[plural(data.tests.length, "test"), site ? plural(site.problems, "open problem") : null, data.archived ? "Archived" : null].filter(Boolean).join(" · ")}>
-        {data.competitor && <Tag text="Competitor" />}
-        {items.length > 0 && <Menu trigger={<IconButton name="ellipsis" title={`More for ${data.host}`} />} items={items} />}
-        {spends(role) && <Button icon="code-compare" onClick={() => setSheet("preview")}>Compare a preview</Button>}
-        {spends(role) && <Button kind="primary" icon="plus" onClick={() => start(data.host)}>New test</Button>}
-      </PageHeader>
       {sheet === "preview" && <PreviewSheet live={`https://${data.host}`} onClose={() => setSheet(null)} />}
-      <Scroll>
-        <div className="flex flex-col gap-6">
+      <div className="relative min-h-0 flex-1 overflow-y-auto">
+        <WebsiteHill host={data.host} graded={graded} running={running} tags={tags} actions={actions} />
+        <div className="mx-auto flex w-full max-w-[1080px] flex-col gap-8 px-gutter pb-28 pt-7">
           {failed && <Notice text={failed} />}
-          <div className="grid gap-3 sm:grid-cols-3">
-            <Tile label="Latest grade">{graded[0] ? <span className="flex items-center gap-2.5"><Grade letter={letter(graded[0].score!)} size={30} /><span className="text-figure tabular-nums">{Math.round(graded[0].score!)}</span></span> : <span className="text-fg-3">—</span>}</Tile>
-            <Tile label="Trend"><Trend scores={graded.slice(0, 8).map((t) => t.score!).reverse()} w={180} h={32} /></Tile>
-            <Tile label="Open problems" href="/app/problems"><span className="text-figure tabular-nums">{site?.problems ?? 0}</span></Tile>
-          </div>
-          <Audiences host={data.host} audiences={data.audiences} />
-          <ProjectPanel team={team} host={data.host} />
+          {!data.competitor && <OpenProblems host={data.host} />}
           <Card title="Tests" note={site?.nextAt ? <>The next scheduled test is on {day(site.nextAt)}. <Link href="/app/schedules" className={inlineLink}>Schedules</Link></> : undefined}>
             {data.tests.map((t) => { const look = rowLook(t), page = pageNow(t); return (
               <Row key={t.uuid} title={<span className="flex min-w-0 items-center gap-2"><Icon name={look.icon} size={14} label={look.type ?? "Website"} className="shrink-0 text-fg-3" /><Link href={t.pair ? `/app/compare/${t.pair}` : `/app/tests/${t.uuid}`} className="truncate font-medium hover:underline">{look.title ?? t.headline ?? kindOf(t)}</Link></span>} note={`${when(t.date)} · ${look.type ? `${look.type}, ${kindOf(t).toLowerCase()}` : kindOf(t)}${t.audience ? ` · ${t.audience}` : ""}${STATUS[t.status] ? ` · ${t.status === "running" ? `${t.done} of ${t.visitors} done` : STATUS[t.status]}` : page ? ` · ${page.text}` : ""}`}>
-                {t.score !== null && !page?.going ? <Grade letter={letter(t.score)} size={26} /> : page?.going || ["queued", "running"].includes(t.status) ? <span role="img" aria-label="Running" className="size-4 animate-spin rounded-full border-2 border-leaf border-t-transparent motion-reduce:animate-none" /> : null}
+                {t.score !== null && !page?.going ? <><span className="tabular-nums text-fg-2 max-sm:hidden">{Math.round(t.score)}</span><Grade letter={letter(t.score)} size={26} /></> : page?.going || ["queued", "running"].includes(t.status) ? <span role="img" aria-label="Running" className="size-4 animate-spin rounded-full border-2 border-leaf border-t-transparent motion-reduce:animate-none" /> : null}
               </Row>
             ); })}
             {data.more && <Row title={<span className="text-fg-2">There are older tests that aren’t shown.</span>} />}
           </Card>
+          <Audiences host={data.host} audiences={data.audiences} />
+          <ProjectPanel team={team} host={data.host} />
           <AgreementCard team={team} />
         </div>
-      </Scroll>
+      </div>
       {sheet === "delete" && <DeleteConfirm hosts={[data.host]} tests={data.tests.length} onClose={() => setSheet(null)} onDone={() => router.push("/app/projects")} />}
     </>
+  );
+}
+const TOP = 3;
+/** The three problems of this website to fix first, and the way to all of them. */
+function OpenProblems({ host }: { host: string }) {
+  const { team } = useApp(), { data } = useData("problems.list", { team }), open = data?.filter((p) => p.state === "open" && bare(p.host) === bare(host)).sort(worstFirst), all = `/app/problems?site=${encodeURIComponent(host)}`;
+  return (
+    <Card title={open?.length ? `${plural(open.length, "open problem")}` : "Open problems"} action={open?.length ? <Link href={all} className={cx(textLink, "text-meta font-medium")}>All problems of this website</Link> : undefined}>
+      {!open ? <Pad><Waiting text="Loading problems" /></Pad> : !open.length ? <Row title="Nothing to fix right now" note="What the next full test finds is listed here, the worst first." /> : open.slice(0, TOP).map((p) => { const look = severity[p.severity as keyof typeof severity] ?? severity.low; return (
+        <Row key={p.key} title={<Link href={`/app/tests/${p.run}?tab=findings#${p.finding}`} className="font-medium hover:underline">{p.title}</Link>} note={p.fix ? <span className="line-clamp-1">{p.fix}</span> : undefined}><Tag text={wordOf("severity", p.severity)} icon={look.icon} tone={look.tone} /></Row>
+      ); })}
+    </Card>
   );
 }
 type Audience = Answer<"projects.tests">["audiences"][number];
@@ -270,14 +284,16 @@ function Audiences({ host, audiences }: { host: string; audiences: Audience[] })
   const { team, role } = useApp(), router = useRouter(), { sets } = useSets(), [adding, setAdding] = useState(false), [pick, setPick] = useState(""), { busy, error, act } = useAct(), can = spends(role);
   const save = (list: { set: string; name: string }[]) => act(async () => { await call("projects.setAudiences", { team, host, audiences: list }); refresh("projects.tests"); });
   const left = sets.filter((x) => !audiences.some((a) => a.set === x.id)), full = audiences.length >= MOST_AUDIENCES;
+  const add = () => { setPick(left[0]!.id); setAdding(true); };
   const testAll = () => {
     const ids = audiences.map((a) => a.set).filter((id) => sets.some((x) => x.id === id));
     draft.now = { ...blank(), address: `https://${host}`, set: ids[0] ?? blank().set, sets: ids.length > 1 ? ids : [] };
     router.push("/app/new");
   };
   return (
-    <Card title="Audiences" note={audiences.length ? "Each audience is tested by its own group of visitors." : "Test the site with two groups of visitors or more to compare how each one sees it."}
-      action={can ? <span className="flex gap-2">{!full && left.length > 0 && <Button size="small" icon="plus" onClick={() => { setPick(left[0]!.id); setAdding(true); }}>Add</Button>}{audiences.length > 1 && <Button size="small" kind="primary" onClick={testAll}>Test all audiences</Button>}</span> : undefined}>
+    <Card title="Audiences" note={audiences.length ? "Each audience is tested by its own group of visitors." : undefined}
+      action={can && audiences.length ? <span className="flex gap-2">{!full && left.length > 0 && <Button icon="plus" onClick={add}>Add</Button>}{audiences.length > 1 && <Button onClick={testAll}>Test all audiences</Button>}</span> : undefined}>
+      {!audiences.length && <Row title="Test the website with two groups of people or more, and compare how each one sees it.">{can && left.length > 0 && <Button icon="plus" onClick={add}>Add an audience</Button>}</Row>}
       {audiences.map((a, n) => (
         <Row key={a.set} title={<span className="flex items-center gap-2"><span aria-hidden className="size-2.5 shrink-0 rounded-full" style={{ background: colorOf(n) }} />{a.name}</span>} note={a.gradeAt ? `Last graded ${day(a.gradeAt)}` : "Not tested yet"}>
           <span className="flex items-center gap-3">
@@ -294,8 +310,4 @@ function Audiences({ host, audiences }: { host: string; audiences: Audience[] })
       </Sheet>}
     </Card>
   );
-}
-function Tile({ label, children, href }: { label: string; children: React.ReactNode; href?: string }) {
-  const body = <><span className="text-meta text-fg-2">{label}</span><span className="flex min-h-8 items-center">{children}</span></>;
-  return href ? <Link href={href} className="flex flex-col gap-1.5 rounded-card border border-line-2 bg-surface p-4 hover:border-line-3 hover:bg-surface-2">{body}</Link> : <div className="flex flex-col gap-1.5 rounded-card border border-line-2 bg-surface p-4">{body}</div>;
 }

@@ -165,7 +165,7 @@ function TeamPage({ t }: { t: Team }) {
     <>
       {(error ?? saved.error) && <Notice text={(error ?? saved.error)!} />}
       <Card title="Team"><Row title="Name">{can ? <Field label="Team name" maxLength={60} value={name} onChange={(v) => { setName(v); saved.later(v); }} className="!w-70" /> : <span className="text-fg-2">{t.name}</span>}</Row>
-        <Row title="Picture" note={can ? "Shows in the sidebar and team menu. PNG, JPEG or WebP, up to 2 MB." : "Shows in the sidebar and team menu."}>{can ? <TeamPictureEdit team={team} name={t.name} picture={t.picture} /> : <TeamAvatar name={t.name} logo={t.picture ?? t.branding?.logo} size="md" />}</Row></Card>
+        <Row title="Picture" note={can ? "Shows on the team menu at the top right. PNG, JPEG or WebP, up to 2 MB." : "Shows on the team menu at the top right."}>{can ? <TeamPictureEdit team={team} name={t.name} picture={t.picture} /> : <TeamAvatar name={t.name} logo={t.picture ?? t.branding?.logo} size="md" />}</Row></Card>
       <Card title="People" note="Owners buy credit. Admins manage people and branding. Members run tests. Viewers only read.">
         {t.people.map((p) => {
           // Admins set roles below admin; only the owner makes or changes admins.

@@ -1,13 +1,15 @@
 "use client";
 // Every problem the tests found, followed from test to test until it is fixed.
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { useEffect, useId, useMemo, useState } from "react";
 import { chatApp, estimate, kindOf, likelyVisit, problemId, title, type Finding, type FindingArea, type ModelUse, type Run, type Severity, type Subject } from "@climbos/engine";
 import { call, refresh, useAct, useData, type Answer } from "@/lib/call";
 import { useRunHost, useWords } from "@/lib/test-types";
 import { day, DOLLAR, money, plural } from "@/lib/format";
-import { Button, ButtonLink, Card, Empty, type IconName, Notice, Pad, PageHeader, Scroll, Select, Sheet, Tabs, Tag, Waiting } from "@/ui/kit";
+import { usePhone } from "@/lib/phone";
+import { bare, fixText, worstFirst } from "@/lib/website-hill";
+import { Button, ButtonLink, Card, Copy, cx, Empty, Icon, type IconName, Notice, Pad, PageHeader, Scroll, Select, Sheet, Tabs, Tag, textLink, Waiting } from "@/ui/kit";
 import { useApp, spends } from "./app";
 import { Owner } from "./finding-owner";
 import { statusLine } from "./report-findings-extra";
@@ -17,7 +19,6 @@ import { macSays, type MacInfo } from "./new-test-types";
 
 type Problem = Answer<"problems.list">[number];
 export const severity: Record<Severity, { icon: IconName; tone: "red" | "amber" | "gray" }> = { critical: { icon: "octagon-exclamation", tone: "red" }, high: { icon: "triangle-exclamation", tone: "red" }, medium: { icon: "circle-exclamation", tone: "amber" }, low: { icon: "circle-info", tone: "gray" } };
-const order: Severity[] = ["critical", "high", "medium", "low"];
 
 /** Where a problem stands, in words that don't claim more than is known. */
 function standing(p: Problem) {
@@ -79,41 +80,83 @@ export function Follow({ run, id, finding: f }: { run: Run; id: string; finding:
   );
 }
 
-function One({ p }: { p: Problem }) {
-  const { team, role } = useApp(), { busy, error, act } = useAct(), [asks, setAsks] = useState(false), look = severity[p.severity as Severity] ?? severity.low;
+/** How many people hit it in the report that saw it last. Asked for only when someone opens a problem, because it comes with the whole report. */
+function Hit({ p }: { p: Problem }) {
+  const { team } = useApp(), { data } = useData("runs.get", { team, uuid: p.run }), n = useMemo(() => (data ? hitBy(data.body, p.finding) : null), [data, p.finding]);
+  return n ? <p className="flex items-center gap-2 text-fg-2"><Icon name="users" size={14} className="text-fg-3" />{n.hit} of {n.of} people hit it in the test of {day(p.last)}.</p> : null;
+}
+/** Reads who hit a finding out of a stored report. Null when the report doesn't say. */
+export function hitBy(body: string, finding: string): { hit: number; of: number } | null {
+  try {
+    const run = JSON.parse(body) as { setup?: { personas?: unknown[] }; analysis?: { findings?: { id: string; visitors?: string[] }[] } }, hit = run.analysis?.findings?.find((f) => f.id === finding)?.visitors?.length, of = run.setup?.personas?.length;
+    return hit && of && hit <= of ? { hit, of } : null;
+  } catch { return null; }
+}
+
+/** One problem: what it is, how to fix it, and what to do next. The one to start with is open from the beginning, and says its website. */
+function One({ p, first }: { p: Problem; first?: boolean }) {
+  const { team, role } = useApp(), { busy, error, act } = useAct(), [asks, setAsks] = useState(false), [open, setOpen] = useState(Boolean(first)), look = severity[p.severity as Severity] ?? severity.low, id = useId();
   return (
-    <Pad className="flex flex-wrap items-start gap-x-6 gap-y-3">
-      <div className="flex min-w-0 flex-1 basis-80 flex-col gap-1.5">
-        <div className="flex flex-wrap items-center gap-2"><Tag text={title("severity", p.severity)} icon={look.icon} tone={look.tone} /><span className="text-meta text-fg-2">{title("finding", p.area as FindingArea)}</span></div>
-        <Link href={`/app/tests/${p.run}?tab=findings#${p.finding}`} className="font-semibold hover:underline">{p.title}</Link>
+    <Pad className="flex flex-col gap-3">
+      <div className="flex min-w-0 flex-col gap-1">
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1"><Tag text={title("severity", p.severity)} icon={look.icon} tone={look.tone} /><span className="text-meta text-fg-2">{title("finding", p.area as FindingArea)}{first ? ` · ${p.host}` : ""}</span></div>
+        <Link href={`/app/tests/${p.run}?tab=findings#${p.finding}`} className={cx("self-start font-semibold hover:underline", first && "text-title")}>{p.title}</Link>
         <p className="text-meta text-fg-2">{standing(p)}</p>
-        <Owner p={p} compact />
-        {error && <Notice text={error} />}
       </div>
-      {spends(role) && <div className="flex gap-2">
-        {p.state === "open" && <Button size="small" icon="arrows-rotate" onClick={() => setAsks(true)}>Retest</Button>}
-        <Button size="small" icon={p.state === "fixed" ? undefined : "circle-check"} disabled={busy} onClick={() => void act(async () => { await call("problems.mark", { team, key: p.key, fixed: p.state !== "fixed" }); refresh("problems.list"); })}>{p.state === "fixed" ? "Not fixed" : "Mark as fixed"}</Button>
+      {open && <div id={id} className="flex flex-col gap-2 rounded-control bg-surface-2 p-3.5">
+        {p.fix && <><p className="font-medium">How to fix it</p><p className="max-w-[72ch] whitespace-pre-line text-pretty">{p.fix}</p></>}
+        <Hit p={p} />
+        <Link href={`/app/tests/${p.run}?tab=findings#${p.finding}`} className={cx(textLink, "self-start")}>See it in the report</Link>
       </div>}
+      <div className="flex flex-wrap items-center gap-2">
+        {!first && <Button aria-expanded={open} aria-controls={open ? id : undefined} onClick={() => setOpen(!open)}><Icon name="chevron-right" size={11} className={cx("text-fg-3", open && "rotate-90")} />How to fix it</Button>}
+        {open && p.fix && p.state === "open" && <Copy text={fixText(p)} label="Copy the fix" kind={first ? "primary" : undefined} />}
+        {spends(role) && <>
+          {open && p.state === "open" && <Button icon="arrows-rotate" onClick={() => setAsks(true)}>Test again</Button>}
+          <Button icon={p.state === "fixed" ? undefined : "circle-check"} disabled={busy} onClick={() => void act(async () => { await call("problems.mark", { team, key: p.key, fixed: p.state !== "fixed" }); refresh("problems.list", "projects.list"); })}>{p.state === "fixed" ? "Not fixed" : "Mark as fixed"}</Button>
+        </>}
+        <span className="sm:ml-auto"><Owner p={p} compact /></span>
+      </div>
+      {error && <Notice text={error} />}
       {asks && <Retest uuid={p.run} finding={p.finding} onClose={() => setAsks(false)} />}
     </Pad>
   );
 }
 
+const FEW = 5;
+/** The websites with problems, as buttons while there are few, and as a menu when there are more. */
+function Sites({ hosts, count, value, onChange }: { hosts: string[]; count: (host: string) => number; value: string; onChange: (host: string) => void }) {
+  const phone = usePhone();
+  if (hosts.length < 2) return null;
+  if (hosts.length > (phone ? 2 : FEW)) return <Select label="Website" value={value} options={["", ...hosts]} title={(h) => `${h || "All websites"} (${count(h)})`} onChange={onChange} className="w-64" />;
+  return <div role="group" aria-label="Website" className="flex flex-wrap gap-1.5">{["", ...hosts].map((h) => <button key={h} type="button" aria-pressed={value === h} onClick={() => onChange(h)} className={cx("h-9 max-w-full truncate rounded-control border px-3 font-medium", value === h ? "border-leaf bg-lime-soft text-fg" : "border-line-2 text-fg-2 hover:bg-hover hover:text-fg")}>{h || "All websites"} <span className="font-normal tabular-nums">{count(h)}</span></button>)}</div>;
+}
+
 export function Problems() {
-  const { team, role } = useApp(), { data, error } = useData("problems.list", { team }, 20_000), { data: t } = useData("teams.get", { team }), [state, setState] = useState<"open" | "fixed">("open"), [host, setHost] = useState(""), [whose, setWhose] = useState<"" | "mine" | "nobody">("");
-  const me = t?.people.find((x) => x.you)?.id, owned = (p: Problem) => (whose === "mine" ? p.owner === me : whose === "nobody" ? p.owner === null : true);
-  const count = (s: string) => (data ?? []).filter((p) => p.state === s).length, hosts = [...new Set((data ?? []).map((p) => p.host))].sort(), shown = (data ?? []).filter((p) => p.state === state && (!hosts.includes(host) || p.host === host) && owned(p)), filtered = whose !== "" || hosts.includes(host);
+  const { team, role } = useApp(), asked = useSearchParams().get("site"), { data, error } = useData("problems.list", { team }, 20_000), { data: t } = useData("teams.get", { team }), [state, setState] = useState<"open" | "fixed">("open"), [host, setHost] = useState(asked ?? ""), [whose, setWhose] = useState<"" | "mine" | "nobody">("");
+  useEffect(() => { if (asked) setHost(asked); }, [asked]);
+  const all = data ?? [], me = t?.people.find((x) => x.you)?.id, owned = (p: Problem) => (whose === "mine" ? p.owner === me : whose === "nobody" ? p.owner === null : true);
+  const of = (s: string) => all.filter((p) => p.state === s), hosts = [...new Set(all.map((p) => p.host))].sort(), site = hosts.find((h) => bare(h) === bare(host)) ?? "", here = (h: string) => of(state).filter((p) => (!h || p.host === h) && owned(p));
+  // A website asked for by a link that has no problems says so, instead of showing the others'.
+  const shown = (host && !site ? [] : here(site)).sort(worstFirst), filtered = whose !== "" || host !== "", first = state === "open" ? shown[0] : undefined, rest = first ? shown.slice(1) : shown, clear = () => { setWhose(""); setHost(""); };
   return (
     <>
-      <PageHeader title="Problems" subtitle="What your tests found, followed until it is fixed" tabs={<Tabs tabs={[{ id: "open", title: `Open${data ? ` (${count("open")})` : ""}` }, { id: "fixed", title: `Fixed${data ? ` (${count("fixed")})` : ""}` }]} value={state} onChange={setState} />}>
-        {(whose !== "" || (data ?? []).some((p) => p.owner !== null)) && <Select label="Owner" value={whose} options={["", "mine", "nobody"] as const} title={(w) => (w === "mine" ? "Mine" : w === "nobody" ? "No owner" : "Anyone’s")} onChange={setWhose} className="w-36" />}
-        {hosts.length > 1 && <Select label="Website" value={hosts.includes(host) ? host : ""} options={["", ...hosts]} title={(h) => h || "All websites"} onChange={setHost} className="w-52" />}
-      </PageHeader>
-      <Scroll center={!error && !!data && !shown.length}>
-        {error ? <Notice text={error.message} /> : !data ? <Waiting text="Loading problems" /> : !data.length ? <Empty icon="circle-check" title="No problems yet" text="Findings from every full test of your websites are kept here.">{spends(role) && <ButtonLink kind="primary" href="/app/new">New test</ButtonLink>}</Empty>
-          : !shown.length && filtered && count(state) > 0 ? <Empty icon="circle-exclamation" title="No problem matches" text={`${plural(count(state), `${state} problem`)} for other owners or websites.`}><Button onClick={() => { setWhose(""); setHost(""); }}>Clear filters</Button></Empty>
-          : !shown.length ? <Empty icon="circle-check" title={state === "open" ? "Nothing open" : "Nothing fixed yet"} text={state === "open" ? "Every problem your tests found is marked as fixed." : "Mark a problem as fixed, or let a retest measure it."} />
-          : <div className="flex flex-col gap-6">{hosts.filter((h) => shown.some((p) => p.host === h)).map((h) => <Card key={h} title={h}>{shown.filter((p) => p.host === h).sort((a, b) => order.indexOf(a.severity as Severity) - order.indexOf(b.severity as Severity) || b.last - a.last).map((p) => <One key={p.key} p={p} />)}</Card>)}</div>}
+      <PageHeader title="Problems" subtitle={first ? "Start at the top. The worst problem comes first." : "What your tests found, followed until it is fixed"} tabs={<Tabs tabs={[{ id: "open", title: `Open${data ? ` (${of("open").length})` : ""}` }, { id: "fixed", title: `Fixed${data ? ` (${of("fixed").length})` : ""}` }]} value={state} onChange={setState} />} />
+      <Scroll center={!error && !!data && !all.length}>
+        {error ? <Notice text={error.message} /> : !data ? <Waiting text="Loading problems" /> : !all.length ? <Empty icon="circle-check" title="No problems yet" text="When a full test of a website finishes, what people stumbled over is listed here with a fix for each.">{spends(role) && <ButtonLink kind="primary" href="/app/new">Test a website</ButtonLink>}</Empty>
+          : <div className="flex flex-col gap-6">
+            {(hosts.length > 1 || whose !== "" || all.some((p) => p.owner !== null)) && <div className="flex flex-wrap items-center gap-2">
+              <Sites hosts={hosts} count={(h) => here(h).length} value={site || host} onChange={setHost} />
+              {(whose !== "" || all.some((p) => p.owner !== null)) && <Select label="Owner" value={whose} options={["", "mine", "nobody"] as const} title={(w) => (w === "mine" ? "Mine" : w === "nobody" ? "No owner" : "Anyone’s")} onChange={setWhose} className="w-36 sm:ml-auto" />}
+            </div>}
+            {!shown.length ? (filtered && of(state).length > 0 ? <Empty icon="circle-check" title={host && !whose ? `Nothing ${state === "open" ? "open" : "fixed yet"} on ${site || host}` : "No problem matches"} text={`${plural(of(state).length, `${state} problem`)} for other ${whose ? "owners or websites" : "websites"}.`}><Button kind="primary" onClick={clear}>Clear filters</Button></Empty>
+              : state === "open" ? <Empty icon="circle-check" title="Nothing left to fix" text="Every problem your tests found is marked as fixed. A new test shows whether the fixes work.">{spends(role) && <ButtonLink kind="primary" href="/app/new">New test</ButtonLink>}</Empty>
+              : <Empty icon="circle-check" title="Nothing fixed yet" text="A problem moves here when you mark it as fixed, or when a new test measures that it’s gone."><Button kind="primary" onClick={() => setState("open")}>See open problems</Button></Empty>)
+              : <>
+                {first && <Card title={rest.length ? "Fix this first" : "The last one"}><One key={first.key} p={first} first /></Card>}
+                {hosts.filter((h) => rest.some((p) => p.host === h)).map((h) => { const mine = rest.filter((p) => p.host === h); return <Card key={h} title={h} action={<span className="text-meta tabular-nums text-fg-2">{first?.host === h ? `${mine.length} more` : plural(mine.length, "problem")}</span>}>{mine.map((p) => <One key={p.key} p={p} />)}</Card>; })}
+              </>}
+          </div>}
       </Scroll>
     </>
   );

@@ -60,7 +60,7 @@ test("Schedules shows each watch with its site, next test, limit and last note",
   const out = said(<Schedules />);
   for (const part of ["Competitors", "Rival", "rival.example", "Next test", "up to $3.00 a month", WATCH.note, "at most $3.00 of credit a month"]) expect(out).toContain(part);
   at.data["watches.list"] = [];
-  expect(said(<Schedules />)).toMatch(/No schedules yet .*Watch a competitor/);
+  expect(said(<Schedules />)).toMatch(/No schedules yet .*watch a competitor/);
 });
 test("the server fills in no limit, and sends a polite, signed-out visitor", async () => {
   const { custom } = await import("../server/actions"), ask = { token: "t" } as never, typed = { team: "t1", name: "Rival", url: "https://rival.example", visitors: 5, firstAt: 1 };

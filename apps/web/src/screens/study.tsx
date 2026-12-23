@@ -186,7 +186,7 @@ function Overview({ parts, color, weight, weigh, merged }: { parts: Part[]; colo
   const overall = overallOf(parts, weight), gaps = differences(parts), agree = parts.length > 1 ? merged.filter(everyone) : [], rows = matrix(parts), leave = leaving(parts);
   return (
     <div className="flex flex-col gap-8">
-      <section className="grid gap-6 rounded-card border border-line-2 p-5 md:grid-cols-[220px_minmax(0,1fr)]">
+      <section className="grid gap-6 rounded-card border border-line-2 p-5 md:grid-cols-[270px_minmax(0,1fr)]">
         <div className="flex flex-col gap-3">
           <p className="text-meta text-fg-2">Combined grade</p>
           {overall === null ? <p className="text-fg-2">No audience has a grade yet.</p> : <div className="flex items-center gap-3"><Grade letter={letter(overall)} size={44} /><span className="text-figure tabular-nums">{whole(overall)}</span></div>}

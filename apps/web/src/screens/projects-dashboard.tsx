@@ -30,7 +30,7 @@ export function Dashboard({ sites }: { sites: Site[] }) {
   const moved = live.filter((s) => { const m = moveOf(s); return m !== null && Math.abs(m) > NOISE; }).sort((a, b) => Math.abs(moveOf(b)!) - Math.abs(moveOf(a)!));
   const rows = useMemo(() => [...live].sort((a, b) => order === "name" ? a.host.localeCompare(b.host) : order === "problems" ? b.problems - a.problems || a.host.localeCompare(b.host)
     : order === "latest" ? b.latest.date - a.latest.date : (a.grade ?? 101) - (b.grade ?? 101) || b.problems - a.problems), [live, order]);
-  if (!live.length) return <p className="text-fg-2">Every active project shows here with its grade, open problems and next test.</p>;
+  if (!live.length) return <p className="text-fg-2">Every active website shows here with its grade, open problems and next test.</p>;
   return (
     <div className="flex flex-col gap-6">
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
@@ -47,14 +47,14 @@ export function Dashboard({ sites }: { sites: Site[] }) {
       <section className="flex flex-col gap-3">
         <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="text-section-title">Every website</h2><Select label="Order" value={order} options={ORDERS} title={(o) => ORDER_NAME[o]} onChange={setOrder} className="w-48" /></div>
         <div className="overflow-x-auto rounded-card border border-line-2">
-          <table className="w-full min-w-[720px] border-collapse text-left">
-            <thead><tr className="text-meta text-fg-2 [&>th]:px-4 [&>th]:py-2.5 [&>th]:font-medium"><th>Website</th><th>Grade</th><th>Change</th><th>Trend</th><th className="text-right">Open problems</th><th>Last test</th><th>Next test</th></tr></thead>
-            <tbody>{rows.map((s) => <tr key={s.host} className="border-t border-line [&>td]:px-4 [&>td]:py-2.5">
+          <table className="w-full min-w-[860px] border-collapse text-left">
+            <thead><tr className="text-meta text-fg-2 [&>th]:px-4 [&>th]:py-2.5 [&>th]:font-medium [&>th]:whitespace-nowrap"><th>Website</th><th>Grade</th><th>Change</th><th>Trend</th><th className="text-right">Open problems</th><th>Last test</th><th>Next test</th></tr></thead>
+            <tbody>{rows.map((s) => <tr key={s.host} className="border-t border-line [&>td]:whitespace-nowrap [&>td]:px-4 [&>td]:py-2.5">
               <td><Link href={`/app/projects/${encodeURIComponent(s.host)}`} className="flex min-w-0 items-center gap-2.5 hover:underline"><SiteIcon site={s} size={22} /><span className="truncate">{s.host}</span>{s.running && <span className="text-meta text-fg-2">testing now</span>}</Link></td>
               <td>{s.grade === null ? <span className="text-fg-2">No grade</span> : <span className="flex items-center gap-2 tabular-nums"><Grade letter={letter(s.grade)} size={22} />{Math.round(s.grade)}</span>}</td>
               <td><Move by={moveOf(s)} /></td>
               <td><Trend scores={s.trend} /></td>
-              <td className="text-right tabular-nums">{s.problems ? <Link href="/app/problems" className="hover:underline">{s.problems}</Link> : <span className="text-fg-2">0</span>}</td>
+              <td className="text-right tabular-nums">{s.problems ? <Link href={`/app/problems?site=${encodeURIComponent(s.host)}`} className="hover:underline">{s.problems}</Link> : <span className="text-fg-2">0</span>}</td>
               <td className="text-fg-2">{day(s.latest.date)}</td>
               <td className={s.nextAt ? undefined : "text-fg-2"}>{s.nextAt ? day(s.nextAt) : "Not scheduled"}</td>
             </tr>)}</tbody>

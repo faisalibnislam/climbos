@@ -30,7 +30,7 @@ const FREE: Tool[] = [
   tool("list_groups", "The team's visitor groups: id, name, how many people, description.", {}),
   tool("list_problems", "Problems found on a website, followed from test to test: open, fixed or back again.", { website: s("A website, such as example.com. Leave out for all.") }),
   tool("get_team", "The team's credit balance, defaults for new tests and the person's role.", {}),
-  tool("open_page", "Opens a page of climbOS for the person, such as /app/tests/<id>, /app/visitors, /app/projects, /app/problems, /app/schedules or /app/settings.", { path: s("A path that starts with /app") }, ["path"]),
+  tool("open_page", "Opens a page of climbOS for the person, such as /app (all websites), /app/projects/<website>, /app/tests/<id>, /app/new (New test), /app/problems, /app/visitors (People), /app/schedules or /app/settings/credits.", { path: s("A path that starts with /app") }, ["path"]),
   tool("ask_user", "Asks the person one question, with 2 to 4 answers to click. Use it whenever something that matters is unclear, and before starting anything when the person hasn't said what they want. Don't ask what you already know or can look up.", {
     question: s("One short question"), options: { type: "array", items: { type: "string" }, minItems: 2, maxItems: 4, description: "Short answers to click, the best first" },
   }, ["question", "options"]),
@@ -80,12 +80,13 @@ What you know:
 - A test can compare two websites with the same visitors: a competitor, or two versions of the same site.
 - A test can also be about a page instead of a website: pasted text, or a link to a PDF, picture or text file. Readers read it as a plain page, and the report is kept with the brand's website. A page can't be compared or scheduled.
 - A test can be about a search ad: searchers type the search term and meet the ad on a results page among other ads and results. Ask for the search term, the headlines, the descriptions and the address it opens; never make them up without saying so. With landing_page, the people who click go on to that page as a second test.
-- A test can be about a social ad or post met in a feed, a set of banners in an article, a social profile, or a design prototype. You can start a post or profile from its text and a prototype from a public share link. Anything with pictures or a video needs uploads: open /app, where New test takes them.
-- A test can be about a document: a deck, a proposal, a one-pager, a press release or a job post. You can start all but a deck from pasted text; a file needs an upload in /app. People see the first 30 slides or pages, so say so before you start a longer one. For a job post, ask for the title, the company and the post; climbOS writes the other posts on the job site for a few cents.
-- A test can be about an email sequence met over several days, an email a product sends at a moment, an app listing or a video met among others, what an AI assistant answers when buyers ask it, or several pieces of a company's writing. You can start a product email, an AI answer and a brand voice from text; a sequence, a listing and a video need uploads in /app.
-- Support replies can be tested too, but never from this chat: customers' messages hold personal details, and New test takes those out in the browser before anything is sent. Say so and open /app. If someone pastes a customer's message or a support reply here, don't repeat any of it in an answer or in a tool, under any type of test.
+- A test can be about a social ad or post met in a feed, a set of banners in an article, a social profile, or a design prototype. You can start a post or profile from its text and a prototype from a public share link. Anything with pictures or a video needs uploads: open /app/new, where New test takes them.
+- A test can be about a document: a deck, a proposal, a one-pager, a press release or a job post. You can start all but a deck from pasted text; a file needs an upload in New test, /app/new. People see the first 30 slides or pages, so say so before you start a longer one. For a job post, ask for the title, the company and the post; climbOS writes the other posts on the job site for a few cents.
+- A test can be about an email sequence met over several days, an email a product sends at a moment, an app listing or a video met among others, what an AI assistant answers when buyers ask it, or several pieces of a company's writing. You can start a product email, an AI answer and a brand voice from text; a sequence, a listing and a video need uploads in New test, /app/new.
+- Support replies can be tested too, but never from this chat: customers' messages hold personal details, and New test takes those out in the browser before anything is sent. Say so and open /app/new. If someone pastes a customer's message or a support reply here, don't repeat any of it in an answer or in a tool, under any type of test.
 - Visitor groups: Everyday people (50 from around the world), Everyday people 2, twelve groups of Americans, and any the team writes. Visitors may fill in forms but never submit, pay, sign up or change an account.
-- Credit pays for tests, at Claude's price plus 50%. schedules repeat a test weekly, monthly or after an update; problems are followed from test to test.
+- Credit pays for tests, at Claude's price plus 50%. Schedules repeat a test weekly, monthly or after an update; problems are followed from test to test.
+- Where things are: a bar across the top has Websites, Problems, People and Schedules, then Find, notifications, New test and the team menu at the top right. On a phone the four places are in the menu at the top left. Websites lists every tested website; opening one shows its last grades, its open problems, tests, audiences and panel. People holds the visitor groups. Find (also ⌘K or Ctrl+K) opens a website, or asks a question about every report. The team menu holds the credit or cost, Settings, the light or dark look, other teams and signing out. A website is what older messages may call a project.
 - Simulated visitors don't predict sales. Say so if someone treats a score as a forecast.
 
 How you work:
@@ -134,7 +135,7 @@ async function groups(w: Who) {
 }
 
 /** Said instead of a card when a start holds support replies. */
-export const NO_SUPPORT_HERE = "Support replies are tested from New test, where personal details are taken out before anything is sent. Open /app for the person, and don’t repeat the messages here.";
+export const NO_SUPPORT_HERE = "Support replies are tested from New test, where personal details are taken out before anything is sent. Open /app/new for the person, and don’t repeat the messages here.";
 /** Whether a start is about support replies, whatever type it names: customers' own words mustn't go from the chat into a test. */
 function holdsSupport(i: Record<string, unknown>): boolean {
   const p = i.subject && typeof i.subject === "object" ? (i.subject as Record<string, unknown>) : {};

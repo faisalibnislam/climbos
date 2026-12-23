@@ -1,12 +1,14 @@
 "use client";
 import { cut } from "@climbos/cloud/cut";
 import { useSearchParams } from "next/navigation";
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { builtIn, spread, chooseFace, faceOf, faceUrl, lookOf, about as summary, ids, title, BUYS, COMPANY_SIZES, INBOXES, NETWORKS, WORK_LEVELS, type Device, type English, type Income, type Media, type Need, type Persona, type Trait, type SubjectType, type Work } from "@climbos/engine";
 import { call, refresh, useAct } from "@/lib/call";
 import { initials, plural } from "@/lib/format";
 import Link from "next/link";
-import { Button, Card, Check, Confirm, cx, Empty, Field, Icon, IconButton, Menu, Notice, NumberField, Pad, PageHeader, Radios, Row, Search, Select, Sheet, Slider, Switch, TextArea, textLink, Tip, Waiting } from "@/ui/kit";
+import { Button, Card, Check, Confirm, cx, Empty, Field, Icon, IconButton, Menu, Notice, NumberField, Pad, Radios, Row, Search, Select, Sheet, Slider, Switch, TextArea, textLink, Tip, Waiting } from "@/ui/kit";
+import { HillScene, HillText, HillTitle, rising, Stand } from "@/ui/hill";
+import { usePhone } from "@/lib/phone";
 import { ChatJob, queueChat, useChatChoice } from "./chat-app";
 import { EVERYDAY, useApp, type Set, spends } from "./app";
 import { isBuiltIn, saveSet, useSets } from "./sets";
@@ -37,32 +39,42 @@ const blank = (): Persona => ({
 
 export function Visitors() {
   const { team, role } = useApp(), { sets, loaded: ready } = useSets(), loaded = ready && spends(role), asked = useSearchParams().get("set");
-  const [chosen, setChosen] = useState(asked ?? EVERYDAY), [find, setFind] = useState(""), [editing, setEditing] = useState<Persona | null>(null), [writing, setWriting] = useState(false), [making, setMaking] = useState(false), [matching, setMatching] = useState(false), [late, setLate] = useState<Late | null>(null), [asks, setAsks] = useState<"delete" | null>(null), [gone, setGone] = useState<Persona | null>(null);
-  const { error, act } = useAct(), set = sets.find((s) => s.id === chosen) ?? sets[0]!;
+  const [chosen, setChosen] = useState(asked ?? EVERYDAY), [find, setFind] = useState(""), [editing, setEditing] = useState<Persona | null>(null), [writing, setWriting] = useState(false), [making, setMaking] = useState(false), [matching, setMatching] = useState(false), [late, setLate] = useState<Late | null>(null), [asks, setAsks] = useState<"delete" | null>(null), [gone, setGone] = useState<Persona | null>(null), [about, setAbout] = useState(false);
+  const { error, act } = useAct(), set = sets.find((s) => s.id === chosen) ?? sets[0]!, full = set.people.length >= MOST;
   const shown = useMemo(() => { const q = find.trim().toLowerCase(); return set.people.filter((p) => !q || `${p.name} ${summary(p)} ${p.language} ${title("need", p.need)} ${title("device", p.device)}`.toLowerCase().includes(q)); }, [set, find]);
   /** Saves a group. Leave out what doesn't change; people null deletes the group, or restores a built-in one. */
   const save = (s: Set, change: Parameters<typeof saveSet>[2]) => act(() => saveSet(team, s.id, change));
   const put = (p: Persona) => save(set, { people: (now) => (now.some((x) => x.id === p.id) ? now.map((x) => (x.id === p.id ? p : x)) : [...now, p]) });
   return (
     <>
-      <PageHeader width="max-w-[1180px]" title="People" subtitle={`${plural(set.people.length, "person", "people")} in ${set.name}`}>
-        <Button icon="globe" disabled={!loaded} onClick={() => setMatching(true)}>From your traffic</Button>
-        <Button icon="sparkles" disabled={!loaded} onClick={() => setWriting(true)}>Create people</Button>
-        {set.people.length >= 50 ? <Tip text="A group holds up to 50 people. Delete one first."><span tabIndex={0}><Button kind="primary" icon="plus" disabled>Add a person</Button></span></Tip> : <Button kind="primary" icon="plus" disabled={!loaded} onClick={() => setEditing(blank())}>Add a person</Button>}
-      </PageHeader>
-      <div className="relative min-h-0 flex-1 overflow-y-auto px-gutter pb-12"><div className="mx-auto w-full max-w-[1180px]">
-      <div className="flex flex-wrap items-center gap-2 py-3">
-        <Select label="Group" value={set.id} options={sets.map((s) => s.id)} title={(id) => sets.find((s) => s.id === id)?.name ?? ""} onChange={setChosen} className="w-60" />
-        <Button icon="plus" disabled={!loaded} onClick={() => setMaking(true)}>New group</Button>
-        <Button kind="ghost" disabled={!loaded || sets.length < 2} onClick={() => setAsks("delete")}>Delete group…</Button>
-        <Search value={find} onChange={setFind} placeholder="Search people" className="w-full sm:ml-auto sm:w-55" />
+      <div className="relative min-h-0 flex-1 overflow-y-auto">
+      <GroupHill set={set} onOpen={setEditing} />
+      <div className="mx-auto w-full max-w-[1180px] px-gutter pb-28 pt-5">
+      <div className="flex flex-wrap items-center gap-2">
+        <Groups sets={sets} value={set.id} onChange={(id) => { setChosen(id); setFind(""); }} />
+        {loaded && <>
+          <Button icon="plus" onClick={() => setMaking(true)}>New group</Button>
+          <span className="flex gap-2 md:ml-auto">
+            <Button icon="pen" onClick={() => setAbout(true)}>Edit group</Button>
+            <Menu trigger={<IconButton name="ellipsis" title={`More for ${set.name}`} />} items={[{ title: "Delete group…", danger: true, disabled: sets.length < 2, onClick: () => setAsks("delete") }]} />
+          </span>
+        </>}
       </div>
-      {ready && !loaded && <div className="pb-3"><Notice tone="amber" text="Viewers can see people but can’t create or change them." /></div>}
-      <Details key={set.id} set={set} ready={loaded} onSave={(name, about) => save(set, { name, about })} />
-      <div className="pt-1">
+      {(set.basedOn || set.traffic) && <div className="flex flex-col gap-1 pt-4"><BasedOn line={set.basedOn} /><ComeBack traffic={set.traffic} /></div>}
+      {ready && !loaded && <div className="pt-4"><Notice tone="amber" text="Viewers can see people but can’t create or change them." /></div>}
+      <div className="flex flex-wrap items-center gap-2 pb-4 pt-6">
+        <div className="mr-auto min-w-0"><h2 className="truncate text-section-title">{plural(set.people.length, "person", "people")} in {set.name}</h2>{loaded && full && <p className="text-meta text-fg-2">This group is full. Create people puts new ones in another group.</p>}</div>
+        {set.people.length > 0 && <Search value={find} onChange={setFind} placeholder="Search people" className="w-full sm:w-55" />}
+        {loaded && set.people.length > 0 && <>
+          <Button icon="globe" onClick={() => setMatching(true)}>From your traffic</Button>
+          {!full && <Button icon="plus" onClick={() => setEditing(blank())}>Add a person</Button>}
+          <Button kind="primary" icon="sparkles" onClick={() => setWriting(true)}>Create people</Button>
+        </>}
+      </div>
+      <div>
         {error && <div className="pb-3"><Notice text={error} /></div>}
         {late && <div className="pb-3"><Notice tone={late.tone} text={late.text}><IconButton name="xmark" kind="ghost" title="Close" className="!h-6 !w-6" onClick={() => setLate(null)} /></Notice></div>}
-        {!set.people.length ? <Empty icon="users" title="Nobody in this group yet" text={spends(role) ? "Let Claude create people from the description, or add them one by one." : undefined}>{loaded && <><Button kind="primary" icon="sparkles" onClick={() => setWriting(true)}>Create people</Button><Button icon="plus" onClick={() => setEditing(blank())}>Add a person</Button></>}</Empty>
+        {!set.people.length ? <Empty icon="users" title="Nobody in this group yet" text={spends(role) ? "Let Claude create people from the description, or add them one by one." : undefined}>{loaded && <><Button kind="primary" icon="sparkles" onClick={() => setWriting(true)}>Create people</Button><Button icon="plus" onClick={() => setEditing(blank())}>Add a person</Button><Button icon="globe" onClick={() => setMatching(true)}>From your traffic</Button></>}</Empty>
           : !shown.length && <Empty icon="magnifying-glass" title={`No one matches “${find}”`}><Button onClick={() => setFind("")}>Clear search</Button></Empty>}
         {!find.trim() && set.people.length > 1 && <Differences people={set.people} />}
         <ul className="grid grid-cols-[repeat(auto-fill,minmax(250px,1fr))] gap-3">
@@ -73,7 +85,7 @@ export function Visitors() {
                 <span className="line-clamp-3 min-h-[57px] text-fg-2">{p.temperament}</span>
                 <span className="flex gap-3 text-meta text-fg-2"><span className="flex items-center gap-1.5"><Icon name={p.device === "desktop" ? "laptop" : "mobile"} size={12} />{title("device", p.device)}</span>{p.need !== "none" && <span className="flex items-center gap-1.5 truncate"><Icon name="universal-access" size={12} />{title("need", p.need)}</span>}</span>
               </button>
-              <div className="absolute right-2.5 top-3.5"><Menu trigger={<button type="button" aria-label={`More for ${p.name}`} className="grid size-7 place-items-center rounded-chip text-fg-3 hover:bg-hover hover:text-fg"><Icon name="ellipsis" size={14} /></button>} items={[{ title: loaded ? "Edit…" : "Open", onClick: () => setEditing(p) }, { title: "Delete…", danger: true, disabled: !loaded, onClick: () => setGone(p) }]} /></div>
+              <div className="absolute right-1.5 top-2.5"><Menu trigger={<button type="button" aria-label={`More for ${p.name}`} className="grid size-9 place-items-center rounded-control text-fg-3 hover:bg-hover hover:text-fg"><Icon name="ellipsis" size={14} /></button>} items={[{ title: loaded ? "Edit…" : "Open", onClick: () => setEditing(p) }, { title: "Delete…", danger: true, disabled: !loaded, onClick: () => setGone(p) }]} /></div>
             </li>
           ))}
         </ul>
@@ -81,12 +93,39 @@ export function Visitors() {
       </div></div>
       {editing && <Editor person={editing} others={set.people.filter((p) => p.id !== editing.id).flatMap((p) => p.face ?? [])} canSave={loaded} isNew={!set.people.some((p) => p.id === editing.id)} onClose={() => setEditing(null)} onSave={async (p) => { if (await put(p)) setEditing(null); }} />}
       {writing && <Write set={set} onClose={() => setWriting(false)} onDone={(id) => { setWriting(false); setChosen(id); }} />}
+      {about && <Sheet open title="Edit group" width="max-w-[560px]" onClose={() => setAbout(false)} footer={<><span className="mr-auto text-meta text-fg-2">Saved as you go.</span><Button kind="primary" onClick={() => setAbout(false)}>Done</Button></>}><Details key={set.id} set={set} ready={loaded} onSave={(name, text) => save(set, { name, about: text })} /></Sheet>}
       {matching && <TrafficSheet sets={sets} from={set.id} onLate={setLate} onClose={() => setMatching(false)} onDone={(id) => { setMatching(false); setFind(""); setChosen(id); }} />}
       {making && <NewGroup from={set} onClose={() => setMaking(false)} onDone={(id) => { setMaking(false); setFind(""); setChosen(id); }} />}
       <Confirm open={gone !== null} title={`Delete ${gone?.name ?? "this person"}?`} text={`They leave ${set.name} for the whole team. Reports keep them.`} actions={[{ title: "Delete", danger: true, onClick: () => { const id = gone!.id; void save(set, { people: (now) => now.filter((x) => x.id !== id) }); } }]} onClose={() => setGone(null)} />
       <Confirm open={asks === "delete"} title={`Delete “${set.name}”?`} text="The whole team loses this group. Reports keep the people they were made with." actions={[{ title: "Delete", danger: true, onClick: () => { setChosen(sets.find((s) => s.id !== set.id)!.id); void save(set, isBuiltIn(set.id) ? { people: [], hidden: true } : { people: null }); } }]} onClose={() => setAsks(null)} />
     </>
   );
+}
+
+/** The most people a group holds. */
+const MOST = 50;
+const ON_HILL = 6, STEPS = 12;
+/** The group at a glance: its name, what it is, and a few of its own people. Pressing one opens them. */
+function GroupHill({ set, onOpen }: { set: Set; onOpen: (p: Persona) => void }) {
+  const some = set.people.slice(0, ON_HILL), tops = rising(STEPS, 0.92, 0.6), first = (p: Persona) => p.name.split(" ")[0];
+  const face = (p: Persona, size: number) => <button key={p.id} type="button" aria-label={`${p.name}, ${summary(p)}`} onClick={() => onOpen(p)} className="flex flex-col items-center gap-1 rounded-control hover:-translate-y-0.5"><span className="rounded-full shadow-[0_0_0_3px_#fff,0_8px_20px_rgb(23_31_19/0.2)]"><Badge person={p} size={size} /></span><span className="max-w-20 truncate rounded-chip bg-white px-1.5 text-caption font-medium text-[#171f13]">{first(p)}</span></button>;
+  return (
+    <HillScene low label={set.name} tops={tops} words={<div className="md:max-w-[min(560px,48vw)]">
+      <p className="mb-1 text-[15px] font-medium">People</p>
+      <HillTitle><span className="line-clamp-2 [overflow-wrap:anywhere]">{set.name}</span></HillTitle>
+      <HillText><span className="line-clamp-3">{set.about || (set.people.length ? "No description yet." : "Nobody is in this group yet.")}</span></HillText>
+      {some.length > 0 && <div className="mt-4 flex justify-between gap-1 md:hidden">{some.map((p) => face(p, 44))}</div>}
+    </div>}>
+      {some.map((p, n) => <Stand key={p.id} tops={tops} n={STEPS - some.length + n} className="max-md:hidden"><span className="lg:hidden">{face(p, 44)}</span><span className="max-lg:hidden">{face(p, 60)}</span></Stand>)}
+    </HillScene>
+  );
+}
+const FEW = 5;
+/** Buttons while there are few groups, a menu when there are more. */
+function Groups({ sets, value, onChange }: { sets: Set[]; value: string; onChange: (id: string) => void }) {
+  const phone = usePhone();
+  if (sets.length > (phone ? 3 : FEW)) return <Select label="Group" value={value} options={sets.map((s) => s.id)} title={(id) => sets.find((s) => s.id === id)?.name ?? ""} note={(id) => plural(sets.find((s) => s.id === id)?.people.length ?? 0, "person", "people")} onChange={onChange} className="w-72 max-w-full" />;
+  return <div role="group" aria-label="Group" className="flex min-w-0 flex-wrap gap-1.5">{sets.map((s) => <button key={s.id} type="button" aria-pressed={s.id === value} onClick={() => onChange(s.id)} className={cx("h-9 max-w-full truncate rounded-control border px-3 font-medium", s.id === value ? "border-leaf bg-lime-soft text-fg" : "border-line-2 text-fg-2 hover:bg-hover hover:text-fg")}>{s.name} <span className="font-normal tabular-nums">{s.people.length}</span></button>)}</div>;
 }
 
 const traits: [Trait, string, string, string][] = [
@@ -100,7 +139,7 @@ function Differences({ people }: { people: Persona[] }) {
   const words = gaps.length ? `Nobody is at the ${list.format(gaps[0]!.missing.map((m) => end[m]))} of ${name(gaps[0]!.trait)[1].toLowerCase()}${gaps.length > 1 ? `, and ${gaps.length - 1} more ${gaps.length === 2 ? "trait has" : "traits have"} a gap` : ""}.` : "Every trait has people at the low end, in the middle and at the high end.";
   return (
     <details className="group mb-4 rounded-card border border-line-2">
-      <summary className="flex cursor-pointer list-none items-center gap-2.5 p-4 [&::-webkit-details-marker]:hidden"><Icon name="chevron-right" size={11} className="text-fg-3 group-open:rotate-90" /><span className="font-semibold">How they differ</span><span className="min-w-0 text-fg-2">{words}</span></summary>
+      <summary className="flex cursor-pointer list-none items-center gap-2.5 p-4 [&::-webkit-details-marker]:hidden"><Icon name="chevron-right" size={11} className="text-fg-3 group-open:rotate-90" /><span className="flex min-w-0 flex-wrap gap-x-2.5"><span className="font-semibold">How they differ</span><span className="min-w-0 text-fg-2">{words}</span></span></summary>
       <div className="grid gap-x-10 gap-y-3 border-t border-line p-4 lg:grid-cols-2">
         {rows.map((r) => { const [, label, low, high] = name(r.trait); return (
           <div key={r.trait} className="grid grid-cols-[6rem_1fr] items-center gap-3">
@@ -244,29 +283,30 @@ function Write({ set, onClose, onDone, type }: { set: Set; onClose: () => void; 
 
 /** The group's name and description, saved when you leave the field. */
 function Details({ set, ready, onSave }: { set: Set; ready: boolean; onSave: (name: string, about: string) => Promise<unknown> }) {
-  const { team } = useApp(), [name, setName] = useState(set.name), [about, setAbout] = useState(set.about), { busy, error, act } = useAct();
+  const { team } = useApp(), [name, setName] = useState(set.name), [about, setAbout] = useState(set.about), saved = useRef({ name: set.name, about: set.about }), { busy, error, act } = useAct();
   const keep = (a = about) => {
     const n = name.trim() || set.name;
     setName(n);
-    if (ready && (n !== set.name || a.trim() !== set.about)) void onSave(n, a.trim());
+    if (ready && (n !== saved.current.name || a.trim() !== saved.current.about)) { saved.current = { name: n, about: a.trim() }; void onSave(n, a.trim()); }
   };
-  const describe = () => act(async () => { const text = await call("people.describe", { team, people: set.people }); setAbout(text); await onSave(name.trim() || set.name, text); refresh("credits.balance"); });
+  // Closing with Escape takes the field away before it is left, so what was typed is kept then too.
+  const last = useRef(keep);
+  useEffect(() => { last.current = keep; });
+  useEffect(() => () => last.current(), []);
+  const describe = () => act(async () => { const text = await call("people.describe", { team, people: set.people }); const n = name.trim() || set.name; setAbout(text); saved.current = { name: n, about: text }; await onSave(n, text); refresh("credits.balance"); });
   const enter = (e: React.KeyboardEvent<HTMLInputElement>) => { if (e.key === "Enter") e.currentTarget.blur(); };
   return (
-    <section aria-label="This group" className="mt-1 mb-3 grid grid-cols-[96px_minmax(0,1fr)] items-start gap-x-3 gap-y-2 rounded-card border border-line-2 p-4">
-      <span className="pt-1.5 text-fg-2">Name</span>
-      <Field label="Group name" value={name} maxLength={80} disabled={!ready} onChange={setName} onBlur={() => keep()} onKeyDown={enter} className="max-w-100" />
-      <span className="pt-1.5 text-fg-2">Description</span>
+    <section aria-label="This group" className="flex flex-col gap-4">
+      <div className="flex flex-col gap-1.5"><span className="font-medium">Name</span><Field label="Group name" value={name} maxLength={80} disabled={!ready} onChange={setName} onBlur={() => keep()} onKeyDown={enter} /></div>
       <div className="flex flex-col gap-1.5">
-        <TextArea label="Group description" rows={2} value={about} maxLength={200} disabled={!ready || busy} placeholder="Who these people are, in a sentence or two" onChange={setAbout} onBlur={() => keep()} />
+        <span className="font-medium">Description</span>
+        <TextArea label="Group description" rows={3} value={about} maxLength={200} disabled={!ready || busy} placeholder="Who these people are, in a sentence or two" onChange={setAbout} onBlur={() => keep()} />
         <div className="flex flex-wrap items-center justify-between gap-2 text-meta text-fg-2">
           <span>{about.length} of 200 characters</span>
-          {set.people.length ? <Button size="small" icon="sparkles" disabled={!ready || busy} onClick={() => void describe()}>{busy ? "Writing…" : "Write for me"}</Button> : <span>Claude can describe the group once it has people.</span>}
+          {set.people.length ? <Button icon="sparkles" disabled={!ready || busy} onClick={() => void describe()}>{busy ? "Writing…" : "Write for me"}</Button> : <span>Claude can describe the group once it has people.</span>}
         </div>
-        <BasedOn line={set.basedOn} />
-        <ComeBack traffic={set.traffic} />
-        {error && <Notice text={error} />}
       </div>
+      {error && <Notice text={error} />}
     </section>
   );
 }

@@ -130,7 +130,7 @@ export async function turnOffFor(ctx: MutationCtx, team: Id<"teams">, hosts: str
     read += getDocumentSize(s);
     after = s._creationTime;
     if (!s.on || !hosts.includes(normHost(s.host))) continue;
-    await ctx.db.patch(s._id, { on: false, waiting: undefined, problem: s.watch ? `${s.watch.name}’s website was deleted in Projects, so climbOS stopped watching it. Turn it on to watch it again.` : "The website was deleted in Projects, so this is off. Turn it on to test it again." });
+    await ctx.db.patch(s._id, { on: false, waiting: undefined, problem: s.watch ? `${s.watch.name}’s website was deleted from Websites, so climbOS stopped watching it. Turn it on to watch it again.` : "The website was deleted from Websites, so this is off. Turn it on to test it again." });
     if (s.watch) await cancelWaiting(ctx, team, { watch: s._id }, TURNED_OFF);
   }
 }

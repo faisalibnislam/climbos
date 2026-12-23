@@ -523,7 +523,7 @@ describe("a watch that ends while its test waits", () => {
     await t.mutation(i.projects.remove, { ...x.ann, hosts: ["rival.example"] });
     expect((await x.now()).deletedAt).toBeDefined();
     expect(await t.mutation(i.runs.claim, POLITE)).toBeNull();
-    expect(await row(t, x.id)).toMatchObject({ on: false, problem: "Rival’s website was deleted in Projects, so climbOS stopped watching it. Turn it on to watch it again." });
+    expect(await row(t, x.id)).toMatchObject({ on: false, problem: "Rival’s website was deleted from Websites, so climbOS stopped watching it. Turn it on to watch it again." });
     const asked = web({ "/": html(page()) });
     await due(t, x.id, Date.UTC(2027, 2, 12, 9)); await t.action(i.watches.visit, { id: x.id });
     expect(asked).toEqual([]);

@@ -139,7 +139,7 @@ describe("schedules of a deleted website", () => {
     await put(t, ann, 1); await put(t, bea, 1);
     const own = [await plan(t, ann, HOST), await plan(t, ann, `www.${HOST}`, { every: "update", waiting: true })], stay = [await plan(t, ann, "other.example"), await plan(t, bea, HOST)], off = await plan(t, ann, HOST, { on: false, problem: "Old reason." });
     await remove(ann, t);
-    const problem = "The website was deleted in Projects, so this is off. Turn it on to test it again.";
+    const problem = "The website was deleted from Websites, so this is off. Turn it on to test it again.";
     for (const id of own) expect(await row(id)).toMatchObject({ on: false, problem });
     for (const id of stay) expect((await row(id)).on).toBe(true);
     expect(await row(off)).toMatchObject({ on: false, problem: "Old reason." });

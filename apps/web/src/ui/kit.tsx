@@ -308,7 +308,7 @@ export function Tabs<T extends string>({ tabs, value, onChange }: { tabs: { id: 
 const WIDTH = "max-w-[920px]";
 /** A centred column that lines up with the page title. With center, an empty state sits in the middle of the panel instead. */
 export function Scroll({ children, width = WIDTH, center }: { children: ReactNode; width?: string; center?: boolean }) {
-  return <div className="relative min-h-0 flex-1 overflow-y-auto"><div className={center ? "grid min-h-full place-items-center p-gutter" : "px-gutter pb-12 pt-6"}>{center ? children : <div className={cx("mx-auto w-full", width)}>{children}</div>}</div></div>;
+  return <div className="relative min-h-0 flex-1 overflow-y-auto"><div className={center ? "grid min-h-full place-items-center p-gutter" : "px-gutter pb-28 pt-6"}>{center ? children : <div className={cx("mx-auto w-full", width)}>{children}</div>}</div></div>;
 }
 export function Card({ title, note, children, action }: { title?: string; note?: ReactNode; children: ReactNode; action?: ReactNode }) {
   const id = useId();

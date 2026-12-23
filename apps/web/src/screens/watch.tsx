@@ -23,7 +23,7 @@ const stands = (w: Watch) => (w.on && !w.refused ? `Next test ${day(w.nextAt)}` 
 export function Competitors({ watches, onAdd }: { watches: Watch[]; onAdd: () => void }) {
   const { role } = useApp();
   return (
-    <Card title="Competitors" note={HOW} action={spends(role) && <Button size="small" icon="plus" onClick={onAdd}>Watch a competitor</Button>}>
+    <Card title="Competitors" note={HOW} action={spends(role) && <Button icon="plus" onClick={onAdd}>Watch a competitor</Button>}>
       {watches.map((w) => { const score = w.grades.at(-1)?.score ?? null, on = w.on && !w.refused; return (
         <Row key={w.id} title={<span className="flex min-w-0 items-center gap-2"><Link href={`/app/schedules/${w.id}`} className="truncate font-medium hover:underline">{w.name}</Link>{!on && <Tag text="Off" />}</span>}
           note={<><span className="block truncate tabular-nums">{[w.host, ...(on ? [stands(w)] : []), `up to ${money(w.limit)} a month`].join(" · ")}</span><span className="block truncate tabular-nums">{w.refused ? REFUSED : (w.problem ?? w.note ?? "No report yet")}</span></>}>

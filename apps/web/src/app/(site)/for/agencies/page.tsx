@@ -34,7 +34,7 @@ export default function Agencies() {
       </section>
       <section className={`${wrap} grid gap-12 py-20 sm:py-28 lg:grid-cols-[360px_1fr] lg:gap-16`}>
         <h2 className={big}>Room for all your clients</h2>
-        <Facets items={[["A project per client", "Every site keeps its own tests, problems and history. Group them in folders."], ["Roles for your team", "Some people start tests, some only read. Clients get a link and need no account."], ["Into your own tools", "Start tests and read results over the API, or get a webhook when one finishes."], ["More than websites", "Test the client’s newsletter, ads, proposal or app listing from the same place."]]} />
+        <Facets items={[["A page per website", "Every site keeps its own tests, problems and history. Pin the ones you open most."], ["Roles for your team", "Some people start tests, some only read. Clients get a link and need no account."], ["Into your own tools", "Start tests and read results over the API, or get a webhook when one finishes."], ["More than websites", "Test the client’s newsletter, ads, proposal or app listing from the same place."]]} />
       </section>
       <Questions list={ASKED} />
       <More title="Read next" paths={["/test/websites", "/pricing", "/guides/simulated-users-or-real-people"]} />
