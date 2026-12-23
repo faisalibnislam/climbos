@@ -3,7 +3,7 @@ import { renderSVG } from "uqr";
 import { useEffect, useState } from "react";
 import { call, Problem, useAct } from "@/lib/call";
 import { Button, Check, Copy, cx, Field, Notice, textLink, Waiting } from "@/ui/kit";
-import { Logo } from "@/ui/logo";
+import { Hillside } from "./sign-in-scene";
 
 type Step = "enter" | "invite" | "ask" | "choose" | "setup" | "second" | "recovery";
 type Start = { stage: "setup" | "second"; email: string; needsName: boolean } | null;
@@ -81,12 +81,14 @@ export function SignIn({ next, isNew, start, signUp = false, google = false, pro
   };
   const ready = step === "invite" ? true : step === "ask" ? email.includes("@") : step === "enter" ? email.includes("@") && password.length > 0 : step === "choose" ? code.length === 6 && password.length >= 10 : step === "recovery" ? kept : code.length >= (usesRecovery ? 8 : 6);
   return (
-    <div className="flex h-full flex-col overflow-y-auto">
-      {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
-      <a href="/" className="self-start p-6 in-data-mac:pt-11"><Logo size={22} /></a>
-      <main className="mx-auto mb-auto mt-[6vh] w-full max-w-[400px] px-5 pb-12">
-        <form className="flex flex-col gap-5 rounded-panel border border-line-2 bg-surface p-7 shadow-sm" onSubmit={(e) => { e.preventDefault(); submit(); }}>
-          <div><h1 className="text-page-title">{words[step][0]}</h1><p className="mt-1 break-words text-fg-2">{words[step][1]}</p></div>
+    <div className="flex h-full flex-col overflow-y-auto lg:flex-row lg:overflow-hidden">
+      <Hillside step={step} done={(email.includes("@") ? 1 : 0) + (password || code ? 1 : 0)} words={fresh ? "fresh" : step}>
+        {/* eslint-disable-next-line @next/next/no-html-link-for-pages, @next/next/no-img-element */}
+        <a href="/" aria-label="climbOS home" className="inline-block rounded-tiny in-data-mac:mt-5"><img src="/brand/climbos-logo.svg" alt="climbOS" width={138} height={24} /></a>
+      </Hillside>
+      <main className="relative z-10 -mt-14 flex w-full flex-1 px-4 pb-10 sm:px-5 lg:mt-0 lg:overflow-y-auto lg:px-10 lg:py-12">
+        <form className="mx-auto flex w-full max-w-[420px] flex-col gap-5 self-start rounded-panel border border-line-2 bg-surface p-7 shadow-md lg:my-auto lg:max-w-[372px] lg:border-0 lg:bg-transparent lg:p-0 lg:shadow-none" onSubmit={(e) => { e.preventDefault(); submit(); }}>
+          <div><h1 className="text-[26px] font-semibold leading-8 tracking-[-0.02em]">{words[step][0]}</h1><p className="mt-1.5 break-words text-body text-fg-2">{words[step][1]}</p></div>
           {(step === "enter" || step === "ask") && <label className="flex flex-col gap-1.5"><span className="font-medium">Email</span><Field focus={!email || step === "ask"} label="Email" type="email" name="email" autoComplete="username" placeholder="you@example.com" value={email} onChange={setEmail} height="h-10" required /></label>}
           {step === "enter" && <label className="flex flex-col gap-1.5"><span className="font-medium">Password</span><Field focus={Boolean(email)} label="Password" type="password" name="password" autoComplete="current-password" maxLength={200} value={password} onChange={setPassword} height="h-10" required /></label>}
           {step === "choose" && <>
