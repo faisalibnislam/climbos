@@ -19,7 +19,7 @@ export const begin = internalMutation({
     if (done) return "It has run already.";
     // Kept for good, so a second run finds it.
     await ctx.db.insert("limits", { key: "once:toCredits", count: 1, resetsAt: Number.MAX_SAFE_INTEGER });
-    await ctx.scheduler.runAfter(0, internal.toCredits.page, { step: "teams", cursor: null, before: Date.now() });
+    await ctx.scheduler.runAfter(0, internal.toCredits.page, { step: "teams", cursor: null, before: Date.now() + 1 });
     return "Started.";
   },
 });
