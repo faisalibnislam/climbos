@@ -10,14 +10,14 @@ import { togetherName } from "@/lib/journey";
 import { projectHref } from "@/lib/where";
 import { bare, worstFirst } from "@/lib/website-hill";
 import { rowLook } from "@/lib/test-types";
-import { Button, ButtonLink, Card, type Choice, Confirm, cx, Empty, Grade, Icon, IconButton, Menu, Notice, Pad, Row, Search, Select, Sheet, Tabs, Tag, Waiting, inlineLink, textLink } from "@/ui/kit";
+import { moved } from "@/lib/needs";
+import { Button, ButtonLink, Card, type Choice, Confirm, cx, Empty, Grade, Icon, IconButton, Menu, Notice, Pad, PageHeader, Row, Scroll, Search, Select, Sheet, Tabs, Tag, Waiting, inlineLink, textLink } from "@/ui/kit";
 import { MOST_AUDIENCES } from "@climbos/cloud/audiences";
 import { colorOf } from "@/lib/study";
 import { blank, draft, spends, useApp } from "./app";
 import { AgreementCard } from "./agreement-card";
 import { useSets } from "./sets";
 import { Dashboard } from "./projects-dashboard";
-import { FirstHill, WebsitesHill } from "./websites-hill";
 import { PreviewSheet } from "./compare-extra";
 import { ProjectPanel } from "./panel-card";
 import { severity } from "./problems";
@@ -132,21 +132,25 @@ export function useNewTest() {
 
 const GRADES = ["", "A", "B", "C", "D", "F", "none"] as const;
 type GradeFilter = (typeof GRADES)[number];
+const FEW = 6;
 
-function SiteRow({ s, picked, onPick, drag }: { s: Site; picked: boolean; /** Missing for viewers, who can't change several at once. */ onPick?: (on: boolean) => void; /** Into the team's own order. Viewers can't change it. */ drag?: { on: boolean; start: () => void; end: () => void; drop: () => void } }) {
-  const [sheet, setSheet] = useState<"delete" | null>(null), { items, error } = useSiteMenu(s, setSheet, true), [over, setOver] = useState(false);
+/** The names over the figures of SiteRow. */
+export const Columns = () => <><span className="flex-1">Website</span><span className="w-20">Grade</span><span className="hidden w-28 @min-[640px]/page:block">Since last test</span><span className="hidden w-32 @min-[640px]/page:block">Problems</span><span className="w-9" /></>;
+export function SiteRow({ s, picked, onPick, drag }: { s: Site; picked: boolean; /** Missing for viewers, who can't change several at once. */ onPick?: (on: boolean) => void; /** Into the team's own order. Viewers can't change it. */ drag?: { on: boolean; start: () => void; end: () => void; drop: () => void } }) {
+  const [sheet, setSheet] = useState<"delete" | null>(null), { items, error } = useSiteMenu(s, setSheet, true), [over, setOver] = useState(false), change = s.grade === null ? null : moved(s);
   return (
     <div draggable={Boolean(drag)} onDragStart={(e) => { e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", s.host); drag?.start(); }} onDragEnd={() => { setOver(false); drag?.end(); }} onDragOver={(e) => { if (drag?.on) { e.preventDefault(); setOver(true); } }} onDragLeave={() => setOver(false)} onDrop={(e) => { e.preventDefault(); setOver(false); drag?.drop(); }}
       className={cx(over && "shadow-[inset_0_2px_0_var(--leaf)]", "group relative flex min-h-15 items-center gap-3 px-4 py-2.5 hover:bg-hover", picked && "bg-lime-soft/40")}>
       {onPick && <button type="button" role="checkbox" aria-checked={picked} aria-label={`Select ${s.host}`} onClick={() => onPick(!picked)} className={cx("relative z-10 grid size-4 shrink-0 place-items-center rounded-tiny border", picked ? "border-leaf bg-leaf text-surface" : "border-line-3 bg-surface")}>{picked && <Icon name="check" size={10} />}</button>}
-      <SiteIcon site={s} size={30} />
+      <Favicon host={s.host} size={30} />
       <div className="min-w-0 flex-1">
         <div className="flex min-w-0 items-center gap-2"><Link href={projectHref(s.host)} draggable={false} className="truncate font-medium after:absolute after:inset-0 hover:underline">{s.host}</Link>{s.competitor && <Tag text="Competitor" />}{s.pinned && <Icon name="star" size={11} label="Pinned" className="text-fg-3" />}</div>
         <div className="truncate text-meta text-fg-2">{s.running ? (s.latest.status === "queued" ? "Waiting to start" : "Testing now") : `Last tested ${day(s.latest.date)}`}{` · ${plural(s.tests, "test")}`}{s.nextAt ? ` · Next ${day(s.nextAt)}` : ""}</div>
         {error && <div className="text-meta text-red">{error}</div>}
       </div>
-      <Trend scores={s.trend} className="hidden sm:block" />
-      <span className="hidden w-32 text-right text-meta sm:block">{s.problems ? <Link href={`/app/problems?site=${encodeURIComponent(s.host)}`} className="relative z-10 text-fg-2 hover:underline">{plural(s.problems, "open problem")}</Link> : <span className="text-fg-2">No problems</span>}</span>
+      <span className="flex w-20 items-center gap-2">{s.grade !== null ? <><Grade letter={letter(s.grade)} size={26} /><span className="tabular-nums text-fg-2">{Math.round(s.grade)}</span></> : <span className="text-meta text-fg-2">None yet</span>}</span>
+      <span className={cx("hidden w-28 text-meta @min-[640px]/page:block", (change ?? 0) < 0 ? "text-red" : (change ?? 0) > 0 ? "text-sage" : "text-fg-2")}>{s.grade === null ? "" : change === null ? "First grade" : change === 0 ? "No change" : `${change > 0 ? "Up" : "Down"} ${plural(Math.abs(change), "point")}`}</span>
+      <span className="hidden w-32 text-meta @min-[640px]/page:block">{s.problems ? <Link href={`/app/problems?site=${encodeURIComponent(s.host)}`} className="relative z-10 text-fg-2 hover:underline">{plural(s.problems, "open problem")}</Link> : <span className="text-fg-2">No problems</span>}</span>
       <span className="relative z-10"><Menu trigger={<IconButton name="ellipsis" kind="ghost" title={`More for ${s.host}`} />} items={items} /></span>
       {sheet === "delete" && <DeleteConfirm hosts={[s.host]} tests={s.tests} onClose={() => setSheet(null)} />}
     </div>
@@ -163,6 +167,8 @@ export function Projects() {
     return sortSites((data ?? []).filter((s) => (view === "archived") === s.archived && (!q || s.host.includes(q))
       && (!grade || (grade === "none" ? s.grade === null : s.grade !== null && letter(s.grade) === grade))), sort);
   }, [data, find, view, grade, sort]);
+  // Finding, filtering and choosing several are for long lists. With a few websites they would only be in the way.
+  const many = (data ?? []).length > FEW || find !== "" || grade !== "";
   const chosen = shown.filter((s) => picked.has(s.host)), hosts = chosen.map((s) => s.host);
   const pick = (host: string, on: boolean) => setPicked((p) => { const n = new Set(p); if (on) n.add(host); else n.delete(host); return n; });
   useEffect(() => setPicked(new Set()), [view, team]);
@@ -176,18 +182,16 @@ export function Projects() {
     void act(async () => { await call("projects.reorder", { team, hosts: order }); refresh("projects.list"); });
   };
   return (
-    <div className="relative min-h-0 flex-1 overflow-y-auto">
-      {data && (data.length ? <WebsitesHill sites={data} /> : <FirstHill />)}
-      {(!data || data.length > 0) && <div className="mx-auto w-full max-w-[1080px] px-gutter pb-28 pt-5">
-        {error ? <Notice text={error.message} /> : !data ? <Waiting text="Loading your websites" /> : <>
-          <div className="mb-5 border-b border-line-2"><Tabs tabs={[{ id: "active", title: `All websites (${counts.active})` }, { id: "archived", title: `Archived (${counts.archived})` }, { id: "dashboard", title: "Dashboard" }]} value={view} onChange={setView} /></div>
-          {view === "dashboard" ? <Dashboard sites={data} /> : (
+    <>
+      <PageHeader title="Websites" subtitle="Every website you test, with its latest grade" tabs={data?.length ? <Tabs tabs={[{ id: "active", title: `Active (${counts.active})` }, { id: "archived", title: `Archived (${counts.archived})` }, { id: "dashboard", title: "Dashboard" }]} value={view} onChange={setView} /> : undefined} />
+      <Scroll center={!error && !!data && !data.length}>
+        {error ? <Notice text={error.message} /> : !data ? <Waiting text="Loading your websites" /> : !data.length ? <Empty icon="globe" title="No websites yet" text="Each website you test is kept here, with all its tests together.">{spends(role) && <ButtonLink kind="primary" href="/app/new">Test a website</ButtonLink>}</Empty> : view === "dashboard" ? <Dashboard sites={data} /> : (
           <div className="flex flex-col gap-4">
-            <div className="flex flex-wrap items-center gap-2">
+            {many && <div className="flex flex-wrap items-center gap-2">
               <Search value={find} onChange={setFind} placeholder="Find a website" className="min-w-48 flex-1" />
               <Select label="Grade" value={grade} options={GRADES} title={(g) => (g === "" ? "Any grade" : g === "none" ? "No grade yet" : `Grade ${g}`)} onChange={setGrade} className="w-36" />
               <Select label="Sort" value={sort} options={SORTS} title={(s) => `Sort: ${SORT_NAME[s]}`} onChange={setSort} className="w-44" />
-            </div>
+            </div>}
             {chosen.length > 0 && (
               <div className="flex flex-wrap items-center gap-2 rounded-card border border-line-2 bg-surface-2 px-3 py-2">
                 <span className="flex-1 font-medium">{plural(chosen.length, "website")} selected</span>
@@ -197,18 +201,17 @@ export function Projects() {
               </div>
             )}
             {failed && <Notice text={failed} />}
-            {!shown.length ? <Empty icon="globe" title={view === "archived" && !counts.archived ? "Nothing archived" : "No website matches"} text={view === "archived" && !counts.archived ? "Archived websites leave the hill and wait here until you restore them." : "Try other filters, or clear the search."} />
+            {!shown.length ? <Empty icon="globe" title={view === "archived" && !counts.archived ? "Nothing archived" : "No website matches"} text={view === "archived" && !counts.archived ? "Archived websites leave Home and the sidebar and wait here until you restore them." : "Try other filters, or clear the search."} />
               : <Card>
-                  <div className="flex items-center gap-3 px-4 py-2 text-meta text-fg-2">{spends(role) && <button type="button" role="checkbox" aria-checked={chosen.length === shown.length} aria-label="Select all" onClick={() => setPicked(chosen.length === shown.length ? new Set() : new Set(shown.map((s) => s.host)))} className={cx("grid size-4 shrink-0 place-items-center rounded-tiny border", chosen.length === shown.length ? "border-leaf bg-leaf text-surface" : "border-line-3 bg-surface")}>{chosen.length === shown.length && <Icon name="check" size={10} />}</button>}<span className="flex-1">{plural(shown.length, "website")}</span><span className="hidden w-16 sm:block">Trend</span><span className="hidden w-24 text-right sm:block">Problems</span><span className="w-8" /></div>
-                  {shown.map((s) => <SiteRow key={s.host} s={s} picked={picked.has(s.host)} onPick={spends(role) ? (on) => pick(s.host, on) : undefined} drag={moves ? { on: dragging !== null, start: () => setDragging(s.host), end: () => setDragging(null), drop: () => dropOn(s.host) } : undefined} />)}
+                  <div className="flex items-center gap-3 px-4 py-2 text-meta text-fg-2">{many && spends(role) && <button type="button" role="checkbox" aria-checked={chosen.length === shown.length} aria-label="Select all" onClick={() => setPicked(chosen.length === shown.length ? new Set() : new Set(shown.map((s) => s.host)))} className={cx("grid size-4 shrink-0 place-items-center rounded-tiny border", chosen.length === shown.length ? "border-leaf bg-leaf text-surface" : "border-line-3 bg-surface")}>{chosen.length === shown.length && <Icon name="check" size={10} />}</button>}<Columns /></div>
+                  {shown.map((s) => <SiteRow key={s.host} s={s} picked={picked.has(s.host)} onPick={many && spends(role) ? (on) => pick(s.host, on) : undefined} drag={moves ? { on: dragging !== null, start: () => setDragging(s.host), end: () => setDragging(null), drop: () => dropOn(s.host) } : undefined} />)}
                 </Card>}
             {data.some((s) => s.more) && <p className="text-meta text-fg-2">Some older tests aren’t counted here, and a website tested only then may be missing.</p>}
           </div>
-          )}
-        </>}
-      </div>}
+        )}
+      </Scroll>
       {sheet === "delete" && <DeleteConfirm hosts={hosts} tests={chosen.reduce((n, s) => n + s.tests, 0)} onClose={() => setSheet(null)} onDone={() => setPicked(new Set())} />}
-    </div>
+    </>
   );
 }
 

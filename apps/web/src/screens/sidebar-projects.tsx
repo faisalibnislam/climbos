@@ -1,5 +1,5 @@
 "use client";
-// The sidebar's list of websites: the Websites row opens the hill of all of them, with pinned sites on top of the list and the rest below. Rows can be dragged into the team's own order.
+// The sidebar's list of websites: the Websites row opens the whole list, with pinned sites on top of the list and the rest below. Rows can be dragged into the team's own order.
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -51,14 +51,14 @@ export function ProjectList({ find }: { find: string }) {
     void act(async () => { await call("projects.reorder", { team, hosts: order }); refresh("projects.list"); });
   };
   const lines = (list: Site[]) => <ul>{list.map((s) => <SiteLine key={s.host} s={s} moves={moves} active={active(s)} dragging={dragging !== null && !q} onDragStart={() => setDragging(s.host)} onDrop={() => dropOn(s)} />)}</ul>;
-  const here = path === "/app" || path === "/app/projects";
+  const here = path === "/app/projects";
   return (
     <div className="flex min-h-0 flex-1 flex-col" onDragEnd={() => setDragging(null)}>
       <div className="group relative pb-1">
-        <Link href="/app" aria-current={here ? "page" : undefined} className={cx("flex h-8 items-center gap-2.5 rounded-control pl-2.5 pr-9 text-ui", here ? "bg-press font-medium text-fg" : "text-fg-2 hover:bg-hover hover:text-fg")}>
+        <Link href="/app/projects" aria-current={here ? "page" : undefined} className={cx("flex h-8 items-center gap-2.5 rounded-control pl-2.5 pr-9 text-ui", here ? "bg-press font-medium text-fg" : "text-fg-2 hover:bg-hover hover:text-fg")}>
           <Icon name="globe" size={14} /><span className="flex-1">Websites</span>{sites && <span className="tabular-nums text-caption font-normal text-fg-2">{sites.filter((s) => !s.archived).length}</span>}
         </Link>
-        <span className="absolute right-1 top-1"><Menu trigger={<IconButton name="sliders" kind="ghost" title="Sort websites" className="!h-6 !w-6" />} items={[...SORTS.map((s) => ({ title: SORT_NAME[s], on: s === sort, onClick: () => setSort(s) })), null, { title: "All websites", icon: "globe" as const, onClick: () => router.push("/app") }]} /></span>
+        <span className="absolute right-1 top-1"><Menu trigger={<IconButton name="sliders" kind="ghost" title="Sort websites" className="!h-6 !w-6" />} items={[...SORTS.map((s) => ({ title: SORT_NAME[s], on: s === sort, onClick: () => setSort(s) })), null, { title: "All websites", icon: "globe" as const, onClick: () => router.push("/app/projects") }]} /></span>
       </div>
       <ul className="-mx-1 relative min-h-0 flex-1 overflow-y-auto px-1">
         {pinned.length > 0 && <li className="pb-1"><div className="flex h-7 items-center px-2.5 text-caption font-medium text-fg-2">Pinned</div>{lines(pinned)}</li>}

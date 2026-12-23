@@ -1,6 +1,6 @@
 # Function first: the next step for Hillside
 
-The owner asked on 2026-12-23 whether the dashboard is "too confusing and visual design over functions". Looking at the live app with real data, partly yes. This is the plan. Nothing here is built yet.
+The owner asked on 2026-12-23 whether the dashboard is "too confusing and visual design over functions". Looking at the live app with real data, partly yes. This is the plan. Home is built (branch `hillside`, not live yet); the other pages are not.
 
 ## What is wrong, measured on the live app (window 1343 by 889)
 
@@ -19,7 +19,7 @@ The owner asked on 2026-12-23 whether the dashboard is "too confusing and visual
 
 ## Pages
 
-1. **Home** becomes "What needs you". A short hill strip with the headline, then up to five things in order: a test that is stuck or running, a grade that dropped, the worst open problems. Each has its website, why it matters, and one button that does it (Copy the fix, See why, Test again). Then the websites as one table: grade, change, problems, last test.
+1. **Home** becomes "What needs you". A short hill strip with the headline, then up to five things in order: a test that is stuck or running, a grade that dropped, the worst open problems. Each has its website, why it matters, and one button that does it (Copy the fix, See why, Test again). Then the websites as one table: grade, change, problems, last test. As built, Home and Websites are two rows in the sidebar: Home shows up to eight websites, and `/app/projects` is the plain list with search, filters, archive and Dashboard. A grade counts as dropped from three points down, because two tests of the same website can differ by less.
 2. **One website**: name, grade, change and a small line of past grades in one row. Then the problems to fix, then the tests.
 3. **Report**: grade, headline and the top three fixes with Copy the fix come first. The hill follows as "Where people stopped". Its steps are how it ended (left early, tried and gave up, got what they came for), not how many clicks were made. The person's card stays beside it.
 4. **People** and **New test**: no hill on People, only the group and its people. New test keeps its three steps as a slim row.

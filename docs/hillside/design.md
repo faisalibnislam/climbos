@@ -25,7 +25,8 @@ Pages sit in a rounded panel beside it. Everything in a page measures that panel
 
 | Screen | Address | What it is |
 |---|---|---|
-| Websites | `/app` (also `/app/projects`) | Up to five websites stand on the hill, lowest grade first. Under it, the whole list with everything the Projects page did. |
+| Home | `/app` | “What needs you” on a slim hill strip: up to five things, worst first, each with the button that deals with it. Then a table of up to eight websites. Before the first test, the full hill. |
+| Websites | `/app/projects` | The plain list, with Archived and Dashboard. Search, filters and selecting several appear above six websites. |
 | New test | `/app/new` | Three steps: What to test, Who goes, Check and send. "Send them" works from any step once nothing is missing. Old `/app?…` links go here. |
 | While it runs | `/app/tests/…` | People climb as they get further. Under it, today's live view. |
 | Result | `/app/tests/…` | People stand where they stopped. Picking one shows what they said, why they left, and leads to the visit. Fix first comes next, then the rest of the report. |

@@ -152,7 +152,7 @@ async function main() {
   const file = await saved, text = readFileSync(await file.path(), "utf8");
   if (!/^accessibility-.+\.html$/.test(file.suggestedFilename()) || !text.includes("<h1>Accessibility report</h1>")) fail(where, `the accessibility report came as ${file.suggestedFilename()}, ${text.length} characters`);
   // The hill in each of its places, and the lists beside it.
-  await visit("Websites", "/app", () => page.getByRole("region", { name: "Your websites on the hill" }));
+  await visit("Home", "/app", () => page.getByRole("region", { name: "What needs you" }));
   await visit("One website", "/app/projects/tidypots.example", () => page.locator("main").getByText("tidypots.example"));
   await visit("New test, who goes", "/app/new?step=2", () => page.getByRole("heading", { name: "Who goes" }));
   await visit("One step", `/app/tests/${backend.run}?at=0`, () => page.locator("main").getByText("tidypots.example"));

@@ -140,6 +140,28 @@ test("a message the assistant couldn’t take comes back to the box", async () =
   expect(document.querySelector<HTMLTextAreaElement>("textarea")!.value).toBe("What should I fix first?");
 });
 
+const open = (key: string, more: object = {}) => ({ key, host: "a.com", title: `Problem ${key}`, area: "trust", severity: "high", fix: `Fix ${key}`, first: 1, last: 1, times: 1, run: "r1", finding: "F1", state: "open", how: null, back: false, missed: 0, owner: null, due: null, ...more });
+test("Home: a problem marked as fixed leaves the list and can be put back", async () => {
+  const { Home } = await import("./home"), fixed = new Set<string>();
+  server.answer = (fn, args) => (fn === "projects.list" ? [site("a.com", { problems: 2 - fixed.size })] : fn === "problems.list" ? [open("one", { severity: "critical" }), open("two")].map((p) => (fixed.has(p.key) ? { ...p, state: "fixed" } : p)) : fn === "problems.mark" ? void (args["fixed"] ? fixed.add(args["key"]) : fixed.delete(args["key"])) : null);
+  refresh("projects.list", "problems.list");
+  await draw(<Team team="home1"><Home /></Team>); await wait(60);
+  expect(said().indexOf("Problem one")).toBeLessThan(said().indexOf("Problem two")); expect(said()).toContain("2 open problems on a.com");
+  await click("button", "Mark as fixed"); await wait(80);
+  expect(askedFor("problems.mark")[0]).toMatchObject({ key: "one", fixed: true }); expect(said()).toContain("“Problem one” is marked as fixed.");
+  await click("button", "Undo"); await wait(80);
+  expect(askedFor("problems.mark")[1]).toMatchObject({ key: "one", fixed: false }); expect(said()).not.toContain("is marked as fixed.");
+});
+test("Home: a viewer can copy a fix, not mark it, and a calm team is told so", async () => {
+  const { Home } = await import("./home");
+  server.answer = (fn) => (fn === "projects.list" ? [site("a.com")] : fn === "problems.list" ? [open("one")] : null); refresh("projects.list", "problems.list");
+  await draw(<Team role="viewer" team="home2"><Home /></Team>); await wait(60);
+  expect(find("button", "Copy the fix")).toBeTruthy(); expect(find("button", "Mark as fixed")).toBeUndefined(); await clear();
+  server.answer = (fn) => (fn === "projects.list" ? [site("a.com", { problems: 0 })] : fn === "problems.list" ? [] : null); refresh("projects.list", "problems.list");
+  await draw(<Team team="home3"><Home /></Team>); await wait(60);
+  expect(said()).toContain("Nothing needs you right now");
+});
+
 test("viewers can open projects, not change them", async () => {
   const { Projects } = await import("./projects"), { SmartFind } = await import("./find"); server.answer = (fn) => (fn === "projects.list" ? [site("a.com")] : null); refresh("projects.list");
   await draw(<Team role="viewer"><Projects /><SmartFind value="price" onChange={() => {}} /></Team>); await wait();
