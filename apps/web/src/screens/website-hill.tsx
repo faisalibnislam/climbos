@@ -19,13 +19,13 @@ export const isLong = (host: string, title: string) => host.length > 20 || title
 
 /** `graded`: the website's own graded tests, newest first. `running`: a test of it that isn't done yet. */
 export function WebsiteHill({ host, graded, running, tags, actions }: { host: string; graded: Test[]; running?: Test; tags?: ReactNode; actions?: ReactNode }) {
-  const phone = usePhone(), shown = climbOf(graded, phone ? ON_PHONE : ON_HILL), last = shown.at(-1), words = climbWords(host, shown, graded.length), title = <span className={cx("block [overflow-wrap:anywhere]", isLong(host, words) && "text-[27px] leading-[1.12] md:text-[34px]")}>{words}</span>;
+  const phone = usePhone(), shown = climbOf(graded, phone ? ON_PHONE : ON_HILL), last = shown.at(-1), words = climbWords(host, shown, graded.length), title = <span className={cx("block [overflow-wrap:anywhere]", isLong(host, words) && "text-[27px] leading-[1.12] @min-[768px]/page:text-[34px]")}>{words}</span>;
   const now = running && <> A test is running now. <Link href={hrefOf(running)} className="font-medium underline underline-offset-2">Watch it</Link></>;
   const says = <>{tags && <div className="mb-2 flex flex-wrap items-center gap-2">{tags}</div>}<HillTitle>{title}</HillTitle></>;
   if (shown.length < 2) return (
     <section aria-label={host} className="border-b border-line-2 bg-lime-soft/50">
-      <div className="mx-auto flex w-full max-w-[1080px] items-start gap-5 px-gutter py-8 md:py-10">
-        <span className="pt-1 max-md:hidden">{last ? <Grade letter={letter(last.score)} size={64} /> : <Favicon host={host} size={64} />}</span>
+      <div className="mx-auto flex w-full max-w-[1080px] items-start gap-5 px-gutter py-8 @min-[768px]/page:py-10">
+        <span className="pt-1 @max-[768px]/page:hidden">{last ? <Grade letter={letter(last.score)} size={64} /> : <Favicon host={host} size={64} />}</span>
         <div className="min-w-0 flex-1">{says}
           <HillText>{last ? <>{letter(last.score)}, {Math.round(last.score)} of 100, on {day(last.date)}. <Link href={hrefOf(last)} className="font-medium underline underline-offset-2">Read the report</Link>. Test it again after your next change to see whether it climbs.</> : "No grade yet. A finished test of the website gives it one, and every test after that adds a step to its hill."}{now}</HillText>
           {actions && <div className="mt-5 flex flex-wrap items-center gap-2">{actions}</div>}

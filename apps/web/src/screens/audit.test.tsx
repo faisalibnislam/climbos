@@ -113,13 +113,13 @@ test("a team that can’t be opened says why, and an invitation names the role",
   expect(said()).toContain("You left that team.");
 });
 
-test("the menu on a phone lists every place and says where you are", async () => {
+test("the menu on a phone closes on the page that is already open", async () => {
   const { Shell } = await import("./shell"), person = me();
   server.answer = (fn) => (fn === "auth.me" ? person : fn === "projects.list" ? [] : null);
   await draw(<Shell first={person}><p>Page</p></Shell>); await click("button", "Menu"); await wait();
-  expect([...document.querySelectorAll("[role^=menuitem]")].map((x) => x.textContent)).toEqual(["Websites", "Problems", "People", "Schedules"]);
-  await act(async () => [...document.querySelectorAll<HTMLElement>("[role^=menuitem]")][2]!.click()); await wait(300);
-  expect(place.pushed).toContain("/app/visitors"); expect(document.querySelector("[role=menu]")).toBeNull();
+  const link = document.querySelector<HTMLElement>('[role=dialog] a[href="/app"]')!; link.addEventListener("click", (e) => e.preventDefault());
+  await act(async () => link.click()); await wait(400);
+  expect(document.querySelector("[role=dialog]")).toBeNull();
 });
 
 test("a test being prepared stays in its own team", async () => {

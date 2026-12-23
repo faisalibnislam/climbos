@@ -54,7 +54,7 @@ export function Visitors() {
         <Groups sets={sets} value={set.id} onChange={(id) => { setChosen(id); setFind(""); }} />
         {loaded && <>
           <Button icon="plus" onClick={() => setMaking(true)}>New group</Button>
-          <span className="flex gap-2 md:ml-auto">
+          <span className="flex gap-2 @min-[768px]/page:ml-auto">
             <Button icon="pen" onClick={() => setAbout(true)}>Edit group</Button>
             <Menu trigger={<IconButton name="ellipsis" title={`More for ${set.name}`} />} items={[{ title: "Delete group…", danger: true, disabled: sets.length < 2, onClick: () => setAsks("delete") }]} />
           </span>
@@ -64,7 +64,7 @@ export function Visitors() {
       {ready && !loaded && <div className="pt-4"><Notice tone="amber" text="Viewers can see people but can’t create or change them." /></div>}
       <div className="flex flex-wrap items-center gap-2 pb-4 pt-6">
         <div className="mr-auto min-w-0"><h2 className="truncate text-section-title">{plural(set.people.length, "person", "people")} in {set.name}</h2>{loaded && full && <p className="text-meta text-fg-2">This group is full. Create people puts new ones in another group.</p>}</div>
-        {set.people.length > 0 && <Search value={find} onChange={setFind} placeholder="Search people" className="w-full sm:w-55" />}
+        {set.people.length > 0 && <Search value={find} onChange={setFind} placeholder="Search people" className="w-full @min-[640px]/page:w-55" />}
         {loaded && set.people.length > 0 && <>
           <Button icon="globe" onClick={() => setMatching(true)}>From your traffic</Button>
           {!full && <Button icon="plus" onClick={() => setEditing(blank())}>Add a person</Button>}
@@ -110,13 +110,13 @@ function GroupHill({ set, onOpen }: { set: Set; onOpen: (p: Persona) => void }) 
   const some = set.people.slice(0, ON_HILL), tops = rising(STEPS, 0.92, 0.6), first = (p: Persona) => p.name.split(" ")[0];
   const face = (p: Persona, size: number) => <button key={p.id} type="button" aria-label={`${p.name}, ${summary(p)}`} onClick={() => onOpen(p)} className="flex flex-col items-center gap-1 rounded-control hover:-translate-y-0.5"><span className="rounded-full shadow-[0_0_0_3px_#fff,0_8px_20px_rgb(23_31_19/0.2)]"><Badge person={p} size={size} /></span><span className="max-w-20 truncate rounded-chip bg-white px-1.5 text-caption font-medium text-[#171f13]">{first(p)}</span></button>;
   return (
-    <HillScene low label={set.name} tops={tops} words={<div className="md:max-w-[min(560px,48vw)]">
+    <HillScene low label={set.name} tops={tops} words={<div className="@min-[768px]/page:max-w-[min(560px,45cqw)]">
       <p className="mb-1 text-[15px] font-medium">People</p>
       <HillTitle><span className="line-clamp-2 [overflow-wrap:anywhere]">{set.name}</span></HillTitle>
       <HillText><span className="line-clamp-3">{set.about || (set.people.length ? "No description yet." : "Nobody is in this group yet.")}</span></HillText>
-      {some.length > 0 && <div className="mt-4 flex justify-between gap-1 md:hidden">{some.map((p) => face(p, 44))}</div>}
+      {some.length > 0 && <div className="mt-4 flex justify-between gap-1 @min-[768px]/page:hidden">{some.map((p) => face(p, 44))}</div>}
     </div>}>
-      {some.map((p, n) => <Stand key={p.id} tops={tops} n={STEPS - some.length + n} className="max-md:hidden"><span className="lg:hidden">{face(p, 44)}</span><span className="max-lg:hidden">{face(p, 60)}</span></Stand>)}
+      {some.map((p, n) => <Stand key={p.id} tops={tops} n={STEPS - some.length + n} className="@max-[768px]/page:hidden"><span className="@min-[1024px]/page:hidden">{face(p, 44)}</span><span className="@max-[1024px]/page:hidden">{face(p, 60)}</span></Stand>)}
     </HillScene>
   );
 }
@@ -140,14 +140,14 @@ function Differences({ people }: { people: Persona[] }) {
   return (
     <details className="group mb-4 rounded-card border border-line-2">
       <summary className="flex cursor-pointer list-none items-center gap-2.5 p-4 [&::-webkit-details-marker]:hidden"><Icon name="chevron-right" size={11} className="text-fg-3 group-open:rotate-90" /><span className="flex min-w-0 flex-wrap gap-x-2.5"><span className="font-semibold">How they differ</span><span className="min-w-0 text-fg-2">{words}</span></span></summary>
-      <div className="grid gap-x-10 gap-y-3 border-t border-line p-4 lg:grid-cols-2">
+      <div className="grid gap-x-10 gap-y-3 border-t border-line p-4 @min-[1024px]/page:grid-cols-2">
         {rows.map((r) => { const [, label, low, high] = name(r.trait); return (
           <div key={r.trait} className="grid grid-cols-[6rem_1fr] items-center gap-3">
             <span className="text-right">{label}</span>
             <div><div role="img" aria-label={`${label}: ${r.values.length} people from ${Math.min(...r.values)} to ${Math.max(...r.values)} of 100`} className="relative h-5 rounded-control bg-surface-2">{r.values.map((v, i) => <span key={i} className="absolute top-1/2 size-2 -translate-x-1/2 -translate-y-1/2 rounded-full bg-leaf/60" style={{ left: `${3 + v * 0.94}%` }} />)}</div>
               <div className="flex justify-between text-caption text-fg-2"><span>{low}</span><span>{high}</span></div></div>
           </div>); })}
-        {tied.length > 0 && <p className="text-meta text-fg-2 lg:col-span-2">{name(tied[0]!.a)[1]} and {name(tied[0]!.b)[1].toLowerCase()} go together in this set{tied.length > 1 ? `, and so do ${tied.length - 1} other pairs` : ""}. A result for one may really be about the other.</p>}
+        {tied.length > 0 && <p className="text-meta text-fg-2 @min-[1024px]/page:col-span-2">{name(tied[0]!.a)[1]} and {name(tied[0]!.b)[1].toLowerCase()} go together in this set{tied.length > 1 ? `, and so do ${tied.length - 1} other pairs` : ""}. A result for one may really be about the other.</p>}
       </div>
     </details>
   );
@@ -174,7 +174,7 @@ export function WorkAndMedia({ p, set }: { p: Persona; set: (part: Partial<Perso
       </>}
       <Row title="Social and email"><Switch label="Social and email" on={!!p.media} onChange={(on) => set({ media: on ? newMedia() : undefined })} /></Row>
       {p.media && <>
-        <Pad><div className="grid grid-cols-2 gap-x-4 sm:grid-cols-3">{NETWORKS.map((n) => <Check key={n} label={networks[n]} on={p.media!.networks.includes(n)} onChange={(on) => media({ networks: NETWORKS.filter((x) => (x === n ? on : p.media!.networks.includes(x))) })} />)}</div></Pad>
+        <Pad><div className="grid grid-cols-2 gap-x-4 @min-[640px]/page:grid-cols-3">{NETWORKS.map((n) => <Check key={n} label={networks[n]} on={p.media!.networks.includes(n)} onChange={(on) => media({ networks: NETWORKS.filter((x) => (x === n ? on : p.media!.networks.includes(x))) })} />)}</div></Pad>
         <Row title="Inbox"><Select label="Inbox" value={p.media.inbox} options={[...INBOXES]} title={(v) => inboxes[v]} onChange={(inbox) => media({ inbox })} /></Row>
         <Row title="Ad blocker"><Switch label="Ad blocker" on={p.media.adBlocker} onChange={(adBlocker) => media({ adBlocker })} /></Row>
       </>}
@@ -358,9 +358,9 @@ export function Glance({ set }: { set: Set }) {
   const p = set.people, ages = p.map((x) => x.age), phones = p.filter((x) => x.device === "phone").length, countries = new Set(p.map((x) => x.country)).size, needs = p.filter((x) => x.need !== "none").length;
   const facts = p.length ? [plural(p.length, "person", "people"), `aged ${Math.min(...ages)} to ${Math.max(...ages)}`, plural(countries, "country", "countries"), `${phones} on phones, ${p.length - phones} on computers`, ...(needs ? [`${needs} with an access need`] : [])] : ["Nobody in this group yet"];
   return (
-    <div className="flex flex-wrap items-start gap-x-3 gap-y-2 py-3 sm:flex-nowrap">
+    <div className="flex flex-wrap items-start gap-x-3 gap-y-2 py-3 @min-[640px]/page:flex-nowrap">
       <span className="flex shrink-0 pt-0.5">{p.slice(0, 5).map((x, n) => <span key={x.id} className={cx("rounded-full ring-2 ring-surface", n > 0 && "-ml-2")}><Badge person={x} size={28} /></span>)}</span>
-      <div className="order-last flex min-w-0 basis-full flex-col sm:order-none sm:flex-1 sm:basis-0 gap-0.5">
+      <div className="order-last flex min-w-0 basis-full flex-col @min-[640px]/page:order-none @min-[640px]/page:flex-1 @min-[640px]/page:basis-0 gap-0.5">
         <span className="text-meta text-fg-2">{facts.join(" · ")}</span>
         {set.about && <p className="text-fg">{set.about}</p>}
       </div>

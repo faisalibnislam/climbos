@@ -109,8 +109,8 @@ export function PersonCard({ run, visit: v, since, watch, everyone, className }:
       {said && <blockquote dir="auto" className="line-clamp-3 break-words text-[15px] leading-[21px]">“{said}”</blockquote>}
       <p className="text-meta"><span className={cx("font-semibold", tone === "bad" ? "text-[#a12f4b]" : tone === "good" ? "text-[#4d6043]" : "")}>{v.leaveReason === "satisfied" ? "Left satisfied" : `Left: ${lower(leaveTitle(run.setup, v.leaveReason))}`}</span> <span className="text-[#5a6054]">after {plural(v.steps.length, "step")}, on “{pageName(run, last)}”.{move && ` Last time: ${plural(move.before.steps.length, "step")}, ${leftWords(run.setup, move.before)}.`}</span></p>
       <div className="flex flex-wrap gap-2">
-        {watch && <button type="button" onClick={() => watch(v.id, v.steps.length - 1)} className="inline-flex h-10 items-center gap-1.5 rounded-control border border-[#171f13]/15 px-3 font-medium hover:bg-[#f4f7ef] max-md:h-11"><Icon name="play" size={12} />Watch the visit</button>}
-        {everyone && <button type="button" onClick={everyone} className="inline-flex h-10 items-center rounded-control border border-[#171f13]/15 px-3 font-medium hover:bg-[#f4f7ef] max-md:h-11">Everyone who stopped here</button>}
+        {watch && <button type="button" onClick={() => watch(v.id, v.steps.length - 1)} className="inline-flex h-10 items-center gap-1.5 rounded-control border border-[#171f13]/15 px-3 font-medium hover:bg-[#f4f7ef] @max-[768px]/page:h-11"><Icon name="play" size={12} />Watch the visit</button>}
+        {everyone && <button type="button" onClick={everyone} className="inline-flex h-10 items-center rounded-control border border-[#171f13]/15 px-3 font-medium hover:bg-[#f4f7ef] @max-[768px]/page:h-11">Everyone who stopped here</button>}
       </div>
     </section>
   );
@@ -166,7 +166,7 @@ export function HillNote({ run, since }: { run: Run; since: Since | null }) {
   const top = completed(run).filter((v) => v.steps.length && happy(v)).length;
   return (
     <div className="mb-6 flex flex-col gap-1">
-      {since && <p className="flex items-start gap-2 font-medium"><Icon name={since.further ? "circle-check" : "arrows-rotate"} size={13} className="mt-0.5 text-sage" /><span>{sinceWords(since)} <span className="font-normal text-fg-2">The same {since.both} people came both times.{since.moves.length > 0 && <span className="max-[1179px]:hidden"> A dashed ring marks where someone stood before.</span>}</span></span></p>}
+      {since && <p className="flex items-start gap-2 font-medium"><Icon name={since.further ? "circle-check" : "arrows-rotate"} size={13} className="mt-0.5 text-sage" /><span>{sinceWords(since)} <span className="font-normal text-fg-2">The same {since.both} people came both times.{since.moves.length > 0 && <span className="@max-[1179px]/page:hidden"> A dashed ring marks where someone stood before.</span>}</span></span></p>}
       <p className="text-meta text-fg-2">The higher someone stands, the more steps they took. {top ? `${top === 1 ? "The one" : `The ${top}`} at the top left satisfied.` : "Nobody left satisfied, so the top is empty."}</p>
     </div>
   );

@@ -10,17 +10,16 @@ Mockups: the "Hillside" page of the artifact "climbOS app redesign proposals".
 3. **Good defaults.** An address is enough to start a test. Everything else is filled in and can be changed.
 4. **Nothing is lost.** Every feature, address and link of the old app still works. Rare options sit one press further in and say when they were changed.
 5. **Say it in words.** Color, height and faces always come with text. Every person on a hill is a button with a name.
-6. **Same place, every time.** The bar never changes between pages. Back returns where you were.
+6. **Same place, every time.** The sidebar never changes between pages. Back returns where you were.
 7. **Phone, dark, keyboard, reduced motion** work on every screen, on the web and in the Mac app alike.
 8. **Fast.** Hills are drawn by the page from a few shapes, and their grain once per size and theme. No large pictures, no moving background.
 
 ## The frame
 
-A bar across the top replaces the sidebar: logo, Websites, Problems (with the open count), People, Schedules, then Find (⌘K), notifications, New test and the team menu.
-New test is always in the bar, beside each page’s own main button.
-The team menu holds credit, settings, theme, other teams, Admin and signing out. On a phone the four places are in a menu, and New test stays in the bar.
-In the Mac app the bar leaves room for the window buttons and for Back and Forward, and its empty parts drag the window.
-Find opens a sheet: typing lists websites at once, Enter asks climbOS. Pinned websites come first, as in the sidebar.
+The sidebar stays: the owner tried a bar across the top on 2026-12-23 and asked for the sidebar back.
+From top to bottom it has the logo, search (⌘K from any page), New test, Problems with the open count, People, Schedules, and the list of websites with pinning, sorting and dragging. Below are notifications, credit, Settings and the team menu.
+Its width can be dragged. On a phone it is in a menu, and New test stays in the bar at the top.
+Pages sit in a rounded panel beside it. Everything in a page measures that panel, never the window (`@min-[768px]/page:`), so a wide sidebar can't squeeze a hill.
 
 ## Screens
 

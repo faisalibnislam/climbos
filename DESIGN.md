@@ -345,7 +345,7 @@ Everything sits on a **4px grid**, using these spacing tokens: 4, 8, 12, 16, 20,
 | Table row | 44px default, 36px dense (admin), cells 12px x 16px |
 
 ### App shell
-- **Bar:** since the Hillside redesign the signed-in app has no sidebar. A 56px bar (40px in the Mac app, clear of the window buttons) holds Websites, Problems, People, Schedules, Find, notifications, New test and the team menu. Rules in `docs/hillside/design.md`. Where this guide still says sidebar, read bar. Admin keeps its own layout.
+- **Sidebar:** 240px, and 200 to 360px when dragged. On phones it is in a menu. Pages measure their own panel with the `page` container, never the window. Rules in `docs/hillside/design.md`.
 - **Hill:** pages that open a story start with `HillScene` (`apps/web/src/ui/hill.tsx`). Its headline is Reckless; figures and tables stay Inter Variable.
 - **App panel:** white `surface` with `rounded.panel` (12px), inset 8px from the shell with a hairline border. **Below 640px the panel goes full-bleed**: no inset, no radius, no border. This gives back 16px of width.
 - **Content width:** data pages (tables, boards, calendars) use the full panel. Dashboards and lists cap at **1200px** and centre. Forms and settings cap at **720px**, left-aligned under the header. Readable text caps at 72ch. Today some pages cap at about 530px and others at full width. One rule replaces that.

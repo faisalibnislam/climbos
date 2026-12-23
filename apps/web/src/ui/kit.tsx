@@ -284,8 +284,8 @@ export function PageHeader({ title, subtitle, children, tabs, width = WIDTH, pro
       <div className={cx("mx-auto w-full", width)}>
         <div className={cx("flex flex-wrap items-center gap-x-4 gap-y-3", tabs ? "pb-3" : "pb-4")}>
           <div className="min-w-0 flex-1 basis-60">{project && <ProjectBack host={project} />}<h1 className="truncate text-page-title">{title}</h1>{subtitle && <p className="truncate text-fg-2">{subtitle}</p>}</div>
-          {/* On a phone the actions stay in one row that slides, so the page itself starts sooner. */}
-          {children && <div className="flex flex-wrap items-center gap-2 max-md:-mx-gutter max-md:w-[calc(100%+2*var(--page-gutter))] max-md:flex-nowrap max-md:overflow-x-auto max-md:px-gutter max-md:py-0.5 max-md:[scrollbar-width:none] max-md:*:shrink-0">{children}</div>}
+          {/* On a narrow page the actions stay in one row that slides, so the page itself starts sooner. */}
+          {children && <div className="flex flex-wrap items-center gap-2 @max-[768px]/page:-mx-gutter @max-[768px]/page:w-[calc(100%+2*var(--page-gutter))] @max-[768px]/page:flex-nowrap @max-[768px]/page:overflow-x-auto @max-[768px]/page:px-gutter @max-[768px]/page:py-0.5 @max-[768px]/page:[scrollbar-width:none] @max-[768px]/page:*:shrink-0">{children}</div>}
         </div>
         {tabs}
       </div>

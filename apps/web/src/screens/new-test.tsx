@@ -295,7 +295,7 @@ function Starting() {
               {d.mode === "task" && <TextArea label="Task" rows={2} maxLength={1000} placeholder="Find out what delivery to Spain costs" value={d.task} onChange={(task) => set({ task })} />}
               {d.mode === "task" && <div className="flex flex-col gap-2">
                 <p><span className="font-medium">What counts as success</span> <span className="text-fg-2">Optional. climbOS then sees for itself who got there, and doesn’t rely on what visitors say.</span></p>
-                <div className="grid gap-2 sm:grid-cols-2"><Field label="Page they reach" placeholder="Page they reach, such as /delivery" maxLength={500} value={d.goalPage} onChange={(goalPage) => set({ goalPage })} autoCapitalize="none" spellCheck={false} /><Field label="Words on the screen" placeholder="Words on the screen, such as €12" maxLength={200} value={d.goalText} onChange={(goalText) => set({ goalText })} /></div>
+                <div className="grid gap-2 @min-[640px]/page:grid-cols-2"><Field label="Page they reach" placeholder="Page they reach, such as /delivery" maxLength={500} value={d.goalPage} onChange={(goalPage) => set({ goalPage })} autoCapitalize="none" spellCheck={false} /><Field label="Words on the screen" placeholder="Words on the screen, such as €12" maxLength={200} value={d.goalText} onChange={(goalText) => set({ goalText })} /></div>
               </div>}
             </Pad>
           </Card></div>}
@@ -351,7 +351,7 @@ function Starting() {
       </div>
       <StepBar form={FORM} next={step < 3} price={price} warn={!chat && pauses !== null} limit={chat ? `On your ${chat} plan` : pauses ? `Likely to pause and ask at $${limit}` : `Pauses and asks at $${limit}${two ? " for each website" : ""}`} reason={busy || error ? null : reason} onReason={() => reason?.step && open(reason.step, reason.at)} onBack={step > 1 ? () => open((step - 1) as Step) : undefined}
         state={(busy || error) && <StartState busy={busy} error={error} chat={chat !== null} doing={slow ? doing : scheduled ? "Saving the schedule" : "Starting the test"} className="mb-3" />}
-        start={<Button className="hill-go order-4 !h-11 min-w-0 !px-5 !text-[15px] max-md:flex-1 md:order-none" icon={scheduled ? "calendar-clock" : "play"} aria-describedby={`${FORM}-why`} disabled={busy || held || (broke && !scheduled)} onClick={() => void start()}>{label}</Button>} />
+        start={<Button className="hill-go order-4 !h-11 min-w-0 !px-5 !text-[15px] @max-[768px]/page:flex-1 @min-[768px]/page:order-none" icon={scheduled ? "calendar-clock" : "play"} aria-describedby={`${FORM}-why`} disabled={busy || held || (broke && !scheduled)} onClick={() => void start()}>{label}</Button>} />
       {signing && url && <SignInWindow address={url} host={host} onClose={() => setSigning(false)} />}
       {adjusting && <Sheet open title="Visitors per audience" onClose={() => setAdjusting(false)} footer={<><Button onClick={() => set({ counts: {} })}>Use {count} for all</Button><Button kind="primary" onClick={() => setAdjusting(false)}>Done</Button></>}>
         <div className="flex flex-col gap-3">

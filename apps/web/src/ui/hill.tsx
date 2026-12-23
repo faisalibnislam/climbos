@@ -96,12 +96,12 @@ export function HillScene({ tops, words, children, tall, low, night, flow, label
   );
   return (
     <section aria-label={label} className={cx("hill relative overflow-hidden", night && "night")}>
-      <div className="relative z-10 mx-auto w-full max-w-[1320px] px-gutter pt-7 md:pointer-events-none md:absolute md:inset-x-0 md:top-0 md:pt-9 md:[&>*]:pointer-events-auto"><div className="max-w-[560px]">{words}</div></div>
-      <div ref={ref} className={cx("relative w-full", low ? "h-14 md:h-[clamp(270px,20vw,300px)]" : tall ? "h-[300px] md:h-[clamp(520px,42vw,640px)]" : "h-[290px] md:h-[clamp(440px,37vw,580px)]")}><Ground tops={tops} w={w} h={h} />{children}</div>
+      <div className="relative z-10 mx-auto w-full max-w-[1320px] px-gutter pt-7 @min-[768px]/page:pointer-events-none @min-[768px]/page:absolute @min-[768px]/page:inset-x-0 @min-[768px]/page:top-0 @min-[768px]/page:pt-9 @min-[768px]/page:[&>*]:pointer-events-auto"><div className="max-w-[560px]">{words}</div></div>
+      <div ref={ref} className={cx("relative w-full", low ? "h-14 @min-[768px]/page:h-[clamp(270px,20vw,300px)]" : tall ? "h-[300px] @min-[768px]/page:h-[clamp(520px,42vw,640px)]" : "h-[290px] @min-[768px]/page:h-[clamp(440px,37vw,580px)]")}><Ground tops={tops} w={w} h={h} />{children}</div>
     </section>
   );
 }
-export function HillTitle({ children }: { children: ReactNode }) { return <h1 className="text-balance font-display text-[34px] leading-[1.08] tracking-[-0.02em] md:text-[46px]">{children}</h1>; }
+export function HillTitle({ children }: { children: ReactNode }) { return <h1 className="text-balance font-display text-[34px] leading-[1.08] tracking-[-0.02em] @min-[768px]/page:text-[46px]">{children}</h1>; }
 export function HillText({ children }: { children: ReactNode }) { return <p className="mt-2.5 max-w-[46ch] text-pretty text-[15px] leading-[23px]">{children}</p>; }
 
 /** Something on a terrace: `n` counts from the left, `at` says where on it, from 0 to 1. Its feet touch the ground. */

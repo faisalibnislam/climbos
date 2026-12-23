@@ -52,14 +52,14 @@ export function StepPage({ run, id, at, onAt, onBack, watch, onFinding }: { run:
       <div ref={list} className="mx-auto flex w-full max-w-[1080px] flex-col gap-10 px-gutter pb-12 pt-8">
         {people.length > 0 && <section className="flex flex-col gap-3">
           <h2 className="text-title">{at === TERRACES - 1 ? "What they said at the end" : "What they saw last"}</h2>
-          <ul className="grid gap-3.5 sm:grid-cols-2 lg:grid-cols-3">{shown.map((v) => <Last key={v.id} run={run} id={id} visit={v} watch={watch} />)}</ul>
+          <ul className="grid gap-3.5 @min-[640px]/page:grid-cols-2 @min-[1024px]/page:grid-cols-3">{shown.map((v) => <Last key={v.id} run={run} id={id} visit={v} watch={watch} />)}</ul>
           {people.length > shown.length && <Button size="large" className="self-start" onClick={() => setMore(true)}>Show all {people.length}</Button>}
         </section>}
         <section className="flex flex-col gap-3">
           <div><h2 className="text-title">{found.length ? `${plural(found.length, "problem")} found here` : "No problems found here"}</h2><p className="text-fg-2">{found.length ? `Met by these ${w.many}, or on the ${run.setup.subject ? "place" : "page"} where they stopped.` : `The report has no problem from these ${w.many}.`}</p></div>
           {found.map((f, n) => <Fixing key={f.id} run={run} finding={f} main={n === 0} onOpen={onFinding && (() => onFinding(f))} />)}
         </section>
-        <Button size="large" icon="chevron-left" className="self-start max-md:h-11" onClick={onBack}>Back to the whole hill</Button>
+        <Button size="large" icon="chevron-left" className="self-start @max-[768px]/page:h-11" onClick={onBack}>Back to the whole hill</Button>
       </div>
     </div>
   );
@@ -74,7 +74,7 @@ function Last({ run, id, visit: v, watch }: { run: Run; id: string; visit: Visit
         <div className="flex items-center gap-2.5"><Badge person={v.persona} size={32} /><div className="min-w-0"><p className="truncate font-semibold">{v.persona.name}</p><p className="truncate text-meta text-fg-2">{v.persona.age}{v.persona.occupation && `, ${lower(v.persona.occupation)}`}</p></div></div>
         {said && <blockquote dir="auto" className="break-words">“{said}”</blockquote>}
         <p className="mt-auto text-meta text-fg-2"><span className={cx("font-medium", leaveTone(v.leaveReason) === "bad" && "text-red")}>{leftWords(run.setup, v).replace(/^l/, "L")}</span> after {plural(v.steps.length, "step")}, on “{pageName(run, step)}”</p>
-        {watch && <Button size="large" icon="play" className="self-start max-md:h-11" onClick={() => watch(v.id, v.steps.length - 1)}>Watch the visit</Button>}
+        {watch && <Button size="large" icon="play" className="self-start @max-[768px]/page:h-11" onClick={() => watch(v.id, v.steps.length - 1)}>Watch the visit</Button>}
       </div>
     </li>
   );
@@ -86,7 +86,7 @@ function Fixing({ run, finding: f, main, onOpen }: { run: Run; finding: Finding;
       <div className="flex flex-wrap items-center gap-2"><Tag text={title("severity", f.severity)} icon={look.icon} tone={look.tone} /><span className="text-meta text-fg-2">{f.visitors.length} of {plural(completed(run).length, w.one)} hit it</span></div>
       <h3 className="text-title">{f.title}</h3><p className="text-fg-2">{f.detail}</p>
       <div className="mt-1 rounded-control bg-lime-soft p-3.5"><p className="font-semibold">Fix ({f.effort} effort)</p><p>{f.recommendation}</p></div>
-      <div className="flex flex-wrap gap-2 pt-1 [&>button]:h-10 max-md:[&>button]:h-11"><Copy text={`${f.title}\n\n${f.recommendation}`} label="Copy the fix" kind={main ? "primary" : undefined} />{onOpen && <Button onClick={onOpen}>Open the problem</Button>}</div>
+      <div className="flex flex-wrap gap-2 pt-1 [&>button]:h-10 @max-[768px]/page:[&>button]:h-11"><Copy text={`${f.title}\n\n${f.recommendation}`} label="Copy the fix" kind={main ? "primary" : undefined} />{onOpen && <Button onClick={onOpen}>Open the problem</Button>}</div>
     </article>
   );
 }
