@@ -3,38 +3,39 @@ import { beforeEach, describe, expect, test, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 
 const TEAM = vi.hoisted(() => ({ defaults: { spendLimit: 20_000_000, visitorCount: 5, parallel: 2 }, use: Object.fromEntries(["visitors", "report", "prepare", "situations", "check"].map((k) => [k, "claude-haiku-5-5"])), models: false, pays: "credit" }));
-const at = vi.hoisted(() => ({ mac: false, info: null as unknown, error: null as string | null, busy: false, sets: undefined as unknown }));
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push: () => {} }), useSearchParams: () => new URLSearchParams(), usePathname: () => "/app" }));
+const at = vi.hoisted(() => ({ q: "", role: "owner", mac: false, info: null as unknown, error: null as string | null, busy: false, sets: undefined as unknown }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push: () => {} }), useSearchParams: () => new URLSearchParams(at.q), usePathname: () => "/app" }));
 vi.mock("@/lib/mac", async (original) => ({ ...(await original<object>()), useMac: () => at.mac, useMacInfo: () => at.info, useMacSignIns: () => ({ hosts: [], again: () => {} }) }));
 vi.mock("@/lib/call", async (original) => ({
   ...(await original<object>()),
   useData: (fn: string, args: unknown) => ({ data: args ? ({ "teams.get": TEAM, "credits.balance": { balance: 5_000_000 }, "runs.sets": at.sets } as Record<string, unknown>)[fn] : undefined, error: undefined }),
   useAct: () => ({ busy: at.busy, error: at.error, setError: () => {}, act: async () => true }),
 }));
-vi.mock("./app", async (original) => ({ ...(await original<object>()), useApp: () => ({ team: "t1", role: "owner", me: { staff: false } }) }));
+vi.mock("./app", async (original) => ({ ...(await original<object>()), useApp: () => ({ team: "t1", role: at.role, me: { staff: false } }) }));
 const { blank, draft } = await import("./app"), { opened, pickType } = await import("./new-test-types"), { NewTest } = await import("./new-test"), { AdForm } = await import("./new-test-ad"), { adShare, writingCost } = await import("@/lib/ad-limits"), { estimate, estimateConfirm, personas } = await import("@climbos/engine");
 
-const page = () => renderToStaticMarkup(<NewTest />);
-/** What stands under the header where the Start button is in it, below 1280 px. */
-const narrow = (out: string) => out.match(/<div class="[^"]*xl:hidden[^"]*">(.*?)<\/div>/)?.[1] ?? "";
+const page = (step: 1 | 2 | 3 = 1) => { at.q = step === 1 ? "" : `step=${step}`; return renderToStaticMarkup(<NewTest />); };
+/** What stands beside Start, on every step: why it waits. */
+const beside = (out: string) => out.match(/id="new-test-why"[^>]*>(.*?)<\/div>/)![1]!;
+const startOff = (out: string) => / disabled=""/.test(out.match(/<button[^>]*aria-describedby="new-test-why"[^>]*>/)![0]);
 const AD = { type: "searchAd" as const, title: "emergency plumber", text: "", files: [], fields: { headlines: "One\nTwo\nThree", descriptions: "One\nTwo", finalUrl: "larkfield.example" } };
 const landingSwitch = (out: string) => out.match(/<[^>]*aria-label="Then test the landing page"[^>]*>/)![0];
-beforeEach(() => { Object.assign(at, { mac: false, info: null, error: null, busy: false, sets: undefined }); draft.now = blank(); });
+beforeEach(() => { Object.assign(at, { q: "", role: "owner", mac: false, info: null, error: null, busy: false, sets: undefined }); draft.now = blank(); });
 
 describe("why Start is grey", () => {
-  test("is said under the header too, for every type of test", () => {
-    expect(narrow(page())).toContain("Type the website’s address.");
+  test("is said beside it on every step, for every type of test", () => {
+    for (const step of [1, 2, 3] as const) { expect(beside(page(step))).toContain("Type the website’s address."); expect(startOff(page(step))).toBe(true); }
     draft.now = pickType(blank(), "newsletter");
-    expect(narrow(page())).toContain("Add the subject line.");
+    expect(beside(page())).toContain("Add the subject line.");
     draft.now = pickType(blank(), "searchAd");
-    expect(narrow(page())).toContain("Type the search term.");
+    expect(beside(page())).toContain("Type the search term.");
   });
   test("isn't said when Start works, or when a start was refused", () => {
     draft.now = { ...blank(), address: "https://shop.com" };
-    expect(narrow(page())).not.toContain("text-fg-2"); // only Start itself
+    for (const step of [1, 2, 3] as const) { expect(beside(page(step))).toBe(""); expect(startOff(page(step))).toBe(false); }
     draft.now = blank(); at.error = "This team has no credit.";
     expect(page()).toContain("This team has no credit.");
-    expect(narrow(page())).not.toContain("Type the website’s address.");
+    expect(beside(page())).not.toContain("Type the website’s address.");
   });
 });
 
@@ -45,34 +46,35 @@ describe("a search ad's landing page", () => {
     const out = page();
     expect(landingSwitch(out)).toContain('aria-checked="true"');
     expect(out).toContain("Start both tests");
-    expect(out).toContain("Estimate for both");
+    expect(out).toContain("for both");
+    expect(page(3)).toContain("Estimate for both");
   });
   test("shows what each side may spend as the server works it out: the results page comes off first", () => {
     draft.now = ad({ limit: 5 });
     const { each } = adShare(TEAM as never, 5, 2);
     expect(each).toBeLessThan(2.5);
-    expect(page()).toContain(`For the ad and its landing page together: $${each.toFixed(2)} each`);
+    expect(page(3)).toContain(`For the ad and its landing page together: $${each.toFixed(2)} each`);
   });
   test("with a chat app chosen, names the option that leads back: climbOS", () => {
     const form = (chat: boolean) => renderToStaticMarkup(<AdForm d={ad() as never} set={() => {}} here chat={chat} landing={false} />);
-    expect(form(true)).toContain("To test the landing page too, choose climbOS under When and where.");
-    expect(form(false)).toContain("To test the landing page too, choose climbOS servers under When and where.");
+    expect(form(true)).toContain("To test the landing page too, choose climbOS under When and where in step 3.");
+    expect(form(false)).toContain("To test the landing page too, choose climbOS servers under When and where in step 3.");
   });
   test("shows off, and says where to go, with This Mac chosen, whatever the groups", () => {
     Object.assign(at, { mac: true, info: { ads: true } });
     for (const sets of [["built-in"], ["built-in", "us-shoppers"]]) {
       draft.now = ad({ place: "mac", set: "built-in", sets });
-      const out = page();
+      const out = page() + page(3);
       expect(landingSwitch(out)).toContain('aria-checked="false"');
       expect(out).not.toContain("Estimate for both");
       expect(out).toContain("climbOS servers");
-      expect(out).toContain(sets.length > 1 ? "Turn this on to use climbOS servers and one group." : "To test the landing page too, choose climbOS servers under When and where.");
+      expect(out).toContain(sets.length > 1 ? "Turn this on to use climbOS servers and one group." : "To test the landing page too, choose climbOS servers under When and where in step 3.");
     }
   });
 });
 
 describe("several audiences", () => {
-  const two = (counts: Record<string, number>) => { draft.now = { ...blank(), address: "https://shop.com", sets: ["built-in", "us-shoppers"], count: 5, counts, limit: 10 }; return page(); };
+  const two = (counts: Record<string, number>) => { draft.now = { ...blank(), address: "https://shop.com", sets: ["built-in", "us-shoppers"], count: 5, counts, limit: 10 }; return page(3); };
   test("show what each may spend: one amount when alike, else the smallest and the largest by size", async () => {
     const { audienceShares } = await import("@/lib/ad-limits"), [large, small] = audienceShares(TEAM.use as never, 10, [40, 5]);
     expect(two({})).toContain("For all audiences together: $5.00 each");
@@ -84,21 +86,21 @@ describe("a social ad, a post, banners, a profile and a prototype", () => {
   const pic = (key: string) => ({ key, name: `${key}.png`, mime: "image/png", size: 9, progress: 1, id: key, pixels: [300, 250] as [number, number] });
   const social = (more: object = {}) => ({ ...pickType(blank(), "socialAd"), address: "larkfield.example", subject: { type: "socialAd" as const, title: "", text: "Dry feet", files: [pic("a")], fields: { feed: "photo", finalUrl: "larkfield.example" } }, ...more });
   const other = { type: "socialAd" as const, title: "", text: "Warm feet", files: [pic("b")], fields: {} };
-  test("each shows its own form, and says why Start waits under the header too", () => {
+  test("each shows its own form, and says why Start waits beside it", () => {
     for (const [type, label, why] of [["socialAd", "Where people see it", "Choose where people see it."], ["socialPost", "Where people see it", "Choose where people see it."], ["banner", "Banners", "Add 1 to 6 banners."], ["profile", "Where the profile is", "Type the name on the profile."], ["prototype", "Screens", "Upload the screens or give a share link."]] as const) {
       draft.now = pickType(blank(), type);
       const out = page();
       expect(out, type).toContain(`aria-label="${label}"`);
-      expect(narrow(out), type).toContain(why);
+      expect(beside(out), type).toContain(why);
     }
   });
   test("versions are costed together, run on climbOS servers and switch Confirm findings off", () => {
     Object.assign(at, { mac: true, info: { social: true, confirm: true } });
     draft.now = social({ place: "mac" }) as never;
-    expect(page()).toContain("This Mac");
+    expect(page(3)).toContain("This Mac");
     draft.now = social({ place: "mac", confirm: true, versions: [other], sets: ["built-in", "us-shoppers"], limit: 5 }) as never;
     opened.options = true;
-    const out = page();
+    const out = page(3);
     opened.options = null;
     expect(out).toContain("Start 2 tests");
     expect(out).toContain("Estimate for all 2 versions");
@@ -112,23 +114,23 @@ describe("a social ad, a post, banners, a profile and a prototype", () => {
   test("a vertical video feed plays on phones, whatever was chosen", () => {
     const d = social({ devices: "desktop" });
     draft.now = { ...d, subject: { ...d.subject, fields: { ...d.subject.fields, feed: "video" } } } as never;
-    expect(page()).toContain("A vertical video feed is only on phones.");
+    expect(page(2)).toContain("A vertical video feed is only on phones.");
   });
 });
 
 describe("documents and job posts", () => {
   const job = (more: object = {}) => ({ ...pickType(blank(), "jobPost"), address: "larkfield.example", subject: { type: "jobPost" as const, title: "Baker", text: "Bake", files: [], fields: { company: "Larkfield" } }, ...more });
-  test("each shows its own form, and says why Start waits under the header too", () => {
+  test("each shows its own form, and says why Start waits beside it", () => {
     for (const [type, label, why, does] of [["deck", "The deck", "Upload the deck as a PDF or a PowerPoint file.", "flip through your deck"], ["proposal", "How you add it", "Add a file or paste the text.", "read your proposal"], ["onePager", "What kind of document it is", "Add a file or paste the text.", "skim your one-pager"], ["pressRelease", "Subject line", "Add the subject line.", "find your press release in their inbox"], ["jobPost", "Job title", "Type the job’s title.", "find your job post on a job site"]] as const) {
       draft.now = pickType(blank(), type);
       const out = page();
       expect(out, type).toContain(`aria-label="${label}"`);
-      expect(narrow(out), type).toContain(why);
+      expect(beside(out), type).toContain(why);
       expect(out, type).toContain(does);
     }
   });
   test("a deck's estimate follows its longer visits, with its second group's", () => {
-    const usual = { ...TEAM.use }, shown = (out: string) => Number(out.match(/leading-tight">About \$([\d.]+)/)![1]);
+    const usual = { ...TEAM.use }, shown = (out: string) => Number(out.match(/font-semibold tabular-nums">About \$([\d.]+)/)![1]);
     for (const k of Object.keys(TEAM.use)) TEAM.use[k] = "claude-opus-5-5";
     try {
       const at = (type: string, confirm: boolean) => { draft.now = { ...pickType(blank(), type as never), kind: "quick", confirm }; return shown(page()); };
@@ -138,7 +140,7 @@ describe("documents and job posts", () => {
     } finally { Object.assign(TEAM.use, usual); }
   });
   test("a job post's estimate and its shares make room for writing the other posts", () => {
-    const shown = (out: string) => Number(out.match(/leading-tight">About \$([\d.]+)/)![1]);
+    const shown = (out: string) => Number(out.match(/font-semibold tabular-nums">About \$([\d.]+)/)![1]);
     // A dearer writer, so its one call shows in cents.
     const usual = TEAM.use.prepare;
     TEAM.use.prepare = "claude-opus-5-6";
@@ -151,13 +153,13 @@ describe("documents and job posts", () => {
       expect(post - release).toBeCloseTo(writing, 1);
       draft.now = job({ sets: ["built-in", "us-professionals"], limit: 5 });
       const { each } = adShare(TEAM as never, 5, 2, writing);
-      expect(page()).toContain(`For all audiences together: $${each.toFixed(2)} each`);
+      expect(page(3)).toContain(`For all audiences together: $${each.toFixed(2)} each`);
       // Posts from an earlier test cost nothing.
       const again = { subject: { ...job().subject, fields: { company: "Larkfield", boardOf: "r1" } } };
       draft.now = job({ ...again, kind: "quick" });
       expect(shown(page())).toBe(release);
       draft.now = job({ ...again, sets: ["built-in", "us-professionals"], limit: 5 });
-      expect(page()).toContain("For all audiences together: $2.50 each");
+      expect(page(3)).toContain("For all audiences together: $2.50 each");
     } finally { TEAM.use.prepare = usual; }
   });
   test("a start says what it is waiting for", () => {
@@ -172,11 +174,11 @@ describe("documents and job posts", () => {
   });
   test("a press release suggests the group of journalists until it is chosen", () => {
     draft.now = pickType(blank(), "pressRelease");
-    expect(page()).toContain("Use Journalists and editors");
+    expect(page(2)).toContain("Use Journalists and editors");
     draft.now = { ...draft.now, set: "journalists" };
-    expect(page()).not.toContain("Use Journalists and editors");
+    expect(page(2)).not.toContain("Use Journalists and editors");
     draft.now = pickType(blank(), "newsletter");
-    expect(page()).not.toContain("Use Journalists and editors");
+    expect(page(2)).not.toContain("Use Journalists and editors");
   });
 });
 
@@ -187,7 +189,7 @@ describe("people who use a screen reader, on this Mac", () => {
   beforeEach(() => { Object.assign(at, { mac: true, info: { version: "1.7.4", pages: true, docs: true }, sets: [{ id: "g1", name: "Listeners", about: "", people: JSON.stringify(people) }] }); });
   test("an older app can't be chosen for them, and says so; the test goes to climbOS servers", () => {
     draft.now = site();
-    const out = page();
+    const out = page(3);
     expect(out).toContain(LINE);
     expect(runsOn(out)).toMatch(/ disabled=""| data-disabled/);
     expect(out).not.toContain("Now, on this Mac");
@@ -195,26 +197,29 @@ describe("people who use a screen reader, on this Mac", () => {
   test("one that says it plays them is offered as always", () => {
     Object.assign(at, { info: { version: "1.8.0", screenReader: true } });
     draft.now = site();
-    const out = page();
+    const out = page(3);
     expect(out).not.toContain(LINE);
     expect(runsOn(out)).not.toMatch(/ disabled=""| data-disabled/);
     expect(out).toContain("Now, on this Mac");
   });
   test("an older app still plays everyone else, also when only someone past the chosen number uses one", () => {
     draft.now = site({ set: "built-in" });
-    expect(page()).not.toContain(LINE);
+    expect(page(3)).not.toContain(LINE);
     draft.now = site({ count: 1 });
-    expect(page()).not.toContain(LINE);
+    expect(page(3)).not.toContain(LINE);
   });
 });
 
 describe("a short form", () => {
-  test("asks for the address right after the common types, and keeps the rest under More options", () => {
+  test("asks for the address first, then the type and the kind of test, and keeps the rest for later steps", () => {
     draft.now = blank();
     const out = page(), at = (x: string) => { const i = out.indexOf(x); expect(i, x).toBeGreaterThan(-1); return i; };
-    expect(at("Show all")).toBeLessThan(at('aria-label="Website"'));
-    expect(at('aria-label="Website"')).toBeLessThan(at("Kind of test"));
-    for (const x of [">Prototype<", "Trial conditions", "Visit while signed in", 'aria-label="Pages to check"']) expect(out).not.toContain(x);
+    expect(at('aria-label="Website"')).toBeLessThan(at("Show all"));
+    expect(at("Show all")).toBeLessThan(at("Kind of test"));
+    for (const x of [">Prototype<", 'aria-label="Who visits"', 'aria-label="Repeat"']) expect(out).not.toContain(x);
+    // Rare options wait behind More options, which names what is in it.
+    for (const x of ['aria-label="Trial conditions"', 'aria-label="Visit while signed in"', 'aria-label="Pages to check"']) expect(out + page(2) + page(3)).not.toContain(x);
+    expect(page(3)).toContain("pages to check, sign-in, trial conditions");
   });
   test("a type outside the common ones is shown first when it is in use", () => {
     draft.now = pickType(blank(), "prototype") as never;
@@ -222,9 +227,19 @@ describe("a short form", () => {
   });
   test("a closed list names what was changed, and one that matters opens itself", () => {
     draft.now = { ...blank(), ownLanguage: true, pages: 25 };
-    expect(page()).toContain("Changed: their own language, up to 25 pages");
+    expect(page(3)).toContain("Changed: up to 25 pages");
+    expect(page(3)).toContain("They think in their own language");
     draft.now = { ...blank(), signedIn: true };
-    expect(page()).toContain('aria-label="Visit while signed in"');
+    expect(page(3)).toContain('aria-label="Visit while signed in"');
     draft.now = blank();
   });
+});
+
+test("a viewer is told why there is no test to start here, and where the reports are", () => {
+  at.role = "viewer"; draft.now = { ...blank(), address: "https://shop.com" };
+  const out = page();
+  expect(out).toContain("You can read this team’s reports");
+  expect(out).toContain("Ask an admin to make you a member.");
+  expect(out).toContain('href="/app"');
+  expect(out).not.toMatch(/Start test|aria-label="Website"/);
 });

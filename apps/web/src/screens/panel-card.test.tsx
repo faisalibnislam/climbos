@@ -4,8 +4,8 @@ import { renderToStaticMarkup } from "react-dom/server";
 import type { Interview, Run, Visit } from "@climbos/engine";
 
 const TEAM = vi.hoisted(() => ({ defaults: { spendLimit: 20_000_000, visitorCount: 5, parallel: 2 }, use: Object.fromEntries(["visitors", "report", "prepare", "situations", "check"].map((k) => [k, "claude-haiku-5-5"])), models: false, pays: "credit" }));
-const at = vi.hoisted(() => ({ role: "member", mac: false, info: null as unknown, error: null as string | null, answers: {} as Record<string, unknown>, asked: [] as { fn: string; args: unknown }[] }));
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push: () => {} }), useSearchParams: () => new URLSearchParams(), usePathname: () => "/app" }));
+const at = vi.hoisted(() => ({ q: "", role: "member", mac: false, info: null as unknown, error: null as string | null, answers: {} as Record<string, unknown>, asked: [] as { fn: string; args: unknown }[] }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push: () => {} }), useSearchParams: () => new URLSearchParams(at.q), usePathname: () => "/app" }));
 vi.mock("@/lib/mac", async (original) => ({ ...(await original<object>()), useMac: () => at.mac, useMacInfo: () => at.info, useMacSignIns: () => ({ hosts: [], again: () => {} }) }));
 vi.mock("@/lib/call", async (original) => ({
   ...(await original<object>()),
@@ -16,7 +16,7 @@ vi.mock("./app", async (original) => ({ ...(await original<object>()), useApp: (
 // Dialogs draw in a portal, which a static render leaves out.
 vi.mock("@/ui/kit", async (original) => ({ ...(await original<object>()), Sheet: ({ title, children, footer }: { title: string; children: React.ReactNode; footer: React.ReactNode }) => <form aria-label={title}>{children}{footer}</form> }));
 
-const { blank, draft } = await import("./app"), { pickType } = await import("./new-test-types"), { NewTest } = await import("./new-test"), { CreatePanel, PanelChange, ProjectPanel } = await import("./panel-card");
+const { blank, draft } = await import("./app"), { opened, pickType } = await import("./new-test-types"), { NewTest } = await import("./new-test"), { CreatePanel, PanelChange, ProjectPanel } = await import("./panel-card");
 const example = (await import("@climbos/engine/shared/examples.json", { with: { type: "json" } })).default as unknown as { run: Run };
 const text = (html: string) => html.replace(/<style>.*?<\/style>/gs, "").replace(/<!-- -->/g, "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
 const PANEL = { id: "p1", name: "Regulars", size: 20, at: Date.UTC(new Date().getUTCFullYear(), 11, 2, 12), tests: 3, last: 1, more: false };
@@ -61,13 +61,14 @@ describe("the panel on a website’s page", () => {
 });
 
 describe("New test", () => {
-  const page = () => renderToStaticMarkup(<NewTest />), mine = (more: object = {}) => ({ ...blank(), address: `https://${HOST}`, ...more });
+  // Who takes part is the second step; the kinds of test are the first, and Confirm findings is under More options of the third.
+  const page = (step = 2) => { at.q = `step=${step}`; return renderToStaticMarkup(<NewTest />); }, mine = (more: object = {}) => ({ ...blank(), address: `https://${HOST}`, ...more });
   test("asks who tests it only when the website has a panel", () => {
     draft.now = mine();
     expect(page()).not.toContain("Who tests it");
     at.answers["panels.ofHost"] = PANEL;
     expect(page()).toContain("Who tests it");
-    expect(page()).toContain("Quick check");
+    expect(page(1)).toContain("Quick check");
     draft.now = mine({ address: "https://never-tested.example" });
     expect(page()).not.toContain("Who tests it");
   });
@@ -75,7 +76,9 @@ describe("New test", () => {
     at.answers["panels.ofHost"] = PANEL; draft.now = mine({ panel: "p1" });
     const out = page(), s = text(out);
     expect(s).toContain(`The 20 people of Regulars. They remember the earlier tests of ${HOST}.`);
-    expect(out).not.toMatch(/Quick check|aria-label="Who visits"|aria-label="Number of visitors"|aria-label="Confirm findings"/);
+    opened.options = true;
+    expect(out + page(1) + page(3)).not.toMatch(/Quick check|aria-label="Who visits"|aria-label="Number of visitors"|aria-label="Confirm findings"/);
+    opened.options = null;
     expect(s).toContain("20 from Regulars");
     expect(s).not.toContain("know what is being tested");
     at.answers["panels.ofHost"] = { ...PANEL, tests: 0, last: null };

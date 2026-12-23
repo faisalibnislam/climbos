@@ -14,12 +14,14 @@ import { emailsOf, moreWhy } from "@/lib/more-draft";
 import { playsOn } from "@/lib/social-draft";
 import { edited } from "@/lib/templates";
 import { addFiles, removeFile, retryFile } from "@/lib/uploads";
-import { Button, Card, cx, Field, Icon, Notice, NumberField, Pad, PageHeader, Row, Scroll, Segmented, Select, Switch } from "@/ui/kit";
+import { Button, Card, cx, Field, Icon, Notice, NumberField, Pad, Row, Segmented, Select, Switch } from "@/ui/kit";
 import { draft, useApp, type Draft, type DraftSubject } from "./app";
+import { HillScene, HillText, HillTitle, Sign } from "@/ui/hill";
 import { AdForm, adWhy, StartState } from "./new-test-ad";
 import { SeriesForm } from "./new-test-kinds";
 import { Website, type FormProps } from "./new-test-parts";
 import { SocialForm, socialWhy } from "./new-test-social";
+import { Chosen, StepBar, type Line } from "./new-test-steps";
 import { afterStart, pickType, subjectStart, TypeChooser } from "./new-test-types";
 import { useSets } from "./sets";
 import { noteStart } from "./start-note";
@@ -28,7 +30,7 @@ import { Glance } from "./visitors";
 type AdType = "searchAd" | "socialAd";
 type PartDraft = Draft & { subject: DraftSubject };
 const ADS: { id: AdType; title: string }[] = [{ id: "searchAd", title: "Search ad" }, { id: "socialAd", title: "Social ad" }];
-const COUNTS = [10, 15, 25, 50], CUSTOM = -1, WIDE = "max-w-[1120px]", DOING = "Checking the ad, the page and the emails. This can take half a minute.";
+const COUNTS = [10, 15, 25, 50], CUSTOM = -1, FORM = "campaign", TOPS = [0.72, 0.56, 0.4], DOING = "Checking the ad, the page and the emails. This can take half a minute.";
 
 /** The draft with the campaign's form shown, and which kind of ad it has. */
 export function asCampaign(d: Draft, ad: AdType = d.campaign?.ad ?? (d.type === "socialAd" ? "socialAd" : "searchAd")): Draft {
@@ -54,7 +56,7 @@ export function CampaignEntry({ on, why, onChoose }: { on: boolean; why?: string
   );
 }
 /** Why the entry waits where a test would play on this Mac or in a chat app. */
-export const ELSEWHERE = { mac: `${SERVERS} Choose climbOS servers under When and where.`, chat: `${SERVERS} Choose climbOS as the AI under When and where.` };
+export const ELSEWHERE = { mac: `${SERVERS} Choose climbOS servers under When and where in step 3.`, chat: `${SERVERS} Choose climbOS as the AI under When and where in step 3.` };
 
 const Part = ({ n, name, note, children }: { n: number; name: string; note?: string; children: React.ReactNode }) => (
   <section aria-labelledby={`campaign-${n}`} className="flex flex-col gap-5 border-t border-line pt-6">
@@ -111,16 +113,18 @@ export function CampaignForm({ d, set }: { d: Draft; set: (part: Partial<Draft>)
     noteStart(run, next);
     leave(() => router.push(next));
   });
-  const button = (big: boolean) => <Button kind="primary" size={big ? "large" : undefined} className={big ? "w-full" : "xl:hidden"} icon="play" disabled={busy || held} onClick={() => void start()}>{busy ? "Starting…" : "Start campaign"}</Button>;
-  const state = (className: string) => <StartState busy={busy} error={error} chat={false} doing={DOING} className={className} />;
+  const lines: Line[] = [
+    { name: "The ad", value: social ? "Social ad" : "Search ad" }, { name: "The page", value: opens ? `${hostOf(opens)}${new URL(opens).pathname.replace(/\/$/, "")}` : "Not chosen yet", missing: !opens },
+    { name: "The emails", value: letters ? plural(letters, "email") : "Nothing added yet", missing: !letters }, { name: "People", value: `${count} from ${group.name}` }, { name: "Devices", value: title("devices", plays.devices) },
+  ];
   return (
     <>
-      <PageHeader width={WIDE} title="New test" subtitle="The same people, from the ad to the last email">{button(false)}</PageHeader>
-      {(busy || error) && <div className="shrink-0 px-gutter pt-3 xl:hidden">{state(`mx-auto w-full ${WIDE}`)}</div>}
-      {why && !busy && !error && <div className="shrink-0 px-gutter pt-3 xl:hidden"><p className={`mx-auto w-full text-right text-meta text-fg-2 ${WIDE}`}>{why}</p></div>}
-      <Scroll width={WIDE}>
-        <div className="grid items-start gap-8 xl:grid-cols-[minmax(0,1fr)_300px]">
-          <form className="flex min-w-0 flex-col gap-7" onSubmit={(e) => { e.preventDefault(); if (!held && !busy) void start(); }}>
+      <div className="relative min-h-0 flex-1 overflow-y-auto">
+        <HillScene low label="A whole campaign" tops={TOPS} words={<><HillTitle>Send a whole campaign</HillTitle><HillText>The same people, from the ad to the last email.</HillText></>}>
+          <div aria-hidden className="max-md:hidden">{["The ad", "The page it opens", "The emails that follow"].map((x, n) => <Sign key={x} tops={TOPS} n={n}>{x}</Sign>)}</div>
+        </HillScene>
+          {/* Enter in a field never starts a paid campaign. */}
+          <form id={FORM} className="mx-auto flex w-full max-w-[calc(760px+2*var(--spacing-gutter))] flex-col gap-7 px-gutter pb-12 pt-7" onSubmit={(e) => e.preventDefault()}>
             {broke && <Notice tone="amber" text={me.staff ? "This team has no credit. Give it some in Admin, or choose that climbOS pays." : "This team has no credit left. Ask climbOS for more."}>{me.staff && <Link href="/app/admin" className="font-medium underline underline-offset-2">Open Admin</Link>}</Notice>}
             <section className="flex flex-col gap-2">
               <h2 className="text-section-title">What to test</h2>
@@ -155,29 +159,13 @@ export function CampaignForm({ d, set }: { d: Draft; set: (part: Partial<Draft>)
                   <Field label="Spending limit for all three, in dollars" inputMode="decimal" placeholder="$" maxLength={10} value={c.limit} onChange={(v) => { if (draft.now.campaign) change({ campaign: { ...draft.now.campaign, limit: v } }); }} className="!w-24 text-right tabular-nums" />
                 </Row>
               </Card>
+              <section className="flex flex-col gap-2"><h2 className="text-section-title">What you chose</h2><Chosen lines={lines} onChange={() => {}} /></section>
             </div>
           </form>
-          <aside aria-label="Summary" className="sticky top-0 hidden flex-col gap-3 xl:flex">
-            <div className="rounded-card border border-line-2 bg-surface">
-              <div className="flex items-center gap-2.5 border-b border-line px-4 py-3"><Icon name="bullhorn" size={14} className="text-fg-2" /><span className="font-medium">Whole campaign</span></div>
-              <dl className="grid grid-cols-[88px_minmax(0,1fr)] gap-x-3 gap-y-2 px-4 py-3 text-meta">
-                <dt className="text-fg-2">The ad</dt><dd>{social ? "Social ad" : "Search ad"}</dd>
-                <dt className="text-fg-2">The page</dt><dd className={opens ? "truncate" : "text-fg-2"}>{opens ? `${hostOf(opens)}${new URL(opens).pathname.replace(/\/$/, "")}` : "Not chosen yet"}</dd>
-                <dt className="text-fg-2">The emails</dt><dd className={letters ? undefined : "text-fg-2"}>{letters ? plural(letters, "email") : "Nothing added yet"}</dd>
-                <dt className="text-fg-2">People</dt><dd>{count} from {group.name}</dd>
-                <dt className="text-fg-2">Devices</dt><dd>{title("devices", plays.devices)}</dd>
-              </dl>
-              <div className="border-t border-line px-4 py-3">
-                <p className="text-meta text-fg-2">Estimate for all three</p>
-                <p className="text-[22px] font-semibold tabular-nums leading-tight">{total ? `About ${money(total.likely * DOLLAR)}` : "…"}</p>
-                {total && <p className="mt-0.5 text-meta tabular-nums text-fg-2">At most {money(total.most * DOLLAR)}</p>}
-                {pauses && <p className="mt-0.5 text-meta text-amber">{pauses}</p>}
-              </div>
-              <div className="border-t border-line p-3">{button(true)}{state("mt-2.5")}{why && !busy && <p className="mt-2 text-center text-meta text-fg-2">{why}</p>}</div>
-            </div>
-          </aside>
-        </div>
-      </Scroll>
+      </div>
+      <StepBar form={FORM} price={total ? `About ${money(total.likely * DOLLAR)} for all three` : "…"} warn={pauses !== null} limit={pauses ? "Likely to pause and ask" : total ? `At most ${money(total.most * DOLLAR)}` : ""} reason={why && !busy && !error ? { text: why, step: null } : null}
+        state={(busy || error) && <StartState busy={busy} error={error} chat={false} doing={DOING} className="mb-3" />}
+        start={<Button className="hill-go order-4 !h-11 min-w-0 !px-5 !text-[15px] max-md:flex-1 md:order-none" icon="play" aria-describedby={`${FORM}-why`} disabled={busy || held} onClick={() => void start()}>{busy ? "Starting…" : "Start campaign"}</Button>} />
     </>
   );
 }

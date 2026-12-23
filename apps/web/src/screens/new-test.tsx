@@ -1,14 +1,14 @@
 "use client";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useCallback, useState, useTransition, type ComponentProps } from "react";
+import { useCallback, useEffect, useRef, useState, useTransition, type ComponentProps } from "react";
 import { conditions, confirmPeople, estimate, estimateConfirm, MOST_ASKERS, hostOf, isDocument, isMore, testPeople, ids, isPrivate, model, title, webAddress, type Condition, type Devices, type Mode, likelyVisit } from "@climbos/engine";
 import { quickLimit } from "@/lib/doc-words";
 import { call, refresh, useAct, useData } from "@/lib/call";
 import { firstTime, hourName } from "@/lib/first-time";
 import { about, DOLLAR, money, plural } from "@/lib/format";
 import { askMac, playHere, useMac, useMacInfo, useMacSignIns } from "@/lib/mac";
-import { Button, ButtonLink, Card, cx, Field, Icon, IconButton, NumberField, Pad, PageHeader, Picks, Row, Scroll, Select, Sheet, Switch, TextArea, Tiles, textLink, Notice, Empty, type IconName } from "@/ui/kit";
+import { Button, ButtonLink, Card, cx, Field, Icon, IconButton, NumberField, Pad, Picks, Row, Select, Sheet, Switch, TextArea, Tiles, textLink, Notice, type IconName } from "@/ui/kit";
 import { MOST_AUDIENCES } from "@climbos/cloud/audiences";
 import { colorOf } from "@/lib/study";
 import { blank, confirmDefault, draft, type Draft, type Kind, type Repeat, useApp, spends, VIEWER_NOTE } from "./app";
@@ -39,6 +39,8 @@ import { usePanel, WhoTests } from "./panel-card";
 import { opensPage, playsOn, sceneOf, versionsOf } from "@/lib/social-draft";
 import { addFiles, removeFile, retryFile, useDraftChanges } from "@/lib/uploads";
 import { typeLook, wordsOf } from "@/lib/test-types";
+import { hillButton, hillDark, HillScene, HillText, HillTitle, rising } from "@/ui/hill";
+import { Chosen, Disclosure, StepBar, StepHead, stepOf, StepsHill, type Line, type Reason, type Step } from "./new-test-steps";
 
 const KINDS: { id: Kind; title: string; note: string; icon: IconName }[] = [
   { id: "full", title: "Full test", note: "A graded report with problems, replays and groups", icon: "users" },
@@ -64,22 +66,53 @@ const DOCS: Partial<Record<string, { who: string; does: string; Form: (p: Compon
   jobPost: { who: "Who looks for a job", does: "find your job post on a job site", Form: JobForm },
 };
 const PRESS = "journalists";
-const COUNTS = [5, 10, 15, 25, 50], CUSTOM = -1, WIDE = "max-w-[1120px]";
+const COUNTS = [5, 10, 15, 25, 50], CUSTOM = -1, FORM = "new-test";
 /** Pages the site's own checks may look at. More pages take longer but cost no credit. */
 const PAGE_COUNTS = [5, 10, 25, 50];
 const CONDITIONS = ["", ...Object.keys(conditions)] as (Condition | "")[];
 const DAYS = Array.from({ length: 7 }, (_, n) => new Intl.DateTimeFormat("en", { weekday: "long", timeZone: "UTC" }).format(new Date(Date.UTC(2027, 0, 3 + n)))); // 3 January 2027 is a Sunday
 export function NewTest() {
   const { role } = useApp();
-  if (!spends(role)) return <><PageHeader title="New test" /><Scroll center><Empty icon="eye" title="You can read this team’s reports" text={`${VIEWER_NOTE} Ask an admin to make you a member.`} /></Scroll></>;
+  if (!spends(role)) return (
+    <div className="relative min-h-0 flex-1 overflow-y-auto"><HillScene label="New test" tops={rising(4, 0.86, 0.5)} words={<><HillTitle>You can read this team’s reports</HillTitle><HillText>{VIEWER_NOTE} Ask an admin to make you a member.</HillText><Link href="/app" className={cx(hillButton, hillDark, "mt-4")}>See the websites</Link></>} /></div>
+  );
   return <Starting />;
 }
 function Starting() {
   const { team, me } = useApp(), router = useRouter(), q = useSearchParams(), { sets } = useSets(), { data: t } = useData("teams.get", { team }), { data: credit } = useData("credits.balance", { team });
-  const [d, setD] = useState<Draft>(() => { if (q.get("repeat") === "week" && draft.now.repeat === "once") draft.now = { ...draft.now, repeat: "week", campaign: undefined }; const live = q.get("versions"), preview = q.get("with"); if (live && preview) draft.now = fromLink(draft.now, live, preview); draft.now = fromWatch(draft.now, { watch: q.get("watch"), type: q.get("type"), site: q.get("site") }); return draft.now; }), { busy: working, error, setError, act } = useAct();
+  const [d, setD] = useState<Draft>(() => {
+    const live = q.get("versions"), preview = q.get("with"), asked = q.get("repeat") === "week" && draft.now.repeat === "once" ? { ...draft.now, repeat: "week" as const, campaign: undefined } : draft.now;
+    const now = fromWatch(live && preview ? fromLink(asked, live, preview) : asked, { watch: q.get("watch"), type: q.get("type"), site: q.get("site") });
+    // The server draws this page for everyone, so what one person's link asks for is never kept there.
+    if (typeof window !== "undefined") draft.now = now;
+    return now;
+  }), { busy: working, error, setError, act } = useAct();
   // Still busy while the next page opens, so a second press can't start the test twice.
   const [leaving, leave] = useTransition(), busy = working || leaving, go = (to: string) => leave(() => router.push(to));
   const [custom, setCustom] = useState(false), [asked, setAsked] = useState(opened.options), [adjusting, setAdjusting] = useState(false), mcp = useLocalMcp(), [chatApp, setChatApp] = useChatApp(), [byChat, setByChat] = useState(false);
+  // The step is in the address too, so a reload or a link opens the same one. A schedule asked for with its website already there only needs checking.
+  const inUrl = stepOf(q.get("step")), [seen, setSeen] = useState(inUrl), [at, setAt] = useState<{ step: Step; to?: string; n: number }>(() => ({ step: !q.get("step") && q.get("repeat") === "week" && webAddress(d.address) ? 3 : inUrl, n: 0 })), step = at.step;
+  if (inUrl !== seen) { setSeen(inUrl); if (inUrl !== step) setAt((x) => ({ step: inUrl, n: x.n + 1 })); }
+  const box = useRef<HTMLDivElement>(null), body = useRef<HTMLFormElement>(null), [spread, setSpread] = useState(opened.people);
+  /** Opens a step, or one part of it. */
+  const open = (to: Step, part?: string) => {
+    const u = new URL(window.location.href);
+    if (to === 1) u.searchParams.delete("step"); else u.searchParams.set("step", String(to));
+    if (u.href !== window.location.href) window.history.replaceState(null, "", u);
+    if (part === "options") setAsked((opened.options = true));
+    setAt((x) => ({ step: to, to: part, n: x.n + 1 }));
+  };
+  // The keyboard goes where the person went: to the part asked for, or to the step's name with the step in view from its top.
+  useEffect(() => {
+    const find = (part: string) => body.current?.querySelector<HTMLElement>(`[data-at="${part}"] :is(input, textarea, button):not([disabled])`);
+    if (!at.n) { if (at.step === 1) find("address")?.focus({ preventScroll: true }); return; }
+    const part = at.to ? find(at.to) : null;
+    if (part) { part.focus({ preventScroll: true }); part.scrollIntoView({ block: "center" }); return; }
+    body.current?.querySelector<HTMLElement>(`[data-head="${at.step}"]`)?.focus({ preventScroll: true });
+    const top = body.current?.offsetTop ?? 0;
+    // Where the hill would leave little room for the step, the step comes first.
+    box.current?.scrollTo?.({ top: top < box.current.clientHeight / 2 ? 0 : top });
+  }, [at]);
   const set = (part: Partial<Draft>) => { draft.now = { ...draft.now, ...edited(part) }; setD(draft.now); setError(null); };
   // Files keep uploading while the person is elsewhere; the form follows them here.
   useDraftChanges(useCallback(() => setD(draft.now), []));
@@ -136,10 +169,27 @@ function Starting() {
   const byAudience = () => { const all = t ? audienceShares(t.use, limit, counts, { type, emails, writing: writingAhead(type, t, ahead) }) : [Number(eachOf(picked.length))], [low, high] = [Math.min(...all), Math.max(...all)].map((n) => n.toFixed(2)); return low === high ? `For all audiences together: $${low} each` : `For all audiences together, shared by size: $${low} to $${high} each`; };
   const url = webAddress(d.address), macSignIns = useMacSignIns(), local = url !== null && isPrivate(url) && !here, broke = credit !== undefined && !own && credit.balance <= 0 && !chat;
   const credits = useMoreCredit(broke && !me.staff);
-  const host = url ? hostOf(url) : "", { data: kept } = useData("signIns.list", { team }), saved = here ? Boolean(macSignIns.hosts?.includes(host)) : Boolean(kept?.some((k) => k.host === host)), needs = !two && !page && d.signedIn && !saved && !chat, subject = subjectWhy(d, type === "aiAnswer" ? Math.max(...counts) + (confirm ? 3 : 0) : Math.min(...counts)) ?? translatedWhy(d, picked), held = !url || local || needs || asking || subject !== null || (chat !== null && unheard !== null) || (two && (!second || isPrivate(second) || second === url)) || (typed.length > 0 && extraWrong) || site.waits || (!page && d.mode === "task" && !d.task.trim()), [signing, setSigning] = useState(false);
-  const why = subject ? subject : asking ? "Checking what this Mac can play." : chat && unheard ? unheard : !url ? "Type the website’s address." : local ? "That address isn’t open to the internet." : two && !second ? "Type the second address." : two && second && (isPrivate(second) || second === url) ? "Check the second address." : needs ? "Sign in to the website first." : typed.length > 0 && extraWrong ? "Check the competitors’ addresses." : !page && d.mode === "task" && !d.task.trim() ? "Type the task for visitors." : site.waits ? site.lost ?? "Looking up the panel." : broke && !scheduled ? "The team has no credit." : null;
+  const host = url ? hostOf(url) : "", { data: kept } = useData("signIns.list", { team }), saved = here ? Boolean(macSignIns.hosts?.includes(host)) : Boolean(kept?.some((k) => k.host === host)), needs = !two && !page && d.signedIn && !saved && !chat, typedWhy = subjectWhy(d, type === "aiAnswer" ? Math.max(...counts) + (confirm ? 3 : 0) : Math.min(...counts)), subject = typedWhy ?? translatedWhy(d, picked), held = !url || local || needs || asking || subject !== null || (chat !== null && unheard !== null) || (two && (!second || isPrivate(second) || second === url)) || (typed.length > 0 && extraWrong) || site.waits || (!page && d.mode === "task" && !d.task.trim()), [signing, setSigning] = useState(false);
+  // Everything Start waits for, and the step where each is put right. One is said at a time.
+  const reasons = ([
+    subject && { text: subject, ...(typedWhy === null ? { step: 3, at: "options" } : /* Too few people for it, or something in its own form. */ subjectWhy(d) === null ? { step: 2, at: "count" } : { step: 1 }) },
+    asking && { text: "Checking what this Mac can play.", step: null },
+    chat && unheard && { text: unheard, step: 3, at: "when" },
+    !url && { text: "Type the website’s address.", step: 1, at: "address" },
+    local && { text: "That address isn’t open to the internet.", step: 1, at: "address" },
+    two && !second && { text: "Type the second address.", step: 1, at: "other" },
+    second && (isPrivate(second) || second === url) && { text: "Check the second address.", step: 1, at: "other" },
+    needs && { text: "Sign in to the website first.", step: 3, at: "options" },
+    typed.length > 0 && extraWrong && { text: "Check the competitors’ addresses.", step: 1, at: "more" },
+    !page && d.mode === "task" && !d.task.trim() && { text: "Type the task for visitors.", step: 2, at: "task" },
+    site.waits && { text: site.lost ?? "Looking up the panel.", step: site.lost ? 2 : null },
+    broke && !scheduled && { text: "The team has no credit.", step: null },
+  ] as (Reason | false | null)[]).filter((x): x is Reason => Boolean(x)), reason = reasons[0] ?? null, ready = (n: Step) => !reasons.some((x) => x.step === n);
+  /** Next, and Enter in a field. Something left out on this step is shown first, when it is one field; it never starts a test. */
+  const next = () => { const left = reasons.find((x) => x.step === step && x.at); if (left) open(step, left.at); else if (step < 3) open((step + 1) as Step); };
   // What was changed under More options, so a closed list never hides something that shapes the test.
-  const changed = [translated && "a translation", !plays.why && d.devices !== blank().devices && title("devices", d.devices).toLowerCase(), !language && d.ownLanguage && "their own language", confirms && confirm && "findings confirmed", !quick && !page && (d.pages ?? 5) !== 5 && `up to ${d.pages} pages`, !two && !page && d.signedIn && "signed in", d.kind === "full" && !scheduled && !many && !page && d.condition && conditions[d.condition].title.toLowerCase()].filter((x): x is string => Boolean(x));
+  const changed = [translated && "a translation", confirms && confirm && "findings confirmed", !quick && !page && (d.pages ?? 5) !== 5 && `up to ${d.pages} pages`, !two && !page && d.signedIn && "signed in", d.kind === "full" && !scheduled && !many && !page && d.condition && conditions[d.condition].title.toLowerCase()].filter((x): x is string => Boolean(x));
+  const inside = [!two && !page && "a translated page", confirms && "confirming findings", !quick && !page && "pages to check", !two && !page && "sign-in", d.kind === "full" && !scheduled && !many && !page && "trial conditions"].filter((x): x is string => Boolean(x)).join(", "), hasOptions = inside !== "" || compared;
   const optionsOpen = asked ?? Boolean(translated || d.signedIn || d.condition);
   const watch = watchOf(d), { data: watches } = useData("watches.list", watch ? { team } : null), watched = watch && (watches?.find((w) => w.id === watch.id)?.name ?? watch.host);
   const start = () => act(async () => {
@@ -168,50 +218,59 @@ function Starting() {
   const slow = Boolean(serp || scene || docs || more);
   const label = busy ? (scheduled ? "Saving…" : "Starting…") : scheduled ? "Schedule tests" : two ? (sites > 2 ? `Start ${sites} tests` : "Start both tests") : landing ? "Start both tests" : compared ? `Start ${versions} tests` : quick ? "Start quick check" : many ? `Start ${picked.length} tests` : "Start test";
   if (d.campaign) return <CampaignForm d={d} set={set} />;
+  // The words beside Start, on the hill and in the list of what was chosen.
+  const all = two ? (sites > 2 ? ` for all ${sites}` : " for both") : landing ? " for both" : compared ? ` for all ${versions} versions` : many ? " for all audiences" : "", price = chat ? "$0" : `${priced(cost)}${all}${scheduled ? " each time" : ""}`;
+  const who = many ? `${picked.length} audiences, ${allSame ? `${counts[0]} ${words.many} each` : `${counts.reduce((a, b) => a + b, 0)} ${words.many}`}` : `${count} from ${panel ? panel.name : people.name}`, given = page && (page.title.trim() || [page.text.trim() && (scene ? "Text" : "Pasted text"), page.files.length && plural(page.files.length, "file")].filter(Boolean).join(", "));
+  const others2 = [second, ...extras].map((x) => (x ? hostOf(x) : "…")).join(", "), now = repeat === "once" ? (chat ? `Now, with ${chat}` : here ? "Now, on this Mac" : "Now") : REPEATS[repeat as Exclude<Repeat, "once">], hasWhen = !two && (!page || canChat || (mac && (!many || compared)));
+  const told = {
+    1: { answer: page ? given || `${typeLook(page.type).title}, nothing added yet` : url ? (two ? `${host} and ${second ? others2 : "…"}` : host) : "No address yet", done: ready(1) },
+    2: { answer: who, done: ready(2) },
+    3: { answer: scheduled ? `${now}, ${priced(cost).toLowerCase()}` : price, done: reasons.length === 0 },
+  };
+  const lines: Line[] = [
+    { name: "Test", value: page ? `${typeLook(page.type).title}${quick ? ", quick check" : ""}` : KINDS.find((k) => k.id === d.kind)!.title, step: 1, at: "type" },
+    ...(page ? [{ name: "Content", value: given || "Nothing added yet", missing: !given, step: 1 as const }] : []),
+    ...(compared ? [{ name: "Versions", value: `${versions}, compared`, step: 1 as const }] : []),
+    { name: "Website", value: url ? host : "Not chosen yet", missing: !url, step: 1, at: page ? undefined : "address" },
+    ...(two ? [{ name: d.kind === "competitor" ? (typed.length ? "Competitors" : "Competitor") : "Version B", value: second ? others2 : "Not chosen yet", missing: !second, step: 1 as const, at: "other" }] : []),
+    ...(landing ? [{ name: "Then", value: "The landing page, for people who click", step: 1 as const }] : []),
+    { name: many ? "Audiences" : words.Many, value: who, step: 2 },
+    ...(!page ? [{ name: "Told", value: `${title("mode", d.mode)}${d.mode === "task" ? `: ${d.task.trim() || "no task yet"}` : ""}`, missing: d.mode === "task" && !d.task.trim(), step: 2 as const, at: d.mode === "task" ? "task" : "told" }] : []),
+    { name: "Devices", value: title("devices", plays.devices), ...(plays.why ? {} : { step: 2 as const, at: "devices" }) },
+    ...(d.ownLanguage || language ? [{ name: "Language", value: "They think in their own language", ...(language ? {} : { step: 2 as const, at: "language" }) }] : []),
+    { name: "When", value: now, ...(hasWhen ? { step: 3 as const, at: "when" } : {}) },
+  ];
+  const says = serp ? "Simulated searchers meet your ad on a results page and tell you what they think." : looks ? `Simulated ${words.many} ${looks.does} and tell you what they think.` : page ? `Simulated ${words.many} ${inbox ? "find" : "read"} your ${typeLook(page.type).title.toLowerCase()}${inbox ? " in their inbox" : ""} and tell you what they think.` : "Simulated visitors explore your website and tell you what they think.";
   return (
     <>
-      <PageHeader width={WIDE} title="New test" subtitle={serp ? "Simulated searchers meet your ad on a results page and tell you what they think" : looks ? `Simulated ${words.many} ${looks.does} and tell you what they think` : page ? `Simulated ${words.many} ${inbox ? "find" : "read"} your ${typeLook(page.type).title.toLowerCase()}${inbox ? " in their inbox" : ""} and tell you what they think` : "Simulated visitors explore your website and tell you what they think"}>
-        <Button kind="primary" className="xl:hidden" icon={scheduled ? "calendar-clock" : "play"} disabled={busy || held || (broke && !scheduled)} onClick={() => void start()}>{label}</Button>
-      </PageHeader>
-      {/* What a slow start is doing. Under the button, wherever the button is. */}
-      {slow && (busy || error) && <div className="shrink-0 px-gutter pt-3 xl:hidden"><StartState busy={busy} error={error} chat={chat !== null} doing={doing} className={`mx-auto w-full ${WIDE}`} /></div>}
-      {/* Why Start waits. On a wide screen the summary says it under its own button. */}
-      {why && !busy && !error && <div className="shrink-0 px-gutter pt-3 xl:hidden"><p className={`mx-auto w-full text-right text-meta text-fg-2 ${WIDE}`}>{why}</p></div>}
-      {type === "aiAnswer" && <div className="shrink-0 px-gutter pt-3 xl:hidden"><p className={`mx-auto w-full text-meta text-fg-2 ${WIDE}`}>{ANSWER_LINE}</p></div>}
-      <Scroll width={WIDE}>
-        <div className="grid items-start gap-8 xl:grid-cols-[minmax(0,1fr)_300px]">
-        <form className="flex min-w-0 flex-col gap-7" onSubmit={(e) => { e.preventDefault(); if (!held && !busy && (!broke || scheduled)) void start(); }}>
-          {error && !slow && <Notice text={error} />}
+      <div ref={box} className="relative min-h-0 flex-1 overflow-y-auto">
+        <StepsHill step={step} told={told} text={page ? "Add it here. The rest is filled in for you." : two ? "Two addresses are enough. The rest is filled in for you." : "An address is enough. The rest is filled in for you."} onStep={(n) => open(n)} />
+        <form ref={body} id={FORM} className="mx-auto flex w-full max-w-[calc(760px+2*var(--spacing-gutter))] flex-col gap-7 px-gutter pb-12 pt-7" onSubmit={(e) => { e.preventDefault(); /* A dialog's own form isn't this one. */ if (e.target === e.currentTarget) next(); }}>
           {broke && <Notice tone="amber" text={me.staff ? "This team has no credit. Give it some in Admin, or choose that climbOS pays." : `This team has no credit left. ${credits.ask}.`}>{me.staff && <Link href="/app/admin" className="font-medium underline underline-offset-2">Open Admin</Link>}{!me.staff && credits.buys && <ButtonLink size="small" href="/app/settings/credits">Add credit</ButtonLink>}</Notice>}
           {watch && <div className="flex items-center justify-between gap-3 rounded-card border border-line-2 bg-surface px-4 py-2"><p>For your watch on {watched}.</p><IconButton name="xmark" kind="ghost" title="Leave it out of the watch" className="!h-7 !w-7" onClick={() => set({ watch: undefined })} /></div>}
-          <section className="flex flex-col gap-2"><h2 className="text-section-title">What to test</h2><TypeChooser value={page?.type ?? "website"} onChange={(type) => set({ ...pickType(draft.now, type), ...(type !== "website" && !opensPage(type) && !draft.now.address.trim() && lastProject ? { address: `https://${lastProject}` } : {}) })}>
-            <CampaignEntry on={false} why={chat ? ELSEWHERE.chat : onMac ? ELSEWHERE.mac : null} onChoose={() => set(asCampaign(draft.now))} /></TypeChooser></section>
-          {page && serp ? <AdForm d={d} set={set} here={here} chat={chat !== null} landing={landing} /> : looks ? <looks.Form key={type} d={d} set={set} {...(type === "jobPost" ? { chat: chat !== null } : {})} team={team} add={(files, into) => addFiles(team, files, into)} remove={removeFile} retry={(key) => retryFile(team, key)} /> : page ? <SubjectForm d={d} set={set} add={(files) => addFiles(team, files)} remove={removeFile} retry={(key) => retryFile(team, key)} /> : <>
-          <section className="flex flex-col gap-2">
+          {/* The first step stays drawn while another is open: a file or a link being read there goes on. */}
+          <div hidden={step !== 1} className="flex flex-col gap-7">
+            <StepHead step={1} text={says} />
+            {!page && <section data-at="address" className="flex flex-col gap-2">
             <h2 className="text-section-title">{d.kind === "competitor" ? "Your website" : d.kind === "versions" ? "Version A" : "Website"}</h2>
-            <div className="relative"><Icon name="globe" size={15} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-fg-3" /><Field label="Website" inputMode="url" placeholder="example.com" height="h-11" className="!pl-10 text-[15px]" value={d.address} onChange={(address) => set({ address })} autoCapitalize="none" spellCheck={false} /></div>
-            {local ? <p className="text-meta text-amber">That address is only reachable from your own computer or network. {mac && !two && !scheduled ? "To test it, choose This Mac under When and where." : "climbOS can only test websites that are open to the internet."}</p> : <p className="text-meta text-fg-2">Test websites that are yours or that you have permission to test.</p>}
-          </section>
+            <div className="relative"><Icon name="globe" size={16} className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-fg-3" /><Field label="Website" inputMode="url" enterKeyHint="next" placeholder="example.com" height="h-13" className="!pl-11 text-[17px]" value={d.address} onChange={(address) => set({ address })} autoCapitalize="none" spellCheck={false} /></div>
+            {local ? <p className="text-meta text-amber">That address is only reachable from your own computer or network. {mac && !two && !scheduled ? "To test it, choose This Mac under When and where in step 3." : "climbOS can only test websites that are open to the internet."}</p> : <p className="text-meta text-fg-2">Test websites that are yours or that you have permission to test.</p>}
+          </section>}
+          <section data-at="type" className="flex flex-col gap-2"><h2 className="text-section-title">Type of test</h2><TypeChooser value={page?.type ?? "website"} onChange={(type) => set({ ...pickType(draft.now, type), ...(type !== "website" && !opensPage(type) && !draft.now.address.trim() && lastProject ? { address: `https://${lastProject}` } : {}) })}>
+            <CampaignEntry on={false} why={chat ? ELSEWHERE.chat : onMac ? ELSEWHERE.mac : null} onChoose={() => { /* Its own form comes next, so the long list closes. */ opened.types = false; set(asCampaign(draft.now)); }} /></TypeChooser></section>
+          {page && serp ? <AdForm d={d} set={set} here={here} chat={chat !== null} landing={landing} /> : looks ? <looks.Form key={type} d={d} set={set} {...(type === "jobPost" ? { chat: chat !== null } : {})} team={team} add={(files, into) => addFiles(team, files, into)} remove={removeFile} retry={(key) => retryFile(team, key)} /> : page ? <SubjectForm d={d} set={set} add={(files) => addFiles(team, files)} remove={removeFile} retry={(key) => retryFile(team, key)} /> : <>
           <section className="flex flex-col gap-2"><h2 className="text-section-title">Kind of test</h2><Tiles<Kind> label="Kind of test" value={d.kind} onChange={(kind) => set({ kind, limit: null })} options={panel ? KINDS.filter((k) => k.id !== "quick") : KINDS} /></section>
-          {two && <section className="flex flex-col gap-2">
+          {two && <section data-at="other" className="flex flex-col gap-2">
             <h2 className="text-section-title">{d.kind === "competitor" ? "Competitor" : "Version B"}</h2>
             <Field label={d.kind === "competitor" ? "Competitor" : "Version B"} inputMode="url" placeholder={d.kind === "competitor" ? "competitor.com" : "new.example.com"} height="h-11" className="text-[15px]" value={d.other} onChange={(other) => set({ other })} autoCapitalize="none" spellCheck={false} />
-            {d.kind === "competitor" && <MoreCompetitors value={d.more ?? []} onChange={(more) => set({ more })} />}
+            {d.kind === "competitor" && <div data-at="more"><MoreCompetitors value={d.more ?? []} onChange={(more) => set({ more })} /></div>}
             <p className={second && (isPrivate(second) || second === url) ? "text-meta text-amber" : "text-meta text-fg-2"}>{second && isPrivate(second) ? "That address is only reachable from your own computer or network." : second && second === url ? "Type two different addresses." : d.kind === "competitor" ? "Visitors look around like anyone else. They never submit a form or buy." : "Both versions need a public address, such as a preview link from your host."}</p>
           </section>}
-          <section className="flex flex-col gap-2"><h2 className="text-section-title">What visitors are told</h2>
-            <Tiles<Mode> columns={3} label="What visitors are told" value={d.mode} onChange={(mode) => set({ mode })} options={MODES.map((id) => ({ id, title: title("mode", id), note: title("modeHelp", id), icon: MODE_ICONS[id] }))} />
-          </section>
-          {d.mode === "task" && <Card title="Task">
-            <Pad className="flex flex-col gap-3">
-              {d.mode === "task" && <TextArea label="Task" rows={2} maxLength={1000} placeholder="Find out what delivery to Spain costs" value={d.task} onChange={(task) => set({ task })} />}
-              {d.mode === "task" && <div className="flex flex-col gap-2">
-                <p><span className="font-medium">What counts as success</span> <span className="text-fg-2">Optional. climbOS then sees for itself who got there, and doesn’t rely on what visitors say.</span></p>
-                <div className="grid gap-2 sm:grid-cols-2"><Field label="Page they reach" placeholder="Page they reach, such as /delivery" maxLength={500} value={d.goalPage} onChange={(goalPage) => set({ goalPage })} autoCapitalize="none" spellCheck={false} /><Field label="Words on the screen" placeholder="Words on the screen, such as €12" maxLength={200} value={d.goalText} onChange={(goalText) => set({ goalText })} /></div>
-              </div>}
-            </Pad>
-          </Card>}
           </>}
+          {type === "aiAnswer" && <p className="text-meta text-fg-2">{ANSWER_LINE}</p>}
+          </div>
+          {step === 2 && <>
+          <StepHead step={2} text={page ? `The ${words.many} who take part.` : "The people who visit, and what they are told."} />
           <Card title={words.Many} note={quick ? "Three people who know technology poorly, fairly well and well. They find the obvious problems and miss others." : undefined}>
             {(site.panel || site.gone || site.lost) && <WhoTests panel={site.panel} gone={site.gone} lost={site.lost} on={panel !== null} why={panelWhy} host={host} type={type} onChange={(on) => set(on ? { panel: site.panel!.id, ...(quick ? { kind: "full" as const, limit: null } : {}) } : { panel: undefined })} />}
             {!panel && <><Row title={serp ? "Who searches" : looks ? looks.who : page ? "Who reads" : "Who visits"} note={landing ? "An ad and its landing page use one group." : compared ? "Every version meets the same group." : single ? "Quick checks and comparisons use one group." : "Tick several groups to test each as its own audience."}>
@@ -225,9 +284,35 @@ function Starting() {
               <p className="text-meta text-fg-2">Each audience gets its own report, and a combined report puts them side by side.</p>
             </Pad> : !quick && <Pad><Glance set={people} /></Pad>}
 </>}
-            {!quick && !panel && most > 0 && <Row title={many ? `${words.Many} per audience` : `Number of ${words.many}`} note={peopleNote(d) ?? (many ? "The same for each, unless you adjust one" : `Up to ${most} in this group`)}>{(custom || !COUNTS.includes(count)) && <NumberField label="Number of visitors" min={1} max={most} value={count} onChange={(n) => set({ count: n })} />}<Select label="Number of visitors" value={custom || !COUNTS.includes(count) ? CUSTOM : count} options={[...COUNTS.filter((n) => n <= most), CUSTOM]} title={(n) => (n === CUSTOM ? "Custom" : String(n))} onChange={(n) => { setCustom(n === CUSTOM); if (n !== CUSTOM) set({ count: n }); }} /></Row>}
+            {!quick && !panel && most > 0 && <div data-at="count"><Row title={many ? `${words.Many} per audience` : `Number of ${words.many}`} note={peopleNote(d) ?? (many ? "The same for each, unless you adjust one" : `Up to ${most} in this group`)}>{(custom || !COUNTS.includes(count)) && <NumberField label="Number of visitors" min={1} max={most} value={count} onChange={(n) => set({ count: n })} />}<Select label="Number of visitors" value={custom || !COUNTS.includes(count) ? CUSTOM : count} options={[...COUNTS.filter((n) => n <= most), CUSTOM]} title={(n) => (n === CUSTOM ? "Custom" : String(n))} onChange={(n) => { setCustom(n === CUSTOM); if (n !== CUSTOM) set({ count: n }); }} /></Row></div>}
           </Card>
-          {!two && (!page || canChat || (mac && (!many || compared))) && <Card title="When and where" note={here ? "This Mac can also reach websites that run on it or on your network. Keep it awake until the test is done." : repeat === "update" ? "climbOS looks at the page once a day. On the Schedules page you get an address your host can call after each update." : undefined}>
+          {!page && <>
+          <section data-at="told" className="flex flex-col gap-2"><h2 className="text-section-title">What visitors are told</h2>
+            <Tiles<Mode> columns={3} label="What visitors are told" value={d.mode} onChange={(mode) => set({ mode })} options={MODES.map((id) => ({ id, title: title("mode", id), note: title("modeHelp", id), icon: MODE_ICONS[id] }))} />
+          </section>
+          {d.mode === "task" && <div data-at="task"><Card title="Task">
+            <Pad className="flex flex-col gap-3">
+              {d.mode === "task" && <TextArea label="Task" rows={2} maxLength={1000} placeholder="Find out what delivery to Spain costs" value={d.task} onChange={(task) => set({ task })} />}
+              {d.mode === "task" && <div className="flex flex-col gap-2">
+                <p><span className="font-medium">What counts as success</span> <span className="text-fg-2">Optional. climbOS then sees for itself who got there, and doesn’t rely on what visitors say.</span></p>
+                <div className="grid gap-2 sm:grid-cols-2"><Field label="Page they reach" placeholder="Page they reach, such as /delivery" maxLength={500} value={d.goalPage} onChange={(goalPage) => set({ goalPage })} autoCapitalize="none" spellCheck={false} /><Field label="Words on the screen" placeholder="Words on the screen, such as €12" maxLength={200} value={d.goalText} onChange={(goalText) => set({ goalText })} /></div>
+              </div>}
+            </Pad>
+          </Card></div>}
+          </>}
+          <Card title="Devices and language">
+            <div data-at="devices"><Row title="Devices" note={plays.why}>{plays.why ? <span className="text-fg-2">{title("devices", plays.devices)}</span> : <Select label="Devices" value={d.devices} options={ids<Devices>("devices")} title={(id) => title("devices", id)} onChange={(devices) => set({ devices })} />}</Row></div>
+            <div data-at="language"><Row title="Think in their own language" note={page ? `${words.Many} who grew up with another language think in it. Reports stay in English.` : "Visitors who grew up with another language think in it, and get your site in it if it has one. Reports stay in English."}><Switch label="Think in their own language" on={d.ownLanguage || Boolean(language)} disabled={Boolean(language)} onChange={(ownLanguage) => set({ ownLanguage })} /></Row></div>
+          </Card>
+          {!panel && <section className="flex flex-col gap-2">
+            <Disclosure title={`More about the ${words.many}`} note="Their ages, countries, devices and skill" open={spread} onToggle={() => setSpread((opened.people = !spread))} />
+            {spread && <div className="rounded-card border border-line-2 bg-surface px-4"><SpreadCard people={using} devices={plays.devices} fixed={Boolean(plays.why)} audiences={many ? picked.length : undefined} words={words} /></div>}
+          </section>}
+          </>}
+          {step === 3 && <>
+          <StepHead step={3} text={scheduled ? "Read it through, then schedule it." : "Read it through, then start."} />
+          <section className="flex flex-col gap-2"><Chosen lines={lines} onChange={open} />{type === "aiAnswer" && <p className="text-meta text-fg-2">{ANSWER_LINE}</p>}</section>
+          {hasWhen && <div data-at="when"><Card title="When and where" note={here ? "This Mac can also reach websites that run on it or on your network. Keep it awake until the test is done." : repeat === "update" ? "climbOS looks at the page once a day. On the Schedules page you get an address your host can call after each update." : undefined}>
             {!two && !page && <Row title="Repeat"><Select label="Repeat" value={repeat} options={["once", "week", "month", "update"] as Repeat[]} title={(r) => (r === "once" ? "Only once" : REPEATS[r])} onChange={(r) => set({ repeat: r, day: 1 })} /></Row>}
             {canChat && <Row title="AI" note={chat ? `${chat} plays every visitor on your own plan. No credit is used.${unheard ? ` ${unheard}` : ""}` : undefined}><RunOn label="AI" value={chat} onChange={(app) => { setByChat(app !== null); if (app) setChatApp(app); }} /></Row>}
             {chat && <div className="px-4 pb-3"><p className="pb-2 text-meta text-fg-2">After you press Start, paste this into {chat}:</p><ChatPrompt app={chat} />{!mcp?.seen && <p className="pt-2 text-meta text-amber">No chat app has called climbOS yet. <Link href="/app/settings/connections" className={textLink}>Connect {chat} and test the connection</Link> first.</p>}</div>}
@@ -238,74 +323,35 @@ function Starting() {
               <Select label="Day" value={d.day} options={repeat === "week" ? [1, 2, 3, 4, 5, 6, 0] : Array.from({ length: 31 }, (_, n) => n + 1)} title={(n) => (repeat === "week" ? DAYS[n]! : `Day ${n}`)} onChange={(day) => set({ day })} /><Select label="Hour" value={d.hour} options={Array.from({ length: 24 }, (_, n) => n)} title={hourName} onChange={(hour) => set({ hour })} />
             </Row>}
             {scheduled && <Row title="Email me when the grade drops by"><NumberField label="Points the grade drops" min={1} max={50} value={d.drop} onChange={(drop) => set({ drop })} /><span className="text-fg-2">points</span></Row>}
-          </Card>}
-          <section className="flex flex-col gap-2">
-            <button type="button" aria-expanded={optionsOpen} onClick={() => setAsked((opened.options = !optionsOpen))} className="flex items-center gap-3 rounded-card border border-line-2 bg-surface px-4 py-2.5 text-left hover:bg-surface-2">
-              <span className="min-w-0 flex-1"><span className="block font-medium">More options</span><span className="block text-meta text-fg-2">{changed.length ? `Changed: ${changed.join(", ")}` : plays.why ?? `Devices, language${confirms ? ", confirming findings" : ""}${page ? "" : ", pages to check, sign-in"}`}</span></span>
-              <Icon name="chevron-right" size={12} className={cx("text-fg-2 transition-transform duration-150", optionsOpen && "rotate-90")} />
-            </button>
-          </section>
-          {optionsOpen && <>
-          {!two && !page && <TranslatedSection d={d} set={set} groups={single ? whole.slice(0, 1) : whole} team={team} use={t?.use} credit={!real} />}
-          <Card title={`More about the ${words.many}`}>
-            {!panel && <Pad><SpreadCard people={using} devices={plays.devices} fixed={Boolean(plays.why)} audiences={many ? picked.length : undefined} words={words} /></Pad>}
-            <Row title="Devices" note={plays.why}>{plays.why ? <span className="text-fg-2">{title("devices", plays.devices)}</span> : <Select label="Devices" value={d.devices} options={ids<Devices>("devices")} title={(id) => title("devices", id)} onChange={(devices) => set({ devices })} />}</Row>
-            <Row title="Think in their own language" note={page ? `${words.Many} who grew up with another language think in it. Reports stay in English.` : "Visitors who grew up with another language think in it, and get your site in it if it has one. Reports stay in English."}><Switch label="Think in their own language" on={d.ownLanguage || Boolean(language)} disabled={Boolean(language)} onChange={(ownLanguage) => set({ ownLanguage })} /></Row>
-            {confirms && <Row title="Confirm findings" note={confirmNote(t ? extra * (real ? 1 : 1.5) : null)}><Switch label="Confirm findings" on={confirm} onChange={(on) => set({ confirm: on })} /></Row>}
-            {compared && <Row title="Confirm findings" note="Not with a comparison of versions."><Switch label="Confirm findings" on={false} disabled onChange={() => {}} /></Row>}
-            {!quick && !page && <Row title="Pages to check" note={(d.pages ?? 5) > 5 ? "Speed, accessibility and links on more of the site. Respects robots.txt." : "Speed, accessibility and links on the home page and its menu."}><Select label="Pages to check" value={d.pages ?? 5} options={PAGE_COUNTS} title={(n) => (n === 5 ? "5 (usual)" : `Up to ${n}`)} onChange={(pages) => set({ pages })} /></Row>}
-          </Card>
-          {!two && !page && <Card note={d.signedIn && "Use a test account if you can. Visitors act inside this account, and what it shows goes to Anthropic in screenshots. climbOS stops buttons and requests that would change the account, but a website can work in ways it doesn’t recognize."}>
-            {!chat && <Row title="Visit while signed in"><Switch label="Visit while signed in" on={d.signedIn} onChange={(signedIn) => set({ signedIn })} /></Row>}
-            {d.signedIn && !chat && (url && !local ? <Row title={host}><span className="text-fg-2">{saved ? "Sign-in saved" : "Not signed in"}</span><Button disabled={busy} onClick={() => (here ? void act(async () => { if (await askMac("signIn", { url: url!, host })) macSignIns.again(); }) : setSigning(true))}>{saved ? "Sign in again…" : "Sign in…"}</Button></Row> : <Row title={<span className="text-fg-2">Enter the website first.</span>} />)}
-          </Card>}
-          {d.kind === "full" && !scheduled && !many && !page && <Card title="Trial conditions" note="Experimental. They show problems an ordinary visit hides. Such a test gets no grade and isn’t compared with others.">
-            <Row title="Make it harder" note={d.condition ? conditions[d.condition].plans : "Visitors browse as usual."}><Select label="Trial conditions" value={d.condition} options={CONDITIONS} title={(id) => (id ? conditions[id].title : "None")} onChange={(condition) => set({ condition })} /></Row>
-          </Card>}
-          </>}
+          </Card></div>}
           {chat ? <Card title="Cost"><Row title="Estimate"><span className="text-fg-2">$0, on your {chat} plan</span></Row></Card> : <Card title="Cost" note={t && <>{t.pays === "key" ? "Anthropic charges your own API key." : t.pays === "climbos" ? "climbOS pays for this test. This is what Anthropic charges for it." : real ? "This is what Anthropic charges. The team’s credit pays 1.5 times as much, and the limit above counts credit." : "Tests use your team’s credit. You pay for what the test used, not the estimate."}{t.models && <> Visitors play on {model(t.use.visitors).title}; change that in <Link href="/app/settings/testing" className={textLink}>Settings</Link>.</>}</>}>
             {landing && <><Row title="The ad"><span className="tabular-nums text-fg-2">{priced(side)}</span></Row><Row title="The landing page" note="Less when fewer people click"><span className="tabular-nums text-fg-2">{side === null ? "…" : `Up to ${quick ? money(side * DOLLAR) : side < 1 ? "$1" : `$${Math.round(side)}`}`}</span></Row></>}
             <Row title={scheduled ? (many ? "Estimate for each run of all audiences" : "Estimate for each test") : two || landing ? "Estimate for both" : compared ? `Estimate for all ${versions} versions` : many ? "Estimate for all audiences" : "Estimate"} note={mostLine ?? undefined}><span className="tabular-nums text-fg-2">{priced(cost)}</span></Row>
             {pauses && <div className="px-4 py-2.5 text-meta text-amber">{pauses}</div>}
             <Row title="Pause and ask at" note={two ? "For each website" : landing ? `For the ad and its landing page together: $${eachOf(2)} each` : compared ? `For all versions together: $${eachOf(versions)} each` : many ? byAudience() : undefined}><NumberField label="Pause and ask at" prefix="$" min={1} max={500} value={limit} onChange={(n) => set({ limit: n })} /></Row>
           </Card>}
-          {/* On a narrow window the summary isn't beside the form, so Start waits where the form ends too. The header keeps its own. */}
-          <div className="flex flex-col gap-2 pb-12 xl:hidden">
-            <Button kind="primary" size="large" className="w-full" type="submit" icon={scheduled ? "calendar-clock" : "play"} disabled={busy || held || (broke && !scheduled)}>{label}</Button>
-            {why && !busy && !error && <p className="text-center text-meta text-fg-2">{why}</p>}
-          </div>
+          {hasOptions && <Disclosure title="More options" note={changed.length ? `Changed: ${changed.join(", ")}` : inside ? `${inside.charAt(0).toUpperCase()}${inside.slice(1)}` : "Confirming findings"} open={optionsOpen} onToggle={() => setAsked((opened.options = !optionsOpen))} />}
+          {hasOptions && optionsOpen && <div data-at="options" className="flex flex-col gap-7">
+          {!two && !page && <TranslatedSection d={d} set={set} groups={single ? whole.slice(0, 1) : whole} team={team} use={t?.use} credit={!real} />}
+          {(confirms || compared || (!quick && !page)) && <Card title="Findings and checks">
+            {confirms && <Row title="Confirm findings" note={confirmNote(t ? extra * (real ? 1 : 1.5) : null)}><Switch label="Confirm findings" on={confirm} onChange={(on) => set({ confirm: on })} /></Row>}
+            {compared && <Row title="Confirm findings" note="Not with a comparison of versions."><Switch label="Confirm findings" on={false} disabled onChange={() => {}} /></Row>}
+            {!quick && !page && <Row title="Pages to check" note={(d.pages ?? 5) > 5 ? "Speed, accessibility and links on more of the site. Respects robots.txt." : "Speed, accessibility and links on the home page and its menu."}><Select label="Pages to check" value={d.pages ?? 5} options={PAGE_COUNTS} title={(n) => (n === 5 ? "5 (usual)" : `Up to ${n}`)} onChange={(pages) => set({ pages })} /></Row>}
+          </Card>}
+          {!two && !page && <Card title="Signing in" note={d.signedIn && "Use a test account if you can. Visitors act inside this account, and what it shows goes to Anthropic in screenshots. climbOS stops buttons and requests that would change the account, but a website can work in ways it doesn’t recognize."}>
+            {!chat && <Row title="Visit while signed in"><Switch label="Visit while signed in" on={d.signedIn} onChange={(signedIn) => set({ signedIn })} /></Row>}
+            {d.signedIn && !chat && (url && !local ? <Row title={host}><span className="text-fg-2">{saved ? "Sign-in saved" : "Not signed in"}</span><Button disabled={busy} onClick={() => (here ? void act(async () => { if (await askMac("signIn", { url: url!, host })) macSignIns.again(); }) : setSigning(true))}>{saved ? "Sign in again…" : "Sign in…"}</Button></Row> : <Row title={<span className="text-fg-2">Enter the website first.</span>} />)}
+          </Card>}
+          {d.kind === "full" && !scheduled && !many && !page && <Card title="Trial conditions" note="Experimental. They show problems an ordinary visit hides. Such a test gets no grade and isn’t compared with others.">
+            <Row title="Make it harder" note={d.condition ? conditions[d.condition].plans : "Visitors browse as usual."}><Select label="Trial conditions" value={d.condition} options={CONDITIONS} title={(id) => (id ? conditions[id].title : "None")} onChange={(condition) => set({ condition })} /></Row>
+          </Card>}
+          </div>}
+          </>}
         </form>
-        <aside aria-label="Summary" className="sticky top-0 hidden flex-col gap-3 xl:flex">
-          <div className="rounded-card border border-line-2 bg-surface">
-            <div className="flex items-center gap-2.5 border-b border-line px-4 py-3"><Icon name={page ? typeLook(page.type).icon : KINDS.find((k) => k.id === d.kind)!.icon} size={14} className="text-fg-2" /><span className="font-medium">{page ? `${typeLook(page.type).title}${quick ? ", quick check" : ""}` : KINDS.find((k) => k.id === d.kind)!.title}</span></div>
-            <dl className="grid grid-cols-[88px_minmax(0,1fr)] gap-x-3 gap-y-2 px-4 py-3 text-meta">
-              {page && <><dt className="text-fg-2">{typeLook(page.type).title}</dt><dd className={page.title.trim() || page.text.trim() || page.files.length ? "truncate" : "text-fg-2"}>{page.title.trim() || [page.text.trim() && (scene ? "Text" : "Pasted text"), page.files.length && plural(page.files.length, "file")].filter(Boolean).join(", ") || "Nothing added yet"}</dd></>}
-              {compared && <><dt className="text-fg-2">Versions</dt><dd>{versions}, compared</dd></>}
-              <dt className="text-fg-2">Website</dt><dd className={url ? "truncate" : "text-fg-2"}>{url ? hostOf(url) : "Not chosen yet"}</dd>
-              {two && <><dt className="text-fg-2">{d.kind === "competitor" ? (typed.length ? "Competitors" : "Competitor") : "Version B"}</dt><dd className={second ? "truncate" : "text-fg-2"}>{second ? [second, ...extras].map((x) => (x ? hostOf(x) : "…")).join(", ") : "Not chosen yet"}</dd></>}
-              <dt className="text-fg-2">{many ? "Audiences" : words.Many}</dt><dd>{many ? `${picked.length}, ${allSame ? `${counts[0]} ${words.many} each` : `${counts.reduce((a, b) => a + b, 0)} ${words.many}`}` : `${count} from ${panel ? panel.name : people.name}`}</dd>
-              {!page && <><dt className="text-fg-2">Told</dt><dd>{title("mode", d.mode)}</dd></>}
-              {landing && <><dt className="text-fg-2">Then</dt><dd>The landing page, for people who click</dd></>}
-              <dt className="text-fg-2">Devices</dt><dd>{title("devices", plays.devices)}</dd>
-              <dt className="text-fg-2">When</dt><dd>{repeat === "once" ? (chat ? `Now, with ${chat}` : here ? "Now, on this Mac" : "Now") : REPEATS[repeat as Exclude<Repeat, "once">]}</dd>
-            </dl>
-            <div className="border-t border-line px-4 py-3">
-              <p className="text-meta text-fg-2">{scheduled ? "Estimate for each test" : two ? (sites > 2 ? `Estimate for all ${sites}` : "Estimate for both") : landing ? "Estimate for both" : compared ? `Estimate for all ${versions} versions` : many ? "Estimate for all audiences" : "Estimate"}</p>
-              <p className="text-[22px] font-semibold tabular-nums leading-tight">{chat ? "$0" : priced(cost)}</p>
-              {!chat && mostLine && <p className="mt-0.5 text-meta tabular-nums text-fg-2">{mostLine}</p>}
-              {!chat && pauses && <p className="mt-0.5 text-meta text-amber">{pauses}</p>}
-              <p className="mt-0.5 text-meta text-fg-2">{chat ? `On your ${chat} plan` : <>Pauses and asks at ${limit}{two ? " for each website" : landing ? " for both" : compared ? " for all versions" : many ? " for all audiences" : ""}</>}</p>
-            </div>
-            <div className="border-t border-line p-3">
-              {type === "aiAnswer" && <p className="mb-3 text-meta text-fg-2">{ANSWER_LINE}</p>}
-              <Button kind="primary" size="large" className="w-full" icon={scheduled ? "calendar-clock" : "play"} disabled={busy || held || (broke && !scheduled)} onClick={() => void start()}>{label}</Button>
-              {slow && <StartState busy={busy} error={error} chat={chat !== null} doing={doing} className="mt-2.5" />}
-              {why && !busy && <p className="mt-2 text-center text-meta text-fg-2">{why}</p>}
-            </div>
-          </div>
-        </aside>
-        </div>
-      </Scroll>
+      </div>
+      <StepBar form={FORM} next={step < 3} price={price} warn={!chat && pauses !== null} limit={chat ? `On your ${chat} plan` : pauses ? `Likely to pause and ask at $${limit}` : `Pauses and asks at $${limit}${two ? " for each website" : ""}`} reason={busy || error ? null : reason} onReason={() => reason?.step && open(reason.step, reason.at)} onBack={step > 1 ? () => open((step - 1) as Step) : undefined}
+        state={(busy || error) && <StartState busy={busy} error={error} chat={chat !== null} doing={slow ? doing : scheduled ? "Saving the schedule" : "Starting the test"} className="mb-3" />}
+        start={<Button className="hill-go order-4 !h-11 min-w-0 !px-5 !text-[15px] max-md:flex-1 md:order-none" icon={scheduled ? "calendar-clock" : "play"} aria-describedby={`${FORM}-why`} disabled={busy || held || (broke && !scheduled)} onClick={() => void start()}>{label}</Button>} />
       {signing && url && <SignInWindow address={url} host={host} onClose={() => setSigning(false)} />}
       {adjusting && <Sheet open title="Visitors per audience" onClose={() => setAdjusting(false)} footer={<><Button onClick={() => set({ counts: {} })}>Use {count} for all</Button><Button kind="primary" onClick={() => setAdjusting(false)}>Done</Button></>}>
         <div className="flex flex-col gap-3">

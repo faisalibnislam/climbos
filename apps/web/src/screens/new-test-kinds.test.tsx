@@ -30,6 +30,9 @@ const eml = (n: number, over: Partial<DraftFile> = {}) => file(`e${n}`, { name: 
 const html = (n: number, over: Partial<DraftFile> = {}) => eml(n, { name: `mail-${n}.html`, mime: "text/html", subject: "", from: "", ...over });
 const of = (type: DraftSubject["type"], part: Partial<DraftSubject> = {}, more: Partial<Draft> = {}) => { const d = pickType(blank(), type); return { ...d, address: "https://larkfield.example", ...more, subject: { ...d.subject!, ...part } } as Draft & { subject: DraftSubject }; };
 const page = (d?: Draft) => { if (d) draft.now = d; at.clicks.clear(); return renderToStaticMarkup(<NewTest />); };
+/** The page with its second or third step open. */
+const stepped = (step: 2 | 3, d?: Draft) => { const q = at.q; at.q = `${q}&step=${step}`; try { return page(d); } finally { at.q = q; } };
+const everyStep = (d?: Draft) => page(d) + stepped(2) + stepped(3);
 type Asked = Record<string, unknown> & { subject?: { title: string; text?: string; files: string[]; fields: Record<string, string> } };
 /** Draws the page, presses Start and gives what tests.start was asked. */
 const started = async (d: Draft) => { page(d); at.call.mockClear(); at.clicks.get("Start test")?.(); await new Promise((r) => setTimeout(r, 0)); return at.call.mock.calls.find(([fn]) => fn === "tests.start")?.[1] as Asked; };
@@ -51,7 +54,7 @@ describe("each form", () => {
   ];
   test("shows its parts, with nothing of the browser's own", () => {
     for (const [type, parts] of SHOWS) {
-      const out = page(of(type));
+      const out = everyStep(of(type));
       for (const p of parts) expect(out, `${type}: ${p}`).toContain(p);
       expect(out, type).not.toMatch(/<select\b/);
       expect(out, type).not.toMatch(/<[^>]*\stitle="/);
@@ -250,7 +253,7 @@ describe("what a start is given", () => {
     expect(await started({ ...d, count: 10, confirm: true })).toMatchObject({ count: 10, confirm: undefined });
   });
   test("support says how many people its exchanges need", () => {
-    expect(page(of("support", { fields: exchanges(["a", "b"], ["c", "d"], ["e", "f"]) }))).toContain("3 exchanges need at least 9 people");
+    expect(stepped(2, of("support", { fields: exchanges(["a", "b"], ["c", "d"], ["e", "f"]) }))).toContain("3 exchanges need at least 9 people");
   });
 });
 
@@ -259,11 +262,11 @@ describe("the price before Start", () => {
     expect([0, 0.0049, 0.0099, 0.01, 0.034].map(cents)).toEqual(["less than $0.01", "less than $0.01", "less than $0.01", "about $0.01", "about $0.03"]);
   });
   test("says the likely figure and the most, for every type, never past the limit", () => {
-    for (const type of ["page", "sequence", "appListing", "aiAnswer", "support"] as const) expect(page(of(type)), type).toMatch(/At most \$\d+/);
-    expect(page({ ...blank(), address: "https://larkfield.example", limit: 3, count: 50 })).toMatch(/At most \$\d+/);
+    for (const type of ["page", "sequence", "appListing", "aiAnswer", "support"] as const) expect(stepped(3, of(type)), type).toMatch(/At most \$\d+/);
+    expect(stepped(3, { ...blank(), address: "https://larkfield.example", limit: 3, count: 50 })).toMatch(/At most \$\d+/);
     // With a dearer model, so whole dollars tell the two apart.
     const use = TEAM.use; TEAM.use = Object.fromEntries(Object.keys(use).map((k) => [k, "claude-opus-5-5"]));
-    const most = (n: number) => Number(/At most \$(\d+)/.exec(page(of("sequence", { files: Array.from({ length: n }, (_, i) => eml(i + 1)) }, { limit: 400 })))![1]);
+    const most = (n: number) => Number(/At most \$(\d+)/.exec(stepped(3, of("sequence", { files: Array.from({ length: n }, (_, i) => eml(i + 1)) }, { limit: 400 })))![1]);
     expect(most(7)).toBeGreaterThan(most(3));
     TEAM.use = use;
   });
@@ -272,14 +275,14 @@ describe("the price before Start", () => {
 test("at most is never more than the limit, and a limit below the likely cost says the test will pause", () => {
   const use = TEAM.use; TEAM.use = Object.fromEntries(Object.keys(use).map((k) => [k, "claude-opus-5-5"]));
   const PAUSES = "With this limit the test is likely to pause and ask before it is done.";
-  const deck = (limit: number) => page(of("deck", { title: "Plan", files: [file("d", { mime: "application/pdf" })] }, { count: 5, limit, confirm: false }));
+  const deck = (limit: number) => stepped(3, of("deck", { title: "Plan", files: [file("d", { mime: "application/pdf" })] }, { count: 5, limit, confirm: false }));
   for (const limit of [1, 2, 3]) { const html = deck(limit); expect(Number(/At most \$(\d+)/.exec(html)![1])).toBeLessThanOrEqual(limit); expect(html).toContain(PAUSES); }
   expect(deck(400)).toContain("At most $"); expect(deck(400)).not.toContain(PAUSES);
   TEAM.use = use;
 });
 test("three more people who confirm a deck add what their own visits can cost at most", () => {
   const use = TEAM.use; TEAM.use = Object.fromEntries(Object.keys(use).map((k) => [k, "claude-opus-5-5"]));
-  const deck = (confirm: boolean) => Number(/At most \$(\d+)/.exec(page(of("deck", { title: "Plan", files: [file("d", { mime: "application/pdf" })] }, { count: 5, limit: 400, confirm })))![1]);
+  const deck = (confirm: boolean) => Number(/At most \$(\d+)/.exec(stepped(3, of("deck", { title: "Plan", files: [file("d", { mime: "application/pdf" })] }, { count: 5, limit: 400, confirm })))![1]);
   const visit = likelyVisit({ subject: { type: "deck" } }), more = (estimateConfirm(TEAM.use as never, visit) + testCost(TEAM.use as never, 3, { type: "deck" }).most - estimate(TEAM.use as never, 3, visit)) * 1.5;
   expect(Math.abs(deck(true) - deck(false) - more)).toBeLessThan(1);
   TEAM.use = use;
@@ -322,23 +325,23 @@ describe("a translated page", () => {
   const site = (more: Partial<Draft> = {}): Draft => ({ ...blank(), address: "https://larkfield.example/de", set: "g1", count: 5, ...more });
   test("says how many read it, and only they take part", async () => {
     group(4);
-    expect(page(site())).not.toContain("This page is a translation"); // under More options until someone wants it
+    expect(stepped(3, site())).not.toContain("This page is a translation"); // under More options until someone wants it
     opened.options = true;
-    expect(page(site())).toContain("This page is a translation");
+    expect(stepped(3, site())).toContain("This page is a translation");
     opened.options = null;
-    const d = site({ translated: { language: "de", from: "" } }), out = page(d);
+    const d = site({ translated: { language: "de", from: "" } }), out = stepped(3, d);
     expect(out).toContain("4 of the 10 people in this group read German as their first language. Only they take part.");
     expect(out).not.toContain("Write people who do");
     expect(await started(d)).toMatchObject({ count: 4, translated: { language: "de" } });
     group(2);
-    expect(page(d)).toContain("Write people who do");
+    expect(stepped(3, d)).toContain("Write people who do");
     group(0);
-    expect(page(d)).toContain("Nobody in this group reads German as their first language.");
+    expect(stepped(3, d)).toContain("Nobody in this group reads German as their first language.");
     expect(at.clicks.has("Start test")).toBe(false);
   });
   test("asks for the language first", () => {
     group(4);
-    expect(page(site({ translated: { language: "", from: "" } }))).toContain("Choose the language of the page.");
+    expect(stepped(3, site({ translated: { language: "", from: "" } }))).toContain("Choose the language of the page.");
   });
   test("with the switch off, a start is given what it was given before", async () => {
     group(4);
@@ -346,18 +349,23 @@ describe("a translated page", () => {
   });
   test("isn't offered for a comparison, and needs the Mac app's word", () => {
     group(4);
-    expect(page(site({ kind: "versions" }))).not.toContain("This page is a translation");
+    expect(stepped(3, site({ kind: "versions" }))).not.toContain("This page is a translation");
     Object.assign(at, { mac: true, info: { docs: true, screenReader: true } });
-    expect(page(site({ place: "mac", translated: { language: "de", from: "" } }))).not.toContain("Now, on this Mac");
+    expect(stepped(3, site({ place: "mac", translated: { language: "de", from: "" } }))).not.toContain("Now, on this Mac");
     at.info = { docs: true, more: true, screenReader: true };
-    expect(page(site({ place: "mac", translated: { language: "de", from: "" } }))).toContain("Now, on this Mac");
+    expect(stepped(3, site({ place: "mac", translated: { language: "de", from: "" } }))).toContain("Now, on this Mac");
   });
 });
 
 describe("a test for a competitor watch", () => {
   test("opens with its type and website, says whose watch it is for and sends it", async () => {
     at.q = "type=youtube&site=https%3A%2F%2Fpellowick.example&watch=w1"; at.watches = [{ id: "w1", name: "Pellowick", host: "pellowick.example" }];
+    // In the browser the link becomes the draft; the server, which draws for everyone, keeps nothing of it.
+    draft.now = blank(); page();
+    expect(draft.now.watch).toBeUndefined();
+    vi.stubGlobal("window", globalThis);
     const out = page(blank());
+    vi.unstubAllGlobals();
     expect(out).toContain("For your watch on Pellowick.");
     expect(draft.now).toMatchObject({ type: "youtube", address: "https://pellowick.example", watch: { id: "w1", host: "pellowick.example" } });
     at.q = "";

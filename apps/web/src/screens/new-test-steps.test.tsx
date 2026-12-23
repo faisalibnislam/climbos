@@ -1,0 +1,133 @@
+// @vitest-environment happy-dom
+// Walking through the three steps of New test in a pretend browser: what starts a test, what never does, and where a person is taken. Nothing here reaches the cloud.
+import { act } from "react";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { clear, click, draw, find, said, type } from "./dom.fixture";
+
+const TEAM = vi.hoisted(() => ({ defaults: { spendLimit: 20_000_000, visitorCount: 10, parallel: 2 }, use: Object.fromEntries(["visitors", "report", "prepare", "situations", "check"].map((k) => [k, "claude-haiku-5-5"])), models: false, pays: "credit" }));
+const at = vi.hoisted(() => ({ balance: 5_000_000, call: vi.fn(async (_fn: string, _args: unknown): Promise<unknown> => ({ uuid: "r1", status: "queued" })) }));
+vi.mock("server-only", () => ({}));
+// The address bar is the real one of the pretend browser, as Next reads it after history.replaceState.
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push: () => {} }), useSearchParams: () => new URLSearchParams(window.location.search), usePathname: () => "/app/new" }));
+vi.mock("@/lib/mac", async (original) => ({ ...(await original<object>()), useMac: () => false, useMacInfo: () => null, useMacSignIns: () => ({ hosts: [], again: () => {} }) }));
+vi.mock("@/lib/call", async (original) => ({
+  ...(await original<object>()), call: at.call, refresh: () => {},
+  useData: (fn: string, args: unknown) => ({ data: args ? ({ "teams.get": TEAM, "credits.balance": { balance: at.balance } } as Record<string, unknown>)[fn] : undefined, error: undefined }),
+}));
+vi.mock("./app", async (original) => ({ ...(await original<object>()), useApp: () => ({ team: "t1", role: "member", me: { staff: false } }) }));
+const { blank, draft } = await import("./app"), { opened, pickType } = await import("./new-test-types"), { NewTest } = await import("./new-test");
+
+const url = (search: string) => window.history.replaceState(null, "", `/app/new${search}`);
+const open = async (search = "") => { url(search); await draw(<NewTest />); };
+const starts = () => at.call.mock.calls.filter(([fn]) => fn === "tests.start");
+const step = () => Number(document.querySelector("[aria-current=step]")!.textContent!.match(/Step (\d)/)![1]);
+const heading = () => document.activeElement?.getAttribute("data-head");
+const start = () => find("button", /^(Start|Schedule)/) as HTMLButtonElement;
+/** What Enter in a field does in a form with a Next button. */
+const enter = async () => act(async () => { document.querySelector("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })); });
+beforeEach(() => { draft.now = blank(); at.balance = 5_000_000; at.call.mockClear(); Object.assign(opened, { types: false, options: null, people: false }); });
+afterEach(clear);
+
+describe("the short way", () => {
+  test("an address is enough: Start works from the first step", async () => {
+    await open();
+    expect(document.activeElement?.getAttribute("aria-label")).toBe("Website");
+    expect(start().disabled).toBe(true);
+    await type("Website", "larkmoor.example");
+    expect(said()).toContain("Pauses and asks at $20");
+    await click("button", "Start test");
+    expect(starts()).toHaveLength(1);
+    expect(starts()[0]![1]).toMatchObject({ url: "larkmoor.example", count: 10, mode: "motivation" });
+  });
+  test("and from the other two", async () => {
+    for (const n of [2, 3]) { draft.now = { ...blank(), address: "larkmoor.example" }; await open(`?step=${n}`); expect(step()).toBe(n); await click("button", "Start test"); expect(starts()).toHaveLength(n - 1); await clear(); }
+  });
+});
+
+describe("Enter", () => {
+  test("goes to the next step and never starts a test", async () => {
+    await open(); await type("Website", "larkmoor.example");
+    await enter(); expect(step()).toBe(2); expect(heading()).toBe("2");
+    await enter(); expect(step()).toBe(3); expect(heading()).toBe("3");
+    await enter(); expect(step()).toBe(3);
+    expect(starts()).toHaveLength(0);
+  });
+  test("without an address stays at the address", async () => {
+    await open(); await enter();
+    expect(step()).toBe(1);
+    expect(document.activeElement?.getAttribute("aria-label")).toBe("Website");
+  });
+});
+
+describe("why Start waits", () => {
+  test("Next shows what this step still needs, even when an earlier step needs something too", async () => {
+    draft.now = { ...blank(), mode: "task" };
+    await open("?step=2");
+    expect(find("button", "Type the website’s address.")).toBeDefined();
+    await enter();
+    expect(step()).toBe(2);
+    expect(document.activeElement?.getAttribute("aria-label")).toBe("Task");
+  });
+  test("leads to the step and the field it is about", async () => {
+    draft.now = { ...blank(), address: "larkmoor.example", mode: "task" };
+    await open("?step=3");
+    expect(start().disabled).toBe(true);
+    await click("button", "Type the task for visitors.");
+    expect(step()).toBe(2);
+    expect(document.activeElement?.getAttribute("aria-label")).toBe("Task");
+  });
+  test("a sign-in that is missing opens the options it is in", async () => {
+    draft.now = { ...blank(), address: "larkmoor.example", signedIn: true }; opened.options = false;
+    await open();
+    await click("button", "Sign in to the website first.");
+    expect(step()).toBe(3);
+    expect(find("switch", "Visit while signed in")).toBeDefined();
+  });
+  test("a team without credit can't start, and can still look around", async () => {
+    at.balance = 0; draft.now = { ...blank(), address: "larkmoor.example" };
+    await open();
+    expect(start().disabled).toBe(true);
+    expect(said()).toContain("The team has no credit.");
+    await click("button", "Next"); expect(step()).toBe(2);
+  });
+});
+
+describe("moving between steps", () => {
+  test("keeps what was typed and chosen", async () => {
+    draft.now = pickType(blank(), "newsletter"); draft.now.address = "larkmoor.example";
+    await open(); await type("Subject line", "Spring sale");
+    await click("button", /Who goes/); await click("button", "Back");
+    expect(document.querySelector<HTMLInputElement>("input[aria-label='Subject line']")!.value).toBe("Spring sale");
+    await click("button", /Check and send/);
+    expect(document.querySelector("dl[aria-label='What you chose']")!.textContent).toContain("Spring sale");
+  });
+  test("a line of the last step leads back to where it was chosen", async () => {
+    draft.now = { ...blank(), address: "larkmoor.example" };
+    await open("?step=3");
+    await click("button", "Change website"); expect(step()).toBe(1);
+    expect(document.activeElement?.getAttribute("aria-label")).toBe("Website");
+    await click("button", /Check and send/); await click("button", "Change visitors"); expect(step()).toBe(2);
+  });
+});
+
+describe("the address of the page", () => {
+  test("says the step, and keeps the rest of the link", async () => {
+    draft.now = { ...blank(), address: "larkmoor.example" };
+    await open("?repeat=week&step=2");
+    expect(step()).toBe(2);
+    await click("button", "Next"); expect(window.location.search).toBe("?repeat=week&step=3");
+    await click("button", /What to test/); expect(window.location.search).toBe("?repeat=week");
+    expect(step()).toBe(1);
+  });
+  test("a link for a schedule asks for the address first, and shows the schedule as chosen", async () => {
+    await open("?repeat=week");
+    expect(step()).toBe(1);
+    expect(find("button", /Check and send/)!.textContent).toContain("Every week");
+    await type("Website", "larkmoor.example");
+    await click("button", /Check and send/);
+    expect(document.querySelector("dl[aria-label='What you chose']")!.textContent).toContain("Every week");
+    await click("button", "Schedule tests");
+    expect(at.call.mock.calls.find(([fn]) => fn === "schedules.create")![1]).toMatchObject({ every: "week", url: "larkmoor.example" });
+  });
+  test("anything else opens the first step", async () => { await open("?step=9"); expect(step()).toBe(1); });
+});

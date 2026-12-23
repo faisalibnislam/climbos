@@ -54,7 +54,7 @@ describe("the entry", () => {
     Object.assign(at, { mac: true, info: { version: "9", pages: true, more: true } });
     const html = page({ ...blank(), place: "mac" });
     expect(html).toMatch(/<button[^>]*disabled=""[^>]*>(?:(?!<\/button>).)*Whole campaign/);
-    expect(text(html)).toContain(`${SERVERS} Choose climbOS servers under When and where.`);
+    expect(text(html)).toContain(`${SERVERS} Choose climbOS servers under When and where in step 3.`);
   });
   test("another type, or a link that asks for one, puts it away and keeps what was typed", () => {
     const d = pickType(full("30"), "searchAd");

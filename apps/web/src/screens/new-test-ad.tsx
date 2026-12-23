@@ -81,7 +81,7 @@ export function AdForm({ d, set, here = false, chat = false, landing }: { d: Dra
   const s = pageOf(d)!, fields = s.fields ?? {}, url = webAddress(d.address), /* A whole campaign has one website, and no template, landing page switch or quick check. */ part = inCampaign(d);
   const change = (part: Partial<DraftSubject>) => set({ subject: { ...s, ...part } }), field = (k: string) => (v: string) => change({ fields: { ...fields, [k]: v } });
   // Asked for, by hand or by a template, but This Mac is chosen: say what to do about it.
-  const landingNote = d.landing && !landing ? (here ? `To test the landing page too, choose ${chat ? "climbOS" : "climbOS servers"} under When and where.` : "Turn this on to use climbOS servers and one group.") : "Optional. After the ad test, only the people who clicked go on to the page. Runs on climbOS servers.";
+  const landingNote = d.landing && !landing ? (here ? `To test the landing page too, choose ${chat ? "climbOS" : "climbOS servers"} under When and where in step 3.` : "Turn this on to use climbOS servers and one group.") : "Optional. After the ad test, only the people who clicked go on to the page. Runs on climbOS servers.";
   // The website, from the address the ad opens, once that is typed in full.
   const site = () => { const opens = webAddress(draft.now.subject?.fields?.finalUrl ?? ""); if (opens && !draft.now.address.trim()) set({ address: `https://${hostOf(opens)}` }); };
   const templates = templatesFor(s.type), picked = templates.find((t) => t.id === d.template);

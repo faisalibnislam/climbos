@@ -97,7 +97,7 @@ export function TypePicker({ value, onChange }: { /** Null when none is chosen, 
 }
 
 /** What the person opened on New test, kept while they move around the app. Null until they choose. */
-export const opened: { types: boolean; options: boolean | null } = { types: false, options: null };
+export const opened: { types: boolean; options: boolean | null; people: boolean } = { types: false, options: null, people: false };
 /** What most people test. The rest are one click away. */
 export const COMMON: readonly SubjectType[] = ["website", "page", "newsletter", "searchAd", "socialAd", "deck"];
 /** The common types with the one in use, so the form's first question isn't a wall of choices. `children` is what comes after all of them. */
