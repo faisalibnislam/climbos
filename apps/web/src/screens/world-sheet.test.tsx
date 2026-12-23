@@ -19,12 +19,12 @@ test("adds the first fifty, then the other fifty, and then there is nothing left
   await open(list(true, true)); expect(said()).toContain("Added"); expect(find("button", /^Add /)).toBeUndefined();
 });
 test("finds a country without its accents, and creates people there with the team's credit", async () => {
-  const done = await open(list()); await type("Find a country", "cote d"); expect(said()).not.toContain("Kenya");
-  await type("Find a country", "kenya"); await click("button", "Create people from Kenya"); expect(said()).toContain("credit");
+  const done = await open(list()); await type("Find any country", "cote d"); expect(said()).not.toContain("Kenya");
+  await type("Find any country", "kenya"); await click("button", "Create people from Kenya"); expect(said()).toContain("credit");
   await click("button", "Create 20 people"); await wait(80);
   expect(askedFor("people.write")[0]).toMatchObject({ country: "ke", count: 20 }); expect(askedFor("people.save")[0]).toMatchObject({ name: "Kenya" }); expect(done).toHaveBeenCalled();
 });
-test("a country we don't know says so", async () => { await open(list()); await type("Find a country", "Atlantis"); expect(said()).toContain("No country called “Atlantis”"); });
+test("a country we don't know says so", async () => { await open(list()); await type("Find any country", "Atlantis"); expect(said()).toContain("No country called “Atlantis”"); });
 test("someone without a home keeps none, and a habit emptied is gone", async () => {
   const set = vi.fn(), p = { ...person("a") } as never;
   await draw(<Team><HomeAndHabits p={p} set={set} /></Team>); expect(find("textbox", "Region")).toBeUndefined(); await clear();

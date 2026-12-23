@@ -7,6 +7,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { countryOf, planPeople, seeded } from "../src/world.ts";
 import { spread, spreadTraits } from "../src/spread.ts";
 import { withFaces } from "../src/faces.ts";
+import { lookFor } from "./looks.mjs";
 import { TOPICS } from "../src/types.ts";
 import { wrongWords } from "../src/wording.ts";
 const [what, a, b] = process.argv.slice(2), here = (p) => new URL(`../shared/${p}`, import.meta.url), json = (p) => JSON.parse(readFileSync(p, "utf8"));
@@ -42,7 +43,7 @@ if (what === "join") {
   });
   done(`${a}: ${groups.map((g) => g.about).join(" | ")}`);
   mkdirSync(here("world/"), { recursive: true });
-  writeFileSync(here(`world/${a}.json`), `{"code":"${a}","groups":[\n${groups.map((g) => `{"id":${JSON.stringify(g.id)},"name":${JSON.stringify(g.name)},"about":${JSON.stringify(g.about)},"people":${lines(withFaces(g.people)).trim()}}`).join(",\n")}\n]}\n`);
+  writeFileSync(here(`world/${a}.json`), `{"code":"${a}","groups":[\n${groups.map((g) => `{"id":${JSON.stringify(g.id)},"name":${JSON.stringify(g.name)},"about":${JSON.stringify(g.about)},"people":${lines(withFaces(g.people, g.people.map((p) => lookFor(a, p)))).trim()}}`).join(",\n")}\n]}\n`);
 }
 const linked = () => { const engine = json(here("engine.json")), us = json(here("us.json")); return { engine, us, groups: [{ id: "built-in", name: "Everyday people", people: engine.personas }, ...us] }; };
 // Traits dealt out at random can contradict a job or a reading difficulty. Those people swap that one trait with someone in the group it suits, so the group's spread stays as it was.

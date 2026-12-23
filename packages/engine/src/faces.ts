@@ -6,9 +6,10 @@ import type { Persona } from "./types.ts";
 
 export const LOOKS = ["white", "black", "east_asian", "southeast_asian", "south_asian", "middle_eastern", "latino", "mixed"] as const;
 export type Look = (typeof LOOKS)[number];
-type Person = Pick<Persona, "id" | "name" | "age" | "gender" | "country" | "occupation"> & { face?: string };
+type Person = Pick<Persona, "id" | "name" | "age" | "gender" | "country" | "occupation"> & { face?: string; life?: { faith?: string } };
 
-// "w30.black" → people in everyday clothes, three characters each; "w30.black.medical" → those dressed for a job.
+// "w30.black" → people in everyday clothes, three characters each; "w30.black.medical" → those dressed for a job;
+// "w30.south_asian.muslim" → those wearing something of a religion, who are only for people of that religion.
 const groups = list as Record<string, string>;
 const ids = (key: string): string[] => (groups[key]?.match(/.{3}/g) ?? []).map((x) => String(parseInt(x, 36)).padStart(5, "0"));
 
@@ -71,12 +72,12 @@ function apart(a: string, b: string): number {
 export function chooseFace(p: Person, others: string[] = [], look: Look = drawn(p), skip = 0): string {
   const g = /^(wom|fem|girl|lady)/i.test(p.gender.trim()) ? "w" : /^(man|male|boy)/i.test(p.gender.trim()) ? "m" : hash(`gender ${p.id}`) % 2 ? "w" : "m";
   const at = band(p.age), job = /retired|student|former/i.test(p.occupation) ? undefined : JOBS.find(([, r]) => r.test(p.occupation))?.[0];
-  const ages = [at, at + 1, at - 1].filter((i) => i >= 0 && i < BANDS.length), used = new Set(others), free = (key: string) => ids(key).filter((f) => !used.has(f));
+  const ages = [at, at + 1, at - 1].filter((i) => i >= 0 && i < BANDS.length), used = new Set(others), free = (key: string) => ids(key).filter((f) => !used.has(f)), worn = (key: string) => (p.life?.faith ? free(`${key}.${p.life.faith.toLowerCase()}`) : []);
   let from: string[] = [];
   for (const l of [look, ...NEXT[look]]) for (const i of ages) {
     if (from.length) break;
     const key = `${g}${BANDS[i]}.${l}`, dressed = job ? free(`${key}.${job}`) : [];
-    from = dressed.length > 2 ? dressed : free(key);
+    from = dressed.length > 2 ? dressed : [...free(key), ...worn(key)];
   }
   if (!from.length) from = LOOKS.flatMap((l) => free(`${g}${BANDS[at]}.${l}`));
   const order = from.map((f) => [hash(`${p.id} ${f}`), f] as const).sort((a, b) => a[0] - b[0]).map(([, f]) => f);

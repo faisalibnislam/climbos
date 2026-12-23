@@ -33,15 +33,15 @@ export function WorldSheet({ onClose, onDone }: { onClose: () => void; onDone: (
   return (
     <Sheet open title="People from a country" width="max-w-[560px]" onClose={close} footer={<Button onClick={close}>Close</Button>}>
       <div className="flex flex-col gap-4">
-        <Search value={find} onChange={setFind} placeholder="Find a country" autoFocus />
+        <div className="flex flex-col gap-2"><Search value={find} onChange={setFind} placeholder="Find any country" autoFocus /><p className="text-meta text-fg-2">Twelve countries are ready and free to add. For any other, Claude writes the people with the team’s credit.</p></div>
         {error && <Notice text={error} />}
         {failed ? <Notice text={failed.message} /> : !data ? <Waiting text="Loading countries" /> : <>
-          {ready.length > 0 && <Card title="Ready to use" note="A hundred people each, in two groups. They cost nothing to add.">
+          {ready.length > 0 && <Card title="Ready to use">
             {ready.map((c) => { const next = c.groups.find((g) => !g.added); return (
               <Row key={c.code} title={c.name} note={next === c.groups[0] ? undefined : next ? "Fifty are in your groups" : undefined}>{next ? <Button size="small" icon="plus" disabled={busy} aria-label={`${next === c.groups[0] ? "Add" : "Add 50 more from"} ${c.name}`} onClick={() => void add(next.id)}>{busy && doing === next.id ? "Adding…" : next === c.groups[0] ? "Add" : "Add 50 more"}</Button> : <Tag text="Added" icon="check" />}</Row>
             ); })}
           </Card>}
-          {others.length > 0 && <Card title="Every other country" note="Claude writes them when you ask, with the team’s credit.">
+          {others.length > 0 && <Card title="Written for you">
             {others.map((c) => <Row key={c.code} title={c.name}><Button size="small" disabled={busy} aria-label={`Create people from ${c.name}`} onClick={() => setChosen(c)}>Create…</Button></Row>)}
           </Card>}
           {!ready.length && !others.length && <p className="text-fg-2">No country called “{find.trim()}”.</p>}
