@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-// The People page opens with the group and its faces. Its name and description are changed in a sheet that saves by itself.
+// The People page opens with the group and its people. Its name and description are changed in a sheet that saves by itself.
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 vi.mock("server-only", () => ({}));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: () => {}, replace: () => {} }), useSearchParams: () => new URLSearchParams("set=mine"), usePathname: () => "/app/visitors" }));
@@ -11,14 +11,10 @@ const group = (names: string[]) => [{ id: "mine", name: "Tea lovers", about: "Th
 beforeEach(() => { server.asked = []; server.answer = (fn) => (fn === "runs.sets" ? group(["Ann", "Bob", "Cat", "Dan", "Eve", "Fay", "Gus"]) : null); refresh("runs.sets"); });
 afterEach(clear);
 
-test("six faces stand on the hill, each a button with a name, and the form is not on the page", async () => {
+test("the group and its people come first, and the form is not on the page", async () => {
   await draw(<Team><Visitors /></Team>); await wait();
-  expect(document.querySelector("h1")!.textContent).toBe("Tea lovers"); expect(said()).toContain("They drink tea.");
-  const faces = [...document.querySelectorAll(".hill-stand button")].map((b) => b.getAttribute("aria-label"));
-  expect(new Set(faces).size).toBe(6); expect(faces[0]).toMatch(/^Ann, /);
-  expect(document.querySelector("[aria-label='Group name']")).toBeNull();
-  await click("button", /^Ann, /);
-  expect(said()).toContain("Edit Ann");
+  expect(document.querySelector("h1")!.textContent).toBe("People"); expect(said()).toContain("7 people in Tea lovers"); expect(said()).toContain("They drink tea.");
+  expect(document.querySelector(".hill")).toBeNull(); expect(document.querySelector("[aria-label='Group name']")).toBeNull();
 });
 test("a name typed in Edit group is kept when the sheet closes, once", async () => {
   await draw(<Team><Visitors /></Team>); await wait();

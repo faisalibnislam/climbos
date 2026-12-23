@@ -14,9 +14,8 @@ import { emailsOf, moreWhy } from "@/lib/more-draft";
 import { playsOn } from "@/lib/social-draft";
 import { edited } from "@/lib/templates";
 import { addFiles, removeFile, retryFile } from "@/lib/uploads";
-import { Button, Card, cx, Field, Icon, Notice, NumberField, Pad, Row, Segmented, Select, Switch } from "@/ui/kit";
+import { Button, Card, cx, Field, Icon, Notice, NumberField, Pad, Row, Segmented, Select, Switch, PageHeader } from "@/ui/kit";
 import { draft, useApp, type Draft, type DraftSubject } from "./app";
-import { HillScene, HillText, HillTitle, Sign } from "@/ui/hill";
 import { AdForm, adWhy, StartState } from "./new-test-ad";
 import { SeriesForm } from "./new-test-kinds";
 import { Website, type FormProps } from "./new-test-parts";
@@ -30,7 +29,7 @@ import { Glance } from "./visitors";
 type AdType = "searchAd" | "socialAd";
 type PartDraft = Draft & { subject: DraftSubject };
 const ADS: { id: AdType; title: string }[] = [{ id: "searchAd", title: "Search ad" }, { id: "socialAd", title: "Social ad" }];
-const COUNTS = [10, 15, 25, 50], CUSTOM = -1, FORM = "campaign", TOPS = [0.72, 0.56, 0.4], DOING = "Checking the ad, the page and the emails. This can take half a minute.";
+const COUNTS = [10, 15, 25, 50], CUSTOM = -1, FORM = "campaign", DOING = "Checking the ad, the page and the emails. This can take half a minute.";
 
 /** The draft with the campaign's form shown, and which kind of ad it has. */
 export function asCampaign(d: Draft, ad: AdType = d.campaign?.ad ?? (d.type === "socialAd" ? "socialAd" : "searchAd")): Draft {
@@ -120,9 +119,7 @@ export function CampaignForm({ d, set }: { d: Draft; set: (part: Partial<Draft>)
   return (
     <>
       <div className="relative min-h-0 flex-1 overflow-y-auto">
-        <HillScene low label="A whole campaign" tops={TOPS} words={<><HillTitle>Send a whole campaign</HillTitle><HillText>The same people, from the ad to the last email.</HillText></>}>
-          <div aria-hidden className="max-md:hidden">{["The ad", "The page it opens", "The emails that follow"].map((x, n) => <Sign key={x} tops={TOPS} n={n}>{x}</Sign>)}</div>
-        </HillScene>
+        <PageHeader title="Send a whole campaign" subtitle="The same people, from the ad to the last email" />
           {/* Enter in a field never starts a paid campaign. */}
           <form id={FORM} className="mx-auto flex w-full max-w-[calc(760px+2*var(--spacing-gutter))] flex-col gap-7 px-gutter pb-12 pt-7" onSubmit={(e) => e.preventDefault()}>
             {broke && <Notice tone="amber" text={me.staff ? "This team has no credit. Give it some in Admin, or choose that climbOS pays." : "This team has no credit left. Ask climbOS for more."}>{me.staff && <Link href="/app/admin" className="font-medium underline underline-offset-2">Open Admin</Link>}</Notice>}

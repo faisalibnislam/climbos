@@ -8,7 +8,7 @@ import { call, refresh, useAct, useData, type Answer } from "@/lib/call";
 import { useRunHost, useWords } from "@/lib/test-types";
 import { day, DOLLAR, money, plural } from "@/lib/format";
 import { usePhone } from "@/lib/phone";
-import { bare, fixText, worstFirst } from "@/lib/website-hill";
+import { bare, fixText, worstFirst } from "@/lib/website";
 import { Button, ButtonLink, Card, Copy, cx, Empty, Icon, type IconName, Notice, Pad, PageHeader, Scroll, Select, Sheet, Tabs, Tag, textLink, Waiting } from "@/ui/kit";
 import { useApp, spends } from "./app";
 import { Owner } from "./finding-owner";

@@ -21,7 +21,7 @@ import { AudienceBar } from "./study";
 import { CompareTab } from "./compare-extra";
 import { SiteContext } from "./report-overview-extra";
 import { SamenessNotice } from "./sameness-notice";
-import { calm, drawsHill, findingsTab, hasFindings, HillNote, ResultHill, useSince, withoutHeader } from "./result-hill";
+import { calm, drawsHill, findingsTab, hasFindings, ResultHill, ResultTop, useSince, withoutFixes, withoutHeader } from "./result-hill";
 import { stepAsked, StepPage } from "./step-page";
 import { AccessReport, TechnicalExtra, type AccessFile } from "./report-technical-extra";
 import { ExportSheet, ShareParts } from "./report-sharing";
@@ -134,31 +134,32 @@ export function Point({ icon, color = "text-fg-3", head, children }: { icon: Ico
 const look = `${colorsOn(".rf")}${figureCss}`;
 /** Charts the engine draws as text. Everything from the test is escaped there. */
 export const Chart = ({ html }: { html: string }) => <><style>{look}</style><div dangerouslySetInnerHTML={{ __html: underPage(html) }} /></>;
-/** The hill, then the same charts a shared report shows. Their marks and findings open the tab that explains them. */
+/** The verdict and the first fixes, the hill, then the same charts a shared report shows. Their marks and findings open the tab that explains them. */
 function Overview({ run, id: uuid, info, go, at, testFully }: { run: Run; id: string; info: Stored; go: Go; /** One step of the hill. */ at: number | null; testFully: () => void }) {
-  const { team } = useApp(), html = useMemo(() => overview(run, (id) => faceUrl(id), (name) => `/api/images/${uuid}/${name}?team=${team}`, overviewCaution(run)), [run, uuid, team]), toc = useMemo(() => `<div class=rf>${contentsHtml(contents(html))}</div>`, [html]);
-  const drawn = Boolean(run.analysis && (scorecard(run) || run.setup.condition || noGrade(run))), rest = useMemo(() => (drawn && drawsHill(run) ? withoutHeader(html) : null), [drawn, run, html]), [picked, setPicked] = useState<string | null>(null), since = useSince(run, info), fromHill = useRef(false);
+  const { team } = useApp(), html = useMemo(() => overview(run, (id) => faceUrl(id), (name) => `/api/images/${uuid}/${name}?team=${team}`, overviewCaution(run)), [run, uuid, team]);
+  const drawn = Boolean(run.analysis && (scorecard(run) || run.setup.condition || noGrade(run))), rest = useMemo(() => { const own = drawn && drawsHill(run) ? withoutHeader(html) : null; return own === null ? null : withoutFixes(own, Boolean(run.setup.quick)); }, [drawn, run, html]), [picked, setPicked] = useState<string | null>(null), since = useSince(run, info), fromHill = useRef(false);
+  const toc = useMemo(() => { const [result, ...parts] = contents(rest ?? html); return `<div class=rf>${contentsHtml(rest === null ? [result!, ...parts] : [result!, { id: "where-people-stopped", name: "Where they stopped" }, ...parts])}</div>`; }, [rest, html]);
   const visits = reportTabs(run.setup).some((t) => t.id === "visitors"), watch = visits ? (visitor: string, step: number) => go("visitors", visitor, step, true) : undefined;
   const show = (n: number | null, how: "pushState" | "replaceState") => history[how](null, "", `${location.pathname}${n === null ? "" : `?at=${n}`}`);
   const toFinding = (f: string) => { go("findings", undefined, undefined, true); setTimeout(() => document.getElementById(f)?.scrollIntoView({ block: "start" }), 120); };
-  const fix = findingsTab(run) ? () => go("findings", undefined, undefined, true) : () => document.getElementById("fix-these-first")?.scrollIntoView({ block: "start", behavior: calm() ? "auto" : "smooth" });
+  const fix = findingsTab(run) && hasFindings(run) ? () => go("findings", undefined, undefined, true) : undefined;
   if (rest !== null && at !== null) return <div key="step" data-report data-selectable className="relative min-h-0 flex-1 overflow-y-auto"><StepPage run={run} id={uuid} at={at} onAt={(n) => show(n, "replaceState")} onBack={() => { if (fromHill.current) { fromHill.current = false; history.back(); } else show(null, "replaceState"); }} watch={watch} onFinding={findingsTab(run) ? (f) => toFinding(f.id) : undefined} /></div>;
   const jump = (e: React.MouseEvent) => {
     const id = (e.target as HTMLElement).closest("a[href^='#']")?.getAttribute("href")?.slice(1);
     if (!id) return;
     e.preventDefault();
     const here = document.getElementById(id);
-    if (here && (id === "result" || here.closest(".rf"))) return here.scrollIntoView({ block: "start", behavior: calm() ? "auto" : "smooth" });
+    if (here && (id === "result" || id === "where-people-stopped" || here.closest(".rf"))) return here.scrollIntoView({ block: "start", behavior: calm() ? "auto" : "smooth" });
     const step = /^(V\d+)-(\d+)$/.exec(id);
     if (step) go("visitors", step[1], Number(step[2]) - 1); else { go("findings"); requestAnimationFrame(() => document.getElementById(id)?.scrollIntoView()); }
   };
   return (
     <div key="hill" data-report data-selectable className="rf-has-toc relative min-h-0 flex-1 overflow-y-auto">
-      {rest !== null && <ResultHill run={run} since={since} picked={picked} onPick={setPicked} onStep={(n) => { fromHill.current = true; show(n, "pushState"); }} onFix={hasFindings(run) ? fix : undefined} watch={watch} />}
-      <div className={cx("px-gutter pb-12", rest !== null ? "pt-4" : "pt-6")}><div className="mx-auto w-full max-w-[1080px]">
-        {rest !== null && <HillNote run={run} since={since} />}
+      <div className="px-gutter pb-12 pt-6"><div className="mx-auto w-full max-w-[1080px]">
+        {rest !== null && <div className="mb-9"><ResultTop run={run} id={uuid} onFix={fix} /></div>}
         {info.retest && <><Retested run={run} info={info} /><BeforeAfter run={run} info={info} /></>}
         <PanelChange run={run} uuid={info.uuid} />
+        {rest !== null && <div className="mb-9"><ResultHill run={run} since={since} picked={picked} onPick={setPicked} onStep={(n) => { fromHill.current = true; show(n, "pushState"); }} watch={watch} /></div>}
         {drawn && <div onClick={jump}>
           <SamenessNotice run={run} />
           <SeenNote run={run} />

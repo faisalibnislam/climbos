@@ -8,7 +8,7 @@ import { call, refresh, useAct, useData, whileRunning, type Answer } from "@/lib
 import { day, plural, when } from "@/lib/format";
 import { togetherName } from "@/lib/journey";
 import { projectHref } from "@/lib/where";
-import { bare, worstFirst } from "@/lib/website-hill";
+import { bare, worstFirst } from "@/lib/website";
 import { rowLook } from "@/lib/test-types";
 import { moved } from "@/lib/needs";
 import { Button, ButtonLink, Card, type Choice, Confirm, cx, Empty, Grade, Icon, IconButton, Menu, Notice, Pad, PageHeader, Row, Scroll, Search, Select, Sheet, Tabs, Tag, Waiting, inlineLink, textLink } from "@/ui/kit";
@@ -20,9 +20,8 @@ import { useSets } from "./sets";
 import { Dashboard } from "./projects-dashboard";
 import { PreviewSheet } from "./compare-extra";
 import { ProjectPanel } from "./panel-card";
-import { severity } from "./problems";
-import { WebsiteHill } from "./website-hill";
-import { hillButton, hillDark } from "@/ui/hill";
+import { WebsiteTop } from "./website-top";
+import { ProblemItem, useMarked } from "./problem-item";
 
 export type Site = Answer<"projects.list">[number];
 type Test = Answer<"projects.tests">["tests"][number];
@@ -240,15 +239,15 @@ export function Project({ host }: { host: string }) {
   const running = data.tests.find((x) => ["queued", "running"].includes(x.status));
   const tags = (data.competitor || data.archived || data.pinned) && <>{data.competitor && <Tag text="Competitor" />}{data.pinned && <Tag text="Pinned" icon="star" />}{data.archived && <Tag text="Archived" />}</>;
   const actions = <>
-    {spends(role) && <button type="button" className={cx(hillButton, hillDark)} onClick={() => start(data.host)}><Icon name="plus" size={14} className="max-md:hidden" />New test</button>}
-    {spends(role) && <Button className="!h-11" onClick={() => setSheet("preview")}><Icon name="code-compare" size={13} className="max-md:hidden" />Compare a preview</Button>}
-    {items.length > 0 && <Menu trigger={<IconButton name="ellipsis" className="!h-11 !w-11" title={`More for ${data.host}`} />} items={items} />}
+    {spends(role) && <Button size="large" icon="plus" onClick={() => start(data.host)}>New test</Button>}
+    {spends(role) && <Button size="large" icon="code-compare" onClick={() => setSheet("preview")}>Compare a preview</Button>}
+    {items.length > 0 && <Menu trigger={<IconButton name="ellipsis" className="!h-10 !w-10" title={`More for ${data.host}`} />} items={items} />}
   </>;
   return (
     <>
       {sheet === "preview" && <PreviewSheet live={`https://${data.host}`} onClose={() => setSheet(null)} />}
       <div className="relative min-h-0 flex-1 overflow-y-auto">
-        <WebsiteHill host={data.host} graded={graded} running={running} tags={tags} actions={actions} />
+        <WebsiteTop host={data.host} graded={graded} running={running} tags={tags} actions={actions} />
         <div className="mx-auto flex w-full max-w-[1080px] flex-col gap-8 px-gutter pb-28 pt-7">
           {failed && <Notice text={failed} />}
           {!data.competitor && <OpenProblems host={data.host} />}
@@ -270,15 +269,16 @@ export function Project({ host }: { host: string }) {
   );
 }
 const TOP = 3;
-/** The three problems of this website to fix first, and the way to all of them. */
+/** The three problems of this website to fix first, each with its fix and buttons, and the way to all of them. */
 function OpenProblems({ host }: { host: string }) {
-  const { team } = useApp(), { data } = useData("problems.list", { team }), open = data?.filter((p) => p.state === "open" && bare(p.host) === bare(host)).sort(worstFirst), all = `/app/problems?site=${encodeURIComponent(host)}`;
+  const { team } = useApp(), { data } = useData("problems.list", { team }), { mark, told } = useMarked(), open = data?.filter((p) => p.state === "open" && bare(p.host) === bare(host)).sort(worstFirst);
   return (
-    <Card title={open?.length ? `${plural(open.length, "open problem")}` : "Open problems"} action={open?.length ? <Link href={all} className={cx(textLink, "text-meta font-medium")}>All problems of this website</Link> : undefined}>
-      {!open ? <Pad><Waiting text="Loading problems" /></Pad> : !open.length ? <Row title="Nothing to fix right now" note="What the next full test finds is listed here, the worst first." /> : open.slice(0, TOP).map((p) => { const look = severity[p.severity as keyof typeof severity] ?? severity.low; return (
-        <Row key={p.key} title={<Link href={`/app/tests/${p.run}?tab=findings#${p.finding}`} className="font-medium hover:underline">{p.title}</Link>} note={p.fix ? <span className="line-clamp-1">{p.fix}</span> : undefined}><Tag text={wordOf("severity", p.severity)} icon={look.icon} tone={look.tone} /></Row>
-      ); })}
-    </Card>
+    <div>
+      {told}
+      <Card title={open?.length ? "Fix these first" : "Open problems"} action={open && open.length > TOP ? <Link href={`/app/problems?site=${encodeURIComponent(host)}`} className={cx(textLink, "text-meta font-medium")}>All {open.length} open problems</Link> : undefined}>
+        {!open ? <Pad><Waiting text="Loading problems" /></Pad> : !open.length ? <Row title="Nothing to fix right now" note="What the next full test finds is listed here, the worst first." /> : <ul className="divide-y divide-line">{open.slice(0, TOP).map((p, n) => <ProblemItem key={p.key} p={p} first={n === 0} here onFixed={(x) => mark(x, true)} />)}</ul>}
+      </Card>
+    </div>
   );
 }
 type Audience = Answer<"projects.tests">["audiences"][number];

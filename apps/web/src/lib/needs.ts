@@ -1,5 +1,5 @@
 // What needs someone on Home, in the order to deal with it. Only what the tests really say, and few enough to finish.
-import { bare, worstFirst } from "./website-hill";
+import { bare, worstFirst } from "./website";
 
 type Site = { host: string; archived: boolean; competitor: boolean; running: boolean; trend: number[]; latest: { status: string; date: number } };
 type Problem = { key: string; host: string; state: string; severity: string; times: number; last: number; back: boolean };

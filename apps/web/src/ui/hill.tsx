@@ -86,7 +86,7 @@ function Ground({ tops, w, h, from = 0, below }: { tops: number[]; w: number; h:
 }
 
 /** A page's opening. The words sit in the sky; `children` stand on the hill, placed with Stand. */
-export function HillScene({ tops, words, children, tall, low, night, flow, wide, slim, label }: { tops: number[]; words: ReactNode; children?: ReactNode; /** For hills that carry cards. */ tall?: boolean; /** Above a form: a strip on a phone. */ low?: boolean; night?: boolean; /** For words of any length: they never run into the hill, which grows with them. Beside it from 1180px of room, above it below that. */ flow?: boolean; /** For a long headline: it may use the sky over the lower steps. What stands under it keeps its own width. */ wide?: boolean; /** A strip behind a page's title, for pages that are there to work on. */ slim?: boolean; label: string }) {
+export function HillScene({ tops, words, children, night, flow, slim, label }: { tops: number[]; words: ReactNode; children?: ReactNode; night?: boolean; /** For words of any length: they never run into the hill, which grows with them. Beside it from 1180px of room, above it below that. */ flow?: boolean; /** A strip behind a page's title, for pages that are there to work on. */ slim?: boolean; label: string }) {
   const [ref, { w, h }] = useSize();
   if (slim) return (
     <div aria-label={label} role="group" className="hill relative shrink-0 overflow-hidden">
@@ -97,27 +97,28 @@ export function HillScene({ tops, words, children, tall, low, night, flow, wide,
   );
   if (flow) return (
     <section aria-label={label} className={cx("hill @container relative overflow-hidden", night && "night")}>
-      <div className={cx("relative z-10 mx-auto w-full max-w-[1320px] px-gutter pt-7 @min-[1180px]:pointer-events-none @min-[1180px]:[&>*]:pointer-events-auto", low ? "@min-[1180px]:min-h-[400px] @min-[1180px]:pb-[110px]" : "@min-[1180px]:min-h-[620px] @min-[1180px]:pb-[270px]")}><div className={wide ? "max-w-[920px]" : "max-w-[560px]"}>{words}</div></div>
-      <div ref={ref} className={cx("relative w-full @min-[1180px]:absolute @min-[1180px]:inset-0 @min-[1180px]:h-auto", low ? "h-14 @min-[700px]:h-[210px]" : "h-[340px] @min-[700px]:h-[380px]")}><Ground tops={tops} w={w} h={h} below={w < 1180} />{children}</div>
+      <div className="relative z-10 mx-auto w-full max-w-[1320px] px-gutter pt-7 @min-[1180px]:pointer-events-none @min-[1180px]:[&>*]:pointer-events-auto @min-[1180px]:min-h-[620px] @min-[1180px]:pb-[270px]"><div className="max-w-[560px]">{words}</div></div>
+      <div ref={ref} className="relative w-full @min-[1180px]:absolute @min-[1180px]:inset-0 @min-[1180px]:h-auto h-[340px] @min-[700px]:h-[380px]"><Ground tops={tops} w={w} h={h} below={w < 1180} />{children}</div>
     </section>
   );
   return (
     <section aria-label={label} className={cx("hill relative overflow-hidden", night && "night")}>
       <div className="relative z-10 mx-auto w-full max-w-[1320px] px-gutter pt-7 @min-[768px]/page:pointer-events-none @min-[768px]/page:absolute @min-[768px]/page:inset-x-0 @min-[768px]/page:top-0 @min-[768px]/page:pt-9 @min-[768px]/page:[&>*]:pointer-events-auto"><div className="max-w-[560px]">{words}</div></div>
-      <div ref={ref} className={cx("relative w-full", low ? "h-14 @min-[768px]/page:h-[clamp(270px,20vw,300px)]" : tall ? "h-[300px] @min-[768px]/page:h-[clamp(520px,42vw,640px)]" : "h-[290px] @min-[768px]/page:h-[clamp(440px,37vw,580px)]")}><Ground tops={tops} w={w} h={h} />{children}</div>
+      <div ref={ref} className="relative w-full h-[300px] @min-[768px]/page:h-[clamp(520px,42vw,640px)]"><Ground tops={tops} w={w} h={h} />{children}</div>
     </section>
   );
+}
+/** A hill inside a page, among other parts, for when it explains something. */
+export function HillBox({ tops, label, className, children }: { tops: number[]; label: string; className?: string; children: ReactNode }) {
+  const [ref, { w, h }] = useSize();
+  return <div role="group" aria-label={label} className={cx("hill @container relative overflow-hidden rounded-card", className)}><div ref={ref} className="absolute inset-0"><Ground tops={tops} w={w} h={h} below={w < 700} /></div>{children}</div>;
 }
 export function HillTitle({ children }: { children: ReactNode }) { return <h1 className="text-balance font-display text-[34px] leading-[1.08] tracking-[-0.02em] @min-[768px]/page:text-[46px]">{children}</h1>; }
 export function HillText({ children }: { children: ReactNode }) { return <p className="mt-2.5 max-w-[46ch] text-pretty text-[15px] leading-[23px]">{children}</p>; }
 
 /** Something on a terrace: `n` counts from the left, `at` says where on it, from 0 to 1. Its feet touch the ground. */
-export function Stand({ tops, n, at = 0.5, children, className, wide }: { tops: number[]; n: number; at?: number; children: ReactNode; className?: string; /** Fills the terrace. */ wide?: boolean }) {
-  return <div className={cx("hill-stand absolute -translate-x-1/2 -translate-y-full pb-2", className)} style={{ left: `${((n + at) / tops.length) * 100}%`, top: `${tops[n]! * 100}%`, ...(wide ? { width: `calc(${100 / tops.length}% - 18px)` } : {}) }}>{children}</div>;
-}
-/** The name of a terrace, on the ground under it. */
-export function Sign({ tops, n, children }: { tops: number[]; n: number; children: ReactNode }) {
-  return <span className="absolute max-w-[calc(100%/var(--n)-10px)] truncate rounded-chip bg-white px-2 py-1 text-meta font-medium text-[#171f13]" style={{ left: `calc(${(n / tops.length) * 100}% + 10px)`, top: `calc(${tops[n]! * 100}% + 14px)`, "--n": tops.length } as React.CSSProperties}>{children}</span>;
+export function Stand({ tops, n, at = 0.5, children, className }: { tops: number[]; n: number; at?: number; children: ReactNode; className?: string }) {
+  return <div className={cx("hill-stand absolute -translate-x-1/2 -translate-y-full pb-2", className)} style={{ left: `${((n + at) / tops.length) * 100}%`, top: `${tops[n]! * 100}%` }}>{children}</div>;
 }
 /** One button that starts what comes next, dark on the light hill. */
 export const hillButton = "inline-flex h-11 items-center justify-center gap-2 whitespace-nowrap rounded-control px-5 text-[15px] font-medium active:scale-[0.97]";

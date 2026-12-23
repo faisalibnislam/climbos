@@ -1,6 +1,6 @@
 // Who stands where on a test's hill, and that nothing on it is made up.
 import { describe, expect, test } from "vitest";
-import { terrace, type Leave, type Run, type Visit } from "@climbos/engine";
+import { type Leave, type Run, type Visit } from "@climbos/engine";
 import examples from "@climbos/engine/shared/examples.json" with { type: "json" };
 import { climbable, climbing, faces, FACES, findingsAt, firstPick, ledges, movedSince, pageName, rung, short, sinceWords, speakers, stepTitle, testBefore } from "./climb";
 
@@ -9,10 +9,12 @@ const visit = (id: string, steps: number, leaveReason: Leave, page = "/", pageTi
 const run = (visits: Visit[], o: Partial<Run> = {}): Run => ({ ...base, setup: { ...base.setup, url: "https://shop.example/", subject: undefined, condition: undefined, remembers: undefined }, site: { name: "Shop", purpose: "", audience: "", features: [] }, visits, ...o });
 
 describe("where people stand", () => {
-  test("on the engine's own terraces: satisfied at the top, the others by their steps", () => {
-    const r = run([visit("a", 1, "broken"), visit("b", 5, "too_expensive"), visit("c", 10, "satisfied")]);
-    expect(ledges(r).flatMap((l) => l.people.map((v) => [v.id, l.n]))).toEqual([["a", 0], ["b", 2], ["c", 5]]);
-    for (const l of ledges(r)) for (const v of l.people) expect(terrace(v, 10)).toBe(l.n);
+  test("by how the visit ended, not by how many clicks were made", () => {
+    const r = run([visit("a", 1, "broken"), visit("b", 5, "too_expensive"), visit("c", 10, "bored"), visit("d", 3, "satisfied")]);
+    expect(ledges(r).map((l) => [l.label, l.people.map((v) => v.id).join()])).toEqual([["Left early", "a"], ["Looked, then left", "b,c"], ["Left satisfied", "d"]]);
+  });
+  test("where everyone is done in a few steps, as with an email, nobody left early", () => {
+    expect(ledges(run([visit("a", 1, "bored"), visit("b", 4, "bored")])).map((l) => l.people.length)).toEqual([0, 2, 0]);
   });
   test("no hill without a report or with fewer than two people who got somewhere", () => {
     const two = [visit("a", 1, "broken"), visit("b", 2, "bored")];
@@ -34,21 +36,16 @@ describe("where people stand", () => {
 });
 
 describe("names of terraces", () => {
-  test("two steps never share a page's name: then every step says how many steps people took, and the page is still known", () => {
-    const l = ledges(run([visit("a", 1, "bored", "/"), visit("b", 5, "bored", "/"), visit("c", 6, "bored", "/"), visit("z", 10, "satisfied")])).filter((x) => x.people.length);
-    expect(l.map((x) => x.label)).toEqual(["After 1 step", "After 5–6 steps", "Satisfied"]); expect(l.map((x) => x.page)).toEqual(["Home page", "Home page", null]);
+  const page = (...v: Visit[]) => ledges(run([...v, visit("z", 100, "satisfied")]))[0]!.page;
+  test("the page most of them stopped on, and how many pages when none holds most of them", () => {
+    expect(page(visit("a", 1, "bored", "/basket", "Basket | Shop"), visit("b", 1, "bored", "/basket?x=1", "Basket | Shop"), visit("c", 1, "bored", "/tea", "Tea"))).toBe("Basket");
+    expect(page(visit("a", 1, "bored", "/a", "Aaa"), visit("b", 1, "bored", "/b", "Bbb"))).toBe("2 pages");
   });
-  const label = (...v: Visit[]) => ledges(run([...v, visit("z", 100, "satisfied")])).find((l) => l.n === 0)!.label;
-  test("the page most of them stopped on", () => {
-    expect(label(visit("a", 1, "bored", "/basket", "Basket | Shop"), visit("b", 1, "bored", "/basket?x=1", "Basket | Shop"), visit("c", 1, "bored", "/tea", "Tea"))).toBe("Basket");
+  test("no page for those who got what they came for, for nobody, or for another kind of test", () => {
+    const r = run([visit("a", 1, "bored"), visit("z", 100, "satisfied")]); expect(ledges(r).map((l) => l.page)).toEqual(["Home page", null, null]);
+    r.setup.subject = { type: "searchAd", title: "x", files: [], fields: {} }; expect(ledges(r)[0]!.page).toBeNull();
   });
-  test("no page holds most of them: how many steps they took, not one of the pages", () => expect(label(visit("a", 1, "bored", "/a", "Aaa"), visit("b", 1, "bored", "/b", "Bbb"))).toBe("After 1 step"));
-  test("nobody there, no name", () => expect(ledges(run([visit("a", 1, "bored"), visit("z", 100, "satisfied")])).filter((l) => l.label).map((l) => l.n)).toEqual([0, 5]));
-  test("another kind of test says why most of them left", () => {
-    const r = run([visit("a", 1, "too_expensive"), visit("b", 1, "too_expensive"), visit("c", 1, "bored"), visit("z", 100, "satisfied")]);
-    r.setup.subject = { type: "searchAd", title: "x", files: [], fields: {} };
-    expect(ledges(r)[0]!.label).toBe("Too expensive +1");
-  });
+  test("satisfied is said only when all of them were", () => expect(ledges(run([visit("a", 9, "task_done"), visit("b", 9, "satisfied")]))[2]!.label).toBe("Got what they came for"));
   test("short, from the title or the address", () => {
     const name = (url: string, pageTitle: string) => pageName(run([]), { url, pageTitle });
     expect(name("https://shop.example/", "Shop: loose tea, posted in tins")).toBe("Home page");
@@ -63,9 +60,9 @@ describe("names of terraces", () => {
 describe("one step", () => {
   test("its title counts who left over a problem", () => {
     const a = visit("a", 2, "confused"), b = visit("b", 2, "broken"), c = visit("c", 2, "bored");
-    expect(stepTitle(1, [a, b, c])).toBe("Three stopped here. Two left over a problem");
-    expect(stepTitle(1, [c])).toBe("One stopped here"); expect(stepTitle(1, [])).toBe("Nobody stopped here");
-    expect(stepTitle(5, [visit("d", 2, "satisfied")])).toBe("One left satisfied");
+    expect(stepTitle(1, [a, b, c])).toBe("Three looked, then left. Two left over a problem");
+    expect(stepTitle(0, [c])).toBe("One left early"); expect(stepTitle(0, [])).toBe("Nobody left early"); expect(stepTitle(2, [])).toBe("Nobody got what they came for");
+    expect(stepTitle(2, [visit("d", 2, "satisfied")])).toBe("One left satisfied");
   });
   test("its problems come from its people or from their page", () => {
     const a = visit("a", 2, "confused", "/basket"), b = visit("b", 9, "bored", "/basket"), c = visit("c", 9, "bored", "/about"), f = (id: string, visitor: string) => ({ ...base.analysis!.findings[0]!, id, evidence: [{ visitor, step: 0 }] });
@@ -77,9 +74,9 @@ describe("since last time", () => {
   const then = run([visit("a", 1, "broken"), visit("b", 10, "satisfied"), visit("c", 5, "bored")]), now = run([visit("a", 9, "bored"), visit("b", 2, "broken"), visit("c", 5, "bored")]);
   test("who moved, and which way", () => {
     const s = movedSince(then, now)!;
-    expect(s.moves.map((m) => [m.visit.id, m.from, m.to])).toEqual([["a", 0, 4], ["b", 5, 0]]);
+    expect(s.moves.map((m) => [m.visit.id, m.from, m.to])).toEqual([["a", 0, 1], ["b", 2, 0]]);
     expect(sinceWords(s)).toBe("1 person got further than last time, and 1 stopped sooner.");
-    expect(sinceWords(movedSince(now, now)!)).toBe("Everyone got about as far as last time.");
+    expect(sinceWords(movedSince(now, now)!)).toBe("Everyone got as far as last time.");
   });
   test("only the same people doing the same thing", () => {
     expect(movedSince(run(then.visits.slice(1)), now)).toBeNull();

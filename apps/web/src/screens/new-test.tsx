@@ -8,7 +8,7 @@ import { call, refresh, useAct, useData } from "@/lib/call";
 import { firstTime, hourName } from "@/lib/first-time";
 import { about, DOLLAR, money, plural } from "@/lib/format";
 import { askMac, playHere, useMac, useMacInfo, useMacSignIns } from "@/lib/mac";
-import { Button, ButtonLink, Card, cx, Field, Icon, IconButton, NumberField, Pad, Picks, Row, Select, Sheet, Switch, TextArea, Tiles, textLink, Notice, type IconName } from "@/ui/kit";
+import { Button, ButtonLink, Card, cx, Field, Icon, IconButton, NumberField, Pad, Picks, Row, Select, Sheet, Switch, TextArea, Tiles, textLink, Notice, type IconName, Empty } from "@/ui/kit";
 import { MOST_AUDIENCES } from "@climbos/cloud/audiences";
 import { colorOf } from "@/lib/study";
 import { blank, confirmDefault, draft, type Draft, type Kind, type Repeat, useApp, spends, VIEWER_NOTE } from "./app";
@@ -39,8 +39,7 @@ import { usePanel, WhoTests } from "./panel-card";
 import { opensPage, playsOn, sceneOf, versionsOf } from "@/lib/social-draft";
 import { addFiles, removeFile, retryFile, useDraftChanges } from "@/lib/uploads";
 import { typeLook, wordsOf } from "@/lib/test-types";
-import { hillButton, hillDark, HillScene, HillText, HillTitle, rising } from "@/ui/hill";
-import { Chosen, Disclosure, StepBar, StepHead, stepOf, StepsHill, type Line, type Reason, type Step } from "./new-test-steps";
+import { Chosen, Disclosure, StepBar, StepHead, stepOf, StepsRow, type Line, type Reason, type Step } from "./new-test-steps";
 
 const KINDS: { id: Kind; title: string; note: string; icon: IconName }[] = [
   { id: "full", title: "Full test", note: "A graded report with problems, replays and groups", icon: "users" },
@@ -74,7 +73,7 @@ const DAYS = Array.from({ length: 7 }, (_, n) => new Intl.DateTimeFormat("en", {
 export function NewTest() {
   const { role } = useApp();
   if (!spends(role)) return (
-    <div className="relative min-h-0 flex-1 overflow-y-auto"><HillScene label="New test" tops={rising(4, 0.86, 0.5)} words={<><HillTitle>You can read this team’s reports</HillTitle><HillText>{VIEWER_NOTE} Ask an admin to make you a member.</HillText><Link href="/app" className={cx(hillButton, hillDark, "mt-4")}>See the websites</Link></>} /></div>
+    <Empty fill icon="eye" title="You can read this team’s reports" text={`${VIEWER_NOTE} Ask an admin to make you a member.`}><ButtonLink kind="primary" href="/app">Go to Home</ButtonLink></Empty>
   );
   return <Starting />;
 }
@@ -244,7 +243,7 @@ function Starting() {
   return (
     <>
       <div ref={box} className="relative min-h-0 flex-1 overflow-y-auto">
-        <StepsHill step={step} told={told} text={page ? "Add it here. The rest is filled in for you." : two ? "Two addresses are enough. The rest is filled in for you." : "An address is enough. The rest is filled in for you."} onStep={(n) => open(n)} />
+        <StepsRow step={step} told={told} text={page ? "Add it here. The rest is filled in for you." : two ? "Two addresses are enough. The rest is filled in for you." : "An address is enough. The rest is filled in for you."} onStep={(n) => open(n)} />
         <form ref={body} id={FORM} className="mx-auto flex w-full max-w-[calc(760px+2*var(--spacing-gutter))] flex-col gap-7 px-gutter pb-12 pt-7" onSubmit={(e) => { e.preventDefault(); /* A dialog's own form isn't this one. */ if (e.target === e.currentTarget) next(); }}>
           {broke && <Notice tone="amber" text={me.staff ? "This team has no credit. Give it some in Admin, or choose that climbOS pays." : `This team has no credit left. ${credits.ask}.`}>{me.staff && <Link href="/app/admin" className="font-medium underline underline-offset-2">Open Admin</Link>}{!me.staff && credits.buys && <ButtonLink size="small" href="/app/settings/credits">Add credit</ButtonLink>}</Notice>}
           {watch && <div className="flex items-center justify-between gap-3 rounded-card border border-line-2 bg-surface px-4 py-2"><p>For your watch on {watched}.</p><IconButton name="xmark" kind="ghost" title="Leave it out of the watch" className="!h-7 !w-7" onClick={() => set({ watch: undefined })} /></div>}

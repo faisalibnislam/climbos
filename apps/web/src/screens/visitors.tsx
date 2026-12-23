@@ -6,8 +6,7 @@ import { builtIn, spread, chooseFace, faceOf, faceUrl, lookOf, about as summary,
 import { call, refresh, useAct } from "@/lib/call";
 import { initials, plural } from "@/lib/format";
 import Link from "next/link";
-import { Button, Card, Check, Confirm, cx, Empty, Field, Icon, IconButton, Menu, Notice, NumberField, Pad, Radios, Row, Search, Select, Sheet, Slider, Switch, TextArea, textLink, Tip, Waiting } from "@/ui/kit";
-import { HillScene, HillText, HillTitle, rising, Stand } from "@/ui/hill";
+import { Button, Card, Check, Confirm, cx, Empty, Field, Icon, IconButton, Menu, Notice, NumberField, Pad, Radios, Row, Search, Select, Sheet, Slider, Switch, TextArea, textLink, Tip, Waiting, PageHeader } from "@/ui/kit";
 import { usePhone } from "@/lib/phone";
 import { ChatJob, queueChat, useChatChoice } from "./chat-app";
 import { EVERYDAY, useApp, type Set, spends } from "./app";
@@ -48,7 +47,7 @@ export function Visitors() {
   return (
     <>
       <div className="relative min-h-0 flex-1 overflow-y-auto">
-      <GroupHill set={set} onOpen={setEditing} />
+      <PageHeader title="People" subtitle="Who visits when you test" width="max-w-[1180px]" />
       <div className="mx-auto w-full max-w-[1180px] px-gutter pb-28 pt-5">
       <div className="flex flex-wrap items-center gap-2">
         <Groups sets={sets} value={set.id} onChange={(id) => { setChosen(id); setFind(""); }} />
@@ -63,7 +62,7 @@ export function Visitors() {
       {(set.basedOn || set.traffic) && <div className="flex flex-col gap-1 pt-4"><BasedOn line={set.basedOn} /><ComeBack traffic={set.traffic} /></div>}
       {ready && !loaded && <div className="pt-4"><Notice tone="amber" text="Viewers can see people but can’t create or change them." /></div>}
       <div className="flex flex-wrap items-center gap-2 pb-4 pt-6">
-        <div className="mr-auto min-w-0"><h2 className="truncate text-section-title">{plural(set.people.length, "person", "people")} in {set.name}</h2>{loaded && full && <p className="text-meta text-fg-2">This group is full. Create people puts new ones in another group.</p>}</div>
+        <div className="mr-auto min-w-0"><h2 className="truncate text-section-title">{plural(set.people.length, "person", "people")} in {set.name}</h2>{set.about && <p className="line-clamp-2 max-w-[72ch] text-fg-2">{set.about}</p>}{loaded && full && <p className="text-meta text-fg-2">This group is full. Create people puts new ones in another group.</p>}</div>
         {set.people.length > 0 && <Search value={find} onChange={setFind} placeholder="Search people" className="w-full @min-[640px]/page:w-55" />}
         {loaded && set.people.length > 0 && <>
           <Button icon="globe" onClick={() => setMatching(true)}>From your traffic</Button>
@@ -104,22 +103,6 @@ export function Visitors() {
 
 /** The most people a group holds. */
 const MOST = 50;
-const ON_HILL = 6, STEPS = 12;
-/** The group at a glance: its name, what it is, and a few of its own people. Pressing one opens them. */
-function GroupHill({ set, onOpen }: { set: Set; onOpen: (p: Persona) => void }) {
-  const some = set.people.slice(0, ON_HILL), tops = rising(STEPS, 0.92, 0.6), first = (p: Persona) => p.name.split(" ")[0];
-  const face = (p: Persona, size: number) => <button key={p.id} type="button" aria-label={`${p.name}, ${summary(p)}`} onClick={() => onOpen(p)} className="flex flex-col items-center gap-1 rounded-control hover:-translate-y-0.5"><span className="rounded-full shadow-[0_0_0_3px_#fff,0_8px_20px_rgb(23_31_19/0.2)]"><Badge person={p} size={size} /></span><span className="max-w-20 truncate rounded-chip bg-white px-1.5 text-caption font-medium text-[#171f13]">{first(p)}</span></button>;
-  return (
-    <HillScene low label={set.name} tops={tops} words={<div className="@min-[768px]/page:max-w-[min(560px,45cqw)]">
-      <p className="mb-1 text-[15px] font-medium">People</p>
-      <HillTitle><span className="line-clamp-2 [overflow-wrap:anywhere]">{set.name}</span></HillTitle>
-      <HillText><span className="line-clamp-3">{set.about || (set.people.length ? "No description yet." : "Nobody is in this group yet.")}</span></HillText>
-      {some.length > 0 && <div className="mt-4 flex justify-between gap-1 @min-[768px]/page:hidden">{some.map((p) => face(p, 44))}</div>}
-    </div>}>
-      {some.map((p, n) => <Stand key={p.id} tops={tops} n={STEPS - some.length + n} className="@max-[768px]/page:hidden"><span className="@min-[1024px]/page:hidden">{face(p, 44)}</span><span className="@max-[1024px]/page:hidden">{face(p, 60)}</span></Stand>)}
-    </HillScene>
-  );
-}
 const FEW = 5;
 /** Buttons while there are few groups, a menu when there are more. */
 function Groups({ sets, value, onChange }: { sets: Set[]; value: string; onChange: (id: string) => void }) {

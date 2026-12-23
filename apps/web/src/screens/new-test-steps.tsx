@@ -1,53 +1,39 @@
 "use client";
-// The frame of the New test page: a low hill with one terrace per step, one step at a time under it, and a bar that always has the price and Start.
+// The frame of the New test page: a slim row with the three steps, one step at a time under it, and a bar that always has the price and Start.
 // What each step holds is in new-test.tsx.
 import type { ReactNode } from "react";
 import { cx, Icon, textLink } from "@/ui/kit";
-import { HillScene, HillText, HillTitle, Stand } from "@/ui/hill";
 
 export type Step = 1 | 2 | 3;
 export const STEPS: Record<Step, string> = { 1: "What to test", 2: "Who goes", 3: "Check and send" };
-const ALL: Step[] = [1, 2, 3], TOPS = [0.9, 0.76, 0.6];
+const ALL: Step[] = [1, 2, 3];
 /** The step an address asks for. Anything else is the first. */
 export const stepOf = (asked: string | null): Step => (asked === "2" ? 2 : asked === "3" ? 3 : 1);
 /** Why Start waits: the words, the step where it is put right (null when it passes by itself or isn't on this page), and the part of that step. */
 export type Reason = { text: string; step: Step | null; at?: string };
-/** What a step says of itself on the hill. */
+/** What a step says of itself in the row. */
 export type Told = Record<Step, { answer: string; done: boolean }>;
 
 function Mark({ n, on, done }: { n: Step; on: boolean; done: boolean }) {
-  return <span aria-hidden className={cx("grid size-6 shrink-0 place-items-center rounded-full text-meta font-semibold tabular-nums", done ? "bg-[#5c8f2c] text-white" : on ? "bg-[#171f13] text-white" : "bg-[#e6e9e0] text-[#3d4437]")}>{done ? <Icon name="check" size={11} /> : n}</span>;
+  return <span aria-hidden className={cx("grid size-6 shrink-0 place-items-center rounded-full text-meta font-semibold tabular-nums", done ? "bg-leaf text-surface" : on ? "bg-fg text-surface" : "bg-hover text-fg-2")}>{done ? <Icon name="check" size={11} /> : n}</span>;
 }
-/** The three steps, on their terraces from 768 px and as a row under the title below that. Each shows its answer so far. */
-export function StepsHill({ step, told, text, onStep }: { step: Step; told: Told; /** What a test needs, in one line. */ text: string; onStep: (s: Step) => void }) {
-  const ring = (on: boolean) => on && "shadow-[0_0_0_2px_#171f13,0_10px_28px_rgb(23_31_19/0.18)]";
-  const inside = (n: Step) => <><span className="sr-only">Step {n}: </span><span className="block truncate @max-[768px]/page:whitespace-normal">{STEPS[n]}</span></>;
+/** The page's name and the three steps in one row. Each shows its answer so far. */
+export function StepsRow({ step, told, text, onStep }: { step: Step; told: Told; /** What a test needs, in one line. */ text: string; onStep: (s: Step) => void }) {
   return (
-    <HillScene low label="The three steps of a new test" tops={TOPS} words={<>
-      <HillTitle>Send people up the hill</HillTitle>
-      <HillText>{text}</HillText>
-      <nav aria-label="Steps" className="mt-4 grid grid-cols-3 gap-2 @min-[768px]/page:hidden">
-        {ALL.map((n) => (
-          <button key={n} type="button" aria-current={n === step ? "step" : undefined} onClick={() => onStep(n)} className={cx("flex min-h-11 min-w-0 flex-col gap-1 rounded-control bg-white p-2 text-left text-[#171f13]", ring(n === step))}>
-            <Mark n={n} on={n === step} done={told[n].done} />
-            <span className="w-full min-w-0"><span className="block text-meta font-semibold leading-[17px]">{inside(n)}</span><span className="block truncate text-meta text-[#5a6054]">{told[n].answer}</span></span>
-            {told[n].done && <span className="sr-only">, done</span>}
-          </button>
-        ))}
-      </nav>
-    </>}>
-      <nav aria-label="Steps" className="@max-[768px]/page:hidden">
-        {ALL.map((n) => (
-          <Stand key={n} tops={TOPS} n={n - 1} wide>
-            <button type="button" aria-current={n === step ? "step" : undefined} onClick={() => onStep(n)} className={cx("mx-auto flex w-full max-w-[380px] items-center gap-3 rounded-panel bg-white px-3.5 py-3 text-left text-[#171f13] hover:-translate-y-0.5", ring(n === step) || "shadow-[0_10px_28px_rgb(23_31_19/0.18)]")}>
+    <header className="border-b border-line-2 px-gutter pb-4 pt-5">
+      <div className="mx-auto w-full max-w-[1080px]">
+        <h1 className="text-page-title">New test</h1><p className="text-fg-2">{text}</p>
+        <nav aria-label="Steps" className="mt-3.5 grid grid-cols-3 gap-2 @min-[768px]/page:gap-3">
+          {ALL.map((n) => (
+            <button key={n} type="button" aria-current={n === step ? "step" : undefined} onClick={() => onStep(n)} className={cx("flex min-h-11 min-w-0 flex-col gap-1 rounded-control border p-2 text-left @min-[768px]/page:flex-row @min-[768px]/page:items-center @min-[768px]/page:gap-3 @min-[768px]/page:px-3", n === step ? "border-leaf bg-lime-soft" : "border-line-2 bg-surface hover:bg-hover")}>
               <Mark n={n} on={n === step} done={told[n].done} />
-              <span className="min-w-0 flex-1"><span className="block text-[15px] font-semibold leading-5">{inside(n)}</span><span className="block truncate text-meta text-[#5a6054]">{told[n].answer}</span></span>
+              <span className="w-full min-w-0"><span className="sr-only">Step {n}: </span><span className="block text-meta font-semibold leading-[17px] @min-[768px]/page:truncate @min-[768px]/page:text-ui @min-[768px]/page:leading-5">{STEPS[n]}</span><span className="block truncate text-meta text-fg-2">{told[n].answer}</span></span>
               {told[n].done && <span className="sr-only">, done</span>}
             </button>
-          </Stand>
-        ))}
-      </nav>
-    </HillScene>
+          ))}
+        </nav>
+      </div>
+    </header>
   );
 }
 

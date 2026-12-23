@@ -1,6 +1,6 @@
 # Function first: the next step for Hillside
 
-The owner asked on 2026-12-23 whether the dashboard is "too confusing and visual design over functions". Looking at the live app with real data, partly yes. This is the plan. Home is built (branch `hillside`, not live yet); the other pages are not.
+The owner asked on 2026-12-23 whether the dashboard is "too confusing and visual design over functions". Looking at the live app with real data, partly yes. This is the plan. All of it is built (branch `hillside`, not live yet).
 
 ## What is wrong, measured on the live app (window 1343 by 889)
 
@@ -24,6 +24,14 @@ The owner asked on 2026-12-23 whether the dashboard is "too confusing and visual
 3. **Report**: grade, headline and the top three fixes with Copy the fix come first. The hill follows as "Where people stopped". Its steps are how it ended (left early, tried and gave up, got what they came for), not how many clicks were made. The person's card stays beside it.
 4. **People** and **New test**: no hill on People, only the group and its people. New test keeps its three steps as a slim row.
 5. **While a test runs** and **before the first test**: the full hill stays. There it shows something no list can.
+
+## Choices made while building
+
+- "Left early" means within two steps, and only when others stayed for at least five. An email or an ad is read in a step or two, so nobody leaves those early.
+- "Further than last time" compares how the two visits ended, not the number of clicks.
+- The report's own five-line summary leaves out its rows about problems in the app, because the fixes stand above it. Shared links, PDFs and exports keep them.
+- While a test runs, height still means steps taken: nobody has ended yet.
+- The five-second check with real people is still to do.
 
 ## How we know it worked
 

@@ -1,12 +1,15 @@
 // Who stands where on the hill of a test: a finished report's, one step of it, and a test that still runs. Only counting, nothing drawn.
-import { completed, hostOf, is, isFriction, leaveTitle, leaveTone, scenePage, terrace, type Finding, type Run, type Setup, type Step, type Visit } from "@climbos/engine";
+import { completed, hostOf, is, isFriction, leaveTitle, leaveTone, scenePage, type Finding, type Run, type Setup, type Step, type Visit } from "@climbos/engine";
 import { lower } from "./format";
 
-/** The engine draws six terraces: five by the number of steps, and the top one for those who left satisfied. */
+/** A running test's hill has six terraces, by the steps taken so far. */
 export const TERRACES = 6;
+/** A finished report's hill has three, by how the visit ended: left early, looked and left, got what they came for. */
+export const ENDS = 3;
+const TOP_END = ENDS - 1, EARLY = 2;
 /** The most faces a hill shows. */
 export const FACES = 9;
-export type Ledge = { n: number; people: Visit[]; /** Short words for where or why most of them stopped. Null when nobody is there. */ label: string | null; /** On a website: the page most of them stopped on, or how many pages. */ page: string | null };
+export type Ledge = { n: number; people: Visit[]; /** How these visits ended. */ label: string; /** On a website: the page most of them stopped on, or how many pages. */ page: string | null };
 
 const climbers = (run: Run) => completed(run).filter((v) => v.steps.length);
 const most = (people: Visit[]) => Math.max(1, ...people.map((v) => v.steps.length));
@@ -56,30 +59,18 @@ export function reasons(setup: Setup, people: Visit[]): { why: string; n: number
   for (const v of people) { const w = leaveTitle(setup, v.leaveReason); n.set(w, (n.get(w) ?? 0) + 1); }
   return [...n].map(([why, x]) => ({ why, n: x })).sort((a, b) => b.n - a.n);
 }
-/** What a terrace is called. On a website it is the page most of them stopped on; when no page holds most of them, it says how many pages there were. */
-function labelOf(run: Run, n: number, people: Visit[]): string | null {
-  if (!people.length) return null;
-  if (!run.setup.subject && n < TERRACES - 1) {
-    const pages = people.map((v) => pageKey(v.steps.at(-1)!.url)), [page, times] = top(pages);
-    if (times * 2 <= people.length) return `${new Set(pages).size} pages`;
-    return pageName(run, people[pages.indexOf(page)]!.steps.at(-1)!);
-  }
-  const all = reasons(run.setup, people);
-  return `${all[0]!.why}${all.length > 1 ? ` +${people.length - all[0]!.n}` : ""}`;
+/** On a website, the page most of them stopped on; when no page holds most of them, how many pages there were. */
+function pageOf(run: Run, n: number, people: Visit[]): string | null {
+  if (!people.length || run.setup.subject || n === TOP_END) return null;
+  const pages = people.map((v) => pageKey(v.steps.at(-1)!.url)), [page, times] = top(pages);
+  return times * 2 <= people.length ? `${new Set(pages).size} pages` : pageName(run, people[pages.indexOf(page)]!.steps.at(-1)!);
 }
-/** "After 1 step", "After 2–3 steps" */
-export function tookWords(people: Visit[]): string {
-  const n = people.map((v) => v.steps.length), a = Math.min(...n), b = Math.max(...n);
-  return a === b ? `After ${a} ${a === 1 ? "step" : "steps"}` : `After ${a}–${b} steps`;
-}
-/** All six terraces from the lowest, each with the people who got that far. */
+/** How a visit ended. Leaving within two steps is early only when others stayed for at least five: an email or an ad is read in a step or two. */
+export const ended = (v: Visit, longest: number) => (happy(v) ? TOP_END : v.steps.length <= EARLY && longest > EARLY * 2 ? 0 : 1);
+/** The three ends from the lowest, each with the people whose visit ended that way. */
 export function ledges(run: Run): Ledge[] {
   const all = climbers(run), far = most(all);
-  const out = Array.from({ length: TERRACES }, (_, n): Ledge => { const people = all.filter((v) => terrace(v, far) === n), label = labelOf(run, n, people); return { n, people, label, page: run.setup.subject || n === TERRACES - 1 ? null : label }; });
-  // A page names a step only when it is that step's alone. When two steps would share a name, or one has several pages, they all say how many steps people took.
-  const pages = out.flatMap((l) => (l.page ? [l.page] : []));
-  if (new Set(pages).size === pages.length && !pages.some((p) => /^\d+ pages$/.test(p))) return out;
-  return out.map((l) => (l.page ? { ...l, label: tookWords(l.people) } : l));
+  return ["Left early", "Looked, then left", "Got what they came for"].map((name, n) => { const people = all.filter((v) => ended(v, far) === n); return { n, people, label: n === TOP_END && people.length > 0 && people.every((v) => v.leaveReason === "satisfied") ? "Left satisfied" : name, page: pageOf(run, n, people) }; });
 }
 
 /** Which faces each terrace shows: at most `cap` places, with the last one a "+4" when more are there, and at most nine faces in all. */
@@ -96,12 +87,11 @@ export const happy = (v: Visit) => leaveTone(v.leaveReason) === "good";
 export const leftWords = (setup: Setup, v: Visit) => (v.leaveReason === "satisfied" ? "left satisfied" : `left: ${lower(leaveTitle(setup, v.leaveReason))}`);
 /** Who the report opens with: the first who left over a problem, then anyone who left unhappy. */
 export const firstPick = (people: Visit[]): Visit | undefined => people.find((v) => isFriction(v.leaveReason)) ?? people.find((v) => leaveTone(v.leaveReason) === "bad") ?? people.find((v) => !happy(v)) ?? people[0];
-/** "Three stopped here. Two left over a problem" */
+/** "Three looked, then left. Two left over a problem" */
 export function stepTitle(n: number, people: Visit[]): string {
   const stuck = people.filter((v) => isFriction(v.leaveReason)).length, all = people.length;
-  if (!all) return "Nobody stopped here";
-  if (n === TERRACES - 1) return people.every((v) => v.leaveReason === "satisfied") ? `${count(all)} left satisfied` : `${count(all)} got what they came for`;
-  return `${count(all)} stopped here${stuck ? `. ${stuck === all ? (all === 1 ? "They" : all === 2 ? "Both" : "All") : count(stuck)} left over a problem` : ""}`;
+  if (n === TOP_END) return !all ? "Nobody got what they came for" : people.every((v) => v.leaveReason === "satisfied") ? `${count(all)} left satisfied` : `${count(all)} got what they came for`;
+  return `${count(all)} ${n ? "looked, then left" : "left early"}${stuck ? `. ${stuck === all ? (all === 1 ? "They" : all === 2 ? "Both" : "All") : count(stuck)} left over a problem` : ""}`;
 }
 /** The problems of one terrace, what its own people met first: those whose evidence comes from its people, or from the pages they stopped on. */
 export function findingsAt(run: Run, people: Visit[]): Finding[] {
@@ -119,12 +109,12 @@ export function testBefore(tests: Listed[], now: { uuid: string; date: number; k
 }
 export type Move = { visit: Visit; before: Visit; from: number; to: number };
 export type Since = { moves: Move[]; further: number; sooner: number; both: number };
-/** How far each person got last time, on this hill's own scale. Null when it wasn't the same people doing the same thing. */
+/** How each person's visit ended last time and now. Null when it wasn't the same people doing the same thing. */
 export function movedSince(before: Run, after: Run): Since | null {
   const ids = (r: Run) => [...new Set(r.visits.map((v) => v.persona.id))].sort().join("\n"), a = before.setup, b = after.setup;
   if (!after.visits.length || ids(before) !== ids(after) || a.mode !== b.mode || a.task !== b.task || a.signedIn !== b.signedIn || a.condition || b.condition || a.subject?.type !== b.subject?.type) return null;
-  const now = climbers(after), far = most(now), then = new Map(climbers(before).map((v) => [v.persona.id, v]));
-  const both = now.flatMap((visit): Move[] => { const old = then.get(visit.persona.id); return old ? [{ visit, before: old, from: terrace(old, far), to: terrace(visit, far) }] : []; });
+  const now = climbers(after), far = most(now), earlier = climbers(before), long = most(earlier), then = new Map(earlier.map((v) => [v.persona.id, v]));
+  const both = now.flatMap((visit): Move[] => { const old = then.get(visit.persona.id); return old ? [{ visit, before: old, from: ended(old, long), to: ended(visit, far) }] : []; });
   if (!both.length) return null;
   const moves = both.filter((m) => m.from !== m.to), further = moves.filter((m) => m.to > m.from).length;
   return { moves, further, sooner: moves.length - further, both: both.length };
@@ -132,7 +122,7 @@ export function movedSince(before: Run, after: Run): Since | null {
 /** "2 people got further than last time, and 1 stopped sooner." */
 export function sinceWords(s: Since, one = "person", many = "people"): string {
   const n = (x: number) => `${x} ${x === 1 ? one : many}`;
-  if (!s.moves.length) return "Everyone got about as far as last time.";
+  if (!s.moves.length) return "Everyone got as far as last time.";
   return s.further ? `${n(s.further)} got further than last time${s.sooner ? `, and ${s.sooner} stopped sooner` : ""}.` : `${n(s.sooner)} stopped sooner than last time.`;
 }
 

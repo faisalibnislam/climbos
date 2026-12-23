@@ -27,13 +27,15 @@ Pages sit in a rounded panel beside it. Everything in a page measures that panel
 |---|---|---|
 | Home | `/app` | “What needs you” on a slim hill strip: up to five things, worst first, each with the button that deals with it. Then a table of up to eight websites. Before the first test, the full hill. |
 | Websites | `/app/projects` | The plain list, with Archived and Dashboard. Search, filters and selecting several appear above six websites. |
-| New test | `/app/new` | Three steps: What to test, Who goes, Check and send. "Send them" works from any step once nothing is missing. Old `/app?…` links go here. |
+| New test | `/app/new` | A slim row with three steps: What to test, Who goes, Check and send. "Send them" works from any step once nothing is missing. Old `/app?…` links go here. |
 | While it runs | `/app/tests/…` | People climb as they get further. Under it, today's live view. |
-| Result | `/app/tests/…` | People stand where they stopped. Picking one shows what they said, why they left, and leads to the visit. Fix first comes next, then the rest of the report. |
-| One step | `/app/tests/…?at=2` | Who stopped there, what they saw, the problems found there, and Copy the fix. |
+| Result | `/app/tests/…` | Grade, headline and the first three fixes, each with Copy the fix. Then “Where people stopped”: a hill with three steps by how the visit ended (left early, looked and left, got what they came for). Picking someone shows what they said, why they left, and leads to the visit. The rest of the report follows. |
+| One group | `/app/tests/…?at=0` to `2` | Everyone whose visit ended the same way, what they saw last, the problems they met, and Copy the fix. |
 | After a fix | `/app/tests/…` | When the same people went before, rings mark where they stood then. |
-| One website | `/app/projects/…` | Its last eight grades as steps on one scale (40 to 100), then its open problems, tests, audiences and panel. |
-| People, Schedules, Problems, Settings, Search, Admin | unchanged | The same work in the new frame. Admin keeps its own dark layout. |
+| One website | `/app/projects/…` | Grade, change and a small line of past grades in one row, then the first three problems with their fixes, tests, audiences and panel. |
+| People | `/app/visitors` | The group and its people, without a picture. |
+| Schedules, Problems, Settings, Search, Admin | unchanged | The same work in the new frame. Admin keeps its own dark layout. |
 
+The picture takes at most a quarter of the first screen, except while a test runs and before the first test (`function-first.md`).
 A hill is only drawn when it says something true: fewer than two visits, or tests without steps to climb, keep their plain opening.
 Tests of emails, ads, posts and documents use the same hill, because every visit has steps and an ending.
