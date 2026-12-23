@@ -156,7 +156,7 @@ export function ResultHill({ run, since, picked, onPick, onStep, onFix, watch }:
         <div className="hidden @min-[700px]:contents">{all.map((l) => l.label && <StepSign key={l.n} n={l.n} label={l.label} people={l.people.length} onClick={() => onStep(l.n)} />)}</div>
       </HillScene>
       <div ref={card} className="px-gutter pt-4 @min-[1180px]:pointer-events-none @min-[1180px]:absolute @min-[1180px]:inset-x-0 @min-[1180px]:bottom-5 @min-[1180px]:z-10 @min-[1180px]:mx-auto @min-[1180px]:max-w-[1320px] @min-[1180px]:pt-0">
-        <PersonCard run={run} visit={chosen} since={since} watch={watch} everyone={() => onStep(all.find((l) => l.people.includes(chosen))!.n)} className="mx-auto max-w-[560px] border border-line-2 @min-[1180px]:pointer-events-auto @min-[1180px]:mr-14 @min-[1180px]:w-[clamp(372px,30cqw,400px)]" />
+        <PersonCard run={run} visit={chosen} since={since} watch={watch} everyone={() => onStep(all.find((l) => l.people.includes(chosen))!.n)} className="mx-auto max-w-[560px] border border-line-2 @min-[1180px]:pointer-events-auto @min-[1180px]:mr-7 @min-[1180px]:w-[clamp(372px,30cqw,400px)]" />
       </div>
     </div>
   );
