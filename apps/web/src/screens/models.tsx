@@ -8,7 +8,7 @@ const usd = (v: number) => `$${v > 0 && v < 0.001 ? "0.001" : v < 0.1 ? v.toFixe
 const perMillion = (v: number) => `$${v < 1 ? v.toFixed(2) : v}`;
 export const allOn = (id: string) => Object.fromEntries(jobs.map((j) => [j.id, id])) as ModelUse;
 
-const haiku = "claude-haiku-5-5", sonnet = "claude-sonnet-5-5", opus = "claude-opus-5-5";
+const haiku = "claude-haiku-5-5", sonnet = "claude-sonnet-5-6", opus = "claude-opus-5-6";
 /** Starting points. Every job can be changed after. */
 const PRESETS: { title: string; note: string; use: ModelUse }[] = [
   { title: "Lowest cost", note: "Haiku plays the visitors. Expect it to miss more.", use: { ...allOn(haiku), prepare: sonnet, report: sonnet, check: sonnet } },
@@ -49,7 +49,7 @@ export function ModelJobs({ use, onChange, disabled, note, share, visitors, spen
 const cell = "px-4 py-3 text-right tabular-nums align-top";
 export function ModelPrices() {
   return (
-    <Card title="All the models" note="Anthropic’s prices for a million tokens, checked on December 20, 2026. Older models cost the same or more, so they aren’t offered.">
+    <Card title="All the models" note="Anthropic’s prices for a million tokens, checked on December 24, 2026. A new model can notice other things, so compare grades within one model. Older ones than these cost the same or more and aren’t offered.">
       <div className="overflow-x-auto"><table className="w-full min-w-160 text-left text-ui">
         <thead><tr className="border-b border-line-2 text-meta text-fg-2"><th className="px-4 py-2.5 font-medium">Model</th>{["Speed", "Input", "Read again", "Output", "10 visits"].map((h) => <th key={h} className="px-4 py-2.5 text-right font-medium">{h}</th>)}</tr></thead>
         <tbody>{models.map((m) => <tr key={m.id} className="border-b border-line last:border-0"><th scope="row" className="px-4 py-3 align-top font-medium">{m.title}<span className="block max-w-84 font-normal text-fg-2">{m.note}</span></th><td className={cell}>{m.speed}</td><td className={cell}>{perMillion(m.input)}</td><td className={cell}>{perMillion(m.cacheRead)}</td><td className={cell}>{perMillion(m.output)}</td><td className={cell}>{usd(estimateJob("visitors", allOn(m.id), 10))}</td></tr>)}</tbody>

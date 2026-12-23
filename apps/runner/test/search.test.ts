@@ -72,6 +72,17 @@ describe("money", () => {
     // A cloud that doesn't know the field yet still takes an answer without searches.
     expect("searches" in settled()[1]!).toBe(false);
   });
+  // Claude 5.6 says so itself when its answer doesn't have the shape that was asked for.
+  test("asks once more for an answer in the wrong shape, and pays for both", async () => {
+    const shaped: Request = { ...request, model: "claude-opus-5-6", search: undefined, schema: { type: "object" } };
+    const { gateway, claude, settled } = await setUp((_b, n) => stream(start + block(0, { type: "text", text: n === 1 ? "{" : "{}" }) + end(n === 1 ? "schema_enforcement_failed" : "end_turn", 0)));
+    expect((await ask(gateway, shaped)).reader.reply.content).toEqual([{ type: "text", text: "{}" }]);
+    expect([claude.requests.length, settled().length]).toEqual([2, 2]);
+    expect(claude.requests[0]!.body).toBe(claude.requests[1]!.body);
+    const never = await setUp(() => stream(start + block(0, { type: "text", text: "{" }) + end("schema_enforcement_failed", 0)));
+    expect((await ask(never.gateway, shaped)).reader.reply.stopReason).toBe("schema_enforcement_failed");
+    expect(never.claude.requests).toHaveLength(2);
+  });
   test("settles when the test is stopped while the answer comes in", async () => {
     const stop = new AbortController(), { gateway, settled } = await setUp(() => stream(start + searched(0) + searched(1)));
     await expect(send(gateway, request, { lease: "l" }, "run", stop.signal, (e) => { if (e.index === 3 && e.type === "content_block_stop") stop.abort(new Error("stopped")); })).rejects.toThrow("stopped");

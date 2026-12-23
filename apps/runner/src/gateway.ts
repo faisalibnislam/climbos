@@ -73,6 +73,8 @@ export async function send(g: Gateway, r: Request, by: Payer, run: string | null
     // An answer that broke off is still billed by Anthropic for what it read and wrote.
     const u = reader.usage, read = u.input + u.cacheRead + u.cacheWrite, searches = reader.searched, usage: Usage | null = read ? { ...u, output: Math.max(u.output, failure ? Math.ceil(written / 3) : 0), ...(searches ? { searches } : {}) } : null;
     const charge = await settle(g, ref, reader.model || r.model, usage);
+    // Claude 5.6 says itself when an answer doesn't have the shape that was asked for. That is rare, and asking again mostly helps.
+    if (!failure && reader.stopReason === "schema_enforcement_failed" && attempt === 0 && !onEvent) continue;
     if (!failure) return { reader, charge };
     signal.throwIfAborted();
     // Anthropic doesn't take every country. The question is worth more than where it is asked from.

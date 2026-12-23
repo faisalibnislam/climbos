@@ -22,7 +22,7 @@ describe("the likely length of a visit", () => {
 
 describe("what a test is expected to cost", () => {
   it("stays the same to the cent without a visit, and with one of 12 steps", () => {
-    const before = { "claude-fable-5-2": 4.33, "claude-opus-5-5": 2.26, "claude-sonnet-5-5": 1.13, "claude-haiku-5-5": 0.06 };
+    const before = { "claude-fable-5-2": 4.33, "claude-opus-5-6": 2.26, "claude-opus-5-5": 2.26, "claude-sonnet-5-6": 1.13, "claude-sonnet-5-5": 1.13, "claude-haiku-5-5": 0.06 };
     expect(E.models.map((m) => m.id).toSorted()).toEqual(Object.keys(before).toSorted());
     for (const [id, dollars] of Object.entries(before)) {
       expect([id, E.estimate(on(id), 7).toFixed(2)]).toEqual([id, dollars.toFixed(2)]);

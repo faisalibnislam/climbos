@@ -14,11 +14,13 @@ export const covers = (credit: number) => Math.floor((credit * 2) / 3);
 type Price = { title: string; input: number; output: number; cacheRead: number; /** Costs more above this many prompt tokens. */ long?: { over: number; times: number } };
 /**
  * Dollars per million tokens, which is also micro-dollars per token.
- * Checked against platform.claude.com/docs/en/about-claude/pricing on 2026-12-20.
+ * Checked against platform.claude.com/docs/en/about-claude/pricing on 2026-12-24.
  */
 export const MODELS: Record<string, Price> = {
   "claude-fable-5-2": { title: "Claude Fable 5.2", input: 8, output: 40, cacheRead: 0.2 },
+  "claude-opus-5-6": { title: "Claude Opus 5.6", input: 4, output: 20, cacheRead: 0.2 },
   "claude-opus-5-5": { title: "Claude Opus 5.5", input: 4, output: 20, cacheRead: 0.2 },
+  "claude-sonnet-5-6": { title: "Claude Sonnet 5.6", input: 2, output: 10, cacheRead: 0.1 },
   "claude-sonnet-5-5": { title: "Claude Sonnet 5.5", input: 2, output: 10, cacheRead: 0.1 },
   "claude-haiku-5-5": { title: "Claude Haiku 5.5", input: 0.1, output: 0.5, cacheRead: 0.01, long: { over: 100_000, times: 5 } },
 };

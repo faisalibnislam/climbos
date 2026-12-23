@@ -80,6 +80,8 @@ describe("codes and money", () => {
   test("credit costs 50% more than Claude", () => {
     expect(charge(DOLLAR)).toBe(1.5 * DOLLAR);
     expect(cost("claude-opus-5-5", { input: 1_000_000, output: 100_000, cacheRead: 1_000_000, cacheWrite: 1_000_000 })).toBe((4 + 2 + 0.2 + 5) * DOLLAR);
+    expect(cost("claude-opus-5-6", { input: 1_000_000, output: 100_000, cacheRead: 1_000_000, cacheWrite: 1_000_000 })).toBe((4 + 2 + 0.2 + 5) * DOLLAR);
+    expect(cost("claude-sonnet-5-6", { input: 1_000_000, output: 100_000, cacheRead: 1_000_000, cacheWrite: 1_000_000 })).toBe((2 + 1 + 0.1 + 2.5) * DOLLAR);
     expect(cost("claude-haiku-5-5", { input: 100_000, output: 1000, cacheRead: 0, cacheWrite: 0 })).toBe(10_500);
     expect(cost("claude-haiku-5-5", { input: 100_001, output: 1000, cacheRead: 0, cacheWrite: 0 })).toBe(52_501); // long prompts cost 5 times as much
     expect(cost("claude-opus-5", { input: 1_000_000, output: 0, cacheRead: 0, cacheWrite: 0 })).toBe(5 * DOLLAR);
