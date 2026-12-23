@@ -1,6 +1,7 @@
 // Every ready-made person of every country: they follow their plan, differ from one another, and are described by what they do.
 import { readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it, test } from "vitest";
+import faces from "../shared/faces.json" with { type: "json" };
 import { builtIn, spread, TOPICS, TRAITS, wrongWords, type Persona } from "./index.ts";
 import { countryOf, planPeople, seeded } from "./world.ts";
 
@@ -29,4 +30,9 @@ describe.each(files.map((f) => [f.code, f] as const))("%s", (code, f) => {
     }
   });
   test("each topic matters to someone in each group", () => { for (const g of f.groups) for (const t of TOPICS) expect(g.people.filter((p) => p.life!.habits?.[t]).length, `${g.id} ${t}`).toBeGreaterThanOrEqual(8); });
+});
+it("religious dress in a picture is only for people of that religion", () => {
+  const worn = new Map(Object.entries(faces as Record<string, string>).flatMap(([key, ids]) => { const faith = key.split(".")[2]; return faith && /^(?:muslim|hindu|christian|buddhist|sikh)$/.test(faith) ? ids.match(/.{3}/g)!.map((x) => [String(parseInt(x, 36)).padStart(5, "0"), faith] as const) : []; }));
+  expect(worn.size).toBeGreaterThan(40);
+  for (const p of everyone) if (worn.has(p.face!)) expect([p.name, worn.get(p.face!)]).toEqual([p.name, p.life!.faith!.toLowerCase()]);
 });
