@@ -17,6 +17,7 @@ Mockups: the "Hillside" page of the artifact "climbOS app redesign proposals".
 ## The frame
 
 A bar across the top replaces the sidebar: logo, Websites, Problems (with the open count), People, Schedules, then Find (⌘K), notifications, New test and the team menu.
+New test is always in the bar, beside each page’s own main button.
 The team menu holds credit, settings, theme, other teams, Admin and signing out. On a phone the four places are in a menu, and New test stays in the bar.
 In the Mac app the bar leaves room for the window buttons and for Back and Forward, and its empty parts drag the window.
 Find opens a sheet: typing lists websites at once, Enter asks climbOS. Pinned websites come first, as in the sidebar.
@@ -31,7 +32,7 @@ Find opens a sheet: typing lists websites at once, Enter asks climbOS. Pinned we
 | Result | `/app/tests/…` | People stand where they stopped. Picking one shows what they said, why they left, and leads to the visit. Fix first comes next, then the rest of the report. |
 | One step | `/app/tests/…?at=2` | Who stopped there, what they saw, the problems found there, and Copy the fix. |
 | After a fix | `/app/tests/…` | When the same people went before, rings mark where they stood then. |
-| One website | `/app/projects/…` | Its last eight grades as a hill, then its tests, audiences and panel. |
+| One website | `/app/projects/…` | Its last eight grades as steps on one scale (40 to 100), then its open problems, tests, audiences and panel. |
 | People, Schedules, Problems, Settings, Search, Admin | unchanged | The same work in the new frame. Admin keeps its own dark layout. |
 
 A hill is only drawn when it says something true: fewer than two visits, or tests without steps to climb, keep their plain opening.

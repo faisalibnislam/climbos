@@ -72,7 +72,7 @@ function Bar({ mac }: { mac: boolean }) {
         {NAV.map((n) => <Link key={n.href} href={n.href} aria-current={n.on(path) ? "page" : undefined} className={cx("flex h-9 items-center gap-1.5 rounded-control px-3 text-ui font-medium in-data-mac:h-8", n.on(path) ? "bg-lime-soft text-fg" : "text-fg-2 hover:bg-hover hover:text-fg")}>{n.title}{n.href === "/app/problems" && open > 0 && <span className="text-meta font-normal tabular-nums text-fg-2">{open}<span className="sr-only"> open</span></span>}</Link>)}
       </nav>
       <div className="ml-auto flex items-center gap-0.5 md:gap-1">
-        <button type="button" data-find onClick={() => setFinds(true)} className="flex h-9 items-center gap-2 rounded-control px-2.5 max-md:px-2 text-ui text-fg-2 hover:bg-hover hover:text-fg in-data-mac:h-8"><Icon name="magnifying-glass" size={15} /><span className="hidden lg:inline">{spends(role) ? "Find or ask" : "Find"}</span><kbd className="hidden font-sans text-caption text-fg-2 xl:inline">⌘K</kbd></button>
+        <button type="button" data-find aria-label={spends(role) ? "Find or ask" : "Find"} onClick={() => setFinds(true)} className="flex h-9 items-center gap-2 rounded-control px-2.5 max-md:px-2 text-ui text-fg-2 hover:bg-hover hover:text-fg in-data-mac:h-8"><Icon name="magnifying-glass" size={15} /><span className="hidden lg:inline">{spends(role) ? "Find or ask" : "Find"}</span><kbd className="hidden font-sans text-caption text-fg-2 xl:inline">⌘K</kbd></button>
         <Bell />
         {spends(role) && <ButtonLink kind="primary" icon="plus" href="/app/new" aria-current={path === "/app/new" ? "page" : undefined} className="!h-9 max-md:!px-2.5 md:ml-1 in-data-mac:!h-8">New test</ButtonLink>}
         <TeamMenu />

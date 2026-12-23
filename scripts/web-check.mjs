@@ -123,7 +123,7 @@ async function main() {
 
   // The common types come first. The rest, such as a social post, open with one button.
   const rest = () => page.getByRole("button", { name: /^Show all \d+ types$/ });
-  await visit("New test", "/app", rest);
+  await visit("New test", "/app/new", rest);
   await rest().click();
   const upload = async (type, file) => {
     await page.getByRole("radio", { name: new RegExp(`^${type}`) }).click();
@@ -151,7 +151,14 @@ async function main() {
   await page.getByRole("button", { name: "Accessibility report" }).click();
   const file = await saved, text = readFileSync(await file.path(), "utf8");
   if (!/^accessibility-.+\.html$/.test(file.suggestedFilename()) || !text.includes("<h1>Accessibility report</h1>")) fail(where, `the accessibility report came as ${file.suggestedFilename()}, ${text.length} characters`);
-  await visit("Projects", "/app/projects", () => page.getByRole("heading", { name: "Projects" }));
+  // The hill in each of its places, and the lists beside it.
+  await visit("Websites", "/app", () => page.getByRole("region", { name: "Your websites on the hill" }));
+  await visit("One website", "/app/projects/tidypots.example", () => page.locator("main").getByText("tidypots.example"));
+  await visit("New test, who goes", "/app/new?step=2", () => page.getByRole("heading", { name: "Who goes" }));
+  await visit("One step", `/app/tests/${backend.run}?at=0`, () => page.locator("main").getByText("tidypots.example"));
+  await visit("People", "/app/visitors", () => page.getByRole("button", { name: "Edit group" }));
+  await visit("Problems", "/app/problems", () => page.getByRole("heading", { name: "Problems" }));
+  await visit("Schedules", "/app/schedules", () => page.getByRole("heading", { name: "Schedules" }));
   await visit("Settings", "/app/settings/account", () => page.getByRole("heading", { name: "Settings" }));
 }
 
@@ -159,4 +166,4 @@ let broke;
 await main().catch((e) => { broke = e instanceof Error ? e.message : String(e); });
 clearTimeout(timer);
 if (broke) wrong.push(broke);
-await end(wrong.length ? 1 : 0, wrong.length ? wrong.join("\n") : `New test, a report, Projects and Settings are clean, and both files uploaded (${((Date.now() - began) / 1000).toFixed(1)} s).`);
+await end(wrong.length ? 1 : 0, wrong.length ? wrong.join("\n") : `New test, a report, the hill, People, Problems, Schedules and Settings are clean, and both files uploaded (${((Date.now() - began) / 1000).toFixed(1)} s).`);

@@ -42,7 +42,7 @@ function Trend({ points, notes, current }: { points: Point[]; notes: Note[]; cur
   const lines = [low, ...[60, 70, 80, 90].filter((g) => g > low), 100];
   return (
     <figure className="m-0 rounded-card border border-line-2 p-3">
-      <svg viewBox={`0 0 ${W} ${H}`} className="h-auto w-full overflow-visible" role="img" aria-label={`Grades, oldest first: ${points.map((p) => `${Math.round(p.score)} on ${day(p.date)}`).join(", ")}`} style={{ fontVariantNumeric: "tabular-nums" }}>
+      <svg viewBox={`0 0 ${W} ${H}`} className="h-auto w-full overflow-visible" role="group" aria-label={`Grades, oldest first: ${points.map((p) => `${Math.round(p.score)} on ${day(p.date)}`).join(", ")}`} style={{ fontVariantNumeric: "tabular-nums" }}>
         {lines.map((g) => <g key={g} className="text-fg-3"><line x1={left} x2={W - right} y1={y(g)} y2={y(g)} stroke="currentColor" strokeOpacity={0.25} /><text x={left - 6} y={y(g) + 4} textAnchor="end" fontSize={11} fill="currentColor">{g}</text></g>)}
         {sorted.map((n, i) => <g key={n.id} className="text-fg-2"><line x1={x(n.at)} x2={x(n.at)} y1={top - 6} y2={H - bottom} stroke="currentColor" strokeDasharray="3 3" strokeOpacity={0.6} /><circle cx={x(n.at)} cy={top - 14} r={8} fill="currentColor" fillOpacity={0.15} /><text x={x(n.at)} y={top - 10} textAnchor="middle" fontSize={10.5} fontWeight={600} fill="currentColor">{i + 1}</text><title>{`${day(n.at)}: ${n.text}`}</title></g>)}
         <polyline points={points.map((p) => `${x(p.date)},${y(p.score)}`).join(" ")} fill="none" strokeWidth={2} className="stroke-leaf" />
