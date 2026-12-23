@@ -7,7 +7,7 @@ export const metadata = meta("/privacy");
 // Every statement here describes what the code does. Change both together: apps/cloud/convex, apps/runner, apps/web/src/server.
 export default function Privacy() {
   return (
-    <Legal title="Privacy policy" date="23 December 2026">
+    <Legal title="Privacy policy" date="24 December 2026">
       <p>This policy explains what climbOS collects, why, who helps us run the service, how long we keep things and how to have them deleted. If anything is unclear, email privacy@climbos.app.</p>
 
       <h2>Who we are</h2>
@@ -75,6 +75,7 @@ export default function Privacy() {
         <li><strong>Anthropic:</strong> plays the visitors and writes reports. The data in each AI request. United States.</li>
         <li><strong>Google:</strong> only if you choose to sign in with Google. For signing in, Google tells us your email address and that it has checked it. We don’t ask for anything else and keep only that address. An account your team connects is separate: see <a href="#connected-accounts">Connected accounts</a>. United States.</li>
         <li><strong>Resend:</strong> sends codes for setting a password, invitations and notices. Your email address and the message. United States.</li>
+        <li><strong>Sentry:</strong> tells us when climbOS breaks. The error, the page or function it happened in, and your browser and its version. We remove email addresses, phone numbers, typed text and link details first, and don’t have IP addresses stored. No screen recordings. United States.</li>
         <li><strong>Polar:</strong> sells the credit as merchant of record, and gets nothing unless you buy some. Your billing name, email, address and payment details.</li>
       </ul>
       <p>We will update this list before a new company processes personal data for us.</p>

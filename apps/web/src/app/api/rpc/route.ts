@@ -3,6 +3,7 @@ import { perform } from "@/server/actions";
 import { CloudError } from "@/server/cloud";
 import { sameOrigin, token } from "@/server/session";
 import { readable } from "@/server/tests";
+import { lost } from "@/server/lost";
 
 /** Writing visitors can take minutes. */
 export const maxDuration = 300;
@@ -18,8 +19,10 @@ export async function POST(request: Request) {
   } catch (e) {
     if (e instanceof CloudError) return answer({ error: { code: e.code, message: e.message } }, STATUS[e.code] ?? 400);
     if (e instanceof ZodError) return answer({ error: { code: "invalid", message: readable(e) } }, 400);
+    // Reading a broken body can throw a TypeError, and so can a bug of ours.
+    if (e instanceof TypeError) lost("rpc", e);
     if (e instanceof SyntaxError || e instanceof TypeError) return answer({ error: { code: "invalid", message: "That request can’t be read." } }, 400);
-    console.error("rpc", e instanceof Error ? e.message : e);
+    lost("rpc", e);
     return answer({ error: { code: "server", message: "climbOS had a problem. Try again in a minute." } }, 500);
   }
 }

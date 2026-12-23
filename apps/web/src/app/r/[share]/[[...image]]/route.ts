@@ -5,6 +5,7 @@ import { brandOf, facesOf } from "@/server/report";
 import { mayServe } from "@/server/share-images";
 import { studyHtml } from "@/server/study-html";
 import { assemble } from "@/server/tests";
+import { lost } from "@/server/lost";
 
 const missing = () => new Response("<!doctype html><meta charset=utf-8><meta name=viewport content='width=device-width'><title>Not found</title><body style='font:16px system-ui;display:grid;place-items:center;min-height:90vh;margin:0;color:#333'><p>This report isn’t here. The link may have been turned off.", { status: 404, headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "x-robots-tag": "noindex" } });
 
@@ -13,7 +14,7 @@ const later = () => new Response("<!doctype html><meta charset=utf-8><meta name=
 
 type At = { params: Promise<{ share: string; image?: string[] }> };
 export async function GET(request: Request, at: At) {
-  try { return await answer(request, at); } catch (e) { console.error("shared report", e instanceof Error ? e.message : e); return later(); }
+  try { return await answer(request, at); } catch (e) { lost("shared report", e); return later(); }
 }
 async function answer(request: Request, { params }: At) {
   const { share, image } = await params, host = request.headers.get("x-report-host"); // set by proxy.ts, which drops any sent from outside

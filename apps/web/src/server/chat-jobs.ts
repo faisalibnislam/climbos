@@ -15,6 +15,7 @@ import { assemble, readPeople } from "./tests";
 import { goOn, sayOrDecide } from "./assistant";
 import { FROM_NOTES, gatherEvidence, MOST_PASTED, type Notes } from "./evidence";
 import { fitPeople, kindArgs, testType } from "./people";
+import { lost } from "./lost";
 
 type Team = Args<"web", "teams.get">["team"];
 export type Who = { token: string; team: Team };
@@ -270,7 +271,7 @@ export async function chatTool(who: Who, app: string, tool: string, args: Record
   } catch (e) {
     if (e instanceof WrongAnswer) return { text: `${e.message} Fix the answer and send it again.`, isError: true };
     if (e instanceof CloudError) return { text: e.message, isError: true };
-    console.error("chat job", e instanceof Error ? e.message : e);
+    lost("chat job", e);
     return { text: "climbOS had a problem with that job. Call next_job to try again.", isError: true };
   }
 }

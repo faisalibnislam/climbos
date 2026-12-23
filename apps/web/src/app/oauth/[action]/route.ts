@@ -1,6 +1,7 @@
 // The two programs-only steps of connecting an app: registering it, and swapping codes for tokens. The person's step is /connect.
 import { cloud, CloudError } from "@/server/cloud";
 import { ipOf } from "@/server/session";
+import { lost } from "@/server/lost";
 
 const answer = (body: unknown, status = 200) => Response.json(body, { status, headers: { "cache-control": "no-store", "access-control-allow-origin": "*" } });
 export async function POST(request: Request, { params }: { params: Promise<{ action: string }> }) {
@@ -21,7 +22,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ act
   } catch (e) {
     if (e instanceof CloudError) return answer({ error: e.code === "invalid_redirect_uri" ? e.code : "invalid_request", error_description: e.message }, e.code === "slow_down" ? 429 : 400);
     if (e instanceof SyntaxError) return answer({ error: "invalid_client_metadata" }, 400);
-    console.error("oauth", e instanceof Error ? e.message : e);
+    lost("oauth", e);
     return answer({ error: "server_error" }, 500);
   }
 }

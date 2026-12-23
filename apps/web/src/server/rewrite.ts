@@ -10,6 +10,7 @@ import { cloud, CloudError } from "./cloud";
 import { act, gateway, plainly } from "./people";
 import { canRewrite, charCount, CONTROL, HIDDEN, MIN_LIMIT, MOST_PREVIEW, MOST_SUBJECT, NOT_REWRITABLE, oneLine, same, sideLimit } from "@/lib/subject-lines";
 import { AdRun, assemble, emailOfTest, sideCost } from "./tests";
+import { lost } from "./lost";
 
 export type SubjectOption = { subject: string; preview: string; why: string };
 export const NO_OPTIONS = "climbOS couldn’t write better subject lines this time. Try again.";
@@ -148,7 +149,7 @@ export async function writtenOnce<O>(who: { token: string; team: NonNullable<Arg
     const late = AbortSignal.timeout(WRITING_SECONDS * 1000);
     const written = await plainly(() => write(late, before)).catch((e: unknown) => { throw late.aborted ? new CloudError("claude", "Writing took too long, so climbOS stopped it. Try again.") : e; });
     // They are shown all the same. Only a second ask would have to pay again.
-    await once.keep(JSON.stringify({ options: written })).catch((e: unknown) => console.error("written options", e instanceof Error ? e.message : e));
+    await once.keep(JSON.stringify({ options: written })).catch((e: unknown) => lost("written options", e));
     return { options: written, kept: false };
   });
   await once.release();

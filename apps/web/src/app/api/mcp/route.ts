@@ -5,6 +5,7 @@ import { z } from "zod";
 import * as api from "@/server/api";
 import { CloudError, site } from "@/server/cloud";
 import { fieldsInput } from "@/server/tests";
+import { lost } from "@/server/lost";
 
 export const maxDuration = 120;
 const id = z.string().uuid().describe("The test's id");
@@ -31,7 +32,7 @@ function server(token: string) {
   });
   const say = async (work: () => Promise<unknown>) => {
     try { return { content: [{ type: "text" as const, text: JSON.stringify((await work()) ?? { ok: true }) }] }; } catch (e) {
-      if (!(e instanceof CloudError)) console.error("mcp", e instanceof Error ? e.message : e);
+      if (!(e instanceof CloudError)) lost("mcp", e);
       return { isError: true, content: [{ type: "text" as const, text: e instanceof CloudError ? e.message : "climbOS had a problem. Try again in a minute." }] };
     }
   };

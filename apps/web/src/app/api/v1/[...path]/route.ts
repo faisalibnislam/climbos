@@ -4,6 +4,7 @@ import * as api from "@/server/api";
 import { CloudError } from "@/server/cloud";
 import { exportHtml, exportPair, pdfOf, reportResponse } from "@/server/report";
 import { readable, type StartInput } from "@/server/tests";
+import { lost } from "@/server/lost";
 
 export const maxDuration = 120;
 const json = (body: unknown, status = 200, headers: Record<string, string> = {}) => Response.json(body, { status, headers: { "cache-control": "no-store", ...headers } });
@@ -78,7 +79,7 @@ async function answer(request: Request, path: string[]): Promise<Response> {
 async function handle(request: Request, { params }: { params: Promise<{ path: string[] }> }) {
   try { return await answer(request, (await params).path); } catch (e) {
     const known = e instanceof CloudError ? e : e instanceof ZodError ? new CloudError("invalid", readable(e)) : e instanceof SyntaxError ? new CloudError("invalid", "The body isn’t valid JSON.") : null;
-    if (!known) console.error("api", e instanceof Error ? e.message : e);
+    if (!known) lost("api", e);
     const error = known ?? new CloudError("server", "climbOS had a problem. Try again in a minute."), status = api.statusOf(error);
     return json({ error: { code: error.code, message: error.message } }, status, status === 429 ? { "retry-after": "60" } : status === 401 ? { "www-authenticate": "Bearer" } : {});
   }

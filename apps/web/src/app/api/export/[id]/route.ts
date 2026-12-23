@@ -3,6 +3,7 @@ import { statusOf } from "@/server/api";
 import { CloudError } from "@/server/cloud";
 import { exportAccess, exportHtml, exportPair, exportSlides, exportStudy, pdfOf, reportResponse } from "@/server/report";
 import { token } from "@/server/session";
+import { lost } from "@/server/lost";
 
 export const maxDuration = 120;
 const FORMATS = ["pdf", "html", "slides", "slides-pdf"] as const;
@@ -20,7 +21,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
     return reportResponse(pdf ? await pdfOf(html) : html, host, pdf ? "pdf" : "html", slides ? "slides" : "report");
   } catch (e) {
     if (e instanceof CloudError) return new Response(e.message, { status: statusOf(e), headers: { "cache-control": "no-store" } });
-    console.error("export", e instanceof Error ? e.message : e);
+    lost("export", e);
     return new Response("The report couldn’t be made. Try again in a minute.", { status: 502, headers: { "cache-control": "no-store" } });
   }
 }
