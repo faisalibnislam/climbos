@@ -24,6 +24,14 @@ export const countryOf = (code: string): Country | undefined => countries.find((
 const NEEDS: Share[] = [["none", 80], ["lowVision", 6], ["colorBlind", 4], ["dyslexia", 4], ["limitedMobility", 4], ["keyboardOnly", 2]];
 const named = <T extends string>(names: readonly T[], shares: number[]): [T, number][] => names.map((n, i) => [n, Math.max(0, shares[i] ?? 0)]);
 
+/** Religions that go with a first language where nearly everyone who grew up with it shares them. Region and language are drawn apart, so without this a plan holds people nobody would recognize. */
+const TOGETHER: Record<string, string[]> = {
+  Chakma: ["Buddhist"], Malay: ["Muslim"], Sinhala: ["Buddhist", "Christian"], Turkish: ["Muslim", "No religion"], Tagalog: ["Christian", "No religion"], Cebuano: ["Christian", "No religion"], Tamil: ["Hindu", "Christian", "Muslim"],
+  Vietnamese: ["Buddhist", "Christian", "No religion", "Other"],
+  Mandarin: ["Buddhist", "Taoist", "Christian", "No religion", "Other"], Hokkien: ["Buddhist", "Taoist", "Christian", "No religion"], Cantonese: ["Buddhist", "Taoist", "Christian", "No religion", "Other"],
+};
+const goes = (r: { language: string; origin?: string; country: string }) => (r.language === "Urdu" && (r.country === "in" || r.origin === "India") ? ["Muslim"] : TOGETHER[r.language]);
+
 /** How many of `count` people get each name, after `before` others were already shared out. */
 export function quota<T extends string>(shares: readonly (readonly [T, number])[], count: number, before = 0): Map<T, number> {
   // A name that comes twice, such as a language written in two scripts, counts once.
@@ -69,6 +77,12 @@ export function planPeople(c: Country, count: number, random: () => number = Mat
     return out;
   };
   const languages = local((i) => at(i)?.languages, c.languages.length ? c.languages : [["English", 100]]), faiths = d ? local((i) => at(i)?.faiths, d.faiths) : [];
+  // Two people trade religions when both then fit, within one country of origin where people come from many. Only when nobody can trade does one change.
+  const fits = (i: number, faith: string) => goes({ language: languages[i]!, origin: origins[i], country: c.code })?.includes(faith) ?? true, near = (i: number, j: number) => (d?.origins ? origins[i] === origins[j] : regions[i] === regions[j]);
+  for (let i = 0; i < faiths.length; i++) if (!fits(i, faiths[i]!)) {
+    const may = faiths.flatMap((f, j) => (j !== i && fits(i, f) && fits(j, faiths[i]!) ? [j] : [])), j = may.find((x) => near(i, x)) ?? (d?.origins ? undefined : may[0]);
+    if (j === undefined) faiths[i] = goes({ language: languages[i]!, origin: origins[i], country: c.code })![0]!; else [faiths[i], faiths[j]] = [faiths[j]!, faiths[i]!];
+  }
   const phone = d?.phone ?? (c.internet >= 85 ? 50 : 70), devices = deal(named(["phone", "desktop"] as const, [phone, 100 - phone])), needs = deal(NEEDS), incomes = deal(named(["low", "middle", "high"] as const, [30, 50, 20]));
   const nets = deal(named(["fast", "patchy", "slow"] as const, d?.net ?? [c.internet * 0.7, 30, 100 - c.internet])), schooling = deal(named(["primary", "secondary", "vocational", "degree"] as const, d?.schooling ?? [35 - c.internet * 0.3, 45, 15, 10 + c.internet * 0.2]));
   const genders = deal(named(["Woman", "Man", "Non-binary"], [50 - (d?.nonBinary ?? 0) / 2, 50 - (d?.nonBinary ?? 0) / 2, d?.nonBinary ?? 0]));

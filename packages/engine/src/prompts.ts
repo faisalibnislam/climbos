@@ -31,7 +31,7 @@ const HOME = new Set(["website", "page", "prototype", "appListing", "productEmai
 const places: Record<Life["place"], string> = { metropolis: "a very large city", city: "a city", town: "a small town", village: "a village" };
 const nets: Record<Life["net"], string> = { fast: "Your internet is fast.", patchy: "Your internet is fine most of the time and drops now and then.", slow: "Your internet is slow, so heavy pages take long to load." };
 const either = (words: string[]) => (words.length > 1 ? `${words.slice(0, -1).join(", ")} or ${words.at(-1)}` : words[0] ?? "");
-const homeLine = (l: Life) => `- Home: You live in ${places[l.place]} in ${l.region}, ${l.home}. ${nets[l.net]}${l.pays.length ? ` Online, you pay with ${either(l.pays)}.` : ""}${l.speaks?.length ? ` You also speak ${list(l.speaks)}.` : ""}`;
+const homeLine = (l: Life) => `- Home: You live in ${l.region}${/^an? /.test(l.region) ? "" : `, in ${places[l.place]}`}, ${l.home}. ${nets[l.net]}${l.pays.length ? ` Online, you pay with ${either(l.pays)}.` : ""}${l.speaks?.length ? ` You also speak ${list(l.speaks)}.` : ""}`;
 const topicTitles: Record<Topic, string> = { food: "Food", faith: "Observance", money: "Money", family: "Family", public: "Public life" };
 
 /** Who a visitor is and how they behave. Where they live comes only in a kind of test where it matters, and a habit only when the test is about its topic. Work and media lines come only when the kind of test `wants` them and the person has them. */

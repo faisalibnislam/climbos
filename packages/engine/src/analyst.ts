@@ -1,5 +1,7 @@
 // The parts of a test where Claude works as a researcher rather than a visitor. The wording is tested against ClimbOSKit's.
 import { spreadTraits } from "./spread.ts";
+import { wrongWords } from "./wording.ts";
+import type { Row } from "./world.ts";
 import { LOOKS, withFaces, type Look } from "./faces.ts";
 import { type Block, type Brain, type Job, type Message, cutOff, declined, replyText, unreadable } from "./claude.ts";
 import { array, boolean, choice, integer, object, problem, string, type Schema } from "./schema.ts";
@@ -202,7 +204,8 @@ export class Analyst {
   }
 
   /** Writes visitors for an audience the person described. `evidence`, already cleaned, is what the team knows about its real customers. `kind` is what they will test, a website unless said. */
-  async people(audience: string, count: number, newId: () => string, evidence?: string, kind: Kind = website): Promise<Persona[]> {
+  async people(audience: string, count: number, newId: () => string, evidence?: string, kind: Kind = website, /** People planned from a country's statistics. What a row decides, the writer can't change. */ plan?: { country: string; rows: Row[] }): Promise<Persona[]> {
+    if (plan) return this.fromRows(plan.country, plan.rows, audience, newId, kind);
     const w = wordsOf(kind);
     const snake = (t: string) => t.replace(/[A-Z]/g, (c) => `_${c.toLowerCase()}`);
     // A screen reader isn't offered here: a team gives it to a person itself.
@@ -249,6 +252,35 @@ export class Analyst {
       id: newId(), name: d.name, age: keep(d.age, 18, 100), gender: d.gender, country: d.country, language: d.language, english: d.english, occupation: d.occupation, income: d.income, temperament: d.temperament,
       device: d.device, need: d.need, ...Object.fromEntries(TRAITS.map((t) => [t, keep(d[snake(t)], 0, 100)])), ...work(d),
     }) as Persona), drafts.map((d) => d.look as Look));
+  }
+
+  /** Writes the part of each person that no statistic decides: a name, a job, a home, habits. */
+  private async fromRows(country: string, rows: Row[], audience: string, newId: () => string, kind: Kind): Promise<Persona[]> {
+    const w = wordsOf(kind), known = rows.some((r) => r.pays), snake = (t: string) => t.replace(/[A-Z]/g, (c) => `_${c.toLowerCase()}`);
+    const said = rows.map((r, i) => `${i + 1}. ${r.age}, ${r.gender}, ${r.place}${r.region ? `, ${r.region}` : ""}${r.origin ? `, from ${r.origin}` : ""}. First language ${r.language}. ${r.device}. Access need: ${r.need}. Income ${r.income}. Schooling: ${r.schooling}. Internet: ${r.net}.${r.faith ? ` Religion: ${r.faith}.` : ""} ${TRAITS.map((t) => `${snake(t)} ${r.traits[t]}`).join(", ")}`).join("\n");
+    const habit = (of: string) => string(`One sentence starting with "You" about ${of}, or an empty string. What they do or want, never which group they belong to`);
+    const r = await this.ask<{ people: { n: number; name: string; occupation: string; region: string; home: string; temperament: string; pays: string[]; speaks: string[]; look: Look; food: string; faith: string; money: string; family: string; public: string }[] }>(`You recruit participants for ${w.aStudy}. Everyone's numbers, age and circumstances are decided. Write believable individuals to fit them, as varied as real people there. `
+      + "Names, jobs and homes are ones really found in that place, for that language, origin, age, income and schooling. Don't tie a trait to a region, a religion or an age. "
+      + "Temperament and habits must agree with the numbers, the extreme ones most of all. Describe what people do. Never name a religion, a party, a political camp, an ethnic group or a nationality, and never say whether someone is a man or a woman, except by their name. "
+      + "About two in three people have one to three habits; leave the others empty. Within a religion people differ, and views on public life cover the whole range of opinion there, each put fairly. "
+      + (audience ? "The audience description is a rule that all of them must meet, as far as what is decided allows." : ""),
+      [textBlock(`Write one person living in ${country} for each of these ${rows.length}.${audience ? ` Audience: ${audience}` : ""}${known ? ` Ways to pay online there: ${rows[0]!.pays!.join(", ")}.` : ""}\n\n${said}`)],
+      object({ people: array(object({
+        n: integer("The number of the line"), name: string("First and last name"), occupation: string("Job, in lower case"), region: string("Where they live, to go after 'in', such as 'the outskirts of Lagos'"), home: string("Whom they live with, such as 'with a partner and two children' or 'alone'"),
+        temperament: string(`One or two sentences on how they ${w.uses} and what they care about. Habits, not stereotypes`), pays: array(NAMES, "One to three ways they pay online"), speaks: array(NAMES, "Other languages they speak, without English. Usually empty"),
+        look: { type: "string", enum: [...LOOKS], description: "Only picks a profile picture. An appearance that fits their name and country" },
+        food: habit("food or drink"), faith: habit("religious practice"), money: habit("money"), family: habit("family"), public: habit("an everyday public matter, such as roads, schools or taxes"),
+      }), `One for each of the ${rows.length} lines`) }), "medium", "people");
+    const by = new Map(r.people.map((p) => [p.n, p])), tidy = (t: string, most: number) => cutText(oneLine(t).trim(), most), partner = (t: string) => t.replace(/\b(?:husband|wife)\b/gi, "partner");
+    const made = rows.flatMap((row, i) => { const p = by.get(i + 1); return p?.name.trim() && p.occupation.trim() ? [{ row, p }] : []; });
+    if (!made.length) throw unreadable();
+    return withFaces(made.map(({ row, p }) => {
+      const home = partner(tidy(p.home, 120)), habits = Object.fromEntries(TOPICS.flatMap((t) => { const h = partner(tidy(p[t], 200)); return h && /^You\b/.test(h) && !wrongWords(h) ? [[t, h]] : []; })), speaks = p.speaks.map((s) => tidy(s, 40)).filter(Boolean).slice(0, 3), pays = p.pays.map((s) => tidy(s, 40)).filter((s) => s && (!row.pays || row.pays.includes(s))).slice(0, 3);
+      return {
+        id: newId(), name: tidy(p.name, 80), age: row.age, gender: row.gender, country, language: row.language, english: row.english, occupation: tidy(p.occupation, 120), income: row.income, temperament: tidy(p.temperament, 600).split(/(?<=[.!?])\s+/).filter((s) => !wrongWords(s)).join(" "), device: row.device, need: row.need, ...row.traits,
+        life: { place: row.place, region: tidy(p.region, 80) || row.region || "the country", home: home && !wrongWords(home) ? home : "with other people", net: row.net, schooling: row.schooling, pays, ...(speaks.length ? { speaks } : {}), ...(row.faith ? { faith: row.faith } : {}), ...(Object.keys(habits).length ? { habits } : {}) },
+      } as Persona;
+    }), made.map(({ p }) => p.look));
   }
 
   /** One or two sentences on who a group of visitors is, at most 200 characters. Gender and income stay out, as they do for visitors. `kind` is what they test, a website unless said. */

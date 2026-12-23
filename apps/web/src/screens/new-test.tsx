@@ -39,6 +39,7 @@ import { usePanel, WhoTests } from "./panel-card";
 import { opensPage, playsOn, sceneOf, versionsOf } from "@/lib/social-draft";
 import { addFiles, removeFile, retryFile, useDraftChanges } from "@/lib/uploads";
 import { typeLook, wordsOf } from "@/lib/test-types";
+import { WorldSheet } from "./world-sheet";
 import { Chosen, Disclosure, StepBar, StepHead, stepOf, StepsRow, type Line, type Reason, type Step } from "./new-test-steps";
 
 const KINDS: { id: Kind; title: string; note: string; icon: IconName }[] = [
@@ -88,7 +89,7 @@ function Starting() {
   }), { busy: working, error, setError, act } = useAct();
   // Still busy while the next page opens, so a second press can't start the test twice.
   const [leaving, leave] = useTransition(), busy = working || leaving, go = (to: string) => leave(() => router.push(to));
-  const [custom, setCustom] = useState(false), [asked, setAsked] = useState(opened.options), [adjusting, setAdjusting] = useState(false), mcp = useLocalMcp(), [chatApp, setChatApp] = useChatApp(), [byChat, setByChat] = useState(false);
+  const [custom, setCustom] = useState(false), [asked, setAsked] = useState(opened.options), [adjusting, setAdjusting] = useState(false), [world, setWorld] = useState(false), mcp = useLocalMcp(), [chatApp, setChatApp] = useChatApp(), [byChat, setByChat] = useState(false);
   // The step is in the address too, so a reload or a link opens the same one. A schedule asked for with its website already there only needs checking.
   const inUrl = stepOf(q.get("step")), [seen, setSeen] = useState(inUrl), [at, setAt] = useState<{ step: Step; to?: string; n: number }>(() => ({ step: !q.get("step") && q.get("repeat") === "week" && webAddress(d.address) ? 3 : inUrl, n: 0 })), step = at.step;
   if (inUrl !== seen) { setSeen(inUrl); if (inUrl !== step) setAt((x) => ({ step: inUrl, n: x.n + 1 })); }
@@ -242,6 +243,7 @@ function Starting() {
   const says = serp ? "Simulated searchers meet your ad on a results page and tell you what they think." : looks ? `Simulated ${words.many} ${looks.does} and tell you what they think.` : page ? `Simulated ${words.many} ${inbox ? "find" : "read"} your ${typeLook(page.type).title.toLowerCase()}${inbox ? " in their inbox" : ""} and tell you what they think.` : "Simulated visitors explore your website and tell you what they think.";
   return (
     <>
+      {world && <WorldSheet onClose={() => setWorld(false)} onDone={(id) => { setWorld(false); set({ set: id, sets: [] }); }} />}
       <div ref={box} className="relative min-h-0 flex-1 overflow-y-auto">
         <StepsRow step={step} told={told} text={page ? "Add it here. The rest is filled in for you." : two ? "Two addresses are enough. The rest is filled in for you." : "An address is enough. The rest is filled in for you."} onStep={(n) => open(n)} />
         <form ref={body} id={FORM} className="mx-auto flex w-full max-w-[calc(760px+2*var(--spacing-gutter))] flex-col gap-7 px-gutter pb-12 pt-7" onSubmit={(e) => { e.preventDefault(); /* A dialog's own form isn't this one. */ if (e.target === e.currentTarget) next(); }}>
@@ -275,6 +277,7 @@ function Starting() {
             {!panel && <><Row title={serp ? "Who searches" : looks ? looks.who : page ? "Who reads" : "Who visits"} note={landing ? "An ad and its landing page use one group." : compared ? "Every version meets the same group." : single ? "Quick checks and comparisons use one group." : "Tick several groups to test each as its own audience."}>
               {single ? <Select label="Who visits" value={people.id} options={sets.map((s) => s.id)} title={(id) => sets.find((s) => s.id === id)?.name ?? ""} onChange={(id) => set({ set: id, sets: [] })} />
                 : <Picks label="Who visits" value={picked.map((x) => x.id)} options={sets.map((s) => s.id)} most={MOST_AUDIENCES} title={(id) => sets.find((s) => s.id === id)?.name ?? ""} note={(id) => plural(sets.find((s) => s.id === id)?.people.length ?? 0, "person", "people")} onChange={(ids) => set({ set: ids[0]!, sets: ids })} />}
+              <Button icon="globe" onClick={() => setWorld(true)}>From a country</Button>
             </Row>
             {type === "pressRelease" && !picked.some((g) => g.id === PRESS) && sets.some((g) => g.id === PRESS) && <Row title={<span className="text-fg-2">Journalists read press releases differently from other people.</span>}><Button size="small" onClick={() => set({ set: PRESS, sets: [] })}>Use {sets.find((g) => g.id === PRESS)!.name}</Button></Row>}
             {many ? <Pad className="flex flex-col gap-2">

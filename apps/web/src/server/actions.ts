@@ -12,6 +12,7 @@ import { estimateQuestion, estimateTranslation, fixTask, fixTitle, hostOf, isCom
 import { z } from "zod";
 import { cloud, CloudError, env, site } from "./cloud";
 import { act, answerOf, describePeople, gateway, plainly, testType, translateAll, writePeople } from "./people";
+import { others, ready, readyGroup } from "./world";
 import { plan as planSearch, rank as rankSearch, type Plan } from "./ask";
 import { askEveryone, askLabel, MOST_ROUNDS } from "./ask-all";
 import { readListing } from "./listing";
@@ -295,11 +296,25 @@ export const custom = {
   "assistant.open": async (a: Ask, p: { team: Team; id: string }) => await openChat({ token: signedIn(a), team: p.team, signal: a.request.signal }, String(p.id)),
 
   /** People for an audience. With customer notes (pasted text, uploaded files) the description may be empty; the files are deleted once read. */
-  "people.write": async (a: Ask, p: { team: Team; audience: string; count: number; notes?: string; files?: string[]; /** The type of test they are for, when it isn't a website. */ type?: SubjectType }) => {
+  "people.write": async (a: Ask, p: { team: Team; audience: string; count: number; notes?: string; files?: string[]; /** A country, by its two letters. */ country?: string; /** The type of test they are for, when it isn't a website. */ type?: SubjectType }) => {
     const token = signedIn(a), notes = readNotes(p.notes, p.files), audience = z.string().trim().max(2000).parse(p.audience ?? ""), count = z.number().int().min(1).max(50).parse(p.count);
-    if (!audience && !notes) throw new CloudError("invalid", "Say who the visitors are, or add what you know about your customers.");
+    const country = z.string().regex(/^[a-z]{2}$/).optional().parse(p.country);
+    if (country && notes) throw new CloudError("invalid", "People for a country are written without customer notes.");
+    if (!audience && !notes && !country) throw new CloudError("invalid", "Say who the visitors are, or add what you know about your customers.");
     const { use } = await cloud("teams.get", { token, team: p.team });
-    return await writePeople(token, p.team, audience, count, use.people, a.request.signal, notes, testType(p.type));
+    return await writePeople(token, p.team, audience, count, use.people, a.request.signal, notes, testType(p.type), country);
+  },
+  /** Countries with people of their own, whether the team has them already, and every other country. */
+  "world.list": async (a: Ask, p: { team: Team }) => {
+    const have = new Set((await cloud("runs.sets", { token: signedIn(a), team: p.team })).map((s) => s.id));
+    return { ready: ready.map((c) => ({ ...c, groups: c.groups.map((g) => ({ ...g, added: have.has(g.id) })) })), others };
+  },
+  /** Puts a country's group with the team's own. One that is there already stays as it is, with whatever the team changed. */
+  "world.add": async (a: Ask, p: { team: Team; id: string }) => {
+    const token = signedIn(a), g = readyGroup(String(p.id));
+    if (!g) throw new CloudError("invalid", "Choose a group from the list.");
+    if (!(await cloud("runs.sets", { token, team: p.team })).some((s) => s.id === g.id)) await cloud("runs.saveSet", { token, team: p.team, id: g.id, name: g.name, about: g.about, people: JSON.stringify(g.people), count: g.people.length });
+    return { id: g.id };
   },
   /** A short description of a group, written by Claude from its people. */
   "people.describe": async (a: Ask, p: { team: Team; people: Persona[]; /** The type of test they are for, when it isn't a website. */ type?: SubjectType }) => {

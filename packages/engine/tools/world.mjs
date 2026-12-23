@@ -26,8 +26,8 @@ if (what === "join") {
       const w = wrote.get(i + 1) ?? {}, who = `${id} #${i + 1} ${w.name ?? "missing"}`;
       if (r.language === "Other") need(typeof w.language === "string" && w.language.length > 2 && w.language !== "Other", who, "language: the row says Other, so say which");
       text(who, "name", w.name, 3, 60); text(who, "occupation", w.occupation, 3, 60); text(who, "temperament", w.temperament, 50, 220); text(who, "home", w.home, 4, 90); need(typeof w.region === "string" && w.region.length > 1 && w.region.length <= 80, who, "region is missing");
-      need(!names.has(w.name), who, "this name is taken"); names.add(w.name); need(!/^[A-Z][a-z]/.test(w.occupation ?? ""), who, "occupation starts with a capital"); jobs.set(w.occupation, (jobs.get(w.occupation) ?? 0) + 1); need(jobs.get(w.occupation) <= 2, who, `third ${w.occupation}`);
-      need(Array.isArray(w.pays) && w.pays.length >= 1 && w.pays.length <= 3 && w.pays.every((p) => r.pays.includes(p)), who, `pays must be 1 to 3 of: ${r.pays.join(", ")}`); need(!/^(You|with you)/.test(w.home ?? ""), who, "home goes after a comma");
+      need(!names.has(w.name), who, "this name is taken"); names.add(w.name); need(!/^[A-Z][a-z]/.test(w.occupation ?? ""), who, "occupation starts with a capital"); need(!/\b(?:son|daughter)\b/i.test(w.occupation ?? ""), who, "occupation says their gender"); jobs.set(w.occupation, (jobs.get(w.occupation) ?? 0) + 1); need(jobs.get(w.occupation) <= 2, who, `third ${w.occupation}`);
+      need(Array.isArray(w.pays) && w.pays.length >= 1 && w.pays.length <= 3 && w.pays.every((p) => r.pays.includes(p)), who, `pays must be 1 to 3 of: ${r.pays.join(", ")}`); need(!/^You\b/.test(w.home ?? ""), who, "home goes after a comma");
       for (const [k, h] of Object.entries(w.habits ?? {})) { need(TOPICS.includes(k), who, `no topic ${k}`); text(who, k, h, 15, 200); need(/^You(r|'re|'ve|'d)?\b/.test(h), who, `${k} starts with You`); }
       const life = { place: r.place, region: w.region, home: w.home, net: r.net, schooling: r.schooling, pays: w.pays, ...(w.speaks?.length ? { speaks: w.speaks.slice(0, 3) } : {}), ...(r.faith ? { faith: r.faith } : {}), ...(w.habits && Object.keys(w.habits).length ? { habits: Object.fromEntries(TOPICS.filter((t) => w.habits[t]).map((t) => [t, w.habits[t]])) } : {}) };
       return { id: `${id}-${String(i + 1).padStart(2, "0")}`, name: w.name, age: r.age, gender: r.gender, country: c.name, language: r.language === "Other" ? w.language : r.language, english: r.english, occupation: w.occupation, income: r.income, temperament: w.temperament, device: r.device, need: r.need, ...r.traits, life };
@@ -36,7 +36,7 @@ if (what === "join") {
     for (const [f, n] of first) need(n <= 4, id, `${n} temperaments start with “${f}”`);
     TOPICS.forEach((t, i) => need(topics[i] >= 8, id, `only ${topics[i]} people have a habit for ${t}; at least 8`));
     const ages = people.map((p) => p.age), langs = new Set(people.map((p) => p.language)).size;
-    return { id, name: part === 1 ? c.name : `${c.name} 2`, about: `Fifty${part === 1 ? "" : " more"} people aged ${Math.min(...ages)} to ${Math.max(...ages)} across ${c.name}${langs > 1 ? `, with ${langs} first languages` : ""}. ${Math.round((100 * people.filter((p) => p.device === "phone").length) / 50)}% on phones. One in five has an access need.`, people };
+    return { id, name: part === 1 ? c.name : `${c.name} 2`, about: `Fifty${part === 1 ? "" : " more"} people aged ${Math.min(...ages)} to ${Math.max(...ages)} across ${/^United/.test(c.name) ? "the " : ""}${c.name}${langs > 1 ? `, with ${langs} first languages` : ""}. ${Math.round((100 * people.filter((p) => p.device === "phone").length) / 50)}% on phones. One in five has an access need.`, people };
   });
   done(`${a}: ${groups.map((g) => g.about).join(" | ")}`);
   mkdirSync(here("world/"), { recursive: true });

@@ -4,6 +4,7 @@ import "server-only";
 import { randomUUID } from "node:crypto";
 import { Analyst, askVisitor, batches, ClaudeError, KINDS, startable, StreamReader, translate, type AskedBefore, type Brain, type Persona, type Run, type SubjectType, type Visit } from "@climbos/engine";
 import { CloudError, env } from "./cloud";
+import { planFor } from "./world";
 import { FROM_NOTES, gatherEvidence, hasNotes, type Notes } from "./evidence";
 
 /** `what` groups the calls of one thing a person did, for the Spending list. */
@@ -66,10 +67,12 @@ export async function describePeople(token: string, team: string, people: Person
 /** Keeps each written field within what a saved group allows. */
 export const fitPeople = (people: Persona[]) => people.map((p) => ({ ...p, name: cut(p.name, 80), gender: cut(p.gender, 40), country: cut(p.country, 80), language: cut(p.language, 80), occupation: cut(p.occupation, 120), temperament: cut(p.temperament, 600) }));
 /** Writes people for an audience. With customer notes, `basedOn` is the one line the group keeps about them. */
-export async function writePeople(token: string, team: string, audience: string, count: number, model: string, signal: AbortSignal, notes?: Notes, type?: SubjectType): Promise<{ people: Persona[]; basedOn?: string }> {
+export async function writePeople(token: string, team: string, audience: string, count: number, model: string, signal: AbortSignal, notes?: Notes, type?: SubjectType, /** A country, by its code: they then follow its public statistics. */ country?: string): Promise<{ people: Persona[]; basedOn?: string }> {
+  const plan = country === undefined ? undefined : planFor(country, count);
+  if (country !== undefined && !plan) throw new CloudError("invalid", "Choose a country from the list.");
   const from = hasNotes(notes) ? await gatherEvidence({ token, team }, notes!, signal) : null;
   return await plainly(async () => {
-    const people = await new Analyst(gateway(token, team, act("visitors", `Created ${count === 1 ? "1 visitor" : `${count} visitors`}`)), model, signal).people(audience.trim() || FROM_NOTES, count, randomUUID, from?.text, ...kindArgs(type));
+    const people = await new Analyst(gateway(token, team, act("visitors", `Created ${count === 1 ? "1 visitor" : `${count} visitors`}`)), model, signal).people(audience.trim() || (plan ? "" : FROM_NOTES), count, randomUUID, from?.text, plan ? kindArgs(type)[0] ?? KINDS.website : kindArgs(type)[0], plan);
     return { people: fitPeople(people), ...(from ? { basedOn: from.basedOn } : {}) };
   });
 }

@@ -16,7 +16,7 @@ describe("a person's life", () => {
   it("home, connection and payment are told where they matter, and nowhere else", () => {
     for (const k of kinds) {
       const text = E.person(nadia, "phone", k.wants, k), home = text.split("\n").filter((l) => l.startsWith("- Home: "));
-      expect([k.type, home]).toEqual([k.type, HOMES.includes(k.type) ? ["- Home: You live in a village in Sylhet, with a partner and two children. Your internet is slow, so heavy pages take long to load. Online, you pay with bKash or cash on delivery. You also speak Hindi."] : []]);
+      expect([k.type, home]).toEqual([k.type, HOMES.includes(k.type) ? ["- Home: You live in Sylhet, in a village, with a partner and two children. Your internet is slow, so heavy pages take long to load. Online, you pay with bKash or cash on delivery. You also speak Hindi."] : []]);
     }
   });
   it("a habit is told only when the test is about its topic", () => {
@@ -28,9 +28,12 @@ describe("a person's life", () => {
   it("religion and schooling are never told, whatever the test", () => {
     for (const k of kinds) expect(E.person(nadia, "phone", k.wants, k, E.TOPICS)).not.toMatch(/muslim|religio|vocational|school/i);
   });
+  it("a region that says what kind of place it is isn't told twice", () => {
+    expect(E.person({ ...plain, life: { ...life, region: "a village near Nnewi" } }, "phone", [], E.KINDS.website)).toContain("You live in a village near Nnewi, with a partner and two children.");
+  });
   it("one way to pay, no languages, nobody else at home", () => {
     const text = E.person({ ...plain, life: { place: "metropolis", region: "Dhaka", home: "alone", net: "fast", schooling: "degree", pays: ["Nagad"] } }, "phone", [], E.KINDS.website);
-    expect(text).toContain("- Home: You live in a very large city in Dhaka, alone. Your internet is fast. Online, you pay with Nagad.\n");
+    expect(text).toContain("- Home: You live in Dhaka, in a very large city, alone. Your internet is fast. Online, you pay with Nagad.\n");
   });
 });
 describe("what a test is about", () => {

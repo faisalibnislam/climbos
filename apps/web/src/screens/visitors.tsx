@@ -2,11 +2,12 @@
 import { cut } from "@climbos/cloud/cut";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { builtIn, spread, chooseFace, faceOf, faceUrl, lookOf, about as summary, ids, title, BUYS, COMPANY_SIZES, INBOXES, NETWORKS, WORK_LEVELS, type Device, type English, type Income, type Media, type Need, type Persona, type Trait, type SubjectType, type Work } from "@climbos/engine";
+import { builtIn, spread, chooseFace, faceOf, faceUrl, lookOf, about as summary, ids, title, BUYS, COMPANY_SIZES, INBOXES, NETWORKS, WORK_LEVELS, type Device, type English, type Income, type Media, type Need, type Persona, type Trait, type SubjectType, type Work, NETS, PLACES, SCHOOLING, TOPICS, type Life, type Topic } from "@climbos/engine";
 import { call, refresh, useAct } from "@/lib/call";
 import { initials, plural } from "@/lib/format";
 import Link from "next/link";
 import { Button, Card, Check, Confirm, cx, Empty, Field, Icon, IconButton, Menu, Notice, NumberField, Pad, Radios, Row, Search, Select, Sheet, Slider, Switch, TextArea, textLink, Tip, Waiting, PageHeader } from "@/ui/kit";
+import { WorldSheet } from "./world-sheet";
 import { usePhone } from "@/lib/phone";
 import { ChatJob, queueChat, useChatChoice } from "./chat-app";
 import { EVERYDAY, useApp, type Set, spends } from "./app";
@@ -38,7 +39,7 @@ const blank = (): Persona => ({
 
 export function Visitors() {
   const { team, role } = useApp(), { sets, loaded: ready } = useSets(), loaded = ready && spends(role), asked = useSearchParams().get("set");
-  const [chosen, setChosen] = useState(asked ?? EVERYDAY), [find, setFind] = useState(""), [editing, setEditing] = useState<Persona | null>(null), [writing, setWriting] = useState(false), [making, setMaking] = useState(false), [matching, setMatching] = useState(false), [late, setLate] = useState<Late | null>(null), [asks, setAsks] = useState<"delete" | null>(null), [gone, setGone] = useState<Persona | null>(null), [about, setAbout] = useState(false);
+  const [chosen, setChosen] = useState(asked ?? EVERYDAY), [find, setFind] = useState(""), [editing, setEditing] = useState<Persona | null>(null), [writing, setWriting] = useState(false), [making, setMaking] = useState(false), [matching, setMatching] = useState(false), [late, setLate] = useState<Late | null>(null), [asks, setAsks] = useState<"delete" | null>(null), [gone, setGone] = useState<Persona | null>(null), [about, setAbout] = useState(false), [world, setWorld] = useState(false);
   const { error, act } = useAct(), set = sets.find((s) => s.id === chosen) ?? sets[0]!, full = set.people.length >= MOST;
   const shown = useMemo(() => { const q = find.trim().toLowerCase(); return set.people.filter((p) => !q || `${p.name} ${summary(p)} ${p.language} ${title("need", p.need)} ${title("device", p.device)}`.toLowerCase().includes(q)); }, [set, find]);
   /** Saves a group. Leave out what doesn't change; people null deletes the group, or restores a built-in one. */
@@ -53,6 +54,7 @@ export function Visitors() {
         <Groups sets={sets} value={set.id} onChange={(id) => { setChosen(id); setFind(""); }} />
         {loaded && <>
           <Button icon="plus" onClick={() => setMaking(true)}>New group</Button>
+          <Button icon="globe" onClick={() => setWorld(true)}>From a country</Button>
           <span className="flex gap-2 @min-[768px]/page:ml-auto">
             <Button icon="pen" onClick={() => setAbout(true)}>Edit group</Button>
             <Menu trigger={<IconButton name="ellipsis" title={`More for ${set.name}`} />} items={[{ title: "Delete group…", danger: true, disabled: sets.length < 2, onClick: () => setAsks("delete") }]} />
@@ -65,7 +67,7 @@ export function Visitors() {
         <div className="mr-auto min-w-0"><h2 className="truncate text-section-title">{plural(set.people.length, "person", "people")} in {set.name}</h2>{set.about && <p className="line-clamp-2 max-w-[72ch] text-fg-2">{set.about}</p>}{loaded && full && <p className="text-meta text-fg-2">This group is full. Create people puts new ones in another group.</p>}</div>
         {set.people.length > 0 && <Search value={find} onChange={setFind} placeholder="Search people" className="w-full @min-[640px]/page:w-55" />}
         {loaded && set.people.length > 0 && <>
-          <Button icon="globe" onClick={() => setMatching(true)}>From your traffic</Button>
+          <Button icon="arrow-pointer" onClick={() => setMatching(true)}>From your traffic</Button>
           {!full && <Button icon="plus" onClick={() => setEditing(blank())}>Add a person</Button>}
           <Button kind="primary" icon="sparkles" onClick={() => setWriting(true)}>Create people</Button>
         </>}
@@ -94,6 +96,7 @@ export function Visitors() {
       {writing && <Write set={set} onClose={() => setWriting(false)} onDone={(id) => { setWriting(false); setChosen(id); }} />}
       {about && <Sheet open title="Edit group" width="max-w-[560px]" onClose={() => setAbout(false)} footer={<><span className="mr-auto text-meta text-fg-2">Saved as you go.</span><Button kind="primary" onClick={() => setAbout(false)}>Done</Button></>}><Details key={set.id} set={set} ready={loaded} onSave={(name, text) => save(set, { name, about: text })} /></Sheet>}
       {matching && <TrafficSheet sets={sets} from={set.id} onLate={setLate} onClose={() => setMatching(false)} onDone={(id) => { setMatching(false); setFind(""); setChosen(id); }} />}
+      {world && <WorldSheet onClose={() => setWorld(false)} onDone={(id) => { setWorld(false); setFind(""); setChosen(id); }} />}
       {making && <NewGroup from={set} onClose={() => setMaking(false)} onDone={(id) => { setMaking(false); setFind(""); setChosen(id); }} />}
       <Confirm open={gone !== null} title={`Delete ${gone?.name ?? "this person"}?`} text={`They leave ${set.name} for the whole team. Reports keep them.`} actions={[{ title: "Delete", danger: true, onClick: () => { const id = gone!.id; void save(set, { people: (now) => now.filter((x) => x.id !== id) }); } }]} onClose={() => setGone(null)} />
       <Confirm open={asks === "delete"} title={`Delete “${set.name}”?`} text="The whole team loses this group. Reports keep the people they were made with." actions={[{ title: "Delete", danger: true, onClick: () => { setChosen(sets.find((s) => s.id !== set.id)!.id); void save(set, isBuiltIn(set.id) ? { people: [], hidden: true } : { people: null }); } }]} onClose={() => setAsks(null)} />
@@ -165,6 +168,33 @@ export function WorkAndMedia({ p, set }: { p: Persona; set: (part: Partial<Perso
   );
 }
 
+const places: Record<Life["place"], string> = { metropolis: "A very large city", city: "A city", town: "A small town", village: "A village" }, nets: Record<Life["net"], string> = { fast: "Fast", patchy: "Drops now and then", slow: "Slow" }, schools: Record<Life["schooling"], string> = { primary: "Primary school", secondary: "Secondary school", vocational: "Vocational training", degree: "Degree" };
+const topics: Record<Topic, [string, string]> = { food: ["Food", "You don’t eat meat."], faith: ["Observance", "You fast for a month each year."], money: ["Money", "You avoid loans."], family: ["Family", "You look after your parents."], public: ["Public life", "You want better buses."] };
+const newLife = (): Life => ({ place: "city", region: "", home: "alone", net: "fast", schooling: "secondary", pays: [] });
+/** What is typed with commas between, as a list. */
+const listed = (t: string, most: number) => t.split(",").map((x) => x.trimStart()).slice(0, most);
+/** Where and how they live. Habits are told only when a test is about their topic. */
+export function HomeAndHabits({ p, set }: { p: Persona; set: (part: Partial<Persona>) => void }) {
+  const l = p.life, life = (part: Partial<Life>) => set({ life: { ...(l ?? newLife()), ...part } });
+  const habit = (t: Topic, v: string) => { const next = { ...l?.habits, [t]: v }; if (!v) delete next[t]; life({ habits: Object.keys(next).length ? next : undefined }); };
+  return (
+    <Card title="Home and habits" note="Claude is told where they live when it matters, and a habit only when a test is about it.">
+      <Row title="Home"><Switch label="Home" on={!!l} onChange={(on) => set({ life: on ? newLife() : undefined })} /></Row>
+      {l && <>
+        <Row title="Lives in"><Select label="Lives in" value={l.place} options={[...PLACES]} title={(v) => places[v]} onChange={(place) => life({ place })} /></Row>
+        <Row title="Region"><Field label="Region" value={l.region} placeholder="Khulna Division" maxLength={80} onChange={(region) => life({ region })} className="!w-70" /></Row>
+        <Row title="With"><Field label="With" value={l.home} placeholder="with a partner and two children" maxLength={120} onChange={(home) => life({ home })} className="!w-70" /></Row>
+        <Row title="Internet"><Select label="Internet" value={l.net} options={[...NETS]} title={(v) => nets[v]} onChange={(net) => life({ net })} /></Row>
+        <Row title="Pays online with"><Field label="Pays online with" value={l.pays.join(", ")} placeholder="credit card, PayPal" maxLength={200} onChange={(v) => life({ pays: listed(v, 5) })} className="!w-70" /></Row>
+        <Row title="Schooling" note="Never told to Claude"><Select label="Schooling" value={l.schooling} options={[...SCHOOLING]} title={(v) => schools[v]} onChange={(schooling) => life({ schooling })} /></Row>
+        {TOPICS.map((t) => <Row key={t} title={topics[t][0]}><Field label={topics[t][0]} value={l.habits?.[t] ?? ""} placeholder={topics[t][1]} maxLength={200} onChange={(v) => habit(t, v)} className="!w-70" /></Row>)}
+      </>}
+    </Card>
+  );
+}
+/** A home as it is stored: without the ends of what was still being typed. */
+const tidyLife = (l: Life): Life => ({ ...l, region: l.region.trim(), home: l.home.trim() || "alone", pays: l.pays.map((x) => x.trim()).filter(Boolean), ...(l.habits ? { habits: Object.fromEntries(Object.entries(l.habits).map(([k, v]) => [k, v.trim()]).filter(([, v]) => v)) } : {}) });
+
 function Editor({ person, others, isNew, canSave, onClose, onSave }: { person: Persona; others: string[]; isNew: boolean; /** Viewers may look, not change. */ canSave: boolean; onClose: () => void; onSave: (p: Persona) => Promise<void> }) {
   const [draft, setP] = useState(person), [skip, setSkip] = useState(0), [busy, setBusy] = useState(false), set = (part: Partial<Persona>) => setP({ ...p, ...part });
   // The picture stays the same until their age, gender or country changes, or another one is asked for.
@@ -175,8 +205,8 @@ function Editor({ person, others, isNew, canSave, onClose, onSave }: { person: P
   const words = (label: string, key: "name" | "occupation" | "country" | "language" | "gender", placeholder?: string) => <Row title={label}><Field label={label} value={p[key]} placeholder={placeholder} maxLength={key === "gender" ? 40 : 80} onChange={(v) => set({ [key]: v })} className="!w-70" /></Row>;
   const help = title("simulation", p.need);
   return (
-    <Sheet open title={isNew ? "Add a person" : canSave ? `Edit ${person.name}` : person.name} width="max-w-[600px]" onClose={onClose} onSubmit={() => { if (!canSave) return; setBusy(true); void onSave({ ...p, name: p.name.trim(), occupation: p.occupation.trim(), country: p.country.trim(), ...(p.work ? { work: { ...p.work, industry: p.work.industry.trim() } } : {}) }).finally(() => setBusy(false)); }}
-      footer={!canSave ? <><span className="mr-auto text-meta text-fg-2">Viewers can’t change people.</span><Button onClick={onClose}>Close</Button></> : <><Button onClick={onClose}>Cancel</Button><Button kind="primary" type="submit" disabled={busy || [p.name, p.occupation, p.country, ...(p.work ? [p.work.industry] : [])].some((v) => !v.trim())}>{isNew ? "Add a person" : "Save"}</Button></>}>
+    <Sheet open title={isNew ? "Add a person" : canSave ? `Edit ${person.name}` : person.name} width="max-w-[600px]" onClose={onClose} onSubmit={() => { if (!canSave) return; setBusy(true); void onSave({ ...p, name: p.name.trim(), occupation: p.occupation.trim(), country: p.country.trim(), ...(p.work ? { work: { ...p.work, industry: p.work.industry.trim() } } : {}), ...(p.life ? { life: tidyLife(p.life) } : {}) }).finally(() => setBusy(false)); }}
+      footer={!canSave ? <><span className="mr-auto text-meta text-fg-2">Viewers can’t change people.</span><Button onClick={onClose}>Close</Button></> : <><Button onClick={onClose}>Cancel</Button><Button kind="primary" type="submit" disabled={busy || [p.name, p.occupation, p.country, ...(p.work ? [p.work.industry] : []), ...(p.life ? [p.life.region] : [])].some((v) => !v.trim())}>{isNew ? "Add a person" : "Save"}</Button></>}>
       <div className="flex flex-col gap-6">
         <div className="flex items-center gap-3.5"><Badge person={p} size={88} /><div className="flex flex-col items-start gap-2"><p className="text-meta text-fg-2">Made by AI. Only for your reports: Claude never sees it.</p><Button onClick={() => setSkip(skip + 1)}>Another picture</Button></div></div>
         <Card title="Who they are" note={p.need !== "none" && help}>
@@ -192,6 +222,7 @@ function Editor({ person, others, isNew, canSave, onClose, onSave }: { person: P
           {traits.map(([key, name, low, high]) => <Row key={key} title={name}><span className="w-19 text-right text-meta text-fg-2">{low}</span><Slider label={name} value={p[key]} max={100} valueText={`${p[key]} of 100`} onChange={(v) => set({ [key]: v })} className="w-40" /><span className="w-19 text-meta text-fg-2">{high}</span></Row>)}
         </Card>
         <WorkAndMedia p={p} set={set} />
+        <HomeAndHabits p={p} set={set} />
         <Card title="For grouping only" note="Claude isn’t told these, because models fill them in with stereotypes. The report can still group by them.">
           {words("Gender", "gender")}
           <Row title="Income"><Select label="Income" value={p.income} options={ids<Income>("income")} title={(v) => title("income", v)} onChange={(income) => set({ income })} /></Row>

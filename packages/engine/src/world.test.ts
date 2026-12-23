@@ -1,6 +1,7 @@
 // The plan for a country's people: its shares are kept, its traits are free of one another, and it works with as little as we know.
 import { describe, expect, it, test } from "vitest";
-import { countries, countryOf, planPeople, quota, seeded, spread, together, TRAITS, type Country, type Row } from "./index.ts";
+import { Analyst, KINDS, spread, together, TRAITS, type Kind } from "./index.ts";
+import { countries, countryOf, planPeople, quota, seeded, type Country, type Row } from "./world.ts";
 
 const count = (rows: Row[], f: (r: Row) => boolean) => rows.filter(f).length, strongest = (rows: Row[]) => Math.max(...TRAITS.flatMap((a, i) => TRAITS.slice(i + 1).map((b) => Math.abs(together(rows.map((r) => r.traits[a]), rows.map((r) => r.traits[b]))))));
 const bare: Country = { code: "zz", name: "Nowhere", ages: [25, 25, 25, 25], urban: 50, internet: 60, languages: [] };
@@ -24,6 +25,7 @@ describe("a plan", () => {
     const total = d.regions.reduce((s, r) => s + r.share, 0);
     for (const g of d.regions) expect(Math.abs(count(rows, (r) => r.region === g.name) - (50 * g.share) / total), g.name).toBeLessThanOrEqual(1);
     expect(Math.abs(count(rows, (r) => r.device === "phone") - d.phone / 2)).toBeLessThanOrEqual(1);
+    for (const r of rows) { if (r.language === "Malay") expect(r.faith).toBe("Muslim"); if (r.language === "Chakma") expect(r.faith).toBe("Buddhist"); if (r.language === "Urdu" && c.code === "in") expect(r.faith).toBe("Muslim"); }
     // Religion follows the regions, which follow the country.
     const from = d.origins ?? d.regions, sum = from.reduce((s, r) => s + r.share, 0), regional = from.some((r) => r.faiths), faith = (name: string) => from.reduce((s, r) => { const f = r.faiths ?? d.faiths; return s + (r.share / sum) * ((f.find(([n]) => n === name)?.[1] ?? 0) / f.reduce((x, [, v]) => x + v, 0)); }, 0) * 50;
     for (const [name] of d.faiths) expect(Math.abs(count(rows, (r) => r.faith === name) - faith(name)), name).toBeLessThanOrEqual(regional ? 3 : 1);
@@ -40,4 +42,17 @@ describe("a plan", () => {
     for (const s of ["a", "b", "c", "d"]) { const ten = planPeople(bare, 50, seeded(s)).slice(0, 10); expect(count(ten, (r) => r.device === "phone")).toBeGreaterThanOrEqual(5); expect(count(ten, (r) => r.gender === "Woman")).toBeGreaterThanOrEqual(4); expect(spread(ten.map((r) => ({ ...r, ...r.traits }) as never)).traits.filter((t) => t.missing.length).length).toBeLessThanOrEqual(2); }
   });
   it("finds a country by its code", () => { expect(countryOf("BD")?.name).toBe("Bangladesh"); expect(countryOf("xx")).toBeUndefined(); });
+});
+
+describe("people written to a plan", () => {
+  const rows = planPeople(countryOf("ke")!, 3, seeded("k")), reply = (o: object = {}) => ({ n: 1, name: "Achieng Otieno", occupation: "tailor", region: "Kisumu", home: "with a husband and a daughter", temperament: "Checks the price twice. A devout Christian who reads slowly.", pays: ["M-Pesa"], speaks: ["Swahili"], look: "black", food: "You cook with little oil.", faith: "", money: "You are a Muslim and avoid interest.", family: "", public: "Better roads would help.", age: 99, ...o });
+  const write = async (people: object[]) => { let asked = ""; const a = new Analyst({ send: async (r: object) => { asked = JSON.stringify(r); return { content: [{ type: "text", text: JSON.stringify({ people }) }], stopReason: "end_turn", usage: {} }; } } as never, "m", new AbortController().signal); return { people: await a.people("", 3, () => "id", undefined, KINDS.website as Kind, { country: "Kenya", rows }), asked }; };
+  it("keeps what the plan decided, and nothing that names a group", async () => {
+    const { people, asked } = await write([reply(), reply({ n: 2, home: "He lives with his mother", name: "Brian Kiptoo" })]), [p, q] = people;
+    expect(people).toHaveLength(2); expect(asked).toContain("Kenya"); expect(asked).toContain(rows[0]!.language);
+    expect(p).toMatchObject({ name: "Achieng Otieno", country: "Kenya", age: rows[0]!.age, language: rows[0]!.language, device: rows[0]!.device, need: rows[0]!.need, ...rows[0]!.traits, temperament: "Checks the price twice." });
+    expect(p!.life).toEqual({ place: rows[0]!.place, region: "Kisumu", home: "with a partner and a daughter", net: rows[0]!.net, schooling: rows[0]!.schooling, pays: ["M-Pesa"], speaks: ["Swahili"], habits: { food: "You cook with little oil." } });
+    expect(q!.life!.home).toBe("with other people"); expect(p!.face).toMatch(/^\d{5}$/);
+  });
+  it("an answer without anyone in it is refused", async () => { await expect(write([])).rejects.toThrow(); });
 });
