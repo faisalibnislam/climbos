@@ -2,7 +2,7 @@
 
 **Spec:** ../specs/2026-12-24-public-launch-design.md. Branch `launch`. Tests first, nothing real is called: no Polar, Claude or mail in a test.
 
-1. **Money.** `convex/money.ts`: `CREDIT = 10_000`, `charge = cost × 2`, `PACKS` = 10/30/50/100 with their credits; `credits.ts` and `topUp.ts` post the package's credits, refunds by share. Test: the table in the spec, to the cent.
+1. **Money.** `convex/money.ts`: `CREDIT = 10_000`, `SERVER = 400` for each request, `charge = (cost + SERVER) × 2`, counted when money is set aside and when it is settled, and in every estimate; `PACKS` = 10/30/50/100 with their credits; `credits.ts` and `topUp.ts` post the package's credits, refunds by share. Test: the table in the spec, to the cent.
 2. **One way to say an amount.** `web/src/lib/format.ts`: `credits(micro)`, and `cost(micro)` for the owner. One `rate(pays)` replaces every `1.5`. A test fails when a customer's page, email or API answer holds a dollar amount of usage.
 3. **Screens.** New test, live, report, Settings, Spending, schedules, watches, problems, campaign, assistant. Limits are typed in credits.
 4. **Outside.** API, MCP, docs page, emails, pricing page, questions, terms, privacy.

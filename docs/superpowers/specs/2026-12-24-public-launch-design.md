@@ -9,10 +9,11 @@ Anyone can sign up, buy credits once, and run tests. The owner earns a set margi
 ## Credits
 
 - Customers read **credits** everywhere: balance, estimates, limits, spending, emails, API, assistant, public pages. No dollars of usage, no "at Anthropic", no model prices.
-- 1 credit is $0.005 of AI cost. In the books amounts stay whole micro-units, and 10,000 of them are one credit, so `charge(cost) = cost × 2`. Old balances, limits and history keep their numbers: $30.00 becomes 3,000 credits.
+- 1 credit is $0.005 of what a test costs to run: the AI and the server it runs on. In the books amounts stay whole micro-units, and 10,000 of them are one credit, so `charge(cost) = (cost + SERVER) × 2`.
+- `SERVER` is $0.0004 for every request to Claude, which is how the servers' cost reaches the customer (owner, 2026-12-24). Fly bills a started performance-2x with 4 GB at $66 a month, $0.0015 a minute. A visitor's step takes 10 to 15 seconds, so one step pays for the whole machine even when nobody else uses it. A test with 10 visitors makes about 125 requests: $0.05 charged for about $0.02 of Fly. The rest helps with hosting, storage and email. It grows with long tests by itself, and is part of the estimate. Old balances, limits and history keep their numbers: $30.00 becomes 3,000 credits.
 - Customers see whole credits, rounded up for a cost and down for a balance. Under one credit says "less than 1 credit".
 
-| Package | Credits | AI cost covered | Margin | Left after Polar's 5% + 50¢ |
+| Package | Credits | AI and server cost covered | Margin | Left after Polar's 5% + 50¢ |
 | - | - | - | - | - |
 | $10 | 1,000 | $5.00 | 50% | $4.00 |
 | $30 | 3,300 | $16.50 | 45% | $11.50 |
@@ -25,7 +26,7 @@ Anyone can sign up, buy credits once, and run tests. The owner earns a set margi
 
 ## Who sees money
 
-- The platform owner alone sees AI cost, model prices, models by job, the Claude account and profit, in Admin and on a test's page. Other staff see credits.
+- The platform owner alone sees AI and server cost, model prices, models by job, the Claude account and profit, in Admin and on a test's page. Other staff see credits.
 - A team with its own Anthropic key exists only where the owner allows it, and sees no amounts.
 
 ## Admin for thousands
