@@ -189,7 +189,7 @@ export const GUIDES: Guide[] = [
       </ol>
       <h2>Tell people which it was</h2>
       <p>“Eight in ten users liked it” means something quite different if the users were simulated. Say so in the report, every time. Never use a simulated person’s words as a customer review.</p>
-      <p>To see what a simulated visit looks like, <a href="/sample">read the example report</a> or <Link href="/people">meet the people</Link>.</p>
+      <p>To see what a simulated visit looks like, <Link href="/sample">read the example report</Link> or <Link href="/people">meet the people</Link>.</p>
     </>,
   },
 ];

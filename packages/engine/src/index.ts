@@ -12,6 +12,7 @@ export * from "./insight.ts";
 export * from "./summary.ts";
 export * from "./extra.ts";
 export * from "./report.ts";
+export * from "./look.ts";
 export * from "./run.ts";
 export * from "./locale.ts";
 export * from "./language.ts";

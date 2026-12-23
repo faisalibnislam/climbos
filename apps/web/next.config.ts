@@ -10,7 +10,6 @@ const config: NextConfig = {
   devIndicators: false,
   // pdf.js reads customer notes in PDFs; it loads its own worker file, so it stays a package of its own.
   serverExternalPackages: ["sharp", "pdfjs-dist"],
-  rewrites: async () => [{ source: "/sample", destination: "/sample.html" }],
   turbopack: { rules: { "*.css": { loaders: ["@tailwindcss/turbopack"], as: "*.css" } } },
 };
 // With a Sentry token the build sends its source maps to Sentry, so errors from the browser show the real code.

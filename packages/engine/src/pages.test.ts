@@ -78,7 +78,7 @@ describe("reports of made-up pages", () => {
     expect(pageOf(run, f)).toBe(scenePage(run.setup, `${HOST}${paths.at(-1)}`));
   });
   it("counts one row for each kind of page, and keeps a map for each screen", () => {
-    const run = walked(subject("socialPost"), ["/", "/post/1", "/post/2"]), html = reportHtml(run), rows = html.slice(html.indexOf("<div class=rf-pages>"), html.indexOf("Mood at each point") + 9000);
+    const run = walked(subject("socialPost"), ["/", "/post/1", "/post/2"]), html = reportHtml(run), rows = html.slice(html.indexOf("<div class=rf-pages>"), html.lastIndexOf("Mood at each point") + 9000);
     expect(rows.match(/<b>Another post<\/b>/g)).toHaveLength(1);
     const mail = pageMaps(walked(subject("newsletter"), ["/", "/other/1", "/other/2"]));
     expect(mail.filter((m) => m.title === "Another email").length).toBeGreaterThanOrEqual(2);

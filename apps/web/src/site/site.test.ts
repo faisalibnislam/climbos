@@ -11,7 +11,7 @@ import { asked, crumbs, meta } from "./seo";
 
 const web = join(import.meta.dirname, "../.."), files = (dir: string): string[] => readdirSync(dir).flatMap((f) => { const p = join(dir, f); return statSync(p).isDirectory() ? files(p) : /\.tsx?$/.test(f) && !f.includes(".test.") ? [p] : []; });
 const source = [...files(join(web, "src/site")), ...files(join(web, "src/app/(site)"))].map((p) => [p.slice(web.length + 1), readFileSync(p, "utf8")] as const);
-const paths = new Set<string>([...PAGES.map((p) => p.path), "/sample", "/sign-in", "/app"]);
+const paths = new Set<string>([...PAGES.map((p) => p.path), "/sign-in", "/app"]);
 
 describe("public pages", () => {
   it.each(PAGES.map((p) => [p.path, p] as const))("%s has a title and description that fit a search result, and a picture", (path, p) => {
@@ -30,7 +30,7 @@ describe("public pages", () => {
       const made = path.startsWith("/guides/") ? GUIDES.some((g) => g.path === path) : path.startsWith("/test/") ? KINDS.some((k) => k.path === path) : existsSync(join(web, "src/app/(site)", path, "page.tsx"));
       expect(made, path).toBe(true);
     }
-    expect(sitemap().map((s) => new URL(s.url).pathname).sort()).toEqual([...PAGES.map((p) => p.path), "/sample"].sort());
+    expect(sitemap().map((s) => new URL(s.url).pathname).sort()).toEqual(PAGES.map((p) => p.path).sort());
   });
   it("links only to pages that exist", () => {
     let seen = 0;

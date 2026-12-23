@@ -10,8 +10,8 @@ import { btn, cx, wrap } from "./look";
 import { Mini } from "./mini";
 import { inGroup, page, type Page, type Path } from "./pages";
 
-/** The example report is a plain file, so its link loads it instead of asking the app for a page. */
-const SAMPLE = { path: "/sample", name: "Example report", note: "A whole report, from a shop we made up" };
+const SAMPLE = page("/sample");
+
 type Item = Pick<Page, "path" | "name" | "note">;
 const pick = (...paths: Path[]): Item[] => paths.map(page);
 const MENUS: { name: string; items: Item[]; /** Four across, for a short menu. */ wide?: boolean; more?: Item[] }[] = [
@@ -19,7 +19,7 @@ const MENUS: { name: string; items: Item[]; /** Four across, for a short menu. *
   { name: "Who it’s for", items: [...inGroup("for"), SAMPLE], wide: true },
   { name: "Learn", items: [...pick("/how-it-works", "/people"), SAMPLE, ...pick("/guides", "/questions", "/docs")], more: inGroup("guide") },
 ];
-const To = ({ to, ...p }: { to: string } & Omit<React.ComponentProps<"a">, "href">) => (to === SAMPLE.path ? <a href={to} {...p} /> : <Link href={to} {...p} />);
+const To = ({ to, ...p }: { to: string } & Omit<React.ComponentProps<typeof Link>, "href">) => <Link href={to} {...p} />;
 /** A link with its drawing. */
 const Tile = ({ item }: { item: Item }) => <><Mini path={item.path} /><span className="mt-3 flex items-center gap-1.5 px-1 text-[15px] font-medium leading-5">{item.name}<Icon name="arrow-right" size={10} className="-translate-x-1 opacity-0 transition group-hover:translate-x-0 group-hover:opacity-100" /></span>{item.note && <span className="mt-0.5 block px-1 pb-1 text-ui text-fg-2">{item.note}</span>}</>;
 const tile = "group block h-full rounded-panel p-2 hover:bg-hover data-[active]:bg-lime-soft";
@@ -51,8 +51,8 @@ export function Header({ open }: { open: boolean }) {
             <Nav.Portal><Nav.Positioner anchor={bar} sideOffset={8} align="center" collisionPadding={8} className="z-50 h-(--positioner-height) w-(--positioner-width) max-w-(--available-width)"><Nav.Popup className="pop h-(--popup-height) w-(--popup-width) overflow-hidden rounded-panel border border-line-2 bg-surface text-fg shadow-lg"><Nav.Viewport className="relative size-full" /></Nav.Popup></Nav.Positioner></Nav.Portal>
           </Nav.Root>
           <div className="ml-auto flex items-center gap-2 lg:ml-0">
-            <Link href="/sign-in" className={cx(btn, open ? "border border-line-2 bg-surface hover:border-line-3 hover:bg-surface-2" : "bg-lime text-lime-ink hover:bg-lime-hover")}>Sign in</Link>
-            {open && <Link href="/sign-in?new=1" className={cx(btn, "bg-lime text-lime-ink hover:bg-lime-hover max-sm:hidden")}>Sign up</Link>}
+            <Link href="/sign-in" className={cx(btn, "border border-line-2 bg-surface hover:border-line-3 hover:bg-surface-2")}>Sign in</Link>
+            <Link href="/sign-in?new=1" className={cx(btn, "bg-lime text-lime-ink hover:bg-lime-hover", open ? "max-sm:hidden" : "max-md:hidden")}>{open ? "Sign up" : "Request an invitation"}</Link>
             <Dialog.Root open={menu} onOpenChange={setMenu}>
               <Dialog.Trigger aria-label="Menu" className="flex size-11 items-center justify-center rounded-control border border-line-2 bg-surface shadow-xs lg:hidden"><Icon name="bars" size={15} /></Dialog.Trigger>
               <Dialog.Portal>
