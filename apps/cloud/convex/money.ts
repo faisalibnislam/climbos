@@ -1,15 +1,21 @@
-// Amounts are whole micro-dollars: 1,000,000 = $1.
+// Amounts in the books are whole micro-units. For Claude's price 1,000,000 are one dollar; for credit 10,000 are one credit.
 
 export const DOLLAR = 1_000_000;
+/** One credit, which stands for $0.005 of what climbOS pays: Claude and the servers. */
+export const CREDIT = 10_000;
+/** The servers' part of every request to Claude, in micro-dollars. A visitor's step keeps Fly's machine ($66 a month) busy for up to 15 seconds. */
+export const SERVER = 400;
 
-/** Credit packs, in dollars. The price before tax is the credit you get. */
-export const PACKS = [5, 10, 25, 50, 100] as const;
+/** The packages, in dollars before tax. Bought once; there is no subscription. */
+export const PACKS = [10, 30, 50, 100] as const;
+/** What each brings. Of the price 50%, 45%, 40% and 25% are left once every credit is used, before Polar's fee. */
+const BRINGS: Record<number, number> = { 10: 1000, 30: 3300, 50: 6000, 100: 15_000 };
+export const creditsOf = (pack: number) => BRINGS[pack] ?? 0;
+/** "3,300 credits", for a line in the books and for emails. */
+export const saysCredits = (micro: number) => { const n = Math.floor(micro / CREDIT); return `${n.toLocaleString("en-US")} ${n === 1 ? "credit" : "credits"}`; };
 
-/** What a team pays for Claude usage: the cost plus 50%. */
-export const charge = (cost: number) => Math.ceil((cost * 3) / 2);
-
-/** How much Claude usage an amount of credit covers. */
-export const covers = (credit: number) => Math.floor((credit * 2) / 3);
+/** What a request takes in credit: Claude's price and the servers' part, twice, so that a credit is worth $0.005. */
+export const charge = (cost: number) => Math.ceil((cost + SERVER) * 2);
 
 type Price = { title: string; input: number; output: number; cacheRead: number; /** Costs more above this many prompt tokens. */ long?: { over: number; times: number } };
 /**

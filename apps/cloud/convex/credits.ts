@@ -8,7 +8,7 @@ import { budget, some } from "./bodies";
 import { caller, limit, member, note } from "./access";
 import { DAY, env, fail, MINUTE, unseal } from "./lib";
 import { monthLimit, SEALED_FOR } from "./models";
-import { charge, cost, DOLLAR, MODELS, PACKS } from "./money";
+import { charge, cost, CREDIT, creditsOf, MODELS, PACKS, saysCredits } from "./money";
 import { addTo, monthNow, spentIn } from "./months";
 import { job } from "./schema";
 import { payer } from "./teams";
@@ -32,7 +32,7 @@ export const history = internalQuery({
     const entries = await ctx.db.query("ledger").withIndex("by_team", (q) => q.eq("team", team._id)).order("desc").take(50);
     const room = budget(), runs = await some(room, ctx.db.query("runs").withIndex("by_team_date", (q) => q.eq("team", team._id).eq("deletedAt", undefined)).order("desc"), 50);
     return {
-      balance: team.balance, held: team.held, packs: PACKS.map((p) => p * DOLLAR), /** Nobody can buy until Polar is set up. */ buying: selling(),
+      balance: team.balance, held: team.held, packs: PACKS.map((price) => ({ price, credits: creditsOf(price) })), /** Nobody can buy until Polar is set up. */ buying: selling(),
       topUp: team.topUp ? { on: team.topUp.on, pack: team.topUp.pack, below: team.topUp.below, monthLimit: team.topUp.monthLimit, problem: team.topUp.problem ?? null, payUrl: team.topUp.payUrl ?? null } : null,
       entries: entries.map((e) => ({ kind: e.kind, amount: e.amount, note: e.note, at: e.at })),
       runs: runs.filter((r) => r.charged > 0 && !r.house).map((r) => ({ uuid: r.uuid, host: r.host, charged: r.charged, at: r.date })),
@@ -91,8 +91,8 @@ export const reserve = internalMutation({
     if (!owner || owner.suspended) fail("suspended", "This account is suspended. Contact climbOS support.");
 
     const pays = await payer(ctx, team, person), spend = Math.ceil(args.estimate);
-    // With credit, the run's limit counts credit. Otherwise it counts Anthropic's price.
-    const counted = pays === "credit" ? charge(spend) : spend;
+    // Everyone's limits and tests count credits, also when climbOS or the team's own key pays and none are taken.
+    const counted = charge(spend);
     if (pays === "credit" && (team.balance <= 0 || team.balance - team.held < counted)) return { ok: false as const, reason: "credit" as const };
     if (run && !args.pastLimit && run.charged + run.held + counted > run.limit) return { ok: false as const, reason: "limit" as const };
     const settings = pays === "key" ? null : await ctx.db.query("settings").first(), month = pays === "key" ? undefined : monthNow();
@@ -135,7 +135,7 @@ export const settle = internalMutation({
     const team = await ctx.db.get(hold.team);
     if (team && paid) { await ctx.db.patch(team._id, { balance: team.balance - paid }); await topUpIfLow(ctx, { ...team, balance: team.balance - paid }); }
     const run = hold.run ? await ctx.db.get(hold.run) : null;
-    const counted = free ? spent : paid;
+    const counted = charge(spent);
     if (run) await ctx.db.patch(run._id, { charged: run.charged + counted, cost: (run.cost ?? 0) + spent, ...(hold.house ? { house: true } : {}) });
     return { charged: counted, total: (run?.charged ?? 0) + counted };
   },
@@ -150,9 +150,9 @@ export const expireHolds = internalMutation({
 
 // Buying credit with Polar
 
-type Products = Record<string, string>; // "5": Polar product id
+type Products = Record<string, string>; // "10": Polar product id
 /** Nobody can buy until Polar is set up. */
-export const selling = () => Boolean(process.env.POLAR_TOKEN && Object.keys(products()).length);
+export const selling = () => Boolean(process.env.POLAR_TOKEN && PACKS.every((p) => products()[String(p)]));
 export const products = () => JSON.parse(process.env.POLAR_PRODUCTS ?? "{}") as Products;
 
 export const buyer = internalMutation({
@@ -170,7 +170,7 @@ export const checkout = internalAction({
   args: { token: v.string(), team: v.id("teams"), pack: v.number() },
   handler: async (ctx, args): Promise<{ url: string }> => {
     const product = products()[String(args.pack)];
-    if (!(PACKS as readonly number[]).includes(args.pack)) fail("invalid", "Choose one of the packs.");
+    if (!(PACKS as readonly number[]).includes(args.pack)) fail("invalid", "Choose one of the packages.");
     if (!product || !process.env.POLAR_TOKEN) fail("not_ready", "Buying credit isn’t set up yet. Contact climbOS support.");
     const who = await ctx.runMutation(internal.credits.buyer, { token: args.token, team: args.team });
     const site = process.env.SITE_URL ?? "https://climbos.app";
@@ -195,9 +195,10 @@ export const polarOrder = internalMutation({
       const teamId = ctx.db.normalizeId("teams", args.team);
       const team = teamId ? await ctx.db.get(teamId) : null;
       if (!pack || !team) { console.error("unknown product or team on order", args.order); return; }
-      const credit = Number(pack) * DOLLAR;
-      const id = await ctx.db.insert("orders", { order: args.order, team: team._id, credit, paid: args.paid, refunded: 0, auto: args.auto || undefined, at: Date.now() });
-      await post(ctx, { team: team._id, ref: `polar:${args.order}`, kind: "purchase", amount: credit, note: `$${pack} credit pack${args.auto ? ", bought automatically" : ""}` });
+      const credit = creditsOf(Number(pack)) * CREDIT;
+      if (!credit) { console.error("a package that isn't sold any more on order", args.order); return; }
+      const id = await ctx.db.insert("orders", { order: args.order, team: team._id, credit, price: Number(pack), paid: args.paid, refunded: 0, auto: args.auto || undefined, at: Date.now() });
+      await post(ctx, { team: team._id, ref: `polar:${args.order}`, kind: "purchase", amount: credit, note: `${saysCredits(credit)}${args.auto ? ", bought automatically" : ""}` });
       await topUpPaid(ctx, team._id, args.order);
       row = (await ctx.db.get(id))!;
     }

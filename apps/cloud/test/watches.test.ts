@@ -204,7 +204,7 @@ describe("a month's test", () => {
     web({ "/": html(page()) });
     const run = (await month(t, id, Date.UTC(2027, 0, 12, 9)))!;
     await end(t, run, { pause: "limit" }); await written(t, run); await written(t, run);
-    expect(await row(t, id)).toMatchObject({ on: false, problem: "This month’s test paused at its $3.00 limit, so the watch is off." });
+    expect(await row(t, id)).toMatchObject({ on: false, problem: "This month’s test paused at its limit of 300 credits, so the watch is off." });
     expect((await mails(t)).map((m) => m.subject)).toEqual(["climbOS stopped watching Rival"]);
     await month(t, id, Date.UTC(2027, 1, 12, 9));
     expect(await runs(t)).toHaveLength(1);

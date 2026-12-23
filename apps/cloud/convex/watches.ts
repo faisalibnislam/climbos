@@ -15,7 +15,7 @@ import { checkUrl } from "./hooks";
 import { DAY, fail, HOUR, normHost, randomToken } from "./lib";
 import { button, letter as mailOf, p, small } from "./letters";
 import { send } from "./mail";
-import { DOLLAR } from "./money";
+import { DOLLAR, saysCredits } from "./money";
 import { AGENT, begin, changed, letter, lookAt, MOST, points, readPage, shown, site } from "./schedules";
 import { cancelWaiting, TURNED_OFF } from "./runs";
 import { every, runKind, runStatus } from "./schema";
@@ -215,7 +215,7 @@ export const write = internalMutation({
     const run = await ctx.db.get(args.run), s = run?.watch ? await ctx.db.get(run.watch) : null;
     if (!run || run.deletedAt || !s?.watch || run.schedule !== s._id) return null;
     if (run.status === "paused") {
-      const why = { limit: `This month’s test paused at its $${(run.limit / DOLLAR).toFixed(2)} limit, so the watch is off.`, credit: "This month’s test paused because the team is out of credit, so the watch is off.", month: "This month’s test paused because climbOS has reached its limit for this month, so the watch is off.", owner: null }[run.pause ?? "owner"];
+      const why = { limit: `This month’s test paused at its limit of ${saysCredits(run.limit)}, so the watch is off.`, credit: "This month’s test paused because the team is out of credit, so the watch is off.", month: "This month’s test paused because climbOS has reached its limit for this month, so the watch is off.", owner: null }[run.pause ?? "owner"];
       if (why) await stopWatch(ctx, s, why, `${pageOf(s._id)}\n\nThe paused test waits for you: ${site()}/app/tests/${run.uuid}`);
       return null;
     }

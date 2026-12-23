@@ -125,8 +125,8 @@ export async function platformOwner(ctx: Ctx, token: string) {
   if (!isPlatformOwner(found.user.email)) fail("forbidden", "Only the platform owner can change this.");
   return found;
 }
-/** The most credit, in dollars, that staff other than the platform owner may give or take at once. */
-export const STAFF_GRANT_MOST = 100;
+/** The most credits that staff other than the platform owner may give or take at once. */
+export const STAFF_GRANT_MOST = 10_000;
 
 /** Counts a try and refuses past the limit. */
 export async function limit(ctx: MutationCtx, key: string, most: number, per: number, message = "Too many tries. Wait a few minutes, then try again.") {

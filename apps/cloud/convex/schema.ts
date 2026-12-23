@@ -214,7 +214,7 @@ export default defineSchema({
   }).index("by_ref", ["ref"]).index("by_expiry", ["expiresAt"]).index("by_run", ["run"]),
 
   /** Paid Polar orders, so refunds can be matched to their credit. */
-  orders: defineTable({ order: v.string(), team: v.id("teams"), credit: v.number(), paid: v.number(), refunded: v.number(), auto: v.optional(v.boolean()), at: v.number() })
+  orders: defineTable({ order: v.string(), team: v.id("teams"), credit: v.number(), /** The package's price in dollars. */ price: v.optional(v.number()), paid: v.number(), refunded: v.number(), auto: v.optional(v.boolean()), at: v.number() })
     .index("by_order", ["order"]).index("by_team", ["team", "at"]),
 
   /** One problem on one website, followed through its tests. */
@@ -290,7 +290,7 @@ export default defineSchema({
     /** People in the second group that confirms the findings, copied from the body once. */
     second: v.optional(v.number()),
     /** What it has cost the team so far, the limit, and what is set aside. Micro-dollars. */
-    /** What Anthropic charged, whoever paid. Only climbOS staff see it. */ cost: v.optional(v.number()), /** climbOS paid for calls in it, so `charged` is that cost. */ house: v.optional(v.boolean()),
+    /** What Anthropic charged, whoever paid. Only the platform owner sees it. */ cost: v.optional(v.number()), /** climbOS paid for calls in it, so `charged` is that cost. */ house: v.optional(v.boolean()),
     charged: v.number(),
     held: v.number(),
     limit: v.number(),

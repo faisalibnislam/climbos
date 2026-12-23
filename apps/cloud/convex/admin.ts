@@ -11,14 +11,13 @@ import { pictureOf } from "./pictures";
 import { post } from "./credits";
 import { DAY, fail, isEmail, normEmail, randomToken, text } from "./lib";
 import { createTeam, inviteMail } from "./teams";
-import { DOLLAR } from "./money";
+import { CREDIT } from "./money";
 import type { Doc, Id } from "./_generated/dataModel";
 
 export const overview = internalQuery({
   args: { token: v.string() },
   handler: async (ctx, { token }) => {
-    await staff(ctx, token);
-    const since = Date.now() - 30 * DAY;
+    const owner = isPlatformOwner((await staff(ctx, token)).user.email), since = Date.now() - 30 * DAY;
     const usage = await ctx.db.query("usage").withIndex("by_time", (q) => q.gt("at", since)).order("desc").take(8000);
     const own = usage.filter((u) => !u.customKey);
     const now = budget(4_000_000), line = budget(4_000_000);
@@ -28,12 +27,14 @@ export const overview = internalQuery({
     const claude = own.filter((u) => u.model !== "email"), jobs: Record<string, { cost: number; calls: number }> = {}, teams = new Map<Doc<"teams">["_id"], number>();
     for (const u of claude) { const j = (jobs[u.job ?? "other"] ??= { cost: 0, calls: 0 }); j.cost += u.cost; j.calls++; teams.set(u.team, (teams.get(u.team) ?? 0) + u.cost); }
     const most = [...teams].sort((a, b) => b[1] - a[1]).slice(0, 10);
-    return {
+    const counts = { calls: usage.length, partial: usage.length === 8000, running: running.length, queued: queued.length, /** There are more than these two counts say. */ more: now.more || line.more };
+    // What climbOS pays is for the platform owner's eyes.
+    if (!owner) return { ...counts, money: null };
+    return { ...counts, money: {
       jobs, teams: await Promise.all(most.map(async ([id, cost]) => ({ id, name: (await ctx.db.get(id))?.name ?? "Deleted team", cost }))),
       free: own.filter((u) => u.house).reduce((n, u) => n + u.cost, 0),
-      calls: usage.length, partial: usage.length === 8000, cost: own.reduce((n, u) => n + u.cost, 0), charge: own.reduce((n, u) => n + u.charge, 0),
-      running: running.length, queued: queued.length, /** There are more than these two counts say. */ more: now.more || line.more,
-    };
+      cost: own.reduce((n, u) => n + u.cost, 0), charge: own.reduce((n, u) => n + u.charge, 0),
+    } };
   },
 });
 
@@ -88,18 +89,18 @@ export const payFor = internalMutation({
 
 /** Gives or takes credit by hand, such as to make up for a problem. */
 export const grant = internalMutation({
-  args: { token: v.string(), team: v.id("teams"), dollars: v.number(), reason: v.string() },
+  args: { token: v.string(), team: v.id("teams"), credits: v.number(), reason: v.string() },
   handler: async (ctx, args) => {
     const me = await provedStaff(ctx, args.token);
-    const amount = Math.round(args.dollars * DOLLAR), most = grantMost(me.user.email);
-    if (!amount || Math.abs(amount) > most * DOLLAR) fail("invalid", `Use an amount up to $${most.toLocaleString("en-US")}.`);
+    const amount = Math.round(args.credits) * CREDIT, most = grantMost(me.user.email);
+    if (!amount || Math.abs(amount) > most * CREDIT) fail("invalid", `Give or take up to ${most.toLocaleString("en-US")} credits.`);
     await post(ctx, { team: args.team, ref: `grant:${randomToken(12)}`, kind: "grant", amount, note: text(args.reason, "The reason", 200), by: me.user._id });
-    await note(ctx, `climbOS staff (${me.user.email}) changed the credit by $${args.dollars}`, { team: args.team });
+    await note(ctx, `climbOS staff (${me.user.email}) changed the credit by ${Math.round(args.credits).toLocaleString("en-US")} credits`, { team: args.team });
   },
 });
 
-/** The platform owner may give up to $1,000 at once; other staff up to STAFF_GRANT_MOST. */
-const grantMost = (email: string) => (isPlatformOwner(email) ? 1000 : STAFF_GRANT_MOST);
+/** The platform owner may give up to 100,000 credits at once; other staff up to STAFF_GRANT_MOST. */
+const grantMost = (email: string) => (isPlatformOwner(email) ? 100_000 : STAFF_GRANT_MOST);
 /** Staff can't act on the platform owner's own account. */
 async function notOwner(ctx: MutationCtx, me: Doc<"users">, id: Id<"users">) {
   const them = await ctx.db.get(id);
@@ -134,14 +135,14 @@ export const resetSecond = internalMutation({
 
 const INVITE_LIFE = 14 * DAY;
 export const invite = internalMutation({
-  args: { token: v.string(), email: v.string(), team: v.optional(v.id("teams")), role: v.optional(v.union(v.literal("admin"), v.literal("member"), v.literal("viewer"))), newTeam: v.optional(v.string()), dollars: v.optional(v.number()) },
+  args: { token: v.string(), email: v.string(), team: v.optional(v.id("teams")), role: v.optional(v.union(v.literal("admin"), v.literal("member"), v.literal("viewer"))), newTeam: v.optional(v.string()), credits: v.optional(v.number()) },
   handler: async (ctx, args) => {
     const me = await provedStaff(ctx, args.token), email = normEmail(args.email);
     if (!isEmail(email)) fail("invalid", "That isn’t an email address.");
     if ((args.team ? 1 : 0) + (args.newTeam === undefined ? 0 : 1) !== 1) fail("invalid", "Choose a team, or name a new one.");
-    const dollars = args.dollars ?? 0;
+    const credits = Math.round(args.credits ?? 0);
     const most = grantMost(me.user.email);
-    if (!(dollars >= 0 && dollars <= most)) fail("invalid", `Use an amount up to $${most.toLocaleString("en-US")}.`);
+    if (!(credits >= 0 && credits <= most)) fail("invalid", `Give up to ${most.toLocaleString("en-US")} credits.`);
     let team = args.team ? await ctx.db.get(args.team) : null;
     if (args.team && (!team || team.deletedAt)) fail("not_found", "That team doesn’t exist.");
     const existing = await ctx.db.query("users").withIndex("by_email", (q) => q.eq("email", email)).unique();
@@ -152,8 +153,8 @@ export const invite = internalMutation({
     for (const r of await ctx.db.query("requests").withIndex("by_email", (q) => q.eq("email", email)).take(20)) await ctx.db.delete(r._id);
     const now = Date.now();
     await ctx.db.insert("invites", { team: team._id, email, role, invitedBy: me.user._id, createdAt: now, expiresAt: now + INVITE_LIFE });
-    if (dollars) await post(ctx, { team: team._id, ref: `grant:${randomToken(12)}`, kind: "grant", amount: Math.round(dollars * DOLLAR), note: `Starting credit for ${email}`, by: me.user._id });
-    await note(ctx, `climbOS staff (${me.user.email}) invited ${email} as ${role}${dollars ? ` with $${dollars} of credit` : ""}`, { team: team._id });
+    if (credits) await post(ctx, { team: team._id, ref: `grant:${randomToken(12)}`, kind: "grant", amount: credits * CREDIT, note: `Starting credit for ${email}`, by: me.user._id });
+    await note(ctx, `climbOS staff (${me.user.email}) invited ${email} as ${role}${credits ? ` with ${credits.toLocaleString("en-US")} credits` : ""}`, { team: team._id });
     await inviteMail(ctx, email, "climbOS", team.name, role === "owner");
     return team._id;
   },

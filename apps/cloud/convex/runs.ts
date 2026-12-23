@@ -8,7 +8,7 @@ import { internalMutation, internalQuery, type MutationCtx, type QueryCtx } from
 import { soundSignals } from "./agreement";
 import { leaningsOf } from "./votes";
 import { bodyOf, budget, changeBody, eraseBody, keepBody, some } from "./bodies";
-import { atLeast, caller, limit, member, membership, type Scope } from "./access";
+import { atLeast, caller, isPlatformOwner, limit, member, membership, type Scope } from "./access";
 import { folderOf } from "./folders";
 import { post, selling } from "./credits";
 import { announce } from "./hooks";
@@ -69,8 +69,8 @@ const summary = (r: Doc<"runs">) => ({
   study: r.study ?? null, audience: r.audience ?? null, chat: r.chat ?? null, subject: r.subject ?? null, title: r.title ?? null, name: r.name ?? null, short: r.short ?? null,
 });
 
-/** What Anthropic charged, for climbOS staff, and whether climbOS paid. */
-const costOf = (r: Doc<"runs">, who: { user?: Doc<"users">; program: boolean }) => ({ cost: !who.program && who.user?.staff ? (r.cost ?? 0) : null, house: Boolean(r.house) });
+/** What Anthropic charged, for the platform owner alone, and whether climbOS paid. */
+const costOf = (r: Doc<"runs">, who: { user?: Doc<"users">; program: boolean }) => ({ cost: !who.program && who.user && isPlatformOwner(who.user.email) ? (r.cost ?? 0) : null, house: Boolean(r.house) });
 
 export const list = internalQuery({
   args: { token: v.string(), team: teamArg, before: v.optional(v.number()), limit: v.optional(v.number()) },

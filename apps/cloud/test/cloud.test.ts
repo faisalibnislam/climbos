@@ -4,7 +4,7 @@ import type { Id } from "../convex/_generated/dataModel";
 import { internal as i } from "../convex/_generated/api";
 import schema from "../convex/schema";
 import { b64url, base32, bytes, recoveryCode, sha256, signWebhook, totpAt, totpStep } from "../convex/lib";
-import { charge, cost, DOLLAR } from "../convex/money";
+import { charge, cost, CREDIT, DOLLAR } from "../convex/money";
 
 const modules = import.meta.glob("../convex/**/*.ts");
 const SECRET = `whsec_${btoa("a secret of thirty-two bytes....")}`;
@@ -77,8 +77,8 @@ describe("codes and money", () => {
     expect(recoveryCode()).toMatch(/^[a-z2-9]{5}-[a-z2-9]{5}$/);
     expect(bytes(16)).toHaveLength(16);
   });
-  test("credit costs 50% more than Claude", () => {
-    expect(charge(DOLLAR)).toBe(1.5 * DOLLAR);
+  test("credit takes twice what Claude and the servers cost", () => {
+    expect(charge(DOLLAR)).toBe(2 * (DOLLAR + 400));
     expect(cost("claude-opus-5-5", { input: 1_000_000, output: 100_000, cacheRead: 1_000_000, cacheWrite: 1_000_000 })).toBe((4 + 2 + 0.2 + 5) * DOLLAR);
     expect(cost("claude-opus-5-6", { input: 1_000_000, output: 100_000, cacheRead: 1_000_000, cacheWrite: 1_000_000 })).toBe((4 + 2 + 0.2 + 5) * DOLLAR);
     expect(cost("claude-sonnet-5-6", { input: 1_000_000, output: 100_000, cacheRead: 1_000_000, cacheWrite: 1_000_000 })).toBe((2 + 1 + 0.1 + 2.5) * DOLLAR);
@@ -276,7 +276,7 @@ describe("teams", () => {
     const a = await join(t, "ann@example.com"), boss = await join(t, "boss@climbos.test", "Boss");
     expect(await code(t.mutation(i.admin.invite, { token: a.token, email: "new@example.com", newTeam: "New Co" }))).toBe("not_found");
     expect(await code(t.mutation(i.admin.invite, { token: boss.token, email: "new@example.com" }))).toBe("invalid");
-    const team = await t.mutation(i.admin.invite, { token: boss.token, email: "New@Example.com", newTeam: "New Co", dollars: 25 });
+    const team = await t.mutation(i.admin.invite, { token: boss.token, email: "New@Example.com", newTeam: "New Co", credits: 2500 });
     await t.mutation(i.admin.invite, { token: boss.token, email: "sam@example.com", team: a.team, role: "admin" });
     const open = await t.query(i.admin.invites, { token: boss.token });
     expect(open.map((o) => [o.email, o.role, o.team]).sort()).toEqual([["new@example.com", "owner", "New Co"], ["sam@example.com", "admin", "Ann’s team"]]);
@@ -364,7 +364,7 @@ describe("credit", () => {
       expect(asked.mock.calls.map((c) => c[0])).toEqual(["https://runner.test/wake", "https://runner.test/wake"]);
     } finally { asked.mockRestore(); delete process.env.RUNNER_URL; }
   });
-  const usage = { input: 100_000, output: 10_000, cacheRead: 0, cacheWrite: 0 }; // $0.60 on Opus, so $0.90 of credit
+  const usage = { input: 100_000, output: 10_000, cacheRead: 0, cacheWrite: 0 }; // $0.60 on Opus, so 120.08 credits with the servers' part
   async function macRun(t: T, dollars: number, limit = 20 * DOLLAR) {
     const a = await join(t, "ann@example.com");
     await credit(t, a.team, dollars || 1);
@@ -392,12 +392,12 @@ describe("credit", () => {
     const hold = (ref: string, estimate = 600_000) => t.mutation(i.credits.reserve, { by: { lease }, run: r.uuid, ref, model: "claude-opus-5-5", estimate, pastLimit: false, job: "visitors" });
     expect(await hold("1")).toEqual({ ok: true, key, own: false });
     expect(await t.query(i.models.account, { token: boss.token })).toMatchObject({ spent: 0, held: 600_000 });
-    expect(await t.mutation(i.credits.settle, { ref: "1", model: "claude-opus-5-5", usage })).toEqual({ charged: 600_000, total: 600_000 });
+    expect(await t.mutation(i.credits.settle, { ref: "1", model: "claude-opus-5-5", usage })).toEqual({ charged: charge(600_000), total: charge(600_000) });
     expect(await t.query(i.models.account, { token: boss.token })).toMatchObject({ spent: 600_000, held: 0 });
     expect(await t.query(i.credits.balance, { token: a.token, team: a.team })).toMatchObject({ balance: 0, held: 0 });
     // The customer never sees what Anthropic charged; an admin does.
     expect((await t.query(i.runs.list, { token: a.token, team: a.team }))[0]).toMatchObject({ cost: null, house: true });
-    expect(await t.query(i.admin.overview, { token: boss.token })).toMatchObject({ jobs: { visitors: { cost: 600_000, calls: 1 } }, free: 600_000, teams: [{ cost: 600_000 }] });
+    expect(await t.query(i.admin.overview, { token: boss.token })).toMatchObject({ money: { jobs: { visitors: { cost: 600_000, calls: 1 } }, free: 600_000, teams: [{ cost: 600_000 }] } });
     await t.mutation(i.admin.payFor, { token: boss.token, team: a.team, on: false });
     expect(await hold("2")).toEqual({ ok: false, reason: "credit" });
     const ann = (await t.run((c) => c.db.query("users").withIndex("by_email", (q) => q.eq("email", "ann@example.com")).unique()))!._id;
@@ -427,23 +427,23 @@ describe("credit", () => {
   test("holds money, then charges the real cost once", async () => {
     const t = start(), x = await macRun(t, 5);
     expect(await x.reserve("1", 1_000_000)).toEqual({ ok: true, key: null, own: false });
-    expect(await x.balance()).toEqual({ balance: 5 * DOLLAR, held: 1.5 * DOLLAR });
+    expect(await x.balance()).toEqual({ balance: 5 * DOLLAR, held: charge(1_000_000) });
     await t.mutation(i.credits.settle, { ref: "1", model: "claude-opus-5-5", usage });
     await t.mutation(i.credits.settle, { ref: "1", model: "claude-opus-5-5", usage });
-    expect(await x.balance()).toEqual({ balance: 4_100_000, held: 0 });
+    expect(await x.balance()).toEqual({ balance: 5 * DOLLAR - charge(600_000), held: 0 });
     expect(await code(x.reserve("1"))).toBe("invalid"); // a ref is good for one call
   });
   test("no credit, no call", async () => {
     const t = start(), x = await macRun(t, 0);
     expect(await x.reserve("1", 1)).toEqual({ ok: false, reason: "credit" });
   });
-  test("two calls can't spend the same dollar", async () => {
-    const t = start(), x = await macRun(t, 1);
+  test("two calls can't spend the same credit", async () => {
+    const t = start(), x = await macRun(t, 2);
     const both = await Promise.all([x.reserve("1"), x.reserve("2")]);
     expect(both.filter((r) => r.ok)).toHaveLength(1);
   });
   test("the test's own limit pauses it, and the report may pass it", async () => {
-    const t = start(), x = await macRun(t, 5, DOLLAR);
+    const t = start(), x = await macRun(t, 5, 2 * DOLLAR);
     expect((await x.reserve("1")).ok).toBe(true);
     await t.mutation(i.credits.settle, { ref: "1", model: "claude-opus-5-5", usage });
     expect(await x.reserve("2")).toEqual({ ok: false, reason: "limit" });
@@ -462,16 +462,16 @@ describe("credit", () => {
       const body = JSON.stringify({ type, data }), at = Math.floor(Date.now() / 1000);
       return (await t.fetch("/polar", { method: "POST", body, headers: { "webhook-id": "e1", "webhook-timestamp": String(at), "webhook-signature": await signWebhook(secret, "e1", at, body) } })).status;
     };
-    const order = { id: "o1", product_id: "prod_5", paid: true, net_amount: 500, refunded_amount: 0, metadata: { team: a.team } };
+    const order = { id: "o1", product_id: "prod_10", paid: true, net_amount: 1000, refunded_amount: 0, metadata: { team: a.team } };
     const balance = async () => (await t.query(i.credits.balance, { token: a.token, team: a.team })).balance;
     expect(await post("order.paid", order, `whsec_${btoa("wrong")}`)).toBe(401);
     expect(await balance()).toBe(0);
     for (let n = 0; n < 3; n++) expect(await post("order.paid", order)).toBe(200);
-    expect(await balance()).toBe(5 * DOLLAR);
-    await post("order.refunded", { ...order, refunded_amount: 250 });
-    await post("order.refunded", { ...order, refunded_amount: 250 });
-    expect(await balance()).toBe(2.5 * DOLLAR);
+    expect(await balance()).toBe(1000 * CREDIT);
     await post("order.refunded", { ...order, refunded_amount: 500 });
+    await post("order.refunded", { ...order, refunded_amount: 500 });
+    expect(await balance()).toBe(500 * CREDIT);
+    await post("order.refunded", { ...order, refunded_amount: 1000 });
     expect(await balance()).toBe(0);
     await post("order.paid", { ...order, id: "o2", product_id: "other" });
     expect(await balance()).toBe(0);
@@ -720,7 +720,7 @@ describe("websites someone signed in to", () => {
   });
 });
 
-test("spending lists each action once, in credit for customers and at Anthropic's cost for staff", async () => {
+test("spending lists each action once, in credit for everyone, without what Anthropic charged", async () => {
   const t = start();
   const a = await join(t, "ann@example.com");
   await credit(t, a.team, 10);
@@ -731,11 +731,11 @@ test("spending lists each action once, in credit for customers and at Anthropic'
   }
   const one = cost("claude-haiku-5-5", usage), range = { token: a.token, team: a.team, from: now - 1000, to: now + 1000 };
   const seen = await t.query(i.spending.list, range);
-  expect(seen.staff).toBe(false);
-  expect(seen.lines.find((l) => l.kind === "visitors")).toMatchObject({ label: "Created 5 visitors", by: "Ann Lee", calls: 2, amount: 2 * charge(one), real: false });
+  expect(seen.owner).toBe(false);
+  expect(seen.lines.find((l) => l.kind === "visitors")).toMatchObject({ label: "Created 5 visitors", by: "Ann Lee", calls: 2, amount: 2 * charge(one), cost: null });
   expect(seen.lines.find((l) => l.kind === "credit")).toMatchObject({ amount: 10 * DOLLAR });
-  await hire(t, "ann@example.com");
-  expect((await t.query(i.spending.list, range)).lines.find((l) => l.kind === "visitors")).toMatchObject({ amount: 2 * one, real: true });
+  await hire(t, "ann@example.com"); // working for climbOS isn't enough: only the platform owner sees the cost
+  expect((await t.query(i.spending.list, range)).lines.find((l) => l.kind === "visitors")).toMatchObject({ amount: 2 * charge(one), cost: null });
   expect(await code(t.query(i.spending.list, { ...range, from: now - 500 * 86_400_000 }))).toBe("invalid");
   const b = await join(t, "bob@example.com", "Bob Ray");
   expect(await code(t.query(i.spending.list, { ...range, token: b.token }))).toBe("not_found");
@@ -841,10 +841,10 @@ describe("who can do what", () => {
         () => t.mutation(i.admin.resetSecond, { token: help.token, user: bossId }),
       ]) expect(await code(change())).toBe("forbidden");
       expect(await code(t.query(i.models.account, { token: help.token }))).toBe("ok"); // staff may look
-      expect(await code(t.mutation(i.admin.grant, { token: help.token, team: a.team, dollars: 150, reason: "Sorry" }))).toBe("invalid");
-      expect(await code(t.mutation(i.admin.grant, { token: help.token, team: a.team, dollars: 100, reason: "Sorry" }))).toBe("ok");
-      expect(await code(t.mutation(i.admin.invite, { token: help.token, email: "z@example.com", newTeam: "Z", dollars: 500 }))).toBe("invalid");
-      expect(await code(t.mutation(i.admin.grant, { token: boss.token, team: a.team, dollars: 500, reason: "Deal" }))).toBe("ok");
+      expect(await code(t.mutation(i.admin.grant, { token: help.token, team: a.team, credits: 10_001, reason: "Sorry" }))).toBe("invalid");
+      expect(await code(t.mutation(i.admin.grant, { token: help.token, team: a.team, credits: 10_000, reason: "Sorry" }))).toBe("ok");
+      expect(await code(t.mutation(i.admin.invite, { token: help.token, email: "z@example.com", newTeam: "Z", credits: 10_001 }))).toBe("invalid");
+      expect(await code(t.mutation(i.admin.grant, { token: boss.token, team: a.team, credits: 50_000, reason: "Deal" }))).toBe("ok");
       expect(await code(t.mutation(i.models.setLiveView, { token: boss.token, to: "staff" }))).toBe("ok");
       // Staff can't open a team's reports unless they are in it.
       expect(await code(t.query(i.runs.list, { token: help.token, team: a.team }))).toBe("not_found");

@@ -131,7 +131,7 @@ test("an email reads little: tests too large to read whole send none, and the re
 
 describe("a paused test", () => {
   test("says why, and that it waits", async () => {
-    for (const [pause, stage, words] of [["limit", "", "$5.00"], ["credit", "", "out of credit"], ["month", "", "this month"], ["owner", BUSY_PAUSE, "busy"]] as const) {
+    for (const [pause, stage, words] of [["limit", "", "500 credits"], ["credit", "", "out of credit"], ["month", "", "this month"], ["owner", BUSY_PAUSE, "busy"]] as const) {
       const who = await setUp(), uuid = await run(who);
       await save(who, uuid, { status: "paused", pause, stage });
       const [mail, ...rest] = await mails(who);
