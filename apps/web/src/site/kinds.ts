@@ -85,9 +85,9 @@ export const KINDS: Kind[] = [
     path: "/test/ads-and-social", scene: "social-post", h1: "Test the ad before you pay for the clicks",
     lede: "People scroll a feed or search for something they need. Your ad is one of many things on the screen, and nobody points it out.",
     story: [
-      { title: "It has to be noticed first", text: "Viewers scroll past photos, news and other ads. The report starts with how many noticed yours at all, because the best line in the world is no use below the fold." },
+      { title: "It has to be noticed first", text: "Viewers scroll past photos, news and other ads. The report starts with how many noticed yours at all." },
       { title: "Then it has to be worth a tap", text: "Those who stop read it, like it, hide it, comment or tap through. The ones who scrolled on say what they went to instead." },
-      { title: "Then the page has to match", text: "Let the people who tapped carry on to your landing page. A promise the page doesn’t repeat is one of the commonest reasons to leave." },
+      { title: "Then the page has to match", text: "Let the people who tapped carry on to your landing page. If the page doesn’t repeat what the ad promised, they tend to leave." },
     ],
     kinds: { title: "What you can put in front of them", list: [
       ["Search ads", "Your headlines and descriptions on a results page, in different positions, among ads for the same search."],
@@ -132,7 +132,7 @@ export const KINDS: Kind[] = [
       ["What they didn’t believe", "Claims without a source, numbers that don’t add up, small print that worries them."],
       ["What’s hard to read", "Tiny text, thin contrast, crowded pages and long sentences, checked without AI."],
     ] },
-    limit: { title: "Don’t upload what you may not share", text: "The document goes to climbOS and to Anthropic, whose Claude plays the readers. Leave out other people’s private details and anything under a confidentiality agreement. You can delete a test and its files at any time." },
+    limit: { title: "Don’t upload what you may not share", text: "The document goes to climbOS and to Anthropic, because its AI, Claude, plays the readers. Leave out other people’s private details and anything under a confidentiality agreement. You can delete a test and its files at any time." },
     asked: [
       ["Which files can I add?", "PDF, PowerPoint (.pptx) and Word (.docx) files, pictures, and pasted text."],
       ["Who can see my document?", "Your team. A report is private until someone on your team makes a link, and they can turn the link off again."],

@@ -13,7 +13,7 @@ export default function Shops() {
   return (
     <>
       <Facts data={[crumbs([["Online shops", "/for/online-shops"]]), asked(ASKED)]} />
-      <Top title="Follow a shopper from the first click to the last button"><p>Your numbers tell you that people left the basket. They don’t tell you that a $9.50 delivery charge appeared on the last page. Simulated shoppers do, in words, with the screen they were on.</p></Top>
+      <Top title="Follow a shopper from the first click to the last button"><p>Your numbers show that people left the basket. Simulated shoppers tell you why, for example that a $9.50 delivery charge appeared on the last page, and you see the screen they were on.</p></Top>
       <section className={`${wrap} py-16 sm:py-24`}><Player /><MadeUp className="mt-6" /></section>
       <section className="grain bg-lime-soft py-20 sm:py-28">
         <div className={wrap}>
@@ -24,7 +24,7 @@ export default function Shops() {
               ["The product page skips the question", "Will it fit? When does it arrive? Can I send it back? People go looking for the answer and may not come back."],
               ["The checkout asks too much", "An account before the order, a phone number without a reason, a form that forgets what they typed."],
               ["The phone version hides things", "Buttons under a chat bubble, filters that cover the products, text too small to read at arm’s length."],
-              ["Something doesn’t look safe", "No address, no returns page, reviews that all sound alike. Doubt is quiet, and it rarely shows in analytics."],
+              ["Something doesn’t look safe", "No address, no returns page, reviews that all sound alike. Shoppers seldom tell you they had doubts, and your analytics won’t either."],
             ] as const).map(([t, d]) => <div key={t} className="grid gap-x-12 gap-y-1.5 border-b border-line-3 py-6 md:grid-cols-[400px_1fr]"><dt className="font-display text-site-title">{t}</dt><dd className="text-[17px] leading-7 text-fg-2">{d}</dd></div>)}
           </dl>
         </div>

@@ -7,7 +7,7 @@ export default function Guides() {
   return (
     <>
       <Facts data={[crumbs([["Guides", "/guides"]])]} />
-      <Top title="Guides you can use without us" start={false}><p>Checks you can do today with your own site, inbox and phone. Where climbOS can help we say so, and where it can’t we say that too.</p></Top>
+      <Top title="Guides you can use without us" start={false}><p>Checks you can do today with your own site, inbox and phone. We point out where climbOS can help and where it can’t.</p></Top>
       <section className={`${wrap} py-20 sm:py-28`}><Reading /></section>
       <Closing />
     </>

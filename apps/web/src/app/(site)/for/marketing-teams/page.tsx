@@ -25,7 +25,7 @@ export default function Teams() {
         <div className={wrap}><MadeUp /></div>
       </div>
       <section className={`${wrap} grid gap-12 py-16 sm:py-24 lg:grid-cols-[360px_1fr] lg:gap-16`}>
-        <div><h2 className={big}>Use it between campaigns too</h2><p className={`${lede} mt-5`}>Most tests take less time than the meeting about them.</p></div>
+        <div><h2 className={big}>Use it between campaigns too</h2><p className={`${lede} mt-5`}>Most tests are done in under an hour.</p></div>
         <Facets items={[
           ["Settle an argument about wording", "Show the same people up to three versions. If the gap is small, the report says so and you can stop arguing."],
           ["Keep an eye on a competitor", "One small test of their public site each month, by the same people who test yours."],

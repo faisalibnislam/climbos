@@ -24,15 +24,15 @@ const To = ({ to, ...p }: { to: string } & Omit<React.ComponentProps<"a">, "href
 const Tile = ({ item }: { item: Item }) => <><Mini path={item.path} /><span className="mt-3 flex items-center gap-1.5 px-1 text-[15px] font-medium leading-5">{item.name}<Icon name="arrow-right" size={10} className="-translate-x-1 opacity-0 transition group-hover:translate-x-0 group-hover:opacity-100" /></span>{item.note && <span className="mt-0.5 block px-1 pb-1 text-ui text-fg-2">{item.note}</span>}</>;
 const tile = "group block h-full rounded-panel p-2 hover:bg-hover data-[active]:bg-lime-soft";
 
-/** A bar that floats over the page. Each menu opens as wide as the bar itself. */
+/** A bar that hangs from the top of the window, over the page. Each menu opens as wide as the bar itself. */
 export function Header({ open }: { open: boolean }) {
   const here = usePathname(), [menu, setMenu] = useState(false), bar = useRef<HTMLDivElement>(null);
   useEffect(() => setMenu(false), [here]);
   const top = "flex h-10 items-center gap-1.5 rounded-control px-3.5 text-[15px] font-medium text-fg-2 hover:bg-hover hover:text-fg data-[popup-open]:bg-lime-soft data-[popup-open]:text-fg";
   return (
-    <header className="pointer-events-none sticky top-0 z-40 h-21 pt-3">
+    <header className="pointer-events-none sticky top-0 z-40 h-15">
       <div className={wrap}>
-        <div ref={bar} className="pointer-events-auto relative flex h-15 items-center rounded-panel border border-line-2 bg-surface/95 pl-4 pr-2.5 shadow-sm backdrop-blur-md sm:pl-5">
+        <div ref={bar} className="pointer-events-auto relative flex h-15 items-center rounded-b-panel border border-t-0 border-line-2 bg-surface pl-4 pr-2.5 shadow-sm sm:pl-5">
           <span aria-hidden="true" className="absolute inset-x-3 -bottom-px h-0.5 overflow-hidden rounded-full"><span className="progress block size-full origin-left bg-leaf" /></span>
           <Link href="/" className="rounded-tiny" aria-label="climbOS home"><Logo size={22} /></Link>
           <Nav.Root className="mx-auto hidden lg:block" aria-label="Site" delay={40}>
@@ -57,7 +57,7 @@ export function Header({ open }: { open: boolean }) {
               <Dialog.Trigger aria-label="Menu" className="flex size-10 items-center justify-center rounded-control border border-line-2 bg-surface shadow-xs lg:hidden"><Icon name="bars" size={15} /></Dialog.Trigger>
               <Dialog.Portal>
                 <Dialog.Popup className="fixed inset-0 z-50 overflow-y-auto bg-surface text-fg">
-                  <div className={`${wrap} sticky top-0 z-10 bg-surface pt-3`}><div className="flex h-15 items-center rounded-panel border border-line-2 pl-4 pr-2.5 shadow-sm"><Logo size={22} /><Dialog.Title className="sr-only">Menu</Dialog.Title><Dialog.Close aria-label="Close the menu" className="ml-auto flex size-10 items-center justify-center rounded-control border border-line-2 shadow-xs"><Icon name="xmark" size={15} /></Dialog.Close></div></div>
+                  <div className={`${wrap} sticky top-0 z-10 bg-surface`}><div className="flex h-15 items-center rounded-b-panel border border-t-0 border-line-2 pl-4 pr-2.5 shadow-sm"><Logo size={22} /><Dialog.Title className="sr-only">Menu</Dialog.Title><Dialog.Close aria-label="Close the menu" className="ml-auto flex size-10 items-center justify-center rounded-control border border-line-2 shadow-xs"><Icon name="xmark" size={15} /></Dialog.Close></div></div>
                   <nav aria-label="Site" className={`${wrap} pb-16`}>
                     {MENUS.map((m) => <div key={m.name} className="pt-8"><h2 className="font-display text-site-headline">{m.name}</h2><ul className="-mx-2 mt-2 grid grid-cols-2 gap-1 sm:grid-cols-3">{m.items.map((i) => <li key={i.path}><To to={i.path} onClick={() => setMenu(false)} className={tile}><Tile item={i} /></To></li>)}</ul></div>)}
                     <Link href="/pricing" onClick={() => setMenu(false)} className="mt-6 flex items-center justify-between rounded-panel border border-line-2 p-4 font-display text-site-title">Pricing<Icon name="arrow-right" size={13} /></Link>

@@ -27,7 +27,7 @@ export const SCENES: Record<SceneId, { bar: string; alt: string; pins: Pin[] }> 
     { who: "Priya Nair", say: "Repeat buyers up to 44%. Say that in the title", mood: "good", on: "repeat", side: "under" },
     { who: "Robert Hayes", say: "I can’t read the small print, so I wonder what it hides", mood: "bad", on: "small", side: "below" } ] },
   "app-listing": { bar: "App store", alt: "An app store’s results with a tea timer app among other apps", pins: [
-    { who: "Priya Nair", say: "“The right minute for every tea”. I get it at once", mood: "good", on: "minute", side: "right", go: 190 },
+    { who: "Priya Nair", say: "‘The right minute for every tea’. I get it at once", mood: "good", on: "minute", side: "right", go: 190 },
     { who: "Maya Thompson", say: "This one looks like a timer. I’d tap it first", mood: "bad", on: "crumb", side: "left", go: 90 } ] },
   "ai-answer": { bar: "Assistant", alt: "What an AI assistant answers when someone asks for a tea shop", pins: [{ who: "Carlos Mendoza", say: "It leaves out delivery. I’d be annoyed later", mood: "bad", on: "start", side: "below" }] },
 };

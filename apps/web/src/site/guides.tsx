@@ -33,7 +33,7 @@ export const GUIDES: Guide[] = [
       <p><strong>Fix it:</strong> start with pictures. One photo saved at the size it’s shown often does more than a week of tuning code.</p>
 
       <h2>5. A button doesn’t do what it says</h2>
-      <p>Dead buttons, forms that reload without a message, links that open the wrong thing. Owners rarely see them, because they know which way works.</p>
+      <p>Some buttons do nothing, some forms reload without a message and some links open the wrong thing. Owners rarely notice, because they know which way works.</p>
       <p><strong>Check it:</strong> press every button on your three most visited pages, on a phone, signed out.</p>
       <p><strong>Fix it:</strong> anything that takes a moment should say so at once. Anything that fails should say what to do next.</p>
 
@@ -43,12 +43,12 @@ export const GUIDES: Guide[] = [
       <p><strong>Fix it:</strong> darken the text before you enlarge it. Check buttons, form hints and prices first.</p>
 
       <h2>7. You ask for too much, too soon</h2>
-      <p>A pop-up before the first sentence. An account before the price. A phone number with no reason given.</p>
+      <p>Some sites show a pop-up before the first sentence, ask for an account before they show a price, or want a phone number and don’t say why.</p>
       <p><strong>Check it:</strong> open the site in a private window and count what it asks for before it has given anything.</p>
       <p><strong>Fix it:</strong> remove each question you couldn’t defend to the visitor’s face. Explain the ones you keep, right beside the field.</p>
 
       <h2>8. Something feels off</h2>
-      <p>No address. No name. A copyright line from three years ago. Reviews that all sound like the same person. Visitors seldom complain about this. They just go.</p>
+      <p>There’s no address or name, the copyright line is three years old, or the reviews all sound like the same person. Visitors seldom complain about this before they leave.</p>
       <p><strong>Check it:</strong> pretend you’ve been cheated online before. Can you find out who runs the site, where they are and how to send something back, in under a minute?</p>
       <p><strong>Fix it:</strong> put a real address, a real way to reach you and the returns rules where people decide, on the product page and at the checkout.</p>
 
@@ -84,7 +84,7 @@ export const GUIDES: Guide[] = [
       <p>Click every link in the test copy, not in the editor. Check that the page behind the main one repeats what the email promised.</p>
 
       <h2>Say the awkward part</h2>
-      <p>The delivery cost. The end date. The fact that it’s a paid plan after 30 days. Readers find it anyway, usually one click later, and then they trust you less. Put it in the email in ordinary words.</p>
+      <p>Tell readers what delivery costs, when the offer ends, or that they’ll pay after 30 days. They find out anyway, usually one click later, and then they trust you less.</p>
 
       <h2>Pass the checks people never see</h2>
       <p>Gmail publishes <Out to="https://support.google.com/a/answer/81126">rules for senders</Out>, and other large mail services ask for much the same.</p>
@@ -165,8 +165,8 @@ export const GUIDES: Guide[] = [
             ["Is anything broken or confusing?", "Simulated", "Fast, repeatable, and these problems are visible on the screen"],
             ["Does it work with large text or a screen reader?", "Both", "Simulated visitors find the plain faults. People who use these tools every day find the rest"],
             ["Which of five drafts is unclear?", "Simulated", "Cheap enough to do before anyone else sees them"],
-            ["What do our customers need?", "Real people", "A model can’t tell you about a life it hasn’t lived"],
-            ["Will they pay $40 for it?", "Real people", "Only real money answers this"],
+            ["What do our customers need?", "Real people", "A model only knows what it was told about them"],
+            ["Will they pay $40 for it?", "Real people", "The only proof is a real purchase"],
             ["Did the fix work?", "Both", "Simulated visitors check that the obstacle is gone, your analytics checks that it mattered"],
           ] as const).map(([q, a, b]) => <tr key={q} className="border-b border-line-2 align-top"><th scope="row" className="py-3.5 pr-6 font-medium">{q}</th><td className="whitespace-nowrap py-3.5 pr-6">{a}</td><td className="py-3.5 text-fg-2">{b}</td></tr>)}</tbody>
         </table>

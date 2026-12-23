@@ -326,6 +326,7 @@ Only the owner can do 1 to 4. The Resend key is in place since 2026-12-21.
 
 ## Change log
 
+- 2026-12-23: The top of the home page is about 35% shorter (text beside the hillside), the navigation bar hangs from the top of the window, labels on the hillside have solid chips, the grain is softer behind text, and the site’s copy went through the humanizer. Terms and privacy were left as they are.
 - 2026-12-23: The home page moves and answers (not live yet): visitors climb the hillside and stop where they gave up, hills move in depth, a lens compares what you see with what somebody else sees, the last button can be pressed, and the price picker brings people up the hill. 60 frames a second in Chrome and WebKit, also on a phone slowed down four times.
 - 2026-12-23: The site’s and emails’ graphics are our own now (not live yet): grainy terraces from the logo, the app’s corners, buttons and lines, a floating navigation bar with illustrated mega menus, and a home page hillside where each visitor stands on the step they gave up on.
 - 2026-12-23: The public site has a new look, live the same day: custom-coded screens in place of every screenshot, a logo and product photos for the made-up shop, a new home page, new share pictures and a rebuilt example report. All of climbOS’s emails are designed. Checked: links, phone and desktop layout, axe on every page, production build, all emails at both widths. Not checked: the emails in real mail apps such as Outlook and Gmail.

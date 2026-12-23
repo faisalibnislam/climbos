@@ -26,22 +26,24 @@ export default async function Home() {
   return (
     <>
       <Facts data={[organization, software, asked(ASKED)]} />
-      <section className="grain relative -mt-21 bg-lime text-center text-lime-ink">
-        <div className={`${wrap} relative z-10 pt-32 sm:pt-34`}>
-          <h1 className="mx-auto font-display text-[48px] leading-[50px] tracking-[-0.04em] text-balance sm:text-[88px] sm:leading-[89px]">See where people give up,<br className="max-sm:hidden" /> before real people do</h1>
-          <p className="mx-auto mt-6 max-w-[43rem] text-[18px] leading-7 text-pretty">climbOS sends simulated visitors to your website, email or ad. They say what they’re thinking and leave when their patience runs out. You get the fixes, worst first.</p>
-          <div className="mt-8"><Start center onLime /></div>
-        </div>
-        <div className="md:-mt-3"><Hero /></div><Step />
+      <section className="grain relative -mt-15 overflow-clip bg-lime text-lime-ink">
+        <Hero>
+          <div className={`${wrap} pt-21 text-center md:pt-26 min-[1100px]:text-left`}>
+            <h1 className="font-display text-[44px] leading-[46px] tracking-[-0.04em] text-balance md:text-[60px] md:leading-[63px] min-[1280px]:text-[68px] min-[1280px]:leading-[70px] min-[1440px]:text-[78px] min-[1440px]:leading-[80px] min-[1720px]:text-[96px] min-[1720px]:leading-[98px]">See where people give up,<br className="max-md:hidden" /> before real people do</h1>
+            <p className="mx-auto mt-4 max-w-[31rem] text-[16px] min-[1280px]:max-w-[36rem] leading-6 text-pretty md:mt-5 md:text-[18px] md:leading-7 min-[1100px]:mx-0">climbOS sends simulated visitors to your website, email or ad. You see where they give up, why, and what to fix first.</p>
+            <div className="mt-5 max-md:[&_a.h-11]:h-10 max-md:[&_a.h-11]:px-3.5 max-md:[&_a.h-11]:text-[14px] md:mt-7 min-[1100px]:[&_div]:justify-start"><Start center onLime /></div>
+          </div>
+        </Hero>
+        <Step className="md:max-[1099px]:hidden" />
       </section>
 
       <section className={`${wrap} py-20 sm:py-28`}>
-        <Head title="Put it in front of people today">You don’t need to find anyone, book anyone or wait for traffic. A test usually takes 10 to 40 minutes.</Head>
+        <Head title="Put it in front of people today">There’s nobody to recruit and no traffic to wait for. A test usually takes 10 to 40 minutes.</Head>
         <div className="mt-14"><Steps /></div>
       </section>
 
       <section className={`${wrap} pb-20 sm:pb-32`}>
-        <Head title="Test the email, the ad and the pitch deck too">Each one is shown where people would really meet it, next to whatever else is competing for their attention.</Head>
+        <Head title="Test the email, the ad and the pitch deck too">Your email sits in a full inbox, your ad in a feed and your app in a list of others.</Head>
         <div className="mt-14"><Tests /></div>
       </section>
 
@@ -60,7 +62,7 @@ export default async function Home() {
 
       <section className="grain bg-lime-soft py-20 sm:py-32">
         <div className={wrap}>
-          <Head title="Each problem comes with the moment it happened">Pick one to see the spot on the screen, who ran into it, what they said and what to change. climbOS checks every finding against that evidence a second time.</Head>
+          <Head title="See the moment each problem happened">Pick one to see the spot on the screen, who ran into it, what they said and what to change. climbOS checks every finding against that evidence a second time.</Head>
           <Report className="mt-14" />
         </div>
       </section>
@@ -78,7 +80,7 @@ export default async function Home() {
       <section className={`${wrap} py-20 sm:py-32`}><Limits /></section>
 
       <section className={`${wrap} pb-20 sm:pb-32`}>
-        <Head title="Made for people who answer for the result" />
+        <Head title="Who climbOS is for" />
         <div className="mt-14"><Teams /></div>
       </section>
 
@@ -87,7 +89,7 @@ export default async function Home() {
       </section>
 
       <section className={`${wrap} pb-10`}>
-        <Head title="Learn to spot it yourself" className="mb-14" />
+        <Head title="Find problems without us" className="mb-14" />
         <Reading />
       </section>
 

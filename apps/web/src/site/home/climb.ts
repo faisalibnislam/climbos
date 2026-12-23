@@ -1,8 +1,8 @@
 // The hillside at the top of the home page. Its steps are here so that the picture (apps/runner/sample/terraces.ts) and the visitors standing on it agree.
 export type Spot = [number, number];
 export const CLIMB = {
-  wide: { w: 2000, h: 900, steps: [[-60, 790], [250, 690], [700, 560], [1160, 420], [1620, 280], [2060, 280]] as Spot[] },
-  tall: { w: 800, h: 1040, steps: [[-40, 940], [70, 830], [270, 670], [470, 510], [660, 350], [840, 350]] as Spot[] },
+  wide: { w: 2000, h: 1000, steps: [[-60, 930], [330, 870], [800, 745], [1200, 590], [1560, 420], [2060, 420]] as Spot[] },
+  tall: { w: 800, h: 755, steps: [[-40, 520], [60, 470], [250, 375], [450, 275], [640, 170], [840, 170]] as Spot[] },
 };
 /** How far each visitor of the example report got: the step they stopped on (1 is the home page, 4 the order) and where on it they stand, from 0 to 1. */
 export const STOPS: { who: string; step: number; at: number; say: string; end: string }[] = [

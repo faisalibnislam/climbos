@@ -32,7 +32,7 @@ export default async function GuidePage(p: Props) {
     <>
       <Facts data={[organization, crumbs([["Guides", "/guides"], [about.name, g.path]]), { "@type": "Article", headline: g.h1, description: about.description, datePublished: g.date, dateModified: g.date, image: absolute(picture(g.path)), mainEntityOfPage: absolute(g.path), author: { "@id": organization["@id"] }, publisher: { "@id": organization["@id"] } }]} />
       <article>
-        <header className="grain -mt-21 bg-lime pb-14 text-lime-ink sm:pb-20"><div className={`${wrap} pt-32 sm:pt-38`}>
+        <header className="grain -mt-15 bg-lime pb-14 text-lime-ink sm:pb-20"><div className={`${wrap} pt-28 sm:pt-34`}>
           <nav aria-label="Breadcrumb" className="text-[15px]"><Link href="/guides" className="rounded-tiny underline underline-offset-3">All guides</Link></nav>
           <h1 className="mt-6 max-w-[20ch] font-display text-[46px] leading-[47px] tracking-[-0.035em] text-balance sm:text-[74px] sm:leading-[77px]">{g.h1}</h1>
           <p className={"mt-6 max-w-[42rem] text-[19px] leading-[29px]"}>{g.lede}</p>

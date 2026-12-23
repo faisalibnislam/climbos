@@ -20,7 +20,7 @@ export default function How() {
           {([
             ["You choose what and who", "Paste an address, or add an email, ad or file. Pick 5 to 50 visitors from the ready-made people, or describe your customers in a sentence. You see an estimate of the cost and set a limit."],
             ["Everyone gets a reason to be there", "climbOS reads your page and gives each person a situation: a birthday on Saturday, a boss who wants three quotes. Or you write the task yourself."],
-            ["They use it, one step at a time", "A visitor looks at the screen, thinks, and does one thing: clicks, types, scrolls, goes back or leaves. A dead button or a surprise costs patience. When it’s gone, so are they."],
+            ["They use it, one step at a time", "A visitor looks at the screen, thinks, and does one thing: clicks, types, scrolls, goes back or leaves. A dead button or a surprise costs patience, and a visitor leaves when it runs out."],
             ["They answer a few questions", "What was this page for? Did you trust it? What nearly made you leave? The answers come from what that visitor saw, and nothing else."],
             ["climbOS writes the report", "It groups what went wrong, picks a screenshot for each problem and suggests a fix. Then it goes over every finding again and drops the ones the evidence doesn’t support."],
             ["You fix, then ask again", "Send the same people back. The report shows what’s gone, what’s left and what’s new."],

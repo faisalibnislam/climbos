@@ -13,10 +13,10 @@ export default function About() {
         <dl className="border-t border-line-2">
           {([
             ["We say they’re simulated", "On this site, in every report and in reports with someone else’s logo. A simulated person is never a customer, a review or a testimonial."],
-            ["We don’t promise sales", "climbOS finds problems. It doesn’t forecast revenue, and it won’t show you a number that pretends to."],
+            ["We don’t promise sales", "climbOS finds problems. It doesn’t forecast revenue."],
             ["We leave no mess", "Visitors never buy, send or sign up. On a site that doesn’t want them, they leave."],
             ["We don’t play to stereotypes", "Gender and income are kept out of what the AI is told about a visitor."],
-            ["We show our work", "Every finding has a screenshot, every grade has its sum, and every test says what it cost."],
+            ["We show our work", "You can open the screenshot behind a finding, see how a grade was added up and check what a test cost."],
           ] as const).map(([t, d]) => <div key={t} className="border-b border-line-2 py-7"><dt className="font-display text-site-title">{t}</dt><dd className="mt-2 text-[17px] leading-7 text-fg-2">{d}</dd></div>)}
         </dl>
       </section>

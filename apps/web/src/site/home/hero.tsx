@@ -1,7 +1,7 @@
 "use client";
 /* eslint-disable @next/next/no-img-element */
 // The picture at the top: a hillside whose steps are the shop's pages. The six visitors of the example report walk up it, and each stops where they gave up.
-import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
+import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { IconButton } from "@/ui/kit";
 import { cx, job } from "../look";
 import { Patience, who } from "../mock/people";
@@ -10,12 +10,12 @@ import { CLIMB, SIGNS, STOPS, type Spot } from "./climb";
 type Shape = (typeof CLIMB)["wide"];
 const near = (v: number) => Math.round(v * 100) / 100, NOTHING = "data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==";
 /** How far the sky and each hill lag behind the page while it scrolls, and how far they lean with the pointer, in pixels. The hill people stand on stays put. */
-const DEPTH = [[190, 16], [120, 11], [58, 6]] as const;
+const DEPTH = [[130, 16], [84, 11], [42, 6]] as const;
 const place = ({ w, steps }: Shape, step: number, at: number): Spot => { const [x, y] = steps[step]!, next = Math.min(steps[step + 1]![0], w); return [x + (next - x) * at, y]; };
 /** The way up along the front of the steps, as far as the last one. */
-function trail(steps: readonly Spot[], r: number) {
+function trail(steps: readonly Spot[], most: number) {
   let d = `M0 ${steps[0]![1] - 16}`;
-  for (let n = 1; n < steps.length - 1; n++) { const [x, y] = steps[n]!, before = steps[n - 1]![1] - 16, now = y - 16; d += `H${x - r - 14}Q${x - 14} ${before} ${x - 14} ${before - r}V${now + r}Q${x - 14} ${now} ${x + r - 14} ${now}`; }
+  for (let n = 1; n < steps.length - 1; n++) { const [x, y] = steps[n]!, before = steps[n - 1]![1] - 16, now = y - 16, r = Math.min(most, (before - now) / 2); d += `H${x - r - 14}Q${x - 14} ${before} ${x - 14} ${before - r}V${now + r}Q${x - 14} ${now} ${x + r - 14} ${now}`; }
   const [a, y] = steps.at(-2)!, b = steps.at(-1)![0]; return `${d}H${a + (b - a) * 0.72}`;
 }
 /** A visitor's walk from the left edge to their stop, hopping up each step, as offsets from where they end up. */
@@ -32,8 +32,8 @@ function walk(shape: Shape, step: number, at: number): { frames: Keyframe[]; tim
 }
 
 function Hillside({ shape, picture, on, setOn, walking, round, done, className }: { shape: Shape; picture: string; on: number; setOn: (n: number) => void; walking: boolean; /** Goes up each time they should climb again. */ round: number; done: () => void; className?: string }) {
-  const { w, h, steps } = shape, tall = h > w, now = STOPS[on]!, box = useRef<HTMLDivElement>(null), pins = useRef<(HTMLButtonElement | null)[]>([]), hills = useRef<(HTMLImageElement | null)[]>([]);
-  const spot = (step: number, at: number) => { const [x, y] = place(shape, step, at); return { x: near((x / w) * 100), y: near((y / h) * 100) }; }, person = who(now.who), here = spot(now.step, now.at);
+  const { w, h, steps } = shape, tall = shape === CLIMB.tall, box = useRef<HTMLDivElement>(null), pins = useRef<(HTMLButtonElement | null)[]>([]), hills = useRef<(HTMLImageElement | null)[]>([]);
+  const spot = (step: number, at: number) => { const [x, y] = place(shape, step, at); return { x: near((x / w) * 100), y: near((y / h) * 100) }; };
 
   useEffect(() => {
     if (!round || !box.current?.offsetWidth) return;
@@ -55,7 +55,6 @@ function Hillside({ shape, picture, on, setOn, walking, round, done, className }
     return () => { removeEventListener("pointermove", move); cancelAnimationFrame(frame); };
   }, []);
 
-  const card = <figure key={on} className="speak lifted p-4 text-left sm:p-5"><blockquote className="font-display text-[20px] leading-6 tracking-[-0.015em] sm:text-[23px] sm:leading-7">“{now.say}”</blockquote><figcaption className="mt-2.5 text-ui leading-[19px]"><span className="block font-medium">{person.name}, {person.age}, {job(person.job)}</span><span className={cx("block", now.step === 4 ? "text-sage" : "text-red")}>{now.end}</span></figcaption></figure>;
   return (
     <div ref={box} className={cx("hillside relative overflow-hidden", className)} style={{ aspectRatio: `${w}/${h}` }}>
       {[0, 1, 2, 3].map((n) => (
@@ -64,17 +63,17 @@ function Hillside({ shape, picture, on, setOn, walking, round, done, className }
       ))}
       {/* The fourth hill stands in front of the one they climb, and is drawn with it. */}
       <picture><source media={tall ? "(min-width: 768px)" : "(max-width: 767px)"} srcSet={NOTHING} /><img src={`/site/hills/${picture}-4.webp`} alt="" width={w} height={h} className="absolute inset-0 size-full" /></picture>
-      <svg viewBox={`0 0 ${w} ${h}`} aria-hidden="true" className="absolute inset-0 size-full"><path d={trail(steps, tall ? 34 : 46)} fill="none" stroke="#fff" strokeWidth={tall ? 6 : 5} className="trail" /></svg>
-      {SIGNS.map((s, n) => { const p = spot(n + 1, 0); return <span key={s} className="absolute text-[12px] font-medium leading-4 text-[#1e2719] sm:text-[15px] sm:leading-5" style={{ left: `calc(${p.x}% + ${tall ? 12 : 34}px)`, top: `calc(${p.y}% + ${tall ? 7 : 12}px)`, maxWidth: tall ? 84 : undefined }}>{s}</span>; })}
+      <svg viewBox={`0 0 ${w} ${h}`} aria-hidden="true" className="absolute inset-0 size-full"><path d={trail(steps, tall ? 28 : 46)} fill="none" stroke="#fff" strokeWidth={tall ? 6 : 5} className="trail" /></svg>
+      {SIGNS.map((s, n) => { const p = spot(n + 1, 0); return <span key={s} className="absolute whitespace-nowrap rounded-chip bg-white px-1.5 py-0.5 text-[11px] font-medium leading-4 text-[#1e2719] shadow-sm md:px-2 md:text-[13px] md:leading-5" style={{ left: `calc(${p.x}% + ${tall ? 9 : 26}px)`, top: `calc(${p.y}% + ${tall ? 9 : 13}px)` }}>{s}</span>; })}
       {STOPS.map((s, n) => { const p = spot(s.step, s.at), v = who(s.who); return (
         <button key={s.who} ref={(e) => { pins.current[n] = e; }} type="button" aria-pressed={n === on} aria-label={`${s.who}: ${s.end}`} onClick={() => setOn(n)} className="absolute -translate-x-1/2 -translate-y-full" style={{ left: `${p.x}%`, top: `${p.y}%` }}>
-          <Patience face={v.face} left={v.steps.at(-1)!.patience} size={tall ? 42 : 62} className={cx("shadow-md transition-[scale] duration-300", n === on && !walking ? "scale-115" : "[@media(hover:hover)]:hover:scale-108")} /><span aria-hidden="true" className="mx-auto -mt-0.5 block h-2 w-0.5 bg-white sm:h-3" />
+          <Patience face={v.face} left={v.steps.at(-1)!.patience} size={tall ? 38 : 62} className={cx("shadow-md transition-[scale] duration-300", n === on && !walking ? "scale-115" : "[@media(hover:hover)]:hover:scale-108")} /><span aria-hidden="true" className="mx-auto -mt-0.5 block h-2 w-0.5 bg-white sm:h-3" />
         </button>); })}
-      <div aria-live="polite" data-hidden={walking} className={cx("said absolute", tall ? "left-5 top-2 w-[70%]" : "w-[330px] pb-[104px]")} style={tall ? undefined : { bottom: `${near(100 - here.y)}%`, left: `clamp(24px, calc(${here.x}% - ${now.step > 2 ? 250 : 80}px), calc(100% - 354px))` }}>{card}</div>
     </div>
   );
 }
-export function Hero() {
+/** `children` is the headline. On a wide screen it stands in the sky beside the hillside, on a small one above it. */
+export function Hero({ children }: { children: ReactNode }) {
   const [on, setOn] = useState(3), [playing, setPlaying] = useState(false), [walking, setWalking] = useState(false), [round, setRound] = useState(0), box = useRef<HTMLDivElement>(null), touched = useRef(false), climbed = useRef(false);
   const climb = () => { if (matchMedia("(prefers-reduced-motion: reduce)").matches) return; setWalking(true); setRound((n) => n + 1); }, done = useCallback(() => { setOn(3); setWalking(false); }, []);
   useEffect(() => {
@@ -84,11 +83,20 @@ export function Hero() {
   }, []);
   useEffect(() => { if (!playing || walking) return; const t = setTimeout(() => setOn((on + 1) % STOPS.length), 5200); return () => clearTimeout(t); }, [playing, on, walking]);
   const pick = (n: number) => { touched.current = true; setPlaying(false); setWalking(false); setOn(n); }, same = { on, setOn: pick, walking, round, done };
+  const now = STOPS[on]!, person = who(now.who);
   return (
-    <div ref={box} className="relative">
-      <Hillside shape={CLIMB.wide} picture="climb" {...same} className="max-md:hidden" />
+    <div ref={box} className="relative flow-root">
+      <div className="relative z-10 min-[1100px]:absolute min-[1100px]:inset-x-0 min-[1100px]:top-0">{children}</div>
+      <Hillside shape={CLIMB.wide} picture="climb" {...same} className="max-md:hidden md:max-[1099px]:-mt-[190px] min-[1720px]:-mt-16" />
       <Hillside shape={CLIMB.tall} picture="climb-tall" {...same} className="md:hidden" />
-      <div className="absolute bottom-4 right-4 flex items-center gap-2 text-right text-ui text-white sm:bottom-6 sm:right-8"><span className="mr-1 max-w-[13rem] sm:max-w-none">Six visitors to a tea shop we made up, each where they stopped</span><IconButton name="rotate-left" title="Watch them climb again" className="motion-reduce:hidden" onClick={climb} /><IconButton name={playing ? "pause" : "play"} title={playing ? "Pause what they say" : "Play what they say"} onClick={() => { touched.current = true; setPlaying(!playing); }} /></div>
+      {/* What they say has a place of its own on the dark hill, so it never covers anyone or anything. */}
+      <div className="absolute inset-x-4 bottom-3 z-10 md:left-auto md:right-8 md:w-[430px] min-[1100px]:bottom-6 min-[1100px]:w-[380px] min-[1280px]:right-[max(2rem,calc(50%-40rem))] min-[1280px]:w-[400px]">
+        <div className="lifted flex items-start gap-3 p-3 text-left min-[1280px]:p-5">
+          {walking ? <p className="min-w-0 flex-1 font-display text-[16px] leading-5 min-[1280px]:min-h-[106px] min-[1280px]:text-[21px] min-[1280px]:leading-[26px]">Six people went looking for tea. Watch how far each of them gets.</p> : <figure key={on} aria-live="polite" className="speak min-w-0 flex-1 min-[1280px]:min-h-[106px]"><blockquote className="font-display text-[16px] leading-5 tracking-[-0.01em] min-[1280px]:text-[21px] min-[1280px]:leading-[26px]">“{now.say}”</blockquote><figcaption className="mt-1.5 text-[12px] leading-4 min-[1280px]:mt-2 min-[1280px]:text-ui min-[1280px]:leading-[19px]"><span className="font-medium">{person.name}<span className="max-[1279px]:hidden">, {person.age}, {job(person.job)}</span></span><span className={cx("max-[1279px]:before:content-[':_'] min-[1280px]:block", now.step === 4 ? "text-sage" : "text-red")}>{now.end}</span></figcaption></figure>}
+          <span className="flex shrink-0 gap-1.5 max-md:flex-col"><IconButton name="rotate-left" title="Watch them climb again" className="motion-reduce:hidden max-md:h-7! max-md:w-7!" onClick={climb} /><IconButton name={playing ? "pause" : "play"} title={playing ? "Pause what they say" : "Play what they say"} className="max-md:h-7! max-md:w-7!" onClick={() => { touched.current = true; setPlaying(!playing); }} /></span>
+        </div>
+        <p className="mt-2.5 text-right text-ui text-white max-[1099px]:hidden">Six visitors to a tea shop we made up, each where they stopped</p>
+      </div>
     </div>
   );
 }

@@ -30,9 +30,9 @@ export async function Start({ center = false, onLime = false }: { center?: boole
 /** The top of an inner page: its headline in the sky, then its screen. It starts behind the floating bar. */
 export function Top({ title, children, picture, start = true }: { title: string; children: ReactNode; picture?: ReactNode; start?: boolean }) {
   return (
-    <section className="grain relative -mt-21 bg-lime text-lime-ink">
+    <section className="grain relative -mt-15 bg-lime text-lime-ink">
       {!picture && <><img src="/site/hills/top.webp" alt="" width={1900} height={420} className="absolute inset-x-0 bottom-0 h-[260px] w-full object-cover object-bottom [mask-image:linear-gradient(transparent,#000_40%)] sm:h-[330px]" /><Step /></>}
-      <div className={cx(wrap, "relative pt-36 text-center sm:pt-42", picture ? "pb-14 sm:pb-20" : "pb-56 sm:pb-64")}>
+      <div className={cx(wrap, "relative pt-32 text-center sm:pt-38", picture ? "pb-14 sm:pb-20" : "pb-56 sm:pb-64")}>
         <h1 className="mx-auto max-w-[20ch] font-display text-[44px] leading-[47px] tracking-[-0.035em] text-balance sm:text-[74px] sm:leading-[77px]">{title}</h1>
         <div className="mx-auto mt-6 max-w-[42rem] text-[18px] leading-7 text-pretty">{children}</div>
         {start && <div className="mt-8"><Start center onLime /></div>}
@@ -61,4 +61,4 @@ export function More({ title, paths }: { title: string; paths: Path[] }) {
 export function Facets({ items, className }: { items: readonly (readonly [string, ReactNode])[]; className?: string }) {
   return <dl className={cx("grid gap-x-12 gap-y-9 sm:grid-cols-2", className)}>{items.map(([t, d]) => <div key={t}><dt className="font-display text-site-title">{t}</dt><dd className="mt-2 text-[15px] leading-6 text-fg-2">{d}</dd></div>)}</dl>;
 }
-export const MadeUp = ({ className }: { className?: string }) => <p className={cx("max-w-[44rem] text-ui text-fg-2", className)}>Larkmoor Tea is a shop we made up, and we drew its screens and wrote what these people say. In your tests, they look at the real thing and Claude plays them.</p>;
+export const MadeUp = ({ className }: { className?: string }) => <p className={cx("max-w-[44rem] text-ui text-[#3d4636]", className)}>Larkmoor Tea is a shop we made up, and we drew its screens and wrote what these people say. In your tests, they look at the real thing and Claude plays them.</p>;

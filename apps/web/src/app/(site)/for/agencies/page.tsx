@@ -13,7 +13,7 @@ export default function Agencies() {
   return (
     <>
       <Facts data={[crumbs([["Agencies", "/for/agencies"]]), asked(ASKED)]} />
-      <Top title="Open the pitch with what visitors said"><p>“Your checkout is confusing” starts an argument. A simulated visitor hunting for the delivery price, step by step and out loud, doesn’t. Bring one to the first meeting, under your own name.</p></Top>
+      <Top title="Open the pitch with what visitors said"><p>Bring a simulated visitor to the first meeting and let the client watch it hunt for the delivery price. That’s easier to hear than “your checkout is confusing”, and the report carries your name.</p></Top>
       <section className={`${wrap} grid items-center gap-12 py-16 sm:py-24 lg:grid-cols-[1fr_1.15fr] lg:gap-16`}>
         <div><h2 className={big}>It’s your report</h2><p className={`${lede} mt-5`}>Add your logo, color and company, and share it on your own domain or as a PDF. climbOS isn’t mentioned in the pages or the link.</p></div>
         <Branded />

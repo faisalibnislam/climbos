@@ -61,11 +61,11 @@ export function hills(tone: string, w: number, h: number, turn: number, o: { fro
 const G = TONES.lime!.hills;
 /** The hillside of the home page: the third hill is the one the visitors climb. */
 const climb = ({ w, h, steps }: { w: number; h: number; steps: Point[] }, tall: boolean): Sheet => {
-  const r = tall ? 44 : 58, reach = tall ? 80 : 110;
-  const far: Point[] = tall ? [[-40, 720], [130, 610], [330, 480], [540, 350], [700, 230], [840, 230]] : [[-60, 600], [160, 520], [470, 430], [820, 335], [1180, 245], [1500, 165], [1800, 90], [2060, 90]];
-  const mid: Point[] = tall ? [[-40, 840], [170, 715], [375, 570], [575, 420], [750, 285], [840, 285]] : [[-60, 700], [420, 590], [900, 455], [1390, 318], [1850, 185], [2060, 185]];
-  const near: Point[] = tall ? [[-40, 1000], [180, 930], [430, 800], [640, 640], [840, 640]] : [[-60, 880], [620, 800], [1080, 670], [1500, 530], [1860, 420], [2060, 420]];
-  return { w, h, sky: ["#c3ef88", "#d9f5ab"], sun: { x: w * 0.24, y: h * 0.42, r: h * 0.56, colour: "#fff6dc" }, seed: 5, layers: [
+  const r = tall ? 38 : 58, reach = tall ? 64 : 110;
+  const far: Point[] = tall ? [[-40, 400], [130, 330], [330, 250], [540, 165], [700, 90], [840, 90]] : [[-60, 800], [200, 730], [560, 640], [900, 540], [1240, 420], [1500, 300], [1800, 230], [2060, 230]];
+  const mid: Point[] = tall ? [[-40, 455], [170, 400], [375, 310], [575, 215], [760, 130], [840, 130]] : [[-60, 870], [480, 790], [980, 660], [1380, 500], [1720, 330], [2060, 330]];
+  const near: Point[] = tall ? [[-40, 560], [260, 520], [470, 440], [660, 360], [840, 360]] : [[-60, 985], [700, 930], [1080, 800], [1450, 690], [1850, 610], [2060, 610]];
+  return { w, h, sky: ["#c3ef88", "#d9f5ab"], sun: { x: w * (tall ? 0.24 : 0.56), y: h * (tall ? 0.4 : 0.3), r: h * 0.5, colour: "#fff6dc" }, seed: 5, layers: [
     { d: stairs(far, r * 0.8, h + 9), base: G[0]![0], light: G[0]![1], reach: reach * 0.9, k: 0.9 }, { d: stairs(mid, r * 0.9, h + 9), base: G[1]![0], light: G[1]![1], dark: G[1]![2], reach: reach * 0.9 },
     { d: stairs(steps, r, h + 9), base: G[2]![0], light: G[2]![1], dark: G[2]![2], reach }, { d: stairs(near, r, h + 9), base: G[3]![0], light: G[3]![1], dark: G[3]![2], reach } ] };
 };
@@ -102,7 +102,7 @@ if (process.argv[1]?.endsWith("terraces.ts")) {
   await sharp(at("public/brand/climbos-logo.svg"), { density: 300 }).resize({ height: 104 }).png().toFile(at("public/email/logo.png"));
   // The grain laid over flat colours: single dots, mostly clear.
   const size = 220; let s = 3; const rand = () => { s = (s * 48271) % 2147483647; return s / 2147483647; };
-  for (const [name, light, dark] of [["grain", 105, 26], ["grain-soft", 0, 11], ["grain-dark", 20, 0]] as const) {
+  for (const [name, light, dark] of [["grain", 58, 15], ["grain-soft", 0, 11], ["grain-dark", 20, 0]] as const) {
     const dots = Buffer.alloc(size * size * 4);
     for (let i = 0; i < size * size; i++) { const r = rand(); if (r < 0.1 && light) dots.set([255, 255, 255, light], i * 4); else if (r > 0.88 && dark) dots.set([20, 32, 20, dark], i * 4); }
     await sharp(dots, { raw: { width: size, height: size, channels: 4 } }).png({ palette: true, colours: 4 }).toFile(at(`public/site/hills/${name}.png`));

@@ -32,7 +32,7 @@ export default function All() {
   return (
     <>
       <Facts data={[crumbs([["Questions", "/questions"]]), asked(GROUPS.flatMap(([, , list]) => list))]} />
-      <Top title="Fair questions, straight answers" start={false}><p>If yours isn’t here, write to <a className={link} href="mailto:hello@climbos.app">hello@climbos.app</a>.</p></Top>
+      <Top title="What people ask about climbOS" start={false}><p>If yours isn’t here, write to <a className={link} href="mailto:hello@climbos.app">hello@climbos.app</a>.</p></Top>
       <div className={`${wrap} pb-24 pt-8`}>
         {GROUPS.map(([id, name, list]) => <section key={id} id={id} className="grid scroll-mt-20 gap-x-16 gap-y-8 border-t border-line-3 py-12 lg:grid-cols-[320px_1fr]"><h2 className="font-display text-site-headline">{name}</h2><dl className="space-y-9">{list.map(([q, a]) => <div key={q}><dt className="text-[18px] font-semibold leading-7">{q}</dt><dd className="mt-2 max-w-[44rem] text-[17px] leading-7 text-fg-2">{a}</dd></div>)}</dl></section>)}
         <p className="border-t border-line-2 pt-8 text-[17px] leading-7 text-fg-2">The full details are in the <Link href="/privacy" className={link}>privacy policy</Link> and the <Link href="/terms" className={link}>terms</Link>.</p>

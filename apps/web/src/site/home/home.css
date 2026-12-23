@@ -10,8 +10,6 @@
 .trail-in { stroke-dashoffset: 0; }
 /* What moves. Everything that follows the scroll is done by the browser itself, off the main thread; where it can't, nothing moves. */
 .hillside { container-type: inline-size; }
-.said { transition: opacity 260ms var(--ease-out-quint), transform 260ms var(--ease-out-quint); }
-.said[data-hidden="true"] { opacity: 0; transform: translateY(10px); }
 .sprout { transform-origin: bottom; transition: transform 900ms var(--ease-out-quint) calc(var(--n, 0) * 90ms); } [data-in="no"] .sprout { transform: scaleY(0.06); }
 .type { display: inline-block; clip-path: inset(0 0 0 0); transition: clip-path 1200ms steps(16) 200ms; } [data-in="no"] .type { clip-path: inset(0 100% 0 0); transition: none; }
 .knob { transition: transform 900ms var(--ease-in-out-quart) calc(var(--n, 0) * 120ms + 200ms); } [data-in="no"] .knob { transform: translateX(50%) !important; }
@@ -25,7 +23,7 @@
     .far { animation: far linear both; animation-timeline: --end; animation-range: entry 0% exit 0%; }
     .end { view-timeline: --end; }
     .drift { animation: drift linear both; animation-timeline: view(); }
-    .word { display: inline-block; animation: word linear both; animation-timeline: view(); animation-range: cover calc(2% + var(--n) * 1.3%) cover calc(15% + var(--n) * 1.3%); }
+    .word { display: inline-block; animation: word linear both; animation-timeline: view(); animation-range: cover calc(var(--n) * 0.7%) cover calc(7% + var(--n) * 0.7%); }
     /* Only where the four cards stand side by side. */
     @media (min-width: 1280px) { .climb-in { animation: climb-in linear both; animation-timeline: view(); animation-range: cover 4% cover 34%; } }
     .progress { animation: progress linear both; animation-timeline: scroll(root); }
@@ -38,4 +36,4 @@
 @keyframes word { from { opacity: 0; transform: translateY(26px); } }
 @keyframes climb-in { from { transform: translateY(var(--d)); } }
 @keyframes progress { from { transform: scaleX(0); } to { transform: scaleX(1); } }
-@media (prefers-reduced-motion: reduce) { .sprout, .type, .knob, .person, .said, .toast { transition-property: opacity; } [data-in="no"] :is(.sprout, .type, .knob) { transform: none; clip-path: none; } }
+@media (prefers-reduced-motion: reduce) { .sprout, .type, .knob, .person, .toast { transition-property: opacity; } [data-in="no"] :is(.sprout, .type, .knob) { transform: none; clip-path: none; } }
