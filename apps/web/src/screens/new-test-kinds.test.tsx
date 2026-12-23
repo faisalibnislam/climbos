@@ -34,8 +34,8 @@ const page = (d?: Draft) => { if (d) draft.now = d; at.clicks.clear(); return re
 const stepped = (step: 2 | 3, d?: Draft) => { const q = at.q; at.q = `${q}&step=${step}`; try { return page(d); } finally { at.q = q; } };
 const everyStep = (d?: Draft) => page(d) + stepped(2) + stepped(3);
 type Asked = Record<string, unknown> & { subject?: { title: string; text?: string; files: string[]; fields: Record<string, string> } };
-/** Draws the page, presses Start and gives what tests.start was asked. */
-const started = async (d: Draft) => { page(d); at.call.mockClear(); at.clicks.get("Start test")?.(); await new Promise((r) => setTimeout(r, 0)); return at.call.mock.calls.find(([fn]) => fn === "tests.start")?.[1] as Asked; };
+/** Draws the last step, presses Start and gives what tests.start was asked. */
+const started = async (d: Draft) => { stepped(3, d); at.call.mockClear(); at.clicks.get("Start test")?.(); await new Promise((r) => setTimeout(r, 0)); return at.call.mock.calls.find(([fn]) => fn === "tests.start")?.[1] as Asked; };
 const pieces = (...all: [string, string][]) => ({ cards: JSON.stringify(all.map(([title, text]) => ({ title, text }))) });
 const exchanges = (...all: [string, string][]) => ({ cards: JSON.stringify(all.map(([asked, reply]) => ({ asked, reply }))) });
 const LISTING = { title: "Larkfield Meals", text: "Plan a week of meals.", files: [file("icon", { icon: true }), file("s1"), file("s2")], fields: { maker: "Larkfield Labs", category: "Food", term: "meal planner" } };

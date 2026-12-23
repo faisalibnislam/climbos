@@ -28,19 +28,23 @@ const enter = async () => act(async () => { document.querySelector("form")!.disp
 beforeEach(() => { draft.now = blank(); at.balance = 5_000_000; at.call.mockClear(); Object.assign(opened, { types: false, options: null, people: false }); });
 afterEach(clear);
 
-describe("the short way", () => {
-  test("an address is enough: Start works from the first step", async () => {
+describe("one way through", () => {
+  test("Next leads through the steps, and only the last one can start", async () => {
     await open();
     expect(document.activeElement?.getAttribute("aria-label")).toBe("Website");
-    expect(start().disabled).toBe(true);
     await type("Website", "larkmoor.example");
-    expect(said()).toContain("Pauses and asks at $20");
+    for (const n of [1, 2]) { expect([step(), start()]).toEqual([n, undefined]); expect(said()).toContain("Pauses and asks at $20"); await click("button", "Next"); }
+    expect([step(), find("button", "Next")]).toEqual([3, undefined]);
+    expect(starts()).toHaveLength(0);
     await click("button", "Start test");
     expect(starts()).toHaveLength(1);
     expect(starts()[0]![1]).toMatchObject({ url: "larkmoor.example", count: 10, mode: "motivation" });
   });
-  test("and from the other two", async () => {
-    for (const n of [2, 3]) { draft.now = { ...blank(), address: "larkmoor.example" }; await open(`?step=${n}`); expect(step()).toBe(n); await click("button", "Start test"); expect(starts()).toHaveLength(n - 1); await clear(); }
+  test("Next stays at an address that is missing, and says so", async () => {
+    await open(); await click("button", "Next");
+    expect(step()).toBe(1);
+    expect(find("button", "Type the website’s address.")).toBeDefined();
+    expect(document.activeElement?.getAttribute("aria-label")).toBe("Website");
   });
 });
 
@@ -86,9 +90,9 @@ describe("why Start waits", () => {
   test("a team without credit can't start, and can still look around", async () => {
     at.balance = 0; draft.now = { ...blank(), address: "larkmoor.example" };
     await open();
-    expect(start().disabled).toBe(true);
     expect(said()).toContain("The team has no credit.");
     await click("button", "Next"); expect(step()).toBe(2);
+    await click("button", "Next"); expect(start().disabled).toBe(true);
   });
 });
 

@@ -15,16 +15,17 @@ vi.mock("./app", async (original) => ({ ...(await original<object>()), useApp: (
 const { blank, draft } = await import("./app"), { opened, pickType } = await import("./new-test-types"), { NewTest } = await import("./new-test"), { AdForm } = await import("./new-test-ad"), { adShare, writingCost } = await import("@/lib/ad-limits"), { estimate, estimateConfirm, personas } = await import("@climbos/engine");
 
 const page = (step: 1 | 2 | 3 = 1) => { at.q = step === 1 ? "" : `step=${step}`; return renderToStaticMarkup(<NewTest />); };
-/** What stands beside Start, on every step: why it waits. */
+/** What stands beside the button, on every step: what is still missing. */
 const beside = (out: string) => out.match(/id="new-test-why"[^>]*>(.*?)<\/div>/)![1]!;
-const startOff = (out: string) => / disabled=""/.test(out.match(/<button[^>]*aria-describedby="new-test-why"[^>]*>/)![0]);
+/** The one button of the bar: Next, and Start on the last step. */
+const button = (out: string) => { const [, how, name] = out.match(/<button([^>]*aria-describedby="new-test-why"[^>]*)>(.*?)<\/button>/)!; return [name!.replace(/<[^>]+>/g, ""), / disabled=""/.test(how!) ? "off" : "on"]; };
 const AD = { type: "searchAd" as const, title: "emergency plumber", text: "", files: [], fields: { headlines: "One\nTwo\nThree", descriptions: "One\nTwo", finalUrl: "larkfield.example" } };
 const landingSwitch = (out: string) => out.match(/<[^>]*aria-label="Then test the landing page"[^>]*>/)![0];
 beforeEach(() => { Object.assign(at, { q: "", role: "owner", mac: false, info: null, error: null, busy: false, sets: undefined }); draft.now = blank(); });
 
 describe("why Start is grey", () => {
   test("is said beside it on every step, for every type of test", () => {
-    for (const step of [1, 2, 3] as const) { expect(beside(page(step))).toContain("Type the website’s address."); expect(startOff(page(step))).toBe(true); }
+    for (const step of [1, 2, 3] as const) { expect(beside(page(step))).toContain("Type the website’s address."); expect(button(page(step))).toEqual(step < 3 ? ["Next", "on"] : ["Start test", "off"]); }
     draft.now = pickType(blank(), "newsletter");
     expect(beside(page())).toContain("Add the subject line.");
     draft.now = pickType(blank(), "searchAd");
@@ -32,7 +33,7 @@ describe("why Start is grey", () => {
   });
   test("isn't said when Start works, or when a start was refused", () => {
     draft.now = { ...blank(), address: "https://shop.com" };
-    for (const step of [1, 2, 3] as const) { expect(beside(page(step))).toBe(""); expect(startOff(page(step))).toBe(false); }
+    for (const step of [1, 2, 3] as const) { expect(beside(page(step))).toBe(""); expect(button(page(step))).toEqual([step < 3 ? "Next" : "Start test", "on"]); }
     draft.now = blank(); at.error = "This team has no credit.";
     expect(page()).toContain("This team has no credit.");
     expect(beside(page())).not.toContain("Type the website’s address.");
@@ -45,8 +46,8 @@ describe("a search ad's landing page", () => {
     draft.now = ad();
     const out = page();
     expect(landingSwitch(out)).toContain('aria-checked="true"');
-    expect(out).toContain("Start both tests");
     expect(out).toContain("for both");
+    expect(page(3)).toContain("Start both tests");
     expect(page(3)).toContain("Estimate for both");
   });
   test("shows what each side may spend as the server works it out: the results page comes off first", () => {

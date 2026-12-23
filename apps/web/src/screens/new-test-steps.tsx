@@ -70,10 +70,10 @@ export function Chosen({ lines, onChange }: { lines: Line[]; onChange: (step: St
 
 const plain = "inline-flex h-11 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-control px-4 text-ui font-medium active:scale-[0.97]";
 /**
- * Always in view: the price, why Start waits, Next and Start. Next submits the form, so Enter in a field does the same and never starts a paid test.
+ * Always in view: the price, what is still missing, and one button. It is Next until the last step, which alone starts the test. Next submits the form, so Enter in a field does the same.
  * On a phone the price and the reason stand under the buttons, beside the assistant's round button.
  */
-export function StepBar({ form, next, price, limit, warn, reason, onReason, onBack, start, state }: { form: string; /** Whether a step follows. */ next?: boolean; price: string; limit: string; /** The limit is likely to be reached. */ warn?: boolean; reason: Reason | null; onReason?: () => void; /** Left out on the first step. */ onBack?: () => void; start: ReactNode; /** A start on its way, or why it was refused. */ state?: ReactNode }) {
+export function StepBar({ form, next, price, limit, warn, reason, onReason, onBack, start, state }: { form: string; /** Whether a step follows. Start isn't shown before the last one. */ next?: boolean; price: string; limit: string; /** The limit is likely to be reached. */ warn?: boolean; reason: Reason | null; onReason?: () => void; /** Left out on the first step. */ onBack?: () => void; start: ReactNode; /** A start on its way, or why it was refused. */ state?: ReactNode }) {
   return (
     <div role="group" aria-label="Price and start" className="shrink-0 border-t border-line-2 bg-surface px-gutter py-3 @max-[768px]/page:pb-[max(12px,env(safe-area-inset-bottom))] @min-[768px]/page:@max-[1024px]/page:pr-[88px]">
       <div className="mx-auto w-full max-w-[760px]">
@@ -84,8 +84,7 @@ export function StepBar({ form, next, price, limit, warn, reason, onReason, onBa
           <div id={`${form}-why`} className="order-6 min-w-0 @max-[768px]/page:-mt-2 @max-[768px]/page:flex @max-[768px]/page:min-h-11 @max-[768px]/page:items-center @max-[768px]/page:w-full @max-[768px]/page:pr-16 @max-[768px]/page:empty:hidden @min-[768px]/page:order-none @min-[768px]/page:flex-1 @min-[768px]/page:text-right">
             {reason && (reason.step ? <button type="button" onClick={onReason} className="min-h-10 rounded-tiny text-pretty text-left text-meta font-medium text-amber underline decoration-dotted underline-offset-[3px] hover:decoration-solid @max-[768px]/page:min-h-11 @min-[768px]/page:text-right">{reason.text}</button> : <p className="text-meta text-fg-2">{reason.text}</p>)}
           </div>
-          {next && <button type="submit" form={form} className={cx(plain, "order-3 border border-line-2 bg-surface shadow-xs hover:border-line-3 hover:bg-surface-2 @min-[768px]/page:order-none")}>Next</button>}
-          {start}
+          {next ? <button type="submit" form={form} aria-describedby={`${form}-why`} className={cx(plain, "hill-go order-4 min-w-0 px-7 !text-[15px] @max-[768px]/page:flex-1 @min-[768px]/page:order-none")}>Next<Icon name="arrow-right" size={13} /></button> : start}
         </div>
       </div>
     </div>

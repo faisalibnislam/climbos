@@ -27,7 +27,7 @@ Pages sit in a rounded panel beside it. Everything in a page measures that panel
 |---|---|---|
 | Home | `/app` | “What needs you” on a slim hill strip: up to five things, worst first, each with the button that deals with it. Then a table of up to eight websites. Before the first test, the full hill. |
 | Websites | `/app/projects` | The plain list, with Archived and Dashboard. Search, filters and selecting several appear above six websites. |
-| New test | `/app/new` | A slim row with three steps: What to test, Who goes, Check and send. "Send them" works from any step once nothing is missing. Old `/app?…` links go here. |
+| New test | `/app/new` | A slim row with three steps: What to test, Who goes, Check and send. One button leads through them: Next on the first two steps, Start test only on the last (the owner's choice, 2026-12-24). The row at the top still jumps to any step. Old `/app?…` links go here. |
 | While it runs | `/app/tests/…` | People climb as they get further. Under it, today's live view. |
 | Result | `/app/tests/…` | Grade, headline and the first three fixes, each with Copy the fix. Then “Where people stopped”: a hill with three steps by how the visit ended (left early, looked and left, got what they came for). Picking someone shows what they said, why they left, and leads to the visit. The rest of the report follows. |
 | One group | `/app/tests/…?at=0` to `2` | Everyone whose visit ended the same way, what they saw last, the problems they met, and Copy the fix. |
