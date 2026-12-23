@@ -1,6 +1,6 @@
 # Function first: the next step for Hillside
 
-The owner asked on 2026-12-23 whether the dashboard is "too confusing and visual design over functions". Looking at the live app with real data, partly yes. This is the plan. All of it is built (branch `hillside`, not live yet).
+The owner asked on 2026-12-23 whether the dashboard is "too confusing and visual design over functions". Looking at the live app with real data, partly yes. This is the plan. All of it is built and live since 2026-12-23.
 
 ## What is wrong, measured on the live app (window 1343 by 889)
 
