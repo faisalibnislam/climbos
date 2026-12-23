@@ -26,8 +26,8 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ n
   const p = await searchParams, t = await token(), next = safe(p.next);
   const me = t ? await cloud("auth.me", { token: t }).catch(() => null) : null;
   if (me?.stage === "full") redirect(next);
-  const h = await headers(), google = googleOn() && (!isMacApp(h) || macTakesGoogle(h));
+  const h = await headers(), mac = isMacApp(h), google = googleOn() && (!mac || macTakesGoogle(h));
   const problem = p.google && Object.hasOwn(GOOGLE, p.google) ? GOOGLE[p.google as keyof typeof GOOGLE] : null;
   const { signUp } = await cloud("auth.openings", {}).catch(() => ({ signUp: false }));
-  return <div className={`contents ${reckless.variable}`}><SignIn signUp={signUp} next={next} isNew={p.new !== undefined} google={google} problem={problem} start={me ? { stage: me.stage as "setup" | "second", email: me.email, needsName: me.needsName! } : null} /></div>;
+  return <div className={`contents ${reckless.variable}`}><SignIn signUp={signUp && !mac} mac={mac} next={next} isNew={p.new !== undefined} google={google} problem={problem} start={me ? { stage: me.stage as "setup" | "second", email: me.email, needsName: me.needsName! } : null} /></div>;
 }

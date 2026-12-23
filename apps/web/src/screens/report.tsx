@@ -3,9 +3,10 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import { adSummary, chatApp, checkedWhat, checks as squares, colorsOn, contents, contentsHtml, CONTEXT, completed, describe, docPart, faceUrl, figureCss, overview, groupKinds, inboxSummary, leaveTitle, mainAct, morePart, overviewCaution, reportWords, groupRows, ids, isComplete, isFriction, isSmall, needsCaution, noGrade, noticedAd, one, scorecard, stats, technical, why, title, whole, about as summary, type Check, type CheckArea, type Finding, type GroupKind, type Run, type Severity, type Visit, characterTag, scenePage, unsureNote } from "@climbos/engine";
 import { call, refresh, useAct, useData } from "@/lib/call";
+import { underPage } from "@/lib/headings";
 import { download as fetchFile } from "@/lib/download";
 import { plural, when } from "@/lib/format";
-import { Button, ButtonLink, Card, Confirm, Copy, cx, Empty, Field, Grade, Icon, IconButton, type IconName, Menu, Meter, Notice, Pad, PageHeader, Scroll, Select, Sheet, Slider, Switch, Tabs, Tag, textLink, Tip, Waiting } from "@/ui/kit";
+import { Button, ButtonLink, Card, Confirm, Copy, cx, Empty, Field, Grade, Icon, IconButton, type IconName, Menu, Meter, Notice, Pad, PageHeader, Scroll, Select, Sheet, Slider, Switch, Tabs, Tag, Tip, Waiting, inlineLink } from "@/ui/kit";
 import { Ask, Fix, Translate } from "./after";
 import { UsefulVote } from "./useful-vote";
 import { type Anchor, CommentButton, CommentsPanel, CommentsProvider, CommentsToggle, showQuote, useStepThreads, useTextComments, useVisitorCounts } from "./comments";
@@ -120,7 +121,7 @@ function Share({ uuid, onClose }: { uuid: string; onClose: () => void }) {
     </Sheet>
   );
 }
-export const ButtonLinkText = ({ href, children }: { href: string; children: ReactNode }) => <a href={href} className={textLink}>{children}</a>;
+export const ButtonLinkText = ({ href, children }: { href: string; children: ReactNode }) => <a href={href} className={inlineLink}>{children}</a>;
 
 export function Section({ heading, note, children }: { heading: string; note?: string; children: ReactNode }) {
   return <section className="flex min-w-0 flex-col gap-3"><div><h2 className="text-section-title">{heading}</h2>{note && <p className="text-meta text-fg-2">{note}</p>}</div>{children}</section>;
@@ -130,7 +131,7 @@ export function Point({ icon, color = "text-fg-3", head, children }: { icon: Ico
 }
 const look = `${colorsOn(".rf")}${figureCss}`;
 /** Charts the engine draws as text. Everything from the test is escaped there. */
-export const Chart = ({ html }: { html: string }) => <><style>{look}</style><div dangerouslySetInnerHTML={{ __html: html }} /></>;
+export const Chart = ({ html }: { html: string }) => <><style>{look}</style><div dangerouslySetInnerHTML={{ __html: underPage(html) }} /></>;
 /** The same charts a shared report shows. Their marks and findings open the tab that explains them. */
 function Overview({ run, id: uuid, info, go }: { run: Run; id: string; info: Stored; go: Go }) {
   const { team } = useApp(), html = useMemo(() => overview(run, (id) => faceUrl(id), (name) => `/api/images/${uuid}/${name}?team=${team}`, overviewCaution(run)), [run, uuid, team]), toc = useMemo(() => `<div class=rf>${contentsHtml(contents(html))}</div>`, [html]);
@@ -174,7 +175,7 @@ function Findings({ run, id, go }: { run: Run; id: string; go: Go }) {
 /** Findings a second look at the screens couldn't confirm, or that no quote and screen back up. */
 export function Unsure({ run, id }: { run: Run; id: string }) {
   const all = run.analysis?.unsure ?? [];
-  return all.length > 0 && <div className="pt-5"><Section heading="Check with people" note={unsureNote(run)}><ul className="flex flex-col gap-3">{all.map((f) => <li key={f.id} className="flex items-start gap-2"><div className="flex min-w-0 flex-1 items-start gap-2.5"><Icon name="circle-question" size={14} className="mt-0.5 text-fg-3" /><div><p className="font-semibold">{f.title}</p><p className="text-fg-2">{f.detail}</p>{f.shownWhy && <p className="text-meta text-fg-3">{f.shownWhy}</p>}</div></div><UsefulVote uuid={id} finding={f.id} /></li>)}</ul></Section></div>;
+  return all.length > 0 && <div className="pt-5"><Section heading="Check with people" note={unsureNote(run)}><ul className="flex flex-col gap-3">{all.map((f) => <li key={f.id} className="flex items-start gap-2"><div className="flex min-w-0 flex-1 items-start gap-2.5"><Icon name="circle-question" size={14} className="mt-0.5 text-fg-3" /><div><p className="font-semibold">{f.title}</p><p className="text-fg-2">{f.detail}</p>{f.shownWhy && <p className="text-meta text-fg-2">{f.shownWhy}</p>}</div></div><UsefulVote uuid={id} finding={f.id} /></li>)}</ul></Section></div>;
 }
 function Why({ run, finding: f }: { run: Run; finding: Finding }) {
   const w = why(run, f);
@@ -230,7 +231,7 @@ export function Replay({ run, id, visitor, step, go, entries, only }: { run?: Ru
   return (
     <div className="flex min-h-0 flex-1 max-md:flex-col">
       <ul ref={list} className="flex shrink-0 gap-0.5 overflow-auto border-line-2 bg-surface-2 p-3 max-md:border-b md:w-54 md:flex-col md:border-r">
-        {visits.map(({ key, visit: x, audience, run: from }) => <li key={key} className="shrink-0"><button type="button" aria-current={x === v || undefined} onClick={() => go("visitors", key, 0)} className={cx("flex min-h-11 w-full items-center gap-2 rounded-control px-2 py-1 text-left", x === v ? "bg-press" : "hover:bg-hover")}><Badge person={x.persona} size={30} /><span className="flex min-w-0 flex-1 flex-col"><span className="flex w-full min-w-0 items-center gap-1.5"><span className={cx("min-w-0 truncate", x === v && "font-medium")}>{x.persona.name}, {x.persona.age}</span>{odd(x, from)}</span>{audience && <span className="flex w-full items-center gap-1.5 truncate text-caption text-fg-2"><span aria-hidden className="size-2 shrink-0 rounded-full" style={{ background: audience.color }} />{audience.name}</span>}<span className={cx("w-full truncate text-caption font-normal", isFriction(x.leaveReason) ? "text-amber" : "text-fg-2")}>{isComplete(x) ? (from ?? run ? leaveTitle((from ?? run)!.setup, x.leaveReason) : title("leave", x.leaveReason)) : "Didn’t finish"}</span></span>{!entries && counts.get(x.id) ? <span className="flex items-center gap-1 text-caption tabular-nums text-sage" title={plural(counts.get(x.id)!, "open thread")}><Icon name="message" size={10} />{counts.get(x.id)}</span> : null}</button></li>)}
+        {visits.map(({ key, visit: x, audience, run: from }) => <li key={key} className="shrink-0"><button type="button" aria-current={x === v || undefined} onClick={() => go("visitors", key, 0)} className={cx("flex min-h-11 w-full items-center gap-2 rounded-control px-2 py-1 text-left", x === v ? "bg-press" : "hover:bg-hover")}><Badge person={x.persona} size={30} /><span className="flex min-w-0 flex-1 flex-col"><span className="flex w-full min-w-0 items-center gap-1.5"><span className={cx("min-w-0 truncate", x === v && "font-medium")}>{x.persona.name}, {x.persona.age}</span>{odd(x, from)}</span>{audience && <span className="flex w-full items-center gap-1.5 truncate text-caption text-fg-2"><span aria-hidden className="size-2 shrink-0 rounded-full" style={{ background: audience.color }} />{audience.name}</span>}<span className={cx("w-full truncate text-caption font-normal", isFriction(x.leaveReason) ? "text-amber" : "text-fg-2")}>{isComplete(x) ? (from ?? run ? leaveTitle((from ?? run)!.setup, x.leaveReason) : title("leave", x.leaveReason)) : "Didn’t finish"}</span></span>{!entries && counts.get(x.id) ? <Tip text={plural(counts.get(x.id)!, "open thread")}><span className="flex items-center gap-1 text-caption tabular-nums text-sage"><Icon name="message" size={10} />{counts.get(x.id)}<span className="sr-only"> open {counts.get(x.id) === 1 ? "thread" : "threads"}</span></span></Tip> : null}</button></li>)}
       </ul>
       <div className="relative min-h-0 flex-1 overflow-y-auto">
         <div className="mx-auto flex max-w-[808px] flex-col gap-3.5 p-gutter">
@@ -250,7 +251,7 @@ export function Replay({ run, id, visitor, step, go, entries, only }: { run?: Ru
             {s.act.issue && <p className="flex gap-2 text-amber"><Icon name="circle-exclamation" size={14} className="mt-0.5" />{s.act.issue}</p>}
             {s.nothingHappened && <p className="flex gap-2 text-fg-2"><Icon name="arrow-pointer" size={14} className="mt-0.5" />Nothing seemed to happen.</p>}
             {s.stoppedAt && <p className="flex gap-2 text-fg-2"><Icon name="hand" size={14} className="mt-0.5" />climbOS stopped “{s.stoppedAt}” before anything was sent.</p>}
-            <p className="truncate text-meta text-fg-3">{(owner && scenePage(owner.setup, s.url)) ?? s.url}</p>
+            <p className="truncate text-meta text-fg-2">{(owner && scenePage(owner.setup, s.url)) ?? s.url}</p>
           </div>
           <Answers visit={v} of={owner} />
           <Ask key={e.key} id={uuid} visit={v} />
@@ -266,7 +267,7 @@ function StepMarks({ marks, count, at, pick }: { marks: ReturnType<typeof useSte
       {marks.map((t) => { const n = t.anchor.step ?? 0, open = !t.resolvedAt; return (
         <Tip key={t.id} text={`Step ${n + 1}: ${plural(t.comments.filter((c) => !c.deleted).length, "comment")}${open ? "" : ", resolved"}`}>
           <button type="button" aria-label={`Step ${n + 1} has comments`} onClick={() => pick(n)} style={{ left: `${count > 1 ? (n / (count - 1)) * 100 : 0}%` }}
-            className={cx("absolute top-0 grid size-4 -translate-x-1/2 place-items-center rounded-full", n === at ? "bg-sage text-white" : open ? "bg-lime-soft text-sage hover:bg-lime" : "bg-surface-2 text-fg-3")}><Icon name="message" size={8} /></button>
+            className={cx("absolute top-0 grid size-4 -translate-x-1/2 place-items-center rounded-full", n === at ? "bg-sage text-surface" : open ? "bg-lime-soft text-sage hover:bg-lime" : "bg-surface-2 text-fg-3")}><Icon name="message" size={8} /></button>
         </Tip>
       ); })}
     </div>
@@ -307,7 +308,7 @@ export function Technical({ run, place, uuid, file }: { run: Run; place: string;
     <div className="flex flex-col gap-6">
       <p className="text-fg-2">{checked ? `Checked by climbOS: ${checked}.` : `Measured by climbOS on ${plural(a.pages.length, "page")} with Safari’s engine, from ${place === "mac" ? "a Mac" : "a server in the United States"}.`}{score !== null && ` Technical score: ${whole(score)} of 100. ${checked ? "These checks don’t count toward the grade." : "Only the accessibility checks count toward the grade."}`}</p>
       <div className="rounded-card border border-line-2 p-4"><Chart html={`<div class=rf>${squares(run)}</div>`} /></div>
-      {ids<CheckArea>("check").map((area) => { const checks = a.checks.filter((c) => c.area === area); return checks.length > 0 && <Card key={area} title={title("check", area)} action={area === "accessibility" && file && <AccessReport run={run} file={file} />}>{checks.map((c) => { const [icon, color, word] = results[c.result]; return <Pad key={c.id} className="flex items-start gap-2.5"><Icon name={icon} label={word} className={cx("mt-0.5", color)} /><div className="min-w-0"><p className="font-semibold">{c.title}{c.weight === 0 && <span className="font-normal text-fg-3"> · Not graded</span>}</p><p className="text-fg-2">{c.detail}</p>{c.examples.length > 0 && <details className="group pt-1"><summary className="flex w-fit list-none items-center gap-1.5 rounded-tiny text-sage [&::-webkit-details-marker]:hidden"><Icon name="chevron-right" size={9} className="transition-transform group-open:rotate-90" />Examples</summary><ul className="flex flex-col gap-1 pt-1 text-meta text-fg-2">{c.examples.map((x) => <li key={x} className="line-clamp-3 break-all">{x}</li>)}</ul></details>}</div></Pad>; })}</Card>; })}
+      {ids<CheckArea>("check").map((area) => { const checks = a.checks.filter((c) => c.area === area); return checks.length > 0 && <Card key={area} title={title("check", area)} action={area === "accessibility" && file && <AccessReport run={run} file={file} />}>{checks.map((c) => { const [icon, color, word] = results[c.result]; return <Pad key={c.id} className="flex items-start gap-2.5"><Icon name={icon} label={word} className={cx("mt-0.5", color)} /><div className="min-w-0"><p className="font-semibold">{c.title}{c.weight === 0 && <span className="font-normal text-fg-2"> · Not graded</span>}</p><p className="text-fg-2">{c.detail}</p>{c.examples.length > 0 && <details className="group pt-1"><summary className="flex w-fit list-none items-center gap-1.5 rounded-tiny text-sage [&::-webkit-details-marker]:hidden"><Icon name="chevron-right" size={9} className="transition-transform group-open:rotate-90" />Examples</summary><ul className="flex flex-col gap-1 pt-1 text-meta text-fg-2">{c.examples.map((x) => <li key={x} className="line-clamp-3 break-all">{x}</li>)}</ul></details>}</div></Pad>; })}</Card>; })}
       <TechnicalExtra run={run} uuid={uuid} />
     </div>
   );

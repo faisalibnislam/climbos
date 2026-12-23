@@ -4,7 +4,8 @@ import http, { type IncomingMessage, type ServerResponse } from "node:http";
 import { cloud, CloudError } from "@climbos/cloud/client";
 import { ClaudeError, jobs, MOST_SEARCHES, type Request } from "@climbos/engine";
 import { startErrors } from "@climbos/errors/node";
-import { chromium, type Browser } from "playwright";
+import { chromium } from "playwright";
+import { Shared } from "./browser.ts";
 import { send, type Gateway } from "./gateway.ts";
 import { startProxy, type Reach } from "./net.ts";
 import { Rest, sleepAfter } from "./rest.ts";
@@ -14,12 +15,25 @@ import { Worker } from "./worker.ts";
 const same = (a: string, b: string) => { const h = (x: string) => createHash("sha256").update(x).digest(); return b.length > 0 && timingSafeEqual(h(a), h(b)); };
 class Bad extends Error { constructor(readonly status: number, readonly code: string, message: string) { super(message); } }
 const json = (res: ServerResponse, status: number, value: unknown) => { res.writeHead(status, { "content-type": "application/json", "cache-control": "no-store" }).end(JSON.stringify(value)); };
-async function read(req: IncomingMessage, most: number): Promise<string> {
+async function read(req: IncomingMessage, most: number, room?: Room): Promise<string> {
   const parts: Buffer[] = [];
   let size = 0;
-  for await (const p of req) { size += (p as Buffer).length; if (size > most) throw new Bad(413, "too_large", "That request is too large."); parts.push(p as Buffer); }
-  return Buffer.concat(parts).toString("utf8");
+  if (Number(req.headers["content-length"] ?? 0) > most) throw new Bad(413, "too_large", "That request is too large.");
+  try {
+    for await (const p of req) {
+      const n = (p as Buffer).length;
+      size += n;
+      if (room) room.used += n;
+      if (size > most) throw new Bad(413, "too_large", "That request is too large.");
+      if (room && room.used > room.most) throw new Bad(503, "server", "climbOS is busy. Try again in a minute.");
+      parts.push(p as Buffer);
+    }
+    return Buffer.concat(parts).toString("utf8");
+  } finally { if (room) room.used -= size; }
 }
+/** What requests may take of the memory together while they come in. The cloud checks who sent one only once it is read, so anyone could fill it. */
+export type Room = { used: number; most: number };
+export const incoming: Room = { used: 0, most: 200_000_000 };
 
 /** Only what climbOS's own engine asks for. The gateway isn't a general way to use Claude. */
 function parse(raw: string, test: boolean): Request {
@@ -47,7 +61,7 @@ async function messages(g: Gateway, req: IncomingMessage, res: ServerResponse) {
   // A test played on a Mac pays with its lease. The web server pays for a person, and then there is no test.
   const by = run ? { lease: token ?? "" } : { token: token ?? "", team, ...action(req.headers["x-climbos-act"]) };
   if (!token || (!run && !team)) throw new Bad(401, "signed_out", "Sign in to climbOS first.");
-  const request = parse(await read(req, 32_000_000), run !== null), gone = new AbortController();
+  const request = parse(await read(req, 32_000_000, incoming), run !== null), gone = new AbortController();
   res.on("close", () => { if (!res.writableEnded) gone.abort(); });
   const line = (v: { type: string }) => `event: ${v.type}\ndata: ${JSON.stringify(v)}\n\n`;
   const ready = () => { if (!res.headersSent) res.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-store", "x-accel-buffering": "no" }); };
@@ -56,7 +70,7 @@ async function messages(g: Gateway, req: IncomingMessage, res: ServerResponse) {
     res.end(line({ type: "climbos_charge", ...(charge ?? {}) } as { type: string }));
   } catch (e) {
     if (gone.signal.aborted) return;
-    const error = e instanceof ClaudeError ? { code: e.needs ?? (e.stopsRun ? "claude_down" : "claude"), message: e.message } : e instanceof CloudError ? { code: e.code, message: e.message } : null;
+    const error = e instanceof ClaudeError ? { code: e.needs ?? (e.busy ? "claude_busy" : e.stopsRun ? "claude_down" : "claude"), message: e.message } : e instanceof CloudError ? { code: e.code, message: e.message } : null;
     if (!error) { console.error("gateway", e instanceof Error ? e.message : e); }
     const shown = error ?? { code: "server", message: "climbOS had a problem. Try again in a minute." };
     if (res.headersSent) res.end(line({ type: "climbos_error", ...shown } as { type: string }));
@@ -64,11 +78,10 @@ async function messages(g: Gateway, req: IncomingMessage, res: ServerResponse) {
   }
 }
 
-let printer: Promise<Browser> | null = null;
+export const printer = new Shared(() => chromium.launch());
 /** Prints a report climbOS wrote. Scripts are off and nothing is fetched, so the page is only what was sent. A page that sets its own size (the slides) keeps it. */
 export async function pdf(html: string): Promise<Buffer> {
-  printer ??= chromium.launch();
-  const browser = await printer.catch((e: unknown) => { printer = null; throw e; });
+  const browser = await printer.get();
   const context = await browser.newContext({ javaScriptEnabled: false, offline: true, colorScheme: "light" });
   try {
     const page = await context.newPage();
@@ -81,7 +94,11 @@ export function serve(g: Gateway, worker: Worker | null, secret: string, port: n
   const ours = (req: IncomingMessage, by = secret) => { if (!same(/^Bearer (.+)$/.exec(req.headers.authorization ?? "")?.[1] ?? "", by)) throw new Bad(401, "forbidden", "No."); };
   /** Sign-in windows, driven by the web server for the person it has checked. `owner` ties a window to that person. */
   const window = async (req: IncomingMessage, res: ServerResponse, w: Windows) => {
-    const b = JSON.parse(await read(req, 900_000)) as { do: string; owner: string; id: string; url: string; state?: string; acts: Act[]; seen: string }, owner = String(b.owner ?? "");
+    const raw = await read(req, 900_000);
+    let b: { do: string; owner: string; id: string; url: string; state?: string; acts: Act[]; seen: string };
+    try { b = JSON.parse(raw) as typeof b; } catch { throw new Bad(400, "invalid", "That request can’t be read."); }
+    if (!b || typeof b !== "object") throw new Bad(400, "invalid", "That request can’t be read.");
+    const owner = String(b.owner ?? "");
     if (!owner) throw new Bad(400, "invalid", "That request can’t be read.");
     if (b.do === "open") return json(res, 200, { id: await w.open(owner, String(b.url), b.state) });
     const id = String(b.id), machine = w.elsewhere(id);

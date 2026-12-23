@@ -2,7 +2,7 @@
 import { readFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import path from "node:path";
-import { adShown, boardPlace, cutText, dayPath, DECK, docChecks, docScene, everyVisit, exchangeFor, exchangesOf, INBOX, isOffice, isPicture, isVideo, KINDS, kindOf, listingChecks, MOST_SCREENS, PAPER, PDF, piecesOf, PPTX, pressChecks, productChecks, readBanner, readClip, readDoc, readSeries, seriesChecks, supportChecks, USUAL_PAGES, videoChecks, voiceChecks, type Asked, type AuditPage, type Auditor, type Check, type Device, type DocFacts, type Kind, type Setup, type Subject, type SubjectFile } from "@climbos/engine";
+import { adShown, boardPlace, cutText, cutUnits, dayPath, DECK, docChecks, docScene, everyVisit, exchangeFor, exchangesOf, INBOX, isOffice, isPicture, isVideo, KINDS, kindOf, listingChecks, MOST_SCREENS, PAPER, PDF, piecesOf, PPTX, pressChecks, productChecks, readBanner, readClip, readDoc, readSeries, seriesChecks, supportChecks, USUAL_PAGES, videoChecks, voiceChecks, type Asked, type AuditPage, type Auditor, type Check, type Device, type DocFacts, type Kind, type Setup, type Subject, type SubjectFile } from "@climbos/engine";
 import { contentChecks, emailOf, linksOf, textOf, type Email } from "@climbos/email";
 import { authChecks, type Dns } from "@climbos/email/node";
 import { docFacts, isPdf as isPdfFile, officeRefusal, scene as draw, SCENE_URL, speechOf, PAGE_PICTURE, PAGE_PIXELS, PAGE_WIDTHS, pictureSize, shelfOf, type Scene, type SceneFile, type SceneOptions } from "@climbos/scenes";
@@ -50,7 +50,7 @@ export const subjectAuditor = (engine: Engine, scene: Scene | (((device: Device)
     // In an inbox, only the email itself: its header and the message box, not the mail app around it.
     const words = message ? ((await desktop.run<string>(MESSAGE_TEXT, { parts: message })) ?? "") : await desktop.text();
     await phone.open(at);
-    const homePhone = (await phone.picture()).jpeg, pages = facts ? docPages(subject, facts, loadSeconds) : saidPages(subject, loadSeconds) ?? [{ url: at, title, text: words.slice(0, AUDIT_TEXT), loadSeconds }];
+    const homePhone = (await phone.picture()).jpeg, pages = facts ? docPages(subject, facts, loadSeconds) : saidPages(subject, loadSeconds) ?? [{ url: at, title, text: cutUnits(words, AUDIT_TEXT), loadSeconds }];
     for (let n = 2; n <= emails.length; n++) {
       signal.throwIfAborted();
       const day = new URL(`${dayPath(n)}${INBOX.email}`, SCENE_URL).href, took = await desktop.open(day);

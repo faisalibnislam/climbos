@@ -25,7 +25,7 @@ export function FileDrop({ label, files, accept, limits, onAdd, onRemove, onRetr
         className={cx("flex flex-col items-center gap-2 rounded-card border border-dashed px-4 py-6 text-center transition-colors duration-150", over ? "border-leaf bg-lime-soft/40" : "border-line-3 bg-surface-2")}>
         <span className="grid size-10 place-items-center rounded-control bg-surface text-fg-3 shadow-xs"><Icon name="file-arrow-up" size={16} /></span>
         <p>{one ? "Drop a file here, or" : "Drop files here, or"}{" "}
-          <button type="button" disabled={disabled} onClick={() => input.current?.click()} className="rounded-tiny font-medium text-sage hover:underline underline-offset-2 disabled:opacity-45">{one ? "Choose a file" : "Choose files"}</button>
+          <button type="button" disabled={disabled} onClick={() => input.current?.click()} className="rounded-tiny font-medium text-sage underline underline-offset-2 disabled:opacity-45">{one ? "Choose a file" : "Choose files"}</button>
         </p>
         <p className="text-meta text-fg-2">{limits}</p>
         <input ref={input} type="file" multiple={!one} accept={accept.join(",")} className="hidden" tabIndex={-1} aria-hidden onChange={(e) => { take(e.currentTarget.files); e.currentTarget.value = ""; }} />

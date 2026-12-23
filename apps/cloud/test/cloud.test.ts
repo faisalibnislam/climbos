@@ -54,7 +54,7 @@ async function join(t: T, email: string, name = "Ann Lee") {
   return { token: r.token, team: me.team as Id<"teams">, ...done };
 }
 /** Tests that play on a Mac need someone who works for climbOS. */
-const hire = (t: T, email: string) => t.run(async (c) => { const u = await c.db.query("users").withIndex("by_email", (q) => q.eq("email", email)).unique(); await c.db.patch(u!._id, { staff: true }); });
+const hire = (t: T, email: string) => t.run(async (c) => { process.env.STAFF_EMAILS += `,${email}`; const u = await c.db.query("users").withIndex("by_email", (q) => q.eq("email", email)).unique(); await c.db.patch(u!._id, { staff: true }); });
 async function credit(t: T, team: Id<"teams">, dollars: number) {
   const { post } = await import("../convex/credits");
   await t.run(async (c) => { await post(c, { team, ref: `t:${Math.random()}`, kind: "grant", amount: dollars * DOLLAR, note: "test" }); });
@@ -506,6 +506,27 @@ describe("tests in the cloud", () => {
     expect(await code(t.mutation(i.runs.beat, { uuid: r.uuid, lease: job.lease }))).toBe("lost_lease");
     await t.mutation(i.runs.save, { uuid: r.uuid, by: { lease: second.lease }, visits: [], status: "finished", score: 84, headline: "Good" });
     expect(await t.query(i.runs.get, { token: a.token, team: a.team, uuid: r.uuid })).toMatchObject({ status: "finished", score: 84 });
+  });
+  test("finish now reaches the next runner when the first one goes away", async () => {
+    const t = start(), a = await join(t, "ann@example.com");
+    await credit(t, a.team, 5);
+    const r = runArgs(a.token, a.team), at = { token: a.token, team: a.team, uuid: r.uuid };
+    await t.mutation(i.runs.create, r);
+    const first = (await t.mutation(i.runs.claim, {}))!, by = { lease: first.lease }, beat = async (lease: string) => (await t.mutation(i.runs.beat, { uuid: r.uuid, lease })).command;
+    await t.mutation(i.runs.save, { uuid: r.uuid, by, visits: [{ visit: "V01", body: "{}" }], done: 1 });
+    await t.mutation(i.runs.control, { ...at, command: "finish" });
+    // A runner that doesn't note it in the test is told again, and so is the next one.
+    expect([await beat(first.lease), await beat(first.lease)]).toEqual(["finish", "finish"]);
+    await t.mutation(i.runs.letGo, { uuid: r.uuid, lease: first.lease, paused: false });
+    const second = (await t.mutation(i.runs.claim, {}))!;
+    expect(second.command).toBe("finish");
+    // One that does is told no more: the test's body says it to whoever comes next.
+    await t.mutation(i.runs.save, { uuid: r.uuid, by: { lease: second.lease }, visits: [], body: JSON.stringify({ id: r.uuid, ending: true, visits: [] }) });
+    expect(await beat(second.lease)).toBeNull();
+    // Paused, it is told once, as a "finish" also resumes.
+    await t.mutation(i.runs.save, { uuid: r.uuid, by: { lease: second.lease }, visits: [], status: "paused", pause: "limit" });
+    await t.mutation(i.runs.control, { ...at, command: "finish" });
+    expect([await beat(second.lease), await beat(second.lease)]).toEqual(["finish", null]);
   });
   test("a test on a Mac: only its person may take it, it obeys the web, and it survives a Mac that goes to sleep", async () => {
     const t = start(), a = await join(t, "ann@example.com"), b = await join(t, "bob@example.com");

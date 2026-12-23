@@ -147,6 +147,8 @@ export type Run = {
   id: string; date: string; setup: Setup; status: RunStatus; failure?: string; site?: Site; audit?: Audit; visits: Visit[]; analysis?: Analysis; previousRun?: string;
   /** Dollars this test cost whoever pays for it: Anthropic's price on an own key, credit otherwise. */
   spent: number;
+  /** The person asked for the report now. Kept with the test, so a restart doesn't send the visitors out again. Gone when the test is over. */
+  ending?: true;
   /** What played this test, so two tests can be told apart by more than their results. */
   engine?: { version: number; prompts: string; models: Record<string, string> };
   /** The second group's visits (C01…) and its own findings. Kept here rather than in `visits`, so every count, grade and group is the first group's. `failed` says why the two couldn't be compared. */

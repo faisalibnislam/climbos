@@ -7,7 +7,7 @@ import { logged } from "@/lib/connect";
 import { day, DOLLAR, money, plural, when } from "@/lib/format";
 import { askMac, useMacSignIns } from "@/lib/mac";
 import { ChatApps, useLocalMcp } from "./chat-app";
-import { Button, Card, Check, Confirm, Copy, cx, Field, Icon, type IconName, Menu, Notice, NumberField, Pad, PageHeader, Row, Scroll, Select, Sheet, Switch, Tag, TextArea, useTabInView, textLink, Waiting } from "@/ui/kit";
+import { Button, Card, Check, Confirm, Copy, cx, Field, Icon, type IconName, Menu, Notice, NumberField, Pad, PageHeader, Row, Scroll, Select, Sheet, Switch, Tag, TextArea, useTabInView, textLink, Waiting, inlineLink } from "@/ui/kit";
 import { manages, type Role, roleName, roleNote, spends, useApp, VIEWER_NOTE } from "./app";
 import { Avatar, TeamAvatar, squarePicture } from "@/ui/avatar";
 import { ModelJobs, ModelPrices } from "./models";
@@ -170,14 +170,15 @@ function TeamPage({ t }: { t: Team }) {
         {t.people.map((p) => {
           // Admins set roles below admin; only the owner makes or changes admins.
           const sets = can && !p.you && p.role !== "owner" && (role === "owner" || p.role !== "admin"), removes = can && p.role !== "owner" && (role === "owner" || p.role !== "admin");
+          const more = [
+            ...(can && !p.you ? [{ title: "Change picture…", onClick: () => setPictures(p) }] : []),
+            ...(role === "owner" && !p.you ? [{ title: "Make owner…", onClick: () => setAsks({ kind: "hand", id: p.id, name: p.name }) }] : []),
+            ...((p.you && p.role !== "owner") || (!p.you && removes) ? [{ title: p.you ? "Leave team…" : "Remove…", danger: true, onClick: () => setAsks({ kind: p.you ? "leave" : "remove", id: p.id, name: p.name }) }] : []),
+          ];
           return (
             <Row key={p.id} title={<span className="flex items-center gap-2.5"><Avatar name={p.name || p.email} picture={p.picture} size="sm" /><span className="min-w-0 truncate">{p.name || p.email}{p.you && <span className="text-fg-2"> (you)</span>}</span></span>} note={p.email}>
               {sets ? <Select label={`Role of ${p.name}`} className="w-28" value={p.role as Grantable} options={grantableBy(role)} title={(r) => roleName[r]} note={(r) => roleNote[r]} onChange={(r) => change(() => call("teams.setRole", { team, user: p.id, role: r }))} /> : <span className="text-fg-2">{roleName[p.role]}</span>}
-              {(can || p.you) && <Menu trigger={<button type="button" aria-label={`More for ${p.name}`} className="grid size-8 place-items-center rounded-control text-fg-2 hover:bg-hover"><Icon name="ellipsis" size={14} /></button>} items={[
-                ...(can && !p.you ? [{ title: "Change picture…", onClick: () => setPictures(p) }] : []),
-                ...(role === "owner" && !p.you ? [{ title: "Make owner…", onClick: () => setAsks({ kind: "hand", id: p.id, name: p.name }) }] : []),
-                ...((p.you && p.role !== "owner") || (!p.you && removes) ? [{ title: p.you ? "Leave team…" : "Remove…", danger: true, onClick: () => setAsks({ kind: p.you ? "leave" : "remove", id: p.id, name: p.name }) }] : []),
-              ]} />}
+              {more.length > 0 && <Menu trigger={<button type="button" aria-label={`More for ${p.name}`} className="grid size-8 place-items-center rounded-control text-fg-2 hover:bg-hover"><Icon name="ellipsis" size={14} /></button>} items={more} />}
             </Row>
           );
         })}
@@ -205,7 +206,7 @@ function Credits({ t }: { t: Team }) {
   const first = useRef<number | null>(null);
   useEffect(() => { if (c && first.current === null) first.current = c.entries.length; }, [c]);
   if (!c) return <Waiting text="Adding up your credit" />;
-  const arrived = paid && (c.entries.length > first.current! || (c.entries[0] && Date.now() - c.entries[0].at < 120_000)), chosen = pack ?? c.packs[2]!;
+  const arrived = paid && ((first.current !== null && c.entries.length > first.current) || (c.entries[0] && Date.now() - c.entries[0].at < 120_000)), chosen = pack ?? c.packs[2]!;
   return (
     <>
       {error && <Notice text={error} />}
@@ -289,7 +290,7 @@ function TeamModels({ t, can }: { t: Team; can: boolean }) {
   return (
     <>
       {error && <Notice text={error} />}
-      <ModelJobs use={t.use} disabled={!can || busy} onChange={change} note={t.ownModels ? <>Your team’s own choice. {can && <button type="button" className={textLink} disabled={busy} onClick={() => change(null)}>Use climbOS’s choice</button>}</> : "climbOS’s choice. Change one to make your own."} share={t.pays === "credit" ? 1.5 : 1} visitors={t.defaults.visitorCount} />
+      <ModelJobs use={t.use} disabled={!can || busy} onChange={change} note={t.ownModels ? <>Your team’s own choice. {can && <button type="button" className={inlineLink} disabled={busy} onClick={() => change(null)}>Use climbOS’s choice</button>}</> : "climbOS’s choice. Change one to make your own."} share={t.pays === "credit" ? 1.5 : 1} visitors={t.defaults.visitorCount} />
       <ModelPrices />
     </>
   );
@@ -319,8 +320,15 @@ function SavedSignIns() {
 
 function Branding({ t }: { t: Team }) {
   const { team, role } = useApp(), can = manages(role), [b, setB] = useState({ on: t.branding?.on ?? false, company: t.branding?.company ?? t.name, color: t.branding?.color ?? "#4b7f0f", website: t.branding?.website ?? "", footer: t.branding?.footer ?? "" });
-  const saved = useAutosave<typeof b>(async (v) => { await call("teams.setBranding", { team, ...v, website: v.website && !/^https?:\/\//.test(v.website) ? `https://${v.website}` : v.website }); refresh("teams.get"); }), { busy, error, act } = useAct(), file = useRef<HTMLInputElement>(null);
-  const set = (part: Partial<typeof b>) => { const n = { ...b, ...part }; setB(n); if (/^#[0-9a-f]{6}$/i.test(n.color) && (n.company.trim() || !n.on)) saved.later(n); };
+  const saved = useAutosave<typeof b>(async (v) => { await call("teams.setBranding", { team, ...v, website: v.website && !/^https?:\/\//.test(v.website) ? `https://${v.website}` : v.website }); refresh("teams.get"); }), { busy, error, act } = useAct(), file = useRef<HTMLInputElement>(null), good = useRef({ color: b.color, company: b.company || t.name });
+  const isColor = (c: string) => /^#[0-9a-f]{6}$/i.test(c), badColor = !isColor(b.color), noCompany = b.on && !b.company.trim();
+  // A color or name that isn't finished yet doesn't hold up the rest: the last good one is saved with it.
+  const set = (part: Partial<typeof b>) => {
+    const n = { ...b, ...part }; setB(n);
+    if (isColor(n.color)) good.current.color = n.color;
+    if (n.company.trim()) good.current.company = n.company;
+    saved.later({ ...n, color: good.current.color, company: n.on && !n.company.trim() ? good.current.company : n.company });
+  };
   const logo = (f: File | undefined) => f && void act(async () => {
     if (f.size > 3_000_000) throw new Problem("big", "Use a picture under 3 MB.");
     const picture = await new Promise<string>((done, fail) => { const r = new FileReader(); r.onload = () => done(String(r.result).split(",")[1] ?? ""); r.onerror = fail; r.readAsDataURL(f); });
@@ -333,14 +341,14 @@ function Branding({ t }: { t: Team }) {
       <fieldset disabled={!can} className="flex flex-col gap-6">
         <Card title="Reports" note="Shared pages, PDFs and the API then show your name and never mention climbOS. They still say the visitors are simulated.">
           <Row title="Use our branding"><Switch label="Use our branding" disabled={!can} on={b.on} onChange={(on) => set({ on })} /></Row>
-          <Row title="Company"><Field label="Company" maxLength={60} value={b.company} onChange={(company) => set({ company })} className="!w-70" /></Row>
+          <Row title="Company" note={noCompany && <span className="text-red">Type a name to show on your reports.</span>}><Field aria-invalid={noCompany} label="Company" maxLength={60} value={b.company} onChange={(company) => set({ company })} className="!w-70" /></Row>
           <Row title="Logo" note="PNG, JPEG or WebP, on a transparent or white background">
             {t.branding?.logo && <span className="grid h-10 place-items-center rounded-control border border-line-2 bg-white px-2">{/* eslint-disable-next-line @next/next/no-img-element */}<img src={t.branding.logo} alt="Your logo" className="max-h-7 max-w-32" /></span>}
             <input ref={file} type="file" accept="image/png,image/jpeg,image/webp" hidden onChange={(e) => { logo(e.target.files?.[0]); e.target.value = ""; }} />
             <Button disabled={busy || !can} onClick={() => file.current?.click()}>{busy ? "Saving…" : t.branding?.logo ? "Replace…" : "Choose…"}</Button>
             {t.branding?.logo && <Button kind="ghost" disabled={busy || !can} onClick={() => void act(async () => { await call("logo.save", { team, picture: null }); refresh("teams.get"); })}>Remove</Button>}
           </Row>
-          <Row title="Color" note="For headings and bars"><span aria-hidden className="size-8 rounded-control border border-line-2" style={{ background: b.color }} /><Field label="Color" value={b.color} maxLength={7} spellCheck={false} onChange={(color) => set({ color })} className="!w-28 font-mono" /></Row>
+          <Row title="Color" note={badColor ? <span className="text-red">Use # and six digits or letters, such as #1f6feb.</span> : "For headings and bars"}><span aria-hidden className="size-8 rounded-control border border-line-2" style={{ background: b.color }} /><Field aria-invalid={badColor} label="Color" value={b.color} maxLength={7} spellCheck={false} onChange={(color) => set({ color })} className="!w-28 font-mono" /></Row>
           <Row title="Website"><Field label="Website" placeholder="https://example.com" value={b.website} onChange={(website) => set({ website })} className="!w-70" /></Row>
           <Pad className="flex flex-col gap-1.5"><span>Footer</span><TextArea label="Footer" rows={2} maxLength={300} placeholder="Prepared by Example Studio. Questions? hello@example.com" value={b.footer} onChange={(footer) => set({ footer })} /></Pad>
         </Card>
@@ -424,7 +432,7 @@ function Connections({ t }: { t: Team }) {
       <Channels />
       {!can ? <OnlyAdmins what="API keys and webhooks" /> : <>
         {k && k.apps.length > 0 && <Card title="Connected apps">{k.apps.map((a) => <Row key={a.family} title={a.name} note={`Connected by ${a.person}, ${day(a.at)}`}><Button disabled={busy} onClick={() => void act(async () => { await call("keys.disconnect", { team, family: a.family }); refresh("keys.list"); })}>Disconnect</Button></Row>)}</Card>}
-        <Card title="API keys" action={<Button size="small" icon="plus" onClick={() => setMakes("key")}>New key</Button>} note={<>Use a key from your own server to run tests and fetch white-label reports. <a href="/docs" className={textLink}>API documentation</a></>}>
+        <Card title="API keys" action={<Button size="small" icon="plus" onClick={() => setMakes("key")}>New key</Button>} note={<>Use a key from your own server to run tests and fetch white-label reports. <a href="/docs" className={inlineLink}>API documentation</a></>}>
           {k && !k.keys.length && <Row title={<span className="text-fg-2">No keys yet</span>} />}
           {k?.keys.map((x) => <Row key={x.id} title={x.name} note={<><span className="font-mono">cos_live_…{x.tail}</span>. {x.usedAt ? `Last used ${day(x.usedAt)}` : "Not used yet"}</>}><Button disabled={busy} onClick={() => setRemoves({ title: `Delete “${x.name}”?`, text: "Programs that use this key stop working right away.", go: () => call("keys.remove", { team, id: x.id }) })}>Delete…</Button></Row>)}
         </Card>

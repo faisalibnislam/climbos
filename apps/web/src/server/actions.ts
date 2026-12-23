@@ -40,7 +40,7 @@ export const direct = [
   "signIns.list", "signIns.remove", "shares.create", "shares.remove", "shares.of", "keys.create", "keys.remove", "keys.list", "keys.client", "keys.approve", "keys.disconnect", "hooks.add", "hooks.remove", "hooks.list",
   "models.get", "models.set", "models.account", "models.removeKey", "models.setMonthLimit", "models.setLiveView", "models.setSignUp", "admin.payFor", "models.setForTeam", "admin.overview", "admin.search", "admin.allowCustomKey", "admin.allowFixes", "admin.grant", "admin.suspend", "admin.resetSecond", "admin.invite", "admin.invites", "requests.list", "requests.remove", "admin.teams", "admin.resendInvite", "admin.cancelInvite", "chats.list", "chats.remove",
   "admin.deleteTeam",
-  "insights.site", "insights.addNote", "insights.removeNote", "digest.of", "digest.set",
+  "insights.site", "insights.addNote", "insights.removeNote", "digest.of", "digest.set", "ready.of", "ready.set",
   "comments.of", "comments.start", "comments.reply", "comments.edit", "comments.remove", "comments.resolve", "comments.assign", "comments.inbox", "comments.read",
   "checks.history", "shares.setParts",
   "savedSearches.list", "savedSearches.save", "savedSearches.change", "savedSearches.remove", "savedSearches.results",
@@ -108,8 +108,8 @@ export const custom = {
   "auth.enter": async (a: Ask, p: { email: string; password: string }) => await opened(a, await cloud("auth.enter", { email: String(p.email), password: String(p.password), ...from(a) })),
   "auth.choose": async (a: Ask, p: { email: string; code: string; password: string }) => await opened(a, await cloud("auth.choose", { email: String(p.email), code: String(p.code), password: String(p.password), ...from(a) })),
   "auth.signOut": async (a: Ask, _: object) => {
-    if (a.token) await cloud("auth.signOut", { token: a.token });
-    await forget();
+    // This browser forgets the person even when the backend can't be told.
+    try { if (a.token) await cloud("auth.signOut", { token: a.token }); } finally { await forget(); }
   },
   "auth.deleteAccount": async (a: Ask, _: object) => { await cloud("auth.deleteAccount", { token: signedIn(a) }); await forget(); },
 

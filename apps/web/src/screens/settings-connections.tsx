@@ -7,7 +7,7 @@ import { connectOnMac, forget, useConnecting, useEnded, useReadHere } from "@/li
 import { homeOf, MOST, NAME, PROBLEMS, problemTone, READS_WHAT, REMOVE_AT, type Provider } from "@/lib/connect";
 import { day } from "@/lib/format";
 import { useMac, useMacInfo } from "@/lib/mac";
-import { Button, Card, Check, Confirm, Copy, Icon, Notice, Pad, Row, Tag, textLink, Waiting } from "@/ui/kit";
+import { Button, Card, Check, Confirm, Copy, Icon, Notice, Pad, Row, Tag, Waiting, inlineLink } from "@/ui/kit";
 import { spends, useApp } from "./app";
 
 type Linked = Answer<"connections.list">[number];
@@ -26,7 +26,7 @@ const SOON = 5 * 86_400_000;
 /** A problem climbOS has a sentence for. An address can't put other words on the page. */
 export const problemIn = (q: { get: (name: string) => string | null }) => { const code = q.get("problem") ?? ""; return Object.hasOwn(PROBLEMS, code) ? PROBLEMS[code]! : null; };
 
-const RemoveThere = ({ provider }: { provider: Provider }) => <a href={REMOVE_AT[provider].url} target="_blank" rel="noreferrer" className={textLink}>{REMOVE_AT[provider].where}</a>;
+const RemoveThere = ({ provider }: { provider: Provider }) => <a href={REMOVE_AT[provider].url} target="_blank" rel="noreferrer" className={inlineLink}>{REMOVE_AT[provider].where}</a>;
 
 /** How connecting ended: what the Mac app's window came back with, or what the address says. */
 export function useCameBack() { const q = useSearchParams(); return useEnded() ?? q; }

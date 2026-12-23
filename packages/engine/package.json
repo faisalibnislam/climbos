@@ -3,6 +3,7 @@
   "version": "1.6.0",
   "private": true,
   "type": "module",
+  "sideEffects": false,
   "license": "AGPL-3.0-or-later",
   "exports": { ".": "./src/index.ts", "./spamWords": "./src/spamWords.ts", "./shared/*": "./shared/*" },
   "scripts": { "typecheck": "tsc --noEmit", "test": "vitest run" },

@@ -1,6 +1,6 @@
 // The test as the worker saves it: everything but the visits, which are saved one by one. The cloud refuses a body over its limit,
 // and a save it refuses would stop the test, so a body that is too big gives up the least needed parts first.
-import { completed, memoryLine, signals, slimVisit, type Run, type Signals } from "@climbos/engine";
+import { completed, cutUnits, memoryLine, signals, slimVisit, type Run, type Signals } from "@climbos/engine";
 import { soundSignals } from "@climbos/cloud/agreement";
 import { MOST_BODY } from "@climbos/cloud/sizes";
 
@@ -19,7 +19,7 @@ export function bodyOf(r: Run): string {
   for (const most of [1500, 0]) {
     if (fits(body)) break;
     console.warn(`The test's body is too big to save; the text of its pages is cut to ${most} characters.`);
-    body = JSON.stringify({ ...slim, ...(slim.audit ? { audit: { ...slim.audit, pages: slim.audit.pages.map((p) => ({ ...p, text: p.text.slice(0, most) })) } } : {}) });
+    body = JSON.stringify({ ...slim, ...(slim.audit ? { audit: { ...slim.audit, pages: slim.audit.pages.map((p) => ({ ...p, text: cutUnits(p.text, most) })) } } : {}) });
   }
   return body;
 }

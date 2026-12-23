@@ -8,10 +8,11 @@ import { call, refresh, useAct, useData } from "@/lib/call";
 import { firstTime, hourName } from "@/lib/first-time";
 import { about, DOLLAR, money, plural } from "@/lib/format";
 import { askMac, playHere, useMac, useMacInfo, useMacSignIns } from "@/lib/mac";
-import { Button, Card, Field, Icon, IconButton, NumberField, Pad, PageHeader, Picks, Row, Scroll, Select, Sheet, Switch, TextArea, Tiles, textLink, Notice, Empty, type IconName } from "@/ui/kit";
+import { Button, ButtonLink, Card, cx, Field, Icon, IconButton, NumberField, Pad, PageHeader, Picks, Row, Scroll, Select, Sheet, Switch, TextArea, Tiles, textLink, Notice, Empty, type IconName } from "@/ui/kit";
 import { MOST_AUDIENCES } from "@climbos/cloud/audiences";
 import { colorOf } from "@/lib/study";
-import { confirmDefault, draft, type Draft, type Kind, type Repeat, useApp, spends, VIEWER_NOTE } from "./app";
+import { blank, confirmDefault, draft, type Draft, type Kind, type Repeat, useApp, spends, VIEWER_NOTE } from "./app";
+import { useMoreCredit } from "./more-credit";
 import { REPEATS } from "./schedules";
 import { useSets } from "./sets";
 import { Glance } from "./visitors";
@@ -22,7 +23,7 @@ import { MoreCompetitors } from "./compare-extra";
 import { ChatPrompt, RunOn, useChatApp, useLocalMcp } from "./chat-app";
 import { DeckForm, JobForm, PaperForm } from "./new-test-docs";
 import { audienceShares, eachShown, writingAhead } from "@/lib/ad-limits";
-import { afterStart, fromLink, fromWatch, macPlaysMore, macPlaysConfirm, macPlaysPanels, macSays, macUnheard, offersConfirm, offersMac, waitsForMac, pageOf, pickType, subjectStart, TypePicker } from "./new-test-types";
+import { afterStart, fromLink, fromWatch, macPlaysMore, macPlaysConfirm, macPlaysPanels, macSays, macUnheard, opened, offersConfirm, offersMac, waitsForMac, pageOf, pickType, subjectStart, TypeChooser } from "./new-test-types";
 import { importedOf, originsToKeep } from "@/lib/import";
 import { edited } from "@/lib/templates";
 import { noteStart } from "./start-note";
@@ -78,7 +79,7 @@ function Starting() {
   const [d, setD] = useState<Draft>(() => { if (q.get("repeat") === "week" && draft.now.repeat === "once") draft.now = { ...draft.now, repeat: "week", campaign: undefined }; const live = q.get("versions"), preview = q.get("with"); if (live && preview) draft.now = fromLink(draft.now, live, preview); draft.now = fromWatch(draft.now, { watch: q.get("watch"), type: q.get("type"), site: q.get("site") }); return draft.now; }), { busy: working, error, setError, act } = useAct();
   // Still busy while the next page opens, so a second press can't start the test twice.
   const [leaving, leave] = useTransition(), busy = working || leaving, go = (to: string) => leave(() => router.push(to));
-  const [custom, setCustom] = useState(false), [adjusting, setAdjusting] = useState(false), mcp = useLocalMcp(), [chatApp, setChatApp] = useChatApp(), [byChat, setByChat] = useState(false);
+  const [custom, setCustom] = useState(false), [asked, setAsked] = useState(opened.options), [adjusting, setAdjusting] = useState(false), mcp = useLocalMcp(), [chatApp, setChatApp] = useChatApp(), [byChat, setByChat] = useState(false);
   const set = (part: Partial<Draft>) => { draft.now = { ...draft.now, ...edited(part) }; setD(draft.now); setError(null); };
   // Files keep uploading while the person is elsewhere; the form follows them here.
   useDraftChanges(useCallback(() => setD(draft.now), []));
@@ -134,8 +135,12 @@ function Starting() {
   /** The same for audiences, whose shares follow their size: one amount when they are alike, else the smallest and the largest. */
   const byAudience = () => { const all = t ? audienceShares(t.use, limit, counts, { type, emails, writing: writingAhead(type, t, ahead) }) : [Number(eachOf(picked.length))], [low, high] = [Math.min(...all), Math.max(...all)].map((n) => n.toFixed(2)); return low === high ? `For all audiences together: $${low} each` : `For all audiences together, shared by size: $${low} to $${high} each`; };
   const url = webAddress(d.address), macSignIns = useMacSignIns(), local = url !== null && isPrivate(url) && !here, broke = credit !== undefined && !own && credit.balance <= 0 && !chat;
+  const credits = useMoreCredit(broke && !me.staff);
   const host = url ? hostOf(url) : "", { data: kept } = useData("signIns.list", { team }), saved = here ? Boolean(macSignIns.hosts?.includes(host)) : Boolean(kept?.some((k) => k.host === host)), needs = !two && !page && d.signedIn && !saved && !chat, subject = subjectWhy(d, type === "aiAnswer" ? Math.max(...counts) + (confirm ? 3 : 0) : Math.min(...counts)) ?? translatedWhy(d, picked), held = !url || local || needs || asking || subject !== null || (chat !== null && unheard !== null) || (two && (!second || isPrivate(second) || second === url)) || (typed.length > 0 && extraWrong) || site.waits || (!page && d.mode === "task" && !d.task.trim()), [signing, setSigning] = useState(false);
   const why = subject ? subject : asking ? "Checking what this Mac can play." : chat && unheard ? unheard : !url ? "Type the website’s address." : local ? "That address isn’t open to the internet." : two && !second ? "Type the second address." : two && second && (isPrivate(second) || second === url) ? "Check the second address." : needs ? "Sign in to the website first." : typed.length > 0 && extraWrong ? "Check the competitors’ addresses." : !page && d.mode === "task" && !d.task.trim() ? "Type the task for visitors." : site.waits ? site.lost ?? "Looking up the panel." : broke && !scheduled ? "The team has no credit." : null;
+  // What was changed under More options, so a closed list never hides something that shapes the test.
+  const changed = [translated && "a translation", !plays.why && d.devices !== blank().devices && title("devices", d.devices).toLowerCase(), !language && d.ownLanguage && "their own language", confirms && confirm && "findings confirmed", !quick && !page && (d.pages ?? 5) !== 5 && `up to ${d.pages} pages`, !two && !page && d.signedIn && "signed in", d.kind === "full" && !scheduled && !many && !page && d.condition && conditions[d.condition].title.toLowerCase()].filter((x): x is string => Boolean(x));
+  const optionsOpen = asked ?? Boolean(translated || d.signedIn || d.condition);
   const watch = watchOf(d), { data: watches } = useData("watches.list", watch ? { team } : null), watched = watch && (watches?.find((w) => w.id === watch.id)?.name ?? watch.host);
   const start = () => act(async () => {
     const test = { team, url: d.address, mode: d.mode, task: d.task, devices: d.devices, ...(panel ? { panel: panel.id } : { set: people.id, count }), spendLimit: limit, signedIn: !two && d.signedIn, quick: quick || undefined, ownLanguage: d.ownLanguage || undefined, ...(translated ? { translated: { language: translated.language, from: translated.from.trim() || undefined } } : {}), ...(watch && !scheduled ? { watch: watch.id } : {}), confirm: confirm || undefined,
@@ -177,18 +182,17 @@ function Starting() {
         <div className="grid items-start gap-8 xl:grid-cols-[minmax(0,1fr)_300px]">
         <form className="flex min-w-0 flex-col gap-7" onSubmit={(e) => { e.preventDefault(); if (!held && !busy && (!broke || scheduled)) void start(); }}>
           {error && !slow && <Notice text={error} />}
-          {broke && <Notice tone="amber" text={me.staff ? "This team has no credit. Give it some in Admin, or choose that climbOS pays." : "This team has no credit left. Ask climbOS for more."}>{me.staff && <Link href="/app/admin" className="font-medium underline underline-offset-2">Open Admin</Link>}</Notice>}
+          {broke && <Notice tone="amber" text={me.staff ? "This team has no credit. Give it some in Admin, or choose that climbOS pays." : `This team has no credit left. ${credits.ask}.`}>{me.staff && <Link href="/app/admin" className="font-medium underline underline-offset-2">Open Admin</Link>}{!me.staff && credits.buys && <ButtonLink size="small" href="/app/settings/credits">Add credit</ButtonLink>}</Notice>}
           {watch && <div className="flex items-center justify-between gap-3 rounded-card border border-line-2 bg-surface px-4 py-2"><p>For your watch on {watched}.</p><IconButton name="xmark" kind="ghost" title="Leave it out of the watch" className="!h-7 !w-7" onClick={() => set({ watch: undefined })} /></div>}
-          <section className="flex flex-col gap-2"><h2 className="text-section-title">What to test</h2><TypePicker value={page?.type ?? "website"} onChange={(type) => set({ ...pickType(draft.now, type), ...(type !== "website" && !opensPage(type) && !draft.now.address.trim() && lastProject ? { address: `https://${lastProject}` } : {}) })} />
-            <CampaignEntry on={false} why={chat ? ELSEWHERE.chat : onMac ? ELSEWHERE.mac : null} onChoose={() => set(asCampaign(draft.now))} /></section>
+          <section className="flex flex-col gap-2"><h2 className="text-section-title">What to test</h2><TypeChooser value={page?.type ?? "website"} onChange={(type) => set({ ...pickType(draft.now, type), ...(type !== "website" && !opensPage(type) && !draft.now.address.trim() && lastProject ? { address: `https://${lastProject}` } : {}) })}>
+            <CampaignEntry on={false} why={chat ? ELSEWHERE.chat : onMac ? ELSEWHERE.mac : null} onChoose={() => set(asCampaign(draft.now))} /></TypeChooser></section>
           {page && serp ? <AdForm d={d} set={set} here={here} chat={chat !== null} landing={landing} /> : looks ? <looks.Form key={type} d={d} set={set} {...(type === "jobPost" ? { chat: chat !== null } : {})} team={team} add={(files, into) => addFiles(team, files, into)} remove={removeFile} retry={(key) => retryFile(team, key)} /> : page ? <SubjectForm d={d} set={set} add={(files) => addFiles(team, files)} remove={removeFile} retry={(key) => retryFile(team, key)} /> : <>
-          <section className="flex flex-col gap-2"><h2 className="text-section-title">Kind of test</h2><Tiles<Kind> label="Kind of test" value={d.kind} onChange={(kind) => set({ kind, limit: null })} options={panel ? KINDS.filter((k) => k.id !== "quick") : KINDS} /></section>
           <section className="flex flex-col gap-2">
             <h2 className="text-section-title">{d.kind === "competitor" ? "Your website" : d.kind === "versions" ? "Version A" : "Website"}</h2>
             <div className="relative"><Icon name="globe" size={15} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-fg-3" /><Field label="Website" inputMode="url" placeholder="example.com" height="h-11" className="!pl-10 text-[15px]" value={d.address} onChange={(address) => set({ address })} autoCapitalize="none" spellCheck={false} /></div>
             {local ? <p className="text-meta text-amber">That address is only reachable from your own computer or network. {mac && !two && !scheduled ? "To test it, choose This Mac under When and where." : "climbOS can only test websites that are open to the internet."}</p> : <p className="text-meta text-fg-2">Test websites that are yours or that you have permission to test.</p>}
           </section>
-          {!two && <TranslatedSection d={d} set={set} groups={single ? whole.slice(0, 1) : whole} team={team} use={t?.use} credit={!real} />}
+          <section className="flex flex-col gap-2"><h2 className="text-section-title">Kind of test</h2><Tiles<Kind> label="Kind of test" value={d.kind} onChange={(kind) => set({ kind, limit: null })} options={panel ? KINDS.filter((k) => k.id !== "quick") : KINDS} /></section>
           {two && <section className="flex flex-col gap-2">
             <h2 className="text-section-title">{d.kind === "competitor" ? "Competitor" : "Version B"}</h2>
             <Field label={d.kind === "competitor" ? "Competitor" : "Version B"} inputMode="url" placeholder={d.kind === "competitor" ? "competitor.com" : "new.example.com"} height="h-11" className="text-[15px]" value={d.other} onChange={(other) => set({ other })} autoCapitalize="none" spellCheck={false} />
@@ -220,18 +224,9 @@ function Starting() {
               <div className="flex flex-wrap items-center justify-between gap-2 pt-1"><p className="text-fg-2">{picked.length} audiences · {allSame ? `${counts[0]} ${words.many} each` : `${counts.reduce((a, b) => a + b, 0)} ${words.many} in all`} · {cost === null ? "…" : `${about(cost).toLowerCase()} in all`}</p><Button size="small" onClick={() => setAdjusting(true)}>Adjust</Button></div>
               <p className="text-meta text-fg-2">Each audience gets its own report, and a combined report puts them side by side.</p>
             </Pad> : !quick && <Pad><Glance set={people} /></Pad>}
-            <Pad><SpreadCard people={using} devices={plays.devices} fixed={Boolean(plays.why)} audiences={many ? picked.length : undefined} words={words} /></Pad></>}
+</>}
             {!quick && !panel && most > 0 && <Row title={many ? `${words.Many} per audience` : `Number of ${words.many}`} note={peopleNote(d) ?? (many ? "The same for each, unless you adjust one" : `Up to ${most} in this group`)}>{(custom || !COUNTS.includes(count)) && <NumberField label="Number of visitors" min={1} max={most} value={count} onChange={(n) => set({ count: n })} />}<Select label="Number of visitors" value={custom || !COUNTS.includes(count) ? CUSTOM : count} options={[...COUNTS.filter((n) => n <= most), CUSTOM]} title={(n) => (n === CUSTOM ? "Custom" : String(n))} onChange={(n) => { setCustom(n === CUSTOM); if (n !== CUSTOM) set({ count: n }); }} /></Row>}
-            <Row title="Devices" note={plays.why}>{plays.why ? <span className="text-fg-2">{title("devices", plays.devices)}</span> : <Select label="Devices" value={d.devices} options={ids<Devices>("devices")} title={(id) => title("devices", id)} onChange={(devices) => set({ devices })} />}</Row>
-            <Row title="Think in their own language" note={page ? `${words.Many} who grew up with another language think in it. Reports stay in English.` : "Visitors who grew up with another language think in it, and get your site in it if it has one. Reports stay in English."}><Switch label="Think in their own language" on={d.ownLanguage || Boolean(language)} disabled={Boolean(language)} onChange={(ownLanguage) => set({ ownLanguage })} /></Row>
-            {confirms && <Row title="Confirm findings" note={confirmNote(t ? extra * (real ? 1 : 1.5) : null)}><Switch label="Confirm findings" on={confirm} onChange={(on) => set({ confirm: on })} /></Row>}
-            {compared && <Row title="Confirm findings" note="Not with a comparison of versions."><Switch label="Confirm findings" on={false} disabled onChange={() => {}} /></Row>}
-            {!quick && !page && <Row title="Pages to check" note={(d.pages ?? 5) > 5 ? "Speed, accessibility and links on more of the site. Respects robots.txt." : "Speed, accessibility and links on the home page and its menu."}><Select label="Pages to check" value={d.pages ?? 5} options={PAGE_COUNTS} title={(n) => (n === 5 ? "5 (usual)" : `Up to ${n}`)} onChange={(pages) => set({ pages })} /></Row>}
           </Card>
-          {!two && !page && <Card note={d.signedIn && "Use a test account if you can. Visitors act inside this account, and what it shows goes to Anthropic in screenshots. climbOS stops buttons and requests that would change the account, but a website can work in ways it doesn’t recognize."}>
-            {!chat && <Row title="Visit while signed in"><Switch label="Visit while signed in" on={d.signedIn} onChange={(signedIn) => set({ signedIn })} /></Row>}
-            {d.signedIn && !chat && (url && !local ? <Row title={host}><span className="text-fg-2">{saved ? "Sign-in saved" : "Not signed in"}</span><Button disabled={busy} onClick={() => (here ? void act(async () => { if (await askMac("signIn", { url: url!, host })) macSignIns.again(); }) : setSigning(true))}>{saved ? "Sign in again…" : "Sign in…"}</Button></Row> : <Row title={<span className="text-fg-2">Enter the website first.</span>} />)}
-          </Card>}
           {!two && (!page || canChat || (mac && (!many || compared))) && <Card title="When and where" note={here ? "This Mac can also reach websites that run on it or on your network. Keep it awake until the test is done." : repeat === "update" ? "climbOS looks at the page once a day. On the Schedules page you get an address your host can call after each update." : undefined}>
             {!two && !page && <Row title="Repeat"><Select label="Repeat" value={repeat} options={["once", "week", "month", "update"] as Repeat[]} title={(r) => (r === "once" ? "Only once" : REPEATS[r])} onChange={(r) => set({ repeat: r, day: 1 })} /></Row>}
             {canChat && <Row title="AI" note={chat ? `${chat} plays every visitor on your own plan. No credit is used.${unheard ? ` ${unheard}` : ""}` : undefined}><RunOn label="AI" value={chat} onChange={(app) => { setByChat(app !== null); if (app) setChatApp(app); }} /></Row>}
@@ -244,24 +239,50 @@ function Starting() {
             </Row>}
             {scheduled && <Row title="Email me when the grade drops by"><NumberField label="Points the grade drops" min={1} max={50} value={d.drop} onChange={(drop) => set({ drop })} /><span className="text-fg-2">points</span></Row>}
           </Card>}
+          <section className="flex flex-col gap-2">
+            <button type="button" aria-expanded={optionsOpen} onClick={() => setAsked((opened.options = !optionsOpen))} className="flex items-center gap-3 rounded-card border border-line-2 bg-surface px-4 py-2.5 text-left hover:bg-surface-2">
+              <span className="min-w-0 flex-1"><span className="block font-medium">More options</span><span className="block text-meta text-fg-2">{changed.length ? `Changed: ${changed.join(", ")}` : plays.why ?? `Devices, language${confirms ? ", confirming findings" : ""}${page ? "" : ", pages to check, sign-in"}`}</span></span>
+              <Icon name="chevron-right" size={12} className={cx("text-fg-2 transition-transform duration-150", optionsOpen && "rotate-90")} />
+            </button>
+          </section>
+          {optionsOpen && <>
+          {!two && !page && <TranslatedSection d={d} set={set} groups={single ? whole.slice(0, 1) : whole} team={team} use={t?.use} credit={!real} />}
+          <Card title={`More about the ${words.many}`}>
+            {!panel && <Pad><SpreadCard people={using} devices={plays.devices} fixed={Boolean(plays.why)} audiences={many ? picked.length : undefined} words={words} /></Pad>}
+            <Row title="Devices" note={plays.why}>{plays.why ? <span className="text-fg-2">{title("devices", plays.devices)}</span> : <Select label="Devices" value={d.devices} options={ids<Devices>("devices")} title={(id) => title("devices", id)} onChange={(devices) => set({ devices })} />}</Row>
+            <Row title="Think in their own language" note={page ? `${words.Many} who grew up with another language think in it. Reports stay in English.` : "Visitors who grew up with another language think in it, and get your site in it if it has one. Reports stay in English."}><Switch label="Think in their own language" on={d.ownLanguage || Boolean(language)} disabled={Boolean(language)} onChange={(ownLanguage) => set({ ownLanguage })} /></Row>
+            {confirms && <Row title="Confirm findings" note={confirmNote(t ? extra * (real ? 1 : 1.5) : null)}><Switch label="Confirm findings" on={confirm} onChange={(on) => set({ confirm: on })} /></Row>}
+            {compared && <Row title="Confirm findings" note="Not with a comparison of versions."><Switch label="Confirm findings" on={false} disabled onChange={() => {}} /></Row>}
+            {!quick && !page && <Row title="Pages to check" note={(d.pages ?? 5) > 5 ? "Speed, accessibility and links on more of the site. Respects robots.txt." : "Speed, accessibility and links on the home page and its menu."}><Select label="Pages to check" value={d.pages ?? 5} options={PAGE_COUNTS} title={(n) => (n === 5 ? "5 (usual)" : `Up to ${n}`)} onChange={(pages) => set({ pages })} /></Row>}
+          </Card>
+          {!two && !page && <Card note={d.signedIn && "Use a test account if you can. Visitors act inside this account, and what it shows goes to Anthropic in screenshots. climbOS stops buttons and requests that would change the account, but a website can work in ways it doesn’t recognize."}>
+            {!chat && <Row title="Visit while signed in"><Switch label="Visit while signed in" on={d.signedIn} onChange={(signedIn) => set({ signedIn })} /></Row>}
+            {d.signedIn && !chat && (url && !local ? <Row title={host}><span className="text-fg-2">{saved ? "Sign-in saved" : "Not signed in"}</span><Button disabled={busy} onClick={() => (here ? void act(async () => { if (await askMac("signIn", { url: url!, host })) macSignIns.again(); }) : setSigning(true))}>{saved ? "Sign in again…" : "Sign in…"}</Button></Row> : <Row title={<span className="text-fg-2">Enter the website first.</span>} />)}
+          </Card>}
           {d.kind === "full" && !scheduled && !many && !page && <Card title="Trial conditions" note="Experimental. They show problems an ordinary visit hides. Such a test gets no grade and isn’t compared with others.">
             <Row title="Make it harder" note={d.condition ? conditions[d.condition].plans : "Visitors browse as usual."}><Select label="Trial conditions" value={d.condition} options={CONDITIONS} title={(id) => (id ? conditions[id].title : "None")} onChange={(condition) => set({ condition })} /></Row>
           </Card>}
-          {chat ? <Card title="Cost"><Row title="Estimate"><span className="text-fg-2">$0, on your {chat} plan</span></Row></Card> : <Card title="Cost" note={t && <>{t.pays === "key" ? "Anthropic charges your own API key." : t.pays === "climbos" ? "climbOS pays for this test. This is what Anthropic charges for it." : real ? "This is what Anthropic charges. The team’s credit pays 1.5 times as much, and the limit below counts credit." : "Tests use your team’s credit. You pay for what the test used, not the estimate."}{t.models && <> Visitors play on {model(t.use.visitors).title}; change that in <Link href="/app/settings/testing" className={textLink}>Settings</Link>.</>}</>}>
+          </>}
+          {chat ? <Card title="Cost"><Row title="Estimate"><span className="text-fg-2">$0, on your {chat} plan</span></Row></Card> : <Card title="Cost" note={t && <>{t.pays === "key" ? "Anthropic charges your own API key." : t.pays === "climbos" ? "climbOS pays for this test. This is what Anthropic charges for it." : real ? "This is what Anthropic charges. The team’s credit pays 1.5 times as much, and the limit above counts credit." : "Tests use your team’s credit. You pay for what the test used, not the estimate."}{t.models && <> Visitors play on {model(t.use.visitors).title}; change that in <Link href="/app/settings/testing" className={textLink}>Settings</Link>.</>}</>}>
             {landing && <><Row title="The ad"><span className="tabular-nums text-fg-2">{priced(side)}</span></Row><Row title="The landing page" note="Less when fewer people click"><span className="tabular-nums text-fg-2">{side === null ? "…" : `Up to ${quick ? money(side * DOLLAR) : side < 1 ? "$1" : `$${Math.round(side)}`}`}</span></Row></>}
             <Row title={scheduled ? (many ? "Estimate for each run of all audiences" : "Estimate for each test") : two || landing ? "Estimate for both" : compared ? `Estimate for all ${versions} versions` : many ? "Estimate for all audiences" : "Estimate"} note={mostLine ?? undefined}><span className="tabular-nums text-fg-2">{priced(cost)}</span></Row>
             {pauses && <div className="px-4 py-2.5 text-meta text-amber">{pauses}</div>}
             <Row title="Pause and ask at" note={two ? "For each website" : landing ? `For the ad and its landing page together: $${eachOf(2)} each` : compared ? `For all versions together: $${eachOf(versions)} each` : many ? byAudience() : undefined}><NumberField label="Pause and ask at" prefix="$" min={1} max={500} value={limit} onChange={(n) => set({ limit: n })} /></Row>
           </Card>}
+          {/* On a narrow window the summary isn't beside the form, so Start waits where the form ends too. The header keeps its own. */}
+          <div className="flex flex-col gap-2 pb-12 xl:hidden">
+            <Button kind="primary" size="large" className="w-full" type="submit" icon={scheduled ? "calendar-clock" : "play"} disabled={busy || held || (broke && !scheduled)}>{label}</Button>
+            {why && !busy && !error && <p className="text-center text-meta text-fg-2">{why}</p>}
+          </div>
         </form>
         <aside aria-label="Summary" className="sticky top-0 hidden flex-col gap-3 xl:flex">
           <div className="rounded-card border border-line-2 bg-surface">
             <div className="flex items-center gap-2.5 border-b border-line px-4 py-3"><Icon name={page ? typeLook(page.type).icon : KINDS.find((k) => k.id === d.kind)!.icon} size={14} className="text-fg-2" /><span className="font-medium">{page ? `${typeLook(page.type).title}${quick ? ", quick check" : ""}` : KINDS.find((k) => k.id === d.kind)!.title}</span></div>
             <dl className="grid grid-cols-[88px_minmax(0,1fr)] gap-x-3 gap-y-2 px-4 py-3 text-meta">
-              {page && <><dt className="text-fg-2">{typeLook(page.type).title}</dt><dd className={page.title.trim() || page.text.trim() || page.files.length ? "truncate" : "text-fg-3"}>{page.title.trim() || [page.text.trim() && (scene ? "Text" : "Pasted text"), page.files.length && plural(page.files.length, "file")].filter(Boolean).join(", ") || "Nothing added yet"}</dd></>}
+              {page && <><dt className="text-fg-2">{typeLook(page.type).title}</dt><dd className={page.title.trim() || page.text.trim() || page.files.length ? "truncate" : "text-fg-2"}>{page.title.trim() || [page.text.trim() && (scene ? "Text" : "Pasted text"), page.files.length && plural(page.files.length, "file")].filter(Boolean).join(", ") || "Nothing added yet"}</dd></>}
               {compared && <><dt className="text-fg-2">Versions</dt><dd>{versions}, compared</dd></>}
-              <dt className="text-fg-2">Website</dt><dd className={url ? "truncate" : "text-fg-3"}>{url ? hostOf(url) : "Not chosen yet"}</dd>
-              {two && <><dt className="text-fg-2">{d.kind === "competitor" ? (typed.length ? "Competitors" : "Competitor") : "Version B"}</dt><dd className={second ? "truncate" : "text-fg-3"}>{second ? [second, ...extras].map((x) => (x ? hostOf(x) : "…")).join(", ") : "Not chosen yet"}</dd></>}
+              <dt className="text-fg-2">Website</dt><dd className={url ? "truncate" : "text-fg-2"}>{url ? hostOf(url) : "Not chosen yet"}</dd>
+              {two && <><dt className="text-fg-2">{d.kind === "competitor" ? (typed.length ? "Competitors" : "Competitor") : "Version B"}</dt><dd className={second ? "truncate" : "text-fg-2"}>{second ? [second, ...extras].map((x) => (x ? hostOf(x) : "…")).join(", ") : "Not chosen yet"}</dd></>}
               <dt className="text-fg-2">{many ? "Audiences" : words.Many}</dt><dd>{many ? `${picked.length}, ${allSame ? `${counts[0]} ${words.many} each` : `${counts.reduce((a, b) => a + b, 0)} ${words.many}`}` : `${count} from ${panel ? panel.name : people.name}`}</dd>
               {!page && <><dt className="text-fg-2">Told</dt><dd>{title("mode", d.mode)}</dd></>}
               {landing && <><dt className="text-fg-2">Then</dt><dd>The landing page, for people who click</dd></>}

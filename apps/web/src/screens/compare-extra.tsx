@@ -5,6 +5,7 @@ import { useMemo, useState } from "react";
 import { changes, colorsOn, compare, everyVisit, figureCss, NOISE, type Finding, type Run, type Visit } from "@climbos/engine";
 import { earlierOf } from "@climbos/cloud/same";
 import { call, refresh, useAct, useData } from "@/lib/call";
+import { underPage } from "@/lib/headings";
 import { useWords } from "@/lib/test-types";
 import { day, plural, when } from "@/lib/format";
 import { Button, ButtonLink, Empty, Field, Icon, IconButton, type IconName, Notice, Select, Sheet, Waiting } from "@/ui/kit";
@@ -12,7 +13,7 @@ import { manages, spends, useApp } from "./app";
 import type { Stored } from "./test";
 
 const look = colorsOn(".rf") + figureCss;
-const Chart = ({ html }: { html: string }) => <><style>{look}</style><div dangerouslySetInnerHTML={{ __html: html }} /></>;
+const Chart = ({ html }: { html: string }) => <><style>{look}</style><div dangerouslySetInnerHTML={{ __html: underPage(html) }} /></>;
 
 /** Extra competitor addresses under the first one, up to two. */
 export function MoreCompetitors({ value, onChange }: { value: string[]; onChange: (v: string[]) => void }) {
@@ -92,14 +93,16 @@ export function CompareTab({ run, info, testAgain }: { run: Run; info: Stored; t
   const still = own ? (run.analysis?.earlier.filter((e) => e.stillPresent).map((e) => e.title) ?? []) : (newer.analysis?.findings ?? []).filter((f) => was.has(key(f))).map((f) => f.title);
   const fresh = (newer.analysis?.findings ?? []).filter((f) => !was.has(key(f)) && (!own || !run.analysis?.earlier.some((e) => e.title === f.title))).map((f) => f.title);
   const between = (context?.notes ?? []).filter((n) => n.at > oldDate && n.at <= newDate).sort((a, b) => a.at - b.at);
-  const label = (t: Test) => `${day(t.date)}${t.score === null ? "" : ` · ${Math.round(t.score)}`}${t.audience ? ` · ${t.audience}` : ""}${t.uuid === usual ? " · the last test" : t.date > info.date ? " · later" : ""}`;
+  // The last test can be one the list leaves out, such as one without a grade. It is still what is shown, so it is offered too.
+  const offered: Pick<Test, "uuid" | "date" | "score" | "audience">[] = choices.some((t) => t.uuid === other) ? choices : [(site.tests as Test[]).find((t) => t.uuid === other) ?? { uuid: other, date: data!.date, score: null, audience: null }, ...choices];
+  const label = (t: (typeof offered)[number]) => `${day(t.date)}${t.score === null ? "" : ` · ${Math.round(t.score)}`}${t.audience ? ` · ${t.audience}` : ""}${t.uuid === usual ? " · the last test" : t.date > info.date ? " · later" : ""}`;
   return (
     <div className="flex flex-col gap-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div className="flex min-w-0 flex-col items-start gap-1.5"><h2 className="text-title">{later ? `From this test to ${day(newDate)}` : `Since ${when(oldDate)}`}</h2>
           {c && <p className="text-fg-2">{c.differences.length ? `Not like for like: ${later ? "the later" : "this"} test had ${new Intl.ListFormat("en").format(c.differences)}.` : `Same ${w.many} and settings. AI models don’t behave identically twice, so changes of up to ${NOISE} points are within normal variation.`}</p>}
           <ButtonLink kind="ghost" size="small" href={`/app/tests/${other}`} className="-ml-2.5 !text-sage">Open the other report</ButtonLink></div>
-        {choices.length > 1 && <div className="flex items-center gap-2.5"><span className="text-fg-2">Compare with</span><Select label="Compare with" value={other} options={choices.map((t) => t.uuid)} title={(u) => label(choices.find((t) => t.uuid === u)!)} onChange={setPicked} /></div>}
+        {offered.length > 1 && <div className="flex items-center gap-2.5"><span className="text-fg-2">Compare with</span><Select label="Compare with" value={other} options={offered.map((t) => t.uuid)} title={(u) => label(offered.find((t) => t.uuid === u)!)} onChange={setPicked} /></div>}
       </div>
       {c ? <div className="rounded-card border border-line-2 p-4"><Chart html={`<div class=rf>${changes(newer, older)}</div>`} /></div> : <Notice tone="amber" text="One of these tests has no grade, so only its problems are compared." />}
       <section className="flex min-w-0 flex-col gap-3">

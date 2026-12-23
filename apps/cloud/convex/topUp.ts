@@ -25,7 +25,7 @@ async function polar(path: string, body?: object) {
 /** Called after each charge. Does nothing unless the team asked for it and the month has room. */
 export async function topUpIfLow(ctx: MutationCtx, team: Doc<"teams">) {
   const t = team.topUp, now = Date.now();
-  if (!t?.on || t.problem || team.balance >= t.below || (t.waitUntil ?? 0) > now) return;
+  if (!t?.on || team.deletedAt || t.problem || team.balance >= t.below || (t.waitUntil ?? 0) > now) return;
   // An order on its way was counted when it was made.
   if (!t.order) {
     const start = Date.UTC(new Date(now).getUTCFullYear(), new Date(now).getUTCMonth(), 1);
@@ -68,7 +68,7 @@ export const charge = internalAction({
     // Paid, or paid before (412), or no answer. The webhook says which.
   },
 });
-export const current = internalQuery({ args: { team: v.id("teams") }, handler: async (ctx, args) => (await ctx.db.get(args.team))?.topUp ?? null });
+export const current = internalQuery({ args: { team: v.id("teams") }, handler: async (ctx, args) => { const team = await ctx.db.get(args.team); return team && !team.deletedAt ? (team.topUp ?? null) : null; } });
 async function patch(ctx: MutationCtx, id: Id<"teams">, change: Partial<NonNullable<Doc<"teams">["topUp"]>>) {
   const team = await ctx.db.get(id);
   if (team?.topUp) await ctx.db.patch(id, { topUp: { ...team.topUp, ...change } });

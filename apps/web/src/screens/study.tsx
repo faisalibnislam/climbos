@@ -12,7 +12,7 @@ import { colorOf, differences, everyone, findingsOf, gradeOf, lead, leaving, mat
 import { ChatJob, queueChat, useLocalMcp } from "./chat-app";
 import { StudySummary } from "./study-summary";
 import { UsefulVote } from "./useful-vote";
-import { Button, Copy, cx, Empty, Field, Grade, Icon, Menu, Meter, Notice, PageHeader, Scroll, Select, Sheet, Switch, Tabs, Tag, Waiting } from "@/ui/kit";
+import { Button, Copy, cx, Empty, Field, Grade, Icon, Menu, Meter, Notice, PageHeader, Scroll, Select, Sheet, Switch, Tabs, Tag, Waiting, inlineLink } from "@/ui/kit";
 import { blank, draft, spends, useApp, type Draft } from "./app";
 import { againOf } from "./new-test-types";
 import { KindWords, reportTabs, RunHost, typeLook, wordsOf, type Tab as ReportTab } from "@/lib/test-types";
@@ -40,14 +40,14 @@ export function studyAgain(study: { host: string; audiences: { set: string }[] }
 const assemble = (d: Answer<"runs.get">): Run => { const r = JSON.parse(d.body) as Run; return { ...r, visits: everyVisit(r.setup, d.visits.map((v) => JSON.parse(v.body) as Visit)) }; };
 /** Finished reports, each fetched once. */
 function useRuns(team: string, uuids: string[]) {
-  const [runs, setRuns] = useState(new Map<string, Run>()), [failed, setFailed] = useState<string | null>(null), asked = useRef(new Set<string>()), key = uuids.join();
+  const [runs, setRuns] = useState(new Map<string, Run>()), [failed, setFailed] = useState<string | null>(null), asked = useRef(new Set<string>()), here = useRef(team), key = uuids.join();
   useEffect(() => {
-    let over = false;
+    // The list grows as audiences finish. An answer already on its way still counts then: it is asked for once.
+    if (here.current !== team) { here.current = team; asked.current.clear(); setRuns(new Map()); setFailed(null); }
     for (const uuid of uuids) if (!asked.current.has(uuid)) {
       asked.current.add(uuid);
-      call("runs.get", { team: team as never, uuid }).then((d) => { if (!over) setRuns((m) => new Map(m).set(uuid, assemble(d))); }, (e: Error) => { asked.current.delete(uuid); if (!over) setFailed(e.message); });
+      call("runs.get", { team: team as never, uuid }).then((d) => { if (here.current === team) setRuns((m) => new Map(m).set(uuid, assemble(d))); }, (e: Error) => { if (here.current === team) { asked.current.delete(uuid); setFailed(e.message); } });
     }
-    return () => { over = true; };
   }, [team, key]); // eslint-disable-line react-hooks/exhaustive-deps -- `key` stands for the list
   return { runs, failed };
 }
@@ -62,7 +62,7 @@ export function AudienceBar({ study, current }: { study: string; current: string
         <Link href={`/app/studies/${study}`} aria-current={current === null ? "page" : undefined} className={chip(current === null)}><Icon name="users" size={12} />All audiences</Link>
         {data?.audiences.map((a, n) => a.test
           ? <Link key={a.run} href={`/app/tests/${a.run}`} aria-current={current === a.run ? "page" : undefined} className={chip(current === a.run)}><span aria-hidden className="size-2 rounded-full" style={{ background: colorOf(n) }} />{a.name}</Link>
-          : <span key={a.run} className={cx(chip(false), "cursor-default text-fg-3 hover:bg-transparent")}><span aria-hidden className="size-2 rounded-full opacity-50" style={{ background: colorOf(n) }} />{a.name} (deleted)</span>)}
+          : <span key={a.run} className={cx(chip(false), "cursor-default text-fg-2 hover:bg-transparent")}><span aria-hidden className="size-2 rounded-full opacity-50" style={{ background: colorOf(n) }} />{a.name} (deleted)</span>)}
       </div>
     </nav>
   );
@@ -78,7 +78,7 @@ export function StudyReport({ id }: { id: string }) {
 }
 
 function Combined({ study, running }: { study: Study; running: boolean }) {
-  const { team, role } = useApp(), router = useRouter(), q = useSearchParams(), { busy, error, act } = useAct(), [shares, setShares] = useState(false), [exporting, setExporting] = useState(false);
+  const { team, role } = useApp(), router = useRouter(), q = useSearchParams(), { busy, error, setError, act } = useAct(), [shares, setShares] = useState(false), [exporting, setExporting] = useState(false);
   const finished = study.audiences.filter((a) => a.test?.status === "finished"), { runs, failed } = useRuns(team, finished.map((a) => a.run));
   const parts: Part[] = useMemo(() => finished.flatMap((a) => { const run = runs.get(a.run); return run ? [{ name: a.name, set: a.set, uuid: a.run, run }] : []; }), [finished, runs]);
   const colors = useMemo(() => new Map(study.audiences.map((a, n) => [a.run, colorOf(n)])), [study.audiences]), color = (p: Part) => colors.get(p.uuid)!;
@@ -88,7 +88,7 @@ function Combined({ study, running }: { study: Study; running: boolean }) {
   const setup = parts[0]?.run.setup, subject = setup?.subject, tabs = reportTabs({ subject }), words = wordsOf({ subject });
   const asked = q.get("tab") as Tab, tab = tabs.some((t) => t.id === asked) ? asked : "overview";
   const go: Go = (t, visitor, step) => { const p = new URLSearchParams(t === "overview" ? {} : { tab: t }); if (visitor) { p.set("visitor", visitor); p.set("step", String(step ?? 0)); } history.replaceState(null, "", `${location.pathname}${p.size ? `?${p}` : ""}`); };
-  const weigh = (w: Weight) => { setChosen(w); if (spends(role)) void call("studies.setWeight", { team, uuid: study.uuid, weight: w }).then(() => refresh("studies.get", "projects.list")).catch(() => {}); };
+  const weigh = (w: Weight) => { setChosen(w); if (spends(role)) void call("studies.setWeight", { team, uuid: study.uuid, weight: w }).then(() => { setError(null); refresh("studies.get", "projects.list"); }, (e: Error) => { setChosen(null); setError(`The weighting wasn’t saved. ${e.message}`); }); };
   const testAgain = () => {
     if (!parts.length) return;
     draft.now = studyAgain(study, parts.map((p) => ({ set: p.set, setup: p.run.setup, uuid: p.uuid })));
@@ -169,7 +169,7 @@ function Progress({ study }: { study: Study }) {
       {study.audiences.map((a, n) => (
         <div key={a.run} className="grid items-center gap-x-3 gap-y-1 sm:grid-cols-[minmax(0,200px)_minmax(0,1fr)_auto]">
           <span className="flex min-w-0 items-center gap-2"><span aria-hidden className="size-2.5 shrink-0 rounded-full" style={{ background: colorOf(n) }} /><span className="truncate font-medium">{a.name}</span></span>
-          {a.test ? <span className="flex min-w-0 items-center gap-3"><Meter className="flex-1" value={a.test.status === "finished" ? a.test.visitors : a.test.done} total={a.test.visitors} label={`Progress of ${a.name}`} /><span className="shrink-0 text-meta tabular-nums text-fg-2">{a.test.status === "running" ? (a.test.done ? `${a.test.done} of ${plural(a.test.visitors, "visitor")} done` : (a.test.stage ?? "Getting ready")) : STATUS[a.test.status]}</span></span> : <span className="text-fg-3">Deleted</span>}
+          {a.test ? <span className="flex min-w-0 items-center gap-3"><Meter className="flex-1" value={a.test.status === "finished" ? a.test.visitors : a.test.done} total={a.test.visitors} label={`Progress of ${a.name}`} /><span className="shrink-0 text-meta tabular-nums text-fg-2">{a.test.status === "running" ? (a.test.done ? `${a.test.done} of ${plural(a.test.visitors, "visitor")} done` : (a.test.stage ?? "Getting ready")) : STATUS[a.test.status]}</span></span> : <span className="text-fg-2">Deleted</span>}
           {a.test && <Link href={`/app/tests/${a.run}`} className="text-meta text-sage hover:underline">{LIVE.includes(a.test.status) ? "Watch" : "Open"}</Link>}
         </div>
       ))}
@@ -179,7 +179,7 @@ function Progress({ study }: { study: Study }) {
 
 const reachText = (parts: Part[], m: MergedFinding) => parts.map((p, n) => `${p.name} ${m.reach[n]!.hit}/${m.reach[n]!.of}`).join(" · ");
 function Reach({ parts, m, color }: { parts: Part[]; m: MergedFinding; color: (p: Part) => string }) {
-  return <span className="flex flex-wrap gap-x-3 gap-y-0.5 text-meta tabular-nums text-fg-2" aria-label={reachText(parts, m)}>{parts.map((p, n) => <span key={p.uuid} className={cx("flex items-center gap-1.5", !m.reach[n]!.hit && "text-fg-3")}><span aria-hidden className="size-2 rounded-full" style={{ background: color(p), opacity: m.reach[n]!.hit ? 1 : 0.35 }} />{p.name} {m.reach[n]!.hit}/{m.reach[n]!.of}</span>)}</span>;
+  return <span className="flex flex-wrap gap-x-3 gap-y-0.5 text-meta tabular-nums text-fg-2" aria-label={reachText(parts, m)}>{parts.map((p, n) => <span key={p.uuid} className={cx("flex items-center gap-1.5", !m.reach[n]!.hit && "text-fg-2")}><span aria-hidden className="size-2 rounded-full" style={{ background: color(p), opacity: m.reach[n]!.hit ? 1 : 0.35 }} />{p.name} {m.reach[n]!.hit}/{m.reach[n]!.of}</span>)}</span>;
 }
 
 function Overview({ parts, color, weight, weigh, merged }: { parts: Part[]; color: (p: Part) => string; weight: Weight; weigh: (w: Weight) => void; merged: MergedFinding[] }) {
@@ -197,7 +197,7 @@ function Overview({ parts, color, weight, weigh, merged }: { parts: Part[]; colo
             <li key={p.uuid} className="grid grid-cols-[minmax(0,150px)_minmax(0,1fr)_64px] items-center gap-3">
               <Link href={`/app/tests/${p.uuid}`} className="flex min-w-0 items-center gap-2 hover:underline"><span aria-hidden className="size-2.5 shrink-0 rounded-full" style={{ background: color(p) }} /><span className="truncate">{p.name}</span></Link>
               <span className="h-2 overflow-hidden rounded-full bg-press"><span className="block h-full rounded-full" style={{ width: `${g ?? 0}%`, background: color(p) }} /></span>
-              <span className="text-right tabular-nums">{g === null ? <span className="text-fg-3">No grade</span> : <>{whole(g)} <span className="text-fg-2">{letter(g)}</span></>}</span>
+              <span className="text-right tabular-nums">{g === null ? <span className="text-fg-2">No grade</span> : <>{whole(g)} <span className="text-fg-2">{letter(g)}</span></>}</span>
             </li>
           ); })}
         </ul>
@@ -225,7 +225,7 @@ function Overview({ parts, color, weight, weigh, merged }: { parts: Part[]; colo
         <div className="overflow-x-auto rounded-card border border-line-2 p-4">
           <table className="w-full tabular-nums">
             <thead><tr><th className="border-b border-line-2 pb-2 text-left text-meta font-medium text-fg-2">Reason</th>{parts.map((p) => <th key={p.uuid} className="border-b border-line-2 pb-2 pl-3 text-right text-meta font-medium text-fg-2"><span className="inline-flex items-center gap-1.5"><span aria-hidden className="size-2 shrink-0 rounded-full" style={{ background: color(p) }} />{p.name}</span></th>)}</tr></thead>
-            <tbody>{leave.map((r) => <tr key={r.reason} className="[&>td]:pt-2"><td>{r.title}</td>{r.counts.map((c, n) => <td key={parts[n]!.uuid} className={cx("pl-3 text-right", !c && "text-fg-3")}>{c} of {completed(parts[n]!.run).length}</td>)}</tr>)}</tbody>
+            <tbody>{leave.map((r) => <tr key={r.reason} className="[&>td]:pt-2"><td>{r.title}</td>{r.counts.map((c, n) => <td key={parts[n]!.uuid} className={cx("pl-3 text-right", !c && "text-fg-2")}>{c} of {completed(parts[n]!.run).length}</td>)}</tr>)}</tbody>
           </table>
         </div>
       </Section>}
@@ -236,7 +236,7 @@ function Overview({ parts, color, weight, weigh, merged }: { parts: Part[]; colo
 type Filter = "all" | "shared" | "one" | `set:${string}`;
 function Findings({ parts, color, weight, merged, matching, go }: { parts: Part[]; color: (p: Part) => string; weight: Weight; merged: MergedFinding[]; matching: ReturnType<typeof useMatching>; go: Go }) {
   const [filter, setFilter] = useState<Filter>("all"), options: Filter[] = ["all", ...(parts.length > 1 ? ["shared", "one"] as const : []), ...parts.map((p) => `set:${p.set}` as const)];
-  const name = (f: Filter) => (f === "all" ? "Everything" : f === "shared" ? "Shared by all audiences" : f === "one" ? "Only one audience" : `${parts.find((p) => `set:${p.set}` === f)?.name ?? ""} only`);
+  const name = (f: Filter) => (f === "all" ? "Everything" : f === "shared" ? "Shared by all audiences" : f === "one" ? "Only one audience" : `Reached ${parts.find((p) => `set:${p.set}` === f)?.name ?? ""}`);
   const shown = merged.filter((m) => filter === "all" || (filter === "shared" ? everyone(m) : filter === "one" ? onlyOne(m) : m.reach[parts.findIndex((p) => `set:${p.set}` === filter)]!.hit > 0));
   return (
     <div className="flex flex-col gap-3">
@@ -263,7 +263,7 @@ function MergedCard({ parts, m, color, weight, go }: { parts: Part[]; m: MergedF
         <p className="text-fg-2">{f.detail}</p>
         <div className="py-0.5"><p className="font-semibold">Fix ({f.effort} effort)</p><p>{f.recommendation}</p></div>
         {evidence.map((e, n) => <button key={n} type="button" onClick={() => go("visitors", `${e.n + 1}-${e.visit.id}`, e.step.index)} className="flex items-start gap-2 rounded-chip text-left hover:bg-hover"><Badge person={e.visit.persona} size={24} /><span>{e.step.act.comment} <span className="text-fg-2">{e.visit.persona.name}, {e.p.name}</span></span></button>)}
-        {m.members.length > 1 && <p className="text-meta text-fg-2">Found in {plural(new Set(m.members.map((x) => x.audience)).size, "report")}. <Link href={`/app/tests/${part.uuid}?tab=findings`} className="text-sage hover:underline">Open {part.name}’s report</Link></p>}
+        {m.members.length > 1 && <p className="text-meta text-fg-2">Found in {plural(new Set(m.members.map((x) => x.audience)).size, "report")}. <Link href={`/app/tests/${part.uuid}?tab=findings`} className={inlineLink}>Open {part.name}’s report</Link></p>}
       </div>
       {first && <button type="button" aria-label="See this step" onClick={() => go("visitors", `${first.n + 1}-${first.visit.id}`, first.step.index)} className={first.visit.device === "phone" ? "w-28" : "w-60"}><StepPicture run={first.p.uuid} visit={first.visit} step={first.step} className="rounded-control border border-line-2" /></button>}
     </article>

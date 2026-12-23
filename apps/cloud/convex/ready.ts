@@ -1,0 +1,99 @@
+// Tells the person who started a test that its report is ready, or that it paused and waits for someone.
+// It is written while the test is saved, so it reads little, and what goes wrong with an email never costs a report.
+// Tests that belong together (a comparison, or one test with several audiences) send one email, once all of them have ended.
+import { v } from "convex/values";
+import type { Doc } from "./_generated/dataModel";
+import { internalMutation, internalQuery, type MutationCtx } from "./_generated/server";
+import { membership, person } from "./access";
+import { type Budget, budget, some } from "./bodies";
+import { cut } from "./cut";
+import { button, letter as page, p, pair, quiet, small } from "./letters";
+import { send } from "./mail";
+import { DOLLAR } from "./money";
+import { letter as letterOf } from "./schedules";
+import { gradeOf } from "./studies";
+
+/** What a test says when Claude was too busy for too long and it paused itself: the engine's BUSY_PAUSE, which a test compares. */
+export const BUSY = "The AI service is busy, so the test is paused. Resume it to try again.";
+const site = () => process.env.SITE_URL ?? "https://climbos.app";
+const over = (r: Doc<"runs">) => ["finished", "failed", "interrupted"].includes(r.status);
+const line = (s: string | undefined) => cut((s ?? "").replace(/\s+/g, " ").trim(), 300);
+const nameOf = (r: Doc<"runs">) => cut(r.title ?? r.host, 80);
+
+/** The most one email reads of the tests it is about, in bytes. Tests of today are a few KB each; older ones hold their report and don't fit. */
+const READ = 300_000;
+/**
+ * Call after a test's status changed and was kept, with the test as it is now. One that ended without a report matters only to the others it belongs with.
+ * A watch writes its own notes, also when its test paused. Gives back how many bytes of tests it read.
+ */
+export async function tellPerson(ctx: MutationCtx, run: Doc<"runs">): Promise<number> {
+  const room = budget(READ);
+  if (!run.by || run.deletedAt || (run.watch && run.schedule === run.watch) || !(run.status === "finished" || run.status === "paused" || (over(run) && (run.pair || run.study)))) return 0;
+  try { await write(ctx, run, room); } catch (e) { console.error(`The email about test ${run.uuid} could not be written`, e instanceof Error ? e.message : ""); }
+  return READ - room.left;
+}
+
+/** The tests one email is about, the first one first, with their name, their page and the grade they have together. */
+async function groupOf(ctx: MutationCtx, run: Doc<"runs">, room: Budget) {
+  const study = run.study ? await ctx.db.query("studies").withIndex("by_uuid", (q) => q.eq("uuid", run.study!)).unique() : null;
+  if (study && !study.deletedAt) {
+    const { tests, score, cut: short } = await gradeOf(ctx, study, room), all = tests.filter((r) => r !== null);
+    return { all, whole: !short, name: study.host, what: "report", href: `/app/studies/${study.uuid}`, score, headline: "" };
+  }
+  if (run.pair) {
+    const rows = await some(room, ctx.db.query("runs").withIndex("by_pair", (q) => q.eq("pair", run.pair)), 4);
+    const all = rows.filter((r) => r.team === run.team && !r.deletedAt).sort((a, b) => (a.side ?? 0) - (b.side ?? 0));
+    // An ad and its page, or a campaign, are one journey. The others are compared.
+    return { all, whole: !room.more, name: nameOf(all[0] ?? run), what: run.relation === "adToPage" || run.relation === "campaign" ? "report" : "comparison", href: `/app/compare/${run.pair}`, score: null, headline: "" };
+  }
+  return { all: [run], whole: true, name: nameOf(run), what: "report", href: `/app/tests/${run.uuid}`, score: run.condition || run.retest ? null : (run.score ?? null), headline: line(run.headline) };
+}
+
+/** Why it paused, when that is something its person has to know. A person's own pause isn't. */
+function whyPaused(r: Doc<"runs">): { reason: string; said: string } | null {
+  if (r.pause === "limit") return { reason: "limit", said: `It reached its spending limit of $${(r.limit / DOLLAR).toFixed(2)}. The team’s owner or an admin can let it spend more.` };
+  if (r.pause === "credit") return { reason: "credit", said: "The team is out of credit. Once there is credit again, someone can continue the test." };
+  if (r.pause === "month") return { reason: "month", said: "climbOS has reached its own limit for this month. You can continue the test once climbOS has raised it." };
+  return r.stage === BUSY ? { reason: "busy", said: "The AI service was too busy, so the test paused itself. Resume it in a few minutes." } : null;
+}
+
+async function write(ctx: MutationCtx, run: Doc<"runs">, room: Budget): Promise<void> {
+  const to = await ctx.db.get(run.by!);
+  if (!to || to.suspended || to.readyOff || !(await membership(ctx, to._id, run.team))) return;
+  const settings = `${site()}/app/settings/account`, why = quiet("Stop these emails", settings), stop = `Stop these emails: ${settings}`;
+
+  if (run.status === "paused") {
+    const paused = whyPaused(run);
+    if (!paused) return;
+    const { all, name, href } = await groupOf(ctx, run, room);
+    const told = all.some((r) => r._id !== run._id && r.status === "paused" && r.told === paused.reason);
+    await ctx.db.patch(run._id, { told: paused.reason });
+    if (told) return;
+    const link = site() + href, rest = "Nothing is lost. It goes on from where it stopped.";
+    await send(ctx, to.email, `Your test of ${name} is paused`, `${paused.said}\n\n${rest}\n\nOpen the test: ${link}\n\n${stop}`, {
+      html: page({ title: "Your test is paused", art: paused.reason === "busy" ? "words" : "credit", peek: paused.said, body: p(name) + p(paused.said) + p(rest) + button("Open the test", link), why }),
+    });
+    return;
+  }
+
+  // A schedule tests again and again, and says itself when the grade fell.
+  if (run.schedule) return;
+  const { all, whole, name, what, href, score, headline } = await groupOf(ctx, run, room);
+  if (!whole || !all.every(over) || !all.some((r) => r.status === "finished") || all.some((r) => r.told === "ready")) return;
+  await ctx.db.patch(run._id, { told: "ready" });
+  const compares = what === "comparison", subject = `Your ${what} ${compares ? "for" : "on"} ${name} is ready`, link = site() + href;
+  const points = score === null ? null : String(Math.round(score)), note = "The visitors are simulated. They are good at finding problems and don’t predict sales.";
+  const text = [...(score === null ? [] : [`Grade: ${letterOf(score)} (${points} out of 100)`]), ...(headline ? [headline] : []), `Read it: ${link}`, note, stop].join("\n\n");
+  const body = p(name) + (score === null ? "" : pair(["Grade", letterOf(score)], ["Out of 100", points!], "#eef9dd")) + (headline ? p(headline) : "") + button(compares ? "See the comparison" : "Read the report", link) + small(note);
+  await send(ctx, to.email, subject, text, { html: page({ title: `Your ${what} is ready`, art: "words", peek: headline || `${subject}.`, body, why }) });
+}
+
+/** Whether this person gets these emails. */
+export const of = internalQuery({ args: { token: v.string() }, handler: async (ctx, args) => ({ on: !(await person(ctx, args.token)).user.readyOff }) });
+export const set = internalMutation({
+  args: { token: v.string(), on: v.boolean() },
+  handler: async (ctx, args) => {
+    const { user } = await person(ctx, args.token);
+    await ctx.db.patch(user._id, { readyOff: args.on ? undefined : true });
+  },
+});

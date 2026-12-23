@@ -3,3 +3,7 @@ packages:
   - packages/*
 onlyBuiltDependencies:
   - sharp
+# Packages other packages bring along, held at the first version without a known security hole. Remove one when its parent asks for it itself.
+overrides:
+  ws@>=8.0.0 <8.23.0: ^8.23.0
+  hono@<4.13.26: ^4.13.26

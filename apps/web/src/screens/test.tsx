@@ -2,7 +2,7 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { NOBODY, NOBODY_CAME, NOBODY_SIGNED } from "@climbos/cloud/journeys";
-import { builtIn, chatApp, completed, everyVisit, is, isFriction, leaveTitle, NO_CLICK, NO_SIGNUP, title, viewport, type Mood, type Run, type Setup, type Step, type Visit } from "@climbos/engine";
+import { builtIn, BUSY_PAUSE, chatApp, completed, everyVisit, is, isFriction, leaveTitle, NO_CLICK, NO_SIGNUP, title, viewport, type Mood, type Run, type Setup, type Step, type Visit } from "@climbos/engine";
 import { call, Problem, refresh, useAct, type Answer } from "@/lib/call";
 import { heldPage, pageLine, togetherName } from "@/lib/journey";
 import { DOLLAR, lower, money, plural, when } from "@/lib/format";
@@ -14,6 +14,7 @@ import { blank, draft, EVERYDAY, type TeamId, useApp, manages, spends } from "./
 import { LiveDetail, liveWords, stageOf, unfinishedText } from "./live";
 import { wordsOf } from "@/lib/test-types";
 import { Report } from "./report";
+import { useMoreCredit } from "./more-credit";
 import { againOf } from "./new-test-types";
 import { Badge } from "./visitors";
 
@@ -84,11 +85,12 @@ export function Live({ run, info, again }: { run: Run; info: Stored; again: () =
   const done = completed(run).length, all = run.visits.length, chat = chatApp(run.setup.visitorModel), paused = info.status === "paused", mac = useMac();
   // Nothing is playing it: its Mac is off, asleep or hasn’t started yet.
   const idle = info.place === "mac" && !info.held && !paused && Date.now() - info.updatedAt > 10_000;
+  const credit = useMoreCredit(paused && info.pause === "credit" && !me.staff);
   const control = (command: "pause" | "resume" | "finish" | "cancel", limit?: number) => act(async () => { await call("runs.control", { team, uuid: info.uuid, command, limit }); if (info.place === "mac" && !info.held && command !== "cancel" && command !== "pause" && mac && info.mine) await playHere(team, info.uuid); if (command === "finish" || command === "cancel") setEnding(true); else if (info.status !== "queued") setWaiting({ word: command === "pause" ? "Pausing…" : "Resuming…", from: info.status }); again(); refresh("runs.list"); });
   // A chat test on this person's Mac: what the chat app is doing, read from the Mac app. While climbOS waits for the chat app, the header says so.
   const watch = Boolean(chat && mac && info.mine && !ending), { status: chatNow, now } = useChatStatus(watch);
   const link = watch && chatNow !== undefined ? describeChatTest({ app: chat!, uuid: info.uuid, status: chatNow, now, waitingSince: info.updatedAt, held: info.held }) : null, forChat = Boolean(link?.waiting) && !paused;
-  const who = wordsOf(run.setup), held = heldPage(info, run.visits), rest = held ? (info.side === 2 ? "Nobody has the emails yet." : "Nobody is on the page yet.") : `${who.Many} wait where they are.`;
+  const aiBusy = paused && info.stage === BUSY_PAUSE, who = wordsOf(run.setup), held = heldPage(info, run.visits), rest = held ? (info.side === 2 ? "Nobody has the emails yet." : "Nobody is on the page yet.") : `${who.Many} wait where they are.`;
   const visiting = run.site !== undefined && run.visits.some((v) => !is(v.status, "waiting")), stage = ending ? "Finishing" : (idle || forChat) && chat ? `Waiting for ${chat}` : idle ? "Waiting for the Mac that started it" : info.status === "queued" && pageLine(info, done) ? pageLine(info, done) : info.status === "queued" && info.place === "cloud" ? "Waiting for a free spot. Tests start in the order they were asked for." : visiting && done < all ? `${done} of ${plural(all, who.one)} done` : stageOf(run.setup, info.stage) || "Getting ready";
   return (
     <>
@@ -108,10 +110,11 @@ export function Live({ run, info, again }: { run: Run; info: Stored; again: () =
           {paused && (
             <div className="flex flex-wrap items-center gap-3 rounded-card bg-amber-soft px-4 py-3">
               <Icon name={info.pause === "owner" ? "circle-pause" : "circle-dollar"} size={18} className="text-amber" />
-              <div className="min-w-0 flex-1 basis-50"><p className="font-semibold">{{ owner: "Paused", limit: "The spending limit is reached", credit: "The team is out of credit", month: "climbOS has reached its limit for this month" }[info.pause ?? "owner"]}</p><p className="text-fg-2">{{ owner: held ? `${rest} The test won’t start until someone resumes it.` : rest, limit: held ? rest : `${done} of ${plural(all, who.one)} are done. The report itself costs a little more.`, credit: `Ask climbOS for more credit, then continue. ${rest}`, month: me.staff ? `Raise the limit in Admin, then continue. ${rest}` : `${rest} Continue when climbOS has raised its limit.` }[info.pause ?? "owner"]}</p></div>
+              <div className="min-w-0 flex-1 basis-50"><p className="font-semibold">{{ owner: aiBusy ? "The AI service is busy" : "Paused", limit: "The spending limit is reached", credit: "The team is out of credit", month: "climbOS has reached its limit for this month" }[info.pause ?? "owner"]}</p><p className="text-fg-2">{{ owner: aiBusy ? `The test paused itself. ${rest} Resume it in a few minutes.` : held ? `${rest} The test won’t start until someone resumes it.` : rest, limit: held ? rest : `${done} of ${plural(all, who.one)} are done. The report itself costs a little more.`, credit: `${credit.ask}, then continue. ${rest}`, month: me.staff ? `Raise the limit in Admin, then continue. ${rest}` : `${rest} Continue when climbOS has raised its limit.` }[info.pause ?? "owner"]}</p></div>
               {runs && info.pause === "limit" && done > 0 && <Button disabled={busy} onClick={() => void control("finish")}>Finish with {done}</Button>}
               {info.pause === "limit" && !manages(role) ? <p className="text-meta text-fg-2">An owner or admin can let it spend more.</p> : runs && <>
               {info.pause === "limit" && <Select label="Add" value={extra} options={[5, 10, 20, 50]} title={(n) => `$${n} more`} onChange={setExtra} className="w-28" />}
+              {info.pause === "credit" && credit.buys && <ButtonLink href="/app/settings/credits">Add credit</ButtonLink>}
               {(info.pause === "credit" || info.pause === "month") && me.staff && <ButtonLink href="/app/admin">Open Admin</ButtonLink>}
               <Button kind="primary" disabled={busy || on !== null} onClick={() => void control("resume", info.pause === "limit" ? Math.max(info.limit, info.charged) + extra * DOLLAR : undefined)}>{info.pause === "owner" ? "Resume" : "Continue"}</Button>
               </>}

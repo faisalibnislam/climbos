@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { everyVisit, faceUrl, figureCss, colorsOn, KINDS, versusCss, versusFigures, versusManyCss, versusManyFigures, type Relation, type Run, type SubjectType, type VersusOptions, type Visit } from "@climbos/engine";
 import { call, refresh, useAct, useData, type Answer } from "@/lib/call";
+import { underPage } from "@/lib/headings";
 import { download } from "@/lib/download";
 import { money, plural, when } from "@/lib/format";
 import { isOver as over } from "@/lib/journey";
@@ -54,7 +55,7 @@ export function Pair({ id }: { id: string }) {
   // A journey is counted from the moment its ad test is over, and followed until every test is.
   const ready = sides.length >= 2 ? (trip ? over(sides[0]!) : sides.every((s) => s.status === "finished")) : list !== undefined, settled = trip ? sides.every(over) : ready;
   // An old comparison isn't in the list any more, so it is asked for directly.
-  const { data, error } = useData("runs.pair", ready ? { team, pair: id } : null), { busy, error: failed, act } = useAct(), [deletes, setDeletes] = useState(false);
+  const { data, error } = useData("runs.pair", ready ? { team, pair: id } : null), { busy, error: failed, act } = useAct(), [deletes, setDeletes] = useState(false), [doing, setDoing] = useState("");
   useEffect(() => setDone(settled), [settled]);
   // What was read before a side ended lacks its report.
   const stand = trip ? sides.map((s) => `${s.uuid} ${s.status}`).join() : "", stood = useRef("");
@@ -64,10 +65,11 @@ export function Pair({ id }: { id: string }) {
   // Named once it is read.
   const tab = tabTitle(data?.[0] ?? sides[0]);
   useEffect(() => (tab ? nameTab(tab) : undefined), [tab]);
-  if (error ?? lost) return <Empty fill icon="circle-exclamation" title="This comparison isn’t here" text="It was deleted, or it belongs to another team."><ButtonLink href="/app">New test</ButtonLink></Empty>;
+  const trouble = error ?? lost, missing = trouble?.code === "not_found";
+  if (trouble) return <Empty fill icon="circle-exclamation" title={missing ? "This comparison isn’t here" : "This comparison can’t be opened"} text={missing ? "It was deleted, or it belongs to another team." : trouble.message}><ButtonLink href="/app">New test</ButtonLink></Empty>;
   const first = data?.[0] ?? sides[0], second = data?.[1] ?? sides[1], all = data ?? sides;
   if (!first) return <div className="p-gutter"><Waiting text="Opening the comparison" /></div>;
-  const save = (format: "pdf" | "html") => act(() => download(`/api/export/${id}?pair=1&team=${team}&format=${format}`, `${first.host} ${first.relation === "campaign" ? "whole campaign" : first.relation === "adToPage" ? "ad to page" : "comparison"}.${format}`)), name = sideName, mail = inInbox(first);
+  const save = (format: "pdf" | "html") => { setDoing("Preparing the file"); return act(() => download(`/api/export/${id}?pair=1&team=${team}&format=${format}`, `${first.host} ${first.relation === "campaign" ? "whole campaign" : first.relation === "adToPage" ? "ad to page" : "comparison"}.${format}`)); }, name = sideName, mail = inInbox(first);
   const isCampaign = first.relation === "campaign", isTrip = follows(first), part = (n: number): JourneyPart | null => {
     const at = data?.findIndex((d) => d.side === n) ?? -1, read = data?.[at], info = sides.find((s) => s.side === n) ?? read;
     // A run read before its test ended waits for the newer one.
@@ -84,8 +86,8 @@ export function Pair({ id }: { id: string }) {
       </PageHeader>
       <Scroll width="max-w-[1080px]">
         <div className="flex flex-col gap-6">
-          {failed && <Notice text={failed} />}{busy && <Waiting text="Preparing the file" />}
-          {isCampaign ? <CampaignCard ad={ad} page={page} emails={emails} open={(uuid) => `/app/tests/${uuid}`} /> : isTrip ? <JourneyCard ad={ad} page={page} /> : html ? <><style>{look}</style><div className="rf" dangerouslySetInnerHTML={{ __html: html }} /></> : ready && data ? (data.length < 2 ? <Empty icon="code-compare" title="Only one side is left" text="The other report was deleted, so there is nothing to compare." /> : <Empty icon="code-compare" title="These reports can’t be compared" text="One of them has no grade or no written findings. Open each report on its own instead." />)
+          {failed && <Notice text={failed} />}{busy && <Waiting text={doing} />}
+          {isCampaign ? <CampaignCard ad={ad} page={page} emails={emails} open={(uuid) => `/app/tests/${uuid}`} /> : isTrip ? <JourneyCard ad={ad} page={page} /> : html ? <><style>{look}</style><div className="rf" dangerouslySetInnerHTML={{ __html: underPage(html) }} /></> : ready && data ? (data.length < 2 ? <Empty icon="code-compare" title="Only one side is left" text="The other report was deleted, so there is nothing to compare." /> : <Empty icon="code-compare" title="These reports can’t be compared" text="One of them has no grade or no written findings. Open each report on its own instead." />)
             : stuck ? <Empty icon="circle-exclamation" title="One side didn’t finish" text="A comparison needs a report from every side. Open the one that stopped to see why." />
             : ready ? <Waiting text="Counting both sides" /> : <>
               <p className="text-fg-2">The comparison appears here when {all.length > 2 ? "every test has" : "both tests have"} a report. You can close this page.</p>
@@ -93,7 +95,7 @@ export function Pair({ id }: { id: string }) {
             </>}
         </div>
       </Scroll>
-      <Confirm open={deletes} title={all.length > 2 ? `Delete all ${all.length} reports?` : all.length < 2 ? "Delete this report?" : "Delete both reports?"} text={all.length < 2 ? "It goes away for the whole team, and shared links stop working. It can’t be brought back." : "They go away for the whole team, and shared links stop working. They can’t be brought back."} actions={[{ title: "Delete", danger: true, onClick: () => void act(async () => { for (const s of all) if (s) await call("runs.remove", { team, uuid: s.uuid }); refresh("runs.list"); router.push("/app"); }) }]} onClose={() => setDeletes(false)} />
+      <Confirm open={deletes} title={all.length > 2 ? `Delete all ${all.length} reports?` : all.length < 2 ? "Delete this report?" : "Delete both reports?"} text={all.length < 2 ? "It goes away for the whole team, and shared links stop working. It can’t be brought back." : "They go away for the whole team, and shared links stop working. They can’t be brought back."} actions={[{ title: "Delete", danger: true, onClick: () => { setDoing("Deleting"); void act(async () => { for (const s of all) if (s) await call("runs.remove", { team, uuid: s.uuid }); refresh("runs.list"); router.push("/app"); }); } }]} onClose={() => setDeletes(false)} />
     </>
   );
 }

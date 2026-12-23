@@ -148,7 +148,9 @@ describe("the page side waits for the ad side", () => {
     expect(page).toMatchObject({ status: "failed", headline: NOBODY, held: 0, attempts: 0 });
     expect(page.lease).toBeUndefined();
     expect(JSON.parse(page.body)).toMatchObject({ status: "failed", failure: NOBODY, setup: { url: "https://larkfield.example/" } });
-    expect(await news()).toEqual(before);
+    // The ad's report is ready, which its person hears once, by email.
+    expect(await news()).toEqual([before[0], before[1]! + 1]);
+    expect((await t.run((c) => c.db.query("outbox").collect())).at(-1)!.subject).toMatch(/^Your report on .+ is ready$/);
     expect(await claim(t)).toBeNull();
   });
 

@@ -3,7 +3,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import { text, webAddress } from "@climbos/engine";
 import type { Browser as Engine, BrowserContext, Page as Tab } from "playwright";
-import { launch } from "./browser.ts";
+import { launch, Shared } from "./browser.ts";
 import type { Proxy } from "./net.ts";
 
 export const SIZE = { width: 1120, height: 700 };
@@ -27,7 +27,7 @@ class Window {
   loading = false;
   /** Acts happen one after another, in the order they were sent. */
   private line: Promise<unknown> = Promise.resolve();
-  constructor(readonly owner: string, readonly context: BrowserContext) {
+  constructor(readonly owner: string, readonly person: string, readonly context: BrowserContext) {
     context.on("page", (p) => this.add(p)); // "Sign in with…" often opens a window of its own
   }
   get tab() { return this.tabs.at(-1); }
@@ -59,28 +59,40 @@ class Window {
 
 export class Windows {
   private open_ = new Map<string, Window>();
-  private engine: Promise<Engine> | null = null;
+  /** Windows on their way, which count too: they need a place, and the browser has to stay for them. */
+  private coming = 0;
+  /** A browser that breaks takes its windows with it, so the person hears that theirs has closed. */
+  private engine: Shared;
   private timer = setInterval(() => void this.tidy(), 10_000);
   /** `machine` goes in each id, so a request that lands on another runner can be sent to the right one. */
-  constructor(private proxy: Proxy, private machine = process.env.FLY_MACHINE_ID ?? "here", private most = 6) { this.timer.unref(); }
+  constructor(proxy: Proxy, private machine = process.env.FLY_MACHINE_ID ?? "here", private most = 6, start: () => Promise<Engine> = () => launch(proxy)) {
+    this.timer.unref();
+    this.engine = new Shared(start, (b) => { for (const [id, w] of this.open_) if (w.context.browser() === b) this.open_.delete(id); });
+  }
 
   get count() { return this.open_.size; }
   static machineOf = (id: string) => id.split(".")[0] ?? "";
   elsewhere = (id: string) => (Windows.machineOf(id) !== this.machine ? Windows.machineOf(id) : null);
 
-  async open(owner: string, address: string, state?: string): Promise<string> {
+  /** `person` is the same for all of someone's signed-in browsers, so they have one window in all. */
+  async open(owner: string, address: string, state?: string, person = owner): Promise<string> {
     const url = webAddress(address);
     if (!url) throw new WindowError("invalid", "That isn’t a web address.");
-    for (const [id, w] of this.open_) if (w.owner === owner) await this.close(id); // one each
-    if (this.open_.size >= this.most) throw new WindowError("busy", "Every sign-in window is in use. Try again in a few minutes.");
-    const id = `${this.machine}.${randomBytes(24).toString("base64url")}`, engine = await (this.engine ??= launch(this.proxy));
-    const context = await engine.newContext({
-      viewport: SIZE, deviceScaleFactor: 1, userAgent: text.agents.desktop, locale: "en-US", acceptDownloads: false, serviceWorkers: "block",
-      ...(state ? { storageState: JSON.parse(state) as never } : {}),
-    });
-    const w = new Window(owner, context);
-    this.open_.set(id, w);
-    const tab = await context.newPage();
+    await this.closeOf(person); // one each
+    if (this.open_.size + this.coming >= this.most) throw new WindowError("busy", "Every sign-in window is in use. Try again in a few minutes.");
+    const id = `${this.machine}.${randomBytes(24).toString("base64url")}`;
+    this.coming++;
+    let w: Window, tab: Tab;
+    try {
+      const context = await (await this.engine.get()).newContext({
+        viewport: SIZE, deviceScaleFactor: 1, userAgent: text.agents.desktop, locale: "en-US", acceptDownloads: false, serviceWorkers: "block",
+        ...(state ? { storageState: JSON.parse(state) as never } : {}),
+      });
+      w = new Window(owner, person, context);
+      try { tab = await context.newPage(); } catch (e) { await context.close().catch(() => {}); throw e; }
+      await this.closeOf(person); // the same person may have asked twice at once
+      this.open_.set(id, w);
+    } finally { this.coming--; await this.rest(); }
     w.loading = true;
     void tab.goto(url, { waitUntil: "load", timeout: 45_000 }).catch(() => {}).finally(() => { w.loading = false; });
     return id;
@@ -113,7 +125,10 @@ export class Windows {
     return state;
   }
   async drop(owner: string, id: string) { this.find(owner, id); await this.close(id); }
-  private async close(id: string) { const w = this.open_.get(id); this.open_.delete(id); await w?.context.close().catch(() => {}); if (!this.open_.size) { const e = this.engine; this.engine = null; await e?.then((b) => b.close()).catch(() => {}); } }
+  private async close(id: string) { const w = this.open_.get(id); this.open_.delete(id); await w?.context.close().catch(() => {}); await this.rest(); }
+  private async closeOf(person: string) { for (const [id, w] of [...this.open_]) if (w.person === person) await this.close(id); }
+  /** Closes the browser once nobody has a window in it or is waiting for one. */
+  private async rest() { if (!this.open_.size && !this.coming) await this.engine.close(); }
   private async tidy() { const now = Date.now(); for (const [id, w] of this.open_) if (now - w.used > IDLE || now - w.opened > LONGEST) await this.close(id); }
   async stop() { clearInterval(this.timer); for (const id of [...this.open_.keys()]) await this.close(id); }
 }

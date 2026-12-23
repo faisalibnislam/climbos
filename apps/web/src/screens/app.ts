@@ -56,3 +56,11 @@ export type Draft = Pick<Setup, "mode" | "task" | "devices"> & { address: string
 export const confirmDefault = (type: SubjectType, kind: Kind) => kind === "quick" && (type === "newsletter" || type === "coldEmail");
 export const blank = (): Draft => ({ address: "", mode: "motivation", task: "", devices: "mixed", set: EVERYDAY, count: null, limit: null, signedIn: false, kind: "full", other: "", more: [], ownLanguage: false, repeat: "once", place: "cloud", day: 1, hour: 9, drop: 10, goalPage: "", goalText: "", condition: "", sets: [], counts: {} });
 export const draft = { now: blank() };
+let drafted: TeamId | null = null;
+/** Starts the test over when the team changes: its people, files and accounts belong to the team it was typed in. True when it did. */
+export function draftFor(team: TeamId) {
+  const other = drafted !== null && drafted !== team;
+  drafted = team;
+  if (other) draft.now = blank();
+  return other;
+}

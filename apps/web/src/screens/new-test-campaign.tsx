@@ -20,7 +20,7 @@ import { AdForm, adWhy, StartState } from "./new-test-ad";
 import { SeriesForm } from "./new-test-kinds";
 import { Website, type FormProps } from "./new-test-parts";
 import { SocialForm, socialWhy } from "./new-test-social";
-import { afterStart, pickType, subjectStart, TypePicker } from "./new-test-types";
+import { afterStart, pickType, subjectStart, TypeChooser } from "./new-test-types";
 import { useSets } from "./sets";
 import { noteStart } from "./start-note";
 import { Glance } from "./visitors";
@@ -44,7 +44,7 @@ export const afterCampaign = (d: Draft, ad: AdType): Draft => ({ ...afterStart(a
 /** Under the types: the way to a whole campaign. `why` says what stands in the way. */
 export function CampaignEntry({ on, why, onChoose }: { on: boolean; why?: string | null; onChoose: () => void }) {
   return (
-    <div className="flex flex-col gap-1.5 sm:pl-[92px]">
+    <div className="flex flex-col gap-1.5 ">
       <button type="button" aria-pressed={on} disabled={Boolean(why)} onClick={onChoose} className={cx("flex min-w-0 items-start gap-2.5 rounded-card border px-3 py-2 text-left transition-[border-color,background-color,box-shadow] duration-150 disabled:opacity-60", on ? "border-leaf bg-lime-soft/40 shadow-[0_0_0_1px_var(--leaf)]" : "border-line-2 bg-surface enabled:hover:border-line-3 enabled:hover:bg-surface-2")}>
         <Icon name="bullhorn" size={14} className={cx("mt-[3px]", on ? "text-sage" : "text-fg-2")} />
         <span className="min-w-0"><span className="block font-medium text-fg">Whole campaign</span><span className="block text-meta text-fg-2">An ad, the page it opens and the emails that follow, with the same people</span></span>
@@ -124,8 +124,7 @@ export function CampaignForm({ d, set }: { d: Draft; set: (part: Partial<Draft>)
             {broke && <Notice tone="amber" text={me.staff ? "This team has no credit. Give it some in Admin, or choose that climbOS pays." : "This team has no credit left. Ask climbOS for more."}>{me.staff && <Link href="/app/admin" className="font-medium underline underline-offset-2">Open Admin</Link>}</Notice>}
             <section className="flex flex-col gap-2">
               <h2 className="text-section-title">What to test</h2>
-              <TypePicker value={null} onChange={(type: SubjectType) => change(pickType(draft.now, type))} />
-              <CampaignEntry on onChoose={() => {}} />
+              <TypeChooser value={null} onChange={(type: SubjectType) => change(pickType(draft.now, type))}><CampaignEntry on onChoose={() => {}} /></TypeChooser>
               <p>{CAMPAIGN_LINE}</p>
             </section>
             <Part n={1} name="The ad">
@@ -163,8 +162,8 @@ export function CampaignForm({ d, set }: { d: Draft; set: (part: Partial<Draft>)
               <div className="flex items-center gap-2.5 border-b border-line px-4 py-3"><Icon name="bullhorn" size={14} className="text-fg-2" /><span className="font-medium">Whole campaign</span></div>
               <dl className="grid grid-cols-[88px_minmax(0,1fr)] gap-x-3 gap-y-2 px-4 py-3 text-meta">
                 <dt className="text-fg-2">The ad</dt><dd>{social ? "Social ad" : "Search ad"}</dd>
-                <dt className="text-fg-2">The page</dt><dd className={opens ? "truncate" : "text-fg-3"}>{opens ? `${hostOf(opens)}${new URL(opens).pathname.replace(/\/$/, "")}` : "Not chosen yet"}</dd>
-                <dt className="text-fg-2">The emails</dt><dd className={letters ? undefined : "text-fg-3"}>{letters ? plural(letters, "email") : "Nothing added yet"}</dd>
+                <dt className="text-fg-2">The page</dt><dd className={opens ? "truncate" : "text-fg-2"}>{opens ? `${hostOf(opens)}${new URL(opens).pathname.replace(/\/$/, "")}` : "Not chosen yet"}</dd>
+                <dt className="text-fg-2">The emails</dt><dd className={letters ? undefined : "text-fg-2"}>{letters ? plural(letters, "email") : "Nothing added yet"}</dd>
                 <dt className="text-fg-2">People</dt><dd>{count} from {group.name}</dd>
                 <dt className="text-fg-2">Devices</dt><dd>{title("devices", plays.devices)}</dd>
               </dl>

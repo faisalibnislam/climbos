@@ -47,6 +47,8 @@ export function IconButton({ name, title, kind = "secondary", className, ...p }:
   return <Tip text={title}><button type="button" aria-label={title} className={cx(look({ kind }), "w-8 !px-0", className)} {...p}><Icon name={name} size={14} /></button></Tip>;
 }
 export const textLink = "rounded-tiny text-sage hover:underline underline-offset-2";
+/** A link inside a sentence, where color alone doesn't set it apart. */
+export const inlineLink = "rounded-tiny text-sage underline underline-offset-2";
 
 const frame = "w-full rounded-control border border-line-3 bg-surface px-3 text-ui text-fg outline-none placeholder:text-fg-3 focus:border-sage focus:ring-3 focus:ring-sage/20 disabled:opacity-55";
 /** On a slow connection people type before the page's code has loaded. This picks up what is already there. */
@@ -65,10 +67,19 @@ export function TextArea({ label, value, onChange, className, ...p }: { label: s
   useTypedEarly(ref, value, onChange);
   return <textarea ref={ref} aria-label={label} value={value} onChange={(e) => onChange(e.target.value)} rows={3} className={cx(frame, "block resize-none py-2", className)} {...p} />;
 }
+/** The number someone typed, with a point or a comma for decimals: "1,5" is 1.5 and "1,500" is 1500. Null when it isn't one. */
+export function readNumber(typed: string): number | null {
+  let t = typed.replace(/[^\d.,]/g, "");
+  if (!/\d/.test(t)) return null;
+  const comma = t.lastIndexOf(","), point = t.lastIndexOf(".");
+  if (comma > point && (point >= 0 || (t.indexOf(",") === comma && !/^[1-9]\d{0,2},\d{3}$/.test(t)))) t = t.replace(/\./g, "").replace(",", ".");
+  const n = Number(t.replace(/,/g, ""));
+  return Number.isFinite(n) ? n : null;
+}
 /** A whole or decimal number, kept in range when the person leaves it. */
 export function NumberField({ label, value, onChange, min, max, prefix, className }: { label: string; value: number; onChange: (v: number) => void; min: number; max: number; prefix?: string; className?: string }) {
   const [typed, setTyped] = useState<string | null>(null);
-  const done = () => { if (typed !== null) { const n = Number(typed.replace(/[^\d.]/g, "")); if (typed.trim() && Number.isFinite(n)) onChange(Math.min(max, Math.max(min, n))); setTyped(null); } };
+  const done = () => { if (typed !== null) { const n = readNumber(typed); if (n !== null) onChange(Math.min(max, Math.max(min, n))); setTyped(null); } };
   return <Field label={label} inputMode="decimal" value={typed ?? `${prefix ?? ""}${value}`} onFocus={() => setTyped(String(value))} onChange={setTyped} onBlur={done} onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }} className={cx("!w-24 text-right tabular-nums", className)} />;
 }
 export function Search({ value, onChange, placeholder, className, ...p }: { value: string; onChange: (v: string) => void; placeholder: string } & Omit<ComponentProps<"input">, "value" | "onChange" | "height">) {
@@ -114,7 +125,7 @@ export function Picks<T extends string>({ label, value, options, title, note, on
               const on = value.includes(o), full = Boolean(most && !on && value.length >= most);
               return (
                 <BaseSelect.Item key={o} value={o} disabled={full} className={cx(item, note && "!h-auto py-1.5")}>
-                  <span aria-hidden className={cx("grid size-4 shrink-0 place-items-center rounded-tiny border", on ? "border-leaf bg-leaf text-white" : "border-line-3 bg-surface")}>{on && <Icon name="check" size={10} />}</span>
+                  <span aria-hidden className={cx("grid size-4 shrink-0 place-items-center rounded-tiny border", on ? "border-leaf bg-leaf text-surface" : "border-line-3 bg-surface")}>{on && <Icon name="check" size={10} />}</span>
                   {note ? <span className="min-w-0 flex-1"><BaseSelect.ItemText className="block">{title(o)}</BaseSelect.ItemText><span className="block text-caption text-fg-2">{note(o)}</span></span> : <BaseSelect.ItemText className="flex-1">{title(o)}</BaseSelect.ItemText>}
                 </BaseSelect.Item>
               );
@@ -156,7 +167,7 @@ export function Slider({ label, value, max, onChange, onDone, className, disable
 export function Check({ label, on, onChange, note }: { label: string; on: boolean; onChange: (v: boolean) => void; note?: string }) {
   return (
     <button type="button" role="checkbox" aria-checked={on} onClick={() => onChange(!on)} className="flex w-full items-start gap-2.5 rounded-chip py-1 text-left">
-      <span className={cx("mt-0.5 grid size-4 shrink-0 place-items-center rounded-tiny border", on ? "border-leaf bg-leaf text-white" : "border-line-3 bg-surface")}>{on && <Icon name="check" size={10} />}</span>
+      <span className={cx("mt-0.5 grid size-4 shrink-0 place-items-center rounded-tiny border", on ? "border-leaf bg-leaf text-surface" : "border-line-3 bg-surface")}>{on && <Icon name="check" size={10} />}</span>
       <span><span className="block text-ui text-fg">{label}</span>{note && <span className="block text-meta text-fg-2">{note}</span>}</span>
     </button>
   );
@@ -191,7 +202,7 @@ export function Tiles<T extends string>({ label, value, options, onChange, colum
           <button key={o.id} ref={(e) => { refs.current[n] = e; }} type="button" role="radio" aria-checked={on} tabIndex={on || (n === 0 && !options.some((x) => x.id === value)) ? 0 : -1} onClick={() => onChange(o.id)}
             onKeyDown={(e) => { const by = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[e.key]; if (by) { e.preventDefault(); move(by); } }}
             className={cx("relative flex items-start gap-3 rounded-card border p-3.5 text-left transition-[border-color,background-color,box-shadow] duration-150", on ? "border-leaf bg-lime-soft/40 shadow-[0_0_0_1px_var(--leaf)]" : "border-line-2 bg-surface hover:border-line-3 hover:bg-surface-2")}>
-            <span className={cx("grid size-8 shrink-0 place-items-center rounded-control", on ? "bg-leaf text-white" : "bg-hover text-fg-2")}><Icon name={o.icon} size={15} /></span>
+            <span className={cx("grid size-8 shrink-0 place-items-center rounded-control", on ? "bg-leaf text-surface" : "bg-hover text-fg-2")}><Icon name={o.icon} size={15} /></span>
             <span className="min-w-0 flex-1 pr-5"><span className="block font-medium text-fg">{o.title}</span><span className="mt-0.5 block text-meta text-fg-2">{o.note}</span></span>
             <span className={cx("absolute right-3 top-3 grid size-4 place-items-center rounded-full border", on ? "border-leaf bg-leaf" : "border-line-3 bg-surface")}>{on && <span className="size-1.5 rounded-full bg-white" />}</span>
           </button>
@@ -248,7 +259,7 @@ export function Notice({ text, children, tone = "red" }: { text: string; childre
 }
 /** With fill, it stands in for a whole page and sits in the middle of the panel. */
 export function Empty({ icon, title, text, children, fill }: { icon: IconName; title: string; text?: string; children?: ReactNode; fill?: boolean }) {
-  const body = <div className="mx-auto flex w-full max-w-[420px] flex-col items-center gap-1.5 px-6 py-16 text-center"><span className="mb-2.5 grid size-12 place-items-center rounded-panel border border-line-2 bg-surface text-fg-2 shadow-xs"><Icon name={icon} size={20} /></span><h2 className="text-title">{title}</h2>{text && <p className="text-pretty text-fg-2">{text}</p>}{children && <div className="mt-3 flex flex-wrap justify-center gap-2">{children}</div>}</div>;
+  const body = <div className="mx-auto flex w-full max-w-[420px] flex-col items-center gap-1.5 px-6 py-16 text-center"><span className="mb-2.5 grid size-12 place-items-center rounded-panel border border-line-2 bg-surface text-fg-2 shadow-xs"><Icon name={icon} size={20} /></span>{/* Filling the page, it is the page, so its title is the page's heading. */}{fill ? <h1 className="text-title">{title}</h1> : <h2 className="text-title">{title}</h2>}{text && <p className="text-pretty text-fg-2">{text}</p>}{children && <div className="mt-3 flex flex-wrap justify-center gap-2">{children}</div>}</div>;
   return fill ? <div className="flex min-h-0 flex-1 items-center justify-center overflow-y-auto">{body}</div> : body;
 }
 export function Tag({ text, icon, tone = "gray" }: { text: string; icon?: IconName; tone?: "gray" | "red" | "amber" | "green" }) {
@@ -329,12 +340,13 @@ export function Sheet({ title, open, onClose, width = "max-w-[500px]", footer, c
     </Dialog.Root>
   );
 }
-export function Confirm({ open, title, text, actions, cancel = "Cancel", onClose }: { open: boolean; title: string; text: string; actions: { title: string; danger?: boolean; onClick: () => void }[]; cancel?: string; onClose: () => void }) {
+export function Confirm({ open, title, text, actions, cancel = "Cancel", busy, error, onClose }: { open: boolean; title: string; text: string; actions: { title: string; danger?: boolean; /** The question stays open until the caller closes it, to show `busy` and `error`. */ stays?: boolean; onClick: () => void }[]; cancel?: string; /** What is happening, while it can't be closed. */ busy?: string | false; error?: string | null; onClose: () => void }) {
   return (
-    <AlertDialog.Root open={open} onOpenChange={(o) => { if (!o) onClose(); }}>
+    <AlertDialog.Root open={open} onOpenChange={(o) => { if (!o && !busy) onClose(); }}>
       <AlertDialog.Portal><AlertDialog.Backdrop className={scrim} /><AlertDialog.Popup className={cx(sheet, "max-w-[420px] gap-1.5 p-5")}>
         <AlertDialog.Title className="text-title">{title}</AlertDialog.Title><AlertDialog.Description className="text-fg-2">{text}</AlertDialog.Description>
-        <div className="mt-4 flex flex-wrap justify-end gap-2"><AlertDialog.Close render={<Button />}>{cancel}</AlertDialog.Close>{actions.map((a) => <Button key={a.title} kind={a.danger ? "destructive" : "primary"} onClick={() => { onClose(); a.onClick(); }}>{a.title}</Button>)}</div>
+        {error && <div className="mt-2"><Notice text={error} /></div>}{busy && <div className="mt-2"><Waiting text={busy} /></div>}
+        <div className="mt-4 flex flex-wrap justify-end gap-2"><AlertDialog.Close render={<Button disabled={Boolean(busy)} />}>{cancel}</AlertDialog.Close>{actions.map((a) => <Button key={a.title} disabled={Boolean(busy)} kind={a.danger ? "destructive" : "primary"} onClick={() => { if (!a.stays) onClose(); a.onClick(); }}>{a.title}</Button>)}</div>
       </AlertDialog.Popup></AlertDialog.Portal>
     </AlertDialog.Root>
   );

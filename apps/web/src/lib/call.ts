@@ -20,7 +20,7 @@ export async function call<F extends Fn>(fn: F, args: Calls[F]["args"], signal?:
   if (!body || body.error) {
     const e = body?.error ?? { code: "server", message: "climbOS had a problem. Try again in a minute." };
     if (e.code === "prove" && proof.ask) { if (await proof.ask()) return await call(fn, args, signal); throw new Problem("cancelled", ""); }
-    if ((e.code === "signed_out" || e.code === "second_step") && location.pathname.startsWith("/app")) location.assign(`/sign-in?next=${encodeURIComponent(location.pathname)}`);
+    if ((e.code === "signed_out" || e.code === "second_step") && location.pathname.startsWith("/app")) location.assign(`/sign-in?next=${encodeURIComponent(location.pathname + location.search)}`);
     throw new Problem(e.code, e.message);
   }
   return body.value as Answer<F>;
@@ -33,7 +33,9 @@ const keyOf = (fn: string, args: unknown) => `${fn} ${JSON.stringify(args)}`;
 function load<F extends Fn>(fn: F, args: Calls[F]["args"]) {
   const key = keyOf(fn, args), old = kept.get(key);
   if (old?.loading) return old.loading;
-  const loading = call(fn, args).then((value) => { kept.set(key, { value, at: Date.now() }); }, (error: Problem) => { kept.set(key, { value: kept.get(key)?.value, error, at: Date.now() }); }).then(tell);
+  // A refresh asks again before the first answer is here. Only the newest question may write, or a late old answer would undo it.
+  const write = (entry: Entry) => { if (kept.get(key)?.loading === loading) { kept.set(key, entry); tell(); } };
+  const loading: Promise<void> = call(fn, args).then((value) => write({ value, at: Date.now() }), (error: Problem) => write({ value: kept.get(key)?.value, error, at: Date.now() }));
   kept.set(key, { ...old, at: old?.at ?? 0, loading });
   return loading;
 }
@@ -46,17 +48,20 @@ export function refresh(...fns: Fn[]) {
   }
 }
 /** An answer from the server, kept fresh: on return to the window, and every `every` milliseconds. */
-export function useData<F extends Fn>(fn: F, args: Calls[F]["args"] | null, every?: number) {
+/** How often to ask for the projects again: often while a test waits or runs, or while there is no answer yet, and seldom otherwise. */
+export const whileRunning = (sites?: { running: boolean }[]) => (!sites || sites.some((s) => s.running) ? 6000 : 30_000);
+export function useData<F extends Fn>(fn: F, args: Calls[F]["args"] | null, /** Milliseconds between looks, or how to tell from the newest answer. */ every?: number | ((data: Answer<F> | undefined) => number)) {
   const key = args === null ? "" : keyOf(fn, args);
   const entry = useSyncExternalStore((l) => { listeners.add(l); return () => listeners.delete(l); }, () => kept.get(key), () => undefined);
+  const wait = typeof every === "function" ? every(entry?.value as Answer<F> | undefined) : every;
   useEffect(() => {
     if (!key) return;
     const again = () => { if (!document.hidden) void load(fn, JSON.parse(key.slice(fn.length + 1)) as never); };
     if (Date.now() - (kept.get(key)?.at ?? 0) > 2000) again();
-    const timer = every ? setInterval(again, every) : undefined;
+    const timer = wait ? setInterval(again, wait) : undefined;
     addEventListener("focus", again);
     return () => { clearInterval(timer); removeEventListener("focus", again); };
-  }, [fn, key, every]);
+  }, [fn, key, wait]);
   return { data: entry?.value as Answer<F> | undefined, error: entry?.value === undefined ? entry?.error : undefined };
 }
 

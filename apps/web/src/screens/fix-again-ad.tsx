@@ -83,7 +83,7 @@ function Lines({ title, lines, limit }: { title: string; lines: string[]; limit:
   return (
     <div className="flex flex-col gap-1.5">
       <h4 className="text-ui font-medium">{title}</h4>
-      <ul className="flex flex-col gap-1">{lines.map((t, n) => <li key={n} className="flex items-baseline justify-between gap-3"><span dir="auto" className="min-w-0 [overflow-wrap:anywhere]">{t}</span><span className={`shrink-0 text-meta tabular-nums ${adLength(t) > limit ? "text-red" : "text-fg-3"}`}>{adLength(t)}/{limit}</span></li>)}</ul>
+      <ul className="flex flex-col gap-1">{lines.map((t, n) => <li key={n} className="flex items-baseline justify-between gap-3"><span dir="auto" className="min-w-0 [overflow-wrap:anywhere]">{t}</span><span className={`shrink-0 text-meta tabular-nums ${adLength(t) > limit ? "text-red" : "text-fg-2"}`}>{adLength(t)}/{limit}</span></li>)}</ul>
     </div>
   );
 }

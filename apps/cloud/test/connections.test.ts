@@ -45,6 +45,7 @@ const asked = (part: string) => fetched.mock.calls.filter(([u]) => u.includes(pa
 
 async function someone(t: T, role: Role = "owner", team?: Id<"teams">, more: { staff?: boolean; email?: string; provedAt?: number } = {}): Promise<Who> {
   const token = `session-${++n}`, hash = await sha256(token), now = Date.now(), { provedAt, ...rest } = more;
+  if (more.staff) process.env.STAFF_EMAILS = `owner@climbos.test,${more.email ?? `p${n}@example.test`}`;
   return await t.run(async (c) => {
     const user = await c.db.insert("users", { email: `p${n}@example.test`, name: `Person ${n}`, staff: false, recovery: [], createdAt: now, ...rest });
     await c.db.insert("sessions", { hash, user, stage: "full", client: "web", device: "Test", createdAt: now, seenAt: now, provedAt, expiresAt: now + 90 * DAY });

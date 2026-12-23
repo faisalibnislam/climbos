@@ -59,10 +59,10 @@ export const replyText = (r: Reply) => r.content.filter((b) => b.type === "text"
 
 /** More credit, a higher limit for the test, or a higher monthly limit at climbOS. */
 export type Waits = "credit" | "limit" | "month";
-/** `stopsRun`: every other visitor would hit this too. `needs`: the run waits for the person instead of failing. */
+/** `stopsRun`: every other visitor would hit this too. `needs`: the run waits for the person instead of failing. `busy`: Claude can't answer now and may in a while, so the run tries again before it waits. */
 export class ClaudeError extends Error {
-  stopsRun: boolean; needs: Waits | null;
-  constructor(message: string, how: { stopsRun?: boolean; needs?: Waits } = {}) { super(message); this.name = "ClaudeError"; this.stopsRun = how.stopsRun ?? false; this.needs = how.needs ?? null; }
+  stopsRun: boolean; needs: Waits | null; busy: boolean;
+  constructor(message: string, how: { stopsRun?: boolean; needs?: Waits; busy?: boolean } = {}) { super(message); this.name = "ClaudeError"; this.stopsRun = how.stopsRun ?? false; this.needs = how.needs ?? null; this.busy = how.busy ?? false; }
 }
 export const declined = () => new ClaudeError("Claude declined this request.");
 export const cutOff = () => new ClaudeError("Claude’s answer was cut off.");
@@ -71,16 +71,18 @@ export const SEARCH_OFF = "Web search is turned off for climbOS’s Claude accou
 export const NOT_BY_CHAT = "An AI answer test asks Claude on climbOS’s own connection, so a chat app can’t play it. Run it on climbOS servers or on this Mac.";
 export const unreadable = () => new ClaudeError("Claude’s answer couldn’t be read.");
 
+/** Every text without half an emoji, which a page can hold and Claude refuses the whole request for. */
+const whole = (v: Json): Json => (typeof v === "string" ? v.toWellFormed() : Array.isArray(v) ? v.map(whole) : v && typeof v === "object" ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, whole(x)])) : v);
 /** The body of a Messages API request. Both gateways send exactly this. */
 export function body(r: Request): Record<string, Json> {
   const output: Record<string, Json> = { effort: r.effort };
   if (r.schema) output.format = { type: "json_schema", schema: r.schema };
   const web: Json[] = r.search ? [{ type: "web_search_20250305", name: "web_search", max_uses: r.search.most, ...(r.search.country ? { user_location: { type: "approximate", country: r.search.country } } : {}) }] : [];
-  return {
+  return whole({
     model: r.model, max_tokens: r.maxTokens, stream: true, ...(r.search && !r.system.length ? {} : { system: r.system as Json }), messages: r.messages as Json, output_config: output, cache_control: { type: "ephemeral" },
     ...(r.tools.length ? { tools: [...(r.tools as Json[]), ...web] as Json, tool_choice: { type: "auto", disable_parallel_tool_use: true } } : web.length ? { tools: web } : {}),
     ...(r.model === "claude-haiku-5-5" ? {} : { fallbacks: "default" }),
-  };
+  }) as Record<string, Json>;
 }
 
 type Event = { type: string; index?: number; message?: { model?: string; usage?: Tokens }; content_block?: Block; delta?: { type?: string; text?: string; thinking?: string; signature?: string; partial_json?: string; stop_reason?: string; citation?: Json }; usage?: Tokens };

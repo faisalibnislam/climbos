@@ -16,8 +16,9 @@ export const acts = z.array(z.union([
 export type Act = z.infer<typeof acts>[number];
 export type Look = { picture: string | null; seen: string; url: string; title: string; loading: boolean };
 
+const mark = (of: string) => createHash("sha256").update(`window:${of}`).digest("base64url");
 async function ask<T>(token: string, body: Record<string, unknown>): Promise<T> {
-  const owner = createHash("sha256").update(`window:${token}`).digest("base64url");
+  const owner = mark(token);
   const r = await fetch(`${env("RUNNER_URL")}/window`, {
     method: "POST", headers: { authorization: `Bearer ${env("RENDER_SECRET")}`, "content-type": "application/json" }, body: JSON.stringify({ ...body, owner }), signal: AbortSignal.timeout(60_000),
   }).catch(() => null);
@@ -30,8 +31,8 @@ export async function openWindow(token: string, team: Team, address: string) {
   const url = webAddress(address);
   if (!url) throw new CloudError("invalid", "That isn’t a web address.");
   if (isPrivate(url)) throw new CloudError("invalid", "That address is only reachable from your own computer or network. climbOS can only test websites that are open to the internet.");
-  await cloud("teams.get", { token, team });
-  return { ...(await ask<{ id: string }>(token, { do: "open", url })), host: hostOf(url) };
+  const user = await cloud("signIns.begin", { token, team });
+  return { ...(await ask<{ id: string }>(token, { do: "open", url, person: mark(user) })), host: hostOf(url) };
 }
 export const actIn = async (token: string, id: string, list: Act[]) => { await ask(token, { do: "act", id, acts: acts.parse(list) }); };
 export const lookAt = async (token: string, id: string, seen: string) => await ask<Look>(token, { do: "look", id, seen });

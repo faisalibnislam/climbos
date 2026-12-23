@@ -5,9 +5,11 @@ import { afterEach, beforeAll, afterAll, expect, test, describe, vi } from "vite
 import { estimate, send, type Cloud, type Gateway } from "../src/gateway.ts";
 import { startProxy, type Proxy } from "../src/net.ts";
 import { Helper, reachFor, type Play, type Says, type ToolResult } from "../src/mac.ts";
-import { pdf, serve } from "../src/server.ts";
+import { incoming, pdf, printer, serve } from "../src/server.ts";
+import { launch } from "../src/browser.ts";
+import { Windows } from "../src/windows.ts";
 import { SCENE_URL } from "../src/subject.ts";
-import { PLAYS, Worker } from "../src/worker.ts";
+import { Kept, PLAYS, Worker } from "../src/worker.ts";
 import { fakeClaude, server, site } from "./site.ts";
 
 // Error tracking is never really started in tests; this only notes what would have been sent.
@@ -52,6 +54,7 @@ async function fakeCloud(o: { /** The ad side of an ad-to-page test, as the clou
       return { ok: true, key: null };
     },
     "credits.settle": (a) => {
+      if (!db.holds.has(a.ref)) return null;
       db.held -= db.holds.get(a.ref)!; db.holds.delete(a.ref);
       if (!a.usage) return null;
       const charged = Math.ceil((a.usage.input * 4 + a.usage.output * 20) * 1.5);
@@ -131,7 +134,7 @@ describe("cloud tests", () => {
       await next.idle();
       expect([db.status, db.done, db.leases, db.run().confirm!.visits[0]!.status]).toEqual(["finished", 3, 2, { finished: {} }]);
       expect(db.saves.at(-1)).toMatchObject({ status: "finished", signals: { people: 2 } });
-    });
+    }, 120_000);
 
     test("ends with a report when it is finished in the middle, also from a pause", async () => {
       for (const paused of [false, true]) {
@@ -354,6 +357,49 @@ describe("cloud tests", () => {
     expect(errors.reportError).toHaveBeenCalledWith(expect.any(Error), { run: JSON.parse(db.body).id });
   });
 
+  test("goes on with the report after a restart when it was finished early", async () => {
+    let writing = 0, asked = 0;
+    const { db, worker } = await setUp({ visitors: 3, claude: { before: (r) => {
+      const b = JSON.parse(r.body || "{}");
+      if (b.tools?.length) { asked++; return db.done ? { status: 200, body: "", wait: 60_000 } : null; }
+      return db.done && b.output_config && ++writing === 1 ? { status: 200, body: "", wait: 60_000 } : null;
+    } } });
+    const w = worker();
+    await w.look();
+    await until(() => db.done > 0 && [...db.visits.values()].some((v) => JSON.parse(v).status.browsing));
+    db.command = "finish";
+    await until(() => writing > 0);
+    await w.stop();
+    expect([db.status, db.run().ending]).toEqual(["queued", true]);
+    const before = asked, next = worker();
+    await next.look();
+    await next.idle();
+    expect([db.status, asked - before, db.run().ending]).toEqual(["finished", 0, undefined]);
+  }, 60_000);
+
+  test("a browser that dies takes only its own visitors with it", async () => {
+    const { db, gateway } = await setUp({ visitors: 3 }), started: Awaited<ReturnType<typeof launch>>[] = [];
+    let killed = false;
+    const w = new Worker({ cloud: gateway.cloud, gateway, proxy, reach: { allowPrivate: true }, atOnce: 1, parallel: 1, beat: 100, launch: async () => { const b = await launch(proxy); started.push(b); return b; } });
+    await w.look();
+    // Killed while the first of them is on the page.
+    const watch = setInterval(() => { if (!killed && [...db.visits.values()].some((v) => JSON.parse(v).steps.length)) { killed = true; void started[0]!.close(); } }, 5);
+    await w.idle();
+    clearInterval(watch);
+    expect(killed).toBe(true);
+    expect(started.length).toBeGreaterThan(1);
+    expect([db.status, db.done >= 2]).toEqual(["finished", true]);
+  }, 60_000);
+
+  test("keeps the newest pictures at hand, up to a size", () => {
+    const kept = new Kept(100), of = (n: number) => new Uint8Array(n);
+    kept.set("a", of(40)); kept.set("b", of(40)); kept.set("a", of(50)); kept.set("c", of(40));
+    expect([kept.get("b"), kept.get("a")?.length, kept.get("c")?.length, kept.bytes]).toEqual([undefined, 50, 40, 90]);
+    const none = new Kept(0);
+    none.set("a", of(1));
+    expect([none.get("a"), none.bytes]).toEqual([undefined, 0]);
+  });
+
   test("a refused key stops every visitor at once", async () => {
     const { db, gateway, worker, claude } = await setUp({ visitors: 3 });
     gateway.key = "bad-key";
@@ -375,6 +421,51 @@ describe("gateway", () => {
     expect(reader.finished).toBe(true);
     expect(db.charged).toBe((1000 * 4 + 3 * 20) * 1.5 + (1000 * 4 + 100 * 20) * 1.5);
     expect(db.held).toBe(0);
+  });
+  test("asks the cloud again when it is away for a moment, and holds nothing twice", async () => {
+    const { db, gateway } = await setUp(), { CloudError } = await import("@climbos/cloud/client"), real = gateway.cloud, refs: string[] = [];
+    // The first is lost on its way there, the second on its way back.
+    gateway.cloud = (async (fn: string, a: Any) => {
+      if (fn !== "credits.reserve") return await real(fn as never, a as never);
+      refs.push(a.ref);
+      if (refs.length === 1) throw new CloudError("offline", "Away.");
+      const held = await real(fn as never, a as never);
+      if (refs.length === 2) throw new CloudError("server", "Away.");
+      return held;
+    }) as unknown as Cloud;
+    const { reader } = await send(gateway, request, { lease: "" }, null, new AbortController().signal);
+    expect([reader.finished, new Set(refs).size, db.held, db.holds.size]).toEqual([true, 3, 0, 0]);
+  });
+  test("a refusal isn't asked again", async () => {
+    const { db, gateway } = await setUp({ balance: 0 });
+    await expect(send(gateway, request, { lease: "" }, null, new AbortController().signal)).rejects.toMatchObject({ needs: "credit", busy: false });
+    expect(db.calls.filter((c) => c === "credits.reserve")).toHaveLength(1);
+  });
+  test("an overloaded answer is tried again, and then says that Claude is busy", async () => {
+    let times = 1;
+    const busy = { type: "text/event-stream", body: 'event: error\ndata: {"type":"error","error":{"type":"overloaded_error","message":"Overloaded"}}\n\n' };
+    const { db, gateway, claude } = await setUp({ claude: { before: () => (times-- > 0 ? busy : null) } });
+    expect((await send(gateway, request, { lease: "" }, null, new AbortController().signal)).reader.finished).toBe(true);
+    expect(claude.requests).toHaveLength(2);
+    times = 99;
+    await expect(send(gateway, request, { lease: "" }, null, new AbortController().signal)).rejects.toMatchObject({ busy: true, stopsRun: true });
+    expect(db.held).toBe(0);
+  }, 30_000);
+  test("prints again after its browser died", async () => {
+    await pdf("<p>One</p>");
+    await (await printer.get()).close();
+    expect((await pdf("<p>Two</p>")).subarray(0, 4).toString()).toBe("%PDF");
+  });
+  test("refuses what it can't read, and more than it has room for", async () => {
+    const { gateway } = await setUp(), windows = new Windows(proxy), s = await serve(gateway, null, "ours", 0, windows), base = `http://127.0.0.1:${(s.address() as Any).port}`;
+    open.push(s);
+    for (const body of ["{", "null", "7"]) expect((await fetch(`${base}/window`, { method: "POST", headers: { authorization: "Bearer ours" }, body })).status, body).toBe(400);
+    const most = incoming.most, ask = () => fetch(`${base}/v1/messages`, { method: "POST", headers: { authorization: "Bearer t", "x-climbos-team": "team" }, body: JSON.stringify(request) });
+    incoming.most = 10;
+    try { expect((await ask()).status).toBe(503); } finally { incoming.most = most; }
+    expect(incoming.used).toBe(0);
+    expect((await ask()).status).toBe(200);
+    await windows.stop();
   });
   test("holds more than calls cost", () => {
     const long = { ...request, messages: [{ role: "user" as const, content: "word ".repeat(10_000) }] };

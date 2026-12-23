@@ -7,7 +7,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ act
   const { action } = await params;
   try {
     if (action === "register") {
-      const b = (await request.json()) as { client_name?: unknown; redirect_uris?: unknown }, redirects = Array.isArray(b.redirect_uris) ? b.redirect_uris.map(String) : [];
+      const b = ((await request.json()) ?? {}) as { client_name?: unknown; redirect_uris?: unknown }, redirects = Array.isArray(b.redirect_uris) ? b.redirect_uris.map(String) : [];
       const r = await cloud("keys.register", { name: String(b.client_name ?? ""), redirects, ip: ipOf(request.headers) });
       return answer({ client_id: r.client, client_name: String(b.client_name ?? "An app"), redirect_uris: redirects, grant_types: ["authorization_code", "refresh_token"], response_types: ["code"], token_endpoint_auth_method: "none" }, 201);
     }

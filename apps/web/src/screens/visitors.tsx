@@ -9,7 +9,7 @@ import Link from "next/link";
 import { Button, Card, Check, Confirm, cx, Empty, Field, Icon, IconButton, Menu, Notice, NumberField, Pad, PageHeader, Radios, Row, Search, Select, Sheet, Slider, Switch, TextArea, textLink, Tip, Waiting } from "@/ui/kit";
 import { ChatJob, queueChat, useChatChoice } from "./chat-app";
 import { EVERYDAY, useApp, type Set, spends } from "./app";
-import { isBuiltIn, useSets } from "./sets";
+import { isBuiltIn, saveSet, useSets } from "./sets";
 import { BasedOn, CustomerNotes } from "./visitors-notes";
 import { ComeBack, TrafficSheet, type Late } from "./people-traffic";
 import { useNoteFiles } from "@/lib/notes";
@@ -37,15 +37,12 @@ const blank = (): Persona => ({
 
 export function Visitors() {
   const { team, role } = useApp(), { sets, loaded: ready } = useSets(), loaded = ready && spends(role), asked = useSearchParams().get("set");
-  const [chosen, setChosen] = useState(asked ?? EVERYDAY), [find, setFind] = useState(""), [editing, setEditing] = useState<Persona | null>(null), [writing, setWriting] = useState(false), [making, setMaking] = useState(false), [matching, setMatching] = useState(false), [late, setLate] = useState<Late | null>(null), [asks, setAsks] = useState<"delete" | null>(null);
+  const [chosen, setChosen] = useState(asked ?? EVERYDAY), [find, setFind] = useState(""), [editing, setEditing] = useState<Persona | null>(null), [writing, setWriting] = useState(false), [making, setMaking] = useState(false), [matching, setMatching] = useState(false), [late, setLate] = useState<Late | null>(null), [asks, setAsks] = useState<"delete" | null>(null), [gone, setGone] = useState<Persona | null>(null);
   const { error, act } = useAct(), set = sets.find((s) => s.id === chosen) ?? sets[0]!;
   const shown = useMemo(() => { const q = find.trim().toLowerCase(); return set.people.filter((p) => !q || `${p.name} ${summary(p)} ${p.language} ${title("need", p.need)} ${title("device", p.device)}`.toLowerCase().includes(q)); }, [set, find]);
   /** Saves a group. Leave out what doesn't change; people null deletes the group, or restores a built-in one. */
-  const save = (s: Set, change: { name?: string; about?: string; people?: Persona[] | null; hidden?: boolean }) => act(async () => {
-    await call("people.save", { team, id: s.id, name: change.name ?? s.name, ...(change.about === undefined ? {} : { about: change.about }), people: change.people === undefined ? s.people : change.people, ...(change.hidden ? { hidden: true } : {}) });
-    refresh("runs.sets");
-  });
-  const put = (p: Persona) => save(set, { people: set.people.some((x) => x.id === p.id) ? set.people.map((x) => (x.id === p.id ? p : x)) : [...set.people, p] });
+  const save = (s: Set, change: Parameters<typeof saveSet>[2]) => act(() => saveSet(team, s.id, change));
+  const put = (p: Persona) => save(set, { people: (now) => (now.some((x) => x.id === p.id) ? now.map((x) => (x.id === p.id ? p : x)) : [...now, p]) });
   return (
     <>
       <PageHeader width="max-w-[1180px]" title="People" subtitle={`${plural(set.people.length, "person", "people")} in ${set.name}`}>
@@ -65,7 +62,7 @@ export function Visitors() {
       <div className="pt-1">
         {error && <div className="pb-3"><Notice text={error} /></div>}
         {late && <div className="pb-3"><Notice tone={late.tone} text={late.text}><IconButton name="xmark" kind="ghost" title="Close" className="!h-6 !w-6" onClick={() => setLate(null)} /></Notice></div>}
-        {!set.people.length ? <Empty icon="users" title="Nobody in this group yet" text="Let Claude create people from the description, or add them one by one."><Button kind="primary" icon="sparkles" onClick={() => setWriting(true)}>Create people</Button><Button icon="plus" onClick={() => setEditing(blank())}>Add a person</Button></Empty>
+        {!set.people.length ? <Empty icon="users" title="Nobody in this group yet" text={spends(role) ? "Let Claude create people from the description, or add them one by one." : undefined}>{loaded && <><Button kind="primary" icon="sparkles" onClick={() => setWriting(true)}>Create people</Button><Button icon="plus" onClick={() => setEditing(blank())}>Add a person</Button></>}</Empty>
           : !shown.length && <Empty icon="magnifying-glass" title={`No one matches “${find}”`}><Button onClick={() => setFind("")}>Clear search</Button></Empty>}
         {!find.trim() && set.people.length > 1 && <Differences people={set.people} />}
         <ul className="grid grid-cols-[repeat(auto-fill,minmax(250px,1fr))] gap-3">
@@ -76,16 +73,17 @@ export function Visitors() {
                 <span className="line-clamp-3 min-h-[57px] text-fg-2">{p.temperament}</span>
                 <span className="flex gap-3 text-meta text-fg-2"><span className="flex items-center gap-1.5"><Icon name={p.device === "desktop" ? "laptop" : "mobile"} size={12} />{title("device", p.device)}</span>{p.need !== "none" && <span className="flex items-center gap-1.5 truncate"><Icon name="universal-access" size={12} />{title("need", p.need)}</span>}</span>
               </button>
-              <div className="absolute right-2.5 top-3.5"><Menu trigger={<button type="button" aria-label={`More for ${p.name}`} className="grid size-7 place-items-center rounded-chip text-fg-3 hover:bg-hover hover:text-fg"><Icon name="ellipsis" size={14} /></button>} items={[{ title: "Edit…", onClick: () => setEditing(p) }, { title: "Delete", danger: true, disabled: !loaded, onClick: () => void save(set, { people: set.people.filter((x) => x.id !== p.id) }) }]} /></div>
+              <div className="absolute right-2.5 top-3.5"><Menu trigger={<button type="button" aria-label={`More for ${p.name}`} className="grid size-7 place-items-center rounded-chip text-fg-3 hover:bg-hover hover:text-fg"><Icon name="ellipsis" size={14} /></button>} items={[{ title: loaded ? "Edit…" : "Open", onClick: () => setEditing(p) }, { title: "Delete…", danger: true, disabled: !loaded, onClick: () => setGone(p) }]} /></div>
             </li>
           ))}
         </ul>
       </div>
       </div></div>
-      {editing && <Editor person={editing} others={set.people.filter((p) => p.id !== editing.id).flatMap((p) => p.face ?? [])} isNew={!set.people.some((p) => p.id === editing.id)} onClose={() => setEditing(null)} onSave={async (p) => { if (await put(p)) setEditing(null); }} />}
+      {editing && <Editor person={editing} others={set.people.filter((p) => p.id !== editing.id).flatMap((p) => p.face ?? [])} canSave={loaded} isNew={!set.people.some((p) => p.id === editing.id)} onClose={() => setEditing(null)} onSave={async (p) => { if (await put(p)) setEditing(null); }} />}
       {writing && <Write set={set} onClose={() => setWriting(false)} onDone={(id) => { setWriting(false); setChosen(id); }} />}
       {matching && <TrafficSheet sets={sets} from={set.id} onLate={setLate} onClose={() => setMatching(false)} onDone={(id) => { setMatching(false); setFind(""); setChosen(id); }} />}
       {making && <NewGroup from={set} onClose={() => setMaking(false)} onDone={(id) => { setMaking(false); setFind(""); setChosen(id); }} />}
+      <Confirm open={gone !== null} title={`Delete ${gone?.name ?? "this person"}?`} text={`They leave ${set.name} for the whole team. Reports keep them.`} actions={[{ title: "Delete", danger: true, onClick: () => { const id = gone!.id; void save(set, { people: (now) => now.filter((x) => x.id !== id) }); } }]} onClose={() => setGone(null)} />
       <Confirm open={asks === "delete"} title={`Delete “${set.name}”?`} text="The whole team loses this group. Reports keep the people they were made with." actions={[{ title: "Delete", danger: true, onClick: () => { setChosen(sets.find((s) => s.id !== set.id)!.id); void save(set, isBuiltIn(set.id) ? { people: [], hidden: true } : { people: null }); } }]} onClose={() => setAsks(null)} />
     </>
   );
@@ -145,7 +143,7 @@ export function WorkAndMedia({ p, set }: { p: Persona; set: (part: Partial<Perso
   );
 }
 
-function Editor({ person, others, isNew, onClose, onSave }: { person: Persona; others: string[]; isNew: boolean; onClose: () => void; onSave: (p: Persona) => Promise<void> }) {
+function Editor({ person, others, isNew, canSave, onClose, onSave }: { person: Persona; others: string[]; isNew: boolean; /** Viewers may look, not change. */ canSave: boolean; onClose: () => void; onSave: (p: Persona) => Promise<void> }) {
   const [draft, setP] = useState(person), [skip, setSkip] = useState(0), [busy, setBusy] = useState(false), set = (part: Partial<Persona>) => setP({ ...p, ...part });
   // The picture stays the same until their age, gender or country changes, or another one is asked for.
   const p = useMemo(() => {
@@ -155,8 +153,8 @@ function Editor({ person, others, isNew, onClose, onSave }: { person: Persona; o
   const words = (label: string, key: "name" | "occupation" | "country" | "language" | "gender", placeholder?: string) => <Row title={label}><Field label={label} value={p[key]} placeholder={placeholder} maxLength={key === "gender" ? 40 : 80} onChange={(v) => set({ [key]: v })} className="!w-70" /></Row>;
   const help = title("simulation", p.need);
   return (
-    <Sheet open title={isNew ? "Add a person" : `Edit ${person.name}`} width="max-w-[600px]" onClose={onClose} onSubmit={() => { setBusy(true); void onSave({ ...p, name: p.name.trim(), occupation: p.occupation.trim(), country: p.country.trim(), ...(p.work ? { work: { ...p.work, industry: p.work.industry.trim() } } : {}) }).finally(() => setBusy(false)); }}
-      footer={<><Button onClick={onClose}>Cancel</Button><Button kind="primary" type="submit" disabled={busy || [p.name, p.occupation, p.country, ...(p.work ? [p.work.industry] : [])].some((v) => !v.trim())}>{isNew ? "Add a person" : "Save"}</Button></>}>
+    <Sheet open title={isNew ? "Add a person" : canSave ? `Edit ${person.name}` : person.name} width="max-w-[600px]" onClose={onClose} onSubmit={() => { if (!canSave) return; setBusy(true); void onSave({ ...p, name: p.name.trim(), occupation: p.occupation.trim(), country: p.country.trim(), ...(p.work ? { work: { ...p.work, industry: p.work.industry.trim() } } : {}) }).finally(() => setBusy(false)); }}
+      footer={!canSave ? <><span className="mr-auto text-meta text-fg-2">Viewers can’t change people.</span><Button onClick={onClose}>Close</Button></> : <><Button onClick={onClose}>Cancel</Button><Button kind="primary" type="submit" disabled={busy || [p.name, p.occupation, p.country, ...(p.work ? [p.work.industry] : [])].some((v) => !v.trim())}>{isNew ? "Add a person" : "Save"}</Button></>}>
       <div className="flex flex-col gap-6">
         <div className="flex items-center gap-3.5"><Badge person={p} size={88} /><div className="flex flex-col items-start gap-2"><p className="text-meta text-fg-2">Made by AI. Only for your reports: Claude never sees it.</p><Button onClick={() => setSkip(skip + 1)}>Another picture</Button></div></div>
         <Card title="Who they are" note={p.need !== "none" && help}>
@@ -197,7 +195,7 @@ function Count({ value, onChange, most, disabled }: { value: number; onChange: (
 /** Claude writes more people into the group on screen. */
 function Write({ set, onClose, onDone, type }: { set: Set; onClose: () => void; onDone: (group: string) => void; /** The type of test the people are for, from a flow that knows it. */ type?: SubjectType }) {
   const { team } = useApp(), room = 50 - set.people.length, [where, setWhere] = useState<"here" | "new">(room > 0 ? "here" : "new"), [name, setName] = useState("");
-  const most = where === "here" ? room : 50, [audience, setAudience] = useState(set.about), [count, setCount] = useState(Math.min(10, room > 0 ? room : 10)), { busy, error, act } = useAct(), work = useRef<AbortController | null>(null);
+  const most = where === "here" ? room : 50, [audience, setAudience] = useState(set.about), [count, setCount] = useState(Math.min(10, room > 0 ? room : 10)), { busy, error, setError, act } = useAct(), work = useRef<AbortController | null>(null);
   const [fromCustomers, setFromCustomers] = useState(false), [pasted, setPasted] = useState(""), notes = useNoteFiles(team);
   // Notes count once they are all uploaded. With notes, the description may stay empty.
   const noted = fromCustomers && (pasted.trim().length > 0 || notes.files().length > 0), notesReady = !fromCustomers || notes.ready();
@@ -212,7 +210,8 @@ function Write({ set, onClose, onDone, type }: { set: Set; onClose: () => void; 
     const id = where === "here" ? set.id : crypto.randomUUID();
     // A new group from notes alone has no description yet: Claude writes one from its people, as New group does.
     const about = cut(audience.trim(), 200) || (where === "new" && people.length ? await call("people.describe", { team, people, ...forTest(type, where) }, stop.signal).catch(() => "") : "");
-    await call("people.save", where === "here" ? { team, id, name: set.name, people: [...set.people, ...people], traffic: "", ...(basedOn ? { basedOn } : {}) } : { team, id, name: name.trim(), about, people, ...(basedOn ? { basedOn } : {}) });
+    if (where === "here") await saveSet(team, id, { people: (now) => [...now, ...people].slice(0, 50), traffic: "", ...(basedOn ? { basedOn } : {}) });
+    else await call("people.save", { team, id, name: name.trim(), about, people, ...(basedOn ? { basedOn } : {}) });
     refresh("runs.sets", "credits.balance");
     onDone(id);
   });
@@ -235,7 +234,7 @@ function Write({ set, onClose, onDone, type }: { set: Set; onClose: () => void; 
         </div>
         <Count value={n} onChange={setCount} most={most} disabled={busy} />
         {picker && !job && <div className="flex items-center justify-between gap-3"><span className="font-medium">Done by</span>{picker}</div>}
-        {job && <ChatJob uuid={job} done={(j) => { if (j.status !== "done") return; refresh("runs.sets"); onDone((JSON.parse(j.result ?? "{}") as { set?: string }).set ?? set.id); }} />}
+        {job && <ChatJob uuid={job} done={(j) => { if (j.status !== "done") { setJob(null); setError(j.status === "cancelled" ? "Cancelled. Nobody was added." : j.error ?? "The chat app couldn’t create them."); return; } refresh("runs.sets"); onDone((JSON.parse(j.result ?? "{}") as { set?: string }).set ?? set.id); }} />}
         {error && <Notice text={error} />}
         {busy && <Waiting now text={noted ? `Claude is reading your notes and creating ${plural(n, "person", "people")}. This can take a minute.` : `Claude is creating ${plural(n, "person", "people")}. This can take a minute.`} />}
       </div>
@@ -319,13 +318,13 @@ export function Glance({ set }: { set: Set }) {
   const p = set.people, ages = p.map((x) => x.age), phones = p.filter((x) => x.device === "phone").length, countries = new Set(p.map((x) => x.country)).size, needs = p.filter((x) => x.need !== "none").length;
   const facts = p.length ? [plural(p.length, "person", "people"), `aged ${Math.min(...ages)} to ${Math.max(...ages)}`, plural(countries, "country", "countries"), `${phones} on phones, ${p.length - phones} on computers`, ...(needs ? [`${needs} with an access need`] : [])] : ["Nobody in this group yet"];
   return (
-    <div className="flex items-start gap-3 py-3">
+    <div className="flex flex-wrap items-start gap-x-3 gap-y-2 py-3 sm:flex-nowrap">
       <span className="flex shrink-0 pt-0.5">{p.slice(0, 5).map((x, n) => <span key={x.id} className={cx("rounded-full ring-2 ring-surface", n > 0 && "-ml-2")}><Badge person={x} size={28} /></span>)}</span>
-      <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+      <div className="order-last flex min-w-0 basis-full flex-col sm:order-none sm:flex-1 sm:basis-0 gap-0.5">
         <span className="text-meta text-fg-2">{facts.join(" · ")}</span>
         {set.about && <p className="text-fg">{set.about}</p>}
       </div>
-      <Link href={`/app/visitors?set=${encodeURIComponent(set.id)}`} className={cx(textLink, "shrink-0 pt-0.5 text-meta")}>See people</Link>
+      <Link href={`/app/visitors?set=${encodeURIComponent(set.id)}`} className={cx(textLink, "ml-auto shrink-0 pt-0.5 text-meta")}>See people</Link>
     </div>
   );
 }

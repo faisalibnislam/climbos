@@ -33,6 +33,7 @@ async function within<R>(run: () => Promise<R>): Promise<R> {
 }
 async function join(t: T): Promise<Who & { user: Id<"users"> }> {
   const hash = await sha256("ann"), { createTeam } = await import("../convex/teams");
+  process.env.STAFF_EMAILS = "owner@x.test,ann@x.test";
   return await t.run(async (c) => {
     const user = await c.db.insert("users", { email: "ann@x.test", name: "Ann", staff: true, recovery: [], createdAt: 1 });
     await c.db.insert("sessions", { hash, user, stage: "full", client: "web", device: "T", createdAt: 1, seenAt: 1, expiresAt: NOW * 2 });

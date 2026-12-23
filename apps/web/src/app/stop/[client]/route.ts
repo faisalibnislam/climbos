@@ -9,13 +9,16 @@ type Params = { params: Promise<{ client: string }> };
 const find = async (params: Params["params"]) => { const { client } = await params; return /^[\w-]{20,64}$/.test(client) ? { client, mailing: await cloud("folders.mailing", { client }) } : { client: "", mailing: null }; };
 const gone = () => page("<h1>This link isn’t in use any more</h1><p>You won’t get reports from it.</p>", 404), over = (from: string) => page(`<h1>You won’t get these emails any more</h1><p>${e(from)} can still send you a link to a report.</p>`);
 
-export async function GET(_: Request, { params }: Params) {
+/** climbOS's own trouble: say so, or the person thinks the emails have stopped. */
+const orLater = (work: Promise<Response>) => work.catch((e: unknown) => { console.error("stop emails", e instanceof Error ? e.message : e); return page("<h1>This page can’t be loaded right now</h1><p>Nothing has changed. Try again in a minute.</p>", 503); });
+
+export const GET = (_: Request, { params }: Params) => orLater((async () => {
   const { mailing } = await find(params);
   return !mailing ? gone() : mailing.stopped ? over(mailing.from) : page(`<h1>Stop emailed reports?</h1><p>${e(mailing.from)} sends you website reports by email.</p><form method=post><button>Stop these emails</button></form>`);
-}
-export async function POST(_: Request, { params }: Params) {
+})());
+export const POST = (_: Request, { params }: Params) => orLater((async () => {
   const { client, mailing } = await find(params);
   if (!mailing) return gone();
   await cloud("folders.stopMail", { client });
   return over(mailing.from);
-}
+})());

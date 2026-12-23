@@ -121,7 +121,10 @@ async function main() {
     await shot(name);
   };
 
-  await visit("New test", "/app", () => page.getByRole("radio", { name: /^Social post/ }));
+  // The common types come first. The rest, such as a social post, open with one button.
+  const rest = () => page.getByRole("button", { name: /^Show all \d+ types$/ });
+  await visit("New test", "/app", rest);
+  await rest().click();
   const upload = async (type, file) => {
     await page.getByRole("radio", { name: new RegExp(`^${type}`) }).click();
     await page.locator('input[type="file"]').first().setInputFiles(file);

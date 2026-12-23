@@ -120,7 +120,8 @@ export function Player({ frames, autoPlay, name, onFrame }: { frames: Frame[]; a
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
   }, [playing, frames, glide, recording, n, onFrame]);
-  useEffect(() => () => recorder.current?.stop(), []);
+  // Leaving the page ends the recording and throws it away: half a video nobody asked for shouldn’t download.
+  useEffect(() => () => { const r = recorder.current; if (r) { r.ondataavailable = r.onstop = null; r.stop(); } }, []);
 
   const play = () => { if (n >= frames.length - 1 && !playing) show(0); else clock.current = { start: performance.now(), n }; setPlaying(!playing); };
   const record = () => {

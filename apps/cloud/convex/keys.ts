@@ -3,7 +3,7 @@ import { v } from "convex/values";
 import type { Doc } from "./_generated/dataModel";
 import { internalMutation, internalQuery, type MutationCtx, type QueryCtx } from "./_generated/server";
 import { caller, limit, member, membership, note, person, proved, atLeast } from "./access";
-import { DAY, fail, HOUR, MINUTE, randomToken, same, sha256, text } from "./lib";
+import { DAY, fail, HOUR, MINUTE, netOf, randomToken, same, sha256, text } from "./lib";
 import { scope } from "./schema";
 
 export const create = internalMutation({
@@ -79,7 +79,7 @@ function redirectOk(value: string) {
 export const register = internalMutation({
   args: { name: v.string(), redirects: v.array(v.string()), ip: v.string() },
   handler: async (ctx, args) => {
-    await limit(ctx, `register:${args.ip}`, 20, HOUR);
+    await limit(ctx, `register:${netOf(args.ip)}`, 20, HOUR);
     if (!args.redirects.length || args.redirects.length > 10 || !args.redirects.every((r) => r.length < 500 && redirectOk(r))) fail("invalid_redirect_uri", "Use https or loopback redirect addresses.");
     const client = `cos_app_${randomToken(16)}`;
     await ctx.db.insert("oauthClients", { client, name: args.name.trim().slice(0, 60) || "An app", redirects: args.redirects, createdAt: Date.now() });

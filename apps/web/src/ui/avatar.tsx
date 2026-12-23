@@ -22,7 +22,7 @@ export function Avatar({ name, picture, size = "md", className }: { name: string
 export function TeamAvatar({ name, logo, size = "md", className }: { name: string; logo?: string | null; size?: AvatarSize; className?: string }) {
   const [broken, setBroken] = useState<string | null>(null), shown = logo && broken !== logo ? logo : null;
   return (
-    <span aria-hidden className={cx("grid shrink-0 place-items-center overflow-hidden rounded-control font-semibold", shown ? "border border-line-2 bg-white p-0.5" : "bg-sage text-white", SIZES[size], className)}>
+    <span aria-hidden className={cx("grid shrink-0 place-items-center overflow-hidden rounded-control font-semibold", shown ? "border border-line-2 bg-white p-0.5" : "bg-sage text-surface", SIZES[size], className)}>
       {/* eslint-disable-next-line @next/next/no-img-element */}
       {shown ? <img src={shown} alt="" className="max-h-full max-w-full object-contain" onError={() => setBroken(shown)} /> : initials(name) || "?"}
     </span>

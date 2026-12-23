@@ -32,7 +32,7 @@ function TwoWay({ run, kinds, named }: { run: Run; kinds: GroupKind[]; named?: s
         <div className="overflow-x-auto rounded-card border border-line-2 p-4">
           <table className="w-full tabular-nums">
             <thead><tr><th className={cx(head, "text-left")}>{name(rows)}</th>{c.columns.map((col) => <th key={col} className={cx(head, "pl-4.5 text-right")}>{col}</th>)}</tr></thead>
-            <tbody>{c.rows.map((r) => <tr key={r} className="[&>td]:pt-2"><td className="pr-3">{r}</td>{c.columns.map((col) => { const t = c.cells.get(cellKey(r, col))!; return <td key={col} className={cx("pl-4.5 text-right", t.count < FEW && "text-fg-3")}>{t.count ? <>{t.count}<span className="text-fg-2"> · {t.friction} left</span></> : "–"}</td>; })}</tr>)}</tbody>
+            <tbody>{c.rows.map((r) => <tr key={r} className="[&>td]:pt-2"><td className="pr-3">{r}</td>{c.columns.map((col) => { const t = c.cells.get(cellKey(r, col))!; return <td key={col} className={cx("pl-4.5 text-right", t.count < FEW && "text-fg-2")}>{t.count ? <>{t.count}<span className="text-fg-2"> · {t.friction} left</span></> : "–"}</td>; })}</tr>)}</tbody>
           </table>
         </div>
       )}

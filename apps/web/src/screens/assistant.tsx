@@ -37,26 +37,34 @@ function Chat() {
     addEventListener("keydown", key); return () => removeEventListener("keydown", key);
   }, [open]);
 
+  const alive = useRef(true);
+  useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
   const after = (s: Said) => {
+    if (!alive.current) return; // they changed team meanwhile
     setChat(s); localStorage.setItem(keptKey, s.id); refresh("chats.list", "runs.list", "runs.sets", "credits.balance", "teams.get");
     if (s.go && s.go !== path) router.push(s.go);
   };
-  const run = async (what: string, work: () => Promise<Said>) => {
+  /** Whether it worked. What went wrong shows in the chat. */
+  const doing = async (what: string, work: () => Promise<void>) => {
     setBusy(what); setError(null);
-    try { after(await work()); } catch (e) { if (!(e instanceof Problem && e.code === "cancelled")) setError(e instanceof Error ? e.message : "That didn’t work."); }
+    try { await work(); return true; } catch (e) { if (!(e instanceof Problem && e.code === "cancelled")) setError(e instanceof Error ? e.message : "That didn’t work."); return false; }
     finally { setBusy(null); }
   };
+  const run = (what: string, work: () => Promise<Said>) => doing(what, async () => after(await work()));
   /** With a chat app chosen, it takes Claude's turn: the chat waits for its job, then opens again with the answer. */
-  const handOff = (what: string, a: { text?: string; yes?: boolean }) => { if (!byChat) return false; void (async () => {
-    setBusy(what); setError(null);
-    try { const r = await call("chat.assistant", { team, app: byChat, id: chat?.id ?? null, ...a, page: path, ...macSays(macInfo) }); if (r.said) after(r.said); else { localStorage.setItem(keptKey, r.id); setJob({ uuid: r.job!, chat: r.id }); void call("assistant.open", { team, id: r.id }).then(setChat, () => {}); } }
-    catch (e) { if (!(e instanceof Problem && e.code === "cancelled")) setError(e instanceof Error ? e.message : "That didn’t work."); }
-    finally { setBusy(null); }
-  })(); return true; };
-  const send = (words: string) => { const t = words.trim(); if (!t || busy || job) return; setText(""); if (handOff("Handing it over", { text: t })) return; void run("Thinking", () => call("assistant.say", { team, id: chat?.id ?? null, text: t, page: path })); };
-  const decide = (yes: boolean) => chat && !job && !handOff(yes ? "Handing it over" : "Thinking", { yes }) && void run(yes ? "Doing it" : "Thinking", () => call("assistant.decide", { team, id: chat.id, yes, page: path }));
+  const handOff = (what: string, app: string, a: { text?: string; yes?: boolean }) => doing(what, async () => {
+    const r = await call("chat.assistant", { team, app, id: chat?.id ?? null, ...a, page: path, ...macSays(macInfo) }); if (r.said) after(r.said); else { localStorage.setItem(keptKey, r.id); setJob({ uuid: r.job!, chat: r.id }); void call("assistant.open", { team, id: r.id }).then(setChat, () => {}); }
+  });
+  const send = async (words: string) => {
+    const t = words.trim(); if (!t || busy || job) return;
+    setText("");
+    const sent = await (byChat ? handOff("Handing it over", byChat, { text: t }) : run("Thinking", () => call("assistant.say", { team, id: chat?.id ?? null, text: t, page: path })));
+    if (!sent) setText((now) => now || t); // so they needn't type it again
+  };
+  const decide = (yes: boolean) => chat && !job && void (byChat ? handOff(yes ? "Handing it over" : "Thinking", byChat, { yes }) : run(yes ? "Doing it" : "Thinking", () => call("assistant.decide", { team, id: chat.id, yes, page: path })));
   const fresh = () => { setChat(null); setError(null); localStorage.removeItem(keptKey); box.current?.focus(); };
-  const pending = chat?.pending, typed = text.trim().length > 0;
+  const drop = (id: Said["id"]) => void doing("Deleting the chat", async () => { await call("chats.remove", { team, id }); fresh(); refresh("chats.list"); });
+  const pending = chat?.pending, typed = text.trim().length > 0, taken = Boolean(busy) || job !== null;
 
   return (
     <>
@@ -65,19 +73,19 @@ function Chat() {
         <section aria-label="Assistant" className="fixed right-5 bottom-5 z-20 flex h-[min(620px,calc(100dvh-40px))] w-[min(400px,calc(100vw-40px))] flex-col overflow-hidden rounded-panel border border-line bg-surface shadow-xl">
           <header className="flex h-12 shrink-0 items-center gap-1 border-b border-line-2 pr-2 pl-4">
             <span className="flex min-w-0 flex-1 items-center gap-2 font-medium"><Icon name="sparkles" size={13} /><span className="truncate">{chat?.title || "Assistant"}</span></span>
-            <Menu wide trigger={<IconButton name="clock" title="Past chats" kind="ghost" />} items={[
+            <Menu wide trigger={<IconButton name="clock" title="Past chats" kind="ghost" disabled={taken} />} items={[
               ...(chats ?? []).map((c) => ({ title: `${c.title} · ${day(c.updatedAt)}`, on: c.id === chat?.id, onClick: () => void run("Opening the chat", () => call("assistant.open", { team, id: c.id })) })),
               ...(chats?.length ? [] : [{ title: "No past chats yet", onClick: () => {} }]),
-              ...(chat ? [{ title: "Delete this chat", danger: true, onClick: () => void call("chats.remove", { team, id: chat.id }).then(() => { fresh(); refresh("chats.list"); }) }] : []),
+              ...(chat ? [{ title: "Delete this chat", danger: true, onClick: () => drop(chat.id) }] : []),
             ]} />
-            <IconButton name="plus" title="New chat" kind="ghost" onClick={fresh} />
+            <IconButton name="plus" title="New chat" kind="ghost" disabled={taken} onClick={fresh} />
             <IconButton name="xmark" title="Close" kind="ghost" onClick={() => setOpen(false)} />
           </header>
           <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4">
             {!chat?.view.length && !busy && (
               <div className="flex flex-1 flex-col justify-end gap-3">
                 <p className="text-fg-2">Ask anything about climbOS or your tests, or tell me what to do. I’ll ask before anything that spends credit, sends, shares or deletes.</p>
-                <div className="flex flex-wrap gap-2">{STARTERS.map((s) => <Button key={s} onClick={() => send(s)}>{s}</Button>)}</div>
+                <div className="flex flex-wrap gap-2">{STARTERS.map((s) => <Button key={s} onClick={() => void send(s)}>{s}</Button>)}</div>
               </div>
             )}
             {chat?.view.map((m, i) => m.role === "user"
@@ -89,7 +97,7 @@ function Chat() {
             {pending?.kind === "ask" && !busy && (
               <div className="flex flex-col gap-2 rounded-card border border-line-2 p-3">
                 <p className="font-medium">{pending.question}</p>
-                <div className="flex flex-wrap gap-2">{pending.options.map((o, k) => <Button key={o} kind={k === 0 ? "primary" : "secondary"} onClick={() => send(o)}>{o}</Button>)}</div>
+                <div className="flex flex-wrap gap-2">{pending.options.map((o, k) => <Button key={o} kind={k === 0 ? "primary" : "secondary"} onClick={() => void send(o)}>{o}</Button>)}</div>
                 <p className="text-meta text-fg-2">Or write your own answer below.</p>
               </div>
             )}
@@ -106,11 +114,11 @@ function Chat() {
             <div ref={end} />
           </div>
           {picker && <div className="flex shrink-0 items-center justify-between gap-2 border-t border-line-2 px-3 pt-2.5 pb-0.5 text-meta text-fg-2">Done by{picker}</div>}
-          <form className="flex shrink-0 items-end gap-2 border-t border-line-2 p-3" onSubmit={(e) => { e.preventDefault(); send(text); }}>
+          <form className="flex shrink-0 items-end gap-2 border-t border-line-2 p-3" onSubmit={(e) => { e.preventDefault(); void send(text); }}>
             <textarea ref={box} aria-label="Message" rows={1} maxLength={4000} value={text} placeholder={pending?.kind === "ask" ? "Your answer" : "Ask or tell climbOS what to do"} onChange={(e) => setText(e.target.value)}
-              onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send(text); } }}
+              onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); void send(text); } }}
               className="max-h-32 min-h-8 flex-1 resize-none rounded-control border border-line bg-surface px-2.5 py-1.5 outline-offset-0 [field-sizing:content] placeholder:text-fg-3" />
-            <IconButton name="arrow-right" title="Send" kind={typed ? "primary" : "secondary"} type="submit" disabled={!typed || Boolean(busy) || job !== null} className={cx(!typed && "opacity-60")} />
+            <IconButton name="arrow-right" title="Send" kind={typed ? "primary" : "secondary"} type="submit" disabled={!typed || taken} className={cx(!typed && "opacity-60")} />
           </form>
         </section>
       )}

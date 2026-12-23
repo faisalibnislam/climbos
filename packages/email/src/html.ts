@@ -24,8 +24,23 @@ function hiddenStyle(style: string): boolean {
   if (!style) return false;
   const d = styleOf(style);
   return d.display === "none" || d.visibility === "hidden" || d["mso-hide"] === "all" ||
-    (zero(d["max-height"]) && d.overflow === "hidden") || zero(d["font-size"]) || zero(d["line-height"]) ||
+    (zero(d["max-height"]) && d.overflow === "hidden") ||
     noOpacity(d.opacity) || (zero(d.width) && zero(d.height));
+}
+
+/**
+ * Whether text here has no size, from the font size or the line height. Children take both over, but one that sets its own size shows again, as in emails made with
+ * MJML: those wrap every block in `font-size:0`. A size in em or % of nothing is still nothing.
+ */
+type Size = { font: boolean; line: boolean };
+function sizeOf(style: string, above: Size): Size {
+  if (!style) return above;
+  const d = styleOf(style), font = d["font-size"], line = d["line-height"], both = d.font;
+  const own = (v: string, was: boolean) => (zero(v) ? true : /^(?:inherit|unset|var\()|^[\d.]+(?:em|%)/.test(v) ? was : false);
+  return {
+    font: font !== undefined ? own(font, above.font) : both && /(?:^|\s)[\d.]*[1-9][\d.]*(?:px|pt|rem)\b/.test(both) ? false : above.font,
+    line: line !== undefined ? (zero(line) ? true : /^(?:inherit|unset|var\()/.test(line) ? above.line : false) : both ? false : above.line,
+  };
 }
 
 const squash = (s: string) => s.replace(/\s+/g, " ").trim();
@@ -33,24 +48,23 @@ const hidden = (attrs: Record<string, string>) => "hidden" in attrs || hiddenSty
 
 // One walk over the HTML. `onText` gets visible text; hidden text goes to `onHidden`.
 function walk(html: string, h: { onText?: (t: string) => void; onHidden?: (t: string) => void; open?: (tag: string, a: Record<string, string>) => void; close?: (tag: string) => void }) {
-  const stack: { skip: boolean; hide: boolean }[] = [];
+  const stack: { skip: boolean; hide: boolean; /** Hidden whatever is set further in. */ gone: boolean; size: Size }[] = [];
   let skipN = 0;
-  let hideN = 0;
+  const out = { skip: false, hide: false, gone: false, size: { font: false, line: false } };
   let hiddenBuf = "";
   let hiddenDone = false;
   const p = new Parser({
     onopentag(tag, a) {
       const skip = SKIP.has(tag);
-      const hide = !skip && hidden(a);
-      stack.push({ skip, hide });
+      const above = stack.at(-1) ?? out, size = sizeOf(a.style ?? "", above.size), gone = above.gone || (!skip && hidden(a)), hide = gone || size.font || size.line;
+      stack.push({ skip, hide, gone, size });
       if (skip) skipN++;
-      if (hide) hideN++;
-      if (!skipN && !hideN && BLOCK.has(tag)) h.onText?.(" ");
+      if (!skipN && !hide && BLOCK.has(tag)) h.onText?.(" ");
       if (!skipN) h.open?.(tag, a);
     },
     ontext(t) {
       if (skipN) return;
-      if (hideN) hiddenBuf += t;
+      if (stack.at(-1)?.hide) hiddenBuf += t;
       else h.onText?.(t);
     },
     onclosetag(tag) {
@@ -58,15 +72,15 @@ function walk(html: string, h: { onText?: (t: string) => void; onHidden?: (t: st
       if (!top) return;
       if (!top.skip && !skipN) h.close?.(tag);
       if (top.skip) skipN--;
-      if (top.hide) {
-        hideN--;
-        if (!hideN && !hiddenDone && squash(hiddenBuf)) {
+      const hide = (stack.at(-1) ?? out).hide;
+      if (top.hide && !hide) {
+        if (!hiddenDone && squash(hiddenBuf)) {
           hiddenDone = true;
           h.onHidden?.(squash(hiddenBuf));
         }
-        if (!hideN) hiddenBuf = "";
+        hiddenBuf = "";
       }
-      if (!skipN && !hideN && BLOCK.has(tag)) h.onText?.(" ");
+      if (!skipN && !hide && BLOCK.has(tag)) h.onText?.(" ");
     },
   }, { decodeEntities: true });
   p.write(html);

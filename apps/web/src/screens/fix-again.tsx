@@ -104,7 +104,7 @@ function Line({ label, value, most, onChange }: { label: string; value: string; 
   const left = most - charCount(oneLine(value));
   return (
     <label className="flex flex-col gap-1.5">
-      <span className="flex items-baseline justify-between gap-3"><span className="font-medium">{label}</span><span className={`text-meta tabular-nums ${left < 0 ? "text-red" : "text-fg-3"}`}>{left}</span></span>
+      <span className="flex items-baseline justify-between gap-3"><span className="font-medium">{label}</span><span className={`text-meta tabular-nums ${left < 0 ? "text-red" : "text-fg-2"}`}>{left}</span></span>
       <Field label={label} value={value} onChange={onChange} />
     </label>
   );

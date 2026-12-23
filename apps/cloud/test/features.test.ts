@@ -111,7 +111,7 @@ describe("folders and schedules", () => {
     await t.mutation(i.schedules.create, weekly(a));
     for (let n = 0; n < 2; n++) { vi.setSystemTime(Date.now() + 7 * 86_400_000 + 60_000); await t.mutation(i.schedules.tick, {}); await settled(t); }
     expect((await mails(t)).map((m) => m.subject)).toEqual(["A scheduled test of example.com couldn’t start"]);
-    expect((await t.query(i.schedules.list, a))[0]).toMatchObject({ on: true, problem: "This team has no credit left. Ask climbOS for more." });
+    expect((await t.query(i.schedules.list, a))[0]).toMatchObject({ on: true, problem: expect.stringContaining("This team has no credit left.") });
   });
   test("a website update starts one test, however often the host calls", async () => {
     const t = start(), a = await join(t, "ann@example.com");

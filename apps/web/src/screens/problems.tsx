@@ -100,17 +100,18 @@ function One({ p }: { p: Problem }) {
 }
 
 export function Problems() {
-  const { team } = useApp(), { data, error } = useData("problems.list", { team }, 20_000), { data: t } = useData("teams.get", { team }), [state, setState] = useState<"open" | "fixed">("open"), [host, setHost] = useState(""), [whose, setWhose] = useState<"" | "mine" | "nobody">("");
+  const { team, role } = useApp(), { data, error } = useData("problems.list", { team }, 20_000), { data: t } = useData("teams.get", { team }), [state, setState] = useState<"open" | "fixed">("open"), [host, setHost] = useState(""), [whose, setWhose] = useState<"" | "mine" | "nobody">("");
   const me = t?.people.find((x) => x.you)?.id, owned = (p: Problem) => (whose === "mine" ? p.owner === me : whose === "nobody" ? p.owner === null : true);
-  const count = (s: string) => (data ?? []).filter((p) => p.state === s).length, hosts = [...new Set((data ?? []).map((p) => p.host))].sort(), shown = (data ?? []).filter((p) => p.state === state && (!hosts.includes(host) || p.host === host) && owned(p));
+  const count = (s: string) => (data ?? []).filter((p) => p.state === s).length, hosts = [...new Set((data ?? []).map((p) => p.host))].sort(), shown = (data ?? []).filter((p) => p.state === state && (!hosts.includes(host) || p.host === host) && owned(p)), filtered = whose !== "" || hosts.includes(host);
   return (
     <>
       <PageHeader title="Problems" subtitle="What your tests found, followed until it is fixed" tabs={<Tabs tabs={[{ id: "open", title: `Open${data ? ` (${count("open")})` : ""}` }, { id: "fixed", title: `Fixed${data ? ` (${count("fixed")})` : ""}` }]} value={state} onChange={setState} />}>
-        {(data ?? []).some((p) => p.owner !== null) && <Select label="Owner" value={whose} options={["", "mine", "nobody"] as const} title={(w) => (w === "mine" ? "Mine" : w === "nobody" ? "No owner" : "Anyone’s")} onChange={setWhose} className="w-36" />}
+        {(whose !== "" || (data ?? []).some((p) => p.owner !== null)) && <Select label="Owner" value={whose} options={["", "mine", "nobody"] as const} title={(w) => (w === "mine" ? "Mine" : w === "nobody" ? "No owner" : "Anyone’s")} onChange={setWhose} className="w-36" />}
         {hosts.length > 1 && <Select label="Website" value={hosts.includes(host) ? host : ""} options={["", ...hosts]} title={(h) => h || "All websites"} onChange={setHost} className="w-52" />}
       </PageHeader>
       <Scroll center={!error && !!data && !shown.length}>
-        {error ? <Notice text={error.message} /> : !data ? <Waiting text="Loading problems" /> : !data.length ? <Empty icon="circle-check" title="No problems yet" text="Findings from every full test of your websites are kept here."><ButtonLink kind="primary" href="/app">New test</ButtonLink></Empty>
+        {error ? <Notice text={error.message} /> : !data ? <Waiting text="Loading problems" /> : !data.length ? <Empty icon="circle-check" title="No problems yet" text="Findings from every full test of your websites are kept here.">{spends(role) && <ButtonLink kind="primary" href="/app">New test</ButtonLink>}</Empty>
+          : !shown.length && filtered && count(state) > 0 ? <Empty icon="circle-exclamation" title="No problem matches" text={`${plural(count(state), `${state} problem`)} for other owners or websites.`}><Button onClick={() => { setWhose(""); setHost(""); }}>Clear filters</Button></Empty>
           : !shown.length ? <Empty icon="circle-check" title={state === "open" ? "Nothing open" : "Nothing fixed yet"} text={state === "open" ? "Every problem your tests found is marked as fixed." : "Mark a problem as fixed, or let a retest measure it."} />
           : <div className="flex flex-col gap-6">{hosts.filter((h) => shown.some((p) => p.host === h)).map((h) => <Card key={h} title={h}>{shown.filter((p) => p.host === h).sort((a, b) => order.indexOf(a.severity as Severity) - order.indexOf(b.severity as Severity) || b.last - a.last).map((p) => <One key={p.key} p={p} />)}</Card>)}</div>}
       </Scroll>

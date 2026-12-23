@@ -56,3 +56,27 @@ test("refuses addresses on the runner’s own network", async () => {
   expect(web.requests.length).toBe(before);
   await w.stop(); await strict.close();
 });
+
+test("a sign-in browser that didn’t start, or broke, is started again", async () => {
+  let n = 0;
+  const started: Browser[] = [], w = new Windows(proxy, "here", 6, async () => { if (++n === 1) throw new Error("no memory"); const b = await launch(proxy); started.push(b); return b; });
+  await expect(w.open("ann", web.base)).rejects.toThrow("no memory");
+  const id = await w.open("ann", web.base);
+  await started[0]!.close();
+  await expect(w.look("ann", id, "")).rejects.toThrow("closed");
+  expect(w.count).toBe(0);
+  await w.look("ann", await w.open("ann", web.base), "");
+  expect(started).toHaveLength(2);
+  await w.stop();
+});
+test("windows asked for at once count together, and closing one leaves the browser for the next", async () => {
+  const w = new Windows(proxy, "here", 2), asked = await Promise.allSettled(["ann", "bob", "cid"].map((who) => w.open(who, web.base)));
+  expect(asked.map((a) => a.status).sort()).toEqual(["fulfilled", "fulfilled", "rejected"]);
+  const [first] = asked.flatMap((a, k) => (a.status === "fulfilled" ? [{ id: a.value, who: ["ann", "bob", "cid"][k]! }] : []));
+  await w.stop();
+  const again = new Windows(proxy), one = await again.open(first!.who, web.base), [, next] = await Promise.all([again.drop(first!.who, one), again.open("dee", web.base)]);
+  expect((await again.look("dee", next, "")).picture).toBeTruthy();
+  const both = await Promise.all([again.open("dee", web.base), again.open("dee", web.base)]);
+  expect([both.length, again.count]).toEqual([2, 1]);
+  await again.stop();
+});

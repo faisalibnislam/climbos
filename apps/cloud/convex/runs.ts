@@ -10,7 +10,7 @@ import { leaningsOf } from "./votes";
 import { bodyOf, budget, changeBody, eraseBody, keepBody, some } from "./bodies";
 import { atLeast, caller, limit, member, membership, type Scope } from "./access";
 import { folderOf } from "./folders";
-import { post } from "./credits";
+import { post, selling } from "./credits";
 import { announce } from "./hooks";
 import { endingsOf, NOBODY, NOBODY_CAME, stageBefore, waits, whoClicked, whoWentOn } from "./journeys";
 import { forget } from "./outcomes";
@@ -20,6 +20,7 @@ import { DOLLAR } from "./money";
 import { monthNow, spentIn } from "./months";
 import { checkPanel, forgetMemories, keepMemories } from "./panels";
 import * as problems from "./problems";
+import { tellPerson } from "./ready";
 import { isCompetitor } from "./projects";
 import { alone, byWatch, earlierOf } from "./same";
 import { endIfEmpty } from "./studyEnd";
@@ -243,7 +244,7 @@ const MOST_WAITING = 20, MOST_A_DAY = 100, TOO_MANY_TODAY = "This team has start
 /** Refuses when the team can't pay, climbOS's month is spent or too many of the team's tests are waiting. Changes nothing. */
 export async function hasRoom(ctx: QueryCtx | MutationCtx, team: Doc<"teams">, user: Id<"users"> | undefined, tests: number) {
   const pays = await payer(ctx, team, user);
-  if (pays === "credit" && team.balance - team.held <= 0) fail("credit", "This team has no credit left. Ask climbOS for more.");
+  if (pays === "credit" && team.balance - team.held <= 0) fail("credit", selling() ? "This team has no credit left. Its owner can buy more in Settings, under Credit." : "This team has no credit left. Ask climbOS for more.");
   if (pays !== "key") {
     const now = await spentIn(ctx, monthNow());
     if ((now?.cost ?? 0) + (now?.held ?? 0) >= monthLimit(await ctx.db.query("settings").first())) fail("month", "climbOS has reached its limit for this month, so new tests have to wait.");
@@ -520,7 +521,7 @@ export const control = internalMutation({
     else Object.assign(change, { status: "queued", pause: undefined, command: args.command === "finish" ? "finish" : undefined });
     await ctx.db.patch(run._id, change);
     if (change.status === "queued" && run.place === "cloud") await wakeRunner(ctx);
-    if (!over && args.command === "cancel") await freeMonth(ctx, run);
+    if (!over && args.command === "cancel") { await freeMonth(ctx, run); if (change.status) await tellPerson(ctx, { ...run, ...change }); }
     return summary((await ctx.db.get(run._id))!);
   },
 });
@@ -528,8 +529,12 @@ export const control = internalMutation({
 export const remove = internalMutation({
   args: { token: v.string(), team: teamArg, uuid: v.string() },
   handler: async (ctx, args) => {
-    const { run, team, user, program } = await find(ctx, args.token, args.team, args.uuid, "runs:write");
-    if (!program && run.by !== user?._id) await member(ctx, args.token, team._id, "admin");
+    const { run, team, user } = await find(ctx, args.token, args.team, args.uuid, "runs:write");
+    // Deleting someone else's test is for the owner and admins, also through an app a person connected. A team's own key acts for the team.
+    if (user && run.by !== user._id) {
+      const m = await membership(ctx, user._id, team._id);
+      if (!m || !atLeast(m.role, "admin")) fail("forbidden", "Only the owner or an admin can delete someone else’s test.");
+    }
     const now = Date.now();
     await ctx.db.patch(run._id, { deletedAt: now, updatedAt: now, command: "cancel" });
     if (["queued", "running", "paused"].includes(run.status)) await freeMonth(ctx, run);
@@ -578,6 +583,7 @@ export const save = internalMutation({
     }
     const change: Partial<Doc<"runs">> = { updatedAt: now };
     if (args.body !== undefined) { await keepBody(ctx, run._id, args.body); change.body = undefined; }
+    if (run.command === "finish" && !run.pause && args.body?.includes('"ending":true')) change.command = undefined; // the next runner reads it there
     if (args.stage !== undefined) change.stage = args.stage.slice(0, 200);
     if (args.pause !== undefined) change.pause = args.pause ?? undefined;
     if (args.done !== undefined) change.done = args.done;
@@ -598,6 +604,7 @@ export const save = internalMutation({
       if (event && event !== "run.finished") await noteAfter(ctx, { ...run, ...change });
       if (event === "run.finished") await tellAfter(ctx, { ...run, ...change });
       if (event === "run.finished") { await gradeDropped(ctx, { ...run, ...change }); await searchesAfter(ctx, { ...run, ...change }); }
+      await tellPerson(ctx, { ...run, ...change });
     }
     return { updatedAt: now, deleted: Boolean(run.deletedAt) };
   },
@@ -671,6 +678,7 @@ async function* inLine(ctx: MutationCtx, lost: Doc<"runs">[], spent: Spent) {
 }
 
 /** Said when a test was started and then no runner that can play it was left. */
+const KEPT_BREAKING = "This test stopped: the server playing it broke off several times. Try again, or contact climbOS support.";
 const NO_LONGER = "climbOS servers can’t play this type of test any more, so it ended before it was done.", BACK = "What it had cost is back in your credit.";
 /**
  * Gives a team back what a test has cost its credit and it hasn't had back yet. The calls stay on the books. A test that ends like this a second time, such
@@ -768,7 +776,10 @@ export const claim = internalMutation({
       if (run.status === "paused") { await ctx.db.patch(run._id, { lease: undefined, leaseUntil: undefined }); continue; } // waits for its owner, not for a runner
       if (run.attempts >= 4) {
         if (waits(run)) { await end(run, endingsOf(run).lost); continue; }
-        await ctx.db.patch(run._id, { status: run.done ? "interrupted" : "failed", lease: undefined, updatedAt: now });
+        await end(run, KEPT_BREAKING + (run.done ? " You can still finish the report from the visitors who got through." : run.charged ? "" : " It cost nothing."));
+        const ended = (await ctx.db.get(run._id))!;
+        await announce(ctx, run.team, "run.failed", { ...summary(ended), id: run.uuid });
+        await noteAfter(ctx, ended);
         continue;
       }
       if (run.status === "queued" && run.pair) open.add(step(run));
@@ -810,7 +821,7 @@ export const claim = internalMutation({
 });
 
 /**
- * Ends a watch's test that waited too long, or a landing page or a campaign's emails that nobody will play, or play on, and says why. Nobody is told: the side before has said what happened.
+ * Ends a watch's test that waited too long, or a landing page or a campaign's emails that nobody will play, or play on, and says why. No webhook is told: the side before has said what happened. Its person gets the email about the whole test (ready.ts).
  * One that had begun counts as stopped. What a lost runner had set aside comes back when its call settles or its hold runs out, never sooner: the call may still be answered.
  */
 async function endPage(ctx: MutationCtx, run: Doc<"runs">, why: string, spent: Spent) {
@@ -821,6 +832,7 @@ async function endPage(ctx: MutationCtx, run: Doc<"runs">, why: string, spent: S
     status, body: undefined, headline: why,
     lease: undefined, leaseUntil: undefined, command: undefined, pause: undefined, stage: undefined, updatedAt: Date.now(),
   });
+  spent.read += await tellPerson(ctx, { ...run, status, pause: undefined, stage: undefined });
 }
 
 /**
@@ -899,7 +911,10 @@ export const beat = internalMutation({
   args: { uuid: v.string(), lease: v.string() },
   handler: async (ctx, args) => {
     const run = await writer(ctx, { uuid: args.uuid, by: { lease: args.lease } });
-    await ctx.db.patch(run._id, { leaseUntil: Date.now() + LEASE, command: undefined });
+    // "finish" stays until the test's own body says that it is ending (see save), so it isn't lost with a runner that goes away. A runner from before that never says so, and is told each time,
+    // which changes nothing for it. A paused test is told once, because "finish" also resumes.
+    const again = run.command === "finish" && !run.pause;
+    await ctx.db.patch(run._id, { leaseUntil: Date.now() + LEASE, command: again ? "finish" : undefined });
     return { command: run.deletedAt ? ("cancel" as const) : (run.command ?? null), limit: run.limit, charged: run.charged };
   },
 });

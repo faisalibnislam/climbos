@@ -21,6 +21,7 @@ beforeEach(() => {
     if (name === "teams.get") return { use: { people: "claude-haiku-5-5" } };
     if (name === "chats.get") return { id: "c1", title: "A chat", body: JSON.stringify({ messages: [], pending: { kind: "approve", id: "u1", name: "write_visitors", input: pending }, results: [] }) };
     if (name === "chats.save") return "c1";
+    if (name === "chats.take") return null;
     throw new Error(`Not reached in tests: ${name}`);
   }) as never);
 });
