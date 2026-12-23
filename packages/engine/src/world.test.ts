@@ -25,7 +25,7 @@ describe("a plan", () => {
     for (const g of d.regions) expect(Math.abs(count(rows, (r) => r.region === g.name) - (50 * g.share) / total), g.name).toBeLessThanOrEqual(1);
     expect(Math.abs(count(rows, (r) => r.device === "phone") - d.phone / 2)).toBeLessThanOrEqual(1);
     // Religion follows the regions, which follow the country.
-    const regional = d.regions.some((r) => r.faiths), faith = (name: string) => d.regions.reduce((s, r) => { const f = r.faiths ?? d.faiths; return s + (r.share / total) * ((f.find(([n]) => n === name)?.[1] ?? 0) / f.reduce((x, [, v]) => x + v, 0)); }, 0) * 50;
+    const from = d.origins ?? d.regions, sum = from.reduce((s, r) => s + r.share, 0), regional = from.some((r) => r.faiths), faith = (name: string) => from.reduce((s, r) => { const f = r.faiths ?? d.faiths; return s + (r.share / sum) * ((f.find(([n]) => n === name)?.[1] ?? 0) / f.reduce((x, [, v]) => x + v, 0)); }, 0) * 50;
     for (const [name] of d.faiths) expect(Math.abs(count(rows, (r) => r.faith === name) - faith(name)), name).toBeLessThanOrEqual(regional ? 3 : 1);
   });
   test.each([10, 20, 50])("%i people: no trait gives another away", (n) => { for (const s of ["a", "b", "c"]) expect(strongest(planPeople(bare, n, seeded(s)))).toBeLessThan(0.6); });

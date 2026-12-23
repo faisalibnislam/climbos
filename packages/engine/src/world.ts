@@ -10,7 +10,7 @@ export type Country = {
   code: string; name: string; /** 18–29, 30–44, 45–59, 60 and over. */ ages: number[]; urban: number; internet: number; languages: Share[];
   detail?: {
     regions: { name: string; share: number; languages?: Share[]; faiths?: Share[] }[]; faiths: Share[]; phone: number; /** Fast, patchy, slow. */ net: number[]; /** Primary, secondary, vocational, degree. */ schooling: number[]; pays: Share[];
-    /** Native, fluent, intermediate, basic. */ english: number[]; /** Where residents come from, when most come from elsewhere. */ origins?: Share[]; nonBinary?: number; sources: string[]; notes?: string;
+    /** Native, fluent, intermediate, basic. */ english: number[]; /** Where residents come from, when most come from elsewhere. Language and religion then follow it, and not the region. */ origins?: { name: string; share: number; languages: Share[]; faiths: Share[] }[]; nonBinary?: number; sources: string[]; notes?: string;
   };
 };
 /** One person to write. What is here is decided; a name, a job, a home and habits are left to the writer. */
@@ -53,8 +53,9 @@ export function planPeople(c: Country, count: number, random: () => number = Mat
   const offline = (100 - c.internet) / 100, ages = deal(named(["0", "1", "2", "3"], c.ages.map((v, i) => v * (1 + offline * [0.3, 0.1, -0.15, -0.6][i]!))));
   const age = (b: string) => { const [from, to] = ([[18, 29], [30, 44], [45, 59], [60, 84]] as const)[Number(b)]!, r = random(); return Math.round(from + (to - from) * (b === "3" ? r * r : r)); };
   const rural = 100 - c.urban, places = deal(named(["metropolis", "city", "town", "village"] as const, [c.urban * 0.35, c.urban * 0.45, c.urban * 0.2 + rural * 0.4, rural * 0.6]));
-  const regions = d ? deal(d.regions.map((r) => [r.name, r.share] as const)) : [], at = (i: number) => d?.regions.find((r) => r.name === regions[i]);
-  /** A language or a religion that fits the region each person lives in, while the whole follows the country. */
+  const regions = d ? deal(d.regions.map((r) => [r.name, r.share] as const)) : [], origins = d?.origins ? deal(d.origins.map((o) => [o.name, o.share] as const)) : [];
+  const at = (i: number): { languages?: Share[]; faiths?: Share[] } | undefined => d?.origins?.find((o) => o.name === origins[i]) ?? d?.regions.find((r) => r.name === regions[i]);
+  /** A language or a religion that fits the region each person lives in or comes from, while the whole follows the country. */
   const local = (own: (i: number) => Share[] | undefined, all: Share[]): string[] => {
     if (!regions.some((_, i) => own(i))) return deal(all);
     const want = new Map<string, number>(), share = (i: number) => { const s = own(i) ?? all, t = s.reduce((x, [, v]) => x + v, 0) || 1; return s.map(([k, v]) => [k, v / t] as const); };
@@ -70,7 +71,7 @@ export function planPeople(c: Country, count: number, random: () => number = Mat
   const languages = local((i) => at(i)?.languages, c.languages.length ? c.languages : [["English", 100]]), faiths = d ? local((i) => at(i)?.faiths, d.faiths) : [];
   const phone = d?.phone ?? (c.internet >= 85 ? 50 : 70), devices = deal(named(["phone", "desktop"] as const, [phone, 100 - phone])), needs = deal(NEEDS), incomes = deal(named(["low", "middle", "high"] as const, [30, 50, 20]));
   const nets = deal(named(["fast", "patchy", "slow"] as const, d?.net ?? [c.internet * 0.7, 30, 100 - c.internet])), schooling = deal(named(["primary", "secondary", "vocational", "degree"] as const, d?.schooling ?? [35 - c.internet * 0.3, 45, 15, 10 + c.internet * 0.2]));
-  const genders = deal(named(["Woman", "Man", "Non-binary"], [50 - (d?.nonBinary ?? 0) / 2, 50 - (d?.nonBinary ?? 0) / 2, d?.nonBinary ?? 0])), origins = d?.origins ? deal(d.origins) : [];
+  const genders = deal(named(["Woman", "Man", "Non-binary"], [50 - (d?.nonBinary ?? 0) / 2, 50 - (d?.nonBinary ?? 0) / 2, d?.nonBinary ?? 0]));
   // English is native to those whose first language it is. The others share out the other levels.
   const others = languages.filter((l) => l !== "English").length, [, fluent = 0, intermediate = 0, basic = 0] = d?.english ?? [0, 20 + c.internet * 0.15, 35, 35 - c.internet * 0.1], levels = mix([...quota(named(["fluent", "intermediate", "basic"] as const, [fluent, intermediate, basic]), others)].flatMap(([k, n]) => Array.from({ length: n }, () => k)));
   const traits = spreadTraits(count, random), pays = d ? [...d.pays].sort((a, b) => b[1] - a[1]).map(([p]) => p) : undefined;
