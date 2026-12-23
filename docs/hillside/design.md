@@ -1,0 +1,38 @@
+# Hillside: the app on the landing page's hill
+
+Chosen by the owner on 2026-12-23 from six proposals, with one condition: it must be very easy to use.
+Mockups: the "Hillside" page of the artifact "climbOS app redesign proposals".
+
+## Rules every screen is checked against
+
+1. **One next step.** Each screen has one dark or lime main button. It names what happens: "Send them", "See what to fix".
+2. **The hill explains, a list does the work.** Whatever stands on the hill is also in a plain list under it. The hill shows at most five websites and nine people; the list shows everything, with search, sorting and the keyboard.
+3. **Good defaults.** An address is enough to start a test. Everything else is filled in and can be changed.
+4. **Nothing is lost.** Every feature, address and link of the old app still works. Rare options sit one press further in and say when they were changed.
+5. **Say it in words.** Color, height and faces always come with text. Every person on a hill is a button with a name.
+6. **Same place, every time.** The bar never changes between pages. Back returns where you were.
+7. **Phone, dark, keyboard, reduced motion** work on every screen, on the web and in the Mac app alike.
+8. **Fast.** Hills are drawn by the page from a few shapes and one small grain picture. No large pictures, no moving background.
+
+## The frame
+
+A bar across the top replaces the sidebar: logo, Websites, Problems (with the open count), People, Schedules, then Find (⌘K), notifications, New test and the team menu.
+The team menu holds credit, settings, theme, other teams, Admin and signing out. On a phone the four places are in a menu, and New test stays in the bar.
+In the Mac app the bar leaves room for the window buttons and for Back and Forward, and its empty parts drag the window.
+Find opens a sheet: typing lists websites at once, Enter asks climbOS. Pinned websites come first, as in the sidebar.
+
+## Screens
+
+| Screen | Address | What it is |
+|---|---|---|
+| Websites | `/app` (also `/app/projects`) | Up to five websites stand on the hill, lowest grade first. Under it, the whole list with everything the Projects page did. |
+| New test | `/app/new` | Three steps: What to test, Who goes, Check and send. "Send them" works from any step once nothing is missing. Old `/app?…` links go here. |
+| While it runs | `/app/tests/…` | People climb as they get further. Under it, today's live view. |
+| Result | `/app/tests/…` | People stand where they stopped. Picking one shows what they said, why they left, and leads to the visit. Fix first comes next, then the rest of the report. |
+| One step | `/app/tests/…?at=2` | Who stopped there, what they saw, the problems found there, and Copy the fix. |
+| After a fix | `/app/tests/…` | When the same people went before, rings mark where they stood then. |
+| One website | `/app/projects/…` | Its last eight grades as a hill, then its tests, audiences and panel. |
+| People, Schedules, Problems, Settings, Search, Admin | unchanged | The same work in the new frame. Admin keeps its own dark layout. |
+
+A hill is only drawn when it says something true: fewer than two visits, or tests without steps to climb, keep their plain opening.
+Tests of emails, ads, posts and documents use the same hill, because every visit has steps and an ending.

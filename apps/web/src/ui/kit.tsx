@@ -26,7 +26,7 @@ const kinds: Record<Kind, string> = {
   primary: "bg-lime text-lime-ink shadow-xs hover:bg-lime-hover", secondary: "border border-line-2 bg-surface text-fg shadow-xs hover:border-line-3 hover:bg-surface-2",
   ghost: "text-fg-2 hover:bg-hover hover:text-fg active:bg-press", destructive: "bg-red text-surface shadow-xs",
 };
-const sizes = { small: "h-7 px-2.5", regular: "h-8 px-3", large: "h-10 px-4" };
+const sizes = { small: "h-7 px-2.5", regular: "h-9 px-3.5", large: "h-10 px-4" };
 const look = ({ kind = "secondary", size = "regular" }: Look) => cx("inline-flex shrink-0 select-none items-center justify-center gap-1.5 whitespace-nowrap rounded-control text-ui font-medium active:scale-[0.97] disabled:pointer-events-none disabled:opacity-45", kinds[kind], sizes[size]);
 
 export function Button({ kind, size, icon, className, children, type = "button", ...p }: Look & ComponentProps<"button">) {
@@ -44,7 +44,7 @@ export function Tip({ text, children }: { text: string; children: React.ReactEle
   );
 }
 export function IconButton({ name, title, kind = "secondary", className, ...p }: { name: IconName; title: string; kind?: Kind } & Omit<ComponentProps<"button">, "name">) {
-  return <Tip text={title}><button type="button" aria-label={title} className={cx(look({ kind }), "w-8 !px-0", className)} {...p}><Icon name={name} size={14} /></button></Tip>;
+  return <Tip text={title}><button type="button" aria-label={title} className={cx(look({ kind }), "w-9 !px-0", className)} {...p}><Icon name={name} size={14} /></button></Tip>;
 }
 export const textLink = "rounded-tiny text-sage hover:underline underline-offset-2";
 /** A link inside a sentence, where color alone doesn't set it apart. */
@@ -56,7 +56,7 @@ function useTypedEarly(ref: { current: HTMLInputElement | HTMLTextAreaElement | 
   const first = useRef({ value, onChange });
   useEffect(() => { const typed = ref.current?.value; if (typed !== undefined && typed !== first.current.value) first.current.onChange(typed); }, [ref]);
 }
-export function Field({ label, value, onChange, height = "h-8", className, focus, ...p }: { label: string; value: string; onChange: (v: string) => void; height?: string; focus?: boolean } & Omit<ComponentProps<"input">, "value" | "onChange" | "height">) {
+export function Field({ label, value, onChange, height = "h-9", className, focus, ...p }: { label: string; value: string; onChange: (v: string) => void; height?: string; focus?: boolean } & Omit<ComponentProps<"input">, "value" | "onChange" | "height">) {
   const ref = useRef<HTMLInputElement>(null);
   useEffect(() => { if (focus) ref.current?.focus(); }, [focus]);
   useTypedEarly(ref, value, onChange);

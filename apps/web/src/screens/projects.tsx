@@ -1,5 +1,5 @@
 "use client";
-// A project is one website and every test of it. The sidebar lists them; this page and each project's own page organise them.
+// A project is one website and every test of it, and the screens call it a website. This page and each project's own page organise them.
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
@@ -16,6 +16,7 @@ import { blank, draft, spends, useApp } from "./app";
 import { AgreementCard } from "./agreement-card";
 import { useSets } from "./sets";
 import { Dashboard } from "./projects-dashboard";
+import { FirstHill, WebsitesHill } from "./websites-hill";
 import { PreviewSheet } from "./compare-extra";
 import { ProjectPanel } from "./panel-card";
 
@@ -98,7 +99,7 @@ export function deleteText(hosts: string[], tests: number, list: (Pick<Site, "ho
 /** Asks before deleting every test of the sites. */
 export function DeleteConfirm({ hosts, tests, onClose, onDone }: { hosts: string[]; tests: number; onClose: () => void; onDone?: () => void }) {
   const { team } = useApp(), { data: list } = useData("projects.list", { team }), { busy, error, act } = useAct();
-  const name = hosts.length === 1 ? hosts[0]! : plural(hosts.length, "project");
+  const name = hosts.length === 1 ? hosts[0]! : plural(hosts.length, "website");
   return (
     <Confirm open title={`Delete ${name}?`} text={deleteText(hosts, tests, list)} busy={busy && "Deleting"} error={error} onClose={onClose}
       actions={[{ title: "Delete", danger: true, stays: true, onClick: () => void act(async () => { await call("projects.remove", { team, hosts }); refresh("projects.list", "projects.tests", "runs.list", "problems.list", "schedules.list", "watches.list"); onDone?.(); onClose(); }) }]} />
@@ -107,7 +108,7 @@ export function DeleteConfirm({ hosts, tests, onClose, onDone }: { hosts: string
 /** What can be done with one site, for its menu, and why the last thing didn't work. Viewers can only open it. */
 export function useSiteMenu(site: Pick<Site, "host" | "pinned" | "archived">, open: (sheet: "delete") => void, project = true): { items: Choice[]; error: string | null } {
   const { team, role } = useApp(), router = useRouter(), { error, act } = useAct(), change = (part: { pinned?: boolean; archived?: boolean }) => void act(async () => { await call("projects.set", { team, hosts: [site.host], ...part }); refresh("projects.list", "projects.tests"); });
-  const opens: Choice[] = project ? [{ title: "Open project", icon: "globe", onClick: () => router.push(projectHref(site.host)) }] : [];
+  const opens: Choice[] = project ? [{ title: "Open", icon: "globe", onClick: () => router.push(projectHref(site.host)) }] : [];
   if (!spends(role)) return { items: opens, error };
   return { error, items: [
     ...opens, ...(project ? [null] : []),
@@ -120,7 +121,7 @@ export function useSiteMenu(site: Pick<Site, "host" | "pinned" | "archived">, op
 /** Starts the New test page with this address filled in. */
 export function useNewTest() {
   const router = useRouter();
-  return (host: string) => { draft.now = { ...blank(), address: `https://${host}` }; router.push("/app"); };
+  return (host: string) => { draft.now = { ...blank(), address: `https://${host}` }; router.push("/app/new"); };
 }
 
 // The Projects page
@@ -128,19 +129,20 @@ export function useNewTest() {
 const GRADES = ["", "A", "B", "C", "D", "F", "none"] as const;
 type GradeFilter = (typeof GRADES)[number];
 
-function SiteRow({ s, picked, onPick }: { s: Site; picked: boolean; /** Missing for viewers, who can't change several at once. */ onPick?: (on: boolean) => void }) {
-  const [sheet, setSheet] = useState<"delete" | null>(null), { items, error } = useSiteMenu(s, setSheet, true);
+function SiteRow({ s, picked, onPick, drag }: { s: Site; picked: boolean; /** Missing for viewers, who can't change several at once. */ onPick?: (on: boolean) => void; /** Into the team's own order. Viewers can't change it. */ drag?: { on: boolean; start: () => void; end: () => void; drop: () => void } }) {
+  const [sheet, setSheet] = useState<"delete" | null>(null), { items, error } = useSiteMenu(s, setSheet, true), [over, setOver] = useState(false);
   return (
-    <div className={cx("group relative flex min-h-15 items-center gap-3 px-4 py-2.5 hover:bg-hover", picked && "bg-lime-soft/40")}>
+    <div draggable={Boolean(drag)} onDragStart={(e) => { e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", s.host); drag?.start(); }} onDragEnd={() => { setOver(false); drag?.end(); }} onDragOver={(e) => { if (drag?.on) { e.preventDefault(); setOver(true); } }} onDragLeave={() => setOver(false)} onDrop={(e) => { e.preventDefault(); setOver(false); drag?.drop(); }}
+      className={cx(over && "shadow-[inset_0_2px_0_var(--leaf)]", "group relative flex min-h-15 items-center gap-3 px-4 py-2.5 hover:bg-hover", picked && "bg-lime-soft/40")}>
       {onPick && <button type="button" role="checkbox" aria-checked={picked} aria-label={`Select ${s.host}`} onClick={() => onPick(!picked)} className={cx("relative z-10 grid size-4 shrink-0 place-items-center rounded-tiny border", picked ? "border-leaf bg-leaf text-surface" : "border-line-3 bg-surface")}>{picked && <Icon name="check" size={10} />}</button>}
       <SiteIcon site={s} size={30} />
       <div className="min-w-0 flex-1">
-        <div className="flex min-w-0 items-center gap-2"><Link href={projectHref(s.host)} className="truncate font-medium after:absolute after:inset-0 hover:underline">{s.host}</Link>{s.competitor && <Tag text="Competitor" />}{s.pinned && <Icon name="star" size={11} label="Pinned" className="text-fg-3" />}</div>
+        <div className="flex min-w-0 items-center gap-2"><Link href={projectHref(s.host)} draggable={false} className="truncate font-medium after:absolute after:inset-0 hover:underline">{s.host}</Link>{s.competitor && <Tag text="Competitor" />}{s.pinned && <Icon name="star" size={11} label="Pinned" className="text-fg-3" />}</div>
         <div className="truncate text-meta text-fg-2">{s.running ? "Testing now" : `Last tested ${day(s.latest.date)}`}{` · ${plural(s.tests, "test")}`}{s.nextAt ? ` · Next ${day(s.nextAt)}` : ""}</div>
         {error && <div className="text-meta text-red">{error}</div>}
       </div>
       <Trend scores={s.trend} className="hidden sm:block" />
-      <span className="hidden w-24 text-right text-meta sm:block">{s.problems ? <Link href="/app/problems" className="relative z-10 text-fg-2 hover:underline">{plural(s.problems, "open problem")}</Link> : <span className="text-fg-2">No problems</span>}</span>
+      <span className="hidden w-32 text-right text-meta sm:block">{s.problems ? <Link href="/app/problems" className="relative z-10 text-fg-2 hover:underline">{plural(s.problems, "open problem")}</Link> : <span className="text-fg-2">No problems</span>}</span>
       <span className="relative z-10"><Menu trigger={<IconButton name="ellipsis" kind="ghost" title={`More for ${s.host}`} />} items={items} /></span>
       {sheet === "delete" && <DeleteConfirm hosts={[s.host]} tests={s.tests} onClose={() => setSheet(null)} />}
     </div>
@@ -161,13 +163,21 @@ export function Projects() {
   const pick = (host: string, on: boolean) => setPicked((p) => { const n = new Set(p); if (on) n.add(host); else n.delete(host); return n; });
   useEffect(() => setPicked(new Set()), [view, team]);
   const archive = (archived: boolean) => act(async () => { await call("projects.set", { team, hosts, archived }); setPicked(new Set()); refresh("projects.list"); });
+  const all = useMemo(() => sortSites(data ?? [], sort), [data, sort]), [dragging, setDragging] = useState<string | null>(null), moves = spends(role) && !find.trim() && !grade;
+  /** Puts the dragged website before the one it was dropped on, and keeps that as the team's order. */
+  const dropOn = (target: string) => {
+    const from = dragging; setDragging(null);
+    if (!from || from === target) return;
+    const order = all.map((s) => s.host).filter((h) => h !== from); order.splice(order.indexOf(target), 0, from); setSort("custom");
+    void act(async () => { await call("projects.reorder", { team, hosts: order }); refresh("projects.list"); });
+  };
   return (
-    <>
-      <PageHeader title="Projects" subtitle="Every website you test, with its latest grade" tabs={<Tabs tabs={[{ id: "active", title: `Active${data ? ` (${counts.active})` : ""}` }, { id: "archived", title: `Archived${data ? ` (${counts.archived})` : ""}` }, { id: "dashboard", title: "Dashboard" }]} value={view} onChange={setView} />}>
-        {spends(role) && <ButtonLink kind="primary" icon="plus" href="/app">New test</ButtonLink>}
-      </PageHeader>
-      <Scroll center={!error && !!data && !data.length}>
-        {error ? <Notice text={error.message} /> : !data ? <Waiting text="Loading projects" /> : !data.length ? <Empty icon="globe" title="No projects yet" text="Each website you test becomes a project, with all its tests together.">{spends(role) && <ButtonLink kind="primary" href="/app">New test</ButtonLink>}</Empty> : view === "dashboard" ? <Dashboard sites={data} /> : (
+    <div className="relative min-h-0 flex-1 overflow-y-auto">
+      {data && (data.length ? <WebsitesHill sites={data} /> : <FirstHill />)}
+      {(!data || data.length > 0) && <div className="mx-auto w-full max-w-[1080px] px-gutter pb-16 pt-5">
+        {error ? <Notice text={error.message} /> : !data ? <Waiting text="Loading your websites" /> : <>
+          <div className="mb-5 border-b border-line-2"><Tabs tabs={[{ id: "active", title: `All websites (${counts.active})` }, { id: "archived", title: `Archived (${counts.archived})` }, { id: "dashboard", title: "Dashboard" }]} value={view} onChange={setView} /></div>
+          {view === "dashboard" ? <Dashboard sites={data} /> : (
           <div className="flex flex-col gap-4">
             <div className="flex flex-wrap items-center gap-2">
               <Search value={find} onChange={setFind} placeholder="Find a website" className="min-w-48 flex-1" />
@@ -176,24 +186,25 @@ export function Projects() {
             </div>
             {chosen.length > 0 && (
               <div className="flex flex-wrap items-center gap-2 rounded-card border border-line-2 bg-surface-2 px-3 py-2">
-                <span className="flex-1 font-medium">{plural(chosen.length, "project")} selected</span>
+                <span className="flex-1 font-medium">{plural(chosen.length, "website")} selected</span>
                 <Button size="small" disabled={busy} onClick={() => void archive(view === "active")}>{view === "active" ? "Archive" : "Restore"}</Button>
                 <Button size="small" disabled={busy} onClick={() => setSheet("delete")}>Delete…</Button>
                 <Button size="small" kind="ghost" onClick={() => setPicked(new Set())}>Clear</Button>
               </div>
             )}
             {failed && <Notice text={failed} />}
-            {!shown.length ? <Empty icon="globe" title={view === "archived" && !counts.archived ? "Nothing archived" : "No project matches"} text={view === "archived" && !counts.archived ? "Archived projects leave the sidebar and wait here until you restore them." : "Try other filters, or clear the search."} />
+            {!shown.length ? <Empty icon="globe" title={view === "archived" && !counts.archived ? "Nothing archived" : "No website matches"} text={view === "archived" && !counts.archived ? "Archived websites leave the hill and wait here until you restore them." : "Try other filters, or clear the search."} />
               : <Card>
                   <div className="flex items-center gap-3 px-4 py-2 text-meta text-fg-2">{spends(role) && <button type="button" role="checkbox" aria-checked={chosen.length === shown.length} aria-label="Select all" onClick={() => setPicked(chosen.length === shown.length ? new Set() : new Set(shown.map((s) => s.host)))} className={cx("grid size-4 shrink-0 place-items-center rounded-tiny border", chosen.length === shown.length ? "border-leaf bg-leaf text-surface" : "border-line-3 bg-surface")}>{chosen.length === shown.length && <Icon name="check" size={10} />}</button>}<span className="flex-1">{plural(shown.length, "website")}</span><span className="hidden w-16 sm:block">Trend</span><span className="hidden w-24 text-right sm:block">Problems</span><span className="w-8" /></div>
-                  {shown.map((s) => <SiteRow key={s.host} s={s} picked={picked.has(s.host)} onPick={spends(role) ? (on) => pick(s.host, on) : undefined} />)}
+                  {shown.map((s) => <SiteRow key={s.host} s={s} picked={picked.has(s.host)} onPick={spends(role) ? (on) => pick(s.host, on) : undefined} drag={moves ? { on: dragging !== null, start: () => setDragging(s.host), end: () => setDragging(null), drop: () => dropOn(s.host) } : undefined} />)}
                 </Card>}
             {data.some((s) => s.more) && <p className="text-meta text-fg-2">Some older tests aren’t counted here, and a website tested only then may be missing.</p>}
           </div>
-        )}
-      </Scroll>
+          )}
+        </>}
+      </div>}
       {sheet === "delete" && <DeleteConfirm hosts={hosts} tests={chosen.reduce((n, s) => n + s.tests, 0)} onClose={() => setSheet(null)} onDone={() => setPicked(new Set())} />}
-    </>
+    </div>
   );
 }
 
@@ -216,8 +227,8 @@ export function Project({ host }: { host: string }) {
   const [sheet, setSheet] = useState<"delete" | "preview" | null>(null), router = useRouter(), start = useNewTest(), site = list?.find((s) => s.host === data?.host), { role } = useApp();
   const { items, error: failed } = useSiteMenu({ host: data?.host ?? host, pinned: data?.pinned ?? false, archived: data?.archived ?? false }, setSheet, false);
   const graded = websiteGrades(data?.tests ?? []);
-  if (error) return <Empty fill icon="circle-exclamation" title="This project can’t be opened" text={error.message}><ButtonLink href="/app/projects">All projects</ButtonLink></Empty>;
-  if (!data) return <div className="p-gutter"><Waiting text="Opening the project" /></div>;
+  if (error) return <Empty fill icon="circle-exclamation" title="This website can’t be opened" text={error.message}><ButtonLink href="/app/projects">All websites</ButtonLink></Empty>;
+  if (!data) return <div className="p-gutter"><Waiting text="Opening the website" /></div>;
   if (!data.tests.length) return <Empty fill icon="globe" title={`No tests of ${data.host}`} text="Its tests were deleted, or it was never tested in this team.">{spends(role) && <Button kind="primary" onClick={() => start(data.host)}>New test</Button>}</Empty>;
   return (
     <>
@@ -262,7 +273,7 @@ function Audiences({ host, audiences }: { host: string; audiences: Audience[] })
   const testAll = () => {
     const ids = audiences.map((a) => a.set).filter((id) => sets.some((x) => x.id === id));
     draft.now = { ...blank(), address: `https://${host}`, set: ids[0] ?? blank().set, sets: ids.length > 1 ? ids : [] };
-    router.push("/app");
+    router.push("/app/new");
   };
   return (
     <Card title="Audiences" note={audiences.length ? "Each audience is tested by its own group of visitors." : "Test the site with two groups of visitors or more to compare how each one sees it."}

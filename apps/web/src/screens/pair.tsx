@@ -66,7 +66,7 @@ export function Pair({ id }: { id: string }) {
   const tab = tabTitle(data?.[0] ?? sides[0]);
   useEffect(() => (tab ? nameTab(tab) : undefined), [tab]);
   const trouble = error ?? lost, missing = trouble?.code === "not_found";
-  if (trouble) return <Empty fill icon="circle-exclamation" title={missing ? "This comparison isn’t here" : "This comparison can’t be opened"} text={missing ? "It was deleted, or it belongs to another team." : trouble.message}><ButtonLink href="/app">New test</ButtonLink></Empty>;
+  if (trouble) return <Empty fill icon="circle-exclamation" title={missing ? "This comparison isn’t here" : "This comparison can’t be opened"} text={missing ? "It was deleted, or it belongs to another team." : trouble.message}><ButtonLink href="/app/new">New test</ButtonLink></Empty>;
   const first = data?.[0] ?? sides[0], second = data?.[1] ?? sides[1], all = data ?? sides;
   if (!first) return <div className="p-gutter"><Waiting text="Opening the comparison" /></div>;
   const save = (format: "pdf" | "html") => { setDoing("Preparing the file"); return act(() => download(`/api/export/${id}?pair=1&team=${team}&format=${format}`, `${first.host} ${first.relation === "campaign" ? "whole campaign" : first.relation === "adToPage" ? "ad to page" : "comparison"}.${format}`)); }, name = sideName, mail = inInbox(first);

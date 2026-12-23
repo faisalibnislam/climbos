@@ -344,18 +344,18 @@ function Composer({ people, send, placeholder, small, focus, initial, label = "S
 // The bell
 
 const NEWS: Record<"mention" | "reply" | "assigned" | "search" | "problem", string> = { mention: "mentioned you", reply: "replied", assigned: "gave you a thread", search: "", problem: "gave you a problem to fix" };
-/** In the sidebar: replies, mentions and assignments, with the number not read yet. */
+/** In the bar: replies, mentions and assignments, with the number not read yet. */
 export function Bell() {
   const { team } = useApp(), router = useRouter(), { data, error } = useData("comments.inbox", { team }, 30_000), [open, setOpen] = useState(false), { busy, act } = useAct();
   const read = (args: { ids?: string[] }) => act(async () => { await call("comments.read", { team, ...args }); refresh("comments.inbox"); });
   const unread = data?.unread ?? 0;
   return (
     <Popover.Root open={open} onOpenChange={setOpen}>
-      <Popover.Trigger render={<button type="button" className="flex h-8 w-full items-center gap-2.5 rounded-control px-2.5 text-left text-fg-2 hover:bg-hover hover:text-fg" />}>
-        <Icon name="bell" size={14} /><span className="flex-1">Notifications</span>
-        {unread > 0 && <span className="grid h-4.5 min-w-4.5 place-items-center rounded-full bg-lime px-1 text-caption font-semibold tabular-nums text-lime-ink">{unread > 99 ? "99+" : unread}<span className="sr-only"> unread</span></span>}
+      <Popover.Trigger render={<button type="button" aria-label={unread ? `Notifications, ${unread} unread` : "Notifications"} className="relative grid size-9 max-md:w-8 shrink-0 place-items-center rounded-control text-fg-2 hover:bg-hover hover:text-fg" />}>
+        <Icon name="bell" size={16} />
+        {unread > 0 && <span aria-hidden className="absolute right-0 top-0 grid h-4 min-w-4 place-items-center rounded-full bg-lime px-1 text-[10px] font-semibold leading-none tabular-nums text-lime-ink">{unread > 99 ? "99+" : unread}</span>}
       </Popover.Trigger>
-      <Popover.Portal><Popover.Positioner side="right" align="end" sideOffset={8} className="z-50"><Popover.Popup className="pop flex max-h-[min(520px,var(--available-height))] w-[340px] flex-col rounded-card bg-surface text-ui shadow-md outline-none">
+      <Popover.Portal><Popover.Positioner side="bottom" align="end" sideOffset={8} className="z-50"><Popover.Popup className="pop flex max-h-[min(520px,var(--available-height))] w-[340px] flex-col rounded-card bg-surface text-ui shadow-md outline-none">
         <div className="flex h-11 shrink-0 items-center gap-2 border-b border-line-2 pl-3.5 pr-2"><Popover.Title className="flex-1 font-semibold">Notifications</Popover.Title><Button size="small" kind="ghost" disabled={busy || !unread} onClick={() => void read({})}>Mark all read</Button></div>
         <div className="min-h-0 flex-1 overflow-y-auto p-1">
           {!data ? (error ? <p className="p-3 text-fg-2">{error.message}</p> : <Waiting text="Loading" className="p-3" />) : !data.items.length ? <p className="p-3 text-fg-2">Replies, mentions, threads and problems given to you, and news from kept searches show here.</p> : data.items.map((n) => (

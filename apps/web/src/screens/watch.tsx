@@ -100,7 +100,7 @@ export function WatchPage({ id }: { id: string }) {
   const w = all?.find((x) => x.id === id), may = spends(role), wrong = lost ?? error;
   if (wrong || (all && !w)) return <Empty fill icon="circle-exclamation" title="This watch can’t be opened" text={wrong?.message ?? "It was deleted, or it belongs to another team."}><ButtonLink href="/app/schedules">Schedules</ButtonLink></Empty>;
   if (!w || !tests) return <div className="p-gutter"><Waiting text="Opening the watch" /></div>;
-  const add = (type: string) => `/app?${new URLSearchParams({ type, site: `https://${w.host}`, watch: w.id })}`;
+  const add = (type: string) => `/app/new?${new URLSearchParams({ type, site: `https://${w.host}`, watch: w.id })}`;
   const turn = (on: boolean) => void act(async () => { await call("schedules.change", { team, id, on }); refresh("watches.list"); });
   return (
     <>

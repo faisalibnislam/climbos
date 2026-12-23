@@ -1,0 +1,19 @@
+/* The hillside: a sky, a far hill, the hill people stand on and one in front. Its colors follow the theme. */
+.hill { --land: #b1e86b; --sky: color-mix(in oklab, var(--land) 72%, #fff); --night: #10140e; background: var(--sky); color: #171f13; }
+.hill .far { fill: color-mix(in oklab, var(--land) 34%, #fff); } .hill .main { fill: color-mix(in oklab, var(--land) 82%, #16300a); } .hill .near { fill: color-mix(in oklab, var(--land) 56%, #0e1a04); }
+.hill .ink-far { flood-color: color-mix(in oklab, var(--land) 88%, #fff); } .hill .ink-main { flood-color: color-mix(in oklab, var(--land) 50%, #0e1a04); } .hill .ink-near { flood-color: color-mix(in oklab, var(--land) 22%, #0e1a04); }
+:root[data-theme="dark"] .hill, .hill.night { --land: #a2d462; --sky: color-mix(in oklab, var(--land) 10%, var(--night)); color: #f1f5ec; }
+:root[data-theme="dark"] .hill .far, .hill.night .far { fill: color-mix(in oklab, var(--land) 22%, var(--night)); } :root[data-theme="dark"] .hill .main, .hill.night .main { fill: color-mix(in oklab, var(--land) 48%, var(--night)); } :root[data-theme="dark"] .hill .near, .hill.night .near { fill: color-mix(in oklab, var(--land) 20%, #0b0e09); }
+:root[data-theme="dark"] .hill .ink-far, .hill.night .ink-far { flood-color: color-mix(in oklab, var(--land) 36%, var(--night)); } :root[data-theme="dark"] .hill .ink-main, .hill.night .ink-main { flood-color: color-mix(in oklab, var(--land) 24%, #0b0e09); } :root[data-theme="dark"] .hill .ink-near, .hill.night .ink-near { flood-color: color-mix(in oklab, var(--land) 9%, #0b0e09); }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .hill { --land: #a2d462; --sky: color-mix(in oklab, var(--land) 10%, var(--night)); color: #f1f5ec; }
+  :root:not([data-theme="light"]) .hill .far { fill: color-mix(in oklab, var(--land) 22%, var(--night)); } :root:not([data-theme="light"]) .hill .main { fill: color-mix(in oklab, var(--land) 48%, var(--night)); } :root:not([data-theme="light"]) .hill .near { fill: color-mix(in oklab, var(--land) 20%, #0b0e09); }
+  :root:not([data-theme="light"]) .hill .ink-far { flood-color: color-mix(in oklab, var(--land) 36%, var(--night)); } :root:not([data-theme="light"]) .hill .ink-main { flood-color: color-mix(in oklab, var(--land) 24%, #0b0e09); } :root:not([data-theme="light"]) .hill .ink-near { flood-color: color-mix(in oklab, var(--land) 9%, #0b0e09); }
+}
+.hill-stand { transition: left 900ms var(--ease-in-out-quart), top 900ms var(--ease-in-out-quart); }
+/* The main button on a hill: dark by day, lime at night. */
+.hill-go { background: #171f13; color: #fff; } .hill-go:hover { background: #2b3525; }
+:root[data-theme="dark"] .hill-go, .hill.night .hill-go { background: var(--lime); color: var(--lime-ink); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .hill-go { background: var(--lime); color: var(--lime-ink); } }
+.hill .ink-sun { flood-color: #fff6dc; } :root[data-theme="dark"] .hill .ink-sun, .hill.night .ink-sun { flood-color: #5c7f33; } @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .hill .ink-sun { flood-color: #5c7f33; } }
+@media (prefers-reduced-motion: reduce) { .hill-stand { transition: none; } }

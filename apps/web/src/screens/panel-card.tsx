@@ -20,7 +20,7 @@ const usual = 20;
 export function ProjectPanel({ team, host }: { team: TeamId; host: string }) {
   const { role } = useApp(), can = spends(role), router = useRouter(), { data: panel, error } = useData("panels.ofHost", { team, host }), { data: remember } = useData("panels.remember", panel && can ? { team, panel: panel.id } : null);
   const [creating, setCreating] = useState(false), [retiring, setRetiring] = useState(false), { busy, error: failed, act } = useAct();
-  const test = () => { draft.now = { ...blank(), address: `https://${host}`, panel: panel!.id }; router.push("/app"); };
+  const test = () => { draft.now = { ...blank(), address: `https://${host}`, panel: panel!.id }; router.push("/app/new"); };
   const retire = () => void act(async () => { await call("panels.retire", { team, panel: panel!.id }); refresh("panels.ofHost"); });
   return (
     <Card title="Panel" note={panel ? "The same people see every test of this website and remember the earlier ones." : undefined}>

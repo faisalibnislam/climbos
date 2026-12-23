@@ -7,7 +7,10 @@
   .text-site-headline { font-size: 24px; line-height: 30px; }
 }
 /* The dark green of the public site. */
-@theme { --color-ink: #171f13; }
+@theme { --color-ink: #171f13; --text-ui: 13px; --text-ui--line-height: 19px; --text-meta: 12px; --text-meta--line-height: 17px; --text-caption: 11px; --text-caption--line-height: 14px; --text-section-title: 14px; --text-section-title--line-height: 20px; }
+/* The app reads a size larger than its old tokens, so nobody has to lean in. The site keeps its own sizes. */
+html[data-app] { --text-ui: 14px; --text-ui--line-height: 20px; --text-meta: 13px; --text-meta--line-height: 18px; --text-caption: 12px; --text-caption--line-height: 16px; --text-section-title: 16px; --text-section-title--line-height: 22px; }
+html[data-app] body { font-size: 14px; line-height: 20px; }
 :root { --font-inter: "Inter Variable"; --font-mono-face: ui-monospace; }
 html { background: var(--shell); }
 body { background: var(--shell); color: var(--fg); font-family: var(--font-sans); font-size: 13px; line-height: 19px; font-feature-settings: "cv11", "ss01"; -webkit-font-smoothing: antialiased; }

@@ -12,7 +12,7 @@ import { Button, ButtonLink, Card, Empty, Field, Grade, Notice, PageHeader, Row,
 import { spends, useApp, VIEWER_NOTE } from "./app";
 import { useMoreCredit } from "./more-credit";
 import { projectHref, SiteIcon } from "./projects";
-import { askHref } from "./sidebar-projects";
+import { askHref } from "./find";
 import { KeepSearch, KeptSearches } from "./search-saved";
 import { ChatJob, queueChat, useChatChoice } from "./chat-app";
 

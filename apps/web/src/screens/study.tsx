@@ -92,7 +92,7 @@ function Combined({ study, running }: { study: Study; running: boolean }) {
   const testAgain = () => {
     if (!parts.length) return;
     draft.now = studyAgain(study, parts.map((p) => ({ set: p.set, setup: p.run.setup, uuid: p.uuid })));
-    router.push("/app");
+    router.push("/app/new");
   };
   const download = (format: "pdf" | "html") => act(async () => {
     setExporting(true);

@@ -113,13 +113,13 @@ test("a team that can’t be opened says why, and an invitation names the role",
   expect(said()).toContain("You left that team.");
 });
 
-test("the menu on a phone closes on the page that is already open", async () => {
+test("the menu on a phone lists every place and says where you are", async () => {
   const { Shell } = await import("./shell"), person = me();
   server.answer = (fn) => (fn === "auth.me" ? person : fn === "projects.list" ? [] : null);
   await draw(<Shell first={person}><p>Page</p></Shell>); await click("button", "Menu"); await wait();
-  const link = document.querySelector<HTMLElement>('[role=dialog] a[href="/app"]')!; link.addEventListener("click", (e) => e.preventDefault());
-  await act(async () => link.click()); await wait(400);
-  expect(document.querySelector("[role=dialog]")).toBeNull();
+  expect([...document.querySelectorAll("[role^=menuitem]")].map((x) => x.textContent)).toEqual(["Websites", "Problems", "People", "Schedules"]);
+  await act(async () => [...document.querySelectorAll<HTMLElement>("[role^=menuitem]")][2]!.click()); await wait(300);
+  expect(place.pushed).toContain("/app/visitors"); expect(document.querySelector("[role=menu]")).toBeNull();
 });
 
 test("a test being prepared stays in its own team", async () => {
@@ -141,11 +141,11 @@ test("a message the assistant couldn’t take comes back to the box", async () =
 });
 
 test("viewers can open projects, not change them", async () => {
-  const { Projects } = await import("./projects"), { SmartFind } = await import("./sidebar-projects"); server.answer = (fn) => (fn === "projects.list" ? [site("a.com")] : null); refresh("projects.list");
+  const { Projects } = await import("./projects"), { SmartFind } = await import("./find"); server.answer = (fn) => (fn === "projects.list" ? [site("a.com")] : null); refresh("projects.list");
   await draw(<Team role="viewer"><Projects /><SmartFind value="price" onChange={() => {}} /></Team>); await wait();
   expect(said()).toContain("a.com"); expect(said()).not.toContain("New test"); expect(said()).not.toContain("Ask about");
   expect(find("checkbox", /./)).toBeUndefined();
-  await pick("More for a.com", "Open project");
+  await pick("More for a.com", "Open");
   expect(find("menuitem", "Delete…")).toBeUndefined();
 });
 

@@ -1,81 +1,84 @@
 "use client";
-import { Dialog } from "@base-ui/react/dialog";
 import { Tooltip } from "@base-ui/react/tooltip";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { call, Problem, proof, refresh, useAct, useData } from "@/lib/call";
+import { call, Problem, proof, refresh, useAct, useData, whileRunning } from "@/lib/call";
 import { day, money } from "@/lib/format";
 import { chatCheck, chatSeen, chatTool, onCommand, startForChat, useMac } from "@/lib/mac";
-import { Button, cx, Field, Grade, Icon, IconButton, Menu, Notice, Search, Select, Sheet, textLink, type IconName, Empty } from "@/ui/kit";
+import { Button, ButtonLink, cx, Field, Grade, Icon, IconButton, Menu, Notice, Search, Select, Sheet, textLink, type IconName, Empty } from "@/ui/kit";
 import { Logo } from "@/ui/logo";
 import { currentTheme, setTheme, THEMES, themeTitle, type Theme } from "@/ui/theme";
 import { Avatar, TeamAvatar } from "@/ui/avatar";
-import { AppContext, type App, type Me, type TeamId, draftFor, roleName, useApp } from "./app";
+import { AppContext, type App, type Me, type TeamId, draftFor, roleName, spends, useApp } from "./app";
 import { Assistant } from "./assistant";
 import { Bell } from "./comments";
 import { ConnectNote, StartNote } from "./start-note";
 import { useSets } from "./sets";
 import { CodeField } from "./sign-in";
 import { MacNav } from "./mac-nav";
-import { SidebarResizer } from "./sidebar-resizer";
 import { stopUploads } from "@/lib/uploads";
-import { useSidebarWidth } from "@/lib/sidebar-width";
-import { ProjectList, SmartFind } from "./sidebar-projects";
+import { Finder } from "./find";
 
-function NavRow({ href, icon, title, active }: { href: string; icon: IconName; title: string; active: boolean }) {
-  return <Link href={href} aria-current={active ? "page" : undefined} className={cx("flex h-8 items-center gap-2.5 rounded-control px-2.5 text-ui", active ? "bg-press font-medium text-fg" : "text-fg-2 hover:bg-hover hover:text-fg")}><Icon name={icon} size={14} />{title}</Link>;
-}
-
-/** The rows under the search box. The People row opens /app/visitors, which keeps its address. */
-export const NAV: { href: string; icon: IconName; title: string }[] = [
-  { href: "/app", icon: "plus", title: "New test" },
-  { href: "/app/visitors", icon: "users", title: "People" },
-  { href: "/app/problems", icon: "circle-exclamation", title: "Problems" },
-  { href: "/app/schedules", icon: "calendar-clock", title: "Schedules" },
+/** The places in the bar. People opens /app/visitors, which keeps its address. */
+export const NAV: { href: string; title: string; on: (path: string) => boolean }[] = [
+  { href: "/app", title: "Websites", on: (p) => p === "/app" || /^\/app\/(projects|tests|compare|studies)(\/|$)/.test(p) },
+  { href: "/app/problems", title: "Problems", on: (p) => p.startsWith("/app/problems") },
+  { href: "/app/visitors", title: "People", on: (p) => p.startsWith("/app/visitors") },
+  { href: "/app/schedules", title: "Schedules", on: (p) => p.startsWith("/app/schedules") },
 ];
 
-function Sidebar() {
-  const { me, team, switchTeam } = useApp(), path = usePathname(), router = useRouter();
-  const [find, setFind] = useState(""), field = useRef<HTMLDivElement>(null), [naming, setNaming] = useState(false), { error, act } = useAct();
-  const [look, setLook] = useState<Theme>("system");
+/** The team, credit, settings, theme and signing out. */
+function TeamMenu() {
+  const { me, team, switchTeam } = useApp(), router = useRouter(), [naming, setNaming] = useState(false), { error, act } = useAct(), [look, setLook] = useState<Theme>("system");
   useEffect(() => setLook(currentTheme()), []);
-  const { data: credit } = useData("credits.balance", { team }, 20_000), { data: t } = useData("teams.get", { team }), free = t && t.pays !== "credit";
+  const { data: credit } = useData("credits.balance", { team }, 20_000), { data: t } = useData("teams.get", { team }), free = t && t.pays !== "credit", here = me.teams.find((x) => x.id === team)!;
+  return (
+    <>
+      <Menu align="end" trigger={<button type="button" aria-label={`${here.name}: credit, settings and teams`} className="relative ml-1 shrink-0 rounded-control pr-1.5 hover:opacity-85">
+        <TeamAvatar name={here.name} logo={here.logo} /><Avatar name={me.name || me.email} picture={me.picture} size="xs" className="absolute -bottom-1 right-0 border-2 border-surface" />
+      </button>} items={[
+        { title: `${me.name || "Your account"} · ${me.email}`, icon: "user" as IconName, onClick: () => router.push("/app/settings/account") },
+        { title: free ? "Cost" : credit ? `Credit: ${money(credit.balance)}` : "Credit", icon: "circle-dollar" as IconName, onClick: () => router.push("/app/settings/credits") },
+        { title: "Settings", icon: "gear" as IconName, onClick: () => router.push("/app/settings/account") }, null,
+        ...me.teams.map((x) => ({ title: x.name, icon: (x.id === team ? "check" : "users") as IconName, onClick: () => void act(() => switchTeam(x.id)) })),
+        ...(me.staff || me.openSignUp ? [{ title: "New team…", icon: "plus" as IconName, onClick: () => setNaming(true) }] : []), ...(me.staff ? [null, { title: "Admin", icon: "shield-check" as IconName, onClick: () => router.push("/app/admin") }] : []), null,
+        ...THEMES.map((x) => ({ title: themeTitle[x], icon: ({ light: "sun", dark: "moon", system: "laptop" } as const)[x] as IconName, on: look === x, onClick: () => { setTheme(x); setLook(x); } })), null,
+        { title: "Sign out", icon: "arrow-right-from-bracket", onClick: () => void act(async () => { await call("auth.signOut", {}); location.assign("/sign-in"); }) },
+      ]} />
+      {error && <span role="alert" className="text-meta text-red">{error}</span>}
+      {naming && <NewTeam onClose={() => setNaming(false)} onDone={async (id) => { setNaming(false); await switchTeam(id, "/app/settings/team"); }} />}
+    </>
+  );
+}
+
+/** The bar on every page: where you are, Find, and one way to start. On a phone the places are in a menu. */
+function Bar({ mac }: { mac: boolean }) {
+  const { team, role } = useApp(), path = usePathname(), router = useRouter(), [finds, setFinds] = useState(false), { data: sites } = useData("projects.list", { team }, whileRunning);
+  const open = (sites ?? []).filter((s) => !s.archived).reduce((n, s) => n + s.problems, 0), opened = useRef(path);
+  // A test that just started is on the hill at once, though the list is asked for seldom while nothing runs.
+  useEffect(() => { if (opened.current !== path && /^\/app\/(tests|studies|compare)\//.test(path)) refresh("projects.list"); opened.current = path; }, [path]);
   useEffect(() => {
-    const key = (e: KeyboardEvent) => { if ((e.metaKey || e.ctrlKey) && e.key === "k") { e.preventDefault(); field.current?.querySelector("input")?.focus(); } };
+    const key = (e: KeyboardEvent) => { if ((e.metaKey || e.ctrlKey) && e.key === "k") { e.preventDefault(); setFinds(true); } };
     addEventListener("keydown", key);
     return () => removeEventListener("keydown", key);
   }, []);
-  const here = me.teams.find((t) => t.id === team)!;
   return (
-    <div className="flex h-full flex-col gap-3 px-3 pb-3">
-      <div className="px-2.5 pb-1 pt-5 in-data-mac:pt-11"><Logo size={18} /></div>
-      <div ref={field} data-find><SmartFind value={find} onChange={setFind} /></div>
-      <nav className="flex flex-col gap-0.5">
-        {NAV.map((r) => <NavRow key={r.href} {...r} active={path === r.href} />)}
+    <header className="relative z-20 flex h-14 shrink-0 items-center gap-1 border-b border-line-2 bg-surface px-2.5 md:gap-2 in-data-mac:h-10 in-data-mac:pl-[150px] md:px-5">
+      {mac && <MacNav />}
+      <span className="md:hidden"><Menu align="start" trigger={<IconButton name="bars" title="Menu" kind="ghost" className="!h-9 !w-9" />} items={NAV.map((n) => ({ title: n.title, on: n.on(path), onClick: () => router.push(n.href) }))} /></span>
+      <Link href="/app" aria-label="climbOS, your websites" className="shrink-0 rounded-tiny"><span className="md:hidden"><Logo size={16} /></span><span className="hidden md:block"><Logo size={19} /></span></Link>
+      <nav aria-label="Places" className="ml-4 hidden items-center gap-1 md:flex">
+        {NAV.map((n) => <Link key={n.href} href={n.href} aria-current={n.on(path) ? "page" : undefined} className={cx("flex h-9 items-center gap-1.5 rounded-control px-3 text-ui font-medium in-data-mac:h-8", n.on(path) ? "bg-lime-soft text-fg" : "text-fg-2 hover:bg-hover hover:text-fg")}>{n.title}{n.href === "/app/problems" && open > 0 && <span className="text-meta font-normal tabular-nums text-fg-2">{open}<span className="sr-only"> open</span></span>}</Link>)}
       </nav>
-      <ProjectList find={find} />
-      <div className="flex flex-col gap-0.5 border-t border-line-2 pt-3">
-        {error && <Notice text={error} />}
+      <div className="ml-auto flex items-center gap-0.5 md:gap-1">
+        <button type="button" data-find onClick={() => setFinds(true)} className="flex h-9 items-center gap-2 rounded-control px-2.5 max-md:px-2 text-ui text-fg-2 hover:bg-hover hover:text-fg in-data-mac:h-8"><Icon name="magnifying-glass" size={15} /><span className="hidden lg:inline">{spends(role) ? "Find or ask" : "Find"}</span><kbd className="hidden font-sans text-caption text-fg-2 xl:inline">⌘K</kbd></button>
         <Bell />
-        <Link href="/app/settings/credits" className="flex h-8 items-center gap-2.5 rounded-control px-2.5 text-fg-2 hover:bg-hover hover:text-fg"><Icon name="circle-dollar" size={14} /><span className="flex-1">{free ? "Cost" : "Credit"}</span>{credit && !free && <span className={cx("tabular-nums", credit.balance <= 0 && "text-amber")}>{money(credit.balance)}</span>}</Link>
-        <NavRow href="/app/settings/account" icon="gear" title="Settings" active={path.startsWith("/app/settings")} />
-        <Menu align="start" trigger={<button type="button" className="flex h-11 w-full items-center gap-2.5 rounded-control px-2 text-left hover:bg-hover">
-          <span className="relative mr-1 shrink-0">
-            <TeamAvatar name={here.name} logo={here.logo} />
-            <Avatar name={me.name || me.email} picture={me.picture} size="xs" className="absolute -right-1.5 -bottom-1.5 border-2 border-surface-2" />
-          </span>
-          <span className="min-w-0 flex-1"><span className="block truncate font-medium">{here.name}</span><span className="block truncate text-caption font-normal text-fg-2">{me.name || me.email}</span></span><Icon name="angles-up-down" size={11} className="text-fg-3" />
-        </button>} items={[
-          { title: `${me.name || "Your account"} · ${me.email}`, icon: "user" as IconName, onClick: () => router.push("/app/settings/account") }, null,
-          ...me.teams.map((t) => ({ title: t.name, icon: (t.id === team ? "check" : "users") as IconName, onClick: () => void act(() => switchTeam(t.id)) })),
-          ...(me.openSignUp && !me.staff ? [{ title: "New team…", icon: "plus" as IconName, onClick: () => setNaming(true) }] : []), ...(me.staff ? [{ title: "New team…", icon: "plus" as IconName, onClick: () => setNaming(true) }, null, { title: "Admin", icon: "shield-exclamation" as IconName, onClick: () => router.push("/app/admin") }] : []), null,
-          ...THEMES.map((t) => ({ title: themeTitle[t], icon: ({ light: "sun", dark: "moon", system: "laptop" } as const)[t] as IconName, on: look === t, onClick: () => { setTheme(t); setLook(t); } })), null,
-          { title: "Sign out", icon: "arrow-right-from-bracket", onClick: () => void act(async () => { await call("auth.signOut", {}); location.assign("/sign-in"); }) },
-        ]} />
+        {spends(role) && <ButtonLink kind="primary" icon="plus" href="/app/new" aria-current={path === "/app/new" ? "page" : undefined} className="!h-9 max-md:!px-2.5 md:ml-1 in-data-mac:!h-8">New test</ButtonLink>}
+        <TeamMenu />
       </div>
-      {naming && <NewTeam onClose={() => setNaming(false)} onDone={async (id) => { setNaming(false); await switchTeam(id, "/app/settings/team"); }} />}
-    </div>
+      {finds && <Finder onClose={() => setFinds(false)} />}
+    </header>
   );
 }
 
@@ -124,9 +127,9 @@ function MacApp() {
       chatSeen: (app: string) => chatSeen(now.current.team, app), chatCheck: (app: string) => chatCheck(now.current.team, app), open: (path: string) => router.push(path) };
     return onCommand((c) => {
       const press = document.querySelector<HTMLButtonElement>(`[data-command="${c}"]`);
-      if (c === "new") router.push("/app");
+      if (c === "new") router.push("/app/new");
       else if (c === "settings") router.push("/app/settings/account");
-      else if (c === "find") document.querySelector<HTMLInputElement>("[data-find] input")?.focus();
+      else if (c === "find") document.querySelector<HTMLButtonElement>("[data-find]")?.click();
       else if (press) press.click();
       else if (/^\/app\/tests\//.test(location.pathname) && c !== "export" && c !== "again") history.replaceState(null, "", `${location.pathname}${c === "overview" ? "" : `?tab=${c}`}`);
     });
@@ -136,10 +139,9 @@ function MacApp() {
 
 export function Shell({ first, children }: { first: Me; children: ReactNode }) {
   const { data } = useData("auth.me", {}, 60_000), me = data?.stage === "full" ? data : first;
-  const [chosen, setChosen] = useState<TeamId | null>(first.team), [menu, setMenu] = useState(false), path = usePathname(), router = useRouter(), mac = useMac(), [width, setWidth] = useSidebarWidth();
+  const [chosen, setChosen] = useState<TeamId | null>(first.team), path = usePathname(), router = useRouter(), mac = useMac();
   const team = me.teams.find((t) => t.id === chosen) ?? me.teams[0];
   useEffect(() => { void call("auth.seen", {}).catch(() => {}); }, []);
-  useEffect(() => setMenu(false), [path]);
   // Before the page is drawn for another team, so it never shows what was typed for the last one.
   useMemo(() => { if (team && draftFor(team.id)) stopUploads(); }, [team?.id]); // eslint-disable-line react-hooks/exhaustive-deps -- only the team counts
   if (!team) return <NoTeam me={me} />;
@@ -151,14 +153,10 @@ export function Shell({ first, children }: { first: Me; children: ReactNode }) {
   if (me.staff && path.startsWith("/app/admin")) return <AppContext value={app}><Tooltip.Provider delay={400}><Dark /><div className="theme-dark flex h-dvh flex-col bg-shell text-fg">{children}</div><Proof /></Tooltip.Provider></AppContext>;
   return (
     <AppContext value={app}><Tooltip.Provider delay={400}>
-      <div className="flex h-dvh bg-shell">
-        <aside className="relative hidden shrink-0 md:block" style={{ width }}>{mac && <MacNav />}<Sidebar /><SidebarResizer width={width} onChange={setWidth} /></aside>
-        <div className="flex min-w-0 flex-1 flex-col p-2 md:pl-0">
-          <div className="flex h-10 shrink-0 items-center gap-2 px-1 pb-2 md:hidden"><IconButton name="bars" title="Menu" kind="ghost" onClick={() => setMenu(true)} /><Logo size={16} /></div>
-          <main className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-panel border border-line-2 bg-surface"><Invites /><StartNote /><ConnectNote /><div key={team.id} className="flex min-h-0 flex-1 flex-col">{children}</div></main>
-        </div>
+      <div className="flex h-dvh flex-col bg-surface">
+        <Bar mac={mac} />
+        <main className="flex min-h-0 flex-1 flex-col overflow-hidden"><Invites /><StartNote /><ConnectNote /><div key={team.id} className="flex min-h-0 flex-1 flex-col">{children}</div></main>
       </div>
-      <Dialog.Root open={menu} onOpenChange={setMenu}><Dialog.Portal><Dialog.Backdrop className="fixed inset-0 z-30 bg-scrim" /><Dialog.Popup aria-label="Menu" className="fixed inset-y-0 left-0 z-30 w-68 bg-shell shadow-lg outline-none" onClick={(e) => { if ((e.target as Element).closest("a")) setMenu(false); /* also the page already open */ }}><Sidebar /></Dialog.Popup></Dialog.Portal></Dialog.Root>
       <Proof />
       <Assistant key={team.id} />
       {mac && <MacApp />}

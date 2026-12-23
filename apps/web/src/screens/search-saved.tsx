@@ -7,7 +7,7 @@ import { call, refresh, useAct, useData, type Answer } from "@/lib/call";
 import { day, plural, when } from "@/lib/format";
 import { Button, Card, Confirm, Empty, Grade, IconButton, Menu, Notice, PageHeader, Pad, Row, Scroll, Switch, Tag, Waiting } from "@/ui/kit";
 import { useApp } from "./app";
-import { askHref } from "./sidebar-projects";
+import { askHref } from "./find";
 
 type Plan = Answer<"search.plan">["plan"];
 type Kept = Answer<"savedSearches.list">[number];

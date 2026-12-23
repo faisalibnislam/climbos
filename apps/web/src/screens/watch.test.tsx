@@ -42,8 +42,8 @@ test("a watch's page lists each month's note and its tests, one added by hand to
   expect(out.slice(jan)).toContain("First test, with simulated visitors.");
   expect(out).toContain("They don’t predict sales.");
   const html = renderToStaticMarkup(<WatchPage id="w1" />);
-  expect(html).toContain('href="/app?type=newsletter&amp;site=https%3A%2F%2Frival.example&amp;watch=w1"');
-  expect(html).toContain('href="/app?type=socialAd&amp;');
+  expect(html).toContain('href="/app/new?type=newsletter&amp;site=https%3A%2F%2Frival.example&amp;watch=w1"');
+  expect(html).toContain('href="/app/new?type=socialAd&amp;');
 });
 test("a site that refused says so, and can't be turned on again", () => {
   expect(renderToStaticMarkup(<WatchPage id="w1" />)).toContain('role="switch"');

@@ -120,7 +120,7 @@ export function CompareTab({ run, info, testAgain }: { run: Run; info: Stored; t
 /** One click from a project: the live address against a staging or preview link, as a test of two versions. */
 export function PreviewSheet({ live, onClose }: { live: string; onClose: () => void }) {
   const router = useRouter(), [preview, setPreview] = useState(""), ok = /^(https?:\/\/)?[^\s/]+\.[^\s]+$/i.test(preview.trim());
-  const go = () => router.push(`/app?versions=${encodeURIComponent(live)}&with=${encodeURIComponent(preview.trim())}`);
+  const go = () => router.push(`/app/new?versions=${encodeURIComponent(live)}&with=${encodeURIComponent(preview.trim())}`);
   return (
     <Sheet open title="Compare a preview with the live site" onClose={onClose} onSubmit={() => { if (ok) go(); }} footer={<><Button onClick={onClose}>Cancel</Button><Button kind="primary" type="submit" disabled={!ok}>Set up the test</Button></>}>
       <div className="flex flex-col gap-4">
