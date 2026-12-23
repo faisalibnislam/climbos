@@ -7,9 +7,9 @@ import { Larkmoor } from "./logos";
 
 export type ShopPage = "home" | "teas" | "subscribe" | "about" | "basket";
 export type Spot = "find" | "all" | "teas" | "subscribe" | "about" | "farms" | "lark" | "hollow" | "ember" | "words" | "terms" | "delivery" | "tin" | "email" | "place";
-type Props = { page: ShopPage; /** The spot with a ring around it, as in a report. */ hot?: Spot; /** Outlines words with what somebody said about them. */ mark?: (spot: Spot, words: string) => ReactNode; onFind?: () => void; typed?: string };
+type Props = { page: ShopPage; /** The spot with a ring around it, as in a report. */ hot?: Spot; /** Outlines words with what somebody said about them. */ mark?: (spot: Spot, words: string) => ReactNode; onFind?: () => void; onOrder?: () => void; typed?: string };
 
-export function Shop({ page, hot, mark, onFind, typed }: Props) {
+export function Shop({ page, hot, mark, onFind, onOrder, typed }: Props) {
   const at = (t: Spot, className?: string) => ({ "data-t": t, className: cx(className, hot === t && "hot") || undefined }), say = (t: Spot, words: string) => mark?.(t, words) ?? words;
   const tea = (t: Spot, name: string, note: ReactNode, price: string, tin: string) => <div className="tea"><img src={`/site/pictures/tin-${tin}.webp`} alt="" width={404} height={640} /><b>{name}</b><span>{note}</span><div className="price">{price}</div><span {...at(t, "btn")}>Add {name}</span></div>;
   return (
@@ -33,7 +33,7 @@ export function Shop({ page, hot, mark, onFind, typed }: Props) {
         {page === "about" && <><h3>Four farms, one packing table</h3><p>Larkmoor Tea is run by two sisters. We visit each farm every year and print the picking date on every tin.</p></>}
         {page === "basket" && <>
           <h3>Your basket</h3><div {...at("tin", "row")}><span>1 tin</span><span>$14.00</span></div><div {...at("delivery", "row")}><span>Delivery and handling</span><span>$9.50</span></div><div className="row"><b>Total</b><b>$23.50</b></div>
-          <div {...at("email", "field")}>Email<span>{typed}</span></div><div className="field">Address<span /></div><div style={{ marginTop: "calc(18 * var(--u))" }}><span {...at("place", "btn")}>Place order</span></div>
+          <div {...at("email", "field")}>Email<span>{typed}</span></div><div className="field">Address<span /></div><div style={{ marginTop: "calc(18 * var(--u))" }}>{onOrder ? <button type="button" onClick={onOrder} {...at("place", "btn")}>Place order</button> : <span {...at("place", "btn")}>Place order</span>}</div>
         </>}
       </main>
     </div>

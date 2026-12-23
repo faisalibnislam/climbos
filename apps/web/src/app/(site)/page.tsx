@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { Hill, Step } from "@/site/hill";
 import { Hero } from "@/site/home/hero";
-import { After, Eyes, Head, Limits, Reading, Results, Steps, Teams } from "@/site/home/sections";
+import { Prices } from "@/site/home/play";
+import { After, Eyes, Head, Limits, Reading, Results, Steps, Teams, Words } from "@/site/home/sections";
 import { Tests } from "@/site/home/tests";
 import { Closing, link, MadeUp, Questions, quiet, Start, wrap } from "@/site/parts";
 import { Player } from "@/site/player";
@@ -44,9 +45,9 @@ export default async function Home() {
         <div className="mt-14"><Tests /></div>
       </section>
 
-      <section className="relative overflow-hidden bg-ink py-20 text-white sm:py-28"><Hill tone="night" className="h-[1000px]! opacity-65 [mask-image:linear-gradient(#000_60%,transparent)]" />
+      <section className="relative overflow-clip bg-ink py-20 text-white sm:py-28"><Hill tone="night" className="h-[1000px]! opacity-65 [mask-image:linear-gradient(#000_60%,transparent)]" />
         <div className={`${wrap} relative`}>
-          <div className="mx-auto max-w-[48rem] text-center"><h2 className="huge">One shop, six visitors, five problems</h2><p className="mx-auto mt-6 max-w-[34rem] text-[18px] leading-7 text-white/80">This is the example report. We made up the shop and gave it real faults to find.</p><a href="/sample" className="mt-7 inline-flex h-11 items-center gap-2.5 rounded-control bg-lime px-5 text-[15px] font-medium text-lime-ink shadow-xs hover:bg-lime-hover active:scale-[0.97]">Read the whole report<Icon name="arrow-right" size={12} /></a></div>
+          <div className="mx-auto max-w-[48rem] text-center"><h2 className="huge"><Words>One shop, six visitors, five problems</Words></h2><p className="mx-auto mt-6 max-w-[34rem] text-[18px] leading-7 text-white/80">This is the example report. We made up the shop and gave it real faults to find.</p><a href="/sample" className="mt-7 inline-flex h-11 items-center gap-2.5 rounded-control bg-lime px-5 text-[15px] font-medium text-lime-ink shadow-xs hover:bg-lime-hover active:scale-[0.97]">Read the whole report<Icon name="arrow-right" size={12} /></a></div>
           <div className="mt-14"><Results /></div>
         </div>
       </section>
@@ -65,7 +66,7 @@ export default async function Home() {
       </section>
 
       <section className={`${wrap} py-20 sm:py-32`}>
-        <Head title="Nobody sees the page the way you do">Fifty ready-made people differ in patience, attention, English, eyesight and how well they handle technology. <Link href="/people" className={link}>Meet them</Link>, or write your own.</Head>
+        <Head title="Nobody sees the page the way you do">Fifty ready-made people differ in patience, attention, English, eyesight and how well they handle technology. <Link href="/people" className={link}>Meet them</Link>, or write your own. Point at a picture, or touch it, to compare it with what you see.</Head>
         <div className="mt-14"><Eyes /></div>
       </section>
 
@@ -82,10 +83,7 @@ export default async function Home() {
       </section>
 
       <section className={`${wrap} pb-20 sm:pb-32`}>
-        <div className="grid overflow-hidden rounded-panel border border-line-2 bg-surface shadow-xs lg:grid-cols-2">
-          <div className="relative overflow-hidden p-7 pb-44 text-lime-ink sm:p-12 sm:pb-52"><Hill tone="lime" /><div className="relative"><h2 className="huge">Pay for tests, when you test</h2><p className="mt-6 max-w-[30rem] text-[18px] leading-7">There’s no subscription. Tests take credit as they run, and you see an estimate before you start.{!buying && " Credit isn’t on sale yet, because climbOS is still opening up."}</p><div className="mt-8"><Link href="/pricing" className={quiet}>See pricing</Link></div></div></div>
-          <dl className="flex flex-col divide-y divide-line-2">{sizes.map((s) => <div key={s.visitors} className="flex flex-1 items-center justify-between gap-6 px-7 py-6 sm:px-10"><dt className="text-[17px]">{s.visitors} visitors to a website</dt><dd className="font-display text-[34px] leading-9 tracking-[-0.03em] tabular-nums"><span className="mr-2 font-sans text-[15px] tracking-normal text-fg-2">about</span>{s.credit}</dd></div>)}</dl>
-        </div>
+        <Prices sizes={sizes.map(({ visitors, credit }) => ({ visitors, credit }))}><h2 className="huge">Pay for tests, when you test</h2><p className="mt-6 max-w-[30rem] text-[18px] leading-7">There’s no subscription. Tests take credit as they run, and you see an estimate before you start.{!buying && " Credit isn’t on sale yet, because climbOS is still opening up."}</p><div className="mt-8"><Link href="/pricing" className={quiet}>See pricing</Link></div></Prices>
       </section>
 
       <section className={`${wrap} pb-10`}>

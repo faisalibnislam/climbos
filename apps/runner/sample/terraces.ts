@@ -2,7 +2,7 @@
 //   node --import tsx sample/terraces.ts          → apps/web/public/site/hills/ and apps/web/public/email/
 // Every shape is lit from the top left, and the light is laid down as single dots, so there is no smooth gradient anywhere.
 import { mkdir } from "node:fs/promises";
-import sharp from "sharp";
+import sharp, { type Sharp } from "sharp";
 
 export type Point = [number, number];
 type Rgb = [number, number, number];
@@ -22,14 +22,18 @@ export function stairs(points: Point[], r: number, floor: number): string {
 type Layer = { d: string; base: string; light: string; /** How far the light reaches in, and how strong it is where it falls. */ reach: number; k?: number; /** Dots of a darker colour gathering away from the light. */ dark?: string; from?: Point };
 type Sheet = { w: number; h: number; sky: [string, string]; sun?: { x: number; y: number; r: number; colour: string }; layers: Layer[]; seed?: number };
 
-export async function draw({ w, h, sky, sun, layers, seed = 7 }: Sheet) {
+/** The sheet as one picture. `apart` gives a function each finished layer on a clear ground instead, the sky first, for pages that move them. */
+export async function draw({ w, h, sky, sun, layers, seed = 7 }: Sheet, apart?: (n: number, picture: Sharp) => Promise<unknown>) {
   let s = seed; const rand = () => { s = (s + 0x6d2b79f5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
   const px = Buffer.alloc(w * h * 3), [top, low] = sky.map(rgb) as [Rgb, Rgb], put = (i: number, c: Rgb) => { px[i * 3] = c[0]; px[i * 3 + 1] = c[1]; px[i * 3 + 2] = c[2]; }, glow = sun ? rgb(sun.colour) : top;
   for (let y = 0, i = 0; y < h; y++) for (let x = 0; x < w; x++, i++) { const t = (y / h) ** 1.4; put(i, sun && rand() < Math.max(0, 1 - Math.hypot(x - sun.x, y - sun.y) / sun.r) ** 1.5 ? glow : rand() < t ? low : top); }
+  // The hills hide the lower part of the sky, so it is left flat there and the file stays small.
+  if (apart) { const seen = Buffer.from(px), from = Math.round(h * 0.74) * w; for (let i = from; i < w * h; i++) seen.set(top, i * 3); await apart(0, sharp(seen, { raw: { width: w, height: h, channels: 3 } })); }
   const mask = async (d: string, dx = 0, dy = 0, blur = 0) => { const p = sharp(Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}"><rect width="100%" height="100%"/><path transform="translate(${dx} ${dy})" d="${d}" fill="#fff"/></svg>`)).greyscale(); return (blur ? p.blur(blur) : p).raw().toBuffer(); };
-  for (const l of layers) {
+  for (const [n, l] of layers.entries()) {
     const [fx, fy] = l.from ?? [0.45, 1], [m, lit, shade] = await Promise.all([mask(l.d), mask(l.d, l.reach * fx, l.reach * fy, l.reach * 0.55), mask(l.d, -l.reach * 1.6, 0, l.reach * 0.9)]), base = rgb(l.base), light = rgb(l.light), dark = l.dark ? rgb(l.dark) : null, k = l.k ?? 1;
     for (let i = 0; i < w * h; i++) { if (m[i]! < 128) continue; const t = (1 - lit[i]! / 255) * k, u = dark ? (1 - shade[i]! / 255) * 0.8 : 0; put(i, rand() < t ? light : dark && rand() < u ? dark : base); }
+    if (apart) { const own = Buffer.alloc(w * h * 4); for (let i = 0; i < w * h; i++) if (m[i]! >= 128) { own[i * 4] = px[i * 3]!; own[i * 4 + 1] = px[i * 3 + 1]!; own[i * 4 + 2] = px[i * 3 + 2]!; own[i * 4 + 3] = m[i]! > 250 ? 255 : m[i]!; } await apart(n + 1, sharp(own, { raw: { width: w, height: h, channels: 4 } })); }
   }
   return sharp(px, { raw: { width: w, height: h, channels: 3 } });
 }
@@ -72,8 +76,10 @@ if (process.argv[1]?.endsWith("terraces.ts")) {
   const { CLIMB } = await import("../../web/src/site/home/climb.ts");
   await mkdir(at("public/site/hills/"), { recursive: true });
   const save = async (name: string, sheet: Sheet) => (await draw(sheet)).webp({ lossless: true, effort: 6 }).toFile(at(`public/site/hills/${name}.webp`));
-  await save("climb", climb(CLIMB.wide, false)); await save("climb-tall", climb(CLIMB.tall, true));
-  await save("close", last(1900, 760, 4)); await save("close-tall", last(800, 860, 5));
+  /** Each hill in a file of its own: name-0 is the sky. */
+  const split = async (name: string, sheet: Sheet) => { await draw(sheet, (n, picture) => picture.webp({ lossless: true, effort: 6 }).toFile(at(`public/site/hills/${name}-${n}.webp`))); };
+  await save("climb", climb(CLIMB.wide, false)); await split("climb", climb(CLIMB.wide, false)); await split("climb-tall", climb(CLIMB.tall, true));
+  await split("close", last(1900, 760, 4)); await split("close-tall", last(800, 860, 5));
   for (const [n, tone] of ["lime", "dawn", "mist", "night"].entries()) await save(tone, hills(tone, 1400, 900, n + 2, { from: 0.6, rise: 0.5 }));
   await save("top", hills("lime", 1900, 420, 3, { from: 0.5, rise: 0.42 }));
   // Small ones, one for each link in the menus.

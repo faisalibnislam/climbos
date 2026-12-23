@@ -66,8 +66,8 @@ export function Player() {
           </button>
         ))}
       </div>
-      <div className="overflow-hidden rounded-panel border border-line-2 bg-surface shadow-sm lg:grid lg:grid-cols-[1fr_350px]">
-        <div className="relative flex h-[470px] items-center justify-center overflow-hidden p-5 sm:h-[600px] sm:p-9"><Hill tone="dawn" /><Stage visit={visit} step={step} id={`${who}-${at}`} /></div>
+      <div className="overflow-clip rounded-panel border border-line-2 bg-surface shadow-sm lg:grid lg:grid-cols-[1fr_350px]">
+        <div className="relative flex h-[470px] items-center justify-center overflow-clip p-5 sm:h-[600px] sm:p-9"><Hill tone="dawn" /><Stage visit={visit} step={step} id={`${who}-${at}`} /></div>
         <div className="flex min-h-[400px] flex-col p-6 sm:p-8">
           <p className="text-ui text-fg-2">{visit.name}, {visit.age}, {visit.job}. {visit.situation}</p>
           <div className="my-auto py-6" aria-live={playing ? "off" : "polite"}>

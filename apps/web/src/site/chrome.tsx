@@ -32,7 +32,8 @@ export function Header({ open }: { open: boolean }) {
   return (
     <header className="pointer-events-none sticky top-0 z-40 h-21 pt-3">
       <div className={wrap}>
-        <div ref={bar} className="pointer-events-auto flex h-15 items-center rounded-panel border border-line-2 bg-surface/95 pl-4 pr-2.5 shadow-sm backdrop-blur-md sm:pl-5">
+        <div ref={bar} className="pointer-events-auto relative flex h-15 items-center rounded-panel border border-line-2 bg-surface/95 pl-4 pr-2.5 shadow-sm backdrop-blur-md sm:pl-5">
+          <span aria-hidden="true" className="absolute inset-x-3 -bottom-px h-0.5 overflow-hidden rounded-full"><span className="progress block size-full origin-left bg-leaf" /></span>
           <Link href="/" className="rounded-tiny" aria-label="climbOS home"><Logo size={22} /></Link>
           <Nav.Root className="mx-auto hidden lg:block" aria-label="Site" delay={40}>
             <Nav.List className="flex items-center gap-1">

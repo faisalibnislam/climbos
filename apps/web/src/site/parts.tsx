@@ -1,7 +1,7 @@
 /* eslint-disable @next/next/no-img-element */
 // The pieces the site's pages are made of.
 import Link from "next/link";
-import type { ReactNode } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import { Icon } from "@/ui/kit";
 import { cx, wrap } from "./look";
 import { Step } from "./hill";
@@ -50,7 +50,7 @@ export function Questions({ list, title = "Questions people ask" }: { list: read
   );
 }
 /** The last call, in the sky over a hillside that runs down into the footer. */
-export const Closing = ({ title = "Find out what they’d say about yours" }: { title?: string }) => <section className="grain relative overflow-hidden bg-lime text-lime-ink"><picture><source media="(max-width: 767px)" srcSet="/site/hills/close-tall.webp" /><img src="/site/hills/close.webp" alt="" width={1900} height={760} loading="lazy" className="absolute inset-x-0 bottom-0 h-full w-full object-cover object-bottom" /></picture><div className="absolute inset-x-0 bottom-0 h-16 bg-[linear-gradient(transparent,#171f13)]" /><div className="relative mx-auto max-w-[48rem] px-5 pb-[380px] pt-24 text-center sm:pb-[420px] sm:pt-32"><h2 className="huge">{title}</h2><div className="mt-8"><Start center onLime /></div></div></section>;
+export const Closing = ({ title = "Find out what they’d say about yours" }: { title?: string }) => <section className="end grain relative overflow-hidden bg-lime text-lime-ink">{[0, 1, 2, 3, 4, 5].map((n) => <picture key={n}><source media="(max-width: 767px)" srcSet={`/site/hills/close-tall-${n}.webp`} /><img src={`/site/hills/close-${n}.webp`} alt="" width={1900} height={760} loading="lazy" className="far absolute inset-x-0 bottom-0 size-full object-cover object-bottom" style={{ "--d": `${[0, 6, 14, 24, 36, 0][n]}%` } as CSSProperties} /></picture>)}<div className="absolute inset-x-0 bottom-0 h-16 bg-[linear-gradient(transparent,#171f13)]" /><div className="relative mx-auto max-w-[48rem] px-5 pb-[380px] pt-24 text-center sm:pb-[420px] sm:pt-32"><h2 className="huge">{title}</h2><div className="mt-8"><Start center onLime /></div></div></section>;
 /** The guides borrow the drawing of what they are about. */
 const MINI: Partial<Record<string, string>> = { "/guides/how-to-test-an-email": "/test/emails", "/guides/how-to-test-ad-copy": "/test/ads-and-social", "/guides/simulated-users-or-real-people": "/people", "/guides/why-people-leave-your-website": "/test/websites" };
 /** Links to other pages, each with what it is about. */
