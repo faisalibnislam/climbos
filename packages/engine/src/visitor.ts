@@ -1,4 +1,5 @@
 // Plays one visitor from the first screen to the closing questions.
+import { workplace } from "./blanks.ts";
 import { type Block, type Brain, type Message, declined, unreadable } from "./claude.ts";
 import { localeOf } from "./locale.ts";
 import { otherWay, sayWhat, type Around, heardAct, heardAway, heardStudy, MOST_HEARD_KEPT, Reader, type HeardDone } from "./heard.ts";
@@ -199,7 +200,7 @@ export async function playVisit(start: Visit, t: VisitTools): Promise<Visit> {
     await passed();
     let patience = new Patience(p, kind.pace);
     // The first block is the same for every visitor, so they share its cached copy.
-    const system: Block[] = [{ ...textBlock(reader ? heardStudy(kind.study) : kind.study), cache_control: { type: "ephemeral" } }, textBlock(person(p, visit.device, kind.wants, kind, t.topics) + (own ? thinking(p, kind) : ""))];
+    const system: Block[] = [{ ...textBlock(reader ? heardStudy(kind.study) : kind.study), cache_control: { type: "ephemeral" } }, textBlock(person(p, visit.device, kind.wants, kind, t.topics) + workplace(t.setup, p) + (own ? thinking(p, kind) : ""))];
     const tool = reader ? heardAct(kind.act) : kind.act, acts = own ? ownWords(tool) : tool, tools = [acts, kind.interview] as unknown as Schema[];
     // The page as they get it: a picture, or what is read out and never both.
     const shown = (words: string): Json => (reader ? [textBlock(`${words}\n\n${reader.said}`)] : [textBlock(words), imageBlock(picture.jpeg)]) as Json;

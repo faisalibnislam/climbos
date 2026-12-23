@@ -79,6 +79,8 @@ export type Setup = {
   pages?: number;
   /** What the test is about when it isn't a website. Missing means a website test. */
   subject?: Subject;
+  /** What fills the blanks of a mass email, such as {{first_name}}. */
+  fills?: import("./blanks.ts").Fills;
   /** What each person of a panel remembers from its earlier tests, by persona id. */
   remembers?: Record<string, string[]>;
   /** A second group that plays the same test after the first, to see which findings come up again. Kept out of every count. */

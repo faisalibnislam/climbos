@@ -2,6 +2,7 @@
 import { readFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import path from "node:path";
+import { blanksIn, fill, takesBlanks, varies, type Blank, type Persona } from "@climbos/engine";
 import { adShown, boardPlace, cutText, cutUnits, dayPath, DECK, docChecks, docScene, everyVisit, exchangeFor, exchangesOf, INBOX, isOffice, isPicture, isVideo, KINDS, kindOf, listingChecks, MOST_SCREENS, PAPER, PDF, piecesOf, PPTX, pressChecks, productChecks, readBanner, readClip, readDoc, readSeries, seriesChecks, supportChecks, USUAL_PAGES, videoChecks, voiceChecks, type Asked, type AuditPage, type Auditor, type Check, type Device, type DocFacts, type Kind, type Setup, type Subject, type SubjectFile } from "@climbos/engine";
 import { contentChecks, emailOf, linksOf, textOf, type Email } from "@climbos/email";
 import { authChecks, type Dns } from "@climbos/email/node";
@@ -305,7 +306,7 @@ const visitOf = (setup: Setup, reader: string): string | undefined => {
  * `o.emails` are a sequence's. `o.answers` gives what each person was answered, by visit: it is asked for when their page is first drawn, as the answers come after the audit.
  * `facts` is what the audit reads of a document, and `emails` and `files` what its checks read.
  */
-export function scenes(setup: Setup, files: SceneFile[], email?: Email, o: { emails?: Email[]; answers?: () => Record<string, Asked> | undefined } = {}): ((device: Device, reader?: string) => Scene) & { facts: DocFacts | null; emails: Email[]; files: SceneFile[] } {
+export function scenes(setup: Setup, files: SceneFile[], email?: Email, o: { emails?: Email[]; answers?: () => Record<string, Asked> | undefined } = {}): ((device: Device, reader?: string) => Scene) & { facts: DocFacts | null; emails: Email[]; files: SceneFile[]; /** The blanks its words have, filled in or not. */ blanks: Blank[] } {
   const subject = setup.subject!, { rotates, scene: kind, type } = kindOf(setup), drawn = new Map<string, Scene>();
   /** What this reader's own version depends on, for the kinds that aren't an ad's words. */
   const own = (reader?: string): SceneOptions | null => {
@@ -320,19 +321,25 @@ export function scenes(setup: Setup, files: SceneFile[], email?: Email, o: { ema
     if (!asked) throw new Error(NO_ANSWER);
     return { asked };
   };
+  // A mass email is filled in for each reader. Whoever looks at it first, for the checks, sees the first reader's.
+  const people = [...setup.personas, ...(setup.confirm?.personas ?? [])], sent = [email, ...(o.emails ?? [])].filter((x): x is Email => !!x);
+  const words = [subject.title, subject.text, subject.fields.preview, ...sent.flatMap((m) => [m.subject, m.preview, m.text])], each = takesBlanks(type) && !setup.fills?.off && (words.some((w) => varies(w)) || sent.some((m) => varies(m.html, true)));
+  const blanks = takesBlanks(type) ? blanksIn([...words, ...sent.map((m) => m.html?.replace(/<[^>]*>/g, ""))].filter(Boolean).join("\n ")) : [];
+  const mailFor = (m: Email, p: Persona): Email => ({ ...m, subject: fill(m.subject, p, setup), preview: fill(m.preview, p, setup), text: m.text && fill(m.text, p, setup), html: m.html && fill(m.html, p, { ...setup, html: true }) });
+  const subjectFor = (p: Persona): Subject => ({ ...subject, title: fill(subject.title, p, setup), text: subject.text && fill(subject.text, p, setup), fields: subject.fields.preview ? { ...subject.fields, preview: fill(subject.fields.preview, p, setup) } : subject.fields });
   const of = (device: Device, reader?: string) => {
-    const who = rotates ? reader : undefined, key = who === undefined ? device : `${device} ${who}`;
+    const p = each ? (people.find((x) => x.id === reader) ?? people[0]) : undefined, who = rotates ? reader : undefined, key = `${device} ${who ?? ""} ${p?.id ?? ""}`;
     let s = drawn.get(key);
     if (!s) {
       try {
-        const mine = own(who);
-        s = mine ? draw(subject, files, device, email, undefined, mine) : draw(subject, files, device, email, who === undefined ? undefined : adShown(setup, who, device));
+        const mine = own(who), its = p ? subjectFor(p) : subject, mail = p && email ? mailFor(email, p) : email;
+        s = mine ? draw(its, files, device, mail, undefined, p && mine.emails ? { ...mine, emails: mine.emails.map((m) => mailFor(m, p)) } : mine) : draw(its, files, device, mail, who === undefined ? undefined : adShown(setup, who, device));
       } catch (e) { throw e instanceof Error && e.message === "unread" ? unreadDoc(subject) : e; }
       drawn.set(key, s);
     }
     return s;
   };
-  return Object.assign(of, { facts: isDoc(subject) ? docFacts(subject, files) : null, emails: o.emails ?? [], files });
+  return Object.assign(of, { facts: isDoc(subject) ? docFacts(subject, files) : null, emails: o.emails ?? [], files, blanks });
 }
 
 // PDF pages, drawn by pdf.js inside WebKit. That needs nothing native besides the browser the runner already has, on a Mac and on Linux,

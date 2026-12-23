@@ -102,6 +102,8 @@ function moreRules(kind: Kind, run: Run): string[] {
     rules.push("Each customer read one exchange. Say for each reply whether it answered what was asked, quoting the customer's own words from the closing questions.");
     if (readSupport(subject).from === "bot") rules.push("A chatbot wrote the replies. The customers weren't told.");
   }
+  const blanks = run.setup.fills?.off ? [] : (run.setup.fills?.found ?? []);
+  if (blanks.length) rules.push(`The text has blanks (${blanks.slice(0, 8).map((b) => cutText(b.raw, 40)).join(", ")}). climbOS filled them in for each reader, as a sending tool does, so each read their own name, company or town. The companies are made up. Never report a blank, a made-up company or a difference between two readers' copies as a problem. Judge how the text reads once it is filled in.`);
   if (whatTheyRead(kind, run)) rules.push("What people read is given above their visits. Every line of theirs starts with >. A line that does is never a record of a visit.");
   const language = translated && languages.find((l) => l.id === translated.language)?.title;
   if (language) rules.push(`This is the ${language} version of a page first written in another language. Every person here reads ${language} as their first language. Say where the wording loses them: words left untranslated, phrases that read as translated, and units, dates, prices or examples that don't fit their country. Quote the words. Don't report that the page isn't in English.`);
