@@ -3,7 +3,7 @@ import { charge, SERVER } from "@climbos/cloud/money";
 import { estimate, estimateText, type ModelUse } from "@climbos/engine";
 import { expect, test } from "vitest";
 import { pageCost, writingCost } from "./ad-limits";
-import { about, credits, limitSaid, used } from "./format";
+import { about, credits, limitSaid, mostSaid, used } from "./format";
 import { confirmCost, siteCost, testCost, textCost } from "./more-cost";
 
 const opus = "claude-opus-5-6", use = { people: opus, prepare: opus, situations: opus, visitors: opus, report: opus, check: opus, questions: opus, translate: opus } as ModelUse;
@@ -14,6 +14,9 @@ test("a balance is rounded down and what was used is rounded up, so neither ever
 });
 test("an estimate is a round number, since it is only a guess", () => {
   expect([0.004, 0.07, 0.62, 3.1, 28.37].map(about)).toEqual(["less than 1 credit", "about 7 credits", "about 65 credits", "about 310 credits", "about 2,850 credits"]);
+});
+test("a maximum is rounded up, and never past the limit", () => {
+  expect([mostSaid(12.51), mostSaid(3.01), mostSaid(12.51, 12.6), mostSaid(12.51, 12.52), mostSaid(0)]).toEqual(["1,300 credits", "310 credits", "1,260 credits", "1,252 credits", "1 credit"]);
 });
 test("one request costs in the estimate what it is charged", () => {
   expect(textCost(opus, 4000, 300) * 1e6).toBeCloseTo(charge(estimateText(opus, 4000, 300) * 1e6), 0);

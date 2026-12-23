@@ -247,7 +247,7 @@ export function PageForm({ d, set, add, remove, retry }: { d: Draft; set: (part:
         <p className="text-meta text-fg-2">{url ? "The report is kept with this website’s other tests." : "The brand the page belongs to. Readers never visit it."}</p>
       </section>
       <Card>
-        <Row title="Quick check" note="Three readers and a one-page answer, for a dollar or two"><Switch label="Quick check" on={d.kind === "quick"} onChange={(on) => set({ kind: on ? "quick" : "full", limit: null })} /></Row>
+        <Row title="Quick check" note="Three readers and a one-page answer, usually under 200 credits"><Switch label="Quick check" on={d.kind === "quick"} onChange={(on) => set({ kind: on ? "quick" : "full", limit: null })} /></Row>
       </Card>
     </>
   );

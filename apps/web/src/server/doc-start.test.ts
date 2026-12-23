@@ -357,62 +357,62 @@ describe("where it plays", () => {
     // A new version among an earlier test's other posts.
     expect(startInputOf({ website: "larkfield.example", mode: "motivation", subject: { type: "jobPost", title: "Cook", text: "Cook lunch.", company: "Larkfield", same_posts_as: "r1" } }).subject!.fields).toEqual({ company: "Larkfield", boardOf: "r1" });
   });
-  test("a quick deck or proposal asks at $8, other quick checks at $4, and never above the team's own limit", async () => {
+  test("a quick deck or proposal asks at 1,200 credits, other quick checks at 600, and never above the team's own limit", async () => {
     const text = "Plan the move. ".repeat(20), quick = (subject: object, from = start) => prepare(who, { url: "larkfield.example", mode: "motivation", quick: true, subject } as Input, from).then((p) => p.setup.spendLimit);
     const low = { ...start, defaults: { ...start.defaults, spendLimit: 3 * DOLLAR } };
-    expect(await quick({ type: "proposal", title: "Plan", text })).toBe(8);
-    expect(await quick({ type: "page", title: "News", text })).toBe(4);
+    expect(await quick({ type: "proposal", title: "Plan", text })).toBe(12);
+    expect(await quick({ type: "page", title: "News", text })).toBe(6);
     expect(await quick({ type: "proposal", title: "Plan", text }, low)).toBe(3);
-    expect([quickLimit("deck"), quickLimit("onePager"), quickLimit()]).toEqual([8, 4, 4]);
+    expect([quickLimit("deck"), quickLimit("onePager"), quickLimit()]).toEqual([12, 6, 6]);
     const { summary } = await import("./assistant"), w = { token: "t", team: "team1", signal: new AbortController().signal } as never;
     vi.mocked(cloud).mockImplementation((async (name: string) => (name === "teams.get" ? start : [])) as never);
     const card = async (type: string) => await summary(w, "start_test", { website: "larkfield.example", mode: "motivation", quick: true, subject: { type, title: "Plan", text: "Short." } });
-    expect(await card("proposal")).toContain("it stops at $8"); expect(await card("pressRelease")).toContain("it stops at $4");
+    expect(await card("proposal")).toContain("it stops at 1,200 credits"); expect(await card("pressRelease")).toContain("it stops at 600 credits");
   });
   test("the assistant's card says before the yes that the end isn't shown, and counts the writing", async () => {
     const { summary } = await import("./assistant"), w = { token: "t", team: "team1", signal: new AbortController().signal } as never;
     vi.mocked(cloud).mockImplementation((async (name: string) => (name === "teams.get" ? { ...start, use: { ...start.use, prepare: "claude-opus-5-6" } } : [])) as never);
     const card = async (subject: object) => await summary(w, "start_test", { website: "larkfield.example", mode: "motivation", subject });
     expect(await card({ type: "proposal", title: "Plan", text: "word ".repeat(19_000) })).toMatch(/It has \d\d pages\. People see only the first 30\.$/);
-    expect(await card({ type: "proposal", title: "Plan", text: "Short." })).toMatch(/it stops at \$20\.$/);
-    const cost = (s: string) => Number(/About \$([\d.]+)/.exec(s)![1]);
+    expect(await card({ type: "proposal", title: "Plan", text: "Short." })).toMatch(/it stops at 2,000 credits\.$/);
+    const cost = (s: string) => Number(/About ([\d,]+) credit/.exec(s)![1]!.replace(",", ""));
     expect(cost(await card({ type: "jobPost", title: "Cook", text: "Cook." }))).toBeGreaterThan(cost(await card({ type: "pressRelease", title: "Cook", text: "Cook." })));
   });
   test("the assistant's card never says more at most than the limit, and says when it is likely to pause", async () => {
     const { summary } = await import("./assistant"), { jobs } = await import("@climbos/engine"), w = { token: "t", team: "team1", signal: new AbortController().signal } as never;
     const use = Object.fromEntries(jobs.map((j) => [j.id, "claude-opus-5-5"])) as never, PAUSES = "With this limit it is likely to pause and ask before it is done.";
     vi.mocked(cloud).mockImplementation((async (name: string) => (name === "teams.get" ? { ...start, use } : [])) as never);
-    const card = async (spend_limit_usd: number, more = {}) => await summary(w, "start_test", { website: "larkfield.example", mode: "blind", visitors: 20, spend_limit_usd, ...more });
-    const cost = (s: string) => Number(/About \$([\d.]+)/.exec(s)![1]), most = (s: string) => Number(/\$([\d.]+) at most/.exec(s)?.[1] ?? NaN);
-    const free = await card(500), likely = cost(free);
+    const card = async (credits_limit: number, more = {}) => await summary(w, "start_test", { website: "larkfield.example", mode: "blind", visitors: 20, credits_limit, ...more });
+    const cost = (s: string) => Number(/About ([\d,]+) credit/.exec(s)![1]!.replace(",", "")), most = (s: string) => Number(/([\d,]+) credits at most/.exec(s)?.[1]!.replace(",", "") ?? NaN);
+    const free = await card(50_000), likely = cost(free);
     expect(most(free)).toBeGreaterThan(likely);
     expect(free).not.toContain(PAUSES);
-    const between = await card(Math.ceil(likely) + 1);
-    expect(most(between)).toBe(Math.ceil(likely) + 1);
+    const between = await card(likely + 60);
+    expect(most(between)).toBe(likely + 60);
     expect(between).not.toContain(PAUSES);
-    const low = await card(1);
+    const low = await card(100);
     expect(low).toContain(PAUSES);
     expect(low).not.toContain("at most");
     // Each of two websites has the limit to itself.
-    expect(await card(1, { compare_with: "acme.example" })).toContain("it stops at $1.00 for each website, $2.00 in all.");
-    // Rounded to whole dollars, $12.60 would read as $13. A limit past what a start takes is shown as the one it gets.
-    const near = Math.ceil(likely) + 0.6, card2 = await card(near);
-    expect(card2).toContain(`$${near.toFixed(2)} at most; it stops at $${near.toFixed(2)}.`);
-    expect(await card(900)).toContain("it stops at $500.");
-    const pair = await card(Math.ceil(likely) + 1, { compare_with: "acme.example" }), all = Number(/, \$([\d.]+) in all/.exec(pair)![1]);
+    expect(await card(100, { compare_with: "acme.example" })).toContain("it stops at 100 credits for each website, 200 credits in all.");
+    // Rounded to 50, an amount could read as one above the limit. A limit past what a start takes is shown as the one it gets.
+    const near = likely + 63, card2 = await card(near), said = near.toLocaleString("en-US");
+    expect(card2).toContain(`${said} credits at most; it stops at ${said} credits.`);
+    expect(await card(90_000)).toContain("it stops at 50,000 credits.");
+    const pair = await card(likely + 60, { compare_with: "acme.example" }), all = Number(/, ([\d,]+) credits in all/.exec(pair)![1]!.replace(",", ""));
     expect(most(pair)).toBeLessThanOrEqual(all);
   });
   test("the assistant's card and each side's share follow how long a visit of the kind is", async () => {
-    const { summary } = await import("./assistant"), { sideCost } = await import("./tests"), { estimate, jobs } = await import("@climbos/engine"), w = { token: "t", team: "team1", signal: new AbortController().signal } as never;
+    const { summary } = await import("./assistant"), { sideCost } = await import("./tests"), { jobs } = await import("@climbos/engine"), { siteCost } = await import("@/lib/more-cost"), { rounded } = await import("@/lib/format"), w = { token: "t", team: "team1", signal: new AbortController().signal } as never;
     const use = Object.fromEntries(jobs.map((j) => [j.id, "claude-opus-5-5"])) as never;
     vi.mocked(cloud).mockImplementation((async (name: string) => (name === "teams.get" ? { ...start, use } : [])) as never);
-    const cost = async (subject?: object) => Number(/About \$([\d.]+)/.exec(await summary(w, "start_test", { website: "larkfield.example", mode: "motivation", visitors: 7, ...(subject ? { subject } : {}) }))![1]);
+    const cost = async (subject?: object) => Number(/About ([\d,]+) credit/.exec(await summary(w, "start_test", { website: "larkfield.example", mode: "motivation", visitors: 7, ...(subject ? { subject } : {}) }))![1]!.replace(",", ""));
     const [site, deck, one] = [await cost(), await cost({ type: "deck", title: "Plan" }), await cost({ type: "onePager", title: "Plan", text: "Plan." })];
-    expect(site).toBeCloseTo(estimate(use, 7) * 1.5, 1);
-    expect(deck).toBeCloseTo(estimate(use, 7, { steps: 40 }) * 1.5, 1);
+    expect(site).toBe(rounded(siteCost(use, 7)));
+    expect(deck).toBe(rounded(siteCost(use, 7, { steps: 40 })));
     expect(one).toBeLessThan(site);
-    expect(sideCost({ use, pays: "credit" }, 7, { subject: { type: "deck" } })).toBe(estimate(use, 7, { steps: 40 }) * 1.5);
-    expect(sideCost({ use, pays: "credit" }, 7, {})).toBe(estimate(use, 7) * 1.5);
+    expect(sideCost({ use, pays: "credit" }, 7, { subject: { type: "deck" } })).toBe(siteCost(use, 7, { steps: 40 }));
+    expect(sideCost({ use, pays: "key" }, 7, {})).toBe(siteCost(use, 7));
   });
 });
 

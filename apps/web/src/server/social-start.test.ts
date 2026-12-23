@@ -337,15 +337,15 @@ describe("versions", () => {
     ["with several groups", () => adOf({}, {}, { versions: [other("Dry feet")], sets: ["built-in", "us-professionals"] }), ONE_GROUP],
     ["with a landing page test", () => adOf({}, {}, { versions: [other("Dry feet")], landing: true }), ONE_GROUP],
     ["four", () => adOf({}, {}, { versions: [other("a"), other("b"), other("c")] }), "Compare up to three versions."],
-    ["with too little to spend", () => adOf({}, {}, { versions: [other("a"), other("b")], spendLimit: 0.2 }), "A spending limit of $0.20 is too low for 3 versions. Each needs at least $0.10."],
+    ["with too little to spend", () => adOf({}, {}, { versions: [other("a"), other("b")], spendLimit: 0.2 }), "A limit of 20 credits is too low for 3 versions. Each needs at least 10 credits."],
     ["in two feeds", () => adOf({}, {}, { versions: [other("a", { feed: "work" })] }), "Every version must be shown in the same feed."],
     ["that are the same, whatever they are called", () => adOf({}, {}, { versions: [other("a"), { ...other(" a "), title: "Another name" }] }), "Make the versions different."],
     ["with a bad picture in the last", () => adOf({}, {}, { versions: [other("a"), { ...other("b"), files: [put("x", words("<svg/>"))] }] }), "x.png isn’t a picture climbOS can show. Use a PNG, JPEG, WebP or GIF of up to 8,000 pixels a side."],
     ["of banners with no device in common", () => banners([[320, 50]], {}, { versions: [banners([[728, 90]]).subject] }), "These versions have no size for the same device. Give each one a size for phones, or each one a size for computers."],
   ])("refuses %s", async (_, input, said, w) => { await refuses(input(), said, w); });
   test("a quick comparison without a limit gives each version a quick check's own", async () => {
-    expect((await go(adOf({}, {}, { quick: true, versions: [other("a")] }))).limit).toBe(4 * DOLLAR);
-    expect((await go(adOf({}, {}, { quick: true }))).limit).toBe(4 * DOLLAR);
+    expect((await go(adOf({}, {}, { quick: true, versions: [other("a")] }))).limit).toBe(6 * DOLLAR);
+    expect((await go(adOf({}, {}, { quick: true }))).limit).toBe(6 * DOLLAR);
   });
   test("an audience test takes none", () => { expect(() => audiencesOf(adOf({}, {}, { versions: [other("a")], sets: ["built-in", "us-professionals"] }))).toThrow(ONE_GROUP); });
   test("banners play where every version has a size", async () => {

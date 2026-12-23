@@ -11,7 +11,7 @@ const post = (path: string, body: object) => new Request(`https://climbos.test${
 const tool = (name: string, args: object) => post("/api/mcp", { jsonrpc: "2.0", id: 1, method: name, params: args });
 /** Something for every field of a start, one of each. */
 const ALL = {
-  url: "https://larkfield.example/de", subject: { type: "page", title: "Brief", text: "Hello" }, versions: [{ type: "page", title: "Brief", text: "Hi" }], mode: "task", task: "Find the price", visitors: 5, devices: "phone", spend_limit_usd: 3, visitor_set: "g1", quick_check: false,
+  url: "https://larkfield.example/de", subject: { type: "page", title: "Brief", text: "Hello" }, versions: [{ type: "page", title: "Brief", text: "Hi" }], mode: "task", task: "Find the price", visitors: 5, devices: "phone", credits_limit: 300, visitor_set: "g1", quick_check: false,
   compare_with: "https://pellowick.example", compare_as: "versions", own_language: true, translated: { language: "de", from: "https://larkfield.example" }, goal: { page: "/prices" }, trial_condition: "slow", panel: "p1", landing_page: true,
 };
 /** Only the API lets a program choose these. */
@@ -22,8 +22,15 @@ test("both pass on every field, translated pages included", async () => {
   await mcp.POST(tool("tools/call", { name: "start_test", arguments: ALL }));
   const [api, chat] = start.mock.calls.map(([, input]) => Object.fromEntries(Object.entries(input).filter(([k]) => !API_ONLY.includes(k))));
   expect(chat).toEqual(api);
-  expect(chat).toMatchObject({ translated: ALL.translated });
+  expect(chat).toMatchObject({ translated: ALL.translated, spendLimit: 3 }); // 300 credits, counted in hundreds
   expect(Object.values(chat!).filter((v) => v === undefined)).toEqual([]);
+});
+test("the old limit in dollars, or one out of range, is refused and never left out in silence", async () => {
+  for (const [body, says] of [[{ spend_limit_usd: 3 }, "spend_limit_usd is now credits_limit"], [{ credits_limit: 5 }, "from 10 to 50,000"], [{ credits_limit: "300" }, "from 10 to 50,000"]] as const) {
+    const answer = await v1.POST(post("/api/v1/tests", { url: "https://larkfield.example", ...body }), { params: Promise.resolve({ path: ["tests"] }) });
+    expect(answer.status).toBe(400); expect(JSON.stringify(await answer.json())).toContain(says);
+  }
+  expect(start).not.toHaveBeenCalled();
 });
 test("nothing the chat apps are offered is left out here", async () => {
   const said = (await (await mcp.POST(tool("tools/list", {}))).json()) as { result: { tools: { name: string; inputSchema: { properties: object } }[] } };

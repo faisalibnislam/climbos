@@ -14,10 +14,10 @@ vi.mock("./cloud", () => ({
 }));
 const shelf = vi.hoisted(() => vi.fn());
 vi.mock("./shelf", () => ({ SECONDS: 27, writtenShelf: shelf }));
-const { DOLLAR } = await import("@climbos/cloud/money");
+const { DOLLAR, inCredit } = await import("@climbos/cloud/money");
 const { LOW_LIMIT_SHELF, OTHER_SHELF, prepare, prepareAudiences, retest, startTest, subjectVersions } = await import("./tests");
 const { writingCost } = await import("@/lib/ad-limits");
-const { testCost } = await import("@/lib/more-cost");
+const { siteCost, testCost } = await import("@/lib/more-cost");
 const { NO_MORE, NOT_IN_CHAT } = await import("@/lib/more-words");
 const { NO_SUPPORT_HERE, run, startInputOf, summary } = await import("./assistant");
 const { readInput } = await import("./chat-jobs");
@@ -392,24 +392,24 @@ describe("the Mac app's word", () => {
 describe("the price before Start", () => {
   test("follows the number of emails, for the likely case and the most", () => {
     const [three, five, seven] = [3, 5, 7].map((emails) => testCost(use, 10, { type: "sequence", emails })) as [ReturnType<typeof testCost>, ReturnType<typeof testCost>, ReturnType<typeof testCost>];
-    const plain = estimate(use, 10);
+    const plain = siteCost(use, 10);
     expect(plain < three.likely && three.likely < five.likely && five.likely < seven.likely).toBe(true);
     for (const c of [three, five, seven]) expect(c.most).toBeGreaterThan(c.likely);
     expect(testCost(use, 10, { type: "sequence" })).toEqual(seven);
     const site = testCost(use, 10);
     expect(site.likely).toBe(plain);
     // A visit can take 30 actions, or as many as its type allows.
-    expect(site.most).toBeCloseTo(estimate(use, 10, { steps: 30 }));
+    expect(site.most).toBeCloseTo(siteCost(use, 10, { steps: 30 }));
     // A one-pager is read in a few steps and a deck in many, so each is likely to cost what `likelyVisit` says.
-    const short = estimate(use, 10, { steps: 6 }), deck = testCost(use, 10, { type: "deck" });
+    const short = siteCost(use, 10, { steps: 6 }), deck = testCost(use, 10, { type: "deck" });
     expect(testCost(use, 10, { type: "onePager" })).toEqual({ likely: short, most: short });
-    expect(deck.likely).toBeCloseTo(estimate(use, 10, { steps: 40 }));
+    expect(deck.likely).toBeCloseTo(siteCost(use, 10, { steps: 40 }));
     expect(deck.most).toBeGreaterThanOrEqual(deck.likely);
   });
   test("counts an AI answer's searches and writing, and a shelf's one call", async () => {
     const c = testCost(use, 10, { type: "aiAnswer" });
-    expect(c.likely - testCost(use, 10, { type: "page" }).likely).toBeCloseTo(10 * (0.03 + estimateText(MODEL, 0, 2500)));
-    const said = async (type: string) => Number(/About \$([\d.]+)/.exec(await summary({ ...who, signal: new AbortController().signal } as never, "start_test", { website: "larkfield.example", visitors: 10, subject: { type, title: "x" } }))![1]);
+    expect(c.likely - testCost(use, 10, { type: "page" }).likely).toBeCloseTo(10 * inCredit(0.03 + estimateText(MODEL, 0, 2500)));
+    const said = async (type: string) => Number(/About ([\d,]+) credit/.exec(await summary({ ...who, signal: new AbortController().signal } as never, "start_test", { website: "larkfield.example", visitors: 10, subject: { type, title: "x" } }))![1]!.replace(",", ""));
     expect(await said("aiAnswer")).toBeGreaterThan(await said("page"));
     expect(await said("appListing")).toBeGreaterThanOrEqual(await said("page"));
   });
@@ -427,13 +427,12 @@ describe("the price before Start", () => {
       expect(await summary(w, "start_test", asked(undefined, "page"))).toMatch(/: 20 [a-z]+ from/);
     } finally { team.defaults.visitorCount = usual; }
   });
-  test("a team that pays Anthropic itself sees Claude's price on the card, not credit", async () => {
+  test("the card says the same credits whoever pays, and nothing about Anthropic", async () => {
     const w = { ...who, signal: new AbortController().signal } as never, card = () => summary(w, "start_test", { website: "larkfield.example", visitors: 10, subject: { type: "page", title: "x", text: "Hello" } });
-    const price = async () => Number(/About \$([\d.]+)/.exec(await card())![1]), credit = await price();
-    expect(await card()).toContain(" of credit");
+    const said = await card();
+    expect(said).toMatch(/About [\d,]+ credits/); expect(said).not.toMatch(/\$|Anthropic/);
     pays = "key";
-    expect(await card()).not.toContain("credit");
-    expect(await price()).toBeCloseTo(credit / 1.5, 1);
+    expect(await card()).toBe(said);
   });
   test("the assistant's words for the new fields reach the start", () => {
     expect(startInputOf({ website: "larkfield.example", subject: { type: "brandVoice", text: "x", rules: "Be kind", never: "synergy" } }).subject!.fields).toEqual({ rules: "Be kind", never: "synergy" });

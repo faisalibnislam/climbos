@@ -297,7 +297,7 @@ export class RunEngine {
       run.analysis = { ...a, findings: a.findings.map((f) => ({ ...f, seen: seen.has(f.id) ? 2 : 1 })) };
     } catch (e) {
       signal.throwIfAborted();
-      confirm.failed = e instanceof ClaudeError && e.needs === "limit" ? "The spending limit was reached before the groups could be compared." : e instanceof Error ? e.message : String(e);
+      confirm.failed = e instanceof ClaudeError && e.needs === "limit" ? "The limit was reached before the groups could be compared." : e instanceof Error ? e.message : String(e);
     }
   }
 }

@@ -182,11 +182,13 @@ The backend enforces all of it: `member()` turns viewers away unless a function 
 
 ## Money
 
-- $1.00 of Claude usage costs the customer $1.50 of credit. No free credit. Credit doesn't expire.
-- Customers see dollars of credit, never a model or its price.
+- Customers see credits, never dollars of usage, a model's price or what Claude costs. 1 credit stands for $0.005 of what climbOS pays. The books count 10,000 for one credit (`CREDIT`), and limits and estimates count 1 for a hundred.
+- A request takes `(Claude's price + $0.0004 for the servers) × 2` (`charge` in `convex/money.ts`). `inCredit` is the same for estimates, and `lib/more-cost.ts` is the only place the web app makes them. Everyone's tests and limits count credits, also when climbOS or a team's own key pays.
+- Packages, bought once: $10 for 1,000, $30 for 3,300, $50 for 6,000 and $100 for 15,000 credits. That leaves 50, 45, 40 and 25% of the price before Polar's fee (5% + 50¢). No free credits, no subscription. Credits don't expire. A refund takes back the same share.
+- Only the platform owner sees what Claude costs, the Claude account and the models (`onlyOwner` in `convex/access.ts`). Other staff get `money: null` and are refused the rest.
+- Say amounts with `credits`, `used`, `limitSaid`, `about` and `mostSaid` from `lib/format.ts`. `lib/no-dollars.test.ts` fails when a screen shows usage in dollars.
 - Before each call to Claude the system holds the most it could cost, then charges what it did cost. Holds end after 35 minutes.
-- A $5 pack covers $3.33 of Claude usage. After Polar's fee (5% + 50¢) about 92¢ is left. Larger packs keep more.
-- Teams on their own key pay Anthropic directly and use no credit.
+- Teams on their own key pay Anthropic directly and use no credits.
 - The models at the start: Haiku 5.5 writes people, Sonnet 5.5 prepares, Opus 5.5 plays visitors and writes the report.
 - Limits per team: 2 tests at once, 20 waiting, 100 a day, 100 visitor sets.
 
@@ -240,6 +242,9 @@ There is one engine, in TypeScript. Prompts, people and prices are in `packages/
 
 ## Current state
 
+- Built on branch `launch`, **not live**: credits and the four packages in the backend, app, API, MCP, assistant, docs, pricing page and terms. Not yet looked at in a browser, and the money code still needs its independent review. In the API `spend_limit_usd`, `charged_usd` and `balance_usd` became `credits_limit`, `credits_used` and `credits`; the old limit is refused with an explanation.
+- Polar: organization `space-cherries-llc` with four private products, one for each package. Private matters: bought in Polar's own portal, an order would not name a team. Still to do by the owner: payout account, the checkout key, and sending it for review. Then `POLAR_TOKEN`, `POLAR_WEBHOOK_SECRET`, `POLAR_ORG` and `POLAR_PRODUCTS` (`{"10":"…","30":"…","50":"…","100":"…"}`) go on Convex. Nothing is on sale until all four products are there.
+- hello@climbos.app receives and sends through Resend since 2026-12-24 (a test message arrived). climbos.app's DNS is at Cloudflare, not Vercel.
 - Live since 2026-12-24 at deb653de (Convex, then the website; the backend at 046f51e4): the Tests list of a website, numbered, with short names, Rename and Delete. `names:shorten` was run once on production, so older reports have names. To go back, redeploy 5f5b85b3; the backend can stay. Checked signed in on evileyeremedy.com and upmerch.com, 94 public pages, no runtime errors. Rename and Delete were tried on localhost, not on the owner's own tests.
 - Before that, live since 2026-12-24 at 5f5b85b3 (Convex, runner image `models-fdc135d6` as Fly version 23, website): Claude Opus 5.6 and Sonnet 5.6 to choose, one button in New test, pictures that wait for fades, and Sentry. To go back: redeploy 4fd739db on Vercel, and on Fly the image `popup-1ef8506c` (before the models) or `deployment-01MAHCY9MSSY1J2NVEZ002QNB4` (before the fades). Checked: 94 public pages, New test signed in, no runtime errors, and one test error that reached Sentry with its private parts removed.
 - Sentry is on since 2026-12-24: project `climbos` in the owner's organisation `faisal-islam` (US), IP addresses not stored. Set by name: `SENTRY_DSN`, `NEXT_PUBLIC_SENTRY_DSN` and `CLIMBOS_ENV` on Vercel (Production), `SENTRY_DSN` and `CLIMBOS_ENV` on Fly. Errors that were caught and answered politely go through `lost()` in `apps/web/src/server/lost.ts`, which also covers the backend's own failures. Not covered: errors in Convex's scheduled jobs, a few caught ones in the runner that only reach its log (`gateway.ts`, `server.ts`), readable browser stack traces (needs `SENTRY_AUTH_TOKEN`, the owner's), and the Mac app until a release with its DSN.
@@ -348,6 +353,7 @@ Only the owner can do 1 to 4. The Resend key is in place since 2026-12-21.
 
 ## Change log
 
+- 2026-12-24: Dollars of credit became credits. The 50% mark-up, spread over about 20 places as `* 1.5`, is gone; estimates count the servers for each step of each visitor. A maximum is rounded up, never down. Quick checks ask at 600 credits, decks and proposals at 1,200.
 - 2026-12-24: A deploy of Convex that fails its type check must stop the push: `npx convex deploy … | tail` hides the failure, so run it with `set -o pipefail`. Backend files are checked with `npx tsc --noEmit -p convex` in `apps/cloud`; its library is older than the web app's (no `toSorted`).
 - 2026-12-24: Tests of a website: `screens/site-tests.tsx`, names in `lib/test-name.ts` and `convex/names.ts`. A test is called what a person named it, else its worst problem in a few words, else its kind and group. The report's headline is no longer used as a name.
 - 2026-12-24: The Mac app forgot light or dark, because its window keeps nothing on disk and only the sign-in was put back. `Choices` keeps the theme cookie and the page's own `climbos.` items in UserDefaults. Name any new choice in the web app that way and it is remembered.

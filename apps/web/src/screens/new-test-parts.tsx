@@ -66,7 +66,7 @@ export function Website({ d, set, note }: Pick<FormProps, "d" | "set"> & { /** S
 }
 
 export function QuickCheck({ d, set }: Pick<FormProps, "d" | "set">) {
-  return inCampaign(d) ? null : <Card><Row title="Quick check" note={`Three ${KINDS[pageOf(d)!.type]!.readers} and a one-page answer, for a ${quickLimit(pageOf(d)!.type) > 4 ? "few dollars" : "dollar or two"}`}><Switch label="Quick check" on={d.kind === "quick"} onChange={(on) => set({ kind: on ? "quick" : "full", limit: null })} /></Row></Card>;
+  return inCampaign(d) ? null : <Card><Row title="Quick check" note={`Three ${KINDS[pageOf(d)!.type]!.readers} and a one-page answer, usually ${quickLimit(pageOf(d)!.type) > 6 ? "a few hundred credits" : "under 200 credits"}`}><Switch label="Quick check" on={d.kind === "quick"} onChange={(on) => set({ kind: on ? "quick" : "full", limit: null })} /></Row></Card>;
 }
 
 /** Up to two more versions, each with its own text and files. `children` draws one version's fields. */

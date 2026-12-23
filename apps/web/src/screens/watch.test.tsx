@@ -19,18 +19,18 @@ const WATCH = { id: "w1", name: "Rival", host: "rival.example", url: "https://ri
 const one = { uuid: "b", host: "rival.example", date: NOW, status: "finished", subject: null, title: null, score: 84, headline: "Clear.", visitors: 5, done: 5, scheduled: true, note: WATCH.note };
 const TESTS = [{ ...one, uuid: "n", date: NOW + 2 * DAY, subject: "newsletter", title: "Spring sale", score: 61, scheduled: false, note: null }, one, { ...one, uuid: "a", date: NOW - 31 * DAY, score: 72, note: "First test, with simulated visitors." }];
 const said = (el: React.ReactElement) => renderToStaticMarkup(el).replace(/<!-- -->/g, "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
-const TYPED = { name: "Rival", address: "rival.com", limit: "3" };
+const TYPED = { name: "Rival", address: "rival.com", limit: "300" };
 const starts = (typed: object) => !/ disabled=""/.test(renderToStaticMarkup(<WatchSheet onClose={() => {}} start={typed} />).match(/<button[^>]*type="submit"[^>]*>/)![0]);
 beforeEach(() => { at.role = "member"; at.sent = []; at.data = { "teams.get": TEAM, "runs.sets": [], "schedules.list": [], "watches.list": [WATCH], "watches.tests": TESTS, "watches.create": "w1" }; });
 
 test("Start waits for a limit someone typed, and none is filled in", () => {
-  expect(renderToStaticMarkup(<WatchSheet onClose={() => {}} />).match(/<input[^>]*aria-label="Spending limit[^>]*>/)![0]).toContain('value=""');
+  expect(renderToStaticMarkup(<WatchSheet onClose={() => {}} />).match(/<input[^>]*aria-label="Limit for each month[^>]*>/)![0]).toContain('value=""');
   expect(starts({})).toBe(false);
   expect(starts({ ...TYPED, limit: "" })).toBe(false);
   expect(starts(TYPED)).toBe(true);
-  expect(watchWhy({ ...TYPED, limit: "" })).toBe("Set a spending limit for each month’s test.");
-  expect(["3", "$3.50", " 500 ", "", "0", "0.5", "501", "3e2", "abc", "-4", "NaN"].map(limitOf)).toEqual([3, 3.5, 500, null, null, null, null, null, null, null, null]);
-  expect(said(<WatchSheet onClose={() => {}} />)).toMatch(/Estimate for each test: (under|about) \$\d/);
+  expect(watchWhy({ ...TYPED, limit: "" })).toBe("Set a limit for each month’s test.");
+  expect(["300", "1,500", " 50000 ", "350 credits", "", "0", "99", "50001", "3e2", "abc", "-400", "$300", "1.5"].map(limitOf)).toEqual([3, 15, 500, 3.5, null, null, null, null, null, null, null, null, null]);
+  expect(said(<WatchSheet onClose={() => {}} />)).toMatch(/Estimate for each test: about [\d,]+ credits/);
 });
 test("a watch's page lists each month's note and its tests, one added by hand too", () => {
   const out = said(<WatchPage id="w1" />), feb = out.indexOf("February 2027"), jan = out.indexOf("January 2027");
@@ -58,13 +58,13 @@ test("a viewer reads, and starts nothing", () => {
 });
 test("Schedules shows each watch with its site, next test, limit and last note", () => {
   const out = said(<Schedules />);
-  for (const part of ["Competitors", "Rival", "rival.example", "Next test", "up to $3.00 a month", WATCH.note, "at most $3.00 of credit a month"]) expect(out).toContain(part);
+  for (const part of ["Competitors", "Rival", "rival.example", "Next test", "up to 300 credits a month", WATCH.note, "at most 300 credits a month"]) expect(out).toContain(part);
   at.data["watches.list"] = [];
   expect(said(<Schedules />)).toMatch(/No schedules yet .*watch a competitor/);
 });
 test("the server fills in no limit, and sends a polite, signed-out visitor", async () => {
   const { custom } = await import("../server/actions"), ask = { token: "t" } as never, typed = { team: "t1", name: "Rival", url: "https://rival.example", visitors: 5, firstAt: 1 };
-  for (const limit of [undefined, null, 0, NaN, "3"]) await expect(custom["watches.create"](ask, { ...typed, limit } as never)).rejects.toThrow("Set a spending limit for each month’s test.");
+  for (const limit of [undefined, null, 0, NaN, "3"]) await expect(custom["watches.create"](ask, { ...typed, limit } as never)).rejects.toThrow("Set a limit for each month’s test.");
   expect(at.sent).toEqual([]);
   await custom["watches.create"](ask, { ...typed, limit: 3 } as never);
   const args = at.sent.find(([fn]) => fn === "watches.create")![1];

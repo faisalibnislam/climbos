@@ -47,7 +47,7 @@ test("options written before can be replaced, and the price is said", () => {
   expect(view()).not.toContain("Write two more");
   const html = view({ got: { ...got, kept: true } }).replace(/<!-- -->/g, "");
   expect(html).toContain("Write two more");
-  expect(html).toContain("Costs up to $0.12 of credit and replaces these two.");
+  expect(html).toContain("Takes up to 12 credits and replaces these two.");
 });
 
 describe("a press while the options are still being written", () => {
@@ -86,8 +86,8 @@ describe("the dialog", () => {
     expect(html).toContain('value="Three new jackets"');
     expect(said).toContain("Says what is inside.");
     expect(said).toContain("Answers what readers asked.");
-    expect(said).toContain("The same 5 people read all three, in the same inbox. About $1.20.");
-    expect(said).toContain("Each can spend up to $1.70, $5.10 in all.");
+    expect(said).toContain("The same 5 people read all three, in the same inbox. About 120 credits.");
+    expect(said).toContain("Each can use up to 170 credits, 510 credits in all.");
     expect(start(html)).toBe("enabled");
     // The original can't be edited.
     expect(html).not.toContain('value="Newsletter #12"');
@@ -104,13 +104,13 @@ describe("the dialog", () => {
   test("one option makes two sides", () => {
     const one = { ...got, options: got.options.slice(0, 1), limit: { each: 2.5, total: 5, low: false } };
     const said = text(view({ got: one, drafts: drafts.slice(0, 1) }));
-    expect(said).toContain("Each can spend up to $2.50, $5.00 in all.");
+    expect(said).toContain("Each can use up to 250 credits, 500 credits in all.");
     expect(said).toContain("The same 5 people read both, in the same inbox.");
     expect(said).not.toContain("Option B");
   });
   test("a limit too small to split says so plainly and keeps Start off", () => {
     const html = view({ got: { ...got, limit: { each: 0.08, total: 0.25, low: true } } });
-    expect(text(html)).toContain("This test’s spending limit of $0.25 is too low for three versions. Each needs at least $0.10.");
+    expect(text(html)).toContain("This test’s limit of 25 credits is too low for three versions. Each needs at least 10 credits.");
     expect(start(html)).toBe("disabled");
   });
   test("once started, neither Start nor Cancel can be pressed while it goes to the comparison", () => {

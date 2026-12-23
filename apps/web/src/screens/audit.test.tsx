@@ -183,7 +183,7 @@ test("the most schedules can cost counts every audience, rounded up", async () =
   const s = { id: "s", host: "a.com", url: "", every: "month", on: true, nextAt: 9e12, lastAt: null, visitors: 5, limit: 2.4 * DOLLAR, most: 7.2 * DOLLAR, kind: "full", drop: 10, folder: null, audiences: ["A", "B", "C"], by: "Ann", grades: [], problem: null, hook: "" };
   server.answer = (fn) => (fn === "schedules.list" ? [s] : fn === "watches.list" ? [] : null);
   await draw(<Team role="viewer"><Schedules /></Team>); await wait();
-  expect(said()).toContain("at most $8.00 of credit a month");
+  expect(said()).toContain("at most 800 credits a month");
   expect(document.querySelector('input[aria-label="Points the grade drops"]')).toBeNull();
 });
 
@@ -214,13 +214,13 @@ test("the owner’s own row has no empty menu", async () => {
 });
 test("credit from an old purchase isn’t taken for the new one", async () => {
   const { Settings } = await import("./settings"); place.search = "paid";
-  const credit = { balance: 5, held: 0, packs: [1, 2, 3], buying: false, entries: [{ id: "e", kind: "purchase", amount: 5, at: 1 }], topUp: null };
+  const credit = { balance: 5, held: 0, packs: [{ price: 10, credits: 1000 }, { price: 30, credits: 3300 }], buying: false, entries: [{ id: "e", kind: "purchase", amount: 5, at: 1 }], topUp: null };
   server.answer = (fn) => (fn === "teams.get" ? team() : fn === "credits.history" ? credit : fn === "spending.list" ? refuse("Not now.") : []); refresh("teams.get");
   await draw(<Team role="owner"><p>x</p></Team>); const { useData: read } = await import("@/lib/call");
   const Warm = () => { read("credits.history", { team: "t1" } as never); return null; }; await draw(<Team role="owner"><Warm /></Team>); await wait();
   const seen: string[] = [], watch = new MutationObserver(() => seen.push(said())); watch.observe(document.body, { childList: true, subtree: true, characterData: true });
   await draw(<Team role="owner"><Settings section="credits" /></Team>); await wait(); watch.disconnect();
-  expect(said()).toContain("Waiting for the payment"); expect(seen.join()).not.toContain("Your credit is here");
+  expect(said()).toContain("Waiting for the payment"); expect(seen.join()).not.toContain("Your credits are here");
 });
 
 test("a filter that hides every problem says so, and can be cleared", async () => {

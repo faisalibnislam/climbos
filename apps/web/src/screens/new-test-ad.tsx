@@ -120,7 +120,7 @@ export function AdForm({ d, set, here = false, chat = false, landing }: { d: Dra
       {!part && <Card>
         {/* The landing page test plays on climbOS servers, so choosing it leaves This Mac behind. */}
         <Row title="Then test the landing page" note={landingNote}><Switch label="Then test the landing page" on={landing} disabled={here} onChange={(on) => set({ landing: on, ...(on ? { place: "cloud" as const } : {}) })} /></Row>
-        <Row title="Quick check" note="Three searchers and a one-page answer, for a dollar or two"><Switch label="Quick check" on={d.kind === "quick"} onChange={(on) => set({ kind: on ? "quick" : "full", limit: null })} /></Row>
+        <Row title="Quick check" note="Three searchers and a one-page answer, usually under 200 credits"><Switch label="Quick check" on={d.kind === "quick"} onChange={(on) => set({ kind: on ? "quick" : "full", limit: null })} /></Row>
       </Card>}
     </>
   );

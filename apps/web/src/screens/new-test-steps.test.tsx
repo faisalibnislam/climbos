@@ -33,7 +33,7 @@ describe("one way through", () => {
     await open();
     expect(document.activeElement?.getAttribute("aria-label")).toBe("Website");
     await type("Website", "larkmoor.example");
-    for (const n of [1, 2]) { expect([step(), start()]).toEqual([n, undefined]); expect(said()).toContain("Pauses and asks at $20"); await click("button", "Next"); }
+    for (const n of [1, 2]) { expect([step(), start()]).toEqual([n, undefined]); expect(said()).toContain("Pauses and asks at 2,000 credits"); await click("button", "Next"); }
     expect([step(), find("button", "Next")]).toEqual([3, undefined]);
     expect(starts()).toHaveLength(0);
     await click("button", "Start test");

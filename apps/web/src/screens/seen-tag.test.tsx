@@ -21,7 +21,7 @@ describe("confirming findings by default", () => {
 
 describe("the Confirm findings note", () => {
   test("says what the second group costs once it is known", () => {
-    expect(confirmNote(0.4213)).toBe("3 more people try it, and findings both groups hit are marked. About $0.42 more.");
+    expect(confirmNote(0.4213)).toBe("3 more people try it, and findings both groups hit are marked. About 45 credits more.");
     expect(confirmNote(null)).toBe("3 more people try it, and findings both groups hit are marked. …");
   });
 });

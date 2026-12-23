@@ -439,7 +439,7 @@ describe("what no runner can play", () => {
     expect((await now(one.uuid)).status).toBe("queued");
     await claim(t, [...OLD, "youtube"].filter((k) => k !== "website")); // one that still plays the other
     await later(25);
-    const why = "climbOS servers can’t play this type of test any more, so it ended before it was done. What it had cost is back in your credit.";
+    const why = "climbOS servers can’t play this type of test any more, so it ended before it was done. The credits it had used are back.";
     expect(await now(one.uuid)).toMatchObject({ status: "failed", headline: why, held: 0 });
     expect(await balance()).toBe(before);
     expect((await now(other.uuid)).status).toBe("queued");
@@ -464,7 +464,7 @@ describe("what no runner can play", () => {
     const get = (t: T, uuid: string) => t.run(async (c) => (await c.db.query("runs").withIndex("by_uuid", (q) => q.eq("uuid", uuid)).unique())!);
     const dayLater = async (t: T) => { vi.setSystemTime(Date.now() + 26 * HOURS); await claim(t, OLD); await claim(t, OLD); };
     const known = (t: T) => claim(t, [...OLD, "youtube", "appListing", "support"]);
-    const BACK = "What it had cost is back in your credit.";
+    const BACK = "The credits it had used are back.";
     test("the writing before a test nobody could play, once, and said so", async () => {
       const t = start(), ann = await ready(t), before = await balance(t, ann);
       await known(t); await write(t, ann);

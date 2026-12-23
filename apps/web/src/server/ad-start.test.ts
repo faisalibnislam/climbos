@@ -226,7 +226,7 @@ describe("the results page", () => {
 
   test("its cost comes off the spending limit, and a limit too small for it uses the built-in page", async () => {
     const { limit, setup } = await prepare(who, ad({}, { spendLimit: 5 }), start);
-    expect(limit + mostCost(MODEL) * 1.5 * DOLLAR).toBeLessThanOrEqual(5 * DOLLAR);
+    expect(limit + mostCost(MODEL) * DOLLAR).toBeLessThanOrEqual(5 * DOLLAR);
     expect(limit).toBeGreaterThan(4.9 * DOLLAR);
     expect(Math.round(setup.spendLimit * DOLLAR)).toBe(limit);
     paid.calls = 0;
@@ -420,7 +420,7 @@ describe("who pays, and how often", () => {
     const sets = ["built-in", "us-professionals"], parts = await prepareAudiences(who, ad({}, { spendLimit: 5 }), start, sets);
     expect(paid.calls).toBe(1);
     expect(parts[0]!.setup.subject).toEqual(parts[1]!.setup.subject);
-    expect(parts.reduce((n, p) => n + p.limit, 0) + mostCost(MODEL) * 1.5 * DOLLAR).toBeLessThanOrEqual(5 * DOLLAR);
+    expect(parts.reduce((n, p) => n + p.limit, 0) + mostCost(MODEL) * DOLLAR).toBeLessThanOrEqual(5 * DOLLAR);
     paid.calls = 0; web.mockClear();
     expect(await failure(prepareAudiences(who, ad({ headlines: "One" }), start, sets))).toBe("Add at least 3 headlines, one per line.");
     expect(await failure(prepareAudiences(who, ad(), start, ["built-in", "nobody"]))).toBe("That group of visitors doesn’t exist.");
@@ -470,7 +470,7 @@ describe("an ad-to-page test", () => {
     expect(two.setup.personas).toEqual(one.setup.personas);
     expect(made.other.uuid).not.toBe(made.uuid);
     // Both sides and the results page fit in the limit asked for.
-    expect(made.limit * 2 + mostCost(MODEL) * 1.5 * DOLLAR).toBeLessThanOrEqual(5 * DOLLAR);
+    expect(made.limit * 2 + mostCost(MODEL) * DOLLAR).toBeLessThanOrEqual(5 * DOLLAR);
     expect(Math.round(two.setup.spendLimit * DOLLAR)).toBe(made.limit);
     expect(called("runs.ready")[0]!.args.tests).toBe(2);
   });
@@ -483,7 +483,7 @@ describe("an ad-to-page test", () => {
     ["a sign-in", { signedIn: true }, ad({}, { landing: true }), "An ad-to-page test can’t sign in to the website."],
     ["a website", {}, { url: "larkfield.example", landing: true }, "Only an ad test can go on to its landing page."],
     ["a page", {}, { url: "larkfield.example", landing: true, subject: { type: "page", title: "Menu", text: "Soup" } }, "Only an ad test can go on to its landing page."],
-    ["a limit too low for two", {}, ad({}, { landing: true, spendLimit: 0.19 }), "A spending limit of $0.19 is too low for an ad and its landing page. Each needs at least $0.10."],
+    ["a limit too low for two", {}, ad({}, { landing: true, spendLimit: 0.19 }), "A limit of 19 credits is too low for an ad and its landing page. Each needs at least 10 credits."],
   ])("refuses %s for free", async (_, w, input, said) => {
     expect(await failure(startTest({ ...web1, ...w }, input, start))).toBe(said);
     untouched();
@@ -520,12 +520,12 @@ describe("the assistant speaks of search ads", () => {
     expect(startInputOf(asked).landing).toBe(true);
     expect(startInputOf({ ...asked, landing_page: false }).landing).toBeUndefined();
     vi.mocked(cloud).mockImplementation((async (name: string) => (name === "teams.get" ? { defaults: { visitorCount: 5, spendLimit: 20 * DOLLAR }, use: start.use } : name === "runs.sets" ? [] : null)) as never);
-    const say = (more: object) => summary({ token: "t", team: "team1" } as never, "start_test", { ...asked, ...more }), about = (s: string) => Number(/About \$([\d.]+)/.exec(s)![1]);
+    const say = (more: object) => summary({ token: "t", team: "team1" } as never, "start_test", { ...asked, ...more }), about = (s: string) => Number(/About ([\d,]+) credit/.exec(s)![1]!.replace(",", ""));
     const card = await say({});
     expect(card).toContain("Those who click go on to the landing page");
-    expect(card).toContain("it stops at $40 for both tests together.");
+    expect(card).toContain("it stops at 4,000 credits for both tests together.");
     expect(about(card)).toBeGreaterThan(about(await say({ landing_page: false })));
-    expect(await say({ spend_limit_usd: 12.6 })).toContain("it stops at $12.60 for both tests together.");
+    expect(await say({ credits_limit: 1260 })).toContain("it stops at 1,260 credits for both tests together.");
   });
   test("start_test passes an ad's fields on and counts its searchers", async () => {
     const { startInputOf, startWho, summary } = await import("./assistant");

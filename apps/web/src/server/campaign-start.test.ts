@@ -144,10 +144,10 @@ describe("a campaign is refused before anything is paid for", () => {
     await refuses(asked({ ad: search({ confirm: true }) }), said);
   });
   test("without a limit that three tests can share", async () => {
-    await refuses(asked({ limit: undefined as never }), "Type a spending limit.");
-    await refuses(asked({ limit: Number.NaN }), "Type a spending limit.");
-    await refuses(asked({ limit: 0.29 }), "A spending limit of $0.29 is too low for a campaign. Each of its three parts needs at least $0.10.");
-    await refuses(asked({ limit: 501 }), "A spending limit can be at most $500.");
+    await refuses(asked({ limit: undefined as never }), "Type a limit.");
+    await refuses(asked({ limit: Number.NaN }), "Type a limit.");
+    await refuses(asked({ limit: 0.29 }), "A limit of 29 credits is too low for a campaign. Each of its three parts needs at least 10 credits.");
+    await refuses(asked({ limit: 501 }), "A limit can be at most 50,000 credits.");
   });
 });
 

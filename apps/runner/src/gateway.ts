@@ -30,7 +30,7 @@ export function estimate(r: Pick<Request, "model" | "system" | "messages" | "too
 }
 
 const problems: Record<string, string> = {
-  credit: "The team is out of credit.", month: "climbOS has reached its limit for this month.", limit: "This test reached its spending limit.",
+  credit: "The team is out of credits.", month: "climbOS has reached its limit for this month.", limit: "This test reached its limit.",
   search: "Web search is turned off for the team’s own Claude account, so the assistant can’t be asked. Turn it on in the Claude Console.",
   key: "Anthropic didn’t accept the team’s own API key. Check it in Team settings.", service: "climbOS can’t reach Claude right now. Try again in a few minutes.",
 };

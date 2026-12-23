@@ -6,7 +6,7 @@ import { conditions, confirmPeople, MOST_ASKERS, hostOf, isDocument, isMore, tes
 import { quickLimit } from "@/lib/doc-words";
 import { call, refresh, useAct, useData } from "@/lib/call";
 import { firstTime, hourName } from "@/lib/first-time";
-import { About, about, day, DOLLAR, limitSaid, plural, rounded } from "@/lib/format";
+import { About, about, day, DOLLAR, limitSaid, mostSaid, plural } from "@/lib/format";
 import { askMac, playHere, useMac, useMacInfo, useMacSignIns } from "@/lib/mac";
 import { Button, ButtonLink, Card, cx, Field, Icon, IconButton, NumberField, Pad, Picks, Row, Select, Sheet, Switch, TextArea, Tiles, textLink, Notice, type IconName, Empty } from "@/ui/kit";
 import { MOST_AUDIENCES } from "@climbos/cloud/audiences";
@@ -44,7 +44,7 @@ import { Chosen, Disclosure, StepBar, StepHead, stepOf, StepsRow, type Line, typ
 
 const KINDS: { id: Kind; title: string; note: string; icon: IconName }[] = [
   { id: "full", title: "Full test", note: "A graded report with problems, replays and groups", icon: "users" },
-  { id: "quick", title: "Quick check", note: "Three visitors and a one-page answer, for a dollar or two", icon: "bolt" },
+  { id: "quick", title: "Quick check", note: "Three visitors and a one-page answer, usually under 200 credits", icon: "bolt" },
   { id: "competitor", title: "Compare with a competitor", note: "The same visitors try both websites", icon: "arrow-right-arrow-left" },
   { id: "versions", title: "Compare two versions", note: "The same visitors try two designs, before you choose one", icon: "code-compare" },
 ];
@@ -165,7 +165,7 @@ function Starting() {
   const limit = d.limit ?? Math.min(500, (quick ? Math.min(usual, quickLimit(type)) : usual) * (landing ? 2 : versions)) + (confirm ? Math.ceil(extra) : 0);
   // The most it can cost: every visit at its longest (a landing page's visit is a website's), and never past the limit, where the test pauses and asks.
   const longest = t ? (landing ? sum("most") + counts.reduce((all, n) => all + testCost(t.use, n).most, 0) : sum("most") * times) + (confirm ? extra + testCost(t.use, 3, { type }).most - siteCost(t.use, 3, visit) : 0) + writing : 0;
-  const cap = limit * (two ? sites : 1), atMost = cost === null || !t ? null : Math.min(rounded(longest) / 100, cap), mostLine = atMost === null ? null : `At most ${limitSaid(atMost)}`, pauses = cost !== null && cost > cap ? "With this limit the test is likely to pause and ask before it is done." : null;
+  const cap = limit * (two ? sites : 1), mostLine = cost === null || !t ? null : `At most ${mostSaid(longest, cap)}`, pauses = cost !== null && cost > cap ? "With this limit the test is likely to pause and ask before it is done." : null;
   /** What each test may spend, the way the server shares the limit out: writing an ad's results page, or a job post's other posts, comes off first. */
   const eachOf = (tests: number) => limitSaid(eachShown(type, t, limit, tests, ahead));
   /** The same for audiences, whose shares follow their size: one amount when they are alike, else the smallest and the largest. */
@@ -331,7 +331,7 @@ function Starting() {
             {scheduled && <Row title="Email me when the grade drops by"><NumberField label="Points the grade drops" min={1} max={50} value={d.drop} onChange={(drop) => set({ drop })} /><span className="text-fg-2">points</span></Row>}
           </Card></div>}
           {chat ? <Card title="Cost"><Row title="Estimate"><span className="text-fg-2">No credits, on your {chat} plan</span></Row></Card> : <Card title="Cost" note={t && <>{t.pays === "key" ? "Your team’s own key pays, so no credits are taken." : t.pays === "climbos" ? "climbOS pays for this test, so no credits are taken." : "A test takes the credits it used, not the estimate."}{t.models && <> Visitors play on {model(t.use.visitors).title}; change that in <Link href="/app/settings/testing" className={textLink}>Settings</Link>.</>}</>}>
-            {landing && <><Row title="The ad"><span className="tabular-nums text-fg-2">{priced(side)}</span></Row><Row title="The landing page" note="Less when fewer people click"><span className="tabular-nums text-fg-2">{side === null ? "…" : `Up to ${limitSaid(rounded(side) / 100)}`}</span></Row></>}
+            {landing && <><Row title="The ad"><span className="tabular-nums text-fg-2">{priced(side)}</span></Row><Row title="The landing page" note="Less when fewer people click"><span className="tabular-nums text-fg-2">{side === null ? "…" : `Up to ${mostSaid(side)}`}</span></Row></>}
             <Row title={scheduled ? (many ? "Estimate for each run of all audiences" : "Estimate for each test") : two || landing ? "Estimate for both" : compared ? `Estimate for all ${versions} versions` : many ? "Estimate for all audiences" : "Estimate"} note={mostLine ?? undefined}><span className="tabular-nums text-fg-2">{priced(cost)}</span></Row>
             {pauses && <div className="px-4 py-2.5 text-meta text-amber">{pauses}</div>}
             <Row title="Pause and ask at" note={two ? "For each website" : landing ? `For the ad and its landing page together: ${eachOf(2)} each` : compared ? `For all versions together: ${eachOf(versions)} each` : many ? byAudience() : undefined}><NumberField label="Credits to pause and ask at" min={100} max={50_000} value={Math.round(limit * 100)} onChange={(n) => set({ limit: Math.round(n) / 100 })} /><span className="text-fg-2">credits</span></Row>

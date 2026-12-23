@@ -45,7 +45,7 @@ function server(token: string) {
       mode: z.enum(["blind", "motivation", "task"]).optional().describe("motivation: each gets a personal reason to visit (default). blind: visitors know nothing. task: all try the task. Page tests use reasons to read; task is for websites and prototypes, and blind also for documents."),
       task: z.string().max(1000).optional().describe("What visitors try to do, for mode task"), visitors: z.number().int().min(1).max(50).optional(), devices: z.enum(["mixed", "desktop", "phone"]).optional(),
       credits_limit: z.number().min(10).max(50_000).optional().describe("Pause after this many credits. The team's own limit when left out"), visitor_set: z.string().optional().describe("The id of a set from list_visitor_sets"),
-      quick_check: z.boolean().optional().describe("Three visitors and a one-page answer, for a dollar or two. Finds only the obvious problems"),
+      quick_check: z.boolean().optional().describe("Three visitors and a one-page answer, usually under 200 credits. Finds only the obvious problems"),
       compare_with: z.string().max(2000).optional().describe("A second website the same visitors also try, such as a competitor's. Doubles the cost."),
       compare_as: z.enum(["competitor", "versions"]).optional().describe("What the second website is: a competitor (default) or another version of the same site"),
       own_language: z.boolean().optional().describe("Visitors who grew up with another language think in it, and get the site in it when it has one"),

@@ -12,7 +12,7 @@ vi.mock("@/lib/call", async (original) => ({
   useAct: () => ({ busy: at.busy, error: at.error, setError: () => {}, act: async () => true }),
 }));
 vi.mock("./app", async (original) => ({ ...(await original<object>()), useApp: () => ({ team: "t1", role: at.role, me: { staff: false } }) }));
-const { blank, draft } = await import("./app"), { opened, pickType } = await import("./new-test-types"), { NewTest } = await import("./new-test"), { AdForm } = await import("./new-test-ad"), { adShare, writingCost } = await import("@/lib/ad-limits"), { estimate, estimateConfirm, personas } = await import("@climbos/engine");
+const { blank, draft } = await import("./app"), { opened, pickType } = await import("./new-test-types"), { NewTest } = await import("./new-test"), { AdForm } = await import("./new-test-ad"), { adShare, writingCost } = await import("@/lib/ad-limits"), { personas } = await import("@climbos/engine"), { limitSaid, rounded } = await import("@/lib/format"), { confirmCost, siteCost } = await import("@/lib/more-cost");
 
 const page = (step: 1 | 2 | 3 = 1) => { at.q = step === 1 ? "" : `step=${step}`; return renderToStaticMarkup(<NewTest />); };
 /** What stands beside the button, on every step: what is still missing. */
@@ -54,7 +54,7 @@ describe("a search ad's landing page", () => {
     draft.now = ad({ limit: 5 });
     const { each } = adShare(TEAM as never, 5, 2);
     expect(each).toBeLessThan(2.5);
-    expect(page(3)).toContain(`For the ad and its landing page together: $${each.toFixed(2)} each`);
+    expect(page(3)).toContain(`For the ad and its landing page together: ${limitSaid(each)} each`);
   });
   test("with a chat app chosen, names the option that leads back: climbOS", () => {
     const form = (chat: boolean) => renderToStaticMarkup(<AdForm d={ad() as never} set={() => {}} here chat={chat} landing={false} />);
@@ -78,8 +78,8 @@ describe("several audiences", () => {
   const two = (counts: Record<string, number>) => { draft.now = { ...blank(), address: "https://shop.com", sets: ["built-in", "us-shoppers"], count: 5, counts, limit: 10 }; return page(3); };
   test("show what each may spend: one amount when alike, else the smallest and the largest by size", async () => {
     const { audienceShares } = await import("@/lib/ad-limits"), [large, small] = audienceShares(TEAM.use as never, 10, [40, 5]);
-    expect(two({})).toContain("For all audiences together: $5.00 each");
-    expect(two({ "built-in": 40 })).toContain(`For all audiences together, shared by size: $${small!.toFixed(2)} to $${large!.toFixed(2)} each`);
+    expect(two({})).toContain("For all audiences together: 500 credits each");
+    expect(two({ "built-in": 40 })).toContain(`For all audiences together, shared by size: ${limitSaid(small!)} to ${limitSaid(large!)} each`);
   });
 });
 
@@ -105,7 +105,7 @@ describe("a social ad, a post, banners, a profile and a prototype", () => {
     opened.options = null;
     expect(out).toContain("Start 2 tests");
     expect(out).toContain("Estimate for all 2 versions");
-    expect(out).toContain("For all versions together: $2.50 each");
+    expect(out).toContain("For all versions together: 250 credits each");
     expect(out).toContain("A comparison of versions runs on climbOS servers.");
     expect(out).not.toContain("This Mac");
     const confirm = out.match(/<[^>]*aria-label="Confirm findings"[^>]*>/)![0];
@@ -131,18 +131,18 @@ describe("documents and job posts", () => {
     }
   });
   test("a deck's estimate follows its longer visits, with its second group's", () => {
-    const usual = { ...TEAM.use }, shown = (out: string) => Number(out.match(/font-semibold tabular-nums">About \$([\d.]+)/)![1]);
+    const usual = { ...TEAM.use }, shown = (out: string) => Number(out.match(/font-semibold tabular-nums">About ([\d,]+) credit/)![1]!.replace(",", ""));
     for (const k of Object.keys(TEAM.use)) TEAM.use[k] = "claude-opus-5-5";
     try {
       const at = (type: string, confirm: boolean) => { draft.now = { ...pickType(blank(), type as never), kind: "quick", confirm }; return shown(page()); };
-      expect(at("deck", false)).toBeCloseTo(estimate(TEAM.use as never, 3, { steps: 40 }) * 1.5, 1);
+      expect(at("deck", false)).toBe(rounded(siteCost(TEAM.use as never, 3, { steps: 40 })));
       expect(at("onePager", false)).toBeLessThan(at("pressRelease", false));
-      expect(at("deck", true) - at("deck", false)).toBeCloseTo(estimateConfirm(TEAM.use as never, { steps: 40 }) * 1.5, 1);
+      expect(Math.abs(at("deck", true) - at("deck", false) - confirmCost(TEAM.use as never, { steps: 40 }) * 100)).toBeLessThanOrEqual(50);
     } finally { Object.assign(TEAM.use, usual); }
   });
   test("a job post's estimate and its shares make room for writing the other posts", () => {
-    const shown = (out: string) => Number(out.match(/font-semibold tabular-nums">About \$([\d.]+)/)![1]);
-    // A dearer writer, so its one call shows in cents.
+    const shown = (out: string) => Number(out.match(/font-semibold tabular-nums">About ([\d,]+) credit/)![1]!.replace(",", ""));
+    // A dearer writer, so its one call shows.
     const usual = TEAM.use.prepare;
     TEAM.use.prepare = "claude-opus-5-6";
     try {
@@ -151,16 +151,16 @@ describe("documents and job posts", () => {
       draft.now = { ...pickType(blank(), "pressRelease"), kind: "quick", confirm: false };
       const release = shown(page());
       expect(post).toBeGreaterThan(release);
-      expect(post - release).toBeCloseTo(writing, 1);
+      expect(Math.abs(post - release - writing * 100)).toBeLessThanOrEqual(10);
       draft.now = job({ sets: ["built-in", "us-professionals"], limit: 5 });
       const { each } = adShare(TEAM as never, 5, 2, writing);
-      expect(page(3)).toContain(`For all audiences together: $${each.toFixed(2)} each`);
+      expect(page(3)).toContain(`For all audiences together: ${limitSaid(each)} each`);
       // Posts from an earlier test cost nothing.
       const again = { subject: { ...job().subject, fields: { company: "Larkfield", boardOf: "r1" } } };
       draft.now = job({ ...again, kind: "quick" });
       expect(shown(page())).toBe(release);
       draft.now = job({ ...again, sets: ["built-in", "us-professionals"], limit: 5 });
-      expect(page(3)).toContain("For all audiences together: $2.50 each");
+      expect(page(3)).toContain("For all audiences together: 250 credits each");
     } finally { TEAM.use.prepare = usual; }
   });
   test("a start says what it is waiting for", () => {

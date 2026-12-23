@@ -219,7 +219,7 @@ describe("the comparison is fair and keeps to the limit", () => {
     expect(pauses).toEqual([]);
     expect(played.status).toBe("finished");
     expect(played.analysis!.findings.every((f) => f.seen === undefined)).toBe(true);
-    expect(played.confirm!.failed).toBe("The spending limit was reached before the groups could be compared.");
+    expect(played.confirm!.failed).toBe("The limit was reached before the groups could be compared.");
   });
 
   it("a test finished early while the second group plays isn't compared", async () => {

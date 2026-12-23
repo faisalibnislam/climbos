@@ -71,8 +71,8 @@ describe("the dialog", () => {
     expect(html).toContain('aria-label="Option A headlines"');
     expect(said).toContain("Leads with the search.");
     expect(said).toContain("Says when you come.");
-    expect(said).toContain("The same 5 searchers see all three, among the same other results. About $1.20.");
-    expect(said).toContain("Each can spend up to $1.70, $5.10 in all.");
+    expect(said).toContain("The same 5 searchers see all three, among the same other results. About 120 credits.");
+    expect(said).toContain("Each can use up to 170 credits, 510 credits in all.");
     expect(said).toContain("Check that every line is true of your business.");
     expect(said).not.toMatch(/predict|more clicks|will click/i);
     expect(start(html)).toBe("enabled");
@@ -89,19 +89,19 @@ describe("the dialog", () => {
   test("a description finding asks for changed descriptions", () => expect(text(view({ part: "description", drafts: [{ ...drafts[0]!, descriptions: original.descriptions.join("\n") }, drafts[1]!] }))).toContain("Change the descriptions in each option."));
   test("a new results page is said before Start, with the most it can cost", () => {
     const said = text(view({ got: { ...got, page: 0.05, note: "climbOS couldn’t read the earlier test’s results page, so every version shows the same new one." } }));
-    expect(said).toContain("every version shows the same new one. Writing it costs up to $0.05, which is in the amounts above.");
+    expect(said).toContain("every version shows the same new one. Writing it costs up to 5 credits, which is in the amounts above.");
     expect(text(view())).not.toContain("Writing it costs");
   });
   test("a limit too small to split keeps Start off", () => {
     const html = view({ got: { ...got, limit: { each: 0.05, total: 0.15, low: true } } });
-    expect(text(html)).toContain("Each version needs at least $0.10");
+    expect(text(html)).toContain("Each version needs at least 10 credits");
     expect(start(html)).toBe("disabled");
   });
   test("two more are offered, with their cost, only once these were written before", () => {
     expect(text(view())).not.toContain("Write two more");
     const said = text(view({ got: { ...got, kept: true } }));
     expect(said).toContain("Write two more");
-    expect(said).toContain("Costs up to $0.13 of credit and replaces these two.");
+    expect(said).toContain("Takes up to 13 credits and replaces these two.");
     expect(view({ got: { ...got, kept: true }, busy: true })).toMatch(/<button[^>]*\sdisabled=""[^>]*>(?:(?!<\/button>).)*Write two more/);
   });
   test("starting sends clean lines, forgets the kept options and goes to the comparison; a failed start keeps them", async () => {

@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { personas } from "@climbos/engine";
 import { CAMPAIGN_LINE, FEW, SERVERS } from "@/lib/campaign-limits";
+import { limitSaid } from "@/lib/format";
 
 const TEAM = vi.hoisted(() => ({ defaults: { spendLimit: 20_000_000, visitorCount: 5, parallel: 2 }, use: Object.fromEntries(["people", "visitors", "report", "prepare", "situations", "check"].map((k) => [k, "claude-haiku-5-5"])), models: false, pays: "credit" }));
 const at = vi.hoisted(() => ({ mac: false, info: null as unknown, sets: undefined as unknown, balance: 5_000_000, q: "", clicks: new Map<string, () => void>(), call: vi.fn(async (_fn: string, _args: unknown): Promise<unknown> => ({ uuid: "r1", pair: "p1", status: "queued" })) }));
@@ -57,7 +58,7 @@ describe("the entry", () => {
     expect(text(html)).toContain(`${SERVERS} Choose climbOS servers under When and where in step 3.`);
   });
   test("another type, or a link that asks for one, puts it away and keeps what was typed", () => {
-    const d = pickType(full("30"), "searchAd");
+    const d = pickType(full("3,000"), "searchAd");
     expect(d.campaign).toBeUndefined();
     expect(d.subject!.title).toBe("bike repair");
     expect(d.others!.sequence!.files).toHaveLength(3);
@@ -85,19 +86,19 @@ describe("the form", () => {
     expect(rows.map((r) => r[0])).toEqual(["ad", "page", "emails", "all"]);
     for (const n of [1, 2] as const) expect(rows.slice(0, 3).reduce((a, r) => a + Math.round(r[n] * 100), 0)).toBe(Math.round(rows[3]![n] * 100));
     for (const r of rows) { expect(r[1]).toBeGreaterThan(0); expect(r[2]).toBeGreaterThanOrEqual(r[1]); }
-    expect(said).toContain(`At most $${rows[3]![2].toFixed(2)}`);
+    expect(said).toContain(`At most ${limitSaid(rows[3]![2])}`);
   });
   test("starts with ten people at least, even where the team's usual number is five", async () => {
-    page(full("30"));
+    page(full("3,000"));
     await press();
     expect(sent()[0]!.ad.count).toBe(10);
   });
   test.each([
-    ["no limit", full(""), "Type a spending limit."],
-    ["a limit three tests can't share", full("0.2"), "is too low for a campaign"],
-    ["a limit past the most", full("900"), "A spending limit can be at most $500."],
-    ["an unfinished ad", withPart(full("30"), "searchAd", { subject: { type: "searchAd", title: "", text: "", files: [] } }), "Type the search term."],
-    ["no emails", withPart(full("30"), "sequence", { subject: { type: "sequence", title: "", text: "", files: [] } }), "A sequence has 3 to 7 emails."],
+    ["no limit", full(""), "Type a limit."],
+    ["a limit three tests can't share", full("20"), "is too low for a campaign"],
+    ["a limit past the most", full("90000"), "A limit can be at most 50,000 credits."],
+    ["an unfinished ad", withPart(full("3,000"), "searchAd", { subject: { type: "searchAd", title: "", text: "", files: [] } }), "Type the search term."],
+    ["no emails", withPart(full("3,000"), "sequence", { subject: { type: "sequence", title: "", text: "", files: [] } }), "A sequence has 3 to 7 emails."],
   ])("Start waits for %s and says so", (_n, d, why) => {
     const said = text(page(d));
     expect(said).toContain(why);
@@ -105,20 +106,20 @@ describe("the form", () => {
   });
   test("Start waits when the group is too small or there is no credit", () => {
     at.sets = [{ id: "few", name: "Few", about: "", people: JSON.stringify(personas.slice(0, 4)) }];
-    expect(text(page(full("30", { set: "few" })))).toContain(FEW);
+    expect(text(page(full("3,000", { set: "few" })))).toContain(FEW);
     expect(at.clicks.has("Start campaign")).toBe(false);
     at.balance = 0;
-    expect(text(page(full("30")))).toContain("The team has no credit.");
+    expect(text(page(full("3,000")))).toContain("The team has no credits.");
     expect(at.clicks.has("Start campaign")).toBe(false);
   });
   test("at most is never more than the limit, and a limit below the likely cost says it will pause", () => {
     const use = TEAM.use; TEAM.use = Object.fromEntries(Object.keys(use).map((k) => [k, "claude-opus-5-5"]));
     const PAUSES = "With this limit the campaign is likely to pause and ask before it is done.";
     const seen = (limit: string) => { const html = page(full(limit, { count: 25 })), rows = [...html.matchAll(/data-cost="(\w+)" data-likely="([\d.]+)" data-most="([\d.]+)"/g)].map((m) => [Number(m[2]), Number(m[3])] as const); return { rows, said: text(html) }; };
-    const likely = seen("500").rows[3]![0];
-    expect(seen("500").said).not.toContain(PAUSES);
+    const likely = seen("50000").rows[3]![0];
+    expect(seen("50000").said).not.toContain(PAUSES);
     for (const limit of [0.5, 10, 33.33, likely + 1]) {
-      const { rows, said } = seen(String(limit)), shares = /asks at \$([\d.]+), the page at \$([\d.]+) and the emails at \$([\d.]+)\./.exec(said)!.slice(1).map(Number);
+      const { rows, said } = seen(String(Math.round(limit * 100))), shares = /asks at ([\d,]+) credits, the page at ([\d,]+) credits and the emails at ([\d,]+) credits\./.exec(said)!.slice(1).map((n) => Number(n.replace(",", "")) / 100);
       expect(rows[3]![1]).toBeLessThanOrEqual(limit);
       expect(Math.round(rows.slice(0, 3).reduce((a, r) => a + r[1], 0) * 100)).toBe(Math.round(rows[3]![1] * 100));
       for (const n of [1, 2]) expect(rows[n]![1]).toBeLessThanOrEqual(shares[n]!);
@@ -127,16 +128,16 @@ describe("the form", () => {
     TEAM.use = use;
   });
   test("a limit is shown as each part's share", () => {
-    const shares = /The ad pauses and asks at \$([\d.]+), the page at \$([\d.]+) and the emails at \$([\d.]+)\./.exec(text(page(full("30"))))!;
-    const all = shares.slice(1).reduce((a, n) => a + Number(n), 0);
-    expect(all).toBeLessThanOrEqual(30);
-    expect(all).toBeGreaterThan(29);
+    const shares = /The ad pauses and asks at ([\d,]+) credits, the page at ([\d,]+) credits and the emails at ([\d,]+) credits\./.exec(text(page(full("3,000"))))!;
+    const all = shares.slice(1).reduce((a, n) => a + Number(n!.replace(",", "")), 0);
+    expect(all).toBeLessThanOrEqual(3000);
+    expect(all).toBeGreaterThan(2900);
   });
 });
 
 describe("starting", () => {
   test("sends the three parts, the ad's own address as the page, and one limit", async () => {
-    page(full("30", { place: "cloud", kind: "quick", landing: true }));
+    page(full("3,000", { place: "cloud", kind: "quick", landing: true }));
     await press();
     const [a] = sent();
     expect(a).toMatchObject({ team: "t1", limit: 30, page: { url: "https://larkfield.example/repairs" }, ad: { url: "https://larkfield.example", mode: "motivation", subject: { type: "searchAd", title: "bike repair" } }, emails: { url: "https://larkfield.example", subject: { type: "sequence", files: ["e1", "e2", "e3"] } } });
@@ -145,29 +146,29 @@ describe("starting", () => {
   });
   test("a lost answer keeps the key for the next press, and a change makes a new one", async () => {
     at.call.mockRejectedValueOnce(new Error("lost"));
-    page(full("30"));
+    page(full("3,000"));
     await press();
     page();
     await press();
     const [first, again] = sent();
     expect(again).toEqual(first);
     at.call.mockRejectedValueOnce(new Error("lost"));
-    page(full("30"));
+    page(full("3,000"));
     await press();
-    page({ ...draft.now, campaign: { ...draft.now.campaign!, limit: "40" } });
+    page({ ...draft.now, campaign: { ...draft.now.campaign!, limit: "4000" } });
     await press();
     const [, , third, fourth] = sent();
     expect(fourth!.key).not.toBe(third!.key);
   });
   test("two presses before the page changes ask with one key", async () => {
-    page(full("30"));
+    page(full("3,000"));
     const start = at.clicks.get("Start campaign")!;
     start(); start();
     await new Promise((r) => setTimeout(r, 0));
     expect(new Set(sent().map((s) => s.key)).size).toBe(1);
   });
   test("clears what was started and nothing else", async () => {
-    const d = full("30"), done = afterCampaign({ ...d, others: { ...d.others, page: { type: "page", title: "Menu", text: "", files: [] } } }, "searchAd");
+    const d = full("3,000"), done = afterCampaign({ ...d, others: { ...d.others, page: { type: "page", title: "Menu", text: "", files: [] } } }, "searchAd");
     expect(done.campaign).toBeUndefined();
     expect([done.type, done.subject, done.others?.searchAd, done.others?.sequence]).toEqual(["website", undefined, undefined, undefined]);
     expect(done.others!.page!.title).toBe("Menu");

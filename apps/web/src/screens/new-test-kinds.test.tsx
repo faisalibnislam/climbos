@@ -1,8 +1,8 @@
 // The New test forms of the types of phase 6 and of a translated page: what each shows, why Start waits, and exactly what a start is given.
-import { testCost } from "@/lib/more-cost";
+import { confirmCost, siteCost, testCost } from "@/lib/more-cost";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
-import { estimate, estimateConfirm, exchangesText, likelyVisit, personas, type Persona, type Setup } from "@climbos/engine";
+import { exchangesText, likelyVisit, personas, type Persona, type Setup } from "@climbos/engine";
 
 const TEAM = vi.hoisted(() => ({ defaults: { spendLimit: 20_000_000, visitorCount: 10, parallel: 2 }, use: Object.fromEntries(["people", "visitors", "report", "prepare", "situations", "check"].map((k) => [k, "claude-haiku-5-5"])), models: false, pays: "credit" }));
 const at = vi.hoisted(() => ({ mac: false, info: null as unknown, sets: undefined as unknown, q: "", watches: undefined as unknown, clicks: new Map<string, () => void>(), call: vi.fn(async (_fn: string, _args: unknown): Promise<unknown> => ({ uuid: "r1", status: "queued" })) }));
@@ -20,7 +20,7 @@ vi.mock("@/ui/kit", async (original) => {
   return { ...kit, Button: (p: React.ComponentProps<typeof kit.Button>) => { if (p.onClick && !p.disabled) at.clicks.set([p.children].flat().join(""), p.onClick as never); return <kit.Button {...p} />; } };
 });
 const { blank, draft } = await import("./app"), { opened, againOf, macPlays, macSays, fromWatch, pickType, subjectStart, afterStart } = await import("./new-test-types"), { NewTest } = await import("./new-test"), { subjectWhy } = await import("./new-test-email");
-const { cardsOf, daysOf, moved, readInto, withDay, withoutEmail } = await import("@/lib/more-draft"), { LISTING_REFUSED } = await import("@/server/listing"), { cents, readPage } = await import("./new-test-kinds"), { moreTrouble } = await import("@/lib/more-words");
+const { cardsOf, daysOf, moved, readInto, withDay, withoutEmail } = await import("@/lib/more-draft"), { LISTING_REFUSED } = await import("@/server/listing"), { readPage } = await import("./new-test-kinds"), { moreTrouble } = await import("@/lib/more-words");
 type Draft = import("./app").Draft;
 type DraftFile = import("./app").DraftFile;
 type DraftSubject = import("./app").DraftSubject;
@@ -258,15 +258,11 @@ describe("what a start is given", () => {
 });
 
 describe("the price before Start", () => {
-  test("a price under a cent is never said as nothing", () => {
-    expect([0, 0.0049, 0.0099, 0.01, 0.034].map(cents)).toEqual(["less than $0.01", "less than $0.01", "less than $0.01", "about $0.01", "about $0.03"]);
-  });
   test("says the likely figure and the most, for every type, never past the limit", () => {
-    for (const type of ["page", "sequence", "appListing", "aiAnswer", "support"] as const) expect(stepped(3, of(type)), type).toMatch(/At most \$\d+/);
-    expect(stepped(3, { ...blank(), address: "https://larkfield.example", limit: 3, count: 50 })).toMatch(/At most \$\d+/);
-    // With a dearer model, so whole dollars tell the two apart.
+    for (const type of ["page", "sequence", "appListing", "aiAnswer", "support"] as const) expect(stepped(3, of(type)), type).toMatch(/At most [\d,]+ credits/);
+    expect(stepped(3, { ...blank(), address: "https://larkfield.example", limit: 3, count: 50 })).toMatch(/At most [\d,]+ credits/);
     const use = TEAM.use; TEAM.use = Object.fromEntries(Object.keys(use).map((k) => [k, "claude-opus-5-5"]));
-    const most = (n: number) => Number(/At most \$(\d+)/.exec(stepped(3, of("sequence", { files: Array.from({ length: n }, (_, i) => eml(i + 1)) }, { limit: 400 })))![1]);
+    const most = (n: number) => Number(/At most ([\d,]+) credit/.exec(stepped(3, of("sequence", { files: Array.from({ length: n }, (_, i) => eml(i + 1)) }, { limit: 400 })))![1]!.replace(",", ""));
     expect(most(7)).toBeGreaterThan(most(3));
     TEAM.use = use;
   });
@@ -276,15 +272,15 @@ test("at most is never more than the limit, and a limit below the likely cost sa
   const use = TEAM.use; TEAM.use = Object.fromEntries(Object.keys(use).map((k) => [k, "claude-opus-5-5"]));
   const PAUSES = "With this limit the test is likely to pause and ask before it is done.";
   const deck = (limit: number) => stepped(3, of("deck", { title: "Plan", files: [file("d", { mime: "application/pdf" })] }, { count: 5, limit, confirm: false }));
-  for (const limit of [1, 2, 3]) { const html = deck(limit); expect(Number(/At most \$(\d+)/.exec(html)![1])).toBeLessThanOrEqual(limit); expect(html).toContain(PAUSES); }
-  expect(deck(400)).toContain("At most $"); expect(deck(400)).not.toContain(PAUSES);
+  for (const limit of [1, 2, 3]) { const html = deck(limit); expect(Number(/At most ([\d,]+) credit/.exec(html)![1]!.replace(",", ""))).toBeLessThanOrEqual(limit * 100); expect(html).toContain(PAUSES); }
+  expect(deck(400)).toMatch(/At most [\d,]+ credits/); expect(deck(400)).not.toContain(PAUSES);
   TEAM.use = use;
 });
 test("three more people who confirm a deck add what their own visits can cost at most", () => {
   const use = TEAM.use; TEAM.use = Object.fromEntries(Object.keys(use).map((k) => [k, "claude-opus-5-5"]));
-  const deck = (confirm: boolean) => Number(/At most \$(\d+)/.exec(stepped(3, of("deck", { title: "Plan", files: [file("d", { mime: "application/pdf" })] }, { count: 5, limit: 400, confirm })))![1]);
-  const visit = likelyVisit({ subject: { type: "deck" } }), more = (estimateConfirm(TEAM.use as never, visit) + testCost(TEAM.use as never, 3, { type: "deck" }).most - estimate(TEAM.use as never, 3, visit)) * 1.5;
-  expect(Math.abs(deck(true) - deck(false) - more)).toBeLessThan(1);
+  const deck = (confirm: boolean) => Number(/At most ([\d,]+) credit/.exec(stepped(3, of("deck", { title: "Plan", files: [file("d", { mime: "application/pdf" })] }, { count: 5, limit: 400, confirm })))![1]!.replace(",", ""));
+  const visit = likelyVisit({ subject: { type: "deck" } }), more = (confirmCost(TEAM.use as never, visit) + testCost(TEAM.use as never, 3, { type: "deck" }).most - siteCost(TEAM.use as never, 3, visit)) * 100;
+  expect(Math.abs(deck(true) - deck(false) - more)).toBeLessThanOrEqual(50); // each is rounded to 50
   TEAM.use = use;
 });
 

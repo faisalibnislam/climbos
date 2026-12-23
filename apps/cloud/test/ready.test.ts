@@ -97,7 +97,7 @@ test("viewers, keys that only read, and teams without credit are refused", async
   await t.run(async (c) => { const m = (await c.db.query("members").withIndex("by_team", (q) => q.eq("team", who.team)).first())!; await c.db.patch(m._id, { role: "viewer" }); });
   expect(await ask(t, who)).toBe("Viewers can read reports but can’t start tests. Ask an admin to make you a member.");
   const poor = begin();
-  expect(await ask(poor, await owner(poor, 0))).toBe("This team has no credit left. Ask climbOS for more.");
+  expect(await ask(poor, await owner(poor, 0))).toBe("This team has no credits left. Ask climbOS for more.");
 });
 
 test("too many waiting, too many today and a sign-in nobody made are refused, for every test it would start", async () => {

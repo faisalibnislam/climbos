@@ -44,7 +44,7 @@ describe("before the page is tested", () => {
     expect(html).toContain('aria-label="Progress of The ad test"');
     expect(said).not.toContain("Clicked the ad");
   });
-  test.each([["limit", "is paused at its spending limit"], ["owner", "is paused."], ["credit", "is paused because the team is out of credit"], ["month", "climbOS has reached its limit"]])("a paused ad test says why the page waits: %s", (pause, words) => {
+  test.each([["limit", "is paused at its limit"], ["owner", "is paused."], ["credit", "is paused because the team is out of credits"], ["month", "climbOS has reached its limit"]])("a paused ad test says why the page waits: %s", (pause, words) => {
     const { said, state } = card(bare(0, "paused", { done: 2, pause }), bare(1, "queued"));
     expect(state).toBe("waiting");
     expect(said).toContain(words);
@@ -63,7 +63,7 @@ describe("before the page is tested", () => {
     expect(early.state).toBe("waiting");
     expect(early.said).toContain("The landing page test is paused, so it won’t start until someone resumes it.");
     expect(early.said).not.toContain("starts when");
-    expect(card(bare(0, "paused", { pause: "limit" }), bare(1, "paused", { pause: "owner" })).said).toContain("The ad test is paused at its spending limit.");
+    expect(card(bare(0, "paused", { pause: "limit" }), bare(1, "paused", { pause: "owner" })).said).toContain("The ad test is paused at its limit.");
     const none = { ...pageRun(0), visits: pageRun(0).visits.map((v) => ({ ...v, status: { waiting: {} }, steps: [] }) as unknown as Visit) };
     const late = card(ended(2), { info: info(1, "paused", { pause: "owner" }), run: none });
     expect(late.said).toContain("The landing page test is paused, so it won’t start until someone resumes it.");
@@ -115,7 +115,7 @@ describe("on the page", () => {
     expect(queued).toContain("The landing page test is waiting for a free spot. 1 person clicked the ad and goes on to the page.");
     // It was planned for all five until it starts.
     expect(queued).not.toContain("visitors");
-    expect(card(ended(2), bare(1, "paused", { pause: "limit", done: 1, visitors: 2 })).said).toContain("The landing page test is paused at its spending limit.");
+    expect(card(ended(2), bare(1, "paused", { pause: "limit", done: 1, visitors: 2 })).said).toContain("The landing page test is paused at its limit.");
   });
   test("done: a path of counts, each out of the right people, then who clicked, the promise and both reports", () => {
     const { said, html, state } = card(ended(2), { info: info(1, "finished", { done: 2, visitors: 2 }), run: pageRun() });

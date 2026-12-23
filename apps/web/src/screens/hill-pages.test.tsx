@@ -100,7 +100,7 @@ test("a running test: who is still there, what it cost, and Pause and Stop", asy
   await live(going(3)); await wait();
   expect(said()).toContain("Three are still looking around"); expect(said()).toContain("3 of 6 have left.");
   expect(said()).toContain("You can close this page. We’ll email you when it’s done.");
-  expect(all("progressbar").find((e) => e.getAttribute("aria-label") === "Spent of the limit")!.getAttribute("aria-valuetext")).toBe("$4.80 of $20.00");
+  expect(all("progressbar").find((e) => e.getAttribute("aria-label") === "Used of the limit")!.getAttribute("aria-valuetext")).toBe("480 credits of 2,000 credits");
   await click("button", "Pause"); expect(askedFor("runs.control")[0]).toMatchObject({ command: "pause" });
   await click("button", "Stop"); expect(said()).toContain("Stop the test?");
 });
@@ -121,7 +121,7 @@ test("its other states", async () => {
   const asked = going(2); asked.visits = asked.visits.map((v, i) => (i < 2 ? { ...v, status: { interview: {} } } : v)) as Run["visits"]; await live(asked); expect(said()).toContain("Two are answering questions");
   await live(going(0)); expect(said()).toContain("Everyone is done.");
   await live(going(2), { status: "queued" }); expect(said()).toContain("Waiting to start");
-  await live(going(2), { status: "paused", pause: "limit" }); expect(said()).toContain("The spending limit is reached"); expect(find("button", "Pause")).toBeUndefined(); expect(find("button", /^Finish with \d/)).toBeTruthy(); expect(find("button", "Stop")).toBeTruthy();
+  await live(going(2), { status: "paused", pause: "limit" }); expect(said()).toContain("The limit is reached"); expect(find("button", "Pause")).toBeUndefined(); expect(find("button", /^Finish with \d/)).toBeTruthy(); expect(find("button", "Stop")).toBeTruthy();
   await live(going(2), { status: "paused", pause: "owner", stage: BUSY_PAUSE }); expect(said()).toContain("The AI service is busy"); expect(find("button", "Resume")).toBeTruthy();
   await live(going(2), { place: "mac", held: false, updatedAt: 0 }); expect(said()).toContain("Waiting for the Mac that started it"); expect(find("button", "Pause")).toBeUndefined();
   await live(going(2), {}, "viewer"); expect(find("button", "Pause")).toBeUndefined(); expect(find("button", "Stop")).toBeUndefined();

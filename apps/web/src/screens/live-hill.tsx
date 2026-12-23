@@ -4,7 +4,7 @@ import { useMemo, type ReactNode } from "react";
 import { chatApp, completed, is, type Run, type Visit } from "@climbos/engine";
 import { climbing, count, faces, leftWords, speakers } from "@/lib/climb";
 import { useData } from "@/lib/call";
-import { plural, used } from "@/lib/format";
+import { creditNumber, plural, used } from "@/lib/format";
 import { wordsOf } from "@/lib/test-types";
 import { HillScene, HillText, Stand } from "@/ui/hill";
 import { cx } from "@/ui/kit";
@@ -47,7 +47,7 @@ export function Spent({ info, chat }: { info: Stored; chat: string | null | unde
   const share = info.limit > 0 ? Math.min(100, Math.round((info.charged / info.limit) * 100)) : 0;
   return (
     <div className="w-full max-w-[300px]">
-      <p className="mb-1.5 text-meta tabular-nums">{used(info.charged)} of the {used(info.limit)} limit</p>
+      <p className="mb-1.5 text-meta tabular-nums">{used(info.charged)} used of {creditNumber(info.limit)}</p>
       <div role="progressbar" aria-label="Used of the limit" aria-valuenow={share} aria-valuemin={0} aria-valuemax={100} aria-valuetext={`${used(info.charged)} of ${used(info.limit)}`} className="h-1.5 overflow-hidden rounded-full bg-current/20"><div className="h-full rounded-full bg-lime transition-[width] duration-500" style={{ width: `${share}%` }} /></div>
     </div>
   );

@@ -18,11 +18,11 @@ export const creditNumber = (micro: number) => Math.floor(micro / CREDIT).toLoca
 export const used = (micro: number) => (micro > 0 && micro < CREDIT ? "less than 1 credit" : counted(Math.max(0, Math.ceil(micro / CREDIT))));
 /** A limit, which is a whole number of credits. */
 export const limitSaid = (units: number) => counted(Math.round(units * 100));
+const stepOf = (n: number) => (n < 20 ? 1 : n < 100 ? 5 : n < 1000 ? 10 : 50);
 /** An estimate as a round number of credits. */
-export const rounded = (units: number) => {
-  const n = units * 100, step = n < 20 ? 1 : n < 100 ? 5 : n < 1000 ? 10 : 50;
-  return Math.max(1, (step >= 10 ? Math.round(n / step) : Math.ceil(n / step - 1e-9)) * step);
-};
+export const rounded = (units: number) => { const n = units * 100, step = stepOf(n); return Math.max(1, (step >= 10 ? Math.round(n / step) : Math.ceil(n / step - 1e-9)) * step); };
+/** The most something can take, in words. Rounded up, as it is a promise, but never past the limit where it stops. */
+export const mostSaid = (units: number, limit = Infinity) => { const n = units * 100, step = stepOf(n); return limitSaid(Math.min(limit, Math.max(1, Math.ceil(n / step - 1e-9) * step) / 100)); };
 /** An estimate in words, to follow "It costs". */
 export const about = (units: number) => (units < 0.01 ? "less than 1 credit" : `about ${counted(rounded(units))}`);
 /** The same to stand alone. */

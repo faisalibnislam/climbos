@@ -3,7 +3,7 @@
 // then the original and the options are tested as one comparison, read by the same people in the same inbox.
 import { useState } from "react";
 import { chatApp, type Finding, type Run } from "@climbos/engine";
-import { About, limitSaid, rounded } from "@/lib/format";
+import { About, limitSaid, mostSaid } from "@/lib/format";
 import { canRewriteAd } from "@/lib/ad-lines";
 import { canRewriteSocial } from "@/lib/post-words";
 import { call, refresh, type Answer } from "@/lib/call";
@@ -90,7 +90,7 @@ export function FixAgainView({ part, got, drafts, edit, busy, chat, writeMore }:
           </section>
         );
       })}
-      {got.kept && <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-t border-line-2 pt-5"><Button size="small" icon="pen" disabled={busy} onClick={writeMore}>Write two more</Button><p className="text-meta text-fg-2">Takes up to {limitSaid(rounded(got.more) / 100)} and replaces {drafts.length > 1 ? "these two" : "this one"}.</p></div>}
+      {got.kept && <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-t border-line-2 pt-5"><Button size="small" icon="pen" disabled={busy} onClick={writeMore}>Write two more</Button><p className="text-meta text-fg-2">Takes up to {mostSaid(got.more)} and replaces {drafts.length > 1 ? "these two" : "this one"}.</p></div>}
       <div className="flex flex-col gap-1 border-t border-line-2 pt-5">
         <p>The same {got.people} people read {sides > 2 ? "all three" : "both"}, in the same inbox. {About(got.estimate)}.</p>
         <p className="text-meta text-fg-2">Each can use up to {limitSaid(got.limit.each)}, {limitSaid(got.limit.total)} in all.{chat ? ` ${chat} made this report, so these take the team’s credits.` : ""}</p>

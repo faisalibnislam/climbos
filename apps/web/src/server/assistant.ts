@@ -7,7 +7,7 @@ import { randomUUID } from "node:crypto";
 import type { Args } from "@climbos/cloud/client";
 import { MOST_ASKERS, readExchanges, builtIn, isComplete, FORMS, JOB_HOURS, JOB_WHERE, MOMENTS, KINDS, replyText, textDoc, withFaces, type Block, type Brain, type Message, type Persona, type Request, type Schema } from "@climbos/engine";
 import { writingCost } from "@/lib/ad-limits";
-import { limitSaid, rounded } from "@/lib/format";
+import { limitSaid, mostSaid, rounded } from "@/lib/format";
 import { testCost } from "@/lib/more-cost";
 import { cutNote, isPaper, quickLimit } from "@/lib/doc-words";
 import { cloud, CloudError, site } from "./cloud";
@@ -165,7 +165,7 @@ export async function summary(w: Who, name: string, i: Record<string, unknown>) 
       const cutShort = p && isPaper(str(p.type, 40)) ? cutNote(str(p.type, 40) as "deck", textDoc(str(p.text, 100_000)).total) : null;
       // A page reads as before; an email or an ad is named by its kind's own word.
       const page = p ? (kind?.inbox || kind?.serp || kind?.scene ? (named ? `the ${kind.noun} “${named}”` : `a ${kind.noun}`) : `the page “${named || "a page"}”`) : null;
-      return `Test ${page ? `${page} for ${str(i.website, 200)}` : str(i.website, 200)}${i.compare_with ? ` against ${str(i.compare_with, 200)}` : ""}${i.quick ? " as a quick check" : ""}: ${count} ${page ? (kind?.reader ?? "reader") : "visitor"}${count === 1 ? "" : "s"} from “${g.name}”, ${i.devices === "phone" ? "on phones" : i.devices === "desktop" ? "on computers" : "on phones and computers"}, ${how}${landing ? ". Those who click go on to the landing page" : ""}. About ${within(cost)}${pauses || within(top) === within(cost) ? "" : `, ${within(top)} at most`}; it stops at ${limitSaid(limit)}${i.compare_with ? ` for each website, ${limitSaid(stop)} in all` : landing ? " for both tests together" : ""}.${pauses ? " With this limit it is likely to pause and ask before it is done." : ""}${cutShort ? ` ${cutShort}` : ""}`;
+      return `Test ${page ? `${page} for ${str(i.website, 200)}` : str(i.website, 200)}${i.compare_with ? ` against ${str(i.compare_with, 200)}` : ""}${i.quick ? " as a quick check" : ""}: ${count} ${page ? (kind?.reader ?? "reader") : "visitor"}${count === 1 ? "" : "s"} from “${g.name}”, ${i.devices === "phone" ? "on phones" : i.devices === "desktop" ? "on computers" : "on phones and computers"}, ${how}${landing ? ". Those who click go on to the landing page" : ""}. About ${within(cost)}${pauses || mostSaid(top, stop) === within(cost) ? "" : `, ${mostSaid(top, stop)} at most`}; it stops at ${limitSaid(limit)}${i.compare_with ? ` for each website, ${limitSaid(stop)} in all` : landing ? " for both tests together" : ""}.${pauses ? " With this limit it is likely to pause and ask before it is done." : ""}${cutShort ? ` ${cutShort}` : ""}`;
     }
     case "control_test": return `${({ pause: "Pause", resume: "Resume", finish: "Finish early, with a report from the visits so far,", cancel: "Cancel" } as Record<string, string>)[String(i.command)] ?? "Change"} the test ${await testName(w, String(i.id))}.`;
     case "write_visitors": {

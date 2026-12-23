@@ -223,7 +223,7 @@ describe("a month's test", () => {
     await t.run(async (c) => { await c.db.patch(ann.team, { balance: 0 }); });
     await month(t, id, Date.UTC(2027, 0, 12, 9)); await t.action(i.watches.visit, { id });
     expect(await runs(t)).toEqual([]);
-    expect(await row(t, id)).toMatchObject({ on: false, problem: "This team has no credit left. Ask climbOS for more." });
+    expect(await row(t, id)).toMatchObject({ on: false, problem: "This team has no credits left. Ask climbOS for more." });
     expect((await mails(t)).map((m) => [m.to, m.subject])).toEqual([["ann@x.test", "climbOS stopped watching Rival"]]);
   });
   test("a deleted team's watch is never visited, and is removed", async () => {

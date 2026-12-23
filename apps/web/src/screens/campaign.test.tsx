@@ -130,7 +130,7 @@ describe("a campaign on its way", () => {
   });
   test("a paused part says why, and what waits for it", () => {
     const { said } = card(bare(0, "paused", { done: 3, pause: "limit" }), bare(1, "queued"), bare(2, "queued"));
-    expect(said).toContain("The ad test is paused at its spending limit.");
+    expect(said).toContain("The ad test is paused at its limit.");
     expect(said).toContain("Paused with 3 of 10 people done");
   });
   test("a report that isn't read yet is counted, never shown as people who didn't finish", () => {

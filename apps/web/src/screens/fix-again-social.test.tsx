@@ -61,7 +61,7 @@ describe("the dialog", () => {
     expect(said).toMatch(/Original.*Our new range is here\..*Version B.*Version C/);
     expect(html.match(/<textarea/g)).toHaveLength(2);
     for (const label of ["Version B text", "Version C text", "Version B headline"]) expect(html).toContain(`aria-label="${label}"`);
-    for (const t of ["climbOS suggests these words.", "Says what it is.", "19/280", "The same 5 viewers see all three, with the same picture, among the same posts. About $1.20.", "Each can spend up to $1.70, $5.10 in all."]) expect(said).toContain(t);
+    for (const t of ["climbOS suggests these words.", "Says what it is.", "19/280", "The same 5 viewers see all three, with the same picture, among the same posts. About 120 credits.", "Each can use up to 170 credits, 510 credits in all."]) expect(said).toContain(t);
     expect(said).not.toMatch(/predict|more clicks|will click/i);
     expect(html).not.toContain("title=");
     expect(start(html)).toBe("enabled");
@@ -80,12 +80,12 @@ describe("the dialog", () => {
     expect(start(with_("x".repeat(280)))).toBe("enabled");
     expect(start(view({ drafts: [drafts[0]!, drafts[0]!] }))).toBe("disabled");
     const low = view({ got: { ...got, limit: { each: 0.05, total: 0.15, low: true } } });
-    expect(text(low)).toContain("Each version needs at least $0.10");
+    expect(text(low)).toContain("Each version needs at least 10 credits");
     expect(start(low)).toBe("disabled");
   });
   test("two more are offered, with their cost, only once these were written before", () => {
     expect(text(view())).not.toContain("Write two more");
-    expect(text(view({ got: { ...got, kept: true } }))).toContain("Costs up to $0.13 of credit and replaces these two.");
+    expect(text(view({ got: { ...got, kept: true } }))).toContain("Takes up to 13 credits and replaces these two.");
   });
   test("starting forgets the kept options and goes to the comparison; a failed start keeps them", async () => {
     const w = { team: "t", uuid: "r1", finding: "F1", drafts: [{ text: "One\r\nTwo ", headline: " New  one " }], chat: null }, went: string[] = [];
