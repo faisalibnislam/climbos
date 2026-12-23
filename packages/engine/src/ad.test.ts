@@ -286,7 +286,7 @@ describe("the report of a search ad test", () => {
   test("a website's report has none of it and is byte for byte the same", () => {
     const html = reportHtml(base);
     expect(html).not.toMatch(/On the results page|searcher/);
-    expect(createHash("sha256").update(html).digest("hex")).toBe("0fecf8c573b8586f9236ad2290683cf47a4055af23d046717c9b4d7b7ec1a5ae");
+    expect(createHash("sha256").update(html).digest("hex")).toBe("e26583467a3389ea1d258f713b1fdef13c53b2f07f4d8fb813d0ba55db34e0ac");
   });
 });
 

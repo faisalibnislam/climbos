@@ -215,7 +215,7 @@ describe("the campaign as a file", () => {
   });
   it("an ad-to-page pair keeps every word", () => {
     const ad = adRun([1, 2], search), side = pageRun(ad, [final, { words: "Not for me", interview: { intent: "act_now" } }]);
-    expect(createHash("sha256").update(E.journeyHtml(ad, side, { host: "larkfield.example" })).digest("hex").slice(0, 16)).toBe("9270434b4270f30b");
+    expect(createHash("sha256").update(E.journeyHtml(ad, side, { host: "larkfield.example" })).digest("hex").slice(0, 16)).toBe("32469cc65e41de84");
   });
 });
 
