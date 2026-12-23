@@ -84,6 +84,73 @@ describe("buying", () => {
   });
 });
 
+describe("what the independent review found", () => {
+  /** A Polar that takes a while to answer, so two tries can overlap. */
+  const polar = (made: string[], paid: string[] = []) => vi.stubGlobal("fetch", async (url: string) => {
+    const path = new URL(url).pathname;
+    if (path === "/v1/orders/") made.push(path);
+    if (path.endsWith("/finalize")) paid.push(path);
+    return new Response(JSON.stringify(path.endsWith("/payment-methods") ? { items: [{ type: "card" }] } : path.includes("/customers/") ? { id: "c" } : { id: `auto${made.length}` }), { status: 200 });
+  });
+  const top = (t: T, a: { team: Id<"teams">; token: string }, more: object = {}) => t.run((c) => c.db.patch(a.team, { balance: 0, topUp: { on: true, pack: 100, below: 500 * CREDIT, monthLimit: 100 * DOLLAR, by: ids.get(a.token)!, ...more } }));
+  const low = async (t: T, a: { team: Id<"teams"> }) => { const { topUpIfLow } = await import("../convex/topUp"); await t.run(async (c) => { await topUpIfLow(c, (await c.db.get(a.team))!); }); };
+  const topUp = async (t: T, a: { team: Id<"teams"> }) => (await t.run((c) => c.db.get(a.team)))!.topUp!;
+
+  test("a package that isn't sold any more still brings its credits when it is paid", async () => {
+    const t = start(), a = await person(t, "ann@x.test");
+    process.env.POLAR_PRODUCTS = JSON.stringify({ 5: "p5", 10: "p10", 25: "p25", 30: "p30", 50: "p50", 100: "p100" });
+    await order(t, a.team, "old5", 5); await order(t, a.team, "old25", 25);
+    expect(await balance(t, a)).toBe(500 + 2500);
+    expect((await t.query(i.credits.history, a)).packs.map((p) => p.price)).toEqual([10, 30, 50, 100]);
+  });
+  test("automatic top-up with such a package charges nothing, and asks for another", async () => {
+    const t = start(), a = await person(t, "ann@x.test"), made: string[] = []; polar(made);
+    await top(t, a, { pack: 25 }); await low(t, a); await settled(t);
+    expect(made).toEqual([]); expect((await topUp(t, a)).problem).toMatch(/isn’t sold any more/);
+  });
+  test("saving twice while a payment is being made charges once", async () => {
+    const t = start(), a = await person(t, "ann@x.test"), made: string[] = [], paid: string[] = []; polar(made, paid);
+    await top(t, a); await low(t, a);
+    const next = { token: a.token, team: a.team, pack: 100, below: 500 * CREDIT, monthLimit: 100 * DOLLAR };
+    await t.mutation(i.topUp.save, next); await t.mutation(i.topUp.save, next); await t.mutation(i.topUp.again, { token: a.token, team: a.team });
+    await settled(t);
+    expect(made).toHaveLength(1); expect(paid).toHaveLength(1);
+  });
+  test("two payments under way at once: only the one kept is finished", async () => {
+    const t = start(), a = await person(t, "ann@x.test"), made: string[] = [], paid: string[] = []; polar(made, paid);
+    await top(t, a, { order: "first" });
+    expect(await t.mutation(i.topUp.drafted, { team: a.team, order: "second" })).toBe(false);
+    expect((await topUp(t, a)).order).toBe("first");
+  });
+  test("one product alone opens no checkout and no top-up", async () => {
+    const t = start(), a = await person(t, "ann@x.test"), made: string[] = []; polar(made); process.env.POLAR_PRODUCTS = JSON.stringify({ 10: "p10" });
+    expect(await code(t.action(i.credits.checkout, { token: a.token, team: a.team, pack: 10 }))).toBe("not_ready");
+    await top(t, a, { pack: 10 }); await low(t, a); await settled(t); expect(made).toEqual([]);
+  });
+});
+
+describe("tests and limits from before credits", () => {
+  test("those that counted Claude's price are brought to credits once, and the rest stay", async () => {
+    const t = start(), a = await person(t, "ann@x.test"), h = await person(t, "house@x.test");
+    await t.run((c) => c.db.patch(h.team, { house: true } as never));
+    const base = { host: "x.test", place: "cloud", source: "web", body: "{}", visitors: 5, done: 5, held: 0, attempts: 0, date: 1, updatedAt: 1 } as const;
+    const add = (team: Id<"teams">, uuid: string, more: object) => t.run((c) => c.db.insert("runs", { ...base, team, uuid, ...more } as never));
+    await add(h.team, "done", { status: "finished", charged: 600_000, cost: 600_000, limit: 2 * DOLLAR, house: true });
+    await add(h.team, "waiting", { status: "queued", charged: 0, limit: 2 * DOLLAR });
+    await add(a.team, "paid", { status: "finished", charged: 900_000, cost: 600_000, limit: 2 * DOLLAR });
+    const saved = (team: Id<"teams">) => ({ team, by: ids.get(h.token)!, host: "x.test", url: "https://x.test", setup: "{}", visitors: 5, limit: 2 * DOLLAR, on: true, hook: "h", kind: "full", every: "month", nextAt: 9e12, drop: 10, createdAt: 1 });
+    const mine = await t.run((c) => c.db.insert("schedules", saved(h.team) as never));
+    for (let n = 0; n < 2; n++) { await t.mutation(i.toCredits.begin, {}); await settled(t); }
+    const run = (uuid: string) => t.run(async (c) => (await c.db.query("runs").withIndex("by_uuid", (q) => q.eq("uuid", uuid)).unique())!);
+    expect(await run("done")).toMatchObject({ charged: charge(600_000), limit: 5 * DOLLAR });
+    expect(await run("waiting")).toMatchObject({ charged: 0, limit: 5 * DOLLAR });
+    expect(await run("paid")).toMatchObject({ charged: 900_000, limit: 2 * DOLLAR });
+    expect(await t.run((c) => c.db.get(mine))).toMatchObject({ limit: 5 * DOLLAR });
+    expect((await t.run((c) => c.db.get(h.team)))!.defaults.spendLimit).toBe(50 * DOLLAR);
+    expect((await t.run((c) => c.db.get(a.team)))!.defaults.spendLimit).toBe(20 * DOLLAR);
+  });
+});
+
 describe("one unit for everyone, and the real cost for the owner alone", () => {
   const usage = { input: 100_000, output: 5000, cacheRead: 0, cacheWrite: 0 }, model = "claude-opus-5-6", spent = cost(model, usage);
   async function used(t: T, a: { token: string; team: Id<"teams"> }) {

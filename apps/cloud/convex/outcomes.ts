@@ -4,7 +4,7 @@ import { getDocumentSize, v } from "convex/values";
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internalMutation, internalQuery, type MutationCtx, type QueryCtx } from "./_generated/server";
-import { atLeast, member, staff } from "./access";
+import { atLeast, member, onlyOwner } from "./access";
 import { agreementOf, comparedSides, LEAST_RESULTS, newestOf, preferredSide, type Side, SIM_OF, simOf } from "./agreement";
 import { available } from "./connections";
 import { fail } from "./lib";
@@ -179,12 +179,12 @@ export const byType = internalQuery({
   },
 });
 
-/** The same by the model that played the people, over every team. For climbOS staff, and counts only: no team, test or note leaves it. */
+/** The same by the model that played the people, over every team. For the platform owner, and counts only: no team, test or note leaves it. */
 export const models = internalQuery({
   args: { token: v.string() },
   returns: v.array(v.object({ subject: v.string(), model: v.string(), ...agreement })),
   handler: async (ctx, args) => {
-    await staff(ctx, args.token);
+    await onlyOwner(ctx, args.token);
     const subjects = await subjectsOf((after) => ctx.db.query("outcomes").withIndex("by_subject", (q) => q.gt("subject", after)).first());
     // Many types share one ceiling, so the query stays inside what Convex lets one read.
     const most = Math.min(STAFF_ROWS, Math.floor(STAFF_READS / Math.max(1, subjects.length * RATES.length)));

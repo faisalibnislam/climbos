@@ -6,11 +6,11 @@ import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internalAction, internalMutation, internalQuery, type MutationCtx } from "./_generated/server";
 import { member, note, proved } from "./access";
-import { products } from "./credits";
+import { products, selling } from "./credits";
 import { env, fail, MINUTE } from "./lib";
 import { button, letter, p, small } from "./letters";
 import { send } from "./mail";
-import { CREDIT, creditsOf, DOLLAR, PACKS, saysCredits } from "./money";
+import { CREDIT, creditsOf, DOLLAR, saysCredits, sold } from "./money";
 
 const month = (at: number) => new Date(at).toISOString().slice(0, 7);
 const page = () => `${process.env.SITE_URL ?? "https://climbos.app"}/app/settings/credits`;
@@ -25,7 +25,7 @@ async function polar(path: string, body?: object) {
 /** Called after each charge. Does nothing unless the team asked for it and the month has room. */
 export async function topUpIfLow(ctx: MutationCtx, team: Doc<"teams">) {
   const t = team.topUp, now = Date.now();
-  if (!t?.on || team.deletedAt || t.problem || team.balance >= t.below || (t.waitUntil ?? 0) > now) return;
+  if (!t?.on || !selling() || team.deletedAt || t.problem || team.balance >= t.below || (t.waitUntil ?? 0) > now) return;
   // An order on its way was counted when it was made. The month's limit is about money paid, not about the credits it brought.
   if (!t.order) {
     const start = Date.UTC(new Date(now).getUTCFullYear(), new Date(now).getUTCMonth(), 1);
@@ -50,6 +50,7 @@ export const charge = internalAction({
     const trouble = async (problem: string, payUrl?: string) => { await ctx.runMutation(internal.topUp.trouble, { ...args, problem, payUrl }); };
     let order = t.order;
     if (!order) {
+      if (!sold(t.pack)) return await trouble(`The $${t.pack} package isn’t sold any more. Choose another one for automatic top-up.`);
       const product = products()[String(t.pack)], customer = await polar(`/customers/external/${args.team}`);
       if (customer.status === 0 || customer.status >= 500) return; // tried again after the wait
       if (!product || typeof customer.data?.id !== "string") return await trouble("climbOS couldn’t find your saved card. Buy a package to save one.");
@@ -57,7 +58,8 @@ export const charge = internalAction({
       if (made.status === 0 || made.status >= 500) return;
       if (made.status >= 400 || typeof made.data?.id !== "string") { console.error("polar draft", made.status); return await trouble("The payment service didn’t accept the order. Buy a package yourself for now."); }
       order = made.data.id;
-      await ctx.runMutation(internal.topUp.drafted, { ...args, order });
+      // Another try got there first: this draft is left unpaid.
+      if (!(await ctx.runMutation(internal.topUp.drafted, { ...args, order }))) return;
     }
     const paid = await polar(`/orders/${encodeURIComponent(order)}/finalize`, {});
     if (paid.status === 402) {
@@ -74,7 +76,12 @@ async function patch(ctx: MutationCtx, id: Id<"teams">, change: Partial<NonNulla
   if (team?.topUp) await ctx.db.patch(id, { topUp: { ...team.topUp, ...change } });
   return team;
 }
-export const drafted = internalMutation({ args: { team: v.id("teams"), order: v.string() }, handler: async (ctx, args) => { await patch(ctx, args.team, { order: args.order }); } });
+export const drafted = internalMutation({ args: { team: v.id("teams"), order: v.string() }, handler: async (ctx, args): Promise<boolean> => {
+  const t = (await ctx.db.get(args.team))?.topUp;
+  if (!t?.on || (t.order && t.order !== args.order)) return false;
+  await patch(ctx, args.team, { order: args.order });
+  return true;
+} });
 export const trouble = internalMutation({
   args: { team: v.id("teams"), problem: v.string(), payUrl: v.optional(v.string()) },
   handler: async (ctx, args) => {
@@ -95,10 +102,10 @@ export const set = internalAction({
   args: { token: v.string(), team: v.id("teams"), pack: v.number(), below: v.number(), monthLimit: v.number() },
   handler: async (ctx, args) => {
     await ctx.runMutation(internal.topUp.allowed, { token: args.token, team: args.team });
-    if (!(PACKS as readonly number[]).includes(args.pack)) fail("invalid", "Choose one of the packages.");
+    if (!sold(args.pack)) fail("invalid", "Choose one of the packages.");
     if (args.monthLimit < args.pack * DOLLAR || args.monthLimit > 2000 * DOLLAR) fail("invalid", "The monthly limit has to fit at least one package, up to $2,000.");
     if (args.below < 100 * CREDIT || args.below > 50_000 * CREDIT) fail("invalid", "Choose from 100 to 50,000 credits.");
-    if (!process.env.POLAR_TOKEN || !products()[String(args.pack)]) fail("not_ready", "Automatic top-up isn’t set up yet. Contact climbOS support.");
+    if (!selling()) fail("not_ready", "Automatic top-up isn’t set up yet. Contact climbOS support.");
     const cards = await polar(`/customers/external/${args.team}/payment-methods`), items = (cards.data?.items ?? []) as { type?: string }[];
     if (cards.status !== 404 && cards.status !== 200) fail("payment", "The payment service couldn’t be reached. Try again in a minute.");
     if (!items.length) fail("no_card", "Buy one package first. Your card is saved at checkout, and automatic top-up uses it.");
@@ -109,8 +116,8 @@ export const save = internalMutation({
   args: { token: v.string(), team: v.id("teams"), pack: v.number(), below: v.number(), monthLimit: v.number() },
   handler: async (ctx, { token, team: id, ...next }) => {
     const { team, user } = await member(ctx, token, id, "owner"), t = team.topUp;
-    // An order that hasn't been paid stays, so it can't be made twice.
-    const topUp = { ...next, on: true, by: user._id, ...(t?.order ? { order: t.order, waitUntil: t.waitUntil } : {}) };
+    // An order that hasn't been paid stays, and so does the wait of one being made, so neither can be made twice.
+    const topUp = { ...next, on: true, by: user._id, order: t?.order, waitUntil: t?.problem ? undefined : t?.waitUntil };
     await ctx.db.patch(team._id, { topUp });
     await note(ctx, `Turned on automatic top-up: the $${next.pack} package when fewer than ${saysCredits(next.below)} are left, at most $${next.monthLimit / DOLLAR} a month`, { team: team._id, user: user._id });
     await topUpIfLow(ctx, { ...team, topUp });
@@ -130,6 +137,7 @@ export const again = internalMutation({
   handler: async (ctx, args) => {
     const { team } = await member(ctx, args.token, args.team, "owner");
     if (!team.topUp?.on) fail("invalid", "Automatic top-up is off.");
+    if (!team.topUp.problem) return; // nothing failed, so one may be under way
     const topUp = { ...team.topUp, problem: undefined, payUrl: undefined, waitUntil: undefined };
     await ctx.db.patch(team._id, { topUp });
     await topUpIfLow(ctx, { ...team, topUp });

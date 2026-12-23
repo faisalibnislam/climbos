@@ -147,7 +147,11 @@ function countOf(i: Record<string, unknown>, usual: number): number {
   return (i.subject as { type?: unknown } | undefined)?.type === "aiAnswer" ? Math.min(n, MOST_ASKERS) : n;
 }
 /** The spending limit asked for, as a start takes it. */
-const limitAsked = (i: Record<string, unknown>) => (typeof i.credits_limit === "number" ? Math.min(50_000, Math.max(10, Math.floor(i.credits_limit))) / 100 : undefined);
+const limitAsked = (i: Record<string, unknown>) => {
+  // A card from before credits, still waiting for its yes, has the limit in dollars, which counted the same as a hundred credits.
+  const n = typeof i.credits_limit === "number" ? i.credits_limit : typeof i.spend_limit_usd === "number" ? i.spend_limit_usd * 100 : null;
+  return n === null ? undefined : Math.min(50_000, Math.max(10, Math.floor(n + 1e-9))) / 100;
+};
 /** What the card says, so the person knows exactly what they approve. */
 export async function summary(w: Who, name: string, i: Record<string, unknown>) {
   switch (name) {

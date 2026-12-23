@@ -9,7 +9,8 @@ export const SERVER = 400;
 /** The packages, in dollars before tax. Bought once; there is no subscription. */
 export const PACKS = [10, 30, 50, 100] as const;
 /** What each brings. Of the price 50%, 45%, 40% and 25% are left once every credit is used, before Polar's fee. */
-const BRINGS: Record<number, number> = { 10: 1000, 30: 3300, 50: 6000, 100: 15_000 };
+const BRINGS: Record<number, number> = { 10: 1000, 30: 3300, 50: 6000, 100: 15_000, /* Not sold since 2026-12-24. One paid for late still brings what it did. */ 5: 500, 25: 2500 };
+export const sold = (pack: number) => (PACKS as readonly number[]).includes(pack);
 export const creditsOf = (pack: number) => BRINGS[pack] ?? 0;
 /** "3,300 credits", for a line in the books and for emails. */
 export const saysCredits = (micro: number) => { const n = Math.floor(micro / CREDIT); return `${n.toLocaleString("en-US")} ${n === 1 ? "credit" : "credits"}`; };

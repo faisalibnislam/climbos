@@ -15,7 +15,7 @@ beforeEach(() => {
   vi.setSystemTime(now);
   Object.assign(process.env, {
     MAIL: "off", SEAL_KEY: b64url(new Uint8Array(32).fill(7)), WEB_SECRET: "web", RUNNER_SECRET: "runner", STAFF_EMAILS: "boss@climbos.test",
-    POLAR_PRODUCTS: '{"5":"prod_5","10":"prod_10"}', POLAR_WEBHOOK_SECRET: SECRET,
+    POLAR_PRODUCTS: '{"10":"prod_10","30":"prod_30","50":"prod_50","100":"prod_100"}', POLAR_WEBHOOK_SECRET: SECRET,
   });
 });
 const later = (ms: number) => vi.setSystemTime(Date.now() + ms);

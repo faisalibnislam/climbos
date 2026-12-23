@@ -16,8 +16,8 @@ export type Gateway = { cloud: Cloud; key?: string; baseURL?: string };
 const SEALED = new Set(["encrypted_content", "encrypted_index"]);
 /** What one web search costs, in micro-dollars, and the tokens of what it finds, which Claude reads as input. */
 const SEARCH = { cost: 10_000, tokens: 15_000 };
-/** A cautious guess at what a call costs, in micro-dollars before the markup. Cached text is counted at full price. */
-export function estimate(r: Pick<Request, "model" | "system" | "messages" | "tools" | "schema" | "maxTokens" | "search">): number {
+/** A cautious guess at what a call costs, in micro-dollars before the markup. Cached text is counted at full price. A test's own calls never write near their maximum; anyone else's are held for all they may write, or many at once could use more than the team has. */
+export function estimate(r: Pick<Request, "model" | "system" | "messages" | "tools" | "schema" | "maxTokens" | "search">, ours = true): number {
   let letters = 0, pictures = 0;
   const count = (v: unknown): void => {
     if (typeof v === "string") letters += v.length;
@@ -26,7 +26,7 @@ export function estimate(r: Pick<Request, "model" | "system" | "messages" | "too
   };
   count([r.system, r.messages, r.tools, r.schema]);
   const p = MODELS[r.model]!, searches = r.search?.most ?? 0, input = letters / 2.5 + pictures * 2500 + searches * SEARCH.tokens, times = p.long && input > p.long.over ? p.long.times : 1;
-  return Math.ceil(times * (input * p.input * 1.25 + Math.min(r.maxTokens, 8000) * p.output) + searches * SEARCH.cost);
+  return Math.ceil(times * (input * p.input * 1.25 + (ours ? Math.min(r.maxTokens, 8000) : r.maxTokens) * p.output) + searches * SEARCH.cost);
 }
 
 const problems: Record<string, string> = {
@@ -93,7 +93,7 @@ export async function send(g: Gateway, r: Request, by: Payer, run: string | null
 async function reserve(g: Gateway, r: Request, by: Payer, run: string | null, signal: AbortSignal) {
   for (let n = 0; ; n++) {
     const ref = randomUUID();
-    try { return { ref, held: await g.cloud("credits.reserve", { by: by as never, run, ref, model: r.model, estimate: estimate(r), pastLimit: r.pastLimit ?? false, job: r.job }) }; }
+    try { return { ref, held: await g.cloud("credits.reserve", { by: by as never, run, ref, model: r.model, estimate: estimate(r, "lease" in by), pastLimit: r.pastLimit ?? false, job: r.job }) }; }
     catch (e) {
       if (n === 4 || !(e instanceof CloudError) || !["offline", "server"].includes(e.code)) { if (n === 4) void settle(g, ref, r.model, null); throw e; }
       await new Promise((go) => setTimeout(go, 500 * 2 ** n));

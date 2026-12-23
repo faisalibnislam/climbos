@@ -16,7 +16,7 @@ import { endingsOf, NOBODY, NOBODY_CAME, stageBefore, waits, whoClicked, whoWent
 import { forget } from "./outcomes";
 import { DAY, fail, MINUTE, normHost, randomToken, text } from "./lib";
 import { liveViewFor, monthLimit } from "./models";
-import { DOLLAR } from "./money";
+import { CREDIT, DOLLAR } from "./money";
 import { monthNow, spentIn } from "./months";
 import { checkPanel, forgetMemories, keepMemories } from "./panels";
 import { shortNow, tidyName } from "./names";
@@ -68,6 +68,9 @@ const summary = (r: Doc<"runs">) => ({
   kind: r.kind ?? "full" as const, folder: r.folder ?? null, schedule: r.schedule ?? null, watch: r.watch ?? null, pair: r.pair ?? null, side: r.side ?? 0, relation: r.relation ?? null, retest: r.retest ?? null, retestOf: r.retestOf ?? null, condition: r.condition ?? null,
   study: r.study ?? null, audience: r.audience ?? null, chat: r.chat ?? null, subject: r.subject ?? null, title: r.title ?? null, name: r.name ?? null, short: r.short ?? null,
 });
+
+/** What a webhook says of a test, in the API's words for credits. */
+const told = (r: Doc<"runs">) => { const { charged, limit, ...rest } = summary(r); return { ...rest, id: r.uuid, credits_used: Math.ceil(charged / CREDIT), credits_limit: Math.round(limit / CREDIT) }; };
 
 /** What Anthropic charged, for the platform owner alone, and whether climbOS paid. */
 const costOf = (r: Doc<"runs">, who: { user?: Doc<"users">; program: boolean }) => ({ cost: !who.program && who.user && isPlatformOwner(who.user.email) ? (r.cost ?? 0) : null, house: Boolean(r.house) });
@@ -609,7 +612,7 @@ export const save = internalMutation({
     if (over && args.memories) await keepMemories(ctx, run, args.memories);
     if (args.status && args.status !== run.status && !run.deletedAt) {
       const event = args.status === "finished" ? "run.finished" : args.status === "paused" ? "run.paused" : args.status === "failed" || args.status === "interrupted" ? "run.failed" : null;
-      if (event) await announce(ctx, run.team, event, { ...summary({ ...run, ...change }), id: run.uuid });
+      if (event) await announce(ctx, run.team, event, told({ ...run, ...change }));
       if (event === "run.finished") await problems.note(ctx, { ...run, ...change });
       if (event && event !== "run.finished") await noteAfter(ctx, { ...run, ...change });
       if (event === "run.finished") await tellAfter(ctx, { ...run, ...change });
@@ -788,7 +791,7 @@ export const claim = internalMutation({
         if (waits(run)) { await end(run, endingsOf(run).lost); continue; }
         await end(run, KEPT_BREAKING + (run.done ? " You can still finish the report from the visitors who got through." : run.charged ? "" : " It cost nothing."));
         const ended = (await ctx.db.get(run._id))!;
-        await announce(ctx, run.team, "run.failed", { ...summary(ended), id: run.uuid });
+        await announce(ctx, run.team, "run.failed", told(ended));
         await noteAfter(ctx, ended);
         continue;
       }

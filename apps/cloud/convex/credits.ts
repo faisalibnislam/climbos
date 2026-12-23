@@ -8,7 +8,7 @@ import { budget, some } from "./bodies";
 import { caller, limit, member, note } from "./access";
 import { DAY, env, fail, MINUTE, unseal } from "./lib";
 import { monthLimit, SEALED_FOR } from "./models";
-import { charge, cost, CREDIT, creditsOf, MODELS, PACKS, saysCredits } from "./money";
+import { charge, cost, CREDIT, creditsOf, MODELS, PACKS, saysCredits, sold } from "./money";
 import { addTo, monthNow, spentIn } from "./months";
 import { job } from "./schema";
 import { payer } from "./teams";
@@ -170,8 +170,8 @@ export const checkout = internalAction({
   args: { token: v.string(), team: v.id("teams"), pack: v.number() },
   handler: async (ctx, args): Promise<{ url: string }> => {
     const product = products()[String(args.pack)];
-    if (!(PACKS as readonly number[]).includes(args.pack)) fail("invalid", "Choose one of the packages.");
-    if (!product || !process.env.POLAR_TOKEN) fail("not_ready", "Buying credit isn’t set up yet. Contact climbOS support.");
+    if (!sold(args.pack)) fail("invalid", "Choose one of the packages.");
+    if (!product || !selling()) fail("not_ready", "Buying credit isn’t set up yet. Contact climbOS support.");
     const who = await ctx.runMutation(internal.credits.buyer, { token: args.token, team: args.team });
     const site = process.env.SITE_URL ?? "https://climbos.app";
     const response = await fetch(`${process.env.POLAR_API ?? "https://api.polar.sh"}/v1/checkouts/`, {

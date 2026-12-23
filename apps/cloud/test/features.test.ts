@@ -12,7 +12,7 @@ const modules = import.meta.glob("../convex/**/*.ts");
 beforeEach(() => {
   vi.useFakeTimers();
   vi.setSystemTime(Date.UTC(2027, 0, 11, 9));
-  Object.assign(process.env, { MAIL: "off", SEAL_KEY: b64url(new Uint8Array(32).fill(7)), STAFF_EMAILS: "boss@climbos.test", POLAR_PRODUCTS: '{"5":"prod_5","10":"prod_10"}', POLAR_TOKEN: "t", POLAR_API: "https://polar.test", POLAR_ORG: "cherries", SITE_URL: "https://climbos.test" });
+  Object.assign(process.env, { MAIL: "off", SEAL_KEY: b64url(new Uint8Array(32).fill(7)), STAFF_EMAILS: "boss@climbos.test", POLAR_PRODUCTS: '{"10":"prod_10","30":"prod_30","50":"prod_50","100":"prod_100"}', POLAR_TOKEN: "t", POLAR_API: "https://polar.test", POLAR_ORG: "cherries", SITE_URL: "https://climbos.test" });
 });
 afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers(); });
 const start = () => convexTest(schema, modules);
