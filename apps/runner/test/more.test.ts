@@ -303,7 +303,9 @@ describe("a site that isn't the team's own", () => {
         expect(Date.now() - since).toBeLessThan(10_000);
       } finally { await b.close(); }
     }
-    expect(seen.slice(3)).toEqual(seen.slice(0, 3));
+    // The same language first. What follows it is the browser's own habit: WebKit adds "de;q=0.9" on a Mac and nothing on Linux.
+    const asked = (header: unknown) => String(header).split(",")[0];
+    expect(seen.slice(3).map(asked)).toEqual(seen.slice(0, 3).map(asked));
     expect(seen[0]).toMatch(/^de-DE/);
     expect(ends[1]).toBe(ends[0]);
   }, 120_000);

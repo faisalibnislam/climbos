@@ -54,6 +54,9 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - name: Browsers
         run: pnpm --filter @climbos/runner exec playwright install --with-deps webkit chromium
+      # scripts/staging.sh is written for the Mac's shell, and its tests run it.
+      - name: zsh
+        run: sudo apt-get install -y zsh
       - name: Tests
         run: pnpm --filter @climbos/runner exec vitest run ${{ matrix.part.args }}
 
