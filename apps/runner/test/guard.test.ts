@@ -132,6 +132,11 @@ describe("what is stopped", () => {
       expect([key, said, since(n)]).toEqual([key, words, []]);
     });
   });
+  /** Whether a tap there sends anything at all without the guard. WebKit on Linux makes no click of a tap on plain text that only the document listens for. */
+  const reaches = async (html: string) => {
+    body = html; const c = await engine.newContext({ hasTouch: true, viewport: { width: 390, height: 700 } });
+    try { const p = await c.newPage(); await p.goto(`${web.base}/`); await wait(100); const n = web.requests.length; await p.touchscreen.tap(100, 30); for (let k = 0; k < 30 && !since(n).length; k++) await wait(50); return since(n).length > 0; } finally { await c.close(); }
+  };
   test.each(stops.filter((c) => !c[3]?.type))("%s, by touch", async (_, html, words) => {
     body = html;
     const c = await engine.newContext({ hasTouch: true, viewport: { width: 390, height: 700 } }), said: string[] = [];
@@ -142,9 +147,11 @@ describe("what is stopped", () => {
       const n = web.requests.length;
       await p.touchscreen.tap(100, 30);
       // Word of it can come late on a slow computer. Anything sent has at least as long to arrive as before.
-      for (let k = 0; k < 60 && !said.length; k++) await wait(50);
+      for (let k = 0; k < 40 && !said.length; k++) await wait(50);
       await wait(350);
-      expect([said[0], since(n)]).toEqual([words, []]);
+      expect(since(n)).toEqual([]);
+      // Silence is right only where the tap would have done nothing anyway.
+      if (said.length) expect(said[0]).toBe(words); else expect([words, "sent without the guard", await reaches(html)]).toEqual([words, "sent without the guard", false]);
     } finally { await c.close(); }
   });
   test("the marked option of a list that keeps the focus in its field", async () => await shop(`<input role=combobox aria-activedescendant=o style="position:fixed;top:200px" onkeydown="if(event.key==='Enter')${PAID}"><div role=listbox><div role=option id=o>Pay now</div></div>`, async (b) => {
