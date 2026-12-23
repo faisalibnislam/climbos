@@ -1,0 +1,634 @@
+[
+  {
+    "slug": "checkout",
+    "title": "Checkout checklist",
+    "description": "Walk through your own checkout the way a first-time shopper would, from basket to confirmation, and note what would make someone stop.",
+    "lede": "Use a phone, a private window and your payment provider’s test mode. Work from the basket to the confirmation email, and write down each problem as you meet it.",
+    "groups": [
+      {
+        "name": "Before you pay",
+        "items": [
+          {
+            "check": "The basket shows the right product, size, color and quantity.",
+            "how": "Add two versions of one product and check that you can tell them apart without opening either."
+          },
+          {
+            "check": "The delivery cost is visible before the shopper gives any personal details.",
+            "how": "Look for it on the product page or in the basket, and compare it with what the last step charges."
+          },
+          {
+            "check": "The delivery date is given as a date or a short range.",
+            "how": "“Arrives 4 to 6 March” saves people from working out what “3 business days” means."
+          },
+          {
+            "check": "Changing the quantity or removing an item updates the total at once.",
+            "how": "Try both, then use the browser’s back button and see whether the basket still agrees."
+          }
+        ]
+      },
+      {
+        "name": "Your details",
+        "items": [
+          {
+            "check": "A shopper can order without making an account.",
+            "how": "Start with an email address you’ve never used, and count the screens before the address form."
+          },
+          {
+            "check": "Every required field is needed to deliver or bill the order.",
+            "how": "For each one, name who uses the answer; if nobody does, remove it or mark it optional."
+          },
+          {
+            "check": "The phone shows the right keyboard for each field.",
+            "how": "Tap the email, phone and card fields; you should get the @ sign for the first and numbers for the others."
+          },
+          {
+            "check": "The browser can fill in the name and address for you.",
+            "how": "Accept the suggestion your phone offers and check that every part lands in the right field."
+          },
+          {
+            "check": "An error says what is wrong and keeps what was typed.",
+            "how": "Leave out the postcode and continue; the message should sit beside that field, with the rest still filled in."
+          }
+        ]
+      },
+      {
+        "name": "Payment",
+        "items": [
+          {
+            "check": "The full price, with tax and delivery, is shown beside the final button.",
+            "how": "Read the last screen as if you’d forgotten the earlier ones; you should know exactly what you’ll be charged."
+          },
+          {
+            "check": "The final button says that pressing it places an order.",
+            "how": "“Pay $48” or “Place order” is clear, while “Continue” leaves people unsure."
+          },
+          {
+            "check": "A valid discount code works and a wrong one gets a helpful answer.",
+            "how": "Try a real code, an expired one and a misspelled one, and read each message."
+          },
+          {
+            "check": "A declined card leads back to payment with the basket intact.",
+            "how": "Use your payment provider’s test card for a decline, then pay with a card that works."
+          },
+          {
+            "check": "Return terms and a way to reach you can be opened without losing the order.",
+            "how": "Open each link, come back and check that your details are still there."
+          }
+        ]
+      },
+      {
+        "name": "After the order",
+        "items": [
+          {
+            "check": "The confirmation page gives an order number and says what happens next.",
+            "how": "It should name the email address used, so a typing mistake can be spotted."
+          },
+          {
+            "check": "The confirmation email arrives and matches the order.",
+            "how": "Compare the items, address and total with the last screen, and reply to see where replies go."
+          },
+          {
+            "check": "Pressing the final button twice creates one order.",
+            "how": "Double-tap it in test mode, then count the orders in your shop’s admin."
+          }
+        ]
+      }
+    ],
+    "next": [
+      "/blog/checkout-testing",
+      "/blog/cart-abandonment-reasons",
+      "/for/online-shops"
+    ]
+  },
+  {
+    "slug": "landing-page",
+    "title": "Landing page checklist",
+    "description": "Review a landing page before you pay for traffic: the promise, the first screen, the proof and the form, in the order a visitor meets them.",
+    "lede": "Have the ad or email that leads to the page open beside it. Go through the page on a phone first, then on a laptop.",
+    "groups": [
+      {
+        "name": "The first screen",
+        "items": [
+          {
+            "check": "The headline repeats the promise that brought the visitor here.",
+            "how": "Read the ad and then the headline aloud; the same product and the same offer should be in both."
+          },
+          {
+            "check": "A stranger can say what you offer after five seconds.",
+            "how": "Show the page to someone who doesn’t know it, hide it, and ask what it was for."
+          },
+          {
+            "check": "The main button can be seen without scrolling on a phone.",
+            "how": "Open the page on the smallest phone you can borrow, with any cookie banner still showing."
+          },
+          {
+            "check": "The main picture shows the product or its result.",
+            "how": "Cover the text; if the picture would suit any company, swap it for one of your own."
+          }
+        ]
+      },
+      {
+        "name": "The offer",
+        "items": [
+          {
+            "check": "The page says who the offer is for.",
+            "how": "Find the sentence that would make the wrong visitor leave, and add one if there isn’t any."
+          },
+          {
+            "check": "The price, or how the price is worked out, is easy to find.",
+            "how": "If you can’t give a figure, say what it depends on and when people will hear it."
+          },
+          {
+            "check": "Each claim has something to back it up nearby.",
+            "how": "Mark every “fast”, “best” or “trusted”, then add a fact beside it or cut the word."
+          },
+          {
+            "check": "Reviews and customer names are real and can be checked.",
+            "how": "Trace each one to its source, and take down any you can’t trace."
+          },
+          {
+            "check": "The questions a buyer asks most are answered on the page.",
+            "how": "Take the last five questions from your inbox and look for each answer."
+          }
+        ]
+      },
+      {
+        "name": "The action",
+        "items": [
+          {
+            "check": "The page asks for one main thing.",
+            "how": "List every button and link; those that lead elsewhere should be quieter than the main one, or gone."
+          },
+          {
+            "check": "The button says what happens after the click.",
+            "how": "Read it without the text around it; “Get the price list” passes and “Submit” doesn’t."
+          },
+          {
+            "check": "The form asks only for what you need to reply.",
+            "how": "Cross out each field in turn and ask whether you could still answer the person."
+          },
+          {
+            "check": "The page after the form says what comes next and when.",
+            "how": "Send the form yourself and check that the message arrives with the right person."
+          }
+        ]
+      },
+      {
+        "name": "Before traffic arrives",
+        "items": [
+          {
+            "check": "The page is readable soon after it opens on mobile data.",
+            "how": "Turn off Wi-Fi, open it in a private window and watch what appears first."
+          },
+          {
+            "check": "Every link and button works on a phone.",
+            "how": "Tap each one, including the logo and the links in the footer."
+          },
+          {
+            "check": "Your analytics count a completed form or order once.",
+            "how": "Do one test yourself and look for a single matching event."
+          }
+        ]
+      }
+    ],
+    "next": [
+      "/blog/landing-page-review",
+      "/blog/ad-and-landing-page-match",
+      "/test/websites"
+    ]
+  },
+  {
+    "slug": "newsletter",
+    "title": "Newsletter checklist",
+    "description": "Check a newsletter before it goes out: how it looks in the inbox, what it says, whether each link works and who is about to receive it.",
+    "lede": "Send a test to yourself and check the email that arrives, since it can differ from the one in your editor.",
+    "groups": [
+      {
+        "name": "In the inbox",
+        "items": [
+          {
+            "check": "The sender name is one your readers will recognize.",
+            "how": "Look at the test in a full inbox on your phone and see whether you’d know who it’s from."
+          },
+          {
+            "check": "The subject line names something that’s in the email.",
+            "how": "Find the paragraph that delivers it, and move that paragraph up if it’s far down."
+          },
+          {
+            "check": "The important words of the subject survive on a phone.",
+            "how": "Read only the part your phone shows before the cut."
+          },
+          {
+            "check": "The preview text adds something the subject doesn’t say.",
+            "how": "If you see “View in browser” or a repeat of the subject, fill in the preview field."
+          }
+        ]
+      },
+      {
+        "name": "Reading it",
+        "items": [
+          {
+            "check": "The first two sentences say why this email is worth reading.",
+            "how": "Delete the greeting and introduction, then see whether anything was lost."
+          },
+          {
+            "check": "The email has one main thing for readers to do.",
+            "how": "Ask a colleague what they’d click after ten seconds with it."
+          },
+          {
+            "check": "The email makes sense with pictures turned off.",
+            "how": "Block images in your mail app; the offer, the date and the main link should still be there as text."
+          },
+          {
+            "check": "Text and logo are readable in dark mode.",
+            "how": "Switch your phone to dark and look for dark logos on dark backgrounds."
+          },
+          {
+            "check": "Names, dates and prices are correct.",
+            "how": "Check each against its source, and check that the weekday matches the date."
+          }
+        ]
+      },
+      {
+        "name": "Links",
+        "items": [
+          {
+            "check": "Every link opens the page it promises.",
+            "how": "Click each one in the test email on a phone, including pictures and the footer."
+          },
+          {
+            "check": "Discount codes work and end when the email says they do.",
+            "how": "Use the code in a real basket and look up its end date in your shop."
+          },
+          {
+            "check": "The unsubscribe link is easy to see and works.",
+            "how": "Use it on a test address, then check that the address has left the list."
+          },
+          {
+            "check": "Your email tool adds one-click unsubscribe.",
+            "how": "Gmail requires it for marketing email from anyone who sends more than 5,000 messages a day; look in your tool’s help pages.",
+            "source": "https://support.google.com/a/answer/81126?hl=en"
+          }
+        ]
+      },
+      {
+        "name": "Sending",
+        "items": [
+          {
+            "check": "The list is the one you meant to use.",
+            "how": "Compare the number of recipients with your last issue, and find the reason for any jump."
+          },
+          {
+            "check": "A missing first name doesn’t leave a hole.",
+            "how": "Send a test to a contact without a name; “Hi ,” means you need a fallback."
+          },
+          {
+            "check": "The send time is right in the time zone your tool uses.",
+            "how": "Read the scheduled time together with its zone, and think of your readers farthest away."
+          },
+          {
+            "check": "Someone will read the replies.",
+            "how": "Reply to the test and find out where the message lands."
+          }
+        ]
+      }
+    ],
+    "next": [
+      "/blog/newsletter-checklist",
+      "/blog/testing-subject-lines",
+      "/test/emails"
+    ]
+  },
+  {
+    "slug": "usability-test-plan",
+    "title": "Usability test plan",
+    "description": "A plan to fill in for a usability test with real people: the question, the tasks, what to say on the day and what to do with your notes.",
+    "lede": "Copy the steps into a document and write your answer under each one. It works for a first test with a few people and no special equipment.",
+    "groups": [
+      {
+        "name": "Decide what to learn",
+        "items": [
+          {
+            "check": "Write down the decision this test will help you make.",
+            "how": "Finish the sentence “After this test we’ll decide whether to…”; if you can’t, wait with the test."
+          },
+          {
+            "check": "Turn it into one to three questions about what people do.",
+            "how": "“Can people find the delivery cost before paying?” can be watched, while “Do people like it?” can’t."
+          },
+          {
+            "check": "Choose the page, version and device you’ll test.",
+            "how": "Note the exact address and whether people use their own phone or yours."
+          }
+        ]
+      },
+      {
+        "name": "Prepare",
+        "items": [
+          {
+            "check": "Describe who should take part, by what they do.",
+            "how": "“Bought a gift online this month” is easier to check than an age group."
+          },
+          {
+            "check": "Decide how many people to invite and what they get for their time.",
+            "how": "Note the number, the thank-you, and one spare person in case someone cancels."
+          },
+          {
+            "check": "Write each task as a situation with a clear end.",
+            "how": "Give a reason to act, and leave out any word that’s on the button they’ll need."
+          },
+          {
+            "check": "Write down what counts as finished for each task.",
+            "how": "For example: “reaches the page with the total, including delivery”."
+          },
+          {
+            "check": "Write what you’ll say about recording, notes and privacy.",
+            "how": "Say what you keep, who sees it and when you delete it, and plan to get a clear yes before you record."
+          },
+          {
+            "check": "Do a trial run with someone who isn’t part of the test.",
+            "how": "Time it, then fix any task they had to ask about."
+          }
+        ]
+      },
+      {
+        "name": "During each session",
+        "items": [
+          {
+            "check": "Say that you’re testing the page and that they can stop at any time.",
+            "how": "Read it from your script so that everyone hears the same words."
+          },
+          {
+            "check": "Ask them to say what they’re thinking as they go.",
+            "how": "Show them how with an unrelated site for half a minute."
+          },
+          {
+            "check": "Give one task at a time and stay quiet.",
+            "how": "If they ask what to do, reply “What would you do if I weren’t here?” and count to ten."
+          },
+          {
+            "check": "Write down what they did and said, with the time.",
+            "how": "Keep your own explanations in a separate column so they don’t mix with what happened."
+          },
+          {
+            "check": "Finish with a few open questions.",
+            "how": "“What was the hardest part?” works for everyone, including people who had no trouble."
+          }
+        ]
+      },
+      {
+        "name": "Afterwards",
+        "items": [
+          {
+            "check": "Write your main impressions within an hour of each session.",
+            "how": "Three lines are enough, while you still remember their face at each step."
+          },
+          {
+            "check": "Group the notes by problem and count how many people met each one.",
+            "how": "Write “3 of 5 people”, because a percentage makes a small group sound bigger than it was."
+          },
+          {
+            "check": "Rate each problem and choose what to fix first.",
+            "how": "Weigh how many people it stopped against how hard it was to get past."
+          },
+          {
+            "check": "Give each fix an owner and a date, and plan the next test.",
+            "how": "Use the same tasks next time so you can see whether the problem is gone."
+          }
+        ]
+      }
+    ],
+    "next": [
+      "/blog/usability-test-tasks",
+      "/blog/questions-after-a-usability-test",
+      "/guides/simulated-users-or-real-people"
+    ]
+  },
+  {
+    "slug": "accessibility",
+    "title": "Accessibility checklist",
+    "description": "Checks anyone can do by hand with a keyboard, a phone and a browser to find what keeps people with disabilities from using a website.",
+    "lede": "Start with your most important page and one form. These checks find common barriers; they don’t show that a site meets a law or a standard.",
+    "groups": [
+      {
+        "name": "With the keyboard only",
+        "items": [
+          {
+            "check": "You can reach every link, button and field with the Tab key.",
+            "how": "Put the mouse away and press Tab from the top; anything you can click should get its turn."
+          },
+          {
+            "check": "You can always see where you are.",
+            "how": "Each press of Tab should move a clear outline or highlight, including over dark pictures."
+          },
+          {
+            "check": "The order follows the sense of the page.",
+            "how": "Watch for jumps, such as from the first form field to the footer and back.",
+            "source": "https://www.w3.org/WAI/WCAG22/Understanding/focus-order.html"
+          },
+          {
+            "check": "Menus and pop-ups open, work and close without a mouse.",
+            "how": "Open with Enter or Space, close with Escape, and check that you return to the button you started from."
+          },
+          {
+            "check": "A link near the top lets you skip the menu.",
+            "how": "Press Tab once on a fresh page and look for “Skip to content”, then use it.",
+            "source": "https://www.w3.org/WAI/test-evaluate/easy-checks/"
+          }
+        ]
+      },
+      {
+        "name": "What people see",
+        "items": [
+          {
+            "check": "Text stands out from its background.",
+            "how": "Use a contrast checker on your palest text; WCAG level AA asks for 4.5:1, or 3:1 for large text.",
+            "source": "https://www.w3.org/WAI/WCAG22/Understanding/contrast-minimum.html"
+          },
+          {
+            "check": "Color is never the only sign of something.",
+            "how": "View the page in greyscale and see whether errors, links and sale prices can still be told apart."
+          },
+          {
+            "check": "The page works at 400% zoom.",
+            "how": "In a browser window 1280 pixels wide, zoom in and read; you shouldn’t have to scroll sideways, except for things like maps and wide tables.",
+            "source": "https://www.w3.org/WAI/WCAG22/Understanding/reflow.html"
+          },
+          {
+            "check": "Buttons are big enough to tap and don’t crowd each other.",
+            "how": "WCAG level AA asks for 24 by 24 CSS pixels or enough space around smaller ones; bigger is easier.",
+            "source": "https://www.w3.org/WAI/WCAG22/Understanding/target-size-minimum.html"
+          },
+          {
+            "check": "Moving content can be paused.",
+            "how": "Look for sliders, videos and animations that start by themselves, and find the button that stops them."
+          }
+        ]
+      },
+      {
+        "name": "What people hear",
+        "items": [
+          {
+            "check": "Pictures that carry information have alt text that says it.",
+            "how": "Right-click a picture, choose Inspect and read its alt; decoration should have an empty one.",
+            "source": "https://www.w3.org/WAI/tutorials/images/decorative/"
+          },
+          {
+            "check": "The page title says which page this is.",
+            "how": "Read the browser tabs of three pages; each should be different and make sense alone."
+          },
+          {
+            "check": "Headings describe the page in order.",
+            "how": "List the headings on their own with a browser extension; they should read like a table of contents."
+          },
+          {
+            "check": "A screen reader can get through your main task.",
+            "how": "Turn on VoiceOver or TalkBack on your phone and try to reach the last step with your eyes closed."
+          },
+          {
+            "check": "Videos have captions that match what is said.",
+            "how": "Watch one minute with the sound off, and correct automatic captions where names are wrong."
+          }
+        ]
+      },
+      {
+        "name": "Forms",
+        "items": [
+          {
+            "check": "Every field has a label that stays visible while you type.",
+            "how": "Type in each field; if the only hint disappears, the field needs a proper label."
+          },
+          {
+            "check": "Required fields are marked, and the mark is explained.",
+            "how": "Look for the word “required” or a note that says what the star means."
+          },
+          {
+            "check": "Errors are explained in words beside the field.",
+            "how": "Send the form with mistakes and check that the message says how to fix each one."
+          }
+        ]
+      }
+    ],
+    "next": [
+      "/blog/accessibility-beyond-the-checker",
+      "/blog/forms-people-finish",
+      "/test/websites"
+    ]
+  },
+  {
+    "slug": "website-launch",
+    "title": "Website launch checklist",
+    "description": "The last checks before a new or redesigned website goes live, from content and forms to old links, search engines and the first day after.",
+    "lede": "Start a few days before launch so there’s time to fix what you find. Do the last group on the live site.",
+    "groups": [
+      {
+        "name": "Content",
+        "items": [
+          {
+            "check": "No placeholder text or pictures are left.",
+            "how": "Search the site for “lorem”, “test” and “TBD”, then look through every page once."
+          },
+          {
+            "check": "Contact details, opening hours and prices are right.",
+            "how": "Compare each with the source you trust, and call the phone number from the site."
+          },
+          {
+            "check": "The privacy policy and other legal pages describe what this site does.",
+            "how": "List the forms, tracking and payment tools you use and look for each one; ask a lawyer if you’re unsure."
+          },
+          {
+            "check": "Someone new can say what you do from the homepage.",
+            "how": "Show it to a person outside the project and ask what they could do here."
+          }
+        ]
+      },
+      {
+        "name": "Does it work",
+        "items": [
+          {
+            "check": "The site works on a phone and on a computer, in more than one browser.",
+            "how": "Do your most important task from start to finish on each device you can borrow."
+          },
+          {
+            "check": "Every form reaches a real person.",
+            "how": "Send each one and ask the person who should get it to show you the message."
+          },
+          {
+            "check": "A test order goes through, if you sell anything.",
+            "how": "Use the payment provider’s test mode, then make sure live mode is on before launch."
+          },
+          {
+            "check": "Menus and links lead somewhere.",
+            "how": "Run a free link checker and fix each address it reports as missing."
+          },
+          {
+            "check": "Pages open quickly on mobile data.",
+            "how": "Try the homepage and one heavy page with Wi-Fi off, and shrink any oversized pictures."
+          }
+        ]
+      },
+      {
+        "name": "Moving from an old site",
+        "items": [
+          {
+            "check": "Old addresses lead to the matching new pages.",
+            "how": "List your most visited old pages and open each address on the new site once redirects are in place."
+          },
+          {
+            "check": "You have a backup of the old site and know how to go back.",
+            "how": "Write down the steps, who can do them and how long they take."
+          },
+          {
+            "check": "Email on your domain will keep working after the switch.",
+            "how": "Ask whoever changes the domain settings to leave the mail records alone, and send a test afterwards."
+          }
+        ]
+      },
+      {
+        "name": "Search and sharing",
+        "items": [
+          {
+            "check": "Each page has its own title and description.",
+            "how": "Open five pages and read the browser tabs; “Home” five times means the titles are missing."
+          },
+          {
+            "check": "A shared link shows the right picture and title.",
+            "how": "Paste the address into a chat with yourself and look at the preview."
+          },
+          {
+            "check": "You know which settings keep the unfinished site out of search.",
+            "how": "Look for a “noindex” tag or a “discourage search engines” switch, and write down who removes it.",
+            "source": "https://developers.google.com/search/docs/crawling-indexing/block-indexing"
+          }
+        ]
+      },
+      {
+        "name": "Launch day",
+        "items": [
+          {
+            "check": "The live site no longer tells search engines to stay away.",
+            "how": "View the source of the homepage and one other page and search for “noindex”.",
+            "source": "https://developers.google.com/search/docs/crawling-indexing/block-indexing"
+          },
+          {
+            "check": "The address works with and without “www”, and always as https.",
+            "how": "Type each version by hand; all should end at the same address with no browser warning."
+          },
+          {
+            "check": "Visits are being counted.",
+            "how": "Open the site on your phone and look for yourself in your analytics tool’s live view."
+          },
+          {
+            "check": "Someone watches the forms, orders and inbox on the first day.",
+            "how": "Name the person and the hours, and tell colleagues where to report a problem."
+          }
+        ]
+      }
+    ],
+    "next": [
+      "/blog/website-redesign-testing",
+      "/blog/mobile-usability-testing",
+      "/test/websites"
+    ]
+  }
+]

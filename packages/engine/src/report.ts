@@ -1,6 +1,6 @@
 // The report as one HTML file with everything inside it: no scripts, no links to outside files. The Mac app runs this same code.
 import { chatApp } from "./claude.ts";
-import { badge, changes, checks as squares, describe, escapeHtml, figureCss, figures, hero, one, plural, portrait, questions, reportWords, seenNote, seenTag, share, strengths, vars, whole, type FaceSource } from "./figures.ts";
+import { badge, changes, checks as squares, describe, escapeHtml, figureCss, figures, hero, one, plural, portrait, questions, reportWords, seenNote, seenTag, share, slug, strengths, vars, whole, type FaceSource } from "./figures.ts";
 import { unsure, whyHtml } from "./insight.ts";
 import { panelCss, panelFigures } from "./panel.ts";
 import { compare, groupKinds, groupRows, isSmall, needsCaution, technical } from "./scoring.ts";
@@ -8,6 +8,7 @@ import { quickFigures } from "./quick.ts";
 import { docPart } from "./docActs.ts";
 import { moreCaveat, moreCss, morePart } from "./moreActs.ts";
 import { inboxPart } from "./inbox.ts";
+import { contents, contentsHtml, hillside, MARK, pageLook } from "./look.ts";
 import { adPart, noticedAd } from "./ad.ts";
 import { checkedWhat, howPlayed, socialPart } from "./social.ts";
 import { kindOf, leaveTitle } from "./kinds/index.ts";
@@ -16,7 +17,7 @@ import { about, addressOf, completed, ids, nameOf, title, viewport, type CheckAr
 /** A team's own name and look on its reports, instead of climbOS's. */
 export type Brand = { company: string; color: string; website: string; footer: string; /** The logo as a data: address. */ logo?: string };
 /** The team's color, when it is one. */
-export const brandCss = (brand?: Brand | null) => (brand && /^#[0-9a-fA-F]{6}$/.test(brand.color) ? `:root{--accent:light-dark(${brand.color},color-mix(in oklab,${brand.color} 55%,#fff));--wash:${brand.color}}` : "");
+export const brandCss = (brand?: Brand | null) => (brand && /^#[0-9a-fA-F]{6}$/.test(brand.color) ? `:root{--accent:light-dark(${brand.color},color-mix(in oklab,${brand.color} 55%,#fff));--wash:${brand.color};--land:${brand.color}}` : "");
 export type ReportOptions = {
   previous?: Run | null; brand?: Brand | null;
   /** The panel's earlier test, when a panel played this one. */
@@ -51,16 +52,18 @@ const list = new Intl.ListFormat("en-US", { type: "conjunction" });
 export const resultWord = { pass: "Pass", warning: "Could be better", fail: "Problem", notChecked: "Not checked" } as const;
 
 export function reportHtml(run: Run, o: ReportOptions = {}): string {
+  const r = reportPage(run, o);
+  return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'"><title>${e(r.title)}</title><style>${r.css}</style></head><body class=rp>${r.bar}${r.page}</body></html>`;
+}
+/** A report in pieces, for a page that has a bar and a foot of its own. */
+export function reportPage(run: Run, o: ReportOptions = {}) {
   const { brand } = o, shows = (p: ReportPart) => !o.parts || o.parts.includes(p), a = run.analysis, done = completed(run), maker = brand?.company ?? "climbOS", still = Boolean(o.pdf), w = reportWords(run);
   const visit = (id: string) => run.visits.find((v) => v.id === id), name = run.site?.name ?? nameOf(run);
   const day = (iso: string, time: boolean) => new Intl.DateTimeFormat("en-US", { dateStyle: "long", ...(time ? { timeStyle: "short" as const } : {}), timeZone: o.timeZone ?? "UTC" }).format(new Date(iso));
   let b = "";
-  const index: [string, string][] = [];
   const section = (heading: string, body: string, note = "") => {
     if (!body) return;
-    const id = heading.toLowerCase().replace(/\W+/g, "-");
-    index.push([id, heading]);
-    b += `<section id="${id}" class="rf-block part"><h2>${e(heading)}</h2>${note && `<p class=rf-note>${e(note)}</p>`}${body}</section>`;
+    b += `<section id="${slug(heading)}" class="rf-block part"><h2>${e(heading)}</h2>${note && `<p class=rf-note>${e(note)}</p>`}${body}</section>`;
   };
   const names = (who: string[]) => {
     const n = who.flatMap((id) => visit(id)?.persona.name ?? []);
@@ -96,22 +99,23 @@ export function reportHtml(run: Run, o: ReportOptions = {}): string {
   if (c && !quick && shows("compare")) section("Since the last test", `${c.differences.length ? `<p class=caution>Not like for like: this test had ${e(list.format(c.differences))}.</p>` : ""}${changes(run, o.previous!)}${c.gone.length ? `<p><b>Not seen this time:</b> ${e(c.gone.join("; "))}</p>` : ""}${c.still.length ? `<p><b>Still there:</b> ${e(c.still.join("; "))}</p>` : ""}`, `Compared with ${day(c.previousDate, false)}.`);
   if (a && !quick && shows("groups")) {
     let h = a.groupNotes.length ? `<ul class=dots>${a.groupNotes.map((n) => `<li>${e(n)}</li>`).join("")}</ul>` : "";
+    const notes = h; h = "";
     for (const kind of groupKinds) {
       const rows = kind === "job" ? [] : groupRows(kind, run);
       if (rows.length < 2) continue;
-      h += `<h3>${e(title("group", kind))}</h3>${needsCaution(kind) ? "<p class=muted>Read with care. Differences here can come from the AI’s assumptions about people.</p>" : ""}`;
-      h += `<div class=wide><table><tr><th></th><th>${w.hides ? `Could say what it ${w.it === "ad" ? "offers" : "was for"}` : "Understood"}</th><th>Left over a problem</th><th>Clarity</th><th>Ease</th><th>Trust</th></tr>${rows.map((r) => `<tr${isSmall(r) ? " class=small" : ""}><th>${e(r.name)}</th><td>${share(r.understood, r.noticed ?? r.count, "good")}</td><td>${share(r.friction, r.count, "bad")}</td>${[r.clarity, r.ease, r.trust].map((x) => `<td>${r.noticed === 0 ? "–" : one(x)}</td>`).join("")}</tr>`).join("")}</table></div>`;
+      h += `<div><h3>${e(title("group", kind))}</h3>${needsCaution(kind) ? "<p class=muted>Read with care. Differences here can come from the AI’s assumptions about people.</p>" : ""}`;
+      h += `<div class=wide><table><tr><th></th><th>${w.hides ? `Could say what it ${w.it === "ad" ? "offers" : "was for"}` : "Understood"}</th><th>Left over a problem</th><th>Clarity</th><th>Ease</th><th>Trust</th></tr>${rows.map((r) => `<tr${isSmall(r) ? " class=small" : ""}><th>${e(r.name)}</th><td>${share(r.understood, r.noticed ?? r.count, "good")}</td><td>${share(r.friction, r.count, "bad")}</td>${[r.clarity, r.ease, r.trust].map((x) => `<td>${r.noticed === 0 ? "–" : one(x)}</td>`).join("")}</tr>`).join("")}</table></div></div>`;
     }
-    section("By age and other groups", h, `Ratings are out of 5${w.hides ? ` and come only from ${w.many} who noticed the ${w.it}` : ""}. Groups ${w.hides ? "where fewer than 3 noticed it" : `of one or two ${w.many}`} are gray: they describe those individuals, not a group.`);
+    section("By age and other groups", h || notes ? `${notes}${h && `<div class=rp-groups>${h}</div>`}` : "", `Ratings are out of 5${w.hides ? ` and come only from ${w.many} who noticed the ${w.it}` : ""}. Groups ${w.hides ? "where fewer than 3 noticed it" : `of one or two ${w.many}`} are gray: they describe those individuals, not a group.`);
   }
-  if (!quick && shows("visitors")) section(w.People, done.map((v) => {
+  if (!quick && shows("visitors") && done.length) section(w.People, `<div class=rp-visits>${done.map((v) => {
     const p = v.persona, i = v.interview!;
     let h = `<article class=visit><h3 class=who>${portrait(p, o.face, "rf-big-face")}<span>${e(p.name)} <span class=muted>${e(about(p))} · ${title("device", v.device)}${p.need === "none" ? "" : ` · ${e(title("need", p.need))}`}</span></span></h3>${v.situation ? `<p class=muted>${e(v.situation)}</p>` : ""}`;
     h += `<p>“${e(i.purpose)}”</p><dl class=marks>${(w.hides && !noticedAd(v, run) ? [[`Noticed the ${w.it}`, "No"], ["Left", leaveTitle(run.setup, v.leaveReason)]] as const : [["Clarity", `${i.clarity} of 5`], ["Ease", `${i.ease} of 5`], ["Trust", `${i.trust} of 5`], [w.hides ? w.again : "Would return", `${i.would_return} of 5`], ["Would act", title("intent", i.intent)], ["Left", leaveTitle(run.setup, v.leaveReason)]] as const).map(([k, x]) => `<div><dt>${k}</dt><dd>${e(x)}</dd></div>`).join("")}</dl>`;
     h += `<p><b>Best:</b> ${e(i.best)} <b>Worst:</b> ${e(i.worst)} <b>Would change:</b> ${e(i.one_change)}</p>`;
     const steps = v.steps.map((x, n) => `<li id="${v.id}-${n + 1}">${still ? "" : picture(x, v, "step")}<div><b>${e(describe(x.act, w.left))}</b> “${e(x.act.comment)}”${x.act.own_words ? ` <span class=muted lang="und">${e(x.act.own_words)}</span>` : ""}${x.nothingHappened ? " <span class=muted>Nothing happened.</span>" : ""}${x.stoppedAt != null ? ` <span class=muted>${e(maker)} stopped “${e(x.stoppedAt)}” before it was sent.</span>` : ""}</div></li>`).join("");
     return `${h}${still ? `<ol class=steps>${steps}</ol>` : `<details><summary>${plural(v.steps.length, "step")}</summary><ol class=steps>${steps}</ol></details>`}</article>`;
-  }).join(""));
+  }).join("")}</div>`);
   if (run.audit && !quick && shows("technical")) {
     const score = technical(run.audit), checked = checkedWhat(run), worst = { fail: 0, warning: 1, notChecked: 2, pass: 3 };
     // Some checks name climbOS, which a branded report never does. A website's are left as they always were.
@@ -125,12 +129,16 @@ export function reportHtml(run: Run, o: ReportOptions = {}): string {
   if (!quick && shows("questions")) b += questions(run) + unsure(run);
   section("How this was made", `<p>${method(run, brand).map(e).join(" ")}</p>`);
 
-  const top = `${brand ? `<div class=brand>${brand.logo ? `<img alt="${e(brand.company)}" src="${e(brand.logo)}">` : `<b>${e(brand.company)}</b>`}</div>` : ""}${hero(run, `<b>${e(name)}</b>${addressOf(run) ? ` · ${e(addressOf(run))}` : ""}<br>${day(run.date, true)} · ${plural(done.length, w.simulated)} · ${e(title("mode", run.setup.mode))}${!brand && chatApp(run.setup.visitorModel) ? ` · Made with ${e(chatApp(run.setup.visitorModel)!)}` : ""}`, `The ${w.People.toLowerCase()} are simulations played by ${brand ? "an AI model" : chatApp(run.setup.visitorModel) ?? "Claude"}. ${(more && moreCaveat(run)) ?? w.caveat ?? "They are good at finding problems and poor at predicting how many real people will sign up or buy."} Check important decisions with real people.`)}${o.fromAd ? `<p class=caution>${e(FROM_AD)}</p>` : ""}`;
+  const logo = brand ? (brand.logo ? `<img alt="${e(brand.company)}" src="${e(brand.logo)}">` : `<b>${e(brand.company)}</b>`) : "";
+  const top = `${brand && still ? `<div class=brand>${logo}</div>` : ""}${hero(run, `<b>${e(name)}</b>${addressOf(run) ? ` · ${e(addressOf(run))}` : ""}<br>${day(run.date, true)} · ${plural(done.length, w.simulated)} · ${e(title("mode", run.setup.mode))}${!brand && chatApp(run.setup.visitorModel) ? ` · Made with ${e(chatApp(run.setup.visitorModel)!)}` : ""}`, `The ${w.People.toLowerCase()} are simulations played by ${brand ? "an AI model" : chatApp(run.setup.visitorModel) ?? "Claude"}. ${(more && moreCaveat(run)) ?? w.caveat ?? "They are good at finding problems and poor at predicting how many real people will sign up or buy."} Check important decisions with real people.`, still ? "" : hillside(run, o.face))}${o.fromAd ? `<p class=caution>${e(FROM_AD)}</p>` : ""}`;
   const changed = o.panel && shows("overview") ? panelFigures(o.panel, run, o.face) : "";
-  const nav = still || index.length < 3 ? "" : `<nav aria-label="In this report">${index.map(([id, t]) => `<a href="#${id}">${e(t)}</a>`).join("")}</nav>`;
   const foot = brand ? [brand.footer || brand.company, brand.website].filter(Boolean).map(e).join(" · ") : `Made with climbOS · © ${new Date(run.date).getUTCFullYear()} Space Cherries LLC. All rights reserved.`;
   const color = brandCss(brand);
-  return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'"><title>${e(`${maker} report: ${name}`)}</title><style>${vars}${figureCss}${pageCss}${changed && panelCss}${more ? moreCss : ""}${color}</style></head><body><main class=rf>${top}${nav}${!shows("overview") ? "" : quick ? quickFigures(run, o.face) : figures(run, still, o.face, (name) => o.picture?.(name, "map") || undefined)}${changed}${b}<footer>${foot}</footer></main></body></html>`;
+  const main = `${top}${!shows("overview") ? "" : quick ? quickFigures(run, o.face) : figures(run, still, o.face, (name) => o.picture?.(name, "map") || undefined)}${changed}${b}`;
+  const nav = still ? "" : contentsHtml(contents(main, { Findings: a?.findings.length ?? 0, [w.People]: done.length }));
+  const css = `${vars}${figureCss}${pageCss}${still ? "" : pageLook}${changed && panelCss}${more ? moreCss : ""}${color}`;
+  const page = still ? `<main class=rf>${main}<footer>${foot}</footer></main>` : `<div class="rp-page rf-has-toc"><div class=rp-side>${nav}</div><main class=rf>${main}<footer>${foot}</footer></main></div>`;
+  return { css, page, title: `${maker} report: ${name}`, bar: still ? "" : `<div class=rp-bar>${logo || `${MARK}<b>climbOS</b>`}<span>${e(name)}, ${day(run.date, false)}</span></div>` };
 }
 
 /** How the test was done, in sentences. A branded report names neither climbOS nor Claude, and none names a model. */
@@ -148,18 +156,21 @@ export function method(run: Run, brand?: Brand | null): string[] {
   ];
 }
 
-export const pageCss = `*{box-sizing:border-box}html{scroll-behavior:smooth;-webkit-text-size-adjust:100%}body{margin:0;background:var(--bg);color:var(--text);font:14px/1.5 Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}main{max-width:1048px;margin:0 auto;padding:36px 24px 60px}
-nav{display:flex;flex-wrap:wrap;gap:4px 20px;margin:18px 0 0;font-size:13px}.rf nav a{color:var(--accent)}nav a:hover{text-decoration:underline}
-.part{padding-top:36px;border-top:1px solid var(--line)}.part h3{font-size:15px;line-height:1.35;font-weight:650;margin:24px 0 6px}.part p+p{margin-top:8px}.part>p,.part article p{max-width:72ch}.muted,footer{color:var(--muted);font-weight:400}
-.caution,.fix{background:var(--tint);border-radius:8px}.rf .caution{padding:10px 14px;margin:14px 0}.rf .fix{padding:10px 14px;margin-top:12px}.fix b{margin-right:6px}
-.finding{padding:22px 0;border-top:1px solid var(--line)}.part h2+.finding{border:0}.finding h3{display:flex;gap:10px;align-items:flex-start;margin:0 0 6px;font-size:17px}.finding.with{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:32px;align-items:start}.finding.phone{grid-template-columns:minmax(0,1fr) 160px}
-blockquote{margin:12px 0 0;padding-left:14px;border-left:2px solid var(--line)}
-.shot{position:relative;display:inline-block;line-height:0;border:1px solid var(--line);border-radius:8px;overflow:hidden}.shot img{max-width:100%;max-height:560px}.dot{position:absolute;width:18px;height:18px;margin:-9px 0 0 -9px;border-radius:50%;border:3px solid #e0302a;box-shadow:0 0 0 2px #fff}
-table{border-collapse:collapse;width:100%;margin:4px 0 12px}th,td{text-align:left;padding:8px 14px 8px 0;border-bottom:1px solid var(--line);vertical-align:top;overflow-wrap:anywhere}th{font-weight:600}tr:first-child>th{color:var(--muted);font-weight:500;font-size:12.5px}.wide{overflow-x:auto}.wide table{min-width:560px;table-layout:fixed;font-variant-numeric:tabular-nums}.wide th:first-child{width:24%}.small th,.small td{color:var(--muted);font-weight:400}.small .rf-share>i{opacity:.55}
+export const pageCss = `html{scroll-behavior:smooth;-webkit-text-size-adjust:100%}body.rp{margin:0;background:var(--bg);color:var(--text);font:14px/1.5 Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+:where(.rp){box-sizing:border-box;*{box-sizing:border-box}main{max-width:1048px;margin:0 auto;padding:36px 24px 60px}.rp-page>main{margin:0;padding:0;max-width:none}
+.part{padding-top:0}.part h3{font-size:15px;line-height:1.35;font-weight:650;margin:24px 0 6px}.part p+p{margin-top:8px}.part>p,.part article p{max-width:72ch}.muted,footer{color:var(--muted);font-weight:400}
+.caution,.fix{background:var(--tint);border-radius:8px}.rf .caution{padding:10px 14px;margin:14px 0}.rf .fix{padding:12px 14px;margin-top:14px;max-width:none}.fix b{margin-right:6px}
+.finding,.visit{border:1px solid var(--line);border-radius:12px;padding:22px 24px;background:var(--bg);scroll-margin-top:84px}.finding{margin-top:14px}.part h2+.finding,.part .rf-note+.finding{margin-top:18px}.finding h3{display:flex;gap:11px;align-items:flex-start;margin:0 0 6px;font-size:18px;letter-spacing:-.01em}.finding.with{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:32px;align-items:start}.finding.phone{grid-template-columns:minmax(0,1fr) 170px}.finding:target{outline:2px solid var(--accent);outline-offset:3px}
+blockquote{margin:14px 0 0;padding:0}blockquote+blockquote{padding-top:14px;border-top:1px solid var(--line)}
+.shot{position:relative;display:inline-block;line-height:0;border:1px solid var(--line);border-radius:8px;overflow:hidden}.shot img{max-width:100%;height:auto;max-height:560px}.dot{position:absolute;width:18px;height:18px;margin:-9px 0 0 -9px;border-radius:50%;border:3px solid #e0302a;box-shadow:0 0 0 2px #fff}
+table{border-collapse:collapse;width:100%;margin:4px 0 12px}th,td{text-align:left;padding:8px 14px 8px 0;border-bottom:1px solid var(--line);vertical-align:top;overflow-wrap:anywhere}th{font-weight:600}tr:first-child>th{color:var(--muted);font-weight:500;font-size:12px;vertical-align:bottom}
+.rp-groups{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin-top:18px}.rp-groups>div{border:1px solid var(--line);border-radius:12px;padding:18px 20px 8px;background:var(--bg);min-width:0}.rp-groups h3{margin:0 0 4px}.rp-groups .muted{font-size:12.5px}.wide{overflow-x:auto}.wide table{font-variant-numeric:tabular-nums;margin:0}.wide tr:last-child>*{border-bottom:0}.wide th,.wide td{padding-right:10px}.wide th:first-child{width:27%}.wide td:nth-child(n+4),.wide th:nth-child(n+4){width:12%;padding-right:0;text-align:right}.small th,.small td{color:var(--muted);font-weight:400}.small .rf-share>i{opacity:.55}.rf-share>i{max-width:100%}
 .res{white-space:nowrap;width:130px;font-weight:600}.res.pass{color:var(--good)}.res.warning{color:var(--warn)}.res.fail{color:var(--bad)}.res.notChecked{color:var(--muted)}.rf .examples{margin:4px 0 0;padding-left:18px;color:var(--muted);font-size:12px;list-style:disc}.rf .dots{list-style:disc;padding-left:20px;max-width:72ch}
-.part h3.who{display:flex;gap:14px;align-items:center}.who .muted{display:block;font-size:13px}blockquote .muted{display:block;margin-top:4px}
-.visit{padding-bottom:22px;border-bottom:1px solid var(--line)}.visit:last-child{border:0}.marks{display:flex;flex-wrap:wrap;gap:8px 28px;margin:12px 0!important}.marks dt{font-size:12px;color:var(--muted)}.marks dd{font-weight:600}
-.rf .steps{padding-left:22px;list-style:decimal;margin-top:10px}.steps li{margin:0 0 14px;scroll-margin-top:20px}.steps li:target{background:var(--tint);outline:10px solid var(--tint);border-radius:2px}.steps li div{margin-top:6px}.steps .shot{max-width:420px}.steps .phone{max-width:200px}summary{cursor:pointer;color:var(--accent)}details{margin-top:12px}
-footer{margin-top:48px;padding-top:16px;border-top:1px solid var(--line);font-size:12px}.brand{margin-bottom:22px;font-size:17px}.brand img{max-height:44px;max-width:220px;display:block}
-@media(max-width:720px){main{padding:20px 16px 40px}.finding.with,.finding.phone{grid-template-columns:1fr}.finding.phone .shot{max-width:220px}}
-@media print{body{font-size:11px;-webkit-print-color-adjust:exact;print-color-adjust:exact}main{max-width:none;padding:0}.part{padding-top:20px}.part h3,.finding h3{font-size:12.5px}.part h3{break-after:avoid}.shot,tr,li{break-inside:avoid}.shot img{max-height:260px}.finding{padding:14px 0}.finding.with{grid-template-columns:minmax(0,1fr) 230px;gap:18px}.finding.phone{grid-template-columns:minmax(0,1fr) 110px}}`;
+.rp-visits{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;align-items:start;margin-top:18px}.visit:has(details[open]){grid-column:1/-1}.part h3.who{display:flex;gap:14px;align-items:center;margin:0 0 12px;font-size:16px}.who .muted{display:block;font-size:13px}blockquote .muted{display:block;margin-top:6px}
+.marks{display:flex;flex-wrap:wrap;gap:10px 24px;margin:14px 0!important;padding:12px 0!important;border-block:1px solid var(--line)}.marks dt{font-size:12px;color:var(--muted)}.marks dd{font-weight:600}
+.rf .steps{padding-left:22px;list-style:decimal;margin-top:10px}.steps li{margin:0 0 14px;scroll-margin-top:84px}.steps li:target{background:var(--tint);outline:10px solid var(--tint);border-radius:2px}.steps li div{margin-top:6px}.steps .shot{max-width:420px}.steps .phone{max-width:200px}summary{cursor:pointer;color:var(--accent)}details{margin-top:12px}
+footer{margin-top:64px;padding-top:16px;border-top:1px solid var(--line);font-size:12px}.brand{margin-bottom:22px;font-size:17px}.brand img{max-height:44px;max-width:220px;display:block}
+@media(max-width:720px){.finding,.visit{padding:18px}.finding.with,.finding.phone{grid-template-columns:minmax(0,1fr)}.finding.phone .shot{max-width:220px}.rp-groups,.rp-visits{grid-template-columns:minmax(0,1fr)}}
+@media print{main{max-width:none;padding:0}.part h3,.finding h3{font-size:12.5px}.part h3{break-after:avoid}.shot,tr,li,.rp-groups>div{break-inside:avoid}.shot img{max-height:260px}.finding,.visit{padding:14px 16px}.finding.with{grid-template-columns:minmax(0,1fr) 230px;gap:18px}.finding.phone{grid-template-columns:minmax(0,1fr) 110px}.rp-visits{grid-template-columns:minmax(0,1fr)}}}
+@media print{body.rp{font-size:11px;-webkit-print-color-adjust:exact;print-color-adjust:exact}}`;

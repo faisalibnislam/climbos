@@ -1,8 +1,8 @@
 // Builds the example report on climbos.app: a real run of the engine in a real browser, on an invented shop, with visitors we scripted.
-//   node --import tsx sample/make.ts            → apps/web/public/sample.html and apps/web/public/sample/
+//   node --import tsx sample/make.ts            → apps/web/src/site/sample-report.json and apps/web/public/sample/
 //   node --import tsx sample/make.ts <folder>   → also writes run.json and the original pictures there, to load into a local team
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
-import { newRun, personas, describe, faceUrl, Patience, reportHtml, RunEngine, imageScale, type Brain, type Json, type Run } from "@climbos/engine";
+import { newRun, personas, describe, faceUrl, Patience, reportPage, RunEngine, imageScale, type Brain, type Json, type Run } from "@climbos/engine";
 import sharp from "sharp";
 import { auditor } from "../src/audit.ts";
 import { CloudBrowser, launch } from "../src/browser.ts";
@@ -60,13 +60,15 @@ for (const p of final.setup.personas) {
 }
 await rm(folder, { recursive: true, force: true }); await mkdir(folder, { recursive: true });
 const used = new Set<string>(), web_ = (name: string) => name.replace(/\.jpg$/, "").replace(/\W/g, "-");
-const note = "<main style='padding-bottom:0;font-size:13px;line-height:1.5;color:var(--muted)'><a href='/' style='color:inherit'>climbOS</a> example report. Larkmoor Tea is an invented shop. climbOS opened it in a real browser and measured it, but we scripted the six visitors and wrote the findings ourselves. <a href='/test' style='color:inherit'>See what you can test</a></main>";
 // Small copies of the visitors' pictures, kept beside the others so the page needs no other address.
 for (const [id, data] of faces) await writeFile(new URL(`sample/face-${id}.webp`, out), data);
-const html = reportHtml(final, { face: (id) => `/sample/face-${id}.webp`, picture: (name) => { if (!pictures.has(name)) return ""; used.add(name); return `/sample/${web_(name)}.webp`; } })
-  .replace("img-src data:", "img-src 'self'").replace("<body>", `<body>${note}`).replace("The visitors are simulations played by Claude.", "In a real test, the visitors are simulations played by Claude.").replace("</title>", "</title><meta name=\"description\" content=\"A complete example of a climbOS report, on an invented tea shop.\">");
+// The website shows the report inside its own page, with its menu above and its foot below, so only the report's pieces are kept.
+const made = reportPage(final, { face: (id) => `/sample/face-${id}.webp`, picture: (name) => { if (!pictures.has(name)) return ""; used.add(name); return `/sample/${web_(name)}.webp`; } }), html = JSON.stringify({
+  css: made.css.replace("color-scheme:light dark", "color-scheme:light"),
+  page: made.page.replace("<main class=rf>", "<div class=rf>").replace("</main>", "</div>").replace(/<footer>.*?<\/footer>/, "").replace("The visitors are simulations played by Claude.", "In a real test, the visitors are simulations played by Claude."),
+});
 for (const name of used) await writeFile(new URL(`${web_(name)}.webp`, folder), await sharp(pictures.get(name)!).webp({ quality: 78 }).toBuffer());
-await writeFile(new URL("sample.html", out), html);
+await writeFile(new URL("../src/site/sample-report.json", out), `${html}\n`);
 // The same visits, for the player on the site, which draws the shop itself. Which page and spot belong to a step is kept in the file by hand (`page`, `spot`, `typed`). Patience is worked out again, the way the engine counts it.
 const player = new URL("../src/site/visits.json", out), drawn = JSON.parse(await readFile(player, "utf8")) as { steps: { page: string; spot: string; typed?: string }[] }[];
 const visits = final.visits.map((v, n) => {

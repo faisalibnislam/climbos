@@ -1,0 +1,310 @@
+[
+  {
+    "id": "ab-test",
+    "term": "A/B test",
+    "text": "Two versions of a page, email or ad run at the same time, and chance decides who sees which. You compare one result, such as orders, between the groups. It can show which version did better, but it won’t say why, and it needs enough visitors to tell a real difference from luck.",
+    "link": "/blog/too-little-traffic-to-ab-test",
+    "linkName": "A/B testing with little traffic"
+  },
+  {
+    "id": "above-the-fold",
+    "term": "Above the fold",
+    "text": "The part of a page people see before they scroll. There’s no fixed line on a website, because it moves with the screen, the browser and any cookie banner on top. Check on a small phone that this part says what you offer.",
+    "link": "/blog/test-your-homepage-headline",
+    "linkName": "Test your headline"
+  },
+  {
+    "id": "accessibility",
+    "term": "Accessibility",
+    "text": "How well people with disabilities can use what you make. That includes someone who can’t see the screen, can’t hold a mouse or can’t hear a video. Many of the same fixes help everyone else: readable text helps in bright sun, and captions help on a quiet train.",
+    "link": "/blog/accessibility-beyond-the-checker",
+    "linkName": "What checkers can’t see"
+  },
+  {
+    "id": "alt-text",
+    "term": "Alt text",
+    "text": "A short written description of a picture, kept in the page’s code. Screen readers read it aloud, and browsers can show it when the picture fails to load. Describe what the picture is there to tell people, and leave the alt text empty for pure decoration so screen readers skip it.",
+    "link": "/blog/accessibility-beyond-the-checker",
+    "linkName": "Check your site by hand",
+    "source": "https://www.w3.org/WAI/tutorials/images/decorative/"
+  },
+  {
+    "id": "banner-blindness",
+    "term": "Banner blindness",
+    "text": "The habit of skipping anything that looks like an ad, even when it isn’t one. A sale notice in a bright box at the side of the page can go unseen for this reason. Putting the same words in the main column, in your normal text style, gives them a better chance.",
+    "link": "/blog/banner-blindness",
+    "linkName": "What to do about it",
+    "source": "https://www.nngroup.com/articles/banner-blindness-old-and-new-findings/"
+  },
+  {
+    "id": "bounce-rate",
+    "term": "Bounce rate",
+    "text": "The share of visits that ended without much happening. In Google Analytics 4, it’s the share of sessions that lasted 10 seconds or less, had no key event and had fewer than two page views. Other tools count differently, so check the definition before you compare two numbers.",
+    "link": "/guides/why-people-leave-your-website",
+    "linkName": "Why people leave",
+    "source": "https://support.google.com/analytics/answer/12195621?hl=en"
+  },
+  {
+    "id": "call-to-action",
+    "term": "Call to action",
+    "text": "Often shortened to CTA: the words or button that ask someone to do the next thing, such as “Book a table” or “See sizes”. A good one says what happens after the click. “Submit” leaves people guessing, while “Send my question” tells them.",
+    "link": "/blog/landing-page-review",
+    "linkName": "Review a landing page"
+  },
+  {
+    "id": "card-sorting",
+    "term": "Card sorting",
+    "text": "A way to learn how people would group your content. You write each product or page name on a card, then ask people to sort the cards into piles and name them. It gives you ideas for a menu, while a tree test checks a menu you’ve already drafted.",
+    "link": "/blog/website-navigation-testing",
+    "linkName": "Test your navigation",
+    "source": "https://www.nngroup.com/articles/tree-testing/"
+  },
+  {
+    "id": "cart-abandonment",
+    "term": "Cart abandonment",
+    "text": "When someone puts a product in the basket and leaves without paying. The rate is the share of baskets that never became orders. Some of those people were only comparing prices or saving things for later, so look for the ones who started to pay and then stopped.",
+    "link": "/blog/cart-abandonment-reasons",
+    "linkName": "Find your own reasons"
+  },
+  {
+    "id": "click-through-rate",
+    "term": "Click-through rate",
+    "text": "The share of people who clicked, out of everyone who was shown the ad or sent the email. If 1,000 people see an ad and 12 click, the rate is 1.2%. A high rate with few orders can mean the ad promised something the page didn’t show.",
+    "link": "/blog/ad-and-landing-page-match",
+    "linkName": "Match your ad and page"
+  },
+  {
+    "id": "contrast-ratio",
+    "term": "Contrast ratio",
+    "text": "How far apart two colors are in brightness, from 1:1 (the same) to 21:1 (black on white). The WCAG accessibility guidelines ask for at least 4.5:1 for normal text and 3:1 for large text at level AA. Pale grey text on white often fails, and it’s hard to read outdoors.",
+    "link": "/checklists/accessibility",
+    "linkName": "Accessibility checklist",
+    "source": "https://www.w3.org/WAI/WCAG22/Understanding/contrast-minimum.html"
+  },
+  {
+    "id": "conversion-rate",
+    "term": "Conversion rate",
+    "text": "The share of visitors who did what the page is for, such as ordering or booking. If 400 people visit and 10 order, it’s 2.5%. Decide first whether you count people or visits, because someone who comes back three times makes those two numbers differ.",
+    "link": "/blog/too-little-traffic-to-ab-test",
+    "linkName": "When traffic is low"
+  },
+  {
+    "id": "core-web-vitals",
+    "term": "Core Web Vitals",
+    "text": "Google’s three measures of how a page feels to load and use. Good means the largest item shows within 2.5 seconds, the page responds to a tap within 200 milliseconds, and the layout shift score is 0.1 or less. At least 75% of page loads should meet each one.",
+    "link": "/blog/how-slow-is-too-slow",
+    "linkName": "How slow is too slow?",
+    "source": "https://web.dev/articles/vitals"
+  },
+  {
+    "id": "dead-click",
+    "term": "Dead click",
+    "text": "A click that gets no response: nothing on the screen changes and no page opens. It happens on broken buttons, on slow ones, and on things that only look clickable, such as an underlined word that isn’t a link. Each one shows you what a visitor expected to happen there.",
+    "link": "/blog/dead-clicks",
+    "linkName": "How to find dead clicks",
+    "source": "https://learn.microsoft.com/en-us/clarity/insights/semantic-metrics"
+  },
+  {
+    "id": "first-click",
+    "term": "First click",
+    "text": "The first thing someone clicks when they try to do a task on your page. If you ask people to find your opening hours and most of them click “About”, that tells you where they expected the answer. You can test it with a picture of the page, before anything is built.",
+    "link": "/blog/first-click-testing",
+    "linkName": "Run a first click test"
+  },
+  {
+    "id": "five-second-test",
+    "term": "Five-second test",
+    "text": "You show someone a page for five seconds, take it away, and ask what they remember. It tests whether the headline and main picture explain what you do. It can’t tell you whether the rest of the page works, since nobody had time to read or click.",
+    "link": "/blog/test-your-homepage-headline",
+    "linkName": "Test a headline this way"
+  },
+  {
+    "id": "focus-order",
+    "term": "Focus order",
+    "text": "The order in which links, buttons and fields are reached when someone presses the Tab key. It should follow the sense of the page. If Tab jumps from the name field to the footer and back to the address, people who use a keyboard lose their place.",
+    "link": "/blog/accessibility-beyond-the-checker",
+    "linkName": "Test with a keyboard",
+    "source": "https://www.w3.org/WAI/WCAG22/Understanding/focus-order.html"
+  },
+  {
+    "id": "friction",
+    "term": "Friction",
+    "text": "Anything that makes a task harder than it needs to be, such as a required phone number, a slow page or a price that appears late. Some friction is useful. Asking “Delete all 40 photos?” slows people down at a moment when a mistake would hurt.",
+    "link": "/blog/forms-people-finish",
+    "linkName": "Forms people finish"
+  },
+  {
+    "id": "heatmap",
+    "term": "Heatmap",
+    "text": "A picture of your page with color laid over it to show where many visitors clicked, moved the mouse or scrolled. It’s quick to read and easy to read too much into. A busy spot may mean interest or confusion, and the colors can’t tell you which.",
+    "link": "/blog/what-heatmaps-show",
+    "linkName": "What heatmaps can’t tell you"
+  },
+  {
+    "id": "heuristic-evaluation",
+    "term": "Heuristic evaluation",
+    "text": "A review in which someone checks a site against a short list of general design rules, such as “show people what’s going on”. Jakob Nielsen’s ten are the best known. It needs no visitors, so it’s fast, but reviewers can miss what confuses your customers and flag things that bother nobody.",
+    "link": "/blog/heuristic-evaluation-or-usability-test",
+    "linkName": "Review or usability test?",
+    "source": "https://www.nngroup.com/articles/ten-usability-heuristics/"
+  },
+  {
+    "id": "information-architecture",
+    "term": "Information architecture",
+    "text": "How the content of a site is grouped, named and connected. A menu is the part people see. If a shop files gift cards under “Services”, shoppers who look under “Gifts” won’t find them, however good the page itself is.",
+    "link": "/blog/website-navigation-testing",
+    "linkName": "Test your navigation"
+  },
+  {
+    "id": "landing-page",
+    "term": "Landing page",
+    "text": "The page someone arrives on after clicking an ad, an email or a search result. Marketers often mean a page made for one campaign with one goal. Visitors may land anywhere, though, so a product page also has to make sense to someone who never saw your homepage.",
+    "link": "/blog/landing-page-review",
+    "linkName": "How to review one"
+  },
+  {
+    "id": "message-match",
+    "term": "Message match",
+    "text": "How closely a page repeats what the ad or email promised. If the ad says “Oak desks under $300”, the page should open on oak desks with those prices. When it opens on all furniture, people have to search again, and some will go back instead.",
+    "link": "/blog/ad-and-landing-page-match",
+    "linkName": "A five-minute check"
+  },
+  {
+    "id": "microcopy",
+    "term": "Microcopy",
+    "text": "The small pieces of text that help people use a page: button labels, hints under a field, error messages. “Enter a date after today” helps more than “Invalid input”. These words are often written last and in a hurry, so they’re worth reading aloud before launch.",
+    "link": "/blog/forms-people-finish",
+    "linkName": "Write better form text"
+  },
+  {
+    "id": "open-rate",
+    "term": "Open rate",
+    "text": "The share of delivered emails that were counted as opened. Most tools count an open when a tiny hidden picture loads. Apple’s Mail Privacy Protection loads those pictures whether or not the person reads the email, so the number can be too high and clicks tell you more.",
+    "link": "/blog/testing-subject-lines",
+    "linkName": "Test subject lines",
+    "source": "https://www.apple.com/legal/privacy/data/en/mail-privacy-protection/"
+  },
+  {
+    "id": "persona",
+    "term": "Persona",
+    "text": "A short description of one kind of customer, written as if it were a person. The useful details are the ones that change what you’d build, such as “orders on a phone during a night shift”. A favorite coffee or a stock photo rarely helps anyone decide anything.",
+    "link": "/blog/personas-that-change-decisions",
+    "linkName": "Write a useful persona"
+  },
+  {
+    "id": "preview-text",
+    "term": "Preview text",
+    "text": "The words an inbox shows next to or under the subject line, also called a preheader. You can usually write them in your email tool. If you leave the field empty, the inbox takes the first text it finds, which may be “View this email in your browser”.",
+    "link": "/blog/newsletter-checklist",
+    "linkName": "Check before you send"
+  },
+  {
+    "id": "rage-click",
+    "term": "Rage click",
+    "text": "Several quick clicks in the same small area, usually from someone who expected something to happen. Look for a button that is broken or slow to respond. Some are harmless: a person tapping quickly through a photo gallery can be counted as well, so watch the visit before you decide.",
+    "link": "/blog/dead-clicks",
+    "linkName": "Clicks that go nowhere",
+    "source": "https://learn.microsoft.com/en-us/clarity/insights/semantic-metrics"
+  },
+  {
+    "id": "responsive-design",
+    "term": "Responsive design",
+    "text": "A way of building pages so the layout changes to fit the screen. Three columns on a laptop become one on a phone. A page can fit perfectly and still be hard to use, for example when the filter button ends up below forty products.",
+    "link": "/blog/mobile-usability-testing",
+    "linkName": "Test on your own phone"
+  },
+  {
+    "id": "sample-size",
+    "term": "Sample size",
+    "text": "How many people or visits a result is based on. An A/B test usually needs many, because it measures a difference between two groups. A usability test can teach you a lot with a few people, because you’re watching for problems and their causes instead of measuring a rate.",
+    "link": "/blog/how-many-people-usability-test",
+    "linkName": "How many people you need"
+  },
+  {
+    "id": "screen-reader",
+    "term": "Screen reader",
+    "text": "Software that reads the screen aloud or sends it to a braille display. Many blind people use one, and phones come with one built in: VoiceOver on iPhones and TalkBack on many Android phones. It depends on your page’s code, so an unlabeled button may be read out only as “button”.",
+    "link": "/blog/accessibility-beyond-the-checker",
+    "linkName": "Try one on your site"
+  },
+  {
+    "id": "session-recording",
+    "term": "Session recording",
+    "text": "A replay of one real visit, showing the pages, clicks and scrolling. It’s good for seeing how someone got stuck, though you still have to guess what they were thinking. Hide what people type, and tell visitors about the recording in line with the privacy rules that apply to you.",
+    "link": "/blog/what-heatmaps-show",
+    "linkName": "Heatmaps and what to add"
+  },
+  {
+    "id": "severity",
+    "term": "Severity",
+    "text": "How bad a usability problem is, so you know what to fix first. Jakob Nielsen’s scale runs from 0 (no problem) to 4 (must be fixed before release). It weighs how often the problem happens, how hard it is to get past and whether it keeps coming back.",
+    "link": "/blog/rating-usability-problems",
+    "linkName": "Rate your own problems",
+    "source": "https://www.nngroup.com/articles/how-to-rate-the-severity-of-usability-problems/"
+  },
+  {
+    "id": "simulated-visitor",
+    "term": "Simulated visitor",
+    "text": "An AI model that plays a described person and uses your website, step by step, in a browser. It can show where a page is confusing, broken or hard to read. It can’t predict how many people will buy, and it doesn’t replace talking to your customers.",
+    "link": "/how-it-works",
+    "linkName": "How a visit works"
+  },
+  {
+    "id": "statistical-power",
+    "term": "Statistical power",
+    "text": "The chance that a test will detect a real difference of a given size. With low power, a page that really is better can easily look no better, and you might throw it away. More visitors raise it, and so does looking for a bigger change.",
+    "link": "/blog/too-little-traffic-to-ab-test",
+    "linkName": "See the sums worked out"
+  },
+  {
+    "id": "subject-line",
+    "term": "Subject line",
+    "text": "The title of an email, shown in the inbox beside the sender’s name. Its job is to help the right reader decide to open. Name what’s inside, put the telling words early because phones cut long lines, and don’t promise anything the email doesn’t deliver.",
+    "link": "/blog/testing-subject-lines",
+    "linkName": "Test with a small list"
+  },
+  {
+    "id": "synthetic-user",
+    "term": "Synthetic user",
+    "text": "An AI-made profile that imitates a group of people. Some tools only let you interview it, while others have it use a website. Its answers come from a model and what it was shown, so treat them as ideas to check with real people.",
+    "link": "/guides/simulated-users-or-real-people",
+    "linkName": "Simulated or real people?",
+    "source": "https://www.nngroup.com/articles/synthetic-users/"
+  },
+  {
+    "id": "task",
+    "term": "Task",
+    "text": "What you ask someone to do in a usability test. A good task gives a reason and an end point without using the words on your buttons. “Find your sister a birthday present that will arrive by Saturday” works better than “Click Express delivery”.",
+    "link": "/blog/usability-test-tasks",
+    "linkName": "Write good tasks"
+  },
+  {
+    "id": "think-aloud",
+    "term": "Think-aloud",
+    "text": "A test method in which people say what they’re thinking while they use your site. You hear the doubt behind a pause, such as “Is that price for one or for both?” Most people go quiet after a while, so remind them gently and don’t explain the page.",
+    "link": "/blog/think-aloud-testing",
+    "linkName": "Run one step by step"
+  },
+  {
+    "id": "tree-test",
+    "term": "Tree test",
+    "text": "A test of your menu with the design taken away. People see only the category names, as a list that opens level by level, and say where they’d look for something. If many choose the wrong branch, the names or the grouping need work.",
+    "link": "/blog/website-navigation-testing",
+    "linkName": "Try one on your menu",
+    "source": "https://www.nngroup.com/articles/tree-testing/"
+  },
+  {
+    "id": "trust-signal",
+    "term": "Trust signal",
+    "text": "Something on a page that helps a stranger believe you, such as a street address, a clear return policy or reviews with dates. It works best beside the doubt it answers. Delivery and return details help near the price, where people are deciding whether to risk their money.",
+    "link": "/blog/trust-signals",
+    "linkName": "Which ones earn their space"
+  },
+  {
+    "id": "usability-test",
+    "term": "Usability test",
+    "text": "You watch someone try to do something real with your website, email or app, and note where they struggle. You give them a task and then stay quiet. It shows what people do, which can differ from what they’d tell you in a survey.",
+    "link": "/blog/how-many-people-usability-test",
+    "linkName": "How many people to invite"
+  }
+]

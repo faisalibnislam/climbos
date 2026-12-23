@@ -20,6 +20,7 @@ export default function Privacy() {
       <h2>What we collect</h2>
       <ul>
         <li><strong>Your account:</strong> name, email address, the secret your authenticator app uses (encrypted), your password and recovery codes (stored so we can check them but not read them), and the browsers you are signed in on.</li>
+        <li><strong>If you request an invitation:</strong> your email address, and your website and what you want to test if you tell us. We keep it until we have invited you or turned the request down, and for a year at most.</li>
         <li><strong>Your team:</strong> its name, who belongs to it, their roles and the people you invite.</li>
         <li><strong>Your tests:</strong> the address you test, the task you write, pictures and text of the pages visitors see, what the simulated visitors did and said, the measurements and the report. If a page shows personal data, it can appear in those pictures.</li>
         <li><strong>Your visitors:</strong> the simulated people you write or have written. Don’t describe real people.</li>

@@ -1,4 +1,6 @@
 import Link from "next/link";
+import { card, post } from "@/site/blog/posts";
+import { Tile } from "@/site/blog/shelf";
 import { Hill, Step } from "@/site/hill";
 import { Hero } from "@/site/home/hero";
 import { Prices } from "@/site/home/play";
@@ -32,7 +34,7 @@ export default async function Home() {
           <div className={`${wrap} pt-21 text-center md:pt-26 min-[1100px]:text-left`}>
             <h1 className="font-display text-[44px] leading-[46px] tracking-[-0.04em] text-balance md:text-[60px] md:leading-[63px] min-[1280px]:text-[68px] min-[1280px]:leading-[70px] min-[1440px]:text-[78px] min-[1440px]:leading-[80px] min-[1720px]:text-[96px] min-[1720px]:leading-[98px]">See where people give up,<br className="max-md:hidden" /> before real people do</h1>
             <p className="mx-auto mt-4 max-w-[31rem] text-[16px] min-[1280px]:max-w-[36rem] leading-6 text-pretty md:mt-5 md:text-[18px] md:leading-7 min-[1100px]:mx-0">climbOS sends simulated visitors to your website, email or ad. You see where they give up, why, and what to fix first.</p>
-            <div className="mt-5 max-md:[&_a.h-11]:px-2.5 md:mt-7 min-[1100px]:[&_div]:justify-start"><Start center onLime /></div>
+            <div className="mt-5 max-md:[&_a.h-11]:px-2.5 md:mt-7 min-[1100px]:[&_div]:justify-start min-[1100px]:[&_form]:mx-0"><Start center onLime /></div>
           </div>
         </Hero>
         <Step className="md:max-[1099px]:hidden" />
@@ -50,7 +52,7 @@ export default async function Home() {
 
       <section className="relative overflow-clip bg-ink py-20 text-white sm:py-28"><Hill tone="night" className="h-[1000px]! opacity-65 [mask-image:linear-gradient(#000_60%,transparent)]" />
         <div className={`${wrap} relative`}>
-          <div className="mx-auto max-w-[48rem] text-center"><h2 className="huge"><Words>One shop, six visitors, five problems</Words></h2><p className="mx-auto mt-6 max-w-[34rem] text-[18px] leading-7 text-white/80">This is the example report. We made up the shop and gave it real faults to find.</p><a href="/sample" className={`${btn} mt-7 bg-lime text-lime-ink hover:bg-lime-hover`}>Read the whole report<Icon name="arrow-right" size={12} /></a></div>
+          <div className="mx-auto max-w-[48rem] text-center"><h2 className="huge"><Words>One shop, six visitors, five problems</Words></h2><p className="mx-auto mt-6 max-w-[34rem] text-[18px] leading-7 text-white/80">This is the example report. We made up the shop and gave it real faults to find.</p><Link href="/sample" className={`${btn} mt-7 bg-lime text-lime-ink hover:bg-lime-hover`}>Read the whole report<Icon name="arrow-right" size={12} /></Link></div>
           <div className="mt-14"><Results /></div>
         </div>
       </section>
@@ -92,6 +94,8 @@ export default async function Home() {
       <section className={`${wrap} pb-10`}>
         <Head title="Find problems without us" className="mb-14" />
         <Reading />
+        <div className="mt-14 flex flex-wrap items-end justify-between gap-x-10 gap-y-4"><h3 className="font-display text-[32px] leading-9 tracking-[-0.025em]">New on the blog</h3><Link href="/blog" className={link}>All 50 articles</Link></div>
+        <ul className="mt-6 grid gap-4 md:grid-cols-3">{["cart-abandonment-reasons", "how-many-people-usability-test", "what-is-ai-user-testing"].map((s) => <li key={s}><Tile p={card(post(s))} /></li>)}</ul>
       </section>
 
       <Questions list={ASKED} />

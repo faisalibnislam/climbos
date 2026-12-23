@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 import { webkit } from "playwright";
 import sharp from "sharp";
 import { CLIMB, STOPS } from "../../web/src/site/home/climb.ts";
-import { PAGES, picture } from "../../web/src/site/pages.ts";
+import { COVER, PAGES, picture } from "../../web/src/site/pages.ts";
 import visits from "../../web/src/site/visits.json" with { type: "json" };
 
 const web = new URL("../../web/", import.meta.url), data = async (path: string, type: string) => `data:${type};base64,${(await readFile(new URL(path, web))).toString("base64")}`;
@@ -19,6 +19,7 @@ const drawn = await page.evaluate(() => Object.fromEntries(Array.from(document.q
 await page.setViewportSize({ width: 1200, height: 630 });
 const css = `@font-face{font-family:R;src:url(${font})}*{box-sizing:border-box;margin:0}body{width:1200px;height:630px;overflow:hidden;color:#1e2719;font-family:R,Georgia,serif;position:relative;background:#c3ef88}.logo{position:absolute;left:64px;top:56px;height:40px}h1{position:absolute;left:64px;font-weight:400;line-height:1.04;letter-spacing:-.035em;text-wrap:balance}`;
 for (const p of PAGES) {
+  if (COVER[p.path]) continue;
   if (p.path === "/") {
     const { w, h, steps } = CLIMB.wide, k = 1200 / w, top = 630 - h * k, pins = STOPS.map((s) => { const [x, y] = steps[s.step]!, next = Math.min(steps[s.step + 1]![0], w), v = visits.find((q) => q.name === s.who)!; return `<img src="${v.face}" style="position:absolute;width:58px;height:58px;border-radius:50%;border:4px solid #fff;background:#eef9dd;box-shadow:0 4px 12px #17201340;left:${(x + (next - x) * s.at) * k - 29}px;top:${top + y * k - 62}px">`; }).join("");
     await page.setContent(`<style>${css}</style><img src="/site/hills/climb.webp" style="position:absolute;left:0;bottom:0;width:1200px;-webkit-mask-image:linear-gradient(transparent,#000 18%)">${pins}<img class="logo" src="/brand/climbos-logo.svg"><h1 style="top:122px;font-size:70px;width:640px">See where people give up, before real people do</h1>`, { waitUntil: "load" });

@@ -1,7 +1,7 @@
 "use client";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
-import { adSummary, chatApp, checkedWhat, checks as squares, colorsOn, CONTEXT, completed, describe, docPart, faceUrl, figureCss, overview, groupKinds, inboxSummary, leaveTitle, mainAct, morePart, overviewCaution, reportWords, groupRows, ids, isComplete, isFriction, isSmall, needsCaution, noGrade, noticedAd, one, scorecard, stats, technical, why, title, whole, about as summary, type Check, type CheckArea, type Finding, type GroupKind, type Run, type Severity, type Visit, characterTag, scenePage, unsureNote } from "@climbos/engine";
+import { adSummary, chatApp, checkedWhat, checks as squares, colorsOn, contents, contentsHtml, CONTEXT, completed, describe, docPart, faceUrl, figureCss, overview, groupKinds, inboxSummary, leaveTitle, mainAct, morePart, overviewCaution, reportWords, groupRows, ids, isComplete, isFriction, isSmall, needsCaution, noGrade, noticedAd, one, scorecard, stats, technical, why, title, whole, about as summary, type Check, type CheckArea, type Finding, type GroupKind, type Run, type Severity, type Visit, characterTag, scenePage, unsureNote } from "@climbos/engine";
 import { call, refresh, useAct, useData } from "@/lib/call";
 import { underPage } from "@/lib/headings";
 import { download as fetchFile } from "@/lib/download";
@@ -129,25 +129,29 @@ export function Section({ heading, note, children }: { heading: string; note?: s
 export function Point({ icon, color = "text-fg-3", head, children }: { icon: IconName; color?: string; head?: string; children: ReactNode }) {
   return <li className="flex items-start gap-2.5"><Icon name={icon} size={14} className={cx("mt-0.5", color)} /><div>{head && <p className="font-semibold">{head}</p>}<p className={head && "text-fg-2"}>{children}</p></div></li>;
 }
-// The engine's own reset (.rf dl) comes after the padding of the five lines, so their words touched the border. Exports are pinned, so it is put back here.
-const look = `${colorsOn(".rf")}${figureCss}.rf .rf-exec dl{margin:14px 0 0;padding:4px 18px}`;
+const look = `${colorsOn(".rf")}${figureCss}`;
 /** Charts the engine draws as text. Everything from the test is escaped there. */
 export const Chart = ({ html }: { html: string }) => <><style>{look}</style><div dangerouslySetInnerHTML={{ __html: underPage(html) }} /></>;
 /** The same charts a shared report shows. Their marks and findings open the tab that explains them. */
 function Overview({ run, id: uuid, info, go }: { run: Run; id: string; info: Stored; go: Go }) {
-  const { team } = useApp(), html = useMemo(() => overview(run, (id) => faceUrl(id), (name) => `/api/images/${uuid}/${name}?team=${team}`, overviewCaution(run)), [run, uuid, team]);
+  const { team } = useApp(), html = useMemo(() => overview(run, (id) => faceUrl(id), (name) => `/api/images/${uuid}/${name}?team=${team}`, overviewCaution(run)), [run, uuid, team]), toc = useMemo(() => `<div class=rf>${contentsHtml(contents(html))}</div>`, [html]);
   if (!run.analysis || (!scorecard(run) && !run.setup.condition && !noGrade(run))) return null;
   return (
     <div onClick={(e) => {
       const id = (e.target as HTMLElement).closest("a[href^='#']")?.getAttribute("href")?.slice(1);
       if (!id) return;
       e.preventDefault();
+      const here = document.getElementById(id), calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
+      if (here?.closest(".rf")) return here.scrollIntoView({ block: "start", behavior: calm ? "auto" : "smooth" });
       const step = /^(V\d+)-(\d+)$/.exec(id);
       if (step) go("visitors", step[1], Number(step[2]) - 1); else { go("findings"); requestAnimationFrame(() => document.getElementById(id)?.scrollIntoView()); }
     }}>
       <SamenessNotice run={run} />
       <SeenNote run={run} />
-      <Parts html={html} run={run} info={info} go={go} />
+      <div className="rf-has-toc grid grid-cols-[minmax(0,1fr)] gap-8 min-[1180px]:grid-cols-[168px_minmax(0,1fr)]">
+        <aside className="sticky top-6 -ml-2.5 max-h-[calc(100dvh-160px)] self-start overflow-y-auto [scrollbar-width:none] max-[1179px]:hidden"><Chart html={toc} /></aside>
+        <div className="min-w-0"><Parts html={html} run={run} info={info} go={go} /></div>
+      </div>
     </div>
   );
 }
@@ -188,11 +192,11 @@ function Retested({ run, info }: { run: Run; info: Stored }) {
 function FindingCard({ run, id, finding: f, go }: { run: Run; id: string; finding: Finding; go: Go }) {
   const evidence = f.evidence.flatMap((e) => { const visit = run.visits.find((v) => v.id === e.visitor), step = visit?.steps[e.step]; return visit && step ? [{ visit, step }] : []; }), first = evidence[0], look = severity[f.severity];
   return (
-    <article id={f.id} className="flex flex-wrap items-start gap-4.5 rounded-card border border-line-2 p-4">
+    <article id={f.id} className="flex flex-wrap items-start gap-4.5 rounded-card border border-line-2 bg-surface p-5">
       <div className="flex min-w-0 flex-1 basis-80 flex-col gap-2">
         <div className="flex flex-wrap items-center gap-2"><Tag text={title("severity", f.severity)} icon={look.icon} tone={look.tone} /><SeenFor run={run} finding={f} /><span className="text-meta text-fg-2">{title("finding", f.area)} · {f.visitors.length} of {plural(completed(run).length, wordsOf(run.setup).one)}</span><span className="ml-auto flex items-center gap-1"><UsefulVote uuid={id} finding={f.id} /><CommentButton anchor={{ kind: "finding", key: f.id }} /></span></div>
         <h2 className="text-title">{f.title}</h2><p className="text-fg-2">{f.detail}</p><Why run={run} finding={f} />
-        <div className="py-0.5"><p className="font-semibold">Fix ({f.effort} effort)</p><p>{f.recommendation}</p><Fix run={run} id={id} finding={f} /><FixAgainButton run={{ ...run, status: "finished" }} uuid={id} finding={f} /><Follow run={run} id={id} finding={f} /></div>
+        <div className="my-1 rounded-control bg-lime-soft p-3.5"><p className="font-semibold">Fix ({f.effort} effort)</p><p>{f.recommendation}</p><Fix run={run} id={id} finding={f} /><FixAgainButton run={{ ...run, status: "finished" }} uuid={id} finding={f} /><Follow run={run} id={id} finding={f} /></div>
         {evidence.map((e, n) => <button key={n} type="button" onClick={() => go("visitors", e.visit.id, e.step.index)} className="flex items-start gap-2 rounded-chip text-left hover:bg-hover"><Badge person={e.visit.persona} size={24} /><span>{e.step.act.comment} <span className="text-fg-2">{e.visit.persona.name}, {e.visit.persona.age}</span></span></button>)}
       </div>
       {first && <button type="button" aria-label="See this step" onClick={() => go("visitors", first.visit.id, first.step.index)} className={first.visit.device === "phone" ? "w-28" : "w-60"}><StepPicture run={id} visit={first.visit} step={first.step} className="rounded-control border border-line-2" /></button>}

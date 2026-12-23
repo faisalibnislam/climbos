@@ -82,6 +82,16 @@ if (process.argv[1]?.endsWith("terraces.ts")) {
   await split("close", last(1900, 760, 4)); await split("close-tall", last(800, 860, 5));
   for (const [n, tone] of ["lime", "dawn", "mist", "night"].entries()) await save(tone, hills(tone, 1400, 900, n + 2, { from: 0.6, rise: 0.5 }));
   await save("top", hills("lime", 1900, 420, 3, { from: 0.5, rise: 0.42 }));
+  // The hillside beside the sign-in form, with a sun and clouds that can move.
+  const { HILL } = await import("../../web/src/screens/sign-in-hill.ts"), clear = (name: string) => (n: number, picture: Sharp) => (n ? picture.webp({ lossless: true, effort: 6 }).toFile(at(`public/site/hills/${name}.webp`)) : Promise.resolve());
+  await split("signin", { w: HILL.w, h: HILL.h, sky: ["#c3ef88", "#e4f7c4"], seed: 21, layers: [
+    { d: stairs([[-60, 1010], [150, 930], [380, 850], [640, 740], [860, 620], [1080, 500], [1360, 500]], 48, HILL.h + 9), base: G[0]![0], light: G[0]![1], reach: 130, k: 0.95 },
+    { d: stairs([[-60, 700], [60, 800], [260, 900], [520, 1000], [800, 1110], [1360, 1110]], 54, HILL.h + 9), base: "#a5d765", light: "#d3f3a3", dark: "#8fc24f", reach: 130 },
+    { d: stairs(HILL.steps, 60, HILL.h + 9), base: G[2]![0], light: G[2]![1], dark: G[2]![2], reach: 130 },
+    { d: stairs([[-60, 1450], [420, 1390], [760, 1270], [1060, 1130], [1360, 1130]], 62, HILL.h + 9), base: G[3]![0], light: G[3]![1], dark: G[3]![2], reach: 130 } ] });
+  const pill = (x: number, y: number, w: number, h: number) => { const r = h / 2; return `M${x + r} ${y}H${x + w - r}A${r} ${r} 0 0 1 ${x + w - r} ${y + h}H${x + r}A${r} ${r} 0 0 1 ${x + r} ${y}Z`; };
+  await draw({ w: 460, h: 170, sky: ["#c3ef88", "#c3ef88"], layers: [{ d: pill(20, 88, 420, 62) + pill(96, 46, 250, 66) + pill(176, 12, 110, 60), base: "#d9f5ab", light: "#fbfff2", reach: 52 }] }, clear("cloud"));
+  { const n = 720, px = Buffer.alloc(n * n * 4); let q = 11; const rnd = () => { q = (q * 48271) % 2147483647; return q / 2147483647; }; for (let i = 0; i < n * n; i++) if (rnd() < Math.max(0, 1 - Math.hypot((i % n) - n / 2, Math.floor(i / n) - n / 2) / (n / 2)) ** 1.35 * 1.25) px.set([255, 246, 220, 255], i * 4); await sharp(px, { raw: { width: n, height: n, channels: 4 } }).webp({ lossless: true, effort: 6 }).toFile(at("public/site/hills/sun.webp")); }
   // Small ones, one for each link in the menus.
   const small = ["lime", "dawn", "mist", "lime", "night", "dawn", "mist", "lime", "dawn", "mist", "lime", "night"];
   for (const [n, tone] of small.entries()) await save(`s${n + 1}`, hills(tone, 460, 270, n + 1, { from: 0.66, rise: 0.42, seed: n + 40 }));

@@ -1,0 +1,15 @@
+/* The hillside beside the sign-in form. Its sheet always covers the panel, so a place on it is a place in the picture. */
+.hillside-in { container-type: size; }
+.hillside-in > .sheet-in { position: absolute; left: 50%; bottom: 0; width: max(100cqw, 100cqh * var(--shape)); aspect-ratio: var(--shape); translate: -50% 0; }
+@media (max-width: 1023px) { .hillside-in > .sheet-in { bottom: -8cqh; translate: -50% calc(var(--at) * 13cqh); transition: translate 900ms var(--ease-in-out-quart); } }
+.rises { transition: transform 1600ms var(--ease-in-out-quart); }
+.climbs { transition: transform 900ms var(--ease-in-out-quart); }
+.hops { animation: hops 900ms both; }
+@keyframes hops { 0%, 100% { transform: none; animation-timing-function: cubic-bezier(0.33, 1, 0.68, 1); } 50% { transform: translateY(-46px); animation-timing-function: cubic-bezier(0.32, 0, 0.67, 0); } }
+.drifts { animation: drifts var(--long) linear var(--wait) infinite; }
+@keyframes drifts { from { transform: translateX(340%); } to { transform: translateX(-20%); } }
+.comes { animation: comes 700ms var(--ease-out-quint) both; }
+@keyframes comes { from { opacity: 0; transform: translateY(14px); } }
+.ring-in { background: conic-gradient(#6fa02f calc(var(--far) * 1%), #dcebc0 0); transition: --far 900ms var(--ease-out-quint); }
+@property --far { syntax: "<number>"; inherits: false; initial-value: 0; }
+@media (prefers-reduced-motion: reduce) { .hops, .drifts, .comes { animation: none; } .rises, .climbs, .ring-in, .hillside-in > .sheet-in { transition: none !important; } }
