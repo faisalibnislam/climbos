@@ -240,7 +240,8 @@ There is one engine, in TypeScript. Prompts, people and prices are in `packages/
 
 ## Current state
 
-- Live since 2026-12-23 at 48f6b753 (Convex, then the website; Fly didn’t change, because the website draws the PDFs’ pages itself): the hillside sign-in page, invitation requests, the redesigned report, and the blog with its resources. Not tried live: sending a real request, and opening a real report in the app after the deploy.
+- Mac 1.7.6 (build 35) is published since 2026-12-23, tag `mac-v1.7.6`. It carries the audit’s test fixes, the guard’s words in all 28 languages and the feed photographs. Checked: the full pre-release check, notarization, the live download and its update signature. Not tried: updating an installed 1.7.5 by itself, and a real test in 1.7.6.
+- Live since 2026-12-23 at 48f6b753 (Convex, then the website; Fly didn’t change, because the website draws the PDFs’ pages itself): the hillside sign-in page, invitation requests, the redesigned report, and the blog with its resources. A real invitation request came through: stored, emailed to the owner and shown in Admin → Invites. Not tried live: opening a real report in the app after the deploy.
 - Invitation requests: the form (`apps/web/src/site/request.tsx`, and the "invite" step of `/sign-in?new=1`) writes to the `requests` table (`apps/cloud/convex/requests.ts`). The platform owner gets an email five minutes later, and Admin → Invites lists them. Inviting someone removes their request; the rest go after a year.
 - Reports (`packages/engine/src/look.ts` and `report.ts`): one look for the app, client links, saved files and the website’s example. The hillside, its grain and the contents that follow the reader are plain SVG and CSS, because shared reports run no scripts. A team’s color recolors the hillside. `/sample` is a page of the site now; `apps/runner/sample/make.ts` writes its data to `apps/web/src/site/sample-report.json`.
 - Blog: posts are Markdown in `apps/web/content/blog`, planned in `docs/blog/plan.md` and written to `docs/blog/brief.md`. After an edit run `node apps/web/content/check.mjs` and `node apps/web/content/build.mjs` (a test fails without it). Pictures: `apps/runner/sample/covers.ts` puts an object from `sample/objects` on a hillside per post. Comparisons, checklists and the glossary are in `apps/web/content` too; the free tools’ sums are in `apps/web/src/site/blog/sums.ts`.
@@ -289,7 +290,6 @@ To bring email verification back, revert the commit that removed it.
 
 From the audit of 2026-12-23:
 - Run one small test on the live site and check that its email arrives and looks right in Gmail and Outlook.
-- The next Mac release carries the guard’s new languages: the Mac app shares `engine.json`, and 1.7.5 still has the English words only.
 - Before open sign-up: choose a bot check. Limits for each network and day are in place, but nothing tells a person from a script.
 - Speed: a first visit still downloads about 500 KB of compressed code, mostly the built-in people and faces in the engine. Turning on Sentry as it is would add about 160 KB.
 - Work out New test's estimate on the server, so model names and Anthropic's prices leave the browser's code. No screen shows them today.
@@ -339,6 +339,7 @@ Only the owner can do 1 to 4. The Resend key is in place since 2026-12-21.
 
 ## Change log
 
+- 2026-12-23: Mac 1.7.6 (build 35) published, tag `mac-v1.7.6`. No Swift code changed; the packed test helper is new. `codesign --verify --strict` complains about Finder information on the app inside the disk image, as it did for 1.7.5: dmgbuild hides the “.app” ending. macOS accepts it.
 - 2026-12-23: A blog with 50 posts, six checklists, four free tools, a glossary of 42 terms and five comparisons, under Resources in the menu and the footer. Every quoted number was looked up again at its source by a script, and by hand where a source blocked it.
 - 2026-12-23: Reports open with a hillside where each visitor stands as far as they got, have contents that follow the reader, and use cards throughout. The example report has the site’s menu and footer. The tests that pin a report’s exact bytes were pinned again on purpose.
 - 2026-12-23: People can request an invitation on the site and the sign-in page. Admin → Invites shows the requests, and the platform owner gets an email.
