@@ -140,7 +140,10 @@ describe("what is stopped", () => {
       await c.addInitScript(guard("phone", false));
       const p = await c.newPage(); await p.goto(`${web.base}/`); await wait(100);
       const n = web.requests.length;
-      await p.touchscreen.tap(100, 30); await wait(350);
+      await p.touchscreen.tap(100, 30);
+      // Word of it can come late on a slow computer. Anything sent has at least as long to arrive as before.
+      for (let k = 0; k < 60 && !said.length; k++) await wait(50);
+      await wait(350);
       expect([said[0], since(n)]).toEqual([words, []]);
     } finally { await c.close(); }
   });
