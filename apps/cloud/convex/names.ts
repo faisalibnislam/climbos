@@ -1,0 +1,34 @@
+// What a list calls a test: the name a person gave it, else its worst problem in a few words. The report's own headline is a whole sentence, too long for a list.
+import { v } from "convex/values";
+import { internal } from "./_generated/api";
+import { internalMutation, type MutationCtx } from "./_generated/server";
+import type { Doc } from "./_generated/dataModel";
+import { bodyOf } from "./bodies";
+import { cut } from "./cut";
+
+/** The most characters of a name. */
+export const NAME = 80;
+/** One line, without the spaces around and between its words that say nothing. */
+export const tidyName = (s: string) => cut(s.replace(/\s+/g, " ").trim(), NAME).trim();
+const RANK = ["critical", "high", "medium", "low"];
+/** A finished report's worst problem, the one most people hit first. Undefined without one, or when the report can't be read. */
+export function shortOf(body: string): string | undefined {
+  try {
+    const found = (JSON.parse(body) as { analysis?: { findings?: { title?: unknown; severity?: string; visitors?: unknown[] }[] } }).analysis?.findings ?? [];
+    const rank = (s?: string) => { const n = RANK.indexOf(s ?? ""); return n < 0 ? RANK.length : n; };
+    const worst = found.filter((f) => typeof f.title === "string" && f.title.trim()).toSorted((a, b) => rank(a.severity) - rank(b.severity) || (b.visitors?.length ?? 0) - (a.visitors?.length ?? 0))[0];
+    return worst ? tidyName(worst.title as string) : undefined;
+  } catch { return undefined; }
+}
+export const shortNow = async (ctx: MutationCtx, run: Doc<"runs">, body?: string) => { try { return shortOf(body ?? (await bodyOf(ctx, run))); } catch { return undefined; } };
+
+/** Gives the reports from before their short names. Run once by hand; it can run again. */
+export const shorten = internalMutation({
+  args: { cursor: v.union(v.string(), v.null()), size: v.optional(v.number()) },
+  handler: async (ctx, { cursor, size }) => {
+    // A report can be 0.7 MB and more, and one function may read 16.
+    const page = await ctx.db.query("runs").paginate({ cursor, numItems: size ?? 5 });
+    for (const run of page.page) if (run.status === "finished" && !run.deletedAt && run.short === undefined) { const short = await shortNow(ctx, run); if (short) await ctx.db.patch(run._id, { short }); }
+    if (!page.isDone) await ctx.scheduler.runAfter(0, internal.names.shorten, { cursor: page.continueCursor, size });
+  },
+});

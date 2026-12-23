@@ -285,6 +285,29 @@ describe("problems", () => {
     vi.advanceTimersByTime(60_000);
     return c;
   }
+  const tested = async (t: T, a: Awaited<ReturnType<typeof join>>, findings: object[]) => { await t.mutation(i.runs.create, runOf(a)); return (await report(t, findings)).uuid; };
+  test("a finished test is named after its worst problem, shortly, and one can be called something else", async () => {
+    const t = start(), a = await join(t, "ann@example.com"); await credit(t, a.team, 50);
+    const seen = async () => (await t.query(i.projects.tests, { ...a, host: "example.com" })).tests.map((x) => [x.name, x.short, x.mine]);
+    const long = "Prices are hidden ".repeat(12), one = await tested(t, a, [finding("F1", { title: "No reviews", severity: "medium", visitors: ["V01", "V02", "V03"] }), finding("F2", { title: "Price shown too late", severity: "critical" }), finding("F3", { title: "Slow pages", severity: "critical", visitors: ["V01", "V02"] })]);
+    expect(await seen()).toEqual([[null, "Slow pages", true]]);
+    await t.mutation(i.runs.rename, { ...a, uuid: one, name: "  Before the   new\nhome page " });
+    expect(await seen()).toEqual([["Before the new home page", "Slow pages", true]]);
+    expect((await t.query(i.runs.list, a))[0]).toMatchObject({ name: "Before the new home page", short: "Slow pages" });
+    // Nothing typed takes the name away again.
+    await t.mutation(i.runs.rename, { ...a, uuid: one, name: " " }); expect((await seen())[0]![0]).toBeNull();
+    await t.mutation(i.runs.rename, { ...a, uuid: one, name: "x".repeat(300) }); expect((await seen())[0]![0]).toHaveLength(80);
+    const b = await join(t, "ben@example.com"); expect(await code(t.mutation(i.runs.rename, { ...b, uuid: one, name: "Mine" }))).toBe("not_found");
+    await tested(t, a, [finding("F1", { title: long })]); expect((await seen())[0]![1]!.length).toBeLessThanOrEqual(80);
+    await tested(t, a, []); expect((await seen())[0]!.slice(0, 2)).toEqual([null, null]);
+  });
+  test("tests from before get their short names once, in parts, and it can run twice", async () => {
+    const t = start(), a = await join(t, "ann@example.com"); await credit(t, a.team, 50);
+    for (const title of ["One", "Two", "Three"]) await tested(t, a, [finding("F1", { title })]);
+    await t.run(async (c) => { for (const r of await c.db.query("runs").collect()) await c.db.patch(r._id, { short: undefined }); });
+    for (let n = 0; n < 2; n++) { await t.mutation(i.names.shorten, { cursor: null, size: 2 }); await settled(t); }
+    expect((await t.query(i.projects.tests, { ...a, host: "example.com" })).tests.map((x) => x.short).sort()).toEqual(["One", "Three", "Two"]);
+  });
   test("are followed from test to test, and come back when they are seen again", async () => {
     const t = start(), a = await join(t, "ann@example.com"), b = await join(t, "bob@example.com");
     await credit(t, a.team, 50);

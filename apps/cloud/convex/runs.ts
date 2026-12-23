@@ -19,6 +19,7 @@ import { liveViewFor, monthLimit } from "./models";
 import { DOLLAR } from "./money";
 import { monthNow, spentIn } from "./months";
 import { checkPanel, forgetMemories, keepMemories } from "./panels";
+import { shortNow, tidyName } from "./names";
 import * as problems from "./problems";
 import { tellPerson } from "./ready";
 import { isCompetitor } from "./projects";
@@ -65,7 +66,7 @@ const summary = (r: Doc<"runs">) => ({
   uuid: r.uuid, host: r.host, status: r.status, pause: r.pause ?? null, stage: r.stage ?? null, place: r.place, source: r.source, date: r.date,
   score: r.score ?? null, headline: r.headline ?? null, ...shownPeople(r), charged: r.charged, limit: r.limit, updatedAt: r.updatedAt,
   kind: r.kind ?? "full" as const, folder: r.folder ?? null, schedule: r.schedule ?? null, watch: r.watch ?? null, pair: r.pair ?? null, side: r.side ?? 0, relation: r.relation ?? null, retest: r.retest ?? null, retestOf: r.retestOf ?? null, condition: r.condition ?? null,
-  study: r.study ?? null, audience: r.audience ?? null, chat: r.chat ?? null, subject: r.subject ?? null, title: r.title ?? null,
+  study: r.study ?? null, audience: r.audience ?? null, chat: r.chat ?? null, subject: r.subject ?? null, title: r.title ?? null, name: r.name ?? null, short: r.short ?? null,
 });
 
 /** What Anthropic charged, for climbOS staff, and whether climbOS paid. */
@@ -543,6 +544,14 @@ export const remove = internalMutation({
     await endIfEmpty(ctx, run.study);
   },
 });
+/** Calls a test something. An empty name gives it back the one it had by itself. */
+export const rename = internalMutation({
+  args: { token: v.string(), team: teamArg, uuid: v.string(), name: v.string() },
+  handler: async (ctx, args) => {
+    const { run } = await find(ctx, args.token, args.team, args.uuid, "runs:write");
+    await ctx.db.patch(run._id, { name: tidyName(args.name) || undefined });
+  },
+});
 export const eraseDeleted = internalMutation({
   args: {},
   handler: async (ctx) => {
@@ -589,6 +598,7 @@ export const save = internalMutation({
     if (args.done !== undefined) change.done = args.done;
     if (args.score !== undefined) change.score = args.score;
     if (args.headline !== undefined) change.headline = cut(args.headline, 300);
+    if (args.status === "finished") change.short = await shortNow(ctx, run, args.body);
     // Counts that can't be right are left out. They never cost a finished test its report.
     if (args.signals !== undefined && soundSignals(args.signals)) change.signals = args.signals;
     if (args.model !== undefined) change.model = args.model.slice(0, 80);

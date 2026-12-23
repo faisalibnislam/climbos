@@ -6,10 +6,8 @@ import { useEffect, useMemo, useState } from "react";
 import { letter, title as wordOf } from "@climbos/engine";
 import { call, refresh, useAct, useData, whileRunning, type Answer } from "@/lib/call";
 import { day, plural, when } from "@/lib/format";
-import { togetherName } from "@/lib/journey";
 import { projectHref } from "@/lib/where";
 import { bare, worstFirst } from "@/lib/website";
-import { rowLook } from "@/lib/test-types";
 import { moved } from "@/lib/needs";
 import { Button, ButtonLink, Card, type Choice, Confirm, cx, Empty, Grade, Icon, IconButton, Menu, Notice, Pad, PageHeader, Row, Scroll, Search, Select, Sheet, Tabs, Tag, Waiting, inlineLink, textLink } from "@/ui/kit";
 import { MOST_AUDIENCES } from "@climbos/cloud/audiences";
@@ -22,6 +20,9 @@ import { PreviewSheet } from "./compare-extra";
 import { ProjectPanel } from "./panel-card";
 import { WebsiteTop } from "./website-top";
 import { ProblemItem, useMarked } from "./problem-item";
+import { SiteTests } from "./site-tests";
+
+export { kindOf, pageNow } from "@/lib/test-name";
 
 export type Site = Answer<"projects.list">[number];
 type Test = Answer<"projects.tests">["tests"][number];
@@ -216,16 +217,6 @@ export function Projects() {
 
 // One website
 
-/** What a row says a test is. Emails and search ads are compared in two or three versions on one website, so theirs names neither. */
-export const kindOf = (t: Test) => (t.pair ? togetherName(t.relation) ? togetherName(t.relation)! : t.relation === "versions" && t.subject ? "Versions" : `${t.relation === "versions" ? "Two versions" : "Compared"}${t.other ? ` with ${t.other}` : ""}` : t.retest ? "Retest of a problem" : t.condition ? "Trial conditions" : t.kind === "quick" ? "Quick check" : "Full test");
-const STATUS: Record<Test["status"], string> = { queued: "Waiting to start", running: "Running", paused: "Paused", finished: "", failed: "Didn’t finish", interrupted: "Stopped" };
-
-/** How far a landing page test is once its ad test has finished: a pair is one row, and the row's own status is the ad's. Null when nothing is left to do. */
-export function pageNow(t: Pick<Test, "status" | "page">): { text: string; going: boolean } | null {
-  const p = t.status === "finished" ? t.page : null;
-  if (!p || !["queued", "running", "paused"].includes(p.status)) return null;
-  return { text: p.status === "paused" ? "Landing page paused" : p.status === "queued" && !p.done ? "Landing page waiting to start" : `Landing page: ${p.done} of ${p.visitors} done`, going: p.status !== "paused" };
-}
 /** A project's grade and trend come from its website tests. A page test keeps its grade on its own row in the list. */
 export const websiteGrades = <T extends { score: number | null; subject?: string | null }>(tests: T[]) => tests.filter((t) => t.score !== null && !t.subject);
 export function Project({ host }: { host: string }) {
@@ -251,14 +242,7 @@ export function Project({ host }: { host: string }) {
         <div className="mx-auto flex w-full max-w-[1080px] flex-col gap-8 px-gutter pb-28 pt-7">
           {failed && <Notice text={failed} />}
           {!data.competitor && <OpenProblems host={data.host} />}
-          <Card title="Tests" note={site?.nextAt ? <>The next scheduled test is on {day(site.nextAt)}. <Link href="/app/schedules" className={inlineLink}>Schedules</Link></> : undefined}>
-            {data.tests.map((t) => { const look = rowLook(t), page = pageNow(t); return (
-              <Row key={t.uuid} title={<span className="flex min-w-0 items-center gap-2"><Icon name={look.icon} size={14} label={look.type ?? "Website"} className="shrink-0 text-fg-3" /><Link href={t.pair ? `/app/compare/${t.pair}` : `/app/tests/${t.uuid}`} className="truncate font-medium hover:underline">{look.title ?? t.headline ?? kindOf(t)}</Link></span>} note={`${when(t.date)} · ${look.type ? `${look.type}, ${kindOf(t).toLowerCase()}` : kindOf(t)}${t.audience ? ` · ${t.audience}` : ""}${STATUS[t.status] ? ` · ${t.status === "running" ? `${t.done} of ${t.visitors} done` : STATUS[t.status]}` : page ? ` · ${page.text}` : ""}`}>
-                {t.score !== null && !page?.going ? <><span className="tabular-nums text-fg-2 max-sm:hidden">{Math.round(t.score)}</span><Grade letter={letter(t.score)} size={26} /></> : page?.going || ["queued", "running"].includes(t.status) ? <span role="img" aria-label="Running" className="size-4 animate-spin rounded-full border-2 border-leaf border-t-transparent motion-reduce:animate-none" /> : null}
-              </Row>
-            ); })}
-            {data.more && <Row title={<span className="text-fg-2">There are older tests that aren’t shown.</span>} />}
-          </Card>
+          <SiteTests tests={data.tests} more={data.more} note={site?.nextAt ? <>The next scheduled test is on {day(site.nextAt)}. <Link href="/app/schedules" className={inlineLink}>Schedules</Link></> : undefined} />
           <Audiences host={data.host} audiences={data.audiences} />
           <ProjectPanel team={team} host={data.host} />
           <AgreementCard team={team} />

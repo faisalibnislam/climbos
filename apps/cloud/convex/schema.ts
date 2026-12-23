@@ -280,6 +280,8 @@ export default defineSchema({
     /** For lists: the report's grade and headline. */
     score: v.optional(v.number()),
     headline: v.optional(v.string()),
+    /** The name a person gave it, and its worst problem in a few words, for lists (see names.ts). */
+    name: v.optional(v.string()), short: v.optional(v.string()),
     /** For real results by test type: what its people did, and the model that played them. Only climbOS staff see the model. */
     signals: v.optional(signals), model: v.optional(v.string()),
     /** Everyone who plays it, the second group that confirms findings included, and how many finished. Lists show the first group's (`shownPeople`). */

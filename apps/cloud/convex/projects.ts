@@ -68,10 +68,10 @@ function cleanHosts(hosts: string[]) {
 }
 
 /** `page` is the landing page test of an ad-to-page pair, whose people are the ad's clickers once it began. */
-const brief = (r: Doc<"runs">, other: string | null, page?: Doc<"runs">) => ({
+const brief = (r: Doc<"runs">, other: string | null, page?: Doc<"runs">, /** Every side of a pair, and whether the person started all of them. */ sides?: { uuids: string[]; mine: boolean }) => ({
   uuid: r.uuid, pair: r.pair ?? null, other, status: r.status, date: r.date, score: graded(r) ? r.score! : null, kind: r.kind ?? ("full" as const),
   ...shownPeople(r), relation: r.relation ?? null, retest: Boolean(r.retest), condition: r.condition ?? null, headline: r.headline ?? null,
-  study: r.study ?? null, audience: r.audience?.name ?? null, audienceSet: r.audience?.set ?? null, subject: r.subject ?? null, title: r.title ?? null, page: page ? { status: page.status, done: page.done, visitors: page.visitors } : null,
+  study: r.study ?? null, audience: r.audience?.name ?? null, audienceSet: r.audience?.set ?? null, subject: r.subject ?? null, title: r.title ?? null, name: r.name ?? null, short: r.short ?? null, uuids: sides?.uuids ?? [r.uuid], mine: sides?.mine ?? false, page: page ? { status: page.status, done: page.done, visitors: page.visitors } : null,
 });
 
 export const list = internalQuery({
@@ -127,18 +127,22 @@ export const list = internalQuery({
 export const tests = internalQuery({
   args: { token: v.string(), team: v.id("teams"), host: v.string() },
   handler: async (ctx, args) => {
-    const { team } = await member(ctx, args.token, args.team, "viewer"), host = normHost(args.host);
+    const { team, user } = await member(ctx, args.token, args.team, "viewer"), host = normHost(args.host);
     const p = await ctx.db.query("projects").withIndex("by_team_host", (q) => q.eq("team", team._id).eq("host", host)).unique();
     const room = budget(6_000_000), beside = budget(6_000_000), rows = (await testsOf(ctx, team._id, host, 200, room)).filter((r) => !leaving(p, r));
-    const sides: (Doc<"runs"> | undefined)[] = [];
-    for (const r of rows) sides.push(r.pair ? (await some(beside, ctx.db.query("runs").withIndex("by_pair", (q) => q.eq("pair", r.pair)), 4)).filter((x) => x.side && !x.deletedAt).sort((a, b) => a.side! - b.side!)[0] : undefined);
+    const sides: (Doc<"runs"> | undefined)[] = [], whole: { uuids: string[]; mine: boolean }[] = [];
+    for (const r of rows) {
+      const all = r.pair ? (await some(beside, ctx.db.query("runs").withIndex("by_pair", (q) => q.eq("pair", r.pair)), 4)).filter((x) => !x.deletedAt) : [];
+      sides.push(all.filter((x) => x.side).sort((a, b) => a.side! - b.side!)[0]);
+      whole.push({ uuids: [...new Set([r.uuid, ...all.map((x) => x.uuid)])], mine: [r, ...all].every((x) => x.by === user._id) });
+    }
     const folder = (p?.folder as string | undefined) ?? rows.find((r) => r.folder)?.folder ?? null;
     // Each saved audience with its newest grade and the trend of its last eight.
     const audiences = (p?.audiences ?? []).map((a) => {
       const own = rows.filter((r) => r.audience?.set === a.set && siteGraded(r));
       return { set: a.set, name: a.name, grade: own[0]?.score ?? null, gradeAt: own[0]?.date ?? null, run: own[0]?.uuid ?? null, trend: own.slice(0, 8).map((r) => r.score!).reverse() };
     });
-    return { host, competitor: rows.length > 0 && rows.every((r) => r.watch), pinned: Boolean(p?.pinned), folder: folder && (await ctx.db.get(folder as Id<"folders">)) ? folder : null, archived: p?.archivedAt !== undefined && (rows[0]?.date ?? 0) <= p.archivedAt, tests: rows.map((r, n) => brief(r, sides[n]?.host ?? null, sides[n] && landing(sides[n]) ? sides[n] : undefined)), audiences, /** There are older tests than these, or the other side of some couldn't be read. */ more: room.more || beside.more };
+    return { host, competitor: rows.length > 0 && rows.every((r) => r.watch), pinned: Boolean(p?.pinned), folder: folder && (await ctx.db.get(folder as Id<"folders">)) ? folder : null, archived: p?.archivedAt !== undefined && (rows[0]?.date ?? 0) <= p.archivedAt, tests: rows.map((r, n) => brief(r, sides[n]?.host ?? null, sides[n] && landing(sides[n]) ? sides[n] : undefined, whole[n])), audiences, /** There are older tests than these, or the other side of some couldn't be read. */ more: room.more || beside.more };
   },
 });
 
