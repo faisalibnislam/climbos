@@ -1,38 +1,93 @@
 "use client";
+import { Dialog } from "@base-ui/react/dialog";
+import { NavigationMenu as Nav } from "@base-ui/react/navigation-menu";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { ButtonLink, IconButton, Menu } from "@/ui/kit";
+import { usePathname } from "next/navigation";
+import { useEffect, useRef, useState } from "react";
+import { ButtonLink, Icon } from "@/ui/kit";
 import { Logo } from "@/ui/logo";
+import { cx, wrap } from "./look";
+import { Mini } from "./mini";
+import { inGroup, page, type Page, type Path } from "./pages";
 
-export const wrap = "mx-auto w-full max-w-[72rem] px-5 sm:px-8";
-const LINKS = [["Example report", "/sample"], ["Pricing", "/#pricing"], ["Developers", "/docs"]] as const;
+/** The example report is a plain file, so its link loads it instead of asking the app for a page. */
+const SAMPLE = { path: "/sample", name: "Example report", note: "A whole report, from a shop we made up" };
+type Item = Pick<Page, "path" | "name" | "note">;
+const pick = (...paths: Path[]): Item[] => paths.map(page);
+const MENUS: { name: string; items: Item[]; /** Four across, for a short menu. */ wide?: boolean; more?: Item[] }[] = [
+  { name: "What you can test", items: [...inGroup("test"), { path: "/test", name: "Everything else", note: "All the kinds of test in one list" }] },
+  { name: "Who it’s for", items: [...inGroup("for"), SAMPLE], wide: true },
+  { name: "Learn", items: [...pick("/how-it-works", "/people"), SAMPLE, ...pick("/guides", "/questions", "/docs")], more: inGroup("guide") },
+];
+const To = ({ to, ...p }: { to: string } & Omit<React.ComponentProps<"a">, "href">) => (to === SAMPLE.path ? <a href={to} {...p} /> : <Link href={to} {...p} />);
+/** A link with its drawing. */
+const Tile = ({ item }: { item: Item }) => <><Mini path={item.path} /><span className="mt-3 flex items-center gap-1.5 px-1 text-[15px] font-medium leading-5">{item.name}<Icon name="arrow-right" size={10} className="-translate-x-1 opacity-0 transition group-hover:translate-x-0 group-hover:opacity-100" /></span>{item.note && <span className="mt-0.5 block px-1 pb-1 text-ui text-fg-2">{item.note}</span>}</>;
+const tile = "group block h-full rounded-panel p-2 hover:bg-hover data-[active]:bg-lime-soft";
 
-export function Header() {
-  const router = useRouter(), go = (to: string) => (to === "/sample" ? location.assign(to) : router.push(to));
+/** A bar that hangs from the top of the window, over the page. Each menu opens as wide as the bar itself. */
+export function Header({ open }: { open: boolean }) {
+  const here = usePathname(), [menu, setMenu] = useState(false), bar = useRef<HTMLDivElement>(null);
+  useEffect(() => setMenu(false), [here]);
+  const top = "flex h-10 items-center gap-1.5 rounded-control px-3.5 text-[15px] font-medium text-fg-2 hover:bg-hover hover:text-fg data-[popup-open]:bg-lime-soft data-[popup-open]:text-fg";
   return (
-    <header className={`${wrap} flex h-18 items-center gap-7`}>
-      <Link href="/" className="rounded-tiny" aria-label="climbOS home"><Logo size={22} /></Link>
-      <nav aria-label="Site" className="hidden gap-6 text-body md:flex">
-        {LINKS.map(([name, to]) => to === "/sample" ? <a key={to} href={to} className="rounded-tiny text-fg-2 hover:text-fg">{name}</a> : <Link key={to} href={to} className="rounded-tiny text-fg-2 hover:text-fg">{name}</Link>)}
-      </nav>
-      <div className="ml-auto flex items-center gap-2">
-        <ButtonLink href="/sign-in" kind="primary">Sign in</ButtonLink>
-        <span className="md:hidden"><Menu trigger={<IconButton name="bars" title="Menu" />} items={[...LINKS.map(([title, to]) => ({ title, onClick: () => go(to) })), null, { title: "Sign in", onClick: () => go("/sign-in") }]} /></span>
+    <header className="pointer-events-none sticky top-0 z-40 h-15">
+      <div className={wrap}>
+        <div ref={bar} className="pointer-events-auto relative flex h-15 items-center rounded-b-panel border border-t-0 border-line-2 bg-surface pl-4 pr-2.5 shadow-sm sm:pl-5">
+          <span aria-hidden="true" className="absolute inset-x-3 -bottom-px h-0.5 overflow-hidden rounded-full"><span className="progress block size-full origin-left bg-leaf" /></span>
+          <Link href="/" className="rounded-tiny" aria-label="climbOS home"><Logo size={22} /></Link>
+          <Nav.Root className="mx-auto hidden lg:block" aria-label="Site" delay={40}>
+            <Nav.List className="flex items-center gap-1">
+              {MENUS.map((m) => (
+                <Nav.Item key={m.name}>
+                  <Nav.Trigger className={top}>{m.name}<Nav.Icon className="transition-transform duration-150 data-[popup-open]:rotate-180"><Icon name="chevron-down" size={9} /></Nav.Icon></Nav.Trigger>
+                  <Nav.Content className="w-[calc(min(84rem,100vw)-64px)] p-3">
+                    <ul className={cx("grid gap-1", m.wide ? "grid-cols-4" : "grid-cols-6")}>{m.items.map((i) => <li key={i.path}><Nav.Link closeOnClick active={here === i.path} render={<To to={i.path} />} className={tile}><Tile item={i} /></Nav.Link></li>)}</ul>
+                    {m.more && <ul className="mx-2 mt-2 flex flex-wrap items-center gap-x-7 gap-y-2 border-t border-line-2 px-1 pb-1 pt-4 text-ui"><li className="text-fg-2">Read a guide</li>{m.more.map((i) => <li key={i.path}><Nav.Link closeOnClick render={<Link href={i.path} />} className="rounded-tiny font-medium hover:text-sage hover:underline underline-offset-3">{i.name}</Nav.Link></li>)}</ul>}
+                  </Nav.Content>
+                </Nav.Item>
+              ))}
+              <Nav.Item><Nav.Link render={<Link href="/pricing" />} active={here === "/pricing"} className={cx(top, "data-[active]:text-fg")}>Pricing</Nav.Link></Nav.Item>
+            </Nav.List>
+            <Nav.Portal><Nav.Positioner anchor={bar} sideOffset={8} align="center" collisionPadding={8} className="z-50 h-(--positioner-height) w-(--positioner-width) max-w-(--available-width)"><Nav.Popup className="pop h-(--popup-height) w-(--popup-width) overflow-hidden rounded-panel border border-line-2 bg-surface text-fg shadow-lg"><Nav.Viewport className="relative size-full" /></Nav.Popup></Nav.Positioner></Nav.Portal>
+          </Nav.Root>
+          <div className="ml-auto flex items-center gap-2 lg:ml-0">
+            <ButtonLink href="/sign-in" kind={open ? "ghost" : "primary"} size="large">Sign in</ButtonLink>
+            {open && <ButtonLink href="/sign-in?new=1" kind="primary" size="large" className="max-sm:hidden">Sign up</ButtonLink>}
+            <Dialog.Root open={menu} onOpenChange={setMenu}>
+              <Dialog.Trigger aria-label="Menu" className="flex size-10 items-center justify-center rounded-control border border-line-2 bg-surface shadow-xs lg:hidden"><Icon name="bars" size={15} /></Dialog.Trigger>
+              <Dialog.Portal>
+                <Dialog.Popup className="fixed inset-0 z-50 overflow-y-auto bg-surface text-fg">
+                  <div className={`${wrap} sticky top-0 z-10 bg-surface`}><div className="flex h-15 items-center rounded-b-panel border border-t-0 border-line-2 pl-4 pr-2.5 shadow-sm"><Logo size={22} /><Dialog.Title className="sr-only">Menu</Dialog.Title><Dialog.Close aria-label="Close the menu" className="ml-auto flex size-10 items-center justify-center rounded-control border border-line-2 shadow-xs"><Icon name="xmark" size={15} /></Dialog.Close></div></div>
+                  <nav aria-label="Site" className={`${wrap} pb-16`}>
+                    {MENUS.map((m) => <div key={m.name} className="pt-8"><h2 className="font-display text-site-headline">{m.name}</h2><ul className="-mx-2 mt-2 grid grid-cols-2 gap-1 sm:grid-cols-3">{m.items.map((i) => <li key={i.path}><To to={i.path} onClick={() => setMenu(false)} className={tile}><Tile item={i} /></To></li>)}</ul></div>)}
+                    <Link href="/pricing" onClick={() => setMenu(false)} className="mt-6 flex items-center justify-between rounded-panel border border-line-2 p-4 font-display text-site-title">Pricing<Icon name="arrow-right" size={13} /></Link>
+                  </nav>
+                </Dialog.Popup>
+              </Dialog.Portal>
+            </Dialog.Root>
+          </div>
+        </div>
       </div>
     </header>
   );
 }
+
+const COLUMNS: [string, Item[]][] = [
+  ["What you can test", [page("/test"), ...inGroup("test")]], ["Who it’s for", inGroup("for")],
+  ["Learn", [...pick("/how-it-works", "/people"), SAMPLE, ...pick("/pricing", "/questions", "/docs")]], ["Guides", inGroup("guide")],
+];
 export function Footer() {
+  const link = "rounded-tiny text-fg-2 hover:text-fg";
   return (
-    <footer className="theme-dark bg-[#171f13] text-fg">
-      <div className={`${wrap} flex flex-wrap items-end justify-between gap-x-12 gap-y-8 py-12`}>
-        <div>
-          <Logo size={22} />
-          <p className="mt-4 text-ui text-fg-2">Space Cherries LLC, 5242 Elbetee Lane, Alexandria, VA 22312, United States</p>
-        </div>
-        <nav aria-label="Footer" className="flex flex-wrap gap-x-6 gap-y-2 text-ui">
-          {[...LINKS, ["Terms", "/terms"], ["Privacy", "/privacy"]].map(([name, to]) => <a key={to} href={to} className="rounded-tiny text-fg-2 hover:text-fg">{name}</a>)}
+    <footer className="theme-dark grain-dark relative bg-[#171f13] text-fg">
+      <div className={`${wrap} pb-10 pt-16`}>
+        <nav aria-label="All pages" className="grid grid-cols-2 gap-x-8 gap-y-10 md:grid-cols-4">
+          {COLUMNS.map(([name, items]) => <div key={name}><h2 className="font-display text-[19px] leading-6">{name}</h2><ul className="mt-4 space-y-2.5 text-body">{items.map((i) => <li key={i.path}><To to={i.path} className={link}>{i.name}</To></li>)}</ul></div>)}
         </nav>
+        <div className="mt-16 flex flex-wrap items-end justify-between gap-x-10 gap-y-6 border-t border-line-2 pt-8">
+          <div><Logo size={22} /><p className="mt-3 text-ui text-fg-2">Space Cherries LLC, 5242 Elbetee Lane, Alexandria, VA 22312, United States</p></div>
+          <ul className="flex gap-6 text-ui">{pick("/about", "/terms", "/privacy").map((i) => <li key={i.path}><Link href={i.path} className={link}>{i.name}</Link></li>)}</ul>
+        </div>
       </div>
     </footer>
   );

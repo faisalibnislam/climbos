@@ -5,6 +5,7 @@ import type { Doc, Id } from "./_generated/dataModel";
 import { internalMutation, internalQuery, type MutationCtx, type QueryCtx } from "./_generated/server";
 import { caller, limit, member } from "./access";
 import { DAY, fail, isEmail, normEmail, randomToken, text } from "./lib";
+import { clientLetter } from "./letters";
 import { send } from "./mail";
 import { letter } from "./schedules";
 import { linkOf, shareOf } from "./shares";
@@ -68,7 +69,6 @@ export const remove = internalMutation({
   },
 });
 
-const html = (s: string) => s.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;");
 const line = (s: string) => s.replace(/\s+/g, " ").trim();
 
 /** Emails the report to a folder's clients, under the team's own name and look when it has them. Returns how many. */
@@ -84,7 +84,7 @@ export async function mailReport(ctx: MutationCtx, folder: Doc<"folders">, run: 
     const stop = `${team.domain?.verified ? `https://${team.domain.host}` : site}/stop/${c.token}`;
     await send(ctx, c.email, `Website report for ${run.host}`, [`${name} has a new report on ${run.host}.`, "", ...(grade ? [grade] : []), ...(headline ? [headline] : []), "", `Read it: ${link}`, "", "The visitors in this report are simulated.", "", `Stop these emails: ${stop}`].join("\n"), {
       name, replyTo: from.email,
-      html: `<!doctype html><html><body style="margin:0;background:#f4f5f1;padding:28px 12px;font:15px/1.5 -apple-system,'Segoe UI',Roboto,Arial,sans-serif;color:#161815"><div style="max-width:520px;margin:auto;background:#fff;border-radius:12px;padding:28px"><p style="margin:0 0 18px;font-weight:600">${html(name)}</p><h1 style="font-size:21px;line-height:1.3;margin:0 0 6px">Website report for ${html(run.host)}</h1>${grade ? `<p style="margin:0 0 14px;color:#62635f">${grade}</p>` : ""}${headline ? `<p style="margin:0 0 20px">${html(headline)}</p>` : ""}<p style="margin:0 0 22px"><a href="${html(link)}" style="display:inline-block;background:${color};color:#fff;text-decoration:none;font-weight:600;padding:11px 18px;border-radius:10px">Read the report</a></p><p style="margin:0;font-size:13px;color:#62635f">The visitors in this report are simulated. <a href="${html(stop)}" style="color:#62635f">Stop these emails</a></p></div></body></html>`,
+      html: clientLetter({ from: name, host: run.host, color, grade: run.score === undefined ? null : [letter(run.score), String(Math.round(run.score))], headline, link, stop }),
     });
   }
   return clients.length;

@@ -6,6 +6,8 @@
   .text-site-display { font-size: 34px; line-height: 40px; }
   .text-site-headline { font-size: 24px; line-height: 30px; }
 }
+/* The dark green of the public site. */
+@theme { --color-ink: #171f13; }
 :root { --font-inter: "Inter Variable"; --font-mono-face: ui-monospace; }
 html { background: var(--shell); }
 body { background: var(--shell); color: var(--fg); font-family: var(--font-sans); font-size: 13px; line-height: 19px; font-feature-settings: "cv11", "ss01"; -webkit-font-smoothing: antialiased; }
@@ -64,3 +66,18 @@ html[data-mac] :is([data-selectable], pre, code, kbd) { -webkit-user-select: tex
 html[data-mac] [data-selectable] :is(button, a, [role="button"], [role="tab"], label) { -webkit-user-select: none; user-select: none; }
 html[data-mac] :focus:not(:focus-visible) { outline: none; }
 html[data-mac] ::selection { background: color-mix(in oklab, var(--lime, #c7ef7a) 55%, transparent); }
+
+/* The public site: what visitors said arrives once, in order, when its picture comes into view. */
+@keyframes pin { from { opacity: 0; } }
+.pin { animation: pin 420ms var(--ease-out-quint) both; }
+.still .pin { animation-play-state: paused; }
+@media (prefers-reduced-motion: reduce) { .pin { animation: none; } }
+/* A guide's running text. */
+.guide > p, .guide > ul, .guide > ol, .guide li { font-size: 17px; line-height: 29px; }
+.guide > p, .guide > ul, .guide > ol { margin-top: 16px; }
+.guide > h2 { font-family: var(--font-display); font-size: 30px; line-height: 37px; letter-spacing: -0.015em; margin-top: 52px; scroll-margin-top: 96px; }
+.guide > h3 { font-size: 17px; line-height: 27px; font-weight: 600; margin-top: 28px; }
+.guide > ul { list-style: disc; padding-left: 22px; } .guide > ol { list-style: decimal; padding-left: 22px; }
+.guide li + li { margin-top: 7px; } .guide li::marker { color: var(--fg-3); }
+.guide p a, .guide li a, .guide td a { color: var(--sage); text-decoration: underline; text-underline-offset: 3px; }
+.guide strong { font-weight: 600; }

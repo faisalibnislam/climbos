@@ -8,6 +8,7 @@ import { anyStage, isPlatformOwner, isStaff, limit, limitDay, membership, note, 
 import { hasMacApp } from "./localMcp";
 import { pictureOf } from "./pictures";
 import { base32, bytes, checkPassword, DAY, fail, hashPassword, hmac, HOUR, isEmail, MINUTE, netOf, normEmail, plainRecovery, randomToken, recoveryCode, same, seal, sha256, sixDigits, text, totpStep, unseal } from "./lib";
+import { button, code as codeBox, letter, p, small } from "./letters";
 import { CODE_LIFE, send } from "./mail";
 import { selling } from "./credits";
 import { signUpOpen } from "./models";
@@ -119,7 +120,7 @@ export const start = internalMutation({
     const code = sixDigits();
     for (const old of await ctx.db.query("emailCodes").withIndex("by_email", (q) => q.eq("email", email)).take(20)) await ctx.db.delete(old._id);
     await ctx.db.insert("emailCodes", { email, hash: await hmac(`${email}:${code}`), tries: 0, expiresAt: Date.now() + CODE_LIFE });
-    await send(ctx, email, `${code} is your climbOS code`, `Your climbOS code is ${code}. Use it to set your password. It works for 10 minutes.\n\nclimbOS never asks for this code by phone, chat or email. If you didn’t ask for it, ignore this message.`);
+    await send(ctx, email, `${code} is your climbOS code`, `Your climbOS code is ${code}. Use it to set your password. It works for 10 minutes.\n\nclimbOS never asks for this code by phone, chat or email. If you didn’t ask for it, ignore this message.`, { html: letter({ title: "Your code", art: "key", peek: "Use it to set your password. It works for 10 minutes.", body: p("Type this code to set your password. It works for 10 minutes.") + codeBox(code) + small("climbOS never asks for this code by phone, chat or email. If you didn’t ask for it, ignore this message.") }) });
   },
 });
 /** Checks the emailed code and keeps the password. A new one signs out everywhere else. */
@@ -150,7 +151,7 @@ async function setPassword(ctx: MutationCtx, id: Id<"users">, password: string, 
   if (!user.password) return;
   for (const s of await ctx.db.query("sessions").withIndex("by_user", (q) => q.eq("user", id)).take(200)) if (s._id !== keep) await ctx.db.delete(s._id);
   await note(ctx, "Changed the password", { user: id });
-  await send(ctx, user.email, "Your climbOS password was changed", "A new password was set for your climbOS account, and your other devices were signed out.\n\nIf this wasn’t you, set a new password at climbos.app right away and reply to this email.");
+  await send(ctx, user.email, "Your climbOS password was changed", "A new password was set for your climbOS account, and your other devices were signed out.\n\nIf this wasn’t you, set a new password at climbos.app right away and reply to this email.", { html: letter({ title: "Your password was changed", art: "key", peek: "Your other devices were signed out.", body: p("A new password was set for your climbOS account, and your other devices were signed out.") + p("If this wasn’t you, set a new password right away and reply to this email.") + button("Set a new password", `${process.env.SITE_URL ?? "https://climbos.app"}/sign-in`) }) });
 }
 export const choose = internalAction({
   args: { email: v.string(), code: v.string(), password: v.string(), ip: v.string(), client, device: v.string() },
@@ -223,7 +224,7 @@ export const confirmTotp = internalMutation({
     if (replacing) {
       // A new authenticator signs out everywhere else.
       for (const s of await ctx.db.query("sessions").withIndex("by_user", (q) => q.eq("user", user._id)).take(200)) if (s._id !== session._id) await ctx.db.delete(s._id);
-      await send(ctx, user.email, "Your climbOS authenticator was changed", "A new authenticator app was set up for your climbOS account, and your other devices were signed out.\n\nIf this wasn’t you, reply to this email right away.");
+      await send(ctx, user.email, "Your climbOS authenticator was changed", "A new authenticator app was set up for your climbOS account, and your other devices were signed out.\n\nIf this wasn’t you, reply to this email right away.", { html: letter({ title: "Your authenticator was changed", art: "key", peek: "Your other devices were signed out.", body: p("A new authenticator app was set up for your climbOS account, and your other devices were signed out.") + p("If this wasn’t you, reply to this email right away.") }) });
     }
     await note(ctx, replacing ? "Changed the authenticator app" : "Set up the authenticator app", { user: user._id });
     if (!(await ctx.db.query("members").withIndex("by_user", (q) => q.eq("user", user._id)).first())) {
@@ -263,7 +264,7 @@ export const checkSecond = internalMutation({
       recoveryLeft = recovery.length;
       await ctx.db.patch(user._id, { recovery });
       await note(ctx, "Used a recovery code", { user: user._id });
-      await send(ctx, user.email, "A climbOS recovery code was used", `Someone signed in to your climbOS account with a recovery code. You have ${recoveryLeft} left.\n\nIf this wasn’t you, reply to this email right away.`);
+      await send(ctx, user.email, "A climbOS recovery code was used", `Someone signed in to your climbOS account with a recovery code. You have ${recoveryLeft} left.\n\nIf this wasn’t you, reply to this email right away.`, { html: letter({ title: "A recovery code was used", art: "key", peek: `You have ${recoveryLeft} left.`, body: p(`Someone signed in to your climbOS account with a recovery code. You have ${recoveryLeft} left.`) + p("If this wasn’t you, reply to this email right away.") }) });
     }
     if (session.stage === "full") await ctx.db.patch(session._id, { provedAt: now });
     else await signIn(ctx, session);

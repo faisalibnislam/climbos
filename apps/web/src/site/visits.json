@@ -9,66 +9,54 @@
   "situation": "Your flatmate’s birthday is on Saturday and they drink tea all day. You have about $20 and found this site in a search.",
   "steps": [
    {
-    "picture": "/sample/V01-00.webp",
     "did": "Clicked “Find my tea”",
     "say": "I have no idea what to pick, so this button is for me",
     "mood": "interested",
     "dead": true,
     "stopped": null,
     "patience": 78,
-    "at": [
-     23.1,
-     38.4
-    ]
+    "page": "home",
+    "spot": "find"
    },
    {
-    "picture": "/sample/V01-01.webp",
     "did": "Clicked “Find my tea”",
     "say": "Nothing happened. Maybe I missed it",
     "mood": "confused",
     "dead": true,
     "stopped": null,
     "patience": 47,
-    "at": [
-     23.1,
-     38.4
-    ]
+    "page": "home",
+    "spot": "find"
    },
    {
-    "picture": "/sample/V01-02.webp",
     "did": "Clicked “See all teas”",
     "say": "Fine, I’ll look through them myself",
     "mood": "frustrated",
     "dead": false,
     "stopped": null,
     "patience": 29,
-    "at": [
-     61.5,
-     38.4
-    ]
+    "page": "home",
+    "spot": "all"
    },
    {
-    "picture": "/sample/V01-03.webp",
     "did": "Clicked “Add Morning Lark”",
     "say": "$14, that’s in budget",
     "mood": "interested",
     "dead": false,
     "stopped": null,
     "patience": 21,
-    "at": [
-     35.4,
-     57
-    ]
+    "page": "teas",
+    "spot": "lark"
    },
    {
-    "picture": "/sample/V01-04.webp",
     "did": "Left the site",
     "say": "Delivery is $9.50? On a $14 tin? No",
     "mood": "frustrated",
     "dead": false,
     "stopped": null,
     "patience": 2,
-    "at": null
+    "page": "basket",
+    "spot": "delivery"
    }
   ]
  },
@@ -82,37 +70,34 @@
   "situation": "Your daughter sends you tea every month and you’d like to set it up yourself. She told you about this shop.",
   "steps": [
    {
-    "picture": "/sample/V02-00.webp",
     "did": "Clicked “Subscribe”",
     "say": "That’s the monthly one she mentioned",
     "mood": "interested",
     "dead": false,
     "stopped": null,
     "patience": 94,
-    "at": [
-     72.6,
-     7
-    ]
+    "page": "home",
+    "spot": "subscribe"
    },
    {
-    "picture": "/sample/V02-01.webp",
     "did": "Scrolled down",
     "say": "There’s small writing under the button. Let me get closer",
     "mood": "neutral",
     "dead": false,
     "stopped": null,
     "patience": 88,
-    "at": null
+    "page": "subscribe",
+    "spot": "terms"
    },
    {
-    "picture": "/sample/V02-02.webp",
     "did": "Left the site",
     "say": "I can hardly read that, but it says twelve months and cancel by post. I’ll ask my daughter first",
     "mood": "suspicious",
     "dead": false,
     "stopped": null,
     "patience": 76,
-    "at": null
+    "page": "subscribe",
+    "spot": "terms"
    }
   ]
  },
@@ -126,79 +111,64 @@
   "situation": "You drink green tea at work and your usual brand has gone up in price. A colleague shared this link.",
   "steps": [
    {
-    "picture": "/sample/V03-00.webp",
     "did": "Clicked “Teas”",
     "say": "Straight to the list",
     "mood": "neutral",
     "dead": false,
     "stopped": null,
     "patience": 93,
-    "at": [
-     75.3,
-     4.6
-    ]
+    "page": "home",
+    "spot": "teas"
    },
    {
-    "picture": "/sample/V03-01.webp",
     "did": "Pointed at “Green Hollow”",
     "say": "‘Second flush kabusecha, umami-forward’. I drink green tea daily and I’m not sure what that tells me",
     "mood": "confused",
     "dead": false,
     "stopped": null,
     "patience": 81,
-    "at": [
-     50,
-     47.5
-    ]
+    "page": "teas",
+    "spot": "words"
    },
    {
-    "picture": "/sample/V03-02.webp",
     "did": "Clicked “About”",
     "say": "Checking who these people are before I pay $19",
     "mood": "neutral",
     "dead": false,
     "stopped": null,
     "patience": 74,
-    "at": [
-     88.7,
-     4.6
-    ]
+    "page": "teas",
+    "spot": "about"
    },
    {
-    "picture": "/sample/V03-03.webp",
     "did": "Clicked “Teas”",
     "say": "Picking dates on the tin, I like that. Back to the green one",
     "mood": "interested",
     "dead": false,
     "stopped": null,
     "patience": 68,
-    "at": [
-     75.3,
-     4.6
-    ]
+    "page": "about",
+    "spot": "teas"
    },
    {
-    "picture": "/sample/V03-04.webp",
     "did": "Clicked “Add Green Hollow”",
     "say": "I’ll see what it comes to",
     "mood": "neutral",
     "dead": false,
     "stopped": null,
     "patience": 61,
-    "at": [
-     46.7,
-     64.5
-    ]
+    "page": "teas",
+    "spot": "hollow"
    },
    {
-    "picture": "/sample/V03-05.webp",
     "did": "Left the site",
     "say": "The basket says $14, the page said $19, and delivery is $9.50. I don’t trust this total",
     "mood": "suspicious",
     "dead": false,
     "stopped": null,
     "patience": 49,
-    "at": null
+    "page": "basket",
+    "spot": "tin"
    }
   ]
  },
@@ -212,27 +182,24 @@
   "situation": "You want a better black tea to serve at breakfast in your restaurant. You’re looking between orders.",
   "steps": [
    {
-    "picture": "/sample/V04-00.webp",
     "did": "Clicked “Find my tea”",
     "say": "OK, find my tea",
     "mood": "neutral",
     "dead": true,
     "stopped": null,
     "patience": 75,
-    "at": [
-     23.1,
-     38.4
-    ]
+    "page": "home",
+    "spot": "find"
    },
    {
-    "picture": "/sample/V04-01.webp",
     "did": "Left the site",
     "say": "Button is broken. I have customers waiting",
     "mood": "frustrated",
     "dead": false,
     "stopped": null,
     "patience": 57,
-    "at": null
+    "page": "home",
+    "spot": "find"
    }
   ]
  },
@@ -246,89 +213,77 @@
   "situation": "You need a thank-you present for a colleague who is retiring, and you would rather buy from a small company.",
   "steps": [
    {
-    "picture": "/sample/V05-00.webp",
     "did": "Scrolled down",
     "say": "Four farms, and they name the places. Good, clear writing",
     "mood": "interested",
     "dead": false,
     "stopped": null,
     "patience": 94,
-    "at": null
+    "page": "home",
+    "spot": "farms"
    },
    {
-    "picture": "/sample/V05-01.webp",
     "did": "Clicked “About”",
     "say": "I’d like to know who runs it",
     "mood": "interested",
     "dead": false,
     "stopped": null,
     "patience": 89,
-    "at": [
-     88.7,
-     4.6
-    ]
+    "page": "home",
+    "spot": "about"
    },
    {
-    "picture": "/sample/V05-02.webp",
     "did": "Clicked “Teas”",
     "say": "Two sisters who visit every farm. I’m happy to buy here",
     "mood": "delighted",
     "dead": false,
     "stopped": null,
     "patience": 85,
-    "at": [
-     75.3,
-     4.6
-    ]
+    "page": "about",
+    "spot": "teas"
    },
    {
-    "picture": "/sample/V05-03.webp",
     "did": "Clicked “Add Late Ember”",
     "say": "Caffeine-free is a safe choice for a present",
     "mood": "interested",
     "dead": false,
     "stopped": null,
     "patience": 79,
-    "at": [
-     73.4,
-     61.3
-    ]
+    "page": "teas",
+    "spot": "ember"
    },
    {
-    "picture": "/sample/V05-04.webp",
     "did": "Typed “ingrid.solberg@example.com” in “Email”",
     "say": "Delivery is dear, but it’s a present",
     "mood": "neutral",
     "dead": false,
     "stopped": null,
     "patience": 72,
-    "at": [
-     26.9,
-     52.3
-    ]
+    "page": "basket",
+    "spot": "email",
+    "typed": "ingrid.solberg@example.com"
    },
    {
-    "picture": "/sample/V05-05.webp",
     "did": "Clicked “Place order”",
     "say": "That’s the order in",
     "mood": "interested",
     "dead": false,
     "stopped": "Place order",
     "patience": 67,
-    "at": [
-     15.2,
-     72.1
-    ]
+    "page": "basket",
+    "spot": "place",
+    "typed": "ingrid.solberg@example.com"
    },
    {
-    "picture": "/sample/V05-06.webp",
     "did": "Left the site",
     "say": "All done",
     "mood": "delighted",
     "dead": false,
     "stopped": null,
     "patience": 63,
-    "at": null
+    "page": "basket",
+    "spot": "place",
+    "typed": "ingrid.solberg@example.com"
    }
   ]
  },
@@ -342,60 +297,54 @@
   "situation": "Your sister wants to drink less coffee and asked you to find her something. You pay for data by the day.",
   "steps": [
    {
-    "picture": "/sample/V06-00.webp",
     "did": "Clicked “Teas”",
     "say": "Loads quickly. Let me see the prices",
     "mood": "interested",
     "dead": false,
     "stopped": null,
     "patience": 93,
-    "at": [
-     8.5,
-     8.5
-    ]
+    "page": "home",
+    "spot": "teas"
    },
    {
-    "picture": "/sample/V06-01.webp",
     "did": "Scrolled down",
     "say": "Prices are right there, good",
     "mood": "interested",
     "dead": false,
     "stopped": null,
     "patience": 86,
-    "at": null
+    "page": "teas",
+    "spot": "lark"
    },
    {
-    "picture": "/sample/V06-02.webp",
     "did": "Scrolled up",
     "say": "Back up to the menu",
     "mood": "neutral",
     "dead": false,
     "stopped": null,
     "patience": 78,
-    "at": null
+    "page": "teas",
+    "spot": "hollow"
    },
    {
-    "picture": "/sample/V06-03.webp",
     "did": "Clicked “Subscribe”",
     "say": "Monthly could work for her",
     "mood": "neutral",
     "dead": false,
     "stopped": null,
     "patience": 70,
-    "at": [
-     25.3,
-     8.5
-    ]
+    "page": "teas",
+    "spot": "subscribe"
    },
    {
-    "picture": "/sample/V06-04.webp",
     "did": "Left the site",
     "say": "Cancel by post? Twelve months? That’s how they catch you",
     "mood": "suspicious",
     "dead": false,
     "stopped": null,
     "patience": 57,
-    "at": null
+    "page": "subscribe",
+    "spot": "terms"
    }
   ]
  }

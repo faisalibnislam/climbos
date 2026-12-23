@@ -1,12 +1,12 @@
-import type { Metadata } from "next";
 import Link from "next/link";
 import { Legal } from "@/site/legal";
+import { meta } from "@/site/seo";
 
-export const metadata: Metadata = { title: "Terms of service", description: "The agreement between you and Space Cherries LLC for using climbOS." };
+export const metadata = meta("/terms");
 
 export default function Terms() {
   return (
-    <Legal title="Terms of service" date="20 December 2026">
+    <Legal title="Terms of service" date="23 December 2026">
       <p>These terms cover climbos.app, the API and the MCP connection, provided by Space Cherries LLC, a Virginia limited liability company, 5242 Elbetee Lane, Alexandria, VA 22312, United States (“we”). By creating an account you agree to them. If you use climbOS for a business, you agree on its behalf.</p>
 
       <h2>Your account</h2>
@@ -30,7 +30,7 @@ export default function Terms() {
 
       <h2 id="credit">Credit and payment</h2>
       <ul>
-        <li>climbOS is invite only, and credit isn’t on sale yet. We may give a team credit, or pay for its tests ourselves, and can stop doing so. What follows about buying applies once credit is on sale.</li>
+        <li>Credit may not be on sale for every account yet. We may give a team credit, or pay for its tests ourselves, and can stop doing so. What follows about buying applies once credit is on sale.</li>
         <li>Tests are paid for with credit. Each test takes credit as it runs. You see an estimate before you start, and the test shows what it took. A test can take more or less than the estimate, up to the limit you set.</li>
         <li>While a test runs we set some credit aside. What isn’t used goes back to your balance.</li>
         <li>If a test fails because of a fault of ours, write to us and we will return the credit it used.</li>

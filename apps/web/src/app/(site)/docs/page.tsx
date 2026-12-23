@@ -1,7 +1,7 @@
-import type { Metadata } from "next";
 import Link from "next/link";
+import { meta } from "@/site/seo";
 
-export const metadata: Metadata = { title: "Developer documentation", description: "Start climbOS tests, read reports and receive webhooks from your own service, or connect climbOS to a chat app with MCP." };
+export const metadata = meta("/docs");
 
 const link = "rounded-tiny text-sage underline underline-offset-2 hover:text-fg";
 const Code = ({ children, label }: { children: string; label: string }) => <pre tabIndex={0} aria-label={label} className="theme-dark mt-4 overflow-x-auto rounded-card bg-[#171f13] p-5 font-mono text-[12.5px] leading-[20px] text-fg">{children}</pre>;
@@ -12,7 +12,7 @@ function Section({ id, title, children }: { id: string; title: string; children:
 }
 function Table({ head, rows }: { head: string[]; rows: React.ReactNode[][] }) {
   return (
-    <div className="mt-5 overflow-x-auto"><table className="w-full min-w-[34rem] text-left text-ui">
+    <div className="mt-5 overflow-x-auto" tabIndex={0} role="region" aria-label="Table"><table className="w-full min-w-[34rem] text-left text-ui">
       <thead><tr className="border-b border-line-2 text-fg-2">{head.map((h) => <th key={h} scope="col" className="py-2 pr-4 font-normal">{h}</th>)}</tr></thead>
       <tbody>{rows.map((r, n) => <tr key={n} className="border-b border-line align-top">{r.map((c, i) => <td key={i} className={i ? "py-2.5 pr-4 text-fg-2 [&_code]:text-fg" : "whitespace-nowrap py-2.5 pr-6"}>{c}</td>)}</tr>)}</tbody>
     </table></div>
@@ -24,7 +24,7 @@ export default function Docs() {
   return (
     <div className="mx-auto grid w-full max-w-[72rem] gap-x-16 px-5 pb-20 pt-12 sm:px-8 lg:grid-cols-[180px_minmax(0,1fr)]">
       <div className="lg:col-start-2">
-        <h1 className="font-display text-site-display">Developer documentation</h1>
+        <h1 className="font-display text-[36px] leading-[38px] tracking-[-0.04em] sm:text-[52px] sm:leading-[54px]">Developer documentation</h1>
         <p className="mt-5 max-w-[42rem] pb-10 text-site-lede text-fg-2">Start tests, read reports and hear when they finish, from your own service. Everything uses your team’s credit and your team’s branding.</p>
       </div>
       <nav aria-label="On this page" className="mb-10 lg:col-start-1 lg:row-span-2 lg:row-start-1 lg:mb-0 lg:pt-4">

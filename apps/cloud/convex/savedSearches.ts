@@ -8,6 +8,7 @@ import type { Doc, Id } from "./_generated/dataModel";
 import { internalMutation, internalQuery, type MutationCtx } from "./_generated/server";
 import { limit, member, membership } from "./access";
 import { fail, MINUTE } from "./lib";
+import { button, letter, list as lines, p } from "./letters";
 import { send } from "./mail";
 import { find, planArgs, type PlanArgs, type Only } from "./search";
 import { bodyOf } from "./bodies";
@@ -95,7 +96,7 @@ export const check = internalMutation({
       await ctx.db.insert("notifications", { user: s.user, team: run.team, kind: "search", run: run._id, by: s.user, at: now, search: s._id, count: fresh.length });
       // What a competitor's site does wrong isn't mailed: the watch sends a note of its own.
       const own = fresh.filter((i) => !i.competitor);
-      if (s.email && own.length) await send(ctx, person.email, `New results for “${cut(s.query, 80)}”`, `Your kept search found ${own.length === 1 ? "something new" : `${own.length} new things`} in the ${run.host} report:\n\n${own.slice(0, 8).map((i) => `- ${i.title}`).join("\n")}\n\nSee them: ${site()}/app/search?saved=${s._id}\n\nTo stop these emails, open the search and turn email off.`);
+      if (s.email && own.length) await send(ctx, person.email, `New results for “${cut(s.query, 80)}”`, `Your kept search found ${own.length === 1 ? "something new" : `${own.length} new things`} in the ${run.host} report:\n\n${own.slice(0, 8).map((i) => `- ${i.title}`).join("\n")}\n\nSee them: ${site()}/app/search?saved=${s._id}\n\nTo stop these emails, open the search and turn email off.`, { html: letter({ title: own.length === 1 ? "Your search found something new" : `Your search found ${own.length} new things`, art: "search", peek: own[0]!.title, body: p(`“${cut(s.query, 80)}” has new results in the ${run.host} report.`) + lines("", own.slice(0, 8).map((i) => ({ text: i.title }))) + button("See them", `${site()}/app/search?saved=${s._id}`), why: "To stop these emails, open the search and turn email off." }) });
     }
   },
 });

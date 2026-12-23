@@ -8,6 +8,7 @@ import { internalAction, internalMutation, internalQuery, type MutationCtx } fro
 import { member, note, proved } from "./access";
 import { products } from "./credits";
 import { env, fail, MINUTE } from "./lib";
+import { button, letter, p, small } from "./letters";
 import { send } from "./mail";
 import { DOLLAR, PACKS } from "./money";
 
@@ -33,7 +34,7 @@ export async function topUpIfLow(ctx: MutationCtx, team: Doc<"teams">) {
       if (t.full === month(now)) return;
       await ctx.db.patch(team._id, { topUp: { ...t, full: month(now) } });
       const person = await ctx.db.get(t.by);
-      if (person) await send(ctx, person.email, "climbOS stopped topping up for this month", `${team.name} is low on credit and has reached its monthly limit of $${t.monthLimit / DOLLAR} for automatic top-ups.\n\nBuy a pack or raise the limit: ${page()}`);
+      if (person) await send(ctx, person.email, "climbOS stopped topping up for this month", `${team.name} is low on credit and has reached its monthly limit of $${t.monthLimit / DOLLAR} for automatic top-ups.\n\nBuy a pack or raise the limit: ${page()}`, { html: letter({ title: "Automatic top-ups have stopped", art: "credit", peek: `${team.name} reached its limit for this month.`, body: p(`${team.name} is low on credit and has reached its monthly limit of $${t.monthLimit / DOLLAR} for automatic top-ups.`) + button("Buy a pack or raise the limit", page()) }) });
       return;
     }
   }
@@ -78,7 +79,7 @@ export const trouble = internalMutation({
   args: { team: v.id("teams"), problem: v.string(), payUrl: v.optional(v.string()) },
   handler: async (ctx, args) => {
     const team = await patch(ctx, args.team, { problem: args.problem, payUrl: args.payUrl, waitUntil: undefined }), person = team?.topUp && (await ctx.db.get(team.topUp.by));
-    if (team && person) await send(ctx, person.email, "climbOS couldn’t top up your credit", `${args.problem}\n\n${args.payUrl ? `Pay for it here: ${args.payUrl}\n\n` : ""}Automatic top-up for ${team.name} waits until you try again: ${page()}`);
+    if (team && person) await send(ctx, person.email, "climbOS couldn’t top up your credit", `${args.problem}\n\n${args.payUrl ? `Pay for it here: ${args.payUrl}\n\n` : ""}Automatic top-up for ${team.name} waits until you try again: ${page()}`, { html: letter({ title: "We couldn’t top up your credit", art: "credit", peek: args.problem, body: p(args.problem) + p(`Automatic top-up for ${team.name} waits until you try again.`) + (args.payUrl ? button("Pay for it", args.payUrl) : "") + (args.payUrl ? small(`Or open your credit page: ${page()}`) : button("Try again", page())) }) });
   },
 });
 /** Polar says an order was paid. */
